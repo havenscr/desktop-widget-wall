@@ -393,7 +393,8 @@ impl BeatDetector {
 
     /// Whether the lock has seen a beat within two periods (plus the tolerance) of `now`.
     fn fresh(&self, now: f64) -> bool {
-        now - self.last_beat_at <= 2.0 * self.period + TEMPO_TOL_MS
+        let since = now - self.last_beat_at;
+        since >= 0.0 && since <= 2.0 * self.period + TEMPO_TOL_MS
     }
 
     /// A lock with no beat in the last two periods restarts only on a candidate with at least `TEMPO_RESTART_ECHOES` echoes of three.
@@ -421,7 +422,13 @@ impl BeatDetector {
     /// Feed one frame of normalised bands (0 to 1) at source time `now` ms, which arrived at `arrival` ms
     /// on the real clock. When a beat was confirmed by this frame, the ms from its onset to now.
     pub(crate) fn push(&mut self, bands: &[f64], now: f64, arrival: f64) -> Option<f64> {
-        if now - self.prev_at > GAP_RESET_MS || now < self.prev_at {
+        if now < self.prev_at {
+            // The clock ran backwards: every stored time is in the future, so beats would be refused until it catches up.
+            self.clear();
+            self.last_beat_at = f64::NEG_INFINITY;
+            self.arrivals = [f64::NEG_INFINITY; CALM_MAX_BEATS];
+            self.stamps = [f64::NEG_INFINITY; BEAT_HISTORY];
+        } else if now - self.prev_at > GAP_RESET_MS {
             self.clear();
         }
         self.prev_at = now;
@@ -674,7 +681,145 @@ mod tests {
         assert!(d.restarts(2000.0));
         d.c_size = 1;
         assert!(!d.restarts(2000.0), "only the two-periods-back echo");
-        assert!(d.restarts(1500.0) == false);
+    }
+
+    /// Frames of floor with `ev` (start frame, dB values) written over them, fed at the 33 ms grid; returns the beat frames and the lock.
+    fn edge(frames_len: usize, ev: &[(usize, Vec<f64>)]) -> (Vec<usize>, (f64, f64, f64)) {
+        let mut frames: Vec<Vec<f64>> = (0..frames_len).map(|_| level(0.0)).collect();
+        for (at, dbs) in ev {
+            for (j, db) in dbs.iter().enumerate() {
+                frames[at + j] = level(*db);
+            }
+        }
+        let mut d = BeatDetector::new();
+        let beats = feed(&mut d, &frames, 0);
+        (beats, d.tempo())
+    }
+
+    /// Weak one frame 4 dB rises every 15 frames, then a short strong kick. A long first kick (12, 9, 6 dB) makes an earlier beat when `long`.
+    /// `skip` lists weak rises, counted back from the kick, that are left out. Returns the beat frames, the kick frame and the lock.
+    fn edge_case(weak: usize, long: bool, skip: &[usize]) -> (Vec<usize>, usize, (f64, f64, f64)) {
+        let lead = 12;
+        let mut ev: Vec<(usize, Vec<f64>)> = Vec::new();
+        if long {
+            ev.push((lead, vec![12.0, 9.0, 6.0]));
+        }
+        let start = usize::from(long);
+        for k in start..start + weak {
+            if !skip.contains(&(start + weak - k)) {
+                ev.push((lead + 15 * k, vec![4.0]));
+            }
+        }
+        let kick = lead + 15 * (start + weak);
+        ev.push((kick, vec![8.1, 6.8, 0.8]));
+        let (beats, tempo) = edge(kick + 6, &ev);
+        (beats, kick, tempo)
+    }
+
+    #[test]
+    fn restarts_a_lapsed_lock_on_a_strong_kick_with_two_echoes_and_not_with_one() {
+        let (beats, kick, tempo) = edge_case(14, true, &[3]);
+        assert!(tempo.1 > 6.0);
+        assert_eq!(beats, vec![14, kick + 1]);
+        let (beats, _, _) = edge_case(14, true, &[2, 3]);
+        assert_eq!(beats, vec![14]);
+    }
+
+    /// Five weak rises: z about 4.5, over the fast bar (3) but under the full one (6). The last beat was long ago, so no fast confirm.
+    #[test]
+    fn a_lapsed_lock_needs_the_full_z_bar_to_restart() {
+        let (beats, _, tempo) = edge_case(5, true, &[]);
+        assert!(tempo.1 >= TEMPO_FAST_Z && tempo.1 < TEMPO_MIN_Z, "z {}", tempo.1);
+        assert_eq!(beats, vec![14]);
+    }
+
+    #[test]
+    fn the_first_lock_confirms_fast_at_the_fast_z_bar() {
+        let (beats, kick, tempo) = edge_case(5, false, &[]);
+        assert!(tempo.1 >= TEMPO_FAST_Z && tempo.1 < TEMPO_MIN_Z, "z {}", tempo.1);
+        assert_eq!(beats, vec![kick + 1]);
+    }
+
+    /// Three weak rises exactly 500 ms apart give z of exactly 3, the fast bar. Only the candidate count keeps that from a lock, so a
+    /// short strong kick on the next slot still needs two hold frames, and its second drops: no beat, no weak beat.
+    #[test]
+    fn three_periodic_weak_candidates_do_not_lock() {
+        let mut d = BeatDetector::new();
+        let mut z = 0.0;
+        let mut beats = 0;
+        for i in 0..100usize {
+            let t = i as f64 * 25.0;
+            let db = match i {
+                20 | 40 | 60 => 4.0,
+                80 => 8.1,
+                81 => 6.8,
+                82 => 0.8,
+                _ => 0.0,
+            };
+            if i == 79 {
+                z = d.tempo().1;
+            }
+            if d.push(&level(db), t, t).is_some() {
+                beats += 1;
+            }
+        }
+        assert!(z >= 3.0, "z {z}");
+        assert_eq!(beats, 0);
+        assert_eq!(d.weak_beats(), 0);
+    }
+
+    /// 53 candidates inside the 8 s horizon (a 6 dB rise every 9 frames and a 4 dB one 4 frames on) wrap the 48 slot ring.
+    #[test]
+    fn the_candidate_ring_wraps_and_keeps_the_true_period() {
+        let mut d = BeatDetector::new();
+        for i in 0..400usize {
+            let t = i as f64 * FRAME_MS;
+            let db = if i % 9 == 0 { 6.0 } else if i % 9 == 4 { 4.0 } else { 0.0 };
+            d.push(&level(db), t, t);
+        }
+        assert!((d.tempo().0 - 300.0).abs() <= 3.0, "period {}", d.tempo().0);
+    }
+
+    /// The clock jumps back to zero after a long run: beats resume within the first seconds, not when the clock catches up.
+    #[test]
+    fn beats_resume_at_once_when_the_clock_restarts_at_zero() {
+        let kick = |n: usize| -> Vec<Vec<f64>> {
+            let mut out: Vec<Vec<f64>> = (0..12).map(|_| level(0.0)).collect();
+            for _ in 0..n {
+                for f in 0..15 {
+                    out.push(level([12.0, 9.0, 6.0].get(f).copied().unwrap_or(0.0)));
+                }
+            }
+            out
+        };
+        let mut d = BeatDetector::new();
+        let mut run = |d: &mut BeatDetector, frames: &[Vec<f64>], base: f64| -> Vec<f64> {
+            let mut at = Vec::new();
+            for (i, f) in frames.iter().enumerate() {
+                let t = base + i as f64 * FRAME_MS;
+                if let Some(lag) = d.push(f, t, t) {
+                    at.push(t - lag);
+                }
+            }
+            at
+        };
+        assert!(run(&mut d, &kick(12), 100000.0).len() >= 8);
+        let before = d.count;
+        let after = run(&mut d, &kick(6), 0.0);
+        assert!(after.len() >= 4, "beats after the jump {}", after.len());
+        assert!(after[0] < 1500.0);
+        assert_eq!(d.count, before + after.len() as u64);
+        assert!(d.stamps.iter().all(|s| *s == f64::NEG_INFINITY || s.is_finite()));
+    }
+
+    /// A last beat in the future (a negative difference) is never fresh.
+    #[test]
+    fn a_future_beat_is_not_fresh() {
+        let mut d = BeatDetector::new();
+        d.period = 500.0;
+        d.last_beat_at = 5000.0;
+        assert!(!d.fresh(1000.0));
+        assert!(d.fresh(5400.0));
     }
 
     /// A stronger rise merged into the newest candidate refreshes the statistics and keeps the held period.

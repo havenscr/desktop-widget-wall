@@ -1,7 +1,7 @@
 // @ts-ignore node's own file calls; this test reads the shared fixture as text.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BEAT_BANDS, BEAT_GAP_TOLERANCE_MS, MIN_BEAT_GAP_MS, TEMPO_MIN_CANDIDATES, TEMPO_TOL_MS, createBeatDetector } from './beat';
+import { BEAT_BANDS, BEAT_GAP_TOLERANCE_MS, MIN_BEAT_GAP_MS, TEMPO_TOL_MS, createBeatDetector } from './beat';
 import { createSourceClock } from './sourceTime';
 
 /*
@@ -359,11 +359,11 @@ describe('beat detector', () => {
       expect(after.z).not.toBe(before.z);
     });
 
-    it('wraps its candidate ring past 48 entries and keeps a finite period', () => {
+    it('wraps its candidate ring past 48 entries and keeps the true period', () => {
       const d = createBeatDetector();
-      // A 4 dB rise every 4 frames (133 ms): about 60 candidates inside the 8 s horizon, more than the 48 slots.
-      for (let i = 0; i < 400; i++) d.push(frame(i % 4 === 3 ? 4 : 0), i * 33.333333333333336);
-      expect(Number.isFinite(d.tempo().period)).toBe(true);
+      // Every 9 frames (300 ms) a 6 dB rise and, 4 frames on, a 4 dB one: 53 candidates inside the 8 s horizon, more than the 48 slots.
+      for (let i = 0; i < 400; i++) d.push(frame(i % 9 === 0 ? 6 : i % 9 === 4 ? 4 : 0), i * 33.333333333333336);
+      expect(Math.abs(d.tempo().period - 300)).toBeLessThanOrEqual(3);
     });
 
     it('drops the lock after a gap over 500 ms and after the clock runs backwards', () => {
@@ -382,8 +382,90 @@ describe('beat detector', () => {
       expect(Number.isNaN(b.d.tempo().period)).toBe(true);
     });
 
-    it('keeps the minimum candidate count at the value the Rust detector uses', () => {
-      expect(TEMPO_MIN_CANDIDATES).toBe(4);
+    it('does not lock on three perfectly periodic weak candidates (the minimum candidate count)', () => {
+      // Three weak rises exactly 500 ms apart give a Rayleigh statistic of exactly 3, the fast confirm bar.
+      // Only the candidate count (4) keeps that from being a lock, so a short strong kick on the next
+      // slot still needs two hold frames and its second one drops: no beat, no weak beat.
+      const d = createBeatDetector();
+      const beats: number[] = [];
+      let tail = 0;
+      for (let i = 0; i < 100; i++) {
+        const t = i * 25;
+        const db = i === 20 || i === 40 || i === 60 ? 4 : i === 80 ? 8.1 : i === 81 ? 6.8 : i === 82 ? 0.8 : 0;
+        if (i === 79) tail = d.tempo().z;
+        if (d.push(frame(db), t)) beats.push(t);
+      }
+      expect(tail).toBeGreaterThanOrEqual(3);
+      expect(beats).toEqual([]);
+      expect(d.tempo().weakBeats).toBe(0);
+    });
+
+    // Weak rises (one frame, 4 dB) every 15 frames, and a short strong kick (8.1, 6.8, 0.8 dB) after them. A long first
+    // kick (12, 9, 6) makes an earlier beat when `first` is false. `skip` lists weak rises, counted back from the kick, left out.
+    const edge = (weak: number, long: boolean, skip: number[] = []) => {
+      const lead = 12;
+      const ev = new Map<number, number[]>();
+      if (long) ev.set(lead, [12, 9, 6]);
+      const start = long ? 1 : 0;
+      for (let k = start; k < start + weak; k++) if (!skip.includes(start + weak - k)) ev.set(lead + 15 * k, [4]);
+      const kick = lead + 15 * (start + weak);
+      ev.set(kick, [8.1, 6.8, 0.8]);
+      const frames = Array.from({ length: kick + 6 }, () => frame(0));
+      ev.forEach((dbs, at) => dbs.forEach((db, j) => (frames[at + j] = frame(db))));
+      const d = createBeatDetector();
+      const beats: number[] = [];
+      frames.forEach((f, i) => {
+        if (d.push(f, i * 33.333333333333336)) beats.push(i);
+      });
+      return { beats, kick, tempo: d.tempo() };
+    };
+
+    it('restarts a lapsed lock on a strong kick with two echoes, and not with one', () => {
+      const two = edge(14, true, [3]);
+      expect(two.tempo.z).toBeGreaterThan(6);
+      expect(two.beats).toEqual([14, two.kick + 1]);
+      const one = edge(14, true, [2, 3]);
+      expect(one.beats).toEqual([14]);
+    });
+
+    it('needs a lock at the full z bar to restart a lapsed lock', () => {
+      // Five weak rises: z about 4.5, over the fast bar (3) but under the full one (6). The last beat was long ago, so no fast confirm.
+      const r = edge(5, true);
+      expect(r.tempo.z).toBeGreaterThanOrEqual(3);
+      expect(r.tempo.z).toBeLessThan(6);
+      expect(r.beats).toEqual([14]);
+    });
+
+    it('lets the first lock confirm fast at the fast z bar, with no earlier beat', () => {
+      const r = edge(5, false);
+      expect(r.tempo.z).toBeGreaterThanOrEqual(3);
+      expect(r.tempo.z).toBeLessThan(6);
+      expect(r.beats).toEqual([r.kick + 1]);
+    });
+
+    it('beats again at once when the clock restarts at zero after a long run (a backward clock)', () => {
+      const kick = (n: number) => {
+        const out: number[][] = [];
+        for (let i = 0; i < 12; i++) out.push(frame(0));
+        for (let r = 0; r < n; r++) for (let f = 0; f < 15; f++) out.push(frame([12, 9, 6][f] ?? 0));
+        return out;
+      };
+      const d = createBeatDetector();
+      const run = (frames: number[][], base: number) => {
+        const at: number[] = [];
+        frames.forEach((f, i) => {
+          if (d.push(f, base + i * 33.333333333333336)) at.push(d.lastBeatAt);
+        });
+        return at;
+      };
+      expect(run(kick(12), 100000).length).toBeGreaterThanOrEqual(8);
+      const before = d.count;
+      // The clock jumps back to 0: within the first 3 s the beats resume.
+      const after = run(kick(6), 0);
+      expect(after.length).toBeGreaterThanOrEqual(4);
+      expect(after[0]).toBeLessThan(1500);
+      expect(d.count).toBe(before + after.length);
+      expect(d.beats().every((b) => Number.isFinite(b))).toBe(true);
     });
   });
 

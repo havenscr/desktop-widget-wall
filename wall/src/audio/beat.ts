@@ -128,7 +128,7 @@ export interface BeatDetector {
    * `arrival` ms on the real clock (default `now`). True when a beat was confirmed by this frame.
    */
   push(bands: ArrayLike<number>, now: number, arrival?: number): boolean;
-  /** Forget the history (silence, a new device). The beat count and timestamps stay. */
+  /** Forget the history (silence, a new device). The beat count and timestamps stay. A clock that runs backwards also forgets the last beat time. */
   clear(): void;
   /** Forget everything, the count included (tests, a capture restart). */
   reset(): void;
@@ -433,7 +433,10 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
   const locked = (minZ: number): boolean => cSize >= TEMPO_MIN_CANDIDATES && lockZ >= minZ && lockR >= TEMPO_MIN_R && Number.isFinite(period);
 
   /** Whether the lock has seen a beat within two periods (plus the tolerance) of `now`. */
-  const fresh = (now: number): boolean => now - state.lastBeatAt <= 2 * period + TEMPO_TOL_MS;
+  const fresh = (now: number): boolean => {
+    const since = now - state.lastBeatAt;
+    return since >= 0 && since <= 2 * period + TEMPO_TOL_MS;
+  };
 
   /** A lock with no beat in the last two periods restarts only on a candidate with at least `TEMPO_RESTART_ECHOES` echoes of three. */
   const restarts = (now: number): boolean =>
@@ -448,7 +451,13 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
 
   const detector: BeatDetector = {
     push(bands, now, arrival = now) {
-      if (now - prevAt > GAP_RESET_MS || now < prevAt) clear();
+      if (now < prevAt) {
+        // The clock ran backwards: every stored time is in the future, so beats would be refused until it catches up.
+        clear();
+        state.lastBeatAt = -Infinity;
+        arrivals.fill(-Infinity);
+        stamps.fill(-Infinity);
+      } else if (now - prevAt > GAP_RESET_MS) clear();
       prevAt = now;
 
       let power = 0;
@@ -569,7 +578,7 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
     },
     beats() {
       const n = Math.min(state.count, BEAT_HISTORY);
-      return Array.from(stamps.subarray(BEAT_HISTORY - n));
+      return Array.from(stamps.subarray(BEAT_HISTORY - n)).filter(Number.isFinite);
     },
     tempo() {
       return { period, z: lockZ, r: lockR, weakBeats };
