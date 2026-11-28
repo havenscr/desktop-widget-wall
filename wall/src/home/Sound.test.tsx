@@ -528,6 +528,13 @@ it('Speakers lists every speaker; line-in says PC audio and offers the PC volume
   expect(within(rows[0] as HTMLElement).getByText('PC audio')).toBeTruthy();
   fireEvent.click(within(rows[0] as HTMLElement).getByText('PC volume'));
   expect(writes).toEqual([{ cmd: 'open_volume_mixer', args: undefined }]);
+  writes = [];
+  const studio = within(rows[0] as HTMLElement).getByRole('slider') as HTMLInputElement;
+  expect(studio.value).toBe('100');
+  fireEvent.change(studio, { target: { value: '30' } });
+  fireEvent.pointerUp(studio);
+  await flush();
+  expect(writes).toEqual([{ cmd: 'wall2_sonos_volume', args: { target: { kind: 'speaker', id: 'Studio' }, level: 30 } }]);
   expect(within(rows[3] as HTMLElement).getByText('Offline')).toBeTruthy();
   writes = [];
   const den = within(rows[1] as HTMLElement).getByRole('slider') as HTMLInputElement;
@@ -535,6 +542,19 @@ it('Speakers lists every speaker; line-in says PC audio and offers the PC volume
   fireEvent.pointerUp(den);
   await flush();
   expect(writes).toEqual([{ cmd: 'wall2_sonos_volume', args: { target: { kind: 'speaker', id: 'Den' }, level: 20 } }]);
+});
+
+it('an offline line-in speaker shows the fallback text and still offers the PC volume', async () => {
+  const base = summary();
+  wire(() => summary({ speakers: [{ ...base.speakers[0]!, online: false, volume: null }, base.speakers[1]!] }));
+  render(<Sound />);
+  await flush();
+  fireEvent.click(screen.getByText(/Speakers 2/).closest('button')!);
+  const row = screen.getByRole('dialog', { name: 'Speakers' }).querySelector('.sound-spk') as HTMLElement;
+  expect(within(row).queryByRole('slider')).toBeNull();
+  expect(within(row).getByText('Not reachable')).toBeTruthy();
+  expect(within(row).getByText('PC audio')).toBeTruthy();
+  expect(within(row).getByText('PC volume')).toBeTruthy();
 });
 
 it('Sonos Off pauses everything and clears the started mark; with nothing playing, Play names the suggestion', async () => {

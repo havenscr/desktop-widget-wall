@@ -1003,25 +1003,26 @@ function SpeakerRow({
   const input = inputWord(sp);
   const [failed, setFailed] = useState(false);
   return (
-    <div className={sp.online ? 'sound-spk' : 'sound-spk off'}>
+    <div className={`sound-spk${sp.online ? '' : ' off'}${sp.input === 'lineIn' ? ' pc' : ''}`}>
       <b className="sound-spk-name" {...tip(sp.name)}>
         {sp.name}
       </b>
       <span className={`sound-spk-state ${sp.state}`}>{speakerState(sp)}</span>
       {input && <u className="sound-input">{input}</u>}
-      {sp.input === 'lineIn' ? (
+      {sp.online && typeof sp.volume === 'number' ? (
+        <VolumeSlider value={sp.volume} sync={sync} label="" title={`${sp.name} volume`} disabled={disabled} onCommit={onCommit} />
+      ) : (
+        <span className="xs">{sp.online ? 'No volume reading' : 'Not reachable'}</span>
+      )}
+      {sp.input === 'lineIn' && (
         <button
           type="button"
           className="sound-btn small"
-          {...tip("This speaker plays the PC's own sound, so the PC volume is the real control. Opens the Windows volume control")}
+          {...tip("The slider sets this speaker's volume. PC volume opens the Windows volume control, which sets how loud the PC sends sound to it")}
           {...once(() => void invoke('open_volume_mixer').catch(() => setFailed(true)))}
         >
           {failed ? 'Could not open' : 'PC volume'}
         </button>
-      ) : sp.online && typeof sp.volume === 'number' ? (
-        <VolumeSlider value={sp.volume} sync={sync} label="" title={`${sp.name} volume`} disabled={disabled} onCommit={onCommit} />
-      ) : (
-        <span className="xs">{sp.online ? 'No volume reading' : 'Not reachable'}</span>
       )}
     </div>
   );
