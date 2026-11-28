@@ -31,6 +31,8 @@ export const CALM_RATIO = 1.1;
 export const LONG_FLOOR = 0.12;
 /** The calm that arms a drop stays valid this long once the music has left it without dropping. */
 export const ARM_EXPIRY_S = 6;
+/** Growth of the jump that counts as the lift still building (a long ramp keeps retrying; a plateau does not). */
+export const GROWTH_STEP = 0.05;
 /** Loudness is kept as means over this many ms. */
 export const BUCKET_MS = 100;
 const SHORT_N = (SHORT_S * 1000) / BUCKET_MS;
@@ -105,6 +107,13 @@ export interface EnergyState {
   calmMs: number;
   armed: boolean;
   riseSince: number;
+  /**
+   * Anchor of the retry window: the first crossing of this lift, moved forward each time the jump
+   * grows by `GROWTH_STEP`. Unconfirmed crossings retry only until `ARM_EXPIRY_S` after it.
+   */
+  firstCrossAt: number;
+  /** The jump (short mean over long mean) when the anchor was last set. */
+  peakRatio: number;
   // A crossing waiting for a beat, and the beat tracking it reads.
   crossedAt: number;
   beatCount: number;
@@ -141,6 +150,8 @@ function disarm(s: EnergyState): void {
   s.calmMs = 0;
   s.armed = false;
   s.riseSince = -Infinity;
+  s.firstCrossAt = -Infinity;
+  s.peakRatio = 0;
 }
 
 /**
@@ -205,6 +216,7 @@ function fire(s: EnergyState, now: number): void {
   s.refractoryUntil = now + REFRACTORY_S * 1000;
   s.crossedAt = -Infinity;
   s.armed = false;
+  s.firstCrossAt = -Infinity;
   s.calmMs = 0;
 }
 
@@ -240,9 +252,9 @@ function detectDrop(s: EnergyState, now: number, elapsedMs: number, level: numbe
     }
     if (now - s.crossedAt > BEAT_CONFIRM_MS) {
       // No kick landed on this crossing (soft kicks right after a level jump are often missed):
-      // the lift stays armed for a later crossing, and the usual expiry still ends it once the level falls back.
+      // the lift stays armed for a later crossing, until ARM_EXPIRY_S after its first crossing.
       s.crossedAt = -Infinity;
-      s.armed = true;
+      s.armed = now - s.firstCrossAt <= ARM_EXPIRY_S * 1000;
     } else return;
   }
   if (pushed === 0) return;
@@ -253,6 +265,7 @@ function detectDrop(s: EnergyState, now: number, elapsedMs: number, level: numbe
     s.calmMs = 0;
     s.armed = false;
     s.riseSince = -Infinity;
+    s.firstCrossAt = -Infinity;
     return;
   }
   const jump = s.armed && s.histCount >= LONG_N && sht >= lng * s.tune.dropRatio;
@@ -261,14 +274,23 @@ function detectDrop(s: EnergyState, now: number, elapsedMs: number, level: numbe
     // Arming needs a full 12 s of history, and a brief swell never revokes it: only a fire or the expiry does.
     if (s.calmMs >= s.tune.calmS * 1000 && s.histCount >= LONG_N) s.armed = true;
     s.riseSince = -Infinity;
+    s.firstCrossAt = -Infinity;
     return;
   }
   // The music has left the calm: the calm that came before stays armed for a while.
   s.calmMs = 0;
   if (!s.armed || s.histCount < LONG_N) return;
   if (s.riseSince === -Infinity) s.riseSince = now;
+  if (s.firstCrossAt > -Infinity && sht >= lng * (s.peakRatio + GROWTH_STEP)) {
+    s.firstCrossAt = now;
+    s.peakRatio = sht / lng;
+  }
   if (sht >= lng * s.tune.dropRatio) {
     s.armed = false;
+    if (s.firstCrossAt === -Infinity) {
+      s.firstCrossAt = now;
+      s.peakRatio = sht / lng;
+    }
     s.crossedAt = now;
     if (Math.abs(s.beatSeenAt - now) <= BEAT_CONFIRM_MS) fire(s, now);
   } else if (now - s.riseSince > ARM_EXPIRY_S * 1000) {

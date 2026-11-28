@@ -227,6 +227,24 @@ describe('drop flag', () => {
     expect(r.s.drops.count).toBe(1);
   });
 
+  it('stops retrying ARM_EXPIRY_S after the lift stops building, even while the level stays high', () => {
+    const r = rig();
+    r.s.tune.dropRatio = 1.1;
+    r.run(16000, 0.3);
+    r.run(9000, 0.7);
+    expect(r.s.drops.count).toBe(0);
+    r.beat();
+    r.run(1000, 0.7);
+    expect(r.s.drops.count).toBe(0);
+  });
+
+  it('flags exactly one drop over a minute of sustained loud music after a fire', () => {
+    const r = rig();
+    r.run(16000, 0.3, true, 500);
+    r.run(60000, 0.8, true, 500);
+    expect(r.s.drops.count).toBe(1);
+  });
+
   it('confirms with a beat that arrives just after the crossing', () => {
     const q = rig();
     q.run(16000, 0.3);
