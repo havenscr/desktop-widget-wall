@@ -97,6 +97,8 @@ export const TEMPO_RESTART_ECHOES = 2;
 /** A strong onset on the grid of a lock this confident confirms after one hold frame, not `CONFIRM_FRAMES`. */
 export const TEMPO_FAST_Z = 3;
 export const TEMPO_MIN_R = 0.35;
+/** A lock needs at least this many candidates: with few, the best fit over the period search reads far better than chance. */
+export const TEMPO_MIN_CANDIDATES = 4;
 /** The best slot must hold this many times the weight a flat pattern would give it. */
 export const TEMPO_PEAK_FLAT = 2.5;
 /** The slot at the candidate's own phase must hold this share of the best slot. */
@@ -108,6 +110,8 @@ const TEMPO_SLOTS = 48;
 const TEMPO_BIN_MS = 10;
 const TEMPO_BINS = Math.floor(TEMPO_MAX_PERIOD_MS / TEMPO_BIN_MS) + 1;
 const PHASE_BINS = 100;
+/** Widest smoothing reach in phase bins (an eighth of the circle each side at most), so a short period's flat share stays under 1 / `TEMPO_PEAK_FLAT`. */
+const PHASE_MAX_REACH = 12;
 /** The predicted beat time is the heaviest stretch of the best slot that is 1 / this wide (a late bump in the slot does not drag it). */
 const TEMPO_CORE_DIV = 5;
 /** Histogram bins either side of the peak that count as the peak. */
@@ -256,8 +260,12 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
     return Math.sqrt(re * re + im * im);
   };
 
-  /** Best integer period within `span` of `around`: [period, resultant]. */
-  const fine = (around: number, span: number): [number, number] => {
+  // Result of the last `fine` call (kept here so a search allocates nothing).
+  let fineP = NaN;
+  let fineRes = 0;
+
+  /** Best integer period within `span` of `around`, left in `fineP` and `fineRes`. */
+  const fine = (around: number, span: number): void => {
     let bestRes = -1;
     let bestP = around;
     const lo = Math.max(TEMPO_MIN_PERIOD_MS, Math.floor(around * (1 - span)));
@@ -269,7 +277,8 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
         bestP = P;
       }
     }
-    return [bestP, bestRes];
+    fineP = bestP;
+    fineRes = bestRes;
   };
 
   /** Add a candidate (or merge it into the newest) and re-estimate the period. */
@@ -278,19 +287,23 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
       cHead = (cHead + 1) % TEMPO_SLOTS;
       cSize -= 1;
     }
+    let merged = false;
     if (cSize > 0 && now - cAt(cSize - 1) < TEMPO_MERGE_MS) {
       const last = (cHead + cSize - 1) % TEMPO_SLOTS;
-      if (above > cAbove[last]) cAbove[last] = above;
-      return;
+      // A stronger rise changes the weight, so the statistics are recomputed; a weaker one changes nothing.
+      if (above <= cAbove[last]) return;
+      cAbove[last] = above;
+      merged = true;
+    } else {
+      if (cSize === TEMPO_SLOTS) {
+        cHead = (cHead + 1) % TEMPO_SLOTS;
+        cSize -= 1;
+      }
+      const tail = (cHead + cSize) % TEMPO_SLOTS;
+      cTimes[tail] = now;
+      cAbove[tail] = above;
+      cSize++;
     }
-    if (cSize === TEMPO_SLOTS) {
-      cHead = (cHead + 1) % TEMPO_SLOTS;
-      cSize -= 1;
-    }
-    const tail = (cHead + cSize) % TEMPO_SLOTS;
-    cTimes[tail] = now;
-    cAbove[tail] = above;
-    cSize++;
     // Weighted histogram of every pair's interval.
     hist.fill(0);
     for (let i = 0; i < cSize; i++) {
@@ -329,10 +342,15 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
       cd += hist[b];
     }
     const p0 = cd > 0 ? cn / cd : bestBin * TEMPO_BIN_MS;
-    let [np, nres] = fine(p0, TEMPO_FINE_SPAN);
+    fine(p0, TEMPO_FINE_SPAN);
+    let np = fineP;
+    let nres = fineRes;
     if (Number.isFinite(period)) {
-      const [hp, hres] = fine(period, TEMPO_HOLD_SPAN);
-      if (hres * TEMPO_HOLD_BIAS >= nres) [np, nres] = [hp, hres];
+      fine(period, TEMPO_HOLD_SPAN);
+      if (merged || fineRes * TEMPO_HOLD_BIAS >= nres) {
+        np = fineP;
+        nres = fineRes;
+      }
     }
     period = np;
     let wsum = 0;
@@ -360,7 +378,7 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
       total += w;
     }
     if (total <= 0) return false;
-    const reach = Math.max(1, Math.round(TEMPO_TOL_MS / bw));
+    const reach = Math.max(1, Math.min(PHASE_MAX_REACH, Math.round(TEMPO_TOL_MS / bw)));
     let best = 0;
     let bestBin = 0;
     let here = 0;
@@ -412,24 +430,25 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
   };
 
   /** Whether the lock is confident enough to place beats: at least `minZ` and `TEMPO_MIN_R`. */
-  const locked = (minZ: number): boolean => lockZ >= minZ && lockR >= TEMPO_MIN_R && Number.isFinite(period);
+  const locked = (minZ: number): boolean => cSize >= TEMPO_MIN_CANDIDATES && lockZ >= minZ && lockR >= TEMPO_MIN_R && Number.isFinite(period);
+
+  /** Whether the lock has seen a beat within two periods (plus the tolerance) of `now`. */
+  const fresh = (now: number): boolean => now - state.lastBeatAt <= 2 * period + TEMPO_TOL_MS;
+
+  /** A lock with no beat in the last two periods restarts only on a candidate with at least `TEMPO_RESTART_ECHOES` echoes of three. */
+  const restarts = (now: number): boolean =>
+    (echoAt(now, 1) ? 1 : 0) + (echoAt(now, 2) ? 1 : 0) + (echoAt(now, 3) ? 1 : 0) >= TEMPO_RESTART_ECHOES;
 
   /** Whether a weak onset at `now` is a beat of the lock. */
   const tempoBeat = (now: number): boolean => {
     if (!locked(TEMPO_MIN_Z) || !onPattern(now)) return false;
-    const e1 = echoAt(now, 1);
-    const e2 = echoAt(now, 2);
-    if (!(e1 || e2)) return false;
-    // A lock with no beat in the last two periods restarts only on a candidate with at least two echoes of three.
-    if (now - state.lastBeatAt > 2 * period + TEMPO_TOL_MS) {
-      return (e1 ? 1 : 0) + (e2 ? 1 : 0) + (echoAt(now, 3) ? 1 : 0) >= TEMPO_RESTART_ECHOES;
-    }
-    return true;
+    if (!(echoAt(now, 1) || echoAt(now, 2))) return false;
+    return fresh(now) || restarts(now);
   };
 
   const detector: BeatDetector = {
     push(bands, now, arrival = now) {
-      if (now - prevAt > GAP_RESET_MS) clear();
+      if (now - prevAt > GAP_RESET_MS || now < prevAt) clear();
       prevAt = now;
 
       let power = 0;
@@ -492,7 +511,7 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
         pendingHeld = 0;
         pendingAbove = above;
         pendingWeak = false;
-        pendingFast = tempoOn && locked(TEMPO_FAST_Z) && onPattern(now);
+        pendingFast = tempoOn && locked(TEMPO_FAST_Z) && onPattern(now) && (fresh(now) || (restarts(now) && (state.lastBeatAt === -Infinity || locked(TEMPO_MIN_Z))));
       } else if (
         tempoOn &&
         size >= WARMUP_FRAMES &&

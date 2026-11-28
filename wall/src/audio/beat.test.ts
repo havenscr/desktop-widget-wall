@@ -1,7 +1,7 @@
 // @ts-ignore node's own file calls; this test reads the shared fixture as text.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BEAT_BANDS, BEAT_GAP_TOLERANCE_MS, MIN_BEAT_GAP_MS, TEMPO_TOL_MS, createBeatDetector } from './beat';
+import { BEAT_BANDS, BEAT_GAP_TOLERANCE_MS, MIN_BEAT_GAP_MS, TEMPO_MIN_CANDIDATES, TEMPO_TOL_MS, createBeatDetector } from './beat';
 import { createSourceClock } from './sourceTime';
 
 /*
@@ -262,6 +262,30 @@ describe('beat detector', () => {
       expect(beats.filter((b) => b.at > 6000).length).toBeGreaterThan(5);
       for (const b of beats) expect(Math.abs(offGrid(b.at, SOFT_OFFSET, SOFT_PERIOD))).toBeLessThanOrEqual(60);
     });
+
+    it(`locks onto a weak 200 BPM kick (300 ms) under a sustained bed at ${rate} Hz and confirms weak beats`, () => {
+      const frames = analyse(mix(kicks(rate, 30, 200, SOFT_AMP, 0.21), bed(rate, 30, BED_AMP)));
+      const { beats, tempo } = runWeak(frames);
+      expect(Math.abs(tempo.period - 300)).toBeLessThanOrEqual(3);
+      expect(beats.filter((b) => b.weak).length).toBeGreaterThan(0);
+    });
+
+    it(`gives at most one weak beat in total from a loud bed with random bumps and no kick (12 seeds) at ${rate} Hz`, { timeout: 120_000 }, () => {
+      let weak = 0;
+      for (let seed = 1; seed <= 12; seed++) {
+        const rand = rng(seed);
+        const times: number[] = [];
+        const amps: number[] = [];
+        for (let t = 0.8; t < 29; t += 0.35 + rand() * 1.3) {
+          times.push(t);
+          amps.push(0.15 + rand() * 0.45);
+        }
+        let sig = bed(rate, 30, BED_AMP);
+        times.forEach((t, i) => (sig = mix(sig, bumps(rate, 30, [t], amps[i]))));
+        weak += runWeak(analyse(sig)).tempo.weakBeats;
+      }
+      expect(weak).toBeLessThanOrEqual(1);
+    });
   }
 
   describe('a kick with a short body (the hold rule)', () => {
@@ -304,6 +328,62 @@ describe('beat detector', () => {
       const off = [123, 155, 182, 214, 246, 273];
       const beats = feed(hits(15, 24, off));
       for (const at of off) expect(beats.some((b) => Math.abs(b / 33.333333333333336 - at) < 1)).toBe(false);
+    });
+
+    it('needs two hold frames for a short transient on the old grid once ten seconds of bed have passed', () => {
+      const lead = hits(15, 24);
+      const bedOnly = Array.from({ length: 300 }, () => frame(0));
+      const tail = [frame(8.1), frame(6.8), frame(0.8), frame(0), frame(0)];
+      // Straight on from the kicks the transient is on a fresh grid: one hold frame confirms it.
+      const fastBeats = feed([...lead, ...tail]);
+      expect(fastBeats.length).toBeGreaterThanOrEqual(1);
+      const t0 = fastBeats.filter((b) => b >= lead.length * 33.333333333333336 - 1);
+      expect(t0).toHaveLength(1);
+      // Ten seconds on, the lock is stale: the second hold frame drops under 4 dB, so no beat.
+      const staleBeats = feed([...lead, ...bedOnly, ...tail]);
+      expect(staleBeats.filter((b) => b >= lead.length * 33.333333333333336 - 1)).toHaveLength(0);
+    });
+
+    it('refreshes the tempo statistics when a stronger rise merges into the newest candidate', () => {
+      const d = createBeatDetector();
+      const t = (i: number) => i * 33.333333333333336;
+      const frames = hits(15, 12);
+      let i = 0;
+      for (; i < frames.length; i++) d.push(frames[i], t(i));
+      // A quiet stretch, then a 4 dB rise followed at once by a 9 dB one: the second merges into the first.
+      for (let k = 0; k < 6; k++) d.push(frame(0), t(i++));
+      d.push(frame(4), t(i++));
+      const before = d.tempo();
+      d.push(frame(9), t(i++));
+      const after = d.tempo();
+      expect(after.z).not.toBe(before.z);
+    });
+
+    it('wraps its candidate ring past 48 entries and keeps a finite period', () => {
+      const d = createBeatDetector();
+      // A 4 dB rise every 4 frames (133 ms): about 60 candidates inside the 8 s horizon, more than the 48 slots.
+      for (let i = 0; i < 400; i++) d.push(frame(i % 4 === 3 ? 4 : 0), i * 33.333333333333336);
+      expect(Number.isFinite(d.tempo().period)).toBe(true);
+    });
+
+    it('drops the lock after a gap over 500 ms and after the clock runs backwards', () => {
+      const lockedAt = () => {
+        const d = createBeatDetector();
+        const frames = hits(15, 24);
+        frames.forEach((f, i) => d.push(f, i * 33.333333333333336));
+        expect(d.tempo().period).toBeGreaterThan(0);
+        return { d, end: frames.length * 33.333333333333336 };
+      };
+      const a = lockedAt();
+      a.d.push(frame(0), a.end + 600);
+      expect(Number.isNaN(a.d.tempo().period)).toBe(true);
+      const b = lockedAt();
+      b.d.push(frame(0), b.end - 5000);
+      expect(Number.isNaN(b.d.tempo().period)).toBe(true);
+    });
+
+    it('keeps the minimum candidate count at the value the Rust detector uses', () => {
+      expect(TEMPO_MIN_CANDIDATES).toBe(4);
     });
   });
 

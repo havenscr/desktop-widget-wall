@@ -40,6 +40,7 @@ pub(crate) const TEMPO_MIN_Z: f64 = 6.0;
 pub(crate) const TEMPO_RESTART_ECHOES: u32 = 2;
 pub(crate) const TEMPO_FAST_Z: f64 = 3.0;
 pub(crate) const TEMPO_MIN_R: f64 = 0.35;
+pub(crate) const TEMPO_MIN_CANDIDATES: usize = 4;
 pub(crate) const TEMPO_PEAK_FLAT: f64 = 2.5;
 pub(crate) const TEMPO_SLOT_SHARE: f64 = 0.6;
 pub(crate) const TEMPO_CONFIRM_FRAMES: u32 = 1;
@@ -48,6 +49,7 @@ const TEMPO_SLOTS: usize = 48;
 const TEMPO_BIN_MS: f64 = 10.0;
 const TEMPO_BINS: usize = 201;
 const PHASE_BINS: usize = 100;
+const PHASE_MAX_REACH: isize = 12;
 const TEMPO_PEAK_REACH: isize = 6;
 const TEMPO_CORE_DIV: f64 = 5.0;
 
@@ -207,21 +209,25 @@ impl BeatDetector {
             self.c_head = (self.c_head + 1) % TEMPO_SLOTS;
             self.c_size -= 1;
         }
+        let mut merged = false;
         if self.c_size > 0 && now - self.c_at(self.c_size - 1) < TEMPO_MERGE_MS {
             let last = (self.c_head + self.c_size - 1) % TEMPO_SLOTS;
-            if above > self.c_above[last] {
-                self.c_above[last] = above;
+            // A stronger rise changes the weight, so the statistics are recomputed; a weaker one changes nothing.
+            if above <= self.c_above[last] {
+                return;
             }
-            return;
+            self.c_above[last] = above;
+            merged = true;
+        } else {
+            if self.c_size == TEMPO_SLOTS {
+                self.c_head = (self.c_head + 1) % TEMPO_SLOTS;
+                self.c_size -= 1;
+            }
+            let tail = (self.c_head + self.c_size) % TEMPO_SLOTS;
+            self.c_times[tail] = now;
+            self.c_above[tail] = above;
+            self.c_size += 1;
         }
-        if self.c_size == TEMPO_SLOTS {
-            self.c_head = (self.c_head + 1) % TEMPO_SLOTS;
-            self.c_size -= 1;
-        }
-        let tail = (self.c_head + self.c_size) % TEMPO_SLOTS;
-        self.c_times[tail] = now;
-        self.c_above[tail] = above;
-        self.c_size += 1;
         // Weighted histogram of every pair's interval.
         self.hist.fill(0.0);
         for i in 0..self.c_size {
@@ -275,7 +281,7 @@ impl BeatDetector {
         let (mut np, mut nres) = self.fine(p0, TEMPO_FINE_SPAN);
         if self.period.is_finite() {
             let (hp, hres) = self.fine(self.period, TEMPO_HOLD_SPAN);
-            if hres * TEMPO_HOLD_BIAS >= nres {
+            if merged || hres * TEMPO_HOLD_BIAS >= nres {
                 np = hp;
                 nres = hres;
             }
@@ -314,7 +320,7 @@ impl BeatDetector {
             return false;
         }
         let pb = PHASE_BINS as isize;
-        let reach = ((TEMPO_TOL_MS / bw).round() as isize).max(1);
+        let reach = ((TEMPO_TOL_MS / bw).round() as isize).min(PHASE_MAX_REACH).max(1);
         let mut best = 0.0;
         let mut best_bin: isize = 0;
         let mut here = 0.0;
@@ -382,7 +388,17 @@ impl BeatDetector {
     }
 
     fn locked(&self, min_z: f64) -> bool {
-        self.lock_z >= min_z && self.lock_r >= TEMPO_MIN_R && self.period.is_finite()
+        self.c_size >= TEMPO_MIN_CANDIDATES && self.lock_z >= min_z && self.lock_r >= TEMPO_MIN_R && self.period.is_finite()
+    }
+
+    /// Whether the lock has seen a beat within two periods (plus the tolerance) of `now`.
+    fn fresh(&self, now: f64) -> bool {
+        now - self.last_beat_at <= 2.0 * self.period + TEMPO_TOL_MS
+    }
+
+    /// A lock with no beat in the last two periods restarts only on a candidate with at least `TEMPO_RESTART_ECHOES` echoes of three.
+    fn restarts(&self, now: f64) -> bool {
+        u32::from(self.echo_at(now, 1.0)) + u32::from(self.echo_at(now, 2.0)) + u32::from(self.echo_at(now, 3.0)) >= TEMPO_RESTART_ECHOES
     }
 
     /// Whether a weak onset at `now` is a beat of the lock.
@@ -390,16 +406,10 @@ impl BeatDetector {
         if !self.locked(TEMPO_MIN_Z) || !self.on_pattern(now) {
             return false;
         }
-        let e1 = self.echo_at(now, 1.0);
-        let e2 = self.echo_at(now, 2.0);
-        if !(e1 || e2) {
+        if !(self.echo_at(now, 1.0) || self.echo_at(now, 2.0)) {
             return false;
         }
-        // A lock with no beat in the last two periods restarts only on a candidate with at least two echoes of three.
-        if now - self.last_beat_at > 2.0 * self.period + TEMPO_TOL_MS {
-            return u32::from(e1) + u32::from(e2) + u32::from(self.echo_at(now, 3.0)) >= TEMPO_RESTART_ECHOES;
-        }
-        true
+        self.fresh(now) || self.restarts(now)
     }
 
     /// The plain low level of the newest frame, 0 to 1 (kept for the fixture and tests).
@@ -411,7 +421,7 @@ impl BeatDetector {
     /// Feed one frame of normalised bands (0 to 1) at source time `now` ms, which arrived at `arrival` ms
     /// on the real clock. When a beat was confirmed by this frame, the ms from its onset to now.
     pub(crate) fn push(&mut self, bands: &[f64], now: f64, arrival: f64) -> Option<f64> {
-        if now - self.prev_at > GAP_RESET_MS {
+        if now - self.prev_at > GAP_RESET_MS || now < self.prev_at {
             self.clear();
         }
         self.prev_at = now;
@@ -484,7 +494,7 @@ impl BeatDetector {
             self.pending_at = Some(now);
             self.pending_held = 0;
             self.pending_weak = false;
-            self.pending_fast = self.locked(TEMPO_FAST_Z) && self.on_pattern(now);
+            self.pending_fast = self.locked(TEMPO_FAST_Z) && self.on_pattern(now) && (self.fresh(now) || (self.restarts(now) && (self.last_beat_at == f64::NEG_INFINITY || self.locked(TEMPO_MIN_Z))));
         } else if self.size >= WARMUP_FRAMES
             && above >= TEMPO_CAND_DB
             && level > self.prev_level
@@ -601,6 +611,110 @@ mod tests {
         assert!(unit_bands(&[]).iter().all(|v| *v == 0.0));
     }
 
+    /// A band frame `db` over the 0.3 floor, as the web test's short-body hits use.
+    fn level(db: f64) -> Vec<f64> {
+        vec![0.3 + db / 60.0; 32]
+    }
+
+    const FRAME_MS: f64 = 33.333333333333336;
+
+    /// 12 floor frames, then `reps` hits every 15 frames (120 BPM) that read 8.1, 6.8 and 0.8 dB over the floor.
+    fn short_hits(reps: usize) -> Vec<Vec<f64>> {
+        let mut out: Vec<Vec<f64>> = (0..12).map(|_| level(0.0)).collect();
+        for _ in 0..reps {
+            for f in 0..15 {
+                out.push(level([8.1, 6.8, 0.8].get(f).copied().unwrap_or(0.0)));
+            }
+        }
+        out
+    }
+
+    fn feed(d: &mut BeatDetector, frames: &[Vec<f64>], first: usize) -> Vec<usize> {
+        let mut beats = Vec::new();
+        for (i, f) in frames.iter().enumerate() {
+            let t = (first + i) as f64 * FRAME_MS;
+            if d.push(f, t, t).is_some() {
+                beats.push(first + i);
+            }
+        }
+        beats
+    }
+
+    /// On a locked grid a short transient confirms after one hold frame; a stale lock (ten seconds of bed, no beat in two periods) needs two.
+    #[test]
+    fn fast_confirm_needs_a_fresh_or_restarting_lock() {
+        let lead = short_hits(24);
+        let tail = vec![level(8.1), level(6.8), level(0.8), level(0.0), level(0.0)];
+        let mut fast = BeatDetector::new();
+        feed(&mut fast, &lead, 0);
+        assert!(fast.locked(TEMPO_FAST_Z));
+        let n = lead.len();
+        assert_eq!(feed(&mut fast, &tail, n), vec![n + 1], "one hold frame confirms on the old grid");
+        let mut stale = BeatDetector::new();
+        feed(&mut stale, &lead, 0);
+        let bed: Vec<Vec<f64>> = (0..300).map(|_| level(0.0)).collect();
+        feed(&mut stale, &bed, n);
+        assert!(stale.locked(TEMPO_FAST_Z));
+        assert!(!stale.fresh((n + 300) as f64 * FRAME_MS));
+        assert!(feed(&mut stale, &tail, n + 300).is_empty(), "two hold frames are needed and the second drops under the hold");
+    }
+
+    /// A lapsed lock restarts on two echoes of three, not on one.
+    #[test]
+    fn a_lapsed_lock_restarts_on_two_echoes_of_three() {
+        let mut d = BeatDetector::new();
+        d.period = 500.0;
+        d.c_head = 0;
+        d.c_size = 2;
+        d.c_times[0] = 1000.0;
+        d.c_times[1] = 1500.0;
+        d.c_above[0] = 8.0;
+        d.c_above[1] = 8.0;
+        // At 2000: one period back is 1500, two back is 1000, three back is 500 (none).
+        assert!(d.restarts(2000.0));
+        d.c_size = 1;
+        assert!(!d.restarts(2000.0), "only the two-periods-back echo");
+        assert!(d.restarts(1500.0) == false);
+    }
+
+    /// A stronger rise merged into the newest candidate refreshes the statistics and keeps the held period.
+    #[test]
+    fn a_stronger_merge_refreshes_the_statistics() {
+        let mut d = BeatDetector::new();
+        let frames = short_hits(12);
+        feed(&mut d, &frames, 0);
+        let mut i = frames.len();
+        for _ in 0..6 {
+            let t = i as f64 * FRAME_MS;
+            d.push(&level(0.0), t, t);
+            i += 1;
+        }
+        let t = i as f64 * FRAME_MS;
+        d.push(&level(4.0), t, t);
+        let (p0, z0, _) = d.tempo();
+        let t = (i + 1) as f64 * FRAME_MS;
+        d.push(&level(9.0), t, t);
+        let (p1, z1, _) = d.tempo();
+        assert_ne!(z0, z1);
+        assert!((p0 - p1).abs() <= p0 * TEMPO_HOLD_SPAN + 1.0, "period stays within the hold span: {p0} to {p1}");
+    }
+
+    /// A gap over 500 ms and a clock that runs backwards both drop the lock.
+    #[test]
+    fn a_gap_or_a_backward_clock_drops_the_lock() {
+        let lead = short_hits(24);
+        let end = lead.len() as f64 * FRAME_MS;
+        let mut a = BeatDetector::new();
+        feed(&mut a, &lead, 0);
+        assert!(a.tempo().0.is_finite());
+        a.push(&level(0.0), end + 600.0, end + 600.0);
+        assert!(a.tempo().0.is_nan());
+        let mut b = BeatDetector::new();
+        feed(&mut b, &lead, 0);
+        b.push(&level(0.0), end - 5000.0, end - 5000.0);
+        assert!(b.tempo().0.is_nan());
+    }
+
     #[test]
     fn constants_match_the_web_detector() {
         let ts = include_str!("../../../wall/src/audio/beat.ts").replace("\r\n", "\n");
@@ -631,6 +745,7 @@ mod tests {
             ("TEMPO_RESTART_ECHOES", "2"),
             ("TEMPO_FAST_Z", "3"),
             ("TEMPO_MIN_R", "0.35"),
+            ("TEMPO_MIN_CANDIDATES", "4"),
             ("TEMPO_PEAK_FLAT", "2.5"),
             ("TEMPO_SLOT_SHARE", "0.6"),
             ("TEMPO_CONFIRM_FRAMES", "1"),
@@ -652,5 +767,22 @@ mod tests {
             (6.0, 3.0, 0.35, 2.5, 0.6, 1.0)
         );
         assert_eq!((TEMPO_RESTART_ECHOES, TEMPO_CONFIRM_FRAMES), (2, 1));
+        assert_eq!(TEMPO_MIN_CANDIDATES, 4);
+        // The private constants are checked as source text, each needle built from parts.
+        let pre = ["const", " "].concat();
+        for (name, value) in [
+            ("TEMPO_SLOTS", "48"),
+            ("TEMPO_BIN_MS", "10"),
+            ("PHASE_BINS", "100"),
+            ("TEMPO_PEAK_REACH", "6"),
+            ("TEMPO_CORE_DIV", "5"),
+            ("PHASE_MAX_REACH", "12"),
+        ] {
+            assert!(ts.contains(&format!("{pre}{name} = {value};")), "{name}");
+        }
+        assert_eq!((TEMPO_SLOTS, TEMPO_BIN_MS, PHASE_BINS, TEMPO_PEAK_REACH, TEMPO_CORE_DIV, PHASE_MAX_REACH), (48, 10.0, 100, 6, 5.0, 12));
+        // The bin count follows from the longest period over the bin width, in both detectors.
+        assert_eq!(TEMPO_BINS, (TEMPO_MAX_PERIOD_MS / TEMPO_BIN_MS) as usize + 1);
+        assert!(ts.contains(&format!("{pre}TEMPO_BINS = Math.floor(TEMPO_MAX_PERIOD_MS / TEMPO_BIN_MS) + 1;")));
     }
 }
