@@ -420,6 +420,19 @@ describe('the Drop Glitch settings in the Vibe panel', () => {
       expect(useVibeStore.getState().dropGlitch).toBe('off');
     });
 
+    it('in Mix an arrow from the focused Off moves to Mix and keeps Mix on; an arrow from Mix goes to Off', () => {
+      render(<VibePanel />);
+      fireEvent.click(chip('Drop Glitch', 'Mix'));
+      for (const key of ['ArrowRight', 'ArrowLeft']) {
+        fireEvent.keyDown(chip('Drop Glitch', 'Off'), { key });
+        expect(useVibeStore.getState().dropGlitch).toBe('mix');
+        expect(chip('Drop Glitch', 'Mix').getAttribute('aria-checked')).toBe('true');
+        expect(document.querySelector('.dg-mixhelp')).not.toBeNull();
+      }
+      fireEvent.keyDown(chip('Drop Glitch', 'Mix'), { key: 'ArrowRight' });
+      expect(useVibeStore.getState().dropGlitch).toBe('off');
+    });
+
     it('Enter or Space on Off in Mix turns it off (a button click is what both keys send)', () => {
       render(<VibePanel />);
       fireEvent.click(chip('Drop Glitch', 'Mix'));

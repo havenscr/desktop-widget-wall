@@ -283,7 +283,7 @@ export function VibePanel({ tuneOpen = true }: { tuneOpen?: boolean } = {}) {
     // In Mix both Off and Mix are tab stops, so a keyboard user reaches Off past the check boxes.
     const stop = v.dropGlitch === x.id || (mixOn && x.id === 'off');
     return (
-      <button type="button" role="radio" aria-checked={v.dropGlitch === x.id} tabIndex={stop ? 0 : -1} className={v.dropGlitch === x.id ? 'on' : ''} {...tip(x.note)} onClick={() => set(pickGlitch(v, x.id))}>
+      <button type="button" role="radio" data-id={x.id} aria-checked={v.dropGlitch === x.id} tabIndex={stop ? 0 : -1} className={v.dropGlitch === x.id ? 'on' : ''} {...tip(x.note)} onClick={() => set(pickGlitch(v, x.id))}>
         <Icon size={22} aria-hidden="true" />
         {x.name}
       </button>
@@ -309,9 +309,13 @@ export function VibePanel({ tuneOpen = true }: { tuneOpen?: boolean } = {}) {
   );
   // Arrows move between the radios only: Off, Mix and, outside Mix, the single looks. A check box takes no arrow.
   const radios = mixOn ? GLITCH_NAMES.filter((x) => !isLook(x.id)) : GLITCH_NAMES;
-  const arrowPick = arrows(radios, v.dropGlitch, (id) => set(pickGlitch(v, id)));
+  // The step starts from the focused tile, not the chosen one: Tab to Off in Mix and an arrow moves to Mix, it never picks Off.
   const onTilesKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).getAttribute('role') === 'radio') arrowPick(e);
+    const from = (e.target as HTMLElement).dataset.id as GlitchChoice | undefined;
+    if (from === undefined || (e.target as HTMLElement).getAttribute('role') !== 'radio') return;
+    arrows(radios, from, (id) => {
+      if (id !== v.dropGlitch) set(pickGlitch(v, id));
+    })(e);
   };
   return (
     <div className="ln-panel ln-vibe" role="group" aria-label="Vibe">
