@@ -1001,14 +1001,22 @@ function SpeakerRow({
   onCommit: (level: number, undo: () => void) => void;
 }) {
   const input = inputWord(sp);
+  const pcPlaying = sp.input === 'lineIn' && sp.state === 'playing';
   const [failed, setFailed] = useState(false);
   return (
     <div className={`sound-spk${sp.online ? '' : ' off'}${sp.input === 'lineIn' ? ' pc' : ''}`}>
       <b className="sound-spk-name" {...tip(sp.name)}>
         {sp.name}
       </b>
-      <span className={`sound-spk-state ${sp.state}`}>{speakerState(sp)}</span>
-      {input && <u className="sound-input">{input}</u>}
+      {/* A playing line-in speaker shows its chip in the state column, so every row keeps the same columns. */}
+      {pcPlaying ? (
+        <span className={`sound-spk-state ${sp.state}`} title={speakerState(sp)}>
+          <u className="sound-input">{input}</u>
+        </span>
+      ) : (
+        <span className={`sound-spk-state ${sp.state}`}>{speakerState(sp)}</span>
+      )}
+      {input && !pcPlaying && sp.input !== 'lineIn' && <u className="sound-input">{input}</u>}
       {sp.online && typeof sp.volume === 'number' ? (
         <VolumeSlider value={sp.volume} sync={sync} label="" title={`${sp.name} volume`} disabled={disabled} onCommit={onCommit} />
       ) : (

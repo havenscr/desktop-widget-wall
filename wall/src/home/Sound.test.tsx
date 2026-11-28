@@ -546,14 +546,15 @@ it('Speakers lists every speaker; line-in says PC audio and offers the PC volume
 
 it('an offline line-in speaker shows the fallback text and still offers the PC volume', async () => {
   const base = summary();
-  wire(() => summary({ speakers: [{ ...base.speakers[0]!, online: false, volume: null }, base.speakers[1]!] }));
+  wire(() => summary({ speakers: [{ ...base.speakers[0]!, state: 'offline', online: false, volume: null }, base.speakers[1]!] }));
   render(<Sound />);
   await flush();
   fireEvent.click(screen.getByText(/Speakers 2/).closest('button')!);
   const row = screen.getByRole('dialog', { name: 'Speakers' }).querySelector('.sound-spk') as HTMLElement;
   expect(within(row).queryByRole('slider')).toBeNull();
   expect(within(row).getByText('Not reachable')).toBeTruthy();
-  expect(within(row).getByText('PC audio')).toBeTruthy();
+  expect(within(row).getByText('Offline')).toBeTruthy();
+  expect(within(row).queryByText('PC audio')).toBeNull();
   expect(within(row).getByText('PC volume')).toBeTruthy();
 });
 

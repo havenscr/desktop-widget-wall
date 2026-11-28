@@ -1049,20 +1049,7 @@
 .sound-spk .xs + .sound-btn.small {
   margin-left: 0;
 }
-/* A line-in row also carries the PC volume button, so it packs tighter to keep the slider usable. */
-.sound-spk.pc {
-  gap: 8px;
-}
-.sound-spk.pc .sound-spk-name {
-  width: auto;
-  max-width: 190px;
-}
-.sound-spk.pc .sound-spk-state {
-  width: auto;
-}
-.sound-spk.pc .sound-slider {
-  gap: 8px;
-}
+/* The line-in row keeps the shared columns; its slider is shorter so the PC volume button fits after the value. */
 .sound-spk.pc .sound-slider input[type='range'] {
   min-width: 80px;
 }
