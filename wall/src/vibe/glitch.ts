@@ -1,5 +1,5 @@
 import { DROP_S, envOf, sstep } from './mix';
-import type { GlitchLook } from '../horizon/vibeSettings';
+import type { GlitchChoice } from '../horizon/vibeSettings';
 
 /** Slices per drop and how long one seed lasts (seeds crossfade, so a slice never pops). */
 export const SLICES = 7;
@@ -27,9 +27,9 @@ export interface Glitch {
   bake(w: number): void;
   /**
    * One frame: every live drop in `drops` (clock seconds, -Infinity for none) draws its look, scaled by `amount` and
-   * by that drop's own `power` (about 0 to 1, parallel to `drops`; 1 when left out) and lasting its own `dur` seconds (parallel; `DROP_S` when left out). `look` is Tear (the default), Split, Roll or Flash.
+   * by that drop's own `power` (about 0 to 1, parallel to `drops`; 1 when left out) and lasting its own `dur` seconds (parallel; `DROP_S` when left out). `look` is Tear (the default), Split, Roll, Flash, or Mix: then each drop draws the look(s) numbered in `looks` and `looks2` (parallel to `drops`; 0 Tear, 1 Split, 2 Roll, 3 Flash; `looks2` -1 for none), so one drop can play two looks at once. `mixed` (parallel, 1 for a stamp made in Mix) keeps such a stamp drawing only its own look(s) after Mix is left; a look number of -1 (made with the look Off) draws nothing.
    */
-  draw(ctx: CanvasRenderingContext2D, w: number, h: number, nowS: number, drops: Float64Array, amount: number, src: GlitchSources, power?: Float64Array, look?: GlitchLook, dur?: Float64Array): void;
+  draw(ctx: CanvasRenderingContext2D, w: number, h: number, nowS: number, drops: Float64Array, amount: number, src: GlitchSources, power?: Float64Array, look?: GlitchChoice, dur?: Float64Array, looks?: Int8Array, looks2?: Int8Array, mixed?: Uint8Array): void;
 }
 
 /** A repeatable pseudo random number in 0 to 1 from two numbers; pure arithmetic, no state. */
@@ -204,7 +204,25 @@ function flashLook(fx: Fx, w: number, h: number, e: number, src: GlitchSources):
   }
 }
 
-function drawLook(ctx: CanvasRenderingContext2D, fx: Fx, w: number, h: number, nowS: number, drops: Float64Array, amount: number, src: GlitchSources, power: Float64Array | undefined, look: GlitchLook, durs: Float64Array | undefined): void {
+/**
+ * Which stamps a look draws, by the look numbers each stamp carries. In Mix, and for a stamp made in Mix after Mix is
+ * left (`m` is 1), a look draws only the stamps that carry it. A stamp made with the look Off (-1) draws nothing. A
+ * single look's stamp otherwise draws with whatever look is weighted, so a change of single look crossfades.
+ */
+interface Sel {
+  a: Int8Array;
+  b: Int8Array | undefined;
+  m: Uint8Array | undefined;
+  mix: boolean;
+  k: number;
+}
+const takes = (sel: Sel, d: number): boolean => {
+  if (sel.a[d] < 0) return false;
+  if (!sel.mix && !(sel.m !== undefined && sel.m[d] === 1)) return true;
+  return sel.a[d] === sel.k || (sel.b !== undefined && sel.b[d] === sel.k);
+};
+
+function drawLook(ctx: CanvasRenderingContext2D, fx: Fx, w: number, h: number, nowS: number, drops: Float64Array, amount: number, src: GlitchSources, power: Float64Array | undefined, look: 'split' | 'roll' | 'flash', durs: Float64Array | undefined, sel: Sel | undefined): void {
   const l = fx.lctx;
   let any = false;
   let sum = 0;
@@ -212,6 +230,7 @@ function drawLook(ctx: CanvasRenderingContext2D, fx: Fx, w: number, h: number, n
     const age = nowS - drops[d];
     const dur = durs ? durs[d] : DROP_S;
     if (!(age >= 0 && age < dur)) continue;
+    if (sel && !takes(sel, d)) continue;
     const e = envOf(age, dur) * amount * (power ? power[d] : 1);
     if (e < 0.01) continue;
     if (!any) {
@@ -284,12 +303,13 @@ function bakeFx(): Fx | null {
 }
 
 /** Tear: slices torn from the horizon canvas and the art, per live drop, scaled by `amount` and the drop's own power. */
-function tearDrops(ctx: CanvasRenderingContext2D, bctx: CanvasRenderingContext2D, buf: HTMLCanvasElement, feather: HTMLCanvasElement, w: number, h: number, nowS: number, drops: Float64Array, amount: number, src: GlitchSources, power: Float64Array | undefined, durs: Float64Array | undefined): void {
+function tearDrops(ctx: CanvasRenderingContext2D, bctx: CanvasRenderingContext2D, buf: HTMLCanvasElement, feather: HTMLCanvasElement, w: number, h: number, nowS: number, drops: Float64Array, amount: number, src: GlitchSources, power: Float64Array | undefined, durs: Float64Array | undefined, sel: Sel | undefined): void {
   ctx.globalCompositeOperation = 'screen';
   for (let d = 0; d < drops.length; d++) {
     const age = nowS - drops[d];
     const dur = durs ? durs[d] : DROP_S;
     if (!(age >= 0 && age < dur)) continue;
+    if (sel && !takes(sel, d)) continue;
     const env = envOf(age, dur) * amount * (power ? power[d] : 1);
     if (env < 0.01) continue;
     // Two seeds are alive at once and crossfade, per drop stamp, so the slices re-roll without a pop.
@@ -312,6 +332,7 @@ export function createGlitch(): Glitch {
   let feather: HTMLCanvasElement | null = null;
   let fx: Fx | null = null;
   const wts = new Float64Array(4);
+  const sel: Sel = { a: new Int8Array(0), b: undefined, m: undefined, mix: false, k: 0 };
   let lastNow = -1;
   let seen = false;
   return {
@@ -338,26 +359,35 @@ export function createGlitch(): Glitch {
       feather = f;
       if (!fx) fx = bakeFx();
     },
-    draw(ctx, w, h, nowS, drops, amount, src, power, look, dur) {
+    draw(ctx, w, h, nowS, drops, amount, src, power, look, dur, looks, looks2, mixed) {
       // A change of look during a drop never cuts: each look keeps a weight that eases to 1 for the chosen look and to 0
       // for the others over `LOOK_FADE_S`, so the outgoing look fades out (Off included) while the new one fades in.
+      // Mix keeps every look at weight 1: each stamp's own look numbers pick what it draws.
+      const mix = look === 'mix' && looks !== undefined;
+      sel.a = looks ?? sel.a;
+      sel.b = looks2;
+      sel.m = mixed;
+      sel.mix = mix;
       const idx = look === 'split' ? 1 : look === 'roll' ? 2 : look === 'flash' ? 3 : look === 'off' ? -1 : 0;
       const dt = lastNow < 0 ? 0 : Math.min(LOOK_FADE_S, Math.max(0, nowS - lastNow));
       lastNow = nowS;
       if (!seen) {
         seen = true;
-        if (idx >= 0) wts[idx] = 1;
+        if (mix) wts.fill(1);
+        else if (idx >= 0) wts[idx] = 1;
       }
       const step = dt / LOOK_FADE_S;
       for (let k = 0; k < 4; k++) {
-        const to = k === idx ? 1 : 0;
+        const to = mix || k === idx ? 1 : 0;
         wts[k] += Math.max(-step, Math.min(step, to - wts[k]));
       }
       if (amount <= 0.003 || !buf || !bctx || !feather) return;
       for (let k = 0; k < 4; k++) {
         if (wts[k] <= 0.003) continue;
-        if (k === 0) tearDrops(ctx, bctx, buf, feather, w, h, nowS, drops, amount * wts[0], src, power, dur);
-        else if (fx) drawLook(ctx, fx, w, h, nowS, drops, amount * wts[k], src, power, k === 1 ? 'split' : k === 2 ? 'roll' : 'flash', dur);
+        sel.k = k;
+        const s = looks !== undefined ? sel : undefined;
+        if (k === 0) tearDrops(ctx, bctx, buf, feather, w, h, nowS, drops, amount * wts[0], src, power, dur, s);
+        else if (fx) drawLook(ctx, fx, w, h, nowS, drops, amount * wts[k], src, power, k === 1 ? 'split' : k === 2 ? 'roll' : 'flash', dur, s);
       }
     },
   };

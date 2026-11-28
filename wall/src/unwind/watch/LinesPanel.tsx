@@ -1,8 +1,8 @@
-import { useId, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { IconActivity, IconArrowsExchange, IconBan, IconBaselineDensityMedium, IconBolt, IconChevronDown, IconEqual, IconFocus2, IconPlayerPlay, IconRestore, IconSettings } from '@tabler/icons-react';
+import { Fragment, useId, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { IconActivity, IconArrowsExchange, IconBan, IconBaselineDensityMedium, IconArrowsShuffle, IconBolt, IconCheck, IconChevronDown, IconEqual, IconFocus2, IconPlayerPlay, IconRestore, IconSettings } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { DEFAULT_LINES, LINE_PRESETS, activePreset, useLinesStore, type LineColours, type LinePreset, type LineRest, type LineType } from '../../horizon/linesSettings';
-import { SENSITIVITY_DEFAULT, SENSITIVITY_MAX, SENSITIVITY_MIN, useVibeStore, type AuroraLevel, type GlitchLength, type GlitchLook, type GlitchStrength, type MountainLevel } from '../../horizon/vibeSettings';
+import { SENSITIVITY_DEFAULT, SENSITIVITY_MAX, SENSITIVITY_MIN, pickGlitch, toggleMixLook, useVibeStore, type AuroraLevel, type GlitchChoice, type GlitchLength, type MixLook, type GlitchStrength, type MountainLevel } from '../../horizon/vibeSettings';
 import { fireTry } from '../../vibe/tryIt';
 import { useAudioStore } from '../../audio/store';
 import { loudness } from '../../audio/model';
@@ -56,12 +56,13 @@ const MUSIC_NAMES: { id: MusicLevel; name: string; note: string }[] = [
   { id: 'full', name: 'Full', note: 'The other tabs dance as strongly as Unwind' },
 ];
 
-const GLITCH_NAMES: { id: GlitchLook; name: string; note: string }[] = [
+const GLITCH_NAMES: { id: GlitchChoice; name: string; note: string }[] = [
   { id: 'off', name: 'Off', note: 'No glitch on a drop, even with Auto vibe on' },
   { id: 'tear', name: 'Tear', note: 'Slices tear sideways across the picture on a drop' },
   { id: 'split', name: 'Split', note: 'On a drop the colour channels pull apart sideways and a few wide bands shake' },
   { id: 'roll', name: 'Roll', note: 'On a drop a tape tracking band rolls down the screen' },
   { id: 'flash', name: 'Flash', note: 'On a drop a bright bloom washes over the picture with a small zoom punch' },
+  { id: 'mix', name: 'Mix', note: 'Check the looks you like and the wall rotates through them: big drops take Tear or Flash, the rest Split or Roll. Tap Mix again for one look' },
 ];
 const LENGTH_NAMES: { id: GlitchLength; name: string; note: string }[] = [
   { id: 'short', name: 'Short', note: 'Each hit fades out in half a second' },
@@ -83,7 +84,7 @@ export const MOUNTAIN_NAMES: { id: MountainLevel; name: string; note: string }[]
 /** The full sentence for each setting: shown as a hover tip on its name, with a short hint beside or under the row. */
 export const VIBE_HINTS = {
   auto: 'Colour and glow follow how loud the music has been lately.',
-  dropGlitch: 'How a big drop hits the picture. A bigger jump in the music hits harder; Off means off, with Auto vibe on or not.',
+  dropGlitch: 'How a big drop hits the picture. A bigger jump in the music hits harder; Mix rotates the looks you check; Off means off, with Auto vibe on or not.',
   tapeGrain: 'A worn tape look: film grain, fine lines and a slow tracking bar over the scene.',
   calmCap: 'Halves every effect, the drop glitch included, and softens the kick and bass; a drop also swells the glow.',
   aurora: 'The soft coloured veil over the scene. The warm glow around the video is separate.',
@@ -126,7 +127,7 @@ function arrows<T>(items: { id: T }[], current: T, pick: (id: T) => void) {
     const next = items[(at + step + items.length) % items.length];
     pick(next.id);
     const group = e.currentTarget;
-    requestAnimationFrame(() => group.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus());
+    requestAnimationFrame(() => group.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]')?.focus());
   };
 }
 
@@ -203,7 +204,19 @@ function VibeChips<T extends string>({ uid, id, label, items, value, full, hint,
   );
 }
 
-const GLITCH_ICONS: Record<GlitchLook, typeof IconBan> = { off: IconBan, tear: IconBaselineDensityMedium, split: IconEqual, roll: IconArrowsExchange, flash: IconFocus2 };
+const GLITCH_ICONS: Record<GlitchChoice, typeof IconBan> = { off: IconBan, tear: IconBaselineDensityMedium, split: IconEqual, roll: IconArrowsExchange, flash: IconFocus2, mix: IconArrowsShuffle };
+
+const LOOK_LABEL: Record<MixLook, string> = { tear: 'Tear', split: 'Split', roll: 'Roll', flash: 'Flash' };
+const isLook = (id: GlitchChoice): boolean => id !== 'off' && id !== 'mix';
+const orList = (l: MixLook[]) => l.map((x) => LOOK_LABEL[x]).join(' or ');
+
+/** The line under the tiles while Mix is on: which checked looks big drops take and which the rest take. */
+export function mixHelp(checked: MixLook[]): string {
+  const bold = checked.filter((l) => l === 'tear' || l === 'flash');
+  const light = checked.filter((l) => l === 'split' || l === 'roll');
+  if (bold.length > 0 && light.length > 0) return `Big drops take ${orList(bold)}, the rest ${orList(light)}`;
+  return `Every hit takes ${orList(checked)}`;
+}
 
 /** The live sound level, a soft bar behind the Drops slider's track. Only this bar re-renders as the music moves. */
 function LevelBar() {
@@ -261,8 +274,49 @@ export function VibePanel({ tuneOpen = true }: { tuneOpen?: boolean } = {}) {
   const set = v.setVibe;
   // With Drop Glitch Off the settings under it dim and take no input.
   const off = v.dropGlitch === 'off';
+  const mixOn = v.dropGlitch === 'mix';
   const [open, setOpen] = useState(tuneOpen);
   const beatsOn = v.beatHits === 'light';
+  // Off and Mix are always radios. The four looks are radios too, except in Mix, where each is a check box in its own group.
+  const tile = (x: { id: GlitchChoice; name: string; note: string }) => {
+    const Icon = GLITCH_ICONS[x.id];
+    // In Mix both Off and Mix are tab stops, so a keyboard user reaches Off past the check boxes.
+    const stop = v.dropGlitch === x.id || (mixOn && x.id === 'off');
+    return (
+      <button type="button" role="radio" data-id={x.id} aria-checked={v.dropGlitch === x.id} tabIndex={stop ? 0 : -1} className={v.dropGlitch === x.id ? 'on' : ''} {...tip(x.note)} onClick={() => set(pickGlitch(v, x.id))}>
+        <Icon size={22} aria-hidden="true" />
+        {x.name}
+      </button>
+    );
+  };
+  const mixBoxes = (
+    <div className="dg-mixlooks" role="group" aria-label="Mix looks" aria-describedby={`${uid}-mixhelp`}>
+      {GLITCH_NAMES.filter((x) => isLook(x.id)).map((x) => {
+        const look = x.id as MixLook;
+        const Icon = GLITCH_ICONS[x.id];
+        const checked = v.mixLooks.includes(look);
+        return (
+          <button key={x.id} type="button" role="checkbox" aria-checked={checked} className={`dg-mixtile${checked ? ' in' : ''}`} {...tip(checked ? `${x.name} is in the mix. Tap to drop it; at least one look stays.` : `Tap to add ${x.name} to the mix`)} onClick={() => set(toggleMixLook(v, look))}>
+            <span className={`dg-ck${checked ? ' on' : ''}`} aria-hidden="true">
+              {checked ? <IconCheck size={14} /> : null}
+            </span>
+            <Icon size={22} aria-hidden="true" />
+            {x.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+  // Arrows move between the radios only: Off, Mix and, outside Mix, the single looks. A check box takes no arrow.
+  const radios = mixOn ? GLITCH_NAMES.filter((x) => !isLook(x.id)) : GLITCH_NAMES;
+  // The step starts from the focused tile, not the chosen one: Tab to Off in Mix and an arrow moves to Mix, it never picks Off.
+  const onTilesKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const from = (e.target as HTMLElement).dataset.id as GlitchChoice | undefined;
+    if (from === undefined || (e.target as HTMLElement).getAttribute('role') !== 'radio') return;
+    arrows(radios, from, (id) => {
+      if (id !== v.dropGlitch) set(pickGlitch(v, id));
+    })(e);
+  };
   return (
     <div className="ln-panel ln-vibe" role="group" aria-label="Vibe">
       <section className="dg-card" aria-labelledby={`${uid}-dg`}>
@@ -271,22 +325,24 @@ export function VibePanel({ tuneOpen = true }: { tuneOpen?: boolean } = {}) {
           <span className="dg-title" id={`${uid}-dg`} {...tip(VIBE_HINTS.dropGlitch)}>
             Drop Glitch
           </span>
-          <button type="button" className="ln-try" disabled={off} {...tip('Fire one hit now with the current look, length and strength, even with no music. It shows on Listen and Watch.')} onClick={fireTry}>
+          <button type="button" className="ln-try" disabled={off} {...tip('Fire one hit now with the current look, length and strength, even with no music. In Mix each press steps through the big drop looks. It shows on Listen and Watch.')} onClick={fireTry}>
             <IconPlayerPlay size={16} aria-hidden="true" />
             Try it
           </button>
         </div>
-        <div className="dg-tiles" role="radiogroup" aria-labelledby={`${uid}-dg`} onKeyDown={arrows(GLITCH_NAMES, v.dropGlitch, (id) => set({ dropGlitch: id }))}>
-          {GLITCH_NAMES.map((x) => {
-            const Icon = GLITCH_ICONS[x.id];
-            return (
-              <button key={x.id} type="button" role="radio" aria-checked={v.dropGlitch === x.id} tabIndex={v.dropGlitch === x.id ? 0 : -1} className={v.dropGlitch === x.id ? 'on' : ''} {...tip(x.note)} onClick={() => set({ dropGlitch: x.id })}>
-                <Icon size={22} aria-hidden="true" />
-                {x.name}
-              </button>
-            );
-          })}
+        <div className="dg-tiles" role="radiogroup" aria-labelledby={`${uid}-dg`} onKeyDown={onTilesKey}>
+          {GLITCH_NAMES.filter((x) => !(mixOn && isLook(x.id))).map((x) => (
+            <Fragment key={x.id}>
+              {mixOn && x.id === 'mix' ? mixBoxes : null}
+              {tile(x)}
+            </Fragment>
+          ))}
         </div>
+        {mixOn ? (
+          <p className="dg-mixhelp" id={`${uid}-mixhelp`}>
+            {mixHelp(v.mixLooks)}
+          </p>
+        ) : null}
         <button type="button" className="dg-fold" aria-expanded={open} aria-controls={`${uid}-tune`} {...tip('Show or hide how easily a drop fires, the beat hits, and how long and how hard each hit is.')} onClick={() => setOpen(!open)}>
           <IconChevronDown size={18} aria-hidden="true" className={open ? '' : 'shut'} />
           Tune when it fires

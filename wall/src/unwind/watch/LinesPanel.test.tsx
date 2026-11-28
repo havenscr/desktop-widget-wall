@@ -154,10 +154,10 @@ describe('the Vibe section', () => {
     expect(within(head as HTMLElement).getByRole('button', { name: /Reset vibe/ })).toBeTruthy();
   });
 
-  it('Drop Glitch is one chip row: Off, Tear, Split, Roll, Flash, with Tear chosen', () => {
+  it('Drop Glitch is one chip row: Off, Tear, Split, Roll, Flash, Mix, with Tear chosen', () => {
     render(<VibePanel />);
     const names = within(group('Drop Glitch')).getAllByRole('radio').map((r) => r.textContent);
-    expect(names).toEqual(['Off', 'Tear', 'Split', 'Roll', 'Flash']);
+    expect(names).toEqual(['Off', 'Tear', 'Split', 'Roll', 'Flash', 'Mix']);
     expect(chip('Drop Glitch', 'Tear').getAttribute('aria-checked')).toBe('true');
     expect(screen.queryByRole('switch', { name: 'Drop Glitch' })).toBeNull();
   });
@@ -267,8 +267,8 @@ describe('the Vibe page tips', () => {
       </>,
     );
     const controls = [...screen.getAllByRole('radio'), ...screen.getAllByRole('button'), ...screen.getAllByRole('switch')];
-    // 5 + 4 + 3 + 3 + 3 + 3 radios (Drop Glitch, Mountain dance, Music on other tabs, Aurora, Length, Strength), 3 buttons (Try it, Tune when it fires, Reset vibe), 4 switches (Auto vibe, Calm cap, Tape Grain, Beat hits).
-    expect(controls).toHaveLength(21 + 3 + 4);
+    // 6 + 4 + 3 + 3 + 3 + 3 radios (Drop Glitch, Mountain dance, Music on other tabs, Aurora, Length, Strength), 3 buttons (Try it, Tune when it fires, Reset vibe), 4 switches (Auto vibe, Calm cap, Tape Grain, Beat hits).
+    expect(controls).toHaveLength(22 + 3 + 4);
     for (const el of controls) {
       expect(el.getAttribute('title')).toBeNull();
       resetTip();
@@ -336,12 +336,149 @@ describe('the Drop Glitch settings in the Vibe panel', () => {
     expect(screen.getByText('Each hit')).toBeTruthy();
   });
 
-  it('shows the five looks as tiles with Try it in the card header', () => {
+  it('shows the five looks and Mix as tiles with Try it in the card header', () => {
     render(<VibePanel />);
     const tiles = within(group('Drop Glitch')).getAllByRole('radio');
-    expect(tiles.map((t) => t.textContent)).toEqual(['Off', 'Tear', 'Split', 'Roll', 'Flash']);
+    expect(tiles.map((t) => t.textContent)).toEqual(['Off', 'Tear', 'Split', 'Roll', 'Flash', 'Mix']);
     expect(tiles.every((t) => t.querySelector('svg'))).toBe(true);
     expect(screen.getByRole('button', { name: 'Try it' }).closest('.dg-head')).toBeTruthy();
+  });
+
+  describe('Mix', () => {
+    beforeEach(() => resetVibeStore());
+    const group = (name: string) => screen.getByRole('radiogroup', { name });
+    const chip = (g: string, name: string) => within(group(g)).getByRole('radio', { name });
+    const box = (name: string) => within(group('Drop Glitch')).getByRole('checkbox', { name });
+    const help = () => document.querySelector('.dg-mixhelp')?.textContent ?? null;
+
+    it('Mix is the sixth tile, with a shuffle icon; no check boxes or helper line before it is picked', () => {
+      render(<VibePanel />);
+      const tiles = within(group('Drop Glitch')).getAllByRole('radio');
+      expect(tiles[5].textContent).toBe('Mix');
+      expect(tiles[5].querySelector('svg')).toBeTruthy();
+      expect(within(group('Drop Glitch')).queryAllByRole('checkbox')).toHaveLength(0);
+      expect(help()).toBeNull();
+    });
+
+    it('picking Mix turns the four look tiles into check boxes, all four checked, with the helper line', () => {
+      render(<VibePanel />);
+      fireEvent.click(chip('Drop Glitch', 'Mix'));
+      expect(useVibeStore.getState().dropGlitch).toBe('mix');
+      const boxes = within(group('Drop Glitch')).getAllByRole('checkbox');
+      expect(boxes.map((b) => b.textContent)).toEqual(['Tear', 'Split', 'Roll', 'Flash']);
+      expect(boxes.every((b) => b.getAttribute('aria-checked') === 'true' && b.querySelector('.dg-ck.on'))).toBe(true);
+      expect(chip('Drop Glitch', 'Mix').getAttribute('aria-checked')).toBe('true');
+      expect(help()).toBe('Big drops take Tear or Flash, the rest Split or Roll');
+    });
+
+    it('a tap adds or drops a look, the helper line names only the checked ones, and the last look stays', () => {
+      render(<VibePanel />);
+      fireEvent.click(chip('Drop Glitch', 'Mix'));
+      fireEvent.click(box('Roll'));
+      fireEvent.click(box('Flash'));
+      expect(box('Roll').getAttribute('aria-checked')).toBe('false');
+      expect(useVibeStore.getState().mixLooks).toEqual(['tear', 'split']);
+      expect(help()).toBe('Big drops take Tear, the rest Split');
+      fireEvent.click(box('Split'));
+      expect(help()).toBe('Every hit takes Tear');
+      fireEvent.click(box('Tear'));
+      expect(box('Tear').getAttribute('aria-checked')).toBe('true');
+      expect(useVibeStore.getState().mixLooks).toEqual(['tear']);
+      fireEvent.click(box('Roll'));
+      expect(help()).toBe('Big drops take Tear, the rest Roll');
+    });
+
+    it('in Mix the radiogroup holds Off and Mix, and the four looks are check boxes in their own labelled group', () => {
+      render(<VibePanel />);
+      fireEvent.click(chip('Drop Glitch', 'Mix'));
+      const radios = within(group('Drop Glitch')).getAllByRole('radio');
+      expect(radios.map((r) => r.textContent)).toEqual(['Off', 'Mix']);
+      const looks = screen.getByRole('group', { name: 'Mix looks' });
+      expect(within(looks).getAllByRole('checkbox').map((b) => b.textContent)).toEqual(['Tear', 'Split', 'Roll', 'Flash']);
+      expect(within(looks).queryAllByRole('radio')).toHaveLength(0);
+      const helpEl = document.querySelector('.dg-mixhelp')!;
+      expect(helpEl.id).not.toBe('');
+      expect(looks.getAttribute('aria-describedby')).toBe(helpEl.id);
+      // One row of six tiles in the same order: Off, the four looks, Mix.
+      expect([...group('Drop Glitch').querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Off', 'Tear', 'Split', 'Roll', 'Flash', 'Mix']);
+    });
+
+    it('a keyboard user reaches Off in Mix: it is a tab stop, an arrow from Mix lands on it, and Enter or Space (a click) turns glitches off', () => {
+      render(<VibePanel />);
+      fireEvent.click(chip('Drop Glitch', 'Mix'));
+      const off = chip('Drop Glitch', 'Off') as HTMLButtonElement;
+      const mix = chip('Drop Glitch', 'Mix') as HTMLButtonElement;
+      expect(off.tabIndex).toBe(0);
+      expect(mix.tabIndex).toBe(0);
+      off.focus();
+      expect(document.activeElement).toBe(off);
+      // An arrow on a check box does nothing to the choice.
+      fireEvent.keyDown(box('Tear'), { key: 'ArrowRight' });
+      expect(useVibeStore.getState().dropGlitch).toBe('mix');
+      // An arrow on Mix moves to Off.
+      fireEvent.keyDown(mix, { key: 'ArrowLeft' });
+      expect(useVibeStore.getState().dropGlitch).toBe('off');
+    });
+
+    it('in Mix an arrow from the focused Off moves to Mix and keeps Mix on; an arrow from Mix goes to Off', () => {
+      render(<VibePanel />);
+      fireEvent.click(chip('Drop Glitch', 'Mix'));
+      for (const key of ['ArrowRight', 'ArrowLeft']) {
+        fireEvent.keyDown(chip('Drop Glitch', 'Off'), { key });
+        expect(useVibeStore.getState().dropGlitch).toBe('mix');
+        expect(chip('Drop Glitch', 'Mix').getAttribute('aria-checked')).toBe('true');
+        expect(document.querySelector('.dg-mixhelp')).not.toBeNull();
+      }
+      fireEvent.keyDown(chip('Drop Glitch', 'Mix'), { key: 'ArrowRight' });
+      expect(useVibeStore.getState().dropGlitch).toBe('off');
+    });
+
+    it('Enter or Space on Off in Mix turns it off (a button click is what both keys send)', () => {
+      render(<VibePanel />);
+      fireEvent.click(chip('Drop Glitch', 'Mix'));
+      const off = chip('Drop Glitch', 'Off');
+      expect(off.tagName).toBe('BUTTON');
+      expect((off as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(off);
+      expect(useVibeStore.getState().dropGlitch).toBe('off');
+      expect(help()).toBeNull();
+    });
+
+    it('outside Mix the arrows still walk Off, the four looks and Mix, and only the chosen tile is a tab stop', () => {
+      render(<VibePanel />);
+      const tear = chip('Drop Glitch', 'Tear');
+      expect(tear.tabIndex).toBe(0);
+      expect(chip('Drop Glitch', 'Off').tabIndex).toBe(-1);
+      fireEvent.keyDown(tear, { key: 'ArrowRight' });
+      expect(useVibeStore.getState().dropGlitch).toBe('split');
+      fireEvent.keyDown(chip('Drop Glitch', 'Split'), { key: 'ArrowLeft' });
+      fireEvent.keyDown(chip('Drop Glitch', 'Tear'), { key: 'ArrowLeft' });
+      expect(useVibeStore.getState().dropGlitch).toBe('off');
+    });
+
+    it('the helper line may wrap, the tiles sit in one row, and no ancestor of a check box clips it', () => {
+      const css = sheet('../../styles/unwind.css');
+      const rule = (sel: string) => css.slice(css.indexOf(`\n${sel} {`), css.indexOf('}', css.indexOf(`\n${sel} {`)));
+      expect(rule('.dg-mixhelp')).not.toContain('nowrap');
+      expect(rule('.dg-mixlooks')).toContain('display: contents');
+      expect(rule('.dg-card')).not.toContain('overflow');
+      expect(rule('.dg-tiles')).not.toContain('overflow');
+      expect(rule('.dg-tiles')).toContain('repeat(6');
+    });
+
+    it('Off still stops it in one tap, and Mix again returns to the last single look', () => {
+      render(<VibePanel />);
+      fireEvent.click(chip('Drop Glitch', 'Flash'));
+      fireEvent.click(chip('Drop Glitch', 'Mix'));
+      fireEvent.click(box('Split'));
+      fireEvent.click(chip('Drop Glitch', 'Mix'));
+      expect(useVibeStore.getState()).toMatchObject({ dropGlitch: 'flash', mixLooks: ['tear', 'roll', 'flash'] });
+      expect(within(group('Drop Glitch')).queryAllByRole('checkbox')).toHaveLength(0);
+      fireEvent.click(chip('Drop Glitch', 'Mix'));
+      fireEvent.click(chip('Drop Glitch', 'Off'));
+      expect(useVibeStore.getState().dropGlitch).toBe('off');
+      expect(help()).toBeNull();
+    });
   });
 
   it('Auto vibe and Mountain dance sit below the Drop Glitch card', () => {
