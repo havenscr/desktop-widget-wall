@@ -76,11 +76,18 @@ describe('stamps in Mix', () => {
     expect(stampAt(s, 3)).toEqual([-1, -1]);
   });
 
-  it('Try it steps the bold rotation with single looks, with no music', () => {
+  it('Try it steps through every checked look, with no music', () => {
     const s = createVibeState();
     const cfg = mixOf(['tear', 'split', 'roll', 'flash']);
     for (let i = 0; i < 4; i++) noteTry(s, 10 * (i + 1), cfg);
-    expect([10, 20, 30, 40].map((t) => stampAt(s, t))).toEqual([[0, -1], [3, -1], [0, -1], [3, -1]]);
+    expect([10, 20, 30, 40].map((t) => stampAt(s, t))).toEqual([[0, -1], [1, -1], [2, -1], [3, -1]]);
+  });
+
+  it('Try it with Tear and Roll checked alternates Tear, Roll', () => {
+    const s = createVibeState();
+    const cfg = mixOf(['tear', 'roll']);
+    for (let i = 0; i < 4; i++) noteTry(s, 10 * (i + 1), cfg);
+    expect([10, 20, 30, 40].map((t) => stampAt(s, t))).toEqual([[0, -1], [2, -1], [0, -1], [2, -1]]);
   });
 
   it('Try it with only light looks checked borrows them, and a single look is just that look', () => {

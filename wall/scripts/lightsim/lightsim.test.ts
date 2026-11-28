@@ -7,6 +7,9 @@ import { capture, FRAME_MS } from './sim';
 import { audioDrops, ingestLevels, resetAudio, tickAudio } from '../../src/audio/store';
 import { useVibeStore } from '../../src/horizon/vibeSettings';
 import { createBeatDetector } from '../../src/audio/beat';
+import { audioBeats } from '../../src/audio/store';
+import { counterAdvanced, createVibeState, noteBeatHit, noteDrop } from '../../src/vibe/mix';
+import { vibeSettings } from '../../src/horizon/vibeSettings';
 
 /** The page's drop detector alone, fed the captured frames as the page ticks them, at one Drops sensitivity: when each drop fired (s). */
 function dropTimes(song: ReturnType<(typeof SONG_MAKERS)[string]>, sensitivity: number): number[] {
@@ -112,6 +115,45 @@ describe('light sync sandbox', () => {
     for (const level of [5, 10]) {
       expect(dropTimes(SONG_MAKERS.synthwave(), level)).toEqual([]);
       expect(dropTimes(SONG_MAKERS.house120(), level)).toEqual([]);
+    }
+  });
+});
+
+/** Beat hits per minute the page would fire on a song, with Mix of all four looks, Drops 10, Beat hits on, Normal length and strength. */
+function beatHitsPerMin(song: ReturnType<(typeof SONG_MAKERS)[string]>): number {
+  const cap = capture(song);
+  const s = createVibeState();
+  let hits = 0;
+  try {
+    useVibeStore.getState().setVibe({ dropGlitch: 'mix', dropSensitivity: 10, beatHits: 'light', glitchLength: 'normal', glitchStrength: 'normal' });
+    const settings = vibeSettings();
+    resetAudio();
+    let lastDrops = audioDrops().count;
+    let lastBeats = audioBeats().count;
+    for (let i = 0; i < cap.frames.length; i++) {
+      const f = cap.frames[i];
+      const at = cap.at[i];
+      ingestLevels(f.silent ? { bass: 0, mid: 0, high: 0, bands: [], waveform: [] } : { bass: f.bass, mid: f.mid, high: f.high, bands: f.bands, waveform: [0] }, at);
+      tickAudio(at);
+      if (counterAdvanced(audioDrops().count, lastDrops)) noteDrop(s, at / 1000, audioDrops().strength, settings);
+      lastDrops = audioDrops().count;
+      const beats = audioBeats().count;
+      if (counterAdvanced(beats, lastBeats) && noteBeatHit(s, at / 1000, audioBeats().strength, settings)) hits++;
+      lastBeats = beats;
+    }
+  } finally {
+    useVibeStore.getState().reset();
+    resetAudio();
+  }
+  return hits / (song.seconds / 60);
+}
+
+describe('beat hits on real-shaped music', () => {
+  it('fire at least once a minute and at most 15 on synthwave and house120', () => {
+    for (const name of ['synthwave', 'house120']) {
+      const perMin = beatHitsPerMin(SONG_MAKERS[name]());
+      expect(perMin, name).toBeGreaterThanOrEqual(1);
+      expect(perMin, name).toBeLessThanOrEqual(15);
     }
   });
 });
