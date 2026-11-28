@@ -189,5 +189,23 @@ describe('Drop Glitch and Mountain dance settings', () => {
       store.setVibe(pickGlitch(useVibeStore.getState(), 'mix'));
       expect(useVibeStore.getState()).toMatchObject({ dropGlitch: 'mix', mixLooks: ['tear', 'split'], singleLook: 'flash' });
     });
+    it('a malformed singleLook with Mix chosen falls back to Tear; Off, Mix and junk are never kept', () => {
+      for (const bad of ['off', 'mix', 7, null, 'blur']) {
+        expect(validateVibe({ dropGlitch: 'mix', singleLook: bad })).toMatchObject({ dropGlitch: 'mix', singleLook: 'tear' });
+      }
+      expect(validateVibe({ dropGlitch: 'mix', singleLook: 'roll' }).singleLook).toBe('roll');
+      expect(pickGlitch(validateVibe({ dropGlitch: 'mix', singleLook: 'off' }), 'mix')).toEqual({ dropGlitch: 'tear' });
+    });
+
+    it('Reset vibe gives the store its own Mix list, never the default one', () => {
+      const store = useVibeStore.getState();
+      store.setVibe({ mixLooks: ['roll'] });
+      store.reset();
+      const after = useVibeStore.getState().mixLooks;
+      expect(after).toEqual(['tear', 'split', 'roll', 'flash']);
+      expect(after).not.toBe(DEFAULT_VIBE.mixLooks);
+      after.length = 0;
+      expect(DEFAULT_VIBE.mixLooks).toEqual(['tear', 'split', 'roll', 'flash']);
+    });
   });
 });

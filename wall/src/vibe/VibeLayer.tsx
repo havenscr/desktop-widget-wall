@@ -256,7 +256,7 @@ export function VibeLayer({ host = browserHost }: { host?: LoopHost }) {
         fctx.globalAlpha = 1;
         fctx.clearRect(0, 0, fcanvas.width, fcanvas.height);
         if (tapeOn) tape.draw(fctx, fcanvas.width, fcanvas.height, still ? 0 : nowS, tapeAmt, frame.grain, still, still ? 0 : frame.grainKick);
-        if (glitchAmt > 0.003) glitch.draw(fctx, fcanvas.width, fcanvas.height, nowS, state.drops, glitchAmt, gsrc, state.power, input.settings.dropGlitch, state.dur, state.look, state.look2);
+        if (glitchAmt > 0.003) glitch.draw(fctx, fcanvas.width, fcanvas.height, nowS, state.drops, glitchAmt, gsrc, state.power, input.settings.dropGlitch, state.dur, state.look, state.look2, state.mixed);
         frontDrawn = true;
       } else if (frontDrawn) {
         fctx.clearRect(0, 0, fcanvas.width, fcanvas.height);

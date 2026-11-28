@@ -3,8 +3,11 @@ import type { MixLook } from '../horizon/vibeSettings';
 /**
  * Which look each hit gets while Drop Glitch is Mix. Two groups: bold (Tear, Flash) for big drops, light (Split, Roll)
  * for small lifts and beat hits. Each group alternates its own checked looks and never repeats while it has two or
- * more. A group with nothing checked borrows the other group's looks. A drop far past the Drops bar plays two looks.
- * No allocation: `pickLooks` writes into the pair it is given.
+ * more. "Never repeats" holds within a group only: a big drop after a big drop differs, but a light hit may share a
+ * look with the big drop before it (a group that borrows the other's looks shares its rotation point by number only).
+ * A group with nothing checked borrows the other group's looks. A drop far past the Drops bar plays two looks; a pair
+ * that is fixed (Tear with Flash, Split with Roll) does not advance the rotation, so the next single hit starts where
+ * the last single hit left off. No allocation: `pickLooks` writes into the pair it is given.
  */
 
 /** Look numbers, as `glitch.ts` and the stamps keep them. */

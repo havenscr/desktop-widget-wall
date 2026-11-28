@@ -169,7 +169,7 @@ export const useVibeStore = create<VibeStore>((set) => ({
     }),
   reset: () =>
     set(() => {
-      const value = { ...DEFAULT_VIBE };
+      const value = { ...DEFAULT_VIBE, mixLooks: [...DEFAULT_VIBE.mixLooks] };
       save(value);
       return value;
     }),

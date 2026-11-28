@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { Fragment, useId, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { IconActivity, IconArrowsExchange, IconBan, IconBaselineDensityMedium, IconArrowsShuffle, IconBolt, IconCheck, IconChevronDown, IconEqual, IconFocus2, IconPlayerPlay, IconRestore, IconSettings } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { DEFAULT_LINES, LINE_PRESETS, activePreset, useLinesStore, type LineColours, type LinePreset, type LineRest, type LineType } from '../../horizon/linesSettings';
@@ -127,7 +127,7 @@ function arrows<T>(items: { id: T }[], current: T, pick: (id: T) => void) {
     const next = items[(at + step + items.length) % items.length];
     pick(next.id);
     const group = e.currentTarget;
-    requestAnimationFrame(() => group.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus());
+    requestAnimationFrame(() => group.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]')?.focus());
   };
 }
 
@@ -207,6 +207,7 @@ function VibeChips<T extends string>({ uid, id, label, items, value, full, hint,
 const GLITCH_ICONS: Record<GlitchChoice, typeof IconBan> = { off: IconBan, tear: IconBaselineDensityMedium, split: IconEqual, roll: IconArrowsExchange, flash: IconFocus2, mix: IconArrowsShuffle };
 
 const LOOK_LABEL: Record<MixLook, string> = { tear: 'Tear', split: 'Split', roll: 'Roll', flash: 'Flash' };
+const isLook = (id: GlitchChoice): boolean => id !== 'off' && id !== 'mix';
 const orList = (l: MixLook[]) => l.map((x) => LOOK_LABEL[x]).join(' or ');
 
 /** The line under the tiles while Mix is on: which checked looks big drops take and which the rest take. */
@@ -276,6 +277,42 @@ export function VibePanel({ tuneOpen = true }: { tuneOpen?: boolean } = {}) {
   const mixOn = v.dropGlitch === 'mix';
   const [open, setOpen] = useState(tuneOpen);
   const beatsOn = v.beatHits === 'light';
+  // Off and Mix are always radios. The four looks are radios too, except in Mix, where each is a check box in its own group.
+  const tile = (x: { id: GlitchChoice; name: string; note: string }) => {
+    const Icon = GLITCH_ICONS[x.id];
+    // In Mix both Off and Mix are tab stops, so a keyboard user reaches Off past the check boxes.
+    const stop = v.dropGlitch === x.id || (mixOn && x.id === 'off');
+    return (
+      <button type="button" role="radio" aria-checked={v.dropGlitch === x.id} tabIndex={stop ? 0 : -1} className={v.dropGlitch === x.id ? 'on' : ''} {...tip(x.note)} onClick={() => set(pickGlitch(v, x.id))}>
+        <Icon size={22} aria-hidden="true" />
+        {x.name}
+      </button>
+    );
+  };
+  const mixBoxes = (
+    <div className="dg-mixlooks" role="group" aria-label="Mix looks" aria-describedby={`${uid}-mixhelp`}>
+      {GLITCH_NAMES.filter((x) => isLook(x.id)).map((x) => {
+        const look = x.id as MixLook;
+        const Icon = GLITCH_ICONS[x.id];
+        const checked = v.mixLooks.includes(look);
+        return (
+          <button key={x.id} type="button" role="checkbox" aria-checked={checked} className={`dg-mixtile${checked ? ' in' : ''}`} {...tip(checked ? `${x.name} is in the mix. Tap to drop it; at least one look stays.` : `Tap to add ${x.name} to the mix`)} onClick={() => set(toggleMixLook(v, look))}>
+            <span className={`dg-ck${checked ? ' on' : ''}`} aria-hidden="true">
+              {checked ? <IconCheck size={14} /> : null}
+            </span>
+            <Icon size={22} aria-hidden="true" />
+            {x.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+  // Arrows move between the radios only: Off, Mix and, outside Mix, the single looks. A check box takes no arrow.
+  const radios = mixOn ? GLITCH_NAMES.filter((x) => !isLook(x.id)) : GLITCH_NAMES;
+  const arrowPick = arrows(radios, v.dropGlitch, (id) => set(pickGlitch(v, id)));
+  const onTilesKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).getAttribute('role') === 'radio') arrowPick(e);
+  };
   return (
     <div className="ln-panel ln-vibe" role="group" aria-label="Vibe">
       <section className="dg-card" aria-labelledby={`${uid}-dg`}>
@@ -289,30 +326,13 @@ export function VibePanel({ tuneOpen = true }: { tuneOpen?: boolean } = {}) {
             Try it
           </button>
         </div>
-        <div className="dg-tiles" role="radiogroup" aria-labelledby={`${uid}-dg`} onKeyDown={mixOn ? undefined : arrows(GLITCH_NAMES, v.dropGlitch, (id) => set(pickGlitch(v, id)))}>
-          {GLITCH_NAMES.map((x) => {
-            const Icon = GLITCH_ICONS[x.id];
-            // In Mix each look tile is a check box: a tap adds or drops that look. Off and Mix stay choices.
-            const look = mixOn && x.id !== 'off' && x.id !== 'mix' ? (x.id as MixLook) : null;
-            if (look) {
-              const checked = v.mixLooks.includes(look);
-              return (
-                <button key={x.id} type="button" role="checkbox" aria-checked={checked} className={`dg-mixtile${checked ? ' in' : ''}`} {...tip(checked ? `${x.name} is in the mix. Tap to drop it; at least one look stays.` : `Tap to add ${x.name} to the mix`)} onClick={() => set(toggleMixLook(v, look))}>
-                  <span className={`dg-ck${checked ? ' on' : ''}`} aria-hidden="true">
-                    {checked ? <IconCheck size={14} /> : null}
-                  </span>
-                  <Icon size={22} aria-hidden="true" />
-                  {x.name}
-                </button>
-              );
-            }
-            return (
-              <button key={x.id} type="button" role="radio" aria-checked={v.dropGlitch === x.id} tabIndex={v.dropGlitch === x.id ? 0 : -1} className={v.dropGlitch === x.id ? 'on' : ''} {...tip(x.note)} onClick={() => set(pickGlitch(v, x.id))}>
-                <Icon size={22} aria-hidden="true" />
-                {x.name}
-              </button>
-            );
-          })}
+        <div className="dg-tiles" role="radiogroup" aria-labelledby={`${uid}-dg`} onKeyDown={onTilesKey}>
+          {GLITCH_NAMES.filter((x) => !(mixOn && isLook(x.id))).map((x) => (
+            <Fragment key={x.id}>
+              {mixOn && x.id === 'mix' ? mixBoxes : null}
+              {tile(x)}
+            </Fragment>
+          ))}
         </div>
         {mixOn ? (
           <p className="dg-mixhelp" id={`${uid}-mixhelp`}>

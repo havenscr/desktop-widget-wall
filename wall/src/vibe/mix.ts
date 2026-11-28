@@ -114,10 +114,12 @@ export interface VibeState {
   /** The stamp slot of the last beat hit, so a drop right after can end it early. */
   beatSlot: number;
   tryAt: number;
-  /** The look of each stamp, parallel to `drops`: 0 Tear, 1 Split, 2 Roll, 3 Flash. Only read while Drop Glitch is Mix. */
+  /** The look of each stamp, parallel to `drops`: 0 Tear, 1 Split, 2 Roll, 3 Flash, -1 for a stamp made while Drop Glitch was Off (it draws nothing). */
   look: Int8Array;
   /** A stamp's second look (the biggest drops in Mix), or -1. */
   look2: Int8Array;
+  /** 1 for a stamp made in Mix: it keeps drawing only its own look(s) after Mix is left; 0 for a single look's stamp. */
+  mixed: Uint8Array;
   /** What each Mix group played last, so a group alternates its looks. */
   rotation: MixRotation;
 }
@@ -130,7 +132,7 @@ export function createVibeState(): VibeState {
     auto: ease0(), tape: ease0(), glitch: ease0(), calm: ease0(), aurora: ease0(), kickAt: -Infinity, live: ease0(),
     palette: 0, drops: new Float64Array(MAX_DROPS).fill(-Infinity), power: new Float64Array(MAX_DROPS).fill(1),
     dur: new Float64Array(MAX_DROPS).fill(DROP_S), swellW: new Float64Array(MAX_DROPS).fill(1), lastDropAt: -Infinity, lastBeatHitAt: -Infinity, beatSlot: -1, tryAt: -Infinity,
-    look: new Int8Array(MAX_DROPS), look2: new Int8Array(MAX_DROPS).fill(-1), rotation: newRotation(),
+    look: new Int8Array(MAX_DROPS), look2: new Int8Array(MAX_DROPS).fill(-1), mixed: new Uint8Array(MAX_DROPS), rotation: newRotation(),
   };
 }
 
@@ -160,7 +162,7 @@ const contribution = (s: VibeState, i: number, nowS: number): number => Math.max
  * takes a free slot, or when all are in use the one contributing least right now (a finished
  * tail first), which can only change the envelope by that smallest amount.
  */
-function stamp(s: VibeState, nowS: number, power: number, dur: number, swellW: number, look = 0, look2 = -1): number {
+function stamp(s: VibeState, nowS: number, power: number, dur: number, swellW: number, look = 0, look2 = -1, mixed = 0): number {
   let slot = 0;
   let least = Infinity;
   for (let i = 0; i < s.drops.length; i++) {
@@ -176,6 +178,7 @@ function stamp(s: VibeState, nowS: number, power: number, dur: number, swellW: n
   s.swellW[slot] = swellW;
   s.look[slot] = look;
   s.look2[slot] = look2;
+  s.mixed[slot] = mixed;
   return slot;
 }
 
@@ -194,12 +197,13 @@ function looksFor(s: VibeState, settings: VibeSettings | undefined, kind: HitKin
     PAIR.b = -1;
   } else if (settings.dropGlitch === 'mix') pickLooks(settings.mixLooks, kind, s.rotation, PAIR);
   else {
-    PAIR.a = settings.dropGlitch === 'off' ? 0 : LOOK_INDEX[settings.dropGlitch];
+    PAIR.a = settings.dropGlitch === 'off' ? -1 : LOOK_INDEX[settings.dropGlitch];
     PAIR.b = -1;
   }
   return PAIR;
 }
 
+const isMix = (settings: VibeSettings | undefined): number => (settings && settings.dropGlitch === 'mix' ? 1 : 0);
 const durOf = (settings: VibeSettings | undefined): number => (settings ? GLITCH_LENGTH_S[settings.glitchLength] : DROP_S);
 
 /**
@@ -212,7 +216,7 @@ export function noteDrop(s: VibeState, nowS: number, strength = 1, settings?: Vi
   if (s.beatSlot >= 0 && nowS - s.lastBeatHitAt < BEAT_HIT_YIELD_S && s.drops[s.beatSlot] === s.lastBeatHitAt && s.swellW[s.beatSlot] === 0) s.drops[s.beatSlot] = -Infinity;
   s.beatSlot = -1;
   const l = looksFor(s, settings, hitKindOf(strength));
-  stamp(s, nowS, powerOf(strength, settings), durOf(settings), 1, l.a, l.b);
+  stamp(s, nowS, powerOf(strength, settings), durOf(settings), 1, l.a, l.b, isMix(settings));
   s.lastDropAt = nowS;
 }
 
@@ -231,7 +235,7 @@ export function noteBeatHit(s: VibeState, nowS: number, beatStrength: number, se
   const sinceDrop = nowS - s.lastDropAt;
   if ((sinceHit >= 0 && sinceHit < BEAT_HIT_GAP_S) || (sinceDrop >= 0 && sinceDrop < BEAT_HIT_AFTER_DROP_S)) return false;
   const l = looksFor(s, settings, 'light');
-  s.beatSlot = stamp(s, nowS, power, durOf(settings), 0, l.a, l.b);
+  s.beatSlot = stamp(s, nowS, power, durOf(settings), 0, l.a, l.b, isMix(settings));
   s.lastBeatHitAt = nowS;
   return true;
 }
@@ -239,7 +243,7 @@ export function noteBeatHit(s: VibeState, nowS: number, beatStrength: number, se
 /** Try it: one hit at full drop strength with the current Length and Strength, shown even with no music. In Mix it steps the bold rotation, one look at a time. */
 export function noteTry(s: VibeState, nowS: number, settings: VibeSettings): void {
   const l = looksFor(s, settings, 'big');
-  stamp(s, nowS, powerOf(1, settings), durOf(settings), 1, l.a, l.b);
+  stamp(s, nowS, powerOf(1, settings), durOf(settings), 1, l.a, l.b, isMix(settings));
   s.tryAt = nowS;
 }
 

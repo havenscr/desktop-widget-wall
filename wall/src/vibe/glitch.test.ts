@@ -263,3 +263,108 @@ describe('Drop strength follows the jump', () => {
     expect(f.glitch).toBe(1);
   });
 });
+
+describe('Drop Glitch in Mix', () => {
+  const lk = (...v: number[]) => {
+    const a = new Int8Array(8);
+    v.forEach((x, i) => (a[i] = x));
+    return a;
+  };
+  const second = (...v: number[]) => {
+    const a = new Int8Array(8).fill(-1);
+    v.forEach((x, i) => (a[i] = x));
+    return a;
+  };
+  const flags = (...v: number[]) => {
+    const a = new Uint8Array(8);
+    v.forEach((x, i) => (a[i] = x));
+    return a;
+  };
+  const bloom = (calls: unknown[][]) => calls.some((c) => c[0] === 'drawImage' && (c[1] as HTMLCanvasElement).width === 128);
+  const band = (calls: unknown[][]) => calls.some((c) => c[0] === 'drawImage' && (c[1] as HTMLCanvasElement).width === 1);
+  const split = (calls: unknown[][]) => calls.some((c) => c[0] === 'set fillStyle' && String(c[1]).includes('255,60,170'));
+  const tear = (calls: unknown[][], _hz?: HTMLCanvasElement) => calls.some((c) => c[0] === 'set fillStyle' && String(c[1]).includes('255,70,170'));
+  /** The strongest alpha any draw in `calls` set below 1. */
+  const peak = (calls: unknown[][]) => {
+    let m = 0;
+    for (const c of calls) if (c[0] === 'set globalAlpha' && typeof c[1] === 'number' && c[1] < 1) m = Math.max(m, c[1]);
+    return m;
+  };
+
+  it('each stamp draws only the look it carries', () => {
+    const t = make();
+    t.g.draw(t.rec.ctx, 760, 340, 10.3, drops(10), 1, t.src, undefined, 'mix', undefined, lk(0), second(), flags(1));
+    expect([tear(t.rec.calls, t.hz), split(t.rec.calls), band(t.rec.calls), bloom(t.rec.calls)]).toEqual([true, false, false, false]);
+    const f = make();
+    f.g.draw(f.rec.ctx, 760, 340, 10.3, drops(10), 1, f.src, undefined, 'mix', undefined, lk(3), second(), flags(1));
+    expect([tear(f.rec.calls, f.hz), split(f.rec.calls), band(f.rec.calls), bloom(f.rec.calls)]).toEqual([false, false, false, true]);
+  });
+
+  it('two stamps with different looks each draw their own, and a stamp holding no look draws nothing', () => {
+    const { g, rec, src, hz } = make();
+    g.draw(rec.ctx, 760, 340, 10.3, drops(10, 10, 10), 1, src, undefined, 'mix', undefined, lk(0, 3, -1), second(), flags(1, 1, 1));
+    expect([tear(rec.calls, hz), bloom(rec.calls), split(rec.calls), band(rec.calls)]).toEqual([true, true, false, false]);
+  });
+
+  it('a pair stamp draws its second look too, even when its first is not drawn by anything else', () => {
+    const { g, rec, src, hz } = make();
+    g.draw(rec.ctx, 760, 340, 10.3, drops(10), 1, src, undefined, 'mix', undefined, lk(1), second(2), flags(1));
+    expect([split(rec.calls), band(rec.calls), tear(rec.calls, hz), bloom(rec.calls)]).toEqual([true, true, false, false]);
+    // A pair whose only drawn look is the second one.
+    const b = make();
+    b.g.draw(b.rec.ctx, 760, 340, 10.3, drops(10), 1, b.src, undefined, 'mix', undefined, lk(0), second(3), flags(1));
+    expect([tear(b.rec.calls, b.hz), bloom(b.rec.calls)]).toEqual([true, true]);
+  });
+
+  it('fading in: coming from one look, a look that Mix adds starts weaker than in Mix from the start', () => {
+    const l = lk(1);
+    const a = make();
+    a.g.draw(a.rec.ctx, 760, 340, 10.1, drops(10), 1, a.src, undefined, 'tear', undefined, l, second(), flags(1));
+    a.rec.calls.length = 0;
+    a.g.draw(a.rec.ctx, 760, 340, 10.15, drops(10), 1, a.src, undefined, 'mix', undefined, l, second(), flags(1));
+    const cold = make();
+    cold.g.draw(cold.rec.ctx, 760, 340, 10.1, drops(10), 1, cold.src, undefined, 'mix', undefined, l, second(), flags(1));
+    cold.rec.calls.length = 0;
+    cold.g.draw(cold.rec.ctx, 760, 340, 10.15, drops(10), 1, cold.src, undefined, 'mix', undefined, l, second(), flags(1));
+    expect(split(a.rec.calls)).toBe(true);
+    expect(peak(a.rec.calls)).toBeGreaterThan(0);
+    expect(peak(a.rec.calls)).toBeLessThan(peak(cold.rec.calls));
+  });
+
+  it('fading out: leaving Mix, a Mix stamp keeps its own look fading and no other look joins it', () => {
+    const l = lk(0);
+    const run = (to: 'flash' | 'mix', at: number) => {
+      const t = make();
+      t.g.draw(t.rec.ctx, 760, 340, 10.2, drops(10), 1, t.src, undefined, 'mix', undefined, l, second(), flags(1));
+      t.rec.calls.length = 0;
+      t.g.draw(t.rec.ctx, 760, 340, at, drops(10), 1, t.src, undefined, to, undefined, l, second(), flags(1));
+      return t;
+    };
+    const left = run('flash', 10.23);
+    expect(tear(left.rec.calls, left.hz)).toBe(true);
+    expect(bloom(left.rec.calls)).toBe(false);
+    const stayed = run('mix', 10.23);
+    expect(peak(left.rec.calls)).toBeLessThan(peak(stayed.rec.calls));
+    const later = run('flash', 10.7);
+    expect(tear(later.rec.calls, later.hz)).toBe(false);
+    expect(bloom(later.rec.calls)).toBe(false);
+  });
+
+  it('a single look still crossfades into the next for its own stamps', () => {
+    const { g, rec, src } = make();
+    const l = lk(3);
+    g.draw(rec.ctx, 760, 340, 10.2, drops(10), 1, src, undefined, 'flash', undefined, l, second(), flags(0));
+    rec.calls.length = 0;
+    g.draw(rec.ctx, 760, 340, 10.23, drops(10), 1, src, undefined, 'split', undefined, l, second(), flags(0));
+    expect(bloom(rec.calls)).toBe(true);
+    expect(split(rec.calls)).toBe(true);
+  });
+
+  it('a stamp made with the look Off draws nothing, in a single look or in Mix', () => {
+    for (const look of ['tear', 'mix'] as const) {
+      const { g, rec, src, hz } = make();
+      g.draw(rec.ctx, 760, 340, 10.3, drops(10), 1, src, undefined, look, undefined, lk(-1), second(), flags(0));
+      expect(tear(rec.calls, hz)).toBe(false);
+    }
+  });
+});
