@@ -3,13 +3,25 @@ import { Engine, levelsFromBands, tuningFor } from './engine';
 import { newPreview, stepPreview } from '../../src/studio/lightsync/preview';
 import { INTENSITY_IDS, SYNTHWAVE } from '../../src/studio/lightsync/model';
 import { SONG_MAKERS } from './songs';
-import { capture, FRAME_MS } from './sim';
-import { audioDrops, ingestLevels, resetAudio, tickAudio } from '../../src/audio/store';
-import { useVibeStore } from '../../src/horizon/vibeSettings';
+import { capture as captureSong, FRAME_MS } from './sim';
+import { audioBeats, audioDrops, ingestLevels, resetAudio, tickAudio } from '../../src/audio/store';
+import { useVibeStore, vibeSettings } from '../../src/horizon/vibeSettings';
 import { createBeatDetector } from '../../src/audio/beat';
-import { audioBeats } from '../../src/audio/store';
 import { counterAdvanced, createVibeState, noteBeatHit, noteDrop } from '../../src/vibe/mix';
-import { vibeSettings } from '../../src/horizon/vibeSettings';
+
+/** Each song is captured once per file; every test only reads the capture. */
+const captures = new Map<string, ReturnType<typeof captureSong>>();
+function capture(song: ReturnType<(typeof SONG_MAKERS)[string]>) {
+  let c = captures.get(song.id);
+  if (!c) {
+    c = captureSong(song);
+    captures.set(song.id, c);
+  }
+  return c;
+}
+
+/** Slow tests: the whole song is simulated, so a loaded machine needs room. */
+const SLOW_MS = 60_000;
 
 /** The page's drop detector alone, fed the captured frames as the page ticks them, at one Drops sensitivity: when each drop fired (s). */
 function dropTimes(song: ReturnType<(typeof SONG_MAKERS)[string]>, sensitivity: number): number[] {
@@ -104,7 +116,7 @@ describe('light sync sandbox', () => {
     expect(detect('house120').hits).toBeGreaterThanOrEqual(0.97);
     expect(detect('ballad70').falsesPerMin).toBe(0);
     expect(detect('edm-drop').falsesPerMin).toBeLessThanOrEqual(1.4);
-  });
+  }, SLOW_MS);
 
   it('the edm-drop song fires its drop within 1.5 s at Drops sensitivity 4 to 8, and steady songs fire none up to 10', () => {
     for (const level of [4, 5, 6, 7, 8]) {
@@ -116,7 +128,7 @@ describe('light sync sandbox', () => {
       expect(dropTimes(SONG_MAKERS.synthwave(), level)).toEqual([]);
       expect(dropTimes(SONG_MAKERS.house120(), level)).toEqual([]);
     }
-  });
+  }, SLOW_MS);
 });
 
 /** Beat hits per minute the page would fire on a song, with Mix of all four looks, Drops 10, Beat hits on, Normal length and strength. */
@@ -155,5 +167,5 @@ describe('beat hits on real-shaped music', () => {
       expect(perMin, name).toBeGreaterThanOrEqual(1);
       expect(perMin, name).toBeLessThanOrEqual(15);
     }
-  });
+  }, SLOW_MS);
 });

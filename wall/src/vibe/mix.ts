@@ -245,7 +245,8 @@ export function noteBeatHit(s: VibeState, nowS: number, beatStrength: number, se
 export function noteTry(s: VibeState, nowS: number, settings: VibeSettings): void {
   let l = PAIR;
   if (settings.dropGlitch === 'mix') {
-    PAIR.a = nextTry(settings.mixLooks, s.rotation);
+    const k = nextTry(settings.mixLooks, s.rotation);
+    PAIR.a = k >= 0 ? k : 0;
     PAIR.b = -1;
   } else l = looksFor(s, settings, 'big');
   stamp(s, nowS, powerOf(1, settings), durOf(settings), 1, l.a, l.b, isMix(settings));

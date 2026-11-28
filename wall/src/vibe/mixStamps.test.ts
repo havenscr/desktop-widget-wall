@@ -97,4 +97,10 @@ describe('stamps in Mix', () => {
     noteTry(s, 30, { ...DEFAULT_VIBE, dropGlitch: 'flash' });
     expect([10, 20, 30].map((t) => stampAt(s, t))).toEqual([[1, -1], [2, -1], [3, -1]]);
   });
+
+  it('Try it with no look checked falls back to Tear', () => {
+    const s = createVibeState();
+    noteTry(s, 10, mixOf([]));
+    expect(stampAt(s, 10)).toEqual([0, -1]);
+  });
 });
