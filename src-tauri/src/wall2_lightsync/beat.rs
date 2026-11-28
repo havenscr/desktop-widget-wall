@@ -7,6 +7,11 @@
 //! plus `ONSET_DB`; it counts once the next `CONFIRM_FRAMES` frames stay `HOLD_DB` above that median.
 //! Beats are at least `MIN_BEAT_GAP_MS - BEAT_GAP_TOLERANCE_MS` apart and never more than three in any
 //! second, on both the source clock (`now`) and the arrival clock (`arrival`).
+//!
+//! The tempo lock adds beats a loud sustained bass bed hides: rising frames `TEMPO_CAND_DB` over the median
+//! are kept as candidates, the period comes from their weighted interval histogram refined on the phase
+//! circle, and a candidate under the onset bar becomes a beat when the lock is confident and the candidate
+//! sits on the learned pattern (see the long comment in `beat.ts`, which this follows step for step).
 
 pub(crate) const BEAT_BANDS: usize = 12;
 pub(crate) const BASS_BANDS: usize = 6;
@@ -21,6 +26,32 @@ pub(crate) const CONFIRM_FRAMES: u32 = 2;
 pub(crate) const WARMUP_FRAMES: usize = 10;
 pub(crate) const GAP_RESET_MS: f64 = 500.0;
 pub(crate) const BEAT_HISTORY: usize = 8;
+
+pub(crate) const TEMPO_CAND_DB: f64 = 3.0;
+pub(crate) const TEMPO_HORIZON_MS: f64 = 8000.0;
+pub(crate) const TEMPO_MIN_PERIOD_MS: f64 = 300.0;
+pub(crate) const TEMPO_MAX_PERIOD_MS: f64 = 2000.0;
+pub(crate) const TEMPO_TOL_MS: f64 = 60.0;
+pub(crate) const TEMPO_MERGE_MS: f64 = 100.0;
+pub(crate) const TEMPO_FINE_SPAN: f64 = 0.03;
+pub(crate) const TEMPO_HOLD_BIAS: f64 = 1.0;
+pub(crate) const TEMPO_HOLD_SPAN: f64 = 0.01;
+pub(crate) const TEMPO_MIN_Z: f64 = 6.0;
+pub(crate) const TEMPO_RESTART_ECHOES: u32 = 2;
+pub(crate) const TEMPO_FAST_Z: f64 = 3.0;
+pub(crate) const TEMPO_MIN_R: f64 = 0.35;
+pub(crate) const TEMPO_MIN_CANDIDATES: usize = 4;
+pub(crate) const TEMPO_PEAK_FLAT: f64 = 2.5;
+pub(crate) const TEMPO_SLOT_SHARE: f64 = 0.6;
+pub(crate) const TEMPO_CONFIRM_FRAMES: u32 = 1;
+pub(crate) const TEMPO_HOLD_DB: f64 = 1.0;
+const TEMPO_SLOTS: usize = 48;
+const TEMPO_BIN_MS: f64 = 10.0;
+const TEMPO_BINS: usize = 201;
+const PHASE_BINS: usize = 100;
+const PHASE_MAX_REACH: isize = 12;
+const TEMPO_PEAK_REACH: isize = 6;
+const TEMPO_CORE_DIV: f64 = 5.0;
 
 const BAND_DB_FLOOR: f64 = -70.0;
 const BAND_DB_RANGE: f64 = 60.0;
@@ -37,6 +68,18 @@ pub(crate) struct BeatDetector {
     prev_at: f64,
     pending_at: Option<f64>,
     pending_held: u32,
+    pending_weak: bool,
+    pending_fast: bool,
+    c_times: [f64; TEMPO_SLOTS],
+    c_above: [f64; TEMPO_SLOTS],
+    c_head: usize,
+    c_size: usize,
+    hist: [f64; TEMPO_BINS + 7],
+    phase: [f64; PHASE_BINS],
+    period: f64,
+    lock_z: f64,
+    lock_r: f64,
+    weak_beats: u64,
     arrivals: [f64; CALM_MAX_BEATS],
     stamps: [f64; BEAT_HISTORY],
     count: u64,
@@ -71,6 +114,18 @@ impl BeatDetector {
             prev_at: f64::NEG_INFINITY,
             pending_at: None,
             pending_held: 0,
+            pending_weak: false,
+            pending_fast: false,
+            c_times: [0.0; TEMPO_SLOTS],
+            c_above: [0.0; TEMPO_SLOTS],
+            c_head: 0,
+            c_size: 0,
+            hist: [0.0; TEMPO_BINS + 7],
+            phase: [0.0; PHASE_BINS],
+            period: f64::NAN,
+            lock_z: 0.0,
+            lock_r: 0.0,
+            weak_beats: 0,
             arrivals: [f64::NEG_INFINITY; CALM_MAX_BEATS],
             stamps: [0.0; BEAT_HISTORY],
             count: 0,
@@ -87,7 +142,275 @@ impl BeatDetector {
         self.prev_at = f64::NEG_INFINITY;
         self.pending_at = None;
         self.pending_held = 0;
+        self.pending_weak = false;
+        self.pending_fast = false;
         self.bass = 0.0;
+        self.c_head = 0;
+        self.c_size = 0;
+        self.period = f64::NAN;
+        self.lock_z = 0.0;
+        self.lock_r = 0.0;
+    }
+
+    /// Beats the tempo lock confirmed (tests).
+    #[cfg(test)]
+    pub(crate) fn weak_beats(&self) -> u64 {
+        self.weak_beats
+    }
+
+    /// The tempo lock's period, Rayleigh statistic and resultant length (tests).
+    #[cfg(test)]
+    pub(crate) fn tempo(&self) -> (f64, f64, f64) {
+        (self.period, self.lock_z, self.lock_r)
+    }
+
+    fn c_at(&self, i: usize) -> f64 {
+        self.c_times[(self.c_head + i) % TEMPO_SLOTS]
+    }
+
+    fn c_w(&self, i: usize) -> f64 {
+        self.c_above[(self.c_head + i) % TEMPO_SLOTS] - TEMPO_CAND_DB + 1.0
+    }
+
+    /// Resultant length of the candidates' phases at period `p`, weighted.
+    fn resultant(&self, p: f64) -> f64 {
+        let mut re = 0.0;
+        let mut im = 0.0;
+        for i in 0..self.c_size {
+            let ang = (2.0 * std::f64::consts::PI * self.c_at(i)) / p;
+            let w = self.c_w(i);
+            re += w * ang.cos();
+            im += w * ang.sin();
+        }
+        (re * re + im * im).sqrt()
+    }
+
+    /// Best integer period within `span` of `around`: (period, resultant).
+    fn fine(&self, around: f64, span: f64) -> (f64, f64) {
+        let mut best_res = -1.0;
+        let mut best_p = around;
+        let lo = TEMPO_MIN_PERIOD_MS.max((around * (1.0 - span)).floor());
+        let hi = TEMPO_MAX_PERIOD_MS.min((around * (1.0 + span)).ceil());
+        let mut p = lo;
+        while p <= hi {
+            let res = self.resultant(p);
+            if res > best_res {
+                best_res = res;
+                best_p = p;
+            }
+            p += 1.0;
+        }
+        (best_p, best_res)
+    }
+
+    /// Add a candidate (or merge it into the newest) and re-estimate the period.
+    fn add_candidate(&mut self, now: f64, above: f64) {
+        while self.c_size > 0 && self.c_times[self.c_head] < now - TEMPO_HORIZON_MS {
+            self.c_head = (self.c_head + 1) % TEMPO_SLOTS;
+            self.c_size -= 1;
+        }
+        let mut merged = false;
+        if self.c_size > 0 && now - self.c_at(self.c_size - 1) < TEMPO_MERGE_MS {
+            let last = (self.c_head + self.c_size - 1) % TEMPO_SLOTS;
+            // A stronger rise changes the weight, so the statistics are recomputed; a weaker one changes nothing.
+            if above <= self.c_above[last] {
+                return;
+            }
+            self.c_above[last] = above;
+            merged = true;
+        } else {
+            if self.c_size == TEMPO_SLOTS {
+                self.c_head = (self.c_head + 1) % TEMPO_SLOTS;
+                self.c_size -= 1;
+            }
+            let tail = (self.c_head + self.c_size) % TEMPO_SLOTS;
+            self.c_times[tail] = now;
+            self.c_above[tail] = above;
+            self.c_size += 1;
+        }
+        // Weighted histogram of every pair's interval.
+        self.hist.fill(0.0);
+        for i in 0..self.c_size {
+            let ti = self.c_at(i);
+            let wi = self.c_w(i);
+            for j in (i + 1)..self.c_size {
+                let d = self.c_at(j) - ti;
+                if d < TEMPO_MIN_PERIOD_MS {
+                    continue;
+                }
+                if d > TEMPO_MAX_PERIOD_MS {
+                    break;
+                }
+                self.hist[(d / TEMPO_BIN_MS).round() as usize] += wi * self.c_w(j);
+            }
+        }
+        let mut best = 0.0;
+        let mut best_bin: isize = -1;
+        let mut b = (TEMPO_MIN_PERIOD_MS / TEMPO_BIN_MS) as isize;
+        while b <= TEMPO_BINS as isize - 1 {
+            let mut sum = 0.0;
+            for k in -TEMPO_PEAK_REACH..=TEMPO_PEAK_REACH {
+                if b + k >= 0 {
+                    sum += self.hist[(b + k) as usize];
+                }
+            }
+            if sum > best {
+                best = sum;
+                best_bin = b;
+            }
+            b += 1;
+        }
+        if best_bin < 0 {
+            self.period = f64::NAN;
+            self.lock_z = 0.0;
+            self.lock_r = 0.0;
+            return;
+        }
+        // Centre on the weighted mean of the bins under the peak (the windowed sum is flat across it).
+        let mut cn = 0.0;
+        let mut cd = 0.0;
+        for k in -TEMPO_PEAK_REACH..=TEMPO_PEAK_REACH {
+            let bin = best_bin + k;
+            if bin < 0 {
+                continue;
+            }
+            cn += self.hist[bin as usize] * bin as f64 * TEMPO_BIN_MS;
+            cd += self.hist[bin as usize];
+        }
+        let p0 = if cd > 0.0 { cn / cd } else { best_bin as f64 * TEMPO_BIN_MS };
+        let (mut np, mut nres) = self.fine(p0, TEMPO_FINE_SPAN);
+        if self.period.is_finite() {
+            let (hp, hres) = self.fine(self.period, TEMPO_HOLD_SPAN);
+            if merged || hres * TEMPO_HOLD_BIAS >= nres {
+                np = hp;
+                nres = hres;
+            }
+        }
+        self.period = np;
+        let mut wsum = 0.0;
+        let mut w2 = 0.0;
+        for i in 0..self.c_size {
+            let w = self.c_w(i);
+            wsum += w;
+            w2 += w * w;
+        }
+        self.lock_r = if wsum > 0.0 { nres / wsum } else { 0.0 };
+        // Rayleigh statistic: effective candidate count times R squared (about 1 for random times).
+        self.lock_z = if w2 > 0.0 { ((wsum * wsum) / w2) * self.lock_r * self.lock_r } else { 0.0 };
+    }
+
+    /// Whether `now` sits on a strong slot of the one-period pattern of the earlier candidates, on the predicted beat time.
+    fn on_pattern(&mut self, now: f64) -> bool {
+        self.phase.fill(0.0);
+        let period = self.period;
+        let bw = period / PHASE_BINS as f64;
+        let mut total = 0.0;
+        for i in 0..self.c_size {
+            let c = self.c_at(i);
+            if c >= now - 1.0 {
+                continue;
+            }
+            let w = self.c_w(i);
+            let idx = (((now - c) % period) / bw).floor();
+            let idx = if idx > (PHASE_BINS - 1) as f64 { PHASE_BINS - 1 } else { idx as usize };
+            self.phase[idx] += w;
+            total += w;
+        }
+        if total <= 0.0 {
+            return false;
+        }
+        let pb = PHASE_BINS as isize;
+        let reach = ((TEMPO_TOL_MS / bw).round() as isize).min(PHASE_MAX_REACH).max(1);
+        let mut best = 0.0;
+        let mut best_bin: isize = 0;
+        let mut here = 0.0;
+        for b in 0..pb {
+            let mut sum = 0.0;
+            for k in -reach..=reach {
+                sum += self.phase[((b + k + pb) % pb) as usize];
+            }
+            if sum > best {
+                best = sum;
+                best_bin = b;
+            }
+            if b == 0 {
+                here = sum;
+            }
+        }
+        let flat = (total * (2 * reach + 1) as f64) / PHASE_BINS as f64;
+        if best < TEMPO_PEAK_FLAT * flat || here < TEMPO_SLOT_SHARE * best {
+            return false;
+        }
+        // The predicted beat time is the heaviest narrow stretch of the best slot; now must be within the tolerance of it.
+        let nr = ((reach as f64 / TEMPO_CORE_DIV).round() as isize).max(1);
+        let mut nbest = -1.0;
+        let mut nbin = best_bin;
+        for c in -reach..=reach {
+            let mut sum = 0.0;
+            for k in -nr..=nr {
+                sum += self.phase[((best_bin + c + k + pb * 2) % pb) as usize];
+            }
+            if sum > nbest {
+                nbest = sum;
+                nbin = best_bin + c;
+            }
+        }
+        let mut mean = 0.0;
+        let mut weight = 0.0;
+        for k in -nr..=nr {
+            let w = self.phase[((nbin + k + pb * 2) % pb) as usize];
+            mean += w * k as f64;
+            weight += w;
+        }
+        let mut off = ((nbin as f64 + 0.5 + if weight > 0.0 { mean / weight } else { 0.0 }) % PHASE_BINS as f64) * bw;
+        if off > period / 2.0 {
+            off -= period;
+        }
+        off.abs() <= TEMPO_TOL_MS
+    }
+
+    /// Whether an earlier candidate sits `k` periods before `now`, within the tolerance.
+    fn echo_at(&self, now: f64, k: f64) -> bool {
+        let want = now - k * self.period;
+        for i in (0..self.c_size).rev() {
+            let c = self.c_at(i);
+            if c >= now - 1.0 {
+                continue;
+            }
+            if (c - want).abs() <= TEMPO_TOL_MS {
+                return true;
+            }
+            if c < want - TEMPO_TOL_MS {
+                break;
+            }
+        }
+        false
+    }
+
+    fn locked(&self, min_z: f64) -> bool {
+        self.c_size >= TEMPO_MIN_CANDIDATES && self.lock_z >= min_z && self.lock_r >= TEMPO_MIN_R && self.period.is_finite()
+    }
+
+    /// Whether the lock has seen a beat within two periods (plus the tolerance) of `now`.
+    fn fresh(&self, now: f64) -> bool {
+        let since = now - self.last_beat_at;
+        since >= 0.0 && since <= 2.0 * self.period + TEMPO_TOL_MS
+    }
+
+    /// A lock with no beat in the last two periods restarts only on a candidate with at least `TEMPO_RESTART_ECHOES` echoes of three.
+    fn restarts(&self, now: f64) -> bool {
+        u32::from(self.echo_at(now, 1.0)) + u32::from(self.echo_at(now, 2.0)) + u32::from(self.echo_at(now, 3.0)) >= TEMPO_RESTART_ECHOES
+    }
+
+    /// Whether a weak onset at `now` is a beat of the lock.
+    fn tempo_beat(&mut self, now: f64) -> bool {
+        if !self.locked(TEMPO_MIN_Z) || !self.on_pattern(now) {
+            return false;
+        }
+        if !(self.echo_at(now, 1.0) || self.echo_at(now, 2.0)) {
+            return false;
+        }
+        self.fresh(now) || self.restarts(now)
     }
 
     /// The plain low level of the newest frame, 0 to 1 (kept for the fixture and tests).
@@ -99,7 +422,13 @@ impl BeatDetector {
     /// Feed one frame of normalised bands (0 to 1) at source time `now` ms, which arrived at `arrival` ms
     /// on the real clock. When a beat was confirmed by this frame, the ms from its onset to now.
     pub(crate) fn push(&mut self, bands: &[f64], now: f64, arrival: f64) -> Option<f64> {
-        if now - self.prev_at > GAP_RESET_MS {
+        if now < self.prev_at {
+            // The clock ran backwards: every stored time is in the future, so beats would be refused until it catches up.
+            self.clear();
+            self.last_beat_at = f64::NEG_INFINITY;
+            self.arrivals = [f64::NEG_INFINITY; CALM_MAX_BEATS];
+            self.stamps = [f64::NEG_INFINITY; BEAT_HISTORY];
+        } else if now - self.prev_at > GAP_RESET_MS {
             self.clear();
         }
         self.prev_at = now;
@@ -128,15 +457,25 @@ impl BeatDetector {
         let above = level - base;
 
         let mut beat = None;
+        let need_held = if self.pending_weak {
+            TEMPO_CONFIRM_FRAMES
+        } else if self.pending_fast {
+            1
+        } else {
+            CONFIRM_FRAMES
+        };
         if let Some(pending_at) = self.pending_at {
-            if above >= HOLD_DB {
+            if above >= if self.pending_weak { TEMPO_HOLD_DB } else { HOLD_DB } {
                 self.pending_held += 1;
-                if self.pending_held >= CONFIRM_FRAMES
+                if self.pending_held >= need_held
                     && (arrival - self.arrivals[CALM_MAX_BEATS - 1] < MIN_BEAT_GAP_MS - BEAT_GAP_TOLERANCE_MS || arrival - self.arrivals[0] < CALM_WINDOW_MS)
                 {
                     // Too soon after the last beat on the real clock: refused.
                     self.pending_at = None;
-                } else if self.pending_held >= CONFIRM_FRAMES {
+                } else if self.pending_held >= need_held {
+                    if self.pending_weak {
+                        self.weak_beats += 1;
+                    }
                     self.count += 1;
                     self.last_beat_at = pending_at;
                     for i in 1..CALM_MAX_BEATS {
@@ -161,6 +500,22 @@ impl BeatDetector {
         {
             self.pending_at = Some(now);
             self.pending_held = 0;
+            self.pending_weak = false;
+            self.pending_fast = self.locked(TEMPO_FAST_Z) && self.on_pattern(now) && (self.fresh(now) || (self.restarts(now) && (self.last_beat_at == f64::NEG_INFINITY || self.locked(TEMPO_MIN_Z))));
+        } else if self.size >= WARMUP_FRAMES
+            && above >= TEMPO_CAND_DB
+            && level > self.prev_level
+            && now - self.last_beat_at >= MIN_BEAT_GAP_MS - BEAT_GAP_TOLERANCE_MS
+            && (self.count < CALM_MAX_BEATS as u64 || now - self.stamps[BEAT_HISTORY - CALM_MAX_BEATS] >= CALM_WINDOW_MS)
+            && self.tempo_beat(now)
+        {
+            self.pending_at = Some(now);
+            self.pending_held = 0;
+            self.pending_weak = true;
+            self.pending_fast = false;
+        }
+        if self.size >= WARMUP_FRAMES && above >= TEMPO_CAND_DB && level > self.prev_level {
+            self.add_candidate(now, above);
         }
 
         self.prev_level = level;
@@ -218,6 +573,23 @@ mod tests {
         }
     }
 
+    /// The tempo lock fires on the soft kick fixture and finds its 600 ms period.
+    #[test]
+    fn the_tempo_lock_finds_a_soft_kick_the_onset_bar_misses() {
+        let v: serde_json::Value = serde_json::from_str(&FIXTURE.replace("\r\n", "\n")).unwrap();
+        let c = v["cases"].as_array().unwrap().iter().find(|c| c["name"].as_str().unwrap().starts_with("soft kick")).unwrap();
+        let frames: Vec<Vec<f64>> = c["frames"].as_array().unwrap().iter().map(|f| f.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect()).collect();
+        let mut d = BeatDetector::new();
+        for (i, f) in frames.iter().enumerate() {
+            let t = i as f64 * c["frameMs"].as_f64().unwrap();
+            d.push(f, t, t);
+        }
+        assert!(d.weak_beats() >= 10, "weak beats {}", d.weak_beats());
+        let (period, z, r) = d.tempo();
+        assert_eq!(period, 600.0);
+        assert!(z > 6.0 && r > 0.35);
+    }
+
     #[test]
     fn silence_gives_no_beat_and_zero_bass() {
         let mut d = BeatDetector::new();
@@ -246,6 +618,248 @@ mod tests {
         assert!(unit_bands(&[]).iter().all(|v| *v == 0.0));
     }
 
+    /// A band frame `db` over the 0.3 floor, as the web test's short-body hits use.
+    fn level(db: f64) -> Vec<f64> {
+        vec![0.3 + db / 60.0; 32]
+    }
+
+    const FRAME_MS: f64 = 33.333333333333336;
+
+    /// 12 floor frames, then `reps` hits every 15 frames (120 BPM) that read 8.1, 6.8 and 0.8 dB over the floor.
+    fn short_hits(reps: usize) -> Vec<Vec<f64>> {
+        let mut out: Vec<Vec<f64>> = (0..12).map(|_| level(0.0)).collect();
+        for _ in 0..reps {
+            for f in 0..15 {
+                out.push(level([8.1, 6.8, 0.8].get(f).copied().unwrap_or(0.0)));
+            }
+        }
+        out
+    }
+
+    fn feed(d: &mut BeatDetector, frames: &[Vec<f64>], first: usize) -> Vec<usize> {
+        let mut beats = Vec::new();
+        for (i, f) in frames.iter().enumerate() {
+            let t = (first + i) as f64 * FRAME_MS;
+            if d.push(f, t, t).is_some() {
+                beats.push(first + i);
+            }
+        }
+        beats
+    }
+
+    /// On a locked grid a short transient confirms after one hold frame; a stale lock (ten seconds of bed, no beat in two periods) needs two.
+    #[test]
+    fn fast_confirm_needs_a_fresh_or_restarting_lock() {
+        let lead = short_hits(24);
+        let tail = vec![level(8.1), level(6.8), level(0.8), level(0.0), level(0.0)];
+        let mut fast = BeatDetector::new();
+        feed(&mut fast, &lead, 0);
+        assert!(fast.locked(TEMPO_FAST_Z));
+        let n = lead.len();
+        assert_eq!(feed(&mut fast, &tail, n), vec![n + 1], "one hold frame confirms on the old grid");
+        let mut stale = BeatDetector::new();
+        feed(&mut stale, &lead, 0);
+        let bed: Vec<Vec<f64>> = (0..300).map(|_| level(0.0)).collect();
+        feed(&mut stale, &bed, n);
+        assert!(stale.locked(TEMPO_FAST_Z));
+        assert!(!stale.fresh((n + 300) as f64 * FRAME_MS));
+        assert!(feed(&mut stale, &tail, n + 300).is_empty(), "two hold frames are needed and the second drops under the hold");
+    }
+
+    /// A lapsed lock restarts on two echoes of three, not on one.
+    #[test]
+    fn a_lapsed_lock_restarts_on_two_echoes_of_three() {
+        let mut d = BeatDetector::new();
+        d.period = 500.0;
+        d.c_head = 0;
+        d.c_size = 2;
+        d.c_times[0] = 1000.0;
+        d.c_times[1] = 1500.0;
+        d.c_above[0] = 8.0;
+        d.c_above[1] = 8.0;
+        // At 2000: one period back is 1500, two back is 1000, three back is 500 (none).
+        assert!(d.restarts(2000.0));
+        d.c_size = 1;
+        assert!(!d.restarts(2000.0), "only the two-periods-back echo");
+    }
+
+    /// Frames of floor with `ev` (start frame, dB values) written over them, fed at the 33 ms grid; returns the beat frames and the lock.
+    fn edge(frames_len: usize, ev: &[(usize, Vec<f64>)]) -> (Vec<usize>, (f64, f64, f64)) {
+        let mut frames: Vec<Vec<f64>> = (0..frames_len).map(|_| level(0.0)).collect();
+        for (at, dbs) in ev {
+            for (j, db) in dbs.iter().enumerate() {
+                frames[at + j] = level(*db);
+            }
+        }
+        let mut d = BeatDetector::new();
+        let beats = feed(&mut d, &frames, 0);
+        (beats, d.tempo())
+    }
+
+    /// Weak one frame 4 dB rises every 15 frames, then a short strong kick. A long first kick (12, 9, 6 dB) makes an earlier beat when `long`.
+    /// `skip` lists weak rises, counted back from the kick, that are left out. Returns the beat frames, the kick frame and the lock.
+    fn edge_case(weak: usize, long: bool, skip: &[usize]) -> (Vec<usize>, usize, (f64, f64, f64)) {
+        let lead = 12;
+        let mut ev: Vec<(usize, Vec<f64>)> = Vec::new();
+        if long {
+            ev.push((lead, vec![12.0, 9.0, 6.0]));
+        }
+        let start = usize::from(long);
+        for k in start..start + weak {
+            if !skip.contains(&(start + weak - k)) {
+                ev.push((lead + 15 * k, vec![4.0]));
+            }
+        }
+        let kick = lead + 15 * (start + weak);
+        ev.push((kick, vec![8.1, 6.8, 0.8]));
+        let (beats, tempo) = edge(kick + 6, &ev);
+        (beats, kick, tempo)
+    }
+
+    #[test]
+    fn restarts_a_lapsed_lock_on_a_strong_kick_with_two_echoes_and_not_with_one() {
+        let (beats, kick, tempo) = edge_case(14, true, &[3]);
+        assert!(tempo.1 > 6.0);
+        assert_eq!(beats, vec![14, kick + 1]);
+        let (beats, _, _) = edge_case(14, true, &[2, 3]);
+        assert_eq!(beats, vec![14]);
+    }
+
+    /// Five weak rises: z about 4.5, over the fast bar (3) but under the full one (6). The last beat was long ago, so no fast confirm.
+    #[test]
+    fn a_lapsed_lock_needs_the_full_z_bar_to_restart() {
+        let (beats, _, tempo) = edge_case(5, true, &[]);
+        assert!(tempo.1 >= TEMPO_FAST_Z && tempo.1 < TEMPO_MIN_Z, "z {}", tempo.1);
+        assert_eq!(beats, vec![14]);
+    }
+
+    #[test]
+    fn the_first_lock_confirms_fast_at_the_fast_z_bar() {
+        let (beats, kick, tempo) = edge_case(5, false, &[]);
+        assert!(tempo.1 >= TEMPO_FAST_Z && tempo.1 < TEMPO_MIN_Z, "z {}", tempo.1);
+        assert_eq!(beats, vec![kick + 1]);
+    }
+
+    /// Three weak rises exactly 500 ms apart give z of exactly 3, the fast bar. Only the candidate count keeps that from a lock, so a
+    /// short strong kick on the next slot still needs two hold frames, and its second drops: no beat, no weak beat.
+    #[test]
+    fn three_periodic_weak_candidates_do_not_lock() {
+        let mut d = BeatDetector::new();
+        let mut z = 0.0;
+        let mut beats = 0;
+        for i in 0..100usize {
+            let t = i as f64 * 25.0;
+            let db = match i {
+                20 | 40 | 60 => 4.0,
+                80 => 8.1,
+                81 => 6.8,
+                82 => 0.8,
+                _ => 0.0,
+            };
+            if i == 79 {
+                z = d.tempo().1;
+            }
+            if d.push(&level(db), t, t).is_some() {
+                beats += 1;
+            }
+        }
+        assert!(z >= 3.0, "z {z}");
+        assert_eq!(beats, 0);
+        assert_eq!(d.weak_beats(), 0);
+    }
+
+    /// 53 candidates inside the 8 s horizon (a 6 dB rise every 9 frames and a 4 dB one 4 frames on) wrap the 48 slot ring.
+    #[test]
+    fn the_candidate_ring_wraps_and_keeps_the_true_period() {
+        let mut d = BeatDetector::new();
+        for i in 0..400usize {
+            let t = i as f64 * FRAME_MS;
+            let db = if i % 9 == 0 { 6.0 } else if i % 9 == 4 { 4.0 } else { 0.0 };
+            d.push(&level(db), t, t);
+        }
+        assert!((d.tempo().0 - 300.0).abs() <= 3.0, "period {}", d.tempo().0);
+    }
+
+    /// The clock jumps back to zero after a long run: beats resume within the first seconds, not when the clock catches up.
+    #[test]
+    fn beats_resume_at_once_when_the_clock_restarts_at_zero() {
+        let kick = |n: usize| -> Vec<Vec<f64>> {
+            let mut out: Vec<Vec<f64>> = (0..12).map(|_| level(0.0)).collect();
+            for _ in 0..n {
+                for f in 0..15 {
+                    out.push(level([12.0, 9.0, 6.0].get(f).copied().unwrap_or(0.0)));
+                }
+            }
+            out
+        };
+        let mut d = BeatDetector::new();
+        let mut run = |d: &mut BeatDetector, frames: &[Vec<f64>], base: f64| -> Vec<f64> {
+            let mut at = Vec::new();
+            for (i, f) in frames.iter().enumerate() {
+                let t = base + i as f64 * FRAME_MS;
+                if let Some(lag) = d.push(f, t, t) {
+                    at.push(t - lag);
+                }
+            }
+            at
+        };
+        assert!(run(&mut d, &kick(12), 100000.0).len() >= 8);
+        let before = d.count;
+        let after = run(&mut d, &kick(6), 0.0);
+        assert!(after.len() >= 4, "beats after the jump {}", after.len());
+        assert!(after[0] < 1500.0);
+        assert_eq!(d.count, before + after.len() as u64);
+        assert!(d.stamps.iter().all(|s| *s == f64::NEG_INFINITY || s.is_finite()));
+    }
+
+    /// A last beat in the future (a negative difference) is never fresh.
+    #[test]
+    fn a_future_beat_is_not_fresh() {
+        let mut d = BeatDetector::new();
+        d.period = 500.0;
+        d.last_beat_at = 5000.0;
+        assert!(!d.fresh(1000.0));
+        assert!(d.fresh(5400.0));
+    }
+
+    /// A stronger rise merged into the newest candidate refreshes the statistics and keeps the held period.
+    #[test]
+    fn a_stronger_merge_refreshes_the_statistics() {
+        let mut d = BeatDetector::new();
+        let frames = short_hits(12);
+        feed(&mut d, &frames, 0);
+        let mut i = frames.len();
+        for _ in 0..6 {
+            let t = i as f64 * FRAME_MS;
+            d.push(&level(0.0), t, t);
+            i += 1;
+        }
+        let t = i as f64 * FRAME_MS;
+        d.push(&level(4.0), t, t);
+        let (p0, z0, _) = d.tempo();
+        let t = (i + 1) as f64 * FRAME_MS;
+        d.push(&level(9.0), t, t);
+        let (p1, z1, _) = d.tempo();
+        assert_ne!(z0, z1);
+        assert!((p0 - p1).abs() <= p0 * TEMPO_HOLD_SPAN + 1.0, "period stays within the hold span: {p0} to {p1}");
+    }
+
+    /// A gap over 500 ms and a clock that runs backwards both drop the lock.
+    #[test]
+    fn a_gap_or_a_backward_clock_drops_the_lock() {
+        let lead = short_hits(24);
+        let end = lead.len() as f64 * FRAME_MS;
+        let mut a = BeatDetector::new();
+        feed(&mut a, &lead, 0);
+        assert!(a.tempo().0.is_finite());
+        a.push(&level(0.0), end + 600.0, end + 600.0);
+        assert!(a.tempo().0.is_nan());
+        let mut b = BeatDetector::new();
+        feed(&mut b, &lead, 0);
+        b.push(&level(0.0), end - 5000.0, end - 5000.0);
+        assert!(b.tempo().0.is_nan());
+    }
+
     #[test]
     fn constants_match_the_web_detector() {
         let ts = include_str!("../../../wall/src/audio/beat.ts").replace("\r\n", "\n");
@@ -263,6 +877,24 @@ mod tests {
             ("WARMUP_FRAMES", "10"),
             ("GAP_RESET_MS", "500"),
             ("BEAT_HISTORY", "8"),
+            ("TEMPO_CAND_DB", "3"),
+            ("TEMPO_HORIZON_MS", "8000"),
+            ("TEMPO_MIN_PERIOD_MS", "300"),
+            ("TEMPO_MAX_PERIOD_MS", "2000"),
+            ("TEMPO_TOL_MS", "60"),
+            ("TEMPO_MERGE_MS", "100"),
+            ("TEMPO_FINE_SPAN", "0.03"),
+            ("TEMPO_HOLD_BIAS", "1"),
+            ("TEMPO_HOLD_SPAN", "0.01"),
+            ("TEMPO_MIN_Z", "6"),
+            ("TEMPO_RESTART_ECHOES", "2"),
+            ("TEMPO_FAST_Z", "3"),
+            ("TEMPO_MIN_R", "0.35"),
+            ("TEMPO_MIN_CANDIDATES", "4"),
+            ("TEMPO_PEAK_FLAT", "2.5"),
+            ("TEMPO_SLOT_SHARE", "0.6"),
+            ("TEMPO_CONFIRM_FRAMES", "1"),
+            ("TEMPO_HOLD_DB", "1"),
         ] {
             assert!(ts.contains(&format!("export const {name} = {value};")), "{name}");
         }
@@ -271,5 +903,31 @@ mod tests {
             (12, 6, 3, 2, 10, 8)
         );
         assert_eq!((MIN_BEAT_GAP_MS, BEAT_GAP_TOLERANCE_MS, CALM_WINDOW_MS, MEDIAN_WINDOW_MS, ONSET_DB, HOLD_DB, GAP_RESET_MS), (340.0, 66.0, 1000.0, 1000.0, 7.0, 4.0, 500.0));
+        assert_eq!(
+            (TEMPO_CAND_DB, TEMPO_HORIZON_MS, TEMPO_MIN_PERIOD_MS, TEMPO_MAX_PERIOD_MS, TEMPO_TOL_MS, TEMPO_MERGE_MS, TEMPO_FINE_SPAN, TEMPO_HOLD_BIAS, TEMPO_HOLD_SPAN),
+            (3.0, 8000.0, 300.0, 2000.0, 60.0, 100.0, 0.03, 1.0, 0.01)
+        );
+        assert_eq!(
+            (TEMPO_MIN_Z, TEMPO_FAST_Z, TEMPO_MIN_R, TEMPO_PEAK_FLAT, TEMPO_SLOT_SHARE, TEMPO_HOLD_DB),
+            (6.0, 3.0, 0.35, 2.5, 0.6, 1.0)
+        );
+        assert_eq!((TEMPO_RESTART_ECHOES, TEMPO_CONFIRM_FRAMES), (2, 1));
+        assert_eq!(TEMPO_MIN_CANDIDATES, 4);
+        // The private constants are checked as source text, each needle built from parts.
+        let pre = ["const", " "].concat();
+        for (name, value) in [
+            ("TEMPO_SLOTS", "48"),
+            ("TEMPO_BIN_MS", "10"),
+            ("PHASE_BINS", "100"),
+            ("TEMPO_PEAK_REACH", "6"),
+            ("TEMPO_CORE_DIV", "5"),
+            ("PHASE_MAX_REACH", "12"),
+        ] {
+            assert!(ts.contains(&format!("{pre}{name} = {value};")), "{name}");
+        }
+        assert_eq!((TEMPO_SLOTS, TEMPO_BIN_MS, PHASE_BINS, TEMPO_PEAK_REACH, TEMPO_CORE_DIV, PHASE_MAX_REACH), (48, 10.0, 100, 6, 5.0, 12));
+        // The bin count follows from the longest period over the bin width, in both detectors.
+        assert_eq!(TEMPO_BINS, (TEMPO_MAX_PERIOD_MS / TEMPO_BIN_MS) as usize + 1);
+        assert!(ts.contains(&format!("{pre}TEMPO_BINS = Math.floor(TEMPO_MAX_PERIOD_MS / TEMPO_BIN_MS) + 1;")));
     }
 }
