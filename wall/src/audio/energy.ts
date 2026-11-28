@@ -39,6 +39,10 @@ const LONG_N = (LONG_S * 1000) / BUCKET_MS;
 export const MAX_STEP_MS = 250;
 /** A beat must land within this many ms of the crossing (before or after) to confirm it. */
 export const BEAT_CONFIRM_MS = 250;
+/** The wider window at Sensitivity 8 and up, where a soft kick after a long calm is easily a second late. */
+export const LOOSE_BEAT_CONFIRM_MS = 1000;
+/** The first Sensitivity level that uses the wider window. */
+export const LOOSE_CONFIRM_FROM = 8;
 /** Seconds after a drop during which no other drop is flagged. */
 export const REFRACTORY_S = 8;
 
@@ -68,15 +72,17 @@ export interface DropTuning {
   calmRatio: number;
   dropRatio: number;
   longFloor: number;
+  /** How close a beat must land to the crossing to confirm it. */
+  confirmMs: number;
 }
 
 /** Sensitivity, 1 (strict) to 10 (loose); 3 is the rule the wall always had. */
 export const SENS_MIN = 1;
 export const SENS_MAX = 10;
 export const SENS_DEFAULT = 3;
-const STRICT: Readonly<DropTuning> = { calmS: 6, calmRatio: 1.05, dropRatio: 1.5, longFloor: 0.16 };
-const USUAL: Readonly<DropTuning> = { calmS: CALM_S, calmRatio: CALM_RATIO, dropRatio: DROP_RATIO, longFloor: LONG_FLOOR };
-const LOOSE: Readonly<DropTuning> = { calmS: 1, calmRatio: 1.14, dropRatio: 1.08, longFloor: 0.04 };
+const STRICT: Readonly<DropTuning> = { calmS: 6, calmRatio: 1.05, dropRatio: 1.5, longFloor: 0.16, confirmMs: BEAT_CONFIRM_MS };
+const USUAL: Readonly<DropTuning> = { calmS: CALM_S, calmRatio: CALM_RATIO, dropRatio: DROP_RATIO, longFloor: LONG_FLOOR, confirmMs: BEAT_CONFIRM_MS };
+const LOOSE: Readonly<DropTuning> = { calmS: 1, calmRatio: 1.14, dropRatio: 1.08, longFloor: 0.04, confirmMs: BEAT_CONFIRM_MS };
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 
@@ -85,7 +91,7 @@ export function dropTuning(level: number): DropTuning {
   const l = Number.isFinite(level) ? Math.min(SENS_MAX, Math.max(SENS_MIN, Math.round(level))) : SENS_DEFAULT;
   if (l === SENS_DEFAULT) return { ...USUAL };
   const [a, b, t] = l < SENS_DEFAULT ? [STRICT, USUAL, (l - SENS_MIN) / (SENS_DEFAULT - SENS_MIN)] : [USUAL, LOOSE, (l - SENS_DEFAULT) / (SENS_MAX - SENS_DEFAULT)];
-  return { calmS: r3(mix(a.calmS, b.calmS, t)), calmRatio: r3(mix(a.calmRatio, b.calmRatio, t)), dropRatio: r3(mix(a.dropRatio, b.dropRatio, t)), longFloor: r3(mix(a.longFloor, b.longFloor, t)) };
+  return { calmS: r3(mix(a.calmS, b.calmS, t)), calmRatio: r3(mix(a.calmRatio, b.calmRatio, t)), dropRatio: r3(mix(a.dropRatio, b.dropRatio, t)), longFloor: r3(mix(a.longFloor, b.longFloor, t)), confirmMs: l >= LOOSE_CONFIRM_FROM ? LOOSE_BEAT_CONFIRM_MS : BEAT_CONFIRM_MS };
 }
 
 export interface EnergyState {
@@ -232,14 +238,18 @@ function addLoudness(s: EnergyState, elapsedMs: number, level: number): number {
 function detectDrop(s: EnergyState, now: number, elapsedMs: number, level: number): void {
   // The history keeps filling while a crossing waits for its kick, so it never has a gap.
   const pushed = addLoudness(s, elapsedMs, level);
-  // A crossing waits at most BEAT_CONFIRM_MS for a kick; a kick just before it counts too.
+  // A crossing waits at most the tune's confirm window for a kick; a kick just before it counts too.
   if (s.crossedAt > -Infinity) {
-    if (Math.abs(s.beatSeenAt - s.crossedAt) <= BEAT_CONFIRM_MS) {
+    if (Math.abs(s.beatSeenAt - s.crossedAt) <= s.tune.confirmMs) {
       fire(s, now);
       return;
     }
-    if (now - s.crossedAt > BEAT_CONFIRM_MS) s.crossedAt = -Infinity;
-    else return;
+    if (now - s.crossedAt > s.tune.confirmMs) {
+      // No kick landed on this crossing (soft kicks right after a level jump are often missed):
+      // the lift stays armed for a later crossing, and the usual expiry still ends it once the level falls back.
+      s.crossedAt = -Infinity;
+      s.armed = true;
+    } else return;
   }
   if (pushed === 0) return;
   const stepMs = pushed * BUCKET_MS;
@@ -266,7 +276,7 @@ function detectDrop(s: EnergyState, now: number, elapsedMs: number, level: numbe
   if (sht >= lng * s.tune.dropRatio) {
     s.armed = false;
     s.crossedAt = now;
-    if (Math.abs(s.beatSeenAt - now) <= BEAT_CONFIRM_MS) fire(s, now);
+    if (Math.abs(s.beatSeenAt - now) <= s.tune.confirmMs) fire(s, now);
   } else if (now - s.riseSince > ARM_EXPIRY_S * 1000) {
     s.armed = false;
   }

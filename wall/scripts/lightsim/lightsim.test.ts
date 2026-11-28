@@ -3,8 +3,35 @@ import { Engine, levelsFromBands, tuningFor } from './engine';
 import { newPreview, stepPreview } from '../../src/studio/lightsync/preview';
 import { INTENSITY_IDS, SYNTHWAVE } from '../../src/studio/lightsync/model';
 import { SONG_MAKERS } from './songs';
-import { capture } from './sim';
+import { capture, FRAME_MS } from './sim';
+import { audioDrops, ingestLevels, resetAudio, tickAudio } from '../../src/audio/store';
+import { useVibeStore } from '../../src/horizon/vibeSettings';
 import { createBeatDetector } from '../../src/audio/beat';
+
+/** The page's drop detector alone, fed the captured frames as the page ticks them, at one Drops sensitivity: when each drop fired (s). */
+function dropTimes(song: ReturnType<(typeof SONG_MAKERS)[string]>, sensitivity: number): number[] {
+  const cap = capture(song);
+  useVibeStore.getState().setVibe({ dropSensitivity: sensitivity });
+  resetAudio();
+  const out: number[] = [];
+  let seen = 0;
+  let next = 0;
+  for (let t = 0; t <= song.seconds * 1000; t += FRAME_MS) {
+    while (next < cap.at.length && cap.at[next] <= t) {
+      const f = cap.frames[next];
+      ingestLevels(f.silent ? { bass: 0, mid: 0, high: 0, bands: [], waveform: [] } : { bass: f.bass, mid: f.mid, high: f.high, bands: f.bands, waveform: [0] }, cap.at[next]);
+      tickAudio(cap.at[next]);
+      next++;
+    }
+    const d = audioDrops();
+    if (d.count > seen) {
+      out.push(d.lastAt / 1000);
+      seen = d.count;
+    }
+  }
+  useVibeStore.getState().reset();
+  return out;
+}
 
 describe('light sync sandbox', () => {
   it('the engine port gives the page preview frames on a row of five panels', () => {
@@ -71,5 +98,13 @@ describe('light sync sandbox', () => {
     expect(detect('house120').hits).toBeGreaterThanOrEqual(0.97);
     expect(detect('ballad70').falsesPerMin).toBe(0);
     expect(detect('edm-drop').falsesPerMin).toBeLessThanOrEqual(1.4);
+  });
+
+  it('the edm-drop song fires its drop within 1.5 s at Drops sensitivity 5, and steady songs fire none', () => {
+    const edm = SONG_MAKERS['edm-drop']();
+    const fired = dropTimes(edm, 5);
+    expect(fired.some((x) => Math.abs(x - edm.drops[0]) <= 1.5)).toBe(true);
+    expect(dropTimes(SONG_MAKERS.synthwave(), 5)).toEqual([]);
+    expect(dropTimes(SONG_MAKERS.house120(), 5)).toEqual([]);
   });
 });

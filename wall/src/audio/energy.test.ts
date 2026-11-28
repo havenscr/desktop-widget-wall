@@ -217,6 +217,16 @@ describe('drop flag', () => {
     expect(r.s.drops.count).toBe(0);
   });
 
+  it('stays armed when the first crossing misses its kick, and fires on a later one', () => {
+    const r = rig();
+    r.run(16000, 0.3);
+    r.run(1000, 1);
+    expect(r.s.drops.count).toBe(0);
+    r.beat();
+    r.run(300, 1);
+    expect(r.s.drops.count).toBe(1);
+  });
+
   it('confirms with a beat that arrives just after the crossing', () => {
     const q = rig();
     q.run(16000, 0.3);

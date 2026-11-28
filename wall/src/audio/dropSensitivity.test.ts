@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CALM_RATIO, CALM_S, DROP_RATIO, LONG_FLOOR, createEnergy, dropStrength, dropTuning, stepEnergy } from './energy';
+import { BEAT_CONFIRM_MS, LOOSE_BEAT_CONFIRM_MS, CALM_RATIO, CALM_S, DROP_RATIO, LONG_FLOOR, createEnergy, dropStrength, dropTuning, stepEnergy } from './energy';
 
 describe('Sensitivity: the drop rule per level', () => {
   it('level 3 is today\'s rule exactly', () => {
-    expect(dropTuning(3)).toEqual({ calmS: CALM_S, calmRatio: CALM_RATIO, dropRatio: DROP_RATIO, longFloor: LONG_FLOOR });
+    expect(dropTuning(3)).toEqual({ calmS: CALM_S, calmRatio: CALM_RATIO, dropRatio: DROP_RATIO, longFloor: LONG_FLOOR, confirmMs: BEAT_CONFIRM_MS });
     expect(createEnergy().tune).toEqual(dropTuning(3));
   });
 
@@ -62,6 +62,29 @@ describe('Sensitivity: what fires', () => {
   });
   it('a big jump after a long calm fires at 3, as before', () => {
     expect(dropsFor(3, 2)).toBeGreaterThan(0);
+  });
+  it('a kick 2 s after a short lift has ended confirms it at 8 and up, not at 7', () => {
+    const late = (level: number): number => {
+      const s = createEnergy();
+      s.tune = dropTuning(level);
+      let now = 0;
+      let beats = 0;
+      const tick = (lvl: number) => {
+        now += 100;
+        stepEnergy(s, now, 100, lvl, true, beats);
+      };
+      for (let i = 0; i < 160; i++) tick(0.3);
+      for (let i = 0; i < 10; i++) tick(0.9);
+      for (let i = 0; i < 20; i++) tick(0.3);
+      beats++;
+      for (let i = 0; i < 4; i++) tick(0.9);
+      return s.drops.count;
+    };
+    expect(dropTuning(7).confirmMs).toBe(BEAT_CONFIRM_MS);
+    expect(dropTuning(8).confirmMs).toBe(LOOSE_BEAT_CONFIRM_MS);
+    expect(late(7)).toBe(0);
+    expect(late(8)).toBe(1);
+    expect(late(10)).toBe(1);
   });
   it('the 8 second refractory holds at every level', () => {
     for (const level of [1, 3, 10]) {
