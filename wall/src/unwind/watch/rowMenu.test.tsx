@@ -77,12 +77,12 @@ describe('relinkSaved', () => {
 });
 
 describe('the row menu', () => {
-  it('right-click opens exactly two items; Escape closes it', async () => {
+  it('right-click opens exactly three items; Escape closes it', async () => {
     await open();
     fireEvent.contextMenu(rows()[0]!);
     await flush();
     const items = screen.getAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['Edit link', 'Open on YouTube']);
+    expect(items.map((i) => i.textContent)).toEqual(['Edit link', 'Open on YouTube', 'Tag as...']);
     fireEvent.keyDown(document, { key: 'Escape' });
     await flush();
     expect(screen.queryByRole('menu')).toBeNull();
@@ -153,7 +153,7 @@ describe('hover tips and focus', () => {
     await open();
     fireEvent.contextMenu(rows()[0]!);
     await flush();
-    for (const [name, text] of [['Edit link', 'Change the link of this youtube video'], ['Open on YouTube', 'Open this page on YouTube in your browser']] as const) {
+    for (const [name, text] of [['Edit link', 'Change the link of this youtube video'], ['Open on YouTube', 'Open this page on YouTube in your browser'], ['Tag as...', 'Give this youtube video tags, to find it under a chip']] as const) {
       fireEvent.focus(screen.getByRole('menuitem', { name }));
       await flush(1000);
       expect(document.body.textContent).toContain(text);

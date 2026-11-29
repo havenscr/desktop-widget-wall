@@ -13,6 +13,7 @@ import { AddMenu } from './AddToPlaylist';
 import { OwnEditor } from './OwnEditor';
 import { OwnFollow } from './OwnFollow';
 import { RowMenu } from './RowMenu';
+import { TagField } from './TagField';
 import { linkText } from './rowMenuModel';
 import { openInBrowser } from './openInBrowser';
 import { PASTE_ERROR_MS } from './ownShared';
@@ -241,11 +242,12 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
   // The row menu (right-click or Shift+F10), and the row whose link is being edited.
   const [rowMenu, setRowMenu] = useState<{ key: string; anchor: HTMLElement; byKeyboard: boolean } | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
+  const [tagging, setTagging] = useState<string | null>(null);
   // The playlist a pasted video link also names, offered once (`known`: the video was in the list already); kept here, never saved.
   const [offer, setOffer] = useState<{ ref: WatchRef; known: boolean } | null>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   // The card is in use while its field has text, a name is being typed, the new playlist form or a question or a menu is open: it never rests then.
-  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || rowMenu !== null || linking !== null || searching;
+  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || rowMenu !== null || linking !== null || tagging !== null || searching;
   useEffect(() => {
     useWatchRest.setState({ cardHeld: held });
     // A field that went away with the focus in it sends no blur: the card's focus hold is let go when it was the last thing holding it.
@@ -281,7 +283,7 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
     if (view.chip !== chip) view.setChip(chip);
   }, [view, chip]);
   const filterText = isLinkText(text) ? '' : text;
-  const shown = useMemo(() => sortItems(filterItems(saved, chip, filterText, editing), view.sort), [saved, chip, filterText, editing, view.sort]);
+  const shown = useMemo(() => sortItems(filterItems(saved, chip, filterText, editing ?? tagging), view.sort), [saved, chip, filterText, editing, tagging, view.sort]);
   const narrowed = chip !== ALL_CHIP || wordsOf(filterText).length > 0;
   const list = useMoreBelow(shown.length + (draft ? 1 : 0));
   useEffect(() => {
@@ -578,6 +580,12 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                 <LinkField item={item} onDone={(next) => (setLinking(null), setTimeout(() => document.querySelector<HTMLElement>(`.w-list li[data-key="${next}"] .w-play`)?.focus(), 0))} />
               </li>
             );
+          if (tagging === key)
+            return (
+              <li key={key} data-key={key}>
+                <TagField item={item} icon={<KindIcon kind={item.kind} />} onDone={(next) => (setTagging(null), setTimeout(() => document.querySelector<HTMLElement>(`.w-list li[data-key="${next}"] .w-play`)?.focus(), 0))} />
+              </li>
+            );
           const on = playingKey === key;
           return (
             <li key={key} data-key={key}>
@@ -602,6 +610,15 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                   <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
                     {item.label}
                   </FitTitle>
+                  {item.tags?.length ? (
+                    <span className="w-tags" {...tip(item.tags.map((t) => `#${t}`).join('  '))}>
+                      {item.tags.slice(0, 2).map((t) => (
+                        <span key={t} className="tag">
+                          {t}
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
                   {item.kind === 'playlist' ? <span className="w-count">YouTube</span> : null}
                   {on ? <span className="w-on">On</span> : null}
                 </button>
@@ -643,6 +660,7 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
           host={host}
           byKeyboard={rowMenu.byKeyboard}
           onEdit={() => setLinking(rowMenu.key)}
+          onTag={() => setTagging(rowMenu.key)}
           onOpen={() => void openInBrowser(rowMenuItem).then((ok) => (ok ? undefined : showError('Could not open the browser.')))}
           onClose={(restore) => {
             const anchor = rowMenu.anchor;

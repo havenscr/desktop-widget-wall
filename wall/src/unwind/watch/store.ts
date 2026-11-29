@@ -46,7 +46,7 @@ function writeTuneSoon(): void {
   if (tuneTimer === null) tuneTimer = setTimeout(flushTune, TUNE_WRITE_MS);
 }
 import { relinkSaved } from './rowMenuModel';
-import { addSaved, cleanLabel, cleanText, loadSaved, MAX_LABEL, noteMeta, notePlay, removeSaved, renameSaved, saveSaved, type SavedItem, type SavedMeta } from './saved';
+import { addSaved, cleanLabel, cleanText, loadSaved, MAX_LABEL, noteMeta, notePlay, removeSaved, renameSaved, saveSaved, tagSaved, type SavedItem, type SavedMeta } from './saved';
 import { stopLine, type StopReason } from './stops';
 
 export type UnwindTab = 'listen' | 'watch';
@@ -152,6 +152,8 @@ export interface WatchState {
   rename: (key: string, label: string) => void;
   /** Replace a saved item's link with a pasted one, as the paste box reads it; returns the refusal line, or null when it changed. */
   relink: (key: string, text: string) => string | null;
+  /** Set one item's tags (cleaned, repeats dropped, at most 8); none left clears them. */
+  setTags: (key: string, tags: readonly string[]) => void;
   setEditing: (key: string | null) => void;
   play: (ref: WatchRef) => void;
   /**
@@ -282,6 +284,11 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     // A pin on the old link follows the item to the new one (`pins.ts` listens).
     for (const fn of relinkListeners) fn(key, r.key);
     return null;
+  },
+  setTags: (key, tags) => {
+    const items = tagSaved(get().saved, key, tags);
+    saveSaved(items);
+    set({ saved: items });
   },
   setEditing: (editing) => set({ editing }),
   play: (ref) => {
