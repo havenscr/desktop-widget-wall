@@ -274,7 +274,7 @@ describe('Add to a playlist', () => {
     expect(rows.map((r) => r.getAttribute('title') ?? '')).toEqual(['', '', '', '']);
     expect(within(menu).getByRole('menuitem', { name: 'Friday wind down, 12 videos' })).toBe(rows[0]);
     expect(within(menu).getByRole('menuitem', { name: 'Slow mornings, 5 videos' })).toBe(rows[1]);
-    expect(rows[2]!.textContent).toBe('Watch list, on its own');
+    expect(rows[2]!.textContent).toBe('Save to Watch list');
     expect(rows[3]!.textContent).toBe('New playlist');
     // The first row has the focus; the Enter key picks it.
     expect(document.activeElement).toBe(rows[0]);

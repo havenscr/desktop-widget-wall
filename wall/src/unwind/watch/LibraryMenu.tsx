@@ -32,7 +32,13 @@ function PlaceChooser({ menu }: { menu: OpenLibraryMenu }) {
               setNote(`Already pinned in Pin ${at + 1}`);
               return;
             }
-            if (pin) usePins.getState().pinLibrary(i, pin);
+            if (menu.pin) {
+              const error = menu.pin(i);
+              if (error) {
+                setNote(error);
+                return;
+              }
+            } else if (pin) usePins.getState().pinLibrary(i, pin);
             closeLibraryMenu(true);
           }}
         >
@@ -135,7 +141,15 @@ function Box({ menu }: { menu: OpenLibraryMenu }) {
         <>
           <div className="u-pin-menu-title">{menu.name}</div>
           {menu.actions.map((a) => (
-            <button key={a.id} type="button" role="menuitem" onClick={act(a)}>
+            <button
+              key={a.id}
+              type="button"
+              role="menuitem"
+              aria-disabled={a.disabled ? 'true' : undefined}
+              data-disabled={a.disabled ? '' : undefined}
+              {...(a.tipText ? tip(a.tipText) : {})}
+              onClick={a.disabled ? undefined : act(a)}
+            >
               {a.icon}
               <span>{a.label}</span>
               {a.chevron ? <IconChevronRight className="u-lib-chev" size={18} aria-hidden="true" /> : null}

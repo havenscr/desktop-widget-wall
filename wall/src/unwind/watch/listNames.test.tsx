@@ -161,7 +161,7 @@ describe('a single video can always be saved on its own', () => {
     act(() => w().setReport({ title: 'Reported title' }));
     await flush();
     await act(async () => screen.getByRole('button', { name: 'Add to a playlist' }).click());
-    const pick = () => within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Watch list, on its own' });
+    const pick = () => within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Save to Watch list' });
     expect(pick().querySelector('.w-pop-check')).toBeNull();
     expect(w().saved.some((i) => i.kind === 'video')).toBe(false);
     // The plain choice saves it by itself, named by the title the menu knows.
@@ -173,7 +173,7 @@ describe('a single video can always be saved on its own', () => {
     expect(w().saved.some((i) => i.kind === 'video' && i.id === SINGLE)).toBe(false);
   });
 
-  it('unticking "Watch list, on its own" only takes it out of the list: the video playing from the list keeps playing', async () => {
+  it('unticking "Save to Watch list" only takes it out of the list: the video playing from the list keeps playing', async () => {
     seed([{ kind: 'own', id: 'ownlist00001', label: 'Mine' }, { kind: 'video', id: SINGLE, label: 'Kept name' }]);
     render(<UnwindView />);
     await flush();
@@ -181,7 +181,7 @@ describe('a single video can always be saved on its own', () => {
     await flush();
     expect(w().playing?.id).toBe(SINGLE);
     await act(async () => screen.getByRole('button', { name: 'Add to a playlist' }).click());
-    await act(async () => within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Watch list, on its own' }).click());
+    await act(async () => within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Save to Watch list' }).click());
     expect(w().saved.some((i) => i.kind === 'video')).toBe(false);
     expect(w().playing?.id).toBe(SINGLE);
   });

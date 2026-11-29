@@ -234,6 +234,63 @@
   margin: 6px 8px 2px;
 }
 
+/* The pin tiles at the top of a search row's menu: Pin 1, 2 and 3 in a three column grid, each with its art (or a dashed box when empty). */
+.w-pin-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px 0 2px;
+}
+.w-pin-tile {
+  position: relative;
+  height: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  font: 600 16px/1 var(--body);
+  color: var(--tx);
+  white-space: nowrap;
+}
+.w-pin-tile:hover,
+.w-pin-tile:focus-visible {
+  background: rgba(53, 230, 234, 0.12);
+  color: var(--cyan);
+  outline: none;
+}
+.w-pin-blank {
+  width: 36px;
+  height: 36px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 2px dashed rgba(220, 211, 251, 0.5);
+  border-radius: 9px;
+  color: var(--dim);
+}
+.w-pin-tile.here {
+  border: 2px solid var(--cyan);
+  cursor: default;
+}
+.w-pin-tile.here:hover:not(:focus-visible) {
+  background: none;
+  color: var(--tx);
+}
+.w-pin-check {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  color: var(--cyan);
+}
+.w-pop-sep {
+  height: 1px;
+  margin: 8px 0 4px;
+  background: rgba(220, 211, 251, 0.2);
+}
+
 /* ---- shared pieces of the editor and the follow view ---- */
 .own-wrap {
   display: flex;
@@ -875,6 +932,9 @@ button.own-v.bad {
 }
 button.ws-play {
   cursor: pointer;
+}
+button.ws-play[aria-disabled='true'] {
+  cursor: default;
 }
 .ws-item.off .ws-play {
   opacity: 0.5;

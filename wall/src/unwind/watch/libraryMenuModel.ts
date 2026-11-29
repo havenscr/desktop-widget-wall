@@ -10,6 +10,9 @@ export interface MenuAction {
   run: () => void;
   chevron?: boolean;
   restore?: boolean;
+  /** Shown dimmed and does nothing; `tipText` says why. */
+  disabled?: boolean;
+  tipText?: string;
 }
 
 export interface OpenLibraryMenu {
@@ -26,6 +29,8 @@ export interface OpenLibraryMenu {
   /** True when the menu was opened straight onto the chooser (the opened-view Pin button): ArrowLeft has nowhere to go back to. */
   chooserOnly: boolean;
   byKeyboard: boolean;
+  /** A source that pins in its own way (a searched video saves first) writes the place itself and returns an error line, or null; the chooser then skips its plain pin. */
+  pin?: (index: number) => string | null;
 }
 
 interface State {

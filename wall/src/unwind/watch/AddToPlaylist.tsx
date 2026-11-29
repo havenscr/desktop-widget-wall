@@ -8,6 +8,9 @@ import { refKey } from './links';
 import { ADD_ERRORS, MAX_LABEL, MAX_SAVED } from './saved';
 import { MAX_OWN_VIDEOS, ownEntries, useOwnLists, type OwnVideo } from './ownLists';
 import { countText, OwnTile } from './OwnParts';
+import { PinArtSquare } from './PinArt';
+import { displayPins, PIN_PLACES, placeKey, usePins } from './pins';
+import { pinSearched, savedKey, videoKey } from './searchPin';
 import { useWatchStore } from './store';
 
 /**
@@ -64,6 +67,7 @@ export function AddMenu({
   edge = 'anchor',
   limit,
   maxRows,
+  pinTiles,
   onClose,
 }: {
   video: OwnVideo;
@@ -74,10 +78,15 @@ export function AddMenu({
   limit?: HTMLElement | null;
   /** At most this many playlist rows show; more scroll inside the list (the menu then always fits above or below a row). */
   maxRows?: number;
+  /** A section at the top: Pin 1, 2 and 3 as tiles, each pinning this video (and saving it in the Watch list). Only the search rows set it. */
+  pinTiles?: boolean;
   onClose: () => void;
 }) {
   const saved = useWatchStore((s) => s.saved);
   const lists = useOwnLists((s) => s.lists);
+  const places = usePins((s) => s.places);
+  const shownPins = displayPins(places, saved);
+  const videoPinKey = videoKey(video.id);
   const entries = ownEntries(saved);
   const full = saved.length >= MAX_SAVED;
   const [adding, setAdding] = useState(false);
@@ -141,12 +150,23 @@ export function AddMenu({
       // Enter picks the focused row (the key's own press, not left to a click).
       e.preventDefault();
       document.activeElement.click();
+    } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('w-pin-tile')) {
+      const tiles = [...(menu.current?.querySelectorAll<HTMLElement>('.w-pin-tile') ?? [])];
+      e.preventDefault();
+      const i = tiles.indexOf(document.activeElement);
+      tiles[(i + (e.key === 'ArrowRight' ? 1 : tiles.length - 1)) % tiles.length]?.focus();
     } else if (e.key === 'Tab') close(false);
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-      if (!items.length) return;
+      const all = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+      if (!all.length) return;
       e.preventDefault();
-      const i = items.indexOf(document.activeElement as HTMLElement);
+      // The pin tiles are one stop going down and up: Down leaves them for the first row, Up from the first row comes back to the tile it left.
+      const here = document.activeElement as HTMLElement;
+      const onTile = here.classList.contains('w-pin-tile');
+      const tiles = all.filter((t) => t.classList.contains('w-pin-tile'));
+      const items = all.filter((t) => !t.classList.contains('w-pin-tile') || (onTile ? t === here : t === (tiles.find((x) => x.dataset.last === '1') ?? tiles[0])));
+      if (onTile) tiles.forEach((t) => (t.dataset.last = t === here ? '1' : ''));
+      const i = items.indexOf(here);
       const next = e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length : i) - 1;
       items[next]?.focus();
     }
@@ -162,7 +182,7 @@ export function AddMenu({
     }
   };
   // The plain choice: the video by itself in the Watch list, with its real title when this menu knows it.
-  const aloneKey = refKey({ kind: 'video', id: video.id });
+  const aloneKey = savedKey(video.id) ?? refKey({ kind: 'video', id: video.id });
   const alone = saved.some((i) => refKey(i) === aloneKey);
   const pickAlone = () => {
     const st = useWatchStore.getState();
@@ -174,6 +194,11 @@ export function AddMenu({
     const refused = st.addRef({ kind: 'video', id: video.id }, false, { seconds: video.seconds, views: video.views ?? undefined });
     if (refused) setError(`Watch list: ${refused}`);
     else if (video.title) st.fillLabel(aloneKey, video.title);
+  };
+  const pickTile = (index: number) => {
+    const refused = pinSearched(index, video);
+    if (refused) setError(refused);
+    else close(true);
   };
   const make = () => {
     const made = useOwnLists.getState().create(name, video);
@@ -187,7 +212,38 @@ export function AddMenu({
   const style = at ? { left: at.left, top: at.top, width: MENU_WIDTH } : { left: 0, top: 0, width: MENU_WIDTH, visibility: 'hidden' as const };
   return createPortal(
     <div ref={menu} className="w-pop" role="menu" aria-label="Add this video to a playlist" style={style} onKeyDown={onKey}>
-      <div className="w-pop-k">Add this video to</div>
+      {pinTiles ? (
+        <>
+          <div className="w-pop-k">Pin to the left</div>
+          <div className="w-pin-tiles">
+            {Array.from({ length: PIN_PLACES }, (_, i) => {
+              const shown = shownPins[i];
+              const here = [videoPinKey, `live:${video.id}`].includes(placeKey(places[i]) ?? '');
+              const tipText = here ? `Already in Pin ${i + 1}` : shown ? `Pin ${i + 1}: replaces ${shown.name}` : `Pin ${i + 1} is empty`;
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  role="menuitem"
+                  className={`w-pin-tile${here ? ' here' : ''}${!here && !shown ? ' empty' : ''}`}
+                  aria-disabled={here || undefined}
+                  aria-label={tipText}
+                  {...tip(tipText)}
+                  onClick={() => (here ? undefined : pickTile(i))}
+                >
+                  {shown ? <PinArtSquare shown={shown} badge={false} /> : <i className="w-pin-blank" aria-hidden="true"><IconPlus size={20} /></i>}
+                  {here ? <IconCheck size={18} aria-hidden="true" className="w-pin-check" /> : null}
+                  <span>Pin {i + 1}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="w-pop-sep" role="separator" />
+          <div className="w-pop-k">Add this video to</div>
+        </>
+      ) : (
+        <div className="w-pop-k">Add this video to</div>
+      )}
       <div className={`w-pop-rows${limit ? ' limited' : ''}`} style={maxRows ? { maxHeight: maxRows * MENU_ROW } : undefined}>
         {entries.map((e) => {
           const list = lists[e.id];
@@ -217,11 +273,11 @@ export function AddMenu({
           role="menuitem"
           className={`w-pop-row${alone ? ' has' : ''}${!alone && full ? ' full' : ''}`}
           aria-disabled={(!alone && full) || undefined}
-          {...tip(alone ? 'Take this video out of the Watch list' : full ? ADD_ERRORS.full : 'Save this video in the Watch list on its own, not in a playlist')}
+          {...tip(alone ? 'Take this video out of the Watch list' : full ? ADD_ERRORS.full : 'Save this video in the Watch list, not in a playlist')}
           onClick={() => (!alone && full ? undefined : pickAlone())}
         >
           <IconBrandYoutube size={26} aria-hidden="true" />
-          <span className="u-ell">Watch list, on its own</span>
+          <span className="u-ell">Save to Watch list</span>
           {alone ? <IconCheck size={18} aria-hidden="true" className="w-pop-check" /> : null}
         </button>
       </div>

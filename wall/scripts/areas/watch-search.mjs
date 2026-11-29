@@ -101,8 +101,58 @@ function measureWatchSearch() {
   return { ws: true, grid, list, menu: !!menu, items: items.length, fails };
 }
 
+
+/**
+ * Runs in the page (it references nothing outside its own body). The open menu of a search row, the plus menu (`.w-pop`) or the
+ * right-click menu (`.u-lib-menu`): it lies inside the 2560 by 720 stage, no fixed label is cut, all text is 16 px or more, and
+ * the topmost thing at the centre of every tile and row that shows is inside the menu (nothing paints over it).
+ */
+function measureSearchMenu() {
+  const fails = [];
+  const menu = document.querySelector('.u-lib-menu') || document.querySelector('.w-pop');
+  if (!menu) return { menu: false, fails };
+  const r0 = (n) => Math.round(n * 10) / 10;
+  const kind = menu.classList.contains('u-lib-menu') ? 'right-click' : 'plus';
+  const stage = (document.querySelector('.stage') || document.documentElement).getBoundingClientRect();
+  const b = menu.getBoundingClientRect();
+  if (b.left < stage.left - 0.5 || b.right > stage.right + 0.5 || b.top < stage.top - 0.5 || b.bottom > stage.bottom + 0.5) fails.push('the ' + kind + ' menu leaves the stage (' + r0(b.left) + ',' + r0(b.top) + ' to ' + r0(b.right) + ',' + r0(b.bottom) + ')');
+  for (const e of menu.querySelectorAll('*')) {
+    if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + String(e.className || e.tagName)); break; }
+  }
+  const fixed = [...menu.querySelectorAll('.w-pin-tile span, .w-pop-k, .u-lib-chooser-label, .u-lib-menu button[role="menuitem"] > span')].concat([...menu.querySelectorAll('.w-pop-row > span')].filter((e) => /^(Save to Watch list|New playlist)$/.test(e.textContent || '')));
+  for (const e of fixed) {
+    if (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > b.right + 0.5) { fails.push('the label "' + (e.textContent || '').trim().slice(0, 24) + '" is cut'); break; }
+  }
+  const tiles = [...menu.querySelectorAll('.w-pin-tile')];
+  if (kind === 'plus') {
+    if (tiles.length !== 3) fails.push('the plus menu has ' + tiles.length + ' pin tiles (3)');
+    for (const t of tiles) { const tb = t.getBoundingClientRect(); if (Math.abs(tb.height - 76) > 1.5) { fails.push('a pin tile is ' + r0(tb.height) + ' px tall (76)'); break; } }
+    const lefts = new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().top)));
+    if (lefts.size > 1) fails.push('the pin tiles are not on one row');
+  }
+  const scroller = menu.querySelector('.w-pop-rows');
+  const sc = scroller ? scroller.getBoundingClientRect() : null;
+  let probed = 0;
+  for (const e of menu.querySelectorAll('[role="menuitem"]')) {
+    const eb = e.getBoundingClientRect();
+    if (eb.width === 0 || eb.height === 0) continue;
+    const x = eb.left + eb.width / 2; const y = eb.top + eb.height / 2;
+    // A row scrolled out of the list is not on show.
+    if (sc && e.closest('.w-pop-rows') && (y < sc.top || y > sc.bottom)) continue;
+    probed += 1;
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || !menu.contains(hit)) { fails.push('the topmost thing at the centre of "' + (e.textContent || '').trim().slice(0, 20) + '" is ' + (hit ? String(hit.className || hit.tagName) : 'nothing') + ', not the menu'); break; }
+  }
+  return { menu: true, kind, probed, tiles: tiles.length, fails };
+}
+
 const Q = (extra = '') => `?${BASE}&wpaste=${encodeURIComponent('synthwave night drive')}${extra}`;
 const variant = (name, click) => ({ name: `Watch search, ${name}`, q: Q(), checks: ['.w-card'], click });
+const menuVariant = (name, click, extra = '') => ({ name: `Watch search menu, ${name}`, q: Q(`&wpins=three${extra}`), checks: ['.w-card'], click });
+const PLUSV = 'Watch search menu, plus open on a grid row';
+const PLUSLV = 'Watch search menu, plus open on a list row';
+const CHOOSEV = 'Watch search menu, right-click chooser open';
+const RIGHTV = 'Watch search menu, right-click actions open';
 const GRIDV = 'Watch search, grid';
 const LISTV = 'Watch search, list';
 const MENUV = 'Watch search, sort menu open';
@@ -114,13 +164,38 @@ export default {
       state('grid', ['videos', 'Sort: Best match', 'searches left today', 'Glass Harbor'], steps(WORDS, GRID, 'is:.ws-grid')),
       state('list', ['videos', 'Sort: Best match', 'Glass Harbor', 'Mira Vale'], steps(WORDS, LIST, 'is:.ws-list')),
       state('sort menu open', ['Best match', 'Most viewed', 'Longest first', 'Shortest first', 'Channel, A to Z', 'Title, A to Z'], steps(WORDS, LIST, SORT, 'is:.mu-sortmenu')),
+      { ...state('plus menu open on a row', ['Pin to the left', 'Pin 1', 'Pin 2', 'Pin 3', 'Save to Watch list', 'New playlist'], steps(WORDS, GRID, '.ws-item:nth-child(3) .ws-add', 'is:.w-pin-tiles')), query: `${BASE}&wpins=three` },
+      { ...state('right-click chooser open on a row', ['Pin 1', 'Pin 2', 'Pin 3', 'in place of'], steps(WORDS, GRID, 'ctx:.ws-item:nth-child(3) .ws-play', '.u-lib-pinrow', 'is:.u-lib-chooser')), query: `${BASE}&wpins=three` },
       state('sorted by most viewed, list', ['Sort: Views'], steps(WORDS, LIST, SORT, MOST, 'is:.ws-list')),
     ],
   },
   fit: {
-    variants: [variant('grid', GRID), variant('list', LIST), variant('sort menu open', steps(LIST, SORT))],
-    measurements: { watchSearch: measureWatchSearch },
+    variants: [
+      variant('grid', GRID),
+      variant('list', LIST),
+      variant('sort menu open', steps(LIST, SORT)),
+      menuVariant('plus open on a grid row', GRID + ' >> .ws-item:nth-child(3) .ws-add'),
+      menuVariant('plus open on a list row', steps(LIST, '.ws-item:nth-child(3) .ws-add')),
+      menuVariant('right-click actions open', 'ctx:.ws-item:nth-child(3) .ws-play'),
+      menuVariant('right-click chooser open', steps('ctx:.ws-item:nth-child(3) .ws-play', '.u-lib-pinrow')),
+    ],
+    measurements: { watchSearch: measureWatchSearch, searchMenu: measureSearchMenu },
     rules: {
+      searchMenu: (variant, results, emit) => {
+        const m = results.searchMenu;
+        if (!variant.name.startsWith('Watch search menu, ') || !m) return false;
+        const fails = (m.fails || []).slice();
+        if (!m.menu) fails.push('no menu opened');
+        else {
+          if (variant.name === PLUSV || variant.name === PLUSLV) { if (m.kind !== 'plus') fails.push('the plus did not open its menu'); }
+          else if (m.kind !== 'right-click') fails.push('the right-click did not open its menu');
+          if (!m.probed) fails.push('no tile or row could be probed');
+        }
+        for (const f of fails) emit(`  FAIL watch search menu: ${f}`);
+        if (fails.length) return true;
+        emit(`  ok   watch search menu: ${m.kind} menu inside the stage, labels not cut, text 16 px or more, the topmost thing at the centre of each of ${m.probed} tiles and rows is the menu`);
+        return false;
+      },
       watchSearch: (variant, results, emit) => {
         const m = results.watchSearch;
         if (!variant.name.startsWith('Watch search, ') || !m) return false;
@@ -138,6 +213,9 @@ export default {
       },
     },
     breaks: {
+      'searchmenu-out': { css: '.w-pop { top: -500px !important; }', expect: /^ *FAIL watch search menu: the plus menu leaves the stage/m, appliesTo: (v) => v.name === PLUSV },
+      'searchmenu-covered': { css: '.w-pop { z-index: -1 !important; } .ws-scroll, .ws-item { position: relative; z-index: 9; background: #000; }', expect: /^ *FAIL watch search menu: the topmost thing/m, appliesTo: (v) => v.name === PLUSV },
+      'searchmenu-tile-label': { css: '.w-pin-tile span { width: 12px !important; overflow: hidden !important; display: block !important; }', expect: /^ *FAIL watch search menu: the label .* is cut/m, appliesTo: (v) => v.name === PLUSV },
       'watchsearch-card-height': { css: '.w-card.own-tall { height: 480px !important; }', expect: /^ *FAIL watch search: the card is [\d.]+ px tall/m, appliesTo: (v) => v.name === GRIDV },
       'watchsearch-one-column': { css: '.ws-grid { grid-template-columns: 1fr !important; }', expect: /^ *FAIL watch search: the grid has 1 columns/m, appliesTo: (v) => v.name === GRIDV },
       'watchsearch-row-height': { css: '.ws-list .ws-item { height: 44px !important; }', expect: /^ *FAIL watch search: a list row is /m, appliesTo: (v) => v.name === LISTV },

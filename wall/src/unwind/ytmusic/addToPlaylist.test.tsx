@@ -162,7 +162,7 @@ describe('the control on a library row', () => {
     await opened();
     fireEvent.click(addOf('Clip 1')!);
     const rows = picks();
-    expect(rows.map((r) => r.textContent)).toEqual(['Evening2, 2 videos', 'Morning5, 5 videos', 'Watch list, on its own', 'New playlist']);
+    expect(rows.map((r) => r.textContent)).toEqual(['Evening2, 2 videos', 'Morning5, 5 videos', 'Save to Watch list', 'New playlist']);
     expect(document.activeElement).toBe(rows[0]);
   });
 });
@@ -238,7 +238,7 @@ describe('adding', () => {
     seed([]);
     await opened();
     fireEvent.click(addOf('Clip 6')!);
-    expect(picks().map((r) => r.textContent)).toEqual(['Watch list, on its own', 'New playlist']);
+    expect(picks().map((r) => r.textContent)).toEqual(['Save to Watch list', 'New playlist']);
     fireEvent.click(picks()[1]!);
     const field = screen.getByLabelText('Name for the new playlist') as HTMLInputElement;
     fireEvent.change(field, { target: { value: 'Late set' } });
