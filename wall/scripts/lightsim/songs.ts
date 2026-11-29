@@ -1,9 +1,10 @@
 /**
  * Six synthetic songs, rendered as 48 kHz mono audio with their true kick times, the beat grid and
- * the true drop times. Everything is seeded, so every run makes the same audio.
+ * the true drop times. Everything is seeded, so every run makes the same audio. LIGHTSIM_SR=44100
+ * renders and analyses them at 44.1 kHz instead (the analyser's bin tables follow `SR`).
  */
 
-export const SR = 48000;
+export const SR = Number(process.env.LIGHTSIM_SR ?? 48000);
 
 export interface Song {
   id: string;
