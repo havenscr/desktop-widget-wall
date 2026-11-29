@@ -107,6 +107,7 @@
   flex: 1;
   min-width: 0;
   font: 500 16px/18px var(--body);
+  padding-bottom: 1px;
   color: var(--dim);
   white-space: normal;
   overflow-wrap: break-word;
@@ -489,6 +490,7 @@
 /* The idle notes card is 202 px tall: a tighter frame so the first part's notes at 26 px have room. */
 .oa2 .oa-card.oa2-idlenotes { padding: 18px 24px 14px; }
 .oa2-idlenotes .oa-notes { gap: 8px; }
+.oa2-idlenotes .oa-help { gap: 6px; }
 
 /* Why the run of show is empty: one line and Open file */
 .oa2-showproblem { display: flex; flex-direction: row; align-items: center; gap: 8px; min-width: 0; width: 100%; }

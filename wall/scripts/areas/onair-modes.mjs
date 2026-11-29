@@ -23,9 +23,18 @@ function measureOnAir2() {
   if (!root) return want ? ['on air v2: the new frame did not open'] : [];
   const r1 = (n) => Math.round(n * 10) / 10;
   const mode = root.getAttribute('data-mode');
+  // A comment row scrolled wholly out of the comments list is not on screen (the list scrolls).
+  const scrolledOut = (e) => {
+    const l = e.closest && e.closest('.oa2-cms[role="log"]');
+    if (!l || l === e) return false;
+    const b = e.getBoundingClientRect();
+    const lb = l.getBoundingClientRect();
+    return b.bottom <= lb.top + 0.5 || b.top >= lb.bottom - 0.5;
+  };
   const visible = (e) => {
     const b = e.getBoundingClientRect();
     if (b.width === 0 && b.height === 0) return false;
+    if (scrolledOut(e)) return false;
     const cs = getComputedStyle(e);
     return cs.display !== 'none' && cs.visibility !== 'hidden';
   };
@@ -96,6 +105,10 @@ function measureOnAir2() {
     if (wb.height > 55) fails.push('on air v2: the reason is ' + r1(wb.height) + ' px tall (three lines are 54)');
     if (why.scrollWidth > why.clientWidth + 1 || why.scrollHeight > why.clientHeight + 1) fails.push('on air v2: the reason is cut');
     if (wb.left < mb.left - 0.5 || wb.right > mb.right + 0.5 || wb.top < mb.top - 0.5 || wb.bottom > mb.bottom + 0.5) fails.push('on air v2: the reason is outside the modes row');
+  }
+  // The status line under a timer is never cut with an ellipsis.
+  for (const sub of root.querySelectorAll('.oa2-sub')) {
+    if (visible(sub) && sub.scrollWidth > sub.clientWidth + 1) fails.push('on air v2: the status line is cut: ' + (sub.textContent || '').slice(0, 60));
   }
   // The studio keys result line (the brief) is never cut: no ellipsis, no clipped text, at most two lines, inside the heading row,
   // the heading row clear of the keys, and the grown box clear of the stage box under it (wall y 230).
