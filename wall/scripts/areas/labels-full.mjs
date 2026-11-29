@@ -65,8 +65,10 @@ export default {
         for (const sel of ['.w-title', '.w-by', '.w-label', '.u-pin-name', '.u-np', '.u-artist', '.u-nu-title', '.rib .due .n', '.rib .ev .ev-t']) {
           for (const e of document.querySelectorAll(sel)) {
             const r = R(e);
-            if (r.width === 0 || getComputedStyle(e).visibility === 'hidden') continue;
+            // Only a box that is not drawn (display none, visibility hidden) is skipped: a label flex-shrunk to 0 to 1.5 px is cut, not hidden.
+            if (!e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') continue;
             const cs = getComputedStyle(e);
+            if (r.width <= 1.5 && (e.textContent || '').trim()) { out.cut.push(`${sel} "${(e.textContent || '').slice(0, 24)}" (squeezed to ${Math.round(r.width * 10) / 10} px)`); continue; }
             // A title that does not fit at 16 px fades on its last line on purpose (data-cut, the hover has it whole).
             // A chip name carried on past its chip is meant to run over the chip's edge.
             if (e.closest('.ev.spill')) continue;
@@ -106,6 +108,11 @@ export default {
       'labels-full-cut': {
         css: '.w-title, .u-nu-title, .w-label { max-height: 30px !important; overflow: hidden !important; }',
         expect: /^ *FAIL labels full: .* is cut/m,
+        appliesTo: (variant) => variant.name === 'Labels full, Watch with long names',
+      },
+      'labels-full-squeeze': {
+        css: '.w-title, .w-label { display: block !important; width: 0 !important; min-width: 0 !important; padding: 0 !important; overflow: visible !important; }',
+        expect: /^ *FAIL labels full: .*squeezed to .* is cut/m,
         appliesTo: (variant) => variant.name === 'Labels full, Watch with long names',
       },
     },

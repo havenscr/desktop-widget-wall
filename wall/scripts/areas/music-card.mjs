@@ -75,9 +75,24 @@ function measureTallMusic() {
   const nm = (e) => ((e.className?.baseVal ?? e.className) || e.tagName) + '';
   const grew = [];
   const cuts = [];
+  const squeezed = [];
+  const hiddenOnPurpose = (e) => {
+    if (typeof e.checkVisibility === 'function' && !e.checkVisibility({ visibilityProperty: true })) return true;
+    for (let p = e; p && p !== cardEl.parentElement; p = p.parentElement) {
+      const c = getComputedStyle(p);
+      const pr = p.getBoundingClientRect();
+      if (c.display === 'none' || c.visibility === 'hidden') return true;
+      if (/inset\((50|100)%/.test(c.clipPath) || (c.position === 'absolute' && c.clip !== 'auto' && /rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)/.test(c.clip))) return true;
+      if (c.position === 'absolute' && pr.width <= 1.5 && pr.height <= 1.5 && c.overflow !== 'visible') return true;
+    }
+    return false;
+  };
   const scrolls = (v) => v === 'auto' || v === 'scroll';
   for (const e of cardEl.querySelectorAll('*')) {
     const r = e.getBoundingClientRect();
+    // A line of words flex-shrunk to 1.5 px or less is squeezed, not hidden: only a deliberately hidden box (display none,
+    // visibility hidden, the sr-only clip patterns) may be that small.
+    if ((r.width <= 1.5 || r.height <= 1.5) && !e.closest('svg') && !e.closest('.sp-devices') && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && !hiddenOnPurpose(e)) squeezed.push(nm(e) + ' "' + (e.textContent || '').trim().slice(0, 28) + '" is squeezed to ' + Math.round(r.width * 10) / 10 + ' by ' + Math.round(r.height * 10) / 10 + ' px');
     if (r.width <= 1.5 || r.height <= 1.5 || e.closest('svg') || e.closest('.sp-devices')) continue;
     const cs = getComputedStyle(e);
     // A box inside a scroll area is skipped only along the axis that area scrolls.
@@ -102,6 +117,29 @@ function measureTallMusic() {
   if (plt && seekEl && [...plt.children].some((c) => c.scrollWidth > c.clientWidth + 1) && seekEl.getBoundingClientRect().width > 150) cuts.push('player title is cut while the time bar is ' + Math.round(seekEl.getBoundingClientRect().width) + ' px wide');
   for (const g of grew.slice(0, 4)) fails.push('listen: card growth: ' + g);
   for (const c of cuts.slice(0, 6)) fails.push('listen: ' + c);
+  for (const q of squeezed.slice(0, 6)) fails.push('listen: ' + q);
+  // Autoplay refused (ytplay=refused): the line and the Start it on Watch button are whole, not squeezed, 16 px or more. Tall they sit
+  // in the foot (.yt-fask); at rest in the note over the card's foot (.yt-note.ask).
+  if (/[?&]ytplay=refused(&|$)/.test(location.search)) {
+    const ask = cardEl.querySelector('.yt-fask') || cardEl.querySelector('.yt-note.ask span');
+    const go = cardEl.querySelector('.yt-startwatch') || cardEl.querySelector('.yt-note.ask button');
+    if (!ask) fails.push('listen: autoplay refused but the line "YouTube did not start the sound." is not drawn');
+    else {
+      const ar = ask.getBoundingClientRect();
+      if (ask.scrollWidth > ask.clientWidth + 1) fails.push('listen: the autoplay line is cut (' + ask.scrollWidth + ' px in ' + ask.clientWidth + ' px)');
+      if (ar.width < ask.scrollWidth - 1 || ar.width < 30) fails.push('listen: the autoplay line is squeezed to ' + Math.round(ar.width) + ' px');
+      if (parseFloat(getComputedStyle(ask).fontSize) < 15.99) fails.push('listen: the autoplay line is under 16 px (' + getComputedStyle(ask).fontSize + ')');
+      if (ar.right > card.right + 0.5 || ar.left < card.left - 0.5) fails.push('listen: the autoplay line leaves the card');
+    }
+    if (!go) fails.push('listen: autoplay refused but the Start it on Watch button is not drawn');
+    else {
+      const gr = go.getBoundingClientRect();
+      if (go.scrollWidth > go.clientWidth + 1) fails.push('listen: the Start it on Watch button text is cut (' + go.scrollWidth + ' px in ' + go.clientWidth + ' px)');
+      if (gr.width < go.scrollWidth - 1 || gr.width < 30) fails.push('listen: the Start it on Watch button is squeezed to ' + Math.round(gr.width) + ' px');
+      if (parseFloat(getComputedStyle(go).fontSize) < 15.99) fails.push('listen: the Start it on Watch button text is under 16 px (' + getComputedStyle(go).fontSize + ')');
+      if (gr.right > card.right + 0.5 || gr.left < card.left - 0.5) fails.push('listen: the Start it on Watch button leaves the card');
+    }
+  }
   // No scroll area of the card scrolls sideways: only a vertical bar may show (a grid pushed past its scroller is the usual cause).
   for (const e of cardEl.querySelectorAll('*')) {
     const cs = getComputedStyle(e);
@@ -134,6 +172,11 @@ function measureTallMusic() {
   // At rest the card is today's 800 by 462 (YouTube Music's own height aside), with the Play on chip at the right end of the top row.
   if (card && !tall && !cardEl.classList.contains('yt') && (Math.abs(card.width - 800) > 1.5 || Math.abs(card.height - 462) > 1.5)) fails.push('listen: the resting card is ' + Math.round(card.width) + ' by ' + Math.round(card.height) + ' (800 by 462)');
   const chipEl = cardEl?.querySelector('.sp-dev');
+  // The Play on button is the round 40 by 40 chip, wherever the card rests.
+  if (chipEl) {
+    const cr = chipEl.getBoundingClientRect();
+    if (Math.abs(cr.width - 40) > 1 || Math.abs(cr.height - 40) > 1) fails.push('listen: the Play on button is ' + Math.round(cr.width) + ' by ' + Math.round(cr.height) + ', not the 40 by 40 round chip');
+  }
   if (cardEl && cardEl.querySelector('.sp-grow')) fails.push('listen: the round button that opened the tall view is still there');
   const pop = cardEl?.querySelector('.sp-devices')?.getBoundingClientRect();
   if (pop && card && (pop.left < 0 || pop.top < 0 || pop.right > 2560 || pop.bottom > 720 || pop.left < card.left - 0.5 || pop.right > card.right + 0.5 || pop.bottom > card.bottom + 0.5 || pop.top < card.top - 0.5)) fails.push('listen: the Play on list is at x ' + Math.round(pop.left) + ' to ' + Math.round(pop.right) + ', y ' + Math.round(pop.top) + ' to ' + Math.round(pop.bottom) + ', outside the wall or the card');
@@ -147,6 +190,9 @@ const tallVariant = (name, extra, click) => ({ name: `Listen, the tall view, ${n
 const YT_SEARCH = 'Listen, the tall view, YouTube Music, search in groups';
 const TALL_OPEN = 'Listen, the tall view open on Playlists';
 const REST = 'Listen, the resting card with Play on';
+const REFUSED = '&youtube=in&ytlib=full&media=none&watch=mock&wtab=listen&ytplay=refused';
+const REFUSED_TALL = 'Listen, the tall view, YouTube autoplay refused';
+const REFUSED_REST = 'Listen, the resting card, YouTube autoplay refused';
 const state = (name, query, expect, actions) => ({ screen: 'unwind', name, query, custom: true, expect, actions });
 export default {
   name: 'music-card',
@@ -199,6 +245,8 @@ export default {
     tallVariant('long names, a playlist opened', '&spotify=long&media=long', 'grow >> .sp-tile'),
     { name: 'Listen, the resting card, YouTube Music, details card, a long video title', q: fitQuery('&audio=demo&youtube=in&ytlib=long&ytsearch=night&ytcard=3'), checks: ['.sp-card', '.yt-lib'], click: '.sp-switch button:nth-child(2)', listen: true },
     tallVariant('nothing playing', '&media=none&spotifyplay=none', 'grow'),
+    { name: REFUSED_TALL, q: fitQuery(REFUSED), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> grow >> .yt-tile' },
+    { name: REFUSED_REST, q: fitQuery(REFUSED), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> .yt-tile', listen: true },
     tallVariant('Spotify not answering', '&spotify=down', 'grow'),
     tallVariant('signed out', '&spotify=signedout', 'grow'),
     { name: REST, q: fitQuery('&audio=demo'), checks: ['.sp-card'], listen: true },
@@ -235,7 +283,10 @@ export default {
       'tall-cut-tip': { css: '.sp-tname2 { text-overflow: clip !important; }', expect: /^ *FAIL listen: sp-tname2 .* is cut .* with no full-text title/m, appliesTo: (v) => v.name === 'Listen, the tall view, long names' },
       'tall-out': { css: '.sp-card.tall .sp-hx { margin-right: -60px !important; }', expect: /^ *FAIL listen tall: .* sticks out of the card/m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-rest': { css: '.sp-card { width: 760px !important; }', expect: /^ *FAIL listen: the resting card is \d+ by \d+ \(800 by 462\)/m, appliesTo: (v) => v.name === REST },
-      'listen-chip-wide': { css: '.sp-dev { width: 120px !important; }', expect: /^ *FAIL listen: the Play on button is \d+ by \d+, not the size/m, appliesTo: (v) => v.name === REST },
+      'listen-chip-wide': { css: '.sp-dev { width: 120px !important; }', expect: /^ *FAIL listen: the Play on button is \d+ by \d+, not the 40 by 40 round chip/m, appliesTo: (v) => v.name === REST },
+      'tall-squeeze': { css: '.sp-card.tall .sp-pl-title b { display: block !important; width: 0 !important; overflow: hidden !important; }', expect: /^ *FAIL listen: .* is squeezed to /m, appliesTo: (v) => v.name === TALL_OPEN },
+      'ask-collapse': { css: '.yt-fask { flex: 0 0 0 !important; width: 0 !important; padding: 0 !important; }', expect: /^ *FAIL listen: the autoplay line is (cut|squeezed)/m, appliesTo: (v) => v.name === REFUSED_TALL },
+      'ask-collapse-rest': { css: '.yt-note.ask span { flex: 0 0 0 !important; width: 0 !important; padding: 0 !important; }', expect: /^ *FAIL listen: the autoplay line is (cut|squeezed)/m, appliesTo: (v) => v.name === REFUSED_REST },
       'tall-pop': { css: '.sp-devices { right: -700px !important; }', expect: /^ *FAIL listen: the Play on list is at /m, appliesTo: (v) => v.name === 'Listen, the tall view, Play on open' },
       'tall-btns': { css: '.sp-shbtns .sp-btn { flex: none !important; padding: 0 34px !important; }', expect: /^ *FAIL listen tall: .* runs past its column by \d+ px/m, appliesTo: (v) => v.name === 'Listen, the tall view, a playlist opened' },
       // A moon forced into the open view is not drawn at all (the card claims its box), so the night check finds none.
