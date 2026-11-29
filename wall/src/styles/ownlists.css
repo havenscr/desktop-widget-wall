@@ -933,6 +933,9 @@ button.own-v.bad {
 button.ws-play {
   cursor: pointer;
 }
+button.ws-play[aria-disabled='true'] {
+  cursor: default;
+}
 .ws-item.off .ws-play {
   opacity: 0.5;
 }

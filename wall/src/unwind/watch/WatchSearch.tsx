@@ -12,6 +12,7 @@ import { openInBrowser } from './openInBrowser';
 import { libraryHandlers } from './libraryOpen';
 import { AddMenu } from './AddToPlaylist';
 import { isSaved, pinSearched, toggleSaved } from './searchPin';
+import { ADD_ERRORS, MAX_SAVED } from './saved';
 import { closeWatchSearch, resetWatchSearch, pickView, pickWatchSort, runWatchSearch, useWatchSearch, type SearchView } from './searchStore';
 import { useWatchStore } from './store';
 
@@ -44,6 +45,7 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
   const ordered = useMemo(() => sortVideos(found?.items ?? [], sort), [found?.items, sort]);
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const check = useCallback(() => {
     const el = scroller.current;
@@ -58,7 +60,10 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
     return () => ro.disconnect();
   }, [check, ordered, view]);
   // The add menu goes when the results change order or the list scrolls.
-  useEffect(() => setMenu(null), [ordered, view]);
+  useEffect(() => {
+    setMenu(null);
+    setSaveError(null);
+  }, [ordered, view]);
   useEffect(() => {
     const el = scroller.current;
     if (!menu || !el) return;
@@ -119,7 +124,12 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
               id: 'save',
               label: 'Save to Watch list',
               icon: isSaved(v.id) ? <IconCheck size={20} aria-hidden="true" /> : <IconBrandYoutube size={20} aria-hidden="true" />,
-              run: () => void toggleSaved(withViews(v)),
+              // A full list and a video not in it: the row is dimmed with the reason, as in the plus menu.
+              ...(!isSaved(v.id) && useWatchStore.getState().saved.length >= MAX_SAVED ? { disabled: true, tipText: ADD_ERRORS.full } : {}),
+              run: () => {
+                const refused = toggleSaved(withViews(v));
+                if (refused) setSaveError(refused);
+              },
             },
             {
               id: 'add',
@@ -142,11 +152,11 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
           <button
             type="button"
             className="ws-play"
-            disabled={wait}
+            aria-disabled={wait || undefined}
             aria-current={on ? 'true' : undefined}
             aria-label={`Play ${v.title}`}
             {...tip(wait ? 'Video waits until the call ends' : PLAY_TIP)}
-            onClick={() => useWatchStore.getState().playPinned({ kind: 'video', id: v.id }, v.title)}
+            onClick={() => (wait ? undefined : useWatchStore.getState().playPinned({ kind: 'video', id: v.id }, v.title))}
             onContextMenu={rowMenu?.onContextMenu}
             onKeyDown={rowMenu ? (e) => void rowMenu.onMenuKey(e) : undefined}
           >
@@ -206,6 +216,11 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
         {body}
       </div>
       {menu && menuVideo && host ? <AddMenu video={withViews(menuVideo)} anchor={menu.anchor} host={host} limit={scroller.current} maxRows={4} pinTiles onClose={() => setMenu(null)} /> : null}
+      {saveError ? (
+        <div className="w-err" role="alert">
+          {saveError}
+        </div>
+      ) : null}
       <div className="ws-foot">
         <span style={{ visibility: ready && more ? 'visible' : 'hidden' }}>Scroll for more</span>
         <span>{leftToday(left)}</span>

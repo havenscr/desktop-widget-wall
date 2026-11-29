@@ -64,6 +64,7 @@ beforeEach(() => {
   mocks.set('wall2_youtube_search', () => ({ items: FOUND, next: null }));
   mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 87 }));
 });
+const labels = () => [...screen.getByRole('menu', { name: /Options for/ }).querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -185,9 +186,7 @@ describe('the plus on a search row', () => {
     expect(document.activeElement).toBe(tiles()[2]);
   });
 });
-
 describe('the right-click menu on a search row', () => {
-  const labels = () => [...screen.getByRole('menu', { name: /Options for/ }).querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
 
   it('the ContextMenu key opens Play, Save to Watch list, Add to a playlist, Open on YouTube, then Pin to the left', async () => {
     place();
@@ -230,12 +229,88 @@ describe('the right-click menu on a search row', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('Escape closes the menu but not the search', async () => {
+  it('Escape on the row while the menu is open leaves the search open; with no menu it closes the search', async () => {
     place();
     await openSearch();
     await act(async () => void fireEvent.contextMenu(rowOf(1)));
-    await act(async () => void fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }));
-    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.queryByRole('menu')).not.toBeNull();
+    await act(async () => void fireEvent.keyDown(rowOf(1), { key: 'Escape' }));
     expect(document.querySelector('.ws')).not.toBeNull();
+    closeLibraryMenu();
+    await act(async () => void fireEvent.keyDown(rowOf(1), { key: 'Escape' }));
+    expect(document.querySelector('.ws')).toBeNull();
+  });
+
+  it('during a call a result that is not playing stays reachable: the ContextMenu key opens its menu, and a click does not play it', async () => {
+    place();
+    await openSearch();
+    useSignalStore.setState({ call: {} as never });
+    await flush();
+    const row = rowOf(1);
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    expect((row as HTMLButtonElement).disabled).toBe(false);
+    const playing = useWatchStore.getState().playing;
+    await click(row);
+    expect(useWatchStore.getState().playing).toBe(playing);
+    await act(async () => void fireEvent.keyDown(row, { key: 'ContextMenu' }));
+    expect(labels()).toHaveLength(5);
+  });
+
+  describe('a full Watch list', () => {
+    const fill = () => {
+      const many = Array.from({ length: MAX_SAVED }, (_, n) => ({ kind: 'video', id: `full${String(n).padStart(7, '0')}`, label: `Saved ${n}` }));
+      localStorage.setItem(SAVED_KEY, JSON.stringify(many));
+      resetWatch();
+    };
+
+    it('the Save to Watch list row is dimmed with the full-list tip and does nothing', async () => {
+      fill();
+      place();
+      await openSearch();
+      await act(async () => void fireEvent.contextMenu(rowOf(1)));
+      const row = within(screen.getByRole('menu')).getByText('Save to Watch list').closest('button')!;
+      expect(row.getAttribute('aria-disabled')).toBe('true');
+      await click(row);
+      expect(saved()).toHaveLength(MAX_SAVED);
+      expect(screen.queryByRole('menu')).not.toBeNull();
+    });
+
+    it('the chooser pins it as a library pin and shows the error note', async () => {
+      fill();
+      place();
+      await openSearch();
+      await act(async () => void fireEvent.contextMenu(rowOf(1)));
+      await click(within(screen.getByRole('menu')).getByText('Pin to the left'));
+      await click([...screen.getByRole('menu').querySelectorAll('[role="menuitem"]')][0]!);
+      expect(usePins.getState().places[0]).toMatchObject({ kind: 'video', id: vid(2).id, name: 'Clip 2' });
+      expect(saved()).toHaveLength(MAX_SAVED);
+      expect(screen.getByRole('status').textContent).toBe('The list is full (200). Remove one first. Pinned only.');
+      expect(screen.queryByRole('menu')).not.toBeNull();
+    });
+  });
+
+  describe('a video saved from a /live/ link', () => {
+    const LIVE = `live:${vid(2).id}`;
+    beforeEach(() => {
+      localStorage.setItem(SAVED_KEY, JSON.stringify([{ kind: 'live', id: vid(2).id, label: 'Live one' }]));
+      resetWatch();
+    });
+
+    it('a tile pins the live key and saves nothing new', async () => {
+      place();
+      await openSearch();
+      await click(plus(1));
+      await click(tiles()[0]!);
+      expect(saved()).toHaveLength(1);
+      expect(usePins.getState().places[0]).toBe(LIVE);
+    });
+
+    it('the right-click Save row shows it saved and a click takes the live item out', async () => {
+      place();
+      await openSearch();
+      await act(async () => void fireEvent.contextMenu(rowOf(1)));
+      await click(within(screen.getByRole('menu')).getByText('Save to Watch list'));
+      expect(saved()).toHaveLength(0);
+    });
   });
 });

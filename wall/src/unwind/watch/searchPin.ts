@@ -8,10 +8,15 @@ export function videoKey(id: string): string {
   return refKey({ kind: 'video', id });
 }
 
-/** True when the video is in the Watch list. */
+/** The Watch list key this video is saved under: a pasted /live/ link saves it as a live stream, a search result as a video. Null when it is not saved. */
+export function savedKey(id: string): string | null {
+  const keys = [videoKey(id), refKey({ kind: 'live', id })];
+  return keys.find((k) => useWatchStore.getState().saved.some((i) => refKey(i) === k)) ?? null;
+}
+
+/** True when the video is in the Watch list (as a video or as a live stream). */
 export function isSaved(id: string): boolean {
-  const key = videoKey(id);
-  return useWatchStore.getState().saved.some((i) => refKey(i) === key);
+  return savedKey(id) !== null;
 }
 
 /** Save the video in the Watch list with its title, length and views; an error line when the list refuses it, else null. */
@@ -25,8 +30,9 @@ export function saveVideo(video: OwnVideo): string | null {
 
 /** The Save to Watch list toggle: out of the list when it is in, in when it is not. An error line, or null. */
 export function toggleSaved(video: OwnVideo): string | null {
-  if (isSaved(video.id)) {
-    useWatchStore.getState().unsave(videoKey(video.id));
+  const had = savedKey(video.id);
+  if (had) {
+    useWatchStore.getState().unsave(had);
     return null;
   }
   return saveVideo(video);
@@ -40,8 +46,9 @@ export function toggleSaved(video: OwnVideo): string | null {
 export function pinSearched(index: number, video: OwnVideo): string | null {
   const key = videoKey(video.id);
   const pins = usePins.getState();
-  if (isSaved(video.id)) {
-    pins.pin(index, key);
+  const had = savedKey(video.id);
+  if (had) {
+    pins.pin(index, had);
     return null;
   }
   const refused = saveVideo(video);

@@ -10,6 +10,9 @@ export interface MenuAction {
   run: () => void;
   chevron?: boolean;
   restore?: boolean;
+  /** Shown dimmed and does nothing; `tipText` says why. */
+  disabled?: boolean;
+  tipText?: string;
 }
 
 export interface OpenLibraryMenu {

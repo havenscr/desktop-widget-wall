@@ -10,7 +10,7 @@ import { MAX_OWN_VIDEOS, ownEntries, useOwnLists, type OwnVideo } from './ownLis
 import { countText, OwnTile } from './OwnParts';
 import { PinArtSquare } from './PinArt';
 import { displayPins, PIN_PLACES, placeKey, usePins } from './pins';
-import { pinSearched, videoKey } from './searchPin';
+import { pinSearched, savedKey, videoKey } from './searchPin';
 import { useWatchStore } from './store';
 
 /**
@@ -182,7 +182,7 @@ export function AddMenu({
     }
   };
   // The plain choice: the video by itself in the Watch list, with its real title when this menu knows it.
-  const aloneKey = refKey({ kind: 'video', id: video.id });
+  const aloneKey = savedKey(video.id) ?? refKey({ kind: 'video', id: video.id });
   const alone = saved.some((i) => refKey(i) === aloneKey);
   const pickAlone = () => {
     const st = useWatchStore.getState();
@@ -218,7 +218,7 @@ export function AddMenu({
           <div className="w-pin-tiles">
             {Array.from({ length: PIN_PLACES }, (_, i) => {
               const shown = shownPins[i];
-              const here = placeKey(places[i]) === videoPinKey;
+              const here = [videoPinKey, `live:${video.id}`].includes(placeKey(places[i]) ?? '');
               const tipText = here ? `Already in Pin ${i + 1}` : shown ? `Pin ${i + 1}: replaces ${shown.name}` : `Pin ${i + 1} is empty`;
               return (
                 <button
