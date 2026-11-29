@@ -80,6 +80,7 @@ import {
   type SonosSpeaker,
   type SonosSummary,
 } from './soundModel';
+import { loudAsk } from './pcSpeaker';
 import { clock, useSonos } from './useSonos';
 import { NowBlock } from './NowBlock';
 import { HomeStudio } from './HomeStudio';
@@ -427,7 +428,7 @@ function Live({
   };
 
   const setSpeaker = (sp: SonosSpeaker, level: number, undo: () => void) => {
-    const ask = `Set ${sp.name} to ${level}? That is louder than 40.`;
+    const ask = loudAsk(sp.name, level);
     const target = { kind: 'speaker', id: sp.name };
     const go = (confirmed: boolean) =>
       void run(`vol:speaker:${sp.name}`, (c) => invoke('wall2_sonos_volume', c ? { target, level, confirm: true } : { target, level }), `${sp.name} volume ${level}`, {
