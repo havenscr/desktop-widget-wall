@@ -13,6 +13,7 @@ import { AddMenu } from './AddToPlaylist';
 import { OwnEditor } from './OwnEditor';
 import { OwnFollow } from './OwnFollow';
 import { RowMenu } from './RowMenu';
+import { TagField } from './TagField';
 import { linkText } from './rowMenuModel';
 import { openInBrowser } from './openInBrowser';
 import { PASTE_ERROR_MS } from './ownShared';
@@ -241,11 +242,12 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
   // The row menu (right-click or Shift+F10), and the row whose link is being edited.
   const [rowMenu, setRowMenu] = useState<{ key: string; anchor: HTMLElement; byKeyboard: boolean } | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
+  const [tagging, setTagging] = useState<string | null>(null);
   // The playlist a pasted video link also names, offered once (`known`: the video was in the list already); kept here, never saved.
   const [offer, setOffer] = useState<{ ref: WatchRef; known: boolean } | null>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   // The card is in use while its field has text, a name is being typed, the new playlist form or a question or a menu is open: it never rests then.
-  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || rowMenu !== null || linking !== null || searching;
+  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || rowMenu !== null || linking !== null || tagging !== null || searching;
   useEffect(() => {
     useWatchRest.setState({ cardHeld: held });
     // A field that went away with the focus in it sends no blur: the card's focus hold is let go when it was the last thing holding it.
@@ -281,7 +283,7 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
     if (view.chip !== chip) view.setChip(chip);
   }, [view, chip]);
   const filterText = isLinkText(text) ? '' : text;
-  const shown = useMemo(() => sortItems(filterItems(saved, chip, filterText, editing), view.sort), [saved, chip, filterText, editing, view.sort]);
+  const shown = useMemo(() => sortItems(filterItems(saved, chip, filterText, editing ?? tagging), view.sort), [saved, chip, filterText, editing, tagging, view.sort]);
   const narrowed = chip !== ALL_CHIP || wordsOf(filterText).length > 0;
   const list = useMoreBelow(shown.length + (draft ? 1 : 0));
   useEffect(() => {
@@ -490,6 +492,14 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
     setMenu(null);
     setRowMenu({ key, anchor: e.currentTarget, byKeyboard });
   };
+  // Tags saved or left: focus goes back to the row; a row the new tags filtered out is gone, so it goes to the active chip, else the paste field.
+  const tagDone = (next: string) => {
+    setTagging(null);
+    setTimeout(() => {
+      const row = document.querySelector<HTMLElement>(`.w-list li[data-key="${next}"] .w-play`);
+      (row ?? document.querySelector<HTMLElement>('.w-chips .w-chip.on') ?? fieldRef.current)?.focus();
+    }, 0);
+  };
   const rowMenuItem = rowMenu ? saved.find((i) => refKey(i) === rowMenu.key) : undefined;
   const menuItem = menu ? saved.find((i) => refKey(i) === menu.key) : undefined;
   return (
@@ -521,6 +531,12 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                 <NameField item={item} />
               </li>
             );
+          if (tagging === key)
+            return (
+              <li key={key} data-key={key}>
+                <TagField item={item} icon={<KindIcon kind={item.kind} />} onDone={tagDone} />
+              </li>
+            );
           if (item.kind === 'own') {
             const count = lists[item.id]?.items.length ?? 0;
             const here = own !== null && own.listId === item.id;
@@ -533,8 +549,14 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                 </li>
               );
             return (
-              <li key={key}>
-                <div className={`w-row own-row${here ? ' on' : ''}`}>
+              <li key={key} data-key={key}>
+                <div
+                  className={`w-row own-row${here ? ' on' : ''}`}
+                  onContextMenu={(e) => openRowMenu(e, key, false)}
+                  onKeyDown={(e) => {
+                    if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') openRowMenu(e, key, true);
+                  }}
+                >
                   <button
                     type="button"
                     className="w-play"
@@ -554,6 +576,7 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                     <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
                       {item.label}
                     </FitTitle>
+                    <TagPills tags={item.tags} label={item.label} />
                     {here ? (
                       <span className="own-pill" title={`Video ${own!.place} of ${own!.count}`}>
                         {own!.place} of {own!.count}
@@ -602,6 +625,7 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                   <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
                     {item.label}
                   </FitTitle>
+                  <TagPills tags={item.tags} label={item.label} />
                   {item.kind === 'playlist' ? <span className="w-count">YouTube</span> : null}
                   {on ? <span className="w-on">On</span> : null}
                 </button>
@@ -643,6 +667,7 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
           host={host}
           byKeyboard={rowMenu.byKeyboard}
           onEdit={() => setLinking(rowMenu.key)}
+          onTag={() => setTagging(rowMenu.key)}
           onOpen={() => void openInBrowser(rowMenuItem).then((ok) => (ok ? undefined : showError('Could not open the browser.')))}
           onClose={(restore) => {
             const anchor = rowMenu.anchor;
@@ -652,6 +677,86 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
         />
       ) : null}
       {menu && menuItem && host ? <AddMenu video={savedVideo(menuItem)} anchor={menu.anchor} host={host} onClose={() => setMenu(null)} /> : null}
+    </>
+  );
+}
+
+/** The ways a row's tags can show, from most to least; the first one that fits the room the label leaves is used. */
+const TAG_MODES = ['two', 'one', 'count'] as const;
+const TAG_GAP = 8;
+
+/**
+ * The tags of a row, laid over the empty end of the label (absolute, so the label keeps exactly the width and the
+ * lines it has with no tags). Two pills, else one, else a count pill ("#2"), else nothing: the first that fits
+ * between the end of the label's text and the row's buttons, measured, never guessed. The whole list is in the tip
+ * and, for the count pill, in its aria-label.
+ */
+function TagPills({ tags, label }: { tags: readonly string[] | undefined; label: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const list = tags ?? [];
+  const key = list.join('\u0000');
+  const measure = useCallback(() => {
+    const box = ref.current;
+    const play = box?.parentElement;
+    const text = play?.querySelector<HTMLElement>('.w-label');
+    if (!box || !play || !text || play.getClientRects().length === 0) return;
+    let used = text.getBoundingClientRect().left;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    for (const r of Array.from(range.getClientRects())) used = Math.max(used, r.right);
+    const t = text.getBoundingClientRect();
+    // The stage is scaled to the screen: rectangles are screen pixels, offsets and widths are layout pixels.
+    const k = play.offsetWidth ? play.getBoundingClientRect().width / play.offsetWidth : 1;
+    const room = (t.right - used) / k - TAG_GAP;
+    let pick = 'none';
+    if (text.getAttribute('data-cut') === null && room > 0) {
+      for (const mode of TAG_MODES) {
+        if (mode === 'two' && list.length < 2) continue;
+        box.setAttribute('data-mode', mode);
+        if (box.offsetWidth <= room) {
+          pick = mode;
+          break;
+        }
+      }
+    }
+    box.setAttribute('data-mode', pick);
+    box.style.right = `${Math.round(((play.getBoundingClientRect().right - t.right) / k) * 10) / 10}px`;
+  }, [list.length]);
+  useLayoutEffect(measure, [measure, key, label]);
+  useEffect(() => {
+    const play = ref.current?.parentElement;
+    const text = play?.querySelector<HTMLElement>('.w-label');
+    if (!play || !text) return;
+    let width = Number.NaN;
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => {
+      const w = entries[entries.length - 1]?.contentRect.width;
+      if (w === width) return;
+      width = w;
+      measure();
+    });
+    ro?.observe(text);
+    const fonts = document.fonts;
+    fonts?.addEventListener?.('loadingdone', measure);
+    void fonts?.ready?.then(measure, () => undefined);
+    return () => {
+      ro?.disconnect();
+      fonts?.removeEventListener?.('loadingdone', measure);
+    };
+  }, [measure, key]);
+  if (!list.length) return null;
+  const all = list.map((t) => `#${t}`).join('  ');
+  return (
+    <>
+      {/* Screen readers get every tag whatever the pills show; the pills themselves are visual only. */}
+      <span className="w-vh">{`Tags: ${list.join(', ')}`}</span>
+      <span ref={ref} className="w-tags" data-mode="none" aria-hidden="true" {...tip(all)}>
+        {list.slice(0, 2).map((t, i) => (
+          <span key={t} className={`tag t${i + 1}`}>
+            {t}
+          </span>
+        ))}
+        <span className="tag cnt">#{list.length}</span>
+      </span>
     </>
   );
 }

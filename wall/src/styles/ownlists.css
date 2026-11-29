@@ -1235,3 +1235,122 @@ button.ws-play[aria-disabled='true'] {
     transition: none;
   }
 }
+
+/* A tag pill (Watch list v2, mockup gen.py): 16 px, teal border, radius 6. A row shows up to two before its buttons. */
+.tag {
+  flex: none;
+  display: inline-block;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 6px;
+  font: 700 16px/22px var(--body);
+  color: #1fd3c8;
+  border: 1px solid rgba(31, 211, 200, 0.5);
+  border-radius: 6px;
+}
+/* A row's pills lie over the empty end of its label (never in the flow, so the label is as on a row with no tags); JS picks the mode that fits. */
+.w-play {
+  position: relative;
+}
+.w-tags {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 4px;
+  pointer-events: auto;
+}
+.w-tags[data-mode='none'] {
+  display: none;
+}
+.w-tags .cnt,
+.w-tags[data-mode='count'] .t1,
+.w-tags[data-mode='count'] .t2,
+.w-tags[data-mode='one'] .t2 {
+  display: none;
+}
+.w-tags[data-mode='count'] .cnt {
+  display: inline-block;
+}
+/* "Tag as...": the tags so far as removable pills, the field after them, scrolling sideways when they run long. */
+.w-tagbox {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.w-tagbox::-webkit-scrollbar {
+  display: none;
+}
+.w-tagbox:focus-within {
+  outline: 2px solid rgba(53, 230, 234, 0.6);
+}
+.w-tagbox .w-tagon {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: none;
+  padding-right: 2px;
+}
+.w-tagx {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  color: inherit;
+}
+.w-tagx:hover {
+  background: rgba(31, 211, 200, 0.18);
+}
+.w-tagin {
+  flex: none;
+  width: 120px;
+  min-width: 80px;
+  height: 30px;
+  font: 19px/1 var(--body);
+  color: var(--tx);
+  background: none;
+  border: 0;
+  outline: 0;
+  padding: 0 4px;
+}
+.w-tagin::placeholder {
+  color: var(--faint);
+}
+.w-suggest {
+  display: flex;
+  gap: 6px;
+  height: 32px;
+  align-items: center;
+  padding-left: 42px;
+}
+.w-suggest-tag {
+  cursor: pointer;
+  background: none;
+}
+.w-suggest-tag:hover {
+  background: rgba(31, 211, 200, 0.14);
+}
+.w-suggest-tag:focus-visible,
+.w-tagx:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+/* Fit check only: the same card with every row's tags hidden, to compare its labels with the tagged ones. */
+.no-tags-probe .w-tags {
+  display: none !important;
+}

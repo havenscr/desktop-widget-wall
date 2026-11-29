@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { IconExternalLink, IconLink } from '@tabler/icons-react';
+import { IconExternalLink, IconLink, IconTag } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { MENU_WIDTH, place } from './AddToPlaylist';
 import { kindName } from './links';
@@ -13,6 +13,7 @@ export interface RowMenuProps {
   anchor: HTMLElement;
   host: HTMLElement;
   onEdit: () => void;
+  onTag: () => void;
   onOpen: () => void;
   /** Closes the menu; `restore` is true when focus should go back to the row. */
   onClose: (restore: boolean) => void;
@@ -20,11 +21,11 @@ export interface RowMenuProps {
 }
 
 /**
- * The menu of one Watch list row (right-click, or Shift+F10 or the Menu key on a focused row): "Edit link" and
- * "Open on YouTube", nothing else. Its life is the pin menu's (`useMenuLife`): Escape, a press elsewhere, a choice
+ * The menu of one Watch list row (right-click, or Shift+F10 or the Menu key on a focused row): "Edit link", "Open on YouTube" and
+ * "Tag as...", nothing else. A playlist made on the wall has no link to edit or open: its menu is "Tag as..." alone. Its life is the pin menu's (`useMenuLife`): Escape, a press elsewhere, a choice
  * and a few seconds with the pointer away close it.
  */
-export function RowMenu({ item, anchor, host, onEdit, onOpen, onClose, byKeyboard = false }: RowMenuProps) {
+export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onClose, byKeyboard = false }: RowMenuProps) {
   const menu = useRef<HTMLDivElement | null>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const onKeyDown = useMenuLife(menu, onClose, byKeyboard, 'root');
@@ -37,13 +38,21 @@ export function RowMenu({ item, anchor, host, onEdit, onOpen, onClose, byKeyboar
   };
   return createPortal(
     <div ref={menu} className="u-pin-menu w-rowmenu" role="menu" aria-label={`Options for ${item.label}`} style={style} onKeyDown={onKeyDown}>
-      <button type="button" role="menuitem" {...tip(`Change the link of this ${kindName(item.kind).toLowerCase()}`)} onClick={choose(onEdit, false)}>
-        <IconLink size={20} aria-hidden="true" />
-        <span>Edit link</span>
-      </button>
-      <button type="button" role="menuitem" {...tip(`Open this page on ${site} in your browser`)} onClick={choose(onOpen, true)}>
-        <IconExternalLink size={20} aria-hidden="true" />
-        <span>Open on {site}</span>
+      {item.kind === 'own' ? null : (
+        <>
+          <button type="button" role="menuitem" {...tip(`Change the link of this ${kindName(item.kind).toLowerCase()}`)} onClick={choose(onEdit, false)}>
+            <IconLink size={20} aria-hidden="true" />
+            <span>Edit link</span>
+          </button>
+          <button type="button" role="menuitem" {...tip(`Open this page on ${site} in your browser`)} onClick={choose(onOpen, true)}>
+            <IconExternalLink size={20} aria-hidden="true" />
+            <span>Open on {site}</span>
+          </button>
+        </>
+      )}
+      <button type="button" role="menuitem" {...tip(`Give this ${kindName(item.kind).toLowerCase()} tags, to find it under a chip`)} onClick={choose(onTag, false)}>
+        <IconTag size={20} aria-hidden="true" />
+        <span>Tag as...</span>
       </button>
     </div>,
     host,
