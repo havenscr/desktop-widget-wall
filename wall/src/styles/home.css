@@ -992,14 +992,18 @@
   font: 600 20px/1.1 var(--body);
 }
 .sound-spk-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) 42px 40px;
+  column-gap: 12px;
 }
 .sound-spk {
-  display: flex;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 12px;
-  min-height: 48px;
+  min-height: 56px;
+  padding: 4px 0;
+  box-sizing: border-box;
   border-bottom: 1px solid var(--line);
 }
 .sound-spk:last-child {
@@ -1008,54 +1012,53 @@
 .sound-spk.off {
   opacity: 0.55;
 }
+.sound-spk-id {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
 .sound-spk-name {
-  flex: none;
-  width: 190px;
   font: 600 20px/1.1 var(--body);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .sound-spk-state {
-  flex: none;
-  width: 92px;
-  font-size: 17px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 16px;
+  white-space: nowrap;
   color: var(--dim);
 }
 .sound-spk-state.playing {
   color: var(--mint);
 }
-.sound-input {
-  flex: none;
-  padding: 5px 8px;
-  border-radius: 7px;
-  background: rgba(154, 123, 255, 0.18);
+.sound-spk-state svg {
   color: #cbb9ff;
-  font: 600 13px/1 var(--disp);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  text-decoration: none;
 }
-.sound-spk .sound-slider,
+.sound-spk .sound-slider {
+  grid-column: 2 / 4;
+  display: grid;
+  grid-template-columns: subgrid;
+  gap: 0 12px;
+}
+.sound-spk .sound-slider-v {
+  width: auto;
+}
 .sound-spk .xs {
-  flex: 1;
+  grid-column: 2 / 4;
 }
-.sound-spk .sound-btn.small {
-  flex: none;
-  margin-left: auto;
-  white-space: nowrap;
+.sound-spk-act {
+  display: flex;
+  justify-content: flex-end;
 }
-.sound-spk .sound-slider + .sound-btn.small,
-.sound-spk .xs + .sound-btn.small {
-  margin-left: 0;
-}
-/* The line-in row keeps the shared columns; its slider is shorter so the PC volume button fits after the value. */
-.sound-spk.pc .sound-slider input[type='range'] {
-  min-width: 80px;
-}
-/* PC volume and Try again share one width, so a failed open never moves the slider. */
-.sound-spk.pc .sound-btn.small {
-  min-width: 116px;
+/* A 40 px icon button; the failed state changes only its label and tip, never its size. */
+.sound-btn.sound-spk-mixer {
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 12px;
 }
 .sound-sleep-opts {
   display: flex;

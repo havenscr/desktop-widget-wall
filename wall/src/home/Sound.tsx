@@ -1,11 +1,14 @@
 import {
+  IconAdjustmentsHorizontal,
   IconBook,
   IconChevronDown,
   IconCoffee,
   IconConfetti,
   IconDesk,
+  IconDeviceDesktop,
   IconDeviceLaptop,
   IconDeviceSpeaker,
+  IconDeviceTv,
   IconDots,
   IconHeadphones,
   IconHeart,
@@ -54,7 +57,6 @@ import {
   leftOutNote,
   groupTargets,
   groupVolume,
-  inputWord,
   loudText,
   markAfterRead,
   musicPlaying,
@@ -989,6 +991,10 @@ function VolumeSlider({
   );
 }
 
+const MIXER_TIP =
+  'PC volume opens the Windows volume mixer: how loud the PC sends sound to this speaker. The slider sets the speaker itself.';
+const MIXER_FAILED = 'Could not open the volume mixer, try again';
+
 function SpeakerRow({
   sp,
   sync,
@@ -1000,38 +1006,36 @@ function SpeakerRow({
   disabled: boolean;
   onCommit: (level: number, undo: () => void) => void;
 }) {
-  const input = inputWord(sp);
-  const pcPlaying = sp.input === 'lineIn' && sp.state === 'playing';
   const [failed, setFailed] = useState(false);
+  const fromInput = sp.state === 'playing' && (sp.input === 'lineIn' || sp.input === 'tv');
+  const InputIcon = sp.input === 'tv' ? IconDeviceTv : IconDeviceDesktop;
   return (
-    <div className={`sound-spk${sp.online ? '' : ' off'}${sp.input === 'lineIn' ? ' pc' : ''}`}>
-      <b className="sound-spk-name" {...tip(sp.name)}>
-        {sp.name}
-      </b>
-      {/* Any other input shows its word as a chip after the state. A playing line-in speaker shows its chip in the state column, so every row keeps the same columns. */}
-      {pcPlaying ? (
-        <span className={`sound-spk-state ${sp.state}`} title={speakerState(sp)}>
-          <u className="sound-input">{input}</u>
+    <div className={`sound-spk${sp.online ? '' : ' off'}`}>
+      <span className="sound-spk-id">
+        <b className="sound-spk-name">{sp.name}</b>
+        <span className={`sound-spk-state ${sp.state}`}>
+          {fromInput && <InputIcon size={18} stroke={2} aria-hidden="true" />}
+          {fromInput ? `Playing from ${sp.input === 'tv' ? 'TV' : 'PC'}` : speakerState(sp)}
         </span>
-      ) : (
-        <span className={`sound-spk-state ${sp.state}`}>{speakerState(sp)}</span>
-      )}
-      {input && sp.input !== 'lineIn' && <u className="sound-input">{input}</u>}
+      </span>
       {sp.online && typeof sp.volume === 'number' ? (
         <VolumeSlider value={sp.volume} sync={sync} label="" title={`${sp.name} volume`} disabled={disabled} onCommit={onCommit} />
       ) : (
         <span className="xs">{sp.online ? 'No volume reading' : 'Not reachable'}</span>
       )}
-      {sp.input === 'lineIn' && (
-        <button
-          type="button"
-          className="sound-btn small"
-          {...tip("The slider sets this speaker's volume. PC volume opens the Windows volume control, which sets how loud the PC sends sound to it")}
-          {...once(() => void invoke('open_volume_mixer').catch(() => setFailed(true)))}
-        >
-          {failed ? 'Try again' : 'PC volume'}
-        </button>
-      )}
+      <span className="sound-spk-act">
+        {sp.input === 'lineIn' && (
+          <button
+            type="button"
+            className="sound-btn sound-spk-mixer"
+            aria-label={failed ? MIXER_FAILED : 'PC volume'}
+            {...tip(failed ? MIXER_FAILED : MIXER_TIP)}
+            {...once(() => void invoke('open_volume_mixer').catch(() => setFailed(true)))}
+          >
+            <IconAdjustmentsHorizontal size={22} stroke={2} aria-hidden="true" />
+          </button>
+        )}
+      </span>
     </div>
   );
 }
