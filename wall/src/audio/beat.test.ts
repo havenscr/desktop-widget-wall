@@ -515,6 +515,51 @@ describe('beat detector', () => {
     });
   });
 
+  describe('the sub band candidate signal (bands 0 to 5, one FFT bin)', () => {
+    const T = 33.333333333333336;
+    /** Bands at `base`, the sub band (0 to 5) `sub` dB over it. */
+    const at = (base: number, sub: number) => {
+      const f = new Array<number>(32).fill(base);
+      for (let i = 0; i < 6; i++) f[i] = base + sub / 60;
+      return f;
+    };
+    const quiet = at(0.3, 0);
+    /** Twelve quiet frames, then `reps` times (every 15 frames, 500 ms) the frames of `shape`, then quiet. */
+    const periodic = (reps: number, shape: number[][]) => {
+      const out: number[][] = [];
+      for (let i = 0; i < 12; i++) out.push(quiet);
+      for (let r = 0; r < reps; r++) for (let f = 0; f < 15; f++) out.push(shape[f] ?? quiet);
+      return out;
+    };
+    const feed = (frames: number[][]) => {
+      const d = createBeatDetector();
+      frames.forEach((f, i) => d.push(f, i * T));
+      return d;
+    };
+
+    it('keeps a sub band rise as a candidate only once it holds 3 dB on the next two frames', () => {
+      const held = feed(periodic(24, [at(0.3, 8), at(0.3, 3), at(0.3, 3)])).tempo();
+      expect(held.candidates).toBeGreaterThan(10);
+      expect(Math.abs(held.period - 500)).toBeLessThanOrEqual(3);
+      // The second hold frame drops under 3 dB, or the rise holds one frame only: no candidate.
+      expect(feed(periodic(24, [at(0.3, 8), at(0.3, 3), at(0.3, 2.5)])).tempo().candidates).toBe(0);
+      expect(feed(periodic(24, [at(0.3, 8), at(0.3, 3)])).tempo().candidates).toBe(0);
+    });
+
+    it('places a sub band rise as a weak beat only when the broad level rises 4 dB with it', () => {
+      // Lock on held 8 dB sub band rises, then one more rise on the next slot with a 2 dB hold frame. A 6.5 dB sub band rise
+      // lifts the broad level 4.4 dB, a 6 dB one 3.96 dB.
+      const weak = (db: number) => {
+        const frames = periodic(20, [at(0.3, 8), at(0.3, 3), at(0.3, 3)]);
+        const before = feed(frames).tempo().weakBeats;
+        frames.push(at(0.3, db), at(0.3, 2), quiet);
+        return feed(frames).tempo().weakBeats - before;
+      };
+      expect(weak(6.5)).toBe(1);
+      expect(weak(6)).toBe(0);
+    });
+  });
+
   describe('the kick band candidate signal (bands 6 and 7, one FFT bin)', () => {
     // Band frames at the 33 ms event rate. `kick` is the dB of bands 6 and 7 over `base`, `rest` the dB of the other bands.
     const T = 33.333333333333336;

@@ -15,6 +15,10 @@
 //! `TEMPO_KICK_CAP_DB`), the period comes from their weighted interval histogram refined on the phase circle, and
 //! a kick band rise of `TEMPO_CAND_DB` under the onset bar becomes a beat when the lock is confident and the
 //! candidate sits on the learned pattern (see the long comment in `beat.ts`, which this follows step for step).
+//! The sub band (`SUB_BAND_LO` to `SUB_BAND_HI`, bin 1, where an 808 kick's body sits) feeds the same ring, but a
+//! rising sub band frame `TEMPO_RING_DB` over its median becomes a candidate only once the next
+//! `TEMPO_SUB_HOLD_FRAMES` frames each hold `TEMPO_SUB_HOLD_DB` over it, and a sub band rise is placed as a weak
+//! beat only when the broad level rises `TEMPO_SUB_WEAK_RISE_DB` in the same frame.
 
 pub(crate) const BEAT_BANDS: usize = 12;
 pub(crate) const BASS_BANDS: usize = 6;
@@ -30,6 +34,11 @@ pub(crate) const WARMUP_FRAMES: usize = 10;
 pub(crate) const GAP_RESET_MS: f64 = 500.0;
 pub(crate) const BEAT_HISTORY: usize = 8;
 
+pub(crate) const SUB_BAND_LO: usize = 0;
+pub(crate) const SUB_BAND_HI: usize = 5;
+pub(crate) const TEMPO_SUB_HOLD_DB: f64 = 3.0;
+pub(crate) const TEMPO_SUB_HOLD_FRAMES: u32 = 2;
+pub(crate) const TEMPO_SUB_WEAK_RISE_DB: f64 = 4.0;
 pub(crate) const KICK_BAND_LO: usize = 6;
 pub(crate) const KICK_BAND_HI: usize = 7;
 pub(crate) const TEMPO_RING_DB: f64 = 5.5;
@@ -70,16 +79,24 @@ pub(crate) struct BeatDetector {
     times: [f64; SLOTS],
     levels: [f64; SLOTS],
     k_levels: [f64; SLOTS],
+    s_levels: [f64; SLOTS],
     window: [f64; SLOTS],
     scratch: [f64; SLOTS],
     head: usize,
     size: usize,
     prev_level: f64,
     prev_kick: f64,
+    prev_sub: f64,
+    /// A sub band onset waiting for its hold frames: time, rise, frames held.
+    sub_at: Option<f64>,
+    sub_above: f64,
+    sub_held: u32,
     prev_at: f64,
     pending_at: Option<f64>,
     pending_held: u32,
     pending_weak: bool,
+    /// The pending weak onset came from the sub band (its hold is checked there).
+    pending_sub: bool,
     pending_fast: bool,
     c_times: [f64; TEMPO_SLOTS],
     c_above: [f64; TEMPO_SLOTS],
@@ -118,16 +135,22 @@ impl BeatDetector {
             times: [0.0; SLOTS],
             levels: [0.0; SLOTS],
             k_levels: [0.0; SLOTS],
+            s_levels: [0.0; SLOTS],
             window: [0.0; SLOTS],
             scratch: [0.0; SLOTS],
             head: 0,
             size: 0,
             prev_level: f64::NAN,
             prev_kick: f64::NAN,
+            prev_sub: f64::NAN,
+            sub_at: None,
+            sub_above: 0.0,
+            sub_held: 0,
             prev_at: f64::NEG_INFINITY,
             pending_at: None,
             pending_held: 0,
             pending_weak: false,
+            pending_sub: false,
             pending_fast: false,
             c_times: [0.0; TEMPO_SLOTS],
             c_above: [0.0; TEMPO_SLOTS],
@@ -153,10 +176,13 @@ impl BeatDetector {
         self.size = 0;
         self.prev_level = f64::NAN;
         self.prev_kick = f64::NAN;
+        self.prev_sub = f64::NAN;
+        self.sub_at = None;
         self.prev_at = f64::NEG_INFINITY;
         self.pending_at = None;
         self.pending_held = 0;
         self.pending_weak = false;
+        self.pending_sub = false;
         self.pending_fast = false;
         self.bass = 0.0;
         self.c_head = 0;
@@ -456,6 +482,7 @@ impl BeatDetector {
 
         let mut power = 0.0;
         let mut kpower = 0.0;
+        let mut spower = 0.0;
         let mut bass = 0.0;
         let nb = BEAT_BANDS.min(bands.len());
         for (i, band) in bands.iter().take(nb).enumerate() {
@@ -465,6 +492,9 @@ impl BeatDetector {
             if (KICK_BAND_LO..=KICK_BAND_HI).contains(&i) {
                 kpower += p;
             }
+            if (SUB_BAND_LO..=SUB_BAND_HI).contains(&i) {
+                spower += p;
+            }
             if i < BASS_BANDS {
                 bass += v;
             }
@@ -472,6 +502,7 @@ impl BeatDetector {
         self.bass = if nb > 0 { bass / BASS_BANDS.min(nb) as f64 } else { 0.0 };
         let level = 10.0 * power.max(1e-12).log10();
         let kick = 10.0 * kpower.max(1e-12).log10();
+        let sub = 10.0 * spower.max(1e-12).log10();
 
         while self.size > 0 && self.times[self.head] < now - MEDIAN_WINDOW_MS {
             self.head = (self.head + 1) % SLOTS;
@@ -489,6 +520,15 @@ impl BeatDetector {
         // A rising kick band frame that holds a real share of the low energy and sits clear of its floor.
         let k_floor = BAND_DB_FLOOR + 10.0 * ((KICK_BAND_HI - KICK_BAND_LO + 1) as f64).log10();
         let k_rise = kick > self.prev_kick && kick - level >= -TEMPO_KICK_SHARE_DB && kick >= k_floor + TEMPO_KICK_FLOOR_DB;
+        for i in 0..self.size {
+            self.window[i] = self.s_levels[(self.head + i) % SLOTS];
+        }
+        let s_above = sub - if self.size > 0 { median(&self.window, self.size, &mut self.scratch) } else { sub };
+        // A rising sub band frame clear of its floor.
+        let s_floor = BAND_DB_FLOOR + 10.0 * ((SUB_BAND_HI - SUB_BAND_LO + 1) as f64).log10();
+        let s_rise = sub > self.prev_sub && sub >= s_floor + TEMPO_KICK_FLOOR_DB;
+        let k_weak = k_above >= TEMPO_CAND_DB && k_rise;
+        let s_weak = s_above >= TEMPO_CAND_DB && s_rise && level - self.prev_level >= TEMPO_SUB_WEAK_RISE_DB;
 
         let mut beat = None;
         let need_held = if self.pending_weak {
@@ -499,7 +539,11 @@ impl BeatDetector {
             CONFIRM_FRAMES
         };
         if let Some(pending_at) = self.pending_at {
-            let held = if self.pending_weak { k_above >= TEMPO_HOLD_DB } else { above >= HOLD_DB };
+            let held = if self.pending_weak {
+                (if self.pending_sub { s_above } else { k_above }) >= TEMPO_HOLD_DB
+            } else {
+                above >= HOLD_DB
+            };
             if held {
                 self.pending_held += 1;
                 if self.pending_held >= need_held
@@ -536,10 +580,10 @@ impl BeatDetector {
             self.pending_at = Some(now);
             self.pending_held = 0;
             self.pending_weak = false;
+            self.pending_sub = false;
             self.pending_fast = self.locked(TEMPO_FAST_Z) && self.on_pattern(now) && (self.fresh(now) || (self.restarts(now) && (self.last_beat_at == f64::NEG_INFINITY || self.locked(TEMPO_MIN_Z))));
         } else if self.size >= WARMUP_FRAMES
-            && k_above >= TEMPO_CAND_DB
-            && k_rise
+            && (k_weak || s_weak)
             && now - self.last_beat_at >= MIN_BEAT_GAP_MS - BEAT_GAP_TOLERANCE_MS
             && (self.count < CALM_MAX_BEATS as u64 || now - self.stamps[BEAT_HISTORY - CALM_MAX_BEATS] >= CALM_WINDOW_MS)
             && self.tempo_beat(now)
@@ -547,14 +591,33 @@ impl BeatDetector {
             self.pending_at = Some(now);
             self.pending_held = 0;
             self.pending_weak = true;
+            self.pending_sub = !k_weak;
             self.pending_fast = false;
+        }
+        if let Some(sub_at) = self.sub_at {
+            // A held sub band onset enters the ring at its own time (a candidate added since then within the merge reach takes it in).
+            if s_above < TEMPO_SUB_HOLD_DB {
+                self.sub_at = None;
+            } else {
+                self.sub_held += 1;
+                if self.sub_held >= TEMPO_SUB_HOLD_FRAMES {
+                    self.add_candidate(sub_at, self.sub_above);
+                    self.sub_at = None;
+                }
+            }
         }
         if self.size >= WARMUP_FRAMES && k_above >= TEMPO_RING_DB && k_rise {
             self.add_candidate(now, k_above.min(TEMPO_KICK_CAP_DB));
         }
+        if self.size >= WARMUP_FRAMES && self.sub_at.is_none() && s_above >= TEMPO_RING_DB && s_rise {
+            self.sub_at = Some(now);
+            self.sub_above = s_above.min(TEMPO_KICK_CAP_DB);
+            self.sub_held = 0;
+        }
 
         self.prev_level = level;
         self.prev_kick = kick;
+        self.prev_sub = sub;
         if self.size == SLOTS {
             self.head = (self.head + 1) % SLOTS;
             self.size -= 1;
@@ -563,6 +626,7 @@ impl BeatDetector {
         self.times[tail] = now;
         self.levels[tail] = level;
         self.k_levels[tail] = kick;
+        self.s_levels[tail] = sub;
         self.size += 1;
         beat
     }
@@ -873,6 +937,37 @@ mod tests {
         assert!(periodic_kick_band(24, &kick_band(0.3, 0.0, 0.0), &kick_band(0.3, 6.5, 0.0), None).candidates() > 10);
     }
 
+    /// Bands at `base`, the sub band (0 to 5) `sub` dB over it.
+    fn sub_band(base: f64, sub: f64) -> Vec<f64> {
+        let mut f = vec![base; 32];
+        for b in f.iter_mut().take(SUB_BAND_HI + 1) {
+            *b = base + sub / 60.0;
+        }
+        f
+    }
+
+    /// Twelve quiet frames, then `reps` times (every 15 frames, 500 ms) the sub band frames of `shape` (dB), then quiet.
+    fn periodic_sub_band(reps: usize, shape: &[f64]) -> BeatDetector {
+        let mut d = BeatDetector::new();
+        let mut i = 0usize;
+        for r in 0..12 + reps * 15 {
+            let db = if r < 12 { 0.0 } else { shape.get((r - 12) % 15).copied().unwrap_or(0.0) };
+            let t = i as f64 * FRAME_MS;
+            d.push(&sub_band(0.3, db), t, t);
+            i += 1;
+        }
+        d
+    }
+
+    #[test]
+    fn a_sub_band_rise_is_a_candidate_only_once_it_holds_two_frames() {
+        let held = periodic_sub_band(24, &[8.0, 3.0, 3.0]);
+        assert!(held.candidates() > 10);
+        assert!((held.tempo().0 - 500.0).abs() <= 3.0, "period {}", held.tempo().0);
+        assert_eq!(periodic_sub_band(24, &[8.0, 3.0, 2.5]).candidates(), 0);
+        assert_eq!(periodic_sub_band(24, &[8.0, 3.0]).candidates(), 0);
+    }
+
     /// Steady 10 dB rises (weight 5.5) and one 30 dB rise off the grid: capped at 12 dB it weighs 7.5 and the lock holds.
     #[test]
     fn a_loud_candidate_off_the_grid_is_capped() {
@@ -980,6 +1075,11 @@ mod tests {
             ("WARMUP_FRAMES", "10"),
             ("GAP_RESET_MS", "500"),
             ("BEAT_HISTORY", "8"),
+            ("SUB_BAND_LO", "0"),
+            ("SUB_BAND_HI", "5"),
+            ("TEMPO_SUB_HOLD_DB", "3"),
+            ("TEMPO_SUB_HOLD_FRAMES", "2"),
+            ("TEMPO_SUB_WEAK_RISE_DB", "4"),
             ("KICK_BAND_LO", "6"),
             ("KICK_BAND_HI", "7"),
             ("TEMPO_RING_DB", "5.5"),
@@ -1025,6 +1125,7 @@ mod tests {
             (6.0, 3.0, 0.35, 2.5, 0.6, 1.0)
         );
         assert_eq!((TEMPO_RESTART_ECHOES, TEMPO_CONFIRM_FRAMES), (2, 1));
+        assert_eq!((SUB_BAND_LO, SUB_BAND_HI, TEMPO_SUB_HOLD_DB, TEMPO_SUB_HOLD_FRAMES, TEMPO_SUB_WEAK_RISE_DB), (0, 5, 3.0, 2, 4.0));
         assert_eq!(TEMPO_MIN_CANDIDATES, 4);
         // The private constants are checked as source text, each needle built from parts.
         let pre = ["const", " "].concat();
