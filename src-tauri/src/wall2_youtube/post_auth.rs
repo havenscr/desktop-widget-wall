@@ -57,28 +57,53 @@ trait PostCreds: Send + Sync {
 fn slot_target(slot: usize, n: usize) -> String { crate::wall2_oauth::credential_target("youtube-post", SLOTS[slot], n) }
 fn client_target() -> String { crate::wall2_oauth::credential_target("youtube-post", "client", 0) }
 
+/// Reads one slot's chunks. Missing first chunk is no grant; a later missing chunk ends the blob.
+fn load_chunks(store: &dyn BlobStore, slot: usize) -> Result<Option<String>, &'static str> {
+    let mut bytes = Vec::new();
+    for n in 0..MAX_CHUNKS {
+        match store.read(&slot_target(slot, n)) {
+            Fetch::Found(v) => bytes.extend(v),
+            Fetch::Missing if n == 0 => return Ok(None),
+            Fetch::Missing => break,
+            Fetch::Failed => return Err(FAILED),
+        }
+    }
+    String::from_utf8(bytes).map(Some).map_err(|_| FAILED)
+}
+
+/// Writes one slot's chunks so a failed write leaves the old grant whole: the old chunks are read
+/// first, and when a write fails every chunk already overwritten is put back (or removed if it
+/// did not exist). An unreadable old state refuses the save rather than risk losing it.
+fn save_chunks(store: &dyn BlobStore, slot: usize, value: &str) -> bool {
+    if value.len() > CHUNK * MAX_CHUNKS { return false }
+    let mut old: Vec<Option<Vec<u8>>> = Vec::with_capacity(MAX_CHUNKS);
+    for n in 0..MAX_CHUNKS {
+        match store.read(&slot_target(slot, n)) {
+            Fetch::Found(v) => old.push(Some(v)),
+            Fetch::Missing => old.push(None),
+            Fetch::Failed => return false,
+        }
+    }
+    let parts: Vec<&[u8]> = value.as_bytes().chunks(CHUNK).collect();
+    for (n, part) in parts.iter().enumerate() {
+        if !store.write(&slot_target(slot, n), part) {
+            for (m, was) in old.iter().enumerate().take(n + 1) {
+                match was {
+                    Some(bytes) => { store.write(&slot_target(slot, m), bytes); }
+                    None => store.remove(&slot_target(slot, m)),
+                }
+            }
+            return false;
+        }
+    }
+    for n in parts.len()..MAX_CHUNKS { store.remove(&slot_target(slot, n)) }
+    true
+}
+
 struct RealPostCreds;
 impl PostCreds for RealPostCreds {
-    fn load(&self, slot: usize) -> Result<Option<String>, &'static str> {
-        let mut bytes = Vec::new();
-        for n in 0..MAX_CHUNKS {
-            match CredBlobs.read(&slot_target(slot, n)) {
-                Fetch::Found(v) => bytes.extend(v),
-                Fetch::Missing if n == 0 => return Ok(None),
-                Fetch::Missing => break,
-                Fetch::Failed => return Err(FAILED),
-            }
-        }
-        String::from_utf8(bytes).map(Some).map_err(|_| FAILED)
-    }
-    fn save(&self, slot: usize, value: &str) -> bool {
-        if value.len() > CHUNK * MAX_CHUNKS { return false }
-        for (n, part) in value.as_bytes().chunks(CHUNK).enumerate() {
-            if !CredBlobs.write(&slot_target(slot, n), part) { return false }
-        }
-        for n in value.as_bytes().chunks(CHUNK).count()..MAX_CHUNKS { CredBlobs.remove(&slot_target(slot, n)) }
-        true
-    }
+    fn load(&self, slot: usize) -> Result<Option<String>, &'static str> { load_chunks(&CredBlobs, slot) }
+    fn save(&self, slot: usize, value: &str) -> bool { save_chunks(&CredBlobs, slot, value) }
     fn delete(&self, slot: usize) { for n in 0..MAX_CHUNKS { CredBlobs.remove(&slot_target(slot, n)) } }
     fn load_client(&self) -> Fetch<String> {
         match CredBlobs.read(&client_target()) {
@@ -106,6 +131,8 @@ static SIGNING_SLOT: Mutex<Option<usize>> = Mutex::new(None);
 static CANCEL: AtomicBool = AtomicBool::new(false);
 
 fn set_note(slot: usize, word: Option<&'static str>) { lock(&STATE[slot]).note = word; }
+/// A changed client voids a "setup broken" note: it described the old one.
+fn clear_setup_broken() { for slot in 0..SLOTS.len() { let mut s = lock(&STATE[slot]); if s.note == Some(SETUP_BROKEN) { s.note = None; } } }
 fn clear_slot(slot: usize) { let mut s = lock(&STATE[slot]); s.token = None; s.note = None; }
 
 // ---- the client -----------------------------------------------------------------------------
@@ -134,6 +161,7 @@ fn set_client_with(creds: &dyn PostCreds, id: &str, secret: &str) -> Result<(), 
     let _guard = lock(&POST_CLIENT);
     changeable(creds)?;
     if !creds.save_client(&client_blob(&client)) { return Err(FAILED) }
+    clear_setup_broken();
     log(Event::PostClientSaved, Reason::None, 0, 0);
     Ok(())
 }
@@ -143,6 +171,7 @@ fn forget_client_with(creds: &dyn PostCreds) -> Result<(), &'static str> {
     let _guard = lock(&POST_CLIENT);
     changeable(creds)?;
     creds.delete_client();
+    clear_setup_broken();
     log(Event::PostClientForgotten, Reason::None, 0, 0);
     Ok(())
 }
@@ -190,7 +219,10 @@ fn access_slot(slot: usize, client: &Client, force: bool, http: &dyn Http, creds
     let _guard = lock(&REFRESH_LOCKS[slot]);
     if !force { if let Some(a) = fresh(slot) { return Ok(a) } }
     let raw = creds.load(slot).map_err(|_| SIGN_AGAIN)?.ok_or(SIGN_AGAIN)?;
-    let stored = parse_blob(&raw).ok_or(SIGN_AGAIN)?;
+    let Some(stored) = parse_blob(&raw) else {
+        log(Event::PostRefreshRefused, Reason::Invalid, 0, 0);
+        return Err(SIGN_AGAIN);
+    };
     let started = Instant::now();
     match refresh(http, client, &stored.refresh) {
         TokenReply::Ok { access, seconds, refresh: replacement, .. } => {
@@ -249,7 +281,7 @@ fn finish_sign_in(slot: usize, http: &dyn Http, creds: &dyn PostCreds, client: &
         TokenReply::Ok { access, seconds, refresh: Some(refresh_value), scope: Some(scope) } if scope.split_whitespace().any(|s| s == POST_SCOPE) => {
             let (channel_id, title) = match lookup_channel(http, &access) {
                 Ok(found) => found,
-                Err(word) => { revoke(http, &refresh_value); return Err(word) }
+                Err(word) => return Err(word), // discarded locally: Google revokes per grant, so a revoke could end another slot's grant
             };
             // The same channel in two slots: drop this grant WITHOUT revoking. Revoking would end the
             // other slot's grant too, since Google keeps one grant per account and client.
@@ -260,16 +292,16 @@ fn finish_sign_in(slot: usize, http: &dyn Http, creds: &dyn PostCreds, client: &
             let _guard = lock(&REFRESH_LOCKS[slot]);
             if CANCEL.load(Ordering::SeqCst) { revoke(http, &refresh_value); return Err(CANCELLED) }
             if !creds.save(slot, &slot_blob(&refresh_value, &channel_id, &title)) { revoke(http, &refresh_value); return Err(FAILED) }
+            // A cancel that landed during the save: take back what was stored.
+            if CANCEL.load(Ordering::SeqCst) { creds.delete(slot); revoke(http, &refresh_value); return Err(CANCELLED) }
             let mut s = lock(&STATE[slot]);
             s.token = Some(Token { access, expires: Instant::now() + Duration::from_secs(seconds) });
             s.note = None;
             Ok(())
         }
-        // A grant without the write scope, or without a refresh token, is not kept: give it back.
-        TokenReply::Ok { access, refresh: replacement, .. } => {
-            revoke(http, replacement.as_deref().unwrap_or(&access));
-            Err(DENIED)
-        }
+        // A grant without the write scope, or without a refresh token, is not kept. It is not
+        // revoked: Google keeps one grant per account and client, so that could end another slot's.
+        TokenReply::Ok { .. } => Err(DENIED),
         TokenReply::InvalidGrant => Err(FAILED),
         TokenReply::SetupBroken(_) => { set_note(slot, Some(SETUP_BROKEN)); Err(SETUP_BROKEN) }
         TokenReply::Busy => Err(BUSY),
@@ -320,10 +352,15 @@ fn begin_sign_in(creds: &dyn PostCreds, slot: usize, file: impl FnOnce() -> Opti
 fn sign_out_with(slot: usize, http: &dyn Http, creds: &dyn PostCreds) {
     if *lock(&SIGNING_SLOT) == Some(slot) { CANCEL.store(true, Ordering::SeqCst); }
     let _guard = lock(&REFRESH_LOCKS[slot]);
-    if let Ok(Some(raw)) = creds.load(slot) { if let Some(stored) = parse_blob(&raw) { revoke(http, &stored.refresh); } }
+    use crate::wall2_youtube_log::{Event, Reason};
+    let mut corrupt = false;
+    if let Ok(Some(raw)) = creds.load(slot) {
+        match parse_blob(&raw) { Some(stored) => { revoke(http, &stored.refresh); }, None => corrupt = true }
+    }
     creds.delete(slot);
     clear_slot(slot);
-    log(crate::wall2_youtube_log::Event::PostSignOut, crate::wall2_youtube_log::Reason::None, 0, 0);
+    // A blob that could not be read is deleted unrevoked; say so with a fixed word, never its content.
+    log(Event::PostSignOut, if corrupt { Reason::Invalid } else { Reason::None }, 0, 0);
 }
 
 // ---- commands -------------------------------------------------------------------------------
@@ -515,20 +552,21 @@ mod tests {
     }
 
     #[test]
-    fn a_grant_without_the_write_scope_or_a_refresh_token_is_revoked_and_not_kept() {
+    fn a_grant_without_the_write_scope_or_a_refresh_token_is_dropped_without_a_revoke() {
         let _t = guarded();
-        for (refresh, scope, revoked) in [(Some(REFRESH_A), Some("https://www.googleapis.com/auth/youtube.readonly"), REFRESH_A), (Some(REFRESH_A), None, REFRESH_A), (None, Some(POST_SCOPE), "access-one")] {
+        for (refresh, scope) in [(Some(REFRESH_A), Some("https://www.googleapis.com/auth/youtube.readonly")), (Some(REFRESH_A), None), (None, Some(POST_SCOPE))] {
             let creds = FakePostCreds::new();
-            let http = FakeHttp::new(vec![tokens(refresh, scope), reply(200, "{}")], vec![]);
+            let http = FakeHttp::new(vec![tokens(refresh, scope)], vec![]);
             assert_eq!(finish(0, &http, &creds), Err(DENIED));
-            assert_eq!(http.revoked(), [revoked]);
+            assert_eq!(http.post_urls(), [TOKEN_URL], "no revoke: it could end another slot's grant");
             assert!(creds.value(0).is_none() && token_of(0).is_none());
             assert!(http.get_log.lock().unwrap().is_empty(), "no lookup for a refused grant");
         }
         // A scope that only contains the write scope as a substring does not count.
         let creds = FakePostCreds::new();
-        let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(&format!("{POST_SCOPE}.extra"))), reply(200, "{}")], vec![]);
+        let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(&format!("{POST_SCOPE}.extra")))], vec![]);
         assert_eq!(finish(0, &http, &creds), Err(DENIED));
+        assert_eq!(http.post_urls(), [TOKEN_URL]);
     }
 
     #[test]
@@ -552,20 +590,20 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_channel_lookup_or_save_or_cancel_gives_the_grant_back() {
+    fn a_failed_lookup_is_dropped_unrevoked_and_a_failed_save_or_cancel_is_revoked() {
         let _t = guarded();
         let bad_lookups = [Err(()), reply(500, "{}"), reply(200, "not json"), reply(200, "{\"items\":[{\"id\":\"bad id\",\"snippet\":{\"title\":\"t\"}}]}"), reply(200, "{\"items\":[{\"id\":\"UCx\",\"snippet\":{}}]}")];
         for lookup in bad_lookups {
             let creds = FakePostCreds::new();
-            let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(POST_SCOPE)), reply(200, "{}")], vec![lookup]);
+            let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(POST_SCOPE))], vec![lookup]);
             assert_eq!(finish(0, &http, &creds), Err(DOWN));
-            assert_eq!(http.revoked(), [REFRESH_A]);
+            assert!(http.revoked().is_empty(), "a revoke could end another slot's grant");
             assert!(creds.value(0).is_none());
         }
         let creds = FakePostCreds::new();
-        let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(POST_SCOPE)), reply(200, "{}")], vec![reply(200, "{\"items\":[]}")]);
+        let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(POST_SCOPE))], vec![reply(200, "{\"items\":[]}")]);
         assert_eq!(finish(0, &http, &creds), Err(NO_CHANNEL));
-        assert_eq!(http.revoked(), [REFRESH_A]);
+        assert!(http.revoked().is_empty());
         let creds = FakePostCreds::new();
         creds.saves_fail.store(true, Ordering::SeqCst);
         let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(POST_SCOPE)), reply(200, "{}")], vec![channel_reply(CHANNEL_A, "Fake Channel A")]);
@@ -740,9 +778,118 @@ mod tests {
         let creds = FakePostCreds::new();
         assert_eq!(resolve_client(&creds, || None).err(), Some(NOT_SETUP));
         assert_eq!(resolve_client(&creds, || Some(client())), Ok(client()));
+        // A client stored for the reader is a different store: the poster neither sees it nor changes it.
         let readers = crate::wall2_youtube::tests::FakeCreds::new(None);
-        assert!(readers.save_client(&client_blob(&client())));
+        assert!(readers.save_client("reader-client-marker"));
         assert_eq!(resolve_client(&creds, || None).err(), Some(NOT_SETUP), "a client stored for the reader is not seen");
+        assert!(matches!(creds.load_client(), Fetch::Missing));
+        assert_eq!(set_client_with(&creds, &client().id, &client().secret), Ok(()));
+        assert!(matches!(readers.load_client(), Fetch::Found(ref v) if v == "reader-client-marker"), "the reader's client is untouched");
+        assert!(matches!(creds.load_client(), Fetch::Found(ref v) if v != "reader-client-marker"));
+        assert_eq!(resolve_client(&creds, || None), Ok(client()));
+    }
+
+    /// A creds fake whose save raises the cancel flag, as a cancel landing during the save would.
+    struct CancelOnSave(FakePostCreds);
+    impl PostCreds for CancelOnSave {
+        fn load(&self, slot: usize) -> Result<Option<String>, &'static str> { self.0.load(slot) }
+        fn save(&self, slot: usize, value: &str) -> bool { let ok = self.0.save(slot, value); CANCEL.store(true, Ordering::SeqCst); ok }
+        fn delete(&self, slot: usize) { self.0.delete(slot) }
+        fn load_client(&self) -> Fetch<String> { self.0.load_client() }
+        fn save_client(&self, blob: &str) -> bool { self.0.save_client(blob) }
+        fn delete_client(&self) { self.0.delete_client() }
+    }
+
+    #[test]
+    fn a_cancel_during_the_save_removes_what_was_stored() {
+        let _t = guarded();
+        let creds = CancelOnSave(FakePostCreds::new());
+        let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(POST_SCOPE)), reply(200, "{}")], vec![channel_reply(CHANNEL_A, "Fake Channel A")]);
+        let result = finish_sign_in(0, &http, &creds, &client(), "http://127.0.0.1:1/callback", "code-value", "verifier-value");
+        assert_eq!(result, Err(CANCELLED));
+        assert!(creds.0.value(0).is_none() && token_of(0).is_none());
+        assert_eq!(http.revoked(), [REFRESH_A]);
+    }
+
+    /// Chunked blob store in memory; the Nth write (counting from 0) can be made to fail.
+    struct MemBlobs { map: Mutex<std::collections::HashMap<String, Vec<u8>>>, writes: Mutex<usize>, fail_write: Mutex<Option<usize>> }
+    impl MemBlobs {
+        fn new() -> Self { Self { map: Mutex::new(Default::default()), writes: Mutex::new(0), fail_write: Mutex::new(None) } }
+    }
+    impl BlobStore for MemBlobs {
+        fn read(&self, target: &str) -> Fetch<Vec<u8>> { lock(&self.map).get(target).cloned().map_or(Fetch::Missing, Fetch::Found) }
+        fn write(&self, target: &str, data: &[u8]) -> bool {
+            let mut n = lock(&self.writes);
+            let this = *n;
+            *n += 1;
+            if *lock(&self.fail_write) == Some(this) { return false }
+            lock(&self.map).insert(target.to_string(), data.to_vec());
+            true
+        }
+        fn remove(&self, target: &str) { lock(&self.map).remove(target); }
+    }
+
+    #[test]
+    fn a_save_that_fails_on_a_later_chunk_leaves_the_old_grant_whole() {
+        let old = "o".repeat(CHUNK * 2 + 10);
+        let new = "n".repeat(CHUNK * 3 + 5);
+        for fail_at in 0..4 {
+            let store = MemBlobs::new();
+            assert!(save_chunks(&store, 1, &old));
+            *lock(&store.writes) = 0;
+            *lock(&store.fail_write) = Some(fail_at);
+            assert!(!save_chunks(&store, 1, &new), "fail at {fail_at}");
+            assert_eq!(load_chunks(&store, 1), Ok(Some(old.clone())), "old grant survives a failure on chunk {fail_at}");
+        }
+        // A new value shorter than none at all: a failed first save leaves no stray chunks.
+        let store = MemBlobs::new();
+        *lock(&store.fail_write) = Some(1);
+        assert!(!save_chunks(&store, 0, &new));
+        assert_eq!(load_chunks(&store, 0), Ok(None));
+        assert!(lock(&store.map).is_empty());
+        // The good path replaces the value and drops the leftover tail chunks.
+        let store = MemBlobs::new();
+        assert!(save_chunks(&store, 2, &new));
+        assert!(save_chunks(&store, 2, "short"));
+        assert_eq!(load_chunks(&store, 2), Ok(Some("short".to_string())));
+        assert_eq!(lock(&store.map).len(), 1);
+    }
+
+    #[test]
+    fn a_changed_client_clears_a_stale_setup_broken_note_and_only_that_note() {
+        let _t = guarded();
+        let creds = FakePostCreds::new();
+        let (id, secret) = (client().id, client().secret);
+        set_note(0, Some(SETUP_BROKEN));
+        set_note(1, Some(SETUP_BROKEN));
+        set_note(2, Some(SIGN_AGAIN));
+        assert_eq!(set_client_with(&creds, &id, &secret), Ok(()));
+        assert_eq!((note_of(0), note_of(1), note_of(2)), (None, None, Some(SIGN_AGAIN)));
+        set_note(0, Some(SETUP_BROKEN));
+        assert_eq!(forget_client_with(&creds), Ok(()));
+        assert_eq!(note_of(0), None);
+        // A refused change keeps the note: nothing changed.
+        set_note(0, Some(SETUP_BROKEN));
+        creds.saves_fail.store(true, Ordering::SeqCst);
+        assert_eq!(set_client_with(&creds, &id, &secret), Err(FAILED));
+        assert_eq!(note_of(0), Some(SETUP_BROKEN));
+    }
+
+    #[test]
+    fn a_corrupt_blob_is_logged_with_a_fixed_word_when_deleted_or_refused() {
+        let _t = guarded();
+        let creds = FakePostCreds::new();
+        *lock(&creds.slots) = [Some("garbage-secret-looking-text".into()), None, None];
+        let _ = crate::wall2_youtube_log::test_lines();
+        let before = crate::wall2_youtube_log::test_lines().len();
+        assert_eq!(access_slot(0, &client(), true, &FakeHttp::new(vec![], vec![]), &creds), Err(SIGN_AGAIN));
+        sign_out_with(0, &FakeHttp::new(vec![], vec![]), &creds);
+        assert!(creds.value(0).is_none());
+        let lines = crate::wall2_youtube_log::test_lines();
+        let new: Vec<&String> = lines.iter().skip(before).collect();
+        assert!(new.iter().any(|l| l.starts_with("post-refresh-refused invalid ")), "{new:?}");
+        assert!(new.iter().any(|l| l.starts_with("post-sign-out invalid ")), "{new:?}");
+        assert!(new.iter().all(|l| !l.contains("garbage")));
     }
 
     #[test]
