@@ -14,6 +14,7 @@ import type { MixLook } from '../horizon/vibeSettings';
 export const LOOK_INDEX: Readonly<Record<MixLook, number>> = { tear: 0, split: 1, roll: 2, flash: 3 };
 export const BOLD_LOOKS: readonly MixLook[] = ['tear', 'flash'];
 export const LIGHT_LOOKS: readonly MixLook[] = ['split', 'roll'];
+const TILE_ORDER: readonly MixLook[] = ['tear', 'split', 'roll', 'flash'];
 
 /**
  * A drop at or past this strength is a big drop (bold look); under it a small lift (light look). Strength runs from
@@ -32,8 +33,10 @@ export const hitKindOf = (strength: number): HitKind => (strength >= BIGGEST_DRO
 export interface MixRotation {
   bold: number;
   light: number;
+  /** The last look Try it played. */
+  tryIt: number;
 }
-export const newRotation = (): MixRotation => ({ bold: -1, light: -1 });
+export const newRotation = (): MixRotation => ({ bold: -1, light: -1, tryIt: -1 });
 /** The look numbers of a hit: `a` always, `b` the second look or -1. */
 export interface LookPair {
   a: number;
@@ -53,6 +56,9 @@ function nextIn(checked: readonly MixLook[], group: readonly MixLook[], last: nu
   }
   return first;
 }
+
+/** Try it in Mix: the next look after the last one it played, through every checked look in tile order. */
+export const nextTry = (checked: readonly MixLook[], rot: MixRotation): number => (rot.tryIt = nextIn(checked, TILE_ORDER, rot.tryIt));
 
 /** The look for one group, borrowing the other group's when it has none checked. Moves that group's last look. */
 function turn(checked: readonly MixLook[], rot: MixRotation, bold: boolean): number {

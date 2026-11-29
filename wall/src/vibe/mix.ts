@@ -1,4 +1,4 @@
-import { hitKindOf, LOOK_INDEX, newRotation, pickLooks, type HitKind, type LookPair, type MixRotation } from './glitchMix';
+import { hitKindOf, LOOK_INDEX, newRotation, nextTry, pickLooks, type HitKind, type LookPair, type MixRotation } from './glitchMix';
 import { GLITCH_LENGTH_S, GLITCH_STRENGTH_GAIN, type VibeSettings } from '../horizon/vibeSettings';
 
 /**
@@ -50,9 +50,9 @@ export const STEP_S = 1 / 13;
 /** The glitch envelope for `s` seconds since a drop: 0 before and after, 50 ms rise, eased tail over `dur` seconds (the Length setting; `DROP_S` is today's). */
 export const envOf = (s: number, dur: number = DROP_S): number => (s >= 0 && s < dur ? sstep(0, 0.05, s) * Math.pow(1 - s / dur, 2) : 0);
 
-/** Beat hits: a quarter of a drop's strength, on beats at least this hard, no more often than every 4 s and never within 2 s after a drop. */
+/** Beat hits: a quarter of a drop's strength, on beats at least this hard (the detector's strength is dB over its onset bar, over 12, so real hard beats sit around 0.2 to 0.5), no more often than every 4 s and never within 2 s after a drop. The 4 s limit thins the rest. */
 export const BEAT_HIT_POWER = 0.25;
-export const BEAT_HIT_MIN_STRENGTH = 0.7;
+export const BEAT_HIT_MIN_STRENGTH = 0.2;
 export const BEAT_HIT_GAP_S = 4;
 export const BEAT_HIT_AFTER_DROP_S = 2;
 /** A drop that fires within this long after a beat hit takes over: the hit's glitch ends early and the drop plays. */
@@ -153,6 +153,7 @@ export function settleVibe(s: VibeState, settings: VibeSettings, playing: boolea
   s.tryAt = -Infinity;
   s.rotation.bold = -1;
   s.rotation.light = -1;
+  s.rotation.tryIt = -1;
 }
 
 const contribution = (s: VibeState, i: number, nowS: number): number => Math.max(envOf(nowS - s.drops[i], s.dur[i]), swellOf(nowS - s.drops[i]) * s.swellW[i]);
@@ -240,9 +241,14 @@ export function noteBeatHit(s: VibeState, nowS: number, beatStrength: number, se
   return true;
 }
 
-/** Try it: one hit at full drop strength with the current Length and Strength, shown even with no music. In Mix it steps the bold rotation, one look at a time. */
+/** Try it: one hit at full drop strength with the current Length and Strength, shown even with no music. In Mix it steps through every checked look, one at a time. */
 export function noteTry(s: VibeState, nowS: number, settings: VibeSettings): void {
-  const l = looksFor(s, settings, 'big');
+  let l = PAIR;
+  if (settings.dropGlitch === 'mix') {
+    const k = nextTry(settings.mixLooks, s.rotation);
+    PAIR.a = k >= 0 ? k : 0;
+    PAIR.b = -1;
+  } else l = looksFor(s, settings, 'big');
   stamp(s, nowS, powerOf(1, settings), durOf(settings), 1, l.a, l.b, isMix(settings));
   s.tryAt = nowS;
 }

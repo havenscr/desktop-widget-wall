@@ -72,7 +72,7 @@ describe('Beat hits', () => {
   });
   it('fires on a hard beat only, a quarter strength, with no glow swell', () => {
     const s = createVibeState();
-    expect(hit(s, 10, 0.3)).toBe(false);
+    expect(hit(s, 10, 0.1)).toBe(false);
     expect(hit(s, 10, 0.9)).toBe(true);
     expect(s.power[0]).toBe(0.25);
     expect(s.swellW[0]).toBe(0);
