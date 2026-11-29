@@ -525,8 +525,8 @@ it('Speakers lists every speaker; line-in says PC audio and offers the PC volume
   const pop = screen.getByRole('dialog', { name: 'Speakers' });
   const rows = [...pop.querySelectorAll('.sound-spk')];
   expect(rows.map((r) => r.querySelector('.sound-spk-name')!.textContent)).toEqual(['Studio', 'Den', 'Porch', 'Shed']);
-  expect(within(rows[0] as HTMLElement).getByText('PC audio')).toBeTruthy();
-  fireEvent.click(within(rows[0] as HTMLElement).getByText('PC volume'));
+  expect(within(rows[0] as HTMLElement).getByText('Playing from PC')).toBeTruthy();
+  fireEvent.click(within(rows[0] as HTMLElement).getByRole('button', { name: 'PC volume' }));
   expect(writes).toEqual([{ cmd: 'open_volume_mixer', args: undefined }]);
   writes = [];
   const studio = within(rows[0] as HTMLElement).getByRole('slider') as HTMLInputElement;
@@ -554,8 +554,8 @@ it('an offline line-in speaker shows the fallback text and still offers the PC v
   expect(within(row).queryByRole('slider')).toBeNull();
   expect(within(row).getByText('Not reachable')).toBeTruthy();
   expect(within(row).getByText('Offline')).toBeTruthy();
-  expect(within(row).queryByText('PC audio')).toBeNull();
-  expect(within(row).getByText('PC volume')).toBeTruthy();
+  expect(within(row).queryByText('Playing from PC')).toBeNull();
+  expect(within(row).getByRole('button', { name: 'PC volume' })).toBeTruthy();
 });
 
 it('Sonos Off pauses everything and clears the started mark; with nothing playing, Play names the suggestion', async () => {
@@ -1148,33 +1148,82 @@ async function lineInRow(over: Partial<SonosSummary['speakers'][number]>, mock?:
   return screen.getByRole('dialog', { name: 'Speakers' }).querySelector('.sound-spk') as HTMLElement;
 }
 
-it('a paused line-in speaker shows its slider, the word Paused, no chip and the PC volume', async () => {
+it('a paused line-in speaker shows its slider, the word Paused and the PC volume icon button', async () => {
   const row = await lineInRow({ state: 'paused' });
   expect(within(row).getByRole('slider')).toBeTruthy();
   expect(within(row).getByText('Paused')).toBeTruthy();
-  expect(row.querySelector('.sound-input')).toBeNull();
-  expect(within(row).getByText('PC volume')).toBeTruthy();
+  expect(within(row).queryByText(/Playing from/)).toBeNull();
+  expect(within(row).getByRole('button', { name: 'PC volume' })).toBeTruthy();
 });
 
 it('an online line-in speaker with no volume reading says so and still offers the PC volume', async () => {
   const row = await lineInRow({ volume: null });
   expect(within(row).queryByRole('slider')).toBeNull();
   expect(within(row).getByText('No volume reading')).toBeTruthy();
-  expect(within(row).getByText('PC volume')).toBeTruthy();
+  expect(within(row).getByRole('button', { name: 'PC volume' })).toBeTruthy();
 });
 
-it('a playing line-in row shows no Playing text; the chip carries it as its title', async () => {
+it('a playing line-in row says Playing from PC and the icon button opens the mixer', async () => {
   const row = await lineInRow({});
-  expect(within(row).queryByText('Playing')).toBeNull();
-  const chip = row.querySelector('.sound-input') as HTMLElement;
-  expect(chip.textContent).toBe('PC audio');
-  expect(chip.parentElement!.getAttribute('title')).toBe('Playing');
+  expect(within(row).getByText('Playing from PC')).toBeTruthy();
+  expect(within(row).getByRole('slider')).toBeTruthy();
+  expect(row.querySelectorAll('.sound-spk-act button')).toHaveLength(1);
+  fireEvent.click(within(row).getByRole('button', { name: 'PC volume' }));
+  expect(writes).toEqual([{ cmd: 'open_volume_mixer', args: undefined }]);
 });
 
-it('when the mixer will not open the button stays, says Try again, and the slider stays', async () => {
-  const row = await lineInRow({}, () => Promise.reject(new Error('no')));
-  fireEvent.click(within(row).getByText('PC volume'));
-  await flush();
-  expect(within(row).getByText('Try again')).toBeTruthy();
+it('a playing TV row says Playing from TV and has no PC volume button', async () => {
+  const row = await lineInRow({ input: 'tv' });
+  expect(within(row).getByText('Playing from TV')).toBeTruthy();
+  expect(row.querySelector('button')).toBeNull();
   expect(within(row).getByRole('slider')).toBeTruthy();
+});
+
+it('a plain playing row says Playing and has no button', async () => {
+  const row = await lineInRow({ input: null });
+  expect(within(row).getByText('Playing')).toBeTruthy();
+  expect(row.querySelector('button')).toBeNull();
+});
+
+it('when the mixer will not open the button stays, its label says so, and the slider stays', async () => {
+  const row = await lineInRow({}, () => Promise.reject(new Error('no')));
+  fireEvent.click(within(row).getByRole('button', { name: 'PC volume' }));
+  await flush();
+  expect(within(row).getByRole('button', { name: 'Could not open the volume mixer, try again' })).toBeTruthy();
+  expect(row.querySelectorAll('.sound-spk-act button')).toHaveLength(1);
+  expect(within(row).getByRole('slider')).toBeTruthy();
+});
+
+it('after a failed open, a good open puts the label and tip back to PC volume', async () => {
+  let calls = 0;
+  const row = await lineInRow({}, () => (++calls === 1 ? Promise.reject(new Error('no')) : Promise.resolve()));
+  fireEvent.click(within(row).getByRole('button', { name: 'PC volume' }));
+  await flush();
+  const failedBtn = within(row).getByRole('button', { name: 'Could not open the volume mixer, try again' });
+  fireEvent.click(failedBtn);
+  await flush();
+  expect(within(row).getByRole('button', { name: 'PC volume' })).toBeTruthy();
+  expect(within(row).queryByRole('button', { name: 'Could not open the volume mixer, try again' })).toBeNull();
+});
+
+it('a 50 character speaker name is clipped with its tip, and the slider column keeps a real minimum', async () => {
+  const long = 'Extraordinarily Long Speaker Name For The Garage 1';
+  expect(long).toHaveLength(50);
+  const base = summary();
+  wire(() => summary({ speakers: [{ ...base.speakers[0]!, name: long }, base.speakers[1]!] }));
+  render(
+    <>
+      <Sound />
+      <HoverTipLayer />
+    </>,
+  );
+  await flush();
+  fireEvent.click(screen.getByText(/Speakers 2/).closest('button')!);
+  const rows = [...screen.getByRole('dialog', { name: 'Speakers' }).querySelectorAll('.sound-spk-name')];
+  expect(rows[0]!.textContent).toBe(long);
+  expect(await tipText(rows[0] as HTMLElement)).toBe(long);
+  const css = readFileSync('src/styles/home.css', 'utf8').replace(/\r\n/g, '\n');
+  expect(css).toMatch(/\.sound-spk-list \{[^}]*minmax\(200px, 1fr\)/);
+  expect(css).toMatch(/\.sound-spk-name \{[^}]*text-overflow: ellipsis/);
+  expect(css).toMatch(/\.sound-pop\.wide:has\(\.sound-spk-list\) \{[^}]*max-width: 1100px/);
 });
