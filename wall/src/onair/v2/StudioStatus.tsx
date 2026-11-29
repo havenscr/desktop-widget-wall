@@ -22,6 +22,7 @@ export function StudioStatus({ now }: { now: number }) {
   const inUse = status.state === 'picked' || status.state === 'minimized';
   const what = status.browser ? (status.studio === false ? `${BROWSER_NAME[status.browser]} window you picked` : `StreamYard in ${BROWSER_NAME[status.browser]}`) : '';
   const line = WINDOW_LINE[status.state] + (inUse && what ? (status.state === 'picked' ? `: ${what}` : ` (${what})`) : '');
+  const sentLine = sent ? `Last key sent: ${STUDIO_LABEL[sent.key]}, ${agoText(sent.at, now)}` : 'No key sent yet';
   return (
     <div className="oa2-b oa2-studiostatus" role="group" aria-label="StreamYard studio, what the wall knows">
       <Head
@@ -33,10 +34,10 @@ export function StudioStatus({ now }: { now: number }) {
           </button>
         }
       />
-      <div className="oa2-sub oa2-st-l" {...tip('The last studio key this wall sent.')}>
-        {sent ? `Last key sent: ${STUDIO_LABEL[sent.key]}, ${agoText(sent.at, now)}` : 'No key sent yet'}
+      <div className="oa2-sub oa2-st-l" title={sentLine} {...tip('The last studio key this wall sent.')}>
+        {sentLine}
       </div>
-      <div className="oa2-sub oa2-st-l" data-warn={warn ? 'true' : undefined} {...tip('The browser window the keys go to. Found by the wall, or picked by you. Kept in memory only.')}>
+      <div className="oa2-sub oa2-st-l" data-warn={warn ? 'true' : undefined} title={line} {...tip('The browser window the keys go to. Found by the wall, or picked by you. Kept in memory only.')}>
         {line}
       </div>
       <div className="oa2-st-fine" {...tip('StreamYard has no way to tell the wall. This shows what the wall sent.')}>

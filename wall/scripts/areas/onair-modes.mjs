@@ -24,9 +24,11 @@ function measureOnAir2() {
   const r1 = (n) => Math.round(n * 10) / 10;
   const mode = root.getAttribute('data-mode');
   // A comment row scrolled wholly out of the comments list is not on screen (the list scrolls).
+  // Only when the log really clips (overflow auto, scroll, hidden or clip); otherwise the rows are measured as they are.
+  const clips = (l) => ['auto', 'scroll', 'hidden', 'clip'].includes(getComputedStyle(l).overflowY);
   const scrolledOut = (e) => {
     const l = e.closest && e.closest('.oa2-cms[role="log"]');
-    if (!l || l === e) return false;
+    if (!l || l === e || !clips(l)) return false;
     const b = e.getBoundingClientRect();
     const lb = l.getBoundingClientRect();
     return b.bottom <= lb.top + 0.5 || b.top >= lb.bottom - 0.5;
@@ -35,7 +37,7 @@ function measureOnAir2() {
   const drawn = (e) => {
     const b = e.getBoundingClientRect();
     const l = e.closest && e.closest('.oa2-cms[role="log"]');
-    if (!l || l === e) return b;
+    if (!l || l === e || !clips(l)) return b;
     const lb = l.getBoundingClientRect();
     return { left: b.left, right: b.right, top: Math.max(b.top, lb.top), bottom: Math.min(b.bottom, lb.bottom) };
   };
@@ -114,9 +116,16 @@ function measureOnAir2() {
     if (why.scrollWidth > why.clientWidth + 1 || why.scrollHeight > why.clientHeight + 1) fails.push('on air v2: the reason is cut');
     if (wb.left < mb.left - 0.5 || wb.right > mb.right + 0.5 || wb.top < mb.top - 0.5 || wb.bottom > mb.bottom + 0.5) fails.push('on air v2: the reason is outside the modes row');
   }
-  // The status line under a timer is never cut with an ellipsis.
-  for (const sub of root.querySelectorAll('.oa2-sub')) {
-    if (visible(sub) && sub.scrollWidth > sub.clientWidth + 1) fails.push('on air v2: the status line is cut: ' + (sub.textContent || '').slice(0, 60));
+  // The status line under a timer is never cut: it wraps to at most two lines and stays inside its timer card.
+  for (const sub of root.querySelectorAll('.oa2-timer .oa2-sub')) {
+    if (!visible(sub)) continue;
+    const card = sub.closest('.oa2-take, .oa2-talk, .oa2-showtimer, .oa2-idletimer');
+    const sb = sub.getBoundingClientRect();
+    const lines = Math.round(sb.height / 22);
+    const txt = (sub.textContent || '').slice(0, 60);
+    if (card && sb.bottom > card.getBoundingClientRect().bottom + 0.5) fails.push('on air v2: the status line is cut: it runs below its timer card: ' + txt);
+    else if (lines > 2) fails.push('on air v2: the status line is cut: ' + lines + ' lines: ' + txt);
+    else if (sub.scrollHeight > sub.clientHeight + 1 || sub.scrollWidth > sub.clientWidth + 1) fails.push('on air v2: the status line is cut: ' + txt);
   }
   // The studio keys result line (the brief) is never cut: no ellipsis, no clipped text, at most two lines, inside the heading row,
   // the heading row clear of the keys, and the grown box clear of the stage box under it (wall y 230).
@@ -246,6 +255,7 @@ export default {
     breaks: {
       'onair2-why': { css: '.oa2-why { white-space: nowrap !important; overflow: hidden !important; }', query: '&whylong=1', expect: /^ *FAIL on air v2: the reason is cut/m, appliesTo: isNamed('Recording running') },
       'onair2-brief': { css: '.oa2-brief { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL on air v2: the result line is cut/m, appliesTo: isNamed('Live, a 59 character library key in the result line') },
+      'onair2-sub': { css: '.oa2-timer .oa2-sub { font: 400 30px/44px var(--body) !important; }', expect: /^ *FAIL on air v2: the status line is cut/m, appliesTo: isNamed('Recording running') },
       'onair2-keys': { css: '.oa2 .key-tile { height: 30px !important; min-height: 0 !important; }', expect: /^ *FAIL on air v2: key tile ".*" is \d+ x \d+ px/m, appliesTo: isNamed('Recording running') },
       'onair2-box': { css: '.oa2-outline { width: 1100px !important; }', expect: /^ *FAIL on air v2: \.oa2-outline is at/m, appliesTo: isNamed('Recording running') },
       'onair2-empty': { css: '.oa2-empty-prompter::after { content: "x"; }', expect: /^ *FAIL on air v2: the empty prompter box draws/m, appliesTo: isNamed('Presenting matched') },

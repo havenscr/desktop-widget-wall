@@ -170,7 +170,15 @@
   margin-top: 2px;
   font: 400 19px/22px var(--body);
   color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A timer's status line is never cut: it wraps inside the timer card. */
+.oa2-timer .oa2-sub {
   white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
   overflow-wrap: break-word;
 }
 .oa2-sub b {
