@@ -129,6 +129,17 @@ describe('a saved item shows its real name as soon as the wall knows it', () => 
     expect(JSON.parse(localStorage.getItem(SAVED_KEY)!).map((i: { label: string }) => i.label)).toContain('Real title Ab3d');
   });
 
+  it('a pasted link saved with its default name takes the length and views the details call sends', async () => {
+    seed([{ kind: 'video', id: SINGLE, label: defaultLabel({ kind: 'video', id: SINGLE }) }]);
+    mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 100 }));
+    mocks.set('wall2_youtube_videos', (a) => (a as { ids: string[] }).ids.map((id) => ({ id, title: 'Pasted title', channel: 'Chan', seconds: 90, views: 12345 })));
+    render(<UnwindView />);
+    await flush();
+    await flush();
+    expect(w().saved[0]).toMatchObject({ label: 'Pasted title', seconds: 90, views: 12345 });
+    expect(JSON.parse(localStorage.getItem(SAVED_KEY)!)[0].views).toBe(12345);
+  });
+
   it('the same id saved as a video and as a live stream: each unnamed row is filled by its own key', async () => {
     seed([
       { kind: 'video', id: SINGLE, label: defaultLabel({ kind: 'video', id: SINGLE }) },

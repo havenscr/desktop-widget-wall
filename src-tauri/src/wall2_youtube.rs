@@ -527,7 +527,7 @@ pub struct YtVideo { id: String, title: String, channel: String, seconds: u64, t
 
 /// What `videos.list` told us about one video an own playlist holds. Each field is absent when Google gave none.
 #[derive(Debug, Serialize, Clone, PartialEq)]
-pub struct YtDetail { id: String, title: Option<String>, channel: Option<String>, seconds: Option<u64> }
+pub struct YtDetail { id: String, title: Option<String>, channel: Option<String>, seconds: Option<u64>, views: Option<u64> }
 
 /// A page of answers and the token of the next page, if any.
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -940,7 +940,7 @@ fn video_details_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtDetail>, &'stat
         if detail.playable == "private" { return None }
         let seconds = (detail.seconds != 0).then_some(detail.seconds);
         if detail.title.is_none() && detail.channel.is_none() && seconds.is_none() { return None }
-        Some(YtDetail { id, title: detail.title, channel: detail.channel, seconds })
+        Some(YtDetail { id, title: detail.title, channel: detail.channel, seconds, views: detail.views })
     }).collect())
 }
 
@@ -1942,7 +1942,7 @@ mod tests {
         token_in_memory();
         let http = FakeHttp::reads(vec![ok(json!({ "items": [video(VID_A, "One", "PT1M", json!({}))] }))], vec![]);
         let got = run(&http, &FakeCreds::new(Some("stored-refresh")), &clock(T0), |c| video_details_with(c, &[VID_A.into(), VID_B.into()])).unwrap();
-        assert_eq!(got, vec![YtDetail { id: VID_A.into(), title: Some("One".into()), channel: Some("Mira Vale".into()), seconds: Some(60) }]);
+        assert_eq!(got, vec![YtDetail { id: VID_A.into(), title: Some("One".into()), channel: Some("Mira Vale".into()), seconds: Some(60), views: None }]);
     }
 
     #[test]
@@ -1972,7 +1972,7 @@ mod tests {
         let mut private = video(VID_C, "Hidden", "PT4M", json!({}));
         private["status"]["privacyStatus"] = json!("private");
         let answer = json!({ "items": [
-            video(VID_B, "Second", "PT1H2M40S", json!({})),
+            video(VID_B, "Second", "PT1H2M40S", json!({ "statistics": { "viewCount": "2400000" } })),
             video(VID_A, &long_title, "PT4M", json!({ "snippet": { "title": long_title, "channelTitle": "c".repeat(150) } })),
             { "id": VID_D, "snippet": { "title": "Calendar", "channelTitle": "Channel" }, "contentDetails": { "duration": "P0D" }, "status": { "privacyStatus": "public" } },
             { "id": VID_E, "snippet": { "title": "Live", "channelTitle": "Channel" }, "status": { "privacyStatus": "public" } },
@@ -1990,10 +1990,12 @@ mod tests {
         assert_eq!(got[0].channel.as_ref().unwrap().chars().count(), 100);
         assert_eq!(got[0].seconds, Some(240));
         assert_eq!(got[1].seconds, Some(3760));
-        assert_eq!(got[2], YtDetail { id: VID_D.into(), title: Some("Calendar".into()), channel: Some("Channel".into()), seconds: None });
+        assert_eq!(got[1].views, Some(2_400_000));
+        assert_eq!(got[0].views, None);
+        assert_eq!(got[2], YtDetail { id: VID_D.into(), title: Some("Calendar".into()), channel: Some("Channel".into()), seconds: None, views: None });
         assert_eq!(got[3].seconds, None);
         assert_eq!(got[4].seconds, None);
-        assert_eq!(got[5], YtDetail { id: "GGGGGGGGGGG".into(), title: None, channel: None, seconds: Some(120) });
+        assert_eq!(got[5], YtDetail { id: "GGGGGGGGGGG".into(), title: None, channel: None, seconds: Some(120), views: None });
         let calls = lock(&http.get_calls).clone();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].1, "access-one");
