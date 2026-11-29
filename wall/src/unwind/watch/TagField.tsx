@@ -41,7 +41,20 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
     // The newest pill and the field stay in sight.
     const el = box.current;
     if (el) el.scrollLeft = el.scrollWidth;
+    hideCut();
   }, [tags]);
+  /** A pill the box cuts at an edge is never drawn half: it is hidden (still in its place) until scrolled whole into view. */
+  const hideCut = () => {
+    const el = box.current;
+    if (!el) return;
+    const b = el.getBoundingClientRect();
+    const left = b.left + el.clientLeft;
+    const right = left + el.clientWidth;
+    for (const c of el.querySelectorAll<HTMLElement>('.w-tagon')) {
+      const r = c.getBoundingClientRect();
+      c.classList.toggle('cut', r.left < left - 0.5 || r.right > right + 0.5);
+    }
+  };
 
   /** Add each comma-separated piece. `rest` is what was refused (from the first refused piece on), null when all went in. */
   const add = (raw: string): { list: string[]; rest: string | null } => {
@@ -102,7 +115,7 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
         <span className="w-kind" title={kindName(item.kind)}>
           {icon}
         </span>
-        <div className="w-tagbox" ref={box} onClick={() => ref.current?.focus()}>
+        <div className="w-tagbox" ref={box} onScroll={hideCut} onClick={() => ref.current?.focus()}>
           {tags.map((t) => (
             <span key={t} className="tag w-tagon">
               {t}

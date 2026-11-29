@@ -1221,7 +1221,17 @@ button.ws-play[aria-disabled='true'] {
   flex-basis: 160px;
 }
 .w-card.grown .w-chiprow + .w-list {
-  flex-basis: 400px;
+  flex-basis: 440px;
+}
+/* The grown card reaches down over the timeline's labels and needle, and its fill is 72% see-through, so they showed
+   through the search box and Save. The box and button keep their own fills over a solid layer of the card's colour. */
+.w-card.grown .w-paste,
+.w-card.closing .w-paste {
+  background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.06)), #0a071c;
+}
+.w-card.grown .w-add,
+.w-card.closing .w-add {
+  background: linear-gradient(rgba(53, 230, 234, 0.1), rgba(53, 230, 234, 0.1)), #0a071c;
 }
 .w-none {
   padding: 10px 4px;
@@ -1304,6 +1314,9 @@ button.ws-play[aria-disabled='true'] {
   gap: 2px;
   max-width: none;
   padding-right: 2px;
+}
+.w-tagbox .w-tagon.cut {
+  visibility: hidden;
 }
 .w-tagx {
   width: 20px;

@@ -115,6 +115,13 @@ function measureWatchTags() {
     const b = box.getBoundingClientRect();
     if (Math.abs(row.height - 40) > 1.5) fails.push('the tag field row is ' + r0(row.height) + ' px tall (40)');
     if (b.left < c.left + 22 - 1 || b.right > c.right - 22 + 1) fails.push('the tag field runs outside the card padding');
+    // A pill the box cuts at an edge is hidden, never drawn half.
+    const edge = box.getBoundingClientRect();
+    const l0 = edge.left + box.clientLeft, r1 = l0 + box.clientWidth;
+    for (const t of box.querySelectorAll('.w-tagon')) {
+      const q = t.getBoundingClientRect();
+      if ((q.left < l0 - 0.5 || q.right > r1 + 0.5) && getComputedStyle(t).visibility !== 'hidden') { fails.push('the tag pill "' + t.textContent + '" is drawn partly cut at the edge of the tag field'); break; }
+    }
     const input = box.querySelector('input').getBoundingClientRect();
     if (input.width < 79) fails.push('the tag field input is ' + r0(input.width) + ' px wide (80 at least)');
     for (const e of box.parentElement.parentElement.querySelectorAll('button')) { const q = e.getBoundingClientRect(); if (q.width && q.height < 19.5) { fails.push('control ' + name(e) + ' is ' + r0(q.height) + ' px tall (20 at least)'); break; } }
@@ -176,7 +183,53 @@ function measureWatchTags() {
   return { card: true, menu: !!menu, box: !!box, pills: pills.length, fails };
 }
 
+/**
+ * Runs in the page. The card grown (630 px): it reaches down over the timeline, so nothing outside the card may paint
+ * over the search box or Save (the element at each corner and the centre is inside the card), and no timeline label
+ * under them may show through (the box and the button have a solid fill, 95% or more, when a label lies beneath).
+ */
+function measureWatchGrown() {
+  const fails = [];
+  const card = document.querySelector('.w-card');
+  if (!card) return { card: false, fails };
+  const r0 = (n) => Math.round(n * 10) / 10;
+  const grown = card.classList.contains('grown') && Math.abs(card.getBoundingClientRect().height - 630) < 2;
+  const targets = [['the search box', card.querySelector('.w-paste')], ['Save', card.querySelector('.w-add')]];
+  let under = 0;
+  for (const [what, el] of targets) {
+    if (!el) { fails.push('no ' + what); continue; }
+    const b = el.getBoundingClientRect();
+    const pts = [[b.left + 3, b.top + 3], [b.right - 3, b.top + 3], [b.left + 3, b.bottom - 3], [b.right - 3, b.bottom - 3], [b.left + b.width / 2, b.top + b.height / 2]];
+    for (const [x, y] of pts) {
+      const e = document.elementFromPoint(x, y);
+      if (!e || !card.contains(e)) { fails.push('something outside the card paints over ' + what + ' at ' + r0(x) + ', ' + r0(y) + ' (' + (e ? String((e.className && e.className.baseVal) || e.className || e.tagName) : 'nothing') + ')'); break; }
+    }
+    // Text outside the card whose box lies under this control.
+    const hits = [];
+    for (const t of document.querySelectorAll('body *')) {
+      if (card.contains(t) || t.contains(card) || ![...t.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+      const q = t.getBoundingClientRect();
+      if (q.width && q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top) hits.push(t.textContent.trim());
+    }
+    if (hits.length) {
+      under += hits.length;
+      const a = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || [0, 0, 0, 0]).map(Number);
+      const alpha = a.length > 3 ? a[3] : 1;
+      if (alpha < 0.95) fails.push('"' + hits[0] + '" shows through ' + what + ' (its fill is ' + Math.round(alpha * 100) + '% solid, 95 at least)');
+    }
+  }
+  const list = card.querySelector('.w-list');
+  const field = card.querySelector('.w-field');
+  if (list && field) {
+    const gap = field.getBoundingClientRect().top - list.getBoundingClientRect().bottom;
+    if (gap > 60) fails.push('the list ends ' + r0(gap) + ' px above the search box (an empty band, 60 at most)');
+  }
+  return { card: true, grown, under, fails };
+}
+
 const REST = 'Watch list v2, rest';
+const GROWN = 'Watch grown, card grown over the timeline';
+const TAGS_MANY = 'Watch tags, six tags in the field';
 const CHIP = 'Watch list v2, a chip chosen';
 const TYPED = 'Watch list v2, words typed';
 const MENU = 'Watch list v2, sort menu open';
@@ -204,12 +257,14 @@ export default {
     ],
   },
   fit: {
-    variants: [variant(REST), variant(CHIP, VIDEOS), variant(TYPED, 'type:.w-paste=lo'), variant(MENU, SORT), variant(TAGS_MENU, `ctx:${ROW}`), variant(TAGS_FIELD, `ctx:${ROW} >> ${TAG_ITEM}`), variant(TAGS_ROWS, 'type:.w-paste=focus music'),
+    variants: [{ name: GROWN, q: `?${BASE}`, checks: ['.w-card'], click: 'rest:.w-card >> settle:body >> settle:body >> settle:body >> settle:body' },
+      { name: TAGS_MANY, q: `?${BASE}`, checks: ['.w-card'], click: `ctx:${ROW} >> ${TAG_ITEM} >> type:.w-tagin=t2,t3,t4,t5,t6,t7t8t9` },
+      variant(REST), variant(CHIP, VIDEOS), variant(TYPED, 'type:.w-paste=lo'), variant(MENU, SORT), variant(TAGS_MENU, `ctx:${ROW}`), variant(TAGS_FIELD, `ctx:${ROW} >> ${TAG_ITEM}`), variant(TAGS_ROWS, 'type:.w-paste=focus music'),
       { name: TAGS_LONG_LIST, q: `?${LONG_BASE}&wlist=many`, checks: ['.w-card'] },
       { name: TAGS_LONG_ON, q: `?${LONG_BASE}&wlist=many&wplay=3`, checks: ['.w-card'] },
       { name: TAGS_LONG_OWN, q: `?${LONG_BASE}&wown=lists`, checks: ['.w-card'] },
     ],
-    measurements: { watchListV2: measureWatchListV2, watchTags: measureWatchTags },
+    measurements: { watchListV2: measureWatchListV2, watchTags: measureWatchTags, watchGrown: measureWatchGrown },
     rules: {
       watchListV2: (variant, results, emit) => {
         const m = results.watchListV2;
@@ -223,6 +278,18 @@ export default {
         for (const f of fails) emit(`  FAIL watch list v2: ${f}`);
         if (fails.length) return true;
         emit('  ok   watch list v2: chip row 47 px under the card top and 32 px tall, 108 px sort chip, chips fading at the right edge, list from 87 with whole 40 px rows above the field, controls 32 px or more, labels 10 px inside their buttons, text 16 px or more, the sort menu inside the card');
+        return false;
+      },
+      watchGrown: (variant, results, emit) => {
+        const m = results.watchGrown;
+        if (variant.name !== GROWN || !m) return false;
+        const fails = m.fails.slice();
+        if (!m.card) fails.push('no card was drawn');
+        else if (!m.grown) fails.push('the card did not grow to 630 px');
+        else if (!m.under) fails.push('no timeline label lies under the search box or Save, so the check proves nothing');
+        for (const f of fails) emit(`  FAIL watch grown: ${f}`);
+        if (fails.length) return true;
+        emit('  ok   watch grown: the card at 630 px, nothing outside it over the search box or Save at their corners and centre, the labels under them hidden by a solid fill, no empty band above the box');
         return false;
       },
       watchTags: (variant, results, emit) => {
@@ -256,6 +323,10 @@ export default {
       'watchtags-long-actions-pushed': { css: '.w-tags { display: flex !important; position: static !important; transform: none !important; flex: none !important; } .w-tags .tag, .w-tags .cnt { display: inline-block !important; max-width: none !important; } .w-row .w-label { flex: none !important; width: 100px !important; }', expect: /^ *FAIL watch tags: the tag pills run past the label button/m, appliesTo: (v) => v.name === TAGS_LONG_ON },
       'watchtags-pill-cut-short': { css: '.w-tags .tag { max-width: 40px !important; } .w-tags .cnt { display: none !important; }', expect: /^ *FAIL watch tags: the tag ".*" is cut to [\d.]+ px, under 6 characters/m, appliesTo: isLong },
       'watchtags-small-text': { css: '.tag { font-size: 12px !important; }', expect: /^ *FAIL watch tags: text under 16 px/m, appliesTo: (v) => v.name === TAGS_ROWS },
+      'watchgrown-ribbon-over-field': { css: '.w-card.grown { z-index: 0 !important; } .u-work { z-index: 40 !important; pointer-events: auto !important; }', expect: /^ *FAIL watch grown: something outside the card paints over/m, appliesTo: (v) => v.name === GROWN },
+      'watchgrown-label-through-field': { css: '.w-card.grown .w-paste, .w-card.grown .w-add { background: rgba(255, 255, 255, 0.06) !important; }', expect: /^ *FAIL watch grown: ".*" shows through/m, appliesTo: (v) => v.name === GROWN },
+      'watchgrown-band': { css: '.w-card.grown .w-chiprow + .w-list { flex-basis: 300px !important; }', expect: /^ *FAIL watch grown: the list ends [\d.]+ px above the search box/m, appliesTo: (v) => v.name === GROWN },
+      'watchtags-half-chip': { css: '.w-tagbox .w-tagon.cut { visibility: visible !important; }', expect: /^ *FAIL watch tags: the tag pill ".*" is drawn partly cut/m, appliesTo: (v) => v.name === TAGS_MANY },
       'watchtags-field-wide': { css: '.w-tagbox { margin-right: -200px !important; }', expect: /^ *FAIL watch tags: the tag field runs outside the card padding/m, appliesTo: (v) => v.name === TAGS_FIELD },
       'watchtags-menu-short': { css: '.w-rowmenu [role="menuitem"] { height: 20px !important; min-height: 0 !important; padding: 0 !important; }', expect: /^ *FAIL watch tags: a menu item is [\d.]+ px tall/m, appliesTo: (v) => v.name === TAGS_MENU },
     },
