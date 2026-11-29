@@ -128,6 +128,7 @@ function measureTallMusic() {
       const ar = ask.getBoundingClientRect();
       if (ask.scrollWidth > ask.clientWidth + 1) fails.push('listen: the autoplay line is cut (' + ask.scrollWidth + ' px in ' + ask.clientWidth + ' px)');
       if (ar.width < ask.scrollWidth - 1 || ar.width < 30) fails.push('listen: the autoplay line is squeezed to ' + Math.round(ar.width) + ' px');
+      { const lh = parseFloat(getComputedStyle(ask).lineHeight) || parseFloat(getComputedStyle(ask).fontSize) * 1.3; if (ar.height > lh * 1.5) fails.push('listen: the autoplay line wraps onto more than one line (' + Math.round(ar.height) + ' px tall)'); }
       if (parseFloat(getComputedStyle(ask).fontSize) < 15.99) fails.push('listen: the autoplay line is under 16 px (' + getComputedStyle(ask).fontSize + ')');
       if (ar.right > card.right + 0.5 || ar.left < card.left - 0.5) fails.push('listen: the autoplay line leaves the card');
     }
@@ -286,6 +287,7 @@ export default {
       'listen-chip-wide': { css: '.sp-dev { width: 120px !important; }', expect: /^ *FAIL listen: the Play on button is \d+ by \d+, not the 40 by 40 round chip/m, appliesTo: (v) => v.name === REST },
       'tall-squeeze': { css: '.sp-card.tall .sp-pl-title b { display: block !important; width: 0 !important; overflow: hidden !important; }', expect: /^ *FAIL listen: .* is squeezed to /m, appliesTo: (v) => v.name === TALL_OPEN },
       'ask-collapse': { css: '.yt-fask { flex: 0 0 0 !important; width: 0 !important; padding: 0 !important; }', expect: /^ *FAIL listen: the autoplay line is (cut|squeezed)/m, appliesTo: (v) => v.name === REFUSED_TALL },
+      'ask-wrap-rest': { css: '.yt-note.ask span { flex: 0 0 60px !important; width: 60px !important; }', expect: /^ *FAIL listen: the autoplay line (wraps|is cut|is squeezed)/m, appliesTo: (v) => v.name === REFUSED_REST },
       'ask-collapse-rest': { css: '.yt-note.ask span { flex: 0 0 0 !important; width: 0 !important; padding: 0 !important; }', expect: /^ *FAIL listen: the autoplay line is (cut|squeezed)/m, appliesTo: (v) => v.name === REFUSED_REST },
       'tall-pop': { css: '.sp-devices { right: -700px !important; }', expect: /^ *FAIL listen: the Play on list is at /m, appliesTo: (v) => v.name === 'Listen, the tall view, Play on open' },
       'tall-btns': { css: '.sp-shbtns .sp-btn { flex: none !important; padding: 0 34px !important; }', expect: /^ *FAIL listen tall: .* runs past its column by \d+ px/m, appliesTo: (v) => v.name === 'Listen, the tall view, a playlist opened' },
