@@ -91,8 +91,8 @@ function measureWatchListV2() {
 
 /**
  * Runs in the page. The tag pieces: the row menu with its three items (each 32 px or more), the tag field row (40 px,
- * inside the card padding, its pills and field inside the box), a row with two pills (the pills inside the row, the
- * buttons after them still inside it, the label at least 112 px wide), and no text under 16 px anywhere in the card or the menu.
+ * inside the card padding, its pills and field inside the box), a row with pills (the pills inside the row, the
+ * buttons after them still inside it, every label the same lines and width as with the tags hidden, no pill text cut below 6 characters unless it is the count pill), and no text under 16 px anywhere in the card or the menu.
  */
 function measureWatchTags() {
   const fails = [];
@@ -123,6 +123,8 @@ function measureWatchTags() {
   for (const group of pills) {
     const row = group.closest('.w-row').getBoundingClientRect();
     const g = group.getBoundingClientRect();
+    // A row whose tags gave way entirely (nothing drawn) has nothing to place.
+    if (g.width === 0) continue;
     const play = group.closest('.w-play').getBoundingClientRect();
     if (g.left < row.left - 0.5 || g.right > row.right + 0.5) fails.push('the tag pills leave the row');
     if (g.right > play.right + 0.5) fails.push('the tag pills run past the label button into the actions');
@@ -132,10 +134,38 @@ function measureWatchTags() {
       if (q.right > row.right + 0.5) { fails.push('an action button is pushed out of the row'); break; }
       if (q.left < g.right - 0.5) { fails.push('an action button overlaps the tag pills'); break; }
     }
-    const label = group.closest('.w-play').querySelector('.w-label');
-    // FitTitle fades a label it could not fit on purpose (data-cut), so a cut label is not a fault; a label squeezed to a sliver is, so every label keeps a floor.
-    if (label && label.clientWidth < 111) fails.push('the row label is ' + r0(label.clientWidth) + ' px wide (112 at least)');
-    if (group.querySelectorAll('.tag').length > 2) fails.push('a row shows more than two tag pills');
+    if ([...group.querySelectorAll('.tag')].filter((t) => t.getBoundingClientRect().width > 0).length > 2) fails.push('a row shows more than two tag pills');
+  }
+  // The label is what it is on a row with no tags: same lines, width, height and size with the tags hidden (one class toggled in this page).
+  const labelState = (l) => {
+    const rg = document.createRange();
+    rg.selectNodeContents(l);
+    const tops = new Set([...rg.getClientRects()].map((q) => Math.round(q.top)));
+    const b = l.getBoundingClientRect();
+    return { lines: tops.size, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10, size: getComputedStyle(l).fontSize, cut: l.getAttribute('data-cut') || '' };
+  };
+  const labels = [...card.querySelectorAll('.w-list .w-row .w-label')];
+  const withTags = labels.map(labelState);
+  card.classList.add('no-tags-probe');
+  const without = labels.map(labelState);
+  card.classList.remove('no-tags-probe');
+  for (let i = 0; i < labels.length; i++) {
+    const a = withTags[i], z = without[i];
+    if (a.lines !== z.lines || Math.abs(a.w - z.w) > 0.5 || Math.abs(a.h - z.h) > 0.5 || a.size !== z.size || a.cut !== z.cut) {
+      fails.push('the label "' + labels[i].textContent.slice(0, 24) + '" is ' + a.lines + ' line(s), ' + a.w + ' px wide at ' + a.size + ' with tags, and ' + z.lines + ' line(s), ' + z.w + ' px wide at ' + z.size + ' without');
+      break;
+    }
+  }
+  const cv = document.createElement('canvas').getContext('2d');
+  for (const t of card.querySelectorAll('.w-list .w-tags .tag:not(.cnt)')) {
+    const q = t.getBoundingClientRect();
+    if (q.width === 0) continue;
+    if (t.scrollWidth > t.clientWidth + 1) {
+      const cs = getComputedStyle(t);
+      cv.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+      const need = cv.measureText(t.textContent.slice(0, 6) + '\u2026').width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 2;
+      if (q.width < need - 0.5) { fails.push('the tag "' + t.textContent + '" is cut to ' + r0(q.width) + ' px, under 6 characters (' + r0(need) + ' px)'); break; }
+    }
   }
   const ends = [...card.querySelectorAll('.w-list .w-row:not(.editing) > .w-mini:last-child')].map((b) => b.getBoundingClientRect().right);
   if (ends.length > 1 && Math.max(...ends) - Math.min(...ends) > 0.5) fails.push('the action buttons do not end at the same place in every row');
@@ -207,7 +237,7 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch tags: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch tags: the row menu with three items of 32 px or more, the tag field row 40 px inside the card padding, tag pills inside the row with the actions after them, the label 112 px wide at least, the actions ending in one place, no row over two pills, text 16 px or more');
+        emit('  ok   watch tags: the row menu with three items of 32 px or more, the tag field row 40 px inside the card padding, tag pills inside the row with the actions after them, every label as on a row with no tags, no pill cut below 6 characters, the actions ending in one place, no row over two pills, text 16 px or more');
         return false;
       },
     },
@@ -221,11 +251,11 @@ export default {
       'watchlistv2-no-fade': { css: '.w-chips { -webkit-mask-image: none !important; mask-image: none !important; }', expect: /^ *FAIL watch list v2: the chips do not fade/m, appliesTo: (v) => v.name === REST },
       'watchlistv2-menu-out': { css: '.w-sortmenu { right: -300px !important; }', expect: /^ *FAIL watch list v2: the sort menu leaves the card/m, appliesTo: (v) => v.name === MENU },
       'watchlistv2-row-tall': { css: '.w-card .w-row { height: 52px !important; }', expect: /^ *FAIL watch list v2: a row is [\d.]+ px tall/m, appliesTo: (v) => v.name === CHIP },
-      'watchtags-pills-push-actions': { css: '.w-tags { flex: none !important; width: 420px !important; }', expect: /^ *FAIL watch tags: the tag pills run past the label button/m, appliesTo: (v) => v.name === TAGS_ROWS },
-      'watchtags-long-label-squeezed': { css: '.w-row .w-label { min-width: 0 !important; } .w-tags { flex: none !important; overflow: visible !important; } .w-tags .tag { flex: none !important; max-width: none !important; }', expect: /^ *FAIL watch tags: the row label is [\d.]+ px wide/m, appliesTo: isLong },
-      'watchtags-long-actions-pushed': { css: '.w-row .w-label { min-width: 0 !important; } .w-tags { flex: none !important; overflow: visible !important; } .w-tags .tag { flex: none !important; max-width: none !important; } .w-row .w-count, .w-row .w-on, .w-row .own-pill { margin-right: 120px !important; }', expect: /^ *FAIL watch tags: the tag pills run past the label button/m, appliesTo: (v) => v.name === TAGS_LONG_ON },
+      'watchtags-pills-push-actions': { css: '.w-tags { display: flex !important; right: -60px !important; }', expect: /^ *FAIL watch tags: the tag pills run past the label button/m, appliesTo: (v) => v.name === TAGS_ROWS },
+      'watchtags-long-label-squeezed': { css: '.w-tags { position: static !important; display: flex !important; transform: none !important; }', expect: /^ *FAIL watch tags: the label ".*" is \d+ line/m, appliesTo: isLong },
+      'watchtags-long-actions-pushed': { css: '.w-tags { display: flex !important; position: static !important; transform: none !important; flex: none !important; } .w-tags .tag, .w-tags .cnt { display: inline-block !important; max-width: none !important; } .w-row .w-label { flex: none !important; width: 100px !important; }', expect: /^ *FAIL watch tags: the tag pills run past the label button/m, appliesTo: (v) => v.name === TAGS_LONG_ON },
+      'watchtags-pill-cut-short': { css: '.w-tags .tag { max-width: 40px !important; } .w-tags .cnt { display: none !important; }', expect: /^ *FAIL watch tags: the tag ".*" is cut to [\d.]+ px, under 6 characters/m, appliesTo: isLong },
       'watchtags-small-text': { css: '.tag { font-size: 12px !important; }', expect: /^ *FAIL watch tags: text under 16 px/m, appliesTo: (v) => v.name === TAGS_ROWS },
-      'watchtags-label-narrow': { css: '.w-row .w-label { min-width: 0 !important; flex: none !important; width: 60px !important; }', expect: /^ *FAIL watch tags: the row label is 60 px wide \(112 at least\)/m, appliesTo: (v) => v.name === TAGS_ROWS },
       'watchtags-field-wide': { css: '.w-tagbox { margin-right: -200px !important; }', expect: /^ *FAIL watch tags: the tag field runs outside the card padding/m, appliesTo: (v) => v.name === TAGS_FIELD },
       'watchtags-menu-short': { css: '.w-rowmenu [role="menuitem"] { height: 20px !important; min-height: 0 !important; padding: 0 !important; }', expect: /^ *FAIL watch tags: a menu item is [\d.]+ px tall/m, appliesTo: (v) => v.name === TAGS_MENU },
     },

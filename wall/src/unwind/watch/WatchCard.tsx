@@ -576,7 +576,7 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                     <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
                       {item.label}
                     </FitTitle>
-                    <TagPills tags={item.tags} />
+                    <TagPills tags={item.tags} label={item.label} />
                     {here ? (
                       <span className="own-pill" title={`Video ${own!.place} of ${own!.count}`}>
                         {own!.place} of {own!.count}
@@ -625,7 +625,7 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                   <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
                     {item.label}
                   </FitTitle>
-                  <TagPills tags={item.tags} />
+                  <TagPills tags={item.tags} label={item.label} />
                   {item.kind === 'playlist' ? <span className="w-count">YouTube</span> : null}
                   {on ? <span className="w-on">On</span> : null}
                 </button>
@@ -681,16 +681,80 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
   );
 }
 
-/** Up to two tag pills of a row (the whole list in the hover tip); the pills give way first when the row is short of room. */
-function TagPills({ tags }: { tags: readonly string[] | undefined }) {
-  if (!tags?.length) return null;
+/** The ways a row's tags can show, from most to least; the first one that fits the room the label leaves is used. */
+const TAG_MODES = ['two', 'one', 'count'] as const;
+const TAG_GAP = 8;
+
+/**
+ * The tags of a row, laid over the empty end of the label (absolute, so the label keeps exactly the width and the
+ * lines it has with no tags). Two pills, else one, else a count pill ("#2"), else nothing: the first that fits
+ * between the end of the label's text and the row's buttons, measured, never guessed. The whole list is in the tip
+ * and, for the count pill, in its aria-label.
+ */
+function TagPills({ tags, label }: { tags: readonly string[] | undefined; label: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const list = tags ?? [];
+  const key = list.join('\u0000');
+  const measure = useCallback(() => {
+    const box = ref.current;
+    const play = box?.parentElement;
+    const text = play?.querySelector<HTMLElement>('.w-label');
+    if (!box || !play || !text || play.getClientRects().length === 0) return;
+    let used = text.getBoundingClientRect().left;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    for (const r of Array.from(range.getClientRects())) used = Math.max(used, r.right);
+    const t = text.getBoundingClientRect();
+    // The stage is scaled to the screen: rectangles are screen pixels, offsets and widths are layout pixels.
+    const k = play.offsetWidth ? play.getBoundingClientRect().width / play.offsetWidth : 1;
+    const room = (t.right - used) / k - TAG_GAP;
+    let pick = 'none';
+    if (text.getAttribute('data-cut') === null && room > 0) {
+      for (const mode of TAG_MODES) {
+        if (mode === 'two' && list.length < 2) continue;
+        box.setAttribute('data-mode', mode);
+        if (box.offsetWidth <= room) {
+          pick = mode;
+          break;
+        }
+      }
+    }
+    box.setAttribute('data-mode', pick);
+    box.style.right = `${Math.round(((play.getBoundingClientRect().right - t.right) / k) * 10) / 10}px`;
+  }, [list.length]);
+  useLayoutEffect(measure, [measure, key, label]);
+  useEffect(() => {
+    const play = ref.current?.parentElement;
+    const text = play?.querySelector<HTMLElement>('.w-label');
+    if (!play || !text) return;
+    let width = Number.NaN;
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => {
+      const w = entries[entries.length - 1]?.contentRect.width;
+      if (w === width) return;
+      width = w;
+      measure();
+    });
+    ro?.observe(text);
+    const fonts = document.fonts;
+    fonts?.addEventListener?.('loadingdone', measure);
+    void fonts?.ready?.then(measure, () => undefined);
+    return () => {
+      ro?.disconnect();
+      fonts?.removeEventListener?.('loadingdone', measure);
+    };
+  }, [measure, key]);
+  if (!list.length) return null;
+  const all = list.map((t) => `#${t}`).join('  ');
   return (
-    <span className="w-tags" {...tip(tags.map((t) => `#${t}`).join('  '))}>
-      {tags.slice(0, 2).map((t) => (
-        <span key={t} className="tag">
+    <span ref={ref} className="w-tags" data-mode="none" {...tip(all)}>
+      {list.slice(0, 2).map((t, i) => (
+        <span key={t} className={`tag t${i + 1}`}>
           {t}
         </span>
       ))}
+      <span className="tag cnt" role="img" aria-label={`Tags: ${list.join(', ')}`}>
+        #{list.length}
+      </span>
     </span>
   );
 }

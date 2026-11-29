@@ -175,7 +175,7 @@ describe('Tag as...', () => {
     await press(field, 'Enter');
     await press(field, 'Enter');
     expect(tagsOf(0)).toEqual(['evening']);
-    expect([...document.querySelector('.own-row')!.querySelectorAll('.tag')].map((e) => e.textContent)).toEqual(['evening']);
+    expect([...document.querySelector('.own-row')!.querySelectorAll('.tag:not(.cnt)')].map((e) => e.textContent)).toEqual(['evening']);
   });
 
   it('Escape keeps the old tags', async () => {
@@ -241,7 +241,7 @@ describe('Tag as...', () => {
 
   it('rows show two tag pills at most, and the chip row follows a new tag at once', async () => {
     await open([{ kind: 'video', id: A, label: 'Night drive mix', tags: ['one', 'two', 'three'] }, ...LIST.slice(1)]);
-    expect([...rows()[0]!.querySelectorAll('.tag')].map((e) => e.textContent)).toEqual(['one', 'two']);
+    expect([...rows()[0]!.querySelectorAll('.tag:not(.cnt)')].map((e) => e.textContent)).toEqual(['one', 'two']);
     expect(document.querySelector('.w-chips')!.textContent).not.toContain('#brandnew');
     const field = await tagField(2);
     await type(field, 'brandnew,');
