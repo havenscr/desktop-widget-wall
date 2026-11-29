@@ -49,6 +49,24 @@ function measureWatchSearch() {
     if (getComputedStyle(ws.querySelector('.ws-len')).fontVariantNumeric.indexOf('tabular-nums') < 0) fails.push('the lengths do not use tabular numbers');
     for (const e of items) { const v = e.querySelector('.ws-views'); const l = e.querySelector('.ws-len'); if (v && l && v.textContent && content(v).right > content(l).left - 1) { fails.push('the views run into the length'); break; } }
   }
+  // The plus button's frame (shown on hover, focus and while its menu is open: forced here, its place never moves) keeps
+  // 8 px clear of the length text, and the views and length texts are never cut.
+  const force = document.createElement('style');
+  force.textContent = '.ws-item > .ws-add { opacity: 1 !important; background: rgba(53, 230, 234, 0.2) !important; }';
+  document.head.appendChild(force);
+  for (const e of items) {
+    const add = e.querySelector('.ws-add')?.getBoundingClientRect();
+    if (!add || !add.width) continue;
+    for (const sel of ['.ws-views', '.ws-len']) {
+      const t = e.querySelector(sel);
+      if (t && t.scrollWidth > t.clientWidth + 0.5) { fails.push('the ' + sel.slice(4) + ' text "' + t.textContent + '" is cut (' + t.scrollWidth + ' px in ' + t.clientWidth + ')'); break; }
+    }
+    const len = e.querySelector('.ws-len');
+    if (len && len.textContent) { const gap = add.left - content(len).right; if (gap < 7.5) { fails.push('the length "' + len.textContent + '" is ' + r0(gap) + ' px from the plus button frame (8 at least)'); break; } }
+    const dur = e.querySelector('.ws-dur');
+    if (dur) { const d = dur.getBoundingClientRect(); const gap = Math.max(d.top - add.bottom, add.left - d.right); if (gap < 7.5) { fails.push('the badge "' + dur.textContent + '" is ' + r0(gap) + ' px from the plus button frame (8 at least)'); break; } }
+  }
+  force.remove();
   for (const sel of ['.ws-n', '.mu-sort', '.ws-seg', '.ws-back', '.ws-scroll', '.ws-foot']) if (!ws.querySelector(sel)) fails.push('the results hold no ' + sel);
   const bar = ws.querySelector('.ws-bar');
   if (bar) {
@@ -147,7 +165,7 @@ function measureSearchMenu() {
 }
 
 const Q = (extra = '') => `?${BASE}&wpaste=${encodeURIComponent('synthwave night drive')}${extra}`;
-const variant = (name, click) => ({ name: `Watch search, ${name}`, q: Q(), checks: ['.w-card'], click });
+const variant = (name, click, extra = '') => ({ name: `Watch search, ${name}`, q: Q(extra), checks: ['.w-card'], click });
 const menuVariant = (name, click, extra = '') => ({ name: `Watch search menu, ${name}`, q: Q(`&wpins=three${extra}`), checks: ['.w-card'], click });
 const PLUSV = 'Watch search menu, plus open on a grid row';
 const PLUSLV = 'Watch search menu, plus open on a list row';
@@ -174,6 +192,8 @@ export default {
       variant('grid', GRID),
       variant('list', LIST),
       variant('sort menu open', steps(LIST, SORT)),
+      variant('list, long lengths', LIST, '&ytlen=long'),
+      variant('grid, long lengths', GRID, '&ytlen=long'),
       menuVariant('plus open on a grid row', GRID + ' >> .ws-item:nth-child(3) .ws-add'),
       menuVariant('plus open on a list row', steps(LIST, '.ws-item:nth-child(3) .ws-add')),
       menuVariant('right-click actions open', 'ctx:.ws-item:nth-child(3) .ws-play'),
@@ -202,8 +222,8 @@ export default {
         const fails = m.fails.slice();
         if (!m.ws) fails.push('no search results were drawn (the read never finished)');
         else {
-          if (variant.name === GRIDV && !m.grid) fails.push('the grid view did not open');
-          if (variant.name !== GRIDV && !m.list) fails.push('the list view did not open');
+          if (variant.name.startsWith(GRIDV) && !m.grid) fails.push('the grid view did not open');
+          if (!variant.name.startsWith(GRIDV) && !m.list) fails.push('the list view did not open');
           if (variant.name === MENUV && !m.menu) fails.push('the sort menu did not open');
         }
         for (const f of fails) emit(`  FAIL watch search: ${f}`);
@@ -222,6 +242,7 @@ export default {
       'watchsearch-views-left': { css: '.ws-views { text-align: left !important; }', expect: /^ *FAIL watch search: the views are not right aligned/m, appliesTo: (v) => v.name === LISTV },
       'watchsearch-tight-label': { css: '.ws-back { padding: 0 3px !important; }', expect: /^ *FAIL watch search: the label of .* is [\d.]+ px from the button edge/m, appliesTo: (v) => v.name === GRIDV },
       'watchsearch-text-edge': { css: '.ws-grid .ws-title, .ws-grid .ws-meta { padding: 0 !important; }', expect: /^ *FAIL watch search: the text of a result is [\d.-]+ px from its button edge/m, appliesTo: (v) => v.name === GRIDV },
+      'watchsearch-time-gap': { css: '.ws-list .ws-play { padding-right: 42px !important; } .ws-len { width: 66px !important; font-variant-numeric: normal !important; }', expect: /^ *FAIL watch search: the length ".*" is [\d.-]+ px from the plus button frame/m, appliesTo: (v) => v.name === 'Watch search, list, long lengths' },
       'watchsearch-menu-out': { css: '.ws-menu { right: -300px !important; }', expect: /^ *FAIL watch search: the sort menu leaves the card/m, appliesTo: (v) => v.name === MENUV },
     },
   },

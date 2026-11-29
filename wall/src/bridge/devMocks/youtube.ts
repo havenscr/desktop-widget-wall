@@ -22,6 +22,7 @@ import { useWatchStore } from '../../unwind/watch/store';
  * `ytmood=` picks the mood chips: `ok` (default: each mood answers twelve videos; the first click spends one of ten
  * searches a week, a mood opened again is kept and spends none), `spent` (no search left: the calm "Out of mood searches" line),
  * `down` or `empty`.
+ * `ytlen=long` makes the first search rows very long videos (11:55:00, 99:59:59, 10:00:00, then 59:59) to check the length column.
  * `ytdetails=` picks own-playlist details: `ok` (default), `none`, `down` or `slow`.
  *
  * `ytplay=` (with `youtube=in` and the mock frame, `watch=mock`: it never loads a real player, and without it nothing
@@ -146,7 +147,10 @@ export function registerYoutubeMocks(): void {
     searched += 1;
     const words = String(args?.query ?? '').trim().toLowerCase();
     if (words === 'nothing') return { items: [], next: null };
-    return { items: Array.from({ length: 12 }, (_, i) => video(200 + i, 'yes', SONGS[i % SONGS.length])), next: null };
+    const longLen = [42_900, 359_999, 36_000, 3_599];
+    const items = Array.from({ length: 12 }, (_, i) => video(200 + i, 'yes', SONGS[i % SONGS.length]));
+    if (new URLSearchParams(window.location.search).get('ytlen') === 'long') longLen.forEach((seconds, i) => { items[i] = { ...items[i]!, seconds }; });
+    return { items, next: null };
   });
   // A playlist search is its own call: it spends one search, and the same words again are free.
   const heardLists = new Set<string>();

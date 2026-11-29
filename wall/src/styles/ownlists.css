@@ -1057,7 +1057,7 @@ button.ws-play[aria-disabled='true'] {
   color: #c9c6e0;
 }
 .ws-len {
-  width: 66px;
+  width: 76px;
   color: var(--tx);
   transition: opacity 200ms ease;
 }
@@ -1066,8 +1066,9 @@ button.ws-play[aria-disabled='true'] {
   right: 4px;
   background: transparent;
 }
+/* The plus frame starts 38 px from the row's right edge; the length text ends 48 px from it, so 10 px stay clear. */
 .ws-list .ws-play {
-  padding-right: 42px;
+  padding-right: 48px;
 }
 .ws-list .ws-item:hover > .ws-add,
 .ws-list .ws-item:has(:focus-visible) > .ws-add,
