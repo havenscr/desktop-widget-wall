@@ -98,6 +98,8 @@ const measurePins = () => {
       if (!menu) return { fails: ['library pins: no pin menu is open'], mode };
       // The work layer's Next up card (z-index 3) is hidden until the pointer is on Unwind, which a headless page never has: show it, as on the wall.
       for (const nu of document.querySelectorAll('.u-nu')) nu.removeAttribute('inert'), nu.style.cssText += ';transition:none;opacity:1;visibility:visible;pointer-events:auto';
+      // At rest the player's and the Watch card's rows take no pointer (elementFromPoint skips them): let them, so a row drawn over the menu is found.
+      for (const e of document.querySelectorAll('.w-now, .w-now *, .u-listen, .u-listen *')) e.style.pointerEvents = 'auto';
       const rows = [...menu.querySelectorAll('.u-pin-menu-title, button')];
       if (rows.length < 3) fails.push('the pin menu has ' + rows.length + ' rows (a title, Replace and Remove)');
       for (const row of rows) {
@@ -196,6 +198,9 @@ const names = {
   ytTile: 'Library pins, menu on a YouTube tile',
   ytRow: 'Library pins, menu on a YouTube row',
   pinMenu: 'Library pins, menu on a filled pin',
+  pinMenu1: 'Library pins, Listen, menu on pin 1',
+  pinMenu2: 'Library pins, Listen, menu on pin 2',
+  pinMenu3: 'Library pins, Listen, menu on pin 3',
   chooser: 'Library pins, chooser, all places used',
   chooserEmpty: 'Library pins, chooser with an empty place',
   spOpen: 'Library pins, opened Spotify playlist at rest',
@@ -214,6 +219,9 @@ const variants = [
   { ...v('x', '&wpins=mixedfull', `ctx:.sp-tilebox:nth-child(4) .sp-tile >> ${PIN_ROW}`, 'menu', ['.sp-card']), name: names.chooser },
   { ...v('x', '&wpins=lib1', `ctx:.sp-tilebox:nth-child(4) .sp-tile >> ${PIN_ROW}`, 'menu', ['.sp-card']), name: names.chooserEmpty },
   { name: names.pinMenu, q: `${FIT.replace('media=none', 'media=long').replace('wtab=listen', 'wtab=watch')}&wpins=mixed&meet=one&pinscheck=pinmenu`, click: 'ctx:.u-pinslot:nth-child(1) .u-pin', checks: ['.w-card'] },
+  { name: names.pinMenu1, q: `${FIT.replace('media=none', 'media=long')}&wpins=mixed&meet=one&pinscheck=pinmenu`, click: 'ctx:.u-pinslot:nth-child(1) .u-pin', checks: ['.sp-card'] },
+  { name: names.pinMenu2, q: `${FIT.replace('media=none', 'media=long')}&wpins=mixed&meet=one&pinscheck=pinmenu`, click: 'ctx:.u-pinslot:nth-child(2) .u-pin', checks: ['.sp-card'] },
+  { name: names.pinMenu3, q: `${FIT.replace('media=none', 'media=long')}&wpins=mixed&meet=one&pinscheck=pinmenu`, click: 'ctx:.u-pinslot:nth-child(3) .u-pin', checks: ['.sp-card'] },
   { ...v('x', '&wpins=none', '.sp-tile', 'spotify', ['.sp-card']), name: names.spOpen, listen: true },
   { ...v('x', '&wpins=none', `${TALL} >> .sp-tile`, 'spotify', ['.sp-card']), name: names.spOpenTall },
   { ...v('x', '&wpins=none', `${SWITCH} >> ${TILE}`, 'yt', ['.sp-card', '.yt-songs']), name: names.ytOpen },
