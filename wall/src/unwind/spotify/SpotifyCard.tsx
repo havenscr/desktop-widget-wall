@@ -30,6 +30,7 @@ import { goSpotifyHome, setSpotifyInside, useSpotifyHome } from '../libraryHome'
 import { closePlaylist, useYtLibrary } from '../ytmusic/store';
 import { YtMusicSide } from '../ytmusic/YtMusicSide';
 import { Cover } from './Cover';
+import { showFullText } from './fullText';
 import { PlayOn } from './PlayOn';
 import { PlayerRow } from './PlayerRow';
 import { TrackRow, usePublicList, WhilePlays } from './SavedPlaylist';
@@ -345,6 +346,7 @@ export function SpotifyCard() {
       data-tall={tall ? 'true' : 'false'}
       data-rest={resting ? 'true' : 'false'}
       aria-label="Music to play"
+      onMouseOver={(e) => showFullText(e.target)}
       onPointerEnter={() => {
         rz.onPointerEnter();
         pointerIn.current = true;

@@ -3982,7 +3982,8 @@ button.sp-qrow:hover {
   border-radius: 8px;
 }
 .sp-pl-title {
-  flex: 0 0 180px;
+  flex: 1 1 180px;
+  max-width: 320px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -4090,8 +4091,8 @@ button.sp-qrow:hover {
 }
 .sp-seek {
   position: relative;
-  flex: 1;
-  min-width: 40px;
+  flex: 1 1 0;
+  min-width: 110px;
   height: 6px;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.14);

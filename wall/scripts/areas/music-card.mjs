@@ -70,6 +70,37 @@ function measureTallMusic() {
       }
     }
   }
+  // Card growth: nothing outside a scroll area lies past the card box, and no box that is not a scroll area holds more than it shows.
+  // Cut words: text cut by an ellipsis must carry its full text in a title (the tooltip); never a clipped label with none.
+  const nm = (e) => ((e.className?.baseVal ?? e.className) || e.tagName) + '';
+  const grew = [];
+  const cuts = [];
+  for (const e of cardEl.querySelectorAll('*')) {
+    const r = e.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0 || e.closest('svg') || e.closest('.sp-devices')) continue;
+    const cs = getComputedStyle(e);
+    let inScroll = false;
+    for (let p = e.parentElement; p && p !== cardEl; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if (o === 'auto' || o === 'scroll' || o === 'hidden') { inScroll = true; break; } }
+    if (!inScroll && (r.bottom > card.bottom + 0.5 || r.right > card.right + 0.5)) grew.push(nm(e) + ' ends at ' + Math.round(r.right) + ',' + Math.round(r.bottom) + ' past the card (' + Math.round(card.right) + ',' + Math.round(card.bottom) + ')');
+    if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll' && e.scrollHeight > e.clientHeight + 1 && e.clientHeight > 0 && cs.overflowY === 'hidden') grew.push(nm(e) + ' holds ' + e.scrollHeight + ' px in ' + e.clientHeight + ' px');
+    e.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    const hasText = [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
+    if (hasText && e.scrollWidth > e.clientWidth + 1 && cs.overflowX !== 'visible') {
+      const tip = e.closest('[title]')?.getAttribute('title') || '';
+      const full = (e.textContent || '').trim();
+      if (!tip.includes(full)) cuts.push(nm(e) + ' "' + full.slice(0, 28) + '" is cut (' + e.scrollWidth + ' px in ' + e.clientWidth + ' px) with no full-text title');
+    }
+    if (hasText && cs.whiteSpace !== 'nowrap' && cs.display === '-webkit-box' && e.scrollHeight > e.clientHeight + 1) {
+      const tip = e.closest('[title]')?.getAttribute('title') || '';
+      if (!tip.includes((e.textContent || '').trim())) cuts.push(nm(e) + ' "' + (e.textContent || '').trim().slice(0, 28) + '" is cut at its last line with no full-text title');
+    }
+  }
+  // The player row's title is cut while the time bar beside it keeps more than 40 px of room beyond its smallest width.
+  const plt = cardEl.querySelector('.sp-pl-title');
+  const seekEl = cardEl.querySelector('.sp-seek');
+  if (plt && seekEl && [...plt.children].some((c) => c.scrollWidth > c.clientWidth + 1) && seekEl.getBoundingClientRect().width > 150) cuts.push('player title is cut while the time bar is ' + Math.round(seekEl.getBoundingClientRect().width) + ' px wide');
+  for (const g of grew.slice(0, 4)) fails.push('listen: card growth: ' + g);
+  for (const c of cuts.slice(0, 6)) fails.push('listen: ' + c);
   // No scroll area of the card scrolls sideways: only a vertical bar may show (a grid pushed past its scroller is the usual cause).
   for (const e of cardEl.querySelectorAll('*')) {
     const cs = getComputedStyle(e);
@@ -196,6 +227,8 @@ export default {
       'tall-small': { css: '.sp-card.tall .sp-tline { font-size: 14px !important; }', expect: /^ *FAIL listen tall: text under 16 px in /m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-ctl': { css: '.sp-card.tall .sp-pl-btn { width: 24px !important; height: 24px !important; }', expect: /^ *FAIL listen tall: control .* is \d+ by \d+ \(32 at least\)/m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-clip': { css: '.sp-card.tall .sp-pl-title { flex: 0 0 60px !important; } .sp-card.tall .sp-pl-title b { text-overflow: clip !important; }', expect: /^ *FAIL listen tall: text clipped in /m, appliesTo: (v) => v.name === TALL_OPEN },
+      'tall-cut-room': { css: '.sp-pl-title { flex: 0 0 120px !important; max-width: none !important; } .sp-seek { flex: 1 1 0 !important; }', expect: /^ *FAIL listen: player title is cut while the time bar is \d+ px wide/m, appliesTo: (v) => v.name === 'Listen, the tall view, nothing playing' },
+      'tall-cut-tip': { css: '.sp-tname2 { text-overflow: clip !important; }', expect: /^ *FAIL listen: sp-tname2 .* is cut .* with no full-text title/m, appliesTo: (v) => v.name === 'Listen, the tall view, long names' },
       'tall-out': { css: '.sp-card.tall .sp-hx { margin-right: -60px !important; }', expect: /^ *FAIL listen tall: .* sticks out of the card/m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-rest': { css: '.sp-card { width: 760px !important; }', expect: /^ *FAIL listen: the resting card is \d+ by \d+ \(800 by 462\)/m, appliesTo: (v) => v.name === REST },
       'listen-chip-wide': { css: '.sp-dev { width: 120px !important; }', expect: /^ *FAIL listen: the Play on button is \d+ by \d+, not the size/m, appliesTo: (v) => v.name === REST },
