@@ -357,7 +357,7 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
     fineRes = bestRes;
   };
 
-  /** Add a candidate (or merge it into the newest) and re-estimate the period. */
+  /** Add a candidate (or merge it into the nearest within the merge window) and re-estimate the period. */
   const addCandidate = (now: number, above: number) => {
     while (cSize > 0 && cTimes[cHead] < now - TEMPO_HORIZON_MS) {
       cHead = (cHead + 1) % TEMPO_SLOTS;

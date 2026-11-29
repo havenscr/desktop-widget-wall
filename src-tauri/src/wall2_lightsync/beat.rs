@@ -249,7 +249,7 @@ impl BeatDetector {
         (best_p, best_res)
     }
 
-    /// Add a candidate (or merge it into the newest) and re-estimate the period.
+    /// Add a candidate (or merge it into the nearest within the merge window) and re-estimate the period.
     fn add_candidate(&mut self, now: f64, above: f64) {
         while self.c_size > 0 && self.c_times[self.c_head] < now - TEMPO_HORIZON_MS {
             self.c_head = (self.c_head + 1) % TEMPO_SLOTS;
