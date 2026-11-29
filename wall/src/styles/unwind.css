@@ -5134,7 +5134,9 @@ button.sp-qrow:hover {
   margin: -10px 54px -6px 0;
 }
 .w-sheet.ls-sheet > .ln-body {
-  overflow: hidden;
+  /* Scrolls like the Lines and Vibe sheets (the rule above); only the sides differ, so the 16 px sheet padding is the edge. */
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 0;
   margin: 0;
 }
