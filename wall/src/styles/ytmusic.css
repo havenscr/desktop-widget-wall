@@ -474,8 +474,12 @@
   outline: 3px solid var(--cyan);
   outline-offset: 6px;
 }
+.yt-foot[data-ask='true'] .sp-pl-title {
+  flex: 0 1 180px;
+  min-width: 90px;
+}
 .yt-fask {
-  flex: 1;
+  flex: 0 0 auto;
   min-width: 0;
   font: 400 16px/20px var(--body);
   color: var(--amber);

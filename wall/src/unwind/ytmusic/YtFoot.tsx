@@ -151,7 +151,7 @@ export function YtFoot() {
 
   const clock = (s: number | null) => (s === null ? '0:00' : formatTime(s));
   return (
-    <div className="sp-player yt-foot" aria-label="Player on the wall" data-state={music ? 'music' : watchItem ? 'watch' : 'none'}>
+    <div className="sp-player yt-foot" aria-label="Player on the wall" data-state={music ? 'music' : watchItem ? 'watch' : 'none'} data-ask={music && needsClick ? 'true' : 'false'}>
       <YtThumb src={thumb} className="sp-pl-cover yt-fcover" />
       <span className="sp-pl-title yt-ftitle">
         <b>{title}</b>

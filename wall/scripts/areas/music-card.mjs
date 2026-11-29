@@ -14,7 +14,7 @@ function measureTallMusic() {
   const fails = [];
   const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
   const st = document.createElement('style');
-  st.textContent = '.sp-card { transition: none !important; }';
+  st.textContent = '.sp-card { transition: none !important; } .sp-card *, .sp-card *::before { animation: none !important; }';
   document.head.appendChild(st);
 
   const cardEl = document.querySelector('.sp-card');
@@ -25,6 +25,10 @@ function measureTallMusic() {
   if (layerUp && !layerAsked && !/[?&]layer=either(&|$)/.test(location.search)) fails.push('the work layer is up but this variant did not ask for it');
   if (!layerUp && layerAsked) fails.push('this variant asked for the work layer and it is not up');
   if (!card) return { card: false, tall: false, fails };
+  const name = (e) => (e.className?.baseVal ?? e.className ?? e.tagName) || e.tagName;
+  // No text under 16 px (the small "not set up" tag of today's switch aside).
+  const small = [...cardEl.querySelectorAll('*')].filter((e) => !e.closest('.sp-off') && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99);
+  for (const e of small.slice(0, 3)) fails.push('listen: text under 16 px in ' + name(e) + ' "' + (e.textContent || '').trim().slice(0, 24) + '" (' + getComputedStyle(e).fontSize + ')');
   if (tall) {
     // The tall view: the right third, 833 by 624 at wall 1707, 24, ending above the bottom row (the Hide screen control and the office lights slot).
     const near = (a, b) => Math.abs(a - b) <= 1.5;
@@ -35,10 +39,6 @@ function measureTallMusic() {
       const r = el?.getBoundingClientRect();
       if (r && r.width > 0 && hit(card, r)) fails.push('listen tall: the card covers ' + name);
     }
-    const name = (e) => (e.className?.baseVal ?? e.className ?? e.tagName) || e.tagName;
-    // No text under 16 px (the small "not set up" tag of today's switch aside).
-    const small = [...cardEl.querySelectorAll('*')].filter((e) => !e.closest('.sp-off') && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99);
-    for (const e of small.slice(0, 3)) fails.push('listen tall: text under 16 px in ' + name(e) + ' "' + (e.textContent || '').trim().slice(0, 24) + '" (' + getComputedStyle(e).fontSize + ')');
     // Controls at least 32 px each way (the time bar's track is thin: its grab area, the ::before, is what counts). The 30 by 30 add
     // control of a library row is held to its own size by the library-add area.
     for (const e of cardEl.querySelectorAll('button:not(.yt-add), input, [role="slider"]')) {
@@ -70,6 +70,38 @@ function measureTallMusic() {
       }
     }
   }
+  // Card growth: nothing outside a scroll area lies past the card box, and no box that is not a scroll area holds more than it shows.
+  // Cut words: text cut by an ellipsis must carry its full text in a title (the tooltip); never a clipped label with none.
+  const nm = (e) => ((e.className?.baseVal ?? e.className) || e.tagName) + '';
+  const grew = [];
+  const cuts = [];
+  const scrolls = (v) => v === 'auto' || v === 'scroll';
+  for (const e of cardEl.querySelectorAll('*')) {
+    const r = e.getBoundingClientRect();
+    if (r.width <= 1.5 || r.height <= 1.5 || e.closest('svg') || e.closest('.sp-devices')) continue;
+    const cs = getComputedStyle(e);
+    // A box inside a scroll area is skipped only along the axis that area scrolls.
+    let scrollY = false, scrollX = false;
+    for (let p = e.parentElement; p && p !== cardEl; p = p.parentElement) { const pc = getComputedStyle(p); if (scrolls(pc.overflowY)) scrollY = true; if (scrolls(pc.overflowX)) scrollX = true; }
+    if (!scrollY && r.bottom > card.bottom + 0.5) grew.push(nm(e) + ' ends at y ' + Math.round(r.bottom) + ' past the card (' + Math.round(card.bottom) + ')');
+    if (!scrollX && r.right > card.right + 0.5) grew.push(nm(e) + ' ends at x ' + Math.round(r.right) + ' past the card (' + Math.round(card.right) + ')');
+    if (!scrolls(cs.overflowY) && cs.overflowY === 'hidden' && e.scrollHeight > e.clientHeight + 4 && e.clientHeight > 0 && !(cs.webkitLineClamp && cs.webkitLineClamp !== 'none')) grew.push(nm(e) + ' holds ' + e.scrollHeight + ' px in ' + e.clientHeight + ' px');
+    e.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    const full = (e.textContent || '').trim();
+    const clamped = cs.webkitLineClamp && cs.webkitLineClamp !== 'none' && e.scrollHeight > e.clientHeight + 1;
+    const direct = [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
+    const wide = cs.overflowX !== 'visible' && !scrolls(cs.overflowX) && (cs.textOverflow === 'ellipsis' || direct) && e.scrollWidth > e.clientWidth + 1;
+    if (full && (wide || clamped)) {
+      const tip = e.getAttribute('title') || '';
+      if (!tip.includes(full)) cuts.push(nm(e) + ' "' + full.slice(0, 28) + '" is cut (' + (clamped ? 'a line clamp' : e.scrollWidth + ' px in ' + e.clientWidth + ' px') + ') with no full-text title');
+    }
+  }
+  // The player row's title is cut while the time bar beside it keeps more than 40 px of room beyond its smallest width.
+  const plt = cardEl.querySelector('.sp-pl-title');
+  const seekEl = cardEl.querySelector('.sp-seek');
+  if (plt && seekEl && [...plt.children].some((c) => c.scrollWidth > c.clientWidth + 1) && seekEl.getBoundingClientRect().width > 150) cuts.push('player title is cut while the time bar is ' + Math.round(seekEl.getBoundingClientRect().width) + ' px wide');
+  for (const g of grew.slice(0, 4)) fails.push('listen: card growth: ' + g);
+  for (const c of cuts.slice(0, 6)) fails.push('listen: ' + c);
   // No scroll area of the card scrolls sideways: only a vertical bar may show (a grid pushed past its scroller is the usual cause).
   for (const e of cardEl.querySelectorAll('*')) {
     const cs = getComputedStyle(e);
@@ -105,7 +137,7 @@ function measureTallMusic() {
   if (cardEl && cardEl.querySelector('.sp-grow')) fails.push('listen: the round button that opened the tall view is still there');
   const pop = cardEl?.querySelector('.sp-devices')?.getBoundingClientRect();
   if (pop && card && (pop.left < 0 || pop.top < 0 || pop.right > 2560 || pop.bottom > 720 || pop.left < card.left - 0.5 || pop.right > card.right + 0.5 || pop.bottom > card.bottom + 0.5 || pop.top < card.top - 0.5)) fails.push('listen: the Play on list is at x ' + Math.round(pop.left) + ' to ' + Math.round(pop.right) + ', y ' + Math.round(pop.top) + ' to ' + Math.round(pop.bottom) + ', outside the wall or the card');
-  return { card: true, tall, fails, ytRegion: (cardEl.querySelector('[aria-label="Search results"]')?.getBoundingClientRect().width ?? 0) > 0 };
+  return { card: true, tall, dcard: !!cardEl.querySelector('[data-detail-card]'), fails, ytRegion: (cardEl.querySelector('[aria-label="Search results"]')?.getBoundingClientRect().width ?? 0) > 0 };
 }
 
 const at = '2026-11-11T10:24:00-08:00';
@@ -131,6 +163,7 @@ export default {
     state('tall music: Play on, nothing awake', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&spotify=nodevices&spotifyplay=none&media=none', ['Spotify is closed. The wall starts it.', 'This PC'], 'grow >> .sp-dev'),
     state('tall music: starting Spotify', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&spotify=starting', ['Starting Spotify in the background', 'plays when it is ready.'], 'grow >> .sp-tile >> .sp-shbtns .sp-btn.fill'),
     state('tall music: YouTube Music', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo', ['Open YouTube Music', '!Search Spotify'], '.sp-switch button:nth-child(2) >> grow'),
+    state('music: YouTube details card, a long video title', 'hz=unwind&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&weather=ok&long=1&audio=demo&youtube=in&ytlib=long&ytsearch=night&ytcard=3', ['an extremely long name', 'Two hours of slow synth'], '.sp-switch button:nth-child(2)'),
     state('tall music: long names', 'hz=unwind&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&weather=ok&long=1&media=long&spotify=long', ['Road Trip 1, an extremely long name', 'Up next'], 'grow'),
     state('tall music: long names, a playlist opened', 'hz=unwind&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&weather=ok&long=1&media=long&spotify=long', ['240 songs', 'Lantern Song 9, an extremely long name'], 'grow >> .sp-tile'),
     state('tall music pictures: open on Playlists', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&spotify=picture', ['Road Trip 10', '!Which player the wall follows'], 'grow'),
@@ -164,6 +197,7 @@ export default {
     tallVariant('YouTube Music chosen', '', '.sp-switch button:nth-child(2) >> grow'),
     tallVariant('long names', '&spotify=long&media=long', 'grow'),
     tallVariant('long names, a playlist opened', '&spotify=long&media=long', 'grow >> .sp-tile'),
+    { name: 'Listen, the resting card, YouTube Music, details card, a long video title', q: fitQuery('&audio=demo&youtube=in&ytlib=long&ytsearch=night&ytcard=3'), checks: ['.sp-card', '.yt-lib'], click: '.sp-switch button:nth-child(2)', listen: true },
     tallVariant('nothing playing', '&media=none&spotifyplay=none', 'grow'),
     tallVariant('Spotify not answering', '&spotify=down', 'grow'),
     tallVariant('signed out', '&spotify=signedout', 'grow'),
@@ -181,6 +215,7 @@ export default {
       tallMusic: (variant, results, emit) => {
         const m = results.tallMusic;
         if (!m || !m.card || !(m.tall || variant.listen === true)) return false;
+        if (/details card/.test(variant.name) && !m.dcard) m.fails.push('listen: the details card did not open');
         if (variant.name === YT_SEARCH && !m.ytRegion) m.fails.push('listen: YouTube Music search shows no results region');
         for (const failure of m.fails) emit(`  FAIL ${failure}`);
         if (m.fails.length) return true;
@@ -193,9 +228,11 @@ export default {
     breaks: {
       'tall-box': { css: '.sp-card.tall { left: 1523px !important; }', expect: /^ *FAIL listen tall: the card is at x /m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-foot': { css: '.sp-card.tall { height: 700px !important; }', expect: /^ *FAIL listen tall: the card ends at y \d+, into the bottom row/m, appliesTo: (v) => v.name === TALL_OPEN },
-      'tall-small': { css: '.sp-card.tall .sp-tline { font-size: 14px !important; }', expect: /^ *FAIL listen tall: text under 16 px in /m, appliesTo: (v) => v.name === TALL_OPEN },
+      'tall-small': { css: '.sp-card.tall .sp-tline { font-size: 14px !important; }', expect: /^ *FAIL listen: text under 16 px in /m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-ctl': { css: '.sp-card.tall .sp-pl-btn { width: 24px !important; height: 24px !important; }', expect: /^ *FAIL listen tall: control .* is \d+ by \d+ \(32 at least\)/m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-clip': { css: '.sp-card.tall .sp-pl-title { flex: 0 0 60px !important; } .sp-card.tall .sp-pl-title b { text-overflow: clip !important; }', expect: /^ *FAIL listen tall: text clipped in /m, appliesTo: (v) => v.name === TALL_OPEN },
+      'tall-cut-room': { css: '.sp-pl-title { flex: 0 0 120px !important; max-width: none !important; } .sp-seek { flex: 1 1 0 !important; }', expect: /^ *FAIL listen: player title is cut while the time bar is \d+ px wide/m, appliesTo: (v) => v.name === 'Listen, the tall view, nothing playing' },
+      'tall-cut-tip': { css: '.sp-tname2 { text-overflow: clip !important; }', expect: /^ *FAIL listen: sp-tname2 .* is cut .* with no full-text title/m, appliesTo: (v) => v.name === 'Listen, the tall view, long names' },
       'tall-out': { css: '.sp-card.tall .sp-hx { margin-right: -60px !important; }', expect: /^ *FAIL listen tall: .* sticks out of the card/m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-rest': { css: '.sp-card { width: 760px !important; }', expect: /^ *FAIL listen: the resting card is \d+ by \d+ \(800 by 462\)/m, appliesTo: (v) => v.name === REST },
       'listen-chip-wide': { css: '.sp-dev { width: 120px !important; }', expect: /^ *FAIL listen: the Play on button is \d+ by \d+, not the size/m, appliesTo: (v) => v.name === REST },
