@@ -4853,6 +4853,11 @@ button.sp-qrow:hover {
 .u-quick[data-rest] .u-qvol:not([data-dim]):not([data-disabled]) {
   opacity: 0.7;
 }
+/* While a pin menu is open the left wing rises above the layers beside it: the wing is its own stacking context (3 on the vibe
+   wall), so the menu inside it is drawn under the Next up card (3, later in the page) and the player and cards (6). */
+.unwind[data-place] .u-wing:has(.u-pin-menu) {
+  z-index: 50;
+}
 /* The pin menu: the key deck's look (rows 38 px, 18 px text, title 16 px). It opens down from its pin. */
 .u-pin-menu {
   position: absolute;

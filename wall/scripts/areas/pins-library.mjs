@@ -28,6 +28,7 @@ const states = [
   state('a YouTube live pin clicked, Watch shows it', 'mixed', ['Rain radio, live'], '.u-pinslot:nth-child(2) .u-pin'),
   state('a Spotify pin clicked, signed out', 'mixed', ['Sign in'], '.u-pinslot:nth-child(1) .u-pin', '&spotify=signedout'),
   state('a Spotify pin clicked, no player', 'mixed', ['Spotify opened but did not show up as a player'], '.u-pinslot:nth-child(1) .u-pin', '&spotify=nodevice&spotifyplay=none'),
+  { ...state('right-click menu on a filled pin, player and meeting below', 'mixed', ['Replace', 'Remove'], 'hover:.u-foot >> ctx:.u-pinslot:nth-child(1) .u-pin'), query: `${BASE.replace('media=none', 'media=long').replace('wtab=listen', 'wtab=watch')}&wpins=mixed&meet=one` },
   state('right-click menu on a Spotify tile', 'none', ['Play', 'Shuffle', 'Songs', 'Pin to the left'], 'ctx:.sp-tile'),
   state('right-click menu, tall view, right-most tile', 'none', ['Pin to the left'], steps(TALL, 'ctx:.sp-tilebox:nth-child(5) .sp-tile')),
   state('right-click menu, tall view, a bottom-row tile', 'none', ['Pin to the left'], steps(TALL, 'ctx:.sp-tilebox:nth-child(8) .sp-tile')),
@@ -89,6 +90,21 @@ const measurePins = () => {
       if (menu.scrollHeight > menu.clientHeight + 1) fails.push('the menu content is ' + menu.scrollHeight + ' px tall in a ' + menu.clientHeight + ' px box (cut)');
       const small = [...menu.querySelectorAll('.u-pin-menu-title, button span, button')].filter((e) => e.textContent.trim() && px(e, 'fontSize') < 15.99);
       if (small.length) fails.push('text under 16 px in the menu (' + Math.round(px(small[0], 'fontSize')) + ' px in "' + small[0].textContent.trim().slice(0, 20) + '")');
+      return { fails, mode };
+    }
+    if (mode === 'pinmenu') {
+      // The pin menu (right-click on a filled pin) must be the topmost thing at the centre of each of its rows.
+      const menu = document.querySelector('.u-pin-menu:not(.u-lib-menu)');
+      if (!menu) return { fails: ['library pins: no pin menu is open'], mode };
+      // The work layer's Next up card (z-index 3) is hidden until the pointer is on Unwind, which a headless page never has: show it, as on the wall.
+      for (const nu of document.querySelectorAll('.u-nu')) nu.removeAttribute('inert'), nu.style.cssText += ';transition:none;opacity:1;visibility:visible;pointer-events:auto';
+      const rows = [...menu.querySelectorAll('.u-pin-menu-title, button')];
+      if (rows.length < 3) fails.push('the pin menu has ' + rows.length + ' rows (a title, Replace and Remove)');
+      for (const row of rows) {
+        const r = R(row);
+        const top = document.elementFromPoint((r.l + r.r) / 2, (r.t + r.b) / 2);
+        if (!top || !menu.contains(top)) fails.push('the pin menu row "' + row.textContent.trim().slice(0, 20) + '" is covered by ' + (top ? (top.className && typeof top.className === 'string' ? '.' + top.className.split(' ')[0] : top.tagName) : 'nothing'));
+      }
       return { fails, mode };
     }
     if (mode === 'spotify') {
@@ -160,6 +176,7 @@ const rule = (variant, results, emit) => {
   if (r.fails.length) return true;
   const line = {
     pins: 'every badge lies inside its pin slot and no pin name is narrower than without a badge',
+    pinmenu: 'the pin menu is the topmost element at the centre of each of its rows',
     menu: 'the open menu is inside the strip, text 16 px or more',
     spotify: 'Pin sits beside Shuffle at rest and in the back row when tall, the back row and the Play and Shuffle row are uncut',
     yt: `Pin sits on its header row, the name keeps 120 px at rest and the tall header fits its 248 px column (${(r.infos ?? []).join('; ')})`,
@@ -178,6 +195,7 @@ const names = {
   spTall: 'Library pins, menu in the tall view',
   ytTile: 'Library pins, menu on a YouTube tile',
   ytRow: 'Library pins, menu on a YouTube row',
+  pinMenu: 'Library pins, menu on a filled pin',
   chooser: 'Library pins, chooser, all places used',
   chooserEmpty: 'Library pins, chooser with an empty place',
   spOpen: 'Library pins, opened Spotify playlist at rest',
@@ -195,6 +213,7 @@ const variants = [
   { ...v('x', '&wpins=none', `${SWITCH} >> ${TILE} >> ctx:.yt-row .yt-play`, 'menu', ['.sp-card']), name: names.ytRow },
   { ...v('x', '&wpins=mixedfull', `ctx:.sp-tilebox:nth-child(4) .sp-tile >> ${PIN_ROW}`, 'menu', ['.sp-card']), name: names.chooser },
   { ...v('x', '&wpins=lib1', `ctx:.sp-tilebox:nth-child(4) .sp-tile >> ${PIN_ROW}`, 'menu', ['.sp-card']), name: names.chooserEmpty },
+  { name: names.pinMenu, q: `${FIT.replace('media=none', 'media=long').replace('wtab=listen', 'wtab=watch')}&wpins=mixed&meet=one&pinscheck=pinmenu`, click: 'ctx:.u-pinslot:nth-child(1) .u-pin', checks: ['.w-card'] },
   { ...v('x', '&wpins=none', '.sp-tile', 'spotify', ['.sp-card']), name: names.spOpen, listen: true },
   { ...v('x', '&wpins=none', `${TALL} >> .sp-tile`, 'spotify', ['.sp-card']), name: names.spOpenTall },
   { ...v('x', '&wpins=none', `${SWITCH} >> ${TILE}`, 'yt', ['.sp-card', '.yt-songs']), name: names.ytOpen },
