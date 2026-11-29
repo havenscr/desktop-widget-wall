@@ -1137,3 +1137,44 @@ it('the skip buttons show busy through the 800 ms latch, and a second click insi
   await flush(50);
   expect(writes.filter((w) => w.cmd === 'wall2_sonos_skip')).toHaveLength(2);
 });
+
+async function lineInRow(over: Partial<SonosSummary['speakers'][number]>, mock?: () => unknown) {
+  const base = summary();
+  wire(() => summary({ speakers: [{ ...base.speakers[0]!, ...over }, base.speakers[1]!] }));
+  if (mock) mocks.set('open_volume_mixer', mock);
+  render(<Sound />);
+  await flush();
+  fireEvent.click(screen.getByText(/Speakers 2/).closest('button')!);
+  return screen.getByRole('dialog', { name: 'Speakers' }).querySelector('.sound-spk') as HTMLElement;
+}
+
+it('a paused line-in speaker shows its slider, the word Paused, no chip and the PC volume', async () => {
+  const row = await lineInRow({ state: 'paused' });
+  expect(within(row).getByRole('slider')).toBeTruthy();
+  expect(within(row).getByText('Paused')).toBeTruthy();
+  expect(row.querySelector('.sound-input')).toBeNull();
+  expect(within(row).getByText('PC volume')).toBeTruthy();
+});
+
+it('an online line-in speaker with no volume reading says so and still offers the PC volume', async () => {
+  const row = await lineInRow({ volume: null });
+  expect(within(row).queryByRole('slider')).toBeNull();
+  expect(within(row).getByText('No volume reading')).toBeTruthy();
+  expect(within(row).getByText('PC volume')).toBeTruthy();
+});
+
+it('a playing line-in row shows no Playing text; the chip carries it as its title', async () => {
+  const row = await lineInRow({});
+  expect(within(row).queryByText('Playing')).toBeNull();
+  const chip = row.querySelector('.sound-input') as HTMLElement;
+  expect(chip.textContent).toBe('PC audio');
+  expect(chip.parentElement!.getAttribute('title')).toBe('Playing');
+});
+
+it('when the mixer will not open the button stays, says Try again, and the slider stays', async () => {
+  const row = await lineInRow({}, () => Promise.reject(new Error('no')));
+  fireEvent.click(within(row).getByText('PC volume'));
+  await flush();
+  expect(within(row).getByText('Try again')).toBeTruthy();
+  expect(within(row).getByRole('slider')).toBeTruthy();
+});

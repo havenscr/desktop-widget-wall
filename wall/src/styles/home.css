@@ -1053,6 +1053,10 @@
 .sound-spk.pc .sound-slider input[type='range'] {
   min-width: 80px;
 }
+/* PC volume and Try again share one width, so a failed open never moves the slider. */
+.sound-spk.pc .sound-btn.small {
+  min-width: 116px;
+}
 .sound-sleep-opts {
   display: flex;
   gap: 10px;

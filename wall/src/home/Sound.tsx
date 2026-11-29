@@ -1008,7 +1008,7 @@ function SpeakerRow({
       <b className="sound-spk-name" {...tip(sp.name)}>
         {sp.name}
       </b>
-      {/* A playing line-in speaker shows its chip in the state column, so every row keeps the same columns. */}
+      {/* Any other input shows its word as a chip after the state. A playing line-in speaker shows its chip in the state column, so every row keeps the same columns. */}
       {pcPlaying ? (
         <span className={`sound-spk-state ${sp.state}`} title={speakerState(sp)}>
           <u className="sound-input">{input}</u>
@@ -1016,7 +1016,7 @@ function SpeakerRow({
       ) : (
         <span className={`sound-spk-state ${sp.state}`}>{speakerState(sp)}</span>
       )}
-      {input && !pcPlaying && sp.input !== 'lineIn' && <u className="sound-input">{input}</u>}
+      {input && sp.input !== 'lineIn' && <u className="sound-input">{input}</u>}
       {sp.online && typeof sp.volume === 'number' ? (
         <VolumeSlider value={sp.volume} sync={sync} label="" title={`${sp.name} volume`} disabled={disabled} onCommit={onCommit} />
       ) : (
@@ -1029,7 +1029,7 @@ function SpeakerRow({
           {...tip("The slider sets this speaker's volume. PC volume opens the Windows volume control, which sets how loud the PC sends sound to it")}
           {...once(() => void invoke('open_volume_mixer').catch(() => setFailed(true)))}
         >
-          {failed ? 'Could not open' : 'PC volume'}
+          {failed ? 'Try again' : 'PC volume'}
         </button>
       )}
     </div>
