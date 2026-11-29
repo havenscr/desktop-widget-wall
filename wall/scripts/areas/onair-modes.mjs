@@ -23,9 +23,28 @@ function measureOnAir2() {
   if (!root) return want ? ['on air v2: the new frame did not open'] : [];
   const r1 = (n) => Math.round(n * 10) / 10;
   const mode = root.getAttribute('data-mode');
+  // A comment row scrolled wholly out of the comments list is not on screen (the list scrolls).
+  // Only when the log really clips (overflow auto, scroll, hidden or clip); otherwise the rows are measured as they are.
+  const clips = (l) => ['auto', 'scroll', 'hidden', 'clip'].includes(getComputedStyle(l).overflowY);
+  const scrolledOut = (e) => {
+    const l = e.closest && e.closest('.oa2-cms[role="log"]');
+    if (!l || l === e || !clips(l)) return false;
+    const b = e.getBoundingClientRect();
+    const lb = l.getBoundingClientRect();
+    return b.bottom <= lb.top + 0.5 || b.top >= lb.bottom - 0.5;
+  };
+  // A box as drawn: inside the comments list it is clipped to the list (the list scrolls).
+  const drawn = (e) => {
+    const b = e.getBoundingClientRect();
+    const l = e.closest && e.closest('.oa2-cms[role="log"]');
+    if (!l || l === e || !clips(l)) return b;
+    const lb = l.getBoundingClientRect();
+    return { left: b.left, right: b.right, top: Math.max(b.top, lb.top), bottom: Math.min(b.bottom, lb.bottom) };
+  };
   const visible = (e) => {
     const b = e.getBoundingClientRect();
     if (b.width === 0 && b.height === 0) return false;
+    if (scrolledOut(e)) return false;
     const cs = getComputedStyle(e);
     return cs.display !== 'none' && cs.visibility !== 'hidden';
   };
@@ -62,7 +81,7 @@ function measureOnAir2() {
   // Nothing of the new frame above wall y 20 or below y 510.
   for (const c of root.querySelectorAll('*')) {
     if (!visible(c)) continue;
-    const b = c.getBoundingClientRect();
+    const b = drawn(c);
     if (b.top < 19.5 || b.bottom > 510.5) {
       fails.push('on air v2: ' + (String(c.className).split(' ')[0] || c.tagName) + ' is at y ' + r1(b.top) + ' to ' + r1(b.bottom) + ', outside the band y 20 to 510');
       break;
@@ -96,6 +115,17 @@ function measureOnAir2() {
     if (wb.height > 55) fails.push('on air v2: the reason is ' + r1(wb.height) + ' px tall (three lines are 54)');
     if (why.scrollWidth > why.clientWidth + 1 || why.scrollHeight > why.clientHeight + 1) fails.push('on air v2: the reason is cut');
     if (wb.left < mb.left - 0.5 || wb.right > mb.right + 0.5 || wb.top < mb.top - 0.5 || wb.bottom > mb.bottom + 0.5) fails.push('on air v2: the reason is outside the modes row');
+  }
+  // The status line under a timer is never cut: it wraps to at most two lines and stays inside its timer card.
+  for (const sub of root.querySelectorAll('.oa2-timer .oa2-sub')) {
+    if (!visible(sub)) continue;
+    const card = sub.closest('.oa2-take, .oa2-talk, .oa2-showtimer, .oa2-idletimer');
+    const sb = sub.getBoundingClientRect();
+    const lines = Math.round(sb.height / 22);
+    const txt = (sub.textContent || '').slice(0, 60);
+    if (card && sb.bottom > card.getBoundingClientRect().bottom + 0.5) fails.push('on air v2: the status line is cut: it runs below its timer card: ' + txt);
+    else if (lines > 2) fails.push('on air v2: the status line is cut: ' + lines + ' lines: ' + txt);
+    else if (sub.scrollHeight > sub.clientHeight + 1 || sub.scrollWidth > sub.clientWidth + 1) fails.push('on air v2: the status line is cut: ' + txt);
   }
   // The studio keys result line (the brief) is never cut: no ellipsis, no clipped text, at most two lines, inside the heading row,
   // the heading row clear of the keys, and the grown box clear of the stage box under it (wall y 230).
@@ -225,6 +255,7 @@ export default {
     breaks: {
       'onair2-why': { css: '.oa2-why { white-space: nowrap !important; overflow: hidden !important; }', query: '&whylong=1', expect: /^ *FAIL on air v2: the reason is cut/m, appliesTo: isNamed('Recording running') },
       'onair2-brief': { css: '.oa2-brief { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL on air v2: the result line is cut/m, appliesTo: isNamed('Live, a 59 character library key in the result line') },
+      'onair2-sub': { css: '.oa2-timer .oa2-sub { font: 400 30px/44px var(--body) !important; }', expect: /^ *FAIL on air v2: the status line is cut/m, appliesTo: isNamed('Recording running') },
       'onair2-keys': { css: '.oa2 .key-tile { height: 30px !important; min-height: 0 !important; }', expect: /^ *FAIL on air v2: key tile ".*" is \d+ x \d+ px/m, appliesTo: isNamed('Recording running') },
       'onair2-box': { css: '.oa2-outline { width: 1100px !important; }', expect: /^ *FAIL on air v2: \.oa2-outline is at/m, appliesTo: isNamed('Recording running') },
       'onair2-empty': { css: '.oa2-empty-prompter::after { content: "x"; }', expect: /^ *FAIL on air v2: the empty prompter box draws/m, appliesTo: isNamed('Presenting matched') },

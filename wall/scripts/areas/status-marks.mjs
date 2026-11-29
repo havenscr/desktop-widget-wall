@@ -199,6 +199,10 @@ const measureMarks = () => {
         if (a.w > 0 && a.h > 0 && a.t + a.h > t.t + 0.5 && !(a.l >= t.l + t.w || a.l + a.w <= t.l)) fails.push('status marks: Tomorrow' + (grown ? ' (two lines)' : '') + ' at ' + where(t) + ' overlaps the element above it at ' + where(a));
       }
       if (meet(L, t)) fails.push('status marks: the row at ' + where(L) + ' overlaps Tomorrow at ' + where(t));
+      for (const w of document.querySelectorAll('.watt-sheep, .watt-hit-part')) {
+        const wr = R(w);
+        if (wr.w > 0 && wr.h > 0 && meet(wr, t)) { fails.push('status marks: Watt (' + (w.className || 'part') + ') at ' + where(wr) + ' overlaps Tomorrow at ' + where(t)); break; }
+      }
     }
     const centre = document.querySelector('.u-centre');
     const centreLeft = centre ? R(centre).l : 624;
@@ -244,6 +248,8 @@ const V = {
 const variant = (name, query, mode, checks = ['.u-line', '.u-cap', '.u-tomorrow']) => ({ name, q: `?${query}&smcheck=${mode}`, checks });
 const variants = [
   variant(V.calm, CALM, 'calm'),
+  variant('Status marks, calm, Watt at x 200', CALM + '&wattspot=200', 'calm'),
+  variant('Status marks, calm, Watt at x 450', CALM + '&wattspot=450', 'calm'),
   variant(V.need, NEED, 'need'),
   variant(V.busy, BUSY, 'busy'),
   variant(V.stale, STALE, 'stale'),
