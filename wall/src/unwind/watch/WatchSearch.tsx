@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { IconLayoutGrid, IconList, IconPlaylistAdd } from '@tabler/icons-react';
+import { IconLayoutGrid, IconList, IconBrandYoutube, IconCheck, IconPlayerPlayFilled, IconPlaylistAdd, IconPlus } from '@tabler/icons-react';
 import type { YtVideo } from '../../music/youtube';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
@@ -8,7 +8,10 @@ import { validVideoId } from '../ytmusic/queue';
 import { useYoutubeStatus } from '../ytmusic/status';
 import { YtEmpty, YtState, YtThumb, ownVideo } from '../ytmusic/YtParts';
 import { YtSortButton } from '../ytmusic/YtSort';
+import { openInBrowser } from './openInBrowser';
+import { libraryHandlers } from './libraryOpen';
 import { AddMenu } from './AddToPlaylist';
+import { isSaved, pinSearched, toggleSaved } from './searchPin';
 import { closeWatchSearch, resetWatchSearch, pickView, pickWatchSort, runWatchSearch, useWatchSearch, type SearchView } from './searchStore';
 import { useWatchStore } from './store';
 
@@ -65,13 +68,14 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
   }, [menu]);
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.w-pop')) {
+    if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.w-pop, .u-lib-menu')) {
       e.preventDefault();
       e.stopPropagation();
       closeWatchSearch();
     }
   };
   const menuVideo = menu ? ordered.find((v) => v.id === menu.id) : undefined;
+  const withViews = (v: YtVideo) => ({ ...ownVideo(v), views: v.views });
 
   const cell = (v: YtVideo, i: number) => {
     const bad = v.playable === 'yes' && !validVideoId(v.id);
@@ -103,8 +107,37 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
           <span className="ws-len">{len}</span>
         </>
       );
+    // The row's right-click menu (also the ContextMenu key and Shift+F10): its actions, then Pin to the left, which saves the video too.
+    const rowMenu = plays
+      ? libraryHandlers({
+          entry: { kind: 'video', id: v.id, name: v.title },
+          name: v.title,
+          pin: (at) => pinSearched(at, withViews(v)),
+          actions: () => [
+            { id: 'play', label: 'Play', icon: <IconPlayerPlayFilled size={20} aria-hidden="true" />, run: () => useWatchStore.getState().playPinned({ kind: 'video', id: v.id }, v.title) },
+            {
+              id: 'save',
+              label: 'Save to Watch list',
+              icon: isSaved(v.id) ? <IconCheck size={20} aria-hidden="true" /> : <IconBrandYoutube size={20} aria-hidden="true" />,
+              run: () => void toggleSaved(withViews(v)),
+            },
+            {
+              id: 'add',
+              label: 'Add to a playlist',
+              icon: <IconPlaylistAdd size={20} aria-hidden="true" />,
+              chevron: true,
+              restore: false,
+              run: () => {
+                const anchor = scroller.current?.querySelector<HTMLElement>(`[data-i="${i}"] .ws-add`);
+                if (anchor) setMenu({ id: v.id, anchor });
+              },
+            },
+            { id: 'open', label: 'Open on YouTube', icon: <IconBrandYoutube size={20} aria-hidden="true" />, run: () => void openInBrowser({ kind: 'video', id: v.id }) },
+          ],
+        })
+      : null;
     return (
-      <li key={`${v.id}-${i}`} className={`ws-item${on ? ' on' : ''}${plays ? '' : ' off'}`}>
+      <li key={`${v.id}-${i}`} data-i={i} className={`ws-item${on ? ' on' : ''}${plays ? '' : ' off'}`}>
         {plays ? (
           <button
             type="button"
@@ -114,6 +147,8 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
             aria-label={`Play ${v.title}`}
             {...tip(wait ? 'Video waits until the call ends' : PLAY_TIP)}
             onClick={() => useWatchStore.getState().playPinned({ kind: 'video', id: v.id }, v.title)}
+            onContextMenu={rowMenu?.onContextMenu}
+            onKeyDown={rowMenu ? (e) => void rowMenu.onMenuKey(e) : undefined}
           >
             {body}
           </button>
@@ -126,16 +161,16 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
           <button
             type="button"
             className="ws-add"
-            aria-label={`Add ${v.title} to a playlist`}
+            aria-label={`Save or pin ${v.title}`}
             aria-haspopup="menu"
             aria-expanded={menu?.id === v.id}
-            {...tip('Add to a playlist')}
+            {...tip('Save or pin')}
             onClick={(e) => {
               const anchor = e.currentTarget;
               setMenu((m) => (m?.id === v.id ? null : { id: v.id, anchor }));
             }}
           >
-            <IconPlaylistAdd size={20} aria-hidden="true" />
+            <IconPlus size={20} aria-hidden="true" />
           </button>
         ) : null}
       </li>
@@ -170,7 +205,7 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
       <div ref={scroller} className={`ws-scroll${more ? ' more' : ''}`} tabIndex={0} role="region" aria-label="Search results" onScroll={check}>
         {body}
       </div>
-      {menu && menuVideo && host ? <AddMenu video={ownVideo(menuVideo)} anchor={menu.anchor} host={host} limit={scroller.current} maxRows={4} onClose={() => setMenu(null)} /> : null}
+      {menu && menuVideo && host ? <AddMenu video={withViews(menuVideo)} anchor={menu.anchor} host={host} limit={scroller.current} maxRows={4} pinTiles onClose={() => setMenu(null)} /> : null}
       <div className="ws-foot">
         <span style={{ visibility: ready && more ? 'visible' : 'hidden' }}>Scroll for more</span>
         <span>{leftToday(left)}</span>

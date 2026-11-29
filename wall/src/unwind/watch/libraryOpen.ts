@@ -6,6 +6,7 @@ export interface LibrarySource {
   entry: OpenLibraryMenu['entry'];
   name: string;
   actions: () => MenuAction[];
+  pin?: OpenLibraryMenu['pin'];
 }
 
 /**
@@ -16,13 +17,13 @@ export function libraryHandlers(source: LibrarySource) {
   return {
     onContextMenu: (e: MouseEvent<HTMLElement>) => {
       e.preventDefault();
-      openLibraryMenu({ entry: source.entry, name: source.name, actions: source.actions(), at: { x: e.clientX, y: e.clientY }, source: e.currentTarget, byKeyboard: false });
+      openLibraryMenu({ entry: source.entry, name: source.name, actions: source.actions(), pin: source.pin, at: { x: e.clientX, y: e.clientY }, source: e.currentTarget, byKeyboard: false });
     },
     /** True when the key opened the menu. */
     onMenuKey: (e: KeyboardEvent<HTMLElement>): boolean => {
       if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return false;
       e.preventDefault();
-      openLibraryMenu({ entry: source.entry, name: source.name, actions: source.actions(), at: e.currentTarget.getBoundingClientRect(), source: e.currentTarget, byKeyboard: true });
+      openLibraryMenu({ entry: source.entry, name: source.name, actions: source.actions(), pin: source.pin, at: e.currentTarget.getBoundingClientRect(), source: e.currentTarget, byKeyboard: true });
       return true;
     },
   };

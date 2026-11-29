@@ -32,7 +32,13 @@ function PlaceChooser({ menu }: { menu: OpenLibraryMenu }) {
               setNote(`Already pinned in Pin ${at + 1}`);
               return;
             }
-            if (pin) usePins.getState().pinLibrary(i, pin);
+            if (menu.pin) {
+              const error = menu.pin(i);
+              if (error) {
+                setNote(error);
+                return;
+              }
+            } else if (pin) usePins.getState().pinLibrary(i, pin);
             closeLibraryMenu(true);
           }}
         >
