@@ -1001,27 +1001,36 @@ function SpeakerRow({
   onCommit: (level: number, undo: () => void) => void;
 }) {
   const input = inputWord(sp);
+  const pcPlaying = sp.input === 'lineIn' && sp.state === 'playing';
   const [failed, setFailed] = useState(false);
   return (
-    <div className={sp.online ? 'sound-spk' : 'sound-spk off'}>
+    <div className={`sound-spk${sp.online ? '' : ' off'}${sp.input === 'lineIn' ? ' pc' : ''}`}>
       <b className="sound-spk-name" {...tip(sp.name)}>
         {sp.name}
       </b>
-      <span className={`sound-spk-state ${sp.state}`}>{speakerState(sp)}</span>
-      {input && <u className="sound-input">{input}</u>}
-      {sp.input === 'lineIn' ? (
-        <button
-          type="button"
-          className="sound-btn small"
-          {...tip("This speaker plays the PC's own sound, so the PC volume is the real control. Opens the Windows volume control")}
-          {...once(() => void invoke('open_volume_mixer').catch(() => setFailed(true)))}
-        >
-          {failed ? 'Could not open' : 'PC volume'}
-        </button>
-      ) : sp.online && typeof sp.volume === 'number' ? (
+      {/* Any other input shows its word as a chip after the state. A playing line-in speaker shows its chip in the state column, so every row keeps the same columns. */}
+      {pcPlaying ? (
+        <span className={`sound-spk-state ${sp.state}`} title={speakerState(sp)}>
+          <u className="sound-input">{input}</u>
+        </span>
+      ) : (
+        <span className={`sound-spk-state ${sp.state}`}>{speakerState(sp)}</span>
+      )}
+      {input && sp.input !== 'lineIn' && <u className="sound-input">{input}</u>}
+      {sp.online && typeof sp.volume === 'number' ? (
         <VolumeSlider value={sp.volume} sync={sync} label="" title={`${sp.name} volume`} disabled={disabled} onCommit={onCommit} />
       ) : (
         <span className="xs">{sp.online ? 'No volume reading' : 'Not reachable'}</span>
+      )}
+      {sp.input === 'lineIn' && (
+        <button
+          type="button"
+          className="sound-btn small"
+          {...tip("The slider sets this speaker's volume. PC volume opens the Windows volume control, which sets how loud the PC sends sound to it")}
+          {...once(() => void invoke('open_volume_mixer').catch(() => setFailed(true)))}
+        >
+          {failed ? 'Try again' : 'PC volume'}
+        </button>
       )}
     </div>
   );

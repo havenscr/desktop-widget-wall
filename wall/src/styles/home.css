@@ -1041,7 +1041,21 @@
   flex: 1;
 }
 .sound-spk .sound-btn.small {
+  flex: none;
   margin-left: auto;
+  white-space: nowrap;
+}
+.sound-spk .sound-slider + .sound-btn.small,
+.sound-spk .xs + .sound-btn.small {
+  margin-left: 0;
+}
+/* The line-in row keeps the shared columns; its slider is shorter so the PC volume button fits after the value. */
+.sound-spk.pc .sound-slider input[type='range'] {
+  min-width: 80px;
+}
+/* PC volume and Try again share one width, so a failed open never moves the slider. */
+.sound-spk.pc .sound-btn.small {
+  min-width: 116px;
 }
 .sound-sleep-opts {
   display: flex;

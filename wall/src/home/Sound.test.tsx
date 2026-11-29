@@ -528,6 +528,13 @@ it('Speakers lists every speaker; line-in says PC audio and offers the PC volume
   expect(within(rows[0] as HTMLElement).getByText('PC audio')).toBeTruthy();
   fireEvent.click(within(rows[0] as HTMLElement).getByText('PC volume'));
   expect(writes).toEqual([{ cmd: 'open_volume_mixer', args: undefined }]);
+  writes = [];
+  const studio = within(rows[0] as HTMLElement).getByRole('slider') as HTMLInputElement;
+  expect(studio.value).toBe('100');
+  fireEvent.change(studio, { target: { value: '30' } });
+  fireEvent.pointerUp(studio);
+  await flush();
+  expect(writes).toEqual([{ cmd: 'wall2_sonos_volume', args: { target: { kind: 'speaker', id: 'Studio' }, level: 30 } }]);
   expect(within(rows[3] as HTMLElement).getByText('Offline')).toBeTruthy();
   writes = [];
   const den = within(rows[1] as HTMLElement).getByRole('slider') as HTMLInputElement;
@@ -535,6 +542,20 @@ it('Speakers lists every speaker; line-in says PC audio and offers the PC volume
   fireEvent.pointerUp(den);
   await flush();
   expect(writes).toEqual([{ cmd: 'wall2_sonos_volume', args: { target: { kind: 'speaker', id: 'Den' }, level: 20 } }]);
+});
+
+it('an offline line-in speaker shows the fallback text and still offers the PC volume', async () => {
+  const base = summary();
+  wire(() => summary({ speakers: [{ ...base.speakers[0]!, state: 'offline', online: false, volume: null }, base.speakers[1]!] }));
+  render(<Sound />);
+  await flush();
+  fireEvent.click(screen.getByText(/Speakers 2/).closest('button')!);
+  const row = screen.getByRole('dialog', { name: 'Speakers' }).querySelector('.sound-spk') as HTMLElement;
+  expect(within(row).queryByRole('slider')).toBeNull();
+  expect(within(row).getByText('Not reachable')).toBeTruthy();
+  expect(within(row).getByText('Offline')).toBeTruthy();
+  expect(within(row).queryByText('PC audio')).toBeNull();
+  expect(within(row).getByText('PC volume')).toBeTruthy();
 });
 
 it('Sonos Off pauses everything and clears the started mark; with nothing playing, Play names the suggestion', async () => {
@@ -1115,4 +1136,45 @@ it('the skip buttons show busy through the 800 ms latch, and a second click insi
   fireEvent.click(next());
   await flush(50);
   expect(writes.filter((w) => w.cmd === 'wall2_sonos_skip')).toHaveLength(2);
+});
+
+async function lineInRow(over: Partial<SonosSummary['speakers'][number]>, mock?: () => unknown) {
+  const base = summary();
+  wire(() => summary({ speakers: [{ ...base.speakers[0]!, ...over }, base.speakers[1]!] }));
+  if (mock) mocks.set('open_volume_mixer', mock);
+  render(<Sound />);
+  await flush();
+  fireEvent.click(screen.getByText(/Speakers 2/).closest('button')!);
+  return screen.getByRole('dialog', { name: 'Speakers' }).querySelector('.sound-spk') as HTMLElement;
+}
+
+it('a paused line-in speaker shows its slider, the word Paused, no chip and the PC volume', async () => {
+  const row = await lineInRow({ state: 'paused' });
+  expect(within(row).getByRole('slider')).toBeTruthy();
+  expect(within(row).getByText('Paused')).toBeTruthy();
+  expect(row.querySelector('.sound-input')).toBeNull();
+  expect(within(row).getByText('PC volume')).toBeTruthy();
+});
+
+it('an online line-in speaker with no volume reading says so and still offers the PC volume', async () => {
+  const row = await lineInRow({ volume: null });
+  expect(within(row).queryByRole('slider')).toBeNull();
+  expect(within(row).getByText('No volume reading')).toBeTruthy();
+  expect(within(row).getByText('PC volume')).toBeTruthy();
+});
+
+it('a playing line-in row shows no Playing text; the chip carries it as its title', async () => {
+  const row = await lineInRow({});
+  expect(within(row).queryByText('Playing')).toBeNull();
+  const chip = row.querySelector('.sound-input') as HTMLElement;
+  expect(chip.textContent).toBe('PC audio');
+  expect(chip.parentElement!.getAttribute('title')).toBe('Playing');
+});
+
+it('when the mixer will not open the button stays, says Try again, and the slider stays', async () => {
+  const row = await lineInRow({}, () => Promise.reject(new Error('no')));
+  fireEvent.click(within(row).getByText('PC volume'));
+  await flush();
+  expect(within(row).getByText('Try again')).toBeTruthy();
+  expect(within(row).getByRole('slider')).toBeTruthy();
 });
