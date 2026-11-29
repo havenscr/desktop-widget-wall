@@ -31,6 +31,14 @@ function measureOnAir2() {
     const lb = l.getBoundingClientRect();
     return b.bottom <= lb.top + 0.5 || b.top >= lb.bottom - 0.5;
   };
+  // A box as drawn: inside the comments list it is clipped to the list (the list scrolls).
+  const drawn = (e) => {
+    const b = e.getBoundingClientRect();
+    const l = e.closest && e.closest('.oa2-cms[role="log"]');
+    if (!l || l === e) return b;
+    const lb = l.getBoundingClientRect();
+    return { left: b.left, right: b.right, top: Math.max(b.top, lb.top), bottom: Math.min(b.bottom, lb.bottom) };
+  };
   const visible = (e) => {
     const b = e.getBoundingClientRect();
     if (b.width === 0 && b.height === 0) return false;
@@ -71,7 +79,7 @@ function measureOnAir2() {
   // Nothing of the new frame above wall y 20 or below y 510.
   for (const c of root.querySelectorAll('*')) {
     if (!visible(c)) continue;
-    const b = c.getBoundingClientRect();
+    const b = drawn(c);
     if (b.top < 19.5 || b.bottom > 510.5) {
       fails.push('on air v2: ' + (String(c.className).split(' ')[0] || c.tagName) + ' is at y ' + r1(b.top) + ' to ' + r1(b.bottom) + ', outside the band y 20 to 510');
       break;
