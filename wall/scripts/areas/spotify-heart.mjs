@@ -107,7 +107,8 @@ export default {
         size('Previous', m.previous, 36, 36);
         size('Play or Pause', m.play, 44, 44);
         size('Next', m.next, 36, 36);
-        if (!m.title || !near(m.title.w, 180)) fails.push(`heart: the song title box is ${m.title ? Math.round(m.title.w) : 0} px wide (180)`);
+        // The title takes free room from 180 up to its 320 cap, so the time bar keeps its own space.
+        if (!m.title || m.title.w < 179 || m.title.w > 321) fails.push(`heart: the song title box is ${m.title ? Math.round(m.title.w) : 0} px wide (180 to 320)`);
         if (!m.seek || !near(m.seek.h, 6)) fails.push(`heart: the time bar is ${m.seek ? Math.round(m.seek.h) : 0} px tall (6)`);
         if (variant.name === NO_HEART) {
           if (m.heart) fails.push('heart: a song without an id still has a heart');
@@ -147,7 +148,7 @@ export default {
       'heart-out': { css: '.sp-heart-wrap { margin-right: -30px !important; }', expect: /^ *FAIL heart: the heart sticks out of the player row/m, appliesTo: (v) => v.name === SAVED },
       'heart-line': { css: '.sp-heart-wrap { transform: translateY(-14px) !important; }', expect: /^ *FAIL heart: the heart is not on the line of the play button/m, appliesTo: (v) => v.name === SAVED },
       'heart-cover': { css: '.sp-pl-cover { width: 40px !important; height: 40px !important; }', expect: /^ *FAIL heart: the cover is \d+ by \d+ px \(48 by 48\)/m, appliesTo: (v) => v.name === SAVED },
-      'heart-title': { css: '.sp-pl-title { flex: 0 0 150px !important; }', expect: /^ *FAIL heart: the song title box is \d+ px wide \(180\)/m, appliesTo: (v) => v.name === SAVED },
+      'heart-title': { css: '.sp-pl-title { flex: 0 0 150px !important; }', expect: /^ *FAIL heart: the song title box is \d+ px wide \(180 to 320\)/m, appliesTo: (v) => v.name === SAVED },
       'heart-play': { css: '.sp-pl-btn.big { width: 36px !important; height: 36px !important; }', expect: /^ *FAIL heart: Play or Pause is \d+ by \d+ px \(44 by 44\)/m, appliesTo: (v) => v.name === SAVED },
       'heart-note-out': { css: '.sp-heart-ask { right: -420px !important; }', expect: /^ *FAIL heart: the note leaves the card/m, appliesTo: (v) => v.name === NOTE },
       'heart-note-text': { css: '.sp-heart-ask p { font-size: 13px !important; }', expect: /^ *FAIL heart: text under 16 px in the note/m, appliesTo: (v) => v.name === NOTE },
