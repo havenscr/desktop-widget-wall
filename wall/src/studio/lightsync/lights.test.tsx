@@ -519,6 +519,73 @@ it('Auto level holds through silence: music after 30 s of quiet never starts lou
   expect(peakOf(true)).toBeLessThanOrEqual(peakOf(false) + 0.05);
 });
 
+it('Auto level decays while music plays: after a loud section a quieter one regains its gain within 20 s', () => {
+  const st = { autoLevel: AUTO_TARGET };
+  for (let i = 0; i < 1820; i++) autoGain(st, 0.9, 33);
+  const loudGain = autoGain(st, 0.9, 33);
+  const quiet = 0.25;
+  const steady = AUTO_TARGET / quiet;
+  let gain = loudGain;
+  for (let i = 0; i < 606; i++) gain = autoGain(st, quiet, 33);
+  expect(loudGain).toBeLessThan(0.7);
+  expect(gain).toBeGreaterThan(steady * 0.9);
+});
+
+it('Auto level settles a steady source at its own level, with no decay bias', () => {
+  const run = () => {
+    const st = { autoLevel: AUTO_TARGET };
+    let g = 1;
+    for (let i = 0; i < 3640; i++) g = autoGain(st, 0.8, 33);
+    return g;
+  };
+  // The no-decay reference is the exact target over the level the source holds.
+  expect(Math.abs(run() - AUTO_TARGET / 0.8) / (AUTO_TARGET / 0.8)).toBeLessThan(0.005);
+});
+
+it('Auto level barely moves on short dips or between beats: the gain stays within 5% of steady, both ways', () => {
+  const st = { autoLevel: AUTO_TARGET };
+  for (let i = 0; i < 3640; i++) autoGain(st, 0.8, 33);
+  const steady = autoGain(st, 0.8, 33);
+  // 0.5 s dips to 0.5 every 2 s for 60 s: measure the highest and the lowest gain.
+  let lowest = steady;
+  let highest = steady;
+  for (let i = 0; i < 1818; i++) {
+    const g = autoGain(st, i % 61 < 15 ? 0.5 : 0.8, 33);
+    lowest = Math.min(lowest, g);
+    highest = Math.max(highest, g);
+  }
+  expect(lowest / steady).toBeGreaterThan(0.95);
+  expect(highest / steady).toBeLessThan(1.05);
+});
+
+it('Auto level decay is not fed by dips: deep 0.5 s dips lift the gain no more than the release alone does', () => {
+  const st = { autoLevel: AUTO_TARGET };
+  for (let i = 0; i < 3640; i++) autoGain(st, 0.8, 33);
+  const steady = autoGain(st, 0.8, 33);
+  let highest = steady;
+  for (let i = 0; i < 1818; i++) highest = Math.max(highest, autoGain(st, i % 61 < 15 ? 0.2 : 0.8, 33));
+  // The 8 s release alone gives 1.0874 here; the decay adds nothing because no dip lasts 3 s.
+  expect(highest / steady).toBeLessThan(1.09);
+});
+
+it('Auto level decay waits 3 s: a source that drops and stays low releases first, then decays', () => {
+  const st: { autoLevel: number; belowMs?: number } = { autoLevel: AUTO_TARGET };
+  for (let i = 0; i < 1820; i++) autoGain(st, 0.9, 33);
+  for (let i = 0; i < 60; i++) autoGain(st, 0.3, 33);
+  expect(st.belowMs).toBeLessThan(3000);
+  expect(st.autoLevel).toBeGreaterThan(0.7);
+});
+
+it('Auto level freezes in silence: the running level does not decay and the gain stays', () => {
+  const st = { autoLevel: AUTO_TARGET };
+  for (let i = 0; i < 1820; i++) autoGain(st, 0.9, 33);
+  const held = st.autoLevel;
+  const gain = autoGain(st, 0, 33);
+  for (let i = 0; i < 3000; i++) autoGain(st, 0.01, 33);
+  expect(st.autoLevel).toBe(held);
+  expect(autoGain(st, 0, 33)).toBe(gain);
+});
+
 it('Auto level does not boost steady low noise past the level where sound starts to count', () => {
   const st = { autoLevel: AUTO_TARGET };
   let gain = 1;

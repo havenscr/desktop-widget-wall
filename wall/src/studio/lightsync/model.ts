@@ -132,7 +132,7 @@ export interface LightsUi {
   preset: IntensityId;
   /** The presets you saved over the built-in ones. */
   saved: Partial<Record<IntensityId, PresetValues>>;
-  /** Auto level: the engine divides the input by a slow running level (2 s up, 8 s down, gain 0.5 to 3) before Sensitivity. Sent as `autoLevel`. */
+  /** Auto level: the engine divides the input by a slow running level (2 s up, 8 s down, a 30 s decay while music plays, held in silence, gain 0.5 to 3) before Sensitivity. Sent as `autoLevel`. */
   autoLevel: boolean;
 }
 
