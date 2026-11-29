@@ -994,6 +994,8 @@ try {
     const out = (r, c) => ({ l: c.left - r.left, r: r.right - c.right, t: c.top - r.top, b: r.bottom - c.bottom });
     const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
     const res = sels.map((sel) => ({ sel, items: [...document.querySelectorAll(sel)].map((e) => {
+      // A speaker row in the scrolling Speakers pop-out is measured where a user sees it: scrolled into its list first.
+      if (e.matches('.sound-spk')) e.scrollIntoView({ block: 'nearest' });
       const box = e.getBoundingClientRect();
       // The Zen controls column holds its hint. Dream covers the whole stage (its text also drifts up to 15 px each way), so it is held by itself, not the band.
       const holder = e.closest('.dream') || e.closest('.zen-bl') || e.parentElement.closest('.centre') || band || document.documentElement;
