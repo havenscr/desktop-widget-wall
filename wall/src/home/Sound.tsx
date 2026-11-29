@@ -1012,7 +1012,9 @@ function SpeakerRow({
   return (
     <div className={`sound-spk${sp.online ? '' : ' off'}`}>
       <span className="sound-spk-id">
-        <b className="sound-spk-name">{sp.name}</b>
+        <b className="sound-spk-name" {...(sp.name.length > 32 ? tip(sp.name) : {})}>
+          {sp.name}
+        </b>
         <span className={`sound-spk-state ${sp.state}`}>
           {fromInput && <InputIcon size={18} stroke={2} aria-hidden="true" />}
           {fromInput ? `Playing from ${sp.input === 'tv' ? 'TV' : 'PC'}` : speakerState(sp)}
@@ -1030,7 +1032,11 @@ function SpeakerRow({
             className="sound-btn sound-spk-mixer"
             aria-label={failed ? MIXER_FAILED : 'PC volume'}
             {...tip(failed ? MIXER_FAILED : MIXER_TIP)}
-            {...once(() => void invoke('open_volume_mixer').catch(() => setFailed(true)))}
+            {...once(() =>
+              void invoke('open_volume_mixer')
+                .then(() => setFailed(false))
+                .catch(() => setFailed(true)),
+            )}
           >
             <IconAdjustmentsHorizontal size={22} stroke={2} aria-hidden="true" />
           </button>

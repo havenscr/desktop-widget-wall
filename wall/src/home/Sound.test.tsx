@@ -1193,3 +1193,37 @@ it('when the mixer will not open the button stays, its label says so, and the sl
   expect(row.querySelectorAll('.sound-spk-act button')).toHaveLength(1);
   expect(within(row).getByRole('slider')).toBeTruthy();
 });
+
+it('after a failed open, a good open puts the label and tip back to PC volume', async () => {
+  let calls = 0;
+  const row = await lineInRow({}, () => (++calls === 1 ? Promise.reject(new Error('no')) : Promise.resolve()));
+  fireEvent.click(within(row).getByRole('button', { name: 'PC volume' }));
+  await flush();
+  const failedBtn = within(row).getByRole('button', { name: 'Could not open the volume mixer, try again' });
+  fireEvent.click(failedBtn);
+  await flush();
+  expect(within(row).getByRole('button', { name: 'PC volume' })).toBeTruthy();
+  expect(within(row).queryByRole('button', { name: 'Could not open the volume mixer, try again' })).toBeNull();
+});
+
+it('a 50 character speaker name is clipped with its tip, and the slider column keeps a real minimum', async () => {
+  const long = 'Extraordinarily Long Speaker Name For The Garage 1';
+  expect(long).toHaveLength(50);
+  const base = summary();
+  wire(() => summary({ speakers: [{ ...base.speakers[0]!, name: long }, base.speakers[1]!] }));
+  render(
+    <>
+      <Sound />
+      <HoverTipLayer />
+    </>,
+  );
+  await flush();
+  fireEvent.click(screen.getByText(/Speakers 2/).closest('button')!);
+  const rows = [...screen.getByRole('dialog', { name: 'Speakers' }).querySelectorAll('.sound-spk-name')];
+  expect(rows[0]!.textContent).toBe(long);
+  expect(await tipText(rows[0] as HTMLElement)).toBe(long);
+  const css = readFileSync('src/styles/home.css', 'utf8').replace(/\r\n/g, '\n');
+  expect(css).toMatch(/\.sound-spk-list \{[^}]*minmax\(200px, 1fr\)/);
+  expect(css).toMatch(/\.sound-spk-name \{[^}]*text-overflow: ellipsis/);
+  expect(css).toMatch(/\.sound-pop\.wide:has\(\.sound-spk-list\) \{[^}]*max-width: 1100px/);
+});
