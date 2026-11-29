@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { IconPlus, IconVolume, IconVolumeOff, IconZzz } from '@tabler/icons-react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { IconDeviceSpeaker, IconDeviceSpeakerOff, IconPlus, IconVolume, IconVolumeOff, IconZzz } from '@tabler/icons-react';
 import { playerName, procName, sourceKey } from '../music/players';
 import { useNowPlaying } from '../music/useNowPlaying';
 import { FitTitle } from '../ui/FitTitle';
@@ -7,6 +7,8 @@ import { quietFocus, tip } from '../ui/HoverTip';
 import { useVisible } from '../ui/useVisible';
 import { clampVolume, volumePercent } from './model';
 import { shownSource } from './ownSource';
+import { SAFE_VOLUME } from '../home/soundModel';
+import { SPEAKER_KEY_MS, useSpeakerVolume } from './useSpeakerVolume';
 import { useAppVolume } from './Volume';
 import type { WatchKind } from './watch/links';
 import { PinArtSquare } from './watch/PinArt';
@@ -237,10 +239,45 @@ function useSound() {
   const appLevel = volumePercent(app.value);
   if (!video && app.session && !SHARED_PROCESSES.has(procName(app.session.name)) && appLevel > 0) lastLevel.current = appLevel;
   const name = shownSource(playerName(source)) ?? 'the player';
+  const spk = useSpeakerVolume();
+
+  // The Sonos speaker that plays the PC takes the slider while it does; the video or app level stays where it was left.
+  if (spk) {
+    const kept = video ? `The video stays at ${volume}` : app.session && !SHARED_PROCESSES.has(procName(app.session.name)) ? `${name} stays at ${appLevel}` : null;
+    const line = `It plays the PC. ${kept ? `${kept}; ` : ''}PC volume on Home sets that`;
+    const tipFor = (head: string) => () => (
+      <div className="sp-tipline">
+        <b>{head}</b>
+        <span>{line}</span>
+      </div>
+    );
+    return {
+      speaker: true,
+      disabled: false,
+      off: spk.level === 0,
+      dim: false,
+      level: spk.level,
+      blank: false,
+      who: spk.name,
+      buttonTip: tipFor(spk.level === 0 ? `Sound back on ${spk.name}` : `Silence ${spk.name}`),
+      sliderTip: tipFor(`${spk.name} volume, ${spk.level}`),
+      toggle: spk.toggle,
+      set: spk.move,
+      grab: spk.grab,
+      commit: spk.commit,
+      settle: spk.settle,
+      confirm: spk.confirm,
+    };
+  }
 
   if (video) {
     const twitch = playing?.kind === 'twitch';
     return {
+      speaker: false,
+      confirm: null,
+      grab: undefined,
+      commit: undefined,
+      settle: undefined,
       disabled: twitch,
       off: muted && !twitch,
       dim: muted && !twitch,
@@ -256,6 +293,11 @@ function useSound() {
   const none = !app.session || SHARED_PROCESSES.has(procName(app.session.name));
   const back = lastLevel.current || 50;
   return {
+    speaker: false,
+    confirm: null,
+    grab: undefined,
+    commit: undefined,
+    settle: undefined,
     disabled: none,
     off: !none && appLevel === 0,
     dim: none,
@@ -269,22 +311,41 @@ function useSound() {
   };
 }
 
-function SoundRow() {
-  const s = useSound();
-  const Glyph = s.off ? IconVolumeOff : IconVolume;
+type Sound = ReturnType<typeof useSound>;
+
+function SoundRow({ s }: { s: Sound }) {
+  const Glyph = s.speaker ? (s.off ? IconDeviceSpeakerOff : IconDeviceSpeaker) : s.off ? IconVolumeOff : IconVolume;
   const style = { ['--at' as string]: `${s.disabled ? 0 : s.level}%` } as CSSProperties;
+  // A gesture (a drag or a run of arrow keys) belongs to the mode it began in (the video, an app or a speaker). If the
+  // mode changes under it, the rest of the gesture is ignored, so a level meant for one target never reaches another.
+  const mode = `${s.speaker ? 'speaker' : 'plain'}:${s.who}`;
+  const lock = useRef<string | null>(null);
+  const keyEnd = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(keyEnd.current), []);
+  const live = () => {
+    if (lock.current === null) lock.current = mode;
+    return lock.current === mode;
+  };
+  const finish = () => {
+    const ok = lock.current === null || lock.current === mode;
+    lock.current = null;
+    if (ok) s.commit?.();
+  };
   const onKeys = (e: KeyboardEvent<HTMLInputElement>) => {
     const step = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 5 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -5 : 0;
-    if (!step || s.disabled) return;
+    if (!step || s.disabled || !live()) return;
     e.preventDefault();
     s.set(Math.min(100, Math.max(0, s.level + step)));
+    s.settle?.();
+    clearTimeout(keyEnd.current);
+    keyEnd.current = setTimeout(() => (lock.current = null), SPEAKER_KEY_MS + 100);
   };
   return (
     <>
-      <button type="button" className="u-snd" aria-label={s.off ? `Unmute ${s.who}` : `Mute ${s.who}`} aria-pressed={s.off} aria-disabled={s.disabled || undefined} data-disabled={s.disabled ? '' : undefined} {...tip(s.buttonTip)} onClick={() => !s.disabled && s.toggle()}>
+      <button type="button" className="u-snd" data-speaker={s.speaker ? '' : undefined} aria-label={s.off ? `Unmute ${s.who}` : `Mute ${s.who}`} aria-pressed={s.off} aria-disabled={s.disabled || undefined} data-disabled={s.disabled ? '' : undefined} {...tip(s.buttonTip)} onClick={() => !s.disabled && s.toggle()}>
         <Glyph size={20} aria-hidden="true" />
       </button>
-      <span className="ln-track u-qvol" data-dim={s.dim ? '' : undefined} data-disabled={s.disabled ? '' : undefined} style={style} {...tip(s.sliderTip)}>
+      <span className="ln-track u-qvol" data-speaker={s.speaker ? '' : undefined} data-dim={s.dim ? '' : undefined} data-disabled={s.disabled ? '' : undefined} style={style} {...tip(s.sliderTip)}>
         <input
           type="range"
           min={0}
@@ -294,11 +355,18 @@ function SoundRow() {
           disabled={s.disabled}
           aria-label={`Volume of ${s.who}`}
           aria-valuetext={`${s.level} percent`}
-          onChange={(e) => s.set(Number(e.currentTarget.value))}
+          onChange={(e) => live() && s.set(Number(e.currentTarget.value))}
           onKeyDown={onKeys}
+          onPointerDown={() => {
+            if (live()) s.grab?.();
+          }}
+          onPointerUp={finish}
+          onPointerCancel={finish}
+          onLostPointerCapture={finish}
+          onBlur={finish}
         />
       </span>
-      <span className="u-qval" aria-hidden="true">
+      <span className="u-qval" data-speaker={s.speaker ? '' : undefined} data-loud={s.speaker && s.level > SAFE_VOLUME ? '' : undefined} aria-hidden="true">
         {s.blank ? '' : s.level}
       </span>
     </>
@@ -352,19 +420,47 @@ export function UnderClock() {
   const zone = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const rest = useRest(zone, menuOpen);
+  const sound = useSound();
+  const quick = useRef<HTMLDivElement | null>(null);
+  const yes = useRef<HTMLButtonElement | null>(null);
+  const askId = useId();
+  const asking = !!sound.confirm;
+  // The ask takes focus on its Yes button; when it closes, focus goes back to the slider.
+  useEffect(() => {
+    if (!asking) return;
+    yes.current?.focus();
+    return () => {
+      const a = document.activeElement;
+      if (!a || a === document.body) quick.current?.querySelector<HTMLInputElement>('.u-qvol input')?.focus();
+    };
+  }, [asking]);
   return (
     <>
       {/* The pointer zone: the date line down to the last row. It only measures; it takes no pointer. */}
       <div className="u-zone" ref={zone} aria-hidden="true" />
       <div
         className="u-quick"
+        ref={quick}
         data-rest={rest ? 'true' : undefined}
       >
         <Pins onMenu={setMenuOpen} />
         <div className="u-qsound">
-          <SoundRow />
+          <SoundRow s={sound} />
           <SleepChip />
         </div>
+        {sound.confirm && (
+          <div className="u-confirm" role="alertdialog" aria-label="Confirm" aria-describedby={askId}>
+            <span className="s" id={askId}>
+              {sound.confirm.text}
+            </span>
+            <button type="button" className="u-confirm-yes" ref={yes} onClick={sound.confirm.go}>
+              {sound.confirm.yes}
+            </button>
+            <button type="button" onClick={sound.confirm.cancel}>
+              Cancel
+            </button>
+          </div>
+        )}
       </div>
     </>
   );
