@@ -350,9 +350,9 @@ describe('beat detector', () => {
       const frames = hits(15, 12);
       let i = 0;
       for (; i < frames.length; i++) d.push(frames[i], t(i));
-      // A quiet stretch, then a 4 dB rise followed at once by a 9 dB one: the second merges into the first.
+      // A quiet stretch, then a 6 dB rise (a candidate: over the 5.5 dB bar) followed at once by a 9 dB one: the second merges into the first.
       for (let k = 0; k < 6; k++) d.push(frame(0), t(i++));
-      d.push(frame(4), t(i++));
+      d.push(frame(6), t(i++));
       const before = d.tempo();
       d.push(frame(9), t(i++));
       const after = d.tempo();
@@ -361,8 +361,9 @@ describe('beat detector', () => {
 
     it('wraps its candidate ring past 48 entries and keeps the true period', () => {
       const d = createBeatDetector();
-      // Every 9 frames (300 ms) a 6 dB rise and, 4 frames on, a 4 dB one: 53 candidates inside the 8 s horizon, more than the 48 slots.
-      for (let i = 0; i < 400; i++) d.push(frame(i % 9 === 0 ? 6 : i % 9 === 4 ? 4 : 0), i * 33.333333333333336);
+      // Every 9 frames (300 ms) a 6.5 dB rise and, 4 frames on, a 6 dB one (both over the 5.5 dB candidate bar): 66 candidates
+      // inside the 10 s horizon, more than the 48 slots.
+      for (let i = 0; i < 400; i++) d.push(frame(i % 9 === 0 ? 6.5 : i % 9 === 4 ? 6 : 0), i * 33.333333333333336);
       expect(Math.abs(d.tempo().period - 300)).toBeLessThanOrEqual(3);
     });
 
@@ -383,7 +384,7 @@ describe('beat detector', () => {
     });
 
     it('does not lock on three perfectly periodic weak candidates (the minimum candidate count)', () => {
-      // Three weak rises exactly 500 ms apart give a Rayleigh statistic of exactly 3, the fast confirm bar.
+      // Three weak rises (6.5 dB: over the 5.5 dB candidate bar, under the 7 dB onset bar) exactly 500 ms apart give a Rayleigh statistic of exactly 3, the fast confirm bar.
       // Only the candidate count (4) keeps that from being a lock, so a short strong kick on the next
       // slot still needs two hold frames and its second one drops: no beat, no weak beat.
       const d = createBeatDetector();
@@ -391,7 +392,7 @@ describe('beat detector', () => {
       let tail = 0;
       for (let i = 0; i < 100; i++) {
         const t = i * 25;
-        const db = i === 20 || i === 40 || i === 60 ? 4 : i === 80 ? 8.1 : i === 81 ? 6.8 : i === 82 ? 0.8 : 0;
+        const db = i === 20 || i === 40 || i === 60 ? 6.5 : i === 80 ? 8.1 : i === 81 ? 6.8 : i === 82 ? 0.8 : 0;
         if (i === 79) tail = d.tempo().z;
         if (d.push(frame(db), t)) beats.push(t);
       }
@@ -400,14 +401,14 @@ describe('beat detector', () => {
       expect(d.tempo().weakBeats).toBe(0);
     });
 
-    // Weak rises (one frame, 4 dB) every 15 frames, and a short strong kick (8.1, 6.8, 0.8 dB) after them. A long first
+    // Weak rises (one frame, 6.5 dB: over the 5.5 dB candidate bar, under the 7 dB onset bar) every 15 frames, and a short strong kick (8.1, 6.8, 0.8 dB) after them. A long first
     // kick (12, 9, 6) makes an earlier beat when `first` is false. `skip` lists weak rises, counted back from the kick, left out.
     const edge = (weak: number, long: boolean, skip: number[] = []) => {
       const lead = 12;
       const ev = new Map<number, number[]>();
       if (long) ev.set(lead, [12, 9, 6]);
       const start = long ? 1 : 0;
-      for (let k = start; k < start + weak; k++) if (!skip.includes(start + weak - k)) ev.set(lead + 15 * k, [4]);
+      for (let k = start; k < start + weak; k++) if (!skip.includes(start + weak - k)) ev.set(lead + 15 * k, [6.5]);
       const kick = lead + 15 * (start + weak);
       ev.set(kick, [8.1, 6.8, 0.8]);
       const frames = Array.from({ length: kick + 6 }, () => frame(0));
@@ -429,7 +430,7 @@ describe('beat detector', () => {
     });
 
     it('needs a lock at the full z bar to restart a lapsed lock', () => {
-      // Five weak rises: z about 4.5, over the fast bar (3) but under the full one (6). The last beat was long ago, so no fast confirm.
+      // Five weak rises: z about 5, over the fast bar (3) but under the full one (6). The last beat was long ago, so no fast confirm.
       const r = edge(5, true);
       expect(r.tempo.z).toBeGreaterThanOrEqual(3);
       expect(r.tempo.z).toBeLessThan(6);

@@ -64,21 +64,35 @@ export const BEAT_FULL_DB = 12;
 /*
  * Tempo lock. Kicks under a loud sustained bass bed (synthwave) rise only 3 to 6 dB over the median,
  * as much as the bed's own wobble between kicks, so no fixed bar separates them. What does separate
- * them is timing: kicks repeat at a steady period, the wobble does not. Every rising frame
- * `TEMPO_CAND_DB` over the median is kept as a candidate (time, dB over the median) for
- * `TEMPO_HORIZON_MS`. The period comes from the weighted histogram of the intervals between
+ * them is timing: kicks repeat at a steady period, the wobble does not. The lock reads its own signal,
+ * the kick band (`KICK_BAND_LO` to `KICK_BAND_HI`, about 70 to 106 Hz) over its own running median:
+ * the broad 20 to 245 Hz level also carries a snare's 190 Hz body and the sub bass, and the kick
+ * band alone separates kicks from the rest of the song far better (measured on the lightsim songs).
+ * Every rising kick band frame `TEMPO_RING_DB` over its median, holding at least a share of the low
+ * energy (`TEMPO_KICK_SHARE_DB`, so a near silent band in a breakdown never counts), is kept as a
+ * candidate (time, dB over the median) for `TEMPO_HORIZON_MS`. The period comes from the weighted histogram of the intervals between
  * candidates (`TEMPO_MIN_PERIOD_MS` to `TEMPO_MAX_PERIOD_MS`), refined to a millisecond by the period
  * that lines the candidates up best on the phase circle. The lock is confident when that alignment
- * passes a Rayleigh test (`TEMPO_MIN_Z`) and a minimum resultant length (`TEMPO_MIN_R`). A candidate
- * under the onset bar then becomes a beat only when it sits on the learned pattern: its slot holds
+ * passes a Rayleigh test (`TEMPO_MIN_Z`) and a minimum resultant length (`TEMPO_MIN_R`). A kick band
+ * rise of `TEMPO_CAND_DB` under the onset bar then becomes a beat only when it sits on the learned pattern: its slot holds
  * `TEMPO_PEAK_FLAT` times a flat pattern's share, within `TEMPO_TOL_MS` of the predicted beat time, and
  * an earlier candidate sits one or two periods back. A lock that has seen no beat for two periods
  * restarts only on a candidate with `TEMPO_RESTART_ECHOES` echoes among one, two and three periods back
  * (all three left synthwave at 9 % of its kicks, two give 25 %, and the edm breakdown stays clean).
- * Beats the strong path finds are never touched.
+ * Beats the strong path finds are never touched; it keeps the broad level, because one bin alone
+ * swings too far on noise to fire beats from (see `BEAT_BANDS`).
  */
+/** Kick band: bands 6 and 7, about 70 to 106 Hz (the 94 Hz bin at 48 kHz, the 86 Hz bin at 44.1 kHz). */
+export const KICK_BAND_LO = 6;
+export const KICK_BAND_HI = 7;
+/** A kick band rise this far over its median is a candidate for the period (5.5 dB: 3 let the bed's wobble in, 6 drops soft kicks). */
+export const TEMPO_RING_DB = 5.5;
+/** A candidate's kick band must be within this many dB of the broad low level. */
+export const TEMPO_KICK_SHARE_DB = 10;
+/** A kick band rise this far over its median can be placed as a weak beat on a confident lock (the grid gives its time, so the bar is low). */
 export const TEMPO_CAND_DB = 3;
-export const TEMPO_HORIZON_MS = 8000;
+/** Candidates kept (10 s: a 70 BPM half note kick gives only five in 8 s, too few for the Rayleigh bar). */
+export const TEMPO_HORIZON_MS = 10000;
 export const TEMPO_MIN_PERIOD_MS = 300;
 export const TEMPO_MAX_PERIOD_MS = 2000;
 export const TEMPO_TOL_MS = 60;
@@ -103,7 +117,7 @@ export const TEMPO_MIN_CANDIDATES = 4;
 export const TEMPO_PEAK_FLAT = 2.5;
 /** The slot at the candidate's own phase must hold this share of the best slot. */
 export const TEMPO_SLOT_SHARE = 0.6;
-/** Frames after a weak onset that must hold `TEMPO_HOLD_DB` over the median. */
+/** Frames after a weak onset whose kick band must hold `TEMPO_HOLD_DB` over its median. */
 export const TEMPO_CONFIRM_FRAMES = 1;
 export const TEMPO_HOLD_DB = 1;
 const TEMPO_SLOTS = 48;
@@ -189,6 +203,9 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
   const holdDb = tuning.holdDb ?? HOLD_DB;
   const confirmFrames = tuning.confirmFrames ?? CONFIRM_FRAMES;
   const tempoOn = tuning.tempo ?? true;
+  // Kick band levels beside the broad ones, for the candidate signal.
+  const kLevels = new Float64Array(SLOTS);
+  let prevKick = NaN;
   // Candidate ring, oldest at `cHead`.
   const cTimes = new Float64Array(TEMPO_SLOTS);
   const cAbove = new Float64Array(TEMPO_SLOTS);
@@ -231,6 +248,7 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
     head = 0;
     size = 0;
     prevLevel = NaN;
+    prevKick = NaN;
     prevAt = -Infinity;
     pendingAt = NaN;
     pendingHeld = 0;
@@ -245,7 +263,7 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
   };
 
   const cAt = (i: number) => cTimes[(cHead + i) % TEMPO_SLOTS];
-  const cW = (i: number) => cAbove[(cHead + i) % TEMPO_SLOTS] - TEMPO_CAND_DB + 1;
+  const cW = (i: number) => cAbove[(cHead + i) % TEMPO_SLOTS] - TEMPO_RING_DB + 1;
 
   /** Resultant length of the candidates' phases at period `P`, weighted. */
   const resultant = (P: number): number => {
@@ -311,7 +329,9 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
       const wi = cW(i);
       for (let j = i + 1; j < cSize; j++) {
         const d = cAt(j) - ti;
-        if (d < TEMPO_MIN_PERIOD_MS) continue;
+        // Half a bin of slack under the floor: a 300 ms kick read on the 33 ms frame grid gives 297 ms pairs (nine frames),
+        // and those belong in the 300 ms bin; dropped, a 200 BPM kick at 48 kHz never locked.
+        if (d < TEMPO_MIN_PERIOD_MS - TEMPO_BIN_MS / 2) continue;
         if (d > TEMPO_MAX_PERIOD_MS) break;
         hist[Math.round(d / TEMPO_BIN_MS)] += wi * cW(j);
       }
@@ -461,15 +481,19 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
       prevAt = now;
 
       let power = 0;
+      let kpower = 0;
       let bass = 0;
       const nb = Math.min(BEAT_BANDS, bands.length);
       for (let i = 0; i < nb; i++) {
         const v = Number.isFinite(bands[i]) ? Math.min(1, Math.max(0, bands[i])) : 0;
-        power += Math.pow(10, (BAND_DB_FLOOR + v * BAND_DB_RANGE) / 10);
+        const p = Math.pow(10, (BAND_DB_FLOOR + v * BAND_DB_RANGE) / 10);
+        power += p;
+        if (i >= KICK_BAND_LO && i <= KICK_BAND_HI) kpower += p;
         if (i < BASS_BANDS) bass += v;
       }
       state.bass = nb > 0 ? bass / Math.min(BASS_BANDS, nb) : 0;
       const level = 10 * Math.log10(Math.max(power, 1e-12));
+      const kick = 10 * Math.log10(Math.max(kpower, 1e-12));
 
       // Drop history older than the median window, then take the median of what is left.
       while (size > 0 && times[head] < now - MEDIAN_WINDOW_MS) {
@@ -479,13 +503,18 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
       for (let i = 0; i < size; i++) window[i] = levels[(head + i) % SLOTS];
       const base = size > 0 ? median(window, size, scratch) : level;
       const above = level - base;
+      for (let i = 0; i < size; i++) window[i] = kLevels[(head + i) % SLOTS];
+      const kAbove = kick - (size > 0 ? median(window, size, scratch) : kick);
+      // A rising kick band frame that holds a real share of the low energy (not a near-silent band in a breakdown).
+      const kRise = kick > prevKick && kick - level >= -TEMPO_KICK_SHARE_DB;
 
       let beat = false;
       const needHeld = pendingWeak ? TEMPO_CONFIRM_FRAMES : pendingFast ? 1 : confirmFrames;
       if (!Number.isNaN(pendingAt)) {
-        if (above >= (pendingWeak ? TEMPO_HOLD_DB : holdDb)) {
+        if ((pendingWeak ? kAbove : above) >= (pendingWeak ? TEMPO_HOLD_DB : holdDb)) {
           pendingHeld++;
-          if (above > pendingAbove) pendingAbove = above;
+          const pa = pendingWeak ? kAbove : above;
+          if (pa > pendingAbove) pendingAbove = pa;
           if (
             pendingHeld >= needHeld &&
             (arrival - arrivals[CALM_MAX_BEATS - 1] < MIN_BEAT_GAP_MS - BEAT_GAP_TOLERANCE_MS ||
@@ -524,21 +553,22 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
       } else if (
         tempoOn &&
         size >= WARMUP_FRAMES &&
-        above >= TEMPO_CAND_DB &&
-        level > prevLevel &&
+        kAbove >= TEMPO_CAND_DB &&
+        kRise &&
         now - state.lastBeatAt >= MIN_BEAT_GAP_MS - BEAT_GAP_TOLERANCE_MS &&
         (state.count < CALM_MAX_BEATS || now - stamps[BEAT_HISTORY - CALM_MAX_BEATS] >= CALM_WINDOW_MS) &&
         tempoBeat(now)
       ) {
         pendingAt = now;
         pendingHeld = 0;
-        pendingAbove = above;
+        pendingAbove = kAbove;
         pendingWeak = true;
         pendingFast = false;
       }
-      if (tempoOn && size >= WARMUP_FRAMES && above >= TEMPO_CAND_DB && level > prevLevel) addCandidate(now, above);
+      if (tempoOn && size >= WARMUP_FRAMES && kAbove >= TEMPO_RING_DB && kRise) addCandidate(now, kAbove);
 
       prevLevel = level;
+      prevKick = kick;
       // Append; when the ring is full the oldest entry goes.
       if (size === SLOTS) {
         head = (head + 1) % SLOTS;
@@ -547,6 +577,7 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
       const tail = (head + size) % SLOTS;
       times[tail] = now;
       levels[tail] = level;
+      kLevels[tail] = kick;
       size++;
       return beat;
     },
