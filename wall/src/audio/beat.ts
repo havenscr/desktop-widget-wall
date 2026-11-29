@@ -96,23 +96,6 @@ export const BEAT_FULL_DB = 12;
  * (all three left synthwave at 9 % of its kicks, two give 25 %, and the edm breakdown stays clean).
  * Beats the strong path finds are never touched; it keeps the broad level.
  */
-/**
- * Sub band: bands 0 to 5, about 20 to 70 Hz, which is one FFT bin (bin 1: 47 Hz at 48 kHz, 43 Hz at 44.1 kHz), where an 808
- * kick's body sits. It carries the bass bed too, so a rise there is a candidate only after it holds: a rising sub band frame
- * `TEMPO_RING_DB` over its median (and `TEMPO_KICK_FLOOR_DB` over its floor) waits, and enters the ring at its own time and
- * weight only when the next `TEMPO_SUB_HOLD_FRAMES` frames each stay `TEMPO_SUB_HOLD_DB` over the median, as an 808's ringing
- * body does. A bass note's wobble or a passing bump drops back. And a sub band rise is placed as a weak beat only when the
- * broad low level rises `TEMPO_SUB_WEAK_RISE_DB` in that same frame, which a slow bass note attack does not (without that bar
- * the ballad and drum and bass songs gained false beats). Measured on the light sync sandbox: the 808 house song goes from
- * 55 % to 76 % of its kicks (mean of five frame offsets at both rates) and no other song loses ground or gains a false beat.
- */
-export const SUB_BAND_LO = 0;
-export const SUB_BAND_HI = 5;
-/** A sub band onset must hold this many dB over its median on each of the next `TEMPO_SUB_HOLD_FRAMES` frames to become a candidate. */
-export const TEMPO_SUB_HOLD_DB = 3;
-export const TEMPO_SUB_HOLD_FRAMES = 2;
-/** A sub band rise is placed as a weak beat only when the broad low level rises at least this many dB over the previous frame. */
-export const TEMPO_SUB_WEAK_RISE_DB = 4;
 /** Kick band: bands 6 and 7, about 70 to 106 Hz, which is one FFT bin (bin 2: 94 Hz at 48 kHz, 86 Hz at 44.1 kHz). */
 export const KICK_BAND_LO = 6;
 export const KICK_BAND_HI = 7;
@@ -135,7 +118,7 @@ export const TEMPO_HORIZON_MS = 10000;
 export const TEMPO_MIN_PERIOD_MS = 300;
 export const TEMPO_MAX_PERIOD_MS = 2000;
 export const TEMPO_TOL_MS = 60;
-/** Candidates closer than this merge into one (the first time, the strongest level). */
+/** Candidates closer than this merge into one (the time of the one that entered the ring first, the strongest level). */
 export const TEMPO_MERGE_MS = 100;
 /** Fine period search span, as a share of the period. */
 export const TEMPO_FINE_SPAN = 0.03;
@@ -156,9 +139,28 @@ export const TEMPO_MIN_CANDIDATES = 4;
 export const TEMPO_PEAK_FLAT = 2.5;
 /** The slot at the candidate's own phase must hold this share of the best slot. */
 export const TEMPO_SLOT_SHARE = 0.6;
-/** Frames after a weak onset whose kick band must hold `TEMPO_HOLD_DB` over its median. */
+/** Frames after a weak onset whose kick band must hold `TEMPO_HOLD_DB` over its median (a sub band weak onset holds as a sub band candidate does). */
 export const TEMPO_CONFIRM_FRAMES = 1;
 export const TEMPO_HOLD_DB = 1;
+/**
+ * Sub band: bands 0 to 5, about 20 to 70 Hz, which is one FFT bin (bin 1: 47 Hz at 48 kHz, 43 Hz at 44.1 kHz), where an 808
+ * kick's body sits. It carries the bass bed too, so a rise there is a candidate only after it holds: a rising sub band frame
+ * `TEMPO_RING_DB` over its median (and `TEMPO_KICK_FLOOR_DB` over its floor) waits, and enters the ring at its own time and
+ * weight only when the next `TEMPO_SUB_HOLD_FRAMES` frames each stay `TEMPO_SUB_HOLD_DB` over the median, as an 808's ringing
+ * body does. A bass note's wobble or a passing bump drops back. And a sub band rise is placed as a weak beat only when the
+ * broad low level rises `TEMPO_SUB_WEAK_RISE_DB` in that same frame, which a slow bass note attack does not (without that bar
+ * the ballad and drum and bass songs gained false beats), and only once it holds as a candidate must: a looser hold (one
+ * frame at `TEMPO_HOLD_DB`) placed more 808 kicks in the sandbox (76 % against 71 %) but lets a short sub band bump that
+ * never qualified as a candidate become a beat. Measured on the light sync sandbox: the 808 house song goes from 55 % to
+ * 71 % of its kicks (mean of five frame offsets at both rates) and no other song loses ground or gains a false beat.
+ */
+export const SUB_BAND_LO = 0;
+export const SUB_BAND_HI = 5;
+/** A sub band onset must hold this many dB over its median on each of the next `TEMPO_SUB_HOLD_FRAMES` frames to become a candidate. */
+export const TEMPO_SUB_HOLD_DB = 3;
+export const TEMPO_SUB_HOLD_FRAMES = 2;
+/** A sub band rise is placed as a weak beat only when the broad low level rises at least this many dB over the previous frame. */
+export const TEMPO_SUB_WEAK_RISE_DB = 4;
 const TEMPO_SLOTS = 48;
 const TEMPO_BIN_MS = 10;
 const TEMPO_BINS = Math.floor(TEMPO_MAX_PERIOD_MS / TEMPO_BIN_MS) + 1;
@@ -362,20 +364,38 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
       cSize -= 1;
     }
     let merged = false;
-    if (cSize > 0 && now - cAt(cSize - 1) < TEMPO_MERGE_MS) {
-      const last = (cHead + cSize - 1) % TEMPO_SLOTS;
-      // A stronger rise changes the weight, so the statistics are recomputed; a weaker one changes nothing.
-      if (above <= cAbove[last]) return;
-      cAbove[last] = above;
+    // A held sub band onset arrives late, so it can be older than the newest candidate: find its place in time order.
+    let at = cSize;
+    while (at > 0 && cAt(at - 1) > now) at--;
+    // The nearest neighbour within the merge reach takes it in.
+    let near = -1;
+    if (at > 0 && now - cAt(at - 1) < TEMPO_MERGE_MS) near = at - 1;
+    if (at < cSize && cAt(at) - now < TEMPO_MERGE_MS && (near < 0 || cAt(at) - now < now - cAt(near))) near = at;
+    if (near >= 0) {
+      const slot = (cHead + near) % TEMPO_SLOTS;
+      // The merged candidate keeps the time of the one already in the ring and the stronger rise, so a late sub band onset
+      // merged into the kick band candidate of the same kick keeps the kick band time, which the weak beat path places beats on.
+      // Kept at the sub band onset instead, the light sync sandbox lost ground on edm-drop (0.8 points) and ballad70 (0.4), and
+      // the loud bed with random bumps gave two weak beats over its twelve seeds instead of at most one.
+      if (above <= cAbove[slot]) return;
+      cAbove[slot] = above;
       merged = true;
     } else {
       if (cSize === TEMPO_SLOTS) {
+        // Full: the oldest goes, and a candidate older than all of them is that one.
+        if (at === 0) return;
         cHead = (cHead + 1) % TEMPO_SLOTS;
         cSize -= 1;
+        at--;
       }
-      const tail = (cHead + cSize) % TEMPO_SLOTS;
-      cTimes[tail] = now;
-      cAbove[tail] = above;
+      // Shift the newer candidates one slot on and insert.
+      for (let i = cSize; i > at; i--) {
+        cTimes[(cHead + i) % TEMPO_SLOTS] = cTimes[(cHead + i - 1) % TEMPO_SLOTS];
+        cAbove[(cHead + i) % TEMPO_SLOTS] = cAbove[(cHead + i - 1) % TEMPO_SLOTS];
+      }
+      const slot = (cHead + at) % TEMPO_SLOTS;
+      cTimes[slot] = now;
+      cAbove[slot] = above;
       cSize++;
     }
     // Weighted histogram of every pair's interval.
@@ -574,10 +594,11 @@ export function createBeatDetector(tuning: Partial<BeatTuning> = {}): BeatDetect
       const sWeak = sAbove >= TEMPO_CAND_DB && sRise && level - prevLevel >= TEMPO_SUB_WEAK_RISE_DB;
 
       let beat = false;
-      const needHeld = pendingWeak ? TEMPO_CONFIRM_FRAMES : pendingFast ? 1 : confirmFrames;
+      // A sub band weak onset holds as a sub band candidate must (two frames at 3 dB), so a short bump never places a beat.
+      const needHeld = pendingWeak ? (pendingSub ? TEMPO_SUB_HOLD_FRAMES : TEMPO_CONFIRM_FRAMES) : pendingFast ? 1 : confirmFrames;
       if (!Number.isNaN(pendingAt)) {
         const held = pendingWeak ? (pendingSub ? sAbove : kAbove) : above;
-        if (held >= (pendingWeak ? TEMPO_HOLD_DB : holdDb)) {
+        if (held >= (pendingWeak ? (pendingSub ? TEMPO_SUB_HOLD_DB : TEMPO_HOLD_DB) : holdDb)) {
           pendingHeld++;
           const pa = pendingWeak ? Math.min(held, TEMPO_KICK_CAP_DB) : above;
           if (pa > pendingAbove) pendingAbove = pa;

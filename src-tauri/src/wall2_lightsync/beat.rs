@@ -18,7 +18,7 @@
 //! The sub band (`SUB_BAND_LO` to `SUB_BAND_HI`, bin 1, where an 808 kick's body sits) feeds the same ring, but a
 //! rising sub band frame `TEMPO_RING_DB` over its median becomes a candidate only once the next
 //! `TEMPO_SUB_HOLD_FRAMES` frames each hold `TEMPO_SUB_HOLD_DB` over it, and a sub band rise is placed as a weak
-//! beat only when the broad level rises `TEMPO_SUB_WEAK_RISE_DB` in the same frame.
+//! beat only when the broad level rises `TEMPO_SUB_WEAK_RISE_DB` in the same frame and then holds as a candidate does.
 
 pub(crate) const BEAT_BANDS: usize = 12;
 pub(crate) const BASS_BANDS: usize = 6;
@@ -256,22 +256,45 @@ impl BeatDetector {
             self.c_size -= 1;
         }
         let mut merged = false;
-        if self.c_size > 0 && now - self.c_at(self.c_size - 1) < TEMPO_MERGE_MS {
-            let last = (self.c_head + self.c_size - 1) % TEMPO_SLOTS;
-            // A stronger rise changes the weight, so the statistics are recomputed; a weaker one changes nothing.
-            if above <= self.c_above[last] {
+        // A held sub band onset arrives late, so it can be older than the newest candidate: find its place in time order.
+        let mut at = self.c_size;
+        while at > 0 && self.c_at(at - 1) > now {
+            at -= 1;
+        }
+        // The nearest neighbour within the merge reach takes it in.
+        let mut near = None;
+        if at > 0 && now - self.c_at(at - 1) < TEMPO_MERGE_MS {
+            near = Some(at - 1);
+        }
+        if at < self.c_size && self.c_at(at) - now < TEMPO_MERGE_MS && near.is_none_or(|n| self.c_at(at) - now < now - self.c_at(n)) {
+            near = Some(at);
+        }
+        if let Some(near) = near {
+            let slot = (self.c_head + near) % TEMPO_SLOTS;
+            // The merged candidate keeps the time of the one already in the ring and the stronger rise (see `beat.ts`).
+            if above <= self.c_above[slot] {
                 return;
             }
-            self.c_above[last] = above;
+            self.c_above[slot] = above;
             merged = true;
         } else {
             if self.c_size == TEMPO_SLOTS {
+                // Full: the oldest goes, and a candidate older than all of them is that one.
+                if at == 0 {
+                    return;
+                }
                 self.c_head = (self.c_head + 1) % TEMPO_SLOTS;
                 self.c_size -= 1;
+                at -= 1;
             }
-            let tail = (self.c_head + self.c_size) % TEMPO_SLOTS;
-            self.c_times[tail] = now;
-            self.c_above[tail] = above;
+            // Shift the newer candidates one slot on and insert.
+            for i in (at + 1..=self.c_size).rev() {
+                self.c_times[(self.c_head + i) % TEMPO_SLOTS] = self.c_times[(self.c_head + i - 1) % TEMPO_SLOTS];
+                self.c_above[(self.c_head + i) % TEMPO_SLOTS] = self.c_above[(self.c_head + i - 1) % TEMPO_SLOTS];
+            }
+            let slot = (self.c_head + at) % TEMPO_SLOTS;
+            self.c_times[slot] = now;
+            self.c_above[slot] = above;
             self.c_size += 1;
         }
         // Weighted histogram of every pair's interval.
@@ -531,7 +554,10 @@ impl BeatDetector {
         let s_weak = s_above >= TEMPO_CAND_DB && s_rise && level - self.prev_level >= TEMPO_SUB_WEAK_RISE_DB;
 
         let mut beat = None;
-        let need_held = if self.pending_weak {
+        // A sub band weak onset holds as a sub band candidate must (two frames at 3 dB), so a short bump never places a beat.
+        let need_held = if self.pending_weak && self.pending_sub {
+            TEMPO_SUB_HOLD_FRAMES
+        } else if self.pending_weak {
             TEMPO_CONFIRM_FRAMES
         } else if self.pending_fast {
             1
@@ -540,7 +566,11 @@ impl BeatDetector {
         };
         if let Some(pending_at) = self.pending_at {
             let held = if self.pending_weak {
-                (if self.pending_sub { s_above } else { k_above }) >= TEMPO_HOLD_DB
+                if self.pending_sub {
+                    s_above >= TEMPO_SUB_HOLD_DB
+                } else {
+                    k_above >= TEMPO_HOLD_DB
+                }
             } else {
                 above >= HOLD_DB
             };
@@ -961,11 +991,69 @@ mod tests {
 
     #[test]
     fn a_sub_band_rise_is_a_candidate_only_once_it_holds_two_frames() {
-        let held = periodic_sub_band(24, &[8.0, 3.0, 3.0]);
+        let held = periodic_sub_band(24, &[8.0, 3.2, 3.2]);
         assert!(held.candidates() > 10);
         assert!((held.tempo().0 - 500.0).abs() <= 3.0, "period {}", held.tempo().0);
-        assert_eq!(periodic_sub_band(24, &[8.0, 3.0, 2.5]).candidates(), 0);
-        assert_eq!(periodic_sub_band(24, &[8.0, 3.0]).candidates(), 0);
+        assert_eq!(periodic_sub_band(24, &[8.0, 3.2, 2.8]).candidates(), 0);
+        assert_eq!(periodic_sub_band(24, &[8.0, 3.2]).candidates(), 0);
+    }
+
+    /// Weak beats from a lock on held 8 dB sub band rises, then one more rise of `db` on the next slot followed by `hold`.
+    fn sub_weak(db: f64, hold: &[f64]) -> u64 {
+        let mut d = periodic_sub_band(20, &[8.0, 3.2, 3.2]);
+        let before = d.weak_beats();
+        let mut t = (12 + 20 * 15) as f64 * FRAME_MS;
+        for v in std::iter::once(db).chain(hold.iter().copied()).chain(std::iter::once(0.0)) {
+            d.push(&sub_band(0.3, v), t, t);
+            t += FRAME_MS;
+        }
+        d.weak_beats() - before
+    }
+
+    /// A 6.5 dB sub band rise lifts the broad level 4.4 dB, a 6 dB one 3.96 dB: only the first is a weak beat.
+    #[test]
+    fn a_sub_band_rise_is_a_weak_beat_only_when_the_broad_level_rises_4_db() {
+        assert_eq!(sub_weak(6.5, &[3.2, 3.2]), 1);
+        assert_eq!(sub_weak(6.0, &[3.2, 3.2]), 0);
+    }
+
+    #[test]
+    fn a_sub_band_weak_beat_holds_two_frames_as_a_candidate_must() {
+        assert_eq!(sub_weak(6.5, &[3.2, 2.8]), 0);
+        assert_eq!(sub_weak(6.5, &[3.2]), 0);
+        assert_eq!(sub_weak(6.5, &[2.0, 2.0]), 0);
+    }
+
+    /// Bands at 0.3, the sub band `sub` dB and the kick band (6 and 7) `kick` dB over it.
+    fn sub_and_kick(sub: f64, kick: f64) -> Vec<f64> {
+        let mut f = sub_band(0.3, sub);
+        f[KICK_BAND_LO] = 0.3 + kick / 60.0;
+        f[KICK_BAND_HI] = 0.3 + kick / 60.0;
+        f
+    }
+
+    /// Candidates after twelve quiet frames, a sub band onset, a kick band rise `gap` ms on, and the sub band hold done a frame after.
+    fn late_sub(gap: f64) -> usize {
+        let mut d = BeatDetector::new();
+        for i in 0..12 {
+            let t = i as f64 * FRAME_MS;
+            d.push(&sub_band(0.3, 0.0), t, t);
+        }
+        let t0 = 12.0 * FRAME_MS;
+        for (f, t) in [(sub_and_kick(8.0, 0.0), t0), (sub_and_kick(3.2, 8.0), t0 + gap), (sub_and_kick(3.2, 0.0), t0 + gap + FRAME_MS), (sub_band(0.3, 0.0), t0 + gap + 2.0 * FRAME_MS)] {
+            d.push(&f, t, t);
+        }
+        d.candidates()
+    }
+
+    #[test]
+    fn a_late_sub_band_onset_merges_into_a_newer_kick_band_candidate_within_reach() {
+        assert_eq!(late_sub(FRAME_MS), 1);
+    }
+
+    #[test]
+    fn a_late_sub_band_onset_beyond_the_merge_reach_stays_its_own_candidate() {
+        assert_eq!(late_sub(150.0), 2);
     }
 
     /// Steady 10 dB rises (weight 5.5) and one 30 dB rise off the grid: capped at 12 dB it weighs 7.5 and the lock holds.
