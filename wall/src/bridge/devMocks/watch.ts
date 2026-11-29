@@ -34,6 +34,7 @@ import { knob } from './long';
  *                             frame's own `takeVideoInfo`): an invented title and channel; a long
  *                             title and a long channel; nothing; or a report for another video id,
  *                             which must be ignored (default: nothing)
+ *   ?wtags=long               every saved item carries two long tags (24 characters each), for the pills' fit beside a count or the playing badge
  *   ?wlook=feather|sky|sun|drivein|holo   one look for everything
  *   ?wlastown=known|unknown|session|alert   after a restart: the last thing played was the wall's own player (its process name
  *                             is the stored source); `known` also remembers the first saved item, `unknown` does not.
@@ -353,10 +354,12 @@ export function registerWatchMocks(): void {
     if (ownState) localStorage.setItem(OWN_KEY, ownStore(ownState === 'edit'));
     else if (yt) localStorage.setItem(OWN_KEY, yt.store);
     else localStorage.removeItem(OWN_KEY);
-    if (ownState) localStorage.setItem(SAVED_KEY, JSON.stringify(OWN_SAVED));
-    else if (yt) localStorage.setItem(SAVED_KEY, JSON.stringify([...yt.saved, ...THREE]));
+    const longTags = knob('wtags') === 'long';
+    const tagged = (items: readonly object[]) => (longTags ? items.map((i) => ({ ...i, tags: ['weekend slow cooking show', 'evening wind down mixes'] })) : items);
+    if (ownState) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(OWN_SAVED)));
+    else if (yt) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...yt.saved, ...THREE])));
     else if (list === 'none') localStorage.removeItem(SAVED_KEY);
-    else localStorage.setItem(SAVED_KEY, JSON.stringify(list === 'many' ? many() : list === 'full' ? many(200) : list === 'default' ? DEFAULTS : knob('wpins') === 'long' ? LONG_THREE : THREE));
+    else localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(list === 'many' ? many() : list === 'full' ? many(200) : list === 'default' ? DEFAULTS : knob('wpins') === 'long' ? LONG_THREE : THREE)));
     const pins = knob('wpins');
     const keys = THREE.map((i) => `${i.kind}:${i.id}`);
     if (pins === 'one') localStorage.setItem(PINS_KEY, JSON.stringify([keys[0]]));

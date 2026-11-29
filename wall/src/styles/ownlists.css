@@ -1252,11 +1252,20 @@ button.ws-play[aria-disabled='true'] {
   border: 1px solid rgba(31, 211, 200, 0.5);
   border-radius: 6px;
 }
+/* The pills give way first: they shrink (text cut with an ellipsis, the whole tag in the row's tip) while the label keeps a floor and the count, badge and buttons stay put. */
 .w-tags {
-  flex: none;
+  flex: 0 1 auto;
   display: flex;
   gap: 4px;
   min-width: 0;
+  overflow: hidden;
+}
+.w-tags .tag {
+  flex: 0 1 auto;
+  min-width: 36px;
+}
+.w-row .w-label {
+  min-width: 112px;
 }
 /* "Tag as...": the tags so far as removable pills, the field after them, scrolling sideways when they run long. */
 .w-tagbox {

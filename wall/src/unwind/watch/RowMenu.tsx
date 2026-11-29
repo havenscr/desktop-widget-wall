@@ -22,7 +22,7 @@ export interface RowMenuProps {
 
 /**
  * The menu of one Watch list row (right-click, or Shift+F10 or the Menu key on a focused row): "Edit link", "Open on YouTube" and
- * "Tag as...", nothing else. Its life is the pin menu's (`useMenuLife`): Escape, a press elsewhere, a choice
+ * "Tag as...", nothing else. A playlist made on the wall has no link to edit or open: its menu is "Tag as..." alone. Its life is the pin menu's (`useMenuLife`): Escape, a press elsewhere, a choice
  * and a few seconds with the pointer away close it.
  */
 export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onClose, byKeyboard = false }: RowMenuProps) {
@@ -38,14 +38,18 @@ export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onClose, by
   };
   return createPortal(
     <div ref={menu} className="u-pin-menu w-rowmenu" role="menu" aria-label={`Options for ${item.label}`} style={style} onKeyDown={onKeyDown}>
-      <button type="button" role="menuitem" {...tip(`Change the link of this ${kindName(item.kind).toLowerCase()}`)} onClick={choose(onEdit, false)}>
-        <IconLink size={20} aria-hidden="true" />
-        <span>Edit link</span>
-      </button>
-      <button type="button" role="menuitem" {...tip(`Open this page on ${site} in your browser`)} onClick={choose(onOpen, true)}>
-        <IconExternalLink size={20} aria-hidden="true" />
-        <span>Open on {site}</span>
-      </button>
+      {item.kind === 'own' ? null : (
+        <>
+          <button type="button" role="menuitem" {...tip(`Change the link of this ${kindName(item.kind).toLowerCase()}`)} onClick={choose(onEdit, false)}>
+            <IconLink size={20} aria-hidden="true" />
+            <span>Edit link</span>
+          </button>
+          <button type="button" role="menuitem" {...tip(`Open this page on ${site} in your browser`)} onClick={choose(onOpen, true)}>
+            <IconExternalLink size={20} aria-hidden="true" />
+            <span>Open on {site}</span>
+          </button>
+        </>
+      )}
       <button type="button" role="menuitem" {...tip(`Give this ${kindName(item.kind).toLowerCase()} tags, to find it under a chip`)} onClick={choose(onTag, false)}>
         <IconTag size={20} aria-hidden="true" />
         <span>Tag as...</span>

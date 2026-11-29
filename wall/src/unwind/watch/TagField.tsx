@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { IconCheck, IconX } from '@tabler/icons-react';
 import { kindName } from './links';
-import { cleanTag, cleanTags, MAX_TAG, MAX_TAGS, type SavedItem } from './saved';
+import { cleanTag, cleanTags, MAX_TAGS, type SavedItem } from './saved';
 import { useWatchStore } from './store';
 
 /** What the field says when an eighth-and-one tag is typed. */
@@ -43,23 +43,24 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
     if (el) el.scrollLeft = el.scrollWidth;
   }, [tags]);
 
-  /** Add each comma-separated piece; false when something was refused. */
-  const add = (raw: string): string[] => {
+  /** Add each comma-separated piece. `rest` is what was refused (from the first refused piece on), null when all went in. */
+  const add = (raw: string): { list: string[]; rest: string | null } => {
     let next = tags;
-    let refused: string | null = null;
-    for (const piece of raw.split(',')) {
-      const tag = cleanTag(piece);
+    let rest: string | null = null;
+    const pieces = raw.split(',');
+    for (let i = 0; i < pieces.length; i++) {
+      const tag = cleanTag(pieces[i]);
       if (!tag) continue;
       if (next.some((t) => t.toLowerCase() === tag.toLowerCase())) continue;
       if (next.length >= MAX_TAGS) {
-        refused = TAG_FULL;
+        rest = pieces.slice(i).join(',');
         break;
       }
       next = cleanTags([...next, tag]) ?? next;
     }
-    setError(refused);
+    setError(rest === null ? null : TAG_FULL);
     setTags(next);
-    return next;
+    return { list: next, rest };
   };
   const save = (list: string[]) => {
     useWatchStore.getState().setTags(key, list);
@@ -69,8 +70,8 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
     if (e.key === 'Enter') {
       e.preventDefault();
       if (text.trim()) {
-        add(text);
-        setText('');
+        // A refused add keeps what was typed, with the error under the field.
+        setText(add(text).rest ?? '');
       } else save(tags);
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -84,8 +85,8 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
   const onChange = (value: string) => {
     if (value.includes(',')) {
       const at = value.lastIndexOf(',');
-      add(value.slice(0, at));
-      setText(value.slice(at + 1));
+      const rest = add(value.slice(0, at)).rest;
+      setText([rest, value.slice(at + 1)].filter((x) => x).join(','));
     } else {
       setText(value);
       setError(null);
@@ -125,7 +126,6 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
             ref={ref}
             className="w-tagin"
             value={text}
-            maxLength={MAX_TAG + 1}
             spellCheck={false}
             autoComplete="off"
             placeholder={tags.length === 0 ? 'Add a tag' : ''}
@@ -135,7 +135,7 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
             onKeyDown={onKey}
           />
         </div>
-        <button type="button" className="w-mini" title="Save the tags" aria-label="Save the tags" onClick={() => save(text.trim() ? add(text) : tags)}>
+        <button type="button" className="w-mini" title="Save the tags" aria-label="Save the tags" onClick={() => save(text.trim() ? add(text).list : tags)}>
           <IconCheck size={20} aria-hidden="true" />
         </button>
       </div>

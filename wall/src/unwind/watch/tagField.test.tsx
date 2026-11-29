@@ -7,6 +7,8 @@ import { useSignalStore } from '../../signals/store';
 import { usePlaceStore } from '../../state/places';
 import { resetLastPlayed } from '../lastPlayed';
 import { SAVED_KEY, type SavedItem } from './saved';
+import { resetOwnLists } from './ownLists';
+import { resetListView } from './listViewStore';
 import { resetWatch, useWatchStore } from './store';
 import { UnwindView } from './testView';
 
@@ -59,6 +61,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
   resetWatch();
+  resetOwnLists();
+  resetListView();
   usePlaceStore.setState({ active: 'unwind', from: 'work' });
   useSignalStore.setState({ call: null });
   mocks.set('get_now_playing', () => null);
@@ -119,8 +123,59 @@ describe('Tag as...', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     await type(field, 'i,');
     expect(screen.getByRole('alert').textContent).toBe('At most 8 tags.');
+    // The refused tag stays in the field with the error; the tick saves the eight.
+    expect(field.value).toBe('i');
     await press(field, 'Enter');
+    expect(field.value).toBe('i');
+    expect(screen.getByRole('alert').textContent).toBe('At most 8 tags.');
+    fireEvent.click(screen.getByRole('button', { name: 'Save the tags' }));
+    await flush();
     expect(tagsOf(2)).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
+  });
+
+  it('a long pasted comma list is not cut by the field, and each tag is capped on its own', async () => {
+    await open();
+    const field = await tagField(2);
+    expect(field.hasAttribute('maxlength')).toBe(false);
+    const long = 'x'.repeat(40);
+    await type(field, `one, two, ${long}, three, four, five,`);
+    await press(field, 'Enter');
+    expect(tagsOf(2)).toEqual(['one', 'two', 'x'.repeat(24), 'three', 'four', 'five']);
+  });
+
+  it('saving a tag change that takes the row out of the active chip moves focus to that chip', async () => {
+    await open([...LIST.slice(0, 2), { kind: 'live', id: 'Lofi_Live01', label: 'Lofi radio', tags: ['lofi'] }]);
+    const chip = [...document.querySelectorAll<HTMLButtonElement>('.w-chip')].find((b) => b.querySelector('.w-chip-name')?.textContent === '#lofi')!;
+    fireEvent.click(chip);
+    await flush();
+    expect(rows().map((r) => r.querySelector('.w-label')?.textContent)).toEqual(['Night drive mix', 'Lofi radio']);
+    await tagField(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Take off the tag lofi' }));
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Save the tags' }));
+    await flush();
+    expect(tagsOf(0)).toEqual(['focus']);
+    // The row left #lofi; focus goes to the chip that is still on, not to nothing.
+    expect(rows().map((r) => r.querySelector('.w-label')?.textContent)).toEqual(['Lofi radio']);
+    const on = document.querySelector<HTMLElement>('.w-chips .w-chip.on')!;
+    expect(on.querySelector('.w-chip-name')?.textContent).toBe('#lofi');
+    expect(document.activeElement).toBe(on);
+  });
+
+  it('a playlist made on the wall can be tagged from its row menu, which holds Tag as alone', async () => {
+    await open([{ kind: 'own', id: 'fridaywind01', label: 'Friday wind down' }, ...LIST]);
+    const ownRow = document.querySelector<HTMLElement>('.own-row')!;
+    fireEvent.contextMenu(ownRow);
+    await flush();
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Tag as...']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Tag as...' }));
+    await flush();
+    const field = screen.getByRole('textbox', { name: 'Tags for Friday wind down' }) as HTMLInputElement;
+    await type(field, 'evening,');
+    await press(field, 'Enter');
+    await press(field, 'Enter');
+    expect(tagsOf(0)).toEqual(['evening']);
+    expect([...document.querySelector('.own-row')!.querySelectorAll('.tag')].map((e) => e.textContent)).toEqual(['evening']);
   });
 
   it('Escape keeps the old tags', async () => {
@@ -158,14 +213,24 @@ describe('Tag as...', () => {
     expect('tags' in JSON.parse(localStorage.getItem(SAVED_KEY)!)[1]).toBe(false);
   });
 
-  it('keyboard path: Shift+F10 on a row, arrow to Tag as, Enter, type, Enter, Enter', async () => {
+  it('keyboard path: Shift+F10 on a row, ArrowDown to Tag as, Enter, type, Enter, Enter', async () => {
     await open();
-    fireEvent.keyDown(rows()[2]!.querySelector('.w-play')!, { key: 'F10', shiftKey: true });
+    const play = rows()[2]!.querySelector<HTMLElement>('.w-play')!;
+    play.focus();
+    fireEvent.keyDown(play, { key: 'F10', shiftKey: true });
     await flush();
-    const item = screen.getByRole('menuitem', { name: 'Tag as...' });
-    fireEvent.focus(item);
-    fireEvent.click(item);
-    await flush();
+    const items = screen.getAllByRole('menuitem');
+    expect(document.activeElement).toBe(items[0]);
+    // Real keys, as the keyboard sends them: a button that has focus is pressed by Enter (jsdom does not turn the key into a click itself).
+    const enter = async () => {
+      const el = document.activeElement as HTMLElement;
+      if (fireEvent.keyDown(el, { key: 'Enter' })) el.click();
+      await flush();
+    };
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Tag as...' }));
+    await enter();
     const field = screen.getByRole('textbox', { name: 'Tags for Lofi radio' });
     expect(document.activeElement).toBe(field);
     await type(field, 'late night');

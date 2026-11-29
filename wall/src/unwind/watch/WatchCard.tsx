@@ -492,6 +492,14 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
     setMenu(null);
     setRowMenu({ key, anchor: e.currentTarget, byKeyboard });
   };
+  // Tags saved or left: focus goes back to the row; a row the new tags filtered out is gone, so it goes to the active chip, else the paste field.
+  const tagDone = (next: string) => {
+    setTagging(null);
+    setTimeout(() => {
+      const row = document.querySelector<HTMLElement>(`.w-list li[data-key="${next}"] .w-play`);
+      (row ?? document.querySelector<HTMLElement>('.w-chips .w-chip.on') ?? fieldRef.current)?.focus();
+    }, 0);
+  };
   const rowMenuItem = rowMenu ? saved.find((i) => refKey(i) === rowMenu.key) : undefined;
   const menuItem = menu ? saved.find((i) => refKey(i) === menu.key) : undefined;
   return (
@@ -523,6 +531,12 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                 <NameField item={item} />
               </li>
             );
+          if (tagging === key)
+            return (
+              <li key={key} data-key={key}>
+                <TagField item={item} icon={<KindIcon kind={item.kind} />} onDone={tagDone} />
+              </li>
+            );
           if (item.kind === 'own') {
             const count = lists[item.id]?.items.length ?? 0;
             const here = own !== null && own.listId === item.id;
@@ -535,8 +549,14 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                 </li>
               );
             return (
-              <li key={key}>
-                <div className={`w-row own-row${here ? ' on' : ''}`}>
+              <li key={key} data-key={key}>
+                <div
+                  className={`w-row own-row${here ? ' on' : ''}`}
+                  onContextMenu={(e) => openRowMenu(e, key, false)}
+                  onKeyDown={(e) => {
+                    if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') openRowMenu(e, key, true);
+                  }}
+                >
                   <button
                     type="button"
                     className="w-play"
@@ -556,6 +576,7 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                     <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
                       {item.label}
                     </FitTitle>
+                    <TagPills tags={item.tags} />
                     {here ? (
                       <span className="own-pill" title={`Video ${own!.place} of ${own!.count}`}>
                         {own!.place} of {own!.count}
@@ -578,12 +599,6 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
             return (
               <li key={key} data-key={key}>
                 <LinkField item={item} onDone={(next) => (setLinking(null), setTimeout(() => document.querySelector<HTMLElement>(`.w-list li[data-key="${next}"] .w-play`)?.focus(), 0))} />
-              </li>
-            );
-          if (tagging === key)
-            return (
-              <li key={key} data-key={key}>
-                <TagField item={item} icon={<KindIcon kind={item.kind} />} onDone={(next) => (setTagging(null), setTimeout(() => document.querySelector<HTMLElement>(`.w-list li[data-key="${next}"] .w-play`)?.focus(), 0))} />
               </li>
             );
           const on = playingKey === key;
@@ -610,15 +625,7 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                   <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
                     {item.label}
                   </FitTitle>
-                  {item.tags?.length ? (
-                    <span className="w-tags" {...tip(item.tags.map((t) => `#${t}`).join('  '))}>
-                      {item.tags.slice(0, 2).map((t) => (
-                        <span key={t} className="tag">
-                          {t}
-                        </span>
-                      ))}
-                    </span>
-                  ) : null}
+                  <TagPills tags={item.tags} />
                   {item.kind === 'playlist' ? <span className="w-count">YouTube</span> : null}
                   {on ? <span className="w-on">On</span> : null}
                 </button>
@@ -671,6 +678,20 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
       ) : null}
       {menu && menuItem && host ? <AddMenu video={savedVideo(menuItem)} anchor={menu.anchor} host={host} onClose={() => setMenu(null)} /> : null}
     </>
+  );
+}
+
+/** Up to two tag pills of a row (the whole list in the hover tip); the pills give way first when the row is short of room. */
+function TagPills({ tags }: { tags: readonly string[] | undefined }) {
+  if (!tags?.length) return null;
+  return (
+    <span className="w-tags" {...tip(tags.map((t) => `#${t}`).join('  '))}>
+      {tags.slice(0, 2).map((t) => (
+        <span key={t} className="tag">
+          {t}
+        </span>
+      ))}
+    </span>
   );
 }
 

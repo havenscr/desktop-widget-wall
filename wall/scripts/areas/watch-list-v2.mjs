@@ -69,7 +69,8 @@ function measureWatchListV2() {
     if (t.left - b.left < 9.5 || b.right - t.right < 9.5) { fails.push('the label of ' + name(e) + ' is ' + r0(Math.min(t.left - b.left, b.right - t.right)) + ' px from the button edge (10 at least)'); break; }
   }
   for (const e of card.querySelectorAll('*')) {
-    if ([...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
+    // The playing badge (w-on) is the older 13 px caps badge, not part of the tag pieces.
+    if (!e.classList.contains('w-on') && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
   }
   const mask = getComputedStyle(row.querySelector('.w-chips')).maskImage || getComputedStyle(row.querySelector('.w-chips')).webkitMaskImage || '';
   const chipsBox = row.querySelector('.w-chips');
@@ -91,7 +92,7 @@ function measureWatchListV2() {
 /**
  * Runs in the page. The tag pieces: the row menu with its three items (each 32 px or more), the tag field row (40 px,
  * inside the card padding, its pills and field inside the box), a row with two pills (the pills inside the row, the
- * buttons after them still inside it, the label not cut), and no text under 16 px anywhere in the card or the menu.
+ * buttons after them still inside it, the label at least 112 px wide), and no text under 16 px anywhere in the card or the menu.
  */
 function measureWatchTags() {
   const fails = [];
@@ -132,11 +133,15 @@ function measureWatchTags() {
       if (q.left < g.right - 0.5) { fails.push('an action button overlaps the tag pills'); break; }
     }
     const label = group.closest('.w-play').querySelector('.w-label');
-    if (label && label.scrollWidth > label.clientWidth + 1) fails.push('the row label is cut: ' + label.scrollWidth + ' px of text in ' + label.clientWidth + ' px');
+    // FitTitle fades a label it could not fit on purpose (data-cut), so a cut label is not a fault; a label squeezed to a sliver is, so every label keeps a floor.
+    if (label && label.clientWidth < 111) fails.push('the row label is ' + r0(label.clientWidth) + ' px wide (112 at least)');
     if (group.querySelectorAll('.tag').length > 2) fails.push('a row shows more than two tag pills');
   }
+  const ends = [...card.querySelectorAll('.w-list .w-row:not(.editing) > .w-mini:last-child')].map((b) => b.getBoundingClientRect().right);
+  if (ends.length > 1 && Math.max(...ends) - Math.min(...ends) > 0.5) fails.push('the action buttons do not end at the same place in every row');
   for (const e of [...card.querySelectorAll('*'), ...(menu ? menu.querySelectorAll('*') : [])]) {
-    if ([...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
+    // The playing badge (w-on) is the older 13 px caps badge, not part of the tag pieces.
+    if (!e.classList.contains('w-on') && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
   }
   return { card: true, menu: !!menu, box: !!box, pills: pills.length, fails };
 }
@@ -148,6 +153,11 @@ const MENU = 'Watch list v2, sort menu open';
 const TAGS_MENU = 'Watch tags, row menu with Tag as';
 const TAGS_FIELD = 'Watch tags, tag field open';
 const TAGS_ROWS = 'Watch tags, row with two tags';
+const TAGS_LONG_LIST = 'Watch tags, two long tags on a playlist row with a count';
+const TAGS_LONG_ON = 'Watch tags, two long tags on the playing row';
+const TAGS_LONG_OWN = 'Watch tags, two long tags on an own playlist row with a count';
+const isLong = (v) => v.name === TAGS_LONG_LIST || v.name === TAGS_LONG_ON || v.name === TAGS_LONG_OWN;
+const LONG_BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&wlook=sky&wtags=long';
 const variant = (name, click) => ({ name, q: `?${BASE}`, checks: ['.w-card'], click });
 
 export default {
@@ -164,7 +174,11 @@ export default {
     ],
   },
   fit: {
-    variants: [variant(REST), variant(CHIP, VIDEOS), variant(TYPED, 'type:.w-paste=lo'), variant(MENU, SORT), variant(TAGS_MENU, `ctx:${ROW}`), variant(TAGS_FIELD, `ctx:${ROW} >> ${TAG_ITEM}`), variant(TAGS_ROWS, 'type:.w-paste=focus music')],
+    variants: [variant(REST), variant(CHIP, VIDEOS), variant(TYPED, 'type:.w-paste=lo'), variant(MENU, SORT), variant(TAGS_MENU, `ctx:${ROW}`), variant(TAGS_FIELD, `ctx:${ROW} >> ${TAG_ITEM}`), variant(TAGS_ROWS, 'type:.w-paste=focus music'),
+      { name: TAGS_LONG_LIST, q: `?${LONG_BASE}&wlist=many`, checks: ['.w-card'] },
+      { name: TAGS_LONG_ON, q: `?${LONG_BASE}&wlist=many&wplay=3`, checks: ['.w-card'] },
+      { name: TAGS_LONG_OWN, q: `?${LONG_BASE}&wown=lists`, checks: ['.w-card'] },
+    ],
     measurements: { watchListV2: measureWatchListV2, watchTags: measureWatchTags },
     rules: {
       watchListV2: (variant, results, emit) => {
@@ -189,11 +203,11 @@ export default {
         else {
           if (variant.name === TAGS_MENU && !m.menu) fails.push('the row menu did not open');
           if (variant.name === TAGS_FIELD && !m.box) fails.push('the tag field did not open');
-          if (variant.name === TAGS_ROWS && m.pills < 1) fails.push('no row showed tag pills');
+          if ((variant.name === TAGS_ROWS || isLong(variant)) && m.pills < 1) fails.push('no row showed tag pills');
         }
         for (const f of fails) emit(`  FAIL watch tags: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch tags: the row menu with three items of 32 px or more, the tag field row 40 px inside the card padding, tag pills inside the row with the actions after them, the label not cut, no row over two pills, text 16 px or more');
+        emit('  ok   watch tags: the row menu with three items of 32 px or more, the tag field row 40 px inside the card padding, tag pills inside the row with the actions after them, the label 112 px wide at least, the actions ending in one place, no row over two pills, text 16 px or more');
         return false;
       },
     },
@@ -207,9 +221,11 @@ export default {
       'watchlistv2-no-fade': { css: '.w-chips { -webkit-mask-image: none !important; mask-image: none !important; }', expect: /^ *FAIL watch list v2: the chips do not fade/m, appliesTo: (v) => v.name === REST },
       'watchlistv2-menu-out': { css: '.w-sortmenu { right: -300px !important; }', expect: /^ *FAIL watch list v2: the sort menu leaves the card/m, appliesTo: (v) => v.name === MENU },
       'watchlistv2-row-tall': { css: '.w-card .w-row { height: 52px !important; }', expect: /^ *FAIL watch list v2: a row is [\d.]+ px tall/m, appliesTo: (v) => v.name === CHIP },
-      'watchtags-pills-push-actions': { css: '.w-tags { width: 420px !important; }', expect: /^ *FAIL watch tags: (the tag pills run past|an action button|the tag pills leave)/m, appliesTo: (v) => v.name === TAGS_ROWS },
+      'watchtags-pills-push-actions': { css: '.w-tags { flex: none !important; width: 420px !important; }', expect: /^ *FAIL watch tags: the tag pills run past the label button/m, appliesTo: (v) => v.name === TAGS_ROWS },
+      'watchtags-long-label-squeezed': { css: '.w-row .w-label { min-width: 0 !important; } .w-tags { flex: none !important; overflow: visible !important; } .w-tags .tag { flex: none !important; max-width: none !important; }', expect: /^ *FAIL watch tags: the row label is [\d.]+ px wide/m, appliesTo: isLong },
+      'watchtags-long-actions-pushed': { css: '.w-row .w-label { min-width: 0 !important; } .w-tags { flex: none !important; overflow: visible !important; } .w-tags .tag { flex: none !important; max-width: none !important; } .w-row .w-count, .w-row .w-on, .w-row .own-pill { margin-right: 120px !important; }', expect: /^ *FAIL watch tags: the tag pills run past the label button/m, appliesTo: (v) => v.name === TAGS_LONG_ON },
       'watchtags-small-text': { css: '.tag { font-size: 12px !important; }', expect: /^ *FAIL watch tags: text under 16 px/m, appliesTo: (v) => v.name === TAGS_ROWS },
-      'watchtags-label-cut': { css: '.w-tags { width: 230px !important; } .w-label { overflow: visible !important; white-space: nowrap !important; flex: none !important; width: 60px !important; } .w-label * { white-space: nowrap !important; }', expect: /^ *FAIL watch tags: the row label is cut/m, appliesTo: (v) => v.name === TAGS_ROWS },
+      'watchtags-label-narrow': { css: '.w-row .w-label { min-width: 0 !important; flex: none !important; width: 60px !important; }', expect: /^ *FAIL watch tags: the row label is 60 px wide \(112 at least\)/m, appliesTo: (v) => v.name === TAGS_ROWS },
       'watchtags-field-wide': { css: '.w-tagbox { margin-right: -200px !important; }', expect: /^ *FAIL watch tags: the tag field runs outside the card padding/m, appliesTo: (v) => v.name === TAGS_FIELD },
       'watchtags-menu-short': { css: '.w-rowmenu [role="menuitem"] { height: 20px !important; min-height: 0 !important; padding: 0 !important; }', expect: /^ *FAIL watch tags: a menu item is [\d.]+ px tall/m, appliesTo: (v) => v.name === TAGS_MENU },
     },
