@@ -253,6 +253,8 @@ const AUTO_ATTACK_MS: f64 = 2000.0;
 const AUTO_RELEASE_MS: f64 = 8000.0;
 /// While music plays, the running level also eases toward `AUTO_LEVEL_FLOOR` with this time constant, so a quieter section regains reactivity. Frozen in silence.
 const AUTO_DECAY_MS: f64 = 30000.0;
+/// The decay starts only once the input has stayed under the level this long, so dips and gaps between beats never feed it.
+const AUTO_DECAY_AFTER_MS: f64 = 3000.0;
 const AUTO_GAIN_MIN: f64 = 0.5;
 const AUTO_GAIN_MAX: f64 = 3.0;
 /// Under this input level Auto level holds: the running level, and so the gain, stays where the last real music left it.
@@ -390,6 +392,8 @@ pub(crate) struct Engine {
     /// Running input level for auto level (attack `AUTO_ATTACK_MS`, release `AUTO_RELEASE_MS`).
     auto_level: f64,
     /// Slow mean of the bass level, for the changing-bass term.
+    /// How long the input has stayed under `auto_level`.
+    below_ms: f64,
     slow_bass: f64,
 }
 
@@ -408,7 +412,7 @@ fn unit(c: Rgb) -> Rgb {
 
 impl Engine {
     pub(crate) fn new(floor: f64) -> Engine {
-        Engine { bass_env: 0.0, high_env: 0.0, kick_age_ms: f64::INFINITY, pos: 0.0, clock_ms: 0.0, nudge_left: 0.0, floor0: floor, recent: VecDeque::new(), play_state: Vec::new(), panel_state: Vec::new(), auto_level: AUTO_TARGET, slow_bass: 0.0 }
+        Engine { bass_env: 0.0, high_env: 0.0, kick_age_ms: f64::INFINITY, pos: 0.0, clock_ms: 0.0, nudge_left: 0.0, floor0: floor, recent: VecDeque::new(), play_state: Vec::new(), panel_state: Vec::new(), auto_level: AUTO_TARGET, below_ms: 0.0, slow_bass: 0.0 }
     }
 
     /// A one-pole follower: fast up, slow down.
@@ -451,9 +455,18 @@ impl Engine {
             // A slow running level (fast to follow a rise slowly: 2 s up, 8 s down) sets one gain for both bands, clamped, before Sensitivity.
             let loud = bass_in.max(high_in);
             if loud >= AUTO_SILENCE {
-                self.auto_level = AUTO_LEVEL_FLOOR + (self.auto_level - AUTO_LEVEL_FLOOR) * (-dt / AUTO_DECAY_MS).exp();
-                let tau = if loud > self.auto_level { AUTO_ATTACK_MS } else { AUTO_RELEASE_MS };
-                self.auto_level = (self.auto_level + (loud - self.auto_level) * (1.0 - (-dt / tau).exp())).max(AUTO_LEVEL_FLOOR);
+                if loud > self.auto_level {
+                    self.below_ms = 0.0;
+                    self.auto_level += (loud - self.auto_level) * (1.0 - (-dt / AUTO_ATTACK_MS).exp());
+                } else {
+                    // Release regime: decay only after the input has stayed under the level 3 s; steady input and short dips never decay.
+                    self.below_ms += dt;
+                    if self.below_ms >= AUTO_DECAY_AFTER_MS {
+                        self.auto_level = AUTO_LEVEL_FLOOR + (self.auto_level - AUTO_LEVEL_FLOOR) * (-dt / AUTO_DECAY_MS).exp();
+                    }
+                    self.auto_level += (loud - self.auto_level) * (1.0 - (-dt / AUTO_RELEASE_MS).exp());
+                }
+                self.auto_level = self.auto_level.max(AUTO_LEVEL_FLOOR);
             }
             let gain = (AUTO_TARGET / self.auto_level.max(1e-3)).clamp(AUTO_GAIN_MIN, AUTO_GAIN_MAX);
             bass_in = (bass_in * gain).clamp(0.0, 1.0);

@@ -76,6 +76,8 @@ export interface PreviewState {
   nudgeLeft: number;
   /** Running input level for Auto level, and the slow bass mean for the changing-bass term. */
   autoLevel: number;
+  /** How long the input has stayed under the running level; the decay only starts after `AUTO_DECAY_AFTER_MS`. */
+  belowMs: number;
   slowBass: number;
   recent: { dt: number; bass: number; high: number }[];
   plays: LightState[];
@@ -108,6 +110,8 @@ export const AUTO_ATTACK_MS = 2000;
 export const AUTO_RELEASE_MS = 8000;
 /** While music plays, the running level also eases toward `AUTO_LEVEL_FLOOR` with this time constant (far slower than a beat), so a quieter section regains reactivity. Frozen in silence. Same number as `engine.rs`. */
 export const AUTO_DECAY_MS = 30000;
+/** The decay starts only once the input has stayed under the level this long, so dips and gaps between beats never feed it. */
+export const AUTO_DECAY_AFTER_MS = 3000;
 export const AUTO_GAIN_MIN = 0.5;
 export const AUTO_GAIN_MAX = 3;
 /** Under this input level Auto level holds: the running level, and so the gain, stays where the last real music left it. Same numbers as `engine.rs`. */
@@ -126,10 +130,18 @@ export const MAX_BACKDATE_MS = 150;
 export const backdateOf = (lag: number | undefined, riseMs: number): number => (Number.isFinite(lag) ? Math.min(MAX_BACKDATE_MS, Math.max(0, riseMs), Math.max(0, lag as number)) : 0);
 
 /** The gain Auto level applies this step; moves `st.autoLevel` toward the louder of the two inputs, slowly decays it while music plays, and holds it through silence. */
-export function autoGain(st: { autoLevel: number }, loud: number, dt: number): number {
+export function autoGain(st: { autoLevel: number; belowMs?: number }, loud: number, dt: number): number {
   if (loud >= AUTO_SILENCE) {
-    st.autoLevel = AUTO_LEVEL_FLOOR + (st.autoLevel - AUTO_LEVEL_FLOOR) * Math.exp(-dt / AUTO_DECAY_MS);
-    st.autoLevel = Math.max(AUTO_LEVEL_FLOOR, st.autoLevel + (loud - st.autoLevel) * (1 - Math.exp(-dt / (loud > st.autoLevel ? AUTO_ATTACK_MS : AUTO_RELEASE_MS))));
+    if (loud > st.autoLevel) {
+      st.belowMs = 0;
+      st.autoLevel += (loud - st.autoLevel) * (1 - Math.exp(-dt / AUTO_ATTACK_MS));
+    } else {
+      // Release regime: input at or under the level. Decay only after it has stayed there 3 s; steady input and short dips never decay.
+      st.belowMs = (st.belowMs ?? 0) + dt;
+      if (st.belowMs >= AUTO_DECAY_AFTER_MS) st.autoLevel = AUTO_LEVEL_FLOOR + (st.autoLevel - AUTO_LEVEL_FLOOR) * Math.exp(-dt / AUTO_DECAY_MS);
+      st.autoLevel += (loud - st.autoLevel) * (1 - Math.exp(-dt / AUTO_RELEASE_MS));
+    }
+    st.autoLevel = Math.max(AUTO_LEVEL_FLOOR, st.autoLevel);
   }
   return Math.min(AUTO_GAIN_MAX, Math.max(AUTO_GAIN_MIN, AUTO_TARGET / Math.max(1e-3, st.autoLevel)));
 }
@@ -152,6 +164,7 @@ export const newPreview = (floor: number, beatCount = 0): PreviewState => ({
   clockMs: 0,
   nudgeLeft: 0,
   autoLevel: AUTO_TARGET,
+  belowMs: 0,
   slowBass: 0,
   recent: [],
   plays: Array.from({ length: PLAYS }, () => light(floor)),

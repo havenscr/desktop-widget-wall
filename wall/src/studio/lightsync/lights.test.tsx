@@ -10,7 +10,7 @@ import { useWatchStore } from '../../unwind/watch/store';
 import { WatchSheet } from '../../unwind/watch/Sheet';
 import { resetHome } from '../homeStore';
 import { OfficeMoods } from '../OfficeMoods';
-import { AUTO_DECAY_MS, AUTO_LEVEL_FLOOR, AUTO_TARGET, Swing, autoGain, kickShape, newPreview, stepPreview } from './preview';
+import { AUTO_LEVEL_FLOOR, AUTO_TARGET, Swing, autoGain, kickShape, newPreview, stepPreview } from './preview';
 import { DEFAULT_LIGHTS_UI, DEFAULT_LIGHT_SYNC, INTENSITIES, INTENSITY_IDS, SWATCHES, driftOf, engineSettings, resolvePalette } from './model';
 import { useAudioStore } from '../../audio/store';
 import { LightsPanel, driftWords, brightWords, flashWords, smoothWords } from './LightsPanel';
@@ -531,17 +531,49 @@ it('Auto level decays while music plays: after a loud section a quieter one rega
   expect(gain).toBeGreaterThan(steady * 0.9);
 });
 
-it('Auto level barely moves on short dips or between beats', () => {
+it('Auto level settles a steady source at its own level, with no decay bias', () => {
+  const run = () => {
+    const st = { autoLevel: AUTO_TARGET };
+    let g = 1;
+    for (let i = 0; i < 3640; i++) g = autoGain(st, 0.8, 33);
+    return g;
+  };
+  // The no-decay reference is the exact target over the level the source holds.
+  expect(Math.abs(run() - AUTO_TARGET / 0.8) / (AUTO_TARGET / 0.8)).toBeLessThan(0.005);
+});
+
+it('Auto level barely moves on short dips or between beats: the gain stays within 5% of steady, both ways', () => {
   const st = { autoLevel: AUTO_TARGET };
-  for (let i = 0; i < 1820; i++) autoGain(st, 0.8, 33);
-  const before = autoGain(st, 0.8, 33);
-  // 0.5 s dips to a quarter level every 2 s for 30 s.
-  let lowest = before;
-  for (let i = 0; i < 909; i++) lowest = Math.min(lowest, autoGain(st, i % 61 < 15 ? 0.2 : 0.8, 33));
-  const after = autoGain(st, 0.8, 33);
-  expect(AUTO_DECAY_MS).toBeGreaterThanOrEqual(20000);
-  expect(Math.abs(after - before) / before).toBeLessThan(0.05);
-  expect(lowest / before).toBeGreaterThan(0.95);
+  for (let i = 0; i < 3640; i++) autoGain(st, 0.8, 33);
+  const steady = autoGain(st, 0.8, 33);
+  // 0.5 s dips to 0.5 every 2 s for 60 s: measure the highest and the lowest gain.
+  let lowest = steady;
+  let highest = steady;
+  for (let i = 0; i < 1818; i++) {
+    const g = autoGain(st, i % 61 < 15 ? 0.5 : 0.8, 33);
+    lowest = Math.min(lowest, g);
+    highest = Math.max(highest, g);
+  }
+  expect(lowest / steady).toBeGreaterThan(0.95);
+  expect(highest / steady).toBeLessThan(1.05);
+});
+
+it('Auto level decay is not fed by dips: deep 0.5 s dips lift the gain no more than the release alone does', () => {
+  const st = { autoLevel: AUTO_TARGET };
+  for (let i = 0; i < 3640; i++) autoGain(st, 0.8, 33);
+  const steady = autoGain(st, 0.8, 33);
+  let highest = steady;
+  for (let i = 0; i < 1818; i++) highest = Math.max(highest, autoGain(st, i % 61 < 15 ? 0.2 : 0.8, 33));
+  // The 8 s release alone gives 1.0874 here; the decay adds nothing because no dip lasts 3 s.
+  expect(highest / steady).toBeLessThan(1.09);
+});
+
+it('Auto level decay waits 3 s: a source that drops and stays low releases first, then decays', () => {
+  const st: { autoLevel: number; belowMs?: number } = { autoLevel: AUTO_TARGET };
+  for (let i = 0; i < 1820; i++) autoGain(st, 0.9, 33);
+  for (let i = 0; i < 60; i++) autoGain(st, 0.3, 33);
+  expect(st.belowMs).toBeLessThan(3000);
+  expect(st.autoLevel).toBeGreaterThan(0.7);
 });
 
 it('Auto level freezes in silence: the running level does not decay and the gain stays', () => {
