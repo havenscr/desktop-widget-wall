@@ -89,7 +89,11 @@ fn save_chunks(store: &dyn BlobStore, slot: usize, value: &str) -> bool {
         if !store.write(&slot_target(slot, n), part) {
             for (m, was) in old.iter().enumerate().take(n + 1) {
                 match was {
-                    Some(bytes) => { store.write(&slot_target(slot, m), bytes); }
+                    Some(bytes) => {
+                        if !store.write(&slot_target(slot, m), bytes) {
+                            crate::wall2_youtube_log::write(crate::wall2_youtube_log::Event::PostRollbackFailed, crate::wall2_youtube_log::Reason::Failed, 0, 0);
+                        }
+                    }
                     None => store.remove(&slot_target(slot, m)),
                 }
             }
@@ -290,10 +294,11 @@ fn finish_sign_in(slot: usize, http: &dyn Http, creds: &dyn PostCreds, client: &
                 return Err(DUPLICATE);
             }
             let _guard = lock(&REFRESH_LOCKS[slot]);
-            if CANCEL.load(Ordering::SeqCst) { revoke(http, &refresh_value); return Err(CANCELLED) }
-            if !creds.save(slot, &slot_blob(&refresh_value, &channel_id, &title)) { revoke(http, &refresh_value); return Err(FAILED) }
-            // A cancel that landed during the save: take back what was stored.
-            if CANCEL.load(Ordering::SeqCst) { creds.delete(slot); revoke(http, &refresh_value); return Err(CANCELLED) }
+            if CANCEL.load(Ordering::SeqCst) { return Err(CANCELLED) }
+            if !creds.save(slot, &slot_blob(&refresh_value, &channel_id, &title)) { return Err(FAILED) }
+            // A cancel that landed during the save: take back what was stored (begin_sign_in only starts on an
+            // empty slot, so there is no earlier grant to restore). Never revoked: another slot may share the grant.
+            if CANCEL.load(Ordering::SeqCst) { creds.delete(slot); return Err(CANCELLED) }
             let mut s = lock(&STATE[slot]);
             s.token = Some(Token { access, expires: Instant::now() + Duration::from_secs(seconds) });
             s.note = None;
@@ -590,7 +595,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_lookup_is_dropped_unrevoked_and_a_failed_save_or_cancel_is_revoked() {
+    fn a_failed_lookup_save_or_cancel_is_dropped_locally_and_never_revoked() {
         let _t = guarded();
         let bad_lookups = [Err(()), reply(500, "{}"), reply(200, "not json"), reply(200, "{\"items\":[{\"id\":\"bad id\",\"snippet\":{\"title\":\"t\"}}]}"), reply(200, "{\"items\":[{\"id\":\"UCx\",\"snippet\":{}}]}")];
         for lookup in bad_lookups {
@@ -606,15 +611,15 @@ mod tests {
         assert!(http.revoked().is_empty());
         let creds = FakePostCreds::new();
         creds.saves_fail.store(true, Ordering::SeqCst);
-        let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(POST_SCOPE)), reply(200, "{}")], vec![channel_reply(CHANNEL_A, "Fake Channel A")]);
+        let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(POST_SCOPE))], vec![channel_reply(CHANNEL_A, "Fake Channel A")]);
         assert_eq!(finish(0, &http, &creds), Err(FAILED));
-        assert_eq!(http.revoked(), [REFRESH_A]);
+        assert!(http.revoked().is_empty());
         assert!(token_of(0).is_none());
         let creds = FakePostCreds::new();
         CANCEL.store(true, Ordering::SeqCst);
-        let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(POST_SCOPE)), reply(200, "{}")], vec![channel_reply(CHANNEL_A, "Fake Channel A")]);
+        let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(POST_SCOPE))], vec![channel_reply(CHANNEL_A, "Fake Channel A")]);
         assert_eq!(finish(0, &http, &creds), Err(CANCELLED));
-        assert_eq!(http.revoked(), [REFRESH_A]);
+        assert!(http.revoked().is_empty());
         assert!(creds.value(0).is_none() && token_of(0).is_none());
     }
 
@@ -804,25 +809,25 @@ mod tests {
     fn a_cancel_during_the_save_removes_what_was_stored() {
         let _t = guarded();
         let creds = CancelOnSave(FakePostCreds::new());
-        let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(POST_SCOPE)), reply(200, "{}")], vec![channel_reply(CHANNEL_A, "Fake Channel A")]);
+        let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(POST_SCOPE))], vec![channel_reply(CHANNEL_A, "Fake Channel A")]);
         let result = finish_sign_in(0, &http, &creds, &client(), "http://127.0.0.1:1/callback", "code-value", "verifier-value");
         assert_eq!(result, Err(CANCELLED));
         assert!(creds.0.value(0).is_none() && token_of(0).is_none());
-        assert_eq!(http.revoked(), [REFRESH_A]);
+        assert!(http.revoked().is_empty(), "never revoked: another slot may share the grant");
     }
 
     /// Chunked blob store in memory; the Nth write (counting from 0) can be made to fail.
-    struct MemBlobs { map: Mutex<std::collections::HashMap<String, Vec<u8>>>, writes: Mutex<usize>, fail_write: Mutex<Option<usize>> }
+    struct MemBlobs { map: Mutex<std::collections::HashMap<String, Vec<u8>>>, writes: Mutex<usize>, fail_write: Mutex<Option<usize>>, fail_writes: Mutex<Vec<usize>>, read_fails: Mutex<bool> }
     impl MemBlobs {
-        fn new() -> Self { Self { map: Mutex::new(Default::default()), writes: Mutex::new(0), fail_write: Mutex::new(None) } }
+        fn new() -> Self { Self { map: Mutex::new(Default::default()), writes: Mutex::new(0), fail_write: Mutex::new(None), fail_writes: Mutex::new(vec![]), read_fails: Mutex::new(false) } }
     }
     impl BlobStore for MemBlobs {
-        fn read(&self, target: &str) -> Fetch<Vec<u8>> { lock(&self.map).get(target).cloned().map_or(Fetch::Missing, Fetch::Found) }
+        fn read(&self, target: &str) -> Fetch<Vec<u8>> { if *lock(&self.read_fails) { return Fetch::Failed } lock(&self.map).get(target).cloned().map_or(Fetch::Missing, Fetch::Found) }
         fn write(&self, target: &str, data: &[u8]) -> bool {
             let mut n = lock(&self.writes);
             let this = *n;
             *n += 1;
-            if *lock(&self.fail_write) == Some(this) { return false }
+            if *lock(&self.fail_write) == Some(this) || lock(&self.fail_writes).contains(&this) { return false }
             lock(&self.map).insert(target.to_string(), data.to_vec());
             true
         }
@@ -853,6 +858,27 @@ mod tests {
         assert!(save_chunks(&store, 2, "short"));
         assert_eq!(load_chunks(&store, 2), Ok(Some("short".to_string())));
         assert_eq!(lock(&store.map).len(), 1);
+    }
+
+    #[test]
+    fn a_failed_rollback_write_is_logged_and_an_unreadable_old_state_refuses_the_save() {
+        let _t = guarded();
+        let old = "o".repeat(CHUNK + 10);
+        let new = "n".repeat(CHUNK * 2 + 5);
+        let store = MemBlobs::new();
+        assert!(save_chunks(&store, 0, &old));
+        *lock(&store.writes) = 0;
+        // Write 0 and 1 succeed, write 2 fails, then the rollback write of chunk 0 (write 3) fails too.
+        *lock(&store.fail_writes) = vec![2, 3];
+        let before = crate::wall2_youtube_log::test_lines().len();
+        assert!(!save_chunks(&store, 0, &new));
+        let lines = crate::wall2_youtube_log::test_lines();
+        assert!(lines.iter().skip(before).any(|l| l.starts_with("post-rollback-failed failed ")), "{lines:?}");
+        // An unreadable old state refuses the save and writes nothing.
+        let store = MemBlobs::new();
+        *lock(&store.read_fails) = true;
+        assert!(!save_chunks(&store, 1, &new));
+        assert_eq!(*lock(&store.writes), 0);
     }
 
     #[test]
