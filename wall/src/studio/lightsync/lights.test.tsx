@@ -10,7 +10,7 @@ import { useWatchStore } from '../../unwind/watch/store';
 import { WatchSheet } from '../../unwind/watch/Sheet';
 import { resetHome } from '../homeStore';
 import { OfficeMoods } from '../OfficeMoods';
-import { AUTO_LEVEL_FLOOR, AUTO_TARGET, Swing, autoGain, kickShape, newPreview, stepPreview } from './preview';
+import { AUTO_DECAY_MS, AUTO_LEVEL_FLOOR, AUTO_TARGET, Swing, autoGain, kickShape, newPreview, stepPreview } from './preview';
 import { DEFAULT_LIGHTS_UI, DEFAULT_LIGHT_SYNC, INTENSITIES, INTENSITY_IDS, SWATCHES, driftOf, engineSettings, resolvePalette } from './model';
 import { useAudioStore } from '../../audio/store';
 import { LightsPanel, driftWords, brightWords, flashWords, smoothWords } from './LightsPanel';
@@ -517,6 +517,41 @@ it('Auto level holds through silence: music after 30 s of quiet never starts lou
     return peak;
   };
   expect(peakOf(true)).toBeLessThanOrEqual(peakOf(false) + 0.05);
+});
+
+it('Auto level decays while music plays: after a loud section a quieter one regains its gain within 20 s', () => {
+  const st = { autoLevel: AUTO_TARGET };
+  for (let i = 0; i < 1820; i++) autoGain(st, 0.9, 33);
+  const loudGain = autoGain(st, 0.9, 33);
+  const quiet = 0.25;
+  const steady = AUTO_TARGET / quiet;
+  let gain = loudGain;
+  for (let i = 0; i < 606; i++) gain = autoGain(st, quiet, 33);
+  expect(loudGain).toBeLessThan(0.7);
+  expect(gain).toBeGreaterThan(steady * 0.9);
+});
+
+it('Auto level barely moves on short dips or between beats', () => {
+  const st = { autoLevel: AUTO_TARGET };
+  for (let i = 0; i < 1820; i++) autoGain(st, 0.8, 33);
+  const before = autoGain(st, 0.8, 33);
+  // 0.5 s dips to a quarter level every 2 s for 30 s.
+  let lowest = before;
+  for (let i = 0; i < 909; i++) lowest = Math.min(lowest, autoGain(st, i % 61 < 15 ? 0.2 : 0.8, 33));
+  const after = autoGain(st, 0.8, 33);
+  expect(AUTO_DECAY_MS).toBeGreaterThanOrEqual(20000);
+  expect(Math.abs(after - before) / before).toBeLessThan(0.05);
+  expect(lowest / before).toBeGreaterThan(0.95);
+});
+
+it('Auto level freezes in silence: the running level does not decay and the gain stays', () => {
+  const st = { autoLevel: AUTO_TARGET };
+  for (let i = 0; i < 1820; i++) autoGain(st, 0.9, 33);
+  const held = st.autoLevel;
+  const gain = autoGain(st, 0, 33);
+  for (let i = 0; i < 3000; i++) autoGain(st, 0.01, 33);
+  expect(st.autoLevel).toBe(held);
+  expect(autoGain(st, 0, 33)).toBe(gain);
 });
 
 it('Auto level does not boost steady low noise past the level where sound starts to count', () => {

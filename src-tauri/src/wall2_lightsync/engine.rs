@@ -251,6 +251,8 @@ const LEVEL_SPAN: f64 = 0.7;
 const AUTO_TARGET: f64 = 0.5;
 const AUTO_ATTACK_MS: f64 = 2000.0;
 const AUTO_RELEASE_MS: f64 = 8000.0;
+/// While music plays, the running level also eases toward `AUTO_LEVEL_FLOOR` with this time constant, so a quieter section regains reactivity. Frozen in silence.
+const AUTO_DECAY_MS: f64 = 30000.0;
 const AUTO_GAIN_MIN: f64 = 0.5;
 const AUTO_GAIN_MAX: f64 = 3.0;
 /// Under this input level Auto level holds: the running level, and so the gain, stays where the last real music left it.
@@ -449,6 +451,7 @@ impl Engine {
             // A slow running level (fast to follow a rise slowly: 2 s up, 8 s down) sets one gain for both bands, clamped, before Sensitivity.
             let loud = bass_in.max(high_in);
             if loud >= AUTO_SILENCE {
+                self.auto_level = AUTO_LEVEL_FLOOR + (self.auto_level - AUTO_LEVEL_FLOOR) * (-dt / AUTO_DECAY_MS).exp();
                 let tau = if loud > self.auto_level { AUTO_ATTACK_MS } else { AUTO_RELEASE_MS };
                 self.auto_level = (self.auto_level + (loud - self.auto_level) * (1.0 - (-dt / tau).exp())).max(AUTO_LEVEL_FLOOR);
             }
