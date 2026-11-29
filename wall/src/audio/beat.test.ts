@@ -515,6 +515,86 @@ describe('beat detector', () => {
     });
   });
 
+  describe('the sub band candidate signal (bands 0 to 5, one FFT bin)', () => {
+    const T = 33.333333333333336;
+    /** Bands at `base`, the sub band (0 to 5) `sub` dB over it. */
+    const at = (base: number, sub: number) => {
+      const f = new Array<number>(32).fill(base);
+      for (let i = 0; i < 6; i++) f[i] = base + sub / 60;
+      return f;
+    };
+    const quiet = at(0.3, 0);
+    /** Twelve quiet frames, then `reps` times (every 15 frames, 500 ms) the frames of `shape`, then quiet. */
+    const periodic = (reps: number, shape: number[][]) => {
+      const out: number[][] = [];
+      for (let i = 0; i < 12; i++) out.push(quiet);
+      for (let r = 0; r < reps; r++) for (let f = 0; f < 15; f++) out.push(shape[f] ?? quiet);
+      return out;
+    };
+    const feed = (frames: number[][]) => {
+      const d = createBeatDetector();
+      frames.forEach((f, i) => d.push(f, i * T));
+      return d;
+    };
+
+    it('keeps a sub band rise as a candidate only once it holds 3 dB on the next two frames', () => {
+      const held = feed(periodic(24, [at(0.3, 8), at(0.3, 3.2), at(0.3, 3.2)])).tempo();
+      expect(held.candidates).toBeGreaterThan(10);
+      expect(Math.abs(held.period - 500)).toBeLessThanOrEqual(3);
+      // The second hold frame drops under 3 dB, or the rise holds one frame only: no candidate.
+      expect(feed(periodic(24, [at(0.3, 8), at(0.3, 3.2), at(0.3, 2.8)])).tempo().candidates).toBe(0);
+      expect(feed(periodic(24, [at(0.3, 8), at(0.3, 3.2)])).tempo().candidates).toBe(0);
+    });
+
+    /** Lock on held 8 dB sub band rises, then one more rise of `db` on the next slot followed by the frames of `hold`. */
+    const weak = (db: number, hold: number[]) => {
+      const frames = periodic(20, [at(0.3, 8), at(0.3, 3.2), at(0.3, 3.2)]);
+      const before = feed(frames).tempo().weakBeats;
+      frames.push(at(0.3, db), ...hold.map((h) => at(0.3, h)), quiet);
+      return feed(frames).tempo().weakBeats - before;
+    };
+
+    it('places a sub band rise as a weak beat only when the broad level rises 4 dB with it', () => {
+      // A 6.5 dB sub band rise lifts the broad level 4.4 dB, a 6 dB one 3.96 dB.
+      expect(weak(6.5, [3.2, 3.2])).toBe(1);
+      expect(weak(6, [3.2, 3.2])).toBe(0);
+    });
+
+    it('places a sub band weak beat only once it holds 3 dB on the next two frames, as a candidate must', () => {
+      expect(weak(6.5, [3.2, 2.8])).toBe(0);
+      expect(weak(6.5, [3.2])).toBe(0);
+      expect(weak(6.5, [2, 2])).toBe(0);
+    });
+
+    /** Bands at 0.3, the sub band `sub` dB and the kick band (6 and 7) `kick` dB over it. */
+    const both = (sub: number, kick: number) => {
+      const f = at(0.3, sub);
+      f[6] = f[7] = 0.3 + kick / 60;
+      return f;
+    };
+
+    /** Twelve quiet frames, a sub band onset, a kick band rise `gap` ms on, the sub band hold done 33 ms after that. */
+    const lateSub = (gap: number) => {
+      const d = createBeatDetector();
+      for (let i = 0; i < 12; i++) d.push(quiet, i * T);
+      const t0 = 12 * T;
+      d.push(both(8, 0), t0);
+      d.push(both(3.2, 8), t0 + gap);
+      d.push(both(3.2, 0), t0 + gap + T);
+      d.push(quiet, t0 + gap + 2 * T);
+      return d.tempo().candidates;
+    };
+
+    it('merges a held sub band onset into a kick band candidate that entered the ring after it, within the merge reach', () => {
+      expect(lateSub(T)).toBe(1);
+    });
+
+    it('keeps a held sub band onset more than the merge reach before the newest candidate as its own', () => {
+      // Frames may stall: the kick band candidate 150 ms after the sub band onset is a separate kick.
+      expect(lateSub(150)).toBe(2);
+    });
+  });
+
   describe('the kick band candidate signal (bands 6 and 7, one FFT bin)', () => {
     // Band frames at the 33 ms event rate. `kick` is the dB of bands 6 and 7 over `base`, `rest` the dB of the other bands.
     const T = 33.333333333333336;

@@ -1,5 +1,5 @@
 /**
- * Six synthetic songs, rendered as 48 kHz mono audio with their true kick times, the beat grid and
+ * Seven synthetic songs, rendered as 48 kHz mono audio with their true kick times, the beat grid and
  * the true drop times. Everything is seeded, so every run makes the same audio. LIGHTSIM_SR=44100
  * renders and analyses them at 44.1 kHz instead (the analyser's bin tables follow `SR`).
  */
@@ -59,6 +59,22 @@ class Mix {
       const rise = soft ? Math.min(1, x / 0.012) : Math.min(1, x / 0.001);
       const env = rise * Math.exp(-x / (soft ? 0.2 : 0.13));
       this.buf[i] += amp * env * Math.sin(ph) + (soft ? 0 : amp * 0.3 * (this.rand() * 2 - 1) * Math.exp(-x / 0.002));
+    }
+  }
+  /**
+   * An 808 kick: a sine that drops from 1.3 times `freq` to `freq` in about 20 ms and then
+   * rings for `decay` seconds, with a faint click. Nearly all its energy sits at `freq` (40 to 60 Hz).
+   */
+  kick808(t: number, amp: number, freq = 49, decay = 0.3) {
+    this.kicks.push(t);
+    const [a, b] = this.span(t, Math.min(1.2, decay * 4));
+    let ph = 0;
+    for (let i = a; i < b; i++) {
+      const x = (i - a) / SR;
+      const f = freq * (1 + 0.3 * Math.exp(-x / 0.01));
+      ph += (2 * Math.PI * f) / SR;
+      const env = Math.min(1, x / 0.002) * Math.exp(-x / decay);
+      this.buf[i] += amp * env * Math.sin(ph) + amp * 0.12 * (this.rand() * 2 - 1) * Math.exp(-x / 0.0015);
     }
   }
   /** A snare: a 190 Hz body and bright noise. */
@@ -328,4 +344,29 @@ function silenceGap(): Song {
   };
 }
 
-export const SONG_MAKERS: Record<string, () => Song> = { house120: house, synthwave, 'edm-drop': edm, ballad70: ballad, dnb174: dnb, 'silence-gap': silenceGap };
+/** 808 house at 120 BPM: an 808 kick on every quarter (body 44 to 52 Hz) under a sustained sub bass bed and a moving bassline. */
+function house808(): Song {
+  const bpm = 120;
+  const q = 60 / bpm;
+  const bar = 4 * q;
+  const sec = 64;
+  const m = new Mix(sec, 9);
+  const roots = [43.65, 41.2, 49, 36.7];
+  const line = [55, 65.4, 49, 73.4, 55, 82.4, 61.7, 49];
+  for (let b = 0; b * bar < sec - 0.5; b++) {
+    const t = b * bar;
+    const r = roots[b % 4];
+    m.saw(t, bar, r, 0.3, 110, 0.03);
+    m.pad(t, bar, [r * 8, r * 10, r * 12], 0.06);
+    for (let k = 0; k < 4; k++) {
+      m.kick808(t + k * q, 0.8, r * 1.12, 0.25);
+      if (k % 2 === 1) m.snare(t + k * q, 0.45, 0.1);
+      m.hat(t + k * q + q / 2, 0.3, true);
+    }
+    for (let k = 0; k < 8; k++) m.saw(t + (k * q) / 2, q / 2 - 0.01, line[(k + b) % line.length], 0.16, 260);
+  }
+  m.master(-14);
+  return { id: 'house808', name: '808 house 120 BPM', bpm, seconds: sec, audio: m.buf, kicks: sortKicks(m), grid: grid(0, sec - 0.5, bpm), drops: [], sections: [{ from: 0, to: sec, name: '808 + sub bed + bassline' }], zoomAt: 20 };
+}
+
+export const SONG_MAKERS: Record<string, () => Song> = { house120: house, synthwave, 'edm-drop': edm, ballad70: ballad, dnb174: dnb, 'silence-gap': silenceGap, house808 };
