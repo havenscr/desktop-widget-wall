@@ -31,8 +31,12 @@ export interface Captured {
   frames: AnalyzerFrame[];
 }
 
-/** Analyse a song once; every preset reads the same frames. */
-export function capture(song: Song, seed = 7): Captured {
+/**
+ * Analyse a song once; every preset reads the same frames. `offsetMs` moves the 30 Hz frame grid
+ * against the song (default LIGHTSIM_OFFSET_MS, else 0), to see how much a result rests on where
+ * the kicks fall between frames.
+ */
+export function capture(song: Song, seed = 7, offsetMs = Number(process.env.LIGHTSIM_OFFSET_MS ?? 0)): Captured {
   let s = seed;
   const jitter = () => {
     s = (s * 1103515245 + 12345) & 0x7fffffff;
@@ -41,8 +45,8 @@ export function capture(song: Song, seed = 7): Captured {
   const at: number[] = [];
   const frames: AnalyzerFrame[] = [];
   let silentSince = -Infinity;
-  for (let k = 0; k * FRAME_MS < song.seconds * 1000; k++) {
-    const t = k * FRAME_MS;
+  for (let k = 0; k * FRAME_MS + offsetMs < song.seconds * 1000; k++) {
+    const t = k * FRAME_MS + offsetMs;
     const f = analyse(song.audio, Math.floor((t / 1000) * SR));
     if (f.silent) {
       // One empty event, then a 1 Hz heartbeat (as the capture side does for the page).

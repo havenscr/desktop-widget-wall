@@ -130,6 +130,28 @@ function bed(rate: number, seconds: number, amp: number): Float64Array {
   return out;
 }
 
+/** A bass line: a sine whose note (41 to 98 Hz) changes every 0.3 to 1.5 s at seeded random, with a 10 ms attack on each note. */
+function bassLine(rate: number, seconds: number, amp: number, seed: number): Float64Array {
+  const notes = [41.2, 49, 55, 65.4, 73.4, 82.4, 98];
+  const r = rng(seed);
+  const out = new Float64Array(Math.round(seconds * rate));
+  let next = 0;
+  let start = 0;
+  let f = notes[0];
+  let ph = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate;
+    if (t >= next) {
+      f = notes[Math.floor(r() * notes.length)];
+      start = t;
+      next = t + 0.3 + r() * 1.2;
+    }
+    ph += (2 * Math.PI * f) / rate;
+    out[i] = amp * Math.sin(ph) * Math.min(1, (t - start) / 0.01);
+  }
+  return out;
+}
+
 /** Single kick-shaped bumps at the given times (seconds). */
 function bumps(rate: number, seconds: number, times: number[], amp: number): Float64Array {
   const out = new Float64Array(Math.round(seconds * rate));
@@ -215,6 +237,23 @@ describe('beat detector', () => {
         for (const seed of [24, 73]) strays += run(analyse(pink(rate, 45, amp, seed))).length;
       }
       expect(strays).toBe(STRAYS_ON_PINK);
+    });
+
+    it(`adds no stray beat from pink noise over a changing bass line at ${rate} Hz (the kick band is one noisy bin)`, () => {
+      // Notes land on bin 1 and bin 2 at random times; the kick band jumps with them and with the noise, but without a steady
+      // period the lock places nothing: the tempo lock adds no beat over the onset bar alone.
+      let added = 0;
+      let weak = 0;
+      for (const seed of [5, 19]) {
+        const frames = analyse(mix(pink(rate, 30, 0.2, seed), bassLine(rate, 30, 0.08, seed)));
+        const off = createBeatDetector({ tempo: false });
+        const barOnly = frames.filter((f) => off.push(f.bands, f.t)).length;
+        const { beats, tempo } = runWeak(frames);
+        added += beats.length - barOnly;
+        weak += tempo.weakBeats;
+      }
+      expect(weak).toBe(0);
+      expect(added).toBeLessThanOrEqual(0);
     });
 
     it(`locks onto a soft 100 BPM kick under a sustained 45 Hz bed at ${rate} Hz: half the kicks after 6 s, 600 ms apart, period within 3 ms`, () => {
@@ -361,9 +400,15 @@ describe('beat detector', () => {
 
     it('wraps its candidate ring past 48 entries and keeps the true period', () => {
       const d = createBeatDetector();
-      // Every 9 frames (300 ms) a 6.5 dB rise and, 4 frames on, a 6 dB one (both over the 5.5 dB candidate bar): 66 candidates
-      // inside the 10 s horizon, more than the 48 slots.
-      for (let i = 0; i < 400; i++) d.push(frame(i % 9 === 0 ? 6.5 : i % 9 === 4 ? 6 : 0), i * 33.333333333333336);
+      // Every 9 frames (300 ms) a 6.5 dB rise and, 4 frames on, a 6 dB one (both over the 5.5 dB candidate bar).
+      const t = (i: number) => i * 33.333333333333336;
+      const rise = (i: number) => i % 9 === 0 || i % 9 === 4;
+      for (let i = 0; i < 400; i++) d.push(frame(i % 9 === 0 ? 6.5 : i % 9 === 4 ? 6 : 0), t(i));
+      // More rises inside the 10 s horizon than the 48 slots, so the ring is full and evicted by count.
+      let inHorizon = 0;
+      for (let i = 12; i < 400; i++) if (rise(i) && t(i) >= t(399) - 10000) inHorizon++;
+      expect(inHorizon).toBeGreaterThan(48);
+      expect(d.tempo().candidates).toBe(48);
       expect(Math.abs(d.tempo().period - 300)).toBeLessThanOrEqual(3);
     });
 
@@ -467,6 +512,108 @@ describe('beat detector', () => {
       expect(after[0]).toBeLessThan(1500);
       expect(d.count).toBe(before + after.length);
       expect(d.beats().every((b) => Number.isFinite(b))).toBe(true);
+    });
+  });
+
+  describe('the kick band candidate signal (bands 6 and 7, one FFT bin)', () => {
+    // Band frames at the 33 ms event rate. `kick` is the dB of bands 6 and 7 over `base`, `rest` the dB of the other bands.
+    const T = 33.333333333333336;
+    const at = (base: number, kick: number, rest: number) => {
+      const f = new Array<number>(32).fill(base + rest / 60);
+      f[6] = f[7] = base + kick / 60;
+      return f;
+    };
+    /** Twelve quiet frames, then `reps` rises every 15 frames (500 ms), each one frame from `rise` and back to `quiet`. */
+    const periodic = (reps: number, quiet: number[], rise: number[]) => {
+      const out: number[][] = [];
+      for (let i = 0; i < 12; i++) out.push(quiet);
+      for (let r = 0; r < reps; r++) for (let f = 0; f < 15; f++) out.push(f === 0 ? rise : quiet);
+      return out;
+    };
+    const feed = (frames: number[][]) => {
+      const d = createBeatDetector();
+      frames.forEach((f, i) => d.push(f, i * T));
+      return d;
+    };
+
+    it('keeps a kick band rise of 5.5 dB as a candidate and drops one of 5 dB', () => {
+      const under = feed(periodic(24, at(0.3, 0, 0), at(0.3, 5, 5))).tempo();
+      expect(under.candidates).toBe(0);
+      expect(Number.isNaN(under.period)).toBe(true);
+      const over = feed(periodic(24, at(0.3, 0, 0), at(0.3, 6, 6))).tempo();
+      expect(over.candidates).toBeGreaterThan(10);
+      expect(Math.abs(over.period - 500)).toBeLessThanOrEqual(3);
+    });
+
+    it('places a 3 dB kick band rise on a confident lock as a weak beat, and not a 2.5 dB one', () => {
+      // Lock on 6.5 dB rises (one frame each: their own hold frame drops, so none of them is a weak beat), then one more rise
+      // on the next slot with a 1.5 dB hold frame after it.
+      const weak = (db: number) => {
+        const frames = periodic(20, at(0.3, 0, 0), at(0.3, 6.5, 6.5));
+        frames.push(at(0.3, db, db), at(0.3, 1.5, 1.5), at(0.3, 0, 0));
+        const d = feed(frames);
+        return d.tempo().weakBeats;
+      };
+      expect(weak(3)).toBe(1);
+      expect(weak(2.5)).toBe(0);
+    });
+
+    it('holds a weak beat on the kick band, not on the broad level', () => {
+      const weak = (hold: number[]) => {
+        const frames = periodic(20, at(0.3, 0, 0), at(0.3, 6.5, 6.5));
+        frames.push(at(0.3, 4, 4), hold, at(0.3, 0, 0));
+        return feed(frames).tempo().weakBeats;
+      };
+      // The kick band holds 1.5 dB while the rest drops under its median: a weak beat.
+      expect(weak(at(0.3, 1.5, -3))).toBe(1);
+      // The rest holds 4 dB while the kick band falls back: none.
+      expect(weak(at(0.3, 0, 4))).toBe(0);
+    });
+
+    it('caps a weak beat strength at the capped rise', () => {
+      // Lock on 10 dB kick band rises, then one of 20 dB: the other ten bands, 10 dB over the kick band, keep the broad
+      // level 4.8 dB up, under the onset bar.
+      const frames = periodic(20, at(0.2, 0, 10), at(0.2, 10, 10));
+      frames.push(at(0.2, 20, 10), at(0.2, 2, 10), at(0.2, 0, 10));
+      const d = createBeatDetector();
+      let strength = NaN;
+      frames.forEach((f, i) => {
+        if (d.push(f, i * T)) strength = d.strength;
+      });
+      expect(d.tempo().weakBeats).toBe(1);
+      // (12 - 3) / 12: the 12 dB cap over the 3 dB weak bar.
+      expect(strength).toBeCloseTo(0.75, 9);
+    });
+
+    it('rejects a kick band rise left far under a rising broad level (the share gate)', () => {
+      // The kick band rises 6.5 dB every 500 ms, but the other bands sit 20 dB over it and rise with it.
+      const gated = feed(periodic(24, at(0.3, 0, 20), at(0.3, 6.5, 26.5))).tempo();
+      expect(gated.candidates).toBe(0);
+      expect(Number.isNaN(gated.period)).toBe(true);
+      // The same kick band rises with the other bands level with it: candidates and a lock.
+      const level = feed(periodic(24, at(0.3, 0, 0), at(0.3, 6.5, 6.5))).tempo();
+      expect(level.candidates).toBeGreaterThan(10);
+      expect(Math.abs(level.period - 500)).toBeLessThanOrEqual(3);
+    });
+
+    it('rejects a kick band rise that stays near its floor', () => {
+      // Everything at the -70 dB floor, the kick band rising 6.5 dB: it holds the low energy but sits under 12 dB over its floor.
+      const quiet = feed(periodic(24, at(0, 0, 0), at(0, 6.5, 0))).tempo();
+      expect(quiet.candidates).toBe(0);
+      // The same rises 18 dB up: candidates.
+      expect(feed(periodic(24, at(0.3, 0, 0), at(0.3, 6.5, 0))).tempo().candidates).toBeGreaterThan(10);
+    });
+
+    it('caps a candidate weight, so one loud rise off the grid does not break the lock', () => {
+      // Steady 10 dB kick band rises every 500 ms (weight 5.5 each) and one 30 dB rise 233 ms after the sixth, as loud as the
+      // first kicks after a reset read against a median still at the floor. Capped at 12 dB it weighs 7.5 and the lock holds;
+      // uncapped it would weigh 25.5 and pull the resultant length down to about 0.45.
+      const quiet = at(0.2, 0, 10);
+      const frames = periodic(12, quiet, at(0.2, 10, 10));
+      frames[12 + 15 * 6 + 7] = at(0.2, 30, 10);
+      const t = feed(frames).tempo();
+      expect(Math.abs(t.period - 500)).toBeLessThanOrEqual(3);
+      expect(t.r).toBeGreaterThan(0.7);
     });
   });
 

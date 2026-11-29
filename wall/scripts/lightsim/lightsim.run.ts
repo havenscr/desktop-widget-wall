@@ -7,7 +7,9 @@
  *   npx vitest run -c scripts/lightsim/vitest.config.ts
  * Output (filmstrip PNGs, metrics.md, true beat times) goes to $LIGHTSIM_OUT, default
  * scripts/lightsim/out (ignored by git). LIGHTSIM_SONGS=house120,dnb174 runs a subset and
- * LIGHTSIM_LAYOUT=path/to/layout.json swaps the panel layout.
+ * LIGHTSIM_LAYOUT=path/to/layout.json swaps the panel layout. LIGHTSIM_SR=44100 renders and analyses at
+ * 44.1 kHz, and LIGHTSIM_OFFSET_MS=16 moves the 30 Hz frame grid against the song (to see how much a result
+ * rests on where the kicks fall between frames).
  */
 import { test } from 'vitest';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

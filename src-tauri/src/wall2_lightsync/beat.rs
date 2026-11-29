@@ -9,9 +9,10 @@
 //! second, on both the source clock (`now`) and the arrival clock (`arrival`).
 //!
 //! The tempo lock adds beats a loud sustained bass bed hides. It reads its own signal, the kick band
-//! (`KICK_BAND_LO` to `KICK_BAND_HI`, about 70 to 106 Hz) over its own running median: rising kick band
-//! frames `TEMPO_RING_DB` over that median, within `TEMPO_KICK_SHARE_DB` of the broad low level, are kept
-//! as candidates, the period comes from their weighted interval histogram refined on the phase circle, and
+//! (`KICK_BAND_LO` to `KICK_BAND_HI`, one FFT bin: 94 Hz at 48 kHz, 86 Hz at 44.1 kHz) over its own running
+//! median: rising kick band frames `TEMPO_RING_DB` over that median, within `TEMPO_KICK_SHARE_DB` of the broad
+//! low level and `TEMPO_KICK_FLOOR_DB` over the band's floor, are kept as candidates (weight capped at
+//! `TEMPO_KICK_CAP_DB`), the period comes from their weighted interval histogram refined on the phase circle, and
 //! a kick band rise of `TEMPO_CAND_DB` under the onset bar becomes a beat when the lock is confident and the
 //! candidate sits on the learned pattern (see the long comment in `beat.ts`, which this follows step for step).
 
@@ -32,7 +33,9 @@ pub(crate) const BEAT_HISTORY: usize = 8;
 pub(crate) const KICK_BAND_LO: usize = 6;
 pub(crate) const KICK_BAND_HI: usize = 7;
 pub(crate) const TEMPO_RING_DB: f64 = 5.5;
-pub(crate) const TEMPO_KICK_SHARE_DB: f64 = 10.0;
+pub(crate) const TEMPO_KICK_SHARE_DB: f64 = 8.0;
+pub(crate) const TEMPO_KICK_FLOOR_DB: f64 = 12.0;
+pub(crate) const TEMPO_KICK_CAP_DB: f64 = 12.0;
 pub(crate) const TEMPO_CAND_DB: f64 = 3.0;
 pub(crate) const TEMPO_HORIZON_MS: f64 = 10000.0;
 pub(crate) const TEMPO_MIN_PERIOD_MS: f64 = 300.0;
@@ -167,6 +170,12 @@ impl BeatDetector {
     #[cfg(test)]
     pub(crate) fn weak_beats(&self) -> u64 {
         self.weak_beats
+    }
+
+    /// Candidates in the ring now, at most `TEMPO_SLOTS` (tests).
+    #[cfg(test)]
+    pub(crate) fn candidates(&self) -> usize {
+        self.c_size
     }
 
     /// The tempo lock's period, Rayleigh statistic and resultant length (tests).
@@ -477,8 +486,9 @@ impl BeatDetector {
             self.window[i] = self.k_levels[(self.head + i) % SLOTS];
         }
         let k_above = kick - if self.size > 0 { median(&self.window, self.size, &mut self.scratch) } else { kick };
-        // A rising kick band frame that holds a real share of the low energy (not a near silent band in a breakdown).
-        let k_rise = kick > self.prev_kick && kick - level >= -TEMPO_KICK_SHARE_DB;
+        // A rising kick band frame that holds a real share of the low energy and sits clear of its floor.
+        let k_floor = BAND_DB_FLOOR + 10.0 * ((KICK_BAND_HI - KICK_BAND_LO + 1) as f64).log10();
+        let k_rise = kick > self.prev_kick && kick - level >= -TEMPO_KICK_SHARE_DB && kick >= k_floor + TEMPO_KICK_FLOOR_DB;
 
         let mut beat = None;
         let need_held = if self.pending_weak {
@@ -540,7 +550,7 @@ impl BeatDetector {
             self.pending_fast = false;
         }
         if self.size >= WARMUP_FRAMES && k_above >= TEMPO_RING_DB && k_rise {
-            self.add_candidate(now, k_above);
+            self.add_candidate(now, k_above.min(TEMPO_KICK_CAP_DB));
         }
 
         self.prev_level = level;
@@ -795,16 +805,82 @@ mod tests {
         assert_eq!(d.weak_beats(), 0);
     }
 
-    /// 66 candidates inside the 10 s horizon (a 6.5 dB rise every 9 frames and a 6 dB one 4 frames on) wrap the 48 slot ring.
+    /// A 6.5 dB rise every 9 frames and a 6 dB one 4 frames on: more candidates inside the 10 s horizon than the 48 slots,
+    /// so the ring is full and evicts by count.
     #[test]
     fn the_candidate_ring_wraps_and_keeps_the_true_period() {
         let mut d = BeatDetector::new();
+        let rise = |i: usize| i % 9 == 0 || i % 9 == 4;
         for i in 0..400usize {
             let t = i as f64 * FRAME_MS;
             let db = if i % 9 == 0 { 6.5 } else if i % 9 == 4 { 6.0 } else { 0.0 };
             d.push(&level(db), t, t);
         }
+        let in_horizon = (12..400usize).filter(|&i| rise(i) && i as f64 * FRAME_MS >= 399.0 * FRAME_MS - TEMPO_HORIZON_MS).count();
+        assert!(in_horizon > TEMPO_SLOTS, "{in_horizon}");
+        assert_eq!(d.candidates(), TEMPO_SLOTS);
         assert!((d.tempo().0 - 300.0).abs() <= 3.0, "period {}", d.tempo().0);
+    }
+
+    /// Bands at `base`, the kick band (6 and 7) `kick` dB over it and the rest `rest` dB over it.
+    fn kick_band(base: f64, kick: f64, rest: f64) -> Vec<f64> {
+        let mut f = vec![base + rest / 60.0; 32];
+        f[KICK_BAND_LO] = base + kick / 60.0;
+        f[KICK_BAND_HI] = base + kick / 60.0;
+        f
+    }
+
+    /// Twelve quiet frames, then `reps` one frame rises every 15 frames (500 ms); the detector after them.
+    fn periodic_kick_band(reps: usize, quiet: &[f64], rise: &[f64], extra: Option<(usize, Vec<f64>)>) -> BeatDetector {
+        let mut frames: Vec<Vec<f64>> = (0..12).map(|_| quiet.to_vec()).collect();
+        for _ in 0..reps {
+            for f in 0..15 {
+                frames.push(if f == 0 { rise.to_vec() } else { quiet.to_vec() });
+            }
+        }
+        if let Some((at, f)) = extra {
+            frames[at] = f;
+        }
+        let mut d = BeatDetector::new();
+        for (i, f) in frames.iter().enumerate() {
+            let t = i as f64 * FRAME_MS;
+            d.push(f, t, t);
+        }
+        d
+    }
+
+    #[test]
+    fn a_kick_band_rise_needs_5_5_db_to_be_a_candidate() {
+        assert_eq!(periodic_kick_band(24, &kick_band(0.3, 0.0, 0.0), &kick_band(0.3, 5.0, 5.0), None).candidates(), 0);
+        let d = periodic_kick_band(24, &kick_band(0.3, 0.0, 0.0), &kick_band(0.3, 6.0, 6.0), None);
+        assert!(d.candidates() > 10);
+        assert!((d.tempo().0 - 500.0).abs() <= 3.0, "period {}", d.tempo().0);
+    }
+
+    /// The kick band rises 6.5 dB but the other bands sit 20 dB over it and rise with it: the share gate rejects every rise.
+    #[test]
+    fn the_share_gate_rejects_a_kick_band_left_under_a_rising_broad_level() {
+        let d = periodic_kick_band(24, &kick_band(0.3, 0.0, 20.0), &kick_band(0.3, 6.5, 26.5), None);
+        assert_eq!(d.candidates(), 0);
+        assert!(d.tempo().0.is_nan());
+        assert!(periodic_kick_band(24, &kick_band(0.3, 0.0, 0.0), &kick_band(0.3, 6.5, 6.5), None).candidates() > 10);
+    }
+
+    /// Everything at the -70 dB floor and the kick band rising 6.5 dB: under 12 dB over its floor, so no candidate.
+    #[test]
+    fn a_kick_band_near_its_floor_gives_no_candidate() {
+        assert_eq!(periodic_kick_band(24, &kick_band(0.0, 0.0, 0.0), &kick_band(0.0, 6.5, 0.0), None).candidates(), 0);
+        assert!(periodic_kick_band(24, &kick_band(0.3, 0.0, 0.0), &kick_band(0.3, 6.5, 0.0), None).candidates() > 10);
+    }
+
+    /// Steady 10 dB rises (weight 5.5) and one 30 dB rise off the grid: capped at 12 dB it weighs 7.5 and the lock holds.
+    #[test]
+    fn a_loud_candidate_off_the_grid_is_capped() {
+        let quiet = kick_band(0.2, 0.0, 10.0);
+        let d = periodic_kick_band(12, &quiet, &kick_band(0.2, 10.0, 10.0), Some((12 + 15 * 6 + 7, kick_band(0.2, 30.0, 10.0))));
+        let (period, _, r) = d.tempo();
+        assert!((period - 500.0).abs() <= 3.0, "period {period}");
+        assert!(r > 0.7, "r {r}");
     }
 
     /// The clock jumps back to zero after a long run: beats resume within the first seconds, not when the clock catches up.
@@ -907,7 +983,9 @@ mod tests {
             ("KICK_BAND_LO", "6"),
             ("KICK_BAND_HI", "7"),
             ("TEMPO_RING_DB", "5.5"),
-            ("TEMPO_KICK_SHARE_DB", "10"),
+            ("TEMPO_KICK_SHARE_DB", "8"),
+            ("TEMPO_KICK_FLOOR_DB", "12"),
+            ("TEMPO_KICK_CAP_DB", "12"),
             ("TEMPO_CAND_DB", "3"),
             ("TEMPO_HORIZON_MS", "10000"),
             ("TEMPO_MIN_PERIOD_MS", "300"),
@@ -938,7 +1016,10 @@ mod tests {
             (TEMPO_CAND_DB, TEMPO_HORIZON_MS, TEMPO_MIN_PERIOD_MS, TEMPO_MAX_PERIOD_MS, TEMPO_TOL_MS, TEMPO_MERGE_MS, TEMPO_FINE_SPAN, TEMPO_HOLD_BIAS, TEMPO_HOLD_SPAN),
             (3.0, 10000.0, 300.0, 2000.0, 60.0, 100.0, 0.03, 1.0, 0.01)
         );
-        assert_eq!((KICK_BAND_LO, KICK_BAND_HI, TEMPO_RING_DB, TEMPO_KICK_SHARE_DB), (6, 7, 5.5, 10.0));
+        assert_eq!(
+            (KICK_BAND_LO, KICK_BAND_HI, TEMPO_RING_DB, TEMPO_KICK_SHARE_DB, TEMPO_KICK_FLOOR_DB, TEMPO_KICK_CAP_DB),
+            (6, 7, 5.5, 8.0, 12.0, 12.0)
+        );
         assert_eq!(
             (TEMPO_MIN_Z, TEMPO_FAST_Z, TEMPO_MIN_R, TEMPO_PEAK_FLAT, TEMPO_SLOT_SHARE, TEMPO_HOLD_DB),
             (6.0, 3.0, 0.35, 2.5, 0.6, 1.0)
