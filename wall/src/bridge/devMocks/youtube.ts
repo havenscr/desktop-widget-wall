@@ -172,7 +172,7 @@ export function registerYoutubeMocks(): void {
     return ids.map((id) => {
       const hash = Array.from(id).reduce((sum, char) => (sum * 33 + char.charCodeAt(0)) >>> 0, 0);
       const song = SONGS[hash % SONGS.length];
-      return { id, title: song[0], channel: song[1], seconds: 150 + (hash % 240), thumb: motif(hash) } satisfies YtDetail;
+      return { id, title: song[0], channel: song[1], seconds: 150 + (hash % 240), views: 1000 + (hash % 900_000), thumb: motif(hash) } satisfies YtDetail;
     });
   });
   // The play record: `ytplayed=` seeds it in a development build (`none`, or a count up to 12; default 6; the times are days back).
