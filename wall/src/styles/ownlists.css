@@ -1233,6 +1233,13 @@ button.ws-play[aria-disabled='true'] {
 .w-card.closing .w-add {
   background: linear-gradient(rgba(53, 230, 234, 0.1), rgba(53, 230, 234, 0.1)), #0a071c;
 }
+/* Disabled Save is not faded (opacity would let the timeline show through its fill): its text and edge dim instead. */
+.w-card.grown .w-add:disabled,
+.w-card.closing .w-add:disabled {
+  opacity: 1;
+  color: rgba(53, 230, 234, 0.45);
+  border-color: rgba(53, 230, 234, 0.18);
+}
 .w-none {
   padding: 10px 4px;
   color: #a39bc6;
@@ -1315,8 +1322,30 @@ button.ws-play[aria-disabled='true'] {
   max-width: none;
   padding-right: 2px;
 }
+/* Cut pills stay in the reading and tab order (a focus scrolls them whole into view); only the pointer skips them. */
 .w-tagbox .w-tagon.cut {
-  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.w-tagwrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+/* Over the place of the pills cut at the left, inside the box, which it does not push. */
+.w-tagmore {
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  width: 40px;
+  pointer-events: none;
+  text-align: center;
+  white-space: nowrap;
+  font: 600 16px/1 var(--body);
+  color: var(--cyan);
 }
 .w-tagx {
   width: 20px;

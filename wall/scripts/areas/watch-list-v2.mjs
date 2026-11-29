@@ -115,16 +115,28 @@ function measureWatchTags() {
     const b = box.getBoundingClientRect();
     if (Math.abs(row.height - 40) > 1.5) fails.push('the tag field row is ' + r0(row.height) + ' px tall (40)');
     if (b.left < c.left + 22 - 1 || b.right > c.right - 22 + 1) fails.push('the tag field runs outside the card padding');
-    // A pill the box cuts at an edge is hidden, never drawn half.
+    // A pill the box cuts at an edge is see-through (still in the tree), never drawn half; the ones cut at the left are counted by a +N mark inside the box.
     const edge = box.getBoundingClientRect();
     const l0 = edge.left + box.clientLeft, r1 = l0 + box.clientWidth;
     for (const t of box.querySelectorAll('.w-tagon')) {
       const q = t.getBoundingClientRect();
-      if ((q.left < l0 - 0.5 || q.right > r1 + 0.5) && getComputedStyle(t).visibility !== 'hidden') { fails.push('the tag pill "' + t.textContent + '" is drawn partly cut at the edge of the tag field'); break; }
+      if ((q.left < l0 - 0.5 || q.right > r1 + 0.5) && getComputedStyle(t).opacity !== '0') { fails.push('the tag pill "' + t.textContent + '" is drawn partly cut at the edge of the tag field'); break; }
+    }
+    const cutPills = [...box.querySelectorAll('.w-tagon.cut')];
+    const more = box.parentElement.querySelector('.w-tagmore');
+    if (box.classList.contains('w-tagbox') && cutPills.length) {
+      const leftCut = cutPills.filter((t) => t.getBoundingClientRect().right <= r1 + 0.5).length;
+      if (leftCut && (!more || more.textContent !== '+' + leftCut)) fails.push('the ' + leftCut + ' tag(s) cut at the left have no "+' + leftCut + '" mark');
+    }
+    if (more) {
+      const q = more.getBoundingClientRect();
+      if (q.left < l0 || q.right > r1) fails.push('the +N mark leaves the tag field');
+      if (parseFloat(getComputedStyle(more).fontSize) < 15.99) fails.push('the +N mark is under 16 px');
+      if (more.scrollWidth > more.clientWidth + 1) fails.push('the +N mark does not fit its width');
     }
     const input = box.querySelector('input').getBoundingClientRect();
     if (input.width < 79) fails.push('the tag field input is ' + r0(input.width) + ' px wide (80 at least)');
-    for (const e of box.parentElement.parentElement.querySelectorAll('button')) { const q = e.getBoundingClientRect(); if (q.width && q.height < 19.5) { fails.push('control ' + name(e) + ' is ' + r0(q.height) + ' px tall (20 at least)'); break; } }
+    for (const e of box.closest('.w-tagfield').querySelectorAll('button')) { const q = e.getBoundingClientRect(); if (q.width && q.height < 19.5) { fails.push('control ' + name(e) + ' is ' + r0(q.height) + ' px tall (20 at least)'); break; } }
     for (const e of card.querySelectorAll('.w-suggest-tag')) { const q = e.getBoundingClientRect(); if (q.right > c.right - 22 + 1) { fails.push('a suggestion runs outside the card padding'); break; } }
   }
   for (const group of pills) {
@@ -180,7 +192,7 @@ function measureWatchTags() {
     // The playing badge (w-on) is the older 13 px caps badge, not part of the tag pieces.
     if (!e.classList.contains('w-on') && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
   }
-  return { card: true, menu: !!menu, box: !!box, pills: pills.length, fails };
+  return { card: true, menu: !!menu, box: !!box, pills: pills.length, cutPills: box ? box.querySelectorAll('.w-tagon.cut').length : 0, more: box ? !!box.parentElement.querySelector('.w-tagmore') : false, fails };
 }
 
 /**
@@ -193,7 +205,10 @@ function measureWatchGrown() {
   const card = document.querySelector('.w-card');
   if (!card) return { card: false, fails };
   const r0 = (n) => Math.round(n * 10) / 10;
+  const closing = card.classList.contains('closing');
   const grown = card.classList.contains('grown') && Math.abs(card.getBoundingClientRect().height - 630) < 2;
+  // The opacity an element is drawn at: its own times every ancestor's, up to the card (a fade lets what lies beneath through).
+  const opacityOf = (e) => { let o = 1; for (let n = e; n && n !== card.parentElement; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity); return o; };
   const targets = [['the search box', card.querySelector('.w-paste')], ['Save', card.querySelector('.w-add')]];
   let under = 0;
   for (const [what, el] of targets) {
@@ -211,11 +226,14 @@ function measureWatchGrown() {
       const q = t.getBoundingClientRect();
       if (q.width && q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top) hits.push(t.textContent.trim());
     }
+    // The fill is the card's own colour, solid, and nothing fades it: not its alpha, not its opacity or an ancestor's.
+    const bg = getComputedStyle(el).backgroundColor;
+    const alpha = Math.round(opacityOf(el) * 100) / 100;
+    if (bg !== 'rgb(10, 7, 28)') fails.push(what + ' has the fill ' + bg + ', not the solid card colour rgb(10, 7, 28)');
+    if (alpha < 0.95) fails.push(what + ' is faded to ' + Math.round(alpha * 100) + '% (opacity of it and what holds it, 95 at least)');
     if (hits.length) {
       under += hits.length;
-      const a = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || [0, 0, 0, 0]).map(Number);
-      const alpha = a.length > 3 ? a[3] : 1;
-      if (alpha < 0.95) fails.push('"' + hits[0] + '" shows through ' + what + ' (its fill is ' + Math.round(alpha * 100) + '% solid, 95 at least)');
+      if (alpha < 0.95 || bg !== 'rgb(10, 7, 28)') fails.push('"' + hits[0] + '" shows through ' + what + ' (its fill is not solid)');
     }
   }
   const list = card.querySelector('.w-list');
@@ -224,12 +242,13 @@ function measureWatchGrown() {
     const gap = field.getBoundingClientRect().top - list.getBoundingClientRect().bottom;
     if (gap > 60) fails.push('the list ends ' + r0(gap) + ' px above the search box (an empty band, 60 at most)');
   }
-  return { card: true, grown, under, fails };
+  return { card: true, grown, closing, under, fails };
 }
 
 const REST = 'Watch list v2, rest';
 const GROWN = 'Watch grown, card grown over the timeline';
-const TAGS_MANY = 'Watch tags, six tags in the field';
+const CLOSING = 'Watch grown, card closing after the pointer left';
+const TAGS_MANY = 'Watch tags, seven tags in the field';
 const CHIP = 'Watch list v2, a chip chosen';
 const TYPED = 'Watch list v2, words typed';
 const MENU = 'Watch list v2, sort menu open';
@@ -257,8 +276,9 @@ export default {
     ],
   },
   fit: {
-    variants: [{ name: GROWN, q: `?${BASE}`, checks: ['.w-card'], click: 'rest:.w-card >> settle:body >> settle:body >> settle:body >> settle:body' },
-      { name: TAGS_MANY, q: `?${BASE}`, checks: ['.w-card'], click: `ctx:${ROW} >> ${TAG_ITEM} >> type:.w-tagin=t2,t3,t4,t5,t6,t7t8t9` },
+    variants: [{ name: CLOSING, q: `?${BASE}`, late: true, checks: ['.w-card'], click: `rest:.w-card >> ${Array(8).fill('settle:body').join(' >> ')} >> leave:.w-card` },
+      { name: GROWN, q: `?${BASE}`, checks: ['.w-card'], click: 'rest:.w-card >> settle:body >> settle:body >> settle:body >> settle:body' },
+      { name: TAGS_MANY, q: `?${BASE}`, checks: ['.w-card'], click: `ctx:${ROW} >> ${TAG_ITEM} >> type:.w-tagin=t2,t3,t4,t5,t6,t7,t8,t9t9t9` },
       variant(REST), variant(CHIP, VIDEOS), variant(TYPED, 'type:.w-paste=lo'), variant(MENU, SORT), variant(TAGS_MENU, `ctx:${ROW}`), variant(TAGS_FIELD, `ctx:${ROW} >> ${TAG_ITEM}`), variant(TAGS_ROWS, 'type:.w-paste=focus music'),
       { name: TAGS_LONG_LIST, q: `?${LONG_BASE}&wlist=many`, checks: ['.w-card'] },
       { name: TAGS_LONG_ON, q: `?${LONG_BASE}&wlist=many&wplay=3`, checks: ['.w-card'] },
@@ -282,14 +302,16 @@ export default {
       },
       watchGrown: (variant, results, emit) => {
         const m = results.watchGrown;
-        if (variant.name !== GROWN || !m) return false;
+        if ((variant.name !== GROWN && variant.name !== CLOSING) || !m) return false;
         const fails = m.fails.slice();
         if (!m.card) fails.push('no card was drawn');
-        else if (!m.grown) fails.push('the card did not grow to 630 px');
+        else if (variant.name === CLOSING) {
+          if (!m.closing || m.grown) fails.push('the card is not in its closing state (closing, no longer grown)');
+        } else if (!m.grown) fails.push('the card did not grow to 630 px');
         else if (!m.under) fails.push('no timeline label lies under the search box or Save, so the check proves nothing');
         for (const f of fails) emit(`  FAIL watch grown: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch grown: the card at 630 px, nothing outside it over the search box or Save at their corners and centre, the labels under them hidden by a solid fill, no empty band above the box');
+        emit('  ok   watch grown: the card at 630 px (and again while it closes), nothing outside it over the search box or Save at their corners and centre, the labels under them hidden by the solid fill rgb(10, 7, 28) that no opacity fades, no empty band above the box');
         return false;
       },
       watchTags: (variant, results, emit) => {
@@ -300,6 +322,8 @@ export default {
         else {
           if (variant.name === TAGS_MENU && !m.menu) fails.push('the row menu did not open');
           if (variant.name === TAGS_FIELD && !m.box) fails.push('the tag field did not open');
+          if (variant.name === TAGS_MANY && !m.cutPills) fails.push('no tag pill is cut in the seven-tag field, so the cut check proves nothing');
+          if (variant.name === TAGS_MANY && !m.more) fails.push('the seven-tag field has cut pills but shows no +N mark');
           if ((variant.name === TAGS_ROWS || isLong(variant)) && m.pills < 1) fails.push('no row showed tag pills');
         }
         for (const f of fails) emit(`  FAIL watch tags: ${f}`);
@@ -324,9 +348,10 @@ export default {
       'watchtags-pill-cut-short': { css: '.w-tags .tag { max-width: 40px !important; } .w-tags .cnt { display: none !important; }', expect: /^ *FAIL watch tags: the tag ".*" is cut to [\d.]+ px, under 6 characters/m, appliesTo: isLong },
       'watchtags-small-text': { css: '.tag { font-size: 12px !important; }', expect: /^ *FAIL watch tags: text under 16 px/m, appliesTo: (v) => v.name === TAGS_ROWS },
       'watchgrown-ribbon-over-field': { css: '.w-card.grown { z-index: 0 !important; } .u-work { z-index: 40 !important; pointer-events: auto !important; }', expect: /^ *FAIL watch grown: something outside the card paints over/m, appliesTo: (v) => v.name === GROWN },
-      'watchgrown-label-through-field': { css: '.w-card.grown .w-paste, .w-card.grown .w-add { background: rgba(255, 255, 255, 0.06) !important; }', expect: /^ *FAIL watch grown: ".*" shows through/m, appliesTo: (v) => v.name === GROWN },
+      'watchgrown-label-through-field': { css: '.w-card.grown .w-paste, .w-card.grown .w-add { background: rgba(255, 255, 255, 0.06) !important; }', expect: /^ *FAIL watch grown: ".*" shows through/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
+      'watchgrown-save-faded': { css: '.w-card.grown .w-add:disabled, .w-card.closing .w-add:disabled { opacity: 0.45 !important; }', expect: /^ *FAIL watch grown: (Save is faded to \d+%|".*" shows through Save)/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
       'watchgrown-band': { css: '.w-card.grown .w-chiprow + .w-list { flex-basis: 300px !important; }', expect: /^ *FAIL watch grown: the list ends [\d.]+ px above the search box/m, appliesTo: (v) => v.name === GROWN },
-      'watchtags-half-chip': { css: '.w-tagbox .w-tagon.cut { visibility: visible !important; }', expect: /^ *FAIL watch tags: the tag pill ".*" is drawn partly cut/m, appliesTo: (v) => v.name === TAGS_MANY },
+      'watchtags-half-chip': { css: '.w-tagbox .w-tagon.cut { opacity: 1 !important; }', expect: /^ *FAIL watch tags: the tag pill ".*" is drawn partly cut/m, appliesTo: (v) => v.name === TAGS_MANY },
       'watchtags-field-wide': { css: '.w-tagbox { margin-right: -200px !important; }', expect: /^ *FAIL watch tags: the tag field runs outside the card padding/m, appliesTo: (v) => v.name === TAGS_FIELD },
       'watchtags-menu-short': { css: '.w-rowmenu [role="menuitem"] { height: 20px !important; min-height: 0 !important; padding: 0 !important; }', expect: /^ *FAIL watch tags: a menu item is [\d.]+ px tall/m, appliesTo: (v) => v.name === TAGS_MENU },
     },
