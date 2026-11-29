@@ -1333,7 +1333,7 @@ button.ws-play[aria-disabled='true'] {
   min-width: 0;
   display: flex;
 }
-/* Over the place of the pills cut at the left, inside the box, which it does not push. */
+/* Over the place of the pills cut at the left, inside the box, which it does not push. A click scrolls the box to its start. */
 .w-tagmore {
   position: absolute;
   left: 7px;
@@ -1341,7 +1341,7 @@ button.ws-play[aria-disabled='true'] {
   transform: translateY(-50%);
   z-index: 1;
   width: 40px;
-  pointer-events: none;
+  cursor: pointer;
   text-align: center;
   white-space: nowrap;
   font: 600 16px/1 var(--body);

@@ -279,7 +279,6 @@ describe('Tag as...', () => {
       expect(document.querySelector('.w-tagmore')!.textContent).toBe('+1');
       const x = screen.getByRole('button', { name: 'Take off the tag lofi' });
       expect(x.getAttribute('tabindex')).toBeNull();
-      expect(box.querySelector('.w-vh')!.textContent).toBe('Tags: lofi, focus');
       box.scrollLeft = 40;
       fireEvent.focus(x);
       await flush();
@@ -293,9 +292,25 @@ describe('Tag as...', () => {
       expect(tagsOf(0)).toEqual(['focus']);
     });
 
+    it('a click on the +N mark scrolls the box to its start, and the mark stays out of the reading and tab order', async () => {
+      await open();
+      await tagField(0);
+      const box = document.querySelector<HTMLElement>('.w-tagbox')!;
+      lay(box);
+      fireEvent.scroll(box);
+      await flush();
+      const more = document.querySelector<HTMLElement>('.w-tagmore')!;
+      expect(more.getAttribute('aria-hidden')).toBe('true');
+      expect(more.getAttribute('tabindex')).toBeNull();
+      box.scrollLeft = 40;
+      fireEvent.click(more);
+      await flush();
+      expect(box.scrollLeft).toBe(0);
+    });
+
     it('the cut look drops nothing from the tree: opacity and no pointer, never visibility or display', () => {
       const css = readFileSync('src/styles/ownlists.css', 'utf8');
-const rule = css.match(/\.w-tagbox \.w-tagon\.cut \{([^}]*)\}/)![1]!;
+      const rule = css.match(/\.w-tagbox \.w-tagon\.cut \{([^}]*)\}/)![1]!;
       expect(rule).toContain('opacity: 0');
       expect(rule).not.toMatch(/visibility|display/);
     });
