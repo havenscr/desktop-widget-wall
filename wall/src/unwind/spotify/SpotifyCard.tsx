@@ -30,7 +30,7 @@ import { goSpotifyHome, setSpotifyInside, useSpotifyHome } from '../libraryHome'
 import { closePlaylist, useYtLibrary } from '../ytmusic/store';
 import { YtMusicSide } from '../ytmusic/YtMusicSide';
 import { Cover } from './Cover';
-import { showFullText } from './fullText';
+import { showFullText, watchFullText } from './fullText';
 import { PlayOn } from './PlayOn';
 import { PlayerRow } from './PlayerRow';
 import { TrackRow, usePublicList, WhilePlays } from './SavedPlaylist';
@@ -165,6 +165,7 @@ export function SpotifyCard() {
   // The horizon's moon keeps 40 px clear of this card (it moves to another of its places). The claim
   // follows the card's size, so it follows open and closed.
   const [card, setCard] = useState<HTMLElement | null>(null);
+  useEffect(() => (card ? watchFullText(card) : undefined), [card]);
   useSkyKeepClear('listen-card', card);
   const [tall, setTall] = useState(false);
   const [chooser, setChooser] = useState(false);

@@ -3037,8 +3037,8 @@
   text-overflow: ellipsis;
 }
 .sp-tline {
-  font-size: 14px;
-  line-height: 17px;
+  font-size: 16px;
+  line-height: 20px;
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -3263,7 +3263,7 @@
   min-width: 0;
 }
 .sp-kick {
-  font: 600 14px/1 var(--disp);
+  font: 600 16px/1 var(--disp);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--dim);
