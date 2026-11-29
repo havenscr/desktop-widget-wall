@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { IconDeviceSpeaker, IconDeviceSpeakerOff, IconPlus, IconVolume, IconVolumeOff, IconZzz } from '@tabler/icons-react';
 import { playerName, procName, sourceKey } from '../music/players';
 import { useNowPlaying } from '../music/useNowPlaying';
@@ -8,7 +8,7 @@ import { useVisible } from '../ui/useVisible';
 import { clampVolume, volumePercent } from './model';
 import { shownSource } from './ownSource';
 import { SAFE_VOLUME } from '../home/soundModel';
-import { useSpeakerVolume } from './useSpeakerVolume';
+import { SPEAKER_KEY_MS, useSpeakerVolume } from './useSpeakerVolume';
 import { useAppVolume } from './Volume';
 import type { WatchKind } from './watch/links';
 import { PinArtSquare } from './watch/PinArt';
@@ -263,6 +263,7 @@ function useSound() {
       sliderTip: tipFor(`${spk.name} volume, ${spk.level}`),
       toggle: spk.toggle,
       set: spk.move,
+      grab: spk.grab,
       commit: spk.commit,
       settle: spk.settle,
       confirm: spk.confirm,
@@ -274,6 +275,7 @@ function useSound() {
     return {
       speaker: false,
       confirm: null,
+      grab: undefined,
       commit: undefined,
       settle: undefined,
       disabled: twitch,
@@ -293,6 +295,7 @@ function useSound() {
   return {
     speaker: false,
     confirm: null,
+    grab: undefined,
     commit: undefined,
     settle: undefined,
     disabled: none,
@@ -313,12 +316,29 @@ type Sound = ReturnType<typeof useSound>;
 function SoundRow({ s }: { s: Sound }) {
   const Glyph = s.speaker ? (s.off ? IconDeviceSpeakerOff : IconDeviceSpeaker) : s.off ? IconVolumeOff : IconVolume;
   const style = { ['--at' as string]: `${s.disabled ? 0 : s.level}%` } as CSSProperties;
+  // A gesture (a drag or a run of arrow keys) belongs to the mode it began in (the video, an app or a speaker). If the
+  // mode changes under it, the rest of the gesture is ignored, so a level meant for one target never reaches another.
+  const mode = `${s.speaker ? 'speaker' : 'plain'}:${s.who}`;
+  const lock = useRef<string | null>(null);
+  const keyEnd = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(keyEnd.current), []);
+  const live = () => {
+    if (lock.current === null) lock.current = mode;
+    return lock.current === mode;
+  };
+  const finish = () => {
+    const ok = lock.current === null || lock.current === mode;
+    lock.current = null;
+    if (ok) s.commit?.();
+  };
   const onKeys = (e: KeyboardEvent<HTMLInputElement>) => {
     const step = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 5 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -5 : 0;
-    if (!step || s.disabled) return;
+    if (!step || s.disabled || !live()) return;
     e.preventDefault();
     s.set(Math.min(100, Math.max(0, s.level + step)));
     s.settle?.();
+    clearTimeout(keyEnd.current);
+    keyEnd.current = setTimeout(() => (lock.current = null), SPEAKER_KEY_MS + 100);
   };
   return (
     <>
@@ -335,10 +355,15 @@ function SoundRow({ s }: { s: Sound }) {
           disabled={s.disabled}
           aria-label={`Volume of ${s.who}`}
           aria-valuetext={`${s.level} percent`}
-          onChange={(e) => s.set(Number(e.currentTarget.value))}
+          onChange={(e) => live() && s.set(Number(e.currentTarget.value))}
           onKeyDown={onKeys}
-          onPointerUp={() => s.commit?.()}
-          onBlur={() => s.commit?.()}
+          onPointerDown={() => {
+            if (live()) s.grab?.();
+          }}
+          onPointerUp={finish}
+          onPointerCancel={finish}
+          onLostPointerCapture={finish}
+          onBlur={finish}
         />
       </span>
       <span className="u-qval" data-speaker={s.speaker ? '' : undefined} data-loud={s.speaker && s.level > SAFE_VOLUME ? '' : undefined} aria-hidden="true">
@@ -396,12 +421,26 @@ export function UnderClock() {
   const [menuOpen, setMenuOpen] = useState(false);
   const rest = useRest(zone, menuOpen);
   const sound = useSound();
+  const quick = useRef<HTMLDivElement | null>(null);
+  const yes = useRef<HTMLButtonElement | null>(null);
+  const askId = useId();
+  const asking = !!sound.confirm;
+  // The ask takes focus on its Yes button; when it closes, focus goes back to the slider.
+  useEffect(() => {
+    if (!asking) return;
+    yes.current?.focus();
+    return () => {
+      const a = document.activeElement;
+      if (!a || a === document.body) quick.current?.querySelector<HTMLInputElement>('.u-qvol input')?.focus();
+    };
+  }, [asking]);
   return (
     <>
       {/* The pointer zone: the date line down to the last row. It only measures; it takes no pointer. */}
       <div className="u-zone" ref={zone} aria-hidden="true" />
       <div
         className="u-quick"
+        ref={quick}
         data-rest={rest ? 'true' : undefined}
       >
         <Pins onMenu={setMenuOpen} />
@@ -410,9 +449,11 @@ export function UnderClock() {
           <SleepChip />
         </div>
         {sound.confirm && (
-          <div className="u-confirm" role="alertdialog" aria-label="Confirm">
-            <span className="s">{sound.confirm.text}</span>
-            <button type="button" className="u-confirm-yes" onClick={sound.confirm.go}>
+          <div className="u-confirm" role="alertdialog" aria-label="Confirm" aria-describedby={askId}>
+            <span className="s" id={askId}>
+              {sound.confirm.text}
+            </span>
+            <button type="button" className="u-confirm-yes" ref={yes} onClick={sound.confirm.go}>
               {sound.confirm.yes}
             </button>
             <button type="button" onClick={sound.confirm.cancel}>
