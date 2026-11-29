@@ -242,6 +242,9 @@ describe('Tag as...', () => {
   it('rows show two tag pills at most, and the chip row follows a new tag at once', async () => {
     await open([{ kind: 'video', id: A, label: 'Night drive mix', tags: ['one', 'two', 'three'] }, ...LIST.slice(1)]);
     expect([...rows()[0]!.querySelectorAll('.tag:not(.cnt)')].map((e) => e.textContent)).toEqual(['one', 'two']);
+    // Every tag reaches screen readers, not only the pills that fit; the pills are hidden from them.
+    expect(rows()[0]!.querySelector('.w-vh')!.textContent).toBe(['Tags:', 'one,', 'two,', 'three'].join(' '));
+    expect(rows()[0]!.querySelector('.w-tags')!.getAttribute('aria-hidden')).toBe('true');
     expect(document.querySelector('.w-chips')!.textContent).not.toContain('#brandnew');
     const field = await tagField(2);
     await type(field, 'brandnew,');

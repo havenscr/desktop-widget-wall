@@ -746,16 +746,18 @@ function TagPills({ tags, label }: { tags: readonly string[] | undefined; label:
   if (!list.length) return null;
   const all = list.map((t) => `#${t}`).join('  ');
   return (
-    <span ref={ref} className="w-tags" data-mode="none" {...tip(all)}>
-      {list.slice(0, 2).map((t, i) => (
-        <span key={t} className={`tag t${i + 1}`}>
-          {t}
-        </span>
-      ))}
-      <span className="tag cnt" role="img" aria-label={`Tags: ${list.join(', ')}`}>
-        #{list.length}
+    <>
+      {/* Screen readers get every tag whatever the pills show; the pills themselves are visual only. */}
+      <span className="w-vh">{`Tags: ${list.join(', ')}`}</span>
+      <span ref={ref} className="w-tags" data-mode="none" aria-hidden="true" {...tip(all)}>
+        {list.slice(0, 2).map((t, i) => (
+          <span key={t} className={`tag t${i + 1}`}>
+            {t}
+          </span>
+        ))}
+        <span className="tag cnt">#{list.length}</span>
       </span>
-    </span>
+    </>
   );
 }
 
