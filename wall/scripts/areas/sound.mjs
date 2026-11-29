@@ -87,6 +87,8 @@ export default {
       variant(LINE, 'moods=five', 'line', ['.home .sound-head']),
       variant('Home, Sound: the longest amber line, Sound at its fullest', 'sonos=heavy&moods=many', 'line', ['.home .sound-head']),
       // Each failed phase of the card, at once: dimmed with each kind's line, and one failed read waiting.
+      // The Speakers pop-out scrolls its rows inside itself; each row is measured scrolled into view, so thirty rows must still fit the stage.
+      { name: 'Home, Speakers pop-out open with thirty speakers', q: homeQuery('sonos=heavy&moods=many&spk=30'), click: '.home .sound-anchor > button[aria-expanded]:not(.sound-chip)', checks: ['.home .sound-pop', '.home .sound-spk'], viewportOnly: true },
       variant('Home, Sound dimmed: did not answer in time', 'sonos=timeout&moods=five', 'line', [...HOME_CENTRE, ...SOUND_FULL]),
       variant('Home, Sound dimmed: answer could not be read', 'sonos=garbled&moods=five', 'line', [...HOME_CENTRE, ...SOUND_FULL]),
       variant('Home, Sound: one failed read waiting for its second try', 'sonos=pending&moods=five', 'where', [...HOME_CENTRE, ...SOUND_FULL]),

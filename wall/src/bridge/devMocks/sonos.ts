@@ -7,7 +7,7 @@ import { knob } from './long';
  * The Sound block's Sonos service, with invented speakers, routines and presets. Review
  * knobs: `?sonos=off` (not set up), `?sonos=down` (never reached), `?sonos=sparse` (one
  * routine, one speaker, no presets), `?sonos=heavy` (many routines with long names, many
- * speakers, a sleep timer), `?sonos=timeout`, `?sonos=dropped` and `?sonos=garbled` (a good first read, then a quarter of
+ * speakers, a sleep timer; add `?spk=N` for N speakers), `?sonos=timeout`, `?sonos=dropped` and `?sonos=garbled` (a good first read, then a quarter of
  * a second later a read that fails as timed-out, no-answer or bad-answer, and its second try fails the same way:
  * the dimmed card with its line, shown at once because a review frame shortens the 5 second wait), `?sonos=pending` (the
  * same, but the second try never answers: one failed read waiting, nothing shown), `?where=office|all|common|none` (which place is in use), `?sonos=quiet` (nothing playing), `?sonos=few` (one matching routine plus More), `?sonos=slow` (never answers, for the loading state), `?skip=1` (an unforced play is
@@ -117,6 +117,8 @@ function speakers(m: Mode) {
     { name: 'Patio', state: 'offline', volume: null, input: null, group: null, online: false },
   ];
   if (m !== 'heavy') return base;
+  // ?spk=N pads the heavy list out to N speakers, for the Speakers pop-out's scroll check.
+  const extra = Math.max(0, Math.min(60, Number(knob('spk')) || 0) - 12);
   return [
     ...base,
     { name: 'Garage Workshop Corner Speaker', state: 'paused', volume: 22, input: null, group: 'G3', online: true },
@@ -125,6 +127,7 @@ function speakers(m: Mode) {
     { name: 'Gym', state: 'stopped', volume: 25, input: null, group: 'G6', online: true },
     { name: 'Sunroom', state: 'unknown', volume: null, input: null, group: null, online: true },
     { name: 'Pantry', state: 'stopped', volume: 7, input: null, group: 'G7', online: true },
+    ...Array.from({ length: extra }, (_, i) => ({ name: `Spare Room ${i + 1}`, state: 'stopped', volume: 10 + (i % 20), input: null, group: `G${8 + i}`, online: true })),
   ];
 }
 
