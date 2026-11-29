@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 pub mod live;
 pub mod mood;
+pub mod post_auth;
 
 const NOT_SETUP: &str = "not set up";
 const SIGN_AGAIN: &str = "sign in again";
@@ -372,11 +373,11 @@ fn status_with(creds: &dyn Creds, file: impl FnOnce() -> Option<Client>) -> Stat
 /// The three one-time values of one sign-in. Never logged, never sent to the page.
 struct Pkce { verifier: String, challenge: String, state: String }
 
-fn authorize_url(client_id: &str, redirect: &str, challenge: &str, state: &str) -> String {
+fn authorize_url(client_id: &str, scope: &str, redirect: &str, challenge: &str, state: &str) -> String {
     use urlencoding::encode;
     format!(
         "{AUTH_URL}?client_id={}&redirect_uri={}&response_type=code&scope={}&code_challenge={}&code_challenge_method=S256&state={}&prompt={}&access_type=offline",
-        encode(client_id), encode(redirect), encode(SCOPE), encode(challenge), encode(state), encode("select_account consent"),
+        encode(client_id), encode(redirect), encode(scope), encode(challenge), encode(state), encode("select_account consent"),
     )
 }
 
@@ -433,7 +434,7 @@ fn run_sign_in(client: &Client, http: &dyn Http, creds: &dyn Creds, pkce: &Pkce,
         let server = tiny_http::Server::http("127.0.0.1:0").map_err(|_| FAILED)?;
         let port = server.server_addr().to_ip().map(|a| a.port()).ok_or(FAILED)?;
         let redirect = format!("http://127.0.0.1:{port}{CALLBACK}");
-        if !open(&authorize_url(&client.id, &redirect, &pkce.challenge, &pkce.state)) { return Err(FAILED) }
+        if !open(&authorize_url(&client.id, SCOPE, &redirect, &pkce.challenge, &pkce.state)) { return Err(FAILED) }
         let code = listen_for_code(server, &pkce.state, wait, || CANCEL_SIGN_IN.load(Ordering::SeqCst))?;
         if CANCEL_SIGN_IN.load(Ordering::SeqCst) { return Err(CANCELLED) }
         finish_sign_in(http, creds, client, &redirect, &code, &pkce.verifier)
@@ -1462,7 +1463,7 @@ mod tests {
 
     #[test]
     fn the_authorize_url_has_exactly_the_planned_parameters() {
-        let url = tauri::Url::parse(&authorize_url(&good_id(), "http://127.0.0.1:50123/callback", "chal", "stat")).unwrap();
+        let url = tauri::Url::parse(&authorize_url(&good_id(), SCOPE, "http://127.0.0.1:50123/callback", "chal", "stat")).unwrap();
         assert_eq!(format!("{}://{}{}", url.scheme(), url.host_str().unwrap(), url.path()), AUTH_URL);
         let pairs: Vec<(String, String)> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
         let names: Vec<&str> = pairs.iter().map(|(k, _)| k.as_str()).collect();
