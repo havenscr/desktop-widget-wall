@@ -1,0 +1,32 @@
+import { invoke } from '../bridge/tauri';
+
+/**
+ * Types and typed `invoke` wrappers for the YouTube posting accounts (`wall2_ytpost_*`). Three fixed slots, each its own Google
+ * sign-in. The native side keeps every token, channel id and client value; the status below has no field for any of them.
+ */
+export const POST_SLOTS = ['ae', 'hc', 'personal'] as const;
+export type PostSlot = (typeof POST_SLOTS)[number];
+
+/** One slot: whether a sign-in is stored, its channel title, and one fixed word (for example `sign in again` or `signing in`). */
+export interface PostAccount {
+  slot: PostSlot;
+  signedIn: boolean;
+  channelTitle: string | null;
+  reason: string | null;
+}
+
+/** `setup` is false while the posting client is not set. `reason` is the client's own fixed word. */
+export interface PostAccounts {
+  setup: boolean;
+  reason: string | null;
+  accounts: PostAccount[];
+}
+
+export const ytpost = {
+  accounts: () => invoke<PostAccounts>('wall2_ytpost_accounts'),
+  setClient: (clientId: string, clientSecret: string) => invoke<null>('wall2_ytpost_set_client', { clientId, clientSecret }),
+  forgetClient: () => invoke<null>('wall2_ytpost_forget_client'),
+  signIn: (slot: PostSlot) => invoke<null>('wall2_ytpost_sign_in', { slot }),
+  cancelSignIn: () => invoke<null>('wall2_ytpost_cancel_sign_in'),
+  signOut: (slot: PostSlot) => invoke<null>('wall2_ytpost_sign_out', { slot }),
+};

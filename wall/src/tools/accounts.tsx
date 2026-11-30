@@ -10,8 +10,9 @@ import { hover as hoverCard } from './hover';
 import { PAIR_PROMPT, testLine, useLightSync } from './lightSync';
 import { useRailStatus, useToolsStore } from './store';
 import { calendarName } from './trouble';
+import { YoutubePosting } from './ytPostRows';
 
-type Tone = 'plain' | 'bad';
+export type Tone = 'plain' | 'bad';
 type OpenStatus = 'desktop' | 'new-outlook-calendar' | 'browser-not-found' | 'browser-config' | 'desktop-config-typo';
 type OpenStatusState = OpenStatus | 'failed' | null;
 
@@ -37,7 +38,7 @@ function useOpenStatus(opened: number): OpenStatusState {
 }
 
 /** One account: an icon, its name, one line of state (amber when it needs attention) and at most one button. */
-function Row({ icon, name, line, tone = 'plain', hover, account, wrap, children }: { icon: ReactNode; name: string; line: string; tone?: Tone; hover?: string; account?: string; wrap?: boolean; children?: ReactNode }) {
+export function Row({ icon, name, line, tone = 'plain', hover, account, wrap, children }: { icon: ReactNode; name: string; line: string; tone?: Tone; hover?: string; account?: string; wrap?: boolean; children?: ReactNode }) {
   return (
     <li className="tools-row tools-acct" data-account={account} {...(hover ? hoverCard(hover) : {})}>
       <span className="tools-ico">{icon}</span>
@@ -48,7 +49,7 @@ function Row({ icon, name, line, tone = 'plain', hover, account, wrap, children 
   );
 }
 
-function Btn({ label, onClick, cy, quiet, disabled, hover, icon }: { label: string; onClick: () => void; cy?: boolean; quiet?: boolean; disabled?: boolean; hover?: string; icon?: ReactNode }) {
+export function Btn({ label, onClick, cy, quiet, disabled, hover, icon }: { label: string; onClick: () => void; cy?: boolean; quiet?: boolean; disabled?: boolean; hover?: string; icon?: ReactNode }) {
   const cls = ['tools-btn', cy ? 'cy' : '', quiet ? 'quiet' : '', icon ? 'ico' : ''].filter(Boolean).join(' ');
   return (
     <button type="button" className={cls} disabled={disabled} aria-label={icon ? label : undefined} onClick={onClick} {...(hover ? hoverCard(hover) : {})}>
@@ -577,6 +578,7 @@ export function Accounts() {
         <YoutubeLinks openLink={yt.openLink} />
       </ul>
       {(m.notice || sp.notice || yt.notice || yt.brokenHint) && <div className="tools-note bad">{m.notice ?? sp.notice ?? yt.notice ?? yt.brokenHint}</div>}
+      <YoutubePosting />
     </>
   );
 }

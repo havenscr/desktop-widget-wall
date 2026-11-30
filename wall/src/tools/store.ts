@@ -10,7 +10,7 @@ export interface RailStatus {
   text: string;
   tone: 'ok' | 'warn' | 'none';
 }
-export type SignInKind = 'calendar' | 'spotify' | 'youtube';
+export type SignInKind = 'calendar' | 'spotify' | 'youtube' | 'ytpost';
 
 interface ToolsState {
   open: boolean;
@@ -34,7 +34,7 @@ interface ToolsState {
   clearNote: () => void;
 }
 
-const idle = { calendar: false, spotify: false, youtube: false };
+const idle = { calendar: false, spotify: false, youtube: false, ytpost: false };
 
 export const useToolsStore = create<ToolsState>((set, get) => ({
   open: false,
@@ -53,7 +53,7 @@ export const useToolsStore = create<ToolsState>((set, get) => ({
   close: () => {
     const s = get();
     let cancelled = false;
-    for (const kind of ['calendar', 'spotify', 'youtube'] as const) {
+    for (const kind of ['calendar', 'spotify', 'youtube', 'ytpost'] as const) {
       if (s.waiting[kind]) {
         cancelled = true;
         s.cancelers[kind]?.();
@@ -75,7 +75,7 @@ export function useRailStatus(id: string, text: string, tone: RailStatus['tone']
 /** True while any browser sign-in waits. */
 export const anySignInWaiting = (): boolean => {
   const w = useToolsStore.getState().waiting;
-  return w.calendar || w.spotify || w.youtube;
+  return w.calendar || w.spotify || w.youtube || w.ytpost;
 };
 
 /** Tests only. */

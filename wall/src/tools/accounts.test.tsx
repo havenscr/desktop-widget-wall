@@ -24,6 +24,8 @@ beforeEach(() => {
   usePlaceStore.setState({ active: 'meet' });
   // The YouTube row asks too; these tests are about the calendar and Spotify rows, so YouTube sits at its first-run state.
   mocks.set('wall2_youtube_status', () => ({ setup: false, signedIn: false, reason: 'not set up', searchesLeft: null }));
+  // So does the posting group: no slot is listed, so it adds no buttons here.
+  mocks.set('wall2_ytpost_accounts', () => ({ setup: true, reason: null, accounts: [] }));
 });
 afterEach(() => {
   vi.useRealTimers();

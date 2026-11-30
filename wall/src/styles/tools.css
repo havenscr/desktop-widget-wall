@@ -238,6 +238,21 @@
   font: 16px/1.1 var(--body);
   padding-top: 4px;
 }
+.tools-post {
+  margin-top: 8px;
+}
+.tools-block.tools-post > .tools-k.sm {
+  margin-bottom: 2px;
+}
+.tools-post-help,
+.tools-post-note {
+  font: 16px/1.3 var(--body);
+  color: var(--dim);
+  padding: 0 0 4px;
+}
+.tools-post-note.bad {
+  color: var(--amber);
+}
 .tools-faint {
   font: 16px/1.3 var(--body);
   color: var(--faint);

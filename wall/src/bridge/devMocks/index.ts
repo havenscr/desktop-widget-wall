@@ -27,6 +27,7 @@ import { registerWatchMocks } from './watch';
 import { registerWeatherMocks } from './weather';
 import { registerYoutubeMocks } from './youtube';
 import { registerYtLiveMocks } from './ytlive';
+import { registerYtPostMocks } from './ytpost';
 
 /**
  * Realistic answers for the commands the Work and Home tabs call, so `npm run dev` in a
@@ -55,6 +56,7 @@ export function registerDevMocks(): void {
   registerDaysMocks();
   registerOnAirMocks();
   registerYtLiveMocks();
+  registerYtPostMocks();
   registerStudioMocks();
   registerStudioKeysMocks();
   registerLightSyncMocks();

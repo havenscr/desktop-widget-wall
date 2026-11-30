@@ -1,0 +1,66 @@
+import type { PostAccount, PostAccounts, PostSlot } from '../../onair/ytpost';
+import { mocks } from '../tauri';
+import { knob } from './long';
+
+/**
+ * Dev only: the YouTube posting commands (`wall2_ytpost_*`). Every channel name here is invented.
+ *
+ *   ?ytpost=out (default)  all three slots signed out
+ *   ?ytpost=one            Analytic Endeavors signed in
+ *   ?ytpost=all            all three signed in
+ *   ?ytpost=signing        a sign-in is running for Havens Consulting (until Cancel)
+ *   ?ytpost=again          Havens Consulting needs a new sign-in
+ *   ?ytpost=nosetup        the posting client is not set
+ */
+const TITLES: Record<PostSlot, string> = { ae: 'Sample Studio', hc: 'Sample Advisory', personal: 'Sample Workshop' };
+const SLOT_LIST: PostSlot[] = ['ae', 'hc', 'personal'];
+
+export function registerYtPostMocks(): void {
+  const mode = knob('ytpost') ?? 'out';
+  const signedIn = new Set<PostSlot>(mode === 'one' ? ['ae'] : mode === 'all' ? SLOT_LIST : mode === 'again' ? ['ae', 'hc'] : []);
+  let signing: PostSlot | null = mode === 'signing' ? 'hc' : null;
+  let release: (() => void) | null = null;
+  const status = (): PostAccounts => ({
+    setup: mode !== 'nosetup',
+    reason: mode === 'nosetup' ? 'not set up' : null,
+    accounts: SLOT_LIST.map((slot): PostAccount => ({
+      slot,
+      signedIn: signedIn.has(slot),
+      channelTitle: signedIn.has(slot) ? TITLES[slot] : null,
+      reason: signing === slot ? 'signing in' : mode === 'again' && slot === 'hc' ? 'sign in again' : null,
+    })),
+  });
+  mocks.set('wall2_ytpost_accounts', () => status());
+  mocks.set('wall2_ytpost_sign_in', (args) => {
+    const slot = (args as { slot: PostSlot }).slot;
+    signing = slot;
+    return new Promise<null>((done, fail) => {
+      const finish = () => {
+        release = null;
+        signing = null;
+      };
+      const timer = setTimeout(() => {
+        finish();
+        signedIn.add(slot);
+        done(null);
+      }, 1500);
+      release = () => {
+        clearTimeout(timer);
+        finish();
+        fail('cancelled');
+      };
+      if (mode === 'signing') clearTimeout(timer);
+    });
+  });
+  mocks.set('wall2_ytpost_cancel_sign_in', () => {
+    release?.();
+    signing = null;
+    return null;
+  });
+  mocks.set('wall2_ytpost_sign_out', (args) => {
+    signedIn.delete((args as { slot: PostSlot }).slot);
+    return null;
+  });
+  mocks.set('wall2_ytpost_set_client', () => null);
+  mocks.set('wall2_ytpost_forget_client', () => null);
+}
