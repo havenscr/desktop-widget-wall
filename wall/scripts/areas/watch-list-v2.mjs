@@ -7,6 +7,7 @@
 const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&wlist=many&wlook=sky';
 const steps = (...s) => s.join(' >> ');
 const state = (name, expect, actions) => ({ screen: 'unwind', name: `watch list v2: ${name}`, query: BASE, custom: true, expect, actions });
+const gstate = (name, mode, expect) => ({ screen: 'unwind', name: `watch list v2: ${name}`, query: `${BASE}&wmode=${mode}`, custom: true, expect, actions: steps('hover:.w-card', 'wait:1800', 'is:.w-modes') });
 const TAG_CHIP = '.w-chips .w-chip:nth-child(6)';
 const VIDEOS = '.w-chips .w-chip:nth-child(3)';
 const SORT = '.w-sortchip';
@@ -245,9 +246,82 @@ function measureWatchGrown() {
   return { card: true, grown, closing, under, fails };
 }
 
+/**
+ * Runs in the page. The grown card in one of its three views: the switch (122 x 32, three 40 px cells, one pressed and
+ * it the view shown), the rows all one height in a view (list 40, small 64, large 176), the pictures at their size (96 x 54
+ * small, 240 x 135 large) and whole inside the list's sides, the two large tiles across inside the card padding, every
+ * label inside the card padding, a glyph tile for what has no picture, and no text under 16 px.
+ */
+function measureWatchModes() {
+  const fails = [];
+  const card = document.querySelector('.w-card');
+  const list = card && card.querySelector('.w-list');
+  if (!card || !list) return { card: false, fails };
+  const r0 = (n) => Math.round(n * 10) / 10;
+  const name = (e) => String((e.className && e.className.baseVal) || e.className || e.tagName);
+  const c = card.getBoundingClientRect();
+  const l = list.getBoundingClientRect();
+  const mode = list.classList.contains('m-small') ? 'small' : list.classList.contains('m-large') ? 'large' : 'list';
+  const grown = card.classList.contains('grown') && Math.abs(c.height - 630) < 2;
+  const sw = card.querySelector('.w-modes');
+  if (!sw) fails.push('no view switch in the grown card');
+  else {
+    const b = sw.getBoundingClientRect();
+    if (Math.abs(b.width - 122) > 1 || Math.abs(b.height - 32) > 1) fails.push('the view switch is ' + r0(b.width) + ' x ' + r0(b.height) + ' px (122 x 32)');
+    const cells = [...sw.querySelectorAll('button')];
+    if (cells.length !== 3) fails.push('the view switch has ' + cells.length + ' cells (3)');
+    for (const e of cells) { const q = e.getBoundingClientRect(); if (Math.abs(q.width - 40) > 0.5) { fails.push('a switch cell is ' + r0(q.width) + ' px wide (40)'); break; } }
+    const on = cells.filter((e) => e.getAttribute('aria-pressed') === 'true');
+    if (on.length !== 1 || cells.indexOf(on[0]) !== ['list', 'small', 'large'].indexOf(mode)) fails.push('the pressed switch cell is not the view shown (' + mode + ')');
+    for (const e of cells) if (!e.getAttribute('aria-label')) { fails.push('a switch cell has no name'); break; }
+    if (b.left < c.left + 22 - 1 || b.right > c.right - 22 + 1) fails.push('the view switch leaves the card padding');
+    const t = on[0] ? getComputedStyle(on[0]).backgroundColor : '';
+    if (t !== 'rgb(31, 211, 200)') fails.push('the pressed switch cell is ' + t + ', not teal rgb(31, 211, 200)');
+  }
+  const rows = [...list.querySelectorAll('.w-tile .w-row')];
+  const want = { list: 40, small: 64, large: 176 }[mode];
+  for (const e of rows) { const h = e.getBoundingClientRect().height; if (Math.abs(h - want) > 1) { fails.push('a row is ' + r0(h) + ' px tall (' + want + ' in the ' + mode + ' view)'); break; } }
+  const heights = new Set(rows.map((e) => Math.round(e.getBoundingClientRect().height)));
+  if (heights.size > 1) fails.push('rows of one view differ in height (' + [...heights].join(', ') + ' px)');
+  const pics = [...list.querySelectorAll('.w-pic')];
+  let tiles = 0, imgs = 0;
+  if (mode === 'list' && pics.length) fails.push('the list view draws pictures');
+  if (mode !== 'list' && !pics.length) fails.push('no pictures in the ' + mode + ' view');
+  const size = mode === 'small' ? [96, 54] : [221, 124];
+  for (const p of pics) {
+    const q = p.getBoundingClientRect();
+    if (Math.abs(q.width - size[0]) > 2.5 || Math.abs(q.height - size[1]) > 2.5) { fails.push('a picture is ' + r0(q.width) + ' x ' + r0(q.height) + ' px (' + size.join(' x ') + ')'); break; }
+  }
+  const box = (e) => { const r = e.getBoundingClientRect(); return r; };
+  for (const p of pics) if (p.classList.contains('tile')) tiles++; else imgs++;
+  for (const p of pics) { const q = box(p); if (q.left < l.left - 0.5 || q.right > l.right + 0.5) { fails.push('a picture is cut at the side of the list'); break; } }
+  for (const p of pics) { const q = box(p); if (q.left < c.left + 22 - 1 || q.right > c.right - 22 + 1) { fails.push('a picture leaves the card padding'); break; } }
+  for (const e of list.querySelectorAll('.w-label, .w-sub, .w-end, .w-len')) {
+    const q = e.getBoundingClientRect();
+    if (q.width === 0) continue;
+    if (q.right > c.right - 22 + 1 || q.left < c.left + 22 - 1) { fails.push('a label (' + name(e) + ') leaves the card padding'); break; }
+    const row = e.closest('.w-row').getBoundingClientRect();
+    if (q.right > row.right + 0.5) { fails.push('a label (' + name(e) + ') runs past its row'); break; }
+  }
+  if (mode === 'large') {
+    const cols = new Set(rows.map((e) => Math.round(e.getBoundingClientRect().left)));
+    if (cols.size !== 2) fails.push('the large view has ' + cols.size + ' columns of tiles (2)');
+    for (const e of rows) { const q = e.getBoundingClientRect(); if (Math.abs(q.width - 221) > 2.5) { fails.push('a tile is ' + r0(q.width) + ' px wide (221)'); break; } }
+  }
+  for (const e of card.querySelectorAll('*')) {
+    // The playing badge (w-on) is the older 13 px caps badge.
+    if (!e.classList.contains('w-on') && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
+  }
+  return { card: true, grown, mode, rows: rows.length, pics: pics.length, imgs, tiles, fails };
+}
+
 const REST = 'Watch list v2, rest';
 const GROWN = 'Watch grown, card grown over the timeline';
 const CLOSING = 'Watch grown, card closing after the pointer left';
+const M_LIST = 'Watch modes, list grown';
+const M_SMALL = 'Watch modes, small grown';
+const M_LARGE = 'Watch modes, large grown';
+const GROW_STEPS = 'rest:.w-card >> settle:body >> settle:body >> settle:body >> settle:body';
 const TAGS_MANY = 'Watch tags, seven tags in the field';
 const CHIP = 'Watch list v2, a chip chosen';
 const TYPED = 'Watch list v2, words typed';
@@ -266,6 +340,9 @@ export default {
   name: 'watch-list-v2',
   gallery: {
     states: [
+      gstate('grown, list view', 'list', ['62 saved']),
+      gstate('grown, small view', 'small', ['62 saved']),
+      gstate('grown, large view', 'large', ['62 saved']),
       state('rest', ['62 saved', 'All', 'Videos', 'Playlists', 'Recent'], 'is:.w-chiprow'),
       state('typed lo', ['of 62'], steps('type:.w-paste=lo', 'is:.w-chiprow')),
       state('chip #tag', ['of 62'], steps(TAG_CHIP, 'is:.w-chip.on')),
@@ -279,12 +356,15 @@ export default {
     variants: [{ name: CLOSING, q: `?${BASE}`, late: true, checks: ['.w-card'], click: `rest:.w-card >> ${Array(8).fill('settle:body').join(' >> ')} >> leave:.w-card` },
       { name: GROWN, q: `?${BASE}`, checks: ['.w-card'], click: 'rest:.w-card >> settle:body >> settle:body >> settle:body >> settle:body' },
       { name: TAGS_MANY, q: `?${BASE}`, checks: ['.w-card'], click: `ctx:${ROW} >> ${TAG_ITEM} >> type:.w-tagin=t2,t3,t4,t5,t6,t7,t8,t9t9t9` },
+      { name: M_LIST, q: `?${BASE}&wmode=list`, checks: ['.w-card'], click: GROW_STEPS },
+      { name: M_SMALL, q: `?${BASE}&wmode=small`, checks: ['.w-card'], click: GROW_STEPS },
+      { name: M_LARGE, q: `?${BASE}&wmode=large`, checks: ['.w-card'], click: GROW_STEPS },
       variant(REST), variant(CHIP, VIDEOS), variant(TYPED, 'type:.w-paste=lo'), variant(MENU, SORT), variant(TAGS_MENU, `ctx:${ROW}`), variant(TAGS_FIELD, `ctx:${ROW} >> ${TAG_ITEM}`), variant(TAGS_ROWS, 'type:.w-paste=focus music'),
       { name: TAGS_LONG_LIST, q: `?${LONG_BASE}&wlist=many`, checks: ['.w-card'] },
       { name: TAGS_LONG_ON, q: `?${LONG_BASE}&wlist=many&wplay=3`, checks: ['.w-card'] },
       { name: TAGS_LONG_OWN, q: `?${LONG_BASE}&wown=lists`, checks: ['.w-card'] },
     ],
-    measurements: { watchListV2: measureWatchListV2, watchTags: measureWatchTags, watchGrown: measureWatchGrown },
+    measurements: { watchListV2: measureWatchListV2, watchTags: measureWatchTags, watchGrown: measureWatchGrown, watchModes: measureWatchModes },
     rules: {
       watchListV2: (variant, results, emit) => {
         const m = results.watchListV2;
@@ -312,6 +392,21 @@ export default {
         for (const f of fails) emit(`  FAIL watch grown: ${f}`);
         if (fails.length) return true;
         emit('  ok   watch grown: the card at 630 px (and again while it closes), nothing outside it over the search box or Save at their corners and centre, the labels under them hidden by the solid fill rgb(10, 7, 28) that no opacity fades, no empty band above the box');
+        return false;
+      },
+      watchModes: (variant, results, emit) => {
+        const m = results.watchModes;
+        if (!variant.name.startsWith('Watch modes, ') || !m) return false;
+        const fails = m.fails.slice();
+        if (!m.card) fails.push('no card was drawn');
+        else {
+          if (!m.grown) fails.push('the card did not grow to 630 px');
+          if (m.rows < 4) fails.push('only ' + m.rows + ' rows were drawn');
+          if (variant.name !== M_LIST && (!m.imgs || !m.tiles)) fails.push('the view shows ' + m.imgs + ' pictures and ' + m.tiles + ' glyph tiles (at least one of each, so the check proves something)');
+        }
+        for (const f of fails) emit(`  FAIL watch modes: ${f}`);
+        if (fails.length) return true;
+        emit('  ok   watch modes: the 122 x 32 switch with three 40 px cells and the view shown pressed in teal, rows of one height (40 list, 64 small, 176 large), pictures 96 x 54 or 221 x 124 whole inside the list sides and the card padding, a glyph tile where there is no picture, two 221 px tiles across, labels inside the card padding, text 16 px or more');
         return false;
       },
       watchTags: (variant, results, emit) => {
@@ -351,6 +446,15 @@ export default {
       'watchgrown-label-through-field': { css: '.w-card.grown .w-paste, .w-card.grown .w-add { background: rgba(255, 255, 255, 0.06) !important; }', expect: /^ *FAIL watch grown: ".*" shows through/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
       'watchgrown-save-faded': { css: '.w-card.grown .w-add:disabled, .w-card.closing .w-add:disabled { opacity: 0.45 !important; }', expect: /^ *FAIL watch grown: (Save is faded to \d+%|".*" shows through Save)/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
       'watchgrown-band': { css: '.w-card.grown .w-chiprow + .w-list { flex-basis: 300px !important; }', expect: /^ *FAIL watch grown: the list ends [\d.]+ px above the search box/m, appliesTo: (v) => v.name === GROWN },
+      'watchmodes-switch-narrow': { css: '.w-modecell { width: 30px !important; }', expect: /^ *FAIL watch modes: a switch cell is [\d.]+ px wide/m, appliesTo: (v) => v.name === M_SMALL },
+      'watchmodes-switch-not-teal': { css: '.w-modecell.on { background: #888 !important; }', expect: /^ *FAIL watch modes: the pressed switch cell is .* not teal/m, appliesTo: (v) => v.name === M_LIST },
+      'watchmodes-row-height': { css: '.w-list.m-small .w-row, .w-list.m-small .w-play { height: 76px !important; }', expect: /^ *FAIL watch modes: a row is [\d.]+ px tall \(64 in the small view\)/m, appliesTo: (v) => v.name === M_SMALL },
+      'watchmodes-rows-uneven': { css: '.w-list.m-large > li:nth-child(5) .w-row { height: 150px !important; }', expect: /^ *FAIL watch modes: (rows of one view differ in height|a row is [\d.]+ px tall)/m, appliesTo: (v) => v.name === M_LARGE },
+      'watchmodes-small-picture': { css: '.w-list.m-small .w-thumb { width: 80px !important; }', expect: /^ *FAIL watch modes: a picture is [\d.]+ x [\d.]+ px/m, appliesTo: (v) => v.name === M_SMALL },
+      'watchmodes-picture-cut': { css: '.w-list.m-large .w-thumb { width: 600px !important; max-width: none !important; }', expect: /^ *FAIL watch modes: a picture is cut at the side of the list/m, appliesTo: (v) => v.name === M_LARGE },
+      'watchmodes-label-out': { css: '.w-list.m-small .w-label { width: 700px !important; }', expect: /^ *FAIL watch modes: a label \(.*\) (leaves the card padding|runs past its row)/m, appliesTo: (v) => v.name === M_SMALL },
+      'watchmodes-small-text': { css: '.w-sub { font-size: 13px !important; }', expect: /^ *FAIL watch modes: text under 16 px/m, appliesTo: (v) => v.name === M_LARGE },
+      'watchmodes-one-column': { css: '.w-list.m-large { grid-template-columns: minmax(0, 1fr) !important; }', expect: /^ *FAIL watch modes: the large view has \d+ columns/m, appliesTo: (v) => v.name === M_LARGE },
       'watchtags-half-chip': { css: '.w-tagbox .w-tagon.cut { opacity: 1 !important; }', expect: /^ *FAIL watch tags: the tag pill ".*" is drawn partly cut/m, appliesTo: (v) => v.name === TAGS_MANY },
       'watchtags-field-wide': { css: '.w-tagbox { margin-right: -200px !important; }', expect: /^ *FAIL watch tags: the tag field runs outside the card padding/m, appliesTo: (v) => v.name === TAGS_FIELD },
       'watchtags-menu-short': { css: '.w-rowmenu [role="menuitem"] { height: 20px !important; min-height: 0 !important; padding: 0 !important; }', expect: /^ *FAIL watch tags: a menu item is [\d.]+ px tall/m, appliesTo: (v) => v.name === TAGS_MENU },

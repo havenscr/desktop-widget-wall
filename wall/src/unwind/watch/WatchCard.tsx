@@ -3,7 +3,6 @@ import { IconBrandTwitch, IconBrandYoutube, IconBroadcast, IconCheck, IconPencil
 import { useSkyKeepClear } from '../../horizon/sky';
 import { CLICKABLE } from '../../ribbon/DayLip';
 import { overlayOwnsPointer } from '../../ribbon/DrawerScrim';
-import { FitTitle } from '../../ui/FitTitle';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
 import { defaultLabel, kindName, parseLink, refKey, type WatchKind, type WatchRef } from './links';
@@ -28,6 +27,8 @@ import { WatchResults } from './WatchSearch';
 import { ListChips } from './ListChips';
 import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, sortItems, wordsOf } from './listView';
 import { useListView } from './listViewStore';
+import { ModeSwitch } from './ModeSwitch';
+import { RowEnd, RowLead, RowText, viewFor } from './ListRows';
 
 export { PASTE_ERROR_MS };
 /** How long the offer of a second choice (the playlist a pasted video link also names) stays under the field. */
@@ -227,7 +228,7 @@ function DraftRow({ onDone, onError }: { onDone: () => void; onError: (line: str
  * made shows its tile and its count, and plays from its first video; a connected YouTube playlist shows the word
  * "YouTube". Empty, it explains itself and the field fills the card; past the rows that fit, the list scrolls.
  */
-function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null }) {
+function WatchList({ empty, draft, setDraft, host, own, grown }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; grown: boolean }) {
   const saved = useWatchStore((s) => s.saved);
   const lists = useOwnLists((s) => s.lists);
   const playing = useWatchStore((s) => s.playing);
@@ -276,6 +277,8 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
   const playingKey = playing ? refKey(playing) : null;
   // The chip and sort in force, and the words typed in the field (a link is never a filter). A chip whose items are all gone means All.
   const view = useListView();
+  // The chosen view shows only while the card is grown; at rest the card is always the plain list.
+  const mode = viewFor(grown, view.mode);
   const counts = useMemo(() => chipCounts(saved), [saved]);
   const chip = chipExists(counts, view.chip) ? view.chip : ALL_CHIP;
   useEffect(() => {
@@ -509,10 +512,11 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
         <span className="u-xs" title={`At most ${MAX_SAVED}`}>
           {countLine(shown.length, saved.length, narrowed)}
         </span>
+        {grown ? <ModeSwitch mode={view.mode} onMode={view.setMode} /> : null}
         {newButton}
       </div>
       {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} /> : null}
-      <ul className={`w-list${list.more ? ' more' : ''}`} ref={list.ref} onScroll={list.check}>
+      <ul className={`w-list${list.more ? ' more' : ''}${mode === 'list' ? '' : ` m-${mode}`}`} ref={list.ref} onScroll={list.check}>
         {draft ? (
           <li key="draft">
             <DraftRow onDone={() => setDraft(false)} onError={showError} />
@@ -549,7 +553,7 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                 </li>
               );
             return (
-              <li key={key} data-key={key}>
+              <li key={key} data-key={key} className="w-tile">
                 <div
                   className={`w-row own-row${here ? ' on' : ''}`}
                   onContextMenu={(e) => openRowMenu(e, key, false)}
@@ -570,20 +574,18 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                       else playOwn(item.id);
                     }}
                   >
-                    <span className="w-kind" {...tip(kindName('own'))}>
-                      <KindIcon kind="own" />
-                    </span>
-                    <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
+                    <RowLead item={item} mode={mode} glyph={<KindIcon kind="own" />} tipProps={tip(kindName('own'))} />
+                    <RowText item={item} mode={mode} sub={countText(count)}>
                       {item.label}
-                    </FitTitle>
+                    </RowText>
                     <TagPills tags={item.tags} label={item.label} />
                     {here ? (
                       <span className="own-pill" title={`Video ${own!.place} of ${own!.count}`}>
                         {own!.place} of {own!.count}
                       </span>
-                    ) : (
+                    ) : mode === 'list' ? (
                       <span className="w-count">{countText(count)}</span>
-                    )}
+                    ) : null}
                   </button>
                   <button type="button" className="w-mini" title={`Edit ${item.label}`} aria-label={`Edit ${item.label}`} onClick={() => (other(), useOwnLists.getState().setOpen(item.id))}>
                     <IconPencil size={18} aria-hidden="true" />
@@ -603,7 +605,7 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
             );
           const on = playingKey === key;
           return (
-            <li key={key} data-key={key}>
+            <li key={key} data-key={key} className="w-tile">
               <div
                 className={`w-row${on ? ' on' : ''}`}
                 onContextMenu={(e) => openRowMenu(e, key, false)}
@@ -619,14 +621,13 @@ function WatchList({ empty, draft, setDraft, host, own }: { empty: boolean; draf
                   aria-pressed={on}
                   onClick={() => (other(), on ? undefined : st.play(item))}
                 >
-                  <span className="w-kind" {...tip(kindName(item.kind))}>
-                    <KindIcon kind={item.kind} />
-                  </span>
-                  <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
+                  <RowLead item={item} mode={mode} glyph={<KindIcon kind={item.kind} />} tipProps={tip(kindName(item.kind))} />
+                  <RowText item={item} mode={mode}>
                     {item.label}
-                  </FitTitle>
+                  </RowText>
                   <TagPills tags={item.tags} label={item.label} />
-                  {item.kind === 'playlist' ? <span className="w-count">YouTube</span> : null}
+                  <RowEnd item={item} mode={mode} />
+                  {item.kind === 'playlist' && mode === 'list' ? <span className="w-count">YouTube</span> : null}
                   {on ? <span className="w-on">On</span> : null}
                 </button>
                 {item.kind === 'video' ? (
@@ -832,7 +833,7 @@ export function WatchCard() {
       onFocusCapture={grow.handlers.onFocusCapture}
       onBlurCapture={grow.handlers.onBlurCapture}
     >
-      {mode === 'edit' ? <OwnEditor id={open!} /> : mode === 'follow' ? <OwnFollow view={own!} /> : <WatchList empty={empty} draft={draft} setDraft={setDraft} host={card} own={own} />}
+      {mode === 'edit' ? <OwnEditor id={open!} /> : mode === 'follow' ? <OwnFollow view={own!} /> : <WatchList empty={empty} draft={draft} setDraft={setDraft} host={card} own={own} grown={grow.grown} />}
     </section>
   );
 }

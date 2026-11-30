@@ -3,6 +3,7 @@ import { createElement as h } from 'react';
 import type { WatchRef } from '../../unwind/watch/links';
 import { LOOKS_KEY, isLook } from '../../unwind/watch/looks';
 import { TUNE_KEY, defaultTune, withPatch } from '../../unwind/watch/lookSettings';
+import { LISTVIEW_KEY, resetListView } from '../../unwind/watch/listViewStore';
 import { framePoster, takeVideoInfo } from '../../unwind/watch/PlayerFrame';
 import { PINS_KEY, usePins } from '../../unwind/watch/pins';
 import { OWN_KEY, useOwnLists } from '../../unwind/watch/ownLists';
@@ -30,6 +31,7 @@ import { knob } from './long';
  *   ?watch=mock               the poster in place of the frame; opens Watch
  *   ?wlist=none|three|many|full|default   nothing saved, three items, 62 mixed items with tags, views and lengths, the full 200 (default three), or
  *                             a video and a live stream that still carry their kind's default label
+ *   ?wmode=list|small|large  the grown card's saved view (default list)
  *   ?wmeta=title|long|none|other   what the mock player reports of the playing video (through the
  *                             frame's own `takeVideoInfo`): an invented title and channel; a long
  *                             title and a long channel; nothing; or a report for another video id,
@@ -347,7 +349,7 @@ export function registerWatchMocks(): void {
   framePoster.render = knob('wposter') === 'bright' ? brightPoster : poster;
   const list = knob('wlist') ?? 'three';
   const ownState = knob('wown');
-  if (ownState) ownThumb.url = drawnThumb;
+  if (ownState || knob('wmode')) ownThumb.url = drawnThumb;
   try {
     const ytOwnKnob = knob('ytown');
     const yt = ytOwnKnob ? ytOwn(ytOwnKnob) : null;
@@ -375,6 +377,10 @@ export function registerWatchMocks(): void {
       ownThumb.url = drawnThumb;
       pinArt.src = pins === 'mixedbroken' ? (a) => (a.includes('scdn.co') ? 'data:image/png;base64,broken' : drawnPin(a)) : drawnPin;
     }
+    // `?wmode=list|small|large`: the view the grown card was left in (the card at rest is always the list).
+    const wmode = knob('wmode');
+    if (wmode) localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: wmode }));
+    else localStorage.removeItem(LISTVIEW_KEY);
     const vol = Number(knob('wvol'));
     if (knob('wvol') !== null && Number.isFinite(vol)) localStorage.setItem(VOLUME_KEY, String(Math.min(100, Math.max(0, Math.round(vol)))));
     else localStorage.removeItem(VOLUME_KEY);
@@ -395,6 +401,7 @@ export function registerWatchMocks(): void {
   } catch {
     /* no storage: the stills show the empty list */
   }
+  resetListView();
   const st = useWatchStore.getState();
   st.load();
   useOwnLists.getState().load();

@@ -1,0 +1,162 @@
+import { act, fireEvent, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mocks } from '../../bridge/tauri';
+import { TALL_OPEN_MS } from '../spotify/model';
+import { LISTVIEW_KEY, parseListView, resetListView } from './listViewStore';
+import { ownThumb } from './OwnParts';
+import { SAVED_KEY, type SavedItem } from './saved';
+import { resetWatch, useWatchStore } from './store';
+import { WatchCard } from './WatchCard';
+
+vi.setConfig({ testTimeout: 20_000 });
+
+const ITEMS: SavedItem[] = [
+  { kind: 'video', id: 'Abcdefghij1', label: 'Night drive mix', seconds: 125, views: 12_400 },
+  { kind: 'live', id: 'Abcdefghij2', label: 'Lofi radio' },
+  { kind: 'twitch', id: 'pixel_harbor', label: 'pixel_harbor' },
+  { kind: 'playlist', id: 'PLmockPlaylist0001', label: 'Weekend list' },
+];
+const flush = async (ms = 0) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+};
+const card = () => document.querySelector<HTMLElement>('.w-card')!;
+const grow = async () => {
+  fireEvent.pointerEnter(card());
+  await flush(TALL_OPEN_MS + 50);
+};
+const cell = (name: string) => document.querySelector<HTMLButtonElement>(`.w-modes button[aria-label="${name}"]`)!;
+const realThumb = ownThumb.url;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  localStorage.setItem(SAVED_KEY, JSON.stringify(ITEMS));
+  resetWatch();
+  resetListView();
+  useWatchStore.getState().setTab('watch');
+});
+afterEach(() => {
+  vi.useRealTimers();
+  mocks.clear();
+  localStorage.clear();
+  ownThumb.url = realThumb;
+  resetListView();
+});
+
+describe('the grown card view switch', () => {
+  it('is hidden at rest and shows with three named cells once the card is grown', async () => {
+    render(<WatchCard />);
+    expect(document.querySelector('.w-modes')).toBeNull();
+    await grow();
+    expect(card().classList.contains('grown')).toBe(true);
+    expect([...document.querySelectorAll('.w-modes button')].map((b) => b.getAttribute('aria-label'))).toEqual(['List', 'Small pictures', 'Large pictures']);
+    expect(cell('List').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('draws the chosen view only while grown: at rest the card is always the plain list', async () => {
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'large' }));
+    resetListView();
+    render(<WatchCard />);
+    expect(document.querySelector('.w-list.m-large')).toBeNull();
+    expect(document.querySelector('.w-pic')).toBeNull();
+    await grow();
+    expect(document.querySelector('.w-list.m-large')).not.toBeNull();
+    expect(cell('Large pictures').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.pointerLeave(card());
+    await flush(5000);
+    expect(card().classList.contains('grown')).toBe(false);
+    expect(document.querySelector('.w-list.m-large')).toBeNull();
+    expect(document.querySelector('.w-pic')).toBeNull();
+  });
+
+  it('keeps the chosen view in wall2-watch-listview', async () => {
+    render(<WatchCard />);
+    await grow();
+    fireEvent.click(cell('Small pictures'));
+    expect(JSON.parse(localStorage.getItem('wall2-watch-listview')!).mode).toBe('small');
+    expect(document.querySelector('.w-list.m-small')).not.toBeNull();
+  });
+
+  it('ignores a stored value that is not a view', () => {
+    expect(parseListView(JSON.stringify({ mode: 'huge' })).mode).toBe('list');
+    expect(parseListView(JSON.stringify({ mode: 7 })).mode).toBe('list');
+    expect(parseListView('not json').mode).toBe('list');
+    expect(parseListView(JSON.stringify({ mode: 'small' })).mode).toBe('small');
+  });
+});
+
+describe('the small and large views', () => {
+  it('shows a picture for a video and a live stream, and the kind glyph tile for Twitch and a playlist', async () => {
+    ownThumb.url = (id) => `data:image/svg+xml;utf8,${id}`;
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small' }));
+    resetListView();
+    render(<WatchCard />);
+    await grow();
+    const rows = [...document.querySelectorAll<HTMLElement>('.w-list li.w-tile')];
+    expect(rows).toHaveLength(4);
+    const pic = (i: number) => rows[i]!.querySelector('.w-pic')!;
+    expect(pic(0).tagName).toBe('IMG');
+    expect(pic(1).tagName).toBe('IMG');
+    for (const i of [0, 1]) {
+      expect(pic(i).getAttribute('alt')).toBe('');
+      expect(pic(i).getAttribute('loading')).toBe('lazy');
+    }
+    expect(pic(2).tagName).toBe('SPAN');
+    expect(pic(2).classList.contains('tile')).toBe(true);
+    expect(pic(3).classList.contains('tile')).toBe(true);
+    expect(pic(2).querySelector('svg')).not.toBeNull();
+  });
+
+  it('asks the real picture host for the id, only for a valid video id', async () => {
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'large' }));
+    resetListView();
+    render(<WatchCard />);
+    await grow();
+    const imgs = [...document.querySelectorAll('img.w-pic')].map((i) => i.getAttribute('src'));
+    expect(imgs).toEqual(['https://i.ytimg.com/vi/Abcdefghij1/mqdefault.jpg', 'https://i.ytimg.com/vi/Abcdefghij2/mqdefault.jpg']);
+  });
+
+  it.each(['small', 'large'] as const)('keeps the row actions and names working in the %s view', async (mode) => {
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode }));
+    resetListView();
+    render(<WatchCard />);
+    await grow();
+    // the name of a row stays its accessible name, with no picture text added
+    const play = document.querySelector<HTMLButtonElement>('.w-list li[data-key="video:Abcdefghij1"] .w-play')!;
+    expect(play.textContent).toContain('Night drive mix');
+    expect(play.querySelector('img')!.getAttribute('alt')).toBe('');
+    // rename, add to a playlist, row menu, remove, play
+    expect(document.querySelector('button[aria-label="Rename Night drive mix"]')).not.toBeNull();
+    fireEvent.click(document.querySelector('button[aria-label="Add Night drive mix to a playlist"]')!);
+    await flush();
+    expect(document.querySelector('.watt-menu, [role="menu"]')).not.toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    fireEvent.contextMenu(play.parentElement!);
+    await flush();
+    expect(document.querySelector('.w-rowmenu')).not.toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await flush();
+    fireEvent.click(document.querySelector('button[aria-label="Rename Night drive mix"]')!);
+    await flush();
+    expect(useWatchStore.getState().editing).toBe('video:Abcdefghij1');
+    useWatchStore.getState().setEditing(null);
+    await flush();
+    fireEvent.click(document.querySelector('.w-list li[data-key="twitch:pixel_harbor"] .w-play')!);
+    expect(useWatchStore.getState().playing?.id).toBe('pixel_harbor');
+    fireEvent.click(document.querySelector('button[aria-label="Remove Lofi radio"]')!);
+    expect(useWatchStore.getState().saved.map((i) => i.id)).not.toContain('Abcdefghij2');
+  });
+
+  it('shows the length and views at the right of a small row and under the large picture', async () => {
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small' }));
+    resetListView();
+    render(<WatchCard />);
+    await grow();
+    expect(document.querySelector('.w-end')!.textContent).toBe('2:0512K');
+    fireEvent.click(cell('Large pictures'));
+    expect(document.querySelector('.w-len')!.textContent).toBe('2:05');
+    expect(document.querySelector('.w-sub')!.textContent).toBe('YouTube video · 12K views');
+  });
+});

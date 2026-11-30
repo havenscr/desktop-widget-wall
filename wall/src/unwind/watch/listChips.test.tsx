@@ -112,7 +112,7 @@ describe('the chip row', () => {
     render(<WatchCard />);
     await flush();
     await click(chip('Live'));
-    expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!)).toEqual({ chip: 'live', sort: 'recent' });
+    expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!)).toEqual({ chip: 'live', sort: 'recent', mode: 'list' });
     cleanup();
     resetListView();
     render(<WatchCard />);

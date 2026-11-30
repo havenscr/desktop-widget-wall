@@ -1396,3 +1396,229 @@ button.ws-play[aria-disabled='true'] {
 .no-tags-probe .w-tags {
   display: none !important;
 }
+
+/* Grown card: the view switch and the small and large views (the card at rest is always the plain 40 px list). */
+/* Three 40 px cells in a 122 x 32 box (the 1 px edge takes the 2 px); the chosen cell is teal. */
+.w-modes {
+  display: flex;
+  flex: none;
+  width: 122px;
+  height: 32px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.w-modecell {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 30px;
+  color: #a39bc6;
+  background: rgba(255, 255, 255, 0.06);
+}
+.w-modecell:hover:not(.on) {
+  color: var(--tx);
+  background: rgba(255, 255, 255, 0.12);
+}
+.w-modecell.on {
+  color: #0a071c;
+  background: #1fd3c8;
+}
+.w-modecell:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+}
+.w-card .u-card-head .w-modes {
+  margin-left: 12px;
+}
+.w-card .u-card-head:has(.w-modes) .u-xs {
+  margin-right: 0;
+}
+
+/* The picture: 16:9, a neutral glyph tile when there is none to show. */
+.w-pic {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.w-pic.tile {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  color: #a39bc6;
+  background: linear-gradient(140deg, rgba(154, 123, 255, 0.28), rgba(255, 61, 154, 0.16)), #0a071c;
+  box-shadow: inset 0 0 0 1px rgba(200, 180, 255, 0.3);
+}
+.w-pic.tile svg {
+  width: 28px;
+  height: 28px;
+}
+.w-pic.tile .own-tile {
+  width: 36px !important;
+  height: 36px !important;
+}
+.w-thumb {
+  position: relative;
+}
+.w-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.w-text .w-label {
+  flex: none;
+  width: 100%;
+}
+.w-sub {
+  font: 16px/20px var(--body);
+  color: #a39bc6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.w-row.on .w-sub {
+  color: var(--cyan);
+}
+
+/* Small: 64 px rows, a 96 x 54 picture, the title at 18 px over a 16 px line, the length over the views at the right; a 16 px gutter between the parts. */
+.w-list.m-small .w-row,
+.w-list.m-small .w-play {
+  height: 64px;
+}
+.w-list.m-small .w-tile .w-play {
+  gap: 16px;
+  padding: 0 10px 0 5px;
+}
+.w-list.m-small .w-thumb {
+  flex: none;
+  width: 96px;
+  height: 54px;
+}
+.w-list.m-small .w-pic.tile svg {
+  width: 24px;
+  height: 24px;
+}
+.w-list.m-small .w-pic.tile .own-tile {
+  width: 30px !important;
+  height: 30px !important;
+}
+.w-list.m-small .w-tags {
+  top: 22px;
+}
+.w-end {
+  flex: none;
+  width: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font: 16px/20px var(--body);
+  color: #a39bc6;
+  white-space: nowrap;
+}
+.w-row.on .w-end {
+  color: var(--cyan);
+}
+.w-list.m-small .w-row.on .w-on,
+.w-list.m-large .w-row.on .w-on {
+  display: none;
+}
+
+/* Large: tiles two across (the list's room holds two of 221 and a 16 px gutter), each a 16:9 picture over a title and a line; the length lies over the picture's corner, the row's buttons over its other corner. */
+.w-list.m-large {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  row-gap: 14px;
+  align-content: start;
+}
+.w-list.m-large > li:not(.w-tile) {
+  grid-column: 1 / -1;
+}
+.w-list.m-large .w-row {
+  position: relative;
+  display: block;
+  height: 176px;
+}
+.w-list.m-large .w-play {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  height: 176px;
+  padding: 0;
+}
+.w-list.m-large .w-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  height: auto;
+}
+.w-list.m-large .w-pic.tile svg {
+  width: 40px;
+  height: 40px;
+}
+.w-list.m-large .w-pic.tile .own-tile {
+  width: 52px !important;
+  height: 52px !important;
+}
+.w-list.m-large .w-text {
+  flex: none;
+  padding: 0 2px;
+}
+.w-list.m-large .w-tags {
+  top: 142px;
+}
+.w-len {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font: 600 16px/22px var(--body);
+  color: var(--tx);
+  background: rgba(10, 7, 28, 0.88);
+}
+.w-list.m-large .w-row > .w-mini {
+  position: absolute;
+  top: 6px;
+  background: rgba(10, 7, 28, 0.88);
+  color: var(--tx);
+}
+.w-list.m-large .w-row > .w-mini:last-child {
+  right: 6px;
+}
+.w-list.m-large .w-row > .w-mini:nth-last-child(2) {
+  right: 42px;
+}
+.w-list.m-large .w-row > .w-mini:nth-last-child(3) {
+  right: 78px;
+}
+.w-list.m-large .w-row .w-addrow {
+  display: grid;
+}
+.w-list.m-large .w-count,
+.w-list.m-large .own-pill {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  background: rgba(10, 7, 28, 0.88);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.w-list.m-large .w-row.on .w-play {
+  background: none;
+  box-shadow: none;
+}
+.w-list.m-large .w-row.on .w-pic {
+  box-shadow: 0 0 0 3px var(--cyan);
+}
+.w-list.m-large .w-play:hover:not(:disabled) {
+  background: none;
+}
