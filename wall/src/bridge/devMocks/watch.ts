@@ -32,6 +32,7 @@ import { knob } from './long';
  *   ?wlist=none|three|many|full|default   nothing saved, three items, 62 mixed items with tags, views and lengths, the full 200 (default three), or
  *                             a video and a live stream that still carry their kind's default label
  *   ?wmode=list|small|large  the grown card's saved view (default list)
+ *   ?wgroup=none|type|tag|playlist  the grown card's saved grouping (default none); playlist also saves the owner's two playlists and nine of their videos
  *   ?wmeta=title|long|none|other   what the mock player reports of the playing video (through the
  *                             frame's own `takeVideoInfo`): an invented title and channel; a long
  *                             title and a long channel; nothing; or a report for another video id,
@@ -349,11 +350,13 @@ export function registerWatchMocks(): void {
   framePoster.render = knob('wposter') === 'bright' ? brightPoster : poster;
   const list = knob('wlist') ?? 'three';
   const ownState = knob('wown');
-  if (ownState || knob('wmode')) ownThumb.url = drawnThumb;
+  if (ownState || knob('wmode') || knob('wgroup')) ownThumb.url = drawnThumb;
   try {
     const ytOwnKnob = knob('ytown');
     const yt = ytOwnKnob ? ytOwn(ytOwnKnob) : null;
-    if (ownState) localStorage.setItem(OWN_KEY, ownStore(ownState === 'edit'));
+    // `?wgroup=playlist` also gives the owner two playlists and saves their videos, so the Playlist grouping has groups.
+    const playGroups = knob('wgroup') === 'playlist' && !ownState && !ytOwnKnob;
+    if (ownState || playGroups) localStorage.setItem(OWN_KEY, ownStore(ownState === 'edit'));
     else if (yt) localStorage.setItem(OWN_KEY, yt.store);
     else localStorage.removeItem(OWN_KEY);
     const longTags = knob('wtags') === 'long';
@@ -361,6 +364,7 @@ export function registerWatchMocks(): void {
     if (ownState) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(OWN_SAVED)));
     else if (yt) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...yt.saved, ...THREE])));
     else if (list === 'none') localStorage.removeItem(SAVED_KEY);
+    else if (playGroups) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...OWN_SAVED.slice(0, 3), ...OWN_VIDEOS.slice(0, 9).map(([id, label, , seconds]) => ({ kind: 'video', id, label, seconds })), ...many().slice(0, 14)])));
     else localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(list === 'many' ? many() : list === 'full' ? many(200) : list === 'default' ? DEFAULTS : knob('wpins') === 'long' ? LONG_THREE : THREE)));
     const pins = knob('wpins');
     const keys = THREE.map((i) => `${i.kind}:${i.id}`);
@@ -380,7 +384,9 @@ export function registerWatchMocks(): void {
     // `?wmode=list|small|large`: the view the grown card was left in (the card at rest is always the list).
     // The last `wmode` wins, so a fit break can append one that overrides the variant's.
     const wmode = new URLSearchParams(window.location.search).getAll('wmode').pop() ?? null;
-    if (wmode) localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: wmode }));
+    // `?wgroup=none|type|tag|playlist`: the grouping the grown card was left in (default none).
+    const wgroup = new URLSearchParams(window.location.search).getAll('wgroup').pop() ?? null;
+    if (wmode || wgroup) localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ ...(wmode ? { mode: wmode } : {}), ...(wgroup ? { group: wgroup } : {}) }));
     else localStorage.removeItem(LISTVIEW_KEY);
     const vol = Number(knob('wvol'));
     if (knob('wvol') !== null && Number.isFinite(vol)) localStorage.setItem(VOLUME_KEY, String(Math.min(100, Math.max(0, Math.round(vol)))));

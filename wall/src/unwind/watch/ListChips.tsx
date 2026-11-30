@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { type ChipCounts, type ChipId, type ListSort } from './listView';
+import { GroupSeg } from './GroupBar';
+import { type ChipCounts, type ChipId, type GroupBy, type ListSort } from './listView';
 import { SortChip } from './SortChip';
 
 interface Props {
@@ -8,6 +9,10 @@ interface Props {
   sort: ListSort;
   onChip: (chip: ChipId) => void;
   onSort: (sort: ListSort) => void;
+  /** The grown card: the group control stands where the chips are; the sort chip stays the same one (a click on it grows the card, and its open menu must live on). */
+  grown?: boolean;
+  group?: GroupBy;
+  onGroup?: (group: GroupBy) => void;
 }
 
 /** The chips in order: All, Live, Videos, Playlists, Twitch (only while one is saved), then the tags, most used first. */
@@ -24,13 +29,13 @@ export function chipList(counts: ChipCounts): { id: ChipId; label: string; count
 }
 
 /** The row between the card's head and its list: filter chips (scrolling sideways, faded at the right edge) and the sort chip. */
-export function ListChips({ counts, chip, sort, onChip, onSort }: Props) {
+export function ListChips({ counts, chip, sort, onChip, onSort, grown = false, group = 'none', onGroup }: Props) {
   const row = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
   useEffect(() => {
     // A chip chosen earlier and out of sight comes into view.
     row.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
-  }, [chip]);
+  }, [chip, grown]);
   const names = chipList(counts).map((c) => `${c.label}${c.count}`).join('|');
   useEffect(() => {
     // The fade at the right edge shows only while chips run past it.
@@ -42,7 +47,7 @@ export function ListChips({ counts, chip, sort, onChip, onSort }: Props) {
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [names]);
+  }, [names, grown]);
   useEffect(() => {
     // A mouse wheel only turns up and down; with chips past the edge it scrolls them sideways instead.
     const el = row.current;
@@ -57,9 +62,12 @@ export function ListChips({ counts, chip, sort, onChip, onSort }: Props) {
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
-  }, []);
+  }, [grown]);
   return (
-    <div className="w-chiprow">
+    <div className={grown ? 'w-grouprow' : 'w-chiprow'}>
+      {grown ? (
+        <GroupSeg group={group} onGroup={(g) => onGroup?.(g)} />
+      ) : (
       <div ref={row} className={`w-chips${over ? ' over' : ''}`} role="group" aria-label="Show part of the list">
         {chipList(counts).map((c) => (
           <button key={c.id} type="button" className={`w-chip${c.id === chip ? ' on' : ''}`} aria-pressed={c.id === chip} aria-label={`${c.label}, ${c.count}`} onClick={() => onChip(c.id)}>
@@ -68,6 +76,7 @@ export function ListChips({ counts, chip, sort, onChip, onSort }: Props) {
           </button>
         ))}
       </div>
+      )}
       <SortChip value={sort} onPick={onSort} />
     </div>
   );
