@@ -184,6 +184,7 @@ describe('many YouTube playlists', () => {
   const saved = ids.map((id, i) => ({ kind: 'playlist', id, label: `List ${i}` }));
   const real = globalThis.IntersectionObserver;
   let watchers: { cb: (e: unknown[]) => void; el: Element }[] = [];
+  let disconnects = 0;
   const see = async (...rows: number[]) => {
     for (const r of rows) {
       const w = watchers.find((x) => x.el.closest('.w-play')?.getAttribute('aria-label') === `List ${r}`)!;
@@ -193,6 +194,7 @@ describe('many YouTube playlists', () => {
   };
   beforeEach(() => {
     watchers = [];
+    disconnects = 0;
     globalThis.IntersectionObserver = class {
       cb: (e: unknown[]) => void;
       constructor(cb: (e: unknown[]) => void) {
@@ -202,7 +204,9 @@ describe('many YouTube playlists', () => {
         watchers.push({ cb: this.cb, el });
       }
       unobserve() {}
-      disconnect() {}
+      disconnect() {
+        disconnects++;
+      }
     } as unknown as typeof IntersectionObserver;
   });
   afterEach(() => {
@@ -259,6 +263,74 @@ describe('many YouTube playlists', () => {
     }
     expect(most).toBe(2);
     expect(document.querySelectorAll('.w-mosaic')).toHaveLength(10);
+  });
+
+  it('frees the slot of a hung read after 30 s so the next queued read starts', async () => {
+    const reads = vi.fn();
+    mocks.set('wall2_youtube_status', () => status(true));
+    mocks.set('wall2_youtube_items', (a) => {
+      reads(a);
+      return reads.mock.calls.length <= 2 ? new Promise(() => undefined) : pageOf();
+    });
+    seed(saved.slice(0, 4), {});
+    render(<WatchCard />);
+    await grow();
+    await see(0, 1, 2, 3);
+    await flush(100);
+    expect(reads).toHaveBeenCalledTimes(2);
+    await flush(30_000);
+    expect(reads).toHaveBeenCalledTimes(4);
+    expect(document.querySelectorAll('.w-mosaic')).toHaveLength(2);
+  });
+
+  it('drops the answer of a read that was out when the sign-in ended, frees the slot, and reads again after a new sign-in', async () => {
+    const gates: (() => void)[] = [];
+    const reads = vi.fn();
+    mocks.set('wall2_youtube_status', () => status(true));
+    mocks.set('wall2_youtube_items', () => {
+      reads();
+      return new Promise((resolve) => gates.push(() => resolve(pageOf())));
+    });
+    seed(saved.slice(0, 3), {});
+    render(<WatchCard />);
+    await grow();
+    await see(0, 1, 2);
+    await flush(100);
+    expect(reads).toHaveBeenCalledTimes(2);
+    act(() => useYoutubeStatus.setState({ status: status(false) }));
+    await flush(100);
+    act(() => useYoutubeStatus.setState({ status: status(true) }));
+    await flush(100);
+    // The stale two hold no slot: two new reads started at once.
+    expect(reads).toHaveBeenCalledTimes(4);
+    gates[0]!();
+    gates[1]!();
+    await flush(0);
+    expect(document.querySelectorAll('.w-mosaic')).toHaveLength(0);
+    gates[2]!();
+    gates[3]!();
+    await flush(0);
+    expect(document.querySelectorAll('.w-mosaic')).toHaveLength(2);
+    expect(reads).toHaveBeenCalledTimes(5);
+  });
+
+  it('on unmount clears the minute timer and disconnects the observer', async () => {
+    const asked = vi.fn();
+    mocks.set('wall2_youtube_status', () => {
+      asked();
+      throw new Error('down');
+    });
+    seed(saved.slice(0, 2), {});
+    const view = render(<WatchCard />);
+    await grow();
+    await see(0);
+    await flush(100);
+    expect(asked).toHaveBeenCalledTimes(1);
+    const before = disconnects;
+    view.unmount();
+    expect(disconnects).toBeGreaterThan(before);
+    await flush(180_000);
+    expect(asked).toHaveBeenCalledTimes(1);
   });
 
   it('asks again once a minute while the sign-in answer is missing, and stops when it comes', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { youtube } from '../../music/youtube';
 import { rowThumb } from '../ytmusic/model';
@@ -67,15 +67,21 @@ export const MAX_COVER_READS = 2;
 /** The status is re-read this often while a cover waits for a sign-in answer (a local bridge call only). */
 export const STATUS_RETRY_MS = 60_000;
 const STATUS_MIN_GAP_MS = 5000;
+/** A page read that has not answered by now counts as failed and frees its place in the queue. */
+export const COVER_READ_TIMEOUT_MS = 30_000;
 
 const reading = new Set<string>();
 const queued: string[] = [];
 const retried = new Set<string>();
 let inflight = 0;
+/** Bumped whenever the covers are reset (the sign-in ended): an older read's answer is dropped. */
+let generation = 0;
 let statusRead: Promise<void> | null = null;
 let statusAt = -Infinity;
 
 function resetCovers(): void {
+  generation++;
+  inflight = 0;
   reading.clear();
   queued.length = 0;
   retried.clear();
@@ -93,24 +99,33 @@ export function ensureStatus(): Promise<void> {
   return statusRead;
 }
 
-async function readOne(id: string): Promise<void> {
+async function readOne(id: string, gen: number): Promise<void> {
   let data: CoverData = { thumbs: [], count: null, failed: true };
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const page = await youtube.items(id);
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('timeout')), COVER_READ_TIMEOUT_MS);
+    });
+    const page = await Promise.race([youtube.items(id), timeout]);
     const rows = Array.isArray(page?.items) ? page.items : [];
     data = { thumbs: rows.slice(0, 4).flatMap((v) => rowThumb(v) ?? []), count: rows.length, more: !!page?.next };
   } catch {
-    // A failed read leaves the plain tile.
+    // A failed or timed out read leaves the plain tile.
   }
-  // Signed out while the read was out: its answer belongs to nobody.
-  if (reading.delete(id) && youtubeReady(useYoutubeStatus.getState())) useYtCovers.setState((s) => ({ byId: { ...s.byId, [id]: data } }));
+  clearTimeout(timer);
+  // The sign-in ended while the read was out: its answer belongs to a session that is gone, and its place in `reading` is not ours to free.
+  if (gen !== generation) return;
+  reading.delete(id);
+  if (youtubeReady(useYoutubeStatus.getState())) useYtCovers.setState((s) => ({ byId: { ...s.byId, [id]: data } }));
 }
 
 function pump(): void {
   while (inflight < MAX_COVER_READS && queued.length) {
     const id = queued.shift()!;
+    const gen = generation;
     inflight++;
-    void readOne(id).finally(() => {
+    void readOne(id, gen).finally(() => {
+      if (gen !== generation) return;
       inflight--;
       pump();
     });
@@ -146,7 +161,6 @@ useYoutubeStatus.subscribe((now, was) => {
 /** Tests only. */
 export function resetYtCovers(): void {
   resetCovers();
-  inflight = 0;
   statusRead = null;
   statusAt = -Infinity;
   waiting = 0;
@@ -179,18 +193,21 @@ function startWaiting(): () => void {
 function useSeen(): [boolean, (el: HTMLElement | null) => void] {
   const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined');
   const io = useRef<IntersectionObserver | null>(null);
-  const ref = (el: HTMLElement | null) => {
-    io.current?.disconnect();
-    io.current = null;
-    if (!el || seen || typeof IntersectionObserver === 'undefined') return;
-    io.current = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) {
-        setSeen(true);
-        io.current?.disconnect();
-      }
-    });
-    io.current.observe(el);
-  };
+  const ref = useCallback(
+    (el: HTMLElement | null) => {
+      io.current?.disconnect();
+      io.current = null;
+      if (!el || seen || typeof IntersectionObserver === 'undefined') return;
+      io.current = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setSeen(true);
+          io.current?.disconnect();
+        }
+      });
+      io.current.observe(el);
+    },
+    [seen],
+  );
   useEffect(() => () => io.current?.disconnect(), []);
   return [seen, ref];
 }
