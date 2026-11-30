@@ -1,11 +1,14 @@
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, getByRole, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
-import { TALL_OPEN_MS } from '../spotify/model';
+import { TALL_CLOSE_MS, TALL_OPEN_MS } from '../spotify/model';
+import { CARD_COLLAPSE_MS } from './useListGrow';
+import { ROW_H } from './ListRows';
 import { LISTVIEW_KEY, parseListView, resetListView } from './listViewStore';
 import { ownThumb } from './OwnParts';
 import { SAVED_KEY, type SavedItem } from './saved';
 import { resetWatch, useWatchStore } from './store';
+import { useWatchSearch } from './searchStore';
 import { WatchCard } from './WatchCard';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -39,6 +42,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  useWatchSearch.setState({ open: false });
   mocks.clear();
   localStorage.clear();
   ownThumb.url = realThumb;
@@ -60,15 +65,16 @@ describe('the grown card view switch', () => {
     resetListView();
     render(<WatchCard />);
     expect(document.querySelector('.w-list.m-large')).toBeNull();
-    expect(document.querySelector('.w-pic')).toBeNull();
+    expect(document.querySelector('.w-thumbpic')).toBeNull();
     await grow();
     expect(document.querySelector('.w-list.m-large')).not.toBeNull();
     expect(cell('Large pictures').getAttribute('aria-pressed')).toBe('true');
     fireEvent.pointerLeave(card());
     await flush(5000);
     expect(card().classList.contains('grown')).toBe(false);
+    await flush(CARD_COLLAPSE_MS + 50);
     expect(document.querySelector('.w-list.m-large')).toBeNull();
-    expect(document.querySelector('.w-pic')).toBeNull();
+    expect(document.querySelector('.w-thumbpic')).toBeNull();
   });
 
   it('keeps the chosen view in wall2-watch-listview', async () => {
@@ -94,9 +100,9 @@ describe('the small and large views', () => {
     resetListView();
     render(<WatchCard />);
     await grow();
-    const rows = [...document.querySelectorAll<HTMLElement>('.w-list li.w-tile')];
+    const rows = [...document.querySelectorAll<HTMLElement>('.w-list li.w-item')];
     expect(rows).toHaveLength(4);
-    const pic = (i: number) => rows[i]!.querySelector('.w-pic')!;
+    const pic = (i: number) => rows[i]!.querySelector('.w-thumbpic')!;
     expect(pic(0).tagName).toBe('IMG');
     expect(pic(1).tagName).toBe('IMG');
     for (const i of [0, 1]) {
@@ -114,7 +120,7 @@ describe('the small and large views', () => {
     resetListView();
     render(<WatchCard />);
     await grow();
-    const imgs = [...document.querySelectorAll('img.w-pic')].map((i) => i.getAttribute('src'));
+    const imgs = [...document.querySelectorAll('img.w-thumbpic')].map((i) => i.getAttribute('src'));
     expect(imgs).toEqual(['https://i.ytimg.com/vi/Abcdefghij1/mqdefault.jpg', 'https://i.ytimg.com/vi/Abcdefghij2/mqdefault.jpg']);
   });
 
@@ -125,7 +131,8 @@ describe('the small and large views', () => {
     await grow();
     // the name of a row stays its accessible name, with no picture text added
     const play = document.querySelector<HTMLButtonElement>('.w-list li[data-key="video:Abcdefghij1"] .w-play')!;
-    expect(play.textContent).toContain('Night drive mix');
+    expect(play.getAttribute('aria-label')).toBe('Night drive mix');
+    expect(getByRole(document.body, 'button', { name: 'Night drive mix' })).toBe(play);
     expect(play.querySelector('img')!.getAttribute('alt')).toBe('');
     // rename, add to a playlist, row menu, remove, play
     expect(document.querySelector('button[aria-label="Rename Night drive mix"]')).not.toBeNull();
@@ -154,9 +161,79 @@ describe('the small and large views', () => {
     resetListView();
     render(<WatchCard />);
     await grow();
-    expect(document.querySelector('.w-end')!.textContent).toBe('2:0512K');
+    expect(document.querySelector('.w-sub')!.textContent).toBe('2:05 · 12K views');
     fireEvent.click(cell('Large pictures'));
     expect(document.querySelector('.w-len')!.textContent).toBe('2:05');
-    expect(document.querySelector('.w-sub')!.textContent).toBe('YouTube video · 12K views');
+    expect(document.querySelector('.w-sub')!.textContent).toBe('12K views');
+  });
+});
+
+describe('the view while the card shrinks back', () => {
+  it('keeps the chosen view and the switch until the collapse is over, then shows the list', async () => {
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'large' }));
+    resetListView();
+    render(<WatchCard />);
+    await grow();
+    fireEvent.pointerLeave(card());
+    await flush(TALL_CLOSE_MS + 50);
+    expect(card().classList.contains('grown')).toBe(false);
+    expect(card().classList.contains('closing')).toBe(true);
+    expect(document.querySelector('.w-list.m-large')).not.toBeNull();
+    expect(document.querySelector('.w-modes')).not.toBeNull();
+    await flush(CARD_COLLAPSE_MS + 50);
+    expect(card().classList.contains('closing')).toBe(false);
+    expect(document.querySelector('.w-list.m-large')).toBeNull();
+    expect(document.querySelector('.w-modes')).toBeNull();
+  });
+});
+
+describe('the view switch by keyboard', () => {
+  it('grows the card when focus arrives by keyboard, and the switch is reachable after New playlist', async () => {
+    render(<WatchCard />);
+    expect(document.querySelector('.w-modes')).toBeNull();
+    const nu = document.querySelector<HTMLButtonElement>('.w-new')!;
+    await act(async () => nu.focus());
+    await flush();
+    expect(card().classList.contains('grown')).toBe(true);
+    const order = [...card().querySelectorAll('button')];
+    expect(order.indexOf(cell('List'))).toBe(order.indexOf(document.querySelector<HTMLButtonElement>('.w-new')!) + 1);
+    expect(document.querySelector('.w-new')!.getAttribute('aria-label')).toBe('New playlist');
+    expect(document.querySelector('.w-new')!.textContent).toBe('');
+  });
+
+  it('Enter and Space on a cell choose its view (a button click is what both keys send)', async () => {
+    render(<WatchCard />);
+    await act(async () => document.querySelector<HTMLButtonElement>('.w-new')!.focus());
+    await flush();
+    const small = cell('Small pictures');
+    await act(async () => small.focus());
+    expect(document.activeElement).toBe(small);
+    // A browser sends a click for Enter on a button, and for Space on key up.
+    fireEvent.keyDown(small, { key: 'Enter' });
+    fireEvent.click(small);
+    expect(small.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('.w-list.m-small')).not.toBeNull();
+    const large = cell('Large pictures');
+    fireEvent.keyDown(large, { key: ' ' });
+    fireEvent.keyUp(large, { key: ' ' });
+    fireEvent.click(large);
+    expect(large.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('.w-list.m-large')).not.toBeNull();
+    expect(Object.keys(ROW_H)).toEqual(['list', 'small', 'large']);
+  });
+
+  it('puts focus in the card, not on the page, when the switch goes away with focus on a cell', async () => {
+    render(<WatchCard />);
+    await act(async () => document.querySelector<HTMLButtonElement>('.w-new')!.focus());
+    await flush();
+    const small = cell('Small pictures');
+    await act(async () => small.focus());
+    expect(document.activeElement).toBe(small);
+    // search takes the card over: the switch goes with focus on it
+    await act(async () => useWatchSearch.setState({ open: true }));
+    await flush(CARD_COLLAPSE_MS + 50);
+    expect(document.querySelector('.w-modes')).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(card().contains(document.activeElement)).toBe(true);
   });
 });

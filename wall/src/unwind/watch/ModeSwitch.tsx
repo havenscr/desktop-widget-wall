@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { IconLayoutGrid, IconLayoutList, IconList } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { LIST_MODES, type ListMode } from './listViewStore';
@@ -12,9 +13,13 @@ const CELLS: Record<ListMode, { name: string; tip: string; Icon: typeof IconList
  * The grown card's view switch: three 40 px cells (122 x 32 with the edge), the chosen one teal. Each cell is a
  * button that says whether it is pressed, with a name for screen readers and a tip for the pointer.
  */
-export function ModeSwitch({ mode, onMode }: { mode: ListMode; onMode: (m: ListMode) => void }) {
+export function ModeSwitch({ mode, onMode, onHold }: { mode: ListMode; onMode: (m: ListMode) => void; onHold?: (held: boolean) => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  // Focus on a cell when the switch goes away (the card shrinks): the card is told, so it can put the focus somewhere that stays.
+  // A blur that comes with the removal is told apart from a real one by the switch still being there a tick later.
+  const held = (on: boolean) => (on ? onHold?.(true) : setTimeout(() => root.current?.isConnected && !root.current.contains(document.activeElement) && onHold?.(false), 0));
   return (
-    <div className="w-modes" role="group" aria-label="How the list shows">
+    <div className="w-modes" role="group" aria-label="How the list shows" ref={root} onFocus={() => held(true)} onBlur={() => held(false)}>
       {LIST_MODES.map((m) => {
         const { name, tip: words, Icon } = CELLS[m];
         return (

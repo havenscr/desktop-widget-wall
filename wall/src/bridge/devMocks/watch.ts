@@ -378,7 +378,8 @@ export function registerWatchMocks(): void {
       pinArt.src = pins === 'mixedbroken' ? (a) => (a.includes('scdn.co') ? 'data:image/png;base64,broken' : drawnPin(a)) : drawnPin;
     }
     // `?wmode=list|small|large`: the view the grown card was left in (the card at rest is always the list).
-    const wmode = knob('wmode');
+    // The last `wmode` wins, so a fit break can append one that overrides the variant's.
+    const wmode = new URLSearchParams(window.location.search).getAll('wmode').pop() ?? null;
     if (wmode) localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: wmode }));
     else localStorage.removeItem(LISTVIEW_KEY);
     const vol = Number(knob('wvol'));

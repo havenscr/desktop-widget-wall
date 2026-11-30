@@ -28,7 +28,7 @@ import { ListChips } from './ListChips';
 import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, sortItems, wordsOf } from './listView';
 import { useListView } from './listViewStore';
 import { ModeSwitch } from './ModeSwitch';
-import { RowEnd, RowLead, RowText, viewFor } from './ListRows';
+import { RowLead, RowText, viewFor } from './ListRows';
 
 export { PASTE_ERROR_MS };
 /** How long the offer of a second choice (the playlist a pasted video link also names) stays under the field. */
@@ -228,7 +228,7 @@ function DraftRow({ onDone, onError }: { onDone: () => void; onError: (line: str
  * made shows its tile and its count, and plays from its first video; a connected YouTube playlist shows the word
  * "YouTube". Empty, it explains itself and the field fills the card; past the rows that fit, the list scrolls.
  */
-function WatchList({ empty, draft, setDraft, host, own, grown }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; grown: boolean }) {
+function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; expanded: boolean }) {
   const saved = useWatchStore((s) => s.saved);
   const lists = useOwnLists((s) => s.lists);
   const playing = useWatchStore((s) => s.playing);
@@ -277,8 +277,17 @@ function WatchList({ empty, draft, setDraft, host, own, grown }: { empty: boolea
   const playingKey = playing ? refKey(playing) : null;
   // The chip and sort in force, and the words typed in the field (a link is never a filter). A chip whose items are all gone means All.
   const view = useListView();
-  // The chosen view shows only while the card is grown; at rest the card is always the plain list.
-  const mode = viewFor(grown, view.mode);
+  // The chosen view shows while the card is grown and while it shrinks back (`expanded`); at rest the card is always the plain list.
+  const mode = viewFor(expanded, view.mode);
+  // Focus that was on the view switch when it went away (the card shrank, or search took its place) lands on the first row or the field, never on the page.
+  const switchHeld = useRef(false);
+  useLayoutEffect(() => {
+    if (!switchHeld.current || document.querySelector('.w-modes')) return;
+    switchHeld.current = false;
+    const a = document.activeElement;
+    if (a && a !== document.body) return;
+    (document.querySelector<HTMLElement>('.w-list .w-play') ?? fieldRef.current)?.focus();
+  });
   const counts = useMemo(() => chipCounts(saved), [saved]);
   const chip = chipExists(counts, view.chip) ? view.chip : ALL_CHIP;
   useEffect(() => {
@@ -446,9 +455,11 @@ function WatchList({ empty, draft, setDraft, host, own, grown }: { empty: boolea
 
   const full = saved.length >= MAX_SAVED;
   const newButton = (
+    // Grown, the label gives its room to the view switch: the button is the plus alone, named for screen readers and the tip.
     <button
       type="button"
-      className="w-new"
+      className={`w-new${expanded ? ' icon' : ''}`}
+      aria-label="New playlist"
       disabled={full}
       {...tip(full ? ADD_ERRORS.full : 'Make a playlist of your own on this wall')}
       onClick={() => {
@@ -457,7 +468,7 @@ function WatchList({ empty, draft, setDraft, host, own, grown }: { empty: boolea
       }}
     >
       <IconPlus size={16} aria-hidden="true" />
-      New playlist
+      {expanded ? null : 'New playlist'}
     </button>
   );
 
@@ -512,8 +523,8 @@ function WatchList({ empty, draft, setDraft, host, own, grown }: { empty: boolea
         <span className="u-xs" title={`At most ${MAX_SAVED}`}>
           {countLine(shown.length, saved.length, narrowed)}
         </span>
-        {grown ? <ModeSwitch mode={view.mode} onMode={view.setMode} /> : null}
         {newButton}
+        {expanded ? <ModeSwitch mode={view.mode} onMode={view.setMode} onHold={(held) => (switchHeld.current = held)} /> : null}
       </div>
       {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} /> : null}
       <ul className={`w-list${list.more ? ' more' : ''}${mode === 'list' ? '' : ` m-${mode}`}`} ref={list.ref} onScroll={list.check}>
@@ -553,7 +564,7 @@ function WatchList({ empty, draft, setDraft, host, own, grown }: { empty: boolea
                 </li>
               );
             return (
-              <li key={key} data-key={key} className="w-tile">
+              <li key={key} data-key={key} className="w-item">
                 <div
                   className={`w-row own-row${here ? ' on' : ''}`}
                   onContextMenu={(e) => openRowMenu(e, key, false)}
@@ -567,6 +578,7 @@ function WatchList({ empty, draft, setDraft, host, own, grown }: { empty: boolea
                     disabled={inCall && !here}
                     title={inCall && !here ? 'Video waits until the call ends' : here ? `${item.label} is playing. Show it.` : count === 0 ? 'Empty: click to add videos' : `Play ${item.label} (your playlist)`}
                     aria-pressed={here}
+                  aria-label={item.label}
                     onClick={() => {
                       other();
                       if (here) setFollow(true);
@@ -578,7 +590,7 @@ function WatchList({ empty, draft, setDraft, host, own, grown }: { empty: boolea
                     <RowText item={item} mode={mode} sub={countText(count)}>
                       {item.label}
                     </RowText>
-                    <TagPills tags={item.tags} label={item.label} />
+                    <TagPills tags={item.tags} label={item.label} mode={mode} />
                     {here ? (
                       <span className="own-pill" title={`Video ${own!.place} of ${own!.count}`}>
                         {own!.place} of {own!.count}
@@ -605,7 +617,7 @@ function WatchList({ empty, draft, setDraft, host, own, grown }: { empty: boolea
             );
           const on = playingKey === key;
           return (
-            <li key={key} data-key={key} className="w-tile">
+            <li key={key} data-key={key} className="w-item">
               <div
                 className={`w-row${on ? ' on' : ''}`}
                 onContextMenu={(e) => openRowMenu(e, key, false)}
@@ -619,14 +631,14 @@ function WatchList({ empty, draft, setDraft, host, own, grown }: { empty: boolea
                   disabled={inCall && !on}
                   title={inCall && !on ? 'Video waits until the call ends' : on ? `${item.label} is on` : `Play ${item.label} (${kindName(item.kind).toLowerCase()})`}
                   aria-pressed={on}
+                  aria-label={item.label}
                   onClick={() => (other(), on ? undefined : st.play(item))}
                 >
                   <RowLead item={item} mode={mode} glyph={<KindIcon kind={item.kind} />} tipProps={tip(kindName(item.kind))} />
                   <RowText item={item} mode={mode}>
                     {item.label}
                   </RowText>
-                  <TagPills tags={item.tags} label={item.label} />
-                  <RowEnd item={item} mode={mode} />
+                  <TagPills tags={item.tags} label={item.label} mode={mode} />
                   {item.kind === 'playlist' && mode === 'list' ? <span className="w-count">YouTube</span> : null}
                   {on ? <span className="w-on">On</span> : null}
                 </button>
@@ -692,7 +704,7 @@ const TAG_GAP = 8;
  * between the end of the label's text and the row's buttons, measured, never guessed. The whole list is in the tip
  * and, for the count pill, in its aria-label.
  */
-function TagPills({ tags, label }: { tags: readonly string[] | undefined; label: string }) {
+function TagPills({ tags, label, mode }: { tags: readonly string[] | undefined; label: string; mode: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const list = tags ?? [];
   const key = list.join('\u0000');
@@ -708,7 +720,10 @@ function TagPills({ tags, label }: { tags: readonly string[] | undefined; label:
     const t = text.getBoundingClientRect();
     // The stage is scaled to the screen: rectangles are screen pixels, offsets and widths are layout pixels.
     const k = play.offsetWidth ? play.getBoundingClientRect().width / play.offsetWidth : 1;
-    const room = (t.right - used) / k - TAG_GAP;
+    // The large view lays the pills over the picture's bottom left corner, beside the length: its room is the picture's, not the title's.
+    const thumb = play.closest('.m-large') ? play.querySelector<HTMLElement>('.w-thumb') : null;
+    const len = thumb?.querySelector<HTMLElement>('.w-len');
+    const room = thumb ? thumb.offsetWidth - 12 - (len ? len.offsetWidth + TAG_GAP : 0) : (t.right - used) / k - TAG_GAP;
     let pick = 'none';
     if (text.getAttribute('data-cut') === null && room > 0) {
       for (const mode of TAG_MODES) {
@@ -721,9 +736,9 @@ function TagPills({ tags, label }: { tags: readonly string[] | undefined; label:
       }
     }
     box.setAttribute('data-mode', pick);
-    box.style.right = `${Math.round(((play.getBoundingClientRect().right - t.right) / k) * 10) / 10}px`;
+    box.style.right = thumb ? 'auto' : `${Math.round(((play.getBoundingClientRect().right - t.right) / k) * 10) / 10}px`;
   }, [list.length]);
-  useLayoutEffect(measure, [measure, key, label]);
+  useLayoutEffect(measure, [measure, key, label, mode]);
   useEffect(() => {
     const play = ref.current?.parentElement;
     const text = play?.querySelector<HTMLElement>('.w-label');
@@ -743,7 +758,7 @@ function TagPills({ tags, label }: { tags: readonly string[] | undefined; label:
       ro?.disconnect();
       fonts?.removeEventListener?.('loadingdone', measure);
     };
-  }, [measure, key]);
+  }, [measure, key, mode]);
   if (!list.length) return null;
   const all = list.map((t) => `#${t}`).join('  ');
   return (
@@ -833,7 +848,7 @@ export function WatchCard() {
       onFocusCapture={grow.handlers.onFocusCapture}
       onBlurCapture={grow.handlers.onBlurCapture}
     >
-      {mode === 'edit' ? <OwnEditor id={open!} /> : mode === 'follow' ? <OwnFollow view={own!} /> : <WatchList empty={empty} draft={draft} setDraft={setDraft} host={card} own={own} grown={grow.grown} />}
+      {mode === 'edit' ? <OwnEditor id={open!} /> : mode === 'follow' ? <OwnFollow view={own!} /> : <WatchList empty={empty} draft={draft} setDraft={setDraft} host={card} own={own} expanded={grow.grown || closing} />}
     </section>
   );
 }

@@ -1431,21 +1431,28 @@ button.ws-play[aria-disabled='true'] {
   outline-offset: -3px;
 }
 .w-card .u-card-head .w-modes {
-  margin-left: 12px;
+  margin-left: 0;
 }
-.w-card .u-card-head:has(.w-modes) .u-xs {
-  margin-right: 0;
+/* The header's labels never wrap; grown, the New playlist button is the plus alone (32 x 32) and the switch follows it. */
+.w-card .u-card-head .u-k,
+.w-card .u-card-head .u-xs {
+  white-space: nowrap;
+  flex: none;
+}
+.w-new.icon {
+  width: 32px;
+  padding: 0;
 }
 
 /* The picture: 16:9, a neutral glyph tile when there is none to show. */
-.w-pic {
+.w-thumbpic {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
   border-radius: 8px;
 }
-.w-pic.tile {
+.w-thumbpic.tile {
   display: grid;
   place-items: center;
   box-sizing: border-box;
@@ -1453,11 +1460,11 @@ button.ws-play[aria-disabled='true'] {
   background: linear-gradient(140deg, rgba(154, 123, 255, 0.28), rgba(255, 61, 154, 0.16)), #0a071c;
   box-shadow: inset 0 0 0 1px rgba(200, 180, 255, 0.3);
 }
-.w-pic.tile svg {
+.w-thumbpic.tile svg {
   width: 28px;
   height: 28px;
 }
-.w-pic.tile .own-tile {
+.w-thumbpic.tile .own-tile {
   width: 36px !important;
   height: 36px !important;
 }
@@ -1469,13 +1476,15 @@ button.ws-play[aria-disabled='true'] {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  justify-content: center;
+  gap: 0;
 }
 .w-text .w-label {
   flex: none;
   width: 100%;
 }
 .w-sub {
+  flex: none;
   font: 16px/20px var(--body);
   color: #a39bc6;
   white-space: nowrap;
@@ -1486,12 +1495,12 @@ button.ws-play[aria-disabled='true'] {
   color: var(--cyan);
 }
 
-/* Small: 64 px rows, a 96 x 54 picture, the title at 18 px over a 16 px line, the length over the views at the right; a 16 px gutter between the parts. */
+/* Small: 64 px rows, a 96 x 54 picture, the title at 18 px (up to two lines) over a 16 px line, the length and views beside each other in the 16 px line; a 16 px gutter between the parts. */
 .w-list.m-small .w-row,
 .w-list.m-small .w-play {
   height: 64px;
 }
-.w-list.m-small .w-tile .w-play {
+.w-list.m-small .w-item .w-play {
   gap: 16px;
   padding: 0 10px 0 5px;
 }
@@ -1500,37 +1509,23 @@ button.ws-play[aria-disabled='true'] {
   width: 96px;
   height: 54px;
 }
-.w-list.m-small .w-pic.tile svg {
+.w-list.m-small .w-thumbpic.tile svg {
   width: 24px;
   height: 24px;
 }
-.w-list.m-small .w-pic.tile .own-tile {
+.w-list.m-small .w-thumbpic.tile .own-tile {
   width: 30px !important;
   height: 30px !important;
 }
 .w-list.m-small .w-tags {
   top: 22px;
 }
-.w-end {
-  flex: none;
-  width: 72px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  font: 16px/20px var(--body);
-  color: #a39bc6;
-  white-space: nowrap;
-}
-.w-row.on .w-end {
-  color: var(--cyan);
-}
 .w-list.m-small .w-row.on .w-on,
 .w-list.m-large .w-row.on .w-on {
   display: none;
 }
 
-/* Large: tiles two across (the list's room holds two of 221 and a 16 px gutter), each a 16:9 picture over a title and a line; the length lies over the picture's corner, the row's buttons over its other corner. */
+/* Large: tiles two across (the list's room holds two of 229 and a 16 px gutter), each a 16:9 picture over a title and a line; the length lies over the picture's corner, the row's buttons over its other corner. */
 .w-list.m-large {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1538,13 +1533,13 @@ button.ws-play[aria-disabled='true'] {
   row-gap: 14px;
   align-content: start;
 }
-.w-list.m-large > li:not(.w-tile) {
+.w-list.m-large > li:not(.w-item) {
   grid-column: 1 / -1;
 }
 .w-list.m-large .w-row {
   position: relative;
   display: block;
-  height: 176px;
+  height: 197px;
 }
 .w-list.m-large .w-play {
   display: flex;
@@ -1552,7 +1547,7 @@ button.ws-play[aria-disabled='true'] {
   align-items: stretch;
   gap: 8px;
   width: 100%;
-  height: 176px;
+  height: 197px;
   padding: 0;
 }
 .w-list.m-large .w-thumb {
@@ -1560,11 +1555,11 @@ button.ws-play[aria-disabled='true'] {
   aspect-ratio: 16 / 9;
   height: auto;
 }
-.w-list.m-large .w-pic.tile svg {
+.w-list.m-large .w-thumbpic.tile svg {
   width: 40px;
   height: 40px;
 }
-.w-list.m-large .w-pic.tile .own-tile {
+.w-list.m-large .w-thumbpic.tile .own-tile {
   width: 52px !important;
   height: 52px !important;
 }
@@ -1572,8 +1567,14 @@ button.ws-play[aria-disabled='true'] {
   flex: none;
   padding: 0 2px;
 }
+/* The pills lie over the picture's bottom left corner (the length takes the right one), never on the title. */
 .w-list.m-large .w-tags {
-  top: 142px;
+  top: 94px;
+  left: 6px;
+  transform: none;
+}
+.w-list.m-large .w-tags .tag {
+  background: rgba(10, 7, 28, 0.88);
 }
 .w-len {
   position: absolute;
@@ -1616,7 +1617,7 @@ button.ws-play[aria-disabled='true'] {
   background: none;
   box-shadow: none;
 }
-.w-list.m-large .w-row.on .w-pic {
+.w-list.m-large .w-row.on .w-thumbpic {
   box-shadow: 0 0 0 3px var(--cyan);
 }
 .w-list.m-large .w-play:hover:not(:disabled) {

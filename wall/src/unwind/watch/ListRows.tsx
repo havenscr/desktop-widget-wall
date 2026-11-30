@@ -6,15 +6,15 @@ import type { ListMode } from './listViewStore';
 import { ownThumb, lengthText } from './OwnParts';
 import type { SavedItem } from './saved';
 
-/** The row heights of each view, in px (the CSS holds the same numbers): list 40, small 64, large a 16:9 picture (about 221 x 124) and two text lines. */
-export const ROW_TALL: Record<ListMode, number> = { list: 40, small: 64, large: 176 };
+/** The row heights of each view, in px (the CSS holds the same numbers): list 40, small 64, large a 229 x 129 picture (16:9) over a two-line title (40) and a line (20), with 8 px gaps. */
+export const ROW_H: Record<ListMode, number> = { list: 40, small: 64, large: 197 };
 
 /** A video's or live stream's picture; any other kind, a picture that cannot load, or an id that is not a video shows the kind's glyph tile. */
 function Picture({ item, glyph }: { item: SavedItem; glyph: ReactNode }) {
   const [bad, setBad] = useState(false);
   const url = item.kind === 'video' || item.kind === 'live' ? ownThumb.url(item.id) : null;
-  if (!url || bad) return <span className="w-pic tile">{glyph}</span>;
-  return <img className="w-pic" src={url} alt="" referrerPolicy="no-referrer" loading="lazy" draggable={false} onError={() => setBad(true)} />;
+  if (!url || bad) return <span className="w-thumbpic tile">{glyph}</span>;
+  return <img className="w-thumbpic" src={url} alt="" referrerPolicy="no-referrer" loading="lazy" draggable={false} onError={() => setBad(true)} />;
 }
 
 /**
@@ -36,9 +36,16 @@ export function RowLead({ item, mode, glyph, tipProps }: { item: SavedItem; mode
   );
 }
 
+/** The line under a title: the small view gives the length and the views beside each other (the large view has the length on the picture), else what the item is. */
+function subLine(item: SavedItem, mode: ListMode): string {
+  const parts = [mode === 'small' && item.seconds !== undefined ? lengthText(item.seconds) : '', item.views !== undefined ? `${compactCount(item.views)} views` : ''].filter(Boolean);
+  return parts.length ? parts.join(' · ') : kindName(item.kind);
+}
+
 /**
  * The name of a row. In the list it is the one fitted title; in the small and large views it sits over a second line
- * (what the item is, or the count of an own playlist) in 16 px text, and the title takes 18 px.
+ * (what the item is, or the count of an own playlist) in 16 px text; the title takes up to two lines of 18 px (box 40),
+ * so a name is never cut.
  */
 export function RowText({ item, mode, sub, children }: { item: SavedItem; mode: ListMode; sub?: string; children: string }) {
   if (mode === 'list')
@@ -49,26 +56,15 @@ export function RowText({ item, mode, sub, children }: { item: SavedItem; mode: 
     );
   return (
     <span className="w-text">
-      <FitTitle top={18} boxH={20} lh={1.1} className="w-label">
+      <FitTitle top={18} boxH={40} lh={1.1} className="w-label">
         {children}
       </FitTitle>
-      <span className="w-sub">{sub ?? (mode === 'large' && item.views !== undefined ? `${kindName(item.kind)} · ${compactCount(item.views)} views` : kindName(item.kind))}</span>
+      <span className="w-sub">{sub ?? subLine(item, mode)}</span>
     </span>
   );
 }
 
-/** The small view's right end: the length over the view count, when known. The other views show no such column. */
-export function RowEnd({ item, mode }: { item: SavedItem; mode: ListMode }) {
-  if (mode !== 'small') return null;
-  return (
-    <span className="w-end">
-      <span className="w-endlen">{item.seconds !== undefined ? lengthText(item.seconds) : ''}</span>
-      <span className="w-endviews">{item.views !== undefined ? compactCount(item.views) : ''}</span>
-    </span>
-  );
-}
-
-/** The view a row is drawn in: the chosen one while the card is grown, always the list at rest. */
-export function viewFor(grown: boolean, chosen: ListMode): ListMode {
-  return grown ? chosen : 'list';
+/** The view a row is drawn in: the chosen one while the card is grown or closing (`shown`), always the list at rest. */
+export function viewFor(shown: boolean, chosen: ListMode): ListMode {
+  return shown ? chosen : 'list';
 }
