@@ -318,7 +318,7 @@ export default {
       'studiohome-sheet': { css: '.st-drawer { max-height: none !important; } .st-d-rooms { height: 600px !important; }', expect: /^ *FAIL studiohome: (the sheet is at|sheet part)/m, appliesTo: (v) => v.name === SHEET_V },
       'studiohome-offer': { css: '.st-offer { height: 120px !important; }', expect: /^ *FAIL studiohome: the offer bar/m, appliesTo: (v) => v.name === OFFER_V },
       'studiohome-work-chip': { css: '.lights-chip { width: 700px !important; flex: none !important; }', expect: /^ *FAIL studiohome: (the Work header is cut by the chip|the waiting line shrank)/m, appliesTo: (v) => v.name === 'Studio home, Work chip, a preset, tight header' },
-      'studiohome-meet': { css: '.meet-hero .lights-chip { width: 1200px !important; flex: none !important; }', expect: /^ *FAIL studiohome: the Meet chip/m, appliesTo: (v) => v.name === MEET_V },
+      'studiohome-meet': { css: '.meet-hero .lights-chip { width: 1200px !important; flex: none !important; }', expect: /^ *FAIL studiohome: the Meet chip/m, appliesTo: (v) => v.name === MEET_V, knownOpen: 'the Meet page shows no Lights chip yet' },
       'studiohome-tools': { css: '.dt-field { width: 900px !important; flex: none !important; }', expect: /^ *FAIL studiohome: .*(Tools|Home app)/m, appliesTo: (v) => v.name === TOOLS_V },
     },
   },

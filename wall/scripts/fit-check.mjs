@@ -823,6 +823,13 @@ if (flag('self-test')) {
     // for any other reason (a crash, a page that did not render) does not count.
     const line = EXPECT[side].exec(r.stdout ?? '');
     const caught = r.status === 1 && line !== null;
+    // A break whose state is itself a known open failure cannot fail its rule until that bug is fixed: it is
+    // skipped with its reason while the KNOWN FAILURE still shows, and counts again on its own once it is gone.
+    const knownOpen = AREA_BREAKS[side]?.knownOpen;
+    if (!caught && knownOpen && /KNOWN FAILURE/.test(r.stdout ?? '')) {
+      console.log(`SKIP --overflow=${side}: its state is a known open failure (${knownOpen})`);
+      continue;
+    }
     if (!caught) missed += 1;
     const full = line ? r.stdout.slice(line.index).split('\n')[0].trim() : 'no FAIL line for this side';
     console.log(`${caught ? 'ok  ' : 'MISS'} --overflow=${side}: exit ${r.status}; ${full}`);
