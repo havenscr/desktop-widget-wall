@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+// @ts-ignore node's own file calls; this test reads the stylesheet as text.
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
@@ -250,5 +252,100 @@ describe('Tag as...', () => {
     await type(field, 'brandnew,');
     await press(field, 'Enter');
     expect(document.querySelector('.w-chips')!.textContent).toContain('#brandnew');
+  });
+
+  describe('a tag the box cuts at its left edge', () => {
+    const BOX = { left: 0, right: 100 };
+    /** No layout in jsdom: the box is 100 wide, "lofi" starts 20 left of it, "focus" lies whole inside. */
+    const lay = (box: HTMLElement) => {
+      Object.defineProperty(box, 'clientWidth', { configurable: true, value: 100 });
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const at = this.classList.contains('w-tagbox') ? BOX : this.textContent === 'lofi' ? { left: -20, right: 30 } : this.textContent === 'focus' ? { left: 60, right: 98 } : { left: 0, right: 0 };
+        return { ...at, top: 0, bottom: 36, width: at.right - at.left, height: 36, x: at.left, y: 0, toJSON: () => ({}) } as DOMRect;
+      });
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it('stays in the reading and tab order, is counted by a +N mark, and a focus on it scrolls it into view and shows it', async () => {
+      await open();
+      const field = await tagField(0);
+      const box = document.querySelector<HTMLElement>('.w-tagbox')!;
+      lay(box);
+      fireEvent.scroll(box);
+      await flush();
+      const lofi = box.querySelector<HTMLElement>('.w-tagon')!;
+      expect(lofi.textContent).toBe('lofi');
+      expect(lofi.classList.contains('cut')).toBe(true);
+      expect(document.querySelector('.w-tagmore')!.textContent).toBe('+1');
+      const x = screen.getByRole('button', { name: 'Take off the tag lofi' });
+      expect(x.getAttribute('tabindex')).toBeNull();
+      box.scrollLeft = 40;
+      fireEvent.focus(x);
+      await flush();
+      expect(lofi.classList.contains('cut')).toBe(false);
+      expect(box.scrollLeft).toBeLessThan(40);
+      // Removing it from the keyboard still works.
+      fireEvent.click(x);
+      await flush();
+      expect(tagsOf(0)).toEqual(['lofi', 'focus']);
+      await press(field, 'Enter');
+      expect(tagsOf(0)).toEqual(['focus']);
+    });
+
+    it('a click on the +N mark scrolls the box to its start, and the mark stays out of the reading and tab order', async () => {
+      await open();
+      await tagField(0);
+      const box = document.querySelector<HTMLElement>('.w-tagbox')!;
+      lay(box);
+      fireEvent.scroll(box);
+      await flush();
+      const more = document.querySelector<HTMLElement>('.w-tagmore')!;
+      expect(more.getAttribute('aria-hidden')).toBe('true');
+      expect(more.getAttribute('tabindex')).toBeNull();
+      box.scrollLeft = 40;
+      fireEvent.click(more);
+      await flush();
+      expect(box.scrollLeft).toBe(0);
+    });
+
+    it('the cut look drops nothing from the tree: opacity and no pointer, never visibility or display', () => {
+      const css = readFileSync('src/styles/ownlists.css', 'utf8');
+      const rule = css.match(/\.w-tagbox \.w-tagon\.cut \{([^}]*)\}/)![1]!;
+      expect(rule).toContain('opacity: 0');
+      expect(rule).not.toMatch(/visibility|display/);
+    });
+
+    it('finds the cut pills again when the box changes width (ResizeObserver)', async () => {
+      let fire: () => void = () => {};
+      const seen: Element[] = [];
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          cb: () => void;
+          constructor(cb: () => void) {
+            this.cb = cb;
+          }
+          observe(e: Element) {
+            seen.push(e);
+            if (e.classList.contains('w-tagbox')) fire = this.cb;
+          }
+          disconnect() {}
+        },
+      );
+      try {
+        await open();
+        await tagField(0);
+        const box = document.querySelector<HTMLElement>('.w-tagbox')!;
+        expect(seen).toContain(box);
+        lay(box);
+        expect(box.querySelector('.w-tagon')!.classList.contains('cut')).toBe(false);
+        act(() => fire());
+        await flush();
+        expect(box.querySelector('.w-tagon')!.classList.contains('cut')).toBe(true);
+        expect(document.querySelector('.w-tagmore')!.textContent).toBe('+1');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
   });
 });

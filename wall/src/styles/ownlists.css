@@ -1221,7 +1221,24 @@ button.ws-play[aria-disabled='true'] {
   flex-basis: 160px;
 }
 .w-card.grown .w-chiprow + .w-list {
-  flex-basis: 400px;
+  flex-basis: 440px;
+}
+/* The grown card reaches down over the timeline's labels and needle, and its fill is 72% see-through, so they showed
+   through the search box and Save. The box and button keep their own fills over a solid layer of the card's colour. */
+.w-card.grown .w-paste,
+.w-card.closing .w-paste {
+  background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.06)), #0a071c;
+}
+.w-card.grown .w-add,
+.w-card.closing .w-add {
+  background: linear-gradient(rgba(53, 230, 234, 0.1), rgba(53, 230, 234, 0.1)), #0a071c;
+}
+/* Disabled Save is not faded (opacity would let the timeline show through its fill): its text and edge dim instead. */
+.w-card.grown .w-add:disabled,
+.w-card.closing .w-add:disabled {
+  opacity: 1;
+  color: rgba(53, 230, 234, 0.45);
+  border-color: rgba(53, 230, 234, 0.18);
 }
 .w-none {
   padding: 10px 4px;
@@ -1304,6 +1321,31 @@ button.ws-play[aria-disabled='true'] {
   gap: 2px;
   max-width: none;
   padding-right: 2px;
+}
+/* Cut pills stay in the reading and tab order (a focus scrolls them whole into view); only the pointer skips them. */
+.w-tagbox .w-tagon.cut {
+  opacity: 0;
+  pointer-events: none;
+}
+.w-tagwrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+/* Over the place of the pills cut at the left, inside the box, which it does not push. A click scrolls the box to its start. */
+.w-tagmore {
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  width: 40px;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  font: 600 16px/1 var(--body);
+  color: var(--cyan);
 }
 .w-tagx {
   width: 20px;

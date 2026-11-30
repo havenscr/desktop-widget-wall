@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type WheelEvent } from 'react';
 import { IconCheck, IconX } from '@tabler/icons-react';
 import { kindName } from './links';
 import { cleanTag, cleanTags, MAX_TAGS, type SavedItem } from './saved';
@@ -7,6 +7,8 @@ import { useWatchStore } from './store';
 /** What the field says when an eighth-and-one tag is typed. */
 export const TAG_FULL = `At most ${MAX_TAGS} tags.`;
 const SUGGESTIONS = 4;
+/** From the box's left edge to the end of the "+N" mark: its offset (6), its width (40) and a gap (4). */
+const MORE_EDGE = 50;
 
 /** Tags already on some item of the list, most used first (each once, as first written). */
 export function tagsInUse(items: readonly SavedItem[]): string[] {
@@ -37,11 +39,62 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
   useEffect(() => {
     ref.current?.focus();
   }, []);
+  const [cutN, setCutN] = useState(0);
   useEffect(() => {
     // The newest pill and the field stay in sight.
     const el = box.current;
     if (el) el.scrollLeft = el.scrollWidth;
+    hideCut();
   }, [tags]);
+  useEffect(() => {
+    // A new width (the card grows or shrinks, the wall is resized) moves the box's edges: the cut pills are found again.
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => hideCut());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  /**
+   * A pill the box cuts at an edge is never drawn half: it is made see-through (`cut`, still in its place, still in the
+   * reading and tab order, and a focus brings it whole into view). The ones cut at the left are counted in a "+N" mark
+   * that sits over their place, and a pill under that mark counts as cut too.
+   */
+  const hideCut = () => {
+    const el = box.current;
+    if (!el) return;
+    const b = el.getBoundingClientRect();
+    const left = b.left + el.clientLeft;
+    const right = left + el.clientWidth;
+    const pills = [...el.querySelectorAll<HTMLElement>('.w-tagon')].map((c) => ({ c, r: c.getBoundingClientRect() }));
+    const marked = pills.some(({ r }) => r.left < left - 0.5);
+    const from = marked ? left + MORE_EDGE : left;
+    let n = 0;
+    for (const { c, r } of pills) {
+      const lcut = r.left < from - 0.5;
+      if (lcut) n += 1;
+      c.classList.toggle('cut', lcut || r.right > right + 0.5);
+    }
+    setCutN(n);
+  };
+  /** A cut pill's remove button took focus (Tab or Shift+Tab): the box scrolls to bring the pill whole into view. */
+  const reveal = (pill: HTMLElement | null) => {
+    const el = box.current;
+    if (!el || !pill) return;
+    const b = el.getBoundingClientRect();
+    const left = b.left + el.clientLeft;
+    const right = left + el.clientWidth;
+    const r = pill.getBoundingClientRect();
+    if (r.left < left + MORE_EDGE) el.scrollLeft -= left + MORE_EDGE - r.left;
+    else if (r.right > right) el.scrollLeft += r.right - right + 6;
+    pill.classList.remove('cut');
+    hideCut();
+    pill.classList.remove('cut');
+  };
+
+  /** A vertical wheel over the box scrolls it sideways (it has no scrollbar to drag). */
+  const onWheel = (e: WheelEvent<HTMLDivElement>) => {
+    if (box.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) box.current.scrollLeft += e.deltaY;
+  };
 
   /** Add each comma-separated piece. `rest` is what was refused (from the first refused piece on), null when all went in. */
   const add = (raw: string): { list: string[]; rest: string | null } => {
@@ -102,38 +155,54 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
         <span className="w-kind" title={kindName(item.kind)}>
           {icon}
         </span>
-        <div className="w-tagbox" ref={box} onClick={() => ref.current?.focus()}>
-          {tags.map((t) => (
-            <span key={t} className="tag w-tagon">
-              {t}
-              <button
-                type="button"
-                className="w-tagx"
-                title={`Take off the tag ${t}`}
-                aria-label={`Take off the tag ${t}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setTags(tags.filter((x) => x !== t));
-                  setError(null);
-                  ref.current?.focus();
-                }}
-              >
-                <IconX size={14} aria-hidden="true" />
-              </button>
+        <div className="w-tagwrap">
+          {cutN > 0 && (
+            <span
+              className="w-tagmore"
+              aria-hidden="true"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (box.current) box.current.scrollLeft = 0;
+                hideCut();
+              }}
+            >
+              +{cutN}
             </span>
-          ))}
-          <input
-            ref={ref}
-            className="w-tagin"
-            value={text}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder={tags.length === 0 ? 'Add a tag' : ''}
-            aria-label={`Tags for ${item.label}`}
-            aria-invalid={error ? true : undefined}
-            onChange={(e) => onChange(e.target.value)}
-            onKeyDown={onKey}
-          />
+          )}
+          <div className="w-tagbox" ref={box} onScroll={hideCut} onWheel={onWheel} onClick={() => ref.current?.focus()}>
+            {tags.map((t) => (
+              <span key={t} className="tag w-tagon">
+                {t}
+                <button
+                  type="button"
+                  className="w-tagx"
+                  title={`Take off the tag ${t}`}
+                  aria-label={`Take off the tag ${t}`}
+                  onFocus={(e) => reveal(e.currentTarget.closest<HTMLElement>('.w-tagon'))}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setTags(tags.filter((x) => x !== t));
+                    setError(null);
+                    ref.current?.focus();
+                  }}
+                >
+                  <IconX size={14} aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+            <input
+              ref={ref}
+              className="w-tagin"
+              value={text}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={tags.length === 0 ? 'Add a tag' : ''}
+              aria-label={`Tags for ${item.label}`}
+              aria-invalid={error ? true : undefined}
+              onChange={(e) => onChange(e.target.value)}
+              onKeyDown={onKey}
+            />
+          </div>
         </div>
         <button type="button" className="w-mini" title="Save the tags" aria-label="Save the tags" onClick={() => save(text.trim() ? add(text).list : tags)}>
           <IconCheck size={20} aria-hidden="true" />
