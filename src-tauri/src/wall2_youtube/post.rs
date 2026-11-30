@@ -8,16 +8,26 @@
 //!
 //! Fixed words the page can see (`queue` errors and `result`): `signed-out`, `chat-ended`,
 //! `chat-off`, `not-allowed`, `too-fast`, `quota`, `too-long`, `gone`, `down`, `failed`, plus
-//! `pending`, `posted` and `cancelled` for `result` only.
+//! `pending`, `posted`, `cancelled`, `expired` and `unknown` for `result` only. `down` means the
+//! failure was known to be before the send (nothing posted). `unknown` means the request may have
+//! reached Google (timeout, lost reply, 5xx, oversize reply): the message may be in the chat, so
+//! the page says "check the chat" and never invites a retry; the units stay spent. `expired` is a
+//! ticket Rust no longer remembers; `gone` is only a reply target missing from chat memory at queue
+//! time.
 //!
 //! Text rules: 1 to 200 Unicode code points including the "@name " mention the page prefills.
 //! Over 200 is `too-long`. Any control (newline included), bidi or zero width character is
-//! `failed`; the page already shows the text, so one word is enough.
+//! `failed`; the page already shows the text, so one word is enough. U+2028 and U+2029 count.
 //!
-//! Reload choice: the app has no page load or reload hook, so a ticket is cancelled (and its
-//! units refunded) when the page has not polled `result` within `LIVENESS` before the hold ends.
-//! The page must poll `result` at least once a second while a ticket is pending. A page that
-//! died within the last `LIVENESS` of the hold can still post; a page that died earlier cannot.
+//! Reload handling: `page_loaded` (wired to the builder's `on_page_load` for the wall2 webview)
+//! cancels and refunds every Held ticket the moment that webview starts loading a page. The poll
+//! check stays as a backstop: a ticket is also cancelled when the page has not polled `result`
+//! within `LIVENESS` before the hold ends, so the page should poll `result` at least once a second
+//! while a ticket is pending.
+//!
+//! Budget file: a missing file is a fresh start. A file that exists but cannot be read, is
+//! truncated or is over the size cap counts the current Pacific day as fully spent (`quota`),
+//! and is rewritten with that count; the next Pacific day starts clean.
 //!
 //! Everything before the `commands` marker runs over the `PostEnv` and `BudgetStore` seams with
 //! fakes.
@@ -50,6 +60,8 @@ const GONE: &str = "gone";
 const PENDING: &str = "pending";
 const POSTED: &str = "posted";
 const CANCELLED_WORD: &str = "cancelled";
+const UNKNOWN: &str = "unknown";
+const EXPIRED: &str = "expired";
 
 fn log(event: crate::wall2_youtube_log::Event, reason: crate::wall2_youtube_log::Reason, status: u16, ms: u128) { crate::wall2_youtube_log::write(event, reason, status, ms) }
 
@@ -63,7 +75,8 @@ fn reason_for_word(word: &str) -> crate::wall2_youtube_log::Reason {
         TOO_FAST => Reason::Busy,
         "quota" => Reason::Quota,
         TOO_LONG => Reason::Invalid,
-        GONE => Reason::NotFound,
+        GONE | EXPIRED => Reason::NotFound,
+        UNKNOWN => Reason::Unknown,
         DOWN => Reason::Down,
         CANCELLED_WORD => Reason::Cancelled,
         _ => Reason::Failed,
@@ -73,8 +86,9 @@ fn reason_for_word(word: &str) -> crate::wall2_youtube_log::Reason {
 // ---- the text -------------------------------------------------------------------------------
 
 /// Control, bidi and zero width characters: the ones `unsafe_char` names, plus the byte order
-/// mark, the Arabic letter mark, the Mongolian vowel separator and the combining grapheme joiner.
-fn bad_char(c: char) -> bool { super::unsafe_char(c) || matches!(c, '\u{feff}' | '\u{061c}' | '\u{180e}' | '\u{034f}') }
+/// mark, the Arabic letter mark, the Mongolian vowel separator, the combining grapheme joiner and
+/// the line and paragraph separators.
+fn bad_char(c: char) -> bool { super::unsafe_char(c) || matches!(c, '\u{feff}' | '\u{061c}' | '\u{180e}' | '\u{034f}' | '\u{2028}' | '\u{2029}') }
 
 fn check_text(text: &str) -> Result<(), &'static str> {
     if text.chars().any(bad_char) { return Err(FAILED) }
@@ -86,21 +100,29 @@ fn check_text(text: &str) -> Result<(), &'static str> {
 
 // ---- seams ----------------------------------------------------------------------------------
 
+/// What the store held. `Unreadable` is a file that exists but cannot be trusted.
+#[derive(Debug, PartialEq)]
+enum Loaded { Missing, Good(i64, u32), Unreadable }
+
 /// Where the day's used count lives between runs. Holds a day number and a count, nothing else.
 trait BudgetStore: Send + Sync {
-    fn load(&self) -> Option<(i64, u32)>;
+    fn load(&self) -> Loaded;
     fn save(&self, day: i64, used: u32) -> bool;
 }
 
 struct FileBudget { path: std::path::PathBuf }
 static BUDGET_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 impl BudgetStore for FileBudget {
-    fn load(&self) -> Option<(i64, u32)> {
+    fn load(&self) -> Loaded {
+        let file = match std::fs::File::open(&self.path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Loaded::Missing,
+            Err(_) => return Loaded::Unreadable,
+        };
         let mut bytes = Vec::new();
-        std::fs::File::open(&self.path).ok()?.take(BUDGET_MAX + 1).read_to_end(&mut bytes).ok()?;
-        if bytes.len() as u64 > BUDGET_MAX { return None }
-        let v: Value = serde_json::from_slice(&bytes).ok()?;
-        Some((v.get("day")?.as_i64()?, u32::try_from(v.get("used")?.as_u64()?).ok()?))
+        if file.take(BUDGET_MAX + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > BUDGET_MAX { return Loaded::Unreadable }
+        let parsed = serde_json::from_slice::<Value>(&bytes).ok().and_then(|v| Some((v.get("day")?.as_i64()?, u32::try_from(v.get("used")?.as_u64()?).ok()?)));
+        match parsed { Some((day, used)) => Loaded::Good(day, used), None => Loaded::Unreadable }
     }
     fn save(&self, day: i64, used: u32) -> bool {
         let bytes = json!({ "day": day, "used": used }).to_string();
@@ -108,8 +130,8 @@ impl BudgetStore for FileBudget {
         if std::fs::create_dir_all(parent).is_err() { return false }
         let n = BUDGET_TMP_SEQ.fetch_add(1, Ordering::SeqCst);
         let temp = parent.join(format!("onair-post-budget-{}-{n}.tmp", std::process::id()));
-        if std::fs::write(&temp, bytes).is_err() { return false }
-        let ok = std::fs::rename(&temp, &self.path).is_ok();
+        let written = std::fs::File::create(&temp).and_then(|mut f| { std::io::Write::write_all(&mut f, bytes.as_bytes())?; f.sync_all() }).is_ok();
+        let ok = written && std::fs::rename(&temp, &self.path).is_ok();
         if !ok { let _ = std::fs::remove_file(&temp); }
         ok
     }
@@ -119,10 +141,14 @@ impl BudgetStore for FileBudget {
 trait PostEnv: Send + Sync {
     /// The channel id the slot is signed in as.
     fn channel_id(&self, slot: usize) -> Option<String>;
-    /// A fresh access token for the slot (the existing refresh path).
-    fn access(&self, slot: usize, force: bool) -> Result<String, &'static str>;
+    /// A fresh access token for the slot (the existing refresh path). `expected` is the channel id
+    /// the ticket was validated for: the stored channel is checked against it under the slot's
+    /// refresh lock, so a changed slot gives `sign in again` and no token.
+    fn access(&self, slot: usize, force: bool, expected: &str) -> Result<String, &'static str>;
     /// Live chat memory: where does this message id belong.
     fn lookup(&self, message_id: &str) -> ReplyLookup;
+    /// The same memory with the message list ignored: only the chat id and broadcast channel.
+    fn binding(&self) -> ReplyLookup;
     fn http(&self) -> &dyn Http;
     fn store(&self) -> &dyn BudgetStore;
 }
@@ -138,6 +164,8 @@ enum St { Held, Sending, Posted, Failed(&'static str) }
 struct Ticket {
     id: String, slot: usize, channel_id: String, chat_id: String, reply_to: String, text: String,
     due: Instant, last_poll: Instant, reserved_at: Instant, prev_last: Option<Instant>,
+    /// The Pacific day whose budget paid for this ticket.
+    day: i64,
     st: St, done_at: Option<Instant>,
 }
 
@@ -148,7 +176,17 @@ impl Book {
     fn day(&mut self, store: &dyn BudgetStore, unix: u64) {
         if !self.loaded {
             self.loaded = true;
-            if let Some((day, used)) = store.load() { self.day = day; self.used = used; }
+            let today = pacific_day(unix);
+            match store.load() {
+                Loaded::Good(day, used) => { self.day = day; self.used = used; }
+                Loaded::Missing => {}
+                Loaded::Unreadable => {
+                    // Fail closed: today is fully spent until the next Pacific day. Rewrite the file so
+                    // a restart reads a good one.
+                    self.day = today; self.used = POST_DAILY_UNITS;
+                    let _ = store.save(today, POST_DAILY_UNITS);
+                }
+            }
         }
         let today = pacific_day(unix);
         if self.day != today { self.day = today; self.used = 0; }
@@ -156,10 +194,13 @@ impl Book {
     fn pending(&self, slot: usize) -> bool { self.tickets.iter().any(|t| t.slot == slot && matches!(t.st, St::Held | St::Sending)) }
     fn refund(&mut self, id: &str, store: &dyn BudgetStore) {
         let Some(t) = self.tickets.iter().find(|t| t.id == id) else { return };
-        let (slot, reserved, prev) = (t.slot, t.reserved_at, t.prev_last);
-        self.used = self.used.saturating_sub(POST_UNITS);
+        let (slot, reserved, prev, day) = (t.slot, t.reserved_at, t.prev_last, t.day);
+        // A ticket reserved on an earlier day paid from that day's budget: nothing to give back now.
+        if day == self.day {
+            self.used = self.used.saturating_sub(POST_UNITS);
+            let _ = store.save(self.day, self.used);
+        }
         if self.last[slot] == Some(reserved) { self.last[slot] = prev; }
-        let _ = store.save(self.day, self.used);
     }
     fn ticket(&mut self, id: &str) -> Option<&mut Ticket> { self.tickets.iter_mut().find(|t| t.id == id) }
     fn finish(&mut self, id: &str, st: St, at: Instant) {
@@ -207,10 +248,11 @@ fn queue_with(env: &dyn PostEnv, slot: &str, reply_to: &str, text: &str, now: Mo
     book.used = next;
     book.prune(now.at);
     let prev_last = book.last[slot];
+    let day = book.day;
     book.last[slot] = Some(now.at);
     book.tickets.push(Ticket {
         id: id.clone(), slot, channel_id, chat_id, reply_to: reply_to.to_string(), text: text.to_string(),
-        due: now.at + HOLD, last_poll: now.at, reserved_at: now.at, prev_last, st: St::Held, done_at: None,
+        due: now.at + HOLD, last_poll: now.at, reserved_at: now.at, prev_last, day, st: St::Held, done_at: None,
     });
     drop(book);
     log(Event::PostQueued, Reason::None, 0, 0);
@@ -233,7 +275,7 @@ fn cancel_with(env: &dyn PostEnv, id: &str, now: Instant) -> bool {
 /// `pending`, `posted` or a fixed error word. A poll also tells Rust the page is still there.
 fn result_with(id: &str, now: Instant) -> &'static str {
     let mut book = lock(&BOOK);
-    let Some(t) = book.ticket(id) else { return GONE };
+    let Some(t) = book.ticket(id) else { return EXPIRED };
     t.last_poll = now;
     match t.st {
         St::Held | St::Sending => PENDING,
@@ -267,7 +309,8 @@ fn insert_error(reply: &HttpReply) -> &'static str {
         404 => CHAT_ENDED,
         429 => TOO_FAST,
         400 => FAILED,
-        s if s >= 500 => DOWN,
+        // Google may have acted on the request before it failed.
+        s if s >= 500 => UNKNOWN,
         _ => FAILED,
     }
 }
@@ -281,7 +324,8 @@ fn insert_body(chat_id: &str, text: &str) -> String {
 }
 
 /// Called once the hold may be over. Before the due time it does nothing. At the due time it
-/// checks the page is still polling, checks slot, channel and chat again, then sends once.
+/// reads slot, channel and chat binding (never while holding the book), then under the book checks
+/// the ticket is still Held, the page is still polling and the binding is unchanged, then sends once.
 fn send_due(env: &dyn PostEnv, id: &str, now: Moment) -> Step {
     use crate::wall2_youtube_log::{Event, Reason};
     let (slot, channel_id, chat_id, text) = {
@@ -289,20 +333,27 @@ fn send_due(env: &dyn PostEnv, id: &str, now: Moment) -> Step {
         let Some(t) = book.ticket(id) else { return Step::Done };
         if t.st != St::Held { return Step::Done }
         if now.at < t.due { return Step::NotYet }
-        let (slot, channel_id, chat_id, reply_to, text) = (t.slot, t.channel_id.clone(), t.chat_id.clone(), t.reply_to.clone(), t.text.clone());
+        (t.slot, t.channel_id.clone(), t.chat_id.clone(), t.text.clone())
+    };
+    // Credentials and chat memory are read first, so no live or credential lock is taken under BOOK.
+    let current_channel = env.channel_id(slot);
+    let binding = env.binding();
+    let (slot, channel_id, chat_id, text) = {
+        let mut book = lock(&BOOK);
+        let Some(t) = book.ticket(id) else { return Step::Done };
+        if t.st != St::Held { return Step::Done }
         let page_alive = now.at.saturating_duration_since(t.last_poll) <= LIVENESS;
         let refuse: Option<&'static str> = if !page_alive {
             Some(CANCELLED_WORD)
-        } else if env.channel_id(slot).as_deref() != Some(channel_id.as_str()) {
+        } else if current_channel.as_deref() != Some(channel_id.as_str()) {
             Some(SIGNED_OUT)
         } else {
-            match env.lookup(&reply_to) {
+            match binding {
                 ReplyLookup::Found { chat_id: now_chat, channel_id: Some(owner) } if now_chat == chat_id && owner == channel_id => None,
                 ReplyLookup::Found { channel_id: Some(owner), .. } if owner == channel_id => Some(CHAT_ENDED),
                 ReplyLookup::Found { .. } => Some(NOT_ALLOWED),
-                ReplyLookup::Gone => Some(GONE),
+                ReplyLookup::Gone | ReplyLookup::Ended => Some(CHAT_ENDED),
                 ReplyLookup::Off => Some(CHAT_OFF),
-                ReplyLookup::Ended => Some(CHAT_ENDED),
             }
         };
         if let Some(word) = refuse {
@@ -313,18 +364,18 @@ fn send_due(env: &dyn PostEnv, id: &str, now: Moment) -> Step {
             log(event, reason_for_word(word), 0, 0);
             return Step::Done;
         }
-        if let Some(t) = book.ticket(id) { t.st = St::Sending; }
+        if let Some(t) = book.ticket(id) { t.st = St::Sending; t.reserved_at = now.at; }
         book.last[slot] = Some(now.at);
         (slot, channel_id, chat_id, text)
     };
-        let started = Instant::now();
+    let started = Instant::now();
     let body = insert_body(&chat_id, &text);
-    let outcome = send_insert(env, slot, &body);
+    let outcome = send_insert(env, slot, &channel_id, &body);
     let ms = started.elapsed().as_millis();
     let mut book = lock(&BOOK);
     match outcome {
         Sent::Before(word) => {
-            // The request never went out: the units come back.
+            // The request never went out: the units and the slot's rate window come back.
             book.refund(id, env.store());
             book.finish(id, St::Failed(word), now.at);
             drop(book);
@@ -351,10 +402,10 @@ fn send_due(env: &dyn PostEnv, id: &str, now: Moment) -> Step {
             log(Event::PostFailed, reason, reply.status, ms);
         }
         Sent::Lost => {
-            // The request may have reached Google, so the units stay spent.
-            book.finish(id, St::Failed(DOWN), now.at);
+            // The request may have reached Google, so the units stay spent and the word is `unknown`.
+            book.finish(id, St::Failed(UNKNOWN), now.at);
             drop(book);
-            log(Event::PostFailed, Reason::Down, 0, ms);
+            log(Event::PostFailed, Reason::Unknown, 0, ms);
         }
     }
     Step::Done
@@ -362,19 +413,62 @@ fn send_due(env: &dyn PostEnv, id: &str, now: Moment) -> Step {
 
 enum Sent { Before(&'static str), Reply(HttpReply), Lost }
 
-fn send_insert(env: &dyn PostEnv, slot: usize, body: &str) -> Sent {
-    let mut access = match env.access(slot, false) { Ok(a) => a, Err(w) => return Sent::Before(token_error(w)) };
+fn send_insert(env: &dyn PostEnv, slot: usize, channel_id: &str, body: &str) -> Sent {
+    let mut access = match env.access(slot, false, channel_id) { Ok(a) => a, Err(w) => return Sent::Before(token_error(w)) };
     let mut retried = false;
     loop {
         match env.http().post_json(INSERT_URL, &access, body, REPLY_BODY, POST_TIMEOUT) {
             Err(()) => return Sent::Lost,
             Ok(reply) if reply.status == 401 && !retried => {
                 retried = true;
-                access = match env.access(slot, true) { Ok(a) => a, Err(w) => return Sent::Before(token_error(w)) };
+                access = match env.access(slot, true, channel_id) { Ok(a) => a, Err(w) => return Sent::Before(token_error(w)) };
             }
             Ok(reply) => return Sent::Reply(reply),
         }
     }
+}
+
+/// Finishes a ticket the runner left open (a panic): `failed` with a refund if it never reached
+/// Sending, `unknown` without one if it did.
+fn abandon(env: &dyn PostEnv, id: &str, now: Instant) {
+    use crate::wall2_youtube_log::{Event, Reason};
+    let mut book = lock(&BOOK);
+    match book.ticket(id).map(|t| t.st) {
+        Some(St::Held) => {
+            book.refund(id, env.store());
+            book.finish(id, St::Failed(FAILED), now);
+            drop(book);
+            log(Event::PostFailed, Reason::Failed, 0, 0);
+        }
+        Some(St::Sending) => {
+            book.finish(id, St::Failed(UNKNOWN), now);
+            drop(book);
+            log(Event::PostFailed, Reason::Unknown, 0, 0);
+        }
+        _ => {}
+    }
+}
+
+/// Runs when the runner thread exits for any reason; a ticket still open then is closed by `abandon`.
+struct RunGuard<'a> { env: &'a dyn PostEnv, id: &'a str }
+impl Drop for RunGuard<'_> { fn drop(&mut self) { abandon(self.env, self.id, Instant::now()); } }
+
+fn run_ticket(env: &dyn PostEnv, id: &str, clock: impl Fn() -> Moment, nap: impl Fn()) {
+    let _guard = RunGuard { env, id };
+    while send_due(env, id, clock()) == Step::NotYet { nap(); }
+}
+
+/// Cancels and refunds every ticket still in its hold. Returns how many.
+fn cancel_all_held(env: &dyn PostEnv, now: Instant) -> usize {
+    let mut book = lock(&BOOK);
+    let ids: Vec<String> = book.tickets.iter().filter(|t| t.st == St::Held).map(|t| t.id.clone()).collect();
+    for id in &ids {
+        book.refund(id, env.store());
+        book.finish(id, St::Failed(CANCELLED_WORD), now);
+    }
+    drop(book);
+    for _ in &ids { log(crate::wall2_youtube_log::Event::PostCancelled, crate::wall2_youtube_log::Reason::Cancelled, 0, 0); }
+    ids.len()
 }
 
 // ---- commands -------------------------------------------------------------------------------
@@ -384,8 +478,9 @@ use tauri::{Manager, WebviewWindow};
 struct RealEnv { app: tauri::AppHandle, store: FileBudget }
 impl PostEnv for RealEnv {
     fn channel_id(&self, slot: usize) -> Option<String> { super::post_auth::real_channel_id(slot) }
-    fn access(&self, slot: usize, force: bool) -> Result<String, &'static str> { super::post_auth::real_access(&self.app, slot, force) }
+    fn access(&self, slot: usize, force: bool, expected: &str) -> Result<String, &'static str> { super::post_auth::real_access(&self.app, slot, force, expected) }
     fn lookup(&self, message_id: &str) -> ReplyLookup { live::reply_lookup(message_id) }
+    fn binding(&self) -> ReplyLookup { live::chat_binding() }
     fn http(&self) -> &dyn Http { &RealHttp }
     fn store(&self) -> &dyn BudgetStore { &self.store }
 }
@@ -397,6 +492,12 @@ fn real_env(app: &tauri::AppHandle) -> Result<RealEnv, String> {
 
 fn moment() -> Moment { Moment { at: Instant::now(), unix: unix_now() } }
 
+/// Called when the wall2 webview starts loading a page (a reload or a navigation): the page that
+/// would have polled is gone, so every Held ticket is cancelled and refunded.
+pub fn page_loaded(app: &tauri::AppHandle) {
+    if let Ok(env) = real_env(app) { cancel_all_held(&env, Instant::now()); }
+}
+
 #[tauri::command]
 pub async fn wall2_ytpost_queue(window: WebviewWindow, slot: String, reply_to: String, text: String) -> Result<String, String> {
     require(&window)?;
@@ -407,7 +508,7 @@ pub async fn wall2_ytpost_queue(window: WebviewWindow, slot: String, reply_to: S
         let ticket = queue_with(&env, &slot, &reply_to, &text, moment(), id).map_err(str::to_string)?;
         let runner = ticket.clone();
         let spawned = std::thread::Builder::new().name("wall2-ytpost".into()).spawn(move || {
-            while send_due(&env, &runner, moment()) == Step::NotYet { std::thread::sleep(Duration::from_millis(100)); }
+            run_ticket(&env, &runner, moment, || std::thread::sleep(Duration::from_millis(100)));
         });
         if spawned.is_err() {
             // No thread, no send: cancel and give the units back.
@@ -444,12 +545,19 @@ mod tests {
     const MSG: &str = "fake-message-one";
     const SAY: &str = "@Someone hello there";
 
-    struct MemBudget { v: Mutex<Option<(i64, u32)>>, fail: AtomicBool }
-    impl MemBudget { fn new() -> Self { Self { v: Mutex::new(None), fail: AtomicBool::new(false) } } }
+    struct MemBudget { v: Mutex<Option<(i64, u32)>>, fail: AtomicBool, corrupt: AtomicBool }
+    impl MemBudget { fn new() -> Self { Self { v: Mutex::new(None), fail: AtomicBool::new(false), corrupt: AtomicBool::new(false) } } }
     impl BudgetStore for MemBudget {
-        fn load(&self) -> Option<(i64, u32)> { *lock(&self.v) }
-        fn save(&self, day: i64, used: u32) -> bool { if self.fail.load(Ordering::SeqCst) { return false } *lock(&self.v) = Some((day, used)); true }
+        fn load(&self) -> Loaded {
+            if self.corrupt.load(Ordering::SeqCst) { return Loaded::Unreadable }
+            match *lock(&self.v) { Some((d, u)) => Loaded::Good(d, u), None => Loaded::Missing }
+        }
+        fn save(&self, day: i64, used: u32) -> bool {
+            if self.fail.load(Ordering::SeqCst) { return false }
+            *lock(&self.v) = Some((day, used)); self.corrupt.store(false, Ordering::SeqCst); true
+        }
     }
+    fn good(env: &Env) -> (i64, u32) { *lock(&env.store.v).as_ref().unwrap() }
 
     struct Env {
         channels: Mutex<[Option<String>; 3]>,
@@ -458,6 +566,10 @@ mod tests {
         posts: Mutex<Vec<(String, String)>>,
         access_calls: Mutex<Vec<bool>>,
         access_err: Mutex<Option<&'static str>>,
+        /// Before access call number `.0`, the slot's stored channel becomes `.1` (a sign-out and sign-in).
+        swap: Mutex<Option<(usize, String)>>,
+        panic_access: AtomicBool,
+        msg_present: AtomicBool,
         store: MemBudget,
     }
     impl Env {
@@ -469,6 +581,9 @@ mod tests {
                 posts: Mutex::new(vec![]),
                 access_calls: Mutex::new(vec![]),
                 access_err: Mutex::new(None),
+                swap: Mutex::new(None),
+                panic_access: AtomicBool::new(false),
+                msg_present: AtomicBool::new(true),
                 store: MemBudget::new(),
             }
         }
@@ -486,11 +601,20 @@ mod tests {
     }
     impl PostEnv for Env {
         fn channel_id(&self, slot: usize) -> Option<String> { lock(&self.channels)[slot].clone() }
-        fn access(&self, _slot: usize, force: bool) -> Result<String, &'static str> {
-            lock(&self.access_calls).push(force);
-            match *lock(&self.access_err) { Some(w) => Err(w), None => Ok("fake-access".into()) }
+        fn access(&self, slot: usize, force: bool, expected: &str) -> Result<String, &'static str> {
+            let n = { let mut c = lock(&self.access_calls); c.push(force); c.len() - 1 };
+            let swap = lock(&self.swap).clone();
+            if let Some((i, channel)) = swap { if i == n { lock(&self.channels)[slot] = Some(channel); } }
+            if self.panic_access.load(Ordering::SeqCst) { panic!("fake token failure"); }
+            if lock(&self.channels)[slot].as_deref() != Some(expected) { return Err(SIGNED_OUT) }
+            let err = *lock(&self.access_err);
+            match err { Some(w) => Err(w), None => Ok("fake-access".into()) }
         }
-        fn lookup(&self, _m: &str) -> ReplyLookup { match &*lock(&self.lookup) {
+        fn lookup(&self, _m: &str) -> ReplyLookup {
+            if !self.msg_present.load(Ordering::SeqCst) && matches!(&*lock(&self.lookup), ReplyLookup::Found { .. }) { return ReplyLookup::Gone }
+            self.binding()
+        }
+        fn binding(&self) -> ReplyLookup { match &*lock(&self.lookup) {
             ReplyLookup::Ended => ReplyLookup::Ended, ReplyLookup::Off => ReplyLookup::Off, ReplyLookup::Gone => ReplyLookup::Gone,
             ReplyLookup::Found { chat_id, channel_id } => ReplyLookup::Found { chat_id: chat_id.clone(), channel_id: channel_id.clone() },
         } }
@@ -536,7 +660,7 @@ mod tests {
         assert_eq!(lock(&BOOK).used, 50);
         assert!(cancel_with(&env, "t1", t0 + Duration::from_secs(1)));
         assert_eq!(lock(&BOOK).used, 0);
-        assert_eq!(env.store.load().unwrap().1, 0);
+        assert_eq!(good(&env).1, 0);
         assert_eq!(send_due(&env, "t1", at(t0, 6.0)), Step::Done);
         assert_eq!(env.sent(), 0);
         assert_eq!(result_with("t1", t0), "cancelled");
@@ -583,14 +707,61 @@ mod tests {
     fn budget_file_survives_a_fresh_state_load() {
         let dir = std::env::temp_dir().join(format!("wall2-post-budget-{}", std::process::id()));
         let file = FileBudget { path: dir.join(BUDGET_FILE) };
-        assert!(file.load().is_none());
+        assert_eq!(file.load(), Loaded::Missing);
         assert!(file.save(20_000, 350));
-        assert_eq!(FileBudget { path: dir.join(BUDGET_FILE) }.load(), Some((20_000, 350)));
+        assert_eq!(FileBudget { path: dir.join(BUDGET_FILE) }.load(), Loaded::Good(20_000, 350));
         let text = std::fs::read_to_string(dir.join(BUDGET_FILE)).unwrap();
         assert_eq!(serde_json::from_str::<Value>(&text).unwrap().as_object().unwrap().len(), 2);
         std::fs::write(dir.join(BUDGET_FILE), "garbage").unwrap();
-        assert!(file.load().is_none());
+        assert_eq!(file.load(), Loaded::Unreadable);
+        std::fs::write(dir.join(BUDGET_FILE), "{\"day\":20000,\"us").unwrap();
+        assert_eq!(file.load(), Loaded::Unreadable, "truncated");
+        std::fs::write(dir.join(BUDGET_FILE), format!("{{\"day\":1,\"used\":1,\"pad\":\"{}\"}}", "x".repeat(300))).unwrap();
+        assert_eq!(file.load(), Loaded::Unreadable, "oversized");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_budget_write_leaves_no_temp_file() {
+        let dir = std::env::temp_dir().join(format!("wall2-post-budget-tmp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // The target path is a non-empty directory, so the rename fails after the temp file is written.
+        std::fs::create_dir_all(dir.join(BUDGET_FILE).join("inner")).unwrap();
+        let file = FileBudget { path: dir.join(BUDGET_FILE) };
+        assert!(!file.save(1, 1));
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).collect();
+        assert!(left.is_empty(), "{left:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unreadable_budget_file_counts_today_as_spent_until_the_next_day() {
+        let _g = guarded(); let env = Env::new(); let t0 = Instant::now();
+        env.store.corrupt.store(true, Ordering::SeqCst);
+        assert_eq!(q(&env, "ae", at(t0, 0.0), "t1"), Err("quota"), "fails closed, not as zero");
+        assert_eq!(good(&env).1, 1_500, "the file is rewritten as a good one");
+        *lock(&BOOK) = Book::new(); // a restart reads the rewritten file
+        assert_eq!(q(&env, "ae", at(t0, 1.0), "t2"), Err("quota"));
+        let next = Moment { at: t0 + Duration::from_secs(2), unix: UNIX + 86_400 };
+        q(&env, "ae", next, "t3").unwrap();
+        assert_eq!(good(&env).1, 50);
+        // a missing file is a fresh start
+        *lock(&BOOK) = Book::new(); let env = Env::new();
+        q(&env, "ae", at(t0, 0.0), "t4").unwrap();
+    }
+
+    #[test]
+    fn a_refund_after_midnight_never_takes_from_the_new_day() {
+        let _g = guarded(); let env = Env::new(); let t0 = Instant::now();
+        lock(&env.channels)[1] = Some(CHAN_A.into());
+        q(&env, "ae", at(t0, 0.0), "t1").unwrap();
+        let next = Moment { at: t0 + Duration::from_secs(1), unix: UNIX + 86_400 };
+        queue_with(&env, "hc", MSG, SAY, next, "t2".into()).unwrap();
+        assert_eq!(lock(&BOOK).used, 50);
+        assert!(cancel_with(&env, "t1", t0 + Duration::from_secs(2)));
+        assert_eq!((lock(&BOOK).used, good(&env).1), (50, 50), "the new day's unit is not t1's to give back");
+        assert!(cancel_with(&env, "t2", t0 + Duration::from_secs(2)));
+        assert_eq!(lock(&BOOK).used, 0);
     }
 
     #[test]
@@ -639,12 +810,114 @@ mod tests {
         result_with("t3", t0 + Duration::from_secs(4));
         send_due(&env, "t3", at(t0, 5.0));
         assert_eq!((env.sent(), state("t3")), (0, St::Failed("not-allowed")));
-        // the message ages out
+        // the chat ends
         *lock(&BOOK) = Book::new(); let env = Env::new(); q(&env, "ae", at(t0, 0.0), "t4").unwrap();
-        *lock(&env.lookup) = ReplyLookup::Gone;
+        *lock(&env.lookup) = ReplyLookup::Ended;
         result_with("t4", t0 + Duration::from_secs(4));
         send_due(&env, "t4", at(t0, 5.0));
-        assert_eq!((env.sent(), state("t4")), (0, St::Failed("gone")));
+        assert_eq!((env.sent(), state("t4")), (0, St::Failed("chat-ended")));
+    }
+
+    #[test]
+    fn a_message_rolling_out_of_memory_during_the_hold_still_sends() {
+        let _g = guarded(); let env = Env::new(); let t0 = Instant::now();
+        env.answer(ok_reply(CHAN_A));
+        q(&env, "ae", at(t0, 0.0), "t1").unwrap();
+        env.msg_present.store(false, Ordering::SeqCst);
+        result_with("t1", t0 + Duration::from_secs(4));
+        send_due(&env, "t1", at(t0, 5.0));
+        assert_eq!((env.sent(), state("t1")), (1, St::Posted));
+        assert_eq!(q(&env, "hc", at(t0, 9.0), "t2"), Err("gone"), "queue time still needs the message");
+    }
+
+    #[test]
+    fn a_slot_changed_at_token_time_posts_nothing_for_the_first_token_and_the_forced_refresh() {
+        let _g = guarded(); let t0 = Instant::now();
+        // sign-out and sign-in lands after validation, before the first token
+        let env = Env::new();
+        q(&env, "ae", at(t0, 0.0), "t1").unwrap();
+        *lock(&env.swap) = Some((0, CHAN_B.into()));
+        result_with("t1", t0 + Duration::from_secs(4));
+        send_due(&env, "t1", at(t0, 5.0));
+        assert_eq!((env.sent(), state("t1"), lock(&BOOK).used), (0, St::Failed("signed-out"), 0));
+        // the same, during the forced refresh after a 401
+        *lock(&BOOK) = Book::new(); let env = Env::new();
+        env.answer(reply(401, "{}")); env.answer(ok_reply(CHAN_A));
+        q(&env, "ae", at(t0, 0.0), "t2").unwrap();
+        *lock(&env.swap) = Some((1, CHAN_B.into()));
+        result_with("t2", t0 + Duration::from_secs(4));
+        send_due(&env, "t2", at(t0, 5.0));
+        assert_eq!((env.sent(), state("t2")), (1, St::Failed("signed-out")), "only the 401 request went out");
+    }
+
+    #[test]
+    fn a_pre_send_failure_gives_the_rate_window_back() {
+        let _g = guarded(); let env = Env::new(); let t0 = Instant::now();
+        *lock(&env.access_err) = Some("down");
+        q(&env, "ae", at(t0, 0.0), "t1").unwrap();
+        result_with("t1", t0 + Duration::from_secs(4));
+        send_due(&env, "t1", at(t0, 5.0));
+        assert_eq!(result_with("t1", t0), "down");
+        *lock(&env.access_err) = None;
+        q(&env, "ae", at(t0, 5.5), "t2").expect("no too-fast after a send that never left");
+    }
+
+    #[test]
+    fn a_runner_panic_closes_the_ticket() {
+        let _g = guarded(); let env = Env::new(); let t0 = Instant::now();
+        // panic after the ticket reached Sending: unknown, units stay
+        env.panic_access.store(true, Ordering::SeqCst);
+        q(&env, "ae", at(t0, 0.0), "t1").unwrap();
+        result_with("t1", t0 + Duration::from_secs(4));
+        let crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_ticket(&env, "t1", || at(t0, 5.0), || {})));
+        assert!(crashed.is_err());
+        assert_eq!((state("t1"), lock(&BOOK).used), (St::Failed("unknown"), 50));
+        assert!(!lock(&BOOK).pending(0), "the slot is free again");
+        // a guard dropped on a ticket still Held: failed, refunded
+        *lock(&BOOK) = Book::new(); let env = Env::new();
+        q(&env, "ae", at(t0, 0.0), "t2").unwrap();
+        drop(RunGuard { env: &env, id: "t2" });
+        assert_eq!((state("t2"), lock(&BOOK).used), (St::Failed("failed"), 0));
+        // a normal run leaves its result alone
+        env.answer(ok_reply(CHAN_A));
+        q(&env, "ae", at(t0, 5.0), "t3").unwrap();
+        result_with("t3", t0 + Duration::from_secs(9));
+        run_ticket(&env, "t3", || at(t0, 10.0), || {});
+        assert_eq!(state("t3"), St::Posted);
+    }
+
+    #[test]
+    fn a_page_load_cancels_held_tickets_only() {
+        let _g = guarded(); let env = Env::new(); let t0 = Instant::now();
+        lock(&env.channels)[1] = Some(CHAN_A.into());
+        q(&env, "ae", at(t0, 0.0), "t1").unwrap();
+        q(&env, "hc", at(t0, 0.0), "t2").unwrap();
+        lock(&BOOK).ticket("t2").unwrap().st = St::Sending;
+        assert_eq!(cancel_all_held(&env, t0), 1);
+        assert_eq!((state("t1"), state("t2"), lock(&BOOK).used), (St::Failed("cancelled"), St::Sending, 50));
+        assert_eq!(cancel_all_held(&env, t0), 0);
+        q(&env, "ae", at(t0, 1.1), "t3").expect("the slot is free and its rate window is back");
+    }
+
+    #[test]
+    fn the_poll_backstop_has_an_exact_boundary() {
+        let _g = guarded(); let t0 = Instant::now();
+        let env = Env::new(); env.answer(ok_reply(CHAN_A));
+        q(&env, "ae", at(t0, 0.0), "t1").unwrap();
+        result_with("t1", t0 + Duration::from_millis(5_000) - LIVENESS);
+        send_due(&env, "t1", at(t0, 5.0));
+        assert_eq!(state("t1"), St::Posted, "polled exactly LIVENESS before the end of the hold");
+        *lock(&BOOK) = Book::new(); let env = Env::new();
+        q(&env, "ae", at(t0, 0.0), "t2").unwrap();
+        result_with("t2", t0 + Duration::from_millis(5_000) - LIVENESS - Duration::from_millis(1));
+        send_due(&env, "t2", at(t0, 5.0));
+        assert_eq!(state("t2"), St::Failed("cancelled"));
+    }
+
+    #[test]
+    fn an_unknown_ticket_is_expired_not_gone() {
+        let _g = guarded();
+        assert_eq!(result_with("never-queued", Instant::now()), "expired");
     }
 
     #[test]
@@ -671,9 +944,9 @@ mod tests {
             (err_reply(400, "messageTextTooLong"), "too-long"),
             (err_reply(403, "insufficientPermissions"), "signed-out"),
             (reply(401, "{}"), "signed-out"),
-            (reply(503, "{}"), "down"),
-            (reply(598, ""), "down"),
-            (Err(()), "down"),
+            (reply(503, "{}"), "unknown"),
+            (reply(598, ""), "unknown"),
+            (Err(()), "unknown"),
             (reply(400, "{}"), "failed"),
         ];
         for (i, (answer, word)) in cases.into_iter().enumerate() {
@@ -717,12 +990,12 @@ mod tests {
         result_with("t1", t0 + Duration::from_secs(4));
         send_due(&env, "t1", at(t0, 5.0));
         assert_eq!(lock(&BOOK).used, 1_500);
-        assert_eq!(env.store.load().unwrap().1, 1_500);
+        assert_eq!(good(&env).1, 1_500);
         *lock(&BOOK) = Book::new(); let env = Env::new();
         q(&env, "ae", at(t0, 0.0), "t2").unwrap();
         result_with("t2", t0 + Duration::from_secs(4));
         send_due(&env, "t2", at(t0, 5.0));
-        assert_eq!((result_with("t2", t0), lock(&BOOK).used), ("down", 50));
+        assert_eq!((result_with("t2", t0), lock(&BOOK).used), ("unknown", 50));
     }
 
     #[test]
@@ -745,7 +1018,7 @@ mod tests {
         assert_eq!(check_text(&"\u{1f600}".repeat(200)), Ok(()), "code points, not bytes");
         assert_eq!(check_text(""), Err("failed"));
         assert_eq!(check_text("   "), Err("failed"));
-        for bad in ["a\nb", "a\u{0}b", "a\u{202e}b", "a\u{200b}b", "a\u{2066}b", "a\u{feff}b", "a\u{061c}b", "a\tb"] {
+        for bad in ["a\nb", "a\u{0}b", "a\u{202e}b", "a\u{200b}b", "a\u{2066}b", "a\u{feff}b", "a\u{061c}b", "a\tb", "a\u{2028}b", "a\u{2029}b"] {
             assert_eq!(check_text(bad), Err("failed"), "{bad:?}");
         }
     }

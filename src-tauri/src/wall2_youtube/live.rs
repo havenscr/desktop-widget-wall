@@ -594,13 +594,19 @@ pub(super) enum ReplyLookup {
 }
 
 /// The chat a message id belongs to, by this memory's own record. The page never names a chat.
-pub(super) fn reply_lookup(message_id: &str) -> ReplyLookup {
+pub(super) fn reply_lookup(message_id: &str) -> ReplyLookup { lookup_in_memory(Some(message_id)) }
+
+/// The same answer with the message list ignored: only the chat id and the broadcast's channel.
+/// Never `Gone`.
+pub(super) fn chat_binding() -> ReplyLookup { lookup_in_memory(None) }
+
+fn lookup_in_memory(message_id: Option<&str>) -> ReplyLookup {
     with_live(|v| {
         let Some(chat_id) = v.chat_id.clone() else {
             return if v.chat.state == "ended" { ReplyLookup::Ended } else { ReplyLookup::Off }
         };
         if v.status.state != "live" { return ReplyLookup::Ended }
-        if !v.chat.messages.iter().any(|m| m.id == message_id) { return ReplyLookup::Gone }
+        if let Some(id) = message_id { if !v.chat.messages.iter().any(|m| m.id == id) { return ReplyLookup::Gone } }
         ReplyLookup::Found { chat_id, channel_id: v.chat_channel_id.clone() }
     })
 }

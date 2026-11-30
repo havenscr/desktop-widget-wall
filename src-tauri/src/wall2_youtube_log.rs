@@ -52,7 +52,7 @@ impl Event {
 }
 
 #[derive(Clone, Copy)]
-pub enum Reason { None, Busy, Down, Failed, SignInAgain, SetupBroken, Denied, Cancelled, TimedOut, Quota, QuotaAll, NotFound, Invalid, Ended, Duplicate, Off, Mismatch }
+pub enum Reason { None, Busy, Down, Failed, SignInAgain, SetupBroken, Denied, Cancelled, TimedOut, Quota, QuotaAll, NotFound, Invalid, Ended, Duplicate, Off, Mismatch, Unknown }
 impl Reason {
     fn word(self) -> &'static str {
         match self {
@@ -73,6 +73,7 @@ impl Reason {
             Self::Duplicate => "duplicate",
             Self::Off => "off",
             Self::Mismatch => "mismatch",
+            Self::Unknown => "unknown",
         }
     }
 }
@@ -114,7 +115,7 @@ pub fn start(dir: Option<std::path::PathBuf>) {
 mod tests {
     use super::*;
     const EVENTS: [Event; 34] = [Event::SignInStart, Event::SignInOk, Event::SignInFailed, Event::SignOut, Event::RevokeFailed, Event::RefreshOk, Event::RefreshRefused, Event::RefreshFailed, Event::ClientSaved, Event::ClientForgotten, Event::ReadOk, Event::ReadFailed, Event::SearchOk, Event::SearchFailed, Event::LiveOk, Event::LiveFailed, Event::ChatOk, Event::ChatFailed, Event::PostSignInStart, Event::PostSignInOk, Event::PostSignInFailed, Event::PostSignOut, Event::PostRefreshOk, Event::PostRefreshRefused, Event::PostRefreshFailed, Event::PostClientSaved, Event::PostClientForgotten, Event::PostRollbackFailed, Event::PostQueued, Event::PostSent, Event::PostFailed, Event::PostCancelled, Event::PostMismatch, Event::PostBudgetFailed];
-    const REASONS: [Reason; 17] = [Reason::None, Reason::Busy, Reason::Down, Reason::Failed, Reason::SignInAgain, Reason::SetupBroken, Reason::Denied, Reason::Cancelled, Reason::TimedOut, Reason::Quota, Reason::QuotaAll, Reason::NotFound, Reason::Invalid, Reason::Ended, Reason::Duplicate, Reason::Off, Reason::Mismatch];
+    const REASONS: [Reason; 18] = [Reason::None, Reason::Busy, Reason::Down, Reason::Failed, Reason::SignInAgain, Reason::SetupBroken, Reason::Denied, Reason::Cancelled, Reason::TimedOut, Reason::Quota, Reason::QuotaAll, Reason::NotFound, Reason::Invalid, Reason::Ended, Reason::Duplicate, Reason::Off, Reason::Mismatch, Reason::Unknown];
 
     #[test]
     fn every_event_and_reason_renders_to_fixed_words_and_numbers_only() {
