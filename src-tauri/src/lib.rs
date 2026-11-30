@@ -4103,6 +4103,12 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
+        // A reload or navigation of the Wall 2 page cancels every post still in its hold.
+        .on_page_load(|webview, payload| {
+            if webview.label() == WALL2_LABEL && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                wall2_youtube::post::page_loaded(webview.app_handle());
+            }
+        })
         // Plays a ShareX recording in the Captures preview; see wall2_captures_media.rs.
         .register_asynchronous_uri_scheme_protocol("wallcap", |ctx, request, responder| {
             wall2_captures_media::handle(ctx.webview_label().to_string(), request, responder)
@@ -4177,6 +4183,9 @@ pub fn run() {
             wall2_youtube::post_auth::wall2_ytpost_sign_in,
             wall2_youtube::post_auth::wall2_ytpost_cancel_sign_in,
             wall2_youtube::post_auth::wall2_ytpost_sign_out,
+            wall2_youtube::post::wall2_ytpost_queue,
+            wall2_youtube::post::wall2_ytpost_cancel,
+            wall2_youtube::post::wall2_ytpost_result,
             wall2_youtube::mood::wall2_youtube_mood,
             wall2_youtube_played::wall2_youtube_note_play,
             wall2_youtube_played::wall2_youtube_played,

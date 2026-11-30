@@ -215,18 +215,24 @@ fn accounts_with(creds: &dyn PostCreds, file: impl FnOnce() -> Option<Client>) -
 /// A fresh access token for one slot (the later posting step will call this): the one in memory
 /// while over 60 s remain, otherwise one refresh under that slot's lock. Only `invalid_grant`
 /// deletes the slot's stored grant, and only if it is still the one that was tried.
-#[allow(dead_code)]
-fn access_slot(slot: usize, client: &Client, force: bool, http: &dyn Http, creds: &dyn PostCreds) -> Result<String, &'static str> {
+/// With `expected` (the post path), the stored channel id must still be that one, checked under the
+/// slot's lock, for the cached token and for a forced refresh alike: a sign-out and sign-in in
+/// between gives `sign in again` and no token.
+fn access_slot(slot: usize, client: &Client, force: bool, expected: Option<&str>, http: &dyn Http, creds: &dyn PostCreds) -> Result<String, &'static str> {
     use crate::wall2_youtube_log::{Event, Reason};
     let fresh = |slot: usize| lock(&STATE[slot]).token.as_ref().filter(|t| t.expires > Instant::now() + Duration::from_secs(60)).map(|t| t.access.clone());
-    if !force { if let Some(a) = fresh(slot) { return Ok(a) } }
+    if expected.is_none() && !force { if let Some(a) = fresh(slot) { return Ok(a) } }
     let _guard = lock(&REFRESH_LOCKS[slot]);
-    if !force { if let Some(a) = fresh(slot) { return Ok(a) } }
+    if expected.is_none() && !force { if let Some(a) = fresh(slot) { return Ok(a) } }
     let raw = creds.load(slot).map_err(|_| SIGN_AGAIN)?.ok_or(SIGN_AGAIN)?;
     let Some(stored) = parse_blob(&raw) else {
         log(Event::PostRefreshRefused, Reason::Invalid, 0, 0);
         return Err(SIGN_AGAIN);
     };
+    if let Some(want) = expected {
+        if stored.channel_id != want { return Err(SIGN_AGAIN) }
+        if !force { if let Some(a) = fresh(slot) { return Ok(a) } }
+    }
     let started = Instant::now();
     match refresh(http, client, &stored.refresh) {
         TokenReply::Ok { access, seconds, refresh: replacement, .. } => {
@@ -366,6 +372,22 @@ fn sign_out_with(slot: usize, http: &dyn Http, creds: &dyn PostCreds) {
     clear_slot(slot);
     // A blob that could not be read is deleted unrevoked; say so with a fixed word, never its content.
     log(Event::PostSignOut, if corrupt { Reason::Invalid } else { Reason::None }, 0, 0);
+}
+
+// ---- for the post path ----------------------------------------------------------------------
+
+/// The channel id a slot is signed in as, or `None` when signed out or unreadable.
+fn channel_of(creds: &dyn PostCreds, slot: usize) -> Option<String> {
+    creds.load(slot).ok().flatten().as_deref().and_then(parse_blob).map(|s| s.channel_id)
+}
+
+/// The slot's signed-in channel id, from the real store.
+pub(super) fn real_channel_id(slot: usize) -> Option<String> { channel_of(&RealPostCreds, slot) }
+
+/// A fresh access token for the slot through the one refresh path above (never a second one).
+pub(super) fn real_access(app: &tauri::AppHandle, slot: usize, force: bool, expected: &str) -> Result<String, &'static str> {
+    let client = resolve_client(&RealPostCreds, || file_client(app))?;
+    access_slot(slot, &client, force, Some(expected), &RealHttp, &RealPostCreds)
 }
 
 // ---- commands -------------------------------------------------------------------------------
@@ -647,14 +669,14 @@ mod tests {
         let creds = FakePostCreds::with(0, REFRESH_A, CHANNEL_A, "Fake Channel A");
         creds.put(1, REFRESH_B, CHANNEL_B, "Fake Channel B");
         let http = FakeHttp::new(vec![tokens_named("access-for-a", None), tokens_named("access-for-b", None)], vec![]);
-        assert_eq!(access_slot(0, &client(), false, &http, &creds).as_deref(), Ok("access-for-a"));
-        assert_eq!(access_slot(1, &client(), false, &http, &creds).as_deref(), Ok("access-for-b"), "slot 1 refreshes itself, it does not take slot 0's cache");
+        assert_eq!(access_slot(0, &client(), false, None, &http, &creds).as_deref(), Ok("access-for-a"));
+        assert_eq!(access_slot(1, &client(), false, None, &http, &creds).as_deref(), Ok("access-for-b"), "slot 1 refreshes itself, it does not take slot 0's cache");
         let sent: Vec<String> = lock(&http.post_log).iter().map(|c| c.1.iter().find(|(k, _)| k == "refresh_token").unwrap().1.clone()).collect();
         assert_eq!(sent, [REFRESH_A, REFRESH_B]);
-        assert_eq!(access_slot(0, &client(), false, &http, &creds).as_deref(), Ok("access-for-a"));
-        assert_eq!(access_slot(1, &client(), false, &http, &creds).as_deref(), Ok("access-for-b"));
+        assert_eq!(access_slot(0, &client(), false, None, &http, &creds).as_deref(), Ok("access-for-a"));
+        assert_eq!(access_slot(1, &client(), false, None, &http, &creds).as_deref(), Ok("access-for-b"));
         assert_eq!(http.post_urls().len(), 2, "cached");
-        assert!(access_slot(2, &client(), false, &http, &creds) == Err(SIGN_AGAIN), "an empty slot never borrows");
+        assert!(access_slot(2, &client(), false, None, &http, &creds) == Err(SIGN_AGAIN), "an empty slot never borrows");
         assert_eq!(token_of(2), None);
     }
 
@@ -665,14 +687,14 @@ mod tests {
         creds.put(1, REFRESH_B, CHANNEL_B, "Fake Channel B");
         lock(&STATE[0]).token = Some(Token { access: "access-for-a".into(), expires: Instant::now() + Duration::from_secs(3600) });
         let http = FakeHttp::new(vec![reply(400, "{\"error\":\"invalid_grant\"}")], vec![]);
-        assert_eq!(access_slot(1, &client(), false, &http, &creds), Err(SIGN_AGAIN));
+        assert_eq!(access_slot(1, &client(), false, None, &http, &creds), Err(SIGN_AGAIN));
         assert!(creds.value(1).is_none() && creds.value(0).is_some());
         assert_eq!((note_of(1), note_of(0)), (Some(SIGN_AGAIN), None));
         assert_eq!(token_of(0).as_deref(), Some("access-for-a"));
         // A refused client deletes nothing; a busy or down answer only reports.
         for (answer, word) in [(reply(401, "{\"error\":\"invalid_client\"}"), SETUP_BROKEN), (reply(429, "{}"), BUSY), (reply(500, "{}"), DOWN)] {
             let http = FakeHttp::new(vec![answer], vec![]);
-            assert_eq!(access_slot(0, &client(), true, &http, &creds), Err(word));
+            assert_eq!(access_slot(0, &client(), true, None, &http, &creds), Err(word));
             assert!(creds.value(0).is_some());
         }
         // A grant replaced by a newer sign-in during the refresh is not deleted.
@@ -681,8 +703,22 @@ mod tests {
             fn post_form(&self, _u: &str, _f: &[(&str, &str)], _t: Duration) -> Result<HttpReply, ()> { self.0.put(0, "fake-newer-refresh", CHANNEL_A, "Fake Channel A"); reply(400, "{\"error\":\"invalid_grant\"}") }
             fn get(&self, _u: &str, _b: &str, _l: u64, _t: Duration) -> Result<HttpReply, ()> { Err(()) }
         }
-        assert_eq!(access_slot(0, &client(), true, &Swap(&creds), &creds), Err(SIGN_AGAIN));
+        assert_eq!(access_slot(0, &client(), true, None, &Swap(&creds), &creds), Err(SIGN_AGAIN));
         assert!(creds.value(0).is_some());
+    }
+
+    #[test]
+    fn an_expected_channel_is_checked_under_the_lock_for_cache_and_forced_refresh() {
+        let _t = guarded();
+        let creds = FakePostCreds::with(0, REFRESH_A, CHANNEL_A, "Fake Channel A");
+        let http = FakeHttp::new(vec![tokens_named("access-for-a", None), tokens_named("access-again", None)], vec![]);
+        assert_eq!(access_slot(0, &client(), false, Some(CHANNEL_A), &http, &creds).as_deref(), Ok("access-for-a"));
+        // the slot now holds another channel, while a token for the old one is still cached
+        creds.put(0, REFRESH_B, CHANNEL_B, "Fake Channel B");
+        assert_eq!(access_slot(0, &client(), false, Some(CHANNEL_A), &http, &creds), Err(SIGN_AGAIN), "cached token is not served");
+        assert_eq!(access_slot(0, &client(), true, Some(CHANNEL_A), &http, &creds), Err(SIGN_AGAIN), "forced refresh does not run");
+        assert_eq!(lock(&http.post_log).len(), 1, "no refresh went out for the wrong channel");
+        assert_eq!(access_slot(0, &client(), true, Some(CHANNEL_B), &http, &creds).as_deref(), Ok("access-again"));
     }
 
     #[test]
@@ -690,12 +726,12 @@ mod tests {
         let _t = guarded();
         let creds = FakePostCreds::with(0, REFRESH_A, CHANNEL_A, "Fake Channel A");
         let http = FakeHttp::new(vec![tokens_named("access-for-a", Some("fake-replacement"))], vec![]);
-        assert!(access_slot(0, &client(), true, &http, &creds).is_ok());
+        assert!(access_slot(0, &client(), true, None, &http, &creds).is_ok());
         let s = parse_blob(&creds.value(0).unwrap()).unwrap();
         assert_eq!((s.refresh.as_str(), s.channel_id.as_str(), s.title.as_str()), ("fake-replacement", CHANNEL_A, "Fake Channel A"));
         creds.saves_fail.store(true, Ordering::SeqCst);
         let http = FakeHttp::new(vec![tokens_named("x", Some("fake-other"))], vec![]);
-        assert_eq!(access_slot(0, &client(), true, &http, &creds), Err(FAILED));
+        assert_eq!(access_slot(0, &client(), true, None, &http, &creds), Err(FAILED));
     }
 
     #[test]
@@ -908,7 +944,7 @@ mod tests {
         *lock(&creds.slots) = [Some("garbage-secret-looking-text".into()), None, None];
         let _ = crate::wall2_youtube_log::test_lines();
         let before = crate::wall2_youtube_log::test_lines().len();
-        assert_eq!(access_slot(0, &client(), true, &FakeHttp::new(vec![], vec![]), &creds), Err(SIGN_AGAIN));
+        assert_eq!(access_slot(0, &client(), true, None, &FakeHttp::new(vec![], vec![]), &creds), Err(SIGN_AGAIN));
         sign_out_with(0, &FakeHttp::new(vec![], vec![]), &creds);
         assert!(creds.value(0).is_none());
         let lines = crate::wall2_youtube_log::test_lines();
