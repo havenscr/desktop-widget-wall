@@ -4,19 +4,28 @@ import { ALL_CHIP, DEFAULT_SORT, isChip, isSort, type ChipId, type ListSort } fr
 /** The chip and sort of the Watch list, kept for this viewer only. */
 export const LISTVIEW_KEY = 'wall2-watch-listview';
 
+/** How the grown card shows its rows: the plain list, small thumbnails, or large tiles. */
+export type ListMode = 'list' | 'small' | 'large';
+export const LIST_MODES: readonly ListMode[] = ['list', 'small', 'large'];
+export function isMode(v: unknown): v is ListMode {
+  return typeof v === 'string' && (LIST_MODES as readonly string[]).includes(v);
+}
+
 interface Saved {
   chip: ChipId;
   sort: ListSort;
+  mode: ListMode;
 }
 
 export function parseListView(raw: string | null): Saved {
-  const out: Saved = { chip: ALL_CHIP, sort: DEFAULT_SORT };
+  const out: Saved = { chip: ALL_CHIP, sort: DEFAULT_SORT, mode: 'list' };
   if (!raw) return out;
   try {
     const v = JSON.parse(raw) as Record<string, unknown> | null;
     if (v && typeof v === 'object') {
       if (isChip(v.chip)) out.chip = v.chip;
       if (isSort(v.sort)) out.sort = v.sort;
+      if (isMode(v.mode)) out.mode = v.mode;
     }
   } catch {
     /* the plain list */
@@ -34,7 +43,7 @@ function load(): Saved {
 
 function save(s: Saved): void {
   try {
-    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ chip: s.chip, sort: s.sort }));
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ chip: s.chip, sort: s.sort, mode: s.mode }));
   } catch {
     /* kept for this session */
   }
@@ -43,6 +52,7 @@ function save(s: Saved): void {
 interface ListViewState extends Saved {
   setChip: (chip: ChipId) => void;
   setSort: (sort: ListSort) => void;
+  setMode: (mode: ListMode) => void;
 }
 
 export const useListView = create<ListViewState>((set, get) => ({
@@ -53,6 +63,10 @@ export const useListView = create<ListViewState>((set, get) => ({
   },
   setSort: (sort) => {
     set({ sort });
+    save(get());
+  },
+  setMode: (mode) => {
+    set({ mode });
     save(get());
   },
 }));

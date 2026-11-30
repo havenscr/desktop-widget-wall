@@ -16,7 +16,7 @@ export interface HoverHoldOptions {
   closeMs: number;
   /** False keeps it off (and clears it). */
   enabled: boolean;
-  /** True: keyboard focus arriving inside `el` turns it on too (as the pointer does), so a keyboard-only user can reach it. */
+  /** True: keyboard focus arriving inside `el` turns it on too (as the pointer does), so a keyboard-only user can reach it (at once, with no wait). */
   focusOpens?: boolean;
 }
 
@@ -82,7 +82,7 @@ export function useHoverHold(el: HTMLElement | null, { openMs, closeMs, enabled,
       },
       onFocusCapture: (e: { target: EventTarget }) => {
         clear(closeT);
-        if (focusOpens && enabled && !active && !openT.current && e.target instanceof Element && keyboardFocus(e.target)) start();
+        if (focusOpens && enabled && !active && e.target instanceof Element && keyboardFocus(e.target)) (clear(openT), setActive(true));
       },
     },
   };

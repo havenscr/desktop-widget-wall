@@ -3,6 +3,7 @@ import { render } from '@testing-library/react';
 // @ts-ignore node's own file call; the stylesheet rules are read as text.
 import { readFileSync } from 'node:fs';
 import watchCard from './watch/WatchCard.tsx?raw';
+import listRows from './watch/ListRows.tsx?raw';
 import watchSrc from './watch/Watch.tsx?raw';
 import playerSrc from './Player.tsx?raw';
 import { FitTitle, fitSizes } from '../ui/FitTitle';
@@ -76,7 +77,7 @@ describe('labels show in full', () => {
 
   it('Watch list names are fitted inside the 40 px row, not an ellipsis', () => {
     expect(norm(watchCard)).not.toContain('w-label u-ell');
-    expect(norm(watchCard)).toContain('<FitTitle top={20} boxH={40}');
+    expect(norm(listRows)).toContain('<FitTitle top={20} boxH={40}');
     expect(rule(unwindCss, '.w-row')).toContain('height: 40px');
     expect(rule(unwindCss, '.w-play')).toContain('height: 40px');
   });
