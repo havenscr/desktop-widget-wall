@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type WheelEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { IconCheck, IconX } from '@tabler/icons-react';
 import { kindName } from './links';
 import { cleanTag, cleanTags, MAX_TAGS, type SavedItem } from './saved';
@@ -54,6 +54,24 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  useEffect(() => {
+    // A vertical wheel over the box scrolls it sideways (it has no scrollbar to drag). React's wheel listener is passive,
+    // so the list behind would scroll first; a native listener that is not passive keeps the wheel in the box while it
+    // can still move that way, and hands it on at either end.
+    const el = box.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      // scrollWidth and clientWidth are whole pixels while scrollLeft can stop half a pixel short of the end.
+      const max = el.scrollWidth - el.clientWidth - 1;
+      if ((e.deltaY > 0 && el.scrollLeft >= max) || (e.deltaY < 0 && el.scrollLeft <= 0)) return;
+      e.preventDefault();
+      // Firefox can count the wheel in lines or pages rather than pixels.
+      el.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
   /**
    * A pill the box cuts at an edge is never drawn half: it is made see-through (`cut`, still in its place, still in the
    * reading and tab order, and a focus brings it whole into view). The ones cut at the left are counted in a "+N" mark
@@ -89,11 +107,6 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
     pill.classList.remove('cut');
     hideCut();
     pill.classList.remove('cut');
-  };
-
-  /** A vertical wheel over the box scrolls it sideways (it has no scrollbar to drag). */
-  const onWheel = (e: WheelEvent<HTMLDivElement>) => {
-    if (box.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) box.current.scrollLeft += e.deltaY;
   };
 
   /** Add each comma-separated piece. `rest` is what was refused (from the first refused piece on), null when all went in. */
@@ -169,7 +182,7 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
               +{cutN}
             </span>
           )}
-          <div className="w-tagbox" ref={box} onScroll={hideCut} onWheel={onWheel} onClick={() => ref.current?.focus()}>
+          <div className="w-tagbox" ref={box} onScroll={hideCut} onClick={() => ref.current?.focus()}>
             {tags.map((t) => (
               <span key={t} className="tag w-tagon">
                 {t}
