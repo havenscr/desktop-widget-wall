@@ -219,6 +219,20 @@ describe('the row actions', () => {
     expect(useWatchStore.getState().saved).toHaveLength(ITEMS.length);
   });
 
+  it('after a remove the focus goes to the next row, and Escape then closes the library', async () => {
+    render(<WatchCard />);
+    await open();
+    const names = rowNames();
+    const x = row(names[0]!).querySelector<HTMLElement>(`button[aria-label="Remove ${names[0]}"]`)!;
+    x.focus();
+    fireEvent.click(x);
+    await flush(0);
+    expect(document.activeElement).toBe(row(names[1]!).querySelector('.w-play'));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await flush(0);
+    expect(lib()).toBeNull();
+  });
+
   it('the hover buttons act on their own row', async () => {
     render(<WatchCard />);
     await open();
@@ -303,18 +317,37 @@ describe('the wheel', () => {
     return { grid, to, at: () => left };
   };
 
-  it('steps exactly one column per event, whatever the notch, and stops at the ends', async () => {
+  it('steps exactly one column per notch, whatever its size, and stops at the ends', async () => {
+    let t = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => t);
     const { grid, at } = await wheelOn();
     fireEvent.wheel(grid, { deltaY: 100 });
     expect(at()).toBe(COLUMN_STEP);
-    fireEvent.wheel(grid, { deltaY: 3 });
+    t += 200;
+    fireEvent.wheel(grid, { deltaY: 1, deltaMode: 1 });
     expect(at()).toBe(2 * COLUMN_STEP);
+    t += 200;
     fireEvent.wheel(grid, { deltaY: 100 });
+    t += 200;
     fireEvent.wheel(grid, { deltaY: 100 });
     // 60 items in columns of 13 make five columns, so the flow ends two steps in.
     expect(at()).toBe(2 * COLUMN_STEP);
+    t += 200;
     fireEvent.wheel(grid, { deltaY: -100 });
     expect(at()).toBe(COLUMN_STEP);
+    vi.restoreAllMocks();
+  });
+
+  it('a swipe of many small events moves one column, not to the end', async () => {
+    let t = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => t);
+    const { grid, at } = await wheelOn();
+    for (let i = 0; i < 30; i++) {
+      fireEvent.wheel(grid, { deltaY: 4 });
+      t += 2;
+    }
+    expect(at()).toBeLessThanOrEqual(COLUMN_STEP);
+    vi.restoreAllMocks();
   });
 
   it('leaves a wheel a field inside a row already took', async () => {

@@ -401,6 +401,17 @@ export function registerWatchMocks(): void {
     // `?wgroup=playlist` also gives the owner two playlists and saves their videos, so the Playlist grouping has groups.
     const playGroups = knob('wgroup') === 'playlist' && !ownState && !ytOwnKnob;
     const covers = knob('wcover') !== null;
+    // The covers page measures the YouTube mosaics: an observer that reports every row on screen at once, so headless virtual time cannot dump before they draw.
+    if (covers && typeof window !== 'undefined')
+      window.IntersectionObserver = class {
+        constructor(private cb: IntersectionObserverCallback) {}
+        observe(el: Element) {
+          setTimeout(() => this.cb([{ isIntersecting: true, target: el } as IntersectionObserverEntry], this as unknown as IntersectionObserver), 0);
+        }
+        unobserve() {}
+        disconnect() {}
+        takeRecords() { return []; }
+      } as unknown as typeof IntersectionObserver;
     if (covers) localStorage.setItem(OWN_KEY, coverStore());
     else if (ownState) localStorage.setItem(OWN_KEY, ownStore(ownState === 'edit'));
     else if (playGroups) localStorage.setItem(OWN_KEY, groupStore());

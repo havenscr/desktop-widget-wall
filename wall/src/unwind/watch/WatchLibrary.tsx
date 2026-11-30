@@ -24,6 +24,9 @@ import { KindIcon, LinkField, NameField, TagPills } from './WatchCard';
 import { useWatchStore } from './store';
 
 /** The panel's size and place on the 2560 x 720 wall: 1220 x 630 at (1319, 20); its body holds three 296 px columns, or four 222 px tiles. */
+const WHEEL_STEP_PX = 80;
+const WHEEL_GAP_MS = 150;
+
 export const LIB_BOX = { left: 1319, top: 20, width: 1220, height: 630 } as const;
 /** Rows in a column of the list and the small views (13 of 40 px, 8 of 64 px); one fewer 40 px row while a playlist's title stands above the body. */
 export const LIB_ROWS: Record<ListMode, number> = { list: 13, small: 8, large: 0 };
@@ -79,6 +82,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const [from, setFrom] = useState(0);
   const field = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLUListElement>(null);
+  const wheelAcc = useRef({ sum: 0, at: 0, stepAt: -1e9 });
   // The page behind is dimmed and inert, a press on the scrim closes the panel, and window Escape listeners step aside (see DrawerScrim).
   useBehindDrawer(panelRef, onClose, 'opener');
   const counts = useMemo(() => railCounts(saved, lists), [saved, lists]);
@@ -135,6 +139,20 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
     setError(line);
     setTimeout(() => setError(null), 6000);
   };
+  // A removed row takes the focused button with it; the focus goes to the next row (the previous at the end, the filter when none is left).
+  const removeFocus = (key: string) => {
+    const at = shown.findIndex((i) => refKey(i) === key);
+    const near = shown[at + 1] ?? shown[at - 1];
+    const nextKey = near ? refKey(near) : null;
+    setTimeout(() => {
+      const play = nextKey ? document.querySelector<HTMLElement>(`.lib-grid li[data-key="${nextKey}"] .w-play`) : null;
+      (play ?? field.current)?.focus();
+    }, 0);
+  };
+  const removeRow = (key: string) => {
+    removeFocus(key);
+    st.remove(key);
+  };
   const tagDone = (next: string) => {
     setTagging(null);
     setTimeout(() => document.querySelector<HTMLElement>(`.lib-grid li[data-key="${next}"] .w-play`)?.focus(), 0);
@@ -175,7 +193,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
         return (
           <li key={key}>
             <div className="w-row">
-              <DeleteAsk name={item.label} count={count} onDelete={() => (setAsking(null), useOwnLists.getState().deleteList(item.id))} onKeep={() => setAsking(null)} />
+              <DeleteAsk name={item.label} count={count} onDelete={() => (removeFocus(key), setAsking(null), useOwnLists.getState().deleteList(item.id))} onKeep={() => setAsking(null)} />
             </div>
           </li>
         );
@@ -252,7 +270,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
               <button type="button" className="w-mini" title={`Rename ${item.label}`} aria-label={`Rename ${item.label}`} onClick={() => setRenaming(key)}>
                 <IconPencil size={18} aria-hidden="true" />
               </button>
-              <button type="button" className="w-mini" title={`Remove ${item.label} from the list`} aria-label={`Remove ${item.label}`} onClick={() => st.remove(key)}>
+              <button type="button" className="w-mini" title={`Remove ${item.label} from the list`} aria-label={`Remove ${item.label}`} onClick={() => removeRow(key)}>
                 <IconX size={18} aria-hidden="true" />
               </button>
             </>
@@ -315,8 +333,20 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
             // A field inside a row that took the wheel itself already moved, so it is left alone.
             const el = body.current;
             if (e.defaultPrevented || !el || mode === 'large' || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+            // A trackpad or inertial swipe sends dozens of small events: they add up, and one step needs about 80 px; a line or page event is a full step.
+            // After a step the next one waits 150 ms, so a swipe moves one column, not to the end.
+            const w = wheelAcc.current;
+            const now = Date.now();
+            if (now - w.at > 300 || Math.sign(w.sum) !== Math.sign(e.deltaY)) w.sum = 0;
+            w.at = now;
+            w.sum += e.deltaMode === 0 ? e.deltaY : Math.sign(e.deltaY) * WHEEL_STEP_PX;
+            if (Math.abs(w.sum) < WHEEL_STEP_PX) return;
+            const dir = Math.sign(w.sum);
+            w.sum = 0;
+            if (now - w.stepAt < WHEEL_GAP_MS) return;
+            w.stepAt = now;
             const last = Math.max(0, Math.ceil(shown.length / rows) - 3);
-            const col = Math.min(last, Math.max(0, Math.round(el.scrollLeft / COLUMN_STEP) + Math.sign(e.deltaY)));
+            const col = Math.min(last, Math.max(0, Math.round(el.scrollLeft / COLUMN_STEP) + dir));
             if (typeof el.scrollTo === 'function') el.scrollTo({ left: col * COLUMN_STEP });
             else el.scrollLeft = col * COLUMN_STEP;
           }}
@@ -345,7 +375,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
           onEdit={() => setLinking(rowMenu.key)}
           onTag={() => setTagging(rowMenu.key)}
           onAdd={() => setMenu({ key: rowMenu.key, anchor: rowMenu.anchor })}
-          onRemove={() => (rowMenuItem.kind === 'own' ? setAsking(rowMenu.key) : st.remove(rowMenu.key))}
+          onRemove={() => (rowMenuItem.kind === 'own' ? setAsking(rowMenu.key) : removeRow(rowMenu.key))}
           onOpen={() => void openInBrowser(rowMenuItem).then((ok) => (ok ? undefined : showError('Could not open the browser.')))}
           onClose={(restore) => {
             const anchor = rowMenu.anchor;
