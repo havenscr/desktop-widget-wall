@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { youtube } from '../../music/youtube';
 import { rowThumb } from '../ytmusic/model';
@@ -12,6 +12,8 @@ export interface CoverData {
   count: number | null;
   /** True when `count` is only what the first page held (the playlist has more). */
   more?: boolean;
+  /** The read failed: the plain tile shows, and one later successful status read tries again. */
+  failed?: boolean;
 }
 
 /**
@@ -21,20 +23,17 @@ export interface CoverData {
  * by object-fit; the box does not clip, so the playing row's ring still shows.
  */
 export function PlaylistCover({ data, glyph, badge }: { data: CoverData; glyph: ReactNode; badge: boolean }) {
-  const hide = (e: { currentTarget: HTMLImageElement }) => {
-    e.currentTarget.style.visibility = 'hidden';
-  };
   const text = data.count === null || data.count === 0 ? null : data.more ? `${data.count}+ videos` : countText(data.count);
   return (
     <>
       {data.thumbs.length >= 4 ? (
         <span className="w-thumbpic w-mosaic">
           {data.thumbs.slice(0, 4).map((src, i) => (
-            <img key={i} className="w-cell" src={src} alt="" referrerPolicy="no-referrer" loading="lazy" draggable={false} onError={hide} />
+            <CoverImg key={`${i}|${src}`} className="w-cell" src={src} />
           ))}
         </span>
       ) : data.thumbs.length > 0 ? (
-        <img className="w-thumbpic" src={data.thumbs[0]} alt="" referrerPolicy="no-referrer" loading="lazy" draggable={false} onError={hide} />
+        <CoverImg key={data.thumbs[0]} className="w-thumbpic" src={data.thumbs[0]!} />
       ) : (
         <span className="w-thumbpic tile">{glyph}</span>
       )}
@@ -43,11 +42,18 @@ export function PlaylistCover({ data, glyph, badge }: { data: CoverData; glyph: 
   );
 }
 
+/** One picture. A failure hides it for that address only: the key is the address, so a new good address shows. */
+function CoverImg({ src, className }: { src: string; className: string }) {
+  const [bad, setBad] = useState(false);
+  return <img className={className} style={bad ? { visibility: 'hidden' } : undefined} src={src} alt="" referrerPolicy="no-referrer" loading="lazy" draggable={false} onError={() => setBad(true)} />;
+}
+
 /** The cover of one of the owner's own playlists: its first four videos, from the wall's own store. */
 export function OwnCoverLead({ id, glyph, badge }: { id: string; glyph: ReactNode; badge: boolean }) {
   const list = useOwnLists((s) => s.lists[id]);
   const items = list?.items ?? [];
-  const thumbs = items.slice(0, 4).flatMap((v) => ownThumb.url(v.id) ?? []);
+  // Bad ids are skipped before the four are taken, so later videos fill in.
+  const thumbs = items.flatMap((v) => ownThumb.url(v.id) ?? []).slice(0, 4);
   return <PlaylistCover data={{ thumbs, count: items.length }} glyph={glyph} badge={badge} />;
 }
 
@@ -55,18 +61,40 @@ interface YtCovers {
   byId: Record<string, CoverData>;
 }
 export const useYtCovers = create<YtCovers>(() => ({ byId: {} }));
-const reading = new Set<string>();
 
-/**
- * Reads the first page of a YouTube playlist's videos, once per playlist for the session, and only while signed in
- * (each page read costs quota; a failed read is remembered too, so it is never retried in a loop). Signed out, it
- * makes no call at all.
- */
-export async function readYtCover(id: string): Promise<void> {
-  if (useYtCovers.getState().byId[id] || reading.has(id)) return;
-  if (!youtubeReady(useYoutubeStatus.getState())) return;
-  reading.add(id);
-  let data: CoverData = { thumbs: [], count: null };
+/** At most this many first-page reads at once, so a long list never bursts quota. */
+export const MAX_COVER_READS = 2;
+/** The status is re-read this often while a cover waits for a sign-in answer (a local bridge call only). */
+export const STATUS_RETRY_MS = 60_000;
+const STATUS_MIN_GAP_MS = 5000;
+
+const reading = new Set<string>();
+const queued: string[] = [];
+const retried = new Set<string>();
+let inflight = 0;
+let statusRead: Promise<void> | null = null;
+let statusAt = -Infinity;
+
+function resetCovers(): void {
+  reading.clear();
+  queued.length = 0;
+  retried.clear();
+  useYtCovers.setState({ byId: {} });
+}
+
+/** One status read shared by every row (a local answer, no call to Google); a new one waits a few seconds after the last started. */
+export function ensureStatus(): Promise<void> {
+  if (statusRead) return statusRead;
+  if (Date.now() - statusAt < STATUS_MIN_GAP_MS) return Promise.resolve();
+  statusAt = Date.now();
+  statusRead = readYoutubeStatus().finally(() => {
+    statusRead = null;
+  });
+  return statusRead;
+}
+
+async function readOne(id: string): Promise<void> {
+  let data: CoverData = { thumbs: [], count: null, failed: true };
   try {
     const page = await youtube.items(id);
     const rows = Array.isArray(page?.items) ? page.items : [];
@@ -74,25 +102,119 @@ export async function readYtCover(id: string): Promise<void> {
   } catch {
     // A failed read leaves the plain tile.
   }
-  reading.delete(id);
-  useYtCovers.setState((s) => ({ byId: { ...s.byId, [id]: data } }));
+  // Signed out while the read was out: its answer belongs to nobody.
+  if (reading.delete(id) && youtubeReady(useYoutubeStatus.getState())) useYtCovers.setState((s) => ({ byId: { ...s.byId, [id]: data } }));
 }
+
+function pump(): void {
+  while (inflight < MAX_COVER_READS && queued.length) {
+    const id = queued.shift()!;
+    inflight++;
+    void readOne(id).finally(() => {
+      inflight--;
+      pump();
+    });
+  }
+}
+
+/**
+ * Asks for the first page of a YouTube playlist's videos: once per playlist, only while signed in, at most two reads
+ * in flight (the rest wait their turn). Signed out, it makes no call at all.
+ */
+export function readYtCover(id: string): void {
+  if (useYtCovers.getState().byId[id] || reading.has(id)) return;
+  if (!youtubeReady(useYoutubeStatus.getState())) return;
+  reading.add(id);
+  queued.push(id);
+  pump();
+}
+
+// A sign-in that ends (or changes) drops what was read and what waits; a later successful status read gives each failed read one more try.
+useYoutubeStatus.subscribe((now, was) => {
+  if (youtubeReady(was) && !youtubeReady(now)) {
+    resetCovers();
+    return;
+  }
+  if (!youtubeReady(now)) return;
+  const byId = useYtCovers.getState().byId;
+  const again = Object.keys(byId).filter((id) => byId[id]!.failed && !retried.has(id));
+  if (!again.length) return;
+  for (const id of again) retried.add(id);
+  useYtCovers.setState((s) => ({ byId: Object.fromEntries(Object.entries(s.byId).filter(([id]) => !again.includes(id))) }));
+});
 
 /** Tests only. */
 export function resetYtCovers(): void {
-  reading.clear();
-  useYtCovers.setState({ byId: {} });
+  resetCovers();
+  inflight = 0;
+  statusRead = null;
+  statusAt = -Infinity;
+  waiting = 0;
+  if (waitTimer) clearInterval(waitTimer);
+  waitTimer = null;
 }
 
-/** The cover of a saved YouTube playlist: the plain tile until its first page is read (signed in only). */
+// While any cover waits for a sign-in answer, the status is read again once a minute (the Watch card runs no poll of its own); it stops once ready.
+let waiting = 0;
+let waitTimer: ReturnType<typeof setInterval> | null = null;
+function startWaiting(): () => void {
+  waiting++;
+  if (!waitTimer)
+    waitTimer = setInterval(() => {
+      if (youtubeReady(useYoutubeStatus.getState())) {
+        if (waitTimer) clearInterval(waitTimer);
+        waitTimer = null;
+      } else void ensureStatus();
+    }, STATUS_RETRY_MS);
+  return () => {
+    waiting--;
+    if (waiting <= 0 && waitTimer) {
+      clearInterval(waitTimer);
+      waitTimer = null;
+    }
+  };
+}
+
+/** True once the element has been on screen (at once where there is no IntersectionObserver, as in jsdom). */
+function useSeen(): [boolean, (el: HTMLElement | null) => void] {
+  const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined');
+  const io = useRef<IntersectionObserver | null>(null);
+  const ref = (el: HTMLElement | null) => {
+    io.current?.disconnect();
+    io.current = null;
+    if (!el || seen || typeof IntersectionObserver === 'undefined') return;
+    io.current = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        setSeen(true);
+        io.current?.disconnect();
+      }
+    });
+    io.current.observe(el);
+  };
+  useEffect(() => () => io.current?.disconnect(), []);
+  return [seen, ref];
+}
+
+/** The cover of a saved YouTube playlist: the plain tile until the row has been seen and its first page is read (signed in only). */
 export function YtCoverLead({ id, glyph, badge }: { id: string; glyph: ReactNode; badge: boolean }) {
   const ready = useYoutubeStatus(youtubeReady);
   const data = useYtCovers((s) => s.byId[id]);
+  const [seen, mark] = useSeen();
   useEffect(() => {
+    if (!seen) return;
     const st = useYoutubeStatus.getState();
-    // Nothing is known yet about the sign-in: ask the wall once (a local answer, no call to Google).
-    if (!st.status && !st.failed) void readYoutubeStatus();
-    else if (ready) void readYtCover(id);
-  }, [id, ready]);
-  return <PlaylistCover data={data ?? { thumbs: [], count: null }} glyph={glyph} badge={badge} />;
+    // Nothing known yet, or the last read failed: ask the wall (one shared read).
+    if (!st.status) void ensureStatus();
+    else if (ready) readYtCover(id);
+  }, [seen, id, ready, data]);
+  useEffect(() => {
+    if (!seen || ready) return;
+    return startWaiting();
+  }, [seen, ready]);
+  return (
+    <>
+      <PlaylistCover data={data ?? { thumbs: [], count: null }} glyph={glyph} badge={badge} />
+      <span ref={mark} className="w-covermark" aria-hidden="true" />
+    </>
+  );
 }

@@ -172,9 +172,12 @@ function coverStore(): string {
   return JSON.stringify({ v: 1, lists });
 }
 const COVER_SAVED = [
-  ...COVER_LISTS.map(([id, label]) => ({ kind: 'own', id, label })),
+  // The YouTube playlists sit among the first rows: their pages are read only for rows that have been on screen.
+  { kind: 'own', id: COVER_LISTS[0][0], label: COVER_LISTS[0][1] },
   { kind: 'playlist', id: 'PLmocklist000', label: 'Weekend cooking' },
+  { kind: 'own', id: COVER_LISTS[1][0], label: COVER_LISTS[1][1] },
   { kind: 'playlist', id: 'PLmocklist001', label: 'Late set' },
+  ...COVER_LISTS.slice(2).map(([id, label]) => ({ kind: 'own', id, label })),
 ];
 
 const LONG_OWN = 'sundaycook01';

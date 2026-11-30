@@ -106,12 +106,15 @@ describe('YouTube playlist covers', () => {
 
   it('never reads the playlist while signed out', async () => {
     const reads = vi.fn();
-    mocks.set('wall2_youtube_status', () => status(false));
+    const asked = vi.fn();
+    mocks.set('wall2_youtube_status', () => (asked(), status(false)));
     mocks.set('wall2_youtube_items', (a) => (reads(a), page(4)));
     seed([{ kind: 'playlist', id: PL, label: 'Weekend' }], {});
     render(<WatchCard />);
     await grow();
     await flush(500);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(useYoutubeStatus.getState().status?.signedIn).toBe(false);
     expect(reads).not.toHaveBeenCalled();
     expect(lead('Weekend').querySelector('.w-thumbpic.tile')).not.toBeNull();
   });
@@ -146,9 +149,165 @@ describe('YouTube playlist covers', () => {
     render(<WatchCard />);
     await grow();
     await flush(500);
+    expect(reads).toHaveBeenCalledTimes(1);
+    // A later successful status read gives the failed one a single new try, and no more.
     act(() => useYoutubeStatus.setState({ status: status(true) }));
     await flush(500);
-    expect(reads).toHaveBeenCalledTimes(1);
+    expect(reads).toHaveBeenCalledTimes(2);
+    act(() => useYoutubeStatus.setState({ status: status(true) }));
+    await flush(500);
+    expect(reads).toHaveBeenCalledTimes(2);
     expect(lead('Weekend').querySelector('.w-thumbpic.tile')).not.toBeNull();
+  });
+
+  it('drops what was read when the sign-in ends, so a new sign-in reads again', async () => {
+    const reads = vi.fn();
+    mocks.set('wall2_youtube_status', () => status(true));
+    mocks.set('wall2_youtube_items', (a) => (reads(a), page(4)));
+    seed([{ kind: 'playlist', id: PL, label: 'Weekend' }], {});
+    render(<WatchCard />);
+    await grow();
+    await flush(500);
+    expect(reads).toHaveBeenCalledTimes(1);
+    act(() => useYoutubeStatus.setState({ status: status(false) }));
+    await flush(100);
+    expect(lead('Weekend').querySelector('.w-mosaic')).toBeNull();
+    act(() => useYoutubeStatus.setState({ status: status(true) }));
+    await flush(500);
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(lead('Weekend').querySelector('.w-mosaic')).not.toBeNull();
+  });
+});
+
+describe('many YouTube playlists', () => {
+  const ids = Array.from({ length: 10 }, (_, i) => `PLmocklist${String(i).padStart(3, '0')}`);
+  const saved = ids.map((id, i) => ({ kind: 'playlist', id, label: `List ${i}` }));
+  const real = globalThis.IntersectionObserver;
+  let watchers: { cb: (e: unknown[]) => void; el: Element }[] = [];
+  const see = async (...rows: number[]) => {
+    for (const r of rows) {
+      const w = watchers.find((x) => x.el.closest('.w-play')?.getAttribute('aria-label') === `List ${r}`)!;
+      act(() => w.cb([{ isIntersecting: true, target: w.el }]));
+    }
+    await flush(0);
+  };
+  beforeEach(() => {
+    watchers = [];
+    globalThis.IntersectionObserver = class {
+      cb: (e: unknown[]) => void;
+      constructor(cb: (e: unknown[]) => void) {
+        this.cb = cb;
+      }
+      observe(el: Element) {
+        watchers.push({ cb: this.cb, el });
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof IntersectionObserver;
+  });
+  afterEach(() => {
+    globalThis.IntersectionObserver = real;
+  });
+  const pageOf = () => ({ items: [1, 2, 3, 4].map((n) => ({ id: V(n), title: 't', channel: 'c', seconds: 1, thumb: null, playable: 'yes' })), next: null });
+
+  it('reads nothing for rows never seen, and the status once for all the rows that were', async () => {
+    const reads = vi.fn();
+    const asked = vi.fn();
+    mocks.set('wall2_youtube_status', () => (asked(), status(true)));
+    mocks.set('wall2_youtube_items', (a) => (reads(a), pageOf()));
+    seed(saved, {});
+    render(<WatchCard />);
+    await grow();
+    await flush(500);
+    expect(asked).not.toHaveBeenCalled();
+    expect(reads).not.toHaveBeenCalled();
+    await see(0, 1, 2, 3, 4, 5);
+    await flush(500);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(reads).toHaveBeenCalledTimes(6);
+    expect(document.querySelectorAll('.w-mosaic')).toHaveLength(6);
+  });
+
+  it('keeps at most two page reads in flight', async () => {
+    let now = 0;
+    let most = 0;
+    const gates: (() => void)[] = [];
+    mocks.set('wall2_youtube_status', () => status(true));
+    mocks.set('wall2_youtube_items', () => {
+      now++;
+      most = Math.max(most, now);
+      return new Promise((resolve) => {
+        gates.push(() => {
+          now--;
+          resolve(pageOf());
+        });
+      });
+    });
+    seed(saved, {});
+    render(<WatchCard />);
+    await grow();
+    await see(...ids.map((_, i) => i));
+    await flush(100);
+    expect(now).toBe(2);
+    let done = 0;
+    while (done < 10) {
+      expect(gates.length).toBeGreaterThan(done);
+      gates[done]!();
+      done++;
+      await flush(0);
+      expect(now).toBeLessThanOrEqual(2);
+    }
+    expect(most).toBe(2);
+    expect(document.querySelectorAll('.w-mosaic')).toHaveLength(10);
+  });
+
+  it('asks again once a minute while the sign-in answer is missing, and stops when it comes', async () => {
+    const asked = vi.fn();
+    mocks.set('wall2_youtube_status', () => {
+      asked();
+      if (asked.mock.calls.length < 3) throw new Error('down');
+      return status(true);
+    });
+    mocks.set('wall2_youtube_items', () => pageOf());
+    seed(saved.slice(0, 1), {});
+    render(<WatchCard />);
+    await grow();
+    await see(0);
+    await flush(100);
+    expect(asked).toHaveBeenCalledTimes(1);
+    await flush(60_000);
+    expect(asked).toHaveBeenCalledTimes(2);
+    await flush(60_000);
+    expect(asked).toHaveBeenCalledTimes(3);
+    await flush(200_000);
+    expect(asked).toHaveBeenCalledTimes(3);
+    expect(document.querySelector('.w-mosaic')).not.toBeNull();
+  });
+});
+
+describe('cover pictures', () => {
+  it('skips a bad video id before taking four, so a later video fills in', async () => {
+    const list = own(6);
+    list.items[1]!.id = 'bad id!';
+    seed([{ kind: 'own', id: 'covertwelve1', label: 'Six' }], { covertwelve1: list });
+    render(<WatchCard />);
+    await grow();
+    const got = [...lead('Six').querySelectorAll('.w-cell')].map((c) => c.getAttribute('src'));
+    expect(got).toEqual([1, 3, 4, 5].map((n) => `data:image/svg+xml;utf8,${V(n)}`));
+  });
+
+  it('hides a failed picture for that address only: a new good address shows', async () => {
+    seed([{ kind: 'own', id: 'coverone0001', label: 'One' }], { coverone0001: own(1) });
+    render(<WatchCard />);
+    await grow();
+    const img = lead('One').querySelector('img')!;
+    fireEvent.error(img);
+    expect(lead('One').querySelector('img')!.style.visibility).toBe('hidden');
+    act(() => {
+      localStorage.setItem(OWN_KEY, JSON.stringify({ v: 1, lists: { coverone0001: { ...own(1), items: [{ id: V(7) }] } } }));
+      resetOwnLists();
+    });
+    expect(lead('One').querySelector('img')!.getAttribute('src')).toBe(`data:image/svg+xml;utf8,${V(7)}`);
+    expect(lead('One').querySelector('img')!.style.visibility).toBe('');
   });
 });

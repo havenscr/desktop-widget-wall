@@ -387,15 +387,29 @@ function measureWatchCovers() {
     if (q.left < pb.left - 0.5 || q.right > pb.right + 0.5 || q.top < pb.top - 0.5 || q.bottom > pb.bottom + 0.5) { fails.push('a badge ("' + t + '") leaves the picture'); break; }
     if (b.scrollWidth > b.clientWidth + 1) { fails.push('the badge "' + t + '" is cut (' + b.scrollWidth + ' > ' + b.clientWidth + ' px)'); break; }
     if (q.height > 26) { fails.push('the badge "' + t + '" is on ' + Math.round(q.height / 22) + ' lines (1)'); break; }
+    if (q.height < 21 || q.height > 24) { fails.push('the badge "' + t + '" is ' + r0(q.height) + ' px tall (22 line plus 2 padding, 23 to 24 in all)'); break; }
     if (parseFloat(getComputedStyle(b).fontSize) < 15.99) { fails.push('text under 16 px in the badge "' + t + '"'); break; }
   }
   if (mode === 'small' && badges.length) fails.push('the small view draws ' + badges.length + ' badge(s) (none: its line says the count)');
+  // The playing row's ring is the picture's own shadow, outside its box: nothing between the picture and its row may clip it.
+  let ring = 0;
+  for (const pic of list.querySelectorAll('.w-row.on .w-thumbpic')) {
+    ring++;
+    const sh = getComputedStyle(pic).boxShadow;
+    if (!/\b3px\b/.test(sh)) { fails.push('the playing cover has no 3 px ring (box-shadow is "' + sh + '")'); break; }
+    let clip = null;
+    for (let e = pic.parentElement; e && e !== list && !clip; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible' || cs.clipPath !== 'none' || /paint|strict|content/.test(cs.contain)) clip = e;
+    }
+    if (clip) { fails.push('the playing ring is clipped by ' + String((clip.className && clip.className.baseVal) || clip.className || clip.tagName)); break; }
+  }
   const boxes = [...list.querySelectorAll('.w-thumb')].map((e) => e.getBoundingClientRect());
   if (boxes.length) {
     const w = boxes.map((b) => b.width), h = boxes.map((b) => b.height);
     if (Math.max(...w) - Math.min(...w) > 1.5 || Math.max(...h) - Math.min(...h) > 1.5) fails.push('cover tiles differ in size (' + [...new Set(w.map(Math.round))].join(', ') + ' wide, ' + [...new Set(h.map(Math.round))].join(', ') + ' tall)');
   }
-  return { card: true, mode, mosaics: mosaics.length, singles, tiles, badges: badges.length, fails };
+  return { card: true, mode, ring, mosaics: mosaics.length, singles, tiles, badges: badges.length, fails };
 }
 const REST = 'Watch list v2, rest';
 const GROWN = 'Watch grown, card grown over the timeline';
@@ -548,8 +562,9 @@ const chipVar = () => ({ ...gvar(G_CHIP, 'list', 'type'), q: `?${BASE}&wmode=lis
 const chipLongVar = () => ({ ...gvar(G_CHIP_LONG, 'list', 'type'), q: `?${LONG_BASE}&wlist=many&wmode=list&wgroup=type&wchip=tag:weekend%20slow%20cooking%20sho` });
 const COVER_BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&wcover=1&youtube=in&wlook=sky';
 const C_LARGE = 'Watch covers, large grown, own and YouTube playlists';
+const C_PLAY = 'Watch covers, large grown, a playing playlist';
 const C_SMALL = 'Watch covers, small grown, own and YouTube playlists';
-const cvar = (name, mode) => ({ name, q: `?${COVER_BASE}&wmode=${mode}`, checks: ['.w-card'], click: GROW_STEPS });
+const cvar = (name, mode, more = '') => ({ name, q: `?${COVER_BASE}&wmode=${mode}${more}`, checks: ['.w-card'], click: GROW_STEPS });
 const cstate = (name, mode, expect) => ({ screen: 'unwind', name: `watch list v2: ${name}`, query: `${COVER_BASE}&wmode=${mode}`, custom: true, expect, actions: steps('hover:.w-card', 'wait:1800', 'is:.w-modes') });
 const WANT_MODE = { [M_LIST]: 'list', [M_SMALL]: 'small', [M_LARGE]: 'large', [M_LARGE_TAGS]: 'large' };
 const variant = (name, click) => ({ name, q: `?${BASE}`, checks: ['.w-card'], click });
@@ -598,6 +613,7 @@ export default {
       chipVar(),
       chipLongVar(),
       cvar(C_LARGE, 'large'),
+      cvar(C_PLAY, 'large', '&wplay=1'),
       cvar(C_SMALL, 'small'),
       variant(REST), variant(CHIP, VIDEOS), variant(TYPED, 'type:.w-paste=lo'), variant(MENU, SORT), variant(TAGS_MENU, `ctx:${ROW}`), variant(TAGS_FIELD, `ctx:${ROW} >> ${TAG_ITEM}`), variant(TAGS_ROWS, 'type:.w-paste=focus music'),
       { name: TAGS_LONG_LIST, q: `?${LONG_BASE}&wlist=many`, checks: ['.w-card'] },
@@ -678,9 +694,10 @@ export default {
         const m = results.watchCovers;
         if (!variant.name.startsWith('Watch covers, ') || !m) return false;
         const fails = m.fails.slice();
-        const large = variant.name === C_LARGE;
+        const large = variant.name !== C_SMALL;
         if (!m.card) fails.push('no card was drawn');
         else {
+          if (variant.name === C_PLAY && !m.ring) fails.push('no playing cover was found, so the ring check proves nothing');
           if (m.mode !== (large ? 'large' : 'small')) fails.push('the card draws the ' + m.mode + ' view');
           if (m.mosaics < 5) fails.push('only ' + m.mosaics + ' mosaics were drawn (5: own lists of 12, 5 and 4, two YouTube playlists), so the mosaic checks prove too little');
           if (m.singles < 2) fails.push('only ' + m.singles + ' single covers were drawn (the lists of 3 and 1 videos)');
@@ -689,7 +706,7 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch covers: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch covers: every mosaic four equal cells with a 2 px gap, inside its picture and cropped to fit, one picture or the glyph tile under four videos, the "N videos" badge whole on one line at 16 px or more inside the picture (large view only), every cover box of one size');
+        emit('  ok   watch covers: every mosaic four equal cells with a 2 px gap, inside its picture and cropped to fit, one picture or the glyph tile under four videos, the "N videos" badge whole on one line at 16 px or more inside the picture (large view only), every cover box of one size, the playing ring on a cover not clipped by anything around the picture');
         return false;
       },
       watchTags: (variant, results, emit) => {
@@ -767,6 +784,8 @@ export default {
       'watchcovers-badge-wraps': { css: '.w-cbadge { white-space: normal !important; width: 50px !important; }', expect: /^ *FAIL watch covers: the badge ".*" is on \d+ lines/m, appliesTo: (v) => v.name === C_LARGE },
       'watchcovers-badge-cut': { css: '.w-cbadge { max-width: 40px !important; overflow: hidden !important; white-space: nowrap !important; text-overflow: clip !important; }', expect: /^ *FAIL watch covers: the badge ".*" is cut/m, appliesTo: (v) => v.name === C_LARGE },
       'watchcovers-badge-small-text': { css: '.w-cbadge { font-size: 13px !important; }', expect: /^ *FAIL watch covers: text under 16 px in the badge/m, appliesTo: (v) => v.name === C_LARGE },
+      'watchcovers-ring-clipped': { css: '.w-thumb { overflow: hidden !important; }', expect: /^ *FAIL watch covers: the playing ring is clipped by/m, appliesTo: (v) => v.name === C_PLAY },
+      'watchcovers-badge-flat': { css: '.w-cbadge { line-height: 10px !important; padding: 0 6px !important; }', expect: /^ *FAIL watch covers: the badge ".*" is [\d.]+ px tall/m, appliesTo: (v) => v.name === C_LARGE },
       'watchcovers-tiles-uneven': { css: '.w-list.m-large > li:nth-child(3) .w-thumb { aspect-ratio: auto !important; height: 90px !important; }', expect: /^ *FAIL watch covers: cover tiles differ in size/m, appliesTo: (v) => v.name === C_LARGE },
       'watchcovers-tiles-uneven-small': { css: '.w-list.m-small > li:nth-child(2) .w-thumb { height: 40px !important; }', expect: /^ *FAIL watch covers: cover tiles differ in size/m, appliesTo: (v) => v.name === C_SMALL },
       'watchtags-half-chip': { css: '.w-tagbox .w-tagon.cut { opacity: 1 !important; }', expect: /^ *FAIL watch tags: the tag pill ".*" is drawn partly cut/m, appliesTo: (v) => v.name === TAGS_MANY },

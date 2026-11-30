@@ -1781,3 +1781,8 @@ button.ws-play[aria-disabled='true'] {
     transition: none;
   }
 }
+.w-covermark {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
