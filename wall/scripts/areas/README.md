@@ -56,7 +56,7 @@ export default {
 };
 ```
 
-A break may also carry `knownOpen: '<reason>'` when its state is itself listed in `KNOWN_FAILURES` in `fit-check.mjs`. While that KNOWN FAILURE still shows, the self-test prints `SKIP` with the reason instead of `MISS`; once the bug is fixed the break counts again on its own.
+A break may also carry `knownOpen: '<reason>'` when its own state (a variant its `appliesTo` picks) is listed in `KNOWN_FAILURES` in `fit-check.mjs`. While that state still prints its KNOWN FAILURE, the self-test prints `SKIP` with the reason instead of `MISS` and counts it in the summary; a known failure in another state never skips it, and once the bug is fixed the break counts again on its own.
 
 This example uses the existing Work left wing, so it runs unchanged. Replace its query, selectors, measurement, and rule with the area being checked.
 

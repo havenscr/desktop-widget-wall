@@ -71,6 +71,7 @@ export function validateAreaShape(area, file) {
       for (const [name, entry] of Object.entries(area.fit.breaks)) {
         object(entry, file, `fit.breaks.${name}`);
         unknownKeys(entry, new Set(['css', 'query', 'expect', 'appliesTo', 'knownOpen']), file, `fit.breaks.${name}`);
+        if (entry.knownOpen !== undefined && (typeof entry.knownOpen !== 'string' || !entry.knownOpen.trim())) throw new Error(`${file}: fit.breaks.${name}.knownOpen must be a reason in words`);
         if (!(entry.expect instanceof RegExp)) throw new Error(`${file}: fit.breaks.${name}.expect must be a RegExp`);
         if (typeof entry.appliesTo !== 'function') throw new Error(`${file}: fit.breaks.${name}.appliesTo must be a function`);
         if (typeof entry.css !== 'string' && typeof entry.query !== 'string' && typeof entry.query !== 'function') throw new Error(`${file}: fit.breaks.${name} needs css or query`);

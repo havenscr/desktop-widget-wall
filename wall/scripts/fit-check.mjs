@@ -814,6 +814,17 @@ if (flag('list-breaks')) {
 if (flag('self-test')) {
   const script = fileURLToPath(import.meta.url);
   let missed = 0;
+  let skipped = 0;
+  /** True when a state the break applies to printed a KNOWN FAILURE in its own block (a state line up to the next one). */
+  const ownStateKnown = (stdout, brk) => {
+    const names = validationVariants.filter((v) => brk.appliesTo?.(v)).map((v) => v.name);
+    let mine = false;
+    for (const text of stdout.split('\n')) {
+      if (/^\S.*\):$/.test(text)) mine = names.some((n) => text.startsWith(n));
+      else if (mine && /^ *KNOWN FAILURE /.test(text)) return true;
+    }
+    return false;
+  };
   const breakNames = flag('area') ? Object.keys(AREA_BREAKS) : Object.keys(EXPECT);
   for (const side of breakNames) {
     const childArgs = [script, chrome, `--overflow=${side}`];
@@ -825,16 +836,18 @@ if (flag('self-test')) {
     const caught = r.status === 1 && line !== null;
     // A break whose state is itself a known open failure cannot fail its rule until that bug is fixed: it is
     // skipped with its reason while the KNOWN FAILURE still shows, and counts again on its own once it is gone.
-    const knownOpen = AREA_BREAKS[side]?.knownOpen;
-    if (!caught && knownOpen && /KNOWN FAILURE/.test(r.stdout ?? '')) {
-      console.log(`SKIP --overflow=${side}: its state is a known open failure (${knownOpen})`);
+    const brk = AREA_BREAKS[side];
+    if (!caught && brk?.knownOpen && (r.status === 0 || r.status === 1) && ownStateKnown(r.stdout ?? '', brk)) {
+      skipped += 1;
+      console.log(`SKIP --overflow=${side}: its state is a known open failure (${brk.knownOpen})`);
       continue;
     }
     if (!caught) missed += 1;
     const full = line ? r.stdout.slice(line.index).split('\n')[0].trim() : 'no FAIL line for this side';
     console.log(`${caught ? 'ok  ' : 'MISS'} --overflow=${side}: exit ${r.status}; ${full}`);
   }
-  console.log(missed === 0 ? 'self-test: every deliberate overflow failed the check' : `self-test: ${missed} overflow(s) not caught`);
+  const skipNote = skipped ? `, ${skipped} skipped as known open failures` : '';
+  console.log(missed === 0 ? `self-test: every deliberate overflow failed the check${skipNote}` : `self-test: ${missed} overflow(s) not caught${skipNote}`);
   process.exit(missed === 0 ? 0 : 1);
 }
 // keys style: a small PNG reader (8-bit RGB or RGBA, not interlaced, as Chromium writes them) and contrast.
