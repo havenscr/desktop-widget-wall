@@ -156,7 +156,7 @@ describe('the grown card groups', () => {
     expect(labels()).toEqual(['#Live, 1', 'Beta live', '#Videos, 3', 'Zeta', 'Mid', 'Alpha']);
   });
 
-  it('shows the chip chosen at rest as a pill beside the sort chip while grown, and the x clears it to All', async () => {
+  it('shows the chip chosen at rest as a pill on its own row under the group row while grown, and the x clears it to All', async () => {
     useListView.getState().setChip('live');
     render(<WatchCard />);
     expect(rows()).toEqual(['live:Abcdefghij2']);
@@ -166,8 +166,9 @@ describe('the grown card groups', () => {
     expect(pill.getAttribute('aria-label')).toBe('Clear the Live filter');
     expect(pill.getAttribute('aria-pressed')).toBe('true');
     expect(pill.textContent).toBe('Live');
-    expect(pill.parentElement!.classList.contains('w-grouprow')).toBe(true);
-    expect(pill.parentElement!.querySelector('.w-sortchip')).not.toBeNull();
+    expect(pill.parentElement!.classList.contains('w-pillrow')).toBe(true);
+    expect(pill.parentElement!.previousElementSibling!.classList.contains('w-grouprow')).toBe(true);
+    expect(pill.parentElement!.previousElementSibling!.querySelector('.w-sortchip')!.textContent).toBe('Recent');
     expect(rows()).toEqual(['live:Abcdefghij2']);
     fireEvent.click(pill);
     expect(document.querySelector('.w-chipclear')).toBeNull();

@@ -1675,12 +1675,21 @@ button.ws-play[aria-disabled='true'] {
 .w-grouprow .w-sortwrap {
   width: 100px;
 }
-/* The filter chosen at rest, shown beside the sort chip while grown: a pressed teal pill with the name and an x that clears it. */
+/* The filter chosen at rest, shown while grown on its own 32 px row under the group row: a pressed teal pill with the whole name and an x that clears it. */
+.w-pillrow {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  margin-top: 10px;
+  flex: none;
+}
+.w-card .w-pillrow + .w-list {
+  flex-basis: 440px;
+}
 .w-chipclear {
   display: flex;
   align-items: center;
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
   gap: 6px;
   height: 32px;
   padding: 0 10px;
@@ -1699,11 +1708,6 @@ button.ws-play[aria-disabled='true'] {
 }
 .w-chipclear svg {
   flex: none;
-}
-.w-chipclear-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .w-gli {
   list-style: none;

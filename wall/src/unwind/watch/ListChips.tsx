@@ -30,7 +30,7 @@ export function chipList(counts: ChipCounts): { id: ChipId; label: string; count
   return out;
 }
 
-/** While the card is grown and a chip other than All filters the list, this pressed pill names the chip and clears it to All. */
+/** While the card is grown and a chip other than All filters the list, this pressed pill (on its own row under the group row) names the chip, whole, and clears it to All. */
 function ChipClear({ name, onClear }: { name: string; onClear: () => void }) {
   const say = `Clear the ${name} filter`;
   return (
@@ -79,12 +79,10 @@ export function ListChips({ counts, chip, sort, onChip, onSort, grown = false, g
     return () => el.removeEventListener('wheel', wheel);
   }, [grown]);
   return (
+    <>
     <div className={grown ? 'w-grouprow' : 'w-chiprow'}>
       {grown ? (
-        <>
-          <GroupSeg group={group} onGroup={(g) => onGroup?.(g)} />
-          {chip !== 'all' ? <ChipClear name={chipList(counts).find((c) => c.id === chip)?.label ?? ''} onClear={() => onChip('all')} /> : null}
-        </>
+        <GroupSeg group={group} onGroup={(g) => onGroup?.(g)} />
       ) : (
       <div ref={row} className={`w-chips${over ? ' over' : ''}`} role="group" aria-label="Show part of the list">
         {chipList(counts).map((c) => (
@@ -97,6 +95,12 @@ export function ListChips({ counts, chip, sort, onChip, onSort, grown = false, g
       )}
       <SortChip value={sort} onPick={onSort} />
     </div>
+    {grown && chip !== 'all' ? (
+      <div className="w-pillrow">
+        <ChipClear name={chipList(counts).find((c) => c.id === chip)?.label ?? ''} onClear={() => onChip('all')} />
+      </div>
+    ) : null}
+    </>
   );
 }
 
