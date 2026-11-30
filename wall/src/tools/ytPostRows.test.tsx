@@ -4,7 +4,8 @@ import { mocks } from '../bridge/tauri';
 import type { PostAccounts } from '../onair/ytpost';
 import { resetTip } from '../ui/HoverTip';
 import { resetTools } from './store';
-import { POSTING_HINT, YoutubePosting } from './ytPostRows';
+import { anySignInWaiting, useToolsStore } from './store';
+import { POSTING_HINT, postNotice, YoutubePosting } from './ytPostRows';
 
 const flush = async () => {
   await act(async () => {
@@ -100,12 +101,101 @@ it('a refused sign-in says so in one line', async () => {
 it('the accounts JSON the page reads carries no token, secret or id field', async () => {
   const dev = await import('../bridge/devMocks/ytpost');
   mocks.clear();
-  for (const mode of ['out', 'one', 'all', 'signing', 'again', 'nosetup']) {
+  for (const mode of ['out', 'one', 'all', 'long', 'signing', 'again', 'nosetup']) {
     window.history.replaceState(null, '', `/?ytpost=${mode}`);
     dev.registerYtPostMocks();
     const json = JSON.stringify(await (mocks.get('wall2_ytpost_accounts') as () => unknown)());
     expect(json).not.toMatch(/token|secret|refresh|clientId|channelId|"id"/i);
     expect(Object.keys(JSON.parse(json).accounts[0]).sort()).toEqual(['channelTitle', 'reason', 'signedIn', 'slot']);
   }
+  window.history.replaceState(null, '', '/');
+});
+
+const GENERIC = 'The sign-in did not finish';
+
+it('every sign-in word Rust sends maps to a sentence of its own, or to nothing when the row already says it', () => {
+  const said = ['sign out first', 'denied', 'timed-out', 'busy', 'down', 'duplicate', 'no channel'];
+  const lines = said.map((w) => postNotice(w));
+  for (const l of lines) expect(l && l !== GENERIC).toBe(true);
+  expect(new Set(lines).size).toBe(said.length);
+  for (const w of ['cancelled', 'not set up', 'setup broken', 'setup unreadable']) expect(postNotice(w)).toBeNull();
+  expect(postNotice('failed')).toBe(GENERIC);
+});
+
+it('a duplicate channel and a login with no channel are told apart', async () => {
+  await show(outs());
+  mocks.set('wall2_ytpost_sign_in', () => Promise.reject(new Error('duplicate')));
+  fireEvent.click(row('ae').querySelector('button')!);
+  await flush();
+  expect(screen.getByText(/already signed in under another slot/)).toBeTruthy();
+});
+
+it('a failed refresh during a sign-in keeps the rows and Cancel, and says so on its own line', async () => {
+  await show(outs());
+  mocks.set('wall2_ytpost_sign_in', () => new Promise<null>(() => undefined));
+  fireEvent.click(row('hc').querySelector('button')!);
+  await flush();
+  mocks.set('wall2_ytpost_accounts', () => Promise.reject(new Error('down')));
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(document.querySelectorAll('.tools-list li')).toHaveLength(3);
+  expect(row('hc').querySelector('button')?.textContent).toBe('Cancel');
+  expect(document.querySelectorAll('[data-ytpost-readfail]')).toHaveLength(1);
+});
+
+it('a finished sign-in shows the fresh row at once, never the stale one in between', async () => {
+  await show(outs());
+  let signed = false;
+  let finish: () => void = () => undefined;
+  mocks.set('wall2_ytpost_sign_in', () => new Promise<null>((done) => { finish = () => { signed = true; done(null); }; }));
+  mocks.set('wall2_ytpost_accounts', () => (signed ? status([acct('ae'), acct('hc', { signedIn: true, channelTitle: 'Sample Advisory' }), acct('personal')]) : outs()));
+  fireEvent.click(row('hc').querySelector('button')!);
+  await flush();
+  const seen: string[] = [];
+  const watch = new MutationObserver(() => seen.push(row('hc').textContent ?? ''));
+  watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+  await act(async () => {
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  watch.disconnect();
+  expect(row('hc').textContent).toContain('Sample Advisory');
+  expect(row('hc').querySelector('button')?.textContent).toBe('Sign out');
+  expect(seen.some((t) => t.includes('Signed out'))).toBe(false);
+});
+
+it('a long channel title is shown whole, in the wrapping line', async () => {
+  const long = 'Sample Community Data Workshop Hub';
+  await show(status([acct('ae'), acct('hc'), acct('personal', { signedIn: true, channelTitle: long })]));
+  expect(row('personal').querySelector('.tools-title')?.textContent).toBe(long);
+});
+
+it('the sign-in wait keeps the drawer open: waiting.ytpost, close() cancels, anySignInWaiting', async () => {
+  await show(outs());
+  mocks.set('wall2_ytpost_sign_in', () => new Promise<null>(() => undefined));
+  const cancel = vi.fn(() => null);
+  mocks.set('wall2_ytpost_cancel_sign_in', cancel);
+  expect(anySignInWaiting()).toBe(false);
+  fireEvent.click(row('ae').querySelector('button')!);
+  await flush();
+  expect(useToolsStore.getState().waiting.ytpost).toBe(true);
+  expect(anySignInWaiting()).toBe(true);
+  useToolsStore.setState({ open: true });
+  act(() => useToolsStore.getState().close());
+  await flush();
+  expect(cancel).toHaveBeenCalled();
+});
+
+it('the dev mock clears the sign in again note on sign out', async () => {
+  const dev = await import('../bridge/devMocks/ytpost');
+  mocks.clear();
+  window.history.replaceState(null, '', '/?ytpost=again');
+  dev.registerYtPostMocks();
+  const read = async () => (await (mocks.get('wall2_ytpost_accounts') as () => Promise<PostAccounts>)()).accounts.find((a) => a.slot === 'hc')!;
+  expect((await read()).reason).toBe('sign in again');
+  await (mocks.get('wall2_ytpost_sign_out') as (a: unknown) => unknown)({ slot: 'hc' });
+  expect((await read()).reason).toBeNull();
   window.history.replaceState(null, '', '/');
 });

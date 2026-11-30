@@ -2,6 +2,7 @@ import { IconBrandYoutube } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { POST_SLOTS, ytpost, type PostAccount, type PostAccounts, type PostSlot } from '../onair/ytpost';
 import { Btn, Row, type Tone } from './accounts';
+import { hover as hoverCard } from './hover';
 import { useToolsStore } from './store';
 
 /** The three posting slots, in the order the group lists them. */
@@ -24,13 +25,15 @@ export function postNotice(word: string): string | null {
   if (word === 'timed-out') return 'The sign-in timed out';
   if (word === 'busy') return 'Google is busy, try again in a minute';
   if (word === 'down') return 'Could not reach Google';
+  if (word === 'duplicate') return 'That channel is already signed in under another slot';
+  if (word === 'no channel') return 'That Google login has no YouTube channel';
   return 'The sign-in did not finish';
 }
 
 /** One slot's line and tone: its note first, then the channel title, then Signed out. */
 export function slotLine(a: PostAccount): { line: string; tone: Tone; hover: string | undefined } {
   if (a.reason === 'signing in') return { line: 'In your browser', tone: 'plain', hover: 'Finish signing in in the browser window that opened.' };
-  if (a.reason === 'sign in again') return { line: 'Sign in again', tone: 'bad', hover: 'Google ended this sign-in. Sign out, then sign in again.' };
+  if (a.reason === 'sign in again') return { line: 'Sign in again', tone: 'bad', hover: 'Google ended this sign-in. Sign in again to post.' };
   if (a.reason === 'setup broken') return { line: 'Setup broken', tone: 'bad', hover: 'Google refused the posting setup.' };
   if (a.reason === 'failed') return { line: 'Could not check', tone: 'bad', hover: 'Windows did not hand back what the wall stored.' };
   if (a.signedIn) return { line: a.channelTitle ?? 'Signed in', tone: 'plain', hover: undefined };
@@ -45,14 +48,19 @@ export function useYtPost(opened: number) {
   const mounted = useRef(false);
   const waitingRef = useRef<PostSlot | null>(null);
   waitingRef.current = waiting;
-  const read = useCallback(() => {
-    ytpost.accounts().then(
+  const seq = useRef(0);
+  // Only the newest read lands: an older answer arriving late is dropped.
+  const read = useCallback((): Promise<void> => {
+    const mine = ++seq.current;
+    return ytpost.accounts().then(
       (s) => {
-        if (!mounted.current) return;
+        if (!mounted.current || mine !== seq.current) return;
         setStatus(s);
         setFailed(false);
       },
-      () => mounted.current && setFailed(true),
+      () => {
+        if (mounted.current && mine === seq.current) setFailed(true);
+      },
     );
   }, []);
   useEffect(() => {
@@ -63,32 +71,34 @@ export function useYtPost(opened: number) {
     };
   }, []);
   useEffect(() => {
-    read();
+    void read();
   }, [opened, read]);
   useEffect(() => {
-    window.addEventListener('focus', read);
-    return () => window.removeEventListener('focus', read);
+    const onFocus = () => void read();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [read]);
   // Rust may be waiting on a sign-in this page did not start (a reload): keep asking until it ends.
   const nativeSlot = status?.accounts.find((a) => a.reason === 'signing in')?.slot ?? null;
   useEffect(() => {
     if (!nativeSlot || waiting) return undefined;
-    const id = setInterval(read, 1500);
+    const id = setInterval(() => void read(), 1500);
     return () => clearInterval(id);
   }, [nativeSlot, waiting, read]);
   const signIn = (slot: PostSlot) => {
     setNotice(null);
     setWaiting(slot);
-    ytpost.signIn(slot).then(read, (e) => {
-      if (!mounted.current) return;
-      setNotice(postNotice(e instanceof Error ? e.message : String(e)));
-      read();
-    }).finally(() => mounted.current && setWaiting(null));
+    // The row keeps its waiting look until the fresh read lands, so a stale row never shows between the two.
+    const done = () => read().finally(() => mounted.current && setWaiting(null));
+    ytpost.signIn(slot).then(done, (e) => {
+      if (mounted.current) setNotice(postNotice(e instanceof Error ? e.message : String(e)));
+      return done();
+    });
   };
   const cancel = useCallback(() => void ytpost.cancelSignIn().catch(() => undefined), []);
   const signOut = (slot: PostSlot) => {
     setNotice(null);
-    ytpost.signOut(slot).then(read, () => mounted.current && setNotice('Could not sign out'));
+    ytpost.signOut(slot).then(() => read(), () => mounted.current && setNotice('Could not sign out'));
   };
   return { status, failed, waiting: waiting ?? nativeSlot, notice, read, signIn, cancel, signOut };
 }
@@ -100,13 +110,19 @@ function SlotRow({ a, yt, setup }: { a: PostAccount; yt: ReturnType<typeof useYt
   const busy = yt.waiting !== null;
   let button;
   if (yt.waiting === a.slot) button = <Btn label="Cancel" onClick={yt.cancel} hover="Stops waiting for the browser." />;
-  else if (a.reason === 'failed') button = <Btn label="Retry" onClick={yt.read} hover="Asks again." />;
+  else if (a.reason === 'failed') button = <Btn label="Retry" onClick={() => void yt.read()} hover="Asks again." />;
   else if (a.signedIn) button = <Btn label="Sign out" disabled={busy} onClick={() => yt.signOut(a.slot)} hover={`Signs ${name} out and tells Google to forget this sign-in.`} />;
   else button = <Btn label="Sign in" cy disabled={busy || !setup} onClick={() => yt.signIn(a.slot)} hover={setup ? `Opens Google's sign-in for ${name} in your browser.` : 'Needs the posting setup first.'} />;
+  // The line sits under the slot name and may wrap, so a long channel title shows whole; the list keeps the rows one height.
   return (
-    <Row icon={icon} name={name} line={line} tone={tone} hover={hover} account={`ytpost-${a.slot}`}>
+    <li className="tools-row tools-postrow" data-account={`ytpost-${a.slot}`} {...(hover ? hoverCard(hover) : {})}>
+      <span className="tools-ico">{icon}</span>
+      <span className="tools-postcol">
+        <span className="tools-name">{name}</span>
+        <span className={tone === 'bad' ? 'tools-line bad tools-title' : 'tools-line tools-title'}>{line}</span>
+      </span>
       {button}
-    </Row>
+    </li>
   );
 }
 
@@ -128,15 +144,16 @@ export function YoutubePosting() {
     <div className="tools-block tools-post" data-section="ytpost">
       <div className="tools-k sm">YouTube posting</div>
       {setupText ? <div className="tools-post-note bad" data-ytpost-setup>{setupText}</div> : <div className="tools-post-help" data-ytpost-help>{POSTING_HINT}</div>}
-      <ul className="tools-list" aria-label="YouTube posting">
-        {yt.failed && (
+      <ul className="tools-list tools-postlist" aria-label="YouTube posting">
+        {yt.failed && !s && (
           <Row icon={<IconBrandYoutube size={22} aria-hidden="true" />} name="YouTube posting" line="Could not check" tone="bad" account="ytpost-failed">
-            <Btn label="Retry" onClick={yt.read} hover="Asks again." />
+            <Btn label="Retry" onClick={() => void yt.read()} hover="Asks again." />
           </Row>
         )}
         {!yt.failed && !s && <Row icon={<IconBrandYoutube size={22} aria-hidden="true" />} name="YouTube posting" line="Checking" account="ytpost-checking" />}
-        {!yt.failed && accounts.map((a) => <SlotRow key={a.slot} a={a} yt={yt} setup={setup} />)}
+        {accounts.map((a) => <SlotRow key={a.slot} a={a} yt={yt} setup={setup} />)}
       </ul>
+      {yt.failed && s && <div className="tools-post-note bad" data-ytpost-readfail>Could not refresh the sign-in status. Showing the last read.</div>}
       {yt.notice && <div className="tools-post-note bad">{yt.notice}</div>}
     </div>
   );

@@ -9,15 +9,18 @@ import { knob } from './long';
  *   ?ytpost=one            Analytic Endeavors signed in
  *   ?ytpost=all            all three signed in
  *   ?ytpost=signing        a sign-in is running for Havens Consulting (until Cancel)
- *   ?ytpost=again          Havens Consulting needs a new sign-in
+ *   ?ytpost=again          Havens Consulting is signed out and needs a new sign-in
+ *   ?ytpost=long           all three signed in, Personal with a long channel name
  *   ?ytpost=nosetup        the posting client is not set
  */
 const TITLES: Record<PostSlot, string> = { ae: 'Sample Studio', hc: 'Sample Advisory', personal: 'Sample Workshop' };
+export const LONG_TITLE = 'Sample Community Data Workshop Hub';
 const SLOT_LIST: PostSlot[] = ['ae', 'hc', 'personal'];
 
 export function registerYtPostMocks(): void {
   const mode = knob('ytpost') ?? 'out';
-  const signedIn = new Set<PostSlot>(mode === 'one' ? ['ae'] : mode === 'all' ? SLOT_LIST : mode === 'again' ? ['ae', 'hc'] : []);
+  const signedIn = new Set<PostSlot>(mode === 'one' ? ['ae'] : mode === 'all' || mode === 'long' ? SLOT_LIST : mode === 'again' ? ['ae'] : []);
+  const again = new Set<PostSlot>(mode === 'again' ? ['hc'] : []);
   let signing: PostSlot | null = mode === 'signing' ? 'hc' : null;
   let release: (() => void) | null = null;
   const status = (): PostAccounts => ({
@@ -26,8 +29,8 @@ export function registerYtPostMocks(): void {
     accounts: SLOT_LIST.map((slot): PostAccount => ({
       slot,
       signedIn: signedIn.has(slot),
-      channelTitle: signedIn.has(slot) ? TITLES[slot] : null,
-      reason: signing === slot ? 'signing in' : mode === 'again' && slot === 'hc' ? 'sign in again' : null,
+      channelTitle: signedIn.has(slot) ? (mode === 'long' && slot === 'personal' ? LONG_TITLE : TITLES[slot]) : null,
+      reason: signing === slot ? 'signing in' : again.has(slot) ? 'sign in again' : null,
     })),
   });
   mocks.set('wall2_ytpost_accounts', () => status());
@@ -42,6 +45,7 @@ export function registerYtPostMocks(): void {
       const timer = setTimeout(() => {
         finish();
         signedIn.add(slot);
+        again.delete(slot);
         done(null);
       }, 1500);
       release = () => {
@@ -58,7 +62,9 @@ export function registerYtPostMocks(): void {
     return null;
   });
   mocks.set('wall2_ytpost_sign_out', (args) => {
-    signedIn.delete((args as { slot: PostSlot }).slot);
+    const slot = (args as { slot: PostSlot }).slot;
+    signedIn.delete(slot);
+    again.delete(slot);
     return null;
   });
   mocks.set('wall2_ytpost_set_client', () => null);

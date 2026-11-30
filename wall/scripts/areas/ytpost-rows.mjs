@@ -12,10 +12,11 @@ function measureYtPost() {
   const parts = [...block.querySelectorAll('.tools-k, .tools-name, .tools-line, .tools-btn, [data-ytpost-help], [data-ytpost-setup], .tools-post-note')];
   const text = (e) => (e.textContent || '').trim();
   const small = parts.filter((e) => text(e) && parseFloat(getComputedStyle(e).fontSize) < 16).map(text);
-  const cut = parts.filter((e) => e.scrollWidth > e.clientWidth + 1).map(text);
+  // A title (the slot's channel name) may wrap but is never cut, across or down.
+  const cut = parts.filter((e) => e.scrollWidth > e.clientWidth + 1 || (e.matches('.tools-title') && e.scrollHeight > e.clientHeight + 1)).map(text);
   const outside = drawer ? parts.filter((e) => { const r = e.getBoundingClientRect(); return r.left < drawer.left - 0.5 || r.right > drawer.right + 0.5; }).length : 0;
   // A label wraps when its box is taller than one line of its own text.
-  const wrapped = [...block.querySelectorAll('.tools-name, .tools-line, .tools-btn, [data-ytpost-help], [data-ytpost-setup]')].filter((e) => {
+  const wrapped = [...block.querySelectorAll('.tools-name, .tools-line:not(.tools-title), .tools-btn, [data-ytpost-help], [data-ytpost-setup]')].filter((e) => {
     const range = document.createRange();
     range.selectNodeContents(e);
     const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4)));
@@ -23,7 +24,11 @@ function measureYtPost() {
   }).map(text);
   const heights = rows.map((r) => Math.round(r.getBoundingClientRect().height * 10) / 10);
   const rowBox = rows[0].getBoundingClientRect();
-  return { found: true, rows: rows.length, small, cut, outside, wrapped, heights, flat: Math.max(...heights) - Math.min(...heights), rowLeft: rowBox.left - (drawer ? drawer.left : 0) };
+  // The room above the next section (Meeting brief): the group's bottom edge to that section's top edge.
+  const next = document.querySelector('[data-section="briefkey"]');
+  const gapBelow = next ? Math.round((next.getBoundingClientRect().top - block.getBoundingClientRect().bottom) * 10) / 10 : -1;
+  const gapAbove = Math.round((block.getBoundingClientRect().top - rows[0].closest('[data-section="ytpost"]').previousElementSibling.getBoundingClientRect().bottom) * 10) / 10;
+  return { found: true, gapBelow, gapAbove, rows: rows.length, small, cut, outside, wrapped, heights, flat: Math.max(...heights) - Math.min(...heights), rowLeft: rowBox.left - (drawer ? drawer.left : 0), gutterRight: drawer ? Math.round((drawer.right - Math.max(...parts.map((e) => e.getBoundingClientRect().right))) * 10) / 10 : 99 };
 }
 
 const G = (state) => Q(state).slice(1);
@@ -37,6 +42,7 @@ export default {
       gs('one signed in', 'one', 'Sample Studio'),
       gs('all three signed in', 'all', 'Sample Workshop'),
       gs('a sign-in running', 'signing', 'In your browser'),
+      gs('a long channel name', 'long', 'Sample Community Data Workshop Hub'),
       gs('a slot needs sign in again', 'again', 'Sign in again'),
       gs('setup missing', 'nosetup', 'Posting needs its own Google client'),
     ],
@@ -46,6 +52,7 @@ export default {
       { name: 'Posting, signed out', q: Q('out'), checks: ['.tools-drawer', LIST], viewportOnly: true },
       { name: 'Posting, one signed in', q: Q('one'), checks: ['.tools-drawer', LIST], viewportOnly: true },
       { name: 'Posting, all signed in', q: Q('all'), checks: ['.tools-drawer', LIST], viewportOnly: true },
+      { name: 'Posting, long channel name', q: Q('long'), checks: ['.tools-drawer', LIST], viewportOnly: true },
       { name: 'Posting, sign-in running', q: Q('signing'), checks: ['.tools-drawer', LIST], viewportOnly: true },
       { name: 'Posting, sign in again', q: Q('again'), checks: ['.tools-drawer', LIST], viewportOnly: true },
       { name: 'Posting, setup missing', q: Q('nosetup'), checks: ['.tools-drawer', LIST, '[data-ytpost-setup]'], viewportOnly: true },
@@ -65,7 +72,9 @@ export default {
         if (m.wrapped.length > 0) { emit(`  FAIL posting: a label wraps (${m.wrapped[0]})`); bad = true; }
         if (m.flat > 0.5) { emit(`  FAIL posting: rows differ in height (${m.heights.join(', ')})`); bad = true; }
         if (m.outside > 0) { emit(`  FAIL posting: ${m.outside} part(s) outside the drawer`); bad = true; }
-        if (!bad) emit(`  ok   posting: ${m.rows} rows of ${m.heights[0]} px, all text 16 px or more, nothing wraps or is cut, inside the drawer`);
+        if (m.rowLeft < 16 || m.gutterRight < 16) { emit(`  FAIL posting: the gutter is ${Math.min(m.rowLeft, m.gutterRight)} px from the drawer edge (16 at least)`); bad = true; }
+        if (m.gapBelow < 13.5) { emit(`  FAIL posting: the next section starts ${m.gapBelow} px below the group (14 at least)`); bad = true; }
+        if (!bad) emit(`  ok   posting: ${m.rows} rows of ${m.heights[0]} px, all text 16 px or more, nothing wraps or is cut, inside the drawer, 16 px gutter (right ${m.gutterRight} px), ${m.gapBelow} px above the next section`);
         return bad;
       },
     },
@@ -85,8 +94,23 @@ export default {
         expect: /^ *FAIL posting: a label wraps/m,
         appliesTo: (variant) => variant.name === 'Posting, all signed in',
       },
+      'posting-title-cut': {
+        css: '[data-section="ytpost"] .tools-title { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; max-width: 200px !important; }',
+        expect: /^ *FAIL posting: text is cut/m,
+        appliesTo: (variant) => variant.name === 'Posting, long channel name',
+      },
+      'posting-gap': {
+        css: '[data-section="ytpost"] { margin-bottom: 0 !important; }',
+        expect: /^ *FAIL posting: the next section starts/m,
+        appliesTo: (variant) => variant.name === 'Posting, all signed in',
+      },
+      'posting-gutter': {
+        css: '[data-section="ytpost"] .tools-postlist { margin-right: -14px !important; }',
+        expect: /^ *FAIL posting: the gutter is/m,
+        appliesTo: (variant) => variant.name === 'Posting, all signed in',
+      },
       'posting-height': {
-        css: '[data-account="ytpost-hc"] { height: 72px !important; }',
+        css: '[data-section="ytpost"] .tools-postlist { grid-auto-rows: auto !important; } [data-account="ytpost-hc"] { height: 72px !important; }',
         expect: /^ *FAIL posting: rows differ in height/m,
         appliesTo: (variant) => variant.name === 'Posting, all signed in',
       },

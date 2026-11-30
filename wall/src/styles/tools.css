@@ -239,7 +239,33 @@
   padding-top: 4px;
 }
 .tools-post {
-  margin-top: 8px;
+  margin: 14px 0;
+}
+/* One height for all three slots: the grid stretches each to the tallest, so a wrapped long title never makes the others differ. */
+.tools-postlist {
+  display: grid;
+  grid-auto-rows: 1fr;
+}
+.tools-postrow {
+  min-height: 46px;
+  box-sizing: border-box;
+}
+.tools-postcol {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+.tools-postcol .tools-line.tools-title {
+  flex: none;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.tools-postrow .tools-btn {
+  flex: none;
 }
 .tools-block.tools-post > .tools-k.sm {
   margin-bottom: 2px;
