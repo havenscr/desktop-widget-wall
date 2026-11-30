@@ -176,16 +176,11 @@ function measureWatchTags() {
       break;
     }
   }
-  const cv = document.createElement('canvas').getContext('2d');
-  for (const t of card.querySelectorAll('.w-list .w-tags .tag:not(.cnt)')) {
+  // A pill is never cut: it shows whole at its natural width or gives way to fewer pills, the count or none.
+  for (const t of card.querySelectorAll('.w-list .w-tags .tag')) {
     const q = t.getBoundingClientRect();
     if (q.width === 0) continue;
-    if (t.scrollWidth > t.clientWidth + 1) {
-      const cs = getComputedStyle(t);
-      cv.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
-      const need = cv.measureText(t.textContent.slice(0, 6) + '\u2026').width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 2;
-      if (q.width < need - 0.5) { fails.push('the tag "' + t.textContent + '" is cut to ' + r0(q.width) + ' px, under 6 characters (' + r0(need) + ' px)'); break; }
-    }
+    if (t.scrollWidth > t.clientWidth + 1) { fails.push('the tag "' + t.textContent + '" is cut to ' + r0(q.width) + ' px (' + t.scrollWidth + ' px whole)'); break; }
   }
   const ends = [...card.querySelectorAll('.w-list .w-row:not(.editing) > .w-mini:last-child')].map((b) => b.getBoundingClientRect().right);
   if (ends.length > 1 && Math.max(...ends) - Math.min(...ends) > 0.5) fails.push('the action buttons do not end at the same place in every row');
@@ -328,6 +323,7 @@ function measureWatchModes() {
       const q = t.getBoundingClientRect();
       if (!q.width) continue;
       pills++;
+      for (const tg of t.querySelectorAll('.tag')) if (tg.getBoundingClientRect().width && tg.scrollWidth > tg.clientWidth + 1) { fails.push('the tag "' + tg.textContent + '" is cut to ' + r0(tg.getBoundingClientRect().width) + ' px (' + tg.scrollWidth + ' px whole)'); break; }
       const play = t.closest('.w-play');
       const th = play.querySelector('.w-thumb').getBoundingClientRect();
       if (q.left < th.left - 0.5 || q.right > th.right + 0.5 || q.top < th.top - 0.5 || q.bottom > th.bottom + 0.5) { fails.push('a tag pill leaves the picture'); break; }
@@ -338,13 +334,13 @@ function measureWatchModes() {
   if (mode === 'large') {
     const cols = new Set(rows.map((e) => Math.round(e.getBoundingClientRect().left)));
     if (cols.size !== 2) fails.push('the large view has ' + cols.size + ' columns of tiles (2)');
-    for (const e of rows) { const q = e.getBoundingClientRect(); if (Math.abs(q.width - 229) > 2.5) { fails.push('a tile is ' + r0(q.width) + ' px wide (229)'); break; } }
+    for (const e of rows) { const q = e.getBoundingClientRect(); if (Math.abs(q.width - PICS.large[0]) > 2.5) { fails.push('a tile is ' + r0(q.width) + ' px wide (' + PICS.large[0] + ')'); break; } }
   }
   for (const e of card.querySelectorAll('*')) {
     // The playing badge (w-on) is the older 13 px caps badge.
     if (!e.classList.contains('w-on') && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
   }
-  return { card: true, grown, mode, rows: rows.length, pics: pics.length, imgs, tiles, pills, fails };
+  return { card: true, grown, mode, sizes: { ROWS, PICS }, rows: rows.length, pics: pics.length, imgs, tiles, pills, fails };
 }
 
 const REST = 'Watch list v2, rest';
@@ -444,7 +440,8 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch modes: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch modes: the 122 x 32 switch with three 40 px cells and the view shown pressed in teal, rows of one height (40 list, 64 small, 197 large), the header labels on one line, titles whole and the lines under them inside their boxes, tag pills over the picture corner clear of the title, pictures 96 x 54 or 229 x 129 whole inside the list sides and the card padding, a glyph tile where there is no picture, two 229 px tiles across, labels inside the card padding, text 16 px or more');
+        const { ROWS, PICS } = m.sizes;
+        emit(`  ok   watch modes: the 122 x 32 switch with three 40 px cells and the view shown pressed in teal, rows of one height (${ROWS.list} list, ${ROWS.small} small, ${ROWS.large} large), the header labels on one line, titles whole and the lines under them inside their boxes, tag pills whole and over the picture corner clear of the title, pictures ${PICS.small.join(' x ')} or ${PICS.large.join(' x ')} whole inside the list sides and the card padding, a glyph tile where there is no picture, two ${PICS.large[0]} px tiles across, labels inside the card padding, text 16 px or more`);
         return false;
       },
       watchTags: (variant, results, emit) => {
@@ -461,7 +458,7 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch tags: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch tags: the row menu with three items of 32 px or more, the tag field row 40 px inside the card padding, tag pills inside the row with the actions after them, every label as on a row with no tags, no pill cut below 6 characters, the actions ending in one place, no row over two pills, text 16 px or more');
+        emit('  ok   watch tags: the row menu with three items of 32 px or more, the tag field row 40 px inside the card padding, tag pills inside the row with the actions after them, every label as on a row with no tags, no pill cut, the actions ending in one place, no row over two pills, text 16 px or more');
         return false;
       },
     },
@@ -478,7 +475,7 @@ export default {
       'watchtags-pills-push-actions': { css: '.w-tags { display: flex !important; right: -60px !important; }', expect: /^ *FAIL watch tags: the tag pills run past the label button/m, appliesTo: (v) => v.name === TAGS_ROWS },
       'watchtags-long-label-squeezed': { css: '.w-tags { position: static !important; display: flex !important; transform: none !important; }', expect: /^ *FAIL watch tags: the label ".*" is \d+ line/m, appliesTo: isLong },
       'watchtags-long-actions-pushed': { css: '.w-tags { display: flex !important; position: static !important; transform: none !important; flex: none !important; } .w-tags .tag, .w-tags .cnt { display: inline-block !important; max-width: none !important; } .w-row .w-label { flex: none !important; width: 100px !important; }', expect: /^ *FAIL watch tags: the tag pills run past the label button/m, appliesTo: (v) => v.name === TAGS_LONG_ON },
-      'watchtags-pill-cut-short': { css: '.w-tags .tag { max-width: 40px !important; } .w-tags .cnt { display: none !important; }', expect: /^ *FAIL watch tags: the tag ".*" is cut to [\d.]+ px, under 6 characters/m, appliesTo: isLong },
+      'watchtags-pill-cut-short': { css: '.w-tags .tag { max-width: 40px !important; } .w-tags .cnt { display: none !important; }', expect: /^ *FAIL watch tags: the tag ".*" is cut to [\d.]+ px/m, appliesTo: isLong },
       'watchtags-small-text': { css: '.tag { font-size: 12px !important; }', expect: /^ *FAIL watch tags: text under 16 px/m, appliesTo: (v) => v.name === TAGS_ROWS },
       'watchgrown-ribbon-over-field': { css: '.w-card.grown { z-index: 0 !important; } .u-work { z-index: 40 !important; pointer-events: auto !important; }', expect: /^ *FAIL watch grown: something outside the card paints over/m, appliesTo: (v) => v.name === GROWN },
       'watchgrown-label-through-field': { css: '.w-card.grown .w-paste, .w-card.grown .w-add { background: rgba(255, 255, 255, 0.06) !important; }', expect: /^ *FAIL watch grown: ".*" shows through/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
@@ -497,6 +494,7 @@ export default {
       'watchmodes-header-wrap': { css: '.w-card .u-card-head .u-k { white-space: normal !important; max-width: 50px !important; }', expect: /^ *FAIL watch modes: the header label ".*" is on \d+ lines/m, appliesTo: (v) => v.name === M_LIST },
       'watchmodes-title-cut': { css: '.w-list.m-small .w-text { flex: none !important; width: 40px !important; }', expect: /^ *FAIL watch modes: the title ".*" is cut/m, appliesTo: (v) => v.name === M_SMALL },
       'watchmodes-sub-overflow': { css: '.w-list.m-large .w-sub { max-width: 30px !important; text-overflow: clip !important; }', expect: /^ *FAIL watch modes: the line ".*" runs past its box/m, appliesTo: (v) => v.name === M_LARGE },
+      'watchmodes-pill-clamped': { css: '.w-list.m-large .w-tags .tag { max-width: 40px !important; }', expect: /^ *FAIL watch modes: the tag ".*" is cut to [\d.]+ px/m, appliesTo: (v) => v.name === M_LARGE_TAGS },
       'watchmodes-pill-on-title': { css: '.w-list.m-large .w-tags { top: 142px !important; }', expect: /^ *FAIL watch modes: a tag pill (leaves the picture|overlaps the title)/m, appliesTo: (v) => v.name === M_LARGE_TAGS },
       'watchtags-half-chip': { css: '.w-tagbox .w-tagon.cut { opacity: 1 !important; }', expect: /^ *FAIL watch tags: the tag pill ".*" is drawn partly cut/m, appliesTo: (v) => v.name === TAGS_MANY },
       'watchtags-field-wide': { css: '.w-tagbox { margin-right: -200px !important; }', expect: /^ *FAIL watch tags: the tag field runs outside the card padding/m, appliesTo: (v) => v.name === TAGS_FIELD },

@@ -3,8 +3,8 @@ import { act, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useHoverHold } from './useHoverHold';
 
-function Probe({ enabled = true, openMs = 0, closeMs = 1500 }: { enabled?: boolean; openMs?: number; closeMs?: number }) {
-  const h = useHoverHold(null, { openMs, closeMs, enabled });
+function Probe({ enabled = true, openMs = 0, closeMs = 1500, focusOpens = false }: { enabled?: boolean; openMs?: number; closeMs?: number; focusOpens?: boolean }) {
+  const h = useHoverHold(null, { openMs, closeMs, enabled, focusOpens });
   return (
     <div data-testid="z" data-on={h.active ? 'y' : 'n'} {...h.handlers}>
       <button type="button">b</button>
@@ -49,6 +49,25 @@ describe('useHoverHold', () => {
     fireEvent.pointerEnter(r.getByTestId('z'));
     await flush(2000);
     expect(on(r)).toBe('y');
+  });
+  it('with focusOpens, keyboard focus shows it at once even when openMs is long, and pointer hover still waits', async () => {
+    const r = render(<Probe openMs={750} focusOpens />);
+    fireEvent.pointerEnter(r.getByTestId('z'));
+    await flush(700);
+    expect(on(r)).toBe('n');
+    await flush(100);
+    expect(on(r)).toBe('y');
+    fireEvent.pointerLeave(r.getByTestId('z'));
+    await flush(2000);
+    expect(on(r)).toBe('n');
+    await act(async () => r.getByRole('button').focus());
+    expect(on(r)).toBe('y');
+  });
+  it('without focusOpens, keyboard focus does not show it', async () => {
+    const r = render(<Probe openMs={750} />);
+    await act(async () => r.getByRole('button').focus());
+    await flush(2000);
+    expect(on(r)).toBe('n');
   });
   it('waits openMs when asked to', async () => {
     const r = render(<Probe openMs={750} />);

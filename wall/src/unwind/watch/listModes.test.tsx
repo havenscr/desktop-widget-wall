@@ -1,3 +1,5 @@
+// @ts-ignore node's own file call; the stylesheet rules are read as text.
+import { readFileSync } from 'node:fs';
 import { act, fireEvent, getByRole, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
@@ -201,25 +203,37 @@ describe('the view switch by keyboard', () => {
     expect(document.querySelector('.w-new')!.textContent).toBe('');
   });
 
-  it('Enter and Space on a cell choose its view (a button click is what both keys send)', async () => {
+  it('Enter and Space on a cell choose its view: the key events are left to the button, which a browser turns into the click', async () => {
     render(<WatchCard />);
     await act(async () => document.querySelector<HTMLButtonElement>('.w-new')!.focus());
     await flush();
+    // jsdom does not turn a key into a click as a browser does; the keys must reach the button unhandled (not default-prevented), then the click they make is sent.
+    const press = (el: HTMLElement, key: string) => {
+      const down = fireEvent.keyDown(el, { key });
+      const up = fireEvent.keyUp(el, { key });
+      expect(down && up).toBe(true);
+      fireEvent.click(el);
+    };
     const small = cell('Small pictures');
     await act(async () => small.focus());
     expect(document.activeElement).toBe(small);
-    // A browser sends a click for Enter on a button, and for Space on key up.
-    fireEvent.keyDown(small, { key: 'Enter' });
-    fireEvent.click(small);
+    press(small, 'Enter');
     expect(small.getAttribute('aria-pressed')).toBe('true');
     expect(document.querySelector('.w-list.m-small')).not.toBeNull();
     const large = cell('Large pictures');
-    fireEvent.keyDown(large, { key: ' ' });
-    fireEvent.keyUp(large, { key: ' ' });
-    fireEvent.click(large);
+    await act(async () => large.focus());
+    press(large, ' ');
     expect(large.getAttribute('aria-pressed')).toBe('true');
     expect(document.querySelector('.w-list.m-large')).not.toBeNull();
-    expect(Object.keys(ROW_H)).toEqual(['list', 'small', 'large']);
+  });
+
+  it('the row heights in ROW_H are the heights the stylesheet gives each view', () => {
+    const sheet = (readFileSync('src/styles/ownlists.css', 'utf8') as string).replace(/\r\n/g, '\n');
+    const block = (sel: string) => sheet.slice(sheet.indexOf(`\n${sel} {`)).split('}')[0]!;
+    expect(block('.w-list.m-small .w-play')).toContain(`height: ${ROW_H.small}px`);
+    expect(block('.w-list.m-large .w-row')).toContain(`height: ${ROW_H.large}px`);
+    expect(block('.w-list.m-large .w-play')).toContain(`height: ${ROW_H.large}px`);
+    expect(ROW_H.list).toBe(40);
   });
 
   it('puts focus in the card, not on the page, when the switch goes away with focus on a cell', async () => {

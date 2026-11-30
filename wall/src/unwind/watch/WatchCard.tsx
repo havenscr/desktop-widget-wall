@@ -578,7 +578,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
                     disabled={inCall && !here}
                     title={inCall && !here ? 'Video waits until the call ends' : here ? `${item.label} is playing. Show it.` : count === 0 ? 'Empty: click to add videos' : `Play ${item.label} (your playlist)`}
                     aria-pressed={here}
-                  aria-label={item.label}
+                    aria-label={item.label}
                     onClick={() => {
                       other();
                       if (here) setFollow(true);

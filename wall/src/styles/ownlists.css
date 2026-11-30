@@ -1281,6 +1281,10 @@ button.ws-play[aria-disabled='true'] {
   gap: 4px;
   pointer-events: auto;
 }
+/* A row's pills take their natural width: JS gives way two, one, #N, none by what fits, so no tag is ever cut. */
+.w-tags .tag {
+  max-width: none;
+}
 .w-tags[data-mode='none'] {
   display: none;
 }
@@ -1433,9 +1437,9 @@ button.ws-play[aria-disabled='true'] {
 .w-card .u-card-head .w-modes {
   margin-left: 0;
 }
-/* The header's labels never wrap; grown, the New playlist button is the plus alone (32 x 32) and the switch follows it. */
-.w-card .u-card-head .u-k,
-.w-card .u-card-head .u-xs {
+/* The Watch card's header labels never wrap while it is grown (the rest header is untouched); grown, the New playlist button is the plus alone (32 x 32) and the switch follows it. */
+.w-card:is(.grown, .closing) .u-card-head .u-k,
+.w-card:is(.grown, .closing) .u-card-head .u-xs {
   white-space: nowrap;
   flex: none;
 }
