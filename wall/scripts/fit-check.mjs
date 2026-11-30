@@ -820,7 +820,7 @@ if (flag('self-test')) {
     const names = validationVariants.filter((v) => brk.appliesTo?.(v)).map((v) => v.name);
     let mine = false;
     for (const text of stdout.split('\n')) {
-      if (/^\S.*\):$/.test(text)) mine = names.some((n) => text.startsWith(n));
+      if (/^\S.*\):$/.test(text)) mine = names.some((n) => text.startsWith(`${n} (`));
       else if (mine && /^ *KNOWN FAILURE /.test(text)) return true;
     }
     return false;
