@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { IconBrandTwitch, IconBrandYoutube, IconBroadcast, IconCheck, IconPencil, IconPlaylist, IconPlaylistAdd, IconPlus, IconSearch, IconX } from '@tabler/icons-react';
+import { IconBrandTwitch, IconBrandYoutube, IconBroadcast, IconCheck, IconArrowsMaximize, IconPencil, IconPlaylist, IconPlaylistAdd, IconPlus, IconSearch, IconX } from '@tabler/icons-react';
 import { useSkyKeepClear } from '../../horizon/sky';
 import { CLICKABLE } from '../../ribbon/DayLip';
 import { overlayOwnsPointer } from '../../ribbon/DrawerScrim';
@@ -30,6 +30,7 @@ import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, groupItems, s
 import { useListView } from './listViewStore';
 import { ModeSwitch } from './ModeSwitch';
 import { RowLead, RowText, viewFor } from './ListRows';
+import { WatchLibrary } from './WatchLibrary';
 
 export { PASTE_ERROR_MS };
 /** How long the offer of a second choice (the playlist a pasted video link also names) stays under the field. */
@@ -56,7 +57,7 @@ export function KindIcon({ kind, size = 22 }: { kind: WatchKind; size?: number }
   }
 }
 
-function NameField({ item }: { item: SavedItem }) {
+export function NameField({ item }: { item: SavedItem }) {
   const [text, setText] = useState(item.label);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -96,7 +97,7 @@ function NameField({ item }: { item: SavedItem }) {
 }
 
 /** The row of "Edit link": the item's address in a field; Enter saves it, Escape keeps the old one, a refused link shows its reason under the row. */
-function LinkField({ item, onDone }: { item: SavedItem; onDone: (key: string) => void }) {
+export function LinkField({ item, onDone }: { item: SavedItem; onDone: (key: string) => void }) {
   const [text, setText] = useState(linkText(item));
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
@@ -248,8 +249,27 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
   // The playlist a pasted video link also names, offered once (`known`: the video was in the list already); kept here, never saved.
   const [offer, setOffer] = useState<{ ref: WatchRef; known: boolean } | null>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
+  // The Library (the wide view) and the button that opened it: Escape and its close button give the focus back there.
+  const [libOpen, setLibOpen] = useState(false);
+  const openLib = useRef<HTMLButtonElement>(null);
+  const backToOpen = useRef(false);
+  const closeLibrary = () => {
+    setLibOpen(false);
+    backToOpen.current = true;
+    // The card may have shrunk meanwhile: focus in the field grows it again, and the button takes the focus when it is back.
+    if (openLib.current) {
+      openLib.current.focus();
+      backToOpen.current = false;
+    } else fieldRef.current?.focus();
+  };
+  useEffect(() => {
+    if (backToOpen.current && openLib.current) {
+      backToOpen.current = false;
+      openLib.current.focus();
+    }
+  });
   // The card is in use while its field has text, a name is being typed, the new playlist form or a question or a menu is open: it never rests then.
-  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || rowMenu !== null || linking !== null || tagging !== null || searching;
+  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || rowMenu !== null || linking !== null || tagging !== null || searching || libOpen;
   useEffect(() => {
     useWatchRest.setState({ cardHeld: held });
     // A field that went away with the focus in it sends no blur: the card's focus hold is let go when it was the last thing holding it.
@@ -545,6 +565,11 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
         </span>
         {newButton}
         {expanded ? <ModeSwitch mode={view.mode} onMode={view.setMode} onHold={(held) => (switchHeld.current = held)} /> : null}
+        {expanded ? (
+          <button ref={openLib} type="button" className="w-openlib" aria-label="Open the library" aria-haspopup="dialog" aria-expanded={libOpen} {...tip('Open the library: the whole list on a wide panel')} onClick={() => setLibOpen(true)}>
+            <IconArrowsMaximize size={18} aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
       {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} grown={expanded} group={view.group} onGroup={view.setGroup} /> : null}
       <ul className={`w-list${list.more ? ' more' : ''}${mode === 'list' ? '' : ` m-${mode}`}`} ref={list.ref} onScroll={list.check}>
@@ -703,6 +728,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
       {field}
       {errLine}
       {offerLine}
+      {libOpen ? <WatchLibrary onClose={closeLibrary} /> : null}
       {rowMenu && rowMenuItem && host ? (
         <RowMenu
           item={rowMenuItem}
@@ -734,7 +760,7 @@ const TAG_GAP = 8;
  * between the end of the label's text and the row's buttons, measured, never guessed. The whole list is in the tip
  * and, for the count pill, in its aria-label.
  */
-function TagPills({ tags, label, mode }: { tags: readonly string[] | undefined; label: string; mode: string }) {
+export function TagPills({ tags, label, mode }: { tags: readonly string[] | undefined; label: string; mode: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const list = tags ?? [];
   const key = list.join('\u0000');

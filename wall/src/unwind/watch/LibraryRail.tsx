@@ -1,0 +1,59 @@
+import { FitTitle } from '../../ui/FitTitle';
+import { tip } from '../../ui/HoverTip';
+import type { RailCounts, RailPick } from './libraryModel';
+import { ownPick } from './libraryModel';
+
+interface Row {
+  pick: RailPick;
+  name: string;
+  count: number;
+  hint: string;
+}
+
+/** The rail's groups in order: the three plain ones (no label), then TYPE, TAGS and PLAYLISTS, each only while it has something in it. */
+export function railGroups(counts: RailCounts): { label: string | null; rows: Row[] }[] {
+  const type: Row[] = [
+    { pick: 'live', name: 'Live', count: counts.live, hint: 'Live streams' },
+    { pick: 'video', name: 'Videos', count: counts.video, hint: 'Single videos' },
+    { pick: 'playlist', name: 'Playlists', count: counts.playlist, hint: 'Playlists, yours and YouTube\'s' },
+  ];
+  if (counts.twitch > 0) type.push({ pick: 'twitch', name: 'Twitch', count: counts.twitch, hint: 'Twitch channels' });
+  const groups: { label: string | null; rows: Row[] }[] = [
+    {
+      label: null,
+      rows: [
+        { pick: 'all', name: 'All', count: counts.all, hint: 'Everything saved' },
+        { pick: 'recent', name: 'Recently played', count: counts.recent, hint: 'What has played from the list' },
+        { pick: 'never', name: 'Never played', count: counts.never, hint: 'What has not played from the list yet' },
+      ],
+    },
+    { label: 'TYPE', rows: type },
+    { label: 'TAGS', rows: counts.tags.map((t) => ({ pick: t.chip, name: `#${t.name}`, count: t.count, hint: `Items tagged #${t.name}` })) },
+    { label: 'PLAYLISTS', rows: counts.lists.map((l) => ({ pick: ownPick(l.id), name: l.name, count: l.count, hint: `The videos in ${l.name}` })) },
+  ];
+  return groups.filter((g) => g.rows.length > 0);
+}
+
+/**
+ * The library's rail (220 px): the parts of the saved list to look at, each with its count. One is pressed at a time;
+ * a long name steps its text down to fit its row (never cut), and the whole rail scrolls when it is taller than the panel.
+ */
+export function LibraryRail({ counts, pick, onPick }: { counts: RailCounts; pick: RailPick; onPick: (p: RailPick) => void }) {
+  return (
+    <nav className="lib-rail" aria-label="Parts of the library">
+      {railGroups(counts).map((g) => (
+        <div key={g.label ?? 'plain'} role="group" aria-label={g.label ?? 'Library'}>
+          {g.label ? <div className="lib-rlab">{g.label}</div> : null}
+          {g.rows.map((r) => (
+            <button key={r.pick} type="button" className={`lib-r${r.pick === pick ? ' on' : ''}`} data-rail={r.pick} aria-pressed={r.pick === pick} aria-label={`${r.name}, ${r.count}`} {...tip(r.hint)} onClick={() => onPick(r.pick)}>
+              <FitTitle top={18} boxH={40} lh={1.1} className="lib-rname">
+                {r.name}
+              </FitTitle>
+              <span className="lib-rn">{r.count}</span>
+            </button>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+}

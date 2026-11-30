@@ -1,0 +1,316 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { IconPencil, IconPlaylistAdd, IconSearch, IconX } from '@tabler/icons-react';
+import { tip } from '../../ui/HoverTip';
+import { useSignalStore } from '../../signals/store';
+import { AddMenu } from './AddToPlaylist';
+import { LibraryRail } from './LibraryRail';
+import { ALL_PICK, libraryItems, pickedList, pickExists, playlistLine, playlistVideos, railCounts, type RailPick } from './libraryModel';
+import { countLine } from './listView';
+import { RowLead, RowText } from './ListRows';
+import { useListView, type ListMode } from './listViewStore';
+import { kindName, refKey } from './links';
+import { openInBrowser } from './openInBrowser';
+import { countText, DeleteAsk, savedVideo } from './OwnParts';
+import { playOwn, setFollow, useOwnView } from './ownPlay';
+import { useOwnLists } from './ownLists';
+import type { SavedItem } from './saved';
+import { RowMenu } from './RowMenu';
+import { SortChip } from './SortChip';
+import { TagField } from './TagField';
+import { ModeSwitch } from './ModeSwitch';
+import { KindIcon, LinkField, NameField, TagPills } from './WatchCard';
+import { useWatchStore } from './store';
+
+/** The panel's size and place on the 2560 x 720 wall: 1220 x 630 at (1319, 20); its body holds three 296 px columns, or four 222 px tiles. */
+export const LIB_BOX = { left: 1319, top: 20, width: 1220, height: 630 } as const;
+/** Rows in a column of the list and the small views (13 of 40 px, 8 of 64 px); one fewer 40 px row while a playlist's title stands above the body. */
+export const LIB_ROWS: Record<ListMode, number> = { list: 13, small: 8, large: 0 };
+
+/** The first and last item the body shows in the column flow (1 based), for the foot line. */
+export function visibleRange(scrollLeft: number, rows: number, total: number): { first: number; last: number } {
+  const col = Math.round(scrollLeft / 320);
+  return { first: col * rows + 1, last: Math.min(total, (col + 3) * rows) };
+}
+
+/**
+ * The Library, the wide view of the Watch list: a panel over the right of the wall with a rail (what to look at), a filter
+ * field, the sort and view switch the card shares, and the saved items in three columns (list, small) or four tiles across
+ * (large). A playlist picked in the rail shows its title, its count and total length, and its videos. Every row keeps the card's
+ * actions: play, rename, tags and link (the right-click menu), add to a playlist and remove.
+ */
+export function WatchLibrary({ onClose }: { onClose: () => void }) {
+  const saved = useWatchStore((s) => s.saved);
+  const playing = useWatchStore((s) => s.playing);
+  const editing = useWatchStore((s) => s.editing);
+  const lists = useOwnLists((s) => s.lists);
+  const inCall = useSignalStore((s) => s.call !== null);
+  const own = useOwnView();
+  const view = useListView();
+  const mode = view.mode;
+  const [text, setText] = useState('');
+  const [chosen, setPick] = useState<RailPick>(ALL_PICK);
+  const [tagging, setTagging] = useState<string | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
+  const [rowMenu, setRowMenu] = useState<{ key: string; anchor: HTMLElement; byKeyboard: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [panel, setPanel] = useState<HTMLElement | null>(null);
+  const [from, setFrom] = useState(0);
+  const field = useRef<HTMLInputElement>(null);
+  const body = useRef<HTMLUListElement>(null);
+  const counts = useMemo(() => railCounts(saved, lists), [saved, lists]);
+  const pick = pickExists(counts, chosen) ? chosen : ALL_PICK;
+  const listId = pickedList(pick);
+  const pickedName = listId ? saved.find((i) => i.kind === 'own' && i.id === listId)?.label ?? '' : '';
+  const shown = useMemo(
+    () => (listId ? playlistVideos(saved, lists, listId, text) : libraryItems(saved, pick, text, view.sort)),
+    [saved, lists, pick, listId, text, view.sort],
+  );
+  const narrowed = pick !== ALL_PICK || text.trim() !== '';
+  const playingKey = playing ? refKey(playing) : null;
+
+  useEffect(() => {
+    field.current?.focus();
+  }, []);
+  useEffect(() => {
+    // A new view of the library starts at its first column and its top.
+    if (body.current) {
+      body.current.scrollLeft = 0;
+      body.current.scrollTop = 0;
+    }
+    setFrom(0);
+  }, [pick, text, view.sort, mode]);
+
+  const rows = listId && mode === 'list' ? LIB_ROWS.list - 1 : LIB_ROWS[mode];
+  const paged = mode !== 'large' && shown.length > rows * 3;
+  const range = visibleRange(from, rows, shown.length);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    // A field or menu that used Escape already marked it; what is left closes the panel.
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault();
+      onClose();
+    }
+  };
+  const showError = (line: string) => {
+    setError(line);
+    setTimeout(() => setError(null), 6000);
+  };
+  const tagDone = (next: string) => {
+    setTagging(null);
+    setTimeout(() => document.querySelector<HTMLElement>(`.lib-grid li[data-key="${next}"] .w-play`)?.focus(), 0);
+  };
+  const openRowMenu = (e: { currentTarget: HTMLElement; preventDefault: () => void }, key: string, byKeyboard: boolean) => {
+    e.preventDefault();
+    setMenu(null);
+    setRowMenu({ key, anchor: e.currentTarget, byKeyboard });
+  };
+  const rowMenuItem = rowMenu ? saved.find((i) => refKey(i) === rowMenu.key) : undefined;
+  const menuItem = menu ? saved.find((i) => refKey(i) === menu.key) : undefined;
+  const st = useWatchStore.getState();
+
+  const renderRow = (item: SavedItem, inside: string | null) => {
+    const key = refKey(item);
+    if (!inside && editing === key)
+      return (
+        <li key={key}>
+          <NameField item={item} />
+        </li>
+      );
+    if (!inside && tagging === key)
+      return (
+        <li key={key} data-key={key}>
+          <TagField item={item} icon={<KindIcon kind={item.kind} />} onDone={tagDone} />
+        </li>
+      );
+    if (!inside && linking === key)
+      return (
+        <li key={key} data-key={key}>
+          <LinkField item={item} onDone={(next) => (setLinking(null), setTimeout(() => document.querySelector<HTMLElement>(`.lib-grid li[data-key="${next}"] .w-play`)?.focus(), 0))} />
+        </li>
+      );
+    if (item.kind === 'own') {
+      const count = lists[item.id]?.items.length ?? 0;
+      const here = own !== null && own.listId === item.id;
+      if (asking === key)
+        return (
+          <li key={key}>
+            <div className="w-row">
+              <DeleteAsk name={item.label} count={count} onDelete={() => (setAsking(null), useOwnLists.getState().deleteList(item.id))} onKeep={() => setAsking(null)} />
+            </div>
+          </li>
+        );
+      return (
+        <li key={key} data-key={key} className="w-item">
+          <div className={`w-row own-row${here ? ' on' : ''}`} onContextMenu={(e) => openRowMenu(e, key, false)} onKeyDown={(e) => ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') && openRowMenu(e, key, true)}>
+            <button
+              type="button"
+              className="w-play"
+              disabled={inCall && !here}
+              title={inCall && !here ? 'Video waits until the call ends' : here ? `${item.label} is playing. Show it.` : count === 0 ? 'Empty: click to add videos' : `Play ${item.label} (your playlist)`}
+              aria-pressed={here}
+              aria-label={item.label}
+              onClick={() => {
+                if (here) setFollow(true);
+                else if (count === 0) useOwnLists.getState().setOpen(item.id);
+                else playOwn(item.id);
+              }}
+            >
+              <RowLead item={item} mode={mode} glyph={<KindIcon kind="own" />} tipProps={tip(kindName('own'))} />
+              <RowText item={item} mode={mode} sub={countText(count)}>
+                {item.label}
+              </RowText>
+              <TagPills tags={item.tags} label={item.label} mode={mode} />
+            </button>
+            <button type="button" className="w-mini" title={`Edit ${item.label}`} aria-label={`Edit ${item.label}`} onClick={() => useOwnLists.getState().setOpen(item.id)}>
+              <IconPencil size={18} aria-hidden="true" />
+            </button>
+            <button type="button" className="w-mini" title={`Delete ${item.label}`} aria-label={`Delete ${item.label}`} onClick={() => setAsking(key)}>
+              <IconX size={18} aria-hidden="true" />
+            </button>
+          </div>
+        </li>
+      );
+    }
+    const on = inside ? own !== null && own.listId === inside && own.videoId === item.id : playingKey === key;
+    return (
+      <li key={key} data-key={key} className="w-item">
+        <div className={`w-row${on ? ' on' : ''}`} onContextMenu={inside ? undefined : (e) => openRowMenu(e, key, false)} onKeyDown={inside ? undefined : (e) => ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') && openRowMenu(e, key, true)}>
+          <button
+            type="button"
+            className="w-play"
+            disabled={inCall && !on}
+            title={inCall && !on ? 'Video waits until the call ends' : on ? `${item.label} is on` : `Play ${item.label} (${kindName(item.kind).toLowerCase()})`}
+            aria-pressed={on}
+            aria-label={item.label}
+            onClick={() => (on ? undefined : inside ? playOwn(inside, item.id) : st.play(item))}
+          >
+            <RowLead item={item} mode={mode} glyph={<KindIcon kind={item.kind} />} tipProps={tip(kindName(item.kind))} />
+            <RowText item={item} mode={mode}>
+              {item.label}
+            </RowText>
+            {inside ? null : <TagPills tags={item.tags} label={item.label} mode={mode} />}
+            {on ? <span className="w-on">On</span> : null}
+          </button>
+          {inside ? null : (
+            <>
+              {item.kind === 'video' ? (
+                <button
+                  type="button"
+                  className="w-mini w-addrow"
+                  aria-label={`Add ${item.label} to a playlist`}
+                  aria-haspopup="menu"
+                  aria-expanded={menu?.key === key}
+                  title="Add to a playlist"
+                  onClick={(e) => {
+                    const anchor = e.currentTarget;
+                    setMenu(menu?.key === key ? null : { key, anchor });
+                  }}
+                >
+                  <IconPlaylistAdd size={18} aria-hidden="true" />
+                </button>
+              ) : null}
+              <button type="button" className="w-mini" title={`Rename ${item.label}`} aria-label={`Rename ${item.label}`} onClick={() => st.setEditing(key)}>
+                <IconPencil size={18} aria-hidden="true" />
+              </button>
+              <button type="button" className="w-mini" title={`Remove ${item.label} from the list`} aria-label={`Remove ${item.label}`} onClick={() => st.remove(key)}>
+                <IconX size={18} aria-hidden="true" />
+              </button>
+            </>
+          )}
+        </div>
+      </li>
+    );
+  };
+
+  const cls = `w-list lib-grid m-${mode}${listId ? ' with-title' : ''}`;
+  const style = mode === 'large' ? undefined : { gridTemplateRows: `repeat(${rows}, ${mode === 'list' ? 40 : 64}px)` };
+  const root = (typeof document !== 'undefined' && document.querySelector('.stage')) || document.body;
+  return createPortal(
+    <div ref={setPanel} className="lib" role="dialog" aria-label="Library" onKeyDown={onKeyDown}>
+      <div className="lib-title">LIBRARY</div>
+      <form className="lib-field" role="search" onSubmit={(e) => e.preventDefault()}>
+        <IconSearch size={20} stroke={1.8} aria-hidden="true" className="lib-fieldicon" />
+        <input
+          ref={field}
+          className="lib-filter"
+          value={text}
+          placeholder="Filter your saved videos"
+          aria-label="Filter your saved videos"
+          {...tip('Type words to narrow the list by name, tag or kind')}
+          spellCheck={false}
+          autoComplete="off"
+          maxLength={200}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </form>
+      <div className="lib-sort">
+        <SortChip value={view.sort} onPick={view.setSort} />
+      </div>
+      <div className="lib-mode">
+        <ModeSwitch mode={mode} onMode={view.setMode} />
+      </div>
+      <span className="lib-count">{countLine(shown.length, saved.length, narrowed)}</span>
+      <button type="button" className="lib-close" aria-label="Close the library" {...tip('Close the library (Escape)')} onClick={onClose}>
+        <IconX size={22} aria-hidden="true" />
+      </button>
+      <LibraryRail counts={counts} pick={pick} onPick={setPick} />
+      {listId ? (
+        <div className="lib-phead">
+          <div className="lib-ptitle">{pickedName.toUpperCase()}</div>
+          <div className="lib-psub">{playlistLine(lists[listId]?.items ?? [])}</div>
+        </div>
+      ) : null}
+      {shown.length === 0 ? (
+        <p className="lib-none" role="status">
+          {text.trim() ? 'Nothing in the library matches those words.' : listId ? 'No videos in this playlist yet.' : 'Nothing saved under this part.'}
+        </p>
+      ) : (
+        <ul
+          ref={body}
+          className={cls}
+          style={style}
+          onScroll={(e) => mode !== 'large' && setFrom(e.currentTarget.scrollLeft)}
+          onWheel={(e) => {
+            // A wheel only turns up and down; the column flow scrolls sideways with it.
+            const el = body.current;
+            if (!el || mode === 'large' || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+            el.scrollLeft += e.deltaY;
+          }}
+        >
+          {shown.map((item) => renderRow(item, listId))}
+        </ul>
+      )}
+      {paged ? (
+        <span className="lib-foot" aria-live="polite">
+          {range.first === 1 ? `Showing ${range.last} of ${shown.length}` : `Showing ${range.first} to ${range.last} of ${shown.length}`}
+        </span>
+      ) : null}
+      {error ? (
+        <div className="w-err lib-err" role="alert">
+          {error}
+        </div>
+      ) : null}
+      {rowMenu && rowMenuItem && panel ? (
+        <RowMenu
+          item={rowMenuItem}
+          anchor={rowMenu.anchor}
+          host={panel}
+          byKeyboard={rowMenu.byKeyboard}
+          onEdit={() => setLinking(rowMenu.key)}
+          onTag={() => setTagging(rowMenu.key)}
+          onOpen={() => void openInBrowser(rowMenuItem).then((ok) => (ok ? undefined : showError('Could not open the browser.')))}
+          onClose={(restore) => {
+            const anchor = rowMenu.anchor;
+            setRowMenu(null);
+            if (restore) anchor.querySelector<HTMLElement>('.w-play')?.focus();
+          }}
+        />
+      ) : null}
+      {menu && menuItem && panel ? <AddMenu video={savedVideo(menuItem)} anchor={menu.anchor} host={panel} onClose={() => setMenu(null)} /> : null}
+    </div>,
+    root,
+  );
+}

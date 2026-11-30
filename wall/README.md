@@ -2595,6 +2595,8 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   controls shown unless `?wctl=rest` (they fade after 200 ms); `?wplace=work|home|meet` goes
   to that place once the video starts. The gallery and the fit check have Watch states.
 
+- **Library** (`unwind/watch/WatchLibrary.tsx`, `LibraryRail.tsx`, `libraryModel.ts`): the grown card's expand button (in the header, after the view switch) opens a 1220 x 630 panel at wall (1319, 20) that covers the card. Header: LIBRARY, a filter field (500 x 44), the sort and the view switch the card shares (`listViewStore`), the count and a 44 x 44 close button. The 220 px rail picks All, Recently played (has a `lastPlayedAt`), Never played, a type, a tag or one of your own playlists, each with its count. The body is three 296 px columns of rows in column flow (list 13 rows of 40, small 8 rows of 64; a wheel scrolls sideways and a foot line says "Showing 39 of 62") or four 222 px tiles (large, scrolls down). A playlist picked in the rail shows its title, "14 videos, 13 h 4 min in all" and its videos (play only). Rows keep the card's actions: play, rename, tags and link (right-click menu), add to a playlist, remove. Escape and the close button hand focus back to the open button (the card grows again if it had shrunk). The rail pick is the panel's own and is not kept. Fit area `watch-list-v2` has the library variants and rules.
+
 ### Under the clock (Listen and Watch)
 
 Two rows sit under the Listen and Watch toggles on both tabs (`unwind/UnderClock.tsx`, in the left wing from the
