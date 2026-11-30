@@ -308,6 +308,27 @@ describe('Tag as...', () => {
       expect(box.scrollLeft).toBe(0);
     });
 
+    it('a vertical wheel over the box scrolls it sideways and keeps the list still, and hands the wheel on at either end', async () => {
+      await open();
+      await tagField(0);
+      const box = document.querySelector<HTMLElement>('.w-tagbox')!;
+      Object.defineProperty(box, 'clientWidth', { configurable: true, value: 100 });
+      Object.defineProperty(box, 'scrollWidth', { configurable: true, value: 300 });
+      box.scrollLeft = 0;
+      const down = new WheelEvent('wheel', { deltaY: 60, bubbles: true, cancelable: true });
+      box.dispatchEvent(down);
+      expect(box.scrollLeft).toBe(60);
+      expect(down.defaultPrevented).toBe(true);
+      box.scrollLeft = 0;
+      const up = new WheelEvent('wheel', { deltaY: -60, bubbles: true, cancelable: true });
+      box.dispatchEvent(up);
+      expect(up.defaultPrevented).toBe(false);
+      box.scrollLeft = 200;
+      const pastEnd = new WheelEvent('wheel', { deltaY: 60, bubbles: true, cancelable: true });
+      box.dispatchEvent(pastEnd);
+      expect(pastEnd.defaultPrevented).toBe(false);
+    });
+
     it('the cut look drops nothing from the tree: opacity and no pointer, never visibility or display', () => {
       const css = readFileSync('src/styles/ownlists.css', 'utf8');
       const rule = css.match(/\.w-tagbox \.w-tagon\.cut \{([^}]*)\}/)![1]!;
