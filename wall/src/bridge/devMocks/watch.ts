@@ -33,6 +33,8 @@ import { knob } from './long';
  *                             a video and a live stream that still carry their kind's default label
  *   ?wmode=list|small|large  the grown card's saved view (default list)
  *   ?wchip=all|live|video|playlist|twitch  the filter chip the list was left on (default all); the grown card shows it as a pill with an x
+ *   ?wcover=1                the list holds own playlists of 12, 5, 4, 3, 1 and 0 videos and two YouTube playlists (add `youtube=in` so the
+ *                             YouTube ones read their first page and show a mosaic); drawn pictures, no request leaves the page
  *   ?wgroup=none|type|tag|playlist  the grown card's saved grouping (default none); playlist also saves the owner's two playlists and nine of their videos
  *   ?wmeta=title|long|none|other   what the mock player reports of the playing video (through the
  *                             frame's own `takeVideoInfo`): an invented title and channel; a long
@@ -148,6 +150,35 @@ function ytOwn(kind: string): { saved: { kind: string; id: string; label: string
   });
   return { saved: ids.map((id, i) => ({ kind: 'own', id, label: YT_NAMES[i]! })), store: JSON.stringify({ v: 1, lists }) };
 }
+
+/** `?wcover=1`: own playlists of 12, 5, 4, 3, 1 and 0 videos and two YouTube playlists (they read their videos only with `youtube=in`), so the covers show a mosaic, a single picture and the plain tile. */
+const COVER_LISTS = [
+  ['covertwelve1', 'Friday wind down', 12],
+  ['coverfive001', 'Slow mornings', 5],
+  ['coverfour001', 'Rooftop four', 4],
+  ['coverthree01', 'Late night three', 3],
+  ['coverone0001', 'One for the road', 1],
+  ['coverzero001', 'Empty shelf', 0],
+] as const;
+function coverStore(): string {
+  const lists: Record<string, unknown> = {};
+  COVER_LISTS.forEach(([id, , n], k) => {
+    const items = Array.from({ length: n }, (_, i) => {
+      const [vid, title, channel, seconds] = OWN_VIDEOS[(i + k * 3) % OWN_VIDEOS.length]!;
+      return { id: vid, title, channel, seconds };
+    });
+    lists[id] = { items, shuffle: false, repeat: false };
+  });
+  return JSON.stringify({ v: 1, lists });
+}
+const COVER_SAVED = [
+  // The YouTube playlists sit among the first rows: their pages are read only for rows that have been on screen.
+  { kind: 'own', id: COVER_LISTS[0][0], label: COVER_LISTS[0][1] },
+  { kind: 'playlist', id: 'PLmocklist000', label: 'Weekend cooking' },
+  { kind: 'own', id: COVER_LISTS[1][0], label: COVER_LISTS[1][1] },
+  { kind: 'playlist', id: 'PLmocklist001', label: 'Late set' },
+  ...COVER_LISTS.slice(2).map(([id, label]) => ({ kind: 'own', id, label })),
+];
 
 const LONG_OWN = 'sundaycook01';
 const LONG_OWN_NAME = 'Sunday slow cooking and baking sessions';
@@ -361,19 +392,22 @@ export function registerWatchMocks(): void {
   framePoster.render = knob('wposter') === 'bright' ? brightPoster : poster;
   const list = knob('wlist') ?? 'three';
   const ownState = knob('wown');
-  if (ownState || knob('wmode') || knob('wgroup')) ownThumb.url = drawnThumb;
+  if (ownState || knob('wmode') || knob('wgroup') || knob('wcover')) ownThumb.url = drawnThumb;
   try {
     const ytOwnKnob = knob('ytown');
     const yt = ytOwnKnob ? ytOwn(ytOwnKnob) : null;
     // `?wgroup=playlist` also gives the owner two playlists and saves their videos, so the Playlist grouping has groups.
     const playGroups = knob('wgroup') === 'playlist' && !ownState && !ytOwnKnob;
-    if (ownState) localStorage.setItem(OWN_KEY, ownStore(ownState === 'edit'));
+    const covers = knob('wcover') !== null;
+    if (covers) localStorage.setItem(OWN_KEY, coverStore());
+    else if (ownState) localStorage.setItem(OWN_KEY, ownStore(ownState === 'edit'));
     else if (playGroups) localStorage.setItem(OWN_KEY, groupStore());
     else if (yt) localStorage.setItem(OWN_KEY, yt.store);
     else localStorage.removeItem(OWN_KEY);
     const longTags = knob('wtags') === 'long';
     const tagged = (items: readonly object[]) => (longTags ? items.map((i) => ({ ...i, tags: ['weekend slow cooking show', 'evening wind down mixes'] })) : items);
-    if (ownState) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(OWN_SAVED)));
+    if (covers) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(COVER_SAVED)));
+    else if (ownState) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(OWN_SAVED)));
     else if (yt) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...yt.saved, ...THREE])));
     else if (playGroups) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...OWN_SAVED.slice(0, 2), { kind: 'own', id: LONG_OWN, label: LONG_OWN_NAME }, ...OWN_SAVED.slice(2, 3), ...OWN_VIDEOS.slice(0, 9).map(([id, label, , seconds]) => ({ kind: 'video', id, label, seconds })), ...many().slice(0, 14)])));
     else if (list === 'none') localStorage.removeItem(SAVED_KEY);
