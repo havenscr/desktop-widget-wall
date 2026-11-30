@@ -11,15 +11,18 @@ import { knob } from './long';
  *   ?ytpost=signing        a sign-in is running for Havens Consulting (until Cancel)
  *   ?ytpost=again          Havens Consulting is signed out and needs a new sign-in
  *   ?ytpost=long           all three signed in, Personal with a long channel name
+ *   ?ytpost=long100        the same with a 100-character name (gallery only)
  *   ?ytpost=nosetup        the posting client is not set
  */
 const TITLES: Record<PostSlot, string> = { ae: 'Sample Studio', hc: 'Sample Advisory', personal: 'Sample Workshop' };
 export const LONG_TITLE = 'Sample Community Data Workshop Hub';
+/** The YouTube maximum (100 characters) in wide capitals: it wraps to three lines and the drawer body scrolls, so only the gallery shows it. */
+export const LONG_TITLE_100 = 'SAMPLE COMMUNITY DATA WORKSHOP FOR EVERYDAY REPORTING AND DASHBOARD TIP FROM THE WIDE MAKERS CLUB HQ';
 const SLOT_LIST: PostSlot[] = ['ae', 'hc', 'personal'];
 
 export function registerYtPostMocks(): void {
   const mode = knob('ytpost') ?? 'out';
-  const signedIn = new Set<PostSlot>(mode === 'one' ? ['ae'] : mode === 'all' || mode === 'long' ? SLOT_LIST : mode === 'again' ? ['ae'] : []);
+  const signedIn = new Set<PostSlot>(mode === 'one' ? ['ae'] : mode === 'all' || mode === 'long' || mode === 'long100' ? SLOT_LIST : mode === 'again' ? ['ae'] : []);
   const again = new Set<PostSlot>(mode === 'again' ? ['hc'] : []);
   let signing: PostSlot | null = mode === 'signing' ? 'hc' : null;
   let release: (() => void) | null = null;
@@ -29,7 +32,7 @@ export function registerYtPostMocks(): void {
     accounts: SLOT_LIST.map((slot): PostAccount => ({
       slot,
       signedIn: signedIn.has(slot),
-      channelTitle: signedIn.has(slot) ? (mode === 'long' && slot === 'personal' ? LONG_TITLE : TITLES[slot]) : null,
+      channelTitle: signedIn.has(slot) ? (mode === 'long' && slot === 'personal' ? LONG_TITLE : mode === 'long100' && slot === 'personal' ? LONG_TITLE_100 : TITLES[slot]) : null,
       reason: signing === slot ? 'signing in' : again.has(slot) ? 'sign in again' : null,
     })),
   });

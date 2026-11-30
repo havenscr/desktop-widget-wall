@@ -43,6 +43,7 @@ export default {
       gs('all three signed in', 'all', 'Sample Workshop'),
       gs('a sign-in running', 'signing', 'In your browser'),
       gs('a long channel name', 'long', 'Sample Community Data Workshop Hub'),
+      gs('a 100 character channel name', 'long100', 'SAMPLE COMMUNITY DATA WORKSHOP'),
       gs('a slot needs sign in again', 'again', 'Sign in again'),
       gs('setup missing', 'nosetup', 'Posting needs its own Google client'),
     ],
@@ -73,8 +74,9 @@ export default {
         if (m.flat > 0.5) { emit(`  FAIL posting: rows differ in height (${m.heights.join(', ')})`); bad = true; }
         if (m.outside > 0) { emit(`  FAIL posting: ${m.outside} part(s) outside the drawer`); bad = true; }
         if (m.rowLeft < 16 || m.gutterRight < 16) { emit(`  FAIL posting: the gutter is ${Math.min(m.rowLeft, m.gutterRight)} px from the drawer edge (16 at least)`); bad = true; }
+        if (m.gapAbove < 13.5) { emit(`  FAIL posting: the group starts ${m.gapAbove} px below the section above (14 at least)`); bad = true; }
         if (m.gapBelow < 13.5) { emit(`  FAIL posting: the next section starts ${m.gapBelow} px below the group (14 at least)`); bad = true; }
-        if (!bad) emit(`  ok   posting: ${m.rows} rows of ${m.heights[0]} px, all text 16 px or more, nothing wraps or is cut, inside the drawer, 16 px gutter (right ${m.gutterRight} px), ${m.gapBelow} px above the next section`);
+        if (!bad) emit(`  ok   posting: ${m.rows} rows of ${m.heights[0]} px, all text 16 px or more, nothing wraps or is cut, inside the drawer, 16 px gutter (right ${m.gutterRight} px), ${m.gapAbove} px below the section above, ${m.gapBelow} px above the next`);
         return bad;
       },
     },
@@ -102,6 +104,11 @@ export default {
       'posting-gap': {
         css: '[data-section="ytpost"] { margin-bottom: 0 !important; }',
         expect: /^ *FAIL posting: the next section starts/m,
+        appliesTo: (variant) => variant.name === 'Posting, all signed in',
+      },
+      'posting-gap-above': {
+        css: '[data-section="ytpost"] { margin-top: 0 !important; }',
+        expect: /^ *FAIL posting: the group starts/m,
         appliesTo: (variant) => variant.name === 'Posting, all signed in',
       },
       'posting-gutter': {

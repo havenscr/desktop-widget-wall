@@ -49,7 +49,14 @@ export function useYtPost(opened: number) {
   const waitingRef = useRef<PostSlot | null>(null);
   waitingRef.current = waiting;
   const seq = useRef(0);
+  const clearAfter = useRef(false);
   // Only the newest read lands: an older answer arriving late is dropped.
+  // The wait ends when the newest read lands, never on an older one.
+  const settle = () => {
+    if (!clearAfter.current) return;
+    clearAfter.current = false;
+    setWaiting(null);
+  };
   const read = useCallback((): Promise<void> => {
     const mine = ++seq.current;
     return ytpost.accounts().then(
@@ -57,9 +64,12 @@ export function useYtPost(opened: number) {
         if (!mounted.current || mine !== seq.current) return;
         setStatus(s);
         setFailed(false);
+        settle();
       },
       () => {
-        if (mounted.current && mine === seq.current) setFailed(true);
+        if (!mounted.current || mine !== seq.current) return;
+        setFailed(true);
+        settle();
       },
     );
   }, []);
@@ -89,7 +99,10 @@ export function useYtPost(opened: number) {
     setNotice(null);
     setWaiting(slot);
     // The row keeps its waiting look until the fresh read lands, so a stale row never shows between the two.
-    const done = () => read().finally(() => mounted.current && setWaiting(null));
+    const done = () => {
+      clearAfter.current = true;
+      return read();
+    };
     ytpost.signIn(slot).then(done, (e) => {
       if (mounted.current) setNotice(postNotice(e instanceof Error ? e.message : String(e)));
       return done();

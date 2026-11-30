@@ -101,7 +101,7 @@ it('a refused sign-in says so in one line', async () => {
 it('the accounts JSON the page reads carries no token, secret or id field', async () => {
   const dev = await import('../bridge/devMocks/ytpost');
   mocks.clear();
-  for (const mode of ['out', 'one', 'all', 'long', 'signing', 'again', 'nosetup']) {
+  for (const mode of ['out', 'one', 'all', 'long', 'long100', 'signing', 'again', 'nosetup']) {
     window.history.replaceState(null, '', `/?ytpost=${mode}`);
     dev.registerYtPostMocks();
     const json = JSON.stringify(await (mocks.get('wall2_ytpost_accounts') as () => unknown)());
@@ -113,13 +113,72 @@ it('the accounts JSON the page reads carries no token, secret or id field', asyn
 
 const GENERIC = 'The sign-in did not finish';
 
-it('every sign-in word Rust sends maps to a sentence of its own, or to nothing when the row already says it', () => {
+/** Every fixed word Rust can send: the lowercase `const X: &str = "word";` lines of the status-word block in wall2_youtube.rs (above AUTH_URL) and of post_auth.rs (above its test module). */
+const rustWords = async (): Promise<string[]> => {
+  const mod = 'node:fs';
+  const fs = (await import(/* @vite-ignore */ mod)) as { readFileSync: (u: URL, enc: string) => string };
+  const read = (rel: string) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const youtubeRs = read('../../../src-tauri/src/wall2_youtube.rs');
+  const block = youtubeRs.slice(0, youtubeRs.indexOf('const AUTH_URL'));
+  const postAuthRs = read('../../../src-tauri/src/wall2_youtube/post_auth.rs');
+  const code = postAuthRs.slice(0, postAuthRs.indexOf('#[cfg(test)]'));
+  return [block, code].flatMap((text) => [...text.matchAll(/^\s*(?:pub(?:\([a-z]+\))? )?const [A-Z_]+: &str = "([a-z][a-z -]*)";/gm)].map((m) => m[1]));
+};
+
+it('every sign-in word Rust sends maps to a sentence of its own, or to nothing when the row already says it', async () => {
   const said = ['sign out first', 'denied', 'timed-out', 'busy', 'down', 'duplicate', 'no channel'];
+  const silent = ['cancelled', 'not set up', 'setup broken', 'setup unreadable'];
+  const generic = ['failed'];
+  // Words that only describe a slot's state and are never thrown by a sign-in.
+  const stateOnly = ['sign in again', 'signing in', 'invalid', 'setup missing'];
+  const known = [...said, ...silent, ...generic, ...stateOnly];
+  const sent = await rustWords();
+  expect(sent.length).toBeGreaterThan(10);
+  // A new Rust word fails here until it is sorted into one of the lists above.
+  for (const w of sent) expect(known, `Rust word "${w}" has no entry`).toContain(w);
+  for (const w of known) expect(sent, `"${w}" is no longer a Rust word`).toContain(w);
   const lines = said.map((w) => postNotice(w));
   for (const l of lines) expect(l && l !== GENERIC).toBe(true);
   expect(new Set(lines).size).toBe(said.length);
-  for (const w of ['cancelled', 'not set up', 'setup broken', 'setup unreadable']) expect(postNotice(w)).toBeNull();
+  for (const w of silent) expect(postNotice(w)).toBeNull();
   expect(postNotice('failed')).toBe(GENERIC);
+});
+
+it('two reads that resolve out of order: the wait ends only when the newest lands', async () => {
+  await show(outs());
+  const fresh = status([acct('ae'), acct('hc', { signedIn: true, channelTitle: 'Sample Advisory' }), acct('personal')]);
+  const pending: Array<(s: PostAccounts) => void> = [];
+  let finish: () => void = () => undefined;
+  mocks.set('wall2_ytpost_sign_in', () => new Promise<null>((done) => { finish = () => done(null); }));
+  fireEvent.click(row('hc').querySelector('button')!);
+  await flush();
+  mocks.set('wall2_ytpost_accounts', () => new Promise<PostAccounts>((res) => { pending.push(res); }));
+  await act(async () => {
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(pending).toHaveLength(2);
+  // The older read answers last: it must not apply, and the first answer (the newest) ends the wait.
+  await act(async () => {
+    pending[0](outs());
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(row('hc').textContent).toContain('In your browser');
+  await act(async () => {
+    pending[1](fresh);
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(row('hc').textContent).toContain('Sample Advisory');
+  expect(row('hc').querySelector('button')?.textContent).toBe('Sign out');
+  await act(async () => {
+    pending[0](outs());
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(row('hc').textContent).toContain('Sample Advisory');
 });
 
 it('a duplicate channel and a login with no channel are told apart', async () => {
