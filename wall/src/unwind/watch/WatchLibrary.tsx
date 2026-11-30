@@ -25,7 +25,7 @@ import { useWatchStore } from './store';
 
 /** The panel's size and place on the 2560 x 720 wall: 1220 x 630 at (1319, 20); its body holds three 296 px columns, or four 222 px tiles. */
 const WHEEL_STEP_PX = 80;
-const WHEEL_GAP_MS = 150;
+const WHEEL_QUIET_MS = 200;
 
 export const LIB_BOX = { left: 1319, top: 20, width: 1220, height: 630 } as const;
 /** Rows in a column of the list and the small views (13 of 40 px, 8 of 64 px); one fewer 40 px row while a playlist's title stands above the body. */
@@ -82,7 +82,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const [from, setFrom] = useState(0);
   const field = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLUListElement>(null);
-  const wheelAcc = useRef({ sum: 0, at: 0, stepAt: -1e9 });
+  const wheelAcc = useRef({ sum: 0, at: -1e9, locked: false, dir: 0 });
   // The page behind is dimmed and inert, a press on the scrim closes the panel, and window Escape listeners step aside (see DrawerScrim).
   useBehindDrawer(panelRef, onClose, 'opener');
   const counts = useMemo(() => railCounts(saved, lists), [saved, lists]);
@@ -334,17 +334,23 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
             const el = body.current;
             if (e.defaultPrevented || !el || mode === 'large' || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
             // A trackpad or inertial swipe sends dozens of small events: they add up, and one step needs about 80 px; a line or page event is a full step.
-            // After a step the next one waits 150 ms, so a swipe moves one column, not to the end.
+            // After a step the rest of that gesture is ignored: the next step needs 200 ms of quiet or a turn the other way, so a long fling moves one column.
             const w = wheelAcc.current;
             const now = Date.now();
-            if (now - w.at > 300 || Math.sign(w.sum) !== Math.sign(e.deltaY)) w.sum = 0;
+            const quiet = now - w.at > WHEEL_QUIET_MS;
+            const flip = w.sum !== 0 && Math.sign(w.sum) !== Math.sign(e.deltaY);
+            if (quiet || flip || (w.locked && Math.sign(e.deltaY) !== w.dir)) {
+              w.sum = 0;
+              w.locked = false;
+            }
             w.at = now;
+            if (w.locked) return;
             w.sum += e.deltaMode === 0 ? e.deltaY : Math.sign(e.deltaY) * WHEEL_STEP_PX;
             if (Math.abs(w.sum) < WHEEL_STEP_PX) return;
             const dir = Math.sign(w.sum);
             w.sum = 0;
-            if (now - w.stepAt < WHEEL_GAP_MS) return;
-            w.stepAt = now;
+            w.locked = true;
+            w.dir = dir;
             const last = Math.max(0, Math.ceil(shown.length / rows) - 3);
             const col = Math.min(last, Math.max(0, Math.round(el.scrollLeft / COLUMN_STEP) + dir));
             if (typeof el.scrollTo === 'function') el.scrollTo({ left: col * COLUMN_STEP });

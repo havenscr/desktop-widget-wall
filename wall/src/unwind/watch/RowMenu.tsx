@@ -64,7 +64,7 @@ export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRe
         </button>
       ) : null}
       {onRemove ? (
-        <button type="button" role="menuitem" {...tip(`Take this ${kindName(item.kind).toLowerCase()} out of the list`)} onClick={choose(onRemove, false)}>
+        <button type="button" role="menuitem" {...tip(item.kind === 'own' ? 'Delete this playlist made on the wall' : `Take this ${kindName(item.kind).toLowerCase()} out of the list`)} onClick={choose(onRemove, false)}>
           <IconX size={20} aria-hidden="true" />
           <span>{item.kind === 'own' ? 'Delete this playlist' : 'Remove from the list'}</span>
         </button>

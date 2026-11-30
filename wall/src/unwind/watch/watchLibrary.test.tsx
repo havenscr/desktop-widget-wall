@@ -323,16 +323,16 @@ describe('the wheel', () => {
     const { grid, at } = await wheelOn();
     fireEvent.wheel(grid, { deltaY: 100 });
     expect(at()).toBe(COLUMN_STEP);
-    t += 200;
+    t += 250;
     fireEvent.wheel(grid, { deltaY: 1, deltaMode: 1 });
     expect(at()).toBe(2 * COLUMN_STEP);
-    t += 200;
+    t += 250;
     fireEvent.wheel(grid, { deltaY: 100 });
-    t += 200;
+    t += 250;
     fireEvent.wheel(grid, { deltaY: 100 });
     // 60 items in columns of 13 make five columns, so the flow ends two steps in.
     expect(at()).toBe(2 * COLUMN_STEP);
-    t += 200;
+    t += 250;
     fireEvent.wheel(grid, { deltaY: -100 });
     expect(at()).toBe(COLUMN_STEP);
     vi.restoreAllMocks();
@@ -347,6 +347,21 @@ describe('the wheel', () => {
       t += 2;
     }
     expect(at()).toBeLessThanOrEqual(COLUMN_STEP);
+    vi.restoreAllMocks();
+  });
+
+  it('a long fling moves one column; a pause lets the next step through', async () => {
+    let t = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => t);
+    const { grid, at } = await wheelOn();
+    for (let i = 0; i < 60; i++) {
+      fireEvent.wheel(grid, { deltaY: 40 });
+      t += 16;
+    }
+    expect(at()).toBe(COLUMN_STEP);
+    t += 400;
+    fireEvent.wheel(grid, { deltaY: 100 });
+    expect(at()).toBe(2 * COLUMN_STEP);
     vi.restoreAllMocks();
   });
 
