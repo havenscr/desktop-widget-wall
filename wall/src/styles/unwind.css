@@ -2858,39 +2858,121 @@
   gap: 18px;
   min-width: 0;
 }
+/* The service pair (one header row, both tabs): two 34 px round icons in a pill; the pressed one is cyan. */
 .sp-switch {
   flex: none;
   display: inline-flex;
-  padding: 4px;
+  gap: 2px;
+  padding: 3px;
   border-radius: 999px;
   background: rgba(10, 7, 28, 0.66);
   border: 1px solid var(--line);
 }
 .sp-switch button {
-  height: 40px;
-  padding: 0 20px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font: 600 17px/1 var(--disp);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--dim);
-  white-space: nowrap;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--faint);
 }
 .sp-switch button.on {
   color: var(--cyan);
-  background: rgba(53, 230, 234, 0.14);
+  background: rgba(53, 230, 234, 0.18);
+}
+.sp-switch button.off {
+  opacity: 0.6;
 }
 .sp-switch button:not(.on):hover {
   color: var(--tx);
 }
-.sp-off {
-  font: 400 15px/1 var(--body);
-  letter-spacing: 0;
-  text-transform: none;
+/* The library's tabs and search icon are drawn into the top row here (HeaderSearch.tsx); the slot adds no box of its own. */
+.sp-hdr {
+  display: contents;
+}
+.sp-top:has(.hd-item) {
+  box-sizing: border-box;
+  height: 45px;
+  gap: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.sp-top .mu-lib {
+  flex: 1 1 auto;
+  align-self: stretch;
+  border-bottom: 0;
+}
+.sp-top .mu-places {
+  align-items: stretch;
+}
+.sp-top .mu-places button {
+  height: 44px;
+  padding: 0 8px;
+  gap: 6px;
+}
+.sp-top .sp-search.hd-item {
+  flex: 1 1 auto;
+  height: 38px;
+  border-radius: 12px;
+}
+.sp-sbtn {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 1px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--dim);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+.sp-sbtn:hover,
+.sp-sbtn:focus-visible {
+  color: var(--cyan);
+  border-color: rgba(53, 230, 234, 0.55);
+}
+.sp-sclose {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-right: -8px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--dim);
+}
+.sp-sclose:hover {
+  color: var(--tx);
+}
+.sp-sbtn:focus-visible,
+.sp-sclose:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+/* Nothing plays: the player is one 36 px line saying so and where play happens; it is the full row again once something plays. */
+.sp-player.thin {
+  height: 36px;
+  padding-top: 0;
+  gap: 10px;
   color: var(--faint);
+}
+.sp-player.thin .sp-pl-idle {
+  flex: none;
+  font: 400 16px/1 var(--body);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.sp-player.thin .sp-pl-idle b {
+  font-weight: 600;
+  color: var(--tx);
+}
+.sp-player.thin .sp-pl-where {
+  margin-left: auto;
+  min-width: 0;
+  font: 400 16px/1 var(--body);
+  color: var(--faint);
+  white-space: nowrap;
 }
 .sp-hint {
   min-width: 0;
@@ -2899,6 +2981,9 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.sp-top:has(.hd-item) .sp-hint {
+  display: none;
 }
 .sp-body {
   position: relative;
@@ -4922,13 +5007,6 @@ button.sp-qrow:hover {
   gap: 18px;
   min-width: 0;
   border-bottom: 1px solid var(--line);
-}
-.mu-lib-word {
-  flex: none;
-  font: 600 16px/1 var(--disp);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--faint);
 }
 .mu-places {
   display: flex;

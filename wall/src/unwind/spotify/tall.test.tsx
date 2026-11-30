@@ -1,5 +1,6 @@
 // @ts-ignore node's own file call; one test reads the model's source as text.
 import { readFileSync } from 'node:fs';
+import { searchField } from '../music/searchTestUtil';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
@@ -179,7 +180,7 @@ describe('opening and closing the tall view', () => {
     fireEvent.pointerLeave(card());
     await flush(TALL_CLOSE_MS);
     expect(isTall()).toBe(false);
-    await act(async () => screen.getByRole('searchbox').focus());
+    await act(async () => (await searchField()).focus());
     fireEvent.pointerEnter(card());
     await flush(TALL_OPEN_MS * 3);
     expect(isTall()).toBe(false);
@@ -187,7 +188,7 @@ describe('opening and closing the tall view', () => {
 
   it('keyboard focus landing on a control below the top row opens it; the search field and the switch do not', async () => {
     await setup();
-    await act(async () => screen.getByRole('searchbox').focus());
+    await act(async () => (await searchField()).focus());
     await act(async () => screen.getByRole('radio', { name: 'Spotify' }).focus());
     expect(isTall()).toBe(false);
     await act(async () => (document.querySelector('.sp-card button:not(.sp-top button)') as HTMLElement).focus());
@@ -424,7 +425,7 @@ describe('opening and closing the tall view', () => {
       await setup();
       await open();
       const c = card();
-      const field = screen.getByRole('searchbox');
+      const field = (await searchField());
       await act(async () => field.focus());
       fireEvent.pointerLeave(c);
       await flush(TALL_CLOSE_MS * 3);
@@ -495,14 +496,34 @@ describe('opening and closing the tall view', () => {
 });
 
 describe('inside the tall view', () => {
-  it('has the search field on top and the Library row under it, no Search tab, Up next at rest and tall alike', async () => {
+  it('has one header row: the service icons, the tabs with no Library word, and a search icon that opens the field over the tabs', async () => {
     await setup();
     const names = ['Playlists', 'Albums', 'Liked', 'Recent', 'Up next'];
-    expect([...document.querySelectorAll('.mu-places button')].map((b) => b.textContent)).toEqual(names);
-    expect(document.querySelector('.mu-lib-word')?.textContent).toBe('Library');
-    expect((screen.getByRole('searchbox') as HTMLInputElement).placeholder).toBe('Search songs, albums and playlists');
+    const top = document.querySelector('.sp-top') as HTMLElement;
+    expect([...top.querySelectorAll('.mu-places button')].map((b) => b.textContent)).toEqual(names);
+    expect(top.textContent).not.toContain('Library');
+    expect(top.querySelectorAll('.sp-switch button')).toHaveLength(2);
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    const icon = screen.getByRole('button', { name: 'Search Spotify' });
+    expect(top.contains(icon)).toBe(true);
+    // A tap opens the field over the tabs, in the same row; focus is in it.
+    const field = await searchField();
+    expect(top.contains(field)).toBe(true);
+    expect(top.querySelector('.mu-places')).toBeNull();
+    expect(field.placeholder).toBe('Search songs, albums and playlists');
+    expect(document.activeElement).toBe(field);
+    // Escape brings the tabs back and focus returns to the icon.
+    await act(async () => void fireEvent.keyDown(field, { key: 'Escape' }));
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect([...top.querySelectorAll('.mu-places button')].map((b) => b.textContent)).toEqual(names);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search Spotify' }));
+    // The close button does the same.
+    await searchField();
+    await act(async () => screen.getByRole('button', { name: 'Close search' }).click());
+    expect(top.querySelector('.mu-places')).not.toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search Spotify' }));
     await open();
-    expect([...document.querySelectorAll('.mu-places button')].map((b) => b.textContent)).toEqual(names);
+    expect([...document.querySelectorAll('.sp-top .mu-places button')].map((b) => b.textContent)).toEqual(names);
     expect(document.querySelector('.sp-bar')).toBeNull();
     await act(async () => (document.querySelectorAll('.mu-places button')[4] as HTMLButtonElement).click());
     await flush();
@@ -523,22 +544,23 @@ describe('inside the tall view', () => {
     expect(document.activeElement).toBe(tabs[0]);
   });
 
-  it('reaches the chip, the tabs, the search, the lists, the player and then the chooser in order', async () => {
+  it('reaches the switch, the tabs, the chip, the search icon, the lists, the player and then the chooser in order', async () => {
     await setup();
     await open();
     const order = (a: Element, b: Element) => expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const slider = screen.getByRole('slider');
     const tab = document.querySelector('.mu-places button[tabindex="0"]') as Element;
-    order(chip(), screen.getByRole('searchbox'));
-    order(screen.getByRole('searchbox'), tab);
-    order(tab, document.querySelector('.sp-tile') as Element);
+    const icon = screen.getByRole('button', { name: 'Search Spotify' });
+    order(document.querySelector('.sp-switch') as Element, tab);
+    order(tab, chip());
+    order(chip(), icon);
+    order(icon, document.querySelector('.sp-tile') as Element);
     order(document.querySelector('.sp-tile') as Element, document.querySelector('.sp-pl-btn') as Element);
     order(document.querySelector('.sp-pl-btn') as Element, slider);
     // The chooser opens right under the chip in the page order, so Tab goes from the chip into it.
     await act(async () => chip().click());
     await flush();
     order(chip(), document.querySelector('.sp-device') as Element);
-    order(document.querySelector('.sp-device') as Element, screen.getByRole('searchbox'));
   });
 
   it('shows two rows of covers: ten tiles at five a row, the rest scrolling', async () => {
@@ -575,7 +597,7 @@ describe('inside the tall view', () => {
   it('search shows the chips, then playlists and albums as cover rows (five in the tall view) and songs as rows; emptying the field returns to the library', async () => {
     await setup();
     await open();
-    const field = screen.getByRole('searchbox');
+    const field = (await searchField());
     await act(async () => fireEvent.change(field, { target: { value: 'hit' } }));
     await flush(SEARCH_WAIT_MS);
     expect(document.querySelectorAll('.sp-li')).toHaveLength(4);
@@ -586,8 +608,9 @@ describe('inside the tall view', () => {
     await act(async () => (document.querySelectorAll('.sp-li')[2] as HTMLButtonElement).click());
     await flush();
     expect(sent.find((s) => s[0] === 'wall2_spotify_play')?.[1]).toMatchObject({ request: { kind: 'track', id: id(3) } });
-    // Emptying the field brings the Library row back with Playlists lit.
+    // Emptying the field closes it and brings the tabs back with Playlists lit.
     await act(async () => fireEvent.change(field, { target: { value: '' } }));
+    expect(screen.queryByRole('searchbox')).toBeNull();
     expect(document.querySelectorAll('.mu-places button')[0].getAttribute('aria-selected')).toBe('true');
   });
 
@@ -595,13 +618,13 @@ describe('inside the tall view', () => {
     await setup();
     mocks.set('wall2_spotify_search', () => ({ tracks: [], albums: [], playlists: [] }));
     await open();
-    await act(async () => fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } }));
+    await act(async () => fireEvent.change((await searchField()), { target: { value: 'zzz' } }));
     await flush(SEARCH_WAIT_MS);
     expect(screen.getByText('Nothing found. Try other words.')).toBeTruthy();
     mocks.set('wall2_spotify_search', () => {
       throw new Error('down');
     });
-    await act(async () => fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzzz' } }));
+    await act(async () => fireEvent.change((await searchField()), { target: { value: 'zzzz' } }));
     await flush(SEARCH_WAIT_MS);
     expect(screen.getByText('Spotify is not answering right now.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
@@ -795,6 +818,8 @@ describe('the player row and seek', () => {
   it('with nothing playing it says so and the bar does nothing', async () => {
     await setup({ playing: false });
     await open();
+    // A Windows player could be driven, so the full row stays with its words (the thin line is for when nothing can be pressed).
+    expect(document.querySelector('.sp-player')?.classList.contains('thin')).toBe(false);
     expect(document.querySelector('.sp-pl-title b')?.textContent).toBe('Nothing playing');
     rect(slider());
     fireEvent.pointerDown(slider(), { clientX: 200, button: 0, pointerId: 1 });
@@ -854,6 +879,8 @@ describe('the player row and seek', () => {
     windows('Edge', 'msedge');
     await open();
     await flush(2000);
+    // Something plays: the player is the full row again, not the thin line.
+    expect(document.querySelector('.sp-player')?.classList.contains('thin')).toBe(false);
     for (const c of ['previous', 'play', 'next'] as const) expect((document.querySelector(`[data-control="${c}"]`) as HTMLButtonElement).getAttribute('aria-disabled')).toBe('false');
     await press('previous');
     await press('play');
@@ -866,11 +893,9 @@ describe('the player row and seek', () => {
     windows('Edge', 'msedge');
     await open();
     await flush(2000);
-    for (const c of ['previous', 'play', 'next'] as const) {
-      const b = document.querySelector(`[data-control="${c}"]`) as HTMLButtonElement;
-      expect(b.getAttribute('aria-disabled')).toBe('true');
-      await act(async () => b.click());
-    }
+    // The thin idle line has no buttons to press, so nothing can be sent.
+    expect(document.querySelector('.sp-player')?.classList.contains('thin')).toBe(true);
+    expect(document.querySelector('[data-control]')).toBeNull();
     expect(names().some((n) => n.startsWith('media_') || ['wall2_spotify_pause', 'wall2_spotify_resume', 'wall2_spotify_next', 'wall2_spotify_previous'].includes(n))).toBe(false);
   });
   it('only when Spotify reports no player and the Windows session is Spotify on this PC do the media keys serve', async () => {
@@ -1435,7 +1460,7 @@ describe('every first read shows loading words, and a re-read keeps what is on s
     await open();
     const h = held();
     mocks.set('wall2_spotify_search', () => h.promise);
-    await act(async () => fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'first' } }));
+    await act(async () => fireEvent.change((await searchField()), { target: { value: 'first' } }));
     await flush(SEARCH_WAIT_MS);
     expect(document.querySelector('[aria-busy="true"]')?.textContent).toBe('Searching Spotify.');
     await act(async () => h.resolve({ tracks: [item(1, 'track', 'Hit 1')], albums: [], playlists: [] }));
@@ -1443,7 +1468,7 @@ describe('every first read shows loading words, and a re-read keeps what is on s
     expect(screen.getByText('Hit 1')).toBeTruthy();
     const h2 = held();
     mocks.set('wall2_spotify_search', () => h2.promise);
-    await act(async () => fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'second' } }));
+    await act(async () => fireEvent.change((await searchField()), { target: { value: 'second' } }));
     await flush(SEARCH_WAIT_MS);
     expect(document.querySelector('[aria-busy="true"]')?.textContent).toBe('Searching Spotify.');
     expect(screen.queryByText('Hit 1')).toBeNull();
@@ -1550,7 +1575,7 @@ describe('arrow keys in the cover grid', () => {
   it('walks the cover row of a search, and the chip grids', async () => {
     await setup();
     await open();
-    await act(async () => fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'hit' } }));
+    await act(async () => fireEvent.change((await searchField()), { target: { value: 'hit' } }));
     await flush(SEARCH_WAIT_MS);
     const rows = [...document.querySelectorAll<HTMLElement>('.mu-row')];
     expect(rows).toHaveLength(2);
@@ -1586,7 +1611,7 @@ describe('search songs show their length', () => {
       playlists: [],
     }));
     await open();
-    await act(async () => fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'hit' } }));
+    await act(async () => fireEvent.change((await searchField()), { target: { value: 'hit' } }));
     await flush(SEARCH_WAIT_MS);
     const rows = [...document.querySelectorAll('.sp-li')];
     expect(rows).toHaveLength(2);
@@ -1613,7 +1638,7 @@ describe('closing by itself follows the keyboard focus too', () => {
   it('focus moving between parts of the view does not start it', async () => {
     await setup();
     await act(async () => inside().focus());
-    await act(async () => screen.getByRole('searchbox').focus());
+    await act(async () => (await searchField()).focus());
     await flush(TALL_CLOSE_MS * 2);
     expect(isTall()).toBe(true);
   });
@@ -1631,7 +1656,7 @@ describe('closing by itself follows the keyboard focus too', () => {
     await setup();
     await open();
     const c = card();
-    await act(async () => screen.getByRole('searchbox').focus());
+    await act(async () => (await searchField()).focus());
     // Closing and opening again rebuilds the field; nothing is focused afterwards.
     key('Escape');
     expect(isTall()).toBe(false);

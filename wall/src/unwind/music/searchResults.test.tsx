@@ -52,9 +52,10 @@ describe('SearchChips and LibraryRow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Library' }));
     expect(onLeave).toHaveBeenCalled();
   });
-  it('the library row starts with the word and has one lit tab', () => {
+  it('the library row has no Library word and one lit tab', () => {
     const { container } = render(<LibraryRow label="Lib" places={[{ id: 'a', label: 'A', icon: null }, { id: 'b', label: 'B', icon: null }]} value="b" onPick={vi.fn()} />);
-    expect(container.querySelector('.mu-lib-word')?.textContent).toBe('Library');
+    expect(container.textContent).not.toContain('Library');
+    expect(container.querySelector('.mu-lib-word')).toBeNull();
     expect(screen.getByRole('tab', { name: 'B' }).getAttribute('aria-selected')).toBe('true');
   });
 });

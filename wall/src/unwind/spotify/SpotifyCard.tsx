@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type UIEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type UIEvent } from 'react';
 import {
   IconArrowLeft,
   IconArrowsShuffle,
@@ -38,6 +38,7 @@ import { TrackRow, usePublicList, WhilePlays } from './SavedPlaylist';
 import { Tile } from './Tile';
 import { QueueView } from './TallViews';
 import { LibraryRow, type Place } from '../music/LibraryRow';
+import { CloseSearch, HeaderSlotProvider, InHeader, SearchIcon, escapeCloses, useHeaderSearch } from '../music/HeaderSearch';
 import { SearchChips, SearchResults, splitHits, type SearchChip } from '../music/SearchResults';
 import {
   isNowPlaying,
@@ -169,6 +170,10 @@ export function SpotifyCard() {
   useEffect(() => (card ? watchFullText(card) : undefined), [card]);
   useSkyKeepClear('listen-card', card);
   const [tall, setTall] = useState(false);
+  // The library on show puts its tabs and search icon into the top row here (see `HeaderSearch.tsx`).
+  const [tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null);
+  const [endSlot, setEndSlot] = useState<HTMLElement | null>(null);
+  const slots = useMemo(() => ({ tabs: tabsSlot, end: endSlot }), [tabsSlot, endSlot]);
   const [chooser, setChooser] = useState(false);
   const chip = useRef<HTMLButtonElement | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -387,12 +392,14 @@ export function SpotifyCard() {
         }}
       >
         <SourceSwitch source={source} onPick={setSource} />
+        <div className="sp-hdr" ref={setTabsSlot} />
         {source === 'spotify' && ready ? null : <span className="sp-hint">Which player the wall follows</span>}
         <div className="sp-hx">
           {source === 'spotify' && ready ? <PlayOn open={chooser} onOpen={setChooser} chipRef={chip} /> : null}
         </div>
+        <div className="sp-hdr" ref={setEndSlot} />
       </div>
-      {source === 'youtube' ? <YtMusicSide tall={tall} remote={<YouTubeSide />} /> : <SpotifyBrowse tall={tall} />}
+      <HeaderSlotProvider value={slots}>{source === 'youtube' ? <YtMusicSide tall={tall} remote={<YouTubeSide />} /> : <SpotifyBrowse tall={tall} />}</HeaderSlotProvider>
     </section>
   );
 }
@@ -413,16 +420,14 @@ function SourceSwitch({ source, onPick }: { source: ListenSource; onPick: (s: Li
     }
     onPick(which);
   };
+  const spotifyName = off ? 'Spotify, not set up' : 'Spotify';
   return (
     <div className="sp-switch" role="radiogroup" aria-label="Which player the wall follows">
-      <button type="button" role="radio" aria-checked={source === 'spotify'} className={source === 'spotify' ? 'on' : ''} {...tip(home('spotify') ? 'Back to Spotify home' : off ? 'Spotify is not set up on this wall' : 'Browse and play Spotify here')} onClick={() => pick('spotify')}>
+      <button type="button" role="radio" aria-checked={source === 'spotify'} aria-label={spotifyName} className={`${source === 'spotify' ? 'on' : ''}${off ? ' off' : ''}`} {...tip(home('spotify') ? 'Back to Spotify home' : off ? 'Spotify is not set up on this wall' : 'Spotify: browse and play it here')} onClick={() => pick('spotify')}>
         <IconBrandSpotify size={22} stroke={1.8} aria-hidden="true" />
-        Spotify
-        {off ? <span className="sp-off">not set up</span> : null}
       </button>
-      <button type="button" role="radio" aria-checked={source === 'youtube'} className={source === 'youtube' ? 'on' : ''} {...tip(home('youtube') ? 'Back to YouTube Music home' : 'Follow YouTube Music through Windows')} onClick={() => pick('youtube')}>
+      <button type="button" role="radio" aria-checked={source === 'youtube'} aria-label="YouTube Music" className={source === 'youtube' ? 'on' : ''} {...tip(home('youtube') ? 'Back to YouTube Music home' : 'YouTube Music: follow it through Windows')} onClick={() => pick('youtube')}>
         <IconBrandYoutube size={22} stroke={1.8} aria-hidden="true" />
-        YouTube Music
       </button>
     </div>
   );
@@ -649,19 +654,24 @@ function Browser({ tall }: { tall: boolean }) {
     setQuery('');
     setLists((all) => ({ ...all, search: EMPTY_LIST }));
   };
+  const search = useHeaderSearch(leaveSearch);
   const searchBox = (
-    <label className="sp-search">
+    <label className="hd-item sp-search">
       <IconSearch size={20} stroke={1.8} aria-hidden="true" />
       <input
+        ref={search.input}
         type="search"
         value={query}
         placeholder={SEARCH_PLACEHOLDER}
         aria-label="Search Spotify"
-        onChange={(e) => setQuery(e.target.value)}
+        // Emptying the field is clearing it: the tabs come back.
+        onChange={(e) => (e.target.value === '' ? search.close() : setQuery(e.target.value))}
         onKeyDown={(e) => {
           if (e.key === 'Enter') runSearch(query, true);
+          else escapeCloses(search.close)(e);
         }}
       />
+      <CloseSearch onClose={search.close} />
     </label>
   );
   const retry = hits.problem && spotifyRetryable(hits.problem) ? (
@@ -765,14 +775,13 @@ function Browser({ tall }: { tall: boolean }) {
   const songsView = open ? <SongsView item={open} tall={tall} backLabel={inSearch ? 'Search' : PLACES.find((t) => t.id === tab)?.label ?? 'Back'} onBack={() => setOpen(null)} onNote={setNote} onUpNext={tall ? () => { setOpen(null); setTab('queue'); } : undefined} /> : null;
   return (
     <div className="sp-body">
-      {searchBox}
+      <InHeader at="tabs">{search.open ? searchBox : songsView ? null : <LibraryRow label="Spotify library" places={PLACES} value={tab} onPick={setTab} />}</InHeader>
+      <InHeader at="end">{search.open ? null : <SearchIcon what="Spotify" search={search} />}</InHeader>
       {songsView ?? (
         <>
           {inSearch ? (
-            <SearchChips value={chip} counts={fresh ? { playlists: found.playlists.length, albums: found.albums.length, songs: found.songs.length } : null} kinds={['playlists', 'albums', 'songs']} icons={CHIP_ICONS} onPick={setChip} onLeave={leaveSearch} />
-          ) : (
-            <LibraryRow label="Spotify library" places={PLACES} value={tab} onPick={setTab} />
-          )}
+            <SearchChips value={chip} counts={fresh ? { playlists: found.playlists.length, albums: found.albums.length, songs: found.songs.length } : null} kinds={['playlists', 'albums', 'songs']} icons={CHIP_ICONS} onPick={setChip} onLeave={search.close} />
+          ) : null}
           {main}
         </>
       )}

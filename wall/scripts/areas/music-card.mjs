@@ -184,6 +184,41 @@ function measureTallMusic() {
   return { card: true, tall, dcard: !!cardEl.querySelector('[data-detail-card]'), fails, ytRegion: (cardEl.querySelector('[aria-label="Search results"]')?.getBoundingClientRect().width ?? 0) > 0 };
 }
 
+/**
+ * Runs in the page (it references nothing outside its own body). The one header row of the card (both tabs): the service pair, the
+ * tabs (or the open search field) and the search icon in one 45 px row with nothing over anything else; the content under it (the
+ * scroll area) and the player row; on YouTube Music's For you tab the eight mood chips whole in the mood shelf's heading.
+ */
+function measureOneBar() {
+  const cardEl = document.querySelector('.sp-card');
+  const top = cardEl?.querySelector('.sp-top');
+  if (!cardEl || !top) return { bar: false };
+  const st = document.createElement('style');
+  st.textContent = '.sp-card { transition: none !important; }';
+  document.head.appendChild(st);
+  const fails = [];
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  const card = cardEl.getBoundingClientRect();
+  const tr = top.getBoundingClientRect();
+  const parts = [...top.querySelectorAll('.sp-switch button, .mu-places, .sp-search, .sp-sbtn, .sp-dev')].map((e) => ({ n: String(e.className?.baseVal ?? e.className ?? e.tagName).split(' ')[0], r: e.getBoundingClientRect() })).filter((p) => p.r.width > 0 && p.r.height > 0);
+  const mids = parts.map((p) => (p.r.top + p.r.bottom) / 2);
+  const rows = new Set(mids.length && Math.max(...mids) - Math.min(...mids) > 4 ? [0, 1] : [0]);
+  const out = parts.filter((p) => p.r.top < tr.top - 0.5 || p.r.bottom > tr.bottom + 0.5 || p.r.right > tr.right + 0.5 || p.r.left < tr.left - 0.5);
+  if (rows.size > 1 || out.length || Math.abs(tr.height - 45) > 1.5) fails.push('one header row: the top row is ' + r1(tr.height) + ' px tall (45) with ' + rows.size + ' row(s) of controls' + (out.length ? ', ' + out[0].n + ' leaves it' : ''));
+  const ov = [];
+  parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => { if (hit(a.r, b.r) && !(a.n === 'sp-switch' && b.n === 'sp-switch')) ov.push(a.n + ' over ' + b.n); }));
+  if (ov.length) fails.push('nothing overlaps: ' + ov[0] + ' in the header row');
+  const scroller = cardEl.querySelector('.yt-scroll, .sp-scroll, .sp-main');
+  const content = scroller ? scroller.getBoundingClientRect().height : 0;
+  const player = cardEl.querySelector('.sp-player');
+  const thin = !!player?.classList.contains('thin');
+  const chips = [...cardEl.querySelectorAll('.yt-moodhead .yt-chip')].map((c) => ({ r: c.getBoundingClientRect(), w: c.scrollWidth, cw: c.clientWidth, t: c.textContent }));
+  const sc = scroller?.getBoundingClientRect();
+  const see = cardEl.querySelector('.yt-moodhead .yt-seeall')?.getBoundingClientRect();
+  return { bar: true, fails, card: { w: card.width, h: card.height }, tall: cardEl.getAttribute('data-tall') === 'true', content, thin, playerH: player ? player.getBoundingClientRect().height : 0, fieldOpen: !!top.querySelector('.sp-search'), tabs: !!top.querySelector('.mu-places'), chips: chips.map((c) => ({ top: c.r.top, h: c.r.height, left: c.r.left, right: c.r.right, cut: c.w > c.cw + 1, t: c.t })), seeLeft: see ? see.left : null, seeRight: see ? see.right : null, scrollRight: sc ? sc.right : null, scrollLeft: sc ? sc.left : null, wrap: !!cardEl.querySelector('.yt-chips') && getComputedStyle(cardEl.querySelector('.yt-chips')).flexWrap !== 'nowrap' };
+}
+
 const at = '2026-11-11T10:24:00-08:00';
 const night = '2026-11-11T22:30:00-08:00';
 const fitQuery = (extra, when = at) => `?hz=unwind&at=${when}&long=1&agents=3${extra}`;
@@ -191,6 +226,7 @@ const tallVariant = (name, extra, click) => ({ name: `Listen, the tall view, ${n
 const YT_SEARCH = 'Listen, the tall view, YouTube Music, search in groups';
 const TALL_OPEN = 'Listen, the tall view open on Playlists';
 const REST = 'Listen, the resting card with Play on';
+const ONEBAR = 'Listen, one bar, ';
 const REFUSED = '&youtube=in&ytlib=full&media=none&watch=mock&wtab=listen&ytplay=refused';
 const REFUSED_TALL = 'Listen, the tall view, YouTube autoplay refused';
 const REFUSED_REST = 'Listen, the resting card, YouTube autoplay refused';
@@ -199,10 +235,16 @@ export default {
   name: 'music-card',
   gallery: {
     states: [
+    state('one bar: YouTube Music, browsing', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&youtube=in&ytlib=full&ytplayed=12&wtab=listen', ['Played on the wall', 'See all', '!Library'], '.sp-switch button:nth-child(2) >> grow >> .mu-places button:nth-child(1)'),
+    state('one bar: YouTube Music, search open', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&youtube=in&ytlib=full', ['!Played on the wall'], '.sp-switch button:nth-child(2) >> grow >> .sp-sbtn'),
+    state('one bar: YouTube Music, playing', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&youtube=in&ytlib=full&ytplayed=12&watch=mock&wtab=listen&ytplay=on', ['Night Drive', 'See all'], '.sp-switch button:nth-child(2) >> grow >> .mu-places button:nth-child(1)'),
+    state('one bar: YouTube Music, a search answer', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&youtube=in&ytlib=full', ['Night'], '.sp-switch button:nth-child(2) >> grow >> .sp-sbtn >> type:.sp-search input=night >> focus:.yt-search input >> key:.yt-search input=Enter'),
+    state('one bar: Spotify, browsing', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&spotify=picture', ['!Library', 'Playlists'], 'grow'),
+    state('one bar: Spotify, search open', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&spotify=picture', ['!Library'], 'grow >> .sp-sbtn'),
     state('tall music: opens after the pointer rests on it (the timing is proven in tall.test.tsx)', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo', ['!Which player the wall follows', 'Road Trip 1', 'Up next'], 'hover:.sp-card >> is:.sp-card.tall'),
     state('tall music: open on Playlists', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo', ['!Which player the wall follows', 'Up next', 'Road Trip 8'], 'grow'),
     state('tall music: a playlist opened', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo', ['Lantern Song 9', 'Shuffle', '58 songs', 'Playlists'], 'grow >> .sp-tile'),
-    state('tall music: search in groups', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo', ['Songs', 'Albums', 'Playlists', 'Track 1', 'Album 1', 'Playlist 1'], 'grow >> type:.sp-search input=road'),
+    state('tall music: search in groups', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo', ['Songs', 'Albums', 'Playlists', 'Track 1', 'Album 1', 'Playlist 1'], 'grow >> .sp-sbtn >> type:.sp-search input=road'),
     state('tall music: Up next', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo', ['Playing now', 'Spotify sets the order. A click skips ahead to that song.', 'Lantern Song 2'], 'grow >> .mu-places button:nth-child(5)'),
     state('tall music: time bar dragged', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo', ['Lantern Song 1', '3:01', '!1:05'], 'grow >> drag:.sp-seek@2250,606'),
     state('tall music: Play on open', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo', ['Kitchen speaker', 'Phone', 'Computer, playing now', 'A phone or speaker shows here only while its Spotify is awake.'], 'grow >> .sp-dev'),
@@ -215,8 +257,8 @@ export default {
     state('tall music: long names, a playlist opened', 'hz=unwind&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&weather=ok&long=1&media=long&spotify=long', ['240 songs', 'Lantern Song 9, an extremely long name'], 'grow >> .sp-tile'),
     state('tall music pictures: open on Playlists', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&spotify=picture', ['Road Trip 10', '!Which player the wall follows'], 'grow'),
     state('tall music pictures: a playlist opened', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&spotify=picture', ['Lantern Song 9', 'Shuffle', 'Playlists'], 'grow >> .sp-tile'),
-    state('tall music pictures: search, chips and the All view', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&spotify=picture', ['Track 6', 'Album 3', 'Playlist 3', '3:00'], 'grow >> type:.sp-search input=night'),
-    state('music pictures: search at rest, the All view', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&spotify=picture', ['Playlist 3', 'See all'], 'type:.sp-search input=night'),
+    state('tall music pictures: search, chips and the All view', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&spotify=picture', ['Track 6', 'Album 3', 'Playlist 3', '3:00'], 'grow >> .sp-sbtn >> type:.sp-search input=night'),
+    state('music pictures: search at rest, the All view', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&spotify=picture', ['Playlist 3', 'See all'], '.sp-sbtn >> type:.sp-search input=night'),
     state('tall music pictures: Up next', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&spotify=picture', ['Playing now', 'Lantern Song 2'], 'grow >> .mu-places button:nth-child(5)'),
     state('tall music pictures: Play on open', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&spotify=picture', ['Kitchen speaker', 'Phone'], 'grow >> .sp-dev'),
     state('tall music: Spotify not answering', 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&spotify=down', 'Spotify is not answering right now.', 'grow'),
@@ -227,16 +269,25 @@ export default {
   },
   fit: {
     variants: askLayer([
+    ...[
+      ['YouTube Music, browsing, idle player', '&audio=demo&youtube=in&ytlib=full&ytplayed=12' + '&media=none&watch=mock&wtab=listen', '.sp-switch button:nth-child(2) >> grow >> .mu-places button:nth-child(1)', ],
+      ['YouTube Music, browsing, playing', '&audio=demo&youtube=in&ytlib=full&ytplayed=12' + '&watch=mock&wtab=listen&ytplay=on', '.sp-switch button:nth-child(2) >> grow >> .mu-places button:nth-child(1)', ],
+      ['YouTube Music, search open', '&audio=demo&youtube=in&ytlib=full&ytplayed=12' + '&media=none&watch=mock&wtab=listen', '.sp-switch button:nth-child(2) >> grow >> .sp-sbtn', ],
+      ['Spotify, browsing, idle player', '&audio=demo&spotify=picture&media=none&spotifyplay=none', 'grow', ],
+      ['Spotify, browsing, playing', '&audio=demo&spotify=picture', 'grow', ],
+      ['Spotify, search open', '&audio=demo&spotify=picture&media=none&spotifyplay=none', 'grow >> .sp-sbtn', ],
+    ].map(([n, extra, click]) => ({ name: ONEBAR + n, q: fitQuery(extra), checks: ['.sp-card'], click })),
+    { name: ONEBAR + 'YouTube Music, resting card, For you', q: fitQuery('&audio=demo&youtube=in&ytlib=full&ytplayed=12'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> .mu-places button:nth-child(1)', listen: true },
     { name: TALL_OPEN, q: fitQuery('&audio=demo'), checks: ['.sp-card'], click: 'grow' },
     tallVariant('heavy library', '&spotify=heavy', 'grow'),
     tallVariant('a playlist opened', '&audio=demo', 'grow >> .sp-tile'),
     tallVariant('the songs of a 2000 song playlist', '&spotify=heavy', 'grow >> .sp-tile'),
-    tallVariant('search in groups', '&audio=demo', 'grow >> type:.sp-search input=road'),
-    tallVariant('YouTube Music, search in groups', '&audio=demo&youtube=in', '.sp-switch button:nth-child(2) >> grow >> type:.sp-search input=road >> key:.yt-search input=Enter'),
-    tallVariant('YouTube Music, search, the Playlists chip', '&audio=demo&youtube=in', '.sp-switch button:nth-child(2) >> grow >> type:.sp-search input=road >> key:.yt-search input=Enter >> .mu-chip:nth-child(2)'),
+    tallVariant('search in groups', '&audio=demo', 'grow >> .sp-sbtn >> type:.sp-search input=road'),
+    tallVariant('YouTube Music, search in groups', '&audio=demo&youtube=in', '.sp-switch button:nth-child(2) >> grow >> .sp-sbtn >> type:.sp-search input=road >> key:.yt-search input=Enter'),
+    tallVariant('YouTube Music, search, the Playlists chip', '&audio=demo&youtube=in', '.sp-switch button:nth-child(2) >> grow >> .sp-sbtn >> type:.sp-search input=road >> key:.yt-search input=Enter >> .mu-chip:nth-child(2)'),
     { name: 'Listen, the resting card, YouTube Music', q: fitQuery('&audio=demo&youtube=in'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2)', listen: true },
-    { name: 'Listen, the resting card, YouTube Music, search', q: fitQuery('&audio=demo&youtube=in'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> type:.sp-search input=road >> key:.yt-search input=Enter', listen: true },
-    { name: 'Listen, the resting card, YouTube Music, search, the Playlists chip', q: fitQuery('&audio=demo&youtube=in'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> type:.sp-search input=road >> key:.yt-search input=Enter >> .mu-chip:nth-child(2)', listen: true },
+    { name: 'Listen, the resting card, YouTube Music, search', q: fitQuery('&audio=demo&youtube=in&layer=up'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> .sp-sbtn >> type:.sp-search input=road >> key:.yt-search input=Enter', listen: true },
+    { name: 'Listen, the resting card, YouTube Music, search, the Playlists chip', q: fitQuery('&audio=demo&youtube=in&layer=up'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> .sp-sbtn >> type:.sp-search input=road >> key:.yt-search input=Enter >> .mu-chip:nth-child(2)', listen: true },
     tallVariant('Up next', '&audio=demo', 'grow >> .mu-places button:nth-child(5)'),
     tallVariant('Play on open', '&audio=demo', 'grow >> .sp-dev'),
     tallVariant('Play on, nothing awake', '&spotify=nodevices&spotifyplay=none&media=none', 'grow >> .sp-dev'),
@@ -251,16 +302,48 @@ export default {
     tallVariant('Spotify not answering', '&spotify=down', 'grow'),
     tallVariant('signed out', '&spotify=signedout', 'grow'),
     { name: REST, q: fitQuery('&audio=demo'), checks: ['.sp-card'], listen: true },
-    { name: 'Listen, the resting card, a search: chip row and the All view', q: fitQuery('&audio=demo&spotify=picture'), checks: ['.sp-card'], click: 'type:.sp-search input=night', listen: true },
-    { name: 'Listen, the resting card, a search: the Albums chip', q: fitQuery('&audio=demo&spotify=picture'), checks: ['.sp-card'], click: 'type:.sp-search input=night >> .mu-chip:nth-child(3)', listen: true },
-    tallVariant('a search: chip row and the All view', '&audio=demo&spotify=picture', 'grow >> type:.sp-search input=night'),
-    tallVariant('a search: the Songs chip', '&audio=demo&spotify=picture', 'grow >> type:.sp-search input=night >> .mu-chip:nth-child(4)'),
+    { name: 'Listen, the resting card, a search: chip row and the All view', q: fitQuery('&audio=demo&spotify=picture&layer=up'), checks: ['.sp-card'], click: '.sp-sbtn >> type:.sp-search input=night', listen: true },
+    { name: 'Listen, the resting card, a search: the Albums chip', q: fitQuery('&audio=demo&spotify=picture&layer=up'), checks: ['.sp-card'], click: '.sp-sbtn >> type:.sp-search input=night >> .mu-chip:nth-child(3)', listen: true },
+    tallVariant('a search: chip row and the All view', '&audio=demo&spotify=picture', 'grow >> .sp-sbtn >> type:.sp-search input=night'),
+    tallVariant('a search: the Songs chip', '&audio=demo&spotify=picture', 'grow >> .sp-sbtn >> type:.sp-search input=night >> .mu-chip:nth-child(4)'),
     { name: 'Listen, the tall view, a playlist that is not his', q: fitQuery('&audio=demo&spotify=notyours'), checks: ['.sp-card'], click: 'grow >> .sp-tile' },
     { name: 'Listen, the resting card, a playlist that is not his', q: fitQuery('&audio=demo&spotify=notyours'), checks: ['.sp-card'], click: '.sp-tile', listen: true },
     { name: 'Sky layers, Listen at night, the tall view open, the moon in open sky', q: fitQuery('&audio=demo', night), checks: ['.sp-card'], click: 'grow', sky: 'moon', moonAt: '760,352,44' },
     ]),
-    measurements: { tallMusic: measureTallMusic },
+    measurements: { tallMusic: measureTallMusic, oneBar: measureOneBar },
     rules: {
+      oneBar: (variant, results, emit) => {
+        const m = results.oneBar;
+        if (!variant.name.startsWith(ONEBAR) || !m || !m.bar) return false;
+        const fails = [...m.fails];
+        const n = variant.name;
+        const b = { svc: /YouTube/.test(n) ? 'yt' : 'sp', player: /idle player|search open/.test(n) ? 'idle' : /playing/.test(n) ? 'playing' : 'none', search: /search open/.test(n) };
+        // The content under the header: 344 px of the 506 px grown card (the work layer shown), more while the player is the thin line; a taller card gives it all the extra.
+        if (m.tall) {
+          const want = 344 + (m.card.h - 506) + (m.thin ? 25 : 0) - 3;
+          if (m.content < want) fails.push('content room: the scroll area is ' + Math.round(m.content) + ' px tall (' + Math.round(want) + ' at least on a ' + Math.round(m.card.h) + ' px card)');
+        }
+        if (b.player === 'idle' && !m.thin) fails.push('thin player: nothing plays but the player row is ' + Math.round(m.playerH) + ' px, not the 36 px line');
+        if (b.player === 'idle' && m.thin && Math.abs(m.playerH - 36) > 1.5) fails.push('thin player: the idle line is ' + Math.round(m.playerH) + ' px (36)');
+        if (b.player === 'playing' && (m.thin || m.playerH < 58)) fails.push('thin player: something plays but the player row is ' + Math.round(m.playerH) + ' px, not the full row');
+        if (b.search && (!m.fieldOpen || m.tabs)) fails.push('search: the field is ' + (m.fieldOpen ? 'open' : 'not open') + ' and the tabs ' + (m.tabs ? 'still show' : 'are gone') + ' (field open, tabs gone)');
+        if (!b.search && b.svc && (m.fieldOpen || !m.tabs)) fails.push('search: the closed row shows ' + (m.tabs ? 'the tabs' : 'no tabs') + (m.fieldOpen ? ' and a field' : '') + ' (tabs, no field)');
+        if (b.svc === 'yt' && !b.search) {
+          const c = m.chips;
+          if (c.length !== 8) fails.push('mood chips: ' + c.length + ' chips in the shelf heading (8)');
+          else {
+            if (new Set(c.map((x) => Math.round(x.top))).size > 1 || m.wrap) fails.push('mood chips: the eight chips wrap onto more than one line');
+            if (c.some((x) => x.cut)) fails.push('mood chips: a chip is cut ("' + c.find((x) => x.cut).t + '")');
+            const edge = m.seeLeft ?? m.scrollRight;
+            if (c[7].right > (m.seeLeft ?? m.scrollRight) + 0.5 || c[0].left < m.scrollLeft - 0.5) fails.push('mood chips: the chips run past See all or the card edge (' + Math.round(c[7].right) + ' to ' + Math.round(edge) + ')');
+            if (c.some((x, i) => i > 0 && x.left < c[i - 1].right - 0.5)) fails.push('mood chips: two chips overlap');
+          }
+        }
+        for (const f of fails) emit(`  FAIL listen one bar: ${f}`);
+        if (fails.length) return true;
+        emit('  ok   listen one bar: one 45 px header row with nothing over anything, the content at least its measured room, the player thin when idle and full when playing, the eight mood chips whole in the shelf heading');
+        return false;
+      },
       tallMusic: (variant, results, emit) => {
         const m = results.tallMusic;
         if (!m || !m.card || !(m.tall || variant.listen === true)) return false;
@@ -275,6 +358,12 @@ export default {
       },
     },
     breaks: {
+      'bar-row': { css: '.sp-sbtn { margin-top: 44px !important; }', expect: /^ *FAIL listen one bar: one header row: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, browsing, idle player' || v.name === ONEBAR + 'Spotify, browsing, idle player' },
+      'bar-overlap': { css: '.sp-top .sp-switch { margin-right: -70px !important; }', expect: /^ *FAIL listen one bar: nothing overlaps: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, browsing, idle player' || v.name === ONEBAR + 'Spotify, browsing, idle player' },
+      'bar-content': { css: '.sp-player.thin { height: 90px !important; }', expect: /^ *FAIL listen one bar: (content room|thin player): /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, browsing, idle player' || v.name === ONEBAR + 'Spotify, browsing, idle player' },
+      'bar-thin': { css: '.sp-player.thin { height: 61px !important; }', expect: /^ *FAIL listen one bar: thin player: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, browsing, idle player' || v.name === ONEBAR + 'Spotify, browsing, idle player' },
+      'bar-chips': { css: '.yt-chips { flex-wrap: wrap !important; } .yt-chip { padding: 0 34px !important; }', expect: /^ *FAIL listen one bar: mood chips: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, browsing, idle player' },
+      'bar-search': { css: '.sp-top .sp-search { display: none !important; }', expect: /^ *FAIL listen one bar: search: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, search open' || v.name === ONEBAR + 'Spotify, search open' },
       'tall-box': { css: '.sp-card.tall { left: 1523px !important; }', expect: /^ *FAIL listen tall: the card is at x /m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-foot': { css: '.sp-card.tall { height: 700px !important; }', expect: /^ *FAIL listen tall: the card ends at y \d+, into the bottom row/m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-small': { css: '.sp-card.tall .sp-tline { font-size: 14px !important; }', expect: /^ *FAIL listen: text under 16 px in /m, appliesTo: (v) => v.name === TALL_OPEN },

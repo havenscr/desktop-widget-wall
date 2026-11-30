@@ -4,6 +4,7 @@ import type { YtPlaylist, YtVideo } from '../../music/youtube';
 import { tip } from '../../ui/HoverTip';
 import { useVisible } from '../../ui/useVisible';
 import { LibraryRow, type Place } from '../music/LibraryRow';
+import { CloseSearch, InHeader, SearchIcon, escapeCloses, useHeaderSearch } from '../music/HeaderSearch';
 import { SearchChips, type SearchChip } from '../music/SearchResults';
 import { libraryMenuOpen } from '../watch/libraryMenuModel';
 import { libraryHandlers } from '../watch/libraryOpen';
@@ -129,33 +130,38 @@ export function YtBrowse({ tall }: { tall: boolean }) {
   const line = searchesLine(left);
 
   const searching = query !== '';
-  const bar = (
-    <div className="yt-bar">
-      <label className={`sp-search yt-search${spent ? ' spent' : ''}`} {...(line || spent ? tip(SEARCH_TIP) : {})}>
-        <IconSearch size={20} stroke={1.8} aria-hidden="true" />
-        <input
-          type="search"
-          value={text}
-          maxLength={100}
-          disabled={spent}
-          placeholder={spent ? '' : 'Search YouTube Music'}
-          aria-label={spent ? SPENT_LINE : 'Search YouTube Music'}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') void runSearch(text);
-          }}
-        />
-        {spent ? <span className="yt-spent">{SPENT_LINE}</span> : null}
-        {line && !spent ? <span className="yt-left">{line}</span> : null}
-      </label>
-    </div>
+  // Closing the search drops the words and the answer, and the tabs come back at the place they were.
+  const search = useHeaderSearch(() => {
+    setText('');
+    if (query !== '') setTab(tab);
+  }, query !== '');
+  const field = (
+    <label className={`hd-item sp-search yt-search${spent ? ' spent' : ''}`} {...(line || spent ? tip(SEARCH_TIP) : {})}>
+      <IconSearch size={20} stroke={1.8} aria-hidden="true" />
+      <input
+        ref={search.input}
+        type="search"
+        value={text}
+        maxLength={100}
+        disabled={spent}
+        placeholder={spent ? '' : 'Search YouTube Music'}
+        aria-label={spent ? SPENT_LINE : 'Search YouTube Music'}
+        // Emptying the field is clearing it: the tabs come back.
+        onChange={(e) => (e.target.value === '' ? search.close() : setText(e.target.value))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void runSearch(text);
+          else escapeCloses(search.close)(e);
+        }}
+      />
+      {spent ? <span className="yt-spent">{SPENT_LINE}</span> : null}
+      {line && !spent ? <span className="yt-left">{line}</span> : null}
+      <CloseSearch onClose={search.close} />
+    </label>
   );
   const plWords = plHits && plHits.key === wordsKey(query) ? plHits : null;
   const row = searching ? (
-    <SearchChips value={chip} counts={{ songs: found?.loaded && !found.problem ? found.items.length : undefined, playlists: plWords && !plWords.loading && !plWords.problem ? plWords.items.length : undefined }} kinds={['playlists', 'songs']} icons={CHIP_ICONS} extra={chip === 'playlists' ? null : <YtSortButton value={sort} onPick={pickSort} />} onPick={(c: SearchChip) => pickChip(c as YtChip)} onLeave={() => setTab(tab)} />
-  ) : (
-    <LibraryRow label="Your YouTube library" places={PLACES} value={tab} onPick={setTab} />
-  );
+    <SearchChips value={chip} counts={{ songs: found?.loaded && !found.problem ? found.items.length : undefined, playlists: plWords && !plWords.loading && !plWords.problem ? plWords.items.length : undefined }} kinds={['playlists', 'songs']} icons={CHIP_ICONS} extra={chip === 'playlists' ? null : <YtSortButton value={sort} onPick={pickSort} />} onPick={(c: SearchChip) => pickChip(c as YtChip)} onLeave={search.close} />
+  ) : null;
 
   // A playlist opened: tall keeps the bar above it, at rest it takes the card (Back, name, Refresh).
   let main;
@@ -236,7 +242,12 @@ export function YtBrowse({ tall }: { tall: boolean }) {
   }
   return (
     <div className="yt-lib" data-tall={tall ? 'true' : 'false'}>
-      {opened && !tall ? null : bar}
+      {opened && !tall ? null : (
+        <>
+          <InHeader at="tabs">{search.open ? field : <LibraryRow label="Your YouTube library" places={PLACES} value={tab} onPick={setTab} />}</InHeader>
+          <InHeader at="end">{search.open ? null : <SearchIcon what="YouTube Music" search={search} />}</InHeader>
+        </>
+      )}
       {opened && !tall ? null : row}
       {main}
     </div>

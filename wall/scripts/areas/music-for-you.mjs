@@ -76,7 +76,7 @@ function measureForYou() {
     if (Math.abs(b.width / b.height - 16 / 9) > 0.04) { fails.push('a tile picture is ' + r0(b.width) + ' by ' + r0(b.height) + ', not 16:9'); break; }
     if (!tall && (!near(b.width, 176, 2) || !near(b.height, 99, 2))) { fails.push('a tile picture is ' + r0(b.width) + ' by ' + r0(b.height) + ' (176 by 99 at rest)'); break; }
   }
-  const see = foryou.querySelector('.yt-seeall')?.getBoundingClientRect();
+  const see = foryou.querySelector('section[aria-label="Played on the wall"] .yt-seeall')?.getBoundingClientRect();
   const grid = foryou.querySelector('.yt-grid')?.getBoundingClientRect();
   if (see && grid && Math.abs(see.right - grid.right) > 12) fails.push('See all is at x ' + r0(see.right) + ' but the shelf ends at ' + r0(grid.right) + ' (the right edge)');
   // The first row with its captions is whole inside the scroller.

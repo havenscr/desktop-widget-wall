@@ -8,8 +8,8 @@ export interface Place<T extends string> {
 }
 
 /**
- * The library row of a music card: the word "Library", then the places as underlined tabs with an icon each. Shared by the
- * Spotify card and (later) the YouTube Music card. A tab list: Left and Right move along it.
+ * The library row of a music card: the places as underlined tabs with an icon each, sitting in the card's one header row beside
+ * the service icons. Shared by the Spotify card and the YouTube Music card. A tab list: Left and Right move along it.
  */
 export function LibraryRow<T extends string>({ label, places, value, onPick }: { label: string; places: readonly Place<T>[]; value: T; onPick: (id: T) => void }) {
   const key = (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -23,10 +23,7 @@ export function LibraryRow<T extends string>({ label, places, value, onPick }: {
     to.click();
   };
   return (
-    <div className="mu-lib">
-      <span className="mu-lib-word" aria-hidden="true">
-        Library
-      </span>
+    <div className="hd-item mu-lib">
       <div className="mu-places" role="tablist" aria-label={label} onKeyDown={key}>
         {places.map((p) => (
           <button key={p.id} type="button" role="tab" aria-selected={value === p.id} tabIndex={value === p.id ? 0 : -1} className={value === p.id ? 'on' : ''} onClick={() => onPick(p.id)}>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerSkipBackFilled, IconPlayerSkipForwardFilled } from '@tabler/icons-react';
+import { IconMusic, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerSkipBackFilled, IconPlayerSkipForwardFilled } from '@tabler/icons-react';
 import { usePlaceStore } from '../../state/places';
 import { tip } from '../../ui/HoverTip';
 import { formatTime } from '../../music/model';
@@ -17,6 +17,8 @@ export const FOOT_SEEK_GAP_MS = 300;
 
 export const EMPTY_TITLE = 'Nothing playing on the wall';
 export const EMPTY_LINE = 'Pick a video to play it here';
+/** The thin idle line (nothing plays): where play happens, said in one 36 px row. It grows back to the full row when a video plays. */
+export const IDLE_RIGHT = 'Pick a tile to play it here';
 
 /**
  * The foot of the tall YouTube view: a player for whatever the wall's one player holds (the Watch store),
@@ -149,6 +151,17 @@ export function YtFoot() {
     );
   };
 
+  if (!on) {
+    return (
+      <div className="sp-player thin yt-foot" aria-label="Player on the wall" data-state="none" data-ask="false">
+        <IconMusic size={20} stroke={1.8} aria-hidden="true" />
+        <span className="sp-pl-idle">
+          <b>Nothing playing</b> on the wall
+        </span>
+        <span className="sp-pl-where">{IDLE_RIGHT}</span>
+      </div>
+    );
+  }
   const clock = (s: number | null) => (s === null ? '0:00' : formatTime(s));
   return (
     <div className="sp-player yt-foot" aria-label="Player on the wall" data-state={music ? 'music' : watchItem ? 'watch' : 'none'} data-ask={music && needsClick ? 'true' : 'false'}>

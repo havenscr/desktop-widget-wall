@@ -604,7 +604,7 @@ state('unwind', 'listen: spotify not set up', 'spotify=off', TIMES.night);
 add('unwind', 'listen: Starting Spotify', url('unwind', TIMES.night, 'spotify=starting'), true, '.sp-tile >> .sp-shead .sp-btn.fill');
 add('unwind', 'listen: Spotify is still starting', url('unwind', TIMES.night, 'spotify=alreadystarting'), true, '.sp-tile >> .sp-shead .sp-btn.fill');
 add('unwind', 'listen: choose this computer', url('unwind', TIMES.night, 'spotify=choose'), true, '.sp-tile >> .sp-shead .sp-btn.fill');
-add('unwind', 'listen: search with ten results', url('unwind', TIMES.night, 'spotify=search10'), true, 'type:.sp-search input=road');
+add('unwind', 'listen: search with ten results', url('unwind', TIMES.night, 'spotify=search10'), true, '.sp-sbtn >> type:.sp-search input=road');
 add('unwind', 'listen: Spotify did not show up', url('unwind', TIMES.night, 'spotify=nodevice'), true, '.sp-tile >> .sp-shead .sp-btn.fill');
 add('unwind', 'listen: followed playlist songs unavailable', url('unwind', TIMES.night, 'spotify=notyours'), true, '.sp-tile');
 state('unwind', 'listen: Playing in Watch', 'watch=mock&wlist=three&wtab=listen&wplay=0&media=watchown', TIMES.night);

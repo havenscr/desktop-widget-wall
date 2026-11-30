@@ -59,12 +59,15 @@ function measureYoutubePlayback() {
   if (foot) {
     out.yp = true;
     const f = box(foot);
-    if (!near(f.left, 1728, 2) || !near(f.top, document.querySelector('.main[data-work-shown]') ? 454 : 572, 2) || !near(f.width, 791, 2) || !near(f.height, 61, 2)) fails.push('the foot is ' + r0(f.width) + ' by ' + r0(f.height) + ' at x ' + r0(f.left) + ', y ' + r0(f.top) + ' (791 by 61 at 1728, 572; y 454 with the work layer shown)');
+    // Nothing plays: the foot is the thin 36 px line (25 px lower), with no buttons.
+    const thin = foot.classList.contains('thin');
+    const dy = thin ? 25 : 0;
+    if (!near(f.left, 1728, 2) || !near(f.top, (document.querySelector('.main[data-work-shown]') ? 454 : 572) + dy, 2) || !near(f.width, 791, 2) || !near(f.height, thin ? 36 : 61, 2)) fails.push('the foot is ' + r0(f.width) + ' by ' + r0(f.height) + ' at x ' + r0(f.left) + ', y ' + r0(f.top) + ' (791 by 61 at 1728, 572; y 454 with the work layer shown)');
     const list = libEl ? libEl.querySelector('.yt-rowscroll, .yt-scroll') : null;
     const l = box(list);
     if (l && l.height > 0 && l.bottom > f.top + 0.5) fails.push('the list ends at y ' + r0(l.bottom) + ', into the foot (its top is y ' + r0(f.top) + ')');
     const pieces = [['previous', '.yt-fprevious', 36], ['play', '.yt-fplay', 44], ['next', '.yt-fnext', 36]];
-    for (const [label, sel, size] of pieces) {
+    for (const [label, sel, size] of thin ? [] : pieces) {
       const b = box(foot.querySelector(sel));
       if (!b || b.width === 0) fails.push('the foot has no ' + label + ' button');
       else if (!near(b.width, size, 1.5) || !near(b.height, size, 1.5)) fails.push('the foot\'s ' + label + ' button is ' + r0(b.width) + ' by ' + r0(b.height) + ' (' + size + ')');

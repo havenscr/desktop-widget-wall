@@ -1,3 +1,4 @@
+import { searchField } from '../music/searchTestUtil';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
@@ -135,8 +136,8 @@ describe('the control on a library row', () => {
     expect(addOf('Clip 11')).not.toBeNull();
     expect(addOf('Clip 12')).toBeNull();
     expect(addOf('Clip 13')).not.toBeNull();
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'night' } });
-    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
+    fireEvent.change((await searchField()), { target: { value: 'night' } });
+    fireEvent.keyDown((await searchField()), { key: 'Enter' });
     await screen.findByText('Clip 21');
     expect(addOf('Clip 21')).not.toBeNull();
     expect(addOf('Clip 22')).not.toBeNull();
@@ -191,8 +192,8 @@ describe('adding', () => {
     fireEvent.click(picks()[0]!);
     fireEvent.keyDown(picks()[0]!, { key: 'Escape' });
     expect(menu()).toBeNull();
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'night' } });
-    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
+    fireEvent.change((await searchField()), { target: { value: 'night' } });
+    fireEvent.keyDown((await searchField()), { key: 'Enter' });
     await screen.findByText('Clip 21');
     fireEvent.click(addOf('Clip 21')!);
     fireEvent.click(picks()[0]!);

@@ -29,22 +29,11 @@
   padding-right: var(--yt-sb);
 }
 
-/* Tabs and the search field share one row (46 px), the field filling the rest. */
-.yt-bar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.yt-bar .sp-tabs {
-  align-self: auto;
-}
-.yt-bar .sp-search {
-  flex: 1;
+/* The search field is drawn in the card's top row (HeaderSearch.tsx). */
+.yt-search {
   color: var(--dim);
 }
-.yt-bar .sp-search input::placeholder {
+.yt-search input::placeholder {
   color: var(--dim);
 }
 .yt-search.spent {
@@ -539,11 +528,22 @@
   flex-direction: column;
   gap: 12px;
 }
+/* The mood chips are the heading of the mood shelf: all eight on one line with See all at the right, never wrapped or cut. */
 .yt-chips {
   flex: none;
   display: flex;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
+}
+.yt-moodhead .yt-seeall {
+  margin-left: auto;
+}
+/* At rest the card is 760 px inside: the eight chips and See all need a tighter chip (text stays 16 px, height 36). */
+.sp-card:not(.tall) .yt-chip {
+  padding: 0 10px;
+}
+.sp-card:not(.tall) .yt-chips {
+  gap: 5px;
 }
 .yt-chip {
   flex: none;
