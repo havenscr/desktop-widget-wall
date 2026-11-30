@@ -122,7 +122,7 @@ export default {
       },
     },
     breaks: {
-      'sheet-head-run': { css: '.w-head > .ln-pages { position: absolute !important; top: 14px; right: 70px; }', expect: /^ *FAIL sheet heading: .* px from the tabs/m, appliesTo: (v) => v.name === 'Sheet heading, Looks tab' },
+      'sheet-head-run': { css: '.w-head > .ln-pages { translate: -60px 0 !important; }', expect: /^ *FAIL sheet heading: .* px from the tabs/m, appliesTo: (v) => v.name === 'Sheet heading, Looks tab' },
       'tab-pad': { css: '.w-head > .w-seg.ln-pages { width: 190px !important; }', expect: /^ *FAIL sheet heading: tab text under 10 px/m, appliesTo: (v) => v.name === 'Sheet heading, Lights tab' },
       'lights-gutter': { css: '.ls-panel { margin-right: -10px !important; }', expect: /^ *FAIL lights tab: gutter to the sheet edge/m, appliesTo: (v) => v.name === 'Lights tab, open on Listen' },
       'lights-small': { css: '.ls-label { font-size: 12px !important; }', expect: /^ *FAIL lights tab: text under 16 px/m, appliesTo: (v) => v.name === 'Lights tab, open on Listen' },
