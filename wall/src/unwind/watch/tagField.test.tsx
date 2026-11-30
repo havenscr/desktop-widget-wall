@@ -320,10 +320,13 @@ describe('Tag as...', () => {
       expect(box.scrollLeft).toBe(60);
       expect(down.defaultPrevented).toBe(true);
       box.scrollLeft = 0;
+      box.dispatchEvent(new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, bubbles: true, cancelable: true }));
+      expect(box.scrollLeft).toBe(48);
+      box.scrollLeft = 0;
       const up = new WheelEvent('wheel', { deltaY: -60, bubbles: true, cancelable: true });
       box.dispatchEvent(up);
       expect(up.defaultPrevented).toBe(false);
-      box.scrollLeft = 200;
+      box.scrollLeft = 199.5;
       const pastEnd = new WheelEvent('wheel', { deltaY: 60, bubbles: true, cancelable: true });
       box.dispatchEvent(pastEnd);
       expect(pastEnd.defaultPrevented).toBe(false);

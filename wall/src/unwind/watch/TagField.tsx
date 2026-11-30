@@ -62,10 +62,12 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-      const max = el.scrollWidth - el.clientWidth;
+      // scrollWidth and clientWidth are whole pixels while scrollLeft can stop half a pixel short of the end.
+      const max = el.scrollWidth - el.clientWidth - 1;
       if ((e.deltaY > 0 && el.scrollLeft >= max) || (e.deltaY < 0 && el.scrollLeft <= 0)) return;
       e.preventDefault();
-      el.scrollLeft += e.deltaY;
+      // Firefox can count the wheel in lines or pages rather than pixels.
+      el.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -106,7 +108,6 @@ export function TagField({ item, icon, onDone }: { item: SavedItem; icon: ReactN
     hideCut();
     pill.classList.remove('cut');
   };
-
 
   /** Add each comma-separated piece. `rest` is what was refused (from the first refused piece on), null when all went in. */
   const add = (raw: string): { list: string[]; rest: string | null } => {
