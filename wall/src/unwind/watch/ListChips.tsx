@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { IconX } from '@tabler/icons-react';
+import { tip } from '../../ui/HoverTip';
 import { GroupSeg } from './GroupBar';
 import { type ChipCounts, type ChipId, type GroupBy, type ListSort } from './listView';
 import { SortChip } from './SortChip';
@@ -26,6 +28,19 @@ export function chipList(counts: ChipCounts): { id: ChipId; label: string; count
   if (counts.twitch > 0) out.push({ id: 'twitch', label: 'Twitch', count: counts.twitch });
   for (const t of counts.tags) out.push({ id: t.chip, label: `#${t.name}`, count: t.count });
   return out;
+}
+
+/** While the card is grown and a chip other than All filters the list, this pressed pill names the chip and clears it to All. */
+function ChipClear({ name, onClear }: { name: string; onClear: () => void }) {
+  const say = `Clear the ${name} filter`;
+  return (
+    <button type="button" className="w-chipclear" aria-pressed="true" aria-label={say} {...tip(say)} onClick={onClear}>
+      <span className="w-chipclear-name" title={name}>
+        {name}
+      </span>
+      <IconX size={18} stroke={2} aria-hidden="true" />
+    </button>
+  );
 }
 
 /** The row between the card's head and its list: filter chips (scrolling sideways, faded at the right edge) and the sort chip. */
@@ -66,7 +81,10 @@ export function ListChips({ counts, chip, sort, onChip, onSort, grown = false, g
   return (
     <div className={grown ? 'w-grouprow' : 'w-chiprow'}>
       {grown ? (
-        <GroupSeg group={group} onGroup={(g) => onGroup?.(g)} />
+        <>
+          <GroupSeg group={group} onGroup={(g) => onGroup?.(g)} />
+          {chip !== 'all' ? <ChipClear name={chipList(counts).find((c) => c.id === chip)?.label ?? ''} onClear={() => onChip('all')} /> : null}
+        </>
       ) : (
       <div ref={row} className={`w-chips${over ? ' over' : ''}`} role="group" aria-label="Show part of the list">
         {chipList(counts).map((c) => (

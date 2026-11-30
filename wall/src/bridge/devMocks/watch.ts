@@ -32,6 +32,7 @@ import { knob } from './long';
  *   ?wlist=none|three|many|full|default   nothing saved, three items, 62 mixed items with tags, views and lengths, the full 200 (default three), or
  *                             a video and a live stream that still carry their kind's default label
  *   ?wmode=list|small|large  the grown card's saved view (default list)
+ *   ?wchip=all|live|video|playlist|twitch  the filter chip the list was left on (default all); the grown card shows it as a pill with an x
  *   ?wgroup=none|type|tag|playlist  the grown card's saved grouping (default none); playlist also saves the owner's two playlists and nine of their videos
  *   ?wmeta=title|long|none|other   what the mock player reports of the playing video (through the
  *                             frame's own `takeVideoInfo`): an invented title and channel; a long
@@ -146,6 +147,16 @@ function ytOwn(kind: string): { saved: { kind: string; id: string; label: string
     lists[id] = { items, shuffle: false, repeat: false };
   });
   return { saved: ids.map((id, i) => ({ kind: 'own', id, label: YT_NAMES[i]! })), store: JSON.stringify({ v: 1, lists }) };
+}
+
+const LONG_OWN = 'sundaycook01';
+const LONG_OWN_NAME = 'Sunday slow cooking and baking sessions';
+/** `?wgroup=playlist`: the two playlists of `wown` plus one with a long multi-word name, so the group header's name rule runs on real data. */
+function groupStore(): string {
+  const store = JSON.parse(ownStore(false)) as { v: number; lists: Record<string, unknown> };
+  const pick = [OWN_VIDEOS[3], OWN_VIDEOS[4]].map(([id, title, channel, seconds]) => ({ id, title, channel, seconds }));
+  store.lists[LONG_OWN] = { items: pick, shuffle: false, repeat: false };
+  return JSON.stringify(store);
 }
 
 function ownStore(edit: boolean): string {
@@ -356,15 +367,16 @@ export function registerWatchMocks(): void {
     const yt = ytOwnKnob ? ytOwn(ytOwnKnob) : null;
     // `?wgroup=playlist` also gives the owner two playlists and saves their videos, so the Playlist grouping has groups.
     const playGroups = knob('wgroup') === 'playlist' && !ownState && !ytOwnKnob;
-    if (ownState || playGroups) localStorage.setItem(OWN_KEY, ownStore(ownState === 'edit'));
+    if (ownState) localStorage.setItem(OWN_KEY, ownStore(ownState === 'edit'));
+    else if (playGroups) localStorage.setItem(OWN_KEY, groupStore());
     else if (yt) localStorage.setItem(OWN_KEY, yt.store);
     else localStorage.removeItem(OWN_KEY);
     const longTags = knob('wtags') === 'long';
     const tagged = (items: readonly object[]) => (longTags ? items.map((i) => ({ ...i, tags: ['weekend slow cooking show', 'evening wind down mixes'] })) : items);
     if (ownState) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(OWN_SAVED)));
     else if (yt) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...yt.saved, ...THREE])));
+    else if (playGroups) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...OWN_SAVED.slice(0, 2), { kind: 'own', id: LONG_OWN, label: LONG_OWN_NAME }, ...OWN_SAVED.slice(2, 3), ...OWN_VIDEOS.slice(0, 9).map(([id, label, , seconds]) => ({ kind: 'video', id, label, seconds })), ...many().slice(0, 14)])));
     else if (list === 'none') localStorage.removeItem(SAVED_KEY);
-    else if (playGroups) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...OWN_SAVED.slice(0, 3), ...OWN_VIDEOS.slice(0, 9).map(([id, label, , seconds]) => ({ kind: 'video', id, label, seconds })), ...many().slice(0, 14)])));
     else localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(list === 'many' ? many() : list === 'full' ? many(200) : list === 'default' ? DEFAULTS : knob('wpins') === 'long' ? LONG_THREE : THREE)));
     const pins = knob('wpins');
     const keys = THREE.map((i) => `${i.kind}:${i.id}`);
@@ -386,7 +398,9 @@ export function registerWatchMocks(): void {
     const wmode = new URLSearchParams(window.location.search).getAll('wmode').pop() ?? null;
     // `?wgroup=none|type|tag|playlist`: the grouping the grown card was left in (default none).
     const wgroup = new URLSearchParams(window.location.search).getAll('wgroup').pop() ?? null;
-    if (wmode || wgroup) localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ ...(wmode ? { mode: wmode } : {}), ...(wgroup ? { group: wgroup } : {}) }));
+    // `?wchip=live|video|...`: the filter chip the list was left on.
+    const wchip = new URLSearchParams(window.location.search).getAll('wchip').pop() ?? null;
+    if (wmode || wgroup || wchip) localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ ...(wmode ? { mode: wmode } : {}), ...(wgroup ? { group: wgroup } : {}), ...(wchip ? { chip: wchip } : {}) }));
     else localStorage.removeItem(LISTVIEW_KEY);
     const vol = Number(knob('wvol'));
     if (knob('wvol') !== null && Number.isFinite(vol)) localStorage.setItem(VOLUME_KEY, String(Math.min(100, Math.max(0, Math.round(vol)))));

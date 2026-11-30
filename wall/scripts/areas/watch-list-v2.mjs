@@ -389,6 +389,7 @@ function measureWatchGroups() {
   const grown = card.classList.contains('grown') && Math.abs(c.height - 630) < 2;
   const seg = card.querySelector('.w-gseg');
   let pressed = '';
+  let pillSeen = false;
   if (!row || !seg) fails.push('no group control in the grown card');
   else {
     const rr = row.getBoundingClientRect();
@@ -411,6 +412,22 @@ function measureWatchGroups() {
       if (q.height < 31.5) fails.push('the sort chip is ' + r0(q.height) + ' px tall (32 at least)');
     }
     if (c.right - 22 < b.right) fails.push('the group control passes the card padding');
+    const pill = row.querySelector('.w-chipclear');
+    if (pill) {
+      const q = pill.getBoundingClientRect();
+      const s2 = sort ? sort.getBoundingClientRect() : null;
+      const nm = pill.querySelector('.w-chipclear-name');
+      if (Math.abs(q.height - 32) > 1) fails.push('the filter pill is ' + r0(q.height) + ' px tall (32)');
+      if (q.left < b.right + 8 - 0.5) fails.push('the filter pill is ' + r0(q.left - b.right) + ' px from the group control (8 at least)');
+      if (s2 && s2.left < q.right + 8 - 0.5) fails.push('the sort chip is ' + r0(s2.left - q.right) + ' px from the filter pill (8 at least)');
+      if (q.right > c.right - 22 + 1) fails.push('the filter pill leaves the card padding');
+      if (nm.scrollWidth > nm.clientWidth + 1) fails.push('the filter pill name "' + nm.textContent + '" is cut (' + nm.scrollWidth + ' > ' + nm.clientWidth + ' px)');
+      const rg = document.createRange();
+      rg.selectNodeContents(nm);
+      if (new Set([...rg.getClientRects()].map((x) => Math.round(x.top))).size > 1) fails.push('the filter pill name is on more than one line');
+      if (pill.getAttribute('aria-pressed') !== 'true' || !/^Clear the .+ filter$/.test(pill.getAttribute('aria-label') || '')) fails.push('the filter pill is not a pressed button saying "Clear the ... filter"');
+    }
+    pillSeen = !!pill;
   }
   const sw = card.querySelector('.w-modes');
   const plus = card.querySelector('.u-card-head .w-new');
@@ -460,7 +477,7 @@ function measureWatchGroups() {
   const folded = heads.filter((h) => h.getAttribute('aria-expanded') === 'false').length;
   const bad = heads.filter((h) => !h.hasAttribute('aria-expanded')).length;
   if (bad) fails.push(bad + ' group header(s) do not say whether they are open (aria-expanded)');
-  return { card: true, grown, pressed, states: heads.map((h) => h.getAttribute('aria-expanded') + ':' + h.getAttribute('aria-label')).join(' | '), heads: heads.length, folded, rows: rows.length, mode: list.classList.contains('m-large') ? 'large' : list.classList.contains('m-small') ? 'small' : 'list', fails };
+  return { card: true, grown, pressed, pill: pillSeen, states: heads.map((h) => h.getAttribute('aria-expanded') + ':' + h.getAttribute('aria-label')).join(' | '), heads: heads.length, folded, rows: rows.length, mode: list.classList.contains('m-large') ? 'large' : list.classList.contains('m-small') ? 'small' : 'list', fails };
 }
 
 const G_TYPE_LIST = 'Watch groups, type, list view';
@@ -469,8 +486,10 @@ const G_TAG_LIST = 'Watch groups, tag, list view, first group folded';
 const G_TAG_LARGE = 'Watch groups, tag, large view';
 const G_PL_LIST = 'Watch groups, playlist, list view';
 const G_PL_LARGE = 'Watch groups, playlist, large view';
-const WANT_GROUP = { [G_TYPE_LIST]: 'Type', [G_TYPE_LARGE]: 'Type', [G_TAG_LIST]: 'Tag', [G_TAG_LARGE]: 'Tag', [G_PL_LIST]: 'Playlist', [G_PL_LARGE]: 'Playlist' };
+const G_CHIP = 'Watch groups, type, list view, Live chosen at rest';
+const WANT_GROUP = { [G_CHIP]: 'Type', [G_TYPE_LIST]: 'Type', [G_TYPE_LARGE]: 'Type', [G_TAG_LIST]: 'Tag', [G_TAG_LARGE]: 'Tag', [G_PL_LIST]: 'Playlist', [G_PL_LARGE]: 'Playlist' };
 const gvar = (name, mode, group, click = GROW_STEPS) => ({ name, q: `?${BASE}&wmode=${mode}&wgroup=${group}`, checks: ['.w-card'], click });
+const chipVar = () => ({ ...gvar(G_CHIP, 'list', 'type'), q: `?${BASE}&wmode=list&wgroup=type&wchip=live` });
 const WANT_MODE = { [M_LIST]: 'list', [M_SMALL]: 'small', [M_LARGE]: 'large', [M_LARGE_TAGS]: 'large' };
 const variant = (name, click) => ({ name, q: `?${BASE}`, checks: ['.w-card'], click });
 
@@ -488,6 +507,7 @@ export default {
       ggstate('grown, grouped by tag, large view', 'large', 'tag', ['#lofi', 'Untagged']),
       { ...ggstate('grown, grouped by playlist, list view', 'list', 'playlist', ['Friday wind down', 'Slow mornings', 'Not in a playlist']), query: `${BASE}&wlist=many&wmode=list&wgroup=playlist` },
       { ...ggstate('grown, grouped by playlist, large view', 'large', 'playlist', ['Friday wind down', 'Slow mornings', 'Not in a playlist']), query: `${BASE}&wlist=many&wmode=large&wgroup=playlist` },
+      { ...ggstate('grown, grouped by type, Live chosen at rest', 'list', 'type', ['Live']), query: `${BASE}&wmode=list&wgroup=type&wchip=live` },
       state('rest', ['62 saved', 'All', 'Videos', 'Playlists', 'Recent'], 'is:.w-chiprow'),
       state('typed lo', ['of 62'], steps('type:.w-paste=lo', 'is:.w-chiprow')),
       state('chip #tag', ['of 62'], steps(TAG_CHIP, 'is:.w-chip.on')),
@@ -511,6 +531,7 @@ export default {
       gvar(G_TAG_LARGE, 'large', 'tag'),
       gvar(G_PL_LIST, 'list', 'playlist'),
       gvar(G_PL_LARGE, 'large', 'playlist'),
+      chipVar(),
       variant(REST), variant(CHIP, VIDEOS), variant(TYPED, 'type:.w-paste=lo'), variant(MENU, SORT), variant(TAGS_MENU, `ctx:${ROW}`), variant(TAGS_FIELD, `ctx:${ROW} >> ${TAG_ITEM}`), variant(TAGS_ROWS, 'type:.w-paste=focus music'),
       { name: TAGS_LONG_LIST, q: `?${LONG_BASE}&wlist=many`, checks: ['.w-card'] },
       { name: TAGS_LONG_ON, q: `?${LONG_BASE}&wlist=many&wplay=3`, checks: ['.w-card'] },
@@ -572,15 +593,18 @@ export default {
         else {
           if (!m.grown) fails.push('the card did not grow to 630 px');
           if (m.pressed !== WANT_GROUP[variant.name]) fails.push('the pressed group cell is "' + m.pressed + '", not "' + WANT_GROUP[variant.name] + '" that was asked for');
-          if (m.heads < 2) fails.push('only ' + m.heads + ' group header(s) were drawn, so the header checks prove nothing');
+          if (m.heads < (variant.name === G_CHIP ? 1 : 2)) fails.push('only ' + m.heads + ' group header(s) were drawn, so the header checks prove nothing');
+          if (variant.name === G_PL_LIST || variant.name === G_PL_LARGE) for (const want of ['Friday wind down', 'Slow mornings', 'Sunday slow cooking and baking sessions', 'Not in a playlist']) if (!m.states.includes(want + ', ')) fails.push('no "' + want + '" group header in the Playlist grouping');
+          if (variant.name === G_CHIP && !m.pill) fails.push('no filter pill shows beside the sort chip, so the pill check proves nothing');
+          if (variant.name !== G_CHIP && m.pill) fails.push('a filter pill shows though no chip was chosen');
           if (m.mode !== (variant.name.includes('large') ? 'large' : 'list')) fails.push('the card draws the ' + m.mode + ' view');
           if (variant.name === G_TAG_LIST && m.folded !== 1) fails.push(m.folded + ' group(s) folded after pressing the first header (1): ' + m.states);
           if (variant.name !== G_TAG_LIST && m.folded) fails.push(m.folded + ' group(s) folded that nobody folded');
-          if (m.rows < 4) fails.push('only ' + m.rows + ' rows were drawn');
+          if (m.rows < (variant.name === G_CHIP ? 1 : 4)) fails.push('only ' + m.rows + ' rows were drawn');
         }
         for (const f of fails) emit(`  FAIL watch groups: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch groups: the group row 47 px under the card top and 32 px tall, the 258 x 32 control of three 86 px cells with the grouping pressed, the sort chip and the view switch inside the card padding and clear of the control and the plus button, every header one 32 px line with its name whole and 16 px between its parts, headers and rows inside the list, rows of one view one height, text 16 px or more');
+        emit('  ok   watch groups: the group row 47 px under the card top and 32 px tall, the 258 x 32 control of three 86 px cells with the grouping pressed, the sort chip and the view switch inside the card padding and clear of the control and the plus button, every header one 32 px line with its name whole and 16 px between its parts, headers and rows inside the list, rows of one view one height, a chip chosen at rest shown as a pressed 32 px pill with its name whole and an x, clear of the control and the sort chip, text 16 px or more');
         return false;
       },
       watchTags: (variant, results, emit) => {
@@ -644,7 +668,9 @@ export default {
       'watchgroups-header-tall': { css: '.w-ghead { height: 52px !important; }', expect: /^ *FAIL watch groups: a group header is [\d.]+ px tall/m, appliesTo: (v) => v.name === G_TAG_LIST },
       'watchgroups-header-tight': { css: '.w-ghead { gap: 2px !important; }', expect: /^ *FAIL watch groups: the header ".*" has [\d.-]+ px between its parts/m, appliesTo: (v) => v.name === G_PL_LARGE },
       'watchgroups-count-small': { css: '.w-gn { font-size: 13px !important; }', expect: /^ *FAIL watch groups: text under 16 px/m, appliesTo: (v) => v.name === G_TYPE_LIST },
-      'watchgroups-row-uneven': { css: '.w-list > li.w-item:nth-child(4) .w-row { height: 90px !important; }', expect: /^ *FAIL watch groups: rows of one view differ in height/m, appliesTo: (v) => v.name === G_PL_LIST },
+      'watchgroups-row-uneven': { css: '.w-list .w-item .w-row { height: 90px !important; } .w-list .w-item:nth-of-type(odd) .w-row { height: 40px !important; }', expect: /^ *FAIL watch groups: rows of one view differ in height/m, appliesTo: (v) => v.name === G_PL_LIST },
+      'watchgroups-pill-short': { css: '.w-chipclear { height: 20px !important; }', expect: /^ *FAIL watch groups: the filter pill is [\d.]+ px tall/m, appliesTo: (v) => v.name === G_CHIP },
+      'watchgroups-pill-tight': { css: '.w-chipclear { margin-right: -40px !important; }', expect: /^ *FAIL watch groups: the sort chip is [\d.-]+ px from the filter pill/m, appliesTo: (v) => v.name === G_CHIP },
       'watchgroups-header-out': { css: '.w-gli { margin-right: -80px !important; }', expect: /^ *FAIL watch groups: a group header leaves the list/m, appliesTo: (v) => v.name === G_TYPE_LIST },
       'watchgroups-wrong-group': { query: '&wgroup=tag', expect: /^ *FAIL watch groups: the pressed group cell is "Tag", not "Type"/m, appliesTo: (v) => v.name === G_TYPE_LIST },
       'watchtags-half-chip': { css: '.w-tagbox .w-tagon.cut { opacity: 1 !important; }', expect: /^ *FAIL watch tags: the tag pill ".*" is drawn partly cut/m, appliesTo: (v) => v.name === TAGS_MANY },

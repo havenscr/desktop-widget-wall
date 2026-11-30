@@ -28,6 +28,12 @@ const grow = async () => {
 };
 const heads = () => [...document.querySelectorAll<HTMLButtonElement>('.w-ghead')];
 const rows = () => [...document.querySelectorAll('.w-list .w-item')].map((e) => e.getAttribute('data-key'));
+/** What a browser does on a focused button: Enter clicks on keydown, Space clicks on keyup, unless the page stopped the key. jsdom has no such activation, so the test supplies it after firing the real key events. */
+const press = (el: HTMLElement, key: 'Enter' | ' ') => {
+  const down = fireEvent.keyDown(el, { key, code: key === ' ' ? 'Space' : 'Enter' });
+  const up = fireEvent.keyUp(el, { key, code: key === ' ' ? 'Space' : 'Enter' });
+  if ((key === 'Enter' && down) || (key === ' ' && up && down)) act(() => el.click());
+};
 const choice = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('.w-gseg button')].find((b) => b.textContent === name)!;
 
 beforeEach(() => {
@@ -93,7 +99,7 @@ describe('the grown card groups', () => {
     expect(rows()).toHaveLength(4);
   });
 
-  it('takes the keyboard: a header is a focusable button, so Enter and Space (a click on a button) fold it', async () => {
+  it('takes the keyboard: a focused header folds on Enter and unfolds on Space, with the key left to the button', async () => {
     useListView.getState().setGroup('type');
     render(<WatchCard />);
     await grow();
@@ -102,9 +108,85 @@ describe('the grown card groups', () => {
     expect(document.activeElement).toBe(head);
     expect(head.tabIndex).toBe(0);
     expect(head.disabled).toBe(false);
-    fireEvent.click(head);
+    press(head, 'Enter');
     expect(heads()[1]!.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(heads()[1]);
+    press(heads()[1]!, ' ');
+    expect(heads()[1]!.getAttribute('aria-expanded')).toBe('true');
+    expect(rows()).toHaveLength(4);
+  });
+
+  it('opens the rename field of an item in two tags once, in its first place, and in the next place when the first is folded', async () => {
+    useListView.getState().setGroup('tag');
+    render(<WatchCard />);
+    await grow();
+    const where = () => {
+      const fields = [...document.querySelectorAll('.w-name-in')];
+      return fields.map((f) => {
+        let el = f.closest('li')?.previousElementSibling ?? null;
+        while (el && !el.classList.contains('w-gli')) el = el.previousElementSibling;
+        return el?.querySelector('.w-ghead')?.getAttribute('aria-label');
+      });
+    };
+    await act(async () => useWatchStore.getState().setEditing('video:Abcdefghij1'));
+    expect(where()).toEqual(['#lofi, 2']);
+    fireEvent.click(heads()[0]!);
+    expect(where()).toEqual(['#focus, 1']);
+  });
+
+  it('sorts the items inside each group by the chosen order', async () => {
+    localStorage.setItem(
+      SAVED_KEY,
+      JSON.stringify([
+        { kind: 'video', id: 'Abcdefghij3', label: 'Zeta', tags: ['lofi'], plays: 9 },
+        { kind: 'video', id: 'Abcdefghij4', label: 'Alpha', tags: ['lofi'], plays: 1 },
+        { kind: 'video', id: 'Abcdefghij5', label: 'Mid', tags: ['lofi'], plays: 5 },
+        { kind: 'live', id: 'Abcdefghij6', label: 'Beta live', tags: ['lofi'] },
+      ]),
+    );
+    resetWatch();
+    useWatchStore.getState().setTab('watch');
+    useListView.getState().setGroup('type');
+    useListView.getState().setSort('name');
+    render(<WatchCard />);
+    await grow();
+    const labels = () => [...document.querySelectorAll('.w-list .w-gli, .w-list .w-item .w-label')].map((e) => (e.classList.contains('w-gli') ? '#' + e.querySelector('.w-ghead')!.getAttribute('aria-label') : e.textContent));
+    expect(labels()).toEqual(['#Live, 1', 'Beta live', '#Videos, 3', 'Alpha', 'Mid', 'Zeta']);
+    act(() => useListView.getState().setSort('plays'));
+    expect(labels()).toEqual(['#Live, 1', 'Beta live', '#Videos, 3', 'Zeta', 'Mid', 'Alpha']);
+  });
+
+  it('shows the chip chosen at rest as a pill beside the sort chip while grown, and the x clears it to All', async () => {
+    useListView.getState().setChip('live');
+    render(<WatchCard />);
+    expect(rows()).toEqual(['live:Abcdefghij2']);
+    await grow();
+    const pill = document.querySelector<HTMLButtonElement>('.w-chipclear')!;
+    expect(pill).not.toBeNull();
+    expect(pill.getAttribute('aria-label')).toBe('Clear the Live filter');
+    expect(pill.getAttribute('aria-pressed')).toBe('true');
+    expect(pill.textContent).toBe('Live');
+    expect(pill.parentElement!.classList.contains('w-grouprow')).toBe(true);
+    expect(pill.parentElement!.querySelector('.w-sortchip')).not.toBeNull();
+    expect(rows()).toEqual(['live:Abcdefghij2']);
+    fireEvent.click(pill);
+    expect(document.querySelector('.w-chipclear')).toBeNull();
+    expect(rows()).toHaveLength(4);
+    expect(useListView.getState().chip).toBe('all');
+  });
+
+  it('shows no pill while the chip is All', async () => {
+    render(<WatchCard />);
+    await grow();
+    expect(document.querySelector('.w-chipclear')).toBeNull();
+  });
+
+  it('says on the pressed group cell that pressing it again shows no groups', async () => {
+    useListView.getState().setGroup('tag');
+    render(<WatchCard />);
+    await grow();
+    expect(choice('Tag').getAttribute('aria-label')).toBe('Grouped by tag. Press again to show no groups');
+    expect(choice('Type').getAttribute('aria-label')).toBeNull();
   });
 
   it('keeps the grouping saved, and at rest the card is the plain chip row and list again', async () => {

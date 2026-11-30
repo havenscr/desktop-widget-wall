@@ -1675,6 +1675,36 @@ button.ws-play[aria-disabled='true'] {
 .w-grouprow .w-sortwrap {
   width: 100px;
 }
+/* The filter chosen at rest, shown beside the sort chip while grown: a pressed teal pill with the name and an x that clears it. */
+.w-chipclear {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 16px;
+  color: #0a071c;
+  background: #1fd3c8;
+  font: 600 16px/1 var(--body);
+  white-space: nowrap;
+}
+.w-chipclear:hover {
+  background: #4fe3da;
+}
+.w-chipclear:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+.w-chipclear svg {
+  flex: none;
+}
+.w-chipclear-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .w-gli {
   list-style: none;
   grid-column: 1 / -1;
@@ -1711,6 +1741,8 @@ button.ws-play[aria-disabled='true'] {
   flex: 0 1 auto;
   min-width: 0;
   font: 600 18px/1 var(--body);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .w-gn {
   flex: none;
