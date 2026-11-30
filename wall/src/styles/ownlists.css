@@ -1448,9 +1448,12 @@ button.ws-play[aria-disabled='true'] {
   padding: 0;
 }
 
-/* The picture: 16:9, a neutral glyph tile when there is none to show. */
+/* The picture: 16:9, a neutral glyph tile when there is none to show. It fills its box absolutely, so a picture of
+   another shape (YouTube's 4:3 placeholder) is cropped to the box instead of growing the row. */
 .w-thumbpic {
   display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1474,6 +1477,8 @@ button.ws-play[aria-disabled='true'] {
 }
 .w-thumb {
   position: relative;
+  overflow: hidden;
+  border-radius: 8px;
 }
 .w-text {
   flex: 1;
