@@ -144,3 +144,62 @@ export function sortItems(items: readonly SavedItem[], sort: ListSort): SavedIte
 export function countLine(shown: number, total: number, narrowed: boolean): string {
   return narrowed ? `${shown} of ${total}` : `${total} saved`;
 }
+
+/** How the grown card folds its rows: not at all, by what each item is, by its tags, or by the own playlist it sits in. */
+export type GroupBy = 'none' | 'type' | 'tag' | 'playlist';
+export const GROUP_CHOICES: readonly { id: Exclude<GroupBy, 'none'>; label: string; tip: string }[] = [
+  { id: 'type', label: 'Type', tip: 'Group by type: Live, Videos, Playlists, Twitch' },
+  { id: 'tag', label: 'Tag', tip: 'Group by tag: an item sits in each of its tags' },
+  { id: 'playlist', label: 'Playlist', tip: 'Group by your playlists: the saved videos in each' },
+];
+
+export function isGroupBy(v: unknown): v is GroupBy {
+  return v === 'none' || GROUP_CHOICES.some((g) => g.id === v);
+}
+
+/** One group of the grown list: a stable id (for folding), the name on its header and its items in the order given. */
+export interface ItemGroup {
+  id: string;
+  name: string;
+  items: SavedItem[];
+}
+
+/** The part of an own playlist that grouping reads: the ids of its videos. */
+export type OwnVideoIds = Record<string, { items: readonly { id: string }[] }>;
+
+const TYPE_GROUPS: readonly { chip: ChipId; name: string }[] = [
+  { chip: 'live', name: 'Live' },
+  { chip: 'video', name: 'Videos' },
+  { chip: 'playlist', name: 'Playlists' },
+  { chip: 'twitch', name: 'Twitch' },
+];
+
+/**
+ * The items in groups, each group keeping the order of `items`; a group with nothing in it is left out. `none` is one
+ * group holding everything. Type: Live, Videos, Playlists (YouTube and own), Twitch. Tag: one group for each tag (the most
+ * used first), an item in each of its tags, then Untagged. Playlist: one group for each saved own playlist that holds
+ * saved videos, the videos in it (a video in two playlists shows in both), then Not in a playlist for everything else.
+ */
+export function groupItems(items: readonly SavedItem[], by: GroupBy, lists: OwnVideoIds = {}): ItemGroup[] {
+  if (by === 'none') return items.length ? [{ id: 'all', name: 'All', items: [...items] }] : [];
+  let groups: ItemGroup[];
+  if (by === 'type') {
+    groups = TYPE_GROUPS.map((g) => ({ id: `type:${g.chip}`, name: g.name, items: items.filter((i) => kindChip(i) === g.chip) }));
+  } else if (by === 'tag') {
+    const counts = chipCounts(items).tags;
+    groups = counts.map((t) => ({ id: t.chip, name: `#${t.name}`, items: items.filter((i) => hasTag(i, t.chip.slice(4))) }));
+    groups.push({ id: 'untagged', name: 'Untagged', items: items.filter((i) => (i.tags ?? []).length === 0) });
+  } else {
+    const held = new Set<string>();
+    groups = items
+      .filter((l) => l.kind === 'own')
+      .map((l) => {
+        const ids = new Set((lists[l.id]?.items ?? []).map((v) => v.id));
+        const inside = items.filter((i) => i.kind === 'video' && ids.has(i.id));
+        for (const i of inside) held.add(refKey(i));
+        return { id: `own:${l.id}`, name: l.label, items: inside };
+      });
+    groups.push({ id: 'none-of', name: 'Not in a playlist', items: items.filter((i) => !held.has(refKey(i))) });
+  }
+  return groups.filter((g) => g.items.length > 0);
+}

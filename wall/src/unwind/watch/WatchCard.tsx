@@ -24,8 +24,9 @@ import { restBridge, restZone, useWatchRest } from './rest';
 import { playOwn, setFollow, useOwnView, type OwnView } from './ownPlay';
 import { closeWatchSearch, isLinkText, resetWatchSearch, runWatchSearch, useWatchSearch, wordsProblem } from './searchStore';
 import { WatchResults } from './WatchSearch';
+import { GroupHeader } from './GroupHeader';
 import { ListChips } from './ListChips';
-import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, sortItems, wordsOf } from './listView';
+import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, groupItems, sortItems, wordsOf } from './listView';
 import { useListView } from './listViewStore';
 import { ModeSwitch } from './ModeSwitch';
 import { RowLead, RowText, viewFor } from './ListRows';
@@ -297,12 +298,31 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
   const filterText = isLinkText(text) ? '' : text;
   const shown = useMemo(() => sortItems(filterItems(saved, chip, filterText, editing ?? tagging), view.sort), [saved, chip, filterText, editing, tagging, view.sort]);
   const narrowed = chip !== ALL_CHIP || wordsOf(filterText).length > 0;
-  const list = useMoreBelow(shown.length + (draft ? 1 : 0));
+  // Groups fold the grown card's rows (in memory only: a folded group opens again with the page).
+  const grouping = expanded ? view.group : 'none';
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const toggleFold = (id: string) => setFolded((was) => (was.has(id) ? new Set([...was].filter((x) => x !== id)) : new Set([...was, id])));
+  const entries = useMemo(() => {
+    const seen = new Set<string>();
+    const out: ({ head: true; ukey: string; id: string; name: string; count: number } | { head: false; ukey: string; item: SavedItem; dup: boolean })[] = [];
+    for (const g of groupItems(shown, grouping, lists)) {
+      const fold = `${grouping}|${g.id}`;
+      if (grouping !== 'none') out.push({ head: true, ukey: `head|${fold}`, id: fold, name: g.name, count: g.items.length });
+      if (grouping !== 'none' && folded.has(fold)) continue;
+      for (const item of g.items) {
+        const key = refKey(item);
+        out.push({ head: false, ukey: `${g.id}|${key}`, item, dup: seen.has(key) });
+        seen.add(key);
+      }
+    }
+    return out;
+  }, [shown, grouping, lists, folded]);
+  const list = useMoreBelow(entries.length + (draft ? 1 : 0));
   useEffect(() => {
     // A new view of the list starts at its top.
     if (list.ref.current) list.ref.current.scrollTop = 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chip, view.sort, filterText]);
+  }, [chip, view.sort, view.group, filterText]);
   // Back on the watch list (a reset, Escape, the way back): the search box is empty. A reset also scrolls the list to its top.
   const wasSearching = useRef(searching);
   useEffect(() => {
@@ -526,7 +546,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
         {newButton}
         {expanded ? <ModeSwitch mode={view.mode} onMode={view.setMode} onHold={(held) => (switchHeld.current = held)} /> : null}
       </div>
-      {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} /> : null}
+      {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} grown={expanded} group={view.group} onGroup={view.setGroup} /> : null}
       <ul className={`w-list${list.more ? ' more' : ''}${mode === 'list' ? '' : ` m-${mode}`}`} ref={list.ref} onScroll={list.check}>
         {draft ? (
           <li key="draft">
@@ -538,17 +558,27 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
             {wordsOf(filterText).length > 0 ? 'Nothing in the list matches those words.' : 'Nothing saved under this chip.'}
           </li>
         ) : null}
-        {shown.map((item) => {
+        {entries.map((entry) => {
+          if (entry.head)
+            return (
+              <li key={entry.ukey} className="w-gli">
+                <GroupHeader name={entry.name} count={entry.count} open={!folded.has(entry.id)} onToggle={() => toggleFold(entry.id)} />
+              </li>
+            );
+          const item = entry.item;
           const key = refKey(item);
+          const rowKey = entry.ukey;
+          // An item in two groups opens its name, tag or link field once, in its first place.
+          if (entry.dup && (editing === key || tagging === key || linking === key || asking === key)) return null;
           if (editing === key)
             return (
-              <li key={key}>
+              <li key={rowKey}>
                 <NameField item={item} />
               </li>
             );
           if (tagging === key)
             return (
-              <li key={key} data-key={key}>
+              <li key={rowKey} data-key={key}>
                 <TagField item={item} icon={<KindIcon kind={item.kind} />} onDone={tagDone} />
               </li>
             );
@@ -557,14 +587,14 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
             const here = own !== null && own.listId === item.id;
             if (asking === key)
               return (
-                <li key={key}>
+                <li key={rowKey}>
                   <div className="w-row">
                     <DeleteAsk name={item.label} count={count} onDelete={() => (setAsking(null), useOwnLists.getState().deleteList(item.id))} onKeep={() => setAsking(null)} />
                   </div>
                 </li>
               );
             return (
-              <li key={key} data-key={key} className="w-item">
+              <li key={rowKey} data-key={key} className="w-item">
                 <div
                   className={`w-row own-row${here ? ' on' : ''}`}
                   onContextMenu={(e) => openRowMenu(e, key, false)}
@@ -611,13 +641,13 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
           }
           if (linking === key)
             return (
-              <li key={key} data-key={key}>
+              <li key={rowKey} data-key={key}>
                 <LinkField item={item} onDone={(next) => (setLinking(null), setTimeout(() => document.querySelector<HTMLElement>(`.w-list li[data-key="${next}"] .w-play`)?.focus(), 0))} />
               </li>
             );
           const on = playingKey === key;
           return (
-            <li key={key} data-key={key} className="w-item">
+            <li key={rowKey} data-key={key} className="w-item">
               <div
                 className={`w-row${on ? ' on' : ''}`}
                 onContextMenu={(e) => openRowMenu(e, key, false)}

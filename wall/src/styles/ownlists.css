@@ -1220,7 +1220,8 @@ button.ws-play[aria-disabled='true'] {
 .w-card .w-chiprow + .w-list {
   flex-basis: 160px;
 }
-.w-card.grown .w-chiprow + .w-list {
+.w-card.grown .w-chiprow + .w-list,
+.w-card .w-grouprow + .w-list {
   flex-basis: 440px;
 }
 /* The grown card reaches down over the timeline's labels and needle, and its fill is 72% see-through, so they showed
@@ -1630,4 +1631,134 @@ button.ws-play[aria-disabled='true'] {
 }
 .w-list.m-large .w-play:hover:not(:disabled) {
   background: none;
+}
+
+/* Grown card: the group row where the chips are (the 32 px row, 47 under the card top, the list from 87), and the folding groups. */
+.w-grouprow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  margin-top: 8px;
+  flex: none;
+}
+/* Type, Tag, Playlist: three 86 px cells in a 258 x 32 box; the pressed one is teal. */
+.w-gseg {
+  display: flex;
+  flex: none;
+  width: 258px;
+  height: 32px;
+  border-radius: 10px;
+  overflow: hidden;
+  /* The 1 px edge is an inset outline, so the cells keep the full 32 px. */
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+}
+.w-gcell {
+  flex: none;
+  width: 86px;
+  height: 32px;
+  padding: 0;
+  color: #a39bc6;
+  background: rgba(255, 255, 255, 0.06);
+  font: 600 16px/1 var(--body);
+  white-space: nowrap;
+}
+.w-gcell:hover:not(.on) {
+  color: var(--tx);
+  background: rgba(255, 255, 255, 0.12);
+}
+.w-gcell.on {
+  color: #0a071c;
+  background: #1fd3c8;
+}
+.w-gcell:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+}
+.w-grouprow .w-sortwrap {
+  width: 100px;
+}
+/* The filter chosen at rest, shown while grown on its own 32 px row under the group row: a pressed teal pill with the whole name and an x that clears it. */
+.w-pillrow {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  margin-top: 10px;
+  flex: none;
+}
+.w-card .w-pillrow + .w-list {
+  flex-basis: 440px;
+}
+.w-chipclear {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 16px;
+  color: #0a071c;
+  background: #1fd3c8;
+  font: 600 16px/1 var(--body);
+  white-space: nowrap;
+}
+.w-chipclear:hover {
+  background: #4fe3da;
+}
+.w-chipclear:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+.w-chipclear svg {
+  flex: none;
+}
+.w-gli {
+  list-style: none;
+  grid-column: 1 / -1;
+}
+.w-gli:not(:first-child) {
+  margin-top: 6px;
+}
+.w-ghead {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  height: 32px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  color: var(--tx);
+  text-align: left;
+  white-space: nowrap;
+}
+.w-ghead:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 0;
+  border-radius: 8px;
+}
+.w-gchev {
+  flex: none;
+  color: #a39bc6;
+  transition: transform 160ms ease;
+}
+.w-ghead.folded .w-gchev {
+  transform: rotate(-90deg);
+}
+.w-gname {
+  flex: 0 1 auto;
+  min-width: 0;
+  font: 600 18px/1 var(--body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.w-gn {
+  flex: none;
+  color: #a39bc6;
+  font: 500 16px/1 var(--body);
+}
+@media (prefers-reduced-motion: reduce) {
+  .w-gchev {
+    transition: none;
+  }
 }
