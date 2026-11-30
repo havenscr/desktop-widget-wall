@@ -9,7 +9,7 @@ const LOG_CAP: usize = 64 * 1024;
 static TX: OnceLock<SyncSender<String>> = OnceLock::new();
 
 #[derive(Clone, Copy)]
-pub enum Event { SignInStart, SignInOk, SignInFailed, SignOut, RevokeFailed, RefreshOk, RefreshRefused, RefreshFailed, ClientSaved, ClientForgotten, ReadOk, ReadFailed, SearchOk, SearchFailed, LiveOk, LiveFailed, ChatOk, ChatFailed, PostSignInStart, PostSignInOk, PostSignInFailed, PostSignOut, PostRefreshOk, PostRefreshRefused, PostRefreshFailed, PostClientSaved, PostClientForgotten, PostRollbackFailed }
+pub enum Event { SignInStart, SignInOk, SignInFailed, SignOut, RevokeFailed, RefreshOk, RefreshRefused, RefreshFailed, ClientSaved, ClientForgotten, ReadOk, ReadFailed, SearchOk, SearchFailed, LiveOk, LiveFailed, ChatOk, ChatFailed, PostSignInStart, PostSignInOk, PostSignInFailed, PostSignOut, PostRefreshOk, PostRefreshRefused, PostRefreshFailed, PostClientSaved, PostClientForgotten, PostRollbackFailed, PostQueued, PostSent, PostFailed, PostCancelled, PostMismatch, PostBudgetFailed }
 impl Event {
     fn word(self) -> &'static str {
         match self {
@@ -41,12 +41,18 @@ impl Event {
             Self::PostClientSaved => "post-client-saved",
             Self::PostClientForgotten => "post-client-forgotten",
             Self::PostRollbackFailed => "post-rollback-failed",
+            Self::PostQueued => "post-queued",
+            Self::PostSent => "post-sent",
+            Self::PostFailed => "post-failed",
+            Self::PostCancelled => "post-cancelled",
+            Self::PostMismatch => "post-mismatch",
+            Self::PostBudgetFailed => "post-budget-failed",
         }
     }
 }
 
 #[derive(Clone, Copy)]
-pub enum Reason { None, Busy, Down, Failed, SignInAgain, SetupBroken, Denied, Cancelled, TimedOut, Quota, QuotaAll, NotFound, Invalid, Ended, Duplicate }
+pub enum Reason { None, Busy, Down, Failed, SignInAgain, SetupBroken, Denied, Cancelled, TimedOut, Quota, QuotaAll, NotFound, Invalid, Ended, Duplicate, Off, Mismatch }
 impl Reason {
     fn word(self) -> &'static str {
         match self {
@@ -65,6 +71,8 @@ impl Reason {
             Self::Invalid => "invalid",
             Self::Ended => "ended",
             Self::Duplicate => "duplicate",
+            Self::Off => "off",
+            Self::Mismatch => "mismatch",
         }
     }
 }
@@ -105,8 +113,8 @@ pub fn start(dir: Option<std::path::PathBuf>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const EVENTS: [Event; 28] = [Event::SignInStart, Event::SignInOk, Event::SignInFailed, Event::SignOut, Event::RevokeFailed, Event::RefreshOk, Event::RefreshRefused, Event::RefreshFailed, Event::ClientSaved, Event::ClientForgotten, Event::ReadOk, Event::ReadFailed, Event::SearchOk, Event::SearchFailed, Event::LiveOk, Event::LiveFailed, Event::ChatOk, Event::ChatFailed, Event::PostSignInStart, Event::PostSignInOk, Event::PostSignInFailed, Event::PostSignOut, Event::PostRefreshOk, Event::PostRefreshRefused, Event::PostRefreshFailed, Event::PostClientSaved, Event::PostClientForgotten, Event::PostRollbackFailed];
-    const REASONS: [Reason; 15] = [Reason::None, Reason::Busy, Reason::Down, Reason::Failed, Reason::SignInAgain, Reason::SetupBroken, Reason::Denied, Reason::Cancelled, Reason::TimedOut, Reason::Quota, Reason::QuotaAll, Reason::NotFound, Reason::Invalid, Reason::Ended, Reason::Duplicate];
+    const EVENTS: [Event; 34] = [Event::SignInStart, Event::SignInOk, Event::SignInFailed, Event::SignOut, Event::RevokeFailed, Event::RefreshOk, Event::RefreshRefused, Event::RefreshFailed, Event::ClientSaved, Event::ClientForgotten, Event::ReadOk, Event::ReadFailed, Event::SearchOk, Event::SearchFailed, Event::LiveOk, Event::LiveFailed, Event::ChatOk, Event::ChatFailed, Event::PostSignInStart, Event::PostSignInOk, Event::PostSignInFailed, Event::PostSignOut, Event::PostRefreshOk, Event::PostRefreshRefused, Event::PostRefreshFailed, Event::PostClientSaved, Event::PostClientForgotten, Event::PostRollbackFailed, Event::PostQueued, Event::PostSent, Event::PostFailed, Event::PostCancelled, Event::PostMismatch, Event::PostBudgetFailed];
+    const REASONS: [Reason; 17] = [Reason::None, Reason::Busy, Reason::Down, Reason::Failed, Reason::SignInAgain, Reason::SetupBroken, Reason::Denied, Reason::Cancelled, Reason::TimedOut, Reason::Quota, Reason::QuotaAll, Reason::NotFound, Reason::Invalid, Reason::Ended, Reason::Duplicate, Reason::Off, Reason::Mismatch];
 
     #[test]
     fn every_event_and_reason_renders_to_fixed_words_and_numbers_only() {

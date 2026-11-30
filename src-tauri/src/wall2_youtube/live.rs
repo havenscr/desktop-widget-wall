@@ -96,6 +96,8 @@ struct Live {
     quota_all_day: Option<i64>,
     busy_until: u64,
     chat_id: Option<String>,
+    /// The channel that owns the live broadcast `chat_id` belongs to (video `snippet.channelId`).
+    chat_channel_id: Option<String>,
     last_live_at: Option<u64>,
     refresh_candidates: bool,
     chat: LiveChat,
@@ -117,7 +119,7 @@ impl Live {
                 word: None, status_left: STATUS_DAILY_UNITS, chat_left: CHAT_DAILY_UNITS,
             },
             status_day: i64::MIN, status_used: 0, quota_all_day: None, busy_until: 0,
-            chat_id: None, last_live_at: None, refresh_candidates: false,
+            chat_id: None, chat_channel_id: None, last_live_at: None, refresh_candidates: false,
             chat: LiveChat { state: "off", messages: Vec::new(), read_at: None, stale: false, stopped_at: None, word: None },
             chat_day: i64::MIN, chat_used: 0, page_token: None, poll_secs: CHAT_FLOOR,
         }
@@ -140,7 +142,7 @@ impl Live {
         out
     }
     fn drop_chat(&mut self, ended: bool, now: u64) {
-        self.chat_id = None; self.page_token = None; self.poll_secs = CHAT_FLOOR;
+        self.chat_id = None; self.chat_channel_id = None; self.page_token = None; self.poll_secs = CHAT_FLOOR;
         self.status.chat = false;
         if ended { self.chat.state = "ended"; self.refresh_candidates = true; }
         if ended || self.last_live_at.is_some_and(|at| now.saturating_sub(at) >= CHAT_FORGET) { self.chat.messages.clear(); }
@@ -508,7 +510,7 @@ fn status_with(ctx: &Ctx, channel: Option<Channel>, now: u64, fresh: bool, shown
         return with_live(|v| v.status_answer(now))
     }
     let joined = ids.join(",");
-    let fields = "items(id,snippet/liveBroadcastContent,liveStreamingDetails(\
+    let fields = "items(id,snippet(liveBroadcastContent,channelId),liveStreamingDetails(\
         actualStartTime,actualEndTime,scheduledStartTime,concurrentViewers,activeLiveChatId))";
     let params = [("part", "snippet,liveStreamingDetails"), ("id", joined.as_str()), ("fields", fields)];
     let answer = match live_get(ctx, "videos", &params, ReadKind::Details, generation, now) {
@@ -539,6 +541,8 @@ fn status_with(ctx: &Ctx, channel: Option<Channel>, now: u64, fresh: bool, shown
             let next_chat = item.pointer("/liveStreamingDetails/activeLiveChatId")
                 .and_then(Value::as_str).filter(|s| id_chars(s, 1..=128))
                 .map(str::to_string);
+            v.chat_channel_id = item.pointer("/snippet/channelId")
+                .and_then(Value::as_str).filter(|s| valid_channel_id(s)).map(str::to_string);
             if v.chat_id != next_chat {
                 v.page_token = None;
                 v.chat.messages.clear();
@@ -571,9 +575,34 @@ fn status_with(ctx: &Ctx, channel: Option<Channel>, now: u64, fresh: bool, shown
     with_live(|v| v.status_answer(now))
 }
 
-fn valid_message_id(id: &str) -> bool {
+pub(super) fn valid_message_id(id: &str) -> bool {
     (1..=200).contains(&id.len())
         && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+/// What the post path may learn about a reply target, read from this memory only.
+#[derive(Debug, PartialEq)]
+pub(super) enum ReplyLookup {
+    /// No live chat is open and the last one ended.
+    Ended,
+    /// No live chat is open.
+    Off,
+    /// A chat is open but the message is no longer in memory.
+    Gone,
+    /// The chat id and the broadcast's channel id (absent when Google did not say).
+    Found { chat_id: String, channel_id: Option<String> },
+}
+
+/// The chat a message id belongs to, by this memory's own record. The page never names a chat.
+pub(super) fn reply_lookup(message_id: &str) -> ReplyLookup {
+    with_live(|v| {
+        let Some(chat_id) = v.chat_id.clone() else {
+            return if v.chat.state == "ended" { ReplyLookup::Ended } else { ReplyLookup::Off }
+        };
+        if v.status.state != "live" { return ReplyLookup::Ended }
+        if !v.chat.messages.iter().any(|m| m.id == message_id) { return ReplyLookup::Gone }
+        ReplyLookup::Found { chat_id, channel_id: v.chat_channel_id.clone() }
+    })
 }
 
 fn acquire_chat(now: u64, shown: bool) -> Option<(Lease, String, Option<String>, u64)> {
@@ -1082,6 +1111,26 @@ mod tests {
             assert_eq!(answer.chat, has_chat);
             assert!(!serde_json::to_string(&answer).unwrap().contains("private-chat-id"));
         }
+    }
+
+    #[test]
+    fn live_status_keeps_the_broadcast_channel_beside_the_chat_id_for_the_reply_path() {
+        let _guard = exclusive();
+        let id = video_id(1);
+        let mut item = live_video(&id, "5", Some("private-chat-id"));
+        item["snippet"]["channelId"] = json!(channel_id());
+        clear(false); prime_token();
+        let http = FakeHttp::reads(vec![ok(candidates(&[id.clone()])), ok(videos(vec![item]))], vec![]);
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(T0);
+        run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), T0, false, true));
+        assert_eq!(with_live(|v| v.chat_channel_id.clone()), Some(channel_id()));
+        assert_eq!(reply_lookup("nothing-here"), ReplyLookup::Gone);
+        with_live(|v| v.chat.messages.push(ChatMessage { id: "m1".into(), name: "n".into(), text: "t".into(), at: 0, super_chat: None, avatar: None }));
+        assert_eq!(reply_lookup("m1"), ReplyLookup::Found { chat_id: "private-chat-id".into(), channel_id: Some(channel_id()) });
+        with_live(|v| v.drop_chat(true, T0));
+        assert!(with_live(|v| v.chat_channel_id.is_none()));
+        assert_eq!(reply_lookup("m1"), ReplyLookup::Ended);
     }
 
     #[test]
@@ -1813,7 +1862,7 @@ mod tests {
             ("part", "snippet,liveStreamingDetails"), ("id", ids[0].as_str()),
             (
                 "fields",
-                "items(id,snippet/liveBroadcastContent,liveStreamingDetails(actualStartTime,actualEndTime,scheduledStartTime,concurrentViewers,activeLiveChatId))",
+                "items(id,snippet(liveBroadcastContent,channelId),liveStreamingDetails(actualStartTime,actualEndTime,scheduledStartTime,concurrentViewers,activeLiveChatId))",
             ),
         ]);
         assert_eq!(status_http.get_urls(), vec![expected_find, expected_details]);

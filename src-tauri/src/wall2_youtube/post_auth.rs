@@ -215,7 +215,6 @@ fn accounts_with(creds: &dyn PostCreds, file: impl FnOnce() -> Option<Client>) -
 /// A fresh access token for one slot (the later posting step will call this): the one in memory
 /// while over 60 s remain, otherwise one refresh under that slot's lock. Only `invalid_grant`
 /// deletes the slot's stored grant, and only if it is still the one that was tried.
-#[allow(dead_code)]
 fn access_slot(slot: usize, client: &Client, force: bool, http: &dyn Http, creds: &dyn PostCreds) -> Result<String, &'static str> {
     use crate::wall2_youtube_log::{Event, Reason};
     let fresh = |slot: usize| lock(&STATE[slot]).token.as_ref().filter(|t| t.expires > Instant::now() + Duration::from_secs(60)).map(|t| t.access.clone());
@@ -366,6 +365,22 @@ fn sign_out_with(slot: usize, http: &dyn Http, creds: &dyn PostCreds) {
     clear_slot(slot);
     // A blob that could not be read is deleted unrevoked; say so with a fixed word, never its content.
     log(Event::PostSignOut, if corrupt { Reason::Invalid } else { Reason::None }, 0, 0);
+}
+
+// ---- for the post path ----------------------------------------------------------------------
+
+/// The channel id a slot is signed in as, or `None` when signed out or unreadable.
+fn channel_of(creds: &dyn PostCreds, slot: usize) -> Option<String> {
+    creds.load(slot).ok().flatten().as_deref().and_then(parse_blob).map(|s| s.channel_id)
+}
+
+/// The slot's signed-in channel id, from the real store.
+pub(super) fn real_channel_id(slot: usize) -> Option<String> { channel_of(&RealPostCreds, slot) }
+
+/// A fresh access token for the slot through the one refresh path above (never a second one).
+pub(super) fn real_access(app: &tauri::AppHandle, slot: usize, force: bool) -> Result<String, &'static str> {
+    let client = resolve_client(&RealPostCreds, || file_client(app))?;
+    access_slot(slot, &client, force, &RealHttp, &RealPostCreds)
 }
 
 // ---- commands -------------------------------------------------------------------------------

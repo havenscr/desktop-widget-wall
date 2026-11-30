@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 pub mod live;
 pub mod mood;
 pub mod post_auth;
+pub mod post;
 
 const NOT_SETUP: &str = "not set up";
 const SIGN_AGAIN: &str = "sign in again";
@@ -169,6 +170,9 @@ trait Http: Send + Sync {
     /// One GET to a fixed address with a bearer token. A 2xx body may be up to `limit` bytes, any
     /// other body up to `ERROR_BODY`; a longer one comes back as status 598 with no body.
     fn get(&self, url: &str, bearer: &str, limit: u64, timeout: Duration) -> Result<HttpReply, ()>;
+    /// One JSON POST to a fixed address with a bearer token (the one write call). Same body
+    /// limits as `get`. Fakes that never post keep this default, which is a network failure.
+    fn post_json(&self, _url: &str, _bearer: &str, _body: &str, _limit: u64, _timeout: Duration) -> Result<HttpReply, ()> { Err(()) }
 }
 
 fn read_limited(reader: &mut dyn Read, limit: u64) -> Result<Vec<u8>, &'static str> {
@@ -3110,6 +3114,13 @@ impl Http for RealHttp {
     fn get(&self, url: &str, bearer: &str, limit: u64, timeout: Duration) -> Result<HttpReply, ()> {
         let agent = ureq::AgentBuilder::new().timeout(timeout.max(Duration::from_millis(1))).redirects(0).build();
         let response = match agent.get(url).set("Authorization", &format!("Bearer {bearer}")).call() { Ok(r) | Err(ureq::Error::Status(_, r)) => r, Err(_) => return Err(()) };
+        let status = response.status();
+        Ok(bounded_reply(status, &mut response.into_reader(), limit))
+    }
+    fn post_json(&self, url: &str, bearer: &str, body: &str, limit: u64, timeout: Duration) -> Result<HttpReply, ()> {
+        let agent = ureq::AgentBuilder::new().timeout(timeout.max(Duration::from_millis(1))).redirects(0).build();
+        let request = agent.post(url).set("Authorization", &format!("Bearer {bearer}")).set("Content-Type", "application/json; charset=utf-8");
+        let response = match request.send_string(body) { Ok(r) | Err(ureq::Error::Status(_, r)) => r, Err(_) => return Err(()) };
         let status = response.status();
         Ok(bounded_reply(status, &mut response.into_reader(), limit))
     }
