@@ -45,7 +45,11 @@ export function LibraryRail({ counts, pick, onPick }: { counts: RailCounts; pick
         <div key={g.label ?? 'plain'} role="group" aria-label={g.label ?? 'Library'}>
           {g.label ? <div className="lib-rlab">{g.label}</div> : null}
           {g.rows.map((r) => (
-            <button key={r.pick} type="button" className={`lib-r${r.pick === pick ? ' on' : ''}`} data-rail={r.pick} aria-pressed={r.pick === pick} aria-label={`${r.name}, ${r.count}`} {...tip(r.hint)} onClick={() => onPick(r.pick)}>
+            <button key={r.pick} type="button" className={`lib-r${r.pick === pick ? ' on' : ''}`} data-rail={r.pick} aria-pressed={r.pick === pick} aria-label={`${r.name}, ${r.count}`} {...tip(r.hint)} onClick={(e) => {
+                onPick(r.pick);
+                // A row near the rail's edge comes fully into view.
+                e.currentTarget.scrollIntoView?.({ block: 'nearest' });
+              }}>
               <FitTitle top={18} boxH={40} lh={1.1} className="lib-rname">
                 {r.name}
               </FitTitle>

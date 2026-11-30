@@ -57,7 +57,7 @@ export function KindIcon({ kind, size = 22 }: { kind: WatchKind; size?: number }
   }
 }
 
-export function NameField({ item }: { item: SavedItem }) {
+export function NameField({ item, onDone }: { item: SavedItem; onDone?: () => void }) {
   const [text, setText] = useState(item.label);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -65,14 +65,19 @@ export function NameField({ item }: { item: SavedItem }) {
     ref.current?.select();
   }, []);
   const key = refKey(item);
-  const done = () => useWatchStore.getState().rename(key, text);
+  // `onDone` is for a host that keeps its own rename state (the library); the card's own field is driven by the store's `editing`.
+  const done = () => {
+    useWatchStore.getState().rename(key, text);
+    onDone?.();
+  };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       done();
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      useWatchStore.getState().setEditing(null);
+      if (onDone) onDone();
+      else useWatchStore.getState().setEditing(null);
     }
   };
   return (
@@ -254,19 +259,17 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
   const openLib = useRef<HTMLButtonElement>(null);
   const backToOpen = useRef(false);
   const closeLibrary = () => {
-    setLibOpen(false);
+    // The focus goes back in the effect below, once the library (and the inert it put on the card) is gone.
     backToOpen.current = true;
-    // The card may have shrunk meanwhile: focus in the field grows it again, and the button takes the focus when it is back.
-    if (openLib.current) {
-      openLib.current.focus();
-      backToOpen.current = false;
-    } else fieldRef.current?.focus();
+    setLibOpen(false);
   };
   useEffect(() => {
-    if (backToOpen.current && openLib.current) {
+    if (!backToOpen.current || libOpen) return;
+    // The card may have shrunk meanwhile: focus in the field grows it again, and the button takes the focus when it is back.
+    if (openLib.current) {
       backToOpen.current = false;
       openLib.current.focus();
-    }
+    } else fieldRef.current?.focus();
   });
   // The card is in use while its field has text, a name is being typed, the new playlist form or a question or a menu is open: it never rests then.
   const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || rowMenu !== null || linking !== null || tagging !== null || searching || libOpen;

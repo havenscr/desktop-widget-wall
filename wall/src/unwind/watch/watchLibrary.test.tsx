@@ -1,9 +1,12 @@
 import { act, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
+import { resetOwnLists, useOwnLists } from './ownLists';
+import { useWatchRest } from './rest';
 import { TALL_OPEN_MS } from '../spotify/model';
-import { LISTVIEW_KEY, resetListView } from './listViewStore';
+import { LISTVIEW_KEY, resetListView, useListView } from './listViewStore';
 import { playlistLine, railCounts, libraryItems } from './libraryModel';
+import { COLUMN_STEP } from './WatchLibrary';
 import { SAVED_KEY, type SavedItem } from './saved';
 import { resetWatch, useWatchStore } from './store';
 import { useWatchSearch } from './searchStore';
@@ -43,6 +46,8 @@ beforeEach(() => {
   useWatchStore.getState().setTab('watch');
 });
 afterEach(() => {
+  resetOwnLists();
+  useWatchRest.setState({ rest: false });
   vi.useRealTimers();
   vi.restoreAllMocks();
   useWatchSearch.setState({ open: false });
@@ -108,6 +113,216 @@ describe('the watch library', () => {
     await flush(0);
     expect(lib()).toBeNull();
     expect(document.activeElement).toBe(openBtn());
+  });
+});
+
+const PL: SavedItem = { kind: 'own', id: 'pl0000000001', label: 'Friday mix' };
+const withPlaylist = () => {
+  localStorage.setItem(SAVED_KEY, JSON.stringify([...ITEMS, PL]));
+  resetWatch();
+  useWatchStore.getState().setTab('watch');
+  // The same video twice, to check the rows do not share a key.
+  useOwnLists.setState({
+    lists: {
+      pl0000000001: { items: [{ id: 'Abcdefghij1', title: 'Night drive mix', seconds: 125 }, { id: 'Abcdefghij3', title: 'Zebra beats', seconds: 300 }, { id: 'Abcdefghij1', title: 'Night drive mix', seconds: 125 }], shuffle: false, repeat: false },
+    },
+  });
+};
+const row = (name: string) => [...document.querySelectorAll<HTMLElement>('.lib-grid .w-row')].find((r) => r.querySelector('.w-play')?.getAttribute('aria-label') === name)!;
+const menuItem = (text: string) => [...document.querySelectorAll<HTMLElement>('.w-rowmenu [role="menuitem"]')].find((b) => b.textContent === text)!;
+const rowMenuOn = async (name: string) => {
+  fireEvent.contextMenu(row(name));
+  await flush(0);
+};
+
+describe('a picked playlist', () => {
+  it('shows its videos, title, length line and a count against its own total', async () => {
+    withPlaylist();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(<WatchCard />);
+    await open();
+    fireEvent.click(rail('own:pl0000000001'));
+    expect(rowNames()).toEqual(['Night drive mix', 'Zebra beats', 'Night drive mix']);
+    expect(lib()!.querySelector('.lib-ptitle')!.textContent).toBe('FRIDAY MIX');
+    expect(lib()!.querySelector('.lib-psub')!.textContent).toBe('3 videos, 9 min in all');
+    expect(lib()!.querySelector('.lib-count')!.textContent).toBe('3 of 3');
+    fireEvent.change(lib()!.querySelector('.lib-filter')!, { target: { value: 'zebra' } });
+    expect(lib()!.querySelector('.lib-count')!.textContent).toBe('1 of 3');
+    expect(errors.mock.calls.some((c) => String(c[0]).includes('same key'))).toBe(false);
+  });
+
+  it('keeps the rail row in view when it is picked', async () => {
+    withPlaylist();
+    render(<WatchCard />);
+    await open();
+    const scroll = vi.fn();
+    rail('own:pl0000000001').scrollIntoView = scroll;
+    fireEvent.click(rail('own:pl0000000001'));
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+});
+
+describe('the row actions', () => {
+  it('rename opens in the library only, on the right row, and leaves the card alone', async () => {
+    render(<WatchCard />);
+    await open();
+    fireEvent.click(row('Zebra beats').querySelector('button[aria-label="Rename Zebra beats"]')!);
+    expect(document.querySelectorAll('.w-name-in')).toHaveLength(1);
+    expect(lib()!.querySelectorAll('.w-name-in')).toHaveLength(1);
+    expect(useWatchStore.getState().editing).toBeNull();
+    const input = lib()!.querySelector<HTMLInputElement>('.w-name-in')!;
+    fireEvent.change(input, { target: { value: 'Zebra remix' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(useWatchStore.getState().saved.map((i) => i.label)).toEqual(['Night drive mix', 'Zebra remix', 'Lofi radio', 'pixel_harbor']);
+    expect(document.querySelectorAll('.w-name-in')).toHaveLength(0);
+  });
+
+  it('tags and link open on the row the menu was opened on, once', async () => {
+    render(<WatchCard />);
+    await open();
+    await rowMenuOn('Lofi radio');
+    fireEvent.click(menuItem('Tag as...'));
+    await flush(0);
+    expect(lib()!.querySelectorAll('.w-tagbox')).toHaveLength(1);
+    expect(document.querySelectorAll('.w-tagbox')).toHaveLength(1);
+    expect(lib()!.querySelector('li[data-key="live:Abcdefghij2"] .w-tagbox')).not.toBeNull();
+    fireEvent.keyDown(lib()!.querySelector('.w-tagbox input')!, { key: 'Escape' });
+    await flush(0);
+    await rowMenuOn('Zebra beats');
+    fireEvent.click(menuItem('Edit link'));
+    await flush(0);
+    expect(document.querySelectorAll('.w-link-row')).toHaveLength(1);
+    expect(lib()!.querySelector('li[data-key="video:Abcdefghij3"] .w-link-row')).not.toBeNull();
+  });
+
+  it('remove and add to a playlist are in the row menu too, and act on that row', async () => {
+    withPlaylist();
+    useOwnLists.setState({ lists: { pl0000000001: { items: [{ id: 'Abcdefghij1', title: 'Night drive mix', seconds: 125 }], shuffle: false, repeat: false } } });
+    render(<WatchCard />);
+    await open();
+    await rowMenuOn('Zebra beats');
+    expect(menuItem('Add to a playlist')).toBeTruthy();
+    fireEvent.click(menuItem('Add to a playlist'));
+    await flush(0);
+    const pick = [...document.querySelectorAll<HTMLElement>('.lib [role="menuitem"]')].find((b) => b.textContent?.includes('Friday mix'))!;
+    expect(pick).toBeTruthy();
+    fireEvent.click(pick);
+    await flush(0);
+    expect(useOwnLists.getState().lists.pl0000000001!.items.map((v) => v.id)).toContain('Abcdefghij3');
+    expect(useOwnLists.getState().lists.pl0000000001!.items).toHaveLength(2);
+    await rowMenuOn('Lofi radio');
+    expect(menuItem('Add to a playlist')).toBeUndefined();
+    fireEvent.click(menuItem('Remove from the list'));
+    await flush(0);
+    expect(rowNames()).not.toContain('Lofi radio');
+    expect(useWatchStore.getState().saved.map((i) => i.label)).not.toContain('Lofi radio');
+    expect(useWatchStore.getState().saved).toHaveLength(ITEMS.length);
+  });
+
+  it('the hover buttons act on their own row', async () => {
+    render(<WatchCard />);
+    await open();
+    fireEvent.click(row('Night drive mix').querySelector('button[aria-label="Remove Night drive mix"]')!);
+    expect(rowNames()).not.toContain('Night drive mix');
+    expect(useWatchStore.getState().saved.map((i) => i.label)).not.toContain('Night drive mix');
+    expect(useWatchStore.getState().saved).toHaveLength(3);
+  });
+});
+
+describe('keys and focus', () => {
+  it('Tab and Shift+Tab wrap inside the panel, which is modal', async () => {
+    render(<WatchCard />);
+    await open();
+    expect(lib()!.getAttribute('aria-modal')).toBe('true');
+    const stops = [...lib()!.querySelectorAll<HTMLElement>('button, input')].filter((e) => !e.hasAttribute('disabled'));
+    const first = stops[0]!;
+    const last = stops[stops.length - 1]!;
+    last.focus();
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(first);
+    first.focus();
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+    const mid = stops[2]!;
+    mid.focus();
+    expect(fireEvent.keyDown(mid, { key: 'Tab' })).toBe(true);
+    expect(document.activeElement).toBe(mid);
+  });
+
+  it('Escape with a field open closes only the field, and no window listener hears either Escape', async () => {
+    render(<WatchCard />);
+    await open();
+    const heard = vi.fn();
+    window.addEventListener('keydown', heard);
+    fireEvent.click(row('Zebra beats').querySelector('button[aria-label="Rename Zebra beats"]')!);
+    fireEvent.keyDown(lib()!.querySelector('.w-name-in')!, { key: 'Escape' });
+    expect(lib()).not.toBeNull();
+    expect(document.querySelectorAll('.w-name-in')).toHaveLength(0);
+    fireEvent.keyDown(lib()!.querySelector('.lib-filter')!, { key: 'Escape' });
+    await flush(0);
+    expect(lib()).toBeNull();
+    expect(heard).not.toHaveBeenCalled();
+    window.removeEventListener('keydown', heard);
+  });
+
+  it('the page behind is held while it is open (overlay ownership) and let go on close', async () => {
+    render(<WatchCard />);
+    await open();
+    expect(document.documentElement.hasAttribute('data-drawer-open')).toBe(true);
+    fireEvent.keyDown(lib()!.querySelector('.lib-filter')!, { key: 'Escape' });
+    await flush(0);
+    expect(document.documentElement.hasAttribute('data-drawer-open')).toBe(false);
+  });
+
+  it('gives the focus back after the card shrank behind the panel', async () => {
+    render(<WatchCard />);
+    await open();
+    useWatchRest.setState({ rest: true });
+    fireEvent.keyDown(lib()!.querySelector('.lib-filter')!, { key: 'Escape' });
+    await flush(300);
+    expect(lib()).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(card().contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe('the wheel', () => {
+  const many = (n: number): SavedItem[] => Array.from({ length: n }, (_, i) => ({ kind: 'video', id: `V${String(i).padStart(10, '0')}`, label: `Video ${i}` }));
+  const wheelOn = async () => {
+    localStorage.setItem(SAVED_KEY, JSON.stringify(many(60)));
+    resetWatch();
+    useWatchStore.getState().setTab('watch');
+    useListView.getState().setMode('list');
+    render(<WatchCard />);
+    await open();
+    const grid = lib()!.querySelector<HTMLUListElement>('.lib-grid')!;
+    let left = 0;
+    Object.defineProperty(grid, 'scrollLeft', { get: () => left, set: (v: number) => (left = v), configurable: true });
+    const to = vi.fn((o: { left: number }) => (left = o.left));
+    grid.scrollTo = to as unknown as typeof grid.scrollTo;
+    return { grid, to, at: () => left };
+  };
+
+  it('steps exactly one column per event, whatever the notch, and stops at the ends', async () => {
+    const { grid, at } = await wheelOn();
+    fireEvent.wheel(grid, { deltaY: 100 });
+    expect(at()).toBe(COLUMN_STEP);
+    fireEvent.wheel(grid, { deltaY: 3 });
+    expect(at()).toBe(2 * COLUMN_STEP);
+    fireEvent.wheel(grid, { deltaY: 100 });
+    fireEvent.wheel(grid, { deltaY: 100 });
+    // 60 items in columns of 13 make five columns, so the flow ends two steps in.
+    expect(at()).toBe(2 * COLUMN_STEP);
+    fireEvent.wheel(grid, { deltaY: -100 });
+    expect(at()).toBe(COLUMN_STEP);
+  });
+
+  it('leaves a wheel a field inside a row already took', async () => {
+    const { grid, to } = await wheelOn();
+    const li = grid.querySelector('li')!;
+    li.addEventListener('wheel', (e) => e.preventDefault());
+    fireEvent.wheel(li, { deltaY: 100 });
+    expect(to).not.toHaveBeenCalled();
   });
 });
 

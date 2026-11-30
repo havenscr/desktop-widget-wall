@@ -1808,6 +1808,9 @@ button.ws-play[aria-disabled='true'] {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
+.lib:focus {
+  outline: none;
+}
 .lib {
   position: absolute;
   left: 1319px;
@@ -1970,18 +1973,21 @@ button.ws-play[aria-disabled='true'] {
   top: 78px;
   width: 936px;
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 14px;
 }
+/* A long title wraps to two lines at most (never cut), the length line stays beside its first line. */
 .lib-ptitle {
-  flex: none;
-  font: 700 16px/20px var(--disp);
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 36px;
+  overflow-wrap: anywhere;
+  font: 700 16px/18px var(--disp);
   letter-spacing: 0.16em;
-  white-space: nowrap;
 }
 .lib-psub {
   flex: none;
-  font: 16px/20px var(--body);
+  font: 16px/18px var(--body);
   color: #a39bc6;
   white-space: nowrap;
 }

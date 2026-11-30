@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { IconPencil, IconPlaylistAdd, IconSearch, IconX } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
+import { useBehindDrawer } from '../../ribbon/DrawerScrim';
 import { useSignalStore } from '../../signals/store';
 import { AddMenu } from './AddToPlaylist';
 import { LibraryRail } from './LibraryRail';
@@ -27,6 +28,18 @@ export const LIB_BOX = { left: 1319, top: 20, width: 1220, height: 630 } as cons
 /** Rows in a column of the list and the small views (13 of 40 px, 8 of 64 px); one fewer 40 px row while a playlist's title stands above the body. */
 export const LIB_ROWS: Record<ListMode, number> = { list: 13, small: 8, large: 0 };
 
+/** One step of the column flow: a 296 px column and its 24 px gap. */
+export const COLUMN_STEP = 320;
+
+/** The elements Tab can reach inside the panel, in order (one that is not drawn, such as a hover-only button at rest, is left out). */
+function tabStops(panel: HTMLElement): HTMLElement[] {
+  return [...panel.querySelectorAll<HTMLElement>('button, input, a[href], select, textarea, [tabindex]')].filter((e) => {
+    if (e.hasAttribute('disabled') || e.tabIndex < 0) return false;
+    const css = getComputedStyle(e);
+    return css.display !== 'none' && css.visibility !== 'hidden';
+  });
+}
+
 /** The first and last item the body shows in the column flow (1 based), for the foot line. */
 export function visibleRange(scrollLeft: number, rows: number, total: number): { first: number; last: number } {
   const col = Math.round(scrollLeft / 320);
@@ -42,7 +55,6 @@ export function visibleRange(scrollLeft: number, rows: number, total: number): {
 export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const saved = useWatchStore((s) => s.saved);
   const playing = useWatchStore((s) => s.playing);
-  const editing = useWatchStore((s) => s.editing);
   const lists = useOwnLists((s) => s.lists);
   const inCall = useSignalStore((s) => s.call !== null);
   const own = useOwnView();
@@ -50,6 +62,8 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const mode = view.mode;
   const [text, setText] = useState('');
   const [chosen, setPick] = useState<RailPick>(ALL_PICK);
+  // The library renames in its own place: the card's `editing` (behind the panel) is never set from here.
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -57,12 +71,20 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const [rowMenu, setRowMenu] = useState<{ key: string; anchor: HTMLElement; byKeyboard: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const setPanelEl = useCallback((e: HTMLDivElement | null) => {
+    panelRef.current = e;
+    setPanel(e);
+  }, []);
   const [from, setFrom] = useState(0);
   const field = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLUListElement>(null);
+  // The page behind is dimmed and inert, a press on the scrim closes the panel, and window Escape listeners step aside (see DrawerScrim).
+  useBehindDrawer(panelRef, onClose, 'opener');
   const counts = useMemo(() => railCounts(saved, lists), [saved, lists]);
   const pick = pickExists(counts, chosen) ? chosen : ALL_PICK;
   const listId = pickedList(pick);
+  const listTotal = listId ? (lists[listId]?.items.length ?? 0) : saved.length;
   const pickedName = listId ? saved.find((i) => i.kind === 'own' && i.id === listId)?.label ?? '' : '';
   const shown = useMemo(
     () => (listId ? playlistVideos(saved, lists, listId, text) : libraryItems(saved, pick, text, view.sort)),
@@ -88,10 +110,25 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const range = visibleRange(from, rows, shown.length);
 
   const onKeyDown = (e: KeyboardEvent) => {
-    // A field or menu that used Escape already marked it; what is left closes the panel.
-    if (e.key === 'Escape' && !e.defaultPrevented) {
+    if (e.key === 'Escape') {
+      // A field or menu that used Escape already marked it; what is left closes the panel. Either way nothing behind hears it.
+      e.stopPropagation();
+      if (e.defaultPrevented) return;
       e.preventDefault();
       onClose();
+      return;
+    }
+    if (e.key === 'Tab' && panelRef.current) {
+      // The focus stays inside the panel: Tab from the last control goes to the first, Shift+Tab from the first to the last.
+      const stops = tabStops(panelRef.current);
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      const at = document.activeElement;
+      if (!first || !last) return;
+      if (!at || !panelRef.current.contains(at) || (e.shiftKey && (at === first || at === panelRef.current)) || (!e.shiftKey && at === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
     }
   };
   const showError = (line: string) => {
@@ -113,10 +150,10 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
 
   const renderRow = (item: SavedItem, inside: string | null) => {
     const key = refKey(item);
-    if (!inside && editing === key)
+    if (!inside && renaming === key)
       return (
         <li key={key}>
-          <NameField item={item} />
+          <NameField item={item} onDone={() => (setRenaming(null), setTimeout(() => document.querySelector<HTMLElement>(`.lib-grid li[data-key="${key}"] .w-play`)?.focus(), 0))} />
         </li>
       );
     if (!inside && tagging === key)
@@ -212,7 +249,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
                   <IconPlaylistAdd size={18} aria-hidden="true" />
                 </button>
               ) : null}
-              <button type="button" className="w-mini" title={`Rename ${item.label}`} aria-label={`Rename ${item.label}`} onClick={() => st.setEditing(key)}>
+              <button type="button" className="w-mini" title={`Rename ${item.label}`} aria-label={`Rename ${item.label}`} onClick={() => setRenaming(key)}>
                 <IconPencil size={18} aria-hidden="true" />
               </button>
               <button type="button" className="w-mini" title={`Remove ${item.label} from the list`} aria-label={`Remove ${item.label}`} onClick={() => st.remove(key)}>
@@ -229,7 +266,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const style = mode === 'large' ? undefined : { gridTemplateRows: `repeat(${rows}, ${mode === 'list' ? 40 : 64}px)` };
   const root = (typeof document !== 'undefined' && document.querySelector('.stage')) || document.body;
   return createPortal(
-    <div ref={setPanel} className="lib" role="dialog" aria-label="Library" onKeyDown={onKeyDown}>
+    <div ref={setPanelEl} className="lib" role="dialog" aria-modal="true" aria-label="Library" tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="lib-title">LIBRARY</div>
       <form className="lib-field" role="search" onSubmit={(e) => e.preventDefault()}>
         <IconSearch size={20} stroke={1.8} aria-hidden="true" className="lib-fieldicon" />
@@ -252,7 +289,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       <div className="lib-mode">
         <ModeSwitch mode={mode} onMode={view.setMode} />
       </div>
-      <span className="lib-count">{countLine(shown.length, saved.length, narrowed)}</span>
+      <span className="lib-count">{countLine(shown.length, listTotal, narrowed)}</span>
       <button type="button" className="lib-close" aria-label="Close the library" {...tip('Close the library (Escape)')} onClick={onClose}>
         <IconX size={22} aria-hidden="true" />
       </button>
@@ -274,13 +311,19 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
           style={style}
           onScroll={(e) => mode !== 'large' && setFrom(e.currentTarget.scrollLeft)}
           onWheel={(e) => {
-            // A wheel only turns up and down; the column flow scrolls sideways with it.
+            // A wheel only turns up and down; the column flow steps one whole column per event (a notch smaller than a column would snap back).
+            // A field inside a row that took the wheel itself already moved, so it is left alone.
             const el = body.current;
-            if (!el || mode === 'large' || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-            el.scrollLeft += e.deltaY;
+            if (e.defaultPrevented || !el || mode === 'large' || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+            const last = Math.max(0, Math.ceil(shown.length / rows) - 3);
+            const col = Math.min(last, Math.max(0, Math.round(el.scrollLeft / COLUMN_STEP) + Math.sign(e.deltaY)));
+            if (typeof el.scrollTo === 'function') el.scrollTo({ left: col * COLUMN_STEP });
+            else el.scrollLeft = col * COLUMN_STEP;
           }}
         >
-          {shown.map((item) => renderRow(item, listId))}
+          {shown.map((item, i) => (
+            <Fragment key={`${i}:${refKey(item)}`}>{renderRow(item, listId)}</Fragment>
+          ))}
         </ul>
       )}
       {paged ? (
@@ -301,6 +344,8 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
           byKeyboard={rowMenu.byKeyboard}
           onEdit={() => setLinking(rowMenu.key)}
           onTag={() => setTagging(rowMenu.key)}
+          onAdd={() => setMenu({ key: rowMenu.key, anchor: rowMenu.anchor })}
+          onRemove={() => (rowMenuItem.kind === 'own' ? setAsking(rowMenu.key) : st.remove(rowMenu.key))}
           onOpen={() => void openInBrowser(rowMenuItem).then((ok) => (ok ? undefined : showError('Could not open the browser.')))}
           onClose={(restore) => {
             const anchor = rowMenu.anchor;
