@@ -130,7 +130,9 @@ const measureUnderClock = () => {
       const line = px(e, 'lineHeight');
       const wrap = getComputedStyle(e).overflowWrap;
       if (wrap === 'anywhere' || wrap === 'break-word') fails.push('a label may break inside a word (overflow-wrap ' + wrap + ')');
-      for (const w of e.querySelectorAll('.u-pin-word')) if (R(w).r > n.r + 0.5) fails.push('the word "' + w.textContent.slice(0, 16) + '" runs past its label (a word too long for the pin ends in an ellipsis on its line)');
+      // A word wider than its label is cut on purpose only when the label says so (FitTitle sets data-cut="x") and the fade over the right edge is drawn.
+      const mask = getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage || 'none';
+      if (e.scrollWidth > e.clientWidth + 1 && (e.getAttribute('data-cut') !== 'x' || mask === 'none')) fails.push('the word "' + (e.textContent.trim().split(/\s+/).find((w) => w.length > 0) || '').slice(0, 16) + '" runs past its label (a word too long for the pin fades on its line, it is never cut bare)');
       if (n.h > line * 2 + 1) fails.push('a label is ' + Math.round(n.h / line) + ' lines tall (two at most, then an ellipsis)');
       if (n.l < pill.l - 0.5 || n.r > pill.r + 0.5 || n.t < pill.t - 0.5 || n.b > pill.b + 0.5) fails.push('a label at ' + where(n) + ' is outside its pill ' + where(pill));
     }
@@ -191,14 +193,14 @@ export default {
     rules: { underclock: rule },
     breaks: {
       'underclock-rows': { css: '.u-quick { top: 300px !important; }', expect: /^ *FAIL under the clock: row one is at y \d+/m, appliesTo: on(V.rest) },
-      'underclock-pin-width': { css: '.u-pin { width: 200px !important; }', expect: /^ *FAIL under the clock: a pin is [\d.]+ px wide/m, appliesTo: on(V.rest) },
+      'underclock-pin-width': { css: '.u-pin { width: 200px !important; flex: none !important; }', expect: /^ *FAIL under the clock: a pin is [\d.]+ px wide/m, appliesTo: on(V.rest) },
       'underclock-control-height': { css: '.u-sleep { height: 30px !important; }', expect: /^ *FAIL under the clock: a control is [\d.]+ px tall/m, appliesTo: on(V.rest) },
       'underclock-slider-height': { css: '.u-qvol input { height: 30px !important; }', expect: /^ *FAIL under the clock: a control is [\d.]+ px tall/m, appliesTo: on(V.rest) },
       'underclock-value': { css: '.u-qval { width: 18px !important; }', expect: /^ *FAIL under the clock: the value "\d+" is \d+ px wide/m, appliesTo: on(V.rest) },
-      'underclock-word': { css: '.u-pin-word { max-width: none !important; }', expect: /^ *FAIL under the clock: the word "[^"]+" runs past its label/m, appliesTo: on(V.long) },
+      'underclock-word': { css: ".u-pin-name { font-size: 40px !important; max-height: none !important; } .u-pin-name[data-cut='x'] { -webkit-mask-image: none !important; mask-image: none !important; }", expect: /^ *FAIL under the clock: the word "[^"]+" runs past its label/m, appliesTo: on(V.long) },
       'underclock-block': { css: '.w-now { left: 300px !important; }', expect: /^ *FAIL under the clock: the left block at [\d,]+ overlaps the pins/m, appliesTo: on(V.blockSky) },
       'underclock-text': { css: '.u-pin-name { font-size: 13px !important; }', expect: /^ *FAIL under the clock: text under 16 px in the rows/m, appliesTo: on(V.rest) },
-      'underclock-two-lines': { css: '.u-pin-name { -webkit-line-clamp: unset !important; display: block !important; }', expect: /^ *FAIL under the clock: a label is \d+ lines tall/m, appliesTo: on(V.long) },
+      'underclock-two-lines': { css: '.u-pin-name { font-size: 30px !important; max-height: none !important; }', expect: /^ *FAIL under the clock: a label is \d+ lines tall/m, appliesTo: on(V.long) },
       'underclock-rest': { css: '.u-quick[data-rest] { opacity: 0 !important; }', expect: /^ *FAIL under the clock: at rest the rows are at opacity/m, appliesTo: on(V.rest) },
       'underclock-next': { css: '.u-wing .u-next { top: 300px !important; }', expect: /^ *FAIL under the clock: Up next starts at y \d+/m, appliesTo: on(V.listen) },
       'underclock-slot': { css: '[data-slot="office-lights"] { pointer-events: auto !important; }', expect: /^ *FAIL under the clock: the office slot is not empty/m, appliesTo: on(V.rest) },

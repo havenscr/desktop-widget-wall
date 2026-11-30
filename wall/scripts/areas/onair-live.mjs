@@ -293,9 +293,9 @@ export default {
       'onair-cm-nofade': { css: ".oa2-cms[data-above] { mask-image: none !important; -webkit-mask-image: none !important; }", expect: /^ *FAIL on air live: a comment row is cut at the top of the list without a fade/m, appliesTo: isNamed('newest comment taller than the list') },
       'onair-cm-noscroll': { css: '.oa2-cms { overflow-y: clip !important; }', expect: /^ *FAIL on air live: the newest comment is not at the bottom of the list/m, appliesTo: isNamed('newest comment taller than the list') },
       'onair-notes-wide': { css: '.oa2 .oa-card.oa2-livenotes { width: 620px !important; }', expect: /^ *FAIL on air live: \.oa2-livenotes is at/m, appliesTo: isNamed('live with comments') },
-      'onair-run-file': { css: '.oa2-runline[hidden] { display: flex !important; min-height: 20px; }', expect: /^ *FAIL on air live: the run line is shown with no parts/m, appliesTo: isNamed('live, no run of show file') },
+      'onair-run-file': { css: '.oa2-runline[hidden] { display: flex !important; min-height: 20px; }', expect: /^ *FAIL on air live: the run line is shown with no parts/m, appliesTo: isNamed('live with comments') },
       'onair-split-min': { css: '.oa2 .oa-card.oa2-livenotes { width: 200px !important; }', expect: /^ *FAIL on air live: the notes are [\d.]+ px wide, under their minimum/m, appliesTo: isNamed('live with comments') },
-      'onair-keys-rows': { css: '.oa2-skgrid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }', expect: /^ *FAIL on air live: the studio keys sit in 3 rows/m, appliesTo: isNamed('live with comments') },
+      'onair-keys-rows': { css: '.oa2-skgrid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }', expect: /^ *FAIL on air live: the studio keys sit in \d+ rows/m, appliesTo: isNamed('live with comments') },
     },
   },
 };

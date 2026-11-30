@@ -80,7 +80,7 @@ export default {
         appliesTo: (v) => v.name === NAMES[12],
       },
       'drawer-rows-no-gap': {
-        css: '.day-drawer .dd-rows { padding-right: 0 !important; }',
+        css: '.day-drawer .dd-rows { padding-right: 0 !important; scrollbar-gutter: auto !important; }',
         expect: /^ *FAIL day drawer rows: the last column is \d+ px from the right edge/m,
         appliesTo: (v) => v.name === NAMES[6],
       },

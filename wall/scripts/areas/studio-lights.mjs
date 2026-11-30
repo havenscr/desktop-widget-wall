@@ -234,7 +234,7 @@ export default {
       'studio-block': { css: '.st-block { height: 260px !important; }', expect: /^ *FAIL studio: .*(block|footnote)/m, appliesTo: (v) => v.name === BLOCK_V },
       'studio-controls': { css: '.st-chip { height: 30px !important; }', expect: /^ *FAIL studio: control ".*" is \d+(\.\d)? px high/m, appliesTo: (v) => v.name === BLOCK_V },
       'studio-text': { css: '.st-line { font-size: 13px !important; }', expect: /^ *FAIL studio: text under 16 px/m, appliesTo: (v) => v.name === BLOCK_V },
-      'studio-drawer-wide': { css: '.st-drawer { left: 1680px !important; width: 860px !important; }', expect: /^ *FAIL studio: the drawer at x .* reaches outside the right column/m, appliesTo: (v) => v.name === DRAWER_V },
+      'studio-drawer-wide': { css: '.st-drawer { left: 1680px !important; width: 860px !important; }', expect: /^ *FAIL studio: the drawer at x .* reaches outside the lights box/m, appliesTo: (v) => v.name === DRAWER_V },
       'studio-drawer': { css: '.st-drawer { top: 300px !important; }', expect: /^ *FAIL studio: the drawer is at/m, appliesTo: (v) => v.name === DRAWER_V },
       'studio-tools': { css: '.kl-field { width: 900px !important; flex: none !important; }', expect: /^ *FAIL studio: .*(Tools|Key lights)/m, appliesTo: (v) => v.name === 'Studio lights, Tools, typing an address' },
       'studio-chip': { css: '.lights-chip { width: 900px !important; }', expect: /^ *FAIL studio: (the header is cut|the waiting line shrank|the chip)/m, appliesTo: (v) => v.name === CHIP_V },

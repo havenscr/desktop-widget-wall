@@ -124,11 +124,11 @@ export default {
     measurements: { vibe: measureVibe },
     rules: { vibe: ruleVibe },
     breaks: {
-      // Rows pushed taller: the page would need a scroll bar or run past the box.
+      // Rows pushed taller: the Tools drawer would need a scroll bar (the Unwind sheet's body scrolls by design, so the break runs on the drawer).
       'vibe-tall': {
         css: '.ln-vibe .ln-row { min-height: 90px !important; }',
         expect: /^ *FAIL vibe: (a scroll bar would show|the page body scrolls|the box ends)/m,
-        appliesTo: (variant) => variant.name === NAMES[0],
+        appliesTo: (variant) => variant.name === NAMES[1],
       },
       // A hint set small.
       'vibe-small-text': {

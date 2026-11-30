@@ -168,7 +168,7 @@ export default {
         appliesTo: (variant) => variant.name === SPV[1],
       },
       'tools-rail-tall': {
-        css: '.tools-panel { min-height: 700px !important; }',
+        css: '.tools-drawer { max-height: none !important; } .tools-panel { min-height: 700px !important; }',
         expect: /^ *FAIL tools drawer: bottom edge y [\d.]+, past y 697/m,
         appliesTo: (variant) => variant.name === 'Tools rail, Display',
       },

@@ -9,6 +9,7 @@ const fitBase = (when, knobs) => `?${base(when, knobs)}`;
 const state = (name, knobs, expect, actions, when = at) => ({ screen: 'meet', name: `meet layout: ${name}`, query: base(when, knobs), custom: true, expect, actions });
 
 // Each fit variant: its name, knobs and the time. `?leave=` puts "Leave by" on the meeting after the hero.
+const LONG_TITLE_VARIANT = 'Meet layout, a very long title ends in an ellipsis';
 const VARIANTS = [
   ['Meet layout, next meeting in 20 minutes', at, 'meet=before&leave=100&checklist=four'],
   ['Meet layout, in a Teams call, known client', at, 'meet=known&call=teams&camera=1&rec=1&leave=60&checklist=four'],
@@ -256,7 +257,7 @@ export default {
       'meet-overlap': { css: '.meet .meet-later { left: 1600px !important; }', expect: /^ *FAIL meet layout: overlap: /m, appliesTo: (v) => v.name === VARIANTS[1][0] },
       'meet-text-size': { css: '.meet .meet-ppl-n { font-size: 13px !important; }', expect: /^ *FAIL meet layout: text under 16 px: /m, appliesTo: (v) => v.name === VARIANTS[1][0] },
       'meet-control-size': { css: '.meet .meet-arrow { height: 24px !important; }', expect: /^ *FAIL meet layout: control size: /m, appliesTo: (v) => v.name === VARIANTS[1][0] },
-      'meet-long-title': { css: '.meet .meet-hero-title { -webkit-line-clamp: unset !important; display: block !important; }', expect: /^ *FAIL meet layout: (the long title takes|the title takes|the title ends)/m, appliesTo: (v) => v.name === VARIANTS[6][0] },
+      'meet-long-title': { css: '.meet .meet-hero-title { -webkit-line-clamp: unset !important; display: block !important; }', expect: /^ *FAIL meet layout: (the long title takes|the title takes|the title ends)/m, appliesTo: (v) => v.name === LONG_TITLE_VARIANT },
       'meet-clock': { css: ".main[data-place='meet'] > .top > div:has(> .clk) { display: block !important; }", expect: /^ *FAIL meet layout: the frame clock is drawn/m, appliesTo: (v) => v.name === VARIANTS[1][0] },
       'meet-checklist-clipped': { css: '.meet .meet-isl-check { gap: 12px !important; }', expect: /^ *FAIL meet layout: checklist row \d+ at y /m, appliesTo: (v) => v.name.endsWith('eight checklist items') },
       'brief-wrap': { css: '.meet .meet-brief-title { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }', expect: /^ *FAIL meet layout: brief row \d+ title wraps/m, appliesTo: (v) => v.name === BRIEF_MANY_VARIANT },

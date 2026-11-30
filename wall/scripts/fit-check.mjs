@@ -307,8 +307,8 @@ const OVERFLOWS = {
   // The Tools drawer 1400 px wide runs past the right edge of the stage.
   tools: '.tools-drawer { width: 1400px !important; }',
   // A 20 px name column cuts the account and source names (they carry no tooltip of their own).
-  // The Tools drawer 12 px lower (as if 12 px taller) ends past its old bottom edge (y 697) with the public page switch shown.
-  toolsedge: '.tools-drawer { translate: 0 12px; }',
+  // The Tools drawer made 690 px tall (top 20, so it ends at y 710) ends past its bottom edge (y 697) while still inside the 720 px wall.
+  toolsedge: '.tools-drawer { min-height: 690px !important; }',
   toolsnames: '.tools-name, .tools-srcname { width: 20px !important; max-width: 20px !important; flex: none !important; overflow: hidden; }',
   // YouTube row: the Set up form's inputs 700 px wide run past the Accounts column.
   'yt-clip': '.tools-yt-form .tools-input { flex: none !important; width: 700px !important; }',
@@ -415,7 +415,7 @@ const OVERFLOWS = {
   // Keeps the production side ramp exactly and replaces only the top ramp with one that also fades the foot (an extra stop near 100 percent).
   'sky-foot': `.w-sky .w-screen { -webkit-mask-image: ${SKY_SIDE_RAMP}, ${SKY_TOP_RAMP_FOOT} !important; mask-image: ${SKY_SIDE_RAMP}, ${SKY_TOP_RAMP_FOOT} !important; }`,
   // lines controls: a 900 px panel, a 24 px chip, a 12 px label.
-  'lines-size': '.ln-panel { height: 900px !important; }',
+  'lines-size': '.w-sheet.ln-sheet { max-height: none !important; height: 700px !important; }',
   'lines-control': '.ln-chips button { height: 24px !important; }',
   'lines-text': '.ln-label { font-size: 12px !important; }',
   'lines-cut': '.ln-label { width: 40px !important; overflow: hidden !important; text-overflow: ellipsis !important; }',
