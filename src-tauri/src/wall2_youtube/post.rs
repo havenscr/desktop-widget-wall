@@ -1041,6 +1041,19 @@ mod tests {
     }
 
     #[test]
+    fn the_real_token_path_always_checks_the_expected_channel() {
+        // The fakes enforce the channel check themselves; this pins that the real wiring passes it on.
+        let source = include_str!("post_auth.rs");
+        let production = source.split("#[cfg(test)]").next().unwrap();
+        let real = production.split("fn real_access(").nth(1).expect("real_access exists");
+        let body = real.split("\n}").next().unwrap();
+        assert!(body.contains("Some(expected)"), "{body}");
+        assert!(!body.contains("None"), "{body}");
+        let calls = production.matches("access_slot(").count();
+        assert_eq!(calls, 2, "access_slot is defined once and called only from real_access");
+    }
+
+    #[test]
     fn non_wall2_windows_are_refused_and_every_command_checks_first() {
         assert!(crate::wall2_meet::require_wall2("main").is_err());
         assert!(crate::wall2_meet::require_wall2("anything").is_err());
