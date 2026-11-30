@@ -4,6 +4,7 @@ import { compactCount } from '../ytmusic/model';
 import { kindName } from './links';
 import type { ListMode } from './listViewStore';
 import { ownThumb, lengthText } from './OwnParts';
+import { OwnCoverLead, YtCoverLead } from './PlaylistCover';
 import type { SavedItem } from './saved';
 
 /** The row heights of each view, in px (the CSS holds the same numbers): list 40, small 64, large a 229 x 129 picture (16:9) over a two-line title (40) and a line (20), with 8 px gaps. */
@@ -28,10 +29,12 @@ export function RowLead({ item, mode, glyph, tipProps }: { item: SavedItem; mode
         {glyph}
       </span>
     );
+  // Own playlists and YouTube playlists lead with a cover (a mosaic of their first videos once four are known) in both picture views.
+  const cover = item.kind === 'own' ? <OwnCoverLead id={item.id} glyph={glyph} badge={mode === 'large'} /> : item.kind === 'playlist' ? <YtCoverLead id={item.id} glyph={glyph} badge={mode === 'large'} /> : null;
   return (
     <span className="w-kind w-thumb" {...tipProps}>
-      <Picture item={item} glyph={glyph} />
-      {mode === 'large' && item.seconds !== undefined ? <span className="w-len">{lengthText(item.seconds)}</span> : null}
+      {cover ?? <Picture item={item} glyph={glyph} />}
+      {mode === 'large' && !cover && item.seconds !== undefined ? <span className="w-len">{lengthText(item.seconds)}</span> : null}
     </span>
   );
 }
