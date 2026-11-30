@@ -1449,7 +1449,8 @@ button.ws-play[aria-disabled='true'] {
 }
 
 /* The picture: 16:9, a neutral glyph tile when there is none to show. It fills its box absolutely, so a picture of
-   another shape (YouTube's 4:3 placeholder) is cropped to the box instead of growing the row. */
+   another shape (YouTube's 4:3 placeholder) is cropped by object-fit instead of growing the row. The box does not
+   clip, so the playing row's ring outside the picture still shows. */
 .w-thumbpic {
   display: block;
   position: absolute;
@@ -1477,8 +1478,6 @@ button.ws-play[aria-disabled='true'] {
 }
 .w-thumb {
   position: relative;
-  overflow: hidden;
-  border-radius: 8px;
 }
 .w-text {
   flex: 1;
