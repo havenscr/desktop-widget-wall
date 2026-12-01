@@ -37,7 +37,7 @@ static CHANNEL_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 static STATE_WRITE: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Copy, PartialEq)]
-enum ReadKind { Channel, Find, Details, Chat }
+enum ReadKind { Channel, Find, Details, Chat, Logo }
 
 #[derive(Clone, PartialEq)]
 enum ChannelRef { Handle(String), Id(String) }
@@ -285,7 +285,7 @@ fn begin_attempt(generation: u64, kind: ReadKind, now: u64) -> Result<(), &'stat
         ReadKind::Find => v.find_attempt = Some(now),
         ReadKind::Details => v.details_attempt = Some(now),
         ReadKind::Chat => v.chat_attempt = Some(now),
-        ReadKind::Channel => {}
+        ReadKind::Channel | ReadKind::Logo => {}
     }
     Ok(())
 }
@@ -332,7 +332,8 @@ fn live_get(
             Ok(value) => { write(ok, Reason::None, reply.status, started.elapsed().as_millis()); return Ok(value) }
             Err("ended") => { write(failed, Reason::Ended, reply.status, started.elapsed().as_millis()); return Err("ended") }
             Err(word) => {
-                record_gate(now, word);
+                // A logo read is cosmetic: its quota or busy reply must not stop status and chat.
+                if kind != ReadKind::Logo { record_gate(now, word); }
                 write(failed, reason_of(word), reply.status, started.elapsed().as_millis());
                 return Err(word)
             }
@@ -667,17 +668,20 @@ fn clean_logo(answer: &Value) -> Option<String> {
     clean_avatar(Some(url))
 }
 
+/// Held across the cache check and the read, so calls for the same handle that overlap share one read.
+static LOGO_FLIGHT: Mutex<()> = Mutex::new(());
+
 fn logo_with(ctx: &Ctx, handle: &'static str, now: u64) -> Option<String> {
+    let _flight = lock(&LOGO_FLIGHT);
     if let Some((_, logo, expires)) = lock(&LOGOS).iter().find(|e| e.0 == handle) {
         if now < *expires { return logo.clone() }
     }
-    let read = (|| {
-        if ctx.creds.load().ok().flatten().is_none() { return None }
-        if gate_word(now).is_some() { return None }
-        let generation = GEN.load(Ordering::SeqCst);
-        let params = [("part", "snippet"), ("fields", "items(snippet/thumbnails/default/url)"), ("forHandle", handle)];
-        live_get(ctx, "channels", &params, ReadKind::Channel, generation, now).ok().and_then(|a| clean_logo(&a))
-    })();
+    // No sign-in or a closed gate is not a failed read: nothing is kept, so logos show soon after sign-in.
+    if ctx.creds.load().ok().flatten().is_none() { return None }
+    if gate_word(now).is_some() { return None }
+    let generation = GEN.load(Ordering::SeqCst);
+    let params = [("part", "snippet"), ("fields", "items(snippet/thumbnails/default/url)"), ("forHandle", handle)];
+    let read = live_get(ctx, "channels", &params, ReadKind::Logo, generation, now).ok().and_then(|a| clean_logo(&a));
     let expires = now + if read.is_some() { LOGO_KEEP } else { LOGO_RETRY };
     let mut cache = lock(&LOGOS);
     cache.retain(|e| e.0 != handle);
@@ -1300,6 +1304,34 @@ mod tests {
         assert_eq!(urls.len(), 2);
         assert!(urls[0].contains("forHandle=AnalyticEndeavors") && urls[1].contains("forHandle=HavensConsulting"));
         assert!(urls[0].contains("part=snippet"));
+        lock(&LOGOS).clear();
+    }
+
+    #[test]
+    fn logo_overlapping_calls_share_one_read_and_gaps_are_not_kept() {
+        let _guard = exclusive();
+        prime_token();
+        lock(&LOGOS).clear();
+        let one = || ok(json!({ "items": [{ "snippet": { "thumbnails": { "default": { "url": "https://yt3.ggpht.com/abc/p=s88-c" } } } }] }));
+        let http = FakeHttp::reads(vec![one(), one()], vec![]);
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(T0);
+        let results: Vec<_> = std::thread::scope(|s| {
+            let hs: Vec<_> = (0..4).map(|_| s.spawn(|| run(&http, &creds, &now, |ctx| logos_with(ctx, T0)))).collect();
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert_eq!(http.get_urls().len(), 2);
+        assert!(results.iter().all(|r| r == &results[0] && r["@AnalyticEndeavors"].is_some()));
+        // No sign-in: nothing is cached, so a later call with credentials reads.
+        lock(&LOGOS).clear();
+        let signed_out = FakeCreds::new(None);
+        let none = run(&http, &signed_out, &now, |ctx| logos_with(ctx, T0));
+        assert!(none.values().all(|v| v.is_none()));
+        assert!(lock(&LOGOS).is_empty());
+        // A busy reply on a logo read does not close the gate for status and chat.
+        let busy = FakeHttp::reads(vec![reply(403, r#"{"error":{"errors":[{"reason":"rateLimitExceeded"}],"status":"RESOURCE_EXHAUSTED"}}"#)], vec![]);
+        run(&busy, &creds, &now, |ctx| logos_with(ctx, T0));
+        assert!(gate_word(T0).is_none());
         lock(&LOGOS).clear();
     }
 

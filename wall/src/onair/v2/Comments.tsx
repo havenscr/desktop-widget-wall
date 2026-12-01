@@ -174,7 +174,7 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
         icon={<IconMessageCircle size={22} aria-hidden="true" />}
         line="Name your YouTube channel to show its comments here."
         button={
-          <ChannelPicker label="Name channel" className="oa-btn cy" tipText="Pick the channel your shows go out on" open={editing} setOpen={setEditing} />
+          <ChannelPicker label="Name channel" className="oa-btn cy" tipText="Pick the channel your shows go out on" open={editing} setOpen={setEditing} below />
         }
       />
     );

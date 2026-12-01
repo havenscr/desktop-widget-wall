@@ -195,6 +195,22 @@ function measureOnAirLive() {
     const foot = root.querySelector('.oa2-cfoot');
     if (foot && list.getBoundingClientRect().bottom > foot.getBoundingClientRect().top + 0.5) fails.push('on air live: the comments list reaches into its foot');
   }
+  // The channel menu lies inside the comments card, its rows stay on one line, and it leaves the card's line and button readable.
+  const menu = root.querySelector('.oa2-chm');
+  if (menu && cEl) {
+    const mb = menu.getBoundingClientRect();
+    const cb = cEl.getBoundingClientRect();
+    if (mb.left < cb.left - 0.5 || mb.right > cb.right + 0.5 || mb.top < cb.top - 0.5 || mb.bottom > cb.bottom + 0.5) fails.push('on air live: the channel menu is clipped by its card (menu x ' + r1(mb.left) + ' to ' + r1(mb.right) + ', y ' + r1(mb.top) + ' to ' + r1(mb.bottom) + ')');
+    for (const t of menu.querySelectorAll('.oa2-chm-n, .oa2-chm-h')) {
+      const tb = t.getBoundingClientRect();
+      if (tb.height > parseFloat(getComputedStyle(t).lineHeight || '0') * 1.5 + 1) fails.push('on air live: a channel menu row wraps');
+    }
+    const line = cEl.querySelector('.oa2-cq-t');
+    if (line) {
+      const lb = line.getBoundingClientRect();
+      if (lb.width > 0 && mb.left < lb.right && mb.right > lb.left && mb.top < lb.bottom && mb.bottom > lb.top) fails.push('on air live: the channel menu covers the line above its button');
+    }
+  }
   // Notes: 27 px, in a card 436 wide.
   const note = root.querySelector('.oa2-livenotes .oa-note');
   if (note && Math.abs(parseFloat(getComputedStyle(note).fontSize) - 27) > 0.6) fails.push('on air live: the notes are ' + getComputedStyle(note).fontSize + ' (27 px)');
@@ -289,6 +305,7 @@ export default {
       },
     },
     breaks: {
+      'onair-chm-clipped': { css: '.oa2-chm { right: auto !important; left: 200px !important; }', expect: /^ *FAIL on air live: the channel menu is clipped by its card/m, appliesTo: isNamed('channel menu open, first time') },
       'onair-cm-cut': { css: '.oa2-cm-t { overflow: hidden !important; height: 20px !important; }', expect: /^ *FAIL on air live: a comment row text is cut/m, appliesTo: isNamed('busy chat') },
       'onair-cm-nofade': { css: ".oa2-cms[data-above] { mask-image: none !important; -webkit-mask-image: none !important; }", expect: /^ *FAIL on air live: a comment row is cut at the top of the list without a fade/m, appliesTo: isNamed('newest comment taller than the list') },
       'onair-cm-noscroll': { css: '.oa2-cms { overflow-y: clip !important; }', expect: /^ *FAIL on air live: the newest comment is not at the bottom of the list/m, appliesTo: isNamed('newest comment taller than the list') },

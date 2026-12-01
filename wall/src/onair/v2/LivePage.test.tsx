@@ -278,7 +278,7 @@ it('the lit row follows the stored handle, then falls back to the name inside a 
   expect(document.activeElement).toBe(row('Havens Consulting'));
 });
 
-it('the tapped row spins while the channel is checked, a second tap is ignored, and Escape waits', async () => {
+it('the tapped row spins while the channel is checked, a second tap is ignored, and Escape, an outside tap and Change all close the menu while the check goes on', async () => {
   status = live({ state: 'none', chat: false });
   await open();
   fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
@@ -296,14 +296,95 @@ it('the tapped row spins while the channel is checked, a second tap is ignored, 
   expect(row('Analytic Endeavors').querySelector('[data-testid="channel-spinner"]')).toBeNull();
   fireEvent.click(row('Analytic Endeavors'));
   fireEvent.click(row('Havens Consulting'));
+  expect(sent).toEqual(['@HavensConsulting']);
+  // Escape closes the menu mid-check.
   fireEvent.keyDown(row('Havens Consulting'), { key: 'Escape' });
-  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(useYtLive.getState().checking).toBe(true);
+  // An outside tap closes a reopened menu mid-check.
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
   expect(screen.getByRole('menu')).toBeTruthy();
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole('menu')).toBeNull();
+  // So does Change.
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  expect(screen.queryByRole('menu')).toBeNull();
   expect(sent).toEqual(['@HavensConsulting']);
   status = live({ state: 'none', chat: false });
   await act(async () => release());
   await waitFor(() => expect(screen.getByText('Channel: Havens Consulting')).toBeTruthy());
   expect(screen.queryByRole('menu')).toBeNull();
+  expect(localStorage.getItem('wall2-comments-channel-handle')).toBe('@HavensConsulting');
+});
+
+it('a refused check after the menu closed is not lost: the error shows when the menu opens again', async () => {
+  status = live({ state: 'none', chat: false });
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+  let fail: () => void = () => {};
+  mocks.set('wall2_ytlive_set_channel', () => new Promise((_, rej) => {
+    fail = () => rej('not-found');
+  }));
+  fireEvent.click(row('Havens Consulting'));
+  await waitFor(() => expect(screen.getByText('Checking the channel')).toBeTruthy());
+  fireEvent.keyDown(row('Havens Consulting'), { key: 'Escape' });
+  await act(async () => fail());
+  await waitFor(() => expect(useYtLive.getState().channelError).not.toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  expect(screen.getByRole('alert').textContent).toBeTruthy();
+});
+
+it('Escape closes the menu when focus is on the page body', async () => {
+  status = live({ state: 'none', chat: false });
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+  (document.activeElement as HTMLElement | null)?.blur();
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(screen.queryByRole('menu')).toBeNull();
+});
+
+it('after the first pick saves the channel, focus lands on Change', async () => {
+  channelSet = false;
+  status = live({ state: 'not-set-up', chat: false });
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Name channel' }));
+  setChannelAnswer = () => ({ set: true, title: 'Havens Consulting' });
+  status = live({ state: 'none', chat: false });
+  fireEvent.click(row('Havens Consulting'));
+  const change = await screen.findByRole('button', { name: 'Change' });
+  await waitFor(() => expect(document.activeElement).toBe(change));
+});
+
+it('closing and reopening the menu during a logo read shares that read; a missing logo is read again on a later open', async () => {
+  let reads = 0;
+  let release: () => void = () => {};
+  mocks.set('wall2_ytlive_logos', () => {
+    reads += 1;
+    if (reads === 1) {
+      return new Promise((r) => {
+        release = () => r({ '@AnalyticEndeavors': 'https://yt3.ggpht.com/ae=s80-c', '@HavensConsulting': null });
+      });
+    }
+    return { '@AnalyticEndeavors': 'https://yt3.ggpht.com/ae=s80-c', '@HavensConsulting': 'https://yt3.ggpht.com/hc=s80-c' };
+  });
+  status = live({ state: 'none', chat: false });
+  await open();
+  const change = await screen.findByRole('button', { name: 'Change' });
+  fireEvent.click(change);
+  fireEvent.click(change);
+  fireEvent.click(change);
+  expect(reads).toBe(1);
+  await act(async () => release());
+  await waitFor(() => expect(row('Analytic Endeavors').querySelector('img')).not.toBeNull());
+  expect(row('Havens Consulting').querySelector('img')).toBeNull();
+  fireEvent.click(change);
+  fireEvent.click(change);
+  await waitFor(() => expect(row('Havens Consulting').querySelector('img')).not.toBeNull());
+  expect(reads).toBe(2);
+  fireEvent.click(change);
+  fireEvent.click(change);
+  expect(reads).toBe(2);
 });
 
 it('shows the real logo when the native side sends one and falls back to initials while loading and on a load error', async () => {
