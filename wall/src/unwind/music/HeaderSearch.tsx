@@ -49,8 +49,9 @@ export function useHeaderSearch(onClose: () => void, startOpen = false) {
       icon.current?.focus();
     }
   }, [open]);
-  const close = () => {
-    back.current = true;
+  /** `refocus` false closes without moving focus to the icon (when the icon is not shown, the caller places focus). */
+  const close = (refocus?: unknown) => {
+    back.current = refocus !== false;
     setOpen(false);
     onClose();
   };

@@ -138,8 +138,11 @@ export function YtBrowse({ tall }: { tall: boolean }) {
   // A playlist opened in the resting card takes the whole card: an empty field closes so Back does not bring a stale one.
   // (A field holding a search stays: Back returns to its answer.)
   const closeSearch = search.close;
+  const backBtn = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    if (opened && !tall && search.open && !searching) closeSearch();
+    if (opened && !tall && search.open && !searching) closeSearch(false);
+    // The tile or field that had focus is gone: focus lands on Back, never on the page.
+    if (opened && !tall && (document.activeElement === document.body || document.activeElement === null)) backBtn.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened, tall]);
   const field = (
@@ -251,7 +254,7 @@ export function YtBrowse({ tall }: { tall: boolean }) {
     <div className="yt-lib" data-tall={tall ? 'true' : 'false'}>
       {opened && !tall ? (
         <InHeader at="tabs">
-          <button type="button" className="hd-item sp-sbtn" aria-label="Close playlist" {...tip('Back to Playlists')} onClick={closePlaylist}>
+          <button ref={backBtn} type="button" className="hd-item sp-sbtn" aria-label="Close playlist" {...tip('Back to Playlists')} onClick={closePlaylist}>
             <IconArrowLeft size={20} stroke={1.8} aria-hidden="true" />
           </button>
         </InHeader>

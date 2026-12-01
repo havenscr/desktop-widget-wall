@@ -158,6 +158,18 @@ describe('the one header row on YouTube Music', () => {
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
+  it('a playlist opened with an empty search open closes the field and puts focus on Back, not the page', async () => {
+    await open();
+    setTab('playlists');
+    await screen.findByText('Mix 1');
+    fireEvent.click(screen.getByRole('button', { name: 'Search YouTube Music' }));
+    await screen.findByRole('searchbox');
+    fireEvent.click(screen.getByText('Mix 1'));
+    const back = await within(top()).findByRole('button', { name: 'Close playlist' });
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(back));
+  });
+
   it('the mood chips are the heading of the mood shelf, one tap each, and a tap switches the mood', async () => {
     await open();
     fireEvent.click(screen.getByRole('tab', { name: 'For you' }));
