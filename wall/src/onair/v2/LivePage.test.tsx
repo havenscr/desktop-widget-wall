@@ -335,6 +335,17 @@ it('a refused check after the menu closed is not lost: the error shows when the 
   expect(screen.getByRole('alert').textContent).toBeTruthy();
 });
 
+it('Escape closes the menu when focus is back on Change', async () => {
+  status = live({ state: 'none', chat: false });
+  await open();
+  const change = await screen.findByRole('button', { name: 'Change' });
+  fireEvent.click(change);
+  expect(screen.getByRole('menu')).toBeTruthy();
+  change.focus();
+  fireEvent.keyDown(change, { key: 'Escape' });
+  expect(screen.queryByRole('menu')).toBeNull();
+});
+
 it('Escape closes the menu when focus is on the page body', async () => {
   status = live({ state: 'none', chat: false });
   await open();
@@ -385,6 +396,16 @@ it('closing and reopening the menu during a logo read shares that read; a missin
   fireEvent.click(change);
   fireEvent.click(change);
   expect(reads).toBe(2);
+});
+
+it('a logo read that started before a reset never writes its logos afterwards', async () => {
+  let release: (v: Record<string, string | null>) => void = () => {};
+  mocks.set('wall2_ytlive_logos', () => new Promise((r) => (release = r)));
+  const first = useYtLive.getState().loadLogos();
+  useYtLive.getState().reset();
+  release({ '@AnalyticEndeavors': 'https://yt3.ggpht.com/old=s80-c', '@HavensConsulting': null });
+  await first;
+  expect(useYtLive.getState().logos).toEqual({});
 });
 
 it('shows the real logo when the native side sends one and falls back to initials while loading and on a load error', async () => {

@@ -31,6 +31,8 @@ const EMPTY = { logos: {} as Record<string, string | null>, channel: null, statu
 
 /** The logo read in flight, so a menu closed and reopened mid-read shares it. */
 let logosInFlight: Promise<void> | null = null;
+/** Bumped by reset, so a read started before a sign-out never writes its logos afterwards. */
+let logoGen = 0;
 /** The two fixed channels' handles; the menu needs a logo for each. */
 const LOGO_COUNT = 2;
 
@@ -47,9 +49,12 @@ export const useYtLive = create<YtLiveState>((set, get) => ({
     if (logosInFlight) return logosInFlight;
     const have = Object.values(get().logos);
     if (have.length >= LOGO_COUNT && have.every((v) => v !== null)) return Promise.resolve();
-    const read = (async () => {
+    const gen = logoGen;
+    let read: Promise<void> | null = null;
+    read = (async () => {
       try {
         const next = await ytlive.logos();
+        if (gen !== logoGen) return;
         // A logo already shown stays when a later read has none for that handle.
         set((s) => {
           const merged = { ...s.logos };
@@ -59,7 +64,7 @@ export const useYtLive = create<YtLiveState>((set, get) => ({
       } catch {
         // The initials stay.
       } finally {
-        logosInFlight = null;
+        if (logosInFlight === read) logosInFlight = null;
       }
     })();
     logosInFlight = read;
@@ -105,6 +110,7 @@ export const useYtLive = create<YtLiveState>((set, get) => ({
   },
   clearChannelError: () => set({ channelError: null }),
   reset: () => {
+    logoGen += 1;
     logosInFlight = null;
     set({ ...EMPTY });
   },

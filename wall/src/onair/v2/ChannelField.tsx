@@ -97,17 +97,20 @@ function ChannelMenu({ onClose, onOutside, below }: { onClose: () => void; onOut
       if (t && root.current?.parentElement?.contains(t)) return;
       onOutside();
     };
-    // Escape with focus on the page body (nothing in the menu focused) closes the menu too.
+    // Escape with focus on the page body or on the button that opened the menu closes the menu too (rows handle their own).
     const esc = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.target !== document.body) return;
+      const t = e.target as Node | null;
+      const onAnchor = t !== null && !root.current?.contains(t) && root.current?.parentElement?.contains(t) === true;
+      if (e.key !== 'Escape' || (t !== document.body && !onAnchor)) return;
       e.stopPropagation();
       onClose();
     };
     document.addEventListener('pointerdown', down, true);
-    document.addEventListener('keydown', esc);
+    // Capture, so the menu takes Escape before any page handler under it.
+    document.addEventListener('keydown', esc, true);
     return () => {
       document.removeEventListener('pointerdown', down, true);
-      document.removeEventListener('keydown', esc);
+      document.removeEventListener('keydown', esc, true);
     };
   }, [onOutside, onClose]);
   const pick = async (i: number) => {
