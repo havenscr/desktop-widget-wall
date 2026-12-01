@@ -653,13 +653,15 @@ fn shape_queue(v: &Value) -> Queue { Queue { current: v.get("currently_playing")
 fn get_queue_with(cfg: &Config, http: &dyn Http, creds: &dyn Creds) -> Result<Queue, String> { match read_with(cfg, "/me/player/queue?market=from_token", TRACK_BODY, http, creds)? { ReadAnswer::Empty => Ok(Queue { current: None, next: Vec::new() }), ReadAnswer::Json(value) => { log_refused_covers(&value); Ok(shape_queue(&value)) } } }
 #[tauri::command] pub async fn wall2_spotify_queue(window: WebviewWindow) -> Result<Queue, String> { require(&window)?; tauri::async_runtime::spawn_blocking(move || { let cfg = config(window.app_handle())?; get_queue_with(&cfg, &RealHttp, &RealCreds) }).await.map_err(|_| "failed".to_string())? }
 
-#[derive(Debug, Serialize, PartialEq)] pub struct PlaybackDevice { name: String, kind: String }
+#[derive(Debug, Serialize, PartialEq)] #[serde(rename_all = "camelCase")] pub struct PlaybackDevice { name: String, kind: String, volume: Option<u8>, supports_volume: Option<bool>, this_pc: bool }
 #[derive(Debug, Serialize, PartialEq)] #[serde(rename_all = "camelCase")] pub struct Playback { playing: bool, device: Option<PlaybackDevice>, track: Option<Track>, progress_ms: u32, shuffle: bool, playlist_id: Option<String> }
-fn shape_playback(v: &Value) -> Playback { Playback { playing: v.get("is_playing").and_then(Value::as_bool).unwrap_or(false), device: v.get("device").and_then(|d| Some(PlaybackDevice { name: clean(d.get("name"), 40)?, kind: clean(d.get("type"), 40).unwrap_or_else(|| "unknown".into()) })), track: v.get("item").and_then(shape_track), progress_ms: v.get("progress_ms").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0), shuffle: v.get("shuffle_state").and_then(Value::as_bool).unwrap_or(false), playlist_id: context_playlist(v.pointer("/context/uri")) } }
+/// True for a computer that is this PC: kind Computer, not restricted, and where this PC's name can be read, the same name. One rule for the volume and for the one-source pause.
+fn is_this_pc(kind: &str, restricted: bool, name: &str, computer: Option<&str>) -> bool { let own = computer.map(str::trim).filter(|n| !n.is_empty()); kind.eq_ignore_ascii_case("computer") && !restricted && own.map_or(true, |n| name.eq_ignore_ascii_case(n)) }
+fn shape_playback(v: &Value, computer: Option<&str>) -> Playback { Playback { playing: v.get("is_playing").and_then(Value::as_bool).unwrap_or(false), device: v.get("device").and_then(|d| { let name = clean(d.get("name"), 40)?; let kind = clean(d.get("type"), 40).unwrap_or_else(|| "unknown".into()); let this_pc = is_this_pc(&kind, d.get("is_restricted").and_then(Value::as_bool).unwrap_or(false), &name, computer); Some(PlaybackDevice { name, kind, this_pc, volume: d.get("volume_percent").and_then(Value::as_u64).filter(|n| *n <= 100).map(|n| n as u8), supports_volume: d.get("supports_volume").and_then(Value::as_bool) }) }), track: v.get("item").and_then(shape_track), progress_ms: v.get("progress_ms").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0), shuffle: v.get("shuffle_state").and_then(Value::as_bool).unwrap_or(false), playlist_id: context_playlist(v.pointer("/context/uri")) } }
 /// The playlist a context uri names, in the `spotify:playlist:<id>` form only; any other context, form or id gives nothing.
 fn context_playlist(uri: Option<&Value>) -> Option<String> { uri?.as_str()?.strip_prefix("spotify:playlist:").filter(|id| valid_id(id)).map(str::to_string) }
 fn get_playback_with(cfg: &Config, http: &dyn Http, creds: &dyn Creds) -> Result<Option<Playback>, String> {
-    match read_with(cfg, "/me/player", ANSWER_BODY, http, creds)? { ReadAnswer::Empty => Ok(None), ReadAnswer::Json(value) => Ok(Some(shape_playback(&value))) }
+    match read_with(cfg, "/me/player", ANSWER_BODY, http, creds)? { ReadAnswer::Empty => Ok(None), ReadAnswer::Json(value) => Ok(Some(shape_playback(&value, std::env::var("COMPUTERNAME").ok().as_deref()))) }
 }
 #[tauri::command] pub async fn wall2_spotify_playback(window: WebviewWindow) -> Result<Option<Playback>, String> { require(&window)?; tauri::async_runtime::spawn_blocking(move || { let cfg = config(window.app_handle())?; get_playback_with(&cfg, &RealHttp, &RealCreds) }).await.map_err(|_| "failed".to_string())? }
 
@@ -894,6 +896,19 @@ fn seek_path(position_ms: u32) -> Result<String, String> {
     Ok(format!("/me/player/seek?position_ms={position_ms}"))
 }
 #[tauri::command] pub async fn wall2_spotify_seek(window: WebviewWindow, position_ms: u32) -> Result<(), String> { require(&window)?; let path = seek_path(position_ms)?; tauri::async_runtime::spawn_blocking(move || { let cfg = config(window.app_handle())?; put(&cfg, &path, None) }).await.map_err(|_| "failed".to_string())? }
+/// The volume of the player on this computer, 0 to 100 (a larger number is cut to 100).
+fn volume_path(level: u32, device: &str) -> String { format!("/me/player/volume?volume_percent={}&device_id={device}", level.min(100)) }
+/// The device that takes the wall's volume: the one Spotify reports active, and only when it is a computer and, where this PC's name can be read, this PC.
+/// A speaker, a phone or another computer is never touched from the wall.
+fn volume_device(devices: &[Device], computer: Option<&str>) -> Result<String, String> {
+    match devices.iter().find(|d| d.active) {
+        Some(d) if is_this_pc(&d.kind, d.restricted, &d.name, computer) => Ok(d.id.clone()),
+        Some(_) => Err("not this computer".into()),
+        None => Err(NO_DEVICE.into()),
+    }
+}
+fn volume_with(cfg: &Config, level: u32, http: &dyn Http, creds: &dyn Creds, computer: Option<&str>) -> Result<(), String> { let devices = shape_devices(&get_json_with(cfg, "/me/player/devices", http, creds)?); let device = volume_device(&devices, computer)?; put_with(cfg, &volume_path(level, &device), None, http, creds) }
+#[tauri::command] pub async fn wall2_spotify_volume(window: WebviewWindow, level: u32) -> Result<(), String> { require(&window)?; tauri::async_runtime::spawn_blocking(move || { let cfg = config(window.app_handle())?; let computer = std::env::var("COMPUTERNAME").ok(); volume_with(&cfg, level, &RealHttp, &RealCreds, computer.as_deref()) }).await.map_err(|_| "failed".to_string())? }
 fn shuffle_with(cfg: &Config, on: bool, http: &dyn Http, creds: &dyn Creds, computer: Option<&str>) -> Result<(), String> { let devices = shape_devices(&get_json_with(cfg, "/me/player/devices", http, creds)?); let DeviceChoice::Ready(device) = choose_device(&devices, None, computer) else { return Err(NO_DEVICE.into()) }; put_with(cfg, &format!("/me/player/shuffle?state={on}&device_id={device}"), None, http, creds) }
 #[tauri::command] pub async fn wall2_spotify_shuffle(window: WebviewWindow, on: bool) -> Result<(), String> { require(&window)?; tauri::async_runtime::spawn_blocking(move || { let cfg = config(window.app_handle())?; let computer = std::env::var("COMPUTERNAME").ok(); shuffle_with(&cfg, on, &RealHttp, &RealCreds, computer.as_deref()) }).await.map_err(|_| "failed".to_string())? }
 
@@ -1120,15 +1135,15 @@ mod tests {
     #[test]
     fn playback_names_the_playlist_only_in_the_plain_context_form() {
         let id = "AAAAAAAAAAAAAAAAAAAAA1";
-        let with = |uri: &str| shape_playback(&json!({"is_playing":true,"context":{"type":"playlist","uri":uri}}));
+        let with = |uri: &str| shape_playback(&json!({"is_playing":true,"context":{"type":"playlist","uri":uri}}), None);
         assert_eq!(with(&format!("spotify:playlist:{id}")).playlist_id, Some(id.to_string()));
         assert_eq!(with(&format!("spotify:album:{id}")).playlist_id, None);
         assert_eq!(with(&format!("spotify:user:someone:playlist:{id}")).playlist_id, None);
         assert_eq!(with("spotify:playlist:short").playlist_id, None);
         assert_eq!(with(&format!("spotify:playlist:{id}x")).playlist_id, None);
-        assert_eq!(shape_playback(&json!({"is_playing":true})).playlist_id, None);
-        assert_eq!(shape_playback(&json!({"is_playing":true,"context":null})).playlist_id, None);
-        assert_eq!(shape_playback(&json!({"is_playing":true,"context":{"uri":7}})).playlist_id, None);
+        assert_eq!(shape_playback(&json!({"is_playing":true}), None).playlist_id, None);
+        assert_eq!(shape_playback(&json!({"is_playing":true,"context":null}), None).playlist_id, None);
+        assert_eq!(shape_playback(&json!({"is_playing":true,"context":{"uri":7}}), None).playlist_id, None);
         assert_eq!(serde_json::to_value(with(&format!("spotify:playlist:{id}"))).unwrap()["playlistId"], json!(id));
     }
 
@@ -1200,6 +1215,42 @@ mod tests {
         assert_eq!(choose_device(&shut, Some(other), None), DeviceChoice::Restricted);
         assert_eq!(choose_device(&list, Some("zzzz"), None), DeviceChoice::Gone);
         assert_eq!(choose_device(&[], Some(other), None), DeviceChoice::Gone);
+    }
+
+    #[test]
+    fn volume_path_is_clamped_and_names_the_device() {
+        assert_eq!(volume_path(0, DEVICE), format!("/me/player/volume?volume_percent=0&device_id={DEVICE}"));
+        assert_eq!(volume_path(55, DEVICE), format!("/me/player/volume?volume_percent=55&device_id={DEVICE}"));
+        assert_eq!(volume_path(100, DEVICE), format!("/me/player/volume?volume_percent=100&device_id={DEVICE}"));
+        assert_eq!(volume_path(4000, DEVICE), format!("/me/player/volume?volume_percent=100&device_id={DEVICE}"));
+    }
+
+    #[test]
+    fn volume_goes_only_to_the_active_computer() {
+        let other = "abcdef0123456789abcdef0123456789abcdef01";
+        let d = |id:&str,name:&str,kind:&str,active,restricted| Device{id:id.into(),name:name.into(),kind:kind.into(),active,restricted,volume:Some(30)};
+        let pc = vec![d(DEVICE,"Desk","Computer",true,false), d(other,"Kitchen","Speaker",false,false)];
+        assert_eq!(volume_device(&pc, Some("desk")), Ok(DEVICE.into()));
+        assert_eq!(volume_device(&pc, None), Ok(DEVICE.into()));
+        let speaker = vec![d(DEVICE,"Desk","Computer",false,false), d(other,"Kitchen","Speaker",true,false)];
+        assert_eq!(volume_device(&speaker, Some("Desk")), Err("not this computer".into()));
+        let elsewhere = vec![d(other,"Laptop","Computer",true,false)];
+        assert_eq!(volume_device(&elsewhere, Some("Desk")), Err("not this computer".into()));
+        assert_eq!(volume_device(&[d(DEVICE,"Desk","Computer",true,true)], Some("Desk")), Err("not this computer".into()));
+        assert_eq!(volume_device(&[d(DEVICE,"Desk","Computer",false,false)], Some("Desk")), Err(NO_DEVICE.into()));
+        assert_eq!(volume_device(&[], None), Err(NO_DEVICE.into()));
+    }
+
+    #[test]
+    fn playback_marks_this_pc_by_the_volume_rule() {
+        let dev = |name: &str, kind: &str, restricted: bool| json!({"is_playing":true,"device":{"name":name,"type":kind,"is_restricted":restricted}});
+        let flag = |v: Value, pc: Option<&str>| shape_playback(&v, pc).device.map(|d| d.this_pc);
+        assert_eq!(flag(dev("Desk","Computer",false), Some("desk")), Some(true));
+        assert_eq!(flag(dev("Laptop","Computer",false), Some("Desk")), Some(false));
+        assert_eq!(flag(dev("Desk","Computer",true), Some("Desk")), Some(false));
+        assert_eq!(flag(dev("Kitchen","Speaker",false), None), Some(false));
+        assert_eq!(flag(dev("Anything","Computer",false), None), Some(true));
+        assert_eq!(flag(dev("Anything","Computer",false), Some("  ")), Some(true));
     }
 
     #[test]

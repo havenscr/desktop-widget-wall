@@ -7,6 +7,7 @@ import { useNowPlaying } from '../../music/useNowPlaying';
 import { useToolsStore } from '../../tools/store';
 import { tip } from '../../ui/HoverTip';
 import { useVisible } from '../../ui/useVisible';
+import { beforeSpotify } from '../oneSource';
 import { Cover } from './Cover';
 import { problemLine, seekPosition, spotifyProblem, trackLength, useSpotifyNow } from './model';
 import { readSpotifyStatus, useSpotifyStatus } from './status';
@@ -285,6 +286,7 @@ export function PlayerRow() {
   };
   const press = (name: Press) => {
     if (!canControl) return;
+    const undo = name === 'play' && !playing ? beforeSpotify() : () => undefined;
     if (viaWindows) {
       command(name === 'previous' ? 'media_previous' : name === 'next' ? 'media_next' : 'media_play_pause');
       later(read, AFTER_PRESS_MS);
@@ -298,7 +300,10 @@ export function PlayerRow() {
         read();
         later(read, AFTER_PRESS_MS);
       },
-      (e) => failNote(verb, e),
+      (e) => {
+        undo();
+        failNote(verb, e);
+      },
     );
   };
 

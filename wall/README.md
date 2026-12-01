@@ -83,7 +83,7 @@ Library items include bounded subtitles, counts and cover images selected near 3
 64 pixels. Covers are accepted from any host under `scdn.co` or `spotifycdn.com` over `https`.
 Track lists use 50 items per page and stop at page 39. Queue reads return at
 most 20 upcoming tracks (Up next still shows 3). Playback reads return no value when Spotify has no active
-session. The seek command (`wall2_spotify_seek`) takes a position in milliseconds, at most 24 hours, and returns the module's fixed words on failure. The YouTube Music action opens the fixed `https://music.youtube.com/` address.
+session. The seek command (`wall2_spotify_seek`) takes a position in milliseconds, at most 24 hours, and returns the module's fixed words on failure. The volume command (`wall2_spotify_volume`) takes a level (cut to 0 to 100) and sets it on the active device only when that device is this computer; any other device is refused with `not this computer`. The YouTube Music action opens the fixed `https://music.youtube.com/` address.
 Search sends no market value, so the signed-in user's country takes priority. Other track-producing reads send `market=from_token`. When Spotify refuses a read, the wall shows a fixed explanation when the answer identifies a permission, user-list, Premium or country restriction. The service's message text is never displayed or logged. A track is unplayable only when
 `is_playable` is present and false, it is restricted or local, or the item is not a
 track; a missing `is_playable` means playable. An unplayable row reaches the web view
@@ -557,7 +557,8 @@ ignored, and each control stays latched for 800 ms after its write settles.
   dragging, so a release outside the window still finishes it; a cancelled pointer, a
   window blur or the slider turning off mid-drag puts it back. **Speakers** opens every
   speaker with its state and its own slider; a speaker on line-in says "PC audio" and
-  offers "PC volume" (the Windows volume control) instead of a Sonos slider.
+  offers "PC volume" (the Windows volume control) instead of a Sonos slider. The slider under the Unwind clock does
+  not drive these speakers (see Unwind, Volume).
 - **Asks first** in a bar over the card, naming what it would do: any volume above 40
   (whatever the last read said the speaker was at); a routine above 40 or at a volume it
   does not name; a preset that would leave a speaker above 40 or at an
@@ -2353,8 +2354,9 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   the frame's `load` event: the "listening" handshake (once a second until the player answers,
   ten tries at most, never while the page is hidden, cleared on unmount), then `command` messages
   (`playVideo`, `pauseVideo`, `mute`, `unMute`, `setVolume`, `previousVideo`, `nextVideo`,
-  `seekTo`) sent only to the exact embed origin. The volume inside the player is set to 100
-  and unmuted when playback starts and on Sound on (the system volume sets the level).
+  `seekTo`) sent only to the exact embed origin. The volume inside the player is set to the stored
+  Watch level (`wall2-watch-volume`, default 100) and unmuted when playback starts and on Sound on; the slider under the
+  clock moves it from there.
   Every message from a frame is outside input and passes `readPlayerMessage`: the exact
   YouTube embed origin AND this frame's own window, a JSON string under 20,000 characters,
   one of `onReady`, `initialDelivery`, `infoDelivery` or `onStateChange`, and only the play
@@ -2625,15 +2627,25 @@ clock's date line to the last row).
   opens the same chooser: a word after Shuffle at rest; in the tall YouTube view an icon in the header, and in the tall
   Spotify view a 40 px round icon at the end of the back row (Back, the tab name, Pin). A pinned item's Pin row and button are off and name its place. The small "Add a pin" places
   work as before.
-- **Volume.** On Watch the slider and sound button drive the wall's own video through the YouTube player's own
-  `setVolume` (the level is kept in the Watch store under `wall2-watch-volume`, default 100, so nothing changes until
-  it is moved; the sound button is the same mute as the play row's). The Windows session is not used for the wall's
-  video on purpose: the session is found by process name, but `set_audio_session_volume` changes every session whose
-  name contains the given one, and all web view apps (and the wall's own sounds) share `msedgewebview2.exe`, so
-  setting it would also move the browser and every other web view app. For the same reason this row never sets a web
-  view or browser session, even on Listen. On Listen it drives the player the wall follows through `useAppVolume`
-  (the same session and path as the player's own slider, which stays), unless the wall's video is on and not paused
-  (playing out of sight). Twitch keeps its own volume, so the row shows dim and disabled for it.
+- **Volume.** The slider and sound button control only music inside the wall. They never move a Sonos speaker and never
+  set a system or per-app Windows volume (`set_audio_session_volume` matches names by "contains", and every web view app
+  shares `msedgewebview2.exe`, so it would also move the browser). The Sonos speaker is set on Home (Sound on Home);
+  a separate Sonos button here comes later. Which source the slider drives: (1) a wall video that plays, or the Watch
+  tab: the video's level, kept in the Watch store under `wall2-watch-volume` (default 100) and sent to the YouTube
+  player's `setVolume` as the slider moves (at most every `LEVEL_EVERY_MS`, always ending on the last value; the player
+  is also set to the stored level when playback starts and on Sound on). Twitch keeps its own volume, so the row shows
+  dim and disabled for it. (2) Listen with Spotify playing on this computer: Spotify's own playback volume, through
+  `wall2_spotify_volume(level)` (`PUT /me/player/volume` on the active device; refused unless that device is a computer
+  and, where `COMPUTERNAME` can be read, this PC; level cut to 0 to 100). The level shown is the active device's
+  `volume_percent`; a move is sent about 300 ms after the last change, always the final value, and reads do not pull
+  the slider back for 3 seconds after a send. (3) Spotify playing on another device (a speaker, a phone, another
+  computer), or on a player that reports `supports_volume: false`: the slider is disabled and the tip says why. (4)
+  Anything else, including nothing playing: the video level (the next video starts there). The video level and
+  Spotify's level are separate values.
+- **One source at a time** (`unwind/oneSource.ts`). Starting a wall video (`play`, `playPinned`, `playQueued`) pauses
+  Spotify when it is playing on this computer (fire and forget; a video never waits for Spotify). Starting Spotify
+  (`playWhole`, a Spotify pin, the player row's play) pauses a wall video that is playing. Spotify playing on another
+  device is never paused, so the wall never stops someone else's music.
 - **Stop in 30 min** (`watch/sleep.ts`). A click steps Off, 30, 60, 90, Off, each counting from the click; the chip
   then reads "Stops in 24 min". It lives at module level (it runs while Unwind is not shown) and is not kept across
   a restart. At the end it takes one observation (a one-shot `get_now_playing` that also works while the page is hidden,

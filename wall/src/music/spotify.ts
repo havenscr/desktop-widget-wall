@@ -10,7 +10,7 @@ export interface SpotifySearch { tracks: SpotifyItem[]; albums: SpotifyItem[]; p
 export interface SpotifyTrack { id: string | null; name: string; artists: string; album: string; durationMs: number; imageUrl: string | null; thumbUrl: string | null; playable: boolean }
 export interface SpotifyTrackPage { items: SpotifyTrack[]; total: number; more: boolean }
 export interface SpotifyQueue { current: SpotifyTrack | null; next: SpotifyTrack[] }
-export interface SpotifyPlayback { playing: boolean; device: { name: string; kind: string } | null; track: SpotifyTrack | null; progressMs: number; shuffle: boolean; /** The playlist the song plays from, when Spotify names one in the plain `spotify:playlist:<id>` form. */ playlistId?: string | null }
+export interface SpotifyPlayback { playing: boolean; device: { name: string; kind: string; /** 0 to 100 when Spotify reports it. */ volume?: number | null; supportsVolume?: boolean | null; /** True only for this PC: a computer, not restricted, and named like this PC where its name can be read. The one test for pausing and for the slider. */ thisPc?: boolean } | null; track: SpotifyTrack | null; progressMs: number; shuffle: boolean; /** The playlist the song plays from, when Spotify names one in the plain `spotify:playlist:<id>` form. */ playlistId?: string | null }
 /** A saved playlist's songs read from its public web page; `listed` is how many entries the page held (rows are cut at 200). */
 export interface SpotifyPublicPage { items: SpotifyTrack[]; listed: number }
 export interface SpotifyPlayOptions { deviceId?: string; context?: { kind: 'playlist' | 'album'; id: string }; offsetId?: string; shuffle?: boolean }
@@ -48,5 +48,7 @@ export const spotify = {
   saved: (id: string) => invoke<boolean>('wall2_spotify_saved', { id }),
   /** Saves (`on`) or removes the song in Liked Songs. Rejects with `needs sign in` when the sign-in lacks the permission. */
   save: (id: string, on: boolean) => invoke<void>('wall2_spotify_save', { id, on }),
+  /** Sets the volume (0 to 100) of the player on this computer; rejects when Spotify plays on another device. */
+  volume: (level: number) => invoke<void>('wall2_spotify_volume', { level }),
   shuffle: (on: boolean) => invoke<void>('wall2_spotify_shuffle', { on }),
 };

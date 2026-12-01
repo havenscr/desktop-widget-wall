@@ -4206,6 +4206,7 @@ pub fn run() {
             wall2_spotify::wall2_spotify_cancel_start,
             wall2_spotify::wall2_spotify_transfer,
             wall2_spotify::wall2_spotify_seek,
+            wall2_spotify::wall2_spotify_volume,
             wall2_spotify::wall2_spotify_pause,
             wall2_spotify::wall2_spotify_resume,
             wall2_spotify::wall2_spotify_next,

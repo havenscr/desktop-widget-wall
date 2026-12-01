@@ -1,18 +1,14 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { IconDeviceSpeaker, IconDeviceSpeakerOff, IconPlus, IconVolume, IconVolumeOff, IconZzz } from '@tabler/icons-react';
-import { playerName, procName, sourceKey } from '../music/players';
-import { useNowPlaying } from '../music/useNowPlaying';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { IconPlus, IconVolume, IconVolumeOff, IconZzz } from '@tabler/icons-react';
 import { FitTitle } from '../ui/FitTitle';
 import { quietFocus, tip } from '../ui/HoverTip';
 import { useVisible } from '../ui/useVisible';
-import { clampVolume, volumePercent } from './model';
-import { shownSource } from './ownSource';
-import { SAFE_VOLUME } from '../home/soundModel';
-import { SPEAKER_KEY_MS, useSpeakerVolume } from './useSpeakerVolume';
-import { useAppVolume } from './Volume';
 import type { WatchKind } from './watch/links';
 import { PinArtSquare } from './watch/PinArt';
 import { playPinnedSpotify } from './spotify/playItem';
+import { useListenSource } from './spotify/model';
+import { spotifyReady, useSpotifyStatus } from './spotify/status';
+import { useSpotifyVolume } from './spotify/useSpotifyVolume';
 import { PinMenu } from './watch/PinMenu';
 import { displayPins, pinKindName, pinnable, usePins, type PinPlace, type PinShown } from './watch/pins';
 import type { SavedItem } from './watch/saved';
@@ -23,16 +19,12 @@ import { ctlTiming } from './watch/rest';
 /** Development only: `?wrows=shown` holds the rows at full strength for stills. */
 export const underClock = { hold: false };
 
+/** How long after the last arrow key the gesture still belongs to its mode. */
+const KEY_GESTURE_MS = 500;
+
 /** How often the chip's minutes are read again while the timer runs. */
 const CHIP_TICK_MS = 10_000;
 
-/**
- * Sessions this row never moves: a web view or a browser. `set_audio_session_volume` matches a name by "contains" in
- * either direction, so one of these would also move every other web view app, the wall's own sounds and the browser.
- */
-export const SHARED_PROCESSES: ReadonlySet<string> = new Set(['msedgewebview2', 'msedge', 'chrome', 'firefox', 'brave', 'opera', 'vivaldi']);
-
-const NO_SOUND = 'Nothing playing on this PC can be turned up or down here.';
 const TWITCH_SOUND = 'Twitch keeps its own volume. Use the sound control on the video.';
 
 /**
@@ -222,7 +214,14 @@ function PlacedMenu({ index, item, places, saved, byKeyboard, onClose }: { index
   );
 }
 
-/** What the sound button and slider drive now: the wall's own video, or the app Listen follows. */
+/**
+ * What the sound button and slider drive: music inside the wall, never a speaker and never the Windows mixer.
+ *  1. A wall video that plays, or the Watch tab: the video's level (`useWatchStore.volume`).
+ *  2. Listen with Spotify playing on this computer: Spotify's own playback volume (its device level).
+ *  3. Spotify playing on another device, or on a player that takes no volume: disabled, with the reason in the tip.
+ *  4. Anything else: the video's level, which the next video starts at.
+ * The video's level and Spotify's level are separate values.
+ */
 function useSound() {
   const tab = useWatchStore((s) => s.tab);
   const playing = useWatchStore((s) => s.playing);
@@ -230,95 +229,64 @@ function useSound() {
   const paused = useWatchStore((s) => s.paused);
   const muted = useWatchStore((s) => s.muted);
   const volume = useWatchStore((s) => s.volume);
-  const { info } = useNowPlaying();
-  const source = sourceKey(info);
-  // On Watch it is always the wall's video; on Listen it is the video while one plays out of sight, else the player's app.
+  const listenSource = useListenSource((s) => s.source);
+  const ready = useSpotifyStatus((s) => spotifyReady(s));
   const video = tab === 'watch' || (!!playing && !paused);
-  const app = useAppVolume(video ? null : source);
-  const lastLevel = useRef(0);
-  const appLevel = volumePercent(app.value);
-  if (!video && app.session && !SHARED_PROCESSES.has(procName(app.session.name)) && appLevel > 0) lastLevel.current = appLevel;
-  const name = shownSource(playerName(source)) ?? 'the player';
-  const spk = useSpeakerVolume();
+  const sp = useSpotifyVolume(ready && listenSource === 'spotify' && !video);
 
-  // The Sonos speaker that plays the PC takes the slider while it does; the video or app level stays where it was left.
-  if (spk) {
-    const kept = video ? `The video stays at ${volume}` : app.session && !SHARED_PROCESSES.has(procName(app.session.name)) ? `${name} stays at ${appLevel}` : null;
-    const line = `It plays the PC. ${kept ? `${kept}; ` : ''}PC volume on Home sets that`;
-    const tipFor = (head: string) => () => (
-      <div className="sp-tipline">
-        <b>{head}</b>
-        <span>{line}</span>
-      </div>
-    );
+  if (!video && sp.sound.kind === 'here') {
+    const level = sp.level;
     return {
-      speaker: true,
       disabled: false,
-      off: spk.level === 0,
+      off: level === 0,
       dim: false,
-      level: spk.level,
+      level,
       blank: false,
-      who: spk.name,
-      buttonTip: tipFor(spk.level === 0 ? `Sound back on ${spk.name}` : `Silence ${spk.name}`),
-      sliderTip: tipFor(`${spk.name} volume, ${spk.level}`),
-      toggle: spk.toggle,
-      set: spk.move,
-      grab: spk.grab,
-      commit: spk.commit,
-      settle: spk.settle,
-      confirm: spk.confirm,
+      who: 'Spotify',
+      buttonTip: level === 0 ? 'Sound back on Spotify' : 'Silence Spotify',
+      sliderTip: `Volume of Spotify on this computer, ${level} percent`,
+      toggle: () => sp.set(level > 0 ? 0 : 50),
+      set: (v: number) => sp.set(v),
     };
   }
-
-  if (video) {
-    const twitch = playing?.kind === 'twitch';
+  if (!video && (sp.sound.kind === 'elsewhere' || sp.sound.kind === 'fixed')) {
+    const line = sp.sound.kind === 'elsewhere' ? `Spotify plays on ${sp.sound.name}. Change the volume there.` : `Spotify on ${sp.sound.name} takes no volume from here.`;
     return {
-      speaker: false,
-      confirm: null,
-      grab: undefined,
-      commit: undefined,
-      settle: undefined,
-      disabled: twitch,
-      off: muted && !twitch,
-      dim: muted && !twitch,
-      level: volume,
-      blank: twitch,
-      who: 'Watch',
-      buttonTip: twitch ? TWITCH_SOUND : muted ? 'Sound on' : 'Mute the video',
-      sliderTip: twitch ? TWITCH_SOUND : playing ? `Volume of what plays: ${music ? 'YouTube, on the wall' : 'Watch'}, ${volume} percent` : `The next video starts at ${volume} percent`,
-      toggle: () => useWatchStore.getState().setMuted(!muted),
-      set: (v: number) => useWatchStore.getState().setVolume(v),
+      disabled: true,
+      off: false,
+      dim: true,
+      level: 0,
+      blank: true,
+      who: 'Spotify',
+      buttonTip: line,
+      sliderTip: line,
+      toggle: () => undefined,
+      set: (_v: number) => undefined,
     };
   }
-  const none = !app.session || SHARED_PROCESSES.has(procName(app.session.name));
-  const back = lastLevel.current || 50;
+  const twitch = playing?.kind === 'twitch';
   return {
-    speaker: false,
-    confirm: null,
-    grab: undefined,
-    commit: undefined,
-    settle: undefined,
-    disabled: none,
-    off: !none && appLevel === 0,
-    dim: none,
-    level: appLevel,
-    blank: none,
-    who: name,
-    buttonTip: none ? NO_SOUND : appLevel > 0 ? `Silence ${name}` : `Sound back to ${back} percent`,
-    sliderTip: none ? NO_SOUND : `Volume of what plays: ${name}, ${appLevel} percent`,
-    toggle: () => app.set(appLevel > 0 ? 0 : back / 100),
-    set: (v: number) => app.set(clampVolume(v / 100)),
+    disabled: twitch,
+    off: muted && !twitch,
+    dim: muted && !twitch,
+    level: volume,
+    blank: twitch,
+    who: 'Watch',
+    buttonTip: twitch ? TWITCH_SOUND : muted ? 'Sound on' : 'Mute the video',
+    sliderTip: twitch ? TWITCH_SOUND : playing ? `Volume of what plays: ${music ? 'YouTube, on the wall' : 'Watch'}, ${volume} percent` : `The next video starts at ${volume} percent`,
+    toggle: () => useWatchStore.getState().setMuted(!muted),
+    set: (v: number) => useWatchStore.getState().setVolume(v),
   };
 }
 
 type Sound = ReturnType<typeof useSound>;
 
 function SoundRow({ s }: { s: Sound }) {
-  const Glyph = s.speaker ? (s.off ? IconDeviceSpeakerOff : IconDeviceSpeaker) : s.off ? IconVolumeOff : IconVolume;
+  const Glyph = s.off ? IconVolumeOff : IconVolume;
   const style = { ['--at' as string]: `${s.disabled ? 0 : s.level}%` } as CSSProperties;
-  // A gesture (a drag or a run of arrow keys) belongs to the mode it began in (the video, an app or a speaker). If the
+  // A gesture (a drag or a run of arrow keys) belongs to the mode it began in (the video or Spotify). If the
   // mode changes under it, the rest of the gesture is ignored, so a level meant for one target never reaches another.
-  const mode = `${s.speaker ? 'speaker' : 'plain'}:${s.who}`;
+  const mode = s.who;
   const lock = useRef<string | null>(null);
   const keyEnd = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(keyEnd.current), []);
@@ -327,25 +295,22 @@ function SoundRow({ s }: { s: Sound }) {
     return lock.current === mode;
   };
   const finish = () => {
-    const ok = lock.current === null || lock.current === mode;
     lock.current = null;
-    if (ok) s.commit?.();
   };
   const onKeys = (e: KeyboardEvent<HTMLInputElement>) => {
     const step = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 5 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -5 : 0;
     if (!step || s.disabled || !live()) return;
     e.preventDefault();
     s.set(Math.min(100, Math.max(0, s.level + step)));
-    s.settle?.();
     clearTimeout(keyEnd.current);
-    keyEnd.current = setTimeout(() => (lock.current = null), SPEAKER_KEY_MS + 100);
+    keyEnd.current = setTimeout(() => (lock.current = null), KEY_GESTURE_MS);
   };
   return (
     <>
-      <button type="button" className="u-snd" data-speaker={s.speaker ? '' : undefined} aria-label={s.off ? `Unmute ${s.who}` : `Mute ${s.who}`} aria-pressed={s.off} aria-disabled={s.disabled || undefined} data-disabled={s.disabled ? '' : undefined} {...tip(s.buttonTip)} onClick={() => !s.disabled && s.toggle()}>
+      <button type="button" className="u-snd" aria-label={s.off ? `Unmute ${s.who}` : `Mute ${s.who}`} aria-pressed={s.off} aria-disabled={s.disabled || undefined} data-disabled={s.disabled ? '' : undefined} {...tip(s.buttonTip)} onClick={() => !s.disabled && s.toggle()}>
         <Glyph size={20} aria-hidden="true" />
       </button>
-      <span className="ln-track u-qvol" data-speaker={s.speaker ? '' : undefined} data-dim={s.dim ? '' : undefined} data-disabled={s.disabled ? '' : undefined} style={style} {...tip(s.sliderTip)}>
+      <span className="ln-track u-qvol" data-dim={s.dim ? '' : undefined} data-disabled={s.disabled ? '' : undefined} style={style} {...tip(s.sliderTip)}>
         <input
           type="range"
           min={0}
@@ -357,16 +322,13 @@ function SoundRow({ s }: { s: Sound }) {
           aria-valuetext={`${s.level} percent`}
           onChange={(e) => live() && s.set(Number(e.currentTarget.value))}
           onKeyDown={onKeys}
-          onPointerDown={() => {
-            if (live()) s.grab?.();
-          }}
           onPointerUp={finish}
           onPointerCancel={finish}
           onLostPointerCapture={finish}
           onBlur={finish}
         />
       </span>
-      <span className="u-qval" data-speaker={s.speaker ? '' : undefined} data-loud={s.speaker && s.level > SAFE_VOLUME ? '' : undefined} aria-hidden="true">
+      <span className="u-qval" aria-hidden="true">
         {s.blank ? '' : s.level}
       </span>
     </>
@@ -422,18 +384,6 @@ export function UnderClock() {
   const rest = useRest(zone, menuOpen);
   const sound = useSound();
   const quick = useRef<HTMLDivElement | null>(null);
-  const yes = useRef<HTMLButtonElement | null>(null);
-  const askId = useId();
-  const asking = !!sound.confirm;
-  // The ask takes focus on its Yes button; when it closes, focus goes back to the slider.
-  useEffect(() => {
-    if (!asking) return;
-    yes.current?.focus();
-    return () => {
-      const a = document.activeElement;
-      if (!a || a === document.body) quick.current?.querySelector<HTMLInputElement>('.u-qvol input')?.focus();
-    };
-  }, [asking]);
   return (
     <>
       {/* The pointer zone: the date line down to the last row. It only measures; it takes no pointer. */}
@@ -448,19 +398,6 @@ export function UnderClock() {
           <SoundRow s={sound} />
           <SleepChip />
         </div>
-        {sound.confirm && (
-          <div className="u-confirm" role="alertdialog" aria-label="Confirm" aria-describedby={askId}>
-            <span className="s" id={askId}>
-              {sound.confirm.text}
-            </span>
-            <button type="button" className="u-confirm-yes" ref={yes} onClick={sound.confirm.go}>
-              {sound.confirm.yes}
-            </button>
-            <button type="button" onClick={sound.confirm.cancel}>
-              Cancel
-            </button>
-          </div>
-        )}
       </div>
     </>
   );
