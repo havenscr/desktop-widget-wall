@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { IconExternalLink, IconLink, IconTag } from '@tabler/icons-react';
+import { IconExternalLink, IconLink, IconPlaylistAdd, IconTag, IconX } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { MENU_WIDTH, place } from './AddToPlaylist';
 import { kindName } from './links';
@@ -15,6 +15,9 @@ export interface RowMenuProps {
   onEdit: () => void;
   onTag: () => void;
   onOpen: () => void;
+  /** The library adds these two, so touch reaches what its rows show on hover only: "Add to a playlist" (videos) and "Remove from the list". */
+  onAdd?: () => void;
+  onRemove?: () => void;
   /** Closes the menu; `restore` is true when focus should go back to the row. */
   onClose: (restore: boolean) => void;
   byKeyboard?: boolean;
@@ -25,7 +28,7 @@ export interface RowMenuProps {
  * "Tag as...", nothing else. A playlist made on the wall has no link to edit or open: its menu is "Tag as..." alone. Its life is the pin menu's (`useMenuLife`): Escape, a press elsewhere, a choice
  * and a few seconds with the pointer away close it.
  */
-export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onClose, byKeyboard = false }: RowMenuProps) {
+export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRemove, onClose, byKeyboard = false }: RowMenuProps) {
   const menu = useRef<HTMLDivElement | null>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const onKeyDown = useMenuLife(menu, onClose, byKeyboard, 'root');
@@ -54,6 +57,18 @@ export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onClose, by
         <IconTag size={20} aria-hidden="true" />
         <span>Tag as...</span>
       </button>
+      {onAdd && item.kind === 'video' ? (
+        <button type="button" role="menuitem" {...tip('Put this video in a playlist made on the wall')} onClick={choose(onAdd, false)}>
+          <IconPlaylistAdd size={20} aria-hidden="true" />
+          <span>Add to a playlist</span>
+        </button>
+      ) : null}
+      {onRemove ? (
+        <button type="button" role="menuitem" {...tip(item.kind === 'own' ? 'Delete this playlist made on the wall' : `Take this ${kindName(item.kind).toLowerCase()} out of the list`)} onClick={choose(onRemove, false)}>
+          <IconX size={20} aria-hidden="true" />
+          <span>{item.kind === 'own' ? 'Delete this playlist' : 'Remove from the list'}</span>
+        </button>
+      ) : null}
     </div>,
     host,
   );

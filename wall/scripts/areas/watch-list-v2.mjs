@@ -411,6 +411,121 @@ function measureWatchCovers() {
   }
   return { card: true, mode, ring, mosaics: mosaics.length, singles, tiles, badges: badges.length, fails };
 }
+
+/**
+ * Runs in the page. The library, the wide view over the right of the wall: the panel 1220 x 630 at (1319, 20) inside the stage,
+ * the header controls where the mockup puts them (filter 500 x 44 at 262, sort 140 wide at 778, the view switch at 934, the
+ * close button 44 x 44 at 1154, all 14 px under the top), the rail 220 px wide with 40 px rows, the body in three 296 px columns
+ * of 40 px rows (list) or four 222 px tiles of one height (large), pictures inside their boxes, titles and rail names whole, a
+ * picked playlist with its title and "n videos, h min in all", the foot line inside the panel and no text under 16 px.
+ */
+function measureWatchLibrary() {
+  const fails = [];
+  const panel = document.querySelector('.lib');
+  if (!panel) return { lib: false, fails };
+  const r0 = (n) => Math.round(n * 10) / 10;
+  const name = (e) => String((e.className && e.className.baseVal) || e.className || e.tagName);
+  const stage = (document.querySelector('.stage') || document.body).getBoundingClientRect();
+  const p = panel.getBoundingClientRect();
+  const bl = panel.clientLeft, bt = panel.clientTop;
+  const at = (e) => { const b = e.getBoundingClientRect(); return { l: r0(b.left - p.left - bl), t: r0(b.top - p.top - bt), w: r0(b.width), h: r0(b.height), r: r0(b.right - p.left - bl), b: r0(b.bottom - p.top - bt) }; };
+  if (Math.abs(p.left - stage.left - 1319) > 1.5 || Math.abs(p.top - stage.top - 20) > 1.5 || Math.abs(p.width - 1220) > 1.5 || Math.abs(p.height - 630) > 1.5) fails.push('the library is ' + r0(p.width) + ' x ' + r0(p.height) + ' at (' + r0(p.left - stage.left) + ', ' + r0(p.top - stage.top) + ') (1220 x 630 at 1319, 20)');
+  if (p.right > stage.right + 0.5 || p.bottom > stage.bottom + 0.5) fails.push('the library leaves the stage');
+  const box = (sel, l, t, w, h, label) => {
+    const e = panel.querySelector(sel);
+    if (!e) { fails.push('no ' + label); return; }
+    const a = at(e);
+    if (Math.abs(a.l - l) > 1.5 || Math.abs(a.t - t) > 1.5 || Math.abs(a.w - w) > 1.5 || (h && Math.abs(a.h - h) > 1.5)) fails.push('the ' + label + ' is ' + a.w + ' x ' + a.h + ' at (' + a.l + ', ' + a.t + ') (' + w + ' x ' + (h || a.h) + ' at ' + l + ', ' + t + ')');
+  };
+  box('.lib-field', 262, 14, 500, 44, 'filter field');
+  box('.lib-sort .w-sortchip', 778, 14, 140, 44, 'sort button');
+  box('.lib-close', 1154, 14, 44, 44, 'close button');
+  box('.lib-rail', 22, 74, 220, 0, 'rail');
+  const sw = panel.querySelector('.lib-mode .w-modes');
+  if (!sw) fails.push('no view switch');
+  else { const a = at(sw); if (Math.abs(a.l - 934) > 1.5 || Math.abs(a.w - 122) > 1.5 || Math.abs(a.h - 32) > 1.5) fails.push('the view switch is ' + a.w + ' x ' + a.h + ' at ' + a.l + ' (122 x 32 at 934)'); }
+  const rail = panel.querySelector('.lib-rail');
+  if (rail) {
+    for (const b of rail.querySelectorAll('.lib-r')) { const h = b.getBoundingClientRect().height; if (Math.abs(h - 40) > 1) { fails.push('a rail row is ' + r0(h) + ' px tall (40)'); break; } }
+    // A name over 44 letters cannot fit two 16 px lines in the 40 px row; it fades out and the row's tooltip carries the whole name (FitTitle), so only shorter names are held to it.
+    for (const n of rail.querySelectorAll('.lib-rname')) { if (n.textContent.length <= 44 && (n.hasAttribute('data-cut') || n.scrollWidth > n.clientWidth + 1)) { fails.push('the rail name "' + n.textContent + '" is cut'); break; } }
+    for (const l of rail.querySelectorAll('.lib-rlab')) if (l.scrollWidth > l.clientWidth + 1) fails.push('the rail label "' + l.textContent + '" is cut');
+  }
+  const grid = panel.querySelector('.lib-grid');
+  const mode = grid ? (grid.classList.contains('m-large') ? 'large' : grid.classList.contains('m-small') ? 'small' : 'list') : '';
+  const titled = !!panel.querySelector('.lib-ptitle');
+  let rows = 0, cols = 0, imgs = 0, pills = 0, titleH = 0, wheel = 0;
+  if (!grid) fails.push('no body');
+  else {
+    const g = at(grid);
+    if (g.b > 630 - 14 + 0.5 || g.r > 1220 - 22 + 0.5) fails.push('the body runs past the panel (' + g.r + ', ' + g.b + ')');
+    if (Math.abs(g.l - 262) > 1.5 || Math.abs(g.w - 936) > 1.5) fails.push('the body is ' + g.w + ' px wide at ' + g.l + ' (936 at 262)');
+    const items = [...grid.querySelectorAll(':scope > li .w-row')];
+    rows = items.length;
+    const gb = grid.getBoundingClientRect();
+    const seen = items.filter((e) => { const b = e.getBoundingClientRect(); return b.left >= gb.left - 1 && b.right <= gb.right + 1 && b.top >= gb.top - 1 && b.bottom <= gb.bottom + 1; });
+    const want = { list: 40, small: 64, large: 197 }[mode];
+    for (const e of items) { const h = e.getBoundingClientRect().height; if (Math.abs(h - want) > 1.5) { fails.push('a row is ' + r0(h) + ' px tall (' + want + ' in the ' + mode + ' view)'); break; } }
+    const lefts = [...new Set(seen.map((e) => Math.round(e.getBoundingClientRect().left)))].sort((a, b) => a - b);
+    cols = lefts.length;
+    if (mode === 'large') {
+      if (cols !== 4 && rows >= 4) fails.push('the large view has ' + cols + ' columns (4)');
+      for (const e of items) { const w = e.getBoundingClientRect().width; if (Math.abs(w - 222) > 1.5) { fails.push('a tile is ' + r0(w) + ' px wide (222)'); break; } }
+      const hs = new Set(items.map((e) => Math.round(e.getBoundingClientRect().height)));
+      if (hs.size > 1) fails.push('tiles differ in height (' + [...hs].join(', ') + ')');
+    } else {
+      if (cols !== 3 && rows >= 3 * (mode === 'list' ? 12 : 8)) fails.push('the ' + mode + ' view has ' + cols + ' columns in view (3)');
+      for (const e of items) { const w = e.getBoundingClientRect().width; if (Math.abs(w - 296) > 1.5) { fails.push('a column is ' + r0(w) + ' px wide (296)'); break; } }
+      if (lefts.length > 1 && Math.abs(lefts[1] - lefts[0] - 320) > 1.5) fails.push('the columns are ' + (lefts[1] - lefts[0]) + ' px apart (320)');
+      const perCol = { list: titled ? 12 : 13, small: 8 }[mode];
+      const col0 = seen.filter((e) => Math.round(e.getBoundingClientRect().left) === lefts[0]).length;
+      if (rows > perCol && col0 !== perCol) fails.push('a column holds ' + col0 + ' rows (' + perCol + ')');
+    }
+    for (const pic of grid.querySelectorAll('.w-thumbpic')) {
+      imgs++;
+      const a = pic.getBoundingClientRect(), b = pic.parentElement.getBoundingClientRect();
+      if (a.left < b.left - 0.5 || a.right > b.right + 0.5 || a.top < b.top - 0.5 || a.bottom > b.bottom + 0.5) { fails.push('a picture leaves its box'); break; }
+    }
+    for (const t of seen.flatMap((e) => [...e.querySelectorAll('.w-label')])) {
+      if (t.hasAttribute('data-cut')) { fails.push('the title "' + t.textContent + '" is cut'); break; }
+    }
+    for (const t of seen.flatMap((e) => [...e.querySelectorAll('.w-sub')])) {
+      if (t.scrollWidth > t.clientWidth + 1) { fails.push('the line "' + t.textContent + '" runs past its box'); break; }
+    }
+    pills = grid.querySelectorAll('.w-tags .tag').length;
+  }
+  const foot = panel.querySelector('.lib-foot');
+  if (foot) { const a = at(foot); if (a.b > 630 - 4 || a.r > 1220 - 22) fails.push('the foot line leaves the panel'); }
+  let line = '';
+  if (titled) {
+    const t = panel.querySelector('.lib-ptitle'), s = panel.querySelector('.lib-psub');
+    line = s && s.getBoundingClientRect().width > 0 ? s.textContent : '';
+    if (!s || !/^\d+ videos?(, (\d+ h )?(\d+ min|\d+ h|\d+ s) in all)?$/.test(line)) fails.push('the playlist line reads "' + line + '" (14 videos, 13 h 4 min in all)');
+    if (t && s && t.getBoundingClientRect().right > s.getBoundingClientRect().left - 8) fails.push('the playlist title runs into its line');
+    if (t && s && at(s).r > 1220 - 22 + 0.5) fails.push('the playlist line leaves the panel');
+    if (t && (t.getBoundingClientRect().height > 38 || t.scrollHeight > t.clientHeight + 1)) fails.push('the playlist title is on more than two lines or cut (' + r0(t.getBoundingClientRect().height) + ' px)');
+    if (t && grid && t.getBoundingClientRect().bottom > grid.getBoundingClientRect().top + 0.5) fails.push('the playlist title runs into the body');
+    titleH = t ? r0(t.getBoundingClientRect().height) : 0;
+  }
+  for (const e of panel.querySelectorAll('*')) {
+    if ([...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && !e.classList.contains('w-on') && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
+  }
+  for (const b of panel.querySelectorAll('button')) {
+    const r = b.getBoundingClientRect();
+    if (r.width === 0) continue;
+    if (!b.matches('.w-tags *, .w-modecell') && r.height < 31.5) { fails.push('control ' + name(b) + ' is ' + r0(r.height) + ' px tall (32 at least)'); break; }
+  }
+  // A real wheel step: one wheel event of 100 px moves the column flow by exactly one column (320 px), not back to the same column.
+  if (grid && mode !== 'large' && grid.scrollWidth > grid.clientWidth + 400) {
+    const before = grid.scrollLeft;
+    grid.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }));
+    wheel = grid.scrollLeft - before;
+    if (Math.abs(wheel - 320) > 1.5) fails.push('one wheel step moved the columns by ' + r0(wheel) + ' px (320)');
+    grid.scrollLeft = before;
+  }
+  return { lib: true, foot: !!foot, mode, titled, rows, cols, imgs, pills, line, titleH, wheel, fails };
+}
+
 const REST = 'Watch list v2, rest';
 const GROWN = 'Watch grown, card grown over the timeline';
 const CLOSING = 'Watch grown, card closing after the pointer left';
@@ -566,6 +681,21 @@ const C_PLAY = 'Watch covers, large grown, a playing playlist';
 const C_SMALL = 'Watch covers, small grown, own and YouTube playlists';
 const cvar = (name, mode, more = '') => ({ name, q: `?${COVER_BASE}&wmode=${mode}${more}`, checks: ['.w-card'], click: GROW_STEPS });
 const cstate = (name, mode, expect) => ({ screen: 'unwind', name: `watch list v2: ${name}`, query: `${COVER_BASE}&wmode=${mode}`, custom: true, expect, actions: steps('hover:.w-card', 'wait:1800', 'is:.w-modes') });
+const OPEN_LIB = `rest:.w-card >> ${Array(6).fill('settle:body').join(' >> ')} >> .w-openlib >> settle:body >> settle:body`;
+const L_LIST = 'Watch library, list view';
+const L_LARGE = 'Watch library, large view';
+const L_SMALL = 'Watch library, small view';
+const L_PL = 'Watch library, a playlist picked, large view';
+const L_PL_LIST = 'Watch library, a playlist picked, list view';
+const L_FULL = 'Watch library, 200 saved, list view, more columns than fit';
+const L_LONG = 'Watch library, long tags and a long playlist name, list view';
+const L_LONG_PL = 'Watch library, the long playlist picked, large view';
+const L_LONG_PL_MAX = 'Watch library, the longest playlist title picked, large view';
+const LIB_Q = `${BASE}&wlist=many&wgroup=playlist`;
+const PICK_OWN = '.lib-r[data-rail^="own:"]';
+const WANT_LIB = { [L_FULL]: 'list', [L_LIST]: 'list', [L_LARGE]: 'large', [L_SMALL]: 'small', [L_PL]: 'large', [L_PL_LIST]: 'list', [L_LONG]: 'list', [L_LONG_PL]: 'large', [L_LONG_PL_MAX]: 'large' };
+const isLibPl = (v) => v.name === L_PL || v.name === L_PL_LIST || v.name === L_LONG_PL || v.name === L_LONG_PL_MAX;
+const libVar = (name, q, click) => ({ name, q: `?${q}`, checks: ['.lib'], click, late: true });
 const WANT_MODE = { [M_LIST]: 'list', [M_SMALL]: 'small', [M_LARGE]: 'large', [M_LARGE_TAGS]: 'large' };
 const variant = (name, click) => ({ name, q: `?${BASE}`, checks: ['.w-card'], click });
 
@@ -587,6 +717,10 @@ export default {
       { ...ggstate('grown, grouped by type, longest tag chosen at rest', 'list', 'type', ['weekend slow cooking sho']), query: `${LONG_BASE}&wlist=many&wmode=list&wgroup=type&wchip=tag:weekend%20slow%20cooking%20sho` },
       cstate('covers, large view', 'large', ['Friday wind down', '12 videos', 'Weekend cooking', 'Empty shelf']),
       cstate('covers, small view', 'small', ['Friday wind down', 'Weekend cooking', 'Empty shelf']),
+      { ...state('library, list view', ['LIBRARY', 'Recently played', 'Never played', 'TYPE', 'TAGS', 'PLAYLISTS'], steps('hover:.w-card', 'wait:1800', '.w-openlib', 'wait:600', 'is:.lib')), query: `${LIB_Q}&wmode=list` },
+      { ...state('library, list view, a playlist picked', ['LIBRARY', 'in all'], steps('hover:.w-card', 'wait:1800', '.w-openlib', 'wait:600', PICK_OWN, 'wait:300', 'is:.lib-ptitle')), query: `${LIB_Q}&wmode=list` },
+      { ...state('library, large view, a playlist picked', ['LIBRARY', 'in all'], steps('hover:.w-card', 'wait:1800', '.w-openlib', 'wait:600', PICK_OWN, 'wait:300', 'is:.lib-ptitle')), query: `${LIB_Q}&wmode=large` },
+      { ...state('library, small view', ['LIBRARY'], steps('hover:.w-card', 'wait:1800', '.w-openlib', 'wait:600', 'is:.lib')), query: `${LIB_Q}&wmode=small` },
       state('rest', ['62 saved', 'All', 'Videos', 'Playlists', 'Recent'], 'is:.w-chiprow'),
       state('typed lo', ['of 62'], steps('type:.w-paste=lo', 'is:.w-chiprow')),
       state('chip #tag', ['of 62'], steps(TAG_CHIP, 'is:.w-chip.on')),
@@ -597,7 +731,17 @@ export default {
     ],
   },
   fit: {
-    variants: [{ name: CLOSING, q: `?${BASE}`, late: true, checks: ['.w-card'], click: `rest:.w-card >> ${Array(8).fill('settle:body').join(' >> ')} >> leave:.w-card` },
+    variants: [
+      libVar(L_LIST, `${LIB_Q}&wmode=list`, OPEN_LIB),
+      libVar(L_FULL, `${BASE.replace('wlist=many', 'wlist=full')}&wmode=list`, OPEN_LIB),
+      libVar(L_LARGE, `${LIB_Q}&wmode=large`, OPEN_LIB),
+      libVar(L_SMALL, `${LIB_Q}&wmode=small`, OPEN_LIB),
+      libVar(L_PL, `${LIB_Q}&wmode=large`, `${OPEN_LIB} >> ${PICK_OWN}`),
+      libVar(L_PL_LIST, `${LIB_Q}&wmode=list`, `${OPEN_LIB} >> ${PICK_OWN}`),
+      libVar(L_LONG, `${LONG_BASE}&wlist=many&wgroup=playlist&wmode=list`, OPEN_LIB),
+      libVar(L_LONG_PL_MAX, `${LONG_BASE}&wlist=many&wgroup=playlist&wlongpl=1&wmode=large`, `${OPEN_LIB} >> .lib-r[data-rail="own:sundaycook01"]`),
+      libVar(L_LONG_PL, `${LONG_BASE}&wlist=many&wgroup=playlist&wmode=large`, `${OPEN_LIB} >> .lib-r[data-rail="own:sundaycook01"]`),
+      { name: CLOSING, q: `?${BASE}`, late: true, checks: ['.w-card'], click: `rest:.w-card >> ${Array(8).fill('settle:body').join(' >> ')} >> leave:.w-card` },
       { name: GROWN, q: `?${BASE}`, checks: ['.w-card'], click: 'rest:.w-card >> settle:body >> settle:body >> settle:body >> settle:body' },
       { name: TAGS_MANY, q: `?${BASE}`, checks: ['.w-card'], click: `ctx:${ROW} >> ${TAG_ITEM} >> type:.w-tagin=t2,t3,t4,t5,t6,t7,t8,t9t9t9` },
       { name: M_LIST, q: `?${BASE}&wmode=list`, checks: ['.w-card'], click: GROW_STEPS },
@@ -620,7 +764,7 @@ export default {
       { name: TAGS_LONG_ON, q: `?${LONG_BASE}&wlist=many&wplay=3`, checks: ['.w-card'] },
       { name: TAGS_LONG_OWN, q: `?${LONG_BASE}&wown=lists`, checks: ['.w-card'] },
     ],
-    measurements: { watchListV2: measureWatchListV2, watchTags: measureWatchTags, watchGrown: measureWatchGrown, watchModes: measureWatchModes, watchGroups: measureWatchGroups, watchCovers: measureWatchCovers },
+    measurements: { watchListV2: measureWatchListV2, watchTags: measureWatchTags, watchGrown: measureWatchGrown, watchModes: measureWatchModes, watchGroups: measureWatchGroups, watchCovers: measureWatchCovers, watchLibrary: measureWatchLibrary },
     rules: {
       watchListV2: (variant, results, emit) => {
         const m = results.watchListV2;
@@ -709,6 +853,25 @@ export default {
         emit('  ok   watch covers: every mosaic four equal cells with a 2 px gap, inside its picture and cropped to fit, one picture or the glyph tile under four videos, the "N videos" badge whole on one line at 16 px or more inside the picture (large view only), every cover box of one size, the playing ring on a cover not clipped by anything around the picture');
         return false;
       },
+      watchLibrary: (variant, results, emit) => {
+        const m = results.watchLibrary;
+        if (!variant.name.startsWith('Watch library, ') || !m) return false;
+        const fails = m.fails.slice();
+        if (!m.lib) fails.push('no library panel was drawn');
+        else {
+          if (m.mode !== WANT_LIB[variant.name]) fails.push('the library draws the ' + m.mode + ' view, not the ' + WANT_LIB[variant.name] + ' view that was asked for');
+          if (m.titled !== isLibPl(variant)) fails.push(isLibPl(variant) ? 'no playlist title shows though a playlist was picked' : 'a playlist title shows though none was picked');
+          if (m.rows < (variant.name === L_LONG_PL || variant.name === L_LONG_PL_MAX ? 2 : 4)) fails.push('only ' + m.rows + ' rows were drawn');
+          if (m.mode !== 'list' && !m.imgs) fails.push('no picture was drawn, so the picture check proves nothing');
+          if (variant.name === L_FULL && Math.abs(m.wheel - 320) > 1.5 && !m.fails.some((f) => f.startsWith('one wheel step'))) fails.push('no wheel step was measured, so the wheel check proves nothing');
+          if (variant.name === L_FULL && !m.foot) fails.push('no foot line shows with more rows than the columns hold, so the foot check proves nothing');
+          if (variant.name === L_LONG && !m.pills) fails.push('no tag pill shows on the long-tag rows, so the pill check proves nothing');
+        }
+        for (const f of fails) emit(`  FAIL watch library: ${f}`);
+        if (fails.length) return true;
+        emit(`  ok   watch library: the panel 1220 x 630 at 1319, 20 inside the stage, the filter 500 x 44, the sort 140 x 44, the view switch 122 x 32 and the close button 44 x 44 where the mockup puts them, the 220 px rail with 40 px rows and whole names, the ${m.mode} view in ${m.mode === 'large' ? 'four 222 px tiles of one height' : 'three 296 px columns 24 px apart'}, pictures inside their boxes, titles and lines whole${m.titled ? `, the playlist title and its line "${m.line}"` : ''}, the foot line inside the panel, text 16 px or more`);
+        return false;
+      },
       watchTags: (variant, results, emit) => {
         const m = results.watchTags;
         if (!variant.name.startsWith('Watch tags, ') || !m) return false;
@@ -788,6 +951,28 @@ export default {
       'watchcovers-badge-flat': { css: '.w-cbadge { line-height: 10px !important; padding: 0 6px !important; }', expect: /^ *FAIL watch covers: the badge ".*" is [\d.]+ px tall/m, appliesTo: (v) => v.name === C_LARGE },
       'watchcovers-tiles-uneven': { css: '.w-list.m-large > li:nth-child(3) .w-thumb { aspect-ratio: auto !important; height: 90px !important; }', expect: /^ *FAIL watch covers: cover tiles differ in size/m, appliesTo: (v) => v.name === C_LARGE },
       'watchcovers-tiles-uneven-small': { css: '.w-list.m-small > li:nth-child(2) .w-thumb { height: 40px !important; }', expect: /^ *FAIL watch covers: cover tiles differ in size/m, appliesTo: (v) => v.name === C_SMALL },
+      'watchlib-box-moved': { css: '.lib { left: 1200px !important; }', expect: /^ *FAIL watch library: the library is [\d.]+ x [\d.]+ at/m, appliesTo: (v) => v.name === L_LIST },
+      'watchlib-filter-narrow': { css: '.lib-field { width: 420px !important; }', expect: /^ *FAIL watch library: the filter field is/m, appliesTo: (v) => v.name === L_LIST },
+      'watchlib-sort-small': { css: '.lib-sort .w-sortchip { height: 32px !important; }', expect: /^ *FAIL watch library: the sort button is/m, appliesTo: (v) => v.name === L_LARGE },
+      'watchlib-close-small': { css: '.lib-close { width: 30px !important; height: 30px !important; }', expect: /^ *FAIL watch library: the close button is/m, appliesTo: (v) => v.name === L_LIST },
+      'watchlib-switch-moved': { css: '.lib-mode { left: 980px !important; }', expect: /^ *FAIL watch library: the view switch is/m, appliesTo: (v) => v.name === L_LIST },
+      'watchlib-rail-narrow': { css: '.lib-rail { width: 180px !important; }', expect: /^ *FAIL watch library: the rail is/m, appliesTo: (v) => v.name === L_LIST },
+      'watchlib-rail-row-tall': { css: '.lib-r { height: 52px !important; }', expect: /^ *FAIL watch library: a rail row is [\d.]+ px tall/m, appliesTo: (v) => v.name === L_LARGE },
+      'watchlib-rail-name-cut': { css: '.lib-rname { flex: none !important; width: 30px !important; }', expect: /^ *FAIL watch library: the rail name ".*" is cut/m, appliesTo: (v) => v.name === L_LONG },
+      'watchlib-column-narrow': { css: '.lib .lib-grid.m-list { grid-auto-columns: 260px !important; }', expect: /^ *FAIL watch library: (a column is [\d.]+ px wide|the columns are)/m, appliesTo: (v) => v.name === L_LIST },
+      'watchlib-row-tall': { css: '.lib .lib-grid.m-small .w-row, .lib .lib-grid.m-small .w-play { height: 76px !important; }', expect: /^ *FAIL watch library: a row is [\d.]+ px tall \(64 in the small view\)/m, appliesTo: (v) => v.name === L_SMALL },
+      'watchlib-three-tiles': { css: '.lib .lib-grid.m-large { grid-template-columns: repeat(3, 222px) !important; }', expect: /^ *FAIL watch library: the large view has \d+ columns/m, appliesTo: (v) => v.name === L_LARGE },
+      'watchlib-tiles-uneven': { css: '.lib .lib-grid.m-large > li:nth-child(5) .w-row { height: 150px !important; }', expect: /^ *FAIL watch library: (tiles differ in height|a row is [\d.]+ px tall)/m, appliesTo: (v) => v.name === L_LARGE },
+      'watchlib-picture-out': { css: '.lib .lib-grid.m-large .w-thumbpic { width: 300px !important; max-width: none !important; }', expect: /^ *FAIL watch library: a picture leaves its box/m, appliesTo: (v) => v.name === L_LARGE },
+      'watchlib-small-text': { css: '.lib-rn { font-size: 12px !important; }', expect: /^ *FAIL watch library: text under 16 px/m, appliesTo: (v) => v.name === L_LIST },
+      'watchlib-body-tall': { css: '.lib .lib-grid { height: 700px !important; }', expect: /^ *FAIL watch library: the body runs past the panel/m, appliesTo: (v) => v.name === L_LARGE },
+      'watchlib-title-hidden': { css: '.lib-psub { display: none !important; }', expect: /^ *FAIL watch library: the playlist line reads ""/m, appliesTo: (v) => v.name === L_PL },
+      'watchlib-title-wraps': { css: '.lib-ptitle { width: 60px !important; flex: none !important; }', expect: /^ *FAIL watch library: the playlist title (is on more than two lines|runs into its line)/m, appliesTo: (v) => v.name === L_LONG_PL_MAX },
+      'watchlib-wheel-stride': { css: '.lib .lib-grid.m-list { column-gap: 40px !important; }', expect: /^ *FAIL watch library: one wheel step moved the columns by/m, appliesTo: (v) => v.name === L_FULL },
+      'watchlib-title-cut': { css: '.lib .lib-grid.m-list .w-label { flex: none !important; width: 40px !important; }', expect: /^ *FAIL watch library: the title ".*" is cut/m, appliesTo: (v) => v.name === L_LONG },
+      'watchlib-sub-overflow': { css: '.lib .lib-grid.m-large .w-sub { max-width: 30px !important; text-overflow: clip !important; }', expect: /^ *FAIL watch library: the line ".*" runs past its box/m, appliesTo: (v) => v.name === L_LARGE },
+      'watchlib-wrong-mode': { query: '&wmode=large', expect: /^ *FAIL watch library: the library draws the large view, not the list view/m, appliesTo: (v) => v.name === L_LIST },
+      'watchlib-foot-out': { css: '.lib-foot { top: 640px !important; }', expect: /^ *FAIL watch library: the foot line leaves the panel/m, appliesTo: (v) => v.name === L_FULL },
       'watchtags-half-chip': { css: '.w-tagbox .w-tagon.cut { opacity: 1 !important; }', expect: /^ *FAIL watch tags: the tag pill ".*" is drawn partly cut/m, appliesTo: (v) => v.name === TAGS_MANY },
       'watchtags-field-wide': { css: '.w-tagbox { margin-right: -200px !important; }', expect: /^ *FAIL watch tags: the tag field runs outside the card padding/m, appliesTo: (v) => v.name === TAGS_FIELD },
       'watchtags-menu-short': { css: '.w-rowmenu [role="menuitem"] { height: 20px !important; min-height: 0 !important; padding: 0 !important; }', expect: /^ *FAIL watch tags: a menu item is [\d.]+ px tall/m, appliesTo: (v) => v.name === TAGS_MENU },

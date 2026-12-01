@@ -182,6 +182,8 @@ const COVER_SAVED = [
 
 const LONG_OWN = 'sundaycook01';
 const LONG_OWN_NAME = 'Sunday slow cooking and baking sessions';
+/** `?wlongpl=1` with `wgroup=playlist`: the same playlist under a name of the 60 letter limit, for the library's playlist title. */
+const LONG_OWN_NAME_MAX = 'Sunday slow cooking and baking sessions for a whole family 1';
 /** `?wgroup=playlist`: the two playlists of `wown` plus one with a long multi-word name, so the group header's name rule runs on real data. */
 function groupStore(): string {
   const store = JSON.parse(ownStore(false)) as { v: number; lists: Record<string, unknown> };
@@ -399,6 +401,17 @@ export function registerWatchMocks(): void {
     // `?wgroup=playlist` also gives the owner two playlists and saves their videos, so the Playlist grouping has groups.
     const playGroups = knob('wgroup') === 'playlist' && !ownState && !ytOwnKnob;
     const covers = knob('wcover') !== null;
+    // The covers page measures the YouTube mosaics: an observer that reports every row on screen at once, so headless virtual time cannot dump before they draw.
+    if (covers && typeof window !== 'undefined')
+      window.IntersectionObserver = class {
+        constructor(private cb: IntersectionObserverCallback) {}
+        observe(el: Element) {
+          setTimeout(() => this.cb([{ isIntersecting: true, target: el } as IntersectionObserverEntry], this as unknown as IntersectionObserver), 0);
+        }
+        unobserve() {}
+        disconnect() {}
+        takeRecords() { return []; }
+      } as unknown as typeof IntersectionObserver;
     if (covers) localStorage.setItem(OWN_KEY, coverStore());
     else if (ownState) localStorage.setItem(OWN_KEY, ownStore(ownState === 'edit'));
     else if (playGroups) localStorage.setItem(OWN_KEY, groupStore());
@@ -409,7 +422,7 @@ export function registerWatchMocks(): void {
     if (covers) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(COVER_SAVED)));
     else if (ownState) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(OWN_SAVED)));
     else if (yt) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...yt.saved, ...THREE])));
-    else if (playGroups) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...OWN_SAVED.slice(0, 2), { kind: 'own', id: LONG_OWN, label: LONG_OWN_NAME }, ...OWN_SAVED.slice(2, 3), ...OWN_VIDEOS.slice(0, 9).map(([id, label, , seconds]) => ({ kind: 'video', id, label, seconds })), ...many().slice(0, 14)])));
+    else if (playGroups) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...OWN_SAVED.slice(0, 2), { kind: 'own', id: LONG_OWN, label: knob('wlongpl') !== null ? LONG_OWN_NAME_MAX : LONG_OWN_NAME }, ...OWN_SAVED.slice(2, 3), ...OWN_VIDEOS.slice(0, 9).map(([id, label, , seconds]) => ({ kind: 'video', id, label, seconds })), ...many().slice(0, 14)])));
     else if (list === 'none') localStorage.removeItem(SAVED_KEY);
     else localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(list === 'many' ? many() : list === 'full' ? many(200) : list === 'default' ? DEFAULTS : knob('wpins') === 'long' ? LONG_THREE : THREE)));
     const pins = knob('wpins');

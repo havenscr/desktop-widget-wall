@@ -1786,3 +1786,309 @@ button.ws-play[aria-disabled='true'] {
   inset: 0;
   pointer-events: none;
 }
+
+/* ---- Watch library: the wide view (1220 x 630 at wall 1319, 20), over the right of the wall ---- */
+.w-openlib {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--tx);
+}
+.w-openlib:hover,
+.w-openlib[aria-expanded='true'] {
+  color: var(--cyan);
+  border-color: rgba(83, 230, 235, 0.65);
+}
+.w-openlib:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+.lib:focus {
+  outline: none;
+}
+.lib {
+  position: absolute;
+  left: 1319px;
+  top: 20px;
+  width: 1220px;
+  height: 630px;
+  box-sizing: border-box;
+  z-index: 70;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0e0b22;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  color: var(--tx);
+}
+.lib > * {
+  position: absolute;
+}
+.lib-title {
+  left: 22px;
+  top: 28px;
+  font: 600 16px/1 var(--disp);
+  letter-spacing: 0.22em;
+  color: #c9c6e0;
+  white-space: nowrap;
+}
+.lib-field {
+  left: 262px;
+  top: 14px;
+  width: 500px;
+  height: 44px;
+  margin: 0;
+}
+.lib-filter {
+  width: 100%;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 14px 0 44px;
+  font: 18px/1 var(--body);
+  color: var(--tx);
+  background: #120e28;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+}
+.lib-filter:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+.lib-fieldicon {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  color: #c9c6e0;
+  pointer-events: none;
+}
+.lib-sort {
+  left: 778px;
+  top: 14px;
+  width: 140px;
+}
+.lib-sort .w-sortwrap {
+  width: 140px;
+}
+.lib-sort .w-sortchip {
+  height: 44px;
+  border-radius: 10px;
+  background: #16122e;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.lib-sort .w-sortmenu {
+  top: 50px;
+}
+.lib-mode {
+  left: 934px;
+  top: 20px;
+}
+.lib-count {
+  right: 86px;
+  top: 26px;
+  font: 16px/24px var(--body);
+  color: #c9c6e0;
+  white-space: nowrap;
+}
+.lib-close {
+  left: 1154px;
+  top: 14px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #16122e;
+  color: var(--tx);
+}
+.lib-close:hover {
+  color: var(--cyan);
+  border-color: rgba(83, 230, 235, 0.65);
+}
+.lib-close:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+.lib-rail {
+  left: 22px;
+  top: 74px;
+  width: 220px;
+  height: 540px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.lib-rlab {
+  height: 28px;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 14px 4px;
+  font: 16px/1 var(--disp);
+  letter-spacing: 0.2em;
+  color: #a39bc6;
+  white-space: nowrap;
+}
+.lib-r {
+  width: 100%;
+  height: 40px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-radius: 10px;
+  color: var(--tx);
+  text-align: left;
+}
+.lib-r:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.lib-r.on {
+  background: rgba(31, 211, 200, 0.14);
+  color: var(--cyan);
+}
+.lib-r:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+}
+.lib-rname {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.1;
+}
+.lib-rn {
+  flex: none;
+  margin-left: auto;
+  font: 16px/1 var(--body);
+  color: #a39bc6;
+}
+.lib-r.on .lib-rn {
+  color: var(--cyan);
+}
+.lib-phead {
+  left: 262px;
+  top: 78px;
+  width: 936px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+/* A long title wraps to two lines at most (never cut), the length line stays beside its first line. */
+.lib-ptitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 36px;
+  overflow-wrap: anywhere;
+  font: 700 16px/18px var(--disp);
+  letter-spacing: 0.16em;
+}
+.lib-psub {
+  flex: none;
+  font: 16px/18px var(--body);
+  color: #a39bc6;
+  white-space: nowrap;
+}
+.lib-none {
+  left: 262px;
+  top: 90px;
+  margin: 0;
+  font: 18px/1.3 var(--body);
+  color: #a39bc6;
+}
+.lib-foot {
+  left: 262px;
+  top: 598px;
+  font: 16px/24px var(--body);
+  color: #c9c6e0;
+  white-space: nowrap;
+}
+.lib-err {
+  left: 262px;
+  right: 22px;
+  top: 598px;
+  text-align: right;
+}
+/* The body: three 296 px columns of rows in column flow (list: 13 rows of 40; small: 8 rows of 64), or four 222 px tiles across. */
+.lib .lib-grid {
+  left: 262px;
+  top: 74px;
+  width: 936px;
+  height: 520px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  overflow: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+}
+.lib .lib-grid.with-title {
+  top: 114px;
+  height: 480px;
+}
+.lib .lib-grid.m-list,
+.lib .lib-grid.m-small {
+  grid-auto-flow: column;
+  grid-auto-columns: 296px;
+  column-gap: 24px;
+  overflow-x: auto;
+}
+.lib .lib-grid.m-small {
+  height: 512px;
+}
+.lib .lib-grid.m-small.with-title {
+  height: 480px;
+}
+.lib .lib-grid > li {
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.lib .lib-grid.m-large {
+  grid-template-columns: repeat(4, 222px);
+  column-gap: 16px;
+  row-gap: 14px;
+  align-content: start;
+  height: 540px;
+  overflow-y: auto;
+  scroll-snap-type: y proximity;
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 40px), transparent);
+}
+.lib .lib-grid.m-large.with-title {
+  height: 500px;
+}
+/* Actions show over the end of a row in the list and small views (on hover or focus), so the name keeps the whole column. */
+.lib .lib-grid:is(.m-list, .m-small) .w-row {
+  position: relative;
+}
+.lib .lib-grid:is(.m-list, .m-small) .w-row > .w-mini {
+  display: none;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: #1a1535;
+}
+.lib .lib-grid:is(.m-list, .m-small) .w-row:is(:hover, :focus-within) > .w-mini {
+  display: grid;
+}
+.lib .lib-grid:is(.m-list, .m-small) .w-row > .w-mini:last-child {
+  right: 4px;
+}
+.lib .lib-grid:is(.m-list, .m-small) .w-row > .w-mini:nth-last-child(2) {
+  right: 40px;
+}
+.lib .lib-grid:is(.m-list, .m-small) .w-row > .w-mini:nth-last-child(3) {
+  right: 76px;
+}
+.lib .lib-grid .w-row:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+}
+.lib .lib-grid.m-large .w-row:hover {
+  background: none;
+}
+.lib .lib-grid.m-small .w-item .w-play {
+  gap: 12px;
+}
