@@ -1657,7 +1657,9 @@ describe('closing by itself follows the keyboard focus too', () => {
     await open();
     const c = card();
     await act(async () => (await searchField()).focus());
-    // Closing and opening again rebuilds the field; nothing is focused afterwards.
+    // The first Escape closes the search (the field is rebuilt next time); the second closes the card; nothing is focused afterwards.
+    key('Escape');
+    expect(isTall()).toBe(true);
     key('Escape');
     expect(isTall()).toBe(false);
     await open();

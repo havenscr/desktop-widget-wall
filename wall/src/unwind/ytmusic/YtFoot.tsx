@@ -153,7 +153,7 @@ export function YtFoot() {
 
   if (!on) {
     return (
-      <div className="sp-player thin yt-foot" aria-label="Player on the wall" data-state="none" data-ask="false">
+      <div className="sp-player thin yt-foot" role="group" aria-label="Player on the wall" data-state="none" data-ask="false">
         <IconMusic size={20} stroke={1.8} aria-hidden="true" />
         <span className="sp-pl-idle">
           <b>Nothing playing</b> on the wall

@@ -10,7 +10,8 @@ import { resetSpotifyStatus, useSpotifyStatus } from '../spotify/status';
 import { MOODS } from '../ytmusic/ForYou';
 import { useMoods } from '../ytmusic/forYouStore';
 import { resetYoutubeStatus } from '../ytmusic/status';
-import { resetLibrary } from '../ytmusic/store';
+import { resetLibrary, setTab } from '../ytmusic/store';
+import { useYoutubeStatus } from '../ytmusic/status';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -99,9 +100,62 @@ describe('the one header row on YouTube Music', () => {
     fireEvent.keyDown(field, { key: 'Enter' });
     await screen.findByText('Clip 21');
     fireEvent.keyDown(field, { key: 'Escape' });
-    await screen.findByText('Mix 1', {}, { timeout: 3000 }).catch(() => undefined);
+    await screen.findByText('Mix 1', {}, { timeout: 3000 });
     expect(screen.queryByText('Clip 21')).toBeNull();
     expect(screen.getByRole('tablist')).toBeTruthy();
+  });
+
+  it('Escape closes an open search first, with focus on the icon; the next Escape closes the card', async () => {
+    await open();
+    const card = document.querySelector('.sp-card') as HTMLElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Search YouTube Music' }));
+    await screen.findByRole('searchbox');
+    // Grow the card the way a tap on its empty top row does, with focus off the field.
+    fireEvent.click(top());
+    await vi.waitFor(() => expect(card.classList.contains('tall')).toBe(true));
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape' }));
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search YouTube Music' }));
+    expect(card.classList.contains('tall')).toBe(true);
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape' }));
+    expect(card.classList.contains('tall')).toBe(false);
+  });
+
+  it('a search kept in the store comes back with its words in the field', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Search YouTube Music' }));
+    const field = (await screen.findByRole('searchbox')) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'night' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await screen.findByText('Clip 21');
+    fireEvent.click(within(top()).getByRole('radio', { name: 'Spotify' }));
+    fireEvent.click(within(top()).getByRole('radio', { name: 'YouTube Music' }));
+    const again = (await screen.findByRole('searchbox')) as HTMLInputElement;
+    expect(again.value).toBe('night');
+    await screen.findByText('Clip 21');
+  });
+
+  it('with the quota spent, opening the search puts focus on the close button, not the page', async () => {
+    useYoutubeStatus.setState({ status: { ...signedIn, searchesLeft: 0 } });
+    mocks.set('wall2_youtube_status', () => ({ ...signedIn, searchesLeft: 0 }));
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Search YouTube Music' }));
+    const field = (await screen.findByRole('searchbox')) as HTMLInputElement;
+    expect(field.disabled).toBe(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close search' })));
+  });
+
+  it('a playlist opened in the resting card keeps the one bar: the service pair and a Back button, no stale field', async () => {
+    await open();
+    setTab('playlists');
+    fireEvent.click(await screen.findByText('Mix 1'));
+    const back = await within(top()).findByRole('button', { name: 'Close playlist' });
+    expect(within(top()).getAllByRole('radio')).toHaveLength(2);
+    expect(within(top()).queryByRole('tab')).toBeNull();
+    fireEvent.click(back);
+    await screen.findByRole('tablist');
+    expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
   it('the mood chips are the heading of the mood shelf, one tap each, and a tap switches the mood', async () => {
@@ -137,5 +191,57 @@ describe('the one header row on Spotify', () => {
     expect(radios.map((r) => `${r.getAttribute('aria-label')}:${r.getAttribute('aria-checked')}`)).toEqual(['Spotify:true', 'YouTube Music:false']);
     expect(top().textContent).not.toContain('Library');
     expect(within(top()).getByRole('button', { name: 'Search Spotify' })).toBeTruthy();
+  });
+  const openSpotify = async () => {
+    useListenSource.getState().setSource('spotify');
+    useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null } });
+    mocks.set('wall2_spotify_playlists', () => []);
+    render(<SpotifyCard />);
+    await screen.findByRole('tab', { name: 'Playlists' });
+  };
+
+  it('shows the library tabs, and the search icon opens a field over them that Escape, the close button and emptying all close', async () => {
+    await openSpotify();
+    expect(within(top()).getAllByRole('tab').map((t) => t.getAttribute('aria-selected')).includes('true')).toBe(true);
+    const iconHasFocus = () => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search Spotify' }));
+    const opened = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Search Spotify' }));
+      return (await screen.findByRole('searchbox')) as HTMLInputElement;
+    };
+    let field = await opened();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.getByRole('tablist')).toBeTruthy();
+    iconHasFocus();
+    field = await opened();
+    fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+    expect(screen.getByRole('tablist')).toBeTruthy();
+    iconHasFocus();
+    field = await opened();
+    fireEvent.change(field, { target: { value: 'night' } });
+    fireEvent.change(field, { target: { value: '' } });
+    expect(screen.getByRole('tablist')).toBeTruthy();
+  });
+
+  it('switching service with the search open leaves a clean bar on the other service', async () => {
+    await openSpotify();
+    fireEvent.click(screen.getByRole('button', { name: 'Search Spotify' }));
+    await screen.findByRole('searchbox');
+    mocks.set('wall2_youtube_status', () => signedIn);
+    fireEvent.click(within(top()).getByRole('radio', { name: 'YouTube Music' }));
+    await screen.findByRole('tab', { name: 'For you' });
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Search YouTube Music' })).toBeTruthy();
+  });
+
+  it('the idle player is one thin labelled group', async () => {
+    await openSpotify();
+    fireEvent.click(top());
+    await vi.waitFor(() => expect(document.querySelector('.sp-player')).not.toBeNull());
+    const player = document.querySelector('.sp-player') as HTMLElement;
+    expect(player.classList.contains('thin')).toBe(true);
+    expect(player.getAttribute('role')).toBe('group');
+    expect(within(player).getByText('Nothing playing')).toBeTruthy();
   });
 });

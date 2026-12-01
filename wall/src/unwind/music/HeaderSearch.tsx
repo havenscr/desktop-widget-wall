@@ -39,7 +39,11 @@ export function useHeaderSearch(onClose: () => void, startOpen = false) {
       first.current = false;
       return;
     }
-    if (open) input.current?.focus();
+    if (open) {
+      // A field that is disabled (a spent quota) cannot take focus: the close button does, so focus never falls to the page.
+      const field = input.current;
+      (field && !field.disabled ? field : field?.closest('label')?.querySelector<HTMLElement>('.sp-sclose'))?.focus();
+    }
     else if (back.current) {
       back.current = false;
       icon.current?.focus();

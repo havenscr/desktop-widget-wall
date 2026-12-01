@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { IconArrowsShuffle, IconHeart, IconListDetails, IconListNumbers, IconMusic, IconPlayerPlayFilled, IconPlaylist, IconSearch, IconSparkles } from '@tabler/icons-react';
+import { IconArrowLeft, IconArrowsShuffle, IconHeart, IconListDetails, IconListNumbers, IconMusic, IconPlayerPlayFilled, IconPlaylist, IconSearch, IconSparkles } from '@tabler/icons-react';
 import type { YtPlaylist, YtVideo } from '../../music/youtube';
 import { tip } from '../../ui/HoverTip';
 import { useVisible } from '../../ui/useVisible';
@@ -15,7 +15,7 @@ import { jump, playFrom, upcoming, useYtQueue } from './queue';
 import { useYoutubeStatus } from './status';
 import { YtSongs } from './YtSongs';
 import { YtSortButton } from './YtSort';
-import { libraryMounted, libraryVisible, loadList, loadPlaylistHits, openPlaylist, pickChip, pickSort, retryList, runSearch, searchesBack, setTab, startReads, wordsKey, useYtLibrary, type Loaded, type YtChip, type YtTab } from './store';
+import { closePlaylist, libraryMounted, libraryVisible, loadList, loadPlaylistHits, openPlaylist, pickChip, pickSort, retryList, runSearch, searchesBack, setTab, startReads, wordsKey, useYtLibrary, type Loaded, type YtChip, type YtTab } from './store';
 import { RowSkeletons, TileSkeletons, YtEmpty, YtRows, YtState, YtThumb, gridKey } from './YtParts';
 
 const PLACES: readonly Place<YtTab>[] = [
@@ -99,7 +99,7 @@ export function YtBrowse({ tall }: { tall: boolean }) {
   const plHits = useYtLibrary((s) => s.playlistHits);
   const quotaSaid = useYtLibrary((s) => s.searchQuota);
   const left = useYoutubeStatus((s) => s.status?.searchesLeft ?? null);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(query);
   // The library tells the store when it is on screen: nothing is read while the page is hidden or after the
   // side is gone, and what is waiting is read once it shows. What is loaded stays across the tall view
   // opening and closing (Refresh is the way to read again); only a list older than Rust keeps it is read.
@@ -135,6 +135,13 @@ export function YtBrowse({ tall }: { tall: boolean }) {
     setText('');
     if (query !== '') setTab(tab);
   }, query !== '');
+  // A playlist opened in the resting card takes the whole card: an empty field closes so Back does not bring a stale one.
+  // (A field holding a search stays: Back returns to its answer.)
+  const closeSearch = search.close;
+  useEffect(() => {
+    if (opened && !tall && search.open && !searching) closeSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened, tall]);
   const field = (
     <label className={`hd-item sp-search yt-search${spent ? ' spent' : ''}`} {...(line || spent ? tip(SEARCH_TIP) : {})}>
       <IconSearch size={20} stroke={1.8} aria-hidden="true" />
@@ -242,7 +249,13 @@ export function YtBrowse({ tall }: { tall: boolean }) {
   }
   return (
     <div className="yt-lib" data-tall={tall ? 'true' : 'false'}>
-      {opened && !tall ? null : (
+      {opened && !tall ? (
+        <InHeader at="tabs">
+          <button type="button" className="hd-item sp-sbtn" aria-label="Close playlist" {...tip('Back to Playlists')} onClick={closePlaylist}>
+            <IconArrowLeft size={20} stroke={1.8} aria-hidden="true" />
+          </button>
+        </InHeader>
+      ) : (
         <>
           <InHeader at="tabs">{search.open ? field : <LibraryRow label="Your YouTube library" places={PLACES} value={tab} onPick={setTab} />}</InHeader>
           <InHeader at="end">{search.open ? null : <SearchIcon what="YouTube Music" search={search} />}</InHeader>

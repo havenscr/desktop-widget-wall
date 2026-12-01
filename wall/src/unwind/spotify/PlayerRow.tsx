@@ -380,7 +380,7 @@ export function PlayerRow() {
   // Nothing plays and nothing could be pressed (no song, no line to say, no Spotify or Windows player to drive): one thin line.
   if (!song && !note && !canControl) {
     return (
-      <div className="sp-player thin" aria-label="Player">
+      <div className="sp-player thin" role="group" aria-label="Player">
         <IconMusic size={20} stroke={1.8} aria-hidden="true" />
         <span className="sp-pl-idle">
           <b>Nothing playing</b>
@@ -390,7 +390,7 @@ export function PlayerRow() {
     );
   }
   return (
-    <div className="sp-player" aria-label="Player">
+    <div className="sp-player" role="group" aria-label="Player">
       <Cover src={song ? song.thumbUrl ?? song.imageUrl : null} size={48} className="sp-pl-cover" />
       <span className="sp-pl-title">
         <b>{song ? song.name : 'Nothing playing'}</b>

@@ -216,7 +216,15 @@ function measureOneBar() {
   const chips = [...cardEl.querySelectorAll('.yt-moodhead .yt-chip')].map((c) => ({ r: c.getBoundingClientRect(), w: c.scrollWidth, cw: c.clientWidth, t: c.textContent }));
   const sc = scroller?.getBoundingClientRect();
   const see = cardEl.querySelector('.yt-moodhead .yt-seeall')?.getBoundingClientRect();
-  return { bar: true, fails, card: { w: card.width, h: card.height }, tall: cardEl.getAttribute('data-tall') === 'true', content, thin, playerH: player ? player.getBoundingClientRect().height : 0, fieldOpen: !!top.querySelector('.sp-search'), tabs: !!top.querySelector('.mu-places'), chips: chips.map((c) => ({ top: c.r.top, h: c.r.height, left: c.r.left, right: c.r.right, cut: c.w > c.cw + 1, t: c.t })), seeLeft: see ? see.left : null, seeRight: see ? see.right : null, scrollRight: sc ? sc.right : null, scrollLeft: sc ? sc.left : null, wrap: !!cardEl.querySelector('.yt-chips') && getComputedStyle(cardEl.querySelector('.yt-chips')).flexWrap !== 'nowrap' };
+  const idleEl = player?.querySelector('.sp-pl-idle');
+  const whereEl = player?.querySelector('.sp-pl-where');
+  const pr = player?.getBoundingClientRect();
+  const ir = idleEl?.getBoundingClientRect();
+  const wr = whereEl?.getBoundingClientRect();
+  const thinText = thin && ir && wr && pr ? { cut: idleEl.scrollWidth > idleEl.clientWidth + 1 || whereEl.scrollWidth > whereEl.clientWidth + 1, over: wr.left < ir.right - 0.5, out: wr.right > pr.right + 0.5 || ir.left < pr.left - 0.5 } : null;
+  const hint = [...top.querySelectorAll('.sp-hint')].some((h) => h.getBoundingClientRect().width > 0);
+  const moodOn = cardEl.querySelectorAll('.yt-moodhead .yt-chip[aria-pressed="true"]').length;
+  return { bar: true, fails, thinText, hint, moodOn, back: [...top.querySelectorAll('.sp-sbtn[aria-label="Close playlist"]')].some((e) => e.getBoundingClientRect().width > 0), card: { w: card.width, h: card.height }, tall: cardEl.getAttribute('data-tall') === 'true', content, thin, playerH: player ? player.getBoundingClientRect().height : 0, fieldOpen: !!top.querySelector('.sp-search'), tabs: !!top.querySelector('.mu-places'), chips: chips.map((c) => ({ top: c.r.top, h: c.r.height, left: c.r.left, right: c.r.right, cut: c.w > c.cw + 1, t: c.t })), seeLeft: see ? see.left : null, seeRight: see ? see.right : null, scrollRight: sc ? sc.right : null, scrollLeft: sc ? sc.left : null, wrap: !!cardEl.querySelector('.yt-chips') && getComputedStyle(cardEl.querySelector('.yt-chips')).flexWrap !== 'nowrap' };
 }
 
 const at = '2026-11-11T10:24:00-08:00';
@@ -275,8 +283,10 @@ export default {
       ['YouTube Music, search open', '&audio=demo&youtube=in&ytlib=full&ytplayed=12' + '&media=none&watch=mock&wtab=listen', '.sp-switch button:nth-child(2) >> grow >> .sp-sbtn', ],
       ['Spotify, browsing, idle player', '&audio=demo&spotify=picture&media=none&spotifyplay=none', 'grow', ],
       ['Spotify, browsing, playing', '&audio=demo&spotify=picture', 'grow', ],
+      ['YouTube Music, a mood open, idle player', '&audio=demo&youtube=in&ytlib=full&ytplayed=12' + '&media=none&watch=mock&wtab=listen', '.sp-switch button:nth-child(2) >> grow >> .mu-places button:nth-child(1) >> .yt-moodhead .yt-chip:nth-child(3)', ],
       ['Spotify, search open', '&audio=demo&spotify=picture&media=none&spotifyplay=none', 'grow >> .sp-sbtn', ],
     ].map(([n, extra, click]) => ({ name: ONEBAR + n, q: fitQuery(extra), checks: ['.sp-card'], click })),
+    { name: ONEBAR + 'YouTube Music, a playlist opened at rest', q: fitQuery('&audio=demo&youtube=in&ytlib=full&ytplayed=12&media=none&watch=mock&wtab=listen'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> .mu-places button:nth-child(2) >> .yt-tile', listen: true },
     { name: ONEBAR + 'YouTube Music, resting card, For you', q: fitQuery('&audio=demo&youtube=in&ytlib=full&ytplayed=12'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> .mu-places button:nth-child(1)', listen: true },
     { name: TALL_OPEN, q: fitQuery('&audio=demo'), checks: ['.sp-card'], click: 'grow' },
     tallVariant('heavy library', '&spotify=heavy', 'grow'),
@@ -318,18 +328,25 @@ export default {
         if (!variant.name.startsWith(ONEBAR) || !m || !m.bar) return false;
         const fails = [...m.fails];
         const n = variant.name;
-        const b = { svc: /YouTube/.test(n) ? 'yt' : 'sp', player: /idle player|search open/.test(n) ? 'idle' : /playing/.test(n) ? 'playing' : 'none', search: /search open/.test(n) };
+        const b = { svc: /YouTube/.test(n) ? 'yt' : 'sp', inside: /opened at rest/.test(n), mood: /a mood open/.test(n), player: /idle player|search open/.test(n) ? 'idle' : /playing/.test(n) ? 'playing' : 'none', search: /search open/.test(n) };
         // The content under the header: 344 px of the 506 px grown card (the work layer shown), more while the player is the thin line; a taller card gives it all the extra.
         if (m.tall) {
           const want = 344 + (m.card.h - 506) + (m.thin ? 25 : 0) - 3;
           if (m.content < want) fails.push('content room: the scroll area is ' + Math.round(m.content) + ' px tall (' + Math.round(want) + ' at least on a ' + Math.round(m.card.h) + ' px card)');
         }
+        if (b.inside) b.player = 'none';
         if (b.player === 'idle' && !m.thin) fails.push('thin player: nothing plays but the player row is ' + Math.round(m.playerH) + ' px, not the 36 px line');
         if (b.player === 'idle' && m.thin && Math.abs(m.playerH - 36) > 1.5) fails.push('thin player: the idle line is ' + Math.round(m.playerH) + ' px (36)');
         if (b.player === 'playing' && (m.thin || m.playerH < 58)) fails.push('thin player: something plays but the player row is ' + Math.round(m.playerH) + ' px, not the full row');
+        if (m.thinText && (m.thinText.cut || m.thinText.over || m.thinText.out)) fails.push('thin player: the idle texts ' + (m.thinText.over ? 'overlap' : m.thinText.out ? 'leave the player' : 'are cut') + ' at ' + Math.round(m.card.w) + ' px');
+        if (b.inside && (m.tabs || m.fieldOpen || !m.back || m.hint)) fails.push('playlist at rest: the one-bar row has ' + (m.back ? 'a Back button' : 'no Back button') + (m.tabs ? ', the tabs' : '') + (m.fieldOpen ? ', a field' : '') + (m.hint ? ' and the player hint' : '') + ' (Back only, no hint)');
+        if (b.mood && m.moodOn !== 1) fails.push('mood open: ' + m.moodOn + ' chips pressed (1)');
+        if (b.mood && m.seeLeft === null) fails.push('mood open: See all is not beside the chips');
+        if (b.mood && m.seeRight !== null && m.seeRight > m.scrollRight + 0.5) fails.push('mood open: See all ends at ' + Math.round(m.seeRight) + ', past the card edge at ' + Math.round(m.scrollRight));
+        if (b.mood && m.chips.length === 8 && m.seeLeft !== null && m.chips[7].right > m.seeLeft + 0.5) fails.push('mood open: the chips end at ' + Math.round(m.chips[7].right) + ', past See all at ' + Math.round(m.seeLeft));
         if (b.search && (!m.fieldOpen || m.tabs)) fails.push('search: the field is ' + (m.fieldOpen ? 'open' : 'not open') + ' and the tabs ' + (m.tabs ? 'still show' : 'are gone') + ' (field open, tabs gone)');
-        if (!b.search && b.svc && (m.fieldOpen || !m.tabs)) fails.push('search: the closed row shows ' + (m.tabs ? 'the tabs' : 'no tabs') + (m.fieldOpen ? ' and a field' : '') + ' (tabs, no field)');
-        if (b.svc === 'yt' && !b.search) {
+        if (!b.search && !b.inside && b.svc && (m.fieldOpen || !m.tabs)) fails.push('search: the closed row shows ' + (m.tabs ? 'the tabs' : 'no tabs') + (m.fieldOpen ? ' and a field' : '') + ' (tabs, no field)');
+        if (b.svc === 'yt' && !b.search && !b.inside) {
           const c = m.chips;
           if (c.length !== 8) fails.push('mood chips: ' + c.length + ' chips in the shelf heading (8)');
           else {
@@ -361,9 +378,12 @@ export default {
     breaks: {
       'bar-row': { css: '.sp-sbtn { margin-top: 44px !important; }', expect: /^ *FAIL listen one bar: one header row: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, browsing, idle player' || v.name === ONEBAR + 'Spotify, browsing, idle player' },
       'bar-overlap': { css: '.sp-top .sp-switch { margin-right: -70px !important; }', expect: /^ *FAIL listen one bar: nothing overlaps: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, browsing, idle player' || v.name === ONEBAR + 'Spotify, browsing, idle player' },
-      'bar-content': { css: '.sp-player.thin { height: 90px !important; }', expect: /^ *FAIL listen one bar: (content room|thin player): /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, browsing, idle player' || v.name === ONEBAR + 'Spotify, browsing, idle player' },
+      'bar-content': { css: '.sp-card.tall .yt-scroll, .sp-card.tall .sp-scroll, .sp-card.tall .sp-main { max-height: 200px !important; }', expect: /^ *FAIL listen one bar: content room: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, browsing, idle player' || v.name === ONEBAR + 'Spotify, browsing, idle player' },
       'bar-thin': { css: '.sp-player.thin { height: 61px !important; }', expect: /^ *FAIL listen one bar: thin player: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, browsing, idle player' || v.name === ONEBAR + 'Spotify, browsing, idle player' },
       'bar-chips': { css: '.yt-chips { flex-wrap: wrap !important; } .yt-chip { padding: 0 34px !important; }', expect: /^ *FAIL listen one bar: mood chips: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, browsing, idle player' },
+      'bar-mood': { css: '.yt-moodhead .yt-chip { padding: 0 40px !important; flex: none !important; } .yt-moodhead .yt-chips { flex-wrap: nowrap !important; overflow: visible !important; }', expect: /^ *FAIL listen one bar: mood open: (the chips end at|See all ends at) /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, a mood open, idle player' },
+      'bar-thin-text': { css: '.sp-player.thin .sp-pl-idle { width: 900px !important; }', expect: /^ *FAIL listen one bar: thin player: the idle texts /m, appliesTo: (v) => v.name === ONEBAR + 'Spotify, browsing, idle player' },
+      'bar-inside': { css: '.sp-top .sp-sbtn { display: none !important; }', expect: /^ *FAIL listen one bar: playlist at rest: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, a playlist opened at rest' },
       'bar-search': { css: '.sp-top .sp-search { display: none !important; }', expect: /^ *FAIL listen one bar: search: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, search open' || v.name === ONEBAR + 'Spotify, search open' },
       'tall-box': { css: '.sp-card.tall { left: 1523px !important; }', expect: /^ *FAIL listen tall: the card is at x /m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-foot': { css: '.sp-card.tall { height: 700px !important; }', expect: /^ *FAIL listen tall: the card ends at y \d+, into the bottom row/m, appliesTo: (v) => v.name === TALL_OPEN },

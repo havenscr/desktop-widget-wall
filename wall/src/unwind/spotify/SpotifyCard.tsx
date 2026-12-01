@@ -282,7 +282,14 @@ export function SpotifyCard() {
         return;
       }
       if (card?.querySelector('.sp-songs')) return;
-      if (at instanceof HTMLInputElement && at.type === 'search' && at.value) return;
+      // An open search closes first (focus goes back to its icon); the next Escape closes the card.
+      if (at instanceof HTMLInputElement && at.type === 'search' && e.target === at) return;
+      const closeSearch = card?.querySelector<HTMLElement>('.sp-sclose');
+      if (closeSearch) {
+        e.stopPropagation();
+        closeSearch.click();
+        return;
+      }
       e.stopPropagation();
       // Focus inside the card moves to a top-row control that stays, so the next Tab does not land below it and reopen.
       if (card && at && card.contains(at)) {
@@ -776,7 +783,7 @@ function Browser({ tall }: { tall: boolean }) {
   return (
     <div className="sp-body">
       <InHeader at="tabs">{search.open ? searchBox : songsView ? null : <LibraryRow label="Spotify library" places={PLACES} value={tab} onPick={setTab} />}</InHeader>
-      <InHeader at="end">{search.open ? null : <SearchIcon what="Spotify" search={search} />}</InHeader>
+      <InHeader at="end">{search.open || songsView ? null : <SearchIcon what="Spotify" search={search} />}</InHeader>
       {songsView ?? (
         <>
           {inSearch ? (
