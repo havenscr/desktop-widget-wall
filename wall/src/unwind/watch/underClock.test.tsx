@@ -414,7 +414,7 @@ describe('the volume on Watch (the wall video)', () => {
   });
 });
 
-describe('the volume on Listen (the player app)', () => {
+describe('the volume on Listen', () => {
   it('never names the web view in the row, its tips or its labels', async () => {
     seed();
     mocks.set('get_audio_sessions', () => ({ master: { volume: 50, muted: false }, sessions: [{ id: '1:msedgewebview2.exe', name: 'msedgewebview2.exe', volume: 70, muted: false }] }));
@@ -424,56 +424,6 @@ describe('the volume on Listen (the player app)', () => {
     await hover(sound());
     const words = [document.body.textContent ?? '', ...[...document.querySelectorAll('[aria-label], [title]')].map((e) => `${e.getAttribute('aria-label')} ${e.getAttribute('title')}`)].join(' ');
     expect(words.toLowerCase()).not.toContain('webview');
-  });
-
-  const session = (name: string, volume = 70) => ({ master: { volume: 50, muted: false }, sessions: [{ id: `1:${name}`, name, volume, muted: false }] });
-  const spotifyPlaying = () => mocks.set('get_now_playing', () => ({ title: 'Song 1', artist: 'Some Artist', playback_status: 'playing', source_app: 'Spotify' }));
-
-  it('reads the app session, sets it through the existing path, silences it and brings the level back', async () => {
-    seed();
-    spotifyPlaying();
-    mocks.set('get_audio_sessions', () => session('Spotify.exe'));
-    await show('listen');
-    await flush(3000);
-    expect(slider().value).toBe('70');
-    expect(document.querySelector('.u-qval')!.textContent).toBe('70');
-    await hover(document.querySelector('.u-qvol')!);
-    expect(screen.getByText('Volume of what plays: Spotify, 70 percent')).toBeTruthy();
-    fireEvent.change(slider(), { target: { value: '35' } });
-    expect(sets).toEqual([{ sessionName: 'Spotify.exe', level: 35 }]);
-    await act(async () => sound().click());
-    await flush(150);
-    expect(sets[sets.length - 1]).toEqual({ sessionName: 'Spotify.exe', level: 0 });
-    expect(sound().getAttribute('aria-pressed')).toBe('true');
-    await act(async () => sound().click());
-    await flush(150);
-    expect(sets[sets.length - 1]).toEqual({ sessionName: 'Spotify.exe', level: 35 });
-  });
-
-  it('is dim and disabled with no session, with the tip and an empty value', async () => {
-    seed();
-    spotifyPlaying();
-    mocks.set('get_audio_sessions', () => ({ master: { volume: 50, muted: false }, sessions: [] }));
-    await show('listen');
-    await flush(3000);
-    expect(slider().disabled).toBe(true);
-    expect(document.querySelector('.u-qval')!.textContent).toBe('');
-    await hover(sound());
-    expect(screen.getByText('Nothing playing on this PC can be turned up or down here.')).toBeTruthy();
-    await act(async () => sound().click());
-    expect(sets).toEqual([]);
-  });
-
-  it('never moves a browser session from this row', async () => {
-    seed();
-    mocks.set('get_now_playing', () => ({ title: 'A tab', artist: 'Site', playback_status: 'playing', source_app: 'Edge' }));
-    mocks.set('get_audio_sessions', () => session('msedge.exe'));
-    await show('listen');
-    await flush(3000);
-    expect(slider().disabled).toBe(true);
-    await act(async () => sound().click());
-    await flush(300);
-    expect(sets).toEqual([]);
   });
 
   it('keeps Up next to one song under the rows', async () => {

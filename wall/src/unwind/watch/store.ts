@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { usePlaceStore } from '../../state/places';
+import { beforeVideo } from '../oneSource';
 import { defaultLabel, parseLink, refKey, validId, type WatchRef } from './links';
 import { playerLink } from './playerLink';
 import { useWatchRest } from './rest';
@@ -296,6 +297,7 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     if (ref.kind === 'own') return;
     const item = get().saved.find((i) => refKey(i) === refKey(ref));
     if (!item) return;
+    beforeVideo();
     const recorded = recordPlay(refKey(item)) ?? item;
     set({ playing: recorded, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
   },
@@ -303,6 +305,7 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     if (ref.kind !== 'video' && ref.kind !== 'live' && ref.kind !== 'playlist') return false;
     if (!validId(ref.kind, ref.id)) return false;
     const item: SavedItem = { kind: ref.kind, id: ref.id, label: cleanText(label, MAX_LABEL) || defaultLabel(ref) };
+    beforeVideo();
     recordPlay(refKey(item));
     set({ playing: item, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
     return true;
@@ -360,6 +363,7 @@ export const useWatchStore = create<WatchState>((set, get) => ({
 /** Put one YouTube video in the frame for a queue (the library's or a wall-made playlist): never saved, never changes the tab. */
 function playQueued(id: string, label: string, source: 'music' | 'own'): boolean {
   if (!validId('video', id)) return false;
+  beforeVideo();
   const st = useWatchStore.getState();
   const cur = st.playing;
   if (cur && cur.kind === 'video' && cur.id === id) {

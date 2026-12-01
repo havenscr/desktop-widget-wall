@@ -116,6 +116,7 @@ export function registerSpotifyMocks(): void {
   // A seek is remembered, so the next read of playback shows where the bar was left.
   mocks.set('wall2_spotify_seek', (args) => { available(); seekedMs = Number(args?.positionMs ?? 0); });
   mocks.set('wall2_spotify_pause', () => { available(); paused = true; });
+  mocks.set('wall2_spotify_volume', () => { available(); });
   mocks.set('wall2_spotify_resume', () => { available(); paused = false; });
   mocks.set('wall2_spotify_next', () => { available(); shift += 1; seekedMs = 0; });
   mocks.set('wall2_spotify_previous', () => { available(); shift = Math.max(0, shift - 1); seekedMs = 0; });
