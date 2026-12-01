@@ -317,7 +317,11 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     if (!playing) return;
     set({ playing: null, lastStopped: playing, paused: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: why ? stopLine(why) : null });
   },
-  setPaused: (paused) => set({ paused }),
+  // Every resume of a paused video comes through here, so one place keeps Spotify and the video from sounding together.
+  setPaused: (paused) => {
+    if (!paused && get().paused && get().playing) beforeVideo();
+    set({ paused });
+  },
   setMuted: (muted) => set({ muted }),
   setVolume: (v) => {
     const volume = clampLevel(v);
@@ -363,9 +367,10 @@ export const useWatchStore = create<WatchState>((set, get) => ({
 /** Put one YouTube video in the frame for a queue (the library's or a wall-made playlist): never saved, never changes the tab. */
 function playQueued(id: string, label: string, source: 'music' | 'own'): boolean {
   if (!validId('video', id)) return false;
-  beforeVideo();
   const st = useWatchStore.getState();
   const cur = st.playing;
+  // A video already in the frame and not paused was started through a path that asked Spotify; auto-advance does not ask again.
+  if (!cur || st.paused) beforeVideo();
   if (cur && cur.kind === 'video' && cur.id === id) {
     // The same video: the frame is keyed by it, so it is not reloaded; it starts again from the top.
     playerLink.send('seekTo', [0, true]);

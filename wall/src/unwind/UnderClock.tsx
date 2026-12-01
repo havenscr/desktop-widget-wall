@@ -322,9 +322,6 @@ function SoundRow({ s }: { s: Sound }) {
           aria-valuetext={`${s.level} percent`}
           onChange={(e) => live() && s.set(Number(e.currentTarget.value))}
           onKeyDown={onKeys}
-          onPointerDown={() => {
-            live();
-          }}
           onPointerUp={finish}
           onPointerCancel={finish}
           onLostPointerCapture={finish}

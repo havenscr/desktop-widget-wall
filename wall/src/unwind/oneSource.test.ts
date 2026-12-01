@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import type { SpotifyPlayback } from '../music/spotify';
-import { beforeSpotify, beforeVideo, playsHere } from './oneSource';
+import { beforeSpotify, beforeVideo, KNOWN_PLAYBACK_MS, LOOKUP_TIMEOUT_MS, noteSpotifyPlayback, playsHere, resetKnownPlayback } from './oneSource';
 import { resetSpotifyStatus, useSpotifyStatus } from './spotify/status';
 import { resetWatch, useWatchStore } from './watch/store';
 
-const playback = (over: Partial<SpotifyPlayback> = {}, kind = 'Computer'): SpotifyPlayback => ({ playing: true, device: { name: 'Desk', kind }, track: null, progressMs: 0, shuffle: false, ...over });
+const playback = (over: Partial<SpotifyPlayback> = {}, kind = 'Computer', thisPc = kind.toLowerCase() === 'computer'): SpotifyPlayback => ({ playing: true, device: { name: 'Desk', kind, thisPc }, track: null, progressMs: 0, shuffle: false, ...over });
 const settle = () => new Promise((r) => setTimeout(r, 0));
 let pauses = 0;
 let reply: SpotifyPlayback | null = null;
@@ -17,6 +17,7 @@ beforeEach(() => {
   localStorage.clear();
   resetWatch();
   resetSpotifyStatus();
+  resetKnownPlayback();
   mocks.set('wall2_spotify_playback', () => reply);
   mocks.set('wall2_spotify_pause', () => void pauses++);
 });
@@ -58,11 +59,96 @@ describe('a video starts', () => {
     useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null }, failed: false });
     useWatchStore.getState().playPinned({ kind: 'video', id: 'Ab3dEfGh1jK' }, 'x');
     await settle();
+    useWatchStore.getState().stop();
     useWatchStore.getState().playMusic('Cd3dEfGh1jK', 'y');
     await settle();
+    useWatchStore.getState().stop();
     useWatchStore.getState().playOwnVideo('Ef3dEfGh1jK', 'z');
     await settle();
     expect(pauses).toBe(3);
+  });
+
+  it('is asked when a paused video resumes, from any caller of setPaused, and not when it already plays', async () => {
+    useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null }, failed: false });
+    useWatchStore.setState({ playing: { ...VIDEO }, paused: true });
+    useWatchStore.getState().setPaused(false);
+    await settle();
+    expect(pauses).toBe(1);
+    expect(useWatchStore.getState().paused).toBe(false);
+    useWatchStore.getState().setPaused(false);
+    useWatchStore.getState().setPaused(true);
+    await settle();
+    expect(pauses).toBe(1);
+  });
+
+  it('is not asked again by an auto-advance to the next track while a video plays', async () => {
+    useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null }, failed: false });
+    let lookups = 0;
+    mocks.set('wall2_spotify_playback', () => {
+      lookups++;
+      return playback({}, 'Speaker');
+    });
+    useWatchStore.getState().playMusic('Cd3dEfGh1jK', 'y');
+    await settle();
+    expect(lookups).toBe(1);
+    useWatchStore.getState().playMusic('Ef3dEfGh1jK', 'z');
+    useWatchStore.getState().playMusic('Ef3dEfGh1jK', 'z');
+    await settle();
+    expect(lookups).toBe(1);
+  });
+
+  it('never pauses Spotify on another computer, and does on this one', async () => {
+    useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null }, failed: false });
+    reply = playback({}, 'Computer', false);
+    beforeVideo();
+    await settle();
+    expect(pauses).toBe(0);
+    reply = playback({}, 'Computer', true);
+    beforeVideo();
+    await settle();
+    expect(pauses).toBe(1);
+  });
+});
+
+describe('a slow or hung Spotify lookup', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null }, failed: false });
+    mocks.set('wall2_spotify_playback', () => new Promise(() => undefined));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('pauses at once from a recent read that says it plays here, without waiting for the lookup', async () => {
+    noteSpotifyPlayback(playback());
+    beforeVideo();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pauses).toBe(1);
+  });
+
+  it('does not trust an old read, a read of another device, or a read of a pause', async () => {
+    noteSpotifyPlayback(playback());
+    await vi.advanceTimersByTimeAsync(KNOWN_PLAYBACK_MS + 1);
+    beforeVideo();
+    noteSpotifyPlayback(playback({}, 'Speaker'));
+    beforeVideo();
+    noteSpotifyPlayback(playback({ playing: false }));
+    beforeVideo();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pauses).toBe(0);
+  });
+
+  it('gives up on a lookup that hangs, quietly, and the video is already playing', async () => {
+    useWatchStore.getState().playPinned({ kind: 'video', id: 'Ab3dEfGh1jK' }, 'x');
+    expect(useWatchStore.getState().playing?.id).toBe('Ab3dEfGh1jK');
+    await vi.advanceTimersByTimeAsync(LOOKUP_TIMEOUT_MS + 10);
+    expect(pauses).toBe(0);
+  });
+
+  it('pauses when a slow lookup answers within the limit that Spotify plays here', async () => {
+    mocks.set('wall2_spotify_playback', () => new Promise((r) => setTimeout(() => r(playback()), LOOKUP_TIMEOUT_MS - 500)));
+    beforeVideo();
+    await vi.advanceTimersByTimeAsync(LOOKUP_TIMEOUT_MS);
+    expect(pauses).toBe(1);
   });
 });
 
@@ -85,6 +171,9 @@ describe('where Spotify plays', () => {
     expect(playsHere(playback())).toBe(true);
     expect(playsHere(playback({}, 'computer'))).toBe(true);
     expect(playsHere(playback({}, 'Speaker'))).toBe(false);
+    // Two computers: only the one Rust marked as this PC counts, whatever its kind says.
+    expect(playsHere(playback({}, 'Computer', false))).toBe(false);
+    expect(playsHere({ ...playback(), device: { name: 'Desk', kind: 'Computer' } })).toBe(false);
     expect(playsHere(playback({ playing: false }))).toBe(false);
     expect(playsHere(playback({ device: null }))).toBe(false);
     expect(playsHere(null)).toBe(false);

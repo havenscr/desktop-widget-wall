@@ -4748,60 +4748,6 @@ button.sp-qrow:hover {
   pointer-events: none;
   cursor: default;
 }
-/* The Sonos speaker that plays the PC has the slider: the Home slider's colours, a speaker glyph in amber. */
-.u-snd[data-speaker],
-.u-quick[data-rest] .u-snd[data-speaker] {
-  color: var(--amber);
-}
-.u-qvol[data-speaker] input::-webkit-slider-runnable-track {
-  height: 8px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, var(--mag), var(--amber) var(--at), rgba(255, 255, 255, 0.12) var(--at) 100%);
-}
-.u-qvol[data-speaker] input::-webkit-slider-thumb {
-  width: 24px;
-  height: 24px;
-  margin-top: -8px;
-  background: #fff;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
-}
-.u-qval[data-speaker] {
-  color: var(--tx);
-}
-.u-qval[data-speaker][data-loud] {
-  color: var(--amber);
-}
-.u-confirm {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 8px 8px 14px;
-  border-radius: 18px;
-  border: 1px solid rgba(255, 194, 77, 0.55);
-  background: #0c0924;
-  font: 500 17px/1.25 var(--body);
-  color: var(--tx);
-}
-.u-confirm .s {
-  flex: 1;
-  min-width: 0;
-}
-.u-confirm button {
-  flex: none;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--tx);
-  font: 600 17px/1 var(--body);
-  cursor: pointer;
-}
-.u-confirm .u-confirm-yes {
-  background: rgba(53, 230, 234, 0.1);
-  border-color: rgba(53, 230, 234, 0.35);
-  color: var(--cyan);
-}
 .u-qval {
   flex: none;
   width: 36px;

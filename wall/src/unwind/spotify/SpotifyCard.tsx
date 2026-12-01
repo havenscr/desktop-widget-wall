@@ -27,6 +27,7 @@ import { useNowPlaying } from '../../music/useNowPlaying';
 import { useToolsStore } from '../../tools/store';
 import { quietFocus, tip } from '../../ui/HoverTip';
 import { goSpotifyHome, setSpotifyInside, useSpotifyHome } from '../libraryHome';
+import { beforeSpotify } from '../oneSource';
 import { closePlaylist, useYtLibrary } from '../ytmusic/store';
 import { YtMusicSide } from '../ytmusic/YtMusicSide';
 import { Cover } from './Cover';
@@ -924,6 +925,7 @@ function SongsView({ item, tall, backLabel, onBack, onNote, onUpNext }: { item: 
     const named = !!playDeviceId();
     void (async () => {
       try {
+        beforeSpotify();
         const player = await confirmPlayer();
         const answer = await spotify.play('track', t.id as string, { context: { kind, id: item.id }, offsetId: t.id as string, ...player });
         if (await finishPlay(answer, () => onNote(STARTING_NOTE), t.name)) onNote(null);

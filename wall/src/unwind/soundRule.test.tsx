@@ -25,7 +25,7 @@ const flush = async (ms = 0) => {
 };
 const spk = (name: string): SonosSpeaker => ({ name, state: 'playing', volume: 40, input: 'lineIn', group: 'G1', online: true });
 const sonos = { speakers: [spk('Office Speaker')], groups: [], presets: [], music: [], controls: [], scenes: [], sleepTimers: [], nowPlaying: null, currentGroup: null, readAtMs: Date.now(), canSkip: false } as unknown as SonosSummary;
-const playback = (over: Partial<SpotifyPlayback> = {}, device: Partial<NonNullable<SpotifyPlayback['device']>> = {}): SpotifyPlayback => ({ playing: true, device: { name: 'Desk', kind: 'Computer', volume: 33, ...device }, track: null, progressMs: 0, shuffle: false, ...over });
+const playback = (over: Partial<SpotifyPlayback> = {}, device: Partial<NonNullable<SpotifyPlayback['device']>> = {}): SpotifyPlayback => ({ playing: true, device: { name: 'Desk', kind: 'Computer', thisPc: true, volume: 33, ...device }, track: null, progressMs: 0, shuffle: false, ...over });
 
 let calls: { name: string; args: unknown }[] = [];
 let reply: SpotifyPlayback | null = null;
@@ -169,7 +169,7 @@ describe('the slider while Spotify plays on this computer', () => {
 
 describe('the slider while Spotify plays elsewhere', () => {
   it('is disabled with a tip that says where, and sends nothing', async () => {
-    reply = playback({}, { name: 'Living room', kind: 'Speaker', volume: 20 });
+    reply = playback({}, { name: 'Living room', kind: 'Speaker', thisPc: false, volume: 20 });
     await show('listen');
     expect(slider().disabled).toBe(true);
     fireEvent.mouseEnter(document.querySelector('.u-qvol')!);

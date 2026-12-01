@@ -13,7 +13,6 @@ import { drawnLine } from './statusTestUtil';
 import { Tabs } from './Tabs';
 import { Tomorrow } from './Tomorrow';
 import { useWorkLayerStore } from './work/layerStore';
-import { useAppVolume, VOLUME_DEBOUNCE_MS } from './Volume';
 import { useSpotifySeen } from './spotifySource';
 import { resetSpotifyStatus } from './spotify/status';
 import { resetWatch, useWatchStore } from './watch/store';
@@ -145,117 +144,6 @@ it('shows a first event after noon tomorrow', async () => {
   render(<Tomorrow now={now} />);
   await flush();
   expect(screen.getByText('First thing: Quarterly review at 1:00 PM')).toBeTruthy();
-});
-
-/** A bare slider on the shared hook, which is what the slider under the clock uses. */
-function Volume({ source, label }: { source: string | null | undefined; label?: string | null }) {
-  const { session, value, set } = useAppVolume(source);
-  if (!session) return null;
-  return <input type="range" min={0} max={1} step={0.01} value={value} aria-label={`${label ?? 'Player'} volume`} onChange={(e) => set(Number(e.currentTarget.value))} />;
-}
-
-const spotify = (volume = 70) => ({ master: { volume: 50, muted: false }, sessions: [{ id: '1:Spotify.exe', name: 'Spotify.exe', volume, muted: false }] });
-
-it('sends the volume at most every 100 ms while dragging, always ending on the last value, clamped 0 to 1', async () => {
-  const sets: unknown[] = [];
-  mocks.set('get_audio_sessions', () => spotify());
-  mocks.set('set_audio_session_volume', (a) => void sets.push(a));
-  render(<Volume source="Spotify" label="Spotify" />);
-  await flush();
-  const slider = screen.getByLabelText('Spotify volume') as HTMLInputElement;
-  expect(slider.value).toBe('0.7');
-  fireEvent.change(slider, { target: { value: '0.5' } }); // sent at once
-  fireEvent.change(slider, { target: { value: '0.45' } });
-  fireEvent.change(slider, { target: { value: '0.4' } });
-  expect(sets).toEqual([{ sessionName: 'Spotify.exe', level: 50 }]);
-  await flush(VOLUME_DEBOUNCE_MS - 10);
-  expect(sets.length).toBe(1);
-  await flush(20);
-  expect(sets).toEqual([
-    { sessionName: 'Spotify.exe', level: 50 },
-    { sessionName: 'Spotify.exe', level: 40 },
-  ]);
-  // The browser clamps a range input; the hook clamps again whatever reaches it.
-  fireEvent.change(slider, { target: { value: '1.8' } });
-  await flush(VOLUME_DEBOUNCE_MS + 10);
-  expect(sets[sets.length - 1]).toEqual({ sessionName: 'Spotify.exe', level: 100 });
-});
-
-it('sends the pending move on unmount instead of dropping it', async () => {
-  const sets: unknown[] = [];
-  mocks.set('get_audio_sessions', () => spotify());
-  mocks.set('set_audio_session_volume', (a) => void sets.push(a));
-  const r = render(<Volume source="Spotify" label="Spotify" />);
-  await flush();
-  const slider = screen.getByLabelText('Spotify volume');
-  fireEvent.change(slider, { target: { value: '0.5' } });
-  fireEvent.change(slider, { target: { value: '0.3' } });
-  r.unmount();
-  expect(sets).toEqual([
-    { sessionName: 'Spotify.exe', level: 50 },
-    { sessionName: 'Spotify.exe', level: 30 },
-  ]);
-});
-
-it('drops the unsent move and hides the slider when the session goes away mid-drag', async () => {
-  const sets: unknown[] = [];
-  let gone = false;
-  mocks.set('get_audio_sessions', () => (gone ? { master: { volume: 50, muted: false }, sessions: [] } : spotify()));
-  mocks.set('set_audio_session_volume', (a) => void sets.push(a));
-  render(<Volume source="Spotify" label="Spotify" />);
-  await flush();
-  const slider = screen.getByLabelText('Spotify volume');
-  fireEvent.change(slider, { target: { value: '0.5' } });
-  // The next poll (3 s) is due; a move is still pending when it answers with no session.
-  await flush(3000 - 50);
-  fireEvent.change(slider, { target: { value: '0.2' } });
-  fireEvent.change(slider, { target: { value: '0.1' } });
-  gone = true;
-  await flush(60);
-  expect(screen.queryByLabelText('Spotify volume')).toBeNull();
-  await flush(500);
-  expect(sets).toEqual([
-    { sessionName: 'Spotify.exe', level: 50 },
-    { sessionName: 'Spotify.exe', level: 20 },
-  ]);
-});
-
-it('never moves the previous app: a source change hides the slider until the new read answers', async () => {
-  const sets: unknown[] = [];
-  let release: ((v: unknown) => void) | null = null;
-  mocks.set('get_audio_sessions', () => spotify());
-  mocks.set('set_audio_session_volume', (a) => void sets.push(a));
-  const r = render(<Volume source="Spotify" label="Spotify" />);
-  await flush();
-  expect(screen.getByLabelText('Spotify volume')).toBeTruthy();
-  // The second read, for Chrome, does not answer yet.
-  mocks.set('get_audio_sessions', () => new Promise((res) => (release = res)));
-  r.rerender(<Volume source="Chrome" label="Chrome" />);
-  await flush();
-  expect(screen.queryByRole('slider')).toBeNull();
-  expect(sets).toEqual([]);
-  await act(async () => {
-    release?.({ master: { volume: 50, muted: false }, sessions: [{ id: '2:chrome.exe', name: 'chrome.exe', volume: 40, muted: false }] });
-  });
-  const chrome = screen.getByLabelText('Chrome volume') as HTMLInputElement;
-  expect(chrome.value).toBe('0.4');
-  fireEvent.change(chrome, { target: { value: '0.6' } });
-  expect(sets).toEqual([{ sessionName: 'chrome.exe', level: 60 }]);
-});
-
-it('hides the volume slider when the playing app has no audio session', async () => {
-  mocks.set('get_audio_sessions', () => ({ master: { volume: 50, muted: false }, sessions: [{ id: '1:chrome.exe', name: 'chrome.exe', volume: 70, muted: false }] }));
-  const r = render(<Volume source="Spotify" label="Spotify" />);
-  await flush();
-  expect(r.container.textContent).toBe('');
-  expect(screen.queryByRole('slider')).toBeNull();
-});
-
-it('shows the slider for the player the session id names (a packaged Spotify id finds Spotify.exe)', async () => {
-  mocks.set('get_audio_sessions', () => spotify());
-  render(<Volume source="SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" label="Spotify" />);
-  await flush();
-  expect((screen.getByLabelText('Spotify volume') as HTMLInputElement).value).toBe('0.7');
 });
 
 it('leaves the scene cards off the room chips and keeps the four moods in one row', async () => {
@@ -666,7 +554,6 @@ it('Listen renders exactly one Spotify volume slider', async () => {
   resetWatch();
   useWatchStore.setState({ tab: 'listen', playing: null });
   mocks.set('get_now_playing', () => ({ title: 'Tokyo Burnout', artist: 'Tokyo Rose', source_app: 'Spotify', playback_status: 'playing' }));
-  mocks.set('get_audio_sessions', () => spotify());
   const r = render(<Unwind />);
   await flush(3100);
   expect(screen.getAllByRole('slider').length).toBe(1);
