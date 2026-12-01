@@ -13,9 +13,12 @@ export interface YtLiveState {
   chat: LiveChat | null;
   /** True while a channel text is being checked. */
   checking: boolean;
+  /** Channel logo URLs by handle, read once per run; empty until read. */
+  logos: Record<string, string | null>;
   /** One line after a refused channel text; null when there is none. */
   channelError: string | null;
   loadChannel: () => Promise<void>;
+  loadLogos: () => Promise<void>;
   setChannel: (text: string) => Promise<boolean>;
   forgetChannel: () => Promise<void>;
   readStatus: (fresh?: boolean) => Promise<void>;
@@ -24,7 +27,7 @@ export interface YtLiveState {
   reset: () => void;
 }
 
-const EMPTY = { channel: null, status: null, chat: null, checking: false, channelError: null };
+const EMPTY = { logos: {} as Record<string, string | null>, channel: null, status: null, chat: null, checking: false, channelError: null };
 
 export const useYtLive = create<YtLiveState>((set, get) => ({
   ...EMPTY,
@@ -33,6 +36,14 @@ export const useYtLive = create<YtLiveState>((set, get) => ({
       set({ channel: await ytlive.channel() });
     } catch {
       // The channel line says nothing until a read works.
+    }
+  },
+  loadLogos: async () => {
+    if (Object.values(get().logos).some((v) => v !== null)) return;
+    try {
+      set({ logos: await ytlive.logos() });
+    } catch {
+      // The initials stay.
     }
   },
   setChannel: async (text) => {

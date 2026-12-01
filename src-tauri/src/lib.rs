@@ -4195,6 +4195,7 @@ pub fn run() {
             wall2_youtube::live::wall2_ytlive_forget_channel,
             wall2_youtube::live::wall2_ytlive_status,
             wall2_youtube::live::wall2_ytlive_chat,
+            wall2_youtube::live::wall2_ytlive_logos,
             wall2_spotify::wall2_spotify_playlists,
             wall2_spotify::wall2_spotify_albums,
             wall2_spotify::wall2_spotify_liked,

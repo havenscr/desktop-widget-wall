@@ -4,7 +4,7 @@ import { tip } from '../../ui/HoverTip';
 import { chatStale, type LiveChat, type LiveMessage } from '../ytlive';
 import { useYtLive } from '../ytliveStore';
 import { youtube } from '../../music/youtube';
-import { ChannelField, ChannelLine } from './ChannelField';
+import { ChannelLine, ChannelPicker } from './ChannelField';
 import { Head } from './Tiles';
 import { clockText } from './time';
 
@@ -166,9 +166,7 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
 
   let body: React.ReactNode;
   let right: string | undefined;
-  if (editing) {
-    body = <ChannelField firstTime={!named} onClose={() => setEditing(false)} />;
-  } else if (view === 'reading') {
+  if (view === 'reading') {
     body = <Quiet icon={<IconClock size={22} aria-hidden="true" />} line="Reading YouTube" />;
   } else if (view === 'nochannel') {
     body = (
@@ -176,9 +174,7 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
         icon={<IconMessageCircle size={22} aria-hidden="true" />}
         line="Name your YouTube channel to show its comments here."
         button={
-          <button type="button" className="oa-btn cy" onClick={() => setEditing(true)} {...tip('Pick the channel your shows go out on')}>
-            Name channel
-          </button>
+          <ChannelPicker label="Name channel" className="oa-btn cy" tipText="Pick the channel your shows go out on" open={editing} setOpen={setEditing} />
         }
       />
     );
@@ -254,12 +250,12 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
       </>
     );
   }
-  const showLine = noShow && named && !editing && view !== 'signed-out-card' && view !== 'reading';
+  const showLine = noShow && named && view !== 'signed-out-card' && view !== 'reading';
   return (
     <section className="panel oa2-b oa2-comments" data-view={view} aria-label="Comments" style={style}>
       <Head label="Comments" right={right} icon={<IconMessageCircle size={20} aria-hidden="true" />} action={action} />
       {body}
-      {showLine && <ChannelLine title={channel?.title ?? null} onChange={() => setEditing(true)} />}
+      {showLine && <ChannelLine title={channel?.title ?? null} open={editing} setOpen={setEditing} />}
     </section>
   );
 }

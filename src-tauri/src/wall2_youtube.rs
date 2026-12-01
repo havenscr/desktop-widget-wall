@@ -2723,10 +2723,10 @@ mod tests {
     }
 
     #[test]
-    fn the_content_security_policy_gains_only_the_thumbnail_host() {
+    fn the_content_security_policy_gains_only_the_thumbnail_and_logo_hosts() {
         let conf: Value = serde_json::from_str(include_str!("../tauri.wall2.conf.json")).unwrap();
         let security = &conf["app"]["security"];
-        let images = "'self' data: https://*.scdn.co https://*.spotifycdn.com https://i.ytimg.com";
+        let images = "'self' data: https://*.scdn.co https://*.spotifycdn.com https://i.ytimg.com https://yt3.ggpht.com https://yt4.ggpht.com https://lh3.googleusercontent.com https://yt3.googleusercontent.com";
         let rest = |script: &str, style: &str, connect: &str| json!({
             "default-src": "'none'", "script-src": script, "style-src": style, "img-src": images, "font-src": "'self'", "media-src": "https://wallcap.localhost", "connect-src": connect,
             "frame-src": "https://www.youtube-nocookie.com https://player.twitch.tv", "frame-ancestors": "'none'", "base-uri": "'none'", "form-action": "'none'", "object-src": "'none'",

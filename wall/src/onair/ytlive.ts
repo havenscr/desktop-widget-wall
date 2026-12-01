@@ -64,6 +64,8 @@ export const ytlive = {
   setChannel: (text: string) => invoke<LiveChannel>('wall2_ytlive_set_channel', { text }),
   forgetChannel: () => invoke<null>('wall2_ytlive_forget_channel'),
   status: async (fresh?: boolean) => statusFromNative(await invoke<LiveStatus>('wall2_ytlive_status', { fresh: fresh === true })),
+  /** The logo URL of each fixed channel handle, or null; the native side allowlists the host. */
+  logos: () => invoke<Record<string, string | null>>('wall2_ytlive_logos'),
   chat: async () => chatFromNative(await invoke<LiveChat>('wall2_ytlive_chat')),
 };
 

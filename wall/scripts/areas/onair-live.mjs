@@ -1,5 +1,5 @@
 // The Live page of the new On Air frame: the show timer, the YouTube chips, the run of show line,
-// the comments card with the channel field in it, the notes, the studio keys and the lights. Gallery states, fit variants, the
+// the comments card with the channel menu in it, the notes, the studio keys and the lights. Gallery states, fit variants, the
 // `onairLive` measurement and its deliberate breaks live here. Every name and comment in the mocks is invented.
 
 const at = encodeURIComponent('2026-11-11T10:24:00-08:00');
@@ -11,8 +11,8 @@ const variant = (name, knobs, extra = {}) => ({ name: 'On Air live, ' + name, q:
 const isNamed = (n) => (v) => v.name === 'On Air live, ' + n;
 
 const OPEN = '.oa2-cq .oa-btn';
-const SAVE = '.oa2-chf-row .oa-btn.cy';
-const FIELD = '.oa2-chf-in';
+const CHANGE = '.oa2-chl .oa-btn';
+const ROW = '.oa2-chm-row';
 
 // Runs in the page: nothing here may refer to anything outside this function.
 function measureOnAirLive() {
@@ -244,11 +244,10 @@ export default {
       state('no channel', 'yt=notsetup', ['Name your YouTube channel to show its comments here.', 'Name channel', '!Channel:']),
       state('signed out', 'yt=signedout', ['Sign in to YouTube to show comments here.', 'Sign in']),
       state('refused', 'yt=refused', ['YouTube would not let the wall read this chat.', 'Check again']),
-      state('channel field, empty', 'yt=notsetup', ['Save', 'Cancel', '!Name channel'], OPEN),
-      state('channel field, checking', 'yt=notsetup&ytcheck=1', ['Checking the channel'], `${OPEN} >> type:${FIELD}=@sample-studio >> ${SAVE}`),
-      state('channel field, unknown name', 'yt=notsetup', ['YouTube has no channel with that handle'], `${OPEN} >> type:${FIELD}=@nobody-here >> ${SAVE}`),
-      state('channel field, not a handle', 'yt=notsetup', ['That is not a handle or a channel link'], `${OPEN} >> type:${FIELD}=hello >> ${SAVE}`),
-      state('channel named', 'yt=notsetup', ['Channel: Sample Studio', 'Change', 'Forget', '!Save'], `${OPEN} >> type:${FIELD}=@sample-studio >> ${SAVE}`),
+      state('channel menu, first time', 'yt=notsetup', ['Analytic Endeavors', '@AnalyticEndeavors', 'Havens Consulting', '@HavensConsulting', 'Name your YouTube channel to show its comments here.'], OPEN),
+      state('channel menu, checking', 'yt=notsetup&ytcheck=1', ['Checking the channel'], `${OPEN} >> ${ROW}:nth-child(2)`),
+      state('channel menu, unknown name', 'yt=notsetup&ytnotfound=1', ['YouTube has no channel with that handle'], `${OPEN} >> ${ROW}:nth-child(1)`),
+      state('channel menu, over the quiet card', 'yt=none', ['Analytic Endeavors', 'Havens Consulting', 'No YouTube broadcast found. Comments show here when one goes live.', 'Channel: Sample Studio'], CHANGE),
     ],
   },
   fit: {
@@ -277,7 +276,8 @@ export default {
       variant('studio keys, no window', 'yt=none&swin=none'),
       variant('studio keys, several windows', 'yt=none&swin=several'),
       variant('studio window minimized', 'yt=none&swin=minimized'),
-      variant('channel field open', 'yt=notsetup', { click: OPEN }),
+      variant('channel menu open, first time', 'yt=notsetup', { click: OPEN }),
+      variant('channel menu open, over the quiet card', 'yt=none', { click: CHANGE }),
     ],
     measurements: { onairLive: measureOnAirLive },
     rules: {

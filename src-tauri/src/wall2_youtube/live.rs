@@ -653,6 +653,50 @@ fn clean_avatar(value: Option<&Value>) -> Option<String> {
     Some(url)
 }
 
+/// The two channels the wall's shows go out on. The logo command reads only these, never a handle the web view names.
+const LOGO_HANDLES: [&str; 2] = ["AnalyticEndeavors", "HavensConsulting"];
+/// A found logo is kept for a day, a failed read for ten minutes, so the picker costs at most one read per handle per day.
+const LOGO_KEEP: u64 = 24 * 60 * 60;
+const LOGO_RETRY: u64 = 10 * 60;
+/// (handle, logo or none, expires at Unix seconds). Memory only; a logo is a public picture, not a secret.
+static LOGOS: Mutex<Vec<(&'static str, Option<String>, u64)>> = Mutex::new(Vec::new());
+
+/// A channel logo for the web view: https, a known Google image host, asked for at 80 px; anything else is dropped.
+fn clean_logo(answer: &Value) -> Option<String> {
+    let url = answer.pointer("/items/0/snippet/thumbnails/default/url")?;
+    clean_avatar(Some(url))
+}
+
+fn logo_with(ctx: &Ctx, handle: &'static str, now: u64) -> Option<String> {
+    if let Some((_, logo, expires)) = lock(&LOGOS).iter().find(|e| e.0 == handle) {
+        if now < *expires { return logo.clone() }
+    }
+    let read = (|| {
+        if ctx.creds.load().ok().flatten().is_none() { return None }
+        if gate_word(now).is_some() { return None }
+        let generation = GEN.load(Ordering::SeqCst);
+        let params = [("part", "snippet"), ("fields", "items(snippet/thumbnails/default/url)"), ("forHandle", handle)];
+        live_get(ctx, "channels", &params, ReadKind::Channel, generation, now).ok().and_then(|a| clean_logo(&a))
+    })();
+    let expires = now + if read.is_some() { LOGO_KEEP } else { LOGO_RETRY };
+    let mut cache = lock(&LOGOS);
+    cache.retain(|e| e.0 != handle);
+    cache.push((handle, read.clone(), expires));
+    read
+}
+
+fn logos_with(ctx: &Ctx, now: u64) -> std::collections::BTreeMap<String, Option<String>> {
+    LOGO_HANDLES.iter().map(|h| (format!("@{h}"), logo_with(ctx, h, now))).collect()
+}
+
+#[tauri::command]
+pub async fn wall2_ytlive_logos(window: tauri::WebviewWindow) -> Result<std::collections::BTreeMap<String, Option<String>>, String> {
+    super::require(&window)?; let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        super::read_with_app(&app, |ctx| Ok(logos_with(ctx, (ctx.now)())))
+    }).await.map_err(|_| FAILED.to_string())?
+}
+
 fn chat_with(ctx: &Ctx, now: u64, shown: bool) -> LiveChat {
     let Some((_lease, chat_id, token, generation)) = acquire_chat(now, shown)
         else { return with_live(|v| v.chat_answer(now)) };
@@ -1228,6 +1272,35 @@ mod tests {
         run(&bad, &creds, &now, |ctx| chat_with(ctx, T0 + 10, true));
         assert_eq!(bad.get_urls().len(), 2);
         assert!(!bad.get_urls()[1].contains("pageToken"));
+    }
+
+
+    #[test]
+    fn logo_url_allow_list_and_one_read_per_handle_per_day() {
+        let _guard = exclusive();
+        prime_token();
+        lock(&LOGOS).clear();
+        let good = |u: &str| clean_logo(&json!({ "items": [{ "snippet": { "thumbnails": { "default": { "url": u } } } }] }));
+        assert_eq!(good("https://yt3.ggpht.com/abc/photo=s88-c-k-c0x00ffffff-no-rj").as_deref(), Some("https://yt3.ggpht.com/abc/photo=s80-c-k-c0x00ffffff-no-rj"));
+        assert!(good("https://yt3.googleusercontent.com/x").is_some());
+        for bad in ["http://yt3.ggpht.com/a", "https://evil.example/a", "https://yt3.ggpht.com.evil.example/a", "https://yt3.ggpht.com@evil.example/a", "javascript:alert(1)", "data:image/png;base64,AAAA"] {
+            assert!(good(bad).is_none(), "{bad}");
+        }
+        assert!(clean_logo(&json!({ "items": [] })).is_none());
+        assert!(clean_logo(&json!({ "items": [{ "snippet": {} }] })).is_none());
+        let one = || ok(json!({ "items": [{ "snippet": { "thumbnails": { "default": { "url": "https://yt3.ggpht.com/abc/p=s88-c" } } } }] }));
+        let http = FakeHttp::reads(vec![one(), one()], vec![]);
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(T0);
+        let (first, again) = run(&http, &creds, &now, |ctx| (logos_with(ctx, T0), logos_with(ctx, T0 + 3_600)));
+        assert_eq!(first.len(), 2);
+        assert!(first["@AnalyticEndeavors"].as_deref().unwrap().starts_with("https://yt3.ggpht.com/"));
+        assert_eq!(first, again);
+        let urls = http.get_urls();
+        assert_eq!(urls.len(), 2);
+        assert!(urls[0].contains("forHandle=AnalyticEndeavors") && urls[1].contains("forHandle=HavensConsulting"));
+        assert!(urls[0].contains("part=snippet"));
+        lock(&LOGOS).clear();
     }
 
     #[test]
