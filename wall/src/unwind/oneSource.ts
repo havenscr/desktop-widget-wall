@@ -1,5 +1,5 @@
 import { spotify, type SpotifyPlayback } from '../music/spotify';
-import { spotifyReady, useSpotifyStatus } from './spotify/status';
+import { readSpotifyStatus, spotifyReady, useSpotifyStatus } from './spotify/status';
 import { useWatchStore } from './watch/store';
 
 /** A read of Spotify's playback this young is trusted to pause at once, without asking again. */
@@ -46,7 +46,18 @@ function lookup(): Promise<SpotifyPlayback | null> {
  * for at most `LOOKUP_TIMEOUT_MS`, and paused if it plays here; a failed or timed-out lookup is tried once more. Fire and forget: the video never waits, and every failure is silent.
  */
 export function beforeVideo(): void {
+  // The status is polled only while Listen shows, so a wall that opened on Watch has none yet: ask once, then go on.
+  if (useSpotifyStatus.getState().status === null) {
+    void readSpotifyStatus().then(() => {
+      if (spotifyReady(useSpotifyStatus.getState())) pauseIfHere();
+    });
+    return;
+  }
   if (!spotifyReady(useSpotifyStatus.getState())) return;
+  pauseIfHere();
+}
+
+function pauseIfHere(): void {
   if (known && Date.now() - known.at <= KNOWN_PLAYBACK_MS && playsHere(known.playback)) {
     known = { at: known.at, playback: null };
     void spotify.pause().catch(() => undefined);

@@ -41,9 +41,30 @@ describe('a video starts', () => {
     beforeVideo();
     reply = null;
     beforeVideo();
-    resetSpotifyStatus();
+    useSpotifyStatus.setState({ status: { setup: false, signedIn: false, reason: null }, failed: false });
     reply = playback();
     beforeVideo();
+    await settle();
+    expect(pauses).toBe(0);
+  });
+
+  it('asks for the status first when the wall opened on Watch and has none yet, then pauses', async () => {
+    let statusReads = 0;
+    mocks.set('wall2_spotify_status', () => {
+      statusReads += 1;
+      return { setup: true, signedIn: true, reason: null };
+    });
+    beforeVideo();
+    await settle();
+    await settle();
+    expect(statusReads).toBe(1);
+    expect(pauses).toBe(1);
+  });
+
+  it('with no status yet and Spotify not signed in, asks once and leaves it alone', async () => {
+    mocks.set('wall2_spotify_status', () => ({ setup: true, signedIn: false, reason: null }));
+    beforeVideo();
+    await settle();
     await settle();
     expect(pauses).toBe(0);
   });
