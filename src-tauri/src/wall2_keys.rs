@@ -760,10 +760,12 @@ pub(crate) fn new_window(app: &AppDef, before: &[isize], candidates: &[Cand]) ->
 }
 
 /// True when the launch only activated an Outlook window that already existed: the foreground
-/// window is one of the handles seen before the launch.
+/// moved, after the wait began, to one of the handles seen before the launch. An Outlook window
+/// that was already in front when the wait began proves nothing (the wall may not take focus),
+/// so the wait runs on.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
-pub(crate) fn launch_reused_window(foreground: isize, before: &[isize]) -> bool {
-    foreground != 0 && before.contains(&foreground)
+pub(crate) fn launch_reused_window(foreground: isize, at_start: isize, before: &[isize]) -> bool {
+    foreground != 0 && foreground != at_start && before.contains(&foreground)
 }
 
 /// Whether the Calendar key may be sent: the send guard is held, the target passed the checks
@@ -1440,13 +1442,14 @@ pub(crate) mod win {
     /// and honours the DWM frame (`wall2_arrange::move_outer`).
     pub fn place_new_outlook_window(app: &AppDef, before: &[isize]) {
         let started = Instant::now();
+        let at_start = unsafe { GetForegroundWindow() }.0 as isize;
         let new = loop {
             let cands = candidates(app);
             if let Some(h) = new_window(app, before, &cands) {
                 break (h, cands);
             }
             // The launch only activated a window that already existed: nothing new will come.
-            if launch_reused_window(unsafe { GetForegroundWindow() }.0 as isize, before) {
+            if launch_reused_window(unsafe { GetForegroundWindow() }.0 as isize, at_start, before) {
                 return;
             }
             if started.elapsed() >= NEW_WINDOW_WAIT {
@@ -2485,9 +2488,13 @@ mod tests {
         assert_eq!(new_window(&mail_set(), &[7], &[cand(5, r"C:\x\olk.exe")]), None);
         // A window that existed before (even cloaked then) is never new once it is usable.
         assert_eq!(new_window(&mail_set(), &[5], &[cal(5)]), None);
-        assert!(launch_reused_window(7, &[5, 7]));
-        assert!(!launch_reused_window(9, &[5, 7]));
-        assert!(!launch_reused_window(0, &[0]));
+        // The foreground moved to a window that existed before the launch: reused.
+        assert!(launch_reused_window(7, 1, &[5, 7]));
+        // A window that is not from before the launch: keep waiting.
+        assert!(!launch_reused_window(9, 1, &[5, 7]));
+        assert!(!launch_reused_window(0, 1, &[0]));
+        // An old Outlook window already in front when the wait began proves nothing.
+        assert!(!launch_reused_window(7, 7, &[5, 7]));
         let compose = Cand { main: false, ..cand(9, r"C:\x\olk.exe") };
         assert_eq!(new_window(&mail_set(), &[], &[compose]), None);
         assert_eq!(siblings(&mail_set(), 5, &cands), vec![7]);
