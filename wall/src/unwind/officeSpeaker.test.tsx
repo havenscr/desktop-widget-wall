@@ -154,6 +154,40 @@ describe('the Office pill', () => {
   });
 });
 
+describe('the Office card when Office is not in the current group', () => {
+  it('shows no track, no back or next, and no favorites, but still has the level, Pause all and Where', async () => {
+    read = () => summary({ canSkip: true }, { group: 'G4' });
+    await show();
+    await open();
+    expect(screen.queryByText('Song A')).toBeNull();
+    expect(screen.getByText('Playing on Office Desk')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Previous track' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Next track' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Choose a favorite/ })).toBeNull();
+    expect(screen.getByText(/Favorites play on the current group, and Office Desk is not in it/)).toBeTruthy();
+    expect(slider().value).toBe('32');
+    expect(btn(/Pause all/)).toBeTruthy();
+    expect(writes()).toEqual([]);
+  });
+
+  it('says it is quiet when Office is quiet outside the current group, and shows back and next when it is in it', async () => {
+    read = () => summary({ canSkip: true }, { group: 'G4', state: 'stopped' });
+    await show();
+    await open();
+    expect(screen.getByText('Nothing playing')).toBeTruthy();
+    expect(screen.getByText('Office Desk is quiet')).toBeTruthy();
+  });
+
+  it('shows track, back, next and favorites while Office is in the current group', async () => {
+    read = () => summary({ canSkip: true });
+    await show();
+    await open();
+    expect(screen.getByText('Song A')).toBeTruthy();
+    expect(btn('Next track')).toBeTruthy();
+    expect(btn(/Choose a favorite/)).toBeTruthy();
+  });
+});
+
 describe('the Office popover', () => {
   it('shows what plays, the speaker level, Pause all, Where and Favorites, and nothing is written by opening it', async () => {
     await show();
@@ -292,6 +326,43 @@ describe('the Office popover', () => {
     await flush(10);
     expect(document.querySelector('.u-op-skel')).toBeNull();
     expect(slider()).toBeTruthy();
+  });
+
+  it('keeps the slider and a pending confirm mounted when a poll reads during it', async () => {
+    await show();
+    await open();
+    fireEvent.change(slider(), { target: { value: '70' } });
+    fireEvent.pointerUp(slider());
+    await flush(10);
+    expect(screen.getByText(/louder than 40/)).toBeTruthy();
+    await flush(31_000);
+    expect(document.querySelector('.u-op-skel')).toBeNull();
+    expect(screen.getByText(/louder than 40/)).toBeTruthy();
+    expect(slider()).toBeTruthy();
+  });
+
+  it('answers a pending confirm as Cancel when a tap outside closes the card, and sends nothing', async () => {
+    await show();
+    await open();
+    fireEvent.change(slider(), { target: { value: '70' } });
+    fireEvent.pointerUp(slider());
+    await flush(10);
+    expect(screen.getByText(/louder than 40/)).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(pop()).toBeNull();
+    expect(writes()).toEqual([]);
+    await open();
+    expect(slider().value).toBe('32');
+  });
+
+  it('closes on Escape when focus has fallen to the page body', async () => {
+    await show();
+    await open();
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(pop()).toBeNull();
+    expect(document.activeElement).toBe(pill());
   });
 
   it('says it is offline with Try now when the service stops answering, and Try now reads again', async () => {

@@ -17,9 +17,10 @@ import { knob } from './long';
  * list fails as timed-out, no-answer or bad-answer), `stale` (play answers "Sonos status is out of date"), `noroom` (play answers
  * "No room to play on"), `confirm` (play asks for a confirm first), `refused` (play answers "Sonos could not do that"), `unreachable`
  * (play answers "Could not reach Sonos"). The default is a typical
- * `?office=playing|pc|idle|loading|offline` adds a speaker named "Office" (Unwind's Office pill): playing "Midnight City" by M83 (the default of the
+ * `?office=playing|pc|idle|loading|offline|long|away` adds a speaker named "Office" (Unwind's Office pill): playing "Midnight City" by M83 (the default of the
  * word), playing the PC on line in, or quiet; `loading` answers its first read and then never answers (the card's skeleton); `offline` answers its first
- * read and then fails every read (the card's Offline line; a review frame shortens the 5 second wait). The default is a typical
+ * read and then fails every read (the card's Offline line; a review frame shortens the 5 second wait); `long` is playing under a very long name; `away` plays
+ * in its own group while Den's group stays the current one (no track, no back or next, no favorites on the card). The default is a typical
  * evening with music playing on a group, a cover, a 3:01 length at 1:05 and no back or next.
  */
 const now = () => (reviewNow ? reviewNow() : Date.now());
@@ -113,10 +114,17 @@ function coverImage(): { mime: string; base64: string } {
 /** `?office=`: the word, or null when no Office speaker is asked for. */
 const officeKnob = () => knob('office');
 
+/** `?office=long` is a very long speaker name (a fit check); `?office=away` plays in its own group while Den's is the current one. */
+const officeName = () => (officeKnob() === 'long' ? 'Office Mezzanine Reading Nook Corner' : 'Office');
+const officeIsCurrent = () => {
+  const o = officeKnob();
+  return !!o && o !== 'idle' && o !== 'away';
+};
+
 function officeSpeakers() {
   const o = officeKnob();
   if (!o) return [];
-  return [{ name: 'Office', state: o === 'idle' ? 'stopped' : 'playing', volume: 32, input: o === 'pc' ? 'lineIn' : null, group: 'G9', online: true }];
+  return [{ name: officeName(), state: o === 'idle' ? 'stopped' : 'playing', volume: 32, input: o === 'pc' ? 'lineIn' : null, group: 'G9', online: true }];
 }
 
 function speakers(m: Mode) {
@@ -152,7 +160,7 @@ function groups(m: Mode) {
     { id: 'G1', coordinator: 'Studio', members: ['Studio'] },
     { id: 'G2', coordinator: 'Den', members: ['Den', 'Porch', 'Loft', 'Hall'] },
   ];
-  if (officeKnob()) g.push({ id: 'G9', coordinator: 'Office', members: ['Office'] });
+  if (officeKnob()) g.push({ id: 'G9', coordinator: officeName(), members: [officeName()] });
   if (m !== 'heavy') return g;
   return [
     ...g,
@@ -166,7 +174,7 @@ function groups(m: Mode) {
 
 function nowPlaying(m: Mode) {
   const o = officeKnob();
-  if (o && o !== 'idle' && o !== 'pc') return { speaker: 'Office', track: 'Midnight City', artist: 'M83', duration: 244, position: 65, art: 'cover-1' };
+  if (o && o !== 'idle' && o !== 'pc' && o !== 'away') return { speaker: officeName(), track: 'Midnight City', artist: 'M83', duration: 244, position: 65, art: 'cover-1' };
   const length = np('station') ? { duration: null, position: null } : { duration: 181, position: 65 };
   const art = np('noart') ? null : 'cover-1';
   if (np('long') && (m === 'typical' || m === 'heavy'))
@@ -211,7 +219,7 @@ function summary(m: Mode) {
     scenes: [],
     sleepTimers: m === 'heavy' ? [{ id: 't1', endsAtMs: t + 42 * 60_000, fadeMinutes: 5 }] : [],
     nowPlaying: nowPlaying(m),
-    currentGroup: m === 'sparse' ? 'G1' : 'G2',
+    currentGroup: m === 'sparse' ? 'G1' : officeIsCurrent() ? 'G9' : 'G2',
     readAtMs: t,
     canSkip: np('skip') || np('skipfail'),
   };

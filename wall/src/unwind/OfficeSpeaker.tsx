@@ -1,5 +1,5 @@
 import { IconActivity, IconAlertTriangle, IconDeviceSpeaker, IconMusic, IconPlayerPauseFilled, IconPlayerSkipBackFilled, IconPlayerSkipForwardFilled, IconVolume } from '@tabler/icons-react';
-import { forwardRef, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { invoke } from '../bridge/tauri';
 import { playSonosFavorite, type SonosFavorite } from '../bridge/sonosFavorites';
 import { loudAsk } from '../home/pcSpeaker';
@@ -47,10 +47,13 @@ interface Confirm {
   no?: () => void;
 }
 
-/** What the card says is playing: the PC on line in, the music with its track, or that it is quiet. */
-function nowView(sp: SonosSpeaker, s: NonNullable<SonosState['summary']>) {
+/**
+ * What the card says is playing: the PC on line in, the music with its track, or that it is quiet. The service gives a track,
+ * back and next only for the current group, so they show only when the speaker is in it.
+ */
+function nowView(sp: SonosSpeaker, s: NonNullable<SonosState['summary']>, inCurrent: boolean) {
   if (sp.input === 'lineIn') return { pc: true, music: false, title: 'PC audio', sub: 'Line in from this PC' };
-  const np = s.nowPlaying;
+  const np = inCurrent ? s.nowPlaying : null;
   const on = sp.state === 'playing';
   if (on && np?.track) return { pc: false, music: true, title: np.track, sub: `${np.artist ? `${np.artist} ` : ''}on ${np.speaker || sp.name}` };
   if (on) return { pc: false, music: true, title: 'Music', sub: `Playing on ${sp.name}` };
@@ -67,17 +70,46 @@ const STATE_WORD: Record<string, string> = { playing: 'Playing', paused: 'Paused
  */
 export function OfficePopover({ sonos, office, anchor, onClose }: { sonos: SonosState; office: SonosSpeaker; anchor: RefObject<HTMLElement | null>; onClose: (restore: boolean) => void }) {
   const { summary: s, status, failure, stale, reading: busyReading, refresh } = sonos;
-  const { root, onKeyDown } = usePopover(anchor, onClose);
-  // Reading until the read this opening asked for has ended (a read already running, or one that never answers, counts).
+  const confirmRef = useRef<Confirm | null>(null);
+  // Any close while a loud level is being asked about answers it as Cancel first, so the slider goes back.
+  const closeAll = useCallback(
+    (restore: boolean) => {
+      const c = confirmRef.current;
+      confirmRef.current = null;
+      c?.no?.();
+      onClose(restore);
+    },
+    [onClose],
+  );
+  const { root, onKeyDown } = usePopover(anchor, closeAll);
+  const [caret, setCaret] = useState(361);
+  // Reading only until the read this opening asked for (or one already running) has first ended (a read already running, or one that never answers,
+  // counts). Later reads (the poll, the follow-up to a write) leave the card as it is, so a slider or a question stays.
   const [asked, setAsked] = useState(false);
-  const reading = !asked || busyReading;
+  const answered = useRef(false);
+  const reading = !answered.current && (!asked || busyReading);
+  if (!reading) answered.current = true;
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  confirmRef.current = confirm;
   const [result, setResult] = useState<{ text: string; warn: boolean } | null>(null);
   const busyRef = useRef(false);
   const mounted = useRef(true);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const resultTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // The caret sits under the middle of the Office pill, measured (the wall may be scaled, so in the card's own pixels).
+  useLayoutEffect(() => {
+    const card = root.current;
+    const pill = anchor.current;
+    if (!card || !pill) return;
+    const c = card.getBoundingClientRect();
+    const p = pill.getBoundingClientRect();
+    if (!c.width || !p.width || !card.offsetWidth) return;
+    const scale = c.width / card.offsetWidth;
+    const x = (p.left + p.width / 2 - c.left) / scale;
+    if (Number.isFinite(x)) setCaret(Math.round(Math.min(Math.max(x, 16), card.offsetWidth - 16)) - 7);
+  }, [anchor, root, reading]);
 
   useEffect(() => {
     mounted.current = true;
@@ -177,7 +209,9 @@ export function OfficePopover({ sonos, office, anchor, onClose }: { sonos: Sonos
       </>
     );
   } else {
-    const view = nowView(office, s);
+    // Back, next, the track and Favorites all act on the current group: Office has them only while it is in that group.
+    const inCurrent = office.group !== null && office.group === s.currentGroup;
+    const view = nowView(office, s, inCurrent);
     const locked = busy !== null;
     const places = wherePlaces(s.presets);
     const level = office.volume;
@@ -247,7 +281,7 @@ export function OfficePopover({ sonos, office, anchor, onClose }: { sonos: Sonos
           </div>
         ) : null}
         <div className="u-op-line">
-          {s.canSkip ? (
+          {s.canSkip && inCurrent ? (
             <button type="button" className="u-op-btn sq" aria-label="Previous track" disabled={locked} {...tip('Back one track')} {...once(() => skip('previous'))}>
               <IconPlayerSkipBackFilled size={20} aria-hidden="true" />
             </button>
@@ -256,7 +290,7 @@ export function OfficePopover({ sonos, office, anchor, onClose }: { sonos: Sonos
             <IconPlayerPauseFilled size={20} aria-hidden="true" />
             <span>Pause all</span>
           </button>
-          {s.canSkip ? (
+          {s.canSkip && inCurrent ? (
             <button type="button" className="u-op-btn sq" aria-label="Next track" disabled={locked} {...tip('Next track')} {...once(() => skip('next'))}>
               <IconPlayerSkipForwardFilled size={20} aria-hidden="true" />
             </button>
@@ -287,14 +321,14 @@ export function OfficePopover({ sonos, office, anchor, onClose }: { sonos: Sonos
             setTimeout(() => root.current?.querySelector('.sound-fav-list')?.scrollIntoView?.({ block: 'nearest' }), 0);
           }}
         >
-          <Favorites disabled={locked} onPlay={favorite} />
+          {inCurrent ? <Favorites disabled={locked} onPlay={favorite} /> : <span className="u-op-note">{`Favorites play on the current group, and ${office.name} is not in it.`}</span>}
         </div>
       </>
     );
   }
   return (
     <div ref={root} className="u-pop u-pop-office" role="dialog" aria-label={title} tabIndex={-1} onKeyDown={onKeyDown}>
-      <span className="u-pop-caret" style={{ left: 368 }} aria-hidden="true" />
+      <span className="u-pop-caret" style={{ left: caret }} aria-hidden="true" />
       <div className="u-pop-body u-op">{body}</div>
     </div>
   );

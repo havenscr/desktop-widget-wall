@@ -180,7 +180,9 @@ const measureUnderClock = () => {
         rg.selectNodeContents(e);
         const t = R(rg);
         const line = px(e, 'lineHeight') || px(e, 'fontSize') * 1.2;
-        if (e.scrollWidth > e.clientWidth + 1 || t.h > line * 1.6) fails.push('a label in the popover is cut or wraps ("' + e.textContent.trim().slice(0, 24) + '")');
+        // The speaker's name in the title may take a second line; it is never cut.
+        const lines = e.classList.contains('u-op-title') ? 2.6 : 1.6;
+        if (e.scrollWidth > e.clientWidth + 1 || t.h > line * lines) fails.push('a label in the popover is cut or wraps ("' + e.textContent.trim().slice(0, 24) + '", ' + e.scrollWidth + ' of ' + e.clientWidth + ' wide, ' + Math.round(t.h) + ' of ' + Math.round(line) + ' tall)');
       }
       return { fails, mode };
     }
@@ -273,6 +275,8 @@ const V = {
   popPc: 'Under the clock, the Office popover, the PC on line in',
   popOff: 'Under the clock, the Office popover, offline',
   popLoad: 'Under the clock, the Office popover, loading',
+  popLong: 'Under the clock, the Office popover, a long speaker name',
+  popAway: 'Under the clock, the Office popover, Office outside the current group',
 };
 const block = (look) => ({ name: look === 'sky' ? V.blockSky : `Under the clock, the left block, ${look}`, q: `${Q0}&wlook=${look}&wlist=three&wpins=three&wplay=0&wmeta=long&wrows=shown&uccheck=block`, checks: ['.w-now', '.u-quick'] });
 const variants = [
@@ -292,6 +296,8 @@ const variants = [
   { name: V.popFav, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=playing&np=skip&uccheck=pop`, click: '.u-office >> .u-op .sound-fav-btn', checks: ['.u-pop-office'], viewportOnly: true },
   { name: V.popPc, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=pc&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office'], viewportOnly: true },
   { name: V.popOff, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=offline&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office', '.u-op-off'], viewportOnly: true },
+  { name: V.popLong, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=long&np=skip&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office'], viewportOnly: true },
+  { name: V.popAway, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=away&np=skip&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office', '.u-op-note'], viewportOnly: true },
   { name: V.popLoad, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=loading&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office', '.u-op-skel'], viewportOnly: true },
 ];
 

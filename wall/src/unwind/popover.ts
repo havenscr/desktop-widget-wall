@@ -22,6 +22,17 @@ export function usePopover(anchor: RefObject<HTMLElement | null>, onClose: (rest
     document.addEventListener('pointerdown', down, true);
     return () => document.removeEventListener('pointerdown', down, true);
   }, [anchor]);
+  useEffect(() => {
+    // Focus can fall to the page body (the focused button went away); Escape there still closes the card.
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.target !== document.body) return;
+      e.stopPropagation();
+      e.preventDefault();
+      close.current(true);
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, []);
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
