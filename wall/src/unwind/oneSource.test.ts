@@ -137,10 +137,24 @@ describe('a slow or hung Spotify lookup', () => {
     expect(pauses).toBe(0);
   });
 
-  it('gives up on a lookup that hangs, quietly, and the video is already playing', async () => {
-    useWatchStore.getState().playPinned({ kind: 'video', id: 'Ab3dEfGh1jK' }, 'x');
-    expect(useWatchStore.getState().playing?.id).toBe('Ab3dEfGh1jK');
+  it('tries a lookup that hangs once more, and pauses when the retry answers', async () => {
+    let n = 0;
+    mocks.set('wall2_spotify_playback', () => (++n === 1 ? new Promise(() => undefined) : playback()));
+    beforeVideo();
     await vi.advanceTimersByTimeAsync(LOOKUP_TIMEOUT_MS + 10);
+    expect(n).toBe(2);
+    expect(pauses).toBe(1);
+  });
+
+  it('tries a failed lookup once more, and then gives up quietly', async () => {
+    let n = 0;
+    mocks.set('wall2_spotify_playback', () => {
+      n++;
+      throw new Error('down');
+    });
+    beforeVideo();
+    await vi.advanceTimersByTimeAsync(LOOKUP_TIMEOUT_MS * 3);
+    expect(n).toBe(2);
     expect(pauses).toBe(0);
   });
 
@@ -156,6 +170,24 @@ describe('Spotify starts', () => {
   it('pauses a wall video that plays', () => {
     useWatchStore.setState({ playing: { ...VIDEO }, paused: false });
     beforeSpotify();
+    expect(useWatchStore.getState().paused).toBe(true);
+  });
+
+  it('hands back an undo that resumes the video it paused, only while nothing changed it', () => {
+    useWatchStore.setState({ playing: { ...VIDEO }, paused: false });
+    beforeSpotify()();
+    expect(useWatchStore.getState().paused).toBe(false);
+    const undo = beforeSpotify();
+    expect(useWatchStore.getState().paused).toBe(true);
+    undo();
+    expect(useWatchStore.getState().paused).toBe(false);
+    const again = beforeSpotify();
+    useWatchStore.setState({ playing: { ...VIDEO, id: 'Zz3dEfGh1jK' } });
+    useWatchStore.setState({ paused: true });
+    again();
+    expect(useWatchStore.getState().paused).toBe(true);
+    useWatchStore.setState({ playing: { ...VIDEO }, paused: true });
+    beforeSpotify()();
     expect(useWatchStore.getState().paused).toBe(true);
   });
 
@@ -177,5 +209,18 @@ describe('where Spotify plays', () => {
     expect(playsHere(playback({ playing: false }))).toBe(false);
     expect(playsHere(playback({ device: null }))).toBe(false);
     expect(playsHere(null)).toBe(false);
+  });
+});
+
+describe('a Spotify play that fails', () => {
+  it('puts the paused video back', async () => {
+    const { playWhole } = await import('./spotify/playItem');
+    useWatchStore.setState({ playing: { ...VIDEO }, paused: false });
+    mocks.set('wall2_spotify_devices', () => []);
+    mocks.set('wall2_spotify_play', () => {
+      throw new Error('nope');
+    });
+    await expect(playWhole({ id: 'a'.repeat(22), name: 'x', kind: 'playlist', imageUrl: null, thumbUrl: null, subtitle: null, count: null }, false, () => undefined)).rejects.toBeDefined();
+    expect(useWatchStore.getState().paused).toBe(false);
   });
 });

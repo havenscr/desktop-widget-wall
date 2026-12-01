@@ -286,7 +286,7 @@ export function PlayerRow() {
   };
   const press = (name: Press) => {
     if (!canControl) return;
-    if (name === 'play' && !playing) beforeSpotify();
+    const undo = name === 'play' && !playing ? beforeSpotify() : () => undefined;
     if (viaWindows) {
       command(name === 'previous' ? 'media_previous' : name === 'next' ? 'media_next' : 'media_play_pause');
       later(read, AFTER_PRESS_MS);
@@ -300,7 +300,10 @@ export function PlayerRow() {
         read();
         later(read, AFTER_PRESS_MS);
       },
-      (e) => failNote(verb, e),
+      (e) => {
+        undo();
+        failNote(verb, e);
+      },
     );
   };
 

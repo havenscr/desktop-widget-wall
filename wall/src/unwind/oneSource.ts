@@ -43,7 +43,7 @@ function lookup(): Promise<SpotifyPlayback | null> {
 /**
  * A wall video is about to start or resume: Spotify pauses when it plays on this computer, so the two never sound together.
  * When the last read (younger than `KNOWN_PLAYBACK_MS`) says it plays here, it is paused at once. Otherwise Spotify is asked,
- * for at most `LOOKUP_TIMEOUT_MS`, and paused if it plays here. Fire and forget: the video never waits, and every failure is silent.
+ * for at most `LOOKUP_TIMEOUT_MS`, and paused if it plays here; a failed or timed-out lookup is tried once more. Fire and forget: the video never waits, and every failure is silent.
  */
 export function beforeVideo(): void {
   if (!spotifyReady(useSpotifyStatus.getState())) return;
@@ -52,18 +52,30 @@ export function beforeVideo(): void {
     void spotify.pause().catch(() => undefined);
     return;
   }
-  void lookup()
-    .then((p) => {
-      noteSpotifyPlayback(p);
-      if (!playsHere(p)) return undefined;
-      known = { at: Date.now(), playback: null };
-      return spotify.pause();
-    })
-    .catch(() => undefined);
+  const attempt = (retry: boolean): void => {
+    void lookup()
+      .then((p) => {
+        noteSpotifyPlayback(p);
+        if (!playsHere(p)) return undefined;
+        known = { at: Date.now(), playback: null };
+        return spotify.pause();
+      })
+      .catch(() => (retry ? attempt(false) : undefined));
+  };
+  attempt(true);
 }
 
-/** Spotify is about to play here: a wall video that is playing pauses. */
-export function beforeSpotify(): void {
+/**
+ * Spotify is about to play here: a wall video that plays pauses. Returns an undo for when the Spotify command fails: it resumes
+ * that video, only when this call paused it and nothing has changed the video since.
+ */
+export function beforeSpotify(): () => void {
   const st = useWatchStore.getState();
-  if (st.playing && !st.paused) st.setPaused(true);
+  if (!(st.playing && !st.paused)) return () => undefined;
+  const video = st.playing;
+  st.setPaused(true);
+  return () => {
+    const now = useWatchStore.getState();
+    if (now.playing === video && now.paused) now.setPaused(false);
+  };
 }

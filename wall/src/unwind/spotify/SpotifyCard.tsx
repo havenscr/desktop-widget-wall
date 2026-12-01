@@ -924,12 +924,13 @@ function SongsView({ item, tall, backLabel, onBack, onNote, onUpNext }: { item: 
     if (!t.id || !t.playable) return;
     const named = !!playDeviceId();
     void (async () => {
+      const undo = beforeSpotify();
       try {
-        beforeSpotify();
         const player = await confirmPlayer();
         const answer = await spotify.play('track', t.id as string, { context: { kind, id: item.id }, offsetId: t.id as string, ...player });
         if (await finishPlay(answer, () => onNote(STARTING_NOTE), t.name)) onNote(null);
       } catch (e) {
+        undo();
         fail(e, named);
       }
     })();

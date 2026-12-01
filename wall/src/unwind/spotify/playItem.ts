@@ -38,9 +38,14 @@ export async function finishPlay(answer: 'played' | 'starting', onStarting: () =
 /** Play an item whole, or shuffled, and report startup only when Rust opened Spotify. */
 export async function playWhole(item: SpotifyItem, shuffled: boolean, onStarting: () => void): Promise<boolean> {
   // The player is confirmed against a fresh list first (see `confirmPlayer`): nothing plays on another player than the one named.
-  beforeSpotify();
-  const player = await confirmPlayer();
-  return finishPlay(await spotify.play(item.kind, item.id, { shuffle: shuffled, ...player }), onStarting, item.name);
+  const undo = beforeSpotify();
+  try {
+    const player = await confirmPlayer();
+    return await finishPlay(await spotify.play(item.kind, item.id, { shuffle: shuffled, ...player }), onStarting, item.name);
+  } catch (e) {
+    undo();
+    throw e;
+  }
 }
 
 
@@ -61,7 +66,6 @@ export function playPinnedSpotify(kind: 'playlist' | 'album', id: string, name: 
   useWatchStore.getState().setTab('listen');
   useListenSource.getState().setSource('spotify');
   if (!spotifyReady(useSpotifyStatus.getState())) return;
-  beforeSpotify();
   const named = !!playDeviceId();
   const item: SpotifyItem = { id, name, kind, imageUrl: null, thumbUrl: null, subtitle: null, count: null };
   void playWhole(item, false, () => setPinNote(STARTING_NOTE)).then(
