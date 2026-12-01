@@ -2602,7 +2602,8 @@ there, still playing, when the owner comes back (see "The stage layer" below).
 ### Under the clock (Listen and Watch)
 
 Two rows sit under the Listen and Watch toggles on both tabs (`unwind/UnderClock.tsx`, in the left wing from the
-clock's date line to the last row).
+clock's date line to the last row). The second row is the sound button, the slider, a Snooze pill and an Office
+speaker pill.
 
 - **Pins.** Three places, each a Watch list item or an empty dashed "Add a pin". A click plays the item with the
   Watch store's `play` (which also switches to Watch, so a pin works from Listen); the pin that plays is lit and a
@@ -2629,8 +2630,8 @@ clock's date line to the last row).
   work as before.
 - **Volume.** The slider and sound button control only music inside the wall. They never move a Sonos speaker and never
   set a system or per-app Windows volume (`set_audio_session_volume` matches names by "contains", and every web view app
-  shares `msedgewebview2.exe`, so it would also move the browser). The Sonos speaker is set on Home (Sound on Home);
-  a separate Sonos button here comes later. Which source the slider drives: (1) a wall video that plays, or the Watch
+  shares `msedgewebview2.exe`, so it would also move the browser). A Sonos speaker is set on Home (Sound on Home) or
+  from the Office pill below, never from this slider. Which source the slider drives: (1) a wall video that plays, or the Watch
   tab: the video's level, kept in the Watch store under `wall2-watch-volume` (default 100) and sent to the YouTube
   player's `setVolume` as the slider moves (at most every `LEVEL_EVERY_MS`, always ending on the last value; the player
   is also set to the stored level when playback starts and on Sound on). Twitch keeps its own volume, so the row shows
@@ -2646,9 +2647,12 @@ clock's date line to the last row).
   Spotify when it is playing on this computer (fire and forget; a video never waits for Spotify). Starting Spotify
   (`playWhole`, a Spotify pin, the player row's play) pauses a wall video that is playing. Spotify playing on another
   device is never paused, so the wall never stops someone else's music.
-- **Stop in 30 min** (`watch/sleep.ts`). A click steps Off, 30, 60, 90, Off, each counting from the click; the chip
-  then reads "Stops in 24 min". It lives at module level (it runs while Unwind is not shown) and is not kept across
-  a restart. At the end it takes one observation (a one-shot `get_now_playing` that also works while the page is hidden,
+- **Snooze** (`unwind/SnoozePill.tsx`, `watch/sleep.ts`). A pill, 104 px wide: a Z and the word "Snooze" while off. A tap
+  opens a small popover (a card 300 px wide with a caret, hanging under the pill) with 30, 60 and 90 min chips; one tap
+  calls `startSleep(minutes)`, which counts from the tap (a pick while one runs restarts it), and the popover closes with
+  focus back on the pill. While a timer runs the pill is cyan and reads the minutes left ("24 min") with a thin cyan bar
+  along its foot that drains; the popover then also says "Stops at 11:04 PM", marks the running choice and has Turn off.
+  It lives at module level (it runs while Unwind is not shown) and is not kept across a restart. At the end it takes one observation (a one-shot `get_now_playing` that also works while the page is hidden,
   three seconds at most; a failed or silent read is "unknown", never an answer cached earlier), then, in order:
   Spotify by its own state (signed in and its own playback says playing: one `spotify.pause()`, whatever session the
   observation names and whether or not a wall video is on; paused or unreadable: nothing); the play and pause key, at
@@ -2656,14 +2660,27 @@ clock's date line to the last row).
   missing source, not Spotify when it is signed in) that says playing, aimed at that session and sent before the video
   stops; then the wall's video is stopped with the reason `sleep` ("Stopped by the sleep timer."), always. A toggle
   never starts music. It cannot stop an app the wall does not follow, and an app Windows cannot name is left alone. The
-  end is also checked when the page shows again, so a PC that slept past the end stops on wake; the chip's words
+  end is also checked when the page shows again, so a PC that slept past the end stops on wake; the pill's words and bar
   update every ten seconds only while the page shows.
+- **Office speaker** (`unwind/OfficeSpeaker.tsx`). A pill, 108 px wide, with a speaker icon and "Office", right of Snooze.
+  It aims at the Sonos speaker found by name in the front end: the first speaker in the `wall2_sonos_summary` read whose
+  name starts with "Office" (`officeSpeaker` in `home/pcSpeaker.ts`; the read comes from `useSonos`, the same poll Home
+  uses). With no such speaker the pill is not drawn and the slider takes its room. A tap opens an anchored popover (428 px,
+  caret over the pill): what plays (the track and artist, "PC audio" on line in, or "Nothing playing"), the speaker's own
+  volume slider (a level above 40 asks first, `wall2_sonos_volume` with `{ target: { kind: 'speaker', id: <name> }, level }`
+  and `confirm: true` only after the yes), Pause all (`wall2_sonos_pause_all`), back and next only when the service has
+  them (`wall2_sonos_skip`), Where (`wall2_sonos_preset`, loud presets ask first) and Favorites (`wall2_sonos_favorites`
+  read when the list opens, `wall2_sonos_favorite_play`). No native command is new, and nothing is sent without a tap.
+  The popover reads once when it opens (a skeleton until the read answers) and shows "Offline" with Try now when the read
+  has failed. Escape closes only the popover (or first an open favorites list), a press outside closes it, and focus goes
+  back to the pill; the same for Snooze. `home/soundParts.tsx` holds the volume slider, the favorites picker and `once`,
+  shared with Home's Sound block.
 - **Rest and shown.** At rest the rows are quiet (dim text, 42 percent fills, faint borders) but never gone; the
   pointer anywhere on the column from the date line to the last row, an open pin menu, or keyboard focus inside brings
   them to full strength, and they go quiet `CTL_REST_MS` after the last of those leaves.
 - **Up next** on Listen moves under the rows and keeps one song (`UpNext` takes a `rows` prop).
 - **Dev**: `?wpins=none|one|three|long|gone|mixed|mixedfull|mixedbroken|lib1|liblong` (the last five are library pins with drawn covers), `?wvol=<0..100>`, `?wsleep=<minutes left>|end` and `?wrows=shown`
-  (all with `?watch=mock`). The gallery and the fit check have states in `scripts/areas/under-clock.mjs`.
+  (all with `?watch=mock`), and `?office=playing|pc|idle|loading|offline` (an Office speaker in the mocked Sonos read). The gallery and the fit check have states in `scripts/areas/under-clock.mjs`.
 
 ## Home feeds (task card and network tile)
 

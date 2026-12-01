@@ -4732,8 +4732,8 @@ button.sp-qrow:hover {
   cursor: default;
 }
 .u-qvol {
-  flex: none;
-  width: 197px;
+  flex: 1 1 0;
+  min-width: 0;
   height: 40px;
   transition: opacity 150ms ease;
 }
@@ -4756,14 +4756,15 @@ button.sp-qrow:hover {
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
-.u-sleep {
+.u-sleep,
+.u-office {
+  position: relative;
   flex: none;
-  width: 173px;
   height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 7px;
   padding: 0 8px;
   border-radius: 20px;
   background: rgba(10, 7, 28, 0.72);
@@ -4771,9 +4772,21 @@ button.sp-qrow:hover {
   color: var(--tx);
   font: 500 17px/1 var(--body);
   white-space: nowrap;
+  overflow: hidden;
   transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
 }
-.u-sleep:hover {
+.u-sleep {
+  width: 104px;
+}
+.u-office {
+  width: 108px;
+}
+.u-office svg {
+  flex: none;
+  color: #ffc24d;
+}
+.u-sleep:hover,
+.u-office:hover {
   border-color: rgba(83, 230, 235, 0.45);
 }
 .u-sleep.on {
@@ -4781,14 +4794,29 @@ button.sp-qrow:hover {
   background: rgba(53, 230, 234, 0.12);
   color: var(--cyan);
 }
-.u-quick :is(.u-pin, .u-snd, .u-sleep):focus-visible,
+.u-sleep.open {
+  border-color: rgba(83, 230, 235, 0.65);
+}
+.u-office.open {
+  border-color: rgba(255, 194, 77, 0.6);
+  background: rgba(255, 194, 77, 0.1);
+}
+/* The thin bar along the foot of the Snooze pill: it drains as the minutes run out. */
+.u-sleep-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--cyan);
+}
+.u-quick :is(.u-pin, .u-snd, .u-sleep, .u-office):focus-visible,
 .u-quick .u-qvol input:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
 /* At rest: quiet but never gone. Text dim, fills at 42 percent, borders faint, art at 72 percent, the slider at 70;
    a lit item stays cyan. */
-.u-quick[data-rest] :is(.u-pin:not(.on), .u-sleep:not(.on), .u-snd) {
+.u-quick[data-rest] :is(.u-pin:not(.on), .u-sleep:not(.on), .u-office:not(.open), .u-snd) {
   color: var(--dim);
   background: rgba(10, 7, 28, 0.42);
   border-color: rgba(150, 130, 255, 0.16);
@@ -4803,6 +4831,372 @@ button.sp-qrow:hover {
    wall), so the menu inside it is drawn under the Next up card (3, later in the page) and the player and cards (6). */
 .unwind[data-place] .u-wing:has(.u-pin-menu:not(.u-lib-menu)) {
   z-index: 50;
+}
+/* The two popovers under the row (Snooze, Office): a card hanging from its pill with a caret, 12 px under the row (row two ends
+   at 98 px in .u-quick, the card starts at 110). They rise with the wing, as the pin menu does, so the cards below do not cover them. */
+.unwind[data-place] .u-wing:has(.u-pop) {
+  z-index: 50;
+}
+.u-pop {
+  position: absolute;
+  top: 110px;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  max-height: 326px;
+  box-sizing: border-box;
+  padding: 12px;
+  background: #0c0924;
+  border: 1px solid rgba(150, 130, 255, 0.28);
+  border-radius: 18px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  font: 500 17px/1 var(--body);
+  color: var(--tx);
+  outline: none;
+}
+.u-pop * {
+  white-space: nowrap;
+}
+.u-pop-snooze {
+  left: 170px;
+  width: 300px;
+}
+.u-pop-office {
+  left: 42px;
+  width: 428px;
+}
+.u-pop-caret {
+  position: absolute;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  background: #0c0924;
+  border-left: 1px solid rgba(150, 130, 255, 0.28);
+  border-top: 1px solid rgba(150, 130, 255, 0.28);
+  transform: rotate(45deg);
+}
+.u-pop-body {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.u-pop-head {
+  font-size: 16px;
+  color: var(--dim);
+}
+.u-pop-opts {
+  display: flex;
+  gap: 8px;
+}
+.u-pop-opt {
+  flex: 1;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--tx);
+  font: 500 17px/1 var(--body);
+  cursor: pointer;
+}
+.u-pop-opt:hover {
+  border-color: rgba(83, 230, 235, 0.45);
+}
+.u-pop-opt.sel {
+  border-color: rgba(83, 230, 235, 0.65);
+  background: rgba(53, 230, 234, 0.12);
+  color: var(--cyan);
+}
+.u-pop-opt.warn {
+  color: #ffc24d;
+  border-color: rgba(255, 194, 77, 0.4);
+}
+.u-pop :is(button, input):focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+/* The Office card. */
+.u-op-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  flex: none;
+}
+.u-op-head > svg {
+  flex: none;
+  color: #ffc24d;
+}
+.u-op-title {
+  font-weight: 600;
+  font-size: 18px;
+}
+.u-op-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  background: #7f779f;
+}
+.u-op-dot.mint {
+  background: #5df2b6;
+}
+.u-op-dot.red {
+  background: #ff4d6d;
+}
+.u-op-stat {
+  min-width: 0;
+  font-size: 16px;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.u-op-stat .warn {
+  color: #ffc24d;
+}
+.u-op-now {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+.u-op-art {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #ff7a59, #7a3cff 60%, #1d2b6b);
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.u-op-art.pc {
+  background: rgba(53, 230, 234, 0.1);
+  border: 1px solid rgba(53, 230, 234, 0.35);
+  color: var(--cyan);
+}
+.u-op-nowtx {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.u-op-nowtx > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.u-op-k {
+  font-size: 16px;
+  color: #7f779f;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.u-op-t {
+  font-size: 18px;
+  font-weight: 600;
+}
+.u-op-a {
+  font-size: 16px;
+  color: var(--dim);
+}
+.u-op-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.u-op-vicon {
+  flex: none;
+  color: #ffc24d;
+}
+/* The shared volume slider, drawn as the picture has it: a pink to amber track 8 px tall and a 24 px thumb, the level at the right. */
+.u-op .sound-slider {
+  flex: 1;
+  gap: 10px;
+}
+.u-op .sound-slider input[type='range'] {
+  min-width: 0;
+  height: 40px;
+}
+.u-op .sound-slider-v {
+  width: 36px;
+  font: 500 17px/1 var(--body);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.u-op .sound-slider-v.loud {
+  color: #ffc24d;
+}
+.u-op-btn {
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--tx);
+  font: 500 17px/1 var(--body);
+  cursor: pointer;
+}
+.u-op-btn.sq {
+  width: 44px;
+  padding: 0;
+  flex: none;
+}
+.u-op-btn.grow {
+  flex: 1;
+}
+.u-op-btn.cy {
+  color: var(--cyan);
+  border-color: rgba(53, 230, 234, 0.45);
+  background: rgba(53, 230, 234, 0.1);
+}
+.u-op button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.u-op-btn:hover:enabled {
+  border-color: rgba(83, 230, 235, 0.45);
+}
+.u-op-where {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  flex: none;
+}
+.u-op-wseg {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--tx);
+  font: 500 16px/1 var(--body);
+  padding: 0 6px;
+  cursor: pointer;
+}
+.u-op-wseg.on {
+  border-color: rgba(83, 230, 235, 0.65);
+  background: rgba(53, 230, 234, 0.12);
+  color: var(--cyan);
+}
+.u-op-confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 194, 77, 0.55);
+  background: #0c0924;
+  font-size: 17px;
+  flex: none;
+}
+.u-pop .u-op-prose {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.25;
+}
+.u-op-cbtn {
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--tx);
+  display: inline-flex;
+  align-items: center;
+  font: 600 16px/1 var(--body);
+  cursor: pointer;
+}
+.u-op-cbtn.yes {
+  background: rgba(53, 230, 234, 0.1);
+  border-color: rgba(53, 230, 234, 0.35);
+  color: var(--cyan);
+}
+/* The favorites picker is the Home one; here its list opens below its button, in the card, as the picture has it. */
+.u-op .sound-fav-btn {
+  height: 44px;
+  border-radius: 14px;
+  border-color: var(--line);
+  font-size: 17px;
+}
+.u-op .sound-fav-btn.open {
+  border-color: rgba(83, 230, 235, 0.65);
+}
+.u-op-favs {
+  flex: none;
+}
+.u-op .sound-fav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+}
+.u-op .sound-fav-list {
+  position: static;
+  max-height: 176px;
+  overflow-y: auto;
+  gap: 0;
+  padding: 4px;
+  border: 1px solid rgba(150, 130, 255, 0.28);
+  border-radius: 14px;
+  background: #100c2e;
+  box-shadow: none;
+}
+.u-op .sound-fav-row {
+  height: 40px;
+  font-size: 17px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.u-op .sound-fav-note {
+  white-space: normal;
+  font-size: 16px;
+  line-height: 1.3;
+}
+.u-op-off {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #ffc24d;
+  padding: 4px 0;
+}
+.u-op-off span {
+  white-space: normal;
+  color: var(--tx);
+  line-height: 1.3;
+}
+.u-op-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.u-op-skel span {
+  display: block;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.u-op-skel .a {
+  height: 56px;
+  width: 70%;
+}
+.u-op-skel .b {
+  height: 20px;
+}
+.u-op-skel .c {
+  height: 40px;
 }
 /* The pin menu: the key deck's look (rows 38 px, 18 px text, title 16 px). It opens down from its pin. */
 .u-pin-menu {
@@ -4909,7 +5303,8 @@ button.sp-qrow:hover {
   .u-pin-art,
   .u-snd,
   .u-qvol,
-  .u-sleep {
+  .u-sleep,
+  .u-office {
     transition: none;
   }
 }
