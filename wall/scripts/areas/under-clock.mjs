@@ -184,6 +184,10 @@ const measureUnderClock = () => {
         const lines = e.classList.contains('u-op-title') ? 2.6 : 1.6;
         if (e.scrollWidth > e.clientWidth + 1 || t.h > line * lines) fails.push('a label in the popover is cut or wraps ("' + e.textContent.trim().slice(0, 24) + '", ' + e.scrollWidth + ' of ' + e.clientWidth + ' wide, ' + Math.round(t.h) + ' of ' + Math.round(line) + ' tall)');
       }
+      // The status chip and the artist line are never cut: no clipped width, no ellipsis (the artist may wrap to a second line).
+      for (const e of pop.querySelectorAll('.u-op-stat, .u-op-a')) {
+        if (e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).textOverflow === 'ellipsis') fails.push('the popover text "' + e.textContent.trim().slice(0, 24) + '" is cut (' + e.scrollWidth + ' of ' + e.clientWidth + ' wide, ' + getComputedStyle(e).textOverflow + ')');
+      }
       return { fails, mode };
     }
     if (!quick) return { fails: ['under the clock: no rows under the tabs'], mode };
@@ -331,6 +335,7 @@ export default {
       'underclock-pop-control': { css: '.u-op-btn, .u-pop-opt { height: 24px !important; }', expect: /^ *FAIL under the clock: a control in the popover is [\d.]+ px tall/m, appliesTo: on(V.popOffice) },
       'underclock-pop-text': { css: '.u-op-k { font-size: 12px !important; }', expect: /^ *FAIL under the clock: text under 16 px in the popover/m, appliesTo: on(V.popOffice) },
       'underclock-pop-label': { css: '.u-op-btn { width: 60px !important; flex: none !important; }', expect: /^ *FAIL under the clock: a label in the popover is cut or wraps/m, appliesTo: on(V.popOffice) },
+      'underclock-pop-chip': { css: '.u-op-stat { flex: 0 1 30px !important; min-width: 0 !important; overflow: hidden !important; } .u-op-a { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL under the clock: the popover text "[^"]*" is cut/m, appliesTo: on(V.popLong) },
       'underclock-menu': { css: '.u-pin-menu { left: -200px !important; }', expect: /^ *FAIL under the clock: the open menu is at/m, appliesTo: on(V.menuLeft) },
     },
   },

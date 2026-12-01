@@ -5043,7 +5043,8 @@ button.sp-qrow:hover {
   background: #ff4d6d;
 }
 .u-op-stat {
-  min-width: 0;
+  flex: none;
+  white-space: nowrap;
   font-size: 16px;
   line-height: 1.2;
   color: var(--dim);
@@ -5084,8 +5085,8 @@ button.sp-qrow:hover {
   min-width: 0;
 }
 .u-op-nowtx > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .u-op-k {
   font-size: 16px;

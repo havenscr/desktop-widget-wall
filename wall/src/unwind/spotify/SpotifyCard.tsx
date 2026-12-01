@@ -931,6 +931,12 @@ function SongsView({ item, tall, backLabel, onBack, onNote, onUpNext }: { item: 
     return () => document.removeEventListener('keydown', key);
   }, [onBack]);
 
+  // The tile that had focus is gone: at rest focus lands on Back, never on the page.
+  const backBtn = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!tall && (document.activeElement === document.body || document.activeElement === null)) backBtn.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const fail = (e: unknown, named: boolean) => mounted.current && onNote(playFailureLine(e, named));
   const playAll = (shuffled: boolean) => {
     const named = !!playDeviceId();
@@ -993,17 +999,23 @@ function SongsView({ item, tall, backLabel, onBack, onNote, onUpNext }: { item: 
   return (
     <div className={`sp-songs${tall ? ' tall' : ''}`}>
       <div className="sp-shead">
-        <span className="sp-backrow">
-          <button type="button" className="sp-back" aria-label="Back to the list" title="Back to the list (Escape)" onClick={onBack}>
-            <IconArrowLeft size={20} stroke={2} aria-hidden="true" />
-          </button>
-          {tall ? (
+        {tall ? (
+          <span className="sp-backrow">
+            <button type="button" className="sp-back" aria-label="Back to the list" title="Back to the list (Escape)" onClick={onBack}>
+              <IconArrowLeft size={20} stroke={2} aria-hidden="true" />
+            </button>
             <button type="button" className="sp-backlabel" title="Back to the list" onClick={onBack}>
               {backLabel}
             </button>
-          ) : null}
-          {tall ? pinButton('sp-btn plain sp-pin sp-tallpin', true) : null}
-        </span>
+            {pinButton('sp-btn plain sp-pin sp-tallpin', true)}
+          </span>
+        ) : (
+          <InHeader at="tabs">
+            <button ref={backBtn} type="button" className="hd-item sp-sbtn" aria-label="Close playlist" {...tip('Back to Playlists')} onClick={onBack}>
+              <IconArrowLeft size={20} stroke={1.8} aria-hidden="true" />
+            </button>
+          </InHeader>
+        )}
         <Cover src={item.imageUrl ?? item.thumbUrl} size={tall ? 200 : 64} />
         <span className="sp-text">
           <span className="sp-kick">{kind === 'album' ? 'Album' : 'Playlist'}</span>

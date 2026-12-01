@@ -114,6 +114,11 @@
   margin-top: 6px;
   font-size: 18px;
   line-height: 22px;
+  /* A title never ends in dots: it wraps to two lines. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  text-overflow: clip;
 }
 .yt-tile .yt-count {
   font-size: 16px;
