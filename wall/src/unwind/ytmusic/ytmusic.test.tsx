@@ -1,3 +1,4 @@
+import { searchField } from '../music/searchTestUtil';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
@@ -256,7 +257,7 @@ describe('the library', () => {
     expect(screen.getByText('1 video')).toBeTruthy();
     expect(document.querySelectorAll('.yt-tile').length).toBe(3);
     expect(screen.getByRole('tab', { name: 'Playlists' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByPlaceholderText('Search YouTube Music')).toBeTruthy();
+    expect((await searchField())).toBeTruthy();
   });
 
   it('says on hover what a tile click does', async () => {
@@ -469,7 +470,7 @@ describe('the rows', () => {
 describe('search', () => {
   it('runs on Enter only, never while typing, and the same words twice make one call', async () => {
     const { calls } = await library();
-    const field = screen.getByPlaceholderText('Search YouTube Music') as HTMLInputElement;
+    const field = (await searchField()) as HTMLInputElement;
     for (const text of ['n', 'ni', 'nig', 'night', 'night d', 'night drive']) fireEvent.change(field, { target: { value: text } });
     expect(calls.search.length).toBe(0);
     fireEvent.keyDown(field, { key: 'Enter' });
@@ -477,16 +478,19 @@ describe('search', () => {
     expect(calls.search).toEqual([{ query: 'night drive' }]);
     fireEvent.click(screen.getByRole('button', { name: 'Library' }));
     await screen.findByText('Mix 1');
-    expect(field.value).toBe('');
-    fireEvent.change(field, { target: { value: ' Night Drive ' } });
-    fireEvent.keyDown(field, { key: 'Enter' });
+    // Leaving the search closes the field; opened again it is empty.
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    const again = (await searchField()) as HTMLInputElement;
+    expect(again.value).toBe('');
+    fireEvent.change(again, { target: { value: ' Night Drive ' } });
+    fireEvent.keyDown(again, { key: 'Enter' });
     await screen.findByText('Clip 21');
     expect(calls.search.length).toBe(1);
   });
 
   it('refuses empty and over-long words without a call', async () => {
     const { calls } = await library();
-    const field = screen.getByPlaceholderText('Search YouTube Music') as HTMLInputElement;
+    const field = (await searchField()) as HTMLInputElement;
     expect(field.maxLength).toBe(100);
     fireEvent.change(field, { target: { value: '   ' } });
     fireEvent.keyDown(field, { key: 'Enter' });
@@ -497,7 +501,7 @@ describe('search', () => {
 
   it('says Nothing found for an empty answer', async () => {
     const { calls } = await library(false, { search: () => page([]) });
-    const field = screen.getByPlaceholderText('Search YouTube Music');
+    const field = (await searchField());
     fireEvent.change(field, { target: { value: 'zzz' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     await screen.findByText('Nothing found. Try other words.');
@@ -506,20 +510,25 @@ describe('search', () => {
 
   it('shows how many searches are left under 20, and nothing above', async () => {
     await library(false, { status: signedIn(12) });
+    await searchField();
     await screen.findByText('12 searches left today');
     cleanup();
     resetLibrary();
     resetYoutubeStatus();
     await library(false, { status: signedIn(60) });
     await waitFor(() => expect(useYoutubeStatus.getState().status?.searchesLeft).toBe(60));
+    await searchField();
     expect(screen.queryByText(/searches left today/)).toBeNull();
   });
 
   it('disables the field at none left and says so, while Playlists and Liked keep working', async () => {
     const { calls } = await library(false, { status: signedIn(0) });
+    await waitFor(() => expect(useYoutubeStatus.getState().status?.searchesLeft).toBe(0));
+    fireEvent.click(screen.getByRole('button', { name: 'Search YouTube Music' }));
     const field = (await screen.findByLabelText('Searches are used up until midnight Pacific')) as HTMLInputElement;
     expect(field.disabled).toBe(true);
     expect(screen.getByText('Searches are used up until midnight Pacific', { selector: '.yt-spent' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Liked' }));
     await screen.findByText('Clip 11');
     expect(calls.search.length).toBe(0);
@@ -528,7 +537,7 @@ describe('search', () => {
   it('disables the field after YouTube says the searches are used up', async () => {
     mocks.set('wall2_youtube_search', () => { throw new Error('quota'); });
     await library(false, { search: () => { throw new Error('quota'); } });
-    const field = screen.getByPlaceholderText('Search YouTube Music');
+    const field = (await searchField());
     fireEvent.change(field, { target: { value: 'night' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     await screen.findByText('Searches are used up until midnight Pacific.');
@@ -798,7 +807,7 @@ describe('reads and the page being shown', () => {
     expect(songs.getAttribute('tabindex')).toBe('0');
     fireEvent.click(screen.getByRole('button', { name: 'Back to Playlists' }));
     await screen.findByText('Mix 2');
-    const field = screen.getByPlaceholderText('Search YouTube Music') as HTMLInputElement;
+    const field = (await searchField()) as HTMLInputElement;
     fireEvent.change(field, { target: { value: 'night' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     await screen.findByText('Clip 21');
@@ -825,8 +834,8 @@ describe('reads and the page being shown', () => {
 });
 
 describe('searches that overlap', () => {
-  const enter = (value: string) => {
-    const field = screen.getByPlaceholderText('Search YouTube Music');
+  const enter = async (value: string) => {
+    const field = (await searchField());
     fireEvent.change(field, { target: { value } });
     fireEvent.keyDown(field, { key: 'Enter' });
   };
@@ -834,8 +843,8 @@ describe('searches that overlap', () => {
   it('never lets an older answer replace a newer one, whatever order they come back in', async () => {
     const held: Record<string, ReturnType<typeof deferred<YtPage<YtVideo>>>> = { aaa: deferred(), bbb: deferred() };
     await library(false, { search: (q) => held[q].promise as never });
-    enter('aaa');
-    enter('bbb');
+    await enter('aaa');
+    await enter('bbb');
     await waitFor(() => expect(Object.keys(held).length).toBe(2));
     held.bbb.resolve(page([video(31)]));
     await screen.findByText('Clip 31');
@@ -847,8 +856,8 @@ describe('searches that overlap', () => {
   it('keeps the newest search when the older one answers first', async () => {
     const held: Record<string, ReturnType<typeof deferred<YtPage<YtVideo>>>> = { aaa: deferred(), bbb: deferred() };
     await library(false, { search: (q) => held[q].promise as never });
-    enter('aaa');
-    enter('bbb');
+    await enter('aaa');
+    await enter('bbb');
     held.aaa.resolve(page([video(32)]));
     await act(async () => { await new Promise((ok) => setTimeout(ok, 30)); });
     expect(screen.queryByText('Clip 32')).toBeNull();
@@ -859,8 +868,8 @@ describe('searches that overlap', () => {
   it('makes one call for the same words asked twice while the first is on its way, and the second still applies', async () => {
     const held = deferred<YtPage<YtVideo>>();
     const { calls } = await library(false, { search: () => held.promise as never });
-    enter('night');
-    enter('Night ');
+    await enter('night');
+    await enter('Night ');
     expect(calls.search.length).toBe(1);
     held.resolve(page([video(41)]));
     await screen.findByText('Clip 41');
@@ -872,9 +881,9 @@ describe('searches that overlap', () => {
   it('the same words asked again after another search wait for the call already out', async () => {
     const held: Record<string, ReturnType<typeof deferred<YtPage<YtVideo>>>> = { aaa: deferred(), bbb: deferred() };
     const { calls } = await library(false, { search: (q) => held[q].promise as never });
-    enter('aaa');
-    enter('bbb');
-    enter('aaa');
+    await enter('aaa');
+    await enter('bbb');
+    await enter('aaa');
     expect(calls.search.length).toBe(2);
     held.aaa.resolve(page([video(51)]));
     await screen.findByText('Clip 51');
@@ -886,7 +895,7 @@ describe('searches that overlap', () => {
   it('repeats a failed search by asking again (Rust keeps the answer and reads the details only)', async () => {
     let n = 0;
     const { calls } = await library(false, { search: () => { n += 1; if (n === 1) throw new Error('down'); return page([video(61)]); } });
-    enter('retry me');
+    await enter('retry me');
     await screen.findByText('YouTube is not answering.');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await screen.findByText('Clip 61');
@@ -948,7 +957,7 @@ describe('the keyboard', () => {
     await screen.findByText('Clip 1');
     expect(screen.getByRole('region', { name: 'Videos in Mix 1' }).getAttribute('tabindex')).toBe('0');
     fireEvent.click(screen.getByRole('button', { name: 'Back to Playlists' }));
-    const field = screen.getByPlaceholderText('Search YouTube Music');
+    const field = (await searchField());
     fireEvent.change(field, { target: { value: 'night' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     await screen.findByText('Clip 21');
@@ -957,7 +966,7 @@ describe('the keyboard', () => {
 
   it('swaps the library row for the chips while a search shows, and Library brings it back', async () => {
     await library(false);
-    const field = screen.getByPlaceholderText('Search YouTube Music');
+    const field = (await searchField());
     fireEvent.change(field, { target: { value: 'night' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     await screen.findByText('Clip 21');
@@ -1000,7 +1009,7 @@ describe('the card heading is a way home, and Open in YouTube', () => {
       await new Promise((r) => setTimeout(r, 400));
       return document.querySelector('.hover-tip')?.textContent ?? '';
     };
-    expect(await tipOf()).toBe('Follow YouTube Music through Windows');
+    expect(await tipOf()).toBe('YouTube Music: follow it through Windows');
     fireEvent.click(heading());
     expect(useListenSource.getState().source).toBe('youtube');
     expect(useYtLibrary.getState().opened).toBeNull();

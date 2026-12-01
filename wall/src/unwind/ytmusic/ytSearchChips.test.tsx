@@ -1,3 +1,4 @@
+import { searchField } from '../music/searchTestUtil';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
@@ -50,7 +51,7 @@ const open = async (opts?: Parameters<typeof setup>[0]) => {
   return calls;
 };
 const search = async (words: string) => {
-  const field = screen.getByPlaceholderText('Search YouTube Music');
+  const field = (await searchField());
   fireEvent.change(field, { target: { value: words } });
   fireEvent.keyDown(field, { key: 'Enter' });
   await screen.findByText('Clip 21');
@@ -116,7 +117,7 @@ describe('YouTube search: playlists only when asked', () => {
     await search('night');
     fireEvent.click(chip(/^Playlists/));
     await screen.findByText('Found list 1');
-    const field = screen.getByPlaceholderText('Search YouTube Music');
+    const field = (await searchField());
     for (const variant of ['Night ', '  NIGHT']) {
       fireEvent.change(field, { target: { value: variant } });
       fireEvent.keyDown(field, { key: 'Enter' });

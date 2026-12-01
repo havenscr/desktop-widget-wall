@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { IconHeart, IconHeartFilled, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerSkipBackFilled, IconPlayerSkipForwardFilled } from '@tabler/icons-react';
+import { IconMusic, IconHeart, IconHeartFilled, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerSkipBackFilled, IconPlayerSkipForwardFilled } from '@tabler/icons-react';
 import { isQuiet } from '../../music/model';
 import { playerName, sourceKey } from '../../music/players';
 import { spotify, type SpotifyPlayback } from '../../music/spotify';
@@ -377,8 +377,20 @@ export function PlayerRow() {
     </button>
   );
 
+  // Nothing plays and nothing could be pressed (no song, no line to say, no Spotify or Windows player to drive): one thin line.
+  if (!song && !note && !canControl) {
+    return (
+      <div className="sp-player thin" role="group" aria-label="Player">
+        <IconMusic size={20} stroke={1.8} aria-hidden="true" />
+        <span className="sp-pl-idle">
+          <b>Nothing playing</b>
+        </span>
+        <span className="sp-pl-where">Press play on a song or a list.</span>
+      </div>
+    );
+  }
   return (
-    <div className="sp-player" aria-label="Player">
+    <div className="sp-player" role="group" aria-label="Player">
       <Cover src={song ? song.thumbUrl ?? song.imageUrl : null} size={48} className="sp-pl-cover" />
       <span className="sp-pl-title">
         <b>{song ? song.name : 'Nothing playing'}</b>

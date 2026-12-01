@@ -1,3 +1,4 @@
+import { searchField } from '../music/searchTestUtil';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
@@ -126,7 +127,7 @@ const side = () =>
   );
 const rowTitles = () => [...document.querySelectorAll('.yt-row .yt-title')].map((e) => e.textContent);
 const run = async (words: string) => {
-  const field = screen.getByPlaceholderText('Search YouTube Music');
+  const field = (await searchField());
   fireEvent.change(field, { target: { value: words } });
   fireEvent.keyDown(field, { key: 'Enter' });
   await screen.findByText('Clip 21');

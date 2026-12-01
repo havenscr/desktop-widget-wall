@@ -1,3 +1,4 @@
+import { searchField } from '../music/searchTestUtil';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
@@ -195,7 +196,7 @@ describe('the rows play', () => {
     expect(document.querySelectorAll('.yt-row.on').length).toBe(1);
     // A search.
     await flush(LOAD_GAP_MS);
-    const field = screen.getByPlaceholderText('Search YouTube Music');
+    const field = (await searchField());
     fireEvent.change(field, { target: { value: 'night' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     await flush(10);
@@ -313,9 +314,12 @@ describe('the foot player', () => {
   it('is there tall and not at rest, and says nothing plays when nothing does', async () => {
     await openList(true);
     expect(foot()).not.toBeNull();
-    expect(within(foot()).getByText('Nothing playing on the wall')).toBeTruthy();
-    expect(within(foot()).getByText('Pick a video to play it here')).toBeTruthy();
-    for (const name of ['Previous', 'Play', 'Next']) expect(within(foot()).getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true');
+    // Nothing plays: the foot is the thin 36 px line (what is missing and where play happens), with no buttons or time bar.
+    expect(foot().classList.contains('thin')).toBe(true);
+    expect(within(foot()).getByText('Nothing playing')).toBeTruthy();
+    expect(within(foot()).getByText('Pick a tile to play it here')).toBeTruthy();
+    expect(foot().querySelector('button')).toBeNull();
+    expect(within(foot()).queryByRole('slider')).toBeNull();
     cleanup();
     resetLibrary();
     await openList(false);
@@ -326,6 +330,10 @@ describe('the foot player', () => {
     await openList(true);
     fireEvent.click(rowBtn('Clip 3')!);
     act(() => w().setReport({ started: true, time: 66, duration: 214, title: 'Clip 3', channel: 'Channel 3' }));
+    // Something plays: the foot is the full row, not the thin idle line.
+    expect(foot().classList.contains('thin')).toBe(false);
+    expect(within(foot()).getByRole('button', { name: 'Previous' })).toBeTruthy();
+    expect(within(foot()).getByRole('slider')).toBeTruthy();
     expect(within(foot()).getByText('Clip 3')).toBeTruthy();
     expect(within(foot()).getByText('Channel 3')).toBeTruthy();
     expect(within(foot()).getByText('1:06')).toBeTruthy();

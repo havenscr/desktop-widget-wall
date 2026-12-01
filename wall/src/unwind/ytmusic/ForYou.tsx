@@ -34,14 +34,42 @@ function PlayedTile({ v, line, onPlay }: { v: YtVideo; line: string; onPlay: () 
   );
 }
 
-/** The open mood's shelf: four tiles and See all, like the shelf under it; a spent budget or a problem is one calm line. */
-function MoodShelfView({ mood }: { mood: string }) {
-  const shelf = useMoods((m) => m.byMood[mood]);
+/** The eight mood chips, one tap each: they are the heading of the mood shelf (see `MoodShelfView`). */
+function MoodChips({ open }: { open: string | null }) {
+  return (
+    <div className="yt-chips" role="group" aria-label="Moods">
+      {MOODS.map((m) => (
+        <button key={m} type="button" className="yt-chip" aria-pressed={open === m} onClick={() => void pickMood(m)} {...tip(MOOD_TIP)}>
+          {m}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The mood shelf: its heading is the eight mood chips with See all at the right, then four tiles of the open mood (like the shelf
+ * under it). The shelf is always there, so a mood closed with a second tap still leaves the chips; they scroll away with it. A spent
+ * budget or a problem is one calm line.
+ */
+function MoodShelfView({ mood }: { mood: string | null }) {
+  const shelf = useMoods((m) => (mood ? m.byMood[mood] : undefined));
   const [all, setAll] = useState(false);
   useEffect(() => setAll(false), [mood]);
+  const head = (more: boolean) => (
+    <div className="yt-shelfhead yt-moodhead">
+      <MoodChips open={mood} />
+      {more ? (
+        <button type="button" className="yt-seeall" onClick={() => setAll(!all)}>
+          {all ? 'Back to the shelf' : <>See all <IconChevronRight size={20} aria-hidden="true" /></>}
+        </button>
+      ) : null}
+    </div>
+  );
+  if (!mood) return <section className="yt-shelf" aria-label="Moods">{head(false)}</section>;
   if (!shelf || shelf.loading) return (
     <section className="yt-shelf" aria-label={mood}>
-      <div className="yt-shelfhead"><span className="yt-shelfname">{mood}</span></div>
+      {head(false)}
       <TileSkeletons count={SHELF} />
     </section>
   );
@@ -61,22 +89,14 @@ function MoodShelfView({ mood }: { mood: string }) {
   );
   return (
     <section className="yt-shelf" aria-label={mood}>
-      <div className="yt-shelfhead">
-        <span className="yt-shelfname">{mood}</span>
-        <span className="yt-shelfsub">music from YouTube</span>
-        {shelf.rows.length > SHELF ? (
-          <button type="button" className="yt-seeall" onClick={() => setAll(!all)}>
-            {all ? 'Back to the shelf' : <>See all <IconChevronRight size={20} aria-hidden="true" /></>}
-          </button>
-        ) : null}
-      </div>
+      {head(shelf.rows.length > SHELF)}
       {body}
     </section>
   );
 }
 
 /**
- * The For you tab: the mood chip row on top, then shelves, each a heading with a grey line saying where it comes
+ * The For you tab: the mood shelf (its heading is the mood chips) and then the other shelves, each a heading with a grey line saying where it comes
  * from, one row of four tiles and "See all", which shows the whole shelf in the library's own grid. Under the chips a
  * clicked mood shows its own shelf (`pickMood`); the one that is always there is "Played on the wall" (last 30 days): what the wall itself played (see `forYouStore.ts`). A tile plays that video, and the ones
  * after it in the shelf, on the wall.
@@ -125,15 +145,8 @@ export function ForYou({ tall }: { tall: boolean }) {
   );
   return (
     <div className="yt-foryou">
-      <div className="yt-chips" role="group" aria-label="Moods">
-        {MOODS.map((m) => (
-          <button key={m} type="button" className="yt-chip" aria-pressed={openMood === m} onClick={() => void pickMood(m)} {...tip(MOOD_TIP)}>
-            {m}
-          </button>
-        ))}
-      </div>
       <div className="yt-scroll" data-tall={tall ? 'true' : 'false'}>
-        {openMood ? <MoodShelfView mood={openMood} /> : null}
+        <MoodShelfView mood={openMood} />
         <section className="yt-shelf" aria-label="Played on the wall">
           <div className="yt-shelfhead">
             <span className="yt-shelfname">Played on the wall</span>

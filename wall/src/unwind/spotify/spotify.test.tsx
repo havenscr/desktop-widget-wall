@@ -1,3 +1,4 @@
+import { searchField } from '../music/searchTestUtil';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
@@ -190,7 +191,7 @@ it('points to Tools when signed out, and says not set up when Spotify is not set
   render(<SpotifyCard />);
   await flush();
   expect(screen.getByText(/Spotify is not set up on this wall/)).toBeTruthy();
-  expect(screen.getByText('not set up')).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Spotify, not set up' })).toBeTruthy();
 });
 
 it('Up next hides when nothing is queued', async () => {
@@ -418,7 +419,7 @@ it('searches after a pause of 400 ms with two letters, or on Enter, songs as row
   });
   render(<SpotifyCard />);
   await flush();
-  const box = screen.getByRole('searchbox');
+  const box = (await searchField());
   fireEvent.change(box, { target: { value: 'a' } });
   await flush(500);
   expect(asked).toEqual([]);
@@ -441,7 +442,7 @@ it('chips show what the search found: counts, one kind as a grid, and "Library" 
   expect(screen.queryByRole('tab', { name: 'Search' })).toBeNull();
   await act(async () => screen.getByRole('tab', { name: 'Albums' }).click());
   await flush();
-  const box = screen.getByRole('searchbox');
+  const box = (await searchField());
   fireEvent.change(box, { target: { value: 'synthwave' } });
   await flush(500);
   expect(screen.queryByRole('tab', { name: 'Albums' })).toBeNull();
@@ -455,11 +456,15 @@ it('chips show what the search found: counts, one kind as a grid, and "Library" 
   expect(document.querySelector('.sp-songlist')).toBeNull();
   await act(async () => screen.getByRole('button', { name: 'Library' }).click());
   await flush();
-  expect((box as HTMLInputElement).value).toBe('');
+  // Leaving the search closes the field (the tabs are back, focus is on the search icon) and drops the words.
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search Spotify' }));
   expect(screen.getByRole('tab', { name: 'Albums' }).getAttribute('aria-selected')).toBe('true');
   expect(document.querySelector('.sp-grid')?.textContent).toContain('Saved Album');
   mocks.set('wall2_spotify_search', () => ({ tracks: [], albums: [], playlists: [] }));
-  fireEvent.change(box, { target: { value: 'nothing here' } });
+  const again = await searchField();
+  expect(again.value).toBe('');
+  fireEvent.change(again, { target: { value: 'nothing here' } });
   await flush(500);
   expect(screen.getByText('Nothing found. Try other words.')).toBeTruthy();
 });
@@ -477,7 +482,7 @@ it('a failed search keeps no earlier results, and Retry asks the same words agai
   });
   render(<SpotifyCard />);
   await flush();
-  const box = screen.getByRole('searchbox');
+  const box = (await searchField());
   fireEvent.change(box, { target: { value: 'second' } });
   fireEvent.keyDown(box, { key: 'Enter' });
   await flush();
@@ -504,7 +509,7 @@ it('applies only the newest search: an older answer that lands last is dropped',
   });
   render(<SpotifyCard />);
   await flush();
-  const box = screen.getByRole('searchbox');
+  const box = (await searchField());
   fireEvent.change(box, { target: { value: 'ab' } });
   fireEvent.keyDown(box, { key: 'Enter' });
   fireEvent.change(box, { target: { value: 'abc' } });
@@ -540,7 +545,7 @@ it('an edit below the minimum, or clearing the field, drops the search in flight
   });
   render(<SpotifyCard />);
   await flush();
-  const box = screen.getByRole('searchbox');
+  let box = (await searchField());
   fireEvent.change(box, { target: { value: 'abc' } });
   fireEvent.keyDown(box, { key: 'Enter' });
   await flush();
@@ -559,6 +564,8 @@ it('an edit below the minimum, or clearing the field, drops the search in flight
   await act(async () => pending.abcd.resolve({ tracks: [item(2, 'track', 'Cleared Song')], albums: [], playlists: [] }));
   await flush();
   expect(screen.queryByText('Cleared Song')).toBeNull();
+  // Clearing closed the field; opened again it takes the same words.
+  box = await searchField();
   fireEvent.change(box, { target: { value: 'abcd' } });
   fireEvent.keyDown(box, { key: 'Enter' });
   await flush();
@@ -578,7 +585,7 @@ it('while new words load, the old chips and counts are gone and the searching li
   });
   render(<SpotifyCard />);
   await flush();
-  const box = screen.getByRole('searchbox');
+  const box = (await searchField());
   fireEvent.change(box, { target: { value: 'old' } });
   fireEvent.keyDown(box, { key: 'Enter' });
   await flush();
@@ -600,13 +607,13 @@ it('the search field stays mounted, with its words, when a result is opened', as
   mocks.set('wall2_spotify_tracks', () => []);
   render(<SpotifyCard />);
   await flush();
-  const box = screen.getByRole('searchbox') as HTMLInputElement;
+  const box = (await searchField()) as HTMLInputElement;
   fireEvent.change(box, { target: { value: 'found' } });
   await flush(500);
   await act(async () => (document.querySelector('.sp-tile .sp-open, .sp-tile') as HTMLElement).click());
   await flush();
   expect(document.querySelector('.mu-chip')).toBeNull();
-  expect(screen.getByRole('searchbox')).toBe(box);
+  expect((await searchField())).toBe(box);
   expect(box.value).toBe('found');
 });
 
@@ -622,7 +629,7 @@ it('a failed search keeps the last good results under a note, offers Retry, and 
   });
   render(<SpotifyCard />);
   await flush();
-  const box = screen.getByRole('searchbox');
+  const box = (await searchField());
   fireEvent.change(box, { target: { value: 'ab' } });
   fireEvent.keyDown(box, { key: 'Enter' });
   await flush();
@@ -652,7 +659,7 @@ it('a failed first search shows the line with Retry, and typing the same words a
   });
   render(<SpotifyCard />);
   await flush();
-  const box = screen.getByRole('searchbox');
+  const box = (await searchField());
   fireEvent.change(box, { target: { value: 'ab' } });
   await flush(450);
   expect(screen.getByText('Spotify is not answering right now.')).toBeTruthy();
@@ -672,7 +679,7 @@ it.each([
   mocks.set('wall2_spotify_search', () => { throw new Error(answer); });
   render(<SpotifyCard />);
   await flush();
-  const box = screen.getByRole('searchbox');
+  const box = (await searchField());
   fireEvent.change(box, { target: { value: 'ab' } });
   fireEvent.keyDown(box, { key: 'Enter' });
   await flush();
@@ -706,7 +713,7 @@ describe('a failed search never searches again by itself', () => {
     const { asked } = failing();
     render(<SpotifyCard />);
     await flush();
-    const box = screen.getByRole('searchbox');
+    const box = (await searchField());
     fireEvent.change(box, { target: { value: 'ab' } });
     await flush(SEARCH_WAIT_MS + 50);
     await quiet(10_000);
