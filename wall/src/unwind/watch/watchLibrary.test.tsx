@@ -219,6 +219,31 @@ describe('the row actions', () => {
     expect(useWatchStore.getState().saved).toHaveLength(ITEMS.length);
   });
 
+  it('Escape with a row menu open closes only the menu; a second Escape closes the library', async () => {
+    withPlaylist();
+    render(<WatchCard />);
+    await open();
+    await rowMenuOn('Night drive mix');
+    expect(document.querySelector('.w-rowmenu')).not.toBeNull();
+    fireEvent.keyDown(row('Night drive mix').querySelector('.w-play')!, { key: 'Escape' });
+    await flush(0);
+    expect(document.querySelector('.w-rowmenu')).toBeNull();
+    expect(lib()).not.toBeNull();
+    fireEvent.keyDown(lib()!.querySelector('.lib-filter')!, { key: 'Escape' });
+    expect(lib()).toBeNull();
+  });
+
+  it('a press elsewhere inside the library closes an open row menu', async () => {
+    withPlaylist();
+    render(<WatchCard />);
+    await open();
+    await rowMenuOn('Night drive mix');
+    fireEvent.pointerDown(lib()!.querySelector('.lib-filter')!);
+    await flush(0);
+    expect(document.querySelector('.w-rowmenu')).toBeNull();
+    expect(lib()).not.toBeNull();
+  });
+
   it('after a remove the focus goes to the next row, and Escape then closes the library', async () => {
     render(<WatchCard />);
     await open();

@@ -53,12 +53,14 @@ export function useMenuLife(menu: RefObject<HTMLElement | null>, onClose: (resto
       keyboard = true;
       schedule();
     };
+    // An open overlay (the library) quiets the page behind it, but a menu inside that overlay is its own and stays live.
+    const behind = () => overlayOwnsPointer() && el.closest('[inert]') !== null;
     const away = (event: Event) => {
-      if (overlayOwnsPointer() || el.contains(event.target as Node)) return;
+      if (behind() || el.contains(event.target as Node)) return;
       close(false);
     };
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape' || overlayOwnsPointer()) return;
+      if (event.key !== 'Escape' || behind()) return;
       event.preventDefault();
       close(true);
     };
@@ -68,7 +70,8 @@ export function useMenuLife(menu: RefObject<HTMLElement | null>, onClose: (resto
     el.addEventListener('focusout', focusLeave);
     el.addEventListener('keydown', keyInside);
     document.addEventListener('pointerdown', away, true);
-    document.addEventListener('keydown', escape);
+    // Escape is taken in the capture phase, before any panel's own handler: the menu closes and the panel sees it was used.
+    document.addEventListener('keydown', escape, true);
     // A library menu opening closes this one (the pin menu closes it; the library menu itself is not affected: it opens after the event).
     const other = () => close(false);
     document.addEventListener(LIBRARY_MENU_OPENED, other);
@@ -80,7 +83,7 @@ export function useMenuLife(menu: RefObject<HTMLElement | null>, onClose: (resto
       el.removeEventListener('focusout', focusLeave);
       el.removeEventListener('keydown', keyInside);
       document.removeEventListener('pointerdown', away, true);
-      document.removeEventListener('keydown', escape);
+      document.removeEventListener('keydown', escape, true);
       document.removeEventListener(LIBRARY_MENU_OPENED, other);
       clearTimeout(timer);
     };
