@@ -12,3 +12,8 @@ export function pcSpeaker(s: SonosSummary | null): SonosSpeaker | null {
 export function loudAsk(name: string, level: number): string {
   return `Set ${name} to ${level}? That is louder than ${SAFE_VOLUME}.`;
 }
+
+/** The speaker Unwind's Office button drives: the first, in the summary's order, whose name starts with "Office". Null when none is known. */
+export function officeSpeaker(s: SonosSummary | null): SonosSpeaker | null {
+  return s?.speakers.find((sp) => /^office/i.test(sp.name.trim())) ?? null;
+}

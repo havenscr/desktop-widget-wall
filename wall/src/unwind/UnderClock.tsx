@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { IconPlus, IconVolume, IconVolumeOff, IconZzz } from '@tabler/icons-react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { IconPlus, IconVolume, IconVolumeOff } from '@tabler/icons-react';
 import { FitTitle } from '../ui/FitTitle';
 import { quietFocus, tip } from '../ui/HoverTip';
-import { useVisible } from '../ui/useVisible';
+import { officeSpeaker } from '../home/pcSpeaker';
+import { useSonos } from '../home/useSonos';
 import type { WatchKind } from './watch/links';
 import { PinArtSquare } from './watch/PinArt';
 import { playPinnedSpotify } from './spotify/playItem';
@@ -12,7 +13,8 @@ import { useSpotifyVolume } from './spotify/useSpotifyVolume';
 import { PinMenu } from './watch/PinMenu';
 import { displayPins, pinKindName, pinnable, usePins, type PinPlace, type PinShown } from './watch/pins';
 import type { SavedItem } from './watch/saved';
-import { nextStep, sleepWords, stepSleep, useSleep } from './watch/sleep';
+import { OfficePill, OfficePopover } from './OfficeSpeaker';
+import { SnoozePill, SnoozePopover } from './SnoozePill';
 import { useWatchStore } from './watch/store';
 import { ctlTiming } from './watch/rest';
 
@@ -21,9 +23,6 @@ export const underClock = { hold: false };
 
 /** How long after the last arrow key the gesture still belongs to its mode. */
 const KEY_GESTURE_MS = 500;
-
-/** How often the chip's minutes are read again while the timer runs. */
-const CHIP_TICK_MS = 10_000;
 
 const TWITCH_SOUND = 'Twitch keeps its own volume. Use the sound control on the video.';
 
@@ -335,55 +334,36 @@ function SoundRow({ s }: { s: Sound }) {
   );
 }
 
-/** "11:04 PM" for a time, the same words as the wall's other clocks. */
-function clock(at: number): string {
-  return new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-}
-
-function SleepChip() {
-  const endsAt = useSleep((s) => s.endsAt);
-  const step = useSleep((s) => s.step);
-  const [, tick] = useState(0);
-  const visible = useVisible();
-  // The words are read again every `CHIP_TICK_MS` while the timer runs and the page shows, and at once when it shows again.
-  useEffect(() => {
-    if (endsAt === null || !visible) return;
-    tick((n) => n + 1);
-    const id = setInterval(() => tick((n) => n + 1), CHIP_TICK_MS);
-    return () => clearInterval(id);
-  }, [endsAt, visible]);
-  const next = nextStep(step);
-  const on = endsAt !== null;
-  return (
-    <button
-      type="button"
-      className={`u-sleep${on ? ' on' : ''}`}
-      aria-pressed={on}
-      {...tip(() => (
-        <div className="sp-tipline">
-          <b>{on ? `Stops at ${clock(endsAt)}. ${next === 0 ? 'Click to turn it off.' : `Click for ${next} min.`}` : 'Stop in 30 min. Click again for 60, then 90.'}</b>
-          <span>{on ? "Stops the wall's video and pauses the player shown on Listen; an app Windows cannot name is left alone" : "Stops the wall's video and pauses the player shown on Listen; an app Windows cannot name is left alone. It cannot stop an app the wall does not follow."}</span>
-        </div>
-      ))}
-      onClick={() => stepSleep()}
-    >
-      <IconZzz size={18} aria-hidden="true" />
-      <span>{sleepWords(endsAt)}</span>
-    </button>
-  );
-}
-
 /**
  * Under the clock, on both tabs: three pins (one click starts a Watch list item and shows Watch), then the
- * volume of what plays with a "Stop in 30 min" sleep timer. At rest the rows are quiet but never gone; the
+ * volume of what plays, a Snooze pill and the Office speaker pill. At rest the rows are quiet but never gone; the
  * pointer anywhere on the column from the date line to the last row, or keyboard focus inside, brings them up.
  */
 export function UnderClock() {
   const zone = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const rest = useRest(zone, menuOpen);
+  const [pop, setPop] = useState<'snooze' | 'office' | null>(null);
   const sound = useSound();
+  const sonos = useSonos();
+  const office = officeSpeaker(sonos.summary);
+  const snoozeBtn = useRef<HTMLButtonElement | null>(null);
+  const officeBtn = useRef<HTMLButtonElement | null>(null);
+  // The Office speaker leaving the read closes its card.
+  const shownPop = pop === 'office' && !office ? null : pop;
+  // The rows stay shown while a pin menu or a popover is open.
+  const rest = useRest(zone, menuOpen || shownPop !== null);
   const quick = useRef<HTMLDivElement | null>(null);
+  const close = useCallback(
+    (restore: boolean) => {
+      const btn = pop === 'snooze' ? snoozeBtn.current : officeBtn.current;
+      setPop(null);
+      if (restore) {
+        quietFocus();
+        btn?.focus();
+      }
+    },
+    [pop],
+  );
   return (
     <>
       {/* The pointer zone: the date line down to the last row. It only measures; it takes no pointer. */}
@@ -396,8 +376,11 @@ export function UnderClock() {
         <Pins onMenu={setMenuOpen} />
         <div className="u-qsound">
           <SoundRow s={sound} />
-          <SleepChip />
+          <SnoozePill ref={snoozeBtn} open={shownPop === 'snooze'} onToggle={() => setPop(pop === 'snooze' ? null : 'snooze')} onClose={() => close(true)} />
+          {office ? <OfficePill ref={officeBtn} open={shownPop === 'office'} playing={office.state === 'playing'} onToggle={() => setPop(pop === 'office' ? null : 'office')} onClose={() => close(true)} /> : null}
         </div>
+        {shownPop === 'snooze' ? <SnoozePopover anchor={snoozeBtn} onClose={close} /> : null}
+        {shownPop === 'office' && office ? <OfficePopover sonos={sonos} office={office} anchor={officeBtn} onClose={close} /> : null}
       </div>
     </>
   );

@@ -20,6 +20,8 @@ export interface SonosState {
   failure: FailureKind | null;
   /** True when the shown read is not live: the last read failed, or it is over two minutes old. */
   stale: boolean;
+  /** A read is running now (the first, a poll, or a refresh asked for). */
+  reading: boolean;
   refresh: () => Promise<void>;
 }
 
@@ -36,6 +38,7 @@ export function useSonos(): SonosState {
   const [okAt, setOkAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => clock());
   const [failure, setFailure] = useState<FailureKind | null>(null);
+  const [reading, setReading] = useState(false);
   const mounted = useRef(false);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
@@ -77,6 +80,7 @@ export function useSonos(): SonosState {
         return;
       }
       inFlight.current = true;
+      setReading(true);
       try {
         const next = await invoke<SonosSummary>('wall2_sonos_summary');
         if (!mounted.current) return;
@@ -115,7 +119,10 @@ export function useSonos(): SonosState {
         // else: a second try is already waiting and decides what is shown.
       } finally {
         inFlight.current = false;
-        if (mounted.current) setNow(clock());
+        if (mounted.current) {
+          setReading(false);
+          setNow(clock());
+        }
       }
       if (!mounted.current) return;
       if (retryDue.current && retryPending.current && visibleRef.current) {
@@ -148,5 +155,5 @@ export function useSonos(): SonosState {
   }, [visible, refresh, cancelRetry]);
 
   const stale = status === 'error' || okAt === null || now - okAt > STALE_MS;
-  return { status, summary, okAt, now, failure, stale, refresh };
+  return { status, summary, okAt, now, failure, stale, reading, refresh };
 }

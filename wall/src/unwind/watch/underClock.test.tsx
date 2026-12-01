@@ -13,7 +13,7 @@ import { PIN_MENU_CLOSE_MS } from './PinMenu';
 import { PINS_KEY, resetPins, usePins } from './pins';
 import { LEVEL_EVERY_MS, framePoster, PlayerFrame } from './PlayerFrame';
 import { SAVED_KEY, type SavedItem } from './saved';
-import { resetSleep, stepSleep, useSleep } from './sleep';
+import { resetSleep, startSleep, useSleep } from './sleep';
 import { resetWatch, useWatchStore, VOLUME_KEY } from './store';
 import { UnwindView } from './testView';
 import { YOUTUBE_EMBED_ORIGIN } from './urls';
@@ -330,7 +330,7 @@ describe('rest and shown', () => {
 
   it('keeps the lit pin cyan at rest in the stylesheet, and has no transition under reduced motion', () => {
     const css = readFileSync('src/styles/unwind.css', 'utf8') as string;
-    expect(css).toMatch(/\.u-quick\[data-rest\] :is\(\.u-pin:not\(\.on\), \.u-sleep:not\(\.on\), \.u-snd\)/);
+    expect(css).toMatch(/\.u-quick\[data-rest\] :is\(\.u-pin:not\(\.on\), \.u-sleep:not\(\.on\), \.u-office:not\(\.open\), \.u-snd\)/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.u-pin,[\s\S]*?transition: none;/);
   });
 });
@@ -440,67 +440,123 @@ describe('the volume on Listen', () => {
   });
 });
 
-describe('the sleep chip', () => {
-  it('steps through 30, 60, 90 and off on a click and says the minutes left', async () => {
+describe('the Snooze pill', () => {
+  const pill = () => chip();
+  const pop = () => document.querySelector('.u-pop-snooze') as HTMLElement | null;
+  const opt = (t: string) => [...document.querySelectorAll<HTMLButtonElement>('.u-pop-opt')].find((b) => b.textContent === t)!;
+
+  it('rests as a Z and the word Snooze, opens a picker of 30, 60 and 90 min, and starts the timer in one tap', async () => {
     seed();
     await show();
-    expect(chip().textContent).toBe('Stop in 30 min');
-    await act(async () => chip().click());
-    expect(chip().textContent).toBe('Stops in 30 min');
-    expect(chip().className).toContain(' on');
-    await act(async () => chip().click());
-    expect(chip().textContent).toBe('Stops in 60 min');
-    await flush(25 * 60_000);
-    expect(chip().textContent).toBe('Stops in 35 min');
-    await act(async () => chip().click());
-    await act(async () => chip().click());
-    expect(chip().textContent).toBe('Stop in 30 min');
-    expect(useSleep.getState().endsAt).toBeNull();
+    expect(pill().textContent).toBe('Snooze');
+    expect(pill().className).not.toContain(' on');
+    expect(pill().querySelector('.u-sleep-bar')).toBeNull();
+    expect(pop()).toBeNull();
+    await act(async () => pill().click());
+    expect(pop()).toBeTruthy();
+    expect(screen.getByText('Stop the music in')).toBeTruthy();
+    expect([...document.querySelectorAll('.u-pop-opt')].map((b) => b.textContent)).toEqual(['30 min', '60 min', '90 min']);
+    expect(opt('Turn off')).toBeUndefined();
+    await act(async () => opt('60 min').click());
+    expect(pop()).toBeNull();
+    expect(useSleep.getState().step).toBe(60);
+    expect(pill().textContent).toBe('60 min');
+    expect(pill().className).toContain(' on');
+    expect(document.activeElement).toBe(pill());
   });
 
-  it('names the clock time and the next step in its tip, and what it cannot stop', async () => {
+  it('shows the minutes left and a bar that drains while it runs', async () => {
     seed();
     await show();
-    act(() => stepSleep());
-    await hover(chip());
-    expect(screen.getByText(/^Stops at \d{1,2}:\d{2} (AM|PM)\. Click for 60 min\.$/)).toBeTruthy();
+    act(() => startSleep(30));
+    const bar = () => pill().querySelector('.u-sleep-bar') as HTMLElement;
+    expect(pill().textContent).toBe('30 min');
+    expect(bar().style.width).toBe('100%');
+    await flush(15 * 60_000);
+    expect(pill().textContent).toBe('15 min');
+    expect(bar().style.width).toBe('50%');
+  });
+
+  it('says when it stops and offers Turn off while it runs, and a pick restarts it from now', async () => {
+    seed();
+    await show();
+    act(() => startSleep(30));
+    await flush(10 * 60_000);
+    await act(async () => pill().click());
+    expect(screen.getByText(/^Stops at \d{1,2}:\d{2} (AM|PM)$/)).toBeTruthy();
+    expect(opt('30 min').className).toContain('sel');
+    await act(async () => opt('90 min').click());
+    expect(useSleep.getState().step).toBe(90);
+    expect(pill().textContent).toBe('90 min');
+    await act(async () => pill().click());
+    await act(async () => opt('Turn off').click());
+    expect(useSleep.getState().endsAt).toBeNull();
+    expect(pill().textContent).toBe('Snooze');
+    expect(pop()).toBeNull();
+  });
+
+  it('has a hover tip with the clock time while it runs', async () => {
+    seed();
+    await show();
+    act(() => startSleep(30));
+    await hover(pill());
+    expect(screen.getByText(/^Stops at \d{1,2}:\d{2} (AM|PM)\. Tap to change or turn off\.$/)).toBeTruthy();
     expect(screen.getByText("Stops the wall's video and pauses the player shown on Listen; an app Windows cannot name is left alone")).toBeTruthy();
+  });
+
+  it('closes on Escape (and only the popover) with focus back on the pill, and on a tap outside', async () => {
+    seed();
+    await show();
+    const outer = vi.fn();
+    document.addEventListener('keydown', outer);
+    await act(async () => pill().click());
+    expect(document.activeElement).toBe(pop());
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(pop()).toBeNull();
+    expect(document.activeElement).toBe(pill());
+    expect(outer).not.toHaveBeenCalled();
+    await act(async () => pill().click());
+    expect(pop()).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(pop()).toBeNull();
+    expect(useSleep.getState().endsAt).toBeNull();
+    document.removeEventListener('keydown', outer);
   });
 
   it('does not tick its words while the page is hidden, and reads them at once when it shows', async () => {
     seed();
     await show();
-    act(() => stepSleep());
-    expect(chip().textContent).toBe('Stops in 30 min');
-    // Visible: the words follow the clock every ten seconds.
+    act(() => startSleep(30));
+    expect(pill().textContent).toBe('30 min');
     vi.setSystemTime(Date.now() + 2 * 60_000);
     await flush(10_000);
-    expect(chip().textContent).toBe('Stops in 28 min');
+    expect(pill().textContent).toBe('28 min');
     Object.defineProperty(document, 'hidden', { value: true, configurable: true });
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
     vi.setSystemTime(Date.now() + 10 * 60_000);
     await flush(60_000);
-    expect(chip().textContent).toBe('Stops in 28 min');
+    expect(pill().textContent).toBe('28 min');
     Object.defineProperty(document, 'hidden', { value: false, configurable: true });
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
-    expect(chip().textContent).toBe('Stops in 17 min');
+    expect(pill().textContent).toBe('17 min');
   });
 
   it('ends a playing video with its line', async () => {
     seed();
     useWatchStore.getState().play(ITEMS[0]!);
     await show();
-    await act(async () => chip().click());
+    await act(async () => pill().click());
+    await act(async () => opt('30 min').click());
     await flush(30 * 60_000 + 50);
     await flush(10);
     expect(useWatchStore.getState().playing).toBeNull();
     expect(screen.getByText(/Stopped by the sleep timer\./)).toBeTruthy();
-    expect(chip().textContent).toBe('Stop in 30 min');
+    expect(pill().textContent).toBe('Snooze');
   });
 });
 
 describe('the keyboard order and sizes', () => {
-  it('tabs pins left to right, then the sound button, the slider and the chip', async () => {
+  it('tabs pins left to right, then the sound button, the slider and the Snooze pill', async () => {
     seed();
     await show();
     const order = [...quick().querySelectorAll<HTMLElement>('button, input')].filter((e) => !(e as HTMLInputElement).disabled);
@@ -515,8 +571,9 @@ describe('the keyboard order and sizes', () => {
     expect(rule('.u-pin')).toContain('height: 48px');
     expect(rule('.u-pin')).toContain('font: 500 16px/18px');
     expect(rule('.u-snd')).toContain('width: 40px');
-    expect(rule('.u-sleep')).toContain('height: 40px');
-    expect(rule('.u-sleep')).toContain('width: 173px');
+    expect(rule('.u-sleep,\n.u-office')).toContain('height: 40px');
+    expect(rule('.u-sleep')).toContain('width: 104px');
+    expect(rule('.u-office')).toContain('width: 108px');
     expect(rule('.u-qvol input')).toContain('height: 40px');
     expect(rule('.u-qval')).toContain('width: 36px');
     expect(rule('.u-next')).toContain('top: 362px');

@@ -17,6 +17,10 @@ import { knob } from './long';
  * list fails as timed-out, no-answer or bad-answer), `stale` (play answers "Sonos status is out of date"), `noroom` (play answers
  * "No room to play on"), `confirm` (play asks for a confirm first), `refused` (play answers "Sonos could not do that"), `unreachable`
  * (play answers "Could not reach Sonos"). The default is a typical
+ * `?officespk=playing|pc|idle|loading|offline|long|away` adds a speaker named "Office" (Unwind's Office pill): playing "Midnight City" by M83 (the default of the
+ * word), playing the PC on line in, or quiet; `loading` answers its first read and then never answers (the card's skeleton); `offline` answers its first
+ * read and then fails every read (the card's Offline line; a review frame shortens the 5 second wait); `long` is playing under a very long name; `away` plays
+ * in its own group while Den's group stays the current one (no track, no back or next, no favorites on the card). The default is a typical
  * evening with music playing on a group, a cover, a 3:01 length at 1:05 and no back or next.
  */
 const now = () => (reviewNow ? reviewNow() : Date.now());
@@ -27,6 +31,8 @@ type Mode = 'typical' | 'off' | 'down' | 'sparse' | 'heavy' | 'quiet' | 'slow' |
 const FAILS: Partial<Record<Mode, string>> = { timeout: 'timed-out', dropped: 'no-answer', garbled: 'bad-answer', pending: 'timed-out' };
 /** Reads answered so far in each mode (each mode counts its own). */
 const reads = new Map<Mode, number>();
+/** Reads answered under `?officespk=loading` or `?officespk=offline`. */
+let officeReads = 0;
 
 function mode(): Mode {
   const k = knob('sonos');
@@ -105,6 +111,22 @@ function coverImage(): { mime: string; base64: string } {
   }
 }
 
+/** `?officespk=`: the word, or null when no Office speaker is asked for. */
+const officeKnob = () => knob('officespk');
+
+/** `?officespk=long` is a very long speaker name (a fit check); `?officespk=away` plays in its own group while Den's is the current one. */
+const officeName = () => (officeKnob() === 'long' ? 'Office Mezzanine Reading Nook Corner' : 'Office');
+const officeIsCurrent = () => {
+  const o = officeKnob();
+  return !!o && o !== 'idle' && o !== 'away';
+};
+
+function officeSpeakers() {
+  const o = officeKnob();
+  if (!o) return [];
+  return [{ name: officeName(), state: o === 'idle' ? 'stopped' : 'playing', volume: 32, input: o === 'pc' ? 'lineIn' : null, group: 'G9', online: true }];
+}
+
 function speakers(m: Mode) {
   if (m === 'sparse') return [{ name: 'Den', state: 'stopped', volume: 12, input: null, group: 'G1', online: true }];
   const playing = m === 'quiet' ? 'stopped' : 'playing';
@@ -116,7 +138,7 @@ function speakers(m: Mode) {
     { name: 'Hall', state: playing, volume: 8, input: null, group: 'G2', online: true },
     { name: 'Patio', state: 'offline', volume: null, input: null, group: null, online: false },
   ];
-  if (m !== 'heavy') return base;
+  if (m !== 'heavy') return [...base, ...officeSpeakers()];
   // ?spk=N pads the heavy list out to N speakers, for the Speakers pop-out's scroll check.
   const extra = Math.max(0, Math.min(60, Number(knob('spk')) || 0) - 12);
   return [
@@ -128,6 +150,7 @@ function speakers(m: Mode) {
     { name: 'Sunroom', state: 'unknown', volume: null, input: null, group: null, online: true },
     { name: 'Pantry', state: 'stopped', volume: 7, input: null, group: 'G7', online: true },
     ...Array.from({ length: extra }, (_, i) => ({ name: `Spare Room ${i + 1}`, state: 'stopped', volume: 10 + (i % 20), input: null, group: `G${8 + i}`, online: true })),
+    ...officeSpeakers(),
   ];
 }
 
@@ -137,6 +160,7 @@ function groups(m: Mode) {
     { id: 'G1', coordinator: 'Studio', members: ['Studio'] },
     { id: 'G2', coordinator: 'Den', members: ['Den', 'Porch', 'Loft', 'Hall'] },
   ];
+  if (officeKnob()) g.push({ id: 'G9', coordinator: officeName(), members: [officeName()] });
   if (m !== 'heavy') return g;
   return [
     ...g,
@@ -149,6 +173,8 @@ function groups(m: Mode) {
 }
 
 function nowPlaying(m: Mode) {
+  const o = officeKnob();
+  if (o && o !== 'idle' && o !== 'pc' && o !== 'away') return { speaker: officeName(), track: 'Midnight City', artist: 'M83', duration: 244, position: 65, art: 'cover-1' };
   const length = np('station') ? { duration: null, position: null } : { duration: 181, position: 65 };
   const art = np('noart') ? null : 'cover-1';
   if (np('long') && (m === 'typical' || m === 'heavy'))
@@ -193,7 +219,7 @@ function summary(m: Mode) {
     scenes: [],
     sleepTimers: m === 'heavy' ? [{ id: 't1', endsAtMs: t + 42 * 60_000, fadeMinutes: 5 }] : [],
     nowPlaying: nowPlaying(m),
-    currentGroup: m === 'sparse' ? 'G1' : 'G2',
+    currentGroup: m === 'sparse' ? 'G1' : officeIsCurrent() ? 'G9' : 'G2',
     readAtMs: t,
     canSkip: np('skip') || np('skipfail'),
   };
@@ -203,6 +229,11 @@ export function registerSonosMocks(): void {
   mocks.set('wall2_sonos_summary', () => {
     const m = mode();
     if (m === 'slow') return new Promise(() => undefined);
+    const o = officeKnob();
+    if (o === 'loading' || o === 'offline') {
+      officeReads += 1;
+      if (officeReads > 1) return o === 'loading' ? new Promise(() => undefined) : Promise.reject(new Error('Could not reach Sonos'));
+    }
     if (m === 'off') return Promise.reject(new Error('not-configured'));
     if (m === 'down') return Promise.reject(new Error('Could not reach Sonos'));
     const word = FAILS[m];

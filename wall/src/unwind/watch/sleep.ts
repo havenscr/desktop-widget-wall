@@ -8,7 +8,7 @@ import { spotifyReady, useSpotifyStatus } from '../spotify/status';
 import { isWallPlayer } from '../ownSource';
 import { useWatchStore } from './store';
 
-/** The steps one click moves through, in minutes: Off, 30, 60, 90, then Off again. */
+/** The choices the Snooze picker offers, in minutes. */
 export const SLEEP_STEPS = [30, 60, 90] as const;
 const MINUTE = 60_000;
 /** Each native answer the end asks for is waited for this long at most. */
@@ -17,7 +17,7 @@ export const READ_WAIT_MS = 3_000;
 interface SleepState {
   /** `Date.now()` when the timer ends, or null while it is off. */
   endsAt: number | null;
-  /** Minutes of the step that started it (30, 60 or 90), 0 while off. */
+  /** Minutes of the choice that started it (30, 60 or 90), 0 while off. */
   step: number;
 }
 
@@ -58,21 +58,14 @@ export function minutesLeft(endsAt: number | null, now = Date.now()): number {
   return Math.max(1, Math.ceil((endsAt - now) / MINUTE));
 }
 
-/** The chip's words: "Stop in 30 min" while off, "Stops in 24 min" (or "Stops in 1 min") while running. */
+/** The pill's words: "Snooze" while off, "24 min" (or "1 min") while running. */
 export function sleepWords(endsAt: number | null, now = Date.now()): string {
-  return endsAt === null ? 'Stop in 30 min' : `Stops in ${minutesLeft(endsAt, now)} min`;
+  return endsAt === null ? 'Snooze' : `${minutesLeft(endsAt, now)} min`;
 }
 
-/** The step the next click starts: 30 from Off, then 60, 90, and Off after 90. */
-export function nextStep(step: number): number {
-  const at = SLEEP_STEPS.findIndex((s) => s === step);
-  return at < 0 ? SLEEP_STEPS[0] : (SLEEP_STEPS[at + 1] ?? 0);
-}
-
-/** A click: Off, 30, 60, 90, Off. Each step counts from the click. */
-export function stepSleep(now = Date.now()): void {
-  const step = nextStep(useSleep.getState().step);
-  useSleep.setState(step === 0 ? { endsAt: null, step: 0 } : { endsAt: now + step * MINUTE, step });
+/** Starts the timer for `minutes` from now (a running one is restarted from now). */
+export function startSleep(minutes: number, now = Date.now()): void {
+  useSleep.setState({ endsAt: now + minutes * MINUTE, step: minutes });
   arm();
 }
 

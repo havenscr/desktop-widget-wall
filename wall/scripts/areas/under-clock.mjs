@@ -1,10 +1,12 @@
-// Under the clock on Unwind (vote W3, D): three pins, then the volume and "Stop in 30 min", on both tabs, and Up next
+// Under the clock on Unwind (vote W3, D): three pins, then the volume, a Snooze pill and an Office speaker pill (each with its popover), on both tabs, and Up next
 // keeping one song on Listen. One area file: gallery states, fit variants, the in-page measurement, its rule and the
 // deliberate breaks. The mock list, pins, level and timer are invented (see `devMocks/watch.ts`: wpins, wvol, wsleep, wrows).
 
 const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&wlook=sky';
 const LISTEN = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&watch=mock&wtab=listen&wpins=three';
 const CHIP_TIP = "Stops the wall's video and pauses the player shown on Listen";
+const OFFICE = 'officespk=playing&np=skip';
+const LOUD = '.u-office >> focus:.u-op .sound-slider input >> type:.u-op .sound-slider input=55 >> focus:.u-op .u-op-btn.grow';
 
 const state = (name, extra, expect, actions) => ({
   screen: 'unwind',
@@ -16,23 +18,33 @@ const state = (name, extra, expect, actions) => ({
 });
 
 const states = [
-  state('Watch at rest, three pins', 'wlist=three&wpins=three', ['Night drive mix', 'Lofi beats radio, live', 'pixel_harbor', 'Stop in 30 min']),
-  state('Watch shown, the first pin playing and lit', 'wlist=three&wpins=three&wplay=0&wrows=shown', ['Night drive mix', 'Stop in 30 min']),
-  state('nothing pinned, three dashed places', 'wlist=three&wpins=none', ['Add a pin', 'Stop in 30 min']),
+  state('Watch at rest, three pins', 'wlist=three&wpins=three', ['Night drive mix', 'Lofi beats radio, live', 'pixel_harbor', 'Snooze']),
+  state('Watch shown, the first pin playing and lit', 'wlist=three&wpins=three&wplay=0&wrows=shown', ['Night drive mix', 'Snooze']),
+  state('nothing pinned, three dashed places', 'wlist=three&wpins=none', ['Add a pin', 'Snooze']),
   state('one pin', 'wlist=three&wpins=one&wrows=shown', ['Night drive mix', 'Add a pin']),
   state('long labels on two lines', 'wlist=three&wpins=long&wrows=shown', ['Night drive mix for the long way home']),
   state('a pin whose item left the Watch list', 'wlist=three&wpins=gone&wrows=shown', ['Add a pin']),
   state('the add menu open', 'wlist=three&wpins=one&wrows=shown', ['Pin from the Watch list', 'pixel_harbor', '!Night drive mix, '], '.u-pinslot:nth-child(2) .u-pin'),
   state('the add menu with an empty Watch list', 'wlist=none&wpins=none', ['Add a video to the Watch list first.', 'Open Watch'], '.u-pinslot:nth-child(1) .u-pin'),
   state("a pin's right-click menu", 'wlist=three&wpins=three&wrows=shown', ['Replace', 'Remove'], 'ctx:.u-pinslot:nth-child(1) .u-pin'),
-  state('the sleep timer running', 'wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown', ['Stops in 24 min']),
+  state('the sleep timer running', 'wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown', ['24 min']),
   state('after the timer ended', 'wlist=three&wpins=three&wplay=0&wsleep=end', ['Stopped by the sleep timer.']),
   state('Twitch playing, the volume disabled', 'wlist=three&wpins=three&wplay=2&wrows=shown', ['Live on the wall', 'Twitch keeps its own volume. Use the sound control on the video.'], 'hover:.u-snd'),
   state('muted', 'wlist=three&wpins=three&wplay=0&wrows=shown&wvol=40', { expectNote: 'the sound button shows the muted glyph and the slider is dimmed after the click' }, '.u-snd'),
+  state('the row with the Office pill, Snooze resting', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Snooze', 'Office']),
+  state('the row with the Office pill, Snooze running with its bar', `wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown&${OFFICE}`, ['24 min', 'Office']),
+  state('the Snooze picker, timer off', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Stop the music in', '30 min', '60 min', '90 min', '!Turn off'], '.u-sleep'),
+  state('the Snooze picker, timer running', `wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown&${OFFICE}`, ['Stops at', '30 min', '90 min', 'Turn off'], '.u-sleep'),
+  state('the Office popover, playing music with back and next', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Office Speaker', 'Now playing', 'Midnight City', 'M83 on Office', 'Pause all', 'All Speakers', 'Choose a favorite'], '.u-office'),
+  state('the Office popover, above 40 asks first', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Set Office to 55? That is louder than 40.', 'Set 55', 'Cancel'], LOUD),
+  state('the Office popover, the PC on line in', 'wlist=three&wpins=three&wrows=shown&officespk=pc', ['PC audio', 'Line in from this PC', 'Pause all'], '.u-office'),
+  state('the Office popover, favorites open', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Quiet Radio', 'Sunny Beats', 'Lo-fi Room'], '.u-office >> .u-op .sound-fav-btn'),
+  state('the Office popover, loading', 'wlist=three&wpins=three&wrows=shown&officespk=loading', ['Reading'], '.u-office'),
+  state('the Office popover, offline with Try now', 'wlist=three&wpins=three&wrows=shown&officespk=offline', ['Offline', 'Sonos cannot be reached. Checks again every 30 seconds.', 'Try now'], '.u-office'),
   state('Listen, Spotify playing, Up next keeps one song', LISTEN, ['Up next', '!Lantern Song 4']),
   state('Listen, nothing playing, the volume disabled', `${LISTEN}&spotifyplay=none&media=none`, ['Nothing playing'], 'hover:.u-snd'),
   state('autoplay refused and waiting for a click, the rows still work', 'wlist=three&wpins=three&wplay=0&wstate=refused&wrows=shown', ['Lofi beats radio, live'], '.u-pinslot:nth-child(2) .u-pin'),
-  state('the tip on the sleep chip', 'wlist=three&wpins=three&wrows=shown', [CHIP_TIP], 'hover:.u-sleep'),
+  state('the tip on the Snooze pill', 'wlist=three&wpins=three&wrows=shown', [CHIP_TIP], 'hover:.u-sleep'),
 ];
 
 /**
@@ -91,6 +103,89 @@ const measureUnderClock = () => {
       if (small.length) fails.push('text under 16 px in the menu (' + Math.round(px(small[0], 'fontSize')) + ' px)');
       return { fails, mode };
     }
+    if (mode === 'row') {
+      // The row with both pills: the Snooze pill 104 wide, the Office pill 108 wide, each 40 tall inside the row, apart, right of the value,
+      // the slider keeping room, labels on one line inside their pills at 16 px or more, and the drained bar inside a running Snooze pill.
+      const row = document.querySelector('.u-qsound');
+      const snooze = document.querySelector('.u-sleep');
+      const office = document.querySelector('.u-office');
+      if (!row || !snooze || !office) return { fails: ['under the clock: the row has no Snooze pill or no Office pill'], mode };
+      const rr = R(row);
+      const a = R(snooze);
+      const b = R(office);
+      if (!near(a.w, 104, 1)) fails.push('the Snooze pill is ' + Math.round(a.w * 10) / 10 + ' px wide (104)');
+      if (!near(b.w, 108, 1)) fails.push('the Office pill is ' + Math.round(b.w * 10) / 10 + ' px wide (108)');
+      for (const [name, r] of [['Snooze', a], ['Office', b]]) {
+        if (r.h < 39.5) fails.push('the ' + name + ' pill is ' + Math.round(r.h * 10) / 10 + ' px tall (40 or more)');
+        if (r.l < rr.l - 0.5 || r.r > rr.r + 0.5 || r.t < rr.t - 0.5 || r.b > rr.b + 0.5) fails.push('the ' + name + ' pill at ' + where(r) + ' is outside its row ' + where(rr));
+      }
+      if (meet(a, b) || b.l - a.r < 7) fails.push('the two pills at ' + where(a) + ' and ' + where(b) + ' touch or overlap (8 px apart)');
+      const val = R(document.querySelector('.u-qval'));
+      if (a.l - val.r < 7) fails.push('the Snooze pill starts ' + Math.round(a.l - val.r) + ' px from the value (8)');
+      const track = R(document.querySelector('.u-qvol'));
+      if (track.w < 120) fails.push('the slider is ' + Math.round(track.w) + ' px wide (120 or more)');
+      for (const [name, pill] of [['Snooze', snooze], ['Office', office]]) {
+        const label = pill.querySelector('span');
+        const rg = document.createRange();
+        rg.selectNodeContents(label);
+        const t = R(rg);
+        const p = R(pill);
+        const line = px(label, 'lineHeight') || px(label, 'fontSize') * 1.2;
+        if (label.scrollWidth > label.clientWidth + 1 || t.l < p.l + 4 || t.r > p.r - 4) fails.push('the ' + name + ' label "' + label.textContent.trim() + '" is cut or crowds its pill (' + where(t) + ' in ' + where(p) + ')');
+        if (t.h > line * 1.5) fails.push('the ' + name + ' label "' + label.textContent.trim() + '" wraps onto ' + Math.round(t.h / line) + ' lines');
+        if (px(label, 'fontSize') < 15.99) fails.push('the ' + name + ' label is ' + Math.round(px(label, 'fontSize')) + ' px (16 or more)');
+      }
+      const bar = snooze.querySelector('.u-sleep-bar');
+      if (bar) {
+        const br = R(bar);
+        if (br.h < 2 || br.l < a.l - 0.5 || br.r > a.r + 0.5 || br.b > a.b + 0.5) fails.push('the Snooze bar at ' + where(br) + ' is outside its pill at ' + where(a));
+      }
+      return { fails, mode };
+    }
+    if (mode === 'pop') {
+      // An open popover (Snooze or Office): inside the wall, under its row, within the column, its caret over its own pill, every
+      // control 32 px or more, text 16 px or more, labels on one line and not cut.
+      const pop = document.querySelector('.u-pop');
+      const row = document.querySelector('.u-qsound');
+      if (!pop || !row) return { fails: ['under the clock: no popover is open'], mode };
+      const pr = R(pop);
+      const rr = R(row);
+      const own = pop.classList.contains('u-pop-office') ? 'Office' : 'Snooze';
+      const pill = R(document.querySelector(own === 'Office' ? '.u-office' : '.u-sleep'));
+      if (pr.l < 123.5 || pr.r > 594.5) fails.push('the ' + own + ' popover runs from x ' + Math.round(pr.l) + ' to ' + Math.round(pr.r) + ' (inside the column, 124 to 594)');
+      if (pr.t < 0 || pr.b > 720.5) fails.push('the ' + own + ' popover is at ' + where(pr) + ', outside the wall (y 0 to 720)');
+      if (pr.t < rr.b + 6) fails.push('the ' + own + ' popover starts at y ' + Math.round(pr.t) + ', not under its row (ends at y ' + Math.round(rr.b) + ')');
+      const caret = pop.querySelector('.u-pop-caret');
+      if (caret) {
+        const c = R(caret);
+        const cx = (c.l + c.r) / 2;
+        if (cx < pill.l || cx > pill.r) fails.push('the caret of the ' + own + ' popover is at x ' + Math.round(cx) + ', off its pill (x ' + Math.round(pill.l) + ' to ' + Math.round(pill.r) + ')');
+      }
+      const body = pop.querySelector('.u-pop-body');
+      const seen = (e) => { const r = R(e); return r.w > 0 && r.h > 0 && r.t >= R(body).t - 1 && r.b <= R(body).b + 1; };
+      for (const e of pop.querySelectorAll('button, input[type=range]')) {
+        if (!seen(e) && e.closest('.u-pop-body').scrollHeight > body.clientHeight + 1) continue;
+        const h = R(e).h;
+        if (h < 31.5) fails.push('a control in the popover is ' + Math.round(h * 10) / 10 + ' px tall (32 or more)');
+      }
+      for (const e of pop.querySelectorAll('*')) {
+        const own = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+        if (own.length && px(e, 'fontSize') < 15.99) { fails.push('text under 16 px in the popover (' + Math.round(px(e, 'fontSize')) + ' px in "' + e.textContent.trim().slice(0, 20) + '")'); break; }
+      }
+      // Names the data brings (a track, a favorite) may end in an ellipsis; the words the page owns never do.
+      const data = '.u-op-t, .u-op-a, .sound-fav-row span, .u-op-stat';
+      for (const e of pop.querySelectorAll('button, .u-op-title, .u-pop-head, .u-op-k')) {
+        if (e.matches(data) || e.closest('.sound-fav-row') || !e.textContent.trim()) continue;
+        const rg = document.createRange();
+        rg.selectNodeContents(e);
+        const t = R(rg);
+        const line = px(e, 'lineHeight') || px(e, 'fontSize') * 1.2;
+        // The speaker's name in the title may take a second line; it is never cut.
+        const lines = e.classList.contains('u-op-title') ? 2.6 : 1.6;
+        if (e.scrollWidth > e.clientWidth + 1 || t.h > line * lines) fails.push('a label in the popover is cut or wraps ("' + e.textContent.trim().slice(0, 24) + '", ' + e.scrollWidth + ' of ' + e.clientWidth + ' wide, ' + Math.round(t.h) + ' of ' + Math.round(line) + ' tall)');
+      }
+      return { fails, mode };
+    }
     if (!quick) return { fails: ['under the clock: no rows under the tabs'], mode };
     const row1 = R(document.querySelector('.u-pins'));
     const row2 = R(document.querySelector('.u-qsound'));
@@ -106,7 +201,7 @@ const measureUnderClock = () => {
       if (r.t < tabs.b - 0.5) fails.push('a pin at ' + where(r) + ' is over the tabs (they end at y ' + Math.round(tabs.b) + ')');
       if (i > 0 && meet(r, pins[i - 1].r)) fails.push('two pins overlap');
     });
-    const controls = [...pins.map((p) => p.e), document.querySelector('.u-snd'), document.querySelector('.u-qvol input'), document.querySelector('.u-sleep')].filter(Boolean);
+    const controls = [...pins.map((p) => p.e), document.querySelector('.u-snd'), document.querySelector('.u-qvol input'), document.querySelector('.u-sleep'), document.querySelector('.u-office')].filter(Boolean);
     for (const e of controls) {
       const h = R(e).h;
       if (h < 39.5 || h > 48.5) fails.push('a control is ' + Math.round(h * 10) / 10 + ' px tall (40 to 48)');
@@ -121,7 +216,7 @@ const measureUnderClock = () => {
       if (t.w > box.w + 0.5 || t.l < box.l - 0.5) fails.push('the value "' + val.textContent.trim() + '" is ' + Math.round(t.w) + ' px wide, past its ' + Math.round(box.w) + ' px box');
       if (box.l - R(track).r < 6) fails.push('the value box starts ' + Math.round(box.l - R(track).r) + ' px from the slider (6 or more, so three digits clear the thumb)');
     }
-    const texts = [...document.querySelectorAll('.u-pin-name, .u-pin-add, .u-sleep span, .u-qval')].filter((e) => e.textContent.trim());
+    const texts = [...document.querySelectorAll('.u-pin-name, .u-pin-add, .u-sleep span, .u-office span, .u-qval')].filter((e) => e.textContent.trim());
     const small = texts.filter((e) => px(e, 'fontSize') < 15.99);
     if (small.length) fails.push('text under 16 px in the rows (' + Math.round(px(small[0], 'fontSize')) + ' px in "' + small[0].textContent.trim().slice(0, 20) + '")');
     for (const e of document.querySelectorAll('.u-pin-name')) {
@@ -153,6 +248,8 @@ const rule = (variant, results, emit) => {
   if (r.fails.length) return true;
   if (r.mode === 'next') emit('  ok   under the clock: Up next starts at y 382, shows one row and ends above y 457');
   else if (r.mode === 'menu') emit('  ok   under the clock: the open menu is inside the wall, right of the rail, text 16 px or more');
+  else if (r.mode === 'row') emit('  ok   under the clock: Snooze 104 and Office 108 wide, 40 tall inside the row, apart, labels on one line at 16 px or more, the bar inside its pill');
+  else if (r.mode === 'pop') emit('  ok   under the clock: the popover lies inside the column and the wall under its row, its caret over its pill, controls 32 px or more, text 16 px or more, labels not cut');
   else if (r.mode === 'block') emit('  ok   under the clock: the left block of Watch never overlaps the two rows and keeps 8 px from them');
   else emit('  ok   under the clock: rows at y 272 and 330, pins 151 wide inside the wing, controls 40 to 48 px, text 16 px or more, labels inside their pills, present at rest, the office slot empty');
   return false;
@@ -169,6 +266,17 @@ const V = {
   listen: 'Under the clock, Listen, Spotify playing',
   menuLeft: 'Under the clock, the add menu from the second place',
   menuRight: 'Under the clock, the add menu from the third place',
+  rowOffice: 'Under the clock, Snooze resting and the Office pill',
+  rowRunning: 'Under the clock, Snooze running and the Office pill',
+  popSnooze: 'Under the clock, the Snooze picker, timer off',
+  popSnoozeOn: 'Under the clock, the Snooze picker, timer running',
+  popOffice: 'Under the clock, the Office popover, playing music',
+  popFav: 'Under the clock, the Office popover, favorites open',
+  popPc: 'Under the clock, the Office popover, the PC on line in',
+  popOff: 'Under the clock, the Office popover, offline',
+  popLoad: 'Under the clock, the Office popover, loading',
+  popLong: 'Under the clock, the Office popover, a long speaker name',
+  popAway: 'Under the clock, the Office popover, Office outside the current group',
 };
 const block = (look) => ({ name: look === 'sky' ? V.blockSky : `Under the clock, the left block, ${look}`, q: `${Q0}&wlook=${look}&wlist=three&wpins=three&wplay=0&wmeta=long&wrows=shown&uccheck=block`, checks: ['.w-now', '.u-quick'] });
 const variants = [
@@ -180,6 +288,17 @@ const variants = [
   { name: V.listen, q: '?hz=unwind&at=2026-11-11T10:24:00-08:00&long=1&agents=3&audio=demo&watch=mock&wtab=listen&wpins=three&uccheck=next', checks: ['.u-quick', '.u-next'] },
   { name: V.menuLeft, q: `${Q}&wlist=three&wpins=one&wrows=shown&uccheck=menu`, click: '.u-pinslot:nth-child(2) .u-pin', checks: ['.u-pin-menu'] },
   { name: V.menuRight, q: `${Q}&wlist=three&wpins=one&wrows=shown&uccheck=menu`, click: '.u-pinslot:nth-child(3) .u-pin', checks: ['.u-pin-menu'] },
+  { name: V.rowOffice, q: `${Q}&wlist=three&wpins=three&${'officespk=playing&np=skip'}&uccheck=row`, checks: ['.u-quick', '.u-office'] },
+  { name: V.rowRunning, q: `${Q}&wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown&officespk=playing&uccheck=row`, checks: ['.u-quick', '.u-office', '.u-sleep-bar'] },
+  { name: V.popSnooze, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=playing&uccheck=pop`, click: '.u-sleep', checks: ['.u-pop-snooze'], viewportOnly: true },
+  { name: V.popSnoozeOn, q: `${Q}&wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown&officespk=playing&uccheck=pop`, click: '.u-sleep', checks: ['.u-pop-snooze'], viewportOnly: true },
+  { name: V.popOffice, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=playing&np=skip&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office'], viewportOnly: true },
+  { name: V.popFav, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=playing&np=skip&uccheck=pop`, click: '.u-office >> .u-op .sound-fav-btn', checks: ['.u-pop-office'], viewportOnly: true },
+  { name: V.popPc, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=pc&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office'], viewportOnly: true },
+  { name: V.popOff, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=offline&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office', '.u-op-off'], viewportOnly: true },
+  { name: V.popLong, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=long&np=skip&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office'], viewportOnly: true },
+  { name: V.popAway, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=away&np=skip&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office', '.u-op-note'], viewportOnly: true },
+  { name: V.popLoad, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=loading&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office', '.u-op-skel'], viewportOnly: true },
 ];
 
 const on = (...names) => (v) => names.includes(v.name);
@@ -204,6 +323,14 @@ export default {
       'underclock-rest': { css: '.u-quick[data-rest] { opacity: 0 !important; }', expect: /^ *FAIL under the clock: at rest the rows are at opacity/m, appliesTo: on(V.rest) },
       'underclock-next': { css: '.u-wing .u-next { top: 300px !important; }', expect: /^ *FAIL under the clock: Up next starts at y \d+/m, appliesTo: on(V.listen) },
       'underclock-slot': { css: '[data-slot="office-lights"] { pointer-events: auto !important; }', expect: /^ *FAIL under the clock: the office slot is not empty/m, appliesTo: on(V.rest) },
+      'underclock-office-width': { css: '.u-office { width: 170px !important; }', expect: /^ *FAIL under the clock: the Office pill is [\d.]+ px wide/m, appliesTo: on(V.rowOffice) },
+      'underclock-snooze-label': { css: '.u-sleep { width: 60px !important; }', expect: /^ *FAIL under the clock: the Snooze label "[^"]+" is cut or crowds its pill/m, appliesTo: on(V.rowOffice) },
+      'underclock-pop-column': { css: '.u-pop-office { left: 300px !important; }', expect: /^ *FAIL under the clock: the Office popover runs from x/m, appliesTo: on(V.popOffice) },
+      'underclock-pop-wall': { css: '.u-pop { top: 500px !important; max-height: none !important; }', expect: /^ *FAIL under the clock: the (Office|Snooze) popover is at [\d,]+, outside the wall/m, appliesTo: on(V.popFav) },
+      'underclock-pop-caret': { css: '.u-pop-caret { left: 20px !important; }', expect: /^ *FAIL under the clock: the caret of the Office popover/m, appliesTo: on(V.popOffice) },
+      'underclock-pop-control': { css: '.u-op-btn, .u-pop-opt { height: 24px !important; }', expect: /^ *FAIL under the clock: a control in the popover is [\d.]+ px tall/m, appliesTo: on(V.popOffice) },
+      'underclock-pop-text': { css: '.u-op-k { font-size: 12px !important; }', expect: /^ *FAIL under the clock: text under 16 px in the popover/m, appliesTo: on(V.popOffice) },
+      'underclock-pop-label': { css: '.u-op-btn { width: 60px !important; flex: none !important; }', expect: /^ *FAIL under the clock: a label in the popover is cut or wraps/m, appliesTo: on(V.popOffice) },
       'underclock-menu': { css: '.u-pin-menu { left: -200px !important; }', expect: /^ *FAIL under the clock: the open menu is at/m, appliesTo: on(V.menuLeft) },
     },
   },

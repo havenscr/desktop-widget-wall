@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import { resetNowPlaying, useNowPlayingStore } from '../../music/store';
 import { resetSpotifyStatus, useSpotifyStatus } from '../spotify/status';
-import { minutesLeft, nextStep, READ_WAIT_MS, resetSleep, sleepWords, startSleepAt, stepSleep, useSleep } from './sleep';
+import { minutesLeft, READ_WAIT_MS, resetSleep, sleepWords, startSleep, startSleepAt, useSleep } from './sleep';
 import { resetWatch, useWatchStore } from './store';
 import { queueActive, resetQueue, useYtQueue } from '../ytmusic/queue';
 
@@ -29,7 +29,7 @@ const playOwn = () => {
 };
 /** Runs a whole timer to its end. */
 const end = async () => {
-  stepSleep();
+  startSleep(30);
   await flush(30 * MIN + 10);
   await flush(10);
 };
@@ -72,41 +72,36 @@ afterEach(() => {
   resetNowPlaying();
 });
 
-describe('the steps and the words', () => {
-  it('steps Off, 30, 60, 90, Off, each counting from the click', () => {
-    expect(nextStep(0)).toBe(30);
-    expect(nextStep(30)).toBe(60);
-    expect(nextStep(60)).toBe(90);
-    expect(nextStep(90)).toBe(0);
+describe('the choices and the words', () => {
+  it('starts 30, 60 or 90 minutes directly, each counting from the tap, and a second tap restarts from now', () => {
     const t0 = Date.now();
-    stepSleep();
-    expect(useSleep.getState()).toEqual({ endsAt: t0 + 30 * MIN, step: 30 });
+    startSleep(90);
+    expect(useSleep.getState()).toEqual({ endsAt: t0 + 90 * MIN, step: 90 });
     vi.setSystemTime(t0 + 10 * MIN);
-    stepSleep();
+    startSleep(30);
+    expect(useSleep.getState()).toEqual({ endsAt: t0 + 40 * MIN, step: 30 });
+    startSleep(60);
     expect(useSleep.getState()).toEqual({ endsAt: t0 + 70 * MIN, step: 60 });
-    stepSleep();
-    expect(useSleep.getState()).toEqual({ endsAt: t0 + 100 * MIN, step: 90 });
-    stepSleep();
-    expect(useSleep.getState()).toEqual({ endsAt: null, step: 0 });
   });
 
-  it('says "Stop in 30 min" while off and the minutes left, rounded up, while running', () => {
+  it('says "Snooze" while off and the minutes left, rounded up, while running', () => {
     const now = Date.now();
-    expect(sleepWords(null, now)).toBe('Stop in 30 min');
-    expect(sleepWords(now + 24 * MIN, now)).toBe('Stops in 24 min');
-    expect(sleepWords(now + 23 * MIN + 1, now)).toBe('Stops in 24 min');
-    expect(sleepWords(now + 60_000, now)).toBe('Stops in 1 min');
-    expect(sleepWords(now + 1_000, now)).toBe('Stops in 1 min');
+    expect(sleepWords(null, now)).toBe('Snooze');
+    expect(sleepWords(now + 24 * MIN, now)).toBe('24 min');
+    expect(sleepWords(now + 23 * MIN + 1, now)).toBe('24 min');
+    expect(sleepWords(now + 60_000, now)).toBe('1 min');
+    expect(sleepWords(now + 1_000, now)).toBe('1 min');
     expect(minutesLeft(null)).toBe(0);
   });
 
   it('has no timer at all while Off, and never fires twice', async () => {
     expect(vi.getTimerCount()).toBe(0);
-    stepSleep();
+    startSleep(30);
     expect(vi.getTimerCount()).toBe(1);
-    stepSleep();
-    stepSleep();
-    stepSleep();
+    startSleep(60);
+    startSleep(90);
+    expect(vi.getTimerCount()).toBe(1);
+    resetSleep();
     expect(useSleep.getState().endsAt).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
     // The timer and a page that shows again at the same moment: one end.
@@ -127,7 +122,7 @@ describe('the steps and the words', () => {
 describe('the end of the timer', () => {
   it('stops the wall video with the sleep reason when the time comes, and not before', async () => {
     playOwn();
-    stepSleep();
+    startSleep(30);
     await flush(30 * MIN - 5);
     expect(useWatchStore.getState().playing).not.toBeNull();
     expect(useSleep.getState().endsAt).not.toBeNull();
@@ -151,7 +146,7 @@ describe('the end of the timer', () => {
     playOwn();
     useNowPlayingStore.setState({ info: { title: 'Song', artist: 'Band', playback_status: 'playing', source_app: 'Edge' } as never, at: Date.now() });
     shows = 'hang';
-    stepSleep();
+    startSleep(30);
     await flush(30 * MIN + 10);
     expect(useWatchStore.getState().playing).not.toBeNull();
     await flush(READ_WAIT_MS + 10);
@@ -206,7 +201,7 @@ describe('the end of the timer', () => {
   it('no wall video and a stale read (never answers): nothing', async () => {
     useNowPlayingStore.setState({ info: { title: 'Song', artist: 'Band', playback_status: 'playing', source_app: 'Edge' } as never, at: Date.now() - 1_000 });
     shows = 'hang';
-    stepSleep();
+    startSleep(30);
     await flush(30 * MIN + 10);
     await flush(READ_WAIT_MS + 10);
     expect(calls).toEqual([]);
@@ -240,7 +235,7 @@ describe('the end of the timer', () => {
         release = r;
       });
     });
-    stepSleep();
+    startSleep(30);
     await flush(30 * MIN + 10);
     expect(calls).toEqual(['key']);
     expect(useWatchStore.getState().playing).not.toBeNull();
