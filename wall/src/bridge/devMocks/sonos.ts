@@ -17,7 +17,7 @@ import { knob } from './long';
  * list fails as timed-out, no-answer or bad-answer), `stale` (play answers "Sonos status is out of date"), `noroom` (play answers
  * "No room to play on"), `confirm` (play asks for a confirm first), `refused` (play answers "Sonos could not do that"), `unreachable`
  * (play answers "Could not reach Sonos"). The default is a typical
- * `?office=playing|pc|idle|loading|offline|long|away` adds a speaker named "Office" (Unwind's Office pill): playing "Midnight City" by M83 (the default of the
+ * `?officespk=playing|pc|idle|loading|offline|long|away` adds a speaker named "Office" (Unwind's Office pill): playing "Midnight City" by M83 (the default of the
  * word), playing the PC on line in, or quiet; `loading` answers its first read and then never answers (the card's skeleton); `offline` answers its first
  * read and then fails every read (the card's Offline line; a review frame shortens the 5 second wait); `long` is playing under a very long name; `away` plays
  * in its own group while Den's group stays the current one (no track, no back or next, no favorites on the card). The default is a typical
@@ -31,7 +31,7 @@ type Mode = 'typical' | 'off' | 'down' | 'sparse' | 'heavy' | 'quiet' | 'slow' |
 const FAILS: Partial<Record<Mode, string>> = { timeout: 'timed-out', dropped: 'no-answer', garbled: 'bad-answer', pending: 'timed-out' };
 /** Reads answered so far in each mode (each mode counts its own). */
 const reads = new Map<Mode, number>();
-/** Reads answered under `?office=loading` or `?office=offline`. */
+/** Reads answered under `?officespk=loading` or `?officespk=offline`. */
 let officeReads = 0;
 
 function mode(): Mode {
@@ -111,10 +111,10 @@ function coverImage(): { mime: string; base64: string } {
   }
 }
 
-/** `?office=`: the word, or null when no Office speaker is asked for. */
-const officeKnob = () => knob('office');
+/** `?officespk=`: the word, or null when no Office speaker is asked for. */
+const officeKnob = () => knob('officespk');
 
-/** `?office=long` is a very long speaker name (a fit check); `?office=away` plays in its own group while Den's is the current one. */
+/** `?officespk=long` is a very long speaker name (a fit check); `?officespk=away` plays in its own group while Den's is the current one. */
 const officeName = () => (officeKnob() === 'long' ? 'Office Mezzanine Reading Nook Corner' : 'Office');
 const officeIsCurrent = () => {
   const o = officeKnob();

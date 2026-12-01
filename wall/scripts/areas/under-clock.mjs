@@ -5,7 +5,7 @@
 const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&wlook=sky';
 const LISTEN = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&watch=mock&wtab=listen&wpins=three';
 const CHIP_TIP = "Stops the wall's video and pauses the player shown on Listen";
-const OFFICE = 'office=playing&np=skip';
+const OFFICE = 'officespk=playing&np=skip';
 const LOUD = '.u-office >> focus:.u-op .sound-slider input >> type:.u-op .sound-slider input=55 >> focus:.u-op .u-op-btn.grow';
 
 const state = (name, extra, expect, actions) => ({
@@ -37,10 +37,10 @@ const states = [
   state('the Snooze picker, timer running', `wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown&${OFFICE}`, ['Stops at', '30 min', '90 min', 'Turn off'], '.u-sleep'),
   state('the Office popover, playing music with back and next', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Office Speaker', 'Now playing', 'Midnight City', 'M83 on Office', 'Pause all', 'All Speakers', 'Choose a favorite'], '.u-office'),
   state('the Office popover, above 40 asks first', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Set Office to 55? That is louder than 40.', 'Set 55', 'Cancel'], LOUD),
-  state('the Office popover, the PC on line in', 'wlist=three&wpins=three&wrows=shown&office=pc', ['PC audio', 'Line in from this PC', 'Pause all'], '.u-office'),
+  state('the Office popover, the PC on line in', 'wlist=three&wpins=three&wrows=shown&officespk=pc', ['PC audio', 'Line in from this PC', 'Pause all'], '.u-office'),
   state('the Office popover, favorites open', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Quiet Radio', 'Sunny Beats', 'Lo-fi Room'], '.u-office >> .u-op .sound-fav-btn'),
-  state('the Office popover, loading', 'wlist=three&wpins=three&wrows=shown&office=loading', ['Reading'], '.u-office'),
-  state('the Office popover, offline with Try now', 'wlist=three&wpins=three&wrows=shown&office=offline', ['Offline', 'Sonos cannot be reached. Checks again every 30 seconds.', 'Try now'], '.u-office'),
+  state('the Office popover, loading', 'wlist=three&wpins=three&wrows=shown&officespk=loading', ['Reading'], '.u-office'),
+  state('the Office popover, offline with Try now', 'wlist=three&wpins=three&wrows=shown&officespk=offline', ['Offline', 'Sonos cannot be reached. Checks again every 30 seconds.', 'Try now'], '.u-office'),
   state('Listen, Spotify playing, Up next keeps one song', LISTEN, ['Up next', '!Lantern Song 4']),
   state('Listen, nothing playing, the volume disabled', `${LISTEN}&spotifyplay=none&media=none`, ['Nothing playing'], 'hover:.u-snd'),
   state('autoplay refused and waiting for a click, the rows still work', 'wlist=three&wpins=three&wplay=0&wstate=refused&wrows=shown', ['Lofi beats radio, live'], '.u-pinslot:nth-child(2) .u-pin'),
@@ -288,17 +288,17 @@ const variants = [
   { name: V.listen, q: '?hz=unwind&at=2026-11-11T10:24:00-08:00&long=1&agents=3&audio=demo&watch=mock&wtab=listen&wpins=three&uccheck=next', checks: ['.u-quick', '.u-next'] },
   { name: V.menuLeft, q: `${Q}&wlist=three&wpins=one&wrows=shown&uccheck=menu`, click: '.u-pinslot:nth-child(2) .u-pin', checks: ['.u-pin-menu'] },
   { name: V.menuRight, q: `${Q}&wlist=three&wpins=one&wrows=shown&uccheck=menu`, click: '.u-pinslot:nth-child(3) .u-pin', checks: ['.u-pin-menu'] },
-  { name: V.rowOffice, q: `${Q}&wlist=three&wpins=three&${'office=playing&np=skip'}&uccheck=row`, checks: ['.u-quick', '.u-office'] },
-  { name: V.rowRunning, q: `${Q}&wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown&office=playing&uccheck=row`, checks: ['.u-quick', '.u-office', '.u-sleep-bar'] },
-  { name: V.popSnooze, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=playing&uccheck=pop`, click: '.u-sleep', checks: ['.u-pop-snooze'], viewportOnly: true },
-  { name: V.popSnoozeOn, q: `${Q}&wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown&office=playing&uccheck=pop`, click: '.u-sleep', checks: ['.u-pop-snooze'], viewportOnly: true },
-  { name: V.popOffice, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=playing&np=skip&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office'], viewportOnly: true },
-  { name: V.popFav, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=playing&np=skip&uccheck=pop`, click: '.u-office >> .u-op .sound-fav-btn', checks: ['.u-pop-office'], viewportOnly: true },
-  { name: V.popPc, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=pc&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office'], viewportOnly: true },
-  { name: V.popOff, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=offline&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office', '.u-op-off'], viewportOnly: true },
-  { name: V.popLong, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=long&np=skip&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office'], viewportOnly: true },
-  { name: V.popAway, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=away&np=skip&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office', '.u-op-note'], viewportOnly: true },
-  { name: V.popLoad, q: `${Q}&wlist=three&wpins=three&wrows=shown&office=loading&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office', '.u-op-skel'], viewportOnly: true },
+  { name: V.rowOffice, q: `${Q}&wlist=three&wpins=three&${'officespk=playing&np=skip'}&uccheck=row`, checks: ['.u-quick', '.u-office'] },
+  { name: V.rowRunning, q: `${Q}&wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown&officespk=playing&uccheck=row`, checks: ['.u-quick', '.u-office', '.u-sleep-bar'] },
+  { name: V.popSnooze, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=playing&uccheck=pop`, click: '.u-sleep', checks: ['.u-pop-snooze'], viewportOnly: true },
+  { name: V.popSnoozeOn, q: `${Q}&wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown&officespk=playing&uccheck=pop`, click: '.u-sleep', checks: ['.u-pop-snooze'], viewportOnly: true },
+  { name: V.popOffice, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=playing&np=skip&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office'], viewportOnly: true },
+  { name: V.popFav, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=playing&np=skip&uccheck=pop`, click: '.u-office >> .u-op .sound-fav-btn', checks: ['.u-pop-office'], viewportOnly: true },
+  { name: V.popPc, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=pc&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office'], viewportOnly: true },
+  { name: V.popOff, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=offline&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office', '.u-op-off'], viewportOnly: true },
+  { name: V.popLong, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=long&np=skip&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office'], viewportOnly: true },
+  { name: V.popAway, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=away&np=skip&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office', '.u-op-note'], viewportOnly: true },
+  { name: V.popLoad, q: `${Q}&wlist=three&wpins=three&wrows=shown&officespk=loading&uccheck=pop`, click: '.u-office', checks: ['.u-pop-office', '.u-op-skel'], viewportOnly: true },
 ];
 
 const on = (...names) => (v) => names.includes(v.name);

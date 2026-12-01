@@ -2680,7 +2680,7 @@ speaker pill.
   them to full strength, and they go quiet `CTL_REST_MS` after the last of those leaves.
 - **Up next** on Listen moves under the rows and keeps one song (`UpNext` takes a `rows` prop).
 - **Dev**: `?wpins=none|one|three|long|gone|mixed|mixedfull|mixedbroken|lib1|liblong` (the last five are library pins with drawn covers), `?wvol=<0..100>`, `?wsleep=<minutes left>|end` and `?wrows=shown`
-  (all with `?watch=mock`), and `?office=playing|pc|idle|loading|offline` (an Office speaker in the mocked Sonos read). The gallery and the fit check have states in `scripts/areas/under-clock.mjs`.
+  (all with `?watch=mock`), and `?officespk=playing|pc|idle|loading|offline` (an Office speaker in the mocked Sonos read). The gallery and the fit check have states in `scripts/areas/under-clock.mjs`.
 
 ## Home feeds (task card and network tile)
 
