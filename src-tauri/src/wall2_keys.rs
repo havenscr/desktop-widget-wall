@@ -30,7 +30,7 @@
 
 use crate::wall2_keylib::{self, parse_action, LibAction, WallAction};
 use crate::wall2_omni::require_wall2;
-use crate::wall2_winutil::exe_matches;
+use crate::wall2_winutil::{exe_matches, Rect};
 use crate::wall2_zones::{parse_fraction_zones, parse_zone_apps, FractionZone, ZoneApp};
 use serde::Serialize;
 use serde_json::Value;
@@ -719,12 +719,18 @@ pub(crate) fn pick_target(app: &AppDef, remembered: Option<&Remembered>, candida
     }
 }
 
-/// What to do for an Open event: raise a usable window already titled Calendar, or launch the
-/// Calendar. No key is ever sent, so a window that is not on the Calendar is not switched.
+/// The one chord the Open event path ever sends: New Outlook's own "Go to Calendar" shortcut.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+const OUTLOOK_CALENDAR_CHORD: &str = "Ctrl+2";
+
+/// What to do for an Open event: raise a usable window already titled Calendar (no key is sent),
+/// else switch the usable main Outlook window to its Calendar with Ctrl+2 (the only key ever
+/// sent, and only once that window is confirmed in front), else launch the Calendar.
 #[derive(Debug, PartialEq)]
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) enum CalendarAction {
     Raise(Remembered),
+    Switch(Remembered),
     Launch,
 }
 
@@ -733,10 +739,66 @@ pub(crate) fn calendar_action(app: &AppDef, candidates: &[Cand]) -> CalendarActi
     if app.is_general() {
         return CalendarAction::Launch;
     }
-    match candidates.iter().find(|c| usable(app, c) && c.calendar) {
-        Some(c) => CalendarAction::Raise(remembered_of(c)),
+    if let Some(c) = candidates.iter().find(|c| usable(app, c) && c.calendar) {
+        return CalendarAction::Raise(remembered_of(c));
+    }
+    match candidates.iter().find(|c| usable(app, c)) {
+        Some(c) => CalendarAction::Switch(remembered_of(c)),
         None => CalendarAction::Launch,
     }
+}
+
+/// The new top-level Outlook window a launch produced: the topmost usable window of the set,
+/// titled Calendar, that was not open before (`before` holds every top-level handle of the set
+/// seen before the launch, usable or not, so a cloaked or still-loading window is never new).
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn new_window(app: &AppDef, before: &[isize], candidates: &[Cand]) -> Option<isize> {
+    if app.is_general() {
+        return None;
+    }
+    candidates.iter().find(|c| usable(app, c) && c.calendar && !before.contains(&c.hwnd)).map(|c| c.hwnd)
+}
+
+/// True when the launch only activated an Outlook window that already existed: the foreground
+/// moved, after the wait began, to one of the handles seen before the launch. An Outlook window
+/// that was already in front when the wait began proves nothing (the wall may not take focus),
+/// so the wait runs on.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn launch_reused_window(foreground: isize, at_start: isize, before: &[isize]) -> bool {
+    foreground != 0 && foreground != at_start && before.contains(&foreground)
+}
+
+/// Whether the Calendar key may be sent: the send guard is held, the target passed the checks
+/// and the target is confirmed in front. Any one missing means nothing is sent.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn may_send_calendar_key(guard_taken: bool, target_checked: bool, foreground_confirmed: bool) -> bool {
+    guard_taken && target_checked && foreground_confirmed
+}
+
+/// Other usable Outlook windows, topmost first, whose frame a new window may copy.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn siblings(app: &AppDef, new: isize, candidates: &[Cand]) -> Vec<isize> {
+    candidates.iter().filter(|c| c.hwnd != new && usable(app, c)).map(|c| c.hwnd).collect()
+}
+
+/// The left third of a work area, full height.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn left_third(work: Rect) -> Rect {
+    Rect { left: work.left, top: work.top, right: work.left + work.width() / 3, bottom: work.bottom }
+}
+
+/// Where a new Outlook window goes: the frame of another open Outlook window when there is one
+/// (`sibling`), else the left third of the largest work area. None when neither is known.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn placement_target(sibling: Option<Rect>, work_areas: &[Rect]) -> Option<Rect> {
+    if let Some(r) = sibling.filter(|r| r.width() > 0 && r.height() > 0) {
+        return Some(r);
+    }
+    work_areas
+        .iter()
+        .filter(|w| w.width() > 0 && w.height() > 0)
+        .max_by_key(|w| i64::from(w.width()) * i64::from(w.height()))
+        .map(|w| left_third(*w))
 }
 
 /// The set the Open event path uses: New Outlook's own program only.
@@ -745,8 +807,10 @@ fn new_outlook_set() -> AppDef {
     AppDef { id: "olk".to_string(), name: "New Outlook".to_string(), matcher: Matcher::Exe(vec!["olk.exe".to_string()]), fallback: false, keys: Vec::new() }
 }
 
-/// Bring an open New Outlook window titled Calendar forward. False when there is none or
-/// anything refuses, so the caller starts the Calendar instead. Sends no key.
+/// Show New Outlook's Calendar in a window that is already open: raise one titled Calendar
+/// (no key), else bring the main window forward and send it Ctrl+2. The key goes only after
+/// that window passes the same checks and send guard as any key and is confirmed in front.
+/// False when there is no such window or anything refuses, so the caller starts the Calendar.
 #[cfg(windows)]
 pub(crate) fn show_outlook_calendar() -> bool {
     win::show_outlook_calendar(&new_outlook_set())
@@ -756,6 +820,28 @@ pub(crate) fn show_outlook_calendar() -> bool {
 pub(crate) fn show_outlook_calendar() -> bool {
     false
 }
+
+/// Every New Outlook top-level window open now (usable or not), to tell a window a launch makes
+/// from the ones before it.
+#[cfg(windows)]
+pub(crate) fn outlook_windows() -> Vec<isize> {
+    win::outlook_windows(&new_outlook_set())
+}
+
+#[cfg(not(windows))]
+pub(crate) fn outlook_windows() -> Vec<isize> {
+    Vec::new()
+}
+
+/// After `outlookcal:` was launched: wait up to about six seconds for a new Outlook window, then
+/// move it to where Outlook normally sits. Best effort, never blocks longer than that.
+#[cfg(windows)]
+pub(crate) fn place_new_outlook_window(before: &[isize]) {
+    win::place_new_outlook_window(&new_outlook_set(), before);
+}
+
+#[cfg(not(windows))]
+pub(crate) fn place_new_outlook_window(_before: &[isize]) {}
 
 // Section: commands
 
@@ -1011,7 +1097,7 @@ pub(crate) mod win {
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindow, IsHungAppWindow, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow, ShowWindowAsync, GW_OWNER, SW_RESTORE,
+        GetForegroundWindow, GetWindow, IsHungAppWindow, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SetForegroundWindow, ShowWindowAsync, GW_OWNER, SW_RESTORE,
     };
 
     /// Held while a send runs, so clicks never overlap.
@@ -1022,6 +1108,10 @@ pub(crate) mod win {
     const POLL: Duration = Duration::from_millis(400);
     const FOREGROUND_WAIT: Duration = Duration::from_millis(800);
     const FOREGROUND_POLL: Duration = Duration::from_millis(25);
+    const NEW_WINDOW_WAIT: Duration = Duration::from_millis(6000);
+    const NEW_WINDOW_POLL: Duration = Duration::from_millis(200);
+    const PLACEMENT_RECHECK: Duration = Duration::from_millis(500);
+    const PLACEMENT_RESTORE_WAIT: Duration = Duration::from_millis(200);
 
     /// Start the light poll that remembers the last foreground window that is not the wall's
     /// own. Starts once; the thread ends with the app.
@@ -1315,20 +1405,86 @@ pub(crate) mod win {
         out
     }
 
-    /// Raise an open window of `app` that is titled Calendar. Never sends a key: with no such
-    /// window it returns false and the caller starts the Calendar. The same checks and guard as
-    /// any key. False when nothing qualifies or anything refuses.
+    /// Show the Calendar in a window of `app` that is already open. A window titled Calendar is
+    /// raised and no key is sent. Otherwise the topmost main window is checked like any key
+    /// target, brought forward and, only once it is confirmed in front, sent Ctrl+2. False when
+    /// nothing qualifies or anything refuses (nothing is sent then).
     pub fn show_outlook_calendar(app: &AppDef) -> bool {
-        let Some(_busy) = try_begin(&SENDING) else {
-            return false;
-        };
-        let CalendarAction::Raise(rem) = calendar_action(app, &candidates(app)) else {
-            return false;
-        };
-        if check_target(app, Some(&rem), &look(&rem)).is_err() {
+        let busy = try_begin(&SENDING);
+        let guard_taken = busy.is_some();
+        if !guard_taken {
             return false;
         }
-        foreground_is(rem.hwnd) || bring_forward(rem.hwnd)
+        match calendar_action(app, &candidates(app)) {
+            CalendarAction::Launch => false,
+            CalendarAction::Raise(rem) => check_target(app, Some(&rem), &look(&rem)).is_ok() && (foreground_is(rem.hwnd) || bring_forward(rem.hwnd)),
+            CalendarAction::Switch(rem) => {
+                let target_checked = check_target(app, Some(&rem), &look(&rem)).is_ok();
+                let foreground_confirmed = target_checked && (foreground_is(rem.hwnd) || bring_forward(rem.hwnd));
+                if !may_send_calendar_key(guard_taken, target_checked, foreground_confirmed) {
+                    return false;
+                }
+                let Some(steps) = parse_chord(OUTLOOK_CALENDAR_CHORD) else {
+                    return false;
+                };
+                play(&steps, Some(rem.hwnd)).is_ok()
+            }
+        }
+    }
+
+    pub fn outlook_windows(app: &AppDef) -> Vec<isize> {
+        candidates(app).iter().filter(|c| app.accepts(&c.image)).map(|c| c.hwnd).collect()
+    }
+
+    /// Wait for the window a launch made and move it, off the UI thread (the caller is already a
+    /// blocking task). Its frame follows another open Outlook window when one is not maximised,
+    /// else the left third of the largest work area. The move restores a maximised window first
+    /// and honours the DWM frame (`wall2_arrange::move_outer`).
+    pub fn place_new_outlook_window(app: &AppDef, before: &[isize]) {
+        let started = Instant::now();
+        let at_start = unsafe { GetForegroundWindow() }.0 as isize;
+        let new = loop {
+            let cands = candidates(app);
+            if let Some(h) = new_window(app, before, &cands) {
+                break (h, cands);
+            }
+            // The launch only activated a window that already existed: nothing new will come.
+            if launch_reused_window(unsafe { GetForegroundWindow() }.0 as isize, at_start, before) {
+                return;
+            }
+            if started.elapsed() >= NEW_WINDOW_WAIT {
+                return;
+            }
+            std::thread::sleep(NEW_WINDOW_POLL);
+        };
+        let (h, cands) = new;
+        let sibling = siblings(app, h, &cands).into_iter().find_map(crate::wall2_arrange::visible_frame);
+        let Some(target) = placement_target(sibling, &crate::wall2_arrange::work_areas()) else {
+            return;
+        };
+        place_at(h, target);
+        // Outlook may re-apply its saved placement after the async move: look once more and redo it.
+        std::thread::sleep(PLACEMENT_RECHECK);
+        let hw = sys::hwnd(h);
+        if unsafe { !IsWindow(hw).as_bool() } {
+            return;
+        }
+        let drifted = unsafe { IsZoomed(hw).as_bool() || IsIconic(hw).as_bool() } || crate::wall2_arrange::visible_frame(h) != Some(target);
+        if drifted {
+            place_at(h, target);
+        }
+    }
+
+    /// Restore a minimised or maximised window, then move it so its visible edges land on `target`.
+    fn place_at(h: isize, target: Rect) {
+        let hw = sys::hwnd(h);
+        unsafe {
+            if IsIconic(hw).as_bool() || IsZoomed(hw).as_bool() {
+                let _ = ShowWindowAsync(hw, SW_RESTORE);
+                std::thread::sleep(PLACEMENT_RESTORE_WAIT);
+            }
+        }
+        let _ = crate::wall2_arrange::move_outer(h, target);
     }
 
     /// The remembered window as it is right now (the poll may be up to 400 ms behind, and
@@ -2213,7 +2369,8 @@ mod tests {
         let main = cand(2, r"C:\x\olk.exe");
         assert_eq!(pick_target(&mail_set(), None, &[compose.clone(), main.clone()]).map(|r| r.hwnd), Some(2));
         let compose_cal = Cand { calendar: true, ..compose };
-        assert_eq!(calendar_action(&mail_set(), &[compose_cal, main]), CalendarAction::Launch);
+        // The compose window is never raised; the main window below it is the one switched.
+        assert_eq!(calendar_action(&mail_set(), &[compose_cal, main]).clone_hwnd(), Some(2));
     }
 
     #[test]
@@ -2250,7 +2407,7 @@ mod tests {
     impl CalendarAction {
         fn clone_hwnd(&self) -> Option<isize> {
             match self {
-                CalendarAction::Raise(r) => Some(r.hwnd),
+                CalendarAction::Raise(r) | CalendarAction::Switch(r) => Some(r.hwnd),
                 CalendarAction::Launch => None,
             }
         }
@@ -2262,32 +2419,99 @@ mod tests {
         let cands = [cand(1, r"C:\x\olk.exe"), calendar];
         match calendar_action(&mail_set(), &cands) {
             CalendarAction::Raise(got) => assert_eq!(got.hwnd, 2),
-            CalendarAction::Launch => panic!("expected a raise"),
+            other => panic!("expected a raise, got {other:?}"),
         }
     }
 
     #[test]
-    fn without_a_calendar_window_the_calendar_is_launched() {
+    fn without_a_calendar_window_the_main_window_is_switched() {
         let cands = [cand(1, r"C:\x\code.exe"), cand(2, r"C:\x\olk.exe"), cand(3, r"C:\x\olk.exe")];
-        assert_eq!(calendar_action(&mail_set(), &cands), CalendarAction::Launch);
+        assert_eq!(calendar_action(&mail_set(), &cands).clone_hwnd(), Some(2));
+        assert!(matches!(calendar_action(&mail_set(), &cands), CalendarAction::Switch(_)));
+        // A Calendar window still wins over a main window above it.
+        let calendar = Cand { calendar: true, ..cand(3, r"C:\x\olk.exe") };
+        assert!(matches!(calendar_action(&mail_set(), &[cand(2, r"C:\x\olk.exe"), calendar]), CalendarAction::Raise(r) if r.hwnd == 3));
+    }
+
+    #[test]
+    fn with_no_usable_outlook_window_the_calendar_is_launched() {
+        assert_eq!(calendar_action(&mail_set(), &[cand(1, r"C:\x\code.exe")]), CalendarAction::Launch);
         assert_eq!(calendar_action(&mail_set(), &[]), CalendarAction::Launch);
-        // A calendar flag on an unusable or foreign window does not count.
         let hidden = Cand { calendar: true, visible: false, ..cand(1, r"C:\x\olk.exe") };
-        assert_eq!(calendar_action(&mail_set(), &[hidden, cand(2, r"C:\x\olk.exe")]), CalendarAction::Launch);
+        assert_eq!(calendar_action(&mail_set(), &[hidden]), CalendarAction::Launch);
         let foreign = Cand { calendar: true, ..cand(1, r"C:\x\code.exe") };
         assert_eq!(calendar_action(&mail_set(), &[foreign]), CalendarAction::Launch);
     }
 
     #[test]
-    fn showing_the_calendar_never_sends_a_key() {
+    fn showing_the_calendar_sends_only_ctrl_2_and_only_after_the_front_check() {
         // The checkout may have Windows line ends.
         let src = include_str!("wall2_keys.rs").replace("\r\n", "\n");
         let at = src.find("pub fn show_outlook_calendar(app: &AppDef)").expect("function");
         let body = &src[at..at + src[at..].find("\n    }\n").expect("end")];
         // Needles are built from parts so this test does not match itself.
-        for needle in [["parse", "_chord"].concat(), ["pla", "y("].concat(), ["send", "_input"].concat()] {
-            assert!(!body.contains(&needle), "show_outlook_calendar must not send keys: {needle}");
+        assert!(!body.contains(&["send", "_input"].concat()), "no raw input here");
+        assert_eq!(body.matches(&["pla", "y("].concat()).count(), 1, "one send site");
+        assert_eq!(body.matches(&["parse", "_chord("].concat()).count(), 1);
+        assert!(body.contains(&["parse", "_chord(OUTLOOK_CALENDAR_CHORD)"].concat()));
+        // The send site is in the Switch arm, after the guard and the foreground confirmation.
+        let switch = body.find("CalendarAction::Switch").expect("switch arm");
+        let raise = body.find("CalendarAction::Raise").expect("raise arm");
+        let send = body.find(&["pla", "y("].concat()).expect("send");
+        let front = body[switch..].find("bring_forward").expect("front check") + switch;
+        let check = body[switch..].find("check_target").expect("check") + switch;
+        let gate = body[switch..].find("may_send_calendar_key(").expect("gate") + switch;
+        let busy = body.find(&["try_begin(&", "SENDING)"].concat()).expect("send guard");
+        assert!(busy < raise && raise < switch && switch < check && check < front && front < gate && gate < send);
+        assert_eq!(OUTLOOK_CALENDAR_CHORD, "Ctrl+2");
+        assert!(parse_chord(OUTLOOK_CALENDAR_CHORD).is_some());
+    }
+
+    #[test]
+    fn the_calendar_key_is_sent_only_when_guard_check_and_front_all_hold() {
+        for guard in [false, true] {
+            for checked in [false, true] {
+                for front in [false, true] {
+                    assert_eq!(may_send_calendar_key(guard, checked, front), guard && checked && front);
+                }
+            }
         }
+    }
+
+    #[test]
+    fn a_new_window_is_one_not_open_before_the_launch() {
+        let cal = |h| Cand { calendar: true, ..cand(h, r"C:\x\olk.exe") };
+        let cands = [cal(5), cal(7)];
+        assert_eq!(new_window(&mail_set(), &[7], &cands), Some(5));
+        assert_eq!(new_window(&mail_set(), &[5, 7], &cands), None);
+        // A new window not titled Calendar (a second main Mail window) is not the one.
+        assert_eq!(new_window(&mail_set(), &[7], &[cand(5, r"C:\x\olk.exe")]), None);
+        // A window that existed before (even cloaked then) is never new once it is usable.
+        assert_eq!(new_window(&mail_set(), &[5], &[cal(5)]), None);
+        // The foreground moved to a window that existed before the launch: reused.
+        assert!(launch_reused_window(7, 1, &[5, 7]));
+        // A window that is not from before the launch: keep waiting.
+        assert!(!launch_reused_window(9, 1, &[5, 7]));
+        assert!(!launch_reused_window(0, 1, &[0]));
+        // An old Outlook window already in front when the wait began proves nothing.
+        assert!(!launch_reused_window(7, 7, &[5, 7]));
+        let compose = Cand { main: false, ..cand(9, r"C:\x\olk.exe") };
+        assert_eq!(new_window(&mail_set(), &[], &[compose]), None);
+        assert_eq!(siblings(&mail_set(), 5, &cands), vec![7]);
+    }
+
+    fn r(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
+        Rect { left, top, right, bottom }
+    }
+
+    #[test]
+    fn placement_follows_a_sibling_else_the_left_third_of_the_largest_screen() {
+        let work = [r(0, 0, 1920, 1040), r(1920, 0, 6080, 1400)];
+        assert_eq!(placement_target(Some(r(10, 20, 700, 900)), &work), Some(r(10, 20, 700, 900)));
+        assert_eq!(placement_target(None, &work), Some(r(1920, 0, 1920 + 4160 / 3, 1400)));
+        assert_eq!(placement_target(Some(r(5, 5, 5, 5)), &work), Some(r(1920, 0, 1920 + 4160 / 3, 1400)));
+        assert_eq!(placement_target(None, &[]), None);
+        assert_eq!(left_third(r(100, 50, 400, 350)), r(100, 50, 200, 350));
     }
 
     #[test]

@@ -445,7 +445,14 @@ pub async fn wall2_open_event(window: tauri::WebviewWindow, key: String) -> Resu
         desktop_enabled, desktop_enabled && desktop::new_outlook_in_use(), target.entry.as_deref(), target.web.as_deref(), desktop::classic_outlook_exe,
         |exe, arg| std::process::Command::new(exe).args(["/select", arg]).spawn().is_ok(),
         crate::wall2_keys::show_outlook_calendar,
-        |target| window.opener().open_url(target, None::<&str>).is_ok(),
+        |target| {
+            let before = crate::wall2_keys::outlook_windows();
+            let ok = window.opener().open_url(target, None::<&str>).is_ok();
+            if ok {
+                crate::wall2_keys::place_new_outlook_window(&before);
+            }
+            ok
+        },
         |url| window.opener().open_url(url, None::<&str>).is_ok(),
     )).await.map_err(|_| "failed".to_string())?;
     result.map_err(|e| match e { desktop::OpenError::Gone => "gone", desktop::OpenError::Failed => "failed" }.to_string())
