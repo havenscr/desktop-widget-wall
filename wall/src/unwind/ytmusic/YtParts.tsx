@@ -14,6 +14,9 @@ import { PlayingBars, arrowTarget, gridColumns } from '../spotify/Tile';
 import { DETAIL_CARD_MS, compactCount, detailWords, devCardKnob, failedReason, lengthText, problemAction, problemLine, rowThumb, rowTip, rowWords, safeThumb, type YtProblem } from './model';
 import { failedWords, sameList, useYtQueue, validVideoId, type QueueFrom } from './queue';
 
+/** A title longer than this (letters) is set at 16 px so it still fits two lines in a tile. */
+export const LONG_TITLE = 28;
+
 /** Arrow keys move the focus between the tiles of the grid (the card's own walk, `arrowTarget`). */
 export function gridKey(e: ReactKeyboardEvent<HTMLButtonElement>): void {
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;

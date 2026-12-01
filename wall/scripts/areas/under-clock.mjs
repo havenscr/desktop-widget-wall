@@ -184,6 +184,12 @@ const measureUnderClock = () => {
         const lines = e.classList.contains('u-op-title') ? 2.6 : 1.6;
         if (e.scrollWidth > e.clientWidth + 1 || t.h > line * lines) fails.push('a label in the popover is cut or wraps ("' + e.textContent.trim().slice(0, 24) + '", ' + e.scrollWidth + ' of ' + e.clientWidth + ' wide, ' + Math.round(t.h) + ' of ' + Math.round(line) + ' tall)');
       }
+      // Every line of the speaker's text, and the status chip's row, stays inside the popover with a long name.
+      for (const e of pop.querySelectorAll('.u-op-k, .u-op-t, .u-op-a, .u-op-stat, .u-op-line')) {
+        const r = R(e);
+        if (r.w === 0 || r.h === 0) continue;
+        if (r.l < pr.l - 0.5 || r.r > pr.r + 0.5 || r.b > pr.b + 0.5) fails.push('the popover line "' + e.textContent.trim().slice(0, 24) + '" (' + e.className + ') at ' + where(r) + ' is outside the popover ' + where(pr));
+      }
       // The status chip and the artist line are never cut: no clipped width, no ellipsis (the artist may wrap to a second line).
       for (const e of pop.querySelectorAll('.u-op-stat, .u-op-a')) {
         if (e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).textOverflow === 'ellipsis') fails.push('the popover text "' + e.textContent.trim().slice(0, 24) + '" is cut (' + e.scrollWidth + ' of ' + e.clientWidth + ' wide, ' + getComputedStyle(e).textOverflow + ')');

@@ -779,10 +779,10 @@ function Browser({ tall }: { tall: boolean }) {
         {inSearch ? searchBody : libraryBody}
       </div>
     );
-  const songsView = open ? <SongsView item={open} tall={tall} backLabel={inSearch ? 'Search' : PLACES.find((t) => t.id === tab)?.label ?? 'Back'} onBack={() => setOpen(null)} onNote={setNote} onUpNext={tall ? () => { setOpen(null); setTab('queue'); } : undefined} /> : null;
+  const songsView = open ? <SongsView item={open} tall={tall} backLabel={inSearch ? 'Search results' : PLACES.find((t) => t.id === tab)?.label ?? 'Back'} onBack={() => setOpen(null)} onNote={setNote} onUpNext={tall ? () => { setOpen(null); setTab('queue'); } : undefined} /> : null;
   return (
     <div className="sp-body">
-      <InHeader at="tabs">{search.open ? searchBox : songsView ? null : <LibraryRow label="Spotify library" places={PLACES} value={tab} onPick={setTab} />}</InHeader>
+      <InHeader at="tabs">{songsView && !tall ? null : search.open ? searchBox : songsView ? null : <LibraryRow label="Spotify library" places={PLACES} value={tab} onPick={setTab} />}</InHeader>
       <InHeader at="end">{search.open || songsView ? null : <SearchIcon what="Spotify" search={search} />}</InHeader>
       {songsView ?? (
         <>
@@ -937,6 +937,16 @@ function SongsView({ item, tall, backLabel, onBack, onNote, onUpNext }: { item: 
     if (!tall && (document.activeElement === document.body || document.activeElement === null)) backBtn.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // The card grows while focus is on the header Back: that button goes, so focus moves to the Back in the content.
+  const backHadFocus = useRef(false);
+  const firstTall = useRef(tall);
+  useEffect(() => {
+    if (firstTall.current === tall) return;
+    firstTall.current = tall;
+    const had = backHadFocus.current;
+    backHadFocus.current = false;
+    if (tall && had && (document.activeElement === document.body || document.activeElement === null)) document.querySelector<HTMLElement>('.sp-songs .sp-back')?.focus();
+  }, [tall]);
   const fail = (e: unknown, named: boolean) => mounted.current && onNote(playFailureLine(e, named));
   const playAll = (shuffled: boolean) => {
     const named = !!playDeviceId();
@@ -1011,7 +1021,7 @@ function SongsView({ item, tall, backLabel, onBack, onNote, onUpNext }: { item: 
           </span>
         ) : (
           <InHeader at="tabs">
-            <button ref={backBtn} type="button" className="hd-item sp-sbtn" aria-label="Close playlist" {...tip('Back to Playlists')} onClick={onBack}>
+            <button ref={backBtn} type="button" className="hd-item sp-sbtn" aria-label="Close playlist" {...tip(`Back to ${backLabel}`)} onFocus={() => (backHadFocus.current = true)} onBlur={(e) => { if (e.currentTarget.isConnected) backHadFocus.current = false; }} onClick={onBack}>
               <IconArrowLeft size={20} stroke={1.8} aria-hidden="true" />
             </button>
           </InHeader>

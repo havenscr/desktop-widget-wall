@@ -614,6 +614,51 @@ describe('inside the tall view', () => {
     expect(document.querySelectorAll('.mu-places button')[0].getAttribute('aria-selected')).toBe('true');
   });
 
+  it('at rest a playlist opened from search shows Back alone in the header, and Back returns to the search answer with the words intact', async () => {
+    await setup();
+    const field = (await searchField());
+    await act(async () => fireEvent.change(field, { target: { value: 'hit' } }));
+    await flush(SEARCH_WAIT_MS);
+    expect(isTall()).toBe(false);
+    await act(async () => (document.querySelector('.mu-row .sp-tile') as HTMLButtonElement).click());
+    await flush();
+    const top = document.querySelector('.sp-top') as HTMLElement;
+    const back = top.querySelector('button[aria-label="Close playlist"]') as HTMLButtonElement;
+    expect(back).toBeTruthy();
+    expect(top.querySelector('input')).toBeNull();
+    expect(top.querySelector('.mu-places')).toBeNull();
+    expect(back.getAttribute('aria-label')).toBe('Close playlist');
+    await act(async () => back.click());
+    await flush();
+    expect(document.querySelector('.sp-songs')).toBeNull();
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('hit');
+    expect(document.querySelector('.mu-row .sp-tile')).toBeTruthy();
+  });
+
+  it('at rest a playlist opened from Playlists has Back alone, and Back returns to Playlists', async () => {
+    await setup();
+    await act(async () => (document.querySelector('.sp-tile') as HTMLButtonElement).click());
+    await flush();
+    const top = document.querySelector('.sp-top') as HTMLElement;
+    expect(top.querySelector('.mu-places')).toBeNull();
+    await act(async () => (top.querySelector('button[aria-label="Close playlist"]') as HTMLButtonElement).click());
+    await flush();
+    expect(document.querySelector('.sp-songs')).toBeNull();
+    expect(document.querySelector('.mu-places')).toBeTruthy();
+  });
+
+  it('when the card grows while focus is on the header Back, focus moves to the Back in the content', async () => {
+    await setup();
+    await act(async () => (document.querySelector('.sp-tile') as HTMLButtonElement).click());
+    await flush();
+    const back = document.querySelector('.sp-top button[aria-label="Close playlist"]') as HTMLButtonElement;
+    expect(document.activeElement).toBe(back);
+    await open();
+    expect(isTall()).toBe(true);
+    expect(document.querySelector('.sp-top button[aria-label="Close playlist"]')).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('.sp-songs .sp-back'));
+  });
+
   it('search with nothing found says so in each group, and a failed search says why with Retry', async () => {
     await setup();
     mocks.set('wall2_spotify_search', () => ({ tracks: [], albums: [], playlists: [] }));
