@@ -22,6 +22,8 @@ export function noteSpotifyPlayback(playback: SpotifyPlayback | null): void {
 /** Forget the last read (tests). */
 export function resetKnownPlayback(): void {
   known = null;
+  statusInFlight = null;
+  statusFailedAt = -Infinity;
 }
 
 function lookup(): Promise<SpotifyPlayback | null> {
@@ -46,9 +48,11 @@ function lookup(): Promise<SpotifyPlayback | null> {
  * for at most `LOOKUP_TIMEOUT_MS`, and paused if it plays here; a failed or timed-out lookup is tried once more. Fire and forget: the video never waits, and every failure is silent.
  */
 export function beforeVideo(): void {
-  // The status is polled only while Listen shows, so a wall that opened on Watch has none yet: ask once, then go on.
+  if (pauseFromKnown()) return;
+  // The status is polled only while Listen shows, so a wall that opened on Watch has none yet: ask once (shared, with a timeout,
+  // and not again for a minute after a failure), then go on. The video never waits.
   if (useSpotifyStatus.getState().status === null) {
-    void readSpotifyStatus().then(() => {
+    void statusOnce().then(() => {
       if (spotifyReady(useSpotifyStatus.getState())) pauseIfHere();
     });
     return;
@@ -57,12 +61,38 @@ export function beforeVideo(): void {
   pauseIfHere();
 }
 
+/** A failed status read is not repeated for this long. */
+export const STATUS_RETRY_MS = 60_000;
+let statusInFlight: Promise<void> | null = null;
+let statusFailedAt = -Infinity;
+
+function statusOnce(): Promise<void> {
+  if (statusInFlight) return statusInFlight;
+  if (Date.now() - statusFailedAt < STATUS_RETRY_MS) return Promise.resolve();
+  const read = new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, LOOKUP_TIMEOUT_MS);
+    void readSpotifyStatus().finally(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  }).then(() => {
+    if (useSpotifyStatus.getState().status === null) statusFailedAt = Date.now();
+    statusInFlight = null;
+  });
+  statusInFlight = read;
+  return read;
+}
+
+/** A fresh read that says Spotify plays here pauses it at once, with no further asking. */
+function pauseFromKnown(): boolean {
+  if (!(known && Date.now() - known.at <= KNOWN_PLAYBACK_MS && playsHere(known.playback))) return false;
+  known = { at: known.at, playback: null };
+  void spotify.pause().catch(() => undefined);
+  return true;
+}
+
 function pauseIfHere(): void {
-  if (known && Date.now() - known.at <= KNOWN_PLAYBACK_MS && playsHere(known.playback)) {
-    known = { at: known.at, playback: null };
-    void spotify.pause().catch(() => undefined);
-    return;
-  }
+  if (pauseFromKnown()) return;
   const attempt = (retry: boolean): void => {
     void lookup()
       .then((p) => {
