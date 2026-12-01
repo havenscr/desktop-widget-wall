@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import type { SpotifyPlayback } from '../music/spotify';
-import { beforeSpotify, beforeVideo, KNOWN_PLAYBACK_MS, LOOKUP_TIMEOUT_MS, noteSpotifyPlayback, playsHere, resetKnownPlayback } from './oneSource';
+import { beforeSpotify, beforeVideo, KNOWN_PLAYBACK_MS, LOOKUP_TIMEOUT_MS, noteSpotifyPlayback, playsHere, resetKnownPlayback, STATUS_RETRY_MS } from './oneSource';
 import { resetSpotifyStatus, useSpotifyStatus } from './spotify/status';
 import { resetWatch, useWatchStore } from './watch/store';
 
@@ -41,11 +41,93 @@ describe('a video starts', () => {
     beforeVideo();
     reply = null;
     beforeVideo();
-    resetSpotifyStatus();
+    useSpotifyStatus.setState({ status: { setup: false, signedIn: false, reason: null }, failed: false });
     reply = playback();
     beforeVideo();
     await settle();
     expect(pauses).toBe(0);
+  });
+
+  it('asks for the status first when the wall opened on Watch and has none yet, then pauses', async () => {
+    let statusReads = 0;
+    mocks.set('wall2_spotify_status', () => {
+      statusReads += 1;
+      return { setup: true, signedIn: true, reason: null };
+    });
+    beforeVideo();
+    await settle();
+    await settle();
+    expect(statusReads).toBe(1);
+    expect(pauses).toBe(1);
+  });
+
+  it('with no status yet and Spotify not signed in, asks once and leaves it alone', async () => {
+    let statusReads = 0;
+    mocks.set('wall2_spotify_status', () => {
+      statusReads += 1;
+      return { setup: true, signedIn: false, reason: null };
+    });
+    beforeVideo();
+    await settle();
+    await settle();
+    expect(statusReads).toBe(1);
+    expect(pauses).toBe(0);
+  });
+
+  it('two quick starts with no status share one status read', async () => {
+    let statusReads = 0;
+    let answer: (v: unknown) => void = () => {};
+    mocks.set('wall2_spotify_status', () => {
+      statusReads += 1;
+      return new Promise((r) => (answer = r));
+    });
+    beforeVideo();
+    beforeVideo();
+    answer({ setup: true, signedIn: true, reason: null });
+    await settle();
+    await settle();
+    await settle();
+    expect(statusReads).toBe(1);
+  });
+
+  it('a failed status read is not repeated on every start, only after a minute', async () => {
+    vi.useFakeTimers();
+    try {
+      let statusReads = 0;
+      mocks.set('wall2_spotify_status', () => {
+        statusReads += 1;
+        throw new Error('down');
+      });
+      beforeVideo();
+      await vi.advanceTimersByTimeAsync(0);
+      beforeVideo();
+      beforeVideo();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(statusReads).toBe(1);
+      await vi.advanceTimersByTimeAsync(STATUS_RETRY_MS + 1);
+      beforeVideo();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(statusReads).toBe(2);
+      expect(pauses).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a status read that hangs is given up on, and a fresh known read still pauses at once', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.set('wall2_spotify_status', () => new Promise(() => undefined));
+      beforeVideo();
+      await vi.advanceTimersByTimeAsync(LOOKUP_TIMEOUT_MS + 1);
+      expect(pauses).toBe(0);
+      noteSpotifyPlayback(playback());
+      beforeVideo();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(pauses).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('is not held up by Spotify: the video is already playing when the answer comes', async () => {
