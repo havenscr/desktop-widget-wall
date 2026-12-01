@@ -55,8 +55,10 @@ export function useMenuLife(menu: RefObject<HTMLElement | null>, onClose: (resto
     };
     // An open overlay (the library) quiets the page behind it, but a menu inside that overlay is its own and stays live.
     const behind = () => overlayOwnsPointer() && el.closest('[inert]') !== null;
+    // A press on the overlay's shield belongs to the overlay, including the rest of a double click after the shield closed it.
+    const onShield = (target: EventTarget | null) => target instanceof Element && target.closest('.drawer-scrim') !== null;
     const away = (event: Event) => {
-      if (behind() || el.contains(event.target as Node)) return;
+      if (behind() || onShield(event.target) || el.contains(event.target as Node)) return;
       close(false);
     };
     const escape = (event: globalThis.KeyboardEvent) => {
