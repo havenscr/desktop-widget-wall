@@ -99,11 +99,13 @@ export function registerYtLiveMocks(): void {
     const text = String(args?.text ?? '').trim();
     await new Promise((r) => setTimeout(r, knob('ytcheck') === '1' ? 60_000 : 250));
     if (!/^(@[\w.-]{3,30}|UC[\w-]{22}|(https?:\/\/)?(www\.)?youtube\.com\/(@[\w.-]+|channel\/UC[\w-]{22}))$/.test(text)) throw 'invalid';
-    if (text.toLowerCase().includes('nobody')) throw 'not found';
+    if (text.toLowerCase().includes('nobody') || knob('ytnotfound') === '1') throw 'not found';
     named = true;
     return { set: true, title: SAMPLE_CHANNEL } satisfies LiveChannel;
   });
   mocks.set('wall2_ytlive_forget_channel', () => null);
+  // Dev only: the first channel gets an inline picture, the second none, so both the logo and the initials tile show.
+  mocks.set('wall2_ytlive_logos', () => ({ '@AnalyticEndeavors': face(0), '@HavensConsulting': null }));
   mocks.set('wall2_ytlive_status', (): LiveStatus => {
     const k = knob('yt') ?? 'none';
     const t = now();

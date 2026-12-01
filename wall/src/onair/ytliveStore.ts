@@ -13,9 +13,12 @@ export interface YtLiveState {
   chat: LiveChat | null;
   /** True while a channel text is being checked. */
   checking: boolean;
+  /** Channel logo URLs by handle; a handle with no logo yet is read again the next time the menu opens (the native cache holds the rate). */
+  logos: Record<string, string | null>;
   /** One line after a refused channel text; null when there is none. */
   channelError: string | null;
   loadChannel: () => Promise<void>;
+  loadLogos: () => Promise<void>;
   setChannel: (text: string) => Promise<boolean>;
   forgetChannel: () => Promise<void>;
   readStatus: (fresh?: boolean) => Promise<void>;
@@ -24,7 +27,14 @@ export interface YtLiveState {
   reset: () => void;
 }
 
-const EMPTY = { channel: null, status: null, chat: null, checking: false, channelError: null };
+const EMPTY = { logos: {} as Record<string, string | null>, channel: null, status: null, chat: null, checking: false, channelError: null };
+
+/** The logo read in flight, so a menu closed and reopened mid-read shares it. */
+let logosInFlight: Promise<void> | null = null;
+/** Bumped by reset, so a read started before a sign-out never writes its logos afterwards. */
+let logoGen = 0;
+/** The two fixed channels' handles; the menu needs a logo for each. */
+const LOGO_COUNT = 2;
 
 export const useYtLive = create<YtLiveState>((set, get) => ({
   ...EMPTY,
@@ -34,6 +44,31 @@ export const useYtLive = create<YtLiveState>((set, get) => ({
     } catch {
       // The channel line says nothing until a read works.
     }
+  },
+  loadLogos: () => {
+    if (logosInFlight) return logosInFlight;
+    const have = Object.values(get().logos);
+    if (have.length >= LOGO_COUNT && have.every((v) => v !== null)) return Promise.resolve();
+    const gen = logoGen;
+    let read: Promise<void> | null = null;
+    read = (async () => {
+      try {
+        const next = await ytlive.logos();
+        if (gen !== logoGen) return;
+        // A logo already shown stays when a later read has none for that handle.
+        set((s) => {
+          const merged = { ...s.logos };
+          for (const [h, v] of Object.entries(next)) if (v !== null || merged[h] === undefined) merged[h] = v;
+          return { logos: merged };
+        });
+      } catch {
+        // The initials stay.
+      } finally {
+        if (logosInFlight === read) logosInFlight = null;
+      }
+    })();
+    logosInFlight = read;
+    return read;
   },
   setChannel: async (text) => {
     if (get().checking) return false;
@@ -74,7 +109,11 @@ export const useYtLive = create<YtLiveState>((set, get) => ({
     }
   },
   clearChannelError: () => set({ channelError: null }),
-  reset: () => set({ ...EMPTY }),
+  reset: () => {
+    logoGen += 1;
+    logosInFlight = null;
+    set({ ...EMPTY });
+  },
 }));
 
 /**

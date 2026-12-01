@@ -65,6 +65,8 @@ beforeEach(() => {
   mocks.set('wall2_ytlive_chat', () => (chatReads++, chat));
   mocks.set('wall2_ytlive_set_channel', () => setChannelAnswer());
   mocks.set('wall2_ytlive_forget_channel', () => null);
+  logoAnswer = () => ({ '@AnalyticEndeavors': null, '@HavensConsulting': null });
+  mocks.set('wall2_ytlive_logos', () => logoAnswer());
   act(() => useSignalStore.setState({ known: true, recording: false, call: null, browserAv: false }));
 });
 afterEach(() => {
@@ -146,16 +148,20 @@ it('says so when the comments cannot be read: no channel, signed out, refused', 
   await waitFor(() => expect(screen.getByText('YouTube would not let the wall read this chat.')).toBeTruthy());
 });
 
-it('the channel chips: a tap sends that handle, the lit chip follows the saved channel, no text field', async () => {
+const row = (name: string) => screen.getByRole('menuitemradio', { name: new RegExp(name) });
+let logoAnswer: () => unknown;
+
+it('Name channel opens the menu above it with the card still showing; a row tap sends that handle and Change reopens with the check', async () => {
   channelSet = false;
   status = live({ state: 'not-set-up', chat: false });
   await open();
-  fireEvent.click(await screen.findByRole('button', { name: 'Name channel' }));
-  expect(document.querySelector('.oa2-chf input')).toBeNull();
-  expect(screen.queryByLabelText('YouTube channel')).toBeNull();
-  const ae = screen.getByRole('button', { name: 'Analytic Endeavors' });
-  const hc = screen.getByRole('button', { name: 'Havens Consulting' });
-  expect(ae.getAttribute('data-lit')).toBe('false');
+  const name = await screen.findByRole('button', { name: 'Name channel' });
+  fireEvent.click(name);
+  expect(screen.getByText('Name your YouTube channel to show its comments here.')).toBeTruthy();
+  expect(screen.getByRole('menu').parentElement?.contains(name)).toBe(true);
+  expect(document.querySelector('input')).toBeNull();
+  expect(row('Analytic Endeavors').getAttribute('aria-checked')).toBe('false');
+  expect(row('Havens Consulting').textContent).toContain('@HavensConsulting');
   const sent: unknown[] = [];
   mocks.set('wall2_ytlive_set_channel', (args) => {
     sent.push((args as { text: string }).text);
@@ -163,40 +169,92 @@ it('the channel chips: a tap sends that handle, the lit chip follows the saved c
   });
   setChannelAnswer = () => ({ set: true, title: 'Havens Consulting' });
   status = live({ state: 'none', chat: false });
-  fireEvent.click(hc);
+  fireEvent.click(row('Havens Consulting'));
   await waitFor(() => expect(screen.getByText('Channel: Havens Consulting')).toBeTruthy());
   expect(sent).toEqual(['@HavensConsulting']);
-  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
-  expect(screen.getByRole('button', { name: 'Havens Consulting' }).getAttribute('data-lit')).toBe('true');
-  expect(screen.getByRole('button', { name: 'Analytic Endeavors' }).getAttribute('data-lit')).toBe('false');
+  expect(screen.queryByRole('menu')).toBeNull();
+  const change = screen.getByRole('button', { name: 'Change' });
+  fireEvent.click(change);
+  expect(row('Havens Consulting').getAttribute('aria-checked')).toBe('true');
+  expect(row('Analytic Endeavors').getAttribute('aria-checked')).toBe('false');
+  expect(document.querySelector('.oa2-comments')?.textContent).toContain('No YouTube broadcast found');
   setChannelAnswer = () => ({ set: true, title: 'Analytic Endeavors' });
-  fireEvent.click(screen.getByRole('button', { name: 'Analytic Endeavors' }));
+  fireEvent.click(row('Analytic Endeavors'));
   await waitFor(() => expect(screen.getByText('Channel: Analytic Endeavors')).toBeTruthy());
   expect(sent).toEqual(['@HavensConsulting', '@AnalyticEndeavors']);
-  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Analytic Endeavors' }), { key: 'Escape' });
-  expect(screen.queryByRole('button', { name: 'Havens Consulting' })).toBeNull();
-  expect(document.querySelector('.oa2-comments')).not.toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change' }));
 });
 
-it('a refused chip shows the fixed words, and a failure shows the generic line', async () => {
-  channelSet = false;
+it('Escape closes only the menu, returns focus to Change, and a tap outside closes it without a check', async () => {
+  status = live({ state: 'none', chat: false });
+  await open();
+  const sent: unknown[] = [];
+  mocks.set('wall2_ytlive_set_channel', (args) => (sent.push(args), setChannelAnswer()));
+  const change = await screen.findByRole('button', { name: 'Change' });
+  fireEvent.click(change);
+  const behind = vi.fn();
+  window.addEventListener('keydown', behind);
+  fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+  window.removeEventListener('keydown', behind);
+  expect(behind).not.toHaveBeenCalled();
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(document.activeElement).toBe(change);
+  fireEvent.click(change);
+  expect(screen.getByRole('menu')).toBeTruthy();
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole('menu')).toBeNull();
+  fireEvent.click(change);
+  fireEvent.pointerDown(screen.getByRole('menu'));
+  expect(screen.getByRole('menu')).toBeTruthy();
+  fireEvent.click(change);
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(sent).toEqual([]);
+});
+
+it('focus starts on the current row, else the first, and the arrow keys move between rows', async () => {
+  const { HANDLE_KEY } = await import('./ChannelField');
+  localStorage.setItem(HANDLE_KEY, '@HavensConsulting');
+  status = live({ state: 'none', chat: false });
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+  expect(document.activeElement).toBe(row('Havens Consulting'));
+  fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(row('Analytic Endeavors'));
+  fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowUp' });
+  expect(document.activeElement).toBe(row('Havens Consulting'));
+  fireEvent.keyDown(document.activeElement as Element, { key: 'Home' });
+  expect(document.activeElement).toBe(row('Analytic Endeavors'));
+  fireEvent.keyDown(document.activeElement as Element, { key: 'End' });
+  expect(document.activeElement).toBe(row('Havens Consulting'));
+  cleanup();
+  useYtLive.getState().reset();
+  localStorage.clear();
+  mocks.set('wall2_ytlive_channel', () => ({ set: false, title: null }));
   status = live({ state: 'not-set-up', chat: false });
   await open();
   fireEvent.click(await screen.findByRole('button', { name: 'Name channel' }));
+  expect(document.activeElement).toBe(row('Analytic Endeavors'));
+});
+
+it('a refused row shows the fixed words at the menu foot, and a failure shows the generic line', async () => {
+  status = live({ state: 'none', chat: false });
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
   setChannelAnswer = () => {
     throw 'not found';
   };
-  fireEvent.click(screen.getByRole('button', { name: 'Analytic Endeavors' }));
+  fireEvent.click(row('Analytic Endeavors'));
   await waitFor(() => expect(screen.getByText('YouTube has no channel with that handle')).toBeTruthy());
+  expect(screen.getByRole('alert').closest('[role="menu"]')).not.toBeNull();
   setChannelAnswer = () => {
     throw 'boom';
   };
-  fireEvent.click(screen.getByRole('button', { name: 'Havens Consulting' }));
+  fireEvent.click(row('Havens Consulting'));
   await waitFor(() => expect(screen.getByText('Could not check the channel')).toBeTruthy());
+  expect(screen.getByRole('menu')).toBeTruthy();
 });
 
-it('the lit chip follows the stored handle, then falls back to the name inside a longer title', async () => {
+it('the lit row follows the stored handle, then falls back to the name inside a longer title', async () => {
   const { litChip, HANDLE_KEY } = await import('./ChannelField');
   expect(litChip('Analytic Endeavors LLC', null)).toBe(0);
   expect(litChip('HAVENS CONSULTING | Power BI', null)).toBe(1);
@@ -204,54 +262,180 @@ it('the lit chip follows the stored handle, then falls back to the name inside a
   expect(litChip('Sample Studio', '@HavensConsulting')).toBe(1);
   expect(litChip('Havens Consulting', '@analyticendeavors')).toBe(0);
   expect(litChip(null, '@other')).toBe(-1);
-  // Stored handle wins in the card, even when the YouTube title names neither chip.
   localStorage.setItem(HANDLE_KEY, '@AnalyticEndeavors');
-  channelSet = true;
   status = live({ state: 'none', chat: false });
   await open();
   fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
-  expect(screen.getByRole('button', { name: 'Analytic Endeavors' }).getAttribute('data-lit')).toBe('true');
-  expect(screen.getByRole('button', { name: 'Havens Consulting' }).getAttribute('data-lit')).toBe('false');
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Analytic Endeavors' }));
-});
-
-it('a title with extra words lights its chip when nothing is stored, and the picker focuses the first chip when none is lit', async () => {
-  mocks.set('wall2_ytlive_channel', () => ({ set: true, title: 'Havens Consulting | Power BI' }));
-  status = live({ state: 'none', chat: false });
-  await open();
-  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
-  expect(screen.getByRole('button', { name: 'Havens Consulting' }).getAttribute('data-lit')).toBe('true');
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Havens Consulting' }));
+  expect(row('Analytic Endeavors').getAttribute('aria-checked')).toBe('true');
+  expect(row('Havens Consulting').getAttribute('aria-checked')).toBe('false');
   cleanup();
   useYtLive.getState().reset();
-  mocks.set('wall2_ytlive_channel', () => ({ set: false, title: null }));
-  status = live({ state: 'not-set-up', chat: false });
+  localStorage.clear();
+  mocks.set('wall2_ytlive_channel', () => ({ set: true, title: 'Havens Consulting | Power BI' }));
   await open();
-  fireEvent.click(await screen.findByRole('button', { name: 'Name channel' }));
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Analytic Endeavors' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+  expect(row('Havens Consulting').getAttribute('aria-checked')).toBe('true');
+  expect(document.activeElement).toBe(row('Havens Consulting'));
 });
 
-it('a tap while the channel is being checked is ignored', async () => {
-  channelSet = false;
-  status = live({ state: 'not-set-up', chat: false });
+it('the tapped row spins while the channel is checked, a second tap is ignored, and Escape, an outside tap and Change all close the menu while the check goes on', async () => {
+  status = live({ state: 'none', chat: false });
   await open();
-  fireEvent.click(await screen.findByRole('button', { name: 'Name channel' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
   let release: () => void = () => {};
   const sent: unknown[] = [];
   mocks.set('wall2_ytlive_set_channel', (args) => {
     sent.push((args as { text: string }).text);
     return new Promise((r) => {
-      release = () => r({ set: true, title: 'Analytic Endeavors' });
+      release = () => r({ set: true, title: 'Havens Consulting' });
     });
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Analytic Endeavors' }));
+  fireEvent.click(row('Havens Consulting'));
   await waitFor(() => expect(screen.getByText('Checking the channel')).toBeTruthy());
-  fireEvent.click(screen.getByRole('button', { name: 'Havens Consulting' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Analytic Endeavors' }));
-  expect(sent).toEqual(['@AnalyticEndeavors']);
+  expect(row('Havens Consulting').querySelector('[data-testid="channel-spinner"]')).not.toBeNull();
+  expect(row('Analytic Endeavors').querySelector('[data-testid="channel-spinner"]')).toBeNull();
+  fireEvent.click(row('Analytic Endeavors'));
+  fireEvent.click(row('Havens Consulting'));
+  expect(sent).toEqual(['@HavensConsulting']);
+  // Escape closes the menu mid-check.
+  fireEvent.keyDown(row('Havens Consulting'), { key: 'Escape' });
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(useYtLive.getState().checking).toBe(true);
+  // An outside tap closes a reopened menu mid-check.
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  expect(screen.getByRole('menu')).toBeTruthy();
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole('menu')).toBeNull();
+  // So does Change.
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(sent).toEqual(['@HavensConsulting']);
   status = live({ state: 'none', chat: false });
   await act(async () => release());
-  await waitFor(() => expect(screen.getByText('Channel: Analytic Endeavors')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('Channel: Havens Consulting')).toBeTruthy());
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(localStorage.getItem('wall2-comments-channel-handle')).toBe('@HavensConsulting');
+});
+
+it('a refused check after the menu closed is not lost: the error shows when the menu opens again', async () => {
+  status = live({ state: 'none', chat: false });
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+  let fail: () => void = () => {};
+  mocks.set('wall2_ytlive_set_channel', () => new Promise((_, rej) => {
+    fail = () => rej('not-found');
+  }));
+  fireEvent.click(row('Havens Consulting'));
+  await waitFor(() => expect(screen.getByText('Checking the channel')).toBeTruthy());
+  fireEvent.keyDown(row('Havens Consulting'), { key: 'Escape' });
+  await act(async () => fail());
+  await waitFor(() => expect(useYtLive.getState().channelError).not.toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  expect(screen.getByRole('alert').textContent).toBeTruthy();
+});
+
+it('Escape closes the menu when focus is back on Change', async () => {
+  status = live({ state: 'none', chat: false });
+  await open();
+  const change = await screen.findByRole('button', { name: 'Change' });
+  fireEvent.click(change);
+  expect(screen.getByRole('menu')).toBeTruthy();
+  change.focus();
+  fireEvent.keyDown(change, { key: 'Escape' });
+  expect(screen.queryByRole('menu')).toBeNull();
+});
+
+it('Escape closes the menu when focus is on the page body', async () => {
+  status = live({ state: 'none', chat: false });
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+  (document.activeElement as HTMLElement | null)?.blur();
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(screen.queryByRole('menu')).toBeNull();
+});
+
+it('after the first pick saves the channel, focus lands on Change', async () => {
+  channelSet = false;
+  status = live({ state: 'not-set-up', chat: false });
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Name channel' }));
+  setChannelAnswer = () => ({ set: true, title: 'Havens Consulting' });
+  status = live({ state: 'none', chat: false });
+  fireEvent.click(row('Havens Consulting'));
+  const change = await screen.findByRole('button', { name: 'Change' });
+  await waitFor(() => expect(document.activeElement).toBe(change));
+});
+
+it('closing and reopening the menu during a logo read shares that read; a missing logo is read again on a later open', async () => {
+  let reads = 0;
+  let release: () => void = () => {};
+  mocks.set('wall2_ytlive_logos', () => {
+    reads += 1;
+    if (reads === 1) {
+      return new Promise((r) => {
+        release = () => r({ '@AnalyticEndeavors': 'https://yt3.ggpht.com/ae=s80-c', '@HavensConsulting': null });
+      });
+    }
+    return { '@AnalyticEndeavors': 'https://yt3.ggpht.com/ae=s80-c', '@HavensConsulting': 'https://yt3.ggpht.com/hc=s80-c' };
+  });
+  status = live({ state: 'none', chat: false });
+  await open();
+  const change = await screen.findByRole('button', { name: 'Change' });
+  fireEvent.click(change);
+  fireEvent.click(change);
+  fireEvent.click(change);
+  expect(reads).toBe(1);
+  await act(async () => release());
+  await waitFor(() => expect(row('Analytic Endeavors').querySelector('img')).not.toBeNull());
+  expect(row('Havens Consulting').querySelector('img')).toBeNull();
+  fireEvent.click(change);
+  fireEvent.click(change);
+  await waitFor(() => expect(row('Havens Consulting').querySelector('img')).not.toBeNull());
+  expect(reads).toBe(2);
+  fireEvent.click(change);
+  fireEvent.click(change);
+  expect(reads).toBe(2);
+});
+
+it('a logo read that started before a reset never writes its logos afterwards', async () => {
+  let release: (v: Record<string, string | null>) => void = () => {};
+  mocks.set('wall2_ytlive_logos', () => new Promise((r) => (release = r)));
+  const first = useYtLive.getState().loadLogos();
+  useYtLive.getState().reset();
+  release({ '@AnalyticEndeavors': 'https://yt3.ggpht.com/old=s80-c', '@HavensConsulting': null });
+  await first;
+  expect(useYtLive.getState().logos).toEqual({});
+});
+
+it('shows the real logo when the native side sends one and falls back to initials while loading and on a load error', async () => {
+  logoAnswer = () => ({ '@AnalyticEndeavors': 'https://yt3.ggpht.com/ae=s80-c', '@HavensConsulting': null });
+  status = live({ state: 'none', chat: false });
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+  await waitFor(() => expect(row('Analytic Endeavors').querySelector('img')).not.toBeNull());
+  const img = row('Analytic Endeavors').querySelector('img') as HTMLImageElement;
+  expect(img.getAttribute('src')).toBe('https://yt3.ggpht.com/ae=s80-c');
+  expect(img.getAttribute('data-loaded')).toBe('false');
+  expect(row('Analytic Endeavors').textContent).toContain('AE');
+  fireEvent.load(img);
+  expect(img.getAttribute('data-loaded')).toBe('true');
+  expect(row('Havens Consulting').querySelector('img')).toBeNull();
+  expect(row('Havens Consulting').textContent).toContain('HC');
+  fireEvent.error(img);
+  expect(row('Analytic Endeavors').querySelector('img')).toBeNull();
+  expect(row('Analytic Endeavors').textContent).toContain('AE');
+});
+
+it('a failed logo read leaves the initials and the menu works', async () => {
+  logoAnswer = () => {
+    throw 'down';
+  };
+  status = live({ state: 'none', chat: false });
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+  expect(row('Analytic Endeavors').querySelector('img')).toBeNull();
+  expect(row('Analytic Endeavors').textContent).toContain('AE');
 });
 
 const norm = (t: string) => t.replace(/\r\n/g, '\n');

@@ -201,10 +201,10 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   with `reason` one of `not set up`, `sign in again`, `setup broken` or `failed`;
   `searchesLeft` is the search budget of the day (about 100, see "The library"), a number only while
   signed in and empty otherwise.
-- **Live state and chat (native only).** Five Rust commands provide plumbing that no page uses yet:
+- **Live state and chat (native only).** The channel picker on the On Air Comments card is a small menu anchored above Change (above Name channel before a channel is named): one row per channel with its logo (the initials tile shows while it loads or if it fails), name and handle, a check on the current one. A row tap runs the channel check and the row spins while it asks; the error line sits at the menu foot. Escape or a tap outside closes it, arrow keys move between rows, and the card behind stays visible. Six Rust commands (the Comments card on On Air uses them):
   `wall2_ytlive_channel` reads whether a channel is set and its public title;
   `wall2_ytlive_set_channel(text)` resolves a checked handle, channel id or channel link;
-  `wall2_ytlive_forget_channel` removes it; `wall2_ytlive_status(fresh?)` answers live, scheduled or
+  `wall2_ytlive_forget_channel` removes it; `wall2_ytlive_logos` (no arguments) answers the logo URL of each of the two fixed show channels (`@AnalyticEndeavors`, `@HavensConsulting`) or null, from one `channels.list` snippet read each with the existing sign-in, kept in memory for a day (ten minutes after a failed read) and passed on only when it is https on `yt3.ggpht.com`, `yt4.ggpht.com`, `lh3.googleusercontent.com` or `yt3.googleusercontent.com` (the Content-Security-Policy `img-src` names exactly those four); `wall2_ytlive_status(fresh?)` answers live, scheduled or
   neither with start time, viewer count, freshness and remaining budgets; and `wall2_ytlive_chat`
   answers up to 30 checked messages. The resolved id and public title are the only values written to
   `onair-channel.json` in the app config folder. Status reads have a 60 second floor (15 seconds for

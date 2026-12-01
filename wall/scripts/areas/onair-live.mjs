@@ -1,5 +1,5 @@
 // The Live page of the new On Air frame: the show timer, the YouTube chips, the run of show line,
-// the comments card with the channel field in it, the notes, the studio keys and the lights. Gallery states, fit variants, the
+// the comments card with the channel menu in it, the notes, the studio keys and the lights. Gallery states, fit variants, the
 // `onairLive` measurement and its deliberate breaks live here. Every name and comment in the mocks is invented.
 
 const at = encodeURIComponent('2026-11-11T10:24:00-08:00');
@@ -11,8 +11,8 @@ const variant = (name, knobs, extra = {}) => ({ name: 'On Air live, ' + name, q:
 const isNamed = (n) => (v) => v.name === 'On Air live, ' + n;
 
 const OPEN = '.oa2-cq .oa-btn';
-const SAVE = '.oa2-chf-row .oa-btn.cy';
-const FIELD = '.oa2-chf-in';
+const CHANGE = '.oa2-chl .oa-btn';
+const ROW = '.oa2-chm-row';
 
 // Runs in the page: nothing here may refer to anything outside this function.
 function measureOnAirLive() {
@@ -195,6 +195,22 @@ function measureOnAirLive() {
     const foot = root.querySelector('.oa2-cfoot');
     if (foot && list.getBoundingClientRect().bottom > foot.getBoundingClientRect().top + 0.5) fails.push('on air live: the comments list reaches into its foot');
   }
+  // The channel menu lies inside the comments card, its rows stay on one line, and it leaves the card's line and button readable.
+  const menu = root.querySelector('.oa2-chm');
+  if (menu && cEl) {
+    const mb = menu.getBoundingClientRect();
+    const cb = cEl.getBoundingClientRect();
+    if (mb.left < cb.left - 0.5 || mb.right > cb.right + 0.5 || mb.top < cb.top - 0.5 || mb.bottom > cb.bottom + 0.5) fails.push('on air live: the channel menu is clipped by its card (menu x ' + r1(mb.left) + ' to ' + r1(mb.right) + ', y ' + r1(mb.top) + ' to ' + r1(mb.bottom) + ')');
+    for (const t of menu.querySelectorAll('.oa2-chm-n, .oa2-chm-h')) {
+      const tb = t.getBoundingClientRect();
+      if (tb.height > parseFloat(getComputedStyle(t).lineHeight || '0') * 1.5 + 1) fails.push('on air live: a channel menu row wraps');
+    }
+    const line = cEl.querySelector('.oa2-cq-t');
+    if (line) {
+      const lb = line.getBoundingClientRect();
+      if (lb.width > 0 && mb.left < lb.right && mb.right > lb.left && mb.top < lb.bottom && mb.bottom > lb.top) fails.push('on air live: the channel menu covers the line above its button');
+    }
+  }
   // Notes: 27 px, in a card 436 wide.
   const note = root.querySelector('.oa2-livenotes .oa-note');
   if (note && Math.abs(parseFloat(getComputedStyle(note).fontSize) - 27) > 0.6) fails.push('on air live: the notes are ' + getComputedStyle(note).fontSize + ' (27 px)');
@@ -244,11 +260,10 @@ export default {
       state('no channel', 'yt=notsetup', ['Name your YouTube channel to show its comments here.', 'Name channel', '!Channel:']),
       state('signed out', 'yt=signedout', ['Sign in to YouTube to show comments here.', 'Sign in']),
       state('refused', 'yt=refused', ['YouTube would not let the wall read this chat.', 'Check again']),
-      state('channel field, empty', 'yt=notsetup', ['Save', 'Cancel', '!Name channel'], OPEN),
-      state('channel field, checking', 'yt=notsetup&ytcheck=1', ['Checking the channel'], `${OPEN} >> type:${FIELD}=@sample-studio >> ${SAVE}`),
-      state('channel field, unknown name', 'yt=notsetup', ['YouTube has no channel with that handle'], `${OPEN} >> type:${FIELD}=@nobody-here >> ${SAVE}`),
-      state('channel field, not a handle', 'yt=notsetup', ['That is not a handle or a channel link'], `${OPEN} >> type:${FIELD}=hello >> ${SAVE}`),
-      state('channel named', 'yt=notsetup', ['Channel: Sample Studio', 'Change', 'Forget', '!Save'], `${OPEN} >> type:${FIELD}=@sample-studio >> ${SAVE}`),
+      state('channel menu, first time', 'yt=notsetup', ['Analytic Endeavors', '@AnalyticEndeavors', 'Havens Consulting', '@HavensConsulting', 'Name your YouTube channel to show its comments here.'], OPEN),
+      state('channel menu, checking', 'yt=notsetup&ytcheck=1', ['Checking the channel'], `${OPEN} >> ${ROW}:nth-child(2)`),
+      state('channel menu, unknown name', 'yt=notsetup&ytnotfound=1', ['YouTube has no channel with that handle'], `${OPEN} >> ${ROW}:nth-child(1)`),
+      state('channel menu, over the quiet card', 'yt=none', ['Analytic Endeavors', 'Havens Consulting', 'No YouTube broadcast found. Comments show here when one goes live.', 'Channel: Sample Studio'], CHANGE),
     ],
   },
   fit: {
@@ -277,7 +292,8 @@ export default {
       variant('studio keys, no window', 'yt=none&swin=none'),
       variant('studio keys, several windows', 'yt=none&swin=several'),
       variant('studio window minimized', 'yt=none&swin=minimized'),
-      variant('channel field open', 'yt=notsetup', { click: OPEN }),
+      variant('channel menu open, first time', 'yt=notsetup', { click: OPEN }),
+      variant('channel menu open, over the quiet card', 'yt=none', { click: CHANGE }),
     ],
     measurements: { onairLive: measureOnAirLive },
     rules: {
@@ -289,6 +305,7 @@ export default {
       },
     },
     breaks: {
+      'onair-chm-clipped': { css: '.oa2-chm { right: auto !important; left: 200px !important; }', expect: /^ *FAIL on air live: the channel menu is clipped by its card/m, appliesTo: isNamed('channel menu open, first time') },
       'onair-cm-cut': { css: '.oa2-cm-t { overflow: hidden !important; height: 20px !important; }', expect: /^ *FAIL on air live: a comment row text is cut/m, appliesTo: isNamed('busy chat') },
       'onair-cm-nofade': { css: ".oa2-cms[data-above] { mask-image: none !important; -webkit-mask-image: none !important; }", expect: /^ *FAIL on air live: a comment row is cut at the top of the list without a fade/m, appliesTo: isNamed('newest comment taller than the list') },
       'onair-cm-noscroll': { css: '.oa2-cms { overflow-y: clip !important; }', expect: /^ *FAIL on air live: the newest comment is not at the bottom of the list/m, appliesTo: isNamed('newest comment taller than the list') },
