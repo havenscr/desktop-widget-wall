@@ -600,7 +600,7 @@ pub async fn wall2_arrange_undo(window: tauri::WebviewWindow) -> Result<u32, Str
 // Section: Windows
 
 #[cfg(windows)]
-pub(crate) use win::{move_outer, primary_work_area};
+pub(crate) use win::{move_outer, primary_work_area, visible_frame, work_areas};
 
 #[cfg(windows)]
 mod win {
@@ -740,6 +740,23 @@ mod win {
             let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
             GetMonitorInfoW(m, &mut info).as_bool().then(|| to_rect(info.rcWork))
         }
+    }
+
+    /// The work area of every monitor.
+    pub(crate) fn work_areas() -> Vec<Rect> {
+        monitors().into_iter().map(|m| m.work).collect()
+    }
+
+    /// A window's visible frame (DWM bounds), None when it is gone, minimised or maximised, so a
+    /// full-screen frame is never copied.
+    pub(crate) fn visible_frame(h: isize) -> Option<Rect> {
+        let hw = sys::hwnd(h);
+        unsafe {
+            if !IsWindow(hw).as_bool() || IsIconic(hw).as_bool() || IsZoomed(hw).as_bool() {
+                return None;
+            }
+        }
+        frame_of(h).map(|(_, frame)| frame)
     }
 
     /// Move one window so its visible edges land on `target` (a maximised window is restored first).
