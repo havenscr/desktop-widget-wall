@@ -84,6 +84,7 @@ mod wall2_spotify_log;
 mod wall2_spotify_page;
 mod wall2_youtube;
 mod wall2_youtube_log;
+mod wall2_outlook_log;
 mod wall2_youtube_played;
 mod wall2_omni;
 mod wall2_power;
@@ -4510,6 +4511,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window(WALL2_LABEL) {
                 wall2_window::start_log(app.path().app_log_dir().ok());
                 wall2_meet::start_log(app.path().app_log_dir().ok());
+                wall2_outlook_log::start_log(app.path().app_log_dir().ok());
                 wall2_spotify::start_log(app.path().app_log_dir().ok());
                 wall2_youtube::start_log(app.path().app_log_dir().ok());
                 wall2_signals::start(app.handle().clone(), app.path().app_log_dir().ok());
