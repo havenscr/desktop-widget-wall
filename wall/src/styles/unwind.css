@@ -787,9 +787,13 @@
   font-size: 19px;
 }
 /* Resume: the remembered title is the heading (shown in full); the buttons say only what they do, on one line each, and
-   the row wraps rather than cut one. The plain Play beside it is the quieter one. */
-.w-idle:has(.w-resume) {
-  flex-wrap: wrap;
+   the first saved title sits beside them in its own line. The plain Play beside it is the quieter one. */
+.w-first {
+  max-width: 100%;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--dim);
+  overflow-wrap: anywhere;
 }
 .w-resume,
 .w-idle .w-start-2 {

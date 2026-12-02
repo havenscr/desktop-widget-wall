@@ -548,8 +548,9 @@ export function WatchPanel() {
           )}
           <div className="w-sub">
             {stopped ? `${stopped} ` : ''}
-            {canResume && plain ? `First saved: ${plain.label}` : first ? 'Pick something from your list, or paste another link there.' : 'Paste a YouTube or Twitch link into the list on the right to save it here.'}
+            {canResume ? '' : first ? 'Pick something from your list, or paste another link there.' : 'Paste a YouTube or Twitch link into the list on the right to save it here.'}
           </div>
+          {canResume && plain ? <div className="w-first">First saved: {plain.label}</div> : null}
           <div className="w-ctl w-idle">
             {canResume ? (
               <button
