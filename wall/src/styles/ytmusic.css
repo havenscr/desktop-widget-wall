@@ -107,6 +107,13 @@
 .yt-lib[data-tall='true'] .yt-grid {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
+/* The tile fills its grid cell, so the count line (margin-top: auto) sits at the foot of every tile in a row. */
+.yt-grid .sp-tilebox {
+  display: flex;
+}
+.yt-grid .sp-tile {
+  flex: 1;
+}
 .yt-tile .yt-cover {
   aspect-ratio: 16 / 9;
 }
@@ -114,8 +121,20 @@
   margin-top: 6px;
   font-size: 18px;
   line-height: 22px;
+  /* A title never ends in dots: it wraps. The box is at least two lines tall; a title that needs more takes the room
+     it needs, and the count line below sits at the tile's foot, so every count in a row stays level. */
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  text-overflow: clip;
+}
+/* A longer title steps down to 16 px on the same 22 px lines, so it usually still fits two lines. */
+.yt-tile .sp-tname2.long {
+  font-size: 16px;
 }
 .yt-tile .yt-count {
+  margin-top: auto;
   font-size: 16px;
   line-height: 20px;
   color: var(--dim);

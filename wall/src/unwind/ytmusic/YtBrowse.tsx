@@ -16,7 +16,7 @@ import { useYoutubeStatus } from './status';
 import { YtSongs } from './YtSongs';
 import { YtSortButton } from './YtSort';
 import { closePlaylist, libraryMounted, libraryVisible, loadList, loadPlaylistHits, openPlaylist, pickChip, pickSort, retryList, runSearch, searchesBack, setTab, startReads, wordsKey, useYtLibrary, type Loaded, type YtChip, type YtTab } from './store';
-import { RowSkeletons, TileSkeletons, YtEmpty, YtRows, YtState, YtThumb, gridKey } from './YtParts';
+import { RowSkeletons, TileSkeletons, YtEmpty, YtRows, YtState, YtThumb, gridKey, LONG_TITLE } from './YtParts';
 
 const PLACES: readonly Place<YtTab>[] = [
   { id: 'foryou', label: 'For you', icon: <IconSparkles size={18} stroke={1.8} aria-hidden="true" /> },
@@ -64,7 +64,7 @@ function PlaylistTile({ p }: { p: YtPlaylist }) {
         onClick={() => openPlaylist(p)}
       >
         <YtThumb src={p.thumb} className="sp-tilecover yt-cover" />
-        <span className="sp-tname2">{p.title}</span>
+        <span className={`sp-tname2${p.title.length > LONG_TITLE ? ' long' : ''}`}>{p.title}</span>
         <span className="sp-tline yt-count">{videosLine(p.count)}</span>
       </button>
     </div>

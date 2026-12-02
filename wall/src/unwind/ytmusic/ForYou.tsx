@@ -6,7 +6,7 @@ import { fetchMood, openDefaultMood, loadAllForYou, loadForYou, moodBudgetLine, 
 import { useVisible } from '../../ui/useVisible';
 import { lengthText } from './model';
 import { playFrom } from './queue';
-import { TileSkeletons, YtEmpty, YtState, YtThumb, gridKey } from './YtParts';
+import { TileSkeletons, YtEmpty, YtState, YtThumb, gridKey, LONG_TITLE } from './YtParts';
 
 /** The eight mood words (vote 2A). A click shows that mood's music: a YouTube search, kept 7 days, 10 searches a week. */
 export const MOODS = ['Focus', 'Energize', 'Relax', 'Sleep', 'Chill', 'Workout', 'Party', 'Romance'] as const;
@@ -27,7 +27,7 @@ function PlayedTile({ v, line, onPlay }: { v: YtVideo; line: string; onPlay: () 
     <div className="sp-tilebox">
       <button type="button" className="sp-tile yt-tile" onKeyDown={gridKey} {...card} onClick={onPlay}>
         <YtThumb src={v.thumb} className="sp-tilecover yt-cover" />
-        <span className="sp-tname2">{v.title}</span>
+        <span className={`sp-tname2${v.title.length > LONG_TITLE ? ' long' : ''}`}>{v.title}</span>
         <span className="sp-tline yt-count">{line}</span>
       </button>
     </div>

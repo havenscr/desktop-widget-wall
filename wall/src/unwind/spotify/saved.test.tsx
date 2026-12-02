@@ -597,7 +597,7 @@ describe('fix round 1: the rest', () => {
     render(<SpotifyCard />);
     await flush();
     await openList(SAVED);
-    await act(async () => (document.querySelector('.sp-back') as HTMLButtonElement).click());
+    await act(async () => (document.querySelector('.sp-top button[aria-label="Close playlist"]') as HTMLButtonElement).click());
     await flush();
     await openList(OWNED);
     await act(async () => release[id(OWNED)]({ items: [{ ...track(7), name: 'Newer Page Song' }], listed: 1 }));

@@ -168,6 +168,26 @@ it('pages a long playlist as it scrolls, inside the card', async () => {
   expect(document.querySelectorAll('.sp-track')).toHaveLength(100);
 });
 
+it('a playlist opened in the resting card puts Back in the header row, with focus on it, and none in the content', async () => {
+  signedIn();
+  mocks.set('wall2_spotify_playlists', () => [item(1)]);
+  render(<SpotifyCard />);
+  await flush();
+  const tile = document.querySelector('.sp-tile') as HTMLButtonElement;
+  await act(async () => tile.click());
+  await flush();
+  const top = document.querySelector('.sp-top') as HTMLElement;
+  const back = top.querySelector('button[aria-label="Close playlist"]') as HTMLButtonElement;
+  expect(back).toBeTruthy();
+  expect(top.querySelectorAll('[role="radio"]')).toHaveLength(2);
+  expect(document.querySelector('.sp-songs .sp-back')).toBeNull();
+  expect(document.activeElement).toBe(back);
+  await act(async () => back.click());
+  await flush();
+  expect(document.querySelector('.sp-songs')).toBeNull();
+  expect(document.querySelector('.sp-tile')).toBeTruthy();
+});
+
 it('a followed playlist keeps Play when Spotify refuses its song list', async () => {
   usePublicPage.setState({ on: false }); // the saved-playlist tests cover the public page
   signedIn(); mocks.set('wall2_spotify_playlists',()=>[item(1)]); mocks.set('wall2_spotify_tracks',()=>{throw new Error('not yours')}); mocks.set('wall2_spotify_play',()=> 'played');
@@ -600,7 +620,7 @@ it('while new words load, the old chips and counts are gone and the searching li
   expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
 });
 
-it('the search field stays mounted, with its words, when a result is opened', async () => {
+it('a result opened at rest leaves Back alone in the header, and Back brings the search field back with its words', async () => {
   signedIn();
   mocks.set('wall2_spotify_playlists', () => []);
   mocks.set('wall2_spotify_search', () => ({ tracks: [], albums: [], playlists: [item(8, 'playlist', 'Found List')] }));
@@ -613,8 +633,11 @@ it('the search field stays mounted, with its words, when a result is opened', as
   await act(async () => (document.querySelector('.sp-tile .sp-open, .sp-tile') as HTMLElement).click());
   await flush();
   expect(document.querySelector('.mu-chip')).toBeNull();
-  expect((await searchField())).toBe(box);
-  expect(box.value).toBe('found');
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(document.querySelector('.sp-top button[aria-label="Close playlist"]')?.querySelector('svg')).toBeTruthy();
+  await act(async () => (document.querySelector('.sp-top button[aria-label="Close playlist"]') as HTMLButtonElement).click());
+  await flush();
+  expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('found');
 });
 
 it('a failed search keeps the last good results under a note, offers Retry, and the same words can be asked again', async () => {

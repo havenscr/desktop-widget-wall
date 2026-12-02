@@ -29,6 +29,20 @@ function measureTallMusic() {
   // No text under 16 px (the small "not set up" tag of today's switch aside).
   const small = [...cardEl.querySelectorAll('*')].filter((e) => !e.closest('.sp-off') && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99);
   for (const e of small.slice(0, 3)) fails.push('listen: text under 16 px in ' + name(e) + ' "' + (e.textContent || '').trim().slice(0, 24) + '" (' + getComputedStyle(e).fontSize + ')');
+  // A YouTube Music tile title is never cut: no ellipsis, no clipped width or height.
+  for (const e of [...cardEl.querySelectorAll('.yt-tile .sp-tname2')].slice(0, 40)) {
+    const cs = getComputedStyle(e);
+    if (cs.textOverflow === 'ellipsis' || e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1) fails.push('listen: YouTube tile title is cut "' + (e.textContent || '').trim().slice(0, 24) + '" (' + e.scrollWidth + ' of ' + e.clientWidth + ' wide)');
+  }
+  // Tiles in one row stay level: every count line in a row starts at the same height.
+  const ytRows = new Map();
+  for (const t of cardEl.querySelectorAll('.yt-tile')) {
+    const c = t.querySelector('.yt-count');
+    if (!c) continue;
+    const k = Math.round(t.getBoundingClientRect().top);
+    (ytRows.get(k) ?? ytRows.set(k, []).get(k)).push(c.getBoundingClientRect().top);
+  }
+  for (const [, tops] of ytRows) if (Math.max(...tops) - Math.min(...tops) > 1) { fails.push('listen: YouTube tile count lines in one row are not level (' + Math.round(Math.max(...tops) - Math.min(...tops)) + ' px apart)'); break; }
   if (tall) {
     // The tall view: the right third, 833 by 624 at wall 1707, 24, ending above the bottom row (the Hide screen control and the office lights slot).
     const near = (a, b) => Math.abs(a - b) <= 1.5;
@@ -287,6 +301,7 @@ export default {
       ['Spotify, search open', '&audio=demo&spotify=picture&media=none&spotifyplay=none', 'grow >> .sp-sbtn', ],
     ].map(([n, extra, click]) => ({ name: ONEBAR + n, q: fitQuery(extra), checks: ['.sp-card'], click })),
     { name: ONEBAR + 'YouTube Music, a playlist opened at rest', q: fitQuery('&audio=demo&youtube=in&ytlib=full&ytplayed=12&media=none&watch=mock&wtab=listen'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> .mu-places button:nth-child(2) >> .yt-tile', listen: true },
+    { name: ONEBAR + 'Spotify, a playlist opened at rest', q: fitQuery('&audio=demo&spotify=picture&media=none'), checks: ['.sp-card'], click: '.sp-tile', listen: true },
     { name: ONEBAR + 'YouTube Music, resting card, For you', q: fitQuery('&audio=demo&youtube=in&ytlib=full&ytplayed=12'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> .mu-places button:nth-child(1)', listen: true },
     { name: TALL_OPEN, q: fitQuery('&audio=demo'), checks: ['.sp-card'], click: 'grow' },
     tallVariant('heavy library', '&spotify=heavy', 'grow'),
@@ -384,6 +399,9 @@ export default {
       'bar-mood': { css: '.yt-moodhead .yt-chip { padding: 0 40px !important; flex: none !important; } .yt-moodhead .yt-chips { flex-wrap: nowrap !important; overflow: visible !important; }', expect: /^ *FAIL listen one bar: mood open: (the chips end at|See all ends at) /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, a mood open, idle player' },
       'bar-thin-text': { css: '.sp-player.thin .sp-pl-idle { width: 900px !important; }', expect: /^ *FAIL listen one bar: thin player: the idle texts /m, appliesTo: (v) => v.name === ONEBAR + 'Spotify, browsing, idle player' },
       'bar-inside': { css: '.sp-top .sp-sbtn { display: none !important; }', expect: /^ *FAIL listen one bar: playlist at rest: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, a playlist opened at rest' },
+      'bar-inside-sp': { css: '.sp-top .sp-sbtn { display: none !important; }', expect: /^ *FAIL listen one bar: playlist at rest: /m, appliesTo: (v) => v.name === ONEBAR + 'Spotify, a playlist opened at rest' },
+      'yt-row-level': { css: '.yt-tile .yt-count { margin-top: 0 !important; } .sp-tilebox:first-child .yt-tile .sp-tname2 { min-height: 80px !important; }', expect: /^ *FAIL listen: YouTube tile count lines in one row are not level/m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, resting card, For you' },
+      'yt-title-cut': { css: '.yt-tile .sp-tname2 { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL listen: YouTube tile title is cut/m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, resting card, For you' },
       'bar-search': { css: '.sp-top .sp-search { display: none !important; }', expect: /^ *FAIL listen one bar: search: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, search open' || v.name === ONEBAR + 'Spotify, search open' },
       'tall-box': { css: '.sp-card.tall { left: 1523px !important; }', expect: /^ *FAIL listen tall: the card is at x /m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-foot': { css: '.sp-card.tall { height: 700px !important; }', expect: /^ *FAIL listen tall: the card ends at y \d+, into the bottom row/m, appliesTo: (v) => v.name === TALL_OPEN },
