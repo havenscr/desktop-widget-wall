@@ -235,31 +235,7 @@ it('focus stays in the bar while posted, then lands on a Reply button that is vi
   expect(done.querySelector('[role="status"]')).toBeTruthy();
 });
 
-it('does not pull focus back to Reply when the user clicked empty space while posted', async () => {
-  render(
-    <div>
-      <button data-reply-id="m1">Reply</button>
-      <ReplyBar />
-    </div>,
-  );
-  act(() => useYtPost.getState().open({ id: 'm1', name: 'Rowan' }));
-  await act(() => vi.advanceTimersByTimeAsync(0));
-  fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
-  await act(async () => {
-    fireEvent.change(screen.getByLabelText('Reply to Rowan'), { target: { value: '@Rowan hi' } });
-    fireEvent.click(screen.getByText('Send'));
-  });
-  answer = 'posted';
-  await act(() => vi.advanceTimersByTimeAsync(500));
-  const done = document.querySelector('.oa2-rb-done') as HTMLElement;
-  expect(document.activeElement).toBe(done);
-  act(() => done.blur());
-  expect(document.activeElement).toBe(document.body);
-  await act(() => vi.advanceTimersByTimeAsync(3100));
-  expect(document.activeElement).toBe(document.body);
-});
-
-it('does not steal focus when the user moved outside the card', async () => {
+it('does not pull focus back to Reply when the user pressed outside the bar while posted', async () => {
   render(
     <div>
       <button data-reply-id="m1">Reply</button>
@@ -276,10 +252,95 @@ it('does not steal focus when the user moved outside the card', async () => {
   });
   answer = 'posted';
   await act(() => vi.advanceTimersByTimeAsync(500));
+  const done = document.querySelector('.oa2-rb-done') as HTMLElement;
+  expect(document.activeElement).toBe(done);
+  act(() => {
+    fireEvent.pointerDown(document.body);
+    done.blur();
+  });
+  expect(document.activeElement).toBe(document.body);
+  await act(() => vi.advanceTimersByTimeAsync(3100));
+  expect(document.activeElement).toBe(document.body);
+});
+
+it('does not steal focus when focus moved outside the bar', async () => {
+  render(
+    <div>
+      <button data-reply-id="m1">Reply</button>
+      <input aria-label="elsewhere" />
+      <ReplyBar />
+    </div>,
+  );
+  act(() => useYtPost.getState().open({ id: 'm1', name: 'Rowan' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Reply to Rowan'), { target: { value: '@Rowan hi' } });
+    fireEvent.click(screen.getByText('Send'));
+  });
+  answer = 'posted';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  const done = document.querySelector('.oa2-rb-done') as HTMLElement;
+  expect(document.activeElement).toBe(done);
   const other = screen.getByLabelText('elsewhere');
   other.focus();
   await act(() => vi.advanceTimersByTimeAsync(3100));
-  expect(document.activeElement).toBe(other);
+  expect(document.activeElement).toBe(screen.getByLabelText('elsewhere'));
+});
+
+it('a blur from the focused node being removed does not clear ownership', async () => {
+  render(
+    <div>
+      <button data-reply-id="m1">Reply</button>
+      <input aria-label="elsewhere" />
+      <ReplyBar />
+    </div>,
+  );
+  act(() => useYtPost.getState().open({ id: 'm1', name: 'Rowan' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Reply to Rowan'), { target: { value: '@Rowan hi' } });
+    fireEvent.click(screen.getByText('Send'));
+  });
+  answer = 'posted';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  const done = document.querySelector('.oa2-rb-done') as HTMLElement;
+  expect(document.activeElement).toBe(done);
+  // Chromium blurs a focused node that unmounts; the bar must not read that as the user moving away.
+  act(() => {
+    done.blur();
+  });
+  expect(document.activeElement).toBe(document.body);
+  await act(() => vi.advanceTimersByTimeAsync(3100));
+  expect(document.activeElement).toBe(document.querySelector('[data-reply-id="m1"]'));
+});
+
+it('focus lands on Reply when a parent unmounts the bar on close', async () => {
+  function Card() {
+    const open = useYtPost((x) => x.target !== null);
+    return (
+      <div>
+        <button data-reply-id="m1" style={{ display: open ? 'none' : 'inline-flex' }}>
+          Reply
+        </button>
+        {open ? <ReplyBar /> : null}
+      </div>
+    );
+  }
+  render(<Card />);
+  act(() => useYtPost.getState().open({ id: 'm1', name: 'Rowan' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Reply to Rowan'), { target: { value: '@Rowan hi' } });
+    fireEvent.click(screen.getByText('Send'));
+  });
+  answer = 'posted';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(document.activeElement).toBe(document.querySelector('.oa2-rb-done'));
+  await act(() => vi.advanceTimersByTimeAsync(3100));
+  expect(document.activeElement).toBe(document.querySelector('[data-reply-id="m1"]'));
 });
 
 it('account chips are a roving radio group: one tab stop, arrows move and select, skipping signed-out', async () => {
