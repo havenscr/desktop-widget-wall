@@ -135,7 +135,7 @@ it('a play click in the same tick as a stop ends stopped', async () => {
   await act(async () => useWatchStore.getState().stop());
   expect(frame()).toBeNull();
   await act(async () => {
-    screen.getByRole('button', { name: /Play Night drive mix/ }).click();
+    screen.getByRole('button', { name: /^(Play Night drive mix|Play first saved|Play again|Resume)/ }).click();
     handlers.get('display-state')?.({ payload: { visible: false } });
   });
   expect(frame()).toBeNull();

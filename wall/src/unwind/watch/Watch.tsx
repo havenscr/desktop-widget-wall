@@ -36,6 +36,8 @@ import { next as ownNext, NO_PLAY_LINE, playAgain as ownPlayAgain, previous as o
 import { clock, countText } from './ownShared';
 import { useWatchSearch } from './searchStore';
 import { useWorkLayerStore } from '../work/layerStore';
+import { canPlayLastOwn, playLastOwn } from '../lastOwn';
+import { useLastPlayed } from '../lastPlayed';
 
 export { clock };
 
@@ -469,6 +471,7 @@ export function WatchPanel() {
   const sheetOpen = useWatchStore((s) => s.sheet);
   const peek = useWatchStore((s) => s.peek);
   const inCall = useSignalStore((s) => s.call !== null);
+  const lastOwn = useLastPlayed((s) => s.own);
   const st = useWatchStore.getState();
   // sky layers: the moon keeps clear of the left block, playing or not.
   const [nowEl, setNowEl] = useState<HTMLDivElement | null>(null);
@@ -524,27 +527,53 @@ export function WatchPanel() {
   }
   if (!playing) {
     const first = saved[0];
+    // What was on before a restart or a stop: offered first, from where it got to (a search result or a pin is not in the list).
+    const canResume = !!lastOwn && lastOwn.from === 'watch' && canPlayLastOwn(lastOwn, saved);
+    const at = canResume && lastOwn.at && lastOwn.at > 5 ? lastOwn.at : 0;
+    const sameAsFirst = !!first && canResume && first.kind === lastOwn.kind && first.id === lastOwn.id;
     const kind = first?.kind ?? 'video';
+    const again = canResume && (lastOwn.kind === 'playlist' || !lastOwn.at);
+    const resumeText = again ? 'Play again' : at ? `Resume from ${clock(at)}` : 'Resume';
+    const plain = first && !sameAsFirst ? first : null;
     return (
       <div className="w-panel" role="tabpanel" id={WATCH_PANEL_ID} aria-labelledby={WATCH_TAB_ID} data-state="idle">
         <div className="w-now" ref={setNowEl} data-ctl="shown">
           <span className="u-k">Watch</span>
-          <div className="w-title w-none">Nothing on</div>
+          {canResume ? (
+            <FitTitle top={48} boxH={106} lh={1.1} className="w-title w-rs-title" {...tip(lastOwn.label)}>
+              {lastOwn.label}
+            </FitTitle>
+          ) : (
+            <div className="w-title w-none">Nothing on</div>
+          )}
           <div className="w-sub">
             {stopped ? `${stopped} ` : ''}
-            {first ? 'Pick something from your list, or paste another link there.' : 'Paste a YouTube or Twitch link into the list on the right to save it here.'}
+            {canResume ? '' : first ? 'Pick something from your list, or paste another link there.' : 'Paste a YouTube or Twitch link into the list on the right to save it here.'}
           </div>
+          {canResume && plain ? <div className="w-first">First saved: {plain.label}</div> : null}
           <div className="w-ctl w-idle">
-            {first ? (
+            {canResume ? (
               <button
                 type="button"
-                className="u-again w-start"
+                className="u-again w-start w-resume"
                 disabled={inCall}
-                title={inCall ? 'Video waits until the call ends' : `Play ${first.label}`}
-                onClick={() => st.play(first)}
+                title={inCall ? 'Video waits until the call ends' : `${resumeText}: ${lastOwn.label}`}
+                onClick={() => playLastOwn(lastOwn, { resume: true })}
               >
                 <IconPlayerPlayFilled size={24} aria-hidden="true" />
-                <span className="u-ell">Play {first.label}</span>
+                {resumeText}
+              </button>
+            ) : null}
+            {plain ? (
+              <button
+                type="button"
+                className={canResume ? 'u-again w-start w-start-2' : 'u-again w-start'}
+                disabled={inCall}
+                title={inCall ? 'Video waits until the call ends' : `Play ${plain.label}`}
+                onClick={() => st.play(plain)}
+              >
+                <IconPlayerPlayFilled size={24} aria-hidden="true" />
+                {canResume ? 'Play first saved' : <span className="u-ell">Play {plain.label}</span>}
               </button>
             ) : null}
             <WatchGear />

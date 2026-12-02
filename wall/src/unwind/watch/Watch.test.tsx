@@ -5,6 +5,7 @@ import { resetNowPlaying } from '../../music/store';
 import { UnwindView } from './testView';
 import { useSignalStore } from '../../signals/store';
 import { usePlaceStore } from '../../state/places';
+import { loadLastOwn } from '../lastOwn';
 import { resetLastPlayed } from '../lastPlayed';
 import { LINK_ERRORS } from './links';
 import { LOOKS_KEY, parseLooks } from './looks';
@@ -323,4 +324,63 @@ it('sets the look in the settings sheet, one for everything or one per kind, and
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   });
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('Nothing on offers Resume for the remembered item, with the first saved item as the plain Play', async () => {
+  seed();
+  resetLastPlayed(null, { kind: 'video', id: 'Zyxwvutsrqp', label: 'Harbor walk', from: 'watch', at: 754 });
+  useWatchStore.getState().setTab('watch');
+  render(<UnwindView />);
+  await flush();
+  expect(screen.queryByText('Nothing on')).toBeNull();
+  expect(screen.getByText('Harbor walk', { selector: '.w-title' })).toBeTruthy();
+  expect(screen.getByText('First saved: Night drive mix')).toBeTruthy();
+  const resume = screen.getByRole('button', { name: 'Resume from 12:34' });
+  expect(resume.className).toContain('w-resume');
+  expect(screen.getByRole('button', { name: 'Play first saved' })).toBeTruthy();
+  await act(async () => resume.click());
+  const st = useWatchStore.getState();
+  expect(st.playing?.id).toBe('Zyxwvutsrqp');
+  expect(st.startAt).toBe(754);
+});
+
+it('Resume is the only button when the remembered item is the first saved one, and says nothing of a time under 5 seconds', async () => {
+  seed();
+  resetLastPlayed(null, { kind: 'video', id: V, label: 'Night drive mix', from: 'watch', at: 3 });
+  useWatchStore.getState().setTab('watch');
+  render(<UnwindView />);
+  await flush();
+  const resume = screen.getByRole('button', { name: 'Resume' });
+  expect(resume.textContent).not.toContain('from');
+  expect(screen.queryByRole('button', { name: 'Play first saved' })).toBeNull();
+  expect(screen.getByText('Night drive mix', { selector: '.w-title' })).toBeTruthy();
+});
+
+it('a playlist, or a video at 0, says Play again', async () => {
+  seed();
+  resetLastPlayed(null, { kind: 'video', id: V, label: 'Night drive mix', from: 'watch' });
+  useWatchStore.getState().setTab('watch');
+  render(<UnwindView />);
+  await flush();
+  expect(screen.getByRole('button', { name: 'Play again' }).className).toContain('w-resume');
+});
+
+it('an item the player refused is not offered in the idle Watch view, also after a restart', async () => {
+  seed();
+  resetLastPlayed(null, { kind: 'video', id: 'Zyxwvutsrqp', label: 'Harbor walk', from: 'watch', at: 754 });
+  useWatchStore.getState().playPinned({ kind: 'video', id: 'Zyxwvutsrqp' }, 'Harbor walk', 754);
+  useWatchStore.getState().setReport({ error: 100 });
+  useWatchStore.getState().stop();
+  useWatchStore.getState().setTab('watch');
+  const { unmount } = render(<UnwindView />);
+  await flush();
+  expect(screen.queryByRole('button', { name: /Resume/ })).toBeNull();
+  expect(screen.getByText('Nothing on')).toBeTruthy();
+  unmount();
+  // A restart: the record is read back from storage.
+  resetLastPlayed(null, loadLastOwn());
+  render(<UnwindView />);
+  await flush();
+  expect(screen.queryByRole('button', { name: /Resume/ })).toBeNull();
+  expect(screen.getByText('Nothing on')).toBeTruthy();
 });

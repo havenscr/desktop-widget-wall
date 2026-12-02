@@ -139,7 +139,7 @@ export function Player() {
   // label. When the record's title is another one (a sound the web view made, or an item that began just before a close),
   // the card shows the saved item's label instead; with no playable saved item it shows the record and no Play.
   const ownKey = own ? `${own.kind}:${own.id}` : null;
-  const ownKnown = fromWall && canPlayLastOwn(own, savedItems) && refused !== ownKey;
+  const ownKnown = fromWall && canPlayLastOwn(own, savedItems) && refused !== ownKey && lastPlayed.bad !== ownKey;
   const idle =
     ownKnown && own && idleSeen && watchTitle(idleSeen.title) !== ownLabel
       ? { title: own.label, artist: '', source: idleSeen.source, art: null }
@@ -151,7 +151,7 @@ export function Player() {
     ? iconWatch || idleOwnVideo || (!!idle && !fromWall && savedVideoMatch(idle.title, idle.source, savedItems))
     : iconWatch || savedVideoMatch(info?.title, rawSourceLabel, savedItems);
   const startOwn = () => {
-    if (!playLastOwn(own)) setRefused(ownKey);
+    if (!playLastOwn(own, { resume: true })) setRefused(ownKey);
   };
 
   // The wall's own music (a pick from the YouTube library) is drawn from the stores, not from Windows: while it plays when
@@ -188,7 +188,7 @@ export function Player() {
     ownKnown ? (
       <button type="button" className="u-again" onClick={startOwn}>
         <IconPlayerPlayFilled size={22} aria-hidden="true" />
-        Play again
+        {own && own.from === 'watch' && own.at && own.at > 5 ? 'Resume' : 'Play again'}
       </button>
     ) : (
       <div className="u-again-off">{PICK_IN_WATCH}</div>

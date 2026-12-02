@@ -167,6 +167,14 @@ describe('the frame address', () => {
       `https://www.youtube-nocookie.com/embed/videoseries?list=${PL}&autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Ftauri.localhost`,
     );
   });
+  it('adds a start second for a single video only', () => {
+    expect(embedUrl({ kind: 'video', id: V }, where, 754)).toMatch(/&start=754$/);
+    expect(embedUrl({ kind: 'video', id: V }, where, 0)).not.toContain('start=');
+    expect(embedUrl({ kind: 'video', id: V }, where, null)).not.toContain('start=');
+    expect(embedUrl({ kind: 'live', id: V }, where, 754)).not.toContain('start=');
+    expect(embedUrl({ kind: 'playlist', id: PL }, where, 754)).not.toContain('start=');
+    expect(embedUrl({ kind: 'twitch', id: 'pixel_harbor' }, where, 754)).not.toContain('start=');
+  });
   it('builds Twitch on the player host with the page host name as parent', () => {
     expect(embedUrl({ kind: 'twitch', id: 'pixel_harbor' }, where)).toBe('https://player.twitch.tv/?channel=pixel_harbor&parent=tauri.localhost');
   });

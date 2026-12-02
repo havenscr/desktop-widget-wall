@@ -786,6 +786,25 @@
   gap: 8px;
   font-size: 19px;
 }
+/* Resume: the remembered title is the heading (shown in full); the buttons say only what they do, on one line each, and
+   the first saved title sits beside them in its own line. The plain Play beside it is the quieter one. */
+.w-first {
+  max-width: 100%;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.w-resume,
+.w-idle .w-start-2 {
+  white-space: nowrap;
+}
+.w-idle .w-start-2 {
+  flex: 0 1 auto;
+  color: var(--dim);
+  background: transparent;
+  border-color: var(--line, rgba(255, 255, 255, 0.18));
+}
 .w-start:disabled {
   opacity: 0.45;
   cursor: default;
