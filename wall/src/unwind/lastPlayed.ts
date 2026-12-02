@@ -42,38 +42,63 @@ useNowPlayingStore.subscribe((s) => {
   useLastPlayed.setState({ last: next, art: s.art });
 });
 
+const sameItem = (a: { kind: string; id: string } | null | undefined, b: { kind: string; id: string } | null | undefined) => !!a && !!b && a.kind === b.kind && a.id === b.id;
+
 // The wall's own player: whatever it puts in the frame is remembered (kind, id, label, which path started it).
 useWatchStore.subscribe((s, prev) => {
   const p = s.playing;
   if (!p || p.kind === 'own') return;
-  if (prev.playing && prev.playing.kind === p.kind && prev.playing.id === p.id && prev.playing.label === p.label && prev.source === s.source) return;
-  const own: LastOwn = { kind: p.kind, id: p.id, label: p.label, from: s.source };
+  const fresh = !sameItem(prev.playing, p);
+  if (fresh) {
+    // A new item begins: its write clock starts now, so the first position is written a full interval in.
+    lastAtWrite = Date.now();
+  }
+  if (!fresh && prev.playing && prev.playing.label === p.label && prev.source === s.source) return;
   const cur = useLastPlayed.getState().own;
-  // A fresh start of a video carries the position it was asked to start at (a resume), else the top.
-  const fresh = !prev.playing || prev.playing !== p;
-  const keep = cur && cur.kind === own.kind && cur.id === own.id && cur.from === own.from ? cur.at : undefined;
-  const at = s.source === 'watch' && p.kind === 'video' ? (fresh ? s.startAt ?? undefined : keep) : undefined;
+  const same = !!cur && cur.kind === p.kind && cur.id === p.id && cur.from === s.source;
+  const own: LastOwn = { kind: p.kind, id: p.id, label: p.label, from: s.source };
+  // A different item starting carries the position it was asked to start at (a resume), else the top; the same item
+  // renamed or re-reported keeps the position it had. Starting an item again clears its refusal.
+  const at = s.source === 'watch' && p.kind === 'video' ? (fresh ? s.startAt ?? undefined : same ? cur.at : undefined) : undefined;
   if (at) own.at = at;
-  if (cur && cur.kind === own.kind && cur.id === own.id && cur.label === own.label && cur.from === own.from && (cur.at ?? 0) === (own.at ?? 0)) return;
+  if (cur?.bad && !fresh && same) own.bad = true;
+  if (cur && cur.kind === own.kind && cur.id === own.id && cur.label === own.label && cur.from === own.from && (cur.at ?? 0) === (own.at ?? 0) && !!cur.bad === !!own.bad) return;
   saveLastOwn(own);
-  useLastPlayed.setState({ own, bad: useLastPlayed.getState().bad === `${own.kind}:${own.id}` ? useLastPlayed.getState().bad : null });
+  const key = `${own.kind}:${own.id}`;
+  useLastPlayed.setState({ own, bad: own.bad ? key : useLastPlayed.getState().bad === key && !fresh ? key : null });
 });
 
 const AT_EVERY_MS = 15000;
 const END_GUARD_S = 10;
+/** A position this close under the asked start counts as having reached it. */
+const START_SLACK_S = 2;
 let lastAtWrite = 0;
 
 /** Write the position of the Watch video in `s` onto the remembered item; 0 when it ended, is about to, or is live. */
 function flushAt(s: ReturnType<typeof useWatchStore.getState>): void {
   const p = s.playing;
   const own = useLastPlayed.getState().own;
-  if (!p || p.kind !== 'video' || s.source !== 'watch' || !own || own.kind !== p.kind || own.id !== p.id || own.from !== 'watch') return;
+  if (!p || p.kind !== 'video' || s.source !== 'watch' || !own || own.kind !== p.kind || own.id !== p.id || own.from !== 'watch' || own.bad) return;
   const { time, duration, ended } = s.report;
   if (time === null && !ended) return;
+  // Not before the picture plays (or the time reaches the asked start): an early 0 must not overwrite the resume point.
+  const reached = s.report.started || (s.startAt !== null && time !== null && time >= s.startAt - START_SLACK_S);
+  if (!reached && !ended) return;
   const over = ended || duration === 0 || (duration !== null && time !== null && duration - time < END_GUARD_S);
   const next = saveLastOwnAt(own, over ? 0 : time ?? 0);
   lastAtWrite = Date.now();
   if (next) useLastPlayed.setState({ own: next });
+}
+
+/** The remembered item played (or was started again): it is offered again. */
+function clearBad(): void {
+  const st = useLastPlayed.getState();
+  const own = st.own;
+  if (!own || (!own.bad && st.bad === null)) return;
+  const { bad: _bad, ...rest } = own;
+  void _bad;
+  saveLastOwn(rest);
+  useLastPlayed.setState({ own: rest, bad: null });
 }
 
 useWatchStore.subscribe((s, prev) => {
@@ -87,11 +112,16 @@ useWatchStore.subscribe((s, prev) => {
   if (err) {
     const own = useLastPlayed.getState().own;
     if (own && own.kind === s.playing.kind && own.id === s.playing.id) {
-      const next = saveLastOwnAt(own, 0);
-      useLastPlayed.setState({ own: next ?? own, bad: `${own.kind}:${own.id}` });
+      const { at: _at, ...rest } = own;
+      void _at;
+      const next: LastOwn = { ...rest, bad: true };
+      saveLastOwn(next);
+      useLastPlayed.setState({ own: next, bad: `${own.kind}:${own.id}` });
     }
     return;
   }
+  // The item was started again after an error, or its picture played: not refused any more.
+  if ((prev.report.error !== null && r.error === null && sameItem(prev.playing, s.playing)) || (r.started && !prev.report.started)) clearBad();
   if (s.paused && !prev.paused) flushAt(s);
   else if (r.ended && !prev.report.ended) flushAt(s);
   else if (!s.paused && r.time !== prev.report.time && Date.now() - lastAtWrite >= AT_EVERY_MS) flushAt(s);

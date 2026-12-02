@@ -532,14 +532,23 @@ export function WatchPanel() {
     const at = canResume && lastOwn.at && lastOwn.at > 5 ? lastOwn.at : 0;
     const sameAsFirst = !!first && canResume && first.kind === lastOwn.kind && first.id === lastOwn.id;
     const kind = first?.kind ?? 'video';
+    const again = canResume && (lastOwn.kind === 'playlist' || !lastOwn.at);
+    const resumeText = again ? 'Play again' : at ? `Resume from ${clock(at)}` : 'Resume';
+    const plain = first && !sameAsFirst ? first : null;
     return (
       <div className="w-panel" role="tabpanel" id={WATCH_PANEL_ID} aria-labelledby={WATCH_TAB_ID} data-state="idle">
         <div className="w-now" ref={setNowEl} data-ctl="shown">
           <span className="u-k">Watch</span>
-          <div className="w-title w-none">Nothing on</div>
+          {canResume ? (
+            <FitTitle top={48} boxH={106} lh={1.1} className="w-title w-rs-title" {...tip(lastOwn.label)}>
+              {lastOwn.label}
+            </FitTitle>
+          ) : (
+            <div className="w-title w-none">Nothing on</div>
+          )}
           <div className="w-sub">
             {stopped ? `${stopped} ` : ''}
-            {first ? 'Pick something from your list, or paste another link there.' : 'Paste a YouTube or Twitch link into the list on the right to save it here.'}
+            {canResume && plain ? `First saved: ${plain.label}` : first ? 'Pick something from your list, or paste another link there.' : 'Paste a YouTube or Twitch link into the list on the right to save it here.'}
           </div>
           <div className="w-ctl w-idle">
             {canResume ? (
@@ -547,25 +556,23 @@ export function WatchPanel() {
                 type="button"
                 className="u-again w-start w-resume"
                 disabled={inCall}
-                title={inCall ? 'Video waits until the call ends' : `Resume ${lastOwn.label}${at ? ` from ${clock(at)}` : ''}`}
+                title={inCall ? 'Video waits until the call ends' : `${resumeText}: ${lastOwn.label}`}
                 onClick={() => playLastOwn(lastOwn, { resume: true })}
               >
                 <IconPlayerPlayFilled size={24} aria-hidden="true" />
-                <span className="w-rs-k">Resume</span>{' '}
-                <span className="u-ell w-rs-t">{lastOwn.label}</span>{' '}
-                {at ? <span className="w-rs-k">from {clock(at)}</span> : null}
+                {resumeText}
               </button>
             ) : null}
-            {first && !sameAsFirst ? (
+            {plain ? (
               <button
                 type="button"
                 className={canResume ? 'u-again w-start w-start-2' : 'u-again w-start'}
                 disabled={inCall}
-                title={inCall ? 'Video waits until the call ends' : `Play ${first.label}`}
-                onClick={() => st.play(first)}
+                title={inCall ? 'Video waits until the call ends' : `Play ${plain.label}`}
+                onClick={() => st.play(plain)}
               >
                 <IconPlayerPlayFilled size={24} aria-hidden="true" />
-                <span className="u-ell">Play {first.label}</span>
+                {canResume ? 'Play first saved' : <span className="u-ell">Play {plain.label}</span>}
               </button>
             ) : null}
             <WatchGear />

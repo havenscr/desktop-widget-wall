@@ -12,6 +12,8 @@ export interface LastOwn extends WatchRef {
   from: 'watch' | 'music' | 'own';
   /** Seconds into the video when it was last seen playing; absent or 0 means from the top. */
   at?: number;
+  /** True once the player refused this item (removed, private, not embeddable): it is not offered again until it plays. */
+  bad?: true;
 }
 
 export const MAX_AT = 86400;
@@ -39,6 +41,7 @@ export function readLastOwn(raw: string | null | undefined): LastOwn | null {
     const at = v.at;
     const out: LastOwn = { ...ref, label: cleanLabel(cleanText(label, MAX_LABEL), ref), from };
     if (typeof at === 'number' && Number.isFinite(at) && at >= 0 && at <= MAX_AT) out.at = Math.floor(at);
+    if (v.bad === true) out.bad = true;
     return out;
   } catch {
     return null;
@@ -55,7 +58,7 @@ export function loadLastOwn(): LastOwn | null {
 
 export function saveLastOwn(item: LastOwn): void {
   try {
-    storage()?.setItem(LAST_OWN_KEY, JSON.stringify({ kind: item.kind, id: item.id, label: item.label, from: item.from, ...(item.at ? { at: item.at } : {}) }));
+    storage()?.setItem(LAST_OWN_KEY, JSON.stringify({ kind: item.kind, id: item.id, label: item.label, from: item.from, ...(item.at ? { at: item.at } : {}), ...(item.bad ? { bad: true } : {}) }));
   } catch {
     /* the item stays for this session */
   }
@@ -81,7 +84,7 @@ function inSaved(item: WatchRef, saved: readonly WatchRef[]): boolean {
  * playlist with a valid id (a search result or pin; Twitch must be saved); a library pick only needs its video id.
  */
 export function canPlayLastOwn(item: LastOwn | null, saved: readonly WatchRef[]): boolean {
-  if (!item) return false;
+  if (!item || item.bad) return false;
   if (item.from === 'watch') {
     if (inSaved(item, saved)) return true;
     return (item.kind === 'video' || item.kind === 'live' || item.kind === 'playlist') && validId(item.kind, item.id);

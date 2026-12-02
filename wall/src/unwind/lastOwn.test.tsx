@@ -151,29 +151,154 @@ it('the card says Resume once a position is past 5 seconds', async () => {
   expect(screen.queryByText('Pick it in Watch to play again')).toBeNull();
 });
 
-it('position saving: written on pause and stop, 0 near the end, dropped on a player error', () => {
-  const t = (time: number, duration = 1800) => useWatchStore.getState().setReport({ time, duration });
-  useWatchStore.getState().playPinned({ kind: 'video', id: 'abcdefghijk' }, 'Night drive mix');
-  expect(useLastPlayed.getState().own?.at).toBeUndefined();
-  t(300);
-  useWatchStore.getState().setPaused(true);
-  expect(useLastPlayed.getState().own?.at).toBe(300);
+const KEY = { kind: 'video' as const, id: 'abcdefghijk' };
+const watchSt = () => useWatchStore.getState();
+const play = (at?: number) => watchSt().playPinned(KEY, 'Night drive mix', at);
+const rep = (r: Parameters<ReturnType<typeof watchSt>['setReport']>[0]) => watchSt().setReport(r);
+const atNow = () => useLastPlayed.getState().own?.at;
+
+it('position: written on pause once the picture played', () => {
+  play();
+  expect(atNow()).toBeUndefined();
+  rep({ started: true, time: 300, duration: 1800 });
+  watchSt().setPaused(true);
+  expect(atNow()).toBe(300);
   expect(loadLastOwn()?.at).toBe(300);
-  useWatchStore.getState().setPaused(false);
-  t(1795);
-  useWatchStore.getState().stop();
-  expect(useLastPlayed.getState().own?.at).toBeUndefined();
-  useWatchStore.getState().playPinned({ kind: 'video', id: 'abcdefghijk' }, 'Night drive mix', 600);
-  expect(useLastPlayed.getState().own?.at).toBe(600);
-  expect(useWatchStore.getState().startAt).toBe(600);
-  t(650);
-  useWatchStore.getState().stop();
-  expect(useLastPlayed.getState().own?.at).toBe(650);
-  expect(useWatchStore.getState().startAt).toBeNull();
-  useWatchStore.getState().playPinned({ kind: 'video', id: 'abcdefghijk' }, 'Night drive mix', 650);
-  useWatchStore.getState().setReport({ error: 100 });
-  expect(useLastPlayed.getState().own?.at).toBeUndefined();
+});
+
+it('position: 0 near the end, and on stop', () => {
+  play();
+  rep({ started: true, time: 300, duration: 1800 });
+  watchSt().setPaused(true);
+  watchSt().setPaused(false);
+  rep({ time: 1795 });
+  watchSt().stop();
+  expect(atNow()).toBeUndefined();
+});
+
+it('position: a resume starts at its time and stop saves the later one', () => {
+  play(600);
+  expect(atNow()).toBe(600);
+  expect(watchSt().startAt).toBe(600);
+  rep({ started: true, time: 650, duration: 1800 });
+  watchSt().stop();
+  expect(atNow()).toBe(650);
+  expect(watchSt().startAt).toBeNull();
+});
+
+it('position: a player error drops it and marks the item refused, in storage too', () => {
+  play(650);
+  rep({ error: 100 });
+  expect(atNow()).toBeUndefined();
   expect(useLastPlayed.getState().bad).toBe('video:abcdefghijk');
+  expect(loadLastOwn()?.bad).toBe(true);
+  expect(canPlayLastOwn(loadLastOwn(), [])).toBe(false);
+  watchSt().stop();
+  expect(atNow()).toBeUndefined();
+});
+
+it('position: no write before 15 seconds, one write after', () => {
+  vi.setSystemTime(1_000_000);
+  play();
+  rep({ started: true, time: 1, duration: 1800 });
+  vi.setSystemTime(1_000_000 + 14_000);
+  rep({ time: 14 });
+  expect(atNow()).toBeUndefined();
+  vi.setSystemTime(1_000_000 + 15_000);
+  rep({ time: 15 });
+  expect(atNow()).toBe(15);
+  vi.setSystemTime(1_000_000 + 16_000);
+  rep({ time: 16 });
+  expect(atNow()).toBe(15);
+});
+
+it('position: pagehide and beforeunload write the position', () => {
+  play();
+  rep({ started: true, time: 120, duration: 1800 });
+  window.dispatchEvent(new Event('pagehide'));
+  expect(atNow()).toBe(120);
+  rep({ time: 200 });
+  window.dispatchEvent(new Event('beforeunload'));
+  expect(atNow()).toBe(200);
+  expect(loadLastOwn()?.at).toBe(200);
+});
+
+it('position: a label or metadata change mid-play keeps it', () => {
+  play(754);
+  rep({ started: true, time: 760, duration: 1800 });
+  watchSt().setPaused(true);
+  expect(atNow()).toBe(760);
+  useWatchStore.setState({ playing: { ...KEY, label: 'Night drive mix (renamed)' } });
+  expect(useLastPlayed.getState().own?.label).toBe('Night drive mix (renamed)');
+  expect(atNow()).toBe(760);
+  expect(watchSt().startAt).toBe(754);
+});
+
+it('position: an early 0 before the picture plays never overwrites the resume point', () => {
+  play(754);
+  rep({ time: 0, duration: 1800 });
+  watchSt().setPaused(true);
+  expect(atNow()).toBe(754);
+  watchSt().setPaused(false);
+  rep({ time: 1 });
+  watchSt().stop();
+  expect(atNow()).toBe(754);
+  expect(loadLastOwn()?.at).toBe(754);
+});
+
+it('position: the time reaching the asked start counts as played', () => {
+  play(754);
+  rep({ time: 753, duration: 1800 });
+  watchSt().stop();
+  expect(atNow()).toBe(753);
+});
+
+it('position: video A never writes its time against video B', () => {
+  play();
+  rep({ started: true, time: 900, duration: 1800 });
+  watchSt().playPinned({ kind: 'video', id: 'bbbbbbbbbbb' }, 'Other video');
+  expect(useLastPlayed.getState().own?.id).toBe('bbbbbbbbbbb');
+  expect(atNow()).toBeUndefined();
+  watchSt().setPaused(true);
+  expect(atNow()).toBeUndefined();
+  watchSt().stop();
+  expect(atNow()).toBeUndefined();
+  expect(loadLastOwn()?.id).toBe('bbbbbbbbbbb');
+  expect(loadLastOwn()?.at).toBeUndefined();
+});
+
+it('position: live and Twitch never get a start time', () => {
+  const pp = vi.fn(() => true);
+  useWatchStore.setState({ playPinned: pp });
+  expect(playLastOwn({ kind: 'live', id: 'abcdefghijk', label: 'Live', from: 'watch', at: 500 }, { resume: true })).toBe(true);
+  expect(pp).toHaveBeenLastCalledWith({ kind: 'live', id: 'abcdefghijk' }, 'Live');
+  useWatchStore.setState({ playPinned: realPlayPinned, saved: [{ kind: 'twitch', id: 'pixel_harbor', label: 'Harbor' }] });
+  watchSt().play({ kind: 'twitch', id: 'pixel_harbor' }, 500);
+  expect(watchSt().startAt).toBeNull();
+  expect(useLastPlayed.getState().own?.at).toBeUndefined();
+});
+
+it('an error, then a restart: the item is not offered; replaying it clears the refusal', () => {
+  play(300);
+  rep({ error: 100 });
+  resetLastPlayed(null, loadLastOwn());
+  expect(canPlayLastOwn(useLastPlayed.getState().own, [])).toBe(false);
+  // Started again without a stop (the error screen's own replay): the picture plays and the refusal is gone.
+  play(300);
+  rep({ started: true, time: 301, duration: 1800 });
+  expect(useLastPlayed.getState().bad).toBeNull();
+  expect(loadLastOwn()?.bad).toBeUndefined();
+  expect(canPlayLastOwn(loadLastOwn(), [])).toBe(true);
+});
+
+it('an error, a stop, then a fresh start of the same item clears the refusal', () => {
+  play();
+  rep({ error: 100 });
+  watchSt().stop();
+  expect(canPlayLastOwn(loadLastOwn(), [])).toBe(false);
+  play();
+  expect(useLastPlayed.getState().bad).toBeNull();
+  expect(canPlayLastOwn(loadLastOwn(), [])).toBe(true);
 });
 
 it('an outside app is unchanged', async () => {

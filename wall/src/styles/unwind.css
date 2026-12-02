@@ -786,15 +786,14 @@
   gap: 8px;
   font-size: 19px;
 }
-/* Resume: "Resume", the title (the only part that gives way) and "from m:ss"; the two key phrases are never cut. The
-   plain Play beside it is the quieter one. */
-.w-resume .w-rs-k {
-  flex: 0 0 auto;
-  white-space: nowrap;
+/* Resume: the remembered title is the heading (shown in full); the buttons say only what they do, on one line each, and
+   the row wraps rather than cut one. The plain Play beside it is the quieter one. */
+.w-idle:has(.w-resume) {
+  flex-wrap: wrap;
 }
-.w-resume .w-rs-t {
-  flex: 0 1 auto;
-  min-width: 0;
+.w-resume,
+.w-idle .w-start-2 {
+  white-space: nowrap;
 }
 .w-idle .w-start-2 {
   flex: 0 1 auto;
