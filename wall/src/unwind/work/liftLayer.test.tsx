@@ -133,7 +133,8 @@ describe('the row lifts with the layer', () => {
   });
   it('the stylesheet lifts the row 116 px by transform alone, 250 ms up and 400 ms down, and fades the day line', () => {
     const s = css(SHEET);
-    const up = s.slice(s.indexOf("[data-work-shown] .u-foot"), s.indexOf('}', s.indexOf("[data-work-shown] .u-foot")));
+    const at = s.indexOf('translateY(-116px)');
+    const up = s.slice(at, s.indexOf('}', at));
     expect(up).toContain('translateY(-116px)');
     expect(up).toMatch(/transition: transform 250ms ease/);
     const rest = s.slice(s.indexOf(".main[data-place='unwind'] .u-foot,\n.main[data-place='unwind'] .u-office-slot {"));
@@ -143,14 +144,58 @@ describe('the row lifts with the layer', () => {
   });
 });
 
-describe('the tall music card while the row is lifted', () => {
-  it('ends 10 px above the lifted row (wall y 540), eased by the card own height transition', () => {
-    const s = css(SHEET);
-    const at = s.indexOf(".main[data-place='unwind'][data-work-shown] .sp-card.tall");
-    expect(at).toBeGreaterThan(0);
-    const rule = s.slice(at, s.indexOf('}', at));
-    expect(rule).toContain('height: 506px');
+describe('the tall music card and the layer', () => {
+  it('the tall card is in the suppression list in the script and the stylesheet, and no longer cuts the card to 506 px', () => {
+    expect(SUPPRESS_SELECTOR).toContain('.sp-card.tall');
+    expect(css(SHEET)).toMatch(/\.watt-menu,\s*\.sp-card\.tall,\s*\.sp-card\.ptr,\s*\.sp-card\.settle\s*\) > \.u-work/);
+    expect(SUPPRESS_SELECTOR).toContain('.sp-card.ptr');
+    expect(SUPPRESS_SELECTOR).toContain('.sp-card.settle');
+    expect(css(SHEET)).not.toContain('height: 506px');
     expect(css('../../styles/unwind.css')).toMatch(/\.sp-card \{[^}]*transition: left 400ms ease-out, width 400ms ease-out, height 400ms ease-out/);
+  });
+  it('the layer is down the moment the card is tall and comes back when the card rests', async () => {
+    render(<Frame place="unwind"><div className="sp-card" /></Frame>);
+    await flush();
+    sizeFrame();
+    fireEvent.pointerEnter(main());
+    await flush(100);
+    expect(useWorkLayerStore.getState().shown).toBe(true);
+    const card = document.querySelector('.sp-card')!;
+    card.classList.add('tall');
+    await flush(50);
+    expect(useWorkLayerStore.getState().shown).toBe(false);
+    card.classList.remove('tall');
+    await flush(50);
+    expect(useWorkLayerStore.getState().shown).toBe(true);
+  });
+  it('the lifted rows drop in the stylesheet in the same frame as the card: the lift rule excludes the pointer-in, tall and settling card', () => {
+    const s = css(SHEET);
+    const lift = s.indexOf(".main[data-place='unwind'][data-work-shown]:not(:has(.sp-card.tall, .sp-card.ptr, .sp-card.settle)) .u-foot");
+    expect(lift).toBeGreaterThan(-1);
+    expect(s).toContain(".main[data-place='unwind'][data-work-shown]:not(:has(.sp-card.tall, .sp-card.ptr, .sp-card.settle)) .u-office-slot");
+  });
+  it('the pointer in the card keeps the layer down from the first moment, and moving it elsewhere raises it', async () => {
+    render(<Frame place="unwind"><div className="sp-card" /></Frame>);
+    await flush();
+    sizeFrame();
+    fireEvent.pointerEnter(main());
+    await flush(100);
+    expect(useWorkLayerStore.getState().shown).toBe(true);
+    const card = document.querySelector('.sp-card')!;
+    card.classList.add('ptr');
+    await flush(50);
+    expect(useWorkLayerStore.getState().shown).toBe(false);
+    card.classList.remove('ptr');
+    await flush(50);
+    expect(useWorkLayerStore.getState().shown).toBe(true);
+  });
+  it('a pointer that moves in while the card is tall never shows the layer', async () => {
+    render(<Frame place="unwind"><div className="sp-card tall" /></Frame>);
+    await flush();
+    sizeFrame();
+    fireEvent.pointerEnter(main());
+    await flush(100);
+    expect(useWorkLayerStore.getState().shown).toBe(false);
   });
 });
 

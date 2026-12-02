@@ -160,7 +160,7 @@ describe('Unwind work layer', () => {
       return s.slice(at, s.indexOf('\n}\n', at));
     };
     const motion = block('/* Reduced motion: the row takes its new place');
-    expect(motion).toMatch(/\.main\[data-place='unwind'\]\[data-work-shown\] \.u-foot,\s*\.main\[data-place='unwind'\]\[data-work-shown\] \.u-office-slot \{\s*transition: none;/);
+    expect(motion).toMatch(/\.main\[data-place='unwind'\]\[data-work-shown\] \.u-foot,\s*\.main\[data-place='unwind'\]\[data-work-shown\] \.u-office-slot,\s*\.main\[data-place='unwind'\]:has\(\.sp-card\.tall, \.sp-card\.ptr, \.sp-card\.settle\) \.u-foot,\s*\.main\[data-place='unwind'\]:has\(\.sp-card\.tall, \.sp-card\.ptr, \.sp-card\.settle\) \.u-office-slot \{\s*transition: none;/);
     expect(motion).toMatch(/\.main\[data-work-shown\] \.rib-line \{\s*transition: none;/);
     expect(motion).toMatch(/::after \{\s*animation: none;/);
     const trans = block('/* Reduced transparency');

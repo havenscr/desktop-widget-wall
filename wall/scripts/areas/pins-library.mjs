@@ -151,9 +151,7 @@ const measurePins = () => {
     if (!songs || !pin) return { fails: ['library pins: no opened YouTube playlist with a Pin button'], mode };
     const tall = songs.classList.contains('tall');
     const name = document.querySelector('.yt-songs .sp-name');
-    // The compact header (#325, while the work layer cuts the card) lays its actions out in the header's own grid (`.yt-shactions` is `display: contents`, no box): the buttons are then held to the header's box.
-    const compactHead = document.querySelector('.yt-songs .sp-shead[data-compact]');
-    const acts = R(compactHead ? compactHead : document.querySelector('.yt-shactions'));
+    const acts = R(document.querySelector('.yt-shactions'));
     if (!tall && name && R(name).w < 120) fails.push('the playlist name is ' + Math.round(R(name).w) + ' px wide (120 or more at rest)');
     if (tall) {
       if (acts.w > 248.5) fails.push('the header actions are ' + Math.round(acts.w) + ' px wide (the column is 248)');

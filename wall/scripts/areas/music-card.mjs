@@ -46,7 +46,8 @@ function measureTallMusic() {
   if (tall) {
     // The tall view: the right third, 833 by 624 at wall 1707, 24, ending above the bottom row (the Hide screen control and the office lights slot).
     const near = (a, b) => Math.abs(a - b) <= 1.5;
-    if (!near(card.left, 1707) || !near(card.top, 24) || !near(card.width, 833) || !near(card.height, (document.querySelector('.main[data-work-shown]') ? 506 : 624))) fails.push('listen tall: the card is at x ' + Math.round(card.left) + ' to ' + Math.round(card.right) + ', y ' + Math.round(card.top) + ' to ' + Math.round(card.bottom) + ' (833 by 624 at 1707, 24; 506 with the work layer shown)');
+    if (!near(card.left, 1707) || !near(card.top, 24) || !near(card.width, 833) || !near(card.height, 624)) fails.push('listen tall: the card is at x ' + Math.round(card.left) + ' to ' + Math.round(card.right) + ', y ' + Math.round(card.top) + ' to ' + Math.round(card.bottom) + ' (833 by 624 at 1707, 24)');
+    if (layerUp) fails.push('listen tall: the work layer is shown while the card is tall (it stays down, so the card opens straight to 624)');
     if (card.bottom > 648.5) fails.push('listen tall: the card ends at y ' + Math.round(card.bottom) + ', into the bottom row (648 at most)');
     if (card.left < 0 || card.right > 2540.5 || card.top < 0 || card.bottom > 720) fails.push('listen tall: the card leaves the wall: x ' + Math.round(card.left) + ' to ' + Math.round(card.right) + ', y ' + Math.round(card.top) + ' to ' + Math.round(card.bottom));
     for (const [name, el] of [['Hide screen', document.querySelector('.so-layer')], ['the office lights slot', document.querySelector('[data-slot="office-lights"]')]]) {
@@ -344,7 +345,7 @@ export default {
         const fails = [...m.fails];
         const n = variant.name;
         const b = { svc: /YouTube/.test(n) ? 'yt' : 'sp', inside: /opened at rest/.test(n), mood: /a mood open/.test(n), player: /idle player|search open/.test(n) ? 'idle' : /playing/.test(n) ? 'playing' : 'none', search: /search open/.test(n) };
-        // The content under the header: 344 px of the 506 px grown card (the work layer shown), more while the player is the thin line; a taller card gives it all the extra.
+        // The content under the header: 344 px of a 506 px card, more while the player is the thin line; a taller card gives it all the extra.
         if (m.tall) {
           const want = 344 + (m.card.h - 506) + (m.thin ? 25 : 0) - 3;
           if (m.content < want) fails.push('content room: the scroll area is ' + Math.round(m.content) + ' px tall (' + Math.round(want) + ' at least on a ' + Math.round(m.card.h) + ' px card)');
@@ -403,6 +404,7 @@ export default {
       'yt-row-level': { css: '.yt-tile .yt-count { margin-top: 0 !important; } .sp-tilebox:first-child .yt-tile .sp-tname2 { min-height: 80px !important; }', expect: /^ *FAIL listen: YouTube tile count lines in one row are not level/m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, resting card, For you' },
       'yt-title-cut': { css: '.yt-tile .sp-tname2 { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL listen: YouTube tile title is cut/m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, resting card, For you' },
       'bar-search': { css: '.sp-top .sp-search { display: none !important; }', expect: /^ *FAIL listen one bar: search: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, search open' || v.name === ONEBAR + 'Spotify, search open' },
+      'tall-layer': { query: '&layer=up', expect: /^ *FAIL listen: this variant asked for the work layer and it is not up|^ *FAIL the work layer is up/m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-box': { css: '.sp-card.tall { left: 1523px !important; }', expect: /^ *FAIL listen tall: the card is at x /m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-foot': { css: '.sp-card.tall { height: 700px !important; }', expect: /^ *FAIL listen tall: the card ends at y \d+, into the bottom row/m, appliesTo: (v) => v.name === TALL_OPEN },
       'tall-small': { css: '.sp-card.tall .sp-tline { font-size: 14px !important; }', expect: /^ *FAIL listen: text under 16 px in /m, appliesTo: (v) => v.name === TALL_OPEN },

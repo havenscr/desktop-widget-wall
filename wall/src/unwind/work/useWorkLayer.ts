@@ -10,8 +10,8 @@ export const LAYER_CLOSE_MS = 1500;
 
 /** The layer's own overlays, by class: the Day drawer and Agents today (and what sits inside them). They never take the layer down; any other dialog or menu, even one nested in the layer, does. unwind-work.css names the same set. */
 const OWN = ':not(.day-drawer):not(.day-drawer *):not(.agents-today):not(.agents-today *)';
-/** What keeps the layer down: a take (the video asking to be clicked), a dialog or a menu (the keys row's own and the layer's own overlays are exempt). */
-export const SUPPRESS_SELECTOR = `.w-take, [role="dialog"]:not(.u-keys *)${OWN}, [role="menu"]:not(.u-keys *)${OWN}, .u-lib-menu, .watt-menu`;
+/** What keeps the layer down: a take (the video asking to be clicked), a dialog or a menu (the keys row's own and the layer's own overlays are exempt), or the Listen card (Spotify or YouTube Music) while the pointer is in it (`ptr`), while it is tall, and while it shrinks back (`settle`): it opens straight to its full height with the timeline already out of its way. */
+export const SUPPRESS_SELECTOR = `.w-take, [role="dialog"]:not(.u-keys *)${OWN}, [role="menu"]:not(.u-keys *)${OWN}, .u-lib-menu, .watt-menu, .sp-card.tall, .sp-card.ptr, .sp-card.settle`;
 
 /** True while something in SUPPRESS_SELECTOR is on the page. */
 export function useSuppressed(): boolean {
