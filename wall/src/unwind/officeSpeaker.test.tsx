@@ -345,27 +345,36 @@ describe('the Office popover', () => {
     expect(writes()).toEqual([{ cmd: 'wall2_sonos_favorite_play', args: { favoriteId: 'fedcba9876543210' } }]);
   });
 
-  it('brings the open favorites block into view whenever it changes while open', async () => {
+  it('brings the open favorites block into view when it opens, again when its rows arrive, and not when it closes', async () => {
     const seen = vi.fn();
+    const before = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
     Element.prototype.scrollIntoView = seen;
+    let answer: (v: unknown) => void = () => {};
+    mocks.set('wall2_sonos_favorites', () => new Promise((r) => (answer = r)));
     try {
       await show();
       await open();
       expect(seen).not.toHaveBeenCalled();
       await act(async () => btn(/Choose a favorite/).click());
       await flush(10);
-      expect(screen.getByText('Lofi Radio')).toBeTruthy();
-      const before = seen.mock.calls.length;
-      expect(before).toBeGreaterThan(0);
-      // A later change to the open block (here the list closing and opening again) brings it into view again.
-      await act(async () => btn(/Choose a favorite/).click());
-      await act(async () => btn(/Choose a favorite/).click());
+      expect(screen.getByText('Loading favorites')).toBeTruthy();
+      const loading = seen.mock.calls.length;
+      expect(loading).toBeGreaterThan(0);
+      await act(async () => answer(favorites));
       await flush(10);
-      expect(seen.mock.calls.length).toBeGreaterThan(before);
+      expect(screen.getByText('Lofi Radio')).toBeTruthy();
+      expect(seen.mock.calls.length).toBeGreaterThan(loading);
       expect(seen).toHaveBeenLastCalledWith({ block: 'nearest' });
       expect((seen.mock.contexts.at(-1) as Element).classList.contains('u-op-favs')).toBe(true);
+      const shown = seen.mock.calls.length;
+      await act(async () => btn(/Choose a favorite/).click());
+      await flush(10);
+      expect(screen.queryByText('Lofi Radio')).toBeNull();
+      expect(seen.mock.calls.length).toBe(shown);
     } finally {
-      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      if (before) Object.defineProperty(Element.prototype, 'scrollIntoView', before);
+      else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      mocks.set('wall2_sonos_favorites', () => favorites);
     }
   });
 

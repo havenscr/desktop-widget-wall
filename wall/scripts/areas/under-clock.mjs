@@ -197,7 +197,9 @@ const measureUnderClock = () => {
       // An open favorites list is brought into view whole: five favorites or more show inside the popover at once.
       if (own === 'Office' && pop.querySelector('.sound-fav-btn.open')) {
         const b = R(body);
-        const shown = [...pop.querySelectorAll('.sound-fav-row')].filter((e) => { const r = R(e); return r.t >= b.t - 0.5 && r.b <= b.b + 0.5; }).length;
+        // A row counts when it is whole inside both the popover body and the list, which clips its own rows.
+        const lr = R(pop.querySelector('.sound-fav-list'));
+        const shown = [...pop.querySelectorAll('.sound-fav-row')].filter((e) => { const r = R(e); return r.t >= Math.max(b.t, lr.t) - 0.5 && r.b <= Math.min(b.b, lr.b) + 0.5; }).length;
         if (shown < 5) fails.push('the open favorites list shows ' + shown + ' favorites inside the Office popover (5 or more)');
       }
       // The Office popover shows every row, Favorites last, without scrolling, a two-line speaker name included (an open favorites list may scroll).
