@@ -193,7 +193,61 @@ it('focus returns to the Reply button once the post lands', async () => {
   });
   answer = 'posted';
   await act(() => vi.advanceTimersByTimeAsync(500));
+  await act(() => vi.advanceTimersByTimeAsync(3100));
   expect((document.activeElement as HTMLElement).dataset.replyId).toBe('m1');
+});
+
+it('focus stays in the bar while posted, then lands on a Reply button that is visible again', async () => {
+  // The real row hides its Reply button (display:none) for as long as the reply is open.
+  function Row() {
+    const open = useYtPost((x) => x.target !== null);
+    return <button data-reply-id="m1" style={{ display: open ? 'none' : 'inline-flex' }}>Reply</button>;
+  }
+  render(
+    <div>
+      <Row />
+      <ReplyBar />
+    </div>,
+  );
+  act(() => useYtPost.getState().open({ id: 'm1', name: 'Rowan' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Reply to Rowan'), { target: { value: '@Rowan hi' } });
+    fireEvent.click(screen.getByText('Send'));
+  });
+  answer = 'posted';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  const done = document.querySelector('.oa2-rb-done') as HTMLElement;
+  expect(done).toBeTruthy();
+  expect(document.activeElement).toBe(done);
+  await act(() => vi.advanceTimersByTimeAsync(3100));
+  const btn = document.querySelector('[data-reply-id="m1"]') as HTMLElement;
+  expect(getComputedStyle(btn).display).not.toBe('none');
+  expect(document.activeElement).toBe(btn);
+});
+
+it('does not steal focus when the user moved outside the card', async () => {
+  render(
+    <div>
+      <button data-reply-id="m1">Reply</button>
+      <input aria-label="elsewhere" />
+      <ReplyBar />
+    </div>,
+  );
+  act(() => useYtPost.getState().open({ id: 'm1', name: 'Rowan' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Reply to Rowan'), { target: { value: '@Rowan hi' } });
+    fireEvent.click(screen.getByText('Send'));
+  });
+  answer = 'posted';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  const other = screen.getByLabelText('elsewhere');
+  other.focus();
+  await act(() => vi.advanceTimersByTimeAsync(3100));
+  expect(document.activeElement).toBe(other);
 });
 
 it('account chips are a roving radio group: one tab stop, arrows move and select, skipping signed-out', async () => {

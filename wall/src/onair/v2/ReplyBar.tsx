@@ -24,6 +24,7 @@ export function ReplyBar() {
   const s = useYtPost();
   const box = useRef<HTMLInputElement | null>(null);
   const undoBtn = useRef<HTMLButtonElement | null>(null);
+  const doneBox = useRef<HTMLDivElement | null>(null);
   const lastTarget = useRef<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const target = s.target;
@@ -54,6 +55,12 @@ export function ReplyBar() {
     if (!(s.phase === 'posted' || !target) || id === null) return;
     const a = document.activeElement;
     if (a && a !== document.body && !a.closest('.oa2-rb')) return;
+    // Posted: the row's Reply button is still hidden (display:none while replying), so focus waits on the status line and
+    // moves to the button once the bar has closed and the button is back.
+    if (target) {
+      doneBox.current?.focus();
+      return;
+    }
     const row = Array.from(document.querySelectorAll<HTMLElement>('[data-reply-id]')).find((b) => b.dataset.replyId === id);
     const el = row ?? document.querySelector<HTMLElement>('.oa2-cms');
     if (el && !row) el.tabIndex = -1;
@@ -92,7 +99,7 @@ export function ReplyBar() {
   if (s.phase === 'posted') {
     return (
       <div className="oa2-rb" data-phase="posted" onKeyDown={onKey}>
-        <div className="oa2-rb-done" role="status">
+        <div className="oa2-rb-done" role="status" tabIndex={-1} ref={doneBox}>
           <IconCheck size={22} aria-hidden="true" />
           <span>Posted as {slotName}</span>
         </div>
