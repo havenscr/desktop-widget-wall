@@ -785,6 +785,8 @@ pub(crate) fn may_send_calendar_key(guard_taken: bool, target_checked: bool, for
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) struct UiaNode {
     pub control_type: UiaControl,
+    /// The raw UI Automation control type id, for the click log only.
+    pub type_id: i32,
     pub name: String,
     pub left: i32,
     pub width: i32,
@@ -793,25 +795,60 @@ pub(crate) struct UiaNode {
     pub visible: bool,
 }
 
+/// Control types the Calendar rail item may be exposed as.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) enum UiaControl {
     Button,
+    TabItem,
+    ListItem,
+    Hyperlink,
+    MenuItem,
     Other,
 }
 
-/// The Calendar button: a visible Button with a non-empty rectangle whose name is exactly
-/// "Calendar"; the leftmost when several match (the navigation rail sits left of any in-page
-/// control), the first listed on a tie. Returns an index into `nodes`.
+/// UI Automation control type ids (UIA_ButtonControlTypeId and the rest) to the kinds above.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn control_from_id(id: i32) -> UiaControl {
+    match id {
+        50000 => UiaControl::Button,
+        50019 => UiaControl::TabItem,
+        50007 => UiaControl::ListItem,
+        50005 => UiaControl::Hyperlink,
+        50011 => UiaControl::MenuItem,
+        _ => UiaControl::Other,
+    }
+}
+
+/// The Calendar item: a visible element of an accepted type with a non-empty rectangle whose
+/// name, trimmed and ignoring case, is "Calendar"; the leftmost when several match (the
+/// navigation rail sits left of any in-page control), the first listed on a tie. Returns an
+/// index into `nodes`.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) fn pick_calendar_element(nodes: &[UiaNode]) -> Option<usize> {
     nodes
         .iter()
         .enumerate()
-        .filter(|(_, n)| n.control_type == UiaControl::Button && n.name == "Calendar" && n.visible && n.width > 0 && n.height > 0)
+        .filter(|(_, n)| {
+            n.control_type != UiaControl::Other && n.name.trim().eq_ignore_ascii_case("Calendar") && n.visible && n.width > 0 && n.height > 0
+        })
         .min_by_key(|(_, n)| n.left)
         .map(|(i, _)| i)
 }
+
+/// The steps of a Calendar switch, in the order they must run: the window is brought forward
+/// (restored when minimised) first, because a minimised or covered Chromium window reports
+/// offscreen items and empty rectangles, and only then is the tree searched.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) enum SwitchStep {
+    Raise,
+    Search,
+    Probe,
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) const SWITCH_ORDER: [SwitchStep; 3] = [SwitchStep::Raise, SwitchStep::Search, SwitchStep::Probe];
 
 /// Result of trying to register Ctrl+2 as a hotkey.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1181,6 +1218,7 @@ async fn run_key(set: AppDef, action: KeyAction, pass: Option<RecordingPass>) ->
 pub(crate) mod win {
     use super::*;
     use crate::wall2_winutil::{is_shell_class, sys, try_begin};
+    use crate::wall2_outlook_log::{write_click, ClickLog, Match};
     use std::collections::HashMap;
     use std::ffi::c_void;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -1191,7 +1229,8 @@ pub(crate) mod win {
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
     use windows::core::VARIANT;
     use windows::Win32::UI::Accessibility::{
-        CUIAutomation, IUIAutomation, IUIAutomationInvokePattern, TreeScope_Descendants, UIA_ButtonControlTypeId, UIA_ControlTypePropertyId, UIA_InvokePatternId, UIA_NamePropertyId,
+        CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern, IUIAutomationSelectionItemPattern, TreeScope_Descendants,
+        UIA_InvokePatternId, UIA_IsOffscreenPropertyId, UIA_LegacyIAccessiblePatternId, UIA_NamePropertyId, UIA_SelectionItemPatternId,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         RegisterHotKey, UnregisterHotKey, MOD_CONTROL, MOD_NOREPEAT,
@@ -1508,8 +1547,8 @@ pub(crate) mod win {
 
     /// Show the Calendar in a window of `app` that is already open. A window titled Calendar is
     /// raised and no key is sent. Otherwise the topmost main window is checked like any key
-    /// target, then its Calendar button is invoked through UI Automation (on its own thread, capped
-    /// at 1.5 s). If that fails, Ctrl+2 is probed with RegisterHotKey: free means it is sent (once
+    /// target, then it is brought forward (restored if minimised) and its Calendar item is pressed through UI
+    /// Automation (on its own thread, capped at 4 s with retries; one line per click goes to `wall2-outlook.log`). If that fails, Ctrl+2 is probed with RegisterHotKey: free means it is sent (once
     /// the window is confirmed in front); held by another program (a screen annotation tool can
     /// take it) means no key is sent and the window is only raised. Once a window was found the
     /// result is true whatever happens (`calendar_handled`), so the caller never opens a second
@@ -1531,10 +1570,23 @@ pub(crate) mod win {
                 if !target_checked {
                     return calendar_handled(true, None, false);
                 }
-                // First choice: press Outlook's own Calendar button (no key, so no global hotkey fires).
-                let invoked = invoke_calendar_button(rem.hwnd);
+                // Steps run in `SWITCH_ORDER`: raise, search, probe. Raising comes first because a
+                // minimised or covered Chromium window reports its items offscreen.
+                let mut click = ClickLog { pattern: "none", ..Default::default() };
+                click.iconic = unsafe { IsIconic(sys::hwnd(rem.hwnd)).as_bool() };
+                let step = Instant::now();
+                let raised = bring_forward(rem.hwnd);
+                click.raise_ms = step.elapsed().as_millis();
+                // First choice: press Outlook's own Calendar item (no key, so no global hotkey fires).
+                let step = Instant::now();
+                let (invoked, timed_out, found) = invoke_calendar_button(rem.hwnd);
+                click.uia_ms = step.elapsed().as_millis();
+                click.timed_out = timed_out;
+                click.attempts = found.attempts;
+                click.matches = found.matches;
+                click.pattern = found.pattern;
                 let probe = if invoked { None } else { Some(probe_calendar_hotkey()) };
-                let foreground_confirmed = foreground_is(rem.hwnd) || bring_forward(rem.hwnd);
+                let foreground_confirmed = raised || foreground_is(rem.hwnd) || bring_forward(rem.hwnd);
                 let route = calendar_route(invoked, probe);
                 let raise_ok = match route {
                     Route::Done | Route::RaiseOnly => foreground_confirmed,
@@ -1543,6 +1595,12 @@ pub(crate) mod win {
                             && parse_chord(OUTLOOK_CALENDAR_CHORD).is_some_and(|steps| play(&steps, Some(rem.hwnd)).is_ok())
                     }
                 };
+                click.route = match route {
+                    Route::Done => "done",
+                    Route::SendKey => "send-key",
+                    Route::RaiseOnly => "raise-only",
+                };
+                write_click(&click);
                 calendar_handled(true, Some(route), raise_ok)
             }
         }
@@ -1568,46 +1626,108 @@ pub(crate) mod win {
         }
     }
 
-    const UIA_CAP: Duration = Duration::from_millis(1500);
+    /// The whole search, retries included.
+    const UIA_CAP: Duration = Duration::from_millis(4000);
+    /// Pause between two searches while the accessibility tree is still being built.
+    const UIA_RETRY: Duration = Duration::from_millis(300);
 
-    /// Press the Calendar button in an Outlook window through UI Automation. Every UI Automation
+    /// What the UI Automation thread found, shared so a timed-out search still reports it.
+    #[derive(Default)]
+    struct Found {
+        attempts: u32,
+        matches: Vec<Match>,
+        pattern: &'static str,
+    }
+
+    /// Press the Calendar item in an Outlook window through UI Automation. Every UI Automation
     /// call is a cross-process COM call with no timeout of its own, so the whole attempt runs on
-    /// its own thread and is waited on for 1.5 s. On timeout it is reported as not invoked and
+    /// its own thread and is waited on for 4 s. On timeout it is reported as not invoked and
     /// marked abandoned: the thread invokes nothing once the flag is set, and ends on its own.
-    fn invoke_calendar_button(hwnd: isize) -> bool {
+    /// Returns whether it was invoked, whether it timed out, and what the search saw.
+    fn invoke_calendar_button(hwnd: isize) -> (bool, bool, Found) {
         let abandoned = Arc::new(AtomicBool::new(false));
+        let shared = Arc::new(Mutex::new(Found { pattern: "none", ..Default::default() }));
         let (tx, rx) = std::sync::mpsc::channel();
         let flag = abandoned.clone();
+        let seen = shared.clone();
         let started = Instant::now();
         let spawned = std::thread::Builder::new().name("outlook-uia".to_string()).spawn(move || {
-            let _ = tx.send(uia_invoke(hwnd, &flag, started + UIA_CAP));
+            let _ = tx.send(uia_invoke(hwnd, &flag, started + UIA_CAP, &seen));
         });
+        let snapshot = |s: &Mutex<Found>| match s.lock() {
+            Ok(g) => Found { attempts: g.attempts, matches: g.matches.clone(), pattern: g.pattern },
+            Err(_) => Found { pattern: "none", ..Default::default() },
+        };
         if spawned.is_err() {
-            return false;
+            return (false, false, snapshot(&shared));
         }
         match rx.recv_timeout(UIA_CAP) {
-            Ok(done) => done,
+            Ok(done) => (done, false, snapshot(&shared)),
             Err(_) => {
                 abandoned.store(true, Ordering::SeqCst);
-                false
+                (false, true, snapshot(&shared))
             }
         }
     }
 
     /// The UI Automation attempt itself, on its own thread: COM is initialised here and released
     /// after every COM object is dropped. The accessibility tree of a WebView2 app is built on
-    /// the first query, so the first search may be empty: it is retried once.
-    fn uia_invoke(hwnd: isize, abandoned: &AtomicBool, deadline: Instant) -> bool {
+    /// the first query, so the search is retried until the deadline.
+    fn uia_invoke(hwnd: isize, abandoned: &AtomicBool, deadline: Instant, shared: &Mutex<Found>) -> bool {
         // S_OK and S_FALSE both need a matching CoUninitialize; RPC_E_CHANGED_MODE and failures do not.
         let init = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        let result = uia_search(hwnd, abandoned, deadline);
+        let result = uia_search(hwnd, abandoned, deadline, shared);
         if init.is_ok() {
             unsafe { CoUninitialize() };
         }
         result
     }
 
-    fn uia_search(hwnd: isize, abandoned: &AtomicBool, deadline: Instant) -> bool {
+    /// One element reduced to the picker's node plus its log record.
+    unsafe fn read_node(el: &IUIAutomationElement) -> (UiaNode, Match) {
+        let name = el.CurrentName().map(|b| b.to_string()).unwrap_or_default();
+        let type_id = el.CurrentControlType().map(|t| t.0).unwrap_or(0);
+        let (left, width, height) = el
+            .CurrentBoundingRectangle()
+            .map(|r| (r.left, r.right - r.left, r.bottom - r.top))
+            .unwrap_or((i32::MAX, 0, 0));
+        let visible = el.CurrentIsOffscreen().map(|b| !b.as_bool()).unwrap_or(true);
+        let node = UiaNode { control_type: control_from_id(type_id), type_id, name, left, width, height, visible };
+        (node, Match { type_id, offscreen: !visible, width, height, left })
+    }
+
+    /// Act on the element: Invoke when it has it, else SelectionItem.Select, else the legacy
+    /// default action. Returns the fixed word of the one that worked, `none` when none did or
+    /// the caller gave up (a caller that gave up must not get a late click).
+    unsafe fn activate(el: &IUIAutomationElement, abandoned: &AtomicBool) -> &'static str {
+        if abandoned.load(Ordering::SeqCst) {
+            return "none";
+        }
+        if let Ok(p) = el.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId) {
+            if p.Invoke().is_ok() {
+                return "invoke";
+            }
+        }
+        if abandoned.load(Ordering::SeqCst) {
+            return "none";
+        }
+        if let Ok(p) = el.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) {
+            if p.Select().is_ok() {
+                return "select";
+            }
+        }
+        if abandoned.load(Ordering::SeqCst) {
+            return "none";
+        }
+        if let Ok(p) = el.GetCurrentPatternAs::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId) {
+            if p.DoDefaultAction().is_ok() {
+                return "default-action";
+            }
+        }
+        "none"
+    }
+
+    fn uia_search(hwnd: isize, abandoned: &AtomicBool, deadline: Instant, shared: &Mutex<Found>) -> bool {
         unsafe {
             let Ok(auto) = CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) else {
                 return false;
@@ -1615,49 +1735,70 @@ pub(crate) mod win {
             let Ok(root) = auto.ElementFromHandle(HWND(hwnd as *mut c_void)) else {
                 return false;
             };
-            let Ok(is_button) = auto.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_ButtonControlTypeId.0)) else {
-                return false;
-            };
+            // Warm the tree: the first query makes Chromium build its accessibility tree, so it
+            // is spent on two cheap calls on the window itself rather than on the search.
+            let _ = root.CurrentName();
+            let _ = root.CurrentBoundingRectangle();
             let Ok(is_calendar) = auto.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from("Calendar")) else {
                 return false;
             };
-            let Ok(cond) = auto.CreateAndCondition(&is_button, &is_calendar) else {
+            let Ok(on_screen) = auto.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(false)) else {
                 return false;
             };
-            for attempt in 0..2 {
+            let Ok(first_cond) = auto.CreateAndCondition(&is_calendar, &on_screen) else {
+                return false;
+            };
+            loop {
                 if abandoned.load(Ordering::SeqCst) {
                     return false;
                 }
-                if let Ok(found) = root.FindAll(TreeScope_Descendants, &cond) {
+                if let Ok(mut g) = shared.lock() {
+                    g.attempts += 1;
+                }
+                // Cheap first: stop at the first visible item named Calendar (the rail comes
+                // early in the tree); when it is of an accepted type, press it.
+                if let Ok(el) = root.FindFirst(TreeScope_Descendants, &first_cond) {
+                    let (node, _) = read_node(&el);
+                    if pick_calendar_element(std::slice::from_ref(&node)).is_some() {
+                        let word = activate(&el, abandoned);
+                        if word != "none" {
+                            if let Ok(mut g) = shared.lock() {
+                                g.pattern = word;
+                            }
+                            return true;
+                        }
+                    }
+                }
+                // Then every item named Calendar, of any type, so the log shows what exists.
+                if let Ok(found) = root.FindAll(TreeScope_Descendants, &is_calendar) {
                     let count = found.Length().unwrap_or(0);
                     let mut nodes = Vec::new();
                     let mut elems = Vec::new();
+                    let mut seen = Vec::new();
                     for i in 0..count {
                         let Ok(el) = found.GetElement(i) else { continue };
-                        let name = el.CurrentName().map(|b| b.to_string()).unwrap_or_default();
-                        let (left, width, height) = el
-                            .CurrentBoundingRectangle()
-                            .map(|r| (r.left, r.right - r.left, r.bottom - r.top))
-                            .unwrap_or((i32::MAX, 0, 0));
-                        let visible = el.CurrentIsOffscreen().map(|b| !b.as_bool()).unwrap_or(true);
-                        nodes.push(UiaNode { control_type: UiaControl::Button, name, left, width, height, visible });
+                        let (node, m) = read_node(&el);
+                        nodes.push(node);
+                        seen.push(m);
                         elems.push(el);
                     }
+                    if let Ok(mut g) = shared.lock() {
+                        g.matches = seen;
+                    }
                     if let Some(i) = pick_calendar_element(&nodes) {
-                        let Ok(inv) = elems[i].GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId) else {
-                            return false;
-                        };
-                        // A caller that gave up must not get a late click.
-                        if abandoned.load(Ordering::SeqCst) {
-                            return false;
+                        let word = activate(&elems[i], abandoned);
+                        if word != "none" {
+                            if let Ok(mut g) = shared.lock() {
+                                g.pattern = word;
+                            }
+                            return true;
                         }
-                        return inv.Invoke().is_ok();
                     }
                 }
-                if attempt == 1 || Instant::now() + Duration::from_millis(500) > deadline {
+                if Instant::now() + UIA_RETRY > deadline {
                     break;
                 }
-                std::thread::sleep(Duration::from_millis(500));
+                std::thread::sleep(UIA_RETRY);
             }
         }
         false
@@ -2735,12 +2876,12 @@ mod tests {
 
     #[test]
     fn calendar_element_picker() {
-        let n = |t, name: &str, left| UiaNode { control_type: t, name: name.to_string(), left, width: 40, height: 40, visible: true };
+        let n = |t, name: &str, left| UiaNode { control_type: t, type_id: 50000, name: name.to_string(), left, width: 40, height: 40, visible: true };
         assert_eq!(pick_calendar_element(&[]), None);
-        assert_eq!(pick_calendar_element(&[n(UiaControl::Button, "calendar", 1), n(UiaControl::Button, "Calendar view", 2)]), None, "wrong name");
+        assert_eq!(pick_calendar_element(&[n(UiaControl::Button, "Calendar view", 2), n(UiaControl::Button, "Cal", 3)]), None, "wrong name");
         assert_eq!(pick_calendar_element(&[n(UiaControl::Other, "Calendar", 1)]), None, "wrong type");
         let two = [n(UiaControl::Button, "Calendar", 300), n(UiaControl::Other, "Calendar", 0), n(UiaControl::Button, "Calendar", 20)];
-        assert_eq!(pick_calendar_element(&two), Some(2), "leftmost button");
+        assert_eq!(pick_calendar_element(&two), Some(2), "leftmost accepted element");
         let offscreen = UiaNode { visible: false, ..n(UiaControl::Button, "Calendar", 0) };
         let zero_w = UiaNode { width: 0, ..n(UiaControl::Button, "Calendar", 0) };
         let zero_h = UiaNode { height: 0, ..n(UiaControl::Button, "Calendar", 0) };
@@ -2749,6 +2890,38 @@ mod tests {
         assert_eq!(pick_calendar_element(&all), Some(3), "skips offscreen and empty ones");
         let tie = [n(UiaControl::Button, "Calendar", 20), n(UiaControl::Button, "Calendar", 20)];
         assert_eq!(pick_calendar_element(&tie), Some(0), "first listed wins a tie");
+    }
+
+    #[test]
+    fn calendar_picker_accepts_every_rail_type_and_ignores_case_and_padding() {
+        let n = |t, name: &str, left| UiaNode { control_type: t, type_id: 0, name: name.to_string(), left, width: 40, height: 40, visible: true };
+        for t in [UiaControl::Button, UiaControl::TabItem, UiaControl::ListItem, UiaControl::Hyperlink, UiaControl::MenuItem] {
+            assert_eq!(pick_calendar_element(&[n(t, "Calendar", 5)]), Some(0), "{t:?}");
+        }
+        assert_eq!(pick_calendar_element(&[n(UiaControl::TabItem, "  calendar ", 5)]), Some(0), "trimmed, case-insensitive");
+        assert_eq!(pick_calendar_element(&[n(UiaControl::ListItem, "CALENDAR", 5)]), Some(0));
+        assert_eq!(pick_calendar_element(&[n(UiaControl::ListItem, "Calendar 3 events", 5)]), None, "longer names stay out");
+        let mixed = [n(UiaControl::Hyperlink, "Calendar", 90), n(UiaControl::TabItem, "calendar", 10)];
+        assert_eq!(pick_calendar_element(&mixed), Some(1), "leftmost across types");
+    }
+
+    #[test]
+    fn control_type_ids_map_to_the_accepted_kinds() {
+        assert_eq!(control_from_id(50000), UiaControl::Button);
+        assert_eq!(control_from_id(50019), UiaControl::TabItem);
+        assert_eq!(control_from_id(50007), UiaControl::ListItem);
+        assert_eq!(control_from_id(50005), UiaControl::Hyperlink);
+        assert_eq!(control_from_id(50011), UiaControl::MenuItem);
+        assert_eq!(control_from_id(50020), UiaControl::Other, "Text");
+        assert_eq!(control_from_id(0), UiaControl::Other);
+    }
+
+    #[test]
+    fn the_window_is_raised_before_the_tree_is_searched() {
+        let at = |s| SWITCH_ORDER.iter().position(|x| *x == s).unwrap();
+        assert!(at(SwitchStep::Raise) < at(SwitchStep::Search));
+        assert!(at(SwitchStep::Search) < at(SwitchStep::Probe));
+        assert_eq!(SWITCH_ORDER[0], SwitchStep::Raise);
     }
 
     #[test]
