@@ -52,6 +52,7 @@ export default {
       { name: 'Labels full, Watch with long names', q: `?${WATCH}&wlist=three&wpins=long&wplay=0&wmeta=long&long=1`, checks: ['.w-now', '.w-card'] },
       { name: 'Labels full, Ribbon with titles beside their chips', q: '?hz=work&at=2026-11-11T08%3A00%3A00-08%3A00&clock=review&weather=ok&meet=fit', checks: ['.rib .ev'], strip: true, viewportOnly: true },
       { name: 'Labels full, Ribbon with category-toned titles beside their chips', q: '?hz=work&at=2026-11-11T08%3A00%3A00-08%3A00&clock=review&weather=ok&meet=catsshort', checks: ['.rib .ev'], strip: true, viewportOnly: true },
+      { name: 'Labels full, Ribbon with livestream titles beside their chips', q: '?hz=work&at=2026-11-11T09%3A10%3A00-08%3A00&clock=review&weather=ok&meet=livesides', checks: ['.rib .ev'], strip: true, viewportOnly: true },
       { name: 'Labels full, Work with long chip names', q: '?hz=work&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&weather=ok&long=1&meet=heavy', checks: ['.left-wing'] },
     ],
     measurements: {
@@ -96,6 +97,8 @@ export default {
         // A side label sits whole beside its own chip (right of the chip's edge), on the chip row.
         out.sides = 0;
         out.misplaced = [];
+        // A title beside a chip is drawn in the chip's own text colour (past grey, now white, lilac, a category's tone, a livestream's pink).
+        out.colour = [];
         for (const e of document.querySelectorAll('.rib .ev-side')) {
           if (!e.getClientRects().length) continue;
           out.sides++;
@@ -104,6 +107,17 @@ export default {
           const range = document.createRange();
           range.selectNodeContents(e);
           const r = range.getBoundingClientRect();
+          // The chip draws no title of its own here, so a probe title is put in it for the moment of the read: its colour is what the chip's title would be.
+          const probe = document.createElement('span');
+          probe.className = 'ev-t';
+          chip.appendChild(probe);
+          // Effective opacity, the element's and every ancestor's, so a dimmed label is caught though its colour string matches.
+          const seen = (el) => { let o = 1; for (let n = el; n && n !== document.documentElement; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity); return Math.round(o * 100) / 100; };
+          const chipColour = getComputedStyle(probe).color;
+          const chipSeen = seen(probe);
+          probe.remove();
+          const sideColour = getComputedStyle(e).color;
+          if (sideColour !== chipColour || seen(e) !== chipSeen) out.colour.push(`side label "${(e.textContent || '').slice(0, 20)}" is ${sideColour} at opacity ${seen(e)}, its chip's title is ${chipColour} at opacity ${chipSeen}`);
           if (r.left < R(chip).right + 0.5) out.misplaced.push(`side label "${(e.textContent || '').slice(0, 20)}" starts at ${Math.round(r.left)}, inside its chip (edge ${Math.round(R(chip).right)})`);
         }
         out.count = names.length;
@@ -114,11 +128,11 @@ export default {
       labelsFull: (variant, results, emit) => {
         if (!variant.name.startsWith('Labels full')) return false;
         const m = results.labelsFull;
-        const bad = [...m.cut.map((x) => `${x} is cut`), ...m.small.map((x) => `${x} is under 16 px`), ...m.overlap, ...m.misplaced.map((x) => `${x}`)];
+        const bad = [...m.cut.map((x) => `${x} is cut`), ...m.small.map((x) => `${x} is under 16 px`), ...m.overlap, ...m.misplaced.map((x) => `${x}`), ...m.colour];
         // The two ribbon variants have a long chip name that must be written beside its chip: a run with no side label proves nothing.
         if (/^Labels full, Ribbon with .*beside their chips$/.test(variant.name) && m.sides < 1) bad.push('no side label rendered in this variant');
         if (bad.length === 0) {
-          emit(`  ok   labels full: no label cut, none under 16 px, no chip name over the needle, the corner button or a chip (${m.count} chip names written beside or below)`);
+          emit(`  ok   labels full: no label cut, none under 16 px, no chip name over the needle, the corner button or a chip, each beside-title in its chip's colour (${m.count} chip names written beside or below)`);
           return false;
         }
         emit(`  FAIL labels full: ${bad.slice(0, 6).join('; ')}`);
@@ -130,6 +144,16 @@ export default {
         css: '.rib .ev-side { transform: translateX(-30px) !important; }',
         expect: /^ *FAIL labels full: .*(inside its chip|touches a chip)/m,
         appliesTo: (variant) => variant.name === 'Labels full, Ribbon with titles beside their chips',
+      },
+      'labels-full-side-colour': {
+        css: '.rib .ev-side.live { color: #e4dcff !important; }',
+        expect: /^ *FAIL labels full: .*is rgb\(228, 220, 255\) at opacity 1, its chip's title is rgb\(255, 211, 232\)/m,
+        appliesTo: (variant) => variant.name === 'Labels full, Ribbon with livestream titles beside their chips',
+      },
+      'labels-full-side-dim': {
+        css: '.rib .ev-side.live { opacity: 0.5 !important; }',
+        expect: /^ *FAIL labels full: .*at opacity 0\.5, its chip's title is rgb\(255, 211, 232\) at opacity 1/m,
+        appliesTo: (variant) => variant.name === 'Labels full, Ribbon with livestream titles beside their chips',
       },
       'labels-full-cut': {
         css: '.w-title, .u-nu-title, .w-label { max-height: 30px !important; overflow: hidden !important; }',
