@@ -558,6 +558,17 @@ it('writes a narrow chip title beside it when there is room, else leaves it to t
   expect(s.narrow).toBe(true);
   expect(s.beside).toBeGreaterThan(60);
   expect(s.x + s.width + 6 + s.beside!).toBeLessThanOrEqual(RX(10));
+  // A title too long for the gap is not cut to fit: it gets no side label (the hover has it).
+  const longer = chipLayout(
+    chips(
+      [
+        { key: 's', title: 'Standup with a title far longer than the gap before the next chip', start: iso('09:00'), end: iso('09:15') },
+        { key: 'r', title: 'Design review', start: iso('10:00'), end: iso('11:00') },
+      ],
+      now,
+    ),
+  );
+  expect(longer.shown.find((c) => c.key === 's')!.beside).toBeNull();
   const tight = chipLayout(
     chips(
       [

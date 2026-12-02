@@ -168,7 +168,7 @@ export interface Chip {
   lanes: number;
   /** Too narrow for its title. */
   narrow: boolean;
-  /** Width of the title written beside a narrow chip, or null when there is no room (hover only). */
+  /** Width of the whole title written beside a narrow chip, or null when it does not fit (hover only). */
   beside: number | null;
   start: number;
   end: number;
@@ -275,10 +275,6 @@ export const MORE_MIN_PX = 16;
 export const MORE_GAP = 4;
 /** Gap between a narrow chip and the title written beside it, and before the next chip. */
 const BESIDE_GAP = 6;
-/** A title beside its chip needs at least this much room, else it is in the hover only. */
-export const BESIDE_MIN_PX = 60;
-/** The widest a title beside its chip runs. */
-export const BESIDE_MAX_PX = 260;
 
 /** A "+N" chip: the events that did not fit, listed on hover, picked from on click. Full row height. */
 export interface MoreChip {
@@ -431,9 +427,9 @@ export function chipLayout(all: readonly Chip[], allDay = 0): { shown: Chip[]; m
       if (o.c && c.lanes > 1 && groupOf.get(o.c) === groupOf.get(c) && o.c.lane !== c.lane) continue;
       room = Math.min(room, o.x - from);
     }
-    // The title takes the room up to the next chip (cut with an ellipsis only when it is longer).
-    const free = Math.floor(room - 2 * BESIDE_GAP);
-    c.beside = free >= Math.min(titleWidth(c.title, c.lanes), BESIDE_MIN_PX) ? Math.min(free, BESIDE_MAX_PX) : null;
+    // The whole title goes beside the chip, or none of it (the hover has it): a title is never cut.
+    const need = titleWidth(c.title, c.lanes);
+    c.beside = Math.floor(room - 2 * BESIDE_GAP) >= need ? need : null;
   }
   return { shown, more, allDay: box };
 }
@@ -580,8 +576,8 @@ export function calmLayout(all: readonly Chip[], now: number): { singles: Chip[]
     if (!c.narrow) continue;
     const from = c.x + c.width;
     const room = Math.min(RX(END_HOUR) + 40, ...next.filter((x) => x >= from)) - from;
-    const free = Math.floor(room - 2 * BESIDE_GAP);
-    c.beside = free >= Math.min(titleWidth(c.title, 1), BESIDE_MIN_PX) ? Math.min(free, BESIDE_MAX_PX) : null;
+    const need = titleWidth(c.title, 1);
+    c.beside = Math.floor(room - 2 * BESIDE_GAP) >= need ? need : null;
   }
   return { singles, folds };
 }
@@ -725,7 +721,7 @@ export function spillTitles(
   const out = new Map<string, Spill>();
   let rowEnd = -Infinity;
   for (const c of [...shown].sort((a, b) => a.x - b.x)) {
-    if (c.narrow || c.lanes > 1) continue;
+    if (c.lanes > 1) continue;
     const w = Math.ceil(textWidth(c.title, CHIP_PX));
     if (w <= c.width - 22) continue;
     const x = c.x + 11;

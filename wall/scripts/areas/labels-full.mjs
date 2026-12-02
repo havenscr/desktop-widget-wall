@@ -76,10 +76,9 @@ export default {
             const faded = e.hasAttribute('data-cut') && cs.maskImage !== 'none' && cs.maskImage !== '';
             // A chip name written beside its chip is judged by real overflow (its box against its text), not by the CSS property: an ellipsis rule on a label that fits cuts nothing.
             const sideLabel = e.classList.contains('ev-side');
-            // A narrow chip's title beside it keeps its older rule (an ellipsis only when the room to the next chip is shorter); a long title's own label must never overflow.
-            const narrowSide = sideLabel && !e.classList.contains('spill');
+            // Every title beside a chip (a narrow chip's too) is written whole: it may not overflow its box or end in an ellipsis.
             const overflows = e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1;
-            const cut = sideLabel ? !narrowSide && overflows : cs.textOverflow === 'ellipsis' || overflows;
+            const cut = sideLabel ? overflows || cs.textOverflow === 'ellipsis' : cs.textOverflow === 'ellipsis' || overflows;
             if (!faded && cut) out.cut.push(`${sel} "${(e.textContent || '').slice(0, 24)}"`);
             if (parseFloat(cs.fontSize) < 16) out.small.push(`${sel} ${cs.fontSize}`);
           }
@@ -144,6 +143,11 @@ export default {
         css: '.rib .ev-side { transform: translateX(-30px) !important; }',
         expect: /^ *FAIL labels full: .*(inside its chip|touches a chip)/m,
         appliesTo: (variant) => variant.name === 'Labels full, Ribbon with titles beside their chips',
+      },
+      'labels-full-narrow-clip': {
+        css: '.rib .ev-side.spill { width: 60px !important; overflow: hidden !important; text-overflow: ellipsis !important; }',
+        expect: /^ *FAIL labels full: .*\.rib \.ev-side "(Livestream|Quick sync).*is cut/m,
+        appliesTo: (variant) => variant.name === 'Labels full, Ribbon with livestream titles beside their chips',
       },
       'labels-full-side-colour': {
         css: '.rib .ev-side.live { color: #e4dcff !important; }',

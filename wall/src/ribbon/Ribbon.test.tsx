@@ -550,14 +550,14 @@ it('writes a short livestream\'s long title beside its chip with the chip\'s own
   mocks.set('wall2_meet_day', () => ({
     accounts: [{ id: 'work', label: 'Work', state: 'ok' }],
     events: [
-      { key: 'd-l0', accountId: 'work', title: 'Livestream: the weekly build with the whole crew', start: iso('12:00'), end: iso('12:20'), canJoin: false, canOpen: true, isLive: true },
+      { key: 'd-l0', accountId: 'work', title: 'Livestream: weekly build', start: iso('12:00'), end: iso('12:20'), canJoin: false, canOpen: true, isLive: true },
       { key: 'd-l1', accountId: 'work', title: 'Livestream: Q and A about the new release', start: iso('15:00'), end: iso('15:20'), canJoin: false, canOpen: true, isLive: true, category: { name: 'Sample shows', tone: 'preset4' } },
     ],
   }));
   const r = render(<Ribbon kind="work" />);
   await flush();
   const sides = [...r.container.querySelectorAll('.ev-side')] as HTMLElement[];
-  expect(sides.map((e) => e.textContent)).toEqual(['Livestream: the weekly build with the whole crew', 'Livestream: Q and A about the new release']);
+  expect(sides.map((e) => e.textContent)).toEqual(['Livestream: weekly build', 'Livestream: Q and A about the new release']);
   for (const side of sides) {
     const chip = side.nextElementSibling as HTMLElement;
     expect(chip.classList.contains('live')).toBe(true);
@@ -565,4 +565,22 @@ it('writes a short livestream\'s long title beside its chip with the chip\'s own
     // A livestream keeps its pink even with a category: no tone on the label.
     expect(side.hasAttribute('data-tone')).toBe(false);
   }
+});
+
+it('writes a narrow chip\'s title beside it in full: no fixed width, no ellipsis class, and the chip keeps the name for assistive tech', async () => {
+  const title = 'Quick sync about the quarterly planning numbers';
+  mocks.set('wall2_meet_day', () => ({
+    accounts: [{ id: 'work', label: 'Work', state: 'ok' }],
+    events: [{ key: 'd-q0', accountId: 'work', title, start: iso('12:00'), end: iso('12:15'), canJoin: false, canOpen: false, isLive: false }],
+  }));
+  const r = render(<Ribbon kind="work" />);
+  await flush();
+  const side = r.container.querySelector('.ev-side') as HTMLElement;
+  expect(side.textContent).toBe(title);
+  expect(side.classList.contains('spill')).toBe(true);
+  expect(side.style.width).toBe('');
+  const chip = side.nextElementSibling as HTMLElement;
+  expect(parseFloat(side.style.left)).toBe(parseFloat(chip.style.left) + parseFloat(chip.style.width) + 6);
+  expect(chip.getAttribute('role')).toBe('img');
+  expect(chip.getAttribute('aria-label')).toMatch(new RegExp(`^${title}, `));
 });

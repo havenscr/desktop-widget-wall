@@ -409,8 +409,8 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
           const sideTone = toned ? toneVars(toned.tone, c.state, 'ribbon') : {};
           return (
             <Fragment key={c.key}>
-              {c.narrow && c.beside !== null && (
-                <span className={`ev-side ${cls}`} data-tone={toned?.tone} style={{ left: c.x + c.width + 6, width: c.beside, ...(box ?? {}), ...sideTone } as CSSProperties} aria-hidden="true">
+              {c.narrow && c.lanes > 1 && c.beside !== null && (
+                <span className={`ev-side spill ${cls}`} data-tone={toned?.tone} style={{ left: c.x + c.width + 6, ...(box ?? {}), ...sideTone } as CSSProperties} aria-hidden="true">
                   {c.title}
                 </span>
               )}

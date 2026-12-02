@@ -104,6 +104,8 @@ function liveSidesDay(day: (hour: number, mins: number) => string) {
     e('d1-l0', 'Livestream: weekly build', [9, 0], [9, 20]),
     e('d1-l1', 'Livestream: Q and A', [12, 0], [12, 20], { name: 'Sample shows', tone: 'preset4' }),
     e('d1-l2', 'Livestream: wrap up', [15, 0], [15, 20]),
+    // A narrow chip that is no livestream: its long title sits beside it in full.
+    { key: 'd1-l3', accountId: 'work', title: 'Quick sync about the quarterly planning numbers', start: day(18, 0), end: day(18, 15), canJoin: false, canOpen: false, isLive: false },
   ];
 }
 
@@ -159,7 +161,7 @@ export function registerMeetMocks(): void {
   // `?meet=catsplain`: plain and coloured events side by side, past and joinable, and a livestream with a category.
   // `?meet=fit`: 15, 30, 60 and 180 minute events with Join, a 15 then a 30 minute event back to back, and two in the calendar's own colour.
   // `?meet=catsshort`: short events back to back (a 15 minute one before a 45 minute one), a short livestream with a category, and one under way.
-  // `?meet=livesides`: three 20 minute livestreams with long titles (one with a category), each wanting its title beside the chip.
+  // `?meet=livesides`: three 20 minute livestreams with long titles (one with a category) and a 15 minute "Quick sync" (a narrow chip), each wanting its whole title beside the chip.
   // `?meet=nocolours`: the account is connected without the permission to read Outlook colours.
   const mode = () => knob('meet') ?? '';
   // `?meet=before|known|new|bare` (the Meet layout): `before` has the next meeting 20 minutes away, `known` and `new` a meeting
