@@ -107,9 +107,16 @@ export default {
           const range = document.createRange();
           range.selectNodeContents(e);
           const r = range.getBoundingClientRect();
+          // The chip draws no title of its own here, so a probe title is put in it for the moment of the read: its colour is what the chip's title would be.
+          const probe = document.createElement('span');
+          probe.className = 'ev-t';
+          chip.appendChild(probe);
+          const chipColour = getComputedStyle(probe).color;
+          probe.remove();
+          // Effective opacity, the element's and every ancestor's, so a dimmed label is caught though its colour string matches.
+          const seen = (el) => { let o = 1; for (let n = el; n && n !== document.documentElement; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity); return Math.round(o * 100) / 100; };
           const sideColour = getComputedStyle(e).color;
-          const chipColour = getComputedStyle(chip).color;
-          if (sideColour !== chipColour) out.colour.push(`side label "${(e.textContent || '').slice(0, 20)}" is ${sideColour}, its chip's title is ${chipColour}`);
+          if (sideColour !== chipColour || seen(e) !== seen(chip)) out.colour.push(`side label "${(e.textContent || '').slice(0, 20)}" is ${sideColour} at opacity ${seen(e)}, its chip's title is ${chipColour} at opacity ${seen(chip)}`);
           if (r.left < R(chip).right + 0.5) out.misplaced.push(`side label "${(e.textContent || '').slice(0, 20)}" starts at ${Math.round(r.left)}, inside its chip (edge ${Math.round(R(chip).right)})`);
         }
         out.count = names.length;
@@ -139,7 +146,12 @@ export default {
       },
       'labels-full-side-colour': {
         css: '.rib .ev-side.live { color: #e4dcff !important; }',
-        expect: /^ *FAIL labels full: .*is rgb\(228, 220, 255\), its chip's title is rgb\(255, 211, 232\)/m,
+        expect: /^ *FAIL labels full: .*is rgb\(228, 220, 255\) at opacity 1, its chip's title is rgb\(255, 211, 232\)/m,
+        appliesTo: (variant) => variant.name === 'Labels full, Ribbon with livestream titles beside their chips',
+      },
+      'labels-full-side-dim': {
+        css: '.rib .ev-side.live { opacity: 0.5 !important; }',
+        expect: /^ *FAIL labels full: .*at opacity 0\.5, its chip's title is rgb\(255, 211, 232\) at opacity 1/m,
         appliesTo: (variant) => variant.name === 'Labels full, Ribbon with livestream titles beside their chips',
       },
       'labels-full-cut': {
