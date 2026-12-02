@@ -1,4 +1,5 @@
 import { searchField } from '../music/searchTestUtil';
+import { useWorkLayerStore } from '../work/layerStore';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
@@ -999,9 +1000,11 @@ describe('the card and the work layer', () => {
     expect(document.activeElement).toBe(key);
     fireEvent.pointerEnter(card);
     await flush();
-    expect(card.contains(document.activeElement)).toBe(true);
+    // A pass over the card leaves focus where it was; only the card taking the space moves it.
+    expect(document.activeElement).toBe(key);
     await flush(1000);
     expect(card.classList.contains('tall')).toBe(true);
+    expect(card.contains(document.activeElement)).toBe(true);
     expect(card.classList.contains('settle')).toBe(false);
     (document.activeElement as HTMLElement).blur();
     fireEvent.pointerLeave(card);
@@ -1010,5 +1013,21 @@ describe('the card and the work layer', () => {
     expect(card.classList.contains('settle')).toBe(true);
     await flush(401);
     expect(card.classList.contains('settle')).toBe(false);
+  });
+  it('while a keys row menu holds the timeline, the pointer in the card neither marks it nor opens it', async () => {
+    signedIn();
+    mocks.set('wall2_spotify_playlists', () => [item(1)]);
+    useWorkLayerStore.setState({ held: true });
+    try {
+      render(<SpotifyCard />);
+      await flush();
+      const card = document.querySelector('.sp-card') as HTMLElement;
+      fireEvent.pointerEnter(card);
+      await flush(1000);
+      expect(card.classList.contains('ptr')).toBe(false);
+      expect(card.classList.contains('tall')).toBe(false);
+    } finally {
+      useWorkLayerStore.setState({ held: false });
+    }
   });
 });

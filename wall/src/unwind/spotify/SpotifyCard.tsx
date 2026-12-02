@@ -71,6 +71,7 @@ import {
 } from './model';
 import { PinButton } from '../watch/PinButton';
 import { restZone, useWatchRest } from '../watch/rest';
+import { useWorkLayerStore } from '../work/layerStore';
 import { usePins } from '../watch/pins';
 import { finishPlay, playWhole, useSpotifyPinNote } from './playItem';
 import { readSpotifyStatus, spotifyReady, useSpotifyStatus } from './status';
@@ -186,6 +187,8 @@ export function SpotifyCard() {
   // The pointer is in the card (`ptr`): the work layer stays down from the first moment, not 0.75 s later when the card opens. `settle` is the
   // card's own close (it shrinks for SETTLE_MS): the layer and the lifted bottom row wait for it, so nothing rises over the shrinking card.
   const [pointed, setPointed] = useState(false);
+  // A keys row menu, picker or rename, or a timeline panel, is in use: the card neither hides the timeline nor opens over it until that closes.
+  const layerBusy = useWorkLayerStore((st) => st.held || st.panel);
   const [settle, setSettle] = useState(false);
   const wasTall = useRef(false);
   const swallowOff = useRef<(() => void) | null>(null);
@@ -213,10 +216,10 @@ export function SpotifyCard() {
   }, [tall]);
   // The layer and the keys row go inert when the card takes the space: a key button that had focus would be dropped to the page, so focus moves to the card's first control.
   useEffect(() => {
-    if (!(pointed || tall) || !card) return;
+    if (!tall || !card) return;
     const at = document.activeElement;
     if (at && !card.contains(at) && at.closest('.u-keys, .u-work')) card.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
-  }, [pointed, tall, card]);
+  }, [tall, card]);
 
   const clearClose = useCallback(() => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -382,7 +385,7 @@ export function SpotifyCard() {
   return (
     <section
       ref={setCard}
-      className={`u-card sp-card${source === 'youtube' ? ' yt' : ''}${tall ? ' tall' : ''}${pointed ? ' ptr' : ''}${settle ? ' settle' : ''}`}
+      className={`u-card sp-card${source === 'youtube' ? ' yt' : ''}${tall ? ' tall' : ''}${pointed && !layerBusy ? ' ptr' : ''}${settle ? ' settle' : ''}`}
       data-tall={tall ? 'true' : 'false'}
       data-rest={resting ? 'true' : 'false'}
       aria-label="Music to play"
@@ -392,7 +395,7 @@ export function SpotifyCard() {
         pointerIn.current = true;
         setPointed(true);
         clearClose();
-        if (!tall) armOpen();
+        if (!tall && !useWorkLayerStore.getState().held && !useWorkLayerStore.getState().panel) armOpen();
       }}
       onPointerLeave={(e) => {
         rz.onPointerLeave(e);
