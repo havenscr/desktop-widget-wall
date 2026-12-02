@@ -96,8 +96,11 @@ export function playLastOwn(item: LastOwn | null, opts: { resume?: boolean } = {
   const ref = { kind: item.kind, id: item.id } as WatchRef;
   const startAt = opts.resume && item.kind === 'video' && item.at && item.at > 0 ? item.at : null;
   if (item.from === 'watch') {
-    if (inSaved(item, st.saved)) st.play(ref, startAt);
-    else if (!st.playPinned(ref, item.label, startAt)) return false;
+    if (inSaved(item, st.saved)) {
+      if (startAt) st.play(ref, startAt);
+      else st.play(ref);
+    }
+    else if (!(startAt ? st.playPinned(ref, item.label, startAt) : st.playPinned(ref, item.label))) return false;
     return true;
   }
   return st.playMusic(item.id, item.label);

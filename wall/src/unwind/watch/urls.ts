@@ -43,7 +43,7 @@ export function embedUrl(ref: unknown, where: PageWhere | null, start?: number |
   // buttons drive it through the frame messages that `enablejsapi` and `origin` allow.
   const tail = `autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(where.origin)}`;
   if (r.kind === 'playlist') return `${YOUTUBE_EMBED_ORIGIN}/embed/videoseries?list=${id}&${tail}`;
-  const from = typeof start === 'number' && Number.isFinite(start) && start > 0 ? `&start=${Math.floor(Math.min(start, 86400))}` : '';
+  const from = r.kind === 'video' && typeof start === 'number' && Number.isFinite(start) && start > 0 ? `&start=${Math.floor(Math.min(start, 86400))}` : '';
   return `${YOUTUBE_EMBED_ORIGIN}/embed/${id}?${tail}${from}`;
 }
 

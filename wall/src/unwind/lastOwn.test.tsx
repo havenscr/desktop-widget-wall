@@ -6,7 +6,7 @@ import { resetNowPlaying } from '../music/store';
 import { usePacificTime } from '../ribbon/testZone';
 import { Unwind } from '../screens/Unwind';
 import { usePlaceStore } from '../state/places';
-import { LAST_OWN_KEY, loadLastOwn, readLastOwn } from './lastOwn';
+import { canPlayLastOwn, LAST_OWN_KEY, loadLastOwn, playLastOwn, readLastOwn, saveLastOwnAt } from './lastOwn';
 import { resetLastPlayed, useLastPlayed } from './lastPlayed';
 import { isWallPlayer, shownSource } from './ownSource';
 import { resetSpotifyStatus, useSpotifyStatus } from './spotify/status';
@@ -19,10 +19,10 @@ usePacificTime();
 const ITEM = { kind: 'video' as const, id: 'abcdefghijk', label: 'Night drive mix' };
 const own = (from: 'watch' | 'music' | 'own' = 'watch') => ({ ...ITEM, from });
 
-const { play: realPlay, playMusic: realPlayMusic } = useWatchStore.getState();
+const { play: realPlay, playMusic: realPlayMusic, playPinned: realPlayPinned } = useWatchStore.getState();
 
 beforeEach(() => {
-  useWatchStore.setState({ play: realPlay, playMusic: realPlayMusic });
+  useWatchStore.setState({ play: realPlay, playMusic: realPlayMusic, playPinned: realPlayPinned });
   vi.useFakeTimers();
   localStorage.clear();
   resetWatch();
@@ -94,11 +94,86 @@ it('own video unknown: same eyebrow, no dead Play, and the line says to pick it 
   expect(document.body.textContent?.toLowerCase()).not.toContain('webview');
 });
 
-it('a Watch item that is no longer saved counts as unknown', async () => {
+it('a Watch video that is not saved (a search result) is still playable; an unsaved Twitch channel is not', async () => {
   resetLastPlayed(record('msedgewebview2'), own('watch'));
   render(<Unwind />);
   await flush();
+  expect(screen.getByRole('button', { name: 'Play again' })).toBeTruthy();
+  expect(screen.queryByText('Pick it in Watch to play again')).toBeNull();
+  cleanup();
+  resetLastPlayed(record('msedgewebview2'), { kind: 'twitch', id: 'pixel_harbor', label: 'Pixel Harbor', from: 'watch' });
+  render(<Unwind />);
+  await flush();
   expect(screen.getByText('Pick it in Watch to play again')).toBeTruthy();
+});
+
+it('canPlayLastOwn: unsaved video, live and playlist pass with a valid id; a bad id and an unsaved Twitch do not', () => {
+  expect(canPlayLastOwn({ ...own('watch'), kind: 'live' }, [])).toBe(true);
+  expect(canPlayLastOwn({ kind: 'playlist', id: 'PLnightDrive0001', label: 'Night Drive', from: 'watch' }, [])).toBe(true);
+  expect(canPlayLastOwn({ ...own('watch'), id: 'x' }, [])).toBe(false);
+  const tw = { kind: 'twitch' as const, id: 'pixel_harbor', label: 'Pixel Harbor', from: 'watch' as const };
+  expect(canPlayLastOwn(tw, [])).toBe(false);
+  expect(canPlayLastOwn(tw, [{ kind: 'twitch', id: 'pixel_harbor' }])).toBe(true);
+});
+
+it('the position round-trips through storage and bad values are dropped', () => {
+  const ok = readLastOwn(JSON.stringify({ ...own('watch'), at: 754.9 }));
+  expect(ok?.at).toBe(754);
+  expect(readLastOwn(JSON.stringify({ ...own('watch'), at: -3 }))?.at).toBeUndefined();
+  expect(readLastOwn(JSON.stringify({ ...own('watch'), at: 'soon' }))?.at).toBeUndefined();
+  expect(readLastOwn(JSON.stringify({ ...own('watch'), at: 999999 }))?.at).toBeUndefined();
+  saveLastOwnAt({ ...own('watch') }, 120);
+  expect(loadLastOwn()?.at).toBe(120);
+  saveLastOwnAt({ ...own('watch'), at: 120 }, 0);
+  expect(loadLastOwn()?.at).toBeUndefined();
+});
+
+it('Resume on an unsaved item plays it pinned from its position; a saved item goes through play', () => {
+  const playPinned = vi.fn(() => true);
+  const play = vi.fn();
+  useWatchStore.setState({ playPinned, play });
+  expect(playLastOwn({ ...own('watch'), at: 754 }, { resume: true })).toBe(true);
+  expect(playPinned).toHaveBeenCalledWith({ kind: 'video', id: 'abcdefghijk' }, 'Night drive mix', 754);
+  saveSaved([{ kind: 'video', id: 'abcdefghijk', label: 'Night drive mix' }]);
+  useWatchStore.getState().load();
+  playLastOwn({ ...own('watch'), at: 754 }, { resume: true });
+  expect(play).toHaveBeenCalledWith({ kind: 'video', id: 'abcdefghijk' }, 754);
+  playPinned.mockClear();
+  playLastOwn({ ...own('watch'), at: 754 });
+  expect(play).toHaveBeenLastCalledWith({ kind: 'video', id: 'abcdefghijk' });
+});
+
+it('the card says Resume once a position is past 5 seconds', async () => {
+  resetLastPlayed(record('msedgewebview2'), { ...own('watch'), at: 754 });
+  render(<Unwind />);
+  await flush();
+  expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
+  expect(screen.queryByText('Pick it in Watch to play again')).toBeNull();
+});
+
+it('position saving: written on pause and stop, 0 near the end, dropped on a player error', () => {
+  const t = (time: number, duration = 1800) => useWatchStore.getState().setReport({ time, duration });
+  useWatchStore.getState().playPinned({ kind: 'video', id: 'abcdefghijk' }, 'Night drive mix');
+  expect(useLastPlayed.getState().own?.at).toBeUndefined();
+  t(300);
+  useWatchStore.getState().setPaused(true);
+  expect(useLastPlayed.getState().own?.at).toBe(300);
+  expect(loadLastOwn()?.at).toBe(300);
+  useWatchStore.getState().setPaused(false);
+  t(1795);
+  useWatchStore.getState().stop();
+  expect(useLastPlayed.getState().own?.at).toBeUndefined();
+  useWatchStore.getState().playPinned({ kind: 'video', id: 'abcdefghijk' }, 'Night drive mix', 600);
+  expect(useLastPlayed.getState().own?.at).toBe(600);
+  expect(useWatchStore.getState().startAt).toBe(600);
+  t(650);
+  useWatchStore.getState().stop();
+  expect(useLastPlayed.getState().own?.at).toBe(650);
+  expect(useWatchStore.getState().startAt).toBeNull();
+  useWatchStore.getState().playPinned({ kind: 'video', id: 'abcdefghijk' }, 'Night drive mix', 650);
+  useWatchStore.getState().setReport({ error: 100 });
+  expect(useLastPlayed.getState().own?.at).toBeUndefined();
+  expect(useLastPlayed.getState().bad).toBe('video:abcdefghijk');
 });
 
 it('an outside app is unchanged', async () => {

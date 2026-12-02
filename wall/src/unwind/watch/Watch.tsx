@@ -551,8 +551,8 @@ export function WatchPanel() {
                 onClick={() => playLastOwn(lastOwn, { resume: true })}
               >
                 <IconPlayerPlayFilled size={24} aria-hidden="true" />
-                <span className="w-rs-k">Resume</span>
-                <span className="u-ell w-rs-t">{lastOwn.label}</span>
+                <span className="w-rs-k">Resume</span>{' '}
+                <span className="u-ell w-rs-t">{lastOwn.label}</span>{' '}
                 {at ? <span className="w-rs-k">from {clock(at)}</span> : null}
               </button>
             ) : null}

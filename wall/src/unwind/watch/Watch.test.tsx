@@ -324,3 +324,30 @@ it('sets the look in the settings sheet, one for everything or one per kind, and
   });
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+it('Nothing on offers Resume for the remembered item, with the first saved item as the plain Play', async () => {
+  seed();
+  resetLastPlayed(null, { kind: 'video', id: 'Zyxwvutsrqp', label: 'Harbor walk', from: 'watch', at: 754 });
+  useWatchStore.getState().setTab('watch');
+  render(<UnwindView />);
+  await flush();
+  expect(screen.getByText('Nothing on')).toBeTruthy();
+  const resume = screen.getByRole('button', { name: /Resume Harbor walk from 12:34/ });
+  expect(resume.className).toContain('w-resume');
+  expect(screen.getByRole('button', { name: /Play Night drive mix/ })).toBeTruthy();
+  await act(async () => resume.click());
+  const st = useWatchStore.getState();
+  expect(st.playing?.id).toBe('Zyxwvutsrqp');
+  expect(st.startAt).toBe(754);
+});
+
+it('Resume is the only button when the remembered item is the first saved one, and says nothing of a time under 5 seconds', async () => {
+  seed();
+  resetLastPlayed(null, { kind: 'video', id: V, label: 'Night drive mix', from: 'watch', at: 3 });
+  useWatchStore.getState().setTab('watch');
+  render(<UnwindView />);
+  await flush();
+  const resume = screen.getByRole('button', { name: /Resume Night drive mix/ });
+  expect(resume.textContent).not.toContain('from');
+  expect(screen.queryByRole('button', { name: /Play Night drive mix/ })).toBeNull();
+});
