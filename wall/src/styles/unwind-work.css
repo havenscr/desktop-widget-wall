@@ -80,7 +80,7 @@
 .main[data-place='unwind'] .rib-line {
   z-index: 2;
 }
-/* A take (the video asking to be clicked), a dialog or a menu is up: the layer stays down. The keys row's own menu, picker
+/* A take (the video asking to be clicked), a dialog, a menu or the tall Listen card is up: the layer stays down. The keys row's own menu, picker
    and rename popover are not counted (they sit in `.u-keys`), nor are the layer's own Agents panel and Day drawer
    (they sit in `.u-work`): the layer is held up under them. */
 .main:has(
@@ -88,7 +88,8 @@
   [role='dialog']:not(.u-keys *):not(.day-drawer):not(.day-drawer *):not(.agents-today):not(.agents-today *),
   [role='menu']:not(.u-keys *):not(.day-drawer *):not(.agents-today *),
   .u-lib-menu,
-  .watt-menu
+  .watt-menu,
+  .sp-card.tall
 ) > .u-work {
   opacity: 0;
   visibility: hidden;
@@ -171,7 +172,8 @@
       [role='dialog']:not(.u-keys *):not(.day-drawer):not(.day-drawer *):not(.agents-today):not(.agents-today *),
       [role='menu']:not(.u-keys *):not(.day-drawer *):not(.agents-today *),
       .u-lib-menu,
-      .watt-menu
+      .watt-menu,
+      .sp-card.tall
     )
     > .u-work {
     transition: none;
@@ -458,13 +460,6 @@
 .main[data-place='unwind'][data-work-shown] .u-office-slot {
   transform: translateY(-116px);
   transition: transform 250ms ease;
-}
-
-/* The tall music card runs to wall y 648; while the row is lifted (its top is at y 540) the card ends 10 px above it, so the
-   lifted Office moods row is never under the card. Its height eases with the card's own size transition. */
-.main[data-place='unwind'][data-work-shown] .sp-card.tall,
-.main[data-place='unwind'][data-work-shown] .sp-card.yt.tall {
-  height: 506px;
 }
 
 /* Inside the cut card (506 px, the opened playlist's area is 281 px high on Spotify and 229 on YouTube Music): the head column

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-// While the work layer is shown the tall music card is 506 px high, so an opened playlist's head column cannot keep its
+// The tall music card hides the work layer, so it stays 624 px high. Before that, the layer cut it to 506 px, so an opened playlist's head column cannot keep its
 // full-height layout. This pins the CSS; the measured proof is the tall-card-work-layer area of the browser fit check.
 const css = (readFileSync('src/styles/unwind-work.css', 'utf8') as string).replace(/\r\n/g, '\n');
 const shown = ".main[data-place='unwind'][data-work-shown]";
@@ -12,8 +12,9 @@ const rule = (sel: string): string => {
   return css.slice(at, css.indexOf('}', at));
 };
 
-it('the cut card keeps its 506 px height', () => {
-  expect(rule(`${shown} .sp-card.tall,\n${shown} .sp-card.yt.tall`)).toContain('height: 506px');
+it('the tall card keeps its full height: no cut rule for the layer-shown state', () => {
+  expect(css).not.toContain(`${shown} .sp-card.tall`);
+  expect(css).not.toContain('height: 506px');
 });
 
 it('the Spotify cover shrinks with the card, on the card’s 250 ms ease', () => {
