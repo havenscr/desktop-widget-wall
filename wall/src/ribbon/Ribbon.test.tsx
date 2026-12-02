@@ -545,3 +545,24 @@ it('a title beside its chip keeps the chip\'s now, live and tone colour, and the
     expect(c.getAttribute('aria-label')).toMatch(/^(Design review of everything|Livestream: Fabric Apps|Planning session with the whole team), /);
   }
 });
+
+it('writes a short livestream\'s long title beside its chip with the chip\'s own classes, live included', async () => {
+  mocks.set('wall2_meet_day', () => ({
+    accounts: [{ id: 'work', label: 'Work', state: 'ok' }],
+    events: [
+      { key: 'd-l0', accountId: 'work', title: 'Livestream: the weekly build with the whole crew', start: iso('12:00'), end: iso('12:20'), canJoin: false, canOpen: true, isLive: true },
+      { key: 'd-l1', accountId: 'work', title: 'Livestream: Q and A about the new release', start: iso('15:00'), end: iso('15:20'), canJoin: false, canOpen: true, isLive: true, category: { name: 'Sample shows', tone: 'preset4' } },
+    ],
+  }));
+  const r = render(<Ribbon kind="work" />);
+  await flush();
+  const sides = [...r.container.querySelectorAll('.ev-side')] as HTMLElement[];
+  expect(sides.map((e) => e.textContent)).toEqual(['Livestream: the weekly build with the whole crew', 'Livestream: Q and A about the new release']);
+  for (const side of sides) {
+    const chip = side.nextElementSibling as HTMLElement;
+    expect(chip.classList.contains('live')).toBe(true);
+    expect(side.classList.contains('live')).toBe(true);
+    // A livestream keeps its pink even with a category: no tone on the label.
+    expect(side.hasAttribute('data-tone')).toBe(false);
+  }
+});
