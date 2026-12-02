@@ -221,18 +221,81 @@ it('undo returns to compose only after cancel resolves true, and stops polling',
   expect(calls).toBe(0);
 });
 
-it('undo while the queue call is still out cancels the ticket when it lands', async () => {
-  let release: (t: string) => void = () => {};
-  mocks.set('wall2_ytpost_queue', () => new Promise<string>((r) => (release = r)));
+const slowQueue = () => {
+  const r: { release: (t: string) => void; fail: (e: string) => void } = { release: () => {}, fail: () => {} };
+  mocks.set(
+    'wall2_ytpost_queue',
+    () =>
+      new Promise<string>((res, rej) => {
+        r.release = res;
+        r.fail = rej;
+      }),
+  );
+  return r;
+};
+const startSend = async () => {
   useYtPost.getState().open(TARGET);
   await settle();
   useYtPost.getState().pick('ae');
-  const sending = useYtPost.getState().send();
+  return { sending: useYtPost.getState().send() };
+};
+
+it('undo while the queue call is out stays pending, then composes when the late cancel is held', async () => {
+  const q = slowQueue();
+  const { sending } = await startSend();
   await useYtPost.getState().undo();
-  expect(useYtPost.getState().phase).toBe('compose');
-  release('t9');
+  expect([useYtPost.getState().phase, useYtPost.getState().undoAsked]).toEqual(['pending', true]);
+  q.release('t9');
   await sending;
   expect(cancelled).toEqual(['t9']);
+  const s = useYtPost.getState();
+  expect([s.phase, s.undoAsked, s.ticket]).toEqual(['compose', false, null]);
+});
+
+it('undo while the queue call is out, then cancel false, posts and shows Posted', async () => {
+  const q = slowQueue();
+  cancelAnswer = false;
+  const { sending } = await startSend();
+  await useYtPost.getState().undo();
+  q.release('t9');
+  await sending;
+  expect(useYtPost.getState().phase).toBe('pending');
+  expect(useYtPost.getState().undoAsked).toBe(false);
+  answer = 'posted';
+  await vi.advanceTimersByTimeAsync(POLL_MS + 10);
+  expect(useYtPost.getState().phase).toBe('posted');
+});
+
+it('undo while the queue call is out, then the queue fails: compose with the error and the text kept', async () => {
+  const q = slowQueue();
+  const { sending } = await startSend();
+  useYtPost.getState().setText('@Rowan keep');
+  await useYtPost.getState().undo();
+  q.fail('too-fast');
+  await sending;
+  const s = useYtPost.getState();
+  expect([s.phase, s.error, s.text, s.undoAsked]).toEqual(['compose', 'too-fast', '@Rowan keep', false]);
+});
+
+it('a hung cancel does not leave Undo dead after close, open and a new send', async () => {
+  await sendOne();
+  mocks.set('wall2_ytpost_cancel', () => new Promise<boolean>(() => {}));
+  void useYtPost.getState().undo();
+  await settle();
+  useYtPost.getState().close();
+  mocks.set('wall2_ytpost_cancel', (a) => {
+    cancelled.push(String(a?.ticket));
+    return true;
+  });
+  cancelled = [];
+  useYtPost.getState().open(TARGET);
+  await settle();
+  useYtPost.getState().pick('ae');
+  await useYtPost.getState().send();
+  expect(useYtPost.getState().phase).toBe('pending');
+  await useYtPost.getState().undo();
+  expect(cancelled).toEqual(['t1']);
+  expect(useYtPost.getState().phase).toBe('compose');
 });
 
 it('a queue that resolves after close is cancelled', async () => {

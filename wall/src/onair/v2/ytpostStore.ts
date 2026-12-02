@@ -61,6 +61,8 @@ export interface ReplyState {
   sentAt: number;
   /** A fixed word from the last try, or null. */
   error: string | null;
+  /** True when Undo was pressed before the queue call answered; the bar shows "Undoing" until the late cancel settles. */
+  undoAsked: boolean;
   /** Posts this page made; the cap warning counts from it. */
   used: number;
   loadAccounts: () => Promise<void>;
@@ -79,6 +81,20 @@ let postedTimer: ReturnType<typeof setTimeout> | null = null;
 let gen = 0;
 /** True while an undo's cancel call is in flight, so a second press does not ask twice. */
 let undoing = false;
+/** Bumped whenever undoing is cleared, so a hung cancel from an earlier ticket cannot touch a later one when it settles. */
+let undoSeq = 0;
+function clearUndoing(): void {
+  undoing = false;
+  undoSeq++;
+}
+/** Cancel without throwing: true only when native says the post was held back. */
+async function cancelHeld(ticket: string): Promise<boolean> {
+  try {
+    return await ytpost.cancel(ticket);
+  } catch {
+    return false;
+  }
+}
 /** How long the result call may keep failing, counted from the send, before the screen says it may have posted. */
 export const LOST_MS = 15000;
 
@@ -98,6 +114,7 @@ const FRESH = {
   ticket: null,
   sentAt: 0,
   error: null,
+  undoAsked: false,
 };
 
 export const useYtPost = create<ReplyState>((set, get) => ({
@@ -121,6 +138,7 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     // A post is held or in flight: opening any comment would reset the screen while native still posts.
     if (s.phase === 'pending') return;
     gen++;
+    clearUndoing();
     stopTimers();
     set({ ...FRESH, target, text: mention(target.name), slot: s.lastSlot });
     void get().loadAccounts();
@@ -128,6 +146,7 @@ export const useYtPost = create<ReplyState>((set, get) => ({
   close: () => {
     const { ticket, phase } = get();
     gen++;
+    clearUndoing();
     stopTimers();
     if (phase === 'pending' && ticket) void ytpost.cancel(ticket).catch(() => {});
     set({ ...FRESH });
@@ -138,8 +157,9 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     const s = get();
     if (s.phase !== 'compose' || !s.target || !s.slot) return;
     const mine = ++gen;
+    clearUndoing();
     const { slot } = s;
-    set({ phase: 'pending', ticket: null, sentAt: Date.now(), error: null });
+    set({ phase: 'pending', ticket: null, sentAt: Date.now(), error: null, undoAsked: false });
     let ticket: string;
     try {
       ticket = await ytpost.queue(slot, s.target.id, s.text);
@@ -147,6 +167,7 @@ export const useYtPost = create<ReplyState>((set, get) => ({
       if (mine === gen)
         set({
           phase: 'compose',
+          undoAsked: false,
           error: typeof e === 'string' && e in ERROR_LINES ? e : 'failed',
         });
       return;
@@ -156,25 +177,32 @@ export const useYtPost = create<ReplyState>((set, get) => ({
       return;
     }
     set({ ticket, sentAt: Date.now() });
+    if (get().undoAsked) {
+      // Undo was pressed while queuing: same rule as a normal undo, compose only when the cancel is held.
+      const held = await cancelHeld(ticket);
+      if (mine !== gen) return;
+      set({ undoAsked: false });
+      if (held) {
+        gen++;
+        set({ phase: 'compose', ticket: null });
+        return;
+      }
+    }
     schedule(mine, ticket, slot);
   },
   undo: async () => {
     const { ticket, phase } = get();
-    if (phase !== 'pending' || undoing) return;
+    if (phase !== 'pending' || undoing || get().undoAsked) return;
     if (!ticket) {
-      // Still queuing: the queue answer is cancelled when it lands (the gen path in send).
-      gen++;
-      stopTimers();
-      set({ phase: 'compose' });
+      // Still queuing: stay pending ("Undoing"); send cancels the ticket when the queue answers and applies the normal rule.
+      set({ undoAsked: true });
       return;
     }
     undoing = true;
-    let held = false;
-    try {
-      held = await ytpost.cancel(ticket);
-    } catch {
-      held = false;
-    }
+    const seq = undoSeq;
+    const held = await cancelHeld(ticket);
+    // The screen moved on while the cancel hung (close, open, a new send): its answer belongs to an older ticket.
+    if (seq !== undoSeq) return;
     undoing = false;
     // Something else already settled the screen (a final word, a close): leave it.
     if (get().phase !== 'pending' || get().ticket !== ticket) return;
@@ -186,7 +214,7 @@ export const useYtPost = create<ReplyState>((set, get) => ({
   },
   reset: () => {
     gen++;
-    undoing = false;
+    clearUndoing();
     stopTimers();
     set({ ...FRESH, accounts: null, lastSlot: null, used: 0 });
   },

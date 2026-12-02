@@ -156,10 +156,22 @@ export function ReplyBar() {
       {pending ? (
         <div className="oa2-rb-undo" data-undo="true" style={{ ['--p' as string]: `${(elapsed / UNDO_MS) * 100}%` }}>
           <span className="oa2-rb-ut" role="status">
-            Posting as {slotName}
-            <span aria-hidden="true"> in {secs} s.</span>
+            {s.undoAsked ? (
+              'Undoing'
+            ) : (
+              <>
+                Posting as {slotName}
+                <span aria-hidden="true"> in {secs} s.</span>
+              </>
+            )}
           </span>
-          <button ref={undoBtn} type="button" className="oa-btn sm fill" onClick={() => void s.undo()}>
+          <button
+            ref={undoBtn}
+            type="button"
+            className="oa-btn sm fill"
+            aria-disabled={s.undoAsked || undefined}
+            onClick={() => void s.undo()}
+          >
             Undo
           </button>
         </div>
