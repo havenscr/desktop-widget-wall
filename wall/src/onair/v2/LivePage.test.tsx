@@ -87,8 +87,8 @@ it('draws the Live page: chip, comments newest at the bottom, the foot, and the 
   expect(rows[rows.length - 1]).toBe(SECRET);
   expect(screen.getByText('YouTube only, read every 10 seconds.')).toBeTruthy();
   expect(screen.getByText('$5.00')).toBeTruthy();
-  // Comment rows are not buttons: the heading's expand button is the card's only button.
-  expect(document.querySelectorAll('.oa2-comments button:not(.oa2-exp)').length).toBe(0);
+  // A comment row is not a button; its only control is its Reply button, and the heading's expand button is the only other.
+  expect(document.querySelectorAll('.oa2-comments button:not(.oa2-exp):not(.oa2-cm-reply)').length).toBe(0);
   expect(document.querySelectorAll('.oa2-comments .oa2-exp').length).toBe(1);
   // No Part line and no part arrows: the run line is hidden and the notes are one list.
   await waitFor(() => expect(document.querySelectorAll('.oa2-livenotes .oa-note').length).toBeGreaterThan(0));
@@ -772,4 +772,19 @@ it('shows a round letter tile when there is no picture or the picture fails to l
   tiles = [...document.querySelectorAll('.oa2-cm-tile')].map((t) => t.textContent);
   expect(tiles).toEqual(['M', 'Z']);
   expect((document.querySelector('.oa2-cm-tile') as HTMLElement).style.background).toMatch(/^(hsl|rgb)/);
+});
+
+it('every comment row has a keyboard-reachable Reply button that opens the compose row and holds the list', async () => {
+  mocks.set('wall2_ytpost_accounts', () => ({ setup: true, reason: null, accounts: [] }));
+  chat = { ...okChat(3), messages: msgs(3, (i) => `comment ${i}`) };
+  await open();
+  await waitFor(() => expect(screen.getByText('comment 2')).toBeTruthy());
+  const rows = document.querySelectorAll('.oa2-cm');
+  const buttons = document.querySelectorAll('.oa2-cm .oa2-cm-reply');
+  expect(buttons.length).toBe(rows.length);
+  expect((buttons[0] as HTMLButtonElement).tabIndex).toBe(0);
+  fireEvent.click(buttons[buttons.length - 1]);
+  await waitFor(() => expect(document.querySelector('.oa2-rb')).not.toBeNull());
+  expect(document.querySelector('.oa2-cm[data-replying="true"]')).not.toBeNull();
+  expect(document.querySelector('.oa2-cfoot')).toBeNull();
 });

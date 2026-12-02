@@ -1,12 +1,14 @@
-import { IconClock, IconMessageCircle, IconStarFilled } from '@tabler/icons-react';
+import { IconArrowBackUp, IconClock, IconMessageCircle, IconStarFilled } from '@tabler/icons-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { tip } from '../../ui/HoverTip';
 import { chatStale, type LiveChat, type LiveMessage } from '../ytlive';
 import { useYtLive } from '../ytliveStore';
 import { youtube } from '../../music/youtube';
 import { ChannelLine, ChannelPicker } from './ChannelField';
+import { ReplyBar } from './ReplyBar';
 import { Head } from './Tiles';
 import { clockText } from './time';
+import { useYtPost } from './ytpostStore';
 
 type View = 'reading' | 'signed-out-card' | 'nochannel' | 'refused' | 'none' | 'scheduled' | 'chatoff' | 'live';
 
@@ -59,12 +61,18 @@ function AvatarImage({ src, fallback }: { src: string; fallback: ReactNode }) {
 }
 
 /** Rows keep their place while the pointer is on the list; newest at the bottom. The list scrolls and stays on the newest row unless the viewer scrolled up; while rows are hidden above, the top edge fades (never a hard cut), so a row taller than the list is readable in full by scrolling. Long handles and long unbroken text wrap in full. */
-function Rows({ messages, dim }: { messages: LiveMessage[]; dim: boolean }) {
+function Rows({ messages, dim, replyId, canReply }: { messages: LiveMessage[]; dim: boolean; replyId: string | null; canReply: boolean }) {
   const list = useRef<HTMLDivElement | null>(null);
   const pinned = useRef(true);
   const [over, setOver] = useState(false);
   const [held, setHeld] = useState<LiveMessage[] | null>(null);
-  const shown = over && held ? held : messages;
+  const replying = replyId !== null;
+  // While a reply is open the list also stays put, so the comment being answered does not move.
+  const shown = (over || replying) && held ? held : messages;
+  useLayoutEffect(() => {
+    if (replying) setHeld(messages);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replying]);
   const mark = () => {
     const el = list.current;
     if (!el) return;
@@ -107,7 +115,7 @@ function Rows({ messages, dim }: { messages: LiveMessage[]; dim: boolean }) {
       onPointerLeave={() => setOver(false)}
     >
       {shown.map((m) => (
-        <div key={m.id} className="oa2-cm" data-super={m.superChat ? 'true' : undefined} {...tip(`${m.name}: ${m.text}${m.superChat ? ` (Super Chat ${m.superChat})` : ''}`)}>
+        <div key={m.id} className="oa2-cm" data-super={m.superChat ? 'true' : undefined} data-replying={m.id === replyId ? 'true' : undefined} {...tip(`${m.name}: ${m.text}${m.superChat ? ` (Super Chat ${m.superChat})` : ''}`)}>
           <Avatar name={m.name} src={m.avatar} />
           <div className="oa2-cm-b">
             <span className="oa2-cm-n">{m.name}</span>
@@ -119,6 +127,12 @@ function Rows({ messages, dim }: { messages: LiveMessage[]; dim: boolean }) {
             )}
             <span className="oa2-cm-t">{m.text}</span>
           </div>
+          {canReply && (
+            <button type="button" className="oa2-cm-reply" aria-label={`Reply to ${m.name}`} data-reply-id={m.id} onClick={() => useYtPost.getState().open({ id: m.id, name: m.name })}>
+              <IconArrowBackUp size={20} aria-hidden="true" />
+              Reply
+            </button>
+          )}
         </div>
       ))}
     </div>
@@ -160,6 +174,9 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
   const readStatus = useYtLive((s) => s.readStatus);
   const readChat = useYtLive((s) => s.readChat);
   const [editing, setEditing] = useState(false);
+  const replyId = useYtPost((s) => s.target?.id ?? null);
+  // Leaving the card cancels a held post and drops the draft.
+  useEffect(() => () => useYtPost.getState().close(), []);
   const view = pick(channel === null ? null : channel.set, status?.state ?? null, chat, status?.chat === true);
   const noShow = view !== 'live';
   const named = channel?.set === true;
@@ -184,7 +201,7 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
         icon={<IconMessageCircle size={22} aria-hidden="true" />}
         line="Sign in to YouTube to show comments here."
         button={
-          <button type="button" className="oa-btn cy" onClick={() => void youtube.signIn().then(() => readStatus(true), () => {})} {...tip('Opens the YouTube sign-in. The wall only reads; it never posts.')}>
+          <button type="button" className="oa-btn cy" onClick={() => void youtube.signIn().then(() => readStatus(true), () => {})} {...tip('Opens the YouTube sign-in for reading comments. Replying uses its own sign-ins in Tools.')}>
             Sign in
           </button>
         }
@@ -235,18 +252,22 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
         ) : messages.length === 0 && !dim ? (
           <div className="oa2-cms oa2-cms-empty">No comments yet. They show here within about 10 seconds of being posted.</div>
         ) : (
-          <Rows messages={messages} dim={dim} />
+          <Rows messages={messages} dim={dim} replyId={replyId} canReply={!dim} />
         )}
-        <div className="oa2-cfoot">
-          <span className={`oa2-fine${amber ? ' amber' : ''}`} role="status">
-            {foot}
-          </span>
-          {stale && !quota && (
-            <button type="button" className="oa-btn sm" onClick={() => void useYtLive.getState().readStatus(true).then(readChat)} {...tip('Ask YouTube again now')}>
-              Check again
-            </button>
-          )}
-        </div>
+        {replyId !== null ? (
+          <ReplyBar />
+        ) : (
+          <div className="oa2-cfoot">
+            <span className={`oa2-fine${amber ? ' amber' : ''}`} role="status">
+              {foot}
+            </span>
+            {stale && !quota && (
+              <button type="button" className="oa-btn sm" onClick={() => void useYtLive.getState().readStatus(true).then(readChat)} {...tip('Ask YouTube again now')}>
+                Check again
+              </button>
+            )}
+          </div>
+        )}
       </>
     );
   }

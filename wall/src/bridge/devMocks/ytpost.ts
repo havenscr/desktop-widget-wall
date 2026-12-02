@@ -13,6 +13,12 @@ import { knob } from './long';
  *   ?ytpost=long           all three signed in, Personal with a long channel name
  *   ?ytpost=long100        the same with a 100-character name (gallery only)
  *   ?ytpost=nosetup        the posting client is not set
+ *
+ * The reply commands (`wall2_ytpost_queue`, `_cancel`, `_result`) follow `?ytreply=`:
+ *   (default)              held 5 s, then posted
+ *   ytreply=hold           held for good (the undo bar stays up)
+ *   ytreply=posted         posted at once
+ *   ytreply=err-<word>     the first poll answers that fixed word (for example `err-too-fast`); `qerr-<word>` refuses the queue call itself
  */
 const TITLES: Record<PostSlot, string> = { ae: 'Sample Studio', hc: 'Sample Advisory', personal: 'Sample Workshop' };
 export const LONG_TITLE = 'Sample Community Data Workshop Hub';
@@ -69,6 +75,29 @@ export function registerYtPostMocks(): void {
     signedIn.delete(slot);
     again.delete(slot);
     return null;
+  });
+  const tickets = new Map<string, { at: number; cancelled: boolean }>();
+  const reply = knob('ytreply') ?? '';
+  mocks.set('wall2_ytpost_queue', () => {
+    if (reply.startsWith('qerr-')) throw reply.slice(5);
+    const id = `t${tickets.size + 1}`;
+    tickets.set(id, { at: Date.now(), cancelled: false });
+    return id;
+  });
+  mocks.set('wall2_ytpost_cancel', (args) => {
+    const t = tickets.get(String((args as { ticket: string }).ticket));
+    if (!t || t.cancelled) return false;
+    t.cancelled = true;
+    return true;
+  });
+  mocks.set('wall2_ytpost_result', (args) => {
+    const t = tickets.get(String((args as { ticket: string }).ticket));
+    if (!t) return 'expired';
+    if (t.cancelled) return 'cancelled';
+    if (reply.startsWith('err-')) return reply.slice(4);
+    if (reply === 'posted') return 'posted';
+    if (reply === 'hold') return 'pending';
+    return Date.now() - t.at >= 5000 ? 'posted' : 'pending';
   });
   mocks.set('wall2_ytpost_set_client', () => null);
   mocks.set('wall2_ytpost_forget_client', () => null);

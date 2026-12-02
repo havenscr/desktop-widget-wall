@@ -29,4 +29,10 @@ export const ytpost = {
   signIn: (slot: PostSlot) => invoke<null>('wall2_ytpost_sign_in', { slot }),
   cancelSignIn: () => invoke<null>('wall2_ytpost_cancel_sign_in'),
   signOut: (slot: PostSlot) => invoke<null>('wall2_ytpost_sign_out', { slot }),
+  /** Queue one reply. Native holds it for 5 s, then sends it; a refusal arrives as a fixed word (a rejected promise). Resolves with the ticket. */
+  queue: (slot: PostSlot, replyTo: string, text: string) => invoke<string>('wall2_ytpost_queue', { slot, replyTo, text }),
+  /** Cancel a held ticket. True when it was still held. */
+  cancel: (ticket: string) => invoke<boolean>('wall2_ytpost_cancel', { ticket }),
+  /** One fixed word: `pending`, `posted`, `cancelled`, `expired`, `unknown`, or an error word (`signed-out`, `chat-ended`, ...). */
+  result: (ticket: string) => invoke<string>('wall2_ytpost_result', { ticket }),
 };
