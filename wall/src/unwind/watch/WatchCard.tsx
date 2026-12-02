@@ -280,8 +280,17 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
       openLib.current.focus();
     } else quietFocus(fieldRef.current);
   });
+  // Keyboard focus that moves on to something outside the card ends the play history panel (a click outside ends it already, below).
+  useEffect(() => {
+    if (!recent || !host) return;
+    const out = (e: FocusEvent) => {
+      if (e.relatedTarget instanceof Node && !host.contains(e.relatedTarget) && !(e.relatedTarget instanceof Element && e.relatedTarget.closest('.u-lib-menu'))) closeHistory();
+    };
+    host.addEventListener('focusout', out);
+    return () => host.removeEventListener('focusout', out);
+  }, [recent, host]);
   // The card is in use while its field has text, a name is being typed, the new playlist form or a question or a menu is open: it never rests then.
-  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || rowMenu !== null || linking !== null || tagging !== null || searching || libOpen;
+  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || rowMenu !== null || linking !== null || tagging !== null || searching || recent || libOpen;
   useEffect(() => {
     useWatchRest.setState({ cardHeld: held });
     // A field that went away with the focus in it sends no blur: the card's focus hold is let go when it was the last thing holding it.
@@ -477,10 +486,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
         onChange={(e) => {
           setText(e.target.value);
           dropOffer();
-          if (e.target.value.trim() === '') {
-            closeWatchSearch();
-            openHistory();
-          } else closeHistory();
+          if (e.target.value.trim() === '') closeWatchSearch();
+          closeHistory();
         }}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && (searching || recent)) {

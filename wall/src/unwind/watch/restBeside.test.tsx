@@ -12,6 +12,7 @@ import { LOOKS_KEY } from './looks';
 import { framePoster } from './PlayerFrame';
 import { useWatchRest } from './rest';
 import { SAVED_KEY, type SavedItem } from './saved';
+import { closeHistory } from './searchStore';
 import { resetWatch, useWatchStore } from './store';
 import { UnwindView } from './testView';
 import { CTL_REST_MS } from './Watch';
@@ -131,7 +132,9 @@ describe('the Watch list card and the Office moods line rest with the controls',
     expect(cardRest()).toBe('false');
     await flush(CTL_REST_MS * 3);
     expect(cardRest()).toBe('false');
+    // The focus opened the play history panel, which holds the card until it is closed (Escape, or the Watch list button).
     act(() => field.blur());
+    act(() => closeHistory());
     await flush(CTL_REST_MS);
     expect(cardRest()).toBe('true');
   });
