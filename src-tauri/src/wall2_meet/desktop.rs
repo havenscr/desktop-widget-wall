@@ -117,6 +117,8 @@ where
     Open: FnMut(&str) -> bool,
 {
     if desktop_enabled {
+        // raise_existing is false only when no Outlook window exists; any found window counts as
+        // handled, so the scheme (which opens a second window) is reached only then.
         if new_outlook && (raise_existing() || launch_new(NEW_OUTLOOK_CALENDAR)) {
             return Ok(());
         }
@@ -373,7 +375,7 @@ mod tests {
                                         web.then_some("https://outlook.office.com/item"),
                                         || { finds += 1; classic.then(|| PathBuf::from(r"C:\Office\OUTLOOK.EXE")) },
                                         |_, _| { launches += 1; launch_ok },
-                                        || { raises += 1; raise_ok },
+                                        || { raises += 1; raise_ok }, // false models: no Outlook window exists
                                         |target| { assert_eq!(target, "outlookcal:"); new_launches += 1; new_ok },
                                         |_| { opens += 1; true },
                                     );
