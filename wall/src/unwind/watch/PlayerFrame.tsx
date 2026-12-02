@@ -77,7 +77,7 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   const started = useWatchStore((s) => s.report.started);
   const needsClick = useWatchStore((s) => s.needsClick);
   const take = needsClick && shown;
-  const src = useMemo(() => embedUrl(item, pageWhere()), [item.kind, item.id]);
+  const src = useMemo(() => embedUrl(item, pageWhere(), useWatchStore.getState().startAt), [item.kind, item.id]);
   const youtube = item.kind !== 'twitch';
   const target = playerOrigin(item);
   const poster = framePoster.render;

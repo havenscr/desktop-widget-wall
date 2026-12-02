@@ -36,6 +36,8 @@ import { next as ownNext, NO_PLAY_LINE, playAgain as ownPlayAgain, previous as o
 import { clock, countText } from './ownShared';
 import { useWatchSearch } from './searchStore';
 import { useWorkLayerStore } from '../work/layerStore';
+import { canPlayLastOwn, playLastOwn } from '../lastOwn';
+import { useLastPlayed } from '../lastPlayed';
 
 export { clock };
 
@@ -469,6 +471,7 @@ export function WatchPanel() {
   const sheetOpen = useWatchStore((s) => s.sheet);
   const peek = useWatchStore((s) => s.peek);
   const inCall = useSignalStore((s) => s.call !== null);
+  const lastOwn = useLastPlayed((s) => s.own);
   const st = useWatchStore.getState();
   // sky layers: the moon keeps clear of the left block, playing or not.
   const [nowEl, setNowEl] = useState<HTMLDivElement | null>(null);
@@ -524,6 +527,10 @@ export function WatchPanel() {
   }
   if (!playing) {
     const first = saved[0];
+    // What was on before a restart or a stop: offered first, from where it got to (a search result or a pin is not in the list).
+    const canResume = !!lastOwn && lastOwn.from === 'watch' && canPlayLastOwn(lastOwn, saved);
+    const at = canResume && lastOwn.at && lastOwn.at > 5 ? lastOwn.at : 0;
+    const sameAsFirst = !!first && canResume && first.kind === lastOwn.kind && first.id === lastOwn.id;
     const kind = first?.kind ?? 'video';
     return (
       <div className="w-panel" role="tabpanel" id={WATCH_PANEL_ID} aria-labelledby={WATCH_TAB_ID} data-state="idle">
@@ -535,10 +542,24 @@ export function WatchPanel() {
             {first ? 'Pick something from your list, or paste another link there.' : 'Paste a YouTube or Twitch link into the list on the right to save it here.'}
           </div>
           <div className="w-ctl w-idle">
-            {first ? (
+            {canResume ? (
               <button
                 type="button"
-                className="u-again w-start"
+                className="u-again w-start w-resume"
+                disabled={inCall}
+                title={inCall ? 'Video waits until the call ends' : `Resume ${lastOwn.label}${at ? ` from ${clock(at)}` : ''}`}
+                onClick={() => playLastOwn(lastOwn, { resume: true })}
+              >
+                <IconPlayerPlayFilled size={24} aria-hidden="true" />
+                <span className="w-rs-k">Resume</span>
+                <span className="u-ell w-rs-t">{lastOwn.label}</span>
+                {at ? <span className="w-rs-k">from {clock(at)}</span> : null}
+              </button>
+            ) : null}
+            {first && !sameAsFirst ? (
+              <button
+                type="button"
+                className={canResume ? 'u-again w-start w-start-2' : 'u-again w-start'}
                 disabled={inCall}
                 title={inCall ? 'Video waits until the call ends' : `Play ${first.label}`}
                 onClick={() => st.play(first)}

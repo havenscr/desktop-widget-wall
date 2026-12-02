@@ -29,7 +29,7 @@ export function pageWhere(loc: Pick<Location, 'origin' | 'hostname' | 'protocol'
  * checks again here: YouTube on its no-cookie embed host, Twitch on its player host. Every
  * value is escaped. Null for anything that does not pass, or a page with no web origin.
  */
-export function embedUrl(ref: unknown, where: PageWhere | null): string | null {
+export function embedUrl(ref: unknown, where: PageWhere | null, start?: number | null): string | null {
   if (!validRef(ref) || !where) return null;
   const r: WatchRef = ref;
   // A playlist made on the wall is never a frame: its videos are played one at a time.
@@ -43,7 +43,8 @@ export function embedUrl(ref: unknown, where: PageWhere | null): string | null {
   // buttons drive it through the frame messages that `enablejsapi` and `origin` allow.
   const tail = `autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(where.origin)}`;
   if (r.kind === 'playlist') return `${YOUTUBE_EMBED_ORIGIN}/embed/videoseries?list=${id}&${tail}`;
-  return `${YOUTUBE_EMBED_ORIGIN}/embed/${id}?${tail}`;
+  const from = typeof start === 'number' && Number.isFinite(start) && start > 0 ? `&start=${Math.floor(Math.min(start, 86400))}` : '';
+  return `${YOUTUBE_EMBED_ORIGIN}/embed/${id}?${tail}${from}`;
 }
 
 /** The origin a frame for this item may talk from, and the target for messages to it. */

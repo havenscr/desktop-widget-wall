@@ -121,7 +121,7 @@ export function alarmItem(sec: SecuritySummary | null, status: string, linkOk: b
  * a live stream, no record, or anything playing adds nothing.
  */
 export function resumeItem(own: LastOwn | null, saved: readonly WatchRef[], nothingPlays: boolean): ResumeOffer | null {
-  if (!own || !nothingPlays || own.kind !== 'playlist' || !own.label || !canPlayLastOwn(own, saved)) return null;
+  if (!own || !nothingPlays || own.kind !== 'playlist' || !own.label || !saved.some((i) => i.kind === own.kind && i.id === own.id) || !canPlayLastOwn(own, saved)) return null;
   return {
     key: `resume:${own.kind}:${own.id}`,
     kind: 'resume',
@@ -141,7 +141,7 @@ function playResume(item: ResumeOffer): string {
   const st = useWatchStore.getState();
   const own = useLastPlayed.getState().own;
   const ref: WatchRef = { kind: 'playlist', id };
-  if (!id || !own || own.kind !== 'playlist' || own.id !== id || !canPlayLastOwn(own, st.saved)) throw new ActionError('Could not start the playlist');
+  if (!id || !own || own.kind !== 'playlist' || own.id !== id || !st.saved.some((i) => i.kind === 'playlist' && i.id === id) || !canPlayLastOwn(own, st.saved)) throw new ActionError('Could not start the playlist');
   if (resuming) return 'Starting the playlist';
   resuming = true;
   setTimeout(() => {
