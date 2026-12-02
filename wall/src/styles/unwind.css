@@ -4971,6 +4971,12 @@ button.sp-qrow:hover {
   flex-direction: column;
   gap: 10px;
 }
+/* The Office popover holds six rows in the 300 px under its pill, a two-line speaker name included, so its rows sit closer. */
+.u-pop-office .u-pop-body {
+  gap: 6px;
+  /* A control that takes focus scrolls clear of the pinned Favorites row (44 px and its gap). */
+  scroll-padding-bottom: 50px;
+}
 .u-pop-head {
   font-size: 16px;
   color: var(--dim);
@@ -5025,7 +5031,7 @@ button.sp-qrow:hover {
   min-width: 0;
   font-weight: 600;
   font-size: 18px;
-  line-height: 1.2;
+  line-height: 20px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -5235,6 +5241,14 @@ button.sp-qrow:hover {
 }
 .u-op-favs {
   flex: none;
+}
+/* If the rows above ever outgrow the popover (a track or artist on two lines), Favorites stays pinned at its foot and they scroll. An open favorites list scrolls into view as before. */
+.u-pop-office .u-op-favs:not(:has(.sound-fav-btn.open)) {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: #0c0924;
+  box-shadow: 0 -6px 0 #0c0924;
 }
 .u-op .sound-fav {
   display: flex;
