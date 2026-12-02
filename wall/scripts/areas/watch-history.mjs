@@ -55,16 +55,38 @@ function measureWatchHistory() {
     const b = e.getBoundingClientRect();
     if (b.left - c.left < 15.5) { fails.push('a row starts ' + r0(b.left - c.left) + ' px from the card edge (16 gutter)'); break; }
   }
-  // The hover buttons: shown, 32 px or more, inside the row, and 8 px clear of the right-hand text.
+  // The hover buttons take the place of the time left (it fades out): shown, 32 px or more, inside the row, inside the time column, clear of the title and the line under it.
   const shown = items.filter((e) => parseFloat(getComputedStyle(e.querySelector('.wh-acts')).opacity) > 0.9);
   for (const e of shown) {
     const right = e.querySelector('.wh-right');
     const btns = [...e.querySelectorAll('.wh-act')];
     if (btns.length !== 2) fails.push('a row has ' + btns.length + ' hover buttons (2)');
     for (const b of btns) { const r = b.getBoundingClientRect(); if (r.width < 31.5 || r.height < 31.5) { fails.push('a hover button is ' + r0(r.width) + ' by ' + r0(r.height) + ' (32 at least)'); break; } }
-    if (right && right.textContent && btns.length) { const gap = btns[0].getBoundingClientRect().left - content(right).right; if (gap < 7.5) fails.push('the hover buttons cover the text "' + right.textContent + '" (' + r0(gap) + ' px apart, 8 at least)'); }
+    if (right && right.textContent && parseFloat(getComputedStyle(right).opacity) > 0.1) fails.push('the time left "' + right.textContent + '" shows under the hover buttons');
     const row = e.getBoundingClientRect();
     for (const b of btns) { const r = b.getBoundingClientRect(); if (r.right > row.right + 0.5 || r.top < row.top - 0.5 || r.bottom > row.bottom + 0.5) { fails.push('a hover button leaves its row'); break; } }
+    if (btns.length) {
+      const left = btns[0].getBoundingClientRect().left;
+      for (const t of e.querySelectorAll('.wh-title, .wh-meta')) if (content(t).right > left - 7.5) { fails.push('the hover buttons cover the ' + name(t) + ' text'); break; }
+    }
+  }
+  // Titles: two lines at the most at 18 px, stepping down to 16 px; only at 16 px a third line, never a cut.
+  let three = 0;
+  for (const e of rows) {
+    const t = e.querySelector('.wh-title');
+    const fs = parseFloat(getComputedStyle(t).fontSize);
+    const lines = Math.round(t.getBoundingClientRect().height / (fs * 1.25));
+    if (fs < 15.99) { fails.push('a title is ' + r0(fs) + ' px (16 at least)'); break; }
+    if (lines > 3) { fails.push('a title runs to ' + lines + ' lines'); break; }
+    if (lines > 2 && fs > 16.01) { fails.push('a title runs to ' + lines + ' lines at ' + r0(fs) + ' px (2 lines, or 3 only at 16 px)'); break; }
+    if (lines > 2) three += 1;
+    if (lines === 1 && e.getBoundingClientRect().height > 60.5) { fails.push('a row with a one-line title is ' + r0(e.getBoundingClientRect().height) + ' px tall (60 at most)'); break; }
+  }
+  // The line under the title: the time never breaks across lines, and a short line is one line.
+  for (const m of wh.querySelectorAll('.wh-meta')) {
+    const when = m.querySelector('.wh-when');
+    if (when && when.getClientRects().length > 1) { fails.push('the time "' + when.textContent + '" breaks across lines'); break; }
+    if ((m.textContent || '').length <= 40 && m.getBoundingClientRect().height > 21) { fails.push('the line "' + (m.textContent || '').slice(0, 30) + '" wraps'); break; }
   }
   for (const e of card.querySelectorAll('*')) {
     if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
@@ -79,7 +101,7 @@ function measureWatchHistory() {
   if (sc && field && sc.getBoundingClientRect().bottom > field.top + 0.5) fails.push('the history runs into the search box');
   if (items.length > 6 && sc && sc.scrollHeight <= sc.clientHeight + 1) fails.push('more than 6 rows but the list does not scroll');
   for (const e of wh.querySelectorAll('.wh-bar *')) { const b = e.getBoundingClientRect(); if (b.width && (b.left < c.left - 0.5 || b.right > c.right + 0.5)) { fails.push(name(e) + ' sticks out of the card'); break; } }
-  return { wh: true, rows: rows.length, empty: !!wh.querySelector('.wh-empty'), shown: shown.length, live: !!wh.querySelector('.wh-badge.live'), list: !!wh.querySelector('.wh-list'), fails };
+  return { wh: true, three, rows: rows.length, empty: !!wh.querySelector('.wh-empty'), shown: shown.length, live: !!wh.querySelector('.wh-badge.live'), list: !!wh.querySelector('.wh-list'), fails };
 }
 
 const variant = (name, hist, click) => ({ name: `Watch history, ${name}`, q: `?${BASE}&whist=${hist}`, checks: ['.w-card'], click });
@@ -121,7 +143,7 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch history: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch history: header, 80 by 45 pictures, titles and lines in full (none cut), times right aligned, a 16 px gutter, hover buttons 32 px and clear of the time left, text 16 px or more, the list above the search box');
+        emit('  ok   watch history (' + m.three + ' titles on three lines): header, 80 by 45 pictures, titles and lines in full (none cut), times right aligned, a 16 px gutter, hover buttons 32 px in the time column (the time left fades), titles two lines or three at 16 px, one-line times, text 16 px or more, the list above the search box');
         return false;
       },
     },
@@ -129,7 +151,10 @@ export default {
       'watchhistory-title-cut': { css: '.wh-title { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL watch history: a wh-title is cut/m, appliesTo: (v) => v.name === LONGV },
       'watchhistory-label-cut': { css: '.wh-head { width: 40px !important; overflow: hidden !important; display: block !important; }', expect: /^ *FAIL watch history: a wh-head is cut/m, appliesTo: (v) => v.name === LISTV },
       'watchhistory-small-text': { css: '.wh-meta { font-size: 13px !important; }', expect: /^ *FAIL watch history: text under 16 px/m, appliesTo: (v) => v.name === LISTV },
-      'watchhistory-buttons-cover-text': { css: '.wh-play { padding-right: 0 !important; }', expect: /^ *FAIL watch history: the hover buttons cover the text/m, appliesTo: (v) => v.name === HOVERV },
+      'watchhistory-buttons-cover-text': { css: '.wh-item.fit-hover .wh-right { opacity: 1 !important; }', expect: /^ *FAIL watch history: the time left ".*" shows under the hover buttons/m, appliesTo: (v) => v.name === HOVERV },
+      'watchhistory-title-lines': { css: '.wh-title { font-size: 26px !important; }', expect: /^ *FAIL watch history: a title runs to \d+ lines at 26 px/m, appliesTo: (v) => v.name === LONGV },
+      'watchhistory-meta-wrap': { css: '.wh-meta { display: block !important; max-width: 120px !important; }', expect: /^ *FAIL watch history: the line ".*" wraps/m, appliesTo: (v) => v.name === LISTV },
+      'watchhistory-row-tall': { css: '.wh-play { min-height: 90px !important; }', expect: /^ *FAIL watch history: a row with a one-line title is/m, appliesTo: (v) => v.name === LISTV },
       'watchhistory-gutter': { css: '.wh-bar { margin-left: -12px !important; }', expect: /^ *FAIL watch history: the header starts/m, appliesTo: (v) => v.name === LISTV },
       'watchhistory-picture': { css: '.wh-thumb { width: 60px !important; }', expect: /^ *FAIL watch history: a row picture is/m, appliesTo: (v) => v.name === LISTV },
       'watchhistory-times-left': { css: '.wh-right { text-align: left !important; flex: 1 !important; }', expect: /^ *FAIL watch history: the times left are not right aligned/m, appliesTo: (v) => v.name === LISTV },

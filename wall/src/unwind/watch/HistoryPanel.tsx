@@ -1,9 +1,10 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { IconCheck, IconHistory, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
 import { rowThumb } from '../ytmusic/model';
 import { YtThumb } from '../ytmusic/YtParts';
+import { useRemeasure } from '../../ui/useRemeasure';
 import { dropHistory, pruneHistory, useHistory, HISTORY_DAYS, type HistoryEntry } from './history';
 import { libraryHandlers } from './libraryOpen';
 import { refKey } from './links';
@@ -18,18 +19,25 @@ const RESUME_MIN_S = 5;
 /** "9:48 PM" today, "Mon 9:48 PM" within the week, else "Nov 12, 9:48 PM". */
 export function playedLabel(ms: number, now: number = Date.now()): string {
   const d = new Date(ms);
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  // One unit: the time and its day never break across lines (no orphaned "PM").
+  const unit = (t: string) => t.replace(/[\s\u202f]+/g, '\u00a0');
+  const time = unit(d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
   const day = (t: Date) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
   const ago = Math.round((day(new Date(now)) - day(d)) / 86_400_000);
   if (ago <= 0) return time;
-  if (ago < 7) return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${time}`;
-  return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
+  if (ago < 7) return `${d.toLocaleDateString('en-US', { weekday: 'short' })}\u00a0${time}`;
+  return `${unit(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))},\u00a0${time}`;
+}
+
+/** The lead of the second line ("channel", or "Playlist, video 4 of 24") and the time played, kept as one unit. */
+export function historyMetaParts(e: HistoryEntry, now: number = Date.now()): { lead: string; when: string } {
+  const lead = e.kind === 'playlist' ? (e.index && e.count ? `Playlist, video ${e.index} of ${e.count}` : 'Playlist') : e.channel ?? '';
+  return { lead, when: playedLabel(e.playedAt, now) };
 }
 
 /** The second line of a row: "channel, time played"; a playlist says which video it was on. */
 export function historyMeta(e: HistoryEntry, now: number = Date.now()): string {
-  const when = playedLabel(e.playedAt, now);
-  const lead = e.kind === 'playlist' ? (e.index && e.count ? `Playlist, video ${e.index} of ${e.count}` : 'Playlist') : e.channel ?? '';
+  const { lead, when } = historyMetaParts(e, now);
   return lead ? `${lead}, ${when}` : when;
 }
 
@@ -48,6 +56,32 @@ export function playHistory(e: HistoryEntry, fromStart: boolean): void {
   const startAt = !fromStart && e.kind === 'video' && !e.done && e.at && e.at > RESUME_MIN_S ? e.at : null;
   if (st.saved.some((i) => refKey(i) === refKey(ref))) st.play(ref, startAt);
   else st.playPinned(ref, e.label, startAt);
+}
+
+/** Title sizes tried in turn; a title that needs more than two lines at 16 px takes a third rather than being cut. */
+const TITLE_SIZES = [18, 17, 16];
+const TITLE_LH = 1.25;
+
+/** A title in full: at most two lines at the largest of 18, 17 and 16 px that fits; at 16 px a third line is allowed, never an ellipsis. */
+function RowTitle({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.removeAttribute('data-lines');
+    for (const size of TITLE_SIZES) {
+      el.style.fontSize = `${size}px`;
+      if (el.scrollHeight <= size * TITLE_LH * 2 + 1) return;
+    }
+    el.setAttribute('data-lines', 'more');
+  }, []);
+  useLayoutEffect(measure, [measure, text]);
+  useRemeasure(ref, measure);
+  return (
+    <span ref={ref} className="wh-title">
+      {text}
+    </span>
+  );
 }
 
 /**
@@ -74,6 +108,7 @@ export function HistoryPanel() {
     const ref = { kind: e.kind, id: e.id };
     const isSaved = saved.some((i) => refKey(i) === refKey(ref));
     const right = historyRight(e);
+    const meta = historyMetaParts(e);
     const menu = libraryHandlers({
       entry: { kind: e.kind, id: e.id, name: e.label },
       name: e.label,
@@ -97,8 +132,11 @@ export function HistoryPanel() {
             {e.kind === 'playlist' && e.index && e.count ? <span className="wh-badge">{`${e.index} / ${e.count}`}</span> : null}
           </span>
           <span className="wh-text">
-            <span className="wh-title">{e.label}</span>
-            <span className="wh-meta">{historyMeta(e)}</span>
+            <RowTitle text={e.label} />
+            <span className="wh-meta">
+              {meta.lead ? `${meta.lead}, ` : ''}
+              <span className="wh-when">{meta.when}</span>
+            </span>
           </span>
           <span className={`wh-right${right.live ? ' live' : ''}`}>{right.text}</span>
         </button>

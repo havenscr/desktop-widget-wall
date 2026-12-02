@@ -1,5 +1,6 @@
 import { HISTORY_KEY, resetHistory, type HistoryEntry } from '../../unwind/watch/history';
 import { knob } from './long';
+import { motif } from './youtube';
 
 /**
  * Dev only: `?whist=34|0|long` seeds the play history the Watch card's "Recently played" panel shows (use with `watch=mock`;
@@ -21,7 +22,7 @@ function entries(kind: string, now: number): HistoryEntry[] {
     out.push({ kind: 'live', id: id(3), label: 'Lofi beats radio, live all night long, rain on the window and a quiet street', channel: 'Harbor Lofi Radio and Friends of the Night Shift', playedAt: at(3) });
     out.push({ kind: 'video', id: id(4), label: 'Short', playedAt: at(4), done: true, duration: 90 });
     out.push({ kind: 'video', id: id(5), label: 'Supercalifragilisticexpialidocious_and_other_unbreakable_words_in_one_single_title_string', channel: 'Cinder_Reel_Archive_Unbroken_Channel_Name_Too', playedAt: at(5), at: 30, duration: 3700 });
-    return out;
+    return out.map((e, i) => ({ ...e, label: e.label.slice(0, 60), thumb: motif(i + 1) }));
   }
   if (kind === '0') return out;
   out.push({ kind: 'video', id: id(1), label: 'Glass Harbor', channel: 'Mira Vale', playedAt: at(1), at: 1500, duration: 1658 + 0 });
@@ -42,7 +43,8 @@ function entries(kind: string, now: number): HistoryEntry[] {
     }
     out.push(e);
   }
-  return out;
+  // Drawn pictures, so a still looks like the approved frame; no picture is fetched.
+  return out.map((e, i) => ({ ...e, label: e.label.slice(0, 60), thumb: motif(i + 1) }));
 }
 
 /** Seeds the history from `?whist=`, before the first read of the panel. */

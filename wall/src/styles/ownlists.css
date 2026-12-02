@@ -2139,8 +2139,7 @@ button.ws-play[aria-disabled='true'] {
   width: 100%;
   min-height: 56px;
   box-sizing: border-box;
-  /* Room for the two hover buttons (34 + 6 + 34) and a gap, so the right-hand text never sits under them. */
-  padding: 5px 88px 5px 0;
+  padding: 5px 0;
   text-align: left;
   color: var(--tx);
   border-radius: 10px;
@@ -2205,8 +2204,11 @@ button.ws-play[aria-disabled='true'] {
   overflow-wrap: anywhere;
 }
 .wh-title {
-  font: 500 16px/1.25 var(--body);
+  font: 500 18px/1.25 var(--body);
   color: var(--tx);
+}
+.wh-when {
+  white-space: nowrap;
 }
 .wh-meta {
   font: 400 16px/1.25 var(--body);
@@ -2214,7 +2216,10 @@ button.ws-play[aria-disabled='true'] {
 }
 .wh-right {
   flex: none;
+  /* The hover buttons (34 + 6 + 34, 4 in from the edge) take this column's place: Replay and Save swap with the time left. */
+  min-width: 80px;
   text-align: right;
+  transition: opacity 200ms ease;
   font: 400 16px/1.25 var(--body);
   font-variant-numeric: tabular-nums;
   color: #c9c6e0;
@@ -2236,6 +2241,10 @@ button.ws-play[aria-disabled='true'] {
 .wh-item:hover .wh-acts,
 .wh-item:focus-within .wh-acts {
   opacity: 1;
+}
+.wh-item:hover .wh-right,
+.wh-item:focus-within .wh-right {
+  opacity: 0;
 }
 .wh-act {
   width: 34px;
@@ -2271,7 +2280,8 @@ button.ws-play[aria-disabled='true'] {
   color: var(--tx);
 }
 @media (prefers-reduced-motion: reduce) {
-  .wh-acts {
+  .wh-acts,
+  .wh-right {
     transition: none;
   }
 }

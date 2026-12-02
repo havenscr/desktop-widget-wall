@@ -82,9 +82,9 @@ afterEach(() => {
 describe('row text', () => {
   it('words the time, the channel line and the right side', () => {
     const now = new Date(2026, 10, 11, 22, 0).getTime();
-    expect(playedLabel(new Date(2026, 10, 11, 21, 48).getTime(), now)).toBe('9:48 PM');
-    expect(playedLabel(new Date(2026, 10, 9, 21, 48).getTime(), now)).toMatch(/^Mon 9:48 PM$/);
-    expect(playedLabel(new Date(2026, 9, 20, 21, 48).getTime(), now)).toBe('Oct 20, 9:48 PM');
+    expect(playedLabel(new Date(2026, 10, 11, 21, 48).getTime(), now)).toBe('9:48\u00a0PM');
+    expect(playedLabel(new Date(2026, 10, 9, 21, 48).getTime(), now)).toBe('Mon\u00a09:48\u00a0PM');
+    expect(playedLabel(new Date(2026, 9, 20, 21, 48).getTime(), now)).toBe('Oct\u00a020,\u00a09:48\u00a0PM');
     expect(historyMeta(ENTRIES[2]!)).toMatch(/^Playlist, video 4 of 24, /);
     expect(historyMeta(ENTRIES[0]!)).toMatch(/^Channel 1, /);
     expect(historyRight(ENTRIES[0]!).text).toBe('2:38 left');
