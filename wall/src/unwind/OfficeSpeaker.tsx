@@ -162,6 +162,19 @@ export function OfficePopover({ sonos, office, anchor, onClose }: { sonos: Sonos
     [refresh, show],
   );
 
+  // The favorites list opens below its button and fills in when the Sonos read answers, so whenever the open block
+  // changes (opened, loading, then its rows) it is brought fully into view: the rows above scroll away and about six
+  // favorites show at once. A mutation observer answers after each commit, without waiting for a frame.
+  const [favsEl, setFavsEl] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!favsEl) return;
+    const mo = new MutationObserver(() => {
+      if (favsEl.querySelector('.sound-fav-btn.open')) favsEl.scrollIntoView?.({ block: 'nearest' });
+    });
+    mo.observe(favsEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    return () => mo.disconnect();
+  }, [favsEl]);
+
   // A question left open when the read goes stale is dropped (its slider goes back).
   useEffect(() => {
     if (!stale || !confirm) return;
@@ -316,13 +329,7 @@ export function OfficePopover({ sonos, office, anchor, onClose }: { sonos: Sonos
             ))}
           </div>
         ) : null}
-        <div
-          className="u-op-favs"
-          onClick={() => {
-            // The list opens below its button, inside the card: bring it into view.
-            setTimeout(() => root.current?.querySelector('.sound-fav-list')?.scrollIntoView?.({ block: 'nearest' }), 0);
-          }}
-        >
+        <div ref={setFavsEl} className="u-op-favs">
           {inCurrent ? <Favorites disabled={locked} onPlay={favorite} /> : <span className="u-op-note">{`Favorites play on the current group, and ${office.name} is not in it.`}</span>}
         </div>
       </>
