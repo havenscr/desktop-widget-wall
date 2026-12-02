@@ -107,6 +107,13 @@
 .yt-lib[data-tall='true'] .yt-grid {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
+/* The tile fills its grid cell, so the count line (margin-top: auto) sits at the foot of every tile in a row. */
+.yt-grid .sp-tilebox {
+  display: flex;
+}
+.yt-grid .sp-tile {
+  flex: 1;
+}
 .yt-tile .yt-cover {
   aspect-ratio: 16 / 9;
 }
