@@ -863,47 +863,244 @@ pub(crate) enum ClickPlan {
     Skip(&'static str),
 }
 
+/// Every fixed word `click_skip` can carry. The log keeps only lowercase letters and hyphens,
+/// so each is that. The code returns these constants, never a literal, and a test checks the
+/// whole list.
+pub(crate) mod skip {
+    pub const TITLE_OK: &str = "title-ok";
+    pub const LATE: &str = "late";
+    pub const ABANDONED: &str = "abandoned";
+    pub const NO_RECT: &str = "no-rect";
+    pub const NO_WINDOW: &str = "no-window";
+    pub const OUTSIDE_WINDOW: &str = "outside-window";
+    pub const OUTSIDE_RAIL: &str = "outside-rail";
+    pub const NOT_FOREGROUND: &str = "not-foreground";
+    pub const OTHER_WINDOW: &str = "other-window";
+    pub const NO_SCREEN: &str = "no-screen";
+    pub const NO_CURSOR: &str = "no-cursor";
+    pub const SEND_FAILED: &str = "send-failed";
+    pub const PARTIAL_SEND: &str = "partial-send";
+    pub const BUTTON_HELD: &str = "button-held";
+    pub const MODIFIER_HELD: &str = "modifier-held";
+    pub const DPI_UNAWARE: &str = "dpi-unaware";
+    pub const RESTORE_FAILED: &str = "restore-failed";
+    pub const NONE: &str = "none";
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) const SKIP_WORDS: &[&str] = &[
+    skip::TITLE_OK,
+    skip::LATE,
+    skip::ABANDONED,
+    skip::NO_RECT,
+    skip::NO_WINDOW,
+    skip::OUTSIDE_WINDOW,
+    skip::OUTSIDE_RAIL,
+    skip::NOT_FOREGROUND,
+    skip::OTHER_WINDOW,
+    skip::NO_SCREEN,
+    skip::NO_CURSOR,
+    skip::SEND_FAILED,
+    skip::PARTIAL_SEND,
+    skip::BUTTON_HELD,
+    skip::MODIFIER_HELD,
+    skip::DPI_UNAWARE,
+    skip::RESTORE_FAILED,
+    skip::NONE,
+];
+
 /// Decide whether a real click is wanted, from facts that need no live window lookup. Order:
 /// the title showing Calendar ends it (never a click on a switch that worked); then the
 /// deadline; then the item's rectangle must be non-empty and the window's rectangle known; then
-/// the centre must lie inside the window and the item's left edge in the navigation rail (the
-/// same guard as the picker: within `RAIL_MAX_OFFSET` px of the window's left edge).
+/// the click point (the item's centre) must lie inside the window, inside the item, and in the
+/// navigation rail: its x within `RAIL_MAX_OFFSET` px right of the window's left edge, so a wide
+/// item whose centre falls outside the rail is never clicked.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) fn click_plan(title_calendar: bool, live: bool, item: Option<ScreenRect>, window: Option<ScreenRect>) -> ClickPlan {
     if title_calendar {
         return ClickPlan::Verified;
     }
     if !live {
-        return ClickPlan::Skip("late");
+        return ClickPlan::Skip(skip::LATE);
     }
     let Some((l, t, r, b)) = item.filter(|&(l, t, r, b)| r > l && b > t) else {
-        return ClickPlan::Skip("no-rect");
+        return ClickPlan::Skip(skip::NO_RECT);
     };
     let Some((wl, wt, wr, wb)) = window.filter(|&(l, t, r, b)| r > l && b > t) else {
-        return ClickPlan::Skip("no-window");
+        return ClickPlan::Skip(skip::NO_WINDOW);
     };
     let (x, y) = (l + (r - l) / 2, t + (b - t) / 2);
     if x < wl || x >= wr || y < wt || y >= wb {
-        return ClickPlan::Skip("outside-window");
+        return ClickPlan::Skip(skip::OUTSIDE_WINDOW);
     }
-    if l < wl.saturating_sub(8) || l > wl.saturating_add(RAIL_MAX_OFFSET) {
-        return ClickPlan::Skip("outside-rail");
+    if x < wl || x > wl.saturating_add(RAIL_MAX_OFFSET) || x < l || x >= r || y < t || y >= b {
+        return ClickPlan::Skip(skip::OUTSIDE_RAIL);
     }
     ClickPlan::At(x, y)
 }
 
-/// The live checks just before and just after the pointer moves: the Outlook window is in
-/// front, and the window under the point has the Outlook window as its root. A skip word, or
-/// None when the click may go ahead.
+/// The live checks just before the pointer moves: the Outlook window is in front, and the
+/// window under the point has the Outlook window as its root. A skip word, or None when the
+/// click may go ahead.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) fn click_ready(foreground: bool, root_is_outlook: bool) -> Option<&'static str> {
     if !foreground {
-        Some("not-foreground")
+        Some(skip::NOT_FOREGROUND)
     } else if !root_is_outlook {
-        Some("other-window")
+        Some(skip::OTHER_WINDOW)
     } else {
         None
     }
+}
+
+/// Whether `GetAsyncKeyState` says the key is down (the high bit, which makes the value negative).
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn key_is_down(raw: i16) -> bool {
+    raw < 0
+}
+
+/// Virtual-key codes whose being held refuses a click: the mouse buttons, then Ctrl, Shift, Alt
+/// (VK_CONTROL, VK_SHIFT, VK_MENU) and both Windows keys.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) const BUTTON_KEYS: [i32; 3] = [0x01, 0x02, 0x04];
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) const MODIFIER_KEYS_HELD: [i32; 5] = [0x11, 0x10, 0x12, 0x5B, 0x5C];
+
+/// How close the pointer must be to the injected point to count as still being there (the
+/// normalised absolute point rounds to the nearest pixel).
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) const POINTER_SLACK: i32 = 2;
+
+/// Everything the click reads or does in the world, so the decision can be tested without one.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) trait ClickEnv {
+    /// The activation gate still allows the click (the search was not abandoned or finished).
+    fn gate_active(&self) -> bool;
+    /// The caller's absolute deadline has not passed.
+    fn before_deadline(&self) -> bool;
+    fn buttons_held(&self) -> bool;
+    fn modifiers_held(&self) -> bool;
+    fn dpi_aware(&self) -> bool;
+    /// Cross-process: the item's rectangle. May block.
+    fn item_rect(&self) -> Option<ScreenRect>;
+    /// Cross-process: the window's rectangle. May block.
+    fn window_rect(&self) -> Option<ScreenRect>;
+    /// The virtual screen: left, top, width, height.
+    fn virtual_screen(&self) -> (i32, i32, i32, i32);
+    fn foreground(&self) -> bool;
+    fn root_is_outlook(&self, x: i32, y: i32) -> bool;
+    fn cursor(&self) -> Option<(i32, i32)>;
+    /// One SendInput batch: absolute move to the point, left down, left up. Returns how many of
+    /// the three went in.
+    fn send_click(&mut self, ax: i32, ay: i32) -> usize;
+    /// A lone left-button release.
+    fn send_left_up(&mut self) -> bool;
+    fn set_cursor(&mut self, x: i32, y: i32) -> bool;
+}
+
+/// How `click_sequence` ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) enum ClickEnd {
+    /// The title showed Calendar; nothing was sent.
+    Verified,
+    /// Nothing was clicked; the fixed word says why.
+    Skip(&'static str),
+    /// A click went in; the word is `none`, or `restore-failed` when the pointer could not be put back.
+    Clicked(&'static str),
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn gate_word(env: &dyn ClickEnv) -> Option<&'static str> {
+    if !env.gate_active() {
+        Some(skip::ABANDONED)
+    } else if !env.before_deadline() {
+        Some(skip::LATE)
+    } else {
+        None
+    }
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn input_word(env: &dyn ClickEnv) -> Option<&'static str> {
+    if env.buttons_held() {
+        Some(skip::BUTTON_HELD)
+    } else if env.modifiers_held() {
+        Some(skip::MODIFIER_HELD)
+    } else {
+        None
+    }
+}
+
+/// The whole real-click decision and send, in order. Nothing is sent unless, right before the
+/// one SendInput batch: the gate is still active and the deadline has not passed, no mouse
+/// button or modifier is held, the process is per-monitor DPI aware, the click point (centre of
+/// the item, re-read after the blocking calls) lies inside the window, the item and the rail,
+/// Outlook is in front, and the window under the point has Outlook as its root. The batch
+/// carries its own absolute position (move, down, up), so the pointer cannot have strayed. A
+/// partial insertion releases the button. The pointer is put back only when it is still at the
+/// injected point.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn click_sequence(env: &mut dyn ClickEnv, title_calendar: bool) -> ClickEnd {
+    if title_calendar {
+        return ClickEnd::Verified;
+    }
+    if let Some(w) = gate_word(env).or_else(|| input_word(env)) {
+        return ClickEnd::Skip(w);
+    }
+    if !env.dpi_aware() {
+        return ClickEnd::Skip(skip::DPI_UNAWARE);
+    }
+    // Each cross-process read can block: look at the gate and the clock again after it.
+    let item = env.item_rect();
+    if let Some(w) = gate_word(env) {
+        return ClickEnd::Skip(w);
+    }
+    let window = env.window_rect();
+    if let Some(w) = gate_word(env) {
+        return ClickEnd::Skip(w);
+    }
+    let (x, y) = match click_plan(false, true, item, window) {
+        ClickPlan::At(x, y) => (x, y),
+        ClickPlan::Skip(w) => return ClickEnd::Skip(w),
+        ClickPlan::Verified => return ClickEnd::Verified,
+    };
+    let (vx, vy, vw, vh) = env.virtual_screen();
+    let Some((ax, ay)) = virtual_desk_coords(x, y, vx, vy, vw, vh) else {
+        return ClickEnd::Skip(skip::NO_SCREEN);
+    };
+    let ready = |env: &dyn ClickEnv| click_ready(env.foreground(), env.root_is_outlook(x, y));
+    if let Some(w) = ready(env) {
+        return ClickEnd::Skip(w);
+    }
+    let Some(saved) = env.cursor() else {
+        return ClickEnd::Skip(skip::NO_CURSOR);
+    };
+    // The last look, with nothing blocking between it and the send.
+    if let Some(w) = gate_word(env).or_else(|| input_word(env)).or_else(|| ready(env)) {
+        return ClickEnd::Skip(w);
+    }
+    let sent = env.send_click(ax, ay);
+    let mut end = match sent {
+        3 => ClickEnd::Clicked(skip::NONE),
+        2 => {
+            // The button went down and the release did not: let it up.
+            let _ = env.send_left_up();
+            ClickEnd::Skip(skip::PARTIAL_SEND)
+        }
+        _ => ClickEnd::Skip(skip::SEND_FAILED),
+    };
+    // Put the pointer back, but only if it is still where the click put it.
+    if sent > 0 && saved != (x, y) {
+        if let Some((cx, cy)) = env.cursor() {
+            if (cx - x).abs() <= POINTER_SLACK && (cy - y).abs() <= POINTER_SLACK && !env.set_cursor(saved.0, saved.1) {
+                if let ClickEnd::Clicked(_) = end {
+                    end = ClickEnd::Clicked(skip::RESTORE_FAILED);
+                }
+            }
+        }
+    }
+    end
 }
 
 /// A screen point as SendInput wants it with MOUSEEVENTF_VIRTUALDESK: 0 to 65535 across the
@@ -944,14 +1141,27 @@ pub(crate) fn release_activation(gate: &std::sync::atomic::AtomicU8) {
     let _ = gate.compare_exchange(GATE_ACTIVE, GATE_IDLE, SeqCst, SeqCst);
 }
 
-/// The caller gives up on the search. Returns true when a press was already claimed (so it
-/// counts as pressed); false when the gate is now closed and the thread can press nothing more.
+/// The click phase is over (a click went in, or none was wanted): nothing may click after this.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) const GATE_DONE: u8 = 3;
+
+/// The click phase ends: the gate moves from ACTIVE to DONE, so nothing clicks after it.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn finish_activation(gate: &std::sync::atomic::AtomicU8) {
+    use std::sync::atomic::Ordering::SeqCst;
+    let _ = gate.compare_exchange(GATE_ACTIVE, GATE_DONE, SeqCst, SeqCst);
+}
+
+/// The caller gives up on the search. The gate becomes ABANDONED whether it was idle or already
+/// active, so neither a press nor the click that follows it can start afterwards. Returns true
+/// when a press was already claimed (so it counts as pressed); false when the gate was closed
+/// before any press.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) fn abandon_search(gate: &std::sync::atomic::AtomicU8) -> bool {
     use std::sync::atomic::Ordering::SeqCst;
-    match gate.compare_exchange(GATE_IDLE, GATE_ABANDONED, SeqCst, SeqCst) {
-        Ok(_) => false,
-        Err(cur) => cur == GATE_ACTIVE,
+    match gate.swap(GATE_ABANDONED, SeqCst) {
+        GATE_IDLE | GATE_ABANDONED => false,
+        _ => true,
     }
 }
 
@@ -1376,13 +1586,14 @@ pub(crate) mod win {
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
     use windows::core::VARIANT;
     use windows::Win32::UI::Accessibility::{
-        CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern, IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, PropertyConditionFlags_IgnoreCase, TreeScope_Descendants,
+        CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern, IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, PropertyConditionFlags_IgnoreCase, ToggleState_Off, TreeScope_Descendants,
         UIA_InvokePatternId, UIA_LegacyIAccessiblePatternId, UIA_NamePropertyId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         RegisterHotKey, UnregisterHotKey, MOD_CONTROL, MOD_NOREPEAT,
-        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, MOUSE_EVENT_FLAGS, KEYBDINPUT, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY,
+        GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, MOUSE_EVENT_FLAGS, KEYBDINPUT, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY,
     };
+    use windows::Win32::UI::HiDpi::{GetAwarenessFromDpiAwarenessContext, GetThreadDpiAwarenessContext, DPI_AWARENESS_PER_MONITOR_AWARE};
     use windows::Win32::UI::WindowsAndMessaging::{
         GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindow, GetWindowRect, IsHungAppWindow, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SetCursorPos, SetForegroundWindow, ShowWindowAsync, WindowFromPoint, GA_ROOT, GW_OWNER, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_RESTORE,
     };
@@ -1851,7 +2062,7 @@ pub(crate) mod win {
         let started = Instant::now();
         let spawned = std::thread::Builder::new().name("outlook-uia".to_string()).spawn(move || {
             let _busy = BusyGuard;
-            let _ = tx.send(uia_invoke(hwnd, &flag, started + UIA_CAP, &seen));
+            let _ = tx.send(uia_invoke(hwnd, &flag, started + UIA_CAP, started + UIA_CAP + VERIFY_CAP - POLL, &seen));
         });
         let snapshot = |s: &Mutex<Found>| match s.lock() {
             Ok(g) => g.clone(),
@@ -1877,11 +2088,11 @@ pub(crate) mod win {
         }
     }
 
-    /// Poll the Outlook window title for Calendar for up to `POLL` (400 ms); true at the first yes.
+    /// Poll the Outlook window title for the Calendar module (starting `Calendar - `, as `title_is_main_outlook` reads it, not a bare `Calendar` prefix) for up to `POLL` (400 ms); true at the first yes.
     fn title_shows_calendar(hwnd: isize) -> bool {
         let end = Instant::now() + POLL;
         loop {
-            if sys::title_matches(hwnd, "Calendar") {
+            if sys::title_matches(hwnd, "Calendar - ") {
                 return true;
             }
             if Instant::now() >= end {
@@ -1892,9 +2103,10 @@ pub(crate) mod win {
     }
 
     /// After a pattern press: look for Calendar in the title; when it is not there, and only
-    /// then, make one guarded real click on the item (`guarded_click`) and look again. What
-    /// happened is written to `shared` as fixed words and numbers.
-    unsafe fn verify_and_click(el: &IUIAutomationElement, hwnd: isize, deadline: Instant, shared: &Mutex<Found>) {
+    /// then, make one guarded real click on the item (`click_sequence`) and look again. What
+    /// happened is written to `shared` as fixed words and numbers. The click phase ends with the
+    /// gate in DONE, so nothing can click after it.
+    unsafe fn verify_and_click(el: &IUIAutomationElement, hwnd: isize, gate: &AtomicU8, click_deadline: Instant, shared: &Mutex<Found>) {
         let record = |f: &dyn Fn(&mut Found)| {
             if let Ok(mut g) = shared.lock() {
                 f(&mut g);
@@ -1908,79 +2120,122 @@ pub(crate) mod win {
                 g.verify = "title";
             }
         });
-        // The click may start until one title poll past the press deadline.
-        let live = Instant::now() <= deadline + POLL;
-        let item = el.CurrentBoundingRectangle().ok().map(|r| (r.left, r.top, r.right, r.bottom));
-        let mut win = RECT::default();
-        let window = GetWindowRect(HWND(hwnd as *mut c_void), &mut win).ok().map(|_| (win.left, win.top, win.right, win.bottom));
-        match click_plan(after_press, live, item, window) {
-            ClickPlan::Verified => record(&|g| g.click_skip = "title-ok"),
-            ClickPlan::Skip(why) => record(&|g| g.click_skip = why),
-            ClickPlan::At(x, y) => match guarded_click(hwnd, x, y) {
-                Err(why) => record(&|g| g.click_skip = why),
-                Ok(()) => {
-                    let after_click = title_shows_calendar(hwnd);
-                    record(&|g| {
-                        g.clicked = true;
-                        g.title_cal_click = after_click;
-                        if after_click {
-                            g.verify = "title";
-                        }
-                    });
-                }
-            },
+        let mut env = RealEnv { hwnd, el, gate, deadline: click_deadline };
+        let end = click_sequence(&mut env, after_press);
+        finish_activation(gate);
+        match end {
+            ClickEnd::Verified => record(&|g| g.click_skip = skip::TITLE_OK),
+            ClickEnd::Skip(why) => record(&|g| g.click_skip = why),
+            ClickEnd::Clicked(note) => {
+                let after_click = title_shows_calendar(hwnd);
+                record(&|g| {
+                    g.clicked = true;
+                    g.click_skip = note;
+                    g.title_cal_click = after_click;
+                    if after_click {
+                        g.verify = "title";
+                    }
+                });
+            }
         }
     }
 
-    /// The one place a mouse click is sent. Screen coordinates are physical pixels: UI Automation
-    /// rectangles, `GetWindowRect`, `SetCursorPos` and the normalised `SendInput` point all agree
-    /// because the process is per-monitor DPI aware (tao sets PER_MONITOR_AWARE_V2 when the event
-    /// loop starts). Nothing is sent unless, in this order: the virtual screen is known, the
-    /// Outlook window is in front, and the window under the point has the Outlook window as its
-    /// root (`click_ready`). The point is moved to, then both checks run again before the button
-    /// goes down. The pointer is put back with `SetCursorPos` however the click ends. Returns a
-    /// fixed skip word when nothing was clicked.
-    unsafe fn guarded_click(hwnd: isize, x: i32, y: i32) -> Result<(), &'static str> {
-        let outlook = HWND(hwnd as *mut c_void);
-        let (vx, vy) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
-        let (vw, vh) = (GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
-        let Some((ax, ay)) = virtual_desk_coords(x, y, vx, vy, vw, vh) else {
-            return Err("no-screen");
-        };
-        let ready = || click_ready(foreground_is(hwnd), GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) == outlook);
-        if let Some(why) = ready() {
-            return Err(why);
+    /// The real world behind `ClickEnv`. Screen coordinates are physical pixels: UI Automation
+    /// rectangles, `GetWindowRect` and the normalised `SendInput` point agree only because the
+    /// process is per-monitor DPI aware (tao sets PER_MONITOR_AWARE_V2 when the event loop
+    /// starts), which `dpi_aware` confirms before any click.
+    struct RealEnv<'a> {
+        hwnd: isize,
+        el: &'a IUIAutomationElement,
+        gate: &'a AtomicU8,
+        deadline: Instant,
+    }
+
+    impl ClickEnv for RealEnv<'_> {
+        fn gate_active(&self) -> bool {
+            self.gate.load(Ordering::SeqCst) == GATE_ACTIVE
         }
-        let mut saved = POINT::default();
-        if GetCursorPos(&mut saved).is_err() {
-            return Err("no-cursor");
+        fn before_deadline(&self) -> bool {
+            Instant::now() < self.deadline
         }
-        let flags = MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
-        let mouse = |extra: MOUSE_EVENT_FLAGS| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: ax, dy: ay, mouseData: 0, dwFlags: flags | extra, time: 0, dwExtraInfo: 0 } } };
-        let size = std::mem::size_of::<INPUT>() as i32;
-        let send = |inputs: &[INPUT]| SendInput(inputs, size) as usize == inputs.len();
-        let result = if !send(&[mouse(MOUSEEVENTF_MOVE)]) {
-            Err("send-failed")
-        } else {
-            // Let the page see the pointer arrive, then check again that nothing took the front.
-            std::thread::sleep(Duration::from_millis(40));
-            match ready() {
-                Some(why) => Err(why),
-                None if send(&[mouse(MOUSEEVENTF_LEFTDOWN), mouse(MOUSEEVENTF_LEFTUP)]) => Ok(()),
-                None => Err("send-failed"),
-            }
+        fn buttons_held(&self) -> bool {
+            BUTTON_KEYS.iter().any(|&vk| key_is_down(unsafe { GetAsyncKeyState(vk) }))
+        }
+        fn modifiers_held(&self) -> bool {
+            MODIFIER_KEYS_HELD.iter().any(|&vk| key_is_down(unsafe { GetAsyncKeyState(vk) }))
+        }
+        fn dpi_aware(&self) -> bool {
+            unsafe { GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext()) == DPI_AWARENESS_PER_MONITOR_AWARE }
+        }
+        fn item_rect(&self) -> Option<ScreenRect> {
+            unsafe { self.el.CurrentBoundingRectangle().ok().map(|r| (r.left, r.top, r.right, r.bottom)) }
+        }
+        fn window_rect(&self) -> Option<ScreenRect> {
+            let mut win = RECT::default();
+            unsafe { GetWindowRect(HWND(self.hwnd as *mut c_void), &mut win).ok().map(|_| (win.left, win.top, win.right, win.bottom)) }
+        }
+        fn virtual_screen(&self) -> (i32, i32, i32, i32) {
+            unsafe { (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN)) }
+        }
+        fn foreground(&self) -> bool {
+            foreground_is(self.hwnd)
+        }
+        fn root_is_outlook(&self, x: i32, y: i32) -> bool {
+            unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) == HWND(self.hwnd as *mut c_void) }
+        }
+        fn cursor(&self) -> Option<(i32, i32)> {
+            let mut p = POINT::default();
+            unsafe { GetCursorPos(&mut p).ok().map(|_| (p.x, p.y)) }
+        }
+        fn send_click(&mut self, ax: i32, ay: i32) -> usize {
+            unsafe { inject_mouse(ax, ay, &[MouseStep::Move, MouseStep::Down, MouseStep::Up]) }
+        }
+        fn send_left_up(&mut self) -> bool {
+            unsafe { inject_mouse(0, 0, &[MouseStep::UpOnly]) == 1 }
+        }
+        fn set_cursor(&mut self, x: i32, y: i32) -> bool {
+            unsafe { SetCursorPos(x, y).is_ok() }
+        }
+    }
+
+    /// One mouse input of the click.
+    #[derive(Clone, Copy)]
+    enum MouseStep {
+        /// Absolute move to the point.
+        Move,
+        /// Left button down, at the same absolute point.
+        Down,
+        /// Left button up, at the same absolute point.
+        Up,
+        /// A bare left-button release (no position), to undo a down whose up did not go in.
+        UpOnly,
+    }
+
+    /// The one place mouse input is built and sent: all the steps go in one `SendInput` batch,
+    /// each carrying the absolute point, so the pointer cannot be anywhere else when the button
+    /// goes down. Returns how many inputs were inserted.
+    unsafe fn inject_mouse(ax: i32, ay: i32, steps: &[MouseStep]) -> usize {
+        let abs = MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+        let build = |s: &MouseStep| {
+            let flags = match s {
+                MouseStep::Move => abs | MOUSEEVENTF_MOVE,
+                MouseStep::Down => abs | MOUSEEVENTF_LEFTDOWN,
+                MouseStep::Up => abs | MOUSEEVENTF_LEFTUP,
+                MouseStep::UpOnly => MOUSEEVENTF_LEFTUP,
+            };
+            INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: ax, dy: ay, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
         };
-        let _ = SetCursorPos(saved.x, saved.y);
-        result
+        let inputs: Vec<INPUT> = steps.iter().map(build).collect();
+        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) as usize
     }
 
     /// The UI Automation attempt itself, on its own thread: COM is initialised here and released
     /// after every COM object is dropped. The accessibility tree of a WebView2 app is built on
     /// the first query, so the search is retried until the deadline.
-    fn uia_invoke(hwnd: isize, gate: &AtomicU8, deadline: Instant, shared: &Mutex<Found>) -> bool {
+    fn uia_invoke(hwnd: isize, gate: &AtomicU8, deadline: Instant, click_deadline: Instant, shared: &Mutex<Found>) -> bool {
         // S_OK and S_FALSE both need a matching CoUninitialize; RPC_E_CHANGED_MODE and failures do not.
         let init = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        let result = uia_search(hwnd, gate, deadline, shared);
+        let result = uia_search(hwnd, gate, deadline, click_deadline, shared);
         if init.is_ok() {
             unsafe { CoUninitialize() };
         }
@@ -2018,7 +2273,9 @@ pub(crate) mod win {
             }
         }
         if let Ok(p) = el.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) {
-            if live() && p.Toggle().is_ok() {
+            // Toggle only an item that reads Off; an On or unreadable state falls through to Select, so a
+            // selected item is never switched off.
+            if live() && p.CurrentToggleState().is_ok_and(|s| s == ToggleState_Off) && p.Toggle().is_ok() {
                 return "toggle";
             }
         }
@@ -2036,7 +2293,7 @@ pub(crate) mod win {
         "none"
     }
 
-    fn uia_search(hwnd: isize, gate: &AtomicU8, deadline: Instant, shared: &Mutex<Found>) -> bool {
+    fn uia_search(hwnd: isize, gate: &AtomicU8, deadline: Instant, click_deadline: Instant, shared: &Mutex<Found>) -> bool {
         unsafe {
             let Ok(auto) = CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) else {
                 return false;
@@ -2083,7 +2340,7 @@ pub(crate) mod win {
                                 g.pattern = word;
                                 g.selected = seen.get(i).copied();
                             }
-                            verify_and_click(&elems[i], hwnd, deadline, shared);
+                            verify_and_click(&elems[i], hwnd, gate, click_deadline, shared);
                             return true;
                         }
                     }
@@ -3282,6 +3539,19 @@ mod tests {
         assert!(claim_activation(&g));
         release_activation(&g);
         assert!(claim_activation(&g));
+        // Giving up while a press is active closes the gate for the click phase too.
+        let g = AtomicU8::new(GATE_IDLE);
+        assert!(claim_activation(&g));
+        assert!(abandon_search(&g));
+        assert_eq!(g.load(std::sync::atomic::Ordering::SeqCst), GATE_ABANDONED);
+        release_activation(&g);
+        assert_eq!(g.load(std::sync::atomic::Ordering::SeqCst), GATE_ABANDONED, "a late release does not reopen it");
+        // A finished click phase is DONE, never ACTIVE again.
+        let g = AtomicU8::new(GATE_IDLE);
+        assert!(claim_activation(&g));
+        finish_activation(&g);
+        assert_eq!(g.load(std::sync::atomic::Ordering::SeqCst), GATE_DONE);
+        assert!(!claim_activation(&g));
         // A release never reopens an abandoned gate.
         let g = AtomicU8::new(GATE_IDLE);
         assert!(!abandon_search(&g));
@@ -3354,7 +3624,7 @@ mod tests {
     }
 
     #[test]
-    fn a_click_is_planned_only_for_a_live_item_inside_the_rail() {
+    fn a_click_is_planned_only_for_a_live_item_whose_click_point_is_in_the_rail() {
         let window = Some((100, 50, 1300, 850));
         // Centre of 110..160 x 200..250.
         assert_eq!(click_plan(false, true, Some((110, 200, 160, 250)), window), ClickPlan::At(135, 225));
@@ -3365,10 +3635,12 @@ mod tests {
         // Centre outside the window (item on another screen).
         assert_eq!(click_plan(false, true, Some((1400, 200, 1450, 250)), window), ClickPlan::Skip("outside-window"));
         assert_eq!(click_plan(false, true, Some((10, 200, 60, 250)), window), ClickPlan::Skip("outside-window"));
-        // Inside the window but past the rail: 120 px is the edge.
-        assert_eq!(click_plan(false, true, Some((220, 200, 270, 250)), window), ClickPlan::At(245, 225));
-        assert_eq!(click_plan(false, true, Some((221, 200, 271, 250)), window), ClickPlan::Skip("outside-rail"));
+        // The click point, not the left edge, must be within 120 px of the window's left edge.
+        assert_eq!(click_plan(false, true, Some((195, 200, 245, 250)), window), ClickPlan::At(220, 225));
+        assert_eq!(click_plan(false, true, Some((196, 200, 246, 250)), window), ClickPlan::Skip("outside-rail"));
         assert_eq!(click_plan(false, true, Some((500, 200, 550, 250)), window), ClickPlan::Skip("outside-rail"));
+        // A wide item that starts in the rail but whose centre is past it is not clicked.
+        assert_eq!(click_plan(false, true, Some((110, 200, 700, 250)), window), ClickPlan::Skip("outside-rail"));
     }
 
     #[test]
@@ -3377,6 +3649,11 @@ mod tests {
         assert_eq!(click_ready(false, true), Some("not-foreground"));
         assert_eq!(click_ready(true, false), Some("other-window"));
         assert_eq!(click_ready(false, false), Some("not-foreground"));
+    }
+
+    #[test]
+    fn a_key_is_down_when_the_high_bit_is_set() {
+        assert!(key_is_down(i16::MIN) && key_is_down(-1) && !key_is_down(0) && !key_is_down(1));
     }
 
     #[test]
@@ -3395,43 +3672,298 @@ mod tests {
     #[test]
     fn every_skip_word_survives_the_log_filter() {
         // The log keeps only lowercase letters and hyphens.
-        for w in ["title-ok", "late", "no-rect", "no-window", "outside-window", "outside-rail", "not-foreground", "other-window", "no-screen", "no-cursor", "send-failed", "none"] {
-            assert!(w.chars().all(|c| c.is_ascii_lowercase() || c == '-'), "{w}");
+        assert!(SKIP_WORDS.len() >= 18);
+        for w in SKIP_WORDS {
+            assert!(!w.is_empty() && w.chars().all(|c| c.is_ascii_lowercase() || c == '-'), "{w}");
+        }
+        let mut sorted = SKIP_WORDS.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), SKIP_WORDS.len(), "no repeats");
+    }
+
+    /// A scripted world for the click. `step` counts blocking reads; `trip_*` flip a condition
+    /// when that many have happened, to model a change during a delay.
+    struct Fake {
+        gate: bool,
+        in_time: bool,
+        buttons: Vec<bool>,
+        mods: Vec<bool>,
+        dpi: bool,
+        item: Option<ScreenRect>,
+        window: Option<ScreenRect>,
+        front: bool,
+        root: bool,
+        cursor: Vec<Option<(i32, i32)>>,
+        inserted: usize,
+        restore_ok: bool,
+        // what happened
+        reads: usize,
+        deadline_after_reads: Option<usize>,
+        gate_off_after_reads: Option<usize>,
+        sent: Vec<(i32, i32)>,
+        lifted: usize,
+        restored: Vec<(i32, i32)>,
+        calls: usize,
+    }
+
+    impl Fake {
+        fn ok() -> Fake {
+            Fake {
+                gate: true,
+                in_time: true,
+                buttons: vec![false],
+                mods: vec![false],
+                dpi: true,
+                item: Some((110, 200, 160, 250)),
+                window: Some((100, 50, 1300, 850)),
+                front: true,
+                root: true,
+                cursor: vec![Some((900, 500)), Some((135, 225))],
+                inserted: 3,
+                restore_ok: true,
+                reads: 0,
+                deadline_after_reads: None,
+                gate_off_after_reads: None,
+                sent: vec![],
+                lifted: 0,
+                restored: vec![],
+                calls: 0,
+            }
+        }
+        fn read(&mut self) {
+            self.reads += 1;
         }
     }
 
+    // Interior mutability is avoided by `&mut self` helpers; the trait's `&self` reads use Cells.
+    struct World {
+        f: std::cell::RefCell<Fake>,
+    }
+
+    impl ClickEnv for World {
+        fn gate_active(&self) -> bool {
+            let f = self.f.borrow();
+            f.gate && f.gate_off_after_reads.map_or(true, |n| f.reads < n)
+        }
+        fn before_deadline(&self) -> bool {
+            let f = self.f.borrow();
+            f.in_time && f.deadline_after_reads.map_or(true, |n| f.reads < n)
+        }
+        fn buttons_held(&self) -> bool {
+            let mut f = self.f.borrow_mut();
+            f.calls += 1;
+            let i = f.calls.min(f.buttons.len()) - 1;
+            f.buttons[i]
+        }
+        fn modifiers_held(&self) -> bool {
+            let f = self.f.borrow();
+            *f.mods.get(f.calls.saturating_sub(1)).or(f.mods.last()).unwrap()
+        }
+        fn dpi_aware(&self) -> bool {
+            self.f.borrow().dpi
+        }
+        fn item_rect(&self) -> Option<ScreenRect> {
+            let mut f = self.f.borrow_mut();
+            f.read();
+            f.item
+        }
+        fn window_rect(&self) -> Option<ScreenRect> {
+            let mut f = self.f.borrow_mut();
+            f.read();
+            f.window
+        }
+        fn virtual_screen(&self) -> (i32, i32, i32, i32) {
+            (0, 0, 1920, 1080)
+        }
+        fn foreground(&self) -> bool {
+            self.f.borrow().front
+        }
+        fn root_is_outlook(&self, _x: i32, _y: i32) -> bool {
+            self.f.borrow().root
+        }
+        fn cursor(&self) -> Option<(i32, i32)> {
+            let mut f = self.f.borrow_mut();
+            if f.cursor.is_empty() {
+                None
+            } else if f.cursor.len() > 1 {
+                f.cursor.remove(0)
+            } else {
+                f.cursor[0]
+            }
+        }
+        fn send_click(&mut self, ax: i32, ay: i32) -> usize {
+            let mut f = self.f.borrow_mut();
+            f.sent.push((ax, ay));
+            f.inserted
+        }
+        fn send_left_up(&mut self) -> bool {
+            self.f.borrow_mut().lifted += 1;
+            true
+        }
+        fn set_cursor(&mut self, x: i32, y: i32) -> bool {
+            let mut f = self.f.borrow_mut();
+            f.restored.push((x, y));
+            f.restore_ok
+        }
+    }
+
+    fn run(f: Fake) -> (ClickEnd, Fake) {
+        let mut w = World { f: std::cell::RefCell::new(f) };
+        let end = click_sequence(&mut w, false);
+        (end, w.f.into_inner())
+    }
+
     #[test]
-    fn a_mouse_click_is_sent_in_one_function_only_after_the_foreground_and_root_checks() {
+    fn a_clean_click_is_one_batch_at_the_absolute_point_and_the_pointer_goes_back() {
+        let (end, f) = run(Fake::ok());
+        assert_eq!(end, ClickEnd::Clicked("none"));
+        assert_eq!(f.sent.len(), 1, "one batch");
+        assert_eq!(f.sent[0], virtual_desk_coords(135, 225, 0, 0, 1920, 1080).unwrap());
+        assert_eq!(f.restored, vec![(900, 500)]);
+        assert_eq!(f.lifted, 0);
+    }
+
+    #[test]
+    fn a_title_already_showing_calendar_sends_nothing() {
+        let mut w = World { f: std::cell::RefCell::new(Fake::ok()) };
+        assert_eq!(click_sequence(&mut w, true), ClickEnd::Verified);
+        assert!(w.f.borrow().sent.is_empty());
+    }
+
+    #[test]
+    fn a_moved_pointer_changes_nothing_because_the_batch_carries_the_point() {
+        // The pointer is nowhere near the target when the batch goes: still one absolute batch.
+        let mut f = Fake::ok();
+        f.cursor = vec![Some((1800, 1000)), Some((135, 225))];
+        let (end, f) = run(f);
+        assert_eq!(end, ClickEnd::Clicked("none"));
+        assert_eq!(f.sent[0], virtual_desk_coords(135, 225, 0, 0, 1920, 1080).unwrap());
+    }
+
+    #[test]
+    fn a_held_button_or_modifier_refuses_before_any_input() {
+        let mut f = Fake::ok();
+        f.buttons = vec![true];
+        let (end, f) = run(f);
+        assert_eq!(end, ClickEnd::Skip("button-held"));
+        assert!(f.sent.is_empty());
+        let mut f = Fake::ok();
+        f.mods = vec![true];
+        let (end, f) = run(f);
+        assert_eq!(end, ClickEnd::Skip("modifier-held"));
+        assert!(f.sent.is_empty());
+    }
+
+    #[test]
+    fn a_button_pressed_during_the_reads_is_caught_by_the_last_look() {
+        // First look clean, second (right before the batch) held.
+        let mut f = Fake::ok();
+        f.buttons = vec![false, true];
+        let (end, f) = run(f);
+        assert_eq!(end, ClickEnd::Skip("button-held"));
+        assert!(f.sent.is_empty());
+    }
+
+    #[test]
+    fn a_rect_read_that_runs_past_the_deadline_or_the_gate_closing_sends_nothing() {
+        let mut f = Fake::ok();
+        f.deadline_after_reads = Some(1);
+        let (end, f2) = run(f);
+        assert_eq!(end, ClickEnd::Skip("late"));
+        assert!(f2.sent.is_empty());
+        let mut f = Fake::ok();
+        f.deadline_after_reads = Some(2);
+        let (end, f2) = run(f);
+        assert_eq!(end, ClickEnd::Skip("late"), "after the window read too");
+        assert!(f2.sent.is_empty());
+        let mut f = Fake::ok();
+        f.gate_off_after_reads = Some(1);
+        let (end, f2) = run(f);
+        assert_eq!(end, ClickEnd::Skip("abandoned"));
+        assert!(f2.sent.is_empty());
+    }
+
+    #[test]
+    fn an_abandoned_gate_or_a_past_deadline_never_starts() {
+        let mut f = Fake::ok();
+        f.gate = false;
+        assert_eq!(run(f).0, ClickEnd::Skip("abandoned"));
+        let mut f = Fake::ok();
+        f.in_time = false;
+        assert_eq!(run(f).0, ClickEnd::Skip("late"));
+    }
+
+    #[test]
+    fn a_partial_insertion_lets_the_button_up_and_a_nothing_inserted_is_a_plain_failure() {
+        let mut f = Fake::ok();
+        f.inserted = 2;
+        let (end, f) = run(f);
+        assert_eq!(end, ClickEnd::Skip("partial-send"));
+        assert_eq!(f.lifted, 1, "a release is sent");
+        assert_eq!(f.restored, vec![(900, 500)], "after the release the pointer goes back");
+        let mut f = Fake::ok();
+        f.inserted = 0;
+        let (end, f) = run(f);
+        assert_eq!(end, ClickEnd::Skip("send-failed"));
+        assert_eq!(f.lifted, 0);
+        assert!(f.restored.is_empty(), "nothing went in, nothing to restore");
+    }
+
+    #[test]
+    fn a_failed_restore_is_logged_and_a_user_moved_pointer_is_left_alone() {
+        let mut f = Fake::ok();
+        f.restore_ok = false;
+        assert_eq!(run(f).0, ClickEnd::Clicked("restore-failed"));
+        // The user moved the pointer after the click: it is not yanked back.
+        let mut f = Fake::ok();
+        f.cursor = vec![Some((900, 500)), Some((1500, 700))];
+        let (end, f) = run(f);
+        assert_eq!(end, ClickEnd::Clicked("none"));
+        assert!(f.restored.is_empty());
+    }
+
+    #[test]
+    fn the_click_point_must_be_in_the_rail_and_other_live_checks_still_apply() {
+        let mut f = Fake::ok();
+        f.item = Some((110, 200, 700, 250));
+        let (end, f) = run(f);
+        assert_eq!(end, ClickEnd::Skip("outside-rail"));
+        assert!(f.sent.is_empty());
+        let mut f = Fake::ok();
+        f.dpi = false;
+        assert_eq!(run(f).0, ClickEnd::Skip("dpi-unaware"));
+        let mut f = Fake::ok();
+        f.front = false;
+        assert_eq!(run(f).0, ClickEnd::Skip("not-foreground"));
+        let mut f = Fake::ok();
+        f.root = false;
+        assert_eq!(run(f).0, ClickEnd::Skip("other-window"));
+        let mut f = Fake::ok();
+        f.cursor = vec![];
+        assert_eq!(run(f).0, ClickEnd::Skip("no-cursor"));
+    }
+
+    #[test]
+    fn a_mouse_click_is_built_and_sent_in_one_function_only() {
         let src = include_str!("wall2_keys.rs").replace("\r\n", "\n");
         let live = &src[..src.find("#[cfg(test)]\nmod tests").expect("tests module")];
-        // Mouse input is built nowhere else.
-        let at = live.find("unsafe fn guarded_click(").expect("click function");
+        let at = live.find("unsafe fn inject_mouse(").expect("mouse function");
         let body = &live[at..at + live[at..].find("\n    }\n").expect("end")];
-        for token in ["INPUT_MOUSE", "MOUSEEVENTF_LEFTDOWN", "MOUSEEVENTF_LEFTUP"] {
-            assert_eq!(live.matches(token).count(), live[..at].matches(token).count() + body.matches(token).count(), "{token} outside the guarded click");
-            assert!(body.contains(token), "{token}");
+        // The only other mention is the import list.
+        let import_at = live.find("use windows::Win32::UI::Input::KeyboardAndMouse::{").expect("import");
+        let import_end = import_at + live[import_at..].find("};").expect("import end");
+        let outside = format!("{}{}", &live[..import_at], &live[import_end..at]) + &live[at + body.len()..];
+        for token in ["INPUT_MOUSE", "MOUSEINPUT {", "MOUSEEVENTF_LEFTDOWN", "MOUSEEVENTF_LEFTUP", "MOUSEEVENTF_MOVE"] {
+            assert!(body.contains(token), "{token} in the one function");
+            assert_eq!(outside.matches(token).count(), 0, "{token} outside the one function");
         }
-        // The call to the guarded click is the only one.
-        assert_eq!(live.matches("guarded_click(").count(), 2, "its definition and one caller");
-        // One send helper in the click; the other SendInput call belongs to key delivery.
+        // One SendInput there; the other belongs to key delivery.
         assert_eq!(body.matches("SendInput(").count(), 1);
         assert_eq!(live.matches("SendInput(").count(), 2);
-        // Order inside the click: foreground check, then root-window check, then the send.
-        let fg = body.find("foreground_is(").expect("foreground check");
-        let root = body.find("GA_ROOT").expect("root-window check");
-        let ready = body.find("click_ready(").expect("decision");
-        let send = body.find("SendInput(").expect("send");
-        assert!(ready < fg && fg < root, "the decision is fed by the foreground check, then the root-window check");
-        assert!(root < send, "both checks come before the send");
-        assert!(ready < send, "decision before any send");
-        // The first use of `ready()` comes before the cursor is saved or moved.
-        assert!(body.find("ready()").unwrap() < body.find("GetCursorPos").unwrap());
-        // The click is reached only through the decision, which never clicks on a Calendar title.
-        let caller = live.find("click_plan(after_press").expect("plan call");
-        let call = live.find("guarded_click(hwnd, x, y)").expect("call");
-        assert!(caller < call);
-        // The pointer is restored.
-        assert!(body.contains("SetCursorPos(saved.x, saved.y)"));
+        assert_eq!(live.matches("inject_mouse(").count(), 3, "its definition and two callers in the click env");
+        // The decision, not the env, orders the checks: the env's send is called only from `click_sequence`.
+        assert_eq!(live.matches("click_sequence(&mut env").count(), 1);
     }
 
     // Section: check keys
