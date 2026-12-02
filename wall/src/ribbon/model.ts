@@ -168,8 +168,6 @@ export interface Chip {
   lanes: number;
   /** Too narrow for its title. */
   narrow: boolean;
-  /** Width of the whole title written beside a narrow chip, or null when it does not fit (hover only). */
-  beside: number | null;
   start: number;
   end: number;
   accountId: string | null;
@@ -208,7 +206,6 @@ function toChip(e: DayEvent, start: number, end: number, x: number, width: numbe
     lane: 0,
     lanes: 1,
     narrow: false,
-    beside: null,
     start,
     end,
     accountId: typeof e.accountId === 'string' ? e.accountId : null,
@@ -273,9 +270,6 @@ export const MORE_CHIP_PX = 44;
 export const MORE_MIN_PX = 16;
 /** Gap between a "+N" chip and the chips beside it. */
 export const MORE_GAP = 4;
-/** Gap between a narrow chip and the title written beside it, and before the next chip. */
-const BESIDE_GAP = 6;
-
 /** A "+N" chip: the events that did not fit, listed on hover, picked from on click. Full row height. */
 export interface MoreChip {
   key: string;
@@ -290,11 +284,6 @@ export interface AllDayBox {
   width: number;
   lane: number;
   lanes: number;
-}
-
-/** Estimated width of a title in the chip type: 17 px in a single lane, 13 px when stacked. */
-function titleWidth(title: string, lanes: number): number {
-  return Math.ceil(title.length * (lanes > 1 ? 6.8 : 8.6)) + 4;
 }
 
 /** Most hidden titles a hover or label names; the rest are counted ("and 6 more"). */
@@ -413,23 +402,6 @@ export function chipLayout(all: readonly Chip[], allDay = 0): { shown: Chip[]; m
     }
     for (const m of groupMore) m.items.sort((a, b) => a.start - b.start || a.key.localeCompare(b.key));
     more.push(...groupMore);
-  }
-  // Titles beside narrow chips, where the row has room before the next thing in their lane.
-  const ribbonEnd = RX(END_HOUR) + 40;
-  const others = [...shown.map((c) => ({ c, x: c.x, w: c.width })), ...more.map((m) => ({ c: null, x: m.x, w: m.width })), ...(box ? [{ c: null, x: box.x, w: box.width }] : [])];
-  for (const c of shown) {
-    if (!c.narrow || c.lanes >= 3) continue;
-    const from = c.x + c.width;
-    let room = ribbonEnd - from;
-    for (const o of others) {
-      if (o.c === c || o.x < from) continue;
-      // Within its own stacked group only the chip's own lane blocks it.
-      if (o.c && c.lanes > 1 && groupOf.get(o.c) === groupOf.get(c) && o.c.lane !== c.lane) continue;
-      room = Math.min(room, o.x - from);
-    }
-    // The whole title goes beside the chip, or none of it (the hover has it): a title is never cut.
-    const need = titleWidth(c.title, c.lanes);
-    c.beside = Math.floor(room - 2 * BESIDE_GAP) >= need ? need : null;
   }
   return { shown, more, allDay: box };
 }
@@ -570,15 +542,6 @@ export function calmLayout(all: readonly Chip[], now: number): { singles: Chip[]
     const start = Math.min(...g.map((c) => c.start));
     folds.push({ key: `fold-${g[0].key}`, x, width: Math.max(end - x - 8, foldCountWidth(count)), count, items: g, hour: Math.max(0, wallHour(start, now)) });
   }
-  // A narrow single's title goes beside it when the row has room before the next chip.
-  const next = [...singles.map((c) => c.x), ...folds.map((f) => f.x)];
-  for (const c of singles) {
-    if (!c.narrow) continue;
-    const from = c.x + c.width;
-    const room = Math.min(RX(END_HOUR) + 40, ...next.filter((x) => x >= from)) - from;
-    const need = titleWidth(c.title, 1);
-    c.beside = Math.floor(room - 2 * BESIDE_GAP) >= need ? need : null;
-  }
   return { singles, folds };
 }
 
@@ -703,9 +666,11 @@ export const CORNER_LEFT = RIBBON_WIDTH - 36;
 /** The chip's own type, and the second row's. */
 const CHIP_PX = 17;
 const ROW_PX = 16;
+/** The title beside a stacked (two lane) chip: 16 px, the smallest type on the ribbon, in a lane 16 px high. */
+const STACK_PX = 16;
 
 /**
- * For each single-lane chip whose title does not fit inside it: write the name beside the chip
+ * For each single-lane chip whose title does not fit inside it, and each narrow chip in a two lane stack (side only): write the name beside the chip
  * when the track after it is empty, else put it on a short second row under the chips when that
  * row is clear, else leave it faded (the hover has it whole). `blockers` are the x of everything
  * else on the chip row. `keepOff` are boxes no title may touch (the needle); `avoid` the boxes the
@@ -721,17 +686,26 @@ export function spillTitles(
   const out = new Map<string, Spill>();
   let rowEnd = -Infinity;
   for (const c of [...shown].sort((a, b) => a.x - b.x)) {
-    if (c.lanes > 1) continue;
-    const w = Math.ceil(textWidth(c.title, CHIP_PX));
-    if (w <= c.width - 22) continue;
+    // Three stacked lanes are too thin for a title: the hover has it.
+    if (c.lanes >= 3) continue;
+    const stacked = c.lanes > 1;
+    // A stacked chip that is not narrow keeps its own title inside it.
+    if (stacked && !c.narrow) continue;
+    const w = Math.ceil(textWidth(c.title, stacked ? STACK_PX : CHIP_PX));
+    // A narrow chip never shows its title inside, so it is always written out: beside, on the row, or (when neither fits) in the hover.
+    if (!c.narrow && w <= c.width - 22) continue;
     const x = c.x + 11;
-    const next = Math.min(...blockers.filter((b) => b >= c.x + c.width - 1));
+    // Another lane of the same stack is a different row of pixels: it does not stop this lane's label.
+    const otherLane = new Set(stacked ? shown.filter((o) => o !== c && o.lanes === c.lanes && o.lane !== c.lane).map((o) => o.x) : []);
+    const next = Math.min(...blockers.filter((b) => b >= c.x + c.width - 1 && !otherLane.has(b)));
     // Beside the chip: the label starts after the chip's right edge plus the gap, so no text crosses the chip.
     const side = { x: c.x + c.width + SIDE_GAP, width: w };
     if (side.x + w + SPILL_GAP <= next && side.x + w <= limit && !overlapsAny(side, keepOff)) {
       out.set(c.key, { mode: 'side', ...side });
       continue;
     }
+    // A stacked lane has no second row.
+    if (stacked) continue;
     const row = { x, width: Math.ceil(textWidth(c.title, ROW_PX)) };
     if (x >= rowEnd + SPILL_GAP && row.x + row.width <= limit && !overlapsAny(row, avoid) && !overlapsAny(row, keepOff)) {
       out.set(c.key, { mode: 'row', ...row });

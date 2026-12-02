@@ -584,3 +584,29 @@ it('writes a narrow chip\'s title beside it in full: no fixed width, no ellipsis
   expect(chip.getAttribute('role')).toBe('img');
   expect(chip.getAttribute('aria-label')).toMatch(new RegExp(`^${title}, `));
 });
+
+it('a narrow chip whose title fits neither beside it nor on the row shows nothing written, and keeps the title in its name and its hover', async () => {
+  const title = 'A planning session with a title far too long for the gap before the next chip';
+  mocks.set('wall2_meet_day', () => ({
+    accounts: [{ id: 'work', label: 'Work', state: 'ok' }],
+    events: [
+      { key: 'd-n9', accountId: 'work', title: 'Workshop', start: iso('11:00'), end: iso('14:00'), canJoin: false, canOpen: false, isLive: false },
+      { key: 'd-n0', accountId: 'work', title, start: iso('12:00'), end: iso('12:15'), canJoin: false, canOpen: false, isLive: false },
+      { key: 'd-n1', accountId: 'work', title: 'Next', start: iso('12:25'), end: iso('13:30'), canJoin: false, canOpen: false, isLive: false },
+    ],
+  }));
+  const r = render(
+    <>
+      <Ribbon kind="home" />
+      <HoverTipLayer />
+    </>,
+  );
+  await flush();
+  expect(r.container.querySelector('.ev-side')).toBeNull();
+  expect(r.container.querySelector('.ev-row')).toBeNull();
+  const chip = [...r.container.querySelectorAll('.ev')].find((e) => (e.getAttribute('aria-label') ?? '').startsWith(title)) as HTMLElement;
+  expect(chip.textContent).toBe('');
+  fireEvent.mouseEnter(chip);
+  await flush(TIP_DELAY_MS);
+  expect(document.querySelector('.hover-tip')!.textContent).toContain(title);
+});
