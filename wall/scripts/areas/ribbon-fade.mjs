@@ -5,8 +5,6 @@
 function measureFade() {
   const out = { cutNoFade: [], fitFade: [], chips: 0, cut: 0 };
   for (const t of document.querySelectorAll('.rib .ev:not(.s3) .ev-t')) {
-    // A name carried on past its chip (spill) runs over the edge on purpose and carries no fade.
-    if (t.closest('.ev.spill')) continue;
     out.chips += 1;
     const cut = t.scrollWidth > t.clientWidth + 1;
     if (cut) out.cut += 1;
@@ -19,18 +17,46 @@ function measureFade() {
   return out;
 }
 
+// Fit: no chip's title paints past its chip's border box (a long title is written beside the chip instead).
+function measureEdge() {
+  const out = { chips: 0, over: [] };
+  for (const t of document.querySelectorAll('.rib .ev .ev-t')) {
+    const chip = t.closest('.ev');
+    if (!chip) continue;
+    out.chips += 1;
+    const range = document.createRange();
+    range.selectNodeContents(t);
+    const text = range.getBoundingClientRect();
+    const box = t.getBoundingClientRect();
+    const painted = getComputedStyle(t).overflowX === 'visible' ? text.right : Math.min(text.right, box.right);
+    const edge = chip.getBoundingClientRect().right;
+    if (painted > edge + 0.5) out.over.push(`${(t.textContent || '').slice(0, 24)} +${Math.round(painted - edge)} px`);
+  }
+  return out;
+}
+
 export default {
   name: 'ribbon-fade',
   fit: {
     variants: [{
       name: 'Ribbon fade, typical morning',
       q: '?hz=work&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&weather=ok&meet=fit',
-      checks: ['.rib .ev:not(.spill)'],
+      checks: ['.rib .ev'],
       strip: true,
       viewportOnly: true,
     }],
-    measurements: { ribbonFade: measureFade },
+    measurements: { ribbonFade: measureFade, ribbonEdge: measureEdge },
     rules: {
+      ribbonEdge: (variant, results, emit) => {
+        if (variant.name !== 'Ribbon fade, typical morning') return false;
+        const r = results.ribbonEdge;
+        if (r.chips > 0 && r.over.length === 0) {
+          emit(`  ok   ribbon edge: ${r.chips} chip titles, none paints past its chip's border`);
+          return false;
+        }
+        emit(`  FAIL ribbon edge: ${r.chips} chip titles; past the border [${r.over.join(', ')}]`);
+        return true;
+      },
       ribbonFade: (variant, results, emit) => {
         if (variant.name !== 'Ribbon fade, typical morning') return false;
         const r = results.ribbonFade;
@@ -43,6 +69,11 @@ export default {
       },
     },
     breaks: {
+      'ribbon-title-past-edge': {
+        css: '.rib .ev .ev-t { overflow: visible !important; margin-right: 0 !important; }',
+        expect: /^ *FAIL ribbon edge:/m,
+        appliesTo: (variant) => variant.name === 'Ribbon fade, typical morning',
+      },
       'ribbon-fade-off': {
         css: '.rib .ev .ev-t[data-cut] { -webkit-mask-image: none !important; mask-image: none !important; }',
         expect: /^ *FAIL ribbon fade:/m,

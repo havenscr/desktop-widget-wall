@@ -152,15 +152,8 @@
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
-/* A title too long for its chip carries on over the empty track after it (the chip keeps its edge, the
-   text keeps its colour), or, when the next chip is close, drops to a short second row under the chips. */
-.rib .ev.spill {
-  overflow: visible;
-}
-.rib .ev.spill .ev-t {
-  overflow: visible;
-  margin-right: 0;
-}
+/* A title too long for its chip is written beside it (.ev-side) when the track is empty, or, when the next
+   chip is close, drops to a short second row under the chips. */
 .rib .ev-row {
   position: absolute;
   top: 66px;

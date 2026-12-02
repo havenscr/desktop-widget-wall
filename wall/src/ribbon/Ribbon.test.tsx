@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import { useFocusStore } from '../focus/store';
 import { HoverTipLayer, resetTip, TIP_DELAY_MS } from '../ui/HoverTip';
-import { RX } from './model';
+import { RX, SIDE_GAP } from './model';
 import { Ribbon } from './Ribbon';
 import { useFixedClock, usePacificTime } from './testZone';
 import { summary } from '../agents/fixtures';
@@ -46,9 +46,14 @@ it('draws today\'s calendar with past, now and live chips, and the needle with t
   const chips = [...r.container.querySelectorAll('.ev')];
   expect(chips.map((c) => [c.textContent, c.className])).toEqual([
     ['AE sync', 'ev past'],
-    ['Design review', 'ev now'],
+    ['', 'ev now'],
     ['Livestream: Fabric Apps', 'ev next live'],
   ]);
+  // A title too long for its chip is written beside the chip (clear of the needle), never inside it.
+  const side = [...r.container.querySelectorAll('.ev-side')] as HTMLElement[];
+  expect(side.map((e) => e.textContent)).toEqual(['Design review']);
+  const rightEdge = parseFloat((chips[1] as HTMLElement).style.left) + parseFloat((chips[1] as HTMLElement).style.width);
+  expect(parseFloat(side[0].style.left)).toBe(rightEdge + SIDE_GAP);
   expect((chips[0] as HTMLElement).style.left).toBe(`${RX(9)}px`);
   const ndl = r.container.querySelector('.ndl') as HTMLElement;
   expect(ndl.textContent).toBe('10:24');
@@ -398,7 +403,7 @@ it('Home: folds all-day events into one "1 all day" chip at the row start that l
   expect(chip.style.left).toBe(`${RX(6)}px`);
   // The timed event keeps the full lane.
   const review = [...r.container.querySelectorAll('.ev:not(.allday)')] as HTMLElement[];
-  expect(review.map((e) => [e.textContent, e.className])).toEqual([['Design review', 'ev now']]);
+  expect(review.map((e) => [e.textContent, e.className])).toEqual([['', 'ev now']]);
   fireEvent.mouseEnter(chip);
   await flush(TIP_DELAY_MS);
   expect(document.querySelector('.hover-tip')!.textContent).toContain('Company offsite, Work');
@@ -450,7 +455,7 @@ it('a chip with an Outlook category takes its tone, names the category on hover 
 it('fades the end of a title that does not fit, and leaves a title that fits alone', async () => {
   mocks.set('wall2_meet_day', () => day);
   const sw = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.textContent === 'Design review' ? 200 : 50;
+    return this.textContent === 'AE sync' ? 200 : 50;
   });
   const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
   try {
@@ -458,8 +463,7 @@ it('fades the end of a title that does not fit, and leaves a title that fits alo
     await flush();
     const titles = [...r.container.querySelectorAll('.ev .ev-t')];
     expect(titles.map((t) => [t.textContent, t.hasAttribute('data-cut')])).toEqual([
-      ['AE sync', false],
-      ['Design review', true],
+      ['AE sync', true],
       ['Livestream: Fabric Apps', false],
     ]);
   } finally {

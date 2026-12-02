@@ -7,7 +7,7 @@ import listRows from './watch/ListRows.tsx?raw';
 import watchSrc from './watch/Watch.tsx?raw';
 import playerSrc from './Player.tsx?raw';
 import { FitTitle, fitSizes } from '../ui/FitTitle';
-import { spillTitles, agentsLineWidth, textWidth, CORNER_LEFT, SPILL_GAP, type Chip } from '../ribbon/model';
+import { spillTitles, agentsLineWidth, textWidth, CORNER_LEFT, SPILL_GAP, SIDE_GAP, type Chip } from '../ribbon/model';
 
 const read = (f: string): string => readFileSync(`src/styles/${f}`, 'utf8') as string;
 const unwindCss = read('unwind.css');
@@ -94,8 +94,9 @@ describe('labels show in full', () => {
     expect(norm(readFileSync('src/unwind/work/NextUp.tsx', 'utf8') as string)).toContain('<FitTitle');
   });
 
-  it('a chip carries its name past its edge, and the second row is 16 px', () => {
-    expect(rule(ribbonCss, '.rib .ev.spill')).toContain('overflow: visible');
+  it('a chip never lets its title out past its edge, and the beside label and second row are 16 px or more', () => {
+    expect(ribbonCss).not.toContain('.ev.spill');
+    expect(Number(/font: 400 (\d+)px/.exec(rule(ribbonCss, '.rib .ev-side'))![1])).toBeGreaterThanOrEqual(16);
     expect(Number(/font: 400 (\d+)px/.exec(rule(ribbonCss, '.rib .ev-row'))![1])).toBeGreaterThanOrEqual(16);
   });
 });
@@ -148,9 +149,18 @@ describe('fades instead of hard cuts', () => {
 });
 
 describe('chip titles that do not fit', () => {
-  it('carry on over empty track', () => {
+  it('are written beside the chip over empty track', () => {
     const c = chip('a', 400, 100, 'CAA AE session with a long name');
-    expect(spillTitles([c], [], []).get('a')?.mode).toBe('side');
+    const got = spillTitles([c], [], []).get('a')!;
+    expect(got.mode).toBe('side');
+    expect(got.x).toBe(400 + 100 + SIDE_GAP);
+  });
+  it('a beside label keeps its gap to the next chip', () => {
+    const c = chip('a', 400, 100, 'CAA AE session');
+    const w = Math.ceil(textWidth('CAA AE session', 17));
+    const edge = 400 + 100 + SIDE_GAP + w;
+    expect(spillTitles([c], [edge + SPILL_GAP], []).get('a')?.mode).toBe('side');
+    expect(spillTitles([c], [edge + SPILL_GAP - 1], []).get('a')?.mode).not.toBe('side');
   });
   it('drop to a second row when the next chip is close', () => {
     const a = chip('a', 400, 100, 'CAA AE session with a long name');

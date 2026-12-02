@@ -62,7 +62,7 @@ export default {
         for (const e of document.querySelectorAll('.w-title')) if (e.getBoundingClientRect().height > 107) out.cut.push(`the Watch title is ${Math.round(e.getBoundingClientRect().height)} px, not 106`);
         const R = (e) => e.getBoundingClientRect();
         const hit = (a, b) => a.right > b.left + 0.5 && a.left < b.right - 0.5 && a.bottom > b.top + 0.5 && a.top < b.bottom - 0.5;
-        for (const sel of ['.w-title', '.w-by', '.w-label', '.u-pin-name', '.u-np', '.u-artist', '.u-nu-title', '.rib .due .n', '.rib .ev .ev-t']) {
+        for (const sel of ['.w-title', '.w-by', '.w-label', '.u-pin-name', '.u-np', '.u-artist', '.u-nu-title', '.rib .due .n', '.rib .ev .ev-t', '.rib .ev-side']) {
           for (const e of document.querySelectorAll(sel)) {
             const r = R(e);
             // Only a box that is not drawn (display none, visibility hidden) is skipped: a label flex-shrunk to 0 to 1.5 px is cut, not hidden.
@@ -70,17 +70,15 @@ export default {
             const cs = getComputedStyle(e);
             if (r.width <= 1.5 && (e.textContent || '').trim()) { out.cut.push(`${sel} "${(e.textContent || '').slice(0, 24)}" (squeezed to ${Math.round(r.width * 10) / 10} px)`); continue; }
             // A title that does not fit at 16 px fades on its last line on purpose (data-cut, the hover has it whole).
-            // A chip name carried on past its chip is meant to run over the chip's edge.
-            if (e.closest('.ev.spill')) continue;
             const faded = e.hasAttribute('data-cut') && cs.maskImage !== 'none' && cs.maskImage !== '';
             if (!faded && (cs.textOverflow === 'ellipsis' || e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)) out.cut.push(`${sel} "${(e.textContent || '').slice(0, 24)}"`);
             if (parseFloat(cs.fontSize) < 16) out.small.push(`${sel} ${cs.fontSize}`);
           }
         }
-        // Chip names carried past their chip, and second row names, stay off the needle, the corner button and every other chip.
-        const names = [...document.querySelectorAll('.rib .ev.spill .ev-t, .rib .ev-row')].filter((e) => R(e).width > 0);
+        // Chip names written beside their chip, and second row names, stay off the needle, the corner button and every other chip.
+        const names = [...document.querySelectorAll('.rib .ev-side, .rib .ev-row')].filter((e) => R(e).width > 0);
         const others = [['the needle', '.rib .ndl b'], ['the corner button', '.screens-off']].flatMap(([n, sel]) => [...document.querySelectorAll(sel)].map((e) => [n, R(e)]));
-        const chips = [...document.querySelectorAll('.rib .ev:not(.spill)')].map((e) => ['a chip', R(e)]);
+        const chips = [...document.querySelectorAll('.rib .ev')].map((e) => ['a chip', R(e)]);
         for (const e of names) {
           const range = document.createRange();
           range.selectNodeContents(e);
@@ -97,7 +95,7 @@ export default {
         const m = results.labelsFull;
         const bad = [...m.cut.map((x) => `${x} is cut`), ...m.small.map((x) => `${x} is under 16 px`), ...m.overlap];
         if (bad.length === 0) {
-          emit(`  ok   labels full: no label cut, none under 16 px, no chip name over the needle, the corner button or a chip (${m.count} chip names carried on)`);
+          emit(`  ok   labels full: no label cut, none under 16 px, no chip name over the needle, the corner button or a chip (${m.count} chip names written beside or below)`);
           return false;
         }
         emit(`  FAIL labels full: ${bad.slice(0, 6).join('; ')}`);

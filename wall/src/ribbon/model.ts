@@ -690,16 +690,18 @@ export function textWidth(text: string, px: number, weight = 400): number {
   return w;
 }
 
-/** A title too long for its chip: carried on over empty track ("side"), or dropped to a second row under the chips ("row"). */
+/** A title too long for its chip: written beside the chip over empty track ("side"), or dropped to a second row under the chips ("row"). */
 export interface Spill {
   mode: 'side' | 'row';
-  /** Where the text starts (the chip's x plus its padding) and how wide it runs. */
+  /** Where the text starts (beside the chip for "side", the chip's x plus its padding for "row") and how wide it runs. */
   x: number;
   width: number;
 }
 
 /** Gap kept between a carried-on title and whatever comes next. */
 export const SPILL_GAP = 10;
+/** Gap between a chip's right edge and its title written beside it (the same as a narrow chip's). */
+export const SIDE_GAP = 6;
 /** The collapsed corner button ("Hide screen") takes the last 36 px of the ribbon's width. */
 export const CORNER_LEFT = RIBBON_WIDTH - 36;
 /** The chip's own type, and the second row's. */
@@ -707,7 +709,7 @@ const CHIP_PX = 17;
 const ROW_PX = 16;
 
 /**
- * For each single-lane chip whose title does not fit inside it: carry the name on past the chip
+ * For each single-lane chip whose title does not fit inside it: write the name beside the chip
  * when the track after it is empty, else put it on a short second row under the chips when that
  * row is clear, else leave it faded (the hover has it whole). `blockers` are the x of everything
  * else on the chip row. `keepOff` are boxes no title may touch (the needle); `avoid` the boxes the
@@ -728,8 +730,9 @@ export function spillTitles(
     if (w <= c.width - 22) continue;
     const x = c.x + 11;
     const next = Math.min(...blockers.filter((b) => b >= c.x + c.width - 1));
-    const side = { x, width: w };
-    if (x + w + SPILL_GAP <= next && x + w <= limit && !overlapsAny(side, keepOff)) {
+    // Beside the chip: the label starts after the chip's right edge plus the gap, so no text crosses the chip.
+    const side = { x: c.x + c.width + SIDE_GAP, width: w };
+    if (side.x + w + SPILL_GAP <= next && side.x + w <= limit && !overlapsAny(side, keepOff)) {
       out.set(c.key, { mode: 'side', ...side });
       continue;
     }
