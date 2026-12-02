@@ -221,10 +221,42 @@ it('focus stays in the bar while posted, then lands on a Reply button that is vi
   const done = document.querySelector('.oa2-rb-done') as HTMLElement;
   expect(done).toBeTruthy();
   expect(document.activeElement).toBe(done);
-  await act(() => vi.advanceTimersByTimeAsync(3100));
   const btn = document.querySelector('[data-reply-id="m1"]') as HTMLElement;
-  expect(getComputedStyle(btn).display).not.toBe('none');
-  expect(document.activeElement).toBe(btn);
+  const seen: Array<{ el: HTMLElement; display: string }> = [];
+  const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement) {
+    seen.push({ el: this, display: getComputedStyle(this).display });
+  });
+  await act(() => vi.advanceTimersByTimeAsync(3100));
+  spy.mockRestore();
+  const onBtn = seen.filter((c) => c.el === btn);
+  expect(onBtn.length).toBeGreaterThan(0);
+  for (const c of seen) expect(c.display).not.toBe('none');
+  expect(done.getAttribute('role')).toBeNull();
+  expect(done.querySelector('[role="status"]')).toBeTruthy();
+});
+
+it('does not pull focus back to Reply when the user clicked empty space while posted', async () => {
+  render(
+    <div>
+      <button data-reply-id="m1">Reply</button>
+      <ReplyBar />
+    </div>,
+  );
+  act(() => useYtPost.getState().open({ id: 'm1', name: 'Rowan' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Reply to Rowan'), { target: { value: '@Rowan hi' } });
+    fireEvent.click(screen.getByText('Send'));
+  });
+  answer = 'posted';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  const done = document.querySelector('.oa2-rb-done') as HTMLElement;
+  expect(document.activeElement).toBe(done);
+  act(() => done.blur());
+  expect(document.activeElement).toBe(document.body);
+  await act(() => vi.advanceTimersByTimeAsync(3100));
+  expect(document.activeElement).toBe(document.body);
 });
 
 it('does not steal focus when the user moved outside the card', async () => {
