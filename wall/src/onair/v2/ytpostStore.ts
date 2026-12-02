@@ -1,0 +1,209 @@
+import { create } from 'zustand';
+import { ytpost, type PostAccounts, type PostSlot } from '../ytpost';
+
+/**
+ * The reply composer's state, in memory only: the comment being answered, the picked account, the text, the undo countdown and the
+ * last result. Nothing here is written to storage or a log. The 5 s hold is native: this file only asks, polls and shows.
+ */
+export const REPLY_MAX = 200;
+export const WARN_LEFT = 20;
+export const UNDO_MS = 5000;
+export const POSTED_MS = 3000;
+export const POLL_MS = 400;
+/** The day's post cap (1,500 units at 50 each). Native holds the real count; this one counts what this page posted. */
+export const POST_CAP = 30;
+export const CAP_WARN = 5;
+
+/** The slot names, as the Tools rows show them. */
+export const SLOT_NAMES: Record<PostSlot, string> = {
+  ae: 'Analytic Endeavors',
+  hc: 'Havens Consulting',
+  personal: 'Personal',
+};
+
+/** One line for each fixed word the native side can answer with. */
+export const ERROR_LINES: Record<string, string> = {
+  'signed-out': 'That account is signed out. Sign in in Tools.',
+  'chat-ended': 'The broadcast ended, so chat is closed.',
+  'chat-off': 'Chat is off for this broadcast.',
+  'not-allowed': 'YouTube would not let that channel post here.',
+  'too-fast': 'Too fast for YouTube. Wait a moment, then send.',
+  quota: "Today's post budget is used up.",
+  'too-long': 'That is over 200 characters.',
+  gone: 'That comment is no longer in memory. Pick a newer one.',
+  down: 'YouTube did not answer. Nothing was posted.',
+  failed: 'That could not be posted. Check the text.',
+  unknown: 'It may have posted. Check the chat before sending again.',
+  expired: 'The post timed out. Send again.',
+};
+export const errorLine = (word: string): string => ERROR_LINES[word] ?? ERROR_LINES.failed;
+
+/** Code points, the way YouTube counts a chat message. */
+export const codePoints = (text: string): number => Array.from(text).length;
+export const clip = (text: string): string => (codePoints(text) > REPLY_MAX ? Array.from(text).slice(0, REPLY_MAX).join('') : text);
+export const mention = (name: string): string => `@${name.trim().replace(/^@/, '')} `;
+export const left = (text: string): number => REPLY_MAX - codePoints(text);
+
+export type Phase = 'compose' | 'pending' | 'posted';
+
+export interface ReplyState {
+  accounts: PostAccounts | null;
+  target: { id: string; name: string } | null;
+  /** The picked account; null until one is picked (and on first use). */
+  slot: PostSlot | null;
+  /** The last account used; only in memory, so a restart starts with none. */
+  lastSlot: PostSlot | null;
+  text: string;
+  phase: Phase;
+  ticket: string | null;
+  sentAt: number;
+  /** A fixed word from the last try, or null. */
+  error: string | null;
+  /** Posts this page made; the cap warning counts from it. */
+  used: number;
+  loadAccounts: () => Promise<void>;
+  open: (target: { id: string; name: string }) => void;
+  close: () => void;
+  pick: (slot: PostSlot) => void;
+  setText: (text: string) => void;
+  send: () => Promise<void>;
+  undo: () => Promise<void>;
+  reset: () => void;
+}
+
+let poll: ReturnType<typeof setInterval> | null = null;
+let postedTimer: ReturnType<typeof setTimeout> | null = null;
+/** Bumped on every send, undo and close, so an answer from an earlier ticket never changes the screen. */
+let gen = 0;
+
+function stopTimers(): void {
+  if (poll) clearInterval(poll);
+  if (postedTimer) clearTimeout(postedTimer);
+  poll = null;
+  postedTimer = null;
+}
+
+const FRESH = {
+  target: null,
+  slot: null,
+  text: '',
+  phase: 'compose' as Phase,
+  ticket: null,
+  sentAt: 0,
+  error: null,
+};
+
+export const useYtPost = create<ReplyState>((set, get) => ({
+  accounts: null,
+  lastSlot: null,
+  used: 0,
+  ...FRESH,
+  loadAccounts: async () => {
+    try {
+      set({ accounts: await ytpost.accounts() });
+    } catch {
+      set({ accounts: { setup: false, reason: null, accounts: [] } });
+    }
+    const s = get();
+    const ok = (slot: PostSlot | null) => slot !== null && (s.accounts?.accounts.some((a) => a.slot === slot && a.signedIn) ?? false);
+    if (s.slot !== null && !ok(s.slot)) set({ slot: null });
+    else if (s.slot === null && s.target && ok(s.lastSlot)) set({ slot: s.lastSlot });
+  },
+  open: (target) => {
+    const s = get();
+    if (s.phase === 'pending' && s.target?.id !== target.id) return;
+    gen++;
+    stopTimers();
+    set({ ...FRESH, target, text: mention(target.name), slot: s.lastSlot });
+    void get().loadAccounts();
+  },
+  close: () => {
+    const { ticket, phase } = get();
+    gen++;
+    stopTimers();
+    if (phase === 'pending' && ticket) void ytpost.cancel(ticket).catch(() => {});
+    set({ ...FRESH });
+  },
+  pick: (slot) => set({ slot, error: null }),
+  setText: (text) => set({ text: clip(text), error: null }),
+  send: async () => {
+    const s = get();
+    if (s.phase !== 'compose' || !s.target || !s.slot) return;
+    const mine = ++gen;
+    const { slot } = s;
+    set({ phase: 'pending', ticket: null, sentAt: Date.now(), error: null });
+    let ticket: string;
+    try {
+      ticket = await ytpost.queue(slot, s.target.id, s.text);
+    } catch (e) {
+      if (mine === gen)
+        set({
+          phase: 'compose',
+          error: typeof e === 'string' && e in ERROR_LINES ? e : 'failed',
+        });
+      return;
+    }
+    if (mine !== gen) {
+      void ytpost.cancel(ticket).catch(() => {});
+      return;
+    }
+    set({ ticket, sentAt: Date.now() });
+    poll = setInterval(() => void check(mine, ticket, slot), POLL_MS);
+  },
+  undo: async () => {
+    const { ticket, phase } = get();
+    if (phase !== 'pending' || !ticket) return;
+    gen++;
+    stopTimers();
+    set({ phase: 'compose', ticket: null });
+    try {
+      await ytpost.cancel(ticket);
+    } catch {
+      // The hold ended first; the next poll is gone, so say nothing more.
+    }
+  },
+  reset: () => {
+    gen++;
+    stopTimers();
+    set({ ...FRESH, accounts: null, lastSlot: null, used: 0 });
+  },
+}));
+
+async function check(mine: number, ticket: string, slot: PostSlot): Promise<void> {
+  let word: string;
+  try {
+    word = await ytpost.result(ticket);
+  } catch {
+    return;
+  }
+  if (mine !== gen || word === 'pending') return;
+  stopTimers();
+  if (word === 'posted') {
+    useYtPost.setState((s) => ({
+      phase: 'posted',
+      lastSlot: slot,
+      used: s.used + 1,
+      error: null,
+    }));
+    postedTimer = setTimeout(() => {
+      if (mine === gen) useYtPost.getState().close();
+    }, POSTED_MS);
+    return;
+  }
+  if (word === 'cancelled') {
+    useYtPost.setState({ phase: 'compose', ticket: null });
+    return;
+  }
+  useYtPost.setState((s) => ({
+    phase: 'compose',
+    ticket: null,
+    error: word in ERROR_LINES ? word : 'failed',
+    used: word === 'quota' ? POST_CAP : s.used,
+  }));
+}
+
+/** Posts left today by this page's own count, or null while there is plenty. */
+export function capLeft(used: number): number | null {
+  const n = Math.max(0, POST_CAP - used);
+  return n <= CAP_WARN ? n : null;
+}

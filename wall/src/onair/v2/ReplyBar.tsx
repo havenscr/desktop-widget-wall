@@ -1,0 +1,153 @@
+import { IconCheck, IconX } from '@tabler/icons-react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { tip } from '../../ui/HoverTip';
+import { POST_SLOTS, type PostSlot } from '../ytpost';
+import { avatarTile } from './Comments';
+import { capLeft, errorLine, left, mention, SLOT_NAMES, UNDO_MS, useYtPost, WARN_LEFT } from './ytpostStore';
+
+/** The round tile beside an account: the first letter of its channel title (the native status carries no picture). */
+function Face({ name }: { name: string }) {
+  const t = avatarTile(name);
+  return (
+    <span className="oa2-rb-av" aria-hidden="true" style={{ background: `hsl(${t.hue} 45% 32%)` }}>
+      {t.letter}
+    </span>
+  );
+}
+
+/**
+ * The compose row at the foot of the comments card: who is being answered, the three accounts, the text box with its counter,
+ * and, once Send is pressed, an undo bar that fills across the row for the 5 s native hold. Enter sends, Esc cancels (and undoes
+ * a send still held).
+ */
+export function ReplyBar() {
+  const s = useYtPost();
+  const box = useRef<HTMLInputElement | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const target = s.target;
+  useEffect(() => {
+    if (s.phase !== 'pending') return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(t);
+  }, [s.phase, s.ticket]);
+  useEffect(() => {
+    if (s.phase !== 'compose' || !target) return;
+    const el = box.current;
+    if (el) {
+      el.focus();
+      const end = el.value.length;
+      el.setSelectionRange(end, end);
+    }
+    // Focus once per comment, and again when the box returns after an undo.
+  }, [target?.id, s.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!target) return null;
+
+  const accounts = s.accounts?.accounts ?? [];
+  const slotName = s.slot ? (accounts.find((a) => a.slot === s.slot)?.channelTitle ?? SLOT_NAMES[s.slot]) : '';
+  const room = left(s.text);
+  const bare = s.text.trim() === mention(target.name).trim();
+  const canSend = s.phase === 'compose' && s.slot !== null && room >= 0 && !bare && s.text.trim() !== '';
+  const cap = capLeft(s.used);
+  const hint = [s.slot === null ? 'Pick an account' : null, cap !== null ? `${cap} ${cap === 1 ? 'post' : 'posts'} left today` : null].filter(Boolean).join(' · ') || 'Esc to cancel';
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (s.phase === 'pending') void s.undo();
+      else s.close();
+    } else if (e.key === 'Enter' && e.target === box.current && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (canSend) void s.send();
+    }
+  };
+
+  if (s.phase === 'posted') {
+    return (
+      <div className="oa2-rb" data-phase="posted" onKeyDown={onKey}>
+        <div className="oa2-rb-done" role="status">
+          <IconCheck size={22} aria-hidden="true" />
+          <span>Posted as {slotName}</span>
+        </div>
+      </div>
+    );
+  }
+  const pending = s.phase === 'pending';
+  const elapsed = Math.min(UNDO_MS, Math.max(0, now - s.sentAt));
+  const secs = Math.max(1, Math.ceil((UNDO_MS - elapsed) / 1000));
+  return (
+    <div className="oa2-rb" data-phase={s.phase} onKeyDown={onKey}>
+      <div className="oa2-rb-top">
+        <span className="oa2-rb-to">
+          Replying to <b>{target.name}</b>
+        </span>
+        <span className="oa2-rb-hint">{hint}</span>
+        <button type="button" className="oa2-rb-x" aria-label="Cancel reply" onClick={() => s.close()} {...tip('Cancel reply (Esc)')}>
+          <IconX size={20} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="oa2-rb-chips" role="radiogroup" aria-label="Post as">
+        {POST_SLOTS.map((slot: PostSlot) => {
+          const a = accounts.find((x) => x.slot === slot);
+          const on = a?.signedIn === true;
+          const label = on ? (a?.channelTitle ?? SLOT_NAMES[slot]) : SLOT_NAMES[slot];
+          return (
+            <button
+              key={slot}
+              type="button"
+              role="radio"
+              aria-checked={s.slot === slot}
+              aria-disabled={!on || pending}
+              data-chip={slot}
+              data-off={on ? undefined : 'true'}
+              className="oa2-rb-chip"
+              onClick={() => {
+                if (on && !pending) s.pick(slot);
+              }}
+            >
+              <Face name={label} />
+              <span className="oa2-rb-cn">{label}</span>
+              {!on && <span className="oa2-rb-si">Sign in in Tools</span>}
+            </button>
+          );
+        })}
+      </div>
+      {pending ? (
+        <div className="oa2-rb-undo" data-undo="true" style={{ ['--p' as string]: `${(elapsed / UNDO_MS) * 100}%` }}>
+          <span className="oa2-rb-ut" role="status">
+            Posting as {slotName} in {secs} s.
+          </span>
+          <button type="button" className="oa-btn sm fill" disabled={s.ticket === null} onClick={() => void s.undo()}>
+            Undo
+          </button>
+        </div>
+      ) : (
+        <div className="oa2-rb-in">
+          <div className="oa2-rb-field" data-over={room <= 0 ? 'true' : undefined}>
+            <input
+              ref={box}
+              className="oa2-rb-text"
+              type="text"
+              aria-label={`Reply to ${target.name}`}
+              value={s.text}
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => s.setText(e.target.value)}
+            />
+            <span className="oa2-rb-ct" data-amber={room <= WARN_LEFT ? 'true' : undefined} aria-live="polite">
+              {room} left
+            </span>
+          </div>
+          <button type="button" className="oa-btn cy oa2-rb-send" aria-disabled={!canSend} onClick={() => canSend && void s.send()}>
+            Send
+          </button>
+        </div>
+      )}
+      {s.error && !pending && (
+        <div className="oa2-rb-err" role="alert">
+          {errorLine(s.error)}
+        </div>
+      )}
+    </div>
+  );
+}
