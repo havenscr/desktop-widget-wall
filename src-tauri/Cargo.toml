@@ -123,5 +123,7 @@ windows = { version = "0.58", features = [
     "Win32_Graphics_Dwm",
     "Win32_Security",
     # Wall 2 keys: the lock action (wall2_keys.rs)
-    "Win32_System_Shutdown"
+    "Win32_System_Shutdown",
+    # Wall 2 keys: UI Automation Calendar button in new Outlook (wall2_keys.rs)
+    "Win32_UI_Accessibility"
 ] }

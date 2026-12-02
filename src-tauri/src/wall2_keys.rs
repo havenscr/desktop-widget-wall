@@ -719,13 +719,18 @@ pub(crate) fn pick_target(app: &AppDef, remembered: Option<&Remembered>, candida
     }
 }
 
-/// The one chord the Open event path ever sends: New Outlook's own "Go to Calendar" shortcut.
+/// The one chord the Open event path ever sends, and only as a last resort: New Outlook's own
+/// "Go to Calendar" shortcut. It is a global hotkey for some programs (a screen annotation tool
+/// can own Ctrl+2), so it is sent only after the Calendar button was tried through UI Automation
+/// and a probe showed no other program holds the chord. If another program does, nothing is sent
+/// and the window is only raised.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 const OUTLOOK_CALENDAR_CHORD: &str = "Ctrl+2";
 
 /// What to do for an Open event: raise a usable window already titled Calendar (no key is sent),
-/// else switch the usable main Outlook window to its Calendar with Ctrl+2 (the only key ever
-/// sent, and only once that window is confirmed in front), else launch the Calendar.
+/// else switch the usable main Outlook window to its Calendar (first by invoking its own
+/// Calendar button through UI Automation, then Ctrl+2 only when no other program holds that
+/// hotkey, else just raise it), else launch the Calendar.
 #[derive(Debug, PartialEq)]
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) enum CalendarAction {
@@ -773,6 +778,75 @@ pub(crate) fn launch_reused_window(foreground: isize, at_start: isize, before: &
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) fn may_send_calendar_key(guard_taken: bool, target_checked: bool, foreground_confirmed: bool) -> bool {
     guard_taken && target_checked && foreground_confirmed
+}
+
+/// One element of Outlook's UI Automation tree, reduced to what the picker needs.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) struct UiaNode {
+    pub control_type: UiaControl,
+    pub name: String,
+    pub left: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) enum UiaControl {
+    Button,
+    Other,
+}
+
+/// The Calendar button: a Button whose name is exactly "Calendar"; the leftmost when several
+/// match (the navigation rail sits left of any in-page control). Returns an index into `nodes`.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn pick_calendar_element(nodes: &[UiaNode]) -> Option<usize> {
+    nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.control_type == UiaControl::Button && n.name == "Calendar")
+        .min_by_key(|(_, n)| n.left)
+        .map(|(i, _)| i)
+}
+
+/// Result of trying to register Ctrl+2 as a hotkey.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) enum Probe {
+    Free,
+    Owned,
+    Error,
+}
+
+/// ERROR_HOTKEY_ALREADY_REGISTERED means another program owns the chord; any other failure is
+/// an unknown state.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn probe_from_error(code: u32) -> Probe {
+    if code == 1409 {
+        Probe::Owned
+    } else {
+        Probe::Error
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) enum Route {
+    Done,
+    SendKey,
+    RaiseOnly,
+}
+
+/// After the button invoke: done when it worked; the key only when the probe found the chord
+/// free; otherwise (owned, or unknown) raise the window and send nothing.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn calendar_route(invoked: bool, probe: Probe) -> Route {
+    if invoked {
+        return Route::Done;
+    }
+    match probe {
+        Probe::Free => Route::SendKey,
+        Probe::Owned | Probe::Error => Route::RaiseOnly,
+    }
 }
 
 /// Other usable Outlook windows, topmost first, whose frame a new window may copy.
@@ -1093,7 +1167,14 @@ pub(crate) mod win {
     use std::sync::{Mutex, Once};
     use std::time::{Duration, Instant};
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::UI::Accessibility::{
+        CUIAutomation, IUIAutomation, IUIAutomationInvokePattern, TreeScope_Descendants, UIA_ButtonControlTypeId, UIA_ControlTypePropertyId, UIA_InvokePatternId,
+    };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
+        RegisterHotKey, UnregisterHotKey, MOD_CONTROL, MOD_NOREPEAT,
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -1407,8 +1488,10 @@ pub(crate) mod win {
 
     /// Show the Calendar in a window of `app` that is already open. A window titled Calendar is
     /// raised and no key is sent. Otherwise the topmost main window is checked like any key
-    /// target, brought forward and, only once it is confirmed in front, sent Ctrl+2. False when
-    /// nothing qualifies or anything refuses (nothing is sent then).
+    /// target, then its Calendar button is invoked through UI Automation. If that fails, Ctrl+2
+    /// is probed with RegisterHotKey: free means it is sent (once the window is confirmed in
+    /// front); held by another program (a screen annotation tool can take it) means no key is
+    /// sent and the window is only raised. False when nothing qualifies or anything refuses.
     pub fn show_outlook_calendar(app: &AppDef) -> bool {
         let busy = try_begin(&SENDING);
         let guard_taken = busy.is_some();
@@ -1420,16 +1503,85 @@ pub(crate) mod win {
             CalendarAction::Raise(rem) => check_target(app, Some(&rem), &look(&rem)).is_ok() && (foreground_is(rem.hwnd) || bring_forward(rem.hwnd)),
             CalendarAction::Switch(rem) => {
                 let target_checked = check_target(app, Some(&rem), &look(&rem)).is_ok();
-                let foreground_confirmed = target_checked && (foreground_is(rem.hwnd) || bring_forward(rem.hwnd));
-                if !may_send_calendar_key(guard_taken, target_checked, foreground_confirmed) {
+                if !target_checked {
                     return false;
                 }
-                let Some(steps) = parse_chord(OUTLOOK_CALENDAR_CHORD) else {
-                    return false;
-                };
-                play(&steps, Some(rem.hwnd)).is_ok()
+                // First choice: press Outlook's own Calendar button (no key, so no global hotkey fires).
+                let invoked = invoke_calendar_button(rem.hwnd);
+                let probe = if invoked { Probe::Error } else { probe_calendar_hotkey() };
+                let foreground_confirmed = foreground_is(rem.hwnd) || bring_forward(rem.hwnd);
+                match calendar_route(invoked, probe) {
+                    Route::Done | Route::RaiseOnly => foreground_confirmed,
+                    Route::SendKey => {
+                        if !may_send_calendar_key(guard_taken, target_checked, foreground_confirmed) {
+                            return false;
+                        }
+                        let Some(steps) = parse_chord(OUTLOOK_CALENDAR_CHORD) else {
+                            return false;
+                        };
+                        play(&steps, Some(rem.hwnd)).is_ok()
+                    }
+                }
             }
         }
+    }
+
+    /// Probe Ctrl+2 with RegisterHotKey: success means no other program holds it (released at once).
+    fn probe_calendar_hotkey() -> Probe {
+        const PROBE_ID: i32 = 0x5742;
+        unsafe {
+            match RegisterHotKey(HWND::default(), PROBE_ID, MOD_CONTROL | MOD_NOREPEAT, '2' as u32) {
+                Ok(()) => {
+                    let _ = UnregisterHotKey(HWND::default(), PROBE_ID);
+                    Probe::Free
+                }
+                Err(e) => probe_from_error(e.code().0 as u32 & 0xFFFF),
+            }
+        }
+    }
+
+    /// Press the Calendar button in an Outlook window through UI Automation. The accessibility
+    /// tree of a WebView2 app is built on the first query, so the first search may be empty: it
+    /// is retried once. The whole attempt is capped at about 1.5 s.
+    fn invoke_calendar_button(hwnd: isize) -> bool {
+        let deadline = Instant::now() + Duration::from_millis(1500);
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let Ok(auto) = CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) else {
+                return false;
+            };
+            let Ok(root) = auto.ElementFromHandle(HWND(hwnd as *mut c_void)) else {
+                return false;
+            };
+            let Ok(cond) = auto.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_ButtonControlTypeId.0)) else {
+                return false;
+            };
+            for attempt in 0..2 {
+                if let Ok(found) = root.FindAll(TreeScope_Descendants, &cond) {
+                    let count = found.Length().unwrap_or(0);
+                    let mut nodes = Vec::new();
+                    let mut elems = Vec::new();
+                    for i in 0..count {
+                        let Ok(el) = found.GetElement(i) else { continue };
+                        let name = el.CurrentName().map(|b| b.to_string()).unwrap_or_default();
+                        let left = el.CurrentBoundingRectangle().map(|r| r.left).unwrap_or(i32::MAX);
+                        nodes.push(UiaNode { control_type: UiaControl::Button, name, left });
+                        elems.push(el);
+                    }
+                    if let Some(i) = pick_calendar_element(&nodes) {
+                        if let Ok(inv) = elems[i].GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId) {
+                            return inv.Invoke().is_ok();
+                        }
+                        return false;
+                    }
+                }
+                if attempt == 1 || Instant::now() + Duration::from_millis(500) > deadline {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        }
+        false
     }
 
     pub fn outlook_windows(app: &AppDef) -> Vec<isize> {
@@ -2444,7 +2596,7 @@ mod tests {
     }
 
     #[test]
-    fn showing_the_calendar_sends_only_ctrl_2_and_only_after_the_front_check() {
+    fn showing_the_calendar_invokes_first_then_probes_then_sends_only_ctrl_2() {
         // The checkout may have Windows line ends.
         let src = include_str!("wall2_keys.rs").replace("\r\n", "\n");
         let at = src.find("pub fn show_outlook_calendar(app: &AppDef)").expect("function");
@@ -2454,17 +2606,45 @@ mod tests {
         assert_eq!(body.matches(&["pla", "y("].concat()).count(), 1, "one send site");
         assert_eq!(body.matches(&["parse", "_chord("].concat()).count(), 1);
         assert!(body.contains(&["parse", "_chord(OUTLOOK_CALENDAR_CHORD)"].concat()));
-        // The send site is in the Switch arm, after the guard and the foreground confirmation.
         let switch = body.find("CalendarAction::Switch").expect("switch arm");
         let raise = body.find("CalendarAction::Raise").expect("raise arm");
         let send = body.find(&["pla", "y("].concat()).expect("send");
-        let front = body[switch..].find("bring_forward").expect("front check") + switch;
         let check = body[switch..].find("check_target").expect("check") + switch;
+        let invoke = body[switch..].find("invoke_calendar_button(").expect("invoke") + switch;
+        let probe = body[switch..].find("probe_calendar_hotkey(").expect("probe") + switch;
+        let route = body[switch..].find("calendar_route(").expect("route") + switch;
         let gate = body[switch..].find("may_send_calendar_key(").expect("gate") + switch;
         let busy = body.find(&["try_begin(&", "SENDING)"].concat()).expect("send guard");
-        assert!(busy < raise && raise < switch && switch < check && check < front && front < gate && gate < send);
+        assert!(busy < raise && raise < switch && switch < check && check < invoke && invoke < probe && probe < route && route < gate && gate < send);
         assert_eq!(OUTLOOK_CALENDAR_CHORD, "Ctrl+2");
         assert!(parse_chord(OUTLOOK_CALENDAR_CHORD).is_some());
+    }
+
+    #[test]
+    fn calendar_route_table() {
+        for probe in [Probe::Free, Probe::Owned, Probe::Error] {
+            assert_eq!(calendar_route(true, probe), Route::Done);
+        }
+        assert_eq!(calendar_route(false, Probe::Free), Route::SendKey);
+        assert_eq!(calendar_route(false, Probe::Owned), Route::RaiseOnly);
+        assert_eq!(calendar_route(false, Probe::Error), Route::RaiseOnly);
+    }
+
+    #[test]
+    fn probe_error_codes() {
+        assert_eq!(probe_from_error(1409), Probe::Owned);
+        assert_eq!(probe_from_error(5), Probe::Error);
+        assert_eq!(probe_from_error(0), Probe::Error);
+    }
+
+    #[test]
+    fn calendar_element_picker() {
+        let n = |t, name: &str, left| UiaNode { control_type: t, name: name.to_string(), left };
+        assert_eq!(pick_calendar_element(&[]), None);
+        assert_eq!(pick_calendar_element(&[n(UiaControl::Button, "calendar", 1), n(UiaControl::Button, "Calendar view", 2)]), None, "wrong name");
+        assert_eq!(pick_calendar_element(&[n(UiaControl::Other, "Calendar", 1)]), None, "wrong type");
+        let two = [n(UiaControl::Button, "Calendar", 300), n(UiaControl::Other, "Calendar", 0), n(UiaControl::Button, "Calendar", 20)];
+        assert_eq!(pick_calendar_element(&two), Some(2), "leftmost button");
     }
 
     #[test]
