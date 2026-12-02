@@ -114,23 +114,20 @@
   margin-top: 6px;
   font-size: 18px;
   line-height: 22px;
-  /* A title never ends in dots: it wraps to two lines. The box is two lines tall, so a row of tiles stays level. */
+  /* A title never ends in dots: it wraps. The box is at least two lines tall; a title that needs more takes the room
+     it needs, and the count line below sits at the tile's foot, so every count in a row stays level. */
   min-height: 44px;
-  max-height: 44px;
   white-space: normal;
   overflow-wrap: anywhere;
   overflow: visible;
   text-overflow: clip;
 }
-/* A longer title steps down to 16 px so it still fits two lines. One too long even for that takes the room it needs
-   (its tile grows, nothing is cut or overlapped) rather than ending in dots. */
+/* A longer title steps down to 16 px on the same 22 px lines, so it usually still fits two lines. */
 .yt-tile .sp-tname2.long {
   font-size: 16px;
-  line-height: 20px;
-  min-height: 40px;
-  max-height: none;
 }
 .yt-tile .yt-count {
+  margin-top: auto;
   font-size: 16px;
   line-height: 20px;
   color: var(--dim);

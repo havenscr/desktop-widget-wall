@@ -29,12 +29,20 @@ function measureTallMusic() {
   // No text under 16 px (the small "not set up" tag of today's switch aside).
   const small = [...cardEl.querySelectorAll('*')].filter((e) => !e.closest('.sp-off') && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99);
   for (const e of small.slice(0, 3)) fails.push('listen: text under 16 px in ' + name(e) + ' "' + (e.textContent || '').trim().slice(0, 24) + '" (' + getComputedStyle(e).fontSize + ')');
-  // A YouTube Music tile title is never cut: no ellipsis, no clipped width or height, two lines at most.
+  // A YouTube Music tile title is never cut: no ellipsis, no clipped width or height.
   for (const e of [...cardEl.querySelectorAll('.yt-tile .sp-tname2')].slice(0, 40)) {
     const cs = getComputedStyle(e);
-    const lines = Math.round(e.getBoundingClientRect().height / parseFloat(cs.lineHeight));
-    if (cs.textOverflow === 'ellipsis' || e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 || lines > 2) fails.push('listen: YouTube tile title is cut or runs past two lines "' + (e.textContent || '').trim().slice(0, 24) + '" (' + e.scrollWidth + ' of ' + e.clientWidth + ' wide, ' + lines + ' lines)');
+    if (cs.textOverflow === 'ellipsis' || e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1) fails.push('listen: YouTube tile title is cut "' + (e.textContent || '').trim().slice(0, 24) + '" (' + e.scrollWidth + ' of ' + e.clientWidth + ' wide)');
   }
+  // Tiles in one row stay level: every count line in a row starts at the same height.
+  const ytRows = new Map();
+  for (const t of cardEl.querySelectorAll('.yt-tile')) {
+    const c = t.querySelector('.yt-count');
+    if (!c) continue;
+    const k = Math.round(t.getBoundingClientRect().top);
+    (ytRows.get(k) ?? ytRows.set(k, []).get(k)).push(c.getBoundingClientRect().top);
+  }
+  for (const [, tops] of ytRows) if (Math.max(...tops) - Math.min(...tops) > 1) { fails.push('listen: YouTube tile count lines in one row are not level (' + Math.round(Math.max(...tops) - Math.min(...tops)) + ' px apart)'); break; }
   if (tall) {
     // The tall view: the right third, 833 by 624 at wall 1707, 24, ending above the bottom row (the Hide screen control and the office lights slot).
     const near = (a, b) => Math.abs(a - b) <= 1.5;
@@ -392,7 +400,7 @@ export default {
       'bar-thin-text': { css: '.sp-player.thin .sp-pl-idle { width: 900px !important; }', expect: /^ *FAIL listen one bar: thin player: the idle texts /m, appliesTo: (v) => v.name === ONEBAR + 'Spotify, browsing, idle player' },
       'bar-inside': { css: '.sp-top .sp-sbtn { display: none !important; }', expect: /^ *FAIL listen one bar: playlist at rest: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, a playlist opened at rest' },
       'bar-inside-sp': { css: '.sp-top .sp-sbtn { display: none !important; }', expect: /^ *FAIL listen one bar: playlist at rest: /m, appliesTo: (v) => v.name === ONEBAR + 'Spotify, a playlist opened at rest' },
-      'yt-title-lines': { css: '.yt-tile .sp-tname2 { font-size: 34px !important; line-height: 34px !important; min-height: 0 !important; max-height: none !important; }', expect: /^ *FAIL listen: YouTube tile title is cut or runs past two lines/m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, resting card, For you' },
+      'yt-row-level': { css: '.yt-tile .yt-count { margin-top: 0 !important; } .yt-tile:first-child .sp-tname2 { min-height: 80px !important; }', expect: /^ *FAIL listen: YouTube tile count lines in one row are not level/m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, resting card, For you' },
       'yt-title-cut': { css: '.yt-tile .sp-tname2 { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL listen: YouTube tile title is cut/m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, resting card, For you' },
       'bar-search': { css: '.sp-top .sp-search { display: none !important; }', expect: /^ *FAIL listen one bar: search: /m, appliesTo: (v) => v.name === ONEBAR + 'YouTube Music, search open' || v.name === ONEBAR + 'Spotify, search open' },
       'tall-box': { css: '.sp-card.tall { left: 1523px !important; }', expect: /^ *FAIL listen tall: the card is at x /m, appliesTo: (v) => v.name === TALL_OPEN },
