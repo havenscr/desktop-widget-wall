@@ -109,6 +109,19 @@ function liveSidesDay(day: (hour: number, mins: number) => string) {
   ];
 }
 
+/** Two pairs of overlapping 15 minute chips (Home draws two lanes), each with a long title wanting to be written beside its chip (`?meet=stacked`). */
+function stackedDay(day: (hour: number, mins: number) => string) {
+  const e = (key: string, title: string, a: [number, number], b: [number, number]) => ({
+    key, accountId: 'work', title, start: day(...a), end: day(...b), canJoin: false, canOpen: false, isLive: false,
+  });
+  return [
+    e('d1-s0', 'Standup with the platform team', [12, 0], [12, 15]),
+    e('d1-s1', 'Quick sync about the planning numbers', [12, 5], [12, 20]),
+    e('d1-s2', 'Retro for the release', [16, 0], [16, 15]),
+    e('d1-s3', 'Hand over to the night team', [16, 10], [16, 25]),
+  ];
+}
+
 /** One hour and 90 minute tiles with a long title and a Join button, alone and two or three to a lane (`?meet=agenda`). */
 function agendaDay(day: (hour: number, mins: number) => string) {
   const t = 'Quarterly planning and roadmap review with the whole platform team';
@@ -162,6 +175,7 @@ export function registerMeetMocks(): void {
   // `?meet=fit`: 15, 30, 60 and 180 minute events with Join, a 15 then a 30 minute event back to back, and two in the calendar's own colour.
   // `?meet=catsshort`: short events back to back (a 15 minute one before a 45 minute one), a short livestream with a category, and one under way.
   // `?meet=livesides`: three 20 minute livestreams with long titles (one with a category) and a 15 minute "Quick sync" (a narrow chip), each wanting its whole title beside the chip.
+  // `?meet=stacked`: two pairs of overlapping 15 minute chips (Home draws two lanes), each wanting its whole title beside the chip.
   // `?meet=nocolours`: the account is connected without the permission to read Outlook colours.
   const mode = () => knob('meet') ?? '';
   // `?meet=before|known|new|bare` (the Meet layout): `before` has the next meeting 20 minutes away, `known` and `new` a meeting
@@ -259,7 +273,7 @@ export function registerMeetMocks(): void {
     const day = (hour: number, mins: number) => new Date(midnight.getTime() + (hour * 60 + mins) * 60_000).toISOString().replace('.000Z', 'Z');
     return {
       accounts: accounts(),
-      events: mode() === 'down' || mode() === 'none' ? [] : mode() === 'cats' ? catsDay(day) : mode() === 'catsplain' ? catsPlainDay(day) : mode() === 'catsshort' ? catsShortDay(day) : mode() === 'livesides' ? liveSidesDay(day) : mode() === 'agenda' ? agendaDay(day) : mode() === 'fit' ? fitDay(day) : mode() === 'tones' ? TONE_COLOURS.map((name, i) => {
+      events: mode() === 'down' || mode() === 'none' ? [] : mode() === 'cats' ? catsDay(day) : mode() === 'catsplain' ? catsPlainDay(day) : mode() === 'catsshort' ? catsShortDay(day) : mode() === 'livesides' ? liveSidesDay(day) : mode() === 'stacked' ? stackedDay(day) : mode() === 'agenda' ? agendaDay(day) : mode() === 'fit' ? fitDay(day) : mode() === 'tones' ? TONE_COLOURS.map((name, i) => {
         const from = 6 * 60 + 20 + i * 40;
         return { key: `d1-t${i}`, accountId: 'work', title: `${i} ${name}`, start: day(Math.floor(from / 60), from % 60), end: day(Math.floor((from + 36) / 60), (from + 36) % 60), canJoin: false, canOpen: true, isLive: false, category: { name: `Sample ${name}`, tone: `preset${i}` } };
       }) : layout() ? layoutMeetings().map((e, i) => ({ key: `d1-L${i}`, accountId: e.accountId, title: e.title, start: e.start, end: e.end, canJoin: e.canJoin, canOpen: i < 2 || undefined, isLive: false })) : [
