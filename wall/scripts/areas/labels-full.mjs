@@ -51,6 +51,7 @@ export default {
       { name: 'Labels full, Listen with a heavy library keeps the player above the lines', q: '?hz=unwind&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&long=1&agents=ask&spotify=heavy&media=long&audio=demo', checks: ['.u-listen', '.sp-card', '.u-next', '.u-line'] },
       { name: 'Labels full, Watch with long names', q: `?${WATCH}&wlist=three&wpins=long&wplay=0&wmeta=long&long=1`, checks: ['.w-now', '.w-card'] },
       { name: 'Labels full, Ribbon with titles beside their chips', q: '?hz=work&at=2026-11-11T08%3A00%3A00-08%3A00&clock=review&weather=ok&meet=fit', checks: ['.rib .ev'], strip: true, viewportOnly: true },
+      { name: 'Labels full, Home ribbon with stacked chips and titles beside them', q: '?hz=home&at=2026-11-11T10%3A00%3A00-08%3A00&clock=review&weather=ok&meet=stacked', checks: ['.rib .ev'], strip: true, viewportOnly: true },
       { name: 'Labels full, Ribbon with category-toned titles beside their chips', q: '?hz=work&at=2026-11-11T08%3A00%3A00-08%3A00&clock=review&weather=ok&meet=catsshort', checks: ['.rib .ev'], strip: true, viewportOnly: true },
       { name: 'Labels full, Ribbon with livestream titles beside their chips', q: '?hz=work&at=2026-11-11T09%3A10%3A00-08%3A00&clock=review&weather=ok&meet=livesides', checks: ['.rib .ev'], strip: true, viewportOnly: true },
       { name: 'Labels full, Work with long chip names', q: '?hz=work&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&weather=ok&long=1&meet=heavy', checks: ['.left-wing'] },
@@ -76,23 +77,29 @@ export default {
             const faded = e.hasAttribute('data-cut') && cs.maskImage !== 'none' && cs.maskImage !== '';
             // A chip name written beside its chip is judged by real overflow (its box against its text), not by the CSS property: an ellipsis rule on a label that fits cuts nothing.
             const sideLabel = e.classList.contains('ev-side');
-            // A narrow chip's title beside it keeps its older rule (an ellipsis only when the room to the next chip is shorter); a long title's own label must never overflow.
-            const narrowSide = sideLabel && !e.classList.contains('spill');
-            const overflows = e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1;
-            const cut = sideLabel ? !narrowSide && overflows : cs.textOverflow === 'ellipsis' || overflows;
+            // Every title beside a chip (a narrow chip's too) is written whole: it may not overflow its box or end in an ellipsis.
+            // A side label is a lane high (16 px in a stack) and shows its text past the box when it is taller than the line: only a box that clips (overflow not visible) cuts it vertically.
+            const overflows = e.scrollWidth > e.clientWidth + 1 || (e.scrollHeight > e.clientHeight + 1 && (!sideLabel || cs.overflowY !== 'visible'));
+            const cut = sideLabel ? overflows || cs.textOverflow === 'ellipsis' : cs.textOverflow === 'ellipsis' || overflows;
             if (!faded && cut) out.cut.push(`${sel} "${(e.textContent || '').slice(0, 24)}"`);
             if (parseFloat(cs.fontSize) < 16) out.small.push(`${sel} ${cs.fontSize}`);
           }
         }
         // Chip names written beside their chip, and second row names, stay off the needle, the corner button and every other chip.
         const names = [...document.querySelectorAll('.rib .ev-side, .rib .ev-row')].filter((e) => R(e).width > 0);
-        const others = [['the needle', '.rib .ndl b'], ['the corner button', '.screens-off']].flatMap(([n, sel]) => [...document.querySelectorAll(sel)].map((e) => [n, R(e)]));
+        const others = [['the needle', '.rib .ndl b'], ['the needle line', '.rib .ndl'], ['the corner button', '.screens-off']].flatMap(([n, sel]) => [...document.querySelectorAll(sel)].map((e) => [n, R(e)]));
         const chips = [...document.querySelectorAll('.rib .ev')].map((e) => ['a chip', R(e)]);
         for (const e of names) {
           const range = document.createRange();
           range.selectNodeContents(e);
           const r = range.getBoundingClientRect();
           for (const [n, o] of [...others, ...chips]) if (hit(r, o)) out.overlap.push(`"${(e.textContent || '').slice(0, 20)}" ${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)} touches ${n} ${Math.round(o.left)},${Math.round(o.top)},${Math.round(o.right)},${Math.round(o.bottom)}`);
+        }
+        // No two names touch each other.
+        // Each label's own box: its width is its text's, its height the lane's (a stacked label's text box is taller than its 16 px lane).
+        const boxes = names.map((e) => [e, R(e)]);
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+          if (hit(boxes[i][1], boxes[j][1])) out.overlap.push(`"${(boxes[i][0].textContent || '').slice(0, 20)}" touches another label "${(boxes[j][0].textContent || '').slice(0, 20)}"`);
         }
         // A side label sits whole beside its own chip (right of the chip's edge), on the chip row.
         out.sides = 0;
@@ -130,7 +137,7 @@ export default {
         const m = results.labelsFull;
         const bad = [...m.cut.map((x) => `${x} is cut`), ...m.small.map((x) => `${x} is under 16 px`), ...m.overlap, ...m.misplaced.map((x) => `${x}`), ...m.colour];
         // The two ribbon variants have a long chip name that must be written beside its chip: a run with no side label proves nothing.
-        if (/^Labels full, Ribbon with .*beside their chips$/.test(variant.name) && m.sides < 1) bad.push('no side label rendered in this variant');
+        if (/^Labels full, (Home r|R)ibbon with .*(beside their chips|stacked chips and titles beside them)$/.test(variant.name) && m.sides < 1) bad.push('no side label rendered in this variant');
         if (bad.length === 0) {
           emit(`  ok   labels full: no label cut, none under 16 px, no chip name over the needle, the corner button or a chip, each beside-title in its chip's colour (${m.count} chip names written beside or below)`);
           return false;
@@ -144,6 +151,16 @@ export default {
         css: '.rib .ev-side { transform: translateX(-30px) !important; }',
         expect: /^ *FAIL labels full: .*(inside its chip|touches a chip)/m,
         appliesTo: (variant) => variant.name === 'Labels full, Ribbon with titles beside their chips',
+      },
+      'labels-full-label-overlap': {
+        css: '.rib .ev-side { left: 600px !important; }',
+        expect: /^ *FAIL labels full: .*touches another label/m,
+        appliesTo: (variant) => variant.name === 'Labels full, Home ribbon with stacked chips and titles beside them',
+      },
+      'labels-full-narrow-clip': {
+        css: '.rib .ev-side.spill { width: 60px !important; overflow: hidden !important; text-overflow: ellipsis !important; }',
+        expect: /^ *FAIL labels full: .*\.rib \.ev-side "(Livestream|Quick sync).*is cut/m,
+        appliesTo: (variant) => variant.name === 'Labels full, Ribbon with livestream titles beside their chips',
       },
       'labels-full-side-colour': {
         css: '.rib .ev-side.live { color: #e4dcff !important; }',

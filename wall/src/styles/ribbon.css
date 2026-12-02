@@ -171,8 +171,7 @@
 }
 /* Stacked lanes for events that overlap (Ribbon.tsx sets each lane's top and height): two
    lanes keep a smaller title, three are thin bars with the title in the hover. */
-.rib .ev.s2,
-.rib .ev-side.s2 {
+.rib .ev.s2 {
   padding: 0 7px;
   border-radius: 6px;
   font-size: 13px;
@@ -197,6 +196,7 @@
 }
 .rib .ev-side.s2 {
   padding: 0;
+  font-size: 16px;
   line-height: 16px;
 }
 .rib .ev-side.past {
@@ -216,6 +216,9 @@
 .rib .ev-side.spill {
   overflow: visible;
   text-overflow: clip;
+}
+.rib.has-allday .ev-side.s2 {
+  line-height: 16px;
 }
 /* All-day events fold into one chip at the start of the calendar row. */
 .rib .ev.allday {
