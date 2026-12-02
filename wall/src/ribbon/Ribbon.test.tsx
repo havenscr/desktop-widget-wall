@@ -159,7 +159,10 @@ it('a chip shows title, time and account on hover, and opens its event in Outloo
   const [a, b] = [...r.container.querySelectorAll('.ev')] as HTMLElement[];
   expect(a.className).toContain('open');
   expect(a.getAttribute('role')).toBe('button');
-  expect(b.getAttribute('role')).toBeNull();
+  // A chip that cannot open still names itself to a screen reader.
+  expect(b.getAttribute('role')).toBe('img');
+  expect(b.getAttribute('aria-label')).toContain('Lunch');
+  expect(b.tabIndex).toBe(-1);
   fireEvent.mouseEnter(a);
   await flush(TIP_DELAY_MS);
   expect(document.querySelector('.hover-tip')!.textContent).toBe('Design review10:00 to 11:00 AM, WorkClick to open it in Outlook');
@@ -510,5 +513,35 @@ it('measures a title again when its width changes', async () => {
     cw.mockRestore();
     rects.mockRestore();
     vi.stubGlobal('ResizeObserver', realRO);
+  }
+});
+
+it('a title beside its chip keeps the chip\'s now, live and tone colour, and the emptied chip still carries the title', async () => {
+  mocks.set('wall2_meet_day', () => ({
+    accounts: [{ id: 'work', label: 'Work', state: 'ok' }],
+    events: [
+      { key: 'a', accountId: 'work', title: 'Design review of everything', start: iso('10:00'), end: iso('10:45'), canJoin: false, canOpen: false, isLive: false },
+      { key: 'b', accountId: 'work', title: 'Livestream: Fabric Apps', start: iso('13:00'), end: iso('13:40'), canJoin: false, canOpen: false, isLive: true },
+      { key: 'c', accountId: 'work', title: 'Planning session with the whole team', start: iso('16:00'), end: iso('16:40'), canJoin: false, canOpen: false, isLive: false, category: { name: 'Sample blue', tone: 'preset7' } },
+    ],
+  }));
+  const r = render(<Ribbon kind="work" />);
+  await flush();
+  const side = [...r.container.querySelectorAll('.ev-side')] as HTMLElement[];
+  const byText = (t: string) => side.find((e) => e.textContent === t)!;
+  expect(byText('Design review of everything').classList.contains('now')).toBe(true);
+  expect(byText('Livestream: Fabric Apps').classList.contains('live')).toBe(true);
+  const toned = byText('Planning session with the whole team');
+  expect(toned.getAttribute('data-tone')).toBe('preset7');
+  expect(toned.style.getPropertyValue('--tone-text')).not.toBe('');
+  // Sized to its text: no fixed width to cut it.
+  for (const e of side) {
+    expect(e.style.width).toBe('');
+    expect(e.getAttribute('aria-hidden')).toBe('true');
+  }
+  for (const c of [...r.container.querySelectorAll('.ev')] as HTMLElement[]) {
+    expect(c.textContent).toBe('');
+    expect(c.getAttribute('role')).toBe('img');
+    expect(c.getAttribute('aria-label')).toMatch(/^(Design review of everything|Livestream: Fabric Apps|Planning session with the whole team), /);
   }
 });

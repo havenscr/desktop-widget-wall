@@ -202,6 +202,21 @@
 .rib .ev-side.past {
   color: rgba(193, 191, 205, 1);
 }
+/* A title beside a chip keeps its chip's text colour (the label has no fill; ribbon/tones.test.ts checks each on the ribbon ground). */
+.rib .ev-side.now {
+  color: #fff;
+}
+.rib .ev-side.live {
+  color: #ffd3e8;
+}
+.rib .ev-side[data-tone] {
+  color: var(--tone-text);
+}
+/* A long title sized to its own text: never cut, the collision measure in model.ts guarantees the room. */
+.rib .ev-side.spill {
+  overflow: visible;
+  text-overflow: clip;
+}
 /* All-day events fold into one chip at the start of the calendar row. */
 .rib .ev.allday {
   padding: 0;

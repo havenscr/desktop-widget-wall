@@ -50,6 +50,8 @@ export default {
       { name: 'Labels full, Listen with long names keeps the player above the lines', q: '?hz=unwind&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&long=1&agents=ask&spotify=long&media=long&audio=demo', checks: ['.u-listen', '.sp-card', '.u-next', '.u-line'] },
       { name: 'Labels full, Listen with a heavy library keeps the player above the lines', q: '?hz=unwind&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&long=1&agents=ask&spotify=heavy&media=long&audio=demo', checks: ['.u-listen', '.sp-card', '.u-next', '.u-line'] },
       { name: 'Labels full, Watch with long names', q: `?${WATCH}&wlist=three&wpins=long&wplay=0&wmeta=long&long=1`, checks: ['.w-now', '.w-card'] },
+      { name: 'Labels full, Ribbon with titles beside their chips', q: '?hz=work&at=2026-11-11T08%3A00%3A00-08%3A00&clock=review&weather=ok&meet=fit', checks: ['.rib .ev'], strip: true, viewportOnly: true },
+      { name: 'Labels full, Ribbon with category-toned titles beside their chips', q: '?hz=work&at=2026-11-11T08%3A00%3A00-08%3A00&clock=review&weather=ok&meet=catsshort', checks: ['.rib .ev'], strip: true, viewportOnly: true },
       { name: 'Labels full, Work with long chip names', q: '?hz=work&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&weather=ok&long=1&meet=heavy', checks: ['.left-wing'] },
     ],
     measurements: {
@@ -71,7 +73,13 @@ export default {
             if (r.width <= 1.5 && (e.textContent || '').trim()) { out.cut.push(`${sel} "${(e.textContent || '').slice(0, 24)}" (squeezed to ${Math.round(r.width * 10) / 10} px)`); continue; }
             // A title that does not fit at 16 px fades on its last line on purpose (data-cut, the hover has it whole).
             const faded = e.hasAttribute('data-cut') && cs.maskImage !== 'none' && cs.maskImage !== '';
-            if (!faded && (cs.textOverflow === 'ellipsis' || e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)) out.cut.push(`${sel} "${(e.textContent || '').slice(0, 24)}"`);
+            // A chip name written beside its chip is judged by real overflow (its box against its text), not by the CSS property: an ellipsis rule on a label that fits cuts nothing.
+            const sideLabel = e.classList.contains('ev-side');
+            // A narrow chip's title beside it keeps its older rule (an ellipsis only when the room to the next chip is shorter); a long title's own label must never overflow.
+            const narrowSide = sideLabel && !e.classList.contains('spill');
+            const overflows = e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1;
+            const cut = sideLabel ? !narrowSide && overflows : cs.textOverflow === 'ellipsis' || overflows;
+            if (!faded && cut) out.cut.push(`${sel} "${(e.textContent || '').slice(0, 24)}"`);
             if (parseFloat(cs.fontSize) < 16) out.small.push(`${sel} ${cs.fontSize}`);
           }
         }
@@ -85,6 +93,19 @@ export default {
           const r = range.getBoundingClientRect();
           for (const [n, o] of [...others, ...chips]) if (hit(r, o)) out.overlap.push(`"${(e.textContent || '').slice(0, 20)}" ${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)} touches ${n} ${Math.round(o.left)},${Math.round(o.top)},${Math.round(o.right)},${Math.round(o.bottom)}`);
         }
+        // A side label sits whole beside its own chip (right of the chip's edge), on the chip row.
+        out.sides = 0;
+        out.misplaced = [];
+        for (const e of document.querySelectorAll('.rib .ev-side')) {
+          if (!e.getClientRects().length) continue;
+          out.sides++;
+          const chip = e.nextElementSibling;
+          if (!chip || !chip.classList.contains('ev')) { out.misplaced.push(`side label "${(e.textContent || '').slice(0, 20)}" has no chip after it`); continue; }
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          const r = range.getBoundingClientRect();
+          if (r.left < R(chip).right + 0.5) out.misplaced.push(`side label "${(e.textContent || '').slice(0, 20)}" starts at ${Math.round(r.left)}, inside its chip (edge ${Math.round(R(chip).right)})`);
+        }
         out.count = names.length;
         return out;
       },
@@ -93,7 +114,9 @@ export default {
       labelsFull: (variant, results, emit) => {
         if (!variant.name.startsWith('Labels full')) return false;
         const m = results.labelsFull;
-        const bad = [...m.cut.map((x) => `${x} is cut`), ...m.small.map((x) => `${x} is under 16 px`), ...m.overlap];
+        const bad = [...m.cut.map((x) => `${x} is cut`), ...m.small.map((x) => `${x} is under 16 px`), ...m.overlap, ...m.misplaced.map((x) => `${x}`)];
+        // The two ribbon variants have a long chip name that must be written beside its chip: a run with no side label proves nothing.
+        if (/^Labels full, Ribbon with .*beside their chips$/.test(variant.name) && m.sides < 1) bad.push('no side label rendered in this variant');
         if (bad.length === 0) {
           emit(`  ok   labels full: no label cut, none under 16 px, no chip name over the needle, the corner button or a chip (${m.count} chip names written beside or below)`);
           return false;
@@ -103,6 +126,11 @@ export default {
       },
     },
     breaks: {
+      'labels-full-side-overlap': {
+        css: '.rib .ev-side { transform: translateX(-30px) !important; }',
+        expect: /^ *FAIL labels full: .*(inside its chip|touches a chip)/m,
+        appliesTo: (variant) => variant.name === 'Labels full, Ribbon with titles beside their chips',
+      },
       'labels-full-cut': {
         css: '.w-title, .u-nu-title, .w-label { max-height: 30px !important; overflow: hidden !important; }',
         expect: /^ *FAIL labels full: .* is cut/m,

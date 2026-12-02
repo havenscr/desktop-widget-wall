@@ -154,6 +154,22 @@ describe('the 6 px bar, the grey past wash and plain chips', () => {
     expect(rule('.dd-ev.past .dd-t')).toContain('opacity: 1');
   });
 
+  it('a title written beside a chip keeps its chip\'s text colour and clears the floor on the bare ribbon ground', () => {
+    const hex = (c: string): Rgb => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)) as unknown as Rgb;
+    expect(rule('.rib .ev-side.now')).toContain('color: #fff');
+    expect(rule('.rib .ev-side.live')).toContain('color: #ffd3e8');
+    expect(rule('.rib .ev-side[data-tone]')).toContain('color: var(--tone-text)');
+    expect(rule('.rib .ev-side.spill')).toContain('overflow: visible');
+    const plain: Rgb[] = [[255, 255, 255], hex('#ffd3e8'), hex('#e4dcff'), parse(PAST.text).rgb];
+    for (const text of plain) for (const g of GROUNDS.ribbon) expect(ratio(text, g)).toBeGreaterThanOrEqual(FLOOR);
+    for (const token of TONE_TOKENS) {
+      for (const state of STATES) {
+        const text = parse(toneVars(token, state, 'ribbon')['--tone-text']).rgb;
+        for (const g of GROUNDS.ribbon) expect(ratio(text, g), `${token} ${state}`).toBeGreaterThanOrEqual(FLOOR);
+      }
+    }
+  });
+
   it('a livestream with a category keeps its pink and takes a dot in the category colour', () => {
     expect(rule('.rib .ev.live[data-dot]::before')).toContain('var(--tone-dot)');
     expect(rule('.dd-ev.live[data-dot] b::before')).toContain('var(--tone-dot)');

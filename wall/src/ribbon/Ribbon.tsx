@@ -405,15 +405,17 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
           // ...and a livestream that has a category keeps its pink and gains a small dot in that colour (room permitting).
           const dot = c.category?.name && c.live && !c.narrow ? c.category : null;
           const spill = spills.get(c.key);
+          // A title written beside its chip takes the chip's own text colour (the tone variables, or the state's class).
+          const sideTone = toned ? toneVars(toned.tone, c.state, 'ribbon') : {};
           return (
             <Fragment key={c.key}>
               {c.narrow && c.beside !== null && (
-                <span className={`ev-side ${cls}`} style={{ left: c.x + c.width + 6, width: c.beside, ...(box ?? {}) }} aria-hidden="true">
+                <span className={`ev-side ${cls}`} data-tone={toned?.tone} style={{ left: c.x + c.width + 6, width: c.beside, ...(box ?? {}), ...sideTone } as CSSProperties} aria-hidden="true">
                   {c.title}
                 </span>
               )}
               {spill?.mode === 'side' && (
-                <span className={`ev-side ${cls}`} style={{ left: spill.x, width: spill.width + 2, ...(box ?? {}) }} aria-hidden="true">
+                <span className={`ev-side spill ${cls}`} data-tone={toned?.tone} style={{ left: spill.x, ...(box ?? {}), ...sideTone } as CSSProperties} aria-hidden="true">
                   {c.title}
                 </span>
               )}
@@ -427,7 +429,7 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
                 data-tone={toned?.tone}
                 data-dot={dot ? '' : undefined}
                 style={{ left: c.x, width: c.width, ...(toned ? toneVars(toned.tone, c.state, 'ribbon') : {}), ...(dot ? toneDotVars(dot.tone) : {}), ...(box ?? {}) } as CSSProperties}
-                role={c.canOpen ? 'button' : undefined}
+                role={c.canOpen ? 'button' : 'img'}
                 tabIndex={c.canOpen ? 0 : undefined}
                 aria-label={`${c.title}, ${spanText(c.start, c.end)}${account ? `, ${account}` : ''}${c.category?.name ? `. ${categoryLine(c.category.name)}` : ''}${c.canOpen ? '. Opens it in Outlook' : ''}${c.hidden?.length ? `. ${c.hidden.length} more at this time: ${hiddenNames(c.hidden).titles.join(', ')}${hiddenNames(c.hidden).more ? `, and ${hiddenNames(c.hidden).more} more` : ''}` : ''}`}
                 onClick={c.canOpen ? () => openEvent(c.key) : undefined}
