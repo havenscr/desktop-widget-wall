@@ -189,12 +189,21 @@ describe('the Office card when Office is not in the current group', () => {
 });
 
 describe('the Office popover', () => {
+  it('names where the music plays only when it is not this speaker', async () => {
+    read = () => summary({ nowPlaying: { speaker: 'Office Desk + 2', track: 'Song A', artist: 'Band B', duration: null, position: null, art: null } });
+    await show();
+    await open();
+    expect(screen.getByText('Band B on Office Desk + 2')).toBeTruthy();
+  });
+
   it('shows what plays, the speaker level, Pause all, Where and Favorites, and nothing is written by opening it', async () => {
     await show();
     await open();
     expect(pop()).toBeTruthy();
     expect(screen.getByText('Song A')).toBeTruthy();
-    expect(screen.getByText('Band B on Office Desk')).toBeTruthy();
+    // The header names the speaker, so the artist line does not repeat it.
+    expect(screen.getByText('Band B')).toBeTruthy();
+    expect(screen.queryByText('Band B on Office Desk')).toBeNull();
     expect(slider().value).toBe('32');
     expect(btn(/Pause all/)).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Office' }).getAttribute('aria-checked')).toBe('true');

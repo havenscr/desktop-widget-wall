@@ -4971,6 +4971,10 @@ button.sp-qrow:hover {
   flex-direction: column;
   gap: 10px;
 }
+/* The Office popover holds six rows in the 300 px under its pill, a two-line speaker name included, so its rows sit closer. */
+.u-pop-office .u-pop-body {
+  gap: 6px;
+}
 .u-pop-head {
   font-size: 16px;
   color: var(--dim);
@@ -5025,7 +5029,7 @@ button.sp-qrow:hover {
   min-width: 0;
   font-weight: 600;
   font-size: 18px;
-  line-height: 1.2;
+  line-height: 20px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
