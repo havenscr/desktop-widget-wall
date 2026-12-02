@@ -196,6 +196,29 @@ describe('the Office popover', () => {
     expect(screen.getByText('Band B on Office Desk + 2')).toBeTruthy();
   });
 
+  const np = { track: 'Song A', duration: null, position: null, art: null };
+  it('with no artist, names a group it plays on', async () => {
+    read = () => summary({ nowPlaying: { ...np, speaker: 'Office Desk + 2', artist: null } });
+    await show();
+    await open();
+    expect(screen.getByText('on Office Desk + 2')).toBeTruthy();
+  });
+
+  it('with no artist on this speaker, shows the track and no artist line', async () => {
+    read = () => summary({ nowPlaying: { ...np, speaker: 'Office Desk', artist: null } });
+    await show();
+    await open();
+    expect(screen.getByText('Song A')).toBeTruthy();
+    expect(pop()?.querySelector('.u-op-a')).toBeNull();
+  });
+
+  it('with no speaker named, shows the artist alone', async () => {
+    read = () => summary({ nowPlaying: { ...np, speaker: '', artist: 'Band B' } });
+    await show();
+    await open();
+    expect(pop()?.querySelector('.u-op-a')?.textContent).toBe('Band B');
+  });
+
   it('shows what plays, the speaker level, Pause all, Where and Favorites, and nothing is written by opening it', async () => {
     await show();
     await open();

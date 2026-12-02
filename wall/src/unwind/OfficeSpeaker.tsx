@@ -57,7 +57,7 @@ function nowView(sp: SonosSpeaker, s: NonNullable<SonosState['summary']>, inCurr
   const on = sp.state === 'playing';
   // The header names this speaker, so the artist line names a speaker only when the music plays somewhere else (a group).
   const where = np?.speaker && np.speaker !== sp.name ? np.speaker : '';
-  if (on && np?.track) return { pc: false, music: true, title: np.track, sub: np.artist ? (where ? `${np.artist} on ${where}` : np.artist) : `on ${where || sp.name}` };
+  if (on && np?.track) return { pc: false, music: true, title: np.track, sub: [np.artist, where && `on ${where}`].filter(Boolean).join(' ') };
   if (on) return { pc: false, music: true, title: 'Music', sub: `Playing on ${sp.name}` };
   return { pc: false, music: false, title: 'Nothing playing', sub: `${sp.name} is quiet` };
 }
@@ -248,7 +248,7 @@ export function OfficePopover({ sonos, office, anchor, onClose }: { sonos: Sonos
           <div className="u-op-nowtx">
             <span className="u-op-k">Now playing</span>
             <span className="u-op-t">{view.title}</span>
-            <span className="u-op-a">{view.sub}</span>
+            {view.sub ? <span className="u-op-a">{view.sub}</span> : null}
           </div>
         </div>
         <div className="u-op-line">

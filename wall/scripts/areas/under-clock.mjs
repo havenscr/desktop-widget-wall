@@ -35,7 +35,7 @@ const states = [
   state('the row with the Office pill, Snooze running with its bar', `wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown&${OFFICE}`, ['24 min', 'Office']),
   state('the Snooze picker, timer off', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Stop the music in', '30 min', '60 min', '90 min', '!Turn off'], '.u-sleep'),
   state('the Snooze picker, timer running', `wlist=three&wpins=three&wplay=0&wsleep=24&wrows=shown&${OFFICE}`, ['Stops at', '30 min', '90 min', 'Turn off'], '.u-sleep'),
-  state('the Office popover, playing music with back and next', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Office Speaker', 'Now playing', 'Midnight City', 'M83 on Office', 'Pause all', 'All Speakers', 'Choose a favorite'], '.u-office'),
+  state('the Office popover, playing music with back and next', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Office Speaker', 'Now playing', 'Midnight City', 'M83', '!M83 on Office', 'Pause all', 'All Speakers', 'Choose a favorite'], '.u-office'),
   state('the Office popover, above 40 asks first', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Set Office to 55? That is louder than 40.', 'Set 55', 'Cancel'], LOUD),
   state('the Office popover, the PC on line in', 'wlist=three&wpins=three&wrows=shown&officespk=pc', ['PC audio', 'Line in from this PC', 'Pause all'], '.u-office'),
   state('the Office popover, favorites open', `wlist=three&wpins=three&wrows=shown&${OFFICE}`, ['Quiet Radio', 'Sunny Beats', 'Lo-fi Room'], '.u-office >> .u-op .sound-fav-btn'),
