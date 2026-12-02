@@ -1,0 +1,158 @@
+import { useEffect, useState, type KeyboardEvent } from 'react';
+import { IconCheck, IconHistory, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react';
+import { tip } from '../../ui/HoverTip';
+import { useSignalStore } from '../../signals/store';
+import { rowThumb } from '../ytmusic/model';
+import { YtThumb } from '../ytmusic/YtParts';
+import { dropHistory, pruneHistory, useHistory, HISTORY_DAYS, type HistoryEntry } from './history';
+import { libraryHandlers } from './libraryOpen';
+import { refKey } from './links';
+import { clock } from './ownShared';
+import { closeHistory } from './searchStore';
+import { useWatchStore } from './store';
+
+const PLAYS_LATER = 'Video waits until the call ends';
+/** Under this many seconds in, a video is started from the top, not resumed. */
+const RESUME_MIN_S = 5;
+
+/** "9:48 PM" today, "Mon 9:48 PM" within the week, else "Nov 12, 9:48 PM". */
+export function playedLabel(ms: number, now: number = Date.now()): string {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const day = (t: Date) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+  const ago = Math.round((day(new Date(now)) - day(d)) / 86_400_000);
+  if (ago <= 0) return time;
+  if (ago < 7) return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${time}`;
+  return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
+}
+
+/** The second line of a row: "channel, time played"; a playlist says which video it was on. */
+export function historyMeta(e: HistoryEntry, now: number = Date.now()): string {
+  const when = playedLabel(e.playedAt, now);
+  const lead = e.kind === 'playlist' ? (e.index && e.count ? `Playlist, video ${e.index} of ${e.count}` : 'Playlist') : e.channel ?? '';
+  return lead ? `${lead}, ${when}` : when;
+}
+
+/** The right of a row: "Live", "Watched", or the time left of a video that was left part way. */
+export function historyRight(e: HistoryEntry): { text: string; live: boolean } {
+  if (e.kind === 'live') return { text: 'Live', live: true };
+  if (e.done) return { text: 'Watched', live: false };
+  if (e.kind === 'video' && e.at && e.duration && e.duration > e.at) return { text: `${clock(e.duration - e.at)} left`, live: false };
+  return { text: '', live: false };
+}
+
+/** Start an entry again through the existing play paths (each one runs the one-source rule first): from where it stopped, or from the top. */
+export function playHistory(e: HistoryEntry, fromStart: boolean): void {
+  const st = useWatchStore.getState();
+  const ref = { kind: e.kind, id: e.id };
+  const startAt = !fromStart && e.kind === 'video' && !e.done && e.at && e.at > RESUME_MIN_S ? e.at : null;
+  if (st.saved.some((i) => refKey(i) === refKey(ref))) st.play(ref, startAt);
+  else st.playPinned(ref, e.label, startAt);
+}
+
+/**
+ * "Recently played" in the Watch list card: opens when the empty search box is clicked or focused. Each row resumes
+ * where the video stopped; Replay (from the top) and Save (to the watch list) show on hover and focus; the right-click menu
+ * (or the menu key) removes a row. Titles wrap in full; nothing is cut.
+ */
+export function HistoryPanel() {
+  const items = useHistory((s) => s.items);
+  const saved = useWatchStore((s) => s.saved);
+  const inCall = useSignalStore((s) => s.call !== null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => pruneHistory(), []);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.w-pop, .u-lib-menu')) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeHistory();
+    }
+  };
+
+  const cell = (e: HistoryEntry) => {
+    const ref = { kind: e.kind, id: e.id };
+    const isSaved = saved.some((i) => refKey(i) === refKey(ref));
+    const right = historyRight(e);
+    const menu = libraryHandlers({
+      entry: { kind: e.kind, id: e.id, name: e.label },
+      name: e.label,
+      actions: () => [{ id: 'remove', label: 'Remove from history', icon: <IconTrash size={20} aria-hidden="true" />, run: () => dropHistory(ref) }],
+    });
+    return (
+      <li key={refKey(ref)} className="wh-item">
+        <button
+          type="button"
+          className="wh-play"
+          aria-disabled={inCall || undefined}
+          aria-label={`${e.label}. ${historyMeta(e)}${right.text ? `. ${right.text}` : ''}. Press Enter to play.`}
+          {...tip(inCall ? PLAYS_LATER : 'Plays from where it stopped')}
+          onClick={() => (inCall ? undefined : playHistory(e, false))}
+          onContextMenu={menu.onContextMenu}
+          onKeyDown={(ev) => void menu.onMenuKey(ev)}
+        >
+          <span className="wh-pic">
+            <YtThumb src={rowThumb({ id: e.id, thumb: e.thumb ?? null })} className="wh-thumb" />
+            {e.kind === 'live' ? <span className="wh-badge live">LIVE</span> : null}
+            {e.kind === 'playlist' && e.index && e.count ? <span className="wh-badge">{`${e.index} / ${e.count}`}</span> : null}
+          </span>
+          <span className="wh-text">
+            <span className="wh-title">{e.label}</span>
+            <span className="wh-meta">{historyMeta(e)}</span>
+          </span>
+          <span className={`wh-right${right.live ? ' live' : ''}`}>{right.text}</span>
+        </button>
+        <span className="wh-acts">
+          <button type="button" className="wh-act wh-replay" aria-label={`Replay ${e.label} from the start`} {...tip(inCall ? PLAYS_LATER : 'Replay from the start')} aria-disabled={inCall || undefined} onClick={() => (inCall ? undefined : playHistory(e, true))}>
+            <IconRefresh size={20} aria-hidden="true" />
+          </button>
+          {isSaved ? (
+            <button type="button" className="wh-act wh-save saved" aria-label={`${e.label} is saved to the watch list`} aria-disabled="true" {...tip('Saved to the watch list')}>
+              <IconCheck size={20} aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="wh-act wh-save"
+              aria-label={`Save ${e.label} to the watch list`}
+              {...tip('Save to the watch list')}
+              onClick={() => setError(useWatchStore.getState().addRef(ref, false))}
+            >
+              <IconPlus size={20} aria-hidden="true" />
+            </button>
+          )}
+        </span>
+      </li>
+    );
+  };
+
+  return (
+    <div className="ws wh" role="region" aria-label="Recently played" onKeyDown={onKeyDown}>
+      <div className="wh-bar">
+        <IconHistory size={20} stroke={1.8} aria-hidden="true" className="wh-icon" />
+        <span className="wh-head">Recently played</span>
+        <span className="wh-n" aria-live="polite">
+          {items.length ? `${items.length} in ${HISTORY_DAYS} days` : 'none yet'}
+        </span>
+        <button type="button" className="ws-back" {...tip('Back to the watch list. The video keeps playing.')} onClick={closeHistory}>
+          ← Watch list
+        </button>
+      </div>
+      {items.length === 0 ? (
+        <div className="wh-empty">
+          <b>Nothing played yet</b>
+          <span>Videos you play on the wall show here for {HISTORY_DAYS} days, with where you stopped.</span>
+        </div>
+      ) : (
+        <div className="ws-scroll wh-scroll" tabIndex={-1}>
+          <ul className="wh-list">{items.map(cell)}</ul>
+        </div>
+      )}
+      {error ? (
+        <div className="w-err" role="alert">
+          {error}
+        </div>
+      ) : null}
+    </div>
+  );
+}

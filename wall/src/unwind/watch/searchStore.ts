@@ -53,11 +53,13 @@ interface SearchState {
   found: Found | null;
   view: SearchView;
   sort: YtSort;
+  /** True while the "Recently played" panel shows in place of the list (the empty search box was clicked). */
+  history: boolean;
   /** Counts up each time the panel is reset, so the card can clear its box and scroll to the top. */
   resetNonce: number;
 }
 
-export const useWatchSearch = create<SearchState>(() => ({ resetNonce: 0, open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
+export const useWatchSearch = create<SearchState>(() => ({ resetNonce: 0, history: false, open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
 
 const LINK_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'twitch.tv', 'www.twitch.tv', 'm.twitch.tv']);
 
@@ -89,7 +91,7 @@ export async function runWatchSearch(text: string): Promise<void> {
   const words = searchWords(text);
   if (!words) return;
   const mine = ++seq;
-  useWatchSearch.setState({ open: true, query: words, found: { items: [], loading: true, problem: null } });
+  useWatchSearch.setState({ open: true, history: false, query: words, found: { items: [], loading: true, problem: null } });
   try {
     const page = await youtube.search(words, true);
     if (mine === seq) useWatchSearch.setState({ found: { items: Array.isArray(page?.items) ? page.items : [], loading: false, problem: null } });
@@ -107,10 +109,21 @@ export function closeWatchSearch(): void {
   if (useWatchSearch.getState().open) useWatchSearch.setState({ open: false, query: '', found: null });
 }
 
+/** Show the "Recently played" panel (the empty search box was clicked or focused); nothing while results show. */
+export function openHistory(): void {
+  const s = useWatchSearch.getState();
+  if (!s.open && !s.history) useWatchSearch.setState({ history: true });
+}
+
+/** Back to the list from the panel. */
+export function closeHistory(): void {
+  if (useWatchSearch.getState().history) useWatchSearch.setState({ history: false });
+}
+
 /** The panel back to a clean default list: results dropped, search box cleared, scrolled to the top. Sort and view stay. */
 export function resetWatchSearch(): void {
   seq += 1;
-  useWatchSearch.setState((s) => ({ open: false, query: '', found: null, resetNonce: s.resetNonce + 1 }));
+  useWatchSearch.setState((s) => ({ open: false, history: false, query: '', found: null, resetNonce: s.resetNonce + 1 }));
 }
 
 export function pickView(view: SearchView): void {
