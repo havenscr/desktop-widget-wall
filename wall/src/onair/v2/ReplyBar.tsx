@@ -1,5 +1,5 @@
 import { IconCheck, IconX } from '@tabler/icons-react';
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { tip } from '../../ui/HoverTip';
 import { POST_SLOTS, type PostSlot } from '../ytpost';
 import { avatarTile } from './Comments';
@@ -27,10 +27,37 @@ export function ReplyBar() {
   const doneBox = useRef<HTMLDivElement | null>(null);
   const lastTarget = useRef<string | null>(null);
   // True while the bar holds focus (or placed it on the posted line); false once the user moved off it, so the close never steals it back.
+  // Cleared only by a pointer press or a focus move outside the bar, never by a blur: Chromium blurs a focused node that unmounts.
   const ownsFocus = useRef(false);
-  // True once the bar is closing, so the blur an unmount causes is not read as the user moving away.
-  const closing = useRef(false);
-  closing.current = !s.target;
+  useEffect(() => {
+    const away = (e: Event) => {
+      const t = e.target as Element | null;
+      if (t && t.closest && t.closest('.oa2-rb')) return;
+      if (e.type === 'focusin' && (!t || t === document.body)) return;
+      ownsFocus.current = false;
+    };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('focusin', away, true);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('focusin', away, true);
+    };
+  }, []);
+  // The comments card unmounts this bar the moment the reply closes, so the close effect below never runs there: hand focus to the
+  // row's Reply button from the unmount itself, once the row has drawn it again.
+  useEffect(
+    () => () => {
+      const id = lastTarget.current;
+      if (!ownsFocus.current || id === null || useYtPost.getState().target !== null) return;
+      ownsFocus.current = false;
+      lastTarget.current = null;
+      const row = Array.from(document.querySelectorAll<HTMLElement>('[data-reply-id]')).find((b) => b.dataset.replyId === id);
+      const el = row ?? document.querySelector<HTMLElement>('.oa2-cms');
+      if (el && !row) el.tabIndex = -1;
+      el?.focus();
+    },
+    [],
+  );
   const [now, setNow] = useState(() => Date.now());
   const target = s.target;
   useEffect(() => {
@@ -87,11 +114,6 @@ export function ReplyBar() {
   const onFocusIn = () => {
     ownsFocus.current = true;
   };
-  const onBlurOut = (e: FocusEvent) => {
-    if (closing.current) return;
-    const to = e.relatedTarget as Element | null;
-    if (!to || !to.closest('.oa2-rb')) ownsFocus.current = false;
-  };
   const onKey = (e: KeyboardEvent) => {
     // A held Enter must not fall through to Undo once focus has moved there.
     if (e.key === 'Enter' && e.repeat) {
@@ -111,7 +133,7 @@ export function ReplyBar() {
 
   if (s.phase === 'posted') {
     return (
-      <div className="oa2-rb" data-phase="posted" onKeyDown={onKey} onFocus={onFocusIn} onBlur={onBlurOut}>
+      <div className="oa2-rb" data-phase="posted" onKeyDown={onKey} onFocus={onFocusIn}>
         <div className="oa2-rb-done" tabIndex={-1} ref={doneBox}>
           <IconCheck size={22} aria-hidden="true" />
           <span role="status">Posted as {slotName}</span>
@@ -123,7 +145,7 @@ export function ReplyBar() {
   const elapsed = Math.min(UNDO_MS, Math.max(0, now - s.sentAt));
   const secs = Math.max(1, Math.ceil((UNDO_MS - elapsed) / 1000));
   return (
-    <div className="oa2-rb" data-phase={s.phase} onKeyDown={onKey} onFocus={onFocusIn} onBlur={onBlurOut}>
+    <div className="oa2-rb" data-phase={s.phase} onKeyDown={onKey} onFocus={onFocusIn}>
       <div className="oa2-rb-top">
         <span className="oa2-rb-to">
           Replying to <b>{target.name}</b>
