@@ -51,9 +51,10 @@ export function ReplyBar() {
       if (!ownsFocus.current || id === null || useYtPost.getState().target !== null) return;
       ownsFocus.current = false;
       lastTarget.current = null;
-      Array.from(document.querySelectorAll<HTMLElement>('[data-reply-id]'))
-        .find((b) => b.dataset.replyId === id)
-        ?.focus();
+      const row = Array.from(document.querySelectorAll<HTMLElement>('[data-reply-id]')).find((b) => b.dataset.replyId === id);
+      const el = row ?? document.querySelector<HTMLElement>('.oa2-cms');
+      if (el && !row) el.tabIndex = -1;
+      el?.focus();
     },
     [],
   );

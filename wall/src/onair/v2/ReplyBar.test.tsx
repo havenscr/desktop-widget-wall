@@ -343,6 +343,25 @@ it('focus lands on Reply when a parent unmounts the bar on close', async () => {
   expect(document.activeElement).toBe(document.querySelector('[data-reply-id="m1"]'));
 });
 
+it('focus falls back to the comments list when the row is gone as the bar unmounts', async () => {
+  function Card() {
+    const open = useYtPost((x) => x.target !== null);
+    return <div className="oa2-cms">{open ? <ReplyBar /> : null}</div>;
+  }
+  render(<Card />);
+  act(() => useYtPost.getState().open({ id: 'm1', name: 'Rowan' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Reply to Rowan'), { target: { value: '@Rowan hi' } });
+    fireEvent.click(screen.getByText('Send'));
+  });
+  answer = 'posted';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  await act(() => vi.advanceTimersByTimeAsync(3100));
+  expect(document.activeElement).toBe(document.querySelector('.oa2-cms'));
+});
+
 it('account chips are a roving radio group: one tab stop, arrows move and select, skipping signed-out', async () => {
   await openBar();
   const chip = (n: string) => document.querySelector(`[data-chip="${n}"]`) as HTMLElement;
