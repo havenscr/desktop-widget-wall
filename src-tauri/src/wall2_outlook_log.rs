@@ -41,17 +41,32 @@ pub struct ClickLog {
     pub matches: Vec<Match>,
     /// The element that was activated, when one was.
     pub selected: Option<Match>,
-    /// Fixed word: `invoke`, `select`, `default-action` or `none`.
+    /// Fixed word: `invoke`, `toggle`, `select`, `default-action` or `none`.
     pub pattern: &'static str,
+    /// Fixed word: `title` when the window title showed Calendar after the press or the click, else `none`.
+    pub verify: &'static str,
+    /// A real mouse click was sent.
+    pub click: bool,
+    /// Fixed word: why no click was sent (`title-ok`, `no-rect`, `not-foreground` and so on), `none` when one was.
+    pub click_skip: &'static str,
+    /// The title showed Calendar right after the pattern press.
+    pub title_cal: bool,
+    /// The title showed Calendar after the click; the same as `title_cal` when no click was sent.
+    pub title_cal_click: bool,
     /// Fixed word: `done`, `send-key`, `raise-only` or `busy`.
     pub route: &'static str,
 }
 
 /// One clean line, for example
-/// `t=1700000000 raise_ms=40 uia_ms=912 attempts=2 timed_out=0 iconic=0 matches=1 m0=50000,0,48,48,12 sel=50000,0,48,48,12 pattern=invoke route=done\n`.
+/// `t=1700000000 raise_ms=40 uia_ms=912 attempts=2 timed_out=0 iconic=0 matches=1 m0=50000,0,48,48,12 sel=50000,0,48,48,12 pattern=invoke verify=title click=0 click_skip=title-ok title_cal=1 title_cal_click=1 route=done\n`.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub fn format_click(time_secs: u64, c: &ClickLog) -> String {
     let word = |s: &'static str| -> String { s.chars().filter(|ch| ch.is_ascii_lowercase() || *ch == '-').collect() };
+    // The newer fields read `none` when nothing set them.
+    let word_or_none = |s: &'static str| -> String {
+        let w = word(s);
+        if w.is_empty() { "none".to_string() } else { w }
+    };
     let mut line = format!(
         "t={} raise_ms={} uia_ms={} attempts={} timed_out={} iconic={} matches={}",
         time_secs,
@@ -68,7 +83,16 @@ pub fn format_click(time_secs: u64, c: &ClickLog) -> String {
     if let Some(m) = c.selected {
         line.push_str(&format!(" sel={},{},{},{},{}", m.type_id, m.offscreen as u8, m.width, m.height, m.left));
     }
-    line.push_str(&format!(" pattern={} route={}\n", word(c.pattern), word(c.route)));
+    line.push_str(&format!(
+        " pattern={} verify={} click={} click_skip={} title_cal={} title_cal_click={} route={}\n",
+        word(c.pattern),
+        word_or_none(c.verify),
+        c.click as u8,
+        word_or_none(c.click_skip),
+        c.title_cal as u8,
+        c.title_cal_click as u8,
+        word(c.route)
+    ));
     line
 }
 
@@ -120,24 +144,35 @@ mod tests {
             matches: vec![Match { type_id: 50000, offscreen: false, width: 48, height: 48, left: 12 }],
             selected: Some(Match { type_id: 50000, offscreen: false, width: 48, height: 48, left: 12 }),
             pattern: "invoke",
+            verify: "title",
+            click: false,
+            click_skip: "title-ok",
+            title_cal: true,
+            title_cal_click: true,
             route: "done",
         };
         assert_eq!(
             format_click(1_700_000_000, &c),
-            "t=1700000000 raise_ms=40 uia_ms=912 attempts=2 timed_out=0 iconic=1 matches=1 m0=50000,0,48,48,12 sel=50000,0,48,48,12 pattern=invoke route=done\n"
+            "t=1700000000 raise_ms=40 uia_ms=912 attempts=2 timed_out=0 iconic=1 matches=1 m0=50000,0,48,48,12 sel=50000,0,48,48,12 pattern=invoke verify=title click=0 click_skip=title-ok title_cal=1 title_cal_click=1 route=done\n"
         );
+        let clicked = ClickLog { pattern: "default-action", verify: "none", click: true, click_skip: "none", title_cal: false, title_cal_click: true, route: "done", ..Default::default() };
+        assert!(format_click(1, &clicked).contains(" pattern=default-action verify=none click=1 click_skip=none title_cal=0 title_cal_click=1 route=done"));
+        // Unset new fields read as none, never as an empty value.
+        let bare = format_click(1, &ClickLog::default());
+        assert!(bare.contains("verify=none click=0 click_skip=none title_cal=0"), "{bare}");
     }
 
     #[test]
     fn a_line_holds_only_fixed_words_and_numbers_and_is_capped() {
         let m = Match { type_id: 50019, offscreen: true, width: 0, height: -1, left: i32::MIN };
-        let c = ClickLog { timed_out: true, matches: vec![m; 20], pattern: "none", route: "raise-only", ..Default::default() };
+        let c = ClickLog { timed_out: true, matches: vec![m; 20], pattern: "none", verify: "none", click_skip: "not-foreground", route: "raise-only", ..Default::default() };
         let l = format_click(1, &c);
         assert_eq!(l.matches('\n').count(), 1);
         assert!(l.contains("matches=20"));
         assert!(l.contains("m5=") && !l.contains("m6="));
         // Every character is a lowercase letter, digit, space, or one of = , - _
         assert!(l.trim_end().chars().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || " =,-_".contains(ch)), "{l}");
+        assert!(l.contains("click_skip=not-foreground"));
         assert!(!l.contains("Calendar"), "not even the one allowed name is written");
     }
 
@@ -147,5 +182,9 @@ mod tests {
         let l = format_click(1, &c);
         assert!(l.contains("pattern=nbox"), "{l}");
         assert!(!l.contains("Budget") && !l.contains(':'));
+        let c = ClickLog { click_skip: "Inbox: Q3 Budget", verify: "Title 9", ..Default::default() };
+        let l = format_click(1, &c);
+        assert!(l.contains("verify=itle click=0 click_skip=nboxudget"), "{l}");
+        assert!(!l.contains("Budget") && !l.contains(':') && !l.contains('9'));
     }
 }

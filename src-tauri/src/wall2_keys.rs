@@ -848,6 +848,80 @@ pub(crate) fn pick_calendar_element(nodes: &[UiaNode], window_left: i32) -> Opti
         .map(|(i, _)| i)
 }
 
+/// A rectangle in screen pixels: left, top, right, bottom.
+pub(crate) type ScreenRect = (i32, i32, i32, i32);
+
+/// What to do after the Calendar item was pressed through a pattern.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) enum ClickPlan {
+    /// The window title already shows Calendar: nothing more is sent.
+    Verified,
+    /// Click the centre of the item, in screen pixels (still subject to the live checks).
+    At(i32, i32),
+    /// Do not click; the fixed word says why.
+    Skip(&'static str),
+}
+
+/// Decide whether a real click is wanted, from facts that need no live window lookup. Order:
+/// the title showing Calendar ends it (never a click on a switch that worked); then the
+/// deadline; then the item's rectangle must be non-empty and the window's rectangle known; then
+/// the centre must lie inside the window and the item's left edge in the navigation rail (the
+/// same guard as the picker: within `RAIL_MAX_OFFSET` px of the window's left edge).
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn click_plan(title_calendar: bool, live: bool, item: Option<ScreenRect>, window: Option<ScreenRect>) -> ClickPlan {
+    if title_calendar {
+        return ClickPlan::Verified;
+    }
+    if !live {
+        return ClickPlan::Skip("late");
+    }
+    let Some((l, t, r, b)) = item.filter(|&(l, t, r, b)| r > l && b > t) else {
+        return ClickPlan::Skip("no-rect");
+    };
+    let Some((wl, wt, wr, wb)) = window.filter(|&(l, t, r, b)| r > l && b > t) else {
+        return ClickPlan::Skip("no-window");
+    };
+    let (x, y) = (l + (r - l) / 2, t + (b - t) / 2);
+    if x < wl || x >= wr || y < wt || y >= wb {
+        return ClickPlan::Skip("outside-window");
+    }
+    if l < wl.saturating_sub(8) || l > wl.saturating_add(RAIL_MAX_OFFSET) {
+        return ClickPlan::Skip("outside-rail");
+    }
+    ClickPlan::At(x, y)
+}
+
+/// The live checks just before and just after the pointer moves: the Outlook window is in
+/// front, and the window under the point has the Outlook window as its root. A skip word, or
+/// None when the click may go ahead.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn click_ready(foreground: bool, root_is_outlook: bool) -> Option<&'static str> {
+    if !foreground {
+        Some("not-foreground")
+    } else if !root_is_outlook {
+        Some("other-window")
+    } else {
+        None
+    }
+}
+
+/// A screen point as SendInput wants it with MOUSEEVENTF_VIRTUALDESK: 0 to 65535 across the
+/// virtual screen (origin `vx`,`vy`, size `vw`,`vh`), rounded to nearest. None when the virtual
+/// screen is smaller than two pixels in either direction.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn virtual_desk_coords(x: i32, y: i32, vx: i32, vy: i32, vw: i32, vh: i32) -> Option<(i32, i32)> {
+    if vw < 2 || vh < 2 {
+        return None;
+    }
+    let norm = |v: i32, origin: i32, size: i32| -> i32 {
+        let d = (size - 1) as i64;
+        let n = ((v - origin) as i64).clamp(0, d) * 65535;
+        ((n + d / 2) / d) as i32
+    };
+    Some((norm(x, vx, vw), norm(y, vy, vh)))
+}
+
 /// Activation gate shared by the click and its UI Automation thread.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) const GATE_IDLE: u8 = 0;
@@ -1298,19 +1372,19 @@ pub(crate) mod win {
     use std::sync::{Arc, Mutex, Once};
     use std::time::{Duration, Instant};
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
-    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Foundation::{HWND, POINT, RECT};
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
     use windows::core::VARIANT;
     use windows::Win32::UI::Accessibility::{
-        CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern, IUIAutomationSelectionItemPattern, PropertyConditionFlags_IgnoreCase, TreeScope_Descendants,
-        UIA_InvokePatternId, UIA_LegacyIAccessiblePatternId, UIA_NamePropertyId, UIA_SelectionItemPatternId,
+        CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern, IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, PropertyConditionFlags_IgnoreCase, TreeScope_Descendants,
+        UIA_InvokePatternId, UIA_LegacyIAccessiblePatternId, UIA_NamePropertyId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         RegisterHotKey, UnregisterHotKey, MOD_CONTROL, MOD_NOREPEAT,
-        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY,
+        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, MOUSE_EVENT_FLAGS, KEYBDINPUT, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindow, IsHungAppWindow, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SetForegroundWindow, ShowWindowAsync, GW_OWNER, SW_RESTORE,
+        GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindow, GetWindowRect, IsHungAppWindow, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SetCursorPos, SetForegroundWindow, ShowWindowAsync, WindowFromPoint, GA_ROOT, GW_OWNER, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_RESTORE,
     };
 
     /// Held while a send runs, so clicks never overlap.
@@ -1645,7 +1719,7 @@ pub(crate) mod win {
                 }
                 // `run_switch`: raise, search, probe, confirm in front. Raising comes first because a
                 // minimised or covered Chromium window reports its items offscreen.
-                let click = RefCell::new(ClickLog { pattern: "none", ..Default::default() });
+                let click = RefCell::new(ClickLog { pattern: "none", verify: "none", click_skip: "none", ..Default::default() });
                 click.borrow_mut().iconic = unsafe { IsIconic(sys::hwnd(rem.hwnd)).as_bool() };
                 let res = run_switch(
                     || {
@@ -1664,6 +1738,11 @@ pub(crate) mod win {
                         c.matches = found.matches;
                         c.selected = found.selected;
                         c.pattern = found.pattern;
+                        c.verify = found.verify;
+                        c.click = found.clicked;
+                        c.click_skip = found.click_skip;
+                        c.title_cal = found.title_cal;
+                        c.title_cal_click = found.title_cal_click;
                         end
                     },
                     || probe_calendar_hotkey(),
@@ -1716,14 +1795,29 @@ pub(crate) mod win {
     const UIA_CAP: Duration = Duration::from_millis(4000);
     /// Pause between two searches while the accessibility tree is still being built.
     const UIA_RETRY: Duration = Duration::from_millis(300);
+    /// Extra time after the press for the two title checks and the click (each check polls up to `POLL`, 400 ms).
+    const VERIFY_CAP: Duration = Duration::from_millis(1000);
+    const TITLE_STEP: Duration = Duration::from_millis(40);
 
     /// What the UI Automation thread found, shared so a timed-out search still reports it.
-    #[derive(Default)]
+    #[derive(Clone)]
     struct Found {
         attempts: u32,
         matches: Vec<Match>,
         selected: Option<Match>,
         pattern: &'static str,
+        /// `title` once the window title showed Calendar (after the press or the click), else `none`.
+        verify: &'static str,
+        clicked: bool,
+        click_skip: &'static str,
+        title_cal: bool,
+        title_cal_click: bool,
+    }
+
+    impl Default for Found {
+        fn default() -> Self {
+            Found { attempts: 0, matches: Vec::new(), selected: None, pattern: "none", verify: "none", clicked: false, click_skip: "none", title_cal: false, title_cal_click: false }
+        }
     }
 
     /// Set while a search thread is alive, so a second click does not start a second search.
@@ -1747,10 +1841,10 @@ pub(crate) mod win {
     /// search saw; `Busy` when an earlier search thread is still alive.
     fn invoke_calendar_button(hwnd: isize) -> (SearchEnd, bool, Found) {
         if UIA_BUSY.swap(true, Ordering::SeqCst) {
-            return (SearchEnd::Busy, false, Found { pattern: "none", ..Default::default() });
+            return (SearchEnd::Busy, false, Found::default());
         }
         let gate = Arc::new(AtomicU8::new(GATE_IDLE));
-        let shared = Arc::new(Mutex::new(Found { pattern: "none", ..Default::default() }));
+        let shared = Arc::new(Mutex::new(Found::default()));
         let (tx, rx) = std::sync::mpsc::channel();
         let flag = gate.clone();
         let seen = shared.clone();
@@ -1760,15 +1854,15 @@ pub(crate) mod win {
             let _ = tx.send(uia_invoke(hwnd, &flag, started + UIA_CAP, &seen));
         });
         let snapshot = |s: &Mutex<Found>| match s.lock() {
-            Ok(g) => Found { attempts: g.attempts, matches: g.matches.clone(), selected: g.selected, pattern: g.pattern },
-            Err(_) => Found { pattern: "none", ..Default::default() },
+            Ok(g) => g.clone(),
+            Err(_) => Found::default(),
         };
         if spawned.is_err() {
             UIA_BUSY.store(false, Ordering::SeqCst);
             return (SearchEnd::Missed, false, snapshot(&shared));
         }
         let end = |ok: bool| if ok { SearchEnd::Invoked } else { SearchEnd::Missed };
-        match rx.recv_timeout(UIA_CAP) {
+        match rx.recv_timeout(UIA_CAP + VERIFY_CAP) {
             Ok(done) => (end(done), false, snapshot(&shared)),
             Err(_) => {
                 let pressing = abandon_search(&gate);
@@ -1781,6 +1875,103 @@ pub(crate) mod win {
                 (end(pressed), true, found)
             }
         }
+    }
+
+    /// Poll the Outlook window title for Calendar for up to `POLL` (400 ms); true at the first yes.
+    fn title_shows_calendar(hwnd: isize) -> bool {
+        let end = Instant::now() + POLL;
+        loop {
+            if sys::title_matches(hwnd, "Calendar") {
+                return true;
+            }
+            if Instant::now() >= end {
+                return false;
+            }
+            std::thread::sleep(TITLE_STEP);
+        }
+    }
+
+    /// After a pattern press: look for Calendar in the title; when it is not there, and only
+    /// then, make one guarded real click on the item (`guarded_click`) and look again. What
+    /// happened is written to `shared` as fixed words and numbers.
+    unsafe fn verify_and_click(el: &IUIAutomationElement, hwnd: isize, deadline: Instant, shared: &Mutex<Found>) {
+        let record = |f: &dyn Fn(&mut Found)| {
+            if let Ok(mut g) = shared.lock() {
+                f(&mut g);
+            }
+        };
+        let after_press = title_shows_calendar(hwnd);
+        record(&|g| {
+            g.title_cal = after_press;
+            g.title_cal_click = after_press;
+            if after_press {
+                g.verify = "title";
+            }
+        });
+        // The click may start until one title poll past the press deadline.
+        let live = Instant::now() <= deadline + POLL;
+        let item = el.CurrentBoundingRectangle().ok().map(|r| (r.left, r.top, r.right, r.bottom));
+        let mut win = RECT::default();
+        let window = GetWindowRect(HWND(hwnd as *mut c_void), &mut win).ok().map(|_| (win.left, win.top, win.right, win.bottom));
+        match click_plan(after_press, live, item, window) {
+            ClickPlan::Verified => record(&|g| g.click_skip = "title-ok"),
+            ClickPlan::Skip(why) => record(&|g| g.click_skip = why),
+            ClickPlan::At(x, y) => match guarded_click(hwnd, x, y) {
+                Err(why) => record(&|g| g.click_skip = why),
+                Ok(()) => {
+                    let after_click = title_shows_calendar(hwnd);
+                    record(&|g| {
+                        g.clicked = true;
+                        g.title_cal_click = after_click;
+                        if after_click {
+                            g.verify = "title";
+                        }
+                    });
+                }
+            },
+        }
+    }
+
+    /// The one place a mouse click is sent. Screen coordinates are physical pixels: UI Automation
+    /// rectangles, `GetWindowRect`, `SetCursorPos` and the normalised `SendInput` point all agree
+    /// because the process is per-monitor DPI aware (tao sets PER_MONITOR_AWARE_V2 when the event
+    /// loop starts). Nothing is sent unless, in this order: the virtual screen is known, the
+    /// Outlook window is in front, and the window under the point has the Outlook window as its
+    /// root (`click_ready`). The point is moved to, then both checks run again before the button
+    /// goes down. The pointer is put back with `SetCursorPos` however the click ends. Returns a
+    /// fixed skip word when nothing was clicked.
+    unsafe fn guarded_click(hwnd: isize, x: i32, y: i32) -> Result<(), &'static str> {
+        let outlook = HWND(hwnd as *mut c_void);
+        let (vx, vy) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
+        let (vw, vh) = (GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
+        let Some((ax, ay)) = virtual_desk_coords(x, y, vx, vy, vw, vh) else {
+            return Err("no-screen");
+        };
+        let ready = || click_ready(foreground_is(hwnd), GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) == outlook);
+        if let Some(why) = ready() {
+            return Err(why);
+        }
+        let mut saved = POINT::default();
+        if GetCursorPos(&mut saved).is_err() {
+            return Err("no-cursor");
+        }
+        let flags = MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+        let mouse = |extra: MOUSE_EVENT_FLAGS| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: ax, dy: ay, mouseData: 0, dwFlags: flags | extra, time: 0, dwExtraInfo: 0 } } };
+        let size = std::mem::size_of::<INPUT>() as i32;
+        let send = |inputs: &[INPUT]| SendInput(inputs, size) as usize == inputs.len();
+        let result = if !send(&[mouse(MOUSEEVENTF_MOVE)]) {
+            Err("send-failed")
+        } else {
+            // Let the page see the pointer arrive, then check again that nothing took the front.
+            std::thread::sleep(Duration::from_millis(40));
+            match ready() {
+                Some(why) => Err(why),
+                None if send(&[mouse(MOUSEEVENTF_LEFTDOWN), mouse(MOUSEEVENTF_LEFTUP)]) => Ok(()),
+                None => Err("send-failed"),
+            }
+        };
+        let _ = SetCursorPos(saved.x, saved.y);
+        result
     }
 
     /// The UI Automation attempt itself, on its own thread: COM is initialised here and released
@@ -1809,7 +2000,7 @@ pub(crate) mod win {
         (node, Match { type_id, offscreen: !visible, width, height, left })
     }
 
-    /// Act on the element: Invoke when it has it, else SelectionItem.Select, else the legacy
+    /// Act on the element: Invoke when it has it, else Toggle, else SelectionItem.Select, else the legacy
     /// default action. The gate is claimed first and again checked against the deadline: a
     /// caller that gave up, or a search past its time, presses nothing. Returns the fixed word
     /// of the one that worked, `none` when none did or nothing was claimed. A press that is
@@ -1824,6 +2015,11 @@ pub(crate) mod win {
         if let Ok(p) = el.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId) {
             if live() && p.Invoke().is_ok() {
                 return "invoke";
+            }
+        }
+        if let Ok(p) = el.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) {
+            if live() && p.Toggle().is_ok() {
+                return "toggle";
             }
         }
         if let Ok(p) = el.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) {
@@ -1887,6 +2083,7 @@ pub(crate) mod win {
                                 g.pattern = word;
                                 g.selected = seen.get(i).copied();
                             }
+                            verify_and_click(&elems[i], hwnd, deadline, shared);
                             return true;
                         }
                     }
@@ -3143,6 +3340,98 @@ mod tests {
     fn the_open_event_set_is_new_outlook_only() {
         let set = new_outlook_set();
         assert!(set.accepts(r"C:\x\olk.exe") && !set.accepts(r"C:\x\outlook.exe") && !set.is_general());
+    }
+
+    // Section: the real-click fallback
+
+    #[test]
+    fn a_title_showing_calendar_never_gets_a_click() {
+        let item = Some((10, 100, 60, 150));
+        let window = Some((0, 0, 1200, 800));
+        assert_eq!(click_plan(true, true, item, window), ClickPlan::Verified);
+        // Not even a bad rectangle or a late deadline changes that.
+        assert_eq!(click_plan(true, false, None, None), ClickPlan::Verified);
+    }
+
+    #[test]
+    fn a_click_is_planned_only_for_a_live_item_inside_the_rail() {
+        let window = Some((100, 50, 1300, 850));
+        // Centre of 110..160 x 200..250.
+        assert_eq!(click_plan(false, true, Some((110, 200, 160, 250)), window), ClickPlan::At(135, 225));
+        assert_eq!(click_plan(false, false, Some((110, 200, 160, 250)), window), ClickPlan::Skip("late"));
+        assert_eq!(click_plan(false, true, None, window), ClickPlan::Skip("no-rect"));
+        assert_eq!(click_plan(false, true, Some((110, 200, 110, 250)), window), ClickPlan::Skip("no-rect"));
+        assert_eq!(click_plan(false, true, Some((110, 200, 160, 250)), None), ClickPlan::Skip("no-window"));
+        // Centre outside the window (item on another screen).
+        assert_eq!(click_plan(false, true, Some((1400, 200, 1450, 250)), window), ClickPlan::Skip("outside-window"));
+        assert_eq!(click_plan(false, true, Some((10, 200, 60, 250)), window), ClickPlan::Skip("outside-window"));
+        // Inside the window but past the rail: 120 px is the edge.
+        assert_eq!(click_plan(false, true, Some((220, 200, 270, 250)), window), ClickPlan::At(245, 225));
+        assert_eq!(click_plan(false, true, Some((221, 200, 271, 250)), window), ClickPlan::Skip("outside-rail"));
+        assert_eq!(click_plan(false, true, Some((500, 200, 550, 250)), window), ClickPlan::Skip("outside-rail"));
+    }
+
+    #[test]
+    fn the_live_checks_name_what_failed() {
+        assert_eq!(click_ready(true, true), None);
+        assert_eq!(click_ready(false, true), Some("not-foreground"));
+        assert_eq!(click_ready(true, false), Some("other-window"));
+        assert_eq!(click_ready(false, false), Some("not-foreground"));
+    }
+
+    #[test]
+    fn the_pointer_is_normalised_over_the_virtual_screen() {
+        // One 1920x1080 screen at the origin.
+        assert_eq!(virtual_desk_coords(0, 0, 0, 0, 1920, 1080), Some((0, 0)));
+        assert_eq!(virtual_desk_coords(1919, 1079, 0, 0, 1920, 1080), Some((65535, 65535)));
+        // A second screen to the left makes the origin negative.
+        assert_eq!(virtual_desk_coords(-1920, 0, -1920, 0, 3840, 1080), Some((0, 0)));
+        assert_eq!(virtual_desk_coords(0, 0, -1920, 0, 3840, 1080), Some((32776, 0)));
+        // Outside is clamped; a degenerate screen gives nothing.
+        assert_eq!(virtual_desk_coords(-5000, 5000, 0, 0, 1920, 1080), Some((0, 65535)));
+        assert_eq!(virtual_desk_coords(0, 0, 0, 0, 1, 1080), None);
+    }
+
+    #[test]
+    fn every_skip_word_survives_the_log_filter() {
+        // The log keeps only lowercase letters and hyphens.
+        for w in ["title-ok", "late", "no-rect", "no-window", "outside-window", "outside-rail", "not-foreground", "other-window", "no-screen", "no-cursor", "send-failed", "none"] {
+            assert!(w.chars().all(|c| c.is_ascii_lowercase() || c == '-'), "{w}");
+        }
+    }
+
+    #[test]
+    fn a_mouse_click_is_sent_in_one_function_only_after_the_foreground_and_root_checks() {
+        let src = include_str!("wall2_keys.rs").replace("\r\n", "\n");
+        let live = &src[..src.find("#[cfg(test)]\nmod tests").expect("tests module")];
+        // Mouse input is built nowhere else.
+        let at = live.find("unsafe fn guarded_click(").expect("click function");
+        let body = &live[at..at + live[at..].find("\n    }\n").expect("end")];
+        for token in ["INPUT_MOUSE", "MOUSEEVENTF_LEFTDOWN", "MOUSEEVENTF_LEFTUP"] {
+            assert_eq!(live.matches(token).count(), live[..at].matches(token).count() + body.matches(token).count(), "{token} outside the guarded click");
+            assert!(body.contains(token), "{token}");
+        }
+        // The call to the guarded click is the only one.
+        assert_eq!(live.matches("guarded_click(").count(), 2, "its definition and one caller");
+        // One send helper in the click; the other SendInput call belongs to key delivery.
+        assert_eq!(body.matches("SendInput(").count(), 1);
+        assert_eq!(live.matches("SendInput(").count(), 2);
+        // Order inside the click: foreground check, then root-window check, then the send.
+        let fg = body.find("foreground_is(").expect("foreground check");
+        let root = body.find("GA_ROOT").expect("root-window check");
+        let ready = body.find("click_ready(").expect("decision");
+        let send = body.find("SendInput(").expect("send");
+        assert!(ready < fg && fg < root, "the decision is fed by the foreground check, then the root-window check");
+        assert!(root < send, "both checks come before the send");
+        assert!(ready < send, "decision before any send");
+        // The first use of `ready()` comes before the cursor is saved or moved.
+        assert!(body.find("ready()").unwrap() < body.find("GetCursorPos").unwrap());
+        // The click is reached only through the decision, which never clicks on a Calendar title.
+        let caller = live.find("click_plan(after_press").expect("plan call");
+        let call = live.find("guarded_click(hwnd, x, y)").expect("call");
+        assert!(caller < call);
+        // The pointer is restored.
+        assert!(body.contains("SetCursorPos(saved.x, saved.y)"));
     }
 
     // Section: check keys
