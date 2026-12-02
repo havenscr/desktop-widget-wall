@@ -5,7 +5,7 @@
 //! a writer thread so no caller waits on the disk. A line holds only fixed words and numbers:
 //! phase timings in milliseconds, the attempt count, whether the search timed out, whether the
 //! window was minimised, and for each element named exactly "Calendar" (any type) its control
-//! type id, offscreen flag, width, height and left edge, then the pattern and the route. No
+//! type id, offscreen flag, width, height and left edge, then the one that was pressed, the pattern and the route. No
 //! window title, mail subject, event subject or any name other than the word Calendar can reach
 //! it: the only strings are the fixed words below.
 
@@ -39,14 +39,16 @@ pub struct ClickLog {
     pub timed_out: bool,
     pub iconic: bool,
     pub matches: Vec<Match>,
+    /// The element that was activated, when one was.
+    pub selected: Option<Match>,
     /// Fixed word: `invoke`, `select`, `default-action` or `none`.
     pub pattern: &'static str,
-    /// Fixed word: `done`, `send-key` or `raise-only`.
+    /// Fixed word: `done`, `send-key`, `raise-only` or `busy`.
     pub route: &'static str,
 }
 
 /// One clean line, for example
-/// `t=1700000000 raise_ms=40 uia_ms=912 attempts=2 timed_out=0 iconic=0 matches=1 m0=50000,0,48,48,12 pattern=invoke route=done\n`.
+/// `t=1700000000 raise_ms=40 uia_ms=912 attempts=2 timed_out=0 iconic=0 matches=1 m0=50000,0,48,48,12 sel=50000,0,48,48,12 pattern=invoke route=done\n`.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub fn format_click(time_secs: u64, c: &ClickLog) -> String {
     let word = |s: &'static str| -> String { s.chars().filter(|ch| ch.is_ascii_lowercase() || *ch == '-').collect() };
@@ -62,6 +64,9 @@ pub fn format_click(time_secs: u64, c: &ClickLog) -> String {
     );
     for (i, m) in c.matches.iter().take(MAX_MATCHES).enumerate() {
         line.push_str(&format!(" m{}={},{},{},{},{}", i, m.type_id, m.offscreen as u8, m.width, m.height, m.left));
+    }
+    if let Some(m) = c.selected {
+        line.push_str(&format!(" sel={},{},{},{},{}", m.type_id, m.offscreen as u8, m.width, m.height, m.left));
     }
     line.push_str(&format!(" pattern={} route={}\n", word(c.pattern), word(c.route)));
     line
@@ -113,12 +118,13 @@ mod tests {
             timed_out: false,
             iconic: true,
             matches: vec![Match { type_id: 50000, offscreen: false, width: 48, height: 48, left: 12 }],
+            selected: Some(Match { type_id: 50000, offscreen: false, width: 48, height: 48, left: 12 }),
             pattern: "invoke",
             route: "done",
         };
         assert_eq!(
             format_click(1_700_000_000, &c),
-            "t=1700000000 raise_ms=40 uia_ms=912 attempts=2 timed_out=0 iconic=1 matches=1 m0=50000,0,48,48,12 pattern=invoke route=done\n"
+            "t=1700000000 raise_ms=40 uia_ms=912 attempts=2 timed_out=0 iconic=1 matches=1 m0=50000,0,48,48,12 sel=50000,0,48,48,12 pattern=invoke route=done\n"
         );
     }
 

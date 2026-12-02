@@ -820,35 +820,107 @@ pub(crate) fn control_from_id(id: i32) -> UiaControl {
     }
 }
 
-/// The Calendar item: a visible element of an accepted type with a non-empty rectangle whose
-/// name, trimmed and ignoring case, is "Calendar"; the leftmost when several match (the
-/// navigation rail sits left of any in-page control), the first listed on a tie. Returns an
-/// index into `nodes`.
+/// How far right of the Outlook window's left edge the navigation rail's items may sit.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
-pub(crate) fn pick_calendar_element(nodes: &[UiaNode]) -> Option<usize> {
+pub(crate) const RAIL_MAX_OFFSET: i32 = 120;
+
+/// The Calendar item: a visible element of an accepted type with a non-empty rectangle whose
+/// name, trimmed and ignoring case, is "Calendar", and that sits in the navigation rail: its left
+/// edge is within `RAIL_MAX_OFFSET` px of `window_left` (a Calendar control inside a page is
+/// never accepted, so nothing else is pressed). A Button or TabItem is preferred over the other
+/// types; then the leftmost; the first listed on a tie. Returns an index into `nodes`, or None
+/// when no element passes (the caller then activates nothing).
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn pick_calendar_element(nodes: &[UiaNode], window_left: i32) -> Option<usize> {
     nodes
         .iter()
         .enumerate()
         .filter(|(_, n)| {
-            n.control_type != UiaControl::Other && n.name.trim().eq_ignore_ascii_case("Calendar") && n.visible && n.width > 0 && n.height > 0
+            n.control_type != UiaControl::Other
+                && n.name.trim().eq_ignore_ascii_case("Calendar")
+                && n.visible
+                && n.width > 0
+                && n.height > 0
+                && n.left >= window_left.saturating_sub(8)
+                && n.left <= window_left.saturating_add(RAIL_MAX_OFFSET)
         })
-        .min_by_key(|(_, n)| n.left)
+        .min_by_key(|(_, n)| (!matches!(n.control_type, UiaControl::Button | UiaControl::TabItem), n.left))
         .map(|(i, _)| i)
 }
 
-/// The steps of a Calendar switch, in the order they must run: the window is brought forward
-/// (restored when minimised) first, because a minimised or covered Chromium window reports
-/// offscreen items and empty rectangles, and only then is the tree searched.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Activation gate shared by the click and its UI Automation thread.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
-pub(crate) enum SwitchStep {
-    Raise,
-    Search,
-    Probe,
+pub(crate) const GATE_IDLE: u8 = 0;
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) const GATE_ACTIVE: u8 = 1;
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) const GATE_ABANDONED: u8 = 2;
+
+/// The search thread claims the right to press an element. False once the caller gave up.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn claim_activation(gate: &std::sync::atomic::AtomicU8) -> bool {
+    use std::sync::atomic::Ordering::SeqCst;
+    gate.compare_exchange(GATE_IDLE, GATE_ACTIVE, SeqCst, SeqCst).is_ok()
 }
 
+/// The search thread's press did not work: the claim is handed back so the search may go on.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
-pub(crate) const SWITCH_ORDER: [SwitchStep; 3] = [SwitchStep::Raise, SwitchStep::Search, SwitchStep::Probe];
+pub(crate) fn release_activation(gate: &std::sync::atomic::AtomicU8) {
+    use std::sync::atomic::Ordering::SeqCst;
+    let _ = gate.compare_exchange(GATE_ACTIVE, GATE_IDLE, SeqCst, SeqCst);
+}
+
+/// The caller gives up on the search. Returns true when a press was already claimed (so it
+/// counts as pressed); false when the gate is now closed and the thread can press nothing more.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn abandon_search(gate: &std::sync::atomic::AtomicU8) -> bool {
+    use std::sync::atomic::Ordering::SeqCst;
+    match gate.compare_exchange(GATE_IDLE, GATE_ABANDONED, SeqCst, SeqCst) {
+        Ok(_) => false,
+        Err(cur) => cur == GATE_ACTIVE,
+    }
+}
+
+/// How a UI Automation search ended.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) enum SearchEnd {
+    /// An element was pressed (or a press had started when the caller gave up).
+    Invoked,
+    /// Nothing was pressed.
+    Missed,
+    /// A previous search is still running: this click only raises.
+    Busy,
+}
+
+/// What a Calendar switch did, step by step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) struct SwitchResult {
+    pub end: SearchEnd,
+    pub probe: Option<Probe>,
+    /// The window is in front after every step above.
+    pub front: bool,
+}
+
+/// The steps of a Calendar switch, in order: raise the window (a minimised or covered Chromium
+/// window reports offscreen items), search and press, probe Ctrl+2 only when the search found
+/// nothing (never when it pressed something or was busy), then confirm the window is in front
+/// and raise it again if it is not (the press or the probe may have changed the foreground).
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn run_switch(
+    raise: impl FnOnce(),
+    search: impl FnOnce() -> SearchEnd,
+    probe: impl FnOnce() -> Probe,
+    in_front: impl FnOnce() -> bool,
+    raise_again: impl FnOnce() -> bool,
+) -> SwitchResult {
+    raise();
+    let end = search();
+    let probe = if end == SearchEnd::Missed { Some(probe()) } else { None };
+    let front = in_front() || raise_again();
+    SwitchResult { end, probe, front }
+}
 
 /// Result of trying to register Ctrl+2 as a hotkey.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1221,7 +1293,8 @@ pub(crate) mod win {
     use crate::wall2_outlook_log::{write_click, ClickLog, Match};
     use std::collections::HashMap;
     use std::ffi::c_void;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::cell::RefCell;
+    use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
     use std::sync::{Arc, Mutex, Once};
     use std::time::{Duration, Instant};
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
@@ -1229,8 +1302,8 @@ pub(crate) mod win {
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
     use windows::core::VARIANT;
     use windows::Win32::UI::Accessibility::{
-        CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern, IUIAutomationSelectionItemPattern, TreeScope_Descendants,
-        UIA_InvokePatternId, UIA_IsOffscreenPropertyId, UIA_LegacyIAccessiblePatternId, UIA_NamePropertyId, UIA_SelectionItemPatternId,
+        CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern, IUIAutomationSelectionItemPattern, PropertyConditionFlags_IgnoreCase, TreeScope_Descendants,
+        UIA_InvokePatternId, UIA_LegacyIAccessiblePatternId, UIA_NamePropertyId, UIA_SelectionItemPatternId,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         RegisterHotKey, UnregisterHotKey, MOD_CONTROL, MOD_NOREPEAT,
@@ -1548,7 +1621,7 @@ pub(crate) mod win {
     /// Show the Calendar in a window of `app` that is already open. A window titled Calendar is
     /// raised and no key is sent. Otherwise the topmost main window is checked like any key
     /// target, then it is brought forward (restored if minimised) and its Calendar item is pressed through UI
-    /// Automation (on its own thread, capped at 4 s with retries; one line per click goes to `wall2-outlook.log`). If that fails, Ctrl+2 is probed with RegisterHotKey: free means it is sent (once
+    /// Automation (on its own thread, capped at 4 s with retries; one line per click goes to `wall2-outlook.log`; while an earlier search thread is still alive the click only raises, route `busy`). If that fails, Ctrl+2 is probed with RegisterHotKey: free means it is sent (once
     /// the window is confirmed in front); held by another program (a screen annotation tool can
     /// take it) means no key is sent and the window is only raised. Once a window was found the
     /// result is true whatever happens (`calendar_handled`), so the caller never opens a second
@@ -1570,24 +1643,36 @@ pub(crate) mod win {
                 if !target_checked {
                     return calendar_handled(true, None, false);
                 }
-                // Steps run in `SWITCH_ORDER`: raise, search, probe. Raising comes first because a
+                // `run_switch`: raise, search, probe, confirm in front. Raising comes first because a
                 // minimised or covered Chromium window reports its items offscreen.
-                let mut click = ClickLog { pattern: "none", ..Default::default() };
-                click.iconic = unsafe { IsIconic(sys::hwnd(rem.hwnd)).as_bool() };
-                let step = Instant::now();
-                let raised = bring_forward(rem.hwnd);
-                click.raise_ms = step.elapsed().as_millis();
-                // First choice: press Outlook's own Calendar item (no key, so no global hotkey fires).
-                let step = Instant::now();
-                let (invoked, timed_out, found) = invoke_calendar_button(rem.hwnd);
-                click.uia_ms = step.elapsed().as_millis();
-                click.timed_out = timed_out;
-                click.attempts = found.attempts;
-                click.matches = found.matches;
-                click.pattern = found.pattern;
-                let probe = if invoked { None } else { Some(probe_calendar_hotkey()) };
-                let foreground_confirmed = raised || foreground_is(rem.hwnd) || bring_forward(rem.hwnd);
-                let route = calendar_route(invoked, probe);
+                let click = RefCell::new(ClickLog { pattern: "none", ..Default::default() });
+                click.borrow_mut().iconic = unsafe { IsIconic(sys::hwnd(rem.hwnd)).as_bool() };
+                let res = run_switch(
+                    || {
+                        let step = Instant::now();
+                        bring_forward(rem.hwnd);
+                        click.borrow_mut().raise_ms = step.elapsed().as_millis();
+                    },
+                    || {
+                        // First choice: press Outlook's own Calendar item (no key, so no global hotkey fires).
+                        let step = Instant::now();
+                        let (end, timed_out, found) = invoke_calendar_button(rem.hwnd);
+                        let mut c = click.borrow_mut();
+                        c.uia_ms = step.elapsed().as_millis();
+                        c.timed_out = timed_out;
+                        c.attempts = found.attempts;
+                        c.matches = found.matches;
+                        c.selected = found.selected;
+                        c.pattern = found.pattern;
+                        end
+                    },
+                    || probe_calendar_hotkey(),
+                    || foreground_is(rem.hwnd),
+                    || bring_forward(rem.hwnd),
+                );
+                let mut click = click.into_inner();
+                let foreground_confirmed = res.front;
+                let route = calendar_route(res.end == SearchEnd::Invoked, res.probe);
                 let raise_ok = match route {
                     Route::Done | Route::RaiseOnly => foreground_confirmed,
                     Route::SendKey => {
@@ -1595,10 +1680,11 @@ pub(crate) mod win {
                             && parse_chord(OUTLOOK_CALENDAR_CHORD).is_some_and(|steps| play(&steps, Some(rem.hwnd)).is_ok())
                     }
                 };
-                click.route = match route {
-                    Route::Done => "done",
-                    Route::SendKey => "send-key",
-                    Route::RaiseOnly => "raise-only",
+                click.route = match (res.end, route) {
+                    (SearchEnd::Busy, _) => "busy",
+                    (_, Route::Done) => "done",
+                    (_, Route::SendKey) => "send-key",
+                    (_, Route::RaiseOnly) => "raise-only",
                 };
                 write_click(&click);
                 calendar_handled(true, Some(route), raise_ok)
@@ -1636,36 +1722,63 @@ pub(crate) mod win {
     struct Found {
         attempts: u32,
         matches: Vec<Match>,
+        selected: Option<Match>,
         pattern: &'static str,
+    }
+
+    /// Set while a search thread is alive, so a second click does not start a second search.
+    static UIA_BUSY: AtomicBool = AtomicBool::new(false);
+
+    /// Clears `UIA_BUSY` when the search thread ends, however it ends.
+    struct BusyGuard;
+    impl Drop for BusyGuard {
+        fn drop(&mut self) {
+            UIA_BUSY.store(false, Ordering::SeqCst);
+        }
     }
 
     /// Press the Calendar item in an Outlook window through UI Automation. Every UI Automation
     /// call is a cross-process COM call with no timeout of its own, so the whole attempt runs on
-    /// its own thread and is waited on for 4 s. On timeout it is reported as not invoked and
-    /// marked abandoned: the thread invokes nothing once the flag is set, and ends on its own.
-    /// Returns whether it was invoked, whether it timed out, and what the search saw.
-    fn invoke_calendar_button(hwnd: isize) -> (bool, bool, Found) {
-        let abandoned = Arc::new(AtomicBool::new(false));
+    /// its own thread and is waited on for 4 s. On timeout the search is abandoned through the
+    /// activation gate: the thread claims the gate before any press, so after the timeout either
+    /// the gate was closed first and nothing is pressed, or a press had already started and it
+    /// counts as invoked (no Ctrl+2 follows). A press already under way cannot be recalled, and
+    /// the thread ends on its own. Returns how it ended, whether it timed out, and what the
+    /// search saw; `Busy` when an earlier search thread is still alive.
+    fn invoke_calendar_button(hwnd: isize) -> (SearchEnd, bool, Found) {
+        if UIA_BUSY.swap(true, Ordering::SeqCst) {
+            return (SearchEnd::Busy, false, Found { pattern: "none", ..Default::default() });
+        }
+        let gate = Arc::new(AtomicU8::new(GATE_IDLE));
         let shared = Arc::new(Mutex::new(Found { pattern: "none", ..Default::default() }));
         let (tx, rx) = std::sync::mpsc::channel();
-        let flag = abandoned.clone();
+        let flag = gate.clone();
         let seen = shared.clone();
         let started = Instant::now();
         let spawned = std::thread::Builder::new().name("outlook-uia".to_string()).spawn(move || {
+            let _busy = BusyGuard;
             let _ = tx.send(uia_invoke(hwnd, &flag, started + UIA_CAP, &seen));
         });
         let snapshot = |s: &Mutex<Found>| match s.lock() {
-            Ok(g) => Found { attempts: g.attempts, matches: g.matches.clone(), pattern: g.pattern },
+            Ok(g) => Found { attempts: g.attempts, matches: g.matches.clone(), selected: g.selected, pattern: g.pattern },
             Err(_) => Found { pattern: "none", ..Default::default() },
         };
         if spawned.is_err() {
-            return (false, false, snapshot(&shared));
+            UIA_BUSY.store(false, Ordering::SeqCst);
+            return (SearchEnd::Missed, false, snapshot(&shared));
         }
+        let end = |ok: bool| if ok { SearchEnd::Invoked } else { SearchEnd::Missed };
         match rx.recv_timeout(UIA_CAP) {
-            Ok(done) => (done, false, snapshot(&shared)),
+            Ok(done) => (end(done), false, snapshot(&shared)),
             Err(_) => {
-                abandoned.store(true, Ordering::SeqCst);
-                (false, true, snapshot(&shared))
+                let pressing = abandon_search(&gate);
+                let mut found = snapshot(&shared);
+                // Re-read after closing the gate: a press that finished meanwhile is recorded.
+                let pressed = pressing || found.pattern != "none";
+                if pressed && found.pattern == "none" {
+                    found.pattern = "pending";
+                }
+                (end(pressed), true, found)
             }
         }
     }
@@ -1673,10 +1786,10 @@ pub(crate) mod win {
     /// The UI Automation attempt itself, on its own thread: COM is initialised here and released
     /// after every COM object is dropped. The accessibility tree of a WebView2 app is built on
     /// the first query, so the search is retried until the deadline.
-    fn uia_invoke(hwnd: isize, abandoned: &AtomicBool, deadline: Instant, shared: &Mutex<Found>) -> bool {
+    fn uia_invoke(hwnd: isize, gate: &AtomicU8, deadline: Instant, shared: &Mutex<Found>) -> bool {
         // S_OK and S_FALSE both need a matching CoUninitialize; RPC_E_CHANGED_MODE and failures do not.
         let init = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        let result = uia_search(hwnd, abandoned, deadline, shared);
+        let result = uia_search(hwnd, gate, deadline, shared);
         if init.is_ok() {
             unsafe { CoUninitialize() };
         }
@@ -1697,37 +1810,37 @@ pub(crate) mod win {
     }
 
     /// Act on the element: Invoke when it has it, else SelectionItem.Select, else the legacy
-    /// default action. Returns the fixed word of the one that worked, `none` when none did or
-    /// the caller gave up (a caller that gave up must not get a late click).
-    unsafe fn activate(el: &IUIAutomationElement, abandoned: &AtomicBool) -> &'static str {
-        if abandoned.load(Ordering::SeqCst) {
+    /// default action. The gate is claimed first and again checked against the deadline: a
+    /// caller that gave up, or a search past its time, presses nothing. Returns the fixed word
+    /// of the one that worked, `none` when none did or nothing was claimed. A press that is
+    /// already running when the caller gives up cannot be recalled.
+    unsafe fn activate(el: &IUIAutomationElement, gate: &AtomicU8, deadline: Instant) -> &'static str {
+        if Instant::now() > deadline || !claim_activation(gate) {
             return "none";
         }
+        // The pattern lookups are cross-process calls that can be slow: look again right
+        // before each press.
+        let live = || gate.load(Ordering::SeqCst) == GATE_ACTIVE && Instant::now() <= deadline;
         if let Ok(p) = el.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId) {
-            if p.Invoke().is_ok() {
+            if live() && p.Invoke().is_ok() {
                 return "invoke";
             }
         }
-        if abandoned.load(Ordering::SeqCst) {
-            return "none";
-        }
         if let Ok(p) = el.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) {
-            if p.Select().is_ok() {
+            if live() && p.Select().is_ok() {
                 return "select";
             }
         }
-        if abandoned.load(Ordering::SeqCst) {
-            return "none";
-        }
         if let Ok(p) = el.GetCurrentPatternAs::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId) {
-            if p.DoDefaultAction().is_ok() {
+            if live() && p.DoDefaultAction().is_ok() {
                 return "default-action";
             }
         }
+        release_activation(gate);
         "none"
     }
 
-    fn uia_search(hwnd: isize, abandoned: &AtomicBool, deadline: Instant, shared: &Mutex<Found>) -> bool {
+    fn uia_search(hwnd: isize, gate: &AtomicU8, deadline: Instant, shared: &Mutex<Found>) -> bool {
         unsafe {
             let Ok(auto) = CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) else {
                 return false;
@@ -1738,38 +1851,20 @@ pub(crate) mod win {
             // Warm the tree: the first query makes Chromium build its accessibility tree, so it
             // is spent on two cheap calls on the window itself rather than on the search.
             let _ = root.CurrentName();
-            let _ = root.CurrentBoundingRectangle();
-            let Ok(is_calendar) = auto.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from("Calendar")) else {
-                return false;
-            };
-            let Ok(on_screen) = auto.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(false)) else {
-                return false;
-            };
-            let Ok(first_cond) = auto.CreateAndCondition(&is_calendar, &on_screen) else {
+            let window_left = root.CurrentBoundingRectangle().map(|r| r.left).unwrap_or(i32::MIN);
+            // Name match ignoring case; the picker trims and compares again locally.
+            let Ok(is_calendar) = auto.CreatePropertyConditionEx(UIA_NamePropertyId, &VARIANT::from("Calendar"), PropertyConditionFlags_IgnoreCase) else {
                 return false;
             };
             loop {
-                if abandoned.load(Ordering::SeqCst) {
+                if gate.load(Ordering::SeqCst) == GATE_ABANDONED {
                     return false;
                 }
                 if let Ok(mut g) = shared.lock() {
                     g.attempts += 1;
                 }
-                // Cheap first: stop at the first visible item named Calendar (the rail comes
-                // early in the tree); when it is of an accepted type, press it.
-                if let Ok(el) = root.FindFirst(TreeScope_Descendants, &first_cond) {
-                    let (node, _) = read_node(&el);
-                    if pick_calendar_element(std::slice::from_ref(&node)).is_some() {
-                        let word = activate(&el, abandoned);
-                        if word != "none" {
-                            if let Ok(mut g) = shared.lock() {
-                                g.pattern = word;
-                            }
-                            return true;
-                        }
-                    }
-                }
-                // Then every item named Calendar, of any type, so the log shows what exists.
+                // Every item named Calendar, of any type, scoped to the Outlook window; the rail
+                // guard in the picker decides which one (if any) is pressed.
                 if let Ok(found) = root.FindAll(TreeScope_Descendants, &is_calendar) {
                     let count = found.Length().unwrap_or(0);
                     let mut nodes = Vec::new();
@@ -1783,13 +1878,14 @@ pub(crate) mod win {
                         elems.push(el);
                     }
                     if let Ok(mut g) = shared.lock() {
-                        g.matches = seen;
+                        g.matches = seen.clone();
                     }
-                    if let Some(i) = pick_calendar_element(&nodes) {
-                        let word = activate(&elems[i], abandoned);
+                    if let Some(i) = pick_calendar_element(&nodes, window_left) {
+                        let word = activate(&elems[i], gate, deadline);
                         if word != "none" {
                             if let Ok(mut g) = shared.lock() {
                                 g.pattern = word;
+                                g.selected = seen.get(i).copied();
                             }
                             return true;
                         }
@@ -2832,6 +2928,8 @@ mod tests {
         let send = body.find(&["pla", "y("].concat()).expect("send");
         let check = body[switch..].find("check_target").expect("check") + switch;
         let invoke = body[switch..].find("invoke_calendar_button(").expect("invoke") + switch;
+        let raise_call = body[switch..].find("bring_forward(").expect("raise") + switch;
+        assert!(check < raise_call && raise_call < invoke, "the window is brought forward before the tree is searched");
         let probe = body[switch..].find("probe_calendar_hotkey(").expect("probe") + switch;
         let route = body[switch..].find("calendar_route(").expect("route") + switch;
         let gate = body[switch..].find("may_send_calendar_key(").expect("gate") + switch;
@@ -2877,32 +2975,45 @@ mod tests {
     #[test]
     fn calendar_element_picker() {
         let n = |t, name: &str, left| UiaNode { control_type: t, type_id: 50000, name: name.to_string(), left, width: 40, height: 40, visible: true };
-        assert_eq!(pick_calendar_element(&[]), None);
-        assert_eq!(pick_calendar_element(&[n(UiaControl::Button, "Calendar view", 2), n(UiaControl::Button, "Cal", 3)]), None, "wrong name");
-        assert_eq!(pick_calendar_element(&[n(UiaControl::Other, "Calendar", 1)]), None, "wrong type");
-        let two = [n(UiaControl::Button, "Calendar", 300), n(UiaControl::Other, "Calendar", 0), n(UiaControl::Button, "Calendar", 20)];
-        assert_eq!(pick_calendar_element(&two), Some(2), "leftmost accepted element");
+        assert_eq!(pick_calendar_element(&[], 0), None);
+        assert_eq!(pick_calendar_element(&[n(UiaControl::Button, "Calendar view", 2), n(UiaControl::Button, "Cal", 3)], 0), None, "wrong name");
+        assert_eq!(pick_calendar_element(&[n(UiaControl::Other, "Calendar", 1)], 0), None, "wrong type");
+        let two = [n(UiaControl::Button, "Calendar", 100), n(UiaControl::Other, "Calendar", 0), n(UiaControl::Button, "Calendar", 20)];
+        assert_eq!(pick_calendar_element(&two, 0), Some(2), "leftmost accepted element");
         let offscreen = UiaNode { visible: false, ..n(UiaControl::Button, "Calendar", 0) };
         let zero_w = UiaNode { width: 0, ..n(UiaControl::Button, "Calendar", 0) };
         let zero_h = UiaNode { height: 0, ..n(UiaControl::Button, "Calendar", 0) };
-        assert_eq!(pick_calendar_element(&[offscreen.clone(), zero_w.clone(), zero_h.clone()]), None, "unusable elements");
-        let all = [offscreen, zero_w, zero_h, n(UiaControl::Button, "Calendar", 500)];
-        assert_eq!(pick_calendar_element(&all), Some(3), "skips offscreen and empty ones");
+        assert_eq!(pick_calendar_element(&[offscreen.clone(), zero_w.clone(), zero_h.clone()], 0), None, "unusable elements");
+        let all = [offscreen, zero_w, zero_h, n(UiaControl::Button, "Calendar", 50)];
+        assert_eq!(pick_calendar_element(&all, 0), Some(3), "skips offscreen and empty ones");
         let tie = [n(UiaControl::Button, "Calendar", 20), n(UiaControl::Button, "Calendar", 20)];
-        assert_eq!(pick_calendar_element(&tie), Some(0), "first listed wins a tie");
+        assert_eq!(pick_calendar_element(&tie, 0), Some(0), "first listed wins a tie");
     }
 
     #[test]
     fn calendar_picker_accepts_every_rail_type_and_ignores_case_and_padding() {
         let n = |t, name: &str, left| UiaNode { control_type: t, type_id: 0, name: name.to_string(), left, width: 40, height: 40, visible: true };
         for t in [UiaControl::Button, UiaControl::TabItem, UiaControl::ListItem, UiaControl::Hyperlink, UiaControl::MenuItem] {
-            assert_eq!(pick_calendar_element(&[n(t, "Calendar", 5)]), Some(0), "{t:?}");
+            assert_eq!(pick_calendar_element(&[n(t, "Calendar", 5)], 0), Some(0), "{t:?}");
         }
-        assert_eq!(pick_calendar_element(&[n(UiaControl::TabItem, "  calendar ", 5)]), Some(0), "trimmed, case-insensitive");
-        assert_eq!(pick_calendar_element(&[n(UiaControl::ListItem, "CALENDAR", 5)]), Some(0));
-        assert_eq!(pick_calendar_element(&[n(UiaControl::ListItem, "Calendar 3 events", 5)]), None, "longer names stay out");
-        let mixed = [n(UiaControl::Hyperlink, "Calendar", 90), n(UiaControl::TabItem, "calendar", 10)];
-        assert_eq!(pick_calendar_element(&mixed), Some(1), "leftmost across types");
+        assert_eq!(pick_calendar_element(&[n(UiaControl::TabItem, "  calendar ", 5)], 0), Some(0), "trimmed, case-insensitive");
+        assert_eq!(pick_calendar_element(&[n(UiaControl::ListItem, "CALENDAR", 5)], 0), Some(0));
+        assert_eq!(pick_calendar_element(&[n(UiaControl::ListItem, "Calendar 3 events", 5)], 0), None, "longer names stay out");
+        let mixed = [n(UiaControl::Hyperlink, "Calendar", 90), n(UiaControl::TabItem, "calendar", 100)];
+        assert_eq!(pick_calendar_element(&mixed, 0), Some(1), "Button and TabItem beat the other types, even when further right");
+        let same = [n(UiaControl::Hyperlink, "Calendar", 90), n(UiaControl::ListItem, "calendar", 10)];
+        assert_eq!(pick_calendar_element(&same, 0), Some(1), "leftmost within the same preference");
+    }
+
+    #[test]
+    fn calendar_picker_rail_guard_refuses_an_item_away_from_the_window_edge() {
+        let n = |left| UiaNode { control_type: UiaControl::Button, type_id: 0, name: "Calendar".to_string(), left, width: 40, height: 40, visible: true };
+        // The window starts at x = 1000: the rail is just right of it.
+        assert_eq!(pick_calendar_element(&[n(1000 + RAIL_MAX_OFFSET)], 1000), Some(0), "at the limit");
+        assert_eq!(pick_calendar_element(&[n(1000 + RAIL_MAX_OFFSET + 1)], 1000), None, "an in-page control");
+        assert_eq!(pick_calendar_element(&[n(400)], 1000), None, "left of the window");
+        assert_eq!(pick_calendar_element(&[n(1400), n(1010)], 1000), Some(1), "the rail one wins, the in-page one is never a candidate");
+        assert_eq!(pick_calendar_element(&[n(1400)], i32::MIN), None, "unknown window edge activates nothing");
     }
 
     #[test]
@@ -2917,11 +3028,68 @@ mod tests {
     }
 
     #[test]
-    fn the_window_is_raised_before_the_tree_is_searched() {
-        let at = |s| SWITCH_ORDER.iter().position(|x| *x == s).unwrap();
-        assert!(at(SwitchStep::Raise) < at(SwitchStep::Search));
-        assert!(at(SwitchStep::Search) < at(SwitchStep::Probe));
-        assert_eq!(SWITCH_ORDER[0], SwitchStep::Raise);
+    fn the_switch_runs_raise_search_probe_front_in_order() {
+        use std::cell::RefCell;
+        let log = RefCell::new(Vec::new());
+        let step = |name: &'static str| log.borrow_mut().push(name);
+        let r = run_switch(
+            || step("raise"),
+            || {
+                step("search");
+                SearchEnd::Missed
+            },
+            || {
+                step("probe");
+                Probe::Free
+            },
+            || {
+                step("front?");
+                false
+            },
+            || {
+                step("raise-again");
+                true
+            },
+        );
+        assert_eq!(*log.borrow(), ["raise", "search", "probe", "front?", "raise-again"]);
+        assert_eq!(r, SwitchResult { end: SearchEnd::Missed, probe: Some(Probe::Free), front: true });
+    }
+
+    #[test]
+    fn the_switch_probes_only_when_the_search_missed() {
+        for (end, probed) in [(SearchEnd::Invoked, false), (SearchEnd::Busy, false), (SearchEnd::Missed, true)] {
+            let mut probes = 0;
+            let r = run_switch(|| {}, || end, || {
+                probes += 1;
+                Probe::Owned
+            }, || true, || panic!("already in front"));
+            assert_eq!(probes == 1, probed, "{end:?}");
+            assert_eq!(r.probe.is_some(), probed);
+            assert!(r.front);
+        }
+    }
+
+    #[test]
+    fn the_activation_gate_decides_a_race_once() {
+        use std::sync::atomic::AtomicU8;
+        // The caller gives up first: the thread can press nothing.
+        let g = AtomicU8::new(GATE_IDLE);
+        assert!(!abandon_search(&g));
+        assert!(!claim_activation(&g), "no press after the caller gave up");
+        // The thread claims first: the give-up reports a press under way.
+        let g = AtomicU8::new(GATE_IDLE);
+        assert!(claim_activation(&g));
+        assert!(abandon_search(&g), "counts as invoked");
+        // A failed press hands the claim back, and the search goes on.
+        let g = AtomicU8::new(GATE_IDLE);
+        assert!(claim_activation(&g));
+        release_activation(&g);
+        assert!(claim_activation(&g));
+        // A release never reopens an abandoned gate.
+        let g = AtomicU8::new(GATE_IDLE);
+        assert!(!abandon_search(&g));
+        release_activation(&g);
+        assert!(!claim_activation(&g));
     }
 
     #[test]
