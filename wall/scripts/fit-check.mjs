@@ -1575,13 +1575,13 @@ try {
       if (player && player.bottom > 300.5) listen.push('listen: the player ends at y ' + Math.round(player.bottom) + ', over the lines (300 at most)');
       if (player && card && player.right > card.left - 0.5) listen.push('listen: the player reaches x ' + Math.round(player.right) + ', into the Spotify card at ' + Math.round(card.left));
       if (!card) listen.push('listen: the Spotify card is not there');
-      // A variant that grows the card (a grow step) or asks for the work layer is held to the tall box: x 1707, ending at y 648, or 530 while the work layer lifts the row. The area rules hold its exact size.
+      // A variant that grows the card (a grow step) or asks for the work layer is held to the tall box: x 1707, ending at y 648 (the work layer stays down while the card is tall). The area rules hold its exact size.
       else {
         // The tall box is allowed only to a variant that grows the card itself (a grow step) or says the layer is up or may be (layer=up or layer=either); a resting variant is held to the small box even if the card happened to be grown when it was read.
         const asked = (new URLSearchParams(location.search).get('click') ?? '').split(' >> ').includes('grow') || /[?&]layer=(up|either)(&|$)/.test(location.search);
         const tallBox = cardEl.dataset.tall === 'true' && asked;
         const maxX0 = tallBox ? 1706.5 : 1739.5;
-        const maxB = tallBox ? (document.querySelector('.main')?.hasAttribute('data-work-shown') ? 530.5 : 648.5) : 510.5;
+        const maxB = tallBox ? 648.5 : 510.5;
         if (card.left < maxX0 || card.right > 2540.5 || card.bottom > maxB || card.top < 0) listen.push('listen: the Spotify card is at x ' + Math.round(card.left) + ' to ' + Math.round(card.right) + ', y ' + Math.round(card.top) + ' to ' + Math.round(card.bottom) + ' (x ' + Math.round(maxX0 + 0.5) + ' to 2540, y 0 to ' + Math.round(maxB - 0.5) + ')');
       }
       const next = document.querySelector('.u-next')?.getBoundingClientRect();

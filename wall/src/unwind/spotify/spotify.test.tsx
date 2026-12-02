@@ -966,3 +966,49 @@ describe('polling stops when nobody can see it', () => {
     }
   });
 });
+
+describe('the card and the work layer', () => {
+  it('the pointer in the card marks it at once (ptr), and taking it out clears the mark', async () => {
+    signedIn();
+    mocks.set('wall2_spotify_playlists', () => [item(1)]);
+    render(<SpotifyCard />);
+    await flush();
+    const card = document.querySelector('.sp-card') as HTMLElement;
+    expect(card.classList.contains('ptr')).toBe(false);
+    fireEvent.pointerEnter(card);
+    expect(card.classList.contains('ptr')).toBe(true);
+    expect(card.classList.contains('tall')).toBe(false);
+    fireEvent.pointerLeave(card);
+    expect(card.classList.contains('ptr')).toBe(false);
+  });
+  it('the card marks its own close (settle) for 400 ms after it was tall, and focus on the keys row moves into the card', async () => {
+    signedIn();
+    mocks.set('wall2_spotify_playlists', () => [item(1)]);
+    render(
+      <div>
+        <div className="u-keys">
+          <button type="button">Key</button>
+        </div>
+        <SpotifyCard />
+      </div>,
+    );
+    await flush();
+    const card = document.querySelector('.sp-card') as HTMLElement;
+    const key = document.querySelector('.u-keys button') as HTMLButtonElement;
+    key.focus();
+    expect(document.activeElement).toBe(key);
+    fireEvent.pointerEnter(card);
+    await flush();
+    expect(card.contains(document.activeElement)).toBe(true);
+    await flush(1000);
+    expect(card.classList.contains('tall')).toBe(true);
+    expect(card.classList.contains('settle')).toBe(false);
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.pointerLeave(card);
+    await flush(600);
+    expect(card.classList.contains('tall')).toBe(false);
+    expect(card.classList.contains('settle')).toBe(true);
+    await flush(401);
+    expect(card.classList.contains('settle')).toBe(false);
+  });
+});

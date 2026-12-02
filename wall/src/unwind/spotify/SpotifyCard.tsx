@@ -89,6 +89,8 @@ const CHIP_ICONS = {
   albums: <IconDisc size={18} stroke={1.8} aria-hidden="true" />,
   songs: <IconMusic size={18} stroke={1.8} aria-hidden="true" />,
 };
+/** The card's close eases its height over 400 ms; the work layer and the lifted bottom row wait for it. */
+const SETTLE_MS = 400;
 const SEARCH_PLACEHOLDER = 'Search songs, albums and playlists';
 /** A page of a list or of a playlist's songs (Spotify gives 50 at a time). */
 export const PAGE = 50;
@@ -181,6 +183,11 @@ export function SpotifyCard() {
   const chooserOpen = useRef(false);
   chooserOpen.current = chooser;
   const pointerIn = useRef(false);
+  // The pointer is in the card (`ptr`): the work layer stays down from the first moment, not 0.75 s later when the card opens. `settle` is the
+  // card's own close (it shrinks for SETTLE_MS): the layer and the lifted bottom row wait for it, so nothing rises over the shrinking card.
+  const [pointed, setPointed] = useState(false);
+  const [settle, setSettle] = useState(false);
+  const wasTall = useRef(false);
   const swallowOff = useRef<(() => void) | null>(null);
   // Listen's inactive state: the card fades with the music controls (see `useControlsFade`), and its pointer and focus
   // hold the controls shown the way the Watch list card's do. A tall (open) card never rests.
@@ -191,6 +198,25 @@ export function SpotifyCard() {
     useWatchRest.setState({ cardHeld: tall || chooser });
     return () => useWatchRest.setState({ cardHeld: false });
   }, [tall, chooser]);
+
+  useEffect(() => {
+    if (tall) {
+      wasTall.current = true;
+      setSettle(false);
+      return undefined;
+    }
+    if (!wasTall.current) return undefined;
+    wasTall.current = false;
+    setSettle(true);
+    const t = setTimeout(() => setSettle(false), SETTLE_MS);
+    return () => clearTimeout(t);
+  }, [tall]);
+  // The layer and the keys row go inert when the card takes the space: a key button that had focus would be dropped to the page, so focus moves to the card's first control.
+  useEffect(() => {
+    if (!(pointed || tall) || !card) return;
+    const at = document.activeElement;
+    if (at && !card.contains(at) && at.closest('.u-keys, .u-work')) card.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  }, [pointed, tall, card]);
 
   const clearClose = useCallback(() => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -356,7 +382,7 @@ export function SpotifyCard() {
   return (
     <section
       ref={setCard}
-      className={`u-card sp-card${source === 'youtube' ? ' yt' : ''}${tall ? ' tall' : ''}`}
+      className={`u-card sp-card${source === 'youtube' ? ' yt' : ''}${tall ? ' tall' : ''}${pointed ? ' ptr' : ''}${settle ? ' settle' : ''}`}
       data-tall={tall ? 'true' : 'false'}
       data-rest={resting ? 'true' : 'false'}
       aria-label="Music to play"
@@ -364,12 +390,14 @@ export function SpotifyCard() {
       onPointerEnter={() => {
         rz.onPointerEnter();
         pointerIn.current = true;
+        setPointed(true);
         clearClose();
         if (!tall) armOpen();
       }}
       onPointerLeave={(e) => {
         rz.onPointerLeave(e);
         pointerIn.current = false;
+        setPointed(false);
         clearOpen();
         if (tall) armClose();
       }}

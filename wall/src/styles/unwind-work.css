@@ -80,7 +80,7 @@
 .main[data-place='unwind'] .rib-line {
   z-index: 2;
 }
-/* A take (the video asking to be clicked), a dialog, a menu or the tall Listen card is up: the layer stays down. The keys row's own menu, picker
+/* A take (the video asking to be clicked), a dialog, a menu or the Listen card (pointer in it, tall, or shrinking back) is up: the layer stays down. The keys row's own menu, picker
    and rename popover are not counted (they sit in `.u-keys`), nor are the layer's own Agents panel and Day drawer
    (they sit in `.u-work`): the layer is held up under them. */
 .main:has(
@@ -89,7 +89,9 @@
   [role='menu']:not(.u-keys *):not(.day-drawer *):not(.agents-today *),
   .u-lib-menu,
   .watt-menu,
-  .sp-card.tall
+  .sp-card.tall,
+  .sp-card.ptr,
+  .sp-card.settle
 ) > .u-work {
   opacity: 0;
   visibility: hidden;
@@ -173,7 +175,9 @@
       [role='menu']:not(.u-keys *):not(.day-drawer *):not(.agents-today *),
       .u-lib-menu,
       .watt-menu,
-      .sp-card.tall
+      .sp-card.tall,
+      .sp-card.ptr,
+      .sp-card.settle
     )
     > .u-work {
     transition: none;
@@ -456,68 +460,16 @@
   transform: translateY(0);
   transition: transform 400ms ease;
 }
-.main[data-place='unwind'][data-work-shown] .u-foot,
-.main[data-place='unwind'][data-work-shown] .u-office-slot {
+/* Not while the Listen card has the pointer, is tall or is shrinking back: the layer is down then, and the rows drop in the same frame
+   (the mark in `data-work-shown` reaches the frame a frame late), so the growing card never meets the Office row. */
+.main[data-place='unwind'][data-work-shown]:not(:has(.sp-card.tall, .sp-card.ptr, .sp-card.settle)) .u-foot,
+.main[data-place='unwind'][data-work-shown]:not(:has(.sp-card.tall, .sp-card.ptr, .sp-card.settle)) .u-office-slot {
   transform: translateY(-116px);
   transition: transform 250ms ease;
 }
-
-/* Inside the cut card (506 px, the opened playlist's area is 281 px high on Spotify and 229 on YouTube Music): the head column
-   of an opened playlist was laid out for 624, with a 200 px cover (Spotify) or a 140 px picture plus a column of buttons
-   (YouTube), so Play, Shuffle, Refresh and Open in YouTube ended below the card foot. While the layer is shown the Spotify
-   cover shrinks to 72 px (eased with the card). The YouTube head becomes a grid: back and Refresh and Open in YouTube in
-   the top row, the title and facts under it, Play, Shuffle and Pin last; its picture steps aside. The grid is a hard change
-   of layout, so useCompactHead sets data-compact only after the head has faded out (120 ms), and it fades back in (130 ms),
-   on the way in and on the way out. The track lists keep scrolling in their own area. */
-.sp-songs.tall .sp-shead .sp-cover {
-  transition: width 250ms ease, height 250ms ease;
-}
-.main[data-place='unwind'][data-work-shown] .sp-songs.tall:not(.yt-songs) .sp-shead .sp-cover {
-  width: 72px !important;
-  height: 72px !important;
-}
-.yt-songs.tall .sp-shead {
-  transition: opacity 130ms ease;
-}
-.yt-songs.tall .sp-shead[data-fading] {
-  opacity: 0;
-  transition-duration: 120ms;
-}
-@media (prefers-reduced-motion: reduce) {
-  .sp-songs.tall .sp-shead .sp-cover,
-  .yt-songs.tall .sp-shead {
-    transition: none;
-  }
-}
-.yt-songs.tall .sp-shead[data-compact] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-content: start;
-  align-items: center;
-  row-gap: 10px;
-}
-.yt-songs.tall .sp-shead[data-compact] .sp-backrow {
-  grid-column: 1;
-  grid-row: 1;
-  margin-bottom: 0;
-}
-.yt-songs.tall .sp-shead[data-compact] .yt-shactions {
-  display: contents;
-}
-.yt-songs.tall .sp-shead[data-compact] .yt-refreshrow {
-  grid-column: 2;
-  grid-row: 1;
-}
-.yt-songs.tall .sp-shead[data-compact] .yt-songthumb {
-  display: none;
-}
-.yt-songs.tall .sp-shead[data-compact] .sp-text {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-.yt-songs.tall .sp-shead[data-compact] .yt-playbtns {
-  grid-column: 1 / -1;
-  grid-row: 3;
+.main[data-place='unwind']:has(.sp-card.tall, .sp-card.ptr, .sp-card.settle) .u-foot,
+.main[data-place='unwind']:has(.sp-card.tall, .sp-card.ptr, .sp-card.settle) .u-office-slot {
+  transition: transform 200ms ease;
 }
 
 /* The frame is its own stacking layer on some Unwind looks (isolation), which would put the panel under the stage-wide scrim.
@@ -557,7 +509,9 @@
   .main[data-place='unwind'] .u-foot,
   .main[data-place='unwind'] .u-office-slot,
   .main[data-place='unwind'][data-work-shown] .u-foot,
-  .main[data-place='unwind'][data-work-shown] .u-office-slot {
+  .main[data-place='unwind'][data-work-shown] .u-office-slot,
+  .main[data-place='unwind']:has(.sp-card.tall, .sp-card.ptr, .sp-card.settle) .u-foot,
+  .main[data-place='unwind']:has(.sp-card.tall, .sp-card.ptr, .sp-card.settle) .u-office-slot {
     transition: none;
   }
   .rib-line,
