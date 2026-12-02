@@ -44,8 +44,10 @@ pub fn open_decision(classic_usable: bool, has_entry: bool, desktop_enabled: boo
 
 /// Fixed target for the new Outlook app: its Calendar. New Outlook has no documented way to
 /// open one event, so a meeting click shows its Calendar. An open New Outlook window already
-/// titled Calendar is raised (no key), else the main window is brought forward and switched with
-/// Ctrl+2 (`wall2_keys::show_outlook_calendar`); this is used only when neither works, and the
+/// titled Calendar is raised (no key), else the main window's own Calendar button is pressed through
+/// UI Automation, else Ctrl+2 is sent only when no other program holds that global hotkey (a screen
+/// annotation tool can), else the window is only raised (`wall2_keys::show_outlook_calendar`); this
+/// is used only when no main window can be used, and the
 /// window it opens is then moved to where Outlook normally sits (`wall2_keys::place_new_outlook_window`). Nothing from the page is ever added to it.
 pub const NEW_OUTLOOK_CALENDAR: &str = "outlookcal:";
 
@@ -115,6 +117,8 @@ where
     Open: FnMut(&str) -> bool,
 {
     if desktop_enabled {
+        // raise_existing is false only when no Outlook window exists; any found window counts as
+        // handled, so the scheme (which opens a second window) is reached only then.
         if new_outlook && (raise_existing() || launch_new(NEW_OUTLOOK_CALENDAR)) {
             return Ok(());
         }
@@ -371,7 +375,7 @@ mod tests {
                                         web.then_some("https://outlook.office.com/item"),
                                         || { finds += 1; classic.then(|| PathBuf::from(r"C:\Office\OUTLOOK.EXE")) },
                                         |_, _| { launches += 1; launch_ok },
-                                        || { raises += 1; raise_ok },
+                                        || { raises += 1; raise_ok }, // false models: no Outlook window exists
                                         |target| { assert_eq!(target, "outlookcal:"); new_launches += 1; new_ok },
                                         |_| { opens += 1; true },
                                     );
