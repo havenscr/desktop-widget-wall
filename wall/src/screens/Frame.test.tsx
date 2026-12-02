@@ -79,6 +79,9 @@ it('Meet shows the ribbon with today\'s events', async () => {
   expect(rib.getAttribute('data-kind')).toBe('work');
   expect([...rib.querySelectorAll('.ev')].map((e) => [e.textContent, e.className])).toEqual([
     ['AE sync', 'ev past'],
-    ['Call', 'ev now'],
+    ['', 'ev now'],
   ]);
+  // The short chip's title is written beside it and is still its accessible name.
+  expect([...rib.querySelectorAll('.ev-side')].map((e) => [e.textContent, e.className])).toEqual([['Call', 'ev-side spill now']]);
+  expect(rib.querySelectorAll('.ev')[1].getAttribute('aria-label')).toMatch(/^Call, /);
 });

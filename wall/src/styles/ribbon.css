@@ -152,15 +152,8 @@
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
-/* A title too long for its chip carries on over the empty track after it (the chip keeps its edge, the
-   text keeps its colour), or, when the next chip is close, drops to a short second row under the chips. */
-.rib .ev.spill {
-  overflow: visible;
-}
-.rib .ev.spill .ev-t {
-  overflow: visible;
-  margin-right: 0;
-}
+/* A title too long for its chip is written beside it (.ev-side) when the track is empty, or, when the next
+   chip is close, drops to a short second row under the chips. */
 .rib .ev-row {
   position: absolute;
   top: 66px;
@@ -208,6 +201,21 @@
 }
 .rib .ev-side.past {
   color: rgba(193, 191, 205, 1);
+}
+/* A title beside a chip keeps its chip's text colour (the label has no fill; ribbon/tones.test.ts checks each on the ribbon ground). */
+.rib .ev-side.now {
+  color: #fff;
+}
+.rib .ev-side.live {
+  color: #ffd3e8;
+}
+.rib .ev-side[data-tone] {
+  color: var(--tone-text);
+}
+/* A long title sized to its own text: never cut, the collision measure in model.ts guarantees the room. */
+.rib .ev-side.spill {
+  overflow: visible;
+  text-overflow: clip;
 }
 /* All-day events fold into one chip at the start of the calendar row. */
 .rib .ev.allday {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { HIDDEN_NAMED, MIN_CHIP_PX, MORE_GAP, MORE_MIN_PX, hiddenNames, allDayChips, allDayText, allDayWidth, chipLayout, chips, focusBars, isAllDay, isLate, needleTip, hourLabels, hourText, labelBox, handleX, HANDLE_W, needle, RIBBON_WIDTH, RX, shortTime, skyGradient, sunLabels, sunMarkerBox, RIBBON_LABEL_TOP, SUN_MARKER_W, ticks, wallHour } from './model';
+import { HIDDEN_NAMED, MIN_CHIP_PX, MORE_GAP, MORE_MIN_PX, hiddenNames, allDayChips, allDayText, allDayWidth, chipLayout, chips, focusBars, isAllDay, isLate, needleTip, hourLabels, hourText, labelBox, handleX, HANDLE_W, needle, RIBBON_WIDTH, RX, shortTime, skyGradient, sunLabels, sunMarkerBox, RIBBON_LABEL_TOP, spillTitles, SIDE_GAP, type Chip, SUN_MARKER_W, ticks, wallHour } from './model';
 import { sunTimes } from './sun';
 import { useFixedClock, usePacificTime } from './testZone';
 
@@ -604,4 +604,15 @@ it('marks a chip narrower than 44 px as narrow', () => {
     ['short', true],
     ['long', false],
   ]);
+});
+
+it('a long title beside its chip is refused by the needle and by a fold or "+N" chip that comes too soon', () => {
+  const chip = { key: 'a', title: 'A very long meeting title that needs room', x: 400, width: 60, state: 'next', live: false, lane: 0, lanes: 1, narrow: false, beside: null, start: 0, end: 1, accountId: null, canOpen: false, category: null } as Chip;
+  const free = spillTitles([chip], [chip.x], [], [], 2000).get('a')!;
+  expect(free.mode).toBe('side');
+  expect(free.x).toBe(chip.x + chip.width + SIDE_GAP);
+  // The needle stands where the label would run: no side label (it drops to the second row or stays faded).
+  expect(spillTitles([chip], [chip.x], [], [{ x: free.x + 20, width: 12 }], 2000).get('a')?.mode).not.toBe('side');
+  // A fold chip or a "+N" chip starts before the label would end: same.
+  expect(spillTitles([chip], [chip.x, free.x + 30], [], [], 2000).get('a')?.mode).not.toBe('side');
 });

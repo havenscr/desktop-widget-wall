@@ -25,14 +25,14 @@ export type RibbonKind = 'work' | 'home';
 const TICKS = ticks();
 
 /** A chip's title. When it does not fit, the last 24 px of the letters fade (the chip keeps its crisp edge and colour). */
-function ChipTitle({ text, spill = false }: { text: string; spill?: boolean }) {
+function ChipTitle({ text }: { text: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const measure = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    if (!spill && el.scrollWidth > el.clientWidth + 1) el.setAttribute('data-cut', '');
+    if (el.scrollWidth > el.clientWidth + 1) el.setAttribute('data-cut', '');
     else el.removeAttribute('data-cut');
-  }, [spill]);
+  }, []);
   useLayoutEffect(measure);
   // A width change (layout or window resize) or a late font measures again.
   useRemeasure(ref, measure);
@@ -244,7 +244,7 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
   // shared store: the agent row owns the poll.
   const agents = useAgentsStore();
   const boxes = calm ? agentBoxes(agents, t) : [];
-  // A title too long for its chip carries on over empty track, or drops to a second row when the next chip is close.
+  // A title too long for its chip is written beside its chip over empty track, or drops to a second row when the next chip is close.
   const spills = spillTitles(
     shown,
     [...shown.map((c) => c.x), ...fold.folds.map((f) => f.x), ...lay.more.map((m) => m.x), ...(lay.allDay ? [lay.allDay.x] : [])],
@@ -405,10 +405,17 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
           // ...and a livestream that has a category keeps its pink and gains a small dot in that colour (room permitting).
           const dot = c.category?.name && c.live && !c.narrow ? c.category : null;
           const spill = spills.get(c.key);
+          // A title written beside its chip takes the chip's own text colour (the tone variables, or the state's class).
+          const sideTone = toned ? toneVars(toned.tone, c.state, 'ribbon') : {};
           return (
             <Fragment key={c.key}>
               {c.narrow && c.beside !== null && (
-                <span className={`ev-side ${cls}`} style={{ left: c.x + c.width + 6, width: c.beside, ...(box ?? {}) }} aria-hidden="true">
+                <span className={`ev-side ${cls}`} data-tone={toned?.tone} style={{ left: c.x + c.width + 6, width: c.beside, ...(box ?? {}), ...sideTone } as CSSProperties} aria-hidden="true">
+                  {c.title}
+                </span>
+              )}
+              {spill?.mode === 'side' && (
+                <span className={`ev-side spill ${cls}`} data-tone={toned?.tone} style={{ left: spill.x, ...(box ?? {}), ...sideTone } as CSSProperties} aria-hidden="true">
                   {c.title}
                 </span>
               )}
@@ -418,11 +425,11 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
                 </span>
               )}
               <div
-                className={`ev ${cls}${c.canOpen ? ' open' : ''}${spill?.mode === 'side' ? ' spill' : ''}`}
+                className={`ev ${cls}${c.canOpen ? ' open' : ''}`}
                 data-tone={toned?.tone}
                 data-dot={dot ? '' : undefined}
                 style={{ left: c.x, width: c.width, ...(toned ? toneVars(toned.tone, c.state, 'ribbon') : {}), ...(dot ? toneDotVars(dot.tone) : {}), ...(box ?? {}) } as CSSProperties}
-                role={c.canOpen ? 'button' : undefined}
+                role={c.canOpen ? 'button' : 'img'}
                 tabIndex={c.canOpen ? 0 : undefined}
                 aria-label={`${c.title}, ${spanText(c.start, c.end)}${account ? `, ${account}` : ''}${c.category?.name ? `. ${categoryLine(c.category.name)}` : ''}${c.canOpen ? '. Opens it in Outlook' : ''}${c.hidden?.length ? `. ${c.hidden.length} more at this time: ${hiddenNames(c.hidden).titles.join(', ')}${hiddenNames(c.hidden).more ? `, and ${hiddenNames(c.hidden).more} more` : ''}` : ''}`}
                 onClick={c.canOpen ? () => openEvent(c.key) : undefined}
@@ -438,7 +445,7 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
                 }
                 {...tip(() => <ChipTip c={c} account={account} />)}
               >
-                {c.narrow || spill?.mode === 'row' ? null : <ChipTitle text={c.title} spill={spill?.mode === 'side'} />}
+                {c.narrow || spill ? null : <ChipTitle text={c.title} />}
               </div>
             </Fragment>
           );
