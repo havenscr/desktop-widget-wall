@@ -345,6 +345,30 @@ describe('the Office popover', () => {
     expect(writes()).toEqual([{ cmd: 'wall2_sonos_favorite_play', args: { favoriteId: 'fedcba9876543210' } }]);
   });
 
+  it('brings the open favorites block into view whenever it changes while open', async () => {
+    const seen = vi.fn();
+    Element.prototype.scrollIntoView = seen;
+    try {
+      await show();
+      await open();
+      expect(seen).not.toHaveBeenCalled();
+      await act(async () => btn(/Choose a favorite/).click());
+      await flush(10);
+      expect(screen.getByText('Lofi Radio')).toBeTruthy();
+      const before = seen.mock.calls.length;
+      expect(before).toBeGreaterThan(0);
+      // A later change to the open block (here the list closing and opening again) brings it into view again.
+      await act(async () => btn(/Choose a favorite/).click());
+      await act(async () => btn(/Choose a favorite/).click());
+      await flush(10);
+      expect(seen.mock.calls.length).toBeGreaterThan(before);
+      expect(seen).toHaveBeenLastCalledWith({ block: 'nearest' });
+      expect((seen.mock.contexts.at(-1) as Element).classList.contains('u-op-favs')).toBe(true);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it('shows a skeleton while its own read is pending, and the card when it answers', async () => {
     let n = 0;
     let release: (v: unknown) => void = () => {};

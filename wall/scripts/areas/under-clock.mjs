@@ -194,6 +194,12 @@ const measureUnderClock = () => {
       for (const e of pop.querySelectorAll('.u-op-stat, .u-op-a')) {
         if (e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).textOverflow === 'ellipsis') fails.push('the popover text "' + e.textContent.trim().slice(0, 24) + '" is cut (' + e.scrollWidth + ' of ' + e.clientWidth + ' wide, ' + getComputedStyle(e).textOverflow + ')');
       }
+      // An open favorites list is brought into view whole: five favorites or more show inside the popover at once.
+      if (own === 'Office' && pop.querySelector('.sound-fav-btn.open')) {
+        const b = R(body);
+        const shown = [...pop.querySelectorAll('.sound-fav-row')].filter((e) => { const r = R(e); return r.t >= b.t - 0.5 && r.b <= b.b + 0.5; }).length;
+        if (shown < 5) fails.push('the open favorites list shows ' + shown + ' favorites inside the Office popover (5 or more)');
+      }
       // The Office popover shows every row, Favorites last, without scrolling, a two-line speaker name included (an open favorites list may scroll).
       if (own === 'Office' && !pop.querySelector('.sound-fav-btn.open') && body.scrollHeight > body.clientHeight + 1) fails.push('the Office popover scrolls: its rows take ' + body.scrollHeight + ' px of ' + body.clientHeight);
       return { fails, mode };
@@ -343,6 +349,7 @@ export default {
       'underclock-pop-control': { css: '.u-op-btn, .u-pop-opt { height: 24px !important; }', expect: /^ *FAIL under the clock: a control in the popover is [\d.]+ px tall/m, appliesTo: on(V.popOffice) },
       'underclock-pop-text': { css: '.u-op-k { font-size: 12px !important; }', expect: /^ *FAIL under the clock: text under 16 px in the popover/m, appliesTo: on(V.popOffice) },
       'underclock-pop-label': { css: '.u-op-btn { width: 60px !important; flex: none !important; }', expect: /^ *FAIL under the clock: a label in the popover is cut or wraps/m, appliesTo: on(V.popOffice) },
+      'underclock-pop-favlist': { css: '.u-op .sound-fav-list { max-height: 96px !important; }', expect: /^ *FAIL under the clock: the open favorites list shows \d+ favorites/m, appliesTo: on(V.popFav) },
       'underclock-pop-scroll': { css: '.u-pop-office .u-pop-body { gap: 14px !important; }', expect: /^ *FAIL under the clock: the Office popover scrolls/m, appliesTo: on(V.popLong) },
       'underclock-pop-chip': { css: '.u-op-stat { flex: 0 1 30px !important; min-width: 0 !important; overflow: hidden !important; } .u-op-a { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL under the clock: the popover text "[^"]*" is cut/m, appliesTo: on(V.popLong) },
       'underclock-menu': { css: '.u-pin-menu { left: -200px !important; }', expect: /^ *FAIL under the clock: the open menu is at/m, appliesTo: on(V.menuLeft) },

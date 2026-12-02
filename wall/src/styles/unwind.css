@@ -5258,7 +5258,8 @@ button.sp-qrow:hover {
 }
 .u-op .sound-fav-list {
   position: static;
-  max-height: 176px;
+  /* Open, the button and its list fill the popover's 298 px body (44 + 6 + 236), about six favorites at once. */
+  max-height: 236px;
   overflow-y: auto;
   gap: 0;
   padding: 4px;
