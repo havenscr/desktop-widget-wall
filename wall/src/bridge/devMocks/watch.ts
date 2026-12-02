@@ -45,6 +45,9 @@ import { knob } from './long';
  *   ?wlastown=known|unknown|session|alert   after a restart: the last thing played was the wall's own player (its process name
  *                             is the stored source); `known` also remembers the first saved item, `unknown` does not.
  *                             Use with `media=none`, `wtab=listen`.
+ *   ?wlastown=search          the last thing played was an unsaved video found by search ("Harbor walk at dusk") at 12:34; use with `wtab=listen`
+ *                             (the card says Resume) or `wtab=watch` (Resume Harbor walk at dusk from 12:34, then Play of the first saved item).
+ *                             Add `wlongtitle=1` for a very long title.
  *   ?wplay=<n>                play saved item n (0 is the first)
  *   ?wsheet=one|kind|vibe     open the settings sheet (`kind`: a look per kind; `vibe`: on the Vibe page)
  *   ?wtune=sky.size=80,sky.soft=0,sun.up=-100   settings of a look (look.key=value, a switch as 0 or 1)
@@ -479,6 +482,10 @@ export function registerWatchMocks(): void {
   setTimeout(() => {
     if (knob('wlast') === 'one') useWatchStore.setState({ lastStopped: useWatchStore.getState().saved[0] ?? null, playing: null });
     const lastOwn = knob('wlastown');
+    if (lastOwn === 'search') {
+      const label = knob('wlongtitle') === '1' ? 'Harbor walk at dusk, the whole long evening, with the commentary track on, part two of three' : 'Harbor walk at dusk';
+      resetLastPlayed({ title: label, artist: '', source: 'msedgewebview2' }, { kind: 'video', id: 'Zyxwvutsrqp', label, from: 'watch', at: 754 });
+    }
     if (lastOwn === 'known' || lastOwn === 'unknown' || lastOwn === 'session' || lastOwn === 'alert') {
       const first = useWatchStore.getState().saved[0];
       const ownItem = lastOwn !== 'unknown' && first ? { kind: first.kind, id: first.id, label: first.label, from: 'watch' as const } : null;

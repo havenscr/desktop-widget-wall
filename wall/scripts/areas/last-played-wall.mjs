@@ -2,7 +2,7 @@
 // and that a raw source id is never on screen in any Listen state that can name it.
 
 const AT = encodeURIComponent('2026-11-11T22:30:00-08:00');
-const base = (knobs) => `hz=unwind&at=${AT}&clock=review&weather=ok&watch=mock&wlist=three&wtab=listen&${knobs}`;
+const base = (knobs) => `hz=unwind&at=${AT}&clock=review&weather=ok&watch=mock&wlist=three&${/wtab=/.test(knobs) ? '' : 'wtab=listen&'}${knobs}`;
 const NAME = 'msedgewebview2';
 const STATES = [
   ['restart, item known', 'media=none&wlastown=known', ['Last played on the wall', 'Night drive mix', 'Play again', '!msedgewebview2']],
@@ -14,6 +14,9 @@ const STATES = [
   ['web app, Spotify confirms the song', 'media=webapp&spotifymatch=webapp', ['Spotify', 'Harbor Radio', '!an app on this PC', '!com-example']],
   ['web app at rest', 'media=webappstopped', ['Last played on an app on this PC', 'Harbor Radio', '!com-example']],
   ['another web view app', 'media=webview', ['Last played on an app on this PC', '!msedgewebview2']],
+  ['restart, search item', 'media=none&wlastown=search', ['Last played on the wall', 'Harbor walk at dusk', 'Resume', '!Pick it in Watch to play again', '!msedgewebview2']],
+  ['Watch tab, resume', 'media=none&wlastown=search&wtab=watch', ['Nothing on', 'Resume', 'Harbor walk at dusk', 'from 12:34', 'Play Night drive mix']],
+  ['Watch tab, resume, long title', 'media=none&wlastown=search&wlongtitle=1&wtab=watch', ['Nothing on', 'Resume', 'from 12:34']],
   ['last played in Watch', 'wlast=one&media=watchstopped', ['Last played in Watch', '!msedgewebview2']],
 ];
 const V = (n) => `Last played, ${n}`;
@@ -36,13 +39,35 @@ function measureWebview() {
   return { hits };
 }
 
+// Runs in the page: on the Watch tab the Resume button's key words ("Resume", "from m:ss") must be whole and inside the button;
+// only the title between them may give way.
+function measureResume() {
+  const btn = document.querySelector('.w-resume');
+  if (!btn) return { present: false, cut: [] };
+  const box = btn.getBoundingClientRect();
+  const cut = [];
+  for (const k of btn.querySelectorAll('.w-rs-k')) {
+    const r = k.getBoundingClientRect();
+    if (k.scrollWidth > k.clientWidth + 1 || r.right > box.right + 1 || r.width < 8) cut.push(k.textContent.trim());
+  }
+  const parent = btn.parentElement.getBoundingClientRect();
+  if (box.right > parent.right + 1) cut.push('button past its row');
+  return { present: true, cut };
+}
+
 export default {
   name: 'last-played-wall',
   gallery: { states: STATES.filter((st) => /restart|web app/.test(st[0])).map(([n, k, expect]) => ({ screen: 'unwind', name: `listen: last played on the wall, ${n}`, query: base(k), custom: true, expect })) },
   fit: {
-    variants: STATES.map(([n, k]) => ({ name: V(n), q: `?${base(k)}&wvcheck=1`, checks: ['.u-player'] })),
-    measurements: { webviewName: measureWebview },
+    variants: STATES.map(([n, k]) => ({ name: V(n), q: `?${base(k)}&wvcheck=1`, checks: [/wtab=watch/.test(k) ? '.w-panel' : '.u-player'] })),
+    measurements: { webviewName: measureWebview, resume: measureResume },
     rules: {
+      resume: (variant, results, emit) => {
+        if (!/wtab=watch/.test(variant.q) || !results.resume.present) return false;
+        if (!results.resume.cut.length) { emit(`  ok   last played: the Resume label is whole`); return false; }
+        for (const c of results.resume.cut) emit(`  FAIL last played: the Resume label is cut (${c})`);
+        return true;
+      },
       webviewName: (variant, results, emit) => {
         if (!/[?&]wvcheck=1\b/.test(variant.q)) return false;
         const { hits } = results.webviewName;
@@ -52,6 +77,11 @@ export default {
       },
     },
     breaks: {
+      'resume-cut': {
+        css: '.w-resume .w-rs-k { max-width: 24px !important; overflow: hidden !important; }',
+        expect: /^ *FAIL last played: the Resume label is cut/m,
+        appliesTo: (variant) => variant.name === V('Watch tab, resume, long title'),
+      },
       'webview-name': {
         css: `.u-player .u-k::after { content: "${NAME}" !important; }`,
         expect: /^ *FAIL last played: a raw source id is shown/m,
