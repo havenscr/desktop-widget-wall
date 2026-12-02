@@ -111,12 +111,13 @@ export default {
           const probe = document.createElement('span');
           probe.className = 'ev-t';
           chip.appendChild(probe);
-          const chipColour = getComputedStyle(probe).color;
-          probe.remove();
           // Effective opacity, the element's and every ancestor's, so a dimmed label is caught though its colour string matches.
           const seen = (el) => { let o = 1; for (let n = el; n && n !== document.documentElement; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity); return Math.round(o * 100) / 100; };
+          const chipColour = getComputedStyle(probe).color;
+          const chipSeen = seen(probe);
+          probe.remove();
           const sideColour = getComputedStyle(e).color;
-          if (sideColour !== chipColour || seen(e) !== seen(chip)) out.colour.push(`side label "${(e.textContent || '').slice(0, 20)}" is ${sideColour} at opacity ${seen(e)}, its chip's title is ${chipColour} at opacity ${seen(chip)}`);
+          if (sideColour !== chipColour || seen(e) !== chipSeen) out.colour.push(`side label "${(e.textContent || '').slice(0, 20)}" is ${sideColour} at opacity ${seen(e)}, its chip's title is ${chipColour} at opacity ${chipSeen}`);
           if (r.left < R(chip).right + 0.5) out.misplaced.push(`side label "${(e.textContent || '').slice(0, 20)}" starts at ${Math.round(r.left)}, inside its chip (edge ${Math.round(R(chip).right)})`);
         }
         out.count = names.length;
