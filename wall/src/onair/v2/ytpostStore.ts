@@ -54,6 +54,8 @@ export interface ReplyState {
   /** The last account used; only in memory, so a restart starts with none. */
   lastSlot: PostSlot | null;
   text: string;
+  /** True when the last edit was cut to 200 code points. */
+  clipped: boolean;
   phase: Phase;
   ticket: string | null;
   sentAt: number;
@@ -71,13 +73,17 @@ export interface ReplyState {
   reset: () => void;
 }
 
-let poll: ReturnType<typeof setInterval> | null = null;
+let poll: ReturnType<typeof setTimeout> | null = null;
 let postedTimer: ReturnType<typeof setTimeout> | null = null;
-/** Bumped on every send, undo and close, so an answer from an earlier ticket never changes the screen. */
+/** Bumped on every send, undo and close, and on the first final word, so an answer from an earlier ticket never changes the screen. */
 let gen = 0;
+/** True while an undo's cancel call is in flight, so a second press does not ask twice. */
+let undoing = false;
+/** How long the result call may keep failing, counted from the send, before the screen says it may have posted. */
+export const LOST_MS = 15000;
 
 function stopTimers(): void {
-  if (poll) clearInterval(poll);
+  if (poll) clearTimeout(poll);
   if (postedTimer) clearTimeout(postedTimer);
   poll = null;
   postedTimer = null;
@@ -87,6 +93,7 @@ const FRESH = {
   target: null,
   slot: null,
   text: '',
+  clipped: false,
   phase: 'compose' as Phase,
   ticket: null,
   sentAt: 0,
@@ -111,7 +118,8 @@ export const useYtPost = create<ReplyState>((set, get) => ({
   },
   open: (target) => {
     const s = get();
-    if (s.phase === 'pending' && s.target?.id !== target.id) return;
+    // A post is held or in flight: opening any comment would reset the screen while native still posts.
+    if (s.phase === 'pending') return;
     gen++;
     stopTimers();
     set({ ...FRESH, target, text: mention(target.name), slot: s.lastSlot });
@@ -125,7 +133,7 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     set({ ...FRESH });
   },
   pick: (slot) => set({ slot, error: null }),
-  setText: (text) => set({ text: clip(text), error: null }),
+  setText: (text) => set({ text: clip(text), clipped: codePoints(text) > REPLY_MAX, error: null }),
   send: async () => {
     const s = get();
     if (s.phase !== 'compose' || !s.target || !s.slot) return;
@@ -148,35 +156,70 @@ export const useYtPost = create<ReplyState>((set, get) => ({
       return;
     }
     set({ ticket, sentAt: Date.now() });
-    poll = setInterval(() => void check(mine, ticket, slot), POLL_MS);
+    schedule(mine, ticket, slot);
   },
   undo: async () => {
     const { ticket, phase } = get();
-    if (phase !== 'pending' || !ticket) return;
+    if (phase !== 'pending' || undoing) return;
+    if (!ticket) {
+      // Still queuing: the queue answer is cancelled when it lands (the gen path in send).
+      gen++;
+      stopTimers();
+      set({ phase: 'compose' });
+      return;
+    }
+    undoing = true;
+    let held = false;
+    try {
+      held = await ytpost.cancel(ticket);
+    } catch {
+      held = false;
+    }
+    undoing = false;
+    // Something else already settled the screen (a final word, a close): leave it.
+    if (get().phase !== 'pending' || get().ticket !== ticket) return;
+    // Not held any more (or the call failed): native is posting, so stay pending and let the poll show the real outcome.
+    if (!held) return;
     gen++;
     stopTimers();
     set({ phase: 'compose', ticket: null });
-    try {
-      await ytpost.cancel(ticket);
-    } catch {
-      // The hold ended first; the next poll is gone, so say nothing more.
-    }
   },
   reset: () => {
     gen++;
+    undoing = false;
     stopTimers();
     set({ ...FRESH, accounts: null, lastSlot: null, used: 0 });
   },
 }));
 
-async function check(mine: number, ticket: string, slot: PostSlot): Promise<void> {
+/** One poll at a time: the next starts only after the last has settled. */
+function schedule(mine: number, ticket: string, slot: PostSlot): void {
+  poll = setTimeout(() => {
+    poll = null;
+    void check(mine, ticket, slot).then((again) => {
+      if (again && mine === gen) schedule(mine, ticket, slot);
+    });
+  }, POLL_MS);
+}
+
+/** Resolves true when the poll should run again. */
+async function check(mine: number, ticket: string, slot: PostSlot): Promise<boolean> {
   let word: string;
   try {
     word = await ytpost.result(ticket);
   } catch {
-    return;
+    if (mine !== gen) return false;
+    if (Date.now() - useYtPost.getState().sentAt > LOST_MS) {
+      gen++;
+      useYtPost.setState({ phase: 'compose', ticket: null, error: 'unknown' });
+      return false;
+    }
+    return true;
   }
-  if (mine !== gen || word === 'pending') return;
+  if (mine !== gen) return false;
+  if (word === 'pending') return true;
+  // The first final word completes this generation; a late duplicate finds it changed and does nothing.
+  const done = ++gen;
   stopTimers();
   if (word === 'posted') {
     useYtPost.setState((s) => ({
@@ -186,13 +229,13 @@ async function check(mine: number, ticket: string, slot: PostSlot): Promise<void
       error: null,
     }));
     postedTimer = setTimeout(() => {
-      if (mine === gen) useYtPost.getState().close();
+      if (done === gen) useYtPost.getState().close();
     }, POSTED_MS);
-    return;
+    return false;
   }
   if (word === 'cancelled') {
     useYtPost.setState({ phase: 'compose', ticket: null });
-    return;
+    return false;
   }
   useYtPost.setState((s) => ({
     phase: 'compose',
@@ -200,6 +243,7 @@ async function check(mine: number, ticket: string, slot: PostSlot): Promise<void
     error: word in ERROR_LINES ? word : 'failed',
     used: word === 'quota' ? POST_CAP : s.used,
   }));
+  return false;
 }
 
 /** Posts left today by this page's own count, or null while there is plenty. */

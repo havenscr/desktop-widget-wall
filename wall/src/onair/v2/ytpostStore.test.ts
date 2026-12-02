@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import type { PostAccounts } from '../ytpost';
-import { capLeft, clip, codePoints, errorLine, left, mention, POSTED_MS, POST_CAP, useYtPost } from './ytpostStore';
+import { capLeft, clip, codePoints, errorLine, left, LOST_MS, mention, POLL_MS, POSTED_MS, POST_CAP, useYtPost } from './ytpostStore';
 
 const ACCOUNTS: PostAccounts = {
   setup: true,
@@ -18,6 +18,8 @@ let queued: unknown[][];
 let cancelled: string[];
 let answer: string;
 let queueError: string | null;
+let cancelAnswer: boolean | 'throw';
+let resultImpl: (() => Promise<string>) | null;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -25,6 +27,8 @@ beforeEach(() => {
   cancelled = [];
   answer = 'pending';
   queueError = null;
+  cancelAnswer = true;
+  resultImpl = null;
   mocks.set('wall2_ytpost_accounts', () => ACCOUNTS);
   mocks.set('wall2_ytpost_queue', (a) => {
     if (queueError) throw queueError;
@@ -33,9 +37,10 @@ beforeEach(() => {
   });
   mocks.set('wall2_ytpost_cancel', (a) => {
     cancelled.push(String(a?.ticket));
-    return true;
+    if (cancelAnswer === 'throw') throw 'gone';
+    return cancelAnswer;
   });
-  mocks.set('wall2_ytpost_result', () => answer);
+  mocks.set('wall2_ytpost_result', () => (resultImpl ? resultImpl() : answer));
   useYtPost.getState().reset();
 });
 afterEach(() => {
@@ -171,4 +176,151 @@ it('the cap shows only when 5 posts or fewer remain; a quota word spends it', as
   answer = 'quota';
   await vi.advanceTimersByTimeAsync(500);
   expect(capLeft(useYtPost.getState().used)).toBe(0);
+});
+
+const sendOne = async () => {
+  useYtPost.getState().open(TARGET);
+  await settle();
+  useYtPost.getState().pick('ae');
+  useYtPost.getState().setText('@Rowan keep');
+  await useYtPost.getState().send();
+};
+
+it('undo stays pending when cancel says false, and shows the real outcome', async () => {
+  await sendOne();
+  cancelAnswer = false;
+  await useYtPost.getState().undo();
+  expect(useYtPost.getState().phase).toBe('pending');
+  answer = 'posted';
+  await vi.advanceTimersByTimeAsync(POLL_MS + 10);
+  expect(useYtPost.getState().phase).toBe('posted');
+  expect(useYtPost.getState().used).toBe(1);
+});
+
+it('undo stays pending when cancel is rejected, and shows the error line', async () => {
+  await sendOne();
+  cancelAnswer = 'throw';
+  await useYtPost.getState().undo();
+  expect(useYtPost.getState().phase).toBe('pending');
+  answer = 'too-fast';
+  await vi.advanceTimersByTimeAsync(POLL_MS + 10);
+  const s = useYtPost.getState();
+  expect([s.phase, s.error, s.text]).toEqual(['compose', 'too-fast', '@Rowan keep']);
+});
+
+it('undo returns to compose only after cancel resolves true, and stops polling', async () => {
+  await sendOne();
+  await useYtPost.getState().undo();
+  expect(useYtPost.getState().phase).toBe('compose');
+  let calls = 0;
+  resultImpl = async () => {
+    calls++;
+    return 'posted';
+  };
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(calls).toBe(0);
+});
+
+it('undo while the queue call is still out cancels the ticket when it lands', async () => {
+  let release: (t: string) => void = () => {};
+  mocks.set('wall2_ytpost_queue', () => new Promise<string>((r) => (release = r)));
+  useYtPost.getState().open(TARGET);
+  await settle();
+  useYtPost.getState().pick('ae');
+  const sending = useYtPost.getState().send();
+  await useYtPost.getState().undo();
+  expect(useYtPost.getState().phase).toBe('compose');
+  release('t9');
+  await sending;
+  expect(cancelled).toEqual(['t9']);
+});
+
+it('a queue that resolves after close is cancelled', async () => {
+  let release: (t: string) => void = () => {};
+  mocks.set('wall2_ytpost_queue', () => new Promise<string>((r) => (release = r)));
+  useYtPost.getState().open(TARGET);
+  await settle();
+  useYtPost.getState().pick('ae');
+  const sending = useYtPost.getState().send();
+  useYtPost.getState().close();
+  release('t7');
+  await sending;
+  expect(cancelled).toEqual(['t7']);
+  expect(useYtPost.getState().phase).toBe('compose');
+  expect(useYtPost.getState().ticket).toBeNull();
+});
+
+it('reopening any comment while a post is pending changes nothing', async () => {
+  await sendOne();
+  useYtPost.getState().open(TARGET);
+  useYtPost.getState().open({ id: 'm2', name: 'Tess' });
+  await settle();
+  const s = useYtPost.getState();
+  expect([s.phase, s.ticket, s.target?.id, s.text]).toEqual(['pending', 't1', 'm1', '@Rowan keep']);
+  expect(cancelled).toEqual([]);
+});
+
+it('polls never overlap: a slow answer holds the next poll back', async () => {
+  await sendOne();
+  let active = 0;
+  let peak = 0;
+  let calls = 0;
+  resultImpl = async () => {
+    calls++;
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise((r) => setTimeout(r, 1500));
+    active--;
+    return 'pending';
+  };
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(peak).toBe(1);
+  expect(calls).toBeLessThan(4);
+});
+
+it('a delayed final word and a duplicate count the post once', async () => {
+  await sendOne();
+  resultImpl = async () => {
+    await new Promise((r) => setTimeout(r, 800));
+    return 'posted';
+  };
+  await vi.advanceTimersByTimeAsync(POLL_MS + 900);
+  expect(useYtPost.getState().phase).toBe('posted');
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(useYtPost.getState().used).toBe(1);
+});
+
+it('a duplicate final word that arrives late does not count twice', async () => {
+  await sendOne();
+  const late: Array<(w: string) => void> = [];
+  resultImpl = () => new Promise<string>((r) => late.push(r));
+  await vi.advanceTimersByTimeAsync(POLL_MS + 5);
+  expect(late).toHaveLength(1);
+  late[0]('posted');
+  late[0]('posted');
+  await vi.advanceTimersByTimeAsync(1);
+  expect(useYtPost.getState().used).toBe(1);
+  await vi.advanceTimersByTimeAsync(POSTED_MS + 500);
+  expect(useYtPost.getState().used).toBe(1);
+});
+
+it('persistent rejection past 15 s shows the uncertain line and keeps the text', async () => {
+  await sendOne();
+  resultImpl = async () => {
+    throw 'down';
+  };
+  await vi.advanceTimersByTimeAsync(LOST_MS - 1000);
+  expect(useYtPost.getState().phase).toBe('pending');
+  await vi.advanceTimersByTimeAsync(2000);
+  const s = useYtPost.getState();
+  expect([s.phase, s.error, s.text, s.ticket]).toEqual(['compose', 'unknown', '@Rowan keep', null]);
+  expect(errorLine('unknown')).toMatch(/may have posted/);
+});
+
+it('a paste cut to 200 code points sets the clipped flag; a short edit clears it', () => {
+  useYtPost.getState().open(TARGET);
+  useYtPost.getState().setText('x'.repeat(250));
+  expect(useYtPost.getState().clipped).toBe(true);
+  useYtPost.getState().setText('short');
+  expect(useYtPost.getState().clipped).toBe(false);
 });

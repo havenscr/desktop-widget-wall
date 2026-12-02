@@ -23,6 +23,8 @@ function Face({ name }: { name: string }) {
 export function ReplyBar() {
   const s = useYtPost();
   const box = useRef<HTMLInputElement | null>(null);
+  const undoBtn = useRef<HTMLButtonElement | null>(null);
+  const lastTarget = useRef<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const target = s.target;
   useEffect(() => {
@@ -41,6 +43,23 @@ export function ReplyBar() {
     }
     // Focus once per comment, and again when the box returns after an undo.
   }, [target?.id, s.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Focus follows the screen: Undo while a send is held, then the row's Reply button (or the list) once it posts or closes.
+  useEffect(() => {
+    if (s.phase === 'pending') {
+      undoBtn.current?.focus();
+      return;
+    }
+    const id = target?.id ?? lastTarget.current;
+    if (target) lastTarget.current = target.id;
+    if (!(s.phase === 'posted' || !target) || id === null) return;
+    const a = document.activeElement;
+    if (a && a !== document.body && !a.closest('.oa2-rb')) return;
+    const row = Array.from(document.querySelectorAll<HTMLElement>('[data-reply-id]')).find((b) => b.dataset.replyId === id);
+    const el = row ?? document.querySelector<HTMLElement>('.oa2-cms');
+    if (el && !row) el.tabIndex = -1;
+    el?.focus();
+    if (!target) lastTarget.current = null;
+  }, [s.phase, target?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!target) return null;
 
   const accounts = s.accounts?.accounts ?? [];
@@ -48,9 +67,17 @@ export function ReplyBar() {
   const room = left(s.text);
   const bare = s.text.trim() === mention(target.name).trim();
   const canSend = s.phase === 'compose' && s.slot !== null && room >= 0 && !bare && s.text.trim() !== '';
+  const ons = POST_SLOTS.filter((x) => accounts.find((a) => a.slot === x)?.signedIn === true);
+  const firstOn = ons[0];
+  const bucket = room <= 0 ? 'zero' : room <= WARN_LEFT ? 'warn' : 'ok';
   const cap = capLeft(s.used);
   const hint = [s.slot === null ? 'Pick an account' : null, cap !== null ? `${cap} ${cap === 1 ? 'post' : 'posts'} left today` : null].filter(Boolean).join(' · ') || 'Esc to cancel';
   const onKey = (e: KeyboardEvent) => {
+    // A held Enter must not fall through to Undo once focus has moved there.
+    if (e.key === 'Enter' && e.repeat) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -86,10 +113,14 @@ export function ReplyBar() {
           <IconX size={20} aria-hidden="true" />
         </button>
       </div>
+      <span className="oa2-sr" role="status">
+        {bucket === 'zero' ? '0 characters left' : bucket === 'warn' ? '20 characters left' : ''}
+      </span>
       <div className="oa2-rb-chips" role="radiogroup" aria-label="Post as">
         {POST_SLOTS.map((slot: PostSlot) => {
           const a = accounts.find((x) => x.slot === slot);
           const on = a?.signedIn === true;
+          const tab = on && (s.slot === slot || (s.slot === null && slot === firstOn));
           const label = on ? (a?.channelTitle ?? SLOT_NAMES[slot]) : SLOT_NAMES[slot];
           return (
             <button
@@ -98,6 +129,16 @@ export function ReplyBar() {
               role="radio"
               aria-checked={s.slot === slot}
               aria-disabled={!on || pending}
+              tabIndex={tab ? 0 : -1}
+              onKeyDown={(e) => {
+                const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+                if (!dir || pending || ons.length === 0) return;
+                e.preventDefault();
+                const at = ons.indexOf(slot);
+                const next = ons[((at < 0 ? (dir > 0 ? -1 : 0) : at) + dir + ons.length) % ons.length];
+                s.pick(next);
+                document.querySelector<HTMLElement>(`[data-chip="${next}"]`)?.focus();
+              }}
               data-chip={slot}
               data-off={on ? undefined : 'true'}
               className="oa2-rb-chip"
@@ -115,9 +156,10 @@ export function ReplyBar() {
       {pending ? (
         <div className="oa2-rb-undo" data-undo="true" style={{ ['--p' as string]: `${(elapsed / UNDO_MS) * 100}%` }}>
           <span className="oa2-rb-ut" role="status">
-            Posting as {slotName} in {secs} s.
+            Posting as {slotName}
+            <span aria-hidden="true"> in {secs} s.</span>
           </span>
-          <button type="button" className="oa-btn sm fill" disabled={s.ticket === null} onClick={() => void s.undo()}>
+          <button ref={undoBtn} type="button" className="oa-btn sm fill" onClick={() => void s.undo()}>
             Undo
           </button>
         </div>
@@ -134,7 +176,8 @@ export function ReplyBar() {
               autoComplete="off"
               onChange={(e) => s.setText(e.target.value)}
             />
-            <span className="oa2-rb-ct" data-amber={room <= WARN_LEFT ? 'true' : undefined} aria-live="polite">
+            {s.clipped && <span className="oa2-rb-max">200 max</span>}
+            <span className="oa2-rb-ct" data-amber={room <= WARN_LEFT ? 'true' : undefined}>
               {room} left
             </span>
           </div>

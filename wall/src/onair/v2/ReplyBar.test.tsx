@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import type { PostAccounts } from '../ytpost';
+import { Comments } from './Comments';
 import { ReplyBar } from './ReplyBar';
 import { POST_CAP, useYtPost } from './ytpostStore';
 
@@ -83,7 +84,8 @@ it('Enter sends once an account is picked and an undo bar names the account; Und
     fireEvent.keyDown(box, { key: 'Enter' });
   });
   expect(sent).toEqual([['ae', 'm1', '@Rowan hi there']]);
-  expect(screen.getByText('Posting as Sample Studio in 5 s.')).toBeTruthy();
+  expect(document.querySelector('.oa2-rb-ut')?.textContent).toBe('Posting as Sample Studio in 5 s.');
+  expect(document.querySelector('.oa2-rb-ut [aria-hidden="true"]')).not.toBeNull();
   fireEvent.click(screen.getByText('Undo'));
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect((screen.getByLabelText('Reply to Rowan') as HTMLInputElement).value).toBe('@Rowan hi there');
@@ -130,11 +132,13 @@ it('Esc cancels the reply, and undoes a send that is still held first', async ()
   await act(async () => {
     fireEvent.click(screen.getByText('Send'));
   });
-  fireEvent.keyDown(document.querySelector('.oa2-rb') as HTMLElement, { key: 'Escape' });
+  expect(document.activeElement?.textContent).toBe('Undo');
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(useYtPost.getState().phase).toBe('compose');
   expect(useYtPost.getState().target).not.toBeNull();
-  fireEvent.keyDown(screen.getByLabelText('Reply to Rowan'), { key: 'Escape' });
+  expect(document.activeElement).toBe(screen.getByLabelText('Reply to Rowan'));
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
   expect(useYtPost.getState().target).toBeNull();
 });
 
@@ -143,4 +147,105 @@ it('shows the remaining posts only when 5 or fewer are left', async () => {
   expect(screen.queryByText(/left today/)).toBeNull();
   act(() => useYtPost.setState({ used: POST_CAP - 4 }));
   expect(screen.getByText(/4 posts left today/)).toBeTruthy();
+});
+
+it('Enter repeat and a double click send once', async () => {
+  await openBar();
+  fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
+  fireEvent.change(screen.getByLabelText('Reply to Rowan'), { target: { value: '@Rowan once' } });
+  const box = screen.getByLabelText('Reply to Rowan');
+  await act(async () => {
+    fireEvent.keyDown(box, { key: 'Enter' });
+    fireEvent.keyDown(box, { key: 'Enter', repeat: true });
+  });
+  expect(sent).toHaveLength(1);
+  // A held Enter lands on Undo (focus moved there) and must not undo.
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Enter', repeat: true });
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(useYtPost.getState().phase).toBe('pending');
+});
+
+it('a double click on Send sends once', async () => {
+  await openBar();
+  fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
+  fireEvent.change(screen.getByLabelText('Reply to Rowan'), { target: { value: '@Rowan twice' } });
+  const send = screen.getByText('Send');
+  await act(async () => {
+    fireEvent.click(send);
+    fireEvent.click(send);
+  });
+  expect(sent).toHaveLength(1);
+});
+
+it('focus returns to the Reply button once the post lands', async () => {
+  render(
+    <div>
+      <button data-reply-id="m1">Reply</button>
+      <ReplyBar />
+    </div>,
+  );
+  act(() => useYtPost.getState().open({ id: 'm1', name: 'Rowan' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Reply to Rowan'), { target: { value: '@Rowan hi' } });
+    fireEvent.click(screen.getByText('Send'));
+  });
+  answer = 'posted';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect((document.activeElement as HTMLElement).dataset.replyId).toBe('m1');
+});
+
+it('account chips are a roving radio group: one tab stop, arrows move and select, skipping signed-out', async () => {
+  await openBar();
+  const chip = (n: string) => document.querySelector(`[data-chip="${n}"]`) as HTMLElement;
+  expect([chip('ae').tabIndex, chip('hc').tabIndex, chip('personal').tabIndex]).toEqual([0, -1, -1]);
+  chip('ae').focus();
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowRight' });
+  expect(useYtPost.getState().slot).toBe('personal');
+  expect(document.activeElement).toBe(chip('personal'));
+  expect([chip('ae').tabIndex, chip('personal').tabIndex]).toEqual([-1, 0]);
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowRight' });
+  expect(useYtPost.getState().slot).toBe('ae');
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowLeft' });
+  expect(useYtPost.getState().slot).toBe('personal');
+});
+
+it('the counter has no live region of its own; a hidden one speaks only at 20 and 0', async () => {
+  await openBar();
+  const box = screen.getByLabelText('Reply to Rowan');
+  const sr = () => document.querySelector('.oa2-sr')?.textContent;
+  expect(document.querySelector('.oa2-rb-ct')?.getAttribute('aria-live')).toBeNull();
+  fireEvent.change(box, { target: { value: 'x'.repeat(150) } });
+  expect(sr()).toBe('');
+  fireEvent.change(box, { target: { value: 'x'.repeat(185) } });
+  expect(sr()).toBe('20 characters left');
+  fireEvent.change(box, { target: { value: 'x'.repeat(300) } });
+  expect(sr()).toBe('0 characters left');
+  expect(screen.getByText('200 max')).toBeTruthy();
+});
+
+it('unmounting the Comments card cancels a held ticket and stops polling', async () => {
+  const cancelled: string[] = [];
+  mocks.set('wall2_ytpost_cancel', (a) => {
+    cancelled.push(String(a?.ticket));
+    return true;
+  });
+  let polls = 0;
+  mocks.set('wall2_ytpost_result', () => {
+    polls++;
+    return 'pending';
+  });
+  const view = render(<Comments now={0} />);
+  act(() => useYtPost.getState().open({ id: 'm1', name: 'Rowan' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  act(() => useYtPost.getState().pick('ae'));
+  await act(() => useYtPost.getState().send());
+  await act(() => vi.advanceTimersByTimeAsync(900));
+  const before = polls;
+  view.unmount();
+  expect(cancelled).toEqual(['t1']);
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(polls).toBe(before);
+  expect(useYtPost.getState().target).toBeNull();
 });

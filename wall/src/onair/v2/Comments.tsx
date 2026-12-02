@@ -70,7 +70,7 @@ function Rows({ messages, dim, replyId, canReply }: { messages: LiveMessage[]; d
   // While a reply is open the list also stays put, so the comment being answered does not move.
   const shown = (over || replying) && held ? held : messages;
   useLayoutEffect(() => {
-    if (replying) setHeld((h) => h ?? messages);
+    if (replying) setHeld(messages);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replying]);
   const mark = () => {
@@ -128,7 +128,7 @@ function Rows({ messages, dim, replyId, canReply }: { messages: LiveMessage[]; d
             <span className="oa2-cm-t">{m.text}</span>
           </div>
           {canReply && (
-            <button type="button" className="oa2-cm-reply" aria-label={`Reply to ${m.name}`} onClick={() => useYtPost.getState().open({ id: m.id, name: m.name })}>
+            <button type="button" className="oa2-cm-reply" aria-label={`Reply to ${m.name}`} data-reply-id={m.id} onClick={() => useYtPost.getState().open({ id: m.id, name: m.name })}>
               <IconArrowBackUp size={20} aria-hidden="true" />
               Reply
             </button>
