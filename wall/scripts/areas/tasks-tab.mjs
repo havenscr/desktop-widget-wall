@@ -825,8 +825,8 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Today, typical',
       },
       'tasktab-title-squeezed': {
-        css: '.tb-title { flex: 0 1 30% !important; min-width: 0 !important; } .tb-main { flex-wrap: nowrap !important; }',
-        expect: /^ *FAIL tasks: a row title column is .* \(under 55%\)/m,
+        css: '.tb-title { flex: none !important; width: 90px !important; min-width: 0 !important; }',
+        expect: /^ *FAIL tasks: the right column leaves the title .* only/m,
         appliesTo: (v) => v.name === 'Tasks, All, long titles',
       },
       'tasktab-gutter': {
