@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { usePlaceStore } from '../../state/places';
 import { beforeVideo } from '../oneSource';
-import { defaultLabel, parseLink, refKey, validId, type WatchRef } from './links';
+import { defaultLabel, LINK_ERRORS, parseLink, refKey, validId, type WatchRef } from './links';
 import { playerLink } from './playerLink';
 import { useWatchRest } from './rest';
 import { PLAYER_VOLUME } from './urls';
@@ -47,7 +47,8 @@ function writeTuneSoon(): void {
   if (tuneTimer === null) tuneTimer = setTimeout(flushTune, TUNE_WRITE_MS);
 }
 import { relinkSaved } from './rowMenuModel';
-import { addSaved, cleanLabel, cleanText, loadSaved, MAX_LABEL, noteMeta, notePlay, removeSaved, renameSaved, saveSaved, tagSaved, type SavedItem, type SavedMeta } from './saved';
+import { addSaved, cleanLabel, cleanText, loadSaved, markSeen, MAX_LABEL, nameChannel, noteMeta, notePlay, removeSaved, renameSaved, saveSaved, tagSaved, type SavedItem, type SavedMeta } from './saved';
+import { youtube } from '../../music/youtube';
 import { stopLine, type StopReason } from './stops';
 
 export type UnwindTab = 'listen' | 'watch';
@@ -147,6 +148,18 @@ export interface WatchState {
   addLink: (text: string) => string | null;
   /** Save one checked item at the top of the list (the same path as a pasted link); the refusal line, or null. `openName` false leaves the name field alone. */
   addRef: (ref: WatchRef, openName?: boolean, meta?: SavedMeta) => string | null;
+  /**
+   * Save a channel from a pasted @name (without the @): signed in only, the name is looked up first. Resolves to the refusal line, or null when it was saved.
+   * Signed out it refuses with the line that says to sign in or paste the /channel/ link.
+   */
+  addHandle: (handle: string) => Promise<string | null>;
+  /** Give a saved channel whose label is still the default its name from YouTube, once (never over a typed name). */
+  fillChannelName: (key: string, name: string) => void;
+  /**
+   * Play a channel row: its newest upload, as a video (the channel is never in the frame). The play counts for the channel and
+   * its new uploads count as seen. False for a key that is not a saved channel or an upload that does not pass.
+   */
+  playChannel: (key: string, upload: { id: string; title: string }) => boolean;
   /** Fill the length and views a saved item lacks (what it has stays). */
   noteMeta: (key: string, meta: SavedMeta) => void;
   /** Give a saved video or live stream that still has its default label the player's title for it, once; false when nothing changed. */
@@ -223,7 +236,44 @@ export const useWatchStore = create<WatchState>((set, get) => ({
   addLink: (text) => {
     const parsed = parseLink(text);
     if (!parsed.ok) return parsed.error;
-    return get().addRef(parsed.ref);
+    // A channel is named from its feed, so its name field stays shut.
+    return get().addRef(parsed.ref, parsed.ref.kind !== 'channel');
+  },
+  addHandle: async (handle) => {
+    try {
+      const status = await youtube.status();
+      if (!status.setup || !status.signedIn || status.reason !== null) return LINK_ERRORS.handle;
+    } catch {
+      return LINK_ERRORS.handle;
+    }
+    let found;
+    try {
+      found = await youtube.resolveChannel(handle);
+    } catch (e) {
+      return handleError(e);
+    }
+    if (!found || !validId('channel', found.id)) return 'Could not read that channel.';
+    const refused = get().addRef({ kind: 'channel', id: found.id }, false, { pic: found.pic });
+    if (refused) return refused;
+    get().fillChannelName(`channel:${found.id}`, found.title);
+    return null;
+  },
+  fillChannelName: (key, name) => {
+    const items = nameChannel(get().saved, key, name) as SavedItem[];
+    if (items === get().saved) return;
+    saveSaved(items);
+    set({ saved: items });
+  },
+  playChannel: (key, upload) => {
+    const item = get().saved.find((i) => refKey(i) === key);
+    if (!item || item.kind !== 'channel' || !validId('video', upload.id)) return false;
+    beforeVideo();
+    recordPlay(key);
+    const seen = markSeen(get().saved, key, Date.now());
+    saveSaved(seen);
+    const video: SavedItem = { kind: 'video', id: upload.id, label: cleanText(upload.title, MAX_LABEL) || 'YouTube video' };
+    set({ saved: seen, playing: video, restart: restartOf(get(), video, false), startAt: null, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
+    return true;
   },
   addRef: (ref, openName = true, meta) => {
     const r = addSaved(get().saved, ref, meta, Date.now());
@@ -299,8 +349,8 @@ export const useWatchStore = create<WatchState>((set, get) => ({
   },
   setEditing: (editing) => set({ editing }),
   play: (ref, startAt = null, again = false) => {
-    // A playlist made on the wall is never in the frame itself: its videos are played one at a time (`ownPlay`).
-    if (ref.kind === 'own') return;
+    // A playlist made on the wall is never in the frame itself: its videos are played one at a time (`ownPlay`). A channel plays its newest upload (`playChannel`).
+    if (ref.kind === 'own' || ref.kind === 'channel') return;
     const item = get().saved.find((i) => refKey(i) === refKey(ref));
     if (!item) return;
     beforeVideo();
@@ -369,6 +419,15 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     if (peek !== get().peek) set({ peek });
   },
 }));
+
+/** The line for a failed @name lookup: Rust's fixed words, never an address or a name. */
+function handleError(e: unknown): string {
+  const word = e instanceof Error ? e.message : typeof e === 'string' ? e : '';
+  if (word === 'not found') return 'No YouTube channel has that @name.';
+  if (word === 'quota' || word === 'quota-all') return 'YouTube lookups are used up for now. Try again later.';
+  if (word === 'sign in again' || word === 'not set up') return LINK_ERRORS.handle;
+  return 'Could not look that channel up. Try again in a moment.';
+}
 
 /** The restart count for a play: one more when `again` asks for the item already in the frame, else unchanged. */
 function restartOf(st: Pick<WatchState, 'playing' | 'restart'>, item: WatchRef, again: boolean): number {

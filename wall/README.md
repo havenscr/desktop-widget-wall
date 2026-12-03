@@ -228,6 +228,43 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   reason (`none`, `busy`, `down`, `failed`, `sign-in-again`, `setup-broken`, `denied`,
   `cancelled`, `timed-out`, `quota`, `quota-all`, `not-found`, `invalid`, `ended`), an HTTP status and
   milliseconds. Never an id, page token, token, client value, title, channel or search words.
+- **Channel rows** (`src-tauri/src/wall2_youtube/channels.rs`, `wall/src/unwind/watch/channelStore.ts`, `ChannelRow.tsx`). A saved
+  YouTube channel is a row of the Watch list: a picture or an initials tile, its name, "Newest: <title>, 2d ago" and a "2 new"
+  badge. A click plays the newest upload as a video (the channel itself is never in the frame; a channel id never reaches a frame
+  address) and counts the play for the channel. Two commands, both behind the wall window check and run on a blocking thread:
+  - `wall2_youtube_channel_feeds(ids)` takes 1 to 50 channel ids (`UC` and 22 of `[A-Za-z0-9_-]`, else `invalid`) and reads each
+    channel's public upload feed, with no sign-in and no quota. The address is the constant `FEED_URL`
+    (`https://www.youtube.com/feeds/videos.xml?channel_id=`) plus the validated id, nothing else from the page; redirects are off
+    (only a plain 200 is a feed), no token or cookie is sent, each read gives up after 6 seconds, and a call stops after 20
+    seconds and returns what it has (the rest come next round). The feed is parsed outside the page by a strict streaming XML
+    reader (`quick-xml`, pinned to the version `plist` already pulls, no serde feature): a body of 256 KiB or more, a DOCTYPE, any
+    entity beyond the five and character references, nesting past 8 levels, a root that is not `feed` or a feed that does not end
+    refuses the whole feed; at most 20 entries are read and 15 kept; each kept entry needs a valid video id and a time between
+    2005 and a day ahead, else it is dropped alone; titles lose control and bidirectional characters and are cut to 200
+    characters, the channel name to 100; the feed's own `yt:channelId` must equal the id asked (else `mismatch`). The answer is
+    `[{ id, name, stale, uploads: [{ id, title, at }] }]` (`at` in seconds since 1970, newest first); a channel that failed and was
+    never read is left out. Rust keeps the last good copy per channel for 30 minutes (at most 50 channels): inside that time it is
+    served without a read; a failed read after it serves the old copy with `stale: true`. One refresh runs at a time (a second
+    caller gets `busy`).
+  - `wall2_youtube_channel_resolve(handle)` turns a pasted `@name` into `{ id, title, pic }`, signed in only (`channels.list` with
+    `forHandle`, through the same sign-in, host constant and fields mask as the other reads; handle `[A-Za-z0-9._-]{3,30}`; at
+    most 20 lookups an hour, then `quota`). `pic` is kept only when it is https on exactly `yt3.ggpht.com` or
+    `yt3.googleusercontent.com` and at most 300 characters; the page checks the same again when it reads a saved channel.
+  - **Log words** (`wall2-youtube.log`): `feed-ok`, `feed-failed`, `resolve-ok`, `resolve-failed`, each with a fixed reason word
+    (`none`, `busy`, `down`, `invalid`, `mismatch`, ...), a status and milliseconds; never an id, handle, title or address.
+  - **In the page.** The Watch card reads the feeds when it opens or a channel is added, then every 30 minutes, only while a
+    channel is saved. The answers are kept in their own key `wall2-watch-channel-feeds` (read strictly, at most 50 channels of 15
+    uploads), apart from the saved list, so the list and its v1 backup stay small. A channel item carries `seenAt` (set on save,
+    reset when its row plays) and `pic`; "N new" counts uploads after `seenAt`. Shorts are left out of "N new" and are never the
+    upload a row plays: signed in, the details read the list already has (`askDetails`, cached per id, 1 quota unit per 50 ids)
+    gives each upload's length, and 180 seconds or less counts as a Short (a duration heuristic, not YouTube's own flag); signed
+    out there are no lengths and every upload counts. A channel with no upload found is a disabled row saying "No uploads found".
+    Channels are saved by a `/channel/UC...` link (with or without `/videos`, `/streams` or `/featured`) at once, or by a
+    `/@handle` link, which is looked up first; signed out it is refused with "Sign in to YouTube to save a channel by its @name, or
+    paste its /channel/ link". `/c/` and `/user/` links are refused. At most 50 channels are saved. A Channels chip and type group
+    show only while one is saved, and Newest uploaded sorts a channel by its newest upload. A build older than this one drops
+    channel rows on read; the raw-slot copy it keeps still holds the original text. Dev mock: `?watch=mock&wchan=two` (one channel
+    with a long name and a long newest title, one with no uploads). Fit area: `scripts/areas/watch-channels.mjs`.
 - **The library** (`wall2_youtube.rs`, the YouTube side of the music card). Five commands, each
   opening with the window check and running its read on a blocking thread:
   `wall2_youtube_playlists(page_token?, fresh?)`, `wall2_youtube_items(playlist_id, page_token?,
@@ -2321,7 +2358,8 @@ there, still playing, when the owner comes back (see "The stage layer" below).
 - **The list** (`WatchCard.tsx`, right wing above Room): saved items and one field, "Paste a
   YouTube or Twitch link". `links.ts` parses strictly: `youtu.be/<id>`,
   `youtube.com/watch?v=<id>`, `youtube.com/shorts/<id>`, `youtube.com/live/<id>`,
-  `youtube.com/playlist?list=<id>`, `music.youtube.com/watch?v=<id>` and
+  `youtube.com/playlist?list=<id>`, `youtube.com/channel/UC...` and `youtube.com/@handle` (a channel row, see "Channel rows" under
+  YouTube), `music.youtube.com/watch?v=<id>` and
   `music.youtube.com/playlist?list=<id>` (that host exactly, nothing else under it) and
   `twitch.tv/<login>`, with or without the scheme, `www.` or `m.` (YouTube and Twitch only).
   **A link that names a video is saved as that video**, even when it also carries a `list=`

@@ -1143,19 +1143,19 @@ button.ws-play[aria-disabled='true'] {
   min-width: 0;
   display: flex;
   gap: 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: hidden;
   /* Room on every side for the 5 px focus ring, which a scroll box would clip; the margin gives the room back. */
   padding: 6px;
   margin: -6px;
 }
-/* The right-edge fade only while chips run past the edge. */
-.w-chips.over {
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+/* Grown, every chip shows: they wrap onto a second line when they do not fit one. */
+.w-chiprow.wrap {
+  height: auto;
+  min-height: 32px;
+  align-items: flex-start;
 }
-.w-chips::-webkit-scrollbar {
-  display: none;
+.w-chips.wrap {
+  flex-wrap: wrap;
 }
 .w-chip,
 .w-sortchip {
@@ -2238,4 +2238,126 @@ button.ws-play[aria-disabled='true'] {
   .wh-right {
     transition: none;
   }
+}
+
+/* ---- channel rows: a picture or initials tile, "Newest: <title>, 2d ago", and a "2 new" badge ---- */
+.w-chlead {
+  width: 28px;
+  height: 28px;
+}
+.w-chpic,
+.w-chinit {
+  display: block;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #0a071c;
+}
+.w-chlead .w-chpic,
+.w-chlead .w-chinit {
+  width: 28px;
+  height: 28px;
+}
+.w-chinit {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  font: 700 16px/1 var(--disp);
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: linear-gradient(140deg, rgba(154, 123, 255, 0.55), rgba(255, 61, 154, 0.38)), #0a071c;
+  box-shadow: inset 0 0 0 1px rgba(200, 180, 255, 0.45);
+}
+/* In the picture views the face sits inside the same tile a video row has: a circle at the size the other kinds' icons use (40 px in the large view),
+   centred in the tile; the small view's face is set below. */
+.w-chtile .w-chpic,
+.w-chtile .w-chinit {
+  height: 40px;
+  width: 40px;
+}
+.w-chtile .w-chinit {
+  font-size: 16px;
+}
+/* The line under the name is the siblings' one 16 px line: "Newest: <title>, 2d ago" when that fits it whole, else the short form
+   (ChannelText decides), so it is never cut and never needs an ellipsis. */
+.w-sub.w-chsub {
+  text-overflow: clip;
+}
+.w-newbadge {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font: 600 16px/1 var(--disp);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(255, 61, 154, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(255, 150, 205, 0.55);
+}
+.w-newbadge.on-tile {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 1;
+  background: rgba(120, 20, 70, 0.92);
+}
+/* A channel with nothing found stays readable: the faded colour is the row's, never an opacity on the text. */
+.w-row.ch-row.none .w-chlead,
+.w-row.ch-row.none .w-chtile {
+  opacity: 0.6;
+}
+/* The "N new" badge stays on show while the row's two actions do; it moves left to leave them their room. */
+.lib .lib-grid.m-list .w-row.ch-row:is(:hover, :focus-within) .w-play > .w-newbadge {
+  margin-right: 76px;
+}
+/* A 16 px gutter between a channel row's parts in the list view. The small view keeps its siblings' gap, so the text lines up with theirs. */
+.w-list:not(.m-large):not(.m-small) .w-row.ch-row .w-play {
+  gap: 16px;
+}
+/* The small view's face is a 44 px circle at the top of its 54 px tile, so the badge can lie across the tile's foot without covering the initials. */
+.w-list.m-small .w-chtile {
+  align-items: start;
+}
+.w-list.m-small .w-chtile .w-chpic,
+.w-list.m-small .w-chtile .w-chinit {
+  height: 44px;
+  width: 44px;
+}
+.w-list.m-small .w-chtile .w-chinit {
+  font-size: 16px;
+}
+.w-list.m-small .w-newbadge.on-tile {
+  top: auto;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+/* Large: the badge lies over the tile's top left corner, where the siblings' corner marks sit. */
+.w-list.m-large .w-newbadge.on-tile {
+  top: 6px;
+  left: 6px;
+}
+/* The library's small view shows Rename and Remove over the end of a hovered row: as the list view does, the name keeps clear of them (a narrower box
+   re-fits the title, which may take a third line at 16 px) and the sub line, which has no room beside them even in its short form, gives the place up
+   while they show; its full sentence is the row's hover tip. */
+.lib .lib-grid.m-small .w-row.ch-row:is(:hover, :focus-within) .w-text > .w-label {
+  width: calc(100% - 66px);
+  --fit-box-h: 54px;
+}
+.lib .lib-grid.m-small .w-row.ch-row:is(:hover, :focus-within) .w-text > .w-chsub {
+  display: none;
+}
+
+/* The library's list column is 296 px: a channel row gives its end padding to the name, so its parts keep a 10 px gutter, so a name beside the status word takes two whole lines rather than three. */
+.lib .lib-grid.m-list .w-row.ch-row .w-play {
+  padding: 0 0 0 6px;
+  gap: 10px;
+}
+/* While the actions show, the badge keeps its place just left of them and the name may take a third line at 16 px (three whole lines in the 90 px that are left of a 30 character name). */
+.lib .lib-grid.m-list .w-row.ch-row:is(:hover, :focus-within) .w-label {
+  --fit-box-h: 54px;
 }

@@ -24,6 +24,8 @@ import { TagField } from './TagField';
 import { ModeSwitch } from './ModeSwitch';
 import { KindIcon, LinkField, NameField, TagPills } from './WatchCard';
 import { useWatchStore } from './store';
+import { ChannelRow } from './ChannelRow';
+import { newestAtFor, useChannelStore } from './channelStore';
 
 /** The panel's size and place on the 2560 x 720 wall: 1220 x 630 at (1319, 20); its body holds three 296 px columns, or four 222 px tiles. */
 const WHEEL_STEP_PX = 80;
@@ -94,9 +96,12 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const listId = pickedList(pick);
   const listTotal = listId ? (lists[listId]?.items.length ?? 0) : saved.length;
   const pickedName = listId ? saved.find((i) => i.kind === 'own' && i.id === listId)?.label ?? '' : '';
+  const channelFeeds = useChannelStore((s) => s.feeds);
+  const channelShorts = useChannelStore((s) => s.shorts);
+  const newestAt = useMemo(() => newestAtFor({ feeds: channelFeeds, shorts: channelShorts }), [channelFeeds, channelShorts]);
   const shown = useMemo(
-    () => (listId ? playlistVideos(saved, lists, listId, text) : libraryItems(saved, pick, text, view.sort, live)),
-    [saved, lists, pick, listId, text, view.sort, live],
+    () => (listId ? playlistVideos(saved, lists, listId, text) : libraryItems(saved, pick, text, view.sort, live, newestAt)),
+    [saved, lists, pick, listId, text, view.sort, live, newestAt],
   );
   const narrowed = pick !== ALL_PICK || text.trim() !== '';
   const playingKey = playing ? refKey(playing) : null;
@@ -234,6 +239,21 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
         </li>
       );
     }
+    if (item.kind === 'channel' && !inside)
+      return (
+        <ChannelRow
+          key={key}
+          item={item}
+          mode={mode}
+          now={now}
+          inCall={inCall}
+          playingId={playing?.kind === 'video' ? playing.id : null}
+          tags={<TagPills tags={item.tags} label={item.label} mode={mode} />}
+          onMenu={(e, byKeyboard) => openRowMenu(e, key, byKeyboard)}
+          onRename={() => setRenaming(key)}
+          onRemove={() => removeRow(key)}
+        />
+      );
     const on = inside ? own !== null && own.listId === inside && own.videoId === item.id : playingKey === key;
     return (
       <li key={key} data-key={key} className="w-item">

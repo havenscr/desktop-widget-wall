@@ -19,6 +19,7 @@ pub mod live;
 pub mod mood;
 pub mod post_auth;
 pub mod post;
+pub mod channels;
 
 const NOT_SETUP: &str = "not set up";
 const SIGN_AGAIN: &str = "sign in again";
@@ -173,6 +174,9 @@ trait Http: Send + Sync {
     /// One JSON POST to a fixed address with a bearer token (the one write call). Same body
     /// limits as `get`. Fakes that never post keep this default, which is a network failure.
     fn post_json(&self, _url: &str, _bearer: &str, _body: &str, _limit: u64, _timeout: Duration) -> Result<HttpReply, ()> { Err(()) }
+    /// One GET to a fixed public address: no token, no cookies, no redirects. Body limits as `get`.
+    /// Fakes that never read a public address keep this default, which is a network failure.
+    fn get_public(&self, _url: &str, _limit: u64, _timeout: Duration) -> Result<HttpReply, ()> { Err(()) }
 }
 
 fn read_limited(reader: &mut dyn Read, limit: u64) -> Result<Vec<u8>, &'static str> {
@@ -1276,9 +1280,12 @@ mod tests {
     }
 
     type Call = (String, Vec<(String, String)>);
-    pub(super) struct FakeHttp { replies: Mutex<VecDeque<Result<HttpReply, ()>>>, calls: Mutex<Vec<Call>>, gets: Mutex<VecDeque<Result<HttpReply, ()>>>, get_calls: Mutex<Vec<(String, String)>> }
+    pub(super) struct FakeHttp { replies: Mutex<VecDeque<Result<HttpReply, ()>>>, calls: Mutex<Vec<Call>>, gets: Mutex<VecDeque<Result<HttpReply, ()>>>, get_calls: Mutex<Vec<(String, String)>>, public: Mutex<VecDeque<Result<HttpReply, ()>>>, public_calls: Mutex<Vec<String>> }
     impl FakeHttp {
-        fn new(replies: Vec<Result<HttpReply, ()>>) -> Self { Self { replies: Mutex::new(replies.into()), calls: Mutex::new(Vec::new()), gets: Mutex::new(VecDeque::new()), get_calls: Mutex::new(Vec::new()) } }
+        fn new(replies: Vec<Result<HttpReply, ()>>) -> Self { Self { replies: Mutex::new(replies.into()), calls: Mutex::new(Vec::new()), gets: Mutex::new(VecDeque::new()), get_calls: Mutex::new(Vec::new()), public: Mutex::new(VecDeque::new()), public_calls: Mutex::new(Vec::new()) } }
+        /// Answers for the public reads (`get_public`).
+        pub(super) fn public(replies: Vec<Result<HttpReply, ()>>) -> Self { let h = Self::new(vec![]); *lock(&h.public) = replies.into(); h }
+        pub(super) fn public_urls(&self) -> Vec<String> { lock(&self.public_calls).clone() }
         /// Answers for the reads (GET); `posts` answer the token calls.
         pub(super) fn reads(gets: Vec<Result<HttpReply, ()>>, posts: Vec<Result<HttpReply, ()>>) -> Self { let h = Self::new(posts); *lock(&h.gets) = gets.into(); h }
         pub(super) fn get_urls(&self) -> Vec<String> { lock(&self.get_calls).iter().map(|c| c.0.clone()).collect() }
@@ -1294,6 +1301,10 @@ mod tests {
         fn get(&self, url: &str, bearer: &str, _limit: u64, _timeout: Duration) -> Result<HttpReply, ()> {
             lock(&self.get_calls).push((url.to_string(), bearer.to_string()));
             lock(&self.gets).pop_front().unwrap_or(Err(()))
+        }
+        fn get_public(&self, url: &str, _limit: u64, _timeout: Duration) -> Result<HttpReply, ()> {
+            lock(&self.public_calls).push(url.to_string());
+            lock(&self.public).pop_front().unwrap_or(Err(()))
         }
     }
     pub(super) fn reply(status: u16, body: &str) -> Result<HttpReply, ()> { Ok(HttpReply { status, body: body.as_bytes().to_vec() }) }
@@ -3184,6 +3195,12 @@ impl Http for RealHttp {
     fn get(&self, url: &str, bearer: &str, limit: u64, timeout: Duration) -> Result<HttpReply, ()> {
         let agent = ureq::AgentBuilder::new().timeout(timeout.max(Duration::from_millis(1))).redirects(0).build();
         let response = match agent.get(url).set("Authorization", &format!("Bearer {bearer}")).call() { Ok(r) | Err(ureq::Error::Status(_, r)) => r, Err(_) => return Err(()) };
+        let status = response.status();
+        Ok(bounded_reply(status, &mut response.into_reader(), limit))
+    }
+    fn get_public(&self, url: &str, limit: u64, timeout: Duration) -> Result<HttpReply, ()> {
+        let agent = ureq::AgentBuilder::new().timeout(timeout.max(Duration::from_millis(1))).redirects(0).build();
+        let response = match agent.get(url).call() { Ok(r) | Err(ureq::Error::Status(_, r)) => r, Err(_) => return Err(()) };
         let status = response.status();
         Ok(bounded_reply(status, &mut response.into_reader(), limit))
     }

@@ -7,7 +7,7 @@
  * pasted value can never carry a host, a path or a script into a frame address.
  */
 
-export const KINDS = ['video', 'live', 'playlist', 'twitch', 'own'] as const;
+export const KINDS = ['video', 'live', 'playlist', 'twitch', 'own', 'channel'] as const;
 export type WatchKind = (typeof KINDS)[number];
 
 export interface WatchRef {
@@ -23,6 +23,10 @@ const PLAYLIST_ID = /^[A-Za-z0-9_-]{13,64}$/;
 const LOGIN = /^[a-z0-9_]{3,25}$/;
 /** A playlist made on the wall: 12 of `[a-z0-9]`. Never a YouTube shape, so it never reaches a frame address. */
 export const OWN_ID = /^[a-z0-9]{12}$/;
+/** A YouTube channel id: `UC` and 22 of `[A-Za-z0-9_-]`. Never reaches a frame address (a channel plays its newest video). */
+export const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
+/** A channel @handle without the `@`: 3 to 30 of `[A-Za-z0-9._-]`. Looked up in Rust, signed in only. */
+export const HANDLE = /^[A-Za-z0-9._-]{3,30}$/;
 
 /** A pasted link longer than this is refused before it is read. */
 export const MAX_LINK_LENGTH = 2048;
@@ -44,6 +48,8 @@ export function validId(kind: WatchKind, id: unknown): id is string {
       return LOGIN.test(id);
     case 'own':
       return OWN_ID.test(id);
+    case 'channel':
+      return CHANNEL_ID.test(id);
   }
 }
 
@@ -58,7 +64,7 @@ export function validRef(v: unknown): v is WatchRef {
  * A read link: what it names, and, for a video link that also carries a valid playlist id, that
  * playlist as a second, optional choice (never saved unless the owner asks).
  */
-export type ParseResult = { ok: true; ref: WatchRef; alsoList?: WatchRef } | { ok: false; error: string };
+export type ParseResult = { ok: true; ref: WatchRef; alsoList?: WatchRef } | { ok: false; error: string; handle?: string };
 
 export const LINK_ERRORS = {
   empty: 'Paste a YouTube or Twitch link first.',
@@ -66,6 +72,9 @@ export const LINK_ERRORS = {
   other: 'That is not a YouTube or Twitch link.',
   youtube: 'That YouTube link has no video, live stream or playlist in it.',
   twitch: 'That Twitch link has no channel in it.',
+  oldChannel: 'Paste the channel\u2019s /channel/ link or its @name link; /c/ and /user/ links are not read.',
+  /** A pasted @handle is not an id: what a caller that cannot look it up says (the one that can reads `handle`). */
+  handle: 'Sign in to YouTube to save a channel by its @name, or paste its /channel/ link',
 } as const;
 
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com']);
@@ -126,6 +135,25 @@ function video(id: string, list: string | null): ParseResult {
   return ok('video', id);
 }
 
+/** A channel page: `/channel/UC...` or `/@handle`, optionally followed by one of its tabs. Other tab words are refused. */
+const CHANNEL_TABS = new Set(['videos', 'streams', 'featured']);
+
+function channelLink(path: string[], word: (i: number) => string): ParseResult | null {
+  const first = path[0] ?? '';
+  const tabOk = path.length === 1 || (path.length === 2 && CHANNEL_TABS.has(word(1)));
+  if (word(0) === 'channel') {
+    if (path.length >= 2 && validId('channel', path[1]) && (path.length === 2 || (path.length === 3 && CHANNEL_TABS.has(word(2))))) return ok('channel', path[1]);
+    return fail(LINK_ERRORS.youtube);
+  }
+  if (first.startsWith('@')) {
+    const handle = first.slice(1);
+    if (tabOk && HANDLE.test(handle)) return { ok: false, error: LINK_ERRORS.handle, handle };
+    return fail(LINK_ERRORS.youtube);
+  }
+  if (word(0) === 'c' || word(0) === 'user') return fail(LINK_ERRORS.oldChannel);
+  return null;
+}
+
 /** A `watch` link: the video when it names one (with its list as the second choice), else the playlist. */
 function watch(params: URLSearchParams): ParseResult {
   const v = params.get('v');
@@ -144,7 +172,7 @@ function parts(pathname: string): string[] {
 
 /**
  * Read a pasted link. Accepted: `youtu.be/<id>`, `youtube.com/watch?v=<id>`,
- * `youtube.com/shorts/<id>`, `youtube.com/live/<id>`, `youtube.com/playlist?list=<id>`,
+ * `youtube.com/shorts/<id>`, `youtube.com/channel/UC...` and `youtube.com/@handle` (a handle comes back as a refusal that also carries `handle`, for the caller that can look it up; `/c/` and `/user/` links are refused), `youtube.com/live/<id>`, `youtube.com/playlist?list=<id>`,
  * `music.youtube.com/watch?v=<id>`, `music.youtube.com/playlist?list=<id>` and
  * `twitch.tv/<login>`, with or without `https://` (or `http://`), `www.` or `m.` (YouTube and
  * Twitch only), in any case for the host and the path words. A link that names a video is that
@@ -189,6 +217,10 @@ export function parseLink(input: unknown): ParseResult {
   if (YOUTUBE_HOSTS.has(host) || MUSIC_HOSTS.has(host)) {
     const music = MUSIC_HOSTS.has(host);
     const list = url.searchParams.get('list');
+    if (!music) {
+      const channel = channelLink(path, word);
+      if (channel) return channel;
+    }
     if (path.length === 1 && word(0) === 'watch') return watch(url.searchParams);
     if (path.length === 1 && word(0) === 'playlist' && validId('playlist', list)) return ok('playlist', list);
     if (!music && path.length === 2 && word(0) === 'live' && validId('live', path[1])) return ok('live', path[1]);
@@ -216,6 +248,8 @@ export function kindName(kind: WatchKind): string {
       return 'Twitch channel';
     case 'own':
       return 'Your playlist';
+    case 'channel':
+      return 'YouTube channel';
   }
 }
 

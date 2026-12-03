@@ -31,6 +31,7 @@ const SCROLL_EVERY_MS = 30;
 export const PASTE_LINES = {
   playlist: 'A playlist holds videos. Paste a link to one video.',
   stream: 'A playlist holds videos. Save this one to the Watch list instead.',
+  channel: 'A playlist holds videos. Save this channel to the Watch list instead.',
 } as const;
 
 function typing(el: Element | null): boolean {
@@ -195,7 +196,7 @@ export function OwnEditor({ id }: { id: string }) {
       }
       return;
     }
-    showError(parsed.ref.kind === 'playlist' ? PASTE_LINES.playlist : PASTE_LINES.stream);
+    showError(parsed.ref.kind === 'playlist' ? PASTE_LINES.playlist : parsed.ref.kind === 'channel' ? PASTE_LINES.channel : PASTE_LINES.stream);
   };
 
   const playTip = items.length === 0 ? 'Add a video first' : inCall ? 'Video waits until the call ends' : `Play ${name}`;

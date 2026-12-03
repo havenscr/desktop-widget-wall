@@ -44,6 +44,8 @@ ureq = "2.9"
 # Pinned TLS for the Hue bridge (wall2_lightsync): same rustls and ring as ureq in the lockfile.
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 urlencoding = "2.1"
+# Channel upload feeds (wall2_youtube/channels.rs): streaming XML reader, no serde feature, same version plist already pulls.
+quick-xml = "=0.39.4"
 # Hue Entertainment stream (wall2_lightsync/stream.rs): pure Rust DTLS 1.2 with PSK, no OpenSSL.
 webrtc-dtls = { version = "=0.12.0", default-features = false }
 webrtc-util = { version = "=0.11.0", default-features = false, features = ["conn"] }

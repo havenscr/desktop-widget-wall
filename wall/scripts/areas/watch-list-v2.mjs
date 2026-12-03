@@ -34,7 +34,11 @@ function measureWatchListV2() {
   const rr = row.getBoundingClientRect();
   const content = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
   if (Math.abs(rr.top - c.top - 47) > 1.5) fails.push('the chip row is ' + r0(rr.top - c.top) + ' px under the card top (47)');
-  if (Math.abs(rr.height - 32) > 1) fails.push('the chip row is ' + r0(rr.height) + ' px tall (32)');
+  // Grown, every chip shows and they wrap: each extra line adds 42 px (a 32 px chip and the 10 px gap) to the row and moves the list down.
+  const lineTops = (r) => new Set([...r.querySelectorAll('.w-chips > .w-chip')].map((e) => Math.round(e.getBoundingClientRect().top))).size;
+  const extra = row.classList.contains('wrap') ? 42 * (lineTops(row) - 1) : 0;
+  if (Math.abs(rr.height - 32 - extra) > 1) fails.push('the chip row is ' + r0(rr.height) + ' px tall (' + (32 + extra) + ')');
+  if (!row.classList.contains('wrap') && row.querySelector('.w-chips').scrollWidth > row.querySelector('.w-chips').clientWidth + 1) fails.push('chips run past the strip at rest (a chip is cut; the rest belong behind the +N chip)');
   const sort = row.querySelector('.w-sortchip');
   const chips = [...row.querySelectorAll('.w-chip')];
   if (!sort) fails.push('no sort chip');
@@ -52,7 +56,7 @@ function measureWatchListV2() {
   const field = card.querySelector('.w-field');
   if (list) {
     const l = list.getBoundingClientRect();
-    if (Math.abs(l.top - c.top - 87) > 2) fails.push('the list starts ' + r0(l.top - c.top) + ' px under the card top (87)');
+    if (Math.abs(l.top - c.top - 87 - extra) > 2) fails.push('the list starts ' + r0(l.top - c.top) + ' px under the card top (' + (87 + extra) + ')');
     if (field && l.bottom > field.getBoundingClientRect().top + 0.5) fails.push('the list runs into the search box');
     const rows = [...list.querySelectorAll('.w-row')];
     for (const li of rows) { const b = li.getBoundingClientRect(); if (Math.abs(b.height - 40) > 1.5) { fails.push('a row is ' + r0(b.height) + ' px tall (40)'); break; } }
@@ -76,12 +80,23 @@ function measureWatchListV2() {
     // The playing badge (w-on) is the older 13 px caps badge, not part of the tag pieces.
     if (!e.classList.contains('w-on') && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
   }
-  if (!grownRow) {
-    const mask = getComputedStyle(row.querySelector('.w-chips')).maskImage || getComputedStyle(row.querySelector('.w-chips')).webkitMaskImage || '';
-    const chipsBox = row.querySelector('.w-chips');
-    const runsOver = chipsBox.scrollWidth > chipsBox.clientWidth + 1;
-    if (runsOver && mask.indexOf('gradient') < 0) fails.push('the chips do not fade at the right edge');
-    if (!runsOver && mask.indexOf('gradient') >= 0) fails.push('the chips fade although they all fit');
+  if (!grownRow && !row.classList.contains('wrap')) {
+    // At rest every chip is whole inside the strip (never cut, faded or parked out of sight) and the ones that do not fit stand behind one "+N" chip.
+    const box = row.querySelector('.w-chips');
+    const sb = box.getBoundingClientRect();
+    const more = row.querySelector('.w-more');
+    const mb = more && more.getBoundingClientRect();
+    for (const e of box.children) {
+      const b = e.getBoundingClientRect();
+      if (b.width === 0) continue;
+      const label = e.getAttribute('aria-label') || name(e);
+      if (b.right > sb.right - 6 + 0.5 || b.left < sb.left + 6 - 0.5) { fails.push('the chip "' + label + '" is cut by the strip edge'); break; }
+      if (getComputedStyle(e).opacity !== '1') { fails.push('the chip "' + label + '" is faded'); break; }
+    }
+    if (box.querySelector('[data-part]')) fails.push('a chip is parked out of sight (data-part)');
+    if (document.querySelector('.w-card.grown') === null && !more) fails.push('no +N chip although the chips run past the strip');
+    if (more && (!mb || mb.width === 0)) fails.push('the +N chip is not drawn');
+    if (more && !/^\d+ more types?: /.test(more.getAttribute('aria-label') || '')) fails.push('the +N chip is not named for the chips it holds ("' + more.getAttribute('aria-label') + '")');
   }
   const menu = card.querySelector('.w-sortmenu');
   if (menu) {
@@ -557,11 +572,11 @@ function measureWatchHead() {
   const k = head.querySelector('.u-k'); if (k) parts.push('title ' + x(k));
   const n = head.querySelector('.u-xs'); if (n) parts.push('count ' + x(n));
   for (const e of head.querySelectorAll('button')) parts.push((e.getAttribute('aria-label') || e.className) + ' ' + x(e));
-  for (const e of card.querySelectorAll('.w-chiprow button')) if (/^(All|Live|Videos|Playlists), |^Sort/.test(e.getAttribute('aria-label') || '')) parts.push((e.getAttribute('aria-label') || e.className) + ' ' + x(e));
+  for (const e of card.querySelectorAll('.w-chiprow button')) if (/^(All|Live|Videos), |^Sort/.test(e.getAttribute('aria-label') || '')) parts.push((e.getAttribute('aria-label') || e.className) + ' ' + x(e));
   return { head: true, xs: parts.join(' | ') };
 }
 
-const HEAD_XS = 'title 2023-2154 | count 2213-2295 | New playlist 2307-2339 | List 2352-2392 | Small pictures 2392-2432 | Large pictures 2432-2472 | Open the library 2485-2517 | All, 62 2023-2095 | Live, 1 2105-2175 | Videos, 47 2185-2291 | Playlists, 1 2301-2404 | Sort: Newest saved. No grouping. Change the order or the grouping 2409-2517';
+const HEAD_XS = 'title 2023-2154 | count 2213-2295 | New playlist 2307-2339 | List 2352-2392 | Small pictures 2392-2432 | Large pictures 2432-2472 | Open the library 2485-2517 | All, 62 2023-2095 | Live, 1 2105-2175 | Videos, 47 2185-2291 | Sort: Newest saved. No grouping. Change the order or the grouping 2409-2517';
 const REST = 'Watch list v2, rest';
 const GROWN = 'Watch grown, card grown over the timeline';
 const CLOSING = 'Watch grown, card closing after the pointer left';
@@ -608,7 +623,9 @@ function measureWatchGroups() {
   else {
     const rr = row.getBoundingClientRect();
     if (Math.abs(rr.top - c.top - 47) > 1.5) fails.push('the chip row is ' + r0(rr.top - c.top) + ' px under the card top (47)');
-    if (Math.abs(rr.height - 32) > 1) fails.push('the chip row is ' + r0(rr.height) + ' px tall (32)');
+    const lines = new Set([...row.querySelectorAll('.w-chips > .w-chip')].map((e) => Math.round(e.getBoundingClientRect().top))).size;
+    const extra = row.classList.contains('wrap') ? 42 * (lines - 1) : 0;
+    if (Math.abs(rr.height - 32 - extra) > 1) fails.push('the chip row is ' + r0(rr.height) + ' px tall (' + (32 + extra) + ')');
     const sort = row.querySelector('.w-sortchip');
     if (!sort) fails.push('no sort chip in the chip row');
     else {
@@ -773,7 +790,7 @@ export default {
       cvar(C_LARGE, 'large'),
       cvar(C_PLAY, 'large', '&wplay=1'),
       cvar(C_SMALL, 'small'),
-      variant(REST), variant(CHIP, VIDEOS), variant(TYPED, 'type:.w-paste=lo'), variant(MENU, SORT), variant(TAGS_MENU, `ctx:${ROW}`), variant(TAGS_FIELD, `ctx:${ROW} >> ${TAG_ITEM}`), variant(TAGS_ROWS, 'type:.w-paste=focus music'),
+      variant(REST), variant(CHIP, VIDEOS), variant(TYPED, 'type:.w-paste=lo'), variant(MENU, `${SORT} >> settle:body >> settle:body`), variant(TAGS_MENU, `ctx:${ROW}`), variant(TAGS_FIELD, `ctx:${ROW} >> ${TAG_ITEM}`), variant(TAGS_ROWS, 'type:.w-paste=focus music'),
       { name: TAGS_LONG_LIST, q: `?${LONG_BASE}&wlist=many`, checks: ['.w-card'] },
       { name: TAGS_LONG_ON, q: `?${LONG_BASE}&wlist=many&wplay=3`, checks: ['.w-card'] },
       { name: TAGS_LONG_OWN, q: `?${LONG_BASE}&wown=lists`, checks: ['.w-card'] },
@@ -799,7 +816,7 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch list v2: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch list v2: chip row 47 px under the card top and 32 px tall, 108 px sort chip, chips fading at the right edge, list from 87 with whole 40 px rows above the field, controls 32 px or more, labels 10 px inside their buttons, text 16 px or more, the sort menu inside the card');
+        emit('  ok   watch list v2: chip row 47 px under the card top and 32 px tall, 108 px sort chip, the chips that fit whole and a +N chip for the rest, list from 87 with whole 40 px rows above the field, controls 32 px or more, labels 10 px inside their buttons, text 16 px or more, the sort menu inside the card');
         return false;
       },
       watchGrown: (variant, results, emit) => {
@@ -921,7 +938,8 @@ export default {
       'watchlistv2-chip-height': { css: '.w-chip { height: 24px !important; }', expect: /^ *FAIL watch list v2: control .* is [\d.]+ px tall/m, appliesTo: (v) => v.name === REST },
       'watchlistv2-small-text': { css: '.w-chip-n { font-size: 13px !important; }', expect: /^ *FAIL watch list v2: text under 16 px/m, appliesTo: (v) => v.name === REST },
       'watchlistv2-tight-label': { css: '.w-chip { padding: 0 3px !important; }', expect: /^ *FAIL watch list v2: the label of .* px from the button edge/m, appliesTo: (v) => v.name === REST },
-      'watchlistv2-no-fade': { css: '.w-chips { -webkit-mask-image: none !important; mask-image: none !important; }', expect: /^ *FAIL watch list v2: the chips do not fade/m, appliesTo: (v) => v.name === REST },
+      'watchlistv2-no-more': { css: '.w-more { display: none !important; }', expect: /^ *FAIL watch list v2: (no \+N chip|the \+N chip is not drawn)/m, appliesTo: (v) => v.name === REST },
+      'watchlistv2-chip-cut': { css: '.w-chips > .w-chip:nth-child(2) { margin-right: 300px !important; }', expect: /^ *FAIL watch list v2: the chip ".*" is cut by the strip edge/m, appliesTo: (v) => v.name === REST },
       'watchlistv2-menu-out': { css: '.w-sortmenu { right: -300px !important; }', expect: /^ *FAIL watch list v2: the sort menu leaves the card/m, appliesTo: (v) => v.name === MENU },
       'watchlistv2-row-tall': { css: '.w-card .w-row { height: 52px !important; }', expect: /^ *FAIL watch list v2: a row is [\d.]+ px tall/m, appliesTo: (v) => v.name === CHIP },
       'watchtags-pills-push-actions': { css: '.w-tags { display: flex !important; right: -60px !important; }', expect: /^ *FAIL watch tags: the tag pills run past the label button/m, appliesTo: (v) => v.name === TAGS_ROWS },

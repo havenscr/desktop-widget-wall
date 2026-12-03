@@ -19,6 +19,10 @@ export interface SavedItem extends WatchRef {
   uploaded?: string;
   /** The owner's tags, cleaned, at most MAX_TAGS. */
   tags?: string[];
+  /** Channels only: when the owner last looked at it (set on save, reset when its row plays); uploads after this count as new (ms since 1970). */
+  seenAt?: number;
+  /** Channels only: its picture, kept only on one of Google's two picture hosts (checked again on every read). */
+  pic?: string;
 }
 
 /** What a save may know about the video: its length and view count. */
@@ -27,6 +31,8 @@ export interface SavedMeta {
   views?: number;
   /** The upload day, YYYY-MM-DD. */
   uploaded?: string | null;
+  /** A channel's picture address (kept only when it passes `goodPic`). */
+  pic?: string | null;
 }
 
 export const SAVED_KEY = 'wall2-watch-list';
@@ -48,6 +54,17 @@ export const MAX_VIEWS = 1_000_000_000_000;
 export const MAX_TAGS = 8;
 export const MAX_TAG = 24;
 export const MAX_LABEL = 60;
+/** At most this many channel rows: each costs one feed read an hour. */
+export const MAX_CHANNELS = 50;
+const PIC_HOSTS = new Set(['yt3.ggpht.com', 'yt3.googleusercontent.com']);
+const PIC_MAX = 300;
+
+/** A channel picture address: https on exactly one of Google's two picture hosts, no user, port, query clutter or whitespace, at most 300 characters. Else undefined. */
+export function goodPic(v: unknown): string | undefined {
+  if (typeof v !== 'string' || v.length > PIC_MAX || !/^[\x21-\x7e]+$/.test(v) || /["'<>`\\]/.test(v)) return undefined;
+  const m = /^https:\/\/([^/?#@:]+)\/(.+)$/.exec(v);
+  return m && PIC_HOSTS.has(m[1]!) ? v : undefined;
+}
 /** A stored value longer than this is not read at all. */
 const MAX_STORED = 256_000;
 /** Saved times must fall between 2020-01-01 and a day from now. */
@@ -95,7 +112,7 @@ export function cleanTags(raw: unknown): string[] | undefined {
 }
 
 /** The optional fields of a stored entry, each checked on its own: a bad one is left out, never the record. */
-function extras(e: Record<string, unknown>, latest: number, now: number): Omit<SavedItem, 'kind' | 'id' | 'label' | 'named'> {
+function extras(e: Record<string, unknown>, latest: number, now: number, kind?: unknown): Omit<SavedItem, 'kind' | 'id' | 'label' | 'named'> {
   const out: Omit<SavedItem, 'kind' | 'id' | 'label' | 'named'> = {};
   const addedAt = wholeTime(e.addedAt, latest);
   const lastPlayedAt = wholeTime(e.lastPlayedAt, latest);
@@ -111,13 +128,19 @@ function extras(e: Record<string, unknown>, latest: number, now: number): Omit<S
   if (views !== undefined) out.views = views;
   if (uploaded) out.uploaded = uploaded;
   if (tags) out.tags = tags;
+  if (kind === 'channel') {
+    const seenAt = wholeTime(e.seenAt, latest);
+    const pic = goodPic(e.pic);
+    if (seenAt !== undefined) out.seenAt = seenAt;
+    if (pic) out.pic = pic;
+  }
   return out;
 }
 
 /** An item as stored: only the fields it has, in a fixed order, so a v1 list round-trips byte for byte. */
 function stored(i: SavedItem): SavedItem {
   const { kind, id, label, named, ...more } = i;
-  return { kind, id, label, ...(named ? { named } : {}), ...extras(more as Record<string, unknown>, Date.now() + DAY_MS, Date.now()) };
+  return { kind, id, label, ...(named ? { named } : {}), ...extras(more as Record<string, unknown>, Date.now() + DAY_MS, Date.now(), kind) };
 }
 
 /**
@@ -159,7 +182,7 @@ export function parseSaved(raw: string | null, now = Date.now()): SavedItem[] {
     if (out.length >= MAX_SAVED) break;
     if (!e || typeof e !== 'object') continue;
     const { kind, id, label, named } = e as Record<string, unknown>;
-    const more = extras(e as Record<string, unknown>, Number.MAX_SAFE_INTEGER, now);
+    const more = extras(e as Record<string, unknown>, Number.MAX_SAFE_INTEGER, now, kind);
     if (!isKind(kind) || !validId(kind, id)) continue;
     const ref = { kind, id };
     const key = refKey(ref);
@@ -253,12 +276,14 @@ export type AddResult = { ok: true; items: SavedItem[]; added: SavedItem } | { o
 export const ADD_ERRORS = {
   full: `The list is full (${MAX_SAVED}). Remove one first.`,
   dup: 'That one is already in the list.',
+  channels: `You can save up to ${MAX_CHANNELS} channels. Remove one first.`,
 } as const;
 
 /** Add an item at the top of the list, unless it is already there or the list is full. */
 export function addSaved(items: readonly SavedItem[], ref: WatchRef, meta?: SavedMeta, now?: number): AddResult {
   if (items.some((i) => refKey(i) === refKey(ref))) return { ok: false, error: ADD_ERRORS.dup };
   if (items.length >= MAX_SAVED) return { ok: false, error: ADD_ERRORS.full };
+  if (ref.kind === 'channel' && items.filter((i) => i.kind === 'channel').length >= MAX_CHANNELS) return { ok: false, error: ADD_ERRORS.channels };
   const added: SavedItem = { kind: ref.kind, id: ref.id, label: defaultLabel(ref) };
   if (now !== undefined) added.addedAt = now;
   const seconds = wholeCount(meta?.seconds, MAX_SECONDS);
@@ -267,6 +292,12 @@ export function addSaved(items: readonly SavedItem[], ref: WatchRef, meta?: Save
   if (views !== undefined) added.views = views;
   const uploaded = uploadDay(meta?.uploaded, now ?? Date.now());
   if (uploaded) added.uploaded = uploaded;
+  if (ref.kind === 'channel') {
+    // Nothing is new on the day it is saved: its uploads up to now count as seen.
+    added.seenAt = now ?? Date.now();
+    const pic = goodPic(meta?.pic);
+    if (pic) added.pic = pic;
+  }
   return { ok: true, items: [added, ...items], added };
 }
 
@@ -316,4 +347,38 @@ export function tagSaved(items: readonly SavedItem[], key: string, tags: readonl
     const { tags: _old, ...rest } = i;
     return clean ? { ...rest, tags: clean } : rest;
   });
+}
+
+/**
+ * A channel's name from its feed or lookup, used once: only while the label is still the default and the
+ * owner has not named it. Returns the same array when nothing changes.
+ */
+export function nameChannel(items: readonly SavedItem[], key: string, name: unknown): readonly SavedItem[] {
+  const clean = cleanText(name, MAX_LABEL);
+  if (!clean) return items;
+  let changed = false;
+  const next = items.map((i) => {
+    if (refKey(i) !== key || i.kind !== 'channel' || i.named === true || i.label !== defaultLabel(i) || clean === i.label) return i;
+    changed = true;
+    return { ...i, label: clean };
+  });
+  return changed ? next : items;
+}
+
+/** A channel's picture, kept when it passes `goodPic` and the item has none. Same array when nothing changes. */
+export function notePic(items: readonly SavedItem[], key: string, pic: unknown): readonly SavedItem[] {
+  const good = goodPic(pic);
+  if (!good) return items;
+  let changed = false;
+  const next = items.map((i) => {
+    if (refKey(i) !== key || i.kind !== 'channel' || i.pic !== undefined) return i;
+    changed = true;
+    return { ...i, pic: good };
+  });
+  return changed ? next : items;
+}
+
+/** The owner looked at this channel (its row played): uploads before `now` are no longer new. */
+export function markSeen(items: readonly SavedItem[], key: string, now: number): SavedItem[] {
+  return items.map((i) => (refKey(i) === key && i.kind === 'channel' ? { ...i, seenAt: now } : i));
 }
