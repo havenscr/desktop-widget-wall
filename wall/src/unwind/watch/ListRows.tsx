@@ -23,7 +23,7 @@ function Picture({ item, glyph }: { item: SavedItem; glyph: ReactNode }) {
  * kind's tooltip stays on it), and the large view lays the length over the picture's corner.
  */
 export function RowLead({ item, mode, glyph, tipProps, badge = null }: { item: SavedItem; mode: ListMode; glyph: ReactNode; tipProps: Record<string, unknown>; badge?: string | null }) {
-  // A channel leads with its picture or an initials tile (`glyph` is that face), in a round 28 px mark in the list and a tile in the picture views; the picture views carry the "N new" badge on the tile's corner.
+  // A channel leads with its picture or an initials tile (`glyph` is that face), in a round 28 px mark in the list and a tile in the picture views; the picture views carry the "N new" badge on the tile (top left in the large view, under the face in the small one).
   if (item.kind === 'channel')
     return mode === 'list' ? (
       <span className="w-kind w-chlead" {...tipProps}>

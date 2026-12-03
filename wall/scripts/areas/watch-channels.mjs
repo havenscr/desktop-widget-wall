@@ -66,6 +66,14 @@ function measureWatchChannels() {
       if (!/^\d+ new$/.test((badge.textContent || '').trim())) fails.push('the badge of ' + who + ' reads "' + badge.textContent + '"');
       if (bb.height < 23.5) fails.push('the badge of ' + who + ' is ' + r0(bb.height) + ' px tall (24 at least)');
       if (badge.scrollWidth > badge.clientWidth + 1) fails.push('the badge of ' + who + ' is cut');
+      // On the tile (small and large views) the badge never covers the initials.
+      const init = row.querySelector('.w-chinit');
+      if (mode !== 'list' && init) {
+        const rg = document.createRange();
+        rg.selectNodeContents(init);
+        const ib = rg.getBoundingClientRect();
+        if (ib.left < bb.right && bb.left < ib.right && ib.top < bb.bottom && bb.top < ib.bottom) fails.push('the "N new" badge of ' + who + ' covers the initials');
+      }
     }
     if (mode !== 'large' && label) {
       const lb = label.getBoundingClientRect();
@@ -156,7 +164,7 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch channels: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch channels: both rows one height for the view and the same as their siblings, an initials tile inside the row, text 16 px or more, the long name whole, a 16 px gutter, "Newest:" and the age never cut, "2 new" on one row, "No uploads found" on the disabled one');
+        emit('  ok   watch channels: both rows one height for the view and the same as their siblings, an initials tile inside the row, text 16 px or more, the long name whole, a 16 px gutter, the badge clear of the initials, "Newest:" and the age never cut, "2 new" on one row, "No uploads found" on the disabled one');
         return false;
       },
     },
@@ -169,6 +177,7 @@ export default {
       'chrow-name-fade': { css: '.ch-row .w-label { white-space: nowrap !important; width: 40px !important; flex: none !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the name "[^"]*" is cut sideways/m, appliesTo: on(V_REST, V_LIST) },
       'chrow-gutter': { css: '.w-list .w-row.ch-row .w-play { gap: 4px !important; }', expect: /^ *FAIL watch channels: the gutter between the (face and the name|name and the badge) of/m, appliesTo: on(V_LIST, V_SMALL) },
       'chrow-age': { css: '.w-chsub-a { max-width: 4px !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the age of "[^"]*" is cut or leaves the line/m, appliesTo: on(V_SMALL, V_LARGE, L_SMALL) },
+      'chrow-badge-over': { css: '.w-newbadge.on-tile { top: 12px !important; bottom: auto !important; left: 50% !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" covers the initials/m, appliesTo: on(V_SMALL, L_SMALL) },
       'chrow-badge-out': { css: '.w-newbadge { margin-left: 600px !important; }', expect: /^ *FAIL watch channels: the "N new" badge of/m, appliesTo: on(V_LIST) },
       'chrow-nothing-found': { css: '.w-row.ch-row.none .w-count, .w-row.ch-row.none .w-sub { display: none !important; }', expect: /^ *FAIL watch channels: the disabled row "[^"]*" does not say "No uploads found"/m, appliesTo: on(V_LIST, V_SMALL) },
     },

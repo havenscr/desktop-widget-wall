@@ -2329,3 +2329,20 @@ button.ws-play[aria-disabled='true'] {
 .w-list:not(.m-large) .w-row.ch-row .w-play {
   gap: 16px;
 }
+/* The small view's face is a 44 px circle at the top of its 54 px tile, so the badge can lie across the tile's foot without covering the initials. */
+.w-list.m-small .w-chtile {
+  align-items: start;
+}
+.w-list.m-small .w-chtile .w-chpic,
+.w-list.m-small .w-chtile .w-chinit {
+  height: 44px;
+}
+.w-list.m-small .w-chtile .w-chinit {
+  font-size: 16px;
+}
+.w-list.m-small .w-newbadge.on-tile {
+  top: auto;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
