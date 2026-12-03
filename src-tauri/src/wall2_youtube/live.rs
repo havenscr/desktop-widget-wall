@@ -25,8 +25,8 @@ const CHAT_FLOOR: u64 = 10;
 // Budget plan. Google's default is 10,000 units a day per project, and every local cap draws on it
 // (units a day, worst case): status 2,000 (this constant; Check again is inside it), chat 3,000
 // (CHAT_DAILY_UNITS), posting 1,500 (POST_DAILY_UNITS in post.rs), music and playlist search
-// 15 searches at 100 units each = 1,500 (SEARCH_DAILY), own playlist details 20 an hour = 480
-// (DETAILS_HOURLY). Total 8,480, under the 9,000 ceiling that leaves 1,500 for list pages, which
+// 20 searches at 100 units each = 2,000 (SEARCH_DAILY), own playlist details 20 an hour = 480
+// (DETAILS_HOURLY). Total 8,980, leaving about 1,000 of the 10,000 for list pages, which
 // are cached and not capped. Raise one cap only by lowering another.
 const STATUS_DAILY_UNITS: u32 = 2_000;
 // Fixed words a status read adds to the shared ones, so the card never says "no network" for a reply

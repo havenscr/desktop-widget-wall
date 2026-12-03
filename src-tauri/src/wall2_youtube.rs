@@ -493,8 +493,8 @@ const PLAYLIST_SEARCH_SIZE: &str = "20";
 const REGION: &str = "US";
 const MAX_SECONDS: u64 = 7 * 24 * 3600;
 /// `search.list` calls allowed a day, counted from midnight Pacific. Each costs 100 units of the
-/// project's 10,000 a day, so 15 is 1,500. The whole plan is written beside STATUS_DAILY_UNITS in live.rs.
-const SEARCH_DAILY: u32 = 15;
+/// project's 10,000 a day, so 20 is 2,000. The whole plan is written beside STATUS_DAILY_UNITS in live.rs.
+const SEARCH_DAILY: u32 = 20;
 /// Hourly `videos.list` calls for own playlists (1 unit each): 20 an hour is at most 480 a day.
 const DETAILS_HOURLY: u32 = 20;
 const LISTS_TTL: u64 = 3600;
@@ -1760,7 +1760,7 @@ mod tests {
         creds.client_read_fails.store(true, Ordering::SeqCst);
         assert_eq!(status_with(&creds, || Some(client())).reason.as_deref(), Some(FAILED));
         let text = serde_json::to_string(&signed).unwrap();
-        assert_eq!(text, r#"{"setup":true,"signedIn":true,"reason":null,"searchesLeft":15}"#);
+        assert_eq!(text, r#"{"setup":true,"signedIn":true,"reason":null,"searchesLeft":20}"#);
         for secret in [good_id(), good_secret(), "stored-refresh".to_string()] { assert!(!text.contains(&secret)); }
     }
 
