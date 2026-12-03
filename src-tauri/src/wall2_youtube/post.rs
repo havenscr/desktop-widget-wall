@@ -326,6 +326,20 @@ fn insert_body(chat_id: &str, text: &str) -> String {
     json!({ "snippet": { "liveChatId": chat_id, "type": "textMessageEvent", "textMessageDetails": { "messageText": text } } }).to_string()
 }
 
+/// `None` when the slot is still signed in as `channel_id` and the live chat is still `chat_id`
+/// owned by that channel; otherwise the word to refuse with. Used at send time and again around
+/// every token fetch and insert attempt.
+fn binding_word(current_channel: Option<&str>, binding: ReplyLookup, channel_id: &str, chat_id: &str) -> Option<&'static str> {
+    if current_channel != Some(channel_id) { return Some(SIGNED_OUT) }
+    match binding {
+        ReplyLookup::Found { chat_id: now_chat, channel_id: Some(owner) } if now_chat == chat_id && owner == channel_id => None,
+        ReplyLookup::Found { channel_id: Some(owner), .. } if owner == channel_id => Some(CHAT_ENDED),
+        ReplyLookup::Found { .. } => Some(NOT_ALLOWED),
+        ReplyLookup::Gone | ReplyLookup::Ended => Some(CHAT_ENDED),
+        ReplyLookup::Off => Some(CHAT_OFF),
+    }
+}
+
 /// Called once the hold may be over. Before the due time it does nothing. At the due time it
 /// reads slot, channel and chat binding (never while holding the book), then under the book checks
 /// the ticket is still Held, the page is still polling and the binding is unchanged, then sends once.
@@ -348,16 +362,8 @@ fn send_due(env: &dyn PostEnv, id: &str, now: Moment) -> Step {
         let page_alive = now.at.saturating_duration_since(t.last_poll) <= LIVENESS;
         let refuse: Option<&'static str> = if !page_alive {
             Some(CANCELLED_WORD)
-        } else if current_channel.as_deref() != Some(channel_id.as_str()) {
-            Some(SIGNED_OUT)
         } else {
-            match binding {
-                ReplyLookup::Found { chat_id: now_chat, channel_id: Some(owner) } if now_chat == chat_id && owner == channel_id => None,
-                ReplyLookup::Found { channel_id: Some(owner), .. } if owner == channel_id => Some(CHAT_ENDED),
-                ReplyLookup::Found { .. } => Some(NOT_ALLOWED),
-                ReplyLookup::Gone | ReplyLookup::Ended => Some(CHAT_ENDED),
-                ReplyLookup::Off => Some(CHAT_OFF),
-            }
+            binding_word(current_channel.as_deref(), binding, &channel_id, &chat_id)
         };
         if let Some(word) = refuse {
             book.refund(id, env.store());
@@ -373,7 +379,7 @@ fn send_due(env: &dyn PostEnv, id: &str, now: Moment) -> Step {
     };
     let started = Instant::now();
     let body = insert_body(&chat_id, &text);
-    let outcome = send_insert(env, slot, &channel_id, &body);
+    let outcome = send_insert(env, slot, &channel_id, &chat_id, &body);
     let ms = started.elapsed().as_millis();
     let mut book = lock(&BOOK);
     match outcome {
@@ -416,10 +422,14 @@ fn send_due(env: &dyn PostEnv, id: &str, now: Moment) -> Step {
 
 enum Sent { Before(&'static str), Reply(HttpReply), Lost }
 
-fn send_insert(env: &dyn PostEnv, slot: usize, channel_id: &str, body: &str) -> Sent {
+fn send_insert(env: &dyn PostEnv, slot: usize, channel_id: &str, chat_id: &str, body: &str) -> Sent {
+    // The binding is re-read after every token fetch (which can block on a refresh) and right
+    // before every insert attempt, so a changed channel or chat never receives the post.
+    let recheck = || binding_word(env.channel_id(slot).as_deref(), env.binding(), channel_id, chat_id);
     let mut access = match env.access(slot, false, channel_id) { Ok(a) => a, Err(w) => return Sent::Before(token_error(w)) };
     let mut retried = false;
     loop {
+        if let Some(word) = recheck() { return Sent::Before(word) }
         match env.http().post_json(INSERT_URL, &access, body, REPLY_BODY, POST_TIMEOUT) {
             Err(()) => return Sent::Lost,
             Ok(reply) if reply.status == 401 && !retried => {
@@ -571,6 +581,8 @@ mod tests {
         access_err: Mutex<Option<&'static str>>,
         /// Before access call number `.0`, the slot's stored channel becomes `.1` (a sign-out and sign-in).
         swap: Mutex<Option<(usize, String)>>,
+        /// Before access call number `.0`, the live binding becomes `.1`.
+        rebind: Mutex<Option<(usize, ReplyLookup)>>,
         panic_access: AtomicBool,
         msg_present: AtomicBool,
         store: MemBudget,
@@ -585,6 +597,7 @@ mod tests {
                 access_calls: Mutex::new(vec![]),
                 access_err: Mutex::new(None),
                 swap: Mutex::new(None),
+                rebind: Mutex::new(None),
                 panic_access: AtomicBool::new(false),
                 msg_present: AtomicBool::new(true),
                 store: MemBudget::new(),
@@ -608,6 +621,7 @@ mod tests {
             let n = { let mut c = lock(&self.access_calls); c.push(force); c.len() - 1 };
             let swap = lock(&self.swap).clone();
             if let Some((i, channel)) = swap { if i == n { lock(&self.channels)[slot] = Some(channel); } }
+            { let mut r = lock(&self.rebind); if r.as_ref().is_some_and(|(i, _)| *i == n) { let (_, l) = r.take().unwrap(); *lock(&self.lookup) = l; } }
             if self.panic_access.load(Ordering::SeqCst) { panic!("fake token failure"); }
             if lock(&self.channels)[slot].as_deref() != Some(expected) { return Err(SIGNED_OUT) }
             let err = *lock(&self.access_err);
@@ -787,6 +801,12 @@ mod tests {
             assert_eq!(q(&env, "ae", at(t0, 0.0), "t1"), Err(word));
         }
         assert_eq!(q(&env, "other", at(t0, 0.0), "t1"), Err("failed"));
+        *lock(&env.lookup) = ReplyLookup::Found { chat_id: CHAT.into(), channel_id: None };
+        assert_eq!(compose(&env, "ae", at(t0, 0.0), "t1"), Err("not-allowed"), "a new message needs a named owner");
+        *lock(&env.lookup) = found(CHAN_A);
+        assert_eq!(queue_with(&env, "ae", Some(""), SAY, at(t0, 0.0), "t1".into()), Err("failed"), "an empty target is a bad id");
+        assert!(compose(&env, "ae", at(t0, 0.0), "t1").is_ok(), "no target at all is a new message");
+        *lock(&BOOK) = Book::new();
         assert_eq!(queue_with(&env, "ae", Some("bad id!"), SAY, at(t0, 0.0), "t".into()), Err("failed"));
         assert_eq!(lock(&BOOK).used, 0);
         assert!(lock(&BOOK).tickets.is_empty());
@@ -900,6 +920,53 @@ mod tests {
         result_with("t2", t0 + Duration::from_secs(4));
         send_due(&env, "t2", at(t0, 5.0));
         assert_eq!((env.sent(), state("t2")), (1, St::Failed("signed-out")), "only the 401 request went out");
+    }
+
+    #[test]
+    fn a_binding_changed_while_the_token_is_fetched_posts_nothing() {
+        let _g = guarded(); let t0 = Instant::now();
+        let moved = || ReplyLookup::Found { chat_id: "fake-chat-two".into(), channel_id: Some(CHAN_A.into()) };
+        let foreign = || found(CHAN_B);
+        // (reply or new message, change lands before access call n, new binding, 401 first, word)
+        let cases: [(bool, usize, ReplyLookup, bool, &str); 8] = [
+            (true, 0, moved(), false, "chat-ended"), (false, 0, moved(), false, "chat-ended"),
+            (true, 0, foreign(), false, "not-allowed"), (false, 0, foreign(), false, "not-allowed"),
+            (true, 1, moved(), true, "chat-ended"), (false, 1, moved(), true, "chat-ended"),
+            (true, 1, foreign(), true, "not-allowed"), (false, 1, ReplyLookup::Ended, true, "chat-ended"),
+        ];
+        for (i, (reply_to, call, binding, first_401, word)) in cases.into_iter().enumerate() {
+            *lock(&BOOK) = Book::new(); let env = Env::new();
+            if first_401 { env.answer(reply(401, "{}")); }
+            env.answer(ok_reply(CHAN_A));
+            let id = format!("b{i}");
+            if reply_to { q(&env, "ae", at(t0, 0.0), &id).unwrap(); } else { compose(&env, "ae", at(t0, 0.0), &id).unwrap(); }
+            *lock(&env.rebind) = Some((call, binding));
+            result_with(&id, t0 + Duration::from_secs(4));
+            send_due(&env, &id, at(t0, 5.0));
+            assert_eq!(state(&id), St::Failed(word), "case {i}");
+            assert_eq!(env.sent(), usize::from(first_401), "case {i}: only the 401 request may have gone out");
+            assert_eq!(lock(&BOOK).used, 0, "case {i}: units refunded");
+        }
+    }
+
+    #[test]
+    fn a_new_message_is_refused_when_the_broadcast_ends_or_the_channel_changes_during_the_hold() {
+        let _g = guarded(); let t0 = Instant::now();
+        for (i, (l, word)) in [(ReplyLookup::Ended, "chat-ended"), (found(CHAN_B), "not-allowed")].into_iter().enumerate() {
+            *lock(&BOOK) = Book::new(); let env = Env::new();
+            let id = format!("n{i}");
+            compose(&env, "ae", at(t0, 0.0), &id).unwrap();
+            *lock(&env.lookup) = l;
+            result_with(&id, t0 + Duration::from_secs(4));
+            send_due(&env, &id, at(t0, 5.0));
+            assert_eq!((env.sent(), state(&id), lock(&BOOK).used), (0, St::Failed(word), 0));
+        }
+        *lock(&BOOK) = Book::new(); let env = Env::new();
+        compose(&env, "ae", at(t0, 0.0), "n2").unwrap();
+        lock(&env.channels)[0] = Some(CHAN_B.into());
+        result_with("n2", t0 + Duration::from_secs(4));
+        send_due(&env, "n2", at(t0, 5.0));
+        assert_eq!((env.sent(), state("n2")), (0, St::Failed("signed-out")));
     }
 
     #[test]
