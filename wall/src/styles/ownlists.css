@@ -2268,46 +2268,20 @@ button.ws-play[aria-disabled='true'] {
   background: linear-gradient(140deg, rgba(154, 123, 255, 0.55), rgba(255, 61, 154, 0.38)), #0a071c;
   box-shadow: inset 0 0 0 1px rgba(200, 180, 255, 0.45);
 }
-/* In the picture views the face is a circle as tall as the tile, centred in it. */
+/* In the picture views the face sits inside the same tile a video row has: a circle at the size the other kinds' icons use (40 px in the large view),
+   centred in the tile; the small view's face is set below. */
 .w-chtile .w-chpic,
 .w-chtile .w-chinit {
-  height: 100%;
-  width: auto;
-  aspect-ratio: 1;
+  height: 40px;
+  width: 40px;
 }
 .w-chtile .w-chinit {
-  font-size: 24px;
+  font-size: 16px;
 }
-.w-list.m-large .w-chtile .w-chinit {
-  font-size: 40px;
-}
-/* The line under the name: "Newest: <title>, 2d ago", never cut with an ellipsis. One line when it fits (small view), else it wraps
-   between words inside a fixed slot (small: two lines, large: three), and the name above gives the room back. */
+/* The line under the name is the siblings' one 16 px line: "Newest: <title>, 2d ago" when that fits it whole, else the short form
+   (ChannelText decides), so it is never cut and never needs an ellipsis. */
 .w-sub.w-chsub {
   text-overflow: clip;
-}
-.w-chsub-k,
-.w-chsub-a {
-  white-space: nowrap;
-}
-.w-chsub[data-wrap='y'] {
-  white-space: normal;
-  line-height: 18px;
-  overflow: hidden;
-}
-.w-list.m-small .w-chtext[data-wrap='y'] .w-chsub {
-  height: 36px;
-}
-.w-list.m-small .w-chtext[data-wrap='y'] .w-label {
-  --fit-box-h: 26px;
-}
-/* Large: the face is a smaller tile (60 px) so the row, still 197 px like every sibling, has room for a name of three lines and a title of four. */
-.w-list.m-large .w-row.ch-row .w-thumb {
-  aspect-ratio: auto;
-  height: 60px;
-}
-.w-list.m-large .w-chtext .w-chsub {
-  height: 72px;
 }
 .w-newbadge {
   flex: none;
@@ -2340,12 +2314,8 @@ button.ws-play[aria-disabled='true'] {
 .lib .lib-grid.m-list .w-row.ch-row:is(:hover, :focus-within) .w-play > .w-newbadge {
   margin-right: 76px;
 }
-/* In the library's small view the other rows keep a 12 px gap after a 96 px picture; the channel row keeps its 16 px gutter after a 92 px tile, so its text lines up with theirs. */
-.lib .lib-grid.m-small .w-row.ch-row .w-thumb {
-  width: 92px;
-}
-/* A 16 px gutter between a channel row's parts in the list and small views (the large view stacks them). */
-.w-list:not(.m-large) .w-row.ch-row .w-play {
+/* A 16 px gutter between a channel row's parts in the list view. The small view keeps its siblings' gap, so the text lines up with theirs. */
+.w-list.m-list .w-row.ch-row .w-play {
   gap: 16px;
 }
 /* The small view's face is a 44 px circle at the top of its 54 px tile, so the badge can lie across the tile's foot without covering the initials. */
@@ -2355,6 +2325,7 @@ button.ws-play[aria-disabled='true'] {
 .w-list.m-small .w-chtile .w-chpic,
 .w-list.m-small .w-chtile .w-chinit {
   height: 44px;
+  width: 44px;
 }
 .w-list.m-small .w-chtile .w-chinit {
   font-size: 16px;
@@ -2365,57 +2336,23 @@ button.ws-play[aria-disabled='true'] {
   left: 50%;
   transform: translateX(-50%);
 }
+/* Large: the badge lies over the tile's top left corner, where the siblings' corner marks sit. */
+.w-list.m-large .w-newbadge.on-tile {
+  top: 6px;
+  left: 6px;
+}
+/* The library's small view shows Rename and Remove over the end of a hovered row: as the list view does, the name keeps clear of them (padding on the right
+   re-fits the title, which may take a third line at 16 px) and the sub line, which has no room beside them even in its short form, gives the place up
+   while they show; its full sentence is the row's hover tip. */
+.lib .lib-grid.m-small .w-row.ch-row:is(:hover, :focus-within) .w-text > .w-label {
+  padding-right: 72px;
+  --fit-box-h: 54px;
+}
+.lib .lib-grid.m-small .w-row.ch-row:is(:hover, :focus-within) .w-text > .w-chsub {
+  display: none;
+}
 
-/* The library's small view is a 296 px column: a face, a gutter and a name leave no room for a title beside the name, so a channel row stacks. The face
-   (26 px) and the name share the first line, the name one line at 16 px at the smallest (two when it cannot), and the sub line "<title>, 2d ago" runs
-   under both, across the row, in two lines of 18 px (one under a two-line name), the "N new" badge leading it. 26 + 12 + 247 (the 30 character mock name at 16 px) + 5 fits the 296. */
-.w-row.ch-row.stacked .w-play {
-  padding: 0 0 0 5px;
-  gap: 0;
-}
-.w-chstack {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  column-gap: 12px;
-  align-items: center;
-  align-content: center;
-}
-.w-chstack .w-label {
-  width: 100%;
-}
-.w-chstack .w-sub.w-chsub {
-  grid-column: 1 / -1;
-  align-self: start;
-  white-space: normal;
-  overflow: hidden;
-  text-overflow: clip;
-  line-height: 18px;
-  /* Inter's text box is 1.21 em (19.4 px) in an 18 px line: a pixel above and two below keep the glyph boxes inside. */
-  padding-top: 1px;
-  height: 37px;
-}
-.w-chstack .w-sub.w-chsub[data-lines='1'] {
-  height: 19px;
-}
-/* A 26 px face (the first line's height) so the face, the name line and the two-line sub line fill the 64 px row. */
-.w-chstack .w-chlead,
-.w-chstack .w-chlead .w-chpic,
-.w-chstack .w-chlead .w-chinit {
-  width: 26px;
-  height: 26px;
-}
-.w-chstack {
-  grid-template-columns: 26px minmax(0, 1fr);
-  grid-template-rows: 26px auto;
-}
-.w-newbadge.in-sub {
-  display: inline-grid;
-  vertical-align: top;
-  margin: -3px 8px -3px 0;
-}
-/* The library's list column is 296 px: a channel row gives its end padding to the name, so and its parts keep a 10 px gutter, so a name beside the status word takes two whole lines rather than three. */
+/* The library's list column is 296 px: a channel row gives its end padding to the name, so its parts keep a 10 px gutter, so a name beside the status word takes two whole lines rather than three. */
 .lib .lib-grid.m-list .w-row.ch-row .w-play {
   padding: 0 0 0 6px;
   gap: 10px;

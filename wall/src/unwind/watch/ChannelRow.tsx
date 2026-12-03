@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { IconPencil, IconX } from '@tabler/icons-react';
 import { FitTitle } from '../../ui/FitTitle';
 import { tip } from '../../ui/HoverTip';
@@ -36,44 +36,43 @@ export const NO_UPLOAD_TEXT = { checking: 'Checking for uploads', failed: 'Could
 export const NO_UPLOAD_SHORT = { checking: 'Checking', failed: 'Check failed', empty: 'No uploads' } as const;
 
 /**
- * The text of a channel row in the small and large views: the name (the shared fitted title) over "Newest: <title>, 2d ago".
- * The title is never cut with an ellipsis. Small: one line when it fits (the name keeps up to two lines), else two lines of 16 px
- * (the name keeps one), in the row's own 64 px. Large: always a box of four lines under a name box of three lines, in the 197 px row
- * (the channel's face is a smaller tile there). A title longer than its box is faded by the same cut the other rows use, with
- * the whole text in the hover tip; the fit check fails on it.
+ * The text of a channel row in the small and large views, built exactly like a video row's (the shared fitted title in the same box over a
+ * one-line 16 px sub line in the same box). The sub line is "Newest: <title>, 2d ago" when that fits the line whole, else the short form
+ * ("New upload 2d ago", "No uploads", "Checking", "Check failed"); the full sentence and the newest title are the row's hover tip and spoken name.
+ * Never an ellipsis, and the row never grows to make room.
  */
-function ChannelText({ name, mode, sub, newest, now }: { name: string; mode: ListMode; sub: string | null; newest: { title: string; at: number } | undefined; now: number }) {
+function ChannelText({ name, full, short }: { name: string; full: string; short: string }) {
   const line = useRef<HTMLSpanElement>(null);
-  const [wrap, setWrap] = useState(mode === 'large');
+  const [useShort, setShort] = useState(false);
   const measure = useCallback(() => {
     const el = line.current;
     if (!el) return;
-    if (mode === 'large') return setWrap(true);
-    // One line if the whole "Newest: <title>, age" fits the width, measured with the line set to one line.
-    const was = el.getAttribute('data-wrap');
-    el.setAttribute('data-wrap', 'n');
-    const over = el.scrollWidth > el.clientWidth + 1;
-    el.setAttribute('data-wrap', was ?? 'n');
-    setWrap(over);
-  }, [mode]);
-  useLayoutEffect(measure, [measure, newest?.title, newest?.at, now, sub]);
+    const box = el.getBoundingClientRect().width;
+    if (box === 0) return; // hidden for the moment (a hovered row gives its room to the actions): keep the last answer
+    // The whole sentence, measured on one line in a hidden copy that has the line's font.
+    const probe = document.createElement('span');
+    probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${getComputedStyle(el).font}`;
+    probe.textContent = full;
+    el.parentElement!.appendChild(probe);
+    const w = probe.getBoundingClientRect().width;
+    probe.remove();
+    setShort(w > box + 0.5);
+  }, [full]);
+  useLayoutEffect(measure, [measure]);
   useRemeasure(line, measure);
-  const big = mode === 'large';
+  useEffect(() => {
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+    if (!fonts?.addEventListener) return;
+    fonts.addEventListener('loadingdone', measure);
+    return () => fonts.removeEventListener('loadingdone', measure);
+  }, [measure]);
   return (
-    <span className="w-text w-chtext" data-wrap={wrap ? 'y' : 'n'}>
-      <FitTitle key={wrap ? 'w' : 'n'} top={big ? 18 : 18} boxH={big ? 54 : wrap ? 26 : 40} lh={1.1} className="w-label">
+    <span className="w-text w-chtext">
+      <FitTitle top={18} boxH={40} lh={1.1} className="w-label">
         {name}
       </FitTitle>
-      <span ref={line} className="w-sub w-chsub" data-wrap={wrap ? 'y' : 'n'}>
-        {newest ? (
-          <>
-            <span className="w-chsub-k">Newest:&nbsp;</span>
-            <span className="w-chsub-t">{newest.title}</span>
-            <span className="w-chsub-a">, {agoText(newest.at, now)}</span>
-          </>
-        ) : (
-          sub
-        )}
+      <span ref={line} className="w-sub w-chsub" data-short={useShort ? 'y' : 'n'}>
+        {useShort ? short : full}
       </span>
     </span>
   );
@@ -111,88 +110,6 @@ function ListName({ name }: { name: string }) {
   );
 }
 
-/** The line height of the stacked row's sub line, in px. */
-const STACK_LH = 18;
-
-/**
- * The library's small view is 296 px wide, so a face, a gutter and a name leave no room for a newest title beside the name. Its channel row
- * stacks instead: a 28 px face and the name on the first line (one line at 16 px at the smallest, the shared fitted title), and under them,
- * across the whole row, the sub line "<title>, 2d ago" in two lines of 18 px (the "N new" badge leads it). A title that does not fit whole in those lines
- * is shown date first ("2d ago: <title>") and wraps in the same two lines. A name too long for one line takes two, and the sub line then has one.
- */
-function StackText({ name, face, tipProps, badge, sub, newest, now }: { name: string; face: ReactNode; tipProps: Record<string, unknown>; badge: string | null; sub: string | null; newest: { title: string; at: number } | undefined; now: number }) {
-  const box = useRef<HTMLSpanElement>(null);
-  const [two, setTwo] = useState(false);
-  const [first, setFirst] = useState(false);
-  const age = newest ? agoText(newest.at, now) : '';
-  const measure = useCallback(() => {
-    const el = box.current;
-    if (!el) return;
-    const label = el.querySelector<HTMLElement>('.w-label');
-    const line = el.querySelector<HTMLElement>('.w-chsub');
-    let isTwo = false;
-    if (label) {
-      // One line if the name fits the width at 16 px, set on one line for the moment of the measure.
-      const was = [label.style.whiteSpace, label.style.fontSize];
-      label.style.whiteSpace = 'nowrap';
-      label.style.fontSize = '16px';
-      const over = label.scrollWidth > label.clientWidth + 1;
-      [label.style.whiteSpace, label.style.fontSize] = was;
-      isTwo = over;
-      setTwo(over);
-    }
-    if (newest && line) {
-      // Does "<title>, age" fit whole in the lines the sub has (two, or one under a two-line name)? Measured in a hidden copy of the line's width.
-      const lines = isTwo ? 1 : 2;
-      const cs = getComputedStyle(line);
-      const probe = document.createElement('span');
-      probe.style.cssText = `position:absolute;visibility:hidden;display:block;width:${line.clientWidth}px;font:${cs.font};line-height:${STACK_LH}px;white-space:normal`;
-      const lead = line.querySelector<HTMLElement>('.w-newbadge');
-      probe.textContent = '';
-      if (lead) {
-        const sp = document.createElement('span');
-        sp.style.cssText = `display:inline-block;width:${Math.ceil(lead.getBoundingClientRect().width) + 8}px`;
-        probe.appendChild(sp);
-      }
-      probe.appendChild(document.createTextNode(`${newest.title}, ${age}`));
-      line.parentElement!.appendChild(probe);
-      const h = probe.getBoundingClientRect().height;
-      probe.remove();
-      setFirst(h > lines * STACK_LH + 1);
-    }
-  }, [newest, age]);
-  useLayoutEffect(measure, [measure, name, badge, two]);
-  useRemeasure(box, measure);
-  return (
-    <span ref={box} className="w-chstack" data-two={two ? 'y' : 'n'}>
-      <span className="w-kind w-chlead" {...tipProps}>
-        {face}
-      </span>
-      <FitTitle top={18} boxH={two ? 40 : 22} lh={1.1} className="w-label" data-two={two ? 'y' : 'n'}>
-        {name}
-      </FitTitle>
-      <span className="w-sub w-chsub" data-wrap="y" data-lines={two ? '1' : '2'}>
-        {badge ? <span className="w-newbadge in-sub">{badge}</span> : null}
-        {newest ? (
-          first ? (
-            <>
-              <span className="w-chsub-a">{age}:&nbsp;</span>
-              <span className="w-chsub-t">{newest.title}</span>
-            </>
-          ) : (
-            <>
-              <span className="w-chsub-t">{newest.title}</span>
-              <span className="w-chsub-a">, {age}</span>
-            </>
-          )
-        ) : (
-          sub
-        )}
-      </span>
-    </span>
-  );
-}
-
 interface Props {
   item: SavedItem;
   mode: ListMode;
@@ -210,8 +127,6 @@ interface Props {
   onRemove: () => void;
   /** The selector the focus returns to is the same in both places: `.w-play` inside the row. */
   rowKey?: string;
-  /** The library's small view (a narrow column): the face and name share a line and the sub line runs under them, across the row. */
-  stack?: boolean;
 }
 
 /**
@@ -219,24 +134,26 @@ interface Props {
  * its name, "Newest: <title>, 2d ago" under it, and a "2 new" badge. A click plays the newest upload (never a Short that is known to be
  * one) as a video; the row is On while that video plays. A channel with no upload found is disabled and says so.
  */
-export function ChannelRow({ item, mode, now, inCall, playingId, tags, onBefore, onMenu, onRename, onRemove, rowKey, stack = false }: Props) {
+export function ChannelRow({ item, mode, now, inCall, playingId, tags, onBefore, onMenu, onRename, onRemove, rowKey }: Props) {
   const data = useChannelData();
   const key = rowKey ?? refKey(item);
   const view = channelView(item, data.feeds[item.id], data.shorts, data.loaded, data.busy);
   const newest = view.newest;
   const on = newest !== undefined && playingId === newest.id;
   const none = !newest;
+  const age = newest ? agoText(newest.at, now) : '';
   const sub = none ? NO_UPLOAD_TEXT[view.state === 'ok' ? 'empty' : view.state] : null;
   const badge = view.fresh > 0 ? newText(view.fresh) : null;
   const state = view.state === 'ok' ? 'empty' : view.state;
   const short = none ? NO_UPLOAD_SHORT[state] : null;
-  const label = `${item.label}${newest ? `, newest ${newest.title}, ${agoText(newest.at, now)}` : none && (!view.checking || mode === 'list') ? `, ${sub!.toLowerCase()}` : ''}${badge ? `, ${badge}` : ''}`;
-  const stacked = stack && mode === 'small';
-  const title = none ? sub! : inCall && !on ? 'Video waits until the call ends' : on ? `${newest!.title} is on` : `Play the newest upload from ${item.label} (${kindName('channel').toLowerCase()})`;
+  const label = `${item.label}${newest ? `, newest ${newest.title}, ${age}` : `, ${sub!.toLowerCase()}`}${badge ? `, ${badge}` : ''}`;
+  const base = none ? sub! : inCall && !on ? 'Video waits until the call ends' : on ? `${newest!.title} is on` : `Play the newest upload from ${item.label} (${kindName('channel').toLowerCase()})`;
+  // The row's hover tip carries the full sentence and the newest title whichever form the sub line shows.
+  const title = newest ? `${base}. Newest: ${newest.title}, ${age}` : base;
   return (
     <li data-key={key} className="w-item">
       <div
-        className={`w-row ch-row${on ? ' on' : ''}${none ? ' none' : ''}${stacked ? ' stacked' : ''}`}
+        className={`w-row ch-row${on ? ' on' : ''}${none ? ' none' : ''}`}
         onContextMenu={(e) => onMenu(e, false)}
         onKeyDown={(e) => {
           if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') onMenu(e, true);
@@ -255,16 +172,8 @@ export function ChannelRow({ item, mode, now, inCall, playingId, tags, onBefore,
             useWatchStore.getState().playChannel(refKey(item), newest);
           }}
         >
-          {stacked ? (
-            <StackText name={item.label} face={<ChannelFace item={item} />} tipProps={tip(kindName('channel'))} badge={badge} sub={sub} newest={newest} now={now} />
-          ) : (
-            <RowLead item={item} mode={mode} glyph={<ChannelFace item={item} />} tipProps={tip(kindName('channel'))} badge={mode === 'list' ? null : badge} />
-          )}
-          {stacked ? null : mode === 'list' ? (
-            <ListName name={item.label} />
-          ) : (
-            <ChannelText name={item.label} mode={mode} sub={sub} newest={newest} now={now} />
-          )}
+          <RowLead item={item} mode={mode} glyph={<ChannelFace item={item} />} tipProps={tip(kindName('channel'))} badge={mode === 'list' ? null : badge} />
+          {mode === 'list' ? <ListName name={item.label} /> : <ChannelText name={item.label} full={newest ? `Newest: ${newest.title}, ${age}` : sub!} short={newest ? `New upload ${age}` : short!} />}
           {tags}
           {mode === 'list' && short ? <span className="w-count">{short}</span> : null}
           {mode === 'list' && badge ? <span className="w-newbadge">{badge}</span> : null}

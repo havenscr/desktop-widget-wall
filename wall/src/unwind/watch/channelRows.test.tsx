@@ -232,24 +232,46 @@ describe('a channel row', () => {
       );
       const r = container.querySelector('li')!;
       expect(r.textContent, mode).toContain(name);
-      if (mode !== 'list') expect(r.querySelector('.w-chsub-t')!.textContent, mode).toBe(title);
-      if (mode === 'small') {
-        // The library's stacked small row has no "Newest:" word and the sub line reads "<title>, 2d ago".
-        const st = render(
-          <ul>
-            <ChannelRow stack item={{ kind: 'channel', id: CH, label: name }} mode="small" now={Date.now()} inCall={false} playingId={null} tags={null} onMenu={() => undefined} onRename={() => undefined} onRemove={() => undefined} />
-          </ul>,
-        );
-        const sub = st.container.querySelector('.w-chsub')!;
-        expect(sub.textContent).not.toContain('Newest:');
-        expect(sub.textContent).toContain(title);
-        expect(sub.textContent).toContain('2d ago');
-        st.unmount();
-      }
+      if (mode !== 'list') expect(r.querySelector('.w-chsub')!.textContent, mode).toBe(`Newest: ${title}, 2d ago`);
       // No ellipsis is ever asked for on the title or the name.
-      for (const e of Array.from(r.querySelectorAll<HTMLElement>('.w-chsub-t, .w-label'))) expect(e.style.textOverflow, mode).not.toBe('ellipsis');
+      for (const e of Array.from(r.querySelectorAll<HTMLElement>('.w-chsub, .w-label'))) expect(e.style.textOverflow, mode).not.toBe('ellipsis');
       unmount();
     }
+  });
+});
+
+describe('the sub line of a picture-view row', () => {
+  const title = 'A very long newest upload title that keeps going well past one line of any row, part two of three';
+  const draw = () =>
+    render(
+      <ul>
+        <ChannelRow item={{ kind: 'channel', id: CH, label: 'Mira Vale' }} mode="small" now={Date.now()} inCall={false} playingId={null} tags={null} onMenu={() => undefined} onRename={() => undefined} onRemove={() => undefined} />
+      </ul>,
+    );
+  afterEach(() => vi.restoreAllMocks());
+
+  it('falls back to the short form when the whole sentence is wider than its line, with the full text in the tip and spoken name', () => {
+    useChannelStore.setState({ feeds: { [CH]: { name: 'Mira Vale', stale: false, pending: false, uploads: [{ id: V1, title, at: Math.floor(Date.now() / 1000) - 2 * DAY }] } }, loaded: true });
+    // jsdom has no layout: the line is 150 px wide, the hidden copy of the whole sentence 400 px.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const w = this.classList.contains('w-chsub') ? 150 : this.tagName === 'SPAN' && (this as HTMLElement).style.position === 'absolute' ? 400 : 0;
+      return { width: w, height: 20, top: 0, left: 0, right: w, bottom: 20, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    const { container } = draw();
+    expect(container.querySelector('.w-chsub')!.textContent).toBe('New upload 2d ago');
+    const play = container.querySelector<HTMLElement>('.w-play')!;
+    expect(play.title).toContain(`Newest: ${title}, 2d ago`);
+    expect(play.getAttribute('aria-label')).toContain(`newest ${title}, 2d ago`);
+  });
+
+  it('keeps the whole sentence when it fits', () => {
+    useChannelStore.setState({ feeds: { [CH]: { name: 'Mira Vale', stale: false, pending: false, uploads: [{ id: V1, title: 'Short', at: Math.floor(Date.now() / 1000) - 2 * DAY }] } }, loaded: true });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const w = this.classList.contains('w-chsub') ? 300 : this.tagName === 'SPAN' && (this as HTMLElement).style.position === 'absolute' ? 120 : 0;
+      return { width: w, height: 20, top: 0, left: 0, right: w, bottom: 20, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    const { container } = draw();
+    expect(container.querySelector('.w-chsub')!.textContent).toBe('Newest: Short, 2d ago');
   });
 });
 
