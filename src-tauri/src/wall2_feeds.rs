@@ -1276,6 +1276,128 @@ pub async fn wall2_task_estimate(window: tauri::WebviewWindow, app: tauri::AppHa
     out
 }
 
+// Section: setting a task's tags
+
+/// Tags a task may carry after a write.
+const MAX_WRITE_TAGS: usize = 8;
+
+/// The request body of a tag change: each tag trimmed (1 to 40 characters, no control or invisible characters),
+/// repeats dropped ignoring case, at most eight. An empty list clears the tags.
+fn set_tags_body(tags: &[String]) -> Result<Value, String> {
+    let mut out: Vec<String> = Vec::new();
+    for raw in tags {
+        let tag = raw.trim();
+        if tag.is_empty() || tag.chars().count() > MAX_TAG_CHARS || tag.chars().any(is_unsafe_char) {
+            return Err("Invalid tag".to_string());
+        }
+        if !out.iter().any(|have| have.to_lowercase() == tag.to_lowercase()) {
+            out.push(tag.to_string());
+        }
+    }
+    if out.len() > MAX_WRITE_TAGS {
+        return Err("Too many tags".to_string());
+    }
+    Ok(serde_json::json!({"tags": out}))
+}
+
+/// The checks before a tag change, in order: the window, the tags, then the id (shown by the last good board read).
+fn check_set_tags(label: &str, id: &str, tags: &[String], board: &[String]) -> Result<Value, String> {
+    crate::wall2_meet::require_wall2(label)?;
+    let body = set_tags_body(tags)?;
+    check_open_any(label, id, board, &ShownReads::new())?;
+    Ok(body)
+}
+
+/// The `tags` array of a task answer: at the top, or inside `task`.
+fn answer_tags(answer: &Value) -> Option<&Value> {
+    [answer.get("tags"), answer.get("task").and_then(|t| t.get("tags"))].into_iter().flatten().find(|t| t.is_array())
+}
+
+/// PATCHes the tags, then returns the tags the store kept (it rewrites aliases on save): from the PATCH answer,
+/// else from a fresh read of the one task. Only a 200 is accepted; no Origin header, no redirects.
+fn patch_tags(base: &str, id: &str, body: &Value) -> Result<Vec<TaskTag>, String> {
+    let resp = agent()
+        .request("PATCH", &format!("{base}/api/tasks/{id}"))
+        .set("Content-Type", "application/json")
+        .set("Accept", "application/json")
+        .send_string(&body.to_string())
+        .map_err(describe)?;
+    if resp.status() != 200 {
+        return Err(format!("The service answered {}", resp.status()));
+    }
+    let answer: Value = serde_json::from_slice(&read_body(resp)?).unwrap_or(Value::Null);
+    let stored = match answer_tags(&answer) {
+        Some(t) => t.clone(),
+        None => {
+            let fresh = get_json(&format!("{base}/api/tasks/{id}"))?;
+            answer_tags(&fresh).cloned().ok_or_else(|| "The service did not say which tags it kept".to_string())?
+        }
+    };
+    let mut tags = shape_tags_n(Some(&stored), None, usize::MAX);
+    // Icons and colours are a nicety: a failed read leaves the plain labels.
+    if let Ok(list) = get_json(&format!("{base}/api/tags")) {
+        let meta = parse_tag_meta(&list);
+        for tag in &mut tags {
+            if let Some(m) = meta.get(&tag.key) {
+                tag.icon = m.icon.clone();
+                tag.color = m.color.clone();
+            }
+        }
+    }
+    Ok(tags)
+}
+
+/// Sets the tags of a task the board showed (at most eight, from the menu) and returns what the store kept.
+/// Logs a count only, never a tag.
+#[tauri::command]
+pub async fn wall2_task_tags(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, tags: Vec<String>) -> Result<Vec<TaskTag>, String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let body = check_set_tags(window.label(), &id, &tags, &board)?;
+    let base = read_base(&app, "tasksBaseUrl", true)?;
+    let out = tauri::async_runtime::spawn_blocking(move || patch_tags(&base, &id, &body))
+        .await
+        .map_err(|_| "The request did not finish".to_string())?;
+    match &out {
+        Ok(kept) => eprintln!("wall2 task-tags ok n={}", kept.len()),
+        Err(_) => eprintln!("wall2 task-tags failed"),
+    }
+    out
+}
+
+/// The task app's tags in its own order, each with its icon and colour: what the Tags menu lists.
+/// A name that repeats ignoring case, is unusable, or past 200 entries is dropped.
+fn parse_tag_options(body: &Value) -> Vec<TaskTag> {
+    let mut out: Vec<TaskTag> = Vec::new();
+    let meta = parse_tag_meta(body);
+    let names: Vec<Value> = body
+        .get("tags")
+        .and_then(Value::as_array)
+        .map(|l| l.iter().take(MAX_TAG_META).filter_map(|e| e.get("name").cloned()).collect())
+        .unwrap_or_default();
+    for mut tag in shape_tags_n(Some(&Value::Array(names)), None, usize::MAX) {
+        if out.iter().any(|t| t.key == tag.key) {
+            continue;
+        }
+        if let Some(m) = meta.get(&tag.key) {
+            tag.icon = m.icon.clone();
+            tag.color = m.color.clone();
+        }
+        out.push(tag);
+    }
+    out
+}
+
+/// Every tag the task app has, for the Tags menu. Same window gate and address as the other reads.
+#[tauri::command]
+pub async fn wall2_task_tag_list(window: tauri::WebviewWindow, app: tauri::AppHandle) -> Result<Vec<TaskTag>, String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let base = read_base(&app, "tasksBaseUrl", true)?;
+    tauri::async_runtime::spawn_blocking(move || get_json(&format!("{base}/api/tags")).map(|b| parse_tag_options(&b)))
+        .await
+        .map_err(|_| "The request did not finish".to_string())?
+}
+
 // Section: opening a task
 
 /// The task ids each kind of read showed in its last good answer, by read (`next`, or the
@@ -1867,6 +1989,8 @@ mod tests {
             ("pub async fn wall2_task_move(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_due(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_estimate(", "crate::wall2_meet::require_wall2(window.label())?;"),
+            ("pub async fn wall2_task_tags(", "crate::wall2_meet::require_wall2(window.label())?;"),
+            ("pub async fn wall2_task_tag_list(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_home_security(", "crate::wall2_meet::require_wall2(window.label())?;"),
 
         ] {
@@ -2167,6 +2291,133 @@ mod tests {
             format!("http://{}", l.local_addr().unwrap())
         };
         assert_eq!(patch_task(&gone, "t1", &body), Err("Could not reach the service".to_string()));
+    }
+
+    #[test]
+    fn tags_body_trims_dedupes_and_limits() {
+        let v = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(set_tags_body(&v(&[" home ", "Home", "work"])).unwrap().to_string(), r#"{"tags":["home","work"]}"#);
+        assert_eq!(set_tags_body(&[]).unwrap().to_string(), r#"{"tags":[]}"#);
+        let eight: Vec<String> = (0..8).map(|i| format!("t{i}")).collect();
+        assert!(set_tags_body(&eight).is_ok());
+        let nine: Vec<String> = (0..9).map(|i| format!("t{i}")).collect();
+        assert_eq!(set_tags_body(&nine), Err("Too many tags".to_string()));
+        let mut dup = eight.clone();
+        dup.push("T0".to_string());
+        assert!(set_tags_body(&dup).is_ok());
+        for bad in ["", "   ", "a\nb", "a\u{0}b", "a\u{202e}b", &"x".repeat(41)] {
+            assert_eq!(set_tags_body(&v(&[bad])), Err("Invalid tag".to_string()), "{bad:?}");
+        }
+        assert!(set_tags_body(&v(&[&"x".repeat(40)])).is_ok());
+    }
+
+    #[test]
+    fn tags_checks_tags_board_id_and_window() {
+        let board = vec!["t1".to_string()];
+        let one = vec!["home".to_string()];
+        assert_eq!(check_set_tags("wall2", "t1", &one, &board), Ok(json!({"tags": ["home"]})));
+        assert_eq!(check_set_tags("wall2", "t1", &["".to_string()], &board), Err("Invalid tag".to_string()));
+        assert_eq!(check_set_tags("wall2", "t2", &one, &board), Err("Unknown task".to_string()));
+        assert!(check_set_tags("main", "t1", &one, &board).is_err());
+    }
+
+    /// A server that answers each connection in turn from `routes` (status, body), sending back every request it saw.
+    fn route_server(routes: Vec<(u16, &'static str)>) -> (String, std::sync::mpsc::Receiver<String>) {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for (code, body) in routes {
+                let Ok((mut s, _)) = listener.accept() else { return };
+                let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut seen = Vec::new();
+                let mut buf = [0u8; 4096];
+                let head_end = loop {
+                    if let Some(i) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break i + 4;
+                    }
+                    match s.read(&mut buf) {
+                        Ok(0) | Err(_) => break seen.len(),
+                        Ok(n) => seen.extend_from_slice(&buf[..n]),
+                    }
+                };
+                let head = String::from_utf8_lossy(&seen[..head_end]).to_lowercase();
+                let want = head.lines().find_map(|l| l.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok())).unwrap_or(0);
+                while seen.len() < head_end + want {
+                    match s.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => seen.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let _ = tx.send(String::from_utf8_lossy(&seen).to_string());
+                let _ = s.write_all(format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
+            }
+        });
+        (base, rx)
+    }
+
+    #[test]
+    fn tags_write_returns_what_the_store_kept() {
+        let body = set_tags_body(&["biz dev".to_string(), "home".to_string()]).unwrap();
+        // The PATCH answer carries the stored tags (an alias was rewritten), then the tag list gives icons.
+        let (base, rx) = route_server(vec![
+            (200, r#"{"id":"t1","tags":["business development","home"]}"#),
+            (200, r##"{"tags":[{"name":"home","icon":"home","color":"teal"},{"name":"business development","color":"nope"}]}"##),
+        ]);
+        let kept = patch_tags(&base, "t1", &body).unwrap();
+        let seen = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(seen.starts_with("PATCH /api/tasks/t1 HTTP/1.1"), "{seen}");
+        assert!(!seen.to_ascii_lowercase().contains("origin:"), "{seen}");
+        assert!(seen.ends_with(r#"{"tags":["biz dev","home"]}"#), "{seen}");
+        assert_eq!(kept.iter().map(|t| t.label.as_str()).collect::<Vec<_>>(), ["Business Development", "Home"]);
+        assert_eq!(kept[1].icon.as_deref(), Some("home"));
+        assert_eq!(kept[1].color.as_deref(), Some("teal"));
+        assert_eq!(kept[0].color, None);
+    }
+
+    #[test]
+    fn tags_write_reads_the_task_when_the_answer_has_no_tags() {
+        let body = set_tags_body(&["home".to_string()]).unwrap();
+        let (base, rx) = route_server(vec![(200, r#"{"ok":true}"#), (200, r#"{"task":{"id":"t1","tags":["home"]}}"#), (500, "")]);
+        let kept = patch_tags(&base, "t1", &body).unwrap();
+        assert_eq!(kept.len(), 1);
+        let _patch = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let get = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(get.starts_with("GET /api/tasks/t1 HTTP/1.1"), "{get}");
+        // Nothing to say what was kept: a plain error.
+        let (base, _rx) = route_server(vec![(200, "{}"), (200, "{}")]);
+        assert_eq!(patch_tags(&base, "t1", &body), Err("The service did not say which tags it kept".to_string()));
+    }
+
+    #[test]
+    fn tags_write_fails_plainly() {
+        let body = set_tags_body(&["home".to_string()]).unwrap();
+        for code in [201u16, 204, 400, 404, 500, 302, 307] {
+            assert_eq!(patch_tags(&add_server(code, "").0, "t1", &body), Err(format!("The service answered {code}")), "{code}");
+        }
+        let gone = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!("http://{}", l.local_addr().unwrap())
+        };
+        assert_eq!(patch_tags(&gone, "t1", &body), Err("Could not reach the service".to_string()));
+    }
+
+    #[test]
+    fn tag_options_keep_server_order_icons_and_drop_repeats() {
+        let body = json!({"tags": [
+            {"name": "home", "icon": "home", "color": "teal"},
+            {"name": "work", "color": "blue"},
+            {"name": "Home", "icon": "home", "color": "teal"},
+            {"name": "bad\u{202e}"},
+            {"icon": "x"},
+            "junk"
+        ]});
+        let list = parse_tag_options(&body);
+        assert_eq!(list.iter().map(|t| t.label.as_str()).collect::<Vec<_>>(), ["Home", "Work"]);
+        assert_eq!(list[0].icon.as_deref(), Some("home"));
+        assert_eq!(list[1].color.as_deref(), Some("blue"));
+        assert!(parse_tag_options(&json!({})).is_empty());
     }
 
     #[test]
