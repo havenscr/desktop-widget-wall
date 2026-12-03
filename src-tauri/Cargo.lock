@@ -5827,6 +5827,7 @@ dependencies = [
  "hmac",
  "nvml-wrapper",
  "png 0.17.16",
+ "quick-xml",
  "realfft",
  "rusqlite",
  "rustls",
