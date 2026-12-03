@@ -15,7 +15,10 @@ const DAY = 86_400;
 
 export interface ChannelFeed {
   name: string;
+  /** The last read failed: the uploads (if any) are an older copy. */
   stale: boolean;
+  /** The read ran out of time before reaching this channel: ask again soon (no copy yet reads "Checking for uploads"). */
+  pending: boolean;
   uploads: YtUpload[];
 }
 export type ChannelFeeds = Record<string, ChannelFeed>;
@@ -31,7 +34,7 @@ function upload(v: unknown, nowSec: number): YtUpload | null {
 /** One feed answer, checked: false when the id is not a channel id. */
 export function cleanFeed(id: unknown, v: unknown, nowSec: number): ChannelFeed | null {
   if (!validId('channel', id) || !v || typeof v !== 'object') return null;
-  const { name, stale, uploads } = v as Record<string, unknown>;
+  const { name, stale, pending, uploads } = v as Record<string, unknown>;
   const list: YtUpload[] = [];
   if (Array.isArray(uploads)) {
     for (const u of uploads) {
@@ -41,7 +44,7 @@ export function cleanFeed(id: unknown, v: unknown, nowSec: number): ChannelFeed 
     }
   }
   list.sort((a, b) => b.at - a.at);
-  return { name: cleanText(name, 100), stale: stale === true, uploads: list };
+  return { name: cleanText(name, 100), stale: stale === true, pending: pending === true, uploads: list };
 }
 
 export function parseFeeds(raw: string | null, now = Date.now()): ChannelFeeds {
@@ -78,7 +81,11 @@ export function saveFeeds(feeds: ChannelFeeds): void {
   }
 }
 
-/** The page's feeds after an answer: each answered channel replaces its copy; channels no longer saved are dropped. */
+/**
+ * The page's feeds after an answer: each answered channel replaces its copy; channels no longer saved are dropped. A successful
+ * empty answer is accepted (the channel has no uploads); the earlier uploads are kept only when the answer is a failed or unread one
+ * (`stale` or `pending`) that carries none.
+ */
 export function mergeFeeds(old: ChannelFeeds, answer: readonly YtChannelFeed[], savedIds: readonly string[], now = Date.now()): ChannelFeeds {
   const keep = new Set(savedIds);
   const out: ChannelFeeds = {};
@@ -86,7 +93,9 @@ export function mergeFeeds(old: ChannelFeeds, answer: readonly YtChannelFeed[], 
   for (const a of answer) {
     if (!keep.has(a.id)) continue;
     const clean = cleanFeed(a.id, a, Math.floor(now / 1000));
-    if (clean) out[a.id] = { ...clean, name: clean.name || out[a.id]?.name || '', uploads: clean.uploads.length > 0 || !out[a.id] ? clean.uploads : out[a.id]!.uploads };
+    if (!clean) continue;
+    const keepOld = (clean.stale || clean.pending) && clean.uploads.length === 0 && out[a.id];
+    out[a.id] = { ...clean, name: clean.name || out[a.id]?.name || '', uploads: keepOld ? out[a.id]!.uploads : clean.uploads };
   }
   return out;
 }
@@ -97,7 +106,7 @@ export function newUploads(feed: ChannelFeed | undefined, seenAt: number | undef
   return feed.uploads.filter((u) => u.at * 1000 > (seenAt ?? 0) && !isShort(u.id));
 }
 
-/** The upload a channel row plays: the newest that is not a known Short. */
-export function newestUpload(feed: ChannelFeed | undefined, isShort: (id: string) => boolean = () => false): YtUpload | undefined {
-  return feed?.uploads.find((u) => !isShort(u.id));
+/** The upload a channel row plays and sorts by: its newest, a Short or not (Shorts are left out of the "N new" count only). */
+export function newestUpload(feed: ChannelFeed | undefined): YtUpload | undefined {
+  return feed?.uploads[0];
 }

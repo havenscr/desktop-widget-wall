@@ -9,12 +9,17 @@ import { useWatchStore } from './store';
 
 /** The feeds are read when the card opens and then this often, only while a channel is saved (Rust serves a read under 30 minutes old from its cache). */
 export const CHANNEL_REFRESH_MS = 30 * 60 * 1000;
+/** Asked again this soon when a read ran out of time before reaching some channel (Rust marks it `pending`). */
+export const CHANNEL_PENDING_RETRY_MS = 2 * 60 * 1000;
+/** Asked again this soon when Rust answered that a read was already running. */
+export const CHANNEL_BUSY_RETRY_MS = 10 * 1000;
 
 /**
  * An upload of this many seconds or fewer counts as a Short. This is a duration heuristic, not YouTube's own flag (the feed does
  * not carry one, and Shorts can now run up to three minutes): a long video is never taken for a Short, a short vertical clip
  * near the limit may be. It uses the signed-in details read the list already has (`askDetails`: cached per id, 1 quota unit per 50
- * ids); signed out there are no durations, so every upload counts. A Short is not counted as new and is not the row's Newest.
+ * ids); signed out there are no durations, so every upload counts. A Short is not counted as new; it still plays and sorts as the
+ * channel's newest upload (a channel with only Shorts plays its newest and shows no new count).
  */
 export const SHORT_SECONDS = 180;
 
@@ -29,25 +34,51 @@ interface ChannelState {
 export const useChannelStore = create<ChannelState>(() => ({ feeds: loadFeeds(), shorts: {}, loaded: false }));
 
 let inflight = false;
+/** A refresh was asked for while one ran: it runs once more when that one ends (the ids are read fresh then). */
+let again = false;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearRetry(): void {
+  if (retryTimer !== null) clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
+function retryIn(ms: number): void {
+  clearRetry();
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void refreshChannels();
+  }, ms);
+}
 
 /** The saved channels' ids, in list order. */
 export function channelIds(saved: readonly SavedItem[]): string[] {
   return saved.filter((i) => i.kind === 'channel').map((i) => i.id);
 }
 
-/** Read the feeds of every saved channel once (a second call while one runs does nothing). Never throws. */
+/**
+ * Read the feeds of every saved channel. A call while one runs is not dropped: it runs once more when the first ends, with the ids
+ * read again then (a channel added mid-read is not left on "No uploads found"). Never throws.
+ */
 export async function refreshChannels(): Promise<void> {
+  if (inflight) {
+    again = true;
+    return;
+  }
   const ids = channelIds(useWatchStore.getState().saved);
-  if (ids.length === 0 || inflight) return;
+  if (ids.length === 0) return;
   inflight = true;
   try {
     let answer;
     try {
       answer = await youtube.channelFeeds(ids.slice(0, 50));
-    } catch {
+    } catch (e) {
+      // Rust runs one read at a time: when it says so, ask again shortly.
+      if (/busy/i.test(String((e as { message?: unknown } | null)?.message ?? e))) retryIn(CHANNEL_BUSY_RETRY_MS);
       return;
     }
     if (!Array.isArray(answer)) return;
+    if (answer.some((a) => a?.pending === true)) retryIn(CHANNEL_PENDING_RETRY_MS);
     const st = useWatchStore.getState();
     const now = channelIds(st.saved);
     const feeds = mergeFeeds(useChannelStore.getState().feeds, answer, now);
@@ -67,6 +98,10 @@ export async function refreshChannels(): Promise<void> {
   } finally {
     inflight = false;
     useChannelStore.setState({ loaded: true });
+    if (again) {
+      again = false;
+      void refreshChannels();
+    }
   }
 }
 
@@ -80,23 +115,31 @@ export function useChannelRefresh(): void {
     if (!key) return;
     void refreshChannels();
     const id = setInterval(() => void refreshChannels(), CHANNEL_REFRESH_MS);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      clearRetry();
+    };
   }, [key]);
 }
 
 /** What a channel row shows, worked out from its feed and what is known of its uploads. */
 export interface ChannelView {
-  /** The upload the row plays: the newest that is not a Short. */
+  /** The upload the row plays: the newest, a Short or not. */
   newest: { id: string; title: string; at: number } | undefined;
   /** Uploads after the owner last looked, Shorts left out. */
   fresh: number;
+  /** What a row without an upload says: still reading, could not read, or read and none there. */
+  state: 'ok' | 'checking' | 'failed' | 'empty';
   /** True while no read has finished and there is no copy yet. */
   checking: boolean;
 }
 
 export function channelView(item: SavedItem, feed: ChannelFeed | undefined, shorts: Readonly<Record<string, true>>, loaded: boolean): ChannelView {
   const isShort = (id: string) => shorts[id] === true;
-  return { newest: newestUpload(feed, isShort), fresh: newUploads(feed, item.seenAt, isShort).length, checking: !loaded && !feed };
+  const newest = newestUpload(feed);
+  const checking = !newest && ((!loaded && !feed) || feed?.pending === true);
+  const state = newest ? 'ok' : checking ? 'checking' : !feed || feed.stale ? 'failed' : 'empty';
+  return { newest, fresh: newUploads(feed, item.seenAt, isShort).length, state, checking };
 }
 
 /** The feeds, the Shorts known so far and whether a read has finished; a component rerenders when any of them changes. */
@@ -104,14 +147,16 @@ export function useChannelData(): ChannelState {
   return useChannelStore();
 }
 
-/** The sort's way to date a channel: the time of its newest upload that is not a Short, in seconds. */
-export function newestAtFor(state: Pick<ChannelState, 'feeds' | 'shorts'>): NewestAt {
-  return (item) => newestUpload(state.feeds[item.id], (id) => state.shorts[id] === true)?.at;
+/** The sort's way to date a channel: the time of its newest upload (a Short counts), in seconds. */
+export function newestAtFor(state: Pick<ChannelState, 'feeds'> & Partial<Pick<ChannelState, 'shorts'>>): NewestAt {
+  return (item) => newestUpload(state.feeds[item.id])?.at;
 }
 
 
 /** Tests only. */
 export function resetChannels(): void {
   inflight = false;
+  again = false;
+  clearRetry();
   useChannelStore.setState({ feeds: {}, shorts: {}, loaded: false });
 }

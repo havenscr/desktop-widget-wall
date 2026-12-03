@@ -8,7 +8,8 @@ import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
 import { resetLastPlayed } from '../lastPlayed';
 import { readYoutubeStatus, resetYoutubeStatus } from '../ytmusic/status';
 import { resetQueue } from '../ytmusic/queue';
-import { CHANNEL_REFRESH_MS, resetChannels } from './channelStore';
+import { CHANNEL_BUSY_RETRY_MS, CHANNEL_PENDING_RETRY_MS, CHANNEL_REFRESH_MS, refreshChannels, resetChannels, useChannelStore } from './channelStore';
+import { ChannelRow } from './ChannelRow';
 import { LINK_ERRORS } from './links';
 import { useListView } from './listViewStore';
 import { OWN_KEY, resetOwnLists } from './ownLists';
@@ -64,6 +65,8 @@ function feeds(calls: string[][] = [], list = uploads) {
   });
   return calls;
 }
+/** What the row's button says (it names the newest upload, which the list view does not draw). */
+const said = (id = CH) => row(id)!.querySelector('.w-play')!.getAttribute('aria-label') ?? '';
 const row = (id = CH) => document.querySelector<HTMLElement>(`li[data-key="channel:${id}"]`);
 
 beforeEach(() => {
@@ -166,7 +169,59 @@ describe('a channel row', () => {
       throw new Error('down');
     });
     await show();
+    expect(row()!.textContent).toContain('Could not check for uploads');
+    expect(row()!.textContent).not.toContain('No uploads found');
+    expect(row()!.querySelector<HTMLButtonElement>('.w-play')!.disabled).toBe(true);
+  });
+
+  it('says No uploads found only when a read succeeded with none, and drops the older uploads then', async () => {
+    seed([channel()]);
+    let empty = false;
+    mocks.set('wall2_youtube_channel_feeds', () => [{ id: CH, name: 'Mira Vale', stale: false, uploads: empty ? [] : uploads() }]);
+    await show();
+    expect(said()).toContain('newest Newest film');
+    empty = true;
+    await flush(CHANNEL_REFRESH_MS);
     expect(row()!.textContent).toContain('No uploads found');
+    expect(said()).not.toContain('Newest film');
+  });
+
+  it('keeps the older uploads when a later read fails (stale, none carried)', async () => {
+    seed([channel()]);
+    let fail = false;
+    mocks.set('wall2_youtube_channel_feeds', () => [{ id: CH, name: 'Mira Vale', stale: fail, uploads: fail ? [] : uploads() }]);
+    await show();
+    fail = true;
+    await flush(CHANNEL_REFRESH_MS);
+    expect(said()).toContain('newest Newest film');
+  });
+
+  it('says Checking for uploads, not No uploads found, for a channel the read ran out of time before', async () => {
+    seed([channel()]);
+    mocks.set('wall2_youtube_channel_feeds', () => [{ id: CH, name: '', stale: false, pending: true, uploads: [] }]);
+    await show();
+    expect(row()!.textContent).toContain('Checking for uploads');
+    expect(row()!.textContent).not.toContain('No uploads found');
+  });
+
+  it('shows a long name and a long newest title whole, with no ellipsis or cut', async () => {
+    const name = 'N'.repeat(10) + ' ' + 'long channel name that goes on and on and on'.padEnd(49, 'x');
+    expect(name.length).toBe(60);
+    const title = 'A very long newest upload title that keeps going well past one line of any row, part two of three';
+    useChannelStore.setState({ feeds: { [CH]: { name, stale: false, pending: false, uploads: [{ id: V1, title, at: Math.floor(Date.now() / 1000) - 2 * DAY }] } }, loaded: true });
+    for (const mode of ['list', 'small', 'large'] as const) {
+      const { container, unmount } = render(
+        <ul>
+          <ChannelRow item={{ kind: 'channel', id: CH, label: name }} mode={mode} now={Date.now()} inCall={false} playingId={null} tags={null} onMenu={() => undefined} onRename={() => undefined} onRemove={() => undefined} />
+        </ul>,
+      );
+      const r = container.querySelector('li')!;
+      expect(r.textContent, mode).toContain(name);
+      if (mode !== 'list') expect(r.querySelector('.w-chsub-t')!.textContent, mode).toBe(title);
+      // No ellipsis is ever asked for on the title or the name.
+      for (const e of Array.from(r.querySelectorAll<HTMLElement>('.w-chsub-t, .w-label'))) expect(e.style.textOverflow, mode).not.toBe('ellipsis');
+      unmount();
+    }
   });
 });
 
@@ -203,6 +258,82 @@ describe('the refresh', () => {
   });
 });
 
+describe('a refresh asked for while one runs', () => {
+  const CH_NEW = 'UCcccccccccccccccccccccc';
+
+  it('runs once more when the read ends, with the ids read fresh, so a channel added mid-read is read', async () => {
+    seed([channel()]);
+    const calls: string[][] = [];
+    let release: (v: unknown[]) => void = () => undefined;
+    mocks.set('wall2_youtube_channel_feeds', (a) => {
+      const ids = (a as { ids: string[] }).ids;
+      calls.push(ids);
+      if (calls.length === 1) return new Promise((r) => (release = r as (v: unknown[]) => void));
+      return ids.map((id) => ({ id, name: id === CH ? 'Mira Vale' : 'New One', stale: false, uploads: [{ id: V1, title: `Film of ${id.slice(2, 5)}`, at: Math.floor(Date.now() / 1000) - DAY }] }));
+    });
+    await show();
+    expect(calls).toEqual([[CH]]);
+    act(() => void w().addRef({ kind: 'channel', id: CH_NEW }, false));
+    await flush();
+    // The first read is still open: the new channel waits, it is not dropped.
+    expect(calls).toHaveLength(1);
+    await act(async () => {
+      release([{ id: CH, name: 'Mira Vale', stale: false, uploads: uploads() }]);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await flush();
+    expect(calls).toEqual([[CH], [CH_NEW, CH]]);
+    expect(said(CH_NEW)).toContain('newest Film of ccc');
+    expect(row(CH_NEW)!.textContent).not.toContain('No uploads found');
+  });
+
+  it('asks again soon when Rust says a read is already running', async () => {
+    seed([channel()]);
+    let n = 0;
+    mocks.set('wall2_youtube_channel_feeds', (a) => {
+      n += 1;
+      if (n === 1) throw 'busy';
+      return (a as { ids: string[] }).ids.map((id) => ({ id, name: 'Mira Vale', stale: false, uploads: uploads() }));
+    });
+    await show();
+    expect(n).toBe(1);
+    await flush(CHANNEL_BUSY_RETRY_MS);
+    expect(n).toBe(2);
+    expect(said()).toContain('newest Newest film');
+  });
+
+  it('asks again in two minutes while a channel is pending, then stops asking', async () => {
+    seed([channel()]);
+    let n = 0;
+    mocks.set('wall2_youtube_channel_feeds', (a) => {
+      n += 1;
+      return (a as { ids: string[] }).ids.map((id) => (n === 1 ? { id, name: '', stale: false, pending: true, uploads: [] } : { id, name: 'Mira Vale', stale: false, uploads: uploads() }));
+    });
+    await show();
+    expect(row()!.textContent).toContain('Checking for uploads');
+    await flush(CHANNEL_PENDING_RETRY_MS - 1000);
+    expect(n).toBe(1);
+    await flush(1000);
+    expect(n).toBe(2);
+    expect(said()).toContain('newest Newest film');
+    await flush(CHANNEL_PENDING_RETRY_MS * 2);
+    expect(n).toBe(2);
+  });
+
+  it('leaves no timer behind when the card goes away', async () => {
+    seed([channel()]);
+    mocks.set('wall2_youtube_channel_feeds', (a) => (a as { ids: string[] }).ids.map((id) => ({ id, name: '', stale: false, pending: true, uploads: [] })));
+    const view = render(<UnwindView />);
+    await flush();
+    await flush();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    view.unmount();
+    await flush();
+    expect(vi.getTimerCount()).toBe(0);
+    await refreshChannels();
+  });
+});
+
 describe('Shorts', () => {
   const answer = (seconds: Record<string, number>, asked: string[][] = []) =>
     mocks.set('wall2_youtube_videos', (a) => {
@@ -219,10 +350,26 @@ describe('Shorts', () => {
     await show();
     await flush();
     const r = row()!;
+    // The count leaves the Short out; the row still plays and sorts by the channel's newest upload, a Short or not.
     expect(r.querySelector('.w-newbadge')?.textContent).toBe('1 new');
     fireEvent.click(r.querySelector('.w-play')!);
     await flush();
-    expect(w().playing!.id).toBe(V2);
+    expect(w().playing!.id).toBe(V1);
+  });
+
+  it('a channel with only Shorts plays its newest upload and shows no new count', async () => {
+    seed([channel()]);
+    feeds();
+    mocks.set('wall2_youtube_status', signedIn);
+    answer({ [V1]: 20, [V2]: 30, [V3]: 40 });
+    await show();
+    await flush();
+    const r = row()!;
+    expect(r.querySelector('.w-newbadge')).toBeNull();
+    expect(r.querySelector<HTMLButtonElement>('.w-play')!.disabled).toBe(false);
+    fireEvent.click(r.querySelector('.w-play')!);
+    await flush();
+    expect(w().playing!.id).toBe(V1);
   });
 
   it('signed out, every upload counts', async () => {

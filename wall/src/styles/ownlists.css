@@ -1148,6 +1148,16 @@ button.ws-play[aria-disabled='true'] {
   /* Room on every side for the 5 px focus ring, which a scroll box would clip; the margin gives the room back. */
   padding: 6px;
   margin: -6px;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 6px 30px;
+}
+.w-chips > .w-chip {
+  scroll-snap-align: start;
+}
+/* A chip the strip's edge would cut waits out of sight (ListChips marks it) until it scrolls fully in. */
+.w-chips > .w-chip[data-part] {
+  opacity: 0;
+  pointer-events: none;
 }
 /* The right-edge fade only while chips run past the edge. */
 .w-chips.over {
@@ -2281,19 +2291,33 @@ button.ws-play[aria-disabled='true'] {
 .w-list.m-large .w-chtile .w-chinit {
   font-size: 40px;
 }
-/* The line under the name: only the title gives way (ellipsis), "Newest:" and the age always show. */
-.w-chsub {
-  display: flex;
-  min-width: 0;
+/* The line under the name: "Newest: <title>, 2d ago", never cut with an ellipsis. One line when it fits (small view), else it wraps
+   between words inside a fixed slot (small: two lines, large: three), and the name above gives the room back. */
+.w-sub.w-chsub {
+  text-overflow: clip;
 }
 .w-chsub-k,
 .w-chsub-a {
-  flex: none;
+  white-space: nowrap;
 }
-.w-chsub-t {
-  min-width: 0;
+.w-chsub[data-wrap='y'] {
+  white-space: normal;
+  line-height: 18px;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+.w-list.m-small .w-chtext[data-wrap='y'] .w-chsub {
+  height: 36px;
+}
+.w-list.m-small .w-chtext[data-wrap='y'] .w-label {
+  --fit-box-h: 26px;
+}
+/* Large: the face is a smaller tile (80 px) so the row, still 197 px like every sibling, has room for a name of three lines and a title of three. */
+.w-list.m-large .w-row.ch-row .w-thumb {
+  aspect-ratio: auto;
+  height: 80px;
+}
+.w-list.m-large .w-chtext .w-chsub {
+  height: 54px;
 }
 .w-newbadge {
   flex: none;
@@ -2322,8 +2346,13 @@ button.ws-play[aria-disabled='true'] {
 .w-row.ch-row.none .w-chtile {
   opacity: 0.6;
 }
-.lib .lib-grid.m-list .w-row:is(:hover, :focus-within) .w-play > .w-newbadge {
-  visibility: hidden;
+/* The "N new" badge stays on show while the row's two actions do; it moves left to leave them their room. */
+.lib .lib-grid.m-list .w-row.ch-row:is(:hover, :focus-within) .w-play > .w-newbadge {
+  margin-right: 80px;
+}
+/* In the library's small view the other rows keep a 12 px gap after a 96 px picture; the channel row keeps its 16 px gutter after a 92 px tile, so its text lines up with theirs. */
+.lib .lib-grid.m-small .w-row.ch-row .w-thumb {
+  width: 92px;
 }
 /* A 16 px gutter between a channel row's parts in the list and small views (the large view stacks them). */
 .w-list:not(.m-large) .w-row.ch-row .w-play {

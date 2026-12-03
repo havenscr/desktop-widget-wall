@@ -1,6 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { IconPencil, IconX } from '@tabler/icons-react';
+import { FitTitle } from '../../ui/FitTitle';
 import { tip } from '../../ui/HoverTip';
+import { useRemeasure } from '../../ui/useRemeasure';
 import { channelView, useChannelData } from './channelStore';
 import { agoText } from './listView';
 import { kindName, refKey } from './links';
@@ -26,6 +28,53 @@ export function ChannelFace({ item }: { item: SavedItem }) {
 /** The count of uploads the owner has not seen: "2 new" (the row's badge). */
 export function newText(n: number): string {
   return `${n} new`;
+}
+
+/** What a channel row without an upload says, by state: reading, could not read, read and none there. */
+export const NO_UPLOAD_TEXT = { checking: 'Checking for uploads', failed: 'Could not check for uploads', empty: 'No uploads found' } as const;
+
+/**
+ * The text of a channel row in the small and large views: the name (the shared fitted title) over "Newest: <title>, 2d ago".
+ * The title is never cut with an ellipsis. Small: one line when it fits (the name keeps up to two lines), else two lines of 16 px
+ * (the name keeps one), in the row's own 64 px. Large: always a box of three lines under a name box of three lines, in the 197 px row
+ * (the channel's face is a smaller tile there). A title longer than its box is faded by the same cut the other rows use, with
+ * the whole text in the hover tip; the fit check fails on it.
+ */
+function ChannelText({ name, mode, sub, newest, now }: { name: string; mode: ListMode; sub: string | null; newest: { title: string; at: number } | undefined; now: number }) {
+  const line = useRef<HTMLSpanElement>(null);
+  const [wrap, setWrap] = useState(mode === 'large');
+  const measure = useCallback(() => {
+    const el = line.current;
+    if (!el) return;
+    if (mode === 'large') return setWrap(true);
+    // One line if the whole "Newest: <title>, age" fits the width, measured with the line set to one line.
+    const was = el.getAttribute('data-wrap');
+    el.setAttribute('data-wrap', 'n');
+    const over = el.scrollWidth > el.clientWidth + 1;
+    el.setAttribute('data-wrap', was ?? 'n');
+    setWrap(over);
+  }, [mode]);
+  useLayoutEffect(measure, [measure, newest?.title, newest?.at, now, sub]);
+  useRemeasure(line, measure);
+  const big = mode === 'large';
+  return (
+    <span className="w-text w-chtext" data-wrap={wrap ? 'y' : 'n'}>
+      <FitTitle key={wrap ? 'w' : 'n'} top={big ? 18 : 18} boxH={big ? 54 : wrap ? 26 : 40} lh={1.1} className="w-label">
+        {name}
+      </FitTitle>
+      <span ref={line} className="w-sub w-chsub" data-wrap={wrap ? 'y' : 'n'}>
+        {newest ? (
+          <>
+            <span className="w-chsub-k">Newest:&nbsp;</span>
+            <span className="w-chsub-t">{newest.title}</span>
+            <span className="w-chsub-a">, {agoText(newest.at, now)}</span>
+          </>
+        ) : (
+          sub
+        )}
+      </span>
+    </span>
+  );
 }
 
 interface Props {
@@ -59,19 +108,10 @@ export function ChannelRow({ item, mode, now, inCall, playingId, tags, onBefore,
   const newest = view.newest;
   const on = newest !== undefined && playingId === newest.id;
   const none = !newest;
-  const sub = view.checking ? 'Checking for uploads' : none ? 'No uploads found' : null;
+  const sub = none ? NO_UPLOAD_TEXT[view.state === 'ok' ? 'empty' : view.state] : null;
   const badge = view.fresh > 0 ? newText(view.fresh) : null;
-  const label = `${item.label}${newest ? `, newest ${newest.title}, ${agoText(newest.at, now)}` : none && !view.checking ? ', no uploads found' : ''}${badge ? `, ${badge}` : ''}`;
+  const label = `${item.label}${newest ? `, newest ${newest.title}, ${agoText(newest.at, now)}` : none && !view.checking ? `, ${sub!.toLowerCase()}` : ''}${badge ? `, ${badge}` : ''}`;
   const title = none ? sub! : inCall && !on ? 'Video waits until the call ends' : on ? `${newest!.title} is on` : `Play the newest upload from ${item.label} (${kindName('channel').toLowerCase()})`;
-  const subNode = newest ? (
-    <span className="w-chsub">
-      <span className="w-chsub-k">Newest:&nbsp;</span>
-      <span className="w-chsub-t">{newest.title}</span>
-      <span className="w-chsub-a">, {agoText(newest.at, now)}</span>
-    </span>
-  ) : (
-    sub
-  );
   return (
     <li data-key={key} className="w-item">
       <div
@@ -95,9 +135,13 @@ export function ChannelRow({ item, mode, now, inCall, playingId, tags, onBefore,
           }}
         >
           <RowLead item={item} mode={mode} glyph={<ChannelFace item={item} />} tipProps={tip(kindName('channel'))} badge={mode === 'list' ? null : badge} />
-          <RowText item={item} mode={mode} subNode={subNode}>
-            {item.label}
-          </RowText>
+          {mode === 'list' ? (
+            <RowText item={item} mode={mode}>
+              {item.label}
+            </RowText>
+          ) : (
+            <ChannelText name={item.label} mode={mode} sub={sub} newest={newest} now={now} />
+          )}
           {tags}
           {mode === 'list' && sub ? <span className="w-count">{sub}</span> : null}
           {mode === 'list' && badge ? <span className="w-newbadge">{badge}</span> : null}

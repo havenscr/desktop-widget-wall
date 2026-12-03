@@ -37,16 +37,33 @@ export function ListChips({ counts, chip, sort, onChip, onSort, group = 'none', 
   }, [chip]);
   const names = chipList(counts).map((c) => `${c.label}${c.count}`).join('|');
   useEffect(() => {
-    // The fade at the right edge shows only while chips run past it.
+    // The fade at the right edge shows only while chips run past it; a chip the edge would cut (either edge) is parked out of sight until
+    // it scrolls fully in (never half a chip, never "ve 1": it stays focusable, and focusing it scrolls it in).
     const el = row.current;
     if (!el) return;
-    const measure = () => setOver(el.scrollWidth > el.clientWidth + 1);
+    const measure = () => {
+      const run = el.scrollWidth > el.clientWidth + 1;
+      setOver(run);
+      const box = el.getBoundingClientRect();
+      // The strip's own padding holds the focus ring; the fade at the right edge is 24 px.
+      const left = box.left + 6;
+      const right = box.right - 6 - (run ? 24 : 0);
+      for (const chip of Array.from(el.children) as HTMLElement[]) {
+        const b = chip.getBoundingClientRect();
+        if (run && (b.left < left - 0.5 || b.right > right + 0.5)) chip.setAttribute('data-part', '');
+        else chip.removeAttribute('data-part');
+      }
+    };
     measure();
-    if (typeof ResizeObserver === 'undefined') return;
+    el.addEventListener('scroll', measure, { passive: true });
+    if (typeof ResizeObserver === 'undefined') return () => el.removeEventListener('scroll', measure);
     const watch = new ResizeObserver(measure);
     watch.observe(el);
-    return () => watch.disconnect();
-  }, [names]);
+    return () => {
+      el.removeEventListener('scroll', measure);
+      watch.disconnect();
+    };
+  }, [names, chip]);
   useEffect(() => {
     // A mouse wheel only turns up and down; with chips past the edge it scrolls them sideways instead.
     const el = row.current;

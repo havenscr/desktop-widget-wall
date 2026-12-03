@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import { youtube } from '../../music/youtube';
 import { cleanFeed, FEEDS_KEY, loadFeeds, mergeFeeds, newestUpload, newUploads, parseFeeds, saveFeeds } from './channelFeeds';
-import { kindName, LINK_ERRORS, parseLink, validId } from './links';
-import { addSaved, ADD_ERRORS, goodPic, markSeen, MAX_CHANNELS, nameChannel, notePic, parseSaved, saveSaved, SAVED_KEY, type SavedItem } from './saved';
+import { KINDS, kindName, LINK_ERRORS, parseLink, validId } from './links';
+import { addSaved, ADD_ERRORS, goodPic, markSeen, MAX_CHANNELS, nameChannel, notePic, parseSaved, RAW_BACKUP_KEY, saveSaved, SAVED_KEY, type SavedItem } from './saved';
 import { embedUrl, playerOrigin } from './urls';
 import { linkText } from './rowMenuModel';
 import { agoText, chipCounts, chipExists, filterItems, groupItems, isChip, sortItems } from './listView';
@@ -123,12 +123,30 @@ describe('channel items in the saved list', () => {
     expect(addSaved(items, { kind: 'video', id: 'Ab3dEfGh1jK' }, undefined, T0).ok).toBe(true);
   });
 
-  it('an older build reading a list with a channel keeps the other items (parseSaved drops what it does not know)', () => {
-    // The old build's reader, simulated: an unknown kind is dropped, the rest read as before.
-    const text = JSON.stringify([{ kind: 'channel', id: CH, label: 'Mira' }, { kind: 'twitch', id: 'abc', label: 'abc' }]);
-    const old = (JSON.parse(text) as { kind: string }[]).filter((e) => ['video', 'live', 'playlist', 'twitch', 'own'].includes(e.kind));
-    expect(old).toEqual([{ kind: 'twitch', id: 'abc', label: 'abc' }]);
-    expect(parseSaved(text, T0)).toHaveLength(2);
+  it('an older build reading a list with a channel drops it, keeps the rest and keeps the original text in the raw slot', () => {
+    // The older build is this build's reader and writer with the one kind it did not know taken out of the kinds it reads: the real
+    // parseSaved and the real saveSaved (lossy-read guard and raw slot) run, not a copy of them.
+    const kinds = KINDS as unknown as string[];
+    const at = kinds.indexOf('channel');
+    const text = JSON.stringify([
+      { kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive' },
+      { kind: 'channel', id: CH, label: 'Mira', seenAt: T0 },
+      { kind: 'twitch', id: 'abc', label: 'abc' },
+    ]);
+    localStorage.setItem(SAVED_KEY, text);
+    expect(parseSaved(text, T0)).toHaveLength(3);
+    kinds.splice(at, 1);
+    try {
+      const old = parseSaved(localStorage.getItem(SAVED_KEY), T0);
+      expect(old.map((i) => i.kind)).toEqual(['video', 'twitch']);
+      saveSaved(old);
+      expect(localStorage.getItem(RAW_BACKUP_KEY)).toBe(text);
+    } finally {
+      kinds.splice(at, 0, 'channel');
+    }
+    // This build reads the original text back whole from the raw slot.
+    expect(parseSaved(localStorage.getItem(RAW_BACKUP_KEY), T0).map((i) => i.kind)).toEqual(['video', 'channel', 'twitch']);
+    expect(KINDS).toContain('channel');
   });
 
   it('names a channel once, never over a typed name or a changed label', () => {
@@ -182,7 +200,7 @@ describe('the channel feeds key', () => {
   });
 
   it('saves and loads, and a fresh answer replaces its channel and drops unsaved ones', () => {
-    saveFeeds({ [CH]: { name: 'Mira', stale: false, uploads: [up(V1, nowSec - 50)] } });
+    saveFeeds({ [CH]: { name: 'Mira', stale: false, pending: false, uploads: [up(V1, nowSec - 50)] } });
     expect(localStorage.getItem(FEEDS_KEY)).toContain(CH);
     expect(Object.keys(loadFeeds())).toEqual([CH]);
     const merged = mergeFeeds(loadFeeds(), [{ id: CH2, name: 'Other', stale: false, uploads: [up(V2, nowSec - 10)] }, { id: CH, name: 'Mira', stale: true, uploads: [] }], [CH, CH2], T0);
@@ -192,6 +210,19 @@ describe('the channel feeds key', () => {
     expect(Object.keys(mergeFeeds(merged, [], [CH2], T0))).toEqual([CH2]);
   });
 
+  it('accepts a successful empty answer, and keeps the old uploads only for a failed or unread one', () => {
+    const old = { [CH]: { name: 'Mira', stale: false, pending: false, uploads: [up(V1, nowSec - 50)] } };
+    const empty = mergeFeeds(old, [{ id: CH, name: 'Mira', stale: false, uploads: [] }], [CH], T0);
+    expect(empty[CH]!.uploads).toEqual([]);
+    const failed = mergeFeeds(old, [{ id: CH, name: 'Mira', stale: true, uploads: [] }], [CH], T0);
+    expect(failed[CH]!.uploads).toHaveLength(1);
+    const unread = mergeFeeds(old, [{ id: CH, name: '', stale: false, pending: true, uploads: [] }], [CH], T0);
+    expect(unread[CH]!.uploads).toHaveLength(1);
+    expect(unread[CH]!.name).toBe('Mira');
+    const fresh = mergeFeeds({}, [{ id: CH, name: '', stale: false, pending: true, uploads: [] }], [CH], T0);
+    expect(fresh[CH]).toMatchObject({ pending: true, uploads: [] });
+  });
+
   it('counts new uploads after seenAt and skips known Shorts', () => {
     const feed = cleanFeed(CH, { name: 'M', uploads: [up(V1, nowSec - 100), up(V2, nowSec - 5000), up('CCCCCCCCCCC', nowSec - 90)] }, nowSec)!;
     const seen = (nowSec - 1000) * 1000;
@@ -199,8 +230,9 @@ describe('the channel feeds key', () => {
     expect(newUploads(feed, seen, (id) => id === V1).map((u) => u.id)).toEqual(['CCCCCCCCCCC']);
     expect(newUploads(feed, undefined).length).toBe(3);
     expect(newUploads(undefined, seen)).toEqual([]);
-    expect(newestUpload(feed, (id) => id === 'CCCCCCCCCCC')?.id).toBe(V1);
-    expect(newestUpload({ name: 'x', stale: false, uploads: [] })).toBeUndefined();
+    // The newest upload is the newest, a Short or not; only the count leaves Shorts out.
+    expect(newestUpload(feed)?.id).toBe('CCCCCCCCCCC');
+    expect(newestUpload({ name: 'x', stale: false, pending: false, uploads: [] })).toBeUndefined();
   });
 });
 

@@ -35,7 +35,7 @@ export interface YtPage<T> { items: T[]; next: string | null }
 /** One upload from a channel's feed: the video id, its title (cleaned, at most 200 characters) and when it went up (seconds since 1970). */
 export interface YtUpload { id: string; title: string; at: number }
 /** One channel's latest uploads, newest first (at most 15). `stale` is true when the last read failed and an older copy is shown. */
-export interface YtChannelFeed { id: string; name: string; stale: boolean; uploads: YtUpload[] }
+export interface YtChannelFeed { id: string; name: string; stale: boolean; /** The read ran out of time before this channel: no copy yet means "Checking", and it is asked again soon. */ pending?: boolean; uploads: YtUpload[] }
 /** A channel looked up by its @handle: its id, name and, only when it is on one of Google's two picture hosts, its picture. */
 export interface YtChannelFound { id: string; title: string; pic: string | null }
 
