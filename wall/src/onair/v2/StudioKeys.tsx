@@ -19,7 +19,7 @@ const BRIEF_LONG_LIB = 'strip-dark-with-a-very-long-library-key-id-of-sixty-char
 const LIB_ID: Partial<Record<ShownAction, string>> = { snip: 'snip', hide: 'strip-dark' };
 
 /**
- * The studio keys box: seven keys in two rows: three scene keys, then four. Each slot holds one action (StreamYard or
+ * The studio keys box: eight keys in two rows of four: four scene keys, then four more. Each slot holds one action (StreamYard or
  * wall), chosen by right-click. Every key has one look; only the key sent last glows.
  */
 export function StudioKeys({ now }: { now: number }) {
