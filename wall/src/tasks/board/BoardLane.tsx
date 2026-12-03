@@ -71,6 +71,14 @@ export function BoardLane({
     if (!body || !list) return;
     const rows = (Array.from(list.children) as HTMLElement[]).map((li) => ({ top: li.offsetTop, height: li.offsetHeight }));
     const page = pageLane(rows, list.scrollTop, list.scrollHeight, body.clientHeight, MORE_ROW_PX);
+    // An open row at the top of the window that fits the lane's whole room but not the room left by the "plus N more" row (its error line, the
+    // mid-write state) is the whole window: shown whole, buttons included, and the "more" row waits until it closes.
+    const open = list.querySelector<HTMLElement>(':scope > [data-open]');
+    if (open && Math.abs(open.offsetTop - list.scrollTop) <= 1 && open.offsetHeight > page.winH + 1 && open.offsetHeight <= body.clientHeight + 1) {
+      page.winH = open.offsetHeight;
+      page.hidden = 0;
+      page.nextTop = null;
+    }
     setHiddenRows((n) => (n === page.hidden ? n : page.hidden));
     wantWinH.current = page.winH;
     setWinH((h) => (h === page.winH ? h : page.winH));
@@ -83,8 +91,23 @@ export function BoardLane({
   const openIdx = openId === null ? -1 : lane.tasks.findIndex((t) => t.id === openId);
   const openKey = openIdx < 0 ? '' : `${openId}:${openIdx}:${lane.tasks.length}`;
   const wantOpen = useRef('');
+  // The open row can grow while it stays open at the same place (an error line under it, the mid-write state, the date grid): each change of its
+  // height arms the in-view check again, so its buttons are never left below the window. A reader's paging does not change its height.
+  const [openH, setOpenH] = useState(0);
   useLayoutEffect(() => {
     wantOpen.current = openKey;
+  }, [openKey, openH]);
+  useEffect(() => {
+    const row = openKey === '' ? null : listRef.current?.querySelector<HTMLElement>(':scope > [data-open]');
+    if (!row || typeof ResizeObserver === 'undefined') return;
+    let last = row.offsetHeight;
+    const ro = new ResizeObserver(() => {
+      if (Math.abs(row.offsetHeight - last) < 1) return;
+      last = row.offsetHeight;
+      setOpenH(last);
+    });
+    ro.observe(row);
+    return () => ro.disconnect();
   }, [openKey]);
   useLayoutEffect(() => {
     if (wantOpen.current === '') return;
@@ -95,7 +118,8 @@ export function BoardLane({
     const bottom = top + row.offsetHeight;
     const st = list.scrollTop;
     // A row taller than the window is in place when the window starts inside it; any other row must be wholly in the window.
-    const inView = row.offsetHeight > list.clientHeight + 1 ? st >= top - 1 && st < bottom : top >= st - 1 && bottom <= st + list.clientHeight + 1;
+    // A row taller than the lane's whole room cannot be whole; its window starts inside it. Any other row is wholly in the window.
+    const inView = row.offsetHeight > (bodyRef.current?.clientHeight ?? list.clientHeight) + 1 ? st >= top - 1 && st < bottom : top >= st - 1 && bottom <= st + list.clientHeight + 1;
     const cut = wantWinH.current;
     if (inView && cut !== null && Math.abs(list.clientHeight - cut) <= 1) {
       wantOpen.current = '';
@@ -105,7 +129,7 @@ export function BoardLane({
       list.scrollTop = top;
       measure();
     }
-  }, [openKey, winH, hiddenRows, measure]);
+  }, [openKey, openH, winH, hiddenRows, measure]);
   // With no list left there is nothing to measure, and the last count must not outlive it.
   useLayoutEffect(() => {
     if (lane.tasks.length === 0) setHiddenRows(0);
