@@ -600,6 +600,16 @@
 }
 .hold-text {
   position: relative;
+  display: inline-block;
+  text-align: center;
+}
+/* The full label reserves the width, so the short "Hold" hint never shrinks the button. */
+.hold-text::after {
+  content: attr(data-sizer);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
 
 /* Shelf. */

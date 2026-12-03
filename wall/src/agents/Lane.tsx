@@ -131,7 +131,7 @@ function HoldToMerge({
       onContextMenu={(e) => e.preventDefault()}
     >
       <span className="hold-fill" aria-hidden="true" />
-      <span className="hold-text">{hint ? 'Hold' : text}</span>
+      <span className="hold-text" data-sizer={text}>{hint ? 'Hold' : text}</span>
     </button>
   );
 }

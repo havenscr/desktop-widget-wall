@@ -979,6 +979,19 @@ try {
       if (!t) throw new Error('grow: .sp-card or .sp-top is missing');
       c.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); t.click();
     }
+    else if (click.startsWith('tap:')) {
+      // tap:<selector> is a short press and release by the primary mouse button. The element's box is read before and 100 ms after into globalThis.__tap
+      // (React shows its updates a moment later, and a hint may be gone by the time the page is measured).
+      const el = document.querySelector(click.slice(4));
+      if (el) {
+        const box = (r) => ({ left: r.left, width: r.width });
+        const before = box(el.getBoundingClientRect());
+        const init = { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse', isPrimary: true, button: 0, clientX: before.left + 10, clientY: el.getBoundingClientRect().top + 10 };
+        el.dispatchEvent(new PointerEvent('pointerdown', init));
+        el.dispatchEvent(new PointerEvent('pointerup', init));
+        setTimeout(() => { globalThis.__tap = { before, after: box(el.getBoundingClientRect()), text: (el.querySelector('.hold-text') ?? el).textContent }; }, 100);
+      }
+    }
     else if (click.startsWith('hover:')) {
       // Headless --dump-dom has no pointer: every top-level :hover rule is copied for a class that stands in for it.
       const extra = [];

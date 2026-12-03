@@ -5,7 +5,7 @@
 const at = encodeURIComponent('2026-11-11T16:10:00-08:00');
 const query = (agents) => `?hz=work&at=${at}&long=1&agents=${agents}&mergecheck=${agents}`;
 const checks = ['.work .centre', '.work .centre .lane', '.work .centre .shelf'];
-const variant = (name, agents) => ({ name: `Agents merge, ${name}`, q: query(agents), checks });
+const variant = (name, agents) => ({ name: `Agents merge, ${name}`, q: query(agents), checks, ...(agents === 'mergeready' ? { click: 'tap:.work .centre .lane .hold' } : {}) });
 const NAMES = {
   mergeready: 'a card ready to merge',
   mergewhy: 'three open PRs that cannot merge',
@@ -28,6 +28,13 @@ function measureMerge() {
   const r1 = (n) => Math.round(n * 10) / 10;
   const lanes = [...document.querySelectorAll('.work .centre .lane:not(.slim)')];
   if (lanes.length === 0) return ['merge: no cards'];
+  if (want === 'mergeready') {
+    // A short tap (the variant's `tap:` step) shows the hint "Hold" for a moment: the button's box must not move or shrink, or a second press at the old spot misses it.
+    const t = globalThis.__tap;
+    if (!t) out.push('merge: the tap on the button did not run');
+    else if (t.text !== 'Hold') out.push('merge: a short tap did not show the "Hold" hint (' + t.text + ')');
+    else if (Math.abs(t.after.left - t.before.left) > 0.5 || Math.abs(t.after.width - t.before.width) > 0.5) out.push('merge: the button moves during the hint, x ' + r1(t.before.left) + ' width ' + r1(t.before.width) + ' became x ' + r1(t.after.left) + ' width ' + r1(t.after.width));
+  }
   let seen = 0;
   for (const lane of lanes) {
     const lm = lane.querySelector('.lm');
@@ -92,6 +99,11 @@ export default {
         css: '.lane .hold-text, .lane .merge-status, .lane .lm-why { font-size: 14px !important; }',
         expect: /^ *FAIL merge: ".*" is 14 px \(16 or more\)/m,
         appliesTo: (v) => v.q.includes('mergecheck='),
+      },
+      'merge-hint-shrinks': {
+        css: '.hold-text::after { content: none !important; }',
+        expect: /^ *FAIL merge: the button moves during the hint/m,
+        appliesTo: (v) => /mergecheck=mergeready\b/.test(v.q),
       },
       'merge-note-wraps': {
         css: '.lane .merge-status { white-space: normal !important; max-width: 90px !important; }',
