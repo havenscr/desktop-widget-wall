@@ -420,7 +420,7 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -431,7 +431,7 @@
   display: flex;
   align-items: flex-start;
   gap: 4px;
-  padding: 3px 4px 3px 6px;
+  padding: 0 4px 0 6px;
   border-radius: 14px;
   background: rgba(53, 230, 234, 0.08);
   border: 1px solid rgba(53, 230, 234, 0.45);
@@ -464,7 +464,7 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  padding: 6px 0;
+  padding: 8px 0;
   font: 400 17px/24px var(--body);
   color: var(--tx);
   overflow-wrap: break-word;
