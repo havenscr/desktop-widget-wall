@@ -101,7 +101,7 @@ const THREE = [
 const DAY_MS = 86_400_000;
 const CHAN_LONG = 'UCwatchmockchannel000001';
 const CHAN_NONE = 'UCwatchmockchannel000002';
-const CHAN_NAME = 'Weekend slow cooking and evening wind down mixes, the channel';
+const CHAN_NAME = 'Slow cooking and evening mixes';
 const CHAN_NEWEST = 'Slow Sunday ragu from scratch, the whole afternoon with the commentary track on, part two of three, plus a very long note';
 /** Two saved channels for `?wchan=two`: the first has two uploads the owner has not seen, the second has none. */
 function channelSaved(): Array<Record<string, unknown>> {

@@ -2325,3 +2325,7 @@ button.ws-play[aria-disabled='true'] {
 .lib .lib-grid.m-list .w-row:is(:hover, :focus-within) .w-play > .w-newbadge {
   visibility: hidden;
 }
+/* A 16 px gutter between a channel row's parts in the list and small views (the large view stacks them). */
+.w-list:not(.m-large) .w-row.ch-row .w-play {
+  gap: 16px;
+}
