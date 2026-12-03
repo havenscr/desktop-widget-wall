@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { RowMark } from '../model';
 import { useRemeasure } from '../../ui/useRemeasure';
 import { BoardRow } from './BoardRow';
+import { pageLane } from './pageLane';
 import { minutesText, type Lane } from './model';
 
 /** Height of the "plus N more" row, which shares the lane's room with the list. */
@@ -34,22 +35,20 @@ export function BoardLane({
   const bodyRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const [hiddenRows, setHiddenRows] = useState(0);
+  const nextTopRef = useRef<number | null>(null);
 
+  // The list window is always whole rows: its height is cut to the bottom of the last row that fully fits
+  // below the top row, and the rows past it are the "plus N more" count.
+  const [winH, setWinH] = useState<number | null>(null);
   const measure = useCallback(() => {
     const body = bodyRef.current;
     const list = listRef.current;
     if (!body || !list) return;
-    const room = body.clientHeight;
-    const view = list.scrollHeight > room + 1 ? room - MORE_ROW_PX : room;
-    if (list.scrollHeight <= room + 1) {
-      setHiddenRows((n) => (n === 0 ? n : 0));
-      return;
-    }
-    let n = 0;
-    for (const li of Array.from(list.children) as HTMLElement[]) {
-      if (li.offsetTop + li.offsetHeight > list.scrollTop + view + 1) n++;
-    }
-    setHiddenRows((prev) => (prev === n ? prev : n));
+    const rows = (Array.from(list.children) as HTMLElement[]).map((li) => ({ top: li.offsetTop, height: li.offsetHeight }));
+    const page = pageLane(rows, list.scrollTop, list.scrollHeight, body.clientHeight, MORE_ROW_PX);
+    setHiddenRows((n) => (n === page.hidden ? n : page.hidden));
+    setWinH((h) => (h === page.winH ? h : page.winH));
+    nextTopRef.current = page.nextTop;
   }, []);
   useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds]);
   // With no list left there is nothing to measure, and the last count must not outlive it.
@@ -70,7 +69,7 @@ export function BoardLane({
         {lane.tasks.length === 0 ? (
           <p className="tb-empty">Nothing here</p>
         ) : (
-          <ul className="tb-list" ref={listRef} onScroll={measure}>
+          <ul className="tb-list" ref={listRef} onScroll={measure} style={winH === null ? undefined : { flex: 'none', height: winH }}>
             {lane.tasks.map((task) => (
               <BoardRow
                 key={task.id}
@@ -92,7 +91,7 @@ export function BoardLane({
             className="tb-more-row"
             onClick={() => {
               const list = listRef.current;
-              if (list) list.scrollBy({ top: Math.max(MORE_ROW_PX, list.clientHeight - MORE_ROW_PX), behavior: 'smooth' });
+              if (list && nextTopRef.current !== null) list.scrollTop = nextTopRef.current;
             }}
           >
             plus {hiddenRows} more

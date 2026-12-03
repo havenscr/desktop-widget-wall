@@ -1,6 +1,6 @@
-import { IconCheck, IconClockExclamation, IconExternalLink } from '@tabler/icons-react';
-import { useId } from 'react';
-import { dueLine, estText, openTask, overdueText, type RowMark, type TaskItem } from '../model';
+import { IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
+import { useEffect, useId, useRef } from 'react';
+import { agesText, detailFacts, dueLine, estText, marksWords, openTask, overdueText, rowMarks, type RowMark, type TaskItem } from '../model';
 import { UNDO_TIP, undoClick } from '../pendingTick';
 import { TickWait } from '../TaskCard';
 import { TagGlyph } from '../tagIcons';
@@ -16,6 +16,27 @@ export function dueChip(task: TaskItem, now: Date): string | null {
   const line = dueLine(task, now);
   if (line === 'overdue') return 'Overdue';
   return line !== null && line.startsWith('today') ? 'Today' : null;
+}
+
+/** The small marks of a closed row: subtask progress (a count and a thin bar) and one icon each for notes, links and files. */
+function Marks({ task }: { task: TaskItem }) {
+  const m = rowMarks(task);
+  if (m.subTotal === 0 && !m.notes && m.links === 0 && m.files === 0) return null;
+  return (
+    <span className="tb-marks" data-marks="" aria-hidden="true">
+      {m.subTotal > 0 && (
+        <span className="tb-sub">
+          {m.subDone}/{m.subTotal}
+          <i className="tb-bar">
+            <i style={{ width: `${Math.round((m.subDone / m.subTotal) * 100)}%` }} />
+          </i>
+        </span>
+      )}
+      {m.notes && <IconNotes size={18} stroke={2} className="tb-mk" />}
+      {m.links > 0 && <IconLink size={18} stroke={2} className="tb-mk" />}
+      {m.files > 0 && <IconPaperclip size={18} stroke={2} className="tb-mk" />}
+    </span>
+  );
 }
 
 /**
@@ -45,6 +66,15 @@ export function BoardRow({
   onUndo: () => void;
 }) {
   const info = useId();
+  const rowRef = useRef<HTMLLIElement>(null);
+  // An opened row is taller; bring all of it into its lane's view (a row already in view does not move).
+  useEffect(() => {
+    const row = rowRef.current;
+    const list = row?.parentElement;
+    if (!open || !row || !list) return;
+    // Not wholly in view: start the window on this row, so the lane shows whole rows.
+    if (row.offsetTop < list.scrollTop - 1 || row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight + 1) list.scrollTop = row.offsetTop;
+  }, [open]);
   const detail = useId();
   const title = task.title.trim() === '' ? 'Untitled task' : task.title;
   const at = new Date(now);
@@ -53,8 +83,26 @@ export function BoardRow({
   const est = estText(task.est);
   const ticked = mark === 'done' || pending;
   const tags = task.tags ?? [];
+  const facts = detailFacts(task);
+  const ages = agesText(task, at);
   return (
-    <li data-task={task.id} data-open={open ? '' : undefined} className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${open ? ' open' : ''}`}>
+    <li
+      ref={rowRef}
+      data-task={task.id}
+      data-open={open ? '' : undefined}
+      className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${open ? ' open' : ''}`}
+      onKeyDown={
+        open
+          ? (e) => {
+              // Escape anywhere in an open row closes it and puts focus back on the row's title.
+              if (e.key !== 'Escape') return;
+              e.stopPropagation();
+              onToggle();
+              rowRef.current?.querySelector<HTMLButtonElement>('.tb-main')?.focus();
+            }
+          : undefined
+      }
+    >
       <div className="tb-line">
         <button
           type="button"
@@ -71,7 +119,7 @@ export function BoardRow({
         {pending ? (
           <TickWait title={title} onUndo={onUndo} />
         ) : (
-          <button type="button" className="tb-main" aria-expanded={open}
+          <button type="button" className={`tb-main${marksWords(task) && !open ? ' has-marks' : ''}`} aria-expanded={open}
             aria-controls={open ? detail : undefined}
             aria-label={`${open ? 'Close' : 'Open'} ${title}`}
             aria-describedby={open ? undefined : info}
@@ -82,6 +130,7 @@ export function BoardRow({
               <span className="tb-err">Could not complete.</span>
             ) : (
               !open && (
+                <>
                 <span id={info} style={{ display: 'contents' }}>
                   {chip && (
                     <span className={`tb-due${chip === 'Overdue' ? ' late' : ''}`}>
@@ -93,7 +142,10 @@ export function BoardRow({
                   {est && <span className="est tb-est">{est}</span>}
                   {est && ' '}
                   {tags.length > 0 && <TaskTags tags={tags.slice(0, CLOSED_TAGS)} />}
+                  {marksWords(task) && <span className="tb-words">{marksWords(task)}</span>}
                 </span>
+                <Marks task={task} />
+                </>
               )
             )}
           </button>
@@ -106,6 +158,15 @@ export function BoardRow({
             {est && <span className="est tb-est">{est}</span>}
             {!late && !dueLine(task, at) && !est && <span className="tb-fact">No due date, no estimate</span>}
           </div>
+          {(task.list || facts.length > 0 || ages) && (
+            <div className="tb-facts tb-detail">
+              {task.list && <span className="tb-fact tb-listname">{task.list}</span>}
+              {facts.map((f) => (
+                <span key={f} className="tb-fact">{f}</span>
+              ))}
+              {ages && <span className="tb-fact tb-ages">{ages}</span>}
+            </div>
+          )}
           {tags.length > 0 && (
             <div className="tb-tags">
               {tags.map((tag, i) => (

@@ -47,7 +47,7 @@ function measureTasks() {
   }
   if (small.length) fails.push('tasks: ' + small.length + ' texts under 16 px (' + small.slice(0, 3).join(', ') + ')');
   // Labels whole: one line, nothing cut. (A row title may fade at the edge; it never takes an ellipsis.)
-  const labels = root.querySelectorAll('.tb-name, .tb-tot, .tb-due, .tb-est, .tb-chip, .tb-sum, .tb-more-row, .tb-open, .tb-fact, .tb-tag');
+  const labels = root.querySelectorAll('.tb-name, .tb-tot, .tb-due, .tb-est, .tb-chip, .tb-sum, .tb-more-row, .tb-open, .tb-fact:not(.tb-listname), .tb-tag');
   for (const el of labels) {
     const b = el.getBoundingClientRect();
     if (b.width === 0) continue;
@@ -78,6 +78,8 @@ function measureTasks() {
     if (!el.closest('.tb-row.open')) sizes.add(cs.fontSize);
   }
   if (sizes.size > 1) fails.push('tasks: closed-row titles use ' + sizes.size + ' sizes (' + [...sizes].join(', ') + '), expected one');
+  const qs = new URLSearchParams(location.search);
+  const qs0 = qs;
   // Rows stay inside their lane (the rows a scroll away are clipped by the list on purpose).
   for (const [i, lane] of lanes.entries()) {
     const list = lane.querySelector('.tb-list');
@@ -90,14 +92,37 @@ function measureTasks() {
         if (b.top >= sb.top - 0.5 && b.bottom <= sb.bottom + 0.5 && b.right > lb.right + 0.5) { fails.push('tasks: a row in lane ' + (i + 1) + ' sticks out of its lane'); break; }
       }
     }
+    // Whole rows only: each row is wholly inside the list's box or wholly outside it, never cut by an edge. The one allowed
+    // cut is a row taller than the lane's window: it shows from its top and the list scrolls inside it.
+    if (list) {
+      const sb = list.getBoundingClientRect();
+      for (const li of list.children) {
+        const b = li.getBoundingClientRect();
+        const inside = b.top >= sb.top - 0.5 && b.bottom <= sb.bottom + 0.5;
+        const outside = b.bottom <= sb.top + 0.5 || b.top >= sb.bottom - 0.5;
+        const tall = b.height > sb.height + 0.5 && /auto|scroll/.test(getComputedStyle(list).overflowY);
+        const fromTop = Math.abs(b.top - sb.top) <= 0.5 || (list.scrollTop > 0 && b.top < sb.top && b.bottom > sb.top);
+        if (!inside && !outside && !(tall && fromTop && list.scrollHeight > list.clientHeight + 1)) { fails.push('tasks: a row in lane ' + (i + 1) + ' is cut by the lane edge ("' + li.textContent.trim().slice(0, 24) + '")'); break; }
+      }
+      // A row taller than the window is not counted in "plus N more" while it is the first in view, and "plus N more" moves on from it.
+      const rows = [...list.children];
+      const topRow = rows.find((li) => li.getBoundingClientRect().bottom > sb.top + 1);
+      const moreBtn = lane.querySelector('.tb-more-row');
+      if (topRow && moreBtn && moreBtn.getBoundingClientRect().height > 0 && topRow.getBoundingClientRect().height > sb.height + 0.5) {
+        const n = Number((/plus (\d+) more/.exec(moreBtn.textContent) || [])[1]);
+        const after = rows.length - rows.indexOf(topRow) - 1;
+        if (n !== after) fails.push('tasks: lane ' + (i + 1) + ' says ' + n + ' more but ' + after + ' rows follow the tall row');
+      }
+    }
     // Overflow: "plus N more" exactly when rows do not fit, and N is the count of rows not wholly in view.
     const moreEl = lane.querySelector('.tb-more-row');
     const more = moreEl && moreEl.getBoundingClientRect().height > 0 ? moreEl : null;
     if (list) {
       const sb = list.getBoundingClientRect();
       const out = [...list.children].filter((li) => { const b = li.getBoundingClientRect(); return b.bottom > sb.bottom + 1 || b.top < sb.top - 1; }).length;
-      const below = [...list.children].filter((li) => li.getBoundingClientRect().bottom > sb.bottom + 1).length;
-      const overflows = list.scrollHeight > list.clientHeight + 1;
+      // (A row taller than the window that starts at the top is shown from its top and scrolls; it is not below the view.)
+      const below = [...list.children].filter((li) => { const b = li.getBoundingClientRect(); return b.bottom > sb.bottom + 1 && b.top > sb.top + 0.5; }).length;
+      const overflows = below > 0;
       if (overflows && !more) fails.push('tasks: lane ' + (i + 1) + ' has rows that do not fit and no "plus N more" row');
       if (!overflows && more) fails.push('tasks: lane ' + (i + 1) + ' shows "plus N more" with every row in view');
       if (more && overflows) {
@@ -107,10 +132,15 @@ function measureTasks() {
       }
     } else if (more) fails.push('tasks: lane ' + (i + 1) + ' is empty but shows "plus N more"');
   }
+  // After "plus N more" on a lane with a row taller than its window, the list has moved on from that row.
+  const clicks = qs0.get('click') || '';
+  if (qs0.get('board') === 'tall' && /data-lane=q3\] \.tb-more-row/.test(clicks)) {
+    const l3 = root.querySelector('.tb-lane[data-lane=q3] .tb-list');
+    if (l3 && l3.scrollTop <= 0) fails.push('tasks: "plus N more" did not move the lane past its tall row');
+  }
   // Rows that open: at most one, showing every tag by name and the Open in AE Tasks button.
   const open = [...root.querySelectorAll('.tb-main[aria-expanded="true"]')];
   if (open.length > 1) fails.push('tasks: ' + open.length + ' rows are open at once');
-  const qs = new URLSearchParams(location.search);
   if ((qs.get('click') || '').includes('.tb-main') && open.length !== 1) fails.push('tasks: the tapped row did not open');
   for (const m of open) {
     const li = m.closest('.tb-row');
@@ -120,8 +150,49 @@ function measureTasks() {
     const lb = li.closest('.tb-lane').getBoundingClientRect();
     const b = li.getBoundingClientRect();
     const list = li.parentElement.getBoundingClientRect();
-    if (b.bottom > Math.max(list.bottom, lb.bottom) + 0.5) fails.push('tasks: the open row runs past its lane');
+    if (b.bottom > Math.max(list.bottom, lb.bottom) + 0.5 && !(b.height > list.height + 0.5 && li.parentElement.scrollHeight > li.parentElement.clientHeight + 1)) fails.push('tasks: the open row runs past its lane');
     if (b.height > 0 && li.querySelector('.tb-title-open') && li.querySelector('.tb-title-open').getBoundingClientRect().height > 2 * 26 + 12) fails.push('tasks: the open title takes more than two lines');
+  }
+  // A list name wraps inside the open row, even a 60 character one with no break in it.
+  for (const m of open) {
+    const li = m.closest('.tb-row');
+    const nm = li.querySelector('.tb-listname');
+    if (!nm || nm.getBoundingClientRect().height === 0) continue;
+    const nb = nm.getBoundingClientRect();
+    const rb = li.getBoundingClientRect();
+    if (nb.right > rb.right + 0.5 || nm.scrollWidth > nm.clientWidth + 1) fails.push('tasks: the open row list name "' + nm.textContent.trim().slice(0, 24) + '" sticks out of its row');
+  }
+  // Marks (subtask progress, notes, links, files): one line, inside the row, beside the title and never over it or the chips.
+  for (const marks of root.querySelectorAll('.tb-row:not(.open) .tb-marks')) {
+    const mb = marks.getBoundingClientRect();
+    if (mb.width === 0) continue;
+    const row = marks.closest('.tb-row');
+    const main = marks.closest('.tb-main').getBoundingClientRect();
+    const title = row.querySelector('.tb-title').getBoundingClientRect();
+    const name = row.querySelector('.tb-title').textContent.trim().slice(0, 30);
+    const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    if (hit(mb, title)) { fails.push('tasks: the marks overlap the title "' + name + '"'); break; }
+    if (mb.right > main.right + 0.5 || mb.left < main.left - 0.5) { fails.push('tasks: the marks of "' + name + '" stick out of the row'); break; }
+    if (mb.height > 32) { fails.push('tasks: the marks of "' + name + '" wrap onto ' + r1(mb.height) + ' px'); break; }
+    let clash = false;
+    for (const chip of row.querySelectorAll('.tb-main .tb-due, .tb-main .tb-est, .tb-main .t-tag')) {
+      const cb = chip.getBoundingClientRect();
+      if (cb.width > 0 && hit(mb, cb)) clash = true;
+    }
+    if (clash) { fails.push('tasks: the marks overlap a chip on "' + name + '"'); break; }
+    if (title.width < 140) { fails.push('tasks: the marks leave the title "' + name + '" only ' + r1(title.width) + ' px'); break; }
+  }
+  // An open row with marks lists every fact in words: list name, subtasks, notes, links, files, comments, ages.
+  for (const m of open) {
+    const li = m.closest('.tb-row');
+    if (li.getAttribute('data-task') === 'bx1' || li.getAttribute('data-task') === 'bx2') {
+      const d = li.querySelector('.tb-detail');
+      const text = d && d.getBoundingClientRect().height > 0 ? d.textContent : '';
+      for (const need of [/2 of 5 subtasks done/, /Has notes/, /3 links/, /1 file/, /2 comments/, /Added .*, updated /]) {
+        if (!need.test(text)) fails.push('tasks: the open row detail is missing ' + need);
+      }
+      if (!li.querySelector('.tb-listname')) fails.push('tasks: the open row has no list name');
+    }
   }
   // The control row: Today, Week, All chips and Find, the summary at the right.
   const chips = [...root.querySelectorAll('.tb-chips .tb-chip')].map((c) => c.textContent.trim());
@@ -142,6 +213,18 @@ export default {
       variant('All, long titles', 'board=long', { click: ALL }),
       variant('Today, empty lanes', 'board=empty'),
       variant('All, a lane overflows', 'board=many', { click: ALL }),
+      variant('All, every mark, long titles', 'board=long', { click: ALL }),
+      variant('All, every mark', '', { click: ALL }),
+      variant('All, the every-mark row open', '', { click: ALL + ' >> .tb-row[data-task=bx2] .tb-main' }),
+      variant('All, the long every-mark row open', '', { click: ALL + ' >> .tb-row[data-task=bx1] .tb-main' }),
+      variant('All, after plus N more', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-more-row >> .tb-lane[data-lane=q4] .tb-more-row' }),
+      variant('All, after plus N more twice, lane overflows', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-more-row >> .tb-lane[data-lane=q3] .tb-more-row' }),
+      variant('All, one huge row in a short lane', 'board=tall', { click: ALL }),
+      variant('All, huge row, after plus N more', 'board=tall', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-more-row' }),
+      variant('All, huge row, after plus N more twice', 'board=tall', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-more-row >> .tb-lane[data-lane=q3] .tb-more-row' }),
+      variant('All, huge row open', 'board=tall', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(1) .tb-main' }),
+      variant('All, a row open below the huge row', 'board=tall', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
+      variant('All, the 60 character list name row open', '', { click: ALL + ' >> .tb-row[data-task=b13] .tb-main' }),
       variant('All, a row open', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
@@ -214,6 +297,46 @@ export default {
         css: '.tb-more-row { display: none !important; }',
         expect: /^ *FAIL tasks: lane .* no "plus N more" row/m,
         appliesTo: (v) => v.name === 'Tasks, All, a lane overflows',
+      },
+      'tasktab-marks-over-title': {
+        css: '.tb-main { position: relative; } .tb-marks { position: absolute !important; left: 60px !important; top: 6px !important; }',
+        expect: /^ *FAIL tasks: the marks (overlap|of)/m,
+        appliesTo: (v) => v.name === 'Tasks, All, every mark',
+      },
+      'tasktab-marks-wrap': {
+        css: '.tb-marks { flex-wrap: wrap !important; width: 40px !important; white-space: normal !important; } .tb-sub { flex-wrap: wrap; }',
+        expect: /^ *FAIL tasks: the marks .*(wrap|stick out|overlap)/m,
+        appliesTo: (v) => v.name === 'Tasks, All, every mark, long titles',
+      },
+      'tasktab-marks-squeeze-title': {
+        css: '.tb-main.has-marks { flex-wrap: nowrap !important; } .tb-main.has-marks .tb-title { flex: 1 1 0 !important; } .tb-marks { gap: 120px !important; }',
+        expect: /^ *FAIL tasks: the marks (leave the title|of ".*" stick out)/m,
+        appliesTo: (v) => v.name === 'Tasks, All, every mark',
+      },
+      'tasktab-detail-gone': {
+        css: '.tb-detail { display: none !important; }',
+        expect: /^ *FAIL tasks: the open row detail is missing/m,
+        appliesTo: (v) => v.name === 'Tasks, All, the every-mark row open',
+      },
+      'tasktab-half-row': {
+        css: '.tb-list { height: auto !important; flex: 1 !important; max-height: 390px !important; }',
+        expect: /^ *FAIL tasks: a row in lane .* is cut by the lane edge/m,
+        appliesTo: (v) => v.name === 'Tasks, All, typical',
+      },
+      'tasktab-tall-row-clipped': {
+        css: '.tb-list { overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: a row in lane .* is cut by the lane edge/m,
+        appliesTo: (v) => v.name === 'Tasks, All, one huge row in a short lane',
+      },
+      'tasktab-more-stalls': {
+        css: '.tb-list { overflow: visible !important; }',
+        expect: /^ *FAIL tasks: "plus N more" did not move the lane past its tall row/m,
+        appliesTo: (v) => v.name === 'Tasks, All, huge row, after plus N more',
+      },
+      'tasktab-listname-nowrap': {
+        css: '.tb-listname { white-space: nowrap !important; overflow-wrap: normal !important; }',
+        expect: /^ *FAIL tasks: the open row list name .* sticks out of its row/m,
+        appliesTo: (v) => v.name === 'Tasks, All, the 60 character list name row open',
       },
       'tasktab-open-action': {
         css: '.tb-open { display: none !important; }',

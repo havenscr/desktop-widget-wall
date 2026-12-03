@@ -16,6 +16,17 @@ export interface TaskItem {
   est?: '15' | '30' | '45' | '60plus' | null;
   /** Up to three tags (never the one the read filtered by). Absent on reads that predate tags. */
   tags?: TaskTag[];
+  /** Board read only: counts and dates. Each is absent when the store did not send a usable one. */
+  subtasks_total?: number;
+  subtasks_done?: number;
+  has_notes?: boolean;
+  links?: number;
+  files?: number;
+  comment_count?: number;
+  /** The list's name. */
+  list?: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 /** The error text the native side sends when `feeds.json` has no address for the service. */
@@ -126,6 +137,86 @@ export function updatedText(lastOk: number | null, now: number): string | null {
   if (mins < 60) return `updated ${mins} min ago`;
   const hrs = Math.floor(mins / 60);
   return hrs === 1 ? 'updated 1 hour ago' : `updated ${hrs} hours ago`;
+}
+
+/** A count the page will trust: a whole number of 0 or more, else 0. */
+function count(n: unknown): number {
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The marks a closed row can carry: subtasks (done of total), notes, links, files. Empty ones are absent. */
+export interface RowMarks {
+  subDone: number;
+  subTotal: number;
+  notes: boolean;
+  links: number;
+  files: number;
+}
+
+export function rowMarks(task: TaskItem): RowMarks {
+  const subTotal = count(task.subtasks_total);
+  return {
+    subTotal,
+    subDone: Math.min(count(task.subtasks_done), subTotal),
+    notes: task.has_notes === true,
+    links: count(task.links),
+    files: count(task.files),
+  };
+}
+
+/** The marks in words for a screen reader: "2 of 5 subtasks, notes, 3 links, 1 file". Null when none. */
+export function marksWords(task: TaskItem): string | null {
+  const m = rowMarks(task);
+  const out: string[] = [];
+  if (m.subTotal > 0) out.push(`${m.subDone} of ${m.subTotal} subtasks`);
+  if (m.notes) out.push('notes');
+  if (m.links > 0) out.push(plural(m.links, 'link', 'links'));
+  if (m.files > 0) out.push(plural(m.files, 'file', 'files'));
+  return out.length ? out.join(', ') : null;
+}
+
+/** The open row's detail lines, one per fact, in order. Nothing for a fact the task does not have. */
+export function detailFacts(task: TaskItem): string[] {
+  const m = rowMarks(task);
+  const out: string[] = [];
+  if (m.subTotal > 0) out.push(`${m.subDone} of ${m.subTotal} subtasks done`);
+  if (m.notes) out.push('Has notes');
+  if (m.links > 0) out.push(plural(m.links, 'link', 'links'));
+  if (m.files > 0) out.push(plural(m.files, 'file', 'files'));
+  const c = count(task.comment_count);
+  if (c > 0) out.push(plural(c, 'comment', 'comments'));
+  return out;
+}
+
+function stampDate(s: string | undefined): Date | null {
+  if (!s) return null;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** "Nov 3", or "Nov 3, 2025" when the date is not in this year. */
+function shortDate(d: Date, now: Date): string {
+  const md = `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  return d.getFullYear() === now.getFullYear() ? md : `${md}, ${d.getFullYear()}`;
+}
+
+/**
+ * "Added Nov 3, updated 2 days ago": local calendar days, not 24 hour spans. Under two weeks the update
+ * reads as today, yesterday or N days ago; older, as a date. Null when the task has no usable date.
+ */
+export function agesText(task: Pick<TaskItem, 'created_at' | 'updated_at'>, now: Date): string | null {
+  const made = stampDate(task.created_at);
+  const upd = stampDate(task.updated_at);
+  const parts: string[] = [];
+  if (made) parts.push(`Added ${shortDate(made, now)}`);
+  if (upd) {
+    const days = Math.max(0, Math.round((startOfDay(now) - startOfDay(upd)) / DAY_MS));
+    const when = days === 0 ? 'today' : days === 1 ? 'yesterday' : days < 14 ? `${days} days ago` : `on ${shortDate(upd, now)}`;
+    if (!made || days > 0 || startOfDay(made) !== startOfDay(upd)) parts.push(`${parts.length ? 'updated' : 'Updated'} ${when}`);
+  }
+  return parts.length ? parts.join(', ') : null;
 }
 
 export type RowMark = 'done' | 'failed' | undefined;

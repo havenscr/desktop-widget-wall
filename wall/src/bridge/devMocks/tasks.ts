@@ -24,6 +24,8 @@ const BUCKETS = [
   { id: '01HZZZZZZZZZZZZZZZZZZZZ001', name: 'Tasks (To-Do)' },
   { id: '01HZZZZZZZZZZZZZZZZZZZZ002', name: 'Tax / Business' },
   { id: '01HZZZZZZZZZZZZZZZZZZZZ003', name: 'House, garden' },
+  // The longest name the app keeps (60 characters), with an unbroken stretch.
+  { id: '01HZZZZZZZZZZZZZZZZZZZZ004', name: 'Quarterly/Planning/Reviews/Everything-Unbroken/Archive-Long-' },
 ];
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -113,7 +115,7 @@ function boardTasks(): BoardTask[] {
     t('b10', 'Review the dashboard draft before the client call', 'q3', 0, '30', ['work', 'phone call', 'q4 planning'], 0),
     t('b11', 'Write the workshop outline for the spring conference', 'q3', 1, '60plus', ['work'], 0),
     t('b12', 'Update the onboarding checklist', 'q3', 0, '60plus', ['ideas', 'misc'], 0),
-    t('b13', 'Draft the renewal note', 'q3', -3, '30', ['q4 planning'], 0),
+    t('b13', 'Draft the renewal note', 'q3', -3, '30', ['q4 planning'], 3),
     t('b14', 'File the quarterly return', 'q3', 12, '30', ['finance'], 1),
     t('b15', 'Renew the domain names', 'q3', 14, '15', ['work'], 1),
     t('b16', 'Plan the team retrospective', 'q3', 6, '45', ['hr', 'work'], 0),
@@ -128,16 +130,65 @@ function boardTasks(): BoardTask[] {
     t('b25', 'Photograph the garden beds', 'q4', -5, '15', ['garden'], 2),
     t('b26', 'Unrated: look at the lighting idea', null, 0, null, ['ideas'], 0),
     t('b27', 'Unrated: ask about the second monitor', null, 4, '15', [], 0),
+    // Worst cases for the marks: every mark on a long title with a due chip, estimate and tag; and a task with none.
+    t('bx1', 'Prepare the full quarterly numbers pack for the board, the lenders and the auditors, with every schedule reconciled to the ledger', 'q3', -1, '60plus', ['an unusually long tag name here'], 1),
+    t('bx2', 'Short title with every mark', 'q3', 0, '30', ['work'], 2),
+    t('bx3', 'A task with no marks at all', 'q3', 2, null, [], 0),
   ];
   const mode = knob('board');
   if (mode === 'long') {
     return base.map((x, i) => (i % 2 === 0 ? { ...x, title: `${x.title}, then check it with everyone involved and write down what was decided in the shared notes` } : x));
+  }
+  if (mode === 'tall') {
+    // One row far taller than a lane (an overdue Q3 task with a huge title), to prove it shows from its top and pages on.
+    const huge = Array.from({ length: 40 }, (_, i) => `step ${i + 1} of the long checklist`).join(', ');
+    return base.map((x) => (x.id === 'b13' ? { ...x, title: `Draft the renewal note: ${huge}` } : x));
   }
   if (mode === 'empty') return base.filter((x) => x.quadrant === 'q1' || x.quadrant === 'q4').slice(0, 5);
   if (mode === 'many') {
     return [...base, ...Array.from({ length: 14 }, (_, i) => t(`bm${i + 1}`, `Extra important task number ${i + 1}`, 'q3', i % 3 === 0 ? 0 : i, i % 2 === 0 ? '15' : null, i % 4 === 0 ? ['work'] : []))];
   }
   return base;
+}
+
+/** What the board read adds to a row, by task id; a task not listed has none of it (and so no marks). */
+interface MockExtra {
+  sub?: [done: number, total: number];
+  notes?: boolean;
+  links?: number;
+  files?: number;
+  comments?: number;
+  /** Days ago the task was added and last changed. */
+  made: number;
+  upd: number;
+}
+const EXTRAS: Record<string, MockExtra> = {
+  b1: { sub: [1, 3], made: 20, upd: 3 },
+  b2: { sub: [2, 5], notes: true, links: 3, files: 1, comments: 4, made: 30, upd: 2 },
+  b3: { notes: true, made: 9, upd: 9 },
+  b5: { links: 1, files: 2, made: 40, upd: 15 },
+  b6: { sub: [0, 2], made: 5, upd: 0 },
+  b10: { notes: true, links: 2, made: 12, upd: 1 },
+  b11: { sub: [4, 4], made: 7, upd: 1 },
+  b13: { files: 1, comments: 1, made: 21, upd: 21 },
+  b19: { notes: true, made: 2, upd: 2 },
+  b24: { sub: [1, 2], links: 1, made: 60, upd: 30 },
+};
+const EVERY_MARK: MockExtra = { sub: [2, 5], notes: true, links: 3, files: 1, comments: 2, made: 30, upd: 2 };
+
+function boardExtra(t: BoardTask) {
+  const e = t.id === 'bx1' || t.id === 'bx2' ? EVERY_MARK : EXTRAS[t.id];
+  const stamp = (ago: number) => day(-ago).toISOString();
+  return {
+    list: BUCKETS[t.bucket]?.name,
+    created_at: stamp(e?.made ?? 10),
+    updated_at: stamp(e?.upd ?? 10),
+    ...(e?.sub ? { subtasks_done: e.sub[0], subtasks_total: e.sub[1] } : {}),
+    has_notes: e?.notes === true,
+    ...(e?.links ? { links: e.links } : {}),
+    ...(e?.files ? { files: e.files } : {}),
+    ...(e?.comments ? { comment_count: e.comments } : {}),
+  };
 }
 
 const estMinutes = (e: Est) => (e === '60plus' ? 60 : e ? Number(e) : 0);
@@ -202,7 +253,7 @@ export function registerTaskMocks(): void {
     tasks = [{ id: 'tt1', title: 'Pick up the dry cleaning', due: 0, allDay: false, hour: 16, minute: 30, estimate: '15', tags: ['home', 'errands'], bucket: 2 }, ...tasks];
   }
   let board = boardTasks();
-  mocks.set('wall2_tasks_board', () => board.map((b) => ({ ...toItem(b), quadrant: b.quadrant, tags: b.tags.map((x) => TAG_META[x.toLowerCase()] ?? { label: x, icon: null, color: null }) })));
+  mocks.set('wall2_tasks_board', () => board.map((b) => ({ ...toItem(b), quadrant: b.quadrant, ...boardExtra(b), tags: b.tags.map((x) => TAG_META[x.toLowerCase()] ?? { label: x, icon: null, color: null }) })));
   mocks.set('wall2_tasks_lists', () => BUCKETS.map((b) => b.name));
   mocks.set('wall2_tasks_next', () => tasks.slice(0, 3).map((t) => toItem(t)));
   mocks.set('wall2_open_task', () => undefined);
