@@ -50,7 +50,13 @@ export function StudioKeys({ now }: { now: number }) {
   // The last mic and camera state the add-on reported, kept in the studio store so it survives leaving Live mode.
   const devices = useStudio((s) => s.devices);
   const setDevice = useStudio((s) => s.setDevice);
-  const [slots, setSlots] = useState<Slot[]>(loadSlots);
+  const [slots, setSlots] = useState<Slot[]>(() => {
+    const stored = loadSlots();
+    // Development review only: `?sklabel=long` gives the first three scene keys labels that wrap onto two lines, for the fit check.
+    if (!import.meta.env.DEV || new URLSearchParams(window.location.search).get('sklabel') !== 'long') return stored;
+    const typed = ['Camera Two Close', 'Two Person Panel', 'Full Screen Cue'];
+    return stored.map((sl, i) => (i < 3 && SLOT_INFO[sl.a].scene ? { a: sl.a, l: typed[i] } : sl));
+  });
   const [picker, setPicker] = useState<number | null>(null);
   // The add-on's answer, shown on the key for a moment; `n` makes each answer a new element so its fade starts over.
   const [note, setNote] = useState<{ slot: number; text: string; ok: boolean; n: number } | null>(null);

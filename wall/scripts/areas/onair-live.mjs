@@ -130,14 +130,20 @@ function measureOnAirLive() {
       const range = document.createRange();
       range.selectNodeContents(lbl);
       const rects = [...range.getClientRects()];
-      const lines = new Set(rects.map((r) => Math.round(r.top)));
-      if (lines.size > 1) fails.push('on air live: studio key "' + name + '" label is on ' + lines.size + ' lines');
+      // Each line is a block with a 20 px line box; its box and its text differ by a few px, so bucket by 10.
+      const lines = new Set(rects.map((r) => Math.round(r.top / 10)));
+      if (lines.size > 2) fails.push('on air live: studio key "' + name + '" label is on ' + lines.size + ' lines (at most 2)');
       const lb = rects[0] ? { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)) } : lbl.getBoundingClientRect();
       const gl = lb.left - b.left;
       const gr = b.right - lb.right;
       if (Math.abs(gl - gr) > 1.01) fails.push('on air live: studio key "' + name + '" label is not centred (gaps ' + r1(gl) + ' and ' + r1(gr) + ')');
       if (lbl.scrollWidth > lbl.clientWidth + 0.5) fails.push('on air live: studio key "' + name + '" label is cut');
-      if (lbl.getBoundingClientRect().height > 20.5) fails.push('on air live: studio key "' + name + '" label is ' + r1(lbl.getBoundingClientRect().height) + ' px tall (one line is 20)');
+      // Never ellipsized, faded or clipped: no ellipsis in the words or the style, and every word inside the key's padding.
+      const ls = getComputedStyle(lbl);
+      if ((lbl.textContent || '').includes('\u2026') || ls.textOverflow === 'ellipsis' || (ls.maskImage && ls.maskImage !== 'none') || (ls.webkitMaskImage && ls.webkitMaskImage !== 'none')) fails.push('on air live: studio key "' + name + '" label is ellipsized or faded');
+      if (rects.length && (lb.left < b.left + 8 - 0.5 || lb.right > b.right - 8 + 0.5)) fails.push('on air live: studio key "' + name + '" label runs outside the key (x ' + r1(lb.left - b.left) + ' to ' + r1(lb.right - b.left) + ' of ' + r1(b.width) + ')');
+      if (lbl.getBoundingClientRect().height > 40.5) fails.push('on air live: studio key "' + name + '" label is ' + r1(lbl.getBoundingClientRect().height) + ' px tall (two lines are 40)');
+      if (lbl.getBoundingClientRect().bottom > b.bottom - 1 + 0.5) fails.push('on air live: studio key "' + name + '" label reaches the bottom of the key');
       if (ic && ic.getBoundingClientRect().bottom > lbl.getBoundingClientRect().top + 0.5) fails.push('on air live: studio key "' + name + '" icon is not above its label');
       if (ic) {
         const ib = ic.getBoundingClientRect();
@@ -357,6 +363,7 @@ export default {
     variants: [
       variant('live with comments', 'yt=live'),
       variant('busy chat', 'yt=busy'),
+      variant('long studio key labels', 'yt=live&sklabel=long'),
       variant('long handle and long link', 'yt=longlink'),
       variant('newest comment taller than the list', 'yt=tall'),
       variant('no comments yet', 'yt=empty'),
@@ -412,6 +419,7 @@ export default {
       'onair-run-file': { css: '.oa2-runline[hidden] { display: flex !important; min-height: 20px; }', expect: /^ *FAIL on air live: the run line is shown with no parts/m, appliesTo: isNamed('live with comments') },
       'onair-split-min': { css: '.oa2 .oa-card.oa2-livenotes { width: 200px !important; }', expect: /^ *FAIL on air live: the notes are [\d.]+ px wide, under their minimum/m, appliesTo: isNamed('live with comments') },
       'onair-keys-wrap': { css: '.oa2 .oa2-studiokeys .deck-tile.key-tile .deck-lbl.oa2-sklbl { white-space: normal !important; overflow: visible !important; max-width: 60px !important; }', expect: /^ *FAIL on air live: studio key "[\w-]+" label is on \d+ lines/m, appliesTo: isNamed('live with comments') },
+      'onair-keys-ellipsis': { css: '.oa2 .oa2-studiokeys .deck-tile.key-tile .deck-lbl.oa2-sklbl { max-width: 60px !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL on air live: studio key "[\w-]+" label is (ellipsized or faded|cut)/m, appliesTo: isNamed('long studio key labels') },
       'onair-keys-rows': { css: '.oa2-skgrid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }', expect: /^ *FAIL on air live: the studio keys sit in \d+ rows/m, appliesTo: isNamed('live with comments') },
     },
   },
