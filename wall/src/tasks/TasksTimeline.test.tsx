@@ -48,6 +48,8 @@ it('the pointer at the bottom edge slides the short calendar up, and it goes aft
   expect(layer().hasAttribute('inert')).toBe(false);
   expect(layer().classList.contains('slide')).toBe(true);
   expect(layer().querySelector('.rib')).not.toBeNull();
+  // The cover takes the clicks, so the chips under it are out of the Tab order.
+  expect(layer().querySelector(':scope > .rib')!.hasAttribute('inert')).toBe(true);
   expect(document.querySelector('.main')!.hasAttribute('data-work-shown')).toBe(true);
   fireEvent.pointerLeave(day());
   await flush(EDGE_CLOSE_MS + 20);

@@ -271,10 +271,14 @@ function TaskList({ children, rows, twoLine }: { children: ReactNode; rows: numb
   const cls = twoLine
     ? `tasks-list ${laneEdge.className}`
     : ['tasks-list', more ? 'scrolls' : '', edge.top ? 'fade-top' : '', edge.bottom ? 'fade-bottom' : ''].filter(Boolean).join(' ');
-  const attach = (el: HTMLUListElement | null) => {
-    ref.current = el;
-    if (twoLine) laneEdge.ref(el);
-  };
+  const setLaneEl = laneEdge.ref;
+  const attach = useCallback(
+    (el: HTMLUListElement | null) => {
+      ref.current = el;
+      if (twoLine) setLaneEl(el);
+    },
+    [twoLine, setLaneEl],
+  );
   const scrolled = () => {
     measure();
     if (twoLine) laneEdge.onScroll();

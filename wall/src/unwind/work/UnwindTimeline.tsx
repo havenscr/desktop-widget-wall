@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Ribbon } from '../../ribbon/Ribbon';
 import { RibbonLine } from '../../ribbon/RibbonLine';
 import { useDayFeed } from '../../ribbon/useDayEvents';
@@ -30,10 +30,19 @@ export function DayLayer({ shown, slide = false, cover, onOverlay }: { shown: bo
     const id = setTimeout(() => setMounted(false), LAYER_FADE_OUT_MS);
     return () => clearTimeout(id);
   }, [shown]);
+  // A cover over the ribbon takes its clicks, so its chips are out of the Tab order too.
+  const layerRef = useRef<HTMLDivElement>(null);
+  const covered = cover !== undefined;
+  useEffect(() => {
+    const rib = layerRef.current?.querySelector(':scope > .rib');
+    if (!rib) return;
+    if (covered) rib.setAttribute('inert', '');
+    else rib.removeAttribute('inert');
+  }, [covered, mounted]);
   return (
     <>
       <RibbonLine feed={feed} now={reviewNow} />
-      <div className={`u-work${slide ? ' slide' : ''}`} data-shown={shown ? '' : undefined} inert={!shown} data-testid="u-work" style={{ ['--u-work-out' as string]: `${LAYER_FADE_OUT_MS}ms` }}>
+      <div ref={layerRef} className={`u-work${slide ? ' slide' : ''}`} data-shown={shown ? '' : undefined} inert={!shown} data-testid="u-work" style={{ ['--u-work-out' as string]: `${LAYER_FADE_OUT_MS}ms` }}>
         {mounted ? <Ribbon kind="work" now={reviewNow} compact feed={feed} onOverlay={onOverlay} /> : null}
         {mounted ? cover : null}
       </div>

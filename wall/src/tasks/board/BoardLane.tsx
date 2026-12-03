@@ -11,6 +11,9 @@ import { minutesText, type Lane, type LaneId } from './model';
  * than fits scrolls (the wall's shared bar) and fades along its foot, as the wall's other lists do, while
  * more rows wait below; a lane that fits, or is scrolled to its end, has no fade.
  */
+/** The foot fade's height (the shared lane fade), where the last line of a row would read faint. */
+const FOOT_FADE_PX = 64;
+
 export function BoardLane({
   lane,
   now,
@@ -94,7 +97,9 @@ export function BoardLane({
     const bottom = top + row.offsetHeight;
     const st = list.scrollTop;
     // A row taller than the lane is in place when the lane starts inside it; any other row must be wholly in the lane.
-    const inView = row.offsetHeight > list.clientHeight + 1 ? st >= top - 1 && st < bottom : top >= st - 1 && bottom <= st + list.clientHeight + 1;
+    // With more rows below, the foot fade covers the last FOOT_FADE_PX of the lane, so the row must end above it.
+    const room = list.clientHeight - (bottom < list.scrollHeight - 1 ? FOOT_FADE_PX : 0);
+    const inView = row.offsetHeight > room + 1 ? st >= top - 1 && st < bottom : top >= st - 1 && bottom <= st + room + 1;
     if (!inView) {
       list.scrollTop = top;
       // The scroll event comes a frame later: the foot fade is told now, so it never lags the move.

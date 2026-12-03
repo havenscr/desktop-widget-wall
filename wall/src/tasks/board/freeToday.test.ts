@@ -23,3 +23,8 @@ it('is 0 after 17:00 and never negative', () => {
   expect(freeMinutes([], at(18))).toBe(0);
   expect(freeMinutes([ev('a', at(8), at(18))], at(9))).toBe(0);
 });
+
+it('counts a 12 hour timed block as a meeting, the same test the ribbon uses for all-day', () => {
+  expect(freeMinutes([ev('a', at(8), at(20))], at(9))).toBe(0);
+  expect(freeMinutes([ev('d', at(0), at(0) + 86_400_000)], at(9))).toBe(480);
+});

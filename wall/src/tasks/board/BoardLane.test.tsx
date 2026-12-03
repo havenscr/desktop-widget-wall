@@ -82,6 +82,21 @@ it('a row that lands open below the lane foot is brought wholly into view', () =
   }
 });
 
+it('an open row that ends inside the foot fade band, with rows below, is scrolled up so its last line is clear of the fade', () => {
+  const undo = layout();
+  try {
+    const { rerender } = render(props(lane(['x1', 'x2', 'x3', 'm', 'c', 'd']), null));
+    // The row spans 120 to 390: inside the lane's 426 px, but in the 64 px fade over its foot (362 to 426).
+    rerender(props(lane(['x1', 'x2', 'x3', 'm', 'c', 'd']), 'm'));
+    const list = document.querySelector('.tb-list') as HTMLElement;
+    const open = list.querySelector('[data-open]') as HTMLElement;
+    expect(list.scrollTop).toBe(open.offsetTop);
+    expect(open.offsetTop + open.offsetHeight).toBeLessThanOrEqual(list.scrollTop + list.clientHeight - 64);
+  } finally {
+    undo();
+  }
+});
+
 it('an open row that grows past the lane foot (an error line under it) is scrolled whole again', () => {
   const undo = layout();
   const observers: (() => void)[] = [];
@@ -95,14 +110,14 @@ it('an open row that grows past the lane foot (an error line under it) is scroll
     unobserve() {}
   } as unknown as typeof ResizeObserver;
   try {
-    render(props(lane(['a', 'm', 'b', 'c']), 'm'));
+    render(props(lane(['x1', 'm', 'b', 'c']), 'm'));
     const list = document.querySelector('.tb-list') as HTMLElement;
     const open = list.querySelector('[data-open]') as HTMLElement;
-    // Whole to begin with (150 to 420 of 426); then the row is 120 px taller, so its foot is past the lane.
+    // Whole to begin with (40 to 310, clear of the fade); then the row is 80 px taller, so its foot is past the lane's fade.
     expect(list.scrollTop).toBe(0);
     let grown = false;
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.hasAttribute('data-open') ? (grown ? OPEN + 120 : OPEN) : this.getAttribute('data-task')?.startsWith('x') ? TINY : SHORT;
+      return this.hasAttribute('data-open') ? (grown ? OPEN + 80 : OPEN) : this.getAttribute('data-task')?.startsWith('x') ? TINY : SHORT;
     });
     grown = true;
     act(() => observers.forEach((cb) => (cb as (e: unknown) => void)([{ contentRect: { width: 1 } }])));

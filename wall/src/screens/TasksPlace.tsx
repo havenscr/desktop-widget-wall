@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AddBar } from '../tasks/board/AddBar';
 import { BoardLane } from '../tasks/board/BoardLane';
 import { FreeBar } from '../tasks/board/FreeBar';
-import { freeMinutes } from '../tasks/board/freeToday';
+import { DAY_END_HOUR, freeMinutes } from '../tasks/board/freeToday';
 import { useDayFeed } from '../ribbon/useDayEvents';
 import { useVisible } from '../ui/useVisible';
 import { TaskCard } from '../tasks/TaskCard';
@@ -111,7 +111,9 @@ export function TasksPlace() {
   // Free today: the calendar's free time in the working day against the estimates on today's board, whatever view is showing.
   const day = useDayFeed(useVisible());
   const planned = buildBoard(rows, 'today', '', new Date(t.now)).minutes;
-  const free = day.calendar === 'ok' && day.at !== null ? freeMinutes(day.events, t.now) : null;
+  // After the working day ends there is nothing left to count, so the bar goes instead of reading "0m free".
+  const dayOver = new Date(t.now).getHours() >= DAY_END_HOUR;
+  const free = day.calendar === 'ok' && day.at !== null && !dayOver ? freeMinutes(day.events, t.now) : null;
   const stale = t.status === 'error' && t.lastOk !== null ? updatedText(t.lastOk, t.now) : null;
 
   const summary = summaryText(board);

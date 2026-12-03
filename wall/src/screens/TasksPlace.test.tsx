@@ -288,6 +288,14 @@ it('the left column runs Due today, Free today (once the calendar reads), then C
   expect(within(wing).getByText('6h free, 1h on the board')).toBeTruthy();
 });
 
+it('the Free today bar is left out once the working day is over', async () => {
+  vi.setSystemTime(new Date(2026, 11, 3, 17, 30));
+  mocks.set('wall2_meet_day', () => ({ events: [] }));
+  render(<TasksPlace />);
+  await flush();
+  expect(document.querySelector('.tp-free')).toBeNull();
+});
+
 it('the Free today bar is left out while the calendar cannot be read', async () => {
   render(<TasksPlace />);
   await flush();
