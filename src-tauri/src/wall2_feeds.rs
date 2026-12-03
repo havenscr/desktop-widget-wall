@@ -35,6 +35,37 @@ pub struct TaskItem {
     pub est: Option<String>,
     /// Up to three of the row's tags, shaped for display (see `shape_tags`).
     pub tags: Vec<TaskTag>,
+    /// Counts and dates for the Tasks board only; empty (and not sent) on the small reads.
+    #[serde(flatten)]
+    pub extra: BoardExtra,
+}
+
+/// What the Tasks board adds to a row: counts and dates, never the notes text, link addresses
+/// or file names. A field the store did not send as the right type is absent, never an error.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+pub struct BoardExtra {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtasks_total: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtasks_done: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_notes: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub links: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment_count: Option<u32>,
+    /// The list's name, resolved from `bucket_id` through `/api/buckets`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub list: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+    /// The raw `bucket_id`, kept to look the list up; not sent to the page.
+    #[serde(skip)]
+    pub bucket_id: Option<String>,
 }
 
 /// One tag on a task row. `icon` and `color` come from the task app's tag list and are
@@ -350,6 +381,7 @@ fn open_tasks(body: &Value, f: Filters) -> Vec<TaskItem> {
                 quadrant: t.get("quadrant").and_then(Value::as_str).map(str::to_string),
                 est: read_est(t.get("estimate")),
                 tags: shape_tags_n(t.get("tags"), f.tag, f.max_tags.unwrap_or(MAX_ROW_TAGS)),
+                extra: BoardExtra::default(),
             })
         })
         .collect()
@@ -876,6 +908,11 @@ pub async fn wall2_tasks_board(window: tauri::WebviewWindow, app: tauri::AppHand
         let mut tasks = board_tasks(&body)?;
         let meta = tag_meta_for(&base, &tasks);
         join_tag_meta(&mut tasks, &meta);
+        if tasks.iter().any(|t| t.extra.bucket_id.is_some()) {
+            if let Ok(buckets) = get_json(&format!("{base}/api/buckets")) {
+                join_list_names(&mut tasks, &buckets);
+            }
+        }
         if let Ok(mut ids) = BOARD_SHOWN.lock() {
             *ids = tasks.iter().map(|t| t.id.clone()).collect();
         }
@@ -894,7 +931,76 @@ fn board_tasks(body: &Value) -> Result<Vec<TaskItem>, String> {
     let mut seen = std::collections::HashSet::new();
     let mut tasks = open_tasks(body, Filters { max_tags: Some(usize::MAX), ..Filters::default() });
     tasks.retain(|t| seen.insert(t.id.clone()));
+    let raw: std::collections::HashMap<String, &Value> = body
+        .get("tasks")
+        .and_then(Value::as_array)
+        .map(|rows| rows.iter().filter_map(|r| Some((as_id(r.get("id")?)?, r))).collect())
+        .unwrap_or_default();
+    for t in &mut tasks {
+        if let Some(r) = raw.get(&t.id) {
+            t.extra = board_extra(r);
+        }
+    }
     Ok(tasks)
+}
+
+/// A count from an array field: its length, or None when the field is absent or not an array.
+fn array_len(v: Option<&Value>) -> Option<u32> {
+    v?.as_array().map(|a| a.len().min(u32::MAX as usize) as u32)
+}
+
+/// A timestamp kept only when it is a plain string of sane length with no control characters.
+fn plain_stamp(v: Option<&Value>) -> Option<String> {
+    let s = v?.as_str()?.trim();
+    (!s.is_empty() && s.len() <= 40 && !s.chars().any(is_unsafe_char)).then(|| s.to_string())
+}
+
+/// The counts and dates of one raw task. Each bad field is dropped on its own.
+fn board_extra(t: &Value) -> BoardExtra {
+    let subs = t.get("subtasks").and_then(Value::as_array);
+    let done = subs.map(|a| {
+        a.iter()
+            .filter(|s| match s.get("done") {
+                Some(Value::Bool(b)) => *b,
+                Some(Value::Number(n)) => n.as_i64().is_some_and(|n| n != 0),
+                _ => false,
+            })
+            .count() as u32
+    });
+    BoardExtra {
+        subtasks_total: subs.map(|a| a.len().min(u32::MAX as usize) as u32),
+        subtasks_done: done,
+        has_notes: t.get("notes").and_then(Value::as_str).map(|n| !n.trim().is_empty()),
+        links: array_len(t.get("links")),
+        files: array_len(t.get("attachments")),
+        comment_count: t.get("comment_count").and_then(Value::as_u64).map(|n| n.min(u32::MAX as u64) as u32),
+        list: None,
+        created_at: plain_stamp(t.get("created_at")),
+        updated_at: plain_stamp(t.get("updated_at")),
+        bucket_id: t.get("bucket_id").and_then(as_id_ref),
+    }
+}
+
+fn as_id_ref(v: &Value) -> Option<String> {
+    as_id(v)
+}
+
+/// Name each task's list from an `/api/buckets` answer (same name rules as the Shelf's chips).
+/// An unknown bucket or a bad name leaves the list absent.
+fn join_list_names(tasks: &mut [TaskItem], buckets: &Value) {
+    let Some(rows) = buckets.get("buckets").and_then(Value::as_array) else {
+        return;
+    };
+    for t in tasks {
+        let Some(want) = t.extra.bucket_id.as_deref() else { continue };
+        t.extra.list = rows
+            .iter()
+            .find(|b| b.get("id").and_then(as_id_ref).as_deref() == Some(want))
+            .and_then(|b| b.get("name").and_then(Value::as_str))
+            .map(str::trim)
+            .filter(|n| !n.is_empty() && n.chars().count() <= MAX_LIST_CHARS && !n.chars().any(is_unsafe_char))
+            .map(str::to_string);
+    }
 }
 
 #[tauri::command]
@@ -1589,7 +1695,7 @@ mod tests {
     }
 
     fn shown_task(id: &str) -> TaskItem {
-        TaskItem { id: id.to_string(), title: "A".to_string(), due_at: None, due_is_all_day: false, quadrant: None, est: None, tags: Vec::new() }
+        TaskItem { id: id.to_string(), title: "A".to_string(), due_at: None, due_is_all_day: false, quadrant: None, est: None, tags: Vec::new(), extra: BoardExtra::default() }
     }
 
     #[test]
@@ -2148,6 +2254,35 @@ mod tests {
         for bad in [json!({}), json!({"tasks": null}), json!({"tasks": {}}), json!({"tasks": "x"}), json!([]), json!({"nope": 1})] {
             assert!(board_tasks(&bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn board_reads_counts_dates_and_list_names() {
+        let rows = json!([
+            {"id": "a", "title": "A", "kind": "task", "status": "open", "bucket_id": "b2", "notes": "secret text",
+             "subtasks": [{"id": "1", "done": 1}, {"id": "2", "done": 0}, {"id": "3", "done": true}, {"id": "4"}],
+             "links": [{"url": "https://x.example/private"}, {"url": "u2"}], "attachments": [{"filename": "tax.pdf"}],
+             "comment_count": 3, "created_at": "2026-11-03T10:00:00Z", "updated_at": "2026-12-01T09:00:00Z"},
+            {"id": "b", "title": "B", "kind": "task", "status": "open", "notes": "  ", "subtasks": "x", "links": 5,
+             "attachments": null, "comment_count": "many", "created_at": 12, "updated_at": "bad\u{7}", "bucket_id": 9}
+        ]);
+        let mut got = board_tasks(&json!({"tasks": rows})).unwrap();
+        join_list_names(&mut got, &json!({"buckets": [{"id": "b1", "name": "One"}, {"id": "b2", "name": " Tax / Business "}]}));
+        let a = &got[0].extra;
+        assert_eq!((a.subtasks_total, a.subtasks_done, a.has_notes, a.links, a.files, a.comment_count), (Some(4), Some(2), Some(true), Some(2), Some(1), Some(3)));
+        assert_eq!(a.list.as_deref(), Some("Tax / Business"));
+        assert_eq!(a.created_at.as_deref(), Some("2026-11-03T10:00:00Z"));
+        let b = &got[1].extra;
+        assert_eq!((b.subtasks_total, b.links, b.files, b.comment_count, b.created_at.clone(), b.updated_at.clone(), b.list.clone()), (None, None, None, None, None, None, None));
+        assert_eq!(b.has_notes, Some(false));
+        // Nothing private reaches the page: no notes text, link address, file name or raw bucket id.
+        let sent = serde_json::to_string(&got).unwrap();
+        for leak in ["secret text", "private", "tax.pdf", "bucket_id", "\"b2\""] {
+            assert!(!sent.contains(leak), "{leak}");
+        }
+        // The small reads send none of the board fields.
+        let small = serde_json::to_string(&open_tasks(&json!({"tasks": [{"id": "x", "title": "X", "kind": "task", "status": "open", "notes": "n", "subtasks": [{}]}]}), Filters::default())).unwrap();
+        assert!(!small.contains("subtasks") && !small.contains("has_notes"));
     }
 
     #[test]
