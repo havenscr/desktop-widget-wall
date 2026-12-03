@@ -1143,29 +1143,19 @@ button.ws-play[aria-disabled='true'] {
   min-width: 0;
   display: flex;
   gap: 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: hidden;
   /* Room on every side for the 5 px focus ring, which a scroll box would clip; the margin gives the room back. */
   padding: 6px;
   margin: -6px;
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: 6px 30px;
 }
-.w-chips > .w-chip {
-  scroll-snap-align: start;
+/* Grown, every chip shows: they wrap onto a second line when they do not fit one. */
+.w-chiprow.wrap {
+  height: auto;
+  min-height: 32px;
+  align-items: flex-start;
 }
-/* A chip the strip's edge would cut waits out of sight (ListChips marks it) until it scrolls fully in. */
-.w-chips > .w-chip[data-part] {
-  opacity: 0;
-  pointer-events: none;
-}
-/* The right-edge fade only while chips run past the edge. */
-.w-chips.over {
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
-}
-.w-chips::-webkit-scrollbar {
-  display: none;
+.w-chips.wrap {
+  flex-wrap: wrap;
 }
 .w-chip,
 .w-sortchip {

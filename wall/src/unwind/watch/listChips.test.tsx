@@ -5,6 +5,7 @@ import { useSignalStore } from '../../signals/store';
 import { resetTip } from '../../ui/HoverTip';
 import { resetYoutubeStatus } from '../ytmusic/status';
 import { WatchCard } from './WatchCard';
+import { fitChips } from './ListChips';
 import { useToolsStore } from '../../tools/store';
 import { resetOwnLists } from './ownLists';
 import { closeWatchSearch } from './searchStore';
@@ -129,43 +130,80 @@ describe('the chip row', () => {
   });
 });
 
-describe('the chip scroller', () => {
-  const wheel = (el: HTMLElement, deltaY: number) => {
-    const event = new WheelEvent('wheel', { deltaY, cancelable: true, bubbles: true });
-    act(() => {
-      el.dispatchEvent(event);
+describe('the chip row at its width', () => {
+  // jsdom has no layout: every chip is 100 px wide, the "+N" chip 44 px, and the strip's width is set per test.
+  let strip = 412;
+  let proto: PropertyDescriptor | undefined;
+  let clientProto: PropertyDescriptor | undefined;
+  beforeEach(() => {
+    proto = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    clientProto = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth');
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains('w-more') ? 44 : this.classList.contains('w-chip') ? 100 : 0;
+      },
     });
-    return event;
-  };
-  const size = (el: HTMLElement, scrollWidth: number, clientWidth: number) => {
-    Object.defineProperty(el, 'scrollWidth', { configurable: true, value: scrollWidth });
-    Object.defineProperty(el, 'clientWidth', { configurable: true, value: clientWidth });
-  };
-  it('a vertical wheel scrolls the chips sideways while they overflow', async () => {
-    seed();
-    render(<WatchCard />);
-    await flush();
-    const el = document.querySelector('.w-chips') as HTMLElement;
-    size(el, 600, 378);
-    const event = wheel(el, 90);
-    expect(el.scrollLeft).toBe(90);
-    expect(event.defaultPrevented).toBe(true);
+    Object.defineProperty(Element.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains('w-chips') ? strip : 0;
+      },
+    });
   });
-  it('does nothing while every chip fits', async () => {
-    seed();
-    render(<WatchCard />);
-    await flush();
-    const el = document.querySelector('.w-chips') as HTMLElement;
-    size(el, 378, 378);
-    const event = wheel(el, 90);
-    expect(el.scrollLeft).toBe(0);
-    expect(event.defaultPrevented).toBe(false);
+  afterEach(() => {
+    if (proto) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', proto);
+    else delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetWidth;
+    if (clientProto) Object.defineProperty(Element.prototype, 'clientWidth', clientProto);
+    else delete (Element.prototype as unknown as Record<string, unknown>).clientWidth;
+    strip = 412;
   });
-  it('the edge fade class is off while the chips fit', async () => {
+  const shown = () => [...document.querySelectorAll('.w-chips > .w-chip:not(.w-more)')].map((b) => b.querySelector('.w-chip-name')!.textContent);
+  const more = () => document.querySelector<HTMLButtonElement>('.w-chips > .w-more');
+
+  it('at rest shows the chips that fit whole, then one "+N" chip naming the rest, and no chip is cut or faded', async () => {
     seed();
     render(<WatchCard />);
     await flush();
-    expect(document.querySelector('.w-chips')!.classList.contains('over')).toBe(false);
+    expect(shown()).toEqual(['All', 'Live', 'Videos']);
+    expect(more()!.textContent).toBe('+4');
+    expect(more()!.getAttribute('aria-label')).toBe('4 more types: Playlists, Twitch, #lofi, #sleep');
+    expect(document.querySelectorAll('[data-part]')).toHaveLength(0);
+    for (const b of document.querySelectorAll<HTMLElement>('.w-chips > .w-chip')) expect(b.style.opacity).toBe('');
+  });
+  it('tapping "+N" grows the card: every chip shows and the "+N" is gone', async () => {
+    seed();
+    render(<WatchCard />);
+    await flush();
+    expect(document.querySelector('.w-card.grown')).toBeNull();
+    await click(more()!);
+    expect(document.querySelector('.w-card.grown')).not.toBeNull();
+    expect(shown()).toEqual(['All', 'Live', 'Videos', 'Playlists', 'Twitch', '#lofi', '#sleep']);
+    expect(more()).toBeNull();
+  });
+  it('shows no "+N" when every chip fits', async () => {
+    strip = 900;
+    seed();
+    render(<WatchCard />);
+    await flush();
+    expect(shown()).toHaveLength(7);
+    expect(more()).toBeNull();
+  });
+  it('keeps the chosen chip among the shown ones: it takes the last shown place', async () => {
+    seed();
+    render(<WatchCard />);
+    await flush();
+    act(() => useListView.getState().setChip('tag:sleep'));
+    await flush();
+    expect(shown()).toEqual(['All', 'Live', '#sleep']);
+    expect(document.querySelector('.w-chips .w-chip.on .w-chip-name')!.textContent).toBe('#sleep');
+    expect(more()!.getAttribute('aria-label')).toBe('4 more types: Videos, Playlists, Twitch, #lofi');
+  });
+  it('fitChips: all when they fit, a prefix and the "+N" otherwise, the chosen one last', () => {
+    expect(fitChips([100, 100], 44, 300, 0)).toEqual([0, 1]);
+    expect(fitChips([100, 100, 100, 100], 44, 300, 0)).toEqual([0, 1]);
+    expect(fitChips([100, 100, 100, 100], 44, 300, 3)).toEqual([0, 3]);
+    expect(fitChips([100, 100, 100], 44, 0, 0)).toEqual([0, 1, 2]);
   });
 });
 

@@ -648,7 +648,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
           <IconArrowsMaximize size={18} aria-hidden="true" />
         </button>
       </div>
-      {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} group={view.group} onGroup={chooseGroup} /> : null}
+      {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} group={view.group} onGroup={chooseGroup} expanded={expanded} onMore={onGrow} /> : null}
       <ul className={`w-list${list.more ? ' more' : ''}${mode === 'list' ? '' : ` m-${mode}`}`} ref={list.ref} onScroll={list.check}>
         {draft ? (
           <li key="draft">
