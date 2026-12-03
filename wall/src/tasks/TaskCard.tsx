@@ -1,4 +1,5 @@
 import { IconCheck, IconClockExclamation } from '@tabler/icons-react';
+import { useRemeasure } from '../ui/useRemeasure';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useFocusStore } from '../focus/store';
 import { dueLaterToday, dueLine, estText, estTipText, HOLD_SLOP_PX, LONG_PRESS_MS, openTask, overdueText, updatedText, visibleRows, type TaskItem } from './model';
@@ -169,10 +170,19 @@ function TaskRow({
  * A ticked row inside its undo window: "Done." and the title struck through, an Undo
  * button, and a thin bar that runs down over the five seconds (still with reduced motion).
  */
-export function TickWait({ title, onUndo }: { title: string; onUndo: () => void }) {
+export function TickWait({ title, onUndo, fade }: { title: string; onUndo: () => void; fade?: boolean }) {
+  // The Tasks board clamps the text to two lines and fades line two like a normal row title; Work and Home leave it as is.
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [clipped, setClipped] = useState(false);
+  const measure = () => {
+    const el = textRef.current;
+    if (el) setClipped(!!fade && el.scrollHeight > el.clientHeight + 1);
+  };
+  useLayoutEffect(measure);
+  useRemeasure(textRef, measure);
   return (
     <div className="tick-wait" role="status">
-      <span className="n tick-text">
+      <span ref={textRef} className={`n tick-text${clipped ? ' clip' : ''}`}>
         <span className="tick-done">Done.</span> <s>{title}</s>
       </span>
       <button type="button" className="tick-act" onClick={onUndo} aria-label={`Undo: ${title}`} title={UNDO_TIP}>

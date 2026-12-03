@@ -442,6 +442,9 @@ function measureTasks() {
     if (wb.right + 30 - 0.5 > bb.left + 0.5 || bb.left - wb.right > 31) fails.push('tasks: ' + r1(bb.left - wb.right) + ' px between the left column and the lanes, expected 30');
     const tilesEl = wing.querySelector('.tp-tiles');
     if (tilesEl && !wing.querySelector('.tb-adderr') && tilesEl.getBoundingClientRect().height < 80) fails.push('tasks: the count cards are ' + r1(tilesEl.getBoundingClientRect().height) + ' px tall, too short for a number and its label');
+    for (const chip of wing.querySelectorAll('.tb-addlanes .tb-addchip')) {
+      if (parseFloat(getComputedStyle(chip).borderTopWidth) !== 2) { fails.push('tasks: a lane chip has a ' + getComputedStyle(chip).borderTopWidth + ' border, expected 2px on every lane chip so picking one moves nothing'); break; }
+    }
     const tiny = [];
     for (const el of wing.querySelectorAll('*')) {
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
@@ -495,8 +498,17 @@ function measureTasks() {
       }
       const s = tickRow.querySelector('.tick-text s');
       if (s && getComputedStyle(s).fontSize !== a.fontSize) fails.push('tasks: the struck title is ' + getComputedStyle(s).fontSize + ', a normal row title is ' + a.fontSize);
-      if (rb.height > 67.5) fails.push('tasks: the ticked row is ' + r1(rb.height) + ' px tall, taller than a two line row');
-      if (/bx2/.test(clicks) && rb.height > 41.5) fails.push('tasks: the ticked row with a one line title is ' + r1(rb.height) + ' px tall, taller than the 40 px row it replaced');
+      // The row it replaced: an untouched closed row with a one line title and no marks is 40 px; a two line title is its text plus 14 px (7 above and below).
+      const th = txt.getBoundingClientRect().height;
+      const want = Math.max(40, th + 14) + 1;
+      if (Math.abs(rb.height - want) > 0.5) fails.push('tasks: the ticked row is ' + r1(rb.height) + ' px tall, the row it replaced is ' + r1(want) + ' px');
+      if (th <= 26.5) {
+        const plain = [...document.querySelectorAll('.tb-row:not(.pending):not(.open)')].find((li) => li.querySelector('.tb-title').getBoundingClientRect().height <= 26.5 && li.querySelector('.tb-main').getBoundingClientRect().height <= 40.5);
+        if (!plain) fails.push('tasks: no untouched one line row to measure the ticked row against');
+        else if (Math.abs(plain.getBoundingClientRect().height - rb.height) > 0.5) fails.push('tasks: the ticked one line row is ' + r1(rb.height) + ' px tall, an untouched one line row is ' + r1(plain.getBoundingClientRect().height) + ' px');
+      }
+      const mk = getComputedStyle(txt).maskImage;
+      if (txt.scrollHeight > txt.clientHeight + 1 && (!mk || mk === 'none')) fails.push('tasks: a ticked title over two lines is cut with no fade');
       if (txt.getBoundingClientRect().height > 52.5) fails.push('tasks: the ticked row text runs past two lines (' + r1(txt.getBoundingClientRect().height) + ' px)');
     }
     const act = tickRow.querySelector('.tick-act');
@@ -725,6 +737,21 @@ export default {
       'tasktab-col-small-text': {
         css: '.tb-addchip { font-size: 12px !important; }',
         expect: /^ *FAIL tasks: .* left column texts under 16 px/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-ticked-padding': {
+        css: '.tb-row .tick-wait { padding: 7px 0 !important; }',
+        expect: /^ *FAIL tasks: the ticked (one line )?row is .* px tall/m,
+        appliesTo: (v) => v.name === 'Tasks, All, a ticked row inside its undo window (short title)',
+      },
+      'tasktab-ticked-no-fade': {
+        css: '.tb-row .tick-text.clip { -webkit-mask-image: none !important; mask-image: none !important; }',
+        expect: /^ *FAIL tasks: a ticked title over two lines is cut with no fade/m,
+        appliesTo: (v) => v.name === 'Tasks, All, a ticked row inside its undo window (long title)',
+      },
+      'tasktab-lane-chip-border': {
+        css: '.tb-addlanes .tb-addchip { border-width: 1px !important; }',
+        expect: /^ *FAIL tasks: a lane chip has a 1px border/m,
         appliesTo: (v) => v.name === 'Tasks, Today, typical',
       },
       'tasktab-ticked-text-big': {

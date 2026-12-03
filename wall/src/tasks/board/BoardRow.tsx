@@ -170,7 +170,7 @@ export function BoardRow({
           </i>
         </button>
         {pending ? (
-          <TickWait title={title} onUndo={onUndo} />
+          <TickWait title={title} onUndo={onUndo} fade />
         ) : (
           <button type="button" className={`tb-main${marksWords(task) && !open ? ' has-marks' : ''}`} aria-expanded={open}
             aria-controls={open ? detail : undefined}

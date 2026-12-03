@@ -329,16 +329,30 @@
   box-sizing: border-box;
   height: auto;
   min-height: 40px;
-  padding: 7px 0;
+  padding: 0;
+  align-items: center;
   font: 400 17px/26px var(--body);
 }
+/* The text's own 7 px above and below stand in for the closed row's padding, so the ticked row is exactly the height of the row it
+   replaced (40 px for one line, 66 px for two) and Undo is centred inside it. */
 .tb-row .tick-text {
   flex: 1 1 auto;
   min-width: 0;
+  margin: 7px 0;
   max-height: 52px;
   overflow: hidden;
   overflow-wrap: break-word;
   font: 400 17px/26px var(--body);
+}
+.tb-row .tick-text.clip {
+  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 96px), transparent);
+  mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 96px), transparent);
+  -webkit-mask-size: 100% 26px, 100% 26px;
+  mask-size: 100% 26px, 100% 26px;
+  -webkit-mask-position: 0 0, 0 26px;
+  mask-position: 0 0, 0 26px;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 .tb-row .tick-act {
   height: 36px;
@@ -546,6 +560,8 @@
   justify-content: center;
   gap: 5px;
   padding: 0 6px;
+  /* A 2 px border on every lane chip (clear until picked) so picking one never moves its neighbours. */
+  border: 2px solid transparent;
 }
 .tb-adddot {
   flex: none;
@@ -563,11 +579,13 @@
 .tb-addchip[data-lane='q3'] .tb-adddot {
   background: var(--cyan);
 }
-.tb-addlanes .tb-addchip[aria-pressed='true'] {
+.tb-addlanes .tb-addchip {
   --lane: var(--faint);
+}
+.tb-addlanes .tb-addchip[aria-pressed='true'] {
   color: var(--dim);
   background: color-mix(in srgb, var(--lane) 14%, rgba(255, 255, 255, 0.05));
-  border: 2px solid var(--lane);
+  border-color: var(--lane);
 }
 .tb-addlanes .tb-addchip[data-lane='q1'] {
   --lane: var(--mag);

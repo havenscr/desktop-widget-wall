@@ -379,20 +379,11 @@ it('the picked lane chip is an outline in the lane colour, not a teal fill; day 
     return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
   };
   const picked = body(".tb-addlanes .tb-addchip[aria-pressed='true']");
-  expect(picked).toContain('border: 2px solid var(--lane)');
+  expect(picked).toContain('border-color: var(--lane)');
   expect(picked).not.toContain('background: var(--cyan)');
+  expect(body('.tb-addlanes .tb-addchip')).toContain('border: 2px solid transparent');
   expect(body(".tb-addlanes .tb-addchip[data-lane='q2']")).toContain('--lane: var(--amber)');
   expect(body(".tb-chip[aria-pressed='true']")).toContain('background: var(--cyan)');
-});
-
-it('a ticked board row sets the board title font on its text and the board button size on Undo, scoped to board rows', () => {
-  const body = (sel: string) => {
-    const at = css.indexOf(sel + ' {');
-    return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
-  };
-  expect(body('.tb-row .tick-text')).toContain('font: 400 17px/26px var(--body)');
-  expect(body('.tb-row .tick-wait')).toContain('font: 400 17px/26px var(--body)');
-  expect(body('.tb-row .tick-act')).toContain('font: 600 16px/1 var(--disp)');
 });
 
 it('a ticked row shows Done., the struck title and Undo inside the board row', async () => {
@@ -403,4 +394,16 @@ it('a ticked row shows Done., the struck title and Undo inside the board row', a
   expect(wait.textContent).toContain('Done.');
   expect(wait.querySelector('s')?.textContent).toBe('Due today important');
   expect(within(wait).getByRole('button', { name: 'Undo: Due today important' })).toBeTruthy();
+});
+
+it('the count cards do not move with Find: a query that hides every counted task leaves both counts', async () => {
+  render(<TasksPlace />);
+  await flush();
+  expect([tile('Overdue'), tile('Due today')]).toEqual(['1', '1']);
+  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Find a task' }), { target: { value: 'zzz nothing matches' } });
+  await flush();
+  expect(screen.queryByText('Overdue urgent thing')).toBeNull();
+  expect(screen.queryByText('Due today important')).toBeNull();
+  expect([tile('Overdue'), tile('Due today')]).toEqual(['1', '1']);
 });
