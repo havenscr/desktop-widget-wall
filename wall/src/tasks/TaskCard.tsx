@@ -1,4 +1,5 @@
 import { IconCheck, IconClockExclamation } from '@tabler/icons-react';
+import { useListEdge } from '../ui/useListEdge';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useRemeasure } from '../ui/useRemeasure';
 import { useFocusStore } from '../focus/store';
@@ -201,8 +202,10 @@ export function TickWait({ title, onUndo }: { title: string; onUndo: () => void 
  * each edge while more rows wait beyond it. A refresh or a removed row never moves the rows in
  * view: the first row in view is found again by its id and put back where it was.
  */
-function TaskList({ children, rows }: { children: ReactNode; rows: number }) {
-  const ref = useRef<HTMLUListElement>(null);
+function TaskList({ children, rows, twoLine }: { children: ReactNode; rows: number; twoLine?: boolean }) {
+  const ref = useRef<HTMLUListElement | null>(null);
+  // The Tasks tab's column list scrolls on the wall's shared bar with the shared foot fade, like a lane.
+  const laneEdge = useListEdge([children, rows]);
   const [edge, setEdge] = useState({ top: false, bottom: false });
   const anchor = useRef<{ id: string; top: number } | null>(null);
   // Where the last key step is heading, so a held key adds to it instead of to a half-finished scroll.
@@ -265,9 +268,19 @@ function TaskList({ children, rows }: { children: ReactNode; rows: number }) {
   };
 
   const more = rows > WORK_ROWS;
-  const cls = ['tasks-list', more ? 'scrolls' : '', edge.top ? 'fade-top' : '', edge.bottom ? 'fade-bottom' : ''].filter(Boolean).join(' ');
+  const cls = twoLine
+    ? `tasks-list ${laneEdge.className}`
+    : ['tasks-list', more ? 'scrolls' : '', edge.top ? 'fade-top' : '', edge.bottom ? 'fade-bottom' : ''].filter(Boolean).join(' ');
+  const attach = (el: HTMLUListElement | null) => {
+    ref.current = el;
+    if (twoLine) laneEdge.ref(el);
+  };
+  const scrolled = () => {
+    measure();
+    if (twoLine) laneEdge.onScroll();
+  };
   return (
-    <ul ref={ref} className={cls} onScroll={measure} onKeyDown={key}>
+    <ul ref={attach} className={cls} onScroll={scrolled} onKeyDown={key}>
       {children}
     </ul>
   );
@@ -310,7 +323,7 @@ export function TaskCard({ query = WORK_QUERY, title, lists, twoLine }: { query?
     body = <div className="s">{title ? (later > 0 ? `${later} later today` : 'Nothing open') : later > 0 ? `Nothing due yet. ${later} later today` : 'Nothing due today'}</div>;
   } else {
     body = (
-      <TaskList rows={rows.length}>
+      <TaskList rows={rows.length} twoLine={twoLine}>
         {rows.map((task) => (
           <TaskRow
             key={task.id}

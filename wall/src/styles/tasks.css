@@ -50,7 +50,7 @@
   padding: 0 14px;
 }
 .tp-free-txt {
-  font: 500 16px/1.2 var(--disp);
+  font: 500 18px/1.2 var(--disp);
   color: var(--dim);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -467,9 +467,9 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
-  padding: 8px;
+  padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: rgba(10, 7, 28, 0.72);
@@ -737,6 +737,7 @@
 /* Work's Due today card in the Tasks tab's column (TaskCard twoLine): a title is two lines at most and fades out at the end of
    line two, never dots; the row grows to fit. */
 .tasks.two-line .tk3.tl {
+  flex: none;
   height: auto;
   min-height: 40px;
 }

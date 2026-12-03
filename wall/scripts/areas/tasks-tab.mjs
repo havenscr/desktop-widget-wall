@@ -464,6 +464,24 @@ function measureTasks() {
         if (b.width > 0 && (b.right > db.right + 0.5 || b.left < db.left - 0.5)) { fails.push('tasks: a Due today row sticks out of its card'); break; }
       }
     }
+    // Due today rows: none over another, none squeezed under its own content, and every row shown whole lies inside the card's visible list box.
+    const dlist = due && due.querySelector('.tasks-list');
+    if (dlist) {
+      const lb = dlist.getBoundingClientRect();
+      const db2 = due.getBoundingClientRect();
+      if (lb.top < db2.top - 0.5 || lb.bottom > db2.bottom + 0.5) fails.push('tasks: the Due today list sticks out of its card');
+      let prev = null;
+      for (const li of dlist.children) {
+        const b = li.getBoundingClientRect();
+        if (b.height === 0) continue;
+        if (prev && b.top < prev.bottom - 0.5) { fails.push('tasks: Due today rows overlap each other (a row starts ' + r1(prev.bottom - b.top) + ' px above the end of the one before)'); break; }
+        if (li.scrollHeight > li.clientHeight + 1) { fails.push('tasks: a Due today row is squeezed under its own content (' + r1(b.height) + ' px, content ' + li.scrollHeight + ' px)'); break; }
+        const whole = b.top >= lb.top - 0.5 && b.bottom <= lb.bottom + 0.5;
+        const visible = Math.min(b.bottom, lb.bottom) - Math.max(b.top, lb.top);
+        if (!whole && visible > 0 && (Math.min(b.bottom, lb.bottom) > db2.bottom + 0.5 || Math.max(b.top, lb.top) < db2.top - 0.5)) { fails.push('tasks: a Due today row shows outside the card'); break; }
+        prev = b;
+      }
+    }
     // Free today: the numbers are on one line and the bar sits inside the column.
     const fr = wing.querySelector('.tp-free');
     if (fr) {
@@ -685,6 +703,11 @@ export default {
       'tasktab-col-small-text': {
         css: '.tb-addchip { font-size: 12px !important; }',
         expect: /^ *FAIL tasks: .* left column texts under 16 px/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-col-due-rows-overlap': {
+        css: '.tasks.two-line .tk3.tl { flex: 1 1 0 !important; height: 30px !important; min-height: 0 !important; }',
+        expect: /^ *FAIL tasks: (Due today rows overlap each other|a Due today row is squeezed under its own content)/m,
         appliesTo: (v) => v.name === 'Tasks, Today, typical',
       },
       'tasktab-col-due-dots': {
