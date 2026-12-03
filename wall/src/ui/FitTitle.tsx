@@ -17,7 +17,7 @@ export function fitSizes(top: number): number[] {
  */
 export function FitTitle({
   top,
-  boxH,
+  boxH: boxBase,
   lh,
   className,
   children,
@@ -30,6 +30,8 @@ export function FitTitle({
     el.removeAttribute('data-cut');
     el.style.maxHeight = '';
     const sizes = fitSizes(top);
+    // A caller's stylesheet may allow a taller box for a moment (`--fit-box-h`, a hovered row whose buttons take part of its width).
+    const boxH = parseFloat(getComputedStyle(el).getPropertyValue('--fit-box-h')) || boxBase;
     let wide = false;
     for (const size of sizes) {
       el.style.fontSize = `${size}px`;
@@ -49,7 +51,7 @@ export function FitTitle({
       el.style.maxHeight = `${Math.min(boxH, Math.ceil(rows * last * lh + pad))}px`;
       el.setAttribute('data-cut', 'y');
     }
-  }, [top, boxH, lh]);
+  }, [top, boxBase, lh]);
   // Not on every render (a player's progress ticks each second): only when the words or the numbers change.
   useLayoutEffect(measure, [measure, children]);
   // A width change (layout or window resize) or a late font measures again.

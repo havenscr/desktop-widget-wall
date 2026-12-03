@@ -2024,6 +2024,14 @@ button.ws-play[aria-disabled='true'] {
 .lib .lib-grid:is(.m-list, .m-small) .w-row > .w-mini:nth-last-child(3) {
   right: 76px;
 }
+/* A title with no end text beside it gives the actions their room while they show (FitTitle measures the width it really has), and may take a third line at 16 px, so the name is never under a button or cut. */
+.lib .lib-grid.m-list .w-row:is(:hover, :focus-within) .w-play > .w-label:last-child {
+  padding-right: 80px;
+  --fit-box-h: 54px;
+}
+.lib .lib-grid.m-list .w-row:has(> .w-mini:nth-last-child(3)):is(:hover, :focus-within) .w-play > .w-label:last-child {
+  padding-right: 116px;
+}
 /* The actions take the place of the row's end text (the saved date, the count) while shown, the way history rows swap the time for their buttons. */
 .lib .lib-grid.m-list .w-row:is(:hover, :focus-within) .w-play > .w-count {
   visibility: hidden;
