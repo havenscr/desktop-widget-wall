@@ -71,7 +71,7 @@ export function useTasksBoard(): TasksBoardState {
   const [dueNote, setDueNote] = useState('');
   const dueRuns = useRef(new Set<string>());
   const dueAt = useRef(new Map<string, number>());
-  const dueAims = useRef(new Map<string, string | null>());
+  const dueAims = useRef(new Map<string, { due_at: string | null; due_is_all_day: boolean }>());
   const duesRef = useRef<Record<string, DueOverlay>>({});
   duesRef.current = dues;
   const [marks, setMarks] = useState<Record<string, RowMark>>({});
@@ -127,8 +127,16 @@ export function useTasksBoard(): TasksBoardState {
         setDues((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !dueDone.includes(id))));
       }
       const dueLanded = [...dueAims.current]
-        .filter(([id, aim]) => !dueRuns.current.has(id) && list.some((t) => t.id === id && (aim === null ? !t.due_at : !!t.due_at && t.due_at.slice(0, 10) === aim.slice(0, 10))))
+        .filter(
+          ([id, aim]) =>
+            !dueRuns.current.has(id) &&
+            list.some((t) => t.id === id && (aim.due_at === null ? !t.due_at : !!t.due_at && t.due_at.slice(0, 10) === aim.due_at.slice(0, 10) && !!t.due_is_all_day === aim.due_is_all_day)),
+        )
         .map(([id]) => id);
+      // A task no longer on the board needs no aim kept for it.
+      [...dueAims.current.keys()].forEach((id) => {
+        if (!dueRuns.current.has(id) && !list.some((t) => t.id === id)) dueAims.current.delete(id);
+      });
       if (dueLanded.length > 0) {
         dueLanded.forEach((id) => dueAims.current.delete(id));
         setDueErrors((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !dueLanded.includes(id))));
@@ -279,7 +287,7 @@ export function useTasksBoard(): TasksBoardState {
       const prev = duesRef.current[id];
       const prevMark = dueAt.current.get(id);
       dueAt.current.delete(id);
-      dueAims.current.set(id, fields.due_at);
+      dueAims.current.set(id, fields);
       setDueBusy((b) => new Set(b).add(id));
       setDueErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)));
       setDues((d) => ({ ...d, [id]: fields }));
@@ -315,7 +323,10 @@ export function useTasksBoard(): TasksBoardState {
     [refresh],
   );
 
-  const clearDueError = useCallback((id: string) => setDueErrors((e) => (id in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)) : e)), []);
+  const clearDueError = useCallback((id: string) => {
+    if (!dueRuns.current.has(id)) dueAims.current.delete(id);
+    setDueErrors((e) => (id in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)) : e));
+  }, []);
 
   const tasks = useMemo(() => {
     if (Object.keys(lanes).length === 0 && Object.keys(dues).length === 0) return raw;

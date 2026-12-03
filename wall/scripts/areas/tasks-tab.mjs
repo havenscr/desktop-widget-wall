@@ -605,6 +605,7 @@ export default {
       variant('Move, a row mid-move', 'movefail=wait', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
       variant('Move, a row mid-move into the rightmost lane', 'movefail=wait', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
       variant('Move, a failed move', 'movefail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
+      variant('Move, a failed move into Neither', 'movefail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
       variant('Move, a timed out move', 'movefail=2', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q1') }),
       variant('Move, the first Urgent + Important row into a full Neither lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:nth-child(1) .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
       variant('Move, the first Urgent + Important row into a Neither lane that fit whole before the move', 'board=many', { click: '.tb-lane[data-lane=q1] .tb-row:nth-child(1) .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
