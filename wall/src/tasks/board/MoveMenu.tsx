@@ -45,11 +45,13 @@ export function MoveMenu({ anchor, current, onPick, onClose }: { anchor: HTMLEle
     setAt(placeMenu({ left: (a.left - ox) / scale, top: (a.top - oy) / scale, bottom: (a.bottom - oy) / scale }, height, floorPx));
   }, [anchor, stage]);
 
-  // Focus the first item that can be picked (the current lane cannot be).
+  // Focus the first item that can be picked (the current lane cannot be). Only once the menu is placed and shown: a hidden item cannot take focus.
+  const placedOnce = at !== null;
   useEffect(() => {
+    if (!placedOnce) return;
     const items = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []);
     (items.find((b) => b.getAttribute('aria-disabled') !== 'true') ?? items[0])?.focus();
-  }, []);
+  }, [placedOnce]);
 
   // The menu is placed once, so the wheel over the board, or a scroll or page of a lane list that moves its button, closes it rather than leave it adrift.
   useEffect(() => {
