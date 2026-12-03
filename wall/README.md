@@ -1640,6 +1640,19 @@ the centre card; the date line takes it through the frame's `ClockSlot` portal.
   its alarm count). The weather command is mocked (`devMocks/weather.ts`); review knobs
   `?weather=ok|stale|down|cold|dns|refused|second` and `?weather=rain|heavy|rainwind|wind|heavywind` (see `devMocks/gallery.ts`).
 
+## The Tasks tab
+
+The Tasks place (`screens/TasksPlace.tsx`, model and rows in `src/tasks/board/`) shows every open task of the task app in four quadrant lanes. Phase 1 reads, ticks done and opens in the app; it writes nothing else. It sits after Shelf in the rail (`?screen=tasks` or `?go=tasks` opens it in dev).
+
+- **Frame.** The house frame: the left wing keeps the clock and the day line, the board takes the two columns beside it (1916 by 490 px). Four lanes, 16 px apart, one height: Urgent + Important (`q1`), Urgent (`q2`), Important (`q3`), Neither (`q4`). Each header shows the count and the time total (estimates; `60+ m` counts 60).
+- **Quadrant values.** The store derives `quadrant` as `q1` to `q4` from its urgent and important flags (`null` when unrated). One table, `LANE_OF` in `tasks/board/model.ts`, maps them; an unrated task, or a value the table does not know, lands in Neither.
+- **Control row.** Today (opens first: overdue and due today, all lists), Week (overdue through six days ahead), All; Find (title or tag name, every word); a summary such as "24 shown, 12h 15m". Each lane is sorted by due date, overdue first, no due date last.
+- **Rows that open.** One line per task: check circle, title (`FitTitle`, never below 16 px, never an ellipsis), a due chip when overdue or due today, the estimate and the first tag. A tap opens the row in place (one open at a time): the title on up to two lines, the due line, every tag by name and "Open in AE Tasks" (`wall2_open_task`). The check circle ticks done with the usual five second undo, then `wall2_task_done`.
+- **Overflow.** A lane with more rows than fit shows a "plus N more" row at its foot; N counts the rows not wholly in view and the row scrolls the lane a page.
+- **Data.** `wall2_tasks_board` (`src-tauri/src/wall2_feeds.rs`) reads `GET /api/tasks?status=open` and returns every open task with every tag (the small reads keep three), tag icons and colours joined from the tag list. Same window gate and address as the other reads; its ids are remembered separately so `wall2_open_task` accepts them. Only fixed words are logged, never titles. Refreshes every 2 minutes while shown (`useTasksBoard`).
+- **Dev mock.** `devMocks/tasks.ts` serves 27 tasks across the lanes (some overdue, tags, estimates, two unrated). `?board=long` lengthens titles, `?board=empty` leaves lanes empty, `?board=many` overflows Important.
+- **Fit area.** `node scripts/fit-check.mjs --area=tasks-tab` (add `--self-test` for the deliberate breaks); `--area=rail` covers the eighth button.
+
 ## Audio, ripple and moon
 
 - **Audio** (`wall/src/audio/`). At app start inside Tauri, `capture.ts` asks Rust for the
