@@ -75,7 +75,7 @@ const lm = (r: { container: HTMLElement }) => r.container.querySelector('.lane:n
 
 it('shows the merge button only on a card the helper says can merge', async () => {
   const r = await mount();
-  expect(btn(r).textContent).toBe('Hold to merge PR 561');
+  expect(btn(r).textContent).toBe('Hold to merge');
   expect(btn(r).getAttribute('aria-label')).toBe('Hold for 1.5 seconds to merge PR 561');
   // No head: no button (the helper would refuse it).
   answer = () => summary({ merge: true, lanes: [ready({}, { head: undefined })] });
@@ -283,7 +283,7 @@ it('retries the summary read after every outcome', async () => {
 it('a card with a PR that cannot merge says why, with no button', async () => {
   const why: [Partial<LanePr>, string][] = [
     [{ ready: false, gate: 'draft', draft: true }, 'Draft PR'],
-    [{ ready: false, ci: 'failing', gate: 'ci-failing', failing: 2, total: 6 }, '2 of 6 checks failing'],
+    [{ ready: false, ci: 'failing', gate: 'ci-failing', failing: 2, total: 6 }, '2 of 6 failing'],
     [{ ready: false, ci: 'pending', gate: 'ci-running' }, 'Checks running'],
     [{ ready: false, gate: 'ci-unknown' }, 'Checks unknown'],
     [{ ready: false, gate: 'changes-requested' }, 'Changes asked'],
@@ -302,16 +302,17 @@ it('a card with a PR that cannot merge says why, with no button', async () => {
   }
 });
 
-it('a stale answer says Merge waits for fresh data and shows no button', async () => {
+it('a stale answer says it waits for fresh data and shows no button', async () => {
   answer = () => summary({ merge: true, stale: true, lanes: [ready()] });
   const r = await mount();
   expect(btn(r)).toBeNull();
-  expect(lm(r).textContent).toBe('Merge waits for fresh data');
+  expect(lm(r).textContent).toBe('Waits for fresh data');
 });
 
 it('prWhyNot has the full sentence for a tip, and nothing for a card that is ready or not at PR', () => {
   expect(prWhyNot(ready({}, { ready: false, gate: 'draft', draft: true }))).toEqual({ text: 'Draft PR', tip: 'Not ready to merge: it is still a draft.' });
-  expect(prWhyNot(ready({}, { ready: false, ci: 'failing', gate: 'ci-failing', failing: 2, total: 6 }))?.text).toBe('2 of 6 checks failing');
+  expect(prWhyNot(ready({}, { ready: false, ci: 'failing', gate: 'ci-failing', failing: 2, total: 6 }))?.text).toBe('2 of 6 failing');
+  expect(prWhyNot(ready({}, { ready: false, ci: 'failing', gate: 'ci-failing', failing: 2, total: 6 }))?.tip).toBe('Not ready to merge: 2 of 6 checks are failing.');
   expect(prWhyNot(ready())).toBeNull();
   expect(prWhyNot(lane({ stage: 'build', pr: null }))).toBeNull();
   // An older helper (no gate): draft and checks only.

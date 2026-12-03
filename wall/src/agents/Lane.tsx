@@ -349,7 +349,6 @@ export function Lane({
           <HoldToMerge
             onHold={() => void startMerge(lane)}
             holdMs={HOLD_MERGE_MS}
-            text={`Hold to merge PR ${prNo}`}
             aria={`Hold for 1.5 seconds to merge PR ${prNo}`}
             instantKey={false}
           />
@@ -357,7 +356,7 @@ export function Lane({
           <HoldToMerge onHold={() => open(lane.id)} />
         ) : waitsFresh ? (
           <span className="s lm-why" {...tip('The answer is old. Merging waits until the wall has fresh data.')}>
-            Merge waits for fresh data
+            Waits for fresh data
           </span>
         ) : why ? (
           <span className="s lm-why" {...tip(why.tip)}>

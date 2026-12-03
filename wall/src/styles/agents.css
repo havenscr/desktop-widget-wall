@@ -279,12 +279,11 @@
 .lane.has-btn {
   --lm-x: 48px;
 }
-/* The merge button says "Hold to merge PR 553", and a card that cannot merge says why. */
-.lane.has-merge {
-  --lm-x: 150px;
-}
+/* The merge button and the short reason a card cannot merge take the same extra width: a wider
+   one squeezes the stage labels together (the fit check measures it). */
+.lane.has-merge,
 .lane.has-why {
-  --lm-x: 150px;
+  --lm-x: 48px;
 }
 .lane.has-btn .jr,
 .lane.has-merge .jr,
@@ -297,7 +296,7 @@
   margin-left: calc(-1 * var(--lm-x));
 }
 .lane .lm .lm-why {
-  font-size: 18px;
+  font-size: 16px;
   overflow: hidden;
 }
 /* A merge note (merging, merged, refused, failed) takes the stage track's place. */

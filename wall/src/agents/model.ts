@@ -353,8 +353,9 @@ export function prWhyNot(l: Lane): { text: string; tip: string } | null {
     case 'draft':
       return { text: 'Draft PR', tip: 'Not ready to merge: it is still a draft.' };
     case 'ci-failing': {
-      const n = pr.failing !== undefined && pr.total !== undefined && pr.total > 0 ? `${pr.failing} of ${pr.total} checks failing` : 'Checks failing';
-      return { text: n, tip: `Not ready to merge: ${n.charAt(0).toLowerCase()}${n.slice(1)}.` };
+      const n = pr.failing !== undefined && pr.total !== undefined && pr.total > 0 ? `${pr.failing} of ${pr.total} failing` : 'Checks failing';
+      const full = pr.failing !== undefined && pr.total !== undefined && pr.total > 0 ? `${pr.failing} of ${pr.total} checks are failing` : 'its checks are failing';
+      return { text: n, tip: `Not ready to merge: ${full}.` };
     }
     case 'ci-running':
       return { text: 'Checks running', tip: 'Not ready to merge: its checks are still running.' };
