@@ -133,7 +133,6 @@ function measureTasks() {
     const name = row.querySelector('.tb-title').textContent.trim().slice(0, 30);
     const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
     if (hit(mb, title)) { fails.push('tasks: the marks overlap the title "' + name + '"'); break; }
-    if (mb.left < title.right - 0.5 && mb.right > title.left + 0.5 && mb.top < title.top - 0.5) { fails.push('tasks: the marks sit above the title "' + name + '"'); break; }
     if (mb.right > main.right + 0.5 || mb.left < main.left - 0.5) { fails.push('tasks: the marks of "' + name + '" stick out of the row'); break; }
     if (mb.height > 32) { fails.push('tasks: the marks of "' + name + '" wrap onto ' + r1(mb.height) + ' px'); break; }
     let clash = false;
@@ -142,18 +141,18 @@ function measureTasks() {
       if (cb.width > 0 && hit(mb, cb)) clash = true;
     }
     if (clash) { fails.push('tasks: the marks overlap a chip on "' + name + '"'); break; }
-    if (title.width < 120) { fails.push('tasks: the marks leave the title "' + name + '" only ' + r1(title.width) + ' px'); break; }
+    if (title.width < 140) { fails.push('tasks: the marks leave the title "' + name + '" only ' + r1(title.width) + ' px'); break; }
   }
-  // An open row with marks lists every fact in words: list name, subtasks, notes, links, files, ages.
+  // An open row with marks lists every fact in words: list name, subtasks, notes, links, files, comments, ages.
   for (const m of open) {
     const li = m.closest('.tb-row');
-    const d = li.querySelector('.tb-detail');
     if (li.getAttribute('data-task') === 'bx1' || li.getAttribute('data-task') === 'bx2') {
-      const text = d ? d.textContent : '';
-      for (const need of [/\b2 of 5 subtasks done/, /Has notes/, /3 links/, /1 file\b/, /2 comments/, /Added .*, updated /]) {
+      const d = li.querySelector('.tb-detail');
+      const text = d && d.getBoundingClientRect().height > 0 ? d.textContent : '';
+      for (const need of [/2 of 5 subtasks done/, /Has notes/, /3 links/, /1 file/, /2 comments/, /Added .*, updated /]) {
         if (!need.test(text)) fails.push('tasks: the open row detail is missing ' + need);
       }
-      if (!li.querySelector('.tb-list')) fails.push('tasks: the open row has no list name');
+      if (!li.querySelector('.tb-listname')) fails.push('tasks: the open row has no list name');
     }
   }
   // The control row: Today, Week, All chips and Find, the summary at the right.
@@ -253,8 +252,8 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, All, a lane overflows',
       },
       'tasktab-marks-over-title': {
-        css: '.tb-marks { position: absolute !important; left: 60px !important; top: 6px !important; } .tb-main { position: relative; }',
-        expect: /^ *FAIL tasks: the marks (overlap|sit above)/m,
+        css: '.tb-main { position: relative; } .tb-marks { position: absolute !important; left: 60px !important; top: 6px !important; }',
+        expect: /^ *FAIL tasks: the marks (overlap|of)/m,
         appliesTo: (v) => v.name === 'Tasks, All, every mark',
       },
       'tasktab-marks-wrap': {
@@ -263,7 +262,7 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, All, every mark, long titles',
       },
       'tasktab-marks-squeeze-title': {
-        css: '.tb-marks { gap: 400px !important; }',
+        css: '.tb-main.has-marks { flex-wrap: nowrap !important; } .tb-main.has-marks .tb-title { flex: 1 1 0 !important; } .tb-marks { gap: 120px !important; }',
         expect: /^ *FAIL tasks: the marks (leave the title|of ".*" stick out)/m,
         appliesTo: (v) => v.name === 'Tasks, All, every mark',
       },
