@@ -307,6 +307,8 @@ struct Filters<'a> {
     not_tag: Option<&'a str>,
     /// Keep tasks whose `bucket_id` is this id.
     bucket_id: Option<&'a str>,
+    /// Tags kept per row; None keeps the usual three (the board keeps them all).
+    max_tags: Option<usize>,
 }
 
 fn has_tag(t: &Value, want: &str) -> bool {
@@ -336,7 +338,7 @@ fn open_tasks(body: &Value, f: Filters) -> Vec<TaskItem> {
                 due_is_all_day: t.get("due_is_all_day").and_then(Value::as_bool).unwrap_or(false),
                 quadrant: t.get("quadrant").and_then(Value::as_str).map(str::to_string),
                 est: read_est(t.get("estimate")),
-                tags: shape_tags(t.get("tags"), f.tag),
+                tags: shape_tags_n(t.get("tags"), f.tag, f.max_tags.unwrap_or(MAX_ROW_TAGS)),
             })
         })
         .collect()
@@ -373,6 +375,11 @@ fn is_unsafe_char(c: char) -> bool {
 /// looser than `valid_tag` (which guards the filters the page sends): the owner's own tags
 /// may carry accents or dots. The text stays plain text; the page never reads it as markup.
 fn shape_tags(raw: Option<&Value>, drop: Option<&str>) -> Vec<TaskTag> {
+    shape_tags_n(raw, drop, MAX_ROW_TAGS)
+}
+
+/// `shape_tags` with the cap handed in (the Tasks board keeps every tag).
+fn shape_tags_n(raw: Option<&Value>, drop: Option<&str>, max: usize) -> Vec<TaskTag> {
     let Some(list) = raw.and_then(Value::as_array) else {
         return Vec::new();
     };
@@ -388,7 +395,7 @@ fn shape_tags(raw: Option<&Value>, drop: Option<&str>) -> Vec<TaskTag> {
             continue;
         }
         out.push(TaskTag { label: tag_label(name), icon: None, color: None, key });
-        if out.len() == MAX_ROW_TAGS {
+        if out.len() >= max {
             break;
         }
     }
@@ -804,7 +811,7 @@ pub async fn wall2_tasks_summary(
             }
         };
         let body = get_json(&format!("{base}/api/tasks?status=open"))?;
-        let f = Filters { tag: tag.as_deref(), not_tag: notTag.as_deref(), bucket_id: bucket_id.as_deref() };
+        let f = Filters { tag: tag.as_deref(), not_tag: notTag.as_deref(), bucket_id: bucket_id.as_deref(), max_tags: None };
         let mut summary = summarize_core(&body, f, now_epoch(), &local_offset_secs, limit, due);
         // The tag list is read only when a row has tags, and a failed read leaves the rows as they are.
         let meta = tag_meta_for(&base, &summary.next);
@@ -841,6 +848,35 @@ pub async fn wall2_tasks_next(window: tauri::WebviewWindow, app: tauri::AppHandl
     })
     .await
     .map_err(|_| "The request did not finish".to_string())?
+}
+
+/// Ids the Tasks board showed in its last good read; the board has no row limit, so it keeps
+/// its own list instead of the bounded one the small reads share.
+static BOARD_SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Every open task (no row limit, every tag), for the Tasks tab. Same window gate and address
+/// as the small reads. The ids it returns can be opened with `wall2_open_task`.
+#[tauri::command]
+pub async fn wall2_tasks_board(window: tauri::WebviewWindow, app: tauri::AppHandle) -> Result<Vec<TaskItem>, String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let base = read_base(&app, "tasksBaseUrl", true)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let body = get_json(&format!("{base}/api/tasks?status=open"))?;
+        let mut tasks = board_tasks(&body);
+        let meta = tag_meta_for(&base, &tasks);
+        join_tag_meta(&mut tasks, &meta);
+        if let Ok(mut ids) = BOARD_SHOWN.lock() {
+            *ids = tasks.iter().map(|t| t.id.clone()).collect();
+        }
+        Ok(tasks)
+    })
+    .await
+    .map_err(|_| "The request did not finish".to_string())?
+}
+
+/// Every open task in server order, with all its tags.
+fn board_tasks(body: &Value) -> Vec<TaskItem> {
+    open_tasks(body, Filters { max_tags: Some(usize::MAX), ..Filters::default() })
 }
 
 #[tauri::command]
@@ -969,7 +1005,15 @@ fn task_link(base: &str, _id: &str) -> String {
 pub fn wall2_open_task(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String) -> Result<(), String> {
     {
         let reads = SHOWN_TASKS.lock().map_err(|_| "Unknown task".to_string())?;
-        check_open_task(window.label(), &id, &reads)?;
+        let on_board = BOARD_SHOWN.lock().map(|ids| ids.iter().any(|known| *known == id)).unwrap_or(false);
+        if on_board {
+            crate::wall2_omni::require_wall2(window.label())?;
+            if !valid_task_id(&id) {
+                return Err("Unknown task".to_string());
+            }
+        } else {
+            check_open_task(window.label(), &id, &reads)?;
+        }
     }
     let base = read_base(&app, "tasksBaseUrl", true)?;
     app.opener().open_url(task_link(&base, &id), None::<&str>).map_err(|_| "Could not open the link".to_string())
@@ -2056,6 +2100,23 @@ mod tests {
         assert_eq!(got[1].due_at, None);
         assert_eq!(got[2].title.chars().count(), 200);
         assert!(pick_tasks(&json!({"nope": 1})).is_empty());
+    }
+
+    #[test]
+    fn board_keeps_every_task_and_every_tag() {
+        let mut rows: Vec<Value> = (0..80).map(|i| json!({"id": format!("t{i}"), "title": "T", "kind": "task", "status": "open", "quadrant": "q2"})).collect();
+        rows.push(json!({"id": "tg", "title": "Tagged", "kind": "task", "status": "open", "quadrant": null, "tags": ["a1", "b2", "c3", "d4", "e5"]}));
+        rows.push(json!({"id": "dn", "title": "Done", "kind": "task", "status": "done"}));
+        rows.push(json!({"id": "nt", "title": "Note", "kind": "note", "status": "open"}));
+        let got = board_tasks(&json!({"tasks": rows}));
+        assert_eq!(got.len(), 81);
+        assert_eq!(got[0].quadrant.as_deref(), Some("q2"));
+        let last = &got[80];
+        assert_eq!(last.quadrant, None);
+        assert_eq!(last.tags.len(), 5);
+        // The small reads still stop at three tags and three rows.
+        assert_eq!(open_tasks(&json!({"tasks": [{"id": "x", "title": "X", "kind": "task", "status": "open", "tags": ["a1", "b2", "c3", "d4"]}]}), Filters::default())[0].tags.len(), 3);
+        assert!(board_tasks(&json!({"nope": 1})).is_empty());
     }
 
     fn alert(extra: Value) -> Value {

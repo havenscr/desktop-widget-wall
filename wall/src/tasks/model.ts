@@ -70,6 +70,16 @@ function dueWhen(task: Pick<TaskItem, 'due_at' | 'due_is_all_day'>, now: Date): 
   return { when, days: Math.round((startOfDay(when) - startOfDay(now)) / DAY_MS), dateOnly };
 }
 
+/** Whole calendar days from `now` to the task's due date (negative: past), or null when it has none. */
+export function dueDays(task: Pick<TaskItem, 'due_at' | 'due_is_all_day'>, now: Date): number | null {
+  return dueWhen(task, now)?.days ?? null;
+}
+
+/** The due moment in milliseconds (a date-only task is its local midnight), or null. For sorting. */
+export function dueMs(task: Pick<TaskItem, 'due_at' | 'due_is_all_day'>, now: Date): number | null {
+  return dueWhen(task, now)?.when.getTime() ?? null;
+}
+
 /** True for a task due today at a clock time that is still ahead of `now` (an all-day task never is). */
 export function dueLaterToday(task: Pick<TaskItem, 'due_at' | 'due_is_all_day'>, now: Date): boolean {
   const due = dueWhen(task, now);

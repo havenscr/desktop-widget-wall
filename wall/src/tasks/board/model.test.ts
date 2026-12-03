@@ -1,0 +1,52 @@
+import { expect, it } from 'vitest';
+import type { TaskItem } from '../model';
+import { buildBoard, estMinutes, laneOf, matchesFind, minutesText, sortByDue, summaryText } from './model';
+
+const NOW = new Date(2026, 10, 11, 10, 0);
+const day = (n: number) => {
+  const d = new Date(2026, 10, 11 + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const task = (id: string, extra: Partial<TaskItem> = {}): TaskItem => ({ id, title: `Task ${id}`, due_at: null, due_is_all_day: true, quadrant: 'q4', ...extra });
+
+it('maps quadrant values to lanes, unrated and unknown to Neither', () => {
+  expect(['q1', 'q2', 'q3', 'q4'].map(laneOf)).toEqual(['q1', 'q2', 'q3', 'q4']);
+  expect(laneOf(null)).toBe('q4');
+  expect(laneOf(undefined)).toBe('q4');
+  expect(laneOf('hotfix')).toBe('q4');
+  expect(laneOf('toString')).toBe('q4');
+});
+
+it('counts estimates and writes the total', () => {
+  expect([null, '15', '30', '45', '60plus'].map((e) => estMinutes(e as TaskItem['est']))).toEqual([0, 15, 30, 45, 60]);
+  expect([0, 45, 120, 735].map(minutesText)).toEqual(['0m', '45m', '2h', '12h 15m']);
+});
+
+it('Today keeps overdue and due today across lists, Week adds six days, All keeps everything', () => {
+  const tasks = [task('a', { due_at: day(-3) }), task('b', { due_at: day(0) }), task('c', { due_at: day(1) }), task('d', { due_at: day(6) }), task('e', { due_at: day(7) }), task('f')];
+  const ids = (v: 'today' | 'week' | 'all') => buildBoard(tasks, v, '', NOW).lanes.flatMap((l) => l.tasks.map((t) => t.id));
+  expect(ids('today')).toEqual(['a', 'b']);
+  expect(ids('week')).toEqual(['a', 'b', 'c', 'd']);
+  expect(ids('all')).toHaveLength(6);
+});
+
+it('sorts each lane by due, no due last, ties in server order', () => {
+  const tasks = [task('n1'), task('late', { due_at: day(5) }), task('over', { due_at: day(-2) }), task('n2'), task('same', { due_at: day(5) })];
+  expect(sortByDue(tasks, NOW).map((t) => t.id)).toEqual(['over', 'late', 'same', 'n1', 'n2']);
+});
+
+it('puts tasks in their lane with counts and time totals, and keeps empty lanes', () => {
+  const tasks = [task('a', { quadrant: 'q1', est: '30' }), task('b', { quadrant: 'q1', est: '60plus' }), task('c', { quadrant: 'q3', est: '15' }), task('d', { quadrant: null })];
+  const b = buildBoard(tasks, 'all', '', NOW);
+  expect(b.lanes.map((l) => [l.id, l.tasks.length, l.minutes])).toEqual([['q1', 2, 90], ['q2', 0, 0], ['q3', 1, 15], ['q4', 1, 0]]);
+  expect(summaryText(b)).toBe('4 shown, 1h 45m');
+});
+
+it('finds by title or tag name, every word', () => {
+  const t = task('a', { title: 'Fix the garage door', tags: [{ label: 'Phone Call' }] });
+  expect(matchesFind(t, '')).toBe(true);
+  expect(matchesFind(t, 'GARAGE')).toBe(true);
+  expect(matchesFind(t, 'phone door')).toBe(true);
+  expect(matchesFind(t, 'door cat')).toBe(false);
+  expect(buildBoard([t], 'all', 'zzz', NOW).shown).toBe(0);
+});

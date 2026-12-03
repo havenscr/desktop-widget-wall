@@ -89,6 +89,7 @@ export const CAMERAS: Readonly<Record<CameraPlace, CameraPreset>> = {
   meet: { ...WIDE },
   onair: { ...WIDE },
   shelf: { ...WIDE },
+  tasks: { ...WIDE },
   unwind: { az0: 246, ppd: 49.2, hy: 505, vex: 2.5, cs: 1, vx: 1330, ecx: 1330, eamp: 34, ea: 0.9, en: 11, snowDeg: 0.84, gp: 1, ter: 'pano' },
 };
 

@@ -1,0 +1,97 @@
+import { dueDays, dueMs, type TaskItem } from '../model';
+
+export type LaneId = 'q1' | 'q2' | 'q3' | 'q4';
+export type BoardView = 'today' | 'week' | 'all';
+
+/** The four quadrant lanes, in board order. The task store sends `q1` to `q4` (CONTRACT: urgent and important flags). */
+export const LANES: readonly { id: LaneId; title: string }[] = [
+  { id: 'q1', title: 'Urgent + Important' },
+  { id: 'q2', title: 'Urgent' },
+  { id: 'q3', title: 'Important' },
+  { id: 'q4', title: 'Neither' },
+];
+
+export const VIEWS: readonly { id: BoardView; label: string }[] = [
+  { id: 'today', label: 'Today' },
+  { id: 'week', label: 'Week' },
+  { id: 'all', label: 'All' },
+];
+
+/**
+ * The one table from a stored quadrant value to a lane. A task the owner has not rated (null) or a
+ * value this table does not know lands in Neither, the lane the task app itself uses for "no flags".
+ */
+const LANE_OF: Readonly<Record<string, LaneId>> = { q1: 'q1', q2: 'q2', q3: 'q3', q4: 'q4' };
+
+export function laneOf(quadrant: string | null | undefined): LaneId {
+  return (quadrant && Object.hasOwn(LANE_OF, quadrant) ? LANE_OF[quadrant] : undefined) ?? 'q4';
+}
+
+/** Minutes an estimate counts for (`60plus` counts as 60). */
+export function estMinutes(est: TaskItem['est']): number {
+  return est === '60plus' ? 60 : est === '15' || est === '30' || est === '45' ? Number(est) : 0;
+}
+
+/** "45m", "2h", "12h 15m"; "0m" for nothing. */
+export function minutesText(total: number): string {
+  if (total <= 0) return '0m';
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h === 0) return `${m}m`;
+  return m === 0 ? `${h}h` : `${h}h ${m}m`;
+}
+
+/** Today: overdue and due today. Week: overdue through six days ahead. All: every open task. */
+export function inView(task: TaskItem, view: BoardView, now: Date): boolean {
+  if (view === 'all') return true;
+  const days = dueDays(task, now);
+  if (days === null) return false;
+  return view === 'today' ? days <= 0 : days <= 6;
+}
+
+/** A task matches a find text when every word is in its title or one of its tag names (case ignored). */
+export function matchesFind(task: TaskItem, text: string): boolean {
+  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const hay = `${task.title} ${(task.tags ?? []).map((t) => t.label).join(' ')}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+/** Soonest due first (overdue first); no due date last; equal dues keep the server order. */
+export function sortByDue(tasks: readonly TaskItem[], now: Date): TaskItem[] {
+  return tasks
+    .map((t, i) => ({ t, i, d: dueMs(t, now) }))
+    .sort((a, b) => (a.d === null ? (b.d === null ? 0 : 1) : b.d === null ? -1 : a.d - b.d) || a.i - b.i)
+    .map((x) => x.t);
+}
+
+export interface Lane {
+  id: LaneId;
+  title: string;
+  tasks: TaskItem[];
+  minutes: number;
+}
+
+export interface Board {
+  lanes: Lane[];
+  shown: number;
+  minutes: number;
+}
+
+/** The board for a view and a find text: every lane (empty ones too), each sorted by due. */
+export function buildBoard(tasks: readonly TaskItem[], view: BoardView, find: string, now: Date): Board {
+  const kept = tasks.filter((t) => inView(t, view, now) && matchesFind(t, find));
+  const lanes = LANES.map(({ id, title }): Lane => {
+    const own = sortByDue(
+      kept.filter((t) => laneOf(t.quadrant) === id),
+      now,
+    );
+    return { id, title, tasks: own, minutes: own.reduce((sum, t) => sum + estMinutes(t.est), 0) };
+  });
+  return { lanes, shown: kept.length, minutes: lanes.reduce((sum, l) => sum + l.minutes, 0) };
+}
+
+/** "24 shown, 12h 15m". */
+export function summaryText(board: Pick<Board, 'shown' | 'minutes'>): string {
+  return `${board.shown} shown, ${minutesText(board.minutes)}`;
+}
