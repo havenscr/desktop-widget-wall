@@ -224,3 +224,20 @@ it('the card carries a class while editing (the idle page opens it over its Get 
   expect(buttonsFor(100)).toBe(1);
   expect(css2).toMatch(/\.oa2-notes-ta \{[^}]*min-height: 120px/);
 });
+
+it('a no-op Outdent or Clear leaves the caret exactly where it was, and the next keystroke inserts there', () => {
+  useOnAirStore.setState({ show: show(['plain line']) });
+  render(<NotesCard title="Notes" />);
+  edit();
+  select(10, 10);
+  fireEvent.keyDown(box(), { code: 'BracketLeft', ctrlKey: true });
+  expect([box().selectionStart, box().selectionEnd]).toEqual([10, 10]);
+  fireEvent.change(box(), { target: { value: 'plain line' } });
+  select(10, 10);
+  fireEvent.keyDown(box(), { code: 'Backslash', ctrlKey: true });
+  expect(box().value).toBe('plain line');
+  expect([box().selectionStart, box().selectionEnd]).toEqual([10, 10]);
+  fireEvent.change(box(), { target: { value: 'plain lineQ' } });
+  expect(box().value).toBe('plain lineQ');
+  expect(box().selectionStart).toBe(box().selectionEnd);
+});

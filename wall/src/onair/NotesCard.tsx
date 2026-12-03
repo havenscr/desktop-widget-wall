@@ -99,9 +99,8 @@ export function NotesCard({ title, right, icon, className, style, action }: Note
     const next = applyTool(id, { text: old, start: ta.selectionStart, end: ta.selectionEnd });
     pendingSel.current = null;
     if (next.text === old) {
-      // Nothing changed: only the selection moves, and no later keystroke may inherit it.
-      ta.focus();
-      ta.setSelectionRange(next.start, next.end);
+      // Nothing changed: the caret and selection stay exactly where they were; focus returns to the box.
+      ta.focus({ preventScroll: true });
       return;
     }
     pendingSel.current = { text: next.text, sel: [next.start, next.end] };
