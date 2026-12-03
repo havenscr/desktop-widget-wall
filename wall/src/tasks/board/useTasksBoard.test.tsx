@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import { resetReports, retryFor } from '../../tools/reports';
+import { dueFields } from './dueTask';
 import { useTasksBoard } from './useTasksBoard';
 
 const flush = async (ms = 0) => {
@@ -277,4 +278,107 @@ it('a double move() of the same task sends one write', async () => {
   await flush();
   expect(sent).toHaveLength(1);
   expect(laneOf(result)).toBe('q2');
+});
+
+// Due changes: the same settlement rules as a move, per task.
+it('a second due pick of the same task while one runs is ignored, and the read settles the shown date', async () => {
+  let stored: string | null = null;
+  mocks.set('wall2_tasks_board', () => [{ ...row('a'), due_at: stored, due_is_all_day: stored !== null }]);
+  let writes = 0;
+  let release: () => void = () => {};
+  mocks.set('wall2_task_due', () => {
+    writes += 1;
+    return new Promise<void>((r) => (release = () => ((stored = '2026-03-09'), r())));
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.setDue('a', 'tomorrow', 'Due tomorrow'));
+  act(() => result.current.setDue('a', 'today', 'Due today'));
+  expect(writes).toBe(1);
+  expect(result.current.dueBusy.has('a')).toBe(true);
+  expect(result.current.tasks[0]!.due_at).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00Z$/);
+  release();
+  await flush();
+  expect(result.current.dueBusy.has('a')).toBe(false);
+  expect(result.current.tasks[0]!.due_at).toBe('2026-03-09');
+});
+
+it('a read begun before a second due pick of the same task does not drop the second pick date', async () => {
+  let stored: string | null = null;
+  const readGate = gate();
+  let slow = false;
+  const g2 = gate();
+  let writes = 0;
+  mocks.set('wall2_tasks_board', async () => {
+    const d = stored;
+    if (slow) await readGate.p;
+    return [{ ...row('a'), due_at: d, due_is_all_day: d !== null }];
+  });
+  mocks.set('wall2_task_due', async () => {
+    writes += 1;
+    if (writes === 2) await g2.p;
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  slow = true;
+  act(() => result.current.setDue('a', 'tomorrow', 'Due tomorrow')); // pick A succeeds and starts read R, which hangs
+  await flush();
+  const first = result.current.tasks[0]!.due_at;
+  act(() => result.current.setDue('a', 'next_week', 'Due next week')); // pick B starts while R is out
+  const second = result.current.tasks[0]!.due_at;
+  expect(second).not.toBe(first);
+  readGate.open(); // R returns, showing the stored (empty) date
+  await flush();
+  expect(result.current.tasks[0]!.due_at).toBe(second);
+  expect(result.current.dueBusy.has('a')).toBe(true);
+  g2.open();
+  await flush();
+});
+
+it('a due pick that fails after an unread good pick goes back to that pick date, not the stale stored one', async () => {
+  let stored: string | null = null;
+  mocks.set('wall2_tasks_board', async () => [{ ...row('a'), due_at: stored, due_is_all_day: stored !== null }]);
+  let writes = 0;
+  const hold = gate();
+  mocks.set('wall2_task_due', async () => {
+    writes += 1;
+    if (writes === 2) throw new Error('nope');
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  mocks.set('wall2_tasks_board', () => hold.p.then(() => [{ ...row('a'), due_at: stored, due_is_all_day: stored !== null }]));
+  act(() => result.current.setDue('a', 'tomorrow', 'Due tomorrow')); // good; its read hangs
+  await flush();
+  const good = result.current.tasks[0]!.due_at;
+  expect(good).not.toBeNull();
+  act(() => result.current.setDue('a', 'next_week', 'Due next week')); // fails
+  await flush();
+  expect(result.current.tasks[0]!.due_at).toBe(good);
+  expect(result.current.dueErrors.a).toBe('nope');
+  hold.open();
+  await flush();
+});
+
+it('a due error clears on a later read showing the aimed date with the all-day flag, and not on the same date as a timed due', async () => {
+  let stored: { due_at: string | null; due_is_all_day: boolean } = { due_at: null, due_is_all_day: false };
+  mocks.set('wall2_tasks_board', () => [{ ...row('a'), ...stored }]);
+  mocks.set('wall2_task_due', async () => {
+    throw new Error('timed out');
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.setDue('a', 'tomorrow', 'Due tomorrow'));
+  await flush();
+  const aimed = dueFields('tomorrow', new Date())!.due_at!.slice(0, 10);
+  expect(result.current.dueErrors.a).toBe('timed out');
+  await flush(2 * 60_000);
+  expect(result.current.dueErrors.a).toBe('timed out');
+  // The same day, but timed: not the all-day date the pick aimed for.
+  stored = { due_at: `${aimed}T09:00:00Z`, due_is_all_day: false };
+  await flush(2 * 60_000);
+  expect(result.current.dueErrors.a).toBe('timed out');
+  // The write landed after all.
+  stored = { due_at: `${aimed}T00:00:00Z`, due_is_all_day: true };
+  await flush(2 * 60_000);
+  expect(result.current.dueErrors.a).toBeUndefined();
 });

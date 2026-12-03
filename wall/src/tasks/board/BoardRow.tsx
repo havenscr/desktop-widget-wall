@@ -1,5 +1,7 @@
-import { IconArrowsMove, IconBolt, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
+import { IconArrowsMove, IconBolt, IconCalendarEvent, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { DueMenu } from './DueMenu';
+import type { DueChoice } from './dueTask';
 import { MoveMenu } from './MoveMenu';
 import { ratedLane, type LaneId } from './model';
 import { agesText, detailFacts, dueLine, estText, marksWords, openTask, overdueText, rowMarks, type RowMark, type TaskItem } from '../model';
@@ -67,6 +69,9 @@ export function BoardRow({
   moving,
   moveError,
   onMove,
+  dueBusy,
+  dueError,
+  onDue,
 }: {
   task: TaskItem;
   now: number;
@@ -87,16 +92,27 @@ export function BoardRow({
   /** Why its last move failed. */
   moveError?: string;
   onMove: (lane: LaneId) => void;
+  /** The task's due date is being written. */
+  dueBusy: boolean;
+  /** Why its last due change failed. */
+  dueError?: string;
+  onDue: (choice: DueChoice) => void;
 }) {
   const info = useId();
   const moveBtn = useRef<HTMLButtonElement>(null);
+  const dueBtn = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
+  const [dueMenu, setDueMenu] = useState(false);
   // A row that mounts open is one that just changed lane (or came back after a failed move): focus goes to its Move button.
   useEffect(() => {
     if (open && (moving || moveError)) moveBtn.current?.focus();
+    else if (open && (dueBusy || dueError)) dueBtn.current?.focus();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!open) setMenu(false);
+    if (!open) {
+      setMenu(false);
+      setDueMenu(false);
+    }
   }, [open]);
   const rowRef = useRef<HTMLLIElement>(null);
   // An opened row is brought whole into its lane's view by the lane (BoardLane), which knows the window.
@@ -114,7 +130,7 @@ export function BoardRow({
   return (
     <li
       ref={rowRef}
-      aria-busy={moving ? true : undefined}
+      aria-busy={moving || dueBusy ? true : undefined}
       data-task={task.id}
       data-open={open ? '' : undefined}
       className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${open ? ' open' : ''}`}
@@ -211,6 +227,11 @@ export function BoardRow({
               Could not move: {moveError}
             </p>
           )}
+          {dueError && !dueBusy && (
+            <p className="tb-err tb-moveerr tb-dueerr" role="alert">
+              Could not set the due date: {dueError}
+            </p>
+          )}
           <div className="tb-acts">
             <button type="button" className="tb-open" onClick={() => openTask(task.id)}>
               <IconExternalLink size={18} stroke={2} aria-hidden="true" />
@@ -268,6 +289,34 @@ export function BoardRow({
               <span className="u-sr-only tb-now-why" id={nowWhy}>
                 {NOW_FULL}
               </span>
+            )}
+            <button
+              type="button"
+              ref={dueBtn}
+              className="tb-open tb-due-btn"
+              aria-haspopup="menu"
+              aria-expanded={dueMenu}
+              aria-disabled={dueBusy ? true : undefined}
+              onClick={dueBusy ? undefined : () => setDueMenu((m) => !m)}
+            >
+              <IconCalendarEvent size={18} stroke={2} aria-hidden="true" />
+              {dueBusy ? 'Setting' : 'Due'}
+            </button>
+            {dueMenu && !dueBusy && dueBtn.current && (
+              <DueMenu
+                anchor={dueBtn.current}
+                now={now}
+                hasDue={!!task.due_at}
+                onPick={(choice) => {
+                  setDueMenu(false);
+                  dueBtn.current?.focus();
+                  onDue(choice);
+                }}
+                onClose={(restore) => {
+                  setDueMenu(false);
+                  if (restore) dueBtn.current?.focus();
+                }}
+              />
             )}
           </div>
         </div>

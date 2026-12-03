@@ -1163,6 +1163,80 @@ pub async fn wall2_task_move(window: tauri::WebviewWindow, app: tauri::AppHandle
     out
 }
 
+// Section: setting a task's due date
+
+/// The latest a picked date may be: two years of days from today.
+const MAX_DUE_DAYS: i64 = 731;
+
+/// A "date:YYYY-MM-DD" choice as days since the epoch: exactly that shape, a real calendar date.
+fn parse_due_date(raw: &str) -> Option<i64> {
+    let b = raw.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return None;
+    }
+    let digits = |r: std::ops::Range<usize>| -> Option<i64> {
+        let part = raw.get(r)?;
+        if part.bytes().all(|c| c.is_ascii_digit()) { part.parse().ok() } else { None }
+    };
+    let (y, m, d) = (digits(0..4)?, digits(5..7)?, digits(8..10)?);
+    if !(1..=12).contains(&m) || d < 1 || d > days_in_month(y, m) {
+        return None;
+    }
+    Some(days_from_civil(y, m, d))
+}
+
+/// The request body of a due change, built only from the typed choice: "today", "tomorrow", "next_week"
+/// (the coming Monday; seven days on when today is Monday), "clear" or "date:YYYY-MM-DD" (today to two years
+/// ahead). A day is all day, as `add_body` writes it.
+fn set_due_body(due: &str, now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
+    let today = (now + off(now)).div_euclid(86_400);
+    let days = match due {
+        "clear" => return Ok(serde_json::json!({"due_at": Value::Null, "due_is_all_day": 0})),
+        "today" => 0,
+        "tomorrow" => 1,
+        "next_week" => 7 - (today + 3).rem_euclid(7),
+        _ => {
+            let Some(day) = due.strip_prefix("date:").and_then(parse_due_date) else {
+                return Err("Invalid due".to_string());
+            };
+            if day < today {
+                return Err("That date has passed".to_string());
+            }
+            if day - today > MAX_DUE_DAYS {
+                return Err("That date is too far ahead".to_string());
+            }
+            day - today
+        }
+    };
+    Ok(serde_json::json!({"due_at": all_day_due(now, off, days), "due_is_all_day": 1}))
+}
+
+/// The checks before a due change, in order: the window, the choice, then the id (shown by the last good board read).
+fn check_set_due(label: &str, id: &str, due: &str, board: &[String], now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
+    crate::wall2_meet::require_wall2(label)?;
+    let body = set_due_body(due, now, off)?;
+    check_open_any(label, id, board, &ShownReads::new())?;
+    Ok(body)
+}
+
+/// Sets or clears the due date of a task the board showed. The body is built here from the typed choice alone.
+/// Nothing is logged but fixed words.
+#[tauri::command]
+pub async fn wall2_task_due(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, due: String) -> Result<(), String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let body = check_set_due(window.label(), &id, &due, &board, now_epoch(), &local_offset_secs)?;
+    let base = read_base(&app, "tasksBaseUrl", true)?;
+    let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
+        .await
+        .map_err(|_| "The request did not finish".to_string())?;
+    match &out {
+        Ok(_) => eprintln!("wall2 task due: changed"),
+        Err(_) => eprintln!("wall2 task due: refused or failed"),
+    }
+    out
+}
+
 // Section: opening a task
 
 /// The task ids each kind of read showed in its last good answer, by read (`next`, or the
@@ -1752,6 +1826,7 @@ mod tests {
             ("pub async fn wall2_task_done(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_add(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_move(", "crate::wall2_meet::require_wall2(window.label())?;"),
+            ("pub async fn wall2_task_due(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_home_security(", "crate::wall2_meet::require_wall2(window.label())?;"),
 
         ] {
@@ -1914,6 +1989,88 @@ mod tests {
     #[test]
     fn move_failures_say_a_plain_reason() {
         let body = move_body("q1").unwrap();
+        for code in [201u16, 204, 400, 404, 500, 302, 307] {
+            assert_eq!(patch_task(&add_server(code, "").0, "t1", &body), Err(format!("The service answered {code}")), "{code}");
+        }
+        let gone = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!("http://{}", l.local_addr().unwrap())
+        };
+        assert_eq!(patch_task(&gone, "t1", &body), Err("Could not reach the service".to_string()));
+    }
+
+    #[test]
+    fn due_body_per_choice_with_a_fixed_clock() {
+        // ADD_NOW is Sunday 2026-03-08 in UTC.
+        let off = |_: i64| 0;
+        let behind = |_: i64| -8 * 3600;
+        let ahead = |_: i64| 14 * 3600;
+        let one = |d: &str, o: &dyn Fn(i64) -> i64| set_due_body(d, ADD_NOW, o).unwrap();
+        assert_eq!(one("today", &off), json!({"due_at": "2026-03-08T00:00:00Z", "due_is_all_day": 1}));
+        assert_eq!(one("tomorrow", &off), json!({"due_at": "2026-03-09T00:00:00Z", "due_is_all_day": 1}));
+        assert_eq!(one("next_week", &off), json!({"due_at": "2026-03-09T00:00:00Z", "due_is_all_day": 1}));
+        assert_eq!(one("clear", &off), json!({"due_at": null, "due_is_all_day": 0}));
+        assert_eq!(one("date:2026-03-20", &off), json!({"due_at": "2026-03-20T00:00:00Z", "due_is_all_day": 1}));
+        assert_eq!(one("date:2026-03-08", &off)["due_at"], "2026-03-08T00:00:00Z");
+        // The local day decides, not the UTC one.
+        assert_eq!(one("today", &behind)["due_at"], "2026-03-08T00:00:00Z");
+        assert_eq!(one("today", &ahead)["due_at"], "2026-03-09T00:00:00Z");
+        assert_eq!(one("next_week", &ahead)["due_at"], "2026-03-16T00:00:00Z");
+        assert_eq!(one("date:2026-03-08", &behind)["due_at"], "2026-03-08T00:00:00Z");
+        assert_eq!(set_due_body("date:2026-03-08", ADD_NOW, &ahead), Err("That date has passed".to_string()));
+        // Monday: the coming Monday is seven days on; Wednesday: five.
+        let monday = ADD_NOW + 86_400;
+        assert_eq!(set_due_body("next_week", monday, &off).unwrap()["due_at"], "2026-03-16T00:00:00Z");
+        let wednesday = ADD_NOW + 3 * 86_400;
+        assert_eq!(set_due_body("next_week", wednesday, &off).unwrap()["due_at"], "2026-03-16T00:00:00Z");
+        assert_eq!(one("clear", &off).as_object().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn due_refuses_bad_dates_past_dates_and_junk() {
+        let off = |_: i64| 0;
+        for bad in ["", "Today", "next week", "2026-03-20", "date:", "date:2026-3-20", "date:2026-02-30", "date:2027-02-29",
+            "date:2026-13-01", "date:2026-00-10", "date:2026-03-00", "date:2026-03-32", "date: 2026-03-20", "date:2026-03-20 ",
+            "date:+026-03-20", "date:2026/03/20", "date:2026-03-2x", "date:\u{ff12}\u{ff10}\u{ff12}\u{ff16}-03-20", "clear ", "date:2026-03-20T00:00:00Z"] {
+            assert_eq!(set_due_body(bad, ADD_NOW, &off), Err("Invalid due".to_string()), "{bad:?}");
+        }
+        for past in ["date:2026-03-07", "date:2025-12-31", "date:0001-01-01"] {
+            assert_eq!(set_due_body(past, ADD_NOW, &off), Err("That date has passed".to_string()), "{past}");
+        }
+        // Today plus 731 days passes; one more does not. 2026-03-08 + 731 = 2028-03-08.
+        assert!(set_due_body("date:2028-03-08", ADD_NOW, &off).is_ok());
+        assert_eq!(set_due_body("date:2028-03-09", ADD_NOW, &off), Err("That date is too far ahead".to_string()));
+        assert!(set_due_body("date:2028-02-29", ADD_NOW, &off).is_ok());
+    }
+
+    #[test]
+    fn due_checks_choice_board_id_and_window() {
+        let off = |_: i64| 0;
+        let board = vec!["t1".to_string()];
+        assert_eq!(check_set_due("wall2", "t1", "tomorrow", &board, ADD_NOW, &off), Ok(json!({"due_at": "2026-03-09T00:00:00Z", "due_is_all_day": 1})));
+        assert_eq!(check_set_due("wall2", "t1", "soon", &board, ADD_NOW, &off), Err("Invalid due".to_string()));
+        assert_eq!(check_set_due("wall2", "t2", "today", &board, ADD_NOW, &off), Err("Unknown task".to_string()));
+        assert_eq!(check_set_due("wall2", "t1", "today", &[], ADD_NOW, &off), Err("Unknown task".to_string()));
+        for bad in ["", "a/b", "../x", "a b", "t1?x=1"] {
+            assert!(check_set_due("wall2", bad, "today", &[bad.to_string()], ADD_NOW, &off).is_err(), "{bad:?}");
+        }
+        assert!(check_set_due("main", "t1", "today", &board, ADD_NOW, &off).is_err());
+    }
+
+    #[test]
+    fn due_patches_the_one_task_and_fails_plainly() {
+        let off = |_: i64| 0;
+        let body = set_due_body("tomorrow", ADD_NOW, &off).unwrap();
+        let (base, rx) = add_server(200, r#"{"id":"t1"}"#);
+        assert_eq!(patch_task(&base, "t1", &body), Ok(()));
+        let seen = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(seen.starts_with("PATCH /api/tasks/t1 HTTP/1.1"), "{seen}");
+        assert!(!seen.to_ascii_lowercase().contains("origin:"), "{seen}");
+        assert!(seen.ends_with(r#"{"due_at":"2026-03-09T00:00:00Z","due_is_all_day":1}"#), "{seen}");
+        let clear = set_due_body("clear", ADD_NOW, &off).unwrap();
+        let (base, rx) = add_server(200, "");
+        assert_eq!(patch_task(&base, "t1", &clear), Ok(()));
+        assert!(rx.recv_timeout(Duration::from_secs(5)).unwrap().ends_with(r#"{"due_at":null,"due_is_all_day":0}"#));
         for code in [201u16, 204, 400, 404, 500, 302, 307] {
             assert_eq!(patch_task(&add_server(code, "").0, "t1", &body), Err(format!("The service answered {code}")), "{code}");
         }
