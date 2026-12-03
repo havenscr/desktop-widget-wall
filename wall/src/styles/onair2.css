@@ -457,6 +457,7 @@
 .oa2-cm-t { flex: 1 1 180px; min-width: 0; font: 400 20px/26px var(--body); overflow-wrap: anywhere; }
 .oa2-cfoot { display: flex; align-items: center; gap: 12px; margin-top: 8px; min-height: 32px; }
 .oa2-cfoot .oa2-fine { flex: 1; margin: 0; }
+.oa2-cfoot .oa2-cf-comment { flex: none; white-space: nowrap; height: 32px; padding: 0 14px; font-size: 16px; }
 /* The Reply button on a comment row: out of sight until the row is hovered or holds focus, always reachable by keyboard. */
 .oa2-cm-reply { position: absolute; right: 0; top: 0; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 10px; border: 1px solid rgba(53, 230, 234, 0.5); background: #1b1735; color: var(--cyan); font: 600 16px/1 var(--body); white-space: nowrap; opacity: 0; pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
 .oa2-cm:hover .oa2-cm-reply, .oa2-cm:focus-within .oa2-cm-reply { opacity: 1; pointer-events: auto; }
