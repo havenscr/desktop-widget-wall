@@ -31,7 +31,7 @@ function measureOnAirLive() {
   const r1 = (n) => Math.round(n * 10) / 10;
   // A comment row scrolled wholly out of the comments list is not on screen.
   const scrolledOut = (e) => {
-    const l = e.closest && e.closest('.oa2-cms[role="log"]');
+    const l = e.closest && e.closest('.oa2-cms[role="log"], .oa-notes-fmt');
     if (!l || l === e) return false;
     const b = e.getBoundingClientRect();
     const lb = l.getBoundingClientRect();
@@ -40,7 +40,7 @@ function measureOnAirLive() {
   // A box as drawn: inside the comments list it is clipped to the list (the list scrolls).
   const drawn = (e) => {
     const b = e.getBoundingClientRect();
-    const l = e.closest && e.closest('.oa2-cms[role="log"]');
+    const l = e.closest && e.closest('.oa2-cms[role="log"], .oa-notes-fmt');
     if (!l || l === e) return b;
     const lb = l.getBoundingClientRect();
     return { left: b.left, right: b.right, top: Math.max(b.top, lb.top), bottom: Math.min(b.bottom, lb.bottom) };
@@ -318,9 +318,52 @@ function measureOnAirLive() {
       if (lb.width > 0 && mb.left < lb.right && mb.right > lb.left && mb.top < lb.bottom && mb.bottom > lb.top) fails.push('on air live: the channel menu covers the line above its button');
     }
   }
-  // Notes: 27 px, in a card 436 wide.
-  const note = root.querySelector('.oa2-livenotes .oa-note');
-  if (note && Math.abs(parseFloat(getComputedStyle(note).fontSize) - 27) > 0.6) fails.push('on air live: the notes are ' + getComputedStyle(note).fontSize + ' (27 px)');
+  // Notes: formatted at one size (22 px rows), scrolling with the shared bar and a fade at the foot, never a "+N more" line.
+  if (root.querySelector('.oa-more')) fails.push('on air live: a "+N more" line is on the notes card');
+  const nList = root.querySelector('.oa2-livenotes .oa-notes');
+  if (nList) {
+    const sizeOf = (r) => Math.round(parseFloat(getComputedStyle(r).fontSize) * 10) / 10;
+    const oddRow = [...nList.querySelectorAll(':scope > .oa-note:not(.oa-md-h)')].find((r) => Math.abs(sizeOf(r) - 22) > 0.6);
+    if (oddRow) fails.push('on air live: a note row is ' + sizeOf(oddRow) + ' px (one size, 22 px)');
+    const over = nList.scrollHeight > nList.clientHeight + 1;
+    if (over && getComputedStyle(nList).overflowY !== 'auto') fails.push('on air live: the notes are cut and do not scroll');
+    if (over && !nList.classList.contains('sb-fade-bottom')) fails.push('on air live: the long notes have no fade at the foot');
+    if (over && nList.offsetWidth - nList.clientWidth < 20 - 0.5) fails.push('on air live: the notes list does not carry the shared 20 px scrollbar');
+    if (new URLSearchParams(location.search).get('notesscroll') && over) {
+      nList.scrollTop = nList.scrollHeight;
+      const rows = nList.querySelectorAll(':scope > li');
+      const last = rows[rows.length - 1].getBoundingClientRect();
+      const lb = nList.getBoundingClientRect();
+      if (nList.scrollTop === 0 || last.bottom > lb.bottom + 1) fails.push('on air live: the last note cannot be scrolled into view');
+    }
+  }
+  // The edit button row: six buttons and More at half width, all fifteen and the switch at full width, on one line.
+  const tb = root.querySelector('.oa2-livenotes .oa-tb');
+  if (tb) {
+    const tr = tb.getBoundingClientRect();
+    const card = root.querySelector('.oa2-livenotes').getBoundingClientRect();
+    const btns = [...tb.querySelectorAll('.oa-tb-b')];
+    const wide = tr.width >= 880;
+    const want = wide ? 15 : Math.max(1, Math.min(6, Math.floor((tr.width + 6) / 46) - 1)) + 1;
+    if (btns.length !== want) fails.push('on air live: the button row has ' + btns.length + ' buttons at ' + Math.round(tr.width) + ' px (' + want + ')');
+    if (new Set(btns.map((b) => Math.round(b.getBoundingClientRect().top))).size > 1) fails.push('on air live: the button row wraps onto a second line');
+    if (btns.some((b) => b.getBoundingClientRect().right > tr.right + 0.5 || b.getBoundingClientRect().left < tr.left - 0.5)) fails.push('on air live: a button sits outside the button row');
+    if (tr.left < card.left + 16 || tr.right > card.right - 16) fails.push('on air live: the button row is closer than 16 px to the card edge');
+    const sw = [...tb.querySelectorAll('.oa-tb-end .oa-tb-swb')];
+    if (wide !== (sw.length > 0)) fails.push('on air live: the Formatted and Markdown switch is ' + (wide ? 'missing' : 'on the row') + ' at ' + Math.round(tr.width) + ' px');
+    if (sw.some((b) => b.getBoundingClientRect().height > 40 || b.scrollWidth > b.clientWidth + 1)) fails.push('on air live: a switch label wraps or is cut');
+    for (const b of root.querySelectorAll('.oa2-livenotes .oa-tb button, .oa2-livenotes .oa2-notes-btns button, .oa2-livenotes .oa-tb-menu *')) {
+      const bb = b.getBoundingClientRect();
+      if (bb.width === 0 && bb.height === 0) continue;
+      if (bb.left < card.left - 0.5 || bb.right > card.right + 0.5 || bb.top < card.top - 0.5 || bb.bottom > card.bottom + 0.5) {
+        fails.push('on air live: the button "' + (b.getAttribute('aria-label') || (b.textContent || '').trim()) + '" is outside the notes card (x ' + Math.round(bb.left) + ' to ' + Math.round(bb.right) + ', y ' + Math.round(bb.top) + ' to ' + Math.round(bb.bottom) + ')');
+        break;
+      }
+    }
+    const area = root.querySelector('.oa2-livenotes .oa2-notes-ta, .oa2-livenotes .oa2-notes-pv');
+    if (area && area.getBoundingClientRect().top < tr.bottom + 8) fails.push('on air live: the edit area is under the button row');
+    if (area && area.getBoundingClientRect().height < 120) fails.push('on air live: the edit area is only ' + Math.round(area.getBoundingClientRect().height) + ' px tall');
+  }
   // Every key tile at least 74 high and 76 wide, no text under 16 px.
   for (const tile of root.querySelectorAll('.key-tile')) {
     const b = tile.getBoundingClientRect();
@@ -403,6 +446,16 @@ export default {
       variant('live, no run of show file', 'yt=live&show=missing'),
       variant('live, run of show refused', 'yt=live&show=refused'),
       variant('live, long notes', 'yt=live&show=long'),
+      variant('live, formatted notes, half', 'yt=live&show=rich'),
+      variant('notes full, formatted notes', 'yt=live&show=rich&split=notes'),
+      variant('live, long formatted notes scrolled', 'yt=live&show=richlong&notesscroll=1'),
+      variant('notes full, long formatted notes scrolled', 'yt=live&show=richlong&split=notes&notesscroll=1'),
+      variant('edit notes, half, button row', 'yt=live&show=rich', { click: '.oa2-notes-edit' }),
+      variant('edit notes, full, button row', 'yt=live&show=rich&split=notes', { click: '.oa2-notes-edit' }),
+      variant('edit notes, narrow (split right), button row', 'yt=live&show=rich&split=right', { click: '.oa2-notes-edit' }),
+      variant('edit notes, narrow (split right), More open', 'yt=live&show=rich&split=right', { click: '.oa2-notes-edit >> .oa-tb-more' }),
+      variant('edit notes, half, More open', 'yt=live&show=rich', { click: '.oa2-notes-edit >> .oa-tb-more' }),
+      variant('edit notes, full, Formatted switch on', 'yt=live&show=rich&split=notes', { click: '.oa2-notes-edit >> .oa-tb-swb:nth-child(1)' }),
       variant('comments dragged left', 'yt=live&split=left'),
       variant('comments dragged right', 'yt=live&split=right'),
       variant('comments full', 'yt=live&split=comments'),
@@ -451,6 +504,10 @@ export default {
       'onair-split-min': { css: '.oa2 .oa-card.oa2-livenotes { width: 200px !important; }', expect: /^ *FAIL on air live: the notes are [\d.]+ px wide, under their minimum/m, appliesTo: isNamed('live with comments') },
       'onair-keys-wrap': { css: '.oa2 .oa2-studiokeys .deck-tile.key-tile .deck-lbl.oa2-sklbl { white-space: normal !important; overflow: visible !important; max-width: 30px !important; } .oa2 .oa2-studiokeys .oa2-skline { white-space: normal !important; }', expect: /^ *FAIL on air live: studio key "[\w-]+" label is on \d+ lines \(at most 2\)/m, appliesTo: isNamed('live with comments') },
       'onair-keys-ellipsis': { css: '.oa2 .oa2-studiokeys .deck-tile.key-tile .deck-lbl.oa2-sklbl { max-width: 60px !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL on air live: studio key "[\w-]+" label is (ellipsized or faded|cut)/m, appliesTo: isNamed('long studio key labels') },
+      'onair-notes-noscroll': { css: '.oa2-livenotes .oa-notes { overflow-y: hidden !important; }', expect: /^ *FAIL on air live: the notes are cut and do not scroll/m, appliesTo: isNamed('live, long formatted notes scrolled') },
+      'onair-tb-wrap': { css: '.oa-tb { flex-wrap: wrap !important; } .oa-tb-b { width: 120px !important; }', expect: /^ *FAIL on air live: the button row wraps onto a second line/m, appliesTo: isNamed('edit notes, half, button row') },
+      'onair-tb-fat': { css: '.oa-tb-b { width: 64px !important; }', expect: /^ *FAIL on air live: (a button sits outside the button row|the button ".*" is outside the notes card)/m, appliesTo: isNamed('edit notes, narrow (split right), button row') },
+      'onair-tb-menu-out': { css: '.oa-tb.narrow .oa-tb-menu { grid-template-columns: repeat(5, 90px) !important; }', expect: /^ *FAIL on air live: the button ".*" is outside the notes card/m, appliesTo: isNamed('edit notes, narrow (split right), More open') },
       'onair-keys-rows': { css: '.oa2-skgrid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }', expect: /^ *FAIL on air live: the studio keys sit in \d+ rows/m, appliesTo: isNamed('live with comments') },
     },
   },

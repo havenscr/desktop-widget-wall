@@ -595,6 +595,24 @@ pub async fn wall2_onair_save_notes(window: tauri::WebviewWindow, app: tauri::Ap
     tauri::async_runtime::spawn_blocking(move || save_notes_in(&config_dir(&app)?, &lines).map(|n| n as u32)).await.map_err(|_| "failed".to_string())?
 }
 
+/// The one kind of address a note's link may open: http, https or mailto, with something after it, no space or control character, at most 2000 characters.
+pub(crate) fn note_link_ok(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    url.chars().count() <= 2000
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+        && ["http://", "https://", "mailto:"].iter().any(|p| lower.starts_with(p) && lower.len() > p.len())
+}
+
+/// Opens a link from a note in the default app. Refuses (`refused`) anything but an http, https or mailto address.
+#[tauri::command]
+pub async fn wall2_onair_open_link(window: tauri::WebviewWindow, app: tauri::AppHandle, url: String) -> Result<(), String> {
+    check(window.label())?;
+    if !note_link_ok(&url) {
+        return Err("refused".to_string());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|_| "failed".to_string())
+}
+
 // Section: tests
 
 #[cfg(test)]
@@ -1052,12 +1070,23 @@ garbage line\n\
     #[test]
     fn the_window_check_is_the_first_statement_of_every_command() {
         let src = include_str!("wall2_onair.rs");
-        for name in ["wall2_onair_show(", "wall2_onair_mark(", "wall2_onair_marks_today(", "wall2_onair_open(", "wall2_onair_save_notes("] {
+        for name in ["wall2_onair_show(", "wall2_onair_mark(", "wall2_onair_marks_today(", "wall2_onair_open(", "wall2_onair_save_notes(", "wall2_onair_open_link("] {
             let at = src.find(&format!("pub async fn {name}")).expect("command");
             let body = &src[at..];
             let open = body.find('{').expect("body");
             let first = body[open + 1..].trim_start();
             assert!(first.starts_with("check(window.label())?;"), "{name} first statement: {}", &first[..first.len().min(60)]);
         }
+    }
+
+    #[test]
+    fn note_links_are_http_https_or_mailto_only() {
+        assert!(note_link_ok("https://example.com/a?b=1"));
+        assert!(note_link_ok("HTTP://example.com"));
+        assert!(note_link_ok("mailto:a@example.com"));
+        for bad in ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "ftp://x", "https://a b", "https://a\nb", "example.com", "", "microsoft.windows.camera:", "https://", "http://", "mailto:"] {
+            assert!(!note_link_ok(bad), "{bad}");
+        }
+        assert!(!note_link_ok(&format!("https://{}", "a".repeat(2000))));
     }
 }

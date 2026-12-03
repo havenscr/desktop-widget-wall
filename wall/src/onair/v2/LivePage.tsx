@@ -20,9 +20,6 @@ import { useStagePopSync } from './stagepopStore';
 import { StudioStatus } from './StudioStatus';
 import { useStudioPolling } from './studioStore';
 
-/** The notes' size: one, the card is 436 wide and only Previous and Next sit under it. */
-const LIVE_NOTE_SIZES = [27] as const;
-
 /** The broadcast starts the timer once per start time; a Reset by hand is not undone by the next read. */
 const autoStarted = new Set<number>();
 
@@ -219,7 +216,6 @@ function SplitArea({ now }: { now: number }) {
       ) : (
         <NotesCard
           title="Notes"
-          sizes={LIVE_NOTE_SIZES}
           icon={<IconNotes size={20} aria-hidden="true" />}
           className="oa2-livenotes"
           style={{ left: nLeft, width: w.notes }}

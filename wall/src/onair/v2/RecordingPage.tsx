@@ -12,7 +12,6 @@ import { clockText } from './time';
 import { useDeckKeys, PAUSE_PRESS_ID } from './useDeckKeys';
 
 /** The outline's note sizes: a little larger than a card of notes in the middle, the list is short. */
-const OUTLINE_SIZES = [32, 28, 24, 22] as const;
 
 /** Today's last marks: the show time, three at most, then the takes line and Open marks.txt. */
 function MarksBlock({ now }: { now: number }) {
@@ -128,7 +127,7 @@ export function RecordingPage({ now }: { now: number }) {
     <>
       <MarksBlock now={now} />
       <RecorderBlock now={now} />
-      <NotesCard title="Outline" right="the script is on the prompter" sizes={OUTLINE_SIZES} icon={<IconNotes size={20} aria-hidden="true" />} className="oa2-outline" />
+      <NotesCard title="Outline" right="the script is on the prompter" icon={<IconNotes size={20} aria-hidden="true" />} className="oa2-outline" />
       <TakeTimer now={now} />
       <RecordingKeys now={now} />
       <div className="oa2-b oa2-lights-rec">

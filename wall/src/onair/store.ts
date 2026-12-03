@@ -47,6 +47,8 @@ export interface OnAirState {
   open: (which: 'show' | 'marks') => Promise<void>;
   /** Replace the notes in run-of-show.txt with these lines, then read the file again. Answers null when saved, else the one line saying why not. */
   saveNotes: (lines: string[]) => Promise<string | null>;
+  /** Open a link from a note in the default app (the app itself refuses anything but http, https and mailto). */
+  openLink: (url: string) => Promise<void>;
 }
 
 /**
@@ -185,6 +187,13 @@ export function createOnAirStore(deps: OnAirDeps) {
           }
         }
         return m.SAVED_NOT_REFRESHED;
+      },
+      openLink: async (url) => {
+        try {
+          await deps.invoke('wall2_onair_open_link', { url });
+        } catch {
+          // Nothing to show: the link just does not open.
+        }
       },
       open: async (which) => {
         try {
