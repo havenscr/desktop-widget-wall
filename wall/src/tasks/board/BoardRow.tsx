@@ -5,7 +5,6 @@ import { TickWait } from '../TaskCard';
 import { TagGlyph } from '../tagIcons';
 import { tagVars } from '../tagStyle';
 import { TaskTags } from '../TaskTags';
-import { FitTitle } from '../../ui/FitTitle';
 import { tip } from '../../ui/HoverTip';
 
 /** Tags a closed row can show beside the title; the open row lists them all. */
@@ -19,9 +18,9 @@ export function dueChip(task: TaskItem, now: Date): string | null {
 }
 
 /**
- * One task on the board (vote 4C, rows that open). Closed: a check circle, the title on one line
- * (FitTitle steps the size down, never below 16 px), a due chip when overdue or due today, the
- * estimate and the first tags. A tap opens the row in place: the full title (up to two lines), the
+ * One task on the board (vote 4C, rows that open). Closed: a check circle, the whole title at one size
+ * (17 px; a long title wraps onto a second line, a third only when it must, never a fade or an ellipsis), a due chip when overdue or due today, the
+ * estimate and the first tags. A tap opens the row in place: the full title, the
  * due line, every tag by name and "Open in AE Tasks". The check circle ticks done with the usual
  * five second undo.
  */
@@ -69,13 +68,7 @@ export function BoardRow({
           <TickWait title={task.title} onUndo={onUndo} />
         ) : (
           <button type="button" className="tb-main" aria-expanded={open} aria-label={`${open ? 'Close' : 'Open'} ${task.title}`} onClick={onToggle}>
-            {open ? (
-              <span className="tb-title tb-title-open">{task.title}</span>
-            ) : (
-              <FitTitle top={20} boxH={26} lh={1.3} className="tb-title" title={task.title}>
-                {task.title}
-              </FitTitle>
-            )}
+            <span className="tb-title">{task.title}</span>
             {mark === 'failed' ? (
               <span className="tb-err">Could not complete.</span>
             ) : (

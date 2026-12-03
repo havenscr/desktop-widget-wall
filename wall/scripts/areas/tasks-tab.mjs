@@ -1,6 +1,6 @@
 // The Tasks place (screens/TasksPlace.tsx, tasks/board/): four quadrant lanes beside the clock wing. The lanes must sit inside the top band
 // (above the ribbon), be one height, 16 px apart and fill the width; every text 16 px or larger; labels whole (never wrapped, never an ellipsis);
-// one-line rows 40 px tall; a lane holding more rows than fit shows "plus N more" with N true; only one row open, and an open row shows every
+// rows at least 40 px tall with the whole title shown (it wraps, never fades, clips or takes an ellipsis) at one size; a lane holding more rows than fit shows "plus N more" with N true; only one row open, and an open row shows every
 // tag and "Open in AE Tasks".
 const at = encodeURIComponent('2026-11-11T10:24:00-08:00');
 const fitQuery = (knobs) => `?hz=work&at=${at}&clock=review&weather=ok&screen=tasks${knobs ? '&' + knobs : ''}`;
@@ -63,11 +63,21 @@ function measureTasks() {
   for (const el of root.querySelectorAll('.tb-title')) {
     if (getComputedStyle(el).textOverflow === 'ellipsis') { fails.push('tasks: a row title takes an ellipsis'); break; }
   }
-  // One-line rows are 40 px; the open row is the only taller one.
+  // A closed row is at least 40 px tall (a long title wraps and the row grows).
   for (const li of root.querySelectorAll('.tb-row:not(.open)')) {
     const h = li.getBoundingClientRect().height;
-    if (h > 0 && Math.abs(h - 41) > 1.5) { fails.push('tasks: a closed row is ' + r1(h) + ' px tall, expected 40 and its rule'); break; }
+    if (h > 0 && h < 40 - 0.5) { fails.push('tasks: a closed row is ' + r1(h) + ' px tall, expected at least 40'); break; }
   }
+  // Every title shows whole: nothing clipped, no mask or fade, and every closed-row title at one size.
+  const sizes = new Set();
+  for (const el of root.querySelectorAll('.tb-title')) {
+    if (el.getBoundingClientRect().width === 0) continue;
+    const cs = getComputedStyle(el);
+    if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) { fails.push('tasks: the row title "' + el.textContent.trim().slice(0, 30) + '" is cut off'); break; }
+    if ((cs.maskImage && cs.maskImage !== 'none') || (cs.webkitMaskImage && cs.webkitMaskImage !== 'none') || el.hasAttribute('data-cut')) { fails.push('tasks: the row title "' + el.textContent.trim().slice(0, 30) + '" fades at its edge'); break; }
+    if (!el.closest('.tb-row.open')) sizes.add(cs.fontSize);
+  }
+  if (sizes.size > 1) fails.push('tasks: closed-row titles use ' + sizes.size + ' sizes (' + [...sizes].join(', ') + '), expected one');
   // Rows stay inside their lane (the rows a scroll away are clipped by the list on purpose).
   for (const [i, lane] of lanes.entries()) {
     const list = lane.querySelector('.tb-list');
@@ -181,8 +191,23 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, All, long titles',
       },
       'tasktab-row-height': {
-        css: '.tb-row:not(.open) .tb-line { height: 56px !important; }',
-        expect: /^ *FAIL tasks: a closed row is .* px tall/m,
+        css: '.tb-line { min-height: 0 !important; } .tb-check { height: 20px !important; } .tb-main { padding: 0 !important; } .tb-title { line-height: 20px !important; }',
+        expect: /^ *FAIL tasks: a closed row is .* px tall, expected at least 40/m,
+        appliesTo: (v) => v.name === 'Tasks, All, typical',
+      },
+      'tasktab-title-fade': {
+        css: '.tb-title { -webkit-mask-image: linear-gradient(to right, #000 80%, transparent) !important; mask-image: linear-gradient(to right, #000 80%, transparent) !important; }',
+        expect: /^ *FAIL tasks: the row title .* fades at its edge/m,
+        appliesTo: (v) => v.name === 'Tasks, All, long titles',
+      },
+      'tasktab-title-clipped': {
+        css: '.tb-title { max-height: 26px !important; overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: the row title .* is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, All, long titles',
+      },
+      'tasktab-title-sizes': {
+        css: '.tb-row:nth-child(odd) .tb-title { font-size: 22px !important; }',
+        expect: /^ *FAIL tasks: closed-row titles use \d+ sizes/m,
         appliesTo: (v) => v.name === 'Tasks, All, typical',
       },
       'tasktab-no-more-row': {
