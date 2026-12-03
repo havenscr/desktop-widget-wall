@@ -290,6 +290,8 @@ export function registerTaskMocks(): void {
     if (title.trim() === '' || (lane !== 'q1' && lane !== 'q2' && lane !== 'q3' && lane !== 'q4')) throw new Error('Invalid task');
     // `?addfail=1` makes every add fail, to show the plain reason.
     if (knob('addfail') === '1') throw new Error('The service answered 500');
+    // `?addfail=2` is a timeout: the long reason that wraps to two lines in the control row.
+    if (knob('addfail') === '2') throw new Error('Could not reach the service');
     added += 1;
     const id = `add${added}`;
     board = [...board, { id, title, quadrant: lane, due: args?.due === 'today' ? 0 : args?.due === 'tomorrow' ? 1 : 99, allDay: true, hour: 0, estimate: null, tags: [], bucket: 0 }];

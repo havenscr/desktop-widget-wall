@@ -49,8 +49,8 @@ function measureTasks() {
     if (own && parseFloat(getComputedStyle(el).fontSize) < 16 - 0.01) small.push(el.className || el.tagName);
   }
   if (small.length) fails.push('tasks: ' + small.length + ' texts under 16 px (' + small.slice(0, 3).join(', ') + ')');
-  // Labels whole: one line, nothing cut. (A row title may fade at the edge; it never takes an ellipsis.)
-  const labels = root.querySelectorAll('.tb-name, .tb-tot, .tb-due, .tb-est, .tb-chip, .tb-addchip, .tb-addgo, .tb-addx, .tb-sum, .tb-more-row, .tb-open, .tb-fact:not(.tb-listname), .tb-tag');
+  // Labels whole: one line, nothing cut. (A row title may fade at the edge; it never takes an ellipsis. The add reason may take two lines; its own check below keeps it whole.)
+  const labels = root.querySelectorAll('.tb-name, .tb-tot, .tb-due, .tb-est, .tb-chip, .tb-addchip, .tb-addgo, .tb-addx, .tb-sum:not(.tb-adderr), .tb-more-row, .tb-open, .tb-fact:not(.tb-listname), .tb-tag');
   for (const el of labels) {
     const b = el.getBoundingClientRect();
     if (b.width === 0) continue;
@@ -362,6 +362,11 @@ function measureTasks() {
     if (err) {
       const eb = err.getBoundingClientRect();
       if (eb.height > 44.5 || err.scrollHeight > err.clientHeight + 1) fails.push('tasks: the add reason is cut off or taller than the row');
+      // The reason ends inside the control row, with the 16 px gutter to the board edge kept.
+      const edge = root.querySelector('.tb-ctl').getBoundingClientRect().right;
+      if (eb.right > edge + 0.5) fails.push('tasks: the add reason runs past the control row');
+      const near = [...bar.querySelectorAll('button, input')].map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0).some((b) => b.right > eb.left + 0.5 && b.left < eb.right - 0.5 && b.top < eb.bottom && b.bottom > eb.top);
+      if (near) fails.push('tasks: the add reason overlaps a control of the add bar');
     }
   }
   const sum = root.querySelector('.tb-sum');
@@ -398,6 +403,7 @@ export default {
       variant('Add bar open, a long typed title', '', { click: ADD + ' >> type:.tb-addtext=' + LONG_TEXT }),
       variant('Add bar open, a long typed title, Now three', 'now=3', { click: ADD + ' >> type:.tb-addtext=' + LONG_TEXT }),
       variant('Add bar open, a failed add shows its reason', 'addfail=1', { click: ADD + ' >> type:.tb-addtext=' + LONG_TEXT + ' >> .tb-addgo' }),
+      variant('Add bar open, a timed out add shows its two line reason', 'addfail=2', { click: ADD + ' >> type:.tb-addtext=' + LONG_TEXT + ' >> .tb-addgo' }),
       variant('Add bar open, an empty add shows its reason', '', { click: ADD + ' >> .tb-addgo' }),
       variant('Now empty', 'now=0'),
       variant('Now one', 'now=1'),
