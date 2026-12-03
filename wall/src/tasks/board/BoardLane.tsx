@@ -66,6 +66,34 @@ export function BoardLane({
     nextTopRef.current = page.nextTop;
   }, []);
   useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds, nowIds, nowFull, moving, moveErrors]);
+  // The open row is shown whole in the lane's window, whenever it opens, changes lane or changes place (a move lands it low in the list; the re-read
+  // can sort it elsewhere). The window is cut by the measure above, so this runs again once that has settled, until the row is in view; a lane the
+  // reader has paged on from an unchanged open row is left alone.
+  const openIdx = openId === null ? -1 : lane.tasks.findIndex((t) => t.id === openId);
+  const openKey = openIdx < 0 ? '' : `${openId}:${openIdx}:${lane.tasks.length}`;
+  const wantOpen = useRef('');
+  useLayoutEffect(() => {
+    wantOpen.current = openKey;
+  }, [openKey]);
+  useLayoutEffect(() => {
+    if (wantOpen.current === '') return;
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>(':scope > [data-open]');
+    if (!list || !row) return;
+    const top = row.offsetTop;
+    const bottom = top + row.offsetHeight;
+    const st = list.scrollTop;
+    // A row taller than the window is in place when the window starts inside it; any other row must be wholly in the window.
+    const inView = row.offsetHeight > list.clientHeight + 1 ? st >= top - 1 && st < bottom : top >= st - 1 && bottom <= st + list.clientHeight + 1;
+    if (inView && winH !== null && Math.abs(list.clientHeight - winH) <= 1) {
+      wantOpen.current = '';
+      return;
+    }
+    if (!inView) {
+      list.scrollTop = top;
+      measure();
+    }
+  }, [openKey, winH, hiddenRows, measure]);
   // With no list left there is nothing to measure, and the last count must not outlive it.
   useLayoutEffect(() => {
     if (lane.tasks.length === 0) setHiddenRows(0);

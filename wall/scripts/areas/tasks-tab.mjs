@@ -202,9 +202,20 @@ function measureTasks() {
       if (!/Could not move: /.test(er.textContent)) fails.push('tasks: the failed move reason reads "' + er.textContent.trim() + '"');
     }
   }
+  // A moved row is open in its new lane and shown whole: no part of it below or above the lane's visible box.
+  if (picked && qs0.get('board') === 'many' && /data-lane=q4\]\s*$/.test(clickQ) && !/movefail=/.test(location.search)) {
+    const li = root.querySelector('.tb-row.open');
+    const lst = li && li.closest('.tb-list');
+    if (!li || !lst || li.closest('.tb-lane').getAttribute('data-lane') !== 'q4') fails.push('tasks: the moved row is not open in Neither');
+    else {
+      const rb = li.getBoundingClientRect();
+      const lb = lst.getBoundingClientRect();
+      if (rb.top < lb.top - 1 || rb.bottom > lb.bottom + 1) fails.push('tasks: the moved open row is not whole in its lane (row y ' + r1(rb.top) + ' to ' + r1(rb.bottom) + ', lane list y ' + r1(lb.top) + ' to ' + r1(lb.bottom) + ')');
+    }
+  }
   if (picked && !/movefail=/.test(location.search)) {
     const li = root.querySelector('.tb-row.open');
-    if (!li || li.closest('.tb-lane').getAttribute('data-lane') !== 'q3') fails.push('tasks: after a good move the open row is not in the new lane');
+    if (!li || li.closest('.tb-lane').getAttribute('data-lane') !== ((/data-lane=(q\d)\]\s*$/.exec(clickQ) || [])[1] || 'q3')) fails.push('tasks: after a good move the open row is not in the new lane');
     else if (li.querySelector('.tb-move-btn')?.textContent.trim() === 'Moving') fails.push('tasks: a good move still says Moving');
   }
   // Rows that open: at most one, showing every tag by name and the Open in AE Tasks button.
@@ -491,6 +502,7 @@ export default {
       variant('Move, a row mid-move into the rightmost lane', 'movefail=wait', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
       variant('Move, a failed move', 'movefail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
       variant('Move, a timed out move', 'movefail=2', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q1') }),
+      variant('Move, the first Urgent + Important row into a full Neither lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:nth-child(1) .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
       variant('Move, a row after a good move', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
@@ -714,6 +726,11 @@ export default {
         css: '.tb-mi { white-space: normal !important; } .tb-menu { width: 120px !important; }',
         expect: /^ *FAIL tasks: the Move item .* wraps or is cut off/m,
         appliesTo: (v) => v.name === 'Tasks, Move menu open, a row in Urgent + Important',
+      },
+      'tasktab-moved-row-off-view': {
+        css: '.tb-lane[data-lane=q4] .tb-list { height: 100px !important; }',
+        expect: /^ *FAIL tasks: the moved open row is not whole in its lane/m,
+        appliesTo: (v) => v.name === 'Tasks, Move, the first Urgent + Important row into a full Neither lane',
       },
       'tasktab-move-no-moving': {
         css: '.tb-move-btn { display: none !important; }',
