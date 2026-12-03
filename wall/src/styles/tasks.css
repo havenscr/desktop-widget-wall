@@ -683,6 +683,13 @@
   border-color: var(--faint);
   cursor: default;
 }
+.tb-acts .tb-est-btn {
+  margin-top: 8px;
+}
+.tb-est-btn[aria-disabled='true'] {
+  border-color: var(--faint);
+  cursor: default;
+}
 .tb-mi svg {
   flex: none;
   color: var(--cyan);

@@ -1,6 +1,8 @@
-import { IconArrowsMove, IconBolt, IconCalendarEvent, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
+import { IconArrowsMove, IconBolt, IconCalendarEvent, IconCheck, IconClock, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { DueMenu } from './DueMenu';
+import { EstimateMenu } from './EstimateMenu';
+import type { EstimateChoice } from './estimateTask';
 import type { DueChoice } from './dueTask';
 import { MoveMenu } from './MoveMenu';
 import { ratedLane, type LaneId } from './model';
@@ -72,6 +74,9 @@ export function BoardRow({
   dueBusy,
   dueError,
   onDue,
+  estBusy,
+  estError,
+  onEstimate,
 }: {
   task: TaskItem;
   now: number;
@@ -97,21 +102,30 @@ export function BoardRow({
   /** Why its last due change failed. */
   dueError?: string;
   onDue: (choice: DueChoice) => void;
+  /** The task's estimate is being written. */
+  estBusy: boolean;
+  /** Why its last estimate change failed. */
+  estError?: string;
+  onEstimate: (choice: EstimateChoice) => void;
 }) {
   const info = useId();
   const moveBtn = useRef<HTMLButtonElement>(null);
   const dueBtn = useRef<HTMLButtonElement>(null);
+  const estBtn = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
   const [dueMenu, setDueMenu] = useState(false);
+  const [estMenu, setEstMenu] = useState(false);
   // A row that mounts open is one that just changed lane (or came back after a failed move): focus goes to its Move button.
   useEffect(() => {
     if (open && (moving || moveError)) moveBtn.current?.focus();
     else if (open && (dueBusy || dueError)) dueBtn.current?.focus();
+    else if (open && (estBusy || estError)) estBtn.current?.focus();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) {
       setMenu(false);
       setDueMenu(false);
+      setEstMenu(false);
     }
   }, [open]);
   const rowRef = useRef<HTMLLIElement>(null);
@@ -130,7 +144,7 @@ export function BoardRow({
   return (
     <li
       ref={rowRef}
-      aria-busy={moving || dueBusy ? true : undefined}
+      aria-busy={moving || dueBusy || estBusy ? true : undefined}
       data-task={task.id}
       data-open={open ? '' : undefined}
       className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${open ? ' open' : ''}`}
@@ -232,6 +246,11 @@ export function BoardRow({
               Could not set the due date: {dueError}
             </p>
           )}
+          {estError && !estBusy && (
+            <p className="tb-err tb-moveerr tb-esterr" role="alert">
+              Could not set the estimate: {estError}
+            </p>
+          )}
           <div className="tb-acts">
             <button type="button" className="tb-open" onClick={() => openTask(task.id)}>
               <IconExternalLink size={18} stroke={2} aria-hidden="true" />
@@ -315,6 +334,33 @@ export function BoardRow({
                 onClose={(restore) => {
                   setDueMenu(false);
                   if (restore) dueBtn.current?.focus();
+                }}
+              />
+            )}
+            <button
+              type="button"
+              ref={estBtn}
+              className="tb-open tb-est-btn"
+              aria-haspopup="menu"
+              aria-expanded={estMenu}
+              aria-disabled={estBusy ? true : undefined}
+              onClick={estBusy ? undefined : () => setEstMenu((m) => !m)}
+            >
+              <IconClock size={18} stroke={2} aria-hidden="true" />
+              {estBusy ? 'Setting' : 'Estimate'}
+            </button>
+            {estMenu && !estBusy && estBtn.current && (
+              <EstimateMenu
+                anchor={estBtn.current}
+                current={task.est ?? null}
+                onPick={(choice) => {
+                  setEstMenu(false);
+                  estBtn.current?.focus();
+                  onEstimate(choice);
+                }}
+                onClose={(restore) => {
+                  setEstMenu(false);
+                  if (restore) estBtn.current?.focus();
                 }}
               />
             )}
