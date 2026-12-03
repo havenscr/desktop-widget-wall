@@ -284,6 +284,20 @@ describe('saved data v2: stats', () => {
     expect(kept).toBe(items);
   });
 
+  it('judges an upload day against the clock it is given, not the real one', () => {
+    const past = Date.UTC(2023, 0, 1);
+    expect(addSaved([], { kind: 'video', id: V }, { uploaded: '2023-03-14' }, past).ok && addSaved([], { kind: 'video', id: V }, { uploaded: '2023-03-14' }, past)).toMatchObject({ added: { kind: 'video', id: V } });
+    const a = addSaved([], { kind: 'video', id: V }, { uploaded: '2023-03-14' }, past);
+    expect(a.ok && a.added.uploaded).toBeUndefined();
+    const b = addSaved([], { kind: 'video', id: V }, { uploaded: '2023-03-14' }, Date.UTC(2023, 2, 14));
+    expect(b.ok && b.added.uploaded).toBe('2023-03-14');
+    const raw = JSON.stringify([{ kind: 'video', id: V, label: 'x', uploaded: '2023-03-14' }]);
+    expect(parseSaved(raw, past)[0]!.uploaded).toBeUndefined();
+    expect(parseSaved(raw, Date.UTC(2023, 2, 15))[0]!.uploaded).toBe('2023-03-14');
+    const items = [entry()] as SavedItem[];
+    expect(noteMeta(items, `video:${V}`, { uploaded: '2023-03-14' }, past)).toBe(items);
+  });
+
   it('keeps an upload day out of the v1 backup shape and out of the stored text of an item without one', () => {
     const items = [{ ...entry(), uploaded: '2023-03-14' }] as SavedItem[];
     expect(oldShape(items)).toBe(JSON.stringify([{ kind: 'video', id: V, label: entry().label }]));

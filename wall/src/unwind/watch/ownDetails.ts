@@ -2,20 +2,49 @@ import { youtube } from '../../music/youtube';
 import { validId } from './links';
 
 const MAX_ASKED = 2400;
-const asked = new Map<string, true>();
 
-function forget(ids: readonly string[]): void {
-  for (const id of ids) asked.delete(id);
+/** What YouTube told us about one video. `live` is whether it is streaming right now (never stored by anyone: a broadcast ends). */
+export interface DetailInfo { title?: string; channel?: string; seconds?: number; views?: number; published?: string; live?: boolean }
+type Learn = (id: string, info: DetailInfo) => void;
+
+/** Answers by id, kept for the session so a later asker is served without a call. `null` is an id Google gave no answer for. */
+const answered = new Map<string, DetailInfo | null>();
+/** Ids with a request in flight, and everyone waiting on each. */
+const pending = new Map<string, Learn[]>();
+
+function remember(id: string, info: DetailInfo | null): void {
+  answered.delete(id);
+  answered.set(id, info);
+  while (answered.size > MAX_ASKED) answered.delete(answered.keys().next().value as string);
 }
 
-/** Ask YouTube (signed in only) for what an own playlist's videos are missing; `learn` fills absent fields only. */
-export function askDetails(ids: readonly string[], learn: (id: string, info: { title?: string; channel?: string; seconds?: number; views?: number; published?: string }) => void): void {
+function forget(ids: readonly string[]): void {
+  for (const id of ids) pending.delete(id);
+}
+
+/**
+ * Ask YouTube (signed in only) for what videos are missing; `learn` fills absent fields only. One request per id: an id already
+ * answered this session is handed to `learn` at once, and an id already on its way adds `learn` to those waiting, so a second
+ * asker (a playlist, then the Newest uploaded back-fill) gets every field, not just what the first one wanted.
+ */
+export function askDetails(ids: readonly string[], learn: Learn): void {
   const wanted: string[] = [];
+  const seen = new Set<string>();
   for (const id of ids) {
-    if (!validId('video', id) || asked.has(id) || wanted.includes(id)) continue;
+    if (!validId('video', id) || seen.has(id)) continue;
+    seen.add(id);
+    if (answered.has(id)) {
+      const info = answered.get(id);
+      if (info) learn(id, info);
+      continue;
+    }
+    const waiting = pending.get(id);
+    if (waiting) {
+      waiting.push(learn);
+      continue;
+    }
+    pending.set(id, [learn]);
     wanted.push(id);
-    asked.set(id, true);
-    while (asked.size > MAX_ASKED) asked.delete(asked.keys().next().value as string);
   }
   if (wanted.length === 0) return;
   void (async () => {
@@ -34,9 +63,21 @@ export function askDetails(ids: readonly string[], learn: (id: string, info: { t
       const allowed = new Set(chunk);
       try {
         const answers = await youtube.videos(chunk);
+        const got = new Set<string>();
         for (const answer of answers) {
-          if (!answer || typeof answer.id !== 'string' || !allowed.has(answer.id)) continue;
-          learn(answer.id, { title: answer.title ?? undefined, channel: answer.channel ?? undefined, seconds: answer.seconds ?? undefined, views: answer.views ?? undefined, published: answer.published ?? undefined });
+          if (!answer || typeof answer.id !== 'string' || !allowed.has(answer.id) || got.has(answer.id)) continue;
+          got.add(answer.id);
+          const info: DetailInfo = { title: answer.title ?? undefined, channel: answer.channel ?? undefined, seconds: answer.seconds ?? undefined, views: answer.views ?? undefined, published: answer.published ?? undefined, live: typeof answer.live === 'boolean' ? answer.live : undefined };
+          const waiting = pending.get(answer.id) ?? [];
+          pending.delete(answer.id);
+          remember(answer.id, info);
+          for (const fn of waiting) fn(answer.id, info);
+        }
+        // An id Google sent nothing for (private, removed) is not asked again this session.
+        for (const id of chunk) {
+          if (got.has(id) || !pending.has(id)) continue;
+          pending.delete(id);
+          remember(id, null);
         }
       } catch {
         forget(chunk);
@@ -47,5 +88,6 @@ export function askDetails(ids: readonly string[], learn: (id: string, info: { t
 
 /** Tests only. */
 export function resetOwnDetails(): void {
-  asked.clear();
+  answered.clear();
+  pending.clear();
 }

@@ -125,16 +125,35 @@ describe('Newest uploaded', () => {
     expect(SORTS[1]).toEqual({ id: 'uploaded', label: 'Newest uploaded', short: 'Uploaded' });
     expect(isSort('uploaded')).toBe(true);
   });
-  it('puts live first, then the newest upload, then items with no day in stored order', () => {
-    const items = [U(1), U(2, '2023-01-05'), { kind: 'live', id: 'Lofi_Live01', label: 'Live', uploaded: '2020-01-01' } as SavedItem, U(3, '2024-06-30'), { kind: 'twitch', id: 'pixel_harbor', label: 'T' } as SavedItem, U(4, '2023-01-05'), U(5)];
-    expect(sortItems(items, 'uploaded').map((i) => i.label)).toEqual(['Live', 'Video 3', 'Video 2', 'Video 4', 'Video 1', 'T', 'Video 5']);
+  it('puts live-now videos first, then the newest upload, then items with no day in stored order', () => {
+    const live = { kind: 'video', id: 'Lofi_Live01', label: 'Live', uploaded: '2020-01-01' } as SavedItem;
+    const items = [U(1), U(2, '2023-01-05'), live, U(3, '2024-06-30'), { kind: 'twitch', id: 'pixel_harbor', label: 'T' } as SavedItem, U(4, '2023-01-05'), U(5)];
+    expect(sortItems(items, 'uploaded', new Set(['Lofi_Live01'])).map((i) => i.label)).toEqual(['Live', 'Video 3', 'Video 2', 'Video 4', 'Video 1', 'T', 'Video 5']);
   });
   it('rowDate says Live, a day in this year, a day with its year, or nothing', () => {
     const NOW = new Date(2026, 11, 2, 12).getTime();
-    expect(rowDate({ kind: 'live', id: 'Lofi_Live01', label: 'L' }, 'uploaded', NOW)).toBe('Live');
+    expect(rowDate({ kind: 'live', id: 'Lofi_Live01', label: 'L' }, 'uploaded', NOW, true, new Set(['Lofi_Live01']))).toBe('Live');
     expect(rowDate(U(1, '2026-11-28'), 'uploaded', NOW)).toBe('Nov 28');
     expect(rowDate(U(1, '2023-03-05'), 'uploaded', NOW)).toBe('Mar 5, 2023');
     expect(rowDate(U(1), 'uploaded', NOW)).toBeNull();
+  });
+  it('lets only a video YouTube says is live now take the live tier; a /live/ link alone sorts like any video', () => {
+    const arch = { kind: 'live', id: 'Lofi_Live01', label: 'Archived', uploaded: '2020-01-01' } as SavedItem;
+    const items = [U(1, '2024-06-30'), arch, U(2)];
+    expect(sortItems(items, 'uploaded').map((i) => i.label)).toEqual(['Video 1', 'Archived', 'Video 2']);
+    const live = new Set([items[2]!.id]);
+    expect(sortItems(items, 'uploaded', live).map((i) => i.label)).toEqual(['Video 2', 'Video 1', 'Archived']);
+    const NOW = new Date(2026, 11, 2, 12).getTime();
+    expect(rowDate(items[2]!, 'uploaded', NOW, true, live)).toBe('Live');
+    expect(rowDateLong(items[2]!, 'uploaded', NOW, live)).toBe('live now');
+    expect(rowDate(arch, 'uploaded', NOW)).toBe('Jan 1, 2020');
+    expect(rowDateLong(arch, 'uploaded', NOW)).toBe('uploaded January 1, 2020');
+  });
+  it('keeps a non-current year on an upload date even with the year off, while the saved date still drops it', () => {
+    const NOW = new Date(2026, 11, 2, 12).getTime();
+    expect(rowDate(U(1, '2023-03-05'), 'uploaded', NOW, false)).toBe('Mar 5, 2023');
+    expect(rowDate(U(1, '2026-03-05'), 'uploaded', NOW, false)).toBe('Mar 5');
+    expect(rowDate(V(1, { addedAt: new Date(2023, 2, 5).getTime() }), 'recent', NOW, false)).toBe('saved Mar 5');
   });
 });
 

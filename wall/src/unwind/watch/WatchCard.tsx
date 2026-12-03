@@ -18,6 +18,9 @@ import { openInBrowser } from './openInBrowser';
 import { PASTE_ERROR_MS } from './ownShared';
 import { countText, DeleteAsk, OwnTile, savedVideo } from './OwnParts';
 import { askDetails } from './ownDetails';
+import { noteLive, useLiveNow } from './liveNow';
+import { readYoutubeStatus, useYoutubeStatus, youtubeReady } from '../ytmusic/status';
+import { useToolsStore } from '../../tools/store';
 import { useOwnLists } from './ownLists';
 import { CARD_COLLAPSE_MS, useListGrow } from './useListGrow';
 import { restBridge, restZone, useWatchRest } from './rest';
@@ -320,6 +323,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
   const playingKey = playing ? refKey(playing) : null;
   // The chip and sort in force, and the words typed in the field (a link is never a filter). A chip whose items are all gone means All.
   const view = useListView();
+  const live = useLiveNow((s) => s.ids);
   const now = useNow();
   // The chosen view shows while the card is grown and while it shrinks back (`expanded`); at rest the card is always the plain list.
   const mode = viewFor(expanded, view.mode);
@@ -339,7 +343,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
     if (view.chip !== chip) view.setChip(chip);
   }, [view, chip]);
   const filterText = isLinkText(text) ? '' : text;
-  const shown = useMemo(() => sortItems(filterItems(saved, chip, filterText, editing ?? tagging), view.sort), [saved, chip, filterText, editing, tagging, view.sort]);
+  const shown = useMemo(() => sortItems(filterItems(saved, chip, filterText, editing ?? tagging), view.sort, live), [saved, chip, filterText, editing, tagging, view.sort, live]);
   const narrowed = chip !== ALL_CHIP || wordsOf(filterText).length > 0;
   // Groups fold the grown card's rows (in memory only: a folded group opens again with the page).
   const grouping = expanded ? view.group : 'none';
@@ -688,7 +692,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
                     disabled={inCall && !here}
                     title={inCall && !here ? 'Video waits until the call ends' : here ? `${item.label} is playing. Show it.` : count === 0 ? 'Empty: click to add videos' : `Play ${item.label} (your playlist)`}
                     aria-pressed={here}
-                    aria-label={rowName(item, view.sort, now)}
+                    aria-label={rowName(item, view.sort, now, live)}
                     onClick={() => {
                       other();
                       if (here) setFollow(true);
@@ -697,11 +701,11 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
                     }}
                   >
                     <RowLead item={item} mode={mode} glyph={<KindIcon kind="own" />} tipProps={tip(kindName('own'))} />
-                    <RowText item={item} mode={mode} sub={countText(count)} when={rowDate(item, view.sort, now, mode === 'list')}>
+                    <RowText item={item} mode={mode} sub={countText(count)} when={rowDate(item, view.sort, now, mode === 'list', live)}>
                       {item.label}
                     </RowText>
                     <TagPills tags={item.tags} label={item.label} mode={mode} />
-                    <RowWhen when={rowDate(item, view.sort, now)} mode={mode} />
+                    <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />
                     {here ? (
                       <span className="own-pill" title={`Video ${own!.place} of ${own!.count}`}>
                         {own!.place} of {own!.count}
@@ -742,16 +746,16 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
                   disabled={inCall && !on}
                   title={inCall && !on ? 'Video waits until the call ends' : on ? `${item.label} is on` : `Play ${item.label} (${kindName(item.kind).toLowerCase()})`}
                   aria-pressed={on}
-                  aria-label={rowName(item, view.sort, now)}
+                  aria-label={rowName(item, view.sort, now, live)}
                   onClick={() => (other(), on ? undefined : st.play(item))}
                 >
                   <RowLead item={item} mode={mode} glyph={<KindIcon kind={item.kind} />} tipProps={tip(kindName(item.kind))} />
-                  <RowText item={item} mode={mode} when={rowDate(item, view.sort, now, mode === 'list')}>
+                  <RowText item={item} mode={mode} when={rowDate(item, view.sort, now, mode === 'list', live)}>
                     {item.label}
                   </RowText>
                   <TagPills tags={item.tags} label={item.label} mode={mode} />
-                  <RowWhen when={rowDate(item, view.sort, now)} mode={mode} />
-                  {item.kind === 'playlist' && mode === 'list' && !rowDate(item, view.sort, now) ? <span className="w-count">YouTube</span> : null}
+                  <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />
+                  {item.kind === 'playlist' && mode === 'list' && !rowDate(item, view.sort, now, true, live) ? <span className="w-count">YouTube</span> : null}
                   {on ? <span className="w-on">On</span> : null}
                 </button>
                 {item.kind === 'video' ? (
@@ -910,13 +914,20 @@ export function WatchCard() {
     .filter((i) => (i.kind === 'video' || i.kind === 'live') && (i.label === defaultLabel(i)))
     .map((i) => i.id)
     .join(',');
-  const learnDetails = (id: string, info: { title?: string; channel?: string; seconds?: number; views?: number; published?: string }) => {
+  // Signing in (in the Tools drawer, or anywhere) while a back-fill is wanted must run it then, not at the next change of the list:
+  // the effects below rerun when YouTube turns ready. Nothing here polls; the status is read when a back-fill is wanted and
+  // not ready, and again when the Tools drawer closes (where sign-in happens).
+  const ytReady = useYoutubeStatus(youtubeReady);
+  const drawerOpen = useToolsStore((s) => s.open);
+  const learnDetails = (id: string, info: { title?: string; channel?: string; seconds?: number; views?: number; published?: string; live?: boolean }) => {
+    // Whether it is streaming right now is held in memory only (a broadcast ends); a missing answer is unknown, not live.
+    if (info.live !== undefined) noteLive(id, info.live);
     const st = useWatchStore.getState();
     // A saved item is kind plus id: the same id may be saved as a video and as a live stream, each filled by its own key.
     for (const hit of st.saved) {
       if (hit.kind !== 'video' && hit.kind !== 'live') continue;
       if (hit.id !== id) continue;
-      // Only items asked (unnamed ones, or lacking an upload day under Newest uploaded) reach this; a titled v1 video gets length and views from a search save instead, to spare YouTube quota.
+      // Only ids this card asked for (unnamed ones, or lacking an upload day under Newest uploaded) reach this; a titled v1 video gets length and views from a search save instead, to spare YouTube quota.
       if (hit.kind === 'video') st.noteMeta(refKey(hit), { seconds: info.seconds, views: info.views, uploaded: info.published });
       else st.noteMeta(refKey(hit), { uploaded: info.published });
       if (info.title) st.fillLabel(refKey(hit), info.title);
@@ -926,7 +937,7 @@ export function WatchCard() {
     if (!unnamed) return;
     askDetails(unnamed.split(','), learnDetails);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unnamed]);
+  }, [unnamed, ytReady]);
   // Newest uploaded needs each video's upload day: when that sort is chosen, ask once (per session, 50 to a call) for the saved
   // videos and live streams that lack it. No other sort asks, so nothing is spent at every start.
   const sortKey = useListView((s) => s.sort);
@@ -934,10 +945,14 @@ export function WatchCard() {
     ? saved.filter((i) => (i.kind === 'video' || i.kind === 'live') && i.uploaded === undefined).map((i) => i.id).join(',')
     : '';
   useEffect(() => {
+    if (!undated || drawerOpen || ytReady) return;
+    void readYoutubeStatus();
+  }, [undated, drawerOpen, ytReady]);
+  useEffect(() => {
     if (!undated) return;
     askDetails(undated.split(','), learnDetails);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [undated]);
+  }, [undated, ytReady]);
   // Opening the Watch tab starts from the default list: no results kept from a visit before.
   // (before paint, so no stale results show for a frame)
   useLayoutEffect(() => resetWatchSearch(), []);

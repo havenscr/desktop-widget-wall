@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import { youtube } from '../../music/youtube';
-import { resetOwnDetails } from './ownDetails';
+import { askDetails, resetOwnDetails } from './ownDetails';
 import { OWN_KEY, resetOwnLists, useOwnLists } from './ownLists';
 import { SAVED_KEY } from './saved';
 import { resetWatch } from './store';
@@ -184,5 +184,37 @@ describe('own playlist details', () => {
     await expect(youtube.videos(Array.from({ length: 51 }, (_, i) => vid(i)))).rejects.toThrow('invalid');
     await expect(youtube.videos(['bad id'])).rejects.toThrow('invalid');
     expect(calls).toBe(0);
+  });
+
+  it('hands every field to a later asker: an own playlist asks first, then the Newest uploaded back-fill still gets the day', async () => {
+    signedIn();
+    let calls = 0;
+    let release!: (rows: unknown[]) => void;
+    const slow = new Promise<unknown[]>((resolve) => { release = resolve; });
+    mocks.set('wall2_youtube_videos', () => { calls += 1; return slow; });
+    useOwnLists.getState().create('List', { id: vid(7), title: 'T' });
+    const later: unknown[] = [];
+    askDetails([vid(7)], (id, info) => later.push([id, info]));
+    release([{ id: vid(7), title: 'T', channel: 'C', seconds: 90, published: '2023-03-14', live: false }]);
+    await vi.waitFor(() => expect(later).toHaveLength(1));
+    expect(calls).toBe(1);
+    expect(later[0]).toEqual([vid(7), { title: 'T', channel: 'C', seconds: 90, views: undefined, published: '2023-03-14', live: false }]);
+    // Already answered: a third asker is served from memory, with no call.
+    const third: unknown[] = [];
+    askDetails([vid(7)], (id, info) => third.push([id, info.published]));
+    expect(third).toEqual([[vid(7), '2023-03-14']]);
+    expect(calls).toBe(1);
+  });
+
+  it('does not ask again for an id Google gave no answer for', async () => {
+    signedIn();
+    let calls = 0;
+    mocks.set('wall2_youtube_videos', () => { calls += 1; return []; });
+    askDetails([vid(8)], () => undefined);
+    await vi.waitFor(() => expect(calls).toBe(1));
+    await Promise.resolve();
+    askDetails([vid(8)], () => undefined);
+    await Promise.resolve();
+    expect(calls).toBe(1);
   });
 });
