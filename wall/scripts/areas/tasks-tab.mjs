@@ -555,10 +555,10 @@ function measureTasks() {
         if (b.right > db3.right - 0.5 || b.left < db3.left - 0.5 || b.right > barLeft + 0.5) { fails.push('tasks: a Due today pill "' + pill.textContent.trim() + '" is cut by the card or the scroll bar (right edge ' + r1(b.right) + ', card ' + r1(db3.right) + ', list content ' + r1(barLeft) + ')'); break; }
       }
     }
-    // Due today head fade: scrolled down, the list is masked along its head as well.
+    // Due today head fade: scrolled down, the list is masked along its head as well (a computed mask writes transparent as rgba(0, 0, 0, 0)).
     if (dlist && dlist.scrollTop > 4 && dlist.scrollHeight > dlist.clientHeight + 1) {
       const mk = getComputedStyle(dlist).maskImage;
-      if (!mk || mk === 'none' || !/transparent/.test(mk) || !dlist.classList.contains('scrolled')) fails.push('tasks: no fade at the head of the Due today list while it is scrolled down');
+      if (!mk || mk === 'none' || !/transparent|rgba\(0, 0, 0, 0\)/.test(mk) || !dlist.classList.contains('scrolled')) fails.push('tasks: no fade at the head of the Due today list while it is scrolled down');
     }
     // Free today: the numbers are on one line and the bar sits inside the column.
     const fr = wing.querySelector('.tp-free');
