@@ -24,6 +24,8 @@ pub mod channels;
 const NOT_SETUP: &str = "not set up";
 const SIGN_AGAIN: &str = "sign in again";
 const SIGN_OUT_FIRST: &str = "sign out first";
+/// A posting slot signed in with the read client: its grant is this client's, so the client must stay.
+const SIGN_OUT_POSTING_FIRST: &str = "sign posting out first";
 const SETUP_BROKEN: &str = "setup broken";
 /// A client is stored but cannot be read back: only a new setup helps.
 const UNREADABLE: &str = "setup unreadable";
@@ -328,24 +330,27 @@ fn resolve_client(creds: &dyn Creds, file: impl FnOnce() -> Option<Client>) -> R
 }
 
 /// The client may change only while signed out and no sign-in runs (the rule lives here, not on the page).
-fn changeable(creds: &dyn Creds) -> Result<(), &'static str> {
+/// `posting_shared`: a posting slot holds a grant made with this client, which a changed client would strand.
+fn changeable(creds: &dyn Creds, posting_shared: bool) -> Result<(), &'static str> {
     if SIGNING_IN.load(Ordering::SeqCst) { return Err(SIGN_OUT_FIRST) }
-    match creds.load() { Ok(None) => Ok(()), Ok(Some(_)) => Err(SIGN_OUT_FIRST), Err(_) => Err(FAILED) }
+    match creds.load() { Ok(None) => {} Ok(Some(_)) => return Err(SIGN_OUT_FIRST), Err(_) => return Err(FAILED) }
+    if posting_shared { return Err(SIGN_OUT_POSTING_FIRST) }
+    Ok(())
 }
 
-fn set_client_with(creds: &dyn Creds, id: &str, secret: &str) -> Result<(), &'static str> {
+fn set_client_with(creds: &dyn Creds, id: &str, secret: &str, posting_shared: bool) -> Result<(), &'static str> {
     let client = check_client(id, secret).ok_or(INVALID)?;
     let _guard = lock(&CLIENT);
-    changeable(creds)?;
+    changeable(creds, posting_shared)?;
     if !creds.save_client(&client_blob(&client)) { return Err(FAILED) }
     reset_session();
     crate::wall2_youtube_log::write(crate::wall2_youtube_log::Event::ClientSaved, crate::wall2_youtube_log::Reason::None, 0, 0);
     Ok(())
 }
 
-fn forget_client_with(creds: &dyn Creds) -> Result<(), &'static str> {
+fn forget_client_with(creds: &dyn Creds, posting_shared: bool) -> Result<(), &'static str> {
     let _guard = lock(&CLIENT);
-    changeable(creds)?;
+    changeable(creds, posting_shared)?;
     creds.delete_client();
     reset_session();
     crate::wall2_youtube_log::write(crate::wall2_youtube_log::Event::ClientForgotten, crate::wall2_youtube_log::Reason::None, 0, 0);
@@ -471,10 +476,12 @@ fn begin_sign_in(creds: &dyn Creds, file: impl FnOnce() -> Option<Client>) -> Re
 
 /// Revoke the grant, then always clear: the stored token, the one in memory, the note.
 /// The client stays. A refused or failed revoke changes nothing about the clearing.
-fn sign_out_with(http: &dyn Http, creds: &dyn Creds) {
+/// `posting_shared`: a posting slot holds a grant made with this client. Google keeps one grant per account
+/// and client, so a revoke here could end that slot's grant: the token is only dropped locally.
+fn sign_out_with(http: &dyn Http, creds: &dyn Creds, posting_shared: bool) {
     CANCEL_SIGN_IN.store(true, Ordering::SeqCst);
     let _guard = lock(&REFRESH);
-    if let Ok(Some(stored)) = creds.load() { revoke(http, &stored); }
+    if !posting_shared { if let Ok(Some(stored)) = creds.load() { revoke(http, &stored); } }
     creds.delete();
     reset_session();
     crate::wall2_youtube_log::write(crate::wall2_youtube_log::Event::SignOut, crate::wall2_youtube_log::Reason::None, 0, 0);
@@ -1342,7 +1349,7 @@ mod tests {
         let creds = FakeCreds::new(None);
         *lock(&TOKEN) = Some(Token { access: "old-access".into(), expires: Instant::now() + Duration::from_secs(3600) });
         set_note(Some(SIGN_AGAIN));
-        assert_eq!(set_client_with(&creds, &format!(" {} ", good_id()), &good_secret()), Ok(()));
+        assert_eq!(set_client_with(&creds, &format!(" {} ", good_id()), &good_secret(), false), Ok(()));
         let blob = creds.client_value().unwrap();
         assert_eq!(serde_json::from_str::<Value>(&blob).unwrap(), json!({ "clientId": good_id(), "clientSecret": good_secret() }));
         assert!(lock(&TOKEN).is_none());
@@ -1350,30 +1357,30 @@ mod tests {
         assert_eq!(parse_client_blob(&blob), Some(client()));
         // Bad values change nothing and the word names neither value.
         for (id, secret) in [("not-an-id".to_string(), good_secret()), (good_id(), "short".to_string())] {
-            let err = set_client_with(&creds, &id, &secret).unwrap_err();
+            let err = set_client_with(&creds, &id, &secret, false).unwrap_err();
             assert_eq!(err, INVALID);
             assert!(!err.contains(&id) && !err.contains(&secret));
         }
         assert_eq!(creds.client_value().as_deref(), Some(blob.as_str()));
         creds.saves_fail.store(true, Ordering::SeqCst);
-        assert_eq!(set_client_with(&creds, &good_id(), &good_secret()), Err(FAILED));
+        assert_eq!(set_client_with(&creds, &good_id(), &good_secret(), false), Err(FAILED));
     }
 
     #[test]
     fn the_client_cannot_change_while_signed_in_or_signing_in() {
         let _t = exclusive();
         let creds = FakeCreds::new(Some("stored-refresh"));
-        assert_eq!(set_client_with(&creds, &good_id(), &good_secret()), Err(SIGN_OUT_FIRST));
-        assert_eq!(forget_client_with(&creds), Err(SIGN_OUT_FIRST));
+        assert_eq!(set_client_with(&creds, &good_id(), &good_secret(), false), Err(SIGN_OUT_FIRST));
+        assert_eq!(forget_client_with(&creds, false), Err(SIGN_OUT_FIRST));
         assert_eq!(creds.client_value(), None);
         let creds = FakeCreds::new(None);
         SIGNING_IN.store(true, Ordering::SeqCst);
-        assert_eq!(set_client_with(&creds, &good_id(), &good_secret()), Err(SIGN_OUT_FIRST));
-        assert_eq!(forget_client_with(&creds), Err(SIGN_OUT_FIRST));
+        assert_eq!(set_client_with(&creds, &good_id(), &good_secret(), false), Err(SIGN_OUT_FIRST));
+        assert_eq!(forget_client_with(&creds, false), Err(SIGN_OUT_FIRST));
         SIGNING_IN.store(false, Ordering::SeqCst);
-        assert_eq!(set_client_with(&creds, &good_id(), &good_secret()), Ok(()));
+        assert_eq!(set_client_with(&creds, &good_id(), &good_secret(), false), Ok(()));
         assert!(creds.client_value().is_some());
-        assert_eq!(forget_client_with(&creds), Ok(()));
+        assert_eq!(forget_client_with(&creds, false), Ok(()));
         assert_eq!(creds.client_value(), None);
     }
 
@@ -1389,7 +1396,7 @@ mod tests {
             fn delete_client(&self) {}
         }
         let _t = exclusive();
-        assert_eq!(set_client_with(&Unreadable, &good_id(), &good_secret()), Err(FAILED));
+        assert_eq!(set_client_with(&Unreadable, &good_id(), &good_secret(), false), Err(FAILED));
     }
 
     fn file_text(extra: &str) -> String { format!(r#"{{"installed":{{"client_id":"{}","client_secret":"{}"{extra}}}}}"#, good_id(), good_secret()) }
@@ -1480,7 +1487,7 @@ mod tests {
         let http = FakeHttp::new(vec![tokens(Some("refresh-one"), Some(SCOPE)), reply(200, "")]);
         let creds = FakeCreds::new(None);
         assert_eq!(finish_sign_in(&http, &creds, &c, "http://127.0.0.1:1/callback", "code", "verifier"), Ok(()));
-        sign_out_with(&http, &creds);
+        sign_out_with(&http, &creds, false);
         assert_eq!(http.urls(), [TOKEN_URL, REVOKE_URL]);
         assert!(http.urls().iter().all(|u| !u.contains("hostile")));
     }
@@ -1740,7 +1747,7 @@ mod tests {
             *lock(&creds.refresh) = Some("stored-refresh".into());
             *lock(&TOKEN) = Some(Token { access: "mem".into(), expires: Instant::now() + Duration::from_secs(3600) });
             let http = FakeHttp::new(vec![answer]);
-            sign_out_with(&http, &creds);
+            sign_out_with(&http, &creds, false);
             assert_eq!(http.calls(), [(REVOKE_URL.to_string(), vec![("token".to_string(), "stored-refresh".to_string())])]);
             assert_eq!(creds.refresh_value(), None);
             assert!(lock(&TOKEN).is_none());
@@ -1750,8 +1757,28 @@ mod tests {
         assert!(creds.client_value().is_some(), "the client stays");
         // With nothing stored nobody is asked.
         let http = FakeHttp::new(vec![]);
-        sign_out_with(&http, &FakeCreds::new(None));
+        sign_out_with(&http, &FakeCreds::new(None), false);
         assert!(http.calls().is_empty());
+    }
+
+    #[test]
+    fn a_shared_posting_slot_stops_the_readers_revoke_and_any_client_change() {
+        let _t = exclusive();
+        let creds = FakeCreds::new(Some("stored-refresh"));
+        *lock(&TOKEN) = Some(Token { access: "mem".into(), expires: Instant::now() + Duration::from_secs(3600) });
+        let http = FakeHttp::new(vec![reply(200, "")]);
+        sign_out_with(&http, &creds, true);
+        assert!(http.calls().is_empty(), "no revoke: it could end a posting slot's grant");
+        assert_eq!(creds.refresh_value(), None);
+        assert!(lock(&TOKEN).is_none());
+        // The client is held while a shared slot is stored, signed in or not.
+        let creds = FakeCreds::new(None);
+        *lock(&creds.client) = Some(client_blob(&client()));
+        let before = creds.client_value();
+        assert_eq!(set_client_with(&creds, &good_id(), &good_secret(), true), Err(SIGN_OUT_POSTING_FIRST));
+        assert_eq!(forget_client_with(&creds, true), Err(SIGN_OUT_POSTING_FIRST));
+        assert_eq!(creds.client_value(), before);
+        assert_eq!(set_client_with(&creds, &good_id(), &good_secret(), false), Ok(()));
     }
 
     #[test]
@@ -1792,7 +1819,7 @@ mod tests {
         *lock(&creds.refresh) = None;
         assert_eq!(status_with(&creds, || Some(client())), Status { setup: true, signed_in: false, reason: Some(UNREADABLE.into()), searches_left: None });
         // Setting it up again repairs it.
-        assert_eq!(set_client_with(&creds, &good_id(), &good_secret()), Ok(()));
+        assert_eq!(set_client_with(&creds, &good_id(), &good_secret(), false), Ok(()));
         assert_eq!(status_with(&creds, || None), Status { setup: true, signed_in: false, reason: None, searches_left: None });
     }
 
@@ -1802,12 +1829,12 @@ mod tests {
         let creds = FakeCreds::new(Some("stored-refresh"));
         assert_eq!(resolve_client(&creds, || None), Err(NOT_SETUP));
         let http = FakeHttp::new(vec![reply(200, "")]);
-        sign_out_with(&http, &creds);
+        sign_out_with(&http, &creds, false);
         assert_eq!(http.calls(), [(REVOKE_URL.to_string(), vec![("token".to_string(), "stored-refresh".to_string())])]);
         assert_eq!(creds.refresh_value(), None);
         // And when the revoke cannot even be made, everything is still cleared.
         *lock(&creds.refresh) = Some("stored-refresh".into());
-        sign_out_with(&FakeHttp::new(vec![Err(())]), &creds);
+        sign_out_with(&FakeHttp::new(vec![Err(())]), &creds, false);
         assert_eq!(creds.refresh_value(), None);
         assert_eq!(status_with(&creds, || None).reason.as_deref(), Some(NOT_SETUP));
     }
@@ -1855,11 +1882,11 @@ mod tests {
             let http = FakeHttp::new(vec![reply(status, &hostile), reply(status, &hostile)]);
             let _ = finish_sign_in(&http, &FakeCreds::new(None), &c, "http://127.0.0.1:1/callback", &sentinel, &sentinel);
             let _ = access_with(&c, true, &http, &creds);
-            sign_out_with(&http, &FakeCreds::new(Some(&sentinel)));
+            sign_out_with(&http, &FakeCreds::new(Some(&sentinel)), false);
         }
         let denied = FakeHttp::new(vec![tokens(Some(&sentinel), Some(&sentinel)), Err(())]);
         let _ = finish_sign_in(&denied, &FakeCreds::new(None), &c, "http://127.0.0.1:1/callback", &sentinel, &sentinel);
-        let _ = set_client_with(&FakeCreds::new(None), &sentinel, &sentinel);
+        let _ = set_client_with(&FakeCreds::new(None), &sentinel, &sentinel, false);
         let lines = crate::wall2_youtube_log::test_lines();
         assert!(!lines.is_empty());
         for text in &lines {
@@ -2723,16 +2750,16 @@ mod tests {
         assert!(library_is_empty());
         token_in_memory();
         fill_the_library(&creds);
-        sign_out_with(&FakeHttp::new(vec![reply(200, "")]), &creds);
+        sign_out_with(&FakeHttp::new(vec![reply(200, "")]), &creds, false);
         assert!(library_is_empty());
         let signed_out = FakeCreds::new(None);
         token_in_memory();
         fill_the_library(&FakeCreds::new(Some("stored-refresh")));
-        set_client_with(&signed_out, &good_id(), &good_secret()).unwrap();
+        set_client_with(&signed_out, &good_id(), &good_secret(), false).unwrap();
         assert!(library_is_empty());
         token_in_memory();
         fill_the_library(&FakeCreds::new(Some("stored-refresh")));
-        forget_client_with(&signed_out).unwrap();
+        forget_client_with(&signed_out, false).unwrap();
         assert!(library_is_empty());
     }
 
@@ -3231,13 +3258,13 @@ pub async fn wall2_youtube_status(window: WebviewWindow) -> Result<Status, Strin
 #[tauri::command]
 pub async fn wall2_youtube_set_client(window: WebviewWindow, client_id: String, client_secret: String) -> Result<(), String> {
     require(&window)?;
-    tauri::async_runtime::spawn_blocking(move || set_client_with(&RealCreds, &client_id, &client_secret).map_err(str::to_string)).await.map_err(|_| FAILED.to_string())?
+    tauri::async_runtime::spawn_blocking(move || set_client_with(&RealCreds, &client_id, &client_secret, post_auth::any_shared_real()).map_err(str::to_string)).await.map_err(|_| FAILED.to_string())?
 }
 
 #[tauri::command]
 pub async fn wall2_youtube_forget_client(window: WebviewWindow) -> Result<(), String> {
     require(&window)?;
-    tauri::async_runtime::spawn_blocking(move || forget_client_with(&RealCreds).map_err(str::to_string)).await.map_err(|_| FAILED.to_string())?
+    tauri::async_runtime::spawn_blocking(move || forget_client_with(&RealCreds, post_auth::any_shared_real()).map_err(str::to_string)).await.map_err(|_| FAILED.to_string())?
 }
 
 #[tauri::command]
@@ -3267,7 +3294,7 @@ pub async fn wall2_youtube_sign_out(window: WebviewWindow) -> Result<(), String>
     require(&window)?;
     let app = window.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        sign_out_with(&RealHttp, &RealCreds);
+        sign_out_with(&RealHttp, &RealCreds, post_auth::any_shared_real());
         // What the wall played goes with the sign-in (a missing file is fine).
         if let Some(dir) = crate::wall2_youtube_played::dir_of(&app) { let _ = crate::wall2_youtube_played::forget_in(&dir); }
     }).await.map_err(|_| FAILED.to_string())

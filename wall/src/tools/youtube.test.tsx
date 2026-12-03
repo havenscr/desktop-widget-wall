@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import type { YoutubeStatus } from '../music/youtube';
@@ -194,6 +194,7 @@ it('a refused Save names the problem, empties both fields and keeps the values o
 
 it.each([
   ['sign out first', 'Sign out of YouTube first.'],
+  ['sign posting out first', 'Sign the posting accounts out first'],
   ['failed', 'Could not save the setup.'],
 ])('a Save refused with "%s" says "%s"', async (word, line) => {
   mocks.set('wall2_youtube_set_client', () => {
@@ -306,6 +307,16 @@ it('Sign out calls the bridge and reads again', async () => {
   await flush();
   expect(out).toHaveBeenCalledTimes(1);
   expect(row().textContent).toContain('Signed out');
+});
+
+it('Sign out says Google keeps the grant only while a posting account shares the client', async () => {
+  await show(status({ signedIn: true }));
+  expect(await hoverText(row().querySelector('button')!)).toContain('tells Google to forget');
+  cleanup();
+  resetTip();
+  mocks.set('wall2_ytpost_accounts', () => ({ setup: true, reason: null, accounts: [{ slot: 'ae', signedIn: true, channelTitle: 'A', reason: null, shared: true }] }));
+  await show(status({ signedIn: true }));
+  expect(await hoverText(row().querySelector('button')!)).toContain('Google keeps the grant');
 });
 
 it('a failing Sign out says so', async () => {

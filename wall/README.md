@@ -195,12 +195,30 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   (`WidgetWall2/youtube/refresh/<n>`), the access token in memory only. Only `invalid_grant`
   deletes the stored token (and only if it is still the one that was tried); a refused client
   (`invalid_client`) deletes nothing and the row reads "Setup broken".
-- **Sign-out.** Revokes the grant at Google (five seconds), then always clears the stored
+- **Sign-out.** Revokes the grant at Google (five seconds; skipped while a posting slot made with
+  this client is stored, see the posting accounts below), then always clears the stored
   token, the one in memory and the note; the client stays, so Sign in works again at once.
 - **Status.** `wall2_youtube_status` answers only `{ setup, signedIn, reason, searchesLeft }`
   with `reason` one of `not set up`, `sign in again`, `setup broken` or `failed`;
   `searchesLeft` is the search budget of the day (15, see "The library"), a number only while
   signed in and empty otherwise.
+- **Posting accounts.** Tools, Accounts, YouTube posting has three slots (`ae`, `hc`, `personal`), each its own
+  Google sign in with the write scope (`youtube.force-ssl`) and its own refresh token in Credential Manager
+  (`WidgetWall2/youtube-post/<slot>/<n>`). The slots use a client in this order: one saved for posting
+  (`wall2_ytpost_set_client`, `WidgetWall2/youtube-post/client/0`), a `youtube-post.json` in the app config
+  folder, else the read client above, read the same way the read sign in reads it and never copied into a
+  posting target. The posting client no longer has to be its own Google Cloud client: it falls back to the read
+  client, and the slots show "not set up" only when no client exists at all (the Tools line then says to set
+  up the YouTube sign in above first). Google keeps one grant per account and client, so the rule has two sides.
+  A slot made with a separate posting client is its own grant: its sign out revokes it. A slot made with the read
+  client (marked by a flag in the slot's own credential, no client value) shares the reader's grant when both
+  are the same Google account: its sign out only deletes the stored token and clears its caches, with no revoke
+  request, and the hover says the grant can be removed on the Google account page. While any such slot is stored,
+  the reader's own sign out also skips the revoke (same hover), and the read client cannot be changed or forgotten
+  (Rust answers `sign posting out first`, the page says "Sign the posting accounts out first"). A shared slot keeps
+  refreshing with the read client, even if a posting client or file is added later. Which source supplied the
+  client is taken from the one lookup that chose it, never a second one; a saved but unreadable read client shows
+  as "setup unreadable".
 - **Live state and chat (native only).** The channel picker on the On Air Comments card is a small menu anchored above Change (above Name channel before a channel is named): one row per channel with its logo (the initials tile shows while it loads or if it fails), name and handle, a check on the current one. A row tap runs the channel check and the row spins while it asks; the error line sits at the menu foot. Escape or a tap outside closes it, arrow keys move between rows, and the card behind stays visible. Six Rust commands (the Comments card on On Air uses them):
   `wall2_ytlive_channel` reads whether a channel is set and its public title;
   `wall2_ytlive_set_channel(text)` resolves a checked handle, channel id or channel link;

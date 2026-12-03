@@ -10,6 +10,7 @@ import { hover as hoverCard } from './hover';
 import { PAIR_PROMPT, testLine, useLightSync } from './lightSync';
 import { useRailStatus, useToolsStore } from './store';
 import { calendarName } from './trouble';
+import { ytpost } from '../onair/ytpost';
 import { YoutubePosting } from './ytPostRows';
 
 export type Tone = 'plain' | 'bad';
@@ -200,11 +201,19 @@ function youtubeNotice(word: string): string | null {
   return 'YouTube sign-in did not finish';
 }
 
+/** The reader's Sign out while a posting account shares its client: Google could count both as one grant. */
+export const SHARED_READ_SIGN_OUT = 'Removes this sign-in from the wall. Google keeps the grant while a posting account uses the same client; remove it on your Google account page (Security, third-party access).';
+
+/** Rust's fixed word when a posting account made with this client is still signed in. */
+const POSTING_FIRST_WORD = 'sign posting out first';
+const POSTING_FIRST_LINE = 'Sign the posting accounts out first';
+
 /** What a refused Save says, by the fixed word Rust sent. */
-function setupError(word: string): string {
+function setupError(word: string, other = 'Could not save the setup.'): string {
   if (word === 'invalid') return 'That is not a Desktop app client. Check both values.';
   if (word === 'sign out first') return 'Sign out of YouTube first.';
-  return 'Could not save the setup.';
+  if (word === POSTING_FIRST_WORD) return POSTING_FIRST_LINE;
+  return other;
 }
 
 /** YouTube's own state: not set up, signed out, signed in, or waiting on the browser, plus the Set up form. */
@@ -215,6 +224,8 @@ function useYoutubeAccount(opened: number) {
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [refocus, setRefocus] = useState(0);
+  // A posting account is signed in with this client: Sign out then only clears the wall (see SHARED_READ_SIGN_OUT).
+  const [postShared, setPostShared] = useState(false);
   const mounted = useRef(false);
   // A sign-in may be waiting in Rust that this page did not start (the page was reloaded in the middle of it).
   const waitingNative = status?.reason === 'signing in';
@@ -229,6 +240,10 @@ function useYoutubeAccount(opened: number) {
         setFailed(false);
       },
       () => mounted.current && setFailed(true),
+    );
+    ytpost.accounts().then(
+      (p) => mounted.current && setPostShared(p.accounts.some((a) => a.signedIn && a.shared === true)),
+      () => undefined,
     );
   }, []);
   useEffect(() => {
@@ -293,7 +308,7 @@ function useYoutubeAccount(opened: number) {
   const unreadable = status?.reason === 'setup unreadable';
   const lead = refused ? 'Google refused this setup.' : 'The saved setup could not be read.';
   const brokenHint = !waitingAny && !failed && !editing && (refused || unreadable) ? `${lead} ${status.signedIn ? 'Sign out, then set it up again.' : 'Set it up again.'}` : null;
-  return { status, failed, waiting: waitingAny, notice, editing, brokenHint, setEditing, read, signIn, cancel, signOut, openLink, saved, escapeForm };
+  return { status, failed, waiting: waitingAny, notice, editing, brokenHint, postShared, setEditing, read, signIn, cancel, signOut, openLink, saved, escapeForm };
 }
 
 /**
@@ -347,7 +362,7 @@ function YoutubeSetup({ onSaved, onCancel, onEscape, canForget }: { onSaved: () 
       (e) => {
         if (!mounted.current) return;
         setBusy(false);
-        setError(e instanceof Error && e.message === 'sign out first' ? 'Sign out of YouTube first.' : 'Could not remove the setup.');
+        setError(setupError(e instanceof Error ? e.message : '', 'Could not remove the setup.'));
       },
     );
   };
@@ -393,7 +408,7 @@ function YoutubeRow({ yt, blocked }: { yt: ReturnType<typeof useYoutubeAccount>;
   );
   const setUp = (cy: boolean) => <Btn label="Set up" cy={cy} disabled={blocked} onClick={() => yt.setEditing(true)} hover="Opens the form for your Google Cloud client id and secret." />;
   const change = <Btn label="Change setup" icon={<IconSettings size={20} aria-hidden="true" />} disabled={blocked} onClick={() => yt.setEditing(true)} hover="Replace the client id and secret. Works only while signed out." />;
-  const signOutButton = <Btn label="Sign out" disabled={blocked} onClick={yt.signOut} hover="Signs out and tells Google to forget this sign-in." />;
+  const signOutButton = <Btn label="Sign out" disabled={blocked} onClick={yt.signOut} hover={yt.postShared ? SHARED_READ_SIGN_OUT : 'Signs out and tells Google to forget this sign-in.'} />;
   const signInButton = <Btn label="Sign in" cy disabled={blocked} onClick={yt.signIn} hover="Opens Google's sign-in in your browser." />;
   if (yt.waiting) {
     return row('Waiting for the browser', 'plain', 'Finish signing in in the browser window that opened.', <Btn label="Cancel" onClick={yt.cancel} hover="Stops waiting for the browser." />);

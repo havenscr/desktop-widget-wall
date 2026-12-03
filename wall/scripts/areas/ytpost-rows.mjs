@@ -45,7 +45,7 @@ export default {
       gs('a long channel name', 'long', 'Sample Community Data Workshop Hub'),
       gs('a 100 character channel name', 'long100', 'SAMPLE COMMUNITY DATA WORKSHOP'),
       gs('a slot needs sign in again', 'again', 'Sign in again'),
-      gs('setup missing', 'nosetup', 'Posting needs its own Google client'),
+      gs('setup missing', 'nosetup', 'Set up the YouTube sign in above first'),
     ],
   },
   fit: {

@@ -1067,10 +1067,12 @@
   display: inline-flex;
   color: var(--amber);
 }
-/* The time column: a fixed width so the tags of every row line up down the list. */
+/* The time column: a fixed width so the tags of every row line up down the list. It is the width of the widest pill,
+   "60+ m" (its text, 51.7 px at 18 px in the display font, plus 10 px of padding each side), so that pill has equal room
+   before and after its text. */
 .chip-col {
   flex: none;
-  width: 78px;
+  width: 71.7px;
   display: flex;
   justify-content: center;
 }
