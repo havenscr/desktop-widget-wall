@@ -65,12 +65,18 @@ export function TasksPlace() {
   // An id goes only after two successful reads in a row miss it, so one empty or partial read cannot wipe the slots.
   const { prune } = now;
   const misses = useRef(new Map<string, number>());
+  // Misses are counted once per read: this runs only when a read lands, never when a tick fades out.
   useEffect(() => {
     if (t.lastOk === null) return;
-    // A task ticked and faded out is known done: its id goes at once.
     const open = new Set(t.tasks.map((x) => x.id));
     prune(pruneAfterMisses(now.ids, open, misses.current).filter((id) => !t.hidden.has(id) && !(finished.current.has(id) && !open.has(id))));
-  }, [t.tasks, t.lastOk, t.hidden, prune]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t.tasks, t.lastOk, prune]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A task ticked and faded out is known done: its id goes at once, with no miss counted.
+  useEffect(() => {
+    if (t.hidden.size === 0) return;
+    const gone = now.ids.filter((id) => t.hidden.has(id));
+    if (gone.length > 0) prune(now.ids.filter((id) => !t.hidden.has(id)));
+  }, [t.hidden, prune]); // eslint-disable-line react-hooks/exhaustive-deps
   // The slots show the open tasks the ids name; a task ticked and faded out leaves its slot at once.
   const nowTasks = now.ids.flatMap((id) => rows.find((x) => x.id === id) ?? []);
   // The same Set while the ids hold still, so the lanes' measure effect does not rerun on every render.

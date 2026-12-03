@@ -346,6 +346,28 @@ it('an empty read keeps the Now ids; one miss keeps an id; two misses in a row d
   expect(stored()).toEqual(['a']);
 });
 
+it('a tick fading out after one missed read does not count as a second miss', async () => {
+  localStorage.setItem(NOW_KEY, JSON.stringify(['a', 'b']));
+  let list: unknown[] = TASKS.filter((x) => x.id !== 'b');
+  mocks.set('wall2_tasks_board', () => list);
+  // The done call stays in flight, so no read follows it: only the fade happens.
+  mocks.set('wall2_task_done', () => new Promise(() => undefined));
+  render(<TasksPlace />);
+  await flush();
+  const stored = () => JSON.parse(localStorage.getItem(NOW_KEY) ?? '[]');
+  // One read missed b: it stays.
+  expect(stored()).toEqual(['a', 'b']);
+  // a is ticked from its slot and fades out with no new read in between.
+  fireEvent.click(slots().getByRole('button', { name: 'Mark done: Overdue urgent thing' }));
+  await flush(TICK_UNDO_MS);
+  await flush(2500);
+  expect(stored()).toEqual(['b']);
+  // b comes back on the next read and keeps its slot.
+  list = TASKS;
+  await flush(REFRESH_MS);
+  expect(stored()).toEqual(['b']);
+});
+
 it('Now prunes stale ids first, so a missed id cannot block the slot being filled', async () => {
   localStorage.setItem(NOW_KEY, JSON.stringify(['a', 'b', 'gone']));
   render(<TasksPlace />);
