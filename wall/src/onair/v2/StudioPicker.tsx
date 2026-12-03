@@ -3,7 +3,7 @@ import { tip } from '../../ui/HoverTip';
 import { useListEdge } from '../../ui/useListEdge';
 import { overlayOwnsPointer } from '../../ribbon/DrawerScrim';
 import { SLOT_ICON } from './studioIcons';
-import { MAX_LABEL, PICKER_ORDER, SLOT_INFO, type Slot, type SlotAction } from './studioSlots';
+import { labelMaxPx, MAX_LABEL, measureLabel, PICKER_ORDER, SLOT_INFO, wrapLabel, type Slot, type SlotAction } from './studioSlots';
 
 /**
  * The picker over the studio keys, opened by a right-click on a key: one list, the StreamYard group then
@@ -27,6 +27,8 @@ export function StudioPicker({
   const edge = useListEdge([slot.a]);
   const scene = !!SLOT_INFO[slot.a].scene;
   const [label, setLabel] = useState(slot.l ?? '');
+  // A label that cannot be drawn whole on the key (one line, or two at a word break) is refused: the key keeps its last good label.
+  const tooLong = wrapLabel(label, labelMaxPx(index), measureLabel) === null;
   // Focus moves into the picker on open: the Label field for a scene key, else the current row.
   useEffect(() => {
     const el = box.current;
@@ -108,8 +110,10 @@ export function StudioPicker({
             value={label}
             onChange={(e) => {
               setLabel(e.target.value);
-              onLabel(e.target.value);
+              if (wrapLabel(e.target.value, labelMaxPx(index), measureLabel) !== null) onLabel(e.target.value);
             }}
+            aria-invalid={tooLong || undefined}
+            aria-describedby={tooLong ? 'oa2-sk-toolong' : undefined}
             {...tip('The short name on this key. Leave it empty for the default. The full scene name stays in the hover card.')}
           />
         ) : (
@@ -119,6 +123,11 @@ export function StudioPicker({
           Close
         </button>
       </div>
+      {scene && tooLong && (
+        <span id="oa2-sk-toolong" className="pk-toolong" role="alert">
+          Too long for the key
+        </span>
+      )}
       <div ref={edge.ref} className={`pk-list ${edge.className}`} onScroll={edge.onScroll}>
         {group('streamyard', 'StreamYard')}
         {group('wall', 'Wall')}
