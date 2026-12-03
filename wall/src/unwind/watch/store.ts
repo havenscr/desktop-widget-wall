@@ -127,6 +127,8 @@ export interface WatchState {
   sheetTab: 'looks' | 'lines' | 'vibe' | 'lights' | null;
   /** Where the item now on was asked to start (seconds, a resumed video only); cleared on stop. */
   startAt: number | null;
+  /** Counts up when the item already in the frame is asked to start again (Replay): the frame is rebuilt and the start is recorded anew. */
+  restart: number;
   /** What the player has reported for the item now on. */
   report: PlayerReport;
   /** True while the pointer may reach the frame: YouTube until a refused autoplay plays; Twitch for one click or `TWITCH_CLICK_MS`. */
@@ -158,12 +160,12 @@ export interface WatchState {
   /** Set one item's tags (cleaned, repeats dropped, at most 8); none left clears them. */
   setTags: (key: string, tags: readonly string[]) => void;
   setEditing: (key: string | null) => void;
-  play: (ref: WatchRef, startAt?: number | null) => void;
+  play: (ref: WatchRef, startAt?: number | null, again?: boolean) => void;
   /**
    * Play a YouTube item pinned from a library panel: the same as `play` without the Watch list check, with the pin's name as label
    * (source 'watch', the Watch tab shown). Twitch, own and invalid refs do nothing; true when it started.
    */
-  playPinned: (ref: WatchRef, label: string, startAt?: number | null) => boolean;
+  playPinned: (ref: WatchRef, label: string, startAt?: number | null, again?: boolean) => boolean;
   /**
    * Play a video picked in the YouTube library: needs only a valid video id (it is never saved, never changes the tab).
    * The same video already in the frame is not reloaded: it starts again from 0. False for an id that does not pass.
@@ -200,6 +202,7 @@ export const useWatchStore = create<WatchState>((set, get) => ({
   muted: false,
   volume: loadVolume(),
   startAt: null,
+  restart: 0,
   report: NO_REPORT,
   needsClick: false,
   clickHint: false,
@@ -295,22 +298,22 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     set({ saved: items });
   },
   setEditing: (editing) => set({ editing }),
-  play: (ref, startAt = null) => {
+  play: (ref, startAt = null, again = false) => {
     // A playlist made on the wall is never in the frame itself: its videos are played one at a time (`ownPlay`).
     if (ref.kind === 'own') return;
     const item = get().saved.find((i) => refKey(i) === refKey(ref));
     if (!item) return;
     beforeVideo();
     const recorded = recordPlay(refKey(item)) ?? item;
-    set({ playing: recorded, startAt: ref.kind === 'video' ? startAt : null, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
+    set({ playing: recorded, restart: restartOf(get(), item, again), startAt: ref.kind === 'video' ? startAt : null, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
   },
-  playPinned: (ref, label, startAt = null) => {
+  playPinned: (ref, label, startAt = null, again = false) => {
     if (ref.kind !== 'video' && ref.kind !== 'live' && ref.kind !== 'playlist') return false;
     if (!validId(ref.kind, ref.id)) return false;
     const item: SavedItem = { kind: ref.kind, id: ref.id, label: cleanText(label, MAX_LABEL) || defaultLabel(ref) };
     beforeVideo();
     recordPlay(refKey(item));
-    set({ playing: item, startAt: ref.kind === 'video' ? startAt : null, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
+    set({ playing: item, restart: restartOf(get(), item, again), startAt: ref.kind === 'video' ? startAt : null, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
     return true;
   },
   playMusic: (id, label) => playQueued(id, label, 'music'),
@@ -366,6 +369,11 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     if (peek !== get().peek) set({ peek });
   },
 }));
+
+/** The restart count for a play: one more when `again` asks for the item already in the frame, else unchanged. */
+function restartOf(st: Pick<WatchState, 'playing' | 'restart'>, item: WatchRef, again: boolean): number {
+  return again && st.playing && refKey(st.playing) === refKey(item) ? st.restart + 1 : st.restart;
+}
 
 /** Put one YouTube video in the frame for a queue (the library's or a wall-made playlist): never saved, never changes the tab. */
 function playQueued(id: string, label: string, source: 'music' | 'own'): boolean {
@@ -480,7 +488,7 @@ export const relinkListeners: Array<(from: string, to: string) => void> = [];
 export function resetWatch(): void {
   cancelTuneWrite();
   waitingTitles.clear();
-  useWatchStore.setState({ tab: 'listen', saved: loadSaved(), looks: loadLooks(), tune: loadTune(), volume: loadVolume(), playing: null, startAt: null, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, sheet: false, sheetTab: null, stopped: null, editing: null, peek: false });
+  useWatchStore.setState({ tab: 'listen', saved: loadSaved(), looks: loadLooks(), tune: loadTune(), volume: loadVolume(), playing: null, startAt: null, restart: 0, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, sheet: false, sheetTab: null, stopped: null, editing: null, peek: false });
 }
 
 // The controls' rest belongs to one tab. Any tab change (setTab, or a play that jumps to Watch) clears it before React

@@ -7,7 +7,7 @@ import { YtThumb } from '../ytmusic/YtParts';
 import { useRemeasure } from '../../ui/useRemeasure';
 import { dropHistory, pruneHistory, useHistory, HISTORY_DAYS, type HistoryEntry } from './history';
 import { libraryHandlers } from './libraryOpen';
-import { refKey } from './links';
+import { defaultLabel, refKey } from './links';
 import { clock } from './ownShared';
 import { closeHistory } from './searchStore';
 import { useWatchStore } from './store';
@@ -49,13 +49,42 @@ export function historyRight(e: HistoryEntry): { text: string; live: boolean } {
   return { text: '', live: false };
 }
 
-/** Start an entry again through the existing play paths (each one runs the one-source rule first): from where it stopped, or from the top. */
+/** Where a row starts when pressed: the seconds it would resume at, or null for the top (watched, barely started, live, playlist). */
+export function resumeAt(e: HistoryEntry): number | null {
+  return e.kind === 'video' && !e.done && e.at && e.at > RESUME_MIN_S ? e.at : null;
+}
+
+/** What the tip of a row says it will do. */
+function rowTip(e: HistoryEntry): string {
+  if (resumeAt(e) !== null) return 'Plays from where it stopped';
+  if (e.kind === 'live') return 'Plays the live stream';
+  if (e.kind === 'playlist') return 'Plays the playlist';
+  return 'Plays from the start';
+}
+
+/**
+ * Start an entry again through the existing play paths (each one runs the one-source rule first): from where it stopped, or from the top.
+ * The item already in the frame is started over too (the restart count rebuilds the frame and records the start).
+ */
 export function playHistory(e: HistoryEntry, fromStart: boolean): void {
   const st = useWatchStore.getState();
   const ref = { kind: e.kind, id: e.id };
-  const startAt = !fromStart && e.kind === 'video' && !e.done && e.at && e.at > RESUME_MIN_S ? e.at : null;
-  if (st.saved.some((i) => refKey(i) === refKey(ref))) st.play(ref, startAt);
-  else st.playPinned(ref, e.label, startAt);
+  const startAt = fromStart ? null : resumeAt(e);
+  if (st.saved.some((i) => refKey(i) === refKey(ref))) st.play(ref, startAt, true);
+  else st.playPinned(ref, e.label, startAt, true);
+}
+
+/** Save a played item to the watch list under the title the history knows, not the kind's default name. */
+function saveHistory(e: HistoryEntry): string | null {
+  const st = useWatchStore.getState();
+  const ref = { kind: e.kind, id: e.id };
+  const refused = st.addRef(ref, false);
+  if (refused) return refused;
+  const key = refKey(ref);
+  if (e.kind === 'playlist') {
+    if (e.label !== defaultLabel(ref)) st.rename(key, e.label);
+  } else st.fillLabel(key, e.label);
+  return null;
 }
 
 /** Title sizes tried in turn; a title that needs more than two lines at 16 px takes a third rather than being cut. */
@@ -89,22 +118,36 @@ function RowTitle({ text }: { text: string }) {
  * where the video stopped; Replay (from the top) and Save (to the watch list) show on hover and focus; the right-click menu
  * (or the menu key) removes a row. Titles wrap in full; nothing is cut.
  */
-export function HistoryPanel() {
+export function HistoryPanel({ onClose = closeHistory }: { onClose?: () => void }) {
   const items = useHistory((s) => s.items);
   const saved = useWatchStore((s) => s.saved);
   const inCall = useSignalStore((s) => s.call !== null);
   const [error, setError] = useState<string | null>(null);
+  // The row that is the list's one tab stop (arrow keys move it).
+  const [stop, setStop] = useState(0);
+  const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => pruneHistory(), []);
 
+  const rowButtons = () => [...(listRef.current?.querySelectorAll<HTMLElement>('button.wh-play') ?? [])];
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.w-pop, .u-lib-menu')) {
       e.preventDefault();
       e.stopPropagation();
-      closeHistory();
+      onClose();
     }
   };
+  // Arrow keys on a row: Down and Up walk the rows; Up from the first goes back to the search box.
+  const arrow = (ev: KeyboardEvent, i: number) => {
+    if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return false;
+    const rows = rowButtons();
+    const to = i + (ev.key === 'ArrowDown' ? 1 : -1);
+    ev.preventDefault();
+    if (to < 0) document.querySelector<HTMLElement>('.w-paste')?.focus();
+    else if (to < rows.length) rows[to]!.focus();
+    return true;
+  };
 
-  const cell = (e: HistoryEntry) => {
+  const cell = (e: HistoryEntry, i: number) => {
     const ref = { kind: e.kind, id: e.id };
     const isSaved = saved.some((i) => refKey(i) === refKey(ref));
     const right = historyRight(e);
@@ -114,6 +157,7 @@ export function HistoryPanel() {
       name: e.label,
       actions: () => [{ id: 'remove', label: 'Remove from history', icon: <IconTrash size={20} aria-hidden="true" />, run: () => dropHistory(ref) }],
     });
+    const rowTipProps = tip(inCall ? PLAYS_LATER : rowTip(e));
     return (
       <li key={refKey(ref)} className="wh-item">
         <button
@@ -121,10 +165,15 @@ export function HistoryPanel() {
           className="wh-play"
           aria-disabled={inCall || undefined}
           aria-label={`${e.label}. ${historyMeta(e)}${right.text ? `. ${right.text}` : ''}. Press Enter to play.`}
-          {...tip(inCall ? PLAYS_LATER : 'Plays from where it stopped')}
+          tabIndex={i === Math.min(stop, items.length - 1) ? 0 : -1}
+          {...rowTipProps}
           onClick={() => (inCall ? undefined : playHistory(e, false))}
+          onFocus={(ev) => {
+            setStop(i);
+            rowTipProps.onFocus(ev);
+          }}
           onContextMenu={menu.onContextMenu}
-          onKeyDown={(ev) => void menu.onMenuKey(ev)}
+          onKeyDown={(ev) => (arrow(ev, i) ? undefined : void menu.onMenuKey(ev))}
         >
           <span className="wh-pic">
             <YtThumb src={rowThumb({ id: e.id, thumb: e.thumb ?? null })} className="wh-thumb" />
@@ -154,7 +203,7 @@ export function HistoryPanel() {
               className="wh-act wh-save"
               aria-label={`Save ${e.label} to the watch list`}
               {...tip('Save to the watch list')}
-              onClick={() => setError(useWatchStore.getState().addRef(ref, false))}
+              onClick={() => setError(saveHistory(e))}
             >
               <IconPlus size={20} aria-hidden="true" />
             </button>
@@ -172,7 +221,7 @@ export function HistoryPanel() {
         <span className="wh-n" aria-live="polite">
           {items.length ? `${items.length} in ${HISTORY_DAYS} days` : 'none yet'}
         </span>
-        <button type="button" className="ws-back" {...tip('Back to the watch list. The video keeps playing.')} onClick={closeHistory}>
+        <button type="button" className="ws-back" {...tip('Back to the watch list. The video keeps playing.')} onClick={onClose}>
           ← Watch list
         </button>
       </div>
@@ -183,7 +232,7 @@ export function HistoryPanel() {
         </div>
       ) : (
         <div className="ws-scroll wh-scroll" tabIndex={-1}>
-          <ul className="wh-list">{items.map(cell)}</ul>
+          <ul className="wh-list" ref={listRef}>{items.map(cell)}</ul>
         </div>
       )}
       {error ? (

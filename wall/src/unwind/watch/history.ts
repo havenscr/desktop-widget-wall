@@ -36,6 +36,8 @@ export const HISTORY_DAYS = 30;
 export const HISTORY_MS = HISTORY_DAYS * 86_400_000;
 /** Within this many seconds of the end counts as watched. */
 export const DONE_GUARD_S = 10;
+/** A history title keeps more than a list label does (a video title is often longer than 60 characters). */
+export const HISTORY_LABEL = 100;
 const MAX_AT = 86_400;
 const MAX_COUNT = 5000;
 
@@ -60,7 +62,7 @@ function readEntry(v: unknown): HistoryEntry | null {
   if (!validId(kind, o.id)) return null;
   const playedAt = o.playedAt;
   if (typeof playedAt !== 'number' || !Number.isFinite(playedAt) || playedAt <= 0) return null;
-  const label = cleanText(o.label, MAX_LABEL);
+  const label = cleanText(o.label, HISTORY_LABEL);
   if (!label) return null;
   const out: HistoryEntry = { kind, id: o.id as string, label, playedAt };
   const channel = cleanText(o.channel, MAX_LABEL);
@@ -145,7 +147,10 @@ export function recordStart(start: HistoryStart, now: number = Date.now()): void
   if (ref.kind !== 'video' && ref.kind !== 'live' && ref.kind !== 'playlist') return;
   if (!validId(ref.kind, ref.id)) return;
   const prev = useHistory.getState().items.find((e) => e.kind === ref.kind && e.id === ref.id);
-  const entry: HistoryEntry = { kind: ref.kind, id: ref.id, label: cleanText(start.label, MAX_LABEL) || prev?.label || ref.id, playedAt: now };
+  // The player path cuts a label to the list's 60 characters: a start that is only the cut head of the known title keeps the whole one.
+  const given = cleanText(start.label, HISTORY_LABEL);
+  const label = prev && given && prev.label.length > given.length && prev.label.startsWith(given) && given.length <= MAX_LABEL ? prev.label : given || prev?.label || ref.id;
+  const entry: HistoryEntry = { kind: ref.kind, id: ref.id, label, playedAt: now };
   const channel = cleanText(start.channel, MAX_LABEL) || prev?.channel;
   if (channel) entry.channel = channel;
   const thumb = start.thumb && /^https:\/\//.test(start.thumb) ? start.thumb : prev?.thumb;
@@ -178,7 +183,7 @@ export function noteHistory(ref: WatchRef, note: HistoryNote): void {
   const channel = cleanText(note.channel, MAX_LABEL);
   if (channel) next.channel = channel;
   // An item that started with its kind's default name takes the player's title for it.
-  const title = cleanText(note.title, MAX_LABEL);
+  const title = cleanText(note.title, HISTORY_LABEL);
   if (title && cur.kind !== 'playlist' && cur.label === defaultLabel(ref)) next.label = title;
   if (cur.kind === 'playlist' && note.count && note.count > 0) {
     const count = wholeSeconds(note.count, MAX_COUNT);
@@ -192,7 +197,8 @@ export function noteHistory(ref: WatchRef, note: HistoryNote): void {
     const duration = wholeSeconds(note.duration, MAX_AT);
     if (duration) next.duration = duration;
     const time = note.time ?? null;
-    if (note.ended || (duration && time !== null && duration - time < DONE_GUARD_S)) {
+    // A short video needs its first half played to count: the guard is 10 s, or half the length when that is less.
+    if (note.ended || (duration && time !== null && time > 0 && duration - time < Math.min(DONE_GUARD_S, duration / 2))) {
       next.done = true;
       delete next.at;
     } else if (time !== null && Number.isFinite(time)) {

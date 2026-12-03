@@ -98,6 +98,50 @@ describe('history store', () => {
   });
 });
 
+describe('readEntry values', () => {
+  const base = { ...V(1), label: 'Good', playedAt: NOW };
+  const one = (extra: Record<string, unknown>) => readHistory(JSON.stringify([{ ...base, ...extra }]), NOW)[0]!;
+
+  it('drops a bad picture address or position and keeps the entry', () => {
+    for (const thumb of ['http://x.test/a.jpg', 'javascript:alert(1)', 'https://a b', 5, 'https://' + 'a'.repeat(400)]) expect(one({ thumb }).thumb).toBeUndefined();
+    expect(one({ thumb: 'https://i.ytimg.com/vi/x/mq.jpg' }).thumb).toBe('https://i.ytimg.com/vi/x/mq.jpg');
+    for (const at of [-5, 0, NaN, '30', 90_000, null]) expect(one({ at }).at).toBeUndefined();
+    expect(one({ at: 30.9 }).at).toBe(30);
+    expect(one({ at: 30, duration: -1 }).duration).toBeUndefined();
+  });
+});
+
+describe('titles and the done mark', () => {
+  it('keeps a 90 character title whole through recordStart and noteHistory', () => {
+    const title = 'T'.repeat(45) + ' ' + 'u'.repeat(44);
+    expect(title).toHaveLength(90);
+    recordStart({ ref: V(1), label: title, channel: 'c'.repeat(90) }, NOW);
+    expect(items()[0]!.label).toBe(title);
+    expect(items()[0]!.channel).toHaveLength(60);
+    expect(readHistory(JSON.stringify(stored()), NOW)[0]!.label).toBe(title);
+    recordStart({ ref: V(2), label: defaultLabel(V(2)) }, NOW);
+    noteHistory(V(2), { title });
+    expect(items()[0]!.label).toBe(title);
+  });
+
+  it('keeps the whole title when the player path restarts it with the 60 character cut', () => {
+    const title = 'T'.repeat(45) + ' ' + 'u'.repeat(44);
+    recordStart({ ref: V(1), label: title }, NOW);
+    recordStart({ ref: V(1), label: title.slice(0, 60) }, NOW + 1000);
+    expect(items()[0]!.label).toBe(title);
+  });
+
+  it('does not mark a short video done at time 0, and uses half the length under 20 s', () => {
+    recordStart({ ref: V(1), label: 'Short' }, NOW);
+    noteHistory(V(1), { time: 0, duration: 8 });
+    expect(items()[0]!.done).toBeUndefined();
+    noteHistory(V(1), { time: 3, duration: 8 });
+    expect(items()[0]!.done).toBeUndefined();
+    noteHistory(V(1), { time: 5, duration: 8 });
+    expect(items()[0]!.done).toBe(true);
+  });
+});
+
 describe('fed by the player', () => {
   const play = (n: number, startAt: number | null = null) => useWatchStore.getState().playPinned(V(n), `Clip ${n}`, startAt);
 
@@ -127,6 +171,25 @@ describe('fed by the player', () => {
     play(2);
     useWatchStore.getState().setReport({ error: 150 });
     expect(items().map((e) => e.id)).toEqual([V(1).id]);
+  });
+
+  it('starting the item already in the frame again (restart) records a new start and bumps the frame count', () => {
+    const st = useWatchStore.getState();
+    play(1);
+    st.setReport({ started: true, time: 40, duration: 600 });
+    const before = items()[0]!.playedAt;
+    const n = useWatchStore.getState().restart;
+    vi.advanceTimersByTime(5000);
+    useWatchStore.getState().playPinned(V(1), 'Clip 1', null);
+    expect(useWatchStore.getState().restart).toBe(n);
+    useWatchStore.getState().playPinned(V(1), 'Clip 1', 90, true);
+    expect(useWatchStore.getState().restart).toBe(n + 1);
+    expect(useWatchStore.getState().startAt).toBe(90);
+    expect(items()[0]!.playedAt).toBeGreaterThan(before);
+    expect(items()[0]!.at).toBe(90);
+    // A different item never counts as a restart.
+    useWatchStore.getState().playPinned(V(2), 'Clip 2', null, true);
+    expect(useWatchStore.getState().restart).toBe(n + 1);
   });
 
   it('records a resume at its start position and keeps a live stream positionless', () => {

@@ -50,7 +50,7 @@ const sameItem = (a: { kind: string; id: string } | null | undefined, b: { kind:
 useWatchStore.subscribe((s, prev) => {
   const p = s.playing;
   if (!p || p.kind === 'own') return;
-  const fresh = !sameItem(prev.playing, p);
+  const fresh = !sameItem(prev.playing, p) || s.restart !== prev.restart;
   if (fresh) {
     // A new item begins: its write clock starts now, so the first position is written a full interval in.
     lastAtWrite = Date.now();

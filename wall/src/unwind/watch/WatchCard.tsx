@@ -466,8 +466,14 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
   };
 
   const words = text.trim() !== '' && !isLinkText(text);
+  // Closing the history panel from inside it (Escape on a row, the Watch list button) puts the focus back in the box, which opens nothing.
+  const closeHistoryToField = () => {
+    quietFocus(fieldRef.current);
+    closeHistory();
+  };
   const field = (
-    <form className="w-field" onSubmit={submit}>
+    // Keyed so the box keeps its identity (and its focus) when the card swaps between the list, the history panel and the results.
+    <form key="field" className="w-field" onSubmit={submit}>
       <span className="w-fieldbox">
       <IconSearch size={20} stroke={1.8} aria-hidden="true" className="w-fieldicon" />
       <input
@@ -490,6 +496,13 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
           closeHistory();
         }}
         onKeyDown={(e) => {
+          // Down opens the history from the empty box, and from an open panel goes into its first row.
+          if (e.key === 'ArrowDown' && text === '' && !searching) {
+            e.preventDefault();
+            if (recent) document.querySelector<HTMLElement>('.wh button.wh-play')?.focus();
+            else openHistory();
+            return;
+          }
           if (e.key === 'Escape' && (searching || recent)) {
             e.preventDefault();
             e.stopPropagation();
@@ -557,7 +570,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
         <div className="u-card-head">
           <span className="u-k">Watch list</span>
         </div>
-        <HistoryPanel />
+        <HistoryPanel onClose={closeHistoryToField} />
         {field}
         {errLine}
       </>
