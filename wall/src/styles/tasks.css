@@ -148,6 +148,10 @@
   list-style: none;
   overflow-y: auto;
   scrollbar-width: thin;
+  scroll-snap-type: y mandatory;
+}
+.tb-list > .tb-row {
+  scroll-snap-align: start;
 }
 .tb-list::-webkit-scrollbar {
   width: 6px;

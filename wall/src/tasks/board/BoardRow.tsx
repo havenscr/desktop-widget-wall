@@ -69,7 +69,11 @@ export function BoardRow({
   const rowRef = useRef<HTMLLIElement>(null);
   // An opened row is taller; bring all of it into its lane's view (a row already in view does not move).
   useEffect(() => {
-    if (open) rowRef.current?.scrollIntoView?.({ block: 'nearest' });
+    const row = rowRef.current;
+    const list = row?.parentElement;
+    if (!open || !row || !list) return;
+    // Not wholly in view: start the window on this row, so the lane shows whole rows.
+    if (row.offsetTop < list.scrollTop - 1 || row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight + 1) list.scrollTop = row.offsetTop;
   }, [open]);
   const detail = useId();
   const title = task.title.trim() === '' ? 'Untitled task' : task.title;

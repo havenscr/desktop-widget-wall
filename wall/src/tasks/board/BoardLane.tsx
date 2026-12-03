@@ -35,21 +35,36 @@ export function BoardLane({
   const listRef = useRef<HTMLUListElement>(null);
   const [hiddenRows, setHiddenRows] = useState(0);
 
+  // The list window is always whole rows: its height is cut to the bottom of the last row that fully fits
+  // below the top row, and the rows past it are the "plus N more" count.
+  const [winH, setWinH] = useState<number | null>(null);
   const measure = useCallback(() => {
     const body = bodyRef.current;
     const list = listRef.current;
     if (!body || !list) return;
     const room = body.clientHeight;
-    const view = list.scrollHeight > room + 1 ? room - MORE_ROW_PX : room;
-    if (list.scrollHeight <= room + 1) {
+    const rows = Array.from(list.children) as HTMLElement[];
+    // The top of the window is a row top (scroll snaps there); take the first row whose top is at or below the scroll.
+    const top = rows.find((li) => li.offsetTop >= list.scrollTop - 1)?.offsetTop ?? list.scrollTop;
+    const remaining = list.scrollHeight - top;
+    if (remaining <= room + 1) {
       setHiddenRows((n) => (n === 0 ? n : 0));
+      setWinH((h) => (h === remaining ? h : remaining));
       return;
     }
+    const view = room - MORE_ROW_PX;
+    let end = top;
     let n = 0;
-    for (const li of Array.from(list.children) as HTMLElement[]) {
-      if (li.offsetTop + li.offsetHeight > list.scrollTop + view + 1) n++;
+    for (const li of rows) {
+      if (li.offsetTop < top - 1) continue;
+      const bottom = li.offsetTop + li.offsetHeight;
+      if (n === 0 && bottom - top <= view + 1) end = bottom;
+      else n++;
     }
+    // One row taller than the whole window cannot be whole; it shows from its top.
+    const h = end === top ? view : end - top;
     setHiddenRows((prev) => (prev === n ? prev : n));
+    setWinH((prev) => (prev === h ? prev : h));
   }, []);
   useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds]);
   // With no list left there is nothing to measure, and the last count must not outlive it.
@@ -70,7 +85,7 @@ export function BoardLane({
         {lane.tasks.length === 0 ? (
           <p className="tb-empty">Nothing here</p>
         ) : (
-          <ul className="tb-list" ref={listRef} onScroll={measure}>
+          <ul className="tb-list" ref={listRef} onScroll={measure} style={winH === null ? undefined : { flex: 'none', height: winH }}>
             {lane.tasks.map((task) => (
               <BoardRow
                 key={task.id}
@@ -92,7 +107,11 @@ export function BoardLane({
             className="tb-more-row"
             onClick={() => {
               const list = listRef.current;
-              if (list) list.scrollBy({ top: Math.max(MORE_ROW_PX, list.clientHeight - MORE_ROW_PX), behavior: 'smooth' });
+              if (!list) return;
+              // Page to the first row that is not wholly in view, so the window starts on a row top.
+              const edge = list.scrollTop + list.clientHeight;
+              const next = (Array.from(list.children) as HTMLElement[]).find((li) => li.offsetTop + li.offsetHeight > edge + 1);
+              if (next) list.scrollTop = next.offsetTop;
             }}
           >
             plus {hiddenRows} more

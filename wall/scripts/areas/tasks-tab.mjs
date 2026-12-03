@@ -90,6 +90,16 @@ function measureTasks() {
         if (b.top >= sb.top - 0.5 && b.bottom <= sb.bottom + 0.5 && b.right > lb.right + 0.5) { fails.push('tasks: a row in lane ' + (i + 1) + ' sticks out of its lane'); break; }
       }
     }
+    // Whole rows only: each row is wholly inside the list's box or wholly outside it, never cut by an edge.
+    if (list) {
+      const sb = list.getBoundingClientRect();
+      for (const li of list.children) {
+        const b = li.getBoundingClientRect();
+        const inside = b.top >= sb.top - 0.5 && b.bottom <= sb.bottom + 0.5;
+        const outside = b.bottom <= sb.top + 0.5 || b.top >= sb.bottom - 0.5;
+        if (!inside && !outside) { fails.push('tasks: a row in lane ' + (i + 1) + ' is cut by the lane edge ("' + li.textContent.trim().slice(0, 24) + '")'); break; }
+      }
+    }
     // Overflow: "plus N more" exactly when rows do not fit, and N is the count of rows not wholly in view.
     const moreEl = lane.querySelector('.tb-more-row');
     const more = moreEl && moreEl.getBoundingClientRect().height > 0 ? moreEl : null;
@@ -97,7 +107,7 @@ function measureTasks() {
       const sb = list.getBoundingClientRect();
       const out = [...list.children].filter((li) => { const b = li.getBoundingClientRect(); return b.bottom > sb.bottom + 1 || b.top < sb.top - 1; }).length;
       const below = [...list.children].filter((li) => li.getBoundingClientRect().bottom > sb.bottom + 1).length;
-      const overflows = list.scrollHeight > list.clientHeight + 1;
+      const overflows = below > 0;
       if (overflows && !more) fails.push('tasks: lane ' + (i + 1) + ' has rows that do not fit and no "plus N more" row');
       if (!overflows && more) fails.push('tasks: lane ' + (i + 1) + ' shows "plus N more" with every row in view');
       if (more && overflows) {
@@ -178,6 +188,8 @@ export default {
       variant('All, every mark', '', { click: ALL }),
       variant('All, the every-mark row open', '', { click: ALL + ' >> .tb-row[data-task=bx2] .tb-main' }),
       variant('All, the long every-mark row open', '', { click: ALL + ' >> .tb-row[data-task=bx1] .tb-main' }),
+      variant('All, after plus N more', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-more-row >> .tb-lane[data-lane=q4] .tb-more-row' }),
+      variant('All, after plus N more twice, lane overflows', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-more-row >> .tb-lane[data-lane=q3] .tb-more-row' }),
       variant('All, a row open', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
@@ -270,6 +282,11 @@ export default {
         css: '.tb-detail { display: none !important; }',
         expect: /^ *FAIL tasks: the open row detail is missing/m,
         appliesTo: (v) => v.name === 'Tasks, All, the every-mark row open',
+      },
+      'tasktab-half-row': {
+        css: '.tb-list { height: auto !important; flex: 1 !important; max-height: 390px !important; }',
+        expect: /^ *FAIL tasks: a row in lane .* is cut by the lane edge/m,
+        appliesTo: (v) => v.name === 'Tasks, All, typical',
       },
       'tasktab-open-action': {
         css: '.tb-open { display: none !important; }',
