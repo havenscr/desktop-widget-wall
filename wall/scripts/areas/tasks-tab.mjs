@@ -177,16 +177,17 @@ function measureTasks() {
   }
   if (picked && /movefail=wait/.test(location.search)) {
     const li = root.querySelector('.tb-row.open');
-    const mv = li && li.querySelector('.tb-moving');
-    if (!li || !mv || mv.getBoundingClientRect().height === 0) fails.push('tasks: a row mid-move does not say Moving');
+    const mv = li && li.querySelector('.tb-move-btn');
+    if (!li || !mv || mv.textContent.trim() !== 'Moving' || mv.getBoundingClientRect().height === 0) fails.push('tasks: a row mid-move does not say Moving');
     else {
       const want = (/data-lane=(q\d)\]\s*$/.exec(clickQ) || [])[1];
       if (want && li.closest('.tb-lane').getAttribute('data-lane') !== want) fails.push('tasks: the row mid-move is in ' + li.closest('.tb-lane').getAttribute('data-lane') + ', expected ' + want);
       const rb = li.getBoundingClientRect();
       const b = mv.getBoundingClientRect();
       if (b.right > rb.right + 0.5 || mv.scrollWidth > mv.clientWidth + 1) fails.push('tasks: Moving sticks out of its row');
-      const bt = li.querySelector('.tb-move-btn');
-      if (bt && bt.getAttribute('aria-disabled') !== 'true') fails.push('tasks: the Move button is live while the row is moving');
+      if (mv.getAttribute('aria-disabled') !== 'true') fails.push('tasks: the Move button is live while the row is moving');
+      const openBtn = li.querySelector('.tb-open:not(.tb-move-btn)');
+      if (openBtn && getComputedStyle(mv).color !== getComputedStyle(openBtn).color) fails.push('tasks: the Moving label is faded');
     }
   }
   if (picked && /movefail=[12]/.test(location.search)) {
@@ -204,7 +205,7 @@ function measureTasks() {
   if (picked && !/movefail=/.test(location.search)) {
     const li = root.querySelector('.tb-row.open');
     if (!li || li.closest('.tb-lane').getAttribute('data-lane') !== 'q3') fails.push('tasks: after a good move the open row is not in the new lane');
-    else if (li.querySelector('.tb-moving')) fails.push('tasks: a good move still says Moving');
+    else if (li.querySelector('.tb-move-btn')?.textContent.trim() === 'Moving') fails.push('tasks: a good move still says Moving');
   }
   // Rows that open: at most one, showing every tag by name and the Open in AE Tasks button.
   const open = [...root.querySelectorAll('.tb-main[aria-expanded="true"]')];
@@ -715,8 +716,13 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Move menu open, a row in Urgent + Important',
       },
       'tasktab-move-no-moving': {
-        css: '.tb-moving { display: none !important; }',
+        css: '.tb-move-btn { display: none !important; }',
         expect: /^ *FAIL tasks: a row mid-move does not say Moving/m,
+        appliesTo: (v) => v.name === 'Tasks, Move, a row mid-move',
+      },
+      'tasktab-moving-faded': {
+        css: ".tb-move-btn[aria-disabled='true'] { color: var(--dim) !important; }",
+        expect: /^ *FAIL tasks: the Moving label is faded/m,
         appliesTo: (v) => v.name === 'Tasks, Move, a row mid-move',
       },
       'tasktab-move-reason-cut': {

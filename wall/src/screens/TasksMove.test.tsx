@@ -69,8 +69,8 @@ it('Move sits beside Open in AE Tasks and Now, and opens a menu of four radio it
   expect(items().map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false']);
   expect(items()[0]!.getAttribute('aria-disabled')).toBe('true');
   expect(moveBtn().getAttribute('aria-expanded')).toBe('true');
-  // Focus starts on the checked item.
-  expect(document.activeElement).toBe(items()[0]);
+  // Focus starts on the first item that can be picked, not the current lane.
+  expect(document.activeElement).toBe(items()[1]);
 });
 
 it('arrow keys, Home and End walk the items; Escape closes only the menu and returns focus to Move', async () => {
@@ -80,7 +80,7 @@ it('arrow keys, Home and End walk the items; Escape closes only the menu and ret
   await openMenu();
   const menu = screen.getByRole('menu');
   fireEvent.keyDown(menu, { key: 'ArrowDown' });
-  expect(document.activeElement).toBe(items()[1]);
+  expect(document.activeElement).toBe(items()[2]);
   fireEvent.keyDown(menu, { key: 'End' });
   expect(document.activeElement).toBe(items()[3]);
   fireEvent.keyDown(menu, { key: 'ArrowDown' });
@@ -123,12 +123,12 @@ it('a pick moves the row at once, the row stays open in the new lane and says Mo
   expect(rowIn('q1', 'a')).toBeNull();
   const row = rowIn('q2', 'a')!;
   expect(row.hasAttribute('data-open')).toBe(true);
-  expect(within(row).getByText('Moving')).toBeTruthy();
-  expect(within(row).getByRole('button', { name: 'Move' }).getAttribute('aria-disabled')).toBe('true');
+  const busy = within(row).getByRole('button', { name: 'Moving' });
+  expect(busy.getAttribute('aria-disabled')).toBe('true');
   release();
   await flush();
   expect(reads).toBeGreaterThan(before);
-  expect(within(rowIn('q2', 'a')!).queryByText('Moving')).toBeNull();
+  expect(within(rowIn('q2', 'a')!).queryByRole('button', { name: 'Moving' })).toBeNull();
   expect(rowIn('q2', 'a')!.hasAttribute('data-open')).toBe(true);
   expect((document.querySelector('[data-moved]') as HTMLElement).textContent).toMatch(/^Moved to Urgent\.?$/);
 });
@@ -165,8 +165,8 @@ it('a second pick of the same task while one runs is ignored', async () => {
   await openRow('Alpha task');
   await openMenu();
   await pick('Urgent');
-  // The Move button does nothing while moving, so no menu opens for a second pick.
-  fireEvent.click(moveBtn());
+  // The Move button reads Moving and does nothing meanwhile, so no menu opens for a second pick.
+  fireEvent.click(screen.getByRole('button', { name: 'Moving' }));
   await flush();
   expect(screen.queryByRole('menu')).toBeNull();
   expect(writes).toHaveLength(1);
@@ -195,4 +195,63 @@ it('placeMenu opens below the button, above it when the foot would pass the floo
   const p = placeMenu({ left: 100, top: 100, bottom: 140 }, 190, 250);
   expect(p.top + 190).toBeLessThanOrEqual(250);
   expect(p.top).toBeGreaterThanOrEqual(8);
+});
+
+it('a move that times out rolls the row back with the reason; if the write had landed, the next read moves it and the reason goes', async () => {
+  moveImpl = () => Promise.reject(new Error('The task app took too long'));
+  render(<TasksPlace />);
+  await flush();
+  await openRow('Alpha task');
+  await openMenu();
+  await pick('Urgent');
+  await flush();
+  expect(within(rowIn('q1', 'a')!).getByRole('alert').textContent).toBe('Could not move: The task app took too long');
+  // The write landed after all: the service now has it in Urgent.
+  board = board.map((t) => (t.id === 'a' ? { ...t, quadrant: 'q2' } : t));
+  await flush(2 * 60_000);
+  expect(rowIn('q1', 'a')).toBeNull();
+  expect(within(rowIn('q2', 'a')!).queryByRole('alert')).toBeNull();
+});
+
+it('one partial read that misses a Now pick, then a move of another task, does not drop the pick', async () => {
+  localStorage.setItem('wall2.tasks.now', JSON.stringify(['gone']));
+  moveImpl = () => new Promise<void>(() => {});
+  render(<TasksPlace />);
+  await flush();
+  expect(JSON.parse(localStorage.getItem('wall2.tasks.now') ?? '[]')).toEqual(['gone']);
+  await openRow('Alpha task');
+  await openMenu();
+  await pick('Urgent');
+  await flush();
+  // The optimistic move changed the list, but no second read landed, so no second miss counts.
+  expect(JSON.parse(localStorage.getItem('wall2.tasks.now') ?? '[]')).toEqual(['gone']);
+});
+
+it('after a pick by keyboard, focus is on Move even when the row stays mounted (an unrated task moved to Neither)', async () => {
+  render(<TasksPlace />);
+  await flush();
+  await openRow('Unrated task');
+  await openMenu();
+  const menu = screen.getByRole('menu');
+  fireEvent.keyDown(menu, { key: 'End' });
+  const neither = document.activeElement as HTMLElement;
+  expect(neither.textContent?.trim()).toBe('Neither');
+  fireEvent.click(neither);
+  await flush();
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Move' }));
+});
+
+it('the menu closes when the lane list scrolls or the wheel turns', async () => {
+  render(<TasksPlace />);
+  await flush();
+  await openRow('Alpha task');
+  await openMenu();
+  expect(screen.getByRole('menu')).toBeTruthy();
+  fireEvent.scroll(document.querySelector('.tb-lane [data-task]')!.parentElement as HTMLElement);
+  expect(screen.queryByRole('menu')).toBeNull();
+  await openMenu();
+  expect(screen.getByRole('menu')).toBeTruthy();
+  fireEvent.wheel(document.querySelector('.tb-lane [data-task]')!.parentElement as HTMLElement);
+  expect(screen.queryByRole('menu')).toBeNull();
 });

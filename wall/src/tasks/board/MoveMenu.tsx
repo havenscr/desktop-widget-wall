@@ -43,10 +43,25 @@ export function MoveMenu({ anchor, current, onPick, onClose }: { anchor: HTMLEle
     setAt(placeMenu({ left: (a.left - ox) / scale, top: (a.top - oy) / scale, bottom: (a.bottom - oy) / scale }, height, floorPx));
   }, [anchor, stage]);
 
-  // Focus the checked item, else the first.
+  // Focus the first item that can be picked (the current lane cannot be).
   useEffect(() => {
     const items = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []);
-    (items.find((b) => b.getAttribute('aria-checked') === 'true') ?? items[0])?.focus();
+    (items.find((b) => b.getAttribute('aria-disabled') !== 'true') ?? items[0])?.focus();
+  }, []);
+
+  // The menu is placed once, so a scroll or page of the lane list (or the wheel over it) closes it rather than leave it adrift from its button.
+  useEffect(() => {
+    const drift = (e: Event) => {
+      const t = e.target as Node | null;
+      if (t && menu.current?.contains(t)) return;
+      closeRef.current(false);
+    };
+    document.addEventListener('scroll', drift, true);
+    document.addEventListener('wheel', drift, true);
+    return () => {
+      document.removeEventListener('scroll', drift, true);
+      document.removeEventListener('wheel', drift, true);
+    };
   }, []);
 
   // A press anywhere but the menu or the Move button closes it (the button toggles it itself).

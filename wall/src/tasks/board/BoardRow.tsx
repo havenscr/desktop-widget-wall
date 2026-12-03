@@ -233,7 +233,7 @@ export function BoardRow({
               onClick={moving ? undefined : () => setMenu((m) => !m)}
             >
               <IconArrowsMove size={18} stroke={2} aria-hidden="true" />
-              Move
+              {moving ? 'Moving' : 'Move'}
             </button>
             {menu && !moving && moveBtn.current && (
               <MoveMenu
@@ -241,6 +241,8 @@ export function BoardRow({
                 current={ratedLane(task.quadrant)}
                 onPick={(lane) => {
                   setMenu(false);
+                  // The menu is about to go: focus goes to Move now, so a row that stays mounted does not drop it.
+                  moveBtn.current?.focus();
                   onMove(lane);
                 }}
                 onClose={(restore) => {
@@ -268,11 +270,6 @@ export function BoardRow({
                 <IconBolt size={18} stroke={2} aria-hidden="true" />
                 {nowFull ? 'Now is full' : 'Now'}
               </button>
-            )}
-            {moving && (
-              <span className="tb-moving" role="status">
-                Moving
-              </span>
             )}
             {!inNow && nowFull && (
               <span className="u-sr-only tb-now-why" id={nowWhy}>

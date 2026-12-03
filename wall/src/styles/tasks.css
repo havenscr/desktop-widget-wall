@@ -546,7 +546,6 @@
 }
 .tb-open[aria-disabled='true'] {
   border-color: var(--faint);
-  color: var(--dim);
   cursor: default;
 }
 
@@ -646,7 +645,6 @@
   box-shadow: inset 0 0 0 3px var(--cyan);
 }
 .tb-mi.here {
-  color: var(--dim);
   cursor: default;
 }
 .tb-mi-ck {
@@ -657,11 +655,6 @@
   place-items: center;
   color: var(--mint);
 }
-.tb-moving {
-  font: 600 16px/1 var(--disp);
-  color: var(--cyan);
-  white-space: nowrap;
-}
 .tb-moveerr {
   margin: 0;
   white-space: normal;
@@ -669,7 +662,6 @@
 }
 .tb-move-btn[aria-disabled='true'] {
   border-color: var(--faint);
-  color: var(--dim);
   cursor: default;
 }
 .tb-acts {

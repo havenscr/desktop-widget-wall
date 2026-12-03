@@ -47,6 +47,10 @@ export function useTasksBoard(): TasksBoardState {
   const [moveNote, setMoveNote] = useState('');
   const moves = useRef(new Set<string>());
   const movedAt = useRef(new Map<string, number>());
+  // The lane each failed or running move aimed for, so a later good read that shows it there clears the error.
+  const aims = useRef(new Map<string, LaneId>());
+  const lanesRef = useRef<Record<string, LaneId>>({});
+  lanesRef.current = lanes;
   const [marks, setMarks] = useState<Record<string, RowMark>>({});
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [lastOk, setLastOk] = useState<number | null>(null);
@@ -94,8 +98,14 @@ export function useTasksBoard(): TasksBoardState {
         setHidden((h) => new Set([...h].filter((id) => !settled.includes(id))));
         setMarks((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !settled.includes(id))));
       }
+      const landed = [...aims.current].filter(([id, lane]) => !moves.current.has(id) && list.some((t) => t.id === id && t.quadrant === lane)).map(([id]) => id);
+      if (landed.length > 0) {
+        landed.forEach((id) => aims.current.delete(id));
+        setMoveErrors((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !landed.includes(id))));
+      }
       setStatus('ready');
-      setLastOk(Date.now());
+      // Strictly rising, so two reads in the same millisecond are still two reads.
+      setLastOk((prev) => Math.max(Date.now(), (prev ?? 0) + 1));
       reportRead('tasks', 'ok');
     } catch (e) {
       if (!mounted.current) return;
@@ -182,6 +192,11 @@ export function useTasksBoard(): TasksBoardState {
     (id: string, lane: LaneId) => {
       if (moves.current.has(id)) return;
       moves.current.add(id);
+      // A new move voids the older move's settlement marker: a read begun before this one must not drop this move's lane.
+      const prevLane = lanesRef.current[id];
+      const prevMark = movedAt.current.get(id);
+      movedAt.current.delete(id);
+      aims.current.set(id, lane);
       setMoving((m) => new Set(m).add(id));
       setMoveErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)));
       setLanes((l) => ({ ...l, [id]: lane }));
@@ -193,6 +208,7 @@ export function useTasksBoard(): TasksBoardState {
         .then(() => {
           moves.current.delete(id);
           movedAt.current.set(id, started.current);
+          aims.current.delete(id);
           if (!mounted.current) return;
           done();
           const title = LANES.find((l) => l.id === lane)?.title ?? lane;
@@ -204,7 +220,11 @@ export function useTasksBoard(): TasksBoardState {
           if (!mounted.current) return;
           done();
           // The row goes back to its old lane and says why; a timed-out write may still have landed, so the board is read again.
-          setLanes((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== id)));
+          // It goes back to where the last good move put it (that move may not have been read yet), else to the stored lane.
+          if (prevLane !== undefined) {
+            if (prevMark !== undefined) movedAt.current.set(id, prevMark);
+            setLanes((l) => ({ ...l, [id]: prevLane }));
+          } else setLanes((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== id)));
           setMoveErrors((m) => ({ ...m, [id]: e instanceof Error && e.message !== '' ? e.message : 'Could not move the task' }));
           void refresh();
         });
