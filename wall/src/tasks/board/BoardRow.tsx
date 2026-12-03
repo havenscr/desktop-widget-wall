@@ -48,8 +48,9 @@ function Marks({ task }: { task: TaskItem }) {
 
 /**
  * One task on the board (vote 4C, rows that open). Closed: a check circle, the whole title at one size
- * (17 px; a long title wraps onto a second line, a third only when it must, never a fade or an ellipsis), a due chip when overdue or due today, the
- * estimate and the first tags. A tap opens the row in place: the full title, the
+ * (17 px, two lines at most; a longer title fades out at the end of line two), and a right column: the due chip (overdue or due today)
+ * and the estimate on its first line, the first tag and the small marks (subtasks, notes, links, files) on its second, right aligned.
+ * With no chip and no estimate the marks take the first line. The row is as tall as its title or its right column, whichever is taller. A tap opens the row in place: the full title, the
  * due line, every tag by name and "Open in AE Tasks". The check circle ticks done with the usual
  * five second undo.
  */
@@ -135,6 +136,7 @@ export function BoardRow({
   const est = estText(task.est);
   const ticked = mark === 'done' || pending;
   const tags = task.tags ?? [];
+  const hasMarks = marksWords(task) !== null;
   const facts = detailFacts(task);
   const ages = agesText(task, at);
   return (
@@ -172,7 +174,7 @@ export function BoardRow({
         {pending ? (
           <TickWait title={title} onUndo={onUndo} />
         ) : (
-          <button type="button" className={`tb-main${marksWords(task) && !open ? ' has-marks' : ''}`} aria-expanded={open}
+          <button type="button" className="tb-main" aria-expanded={open}
             aria-controls={open ? detail : undefined}
             aria-label={`${open ? 'Close' : 'Open'} ${title}`}
             aria-describedby={open ? undefined : info}
@@ -185,22 +187,27 @@ export function BoardRow({
               <span className="tb-err">Could not complete.</span>
             ) : (
               !open && (
-                <>
-                <span id={info} style={{ display: 'contents' }}>
-                  {chip && (
-                    <span className={`tb-due${chip === 'Overdue' ? ' late' : ''}`}>
-                      {chip === 'Overdue' && <IconClockExclamation size={16} stroke={2} aria-hidden="true" />}
-                      {chip}
+                <span id={info} className="tb-rc">
+                  {(chip || est) && (
+                    <span className="tb-rc-top">
+                      {chip && (
+                        <span className={`tb-due${chip === 'Overdue' ? ' late' : ''}`}>
+                          {chip === 'Overdue' && <IconClockExclamation size={16} stroke={2} aria-hidden="true" />}
+                          {chip}
+                        </span>
+                      )}
+                      {chip && ' '}
+                      {est && <span className="est tb-est">{est}</span>}
                     </span>
                   )}
-                  {chip && ' '}
-                  {est && <span className="est tb-est">{est}</span>}
-                  {est && ' '}
-                  {tags.length > 0 && <TaskTags tags={tags.slice(0, CLOSED_TAGS)} />}
+                  {(tags.length > 0 || hasMarks) && (
+                    <span className="tb-rc-marks">
+                      {tags.length > 0 && <TaskTags tags={tags.slice(0, CLOSED_TAGS)} />}
+                      <Marks task={task} />
+                    </span>
+                  )}
                   {marksWords(task) && <span className="tb-words">{marksWords(task)}</span>}
                 </span>
-                <Marks task={task} />
-                </>
               )
             )}
           </button>

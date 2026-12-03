@@ -386,25 +386,54 @@ function measureTasks() {
     const rb = li.getBoundingClientRect();
     if (nb.right > rb.right + 0.5 || nm.scrollWidth > nm.clientWidth + 1) fails.push('tasks: the open row list name "' + nm.textContent.trim().slice(0, 24) + '" sticks out of its row');
   }
-  // Marks (subtask progress, notes, links, files): one line, inside the row, beside the title and never over it or the chips.
-  for (const marks of root.querySelectorAll('.tb-row:not(.open) .tb-marks')) {
-    const mb = marks.getBoundingClientRect();
-    if (mb.width === 0) continue;
-    const row = marks.closest('.tb-row');
-    const main = marks.closest('.tb-main').getBoundingClientRect();
-    const title = row.querySelector('.tb-title').getBoundingClientRect();
-    const name = row.querySelector('.tb-title').textContent.trim().slice(0, 30);
+  // A closed row's right column (vote 1A): the due chip and estimate on its first line, the tag tile and marks (subtasks, notes, links, files) on a second line
+  // under them, right aligned, all inside the column and the row. The title sits beside the column, never over it; nothing sits under the title. Row height is natural (vote 2B):
+  // as tall as the title or the column, never taller. Nothing overlaps.
+  for (const li of root.querySelectorAll('.tb-row:not(.open)')) {
+    const rc = li.querySelector('.tb-rc');
+    const titleEl = li.querySelector('.tb-title');
+    if (!titleEl || li.getBoundingClientRect().height === 0) continue;
+    const main = li.querySelector('.tb-main').getBoundingClientRect();
+    const title = titleEl.getBoundingClientRect();
+    const name = titleEl.textContent.trim().slice(0, 30);
     const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
-    if (hit(mb, title)) { fails.push('tasks: the marks overlap the title "' + name + '"'); break; }
-    if (mb.right > main.right + 0.5 || mb.left < main.left - 0.5) { fails.push('tasks: the marks of "' + name + '" stick out of the row'); break; }
-    if (mb.height > 32) { fails.push('tasks: the marks of "' + name + '" wrap onto ' + r1(mb.height) + ' px'); break; }
-    let clash = false;
-    for (const chip of row.querySelectorAll('.tb-main .tb-due, .tb-main .tb-est, .tb-main .t-tag')) {
-      const cb = chip.getBoundingClientRect();
-      if (cb.width > 0 && hit(mb, cb)) clash = true;
+    const rowB = li.getBoundingClientRect();
+    if (!rc) {
+      if (rowB.height > title.height + 14 + 1 + 14.5 && title.height <= 52) fails.push('tasks: the row "' + name + '" is ' + r1(rowB.height) + ' px tall with nothing but its title');
+      continue;
     }
-    if (clash) { fails.push('tasks: the marks overlap a chip on "' + name + '"'); break; }
-    if (title.width < 140) { fails.push('tasks: the marks leave the title "' + name + '" only ' + r1(title.width) + ' px'); break; }
+    const col = rc.getBoundingClientRect();
+    if (col.right > main.right + 0.5 || col.left < main.left - 0.5 || col.top < main.top - 0.5 || col.bottom > main.bottom + 0.5) { fails.push('tasks: the right column of "' + name + '" sticks out of the row'); break; }
+    if (col.left < title.right - 0.5 && col.top < title.bottom - 0.5 && col.bottom > title.top + 0.5 && hit(col, title)) { fails.push('tasks: the right column overlaps the title "' + name + '"'); break; }
+    if (title.width < 140) { fails.push('tasks: the right column leaves the title "' + name + '" only ' + r1(title.width) + ' px'); break; }
+    // Nothing sits under the title: every piece of the closed row's content is beside it or inside the column.
+    for (const el of li.querySelectorAll('.tb-main .tb-due, .tb-main .tb-est, .tb-main .t-tag, .tb-main .tb-marks')) {
+      const eb = el.getBoundingClientRect();
+      if (eb.width === 0) continue;
+      if (eb.top >= title.bottom - 0.5 && eb.left < title.right - 0.5) { fails.push('tasks: something sits under the title "' + name + '"'); break; }
+      if (eb.left < col.left - 0.5 || eb.right > col.right + 0.5 || eb.top < col.top - 0.5 || eb.bottom > col.bottom + 0.5) { fails.push('tasks: a mark or chip of "' + name + '" is outside its right column'); break; }
+    }
+    // Right aligned: the chips and the marks end at the column's right edge.
+    for (const line of rc.querySelectorAll('.tb-rc-top, .tb-rc-marks')) {
+      const lb = line.getBoundingClientRect();
+      if (lb.width > 0 && Math.abs(lb.right - col.right) > 1) { fails.push('tasks: a line of the right column of "' + name + '" is not right aligned'); break; }
+    }
+    // One line each: the marks do not wrap.
+    for (const marks of rc.querySelectorAll('.tb-marks, .tb-rc-marks')) {
+      const mb = marks.getBoundingClientRect();
+      if (mb.height > 32) { fails.push('tasks: the marks of "' + name + '" wrap onto ' + r1(mb.height) + ' px'); break; }
+    }
+    // With a chip or an estimate, the marks are the second line; without one they take the first.
+    const top = rc.querySelector('.tb-rc-top');
+    const mk = rc.querySelector('.tb-rc-marks');
+    if (top && mk && mk.getBoundingClientRect().top < top.getBoundingClientRect().bottom - 0.5) fails.push('tasks: the marks of "' + name + '" are not under the due chip and estimate');
+    if (!top && mk && Math.abs(mk.getBoundingClientRect().top - col.top) > 1) fails.push('tasks: the marks of "' + name + '" are not on the top line with no chip or estimate');
+    // Nothing overlaps inside the column.
+    const bits = [...rc.querySelectorAll('.tb-due, .tb-est, .t-tag, .tb-sub, .tb-mk')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
+    for (let i = 0; i < bits.length; i++) for (let j = i + 1; j < bits.length; j++) if (hit(bits[i], bits[j])) { fails.push('tasks: two marks or chips overlap on "' + name + '"'); i = bits.length; break; }
+    // Natural height: the row is the taller of the title and the column, plus the row's padding and rule; never more.
+    const natural = Math.max(title.height, col.height) + 14 + 1;
+    if (rowB.height > natural + 1) fails.push('tasks: the row "' + name + '" is ' + r1(rowB.height) + ' px tall, natural is ' + r1(natural));
   }
   // An open row with marks lists every fact in words: list name, subtasks, notes, links, files, comments, ages.
   for (const m of open) {
@@ -533,14 +562,6 @@ function measureTasks() {
   // With the add bar open the bar stands where the chips are.
   if (chips.join(',') !== 'Today,Week,All') fails.push('tasks: the view chips read "' + chips.join(',') + '", expected Today,Week,All');
   if (!root.querySelector('.tb-find')) fails.push('tasks: Find is missing');
-  // A closed row keeps its title column at about 55% of the row or more; chips that do not fit beside it wrap under it.
-  for (const m of root.querySelectorAll('.tb-row:not(.open) .tb-main')) {
-    const t = m.querySelector('.tb-title');
-    const mw = m.getBoundingClientRect().width;
-    if (!t || mw === 0) continue;
-    const tw = t.getBoundingClientRect().width;
-    if (tw < mw * 0.55 - 1) { fails.push('tasks: a row title column is ' + r1(tw) + ' px of ' + r1(mw) + ' px (under 55%), squeezed by the chips beside it'); break; }
-  }
   // Create a Task: the always-open box in the left column. Every control is whole and inside the box, none over another, the field is 16 px or more
   // and wide enough to type in, and a reason (if any) is whole and inside the box.
   const bar = root.querySelector('.tb-addbar');
@@ -587,6 +608,7 @@ export default {
       variant('Today, empty lanes', 'board=empty'),
       variant('All, a lane overflows', 'board=many', { click: ALL }),
       variant('All, every mark, long titles', 'board=long', { click: ALL }),
+      variant('All, row shapes with marks', 'board=rows', { click: ALL }),
       variant('All, every mark', '', { click: ALL }),
       variant('All, the every-mark row open', '', { click: ALL + ' >> .tb-row[data-task=bx2] .tb-main' }),
       variant('All, the long every-mark row open', '', { click: ALL + ' >> .tb-row[data-task=bx1] .tb-main' }),
@@ -848,19 +870,29 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, All, typical',
       },
       'tasktab-marks-over-title': {
-        css: '.tb-main { position: relative; } .tb-marks { position: absolute !important; left: 60px !important; top: 6px !important; }',
-        expect: /^ *FAIL tasks: the marks (overlap|of)/m,
+        css: '.tb-main { position: relative; } .tb-rc-marks { position: absolute !important; left: 60px !important; top: 6px !important; }',
+        expect: /^ *FAIL tasks: (the right column overlaps the title|something sits under the title|a mark or chip of .* is outside its right column)/m,
         appliesTo: (v) => v.name === 'Tasks, All, every mark',
+      },
+      'tasktab-marks-under-title': {
+        css: '.tb-main { flex-wrap: wrap !important; } .tb-title { flex: 1 1 100% !important; }',
+        expect: /^ *FAIL tasks: something sits under the title/m,
+        appliesTo: (v) => v.name === 'Tasks, All, row shapes with marks',
       },
       'tasktab-marks-wrap': {
-        css: '.tb-marks { flex-wrap: wrap !important; width: 40px !important; white-space: normal !important; } .tb-sub { flex-wrap: wrap; }',
-        expect: /^ *FAIL tasks: the marks .*(wrap|stick out|overlap)/m,
-        appliesTo: (v) => v.name === 'Tasks, All, every mark, long titles',
+        css: '.tb-rc-marks { flex-wrap: wrap !important; width: 30px !important; } .tb-marks { flex-wrap: wrap !important; white-space: normal !important; }',
+        expect: /^ *FAIL tasks: .*(wrap|stick out|outside its right column|overlap)/m,
+        appliesTo: (v) => v.name === 'Tasks, All, row shapes with marks',
       },
-      'tasktab-marks-squeeze-title': {
-        css: '.tb-main.has-marks { flex-wrap: nowrap !important; } .tb-main.has-marks .tb-title { flex: 1 1 0 !important; } .tb-marks { gap: 120px !important; }',
-        expect: /^ *FAIL tasks: the marks (leave the title|of ".*" stick out)/m,
-        appliesTo: (v) => v.name === 'Tasks, All, every mark',
+      'tasktab-marks-left': {
+        css: '.tb-rc { align-items: flex-start !important; }',
+        expect: /^ *FAIL tasks: a line of the right column of .* is not right aligned/m,
+        appliesTo: (v) => v.name === 'Tasks, All, row shapes with marks',
+      },
+      'tasktab-row-stretched': {
+        css: '.tb-row:not(.open) .tb-main { min-height: 120px !important; }',
+        expect: /^ *FAIL tasks: the row .* px tall, natural is/m,
+        appliesTo: (v) => v.name === 'Tasks, All, row shapes with marks',
       },
       'tasktab-detail-gone': {
         css: '.tb-detail { display: none !important; }',

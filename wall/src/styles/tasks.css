@@ -280,7 +280,7 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: flex-start;
   gap: 4px 8px;
   padding: 7px 0;
@@ -292,9 +292,9 @@
   color: var(--cyan);
 }
 .tb-title {
-  /* The title keeps at least 55% of the row; chips that do not fit beside it wrap onto a line under it. */
-  flex: 1 1 55%;
-  min-width: 55%;
+  /* The title takes the full width the right column leaves (vote 1A): nothing sits under it. */
+  flex: 1 1 auto;
+  min-width: 0;
   font: 400 17px/26px var(--body);
   white-space: normal;
   overflow-wrap: break-word;
@@ -441,12 +441,40 @@
   min-width: 0;
   max-width: 100%;
 }
-.tb-main.has-marks {
-  flex-wrap: wrap;
-  row-gap: 4px;
+/* A closed row's right column (vote 1A): the due chip and the estimate on the first line, the tag tile and the small marks on a
+   second line under them, right aligned. With no chip and no estimate the marks take the first line. The row is as tall as the
+   title or this column, whichever is taller (vote 2B). */
+.tb-rc {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
 }
-.tb-main.has-marks .tb-title {
-  flex: 1 1 150px;
+.tb-rc-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tb-rc-top > * {
+  margin-top: 0;
+}
+.tb-rc-marks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+}
+.tb-rc-marks .t-tag {
+  height: 22px;
+}
+.tb-rc-marks .t-dot {
+  width: 22px;
+}
+.tb-rc-marks .tb-marks {
+  margin-top: 0;
+  min-height: 22px;
+  gap: 6px;
 }
 
 .tb-acts {

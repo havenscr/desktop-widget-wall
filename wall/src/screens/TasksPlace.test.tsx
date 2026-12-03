@@ -188,6 +188,38 @@ it('a row button points at its detail, and a closed one is described by its chip
   expect(detail?.textContent).toContain('Open in AE Tasks');
 });
 
+it('a closed row puts its tag and marks in a right column under the chips; with no chip or estimate the marks take the first line', async () => {
+  mocks.set('wall2_tasks_board', () => [
+    row('m1', 'Marked and due', 'q1', -1, { tags: [{ label: 'Work', icon: null, color: null }], has_notes: true, links: 2, subtasks_total: 3, subtasks_done: 1 }),
+    row('m2', 'Marked, nothing due', 'q4', null, { est: null, has_notes: true, files: 1 }),
+    row('m3', 'No marks, due', 'q3', 0),
+  ]);
+  render(<TasksPlace />);
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'All' }));
+  await flush();
+  const li = (id: string) => document.querySelector(`.tb-row[data-task="${id}"]`) as HTMLElement;
+  const m1 = li('m1');
+  const rc1 = m1.querySelector('.tb-main > .tb-rc') as HTMLElement;
+  // The chips are the first line, the tag tile and marks the second, both inside the column; nothing follows the title outside it.
+  expect(rc1.children[0].className).toBe('tb-rc-top');
+  expect(rc1.children[0].textContent).toContain('Overdue');
+  expect(rc1.children[1].className).toBe('tb-rc-marks');
+  expect(rc1.children[1].querySelector('.t-tags')).toBeTruthy();
+  expect(rc1.children[1].querySelector('.tb-marks')).toBeTruthy();
+  expect(Array.from(m1.querySelector('.tb-main')!.children).map((c) => c.className.split(' ')[0])).toEqual(['tb-title', 'tb-rc']);
+  // No chip, no estimate: the marks are the column's only line.
+  const rc2 = li('m2').querySelector('.tb-rc') as HTMLElement;
+  expect(rc2.querySelector('.tb-rc-top')).toBeNull();
+  expect(rc2.children[0].className).toBe('tb-rc-marks');
+  // A row with a chip and no marks has no second line.
+  const rc3 = li('m3').querySelector('.tb-rc') as HTMLElement;
+  expect(rc3.querySelector('.tb-rc-marks')).toBeNull();
+  // The marks still reach a screen reader through the row's description.
+  const info = document.getElementById(m1.querySelector('.tb-main')!.getAttribute('aria-describedby') ?? '');
+  expect(info?.textContent).toContain('1 of 3 subtasks');
+});
+
 it('a task with no title shows and is named Untitled task', async () => {
   mocks.set('wall2_tasks_board', () => [row('z', '  ', 'q1', 0)]);
   render(<TasksPlace />);

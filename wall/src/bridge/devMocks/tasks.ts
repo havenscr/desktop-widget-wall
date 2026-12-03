@@ -147,6 +147,15 @@ function boardTasks(): BoardTask[] {
     const huge = Array.from({ length: 40 }, (_, i) => `step ${i + 1} of the long checklist`).join(', ');
     return base.map((x) => (x.id === 'b13' ? { ...x, title: `Draft the renewal note: ${huge}` } : x));
   }
+  if (mode === 'rows') {
+    // The four row shapes the marks must fit: a short title, a two line title with Overdue and 60+ m, a four line title, and no due and no estimate.
+    return [
+      t('r1', 'Send the signed letter', 'q3', 2, null, ['work'], 0),
+      t('r2', 'Prepare the full quarterly numbers pack for the board, the lenders and the auditors this week', 'q3', -1, '60plus', ['finance'], 1),
+      t('r3', 'Prepare the full quarterly numbers pack for the board, the lenders and the auditors, with every schedule reconciled to the ledger, then check it with everyone involved and write down what was decided in the shared notes', 'q3', 0, '30', ['work'], 2),
+      t('r4', 'Tidy the shared folders', 'q3', 5, null, [], 0),
+    ];
+  }
   if (mode === 'empty') return base.filter((x) => x.quadrant === 'q1' || x.quadrant === 'q4').slice(0, 5);
   if (mode === 'many') {
     return [...base, ...Array.from({ length: 14 }, (_, i) => t(`bm${i + 1}`, `Extra important task number ${i + 1}`, 'q3', i % 3 === 0 ? 0 : i, i % 2 === 0 ? '15' : null, i % 4 === 0 ? ['work'] : []))];
@@ -176,11 +185,13 @@ const EXTRAS: Record<string, MockExtra> = {
   b13: { files: 1, comments: 1, made: 21, upd: 21 },
   b19: { notes: true, made: 2, upd: 2 },
   b24: { sub: [1, 2], links: 1, made: 60, upd: 30 },
+  r1: { sub: [1, 3], notes: true, made: 3, upd: 1 },
+  r4: { sub: [0, 2], notes: true, links: 1, files: 1, made: 3, upd: 1 },
 };
 const EVERY_MARK: MockExtra = { sub: [2, 5], notes: true, links: 3, files: 1, comments: 2, made: 30, upd: 2 };
 
 function boardExtra(t: BoardTask) {
-  const e = t.id === 'bx1' || t.id === 'bx2' ? EVERY_MARK : EXTRAS[t.id];
+  const e = t.id === 'bx1' || t.id === 'bx2' || t.id === 'r2' || t.id === 'r3' ? EVERY_MARK : EXTRAS[t.id];
   const stamp = (ago: number) => day(-ago).toISOString();
   return {
     list: BUCKETS[t.bucket]?.name,
