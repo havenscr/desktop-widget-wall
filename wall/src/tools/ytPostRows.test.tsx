@@ -155,8 +155,8 @@ it('every sign-in word Rust sends maps to a sentence of its own, or to nothing w
   const said = ['sign out first', 'denied', 'timed-out', 'busy', 'down', 'duplicate', 'no channel'];
   const silent = ['cancelled', 'not set up', 'setup broken', 'setup unreadable'];
   const generic = ['failed'];
-  // Words that only describe a slot's state and are never thrown by a sign-in.
-  const stateOnly = ['sign in again', 'signing in', 'invalid', 'setup missing'];
+  // Words that only describe a slot's state, or the read sign in's own refusal, and are never thrown by a posting sign-in.
+  const stateOnly = ['sign in again', 'signing in', 'invalid', 'setup missing', 'sign posting out first'];
   const known = [...said, ...silent, ...generic, ...stateOnly];
   const sent = await rustWords();
   expect(sent.length).toBeGreaterThan(10);

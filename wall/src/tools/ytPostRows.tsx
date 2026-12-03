@@ -13,7 +13,7 @@ export const SHARED_SIGN_OUT = 'Removes this sign-in from the wall. Google keeps
 export const POSTING_HINT = 'Each slot is its own Google login. Live chat replies only.';
 const SETUP_LINES: Record<string, string> = {
   'not set up': 'Set up the YouTube sign in above first.',
-  'setup unreadable': 'The saved posting setup could not be read.',
+  'setup unreadable': 'The saved setup could not be read.',
   'setup broken': 'Google refused the posting setup.',
   failed: 'Windows did not hand back the posting setup.',
 };
