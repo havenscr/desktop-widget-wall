@@ -2,14 +2,14 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import type { PostAccounts } from '../onair/ytpost';
-import { resetTip } from '../ui/HoverTip';
+import { HoverTipLayer, resetTip } from '../ui/HoverTip';
 import { resetTools } from './store';
 import { anySignInWaiting, useToolsStore } from './store';
 import { POSTING_HINT, postNotice, YoutubePosting } from './ytPostRows';
 
-const flush = async () => {
+const flush = async (ms = 0) => {
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(ms);
   });
 };
 
@@ -29,7 +29,12 @@ afterEach(() => {
 
 const show = async (s: PostAccounts) => {
   mocks.set('wall2_ytpost_accounts', () => s);
-  render(<YoutubePosting />);
+  render(
+    <>
+      <YoutubePosting />
+      <HoverTipLayer />
+    </>,
+  );
   await flush();
 };
 const row = (slot: string) => document.querySelector(`[data-account="ytpost-${slot}"]`) as HTMLElement;
@@ -96,6 +101,19 @@ it('once a client exists (the read client counts) there is no setup line and Sig
   await show(outs());
   expect(document.querySelector('[data-ytpost-setup]')).toBeNull();
   for (const b of screen.getAllByRole('button', { name: 'Sign in' })) expect((b as HTMLButtonElement).disabled).toBe(false);
+});
+
+it('a read client slot says sign out only removes it from the wall, a posting client slot says Google forgets it', async () => {
+  await show(status([acct('ae', { signedIn: true, channelTitle: 'A', shared: true }), acct('hc', { signedIn: true, channelTitle: 'B' }), acct('personal')]));
+  const tip = async (slot: 'ae' | 'hc') => {
+    fireEvent.mouseEnter(row(slot).querySelector('button')!);
+    await flush(300);
+    return document.querySelector('.hover-tip')?.textContent ?? '';
+  };
+  expect(await tip('ae')).toContain('Google account page');
+  fireEvent.mouseLeave(row('ae').querySelector('button')!);
+  await flush(300);
+  expect(await tip('hc')).toContain('tells Google to forget');
 });
 
 it('a refused sign-in says so in one line', async () => {

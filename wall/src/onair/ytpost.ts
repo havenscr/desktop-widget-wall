@@ -13,6 +13,8 @@ export interface PostAccount {
   signedIn: boolean;
   channelTitle: string | null;
   reason: string | null;
+  /** True when the slot signed in with the read client: sign out removes it from the wall but does not ask Google to forget it. */
+  shared?: boolean;
 }
 
 /** `setup` is false only while neither a posting client nor the read client is set. `reason` is the client's own fixed word. */
