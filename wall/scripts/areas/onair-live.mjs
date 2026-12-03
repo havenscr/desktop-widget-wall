@@ -300,6 +300,12 @@ function measureOnAirLive() {
       if (!done || !/^Posted as .+/.test((done.textContent || '').trim()) || !oneLine(done)) fails.push('on air live: the posted line is not "Posted as <account>" on one line');
     }
     const err = rb.querySelector('.oa2-rb-err');
+    for (const line of err ? [err, ...err.querySelectorAll('.oa2-rb-sub')] : []) {
+      // The refusal, the "YouTube said" line and the Studio hint each stay on one line, inside the bar, with no ellipsis.
+      const own = line === err ? [...err.childNodes].filter((n) => n.nodeType === 3) : [line];
+      if (own.length && own.some((n) => { const q = document.createRange(); q.selectNodeContents(n); return new Set([...q.getClientRects()].map((x) => Math.round(x.top / 4))).size > 1 || [...q.getClientRects()].some((x) => x.right > rbb.right + 0.5); })) fails.push('on air live: a reply error line wraps or runs past the compose row');
+      if (getComputedStyle(line).textOverflow === 'ellipsis' || line.scrollWidth > line.clientWidth + 1) fails.push('on air live: a reply error line is clipped');
+    }
     if (err && err.getBoundingClientRect().bottom > rbb.bottom + 0.5) fails.push('on air live: the reply error line is outside the compose row');
   }
   // The channel menu lies inside the comments card, its rows stay on one line, and it leaves the card's line and button readable.
@@ -473,6 +479,8 @@ export default {
       variant('reply, composer open, no account signed in', 'yt=live&ytpost=out', { click: REPLY }),
       variant('reply, composer open, long channel name', 'yt=live&ytpost=long', { click: `${REPLY} >> ${CHIP('personal')}` }),
       variant('reply, composer open, busy chat', 'yt=busy&ytpost=all', { click: `${REPLY} >> ${CHIP('ae')}` }),
+      variant('reply, longest error line', 'yt=live&ytpost=all&ytreply=err-unknown', { click: `${REPLY} >> ${CHIP('ae')} >> ${TYPED} >> ${SEND}` }),
+      variant('reply, refused with the longest reason and the Studio hint', 'yt=live&ytpost=long&ytreply=err-not-allowed&ytwhy=liveChatSubscribersOnly', { click: `${REPLY} >> ${CHIP('personal')} >> ${TYPED} >> ${SEND}` }),
       variant('reply, undo bar', 'yt=live&ytpost=all&ytreply=hold', { click: `${REPLY} >> ${CHIP('hc')} >> ${TYPED} >> ${SEND}` }),
       variant('reply, posted', 'yt=live&ytpost=all&ytreply=posted', { click: `${REPLY} >> ${CHIP('ae')} >> ${TYPED} >> ${SEND}` }),
       variant('reply, an error', 'yt=live&ytpost=all&ytreply=err-too-fast', { click: `${REPLY} >> ${CHIP('ae')} >> ${TYPED} >> ${SEND}` }),

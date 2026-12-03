@@ -399,7 +399,7 @@ it('a refused post keeps the account and shows what YouTube said', async () => {
   const s = useYtPost.getState();
   expect([s.error, s.errorSlot, s.why]).toEqual(['not-allowed', 'hc', { reason: 'forbidden', status: 403 }]);
   expect(whyLine(s.why!)).toBe('YouTube said: forbidden (403)');
-  expect(NOT_ALLOWED_HINT).toBe("Check the stream's chat settings in YouTube Studio (who can chat)");
+  expect(NOT_ALLOWED_HINT).toBe('Check who can chat in YouTube Studio');
   useYtPost.getState().setText('@Rowan again');
   expect(useYtPost.getState().why).toBeNull();
 });
@@ -415,4 +415,19 @@ it('a failing why call leaves the plain error', async () => {
   answer = 'not-allowed';
   await vi.advanceTimersByTimeAsync(500);
   expect([useYtPost.getState().error, useYtPost.getState().why]).toEqual(['not-allowed', null]);
+});
+
+it('a new send clears the old refusal, so a local failure shows no YouTube said line', async () => {
+  mocks.set('wall2_ytpost_why', () => ({ reason: 'forbidden', status: 403 }));
+  useYtPost.getState().open(TARGET);
+  await settle();
+  useYtPost.getState().pick('hc');
+  await useYtPost.getState().send();
+  answer = 'not-allowed';
+  await vi.advanceTimersByTimeAsync(500);
+  expect([useYtPost.getState().why !== null, useYtPost.getState().errorSlot]).toEqual([true, 'hc']);
+  queueError = 'too-fast';
+  await useYtPost.getState().send();
+  const s = useYtPost.getState();
+  expect([s.error, s.why, s.errorSlot]).toEqual(['too-fast', null, null]);
 });

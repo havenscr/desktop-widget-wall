@@ -2,6 +2,7 @@ import { IconCheck, IconX } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { tip } from '../../ui/HoverTip';
 import { POST_SLOTS, type PostSlot } from '../ytpost';
+import { useYtLive } from '../ytliveStore';
 import { avatarTile } from './Comments';
 import { capLeft, errorLine, isNew, left, mention, NOT_ALLOWED_HINT, SLOT_NAMES, UNDO_MS, useYtPost, WARN_LEFT, whyLine } from './ytpostStore';
 
@@ -22,6 +23,7 @@ function Face({ name }: { name: string }) {
  */
 export function ReplyBar() {
   const s = useYtPost();
+  const ownerTitle = useYtLive((x) => x.channel?.title ?? null);
   const box = useRef<HTMLInputElement | null>(null);
   const undoBtn = useRef<HTMLButtonElement | null>(null);
   const doneBox = useRef<HTMLDivElement | null>(null);
@@ -103,6 +105,9 @@ export function ReplyBar() {
 
   const accounts = s.accounts?.accounts ?? [];
   const slotName = s.slot ? (accounts.find((a) => a.slot === s.slot)?.channelTitle ?? SLOT_NAMES[s.slot]) : '';
+  // The refused slot's channel against the channel the wall watches (the broadcast's owner); both must be known to show the hint.
+  const refusedTitle = s.errorSlot ? (accounts.find((a) => a.slot === s.errorSlot)?.channelTitle ?? null) : null;
+  const notOwner = refusedTitle !== null && ownerTitle !== null && refusedTitle !== ownerTitle;
   const room = left(s.text);
   const fresh = isNew(target);
   const bare = fresh ? false : s.text.trim() === mention(target.name).trim();
@@ -256,7 +261,7 @@ export function ReplyBar() {
       {s.error && !pending && (
         <div className="oa2-rb-err" role="alert">
           {errorLine(s.error)}
-          {s.error === 'not-allowed' && s.errorSlot !== null && s.errorSlot !== 'ae' && <div className="oa2-rb-sub">{NOT_ALLOWED_HINT}</div>}
+          {s.error === 'not-allowed' && notOwner && <div className="oa2-rb-sub">{NOT_ALLOWED_HINT}</div>}
           {s.why && <div className="oa2-rb-sub oa2-rb-why">{whyLine(s.why)}</div>}
         </div>
       )}

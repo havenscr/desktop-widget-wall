@@ -1147,6 +1147,26 @@ mod tests {
     }
 
     #[test]
+    fn the_log_line_names_only_allow_listed_reasons_while_the_page_keeps_the_letters() {
+        let _g = guarded(); let t0 = Instant::now();
+        let cases = [("secretWord", "other"), ("someChannelName", "other"), ("liveChatDisabled", "liveChatDisabled"), ("userBanned", "userBanned"), ("slowMode", "slowMode"), ("forbidden", "forbidden")];
+        for (i, (raw, logged)) in cases.into_iter().enumerate() {
+            *lock(&BOOK) = Book::new(); let env = Env::new(); let id = format!("L{i}");
+            let before = crate::wall2_youtube_log::test_lines().len();
+            env.answer(err_reply(403, raw));
+            q(&env, "ae", at(t0, 0.0), &id).unwrap();
+            result_with(&id, t0 + Duration::from_secs(4));
+            send_due(&env, &id, at(t0, 5.0));
+            // the page may still see the letters only token
+            assert_eq!(why_with(&id), Some((raw.to_string(), 403)), "{raw:?}");
+            let lines = crate::wall2_youtube_log::test_lines();
+            let line = lines[before..].iter().find(|l| l.starts_with("post-failed ")).expect("a post-failed line");
+            assert!(line.ends_with(&format!(" why={logged}\n")), "{raw:?} {line:?}");
+            assert!(!line.contains(raw) || raw == logged, "{line:?}");
+        }
+    }
+
+    #[test]
     fn the_reason_token_is_kept_only_when_it_is_letters_and_short() {
         let _g = guarded(); let t0 = Instant::now();
         let cases = [("forbidden", "forbidden"), ("with space", "other"), ("a1", "other"), ("", "other")];

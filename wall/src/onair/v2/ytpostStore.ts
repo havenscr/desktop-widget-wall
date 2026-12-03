@@ -39,8 +39,8 @@ export const ERROR_LINES: Record<string, string> = {
   unknown: 'It may have posted. Check the chat before sending again.',
   expired: 'The post timed out. Send again.',
 };
-/** The one line under a not-allowed error for an account that is not the stream's own. */
-export const NOT_ALLOWED_HINT = "Check the stream's chat settings in YouTube Studio (who can chat)";
+/** The one line under a not-allowed error for an account whose channel is not the broadcast's owner. */
+export const NOT_ALLOWED_HINT = "Check who can chat in YouTube Studio";
 export const whyLine = (why: PostWhy): string => `YouTube said: ${why.reason} (${why.status})`;
 export const errorLine = (word: string): string => ERROR_LINES[word] ?? ERROR_LINES.failed;
 
@@ -175,7 +175,7 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     const mine = ++gen;
     clearUndoing();
     const { slot } = s;
-    set({ phase: 'pending', ticket: null, sentAt: Date.now(), error: null, undoAsked: false });
+    set({ phase: 'pending', ticket: null, sentAt: Date.now(), error: null, why: null, errorSlot: null, undoAsked: false });
     let ticket: string;
     try {
       ticket = await ytpost.queue(slot, isNew(s.target) ? null : s.target.id, s.text);

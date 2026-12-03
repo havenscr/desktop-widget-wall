@@ -150,10 +150,23 @@ pub fn why_token(raw: &str) -> String {
     if (1..=40).contains(&raw.len()) && raw.bytes().all(|b| b.is_ascii_alphabetic()) { raw.to_string() } else { "other".to_string() }
 }
 
-/// The usual line plus two fixed fields: `why=<token>` (re-checked here) and the status already in it.
+/// The only reasons a log line may carry: Google's documented tokens plus the ones mapped to blocked, members only and slow mode.
+const LOGGABLE_WHY: [&str; 29] = [
+    "forbidden", "liveChatForbidden", "liveChatDisabled", "liveChatEnded", "liveChatNotFound", "quotaExceeded", "dailyLimitExceeded",
+    "rateLimitExceeded", "userRateLimitExceeded", "insufficientPermissions", "authError", "messageTextTooLong", "badRequest",
+    "invalidValue", "required", "backendError", "userBanned", "authorBanned", "liveChatBlocked", "blocked", "membersOnly",
+    "subscribersOnly", "liveChatMembersOnly", "liveChatSubscribersOnly", "slowMode", "liveChatSlowMode", "notFound", "other", "unauthorized",
+];
+
+/// The reason as the log may show it: an exact allow list entry, else `other`.
+pub fn log_why(raw: &str) -> &'static str {
+    LOGGABLE_WHY.iter().copied().find(|k| *k == raw).unwrap_or("other")
+}
+
+/// The usual line plus two fixed fields: `why=<token>` (allow list only) and the status already in it.
 pub fn line_why(event: Event, reason: Reason, status: u16, elapsed_ms: u128, why: &str) -> String {
     let base = line(event, reason, status, elapsed_ms);
-    format!("{} why={}\n", base.trim_end(), why_token(why))
+    format!("{} why={}\n", base.trim_end(), log_why(why))
 }
 
 pub fn write_why(event: Event, reason: Reason, status: u16, elapsed_ms: u128, why: &str) {
@@ -215,7 +228,13 @@ mod tests {
         for bad in ["", "has space", "a1", "x-y", "caf\u{e9}", &"a".repeat(41), "line\nbreak"] {
             assert_eq!(line_why(Event::PostFailed, Reason::Denied, 403, 5, bad), "post-failed denied 403 5 why=other\n", "{bad:?}");
         }
-        assert!(line_why(Event::PostFailed, Reason::Denied, 403, 5, &"a".repeat(40)).contains(&"a".repeat(40)));
+        // letters only but not on the allow list: never logged
+        for odd in ["secretWord", "someChannelName", &"a".repeat(40), "Forbidden"] {
+            assert_eq!(line_why(Event::PostFailed, Reason::Denied, 403, 5, odd), "post-failed denied 403 5 why=other\n", "{odd:?}");
+        }
+        for ok in ["liveChatDisabled", "membersOnly", "slowMode", "userBanned", "quotaExceeded"] {
+            assert_eq!(line_why(Event::PostFailed, Reason::Denied, 403, 5, ok), format!("post-failed denied 403 5 why={ok}\n"));
+        }
     }
 
     #[test]
