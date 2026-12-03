@@ -219,7 +219,6 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   refreshing with the read client, even if a posting client or file is added later. Which source supplied the
   client is taken from the one lookup that chose it, never a second one; a saved but unreadable read client shows
   as "setup unreadable".
-  slot; signing the reader out never touches a slot. A slot made with the read client's id is marked (a flag in the slot's own credential, no client value), and its sign out only deletes the stored token and clears its caches: it makes no revoke request, because Google keeps one grant per account and client and a revoke could end the read sign in's grant. The hover says the grant can be removed on the Google account page. A slot made with a separate posting client still revokes.
 - **Live state and chat (native only).** The channel picker on the On Air Comments card is a small menu anchored above Change (above Name channel before a channel is named): one row per channel with its logo (the initials tile shows while it loads or if it fails), name and handle, a check on the current one. A row tap runs the channel check and the row spins while it asks; the error line sits at the menu foot. Escape or a tap outside closes it, arrow keys move between rows, and the card behind stays visible. Six Rust commands (the Comments card on On Air uses them):
   `wall2_ytlive_channel` reads whether a channel is set and its public title;
   `wall2_ytlive_set_channel(text)` resolves a checked handle, channel id or channel link;
