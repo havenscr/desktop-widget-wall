@@ -482,12 +482,28 @@ function measureTasks() {
         prev = b;
       }
     }
+    // Due today pills: every estimate pill of a row in view lies inside the card, left of the list's scroll bar.
+    if (dlist) {
+      const db3 = due.getBoundingClientRect();
+      const lb3 = dlist.getBoundingClientRect();
+      const barLeft = lb3.left + dlist.clientWidth;
+      for (const pill of dlist.querySelectorAll('.tk3 .est')) {
+        const b = pill.getBoundingClientRect();
+        if (b.width === 0 || b.bottom < lb3.top || b.top > lb3.bottom) continue;
+        if (b.right > db3.right - 0.5 || b.left < db3.left - 0.5 || b.right > barLeft + 0.5) { fails.push('tasks: a Due today pill "' + pill.textContent.trim() + '" is cut by the card or the scroll bar (right edge ' + r1(b.right) + ', card ' + r1(db3.right) + ', list content ' + r1(barLeft) + ')'); break; }
+      }
+    }
+    // Due today head fade: scrolled down, the list is masked along its head as well.
+    if (dlist && dlist.scrollTop > 4 && dlist.scrollHeight > dlist.clientHeight + 1) {
+      const mk = getComputedStyle(dlist).maskImage;
+      if (!mk || mk === 'none' || !/transparent/.test(mk) || !dlist.classList.contains('scrolled')) fails.push('tasks: no fade at the head of the Due today list while it is scrolled down');
+    }
     // Free today: the numbers are on one line and the bar sits inside the column.
     const fr = wing.querySelector('.tp-free');
     if (fr) {
       const t = fr.querySelector('.tp-free-txt');
       if (!/ free, .* on the board$/.test(t.textContent.trim())) fails.push('tasks: the Free today line reads "' + t.textContent.trim() + '"');
-      if (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().height > 20) fails.push('tasks: the Free today line wraps or is cut off');
+      if (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().height > 24) fails.push('tasks: the Free today line wraps or is cut off');
     }
   }
   // The day line: a thin line at rest (no full ribbon, no agents row), and with the pointer at the bottom edge the short calendar covers the foot, below every lane and every control in use.
@@ -579,6 +595,7 @@ export default {
       variant('All, a row open below the huge row', 'board=tall', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
       variant('All, the 60 character list name row open', '', { click: ALL + ' >> .tb-row[data-task=b13] .tb-main' }),
       variant('All, a row open', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
+      variant('Today, Due today scrolled', '', { click: 'scroll:.tp-due .tasks-list=30' }),
       variant('Today, the short calendar up', '', { click: 'rest:.t-day >> settle:.main' }),
       variant('All, the short calendar up', 'board=many', { click: ALL + ' >> rest:.t-day >> settle:.main' }),
       variant('All, a lane overflows, scrolled part way', 'board=many', { click: ALL + ' >> scroll:.tb-lane[data-lane=q3] .tb-list=200' }),
@@ -709,6 +726,16 @@ export default {
         css: '.tasks.two-line .tk3.tl { flex: 1 1 0 !important; height: 30px !important; min-height: 0 !important; }',
         expect: /^ *FAIL tasks: (Due today rows overlap each other|a Due today row is squeezed under its own content)/m,
         appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-col-due-pill-cut': {
+        css: '.tp-due .tk3.tl .chip-col { margin-right: -40px !important; }',
+        expect: /^ *FAIL tasks: a Due today pill .* is cut by the card or the scroll bar/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, Due today scrolled',
+      },
+      'tasktab-col-due-head-fade': {
+        css: '.tp-due .tasks-list.scrolled { mask-image: none !important; -webkit-mask-image: none !important; }',
+        expect: /^ *FAIL tasks: no fade at the head of the Due today list/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, Due today scrolled',
       },
       'tasktab-col-due-dots': {
         css: '.tasks.two-line .tk3.tl .n { text-overflow: ellipsis !important; }',

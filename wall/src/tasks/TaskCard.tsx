@@ -269,7 +269,7 @@ function TaskList({ children, rows, twoLine }: { children: ReactNode; rows: numb
 
   const more = rows > WORK_ROWS;
   const cls = twoLine
-    ? `tasks-list ${laneEdge.className}`
+    ? `tasks-list sb-fade-top ${laneEdge.className}`
     : ['tasks-list', more ? 'scrolls' : '', edge.top ? 'fade-top' : '', edge.bottom ? 'fade-bottom' : ''].filter(Boolean).join(' ');
   const setLaneEl = laneEdge.ref;
   const attach = useCallback(
