@@ -139,7 +139,9 @@ struct Live {
     reader_channel: Option<Option<String>>,
     /// A posting slot that failed a broadcast read is not tried again until this time (unix seconds).
     owner_off_until: u64,
-    /// When the upcoming broadcast read last succeeded; `None` means read it on the next find.
+    /// The read sign in's broadcast read, when refused, is not tried again until this time (unix seconds).
+    reader_off_until: u64,
+    /// When the upcoming broadcast read was last attempted (any outcome); `None` means read it on the next find.
     upcoming_at: Option<u64>,
     last_active_log: Option<[u32; 1]>,
     last_upcoming_log: Option<[u32; 1]>,
@@ -168,7 +170,7 @@ impl Live {
             status_day: i64::MIN, status_used: 0, fresh_used: 0, start_found: None, kept: Vec::new(),
             quota_all_day: None, busy_until: 0,
             chat_id: None, chat_channel_id: None, last_live_at: None, refresh_candidates: false,
-            reader_channel: None, owner_off_until: 0, upcoming_at: None, last_active_log: None, last_upcoming_log: None, last_uploads_log: None, last_details_log: None, last_owner_log: None,
+            reader_channel: None, owner_off_until: 0, reader_off_until: 0, upcoming_at: None, last_active_log: None, last_upcoming_log: None, last_uploads_log: None, last_details_log: None, last_owner_log: None,
             chat: LiveChat { state: "off", messages: Vec::new(), read_at: None, stale: false, stopped_at: None, word: None },
             chat_day: i64::MIN, chat_used: 0, page_token: None, poll_secs: CHAT_FLOOR,
         }
@@ -183,8 +185,16 @@ impl Live {
         out.stale = out.read_at.map_or(self.channel.is_some() && out.state != "signed-out", |at| now.saturating_sub(at) >= STATUS_STALE);
         out.status_left = STATUS_DAILY_UNITS.saturating_sub(self.status_used);
         out.chat_left = CHAT_DAILY_UNITS.saturating_sub(self.chat_used);
-        out.fresh_used_up = self.fresh_used.saturating_add(2) > FRESH_DAILY_UNITS;
+        out.fresh_used_up = self.fresh_used.saturating_add(self.find_cost(now)) > FRESH_DAILY_UNITS;
         out
+    }
+    /// The most one find and its details read can spend: the reader check when it is still due,
+    /// the active read, the upcoming read when due (or the uploads read a refusal falls back to),
+    /// and the details read.
+    fn find_cost(&self, now: u64) -> u32 {
+        let reader_check = u32::from(self.reader_channel.is_none());
+        let upcoming = self.upcoming_at.is_none_or(|at| now.saturating_sub(at) >= UPCOMING_FLOOR);
+        reader_check + 1 + if upcoming { 2 } else { 1 } + 1
     }
     fn chat_answer(&self, now: u64) -> LiveChat {
         let mut out = self.chat.clone();
@@ -558,7 +568,9 @@ fn pick_owner(ctx: &Ctx, owner: &dyn OwnerAccess, channel: &Channel, generation:
             }
         }
     };
-    if reader.as_deref() == Some(channel.channel_id.as_str()) { (Owner::Reader, [1, 0]) } else { (Owner::Nobody, [0, 0]) }
+    if reader.as_deref() != Some(channel.channel_id.as_str()) { return (Owner::Nobody, [0, 0]) }
+    // A refused reader path is held off like a slot, so finds do not repeat the failed read.
+    if with_live(|v| now < v.reader_off_until) { (Owner::Nobody, [1, 0]) } else { (Owner::Reader, [1, 0]) }
 }
 
 /// The channel's own live and upcoming broadcasts, read with the chosen token. `Ok(None)` means no
@@ -574,7 +586,7 @@ fn broadcast_ids(
         Owner::Nobody => return Ok(None),
     };
     let read = |status: &str| {
-        let params = [("part", "id"), ("broadcastStatus", status), ("broadcastType", "all"), ("maxResults", "5"), ("fields", "items/id")];
+        let params = [("part", "id"), ("broadcastStatus", status), ("broadcastType", "all"), ("maxResults", "50"), ("fields", "items/id")];
         live_get_from(ctx, owner, &source, BROADCASTS, &params, ReadKind::Find, generation, now)
     };
     let pull = |answer: &Value| -> Vec<String> {
@@ -582,14 +594,15 @@ fn broadcast_ids(
             .filter_map(|v| v.get("id").and_then(Value::as_str)).filter(|v| id_chars(v, 11..=11))
             .map(str::to_string).collect()
     };
-    let refused = |w: &'static str| {
-        if matches!(source, Source::Slot(..)) { let _ = put_live(generation, |v| v.owner_off_until = now + 60 * 60); }
-        let _ = w;
+    let refused = || {
+        let _ = put_live(generation, |v| {
+            if matches!(source, Source::Slot(..)) { v.owner_off_until = now + 60 * 60; } else { v.reader_off_until = now + 60 * 60; }
+        });
     };
     let fallback = |w: &'static str| matches!(w, SIGN_AGAIN | super::SETUP_BROKEN | REFUSED);
     let active = match read("active") {
         Ok(v) => pull(&v),
-        Err(w) if fallback(w) => { refused(w); return Ok(None) }
+        Err(w) if fallback(w) => { refused(); return Ok(None) }
         Err(w) => return Err(w),
     };
     if put_live(generation, |v| log_changed(&mut v.last_active_log, [active.len() as u32])).unwrap_or(false) {
@@ -597,16 +610,21 @@ fn broadcast_ids(
     }
     let mut ids = active;
     if with_live(|v| v.upcoming_at.is_none_or(|at| now.saturating_sub(at) >= UPCOMING_FLOOR)) {
-        match read("upcoming") {
+        let result = read("upcoming");
+        // Any outcome spends the 15 minutes, so a failed upcoming read is not retried every find.
+        let _ = put_live(generation, |v| v.upcoming_at = Some(now));
+        match result {
             Ok(v) => {
                 let upcoming = pull(&v);
-                if put_live(generation, |v| { v.upcoming_at = Some(now); log_changed(&mut v.last_upcoming_log, [upcoming.len() as u32]) }).unwrap_or(false) {
+                if put_live(generation, |v| log_changed(&mut v.last_upcoming_log, [upcoming.len() as u32])).unwrap_or(false) {
                     write_counts(CountEvent::LiveFindUpcoming, &[(Key::Found, upcoming.len() as u32)]);
                 }
                 for id in upcoming { if !ids.contains(&id) { ids.push(id); } }
             }
-            Err(w) if fallback(w) => { refused(w); return Ok(None) }
-            Err(w) => return Err(w),
+            // A refusal holds the path off, but the active ids found in this find are still used.
+            Err(w) if fallback(w) => { refused(); return Ok(if ids.is_empty() { None } else { Some(ids) }) }
+            // Any other failure keeps the active ids and goes on to the details read.
+            Err(w) => { if ids.is_empty() { return Err(w) } }
         }
     }
     Ok(Some(ids))
@@ -654,7 +672,7 @@ fn acquire_status(
         if v.details_inflight.is_some() || (find && v.find_inflight.is_some()) {
             return None
         }
-        let needed = if find { 2 } else { 1 };
+        let needed = if find { v.find_cost(now) } else { 1 };
         if v.status_used.saturating_add(needed) > STATUS_DAILY_UNITS {
             v.status.word = Some("quota");
             return None
@@ -731,6 +749,7 @@ fn status_with(ctx: &Ctx, owner: &dyn OwnerAccess, channel: Option<Channel>, now
                 .filter(|v| id_chars(v, 11..=11)).take(15).map(str::to_string).collect();
             uploads_line = Some([items as u32, ids.len() as u32]);
         }
+        ids.truncate(MAX_DETAIL_IDS);
         let valid = ids.len();
         // A known scheduled or live video stays a candidate after it leaves the newest uploads.
         let _ = put_live(generation, |v| {
@@ -763,7 +782,7 @@ fn status_with(ctx: &Ctx, owner: &dyn OwnerAccess, channel: Option<Channel>, now
         Err(w) => return status_error(generation, now, w),
     };
     let mut live = None; let mut scheduled: Option<u64> = None;
-    let mut kept: Vec<String> = Vec::new();
+    let mut kept: Vec<(u64, String)> = Vec::new();
     // An item from another channel never counts as live or scheduled and is never kept, so a wrong
     // token or a stray id cannot show another channel's show.
     let own = |item: &Value| item.pointer("/snippet/channelId").and_then(Value::as_str) == Some(channel.channel_id.as_str());
@@ -789,15 +808,21 @@ fn status_with(ctx: &Ctx, owner: &dyn OwnerAccess, channel: Option<Channel>, now
         if !own(item) { continue }
         let Some(id) = item.get("id").and_then(Value::as_str).filter(|v| id_chars(v, 11..=11)) else { continue };
         let kind = item.pointer("/snippet/liveBroadcastContent").and_then(Value::as_str);
-        let still = match kind {
-            Some("live") => item.pointer("/liveStreamingDetails/actualEndTime").is_none(),
+        // Live shows sort first (0); upcoming ones by their scheduled start.
+        let order = match kind {
+            Some("live") => item.pointer("/liveStreamingDetails/actualEndTime").is_none().then_some(0),
             Some("upcoming") => item.pointer("/liveStreamingDetails/scheduledStartTime")
                 .and_then(Value::as_str).and_then(rfc3339)
-                .is_some_and(|at| at.saturating_add(LATE_GRACE) >= now && at <= now + 7 * 86_400),
-            _ => false,
+                .filter(|at| at.saturating_add(LATE_GRACE) >= now && *at <= now + 7 * 86_400),
+            _ => None,
         };
-        if still && ids.iter().any(|c| c == id) && !kept.iter().any(|c| c == id) { kept.push(id.to_string()); }
+        if let Some(order) = order {
+            if ids.iter().any(|c| c == id) && !kept.iter().any(|(_, c)| c == id) { kept.push((order, id.to_string())); }
+        }
     }
+    // Only the soonest scheduled ids stay, up to the details limit.
+    kept.sort_by_key(|(order, _)| *order);
+    let kept: Vec<String> = kept.into_iter().take(MAX_DETAIL_IDS).map(|(_, id)| id).collect();
     let _ = put_live(generation, |v| v.kept = kept);
     for item in answer.get("items").and_then(Value::as_array).into_iter().flatten() {
         if !own(item) { continue }
@@ -1140,15 +1165,16 @@ mod tests {
         fn slot_token(&self, _slot: usize, _force: bool, _expected: &str) -> Result<String, &'static str> { Err(FAILED) }
     }
     /// Slot channels by index and the answer a token request gets; counts the token requests.
-    struct FakeOwner { channels: Vec<Option<String>>, token: Result<&'static str, &'static str>, asked: AtomicU64 }
+    struct FakeOwner { channels: Vec<Option<String>>, token: Result<&'static str, &'static str>, asked: AtomicU64, forced: Mutex<Vec<bool>> }
     impl FakeOwner {
-        fn new(channels: Vec<Option<String>>) -> Self { Self { channels, token: Ok("slot-token"), asked: AtomicU64::new(0) } }
+        fn new(channels: Vec<Option<String>>) -> Self { Self { channels, token: Ok("slot-token"), asked: AtomicU64::new(0), forced: Mutex::new(Vec::new()) } }
         fn matching() -> Self { Self::new(vec![Some(channel_id())]) }
     }
     impl OwnerAccess for FakeOwner {
         fn slot_channel(&self, slot: usize) -> Option<String> { self.channels.get(slot).cloned().flatten() }
-        fn slot_token(&self, _slot: usize, _force: bool, expected: &str) -> Result<String, &'static str> {
+        fn slot_token(&self, _slot: usize, force: bool, expected: &str) -> Result<String, &'static str> {
             assert_eq!(expected, channel_id());
+            lock(&self.forced).push(force);
             self.asked.fetch_add(1, Ordering::SeqCst);
             self.token.map(str::to_string)
         }
@@ -1688,9 +1714,15 @@ mod tests {
         let reads = || http.get_urls().len();
         read(T0, false);
         assert_eq!(reads(), 2);
-        with_live(|v| v.fresh_used = FRESH_DAILY_UNITS - 2);
+        // A forced find can spend 4 here (active, upcoming, uploads fallback, details): 3 left refuses it.
+        with_live(|v| v.fresh_used = FRESH_DAILY_UNITS - 3);
+        let refused = read(T0 + 16, true);
+        assert_eq!(reads(), 2, "the press is refused when the fresh units cannot cover a whole find");
+        assert!(refused.fresh_used_up);
+        with_live(|v| v.fresh_used = FRESH_DAILY_UNITS - 4);
         read(T0 + 20, true);
-        assert_eq!(reads(), 4, "the last fresh pair is spent: a forced find and its details read");
+        assert_eq!(reads(), 4, "the last fresh find is spent: a forced find and its details read");
+        assert_eq!(with_live(|v| v.fresh_used), FRESH_DAILY_UNITS, "the cap is reached, never crossed");
         let spent = read(T0 + 40, true);
         assert_eq!(reads(), 4, "past the cap Check again reads nothing");
         assert!(spent.fresh_used_up);
@@ -2761,7 +2793,7 @@ mod tests {
         let urls = http.get_urls();
         assert_eq!(urls.len(), 4);
         assert!(urls[2].contains("playlistItems?") && urls[3].contains("videos?"));
-        assert_eq!(with_live(|v| v.fresh_used), 2, "draws 2 of the 40");
+        assert_eq!(with_live(|v| v.fresh_used), 4, "draws what a find can spend (4 here) of the 40");
         // A plain minute read inside the floor does not find.
         read(T0 + 81, false);
         assert_eq!(http.get_urls().len(), 5);
@@ -2829,7 +2861,7 @@ mod tests {
     }
 
     fn broadcasts_url(status: &str) -> String {
-        api_url("liveBroadcasts", &[("part", "id"), ("broadcastStatus", status), ("broadcastType", "all"), ("maxResults", "5"), ("fields", "items/id")])
+        api_url("liveBroadcasts", &[("part", "id"), ("broadcastStatus", status), ("broadcastType", "all"), ("maxResults", "50"), ("fields", "items/id")])
     }
     fn broadcast_items(ids: &[String]) -> Value { json!({ "items": ids.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>() }) }
 
@@ -3002,5 +3034,151 @@ mod tests {
         let used = with_live(|v| v.status_used);
         assert_eq!(used, 1_824);
         assert!(used + 1 + FRESH_DAILY_UNITS <= STATUS_DAILY_UNITS);
+    }
+
+    fn kinds_of(http: &FakeHttp) -> Vec<&'static str> {
+        http.get_urls().iter().map(|u| if *u == broadcasts_url("active") { "a" } else if *u == broadcasts_url("upcoming") { "u" } else if u.contains("videos?") { "v" } else if u.contains("playlistItems?") { "p" } else { "?" }).collect()
+    }
+
+    #[test]
+    fn a_failed_upcoming_read_keeps_the_active_broadcast_and_does_not_fall_back() {
+        let _guard = exclusive();
+        reset_for_test(); prime_token(); seed_reader();
+        let id = video_id(1);
+        let http = FakeHttp::reads(vec![
+            ok(broadcast_items(&[id.clone()])), reply(500, ""),
+            ok(videos(vec![live_video(&id, "9", Some("chat-room"))])),
+        ], vec![]);
+        let answer = read_with(&http, &FakeOwner::matching(), T0, false);
+        assert_eq!(answer.state, "live");
+        assert_eq!(kinds_of(&http), vec!["a", "u", "v"]);
+        assert!(with_live(|v| v.owner_off_until == 0 && v.reader_off_until == 0), "not a refusal: nothing is held off");
+        // A refusal on upcoming holds the slot off, yet the active ids of the same find are used.
+        reset_for_test(); prime_token(); seed_reader();
+        let refused = reply(403, r#"{"error":{"errors":[{"reason":"liveStreamingNotEnabled"}]}}"#);
+        let http = FakeHttp::reads(vec![
+            ok(broadcast_items(&[id.clone()])), refused,
+            ok(videos(vec![live_video(&id, "9", Some("chat-room"))])),
+        ], vec![]);
+        let answer = read_with(&http, &FakeOwner::matching(), T0, false);
+        assert_eq!(answer.state, "live");
+        assert_eq!(kinds_of(&http), vec!["a", "u", "v"]);
+        assert!(with_live(|v| v.owner_off_until == T0 + 3_600));
+    }
+
+    #[test]
+    fn a_failed_upcoming_read_also_waits_the_full_fifteen_minutes() {
+        let _guard = exclusive();
+        reset_for_test(); prime_token(); seed_reader();
+        let id = video_id(1);
+        let mut answers = Vec::new();
+        for step in 0..4u64 {
+            answers.push(ok(broadcast_items(&[id.clone()])));
+            if step == 0 { answers.push(reply(500, "")); }
+            if step == 3 { answers.push(ok(broadcast_items(&[]))); }
+            answers.push(ok(videos(vec![])));
+        }
+        answers.push(ok(broadcast_items(&[id.clone()]))); answers.push(ok(videos(vec![])));
+        let http = FakeHttp::reads(answers, vec![]);
+        let owner = FakeOwner::matching();
+        for step in 0..4u64 { read_with(&http, &owner, T0 + step * 300, false); }
+        assert_eq!(kinds_of(&http), vec!["a", "u", "v", "a", "v", "a", "v", "a", "u", "v"]);
+        // Check again forces the active read but keeps the same upcoming spacing.
+        read_with(&http, &owner, T0 + 1_000, true);
+        assert_eq!(&kinds_of(&http)[10..], &["a", "v"]);
+    }
+
+    #[test]
+    fn check_again_cost_counts_the_reader_check_and_upcoming_when_due() {
+        let _guard = exclusive();
+        reset_for_test();
+        with_live(|v| { v.reader_channel = Some(None); v.upcoming_at = Some(T0); });
+        assert_eq!(with_live(|v| v.find_cost(T0 + 20)), 3, "active, uploads fallback, details");
+        assert_eq!(with_live(|v| v.find_cost(T0 + 900)), 4, "upcoming due adds one");
+        with_live(|v| v.reader_channel = None);
+        assert_eq!(with_live(|v| v.find_cost(T0 + 900)), 5, "the reader check adds one");
+    }
+
+    #[test]
+    fn a_refused_reader_is_held_off_for_an_hour_and_a_day_stays_under_the_cap() {
+        let _guard = exclusive();
+        reset_for_test(); prime_token();
+        let midnight = rfc3339("2024-01-02T08:00:00Z").unwrap();
+        with_live(|v| v.reader_channel = Some(Some(channel_id())));
+        let id = video_id(1);
+        let refused = || reply(403, r#"{"error":{"errors":[{"reason":"liveStreamingNotEnabled"}]}}"#);
+        let mut answers = Vec::new();
+        for i in 0..1_440u64 {
+            if i % 5 == 0 {
+                if i % 60 == 0 { answers.push(refused()); }
+                // Past the hour the reader is tried again (and refused again); otherwise uploads only.
+                answers.push(ok(candidates(&[id.clone()])));
+            }
+            answers.push(ok(videos(vec![])));
+        }
+        let http = FakeHttp::reads(answers, vec![]);
+        let mut last = None;
+        for i in 0..1_440u64 { last = Some(read_with(&http, &NoSlots, midnight + i * 60, false)); }
+        let kinds = kinds_of(&http);
+        let broadcast_reads = kinds.iter().filter(|k| **k == "a").count();
+        assert_eq!(broadcast_reads, 24, "one refused read an hour, not one every find");
+        assert_eq!(last.unwrap().word, None);
+        let used = with_live(|v| v.status_used);
+        assert!(used < STATUS_DAILY_UNITS, "{used}");
+        assert_eq!(used as usize, http.get_urls().len());
+    }
+
+    #[test]
+    fn more_than_five_upcoming_keeps_the_soonest_even_when_it_is_sixth_on_the_page() {
+        let _guard = exclusive();
+        reset_for_test(); prime_token(); seed_reader();
+        let ids: Vec<String> = (1..=7).map(video_id).collect();
+        // Page order is not time order: the sixth is the soonest.
+        let times = ["2024-01-01T09:00:00Z", "2024-01-01T08:00:00Z", "2024-01-01T07:00:00Z", "2024-01-01T06:00:00Z", "2024-01-01T05:30:00Z", "2024-01-01T02:00:00Z", "2024-01-01T10:00:00Z"];
+        let items: Vec<Value> = ids.iter().zip(times).map(|(id, t)| upcoming_video(id, t)).collect();
+        let http = FakeHttp::reads(vec![
+            ok(broadcast_items(&[])), ok(broadcast_items(&ids)), ok(videos(items)),
+        ], vec![]);
+        let answer = read_with(&http, &FakeOwner::matching(), T0, false);
+        assert_eq!(answer.state, "scheduled");
+        assert_eq!(answer.scheduled_at, Some(rfc3339("2024-01-01T02:00:00Z").unwrap() * 1000));
+        assert!(http.get_urls()[0].contains("maxResults=50") && http.get_urls()[1].contains("maxResults=50"));
+        let kept = with_live(|v| v.kept.clone());
+        assert_eq!(kept.len(), 7);
+        assert_eq!(kept[0], ids[5], "the soonest is first");
+        assert_eq!(kept[6], ids[6], "the latest is last");
+        // Only MAX_DETAIL_IDS stay, soonest first.
+        let many: Vec<String> = (0..60u64).map(|n| format!("vid{:08}", n)).collect();
+        let items: Vec<Value> = many.iter().enumerate().map(|(n, id)| upcoming_video(id, &format!("2024-01-02T{:02}:{:02}:00Z", n / 60 + 1, n % 60))).collect();
+        reset_for_test(); prime_token(); seed_reader();
+        let http = FakeHttp::reads(vec![ok(broadcast_items(&[])), ok(broadcast_items(&many)), ok(videos(items))], vec![]);
+        read_with(&http, &FakeOwner::matching(), T0, false);
+        let asked = http.get_urls()[2].clone();
+        assert_eq!(asked.matches("vid0000").count(), MAX_DETAIL_IDS, "details asks for at most the limit");
+        assert_eq!(with_live(|v| v.kept.len()), MAX_DETAIL_IDS);
+    }
+
+    #[test]
+    fn a_401_on_a_slot_token_forces_one_refresh_through_the_same_source_and_retries_once() {
+        let _guard = exclusive();
+        reset_for_test(); prime_token(); seed_reader();
+        let id = video_id(1);
+        let http = FakeHttp::reads(vec![
+            reply(401, ""), ok(broadcast_items(&[id.clone()])), ok(broadcast_items(&[])),
+            ok(videos(vec![live_video(&id, "9", Some("chat-room"))])),
+        ], vec![]);
+        let owner = FakeOwner::matching();
+        let answer = read_with(&http, &owner, T0, false);
+        assert_eq!(answer.state, "live");
+        assert_eq!(*lock(&owner.forced), vec![false, true, false], "the retry asks the same source with force");
+        assert_eq!(kinds_of(&http), vec!["a", "a", "u", "v"]);
+        assert_eq!(http.get_bearers(), vec!["slot-token", "slot-token", "slot-token", "access-one"]);
+        // A second 401 is not retried again.
+        reset_for_test(); prime_token(); seed_reader();
+        let http = FakeHttp::reads(vec![reply(401, ""), reply(401, "")], vec![]);
+        let owner = FakeOwner::matching();
+        read_with(&http, &owner, T0, false);
+        assert_eq!(&kinds_of(&http)[..2], &["a", "a"]);
+        assert_eq!(*lock(&owner.forced), vec![false, true], "no third token ask for the active read");
     }
 }
