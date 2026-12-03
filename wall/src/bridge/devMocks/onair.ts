@@ -13,7 +13,7 @@ import { knob } from './long';
  * note is invented.
  *
  *   ?screen=onair                      open On Air
- *   ?show=typical|one|long|forty|empty|missing|refused|down
+ *   ?show=typical|one|long|rich|richlong|forty|empty|missing|refused|down
  *                                      the run of show (`down`: the read itself fails)
  *   ?marks=0|2|full                    marks so far today (`full`: marks.txt refuses the next mark)
  *   ?oatimer=run|stopped|idle|limit    the stored timer: running at 42:13, stopped at 42:13, never started, stopped itself at 24 hours
@@ -52,6 +52,34 @@ const LONG: Part[] = [
   { name: 'A part with no planned minutes and no notes at all, to check', minutes: null, notes: [] },
   { name: 'An extremely long part name that runs right up to the limit', minutes: 240, notes: Array.from({ length: 12 }, (_, i) => LONG_NOTE(i)) },
   { name: 'Questions from the audience and the chat, then the wrap up', minutes: null, notes: [] },
+];
+
+/** Formatted notes as the file keeps them: the line itself, one more `- ` for each level of nesting. Invented. */
+const RICH_NOTES = [
+  '## Open',
+  'Say hello and the **one** piece of news',
+  '- Welcome the *guest* by name',
+  '[ ] Check the lower third',
+  '[x] Camera and mic',
+  '## Demo steps',
+  '1. Open the `Sales` model',
+  '1. Drag **Region** onto the canvas',
+  '- 1. Pick the map visual',
+  '1. Show [the guide](https://example.com/guide)',
+  '> Ask what tripped them up first',
+  '## Wrap',
+  'Next week: ~~Fabric~~ Databricks',
+];
+
+const RICH_LONG_NOTES = [
+  ...RICH_NOTES,
+  '## Audience questions',
+  ...Array.from({ length: 10 }, (_, i) => `Take question ${i + 1} from the saved list and answer it on the canvas`),
+  '## After the show',
+  '[ ] Post the clip',
+  '[ ] Thank the guest',
+  '[ ] File the **timing** notes',
+  '[ ] Send the [recording](https://example.com/rec) to the editor',
 ];
 
 const FORTY: Part[] = Array.from({ length: 40 }, (_, i) => ({
@@ -94,6 +122,10 @@ export function registerOnAirMocks(): void {
         return show('ok', [TYPICAL[2]]);
       case 'long':
         return show('ok', LONG, { title: 'A very long show title that is cut at sixty characters for…', skipped: 3 });
+      case 'rich':
+        return show('ok', [{ name: '', minutes: null, notes: RICH_NOTES }], { title: 'Databricks night' });
+      case 'richlong':
+        return show('ok', [{ name: '', minutes: null, notes: RICH_LONG_NOTES }], { title: 'Databricks night' });
       case 'forty':
         return show('ok', FORTY, { title: 'Marathon stream', skipped: 4 });
       case 'starter':
@@ -113,13 +145,14 @@ export function registerOnAirMocks(): void {
     return result();
   });
   mocks.set('wall2_onair_save_notes', (args) => {
-    const lines = ((args?.lines as string[] | undefined) ?? []).map((l) => l.trim()).filter(Boolean);
+    const lines = ((args?.lines as string[] | undefined) ?? []).map((l) => l.trim()).map((l) => (l.startsWith('- ') ? l.slice(2).trim() : l)).filter((l) => l && l !== '-');
     if (lines.length > 40) throw 'refused: more than 40 notes';
     if (lines.some((l) => l.length > 160)) throw 'refused: a note is over 160 characters';
     which = 'typical';
     TYPICAL.splice(0, TYPICAL.length, { name: '', minutes: null, notes: lines });
     return lines.length;
   });
+  mocks.set('wall2_onair_open_link', () => undefined);
   mocks.set('wall2_onair_open', (args) => {
     if (args?.which && args.which === knob('openfail')) throw 'failed';
     if (args?.which === 'show' && which === 'missing') which = 'starter';

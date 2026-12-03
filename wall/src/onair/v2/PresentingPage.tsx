@@ -15,7 +15,6 @@ import { clockText, windowText } from './time';
 import { useDeckKeys } from './useDeckKeys';
 
 /** The speaker notes' sizes: today's notes card sizes. */
-const SPEAKER_SIZES = [36, 30, 26, 22] as const;
 
 const KIND_WORD: Record<CallKind, string> = { teams: 'Teams', zoom: 'Zoom', browser: 'Browser' };
 
@@ -232,7 +231,7 @@ export function PresentingPage({ now }: { now: number }) {
       <TalkTimer now={now} call={call} meeting={meeting} pending={pending} />
       <CallChips call={call} />
       <MeetingBlock now={now} call={call} meeting={meeting} pending={pending} />
-      <NotesCard title="Speaker notes" right="the call's chat cannot be read by the wall" sizes={SPEAKER_SIZES} icon={<IconNotes size={20} aria-hidden="true" />} className="oa2-speaker" />
+      <NotesCard title="Speaker notes" right="the call's chat cannot be read by the wall" icon={<IconNotes size={20} aria-hidden="true" />} className="oa2-speaker" />
       <CallKeys now={now} call={call} start={start} />
       {/* The prompter's box (wall 1920, 230, 620 by 104) is kept empty until the prompter's own pull request. */}
       <div className="oa2-b oa2-empty oa2-empty-prompter oa2-empty-meet" aria-hidden="true" />

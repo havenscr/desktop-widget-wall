@@ -17,7 +17,6 @@ import { useRecorder, useRecorderSync } from './recorderStore';
 import { Head } from './Tiles';
 
 /** The notes are drawn large: one size, 26 px. */
-const NOTES_SIZES = [26] as const;
 
 /** The home app's preset names for each page (matched against the shown name, without case, spaces or punctuation). */
 const PRESET_NAME: Record<PageMode, string> = { live: 'On air', rec: 'Recording', meet: 'Presenting' };
@@ -205,7 +204,7 @@ export function IdlePage({ now, last, onHold }: { now: number; last: LastOnAir |
       <ReadyCard mode="live" icon={<IconBroadcast size={20} aria-hidden="true" />} next={liveNext} onHold={onHold} className="oa2-ready-1" />
       <ReadyCard mode="rec" icon={<IconPlayerRecordFilled size={20} aria-hidden="true" />} next={recNext} onHold={onHold} className="oa2-ready-2" />
       <ReadyCard mode="meet" icon={<IconPresentation size={20} aria-hidden="true" />} next={meetNext} onHold={onHold} className="oa2-ready-3" />
-      <NotesCard title="Next show notes" sizes={NOTES_SIZES} icon={<IconNotes size={20} aria-hidden="true" />} className="oa2-idlenotes" />
+      <NotesCard title="Next show notes" icon={<IconNotes size={20} aria-hidden="true" />} className="oa2-idlenotes" />
       <Checklist onHold={onHold} />
       <div className="oa2-b oa2-lights-idle">
         <StudioBlock />
