@@ -352,7 +352,7 @@ function measureOnAirLive() {
     const sw = [...tb.querySelectorAll('.oa-tb-end .oa-tb-swb')];
     if (wide !== (sw.length > 0)) fails.push('on air live: the Formatted and Markdown switch is ' + (wide ? 'missing' : 'on the row') + ' at ' + Math.round(tr.width) + ' px');
     if (sw.some((b) => b.getBoundingClientRect().height > 40 || b.scrollWidth > b.clientWidth + 1)) fails.push('on air live: a switch label wraps or is cut');
-    for (const b of root.querySelectorAll('.oa2-livenotes .oa2-notes-ed button, .oa2-livenotes .oa-tb-menu *')) {
+    for (const b of root.querySelectorAll('.oa2-livenotes .oa-tb button, .oa2-livenotes .oa2-notes-btns button, .oa2-livenotes .oa-tb-menu *')) {
       const bb = b.getBoundingClientRect();
       if (bb.width === 0 && bb.height === 0) continue;
       if (bb.left < card.left - 0.5 || bb.right > card.right + 0.5 || bb.top < card.top - 0.5 || bb.bottom > card.bottom + 0.5) {
@@ -505,7 +505,7 @@ export default {
       'onair-keys-wrap': { css: '.oa2 .oa2-studiokeys .deck-tile.key-tile .deck-lbl.oa2-sklbl { white-space: normal !important; overflow: visible !important; max-width: 30px !important; } .oa2 .oa2-studiokeys .oa2-skline { white-space: normal !important; }', expect: /^ *FAIL on air live: studio key "[\w-]+" label is on \d+ lines \(at most 2\)/m, appliesTo: isNamed('live with comments') },
       'onair-keys-ellipsis': { css: '.oa2 .oa2-studiokeys .deck-tile.key-tile .deck-lbl.oa2-sklbl { max-width: 60px !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL on air live: studio key "[\w-]+" label is (ellipsized or faded|cut)/m, appliesTo: isNamed('long studio key labels') },
       'onair-notes-noscroll': { css: '.oa2-livenotes .oa-notes { overflow-y: hidden !important; }', expect: /^ *FAIL on air live: the notes are cut and do not scroll/m, appliesTo: isNamed('live, long formatted notes scrolled') },
-      'onair-tb-wrap': { css: '.oa-tb { flex-wrap: wrap !important; max-width: 200px !important; }', expect: /^ *FAIL on air live: the button row wraps onto a second line/m, appliesTo: isNamed('edit notes, half, button row') },
+      'onair-tb-wrap': { css: '.oa-tb { flex-wrap: wrap !important; } .oa-tb-b { width: 120px !important; }', expect: /^ *FAIL on air live: the button row wraps onto a second line/m, appliesTo: isNamed('edit notes, half, button row') },
       'onair-tb-fat': { css: '.oa-tb-b { width: 64px !important; }', expect: /^ *FAIL on air live: (a button sits outside the button row|the button ".*" is outside the notes card)/m, appliesTo: isNamed('edit notes, narrow (split right), button row') },
       'onair-tb-menu-out': { css: '.oa-tb.narrow .oa-tb-menu { grid-template-columns: repeat(5, 90px) !important; }', expect: /^ *FAIL on air live: the button ".*" is outside the notes card/m, appliesTo: isNamed('edit notes, narrow (split right), More open') },
       'onair-keys-rows': { css: '.oa2-skgrid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }', expect: /^ *FAIL on air live: the studio keys sit in \d+ rows/m, appliesTo: isNamed('live with comments') },

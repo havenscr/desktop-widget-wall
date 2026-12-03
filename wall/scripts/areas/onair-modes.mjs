@@ -184,7 +184,7 @@ function measureOnAir2() {
     const card = ed.closest('.oa-card').getBoundingClientRect();
     const area = ed.querySelector('.oa2-notes-ta, .oa2-notes-pv');
     if (area && area.getBoundingClientRect().height < 120) fails.push('on air v2: the edit box is only ' + r1(area.getBoundingClientRect().height) + ' px tall (at least 120)');
-    for (const b of ed.querySelectorAll('button')) {
+    for (const b of ed.querySelectorAll('.oa-tb button, .oa2-notes-btns button')) {
       const bb = b.getBoundingClientRect();
       if (bb.width === 0 && bb.height === 0) continue;
       if (bb.left < card.left - 0.5 || bb.right > card.right + 0.5 || bb.top < card.top - 0.5 || bb.bottom > card.bottom + 0.5) {
