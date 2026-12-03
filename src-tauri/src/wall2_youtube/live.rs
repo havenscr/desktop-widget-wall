@@ -21,11 +21,30 @@ const FIND_FLOOR: u64 = 300;
 const CHAT_FLOOR: u64 = 10;
 // Mirrors a whole day of reads while On Air shows: one details read a minute and one candidate
 // read each five minutes is 1,728 units, plus room for Check again.
+//
+// Budget plan. Google's default is 10,000 units a day per project, and every local cap draws on it
+// (units a day, worst case): status 2,000 (this constant; Check again is inside it), chat 3,000
+// (CHAT_DAILY_UNITS), posting 1,500 (POST_DAILY_UNITS in post.rs), music and playlist search
+// 15 searches at 100 units each = 1,500 (SEARCH_DAILY), own playlist details 20 an hour = 480
+// (DETAILS_HOURLY). Total 8,480, under the 9,000 ceiling that leaves 1,500 for list pages, which
+// are cached and not capped. Raise one cap only by lowering another.
 const STATUS_DAILY_UNITS: u32 = 2_000;
+// Fixed words a status read adds to the shared ones, so the card never says "no network" for a reply
+// that did arrive: YouTube answered with a server error, an unreadable body or an unknown status;
+// or YouTube answered 403 for a reason that is not quota, busy or setup.
+const ANSWERED: &str = "answered-error";
+const REFUSED: &str = "refused";
+const MALFORMED: &str = "malformed";
+// Check again may spend this many of the status units a day, past the 60 second floor.
+const FRESH_DAILY_UNITS: u32 = 40;
+// One videos.list names at most 50 ids.
+const MAX_DETAIL_IDS: usize = 50;
+// Units of the status day that only the scheduled minute reads may use, so Check again never starves them.
+const STATUS_RESERVE: u32 = 200;
 // Mirrors a show that starts up to an hour after its scheduled time still reading as scheduled.
 const LATE_GRACE: u64 = 60 * 60;
-// Mirrors the study's 4,000 unit daily chat cap.
-const CHAT_DAILY_UNITS: u32 = 4_000;
+// Lowered from the study's 4,000 so the day's caps stay under the budget plan above.
+const CHAT_DAILY_UNITS: u32 = 3_000;
 // Mirrors the study's last 30 YouTube messages.
 const CHAT_KEEP: usize = 30;
 // Mirrors three missed status reads.
@@ -66,6 +85,8 @@ pub struct LiveStatus {
     word: Option<&'static str>,
     status_left: u32,
     chat_left: u32,
+    /// True when today's Check again reads are used up; minute reads go on.
+    fresh_used_up: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -96,6 +117,11 @@ struct Live {
     status: LiveStatus,
     status_day: i64,
     status_used: u32,
+    fresh_used: u32,
+    /// Scheduled start (ms) a successful candidate read has already covered, so the start trigger fires once.
+    start_found: Option<u64>,
+    /// Ids of known scheduled or live videos, read again until a details read shows them over.
+    kept: Vec<String>,
     quota_all_day: Option<i64>,
     busy_until: u64,
     chat_id: Option<String>,
@@ -119,9 +145,10 @@ impl Live {
             status: LiveStatus {
                 state: "not-set-up", started_at: None, scheduled_at: None,
                 viewers: None, chat: false, read_at: None, stale: false,
-                word: None, status_left: STATUS_DAILY_UNITS, chat_left: CHAT_DAILY_UNITS,
+                word: None, status_left: STATUS_DAILY_UNITS, chat_left: CHAT_DAILY_UNITS, fresh_used_up: false,
             },
-            status_day: i64::MIN, status_used: 0, quota_all_day: None, busy_until: 0,
+            status_day: i64::MIN, status_used: 0, fresh_used: 0, start_found: None, kept: Vec::new(),
+            quota_all_day: None, busy_until: 0,
             chat_id: None, chat_channel_id: None, last_live_at: None, refresh_candidates: false,
             chat: LiveChat { state: "off", messages: Vec::new(), read_at: None, stale: false, stopped_at: None, word: None },
             chat_day: i64::MIN, chat_used: 0, page_token: None, poll_secs: CHAT_FLOOR,
@@ -129,7 +156,7 @@ impl Live {
     }
     fn days(&mut self, now: u64) {
         let day = pacific_day(now);
-        if self.status_day != day { self.status_day = day; self.status_used = 0; self.quota_all_day = None; }
+        if self.status_day != day { self.status_day = day; self.status_used = 0; self.fresh_used = 0; self.quota_all_day = None; }
         if self.chat_day != day { self.chat_day = day; self.chat_used = 0; self.chat.stopped_at = None; if self.chat.state == "quota" { self.chat.state = "off"; } }
     }
     fn status_answer(&self, now: u64) -> LiveStatus {
@@ -137,6 +164,7 @@ impl Live {
         out.stale = out.read_at.map_or(self.channel.is_some() && out.state != "signed-out", |at| now.saturating_sub(at) >= STATUS_STALE);
         out.status_left = STATUS_DAILY_UNITS.saturating_sub(self.status_used);
         out.chat_left = CHAT_DAILY_UNITS.saturating_sub(self.chat_used);
+        out.fresh_used_up = self.fresh_used.saturating_add(2) > FRESH_DAILY_UNITS;
         out
     }
     fn chat_answer(&self, now: u64) -> LiveChat {
@@ -174,11 +202,11 @@ fn clear_locked() {
     GEN.fetch_add(1, Ordering::SeqCst);
     let kept = state.as_ref().map(|v| (
         v.status_day, v.status_used, v.chat_day, v.chat_used,
-        v.quota_all_day, v.busy_until,
+        v.quota_all_day, v.busy_until, v.fresh_used,
     ));
-    *state = kept.map(|(sd, su, cd, cu, quota, busy)| {
+    *state = kept.map(|(sd, su, cd, cu, quota, busy, fu)| {
         let mut v = Live::new();
-        v.status_day = sd; v.status_used = su;
+        v.status_day = sd; v.status_used = su; v.fresh_used = fu;
         v.chat_day = cd; v.chat_used = cu;
         v.quota_all_day = quota; v.busy_until = busy;
         v
@@ -329,7 +357,7 @@ fn live_get(
         let ended = chat && chat_ended(&reply);
         let result = if ended { Err("ended") }
             else if (200..300).contains(&reply.status) {
-                serde_json::from_slice(&reply.body).map_err(|_| DOWN)
+                serde_json::from_slice(&reply.body).map_err(|_| MALFORMED)
             } else { Err(read_error(&reply, false)) };
         match result {
             Ok(value) => { write(ok, Reason::None, reply.status, started.elapsed().as_millis()); return Ok(value) }
@@ -337,10 +365,23 @@ fn live_get(
             Err(word) => {
                 // A logo read is cosmetic: its quota or busy reply must not stop status and chat.
                 if kind != ReadKind::Logo { record_gate(now, word); }
-                write(failed, reason_of(word), reply.status, started.elapsed().as_millis());
-                return Err(word)
+                write(failed, reason_of(if word == MALFORMED { DOWN } else { word }), reply.status, started.elapsed().as_millis());
+                return Err(word_for(kind, reply.status, word))
             }
         }
+    }
+}
+
+/// A status read (candidates or details) tells a transport failure (`down`) from an answer that
+/// arrived and was bad (`answered-error`) or refused (`refused`). Other reads keep the shared words.
+fn word_for(kind: ReadKind, status: u16, word: &'static str) -> &'static str {
+    let status_read = matches!(kind, ReadKind::Find | ReadKind::Details);
+    match word {
+        MALFORMED => if status_read { ANSWERED } else { DOWN },
+        DOWN if status_read => if status == 403 { REFUSED } else { ANSWERED },
+        super::INVALID if status_read => ANSWERED,
+        NOT_FOUND if kind == ReadKind::Details => ANSWERED,
+        other => other,
     }
 }
 
@@ -444,16 +485,17 @@ fn acquire_status(
         // never reads "no broadcast" while nothing is being asked.
         if v.quota_all_day == Some(v.status_day) { v.status.word = Some(QUOTA_ALL); return None }
         if now < v.busy_until { v.status.word = Some(BUSY); return None }
-        let floor = if fresh { STATUS_FRESH_FLOOR } else { STATUS_FLOOR };
         let last_status_attempt = v.find_attempt.into_iter().chain(v.details_attempt).max();
-        if last_status_attempt.is_some_and(|at| now.saturating_sub(at) < floor) {
-            return None
-        }
+        let since = last_status_attempt.map(|at| now.saturating_sub(at));
+        if since.is_some_and(|s| s < STATUS_FRESH_FLOOR) { return None }
+        // A read inside the minute floor is a Check again read; it draws on its own small cap.
+        let early = since.is_some_and(|s| s < STATUS_FLOOR);
+        if early && !fresh { return None }
         // A scheduled show whose start time has passed gets one candidate read after that time, so
-        // a broadcast that went live (even under a new video) is found on the next status read.
+        // a broadcast that went live (even under a new video) is found on the next status read. Only a
+        // successful read puts the trigger down, so a failed one is tried again on the next allowed read.
         let due = v.status.state == "scheduled"
-            && v.status.scheduled_at.is_some_and(|ms| now.saturating_mul(1000) >= ms)
-            && v.find_attempt.is_none_or(|at| at.saturating_mul(1000) < v.status.scheduled_at.unwrap_or(0));
+            && v.status.scheduled_at.is_some_and(|ms| now.saturating_mul(1000) >= ms && v.start_found != Some(ms));
         let find = v.refresh_candidates || due
             || v.find_attempt.is_none_or(|at| now.saturating_sub(at) >= FIND_FLOOR);
         if v.details_inflight.is_some() || (find && v.find_inflight.is_some()) {
@@ -463,6 +505,14 @@ fn acquire_status(
         if v.status_used.saturating_add(needed) > STATUS_DAILY_UNITS {
             v.status.word = Some("quota");
             return None
+        }
+        if early {
+            // Check again stays inside its own cap and never eats the units kept for minute reads.
+            if v.fresh_used.saturating_add(needed) > FRESH_DAILY_UNITS
+                || v.status_used.saturating_add(needed) > STATUS_DAILY_UNITS - STATUS_RESERVE {
+                return None
+            }
+            v.fresh_used += needed;
         }
         let generation = GEN.load(Ordering::SeqCst);
         v.details_inflight = Some(generation);
@@ -478,7 +528,7 @@ fn put_none(generation: u64, now: u64) {
         v.status = LiveStatus {
             state: "none", started_at: None, scheduled_at: None, viewers: None,
             chat: false, read_at: Some(now), stale: false, word: None,
-            status_left: 0, chat_left: 0,
+            status_left: 0, chat_left: 0, fresh_used_up: false,
         };
     });
 }
@@ -511,9 +561,15 @@ fn status_with(ctx: &Ctx, channel: Option<Channel>, now: u64, fresh: bool, shown
         ids = answer.get("items").and_then(Value::as_array).into_iter().flatten()
             .filter_map(|v| v.pointer("/contentDetails/videoId").and_then(Value::as_str))
             .filter(|v| id_chars(v, 11..=11)).take(5).map(str::to_string).collect();
+        // A known scheduled or live video stays a candidate after it leaves the newest five uploads.
         let _ = put_live(generation, |v| {
+            for id in v.kept.clone() {
+                if ids.len() >= MAX_DETAIL_IDS { break }
+                if !ids.contains(&id) { ids.push(id); }
+            }
             v.candidates = ids.clone(); v.candidates_at = Some(now);
             v.refresh_candidates = false;
+            if let Some(ms) = v.status.scheduled_at { if now.saturating_mul(1000) >= ms { v.start_found = Some(ms); } }
         });
     }
     if ids.is_empty() {
@@ -529,6 +585,20 @@ fn status_with(ctx: &Ctx, channel: Option<Channel>, now: u64, fresh: bool, shown
         Err(w) => return status_error(generation, now, w),
     };
     let mut live = None; let mut scheduled: Option<u64> = None;
+    let mut kept: Vec<String> = Vec::new();
+    for item in answer.get("items").and_then(Value::as_array).into_iter().flatten() {
+        let Some(id) = item.get("id").and_then(Value::as_str).filter(|v| id_chars(v, 11..=11)) else { continue };
+        let kind = item.pointer("/snippet/liveBroadcastContent").and_then(Value::as_str);
+        let still = match kind {
+            Some("live") => item.pointer("/liveStreamingDetails/actualEndTime").is_none(),
+            Some("upcoming") => item.pointer("/liveStreamingDetails/scheduledStartTime")
+                .and_then(Value::as_str).and_then(rfc3339)
+                .is_some_and(|at| at.saturating_add(LATE_GRACE) >= now && at <= now + 7 * 86_400),
+            _ => false,
+        };
+        if still && ids.iter().any(|c| c == id) && !kept.iter().any(|c| c == id) { kept.push(id.to_string()); }
+    }
+    let _ = put_live(generation, |v| v.kept = kept);
     for item in answer.get("items").and_then(Value::as_array).into_iter().flatten() {
         let kind = item.pointer("/snippet/liveBroadcastContent").and_then(Value::as_str);
         if kind == Some("live") && item.pointer("/liveStreamingDetails/actualEndTime").is_none() {
@@ -565,21 +635,21 @@ fn status_with(ctx: &Ctx, channel: Option<Channel>, now: u64, fresh: bool, shown
             LiveStatus {
                 state: "live", started_at: Some(at * 1000), scheduled_at: None,
                 viewers, chat: v.chat_id.is_some(), read_at: Some(now), stale: false,
-                word: None, status_left: 0, chat_left: 0,
+                word: None, status_left: 0, chat_left: 0, fresh_used_up: false,
             }
         } else if let Some(at) = scheduled {
             if was_live { v.drop_chat(true, now); }
             LiveStatus {
                 state: "scheduled", started_at: None, scheduled_at: Some(at * 1000),
                 viewers: None, chat: false, read_at: Some(now), stale: false,
-                word: None, status_left: 0, chat_left: 0,
+                word: None, status_left: 0, chat_left: 0, fresh_used_up: false,
             }
         } else {
             if was_live { v.drop_chat(true, now); }
             LiveStatus {
                 state: "none", started_at: None, scheduled_at: None, viewers: None,
                 chat: false, read_at: Some(now), stale: false, word: None,
-                status_left: 0, chat_left: 0,
+                status_left: 0, chat_left: 0, fresh_used_up: false,
             }
         };
     });
@@ -1295,7 +1365,8 @@ mod tests {
         for (answer, word) in [
             (Err(()), DOWN),
             (reply(403, r#"{"error":{"errors":[{"reason":"insufficientPermissions"}]}}"#), super::super::SETUP_BROKEN),
-            (reply(403, r#"{"error":{"errors":[{"reason":"forbidden"}]}}"#), DOWN),
+            (reply(403, r#"{"error":{"errors":[{"reason":"forbidden"}]}}"#), REFUSED),
+            (reply(503, ""), ANSWERED),
         ] {
             reset_for_test(); prime_token();
             let http = FakeHttp::reads(vec![ok(candidates(&[video_id(1)])), ok(videos(vec![])), answer], vec![]);
@@ -1589,7 +1660,7 @@ mod tests {
         let first = run(&status_http, &creds, &now, |ctx| {
             status_with(ctx, Some(saved_channel()), T0, false, true)
         });
-        assert_eq!(first.word, Some(DOWN));
+        assert_eq!(first.word, Some(ANSWERED));
         run(&status_http, &creds, &now, |ctx| {
             status_with(ctx, Some(saved_channel()), T0 + 1, false, true)
         });
@@ -2046,16 +2117,16 @@ mod tests {
     }
 
     #[test]
-    fn malformed_oversized_timeout_and_server_answers_are_fixed_down_words() {
+    fn only_a_transport_failure_is_down_and_a_bad_answer_is_answered_error() {
         let _guard = exclusive();
         let creds = FakeCreds::new(Some("refresh")); let now = AtomicU64::new(T0);
-        for answer in [reply(200, "not-json"), reply(598, ""), Err(()), reply(500, "")] {
+        for (answer, word) in [(reply(200, "not-json"), ANSWERED), (reply(598, ""), ANSWERED), (Err(()), DOWN), (reply(500, ""), ANSWERED), (reply(400, ""), ANSWERED)] {
             reset_for_test(); prime_token();
             let http = FakeHttp::reads(vec![answer], vec![]);
             let result = run(&http, &creds, &now, |ctx| {
                 status_with(ctx, Some(saved_channel()), T0, false, true)
             });
-            assert_eq!(result.word, Some(DOWN));
+            assert_eq!(result.word, Some(word));
         }
     }
 

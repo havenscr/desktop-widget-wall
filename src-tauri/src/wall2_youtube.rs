@@ -492,10 +492,11 @@ const PLAYLIST_SEARCH_SIZE: &str = "20";
 /// The wall's region for the "blocked here" check.
 const REGION: &str = "US";
 const MAX_SECONDS: u64 = 7 * 24 * 3600;
-/// `search.list` calls allowed a day (Google's own bucket), counted from midnight Pacific.
-const SEARCH_DAILY: u32 = 100;
-/// Hourly `videos.list` calls for own playlists, mirroring the search daily budget.
-const DETAILS_HOURLY: u32 = 60;
+/// `search.list` calls allowed a day, counted from midnight Pacific. Each costs 100 units of the
+/// project's 10,000 a day, so 15 is 1,500. The whole plan is written beside STATUS_DAILY_UNITS in live.rs.
+const SEARCH_DAILY: u32 = 15;
+/// Hourly `videos.list` calls for own playlists (1 unit each): 20 an hour is at most 480 a day.
+const DETAILS_HOURLY: u32 = 20;
 const LISTS_TTL: u64 = 3600;
 const LIKED_TTL: u64 = 600;
 const DETAIL_TTL: u64 = 24 * 3600;
@@ -1112,7 +1113,7 @@ fn wait_for<T: Clone>(flight: &Flight<T>) -> Result<T, &'static str> {
 }
 
 /// A music search: the same words again are answered from memory and cost nothing, the same words already
-/// in flight share one call, and the day's budget is reserved before the call (so two calls starting at 99 do
+/// in flight share one call, and the day's budget is reserved before the call (so two calls starting one under the cap do
 /// not both go out) and given back only when no request left the machine.
 fn search_with(ctx: &Ctx, text: &str) -> Result<Page<YtVideo>, &'static str> { search_in(ctx, text, true) }
 
@@ -1585,7 +1586,7 @@ mod tests {
             assert_eq!(creds.refresh_value().as_deref(), Some("keep-refresh"));
             assert_eq!(*lock(&NOTE), Some(SETUP_BROKEN));
             *lock(&creds.client) = Some(client_blob(&c));
-            assert_eq!(status_with(&creds, || None), Status { setup: true, signed_in: true, reason: Some(SETUP_BROKEN.into()), searches_left: Some(100) });
+            assert_eq!(status_with(&creds, || None), Status { setup: true, signed_in: true, reason: Some(SETUP_BROKEN.into()), searches_left: Some(SEARCH_DAILY) });
         }
         // Throttling and server errors keep everything.
         for (status, word) in [(429, BUSY), (500, DOWN), (503, DOWN)] {
@@ -1750,7 +1751,7 @@ mod tests {
         assert_eq!(status_with(&creds, || Some(client())), Status { setup: true, signed_in: false, reason: None, searches_left: None });
         *lock(&creds.refresh) = Some("stored-refresh".into());
         let signed = status_with(&creds, || Some(client()));
-        assert_eq!(signed, Status { setup: true, signed_in: true, reason: None, searches_left: Some(100) });
+        assert_eq!(signed, Status { setup: true, signed_in: true, reason: None, searches_left: Some(SEARCH_DAILY) });
         set_note(Some(SETUP_BROKEN));
         assert_eq!(status_with(&creds, || Some(client())).reason.as_deref(), Some(SETUP_BROKEN));
         set_note(Some(SIGN_AGAIN));
@@ -1759,7 +1760,7 @@ mod tests {
         creds.client_read_fails.store(true, Ordering::SeqCst);
         assert_eq!(status_with(&creds, || Some(client())).reason.as_deref(), Some(FAILED));
         let text = serde_json::to_string(&signed).unwrap();
-        assert_eq!(text, r#"{"setup":true,"signedIn":true,"reason":null,"searchesLeft":100}"#);
+        assert_eq!(text, r#"{"setup":true,"signedIn":true,"reason":null,"searchesLeft":15}"#);
         for secret in [good_id(), good_secret(), "stored-refresh".to_string()] { assert!(!text.contains(&secret)); }
     }
 
@@ -1768,14 +1769,14 @@ mod tests {
         let _t = exclusive();
         // A token and no usable client (the file was renamed): signed in, and the word says the setup is missing.
         let creds = FakeCreds::new(Some("stored-refresh"));
-        assert_eq!(status_with(&creds, || None), Status { setup: false, signed_in: true, reason: Some(SETUP_MISSING.into()), searches_left: Some(100) });
+        assert_eq!(status_with(&creds, || None), Status { setup: false, signed_in: true, reason: Some(SETUP_MISSING.into()), searches_left: Some(SEARCH_DAILY) });
         // The same with the client's read failing: still signed in, so Sign out stays reachable.
         creds.client_read_fails.store(true, Ordering::SeqCst);
-        assert_eq!(status_with(&creds, || None), Status { setup: false, signed_in: true, reason: Some(FAILED.into()), searches_left: Some(100) });
+        assert_eq!(status_with(&creds, || None), Status { setup: false, signed_in: true, reason: Some(FAILED.into()), searches_left: Some(SEARCH_DAILY) });
         creds.client_read_fails.store(false, Ordering::SeqCst);
         // A damaged stored client with a token: broken setup, signed in.
         *lock(&creds.client) = Some("{damaged".into());
-        assert_eq!(status_with(&creds, || Some(client())), Status { setup: true, signed_in: true, reason: Some(UNREADABLE.into()), searches_left: Some(100) });
+        assert_eq!(status_with(&creds, || Some(client())), Status { setup: true, signed_in: true, reason: Some(UNREADABLE.into()), searches_left: Some(SEARCH_DAILY) });
         // The same without a token: broken setup, signed out, so Set up is allowed.
         *lock(&creds.refresh) = None;
         assert_eq!(status_with(&creds, || Some(client())), Status { setup: true, signed_in: false, reason: Some(UNREADABLE.into()), searches_left: None });
@@ -2328,7 +2329,7 @@ mod tests {
         assert_eq!(urls.len(), 4, "one more search call, and the two videos are already cached");
         assert_eq!(urls.iter().filter(|u| u.contains("videoCategories?")).count(), 1);
         assert_eq!(with_lib(|l| l.used(T0)), 2);
-        assert_eq!(searches_left(true, T0), Some(98));
+        assert_eq!(searches_left(true, T0), Some(SEARCH_DAILY - 2));
         assert_eq!(searches_left(false, T0), None);
     }
 
@@ -2581,14 +2582,14 @@ mod tests {
         let _t = exclusive(); token_in_memory();
         let evening = utc(2027, 1, 10, 6, 0); // 22:00 Pacific on 9 January
         assert_eq!(with_lib(|l| l.used(evening)), 0);
-        with_lib(|l| l.search_count = 60);
-        assert_eq!(with_lib(|l| l.used(utc(2027, 1, 10, 7, 59))), 60);
-        assert_eq!(searches_left(true, utc(2027, 1, 10, 7, 59)), Some(40));
+        with_lib(|l| l.search_count = 6);
+        assert_eq!(with_lib(|l| l.used(utc(2027, 1, 10, 7, 59))), 6);
+        assert_eq!(searches_left(true, utc(2027, 1, 10, 7, 59)), Some(SEARCH_DAILY - 6));
         assert_eq!(with_lib(|l| l.used(utc(2027, 1, 10, 8, 0))), 0);
-        assert_eq!(searches_left(true, utc(2027, 1, 10, 8, 0)), Some(100));
+        assert_eq!(searches_left(true, utc(2027, 1, 10, 8, 0)), Some(SEARCH_DAILY));
         // Spent: refused with no request, until the next Pacific midnight.
         let creds = FakeCreds::new(Some("r"));
-        with_lib(|l| { l.used(evening); l.search_count = 100; });
+        with_lib(|l| { l.used(evening); l.search_count = SEARCH_DAILY; });
         let http = FakeHttp::reads(vec![], vec![]);
         assert_eq!(run(&http, &creds, &clock(evening), |c| search_with(c, "new words")).err(), Some(QUOTA));
         assert!(http.get_urls().is_empty());
@@ -2731,10 +2732,10 @@ mod tests {
         assert_eq!(status_with(&signed_out, || Some(client())).searches_left, None);
         assert_eq!(status_with(&signed_out, || None).searches_left, None);
         let signed_in = FakeCreds::new(Some("stored-refresh"));
-        assert_eq!(status_with(&signed_in, || Some(client())).searches_left, Some(100));
-        with_lib(|l| { l.used(unix_now()); l.search_count = 88; });
-        assert_eq!(status_with(&signed_in, || Some(client())).searches_left, Some(12));
-        assert_eq!(status_with(&signed_in, || None).searches_left, Some(12));
+        assert_eq!(status_with(&signed_in, || Some(client())).searches_left, Some(SEARCH_DAILY));
+        with_lib(|l| { l.used(unix_now()); l.search_count = SEARCH_DAILY - 5; });
+        assert_eq!(status_with(&signed_in, || Some(client())).searches_left, Some(5));
+        assert_eq!(status_with(&signed_in, || None).searches_left, Some(5));
     }
 
     #[test]
@@ -2968,10 +2969,10 @@ mod tests {
     }
 
     #[test]
-    fn two_searches_starting_at_99_spend_one_unit() {
+    fn two_searches_starting_one_under_the_cap_spend_one_unit() {
         let _t = exclusive(); token_in_memory();
         let creds = FakeCreds::new(Some("r"));
-        with_lib(|l| { l.used(T0); l.search_count = 99; });
+        with_lib(|l| { l.used(T0); l.search_count = SEARCH_DAILY - 1; });
         let gate = GateHttp::new(vec![category_answer(), ok(json!({ "items": [{ "id": { "videoId": VID_A } }] })), ok(json!({ "items": [video(VID_A, "Glass Harbor", "PT3M34S", json!({}))] }))]);
         let (one, two) = std::thread::scope(|s| {
             let a = s.spawn(|| run_dyn(&gate, &creds, &clock(T0), |c| search_with(c, "first words")));
@@ -2985,7 +2986,7 @@ mod tests {
         assert!(one.is_ok());
         assert_eq!(two.err(), Some(QUOTA));
         assert_eq!(gate.urls().iter().filter(|u| u.contains("search?")).count(), 1);
-        assert_eq!(with_lib(|l| l.used(T0)), 100);
+        assert_eq!(with_lib(|l| l.used(T0)), SEARCH_DAILY);
     }
 
     #[test]
@@ -3023,7 +3024,7 @@ mod tests {
         let http = FakeHttp::reads(vec![list_hits(&["PLnight_drive", "PLrain", "PLnight_drive", "x", "bad id!"]), list_details(&[("PLrain", "Rain", 28), ("PLnight_drive", "Night Drive", 41)])], vec![]);
         let first = run(&http, &creds, &now, |c| playlist_search_answer(c, "  Night Drive ")).unwrap();
         assert_eq!(first.playlists.iter().map(|p| (p.id.as_str(), p.count)).collect::<Vec<_>>(), [("PLnight_drive", 41), ("PLrain", 28)]);
-        assert_eq!(first.searches_left, 99);
+        assert_eq!(first.searches_left, SEARCH_DAILY - 1);
         let urls = http.get_urls();
         assert_eq!(urls.len(), 2, "one search.list and one playlists.list");
         for part in ["search?", "type=playlist", "maxResults=20", "q=Night%20Drive&", "fields=items%28id%2FplaylistId%29"] { assert!(urls[0].contains(part), "{part} in {}", urls[0]); }
@@ -3037,7 +3038,7 @@ mod tests {
         // New words spend one more unit and make their own two calls.
         let more = FakeHttp::reads(vec![list_hits(&["PLcalm"]), list_details(&[("PLcalm", "Calm", 9)])], vec![]);
         let other = run(&more, &creds, &now, |c| playlist_search_answer(c, "calm")).unwrap();
-        assert_eq!((other.playlists.len(), other.searches_left), (1, 98));
+        assert_eq!((other.playlists.len(), other.searches_left), (1, SEARCH_DAILY - 2));
         assert_eq!(more.get_urls().len(), 2);
         // A song search with the same words is its own search with its own cache.
         assert_eq!(with_lib(|l| l.searches.len()), 0);
@@ -3096,7 +3097,7 @@ mod tests {
         let urls = retry.get_urls();
         assert!(urls.len() == 1 && urls[0].contains("playlists?") && !urls[0].contains("search?"));
         assert_eq!(with_lib(|l| l.used(T0)), 1);
-        assert_eq!(answer.searches_left, 99);
+        assert_eq!(answer.searches_left, SEARCH_DAILY - 1);
     }
 
     #[test]
