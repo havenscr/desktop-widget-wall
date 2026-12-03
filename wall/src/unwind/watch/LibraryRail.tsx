@@ -17,6 +17,7 @@ export function railGroups(counts: RailCounts): { label: string | null; rows: Ro
     { pick: 'video', name: 'Videos', count: counts.video, hint: 'Single videos' },
     { pick: 'playlist', name: 'Playlists', count: counts.playlist, hint: 'Playlists, yours and YouTube\'s' },
   ];
+  if (counts.channel > 0) type.push({ pick: 'channel', name: 'Channels', count: counts.channel, hint: 'YouTube channels' });
   if (counts.twitch > 0) type.push({ pick: 'twitch', name: 'Twitch', count: counts.twitch, hint: 'Twitch channels' });
   const groups: { label: string | null; rows: Row[] }[] = [
     {

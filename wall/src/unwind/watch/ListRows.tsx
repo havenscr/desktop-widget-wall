@@ -22,7 +22,19 @@ function Picture({ item, glyph }: { item: SavedItem; glyph: ReactNode }) {
  * What leads a row's button. The list shows the kind's small glyph. The small and large views show the picture (the
  * kind's tooltip stays on it), and the large view lays the length over the picture's corner.
  */
-export function RowLead({ item, mode, glyph, tipProps }: { item: SavedItem; mode: ListMode; glyph: ReactNode; tipProps: Record<string, unknown> }) {
+export function RowLead({ item, mode, glyph, tipProps, badge = null }: { item: SavedItem; mode: ListMode; glyph: ReactNode; tipProps: Record<string, unknown>; badge?: string | null }) {
+  // A channel leads with its picture or an initials tile (`glyph` is that face), in a round 28 px mark in the list and a tile in the picture views; the picture views carry the "N new" badge on the tile's corner.
+  if (item.kind === 'channel')
+    return mode === 'list' ? (
+      <span className="w-kind w-chlead" {...tipProps}>
+        {glyph}
+      </span>
+    ) : (
+      <span className="w-kind w-thumb" {...tipProps}>
+        <span className="w-thumbpic tile w-chtile">{glyph}</span>
+        {badge ? <span className="w-newbadge on-tile">{badge}</span> : null}
+      </span>
+    );
   if (mode === 'list')
     return (
       <span className="w-kind" {...tipProps}>
@@ -50,7 +62,7 @@ function subLine(item: SavedItem, mode: ListMode, when?: string | null): string 
  * (what the item is, or the count of an own playlist) in 16 px text; the title takes up to two lines of 18 px (box 40),
  * so a name is never cut.
  */
-export function RowText({ item, mode, sub, when, children }: { item: SavedItem; mode: ListMode; sub?: string; when?: string | null; children: string }) {
+export function RowText({ item, mode, sub, subNode, when, children }: { item: SavedItem; mode: ListMode; sub?: string; /** A made sub line (a channel's), used instead of `sub`. */ subNode?: ReactNode; when?: string | null; children: string }) {
   if (mode === 'list')
     return (
       <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
@@ -62,7 +74,7 @@ export function RowText({ item, mode, sub, when, children }: { item: SavedItem; 
       <FitTitle top={18} boxH={40} lh={1.1} className="w-label">
         {children}
       </FitTitle>
-      <span className="w-sub">{sub !== undefined ? [when, sub].filter(Boolean).join(' · ') : subLine(item, mode, when)}</span>
+      <span className="w-sub">{subNode !== undefined ? subNode : sub !== undefined ? [when, sub].filter(Boolean).join(' · ') : subLine(item, mode, when)}</span>
     </span>
   );
 }

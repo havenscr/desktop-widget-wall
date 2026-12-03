@@ -6,6 +6,8 @@ import { kindName, LINK_ERRORS, parseLink, validId } from './links';
 import { addSaved, ADD_ERRORS, goodPic, markSeen, MAX_CHANNELS, nameChannel, notePic, parseSaved, saveSaved, SAVED_KEY, type SavedItem } from './saved';
 import { embedUrl, playerOrigin } from './urls';
 import { linkText } from './rowMenuModel';
+import { agoText, chipCounts, chipExists, filterItems, groupItems, isChip, sortItems } from './listView';
+import { chipList } from './ListChips';
 
 const CH = 'UCaaaaaaaaaaaaaaaaaaaaaa';
 const CH2 = 'UCbbbbbbbbbbbbbbbbbbbbbb';
@@ -199,5 +201,36 @@ describe('the channel feeds key', () => {
     expect(newUploads(undefined, seen)).toEqual([]);
     expect(newestUpload(feed, (id) => id === 'CCCCCCCCCCC')?.id).toBe(V1);
     expect(newestUpload({ name: 'x', stale: false, uploads: [] })).toBeUndefined();
+  });
+});
+
+describe('channels in the list model', () => {
+  const items: SavedItem[] = [
+    { kind: 'channel', id: CH, label: 'Mira Vale' },
+    { kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive', uploaded: '2026-11-01' },
+    { kind: 'channel', id: CH2, label: 'Quiet Harbor' },
+  ];
+  it('counts a Channels chip, lists it only while one is saved, and groups by type', () => {
+    const counts = chipCounts(items);
+    expect(counts.channel).toBe(2);
+    expect(chipList(counts).map((c) => c.label)).toEqual(['All', 'Live', 'Videos', 'Playlists', 'Channels']);
+    expect(chipList(chipCounts([items[1]!])).map((c) => c.label)).not.toContain('Channels');
+    expect(isChip('channel')).toBe(true);
+    expect(chipExists(chipCounts([items[1]!]), 'channel')).toBe(false);
+    expect(filterItems(items, 'channel', '').map((i) => i.id)).toEqual([CH, CH2]);
+    expect(groupItems(items, 'type').map((g) => [g.name, g.items.length])).toEqual([['Videos', 1], ['Channels', 2]]);
+  });
+  it('sorts a channel by its newest upload day, those with none last in stored order', () => {
+    const at = (i: SavedItem) => (i.id === CH ? Date.UTC(2026, 10, 20) / 1000 : undefined);
+    expect(sortItems(items, 'uploaded', undefined, at).map((i) => i.id)).toEqual([CH, 'Ab3dEfGh1jK', CH2]);
+    expect(sortItems(items, 'uploaded').map((i) => i.id)).toEqual(['Ab3dEfGh1jK', CH, CH2]);
+  });
+  it('says how long ago an upload went up', () => {
+    const now = Date.UTC(2026, 11, 3, 12);
+    const secs = (days: number) => (now - days * 86_400_000) / 1000;
+    expect(agoText(secs(0), now)).toBe('today');
+    expect(agoText(secs(2), now)).toBe('2d ago');
+    expect(agoText(secs(21), now)).toBe('3w ago');
+    expect(agoText(secs(60), now)).toBe('Oct 4');
   });
 });

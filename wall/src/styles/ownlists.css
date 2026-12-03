@@ -2239,3 +2239,89 @@ button.ws-play[aria-disabled='true'] {
     transition: none;
   }
 }
+
+/* ---- channel rows: a picture or initials tile, "Newest: <title>, 2d ago", and a "2 new" badge ---- */
+.w-chlead {
+  width: 28px;
+  height: 28px;
+}
+.w-chpic,
+.w-chinit {
+  display: block;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #0a071c;
+}
+.w-chlead .w-chpic,
+.w-chlead .w-chinit {
+  width: 28px;
+  height: 28px;
+}
+.w-chinit {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  font: 700 16px/1 var(--disp);
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: linear-gradient(140deg, rgba(154, 123, 255, 0.55), rgba(255, 61, 154, 0.38)), #0a071c;
+  box-shadow: inset 0 0 0 1px rgba(200, 180, 255, 0.45);
+}
+/* In the picture views the face is a circle as tall as the tile, centred in it. */
+.w-chtile .w-chpic,
+.w-chtile .w-chinit {
+  height: 100%;
+  width: auto;
+  aspect-ratio: 1;
+}
+.w-chtile .w-chinit {
+  font-size: 24px;
+}
+.w-list.m-large .w-chtile .w-chinit {
+  font-size: 40px;
+}
+/* The line under the name: only the title gives way (ellipsis), "Newest:" and the age always show. */
+.w-chsub {
+  display: flex;
+  min-width: 0;
+}
+.w-chsub-k,
+.w-chsub-a {
+  flex: none;
+}
+.w-chsub-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.w-newbadge {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font: 600 16px/1 var(--disp);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(255, 61, 154, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(255, 150, 205, 0.55);
+}
+.w-newbadge.on-tile {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 1;
+  background: rgba(120, 20, 70, 0.92);
+}
+/* A channel with nothing found stays readable: the faded colour is the row's, never an opacity on the text. */
+.w-row.ch-row.none .w-chlead,
+.w-row.ch-row.none .w-chtile {
+  opacity: 0.6;
+}
+.lib .lib-grid.m-list .w-row:is(:hover, :focus-within) .w-play > .w-newbadge {
+  visibility: hidden;
+}

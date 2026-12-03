@@ -23,12 +23,12 @@ export function isSort(v: unknown): v is ListSort {
 }
 
 /** A chip: everything, one kind, or one tag (`tag:` and the tag in lower case). */
-export type ChipId = 'all' | 'live' | 'video' | 'playlist' | 'twitch' | `tag:${string}`;
+export type ChipId = 'all' | 'live' | 'video' | 'playlist' | 'twitch' | 'channel' | `tag:${string}`;
 export const ALL_CHIP: ChipId = 'all';
 
 export function isChip(v: unknown): v is ChipId {
   if (typeof v !== 'string') return false;
-  if (v === 'all' || v === 'live' || v === 'video' || v === 'playlist' || v === 'twitch') return true;
+  if (v === 'all' || v === 'live' || v === 'video' || v === 'playlist' || v === 'twitch' || v === 'channel') return true;
   return v.startsWith('tag:') && v.length > 4 && v.length <= 4 + 24 * 2 && v === `tag:${cleanTag(v.slice(4)).toLowerCase()}`;
 }
 
@@ -43,6 +43,8 @@ function kindChip(item: SavedItem): ChipId {
       return 'live';
     case 'twitch':
       return 'twitch';
+    case 'channel':
+      return 'channel';
     case 'playlist':
     case 'own':
       return 'playlist';
@@ -67,16 +69,17 @@ export interface ChipCounts {
   video: number;
   playlist: number;
   twitch: number;
+  channel: number;
   /** Each tag once (as first written), the most used first, then A to Z. */
   tags: { chip: ChipId; name: string; count: number }[];
 }
 
 export function chipCounts(items: readonly SavedItem[]): ChipCounts {
-  const out: ChipCounts = { all: items.length, live: 0, video: 0, playlist: 0, twitch: 0, tags: [] };
+  const out: ChipCounts = { all: items.length, live: 0, video: 0, playlist: 0, twitch: 0, channel: 0, tags: [] };
   const tags = new Map<string, { name: string; count: number }>();
   for (const i of items) {
     const k = kindChip(i);
-    if (k === 'live' || k === 'video' || k === 'playlist' || k === 'twitch') out[k] += 1;
+    if (k === 'live' || k === 'video' || k === 'playlist' || k === 'twitch' || k === 'channel') out[k] += 1;
     for (const t of i.tags ?? []) {
       const low = t.toLowerCase();
       const seen = tags.get(low);
@@ -92,7 +95,8 @@ export function chipCounts(items: readonly SavedItem[]): ChipCounts {
 export function chipExists(counts: ChipCounts, chip: ChipId): boolean {
   if (chip === 'all') return true;
   if (chip.startsWith('tag:')) return counts.tags.some((t) => t.chip === chip);
-  // Twitch has a chip only while one is saved; the other kind chips are always there.
+  // Twitch and Channels have a chip only while one is saved; the other kind chips are always there.
+  if (chip === 'channel') return counts.channel > 0;
   return chip !== 'twitch' || counts.twitch > 0;
 }
 
@@ -116,6 +120,14 @@ export function filterItems(items: readonly SavedItem[], chip: ChipId, text: str
   return items.filter((i) => (keep !== null && refKey(i) === keep) || (inChip(i, chip) && matches(i, words)));
 }
 
+/** When a channel's newest upload went up (seconds since 1970), or undefined when none is known; the sort reads a channel's date through this. */
+export type NewestAt = (item: SavedItem) => number | undefined;
+
+/** The UTC day (YYYY-MM-DD) of a time in seconds, or undefined. */
+function dayOfSeconds(at: number | undefined): string | undefined {
+  return at === undefined || !Number.isFinite(at) ? undefined : new Date(at * 1000).toISOString().slice(0, 10);
+}
+
 const NUMBER: Partial<Record<ListSort, (i: SavedItem) => number | undefined>> = {
   played: (i) => i.lastPlayedAt,
   plays: (i) => i.plays,
@@ -124,17 +136,19 @@ const NUMBER: Partial<Record<ListSort, (i: SavedItem) => number | undefined>> = 
 };
 
 /** The items in the order asked. Ties and items without the value stay in stored order; those without it come last. */
-export function sortItems(items: readonly SavedItem[], sort: ListSort, live?: LiveIds): SavedItem[] {
+export function sortItems(items: readonly SavedItem[], sort: ListSort, live?: LiveIds, newestAt?: NewestAt): SavedItem[] {
   if (sort === 'recent') return [...items];
   const rows = items.map((item, at) => ({ item, at }));
   if (sort === 'uploaded') {
     // Videos YouTube says are live right now first (`live`; a /live/ link alone does not count, it may be an archived broadcast), then the newest upload; items with no known day (Twitch, playlists, not looked up yet) keep stored order at the end.
-    const tier = (i: SavedItem) => (isLiveNow(i, live) ? 0 : i.uploaded ? 1 : 2);
+    // A channel sorts by the day of its newest upload (`newestAt`, from the feeds), the same day string a video carries.
+    const day = (i: SavedItem) => (i.kind === 'channel' ? dayOfSeconds(newestAt?.(i)) : i.uploaded);
+    const tier = (i: SavedItem) => (isLiveNow(i, live) ? 0 : day(i) ? 1 : 2);
     rows.sort((a, b) => {
       const x = tier(a.item);
       const y = tier(b.item);
       if (x !== y) return x - y;
-      if (x === 1 && a.item.uploaded !== b.item.uploaded) return a.item.uploaded! < b.item.uploaded! ? 1 : -1;
+      if (x === 1 && day(a.item) !== day(b.item)) return day(a.item)! < day(b.item)! ? 1 : -1;
       return a.at - b.at;
     });
   } else if (sort === 'name') {
@@ -182,6 +196,7 @@ const TYPE_GROUPS: readonly { chip: ChipId; name: string }[] = [
   { chip: 'live', name: 'Live' },
   { chip: 'video', name: 'Videos' },
   { chip: 'playlist', name: 'Playlists' },
+  { chip: 'channel', name: 'Channels' },
   { chip: 'twitch', name: 'Twitch' },
 ];
 
@@ -224,6 +239,19 @@ function calendarDays(then: number, now: number): number {
   const a = new Date(then);
   const b = new Date(now);
   return Math.max(0, Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY_MS));
+}
+
+/**
+ * How long ago an upload went up, for a channel row's line: `today`, `2d ago` (1 to 6 calendar days), `3w ago` (1 to 4 weeks),
+ * then the date (`Mar 3`, the year too when it is not this year). `at` is seconds since 1970.
+ */
+export function agoText(at: number, now: number): string {
+  const days = calendarDays(at * 1000, now);
+  if (days < 1) return 'today';
+  if (days < 7) return `${days}d ago`;
+  if (days < 35) return `${Math.floor(days / 7)}w ago`;
+  const d = new Date(at * 1000);
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() === new Date(now).getFullYear() ? '' : `, ${d.getFullYear()}`}`;
 }
 
 /** The ids of videos YouTube says are streaming live right now (never stored: a broadcast ends). */

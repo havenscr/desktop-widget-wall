@@ -47,10 +47,12 @@ export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRe
             <IconLink size={20} aria-hidden="true" />
             <span>Edit link</span>
           </button>
-          <button type="button" role="menuitem" {...tip(`Open this page on ${site} in your browser`)} onClick={choose(onOpen, true)}>
-            <IconExternalLink size={20} aria-hidden="true" />
-            <span>Open on {site}</span>
-          </button>
+          {item.kind === 'channel' ? null : (
+            <button type="button" role="menuitem" {...tip(`Open this page on ${site} in your browser`)} onClick={choose(onOpen, true)}>
+              <IconExternalLink size={20} aria-hidden="true" />
+              <span>Open on {site}</span>
+            </button>
+          )}
         </>
       )}
       <button type="button" role="menuitem" {...tip(`Give this ${kindName(item.kind).toLowerCase()} tags, to find it under a chip`)} onClick={choose(onTag, false)}>

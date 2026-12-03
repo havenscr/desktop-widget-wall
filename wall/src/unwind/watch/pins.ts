@@ -246,10 +246,10 @@ export function withoutPin(places: readonly PinPlace[], saved: readonly SavedIte
   return next;
 }
 
-/** The Watch list items the add and replace menus offer: every item not already pinned (from either source), and no playlist made on the wall. */
+/** The Watch list items the add and replace menus offer: every item not already pinned (from either source), no playlist made on the wall and no channel (a channel is never one video). */
 export function pinnable(places: readonly PinPlace[], saved: readonly SavedItem[]): SavedItem[] {
   const pinned = new Set(places.map(placeKey).filter((k): k is string => !!k));
-  return saved.filter((i) => i.kind !== 'own' && !pinned.has(refKey(i)));
+  return saved.filter((i) => i.kind !== 'own' && i.kind !== 'channel' && !pinned.has(refKey(i)));
 }
 
 /**

@@ -81,7 +81,7 @@ describe('the empty Watch list', () => {
     expect(field.getAttribute('title')).toBeNull();
     fireEvent.mouseEnter(field);
     await flush(400);
-    expect(document.querySelector('.hover-tip')?.textContent).toContain('A YouTube video, playlist or live stream, or a Twitch channel');
+    expect(document.querySelector('.hover-tip')?.textContent).toContain('A YouTube video, playlist, live stream or channel, or a Twitch channel');
   });
 });
 

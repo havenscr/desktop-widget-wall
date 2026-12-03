@@ -36,6 +36,8 @@ import { ModeSwitch } from './ModeSwitch';
 import { useNow } from './useNow';
 import { RowLead, RowText, RowWhen, viewFor } from './ListRows';
 import { WatchLibrary } from './WatchLibrary';
+import { ChannelRow } from './ChannelRow';
+import { newestAtFor, useChannelRefresh, useChannelStore } from './channelStore';
 
 export { PASTE_ERROR_MS };
 /** How long the offer of a second choice (the playlist a pasted video link also names) stays under the field. */
@@ -343,7 +345,10 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
     if (view.chip !== chip) view.setChip(chip);
   }, [view, chip]);
   const filterText = isLinkText(text) ? '' : text;
-  const shown = useMemo(() => sortItems(filterItems(saved, chip, filterText, editing ?? tagging), view.sort, live), [saved, chip, filterText, editing, tagging, view.sort, live]);
+  const channelFeeds = useChannelStore((s) => s.feeds);
+  const channelShorts = useChannelStore((s) => s.shorts);
+  const newestAt = useMemo(() => newestAtFor({ feeds: channelFeeds, shorts: channelShorts }), [channelFeeds, channelShorts]);
+  const shown = useMemo(() => sortItems(filterItems(saved, chip, filterText, editing ?? tagging), view.sort, live, newestAt), [saved, chip, filterText, editing, tagging, view.sort, live, newestAt]);
   const narrowed = chip !== ALL_CHIP || wordsOf(filterText).length > 0;
   // Groups fold the grown card's rows (in memory only: a folded group opens again with the page).
   const grouping = expanded ? view.group : 'none';
@@ -449,6 +454,19 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
       return;
     }
     const parsed = parseLink(text);
+    // A pasted @name is looked up first (signed in only); the refusal line says so when signed out.
+    if (!parsed.ok && parsed.handle) {
+      clearTimeout(errTimer.current);
+      dropOffer();
+      const handle = parsed.handle;
+      void st.addHandle(handle).then((refused) => {
+        if (refused) return showError(refused);
+        setError(null);
+        setText('');
+        closeWatchSearch();
+      });
+      return;
+    }
     const refused = st.addLink(text);
     clearTimeout(errTimer.current);
     dropOffer();
@@ -491,7 +509,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
         value={text}
         placeholder="Search or paste a link"
         aria-label="Search or paste a link"
-        {...tip('Words search YouTube. A YouTube video, playlist or live stream, or a Twitch channel saves to the list.')}
+        {...tip('Words search YouTube. A YouTube video, playlist, live stream or channel, or a Twitch channel, saves to the list.')}
         spellCheck={false}
         autoComplete="off"
         maxLength={4096}
@@ -730,6 +748,23 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
                 <LinkField item={item} onDone={(next) => (setLinking(null), setTimeout(() => document.querySelector<HTMLElement>(`.w-list li[data-key="${next}"] .w-play`)?.focus(), 0))} />
               </li>
             );
+          if (item.kind === 'channel')
+            return (
+              <ChannelRow
+                key={rowKey}
+                rowKey={key}
+                item={item}
+                mode={mode}
+                now={now}
+                inCall={inCall}
+                playingId={playing?.kind === 'video' ? playing.id : null}
+                tags={<TagPills tags={item.tags} label={item.label} mode={mode} />}
+                onBefore={other}
+                onMenu={(e, byKeyboard) => openRowMenu(e, key, byKeyboard)}
+                onRename={() => st.setEditing(key)}
+                onRemove={() => st.remove(key)}
+              />
+            );
           const on = playingKey === key;
           return (
             <li key={rowKey} data-key={key} className="w-item">
@@ -903,6 +938,8 @@ export function WatchCard() {
   const open = useOwnLists((s) => s.open);
   const own = useOwnView();
   const [draft, setDraft] = useState(false);
+  // The channel rows' feeds: read now and every 30 minutes, only while a channel is saved.
+  useChannelRefresh();
   // sky layers: the moon keeps clear of this card (its real box, which grows while the editor is open).
   const [card, setCard] = useState<HTMLElement | null>(null);
   useSkyKeepClear('watch-card', card);

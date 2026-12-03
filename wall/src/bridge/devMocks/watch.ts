@@ -89,6 +89,7 @@ import { registerWatchHistoryMocks } from './watchHistory';
  *                             fourth search result), or two with the first one full (50). Without `ytown` the stores are empty, as with no playlist yet.
  *   ?wjump=playlist|video|none   (with `watch=mock`) what the wall's own player played last: a saved playlist, "Night Drive" (Work's
  *                             "Jump back in" offer), a saved video (no offer), or nothing known (no offer)
+ *   ?wchan=two                (with `watch=mock`) two saved channels after the list: one with a long name and a long newest title (2 new), one with no uploads found
  *   ?wplace=work|home|meet    watch behaviour: after it starts, go to that place, so the video
  *                             plays out of sight and the rail marks Unwind
  */
@@ -97,6 +98,38 @@ const THREE = [
   { kind: 'live', id: 'Lofi_Live01', label: 'Lofi beats radio, live' },
   { kind: 'twitch', id: 'pixel_harbor', label: 'pixel_harbor' },
 ];
+const DAY_MS = 86_400_000;
+const CHAN_LONG = 'UCwatchmockchannel000001';
+const CHAN_NONE = 'UCwatchmockchannel000002';
+const CHAN_NAME = 'Weekend slow cooking and evening wind down mixes, the channel';
+const CHAN_NEWEST = 'Slow Sunday ragu from scratch, the whole afternoon with the commentary track on, part two of three, plus a very long note';
+/** Two saved channels for `?wchan=two`: the first has two uploads the owner has not seen, the second has none. */
+function channelSaved(): Array<Record<string, unknown>> {
+  const now = Date.now();
+  return [
+    { kind: 'channel', id: CHAN_LONG, label: CHAN_NAME, addedAt: now - 30 * DAY_MS, seenAt: now - 6 * DAY_MS },
+    { kind: 'channel', id: CHAN_NONE, label: 'Quiet Harbor', addedAt: now - 20 * DAY_MS, seenAt: now - 6 * DAY_MS },
+  ];
+}
+/** The feed answers of the two mock channels, and the @name lookup (any name resolves to the first). */
+function registerChannelMocks(): void {
+  mocks.set('wall2_youtube_channel_feeds', (args) => {
+    const now = Math.floor(Date.now() / 1000);
+    const ids = Array.isArray(args?.ids) ? args.ids.filter((id): id is string => typeof id === 'string') : [];
+    return ids.flatMap((id) => {
+      if (id === CHAN_LONG) {
+        return [{ id, name: CHAN_NAME, stale: false, uploads: [
+          { id: 'chv00000001', title: CHAN_NEWEST, at: now - 2 * 86_400 },
+          { id: 'chv00000002', title: 'Pasta water, explained', at: now - 4 * 86_400 },
+          { id: 'chv00000003', title: 'Kitchen tour', at: now - 9 * 86_400 },
+        ] }];
+      }
+      if (id === CHAN_NONE) return [{ id, name: 'Quiet Harbor', stale: false, uploads: [] }];
+      return [];
+    });
+  });
+  mocks.set('wall2_youtube_channel_resolve', () => ({ id: CHAN_LONG, title: CHAN_NAME, pic: null }));
+}
 /** The three items with labels long enough to need two lines (and an ellipsis) on a pin. */
 /** Invented library pins: ids are made up, and the covers are real shaped addresses that the picture seam draws. */
 const HARBOR = { kind: 'spotify-playlist', id: '0000000000000000000771', name: 'Harbor lights', art: 'https://i.scdn.co/image/ab67616d00001e02' + 'a1b2c3d4e5f60718293a4b5c6d7e8f9001122334'.slice(0, 24) };
@@ -397,6 +430,7 @@ export function registerWatchMocks(): void {
   mocks.set('wall2_watch_open', () => undefined);
   if (knob('watch') !== 'mock') return;
   registerWatchHistoryMocks();
+  if (knob('wchan')) registerChannelMocks();
   framePoster.render = knob('wposter') === 'bright' ? brightPoster : poster;
   const list = knob('wlist') ?? 'three';
   const ownState = knob('wown');
@@ -430,7 +464,7 @@ export function registerWatchMocks(): void {
     else if (yt) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...yt.saved, ...THREE])));
     else if (playGroups) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...OWN_SAVED.slice(0, 2), { kind: 'own', id: LONG_OWN, label: knob('wlongpl') !== null ? LONG_OWN_NAME_MAX : LONG_OWN_NAME }, ...OWN_SAVED.slice(2, 3), ...OWN_VIDEOS.slice(0, 9).map(([id, label, , seconds]) => ({ kind: 'video', id, label, seconds })), ...many().slice(0, 14)])));
     else if (list === 'none') localStorage.removeItem(SAVED_KEY);
-    else localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(list === 'many' ? many() : list === 'full' ? many(200) : list === 'default' ? DEFAULTS : knob('wpins') === 'long' ? LONG_THREE : THREE)));
+    else localStorage.setItem(SAVED_KEY, JSON.stringify(tagged([...(list === 'many' ? many() : list === 'full' ? many(200) : list === 'default' ? DEFAULTS : knob('wpins') === 'long' ? LONG_THREE : THREE), ...(knob('wchan') ? channelSaved() : [])])));
     const pins = knob('wpins');
     const keys = THREE.map((i) => `${i.kind}:${i.id}`);
     if (pins === 'one') localStorage.setItem(PINS_KEY, JSON.stringify([keys[0]]));

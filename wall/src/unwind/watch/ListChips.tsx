@@ -13,7 +13,7 @@ interface Props {
   onGroup?: (group: GroupBy) => void;
 }
 
-/** The chips in order: All, Live, Videos, Playlists, Twitch (only while one is saved), then the tags, most used first. */
+/** The chips in order: All, Live, Videos, Playlists, Channels and Twitch (each only while one is saved), then the tags, most used first. */
 export function chipList(counts: ChipCounts): { id: ChipId; label: string; count: number }[] {
   const out: { id: ChipId; label: string; count: number }[] = [
     { id: 'all', label: 'All', count: counts.all },
@@ -21,6 +21,7 @@ export function chipList(counts: ChipCounts): { id: ChipId; label: string; count
     { id: 'video', label: 'Videos', count: counts.video },
     { id: 'playlist', label: 'Playlists', count: counts.playlist },
   ];
+  if (counts.channel > 0) out.push({ id: 'channel', label: 'Channels', count: counts.channel });
   if (counts.twitch > 0) out.push({ id: 'twitch', label: 'Twitch', count: counts.twitch });
   for (const t of counts.tags) out.push({ id: t.chip, label: `#${t.name}`, count: t.count });
   return out;

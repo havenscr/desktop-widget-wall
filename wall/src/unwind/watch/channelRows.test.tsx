@@ -1,0 +1,344 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mocks } from '../../bridge/tauri';
+import { resetNowPlaying } from '../../music/store';
+import { useSignalStore } from '../../signals/store';
+import { usePlaceStore } from '../../state/places';
+import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
+import { resetLastPlayed } from '../lastPlayed';
+import { readYoutubeStatus, resetYoutubeStatus } from '../ytmusic/status';
+import { resetQueue } from '../ytmusic/queue';
+import { CHANNEL_REFRESH_MS, resetChannels } from './channelStore';
+import { LINK_ERRORS } from './links';
+import { useListView } from './listViewStore';
+import { OWN_KEY, resetOwnLists } from './ownLists';
+import { resetOwnDetails } from './ownDetails';
+import { resetOwnPlay } from './ownPlay';
+import { framePoster } from './PlayerFrame';
+import { SAVED_KEY } from './saved';
+import { resetWatch, useWatchStore } from './store';
+import { UnwindView } from './testView';
+import { resetLiveNow } from './liveNow';
+
+vi.setConfig({ testTimeout: 20_000 });
+
+const flush = async (ms = 0) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+};
+const w = () => useWatchStore.getState();
+const CH = 'UCaaaaaaaaaaaaaaaaaaaaaa';
+const CH_NONE = 'UCbbbbbbbbbbbbbbbbbbbbbb';
+const V1 = 'chv00000001';
+const V2 = 'chv00000002';
+const V3 = 'chv00000003';
+const DAY = 86_400;
+const signedIn = () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 100 });
+
+function seed(saved: unknown[]) {
+  localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
+  localStorage.setItem(OWN_KEY, JSON.stringify({ v: 1, lists: {} }));
+  resetWatch();
+  resetOwnLists();
+  resetOwnPlay();
+  resetQueue();
+  resetOwnDetails();
+  resetChannels();
+  w().setTab('watch');
+}
+const channel = (extra: Record<string, unknown> = {}) => ({ kind: 'channel', id: CH, label: 'Mira Vale', seenAt: Date.now() - 6 * DAY * 1000, ...extra });
+const uploads = () => {
+  const now = Math.floor(Date.now() / 1000);
+  return [
+    { id: V1, title: 'Newest film', at: now - 2 * DAY },
+    { id: V2, title: 'Second film', at: now - 4 * DAY },
+    { id: V3, title: 'Old film', at: now - 9 * DAY },
+  ];
+};
+function feeds(calls: string[][] = [], list = uploads) {
+  mocks.set('wall2_youtube_channel_feeds', (a) => {
+    const ids = (a as { ids: string[] }).ids;
+    calls.push(ids);
+    return ids.map((id) => ({ id, name: id === CH ? 'Mira Vale Channel' : 'Quiet Harbor', stale: false, uploads: id === CH ? list() : [] }));
+  });
+  return calls;
+}
+const row = (id = CH) => document.querySelector<HTMLElement>(`li[data-key="channel:${id}"]`);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  resetTip();
+  resetYoutubeStatus();
+  resetLiveNow();
+  usePlaceStore.setState({ active: 'unwind', from: 'work' });
+  useSignalStore.setState({ call: null });
+  mocks.set('get_now_playing', () => null);
+  mocks.set('wall2_youtube_status', () => ({ setup: false, signedIn: false, reason: 'not set up', searchesLeft: null }));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  mocks.clear();
+  resetNowPlaying();
+  resetLastPlayed();
+  resetChannels();
+  useListView.getState().setSort('recent');
+  useListView.getState().setChip('all');
+  localStorage.clear();
+  framePoster.render = null;
+});
+
+const show = async () => {
+  render(
+    <>
+      <UnwindView />
+      <HoverTipLayer />
+    </>,
+  );
+  await flush();
+  await flush();
+};
+
+describe('a channel row', () => {
+  it('shows the name, the newest upload with its age, and the count of new ones', async () => {
+    seed([channel()]);
+    feeds();
+    await show();
+    const r = row()!;
+    expect(r).not.toBeNull();
+    expect(within(r).getByText('Mira Vale')).toBeTruthy();
+    expect(r.querySelector('.w-newbadge')?.textContent).toBe('2 new');
+    expect(r.querySelector('.w-chinit')?.textContent).toBe('MV');
+    const play = r.querySelector<HTMLButtonElement>('.w-play')!;
+    expect(play.getAttribute('aria-label')).toBe('Mira Vale, newest Newest film, 2d ago, 2 new');
+    expect(play.disabled).toBe(false);
+  });
+
+  it('plays the newest upload as a video, resets the new count and is On while it plays', async () => {
+    seed([channel()]);
+    feeds();
+    await show();
+    fireEvent.click(row()!.querySelector('.w-play')!);
+    await flush();
+    expect(w().playing).toMatchObject({ kind: 'video', id: V1, label: 'Newest film' });
+    expect(w().saved[0]!.seenAt!).toBeGreaterThan(Date.now() - 60_000);
+    expect(w().saved[0]!.plays).toBe(1);
+    const r = row()!;
+    expect(r.querySelector('.w-newbadge')).toBeNull();
+    expect(r.querySelector('.w-on')?.textContent).toBe('On');
+    expect(r.querySelector('.w-play')!.getAttribute('aria-pressed')).toBe('true');
+    // The channel itself is never what plays.
+    expect(w().playing!.kind).toBe('video');
+    w().play({ kind: 'channel', id: CH });
+    expect(w().playing!.id).toBe(V1);
+  });
+
+  it('is disabled and says so when no upload was found, and is not a Channels row of the saved video kind', async () => {
+    seed([channel({ id: CH_NONE, label: 'Quiet Harbor' })]);
+    feeds();
+    await show();
+    const r = row(CH_NONE)!;
+    expect(r.querySelector<HTMLButtonElement>('.w-play')!.disabled).toBe(true);
+    expect(r.textContent).toContain('No uploads found');
+    expect(r.querySelector('.w-newbadge')).toBeNull();
+  });
+
+  it('says it is checking until the first read has finished', async () => {
+    seed([channel()]);
+    mocks.set('wall2_youtube_channel_feeds', () => new Promise(() => undefined));
+    await show();
+    expect(row()!.textContent).toContain('Checking for uploads');
+    expect(row()!.querySelector<HTMLButtonElement>('.w-play')!.disabled).toBe(true);
+  });
+
+  it('fills the label from the feed once, never over a typed name', async () => {
+    seed([{ kind: 'channel', id: CH, label: 'YouTube channel', seenAt: Date.now() }, { kind: 'channel', id: CH_NONE, label: 'My name', named: true }]);
+    feeds();
+    await show();
+    expect(w().saved.find((i) => i.id === CH)!.label).toBe('Mira Vale Channel');
+    expect(w().saved.find((i) => i.id === CH_NONE)!.label).toBe('My name');
+  });
+
+  it('keeps a channel it has no copy for out of trouble when a read fails', async () => {
+    seed([channel()]);
+    mocks.set('wall2_youtube_channel_feeds', () => {
+      throw new Error('down');
+    });
+    await show();
+    expect(row()!.textContent).toContain('No uploads found');
+  });
+});
+
+describe('the refresh', () => {
+  it('reads on mount and every 30 minutes while a channel is saved', async () => {
+    seed([channel()]);
+    const calls = feeds();
+    await show();
+    expect(calls).toEqual([[CH]]);
+    await flush(CHANNEL_REFRESH_MS);
+    expect(calls.length).toBe(2);
+    await flush(CHANNEL_REFRESH_MS);
+    expect(calls.length).toBe(3);
+  });
+
+  it('reads nothing while no channel is saved', async () => {
+    seed([{ kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }]);
+    const calls = feeds();
+    await show();
+    await flush(CHANNEL_REFRESH_MS * 3);
+    expect(calls).toEqual([]);
+  });
+
+  it('reads when a channel is added to a list that had none, and stops its timer when the last goes', async () => {
+    seed([{ kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }]);
+    const calls = feeds();
+    await show();
+    act(() => void w().addRef({ kind: 'channel', id: CH }, false));
+    await flush();
+    expect(calls).toEqual([[CH]]);
+    act(() => w().remove(`channel:${CH}`));
+    await flush(CHANNEL_REFRESH_MS * 2);
+    expect(calls.length).toBe(1);
+  });
+});
+
+describe('Shorts', () => {
+  const answer = (seconds: Record<string, number>, asked: string[][] = []) =>
+    mocks.set('wall2_youtube_videos', (a) => {
+      const ids = (a as { ids: string[] }).ids;
+      asked.push(ids);
+      return ids.map((id) => ({ id, title: 'T', channel: 'C', seconds: seconds[id] ?? 600 }));
+    });
+
+  it('signed in, a 180 second upload is not new and not the one that plays; 181 is', async () => {
+    seed([channel()]);
+    feeds();
+    mocks.set('wall2_youtube_status', signedIn);
+    answer({ [V1]: 180, [V2]: 181 });
+    await show();
+    await flush();
+    const r = row()!;
+    expect(r.querySelector('.w-newbadge')?.textContent).toBe('1 new');
+    fireEvent.click(r.querySelector('.w-play')!);
+    await flush();
+    expect(w().playing!.id).toBe(V2);
+  });
+
+  it('signed out, every upload counts', async () => {
+    seed([channel()]);
+    feeds();
+    const asked: string[][] = [];
+    answer({ [V1]: 30 }, asked);
+    await show();
+    expect(asked).toEqual([]);
+    expect(row()!.querySelector('.w-newbadge')?.textContent).toBe('2 new');
+  });
+
+  it('a length that is not known is not a Short', async () => {
+    seed([channel()]);
+    feeds();
+    mocks.set('wall2_youtube_status', signedIn);
+    mocks.set('wall2_youtube_videos', (a) => (a as { ids: string[] }).ids.map((id) => ({ id, title: 'T', channel: 'C', seconds: null })));
+    await show();
+    await flush();
+    expect(row()!.querySelector('.w-newbadge')?.textContent).toBe('2 new');
+  });
+});
+
+describe('the Channels chip and the sort', () => {
+  it('has a Channels chip only while one is saved, and it shows only channels', async () => {
+    seed([{ kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }]);
+    feeds();
+    await show();
+    expect(screen.queryByRole('button', { name: /^Channels/ })).toBeNull();
+    act(() => void w().addRef({ kind: 'channel', id: CH }, false));
+    await flush();
+    const chip = screen.getByRole('button', { name: 'Channels, 1' });
+    fireEvent.click(chip);
+    await flush();
+    expect(document.querySelectorAll('.w-list li.w-item').length).toBe(1);
+    expect(row()).not.toBeNull();
+  });
+
+  it('Newest uploaded puts a channel among the videos by its newest upload', async () => {
+    const day = (ago: number) => new Date(Date.now() - ago * DAY * 1000).toISOString().slice(0, 10);
+    seed([
+      { kind: 'video', id: 'Ab3dEfGh1jK', label: 'Older video', uploaded: day(10) },
+      channel(),
+      { kind: 'video', id: 'Zz9dEfGh1jK', label: 'Newer video', uploaded: day(1) },
+    ]);
+    feeds();
+    await show();
+    act(() => useListView.getState().setSort('uploaded'));
+    await flush();
+    const order = [...document.querySelectorAll('.w-list li.w-item')].map((li) => li.getAttribute('data-key'));
+    expect(order).toEqual(['video:Zz9dEfGh1jK', `channel:${CH}`, 'video:Ab3dEfGh1jK']);
+  });
+});
+
+describe('saving a channel', () => {
+  const field = () => screen.getByLabelText('Search or paste a link') as HTMLInputElement;
+  const paste = async (text: string) => {
+    fireEvent.change(field(), { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await flush();
+    await flush();
+  };
+
+  it('saves a /channel/ link at once and leaves no name field open', async () => {
+    seed([{ kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }]);
+    feeds();
+    await show();
+    await paste(`https://www.youtube.com/channel/${CH}/videos`);
+    expect(w().saved[0]).toMatchObject({ kind: 'channel', id: CH });
+    expect(w().editing).toBeNull();
+    expect(w().saved[0]!.seenAt).toBeDefined();
+  });
+
+  it('refuses a pasted @name while signed out, with the sign-in line, and saves nothing', async () => {
+    seed([{ kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }]);
+    const resolved: string[] = [];
+    mocks.set('wall2_youtube_channel_resolve', (a) => (resolved.push((a as { handle: string }).handle), { id: CH, title: 'x', pic: null }));
+    await show();
+    await paste('https://www.youtube.com/@mira.vale');
+    expect(screen.getByRole('alert').textContent).toBe(LINK_ERRORS.handle);
+    expect(resolved).toEqual([]);
+    expect(w().saved).toHaveLength(1);
+  });
+
+  it('looks a pasted @name up when signed in and saves the channel with its name and picture', async () => {
+    seed([{ kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }]);
+    feeds();
+    mocks.set('wall2_youtube_status', signedIn);
+    mocks.set('wall2_youtube_channel_resolve', () => ({ id: CH, title: 'Mira Vale', pic: 'https://yt3.ggpht.com/abc=s88' }));
+    await show();
+    await paste('youtube.com/@mira.vale');
+    expect(w().saved[0]).toMatchObject({ kind: 'channel', id: CH, label: 'Mira Vale', pic: 'https://yt3.ggpht.com/abc=s88' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says so when no channel has that @name, and when the lookups are used up', async () => {
+    seed([{ kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }]);
+    mocks.set('wall2_youtube_status', signedIn);
+    mocks.set('wall2_youtube_channel_resolve', () => {
+      throw 'not found';
+    });
+    await show();
+    await paste('youtube.com/@nobody.here');
+    expect(screen.getByRole('alert').textContent).toBe('No YouTube channel has that @name.');
+    mocks.set('wall2_youtube_channel_resolve', () => {
+      throw 'quota';
+    });
+    await paste('youtube.com/@nobody.here');
+    expect(screen.getByRole('alert').textContent).toMatch(/used up/);
+  });
+
+  it('a signed-in status read late still gets the same refusal when the status says no', async () => {
+    seed([]);
+    await show();
+    await act(async () => void (await readYoutubeStatus()));
+    await paste('youtube.com/@mira.vale');
+    expect(screen.getByRole('alert').textContent).toBe(LINK_ERRORS.handle);
+  });
+});
