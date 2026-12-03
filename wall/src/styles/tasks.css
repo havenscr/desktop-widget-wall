@@ -585,8 +585,7 @@
 }
 .tb-addgo {
   flex: none;
-  color: #06041a;
-  background: var(--cyan);
+  color: var(--cyan);
   border-color: var(--cyan);
 }
 .tb-addgo:disabled,

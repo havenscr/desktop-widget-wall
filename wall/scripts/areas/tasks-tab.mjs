@@ -7,6 +7,8 @@ const fitQuery = (knobs) => `?hz=work&at=${at}&clock=review&weather=ok&screen=ta
 const ALL = '.tb-chips .tb-chip:nth-child(3)';
 const Q2_FIRST = '.tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main';
 const checks = ['.tb', '.tb-lane'];
+const ADD = '.tb-add';
+const LONG_TEXT = 'Draft the renewal letter for the long lease with every clause from the old contract kept, then send it to the landlord and the two co-signers for review before the end of the month';
 const variant = (name, knobs, extra = {}) => ({ name: 'Tasks, ' + name, q: fitQuery(knobs), checks, ...extra });
 
 // Runs in the page.
@@ -48,7 +50,7 @@ function measureTasks() {
   }
   if (small.length) fails.push('tasks: ' + small.length + ' texts under 16 px (' + small.slice(0, 3).join(', ') + ')');
   // Labels whole: one line, nothing cut. (A row title may fade at the edge; it never takes an ellipsis.)
-  const labels = root.querySelectorAll('.tb-name, .tb-tot, .tb-due, .tb-est, .tb-chip, .tb-sum, .tb-more-row, .tb-open, .tb-fact:not(.tb-listname), .tb-tag');
+  const labels = root.querySelectorAll('.tb-name, .tb-tot, .tb-due, .tb-est, .tb-chip, .tb-addchip, .tb-addgo, .tb-addx, .tb-sum, .tb-more-row, .tb-open, .tb-fact:not(.tb-listname), .tb-tag');
   for (const el of labels) {
     const b = el.getBoundingClientRect();
     if (b.width === 0) continue;
@@ -320,7 +322,8 @@ function measureTasks() {
   }
   // The control row: Today, Week, All chips and Find, the summary at the right.
   const chips = [...root.querySelectorAll('.tb-chips .tb-chip')].map((c) => c.textContent.trim());
-  if (chips.join(',') !== 'Today,Week,All') fails.push('tasks: the view chips read "' + chips.join(',') + '", expected Today,Week,All');
+  // With the add bar open the bar stands where the chips are.
+  if (!root.querySelector('.tb-addbar') && chips.join(',') !== 'Today,Week,All') fails.push('tasks: the view chips read "' + chips.join(',') + '", expected Today,Week,All');
   if (!root.querySelector('.tb-find')) fails.push('tasks: Find is missing');
   // A closed row keeps its title column at about 55% of the row or more; chips that do not fit beside it wrap under it.
   for (const m of root.querySelectorAll('.tb-row:not(.open) .tb-main')) {
@@ -330,8 +333,39 @@ function measureTasks() {
     const tw = t.getBoundingClientRect().width;
     if (tw < mw * 0.55 - 1) { fails.push('tasks: a row title column is ' + r1(tw) + ' px of ' + r1(mw) + ' px (under 55%), squeezed by the chips beside it'); break; }
   }
+  // Quick add: with the bar open, every control of the row is whole and inside the board, none over another, the field is 16 px or more
+  // and wide enough to type in, and a reason (if any) is not cut.
+  const bar = root.querySelector('.tb-addbar');
+  if (bar) {
+    const field = bar.querySelector('.tb-addtext');
+    if (!field) fails.push('tasks: the add bar has no text field');
+    else {
+      if (parseFloat(getComputedStyle(field).fontSize) < 16 - 0.01) fails.push('tasks: the add field text is under 16 px');
+      if (field.getBoundingClientRect().width < 160 - 0.5) fails.push('tasks: the add field is ' + r1(field.getBoundingClientRect().width) + ' px wide, under 160');
+    }
+    const parts = [...root.querySelectorAll('.tb-ctl > *')].filter((e) => e.getBoundingClientRect().width > 0 && !e.classList.contains('u-sr-only'));
+    parts.forEach((e, i) => {
+      const b = e.getBoundingClientRect();
+      if (b.right > bb.right + 0.5 || b.left < bb.left - 0.5) fails.push('tasks: a control of the add row sits outside the board (x ' + r1(b.left) + ' to ' + r1(b.right) + ')');
+      if (i > 0) {
+        const prev = parts[i - 1].getBoundingClientRect();
+        if (b.left < prev.right - 0.5) fails.push('tasks: a control of the add row overlaps the one before it (' + r1(prev.right - b.left) + ' px)');
+      }
+    });
+    for (const el of bar.querySelectorAll('button, input')) {
+      const b = el.getBoundingClientRect();
+      if (b.right > bar.getBoundingClientRect().right + 0.5 || el.scrollWidth > el.clientWidth + 1 && el.tagName === 'BUTTON') { fails.push('tasks: an add bar control runs past the bar or is cut off'); break; }
+    }
+    const ctlBox = root.querySelector('.tb-ctl').getBoundingClientRect();
+    if (ctlBox.height > 44.5 || bar.getBoundingClientRect().height > 44.5) fails.push('tasks: the add row grew to ' + r1(Math.max(ctlBox.height, bar.getBoundingClientRect().height)) + ' px, expected 44');
+    const err = root.querySelector('.tb-adderr');
+    if (err) {
+      const eb = err.getBoundingClientRect();
+      if (eb.height > 44.5 || err.scrollHeight > err.clientHeight + 1) fails.push('tasks: the add reason is cut off or taller than the row');
+    }
+  }
   const sum = root.querySelector('.tb-sum');
-  if (!sum || !/\d+ shown, /.test(sum.textContent)) fails.push('tasks: the summary line is missing');
+  if (!root.querySelector('.tb-adderr') && (!sum || !/\d+ shown, /.test(sum.textContent))) fails.push('tasks: the summary line is missing');
   return fails;
 }
 
@@ -359,6 +393,12 @@ export default {
       variant('All, the 60 character list name row open', '', { click: ALL + ' >> .tb-row[data-task=b13] .tb-main' }),
       variant('All, a row open', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
       variant('All, long titles, Now three four-line, after plus N more in the first lane', 'board=long&now=3&nowlen=four', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-more-row' }),
+      variant('Add bar open', '', { click: ADD }),
+      variant('Add bar open, All', '', { click: ALL + ' >> ' + ADD }),
+      variant('Add bar open, a long typed title', '', { click: ADD + ' >> type:.tb-addtext=' + LONG_TEXT }),
+      variant('Add bar open, a long typed title, Now three', 'now=3', { click: ADD + ' >> type:.tb-addtext=' + LONG_TEXT }),
+      variant('Add bar open, a failed add shows its reason', 'addfail=1', { click: ADD + ' >> type:.tb-addtext=' + LONG_TEXT + ' >> .tb-addgo' }),
+      variant('Add bar open, an empty add shows its reason', '', { click: ADD + ' >> .tb-addgo' }),
       variant('Now empty', 'now=0'),
       variant('Now one', 'now=1'),
       variant('Now three long titles', 'now=3'),
@@ -391,6 +431,31 @@ export default {
         css: '.tb-title { flex: 0 1 30% !important; min-width: 0 !important; } .tb-main { flex-wrap: nowrap !important; }',
         expect: /^ *FAIL tasks: a row title column is .* \(under 55%\)/m,
         appliesTo: (v) => v.name === 'Tasks, All, long titles, Now three four-line, after plus N more in the first lane',
+      },
+      'tasktab-add-small-field': {
+        css: '.tb-addtext { font-size: 13px !important; }',
+        expect: /^ *FAIL tasks: the add field text is under 16 px/m,
+        appliesTo: (v) => v.name === 'Tasks, Add bar open, a long typed title',
+      },
+      'tasktab-add-overflow': {
+        css: '.tb-addgroup { gap: 90px !important; }',
+        expect: /^ *FAIL tasks: (a control of the add row sits outside the board|an add bar control runs past the bar|a control of the add row overlaps)/m,
+        appliesTo: (v) => v.name === 'Tasks, Add bar open, All',
+      },
+      'tasktab-add-chip-wraps': {
+        css: '.tb-addchip { white-space: normal !important; width: 54px !important; }',
+        expect: /^ *FAIL tasks: the label ".*" wraps or is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Add bar open',
+      },
+      'tasktab-add-row-grows': {
+        css: '.tb-addbar { flex-wrap: wrap !important; height: auto !important; } .tb-addtext { flex: 1 1 100% !important; }',
+        expect: /^ *FAIL tasks: the add row grew to .* px, expected 44/m,
+        appliesTo: (v) => v.name === 'Tasks, Add bar open, a long typed title',
+      },
+      'tasktab-add-reason-cut': {
+        css: '.tb-adderr { max-width: 60px !important; max-height: 20px !important; overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: the add reason is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Add bar open, a failed add shows its reason',
       },
       'tasktab-gutter': {
         css: '.tb-lanes { gap: 40px !important; }',
