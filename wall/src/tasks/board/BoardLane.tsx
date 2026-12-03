@@ -55,6 +55,9 @@ export function BoardLane({
   // The list window is always whole rows: its height is cut to the bottom of the last row that fully fits
   // below the top row, and the rows past it are the "plus N more" count.
   const [winH, setWinH] = useState<number | null>(null);
+  // The window height the last measure asked for. A measure sets state that lands only on the next render, so the open-row check below compares
+  // against this, not the state it closes over: in the commit that cuts the window, that state still holds the old, uncut height.
+  const wantWinH = useRef<number | null>(null);
   const measure = useCallback(() => {
     const body = bodyRef.current;
     const list = listRef.current;
@@ -62,6 +65,7 @@ export function BoardLane({
     const rows = (Array.from(list.children) as HTMLElement[]).map((li) => ({ top: li.offsetTop, height: li.offsetHeight }));
     const page = pageLane(rows, list.scrollTop, list.scrollHeight, body.clientHeight, MORE_ROW_PX);
     setHiddenRows((n) => (n === page.hidden ? n : page.hidden));
+    wantWinH.current = page.winH;
     setWinH((h) => (h === page.winH ? h : page.winH));
     nextTopRef.current = page.nextTop;
   }, []);
@@ -85,7 +89,8 @@ export function BoardLane({
     const st = list.scrollTop;
     // A row taller than the window is in place when the window starts inside it; any other row must be wholly in the window.
     const inView = row.offsetHeight > list.clientHeight + 1 ? st >= top - 1 && st < bottom : top >= st - 1 && bottom <= st + list.clientHeight + 1;
-    if (inView && winH !== null && Math.abs(list.clientHeight - winH) <= 1) {
+    const cut = wantWinH.current;
+    if (inView && cut !== null && Math.abs(list.clientHeight - cut) <= 1) {
       wantOpen.current = '';
       return;
     }

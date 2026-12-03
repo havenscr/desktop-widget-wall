@@ -10,11 +10,13 @@ const lane = (ids: string[]): Lane => ({ id: 'q4', title: 'Neither', tasks: ids.
 const ROOM = 426;
 const SHORT = 150;
 const OPEN = 270;
+/** Rows whose id starts with x are this tall, so a lane can fill its room almost exactly. */
+const TINY = 40;
 
-/** A small layout engine: rows stack at SHORT px (OPEN px when open), the list window is its style height (the lane's room until one is set), scrollTop is clamped. */
+/** A small layout engine: rows stack at SHORT px (TINY px for an x id, OPEN px when open), the list window is its style height (the lane's room until one is set), scrollTop is clamped. */
 function layout() {
   const scroll = new WeakMap<Element, number>();
-  const heightOf = (el: HTMLElement) => (el.hasAttribute('data-open') ? OPEN : SHORT);
+  const heightOf = (el: HTMLElement) => (el.hasAttribute('data-open') ? OPEN : el.getAttribute('data-task')?.startsWith('x') ? TINY : SHORT);
   const content = (list: HTMLElement) => Array.from(list.children).reduce((n, c) => n + heightOf(c as HTMLElement), 0);
   const winOf = (el: HTMLElement) => (el.classList.contains('tb-list') ? (el.style.height ? parseFloat(el.style.height) : ROOM) : ROOM);
   const spies = [
@@ -75,6 +77,22 @@ it('a row that lands open below the lane window is brought wholly into view', ()
     expect(st).toBe(open.offsetTop);
     expect(open.offsetTop).toBeGreaterThanOrEqual(st);
     expect(open.offsetTop + open.offsetHeight).toBeLessThanOrEqual(st + list.clientHeight + 1);
+  } finally {
+    undo();
+  }
+});
+
+it('a row that lands open in a lane that fit whole is brought into view once the window is cut', () => {
+  const undo = layout();
+  try {
+    // The lane fits its room uncut (420 of 426 px). The moved row lands second, wholly inside that uncut height, and the same commit's measure
+    // cuts the window to the first row: the row must be judged against the cut window, not the old height.
+    const { rerender } = render(props(lane(['a', 'b', 'x1', 'x2', 'x3']), null));
+    rerender(props(lane(['a', 'm', 'b', 'x1', 'x2', 'x3']), 'm'));
+    const list = document.querySelector('.tb-list') as HTMLElement;
+    const open = list.querySelector('[data-open]') as HTMLElement;
+    expect(list.scrollTop).toBe(open.offsetTop);
+    expect(open.offsetTop + open.offsetHeight).toBeLessThanOrEqual(list.scrollTop + list.clientHeight + 1);
   } finally {
     undo();
   }

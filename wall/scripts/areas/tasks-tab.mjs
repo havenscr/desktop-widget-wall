@@ -503,6 +503,7 @@ export default {
       variant('Move, a failed move', 'movefail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
       variant('Move, a timed out move', 'movefail=2', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q1') }),
       variant('Move, the first Urgent + Important row into a full Neither lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:nth-child(1) .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
+      variant('Move, the first Urgent + Important row into a Neither lane that fit whole before the move', 'board=many', { click: '.tb-lane[data-lane=q1] .tb-row:nth-child(1) .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
       variant('Move, a row after a good move', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
@@ -731,6 +732,11 @@ export default {
         css: '.tb-lane[data-lane=q4] .tb-list { height: 100px !important; }',
         expect: /^ *FAIL tasks: the moved open row is not whole in its lane/m,
         appliesTo: (v) => v.name === 'Tasks, Move, the first Urgent + Important row into a full Neither lane',
+      },
+      'tasktab-moved-row-past-cut': {
+        css: '.tb-lane[data-lane=q4] .tb-list { max-height: 97px !important; }',
+        expect: /^ *FAIL tasks: the moved open row is not whole in its lane/m,
+        appliesTo: (v) => v.name === 'Tasks, Move, the first Urgent + Important row into a Neither lane that fit whole before the move',
       },
       'tasktab-move-no-moving': {
         css: '.tb-move-btn { display: none !important; }',
