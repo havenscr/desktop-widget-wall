@@ -1,6 +1,8 @@
 import { IconArrowsMove, IconBolt, IconCalendarEvent, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { DueMenu } from './DueMenu';
+import { EstimateMenu } from './EstimateMenu';
+import type { EstimateChoice } from './estimateTask';
 import type { DueChoice } from './dueTask';
 import { MoveMenu } from './MoveMenu';
 import { ratedLane, type LaneId } from './model';
@@ -72,6 +74,9 @@ export function BoardRow({
   dueBusy,
   dueError,
   onDue,
+  estBusy,
+  estError,
+  onEstimate,
 }: {
   task: TaskItem;
   now: number;
@@ -97,21 +102,30 @@ export function BoardRow({
   /** Why its last due change failed. */
   dueError?: string;
   onDue: (choice: DueChoice) => void;
+  /** The task's estimate is being written. */
+  estBusy: boolean;
+  /** Why its last estimate change failed. */
+  estError?: string;
+  onEstimate: (choice: EstimateChoice) => void;
 }) {
   const info = useId();
   const moveBtn = useRef<HTMLButtonElement>(null);
   const dueBtn = useRef<HTMLButtonElement>(null);
+  const estBtn = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
   const [dueMenu, setDueMenu] = useState(false);
+  const [estMenu, setEstMenu] = useState(false);
   // A row that mounts open is one that just changed lane (or came back after a failed move): focus goes to its Move button.
   useEffect(() => {
     if (open && (moving || moveError)) moveBtn.current?.focus();
     else if (open && (dueBusy || dueError)) dueBtn.current?.focus();
+    else if (open && (estBusy || estError)) estBtn.current?.focus();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) {
       setMenu(false);
       setDueMenu(false);
+      setEstMenu(false);
     }
   }, [open]);
   const rowRef = useRef<HTMLLIElement>(null);
@@ -130,7 +144,7 @@ export function BoardRow({
   return (
     <li
       ref={rowRef}
-      aria-busy={moving || dueBusy ? true : undefined}
+      aria-busy={moving || dueBusy || estBusy ? true : undefined}
       data-task={task.id}
       data-open={open ? '' : undefined}
       className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${open ? ' open' : ''}`}
@@ -200,8 +214,35 @@ export function BoardRow({
         <div className="tb-more" id={detail}>
           <div className="tb-facts">
             {(late ?? dueLine(task, at)) && <span className={`tb-fact${late ? ' late' : ''}`}>{late ?? `Due ${dueLine(task, at)}`}</span>}
-            {est && <span className="est tb-est">{est}</span>}
-            {!late && !dueLine(task, at) && !est && <span className="tb-fact">No due date, no estimate</span>}
+            {!late && !dueLine(task, at) && <span className="tb-fact">{est ? 'No due date' : 'No due date, no estimate'}</span>}
+            <button
+              type="button"
+              ref={estBtn}
+              className={`est tb-est tb-est-btn${est ? '' : ' none'}`}
+              data-has-est={est ? '' : undefined}
+              aria-label={estBusy ? 'Setting estimate' : est ? `Estimate ${est}` : 'Estimate'}
+              aria-haspopup="menu"
+              aria-expanded={estMenu}
+              aria-disabled={estBusy ? true : undefined}
+              onClick={estBusy ? undefined : () => setEstMenu((m) => !m)}
+            >
+              {est ?? 'Estimate'}
+            </button>
+            {estMenu && !estBusy && estBtn.current && (
+              <EstimateMenu
+                anchor={estBtn.current}
+                current={task.est ?? null}
+                onPick={(choice) => {
+                  setEstMenu(false);
+                  estBtn.current?.focus();
+                  onEstimate(choice);
+                }}
+                onClose={(restore) => {
+                  setEstMenu(false);
+                  if (restore) estBtn.current?.focus();
+                }}
+              />
+            )}
           </div>
           {(task.list || facts.length > 0 || ages) && (
             <div className="tb-facts tb-detail">
@@ -230,6 +271,11 @@ export function BoardRow({
           {dueError && !dueBusy && (
             <p className="tb-err tb-moveerr tb-dueerr" role="alert">
               Could not set the due date: {dueError}
+            </p>
+          )}
+          {estError && !estBusy && (
+            <p className="tb-err tb-moveerr tb-esterr" role="alert">
+              Could not set the estimate: {estError}
             </p>
           )}
           <div className="tb-acts">

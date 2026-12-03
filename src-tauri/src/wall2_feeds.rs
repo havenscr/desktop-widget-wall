@@ -1237,6 +1237,45 @@ pub async fn wall2_task_due(window: tauri::WebviewWindow, app: tauri::AppHandle,
     out
 }
 
+// Section: setting a task's estimate
+
+/// The request body of an estimate change, built only from the typed choice: "15", "30", "45", "60plus"
+/// or "clear" (null). Nothing else passes.
+fn set_estimate_body(estimate: &str) -> Result<Value, String> {
+    let value = match estimate {
+        "15" | "30" | "45" | "60plus" => Value::from(estimate),
+        "clear" => Value::Null,
+        _ => return Err("Invalid estimate".to_string()),
+    };
+    Ok(serde_json::json!({"estimate": value}))
+}
+
+/// The checks before an estimate change, in order: the window, the choice, then the id (shown by the last good board read).
+fn check_set_estimate(label: &str, id: &str, estimate: &str, board: &[String]) -> Result<Value, String> {
+    crate::wall2_meet::require_wall2(label)?;
+    let body = set_estimate_body(estimate)?;
+    check_open_any(label, id, board, &ShownReads::new())?;
+    Ok(body)
+}
+
+/// Sets or clears the estimate of a task the board showed. The body is built here from the typed choice alone.
+/// Nothing is logged but fixed words.
+#[tauri::command]
+pub async fn wall2_task_estimate(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, estimate: String) -> Result<(), String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let body = check_set_estimate(window.label(), &id, &estimate, &board)?;
+    let base = read_base(&app, "tasksBaseUrl", true)?;
+    let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
+        .await
+        .map_err(|_| "The request did not finish".to_string())?;
+    match &out {
+        Ok(_) => eprintln!("wall2 task estimate: changed"),
+        Err(_) => eprintln!("wall2 task estimate: refused or failed"),
+    }
+    out
+}
+
 // Section: opening a task
 
 /// The task ids each kind of read showed in its last good answer, by read (`next`, or the
@@ -1827,6 +1866,7 @@ mod tests {
             ("pub async fn wall2_task_add(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_move(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_due(", "crate::wall2_meet::require_wall2(window.label())?;"),
+            ("pub async fn wall2_task_estimate(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_home_security(", "crate::wall2_meet::require_wall2(window.label())?;"),
 
         ] {
@@ -2071,6 +2111,54 @@ mod tests {
         let (base, rx) = add_server(200, "");
         assert_eq!(patch_task(&base, "t1", &clear), Ok(()));
         assert!(rx.recv_timeout(Duration::from_secs(5)).unwrap().ends_with(r#"{"due_at":null,"due_is_all_day":0}"#));
+        for code in [201u16, 204, 400, 404, 500, 302, 307] {
+            assert_eq!(patch_task(&add_server(code, "").0, "t1", &body), Err(format!("The service answered {code}")), "{code}");
+        }
+        let gone = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!("http://{}", l.local_addr().unwrap())
+        };
+        assert_eq!(patch_task(&gone, "t1", &body), Err("Could not reach the service".to_string()));
+    }
+
+    #[test]
+    fn estimate_body_is_only_the_typed_choices() {
+        for (choice, want) in [("15", json!("15")), ("30", json!("30")), ("45", json!("45")), ("60plus", json!("60plus")), ("clear", Value::Null)] {
+            assert_eq!(set_estimate_body(choice), Ok(json!({"estimate": want})), "{choice}");
+        }
+        assert_eq!(set_estimate_body("45").unwrap().to_string(), r#"{"estimate":"45"}"#);
+        assert_eq!(set_estimate_body("clear").unwrap().to_string(), r#"{"estimate":null}"#);
+        for bad in ["20", "60", "", "junk", "15 ", "\u{0661}\u{0665}", "\u{ff11}\u{ff15}", "60PLUS", "null", "Clear"] {
+            assert_eq!(set_estimate_body(bad), Err("Invalid estimate".to_string()), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn estimate_checks_choice_board_id_and_window() {
+        let board = vec!["t1".to_string()];
+        assert_eq!(check_set_estimate("wall2", "t1", "30", &board), Ok(json!({"estimate": "30"})));
+        assert_eq!(check_set_estimate("wall2", "t1", "20", &board), Err("Invalid estimate".to_string()));
+        assert_eq!(check_set_estimate("wall2", "t2", "30", &board), Err("Unknown task".to_string()));
+        assert_eq!(check_set_estimate("wall2", "t1", "30", &[]), Err("Unknown task".to_string()));
+        for bad in ["", "a/b", "../x", "a b", "t1?x=1"] {
+            assert!(check_set_estimate("wall2", bad, "30", &[bad.to_string()]).is_err(), "{bad:?}");
+        }
+        assert!(check_set_estimate("main", "t1", "30", &board).is_err());
+    }
+
+    #[test]
+    fn estimate_patches_the_one_task_and_fails_plainly() {
+        let body = set_estimate_body("60plus").unwrap();
+        let (base, rx) = add_server(200, r#"{"id":"t1"}"#);
+        assert_eq!(patch_task(&base, "t1", &body), Ok(()));
+        let seen = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(seen.starts_with("PATCH /api/tasks/t1 HTTP/1.1"), "{seen}");
+        assert!(!seen.to_ascii_lowercase().contains("origin:"), "{seen}");
+        assert!(seen.ends_with(r#"{"estimate":"60plus"}"#), "{seen}");
+        let clear = set_estimate_body("clear").unwrap();
+        let (base, rx) = add_server(200, "");
+        assert_eq!(patch_task(&base, "t1", &clear), Ok(()));
+        assert!(rx.recv_timeout(Duration::from_secs(5)).unwrap().ends_with(r#"{"estimate":null}"#));
         for code in [201u16, 204, 400, 404, 500, 302, 307] {
             assert_eq!(patch_task(&add_server(code, "").0, "t1", &body), Err(format!("The service answered {code}")), "{code}");
         }

@@ -6,6 +6,7 @@ import { NowSlots } from '../tasks/board/NowSlots';
 import { NOW_MAX, pruneAfterMisses, useNowSlots } from '../tasks/board/nowStore';
 import { useAddDraft } from '../tasks/board/useAddDraft';
 import { dueAnnouncement, dueFields, type DueChoice } from '../tasks/board/dueTask';
+import { estimateAnnouncement, type EstimateChoice } from '../tasks/board/estimateTask';
 import { VIEWS, buildBoard, inView, summaryText, type BoardView } from '../tasks/board/model';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
@@ -120,6 +121,22 @@ export function TasksPlace() {
     const stays = inView({ ...task, ...fields }, view, at);
     setDue(id, choice, dueAnnouncement(choice, at, !stays));
   };
+  // An estimate pick: announced; the row stays in every view (no view filters by estimate).
+  const { setEstimate } = t;
+  const onEstimate = (id: string, choice: EstimateChoice) => {
+    if (!rows.some((x) => x.id === id)) return;
+    setEstimate(id, choice, estimateAnnouncement(choice));
+  };
+  // A failed estimate change opens its row again so its reason is in view.
+  const estErrorKey = Object.keys(t.estErrors).join('\u0000');
+  const seenEstErrors = useRef('');
+  useEffect(() => {
+    const ids = estErrorKey === '' ? [] : estErrorKey.split('\u0000');
+    const fresh = ids.filter((id) => !seenEstErrors.current.split('\u0000').includes(id));
+    seenEstErrors.current = estErrorKey;
+    const back = fresh.find((id) => board.lanes.some((l) => l.tasks.some((x) => x.id === id)));
+    if (back !== undefined) setOpenId(back);
+  }, [estErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // A failed due change brings its row back; the row opens again so its reason is in view.
   const dueErrorKey = Object.keys(t.dueErrors).join('\u0000');
   const seenDueErrors = useRef('');
@@ -221,6 +238,9 @@ export function TasksPlace() {
         <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-due-note="">
           {t.dueNote}
         </span>
+        <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-est-note="">
+          {t.estNote}
+        </span>
         <div className="tb-lanes">
           {board.lanes.map((lane) => (
             <BoardLane
@@ -233,6 +253,7 @@ export function TasksPlace() {
               onToggle={(id) => {
                 t.clearMoveError(id);
                 t.clearDueError(id);
+                t.clearEstError(id);
                 setOpenId((cur) => (cur === id ? null : id));
               }}
               nowIds={nowIds}
@@ -247,6 +268,9 @@ export function TasksPlace() {
               dueBusy={t.dueBusy}
               dueErrors={t.dueErrors}
               onDue={onDue}
+              estBusy={t.estBusy}
+              estErrors={t.estErrors}
+              onEstimate={onEstimate}
             />
           ))}
         </div>
