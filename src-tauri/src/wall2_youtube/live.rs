@@ -129,6 +129,13 @@ struct Live {
     chat_channel_id: Option<String>,
     last_live_at: Option<u64>,
     refresh_candidates: bool,
+    /// The read sign in's own channel id (compared in Rust, never logged or returned): `None` until
+    /// checked, then `Some(None)` when it has no channel. One read a sign in; `clear` drops it.
+    reader_channel: Option<Option<String>>,
+    /// Last values written to the log, so an unchanged read adds no line.
+    last_uploads_log: Option<[u32; 3]>,
+    last_details_log: Option<[u32; 6]>,
+    last_owner_log: Option<[u32; 2]>,
     chat: LiveChat,
     chat_day: i64,
     chat_used: u32,
@@ -150,6 +157,7 @@ impl Live {
             status_day: i64::MIN, status_used: 0, fresh_used: 0, start_found: None, kept: Vec::new(),
             quota_all_day: None, busy_until: 0,
             chat_id: None, chat_channel_id: None, last_live_at: None, refresh_candidates: false,
+            reader_channel: None, last_uploads_log: None, last_details_log: None, last_owner_log: None,
             chat: LiveChat { state: "off", messages: Vec::new(), read_at: None, stale: false, stopped_at: None, word: None },
             chat_day: i64::MIN, chat_used: 0, page_token: None, poll_secs: CHAT_FLOOR,
         }
@@ -466,6 +474,57 @@ fn rfc3339(text: &str) -> Option<u64> {
     u64::try_from(local - offset).ok()
 }
 
+/// What the find step may know about the posting slots. Names a stored channel id only; a slot's
+/// token is never asked for here.
+pub(super) trait OwnerAccess {
+    fn slot_channel(&self, slot: usize) -> Option<String>;
+}
+
+/// The real slots, read from the credential store beside the commands.
+struct RealOwner;
+impl OwnerAccess for RealOwner {
+    fn slot_channel(&self, slot: usize) -> Option<String> { super::post_auth::real_channel_id(slot) }
+}
+
+/// Whose view of the channel a find could use. The one place a later token source is added.
+#[derive(Clone, Copy, PartialEq)]
+enum Owner { Slot(usize), Reader, Nobody }
+
+/// Picks the token source in order: the first slot signed in as the named channel, else the read
+/// sign in when it is that channel, else nobody. The read sign in is asked once per sign in
+/// (`channels?mine`, 1 unit of the status day). Returns the choice and the `live-owner` numbers
+/// (reader: 1 is the channel, 0 is not, 2 not checked; slot: 1 when a slot matches).
+fn pick_owner(ctx: &Ctx, owner: &dyn OwnerAccess, channel: &Channel, generation: u64, now: u64) -> (Owner, [u32; 2]) {
+    for slot in 0..super::post_auth::SLOTS.len() {
+        if owner.slot_channel(slot).as_deref() == Some(channel.channel_id.as_str()) {
+            return (Owner::Slot(slot), [2, 1])
+        }
+    }
+    let cached = with_live(|v| v.reader_channel.clone());
+    let reader = match cached {
+        Some(v) => v,
+        None => {
+            let params = [("part", "id"), ("mine", "true"), ("fields", "items/id")];
+            match live_get(ctx, "channels", &params, ReadKind::Channel, generation, now) {
+                Ok(answer) => {
+                    let id = answer.pointer("/items/0/id").and_then(Value::as_str)
+                        .filter(|v| valid_channel_id(v)).map(str::to_string);
+                    let _ = put_live(generation, |v| v.reader_channel = Some(id.clone()));
+                    id
+                }
+                Err(_) => return (Owner::Nobody, [2, 0]),
+            }
+        }
+    };
+    if reader.as_deref() == Some(channel.channel_id.as_str()) { (Owner::Reader, [1, 0]) } else { (Owner::Nobody, [0, 0]) }
+}
+
+fn log_changed<const N: usize>(last: &mut Option<[u32; N]>, now: [u32; N]) -> bool {
+    if *last == Some(now) { return false }
+    *last = Some(now);
+    true
+}
+
 fn status_error(generation: u64, now: u64, word: &'static str) -> LiveStatus {
     let _ = put_live(generation, |v| v.status.word = Some(word));
     with_live(|v| v.status_answer(now))
@@ -496,7 +555,8 @@ fn acquire_status(
         // successful read puts the trigger down, so a failed one is tried again on the next allowed read.
         let due = v.status.state == "scheduled"
             && v.status.scheduled_at.is_some_and(|ms| now.saturating_mul(1000) >= ms && v.start_found != Some(ms));
-        let find = v.refresh_candidates || due
+        // Check again on the none card forces a find: a show that just went live is found by the button.
+        let find = v.refresh_candidates || due || (fresh && v.status.state == "none")
             || v.find_attempt.is_none_or(|at| now.saturating_sub(at) >= FIND_FLOOR);
         if v.details_inflight.is_some() || (find && v.find_inflight.is_some()) {
             return None
@@ -533,7 +593,7 @@ fn put_none(generation: u64, now: u64) {
     });
 }
 
-fn status_with(ctx: &Ctx, channel: Option<Channel>, now: u64, fresh: bool, shown: bool) -> LiveStatus {
+fn status_with(ctx: &Ctx, owner: &dyn OwnerAccess, channel: Option<Channel>, now: u64, fresh: bool, shown: bool) -> LiveStatus {
     let Some(channel) = channel else {
         return with_live(|v| {
             v.days(now); v.channel = None; v.status.state = "not-set-up";
@@ -548,24 +608,38 @@ fn status_with(ctx: &Ctx, channel: Option<Channel>, now: u64, fresh: bool, shown
     let Some((_lease, find, mut ids, generation)) = acquire_status(&channel, now, fresh, shown)
         else { return with_live(|v| v.status_answer(now)) };
     if find {
+        let (_picked, owner_log) = pick_owner(ctx, owner, &channel, generation, now);
+        if put_live(generation, |v| log_changed(&mut v.last_owner_log, owner_log)).unwrap_or(false) {
+            use crate::wall2_youtube_log::{write_counts, CountEvent, Key};
+            write_counts(CountEvent::LiveOwner, &[(Key::Reader, owner_log[0]), (Key::Slot, owner_log[1])]);
+        }
+        // Every owner choice still finds through the uploads list for now; a token source for the
+        // channel's own broadcast list would branch on `_picked` here and nowhere else.
         let uploads = format!("UU{}", &channel.channel_id[2..]);
         let params = [
             ("part", "contentDetails"), ("playlistId", uploads.as_str()),
-            ("maxResults", "5"), ("fields", "items/contentDetails/videoId"),
+            ("maxResults", "15"), ("fields", "items/contentDetails/videoId"),
         ];
         let answer = match live_get(ctx, "playlistItems", &params, ReadKind::Find, generation, now) {
             Ok(v) => v,
             Err(NOT_FOUND) => Value::Object(serde_json::Map::new()),
             Err(w) => return status_error(generation, now, w),
         };
+        let items = answer.get("items").and_then(Value::as_array).map_or(0, Vec::len);
         ids = answer.get("items").and_then(Value::as_array).into_iter().flatten()
             .filter_map(|v| v.pointer("/contentDetails/videoId").and_then(Value::as_str))
-            .filter(|v| id_chars(v, 11..=11)).take(5).map(str::to_string).collect();
-        // A known scheduled or live video stays a candidate after it leaves the newest five uploads.
+            .filter(|v| id_chars(v, 11..=11)).take(15).map(str::to_string).collect();
+        let valid = ids.len();
+        // A known scheduled or live video stays a candidate after it leaves the newest uploads.
         let _ = put_live(generation, |v| {
             for id in v.kept.clone() {
                 if ids.len() >= MAX_DETAIL_IDS { break }
                 if !ids.contains(&id) { ids.push(id); }
+            }
+            let line = [items as u32, valid as u32, (ids.len() - valid) as u32];
+            if log_changed(&mut v.last_uploads_log, line) {
+                use crate::wall2_youtube_log::{write_counts, CountEvent, Key};
+                write_counts(CountEvent::LiveFindUploads, &[(Key::Items, line[0]), (Key::Ids, line[1]), (Key::Kept, line[2])]);
             }
             v.candidates = ids.clone(); v.candidates_at = Some(now);
             v.refresh_candidates = false;
@@ -586,7 +660,29 @@ fn status_with(ctx: &Ctx, channel: Option<Channel>, now: u64, fresh: bool, shown
     };
     let mut live = None; let mut scheduled: Option<u64> = None;
     let mut kept: Vec<String> = Vec::new();
+    // An item from another channel never counts as live or scheduled and is never kept, so a wrong
+    // token or a stray id cannot show another channel's show.
+    let own = |item: &Value| item.pointer("/snippet/channelId").and_then(Value::as_str) == Some(channel.channel_id.as_str());
+    let back = answer.get("items").and_then(Value::as_array).map_or(0, Vec::len);
+    let (mut n_live, mut n_upcoming, mut n_other, mut n_foreign) = (0u32, 0u32, 0u32, 0u32);
     for item in answer.get("items").and_then(Value::as_array).into_iter().flatten() {
+        if !own(item) { n_foreign += 1; continue }
+        match item.pointer("/snippet/liveBroadcastContent").and_then(Value::as_str) {
+            Some("live") if item.pointer("/liveStreamingDetails/actualEndTime").is_none() => n_live += 1,
+            Some("upcoming") => n_upcoming += 1,
+            _ => n_other += 1,
+        }
+    }
+    let details_log = [ids.len() as u32, back as u32, n_live, n_upcoming, n_other, n_foreign];
+    if put_live(generation, |v| log_changed(&mut v.last_details_log, details_log)).unwrap_or(false) {
+        use crate::wall2_youtube_log::{write_counts, CountEvent, Key};
+        write_counts(CountEvent::LiveDetails, &[
+            (Key::Asked, details_log[0]), (Key::Back, details_log[1]), (Key::Live, details_log[2]),
+            (Key::Upcoming, details_log[3]), (Key::Other, details_log[4]), (Key::Foreign, details_log[5]),
+        ]);
+    }
+    for item in answer.get("items").and_then(Value::as_array).into_iter().flatten() {
+        if !own(item) { continue }
         let Some(id) = item.get("id").and_then(Value::as_str).filter(|v| id_chars(v, 11..=11)) else { continue };
         let kind = item.pointer("/snippet/liveBroadcastContent").and_then(Value::as_str);
         let still = match kind {
@@ -600,6 +696,7 @@ fn status_with(ctx: &Ctx, channel: Option<Channel>, now: u64, fresh: bool, shown
     }
     let _ = put_live(generation, |v| v.kept = kept);
     for item in answer.get("items").and_then(Value::as_array).into_iter().flatten() {
+        if !own(item) { continue }
         let kind = item.pointer("/snippet/liveBroadcastContent").and_then(Value::as_str);
         if kind == Some("live") && item.pointer("/liveStreamingDetails/actualEndTime").is_none() {
             if let Some(at) = item.pointer("/liveStreamingDetails/actualStartTime").and_then(Value::as_str).and_then(rfc3339) { live = Some((item, at)); break }
@@ -887,7 +984,7 @@ pub async fn wall2_ytlive_status(window: tauri::WebviewWindow, fresh: Option<boo
             let now = super::unix_now();
             return Ok(with_live(|v| { v.days(now); v.channel = None; v.status.state = "not-set-up"; v.status.word = None; v.status.stale = false; v.status_answer(now) }));
         }
-        super::read_with_app(&app, |ctx| Ok(status_with(ctx, channel, (ctx.now)(), fresh.unwrap_or(false), crate::webview_shown())))
+        super::read_with_app(&app, |ctx| Ok(status_with(ctx, &RealOwner, channel, (ctx.now)(), fresh.unwrap_or(false), crate::webview_shown())))
     }).await.map_err(|_| FAILED.to_string())?
 }
 
@@ -932,6 +1029,17 @@ mod tests {
         let clock = || now.load(Ordering::SeqCst);
         f(&Ctx { http, creds, client: &client(), now: &clock })
     }
+    fn other_channel() -> String { format!("UC{}", "b".repeat(22)) }
+    struct NoSlots;
+    impl OwnerAccess for NoSlots { fn slot_channel(&self, _slot: usize) -> Option<String> { None } }
+    struct FakeOwner(Vec<Option<String>>);
+    impl OwnerAccess for FakeOwner { fn slot_channel(&self, slot: usize) -> Option<String> { self.0.get(slot).cloned().flatten() } }
+    /// Older tests run with no matching slot and a read sign in that is another channel (already
+    /// checked), so their URLs stay the uploads read and the details read.
+    fn status_with(ctx: &Ctx, channel: Option<Channel>, now: u64, fresh: bool, shown: bool) -> LiveStatus {
+        with_live(|v| if v.reader_channel.is_none() { v.reader_channel = Some(Some(other_channel())); });
+        super::status_with(ctx, &NoSlots, channel, now, fresh, shown)
+    }
     fn saved_channel() -> Channel {
         Channel { channel_id: channel_id(), title: "Example Channel".into() }
     }
@@ -947,14 +1055,14 @@ mod tests {
         if let Some(value) = chat { details["activeLiveChatId"] = json!(value); }
         json!({
             "id": id,
-            "snippet": { "liveBroadcastContent": "live" },
+            "snippet": { "liveBroadcastContent": "live", "channelId": channel_id() },
             "liveStreamingDetails": details,
         })
     }
     fn upcoming_video(id: &str, time: &str) -> Value {
         json!({
             "id": id,
-            "snippet": { "liveBroadcastContent": "upcoming" },
+            "snippet": { "liveBroadcastContent": "upcoming", "channelId": channel_id() },
             "liveStreamingDetails": { "scheduledStartTime": time },
         })
     }
@@ -1191,7 +1299,7 @@ mod tests {
         assert!(urls[2].contains("videos?"));
         assert!(urls[3].contains("playlistItems?"));
         assert!(urls[4].contains("videos?"));
-        assert!(urls[0].contains("maxResults=5"));
+        assert!(urls[0].contains("maxResults=15"));
         assert!(urls[1].contains("liveStreamingDetails"));
     }
 
@@ -1455,25 +1563,26 @@ mod tests {
         let creds = FakeCreds::new(Some("refresh"));
         let now = AtomicU64::new(T0);
         let empty = || ok(videos(vec![]));
-        let http = FakeHttp::reads(vec![ok(candidates(&[video_id(1)])), empty(), empty(), empty(), empty(), empty()], vec![]);
+        let found = || ok(candidates(&[video_id(1)]));
+        let http = FakeHttp::reads(vec![found(), empty(), found(), empty(), empty(), empty(), empty(), empty()], vec![]);
         let read = |t: u64, fresh: bool| run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), t, fresh, true));
         let reads = || http.get_urls().len();
         read(T0, false);
         assert_eq!(reads(), 2);
-        with_live(|v| v.fresh_used = FRESH_DAILY_UNITS - 1);
+        with_live(|v| v.fresh_used = FRESH_DAILY_UNITS - 2);
         read(T0 + 20, true);
-        assert_eq!(reads(), 3, "the last fresh unit is spent");
+        assert_eq!(reads(), 4, "the last fresh pair is spent: a forced find and its details read");
         let spent = read(T0 + 40, true);
-        assert_eq!(reads(), 3, "past the cap Check again reads nothing");
+        assert_eq!(reads(), 4, "past the cap Check again reads nothing");
         assert!(spent.fresh_used_up);
         read(T0 + 81, false);
-        assert_eq!(reads(), 4, "minute reads go on");
+        assert_eq!(reads(), 5, "minute reads go on");
         // The reserve: fresh reads stop while the units kept for minute reads would be touched.
         with_live(|v| { v.fresh_used = 0; v.status_used = STATUS_DAILY_UNITS - STATUS_RESERVE; });
         read(T0 + 100, true);
-        assert_eq!(reads(), 4, "the reserve is not for Check again");
+        assert_eq!(reads(), 5, "the reserve is not for Check again");
         read(T0 + 142, false);
-        assert_eq!(reads(), 5, "a minute read still uses it");
+        assert_eq!(reads(), 6, "a minute read still uses it");
     }
 
     #[test]
@@ -2118,14 +2227,14 @@ mod tests {
         }
 
         reset_for_test(); prime_token();
-        let ids: Vec<String> = (0..7).map(video_id).collect();
+        let ids: Vec<String> = (0..17).map(video_id).collect();
         let http = FakeHttp::reads(vec![ok(candidates(&ids)), ok(videos(vec![]))], vec![]);
         run(&http, &creds, &now, |ctx| {
             status_with(ctx, Some(saved_channel()), T0, false, true)
         });
         let videos_url = &http.get_urls()[1];
-        for id in ids.iter().take(5) { assert!(videos_url.contains(id)); }
-        for id in ids.iter().skip(5) { assert!(!videos_url.contains(id)); }
+        for id in ids.iter().take(15) { assert!(videos_url.contains(id)); }
+        for id in ids.iter().skip(15) { assert!(!videos_url.contains(id)); }
     }
 
     #[test]
@@ -2262,7 +2371,7 @@ mod tests {
         let uploads = format!("UU{}", &channel_id()[2..]);
         let expected_find = api_url("playlistItems", &[
             ("part", "contentDetails"), ("playlistId", uploads.as_str()),
-            ("maxResults", "5"), ("fields", "items/contentDetails/videoId"),
+            ("maxResults", "15"), ("fields", "items/contentDetails/videoId"),
         ]);
         let expected_details = api_url("videos", &[
             ("part", "snippet,liveStreamingDetails"), ("id", ids[0].as_str()),
@@ -2443,5 +2552,160 @@ mod tests {
         for private in ["Private", "message", "private-message-id", "private-page-token"] {
             assert!(!added.contains(private), "{private}");
         }
+    }
+
+    fn me_is(id: &str) -> Result<HttpReply, ()> { ok(json!({ "items": [{ "id": id }] })) }
+    fn seed_reader() { with_live(|v| v.reader_channel = Some(Some(other_channel()))); }
+    fn read_with(http: &FakeHttp, owner: &dyn OwnerAccess, t: u64, fresh: bool) -> LiveStatus {
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(t);
+        run(http, &creds, &now, |ctx| super::status_with(ctx, owner, Some(saved_channel()), t, fresh, true))
+    }
+    fn lines_since(before: usize) -> String { crate::wall2_youtube_log::test_lines()[before..].join("") }
+
+    #[test]
+    fn no_owner_token_uses_uploads_with_fifteen_and_checks_the_reader_once() {
+        let _guard = exclusive();
+        reset_for_test(); prime_token();
+        let before = crate::wall2_youtube_log::test_lines().len();
+        let ids = vec![video_id(1)];
+        let http = FakeHttp::reads(vec![
+            me_is(&other_channel()), ok(candidates(&ids)), ok(videos(vec![])),
+            ok(candidates(&ids)), ok(videos(vec![])),
+        ], vec![]);
+        read_with(&http, &NoSlots, T0, false);
+        let urls = http.get_urls();
+        assert_eq!(urls.len(), 3);
+        assert_eq!(urls[0], api_url("channels", &[("part", "id"), ("mine", "true"), ("fields", "items/id")]));
+        assert!(urls[1].contains("playlistItems?") && urls[1].contains("maxResults=15"));
+        assert!(urls[2].contains("videos?"));
+        // The next find (past the five minute floor) does not repeat the channels read.
+        read_with(&http, &NoSlots, T0 + 301, false);
+        let urls = http.get_urls();
+        assert_eq!(urls.len(), 5);
+        assert!(urls[3].contains("playlistItems?") && urls[4].contains("videos?"));
+        let added = lines_since(before);
+        assert!(added.contains("live-owner reader=0 slot=0\n"), "{added}");
+        assert_eq!(added.matches("live-owner").count(), 1);
+    }
+
+    #[test]
+    fn reader_that_is_the_channel_and_a_matching_slot_are_named_in_the_log() {
+        let _guard = exclusive();
+        reset_for_test(); prime_token();
+        let before = crate::wall2_youtube_log::test_lines().len();
+        let http = FakeHttp::reads(vec![me_is(&channel_id()), ok(candidates(&[])), ], vec![]);
+        read_with(&http, &NoSlots, T0, false);
+        assert!(lines_since(before).contains("live-owner reader=1 slot=0\n"));
+        // A matching slot needs no channels read at all.
+        reset_for_test(); prime_token();
+        let before = crate::wall2_youtube_log::test_lines().len();
+        let http = FakeHttp::reads(vec![ok(candidates(&[]))], vec![]);
+        read_with(&http, &FakeOwner(vec![None, Some(other_channel()), Some(channel_id())]), T0, false);
+        assert_eq!(http.get_urls().len(), 1);
+        assert!(http.get_urls()[0].contains("playlistItems?"));
+        assert!(lines_since(before).contains("live-owner reader=2 slot=1\n"));
+    }
+
+    #[test]
+    fn a_failed_reader_check_still_finds_through_uploads_and_is_asked_again() {
+        let _guard = exclusive();
+        reset_for_test(); prime_token();
+        let before = crate::wall2_youtube_log::test_lines().len();
+        let ids = vec![video_id(1)];
+        let http = FakeHttp::reads(vec![
+            reply(500, "{}"), ok(candidates(&ids)), ok(videos(vec![])),
+            me_is(&channel_id()), ok(candidates(&ids)), ok(videos(vec![])),
+        ], vec![]);
+        read_with(&http, &NoSlots, T0, false);
+        assert_eq!(http.get_urls().len(), 3);
+        read_with(&http, &NoSlots, T0 + 301, false);
+        assert!(http.get_urls()[3].contains("channels?"));
+        let added = lines_since(before);
+        assert!(added.contains("live-owner reader=2 slot=0\n") && added.contains("live-owner reader=1 slot=0\n"), "{added}");
+    }
+
+    #[test]
+    fn check_again_in_none_forces_a_find_inside_the_five_minute_floor() {
+        let _guard = exclusive();
+        reset_for_test(); prime_token();
+        let ids = vec![video_id(1)];
+        let http = FakeHttp::reads(vec![
+            ok(candidates(&ids)), ok(videos(vec![])),
+            ok(candidates(&ids)), ok(videos(vec![])),
+            ok(videos(vec![])),
+        ], vec![]);
+        let creds = FakeCreds::new(Some("refresh")); let now = AtomicU64::new(T0);
+        let read = |t: u64, fresh: bool| run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), t, fresh, true));
+        assert_eq!(read(T0, false).state, "none");
+        read(T0 + 20, true);
+        let urls = http.get_urls();
+        assert_eq!(urls.len(), 4);
+        assert!(urls[2].contains("playlistItems?") && urls[3].contains("videos?"));
+        assert_eq!(with_live(|v| v.fresh_used), 2, "draws 2 of the 40");
+        // A plain minute read inside the floor does not find.
+        read(T0 + 81, false);
+        assert_eq!(http.get_urls().len(), 5);
+        assert!(http.get_urls()[4].contains("videos?"));
+        // Check again while a show is already scheduled does not force a find.
+        reset_for_test(); prime_token();
+        let http = FakeHttp::reads(vec![
+            ok(candidates(&ids)), ok(videos(vec![upcoming_video(&ids[0], "2024-01-01T05:00:00Z")])),
+            ok(videos(vec![upcoming_video(&ids[0], "2024-01-01T05:00:00Z")])),
+        ], vec![]);
+        let read = |t: u64, fresh: bool| run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), t, fresh, true));
+        assert_eq!(read(T0, false).state, "scheduled");
+        read(T0 + 20, true);
+        assert!(http.get_urls()[2].contains("videos?"));
+        assert_eq!(http.get_urls().len(), 3);
+    }
+
+    #[test]
+    fn details_item_from_another_channel_is_never_live_or_kept() {
+        let _guard = exclusive();
+        reset_for_test(); prime_token();
+        seed_reader();
+        let before = crate::wall2_youtube_log::test_lines().len();
+        let ids = vec![video_id(1), video_id(2)];
+        let mut stranger = live_video(&ids[0], "50", Some("chat-room"));
+        stranger["snippet"]["channelId"] = json!(other_channel());
+        let mut unsigned = upcoming_video(&ids[1], "2024-01-01T05:00:00Z");
+        unsigned["snippet"].as_object_mut().unwrap().remove("channelId");
+        let http = FakeHttp::reads(vec![ok(candidates(&ids)), ok(videos(vec![stranger, unsigned]))], vec![]);
+        let answer = read_with(&http, &NoSlots, T0, false);
+        assert_eq!(answer.state, "none");
+        assert!(!answer.chat);
+        assert!(with_live(|v| v.kept.is_empty() && v.chat_id.is_none()));
+        assert!(lines_since(before).contains("live-details asked=2 back=2 live=0 upcoming=0 other=0 foreign=2\n"));
+        // The same item on the named channel is live and kept.
+        reset_for_test(); prime_token();
+        seed_reader();
+        let http = FakeHttp::reads(vec![ok(candidates(&ids[..1])), ok(videos(vec![live_video(&ids[0], "50", Some("chat-room"))]))], vec![]);
+        let answer = read_with(&http, &NoSlots, T0, false);
+        assert_eq!(answer.state, "live");
+        assert_eq!(with_live(|v| v.kept.clone()), vec![ids[0].clone()]);
+    }
+
+    #[test]
+    fn count_lines_appear_once_per_change_and_hold_no_ids_titles_or_tokens() {
+        let _guard = exclusive();
+        reset_for_test(); prime_token();
+        seed_reader();
+        let before = crate::wall2_youtube_log::test_lines().len();
+        let ids = vec![video_id(1)];
+        let live = || ok(videos(vec![live_video(&ids[0], "7", Some("chat-room"))]));
+        let http = FakeHttp::reads(vec![ok(candidates(&ids)), live(), live()], vec![]);
+        read_with(&http, &NoSlots, T0, false);
+        read_with(&http, &NoSlots, T0 + 61, false);
+        assert_eq!(http.get_urls().len(), 3);
+        let added = lines_since(before);
+        assert!(added.contains("live-find-uploads items=1 ids=1 kept=0\n"), "{added}");
+        assert!(added.contains("live-details asked=1 back=1 live=1 upcoming=0 other=0 foreign=0\n"), "{added}");
+        assert_eq!(added.matches("live-details").count(), 1, "an unchanged read adds no line");
+        assert_eq!(added.matches("live-find-uploads").count(), 1);
+        for private in [ids[0].as_str(), channel_id().as_str(), "access-one", "chat-room", "Example Channel"] {
+            assert!(!added.contains(private), "{private}");
+        }
+        assert!(added.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b' ' | b'=' | b'\n')));
     }
 }
