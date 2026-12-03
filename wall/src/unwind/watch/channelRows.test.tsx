@@ -103,6 +103,9 @@ const show = async () => {
   await flush();
 };
 
+/** What a list row shows and says: its text (the short status word) and its hover tip (the whole sentence). */
+const shown = (e: Element | null): string => `${e?.textContent ?? ''} | ${e?.querySelector('.w-play')?.getAttribute('title') ?? ''}`;
+
 describe('a channel row', () => {
   it('shows the name, the newest upload with its age, and the count of new ones', async () => {
     seed([channel()]);
@@ -143,7 +146,7 @@ describe('a channel row', () => {
     await show();
     const r = row(CH_NONE)!;
     expect(r.querySelector<HTMLButtonElement>('.w-play')!.disabled).toBe(true);
-    expect(r.textContent).toContain('No uploads found');
+    expect(shown(r)).toContain('No uploads found');
     expect(r.querySelector('.w-newbadge')).toBeNull();
   });
 
@@ -151,7 +154,7 @@ describe('a channel row', () => {
     seed([channel()]);
     mocks.set('wall2_youtube_channel_feeds', () => new Promise(() => undefined));
     await show();
-    expect(row()!.textContent).toContain('Checking for uploads');
+    expect(shown(row()!)).toContain('Checking for uploads');
     expect(row()!.querySelector<HTMLButtonElement>('.w-play')!.disabled).toBe(true);
   });
 
@@ -169,9 +172,21 @@ describe('a channel row', () => {
       throw new Error('down');
     });
     await show();
-    expect(row()!.textContent).toContain('Could not check for uploads');
-    expect(row()!.textContent).not.toContain('No uploads found');
+    expect(shown(row()!)).toContain('Could not check for uploads');
+    expect(shown(row()!)).not.toContain('No uploads found');
     expect(row()!.querySelector<HTMLButtonElement>('.w-play')!.disabled).toBe(true);
+  });
+
+  it('says the short word in the list row and the whole sentence in its tip and spoken name', async () => {
+    seed([channel()]);
+    mocks.set('wall2_youtube_channel_feeds', () => {
+      throw new Error('down');
+    });
+    await show();
+    expect(row()!.querySelector('.w-count')!.textContent).toBe('Check failed');
+    const play = row()!.querySelector<HTMLButtonElement>('.w-play')!;
+    expect(play.title).toBe('Could not check for uploads');
+    expect(play.getAttribute('aria-label')).toContain('could not check for uploads');
   });
 
   it('says No uploads found only when a read succeeded with none, and drops the older uploads then', async () => {
@@ -182,7 +197,7 @@ describe('a channel row', () => {
     expect(said()).toContain('newest Newest film');
     empty = true;
     await flush(CHANNEL_REFRESH_MS);
-    expect(row()!.textContent).toContain('No uploads found');
+    expect(shown(row()!)).toContain('No uploads found');
     expect(said()).not.toContain('Newest film');
   });
 
@@ -200,8 +215,8 @@ describe('a channel row', () => {
     seed([channel()]);
     mocks.set('wall2_youtube_channel_feeds', () => [{ id: CH, name: '', stale: false, pending: true, uploads: [] }]);
     await show();
-    expect(row()!.textContent).toContain('Checking for uploads');
-    expect(row()!.textContent).not.toContain('No uploads found');
+    expect(shown(row()!)).toContain('Checking for uploads');
+    expect(shown(row()!)).not.toContain('No uploads found');
   });
 
   it('shows a long name and a long newest title whole, with no ellipsis or cut', async () => {
@@ -218,6 +233,19 @@ describe('a channel row', () => {
       const r = container.querySelector('li')!;
       expect(r.textContent, mode).toContain(name);
       if (mode !== 'list') expect(r.querySelector('.w-chsub-t')!.textContent, mode).toBe(title);
+      if (mode === 'small') {
+        // The library's stacked small row has no "Newest:" word and the sub line reads "<title>, 2d ago".
+        const st = render(
+          <ul>
+            <ChannelRow stack item={{ kind: 'channel', id: CH, label: name }} mode="small" now={Date.now()} inCall={false} playingId={null} tags={null} onMenu={() => undefined} onRename={() => undefined} onRemove={() => undefined} />
+          </ul>,
+        );
+        const sub = st.container.querySelector('.w-chsub')!;
+        expect(sub.textContent).not.toContain('Newest:');
+        expect(sub.textContent).toContain(title);
+        expect(sub.textContent).toContain('2d ago');
+        st.unmount();
+      }
       // No ellipsis is ever asked for on the title or the name.
       for (const e of Array.from(r.querySelectorAll<HTMLElement>('.w-chsub-t, .w-label'))) expect(e.style.textOverflow, mode).not.toBe('ellipsis');
       unmount();
@@ -284,7 +312,7 @@ describe('a refresh asked for while one runs', () => {
     await flush();
     expect(calls).toEqual([[CH], [CH_NEW, CH]]);
     expect(said(CH_NEW)).toContain('newest Film of ccc');
-    expect(row(CH_NEW)!.textContent).not.toContain('No uploads found');
+    expect(shown(row(CH_NEW)!)).not.toContain('No uploads found');
   });
 
   it('asks again soon when Rust says a read is already running', async () => {
@@ -310,7 +338,7 @@ describe('a refresh asked for while one runs', () => {
       return (a as { ids: string[] }).ids.map((id) => (n === 1 ? { id, name: '', stale: false, pending: true, uploads: [] } : { id, name: 'Mira Vale', stale: false, uploads: uploads() }));
     });
     await show();
-    expect(row()!.textContent).toContain('Checking for uploads');
+    expect(shown(row()!)).toContain('Checking for uploads');
     await flush(CHANNEL_PENDING_RETRY_MS - 1000);
     expect(n).toBe(1);
     await flush(1000);
@@ -368,14 +396,14 @@ describe('a refresh asked for while one runs', () => {
     act(() => void w().addRef({ kind: 'channel', id: CH_NONE }, false));
     await flush();
     // The second read is open: the new channel has no feed yet and says it is being checked.
-    expect(row(CH_NONE)!.textContent).toContain('Checking for uploads');
-    expect(row(CH_NONE)!.textContent).not.toContain('Could not check');
+    expect(shown(row(CH_NONE)!)).toContain('Checking for uploads');
+    expect(shown(row(CH_NONE)!)).not.toContain('Could not check');
     await act(async () => {
       release([{ id: CH_NONE, name: 'Quiet Harbor', stale: false, uploads: uploads() }, { id: CH, name: 'Mira Vale', stale: false, uploads: uploads() }]);
       await vi.advanceTimersByTimeAsync(0);
     });
     await flush();
-    expect(row(CH_NONE)!.textContent).not.toContain('Checking for uploads');
+    expect(shown(row(CH_NONE)!)).not.toContain('Checking for uploads');
   });
 
   it('channelView: a missing feed is checking while a read runs or waits, and failed only after a read finished without it', () => {

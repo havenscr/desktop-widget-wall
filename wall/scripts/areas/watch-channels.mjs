@@ -75,28 +75,41 @@ function measureWatchChannels() {
         if (ib.left < bb.right && bb.left < ib.right && ib.top < bb.bottom && bb.top < ib.bottom) fails.push('the "N new" badge of ' + who + ' covers the initials');
       }
     }
+    // A name wraps only when it cannot be one line: set on one line at 16 px (the smallest size) it must be wider than its box.
+    if (label && mode !== 'large') {
+      const was = [label.style.whiteSpace, label.style.fontSize];
+      label.style.whiteSpace = 'nowrap';
+      label.style.fontSize = '16px';
+      const fitsOne = label.scrollWidth <= label.clientWidth + 1;
+      [label.style.whiteSpace, label.style.fontSize] = was;
+      const lines = Math.round(label.scrollHeight / (parseFloat(getComputedStyle(label).fontSize) * 1.1));
+      if (fitsOne && lines > 1) fails.push('the name ' + who + ' wraps to ' + lines + ' lines although it fits one line');
+    }
+    const stacked = row.classList.contains('stacked');
+    const need = stacked || (mode === 'list' && root.classList.contains('lib')) ? 11.5 : 15.5;
     if (mode !== 'large' && label) {
       const lb = label.getBoundingClientRect();
       const lead = row.querySelector('.w-kind');
       if (lead) {
-        const gap = (mode === 'small' ? (row.querySelector('.w-text') || label).getBoundingClientRect().left : lb.left) - lead.getBoundingClientRect().right;
-        if (gap < 15.5) fails.push('the gutter between the face and the name of ' + who + ' is ' + r0(gap) + ' px (16)');
+        const gap = (mode === 'small' && !stacked ? (row.querySelector('.w-text') || label).getBoundingClientRect().left : lb.left) - lead.getBoundingClientRect().right;
+        if (gap < need) fails.push('the gutter between the face and the name of ' + who + ' is ' + r0(gap) + ' px (' + (need < 15 ? 12 : 16) + ')');
       }
-      if (mode === 'list' && badge && badge.getBoundingClientRect().left - lb.right < 15.5) fails.push('the gutter between the name and the badge of ' + who + ' is ' + r0(badge.getBoundingClientRect().left - lb.right) + ' px (16)');
+      if (mode === 'list' && badge && badge.getBoundingClientRect().left - lb.right < need) fails.push('the gutter between the name and the badge of ' + who + ' is ' + r0(badge.getBoundingClientRect().left - lb.right) + ' px (' + (need < 15 ? 12 : 16) + ')');
     }
     if (mode !== 'list') {
       const sub = row.querySelector('.w-chsub');
       const k = row.querySelector('.w-chsub-k');
       const a = row.querySelector('.w-chsub-a');
       const t = row.querySelector('.w-chsub-t');
-      if (sub && k && a && t) {
+      if (stacked && k) fails.push('the stacked row ' + who + ' still carries the "Newest:" word');
+      if (sub && (k || stacked) && a && t) {
         const sb = sub.getBoundingClientRect();
         // The newest title is shown whole: no ellipsis, and every word of it (a Range sees text a clipped box hides) inside the line's box, one line or the fixed
         // two (small) or three (large) lines it wraps in; "Newest:" and the age stay inside it too.
         const wrapped = sub.getAttribute('data-wrap') === 'y';
         const ell = getComputedStyle(t).textOverflow === 'ellipsis' || getComputedStyle(sub).textOverflow === 'ellipsis';
         let past = 0;
-        for (const e of [k, t, a]) {
+        for (const e of [k, t, a].filter(Boolean)) {
           const rg = document.createRange();
           rg.selectNodeContents(e);
           for (const q of rg.getClientRects()) past = Math.max(past, q.right - sb.right, q.bottom - sb.bottom, sb.left - q.left, sb.top - q.top);
@@ -105,7 +118,7 @@ function measureWatchChannels() {
         if (ell || past > 1 || hidden > 1) fails.push('the newest title of ' + who + ' is cut (' + (ell ? 'an ellipsis' : r0(Math.max(past, hidden)) + ' px past its ' + (wrapped ? 'wrapped' : 'one-line') + ' box') + ')');
         if (sb.bottom > rb.bottom + 0.5 || sb.top < rb.top - 0.5) fails.push('the line under ' + who + ' leaves its row');
         if (!(sub.textContent || '').includes((t.textContent || '').trim())) fails.push('the newest title of ' + who + ' is missing from its line');
-        if (!/^, (today|\d+d ago|\d+w ago|[A-Z][a-z]{2} \d+(, \d{4})?)$/.test((a.textContent || '').trim())) fails.push('the age of ' + who + ' reads "' + a.textContent + '"');
+        if (!/^(, |)(today|\d+d ago|\d+w ago|[A-Z][a-z]{2} \d+(, \d{4})?):?$/.test((a.textContent || '').replace(/\u00a0/g, ' ').trim())) fails.push('the age of ' + who + ' reads "' + a.textContent + '"');
       }
     }
     // The badge shows (also while the row's actions do) and the actions never lie over it.
@@ -120,8 +133,11 @@ function measureWatchChannels() {
     }
     if (play && play.disabled) {
       disabled += 1;
-      const said = [...row.querySelectorAll('.w-count, .w-sub')].some((e) => /No uploads found/.test(e.textContent || '') && e.getBoundingClientRect().width > 0);
+      const said = [...row.querySelectorAll('.w-count, .w-sub')].some((e) => (mode === 'list' ? /^(No uploads|Check failed|Checking)$/ : /^(No uploads found|Could not check for uploads|Checking for uploads)$/).test((e.textContent || '').trim()) && e.getBoundingClientRect().width > 0);
       if (!said) fails.push('the disabled row ' + who + ' does not say "No uploads found"');
+      // The list's short word has the whole sentence in the row's hover tip and spoken name.
+      if (mode === 'list' && !/^(No uploads found|Could not check for uploads|Checking for uploads)$/.test(play.title || '')) fails.push('the disabled row ' + who + ' has no full sentence in its hover tip (' + play.title + ')');
+      if (mode === 'list' && !/(no uploads found|could not check for uploads|checking for uploads)/.test(play.getAttribute('aria-label') || '')) fails.push('the disabled row ' + who + ' has no full sentence in its spoken name');
       if (badge) fails.push('the row without uploads ' + who + ' carries a badge');
     }
   }
@@ -131,14 +147,15 @@ function measureWatchChannels() {
     const ownRow = list.querySelector('.w-item .w-row:not(.ch-row)');
     for (const row of rows) {
       const tx = row.querySelector('.w-text');
-      if (own && ownRow && tx) {
+      if (own && ownRow && tx && !row.classList.contains('stacked')) {
         const d = tx.getBoundingClientRect().left - row.getBoundingClientRect().left - (own.getBoundingClientRect().left - ownRow.getBoundingClientRect().left);
         if (Math.abs(d) > 0.5) fails.push('the text of "' + (row.querySelector('.w-label')?.textContent || '?').trim().slice(0, 18) + '" starts ' + r0(d) + ' px from its siblings\' text');
       }
     }
   }
   const lead = rows[0];
-  if (lead && !(lead.textContent || '').includes('Newest') && mode !== 'list') fails.push('the first channel has no "Newest:" line');
+  if (lead && mode !== 'list' && !lead.classList.contains('none') && !lead.classList.contains('stacked') && !(lead.textContent || '').includes('Newest')) fails.push('the first channel has no "Newest:" line');
+  if (lead && lead.classList.contains('stacked') && !(lead.querySelector('.w-chsub-t')?.textContent || '').trim()) fails.push('the first channel has no newest title line');
   return { rows: rows.length, badges, disabled, tiles, mode, fails };
 }
 
@@ -200,6 +217,8 @@ const withChan = (chan, chip = 'channel') => BASE.replace('wchan=two', `wchan=${
 const V_LIST_N = 'Watch channels, grown list view, 60 character name';
 const V_LARGE_N = 'Watch channels, grown large view, 60 character name';
 const L_LARGE_N = 'Watch channels, library large view, 60 character name';
+const V_REST_F = 'Watch channels, card at rest, failed check, 30 character name';
+const L_LIST_F = 'Watch channels, library list view, failed check, 30 character name';
 const L_LIST_HOVER = 'Watch channels, library list view, row hovered';
 const V_CHIPS = 'Watch channels, card at rest, every chip kind';
 const V_CHIPS_LIST = 'Watch channels, grown list view, every chip kind';
@@ -209,7 +228,9 @@ const variants = [
   { name: V_SMALL, q: `?${BASE}&wmode=small`, checks: ['.w-card'], click: GROW_STEPS },
   { name: V_LARGE, q: `?${BASE}&wmode=large`, checks: ['.w-card'], click: GROW_STEPS },
   { name: L_LIST, q: `?${BASE}&wmode=list`, checks: ['.lib'], click: OPEN_LIB, late: true },
-  { name: L_SMALL, q: `?${withChan('narrow')}&wmode=small`, checks: ['.lib'], click: OPEN_LIB, late: true },
+  { name: L_SMALL, q: `?${BASE}&wmode=small`, checks: ['.lib'], click: OPEN_LIB, late: true },
+  { name: V_REST_F, q: `?${withChan('failed')}`, checks: ['.w-card'] },
+  { name: L_LIST_F, q: `?${withChan('failed')}&wmode=list`, checks: ['.lib'], click: OPEN_LIB, late: true },
   { name: L_LARGE, q: `?${BASE}&wmode=large`, checks: ['.lib'], click: OPEN_LIB, late: true },
   { name: V_LIST_N, q: `?${withChan('longname')}&wmode=list`, checks: ['.w-card'], click: GROW_STEPS },
   { name: V_LARGE_N, q: `?${withChan('longname')}&wmode=large`, checks: ['.w-card'], click: GROW_STEPS },
@@ -220,11 +241,11 @@ const variants = [
 ];
 const WANT = {
   [V_REST]: 'list', [V_LIST]: 'list', [V_SMALL]: 'small', [V_LARGE]: 'large', [L_LIST]: 'list', [L_SMALL]: 'small', [L_LARGE]: 'large',
-  [V_LIST_N]: 'list', [V_LARGE_N]: 'large', [L_LARGE_N]: 'large', [L_LIST_HOVER]: 'list',
+  [V_REST_F]: 'list', [L_LIST_F]: 'list', [V_LIST_N]: 'list', [V_LARGE_N]: 'large', [L_LARGE_N]: 'large', [L_LIST_HOVER]: 'list',
 };
 const on = (...names) => (v) => names.includes(v.name);
 const grown = [V_LIST, V_SMALL, V_LARGE, V_LIST_N, V_LARGE_N];
-const lib = [L_LIST, L_SMALL, L_LARGE, L_LARGE_N, L_LIST_HOVER];
+const lib = [L_LIST, L_SMALL, L_LARGE, L_LARGE_N, L_LIST_HOVER, L_LIST_F];
 
 export default {
   name: 'watch-channels',
@@ -250,8 +271,9 @@ export default {
         if (m.rows !== 2) fails.push('the view shows ' + m.rows + ' channel rows (2), so the check proves nothing');
         else {
           if (m.mode !== WANT[variant.name]) fails.push('the ' + m.mode + ' view is drawn, not the ' + WANT[variant.name] + ' view that was asked for');
-          if (m.badges !== 1) fails.push(m.badges + ' badges (one, on the channel with new uploads)');
-          if (m.disabled !== 1) fails.push(m.disabled + ' disabled rows (one, the channel with no uploads)');
+          const failed = variant.name.includes('failed check');
+          if (m.badges !== (failed ? 0 : 1)) fails.push(m.badges + ' badges (' + (failed ? 'none, no upload is known' : 'one, on the channel with new uploads') + ')');
+          if (m.disabled !== (failed ? 2 : 1)) fails.push(m.disabled + ' disabled rows (' + (failed ? 'two, both channels without an upload' : 'one, the channel with no uploads') + ')');
         }
         for (const f of fails) emit(`  FAIL watch channels: ${f}`);
         if (fails.length) return true;
@@ -280,14 +302,17 @@ export default {
       'chrow-name-fade': { css: '.ch-row .w-label { white-space: nowrap !important; width: 40px !important; flex: none !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the name "[^"]*" is cut sideways/m, appliesTo: on(V_REST, V_LIST) },
       'chrow-gutter': { css: '.w-list .w-row.ch-row .w-play { gap: 4px !important; }', expect: /^ *FAIL watch channels: the gutter between the (face and the name|name and the badge) of/m, appliesTo: on(V_LIST, V_SMALL) },
       'chrow-title-ellipsis': { css: '.w-chsub { white-space: nowrap !important; text-overflow: ellipsis !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the newest title of "[^"]*" is cut/m, appliesTo: on(V_SMALL, V_LARGE, L_SMALL, V_LARGE_N, L_LARGE) },
+      'chrow-stack-height': { css: '.w-row.ch-row.stacked, .w-row.ch-row.stacked .w-play { height: 90px !important; }', expect: /^ *FAIL watch channels: the channel row "[^"]*" is [\d.]+ px tall \(64 in the small view\)/m, appliesTo: on(L_SMALL) },
+      'chrow-stack-cut': { css: '.w-chstack .w-sub.w-chsub { height: 18px !important; }', expect: /^ *FAIL watch channels: the newest title of "[^"]*" is cut/m, appliesTo: on(L_SMALL) },
+      'chrow-status-long': { css: '.w-row.ch-row .w-count { min-width: 330px !important; }', expect: /^ *FAIL watch channels: the name "[^"]*" (wraps to \d+ lines although it fits one line|is cut sideways|runs [\d.]+ px past its box|is cut \(faded\))/m, appliesTo: on(V_REST_F, L_LIST_F) },
       'chrow-title-box': { css: '.w-chsub { height: 18px !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the newest title of "[^"]*" is cut/m, appliesTo: on(V_LARGE, V_LARGE_N, L_LARGE) },
       'chrow-chip-cut': { css: '.w-chips > .w-chip:nth-child(2) { margin-right: 400px !important; }', expect: /^ *FAIL watch channels: a chip \([^)]*\) is cut by the strip's edge/m, appliesTo: on(V_REST, V_CHIPS) },
       'chrow-chip-hidden': { css: '.w-chips > .w-chip[aria-pressed="true"] { opacity: 0 !important; }', expect: /^ *FAIL watch channels: a chip \([^)]*\) is faded or parked out of sight/m, appliesTo: on(V_REST, V_CHIPS) },
       'chrow-no-more': { css: '.w-chips > .w-more { display: none !important; }', expect: /^ *FAIL watch channels: the \+N chip is not drawn/m, appliesTo: on(V_CHIPS) },
-      'chrow-align': { css: '.w-list.m-small .w-row.ch-row .w-text { margin-left: 4px !important; }', expect: /^ *FAIL watch channels: the text of "[^"]*" starts [\d.-]+ px from its siblings/m, appliesTo: on(V_SMALL, L_SMALL) },
+      'chrow-align': { css: '.w-list.m-small .w-row.ch-row .w-text { margin-left: 4px !important; }', expect: /^ *FAIL watch channels: the text of "[^"]*" starts [\d.-]+ px from its siblings/m, appliesTo: on(V_SMALL) },
       'chrow-badge-hover': { css: '.lib .lib-grid.m-list .w-row.ch-row.fit-hover .w-play > .w-newbadge { visibility: hidden !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" is hidden/m, appliesTo: on(L_LIST_HOVER) },
       'chrow-badge-under': { css: '.lib .lib-grid.m-list .w-row.ch-row.fit-hover .w-play > .w-newbadge { margin-right: 0 !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" is under the row's actions/m, appliesTo: on(L_LIST_HOVER) },
-      'chrow-badge-over': { css: '.w-newbadge.on-tile { top: 12px !important; bottom: auto !important; left: 50% !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" covers the initials/m, appliesTo: on(V_SMALL, L_SMALL) },
+      'chrow-badge-over': { css: '.w-newbadge.on-tile { top: 12px !important; bottom: auto !important; left: 50% !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" covers the initials/m, appliesTo: on(V_SMALL) },
       'chrow-badge-out': { css: '.w-newbadge { margin-left: 600px !important; }', expect: /^ *FAIL watch channels: the "N new" badge of/m, appliesTo: on(V_LIST) },
       'chrow-nothing-found': { css: '.w-row.ch-row.none .w-count, .w-row.ch-row.none .w-sub { display: none !important; }', expect: /^ *FAIL watch channels: the disabled row "[^"]*" does not say "No uploads found"/m, appliesTo: on(V_LIST, V_SMALL) },
     },

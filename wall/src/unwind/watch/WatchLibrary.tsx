@@ -248,6 +248,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
           now={now}
           inCall={inCall}
           playingId={playing?.kind === 'video' ? playing.id : null}
+          stack
           tags={<TagPills tags={item.tags} label={item.label} mode={mode} />}
           onMenu={(e, byKeyboard) => openRowMenu(e, key, byKeyboard)}
           onRename={() => setRenaming(key)}

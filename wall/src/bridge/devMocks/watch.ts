@@ -124,6 +124,8 @@ function registerChannelMocks(): void {
     const now = Math.floor(Date.now() / 1000);
     const ids = Array.isArray(args?.ids) ? args.ids.filter((id): id is string => typeof id === 'string') : [];
     return ids.flatMap((id) => {
+      // `?wchan=failed`: the first channel's check fails (no answer for it), so the row says it could not check for uploads.
+      if (id === CHAN_LONG && knob('wchan') === 'failed') return [];
       if (id === CHAN_LONG) {
         return [{ id, name: chanName(), stale: false, uploads: [
           { id: 'chv00000001', title: chanNewest(), at: now - 2 * 86_400 },

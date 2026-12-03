@@ -2365,3 +2365,58 @@ button.ws-play[aria-disabled='true'] {
   left: 50%;
   transform: translateX(-50%);
 }
+
+/* The library's small view is a 296 px column: a face, a gutter and a name leave no room for a title beside the name, so a channel row stacks. The face
+   (26 px) and the name share the first line, the name one line at 16 px at the smallest (two when it cannot), and the sub line "<title>, 2d ago" runs
+   under both, across the row, in two lines of 18 px (one under a two-line name), the "N new" badge leading it. 26 + 12 + 247 (the 30 character mock name at 16 px) + 5 fits the 296. */
+.w-row.ch-row.stacked .w-play {
+  padding: 0 0 0 5px;
+  gap: 0;
+}
+.w-chstack {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: center;
+  align-content: center;
+}
+.w-chstack .w-label {
+  width: 100%;
+}
+.w-chstack .w-sub.w-chsub {
+  grid-column: 1 / -1;
+  align-self: start;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: clip;
+  line-height: 18px;
+  /* Inter's text box is 1.21 em (19.4 px) in an 18 px line: a pixel above and two below keep the glyph boxes inside. */
+  padding-top: 1px;
+  height: 37px;
+}
+.w-chstack .w-sub.w-chsub[data-lines='1'] {
+  height: 19px;
+}
+/* A 26 px face (the first line's height) so the face, the name line and the two-line sub line fill the 64 px row. */
+.w-chstack .w-chlead,
+.w-chstack .w-chlead .w-chpic,
+.w-chstack .w-chlead .w-chinit {
+  width: 26px;
+  height: 26px;
+}
+.w-chstack {
+  grid-template-columns: 26px minmax(0, 1fr);
+  grid-template-rows: 26px auto;
+}
+.w-newbadge.in-sub {
+  display: inline-grid;
+  vertical-align: top;
+  margin: -3px 8px -3px 0;
+}
+/* The library's list column is 296 px: a channel row gives its end padding to the name, so and its parts keep a 12 px gutter, so a name beside the status word takes two whole lines rather than three. */
+.lib .lib-grid.m-list .w-row.ch-row .w-play {
+  padding-right: 0;
+  gap: 12px;
+}
