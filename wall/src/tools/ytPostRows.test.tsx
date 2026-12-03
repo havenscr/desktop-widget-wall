@@ -2,14 +2,14 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import type { PostAccounts } from '../onair/ytpost';
-import { resetTip } from '../ui/HoverTip';
+import { HoverTipLayer, resetTip } from '../ui/HoverTip';
 import { resetTools } from './store';
 import { anySignInWaiting, useToolsStore } from './store';
 import { POSTING_HINT, postNotice, YoutubePosting } from './ytPostRows';
 
-const flush = async () => {
+const flush = async (ms = 0) => {
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(ms);
   });
 };
 
@@ -29,7 +29,12 @@ afterEach(() => {
 
 const show = async (s: PostAccounts) => {
   mocks.set('wall2_ytpost_accounts', () => s);
-  render(<YoutubePosting />);
+  render(
+    <>
+      <YoutubePosting />
+      <HoverTipLayer />
+    </>,
+  );
   await flush();
 };
 const row = (slot: string) => document.querySelector(`[data-account="ytpost-${slot}"]`) as HTMLElement;
@@ -84,10 +89,31 @@ it('Sign out calls the wrapper with that slot', async () => {
   expect(out).toHaveBeenCalledWith({ slot: 'personal' });
 });
 
-it('an unset posting client shows one setup line for the group and disables Sign in', async () => {
+it('with no client at all, one line points to the YouTube sign in above and Sign in is disabled', async () => {
   await show(status([acct('ae'), acct('hc'), acct('personal')], { setup: false, reason: 'not set up' }));
   expect(document.querySelectorAll('[data-ytpost-setup]')).toHaveLength(1);
+  expect(document.querySelector('[data-ytpost-setup]')!.textContent).toContain('Set up the YouTube sign in above first');
+  expect(document.body.textContent).not.toContain('its own Google client');
   for (const b of screen.getAllByRole('button', { name: 'Sign in' })) expect((b as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('once a client exists (the read client counts) there is no setup line and Sign in is enabled', async () => {
+  await show(outs());
+  expect(document.querySelector('[data-ytpost-setup]')).toBeNull();
+  for (const b of screen.getAllByRole('button', { name: 'Sign in' })) expect((b as HTMLButtonElement).disabled).toBe(false);
+});
+
+it('a read client slot says sign out only removes it from the wall, a posting client slot says Google forgets it', async () => {
+  await show(status([acct('ae', { signedIn: true, channelTitle: 'A', shared: true }), acct('hc', { signedIn: true, channelTitle: 'B' }), acct('personal')]));
+  const tip = async (slot: 'ae' | 'hc') => {
+    fireEvent.mouseEnter(row(slot).querySelector('button')!);
+    await flush(300);
+    return document.querySelector('.hover-tip')?.textContent ?? '';
+  };
+  expect(await tip('ae')).toContain('Google account page');
+  fireEvent.mouseLeave(row('ae').querySelector('button')!);
+  await flush(300);
+  expect(await tip('hc')).toContain('tells Google to forget');
 });
 
 it('a refused sign-in says so in one line', async () => {
@@ -129,8 +155,8 @@ it('every sign-in word Rust sends maps to a sentence of its own, or to nothing w
   const said = ['sign out first', 'denied', 'timed-out', 'busy', 'down', 'duplicate', 'no channel'];
   const silent = ['cancelled', 'not set up', 'setup broken', 'setup unreadable'];
   const generic = ['failed'];
-  // Words that only describe a slot's state and are never thrown by a sign-in.
-  const stateOnly = ['sign in again', 'signing in', 'invalid', 'setup missing'];
+  // Words that only describe a slot's state, or the read sign in's own refusal, and are never thrown by a posting sign-in.
+  const stateOnly = ['sign in again', 'signing in', 'invalid', 'setup missing', 'sign posting out first'];
   const known = [...said, ...silent, ...generic, ...stateOnly];
   const sent = await rustWords();
   expect(sent.length).toBeGreaterThan(10);

@@ -8,10 +8,12 @@ import { useToolsStore } from './store';
 /** The three posting slots, in the order the group lists them. */
 export const SLOT_NAMES: Record<PostSlot, string> = { ae: 'Analytic Endeavors', hc: 'Havens Consulting', personal: 'Personal' };
 
+/** A slot made with the read client is not revoked: that could end the read sign in too. */
+export const SHARED_SIGN_OUT = 'Removes this sign-in from the wall. Google keeps the grant; remove it on your Google account page (Security, third-party access).';
 export const POSTING_HINT = 'Each slot is its own Google login. Live chat replies only.';
 const SETUP_LINES: Record<string, string> = {
-  'not set up': 'Posting needs its own Google client, not set up yet.',
-  'setup unreadable': 'The saved posting setup could not be read.',
+  'not set up': 'Set up the YouTube sign in above first.',
+  'setup unreadable': 'The saved setup could not be read.',
   'setup broken': 'Google refused the posting setup.',
   failed: 'Windows did not hand back the posting setup.',
 };
@@ -124,8 +126,8 @@ function SlotRow({ a, yt, setup }: { a: PostAccount; yt: ReturnType<typeof useYt
   let button;
   if (yt.waiting === a.slot) button = <Btn label="Cancel" onClick={yt.cancel} hover="Stops waiting for the browser." />;
   else if (a.reason === 'failed') button = <Btn label="Retry" onClick={() => void yt.read()} hover="Asks again." />;
-  else if (a.signedIn) button = <Btn label="Sign out" disabled={busy} onClick={() => yt.signOut(a.slot)} hover={`Signs ${name} out and tells Google to forget this sign-in.`} />;
-  else button = <Btn label="Sign in" cy disabled={busy || !setup} onClick={() => yt.signIn(a.slot)} hover={setup ? `Opens Google's sign-in for ${name} in your browser.` : 'Needs the posting setup first.'} />;
+  else if (a.signedIn) button = <Btn label="Sign out" disabled={busy} onClick={() => yt.signOut(a.slot)} hover={a.shared ? SHARED_SIGN_OUT : `Signs ${name} out and tells Google to forget this sign-in.`} />;
+  else button = <Btn label="Sign in" cy disabled={busy || !setup} onClick={() => yt.signIn(a.slot)} hover={setup ? `Opens Google's sign-in for ${name} in your browser.` : 'Set up the YouTube sign in above first.'} />;
   // The line sits under the slot name and may wrap, so a long channel title shows whole; the list keeps the rows one height.
   return (
     <li className="tools-row tools-postrow" data-account={`ytpost-${a.slot}`} {...(hover ? hoverCard(hover) : {})}>
