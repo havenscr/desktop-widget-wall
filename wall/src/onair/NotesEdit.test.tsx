@@ -169,3 +169,44 @@ it('save round trip: the formatted text saves as lines and the same notes come b
   edit();
   expect(box().value).toBe('## Head\n- a **b**\n  - sub\n1. step\n- [x] done');
 });
+
+it('a button that changes nothing leaves no selection behind: the next keystroke does not jump the caret to the old range', () => {
+  useOnAirStore.setState({ show: show(['one two three']) });
+  render(<NotesCard title="Notes" />);
+  edit();
+  select(2, 5);
+  fireEvent.keyDown(box(), { code: 'BracketLeft', ctrlKey: true });
+  fireEvent.change(box(), { target: { value: '- one two three!' } });
+  expect(box().value).toBe('- one two three!');
+  expect(box().selectionStart).toBe(box().selectionEnd);
+});
+
+it('a button edit goes through the browser insert command so undo works, and falls back to setRangeText where there is none', () => {
+  useOnAirStore.setState({ show: show(['one two']) });
+  render(<NotesCard title="Notes" />);
+  edit();
+  select(2, 5);
+  // jsdom has no execCommand; this stand-in does what a browser does: replace the selected span and fire input.
+  const exec = vi.fn((cmd: string, _ui?: boolean, val?: string) => {
+    const ta = box();
+    ta.setRangeText(val ?? '', ta.selectionStart, ta.selectionEnd, 'end');
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    return cmd === 'insertText' || cmd === 'delete';
+  });
+  Object.defineProperty(document, 'execCommand', { value: exec, configurable: true });
+  try {
+    press('Bold');
+    expect(exec).toHaveBeenCalledWith('insertText', false, '**one**');
+    expect(box().value).toBe('- **one** two');
+    expect(box().selectionStart).toBe(4);
+    expect(box().selectionEnd).toBe(7);
+  } finally {
+    Reflect.deleteProperty(document, 'execCommand');
+  }
+  // No execCommand: setRangeText plus an input event still lands the edit.
+  const spy = vi.spyOn(HTMLTextAreaElement.prototype, 'setRangeText');
+  select(4, 7);
+  press('Italic');
+  expect(spy).toHaveBeenCalled();
+  expect(box().value).toBe('- ***one*** two');
+});

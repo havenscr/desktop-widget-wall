@@ -17,6 +17,26 @@ function FormatHelp() {
   );
 }
 
+/**
+ * Puts `next` in the box in place of `old` as a typed edit, so Ctrl+Z walks back through the button's changes: only the
+ * span that differs is replaced, through the browser's own insert command, else setRangeText. Either way the box fires
+ * an input event, and the controlled value follows it.
+ */
+function replaceText(ta: HTMLTextAreaElement, old: string, next: string) {
+  let pre = 0;
+  while (pre < old.length && pre < next.length && old[pre] === next[pre]) pre += 1;
+  let suf = 0;
+  while (suf < old.length - pre && suf < next.length - pre && old[old.length - 1 - suf] === next[next.length - 1 - suf]) suf += 1;
+  const repl = next.slice(pre, next.length - suf);
+  ta.focus();
+  ta.setSelectionRange(pre, old.length - suf);
+  const done = typeof document.execCommand === 'function' && (repl === '' ? document.execCommand('delete') : document.execCommand('insertText', false, repl));
+  if (done && ta.value === next) return;
+  ta.setSelectionRange(pre, old.length - suf);
+  ta.setRangeText(repl, pre, old.length - suf, 'end');
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 /** What the new On Air frame changes about the card: its heading, the text at the right of it, an icon in front of the heading, and a class for its box. */
 export interface NotesCardProps {
   title?: string;
@@ -45,7 +65,7 @@ export function NotesCard({ title, right, icon, className, style, action }: Note
   const [why, setWhy] = useState<string | null>(null);
   const [mode, setMode] = useState<EditMode>('markdown');
   const taRef = useRef<HTMLTextAreaElement | null>(null);
-  const pendingSel = useRef<[number, number] | null>(null);
+  const pendingSel = useRef<{ text: string; sel: [number, number] } | null>(null);
   const canEdit = title !== undefined && show !== null && show.state !== 'refused';
   const startEdit = () => {
     setText(notesToText(notes));
@@ -75,17 +95,26 @@ export function NotesCard({ title, right, icon, className, style, action }: Note
   const run = (id: ToolId) => {
     const ta = taRef.current;
     if (!ta || busy) return;
-    const next = applyTool(id, { text: ta.value, start: ta.selectionStart, end: ta.selectionEnd });
-    pendingSel.current = [next.start, next.end];
-    setText(next.text);
+    const old = ta.value;
+    const next = applyTool(id, { text: old, start: ta.selectionStart, end: ta.selectionEnd });
+    pendingSel.current = null;
+    if (next.text === old) {
+      // Nothing changed: only the selection moves, and no later keystroke may inherit it.
+      ta.focus();
+      ta.setSelectionRange(next.start, next.end);
+      return;
+    }
+    pendingSel.current = { text: next.text, sel: [next.start, next.end] };
+    replaceText(ta, old, next.text);
   };
   useLayoutEffect(() => {
     const ta = taRef.current;
-    const sel = pendingSel.current;
-    if (!ta || !sel) return;
+    const pend = pendingSel.current;
     pendingSel.current = null;
+    // A selection belongs to the text it was made for; any other text drops it.
+    if (!ta || !pend || pend.text !== text) return;
     ta.focus();
-    ta.setSelectionRange(sel[0], sel[1]);
+    ta.setSelectionRange(pend.sel[0], pend.sel[1]);
   }, [text]);
   const onTaKey = (e: KeyboardEvent) => {
     if (!(e.ctrlKey || e.metaKey)) return;
