@@ -1116,6 +1116,53 @@ pub async fn wall2_task_add(window: tauri::WebviewWindow, app: tauri::AppHandle,
     out
 }
 
+// Section: moving a task to another lane
+
+/// The request body of a move: exactly the two flags of the lane, nothing else.
+fn move_body(lane: &str) -> Result<Value, String> {
+    let (urgent, important) = lane_flags(lane)?;
+    Ok(serde_json::json!({"urgent": urgent, "important": important}))
+}
+
+/// PATCHes the body to one task. `id` is already checked. Only a 200 is accepted; no Origin header, no redirects.
+fn patch_task(base: &str, id: &str, body: &Value) -> Result<(), String> {
+    let resp = agent()
+        .request("PATCH", &format!("{base}/api/tasks/{id}"))
+        .set("Content-Type", "application/json")
+        .send_string(&body.to_string())
+        .map_err(describe)?;
+    match resp.status() {
+        200 => Ok(()),
+        code => Err(format!("The service answered {code}")),
+    }
+}
+
+/// The checks before a move, in order: the window, the lane, then the id (well formed and shown by the last good board read).
+fn check_move(label: &str, id: &str, lane: &str, board: &[String]) -> Result<Value, String> {
+    crate::wall2_meet::require_wall2(label)?;
+    let body = move_body(lane)?;
+    check_open_any(label, id, board, &ShownReads::new())?;
+    Ok(body)
+}
+
+/// Moves a task the board showed to another lane (q1 to q4). The body is built here from the lane alone.
+/// Nothing is logged but fixed words.
+#[tauri::command]
+pub async fn wall2_task_move(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, lane: String) -> Result<(), String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let body = check_move(window.label(), &id, &lane, &board)?;
+    let base = read_base(&app, "tasksBaseUrl", true)?;
+    let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
+        .await
+        .map_err(|_| "The request did not finish".to_string())?;
+    match &out {
+        Ok(_) => eprintln!("wall2 task move: moved"),
+        Err(_) => eprintln!("wall2 task move: refused or failed"),
+    }
+    out
+}
+
 // Section: opening a task
 
 /// The task ids each kind of read showed in its last good answer, by read (`next`, or the
@@ -1704,6 +1751,7 @@ mod tests {
             ("pub async fn wall2_tasks_next(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_done(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_add(", "crate::wall2_meet::require_wall2(window.label())?;"),
+            ("pub async fn wall2_task_move(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_home_security(", "crate::wall2_meet::require_wall2(window.label())?;"),
 
         ] {
@@ -1826,6 +1874,54 @@ mod tests {
             format!("http://{}", l.local_addr().unwrap())
         };
         assert_eq!(post_new_task(&gone, &body), Err("Could not reach the service".to_string()));
+    }
+
+    #[test]
+    fn move_body_is_the_two_flags_of_each_lane() {
+        for (lane, u, i) in [("q1", 1, 1), ("q2", 1, 0), ("q3", 0, 1), ("q4", 0, 0)] {
+            assert_eq!(move_body(lane), Ok(json!({"urgent": u, "important": i})), "{lane}");
+        }
+        for lane in ["", "q0", "q5", "Q1", "urgent", "q1 ", "unset"] {
+            assert_eq!(move_body(lane), Err("Invalid lane".to_string()), "{lane}");
+        }
+    }
+
+    #[test]
+    fn move_checks_lane_and_board_id_and_window() {
+        let board = vec!["t1".to_string()];
+        assert_eq!(check_move("wall2", "t1", "q2", &board), Ok(json!({"urgent": 1, "important": 0})));
+        assert_eq!(check_move("wall2", "t1", "q9", &board), Err("Invalid lane".to_string()));
+        assert_eq!(check_move("wall2", "t2", "q2", &board), Err("Unknown task".to_string()));
+        assert_eq!(check_move("wall2", "t1", "q2", &[]), Err("Unknown task".to_string()));
+        for bad in ["", "a/b", "../x", "a b", "t1?x=1"] {
+            assert!(check_move("wall2", bad, "q2", &[bad.to_string()]).is_err(), "{bad:?}");
+        }
+        assert!(check_move("main", "t1", "q2", &board).is_err());
+    }
+
+    #[test]
+    fn move_patches_the_one_task_with_no_origin() {
+        let (base, rx) = add_server(200, r#"{"id":"t1"}"#);
+        let body = move_body("q3").unwrap();
+        assert_eq!(patch_task(&base, "t1", &body), Ok(()));
+        let seen = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(seen.starts_with("PATCH /api/tasks/t1 HTTP/1.1"), "{seen}");
+        assert!(seen.to_ascii_lowercase().contains("content-type: application/json"), "{seen}");
+        assert!(!seen.to_ascii_lowercase().contains("origin:"), "{seen}");
+        assert!(seen.ends_with(&body.to_string()), "{seen}");
+    }
+
+    #[test]
+    fn move_failures_say_a_plain_reason() {
+        let body = move_body("q1").unwrap();
+        for code in [201u16, 204, 400, 404, 500, 302, 307] {
+            assert_eq!(patch_task(&add_server(code, "").0, "t1", &body), Err(format!("The service answered {code}")), "{code}");
+        }
+        let gone = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!("http://{}", l.local_addr().unwrap())
+        };
+        assert_eq!(patch_task(&gone, "t1", &body), Err("Could not reach the service".to_string()));
     }
 
     #[test]

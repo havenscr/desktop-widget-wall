@@ -4123,6 +4123,7 @@ pub fn run() {
             wall2_weather::wall2_weather,
             wall2_feeds::wall2_task_done,
             wall2_feeds::wall2_task_add,
+            wall2_feeds::wall2_task_move,
             wall2_feeds::wall2_tasks_summary,
             wall2_feeds::wall2_home_security,
             wall2_feeds::wall2_links,
