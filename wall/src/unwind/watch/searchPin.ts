@@ -22,7 +22,7 @@ export function isSaved(id: string): boolean {
 /** Save the video in the Watch list with its title, length and views; an error line when the list refuses it, else null. */
 export function saveVideo(video: OwnVideo): string | null {
   const st = useWatchStore.getState();
-  const refused = st.addRef({ kind: 'video', id: video.id }, false, { seconds: video.seconds, views: video.views ?? undefined });
+  const refused = st.addRef({ kind: 'video', id: video.id }, false, { seconds: video.seconds, views: video.views ?? undefined, uploaded: video.published });
   if (refused) return refused;
   if (video.title) st.fillLabel(videoKey(video.id), video.title);
   return null;

@@ -191,7 +191,7 @@ export function AddMenu({
       st.unsave(aloneKey);
       return;
     }
-    const refused = st.addRef({ kind: 'video', id: video.id }, false, { seconds: video.seconds, views: video.views ?? undefined });
+    const refused = st.addRef({ kind: 'video', id: video.id }, false, { seconds: video.seconds, views: video.views ?? undefined, uploaded: video.published });
     if (refused) setError(`Watch list: ${refused}`);
     else if (video.title) st.fillLabel(aloneKey, video.title);
   };

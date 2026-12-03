@@ -15,6 +15,8 @@ export interface SavedItem extends WatchRef {
   seconds?: number;
   /** Its view count, when known. */
   views?: number;
+  /** The day it was uploaded to YouTube (YYYY-MM-DD), when known. */
+  uploaded?: string;
   /** The owner's tags, cleaned, at most MAX_TAGS. */
   tags?: string[];
 }
@@ -23,6 +25,8 @@ export interface SavedItem extends WatchRef {
 export interface SavedMeta {
   seconds?: number;
   views?: number;
+  /** The upload day, YYYY-MM-DD. */
+  uploaded?: string | null;
 }
 
 export const SAVED_KEY = 'wall2-watch-list';
@@ -61,6 +65,14 @@ function wholeTime(v: unknown, latest: number): number | undefined {
   return n !== undefined && n >= MIN_TIME && n <= latest ? n : undefined;
 }
 
+/** An upload day as YYYY-MM-DD: a real date from 2005-01-01 to a day from now, else undefined. */
+export function uploadDay(v: unknown): string | undefined {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined;
+  const at = Date.parse(`${v}T00:00:00Z`);
+  if (!Number.isFinite(at) || new Date(at).toISOString().slice(0, 10) !== v) return undefined;
+  return at >= Date.UTC(2005, 0, 1) && at <= Date.now() + DAY_MS ? v : undefined;
+}
+
 /** One tag: cleaned to a line, a leading # dropped, at most 24 characters; empty when nothing is left. */
 export function cleanTag(raw: unknown): string {
   return cleanText(typeof raw === 'string' ? raw.replace(/^\s*#+/, '') : raw, MAX_TAG);
@@ -90,12 +102,14 @@ function extras(e: Record<string, unknown>, latest: number): Omit<SavedItem, 'ki
   const plays = wholeCount(e.plays, MAX_PLAYS);
   const seconds = wholeCount(e.seconds, MAX_SECONDS);
   const views = wholeCount(e.views, MAX_VIEWS);
+  const uploaded = uploadDay(e.uploaded);
   const tags = cleanTags(e.tags);
   if (addedAt !== undefined) out.addedAt = addedAt;
   if (lastPlayedAt !== undefined) out.lastPlayedAt = lastPlayedAt;
   if (plays !== undefined) out.plays = plays;
   if (seconds !== undefined) out.seconds = seconds;
   if (views !== undefined) out.views = views;
+  if (uploaded) out.uploaded = uploaded;
   if (tags) out.tags = tags;
   return out;
 }
@@ -251,6 +265,8 @@ export function addSaved(items: readonly SavedItem[], ref: WatchRef, meta?: Save
   const views = wholeCount(meta?.views, MAX_VIEWS);
   if (seconds) added.seconds = seconds;
   if (views !== undefined) added.views = views;
+  const uploaded = uploadDay(meta?.uploaded);
+  if (uploaded) added.uploaded = uploaded;
   return { ok: true, items: [added, ...items], added };
 }
 
@@ -273,16 +289,18 @@ export function notePlay(items: readonly SavedItem[], key: string, now: number):
   return items.map((i) => (refKey(i) === key ? { ...i, plays: Math.min((i.plays ?? 0) + 1, MAX_PLAYS), lastPlayedAt: now } : i));
 }
 
-/** Fill the length and view count an item lacks; what it already has stays. Returns the same array when nothing changes. */
+/** Fill the length, view count and upload day an item lacks; what it already has stays. Returns the same array when nothing changes. */
 export function noteMeta(items: readonly SavedItem[], key: string, meta: SavedMeta): readonly SavedItem[] {
   const seconds = wholeCount(meta.seconds, MAX_SECONDS);
   const views = wholeCount(meta.views, MAX_VIEWS);
+  const uploaded = uploadDay(meta.uploaded);
   let changed = false;
   const next = items.map((i) => {
     if (refKey(i) !== key) return i;
-    const add: SavedMeta = {};
+    const add: Pick<SavedItem, 'seconds' | 'views' | 'uploaded'> = {};
     if (i.seconds === undefined && seconds) add.seconds = seconds;
     if (i.views === undefined && views !== undefined) add.views = views;
+    if (i.uploaded === undefined && uploaded) add.uploaded = uploaded;
     if (Object.keys(add).length === 0) return i;
     changed = true;
     return { ...i, ...add };

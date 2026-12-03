@@ -8,6 +8,7 @@ import { usePlaceStore } from '../../state/places';
 import { resetLastPlayed } from '../lastPlayed';
 import { resetQueue } from '../ytmusic/queue';
 import { resetOwnDetails } from './ownDetails';
+import { useListView } from './listViewStore';
 import { OWN_KEY, resetOwnLists } from './ownLists';
 import { resetOwnPlay } from './ownPlay';
 import { framePoster } from './PlayerFrame';
@@ -138,6 +139,45 @@ describe('a saved item shows its real name as soon as the wall knows it', () => 
     await flush();
     expect(w().saved[0]).toMatchObject({ label: 'Pasted title', seconds: 90, views: 12345 });
     expect(JSON.parse(localStorage.getItem(SAVED_KEY)!)[0].views).toBe(12345);
+  });
+
+  describe('upload day back-fill', () => {
+    const named = () => seed([{ kind: 'video', id: SINGLE, label: 'My own name' }, { kind: 'video', id: 'Zz9dEfGh1jK', label: 'Other', uploaded: '2022-02-02' }]);
+    const answer = (calls: string[][]) => mocks.set('wall2_youtube_videos', (a) => { calls.push((a as { ids: string[] }).ids); return (a as { ids: string[] }).ids.map((id) => ({ id, title: 'T', channel: 'C', seconds: 60, published: '2023-03-14' })); });
+    it('asks only when the sort is Newest uploaded, for items lacking a day, and fills it', async () => {
+      const calls: string[][] = [];
+      named();
+      mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 100 }));
+      answer(calls);
+      render(<UnwindView />);
+      await flush();
+      await flush();
+      expect(calls).toEqual([]);
+      act(() => useListView.getState().setSort('uploaded'));
+      await flush();
+      await flush();
+      try {
+        expect(calls).toEqual([[SINGLE]]);
+        expect(w().saved.find((i) => i.id === SINGLE)).toMatchObject({ label: 'My own name', uploaded: '2023-03-14' });
+      } finally {
+        useListView.getState().setSort('recent');
+      }
+    });
+    it('asks nothing while signed out', async () => {
+      const calls: string[][] = [];
+      named();
+      answer(calls);
+      useListView.getState().setSort('uploaded');
+      try {
+        render(<UnwindView />);
+        await flush();
+        await flush();
+        expect(calls).toEqual([]);
+        expect(w().saved.find((i) => i.id === SINGLE)!.uploaded).toBeUndefined();
+      } finally {
+        useListView.getState().setSort('recent');
+      }
+    });
   });
 
   it('the same id saved as a video and as a live stream: each unnamed row is filled by its own key', async () => {

@@ -19,7 +19,7 @@ const TAG_ITEM = '.w-rowmenu button:nth-child(3)';
  * Runs in the page (it references nothing outside its own body). The card at rest: the chip row 47 px under the top of
  * the card and 32 px tall, the sort chip 108 px wide, the list from 87 with whole 40 px rows that end above the field,
  * everything inside the card's 22 px side padding, every control at least 32 px tall, text 16 px or more, the labels at
- * least 10 px inside their buttons, the sort menu inside the card with six choices and one marked.
+ * least 10 px inside their buttons, the sort menu inside the card with seven choices and one marked.
  */
 function measureWatchListV2() {
   const fails = [];
@@ -90,7 +90,7 @@ function measureWatchListV2() {
     const opts = [...menu.querySelectorAll('[role="option"], [role="menuitemradio"]')];
     const orders = [...menu.querySelectorAll('[role="option"], [role="group"]:first-child [role="menuitemradio"]')];
     const groups = [...menu.querySelectorAll('.w-sortgroup [role="menuitemradio"]')];
-    if (orders.length !== 6) fails.push('the sort menu has ' + orders.length + ' orders (6)');
+    if (orders.length !== 7) fails.push('the sort menu has ' + orders.length + ' orders (7)');
     if (groups.length !== 4) fails.push('the sort menu has ' + groups.length + ' Group by choices (4: None, Type, Tag, Playlist)');
     if (menu.querySelector('[aria-selected]')) fails.push('the sort menu marks a choice aria-selected (two radio groups use aria-checked)');
     if (orders.filter((o) => o.getAttribute('aria-checked') === 'true').length !== 1) fails.push('the sort menu does not mark the current order');

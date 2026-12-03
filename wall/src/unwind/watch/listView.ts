@@ -5,10 +5,11 @@ import { cleanTag, type SavedItem } from './saved';
 const COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 /** The sorts of the Watch list. `recent` is the stored order (a new item goes to the top), so it needs no stamp. */
-export type ListSort = 'recent' | 'played' | 'plays' | 'name' | 'longest' | 'views';
+export type ListSort = 'recent' | 'uploaded' | 'played' | 'plays' | 'name' | 'longest' | 'views';
 
 export const SORTS: readonly { id: ListSort; label: string; short: string }[] = [
   { id: 'recent', label: 'Newest saved', short: 'Saved' },
+  { id: 'uploaded', label: 'Newest uploaded', short: 'Uploaded' },
   { id: 'played', label: 'Last played', short: 'Played' },
   { id: 'plays', label: 'Most played', short: 'Plays' },
   { id: 'name', label: 'Name, A to Z', short: 'Name' },
@@ -126,7 +127,17 @@ const NUMBER: Partial<Record<ListSort, (i: SavedItem) => number | undefined>> = 
 export function sortItems(items: readonly SavedItem[], sort: ListSort): SavedItem[] {
   if (sort === 'recent') return [...items];
   const rows = items.map((item, at) => ({ item, at }));
-  if (sort === 'name') {
+  if (sort === 'uploaded') {
+    // Live streams first, then the newest upload; items with no known day (Twitch, playlists, not looked up yet) keep stored order at the end.
+    const tier = (i: SavedItem) => (i.kind === 'live' ? 0 : i.uploaded ? 1 : 2);
+    rows.sort((a, b) => {
+      const x = tier(a.item);
+      const y = tier(b.item);
+      if (x !== y) return x - y;
+      if (x === 1 && a.item.uploaded !== b.item.uploaded) return a.item.uploaded! < b.item.uploaded! ? 1 : -1;
+      return a.at - b.at;
+    });
+  } else if (sort === 'name') {
     rows.sort((a, b) => COLLATOR.compare(a.item.label, b.item.label) || a.at - b.at);
   } else {
     const get = NUMBER[sort]!;
@@ -215,6 +226,12 @@ function calendarDays(then: number, now: number): number {
   return Math.max(0, Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY_MS));
 }
 
+/** The upload day of an item as numbers (month is 0 based), or null when it has none. */
+function uploadedOf(item: SavedItem): { year: number; month: number; day: number } | null {
+  const m = item.uploaded ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(item.uploaded) : null;
+  return m ? { year: Number(m[1]), month: Number(m[2]) - 1, day: Number(m[3]) } : null;
+}
+
 type Age = { unit: 'today' } | { unit: 'd' | 'w'; n: number } | { unit: 'date' };
 
 function ageOf(item: SavedItem, sort: ListSort, now: number): Age | null {
@@ -227,12 +244,19 @@ function ageOf(item: SavedItem, sort: ListSort, now: number): Age | null {
 }
 
 /**
- * The small date a row carries under the sort in force. Under Newest saved: `saved today`, `saved 2d ago` (1 to 6 calendar
+ * The small date a row carries under the sort in force. Under Newest uploaded: `Live` for a live stream, else `Nov 28` (the year too when it is not this year), else null. Under Newest saved: `saved today`, `saved 2d ago` (1 to 6 calendar
  * days), `saved 3w ago` (1 to 4 weeks), then `saved Mar 3` (the year too when it is not this year, unless `withYear` is off for
  * the picture views' narrow sub line). Days are local calendar days, so 23:55 yesterday reads `1d ago` at 00:05. A future
  * `addedAt` reads `saved today`. Null when the item has no `addedAt` (older items keep their place and show no date) or the sort has no date.
  */
 export function rowDate(item: SavedItem, sort: ListSort, now: number, withYear = true): string | null {
+  if (sort === 'uploaded') {
+    if (item.kind === 'live') return 'Live';
+    const u = uploadedOf(item);
+    if (!u) return null;
+    const year = !withYear || u.year === new Date(now).getFullYear() ? '' : `, ${u.year}`;
+    return `${MONTHS[u.month]} ${u.day}${year}`;
+  }
   const age = ageOf(item, sort, now);
   if (!age) return null;
   if (age.unit === 'today') return 'saved today';
@@ -244,6 +268,13 @@ export function rowDate(item: SavedItem, sort: ListSort, now: number, withYear =
 
 /** The same date for a screen reader: words spelled out (`saved 2 days ago`, `saved 3 weeks ago`, `saved March 3`, the year when it is not this year). */
 export function rowDateLong(item: SavedItem, sort: ListSort, now: number): string | null {
+  if (sort === 'uploaded') {
+    if (item.kind === 'live') return 'live now';
+    const u = uploadedOf(item);
+    if (!u) return null;
+    const year = u.year === new Date(now).getFullYear() ? '' : `, ${u.year}`;
+    return `uploaded ${MONTHS_LONG[u.month]} ${u.day}${year}`;
+  }
   const age = ageOf(item, sort, now);
   if (!age) return null;
   if (age.unit === 'today') return 'saved today';
@@ -256,7 +287,7 @@ export function rowDateLong(item: SavedItem, sort: ListSort, now: number): strin
   return `saved ${MONTHS_LONG[at.getMonth()]} ${at.getDate()}${year}`;
 }
 
-/** The accessible name of a row's play button: the title, then the saved date when one shows. */
+/** The accessible name of a row's play button: the title, then the saved or uploaded date when one shows. */
 export function rowName(item: SavedItem, sort: ListSort, now: number): string {
   const when = rowDateLong(item, sort, now);
   return when ? `${item.label}, ${when}` : item.label;

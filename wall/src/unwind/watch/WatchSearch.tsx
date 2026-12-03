@@ -80,7 +80,7 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
     }
   };
   const menuVideo = menu ? ordered.find((v) => v.id === menu.id) : undefined;
-  const withViews = (v: YtVideo) => ({ ...ownVideo(v), views: v.views });
+  const withViews = (v: YtVideo) => ({ ...ownVideo(v), views: v.views, published: v.published });
 
   const cell = (v: YtVideo, i: number) => {
     const bad = v.playable === 'yes' && !validVideoId(v.id);

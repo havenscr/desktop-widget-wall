@@ -532,7 +532,7 @@ pub struct YtVideo { id: String, title: String, channel: String, seconds: u64, t
 
 /// What `videos.list` told us about one video an own playlist holds. Each field is absent when Google gave none.
 #[derive(Debug, Serialize, Clone, PartialEq)]
-pub struct YtDetail { id: String, title: Option<String>, channel: Option<String>, seconds: Option<u64>, views: Option<u64> }
+pub struct YtDetail { id: String, title: Option<String>, channel: Option<String>, seconds: Option<u64>, views: Option<u64>, published: Option<String> }
 
 /// A page of answers and the token of the next page, if any.
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -945,7 +945,7 @@ fn video_details_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtDetail>, &'stat
         if detail.playable == "private" { return None }
         let seconds = (detail.seconds != 0).then_some(detail.seconds);
         if detail.title.is_none() && detail.channel.is_none() && seconds.is_none() { return None }
-        Some(YtDetail { id, title: detail.title, channel: detail.channel, seconds, views: detail.views })
+        Some(YtDetail { id, title: detail.title, channel: detail.channel, seconds, views: detail.views, published: detail.published })
     }).collect())
 }
 
@@ -1947,7 +1947,7 @@ mod tests {
         token_in_memory();
         let http = FakeHttp::reads(vec![ok(json!({ "items": [video(VID_A, "One", "PT1M", json!({}))] }))], vec![]);
         let got = run(&http, &FakeCreds::new(Some("stored-refresh")), &clock(T0), |c| video_details_with(c, &[VID_A.into(), VID_B.into()])).unwrap();
-        assert_eq!(got, vec![YtDetail { id: VID_A.into(), title: Some("One".into()), channel: Some("Mira Vale".into()), seconds: Some(60), views: None }]);
+        assert_eq!(got, vec![YtDetail { id: VID_A.into(), title: Some("One".into()), channel: Some("Mira Vale".into()), seconds: Some(60), views: None, published: None }]);
     }
 
     #[test]
@@ -1997,10 +1997,10 @@ mod tests {
         assert_eq!(got[1].seconds, Some(3760));
         assert_eq!(got[1].views, Some(2_400_000));
         assert_eq!(got[0].views, None);
-        assert_eq!(got[2], YtDetail { id: VID_D.into(), title: Some("Calendar".into()), channel: Some("Channel".into()), seconds: None, views: None });
+        assert_eq!(got[2], YtDetail { id: VID_D.into(), title: Some("Calendar".into()), channel: Some("Channel".into()), seconds: None, views: None, published: None });
         assert_eq!(got[3].seconds, None);
         assert_eq!(got[4].seconds, None);
-        assert_eq!(got[5], YtDetail { id: "GGGGGGGGGGG".into(), title: None, channel: None, seconds: Some(120), views: None });
+        assert_eq!(got[5], YtDetail { id: "GGGGGGGGGGG".into(), title: None, channel: None, seconds: Some(120), views: None, published: None });
         let calls = lock(&http.get_calls).clone();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].1, "access-one");
@@ -2037,6 +2037,24 @@ mod tests {
         assert_eq!(description_of(Some(&json!("x".repeat(5000)))).unwrap().chars().count(), DESCRIPTION_MAX);
         assert_eq!(description_of(Some(&json!("  \n "))), None);
         assert_eq!(description_of(Some(&json!(7))), None);
+    }
+
+    #[test]
+    fn own_details_carry_the_upload_day() {
+        let _t = exclusive();
+        clear_library(false);
+        token_in_memory();
+        let dated = json!({
+            "id": VID_A,
+            "snippet": { "title": "T", "channelTitle": "C", "publishedAt": "2023-03-14T09:30:00Z" },
+            "contentDetails": { "duration": "PT1M" },
+            "status": { "embeddable": true, "privacyStatus": "public" }
+        });
+        let http = FakeHttp::reads(vec![ok(json!({ "items": [dated] }))], vec![]);
+        let got = run(&http, &FakeCreds::new(Some("stored-refresh")), &clock(T0), |c| video_details_with(c, &[VID_A.into()])).unwrap();
+        assert_eq!(got[0].published.as_deref(), Some("2023-03-14"));
+        let text = serde_json::to_string(&got[0]).unwrap();
+        assert!(text.contains(r#""published":"2023-03-14""#), "{text}");
     }
 
     #[test]

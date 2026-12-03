@@ -910,20 +910,34 @@ export function WatchCard() {
     .filter((i) => (i.kind === 'video' || i.kind === 'live') && (i.label === defaultLabel(i)))
     .map((i) => i.id)
     .join(',');
+  const learnDetails = (id: string, info: { title?: string; channel?: string; seconds?: number; views?: number; published?: string }) => {
+    const st = useWatchStore.getState();
+    // A saved item is kind plus id: the same id may be saved as a video and as a live stream, each filled by its own key.
+    for (const hit of st.saved) {
+      if (hit.kind !== 'video' && hit.kind !== 'live') continue;
+      if (hit.id !== id) continue;
+      // Only items asked (unnamed ones, or lacking an upload day under Newest uploaded) reach this; a titled v1 video gets length and views from a search save instead, to spare YouTube quota.
+      if (hit.kind === 'video') st.noteMeta(refKey(hit), { seconds: info.seconds, views: info.views, uploaded: info.published });
+      else st.noteMeta(refKey(hit), { uploaded: info.published });
+      if (info.title) st.fillLabel(refKey(hit), info.title);
+    }
+  };
   useEffect(() => {
     if (!unnamed) return;
-    askDetails(unnamed.split(','), (id, info) => {
-      const st = useWatchStore.getState();
-      // A saved item is kind plus id: the same id may be saved as a video and as a live stream, each filled by its own key.
-      for (const hit of st.saved) {
-        if (hit.kind !== 'video' && hit.kind !== 'live') continue;
-        if (hit.id !== id) continue;
-        // Only items asked above (unnamed ones) reach this; a titled v1 video gets length and views from a search save instead, to spare YouTube quota.
-        if (hit.kind === 'video') st.noteMeta(refKey(hit), { seconds: info.seconds, views: info.views });
-        if (info.title) st.fillLabel(refKey(hit), info.title);
-      }
-    });
+    askDetails(unnamed.split(','), learnDetails);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unnamed]);
+  // Newest uploaded needs each video's upload day: when that sort is chosen, ask once (per session, 50 to a call) for the saved
+  // videos and live streams that lack it. No other sort asks, so nothing is spent at every start.
+  const sortKey = useListView((s) => s.sort);
+  const undated = sortKey === 'uploaded'
+    ? saved.filter((i) => (i.kind === 'video' || i.kind === 'live') && i.uploaded === undefined).map((i) => i.id).join(',')
+    : '';
+  useEffect(() => {
+    if (!undated) return;
+    askDetails(undated.split(','), learnDetails);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undated]);
   // Opening the Watch tab starts from the default list: no results kept from a visit before.
   // (before paint, so no stale results show for a frame)
   useLayoutEffect(() => resetWatchSearch(), []);

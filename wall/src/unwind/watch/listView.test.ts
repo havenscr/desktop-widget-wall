@@ -119,6 +119,25 @@ describe('the count line and the kept choice', () => {
   });
 });
 
+describe('Newest uploaded', () => {
+  const U = (n: number, uploaded?: string, extra: Partial<SavedItem> = {}) => V(n, { ...(uploaded ? { uploaded } : {}), ...extra });
+  it('is second in the sorts, labelled Newest uploaded', () => {
+    expect(SORTS[1]).toEqual({ id: 'uploaded', label: 'Newest uploaded', short: 'Uploaded' });
+    expect(isSort('uploaded')).toBe(true);
+  });
+  it('puts live first, then the newest upload, then items with no day in stored order', () => {
+    const items = [U(1), U(2, '2023-01-05'), { kind: 'live', id: 'Lofi_Live01', label: 'Live', uploaded: '2020-01-01' } as SavedItem, U(3, '2024-06-30'), { kind: 'twitch', id: 'pixel_harbor', label: 'T' } as SavedItem, U(4, '2023-01-05'), U(5)];
+    expect(sortItems(items, 'uploaded').map((i) => i.label)).toEqual(['Live', 'Video 3', 'Video 2', 'Video 4', 'Video 1', 'T', 'Video 5']);
+  });
+  it('rowDate says Live, a day in this year, a day with its year, or nothing', () => {
+    const NOW = new Date(2026, 11, 2, 12).getTime();
+    expect(rowDate({ kind: 'live', id: 'Lofi_Live01', label: 'L' }, 'uploaded', NOW)).toBe('Live');
+    expect(rowDate(U(1, '2026-11-28'), 'uploaded', NOW)).toBe('Nov 28');
+    expect(rowDate(U(1, '2023-03-05'), 'uploaded', NOW)).toBe('Mar 5, 2023');
+    expect(rowDate(U(1), 'uploaded', NOW)).toBeNull();
+  });
+});
+
 describe('rowDate', () => {
   const NOW = new Date(2026, 11, 2, 12, 0, 0).getTime();
   const DAY = 86_400_000;
