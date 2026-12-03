@@ -109,7 +109,7 @@ export function registerYtLiveMocks(): void {
   mocks.set('wall2_ytlive_status', (): LiveStatus => {
     const k = knob('yt') ?? 'none';
     const t = now();
-    const base: LiveStatus = { state: 'none', startedAt: null, scheduledAt: null, viewers: null, chat: false, readAt: sec(t - 4000), stale: false, word: null, statusLeft: 1100, chatLeft: 3900 };
+    const base: LiveStatus = { state: 'none', startedAt: null, scheduledAt: null, viewers: null, chat: false, readAt: sec(t - 4000), stale: false, word: null, statusLeft: 1100, chatLeft: 2900, freshUsedUp: false };
     if (k === 'notsetup') return named ? base : { ...base, state: 'not-set-up' };
     if (k === 'signedout') return { ...base, state: 'signed-out' };
     if (k === 'scheduled') return { ...base, state: 'scheduled', scheduledAt: t + 36 * MIN };

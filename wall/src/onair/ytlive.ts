@@ -25,6 +25,17 @@ export interface LiveStatus {
   word: string | null;
   statusLeft: number;
   chatLeft: number;
+  /** True when today's Check again reads are used up; the minute reads go on. */
+  freshUsedUp: boolean;
+}
+
+/** A scheduled show more than this far past its time is no longer shown as scheduled (the native late window). */
+export const LATE_MS = 60 * 60 * 1000;
+
+/** `upcoming` before the time, `late` from the time to an hour after it, `gone` after that. */
+export function scheduleView(scheduledAt: number, now: number): 'upcoming' | 'late' | 'gone' {
+  if (now < scheduledAt) return 'upcoming';
+  return now - scheduledAt > LATE_MS ? 'gone' : 'late';
 }
 
 export type ChatState = 'off' | 'ok' | 'ended' | 'quota';

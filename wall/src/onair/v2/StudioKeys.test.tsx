@@ -597,7 +597,7 @@ it('a pending Go live confirm does not follow a reassignment to another key', as
 });
 
 const liveStatus = (): void => {
-  useYtLive.setState({ status: { state: 'live', startedAt: NOW - 60_000, scheduledAt: null, viewers: 3, chat: false, readAt: NOW, stale: false, word: null, statusLeft: 1000, chatLeft: 1000 } });
+  useYtLive.setState({ status: { state: 'live', startedAt: NOW - 60_000, scheduledAt: null, viewers: 3, chat: false, readAt: NOW, stale: false, word: null, statusLeft: 1000, chatLeft: 1000, freshUsedUp: false } });
 };
 
 it('while live the Go live key is End show, glows per slot through the swap, and End show sends only while live', async () => {
