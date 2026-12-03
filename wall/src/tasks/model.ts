@@ -196,9 +196,10 @@ function stampDate(s: string | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** "Nov 3". */
-function shortDate(d: Date): string {
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+/** "Nov 3", or "Nov 3, 2025" when the date is not in this year. */
+function shortDate(d: Date, now: Date): string {
+  const md = `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  return d.getFullYear() === now.getFullYear() ? md : `${md}, ${d.getFullYear()}`;
 }
 
 /**
@@ -209,10 +210,10 @@ export function agesText(task: Pick<TaskItem, 'created_at' | 'updated_at'>, now:
   const made = stampDate(task.created_at);
   const upd = stampDate(task.updated_at);
   const parts: string[] = [];
-  if (made) parts.push(`Added ${shortDate(made)}`);
+  if (made) parts.push(`Added ${shortDate(made, now)}`);
   if (upd) {
     const days = Math.max(0, Math.round((startOfDay(now) - startOfDay(upd)) / DAY_MS));
-    const when = days === 0 ? 'today' : days === 1 ? 'yesterday' : days < 14 ? `${days} days ago` : `on ${shortDate(upd)}`;
+    const when = days === 0 ? 'today' : days === 1 ? 'yesterday' : days < 14 ? `${days} days ago` : `on ${shortDate(upd, now)}`;
     if (!made || days > 0 || startOfDay(made) !== startOfDay(upd)) parts.push(`${parts.length ? 'updated' : 'Updated'} ${when}`);
   }
   return parts.length ? parts.join(', ') : null;

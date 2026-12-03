@@ -24,6 +24,8 @@ const BUCKETS = [
   { id: '01HZZZZZZZZZZZZZZZZZZZZ001', name: 'Tasks (To-Do)' },
   { id: '01HZZZZZZZZZZZZZZZZZZZZ002', name: 'Tax / Business' },
   { id: '01HZZZZZZZZZZZZZZZZZZZZ003', name: 'House, garden' },
+  // The longest name the app keeps (60 characters), with an unbroken stretch.
+  { id: '01HZZZZZZZZZZZZZZZZZZZZ004', name: 'Quarterly/Planning/Reviews/Everything-Unbroken/Archive-Long-' },
 ];
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -113,7 +115,7 @@ function boardTasks(): BoardTask[] {
     t('b10', 'Review the dashboard draft before the client call', 'q3', 0, '30', ['work', 'phone call', 'q4 planning'], 0),
     t('b11', 'Write the workshop outline for the spring conference', 'q3', 1, '60plus', ['work'], 0),
     t('b12', 'Update the onboarding checklist', 'q3', 0, '60plus', ['ideas', 'misc'], 0),
-    t('b13', 'Draft the renewal note', 'q3', -3, '30', ['q4 planning'], 0),
+    t('b13', 'Draft the renewal note', 'q3', -3, '30', ['q4 planning'], 3),
     t('b14', 'File the quarterly return', 'q3', 12, '30', ['finance'], 1),
     t('b15', 'Renew the domain names', 'q3', 14, '15', ['work'], 1),
     t('b16', 'Plan the team retrospective', 'q3', 6, '45', ['hr', 'work'], 0),

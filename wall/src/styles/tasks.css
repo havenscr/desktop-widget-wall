@@ -148,7 +148,7 @@
   list-style: none;
   overflow-y: auto;
   scrollbar-width: thin;
-  scroll-snap-type: y mandatory;
+  scroll-snap-type: y proximity;
 }
 .tb-list > .tb-row {
   scroll-snap-align: start;
@@ -369,6 +369,10 @@
 }
 .tb-listname {
   color: var(--cyan);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
 }
 .tb-main.has-marks {
   flex-wrap: wrap;

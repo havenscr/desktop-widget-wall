@@ -27,5 +27,7 @@ it('writes added and updated by local calendar days', () => {
   expect(agesText({ created_at: at(5), updated_at: new Date(2026, 10, 10, 23, 50).toISOString() }, NOW)).toBe('Added Nov 6, updated yesterday');
   expect(agesText({ created_at: at(0, 8), updated_at: at(0, 9) }, NOW)).toBe('Added Nov 11');
   expect(agesText({ created_at: at(40), updated_at: at(20) }, NOW)).toBe('Added Oct 2, updated on Oct 22');
+  // A date outside this year carries its year.
+  expect(agesText({ created_at: new Date(2025, 10, 3, 9).toISOString(), updated_at: new Date(2025, 11, 20, 9).toISOString() }, NOW)).toBe('Added Nov 3, 2025, updated on Dec 20, 2025');
   expect(agesText({ created_at: 'junk', updated_at: undefined }, NOW)).toBeNull();
 });
