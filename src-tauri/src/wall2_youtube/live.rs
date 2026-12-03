@@ -19,8 +19,11 @@ const STATUS_FRESH_FLOOR: u64 = 15;
 const FIND_FLOOR: u64 = 300;
 // Mirrors the study's ten second chat floor.
 const CHAT_FLOOR: u64 = 10;
-// Mirrors two status units a minute for ten hours.
-const STATUS_DAILY_UNITS: u32 = 1_200;
+// Mirrors a whole day of reads while On Air shows: one details read a minute and one candidate
+// read each five minutes is 1,728 units, plus room for Check again.
+const STATUS_DAILY_UNITS: u32 = 2_000;
+// Mirrors a show that starts up to an hour after its scheduled time still reading as scheduled.
+const LATE_GRACE: u64 = 60 * 60;
 // Mirrors the study's 4,000 unit daily chat cap.
 const CHAT_DAILY_UNITS: u32 = 4_000;
 // Mirrors the study's last 30 YouTube messages.
@@ -436,15 +439,22 @@ fn acquire_status(
         if v.last_live_at.is_some_and(|at| now.saturating_sub(at) >= CHAT_FORGET) {
             v.drop_chat(false, now);
         }
-        if !shown || v.quota_all_day == Some(v.status_day) || now < v.busy_until {
-            return None
-        }
+        if !shown { return None }
+        // A stop set by any read (chat included) holds status reads too: say why, so the card
+        // never reads "no broadcast" while nothing is being asked.
+        if v.quota_all_day == Some(v.status_day) { v.status.word = Some(QUOTA_ALL); return None }
+        if now < v.busy_until { v.status.word = Some(BUSY); return None }
         let floor = if fresh { STATUS_FRESH_FLOOR } else { STATUS_FLOOR };
         let last_status_attempt = v.find_attempt.into_iter().chain(v.details_attempt).max();
         if last_status_attempt.is_some_and(|at| now.saturating_sub(at) < floor) {
             return None
         }
-        let find = v.refresh_candidates
+        // A scheduled show whose start time has passed gets one candidate read after that time, so
+        // a broadcast that went live (even under a new video) is found on the next status read.
+        let due = v.status.state == "scheduled"
+            && v.status.scheduled_at.is_some_and(|ms| now.saturating_mul(1000) >= ms)
+            && v.find_attempt.is_none_or(|at| at.saturating_mul(1000) < v.status.scheduled_at.unwrap_or(0));
+        let find = v.refresh_candidates || due
             || v.find_attempt.is_none_or(|at| now.saturating_sub(at) >= FIND_FLOOR);
         if v.details_inflight.is_some() || (find && v.find_inflight.is_some()) {
             return None
@@ -527,7 +537,7 @@ fn status_with(ctx: &Ctx, channel: Option<Channel>, now: u64, fresh: bool, shown
         if kind == Some("upcoming") {
             if let Some(at) = item.pointer("/liveStreamingDetails/scheduledStartTime")
                 .and_then(Value::as_str).and_then(rfc3339)
-                .filter(|at| *at >= now && *at <= now + 7 * 86_400)
+                .filter(|at| at.saturating_add(LATE_GRACE) >= now && *at <= now + 7 * 86_400)
             {
                 scheduled = Some(scheduled.map_or(at, |old| old.min(at)));
             }
@@ -1149,6 +1159,8 @@ mod tests {
             (live_video(&id, "99999999999", None), "live", None, false),
             (upcoming_video(&id, "2024-01-08T00:00:00Z"), "scheduled", None, false),
             (upcoming_video(&id, "2024-01-08T00:00:01Z"), "none", None, false),
+            (upcoming_video(&id, "2023-12-31T23:00:00Z"), "scheduled", None, false),
+            (upcoming_video(&id, "2023-12-31T22:59:59Z"), "none", None, false),
             (upcoming_video(&id, "bad-time"), "none", None, false),
         ];
         for (item, state, viewers, has_chat) in cases {
@@ -1191,7 +1203,7 @@ mod tests {
     fn status_budget_quota_all_day_and_stale_edges_are_fixed() {
         let _guard = exclusive();
         prime_token();
-        with_live(|v| { v.days(T0); v.status_used = 1_199; });
+        with_live(|v| { v.days(T0); v.status_used = STATUS_DAILY_UNITS - 1; });
         let empty = FakeHttp::reads(vec![], vec![]);
         let creds = FakeCreds::new(Some("refresh"));
         let now = AtomicU64::new(T0);
@@ -1247,6 +1259,99 @@ mod tests {
         let fall = rfc3339("2024-11-03T08:59:59Z").unwrap();
         let after_fall = rfc3339("2024-11-03T09:00:01Z").unwrap();
         assert_eq!(pacific_day(fall), pacific_day(after_fall));
+    }
+
+    #[test]
+    fn scheduled_show_past_its_start_refreshes_candidates_and_is_live_on_the_next_read() {
+        let _guard = exclusive();
+        prime_token();
+        let first = vec![video_id(1)];
+        let second = vec![video_id(2), video_id(1)];
+        let http = FakeHttp::reads(vec![
+            ok(candidates(&first)), ok(videos(vec![upcoming_video(&video_id(1), "2024-01-01T00:02:00Z")])),
+            ok(videos(vec![upcoming_video(&video_id(1), "2024-01-01T00:02:00Z")])),
+            ok(candidates(&second)), ok(videos(vec![live_video(&video_id(2), "12", Some("chat-two"))])),
+        ], vec![]);
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(T0);
+        let at = |t: u64| run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), t, false, true));
+        assert_eq!(at(T0).state, "scheduled");
+        assert_eq!(at(T0 + 61).state, "scheduled");
+        let live = at(T0 + 122);
+        assert_eq!(live.state, "live");
+        assert_eq!(live.word, None);
+        let urls = http.get_urls();
+        assert_eq!(urls.len(), 5);
+        assert!(urls[2].contains("videos?"));
+        assert!(urls[3].contains("playlistItems?"));
+        assert!(urls[4].contains(&video_id(2)));
+    }
+
+    #[test]
+    fn a_failed_read_keeps_the_last_state_and_says_why() {
+        let _guard = exclusive();
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(T0);
+        for (answer, word) in [
+            (Err(()), DOWN),
+            (reply(403, r#"{"error":{"errors":[{"reason":"insufficientPermissions"}]}}"#), super::super::SETUP_BROKEN),
+            (reply(403, r#"{"error":{"errors":[{"reason":"forbidden"}]}}"#), DOWN),
+        ] {
+            reset_for_test(); prime_token();
+            let http = FakeHttp::reads(vec![ok(candidates(&[video_id(1)])), ok(videos(vec![])), answer], vec![]);
+            let first = run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), T0, false, true));
+            assert_eq!((first.state, first.word), ("none", None));
+            let failed = run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), T0 + 61, false, true));
+            assert_eq!(failed.state, "none");
+            assert_eq!(failed.word, Some(word));
+            assert_eq!(failed.read_at, Some(T0));
+        }
+    }
+
+    #[test]
+    fn a_stop_set_by_chat_puts_its_reason_on_the_status() {
+        let _guard = exclusive();
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(T0);
+        for (status, body, expected) in [
+            (403, r#"{"error":{"errors":[{"reason":"quotaExceeded"}]}}"#, QUOTA_ALL),
+            (429, "{}", BUSY),
+        ] {
+            reset_for_test(); prime_token(); set_live_memory(T0);
+            let chat_http = FakeHttp::reads(vec![reply(status, body)], vec![]);
+            assert_eq!(run(&chat_http, &creds, &now, |ctx| chat_with(ctx, T0, true)).word, Some(expected));
+            with_live(|v| { v.status.state = "none"; v.status.word = None; });
+            let status_http = FakeHttp::reads(vec![], vec![]);
+            let answer = run(&status_http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), T0 + 1, false, true));
+            assert!(status_http.get_urls().is_empty());
+            assert_eq!(answer.word, Some(expected));
+        }
+    }
+
+    #[test]
+    fn a_whole_pacific_day_of_minute_reads_fits_the_status_budget() {
+        let _guard = exclusive();
+        prime_token();
+        let midnight = rfc3339("2024-01-02T08:00:00Z").unwrap();
+        let ids = vec![video_id(1)];
+        let mut answers = Vec::new();
+        for i in 0..1_440u64 {
+            if i % 5 == 0 { answers.push(ok(candidates(&ids))); }
+            answers.push(ok(videos(vec![])));
+        }
+        let http = FakeHttp::reads(answers, vec![]);
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(midnight);
+        let mut last = None;
+        for i in 0..1_440u64 {
+            let t = midnight + i * 60;
+            last = Some(run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), t, false, true)));
+        }
+        let last = last.unwrap();
+        assert_eq!(pacific_day(midnight), pacific_day(midnight + 1_439 * 60));
+        assert_eq!(http.get_urls().len(), 1_728);
+        assert_eq!(last.word, None);
+        assert_eq!(last.read_at, Some(midnight + 1_439 * 60));
     }
 
     #[test]
