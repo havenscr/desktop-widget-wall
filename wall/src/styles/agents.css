@@ -276,11 +276,56 @@
 }
 /* Only the card with "Hold to merge" takes the extra width, from the end of its own track,
    so every track still starts in line. */
-.lane.has-btn .jr {
-  width: calc(100% - 48px);
+.lane.has-btn {
+  --lm-x: 48px;
 }
-.lane.has-btn .lm {
-  margin-left: -48px;
+/* The merge button and the short reason a card cannot merge take the same extra width: a wider
+   one squeezes the stage labels together (the fit check measures it). */
+.lane.has-merge,
+.lane.has-why {
+  --lm-x: 48px;
+}
+.lane.has-btn .jr,
+.lane.has-merge .jr,
+.lane.has-why .jr {
+  width: calc(100% - var(--lm-x));
+}
+.lane.has-btn .lm,
+.lane.has-merge .lm,
+.lane.has-why .lm {
+  margin-left: calc(-1 * var(--lm-x));
+}
+.lane .lm .lm-why {
+  font-size: 16px;
+  overflow: hidden;
+}
+/* A merge note (merging, merged, refused, failed) takes the stage track's place. */
+.lane.has-note .lm {
+  grid-column: 3 / 5;
+  justify-content: flex-end;
+}
+.merge-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--cyan);
+}
+.merge-status.t-mint {
+  color: var(--mint);
+}
+.merge-status.t-amber {
+  color: var(--amber);
+}
+.merge-status.t-red {
+  color: var(--red);
+}
+.ms-check {
+  flex: none;
 }
 /* The open action: a real button stretched under the card's content (which sits above it,
    so its hover cards work; a click on the content opens the session too). */
@@ -555,6 +600,16 @@
 }
 .hold-text {
   position: relative;
+  display: inline-block;
+  text-align: center;
+}
+/* The full label reserves the width, so the short "Hold" hint never shrinks the button. */
+.hold-text::after {
+  content: attr(data-sizer);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
 
 /* Shelf. */

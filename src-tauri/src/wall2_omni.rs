@@ -94,6 +94,20 @@ pub struct LanePr {
     pub number: u64,
     pub ci: String,
     pub ready: bool,
+    /// Helper 1.5.0 on: true only for exactly `true`; None from an older helper.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draft: Option<bool>,
+    /// The first 12 characters of the head commit (lower case hex), when the helper sends them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// Why the PR can or cannot merge: one word from `MERGE_GATES`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gate: Option<String>,
+    /// With `gate` `ci-failing`: how many checks fail, and how many there are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failing: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -221,6 +235,8 @@ pub struct OmniSummary {
     pub usage: Option<Usage>,
     pub day: Vec<DaySpan>,
     pub system: Option<BoxSystem>,
+    /// True only when the helper sends exactly `true`: it has the merge route (1.5.0 on).
+    pub merge: bool,
     /// False when `omniLinkHost` is missing or invalid, so the web view can hide the tap.
     #[serde(rename = "linksAvailable")]
     pub links_available: bool,
@@ -232,6 +248,27 @@ pub struct OmniSummary {
 fn valid_session_id(id: &str) -> bool {
     (8..=64).contains(&id.len()) && id.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f' | '-'))
 }
+
+/// Exactly 12 lower case hex characters: the head commit as the helper shows it.
+fn valid_head(h: &str) -> bool {
+    h.len() == 12 && h.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))
+}
+
+/// The words a helper's `gate` can be (helper 1.5.0 on).
+const MERGE_GATES: &[&str] = &[
+    "ok",
+    "merged",
+    "closed",
+    "draft",
+    "ci-failing",
+    "ci-running",
+    "ci-unknown",
+    "changes-requested",
+    "conflicted",
+    "blocked",
+    "behind",
+    "checking",
+];
 
 /// A bare hostname: 1 to 253 characters, dot separated labels of letters, digits and
 /// hyphens (1 to 63 each, none starting or ending with a hyphen). No scheme, port, path
@@ -374,10 +411,17 @@ fn percent(v: Option<&Value>) -> Option<f64> {
 fn shape_lane(v: &Value) -> Option<Lane> {
     let id = v.get("id")?.as_str().filter(|s| valid_session_id(s))?.to_string();
     let pr = v.get("pr").filter(|p| p.is_object()).and_then(|p| {
+        let gate = one_of(p.get("gate"), MERGE_GATES);
+        let failing_gate = gate.as_deref() == Some("ci-failing");
         Some(LanePr {
             number: count(p.get("number")).filter(|n| *n > 0)?,
             ci: one_of(p.get("ci"), &["passing", "failing", "pending", "none"])?,
             ready: p.get("ready")?.as_bool()?,
+            draft: p.get("draft").and_then(Value::as_bool),
+            head: p.get("head").and_then(Value::as_str).filter(|h| valid_head(h)).map(str::to_string),
+            failing: if failing_gate { count(p.get("failing")).map(|n| n.min(999)) } else { None },
+            total: if failing_gate { count(p.get("total")).map(|n| n.min(999)) } else { None },
+            gate,
         })
     });
     Some(Lane {
@@ -598,6 +642,7 @@ fn shape_summary(body: &Value) -> Option<OmniSummary> {
         usage: shape_usage(obj.get("usage")),
         day: shape_day(obj.get("day")),
         system: shape_system(obj.get("system")),
+        merge: obj.get("merge") == Some(&Value::Bool(true)),
         links_available: false,
     })
 }
@@ -704,6 +749,7 @@ pub async fn wall2_omni_summary(window: tauri::WebviewWindow, app: tauri::AppHan
         .map_err(|_| FAILED.to_string())
         .and_then(|r| r);
     note_summary_read(fetched.is_ok());
+    remember_merge_ready(fetched.as_ref().ok());
     let mut summary = fetched?;
     remember_ids(ids_of(&summary));
     summary.links_available = link_host(&app).is_ok();
@@ -769,6 +815,262 @@ pub fn wall2_focus_omnigent(window: tauri::WebviewWindow, app: tauri::AppHandle,
         });
     }
     Ok(())
+}
+
+// Section: merging
+
+/// A merge-ready card: session id, PR number, 12 character head.
+type ReadyCard = (String, u64, String);
+type ReadyList = Option<(Instant, Vec<ReadyCard>)>;
+
+/// What the last good summary allows to be merged. Only `wall2_omni_merge` reads it, and a
+/// failed read empties it.
+static MERGE_READY: Mutex<ReadyList> = Mutex::new(None);
+/// Held while a merge call runs: one merge at a time.
+static MERGING: AtomicBool = AtomicBool::new(false);
+/// The list is trusted for this long after the summary that made it.
+const READY_FRESH: Duration = Duration::from_secs(45);
+/// Longer than the helper's own 40 second read of OmniGent.
+const MERGE_TIMEOUT: Duration = Duration::from_secs(45);
+/// A merge answer is a few dozen bytes.
+const MAX_MERGE_ANSWER: usize = 4 * 1024;
+
+const MERGE_RESULTS: &[&str] = &["merged", "refused", "failed", "unknown"];
+const MERGE_REASONS: &[&str] = &[
+    "ci-failing",
+    "ci-running",
+    "ci-unknown",
+    "changes-requested",
+    "draft",
+    "conflicted",
+    "blocked",
+    "behind",
+    "checking",
+    "head-moved",
+    "changed",
+    "not-ready",
+    "stale",
+    "already-merged",
+    "closed",
+    "github-refused",
+    "not-admin",
+    "not-allowed",
+    "busy",
+    "too-many",
+    "signed-out",
+    "github-down",
+    "upstream",
+];
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MergeOutcome {
+    /// `merged`, `refused`, `failed` or `unknown`.
+    pub result: String,
+    /// One word from a fixed list, or None.
+    pub reason: Option<String>,
+    pub failing: Option<u64>,
+    pub total: Option<u64>,
+}
+
+fn outcome(result: &str, reason: Option<&str>) -> MergeOutcome {
+    MergeOutcome { result: result.to_string(), reason: reason.map(str::to_string), failing: None, total: None }
+}
+
+/// The cards of a summary that may be merged now: the helper has the route, the answer is
+/// not stale, the card is at the PR stage with a ready PR whose checks pass (or are none),
+/// the helper's own gate says `ok`, and the head is known.
+fn merge_ready_cards(s: &OmniSummary) -> Vec<ReadyCard> {
+    if !s.merge || s.stale {
+        return Vec::new();
+    }
+    let cards = s.sessions_list.as_ref().unwrap_or(&s.lanes);
+    cards
+        .iter()
+        .filter(|l| l.stage == "pr")
+        .filter_map(|l| {
+            let pr = l.pr.as_ref()?;
+            let ok = pr.ready && (pr.ci == "passing" || pr.ci == "none") && pr.gate.as_deref() == Some("ok");
+            let head = pr.head.as_ref().filter(|_| ok)?;
+            Some((l.id.clone(), pr.number, head.clone()))
+        })
+        .collect()
+}
+
+/// Remember the merge-ready cards of a good read, or forget them after a failed one.
+fn remember_merge_ready(s: Option<&OmniSummary>) {
+    let list = s.map(merge_ready_cards).unwrap_or_default();
+    if let Ok(mut guard) = MERGE_READY.lock() {
+        *guard = Some((Instant::now(), list));
+    }
+}
+
+/// The checks before any request: typed inputs, then the last summary.
+fn merge_precheck(ready: &Mutex<ReadyList>, id: &str, pr: u64, head: &str, now: Instant) -> Result<(), String> {
+    if !valid_session_id(id) || pr == 0 || pr >= 1_000_000_000 || !valid_head(head) {
+        return Err("not-ready".to_string());
+    }
+    let guard = ready.lock().map_err(|_| "not-ready".to_string())?;
+    let Some((at, list)) = guard.as_ref() else { return Err("not-ready".to_string()) };
+    if now.saturating_duration_since(*at) > READY_FRESH {
+        return Err("stale".to_string());
+    }
+    if list.iter().any(|(i, n, h)| i == id && *n == pr && h == head) {
+        Ok(())
+    } else {
+        Err("not-ready".to_string())
+    }
+}
+
+/// The helper's answer: only fixed words and small counts pass; anything else is `unknown`
+/// with `bad-answer`.
+fn parse_merge_answer(bytes: &[u8]) -> MergeOutcome {
+    // The request was sent, so an answer that cannot be read may still have merged: unknown.
+    let bad = || outcome("unknown", Some("bad-answer"));
+    if bytes.len() > MAX_MERGE_ANSWER {
+        return bad();
+    }
+    let Ok(v) = serde_json::from_slice::<Value>(bytes) else { return bad() };
+    let Some(result) = one_of(v.get("result"), MERGE_RESULTS) else { return bad() };
+    let reason = match v.get("reason") {
+        None | Some(Value::Null) => None,
+        r => match one_of(r, MERGE_REASONS) {
+            Some(w) => Some(w),
+            None => return bad(),
+        },
+    };
+    let with_counts = reason.as_deref() == Some("ci-failing");
+    MergeOutcome {
+        result,
+        reason,
+        failing: if with_counts { count(v.get("failing")).map(|n| n.min(999)) } else { None },
+        total: if with_counts { count(v.get("total")).map(|n| n.min(999)) } else { None },
+    }
+}
+
+/// One POST to the helper's merge route. Never retried: a timeout or a dropped connection
+/// after sending is `unknown`, because the merge may have gone through.
+fn post_merge(base: &str, id: &str, pr: u64, head: &str, timeout: Duration) -> MergeOutcome {
+    let body = serde_json::json!({ "sessionId": id, "pr": pr, "head": head });
+    let sent = agent()
+        .post(&format!("{base}/wall/v1/merge"))
+        .timeout(timeout)
+        .set("Content-Type", "application/json")
+        .set("Accept", "application/json")
+        .send_string(&body.to_string());
+    // Once the request is sent, anything but a plain contract answer may have merged: unknown.
+    // Only the contract's own error codes and a connection that never opened are failures.
+    match sent {
+        Ok(resp) => {
+            let code = resp.status();
+            if !(200..300).contains(&code) {
+                return merge_status_outcome(code);
+            }
+            match read_capped_merge(resp.into_reader()) {
+                Ok(bytes) => parse_merge_answer(&bytes),
+                Err(_) => outcome("unknown", None),
+            }
+        }
+        Err(ureq::Error::Status(code, _)) => merge_status_outcome(code),
+        Err(ureq::Error::Transport(t)) => match t.kind() {
+            ureq::ErrorKind::ConnectionFailed | ureq::ErrorKind::Dns | ureq::ErrorKind::InvalidUrl | ureq::ErrorKind::UnknownScheme => outcome("failed", Some("unreachable")),
+            _ => outcome("unknown", None),
+        },
+    }
+}
+
+/// The statuses the helper's merge contract uses for a request it did not act on.
+const MERGE_CONTRACT_ERRORS: &[u16] = &[400, 403, 405, 411, 413, 415];
+
+/// A non 2xx answer to the merge request: a contract error is a failure, anything else may
+/// have followed a merge.
+fn merge_status_outcome(code: u16) -> MergeOutcome {
+    if MERGE_CONTRACT_ERRORS.contains(&code) {
+        outcome("failed", Some("unreachable"))
+    } else {
+        outcome("unknown", None)
+    }
+}
+
+/// An answer through the 4 KB cap; one byte more is a bad answer.
+fn read_capped_merge<R: Read>(reader: R) -> Result<Vec<u8>, String> {
+    let mut buf = Vec::new();
+    reader.take(MAX_MERGE_ANSWER as u64 + 1).read_to_end(&mut buf).map_err(|_| FAILED.to_string())?;
+    if buf.len() > MAX_MERGE_ANSWER {
+        return Err(FAILED.to_string());
+    }
+    Ok(buf)
+}
+
+/// Steps 2 to 4 and 6 to 8 of the merge command, with its state passed in so a test can use
+/// its own. Every refusal before the request is a fixed `Err` word and sends nothing.
+fn merge_with(
+    ready: &Mutex<ReadyList>,
+    flag: &AtomicBool,
+    base: &Result<String, String>,
+    id: &str,
+    pr: u64,
+    head: &str,
+    timeout: Duration,
+) -> Result<MergeOutcome, String> {
+    merge_precheck(ready, id, pr, head, Instant::now())?;
+    let _guard = try_begin(flag).ok_or_else(|| "busy".to_string())?;
+    let base = base.as_ref().map_err(|e| e.clone())?;
+    let out = post_merge(base, id, pr, head, timeout);
+    crate::wall2_window::log("omni-merge", merge_log_words(&out));
+    Ok(out)
+}
+
+/// A fixed phrase for each allowed result and reason; never the id, the PR number, the head,
+/// the address or any answer text.
+fn merge_log_words(o: &MergeOutcome) -> &'static str {
+    match (o.result.as_str(), o.reason.as_deref()) {
+        ("merged", _) => "merged",
+        ("unknown", Some("bad-answer")) => "unknown bad-answer",
+        ("unknown", _) => "unknown",
+        ("refused", Some("ci-failing")) => "refused ci-failing",
+        ("refused", Some("ci-running")) => "refused ci-running",
+        ("refused", Some("ci-unknown")) => "refused ci-unknown",
+        ("refused", Some("changes-requested")) => "refused changes-requested",
+        ("refused", Some("draft")) => "refused draft",
+        ("refused", Some("conflicted")) => "refused conflicted",
+        ("refused", Some("blocked")) => "refused blocked",
+        ("refused", Some("behind")) => "refused behind",
+        ("refused", Some("checking")) => "refused checking",
+        ("refused", Some("head-moved")) => "refused head-moved",
+        ("refused", Some("changed")) => "refused changed",
+        ("refused", Some("not-ready")) => "refused not-ready",
+        ("refused", Some("stale")) => "refused stale",
+        ("refused", Some("already-merged")) => "refused already-merged",
+        ("refused", Some("closed")) => "refused closed",
+        ("refused", Some("github-refused")) => "refused github-refused",
+        ("refused", Some("not-admin")) => "refused not-admin",
+        ("refused", Some("not-allowed")) => "refused not-allowed",
+        ("refused", Some("busy")) => "refused busy",
+        ("refused", Some("too-many")) => "refused too-many",
+        ("failed", Some("signed-out")) => "failed signed-out",
+        ("failed", Some("github-down")) => "failed github-down",
+        ("failed", Some("upstream")) => "failed upstream",
+        ("failed", Some("unreachable")) => "failed unreachable",
+        _ => "other",
+    }
+}
+
+/// The owner's hold on a card: merge its PR through the helper. The id, PR number and head
+/// must be a card of the last summary that was merge-ready, under 45 seconds old. The web
+/// view supplies no address and no name of a repository.
+#[tauri::command]
+pub async fn wall2_omni_merge(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    id: String,
+    pr: u64,
+    head: String,
+) -> Result<MergeOutcome, String> {
+    require_wall2(window.label())?;
+    let base = helper_base(&app);
+    tauri::async_runtime::spawn_blocking(move || merge_with(&MERGE_READY, &MERGING, &base, &id, pr, &head, MERGE_TIMEOUT))
+        .await
+        .map_err(|_| FAILED.to_string())?
 }
 
 // Section: bringing OmniGent forward
@@ -1291,7 +1593,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn full() -> Value {
+    pub(super) fn full() -> Value {
         json!({
             "now": "2026-11-12T18:24:00Z", "tz": "America/Los_Angeles", "stale": false,
             "slots": { "used": 3, "limit": 3 },
@@ -1384,7 +1686,7 @@ mod tests {
         assert_eq!(s.lanes.len(), 2);
         assert_eq!(s.lanes[0].title, "Voice: iPhone mic fix");
         assert_eq!(s.lanes[0].elapsed_s, 2520);
-        assert_eq!(s.lanes[0].pr, Some(LanePr { number: 553, ci: "passing".into(), ready: true }));
+        assert_eq!(s.lanes[0].pr, Some(LanePr { number: 553, ci: "passing".into(), ready: true, draft: None, head: None, gate: None, failing: None, total: None }));
         assert_eq!(s.lanes[1].pr, None);
         assert!(s.lanes[1].waiting);
         assert_eq!(s.parked, 4);
@@ -2680,6 +2982,7 @@ pub fn wall2_focus_day_session(window: tauri::WebviewWindow, app: tauri::AppHand
 #[cfg(test)]
 mod day_record_tests {
     use super::*;
+    use super::tests::full;
     use serde_json::json;
 
     #[test]
@@ -2849,5 +3152,370 @@ mod day_record_tests {
         let known = body.find("day_id_is_known(&date, &id)").expect("id check");
         let link = body.find("session_url(").expect("link");
         assert!(date < link && known < link);
+    }
+
+    // Section: merge tests
+
+    const MID: &str = "a1b2c3d4-0001";
+    const MHEAD: &str = "0123456789ab";
+
+    fn ready_with(cards: &[(&str, u64, &str)], age_s: u64) -> Mutex<ReadyList> {
+        let at = Instant::now().checked_sub(Duration::from_secs(age_s)).unwrap_or_else(Instant::now);
+        Mutex::new(Some((at, cards.iter().map(|(i, n, h)| (i.to_string(), *n, h.to_string())).collect())))
+    }
+
+    /// A one-connection fake of the helper. Returns the base URL, the raw request it saw and
+    /// the number of connections made. `answer` false: accepts and never answers (for 2 s).
+    fn merge_server(code: u16, body: &'static str, answer: bool) -> (String, std::sync::mpsc::Receiver<String>, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let conns = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen_conns = conns.clone();
+        std::thread::spawn(move || {
+            while let Ok((mut s, _)) = listener.accept() {
+                seen_conns.fetch_add(1, Ordering::SeqCst);
+                let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut seen = Vec::new();
+                let mut buf = [0u8; 4096];
+                let head_end = loop {
+                    if let Some(i) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break i + 4;
+                    }
+                    match s.read(&mut buf) {
+                        Ok(0) | Err(_) => break seen.len(),
+                        Ok(n) => seen.extend_from_slice(&buf[..n]),
+                    }
+                };
+                let head = String::from_utf8_lossy(&seen[..head_end]).to_lowercase();
+                let want = head.lines().find_map(|l| l.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok())).unwrap_or(0);
+                while seen.len() < head_end + want {
+                    match s.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => seen.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let _ = tx.send(String::from_utf8_lossy(&seen).to_string());
+                if answer {
+                    let _ = s.write_all(format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
+                } else {
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+            }
+        });
+        (base, rx, conns)
+    }
+
+    fn run_merge(base: &str, body: &'static str, code: u16) -> (Result<MergeOutcome, String>, String) {
+        let (url, rx, _) = merge_server(code, body, true);
+        let _ = base;
+        let ready = ready_with(&[(MID, 553, MHEAD)], 1);
+        let flag = AtomicBool::new(false);
+        let out = merge_with(&ready, &flag, &Ok(url), MID, 553, MHEAD, Duration::from_secs(5));
+        (out, rx.recv_timeout(Duration::from_secs(5)).unwrap_or_default())
+    }
+
+    #[test]
+    fn the_merge_command_checks_the_window_first_and_takes_typed_inputs() {
+        let src = include_str!("wall2_omni.rs");
+        let at = src.find("pub async fn wall2_omni_merge(").expect("command");
+        let body = &src[at..];
+        let open = body.find('{').expect("body");
+        assert!(body[open + 1..].trim_start().starts_with("require_wall2(window.label())?;"));
+        let sig = &body[..open];
+        assert!(sig.contains("pr: u64") && sig.contains("id: String") && sig.contains("head: String"));
+        assert!(!sig.contains("url") && !sig.contains("repo"));
+    }
+
+    #[test]
+    fn the_merge_request_is_a_bare_json_post() {
+        let (out, req) = run_merge("", r#"{"result":"merged","reason":null}"#, 200);
+        assert_eq!(out.unwrap(), outcome("merged", None));
+        let lower = req.to_lowercase();
+        assert!(req.starts_with("POST /wall/v1/merge HTTP/1.1"));
+        assert!(lower.contains("content-type: application/json"));
+        assert!(!lower.contains("authorization:") && !lower.contains("origin:") && !lower.contains("cookie:"));
+        let body = &req[req.find("\r\n\r\n").unwrap() + 4..];
+        let v: Value = serde_json::from_str(body).unwrap();
+        assert_eq!(v, json!({ "sessionId": MID, "pr": 553, "head": MHEAD }));
+    }
+
+    #[test]
+    fn every_reason_the_helper_gives_comes_through_and_counts_are_kept() {
+        // A fixed copy of the helper's contract, so a word dropped from the code fails here.
+        const CONTRACT: &[&str] = &[
+            "ci-failing", "ci-running", "ci-unknown", "changes-requested", "draft", "conflicted", "blocked", "behind", "checking", "head-moved", "changed", "not-ready", "stale", "already-merged", "closed", "github-refused", "not-admin", "not-allowed", "busy", "too-many", "signed-out", "github-down", "upstream",
+        ];
+        assert_eq!(CONTRACT.len(), MERGE_REASONS.len());
+        for w in CONTRACT {
+            let kind = if ["signed-out", "github-down", "upstream"].contains(w) { "failed" } else { "refused" };
+            let body: &'static str = Box::leak(format!(r#"{{"result":"{kind}","reason":"{w}"}}"#).into_boxed_str());
+            let (out, _) = run_merge("", body, 200);
+            let o = out.unwrap();
+            assert_eq!((o.result.as_str(), o.reason.as_deref()), (kind, Some(*w)));
+            assert_ne!(merge_log_words(&o), "other", "{w}");
+        }
+        let (out, _) = run_merge("", r#"{"result":"refused","reason":"ci-failing","failing":2,"total":6}"#, 200);
+        let o = out.unwrap();
+        assert_eq!((o.failing, o.total), (Some(2), Some(6)));
+        // Counts are dropped for any other reason, and capped.
+        let o = parse_merge_answer(br#"{"result":"refused","reason":"draft","failing":2,"total":6}"#);
+        assert_eq!((o.failing, o.total), (None, None));
+        let o = parse_merge_answer(br#"{"result":"refused","reason":"ci-failing","failing":5000,"total":9999}"#);
+        assert_eq!((o.failing, o.total), (Some(999), Some(999)));
+        assert_eq!(parse_merge_answer(br#"{"result":"failed","reason":"signed-out"}"#), outcome("failed", Some("signed-out")));
+        assert_eq!(parse_merge_answer(br#"{"result":"unknown","reason":null}"#), outcome("unknown", None));
+    }
+
+    #[test]
+    fn a_strange_answer_is_unknown_bad_answer() {
+        let bad = outcome("unknown", Some("bad-answer"));
+        assert_eq!(parse_merge_answer(br#"{"result":"exploded"}"#), bad);
+        assert_eq!(parse_merge_answer(br#"{"result":"refused","reason":"you owe GitHub money"}"#), bad);
+        assert_eq!(parse_merge_answer(br#"{"reason":"draft"}"#), bad);
+        assert_eq!(parse_merge_answer(b"not json"), bad);
+        assert_eq!(parse_merge_answer(b"[1]"), bad);
+        let big = format!(r#"{{"result":"merged","reason":null,"pad":"{}"}}"#, "x".repeat(5000));
+        assert_eq!(parse_merge_answer(big.as_bytes()), bad);
+        let (out, _) = run_merge("", "{ junk", 200);
+        assert_eq!(out.unwrap(), bad);
+        let (out, _) = run_merge("", r#"{"result":"exploded"}"#, 200);
+        assert_eq!(out.unwrap(), bad);
+        let (out, _) = run_merge("", r#"{"result":"refused","reason":"nonsense"}"#, 200);
+        assert_eq!(out.unwrap(), bad);
+        assert_eq!(merge_log_words(&bad), "unknown bad-answer");
+    }
+
+    #[test]
+    fn a_big_answer_over_the_wire_and_a_5xx_are_unknown_once_sent() {
+        let big: &'static str = Box::leak(format!(r#"{{"result":"merged","pad":"{}"}}"#, "x".repeat(5000)).into_boxed_str());
+        let (out, _) = run_merge("", big, 200);
+        assert_eq!(out.unwrap(), outcome("unknown", None));
+        for code in [500u16, 502, 503, 504, 302, 404, 409, 429] {
+            let (out, _) = run_merge("", r#"{"result":"merged"}"#, code);
+            assert_eq!(out.unwrap(), outcome("unknown", None), "{code}");
+        }
+        // The contract's own error codes are failures: the helper did not act.
+        for code in [400u16, 403, 405, 411, 413, 415] {
+            let (out, _) = run_merge("", r#"{"result":"merged"}"#, code);
+            assert_eq!(out.unwrap(), outcome("failed", Some("unreachable")), "{code}");
+        }
+    }
+
+    /// A fake helper that sends `head` then `stall`s (or closes at once when `stall` is zero).
+    fn partial_server(head: &'static str, stall: Duration) -> String {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let _ = s.set_read_timeout(Some(Duration::from_millis(300)));
+                let mut buf = [0u8; 4096];
+                let _ = s.read(&mut buf);
+                let _ = s.write_all(head.as_bytes());
+                let _ = s.flush();
+                std::thread::sleep(stall);
+            }
+        });
+        base
+    }
+
+    fn merge_against(url: String, timeout: Duration) -> MergeOutcome {
+        let ready = ready_with(&[(MID, 553, MHEAD)], 1);
+        let flag = AtomicBool::new(false);
+        merge_with(&ready, &flag, &Ok(url), MID, 553, MHEAD, timeout).unwrap()
+    }
+
+    #[test]
+    fn a_body_cut_short_or_stalled_is_unknown() {
+        // Promises 100 bytes, sends 10, closes.
+        let url = partial_server("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"result\":", Duration::ZERO);
+        assert_eq!(merge_against(url, Duration::from_secs(5)), outcome("unknown", None));
+        // Promises 100 bytes, sends 10, then goes quiet past the read limit.
+        let url = partial_server("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"result\":", Duration::from_secs(2));
+        assert_eq!(merge_against(url, Duration::from_millis(400)), outcome("unknown", None));
+    }
+
+    #[test]
+    fn a_helper_that_never_answers_is_unknown_and_one_request_only() {
+        let (url, _rx, conns) = merge_server(200, "{}", false);
+        let ready = ready_with(&[(MID, 553, MHEAD)], 1);
+        let flag = AtomicBool::new(false);
+        let out = merge_with(&ready, &flag, &Ok(url), MID, 553, MHEAD, Duration::from_millis(300)).unwrap();
+        assert_eq!(out, outcome("unknown", None));
+        assert_eq!(conns.load(Ordering::SeqCst), 1);
+        // The flag is free again afterwards.
+        assert!(try_begin(&flag).is_some());
+    }
+
+    #[test]
+    fn nothing_listening_is_failed_unreachable() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        drop(l);
+        let ready = ready_with(&[(MID, 553, MHEAD)], 1);
+        let flag = AtomicBool::new(false);
+        let out = merge_with(&ready, &flag, &Ok(base), MID, 553, MHEAD, Duration::from_secs(2)).unwrap();
+        assert_eq!(out, outcome("failed", Some("unreachable")));
+    }
+
+    fn refused_without_a_request(ready: &Mutex<ReadyList>, id: &str, pr: u64, head: &str, want: &str) {
+        let (url, _rx, conns) = merge_server(200, r#"{"result":"merged"}"#, true);
+        let flag = AtomicBool::new(false);
+        let out = merge_with(ready, &flag, &Ok(url), id, pr, head, Duration::from_secs(2));
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(out, Err(want.to_string()), "{id} {pr} {head}");
+        assert_eq!(conns.load(Ordering::SeqCst), 0, "{id} {pr} {head} reached the helper");
+    }
+
+    #[test]
+    fn bad_inputs_and_unlisted_cards_send_nothing() {
+        let ready = ready_with(&[(MID, 553, MHEAD)], 1);
+        refused_without_a_request(&ready, "BAD/ID", 553, MHEAD, "not-ready");
+        refused_without_a_request(&ready, "", 553, MHEAD, "not-ready");
+        refused_without_a_request(&ready, MID, 0, MHEAD, "not-ready");
+        refused_without_a_request(&ready, MID, 1_000_000_000, MHEAD, "not-ready");
+        refused_without_a_request(&ready, MID, 553, "0123456789a", "not-ready");
+        refused_without_a_request(&ready, MID, 553, "0123456789abc", "not-ready");
+        refused_without_a_request(&ready, MID, 553, "0123456789AB", "not-ready");
+        // A pair that is not in the list: another PR, another head, another session.
+        refused_without_a_request(&ready, MID, 554, MHEAD, "not-ready");
+        refused_without_a_request(&ready, MID, 553, "ba9876543210", "not-ready");
+        refused_without_a_request(&ready, "a1b2c3d4-0002", 553, MHEAD, "not-ready");
+        // No list at all, and an empty one.
+        refused_without_a_request(&Mutex::new(None), MID, 553, MHEAD, "not-ready");
+        refused_without_a_request(&ready_with(&[], 1), MID, 553, MHEAD, "not-ready");
+    }
+
+    #[test]
+    fn an_old_list_is_stale_and_sends_nothing() {
+        refused_without_a_request(&ready_with(&[(MID, 553, MHEAD)], 50), MID, 553, MHEAD, "stale");
+        // Just inside the limit still works.
+        let ready = ready_with(&[(MID, 553, MHEAD)], 40);
+        assert!(merge_precheck(&ready, MID, 553, MHEAD, Instant::now()).is_ok());
+    }
+
+    #[test]
+    fn a_second_call_while_one_runs_is_busy_and_sends_nothing() {
+        let ready = ready_with(&[(MID, 553, MHEAD)], 1);
+        let (url, _rx, conns) = merge_server(200, r#"{"result":"merged"}"#, true);
+        let flag = AtomicBool::new(false);
+        let held = try_begin(&flag).unwrap();
+        let out = merge_with(&ready, &flag, &Ok(url), MID, 553, MHEAD, Duration::from_secs(2));
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(out, Err("busy".to_string()));
+        assert_eq!(conns.load(Ordering::SeqCst), 0);
+        drop(held);
+        assert!(try_begin(&flag).is_some());
+    }
+
+    #[test]
+    fn a_missing_address_is_its_own_word_and_sends_nothing() {
+        let ready = ready_with(&[(MID, 553, MHEAD)], 1);
+        let flag = AtomicBool::new(false);
+        let out = merge_with(&ready, &flag, &Err("not-configured".to_string()), MID, 553, MHEAD, Duration::from_secs(1));
+        assert_eq!(out, Err("not-configured".to_string()));
+        assert!(try_begin(&flag).is_some());
+    }
+
+    fn card(id: &str, stage: &str, ready: bool, ci: &str, gate: Option<&str>, head: Option<&str>) -> Value {
+        let mut pr = json!({ "number": 553, "ci": ci, "ready": ready });
+        if let Some(g) = gate {
+            pr["gate"] = json!(g);
+        }
+        if let Some(h) = head {
+            pr["head"] = json!(h);
+        }
+        json!({ "id": id, "title": "T", "stage": stage, "state": "review", "line": "", "elapsedS": 5, "waiting": false, "pr": pr })
+    }
+
+    fn summary_of(cards: Vec<Value>, merge: Value, stale: bool) -> OmniSummary {
+        let mut body = full();
+        body["lanes"] = json!([]);
+        body["sessionsList"] = Value::Array(cards);
+        body["stale"] = json!(stale);
+        if !merge.is_null() {
+            body["merge"] = merge;
+        }
+        shape_summary(&body).unwrap()
+    }
+
+    #[test]
+    fn only_a_fully_ready_card_from_a_fresh_merging_helper_is_listed() {
+        let ok = card(MID, "pr", true, "passing", Some("ok"), Some(MHEAD));
+        let none_ci = card("a1b2c3d4-0002", "pr", true, "none", Some("ok"), Some(MHEAD));
+        let cases = vec![
+            card("a1b2c3d4-0003", "build", true, "passing", Some("ok"), Some(MHEAD)),
+            card("a1b2c3d4-0004", "pr", false, "passing", Some("ok"), Some(MHEAD)),
+            card("a1b2c3d4-0005", "pr", true, "pending", Some("ok"), Some(MHEAD)),
+            card("a1b2c3d4-0006", "pr", true, "failing", Some("ok"), Some(MHEAD)),
+            card("a1b2c3d4-0007", "pr", true, "passing", Some("draft"), Some(MHEAD)),
+            card("a1b2c3d4-0008", "pr", true, "passing", None, Some(MHEAD)),
+            card("a1b2c3d4-0009", "pr", true, "passing", Some("ok"), None),
+            card("a1b2c3d4-000a", "pr", true, "passing", Some("ok"), Some("0123456789AB")),
+        ];
+        let mut all = vec![ok.clone(), none_ci.clone()];
+        all.extend(cases);
+        let list = merge_ready_cards(&summary_of(all.clone(), json!(true), false));
+        assert_eq!(list, vec![(MID.to_string(), 553, MHEAD.to_string()), ("a1b2c3d4-0002".to_string(), 553, MHEAD.to_string())]);
+        // An older helper (no merge flag), merge not exactly true, or a stale answer: nothing.
+        assert!(merge_ready_cards(&summary_of(all.clone(), Value::Null, false)).is_empty());
+        assert!(merge_ready_cards(&summary_of(all.clone(), json!("true"), false)).is_empty());
+        assert!(merge_ready_cards(&summary_of(all.clone(), json!(1), false)).is_empty());
+        assert!(merge_ready_cards(&summary_of(all, json!(true), true)).is_empty());
+    }
+
+    #[test]
+    fn the_three_lanes_are_used_when_there_is_no_list() {
+        let mut body = full();
+        body["merge"] = json!(true);
+        body["lanes"] = json!([card(MID, "pr", true, "passing", Some("ok"), Some(MHEAD))]);
+        body.as_object_mut().unwrap().remove("sessionsList");
+        assert_eq!(merge_ready_cards(&shape_summary(&body).unwrap()).len(), 1);
+    }
+
+    #[test]
+    fn the_new_card_facts_are_read_strictly() {
+        let mut c = card(MID, "pr", false, "failing", Some("ci-failing"), Some(MHEAD));
+        c["pr"]["draft"] = json!(true);
+        c["pr"]["failing"] = json!(2);
+        c["pr"]["total"] = json!(6);
+        let s = summary_of(vec![c], json!(true), false);
+        assert!(s.merge);
+        let pr = s.sessions_list.unwrap()[0].pr.clone().unwrap();
+        assert_eq!((pr.draft, pr.head.as_deref(), pr.gate.as_deref(), pr.failing, pr.total), (Some(true), Some(MHEAD), Some("ci-failing"), Some(2), Some(6)));
+        // An unknown gate, a short head and counts on another gate are dropped.
+        let mut c = card(MID, "pr", false, "pending", Some("sudo"), Some("abc"));
+        c["pr"]["failing"] = json!(1);
+        let pr = summary_of(vec![c], json!(true), false).sessions_list.unwrap()[0].pr.clone().unwrap();
+        assert_eq!((pr.gate, pr.head, pr.failing, pr.total), (None, None, None, None));
+        let mut c = card(MID, "pr", false, "pending", Some("ci-running"), None);
+        c["pr"]["failing"] = json!(1);
+        let pr = summary_of(vec![c], json!(true), false).sessions_list.unwrap()[0].pr.clone().unwrap();
+        assert_eq!(pr.failing, None);
+    }
+
+    #[test]
+    fn a_failed_read_empties_the_list() {
+        let good = summary_of(vec![card(MID, "pr", true, "passing", Some("ok"), Some(MHEAD))], json!(true), false);
+        remember_merge_ready(Some(&good));
+        assert_eq!(MERGE_READY.lock().unwrap().as_ref().unwrap().1.len(), 1);
+        remember_merge_ready(None);
+        assert!(MERGE_READY.lock().unwrap().as_ref().unwrap().1.is_empty());
+    }
+
+    #[test]
+    fn merge_log_words_are_static_and_name_nothing() {
+        for (r, w, want) in [("merged", None, "merged"), ("unknown", None, "unknown"), ("refused", Some("ci-failing"), "refused ci-failing"), ("failed", Some("unreachable"), "failed unreachable"), ("unknown", Some("bad-answer"), "unknown bad-answer")] {
+            assert_eq!(merge_log_words(&outcome(r, w)), want);
+        }
+        assert_eq!(merge_log_words(&outcome("refused", Some(MID))), "other");
+        assert_eq!(merge_log_words(&outcome("mystery", None)), "other");
+        // The call passes nothing but that word to the log.
+        let src = include_str!("wall2_omni.rs");
+        let at = src.find("fn merge_with(").unwrap();
+        let end = src[at..].find("\n}").unwrap();
+        assert!(src[at..at + end].contains("log(\"omni-merge\", merge_log_words(&out))"));
     }
 }

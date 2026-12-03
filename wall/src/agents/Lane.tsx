@@ -1,23 +1,43 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { LaneRing } from './LaneRing';
 import { tip } from '../ui/HoverTip';
-import { cardLine, cardMeta, clockText, elapsedLabel, elapsedText, HOLD_HINT_MS, HOLD_MOVE_PX, HOLD_MS, laneTone, laneWaits, mergeReady, ringFraction, STAGE_NAMES, type Lane as LaneData } from './model';
+import { canMerge, cardLine, cardMeta, clockText, elapsedLabel, elapsedText, HOLD_HINT_MS, HOLD_MERGE_MS, HOLD_MOVE_PX, HOLD_MS, laneTone, laneWaits, mergeReady, prWhyNot, ringFraction, STAGE_NAMES, type Lane as LaneData } from './model';
+import { entryFor, mergeWords, startMerge, useMergeStore, type MergeEntry } from './merge';
 import { StageTrack } from './StageTrack';
 
 /**
- * "Hold to merge", drawn as in the concept. Until the merge path lands (PR 30) a hold of
- * 600 ms opens the chat; a short tap does nothing but say "Hold" for a moment. The hold is
- * cancelled, with no hint, when the finger moves more than 12 px, leaves the button or the
- * pointer is cancelled (a scroll or a second touch). Enter or Space opens the chat too, so
- * the button works from the keyboard. Its own events never reach the lane.
+ * "Hold to merge", drawn as in the concept. With a helper that has the merge route
+ * (`holdMs` 1500) a full hold merges the card's PR, by pointer or by keyboard (Enter or
+ * Space held the same time; releasing early cancels). With an older helper (`holdMs` 600,
+ * `instantKey`) a hold only opens the chat, and Enter or Space opens it at once. A short
+ * tap only says "Hold" for a moment. The hold is cancelled, with no hint, when the finger
+ * moves more than 12 px, leaves the button or the pointer is cancelled (a scroll or a
+ * second touch). Its own events never reach the lane.
  */
-function HoldToMerge({ onHold }: { onHold: () => void }) {
+function HoldToMerge({
+  onHold,
+  holdMs = HOLD_MS,
+  text = 'Hold to merge',
+  aria = 'Hold to merge (opens the chat for now)',
+  instantKey = true,
+}: {
+  onHold: () => void;
+  holdMs?: number;
+  text?: string;
+  aria?: string;
+  instantKey?: boolean;
+}) {
   const [holding, setHolding] = useState(false);
   const [hint, setHint] = useState(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** The pointer holding the button and where it went down, or null. */
   const press = useRef<{ id: number; x: number; y: number } | null>(null);
+  /** True while Enter or Space is held on the button. */
+  const keyDown = useRef(false);
+  /** The latest callback, so a hold that ends reads the card as it is then, not as it was at the start. */
+  const onHoldRef = useRef(onHold);
+  onHoldRef.current = onHold;
 
   useEffect(
     () => () => {
@@ -33,6 +53,7 @@ function HoldToMerge({ onHold }: { onHold: () => void }) {
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = null;
     press.current = null;
+    keyDown.current = false;
     setHolding(false);
     if (early && hintNow) {
       setHint(true);
@@ -41,17 +62,26 @@ function HoldToMerge({ onHold }: { onHold: () => void }) {
     }
   };
 
-  const down = (e: PointerEvent) => {
-    e.stopPropagation();
+  const begin = () => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
-    press.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
     setHolding(true);
     holdTimer.current = setTimeout(() => {
       holdTimer.current = null;
       press.current = null;
+      keyDown.current = false;
       setHolding(false);
-      onHold();
-    }, HOLD_MS);
+      onHoldRef.current();
+    }, holdMs);
+  };
+
+  const down = (e: PointerEvent) => {
+    e.stopPropagation();
+    // Only the primary button starts a hold (not right or middle click), and for touch and pen
+    // only the primary pointer (not a second finger).
+    if (e.button !== 0) return;
+    if (e.pointerType && e.pointerType !== 'mouse' && !e.isPrimary) return;
+    press.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    begin();
   };
   const move = (e: PointerEvent) => {
     const p = press.current;
@@ -73,8 +103,8 @@ function HoldToMerge({ onHold }: { onHold: () => void }) {
     <button
       type="button"
       className={`btn mint hold${holding ? ' holding' : ''}`}
-      style={{ ['--hold-ms' as string]: `${HOLD_MS}ms` }}
-      aria-label="Hold to merge (opens the chat for now)"
+      style={{ ['--hold-ms' as string]: `${holdMs}ms` }}
+      aria-label={aria}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
@@ -85,14 +115,40 @@ function HoldToMerge({ onHold }: { onHold: () => void }) {
         e.stopPropagation();
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          if (!e.repeat) onHold();
+          if (e.repeat) return;
+          if (instantKey) onHoldRef.current();
+          else if (!keyDown.current) {
+            keyDown.current = true;
+            begin();
+          }
         }
       }}
+      onKeyUp={(e) => {
+        e.stopPropagation();
+        if (!instantKey && keyDown.current && (e.key === 'Enter' || e.key === ' ')) stop(true);
+      }}
+      onBlur={() => keyDown.current && stop(false)}
       onContextMenu={(e) => e.preventDefault()}
     >
       <span className="hold-fill" aria-hidden="true" />
-      <span className="hold-text">{hint ? 'Hold' : 'Hold to merge'}</span>
+      <span className="hold-text" data-sizer={text}>{hint ? 'Hold' : text}</span>
     </button>
+  );
+}
+
+/** What a card says about its merge: the plain line, in a tone. Read aloud when it changes. */
+function MergeStatus({ entry }: { entry: MergeEntry }) {
+  const text = mergeWords(entry);
+  const tone = entry.phase === 'merged' ? 'mint' : entry.phase === 'refused' ? 'amber' : entry.phase === 'failed' ? 'red' : 'cyan';
+  return (
+    <span className={`merge-status t-${tone}`} role="status" aria-live="polite" {...tip(text)}>
+      {entry.phase === 'merged' && (
+        <svg className="ms-check" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+          <path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+      {text}
+    </span>
   );
 }
 
@@ -167,6 +223,8 @@ export function Lane({
   question = null,
   snoozedUntil = null,
   later,
+  merge = false,
+  stale = false,
 }: {
   lane: LaneData;
   num: number;
@@ -180,18 +238,32 @@ export function Lane({
   snoozedUntil?: number | null;
   /** "Later": quieten this waiting session for 15 minutes. */
   later?: (id: string) => void;
+  /** The helper has the merge route (1.5.0 on). */
+  merge?: boolean;
+  /** The answer is old, so a merge waits for fresh data. */
+  stale?: boolean;
 }) {
   const tone = laneTone(lane);
   const snoozed = laneWaits(lane) && snoozedUntil !== null;
   const waits = laneWaits(lane) && !snoozed;
-  const ready = mergeReady(lane);
+  // A helper with the merge route must say the gate is `ok`; only the older one may go without.
+  const ready = mergeReady(lane) && (!merge || lane.pr?.gate === 'ok');
   const failed = !waits && lane.failed === true;
   const glyph = waits ? 'ask' : failed ? 'failed' : tone === 'mint' ? 'check' : 'bolt';
   const asked = cardLine(lane, question);
   const line = snoozed ? { text: `Waiting on you, snoozed until ${clockText(snoozedUntil as number)}`, tone: '' as const } : asked;
   const elapsed = elapsedLabel(lane, Date.now());
   const meta = cardMeta(lane);
-  const withButton = ready && canOpen;
+  const entries = useMergeStore((st) => st.entries);
+  const entry = entryFor(entries, lane);
+  const mergeable = canMerge({ merge }, lane, stale) && canOpen;
+  const legacy = !merge && ready && canOpen;
+  const why = prWhyNot(lane, merge);
+  const latest = useRef(lane);
+  latest.current = lane;
+  const waitsFresh = merge && ready && stale;
+  const withButton = !entry && (mergeable || legacy);
+  const prNo = lane.pr?.number ?? 0;
   const lineRef = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(meta.length);
   const metaKey = meta.join('|');
@@ -219,7 +291,7 @@ export function Lane({
   const tap = canOpen ? () => open(lane.id) : undefined;
   return (
     <div
-      className={`lane g${waits ? ' wait' : ''}${snoozed ? ' snoozed' : ''}${ready ? ' ready' : ''}${failed ? ' failed' : ''}${withButton && !waits ? ' has-btn' : ''}${waits ? ' has-ask' : ''}`}
+      className={`lane g${waits ? ' wait' : ''}${snoozed ? ' snoozed' : ''}${ready ? ' ready' : ''}${failed ? ' failed' : ''}${withButton && !waits ? (mergeable ? ' has-merge' : ' has-btn') : ''}${!entry && !waits && (why || waitsFresh) ? ' has-why' : ''}${entry ? ' has-note' : ''}${waits ? ' has-ask' : ''}`}
       style={{ ['--c' as string]: `var(--st-${lane.stage})` }}
       data-id={lane.id}
       onClick={tap}
@@ -252,9 +324,11 @@ export function Lane({
         </div>
         {roomy && meta.length > 0 && <div className="xs ellipsis lane-meta">{meta.join('  \u00b7  ')}</div>}
       </div>
-      <StageTrack stage={lane.stage} mark={waits ? 'wait' : ''} />
+      {!entry && <StageTrack stage={lane.stage} mark={waits ? 'wait' : ''} />}
       <div className="lm">
-        {waits && canOpen ? (
+        {entry ? (
+          <MergeStatus entry={entry} />
+        ) : waits && canOpen ? (
           <div className="ask-acts">
             <button
               type="button"
@@ -281,8 +355,23 @@ export function Lane({
               </button>
             )}
           </div>
-        ) : withButton ? (
+        ) : mergeable ? (
+          <HoldToMerge
+            onHold={() => void startMerge(latest.current)}
+            holdMs={HOLD_MERGE_MS}
+            aria={`Hold for 1.5 seconds to merge PR ${prNo}`}
+            instantKey={false}
+          />
+        ) : legacy ? (
           <HoldToMerge onHold={() => open(lane.id)} />
+        ) : waitsFresh ? (
+          <span className="s lm-why" {...tip('The answer is old. Merging waits until the wall has fresh data.')}>
+            Waits for fresh data
+          </span>
+        ) : why ? (
+          <span className="s lm-why" {...tip(why.tip)}>
+            {why.text}
+          </span>
         ) : (
           <span className="s" {...tip(elapsed.tip)}>
             {elapsed.text}

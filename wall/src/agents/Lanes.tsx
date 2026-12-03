@@ -9,6 +9,7 @@ import { dayStart, isoDay } from '../ribbon/days';
 import { scrollToCard, useCardScroll } from './cardScroll';
 import { snooze, useSnoozed } from './snooze';
 import { focusSession } from './open';
+import { settleMerges } from './merge';
 import { Shelf } from './Shelf';
 import { AlarmChip } from '../home/AlarmChip';
 import { useOpenAlarms } from '../home/useSecurity';
@@ -128,6 +129,10 @@ export function Lanes({ summary, stale, freshAt, now, idle }: { summary: OmniSum
   const [step, setStep] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const all = cards(summary);
+  // A merge note goes once a fresh summary no longer shows the card at the PR stage.
+  useEffect(() => {
+    if (!stale) settleMerges(all);
+  }, [all, stale]);
   const snoozed = useSnoozed(summary);
   const ask = headerAsk(summary, step, snoozed.ids, snoozed.until);
   const n = all.length;
@@ -281,6 +286,8 @@ export function Lanes({ summary, stale, freshAt, now, idle }: { summary: OmniSum
             question={questionFor(summary, l.id)}
             snoozedUntil={snoozed.ids.has(l.id) ? snoozed.until[l.id] : null}
             later={(id) => snooze(id, summary)}
+            merge={summary.merge === true}
+            stale={stale}
           />
         ))}
         {n > 0 && Array.from({ length: free }, (_, i) => <FreeRow key={i} text="Free slot" />)}
