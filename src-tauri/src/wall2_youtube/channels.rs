@@ -52,8 +52,10 @@ fn valid_handle(s: &str) -> bool {
 pub struct Upload { id: String, title: String, at: u64 }
 
 /// One channel as the page sees it. `stale` is true when the last read failed and an older copy is shown.
+/// `pending` is true when the call ran out of time before this channel was read: the page shows
+/// "Checking for uploads" (never "No uploads found") and asks again soon.
 #[derive(Debug, Serialize, Clone, PartialEq)]
-pub struct ChannelFeed { id: String, name: String, stale: bool, uploads: Vec<Upload> }
+pub struct ChannelFeed { id: String, name: String, stale: bool, pending: bool, uploads: Vec<Upload> }
 
 struct Cached { fetched: u64, name: String, uploads: Vec<Upload> }
 static CACHE: Mutex<Vec<(String, Cached)>> = Mutex::new(Vec::new());
@@ -191,11 +193,11 @@ fn parse_feed(body: &[u8], now: u64) -> Result<Parsed, ()> {
 
 // ---- reading the feeds ----------------------------------------------------------------------
 
-fn fetch_one(http: &dyn Http, id: &str, now: u64) -> Result<Parsed, Reason> {
+fn fetch_one(http: &dyn Http, id: &str, now: u64, timeout: Duration) -> Result<Parsed, Reason> {
     let url = format!("{FEED_URL}{id}");
     let started = Instant::now();
     let outcome = (|| {
-        let reply = http.get_public(&url, FEED_CAP, FEED_TIMEOUT).map_err(|()| (Reason::Down, 0))?;
+        let reply = http.get_public(&url, FEED_CAP, timeout.min(FEED_TIMEOUT)).map_err(|()| (Reason::Down, 0))?;
         // Only a plain 200 is a feed: a redirect is as good as down.
         if reply.status != 200 { return Err((Reason::Down, reply.status)) }
         let parsed = parse_feed(&reply.body, now).map_err(|()| (Reason::Invalid, 200))?;
@@ -209,7 +211,7 @@ fn fetch_one(http: &dyn Http, id: &str, now: u64) -> Result<Parsed, Reason> {
 }
 
 fn cached_feed(id: &str, stale: bool) -> Option<ChannelFeed> {
-    lock(&CACHE).iter().find(|(k, _)| k == id).map(|(k, c)| ChannelFeed { id: k.clone(), name: c.name.clone(), stale, uploads: c.uploads.clone() })
+    lock(&CACHE).iter().find(|(k, _)| k == id).map(|(k, c)| ChannelFeed { id: k.clone(), name: c.name.clone(), stale, pending: false, uploads: c.uploads.clone() })
 }
 
 fn remember(id: &str, parsed: Parsed, now: u64) {
@@ -224,24 +226,38 @@ fn remember(id: &str, parsed: Parsed, now: u64) {
 
 /// The feeds of 1 to 50 channels. A cached one under 30 minutes old is served as it is; otherwise it is
 /// read, and a failed read serves the last good copy marked stale (or nothing, when there is none).
-/// One refresh runs at a time, and a call that runs past `budget` stops and returns what it has.
+/// One refresh runs at a time. Channels to read go never-read first, then the longest since a good
+/// read, so a slow feed cannot starve the tail; each read gets at most the time left of `budget`, so the
+/// whole call holds it. A channel the budget did not reach comes back `pending` (its older copy, if any).
 fn feeds_with(http: &dyn Http, ids: &[String], now: u64, budget: Duration) -> Result<Vec<ChannelFeed>, &'static str> {
     if ids.is_empty() || ids.len() > MAX_IDS || !ids.iter().all(|i| valid_channel_id(i)) { return Err(INVALID) }
     if REFRESHING.swap(true, Ordering::SeqCst) { write(Event::FeedFailed, Reason::Busy, 0, 0); return Err(BUSY) }
     let _running = Refreshing;
     let started = Instant::now();
-    let mut seen: Vec<&str> = Vec::new();
-    let mut out = Vec::new();
-    for id in ids {
-        if seen.contains(&id.as_str()) { continue }
-        seen.push(id);
-        let fresh = lock(&CACHE).iter().any(|(k, c)| k == id && now < c.fetched + CACHE_TTL && c.fetched <= now + AHEAD);
-        if fresh { out.extend(cached_feed(id, false)); continue }
-        if started.elapsed() >= budget { out.extend(cached_feed(id, true)); continue }
-        match fetch_one(http, id, now) {
-            Ok(parsed) => { remember(id, parsed, now); out.extend(cached_feed(id, false)); }
-            Err(_) => out.extend(cached_feed(id, true)),
+    let mut unique: Vec<&str> = Vec::new();
+    for id in ids { if !unique.contains(&id.as_str()) { unique.push(id) } }
+    let fetched_at = |id: &str| lock(&CACHE).iter().find(|(k, _)| k == id).map(|(_, c)| c.fetched);
+    let is_fresh = |id: &str| lock(&CACHE).iter().any(|(k, c)| k == id && now < c.fetched + CACHE_TTL && c.fetched <= now + AHEAD);
+    // Never-read first (None sorts before Some), then the oldest good read; ties keep the page's order.
+    let mut order: Vec<&str> = unique.iter().copied().filter(|id| !is_fresh(id)).collect();
+    order.sort_by_key(|id| fetched_at(id));
+    let mut done: Vec<(&str, Option<ChannelFeed>)> = Vec::new();
+    for id in order {
+        let left = budget.saturating_sub(started.elapsed());
+        if left.is_zero() {
+            let held = cached_feed(id, true).unwrap_or_else(|| ChannelFeed { id: id.to_string(), name: String::new(), stale: false, pending: true, uploads: Vec::new() });
+            done.push((id, Some(ChannelFeed { pending: true, ..held })));
+            continue;
         }
+        match fetch_one(http, id, now, left) {
+            Ok(parsed) => { remember(id, parsed, now); done.push((id, cached_feed(id, false))); }
+            Err(_) => done.push((id, cached_feed(id, true))),
+        }
+    }
+    // Answered in the page's order.
+    let mut out = Vec::new();
+    for id in unique {
+        if let Some((_, feed)) = done.iter().find(|(k, _)| *k == id) { out.extend(feed.clone()) } else { out.extend(cached_feed(id, false)) }
     }
     Ok(out)
 }
@@ -523,16 +539,99 @@ mod tests {
     }
 
     #[test]
-    fn a_call_over_budget_returns_what_it_has() {
+    fn a_call_over_budget_marks_the_unread_channels_pending() {
         let _s = solo();
         let http = FakeHttp::public(vec![reply(200, &good(CH_A)), reply(200, &good(CH_B))]);
         let out = feeds_with(&http, &ids(&[CH_A, CH_B]), T0, Duration::ZERO).unwrap();
-        assert!(out.is_empty());
+        assert_eq!(out.len(), 2);
+        assert!(out.iter().all(|f| f.pending && !f.stale && f.uploads.is_empty()), "never read and out of time: pending, not empty-and-final");
         assert!(http.public_urls().is_empty());
         // Duplicates are asked once.
         let out = run(&http, &[CH_A, CH_A], T0).unwrap();
         assert_eq!(out.len(), 1);
+        assert!(!out[0].pending);
         assert_eq!(http.public_urls().len(), 1);
+    }
+
+    #[test]
+    fn a_stale_copy_read_after_the_budget_is_pending_and_stale() {
+        let _s = solo();
+        let http = FakeHttp::public(vec![reply(200, &good(CH_A))]);
+        run(&http, &[CH_A], T0).unwrap();
+        let out = feeds_with(&http, &ids(&[CH_A, CH_B]), T0 + CACHE_TTL + 5, Duration::ZERO).unwrap();
+        let a = out.iter().find(|f| f.id == CH_A).unwrap();
+        assert!(a.stale && a.pending && a.uploads.len() == 2, "the old copy stays on show");
+        let b = out.iter().find(|f| f.id == CH_B).unwrap();
+        assert!(b.pending && b.uploads.is_empty());
+        assert_eq!(http.public_urls().len(), 1, "nothing was read after the budget ran out");
+    }
+
+    fn seed(id: &str, fetched: u64) { remember(id, parse(&good(id)).unwrap(), fetched); }
+
+    #[test]
+    fn channels_are_read_never_read_first_then_the_oldest_good_read() {
+        let _s = solo();
+        const CH_C: &str = "UCcccccccccccccccccccccc";
+        seed(CH_A, T0 + 100);
+        seed(CH_B, T0);
+        let late = T0 + 2 * CACHE_TTL;
+        let http = FakeHttp::public(vec![reply(200, &good(CH_C)), reply(200, &good(CH_B)), reply(200, &good(CH_A))]);
+        let out = feeds_with(&http, &ids(&[CH_A, CH_B, CH_C]), late, Duration::from_secs(20)).unwrap();
+        let urls = http.public_urls();
+        assert_eq!(urls, [format!("{FEED_URL}{CH_C}"), format!("{FEED_URL}{CH_B}"), format!("{FEED_URL}{CH_A}")]);
+        let order: Vec<&str> = out.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(order, [CH_A, CH_B, CH_C], "answered in the page's order");
+    }
+
+    #[test]
+    fn a_slow_feed_cannot_starve_the_tail_across_calls() {
+        let _s = solo();
+        // The first call only reaches the first channel it picks (budget gone after one read), the next call starts at the other.
+        let slow = SlowHttp::new(Duration::from_millis(30));
+        let first = feeds_with(&slow, &ids(&[CH_A, CH_B]), T0, Duration::from_millis(20)).unwrap();
+        assert_eq!(slow.calls().len(), 1);
+        assert_eq!(first.iter().filter(|f| f.pending).count(), 1);
+        let second = feeds_with(&slow, &ids(&[CH_A, CH_B]), T0 + 1, Duration::from_millis(20)).unwrap();
+        let calls = slow.calls();
+        assert_eq!(calls.len(), 2);
+        assert_ne!(calls[0].0, calls[1].0, "the channel read first time is not read first again");
+        assert!(second.iter().all(|f| !f.pending || f.uploads.is_empty()));
+    }
+
+    /// A fake feed host that takes `delay` per read and records the address and the time limit it was given.
+    struct SlowHttp { delay: Duration, seen: Mutex<Vec<(String, Duration)>> }
+    impl SlowHttp {
+        fn new(delay: Duration) -> Self { Self { delay, seen: Mutex::new(Vec::new()) } }
+        fn calls(&self) -> Vec<(String, Duration)> { lk(&self.seen).clone() }
+    }
+    impl Http for SlowHttp {
+        fn post_form(&self, _: &str, _: &[(&str, &str)], _: Duration) -> Result<crate::wall2_youtube::HttpReply, ()> { Err(()) }
+        fn get(&self, _: &str, _: &str, _: u64, _: Duration) -> Result<crate::wall2_youtube::HttpReply, ()> { Err(()) }
+        fn get_public(&self, url: &str, _: u64, timeout: Duration) -> Result<crate::wall2_youtube::HttpReply, ()> {
+            lk(&self.seen).push((url.to_string(), timeout));
+            std::thread::sleep(self.delay);
+            reply(200, &good(url.rsplit('=').next().unwrap()))
+        }
+    }
+
+    #[test]
+    fn each_read_gets_only_the_time_left_so_the_whole_call_holds_its_budget() {
+        let _s = solo();
+        let slow = SlowHttp::new(Duration::from_millis(60));
+        let started = Instant::now();
+        let all: Vec<String> = (0..4).map(|i| format!("UC{i:022}")).collect();
+        let out = feeds_with(&slow, &all, T0, Duration::from_millis(100)).unwrap();
+        let calls = slow.calls();
+        assert_eq!(calls.len(), 2, "the third and fourth are never started");
+        assert!(calls[0].1 <= Duration::from_millis(100));
+        assert!(calls[1].1 < Duration::from_millis(50), "a read started late gets the remainder, not a full 6 s: {:?}", calls[1].1);
+        assert_eq!(out.iter().filter(|f| f.pending).count(), 2);
+        assert!(started.elapsed() < Duration::from_millis(400));
+        // And the timeout is never over the per-feed limit.
+        lock(&CACHE).clear();
+        let slow = SlowHttp::new(Duration::ZERO);
+        feeds_with(&slow, &ids(&[CH_A]), T0, Duration::from_secs(20)).unwrap();
+        assert_eq!(slow.calls()[0].1, FEED_TIMEOUT);
     }
 
     #[test]
