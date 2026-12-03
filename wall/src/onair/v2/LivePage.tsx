@@ -7,7 +7,7 @@ import { NotesCard } from '../NotesCard';
 import { ShowProblem, useShowProblem } from '../ShowProblem';
 import { atLimit, elapsedMs, formatShowTime, RESET_CONFIRM_MS, startedLine } from '../model';
 import { useOnAirStore } from '../store';
-import { statusStale } from '../ytlive';
+import { scheduleView, statusStale } from '../ytlive';
 import { useChatPolling, useYtLive } from '../ytliveStore';
 import { Comments } from './Comments';
 import { ExpandButton, SplitHandle, useSplit } from './SplitHandle';
@@ -119,16 +119,22 @@ function LiveChips({ now }: { now: number }) {
       </span>
     );
   } else if (status?.state === 'scheduled' && status.scheduledAt !== null) {
+    const view = scheduleView(status.scheduledAt, now);
     const min = Math.max(0, Math.round((status.scheduledAt - now) / 60_000));
-    yt = (
-      <span className="oa2-chip" data-kind="stale">
-        Scheduled, {clockText(status.scheduledAt)}, in {min} min
-      </span>
-    );
+    yt =
+      view === 'gone' ? (
+        <span className="oa2-chip" data-kind="stale">
+          Nothing live on YouTube
+        </span>
+      ) : (
+        <span className="oa2-chip" data-kind="stale">
+          {view === 'late' ? `Starting late (scheduled ${clockText(status.scheduledAt)})` : `Scheduled, ${clockText(status.scheduledAt)}, in ${min} min`}
+        </span>
+      );
   } else if (status?.state === 'none') {
     yt = (
       <span className="oa2-chip" data-kind="stale">
-        Nothing live on YouTube
+        {status.word !== null ? 'YouTube could not be checked' : 'Nothing live on YouTube'}
       </span>
     );
   }

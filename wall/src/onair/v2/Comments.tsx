@@ -1,7 +1,7 @@
 import { IconArrowBackUp, IconClock, IconMessageCircle, IconStarFilled } from '@tabler/icons-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { tip } from '../../ui/HoverTip';
-import { chatStale, type LiveChat, type LiveMessage } from '../ytlive';
+import { chatStale, scheduleView, statusStale, type LiveChat, type LiveMessage } from '../ytlive';
 import { useYtLive } from '../ytliveStore';
 import { youtube } from '../../music/youtube';
 import { ChannelLine, ChannelPicker } from './ChannelField';
@@ -10,7 +10,36 @@ import { Head } from './Tiles';
 import { clockText } from './time';
 import { useYtPost } from './ytpostStore';
 
-type View = 'reading' | 'signed-out-card' | 'nochannel' | 'refused' | 'none' | 'scheduled' | 'chatoff' | 'live';
+type View = 'reading' | 'signed-out-card' | 'nochannel' | 'refused' | 'unread' | 'none' | 'scheduled' | 'chatoff' | 'live';
+
+/** The plain reason a status read failed, one true sentence for each of the native side's fixed words. */
+export function unreadText(word: string): string {
+  const head = 'Could not check for a broadcast: ';
+  if (word === 'sign in again' || word === 'signed-out') return `${head}signed out of YouTube.`;
+  if (word === 'quota' || word === 'quota-all') return `${head}today's YouTube reads are used up.`;
+  if (word === 'down') return `${head}no network.`;
+  if (word === 'answered-error') return `${head}YouTube answered with an error.`;
+  if (word === 'refused' || word === 'setup broken') return `${head}YouTube refused the read; check the channel's API access in Tools.`;
+  if (word === 'busy') return `${head}YouTube asked the wall to slow down; trying again in a minute.`;
+  return `${head}the wall could not run the check.`;
+}
+
+/** The Check again button, or a plain note in its place once today's extra checks are used up. */
+function CheckAgain({ used, onClick, small }: { used: boolean; onClick: () => void; small?: boolean }) {
+  const cls = small ? 'oa-btn sm' : 'oa-btn cy';
+  if (used) {
+    return (
+      <button type="button" className={cls} disabled {...tip("Today's extra checks are used up. The wall still checks every minute.")}>
+        Extra checks used up
+      </button>
+    );
+  }
+  return (
+    <button type="button" className={cls} onClick={onClick} {...tip('Ask YouTube again now')}>
+      Check again
+    </button>
+  );
+}
 
 function readAgo(readAt: number | null, now: number): string {
   if (readAt === null) return 'YouTube';
@@ -151,10 +180,12 @@ function Quiet({ icon, line, button }: { icon: React.ReactNode; line: string; bu
   );
 }
 
-function pick(channelSet: boolean | null, state: string | null, chat: LiveChat | null, chatOn: boolean): View {
+function pick(channelSet: boolean | null, state: string | null, chat: LiveChat | null, chatOn: boolean, word: string | null, stale: boolean): View {
   if (state === null) return 'reading';
   if (state === 'signed-out') return 'signed-out-card';
   if (state === 'not-set-up' || channelSet === false) return 'nochannel';
+  // A failed last read never reads as "no broadcast": the card says why and offers a fresh read.
+  if (word !== null && (state === 'none' || (state === 'scheduled' && stale))) return 'unread';
   if (state === 'none') return 'none';
   if (state === 'scheduled') return 'scheduled';
   if (!chatOn) return 'chatoff';
@@ -177,7 +208,9 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
   const replyId = useYtPost((s) => s.target?.id ?? null);
   // Leaving the card cancels a held post and drops the draft.
   useEffect(() => () => useYtPost.getState().close(), []);
-  const view = pick(channel === null ? null : channel.set, status?.state ?? null, chat, status?.chat === true);
+  // A show more than an hour past its scheduled time reads as no broadcast, as the native late window does.
+  const gone = status?.state === 'scheduled' && status.scheduledAt !== null && scheduleView(status.scheduledAt, now) === 'gone';
+  const view = pick(channel === null ? null : channel.set, gone ? 'none' : (status?.state ?? null), chat, status?.chat === true, status?.word ?? null, status !== null && statusStale(status, now));
   const noShow = view !== 'live';
   const named = channel?.set === true;
 
@@ -219,11 +252,21 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
         }
       />
     );
+  } else if (view === 'unread') {
+    body = (
+      <Quiet
+        icon={<IconMessageCircle size={22} aria-hidden="true" />}
+        line={unreadText(status?.word ?? '')}
+        button={<CheckAgain used={status?.freshUsedUp === true} onClick={() => void readStatus(true).then(readChat)} />}
+      />
+    );
   } else if (view === 'none') {
     body = <Quiet icon={<IconMessageCircle size={22} aria-hidden="true" />} line="No YouTube broadcast found. Comments show here when one goes live." />;
   } else if (view === 'scheduled') {
     const at = status?.scheduledAt ?? null;
-    body = <Quiet icon={<IconClock size={22} aria-hidden="true" />} line={`Chat opens with the broadcast.${at !== null ? ` Scheduled for ${clockText(at)} on YouTube.` : ''} Comments show here once it is live.`} />;
+    const late = at !== null && scheduleView(at, now) === 'late';
+    const when = at === null ? '' : late ? ` Starting late (scheduled ${clockText(at)}).` : ` Scheduled for ${clockText(at)} on YouTube.`;
+    body = <Quiet icon={<IconClock size={22} aria-hidden="true" />} line={`Chat opens with the broadcast.${when} Comments show here once it is live.`} />;
   } else if (view === 'chatoff') {
     body = <Quiet icon={<IconMessageCircle size={22} aria-hidden="true" />} line="Chat is off for this broadcast" />;
   } else {
@@ -261,11 +304,7 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
             <span className={`oa2-fine${amber ? ' amber' : ''}`} role="status">
               {foot}
             </span>
-            {stale && !quota && (
-              <button type="button" className="oa-btn sm" onClick={() => void useYtLive.getState().readStatus(true).then(readChat)} {...tip('Ask YouTube again now')}>
-                Check again
-              </button>
-            )}
+            {stale && !quota && <CheckAgain small used={status?.freshUsedUp === true} onClick={() => void useYtLive.getState().readStatus(true).then(readChat)} />}
           </div>
         )}
       </>

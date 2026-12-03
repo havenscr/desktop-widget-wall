@@ -5,7 +5,7 @@ import { chatStale, statusStale, ytlive, type LiveChat, type LiveStatus } from '
 const NOW_MS = 1_800_000_000_000;
 const NOW_S = NOW_MS / 1000;
 
-const nativeStatus = (readAt: number | null): LiveStatus => ({ state: 'live', startedAt: NOW_MS - 600_000, scheduledAt: null, viewers: 3, chat: true, readAt, stale: false, word: null, statusLeft: 1, chatLeft: 1 });
+const nativeStatus = (readAt: number | null): LiveStatus => ({ state: 'live', startedAt: NOW_MS - 600_000, scheduledAt: null, viewers: 3, chat: true, readAt, stale: false, word: null, statusLeft: 1, chatLeft: 1, freshUsedUp: false });
 const nativeChat = (readAt: number | null, stoppedAt: number | null = null): LiveChat => ({ state: 'ok', messages: [{ id: 'a', name: 'N', text: 't', at: NOW_MS - 5000, superChat: null }], readAt, stale: false, stoppedAt, word: null });
 
 afterEach(() => {

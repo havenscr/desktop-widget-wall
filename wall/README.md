@@ -199,7 +199,7 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   token, the one in memory and the note; the client stays, so Sign in works again at once.
 - **Status.** `wall2_youtube_status` answers only `{ setup, signedIn, reason, searchesLeft }`
   with `reason` one of `not set up`, `sign in again`, `setup broken` or `failed`;
-  `searchesLeft` is the search budget of the day (about 100, see "The library"), a number only while
+  `searchesLeft` is the search budget of the day (15, see "The library"), a number only while
   signed in and empty otherwise.
 - **Live state and chat (native only).** The channel picker on the On Air Comments card is a small menu anchored above Change (above Name channel before a channel is named): one row per channel with its logo (the initials tile shows while it loads or if it fails), name and handle, a check on the current one. A row tap runs the channel check and the row spins while it asks; the error line sits at the menu foot. Escape or a tap outside closes it, arrow keys move between rows, and the card behind stays visible. Six Rust commands (the Comments card on On Air uses them):
   `wall2_ytlive_channel` reads whether a channel is set and its public title;
@@ -208,15 +208,46 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   neither with start time, viewer count, freshness and remaining budgets; and `wall2_ytlive_chat`
   answers up to 30 checked messages. The resolved id and public title are the only values written to
   `onair-channel.json` in the app config folder. Status reads have a 60 second floor (15 seconds for
-  Check again), refresh the uploads candidates at most every five minutes, and use at most 1,200 API
-  units per Pacific day. Chat follows Google's polling hint with a 10 to 60 second floor and uses at
-  most 4,000 units per Pacific day. A unit is counted only for an outgoing GET attempt, including a
+  Check again), refresh the uploads candidates at most every five minutes (and once more right after a
+  scheduled show's start time passes, so it reads as live on the next status read), and use at most
+  2,000 API units per Pacific day (a whole day of minute reads is 1,728). An unscheduled go-live is
+  found by the next five minute candidate read. A refresh replaces the newest five uploads but keeps
+  every known scheduled or live video in the read (at most 50 ids in one `videos.list`) until a details
+  read shows it over, removed, or more than an hour past its start. The start trigger is put down only by
+  a successful candidate read, so a failed one is tried again on the next allowed read. Check again has
+  its own cap of 40 units a day (inside the 2,000), and the last 200 units of the day are kept for the
+  scheduled minute reads; once the cap is used the button reads "Extra checks used up" and minute reads
+  go on. A show that starts up to an hour late reads as "Starting late (scheduled HH:MM)" on the card and
+  the Live chip; after an hour it reads as none. When the last status read failed (or a quota or busy stop from
+  any read holds reads), the Comments card says why in one true sentence per fixed word: `down` (a transport
+  failure only) "no network"; `answered-error` (a 5xx, an unreadable answer or any other status)
+  "YouTube answered with an error"; `refused` (a 403 with no known reason) and `setup broken` "YouTube
+  refused the read; check the channel's API access in Tools"; `quota` and `quota-all` "today's YouTube
+  reads are used up"; `busy` "YouTube asked the wall to slow down; trying again in a minute"; `sign in again`
+  "signed out of YouTube"; and the store's fallback `failed` "the wall could not run the check". Each comes
+  with a Check again button, never "No YouTube broadcast found". Chat follows Google's polling hint with a
+  10 to 60 second floor and uses at most 3,000 units per Pacific day. A unit is counted only for an outgoing GET attempt, including a
   retry after a 401. The floors run from the last attempt, and a concurrent read of the same kind gets
   the answer already in memory while the first read is held. Daily counts, the all-day quota stop and
   the 60 second busy stop survive channel, sign-in, sign-out and client clears; only the Pacific day
   turning resets the daily state. Chat ids,
   page tokens, author names and message text stay in memory; none is stored or logged. The commands
   never post, reply or delete.
+- **YouTube quota budget.** Google's default is 10,000 units a day per project, and every local cap draws on it. The
+  plan is also written beside `STATUS_DAILY_UNITS` in `live.rs`. Units a day, worst case:
+
+  | Draw | Cap | Units |
+  | --- | --- | --- |
+  | On Air status (`videos.list`, `playlistItems.list`; Check again 40 of it, 200 kept in reserve) | 2,000 units | 2,000 |
+  | On Air chat (5 units a read) | 3,000 units (was 4,000) | 3,000 |
+  | Reply posting (50 units each) | 1,500 units | 1,500 |
+  | Music and playlist search (`search.list`, 100 units each) | 20 a day (was 100) | 2,000 |
+  | Own playlist details (`videos.list`) | 20 an hour (was 60) | 480 |
+  | **Total** | | **8,980** |
+
+  That leaves about 1,000 of the 10,000 for list pages (`playlists.list`, `playlistItems.list`, one unit
+  a page, cached for 10 to 60 minutes, at most 40 pages of a list), which have no daily cap of their own. Raise one cap
+  only by lowering another.
 - **Links.** The row carries the two links YouTube API Services asks for, YouTube Terms and
   Google Privacy Policy. The page sends only the kind word (`youtube-terms`, `google-privacy`)
   to `wall2_open_link`; the addresses are fixed in Rust.
@@ -309,13 +340,13 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   anything else answers `invalid`. Rust counts `search.list` calls since the
   last midnight Pacific (a pure function from Unix seconds, with the US rule: daylight time from 2:00 on
   the second Sunday of March to 2:00 on the first Sunday of November, no extra crate); the status carries
-  `searchesLeft` (100 minus the count) while signed in, a 403 `quotaExceeded` on search sets the count
-  to 100 until midnight, and search words are trimmed, 1 to 100 characters, with no control or
+  `searchesLeft` (15 minus the count) while signed in, a 403 `quotaExceeded` on search sets the count
+  to 15 until midnight, and search words are trimmed, 1 to 100 characters, with no control or
   bidirectional character, and never logged. The day's budget is reserved before the call, atomically (two calls
-  starting at 99 spend one), and given back only when no request left the machine; the same words already in
+  starting one under the cap spend one), and given back only when no request left the machine; the same words already in
   flight share one call; a search whose details read failed keeps its answer for ten minutes, so a retry reads
   the details only and spends no second search. `wall2_youtube_videos` shares the 24 hour details
-  cache, makes at most 60 requests an hour (`busy` past that) and none after a `quota-all` until
+  cache, makes at most 20 requests an hour (`busy` past that) and none after a `quota-all` until
   midnight Pacific; each request costs 1 unit of the daily quota.
 - **The play record** (`src-tauri/src/wall2_youtube_played.rs`). `wall2_youtube_note_play(id)` writes a video
   id and Rust's own time to `yt-played.json` in the app's config folder (write beside, then rename): only ids
@@ -3455,6 +3486,8 @@ The rail's On air button opens the place for running a live show. It has one fra
 - **Idle page (nothing on air).** The show timer at rest ("Not started. It starts with a broadcast, a recording or a call."), Last time on air, three Get ready cards, Next show notes (the first part's notes at 26 px), a checklist and the studio lights. Last time on air is a small record the page saves when a page ends (`wall2-onair-last`: when it ended, which page, how long it ran, the marks counted that day; `onair/lastOnAir.ts`), shown as "Live for 58:12" and "4 marks saved" with Open marks.txt. A Get ready card (Live on StreamYard, Recording, Presenting) says what is next for it (the scheduled time from YouTube, "No recorder running", the next meeting with a join link) and carries a Get ready button only when the home app lists a preset with that name (On air, Recording, Presenting, matched without case or spacing). The button sets that preset through the studio write and holds that page. The checklist has the key lights answer and the lights preset that is on, with a button for On air when none is; there is no prompter or Do not disturb row yet.
 - **Takes.** `onair/takes.ts` keeps today's takes (`wall2-onair-takes`): a take starts when the recorder signal comes on, a gap under ten seconds is the same take, and the count starts again after local midnight.
 - **Empty boxes.** The prompter box on Live, Recording and Presenting is empty until the prompter work lands, and the studio status block waits for the studio keys work.
+
+**YouTube budget on On Air.** Google gives the project 10,000 units a day and the wall's local caps add up to 8,980 at worst: status 2,000 (Check again 40 of it, 200 kept in reserve for the minute reads), chat 3,000, posting 1,500, music search 20 a day at 100 units, own playlist details 20 an hour. The table and the reasons are in "YouTube quota budget" (Live state and chat). An unscheduled go-live is found by the next five minute candidate read; a scheduled one is checked again right after its start time.
 
 ### The two files
 

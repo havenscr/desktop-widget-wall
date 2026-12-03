@@ -93,7 +93,7 @@ export function hintFor(mode: SideMode): { text: string; action: 'tools' | 'retr
 }
 
 export const HINT_TIP = 'Your playlists, your liked videos and a music search, after one Google sign-in';
-export const SEARCH_TIP = 'YouTube allows about 100 searches a day. A repeated search is free.';
+export const SEARCH_TIP = 'The wall allows 20 searches a day. A repeated search is free.';
 export const SPENT_LINE = 'Searches are used up until midnight Pacific';
 
 /** "41 videos". */
