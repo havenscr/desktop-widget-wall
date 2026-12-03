@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import { TICK_UNDO_MS } from '../tasks/pendingTick';
-import { TasksPlace } from './TasksPlace';
+import { ANNOUNCE_MS, TasksPlace } from './TasksPlace';
 
 const date = (n: number) => {
   const d = new Date();
@@ -51,6 +51,7 @@ it('opens on Today: overdue and due today in their lanes, with counts and a summ
   expect(lane('Important').getByText('Due today important')).toBeTruthy();
   expect(screen.queryByText('Later this week')).toBeNull();
   expect(screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true');
+  await flush(ANNOUNCE_MS);
   expect(screen.getByRole('status').textContent).toBe('2 shown, 1h');
   expect(lane('Urgent').getByText('Nothing here')).toBeTruthy();
 });
@@ -63,6 +64,7 @@ it('Week adds the next six days and All shows unrated tasks in Neither', async (
   fireEvent.click(screen.getByRole('button', { name: 'All' }));
   expect(lane('Neither').getByText('Someday')).toBeTruthy();
   expect(lane('Neither').getByText('Unrated item')).toBeTruthy();
+  await flush(ANNOUNCE_MS);
   expect(screen.getByRole('status').textContent).toBe('5 shown, 2h 30m');
 });
 
@@ -74,6 +76,7 @@ it('Find narrows by title or tag', async () => {
   fireEvent.change(screen.getByRole('textbox', { name: 'Find a task' }), { target: { value: 'phone' } });
   expect(screen.getByText('Due today important')).toBeTruthy();
   expect(screen.queryByText('Someday')).toBeNull();
+  await flush(ANNOUNCE_MS);
   expect(screen.getByRole('status').textContent).toBe('1 shown, 30m');
 });
 
@@ -112,4 +115,92 @@ it('says so when the task app is not set up or the read failed first', async () 
   render(<TasksPlace />);
   await flush();
   expect(screen.getByRole('status').textContent).toBe('Not set up');
+});
+
+it('the live summary waits for typing to settle; the visible one updates at once', async () => {
+  const { container } = render(<TasksPlace />);
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'All' }));
+  await flush(ANNOUNCE_MS);
+  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+  const box = screen.getByRole('textbox', { name: 'Find a task' });
+  fireEvent.change(box, { target: { value: 'p' } });
+  fireEvent.change(box, { target: { value: 'ph' } });
+  expect(container.querySelector('.tb-sum')?.textContent).toBe('1 shown, 30m');
+  expect(screen.getByRole('status').textContent).toBe('5 shown, 2h 30m');
+  expect(screen.getByRole('status').getAttribute('aria-live')).toBe('polite');
+  expect(screen.getByRole('status').getAttribute('aria-atomic')).toBe('true');
+  await flush(ANNOUNCE_MS);
+  expect(screen.getByRole('status').textContent).toBe('1 shown, 30m');
+});
+
+it('closing Find with the X puts focus back on the Find button', async () => {
+  render(<TasksPlace />);
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Clear find' }));
+  await flush();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Find' }));
+});
+
+it('an open row closes when its task leaves the board', async () => {
+  render(<TasksPlace />);
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Open Due today important' }));
+  expect(screen.getByRole('button', { name: 'Open in AE Tasks' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Find a task' }), { target: { value: 'later' } });
+  expect(screen.queryByText('Due today important')).toBeNull();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Find a task' }), { target: { value: '' } });
+  // Back on the board, the row is closed, not still open.
+  expect(screen.queryByRole('button', { name: 'Open in AE Tasks' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Open Due today important' }).getAttribute('aria-expanded')).toBe('false');
+});
+
+it('a row button points at its detail, and a closed one is described by its chips', async () => {
+  render(<TasksPlace />);
+  await flush();
+  const closed = screen.getByRole('button', { name: 'Open Overdue urgent thing' });
+  const info = document.getElementById(closed.getAttribute('aria-describedby') ?? '');
+  expect(info?.textContent).toContain('Overdue');
+  expect(info?.textContent).toContain('Overdue 30');
+  expect(closed.getAttribute('aria-controls')).toBeNull();
+  fireEvent.click(closed);
+  const open = screen.getByRole('button', { name: 'Close Overdue urgent thing' });
+  expect(open.getAttribute('aria-expanded')).toBe('true');
+  const detail = document.getElementById(open.getAttribute('aria-controls') ?? '');
+  expect(detail?.textContent).toContain('Open in AE Tasks');
+});
+
+it('a task with no title shows and is named Untitled task', async () => {
+  mocks.set('wall2_tasks_board', () => [row('z', '  ', 'q1', 0)]);
+  render(<TasksPlace />);
+  await flush();
+  expect(screen.getByRole('button', { name: 'Open Untitled task' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Mark done: Untitled task' })).toBeTruthy();
+  expect(screen.getByText('Untitled task')).toBeTruthy();
+});
+
+it('a lane that overflowed shows no "plus N more" once every row is filtered out', async () => {
+  const many = Array.from({ length: 12 }, (_, i) => row(`m${i}`, `Many ${i}`, 'q1', 0));
+  mocks.set('wall2_tasks_board', () => many);
+  const heights = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2000);
+  const room = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+  const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+    return Array.from(this.parentElement?.children ?? []).indexOf(this) * 100;
+  });
+  const high = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100);
+  try {
+    render(<TasksPlace />);
+    await flush();
+    expect(screen.getByText(/^plus \d+ more$/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Find a task' }), { target: { value: 'zzz' } });
+    await flush();
+    expect(lane('Urgent + Important').getByText('Nothing here')).toBeTruthy();
+    expect(screen.queryByText(/^plus \d+ more$/)).toBeNull();
+  } finally {
+    [heights, room, top, high].forEach((m) => m.mockRestore());
+  }
 });

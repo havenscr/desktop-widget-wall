@@ -35,7 +35,7 @@ export function useTasksBoard(): TasksBoardState {
   const queued = useRef(false);
   const started = useRef(0);
   const pending = useRef(new Set<string>());
-  const fades = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const fades = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const saved = useRef(new Map<string, number>());
 
   useEffect(() => {
@@ -43,7 +43,7 @@ export function useTasksBoard(): TasksBoardState {
     const timers = fades.current;
     return () => {
       mounted.current = false;
-      timers.forEach(clearTimeout);
+      timers.forEach((t) => clearTimeout(t));
       timers.clear();
     };
   }, []);
@@ -56,7 +56,13 @@ export function useTasksBoard(): TasksBoardState {
       if (!mounted.current) return;
       // A read begun after a task's save decides that task from now on: gone, or open again.
       const settled = [...saved.current].filter(([, after]) => mine > after).map(([id]) => id);
-      settled.forEach((id) => saved.current.delete(id));
+      settled.forEach((id) => {
+        saved.current.delete(id);
+        // The read decides the task now; a fade still waiting must not hide it again afterwards.
+        const fade = fades.current.get(id);
+        if (fade !== undefined) clearTimeout(fade);
+        fades.current.delete(id);
+      });
       setTasks(list);
       if (settled.length > 0) {
         setHidden((h) => new Set([...h].filter((id) => !settled.includes(id))));
@@ -110,10 +116,10 @@ export function useTasksBoard(): TasksBoardState {
       pending.current.add(id);
       setMarks((m) => ({ ...m, [id]: 'done' }));
       const fade = setTimeout(() => {
-        fades.current.delete(fade);
+        fades.current.delete(id);
         if (mounted.current) setHidden((h) => new Set(h).add(id));
       }, FADE_MS);
-      fades.current.add(fade);
+      fades.current.set(id, fade);
       invoke('wall2_task_done', { id })
         .then(() => {
           pending.current.delete(id);
@@ -123,7 +129,7 @@ export function useTasksBoard(): TasksBoardState {
         .catch(() => {
           pending.current.delete(id);
           clearTimeout(fade);
-          fades.current.delete(fade);
+          fades.current.delete(id);
           if (!mounted.current) return;
           setHidden((h) => new Set([...h].filter((x) => x !== id)));
           setMarks((m) => ({ ...m, [id]: 'failed' }));

@@ -1,4 +1,5 @@
 import { IconCheck, IconClockExclamation, IconExternalLink } from '@tabler/icons-react';
+import { useId } from 'react';
 import { dueLine, estText, openTask, overdueText, type RowMark, type TaskItem } from '../model';
 import { UNDO_TIP, undoClick } from '../pendingTick';
 import { TickWait } from '../TaskCard';
@@ -43,6 +44,9 @@ export function BoardRow({
   onDone: () => void;
   onUndo: () => void;
 }) {
+  const info = useId();
+  const detail = useId();
+  const title = task.title.trim() === '' ? 'Untitled task' : task.title;
   const at = new Date(now);
   const chip = dueChip(task, at);
   const late = overdueText(task, at);
@@ -55,7 +59,7 @@ export function BoardRow({
         <button
           type="button"
           className={`tb-check${ticked ? ' on' : ''}`}
-          aria-label={pending ? `Undo: ${task.title}` : `Mark done: ${task.title}`}
+          aria-label={pending ? `Undo: ${title}` : `Mark done: ${title}`}
           disabled={ticked && !pending}
           onClick={pending ? undoClick(onUndo) : onDone}
           {...(pending ? tip(UNDO_TIP) : {})}
@@ -65,31 +69,38 @@ export function BoardRow({
           </i>
         </button>
         {pending ? (
-          <TickWait title={task.title} onUndo={onUndo} />
+          <TickWait title={title} onUndo={onUndo} />
         ) : (
-          <button type="button" className="tb-main" aria-expanded={open} aria-label={`${open ? 'Close' : 'Open'} ${task.title}`} onClick={onToggle}>
-            <span className="tb-title">{task.title}</span>
+          <button type="button" className="tb-main" aria-expanded={open}
+            aria-controls={open ? detail : undefined}
+            aria-label={`${open ? 'Close' : 'Open'} ${title}`}
+            aria-describedby={open ? undefined : info}
+            onClick={onToggle}
+          >
+            <span className="tb-title">{title}</span>
             {mark === 'failed' ? (
               <span className="tb-err">Could not complete.</span>
             ) : (
               !open && (
-                <>
+                <span id={info} style={{ display: 'contents' }}>
                   {chip && (
                     <span className={`tb-due${chip === 'Overdue' ? ' late' : ''}`}>
                       {chip === 'Overdue' && <IconClockExclamation size={16} stroke={2} aria-hidden="true" />}
                       {chip}
                     </span>
                   )}
+                  {chip && ' '}
                   {est && <span className="est tb-est">{est}</span>}
+                  {est && ' '}
                   {tags.length > 0 && <TaskTags tags={tags.slice(0, CLOSED_TAGS)} />}
-                </>
+                </span>
               )
             )}
           </button>
         )}
       </div>
       {open && !pending && (
-        <div className="tb-more">
+        <div className="tb-more" id={detail}>
           <div className="tb-facts">
             {(late ?? dueLine(task, at)) && <span className={`tb-fact${late ? ' late' : ''}`}>{late ?? `Due ${dueLine(task, at)}`}</span>}
             {est && <span className="est tb-est">{est}</span>}

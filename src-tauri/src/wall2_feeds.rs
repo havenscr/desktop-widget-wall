@@ -16,6 +16,8 @@ use tauri_plugin_opener::OpenerExt;
 /// Error text the front end treats as "Not set up".
 pub(crate) const NOT_CONFIGURED: &str = "not-configured";
 const MAX_BODY: u64 = 1_000_000;
+/// The Tasks board has no row limit, so its read may be bigger than the small reads.
+const BOARD_MAX_BODY: u64 = 8_000_000;
 const TIMEOUT: Duration = Duration::from_secs(8);
 const MAX_TITLE_CHARS: usize = 200;
 const TASK_LIMIT: usize = 3;
@@ -161,12 +163,14 @@ pub(crate) fn agent() -> &'static ureq::Agent {
 }
 
 pub(crate) fn read_body(resp: ureq::Response) -> Result<Vec<u8>, String> {
+    read_capped(resp.into_reader(), MAX_BODY)
+}
+
+/// At most `cap` bytes from a reader; one byte more is "too large".
+fn read_capped(reader: impl Read, cap: u64) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
-    resp.into_reader()
-        .take(MAX_BODY + 1)
-        .read_to_end(&mut buf)
-        .map_err(|_| "Could not read the answer".to_string())?;
-    if buf.len() as u64 > MAX_BODY {
+    reader.take(cap + 1).read_to_end(&mut buf).map_err(|_| "Could not read the answer".to_string())?;
+    if buf.len() as u64 > cap {
         return Err("The answer was too large".to_string());
     }
     Ok(buf)
@@ -195,6 +199,13 @@ pub(crate) fn describe(err: ureq::Error) -> String {
 
 pub(crate) fn get_json(url: &str) -> Result<Value, String> {
     get_json_with_timeout(url, TIMEOUT)
+}
+
+/// `get_json` with its own body cap, for the one read that is allowed to be big (the Tasks board).
+fn get_json_capped(url: &str, cap: u64) -> Result<Value, String> {
+    let resp = agent().get(url).set("Accept", "application/json").call().map_err(describe)?;
+    let resp = require_ok(resp)?;
+    serde_json::from_slice(&read_capped(resp.into_reader(), cap)?).map_err(|_| "The answer was not JSON".to_string())
 }
 
 /// `get_json` with its own whole-request timeout, for reads that are optional and must not hold up the rest.
@@ -861,8 +872,8 @@ pub async fn wall2_tasks_board(window: tauri::WebviewWindow, app: tauri::AppHand
     crate::wall2_meet::require_wall2(window.label())?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let body = get_json(&format!("{base}/api/tasks?status=open"))?;
-        let mut tasks = board_tasks(&body);
+        let body = get_json_capped(&format!("{base}/api/tasks?status=open"), BOARD_MAX_BODY)?;
+        let mut tasks = board_tasks(&body)?;
         let meta = tag_meta_for(&base, &tasks);
         join_tag_meta(&mut tasks, &meta);
         if let Ok(mut ids) = BOARD_SHOWN.lock() {
@@ -874,9 +885,16 @@ pub async fn wall2_tasks_board(window: tauri::WebviewWindow, app: tauri::AppHand
     .map_err(|_| "The request did not finish".to_string())?
 }
 
-/// Every open task in server order, with all its tags.
-fn board_tasks(body: &Value) -> Vec<TaskItem> {
-    open_tasks(body, Filters { max_tags: Some(usize::MAX), ..Filters::default() })
+/// Every open task in server order, with all its tags, the first of any repeated id. A missing or
+/// non-array `tasks` is an error (the front end keeps its last good board); `[]` is a valid empty list.
+fn board_tasks(body: &Value) -> Result<Vec<TaskItem>, String> {
+    if !body.get("tasks").is_some_and(Value::is_array) {
+        return Err("The answer was not a task list".to_string());
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut tasks = open_tasks(body, Filters { max_tags: Some(usize::MAX), ..Filters::default() });
+    tasks.retain(|t| seen.insert(t.id.clone()));
+    Ok(tasks)
 }
 
 #[tauri::command]
@@ -991,6 +1009,19 @@ fn check_open_task(label: &str, id: &str, reads: &ShownReads) -> Result<(), Stri
     Ok(())
 }
 
+/// A task the board showed, or one the small reads showed; the window is checked first either way.
+fn check_open_any(label: &str, id: &str, board: &[String], reads: &ShownReads) -> Result<(), String> {
+    if board.iter().any(|known| known == id) {
+        crate::wall2_omni::require_wall2(label)?;
+        if !valid_task_id(id) {
+            return Err("Unknown task".to_string());
+        }
+        Ok(())
+    } else {
+        check_open_task(label, id, reads)
+    }
+}
+
 /// The address that opens a task. The task app has no address for one task (its API is
 /// `/api/tasks/{id}`, which is JSON, not a page), so this is the app's own page: the base
 /// URL with a trailing slash. The id is checked before this is called.
@@ -1005,15 +1036,8 @@ fn task_link(base: &str, _id: &str) -> String {
 pub fn wall2_open_task(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String) -> Result<(), String> {
     {
         let reads = SHOWN_TASKS.lock().map_err(|_| "Unknown task".to_string())?;
-        let on_board = BOARD_SHOWN.lock().map(|ids| ids.iter().any(|known| *known == id)).unwrap_or(false);
-        if on_board {
-            crate::wall2_omni::require_wall2(window.label())?;
-            if !valid_task_id(&id) {
-                return Err("Unknown task".to_string());
-            }
-        } else {
-            check_open_task(window.label(), &id, &reads)?;
-        }
+        let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+        check_open_any(window.label(), &id, &board, &reads)?;
     }
     let base = read_base(&app, "tasksBaseUrl", true)?;
     app.opener().open_url(task_link(&base, &id), None::<&str>).map_err(|_| "Could not open the link".to_string())
@@ -2108,7 +2132,7 @@ mod tests {
         rows.push(json!({"id": "tg", "title": "Tagged", "kind": "task", "status": "open", "quadrant": null, "tags": ["a1", "b2", "c3", "d4", "e5"]}));
         rows.push(json!({"id": "dn", "title": "Done", "kind": "task", "status": "done"}));
         rows.push(json!({"id": "nt", "title": "Note", "kind": "note", "status": "open"}));
-        let got = board_tasks(&json!({"tasks": rows}));
+        let got = board_tasks(&json!({"tasks": rows})).unwrap();
         assert_eq!(got.len(), 81);
         assert_eq!(got[0].quadrant.as_deref(), Some("q2"));
         let last = &got[80];
@@ -2116,7 +2140,43 @@ mod tests {
         assert_eq!(last.tags.len(), 5);
         // The small reads still stop at three tags and three rows.
         assert_eq!(open_tasks(&json!({"tasks": [{"id": "x", "title": "X", "kind": "task", "status": "open", "tags": ["a1", "b2", "c3", "d4"]}]}), Filters::default())[0].tags.len(), 3);
-        assert!(board_tasks(&json!({"nope": 1})).is_empty());
+    }
+
+    #[test]
+    fn board_rejects_a_malformed_list_and_keeps_an_empty_one() {
+        assert!(board_tasks(&json!({"tasks": []})).unwrap().is_empty());
+        for bad in [json!({}), json!({"tasks": null}), json!({"tasks": {}}), json!({"tasks": "x"}), json!([]), json!({"nope": 1})] {
+            assert!(board_tasks(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn board_keeps_the_first_of_a_repeated_id() {
+        let row = |id: &str, title: &str| json!({"id": id, "title": title, "kind": "task", "status": "open"});
+        let got = board_tasks(&json!({"tasks": [row("a", "First"), row("b", "B"), row("a", "Second")]})).unwrap();
+        assert_eq!(got.iter().map(|t| (t.id.as_str(), t.title.as_str())).collect::<Vec<_>>(), vec![("a", "First"), ("b", "B")]);
+    }
+
+    #[test]
+    fn board_read_has_its_own_cap() {
+        assert!(BOARD_MAX_BODY > MAX_BODY);
+        let big = MAX_BODY as usize + 10;
+        assert!(read_capped(std::io::Cursor::new(vec![b'x'; big]), MAX_BODY).is_err());
+        assert_eq!(read_capped(std::io::Cursor::new(vec![b'x'; big]), BOARD_MAX_BODY).map(|b| b.len()), Ok(big));
+        assert_eq!(read_capped(std::io::Cursor::new(vec![b'x'; 5]), 5).map(|b| b.len()), Ok(5));
+        assert!(read_capped(std::io::Cursor::new(vec![b'x'; 6]), 5).is_err());
+    }
+
+    #[test]
+    fn open_task_board_branch_checks_board_ids_and_window() {
+        let reads = ShownReads::new();
+        let board = vec!["brd-1".to_string()];
+        assert_eq!(check_open_any("wall2", "brd-1", &board, &reads), Ok(()));
+        assert_eq!(check_open_any("main", "brd-1", &board, &reads), Err("forbidden".to_string()));
+        assert_eq!(check_open_any("wall2", "brd-9", &board, &reads), Err("Unknown task".to_string()));
+        assert_eq!(check_open_any("main", "brd-9", &board, &reads), Err("forbidden".to_string()));
+        let bad = vec!["../x".to_string()];
+        assert_eq!(check_open_any("wall2", "../x", &bad, &reads), Err("Unknown task".to_string()));
     }
 
     fn alert(extra: Value) -> Value {

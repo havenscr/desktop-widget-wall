@@ -52,6 +52,10 @@ export function BoardLane({
     setHiddenRows((prev) => (prev === n ? prev : n));
   }, []);
   useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds]);
+  // With no list left there is nothing to measure, and the last count must not outlive it.
+  useLayoutEffect(() => {
+    if (lane.tasks.length === 0) setHiddenRows(0);
+  }, [lane.tasks.length]);
   useRemeasure(bodyRef, measure);
 
   return (
@@ -82,7 +86,7 @@ export function BoardLane({
             ))}
           </ul>
         )}
-        {hiddenRows > 0 && (
+        {hiddenRows > 0 && lane.tasks.length > 0 && (
           <button
             type="button"
             className="tb-more-row"

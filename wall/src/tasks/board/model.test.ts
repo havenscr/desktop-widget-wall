@@ -50,3 +50,40 @@ it('finds by title or tag name, every word', () => {
   expect(matchesFind(t, 'door cat')).toBe(false);
   expect(buildBoard([t], 'all', 'zzz', NOW).shown).toBe(0);
 });
+
+it('23:59 and 00:01 fall on different days, so Today keeps a late-night task and drops the next minute', () => {
+  const late = task('l', { due_at: new Date(2026, 10, 11, 23, 59).toISOString(), due_is_all_day: false });
+  const early = task('e', { due_at: new Date(2026, 10, 12, 0, 1).toISOString(), due_is_all_day: false });
+  const ids = (v: 'today' | 'week', now: Date) => buildBoard([late, early], v, '', now).lanes.flatMap((l) => l.tasks.map((t) => t.id));
+  expect(ids('today', NOW)).toEqual(['l']);
+  expect(ids('week', NOW)).toEqual(['l', 'e']);
+  // Just after midnight the late task is overdue (still Today) and the early one is due today.
+  expect(ids('today', new Date(2026, 10, 12, 0, 2))).toEqual(['l', 'e']);
+});
+
+it('counts calendar days across a daylight saving change', () => {
+  // US clocks go forward 2026-03-08; a task due the next day is one day away, not zero or two.
+  const now = new Date(2026, 2, 8, 12, 0);
+  const next = task('n', { due_at: '2026-03-09', due_is_all_day: true });
+  const same = task('s', { due_at: new Date(2026, 2, 8, 23, 30).toISOString(), due_is_all_day: false });
+  expect(buildBoard([next, same], 'today', '', now).lanes.flatMap((l) => l.tasks.map((t) => t.id))).toEqual(['s']);
+  expect(buildBoard([next, same], 'week', '', now).shown).toBe(2);
+  const fall = new Date(2026, 10, 1, 12, 0);
+  expect(buildBoard([task('f', { due_at: '2026-11-02' })], 'today', '', fall).shown).toBe(0);
+  expect(buildBoard([task('f', { due_at: '2026-11-02' })], 'week', '', fall).shown).toBe(1);
+});
+
+it('a malformed due date is treated as no due date: out of Today and Week, in All, sorted last', () => {
+  const bad = task('bad', { due_at: 'not a date', due_is_all_day: false });
+  const bad2 = task('bad2', { due_at: 'soon', due_is_all_day: true });
+  const ok = task('ok', { due_at: day(1) });
+  expect(buildBoard([bad, bad2, ok], 'week', '', NOW).lanes.flatMap((l) => l.tasks.map((t) => t.id))).toEqual(['ok']);
+  expect(buildBoard([bad, bad2, ok], 'all', '', NOW).lanes.flatMap((l) => l.tasks.map((t) => t.id))).toEqual(['ok', 'bad', 'bad2']);
+});
+
+it('an all-day task six days out is in Week, seven is not, whatever the time of day', () => {
+  const evening = new Date(2026, 10, 11, 23, 30);
+  const tasks = [task('d6', { due_at: day(6) }), task('d7', { due_at: day(7) })];
+  expect(buildBoard(tasks, 'week', '', evening).lanes.flatMap((l) => l.tasks.map((t) => t.id))).toEqual(['d6']);
+  expect(buildBoard(tasks, 'week', '', new Date(2026, 10, 11, 0, 5)).lanes.flatMap((l) => l.tasks.map((t) => t.id))).toEqual(['d6']);
+});

@@ -1,10 +1,23 @@
 import { IconSearch, IconX } from '@tabler/icons-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BoardLane } from '../tasks/board/BoardLane';
 import { VIEWS, buildBoard, summaryText, type BoardView } from '../tasks/board/model';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
 import { visibleRows, updatedText } from '../tasks/model';
+
+/** The summary text after it has held still for `ms`, so a screen reader hears the settled answer, not every keystroke. */
+function useSettled(text: string, ms: number): string {
+  const [settled, setSettled] = useState(text);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(text), ms);
+    return () => clearTimeout(t);
+  }, [text, ms]);
+  return settled;
+}
+
+/** How long the summary holds still before it is announced. */
+export const ANNOUNCE_MS = 1000;
 
 /**
  * The Tasks place: every open task in four quadrant lanes (urgent and important, urgent, important,
@@ -18,11 +31,26 @@ export function TasksPlace() {
   const [view, setView] = useState<BoardView>('today');
   const [finding, setFinding] = useState(false);
   const [find, setFind] = useState('');
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [pickedId, setOpenId] = useState<string | null>(null);
+  const findBtn = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!finding && refocus.current) {
+      refocus.current = false;
+      findBtn.current?.focus();
+    }
+  }, [finding]);
   const rows = visibleRows(t.tasks, t.hidden);
   const board = buildBoard(rows, view, find, new Date(t.now));
+  // An open row whose task left the board (done, hidden by a view or Find, gone from the service) closes.
+  const openId = pickedId !== null && board.lanes.some((l) => l.tasks.some((x) => x.id === pickedId)) ? pickedId : null;
+  useEffect(() => {
+    if (pickedId !== null && openId === null) setOpenId(null);
+  }, [pickedId, openId]);
   const stale = t.status === 'error' && t.lastOk !== null ? updatedText(t.lastOk, t.now) : null;
 
+  const summary = summaryText(board);
+  const settledSummary = useSettled(summary, ANNOUNCE_MS);
   let note: string | null = null;
   if (t.status === 'unconfigured') note = 'Not set up';
   else if (t.status === 'loading') note = 'Loading tasks';
@@ -49,6 +77,7 @@ export function TasksPlace() {
                 className="tb-find-x"
                 aria-label="Clear find"
                 onClick={() => {
+                  refocus.current = true;
                   setFind('');
                   setFinding(false);
                 }}
@@ -57,13 +86,14 @@ export function TasksPlace() {
               </button>
             </label>
           ) : (
-            <button type="button" className="tb-chip tb-find" onClick={() => setFinding(true)}>
+            <button type="button" ref={findBtn} className="tb-chip tb-find" onClick={() => setFinding(true)}>
               <IconSearch size={20} stroke={2} aria-hidden="true" />
               Find
             </button>
           )}
-          <span className="tb-sum" role="status">
-            {note ?? stale ?? summaryText(board)}
+          <span className="tb-sum">{note ?? stale ?? summary}</span>
+          <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {note ?? stale ?? settledSummary}
           </span>
         </div>
         <div className="tb-lanes">
