@@ -52,6 +52,33 @@ export function pruneNow(ids: readonly string[], open: Iterable<string>): string
   return ids.filter((id) => set.has(id));
 }
 
+/** How many successful reads in a row must miss an id before it is dropped. */
+export const PRUNE_MISSES = 2;
+
+/**
+ * The ids that survive one successful read. An id in the read resets its count; an id missing from it
+ * gains one, and goes only at PRUNE_MISSES in a row, so an empty or partial read cannot wipe the slots.
+ * `misses` is the running count (updated here); ids no longer held are forgotten.
+ */
+export function pruneAfterMisses(ids: readonly string[], open: Iterable<string>, misses: Map<string, number>): string[] {
+  const set = new Set(open);
+  const out: string[] = [];
+  for (const id of ids) {
+    if (set.has(id)) {
+      misses.delete(id);
+      out.push(id);
+      continue;
+    }
+    const n = (misses.get(id) ?? 0) + 1;
+    if (n < PRUNE_MISSES) {
+      misses.set(id, n);
+      out.push(id);
+    } else misses.delete(id);
+  }
+  for (const id of [...misses.keys()]) if (!ids.includes(id)) misses.delete(id);
+  return out;
+}
+
 export interface NowSlots {
   /** Ids in the slots, in the order they went in. */
   ids: readonly string[];

@@ -1,8 +1,8 @@
 import { IconSearch, IconX } from '@tabler/icons-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BoardLane } from '../tasks/board/BoardLane';
 import { NowSlots } from '../tasks/board/NowSlots';
-import { NOW_MAX, useNowSlots } from '../tasks/board/nowSlots';
+import { NOW_MAX, pruneAfterMisses, useNowSlots } from '../tasks/board/nowSlots';
 import { VIEWS, buildBoard, summaryText, type BoardView } from '../tasks/board/model';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
@@ -29,7 +29,18 @@ export const ANNOUNCE_MS = 1000;
  */
 export function TasksPlace() {
   const t = useTasksBoard();
-  const ticks = usePendingTicks(t.complete);
+  // Ids finished from here: once a read no longer lists one, its slot frees at once (the owner finished it; no second read needed).
+  const finished = useRef(new Set<string>());
+  const { complete } = t;
+  const ticks = usePendingTicks(
+    useCallback(
+      (id: string) => {
+        finished.current.add(id);
+        complete(id);
+      },
+      [complete],
+    ),
+  );
   const now = useNowSlots();
   const [view, setView] = useState<BoardView>('today');
   const [finding, setFinding] = useState(false);
@@ -51,15 +62,22 @@ export function TasksPlace() {
     if (pickedId !== null && openId === null) setOpenId(null);
   }, [pickedId, openId]);
   // Every read drops the Now ids that are no longer open (done elsewhere, deleted).
+  // An id goes only after two successful reads in a row miss it, so one empty or partial read cannot wipe the slots.
   const { prune } = now;
+  const misses = useRef(new Map<string, number>());
   useEffect(() => {
-    if (t.lastOk !== null) prune(t.tasks.map((x) => x.id));
-  }, [t.tasks, t.lastOk, prune]);
+    if (t.lastOk === null) return;
+    // A task ticked and faded out is known done: its id goes at once.
+    const open = new Set(t.tasks.map((x) => x.id));
+    prune(pruneAfterMisses(now.ids, open, misses.current).filter((id) => !t.hidden.has(id) && !(finished.current.has(id) && !open.has(id))));
+  }, [t.tasks, t.lastOk, t.hidden, prune]); // eslint-disable-line react-hooks/exhaustive-deps
   // The slots show the open tasks the ids name; a task ticked and faded out leaves its slot at once.
   const nowTasks = now.ids.flatMap((id) => rows.find((x) => x.id === id) ?? []);
-  const nowIds = new Set(nowTasks.map((x) => x.id));
+  // The same Set while the ids hold still, so the lanes' measure effect does not rerun on every render.
+  const nowKey = nowTasks.map((x) => x.id).join('\u0000');
+  const nowIds = useMemo(() => new Set(nowKey === '' ? [] : nowKey.split('\u0000')), [nowKey]);
   const nowFull = nowTasks.length >= NOW_MAX;
-  const onDone = (id: string) => (t.marks[id] === 'failed' ? t.complete(id) : ticks.tick(id));
+  const onDone = (id: string) => (t.marks[id] === 'failed' ? (finished.current.add(id), t.complete(id)) : ticks.tick(id));
   const onNow = (id: string) => {
     // A task that just faded out may still hold an id; clear those first so they cannot block a slot.
     prune(rows.map((x) => x.id));

@@ -207,9 +207,9 @@ export function BoardRow({
               <button
                 type="button"
                 className="tb-open tb-now-btn"
-                disabled={nowFull}
+                aria-disabled={nowFull ? true : undefined}
                 aria-describedby={nowFull ? nowWhy : undefined}
-                onClick={onNow}
+                onClick={nowFull ? undefined : onNow}
               >
                 <IconBolt size={18} stroke={2} aria-hidden="true" />
                 Now
