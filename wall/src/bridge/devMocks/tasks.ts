@@ -3,6 +3,7 @@ import { reviewNow } from '../../ui/reviewClock';
 import { mocks } from '../tauri';
 import { LATER_KEY } from '../../tasks/showLater';
 import { NOW_KEY } from '../../tasks/board/nowStore';
+import { dueFields } from '../../tasks/board/dueTask';
 
 type Est = '15' | '30' | '45' | '60plus' | null;
 interface MockTask {
@@ -88,6 +89,8 @@ function toItem(t: MockTask, filtered: string | null = null) {
 
 interface BoardTask extends MockTask {
   quadrant: 'q1' | 'q2' | 'q3' | 'q4' | null;
+  /** The due a due change set, shown in place of the days count. */
+  dueSet?: { due_at: string | null; due_is_all_day: boolean };
 }
 
 /** About 27 open tasks across the four quadrants for the Tasks tab: overdue, due today, later, none; tags from none to five. */
@@ -278,7 +281,7 @@ export function registerTaskMocks(): void {
     tasks = [{ id: 'tt1', title: 'Pick up the dry cleaning', due: 0, allDay: false, hour: 16, minute: 30, estimate: '15', tags: ['home', 'errands'], bucket: 2 }, ...tasks];
   }
   let board = boardTasks();
-  mocks.set('wall2_tasks_board', () => board.map((b) => ({ ...toItem(b), quadrant: b.quadrant, ...boardExtra(b), tags: b.tags.map((x) => TAG_META[x.toLowerCase()] ?? { label: x, icon: null, color: null }) })));
+  mocks.set('wall2_tasks_board', () => board.map((b) => ({ ...toItem(b), ...b.dueSet, quadrant: b.quadrant, ...boardExtra(b), tags: b.tags.map((x) => TAG_META[x.toLowerCase()] ?? { label: x, icon: null, color: null }) })));
   mocks.set('wall2_tasks_lists', () => BUCKETS.map((b) => b.name));
   mocks.set('wall2_tasks_next', () => tasks.slice(0, 3).map((t) => toItem(t)));
   mocks.set('wall2_open_task', () => undefined);
@@ -306,6 +309,17 @@ export function registerTaskMocks(): void {
     if (knob('movefail') === '1') throw new Error('The service answered 500');
     if (knob('movefail') === '2') throw new Error('Could not reach the service');
     board = board.map((t) => (t.id === args.id ? { ...t, quadrant: lane } : t));
+  });
+  // Due: the task's date changes on the mock board. `?duefail=1` makes every change fail (a plain reason); `?duefail=2` is a timeout; `?duefail=wait` never answers.
+  mocks.set('wall2_task_due', async (args) => {
+    const choice = args?.due;
+    if (typeof args?.id !== 'string' || typeof choice !== 'string') throw new Error('Invalid task');
+    const fields = dueFields(choice, new Date(reviewNow ? reviewNow() : Date.now()));
+    if (fields === null) throw new Error('Invalid due');
+    if (knob('duefail') === 'wait') await new Promise(() => {});
+    if (knob('duefail') === '1') throw new Error('The service answered 500');
+    if (knob('duefail') === '2') throw new Error('Could not reach the service');
+    board = board.map((t) => (t.id === args.id ? { ...t, dueSet: fields } : t));
   });
   mocks.set('wall2_task_done', (args) => {
     tasks = tasks.filter((t) => t.id !== args?.id);

@@ -10,6 +10,8 @@ const checks = ['.tb', '.tb-lane'];
 const ADD = '.tb-add';
 const MOVE = '.tb-row.open .tb-move-btn';
 const PICK = (lane) => '.tb-menu .tb-mi[data-lane=' + lane + ']';
+const DUE = '.tb-row.open .tb-due-btn';
+const DPICK = (c) => '.tb-due-menu .tb-mi[data-due=' + c + ']';
 const LONG_TEXT = 'Draft the renewal letter for the long lease with every clause from the old contract kept, then send it to the landlord and the two co-signers for review before the end of the month';
 const variant = (name, knobs, extra = {}) => ({ name: 'Tasks, ' + name, q: fitQuery(knobs), checks, ...extra });
 
@@ -128,7 +130,10 @@ function measureTasks() {
       // (A row taller than the window that starts at the top is shown from its top and scrolls; it is not below the view.)
       const below = [...list.children].filter((li) => { const b = li.getBoundingClientRect(); return b.bottom > sb.bottom + 1 && b.top > sb.top + 0.5; }).length;
       const overflows = below > 0;
-      if (overflows && !more) fails.push('tasks: lane ' + (i + 1) + ' has rows that do not fit and no "plus N more" row');
+      // An open row that fills the lane's window (an error line grew it past the room the "more" row leaves) takes the whole window; "plus N more" waits.
+      const op = list.querySelector(':scope > .open');
+      const openFills = !!op && Math.abs(op.getBoundingClientRect().height - sb.height) <= 1;
+      if (overflows && !more && !openFills) fails.push('tasks: lane ' + (i + 1) + ' has rows that do not fit and no "plus N more" row');
       if (!overflows && more) fails.push('tasks: lane ' + (i + 1) + ' shows "plus N more" with every row in view');
       if (more && overflows) {
         const n = Number((/plus (\d+) more/.exec(more.textContent) || [])[1]);
@@ -137,6 +142,22 @@ function measureTasks() {
       }
     } else if (more) fails.push('tasks: lane ' + (i + 1) + ' is empty but shows "plus N more"');
   }
+  // The open row after a failed or timed out change lies whole inside its lane's visible window, its buttons too (not only inside the row's own box).
+  const openWhole = (what) => {
+    const li = root.querySelector('.tb-row.open');
+    const list = li && li.closest('.tb-list');
+    if (!li || !list) return;
+    const lw = list.getBoundingClientRect();
+    const lb = li.getBoundingClientRect();
+    const boxes = [li, ...li.querySelectorAll('button, .tb-dueerr, .tb-moveerr, [class*=err]')];
+    for (const el of boxes) {
+      const b = el.getBoundingClientRect();
+      if (b.width === 0 || b.height === 0) continue;
+      // A row taller than the whole window cannot lie inside it: its foot (the buttons) must, and the list scrolls to the rest.
+      const tall = lb.height > lw.height + 1;
+      if ((!tall && b.top < lw.top - 0.5) || b.bottom > lw.bottom + 0.5 || b.top > lw.bottom) { fails.push('tasks: after ' + what + ' the open row is cut by the lane window (' + (el === li ? 'row' : el.className || el.tagName) + ' y ' + r1(b.top) + ' to ' + r1(b.bottom) + ', window y ' + r1(lw.top) + ' to ' + r1(lw.bottom) + ')'); return; }
+    }
+  };
   // After "plus N more" on a lane with a row taller than its window, the list has moved on from that row.
   const clicks = qs0.get('click') || '';
   if (qs0.get('board') === 'tall' && /data-lane=q3\] \.tb-more-row/.test(clicks)) {
@@ -145,9 +166,11 @@ function measureTasks() {
   }
   // The Move menu (drawn on the stage, outside the lanes): four radio items, one checked and not selectable (none for an unrated row), on the screen,
   // clear of the timeline, whole labels 16 px or larger, items at least 40 px tall. A row mid-move says Moving; a failed move says why, whole.
-  const menu = document.querySelector('.tb-menu');
   const clickQ = new URLSearchParams(location.search).get('click') || '';
-  const picked = clickQ.includes('.tb-mi');
+  // The Due menu has its own checks below; the Move checks look only at the Move menu.
+  const dueRun = clickQ.includes('tb-due-btn');
+  const menu = dueRun ? null : document.querySelector('.tb-menu');
+  const picked = clickQ.includes('.tb-mi[data-lane');
   if (clickQ.includes('tb-move-btn') && !picked && !menu) fails.push('tasks: the Move button did not open the menu');
   if (menu) {
     const mb = menu.getBoundingClientRect();
@@ -198,8 +221,89 @@ function measureTasks() {
       const rb = li.getBoundingClientRect();
       const b = er.getBoundingClientRect();
       if (b.right > rb.right + 0.5 || er.scrollWidth > er.clientWidth + 1 || er.scrollHeight > er.clientHeight + 1) fails.push('tasks: the failed move reason is cut off or sticks out of its row');
-      if (li.closest('.tb-lane').getAttribute('data-lane') !== 'q2') fails.push('tasks: a failed move left the row in ' + li.closest('.tb-lane').getAttribute('data-lane') + ', not back in q2');
+      { const home = (clickQ.match(/data-lane=(q\d)\] \.tb-row/) || [])[1] || 'q2'; if (li.closest('.tb-lane').getAttribute('data-lane') !== home) fails.push('tasks: a failed move left the row in ' + li.closest('.tb-lane').getAttribute('data-lane') + ', not back in ' + home); }
       if (!/Could not move: /.test(er.textContent)) fails.push('tasks: the failed move reason reads "' + er.textContent.trim() + '"');
+    }
+    openWhole('a failed move');
+  }
+  // The Due menu and the date grid (drawn on the stage like the Move menu): on the screen, clear of the timeline, items 40 px tall and 16 px or larger,
+  // days of the grid 16 px or larger and at least 36 px tall; a row mid-write says Setting; a failed change says why, whole.
+  if (dueRun) {
+    const dm = document.querySelector('.tb-due-menu');
+    const dpicked = clickQ.includes('.tb-mi[data-due=') && !clickQ.endsWith('data-due=pick');
+    if (!dm && !dpicked) fails.push('tasks: the Due button did not open the menu');
+    if (dm) {
+      const mb = dm.getBoundingClientRect();
+      const st = document.querySelector('.stage');
+      const sb = st ? st.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: 2560 };
+      const sc = sb.width / 2560 || 1;
+      if (mb.width === 0 || mb.height === 0) fails.push('tasks: the Due menu is not drawn');
+      if (mb.left < sb.left - 0.5 || mb.right > sb.right + 0.5 || mb.top < sb.top - 0.5 || mb.bottom > sb.bottom + 0.5) fails.push('tasks: the Due menu leaves the screen (x ' + r1((mb.left - sb.left) / sc) + ' to ' + r1((mb.right - sb.left) / sc) + ', y ' + r1((mb.top - sb.top) / sc) + ' to ' + r1((mb.bottom - sb.top) / sc) + ')');
+      if (rib && mb.bottom > rib.getBoundingClientRect().top + 0.5) fails.push('tasks: the Due menu covers the timeline');
+      const trig = root.querySelector('.tb-row.open .tb-due-btn');
+      if (trig) {
+        const tb = trig.getBoundingClientRect();
+        const hitT = mb.left < tb.right && tb.left < mb.right && mb.top < tb.bottom && tb.top < mb.bottom;
+        if (hitT) fails.push('tasks: the Due menu covers its own button');
+        if (trig.getAttribute('aria-expanded') !== 'true') fails.push('tasks: the Due button does not say its menu is open');
+      }
+      const mis = [...dm.querySelectorAll('[role=menuitem]')];
+      if (dm.classList.contains('tb-cal')) {
+        const cells = [...dm.querySelectorAll('[data-day]')];
+        if (cells.length < 28) fails.push('tasks: the date grid shows ' + cells.length + ' days');
+        for (const c of cells) {
+          const r = c.getBoundingClientRect();
+          if (parseFloat(getComputedStyle(c).fontSize) < 16 - 0.01) { fails.push('tasks: a date grid day is under 16 px'); break; }
+          if (r.height / sc < 35.5 || r.width / sc < 35.5) { fails.push('tasks: a date grid day is ' + r1(r.width / sc) + ' by ' + r1(r.height / sc) + ' px, under 36'); break; }
+          if (r.right > mb.right + 0.5 || r.left < mb.left - 0.5) { fails.push('tasks: a date grid day sticks out of the popup'); break; }
+        }
+        if (!dm.querySelector('[data-day][tabindex="0"]')) fails.push('tasks: the date grid has no day to focus');
+      } else {
+        const hasDue = !!root.querySelector('.tb-row.open .tb-fact:not(.tb-listname)') && !/No due date/.test(root.querySelector('.tb-row.open .tb-facts')?.textContent || '');
+        const want = hasDue ? 5 : 4;
+        if (mis.length !== want) fails.push('tasks: the Due menu has ' + mis.length + ' items, expected ' + want);
+        for (const b of mis) {
+          const r = b.getBoundingClientRect();
+          if (r.height / sc < 39.5) { fails.push('tasks: a Due item is ' + r1(r.height / sc) + ' px tall, under 40'); break; }
+          if (parseFloat(getComputedStyle(b).fontSize) < 16 - 0.01) { fails.push('tasks: a Due item is under 16 px'); break; }
+          const range = document.createRange();
+          range.selectNodeContents(b);
+          if (range.getBoundingClientRect().height > parseFloat(getComputedStyle(b).fontSize) * 1.6 || b.scrollWidth > b.clientWidth + 1) { fails.push('tasks: the Due item "' + b.textContent.trim() + '" wraps or is cut off'); break; }
+        }
+      }
+    }
+    if (/duefail=wait/.test(location.search) && dpicked) {
+      const li = root.querySelector('.tb-row.open');
+      const db = li && li.querySelector('.tb-due-btn');
+      if (!li || !db || db.textContent.trim() !== 'Setting' || db.getBoundingClientRect().height === 0) fails.push('tasks: a row mid-write does not say Setting');
+      else {
+        const rb = li.getBoundingClientRect();
+        const b = db.getBoundingClientRect();
+        if (b.right > rb.right + 0.5 || db.scrollWidth > db.clientWidth + 1) fails.push('tasks: Setting sticks out of its row');
+        if (db.getAttribute('aria-disabled') !== 'true') fails.push('tasks: the Due button is live while the row is being written');
+        const openBtn = li.querySelector('.tb-open:not(.tb-move-btn):not(.tb-due-btn):not(.tb-now-btn)');
+        if (openBtn && getComputedStyle(db).color !== getComputedStyle(openBtn).color) fails.push('tasks: the Setting label is faded');
+      }
+    }
+    if (/duefail=[12]/.test(location.search) && dpicked) {
+      const li = root.querySelector('.tb-row.open');
+      const er = li && li.querySelector('.tb-dueerr');
+      if (!li || !er || er.getBoundingClientRect().height === 0) fails.push('tasks: a failed due change says no reason');
+      else {
+        const rb = li.getBoundingClientRect();
+        const b = er.getBoundingClientRect();
+        if (b.right > rb.right + 0.5 || er.scrollWidth > er.clientWidth + 1 || er.scrollHeight > er.clientHeight + 1) fails.push('tasks: the failed due reason is cut off or sticks out of its row');
+        if (!/Could not set the due date: /.test(er.textContent)) fails.push('tasks: the failed due reason reads "' + er.textContent.trim() + '"');
+      }
+      openWhole('a failed due change');
+    }
+    // Every Due button of the open row is 40 px or more tall and inside the row.
+    const li0 = root.querySelector('.tb-row.open');
+    const db0 = li0 && li0.querySelector('.tb-due-btn');
+    if (db0) {
+      const b = db0.getBoundingClientRect();
+      if (b.height > 0 && b.height < 39.5) fails.push('tasks: the Due button is ' + r1(b.height) + ' px tall, under 40');
+      if (b.right > li0.getBoundingClientRect().right + 0.5) fails.push('tasks: the Due button sticks out of its row');
     }
   }
   // A moved row is open in its new lane and shown whole: no part of it below or above the lane's visible box.
@@ -501,10 +605,27 @@ export default {
       variant('Move, a row mid-move', 'movefail=wait', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
       variant('Move, a row mid-move into the rightmost lane', 'movefail=wait', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
       variant('Move, a failed move', 'movefail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
+      variant('Move, a failed move into Neither', 'movefail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
       variant('Move, a timed out move', 'movefail=2', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q1') }),
       variant('Move, the first Urgent + Important row into a full Neither lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:nth-child(1) .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
       variant('Move, the first Urgent + Important row into a Neither lane that fit whole before the move', 'board=many', { click: '.tb-lane[data-lane=q1] .tb-row:nth-child(1) .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
       variant('Move, a row after a good move', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
+      variant('Due menu open, a row in Urgent + Important', '', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + DUE }),
+      variant('Due menu open, a row in Urgent', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + DUE }),
+      variant('Due menu open, a row in Important', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=b10] .tb-main >> ' + DUE }),
+      variant('Due menu open, a row in Neither (the rightmost lane)', '', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + DUE }),
+      variant('Due menu open, a row low in a full lane, Now three', 'now=3&board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + DUE }),
+      variant('Due date grid open, a row in Urgent + Important', '', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + DUE + ' >> ' + DPICK('pick') }),
+      variant('Due date grid open, a row in Important', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=b10] .tb-main >> ' + DUE + ' >> ' + DPICK('pick') }),
+      variant('Due date grid open, a row in Neither (the rightmost lane)', '', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + DUE + ' >> ' + DPICK('pick') }),
+      variant('Due date grid open, a row low in a full lane, Now three', 'now=3&board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + DUE + ' >> ' + DPICK('pick') }),
+      variant('Due, a row mid-write', 'duefail=wait', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + DUE + ' >> ' + DPICK('tomorrow') }),
+      variant('Due, a failed change', 'duefail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + DUE + ' >> ' + DPICK('tomorrow') }),
+      variant('Due, a timed out change in the rightmost lane', 'duefail=2', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + DUE + ' >> ' + DPICK('tomorrow') }),
+      variant('Move, a failed move on the last row of a full lane', 'board=many&movefail=1', { click: ALL + ' >> ' + '.tb-lane[data-lane=q1] .tb-row:last-child .tb-main' + ' >> ' + MOVE + ' >> ' + PICK('q4') }),
+      variant('Move, a timed out move on the last row of a full lane', 'board=many&movefail=2', { click: ALL + ' >> ' + '.tb-lane[data-lane=q1] .tb-row:last-child .tb-main' + ' >> ' + MOVE + ' >> ' + PICK('q4') }),
+      variant('Due, a failed change on the last row of a full lane', 'board=many&duefail=1', { click: ALL + ' >> ' + '.tb-lane[data-lane=q1] .tb-row:last-child .tb-main' + ' >> ' + DUE + ' >> ' + DPICK('tomorrow') }),
+      variant('Due, a timed out change on the last row of a full lane', 'board=many&duefail=2', { click: ALL + ' >> ' + '.tb-lane[data-lane=q1] .tb-row:last-child .tb-main' + ' >> ' + DUE + ' >> ' + DPICK('tomorrow') }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
     measurements: { tasksTab: measureTasks },
@@ -518,6 +639,11 @@ export default {
       },
     },
     breaks: {
+      'tasktab-open-row-cut': {
+        css: '.tb-lane[data-lane="q2"] .tb-list { max-height: 200px !important; }',
+        expect: /^ *FAIL tasks: after a failed due change the open row is cut by the lane window/m,
+        appliesTo: (v) => v.name === 'Tasks, Due, a failed change',
+      },
       'tasktab-lane-height': {
         css: '.tb-lane[data-lane="q2"] { align-self: start !important; height: 300px !important; }',
         expect: /^ *FAIL tasks: the lanes are .* px tall, not one height/m,
@@ -737,6 +863,36 @@ export default {
         css: '.tb-lane[data-lane=q4] .tb-list { max-height: 97px !important; }',
         expect: /^ *FAIL tasks: the moved open row is not whole in its lane/m,
         appliesTo: (v) => v.name === 'Tasks, Move, the first Urgent + Important row into a Neither lane that fit whole before the move',
+      },
+      'tasktab-due-menu-offscreen': {
+        css: '.tb-due-menu { left: -400px !important; }',
+        expect: /^ *FAIL tasks: the Due menu leaves the screen/m,
+        appliesTo: (v) => v.name === 'Tasks, Due menu open, a row in Neither (the rightmost lane)',
+      },
+      'tasktab-due-menu-over-timeline': {
+        css: '.tb-due-menu { top: 650px !important; }',
+        expect: /^ *FAIL tasks: the Due menu (covers the timeline|leaves the screen)/m,
+        appliesTo: (v) => v.name === 'Tasks, Due menu open, a row in Urgent',
+      },
+      'tasktab-due-grid-small-days': {
+        css: '.tb-cal-day { font-size: 12px !important; }',
+        expect: /^ *FAIL tasks: a date grid day is under 16 px/m,
+        appliesTo: (v) => v.name === 'Tasks, Due date grid open, a row in Important',
+      },
+      'tasktab-due-grid-off-screen': {
+        css: '.tb-cal { left: 2400px !important; }',
+        expect: /^ *FAIL tasks: the Due menu leaves the screen/m,
+        appliesTo: (v) => v.name === 'Tasks, Due date grid open, a row in Neither (the rightmost lane)',
+      },
+      'tasktab-due-no-setting': {
+        css: '.tb-due-btn { display: none !important; }',
+        expect: /^ *FAIL tasks: a row mid-write does not say Setting/m,
+        appliesTo: (v) => v.name === 'Tasks, Due, a row mid-write',
+      },
+      'tasktab-due-reason-cut': {
+        css: '.tb-dueerr { max-width: 60px !important; max-height: 16px !important; overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: the failed due reason is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Due, a failed change',
       },
       'tasktab-move-no-moving': {
         css: '.tb-move-btn { display: none !important; }',

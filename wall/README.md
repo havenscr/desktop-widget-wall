@@ -208,14 +208,30 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   neither with start time, viewer count, freshness and remaining budgets; and `wall2_ytlive_chat`
   answers up to 30 checked messages. The resolved id and public title are the only values written to
   `onair-channel.json` in the app config folder. Status reads have a 60 second floor (15 seconds for
-  Check again), refresh the uploads candidates at most every five minutes (and once more right after a
+  Check again), find candidates at most every five minutes (and once more right after a
   scheduled show's start time passes, so it reads as live on the next status read), and use at most
-  2,000 API units per Pacific day (a whole day of minute reads is 1,728). An unscheduled go-live is
-  found by the next five minute candidate read. A refresh replaces the newest five uploads but keeps
+  2,000 API units per Pacific day (a whole day of minute reads is 1,728 on the uploads path, 1,824 on
+  the owner path below). How the find works: the token is chosen on each find, in this order. (1) The
+  first posting slot (`ae`, `hc`, `personal`) that is signed in as the named channel: its token makes
+  one `liveBroadcasts.list` GET read and nothing else; every other read, and every other endpoint, uses
+  the read sign in, and the code refuses a slot token anywhere but that one endpoint. This is the one
+  exception to "the posting client never serves reads". (2) Else the read sign in, when it is the named
+  channel (one `channels?mine=true` check with the read token per sign in, 1 unit, compared in Rust and
+  never logged). (3) Else the uploads list, newest 15 (still 1 unit). On an owner path the find reads
+  `liveBroadcasts.list` with `broadcastStatus=active` every five minutes and `upcoming` at most every 15
+  minutes (the attempt time counts on any outcome, and on the first find of a sign in), 1 unit each, up to 50 broadcasts a page, so unlisted shows and shows buried or lagging
+  in the uploads list are found; the uploads read is skipped. A slot that is refused or needs a new sign
+  in, and a read sign in that is refused, is held off for an hour and that read falls back to the uploads list. A failed upcoming read that is not a refusal keeps the active ids found in the same find; a refused one holds the path off but the active ids are still used. Check again on the no broadcast
+  card forces a find. The ids found, plus the known scheduled or live ones, go to one `videos.list` (at
+  most 50 ids); only that read gives viewers and the chat id. A details item whose `snippet.channelId` is
+  not the named channel never counts as live or scheduled and is never kept. A find keeps
   every known scheduled or live video in the read (at most 50 ids in one `videos.list`) until a details
-  read shows it over, removed, or more than an hour past its start. The start trigger is put down only by
+  read shows it over, removed, or more than an hour past its start. Premieres are not live broadcasts and
+  are found only through the uploads list; with no slot on the channel and a read sign in that is not the
+  channel, unlisted shows stay invisible, and an unscheduled go-live can take up to five minutes without a
+  Check again press. The start trigger is put down only by
   a successful candidate read, so a failed one is tried again on the next allowed read. Check again has
-  its own cap of 40 units a day (inside the 2,000), and the last 200 units of the day are kept for the
+  its own cap of 40 units a day (inside the 2,000); a press is charged what its find can spend (3 to 5 units with the details read) and is refused when the units left cannot cover it, and the last 200 units of the day are kept for the
   scheduled minute reads; once the cap is used the button reads "Extra checks used up" and minute reads
   go on. A show that starts up to an hour late reads as "Starting late (scheduled HH:MM)" on the card and
   the Live chip; after an hour it reads as none. When the last status read failed (or a quota or busy stop from
@@ -238,7 +254,7 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
 
   | Draw | Cap | Units |
   | --- | --- | --- |
-  | On Air status (`videos.list`, `playlistItems.list`; Check again 40 of it, 200 kept in reserve) | 2,000 units | 2,000 |
+  | On Air status (`videos.list`, `playlistItems.list`, `liveBroadcasts.list`, and `channels.list` once a sign in; Check again 40 of it, 200 kept in reserve) | 2,000 units | 2,000 |
   | On Air chat (5 units a read) | 3,000 units (was 4,000) | 3,000 |
   | Reply posting (50 units each) | 1,500 units | 1,500 |
   | Music and playlist search (`search.list`, 100 units each) | 20 a day (was 100) | 2,000 |
@@ -264,6 +280,14 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   reason (`none`, `busy`, `down`, `failed`, `sign-in-again`, `setup-broken`, `denied`,
   `cancelled`, `timed-out`, `quota`, `quota-all`, `not-found`, `invalid`, `ended`), an HTTP status and
   milliseconds. Never an id, page token, token, client value, title, channel or search words.
+  Count lines (a fixed event word, then `key=n` pairs, each n capped at 999, written only when the
+  numbers change): `live-find-uploads items ids kept` (items in the answer, valid ids, known ids added),
+  `live-find-active found`, `live-find-upcoming found`, `live-details asked back live upcoming other foreign`
+  (`foreign` counts items from another channel; `back` less than `asked` means ids the reader cannot see),
+  and `live-owner reader slot` (reader 1 is the read sign in being the named channel, 0 not, 2 not checked;
+  slot 1 is a posting slot signed in as the named channel). During a live show look for
+  `live-owner ... slot=1` and `live-find-active found=1`; `slot=0 reader=0` means the AE posting slot
+  needs a sign in under Tools.
 - **Channel rows** (`src-tauri/src/wall2_youtube/channels.rs`, `wall/src/unwind/watch/channelStore.ts`, `ChannelRow.tsx`). A saved
   YouTube channel is a row of the Watch list: a picture or an initials tile, its name, "Newest: <title>, 2d ago" and a "2 new"
   badge. A click plays the newest upload as a video (the channel itself is never in the frame; a channel id never reaches a frame
@@ -1726,6 +1750,8 @@ The Tasks place (`screens/TasksPlace.tsx`, model and rows in `src/tasks/board/`)
 - **`wall2_task_add` (phase 4).** Arguments: `title` (trimmed, 1 to 200 characters, no control or invisible format character such as bidi marks and zero width characters), `lane` (`q1` to `q4`, sent as urgent and important: q1 1/1, q2 1/0, q3 0/1, q4 0/0) and `due` (none, `"today"` or `"tomorrow"`; Rust takes the local day and sends `due_at` as `YYYY-MM-DDT00:00:00Z` with `due_is_all_day` 1). Wall2 window only. The body is built in Rust from those fields alone and sent as `POST {tasksBaseUrl}/api/tasks` with no Origin header and the same timeout as the other writes; 200 or 201 is success, anything else is an error ("The service answered N", "Could not reach the service", "The answer was not JSON"). It returns the new task id only (checked like every id). It logs fixed words only ("added", "refused or failed"), never the title.
 - **Move (phase 5).** An open row's action line gets a "Move" button beside "Open in AE Tasks" and "Now". It opens a small menu (`tasks/board/MoveMenu.tsx`, `role="menu"`, four `menuitemradio`: Urgent + Important, Urgent, Important, Neither) drawn on the stage, outside the lane's scrolling list, so nothing clips it: below the button, above it when the foot would pass the timeline, never past the screen edge (`placeMenu`). The task's current lane is checked and cannot be picked; an unrated task has none checked, so all four work (Neither rates it 0/0). Arrow keys, Home and End walk the items, Escape closes only the menu and returns focus to Move, a press elsewhere closes it. A pick shows at once: the row moves to the new lane, stays open there (scrolled into view, focus on its Move button) and says "Moving" in place with Move off; the write runs (`useTasksBoard.move`, one move per task at a time, guarded by a ref) and the board re-reads. A good move announces "Moved to <lane>" politely. A failed one puts the row back in its old lane, open, with "Could not move: <reason>" (role alert) until the next move or until the row closes, and the board re-reads (a timed-out write may have landed). `tasks/board/moveTask.ts` checks the id and lane before `invoke`. Dev: the mock moves the task on its board; `?movefail=1` fails every move (500), `?movefail=2` times out, `?movefail=wait` never answers (a still "Moving").
 - **`wall2_task_move` (phase 5).** Arguments: `id` and `lane` (`q1` to `q4`; anything else is "Invalid lane"). Wall2 window only. The id must pass the same check as opening a task from the board: well formed and listed by the last good board read (`check_open_any` with no small-read ids), else "Unknown task". The body is built in Rust from the lane alone, exactly `{"urgent":u,"important":i}` (q1 1/1, q2 1/0, q3 0/1, q4 0/0), and sent as `PATCH {tasksBaseUrl}/api/tasks/{id}` (the validated id is the only path input) with no Origin header, redirects off and the same timeout as the other writes; only a 200 is success, anything else is an error ("The service answered N", "Could not reach the service"). It logs fixed words only ("moved", "refused or failed"), never a title or an id.
+- **Due (phase 6).** An open row's action line gets a "Due" button on the second line beside "Now" (Open and Move stay on the first). It opens a menu (`tasks/board/DueMenu.tsx`, `role="menu"`, same placement as the Move menu: below the button, above it near the timeline, never past the screen edge): Today, Tomorrow, Next week, Pick a date and, only when the task has a due date, Clear due date. Next week is the coming Monday (seven days on when today is Monday). Pick a date turns the same popup into a month grid (`role="dialog"`, Monday first, days 42 px wide): no free text; days before today and more than 731 days ahead are off; arrow keys move a day or a week, Home and End to the week's ends, Page Up and Page Down a month, Escape goes back to the list (a second Escape closes the menu); the month buttons stop at the first and last month in range. A pick shows at once (`useTasksBoard.setDue`: the row's due line changes, the row re-sorts or leaves the view when the view filters by due, the button reads "Setting", one change per task at a time guarded by a ref), the write runs and the board re-reads. The pick is announced politely: "Due tomorrow", "Due Friday 12 Dec (not in this view)", "Due date cleared". A failed change puts the old date back, opens the row again with "Could not set the due date: <reason>" (role alert) until the next pick or until the row closes, and re-reads (a timed-out write may have landed). `tasks/board/dueTask.ts` checks the id and the choice before `invoke`. Day choices (Today, Tomorrow, Next week and the grid's limits) follow the PC's clock, which is in the home zone, the same as quick add (`wall2_task_add`); the board read's `home_tz` is not used, and no time zone crate is a dependency. Dev: the mock sets the date on its board; `?duefail=1` fails every change (500), `?duefail=2` times out, `?duefail=wait` never answers (a still "Setting").
+- **`wall2_task_due` (phase 6).** Arguments: `id` and `due`, a typed choice only: `today`, `tomorrow`, `next_week` (the coming Monday; seven days on when today is Monday), `clear`, or `date:YYYY-MM-DD` (a real calendar date from today to 731 days ahead; Feb 30, past dates, other shapes and anything else are refused: "Invalid due", "That date has passed", "That date is too far ahead"). Wall2 window only. The id gets the same check as `wall2_task_move` (well formed and listed by the last good board read, else "Unknown task"). Rust works out the local day the way `wall2_task_add` does and builds the body from it alone: exactly `{"due_at":"YYYY-MM-DDT00:00:00Z","due_is_all_day":1}` (the local day at midnight UTC, all day), or `{"due_at":null,"due_is_all_day":0}` for `clear`. It is sent with the same `PATCH {tasksBaseUrl}/api/tasks/{id}` as a move (no Origin header, redirects off, only a 200 is success). It logs fixed words only ("changed", "refused or failed"), never a title or an id.
 - **Overflow.** A lane with more rows than fit shows a "plus N more" row at its foot; N counts the rows not wholly in view and the row scrolls the lane a page.
 - **Data.** `wall2_tasks_board` (`src-tauri/src/wall2_feeds.rs`) reads `GET /api/tasks?status=open` and returns every open task with every tag (the small reads keep three), tag icons and colours joined from the tag list. Same window gate and address as the other reads; its ids are remembered separately so `wall2_open_task` accepts them. Only fixed words are logged, never titles. Refreshes every 2 minutes while shown (`useTasksBoard`).
 - **Dev mock.** `devMocks/tasks.ts` serves 27 tasks across the lanes (some overdue, tags, estimates, two unrated). `?board=long` lengthens titles, `?board=empty` leaves lanes empty, `?board=many` overflows Important; `?now=0..3` fills Now slots.
@@ -3492,7 +3518,7 @@ The rail's On air button opens the place for running a live show. It has one fra
 - **Takes.** `onair/takes.ts` keeps today's takes (`wall2-onair-takes`): a take starts when the recorder signal comes on, a gap under ten seconds is the same take, and the count starts again after local midnight.
 - **Empty boxes.** The prompter box on Live, Recording and Presenting is empty until the prompter work lands, and the studio status block waits for the studio keys work.
 
-**YouTube budget on On Air.** Google gives the project 10,000 units a day and the wall's local caps add up to 8,980 at worst: status 2,000 (Check again 40 of it, 200 kept in reserve for the minute reads), chat 3,000, posting 1,500, music search 20 a day at 100 units, own playlist details 20 an hour. The table and the reasons are in "YouTube quota budget" (Live state and chat). An unscheduled go-live is found by the next five minute candidate read; a scheduled one is checked again right after its start time.
+**YouTube budget on On Air.** Google gives the project 10,000 units a day and the wall's local caps add up to 8,980 at worst: status 2,000 (Check again 40 of it, 200 kept in reserve for the minute reads), chat 3,000, posting 1,500, music search 20 a day at 100 units, own playlist details 20 an hour. The table and the reasons are in "YouTube quota budget" (Live state and chat). An unscheduled go-live is found by the next five minute find (or by Check again); a scheduled one is checked again right after its start time.
 
 ### The two files
 

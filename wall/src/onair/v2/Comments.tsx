@@ -261,7 +261,13 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
       />
     );
   } else if (view === 'none') {
-    body = <Quiet icon={<IconMessageCircle size={22} aria-hidden="true" />} line="No YouTube broadcast found. Comments show here when one goes live." />;
+    body = (
+      <Quiet
+        icon={<IconMessageCircle size={22} aria-hidden="true" />}
+        line="No YouTube broadcast found. Comments show here when one goes live."
+        button={<CheckAgain used={status?.freshUsedUp === true} onClick={() => void readStatus(true).then(readChat)} />}
+      />
+    );
   } else if (view === 'scheduled') {
     const at = status?.scheduledAt ?? null;
     const late = at !== null && scheduleView(at, now) === 'late';

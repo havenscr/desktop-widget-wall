@@ -86,6 +86,49 @@ pub fn line(event: Event, reason: Reason, status: u16, elapsed_ms: u128) -> Stri
     format!("{} {} {} {}\n", event.word(), reason.word(), status, elapsed_ms.min(999_999))
 }
 
+/// Count lines: a fixed event word and fixed key words with small numbers, nothing else.
+#[derive(Clone, Copy)]
+pub enum CountEvent { LiveFindUploads, LiveFindActive, LiveFindUpcoming, LiveDetails, LiveOwner }
+impl CountEvent {
+    fn word(self) -> &'static str {
+        match self {
+            Self::LiveFindUploads => "live-find-uploads",
+            Self::LiveFindActive => "live-find-active",
+            Self::LiveFindUpcoming => "live-find-upcoming",
+            Self::LiveDetails => "live-details",
+            Self::LiveOwner => "live-owner",
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Key { Items, Ids, Kept, Found, Asked, Back, Live, Upcoming, Other, Foreign, Reader, Slot }
+impl Key {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Items => "items",
+            Self::Ids => "ids",
+            Self::Kept => "kept",
+            Self::Found => "found",
+            Self::Asked => "asked",
+            Self::Back => "back",
+            Self::Live => "live",
+            Self::Upcoming => "upcoming",
+            Self::Other => "other",
+            Self::Foreign => "foreign",
+            Self::Reader => "reader",
+            Self::Slot => "slot",
+        }
+    }
+}
+
+pub fn count_line(event: CountEvent, counts: &[(Key, u32)]) -> String {
+    let mut out = String::from(event.word());
+    for (key, n) in counts { out.push_str(&format!(" {}={}", key.word(), (*n).min(999))); }
+    out.push('\n');
+    out
+}
+
 #[cfg(test)]
 static TEST_LINES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
@@ -97,6 +140,13 @@ pub fn test_lines() -> Vec<String> {
 
 pub fn write(event: Event, reason: Reason, status: u16, elapsed_ms: u128) {
     let text = line(event, reason, status, elapsed_ms);
+    #[cfg(test)]
+    TEST_LINES.lock().unwrap_or_else(|e| e.into_inner()).push(text.clone());
+    if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
+}
+
+pub fn write_counts(event: CountEvent, counts: &[(Key, u32)]) {
+    let text = count_line(event, counts);
     #[cfg(test)]
     TEST_LINES.lock().unwrap_or_else(|e| e.into_inner()).push(text.clone());
     if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
@@ -139,5 +189,19 @@ mod tests {
                 assert_eq!(fields[3], "999999");
             }
         }
+    }
+
+    #[test]
+    fn count_lines_use_fixed_words_and_cap_values_at_999() {
+        const COUNT_EVENTS: [CountEvent; 5] = [CountEvent::LiveFindUploads, CountEvent::LiveFindActive, CountEvent::LiveFindUpcoming, CountEvent::LiveDetails, CountEvent::LiveOwner];
+        const KEYS: [Key; 12] = [Key::Items, Key::Ids, Key::Kept, Key::Found, Key::Asked, Key::Back, Key::Live, Key::Upcoming, Key::Other, Key::Foreign, Key::Reader, Key::Slot];
+        for event in COUNT_EVENTS {
+            let all: Vec<(Key, u32)> = KEYS.iter().map(|k| (*k, 5000)).collect();
+            let text = count_line(event, &all);
+            assert!(text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'=' | b'-' | b' ' | b'\n')), "{text}");
+            assert!(text.ends_with('\n'));
+            assert!(text.contains("items=999") && text.contains("slot=999") && !text.contains("5000"));
+        }
+        assert_eq!(count_line(CountEvent::LiveFindActive, &[(Key::Found, 1)]), "live-find-active found=1\n");
     }
 }

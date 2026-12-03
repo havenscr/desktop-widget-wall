@@ -60,6 +60,9 @@ const props = (l: Lane, openId: string | null) => (
     moving={new Set()}
     moveErrors={{}}
     onMove={() => {}}
+    dueBusy={new Set()}
+    dueErrors={{}}
+    onDue={() => {}}
   />
 );
 

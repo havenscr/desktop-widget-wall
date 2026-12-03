@@ -5,7 +5,8 @@ import { BoardLane } from '../tasks/board/BoardLane';
 import { NowSlots } from '../tasks/board/NowSlots';
 import { NOW_MAX, pruneAfterMisses, useNowSlots } from '../tasks/board/nowStore';
 import { useAddDraft } from '../tasks/board/useAddDraft';
-import { VIEWS, buildBoard, summaryText, type BoardView } from '../tasks/board/model';
+import { dueAnnouncement, dueFields, type DueChoice } from '../tasks/board/dueTask';
+import { VIEWS, buildBoard, inView, summaryText, type BoardView } from '../tasks/board/model';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
 import { visibleRows, updatedText } from '../tasks/model';
@@ -109,6 +110,26 @@ export function TasksPlace() {
   const nowIds = useMemo(() => new Set(nowKey === '' ? [] : nowKey.split('\u0000')), [nowKey]);
   const nowFull = nowTasks.length >= NOW_MAX;
   const onDone = (id: string) => (t.marks[id] === 'failed' ? (finished.current.add(id), t.complete(id)) : ticks.tick(id));
+  // A due pick: announced with whether the row stays in this view (the board shows it at once, so a row can leave).
+  const { setDue } = t;
+  const onDue = (id: string, choice: DueChoice) => {
+    const task = rows.find((x) => x.id === id);
+    const at = new Date();
+    const fields = dueFields(choice, at);
+    if (!task || fields === null) return;
+    const stays = inView({ ...task, ...fields }, view, at);
+    setDue(id, choice, dueAnnouncement(choice, at, !stays));
+  };
+  // A failed due change brings its row back; the row opens again so its reason is in view.
+  const dueErrorKey = Object.keys(t.dueErrors).join('\u0000');
+  const seenDueErrors = useRef('');
+  useEffect(() => {
+    const ids = dueErrorKey === '' ? [] : dueErrorKey.split('\u0000');
+    const fresh = ids.filter((id) => !seenDueErrors.current.split('\u0000').includes(id));
+    seenDueErrors.current = dueErrorKey;
+    const back = fresh.find((id) => board.lanes.some((l) => l.tasks.some((x) => x.id === id)));
+    if (back !== undefined) setOpenId(back);
+  }, [dueErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const onNow = (id: string) => {
     // A task that just faded out may still hold an id; clear those first so they cannot block a slot.
     prune(rows.map((x) => x.id));
@@ -197,6 +218,9 @@ export function TasksPlace() {
         <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-moved="">
           {t.moveNote}
         </span>
+        <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-due-note="">
+          {t.dueNote}
+        </span>
         <div className="tb-lanes">
           {board.lanes.map((lane) => (
             <BoardLane
@@ -208,6 +232,7 @@ export function TasksPlace() {
               openId={openId}
               onToggle={(id) => {
                 t.clearMoveError(id);
+                t.clearDueError(id);
                 setOpenId((cur) => (cur === id ? null : id));
               }}
               nowIds={nowIds}
@@ -219,6 +244,9 @@ export function TasksPlace() {
               moving={t.moving}
               moveErrors={t.moveErrors}
               onMove={t.move}
+              dueBusy={t.dueBusy}
+              dueErrors={t.dueErrors}
+              onDue={onDue}
             />
           ))}
         </div>
