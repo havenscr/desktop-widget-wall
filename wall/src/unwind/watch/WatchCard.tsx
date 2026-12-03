@@ -22,7 +22,8 @@ import { useOwnLists } from './ownLists';
 import { CARD_COLLAPSE_MS, useListGrow } from './useListGrow';
 import { restBridge, restZone, useWatchRest } from './rest';
 import { playOwn, setFollow, useOwnView, type OwnView } from './ownPlay';
-import { closeWatchSearch, isLinkText, resetWatchSearch, runWatchSearch, useWatchSearch, wordsProblem } from './searchStore';
+import { closeHistory, closeWatchSearch, isLinkText, openHistory, resetWatchSearch, runWatchSearch, useWatchSearch, wordsProblem } from './searchStore';
+import { HistoryPanel } from './HistoryPanel';
 import { WatchResults } from './WatchSearch';
 import { GroupHeader } from './GroupHeader';
 import { ListChips } from './ListChips';
@@ -242,6 +243,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
   const editing = useWatchStore((s) => s.editing);
   const inCall = useSignalStore((s) => s.call !== null);
   const searching = useWatchSearch((s) => s.open);
+  const recent = useWatchSearch((s) => s.history) && !searching;
   const resetNonce = useWatchSearch((s) => s.resetNonce);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -254,6 +256,13 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
   // The playlist a pasted video link also names, offered once (`known`: the video was in the list already); kept here, never saved.
   const [offer, setOffer] = useState<{ ref: WatchRef; known: boolean } | null>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
+  // Focus the wall moves to the box itself (after a save) does not open the play history; a person's focus or click does.
+  const quiet = useRef(false);
+  const quietFocus = (el: HTMLElement | null | undefined) => {
+    quiet.current = true;
+    el?.focus();
+    quiet.current = false;
+  };
   // The Library (the wide view) and the button that opened it: Escape and its close button give the focus back there.
   const [libOpen, setLibOpen] = useState(false);
   const openLib = useRef<HTMLButtonElement>(null);
@@ -269,10 +278,19 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
     if (openLib.current) {
       backToOpen.current = false;
       openLib.current.focus();
-    } else fieldRef.current?.focus();
+    } else quietFocus(fieldRef.current);
   });
+  // Keyboard focus that moves on to something outside the card ends the play history panel (a click outside ends it already, below).
+  useEffect(() => {
+    if (!recent || !host) return;
+    const out = (e: FocusEvent) => {
+      if (e.relatedTarget instanceof Node && !host.contains(e.relatedTarget) && !(e.relatedTarget instanceof Element && e.relatedTarget.closest('.u-lib-menu'))) closeHistory();
+    };
+    host.addEventListener('focusout', out);
+    return () => host.removeEventListener('focusout', out);
+  }, [recent, host]);
   // The card is in use while its field has text, a name is being typed, the new playlist form or a question or a menu is open: it never rests then.
-  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || rowMenu !== null || linking !== null || tagging !== null || searching || libOpen;
+  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || rowMenu !== null || linking !== null || tagging !== null || searching || recent || libOpen;
   useEffect(() => {
     useWatchRest.setState({ cardHeld: held });
     // A field that went away with the focus in it sends no blur: the card's focus hold is let go when it was the last thing holding it.
@@ -310,7 +328,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
     switchHeld.current = false;
     const a = document.activeElement;
     if (a && a !== document.body) return;
-    (document.querySelector<HTMLElement>('.w-list .w-play') ?? fieldRef.current)?.focus();
+    quietFocus(document.querySelector<HTMLElement>('.w-list .w-play') ?? fieldRef.current);
   });
   const counts = useMemo(() => chipCounts(saved), [saved]);
   const chip = chipExists(counts, view.chip) ? view.chip : ALL_CHIP;
@@ -361,7 +379,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
   // While results show, a click (press and release, the same pointer, both on bare page outside the card) ends the search.
   // Hover alone never does; anything that acts on a click, hover detail cards, other overlays and their scrims keep their own clicks.
   useEffect(() => {
-    if (!searching || !host) return;
+    if (!(searching || recent) || !host) return;
     let armed: { id: number; x: number; y: number } | null = null;
     const bare = (t: EventTarget | null) =>
       t instanceof Element &&
@@ -391,7 +409,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
       document.removeEventListener('pointerup', up, true);
       document.removeEventListener('pointercancel', cancel, true);
     };
-  }, [searching, host]);
+  }, [searching, recent, host]);
   const st = useWatchStore.getState();
   // Another row's click drops a draft that was never made.
   const other = () => {
@@ -444,12 +462,18 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
     dropOffer();
     if (refused) showError(refused);
     // The button goes with the offer: the focus moves on to the paste field rather than falling to the page.
-    fieldRef.current?.focus();
+    quietFocus(fieldRef.current);
   };
 
   const words = text.trim() !== '' && !isLinkText(text);
+  // Closing the history panel from inside it (Escape on a row, the Watch list button) puts the focus back in the box, which opens nothing.
+  const closeHistoryToField = () => {
+    quietFocus(fieldRef.current);
+    closeHistory();
+  };
   const field = (
-    <form className="w-field" onSubmit={submit}>
+    // Keyed so the box keeps its identity (and its focus) when the card swaps between the list, the history panel and the results.
+    <form key="field" className="w-field" onSubmit={submit}>
       <span className="w-fieldbox">
       <IconSearch size={20} stroke={1.8} aria-hidden="true" className="w-fieldicon" />
       <input
@@ -462,16 +486,28 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
         spellCheck={false}
         autoComplete="off"
         maxLength={4096}
+        // The empty box offers the play history; typing hands over to the normal search.
+        onFocus={() => !quiet.current && text === '' && openHistory()}
+        onClick={() => text === '' && openHistory()}
         onChange={(e) => {
           setText(e.target.value);
           dropOffer();
           if (e.target.value.trim() === '') closeWatchSearch();
+          closeHistory();
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Escape' && searching) {
+          // Down opens the history from the empty box, and from an open panel goes into its first row.
+          if (e.key === 'ArrowDown' && text === '' && !searching) {
+            e.preventDefault();
+            if (recent) document.querySelector<HTMLElement>('.wh button.wh-play')?.focus();
+            else openHistory();
+            return;
+          }
+          if (e.key === 'Escape' && (searching || recent)) {
             e.preventDefault();
             e.stopPropagation();
             closeWatchSearch();
+            closeHistory();
           }
         }}
       />
@@ -528,6 +564,19 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
     );
   }
 
+  if (recent) {
+    return (
+      <>
+        <div className="u-card-head">
+          <span className="u-k">Watch list</span>
+        </div>
+        <HistoryPanel onClose={closeHistoryToField} />
+        {field}
+        {errLine}
+      </>
+    );
+  }
+
   if (empty) {
     return (
       <>
@@ -554,7 +603,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
     setTagging(null);
     setTimeout(() => {
       const row = document.querySelector<HTMLElement>(`.w-list li[data-key="${next}"] .w-play`);
-      (row ?? document.querySelector<HTMLElement>('.w-chips .w-chip.on') ?? fieldRef.current)?.focus();
+      quietFocus(row ?? document.querySelector<HTMLElement>('.w-chips .w-chip.on') ?? fieldRef.current);
     }, 0);
   };
   const rowMenuItem = rowMenu ? saved.find((i) => refKey(i) === rowMenu.key) : undefined;
@@ -875,12 +924,13 @@ export function WatchCard() {
   useLayoutEffect(() => resetWatchSearch(), []);
   const mode = open ? 'edit' : own?.follow ? 'follow' : 'list';
   const searching = useWatchSearch((s) => s.open) && mode === 'list';
-  const empty = mode === 'list' && saved.length === 0 && !draft && !searching;
+  const recent = useWatchSearch((s) => s.history) && mode === 'list' && !searching;
+  const empty = mode === 'list' && saved.length === 0 && !draft && !searching && !recent;
   // While a video plays and the controls rest, the card rests with them (same timing); it never rests in use (see `cardHeld`)
   // or while its playlist editor or follow view is open. At rest it keeps the pointer only to notice it entering its box.
   const resting = useWatchRest((s) => s.rest && !s.cardHeld) && mode === 'list';
   const zone = restZone('card');
-  const grow = useListGrow(card, mode === 'list' && !empty && !searching);
+  const grow = useListGrow(card, mode === 'list' && !empty && !searching && !recent);
   // `closing` marks the card's shrink after it stops growing, so what fades back in beneath it (the keys row) waits for it.
   // Derived while rendering (not in an effect), so there is no frame between the card letting go and the mark.
   const [closing, setClosing] = useState(false);
@@ -897,7 +947,7 @@ export function WatchCard() {
   return (
     <section
       ref={setCard}
-      className={`u-card w-card${empty ? ' empty' : ''}${mode === 'edit' || searching ? ' own-tall' : ''}${grow.grown ? ' grown' : ''}${closing ? ' closing' : ''}`}
+      className={`u-card w-card${empty ? ' empty' : ''}${mode === 'edit' || searching || recent ? ' own-tall' : ''}${grow.grown ? ' grown' : ''}${closing ? ' closing' : ''}`}
       style={{ ['--w-collapse' as string]: `${CARD_COLLAPSE_MS}ms` }}
       aria-label="Watch list"
       data-rest={resting ? 'true' : 'false'}

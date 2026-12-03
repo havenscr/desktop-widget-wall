@@ -3,6 +3,8 @@ import { isQuiet } from '../music/model';
 import { playerName, sourceKey } from '../music/players';
 import { useNowPlayingStore } from '../music/store';
 import { loadLastOwn, saveLastOwn, saveLastOwnAt, type LastOwn } from './lastOwn';
+import { noteHistory, dropHistory, recordStart } from './watch/history';
+import { useWatchSearch } from './watch/searchStore';
 import { useWatchStore } from './watch/store';
 import { readLastPlayed, writeLastPlayed, type LastPlayed } from './model';
 
@@ -48,10 +50,16 @@ const sameItem = (a: { kind: string; id: string } | null | undefined, b: { kind:
 useWatchStore.subscribe((s, prev) => {
   const p = s.playing;
   if (!p || p.kind === 'own') return;
-  const fresh = !sameItem(prev.playing, p);
+  const fresh = !sameItem(prev.playing, p) || s.restart !== prev.restart;
   if (fresh) {
     // A new item begins: its write clock starts now, so the first position is written a full interval in.
     lastAtWrite = Date.now();
+    lastHistWrite = Date.now();
+    if (p.kind !== 'twitch') {
+      // A picture address only when a search result for this video is already on hand; nothing is fetched for the history.
+      const thumb = p.kind === 'video' ? useWatchSearch.getState().found?.items.find((v) => v.id === p.id)?.thumb ?? null : null;
+      recordStart({ ref: { kind: p.kind, id: p.id }, label: p.label, thumb, channel: s.report.channel, startAt: p.kind === 'video' ? s.startAt : null });
+    }
   }
   if (!fresh && prev.playing && prev.playing.label === p.label && prev.source === s.source) return;
   const cur = useLastPlayed.getState().own;
@@ -73,6 +81,7 @@ const END_GUARD_S = 10;
 /** A position this close under the asked start counts as having reached it. */
 const START_SLACK_S = 2;
 let lastAtWrite = 0;
+let lastHistWrite = 0;
 
 /** Write the position of the Watch video in `s` onto the remembered item; 0 when it ended, is about to, or is live. */
 function flushAt(s: ReturnType<typeof useWatchStore.getState>): void {
@@ -90,6 +99,24 @@ function flushAt(s: ReturnType<typeof useWatchStore.getState>): void {
   if (next) useLastPlayed.setState({ own: next });
 }
 
+/** The play history follows the same position: the video's seconds (watched within 10 s of the end), its channel and its place in a playlist. `force` skips the 15 s throttle. */
+function flushHistory(s: ReturnType<typeof useWatchStore.getState>, force: boolean): void {
+  const p = s.playing;
+  if (!p || p.kind === 'own' || p.kind === 'twitch') return;
+  const r = s.report;
+  const base = { channel: r.channel, title: r.title, count: r.count, index: r.index };
+  const ref = { kind: p.kind, id: p.id };
+  if (!force && Date.now() - lastHistWrite < AT_EVERY_MS) return;
+  // Not before the picture plays (or the time reaches the asked start): an early 0 must not overwrite the resume point.
+  const reached = r.started || (s.startAt !== null && r.time !== null && r.time >= s.startAt - START_SLACK_S);
+  if (p.kind !== 'video' || (!reached && !r.ended) || (r.time === null && !r.ended)) {
+    noteHistory(ref, base);
+    return;
+  }
+  noteHistory(ref, { ...base, time: r.time, duration: r.duration, ended: r.ended });
+  lastHistWrite = Date.now();
+}
+
 /** The remembered item played (or was started again): it is offered again. */
 function clearBad(): void {
   const st = useLastPlayed.getState();
@@ -104,12 +131,16 @@ function clearBad(): void {
 useWatchStore.subscribe((s, prev) => {
   if (prev.playing && !s.playing) {
     flushAt(prev);
+    flushHistory(prev, true);
     return;
   }
   if (!s.playing) return;
+  // Another item took the frame: the one before keeps where it got to.
+  if (prev.playing && !sameItem(prev.playing, s.playing)) flushHistory(prev, true);
   const r = s.report;
   const err = r.error !== null && r.error !== prev.report.error;
   if (err) {
+    dropHistory({ kind: s.playing.kind === 'own' ? 'video' : s.playing.kind, id: s.playing.id });
     const own = useLastPlayed.getState().own;
     if (own && own.kind === s.playing.kind && own.id === s.playing.id) {
       const { at: _at, ...rest } = own;
@@ -120,15 +151,22 @@ useWatchStore.subscribe((s, prev) => {
     }
     return;
   }
+  if (sameItem(prev.playing, s.playing) && (r.channel !== prev.report.channel || r.title !== prev.report.title || r.count !== prev.report.count || r.index !== prev.report.index)) flushHistory(s, true);
   // The item was started again after an error, or its picture played: not refused any more.
   if ((prev.report.error !== null && r.error === null && sameItem(prev.playing, s.playing)) || (r.started && !prev.report.started)) clearBad();
-  if (s.paused && !prev.paused) flushAt(s);
-  else if (r.ended && !prev.report.ended) flushAt(s);
-  else if (!s.paused && r.time !== prev.report.time && Date.now() - lastAtWrite >= AT_EVERY_MS) flushAt(s);
+  if (s.paused && !prev.paused) (flushAt(s), flushHistory(s, true));
+  else if (r.ended && !prev.report.ended) (flushAt(s), flushHistory(s, true));
+  else if (!s.paused && r.time !== prev.report.time) {
+    if (Date.now() - lastAtWrite >= AT_EVERY_MS) flushAt(s);
+    flushHistory(s, false);
+  }
 });
 
 if (typeof window !== 'undefined') {
-  const save = () => flushAt(useWatchStore.getState());
+  const save = () => {
+    flushAt(useWatchStore.getState());
+    flushHistory(useWatchStore.getState(), true);
+  };
   window.addEventListener('pagehide', save);
   window.addEventListener('beforeunload', save);
 }
@@ -137,4 +175,5 @@ if (typeof window !== 'undefined') {
 export function resetLastPlayed(last: LastPlayed | null = null, own: LastOwn | null = null): void {
   useLastPlayed.setState({ last, art: null, own, bad: null });
   lastAtWrite = 0;
+  lastHistWrite = 0;
 }

@@ -593,3 +593,17 @@ describe('the message gate after the stage was out of sight', () => {
     for (const call of post.mock.calls) expect(call[1]).toBe(YOUTUBE_EMBED_ORIGIN);
   });
 });
+
+describe('starting the item in the frame again', () => {
+  it('a plain play of the same item keeps the frame; a restart rebuilds it from the asked position', async () => {
+    await playing();
+    const first = frame()!;
+    await act(async () => useWatchStore.getState().play({ kind: 'video', id: V }, null));
+    await flush();
+    expect(frame()).toBe(first);
+    await act(async () => useWatchStore.getState().play({ kind: 'video', id: V }, 90, true));
+    await flush();
+    expect(frame()).not.toBe(first);
+    expect(frame()!.getAttribute('src')).toContain('start=90');
+  });
+});

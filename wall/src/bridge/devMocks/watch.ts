@@ -22,6 +22,7 @@ import { ctlTiming } from '../../unwind/watch/rest';
 import { usePlaceStore } from '../../state/places';
 import { mocks } from '../tauri';
 import { knob } from './long';
+import { registerWatchHistoryMocks } from './watchHistory';
 
 /**
  * Dev only: the Watch tab for stills. Headless Chromium shows an empty frame, so with
@@ -41,6 +42,7 @@ import { knob } from './long';
  *                             title and a long channel; nothing; or a report for another video id,
  *                             which must be ignored (default: nothing)
  *   ?wtags=long               every saved item carries two long tags (24 characters each), for the pills' fit beside a count or the playing badge
+ *   ?whist=34|0|long        the play history behind the empty search box: 34 invented entries, none, or long titles (`whistopen=1` opens the panel)
  *   ?wlook=feather|sky|sun|drivein|holo   one look for everything
  *   ?wlastown=known|unknown|session|alert   after a restart: the last thing played was the wall's own player (its process name
  *                             is the stored source); `known` also remembers the first saved item, `unknown` does not.
@@ -394,6 +396,7 @@ function pasteLink(link: string): void {
 export function registerWatchMocks(): void {
   mocks.set('wall2_watch_open', () => undefined);
   if (knob('watch') !== 'mock') return;
+  registerWatchHistoryMocks();
   framePoster.render = knob('wposter') === 'bright' ? brightPoster : poster;
   const list = knob('wlist') ?? 'three';
   const ownState = knob('wown');

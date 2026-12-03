@@ -61,6 +61,7 @@ function VideoStage({ item, look, shown }: { item: WatchRef & { label: string };
   const paused = useWatchStore((s) => s.paused);
   const started = useWatchStore((s) => s.report.started);
   const ended = useWatchStore((s) => s.report.ended);
+  const restart = useWatchStore((s) => s.restart);
   const clickHint = useWatchStore((s) => s.clickHint);
   const [front, setFront] = useState<HTMLDivElement | null>(null);
   const tune = useWatchStore((s) => s.tune);
@@ -93,7 +94,7 @@ function VideoStage({ item, look, shown }: { item: WatchRef & { label: string };
         {dress === 'drivein' ? <div className="w-spill" aria-hidden="true" /> : null}
         {/* The picture: this element and the frame in it are never replaced while the video lives. */}
         <div className="w-screen">
-          <PlayerFrame key={refKey(item)} item={item} title={item.label} shown={shown} />
+          <PlayerFrame key={`${refKey(item)}#${restart}`} item={item} title={item.label} shown={shown} />
         </div>
         {/* ---- look markup: after the picture ---- */}
         {/* The horizon mounts its front canvas here (the ranges, the land and the grid), over the
