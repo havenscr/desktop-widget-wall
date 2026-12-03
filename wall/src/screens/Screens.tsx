@@ -6,6 +6,7 @@ import { Zen } from '../zen/Zen';
 import { Frame } from './Frame';
 import { Home } from './Home';
 import { ShelfPlace } from './ShelfPlace';
+import { TasksPlace } from './TasksPlace';
 import { Unwind } from './Unwind';
 import { Work } from './Work';
 
@@ -23,6 +24,8 @@ function Place({ id }: { id: PlaceId }) {
       return <OnAir />;
     case 'shelf':
       return <ShelfPlace />;
+    case 'tasks':
+      return <TasksPlace />;
     case 'zen':
       return <Zen nowMs={reviewNow} />;
   }

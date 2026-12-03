@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type PlaceId = 'work' | 'home' | 'unwind' | 'meet' | 'onair' | 'shelf' | 'zen';
+export type PlaceId = 'work' | 'home' | 'unwind' | 'meet' | 'onair' | 'shelf' | 'tasks' | 'zen';
 /** The places with a camera of their own (Zen borrows Unwind's). */
 export type CameraPlace = Exclude<PlaceId, 'zen'>;
 

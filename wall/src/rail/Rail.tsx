@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import {
   IconBriefcase,
+  IconChecklist,
   IconHeadphones,
   IconHome,
   IconMoon,
@@ -114,6 +115,17 @@ export function Rail() {
       >
         <IconStack2 size={30} stroke={1.8} aria-hidden="true" />
         Shelf
+      </button>
+      <button
+        type="button"
+        className="rb"
+        aria-label="Tasks"
+        aria-current={active === 'tasks' ? 'page' : undefined}
+        onClick={() => setActive('tasks')}
+        {...tip('Every open task in four quadrant lanes')}
+      >
+        <IconChecklist size={30} stroke={1.8} aria-hidden="true" />
+        Tasks
       </button>
       <div className="rail-spacer" />
       <button

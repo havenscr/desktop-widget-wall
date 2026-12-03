@@ -46,6 +46,7 @@ interface MockTag {
  * and a few plain ones. Keys are the lower-cased names a task carries.
  */
 const TAG_META: Record<string, MockTag> = {
+  home: { label: 'Home', icon: 'home', color: 'teal' },
   errands: { label: 'Errands', icon: 'shopping-cart', color: 'orange' },
   errand: { label: 'Errand', icon: 'shopping-cart', color: 'orange' },
   garden: { label: 'Garden', icon: 'plant-2', color: 'green' },
@@ -80,6 +81,63 @@ function toItem(t: MockTask, filtered: string | null = null) {
     est: t.estimate,
     tags: shownTags(t, filtered),
   };
+}
+
+interface BoardTask extends MockTask {
+  quadrant: 'q1' | 'q2' | 'q3' | 'q4' | null;
+}
+
+/** About 27 open tasks across the four quadrants for the Tasks tab: overdue, due today, later, none; tags from none to five. */
+function boardTasks(): BoardTask[] {
+  const t = (id: string, title: string, quadrant: BoardTask['quadrant'], due: number, estimate: Est, tags: string[], bucket = 0, timed = false): BoardTask => ({
+    id,
+    title,
+    quadrant,
+    due,
+    allDay: !timed,
+    hour: timed ? 15 : 0,
+    estimate,
+    tags,
+    bucket,
+  });
+  const base: BoardTask[] = [
+    t('b1', 'Send the signed engagement letter', 'q1', -2, '15', ['finance'], 1),
+    t('b2', 'Prepare the quarterly numbers for the board pack and the lenders', 'q1', 0, '60plus', ['an unusually long tag name here', 'finance'], 1),
+    t('b3', 'Confirm the venue for the spring workshop', 'q1', 0, '15', ['hr'], 0, true),
+    t('b4', 'Reply to the audit questions', 'q1', 3, null, [], 1),
+    t('b5', 'Fix the garage door', 'q2', -1, '60plus', ['home', 'repairs', 'phone call', 'errands'], 2),
+    t('b6', 'Call the accountant', 'q2', 0, '15', ['phone call', 'finance'], 1, true),
+    t('b7', 'Book the travel for the offsite', 'q2', 0, '60plus', ['errands', 'repairs', 'garden', 'work', 'ideas'], 0),
+    t('b8', 'Approve the new vendor terms', 'q2', 2, '15', [], 1),
+    t('b9', 'Order printer paper', 'q2', 5, '15', ['home', 'errands'], 2),
+    t('b10', 'Review the dashboard draft before the client call', 'q3', 0, '30', ['work', 'phone call', 'q4 planning'], 0),
+    t('b11', 'Write the workshop outline for the spring conference', 'q3', 1, '60plus', ['work'], 0),
+    t('b12', 'Update the onboarding checklist', 'q3', 0, '60plus', ['ideas', 'misc'], 0),
+    t('b13', 'Draft the renewal note', 'q3', -3, '30', ['q4 planning'], 0),
+    t('b14', 'File the quarterly return', 'q3', 12, '30', ['finance'], 1),
+    t('b15', 'Renew the domain names', 'q3', 14, '15', ['work'], 1),
+    t('b16', 'Plan the team retrospective', 'q3', 6, '45', ['hr', 'work'], 0),
+    t('b17', 'Read the new analytics release notes', 'q3', 9, '30', ['ideas'], 0),
+    t('b18', 'Sketch next quarter goals', 'q3', 20, '60plus', ['q4 planning', 'work'], 0),
+    t('b19', 'Check the backup report', 'q4', 0, '15', ['misc'], 0),
+    t('b20', 'Tidy the shared folders', 'q4', 0, '30', ['work'], 0),
+    t('b21', 'Water the plants', 'q4', 2, '15', ['home', 'garden'], 2),
+    t('b22', 'Sort the recycling', 'q4', 6, '15', ['home'], 2),
+    t('b23', 'Clear the shared drive', 'q4', 20, null, [], 0),
+    t('b24', 'Book a dentist visit', 'q4', 9, null, ['home', 'phone call', 'errands'], 2),
+    t('b25', 'Photograph the garden beds', 'q4', -5, '15', ['garden'], 2),
+    t('b26', 'Unrated: look at the lighting idea', null, 0, null, ['ideas'], 0),
+    t('b27', 'Unrated: ask about the second monitor', null, 4, '15', [], 0),
+  ];
+  const mode = knob('board');
+  if (mode === 'long') {
+    return base.map((x, i) => (i % 2 === 0 ? { ...x, title: `${x.title}, then check it with everyone involved and write down what was decided in the shared notes` } : x));
+  }
+  if (mode === 'empty') return base.filter((x) => x.quadrant === 'q1' || x.quadrant === 'q4').slice(0, 5);
+  if (mode === 'many') {
+    return [...base, ...Array.from({ length: 14 }, (_, i) => t(`bm${i + 1}`, `Extra important task number ${i + 1}`, 'q3', i % 3 === 0 ? 0 : i, i % 2 === 0 ? '15' : null, i % 4 === 0 ? ['work'] : []))];
+  }
+  return base;
 }
 
 const estMinutes = (e: Est) => (e === '60plus' ? 60 : e ? Number(e) : 0);
@@ -143,11 +201,14 @@ export function registerTaskMocks(): void {
   if (chores === 'timed') {
     tasks = [{ id: 'tt1', title: 'Pick up the dry cleaning', due: 0, allDay: false, hour: 16, minute: 30, estimate: '15', tags: ['home', 'errands'], bucket: 2 }, ...tasks];
   }
+  let board = boardTasks();
+  mocks.set('wall2_tasks_board', () => board.map((b) => ({ ...toItem(b), quadrant: b.quadrant, tags: b.tags.map((x) => TAG_META[x.toLowerCase()] ?? { label: x, icon: null, color: null }) })));
   mocks.set('wall2_tasks_lists', () => BUCKETS.map((b) => b.name));
   mocks.set('wall2_tasks_next', () => tasks.slice(0, 3).map((t) => toItem(t)));
   mocks.set('wall2_open_task', () => undefined);
   mocks.set('wall2_task_done', (args) => {
     tasks = tasks.filter((t) => t.id !== args?.id);
+    board = board.filter((t) => t.id !== args?.id);
   });
   mocks.set('wall2_tasks_summary', (args) => {
     const tag = typeof args?.tag === 'string' ? args.tag.trim().toLowerCase() : null;

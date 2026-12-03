@@ -1,8 +1,8 @@
-// The left rail in the Tauri build: the rail holds every place, Shelf, Zen and Tools. It must fit the shell slot (y 20 to 700) with no scroll, Tools' bottom at or
+// The left rail in the Tauri build: the rail holds every place, Shelf, Tasks, Zen and Tools. It must fit the shell slot (y 20 to 700) with no scroll, Tools' bottom at or
 // above y 700, and every label whole and no smaller than its designed 12.5 px (the rail labels were never 16 px), on each place.
 const at = encodeURIComponent('2026-11-11T10:24:00-08:00');
 const Q = (knobs = '') => `?hz=work&at=${at}&clock=review&weather=ok&agents=3&tauri=1${knobs ? '&' + knobs : ''}`;
-const PLACES = [['Work', 'Work'], ['Home', 'Home'], ['Unwind', 'Unwind'], ['Meet', 'Meet'], ['On Air', 'On air'], ['Shelf', 'Shelf'], ['Zen', 'Zen']];
+const PLACES = [['Work', 'Work'], ['Home', 'Home'], ['Unwind', 'Unwind'], ['Meet', 'Meet'], ['On Air', 'On air'], ['Shelf', 'Shelf'], ['Tasks', 'Tasks'], ['Zen', 'Zen']];
 const SLOT_TOP = 20;
 const SLOT_BOTTOM = 700;
 

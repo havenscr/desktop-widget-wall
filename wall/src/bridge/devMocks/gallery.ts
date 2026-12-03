@@ -11,7 +11,7 @@ import { MOCK_DETAILS } from './meet';
  * screen in a sparse, heavy or broken state through the real code paths. Each knob wraps
  * or replaces one mock; with no knob in the URL nothing here changes anything.
  *
- *   ?screen=meet|zen|shelf|dream   open that place (Meet, Zen, Zen straight into Dream)
+ *   ?screen=meet|zen|shelf|tasks|dream   open that place (Meet, Zen, Zen straight into Dream)
  *   ?tasks=none|few|heavy|off|down
  *   ?meet=none|one|heavy|off|bothok|failing|signedout|partial   (`down` and `mixed` are in meet.ts: both accounts
  *                              failing, one failing; `failing` here makes the read itself error)
@@ -413,6 +413,6 @@ export function registerGalleryMocks(): void {
   }
   const screen = knob('screen');
   // After main.tsx and the horizon canvas have opened the place `?hz=` names (the canvas does so on mount).
-  if (screen === 'meet' || screen === 'zen' || screen === 'shelf') setTimeout(() => usePlaceStore.getState().setActive(screen), 300);
+  if (screen === 'meet' || screen === 'zen' || screen === 'shelf' || screen === 'tasks') setTimeout(() => usePlaceStore.getState().setActive(screen), 300);
   if (screen === 'dream') setTimeout(() => usePlaceStore.getState().openDream(), 300);
 }

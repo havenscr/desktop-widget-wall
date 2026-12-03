@@ -1,0 +1,320 @@
+/* Tasks place (screens/TasksPlace.tsx, tasks/board/): four quadrant lanes on the Work zones. The left wing
+   keeps the clock and the day line; the board takes the two columns beside it (1916 px, the top band's
+   490 px tall). Text is 16 px or more, 16 px between lanes, sibling lanes the same height. */
+.tasks-place > .wing {
+  grid-column: 1;
+}
+.tb {
+  grid-column: 2 / 4;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding-top: 4px;
+}
+.tb-ctl {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 44px;
+}
+.tb-chips {
+  display: flex;
+  gap: 8px;
+}
+.tb-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--dim);
+  font: 600 18px/1 var(--disp);
+  white-space: nowrap;
+}
+.tb-chip[aria-pressed='true'] {
+  color: #06041a;
+  background: var(--cyan);
+  border-color: var(--cyan);
+}
+.tb-find.on {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  width: 340px;
+  padding: 0 8px 0 16px;
+  border-radius: 22px;
+  border: 1px solid var(--cyan);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--dim);
+}
+.tb-find input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--tx);
+  font: 400 18px/1.2 var(--body);
+}
+.tb-find-x {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--dim);
+}
+.tb-sum {
+  margin-left: auto;
+  font: 500 18px/1 var(--disp);
+  color: var(--dim);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tb-lanes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.tb-lane {
+  --lane: var(--faint);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px 14px 6px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--lane);
+  border-radius: 20px;
+}
+.tb-lane[data-lane='q1'] {
+  --lane: var(--mag);
+}
+.tb-lane[data-lane='q2'] {
+  --lane: var(--amber);
+}
+.tb-lane[data-lane='q3'] {
+  --lane: var(--cyan);
+}
+.tb-hd {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  height: 36px;
+  padding-bottom: 4px;
+}
+.tb-name {
+  font: 700 20px/1.2 var(--disp);
+  color: var(--tx);
+  white-space: nowrap;
+}
+.tb-tot {
+  font: 500 18px/1.2 var(--disp);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.tb-tot b {
+  color: var(--lane);
+  font-weight: 700;
+}
+.tb-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tb-list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.tb-list::-webkit-scrollbar {
+  width: 6px;
+}
+.tb-list::-webkit-scrollbar-thumb {
+  background: var(--faint);
+  border-radius: 3px;
+}
+.tb-empty {
+  margin: 0;
+  padding: 10px 0;
+  font: 400 18px/1.3 var(--body);
+  color: var(--faint);
+}
+.tb-row {
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--line);
+  transition: opacity 600ms ease;
+}
+.tb-row.done .tb-title {
+  text-decoration: line-through;
+  color: var(--faint);
+}
+.tb-row.open {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  border-bottom-color: transparent;
+}
+.tb-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  align-items: flex-start;
+}
+.tb-check {
+  flex: none;
+  align-self: flex-start;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+}
+.tb-check .ck {
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--faint);
+  display: grid;
+  place-items: center;
+}
+.tb-check.on .ck {
+  background: var(--mint);
+  border-color: var(--mint);
+  color: #06041a;
+}
+.tb-check:focus-visible,
+.tb-main:focus-visible,
+.tb-open:focus-visible,
+.tb-chip:focus-visible,
+.tb-more-row:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+  border-radius: 14px;
+}
+.tb-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 0;
+  text-align: left;
+  font: 400 17px/26px var(--body);
+  color: var(--tx);
+}
+.tb-main:hover .tb-title {
+  color: var(--cyan);
+}
+.tb-title {
+  flex: 1;
+  min-width: 0;
+  font: 400 17px/26px var(--body);
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.tb-due {
+  flex: none;
+  margin-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 16px/1 var(--disp);
+  color: var(--dim);
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+.tb-due.late {
+  color: var(--amber);
+  background: rgba(255, 194, 77, 0.14);
+}
+.tb-est {
+  flex: none;
+  margin-top: 1px;
+  font-size: 16px;
+  padding: 6px 8px;
+}
+.tb-err {
+  flex: none;
+  color: var(--amber);
+  font: 400 16px/1 var(--body);
+  white-space: nowrap;
+}
+.tb-more {
+  padding: 0 12px 12px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tb-facts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tb-fact {
+  font: 500 16px/1.2 var(--disp);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.tb-fact.late {
+  color: var(--amber);
+}
+.tb-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tb-tag {
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 13px;
+  font: 600 16px/1 var(--disp);
+  white-space: nowrap;
+}
+.tb-open {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  border: 1px solid var(--cyan);
+  color: var(--cyan);
+  font: 600 16px/1 var(--disp);
+  white-space: nowrap;
+}
+.tb-more-row {
+  flex: none;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  font: 600 18px/1 var(--disp);
+  color: var(--cyan);
+  white-space: nowrap;
+}

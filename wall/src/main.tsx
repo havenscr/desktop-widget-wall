@@ -4,6 +4,7 @@ import './styles/frame.css';
 import './styles/work.css';
 import './styles/home.css';
 import './styles/shelf.css';
+import './styles/tasks.css';
 import './styles/meet.css';
 import './styles/ribbon.css';
 import './styles/agents.css';
