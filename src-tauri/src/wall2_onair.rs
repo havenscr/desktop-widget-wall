@@ -595,12 +595,12 @@ pub async fn wall2_onair_save_notes(window: tauri::WebviewWindow, app: tauri::Ap
     tauri::async_runtime::spawn_blocking(move || save_notes_in(&config_dir(&app)?, &lines).map(|n| n as u32)).await.map_err(|_| "failed".to_string())?
 }
 
-/// The one kind of address a note's link may open: http, https or mailto, with no space or control character, at most 2000 characters.
+/// The one kind of address a note's link may open: http, https or mailto, with something after it, no space or control character, at most 2000 characters.
 pub(crate) fn note_link_ok(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
     url.chars().count() <= 2000
         && !url.chars().any(|c| c.is_whitespace() || c.is_control())
-        && (lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:"))
+        && ["http://", "https://", "mailto:"].iter().any(|p| lower.starts_with(p) && lower.len() > p.len())
 }
 
 /// Opens a link from a note in the default app. Refuses (`refused`) anything but an http, https or mailto address.
@@ -1084,7 +1084,7 @@ garbage line\n\
         assert!(note_link_ok("https://example.com/a?b=1"));
         assert!(note_link_ok("HTTP://example.com"));
         assert!(note_link_ok("mailto:a@example.com"));
-        for bad in ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "ftp://x", "https://a b", "https://a\nb", "example.com", "", "microsoft.windows.camera:"] {
+        for bad in ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "ftp://x", "https://a b", "https://a\nb", "example.com", "", "microsoft.windows.camera:", "https://", "http://", "mailto:"] {
             assert!(!note_link_ok(bad), "{bad}");
         }
         assert!(!note_link_ok(&format!("https://{}", "a".repeat(2000))));

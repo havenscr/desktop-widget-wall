@@ -93,3 +93,57 @@ it('there are fifteen buttons and each shortcut maps to one', () => {
   expect(toolForKey({ code: 'KeyX', shiftKey: true, altKey: false })?.id).toBe('strike');
   expect(toolForKey({ code: 'KeyB', shiftKey: true, altKey: false })).toBeNull();
 });
+
+it('indent and outdent keep a done check and the number of a step', () => {
+  const at = (text: string, a: number, b: number) => ({ text, start: a, end: b });
+  expect(applyTool('indent', at('- [x] a\n- [ ] b', 0, 14)).text).toBe('  - [x] a\n  - [ ] b');
+  expect(applyTool('outdent', at('  - [x] a', 0, 0)).text).toBe('- [x] a');
+  expect(applyTool('indent', at('3. a\n4. b', 0, 9)).text).toBe('  3. a\n  4. b');
+  expect(applyTool('outdent', at('  7. a', 0, 0)).text).toBe('7. a');
+});
+
+it('the number button continues the numbered line above, and a done check survives a kind switch to check', () => {
+  const at = (text: string, a: number, b: number) => ({ text, start: a, end: b });
+  expect(applyTool('number', at('1. a\n2. b\nc\nd', 8, 12)).text).toBe('1. a\n2. b\n3. c\n4. d');
+  expect(applyTool('number', at('1. a\n  x', 6, 7)).text).toBe('1. a\n  1. x');
+  expect(applyTool('check', at('- [x] a', 0, 0)).text).toBe('a');
+});
+
+it('nested inline marks: italic around bold, bold around italic, both directions', () => {
+  const a = parseInline('*one **two** three*');
+  expect(a).toHaveLength(1);
+  expect(a[0]).toMatchObject({ t: 'i' });
+  expect(a[0].t === 'i' && a[0].c.map((x) => x.t)).toEqual(['text', 'b', 'text']);
+  expect(spanText(a)).toBe('one two three');
+  const b = parseInline('**one *two* three**');
+  expect(b).toHaveLength(1);
+  expect(b[0].t === 'b' && b[0].c.map((x) => x.t)).toEqual(['text', 'i', 'text']);
+  expect(spanText(b)).toBe('one two three');
+});
+
+it('stars inside code do not close or open a mark, and code inside bold stays code', () => {
+  const a = parseInline('**a `b**c` d**');
+  expect(a).toHaveLength(1);
+  expect(a[0].t === 'b' && a[0].c.map((x) => x.t)).toEqual(['text', 'code', 'text']);
+  expect(spanText(a)).toBe('a b**c d');
+  const b = parseInline('*x `*` y*');
+  expect(b).toHaveLength(1);
+  expect(b[0]).toMatchObject({ t: 'i' });
+  expect(spanText(b)).toBe('x * y');
+});
+
+it('a link url may hold balanced parentheses, and a link never keeps an address the open command would refuse', () => {
+  const l = parseInline('see [Foo](https://en.wikipedia.org/wiki/Foo_(bar)) now');
+  expect(l.map((x) => x.t)).toEqual(['text', 'a', 'text']);
+  expect(l[1]).toMatchObject({ t: 'a', href: 'https://en.wikipedia.org/wiki/Foo_(bar)' });
+  expect(spanText(l)).toBe('see Foo now');
+  for (const bad of ['https://', 'http://', 'mailto:', 'HTTPS://', 'https:/x', 'https:example.com']) expect(safeHref(bad), bad).toBeNull();
+  expect(safeHref('HTTPS://A.example')).toBe('HTTPS://A.example');
+  expect(safeHref(`https://a.example/${'x'.repeat(2000)}`)).toBeNull();
+});
+
+it('Clear removes underscore emphasis, code ticks, links and block markers', () => {
+  const at = (text: string) => ({ text, start: 0, end: text.length });
+  expect(applyTool('clear', at('_it_ and **b** and `c`')).text).toBe('it and b and c');
+  expect(applyTool('clear', at('- [x] ~~a~~ [l](https://x.example/a_(b))')).text).toBe('a l');
+});

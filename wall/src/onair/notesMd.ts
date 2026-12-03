@@ -23,17 +23,66 @@ export type Block =
   | { k: 'heading'; level: 2 | 3; spans: Span[] }
   | { k: 'rule' };
 
-const SAFE = new Set(['http:', 'https:', 'mailto:']);
+const SAFE_PREFIX = /^(?:https?:\/\/|mailto:)./i;
 
-/** The link as it may be opened (http, https or mailto), else null. */
+/** The link as it may be opened (http://, https:// or mailto: with something after it, the same test the app's open command makes), else null. */
 export function safeHref(raw: string): string | null {
   const u = raw.trim();
-  if (!u || /[\s\u0000-\u001f]/.test(u)) return null;
-  try {
-    return SAFE.has(new URL(u).protocol) ? u : null;
-  } catch {
-    return null;
+  if (!u || u.length > 2000 || /[\s\u0000-\u001f]/.test(u)) return null;
+  return SAFE_PREFIX.test(u) ? u : null;
+}
+
+/** The index just past the code span that opens at `i` (a backtick), or -1 when it never closes. */
+function codeEnd(s: string, i: number): number {
+  const j = s.indexOf('`', i + 1);
+  return j > i + 1 ? j + 1 : -1;
+}
+
+/** The index of the mark that closes a span opened before `from`, skipping code spans and whole bold pairs; -1 when none. */
+function findClose(s: string, from: number, mark: string): number {
+  let k = from;
+  while (k < s.length) {
+    const c = s[k];
+    if (c === '`') {
+      const e = codeEnd(s, k);
+      k = e > 0 ? e : k + 1;
+      continue;
+    }
+    if (mark === '**' || mark === '~~') {
+      if (s.startsWith(mark, k) && k > from) {
+        let j = k;
+        // A run of marks closes at its last pair: **a *b*** is bold around an italic.
+        while (mark === '**' && s[j + 2] === '*') j += 1;
+        return j;
+      }
+    } else if (c === '*' && s.startsWith('**', k)) {
+      // Italic around a bold pair: step over the pair.
+      const close = findClose(s, k + 2, '**');
+      k = close > 0 ? close + 2 : k + 2;
+      continue;
+    } else if (c === mark && s[k + 1] !== mark && s[k - 1] !== ' ' && k > from && (mark === '*' || !/\w/.test(s[k + 1] ?? ' '))) {
+      return k;
+    }
+    k += 1;
   }
+  return -1;
+}
+
+/** A link at `i` as [label](url), the url allowed balanced parentheses: its length and parts, or null. */
+function linkAt(s: string, i: number): { len: number; label: string; url: string } | null {
+  const close = s.indexOf(']', i + 1);
+  if (close < i + 2 || s[close + 1] !== '(') return null;
+  let depth = 0;
+  for (let k = close + 2; k < s.length; k++) {
+    const c = s[k];
+    if (/\s/.test(c)) return null;
+    if (c === '(') depth += 1;
+    else if (c === ')') {
+      if (depth === 0) return k === close + 2 ? null : { len: k + 1 - i, label: s.slice(i + 1, close), url: s.slice(close + 2, k) };
+      depth -= 1;
+    }
+  }
+  return null;
 }
 
 /** A line's inline markdown as spans. An unclosed marker stays as the text it was. */
@@ -48,26 +97,24 @@ export function parseInline(s: string): Span[] {
   while (i < s.length) {
     const ch = s[i];
     if (ch === '`') {
-      const j = s.indexOf('`', i + 1);
-      if (j > i + 1) {
+      const e = codeEnd(s, i);
+      if (e > 0) {
         flush();
-        out.push({ t: 'code', v: s.slice(i + 1, j) });
-        i = j + 1;
+        out.push({ t: 'code', v: s.slice(i + 1, e - 1) });
+        i = e;
         continue;
       }
     } else if (ch === '[') {
-      const m = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(s.slice(i));
+      const m = linkAt(s, i);
       if (m) {
         flush();
-        out.push({ t: 'a', c: parseInline(m[1]), href: safeHref(m[2]) });
-        i += m[0].length;
+        out.push({ t: 'a', c: parseInline(m.label), href: safeHref(m.url) });
+        i += m.len;
         continue;
       }
     } else if (s.startsWith('**', i) || s.startsWith('~~', i)) {
       const mark = s.slice(i, i + 2);
-      let j = s.indexOf(mark, i + 2);
-      // A run of marks closes at its last pair: **a *b*** is bold around an italic.
-      while (j > 0 && s[j + 2] === mark[0]) j += 1;
+      const j = findClose(s, i + 2, mark);
       if (j > i + 2) {
         flush();
         out.push({ t: mark === '**' ? 'b' : 's', c: parseInline(s.slice(i + 2, j)) });
@@ -75,8 +122,7 @@ export function parseInline(s: string): Span[] {
         continue;
       }
     } else if ((ch === '*' || ch === '_') && s[i + 1] !== ch && s[i + 1] !== ' ' && s[i + 1] !== undefined && (ch === '*' || i === 0 || /\W/.test(s[i - 1]))) {
-      let j = s.indexOf(ch, i + 1);
-      while (j > 0 && (s[j - 1] === ' ' || s[j + 1] === ch)) j = s.indexOf(ch, j + 1);
+      const j = findClose(s, i + 1, ch);
       if (j > i + 1) {
         flush();
         out.push({ t: 'i', c: parseInline(s.slice(i + 1, j)) });
@@ -242,6 +288,9 @@ interface Line {
   indent: string;
   kind: Kind;
   content: string;
+  /** A check's state and a numbered step's number, kept when the line is only moved. */
+  done?: boolean;
+  n?: number;
 }
 
 /** A line split into its indent, its block marker and its content. */
@@ -254,14 +303,14 @@ export function splitLine(line: string): Line {
   if ((x = /^#{1,2} ?(.*)$/.exec(r))) return { indent, kind: 'h2', content: x[1] };
   if ((x = /^#{4,6} ?(.*)$/.exec(r))) return { indent, kind: 'h3', content: x[1] };
   if ((x = /^> ?(.*)$/.exec(r))) return { indent, kind: 'quote', content: x[1] };
-  if ((x = /^- \[[ xX]\] ?(.*)$/.exec(r))) return { indent, kind: 'check', content: x[1] };
+  if ((x = /^- \[([ xX])\] ?(.*)$/.exec(r))) return { indent, kind: 'check', content: x[2], done: x[1] !== ' ' };
   if ((x = /^- (.*)$/.exec(r))) return { indent, kind: 'bullet', content: x[1] };
-  if ((x = /^\d+[.)] (.*)$/.exec(r))) return { indent, kind: 'number', content: x[1] };
+  if ((x = /^(\d+)[.)] (.*)$/.exec(r))) return { indent, kind: 'number', content: x[2], n: Number(x[1]) };
   return { indent, kind: 'plain', content: r };
 }
 
 function build(l: Line, n: number): string {
-  const p = { h2: '## ', h3: '### ', quote: '> ', check: '- [ ] ', bullet: '- ', number: `${n}. `, plain: '' }[l.kind];
+  const p = { h2: '## ', h3: '### ', quote: '> ', check: l.done ? '- [x] ' : '- [ ] ', bullet: '- ', number: `${n}. `, plain: '' }[l.kind];
   return l.indent + p + l.content;
 }
 
@@ -272,7 +321,7 @@ function overLines(e: Edit, fn: (lines: Line[]) => Line[]): Edit {
   let to = text.indexOf('\n', e.end);
   if (to < 0) to = text.length;
   const old = text.slice(from, to).split('\n');
-  const made = fn(old.map(splitLine)).map((l, i) => (l === null ? old[i] : build(l, 0)));
+  const made = fn(old.map(splitLine)).map((l, i) => (l === null ? old[i] : build(l, l.n ?? 1)));
   return { text: text.slice(0, from) + made.join('\n') + text.slice(to), start: from, end: from + made.join('\n').length };
 }
 
@@ -282,9 +331,12 @@ function setKind(e: Edit, kind: Kind): Edit {
   let to = text.indexOf('\n', e.end);
   if (to < 0) to = text.length;
   const old = text.slice(from, to).split('\n').map(splitLine);
+  // Numbering continues from the numbered line just above the selection, at the same indent.
+  const above = from > 0 ? splitLine(text.slice(text.lastIndexOf('\n', from - 2) + 1, from - 1)) : null;
+  const first = old.find((l) => l.content.trim() !== '' || old.length === 1);
+  let n = above && above.kind === 'number' && first && above.indent === first.indent ? (above.n ?? 0) : 0;
   const live = old.filter((l) => l.content.trim() !== '' || old.length === 1);
   const off = live.length > 0 && live.every((l) => l.kind === kind);
-  let n = 0;
   const made = old.map((l) => {
     if (l.content.trim() === '' && old.length > 1) return build(l, 0);
     const target: Kind = off ? 'plain' : kind;
@@ -303,13 +355,8 @@ function shift(e: Edit, by: 1 | -1): Edit {
 
 /** Strips every inline mark and block marker from the selected lines. */
 function clear(e: Edit): Edit {
-  const strip = (s: string) =>
-    s
-      .replace(/\[([^\]]+)\]\([^)\s]*\)/g, '$1')
-      .replace(/(\*\*|~~)(.+?)\1/g, '$2')
-      .replace(/(^|[^*])\*([^*\s][^*]*)\*(?!\*)/g, '$1$2')
-      .replace(/`([^`]+)`/g, '$1');
-  return overLines(e, (lines) => lines.map((l) => ({ indent: '', kind: 'plain' as const, content: strip(l.content) })));
+  // The parser knows every mark it accepts (**, ~~, *, _, code, links), so what it keeps as text is what stays.
+  return overLines(e, (lines) => lines.map((l) => ({ indent: '', kind: 'plain' as const, content: spanText(parseInline(l.content)) })));
 }
 
 function rule(e: Edit): Edit {
