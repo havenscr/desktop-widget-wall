@@ -3,7 +3,7 @@ import type { RowMark } from '../model';
 import { useRemeasure } from '../../ui/useRemeasure';
 import { BoardRow } from './BoardRow';
 import { pageLane } from './pageLane';
-import { minutesText, type Lane } from './model';
+import { minutesText, type Lane, type LaneId } from './model';
 
 /** Height of the "plus N more" row, which shares the lane's room with the list. */
 export const MORE_ROW_PX = 40;
@@ -26,6 +26,9 @@ export function BoardLane({
   onUndo,
   onNow,
   onNowOut,
+  moving,
+  moveErrors,
+  onMove,
 }: {
   lane: Lane;
   now: number;
@@ -40,6 +43,9 @@ export function BoardLane({
   onUndo: (id: string) => void;
   onNow: (id: string) => void;
   onNowOut: (id: string) => void;
+  moving: ReadonlySet<string>;
+  moveErrors: Record<string, string>;
+  onMove: (id: string, lane: LaneId) => void;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -49,6 +55,9 @@ export function BoardLane({
   // The list window is always whole rows: its height is cut to the bottom of the last row that fully fits
   // below the top row, and the rows past it are the "plus N more" count.
   const [winH, setWinH] = useState<number | null>(null);
+  // The window height the last measure asked for. A measure sets state that lands only on the next render, so the open-row check below compares
+  // against this, not the state it closes over: in the commit that cuts the window, that state still holds the old, uncut height.
+  const wantWinH = useRef<number | null>(null);
   const measure = useCallback(() => {
     const body = bodyRef.current;
     const list = listRef.current;
@@ -56,10 +65,40 @@ export function BoardLane({
     const rows = (Array.from(list.children) as HTMLElement[]).map((li) => ({ top: li.offsetTop, height: li.offsetHeight }));
     const page = pageLane(rows, list.scrollTop, list.scrollHeight, body.clientHeight, MORE_ROW_PX);
     setHiddenRows((n) => (n === page.hidden ? n : page.hidden));
+    wantWinH.current = page.winH;
     setWinH((h) => (h === page.winH ? h : page.winH));
     nextTopRef.current = page.nextTop;
   }, []);
-  useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds, nowIds, nowFull]);
+  useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds, nowIds, nowFull, moving, moveErrors]);
+  // The open row is shown whole in the lane's window, whenever it opens, changes lane or changes place (a move lands it low in the list; the re-read
+  // can sort it elsewhere). The window is cut by the measure above, so this runs again once that has settled, until the row is in view; a lane the
+  // reader has paged on from an unchanged open row is left alone.
+  const openIdx = openId === null ? -1 : lane.tasks.findIndex((t) => t.id === openId);
+  const openKey = openIdx < 0 ? '' : `${openId}:${openIdx}:${lane.tasks.length}`;
+  const wantOpen = useRef('');
+  useLayoutEffect(() => {
+    wantOpen.current = openKey;
+  }, [openKey]);
+  useLayoutEffect(() => {
+    if (wantOpen.current === '') return;
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>(':scope > [data-open]');
+    if (!list || !row) return;
+    const top = row.offsetTop;
+    const bottom = top + row.offsetHeight;
+    const st = list.scrollTop;
+    // A row taller than the window is in place when the window starts inside it; any other row must be wholly in the window.
+    const inView = row.offsetHeight > list.clientHeight + 1 ? st >= top - 1 && st < bottom : top >= st - 1 && bottom <= st + list.clientHeight + 1;
+    const cut = wantWinH.current;
+    if (inView && cut !== null && Math.abs(list.clientHeight - cut) <= 1) {
+      wantOpen.current = '';
+      return;
+    }
+    if (!inView) {
+      list.scrollTop = top;
+      measure();
+    }
+  }, [openKey, winH, hiddenRows, measure]);
   // With no list left there is nothing to measure, and the last count must not outlive it.
   useLayoutEffect(() => {
     if (lane.tasks.length === 0) setHiddenRows(0);
@@ -102,6 +141,9 @@ export function BoardLane({
                 onUndo={() => onUndo(task.id)}
                 onNow={() => onNow(task.id)}
                 onNowOut={() => onNowOut(task.id)}
+                moving={moving.has(task.id)}
+                moveError={moveErrors[task.id]}
+                onMove={(to) => onMove(task.id, to)}
               />
             ))}
           </ul>

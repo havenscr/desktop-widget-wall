@@ -132,3 +132,149 @@ it('a retry that fails stays in error and keeps the list; a retry that works rec
   });
   expect(result.current.status).toBe('ready');
 });
+
+// Moves: the lane a move was sent to stands in for the stored one until a read begun after the write settles it.
+const at = (lane: string, id = 'a') => ({ ...row(id), quadrant: lane });
+const laneOf = (r: { current: ReturnType<typeof useTasksBoard> }, id = 'a') => r.current.tasks.find((t) => t.id === id)?.quadrant;
+let stored = 'q1';
+const gate = () => {
+  let open: () => void = () => {};
+  const p = new Promise<void>((r) => (open = r));
+  return { p, open };
+};
+
+it('a periodic read that still shows the old lane, mid-write and returning right after success, keeps the row in the new lane', async () => {
+  stored = 'q1';
+  const g = gate();
+  const slowRead = gate();
+  let slow = 0;
+  mocks.set('wall2_tasks_board', async () => {
+    const lane = stored;
+    if (slow === 1) {
+      slow = 2;
+      await slowRead.p;
+    } else if (slow === 2) await new Promise<void>(() => {}); // the read the success queued stays out, so only the slow one is judged
+    return [at(lane)];
+  });
+  mocks.set('wall2_task_move', async () => {
+    await g.p;
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.move('a', 'q2'));
+  expect(laneOf(result)).toBe('q2');
+  // A periodic read lands while the write runs and still shows the old lane.
+  await flush(2 * 60_000);
+  expect(laneOf(result)).toBe('q2');
+  // Another periodic read is begun mid-write and returns only after the write settled.
+  slow = 1;
+  await flush(2 * 60_000);
+  g.open();
+  await flush();
+  slowRead.open();
+  await flush();
+  expect(laneOf(result)).toBe('q2');
+});
+
+it('a read begun before a second move of the same task does not drop the second move lane', async () => {
+  stored = 'q1';
+  const readGate = gate();
+  let slow = false;
+  const g2 = gate();
+  let moves = 0;
+  mocks.set('wall2_tasks_board', async () => {
+    const lane = stored;
+    if (slow) await readGate.p;
+    return [at(lane)];
+  });
+  mocks.set('wall2_task_move', async () => {
+    moves += 1;
+    if (moves === 2) await g2.p;
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  slow = true;
+  act(() => result.current.move('a', 'q2')); // move A succeeds and starts read R, which hangs
+  await flush();
+  expect(laneOf(result)).toBe('q2');
+  act(() => result.current.move('a', 'q3')); // move B starts while R is out
+  expect(laneOf(result)).toBe('q3');
+  readGate.open(); // R returns, showing the stored lane
+  await flush();
+  expect(laneOf(result)).toBe('q3');
+  expect(result.current.moving.has('a')).toBe(true);
+  g2.open();
+  await flush();
+});
+
+it('a move that fails after an unread good move goes back to that move lane, not the stale stored one', async () => {
+  stored = 'q1';
+  mocks.set('wall2_tasks_board', async () => [at(stored)]);
+  let moves = 0;
+  const hold = gate();
+  mocks.set('wall2_task_move', async () => {
+    moves += 1;
+    if (moves === 2) throw new Error('nope');
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  mocks.set('wall2_tasks_board', () => hold.p.then(() => [at(stored)]));
+  act(() => result.current.move('a', 'q2')); // good; its read hangs
+  await flush();
+  expect(laneOf(result)).toBe('q2');
+  act(() => result.current.move('a', 'q3')); // fails
+  await flush();
+  expect(laneOf(result)).toBe('q2');
+  expect(result.current.moveErrors.a).toBe('nope');
+  hold.open();
+  await flush();
+});
+
+it('a move error clears when a later good read shows the task in the lane the move aimed for, and when a new move starts', async () => {
+  stored = 'q1';
+  mocks.set('wall2_tasks_board', () => [at(stored)]);
+  let fail = true;
+  mocks.set('wall2_task_move', async () => {
+    if (fail) throw new Error('timed out');
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.move('a', 'q2'));
+  await flush();
+  expect(result.current.moveErrors.a).toBe('timed out');
+  // A read that still shows the old lane keeps the error.
+  await flush(2 * 60_000);
+  expect(result.current.moveErrors.a).toBe('timed out');
+  // The write had landed after all.
+  stored = 'q2';
+  await flush(2 * 60_000);
+  expect(result.current.moveErrors.a).toBeUndefined();
+  // A new move clears an error at once.
+  stored = 'q1';
+  act(() => result.current.move('a', 'q3'));
+  await flush();
+  expect(result.current.moveErrors.a).toBe('timed out');
+  fail = false;
+  act(() => result.current.move('a', 'q4'));
+  expect(result.current.moveErrors.a).toBeUndefined();
+  await flush();
+});
+
+it('a double move() of the same task sends one write', async () => {
+  stored = 'q1';
+  mocks.set('wall2_tasks_board', () => [at(stored)]);
+  const sent: unknown[] = [];
+  mocks.set('wall2_task_move', (a) => {
+    sent.push(a);
+    return new Promise<void>(() => {});
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => {
+    result.current.move('a', 'q2');
+    result.current.move('a', 'q3');
+  });
+  await flush();
+  expect(sent).toHaveLength(1);
+  expect(laneOf(result)).toBe('q2');
+});

@@ -8,6 +8,8 @@ const ALL = '.tb-chips .tb-chip:nth-child(3)';
 const Q2_FIRST = '.tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main';
 const checks = ['.tb', '.tb-lane'];
 const ADD = '.tb-add';
+const MOVE = '.tb-row.open .tb-move-btn';
+const PICK = (lane) => '.tb-menu .tb-mi[data-lane=' + lane + ']';
 const LONG_TEXT = 'Draft the renewal letter for the long lease with every clause from the old contract kept, then send it to the landlord and the two co-signers for review before the end of the month';
 const variant = (name, knobs, extra = {}) => ({ name: 'Tasks, ' + name, q: fitQuery(knobs), checks, ...extra });
 
@@ -140,6 +142,81 @@ function measureTasks() {
   if (qs0.get('board') === 'tall' && /data-lane=q3\] \.tb-more-row/.test(clicks)) {
     const l3 = root.querySelector('.tb-lane[data-lane=q3] .tb-list');
     if (l3 && l3.scrollTop <= 0) fails.push('tasks: "plus N more" did not move the lane past its tall row');
+  }
+  // The Move menu (drawn on the stage, outside the lanes): four radio items, one checked and not selectable (none for an unrated row), on the screen,
+  // clear of the timeline, whole labels 16 px or larger, items at least 40 px tall. A row mid-move says Moving; a failed move says why, whole.
+  const menu = document.querySelector('.tb-menu');
+  const clickQ = new URLSearchParams(location.search).get('click') || '';
+  const picked = clickQ.includes('.tb-mi');
+  if (clickQ.includes('tb-move-btn') && !picked && !menu) fails.push('tasks: the Move button did not open the menu');
+  if (menu) {
+    const mb = menu.getBoundingClientRect();
+    const st = document.querySelector('.stage');
+    const sb = st ? st.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: 2560 };
+    const sc = sb.width / 2560 || 1;
+    if (mb.width === 0 || mb.height === 0) fails.push('tasks: the Move menu is not drawn');
+    if (mb.left < sb.left - 0.5 || mb.right > sb.right + 0.5 || mb.top < sb.top - 0.5 || mb.bottom > sb.bottom + 0.5) fails.push('tasks: the Move menu leaves the screen (x ' + r1((mb.left - sb.left) / sc) + ' to ' + r1((mb.right - sb.left) / sc) + ', y ' + r1((mb.top - sb.top) / sc) + ' to ' + r1((mb.bottom - sb.top) / sc) + ')');
+    if (rib && mb.bottom > rib.getBoundingClientRect().top + 0.5) fails.push('tasks: the Move menu covers the timeline');
+    const mis = [...menu.querySelectorAll('[role=menuitemradio]')];
+    if (mis.length !== 4) fails.push('tasks: the Move menu has ' + mis.length + ' items, expected 4');
+    const checked = mis.filter((b) => b.getAttribute('aria-checked') === 'true');
+    const openRowEl = root.querySelector('.tb-row.open');
+    const unrated = openRowEl && openRowEl.getAttribute('data-task') === 'b26';
+    if (checked.length !== (unrated ? 0 : 1)) fails.push('tasks: ' + checked.length + ' Move items are checked, expected ' + (unrated ? 0 : 1));
+    if (checked.some((b) => b.getAttribute('aria-disabled') !== 'true')) fails.push('tasks: the checked Move item can be selected');
+    for (const b of mis) {
+      const r = b.getBoundingClientRect();
+      if (r.height / sc < 39.5) { fails.push('tasks: a Move item is ' + r1(r.height / sc) + ' px tall, under 40'); break; }
+      if (parseFloat(getComputedStyle(b).fontSize) < 16 - 0.01) { fails.push('tasks: a Move item is under 16 px'); break; }
+      const range = document.createRange();
+      range.selectNodeContents(b);
+      if (range.getBoundingClientRect().height > parseFloat(getComputedStyle(b).fontSize) * 1.6 || b.scrollWidth > b.clientWidth + 1) { fails.push('tasks: the Move item "' + b.textContent.trim() + '" wraps or is cut off'); break; }
+    }
+    const trig = root.querySelector('.tb-row.open .tb-move-btn');
+    if (trig && trig.getAttribute('aria-expanded') !== 'true') fails.push('tasks: the Move button does not say its menu is open');
+  }
+  if (picked && /movefail=wait/.test(location.search)) {
+    const li = root.querySelector('.tb-row.open');
+    const mv = li && li.querySelector('.tb-move-btn');
+    if (!li || !mv || mv.textContent.trim() !== 'Moving' || mv.getBoundingClientRect().height === 0) fails.push('tasks: a row mid-move does not say Moving');
+    else {
+      const want = (/data-lane=(q\d)\]\s*$/.exec(clickQ) || [])[1];
+      if (want && li.closest('.tb-lane').getAttribute('data-lane') !== want) fails.push('tasks: the row mid-move is in ' + li.closest('.tb-lane').getAttribute('data-lane') + ', expected ' + want);
+      const rb = li.getBoundingClientRect();
+      const b = mv.getBoundingClientRect();
+      if (b.right > rb.right + 0.5 || mv.scrollWidth > mv.clientWidth + 1) fails.push('tasks: Moving sticks out of its row');
+      if (mv.getAttribute('aria-disabled') !== 'true') fails.push('tasks: the Move button is live while the row is moving');
+      const openBtn = li.querySelector('.tb-open:not(.tb-move-btn)');
+      if (openBtn && getComputedStyle(mv).color !== getComputedStyle(openBtn).color) fails.push('tasks: the Moving label is faded');
+    }
+  }
+  if (picked && /movefail=[12]/.test(location.search)) {
+    const li = root.querySelector('.tb-row.open');
+    const er = li && li.querySelector('.tb-moveerr');
+    if (!li || !er || er.getBoundingClientRect().height === 0) fails.push('tasks: a failed move says no reason');
+    else {
+      const rb = li.getBoundingClientRect();
+      const b = er.getBoundingClientRect();
+      if (b.right > rb.right + 0.5 || er.scrollWidth > er.clientWidth + 1 || er.scrollHeight > er.clientHeight + 1) fails.push('tasks: the failed move reason is cut off or sticks out of its row');
+      if (li.closest('.tb-lane').getAttribute('data-lane') !== 'q2') fails.push('tasks: a failed move left the row in ' + li.closest('.tb-lane').getAttribute('data-lane') + ', not back in q2');
+      if (!/Could not move: /.test(er.textContent)) fails.push('tasks: the failed move reason reads "' + er.textContent.trim() + '"');
+    }
+  }
+  // A moved row is open in its new lane and shown whole: no part of it below or above the lane's visible box.
+  if (picked && qs0.get('board') === 'many' && /data-lane=q4\]\s*$/.test(clickQ) && !/movefail=/.test(location.search)) {
+    const li = root.querySelector('.tb-row.open');
+    const lst = li && li.closest('.tb-list');
+    if (!li || !lst || li.closest('.tb-lane').getAttribute('data-lane') !== 'q4') fails.push('tasks: the moved row is not open in Neither');
+    else {
+      const rb = li.getBoundingClientRect();
+      const lb = lst.getBoundingClientRect();
+      if (rb.top < lb.top - 1 || rb.bottom > lb.bottom + 1) fails.push('tasks: the moved open row is not whole in its lane (row y ' + r1(rb.top) + ' to ' + r1(rb.bottom) + ', lane list y ' + r1(lb.top) + ' to ' + r1(lb.bottom) + ')');
+    }
+  }
+  if (picked && !/movefail=/.test(location.search)) {
+    const li = root.querySelector('.tb-row.open');
+    if (!li || li.closest('.tb-lane').getAttribute('data-lane') !== ((/data-lane=(q\d)\]\s*$/.exec(clickQ) || [])[1] || 'q3')) fails.push('tasks: after a good move the open row is not in the new lane');
+    else if (li.querySelector('.tb-move-btn')?.textContent.trim() === 'Moving') fails.push('tasks: a good move still says Moving');
   }
   // Rows that open: at most one, showing every tag by name and the Open in AE Tasks button.
   const open = [...root.querySelectorAll('.tb-main[aria-expanded="true"]')];
@@ -308,11 +385,11 @@ function measureTasks() {
       } else if (filled >= 3) {
         if (btn.getAttribute('aria-disabled') !== 'true') fails.push('tasks: all three slots are full but the Now button is still on');
         if (parseFloat(getComputedStyle(btn).opacity) < 0.999) fails.push('tasks: the full Now button is faded (opacity ' + getComputedStyle(btn).opacity + ')');
-        // The button itself says "Now is full" (its reason is its description and tooltip), so the open row is as tall with Now full as with a slot free.
+        // The button itself says "Now is full" (its reason is its description and tooltip), so the open row is as tall with Now full as with a slot free (Open and Move on one line, Now on the second, two lines at most).
         if (!why || !/Now is full: finish or take one out/.test(why.textContent) || btn.getAttribute('aria-describedby') !== why.id) fails.push('tasks: the full Now button gives no reason');
         if (btn.textContent.trim() !== 'Now is full') fails.push('tasks: the full Now button reads "' + btn.textContent.trim() + '", expected "Now is full"');
         const actsEl = btn.parentElement;
-        if (actsEl.getBoundingClientRect().height > 41) fails.push('tasks: the open row grows when Now is full (the action row is ' + r1(actsEl.getBoundingClientRect().height) + ' px tall)');
+        if (actsEl.getBoundingClientRect().height > 2 * 40 + 8 + 1) fails.push('tasks: the open row grows when Now is full (the action row is ' + r1(actsEl.getBoundingClientRect().height) + ' px tall)');
         if (btn.scrollWidth > btn.clientWidth + 1) fails.push('tasks: the full Now button label is cut off');
       } else {
         if (btn.getAttribute('aria-disabled') === 'true' || btn.disabled) fails.push('tasks: a slot is free but the Now button is off');
@@ -415,6 +492,19 @@ export default {
       variant('Now three four-line titles', 'now=3&nowlen=four'),
       variant('Now one huge title, taller than the lane', 'now=3&nowlen=huge'),
       variant('Now full, a Now task open', 'now=3', { click: '.tb-row[data-task=nw1] .tb-main' }),
+      variant('Move menu open, a row in Urgent + Important', '', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + MOVE }),
+      variant('Move menu open, a row in Urgent', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE }),
+      variant('Move menu open, a row in Important', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=b10] .tb-main >> ' + MOVE }),
+      variant('Move menu open, a row in Neither (the rightmost lane)', '', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + MOVE }),
+      variant('Move menu open, an unrated row', '', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b26] .tb-main >> ' + MOVE }),
+      variant('Move menu open, a row low in a full lane, Now three', 'now=3&board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + MOVE }),
+      variant('Move, a row mid-move', 'movefail=wait', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
+      variant('Move, a row mid-move into the rightmost lane', 'movefail=wait', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
+      variant('Move, a failed move', 'movefail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
+      variant('Move, a timed out move', 'movefail=2', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q1') }),
+      variant('Move, the first Urgent + Important row into a full Neither lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:nth-child(1) .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
+      variant('Move, the first Urgent + Important row into a Neither lane that fit whole before the move', 'board=many', { click: '.tb-lane[data-lane=q1] .tb-row:nth-child(1) .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
+      variant('Move, a row after a good move', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
     measurements: { tasksTab: measureTasks },
@@ -604,7 +694,7 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Now full, an open row',
       },
       'tasktab-now-full-grows': {
-        css: '.tb-now-btn[aria-disabled] { flex: 1 1 100% !important; }',
+        css: '.tb-acts > * { flex: 1 1 100% !important; }',
         expect: /^ *FAIL tasks: the open row grows when Now is full/m,
         appliesTo: (v) => v.name === 'Tasks, Now full, an open row',
       },
@@ -617,6 +707,51 @@ export default {
         css: '.tb-now-btn { display: none !important; } .tb-now-why { display: none !important; }',
         expect: /^ *FAIL tasks: (the open row has no Now button|the Now button is 0 px tall|the full Now button gives no reason)/m,
         appliesTo: (v) => v.name === 'Tasks, Now full, an open row',
+      },
+      'tasktab-menu-off-screen': {
+        css: '.tb-menu { left: 2400px !important; width: 300px !important; }',
+        expect: /^ *FAIL tasks: the Move menu leaves the screen/m,
+        appliesTo: (v) => v.name === 'Tasks, Move menu open, a row in Neither (the rightmost lane)',
+      },
+      'tasktab-menu-over-timeline': {
+        css: '.tb-menu { top: 560px !important; height: 100px !important; }',
+        expect: /^ *FAIL tasks: the Move menu (covers the timeline|leaves the screen)/m,
+        appliesTo: (v) => v.name === 'Tasks, Move menu open, a row in Urgent',
+      },
+      'tasktab-menu-small': {
+        css: '.tb-mi { font-size: 12px !important; height: 30px !important; }',
+        expect: /^ *FAIL tasks: a Move item is/m,
+        appliesTo: (v) => v.name === 'Tasks, Move menu open, a row in Important',
+      },
+      'tasktab-menu-wraps': {
+        css: '.tb-mi { white-space: normal !important; } .tb-menu { width: 120px !important; }',
+        expect: /^ *FAIL tasks: the Move item .* wraps or is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Move menu open, a row in Urgent + Important',
+      },
+      'tasktab-moved-row-off-view': {
+        css: '.tb-lane[data-lane=q4] .tb-list { height: 100px !important; }',
+        expect: /^ *FAIL tasks: the moved open row is not whole in its lane/m,
+        appliesTo: (v) => v.name === 'Tasks, Move, the first Urgent + Important row into a full Neither lane',
+      },
+      'tasktab-moved-row-past-cut': {
+        css: '.tb-lane[data-lane=q4] .tb-list { max-height: 97px !important; }',
+        expect: /^ *FAIL tasks: the moved open row is not whole in its lane/m,
+        appliesTo: (v) => v.name === 'Tasks, Move, the first Urgent + Important row into a Neither lane that fit whole before the move',
+      },
+      'tasktab-move-no-moving': {
+        css: '.tb-move-btn { display: none !important; }',
+        expect: /^ *FAIL tasks: a row mid-move does not say Moving/m,
+        appliesTo: (v) => v.name === 'Tasks, Move, a row mid-move',
+      },
+      'tasktab-moving-faded': {
+        css: ".tb-move-btn[aria-disabled='true'] { color: var(--dim) !important; }",
+        expect: /^ *FAIL tasks: the Moving label is faded/m,
+        appliesTo: (v) => v.name === 'Tasks, Move, a row mid-move',
+      },
+      'tasktab-move-reason-cut': {
+        css: '.tb-moveerr { max-width: 60px !important; max-height: 16px !important; overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: the failed move reason is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Move, a failed move',
       },
       'tasktab-now-covers-date': {
         css: '.tb-now { margin-top: -90px !important; }',

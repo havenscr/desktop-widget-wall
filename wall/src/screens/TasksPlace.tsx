@@ -90,12 +90,12 @@ export function TasksPlace() {
   // An id goes only after two successful reads in a row miss it, so one empty or partial read cannot wipe the slots.
   const { prune } = now;
   const misses = useRef(new Map<string, number>());
-  // Misses are counted once per read: this runs only when a read lands, never when a tick fades out.
+  // Misses are counted once per read: this runs only when a read lands (t.lastOk rises with every read), never when a tick fades out or a task is moved.
   useEffect(() => {
     if (t.lastOk === null) return;
     const open = new Set(t.tasks.map((x) => x.id));
     prune(pruneAfterMisses(now.ids, open, misses.current).filter((id) => !t.hidden.has(id) && !(finished.current.has(id) && !open.has(id))));
-  }, [t.tasks, t.lastOk, prune]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t.lastOk, prune]); // eslint-disable-line react-hooks/exhaustive-deps
   // A task ticked and faded out is known done: its id goes at once, with no miss counted.
   useEffect(() => {
     if (t.hidden.size === 0) return;
@@ -194,6 +194,9 @@ export function TasksPlace() {
         <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-added="">
           {draft.note}
         </span>
+        <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-moved="">
+          {t.moveNote}
+        </span>
         <div className="tb-lanes">
           {board.lanes.map((lane) => (
             <BoardLane
@@ -203,13 +206,19 @@ export function TasksPlace() {
               marks={t.marks}
               pendingIds={ticks.pending}
               openId={openId}
-              onToggle={(id) => setOpenId((cur) => (cur === id ? null : id))}
+              onToggle={(id) => {
+                t.clearMoveError(id);
+                setOpenId((cur) => (cur === id ? null : id));
+              }}
               nowIds={nowIds}
               nowFull={nowFull}
               onDone={onDone}
               onUndo={ticks.undo}
               onNow={onNow}
               onNowOut={now.remove}
+              moving={t.moving}
+              moveErrors={t.moveErrors}
+              onMove={t.move}
             />
           ))}
         </div>

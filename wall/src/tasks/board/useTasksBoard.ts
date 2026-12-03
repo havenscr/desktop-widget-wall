@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '../../bridge/tauri';
 import { registerRetry, reportRead } from '../../tools/reports';
 import { useVisible } from '../../ui/useVisible';
 import { addTask, type AddDue } from './addTask';
-import type { LaneId } from './model';
+import { LANES, type LaneId } from './model';
+import { moveTask } from './moveTask';
 import { FADE_MS, NOT_CONFIGURED, REFRESH_MS, type RowMark, type TaskItem } from '../model';
 
 export type BoardStatus = 'loading' | 'ready' | 'unconfigured' | 'error';
@@ -19,6 +20,15 @@ export interface TasksBoardState {
   complete: (id: string) => void;
   /** Adds a task (checked first), then re-reads the board at once. Rejects with the plain reason. */
   add: (title: string, lane: LaneId, due: AddDue) => Promise<void>;
+  /** Tasks whose move is being written now. */
+  moving: ReadonlySet<string>;
+  /** The plain reason a task's last move failed, until it is moved again or its row closes. */
+  moveErrors: Record<string, string>;
+  /** "Moved to <lane>", changed on every move so a screen reader hears each one. */
+  moveNote: string;
+  /** Moves a task to a lane: the row shows there at once, the write runs, the board re-reads. A second move of the same task while one runs is ignored. */
+  move: (id: string, lane: LaneId) => void;
+  clearMoveError: (id: string) => void;
 }
 
 /**
@@ -29,7 +39,18 @@ export interface TasksBoardState {
 export function useTasksBoard(): TasksBoardState {
   const visible = useVisible();
   const [status, setStatus] = useState<BoardStatus>('loading');
-  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [raw, setTasks] = useState<TaskItem[]>([]);
+  // A move shows at once: the lane it was sent to stands in for the stored one until a read begun after the save lands.
+  const [lanes, setLanes] = useState<Record<string, LaneId>>({});
+  const [moving, setMoving] = useState<ReadonlySet<string>>(new Set());
+  const [moveErrors, setMoveErrors] = useState<Record<string, string>>({});
+  const [moveNote, setMoveNote] = useState('');
+  const moves = useRef(new Set<string>());
+  const movedAt = useRef(new Map<string, number>());
+  // The lane each failed or running move aimed for, so a later good read that shows it there clears the error.
+  const aims = useRef(new Map<string, LaneId>());
+  const lanesRef = useRef<Record<string, LaneId>>({});
+  lanesRef.current = lanes;
   const [marks, setMarks] = useState<Record<string, RowMark>>({});
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [lastOk, setLastOk] = useState<number | null>(null);
@@ -68,12 +89,23 @@ export function useTasksBoard(): TasksBoardState {
         fades.current.delete(id);
       });
       setTasks(list);
+      const movedDone = [...movedAt.current].filter(([, after]) => mine > after).map(([id]) => id);
+      if (movedDone.length > 0) {
+        movedDone.forEach((id) => movedAt.current.delete(id));
+        setLanes((l) => Object.fromEntries(Object.entries(l).filter(([id]) => !movedDone.includes(id))));
+      }
       if (settled.length > 0) {
         setHidden((h) => new Set([...h].filter((id) => !settled.includes(id))));
         setMarks((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !settled.includes(id))));
       }
+      const landed = [...aims.current].filter(([id, lane]) => !moves.current.has(id) && list.some((t) => t.id === id && t.quadrant === lane)).map(([id]) => id);
+      if (landed.length > 0) {
+        landed.forEach((id) => aims.current.delete(id));
+        setMoveErrors((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !landed.includes(id))));
+      }
       setStatus('ready');
-      setLastOk(Date.now());
+      // Strictly rising, so two reads in the same millisecond are still two reads.
+      setLastOk((prev) => Math.max(Date.now(), (prev ?? 0) + 1));
       reportRead('tasks', 'ok');
     } catch (e) {
       if (!mounted.current) return;
@@ -156,5 +188,53 @@ export function useTasksBoard(): TasksBoardState {
     [refresh],
   );
 
-  return { status, tasks, marks, hidden, lastOk, now, complete, add };
+  const move = useCallback(
+    (id: string, lane: LaneId) => {
+      if (moves.current.has(id)) return;
+      moves.current.add(id);
+      // A new move voids the older move's settlement marker: a read begun before this one must not drop this move's lane.
+      const prevLane = lanesRef.current[id];
+      const prevMark = movedAt.current.get(id);
+      movedAt.current.delete(id);
+      aims.current.set(id, lane);
+      setMoving((m) => new Set(m).add(id));
+      setMoveErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)));
+      setLanes((l) => ({ ...l, [id]: lane }));
+      const done = () => {
+        moves.current.delete(id);
+        setMoving((m) => new Set([...m].filter((x) => x !== id)));
+      };
+      moveTask(id, lane)
+        .then(() => {
+          moves.current.delete(id);
+          movedAt.current.set(id, started.current);
+          aims.current.delete(id);
+          if (!mounted.current) return;
+          done();
+          const title = LANES.find((l) => l.id === lane)?.title ?? lane;
+          setMoveNote((cur) => `Moved to ${title}${cur.endsWith('.') ? '' : '.'}`);
+          void refresh();
+        })
+        .catch((e) => {
+          moves.current.delete(id);
+          if (!mounted.current) return;
+          done();
+          // The row goes back to its old lane and says why; a timed-out write may still have landed, so the board is read again.
+          // It goes back to where the last good move put it (that move may not have been read yet), else to the stored lane.
+          if (prevLane !== undefined) {
+            if (prevMark !== undefined) movedAt.current.set(id, prevMark);
+            setLanes((l) => ({ ...l, [id]: prevLane }));
+          } else setLanes((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== id)));
+          setMoveErrors((m) => ({ ...m, [id]: e instanceof Error && e.message !== '' ? e.message : 'Could not move the task' }));
+          void refresh();
+        });
+    },
+    [refresh],
+  );
+
+  const clearMoveError = useCallback((id: string) => setMoveErrors((e) => (id in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)) : e)), []);
+
+  const tasks = useMemo(() => (Object.keys(lanes).length === 0 ? raw : raw.map((t) => (lanes[t.id] ? { ...t, quadrant: lanes[t.id]! } : t))), [raw, lanes]);
+
+  return { status, tasks, marks, hidden, lastOk, now, complete, add, moving, moveErrors, moveNote, move, clearMoveError };
 }
