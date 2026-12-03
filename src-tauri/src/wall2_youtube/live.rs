@@ -2978,7 +2978,8 @@ mod tests {
 
     #[test]
     fn a_slot_token_is_taken_in_one_place_and_only_for_the_broadcast_list() {
-        let source = include_str!("live.rs");
+        // A Windows checkout has CRLF line ends; match on LF text.
+        let source = include_str!("live.rs").replace("\r\n", "\n");
         let code = &source[..source.find("#[cfg(test)]\nmod tests {").unwrap()];
         // The trait and its two impls name the call; one call site takes it; one constructor of a slot source.
         assert_eq!(code.matches("owner.slot_token(").count(), 1);
