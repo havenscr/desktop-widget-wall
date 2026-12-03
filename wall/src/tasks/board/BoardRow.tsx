@@ -86,7 +86,23 @@ export function BoardRow({
   const facts = detailFacts(task);
   const ages = agesText(task, at);
   return (
-    <li ref={rowRef} data-task={task.id} data-open={open ? '' : undefined} className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${open ? ' open' : ''}`}>
+    <li
+      ref={rowRef}
+      data-task={task.id}
+      data-open={open ? '' : undefined}
+      className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${open ? ' open' : ''}`}
+      onKeyDown={
+        open
+          ? (e) => {
+              // Escape anywhere in an open row closes it and puts focus back on the row's title.
+              if (e.key !== 'Escape') return;
+              e.stopPropagation();
+              onToggle();
+              rowRef.current?.querySelector<HTMLButtonElement>('.tb-main')?.focus();
+            }
+          : undefined
+      }
+    >
       <div className="tb-line">
         <button
           type="button"

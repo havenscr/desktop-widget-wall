@@ -99,6 +99,15 @@ it('a tapped row opens in place with every tag and Open in AE Tasks; only one ro
   expect(screen.queryByRole('button', { name: 'Open in AE Tasks' })).toBeNull();
 });
 
+it('Escape in an open row closes it and puts focus back on its title', async () => {
+  render(<TasksPlace />);
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Open Due today important' }));
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Open in AE Tasks' }), { key: 'Escape' });
+  expect(screen.queryByRole('button', { name: 'Open in AE Tasks' })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open Due today important' }));
+});
+
 it('a tick waits out the undo window, then completes through wall2_task_done', async () => {
   const done: unknown[] = [];
   mocks.set('wall2_task_done', (a) => void done.push(a));
