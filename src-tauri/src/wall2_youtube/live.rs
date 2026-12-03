@@ -22,7 +22,10 @@ const UPCOMING_FLOOR: u64 = 900;
 // Mirrors the study's ten second chat floor.
 const CHAT_FLOOR: u64 = 10;
 // Mirrors a whole day of reads while On Air shows: one details read a minute and one candidate
-// read each five minutes is 1,728 units, plus room for Check again.
+// read each five minutes is 1,728 units, plus room for Check again. On the owner path (broadcast
+// list) a day is details 1,440 + active 288 + upcoming 96 + the reader check 1 = 1,825, plus Check
+// again 40 inside the cap = 1,865. These are charged to the status day even when a slot token
+// belongs to the posting client's own project: conservative on purpose.
 //
 // Budget plan. Google's default is 10,000 units a day per project, and every local cap draws on it
 // (units a day, worst case): status 2,000 (this constant; Check again is inside it), chat 3,000

@@ -208,12 +208,28 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   neither with start time, viewer count, freshness and remaining budgets; and `wall2_ytlive_chat`
   answers up to 30 checked messages. The resolved id and public title are the only values written to
   `onair-channel.json` in the app config folder. Status reads have a 60 second floor (15 seconds for
-  Check again), refresh the uploads candidates at most every five minutes (and once more right after a
+  Check again), find candidates at most every five minutes (and once more right after a
   scheduled show's start time passes, so it reads as live on the next status read), and use at most
-  2,000 API units per Pacific day (a whole day of minute reads is 1,728). An unscheduled go-live is
-  found by the next five minute candidate read. A refresh replaces the newest five uploads but keeps
+  2,000 API units per Pacific day (a whole day of minute reads is 1,728 on the uploads path, 1,824 on
+  the owner path below). How the find works: the token is chosen on each find, in this order. (1) The
+  first posting slot (`ae`, `hc`, `personal`) that is signed in as the named channel: its token makes
+  one `liveBroadcasts.list` GET read and nothing else; every other read, and every other endpoint, uses
+  the read sign in, and the code refuses a slot token anywhere but that one endpoint. This is the one
+  exception to "the posting client never serves reads". (2) Else the read sign in, when it is the named
+  channel (one `channels?mine=true` check with the read token per sign in, 1 unit, compared in Rust and
+  never logged). (3) Else the uploads list, newest 15 (still 1 unit). On an owner path the find reads
+  `liveBroadcasts.list` with `broadcastStatus=active` every five minutes and `upcoming` at most every 15
+  minutes (and on the first find of a sign in), 1 unit each, so unlisted shows and shows buried or lagging
+  in the uploads list are found; the uploads read is skipped. A slot that is refused or needs a new sign
+  in is held off for an hour and that read falls back to the uploads list. Check again on the no broadcast
+  card forces a find. The ids found, plus the known scheduled or live ones, go to one `videos.list` (at
+  most 50 ids); only that read gives viewers and the chat id. A details item whose `snippet.channelId` is
+  not the named channel never counts as live or scheduled and is never kept. A find keeps
   every known scheduled or live video in the read (at most 50 ids in one `videos.list`) until a details
-  read shows it over, removed, or more than an hour past its start. The start trigger is put down only by
+  read shows it over, removed, or more than an hour past its start. Premieres are not live broadcasts and
+  are found only through the uploads list; with no slot on the channel and a read sign in that is not the
+  channel, unlisted shows stay invisible, and an unscheduled go-live can take up to five minutes without a
+  Check again press. The start trigger is put down only by
   a successful candidate read, so a failed one is tried again on the next allowed read. Check again has
   its own cap of 40 units a day (inside the 2,000), and the last 200 units of the day are kept for the
   scheduled minute reads; once the cap is used the button reads "Extra checks used up" and minute reads
@@ -238,7 +254,7 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
 
   | Draw | Cap | Units |
   | --- | --- | --- |
-  | On Air status (`videos.list`, `playlistItems.list`; Check again 40 of it, 200 kept in reserve) | 2,000 units | 2,000 |
+  | On Air status (`videos.list`, `playlistItems.list`, `liveBroadcasts.list`, and `channels.list` once a sign in; Check again 40 of it, 200 kept in reserve) | 2,000 units | 2,000 |
   | On Air chat (5 units a read) | 3,000 units (was 4,000) | 3,000 |
   | Reply posting (50 units each) | 1,500 units | 1,500 |
   | Music and playlist search (`search.list`, 100 units each) | 20 a day (was 100) | 2,000 |
@@ -259,6 +275,14 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   reason (`none`, `busy`, `down`, `failed`, `sign-in-again`, `setup-broken`, `denied`,
   `cancelled`, `timed-out`, `quota`, `quota-all`, `not-found`, `invalid`, `ended`), an HTTP status and
   milliseconds. Never an id, page token, token, client value, title, channel or search words.
+  Count lines (a fixed event word, then `key=n` pairs, each n capped at 999, written only when the
+  numbers change): `live-find-uploads items ids kept` (items in the answer, valid ids, known ids added),
+  `live-find-active found`, `live-find-upcoming found`, `live-details asked back live upcoming other foreign`
+  (`foreign` counts items from another channel; `back` less than `asked` means ids the reader cannot see),
+  and `live-owner reader slot` (reader 1 is the read sign in being the named channel, 0 not, 2 not checked;
+  slot 1 is a posting slot signed in as the named channel). During a live show look for
+  `live-owner ... slot=1` and `live-find-active found=1`; `slot=0 reader=0` means the AE posting slot
+  needs a sign in under Tools.
 - **Channel rows** (`src-tauri/src/wall2_youtube/channels.rs`, `wall/src/unwind/watch/channelStore.ts`, `ChannelRow.tsx`). A saved
   YouTube channel is a row of the Watch list: a picture or an initials tile, its name, "Newest: <title>, 2d ago" and a "2 new"
   badge. A click plays the newest upload as a video (the channel itself is never in the frame; a channel id never reaches a frame
@@ -3487,7 +3511,7 @@ The rail's On air button opens the place for running a live show. It has one fra
 - **Takes.** `onair/takes.ts` keeps today's takes (`wall2-onair-takes`): a take starts when the recorder signal comes on, a gap under ten seconds is the same take, and the count starts again after local midnight.
 - **Empty boxes.** The prompter box on Live, Recording and Presenting is empty until the prompter work lands, and the studio status block waits for the studio keys work.
 
-**YouTube budget on On Air.** Google gives the project 10,000 units a day and the wall's local caps add up to 8,980 at worst: status 2,000 (Check again 40 of it, 200 kept in reserve for the minute reads), chat 3,000, posting 1,500, music search 20 a day at 100 units, own playlist details 20 an hour. The table and the reasons are in "YouTube quota budget" (Live state and chat). An unscheduled go-live is found by the next five minute candidate read; a scheduled one is checked again right after its start time.
+**YouTube budget on On Air.** Google gives the project 10,000 units a day and the wall's local caps add up to 8,980 at worst: status 2,000 (Check again 40 of it, 200 kept in reserve for the minute reads), chat 3,000, posting 1,500, music search 20 a day at 100 units, own playlist details 20 an hour. The table and the reasons are in "YouTube quota budget" (Live state and chat). An unscheduled go-live is found by the next five minute find (or by Check again); a scheduled one is checked again right after its start time.
 
 ### The two files
 

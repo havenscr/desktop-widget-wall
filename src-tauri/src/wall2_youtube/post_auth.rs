@@ -12,7 +12,8 @@ use super::*;
 /// The three slots, in the order the page lists them.
 pub const SLOTS: [&str; 3] = ["ae", "hc", "personal"];
 /// Full manage of the channel: the only scope that allows posting. Only the endpoints the code
-/// names are ever called.
+/// names are ever called. The one read a slot token serves is `liveBroadcasts.list` (GET), for the
+/// slot signed in as the named channel (see `live.rs`); no other read takes a posting token.
 pub(super) const POST_SCOPE: &str = "https://www.googleapis.com/auth/youtube.force-ssl";
 /// The one lookup after a sign-in: the channel the grant belongs to (1 quota unit).
 const CHANNEL_URL: &str = "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true&fields=items(id,snippet(title))";
