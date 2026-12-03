@@ -139,6 +139,11 @@ function boardTasks(): BoardTask[] {
   if (mode === 'long') {
     return base.map((x, i) => (i % 2 === 0 ? { ...x, title: `${x.title}, then check it with everyone involved and write down what was decided in the shared notes` } : x));
   }
+  if (mode === 'tall') {
+    // One row far taller than a lane (an overdue Q3 task with a huge title), to prove it shows from its top and pages on.
+    const huge = Array.from({ length: 40 }, (_, i) => `step ${i + 1} of the long checklist`).join(', ');
+    return base.map((x) => (x.id === 'b13' ? { ...x, title: `Draft the renewal note: ${huge}` } : x));
+  }
   if (mode === 'empty') return base.filter((x) => x.quadrant === 'q1' || x.quadrant === 'q4').slice(0, 5);
   if (mode === 'many') {
     return [...base, ...Array.from({ length: 14 }, (_, i) => t(`bm${i + 1}`, `Extra important task number ${i + 1}`, 'q3', i % 3 === 0 ? 0 : i, i % 2 === 0 ? '15' : null, i % 4 === 0 ? ['work'] : []))];

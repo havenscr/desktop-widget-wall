@@ -20,7 +20,8 @@ export interface LanePage {
  * a row top strictly below the current top, so paging cannot stall on a tall row.
  */
 export function pageLane(rows: readonly RowBox[], scrollTop: number, scrollHeight: number, room: number, moreRowPx: number): LanePage {
-  const mid = rows.find((r) => r.top < scrollTop - 1 && r.top + r.height > scrollTop + 1);
+  // Only a row taller than the window scrolls partway; any other row is whole or the window moves to the next row top.
+  const mid = rows.find((r) => r.height > room - moreRowPx && r.top < scrollTop - 1 && r.top + r.height > scrollTop + 1);
   const start = mid ? scrollTop : (rows.find((r) => r.top >= scrollTop - 1)?.top ?? scrollTop);
   const remaining = scrollHeight - start;
   if (remaining <= room + 1) return { winH: remaining, hidden: 0, nextTop: null };

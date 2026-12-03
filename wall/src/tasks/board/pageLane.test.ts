@@ -52,3 +52,8 @@ it('paging from any top always moves forward until nothing is hidden', () => {
   }
   expect(pageLane(r, top, total(r), 140, MORE).hidden).toBe(0);
 });
+
+it('a short row scrolled partway moves the window to the next row top', () => {
+  const r = rows(67, 67, 44);
+  expect(pageLane(r, 127, total(r), 310, MORE)).toEqual({ winH: 44, hidden: 0, nextTop: null });
+});
