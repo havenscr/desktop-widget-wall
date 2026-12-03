@@ -70,7 +70,7 @@ describe('filterItems', () => {
 
 describe('sortItems', () => {
   const ids = (xs: SavedItem[]) => xs.map((i) => i.label);
-  it('Recent is the stored order, named Newest saved', () => {
+  it('Newest saved keeps the stored order', () => {
     expect(sortItems(ITEMS, 'recent')).toEqual(ITEMS);
     expect(SORTS[0]).toEqual({ id: 'recent', label: 'Newest saved', short: 'Saved' });
   });
