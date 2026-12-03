@@ -1358,6 +1358,125 @@ mod tests {
     }
 
     #[test]
+    fn the_start_refresh_does_not_repeat_while_the_show_is_still_upcoming_past_its_start() {
+        let _guard = exclusive();
+        prime_token();
+        let one = vec![video_id(1)];
+        let upcoming = || ok(videos(vec![upcoming_video(&video_id(1), "2024-01-01T00:02:00Z")]));
+        let http = FakeHttp::reads(vec![
+            ok(candidates(&one)), upcoming(), upcoming(),
+            ok(candidates(&one)), upcoming(), upcoming(),
+        ], vec![]);
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(T0);
+        let at = |t: u64| run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), t, false, true));
+        for t in [0, 61, 122] { assert_eq!(at(T0 + t).state, "scheduled"); }
+        assert_eq!(http.get_urls().iter().filter(|u| u.contains("playlistItems?")).count(), 2);
+        assert_eq!(at(T0 + 183).state, "scheduled");
+        let urls = http.get_urls();
+        assert_eq!(urls.iter().filter(|u| u.contains("playlistItems?")).count(), 2, "no candidate read at T0 + 183");
+        assert!(urls.last().unwrap().contains("videos?"));
+    }
+
+    #[test]
+    fn a_failed_start_refresh_keeps_the_trigger_for_the_next_allowed_read() {
+        let _guard = exclusive();
+        prime_token();
+        let one = vec![video_id(1)];
+        let upcoming = || ok(videos(vec![upcoming_video(&video_id(1), "2024-01-01T00:02:00Z")]));
+        let http = FakeHttp::reads(vec![
+            ok(candidates(&one)), upcoming(), upcoming(),
+            reply(500, ""),
+            ok(candidates(&[video_id(2)])), ok(videos(vec![live_video(&video_id(2), "3", Some("chat-two"))])),
+        ], vec![]);
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(T0);
+        let at = |t: u64| run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), t, false, true));
+        at(T0); at(T0 + 61);
+        let failed = at(T0 + 122);
+        assert_eq!(failed.word, Some(ANSWERED));
+        assert_eq!(failed.state, "scheduled", "the last good state stays");
+        let live = at(T0 + 183);
+        assert_eq!(live.state, "live", "the refresh ran again on the next allowed read");
+        assert_eq!(http.get_urls().iter().filter(|u| u.contains("playlistItems?")).count(), 3);
+    }
+
+    #[test]
+    fn a_known_scheduled_id_is_checked_after_it_leaves_the_newest_five_and_is_dropped_once_over() {
+        let _guard = exclusive();
+        prime_token();
+        let v1 = video_id(1);
+        let top = |n: &[u8]| ok(candidates(&n.iter().map(|i| video_id(*i)).collect::<Vec<_>>()));
+        let upcoming = || ok(videos(vec![upcoming_video(&v1, "2024-01-01T00:50:00Z")]));
+        let over = || ok(videos(vec![json!({ "id": v1, "snippet": { "liveBroadcastContent": "none" } })]));
+        let http = FakeHttp::reads(vec![
+            top(&[1, 2]), upcoming(),
+            top(&[2, 3, 4, 5, 6]), upcoming(),
+            top(&[2, 3, 4, 5, 6]), over(),
+            top(&[2, 3, 4, 5, 6]), ok(videos(vec![])),
+        ], vec![]);
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(T0);
+        let at = |t: u64| run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), t, false, true));
+        assert_eq!(at(T0).state, "scheduled");
+        assert_eq!(at(T0 + 301).state, "scheduled", "still checked, though not in the newest five");
+        assert!(http.get_urls()[3].contains(&v1));
+        assert_eq!(at(T0 + 602).state, "none", "the details read shows it over");
+        assert!(http.get_urls()[5].contains(&v1));
+        at(T0 + 903);
+        assert!(!http.get_urls()[7].contains(&v1), "an over video is no longer kept");
+    }
+
+    #[test]
+    fn a_known_live_id_is_kept_and_the_detail_ids_stay_within_fifty() {
+        let _guard = exclusive();
+        prime_token();
+        let v1 = video_id(1);
+        let http = FakeHttp::reads(vec![
+            ok(candidates(&[v1.clone()])), ok(videos(vec![live_video(&v1, "5", Some("chat-one"))])),
+            ok(candidates(&[video_id(2)])), ok(videos(vec![live_video(&v1, "6", Some("chat-one"))])),
+        ], vec![]);
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(T0);
+        let at = |t: u64| run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), t, false, true));
+        assert_eq!(at(T0).state, "live");
+        with_live(|v| v.kept.extend((10..80u32).map(|n| format!("kept{:07}", n))));
+        assert_eq!(at(T0 + 301).state, "live");
+        let url = http.get_urls()[3].clone();
+        assert!(url.contains(&v1));
+        let ids = url.split("&id=").nth(1).and_then(|r| r.split('&').next()).unwrap().split("%2C").count();
+        assert!(ids <= MAX_DETAIL_IDS, "{ids} ids");
+    }
+
+    #[test]
+    fn check_again_has_its_own_cap_and_a_reserve_keeps_minute_reads_going() {
+        let _guard = exclusive();
+        prime_token();
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(T0);
+        let empty = || ok(videos(vec![]));
+        let http = FakeHttp::reads(vec![ok(candidates(&[video_id(1)])), empty(), empty(), empty(), empty(), empty()], vec![]);
+        let read = |t: u64, fresh: bool| run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), t, fresh, true));
+        let reads = || http.get_urls().len();
+        read(T0, false);
+        assert_eq!(reads(), 2);
+        with_live(|v| v.fresh_used = FRESH_DAILY_UNITS - 1);
+        read(T0 + 20, true);
+        assert_eq!(reads(), 3, "the last fresh unit is spent");
+        let spent = read(T0 + 40, true);
+        assert_eq!(reads(), 3, "past the cap Check again reads nothing");
+        assert!(spent.fresh_used_up);
+        read(T0 + 81, false);
+        assert_eq!(reads(), 4, "minute reads go on");
+        // The reserve: fresh reads stop while the units kept for minute reads would be touched.
+        with_live(|v| { v.fresh_used = 0; v.status_used = STATUS_DAILY_UNITS - STATUS_RESERVE; });
+        read(T0 + 100, true);
+        assert_eq!(reads(), 4, "the reserve is not for Check again");
+        read(T0 + 142, false);
+        assert_eq!(reads(), 5, "a minute read still uses it");
+    }
+
+    #[test]
     fn a_failed_read_keeps_the_last_state_and_says_why() {
         let _guard = exclusive();
         let creds = FakeCreds::new(Some("refresh"));
