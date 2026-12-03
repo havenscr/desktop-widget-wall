@@ -1,4 +1,5 @@
 import { youtube } from '../../music/youtube';
+import { LIVE_FOR_MS } from './liveNow';
 import { validId } from './links';
 
 const MAX_ASKED = 2400;
@@ -11,11 +12,31 @@ type Learn = (id: string, info: DetailInfo) => void;
 const answered = new Map<string, DetailInfo | null>();
 /** Ids with a request in flight, and everyone waiting on each. */
 const pending = new Map<string, Learn[]>();
+/** When each live answer came in: a live answer older than LIVE_FOR_MS is asked again, since the broadcast may have ended. */
+const liveAt = new Map<string, number>();
 
 function remember(id: string, info: DetailInfo | null): void {
   answered.delete(id);
   answered.set(id, info);
-  while (answered.size > MAX_ASKED) answered.delete(answered.keys().next().value as string);
+  if (info?.live) liveAt.set(id, Date.now());
+  else liveAt.delete(id);
+  while (answered.size > MAX_ASKED) {
+    const oldest = answered.keys().next().value as string;
+    answered.delete(oldest);
+    liveAt.delete(oldest);
+  }
+}
+
+/** A cached answer still good to hand out: anything but a live answer past LIVE_FOR_MS. */
+function fresh(id: string): boolean {
+  if (!answered.has(id)) return false;
+  const at = liveAt.get(id);
+  if (at !== undefined && Date.now() - at >= LIVE_FOR_MS) {
+    answered.delete(id);
+    liveAt.delete(id);
+    return false;
+  }
+  return true;
 }
 
 function forget(ids: readonly string[]): void {
@@ -33,7 +54,7 @@ export function askDetails(ids: readonly string[], learn: Learn): void {
   for (const id of ids) {
     if (!validId('video', id) || seen.has(id)) continue;
     seen.add(id);
-    if (answered.has(id)) {
+    if (fresh(id)) {
       const info = answered.get(id);
       if (info) learn(id, info);
       continue;
@@ -90,4 +111,5 @@ export function askDetails(ids: readonly string[], learn: Learn): void {
 export function resetOwnDetails(): void {
   answered.clear();
   pending.clear();
+  liveAt.clear();
 }

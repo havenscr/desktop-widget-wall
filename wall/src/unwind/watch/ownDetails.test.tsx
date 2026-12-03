@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import { youtube } from '../../music/youtube';
+import { LIVE_FOR_MS } from './liveNow';
 import { askDetails, resetOwnDetails } from './ownDetails';
 import { OWN_KEY, resetOwnLists, useOwnLists } from './ownLists';
 import { SAVED_KEY } from './saved';
@@ -216,5 +217,30 @@ describe('own playlist details', () => {
     askDetails([vid(8)], () => undefined);
     await Promise.resolve();
     expect(calls).toBe(1);
+  });
+
+  it('asks again for a live answer once it is older than the live window; a finished video stays cached', async () => {
+    signedIn();
+    let calls = 0;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    mocks.set('wall2_youtube_videos', (a) => {
+      calls += 1;
+      const ids = (a as { ids: string[] }).ids;
+      return ids.map((id) => ({ id, published: '2026-12-01', live: id === vid(9) }));
+    });
+    const got: unknown[] = [];
+    askDetails([vid(9), vid(10)], (id, info) => got.push([id, info.live]));
+    await vi.waitFor(() => expect(got).toHaveLength(2));
+    expect(calls).toBe(1);
+    now.mockReturnValue(1_000_000 + LIVE_FOR_MS - 1);
+    askDetails([vid(9), vid(10)], () => undefined);
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    now.mockReturnValue(1_000_000 + LIVE_FOR_MS);
+    const again: unknown[] = [];
+    askDetails([vid(9), vid(10)], (id) => again.push(id));
+    await vi.waitFor(() => expect(calls).toBe(2));
+    await vi.waitFor(() => expect(again).toContain(vid(9)));
+    now.mockRestore();
   });
 });
