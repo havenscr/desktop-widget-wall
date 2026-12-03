@@ -85,40 +85,113 @@ function measureWatchChannels() {
       const lines = Math.round(label.scrollHeight / (parseFloat(getComputedStyle(label).fontSize) * 1.1));
       if (fitsOne && lines > 1) fails.push('the name ' + who + ' wraps to ' + lines + ' lines although it fits one line');
     }
-    const stacked = row.classList.contains('stacked');
-    const need = stacked || (mode === 'list' && root.classList.contains('lib')) ? 9.5 : 15.5;
-    if (mode !== 'large' && label) {
+    const hovered = row.matches(':hover') || row.classList.contains('fit-hover');
+    const sib = list.querySelector('.w-item .w-row:not(.ch-row) .w-thumb') ? list.querySelector('.w-item .w-row:not(.ch-row) .w-thumb').closest('.w-row') : null;
+    if (mode === 'list' && label) {
+      const need = root.classList.contains('lib') ? 9.5 : 15.5;
       const lb = label.getBoundingClientRect();
       const lead = row.querySelector('.w-kind');
       if (lead) {
-        const gap = (mode === 'small' && !stacked ? (row.querySelector('.w-text') || label).getBoundingClientRect().left : lb.left) - lead.getBoundingClientRect().right;
-        if (gap < need) fails.push('the gutter between the face and the name of ' + who + ' is ' + r0(gap) + ' px (' + (need < 10 ? 10 : need < 15 ? 12 : 16) + ')');
+        const gap = lb.left - lead.getBoundingClientRect().right;
+        if (gap < need) fails.push('the gutter between the face and the name of ' + who + ' is ' + r0(gap) + ' px (' + (need < 10 ? 10 : 16) + ')');
       }
-      if (mode === 'list' && badge && badge.getBoundingClientRect().left - lb.right < need) fails.push('the gutter between the name and the badge of ' + who + ' is ' + r0(badge.getBoundingClientRect().left - lb.right) + ' px (' + (need < 10 ? 10 : need < 15 ? 12 : 16) + ')');
+      if (badge && badge.getBoundingClientRect().left - lb.right < need) fails.push('the gutter between the name and the badge of ' + who + ' is ' + r0(badge.getBoundingClientRect().left - lb.right) + ' px (' + (need < 10 ? 10 : 16) + ')');
+    }
+    if (mode !== 'list' && sib) {
+      // A channel row looks exactly like a video row of the same view: the same picture box, the picture's face and badge inside it, the text in
+      // the same place and the sub line in the same 16 px box.
+      const sr = sib.getBoundingClientRect();
+      const st = sib.querySelector('.w-thumb').getBoundingClientRect();
+      const th = row.querySelector('.w-thumb');
+      const tb = th.getBoundingClientRect();
+      if (Math.abs(tb.width - st.width) > 0.5 || Math.abs(tb.height - st.height) > 0.5) fails.push('the picture of ' + who + ' is ' + r0(tb.width) + ' x ' + r0(tb.height) + ' px, its siblings\' picture ' + r0(st.width) + ' x ' + r0(st.height) + ' px');
+      if (Math.abs(tb.left - rb.left - (st.left - sr.left)) > 0.5 || Math.abs(tb.top - rb.top - (st.top - sr.top)) > 0.5) fails.push('the picture of ' + who + ' sits ' + r0(tb.left - rb.left) + ', ' + r0(tb.top - rb.top) + ' px in its row, its siblings\' picture ' + r0(st.left - sr.left) + ', ' + r0(st.top - sr.top) + ' px');
+      if (face) {
+        const fb = face.getBoundingClientRect();
+        if (fb.left < tb.left - 0.5 || fb.right > tb.right + 0.5 || fb.top < tb.top - 0.5 || fb.bottom > tb.bottom + 0.5) fails.push('the face of ' + who + ' is outside its picture tile');
+        const icon = sib.querySelector('.w-thumbpic.tile svg');
+        if (mode === 'large') {
+          if (icon) {
+            const ib = icon.getBoundingClientRect();
+            if (Math.abs(fb.width - ib.width) > 0.5 || Math.abs(fb.height - ib.height) > 0.5) fails.push('the face of ' + who + ' is ' + r0(fb.width) + ' px, the icons of its siblings ' + r0(ib.width) + ' px');
+          }
+          if (Math.abs(fb.left + fb.width / 2 - (tb.left + tb.width / 2)) > 1 || Math.abs(fb.top + fb.height / 2 - (tb.top + tb.height / 2)) > 1) fails.push('the face of ' + who + ' is not centred in its picture tile');
+        } else if (Math.abs(fb.left + fb.width / 2 - (tb.left + tb.width / 2)) > 1) fails.push('the face of ' + who + ' is not centred across its picture tile');
+      }
+      if (badge) {
+        const bb = badge.getBoundingClientRect();
+        if (bb.left < tb.left - 0.5 || bb.right > tb.right + 0.5 || bb.top < tb.top - 0.5 || bb.bottom > tb.bottom + 0.5) fails.push('the "N new" badge of ' + who + ' is outside its picture tile');
+      }
+      const tx = row.querySelector('.w-text');
+      const stx = sib.querySelector('.w-text');
+      if (tx && stx) {
+        const d = tx.getBoundingClientRect().left - rb.left - (stx.getBoundingClientRect().left - sr.left);
+        if (Math.abs(d) > 0.5) fails.push('the text of ' + who + ' starts ' + r0(d) + ' px from its siblings\' text');
+        const gap = tx.getBoundingClientRect().left - th.getBoundingClientRect().right;
+        const sgap = stx.getBoundingClientRect().left - sib.querySelector('.w-thumb').getBoundingClientRect().right;
+        if (mode === 'small' && Math.abs(gap - sgap) > 0.5) fails.push('the gutter between the face and the name of ' + who + ' is ' + r0(gap) + ' px (its siblings\' ' + r0(sgap) + ')');
+      }
     }
     if (mode !== 'list') {
       const sub = row.querySelector('.w-chsub');
-      const k = row.querySelector('.w-chsub-k');
-      const a = row.querySelector('.w-chsub-a');
-      const t = row.querySelector('.w-chsub-t');
-      if (stacked && k) fails.push('the stacked row ' + who + ' still carries the "Newest:" word');
-      if (sub && (k || stacked) && a && t) {
-        const sb = sub.getBoundingClientRect();
-        // The newest title is shown whole: no ellipsis, and every word of it (a Range sees text a clipped box hides) inside the line's box, one line or the fixed
-        // two (small) or three (large) lines it wraps in; "Newest:" and the age stay inside it too.
-        const wrapped = sub.getAttribute('data-wrap') === 'y';
-        const ell = getComputedStyle(t).textOverflow === 'ellipsis' || getComputedStyle(sub).textOverflow === 'ellipsis';
-        let past = 0;
-        for (const e of [k, t, a].filter(Boolean)) {
-          const rg = document.createRange();
-          rg.selectNodeContents(e);
-          for (const q of rg.getClientRects()) past = Math.max(past, q.right - sb.right, q.bottom - sb.bottom, sb.left - q.left, sb.top - q.top);
+      const subShown = sub && getComputedStyle(sub).display !== 'none';
+      const play2 = row.querySelector('.w-play');
+      const tipText = (play2 && play2.title) || '';
+      const spoken = (play2 && play2.getAttribute('aria-label')) || '';
+      if (!sub) fails.push('the channel row ' + who + ' has no line under its name');
+      else if (subShown) {
+        const sibSub = sib && sib.querySelector('.w-sub');
+        const cs = getComputedStyle(sub);
+        if (sibSub) {
+          const ss = getComputedStyle(sibSub);
+          if (cs.fontSize !== ss.fontSize || cs.lineHeight !== ss.lineHeight) fails.push('the line under ' + who + ' is ' + cs.fontSize + '/' + cs.lineHeight + ', its siblings\' ' + ss.fontSize + '/' + ss.lineHeight);
+          if (Math.abs(sub.getBoundingClientRect().height - sibSub.getBoundingClientRect().height) > 0.5) fails.push('the line under ' + who + ' is ' + r0(sub.getBoundingClientRect().height) + ' px tall, its siblings\' ' + r0(sibSub.getBoundingClientRect().height) + ' px');
         }
-        const hidden = wrapped ? sub.scrollHeight - sub.clientHeight : sub.scrollWidth - sub.clientWidth;
-        if (ell || past > 1 || hidden > 1) fails.push('the newest title of ' + who + ' is cut (' + (ell ? 'an ellipsis' : r0(Math.max(past, hidden)) + ' px past its ' + (wrapped ? 'wrapped' : 'one-line') + ' box') + ')');
-        if (sb.bottom > rb.bottom + 0.5 || sb.top < rb.top - 0.5) fails.push('the line under ' + who + ' leaves its row');
-        if (!(sub.textContent || '').includes((t.textContent || '').trim())) fails.push('the newest title of ' + who + ' is missing from its line');
-        if (!/^(, |)(today|\d+d ago|\d+w ago|[A-Z][a-z]{2} \d+(, \d{4})?):?$/.test((a.textContent || '').replace(/\u00a0/g, ' ').trim())) fails.push('the age of ' + who + ' reads "' + a.textContent + '"');
+        const text = (sub.textContent || '').trim();
+        const sb = sub.getBoundingClientRect();
+        const rg = document.createRange();
+        rg.selectNodeContents(sub);
+        let past = 0;
+        for (const q of rg.getClientRects()) past = Math.max(past, q.right - sb.right, q.bottom - sb.bottom, sb.left - q.left, sb.top - q.top);
+        const ell = cs.textOverflow === 'ellipsis' && sub.scrollWidth > sub.clientWidth + 1;
+        if (ell || past > 1 || sub.scrollWidth > sub.clientWidth + 1 || sub.scrollHeight > sub.clientHeight + 1) fails.push('the line under ' + who + ' is cut (' + (ell ? 'an ellipsis' : r0(Math.max(past, sub.scrollWidth - sub.clientWidth)) + ' px past its box') + ')');
+        // A two-line name in the large view takes its slot's 40 px, so the line under it ends about 5 px past the 197 px row, as a video row's does under a two-line title (the row gap is 14 px).
+        const reach = mode === 'large' ? 6 : 0.5;
+        if (sb.bottom > rb.bottom + reach || sb.top < rb.top - 0.5) fails.push('the line under ' + who + ' leaves its row');
+        const short = /^(New upload .+|No uploads|Checking|Check failed)$/.test(text);
+        const fullText = /^(Newest: .+, (today|\d+d ago|\d+w ago|[A-Z][a-z]{2} \d+(, \d{4})?)|No uploads found|Could not check for uploads|Checking for uploads)$/.test(text);
+        if (!short && !fullText) fails.push('the line under ' + who + ' reads "' + text + '"');
+        if (short) {
+          // The short form is for a line the whole sentence does not fit: the full sentence and the newest title are in the hover tip and the spoken name.
+          const m = /Newest: (.*)$/.exec(tipText);
+          const whole = m ? 'Newest: ' + m[1] : tipText;
+          if (!tipText.includes(whole) || (m && !spoken.includes('newest ' + m[1].replace(/, [^,]*$/, '')))) fails.push('the short line of ' + who + ' has no full sentence in its hover tip or spoken name');
+          if (!m && !/(No uploads found|Could not check for uploads|Checking for uploads)/.test(tipText)) fails.push('the short line of ' + who + ' has no full sentence in its hover tip (' + tipText + ')');
+          const probe = document.createElement('span');
+          probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:' + cs.font;
+          probe.textContent = m ? whole : tipText;
+          sub.parentElement.appendChild(probe);
+          const pw = probe.getBoundingClientRect().width;
+          probe.remove();
+          if (pw <= sb.width + 0.5) fails.push('the line under ' + who + ' says the short form "' + text + '" although the whole sentence fits its line');
+        }
+        row.setAttribute('data-fit-form', short ? 'short' : 'full');
+      }
+      // Hovered: Rename and Remove never lie over any of the row's text (the name, the line under it, the initials, the badge).
+      if (hovered) {
+        const texts = [...row.querySelectorAll('.w-label, .w-chsub, .w-chinit, .w-newbadge')].filter((e) => getComputedStyle(e).display !== 'none');
+        for (const m of row.querySelectorAll('.w-mini')) {
+          if (getComputedStyle(m).display === 'none') continue;
+          const mb = m.getBoundingClientRect();
+          if (mb.width === 0) continue;
+          let hit = false;
+          for (const e of texts) {
+            const r2 = document.createRange();
+            r2.selectNodeContents(e);
+            for (const q of r2.getClientRects()) if (q.width > 0 && mb.left < q.right && q.left < mb.right && mb.top < q.bottom && q.top < mb.bottom) hit = true;
+          }
+          if (hit) { fails.push('the row\'s actions lie over the text of ' + who + ' (under the row\'s actions)'); break; }
+        }
       }
     }
     // The badge shows (also while the row's actions do) and the actions never lie over it.
@@ -133,7 +206,7 @@ function measureWatchChannels() {
     }
     if (play && play.disabled) {
       disabled += 1;
-      const said = [...row.querySelectorAll('.w-count, .w-sub')].some((e) => (mode === 'list' ? /^(No uploads|Check failed|Checking)$/ : /^(No uploads found|Could not check for uploads|Checking for uploads)$/).test((e.textContent || '').trim()) && e.getBoundingClientRect().width > 0);
+      const said = [...row.querySelectorAll('.w-count, .w-sub')].some((e) => (mode === 'list' ? /^(No uploads|Check failed|Checking)$/ : /^(No uploads found|Could not check for uploads|Checking for uploads|No uploads|Check failed|Checking)$/).test((e.textContent || '').trim()) && e.getBoundingClientRect().width > 0);
       if (!said) fails.push('the disabled row ' + who + ' does not say "No uploads found"');
       // The list's short word has the whole sentence in the row's hover tip and spoken name.
       if (mode === 'list' && !/^(No uploads found|Could not check for uploads|Checking for uploads)$/.test(play.title || '')) fails.push('the disabled row ' + who + ' has no full sentence in its hover tip (' + play.title + ')');
@@ -141,22 +214,10 @@ function measureWatchChannels() {
       if (badge) fails.push('the row without uploads ' + who + ' carries a badge');
     }
   }
-  // The text of a channel row starts where its siblings' text does (the small view's first column).
-  if (mode === 'small') {
-    const own = list.querySelector('.w-item .w-row:not(.ch-row) .w-text');
-    const ownRow = list.querySelector('.w-item .w-row:not(.ch-row)');
-    for (const row of rows) {
-      const tx = row.querySelector('.w-text');
-      if (own && ownRow && tx && !row.classList.contains('stacked')) {
-        const d = tx.getBoundingClientRect().left - row.getBoundingClientRect().left - (own.getBoundingClientRect().left - ownRow.getBoundingClientRect().left);
-        if (Math.abs(d) > 0.5) fails.push('the text of "' + (row.querySelector('.w-label')?.textContent || '?').trim().slice(0, 18) + '" starts ' + r0(d) + ' px from its siblings\' text');
-      }
-    }
-  }
   const lead = rows[0];
-  if (lead && mode !== 'list' && !lead.classList.contains('none') && !lead.classList.contains('stacked') && !(lead.textContent || '').includes('Newest')) fails.push('the first channel has no "Newest:" line');
-  if (lead && lead.classList.contains('stacked') && !(lead.querySelector('.w-chsub-t')?.textContent || '').trim()) fails.push('the first channel has no newest title line');
-  return { rows: rows.length, badges, disabled, tiles, mode, fails };
+  if (lead && mode !== 'list' && !lead.classList.contains('none') && !/^(Newest: |New upload )/.test((lead.querySelector('.w-chsub') || { textContent: '' }).textContent) && getComputedStyle(lead.querySelector('.w-chsub') || lead).display !== 'none') fails.push('the first channel has no newest line');
+  const form = lead ? lead.getAttribute('data-fit-form') : null;
+  return { rows: rows.length, badges, disabled, tiles, mode, form, fails };
 }
 
 /**
@@ -215,8 +276,10 @@ const L_SMALL = 'Watch channels, library small view';
 const L_LARGE = 'Watch channels, library large view';
 const withChan = (chan, chip = 'channel') => BASE.replace('wchan=two', `wchan=${chan}`).replace('wchip=channel', `wchip=${chip}`);
 const V_LIST_N = 'Watch channels, grown list view, 60 character name';
-const V_LARGE_N = 'Watch channels, grown large view, 60 character name';
-const L_LARGE_N = 'Watch channels, library large view, 60 character name';
+const V_LARGE_N = 'Watch channels, grown large view, 44 character name';
+const V_LARGE_S = 'Watch channels, grown large view, short newest title';
+const L_SMALL_HOVER = 'Watch channels, library small view, row hovered';
+const L_LARGE_N = 'Watch channels, library large view, 44 character name';
 const V_SMALL_ALL = 'Watch channels, grown small view, beside the other kinds';
 const V_REST_F = 'Watch channels, card at rest, failed check, 30 character name';
 const L_LIST_F = 'Watch channels, library list view, failed check, 30 character name';
@@ -235,19 +298,21 @@ const variants = [
   { name: L_LIST_F, q: `?${withChan('failed')}&wmode=list`, checks: ['.lib'], click: OPEN_LIB, late: true },
   { name: L_LARGE, q: `?${BASE}&wmode=large`, checks: ['.lib'], click: OPEN_LIB, late: true },
   { name: V_LIST_N, q: `?${withChan('longname')}&wmode=list`, checks: ['.w-card'], click: GROW_STEPS },
-  { name: V_LARGE_N, q: `?${withChan('longname')}&wmode=large`, checks: ['.w-card'], click: GROW_STEPS },
-  { name: L_LARGE_N, q: `?${withChan('longname')}&wmode=large`, checks: ['.lib'], click: OPEN_LIB, late: true },
+  { name: V_LARGE_N, q: `?${withChan('longlarge')}&wmode=large`, checks: ['.w-card'], click: GROW_STEPS },
+  { name: L_LARGE_N, q: `?${withChan('longlarge')}&wmode=large`, checks: ['.lib'], click: OPEN_LIB, late: true },
+  { name: V_LARGE_S, q: `?${withChan('shorttitle')}&wmode=large`, checks: ['.w-card'], click: GROW_STEPS },
+  { name: L_SMALL_HOVER, q: `?${BASE}&wmode=small`, checks: ['.lib'], click: `${OPEN_LIB} >> hover:.lib .w-row.ch-row`, late: true },
   { name: L_LIST_HOVER, q: `?${BASE}&wmode=list`, checks: ['.lib'], click: `${OPEN_LIB} >> hover:.lib .w-row.ch-row`, late: true },
   { name: V_CHIPS, q: `?${withChan('two', 'all')}`, checks: ['.w-card'] },
   { name: V_CHIPS_LIST, q: `?${withChan('longname', 'all')}&wmode=list`, checks: ['.w-card'], click: GROW_STEPS },
 ];
 const WANT = {
   [V_REST]: 'list', [V_LIST]: 'list', [V_SMALL]: 'small', [V_LARGE]: 'large', [L_LIST]: 'list', [L_SMALL]: 'small', [L_LARGE]: 'large',
-  [V_SMALL_ALL]: 'small', [V_REST_F]: 'list', [L_LIST_F]: 'list', [V_LIST_N]: 'list', [V_LARGE_N]: 'large', [L_LARGE_N]: 'large', [L_LIST_HOVER]: 'list',
+  [V_SMALL_ALL]: 'small', [V_REST_F]: 'list', [L_LIST_F]: 'list', [V_LIST_N]: 'list', [V_LARGE_N]: 'large', [L_LARGE_N]: 'large', [L_LIST_HOVER]: 'list', [V_LARGE_S]: 'large', [L_SMALL_HOVER]: 'small',
 };
 const on = (...names) => (v) => names.includes(v.name);
 const grown = [V_LIST, V_SMALL, V_LARGE, V_LIST_N, V_LARGE_N];
-const lib = [L_LIST, L_SMALL, L_LARGE, L_LARGE_N, L_LIST_HOVER, L_LIST_F];
+const lib = [L_LIST, L_SMALL, L_LARGE, L_LARGE_N, L_LIST_HOVER, L_LIST_F, L_SMALL_HOVER];
 
 export default {
   name: 'watch-channels',
@@ -274,6 +339,11 @@ export default {
         else {
           if (m.mode !== WANT[variant.name]) fails.push('the ' + m.mode + ' view is drawn, not the ' + WANT[variant.name] + ' view that was asked for');
           const failed = variant.name.includes('failed check');
+          // The 48 character newest title never fits one line of the 16 px sub box (short form); a short one does in the large view (the whole sentence).
+          if (m.mode !== 'list' && variant.name !== L_SMALL_HOVER) {
+            const want = variant.name === V_LARGE_S ? 'full' : 'short';
+            if (m.form !== want) fails.push('the first channel shows the ' + m.form + ' line (the ' + want + ' form is the right one here)');
+          }
           if (m.badges !== (failed ? 0 : 1)) fails.push(m.badges + ' badges (' + (failed ? 'none, no upload is known' : 'one, on the channel with new uploads') + ')');
           if (m.disabled !== (failed ? 2 : 1)) fails.push(m.disabled + ' disabled rows (' + (failed ? 'two, both channels without an upload' : 'one, the channel with no uploads') + ')');
         }
@@ -303,11 +373,14 @@ export default {
       'chrow-name-cut': { css: '.ch-row .w-label { height: 12px !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the name "[^"]*" runs [\d.]+ px past its box/m, appliesTo: on(V_LIST, V_SMALL) },
       'chrow-name-fade': { css: '.ch-row .w-label { white-space: nowrap !important; width: 40px !important; flex: none !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the name "[^"]*" is cut sideways/m, appliesTo: on(V_REST, V_LIST) },
       'chrow-gutter': { css: '.w-list .w-row.ch-row .w-play { gap: 4px !important; }', expect: /^ *FAIL watch channels: the gutter between the (face and the name|name and the badge) of/m, appliesTo: on(V_LIST, V_SMALL) },
-      'chrow-title-ellipsis': { css: '.w-chsub { white-space: nowrap !important; text-overflow: ellipsis !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the newest title of "[^"]*" is cut/m, appliesTo: on(V_SMALL, V_LARGE, L_SMALL, V_LARGE_N, L_LARGE) },
-      'chrow-stack-height': { css: '.w-row.ch-row.stacked, .w-row.ch-row.stacked .w-play { height: 90px !important; }', expect: /^ *FAIL watch channels: the channel row "[^"]*" is [\d.]+ px tall \(64 in the small view\)/m, appliesTo: on(L_SMALL) },
-      'chrow-stack-cut': { css: '.w-chstack .w-sub.w-chsub { height: 18px !important; }', expect: /^ *FAIL watch channels: the newest title of "[^"]*" is cut/m, appliesTo: on(L_SMALL) },
+      'chrow-title-ellipsis': { css: '.w-chsub { width: 60px !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL watch channels: the line under "[^"]*" is cut/m, appliesTo: on(V_SMALL, V_LARGE, L_SMALL, V_LARGE_N, L_LARGE) },
+      'chrow-sub-cut': { css: '.w-chsub { height: 8px !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the line under "[^"]*" is (cut|[\d.]+ px tall)/m, appliesTo: on(V_LARGE, V_LARGE_N, L_LARGE, L_SMALL) },
+      'chrow-pic-large': { css: '.w-list.m-large .w-row.ch-row .w-thumb { aspect-ratio: auto !important; height: 60px !important; }', expect: /^ *FAIL watch channels: the picture of "[^"]*" is [\d.]+ x [\d.]+ px, its siblings' picture/m, appliesTo: on(V_LARGE, L_LARGE, V_LARGE_N, V_LARGE_S) },
+      'chrow-pic-small': { css: '.w-list.m-small .w-row.ch-row .w-thumb { width: 92px !important; }', expect: /^ *FAIL watch channels: the picture of "[^"]*" is [\d.]+ x [\d.]+ px, its siblings' picture/m, appliesTo: on(V_SMALL, L_SMALL, L_SMALL_HOVER) },
+      'chrow-face-off': { css: '.w-list.m-large .w-chtile { place-items: start !important; }', expect: /^ *FAIL watch channels: the face of "[^"]*" is not centred in its picture tile/m, appliesTo: on(V_LARGE, L_LARGE) },
+      'chrow-hover-cover': { css: '.lib .lib-grid.m-small .w-row.ch-row:is(:hover, :focus-within) .w-text > .w-label { width: 100% !important; --fit-box-h: 40px !important; }', expect: /^ *FAIL watch channels: the row's actions lie over the text of/m, appliesTo: on(L_SMALL_HOVER) },
+      'chrow-hover-sub': { css: '.lib .lib-grid.m-small .w-row.ch-row:is(:hover, :focus-within) .w-text > .w-chsub { display: block !important; }', expect: /^ *FAIL watch channels: (the row's actions lie over the text of|the line under "[^"]*" leaves its row)/m, appliesTo: on(L_SMALL_HOVER) },
       'chrow-status-long': { css: '.w-row.ch-row .w-count { min-width: 330px !important; }', expect: /^ *FAIL watch channels: the name "[^"]*" (wraps to \d+ lines although it fits one line|is cut sideways|runs [\d.]+ px past its box|is cut \(faded\))/m, appliesTo: on(V_REST_F, L_LIST_F) },
-      'chrow-title-box': { css: '.w-chsub { height: 18px !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the newest title of "[^"]*" is cut/m, appliesTo: on(V_LARGE, V_LARGE_N, L_LARGE) },
       'chrow-chip-cut': { css: '.w-chips > .w-chip:nth-child(2) { margin-right: 400px !important; }', expect: /^ *FAIL watch channels: a chip \([^)]*\) is cut by the strip's edge/m, appliesTo: on(V_REST, V_CHIPS) },
       'chrow-chip-hidden': { css: '.w-chips > .w-chip[aria-pressed="true"] { opacity: 0 !important; }', expect: /^ *FAIL watch channels: a chip \([^)]*\) is faded or parked out of sight/m, appliesTo: on(V_REST, V_CHIPS) },
       'chrow-no-more': { css: '.w-chips > .w-more { display: none !important; }', expect: /^ *FAIL watch channels: the \+N chip is not drawn/m, appliesTo: on(V_CHIPS) },

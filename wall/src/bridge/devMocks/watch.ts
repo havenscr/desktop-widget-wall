@@ -89,7 +89,7 @@ import { registerWatchHistoryMocks } from './watchHistory';
  *                             fourth search result), or two with the first one full (50). Without `ytown` the stores are empty, as with no playlist yet.
  *   ?wjump=playlist|video|none   (with `watch=mock`) what the wall's own player played last: a saved playlist, "Night Drive" (Work's
  *                             "Jump back in" offer), a saved video (no offer), or nothing known (no offer)
- *   ?wchan=two|longname|narrow       (with `watch=mock`) two saved channels after the list: one with a long newest title (2 new), one with no uploads found; `longname` gives the first a 60 character name, `narrow` the shortest pair the library's small view holds whole
+ *   ?wchan=two|longname|narrow       (with `watch=mock`) two saved channels after the list: one with a long newest title (2 new), one with no uploads found; `longname` gives the first a 60 character name, `longlarge` a 44 character one, `shorttitle` gives it a 10 character newest title (the whole "Newest:" sentence fits a large tile), `narrow` the shortest pair the library's small view holds whole
  *   ?wplace=work|home|meet    watch behaviour: after it starts, go to that place, so the video
  *                             plays out of sight and the rail marks Unwind
  */
@@ -104,8 +104,10 @@ const CHAN_NONE = 'UCwatchmockchannel000002';
 const CHAN_NAME = 'Slow cooking and evening mixes';
 /** 60 characters, for `?wchan=longname`. */
 const CHAN_NAME_60 = 'Slow cooking, evening mixes, long kitchen afternoons, vol 33';
-const chanName = () => (knob('wchan') === 'longname' ? CHAN_NAME_60 : knob('wchan') === 'narrow' ? CHAN_NAME_NARROW : CHAN_NAME);
-const chanNewest = () => (knob('wchan') === 'narrow' ? CHAN_NEWEST_NARROW : CHAN_NEWEST);
+/** 44 characters, for `?wchan=longlarge`: a long name that two 16 px lines of the library's large tile still hold (a video row's title slot has the same two lines). */
+const CHAN_NAME_44 = 'Slow cooking, evening mixes, long afternoons';
+const chanName = () => (knob('wchan') === 'longname' ? CHAN_NAME_60 : knob('wchan') === 'longlarge' ? CHAN_NAME_44 : knob('wchan') === 'narrow' ? CHAN_NAME_NARROW : CHAN_NAME);
+const chanNewest = () => (knob('wchan') === 'narrow' ? CHAN_NEWEST_NARROW : knob('wchan') === 'shorttitle' ? 'Ragu night' : CHAN_NEWEST);
 const CHAN_NEWEST = 'Slow Sunday ragu from scratch, part two of three';
 /** For `?wchan=narrow`: the longest name and title that two small lines of the library's 296 px column hold whole. */
 const CHAN_NAME_NARROW = 'Slow cooking mixes';

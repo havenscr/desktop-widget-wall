@@ -2315,7 +2315,7 @@ button.ws-play[aria-disabled='true'] {
   margin-right: 76px;
 }
 /* A 16 px gutter between a channel row's parts in the list view. The small view keeps its siblings' gap, so the text lines up with theirs. */
-.w-list.m-list .w-row.ch-row .w-play {
+.w-list:not(.m-large):not(.m-small) .w-row.ch-row .w-play {
   gap: 16px;
 }
 /* The small view's face is a 44 px circle at the top of its 54 px tile, so the badge can lie across the tile's foot without covering the initials. */
@@ -2341,11 +2341,11 @@ button.ws-play[aria-disabled='true'] {
   top: 6px;
   left: 6px;
 }
-/* The library's small view shows Rename and Remove over the end of a hovered row: as the list view does, the name keeps clear of them (padding on the right
+/* The library's small view shows Rename and Remove over the end of a hovered row: as the list view does, the name keeps clear of them (a narrower box
    re-fits the title, which may take a third line at 16 px) and the sub line, which has no room beside them even in its short form, gives the place up
    while they show; its full sentence is the row's hover tip. */
 .lib .lib-grid.m-small .w-row.ch-row:is(:hover, :focus-within) .w-text > .w-label {
-  padding-right: 72px;
+  width: calc(100% - 66px);
   --fit-box-h: 54px;
 }
 .lib .lib-grid.m-small .w-row.ch-row:is(:hover, :focus-within) .w-text > .w-chsub {
