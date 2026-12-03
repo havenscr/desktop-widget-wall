@@ -489,6 +489,7 @@ function measureTasks() {
       if (lb2.height > 110) fails.push('tasks: the short calendar is ' + r1(lb2.height) + ' px tall, expected about 104');
       for (const [i, b] of boxes.entries()) if (b.bottom > top2 + 0.5) fails.push('tasks: the short calendar covers lane ' + (i + 1));
       if (!layerEl.querySelector('.rib')) fails.push('tasks: the short calendar shows no ribbon');
+      if (getComputedStyle(layerEl).visibility === 'hidden' || parseFloat(getComputedStyle(layerEl).opacity) < 0.5) fails.push('tasks: the short calendar is up but not visible');
       if (!layerEl.querySelector('.t-cover')) fails.push('tasks: the short calendar has no Open Work cover');
       if (line && parseFloat(getComputedStyle(line).opacity) > 0.05) fails.push('tasks: the thin line shows through the short calendar');
     } else if (lb2.top < 720 - 2 - 0.5 && getComputedStyle(layerEl).visibility !== 'hidden') fails.push('tasks: the short calendar is on screen at rest');
@@ -697,7 +698,7 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Add box, a long typed title',
       },
       'tasktab-add-overflow': {
-        css: '.tb-addrow { gap: 200px !important; }',
+        css: '.tb-addrow { gap: 200px !important; } .tb-addrow > * { flex: none !important; }',
         expect: /^ *FAIL tasks: (an add box control sits outside the box|two add box controls overlap)/m,
         appliesTo: (v) => v.name === 'Tasks, Add box, All',
       },
@@ -728,7 +729,7 @@ export default {
       },
       'tasktab-sliver-wont-slide': {
         css: '.t-day .u-work.slide[data-shown] { visibility: hidden !important; opacity: 0 !important; }',
-        expect: /^ *FAIL tasks: (the short calendar shows no ribbon|the pointer at the bottom edge did not bring)/m,
+        expect: /^ *FAIL tasks: the short calendar is up but not visible/m,
         appliesTo: (v) => v.name === 'Tasks, Today, the short calendar up',
       },
       'tasktab-open-whole-after-error': {
@@ -842,7 +843,7 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Move menu open, a row in Urgent + Important',
       },
       'tasktab-moved-row-off-view': {
-        css: '.tb-lane[data-lane=q4] .tb-list { height: 100px !important; }',
+        css: '.tb-lane[data-lane=q4] .tb-list { max-height: 100px !important; }',
         expect: /^ *FAIL tasks: the moved open row is not whole in its lane/m,
         appliesTo: (v) => v.name === 'Tasks, Move, the first Urgent + Important row into a full Neither lane',
       },
