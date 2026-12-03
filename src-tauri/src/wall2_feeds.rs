@@ -1029,6 +1029,93 @@ pub async fn wall2_task_done(window: tauri::WebviewWindow, app: tauri::AppHandle
     .map_err(|_| "The request did not finish".to_string())?
 }
 
+// Section: adding a task
+
+/// The title a new task may have: trimmed, 1 to `MAX_TITLE_CHARS` characters, no control or invisible format character.
+fn check_new_title(raw: &str) -> Result<String, String> {
+    let t = raw.trim();
+    if t.is_empty() {
+        return Err("Type a title first".to_string());
+    }
+    if t.chars().count() > MAX_TITLE_CHARS {
+        return Err(format!("The title is over {MAX_TITLE_CHARS} characters"));
+    }
+    if t.chars().any(is_unsafe_char) {
+        return Err("The title has a character that cannot be used".to_string());
+    }
+    Ok(t.to_string())
+}
+
+/// The quadrant lane as the store's two flags (urgent, important): q1 1/1, q2 1/0, q3 0/1, q4 0/0.
+fn lane_flags(lane: &str) -> Result<(u8, u8), String> {
+    match lane {
+        "q1" => Ok((1, 1)),
+        "q2" => Ok((1, 0)),
+        "q3" => Ok((0, 1)),
+        "q4" => Ok((0, 0)),
+        _ => Err("Invalid lane".to_string()),
+    }
+}
+
+/// An all-day due date as the store holds one (midnight UTC of the date, flagged all day): the local
+/// day `days_ahead` after the one that holds `now`.
+fn all_day_due(now: i64, off: &dyn Fn(i64) -> i64, days_ahead: i64) -> String {
+    let (y, m, d) = crate::wall2_meet::civil_from_days((now + off(now)).div_euclid(86_400) + days_ahead);
+    format!("{y:04}-{m:02}-{d:02}T00:00:00Z")
+}
+
+/// The request body of a new task, built only from the typed fields. `due` is "today" or "tomorrow".
+fn add_body(title: &str, lane: &str, due: Option<&str>, now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
+    let title = check_new_title(title)?;
+    let (urgent, important) = lane_flags(lane)?;
+    let mut body = serde_json::json!({"title": title, "urgent": urgent, "important": important});
+    let days = match due {
+        None => None,
+        Some("today") => Some(0),
+        Some("tomorrow") => Some(1),
+        Some(_) => return Err("Invalid due".to_string()),
+    };
+    if let Some(days) = days {
+        body["due_at"] = Value::String(all_day_due(now, off, days));
+        body["due_is_all_day"] = Value::from(1);
+    }
+    Ok(body)
+}
+
+/// POSTs the body and returns the new task's id: 200 or 201 with an id that passes `valid_task_id`; nothing else.
+fn post_new_task(base: &str, body: &Value) -> Result<String, String> {
+    let resp = agent()
+        .post(&format!("{base}/api/tasks"))
+        .set("Content-Type", "application/json")
+        .set("Accept", "application/json")
+        .send_string(&body.to_string())
+        .map_err(describe)?;
+    let code = resp.status();
+    if code != 200 && code != 201 {
+        return Err(format!("The service answered {code}"));
+    }
+    let answer: Value = serde_json::from_slice(&read_body(resp)?).map_err(|_| "The answer was not JSON".to_string())?;
+    let id = answer.get("id").and_then(as_id).or_else(|| answer.get("task").and_then(|t| t.get("id")).and_then(as_id));
+    id.filter(|i| valid_task_id(i)).ok_or_else(|| "The answer had no task id".to_string())
+}
+
+/// Adds a task to the task app: a title, a lane (q1 to q4) and, optionally, "today" or "tomorrow" (all day).
+/// The body is built here from those fields alone. Returns the new task's id. Nothing is logged but fixed words.
+#[tauri::command]
+pub async fn wall2_task_add(window: tauri::WebviewWindow, app: tauri::AppHandle, title: String, lane: String, due: Option<String>) -> Result<String, String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let body = add_body(&title, &lane, due.as_deref(), now_epoch(), &local_offset_secs)?;
+    let base = read_base(&app, "tasksBaseUrl", true)?;
+    let out = tauri::async_runtime::spawn_blocking(move || post_new_task(&base, &body))
+        .await
+        .map_err(|_| "The request did not finish".to_string())?;
+    match &out {
+        Ok(_) => eprintln!("wall2 task add: added"),
+        Err(_) => eprintln!("wall2 task add: refused or failed"),
+    }
+    out
+}
+
 // Section: opening a task
 
 /// The task ids each kind of read showed in its last good answer, by read (`next`, or the
@@ -1616,6 +1703,7 @@ mod tests {
             ("pub async fn wall2_tasks_lists(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_tasks_next(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_done(", "crate::wall2_meet::require_wall2(window.label())?;"),
+            ("pub async fn wall2_task_add(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_home_security(", "crate::wall2_meet::require_wall2(window.label())?;"),
 
         ] {
@@ -1623,6 +1711,106 @@ mod tests {
             let first = body[body.find('{').expect("body") + 1..].trim_start();
             assert!(first.starts_with(check), "{command}");
         }
+    }
+
+
+    fn add_server(code: u16, body: &'static str) -> (String, std::sync::mpsc::Receiver<String>) {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let _ = s.set_read_timeout(Some(Duration::from_millis(300)));
+                let mut seen = Vec::new();
+                let mut buf = [0u8; 4096];
+                while let Ok(n) = s.read(&mut buf) {
+                    if n == 0 {
+                        break;
+                    }
+                    seen.extend_from_slice(&buf[..n]);
+                }
+                let _ = tx.send(String::from_utf8_lossy(&seen).to_string());
+                let _ = s.write_all(format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
+            }
+        });
+        (base, rx)
+    }
+
+    // 2026-03-08 20:00 UTC; at UTC-8 that is 12:00 on the 8th, at UTC+14 it is 10:00 on the 9th.
+    const ADD_NOW: i64 = 1_773_000_000;
+
+    #[test]
+    fn add_body_has_the_flags_of_each_lane_and_nothing_else() {
+        let off = |_: i64| 0;
+        for (lane, u, i) in [("q1", 1, 1), ("q2", 1, 0), ("q3", 0, 1), ("q4", 0, 0)] {
+            let b = add_body("  Buy milk ", lane, None, ADD_NOW, &off).unwrap();
+            assert_eq!(b, json!({"title": "Buy milk", "urgent": u, "important": i}), "{lane}");
+        }
+    }
+
+    #[test]
+    fn add_body_due_is_the_local_day_all_day() {
+        let behind = |_: i64| -8 * 3600;
+        let ahead = |_: i64| 14 * 3600;
+        let b = add_body("x", "q4", Some("today"), ADD_NOW, &behind).unwrap();
+        assert_eq!(b["due_at"], "2026-03-08T00:00:00Z");
+        assert_eq!(b["due_is_all_day"], 1);
+        assert_eq!(add_body("x", "q4", Some("tomorrow"), ADD_NOW, &behind).unwrap()["due_at"], "2026-03-09T00:00:00Z");
+        assert_eq!(add_body("x", "q4", Some("today"), ADD_NOW, &ahead).unwrap()["due_at"], "2026-03-09T00:00:00Z");
+        assert_eq!(add_body("x", "q4", Some("tomorrow"), ADD_NOW, &ahead).unwrap()["due_at"], "2026-03-10T00:00:00Z");
+        // The month's last day rolls over.
+        assert_eq!(all_day_due(1_772_323_200, &|_| 0, 1), "2026-03-02T00:00:00Z");
+        assert_eq!(all_day_due(1_772_236_800, &|_| 0, 1), "2026-03-01T00:00:00Z");
+        let keys: Vec<&String> = b.as_object().unwrap().keys().collect();
+        assert_eq!(keys.len(), 5);
+    }
+
+    #[test]
+    fn add_refuses_bad_titles_lanes_and_due_values() {
+        let off = |_: i64| 0;
+        for bad in ["", "   ", "\t\n", "a\nb", "a\u{0}b", "a\u{202e}b", "a\u{200b}b", "a\u{2066}b", "a\u{feff}b", &"x".repeat(201)] {
+            assert!(add_body(bad, "q1", None, ADD_NOW, &off).is_err(), "{bad:?}");
+        }
+        assert!(add_body(&"x".repeat(200), "q1", None, ADD_NOW, &off).is_ok());
+        assert!(add_body("é ünï 日本", "q1", None, ADD_NOW, &off).is_ok());
+        for lane in ["", "q0", "q5", "Q1", "urgent", "q1 "] {
+            assert_eq!(add_body("x", lane, None, ADD_NOW, &off), Err("Invalid lane".to_string()), "{lane}");
+        }
+        for due in ["", "Today", "next week", "2026-03-08", "today "] {
+            assert_eq!(add_body("x", "q1", Some(due), ADD_NOW, &off), Err("Invalid due".to_string()), "{due}");
+        }
+    }
+
+    #[test]
+    fn add_posts_the_body_and_returns_only_a_valid_id() {
+        let (base, rx) = add_server(201, r#"{"id":"abc-123","title":"x"}"#);
+        let body = json!({"title": "Buy milk", "urgent": 0, "important": 1});
+        assert_eq!(post_new_task(&base, &body), Ok("abc-123".to_string()));
+        let seen = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(seen.starts_with("POST /api/tasks HTTP/1.1"), "{seen}");
+        assert!(seen.to_ascii_lowercase().contains("content-type: application/json"), "{seen}");
+        assert!(!seen.to_ascii_lowercase().contains("origin:"), "{seen}");
+        assert!(seen.ends_with(&body.to_string()), "{seen}");
+        assert_eq!(post_new_task(&add_server(200, r#"{"id":42}"#).0, &body), Ok("42".to_string()));
+        assert_eq!(post_new_task(&add_server(201, r#"{"task":{"id":"t9"}}"#).0, &body), Ok("t9".to_string()));
+    }
+
+    #[test]
+    fn add_failures_say_a_plain_reason() {
+        let body = json!({"title": "x", "urgent": 0, "important": 0});
+        assert_eq!(post_new_task(&add_server(400, r#"{"error":"bad"}"#).0, &body), Err("The service answered 400".to_string()));
+        assert_eq!(post_new_task(&add_server(500, "oops").0, &body), Err("The service answered 500".to_string()));
+        assert_eq!(post_new_task(&add_server(302, "").0, &body), Err("The service answered 302".to_string()));
+        assert_eq!(post_new_task(&add_server(201, "<html>").0, &body), Err("The answer was not JSON".to_string()));
+        for odd in ["{}", "[]", "null", r#"{"id":""}"#, r#"{"id":"a/b"}"#, r#"{"id":"../x"}"#, r#"{"id":null}"#] {
+            assert_eq!(post_new_task(&add_server(201, odd).0, &body), Err("The answer had no task id".to_string()), "{odd}");
+        }
+        let gone = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!("http://{}", l.local_addr().unwrap())
+        };
+        assert_eq!(post_new_task(&gone, &body), Err("Could not reach the service".to_string()));
     }
 
     #[test]
