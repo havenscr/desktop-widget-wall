@@ -921,10 +921,11 @@ fn merge_precheck(ready: &Mutex<ReadyList>, id: &str, pr: u64, head: &str, now: 
     }
 }
 
-/// The helper's answer: only fixed words and small counts pass; anything else is `failed`
+/// The helper's answer: only fixed words and small counts pass; anything else is `unknown`
 /// with `bad-answer`.
 fn parse_merge_answer(bytes: &[u8]) -> MergeOutcome {
-    let bad = || outcome("failed", Some("bad-answer"));
+    // The request was sent, so an answer that cannot be read may still have merged: unknown.
+    let bad = || outcome("unknown", Some("bad-answer"));
     if bytes.len() > MAX_MERGE_ANSWER {
         return bad();
     }
@@ -1024,6 +1025,7 @@ fn merge_with(
 fn merge_log_words(o: &MergeOutcome) -> &'static str {
     match (o.result.as_str(), o.reason.as_deref()) {
         ("merged", _) => "merged",
+        ("unknown", Some("bad-answer")) => "unknown bad-answer",
         ("unknown", _) => "unknown",
         ("refused", Some("ci-failing")) => "refused ci-failing",
         ("refused", Some("ci-running")) => "refused ci-running",
@@ -1049,7 +1051,6 @@ fn merge_log_words(o: &MergeOutcome) -> &'static str {
         ("failed", Some("github-down")) => "failed github-down",
         ("failed", Some("upstream")) => "failed upstream",
         ("failed", Some("unreachable")) => "failed unreachable",
-        ("failed", Some("bad-answer")) => "failed bad-answer",
         _ => "other",
     }
 }
@@ -3268,8 +3269,8 @@ mod day_record_tests {
     }
 
     #[test]
-    fn a_strange_answer_is_failed_bad_answer() {
-        let bad = outcome("failed", Some("bad-answer"));
+    fn a_strange_answer_is_unknown_bad_answer() {
+        let bad = outcome("unknown", Some("bad-answer"));
         assert_eq!(parse_merge_answer(br#"{"result":"exploded"}"#), bad);
         assert_eq!(parse_merge_answer(br#"{"result":"refused","reason":"you owe GitHub money"}"#), bad);
         assert_eq!(parse_merge_answer(br#"{"reason":"draft"}"#), bad);
@@ -3279,6 +3280,11 @@ mod day_record_tests {
         assert_eq!(parse_merge_answer(big.as_bytes()), bad);
         let (out, _) = run_merge("", "{ junk", 200);
         assert_eq!(out.unwrap(), bad);
+        let (out, _) = run_merge("", r#"{"result":"exploded"}"#, 200);
+        assert_eq!(out.unwrap(), bad);
+        let (out, _) = run_merge("", r#"{"result":"refused","reason":"nonsense"}"#, 200);
+        assert_eq!(out.unwrap(), bad);
+        assert_eq!(merge_log_words(&bad), "unknown bad-answer");
     }
 
     #[test]
@@ -3501,7 +3507,7 @@ mod day_record_tests {
 
     #[test]
     fn merge_log_words_are_static_and_name_nothing() {
-        for (r, w, want) in [("merged", None, "merged"), ("unknown", None, "unknown"), ("refused", Some("ci-failing"), "refused ci-failing"), ("failed", Some("unreachable"), "failed unreachable"), ("failed", Some("bad-answer"), "failed bad-answer")] {
+        for (r, w, want) in [("merged", None, "merged"), ("unknown", None, "unknown"), ("refused", Some("ci-failing"), "refused ci-failing"), ("failed", Some("unreachable"), "failed unreachable"), ("unknown", Some("bad-answer"), "unknown bad-answer")] {
             assert_eq!(merge_log_words(&outcome(r, w)), want);
         }
         assert_eq!(merge_log_words(&outcome("refused", Some(MID))), "other");
