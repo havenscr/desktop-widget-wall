@@ -61,6 +61,7 @@ const TAG_META: Record<string, MockTag> = {
   ideas: { label: 'Ideas', icon: 'not-a-real-icon', color: 'lime' },
   finance: { label: 'Finance', icon: 'coin', color: 'slate' },
   work: { label: 'Work', icon: 'briefcase', color: 'blue' },
+  'business development': { label: 'Business Development', icon: 'briefcase', color: 'teal' },
   'an unusually long tag name here': { label: 'An Unusually Long Tag Name Here', icon: 'ruler', color: 'khaki' },
 };
 
@@ -306,6 +307,32 @@ export function registerTaskMocks(): void {
     if (knob('estfail') === '2') throw new Error('Could not reach the service');
     const estimate = choice === 'clear' ? null : (choice as Est);
     board = board.map((t) => (t.id === args.id ? { ...t, estimate } : t));
+  });
+  // Tags: the list the menu shows (`?tagsmany=1` adds enough to scroll, with the longest name the app keeps), and the write. The mock store rewrites
+  // the alias "biz dev" to "business development" on save, as the real one does. `?tagfail=1` makes every change fail (a plain reason); `?tagfail=2` is a
+  // timeout; `?tagfail=wait` never answers.
+  const tagList = () => {
+    // `?tagalias=1` lists "Biz Dev", the spelling the mock store rewrites to "Business Development" on save.
+    const base = [...Object.values(TAG_META).filter((m) => m.label !== 'Business Development' || knob('tagalias') !== '1'), ...(knob('tagalias') === '1' ? [{ label: 'Biz Dev', icon: null, color: null }] : [])];
+    if (knob('tagsmany') !== '1') return base;
+    const extra = ['Reading', 'Travel', 'Health', 'Taxes', 'Vendors', 'Hiring', 'Legal', 'Archive', 'Someday'].map((label) => ({ label, icon: null, color: null }));
+    return [...base, ...extra, { label: 'Quarterly Planning And Review Of Every Open Item', icon: 'ruler', color: 'khaki' }];
+  };
+  mocks.set('wall2_task_tag_list', () => tagList());
+  mocks.set('wall2_task_tags', async (args) => {
+    const keys = args?.tags;
+    if (typeof args?.id !== 'string' || !Array.isArray(keys) || keys.some((k) => typeof k !== 'string')) throw new Error('Invalid task');
+    if (keys.length > 8) throw new Error('Too many tags');
+    if (knob('tagfail') === 'wait') await new Promise(() => {});
+    if (knob('tagfail') === '1') throw new Error('The service answered 500');
+    if (knob('tagfail') === '2') throw new Error('Could not reach the service');
+    const stored: string[] = [];
+    for (const k of keys as string[]) {
+      const key = k.trim().toLowerCase() === 'biz dev' ? 'business development' : k.trim().toLowerCase();
+      if (!stored.includes(key)) stored.push(key);
+    }
+    board = board.map((t) => (t.id === args.id ? { ...t, tags: stored } : t));
+    return stored.map((x) => TAG_META[x] ?? { label: x, icon: null, color: null });
   });
   mocks.set('wall2_task_done', (args) => {
     tasks = tasks.filter((t) => t.id !== args?.id);

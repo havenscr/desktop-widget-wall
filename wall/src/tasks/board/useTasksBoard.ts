@@ -7,7 +7,8 @@ import { LANES, type LaneId } from './model';
 import { dueFields, setTaskDue, type DueChoice } from './dueTask';
 import { estimateField, setTaskEstimate, type EstimateChoice } from './estimateTask';
 import { moveTask } from './moveTask';
-import { FADE_MS, NOT_CONFIGURED, REFRESH_MS, type RowMark, type TaskItem } from '../model';
+import { setTaskTags, tagKey } from './tagsTask';
+import { FADE_MS, NOT_CONFIGURED, REFRESH_MS, type RowMark, type TaskItem, type TaskTag } from '../model';
 
 export type BoardStatus = 'loading' | 'ready' | 'unconfigured' | 'error';
 
@@ -49,6 +50,15 @@ export interface TasksBoardState {
   /** Sets an estimate: the row shows it at once, the write runs, the board re-reads. A second pick for the same task while one runs is ignored. `note` is announced. */
   setEstimate: (id: string, choice: EstimateChoice, note: string) => void;
   clearEstError: (id: string) => void;
+  /** Tasks whose tags are being written now. */
+  tagBusy: ReadonlySet<string>;
+  /** The plain reason a task's last tag change failed, until it is changed again or its row closes. */
+  tagErrors: Record<string, string>;
+  /** What a screen reader hears about the last tag change; changed on every pick so each one is heard. */
+  tagNote: string;
+  /** Sets a task's tags (the whole new list): the row shows them at once, the write runs, the row then shows the tags the store kept, the board re-reads. A second change for the same task while one runs is ignored. `note` is announced. */
+  setTags: (id: string, next: TaskTag[], note: string) => void;
+  clearTagError: (id: string) => void;
 }
 
 /** The due fields a pick shows on a row until a read begun after its save lands. */
@@ -94,6 +104,16 @@ export function useTasksBoard(): TasksBoardState {
   const estAims = useRef(new Map<string, TaskItem['est']>());
   const estsRef = useRef<Record<string, TaskItem['est']>>({});
   estsRef.current = ests;
+  // A tag change shows at once too: the ticked tags (then the tags the store kept) stand in for the stored ones, settled the same way.
+  const [tagOv, setTagOv] = useState<Record<string, TaskTag[]>>({});
+  const [tagBusy, setTagBusy] = useState<ReadonlySet<string>>(new Set());
+  const [tagErrors, setTagErrors] = useState<Record<string, string>>({});
+  const [tagNote, setTagNote] = useState('');
+  const tagRuns = useRef(new Set<string>());
+  const tagAt = useRef(new Map<string, number>());
+  const tagAims = useRef(new Map<string, string[]>());
+  const tagOvRef = useRef<Record<string, TaskTag[]>>({});
+  tagOvRef.current = tagOv;
   const [marks, setMarks] = useState<Record<string, RowMark>>({});
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [lastOk, setLastOk] = useState<number | null>(null);
@@ -176,6 +196,23 @@ export function useTasksBoard(): TasksBoardState {
       if (estLanded.length > 0) {
         estLanded.forEach((id) => estAims.current.delete(id));
         setEstErrors((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !estLanded.includes(id))));
+      }
+      const tagDone = [...tagAt.current].filter(([, after]) => mine > after).map(([id]) => id);
+      if (tagDone.length > 0) {
+        tagDone.forEach((id) => tagAt.current.delete(id));
+        setTagOv((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !tagDone.includes(id))));
+      }
+      const sameKeys = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
+      const tagLanded = [...tagAims.current]
+        .filter(([id, aim]) => !tagRuns.current.has(id) && list.some((t) => t.id === id && sameKeys((t.tags ?? []).map(tagKey), aim)))
+        .map(([id]) => id);
+      // A task no longer on the board needs no aim kept for it.
+      [...tagAims.current.keys()].forEach((id) => {
+        if (!tagRuns.current.has(id) && !list.some((t) => t.id === id)) tagAims.current.delete(id);
+      });
+      if (tagLanded.length > 0) {
+        tagLanded.forEach((id) => tagAims.current.delete(id));
+        setTagErrors((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !tagLanded.includes(id))));
       }
       const landed = [...aims.current].filter(([id, lane]) => !moves.current.has(id) && list.some((t) => t.id === id && t.quadrant === lane)).map(([id]) => id);
       if (landed.length > 0) {
@@ -416,16 +453,70 @@ export function useTasksBoard(): TasksBoardState {
     setEstErrors((e) => (id in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)) : e));
   }, []);
 
+  const setTags = useCallback(
+    (id: string, next: TaskTag[], note: string) => {
+      const keys = next.map(tagKey);
+      if (tagRuns.current.has(id)) return;
+      tagRuns.current.add(id);
+      // A new change voids the older one's settlement marker: a read begun before this one must not drop this change's tags.
+      const had = id in tagOvRef.current;
+      const prev = tagOvRef.current[id];
+      const prevMark = tagAt.current.get(id);
+      tagAt.current.delete(id);
+      tagAims.current.set(id, keys);
+      setTagBusy((b) => new Set(b).add(id));
+      setTagErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)));
+      setTagOv((d) => ({ ...d, [id]: next }));
+      setTagNote((cur) => `${note}${cur.endsWith('.') ? '' : '.'}`);
+      const done = () => {
+        tagRuns.current.delete(id);
+        setTagBusy((b) => new Set([...b].filter((x) => x !== id)));
+      };
+      setTaskTags(id, keys)
+        .then((kept) => {
+          tagRuns.current.delete(id);
+          tagAt.current.set(id, started.current);
+          // What the store kept (an alias may have been rewritten) is what the row shows from now on.
+          tagAims.current.set(id, kept.map(tagKey));
+          if (!mounted.current) return;
+          done();
+          setTagOv((d) => ({ ...d, [id]: kept }));
+          void refresh();
+        })
+        .catch((e) => {
+          tagRuns.current.delete(id);
+          if (!mounted.current) return;
+          done();
+          // The row goes back to its old tags and says why; a timed-out write may still have landed, so the board is read again.
+          if (had) {
+            if (prevMark !== undefined) tagAt.current.set(id, prevMark);
+            setTagOv((d) => ({ ...d, [id]: prev! }));
+          } else setTagOv((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== id)));
+          const why = e instanceof Error && e.message !== '' ? e.message : 'Could not set the tags';
+          setTagErrors((m) => ({ ...m, [id]: why }));
+          setTagNote((cur) => `Could not set the tags: ${why}${cur.endsWith('.') ? '' : '.'}`);
+          void refresh();
+        });
+    },
+    [refresh],
+  );
+
+  const clearTagError = useCallback((id: string) => {
+    if (!tagRuns.current.has(id)) tagAims.current.delete(id);
+    setTagErrors((e) => (id in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)) : e));
+  }, []);
+
   const tasks = useMemo(() => {
-    if (Object.keys(lanes).length === 0 && Object.keys(dues).length === 0 && Object.keys(ests).length === 0) return raw;
+    if (Object.keys(lanes).length === 0 && Object.keys(dues).length === 0 && Object.keys(ests).length === 0 && Object.keys(tagOv).length === 0) return raw;
     return raw.map((t) => {
       let out = t;
       if (lanes[t.id]) out = { ...out, quadrant: lanes[t.id]! };
       if (dues[t.id]) out = { ...out, ...dues[t.id]! };
       if (t.id in ests) out = { ...out, est: ests[t.id] };
+      if (t.id in tagOv) out = { ...out, tags: tagOv[t.id] };
       return out;
     });
-  }, [raw, lanes, dues, ests]);
+  }, [raw, lanes, dues, ests, tagOv]);
 
-  return { status, tasks, marks, hidden, lastOk, now, complete, add, moving, moveErrors, moveNote, move, clearMoveError, dueBusy, dueErrors, dueNote, setDue, clearDueError, estBusy, estErrors, estNote, setEstimate, clearEstError };
+  return { status, tasks, marks, hidden, lastOk, now, complete, add, moving, moveErrors, moveNote, move, clearMoveError, dueBusy, dueErrors, dueNote, setDue, clearDueError, estBusy, estErrors, estNote, setEstimate, clearEstError, tagBusy, tagErrors, tagNote, setTags, clearTagError };
 }

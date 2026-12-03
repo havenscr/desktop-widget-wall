@@ -13,6 +13,8 @@ const MOVE = '.tb-row.open .tb-move-btn';
 const PICK = (lane) => '.tb-menu .tb-mi[data-lane=' + lane + ']';
 const DUE = '.tb-row.open .tb-due-btn';
 const EST = '.tb-row.open .tb-est-btn';
+const TAGS = '.tb-row.open .tb-tags-btn';
+const TPICK = (n) => '.tb-tags-menu .tb-mi:nth-child(' + n + ')';
 const EPICK = (c) => '.tb-est-menu .tb-mi[data-est="' + c + '"]';
 const DPICK = (c) => '.tb-due-menu .tb-mi[data-due=' + c + ']';
 const LONG_TEXT = 'Draft the renewal letter for the long lease with every clause from the old contract kept, then send it to the landlord and the two co-signers for review before the end of the month';
@@ -147,7 +149,8 @@ function measureTasks() {
   // The Due menu has its own checks below; the Move checks look only at the Move menu.
   const dueRun = clickQ.includes('tb-due-btn');
   const estRun = clickQ.includes('tb-est-btn');
-  const menu = dueRun || estRun ? null : document.querySelector('.tb-menu');
+  const tagRun = clickQ.includes('tb-tags-btn');
+  const menu = dueRun || estRun || tagRun ? null : document.querySelector('.tb-menu');
   const picked = clickQ.includes('.tb-mi[data-lane');
   if (clickQ.includes('tb-move-btn') && !picked && !menu) fails.push('tasks: the Move button did not open the menu');
   if (menu) {
@@ -344,6 +347,65 @@ function measureTasks() {
       const b = eb0.getBoundingClientRect();
       if (b.height > 0 && b.height < 39.5) fails.push('tasks: the Estimate button is ' + r1(b.height) + ' px tall, under 40');
       if (b.right > li0.getBoundingClientRect().right + 0.5) fails.push('tasks: the Estimate button sticks out of its row');
+    }
+  }
+  // The Tags menu (drawn on the stage like the others): on the screen, clear of the timeline and of its own button, tall as seven rows at most, items 40 px tall and
+  // 16 px or larger, every name whole; a tick for each tag the row carries; a row mid-write says Setting and keeps its menu; a failed change says why, whole, and
+  // the open row stays whole in its lane.
+  if (tagRun) {
+    const tm = document.querySelector('.tb-tags-menu');
+    const tpicked = clickQ.includes('.tb-tags-menu .tb-mi');
+    if (!tm) fails.push('tasks: the Tags button did not open the menu');
+    if (tm) {
+      const mb = tm.getBoundingClientRect();
+      const st = document.querySelector('.stage');
+      const sb = st ? st.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: 2560 };
+      const sc = sb.width / 2560 || 1;
+      if (mb.width === 0 || mb.height === 0) fails.push('tasks: the Tags menu is not drawn');
+      if (mb.left < sb.left - 0.5 || mb.right > sb.right + 0.5 || mb.top < sb.top - 0.5 || mb.bottom > sb.bottom + 0.5) fails.push('tasks: the Tags menu leaves the screen (x ' + r1((mb.left - sb.left) / sc) + ' to ' + r1((mb.right - sb.left) / sc) + ', y ' + r1((mb.top - sb.top) / sc) + ' to ' + r1((mb.bottom - sb.top) / sc) + ')');
+      if (rib && mb.bottom > rib.getBoundingClientRect().top + 0.5) fails.push('tasks: the Tags menu covers the timeline');
+      const trig = root.querySelector('.tb-row.open .tb-tags-btn');
+      if (trig) {
+        const tb = trig.getBoundingClientRect();
+        if (mb.left < tb.right && tb.left < mb.right && mb.top < tb.bottom && tb.top < mb.bottom) fails.push('tasks: the Tags menu covers its own button');
+        if (trig.getAttribute('aria-expanded') !== 'true') fails.push('tasks: the Tags button does not say its menu is open');
+      }
+      const mis = [...tm.querySelectorAll('[role=menuitemcheckbox]')];
+      if (mis.length === 0) fails.push('tasks: the Tags menu lists no tags');
+      const ticks = mis.filter((b) => b.getAttribute('aria-checked') === 'true').length;
+      const rowTags = root.querySelectorAll('.tb-row.open .tb-tags .tb-tag').length;
+      if (ticks !== rowTags) fails.push('tasks: the Tags menu ticks ' + ticks + ' tags, the row shows ' + rowTags);
+      for (const b of mis) {
+        const r = b.getBoundingClientRect();
+        if (r.height / sc < 39.5) { fails.push('tasks: a Tags item is ' + r1(r.height / sc) + ' px tall, under 40'); break; }
+        if (parseFloat(getComputedStyle(b).fontSize) < 16 - 0.01) { fails.push('tasks: a Tags item is under 16 px'); break; }
+        const range = document.createRange();
+        range.selectNodeContents(b);
+        if (range.getBoundingClientRect().height > parseFloat(getComputedStyle(b).fontSize) * 1.6 || b.scrollWidth > b.clientWidth + 1) { fails.push('tasks: the Tags item "' + b.textContent.trim() + '" wraps or is cut off'); break; }
+      }
+      if (mb.height / sc > 360) fails.push('tasks: the Tags menu is ' + r1(mb.height / sc) + ' px tall, over seven rows');
+    }
+    const li = root.querySelector('.tb-row.open');
+    if (/tagfail=wait/.test(location.search) && tpicked) {
+      const tb = li && li.querySelector('.tb-tags-btn');
+      if (!li || !tb || !/Setting/.test(tb.textContent) || tb.getBoundingClientRect().height === 0) fails.push('tasks: a row mid-write does not say Setting on its Tags button');
+      else if (tb.getAttribute('aria-disabled') !== 'true') fails.push('tasks: the Tags button is live while the row is being written');
+      openWhole('a row mid tag write');
+    }
+    if (/tagfail=[12]/.test(location.search) && tpicked) {
+      const er = li && li.querySelector('.tb-tagerr');
+      if (!li || !er || er.getBoundingClientRect().height === 0) fails.push('tasks: a failed tag change says no reason');
+      else {
+        if (er.getBoundingClientRect().right > li.getBoundingClientRect().right + 0.5 || er.scrollWidth > er.clientWidth + 1 || er.scrollHeight > er.clientHeight + 1) fails.push('tasks: the failed tag reason is cut off or sticks out of its row');
+        if (!/Could not set the tags: /.test(er.textContent)) fails.push('tasks: the failed tag reason reads "' + er.textContent.trim() + '"');
+      }
+      openWhole('a failed tag change');
+    }
+    const tb0 = li && li.querySelector('.tb-tags-btn');
+    if (tb0) {
+      const b = tb0.getBoundingClientRect();
+      if (b.height > 0 && b.height < 39.5) fails.push('tasks: the Tags button is ' + r1(b.height) + ' px tall, under 40');
+      if (b.right > li.getBoundingClientRect().right + 0.5) fails.push('tasks: the Tags button sticks out of its row');
     }
   }
   // A moved row is open in its new lane and shown whole: no part of it below or above the lane's visible box.
@@ -649,6 +711,18 @@ export default {
       variant('Estimate, a timed out change in the rightmost lane', 'estfail=2', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + EST + ' >> ' + EPICK('45') }),
       variant('Estimate, a failed change on the last row of a full lane', 'board=many&estfail=1', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:last-child .tb-main >> ' + EST + ' >> ' + EPICK('45') }),
       variant('Estimate, a row after a good change', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + EST + ' >> ' + EPICK('45') }),
+      variant('Tags menu open, a row in Urgent + Important', '', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + TAGS }),
+      variant('Tags menu open, a row with five tags in Urgent', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b7] .tb-main >> ' + TAGS }),
+      variant('Tags menu open, a row with no tags in Important', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=b11] .tb-main >> ' + TAGS }),
+      variant('Tags menu open, a long tag list that scrolls, in the rightmost (narrow) lane', 'tagsmany=1', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + TAGS }),
+      variant('Tags menu open, the last row of a full lane (the lane foot)', 'board=many&tagsmany=1', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:last-child .tb-main >> ' + TAGS }),
+      variant('Tags menu open, a row low in a full lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + TAGS }),
+      variant('Tags, a row after a good tick', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + TAGS + ' >> ' + TPICK(7) }),
+      variant('Tags, the alias is stored under its canonical name', 'tagalias=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b8] .tb-main >> ' + TAGS + ' >> .tb-tags-menu .tb-mi[data-tag="biz dev"]' }),
+      variant('Tags, a row mid-write', 'tagfail=wait', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + TAGS + ' >> ' + TPICK(7) }),
+      variant('Tags, a failed change', 'tagfail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + TAGS + ' >> ' + TPICK(7) }),
+      variant('Tags, a timed out change in the rightmost lane', 'tagfail=2', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + TAGS + ' >> ' + TPICK(7) }),
+      variant('Tags, a failed change on the last row of a full lane', 'board=many&tagfail=1', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:last-child .tb-main >> ' + TAGS + ' >> ' + TPICK(7) }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
     measurements: { tasksTab: measureTasks },
@@ -926,6 +1000,36 @@ export default {
         css: '.tb-dueerr { max-width: 60px !important; max-height: 16px !important; overflow: hidden !important; }',
         expect: /^ *FAIL tasks: the failed due reason is cut off/m,
         appliesTo: (v) => v.name === 'Tasks, Due, a failed change',
+      },
+      'tasktab-tags-menu-off-screen': {
+        css: '.tb-tags-menu { left: 2400px !important; }',
+        expect: /^ *FAIL tasks: the Tags menu leaves the screen/m,
+        appliesTo: (v) => v.name === 'Tasks, Tags menu open, a long tag list that scrolls, in the rightmost (narrow) lane',
+      },
+      'tasktab-tags-menu-small': {
+        css: '.tb-tags-menu .tb-mi { font-size: 12px !important; height: 30px !important; }',
+        expect: /^ *FAIL tasks: a Tags item is/m,
+        appliesTo: (v) => v.name === 'Tasks, Tags menu open, a row in Urgent + Important',
+      },
+      'tasktab-tags-menu-wraps': {
+        css: '.tb-tags-menu .tb-mi, .tb-tags-menu .tb-mi-name { white-space: normal !important; } .tb-tags-menu { width: 150px !important; min-width: 0 !important; max-width: 150px !important; }',
+        expect: /^ *FAIL tasks: the Tags item .* wraps or is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Tags menu open, a row with five tags in Urgent',
+      },
+      'tasktab-tags-menu-too-tall': {
+        css: '.tb-tags-menu { max-height: none !important; overflow: visible !important; }',
+        expect: /^ *FAIL tasks: the Tags menu (is .* px tall, over seven rows|leaves the screen)/m,
+        appliesTo: (v) => v.name === 'Tasks, Tags menu open, the last row of a full lane (the lane foot)',
+      },
+      'tasktab-tags-no-setting': {
+        css: '.tb-tags-btn { display: none !important; }',
+        expect: /^ *FAIL tasks: a row mid-write does not say Setting on its Tags button/m,
+        appliesTo: (v) => v.name === 'Tasks, Tags, a row mid-write',
+      },
+      'tasktab-tags-reason-cut': {
+        css: '.tb-tagerr { max-width: 60px !important; max-height: 16px !important; overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: the failed tag reason is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Tags, a failed change',
       },
       'tasktab-move-no-moving': {
         css: '.tb-move-btn { display: none !important; }',

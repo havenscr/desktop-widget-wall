@@ -10,10 +10,11 @@ import { TaskCard } from '../tasks/TaskCard';
 import { useAddDraft } from '../tasks/board/useAddDraft';
 import { dueAnnouncement, dueFields, type DueChoice } from '../tasks/board/dueTask';
 import { estimateAnnouncement, type EstimateChoice } from '../tasks/board/estimateTask';
+import { tagAnnouncement } from '../tasks/board/tagsTask';
 import { VIEWS, buildBoard, inView, summaryText, type BoardView } from '../tasks/board/model';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
-import { visibleRows, updatedText } from '../tasks/model';
+import { visibleRows, updatedText, type TaskTag } from '../tasks/model';
 
 /** The summary text after it has held still for `ms`, so a screen reader hears the settled answer, not every keystroke. */
 function useSettled(text: string, ms: number): string {
@@ -88,6 +89,22 @@ export function TasksPlace() {
     if (!rows.some((x) => x.id === id)) return;
     setEstimate(id, choice, estimateAnnouncement(choice));
   };
+  // A tag tick: announced; the row stays in every view (no view filters by tag).
+  const { setTags } = t;
+  const onTags = (id: string, next: TaskTag[], pick: TaskTag, added: boolean) => {
+    if (!rows.some((x) => x.id === id)) return;
+    setTags(id, next, tagAnnouncement(pick, added));
+  };
+  // A failed tag change opens its row again so its reason is in view.
+  const tagErrorKey = Object.keys(t.tagErrors).join('\u0000');
+  const seenTagErrors = useRef('');
+  useEffect(() => {
+    const ids = tagErrorKey === '' ? [] : tagErrorKey.split('\u0000');
+    const fresh = ids.filter((id) => !seenTagErrors.current.split('\u0000').includes(id));
+    seenTagErrors.current = tagErrorKey;
+    const back = fresh.find((id) => board.lanes.some((l) => l.tasks.some((x) => x.id === id)));
+    if (back !== undefined) setOpenId(back);
+  }, [tagErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // A failed estimate change opens its row again so its reason is in view.
   const estErrorKey = Object.keys(t.estErrors).join('\u0000');
   const seenEstErrors = useRef('');
@@ -181,6 +198,9 @@ export function TasksPlace() {
         <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-est-note="">
           {t.estNote}
         </span>
+        <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-tag-note="">
+          {t.tagNote}
+        </span>
         <div className="tb-lanes">
           {board.lanes.map((lane) => (
             <BoardLane
@@ -194,6 +214,7 @@ export function TasksPlace() {
                 t.clearMoveError(id);
                 t.clearDueError(id);
                 t.clearEstError(id);
+                t.clearTagError(id);
                 setOpenId((cur) => (cur === id ? null : id));
               }}
               onDone={onDone}
@@ -207,6 +228,9 @@ export function TasksPlace() {
               estBusy={t.estBusy}
               estErrors={t.estErrors}
               onEstimate={onEstimate}
+              tagBusy={t.tagBusy}
+              tagErrors={t.tagErrors}
+              onTags={onTags}
             />
           ))}
         </div>

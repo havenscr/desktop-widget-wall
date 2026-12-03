@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { RowMark } from '../model';
+import type { RowMark, TaskTag } from '../model';
 import { useListEdge } from '../../ui/useListEdge';
 import { BoardRow } from './BoardRow';
 import type { DueChoice } from './dueTask';
@@ -32,6 +32,9 @@ export function BoardLane({
   estBusy,
   estErrors,
   onEstimate,
+  tagBusy,
+  tagErrors,
+  onTags,
 }: {
   lane: Lane;
   now: number;
@@ -50,10 +53,13 @@ export function BoardLane({
   estBusy: ReadonlySet<string>;
   estErrors: Record<string, string>;
   onEstimate: (id: string, choice: EstimateChoice) => void;
+  tagBusy: ReadonlySet<string>;
+  tagErrors: Record<string, string>;
+  onTags: (id: string, next: TaskTag[], pick: TaskTag, added: boolean) => void;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
-  const edge = useListEdge([lane.tasks, openId, marks, pendingIds, moving, moveErrors, dueBusy, dueErrors, estBusy, estErrors]);
+  const edge = useListEdge([lane.tasks, openId, marks, pendingIds, moving, moveErrors, dueBusy, dueErrors, estBusy, estErrors, tagBusy, tagErrors]);
   const edgeRef = edge.ref;
   const edgeCheck = edge.onScroll;
   const setList = useCallback(
@@ -140,6 +146,9 @@ export function BoardLane({
                 estBusy={estBusy.has(task.id)}
                 estError={estErrors[task.id]}
                 onEstimate={(choice) => onEstimate(task.id, choice)}
+                tagBusy={tagBusy.has(task.id)}
+                tagError={tagErrors[task.id]}
+                onTags={(next, pick, added) => onTags(task.id, next, pick, added)}
               />
             ))}
           </ul>
