@@ -44,7 +44,7 @@ it('turns a refusal from the command (a string or an Error) into its plain reaso
   mocks.set('wall2_task_add', () => Promise.reject('The service answered 500'));
   await expect(addTask('ok', 'q1', null)).rejects.toThrow('The service answered 500');
   mocks.set('wall2_task_add', () => Promise.reject(new Error('Could not reach the service')));
-  await expect(addTask('ok', 'q1', null)).rejects.toThrow('Could not reach the service');
+  await expect(addTask('ok', 'q1', null)).rejects.toThrow('No answer from the task app; check the board before adding again');
   mocks.set('wall2_task_add', () => Promise.reject(undefined));
   await expect(addTask('ok', 'q1', null)).rejects.toThrow('Could not add the task');
   mocks.set('wall2_task_add', () => undefined);

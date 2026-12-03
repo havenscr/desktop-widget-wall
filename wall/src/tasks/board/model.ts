@@ -57,6 +57,12 @@ export function matchesFind(task: TaskItem, text: string): boolean {
   return words.every((w) => hay.includes(w));
 }
 
+/** True when a task just added with this title and due shows under the view and Find (a due today or tomorrow, all day). */
+export function willShow(title: string, due: 'today' | 'tomorrow' | null, view: BoardView, find: string): boolean {
+  const inV = view === 'all' || due === 'today' || (due === 'tomorrow' && view === 'week');
+  return inV && matchesFind({ title: title.trim(), tags: [] } as unknown as TaskItem, find);
+}
+
 /** Soonest due first (overdue first); no due date last; equal dues keep the server order. */
 export function sortByDue(tasks: readonly TaskItem[], now: Date): TaskItem[] {
   return tasks

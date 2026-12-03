@@ -18,10 +18,16 @@ export function checkTitle(raw: string): { title: string } | { error: string } {
   return { title };
 }
 
+/** The reason shown when the task app did not answer. */
+export const NO_ANSWER = 'No answer from the task app; check the board before adding again';
+
 /** The words for an error that came back from the command (a string from Rust, or an Error from the dev bridge). */
 function reasonOf(e: unknown): string {
   const text = typeof e === 'string' ? e : e instanceof Error ? e.message : '';
-  return text.trim() === '' ? 'Could not add the task' : text.trim();
+  const plain = text.trim();
+  if (plain === '') return 'Could not add the task';
+  // A timed-out POST may have landed: say so, so a second add is not made blind.
+  return plain === 'Could not reach the service' ? NO_ANSWER : plain;
 }
 
 /**

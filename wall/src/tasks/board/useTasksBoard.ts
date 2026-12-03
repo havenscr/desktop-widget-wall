@@ -144,7 +144,13 @@ export function useTasksBoard(): TasksBoardState {
 
   const add = useCallback(
     async (title: string, lane: LaneId, due: AddDue) => {
-      await addTask(title, lane, due);
+      try {
+        await addTask(title, lane, due);
+      } catch (e) {
+        // A timed-out or failed POST may still have landed: read the board again.
+        if (mounted.current) void refresh();
+        throw e;
+      }
       if (mounted.current) void refresh();
     },
     [refresh],

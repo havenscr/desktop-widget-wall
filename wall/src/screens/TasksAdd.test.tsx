@@ -98,7 +98,7 @@ it('Enter adds with the chosen lane and due; success clears the field, stays ope
   expect(field().value).toBe('');
   expect(document.activeElement).toBe(field());
   expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
-  expect(addedStatus().textContent).toMatch(/^Added to Urgent \+ Important\.?$/);
+  expect(addedStatus().textContent).toMatch(/^Added to Urgent \+ Important \(not in this view\)\.?$/);
   expect(addedStatus().getAttribute('aria-live')).toBe('polite');
   expect(reads).toBe(before + 1);
   expect(screen.queryByRole('alert')).toBeNull();
@@ -153,7 +153,7 @@ it('a failed add keeps the text and says the plain reason; the next edit clears 
   expect(screen.getByRole('alert').textContent).toBe('The service answered 500');
   expect(field().value).toBe('Keep me');
   expect(addedStatus().textContent).toBe('');
-  expect(reads).toBe(before);
+  expect(reads).toBe(before + 1);
   expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
   type('Keep me now');
   expect(screen.queryByRole('alert')).toBeNull();
@@ -177,4 +177,140 @@ it('validation: an empty or bad title never reaches the command and says why', a
   await flush();
   expect(screen.getByRole('alert').textContent).toMatch(/cannot be used/);
   expect(sent).toEqual([]);
+});
+
+const submit = () => fireEvent.submit(field().closest('form') as HTMLFormElement);
+const deferred = () => {
+  const calls: { a: unknown; ok: (id: string) => void; fail: (e: unknown) => void }[] = [];
+  mocks.set('wall2_task_add', (a) => new Promise<string>((ok, fail) => calls.push({ a, ok, fail })));
+  return calls;
+};
+
+it('close during a send, then success: no second send, the draft clears, Added is announced while closed', async () => {
+  const calls = deferred();
+  render(<TasksPlace />);
+  await flush();
+  await open();
+  type('Late win');
+  submit();
+  await flush();
+  fireEvent.keyDown(field(), { key: 'Escape' });
+  expect(screen.queryByRole('textbox', { name: 'Add a task' })).toBeNull();
+  await act(async () => calls[0].ok('n1'));
+  await flush();
+  expect(addedStatus().textContent).toMatch(/^Added to Neither/);
+  await open();
+  expect(field().value).toBe('');
+  expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
+  expect(calls).toHaveLength(1);
+});
+
+it('close during a send, then failure: the draft stays, the reason shows in the summary line and on the next open', async () => {
+  const calls = deferred();
+  render(<TasksPlace />);
+  await flush();
+  await open();
+  type('Late loss');
+  submit();
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+  await act(async () => calls[0].fail('The service answered 500'));
+  await flush();
+  expect(screen.getByRole('alert').textContent).toBe('The service answered 500');
+  expect(addedStatus().textContent).toBe('');
+  await open();
+  expect(screen.getByRole('alert').textContent).toBe('The service answered 500');
+  expect(field().value).toBe('Late loss');
+  expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it('close and reopen during a send: same draft, Adding, Add blocked, no second send', async () => {
+  const calls = deferred();
+  render(<TasksPlace />);
+  await flush();
+  await open();
+  type('Still going');
+  submit();
+  await flush();
+  fireEvent.keyDown(field(), { key: 'Escape' });
+  await open();
+  expect(field().value).toBe('Still going');
+  const btn = screen.getByRole('button', { name: 'Adding' }) as HTMLButtonElement;
+  expect(btn.disabled).toBe(true);
+  submit();
+  fireEvent.keyDown(field(), { key: 'Enter' });
+  await flush();
+  expect(calls).toHaveLength(1);
+  await act(async () => calls[0].ok('n1'));
+  await flush();
+  expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
+  expect(field().value).toBe('');
+  expect(document.activeElement).toBe(field());
+});
+
+it('two submits before a re-render send once', async () => {
+  const calls = deferred();
+  render(<TasksPlace />);
+  await flush();
+  await open();
+  type('Twice');
+  const form = field().closest('form') as HTMLFormElement;
+  act(() => {
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+  });
+  await flush();
+  expect(calls).toHaveLength(1);
+});
+
+it('pressing Enter in the focused field adds once, and repeated Enter while sending sends nothing more', async () => {
+  const calls = deferred();
+  render(<TasksPlace />);
+  await flush();
+  await open();
+  type('By keyboard');
+  field().focus();
+  const enter = fireEvent.keyDown(field(), { key: 'Enter', code: 'Enter' });
+  expect(enter).toBe(false);
+  await flush();
+  expect(calls).toHaveLength(1);
+  expect(calls[0].a).toEqual({ title: 'By keyboard', lane: 'q4', due: 'today' });
+  fireEvent.keyDown(field(), { key: 'Enter', code: 'Enter', repeat: true });
+  fireEvent.keyDown(field(), { key: 'Enter', code: 'Enter' });
+  await flush();
+  expect(calls).toHaveLength(1);
+  await act(async () => calls[0].ok('n1'));
+  await flush();
+  expect(field().value).toBe('');
+});
+
+it('a failed add reads the board again; a timeout says to check the board before adding again', async () => {
+  mocks.set('wall2_task_add', () => Promise.reject(new Error('Could not reach the service')));
+  render(<TasksPlace />);
+  await flush();
+  await open();
+  type('Maybe landed');
+  const before = reads;
+  submit();
+  await flush();
+  expect(reads).toBe(before + 1);
+  expect(screen.getByRole('alert').textContent).toBe('No answer from the task app; check the board before adding again');
+});
+
+it('a task outside the current view or Find is announced as not in this view', async () => {
+  mocks.set('wall2_task_add', () => 'n1');
+  render(<TasksPlace />);
+  await flush();
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'None' }));
+  type('Someday');
+  submit();
+  await flush();
+  expect(addedStatus().textContent).toMatch(/^Added to Neither \(not in this view\)\.?$/);
+  fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+  type('Now');
+  submit();
+  await flush();
+  expect(addedStatus().textContent).toMatch(/^Added to Neither\.?$/);
 });
