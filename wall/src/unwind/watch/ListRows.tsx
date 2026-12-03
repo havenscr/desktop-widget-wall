@@ -40,8 +40,8 @@ export function RowLead({ item, mode, glyph, tipProps }: { item: SavedItem; mode
 }
 
 /** The line under a title: the small view gives the length and the views beside each other (the large view has the length on the picture), else what the item is. */
-function subLine(item: SavedItem, mode: ListMode): string {
-  const parts = [mode === 'small' && item.seconds !== undefined ? lengthText(item.seconds) : '', item.views !== undefined ? `${compactCount(item.views)} views` : ''].filter(Boolean);
+function subLine(item: SavedItem, mode: ListMode, when?: string | null): string {
+  const parts = [when ?? '', mode === 'small' && item.seconds !== undefined ? lengthText(item.seconds) : '', item.views !== undefined ? `${compactCount(item.views)} views` : ''].filter(Boolean);
   return parts.length ? parts.join(' · ') : kindName(item.kind);
 }
 
@@ -50,7 +50,7 @@ function subLine(item: SavedItem, mode: ListMode): string {
  * (what the item is, or the count of an own playlist) in 16 px text; the title takes up to two lines of 18 px (box 40),
  * so a name is never cut.
  */
-export function RowText({ item, mode, sub, children }: { item: SavedItem; mode: ListMode; sub?: string; children: string }) {
+export function RowText({ item, mode, sub, when, children }: { item: SavedItem; mode: ListMode; sub?: string; when?: string | null; children: string }) {
   if (mode === 'list')
     return (
       <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
@@ -62,7 +62,7 @@ export function RowText({ item, mode, sub, children }: { item: SavedItem; mode: 
       <FitTitle top={18} boxH={40} lh={1.1} className="w-label">
         {children}
       </FitTitle>
-      <span className="w-sub">{sub ?? subLine(item, mode)}</span>
+      <span className="w-sub">{sub !== undefined ? [when, sub].filter(Boolean).join(' · ') : subLine(item, mode, when)}</span>
     </span>
   );
 }
@@ -70,4 +70,9 @@ export function RowText({ item, mode, sub, children }: { item: SavedItem; mode: 
 /** The view a row is drawn in: the chosen one while the card is grown or closing (`shown`), always the list at rest. */
 export function viewFor(shown: boolean, chosen: ListMode): ListMode {
   return shown ? chosen : 'list';
+}
+
+/** The date at the end of a list-view row (the slot the YouTube tag of a playlist uses); the picture views carry it in the sub line instead. */
+export function RowWhen({ when, mode }: { when?: string | null; mode: ListMode }) {
+  return mode === 'list' && when ? <span className="w-count w-when">{when}</span> : null;
 }

@@ -8,7 +8,7 @@ const COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base', numeric: tr
 export type ListSort = 'recent' | 'played' | 'plays' | 'name' | 'longest' | 'views';
 
 export const SORTS: readonly { id: ListSort; label: string; short: string }[] = [
-  { id: 'recent', label: 'Recent', short: 'Recent' },
+  { id: 'recent', label: 'Newest saved', short: 'Saved' },
   { id: 'played', label: 'Last played', short: 'Played' },
   { id: 'plays', label: 'Most played', short: 'Plays' },
   { id: 'name', label: 'Name, A to Z', short: 'Name' },
@@ -202,4 +202,23 @@ export function groupItems(items: readonly SavedItem[], by: GroupBy, lists: OwnV
     groups.push({ id: 'none-of', name: 'Not in a playlist', items: items.filter((i) => !held.has(refKey(i))) });
   }
   return groups.filter((g) => g.items.length > 0);
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAY_MS = 86_400_000;
+
+/**
+ * The small date a row carries under the sort in force. Under Newest saved: `saved today`, `saved 2d ago` (1 to 6 days),
+ * `saved 3w ago` (1 to 4 weeks), then `saved Mar 3` (the year too when it is not this year). Null when the item has no
+ * `addedAt` (older items keep their place and show no date) or the sort has no date.
+ */
+export function rowDate(item: SavedItem, sort: ListSort, now: number): string | null {
+  if (sort !== 'recent' || item.addedAt === undefined) return null;
+  const days = Math.floor(Math.max(0, now - item.addedAt) / DAY_MS);
+  if (days < 1) return 'saved today';
+  if (days < 7) return `saved ${days}d ago`;
+  if (days < 35) return `saved ${Math.floor(days / 7)}w ago`;
+  const at = new Date(item.addedAt);
+  const year = at.getFullYear() === new Date(now).getFullYear() ? '' : `, ${at.getFullYear()}`;
+  return `saved ${MONTHS[at.getMonth()]} ${at.getDate()}${year}`;
 }

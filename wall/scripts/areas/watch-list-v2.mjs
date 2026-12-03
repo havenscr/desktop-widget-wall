@@ -550,7 +550,7 @@ function measureWatchHead() {
   return { head: true, xs: parts.join(' | ') };
 }
 
-const HEAD_XS = 'title 2023-2154 | count 2213-2295 | New playlist 2307-2339 | List 2352-2392 | Small pictures 2392-2432 | Large pictures 2432-2472 | Open the library 2485-2517 | All, 62 2023-2095 | Live, 1 2105-2175 | Videos, 47 2185-2291 | Playlists, 1 2301-2404 | Sort: Recent. No grouping. Change the order or the grouping 2409-2517';
+const HEAD_XS = 'title 2023-2154 | count 2213-2295 | New playlist 2307-2339 | List 2352-2392 | Small pictures 2392-2432 | Large pictures 2432-2472 | Open the library 2485-2517 | All, 62 2023-2095 | Live, 1 2105-2175 | Videos, 47 2185-2291 | Playlists, 1 2301-2404 | Sort: Newest saved. No grouping. Change the order or the grouping 2409-2517';
 const REST = 'Watch list v2, rest';
 const GROWN = 'Watch grown, card grown over the timeline';
 const CLOSING = 'Watch grown, card closing after the pointer left';
@@ -722,13 +722,13 @@ export default {
       { ...state('library, list view, a playlist picked', ['LIBRARY', 'in all'], steps('hover:.w-card', 'wait:1800', '.w-openlib', 'wait:600', PICK_OWN, 'wait:300', 'is:.lib-ptitle')), query: `${LIB_Q}&wmode=list` },
       { ...state('library, large view, a playlist picked', ['LIBRARY', 'in all'], steps('hover:.w-card', 'wait:1800', '.w-openlib', 'wait:600', PICK_OWN, 'wait:300', 'is:.lib-ptitle')), query: `${LIB_Q}&wmode=large` },
       { ...state('library, small view', ['LIBRARY'], steps('hover:.w-card', 'wait:1800', '.w-openlib', 'wait:600', 'is:.lib')), query: `${LIB_Q}&wmode=small` },
-      state('rest', ['62 saved', 'All', 'Videos', 'Playlists', 'Recent'], 'is:.w-chiprow'),
+      state('rest', ['62 saved', 'All', 'Videos', 'Playlists', 'Saved'], 'is:.w-chiprow'),
       state('typed lo', ['of 62'], steps('type:.w-paste=lo', 'is:.w-chiprow')),
       state('chip #tag', ['of 62'], steps(TAG_CHIP, 'is:.w-chip.on')),
       state('row menu with Tag as', ['Edit link', 'Open on YouTube', 'Tag as...'], steps(`ctx:${ROW}`, 'is:.w-rowmenu')),
       { ...state('tag field open', undefined, steps(`ctx:${ROW}`, TAG_ITEM, 'is:.w-tagbox')), expect: undefined, expectNote: 'the tag field is an input: its pills, placeholder and tick have no page text beyond the suggestions' },
       state('row with two tags', ['of 62'], steps('type:.w-paste=focus music', 'is:.w-tags .tag:nth-child(2)')),
-      state('sort menu open', ['Recent', 'Last played', 'Most played', 'Name, A to Z', 'Longest first', 'Most viewed'], steps(SORT, 'is:.w-sortmenu')),
+      state('sort menu open', ['Newest saved', 'Last played', 'Most played', 'Name, A to Z', 'Longest first', 'Most viewed'], steps(SORT, 'is:.w-sortmenu')),
     ],
   },
   fit: {

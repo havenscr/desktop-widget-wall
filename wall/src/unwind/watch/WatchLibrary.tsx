@@ -7,8 +7,8 @@ import { useSignalStore } from '../../signals/store';
 import { AddMenu } from './AddToPlaylist';
 import { LibraryRail } from './LibraryRail';
 import { ALL_PICK, libraryItems, pickedList, pickExists, playlistLine, playlistVideos, railCounts, type RailPick } from './libraryModel';
-import { countLine } from './listView';
-import { RowLead, RowText } from './ListRows';
+import { countLine, rowDate } from './listView';
+import { RowLead, RowText, RowWhen } from './ListRows';
 import { useListView, type ListMode } from './listViewStore';
 import { kindName, refKey } from './links';
 import { openInBrowser } from './openInBrowser';
@@ -214,10 +214,11 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
               }}
             >
               <RowLead item={item} mode={mode} glyph={<KindIcon kind="own" />} tipProps={tip(kindName('own'))} />
-              <RowText item={item} mode={mode} sub={countText(count)}>
+              <RowText item={item} mode={mode} sub={countText(count)} when={rowDate(item, view.sort, Date.now())}>
                 {item.label}
               </RowText>
               <TagPills tags={item.tags} label={item.label} mode={mode} />
+              <RowWhen when={rowDate(item, view.sort, Date.now())} mode={mode} />
             </button>
             <button type="button" className="w-mini" title={`Edit ${item.label}`} aria-label={`Edit ${item.label}`} onClick={() => useOwnLists.getState().setOpen(item.id)}>
               <IconPencil size={18} aria-hidden="true" />
@@ -243,10 +244,11 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
             onClick={() => (on ? undefined : inside ? playOwn(inside, item.id) : st.play(item))}
           >
             <RowLead item={item} mode={mode} glyph={<KindIcon kind={item.kind} />} tipProps={tip(kindName(item.kind))} />
-            <RowText item={item} mode={mode}>
+            <RowText item={item} mode={mode} when={rowDate(item, view.sort, Date.now())}>
               {item.label}
             </RowText>
             {inside ? null : <TagPills tags={item.tags} label={item.label} mode={mode} />}
+            <RowWhen when={rowDate(item, view.sort, Date.now())} mode={mode} />
             {on ? <span className="w-on">On</span> : null}
           </button>
           {inside ? null : (

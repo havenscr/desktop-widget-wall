@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chipCounts, chipExists, countLine, filterItems, isChip, isSort, sortItems, tagChip, wordsOf } from './listView';
+import { chipCounts, chipExists, countLine, filterItems, isChip, isSort, rowDate, SORTS, sortItems, tagChip, wordsOf } from './listView';
 import { LISTVIEW_KEY, parseListView } from './listViewStore';
 import type { SavedItem } from './saved';
 
@@ -70,8 +70,9 @@ describe('filterItems', () => {
 
 describe('sortItems', () => {
   const ids = (xs: SavedItem[]) => xs.map((i) => i.label);
-  it('Recent is the stored order', () => {
+  it('Recent is the stored order, named Newest saved', () => {
     expect(sortItems(ITEMS, 'recent')).toEqual(ITEMS);
+    expect(SORTS[0]).toEqual({ id: 'recent', label: 'Newest saved', short: 'Saved' });
   });
   it('Last played: newest first, never played last in stored order', () => {
     expect(ids(sortItems(ITEMS, 'played'))).toEqual(['Rain radio', 'Zebra video', 'Video 1', 'Weekend list', 'Mine', 'Harbor channel', 'apple video']);
@@ -115,5 +116,29 @@ describe('the count line and the kept choice', () => {
     expect(parseListView(JSON.stringify({ chip: 'bad', sort: 'views' }))).toEqual({ chip: 'all', sort: 'views', mode: 'list', group: 'none' });
     expect(parseListView(JSON.stringify({ chip: 'live', sort: 7 }))).toEqual({ chip: 'live', sort: 'recent', mode: 'list', group: 'none' });
     for (const raw of [null, '', 'not json', '5', 'null']) expect(parseListView(raw)).toEqual({ chip: 'all', sort: 'recent', mode: 'list', group: 'none' });
+  });
+});
+
+describe('rowDate', () => {
+  const NOW = new Date(2026, 11, 2, 12, 0, 0).getTime();
+  const DAY = 86_400_000;
+  const at = (ms: number) => V(1, { addedAt: NOW - ms });
+  it('says how long ago an item was saved under Newest saved', () => {
+    expect(rowDate(at(0), 'recent', NOW)).toBe('saved today');
+    expect(rowDate(at(DAY - 1), 'recent', NOW)).toBe('saved today');
+    expect(rowDate(at(DAY), 'recent', NOW)).toBe('saved 1d ago');
+    expect(rowDate(at(2 * DAY), 'recent', NOW)).toBe('saved 2d ago');
+    expect(rowDate(at(6 * DAY), 'recent', NOW)).toBe('saved 6d ago');
+    expect(rowDate(at(7 * DAY), 'recent', NOW)).toBe('saved 1w ago');
+    expect(rowDate(at(21 * DAY), 'recent', NOW)).toBe('saved 3w ago');
+    expect(rowDate(at(28 * DAY), 'recent', NOW)).toBe('saved 4w ago');
+  });
+  it('gives the day after four weeks, with the year when it is not this year', () => {
+    expect(rowDate({ ...V(1), addedAt: new Date(2026, 2, 3).getTime() }, 'recent', NOW)).toBe('saved Mar 3');
+    expect(rowDate({ ...V(1), addedAt: new Date(2025, 10, 28).getTime() }, 'recent', NOW)).toBe('saved Nov 28, 2025');
+  });
+  it('is null without addedAt and under any other sort', () => {
+    expect(rowDate(V(1), 'recent', NOW)).toBeNull();
+    expect(rowDate(at(DAY), 'played', NOW)).toBeNull();
   });
 });

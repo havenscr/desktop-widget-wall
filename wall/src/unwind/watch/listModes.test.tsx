@@ -171,6 +171,42 @@ describe('the small and large views', () => {
   });
 });
 
+describe('the saved date on a row', () => {
+  const DAY = 86_400_000;
+  const dated = (fresh: boolean) => {
+    const base = Date.now();
+    const items: SavedItem[] = [
+      { kind: 'video', id: 'Abcdefghij1', label: 'Night drive mix', seconds: 125, views: 12_400, ...(fresh ? { addedAt: base - 2 * DAY } : {}) },
+      { kind: 'playlist', id: 'PLmockPlaylist0001', label: 'Weekend list', addedAt: base - 21 * DAY },
+    ];
+    localStorage.setItem(SAVED_KEY, JSON.stringify(items));
+    resetWatch();
+    useWatchStore.getState().setTab('watch');
+  };
+  it('trails the list row, in the slot of the YouTube tag', async () => {
+    dated(true);
+    render(<WatchCard />);
+    const whens = [...document.querySelectorAll('.w-row .w-when')].map((e) => e.textContent);
+    expect(whens).toEqual(['saved 2d ago', 'saved 3w ago']);
+  });
+  it('shows no date for an item without addedAt', async () => {
+    dated(false);
+    render(<WatchCard />);
+    expect([...document.querySelectorAll('.w-row .w-when')].map((e) => e.textContent)).toEqual(['saved 3w ago']);
+  });
+  it('goes in the sub line of the small and large views, before length and views', async () => {
+    dated(true);
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small' }));
+    resetListView();
+    render(<WatchCard />);
+    await grow();
+    expect(document.querySelector('.w-when')).toBeNull();
+    expect(document.querySelector('.w-sub')!.textContent).toBe('saved 2d ago · 2:05 · 12K views');
+    fireEvent.click(cell('Large pictures'));
+    expect(document.querySelector('.w-sub')!.textContent).toBe('saved 2d ago · 12K views');
+  });
+});
+
 describe('the view while the card shrinks back', () => {
   it('keeps the chosen view until the collapse is over, then shows the list (the switch never leaves)', async () => {
     localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'large' }));

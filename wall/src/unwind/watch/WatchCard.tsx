@@ -27,10 +27,10 @@ import { HistoryPanel } from './HistoryPanel';
 import { WatchResults } from './WatchSearch';
 import { GroupHeader } from './GroupHeader';
 import { ListChips } from './ListChips';
-import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, groupItems, sortItems, wordsOf, type GroupBy } from './listView';
+import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, groupItems, rowDate, sortItems, wordsOf, type GroupBy } from './listView';
 import { useListView, type ListMode } from './listViewStore';
 import { ModeSwitch } from './ModeSwitch';
-import { RowLead, RowText, viewFor } from './ListRows';
+import { RowLead, RowText, RowWhen, viewFor } from './ListRows';
 import { WatchLibrary } from './WatchLibrary';
 
 export { PASTE_ERROR_MS };
@@ -695,10 +695,11 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
                     }}
                   >
                     <RowLead item={item} mode={mode} glyph={<KindIcon kind="own" />} tipProps={tip(kindName('own'))} />
-                    <RowText item={item} mode={mode} sub={countText(count)}>
+                    <RowText item={item} mode={mode} sub={countText(count)} when={rowDate(item, view.sort, Date.now())}>
                       {item.label}
                     </RowText>
                     <TagPills tags={item.tags} label={item.label} mode={mode} />
+                    <RowWhen when={rowDate(item, view.sort, Date.now())} mode={mode} />
                     {here ? (
                       <span className="own-pill" title={`Video ${own!.place} of ${own!.count}`}>
                         {own!.place} of {own!.count}
@@ -743,10 +744,11 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
                   onClick={() => (other(), on ? undefined : st.play(item))}
                 >
                   <RowLead item={item} mode={mode} glyph={<KindIcon kind={item.kind} />} tipProps={tip(kindName(item.kind))} />
-                  <RowText item={item} mode={mode}>
+                  <RowText item={item} mode={mode} when={rowDate(item, view.sort, Date.now())}>
                     {item.label}
                   </RowText>
                   <TagPills tags={item.tags} label={item.label} mode={mode} />
+                  <RowWhen when={rowDate(item, view.sort, Date.now())} mode={mode} />
                   {item.kind === 'playlist' && mode === 'list' ? <span className="w-count">YouTube</span> : null}
                   {on ? <span className="w-on">On</span> : null}
                 </button>

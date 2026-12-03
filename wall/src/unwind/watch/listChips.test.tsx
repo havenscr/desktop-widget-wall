@@ -199,10 +199,10 @@ describe('the sort chip', () => {
     render(<WatchCard />);
     await flush();
     const button = document.querySelector('.w-sortchip') as HTMLButtonElement;
-    expect(button.textContent).toBe('Recent');
+    expect(button.textContent).toBe('Saved');
     await click(button);
     const opts = [...document.querySelectorAll(ORDERS)];
-    expect(opts.map((o) => o.textContent)).toEqual(['Recent', 'Last played', 'Most played', 'Name, A to Z', 'Longest first', 'Most viewed']);
+    expect(opts.map((o) => o.textContent)).toEqual(['Newest saved', 'Last played', 'Most played', 'Name, A to Z', 'Longest first', 'Most viewed']);
     // Each radio group has exactly one checked item, and nothing in the menu is aria-selected.
     expect(opts.filter((o) => o.getAttribute('aria-checked') === 'true')).toHaveLength(1);
     expect(document.querySelectorAll('.w-sortmenu [aria-selected]')).toHaveLength(0);
@@ -288,7 +288,7 @@ describe('the sort menu by keyboard and touch', () => {
   it('None is a visible choice: it clears the grouping and the chip label says so', async () => {
     useListView.getState().setGroup('tag');
     const { button, groupBy, key } = await open();
-    expect(button.getAttribute('aria-label')).toBe('Sort: Recent. Grouped by tag when the list is open. Change the order or the grouping');
+    expect(button.getAttribute('aria-label')).toBe('Sort: Newest saved. Grouped by tag when the list is open. Change the order or the grouping');
     expect(groupBy()[2]!.getAttribute('aria-checked')).toBe('true');
     await key('ArrowRight');
     expect(document.activeElement).toBe(groupBy()[2]);
@@ -296,7 +296,7 @@ describe('the sort menu by keyboard and touch', () => {
     expect(document.activeElement!.textContent).toBe('None');
     await click(document.activeElement!);
     expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!).group).toBe('none');
-    expect(button.getAttribute('aria-label')).toBe('Sort: Recent. No grouping. Change the order or the grouping');
+    expect(button.getAttribute('aria-label')).toBe('Sort: Newest saved. No grouping. Change the order or the grouping');
   });
   it('a pick (what Enter and Space do on a button) sorts, closes and returns the focus', async () => {
     const { button, opts, key } = await open();
@@ -319,7 +319,7 @@ describe('the sort menu by keyboard and touch', () => {
       fireEvent.pointerDown(document.body);
     });
     expect(document.querySelector('.w-sortmenu')).toBeNull();
-    expect(button.textContent).toBe('Recent');
+    expect(button.textContent).toBe('Saved');
   });
 });
 
