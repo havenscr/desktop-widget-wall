@@ -373,11 +373,11 @@ function measureTasks() {
       } else if (filled >= 3) {
         if (btn.getAttribute('aria-disabled') !== 'true') fails.push('tasks: all three slots are full but the Now button is still on');
         if (parseFloat(getComputedStyle(btn).opacity) < 0.999) fails.push('tasks: the full Now button is faded (opacity ' + getComputedStyle(btn).opacity + ')');
-        // The button itself says "Now is full" (its reason is its description and tooltip), so the open row is as tall with Now full as with a slot free.
+        // The button itself says "Now is full" (its reason is its description and tooltip), so the open row is as tall with Now full as with a slot free (Open and Move on one line, Now on the second, two lines at most).
         if (!why || !/Now is full: finish or take one out/.test(why.textContent) || btn.getAttribute('aria-describedby') !== why.id) fails.push('tasks: the full Now button gives no reason');
         if (btn.textContent.trim() !== 'Now is full') fails.push('tasks: the full Now button reads "' + btn.textContent.trim() + '", expected "Now is full"');
         const actsEl = btn.parentElement;
-        if (actsEl.getBoundingClientRect().height > 41) fails.push('tasks: the open row grows when Now is full (the action row is ' + r1(actsEl.getBoundingClientRect().height) + ' px tall)');
+        if (actsEl.getBoundingClientRect().height > 2 * 40 + 8 + 1) fails.push('tasks: the open row grows when Now is full (the action row is ' + r1(actsEl.getBoundingClientRect().height) + ' px tall)');
         if (btn.scrollWidth > btn.clientWidth + 1) fails.push('tasks: the full Now button label is cut off');
       } else {
         if (btn.getAttribute('aria-disabled') === 'true' || btn.disabled) fails.push('tasks: a slot is free but the Now button is off');
@@ -680,7 +680,7 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Now full, an open row',
       },
       'tasktab-now-full-grows': {
-        css: '.tb-now-btn[aria-disabled] { flex: 1 1 100% !important; }',
+        css: '.tb-acts > * { flex: 1 1 100% !important; }',
         expect: /^ *FAIL tasks: the open row grows when Now is full/m,
         appliesTo: (v) => v.name === 'Tasks, Now full, an open row',
       },
@@ -700,7 +700,7 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Move menu open, a row in Neither (the rightmost lane)',
       },
       'tasktab-menu-over-timeline': {
-        css: '.tb-menu { top: 560px !important; }',
+        css: '.tb-menu { top: 560px !important; height: 100px !important; }',
         expect: /^ *FAIL tasks: the Move menu (covers the timeline|leaves the screen)/m,
         appliesTo: (v) => v.name === 'Tasks, Move menu open, a row in Urgent',
       },

@@ -249,6 +249,8 @@ export function BoardRow({
                 }}
               />
             )}
+            {/* Open, Move and Now do not fit one line in a lane: Now always takes the second, so the row is one height whatever the Now button says. */}
+            <span className="tb-acts-br" aria-hidden="true" />
             {inNow ? (
               <button type="button" className="tb-open tb-now-btn" onClick={onNowOut}>
                 <IconBolt size={18} stroke={2} aria-hidden="true" />
