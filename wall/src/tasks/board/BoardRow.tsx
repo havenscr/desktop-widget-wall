@@ -9,7 +9,7 @@ import { FitTitle } from '../../ui/FitTitle';
 import { tip } from '../../ui/HoverTip';
 
 /** Tags a closed row can show beside the title; the open row lists them all. */
-export const CLOSED_TAGS = 2;
+export const CLOSED_TAGS = 1;
 
 /** The due chip of a closed row: only for overdue and due today. */
 export function dueChip(task: TaskItem, now: Date): string | null {
