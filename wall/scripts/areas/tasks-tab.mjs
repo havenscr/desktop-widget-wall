@@ -479,6 +479,34 @@ function measureTasks() {
       if (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().height > 24) fails.push('tasks: the Free today line wraps or is cut off');
     }
   }
+  // A ticked row inside its undo window ("Done." and the struck title, Undo) uses the board row's own title size, weight and line height, Undo
+  // the board's button size, and never grows past the row it replaced (40 px for one line, 66 px for the two line title).
+  const tickRow = document.querySelector('.tb-row.pending');
+  if (tickRow) {
+    const ref = document.querySelector('.tb-row:not(.pending):not(.open) .tb-title');
+    const txt = tickRow.querySelector('.tick-text');
+    const rb = tickRow.getBoundingClientRect();
+    if (!ref || !txt) fails.push('tasks: no row title or ticked text to compare');
+    else {
+      const a = getComputedStyle(ref);
+      const b = getComputedStyle(txt);
+      for (const prop of ['fontSize', 'fontWeight', 'lineHeight', 'fontFamily']) {
+        if (a[prop] !== b[prop]) fails.push('tasks: the ticked row text has ' + prop + ' ' + b[prop] + ', a normal row title has ' + a[prop]);
+      }
+      const s = tickRow.querySelector('.tick-text s');
+      if (s && getComputedStyle(s).fontSize !== a.fontSize) fails.push('tasks: the struck title is ' + getComputedStyle(s).fontSize + ', a normal row title is ' + a.fontSize);
+      if (rb.height > 67.5) fails.push('tasks: the ticked row is ' + r1(rb.height) + ' px tall, taller than a two line row');
+      if (/bx2/.test(clicks) && rb.height > 41.5) fails.push('tasks: the ticked row with a one line title is ' + r1(rb.height) + ' px tall, taller than the 40 px row it replaced');
+      if (txt.getBoundingClientRect().height > 52.5) fails.push('tasks: the ticked row text runs past two lines (' + r1(txt.getBoundingClientRect().height) + ' px)');
+    }
+    const act = tickRow.querySelector('.tick-act');
+    if (act) {
+      const ab = act.getBoundingClientRect();
+      if (parseFloat(getComputedStyle(act).fontSize) > 18.01) fails.push('tasks: Undo is ' + getComputedStyle(act).fontSize + ', the board buttons are 18 px or less');
+      if (ab.height > 36.5) fails.push('tasks: Undo is ' + r1(ab.height) + ' px tall');
+      if (ab.right > rb.right + 0.5 || ab.left < rb.left - 0.5) fails.push('tasks: Undo sticks out of its row');
+    }
+  }
   // The day line: a thin line at rest (no full ribbon, no agents row), and with the pointer at the bottom edge the short calendar covers the foot, below every lane and every control in use.
   const line = document.querySelector('.rib-line');
   if (!line) fails.push('tasks: the thin day line is missing');
@@ -559,6 +587,8 @@ export default {
       variant('All, long titles', 'board=long', { click: ALL }),
       variant('Today, empty lanes', 'board=empty'),
       variant('Today, zero counts', 'board=none'),
+      variant('All, a ticked row inside its undo window (short title)', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=bx2] .tb-check' }),
+      variant('All, a ticked row inside its undo window (long title)', 'board=long', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(1) .tb-check' }),
       variant('All, a lane overflows', 'board=many', { click: ALL }),
       variant('All, every mark, long titles', 'board=long', { click: ALL }),
       variant('All, every mark', '', { click: ALL }),
@@ -696,6 +726,11 @@ export default {
         css: '.tb-addchip { font-size: 12px !important; }',
         expect: /^ *FAIL tasks: .* left column texts under 16 px/m,
         appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-ticked-text-big': {
+        css: '.tb-row .tick-wait { font: 400 22px/1.2 var(--body) !important; } .tb-row .tick-text { font: 400 22px/1.2 var(--body) !important; }',
+        expect: /^ *FAIL tasks: the ticked row text has fontSize/m,
+        appliesTo: (v) => v.name === 'Tasks, All, a ticked row inside its undo window (short title)',
       },
       'tasktab-tiles-height': {
         css: '.tp-tile[data-kind="today"] { align-self: start !important; height: 60px !important; }',
