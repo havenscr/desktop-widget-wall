@@ -86,15 +86,15 @@ function measureWatchChannels() {
       if (fitsOne && lines > 1) fails.push('the name ' + who + ' wraps to ' + lines + ' lines although it fits one line');
     }
     const stacked = row.classList.contains('stacked');
-    const need = stacked || (mode === 'list' && root.classList.contains('lib')) ? 11.5 : 15.5;
+    const need = stacked || (mode === 'list' && root.classList.contains('lib')) ? 9.5 : 15.5;
     if (mode !== 'large' && label) {
       const lb = label.getBoundingClientRect();
       const lead = row.querySelector('.w-kind');
       if (lead) {
         const gap = (mode === 'small' && !stacked ? (row.querySelector('.w-text') || label).getBoundingClientRect().left : lb.left) - lead.getBoundingClientRect().right;
-        if (gap < need) fails.push('the gutter between the face and the name of ' + who + ' is ' + r0(gap) + ' px (' + (need < 15 ? 12 : 16) + ')');
+        if (gap < need) fails.push('the gutter between the face and the name of ' + who + ' is ' + r0(gap) + ' px (' + (need < 10 ? 10 : need < 15 ? 12 : 16) + ')');
       }
-      if (mode === 'list' && badge && badge.getBoundingClientRect().left - lb.right < need) fails.push('the gutter between the name and the badge of ' + who + ' is ' + r0(badge.getBoundingClientRect().left - lb.right) + ' px (' + (need < 15 ? 12 : 16) + ')');
+      if (mode === 'list' && badge && badge.getBoundingClientRect().left - lb.right < need) fails.push('the gutter between the name and the badge of ' + who + ' is ' + r0(badge.getBoundingClientRect().left - lb.right) + ' px (' + (need < 10 ? 10 : need < 15 ? 12 : 16) + ')');
     }
     if (mode !== 'list') {
       const sub = row.querySelector('.w-chsub');
@@ -217,6 +217,7 @@ const withChan = (chan, chip = 'channel') => BASE.replace('wchan=two', `wchan=${
 const V_LIST_N = 'Watch channels, grown list view, 60 character name';
 const V_LARGE_N = 'Watch channels, grown large view, 60 character name';
 const L_LARGE_N = 'Watch channels, library large view, 60 character name';
+const V_SMALL_ALL = 'Watch channels, grown small view, beside the other kinds';
 const V_REST_F = 'Watch channels, card at rest, failed check, 30 character name';
 const L_LIST_F = 'Watch channels, library list view, failed check, 30 character name';
 const L_LIST_HOVER = 'Watch channels, library list view, row hovered';
@@ -229,6 +230,7 @@ const variants = [
   { name: V_LARGE, q: `?${BASE}&wmode=large`, checks: ['.w-card'], click: GROW_STEPS },
   { name: L_LIST, q: `?${BASE}&wmode=list`, checks: ['.lib'], click: OPEN_LIB, late: true },
   { name: L_SMALL, q: `?${BASE}&wmode=small`, checks: ['.lib'], click: OPEN_LIB, late: true },
+  { name: V_SMALL_ALL, q: `?${withChan('two', 'all')}&wmode=small`, checks: ['.w-card'], click: GROW_STEPS },
   { name: V_REST_F, q: `?${withChan('failed')}`, checks: ['.w-card'] },
   { name: L_LIST_F, q: `?${withChan('failed')}&wmode=list`, checks: ['.lib'], click: OPEN_LIB, late: true },
   { name: L_LARGE, q: `?${BASE}&wmode=large`, checks: ['.lib'], click: OPEN_LIB, late: true },
@@ -241,7 +243,7 @@ const variants = [
 ];
 const WANT = {
   [V_REST]: 'list', [V_LIST]: 'list', [V_SMALL]: 'small', [V_LARGE]: 'large', [L_LIST]: 'list', [L_SMALL]: 'small', [L_LARGE]: 'large',
-  [V_REST_F]: 'list', [L_LIST_F]: 'list', [V_LIST_N]: 'list', [V_LARGE_N]: 'large', [L_LARGE_N]: 'large', [L_LIST_HOVER]: 'list',
+  [V_SMALL_ALL]: 'small', [V_REST_F]: 'list', [L_LIST_F]: 'list', [V_LIST_N]: 'list', [V_LARGE_N]: 'large', [L_LARGE_N]: 'large', [L_LIST_HOVER]: 'list',
 };
 const on = (...names) => (v) => names.includes(v.name);
 const grown = [V_LIST, V_SMALL, V_LARGE, V_LIST_N, V_LARGE_N];
@@ -309,7 +311,7 @@ export default {
       'chrow-chip-cut': { css: '.w-chips > .w-chip:nth-child(2) { margin-right: 400px !important; }', expect: /^ *FAIL watch channels: a chip \([^)]*\) is cut by the strip's edge/m, appliesTo: on(V_REST, V_CHIPS) },
       'chrow-chip-hidden': { css: '.w-chips > .w-chip[aria-pressed="true"] { opacity: 0 !important; }', expect: /^ *FAIL watch channels: a chip \([^)]*\) is faded or parked out of sight/m, appliesTo: on(V_REST, V_CHIPS) },
       'chrow-no-more': { css: '.w-chips > .w-more { display: none !important; }', expect: /^ *FAIL watch channels: the \+N chip is not drawn/m, appliesTo: on(V_CHIPS) },
-      'chrow-align': { css: '.w-list.m-small .w-row.ch-row .w-text { margin-left: 4px !important; }', expect: /^ *FAIL watch channels: the text of "[^"]*" starts [\d.-]+ px from its siblings/m, appliesTo: on(V_SMALL) },
+      'chrow-align': { css: '.w-list.m-small .w-row.ch-row .w-text { margin-left: 4px !important; }', expect: /^ *FAIL watch channels: the text of "[^"]*" starts [\d.-]+ px from its siblings/m, appliesTo: on(V_SMALL_ALL) },
       'chrow-badge-hover': { css: '.lib .lib-grid.m-list .w-row.ch-row.fit-hover .w-play > .w-newbadge { visibility: hidden !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" is hidden/m, appliesTo: on(L_LIST_HOVER) },
       'chrow-badge-under': { css: '.lib .lib-grid.m-list .w-row.ch-row.fit-hover .w-play > .w-newbadge { margin-right: 0 !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" is under the row's actions/m, appliesTo: on(L_LIST_HOVER) },
       'chrow-badge-over': { css: '.w-newbadge.on-tile { top: 12px !important; bottom: auto !important; left: 50% !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" covers the initials/m, appliesTo: on(V_SMALL) },

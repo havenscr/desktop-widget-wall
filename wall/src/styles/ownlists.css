@@ -2338,7 +2338,7 @@ button.ws-play[aria-disabled='true'] {
 }
 /* The "N new" badge stays on show while the row's two actions do; it moves left to leave them their room. */
 .lib .lib-grid.m-list .w-row.ch-row:is(:hover, :focus-within) .w-play > .w-newbadge {
-  margin-right: 80px;
+  margin-right: 76px;
 }
 /* In the library's small view the other rows keep a 12 px gap after a 96 px picture; the channel row keeps its 16 px gutter after a 92 px tile, so its text lines up with theirs. */
 .lib .lib-grid.m-small .w-row.ch-row .w-thumb {
@@ -2415,8 +2415,12 @@ button.ws-play[aria-disabled='true'] {
   vertical-align: top;
   margin: -3px 8px -3px 0;
 }
-/* The library's list column is 296 px: a channel row gives its end padding to the name, so and its parts keep a 12 px gutter, so a name beside the status word takes two whole lines rather than three. */
+/* The library's list column is 296 px: a channel row gives its end padding to the name, so and its parts keep a 10 px gutter, so a name beside the status word takes two whole lines rather than three. */
 .lib .lib-grid.m-list .w-row.ch-row .w-play {
-  padding-right: 0;
-  gap: 12px;
+  padding: 0 0 0 6px;
+  gap: 10px;
+}
+/* While the actions show, the badge keeps its place just left of them and the name may take a third line at 16 px (three whole lines in the 90 px that are left of a 30 character name). */
+.lib .lib-grid.m-list .w-row.ch-row:is(:hover, :focus-within) .w-label {
+  --fit-box-h: 54px;
 }
