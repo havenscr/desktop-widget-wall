@@ -228,7 +228,7 @@ function measureOnAirLive() {
   // A live card that is reading fine has a Comment button in its foot: 16 px, one line, inside the card and clear of the list.
   const cmtBtn = cEl ? cEl.querySelector('.oa2-cf-comment') : null;
   if (cEl && cEl.getAttribute('data-view') === 'live' && !root.querySelector('.oa2-rb') && !list?.getAttribute('data-dim')?.includes('true')) {
-    if (!cmtBtn) fails.push('on air live: the card has no Comment button');
+    if (!cmtBtn || getComputedStyle(cmtBtn).display === 'none') fails.push('on air live: the card has no Comment button');
     else {
       const cb = cmtBtn.getBoundingClientRect();
       const cardb = cEl.getBoundingClientRect();
