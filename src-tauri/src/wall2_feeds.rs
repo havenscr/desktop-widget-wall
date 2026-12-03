@@ -1721,14 +1721,29 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             if let Ok((mut s, _)) = listener.accept() {
-                let _ = s.set_read_timeout(Some(Duration::from_millis(300)));
+                let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+                // Read to the blank line, then exactly Content-Length body bytes: no guessing by timeout.
                 let mut seen = Vec::new();
                 let mut buf = [0u8; 4096];
-                while let Ok(n) = s.read(&mut buf) {
-                    if n == 0 {
-                        break;
+                let head_end = loop {
+                    if let Some(i) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break i + 4;
                     }
-                    seen.extend_from_slice(&buf[..n]);
+                    match s.read(&mut buf) {
+                        Ok(0) | Err(_) => break seen.len(),
+                        Ok(n) => seen.extend_from_slice(&buf[..n]),
+                    }
+                };
+                let head = String::from_utf8_lossy(&seen[..head_end]).to_lowercase();
+                let want = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok()))
+                    .unwrap_or(0);
+                while seen.len() < head_end + want {
+                    match s.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => seen.extend_from_slice(&buf[..n]),
+                    }
                 }
                 let _ = tx.send(String::from_utf8_lossy(&seen).to_string());
                 let _ = s.write_all(format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
