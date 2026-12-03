@@ -674,3 +674,97 @@
 .tb-acts .tb-now-btn {
   margin-top: 8px;
 }
+
+/* Due (tasks/board/DueMenu.tsx): the Due button shares the second action line with Now; the menu and the date grid are the Move menu's popup. */
+.tb-acts .tb-due-btn {
+  margin-top: 8px;
+}
+.tb-due-btn[aria-disabled='true'] {
+  border-color: var(--faint);
+  cursor: default;
+}
+.tb-mi svg {
+  flex: none;
+  color: var(--cyan);
+}
+.tb-cal {
+  gap: 4px;
+  padding: 6px;
+}
+.tb-cal-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+}
+.tb-cal-title {
+  font: 600 18px/1 var(--disp);
+  color: var(--tx);
+}
+.tb-cal-nav {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--cyan);
+}
+.tb-cal-nav:hover,
+.tb-cal-nav:focus-visible {
+  background: rgba(53, 230, 234, 0.14);
+  outline: none;
+}
+.tb-cal-nav:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--cyan);
+}
+.tb-cal-nav[aria-disabled='true'] {
+  color: var(--faint);
+  cursor: default;
+  background: none;
+}
+.tb-cal-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tb-cal-row {
+  display: grid;
+  grid-template-columns: repeat(7, 42px);
+  gap: 0;
+}
+.tb-cal-dow {
+  display: grid;
+  place-items: center;
+  height: 26px;
+  font: 600 16px/1 var(--body);
+  color: var(--faint);
+}
+.tb-cal-day {
+  box-sizing: border-box;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  color: var(--tx);
+  font: 600 18px/1 var(--disp);
+}
+.tb-cal-day.blank {
+  pointer-events: none;
+}
+.tb-cal-day.today {
+  border-color: rgba(53, 230, 234, 0.55);
+}
+.tb-cal-day:not(.off):not(.blank):hover,
+.tb-cal-day:focus-visible {
+  background: rgba(53, 230, 234, 0.14);
+  outline: none;
+}
+.tb-cal-day:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--cyan);
+}
+.tb-cal-day.off {
+  color: var(--faint);
+  opacity: 0.55;
+  cursor: default;
+}

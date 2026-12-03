@@ -10,8 +10,8 @@ const STAGE_H = 720;
 const EDGE = 8;
 
 /** Where the menu goes, in design pixels inside the stage: below the Move button, or above it when the foot would pass `floor`; never off the stage. */
-export function placeMenu(anchor: { left: number; top: number; bottom: number }, height: number, floor: number): { left: number; top: number } {
-  const left = Math.max(EDGE, Math.min(anchor.left, STAGE_W - MENU_W - EDGE));
+export function placeMenu(anchor: { left: number; top: number; bottom: number }, height: number, floor: number, width: number = MENU_W): { left: number; top: number } {
+  const left = Math.max(EDGE, Math.min(anchor.left, STAGE_W - width - EDGE));
   let top = anchor.bottom + 6;
   if (top + height > floor) top = anchor.top - 6 - height;
   top = Math.min(top, floor - height);

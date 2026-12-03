@@ -4,6 +4,7 @@ import { registerRetry, reportRead } from '../../tools/reports';
 import { useVisible } from '../../ui/useVisible';
 import { addTask, type AddDue } from './addTask';
 import { LANES, type LaneId } from './model';
+import { dueFields, setTaskDue, type DueChoice } from './dueTask';
 import { moveTask } from './moveTask';
 import { FADE_MS, NOT_CONFIGURED, REFRESH_MS, type RowMark, type TaskItem } from '../model';
 
@@ -29,7 +30,19 @@ export interface TasksBoardState {
   /** Moves a task to a lane: the row shows there at once, the write runs, the board re-reads. A second move of the same task while one runs is ignored. */
   move: (id: string, lane: LaneId) => void;
   clearMoveError: (id: string) => void;
+  /** Tasks whose due date is being written now. */
+  dueBusy: ReadonlySet<string>;
+  /** The plain reason a task's last due change failed, until it is changed again or its row closes. */
+  dueErrors: Record<string, string>;
+  /** What a screen reader hears about the last due change; changed on every pick so each one is heard. */
+  dueNote: string;
+  /** Sets a due date: the row shows it at once, the write runs, the board re-reads. A second pick for the same task while one runs is ignored. `note` is announced. */
+  setDue: (id: string, choice: DueChoice, note: string) => void;
+  clearDueError: (id: string) => void;
 }
+
+/** The due fields a pick shows on a row until a read begun after its save lands. */
+type DueOverlay = { due_at: string | null; due_is_all_day: boolean };
 
 /**
  * Every open task, from `wall2_tasks_board`. Refreshes every 2 minutes while visible and after each
@@ -51,6 +64,16 @@ export function useTasksBoard(): TasksBoardState {
   const aims = useRef(new Map<string, LaneId>());
   const lanesRef = useRef<Record<string, LaneId>>({});
   lanesRef.current = lanes;
+  // A due change shows at once too: its fields stand in for the stored ones, settled the same way.
+  const [dues, setDues] = useState<Record<string, DueOverlay>>({});
+  const [dueBusy, setDueBusy] = useState<ReadonlySet<string>>(new Set());
+  const [dueErrors, setDueErrors] = useState<Record<string, string>>({});
+  const [dueNote, setDueNote] = useState('');
+  const dueRuns = useRef(new Set<string>());
+  const dueAt = useRef(new Map<string, number>());
+  const dueAims = useRef(new Map<string, string | null>());
+  const duesRef = useRef<Record<string, DueOverlay>>({});
+  duesRef.current = dues;
   const [marks, setMarks] = useState<Record<string, RowMark>>({});
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [lastOk, setLastOk] = useState<number | null>(null);
@@ -97,6 +120,18 @@ export function useTasksBoard(): TasksBoardState {
       if (settled.length > 0) {
         setHidden((h) => new Set([...h].filter((id) => !settled.includes(id))));
         setMarks((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !settled.includes(id))));
+      }
+      const dueDone = [...dueAt.current].filter(([, after]) => mine > after).map(([id]) => id);
+      if (dueDone.length > 0) {
+        dueDone.forEach((id) => dueAt.current.delete(id));
+        setDues((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !dueDone.includes(id))));
+      }
+      const dueLanded = [...dueAims.current]
+        .filter(([id, aim]) => !dueRuns.current.has(id) && list.some((t) => t.id === id && (aim === null ? !t.due_at : !!t.due_at && t.due_at.slice(0, 10) === aim.slice(0, 10))))
+        .map(([id]) => id);
+      if (dueLanded.length > 0) {
+        dueLanded.forEach((id) => dueAims.current.delete(id));
+        setDueErrors((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !dueLanded.includes(id))));
       }
       const landed = [...aims.current].filter(([id, lane]) => !moves.current.has(id) && list.some((t) => t.id === id && t.quadrant === lane)).map(([id]) => id);
       if (landed.length > 0) {
@@ -234,7 +269,63 @@ export function useTasksBoard(): TasksBoardState {
 
   const clearMoveError = useCallback((id: string) => setMoveErrors((e) => (id in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)) : e)), []);
 
-  const tasks = useMemo(() => (Object.keys(lanes).length === 0 ? raw : raw.map((t) => (lanes[t.id] ? { ...t, quadrant: lanes[t.id]! } : t))), [raw, lanes]);
+  const setDue = useCallback(
+    (id: string, choice: DueChoice, note: string) => {
+      if (dueRuns.current.has(id)) return;
+      const fields = dueFields(choice, new Date());
+      if (fields === null) return;
+      dueRuns.current.add(id);
+      // A new pick voids the older pick's settlement marker: a read begun before this one must not drop this pick's date.
+      const prev = duesRef.current[id];
+      const prevMark = dueAt.current.get(id);
+      dueAt.current.delete(id);
+      dueAims.current.set(id, fields.due_at);
+      setDueBusy((b) => new Set(b).add(id));
+      setDueErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)));
+      setDues((d) => ({ ...d, [id]: fields }));
+      setDueNote((cur) => `${note}${cur.endsWith('.') ? '' : '.'}`);
+      const done = () => {
+        dueRuns.current.delete(id);
+        setDueBusy((b) => new Set([...b].filter((x) => x !== id)));
+      };
+      setTaskDue(id, choice)
+        .then(() => {
+          dueRuns.current.delete(id);
+          dueAt.current.set(id, started.current);
+          dueAims.current.delete(id);
+          if (!mounted.current) return;
+          done();
+          void refresh();
+        })
+        .catch((e) => {
+          dueRuns.current.delete(id);
+          if (!mounted.current) return;
+          done();
+          // The row goes back to its old date and says why; a timed-out write may still have landed, so the board is read again.
+          if (prev !== undefined) {
+            if (prevMark !== undefined) dueAt.current.set(id, prevMark);
+            setDues((d) => ({ ...d, [id]: prev }));
+          } else setDues((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== id)));
+          const why = e instanceof Error && e.message !== '' ? e.message : 'Could not set the due date';
+          setDueErrors((m) => ({ ...m, [id]: why }));
+          setDueNote((cur) => `Could not set the due date: ${why}${cur.endsWith('.') ? '' : '.'}`);
+          void refresh();
+        });
+    },
+    [refresh],
+  );
 
-  return { status, tasks, marks, hidden, lastOk, now, complete, add, moving, moveErrors, moveNote, move, clearMoveError };
+  const clearDueError = useCallback((id: string) => setDueErrors((e) => (id in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)) : e)), []);
+
+  const tasks = useMemo(() => {
+    if (Object.keys(lanes).length === 0 && Object.keys(dues).length === 0) return raw;
+    return raw.map((t) => {
+      let out = t;
+      if (lanes[t.id]) out = { ...out, quadrant: lanes[t.id]! };
+      if (dues[t.id]) out = { ...out, ...dues[t.id]! };
+      return out;
+    });
+  }, [raw, lanes, dues]);
+
+  return { status, tasks, marks, hidden, lastOk, now, complete, add, moving, moveErrors, moveNote, move, clearMoveError, dueBusy, dueErrors, dueNote, setDue, clearDueError };
 }
