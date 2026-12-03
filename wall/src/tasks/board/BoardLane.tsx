@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RowMark } from '../model';
 import { useRemeasure } from '../../ui/useRemeasure';
 import { BoardRow } from './BoardRow';
@@ -19,18 +19,27 @@ export function BoardLane({
   marks,
   pendingIds,
   openId,
+  nowIds,
+  nowFull,
   onToggle,
   onDone,
   onUndo,
+  onNow,
+  onNowOut,
 }: {
   lane: Lane;
   now: number;
   marks: Record<string, RowMark>;
   pendingIds: ReadonlySet<string>;
   openId: string | null;
+  /** Ids in the Now slots. */
+  nowIds: ReadonlySet<string>;
+  nowFull: boolean;
   onToggle: (id: string) => void;
   onDone: (id: string) => void;
   onUndo: (id: string) => void;
+  onNow: (id: string) => void;
+  onNowOut: (id: string) => void;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -50,12 +59,20 @@ export function BoardLane({
     setWinH((h) => (h === page.winH ? h : page.winH));
     nextTopRef.current = page.nextTop;
   }, []);
-  useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds]);
+  useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds, nowIds, nowFull]);
   // With no list left there is nothing to measure, and the last count must not outlive it.
   useLayoutEffect(() => {
     if (lane.tasks.length === 0) setHiddenRows(0);
   }, [lane.tasks.length]);
   useRemeasure(bodyRef, measure);
+  // A scroll that ends after the snap has settled is measured again, so the window and the count never go stale (the measure above
+  // also ran on every parent render before the Now ids were memoised).
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    list.addEventListener('scrollend', measure);
+    return () => list.removeEventListener('scrollend', measure);
+  }, [measure, lane.tasks.length === 0]);
 
   return (
     <section className="tb-lane" data-lane={lane.id} aria-label={lane.title}>
@@ -78,9 +95,13 @@ export function BoardLane({
                 mark={marks[task.id]}
                 pending={pendingIds.has(task.id)}
                 open={openId === task.id}
+                inNow={nowIds.has(task.id)}
+                nowFull={nowFull}
                 onToggle={() => onToggle(task.id)}
                 onDone={() => onDone(task.id)}
                 onUndo={() => onUndo(task.id)}
+                onNow={() => onNow(task.id)}
+                onNowOut={() => onNowOut(task.id)}
               />
             ))}
           </ul>
@@ -92,6 +113,7 @@ export function BoardLane({
             onClick={() => {
               const list = listRef.current;
               if (list && nextTopRef.current !== null) list.scrollTop = nextTopRef.current;
+              requestAnimationFrame(measure);
             }}
           >
             plus {hiddenRows} more
