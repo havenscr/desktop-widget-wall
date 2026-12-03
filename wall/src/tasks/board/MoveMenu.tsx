@@ -28,6 +28,7 @@ export function MoveMenu({ anchor, current, onPick, onClose }: { anchor: HTMLEle
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const placed = useRef<{ left: number; top: number } | null>(null);
   const stage = anchor.closest('.stage') as HTMLElement | null;
 
   useLayoutEffect(() => {
@@ -39,6 +40,7 @@ export function MoveMenu({ anchor, current, onPick, onClose }: { anchor: HTMLEle
     const oy = s?.top ?? 0;
     const rib = document.querySelector('.rib');
     const floorPx = Math.min(510, rib ? (rib.getBoundingClientRect().top - oy) / scale - 8 : 510);
+    placed.current = { left: a.left, top: a.top };
     const height = el?.offsetHeight ?? 0;
     setAt(placeMenu({ left: (a.left - ox) / scale, top: (a.top - oy) / scale, bottom: (a.bottom - oy) / scale }, height, floorPx));
   }, [anchor, stage]);
@@ -49,20 +51,28 @@ export function MoveMenu({ anchor, current, onPick, onClose }: { anchor: HTMLEle
     (items.find((b) => b.getAttribute('aria-disabled') !== 'true') ?? items[0])?.focus();
   }, []);
 
-  // The menu is placed once, so a scroll or page of the lane list (or the wheel over it) closes it rather than leave it adrift from its button.
+  // The menu is placed once, so the wheel over the board, or a scroll or page of a lane list that moves its button, closes it rather than leave it adrift.
   useEffect(() => {
-    const drift = (e: Event) => {
+    const outside = (e: Event) => {
       const t = e.target as Node | null;
-      if (t && menu.current?.contains(t)) return;
-      closeRef.current(false);
+      return !(t && menu.current?.contains(t));
     };
-    document.addEventListener('scroll', drift, true);
-    document.addEventListener('wheel', drift, true);
+    const wheel = (e: Event) => {
+      if (outside(e)) closeRef.current(false);
+    };
+    const scroll = (e: Event) => {
+      if (!outside(e)) return;
+      const a = anchor.getBoundingClientRect();
+      const p = placed.current;
+      if (!p || Math.abs(a.left - p.left) > 0.5 || Math.abs(a.top - p.top) > 0.5) closeRef.current(false);
+    };
+    document.addEventListener('scroll', scroll, true);
+    document.addEventListener('wheel', wheel, true);
     return () => {
-      document.removeEventListener('scroll', drift, true);
-      document.removeEventListener('wheel', drift, true);
+      document.removeEventListener('scroll', scroll, true);
+      document.removeEventListener('wheel', wheel, true);
     };
-  }, []);
+  }, [anchor]);
 
   // A press anywhere but the menu or the Move button closes it (the button toggles it itself).
   useEffect(() => {

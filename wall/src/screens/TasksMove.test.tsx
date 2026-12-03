@@ -248,7 +248,14 @@ it('the menu closes when the lane list scrolls or the wheel turns', async () => 
   await openRow('Alpha task');
   await openMenu();
   expect(screen.getByRole('menu')).toBeTruthy();
-  fireEvent.scroll(document.querySelector('.tb-lane [data-task]')!.parentElement as HTMLElement);
+  const list = document.querySelector('.tb-lane [data-task]')!.parentElement as HTMLElement;
+  // A scroll that leaves the button where it is keeps the menu.
+  fireEvent.scroll(list);
+  expect(screen.getByRole('menu')).toBeTruthy();
+  // A scroll that carries the button away closes it.
+  const rect = moveBtn().getBoundingClientRect();
+  vi.spyOn(moveBtn(), 'getBoundingClientRect').mockReturnValue({ left: rect.left, right: rect.right, width: rect.width, height: rect.height, x: rect.x, y: rect.y - 80, top: rect.top - 80, bottom: rect.bottom - 80 } as DOMRect);
+  fireEvent.scroll(list);
   expect(screen.queryByRole('menu')).toBeNull();
   await openMenu();
   expect(screen.getByRole('menu')).toBeTruthy();
