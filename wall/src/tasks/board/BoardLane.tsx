@@ -4,6 +4,7 @@ import { useRemeasure } from '../../ui/useRemeasure';
 import { BoardRow } from './BoardRow';
 import { pageLane } from './pageLane';
 import type { DueChoice } from './dueTask';
+import type { EstimateChoice } from './estimateTask';
 import { minutesText, type Lane, type LaneId } from './model';
 
 /** Height of the "plus N more" row, which shares the lane's room with the list. */
@@ -33,6 +34,9 @@ export function BoardLane({
   dueBusy,
   dueErrors,
   onDue,
+  estBusy,
+  estErrors,
+  onEstimate,
 }: {
   lane: Lane;
   now: number;
@@ -53,6 +57,9 @@ export function BoardLane({
   dueBusy: ReadonlySet<string>;
   dueErrors: Record<string, string>;
   onDue: (id: string, choice: DueChoice) => void;
+  estBusy: ReadonlySet<string>;
+  estErrors: Record<string, string>;
+  onEstimate: (id: string, choice: EstimateChoice) => void;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -84,7 +91,7 @@ export function BoardLane({
     setWinH((h) => (h === page.winH ? h : page.winH));
     nextTopRef.current = page.nextTop;
   }, []);
-  useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds, nowIds, nowFull, moving, moveErrors, dueBusy, dueErrors]);
+  useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds, nowIds, nowFull, moving, moveErrors, dueBusy, dueErrors, estBusy, estErrors]);
   // The open row is shown whole in the lane's window, whenever it opens, changes lane or changes place (a move lands it low in the list; the re-read
   // can sort it elsewhere). The window is cut by the measure above, so this runs again once that has settled, until the row is in view; a lane the
   // reader has paged on from an unchanged open row is left alone.
@@ -178,6 +185,9 @@ export function BoardLane({
                 dueBusy={dueBusy.has(task.id)}
                 dueError={dueErrors[task.id]}
                 onDue={(choice) => onDue(task.id, choice)}
+                estBusy={estBusy.has(task.id)}
+                estError={estErrors[task.id]}
+                onEstimate={(choice) => onEstimate(task.id, choice)}
               />
             ))}
           </ul>

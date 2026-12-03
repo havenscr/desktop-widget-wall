@@ -1523,6 +1523,20 @@ mod tests {
     }
 
     #[test]
+    fn chat_binding_is_ended_when_not_live_and_off_without_a_chat_id() {
+        let _guard = exclusive();
+        clear(false);
+        with_live(|v| { v.chat_id = Some("chat-x".into()); v.chat_channel_id = Some(channel_id()); v.status.state = "none"; });
+        assert_eq!(chat_binding(), ReplyLookup::Ended, "a chat id with a status that is not live");
+        with_live(|v| v.status.state = "live");
+        assert_eq!(chat_binding(), ReplyLookup::Found { chat_id: "chat-x".into(), channel_id: Some(channel_id()) });
+        with_live(|v| { v.chat_id = None; v.chat.state = "off"; });
+        assert_eq!(chat_binding(), ReplyLookup::Off, "no chat id");
+        with_live(|v| v.chat.state = "ended");
+        assert_eq!(chat_binding(), ReplyLookup::Ended, "no chat id after the chat ended");
+    }
+
+    #[test]
     fn status_budget_quota_all_day_and_stale_edges_are_fixed() {
         let _guard = exclusive();
         prime_token();

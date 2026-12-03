@@ -11,6 +11,8 @@ const ADD = '.tb-add';
 const MOVE = '.tb-row.open .tb-move-btn';
 const PICK = (lane) => '.tb-menu .tb-mi[data-lane=' + lane + ']';
 const DUE = '.tb-row.open .tb-due-btn';
+const EST = '.tb-row.open .tb-est-btn';
+const EPICK = (c) => '.tb-est-menu .tb-mi[data-est="' + c + '"]';
 const DPICK = (c) => '.tb-due-menu .tb-mi[data-due=' + c + ']';
 const LONG_TEXT = 'Draft the renewal letter for the long lease with every clause from the old contract kept, then send it to the landlord and the two co-signers for review before the end of the month';
 const variant = (name, knobs, extra = {}) => ({ name: 'Tasks, ' + name, q: fitQuery(knobs), checks, ...extra });
@@ -169,7 +171,8 @@ function measureTasks() {
   const clickQ = new URLSearchParams(location.search).get('click') || '';
   // The Due menu has its own checks below; the Move checks look only at the Move menu.
   const dueRun = clickQ.includes('tb-due-btn');
-  const menu = dueRun ? null : document.querySelector('.tb-menu');
+  const estRun = clickQ.includes('tb-est-btn');
+  const menu = dueRun || estRun ? null : document.querySelector('.tb-menu');
   const picked = clickQ.includes('.tb-mi[data-lane');
   if (clickQ.includes('tb-move-btn') && !picked && !menu) fails.push('tasks: the Move button did not open the menu');
   if (menu) {
@@ -304,6 +307,68 @@ function measureTasks() {
       const b = db0.getBoundingClientRect();
       if (b.height > 0 && b.height < 39.5) fails.push('tasks: the Due button is ' + r1(b.height) + ' px tall, under 40');
       if (b.right > li0.getBoundingClientRect().right + 0.5) fails.push('tasks: the Due button sticks out of its row');
+    }
+  }
+  // The Estimate menu (drawn on the stage like the others): on the screen, clear of the timeline and of its own button, items 40 px tall and 16 px or larger,
+  // whole labels; a row mid-write dims its chip and says Setting estimate to a screen reader; a failed change says why, whole, and the open row stays whole in its lane.
+  if (estRun) {
+    const em = document.querySelector('.tb-est-menu');
+    const epicked = clickQ.includes('.tb-mi[data-est=');
+    if (!em && !epicked) fails.push('tasks: the Estimate button did not open the menu');
+    if (em) {
+      const mb = em.getBoundingClientRect();
+      const st = document.querySelector('.stage');
+      const sb = st ? st.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: 2560 };
+      const sc = sb.width / 2560 || 1;
+      if (mb.width === 0 || mb.height === 0) fails.push('tasks: the Estimate menu is not drawn');
+      if (mb.left < sb.left - 0.5 || mb.right > sb.right + 0.5 || mb.top < sb.top - 0.5 || mb.bottom > sb.bottom + 0.5) fails.push('tasks: the Estimate menu leaves the screen (x ' + r1((mb.left - sb.left) / sc) + ' to ' + r1((mb.right - sb.left) / sc) + ', y ' + r1((mb.top - sb.top) / sc) + ' to ' + r1((mb.bottom - sb.top) / sc) + ')');
+      if (rib && mb.bottom > rib.getBoundingClientRect().top + 0.5) fails.push('tasks: the Estimate menu covers the timeline');
+      const trig = root.querySelector('.tb-row.open .tb-est-btn');
+      if (trig) {
+        const tb = trig.getBoundingClientRect();
+        if (mb.left < tb.right && tb.left < mb.right && mb.top < tb.bottom && tb.top < mb.bottom) fails.push('tasks: the Estimate menu covers its own button');
+        if (trig.getAttribute('aria-expanded') !== 'true') fails.push('tasks: the Estimate button does not say its menu is open');
+      }
+      const mis = [...em.querySelectorAll('[role^=menuitem]')];
+      const checked = mis.filter((b) => b.getAttribute('aria-checked') === 'true').length;
+      const hasEst = !!root.querySelector('.tb-row.open .tb-est-btn[data-has-est]');
+      if (mis.length !== (hasEst ? 5 : 4)) fails.push('tasks: the Estimate menu has ' + mis.length + ' items, expected ' + (hasEst ? 5 : 4));
+      if (checked !== (hasEst ? 1 : 0)) fails.push('tasks: the Estimate menu marks ' + checked + ' sizes as current, expected ' + (hasEst ? 1 : 0));
+      for (const b of mis) {
+        const r = b.getBoundingClientRect();
+        if (r.height / sc < 39.5) { fails.push('tasks: an Estimate item is ' + r1(r.height / sc) + ' px tall, under 40'); break; }
+        if (parseFloat(getComputedStyle(b).fontSize) < 16 - 0.01) { fails.push('tasks: an Estimate item is under 16 px'); break; }
+        const range = document.createRange();
+        range.selectNodeContents(b);
+        if (range.getBoundingClientRect().height > parseFloat(getComputedStyle(b).fontSize) * 1.6 || b.scrollWidth > b.clientWidth + 1) { fails.push('tasks: the Estimate item "' + b.textContent.trim() + '" wraps or is cut off'); break; }
+      }
+    }
+    if (/estfail=wait/.test(location.search) && epicked) {
+      const li = root.querySelector('.tb-row.open');
+      const eb = li && li.querySelector('.tb-est-btn');
+      if (!li || !eb || eb.getAttribute('aria-label') !== 'Setting estimate' || eb.getBoundingClientRect().height === 0) fails.push('tasks: a row mid-write does not say it is setting the estimate');
+      else {
+        if (eb.getBoundingClientRect().right > li.getBoundingClientRect().right + 0.5 || eb.scrollWidth > eb.clientWidth + 1) fails.push('tasks: the estimate chip sticks out of its row');
+        if (eb.getAttribute('aria-disabled') !== 'true') fails.push('tasks: the Estimate button is live while the row is being written');
+      }
+      openWhole('a row mid estimate write');
+    }
+    if (/estfail=[12]/.test(location.search) && epicked) {
+      const li = root.querySelector('.tb-row.open');
+      const er = li && li.querySelector('.tb-esterr');
+      if (!li || !er || er.getBoundingClientRect().height === 0) fails.push('tasks: a failed estimate change says no reason');
+      else {
+        if (er.getBoundingClientRect().right > li.getBoundingClientRect().right + 0.5 || er.scrollWidth > er.clientWidth + 1 || er.scrollHeight > er.clientHeight + 1) fails.push('tasks: the failed estimate reason is cut off or sticks out of its row');
+        if (!/Could not set the estimate: /.test(er.textContent)) fails.push('tasks: the failed estimate reason reads "' + er.textContent.trim() + '"');
+      }
+      openWhole('a failed estimate change');
+    }
+    const li0 = root.querySelector('.tb-row.open');
+    const eb0 = li0 && li0.querySelector('.tb-est-btn');
+    if (eb0) {
+      const b = eb0.getBoundingClientRect();
+      if (b.height > 0 && b.height < 39.5) fails.push('tasks: the Estimate button is ' + r1(b.height) + ' px tall, under 40');
+      if (b.right > li0.getBoundingClientRect().right + 0.5) fails.push('tasks: the Estimate button sticks out of its row');
     }
   }
   // A moved row is open in its new lane and shown whole: no part of it below or above the lane's visible box.
@@ -626,6 +691,17 @@ export default {
       variant('Move, a timed out move on the last row of a full lane', 'board=many&movefail=2', { click: ALL + ' >> ' + '.tb-lane[data-lane=q1] .tb-row:last-child .tb-main' + ' >> ' + MOVE + ' >> ' + PICK('q4') }),
       variant('Due, a failed change on the last row of a full lane', 'board=many&duefail=1', { click: ALL + ' >> ' + '.tb-lane[data-lane=q1] .tb-row:last-child .tb-main' + ' >> ' + DUE + ' >> ' + DPICK('tomorrow') }),
       variant('Due, a timed out change on the last row of a full lane', 'board=many&duefail=2', { click: ALL + ' >> ' + '.tb-lane[data-lane=q1] .tb-row:last-child .tb-main' + ' >> ' + DUE + ' >> ' + DPICK('tomorrow') }),
+      variant('Estimate menu open, a row in Urgent + Important', '', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + EST }),
+      variant('Estimate menu open, a row in Urgent', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + EST }),
+      variant('Estimate menu open, a row in Important', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=b10] .tb-main >> ' + EST }),
+      variant('Estimate menu open, a row in Neither (the rightmost lane)', '', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + EST }),
+      variant('Estimate menu open, a row low in a full lane, Now three', 'now=3&board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + EST }),
+      variant('Estimate menu open, the last row of a full lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:last-child .tb-main >> ' + EST }),
+      variant('Estimate, a row mid-write', 'estfail=wait', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + EST + ' >> ' + EPICK('45') }),
+      variant('Estimate, a failed change', 'estfail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + EST + ' >> ' + EPICK('45') }),
+      variant('Estimate, a timed out change in the rightmost lane', 'estfail=2', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + EST + ' >> ' + EPICK('45') }),
+      variant('Estimate, a failed change on the last row of a full lane', 'board=many&estfail=1', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:last-child .tb-main >> ' + EST + ' >> ' + EPICK('45') }),
+      variant('Estimate, a row after a good change', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + EST + ' >> ' + EPICK('45') }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
     measurements: { tasksTab: measureTasks },
@@ -643,6 +719,11 @@ export default {
         css: '.tb-lane[data-lane="q2"] .tb-list { max-height: 200px !important; }',
         expect: /^ *FAIL tasks: after a failed due change the open row is cut by the lane window/m,
         appliesTo: (v) => v.name === 'Tasks, Due, a failed change',
+      },
+      'tasktab-estimate-open-row-cut': {
+        css: '.tb-lane[data-lane="q2"] .tb-list { max-height: 200px !important; }',
+        expect: /^ *FAIL tasks: after a failed estimate change the open row is cut by the lane window/m,
+        appliesTo: (v) => v.name === 'Tasks, Estimate, a failed change',
       },
       'tasktab-lane-height': {
         css: '.tb-lane[data-lane="q2"] { align-self: start !important; height: 300px !important; }',

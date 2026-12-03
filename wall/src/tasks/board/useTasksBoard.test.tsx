@@ -382,3 +382,114 @@ it('a due error clears on a later read showing the aimed date with the all-day f
   await flush(2 * 60_000);
   expect(result.current.dueErrors.a).toBeUndefined();
 });
+
+it('a second estimate pick of the same task while one runs is ignored, and the read settles the shown estimate', async () => {
+  let stored: string | null = null;
+  mocks.set('wall2_tasks_board', () => [{ ...row('a'), est: stored }]);
+  let writes = 0;
+  let release: () => void = () => {};
+  mocks.set('wall2_task_estimate', () => {
+    writes += 1;
+    return new Promise<void>((r) => (release = () => ((stored = '30'), r())));
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.setEstimate('a', '30', 'Estimate 30 minutes'));
+  act(() => result.current.setEstimate('a', '45', 'Estimate 45 minutes'));
+  expect(writes).toBe(1);
+  expect(result.current.estBusy.has('a')).toBe(true);
+  expect(result.current.tasks[0]!.est).toBe('30');
+  release();
+  await flush();
+  expect(result.current.estBusy.has('a')).toBe(false);
+  expect(result.current.tasks[0]!.est).toBe('30');
+});
+
+it('a read begun before a second estimate pick of the same task does not drop the second pick', async () => {
+  const readGate = gate();
+  let slow = false;
+  const g2 = gate();
+  let writes = 0;
+  mocks.set('wall2_tasks_board', async () => {
+    if (slow) await readGate.p;
+    return [{ ...row('a'), est: null }];
+  });
+  mocks.set('wall2_task_estimate', async () => {
+    writes += 1;
+    if (writes === 2) await g2.p;
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  slow = true;
+  act(() => result.current.setEstimate('a', '15', 'n')); // succeeds and starts read R, which hangs
+  await flush();
+  act(() => result.current.setEstimate('a', '45', 'n')); // starts while R is out
+  expect(result.current.tasks[0]!.est).toBe('45');
+  readGate.open(); // R returns, showing no estimate
+  await flush();
+  expect(result.current.tasks[0]!.est).toBe('45');
+  expect(result.current.estBusy.has('a')).toBe(true);
+  g2.open();
+  await flush();
+});
+
+it('an estimate pick that fails after an unread good pick goes back to that pick, not the stale stored one; a failed first pick goes back to the stored one', async () => {
+  mocks.set('wall2_tasks_board', async () => [{ ...row('a'), est: '15' }]);
+  let writes = 0;
+  const hold = gate();
+  mocks.set('wall2_task_estimate', async () => {
+    writes += 1;
+    if (writes !== 1) throw new Error('nope');
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  mocks.set('wall2_tasks_board', () => hold.p.then(() => [{ ...row('a'), est: '15' }]));
+  act(() => result.current.setEstimate('a', '30', 'n')); // good; its read hangs
+  await flush();
+  expect(result.current.tasks[0]!.est).toBe('30');
+  act(() => result.current.setEstimate('a', '45', 'n')); // fails
+  await flush();
+  expect(result.current.tasks[0]!.est).toBe('30');
+  expect(result.current.estErrors.a).toBe('nope');
+  hold.open();
+  await flush();
+  // No unread pick: a failure restores the stored estimate.
+  mocks.set('wall2_tasks_board', async () => [{ ...row('b'), est: '15' }]);
+  await flush(2 * 60_000);
+  act(() => result.current.setEstimate('b', 'clear', 'n'));
+  expect(result.current.tasks[0]!.est).toBeNull();
+  await flush();
+  expect(result.current.tasks[0]!.est).toBe('15');
+  expect(result.current.estErrors.b).toBe('nope');
+});
+
+it('an estimate error clears on a later read showing the aimed value (null for clear), and not before', async () => {
+  let stored: string | null = '15';
+  mocks.set('wall2_tasks_board', () => [{ ...row('a'), est: stored }]);
+  mocks.set('wall2_task_estimate', async () => {
+    throw new Error('timed out');
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.setEstimate('a', 'clear', 'n'));
+  await flush();
+  expect(result.current.estErrors.a).toBe('timed out');
+  await flush(2 * 60_000);
+  expect(result.current.estErrors.a).toBe('timed out');
+  // The write landed after all.
+  stored = null;
+  await flush(2 * 60_000);
+  expect(result.current.estErrors.a).toBeUndefined();
+});
+
+it('a bad estimate choice is ignored before anything is written', async () => {
+  let writes = 0;
+  mocks.set('wall2_tasks_board', () => [row('a')]);
+  mocks.set('wall2_task_estimate', async () => void (writes += 1));
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.setEstimate('a', '20' as never, 'n'));
+  await flush();
+  expect(writes).toBe(0);
+  expect(result.current.estBusy.size).toBe(0);
+});

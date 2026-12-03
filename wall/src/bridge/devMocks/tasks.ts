@@ -321,6 +321,17 @@ export function registerTaskMocks(): void {
     if (knob('duefail') === '2') throw new Error('Could not reach the service');
     board = board.map((t) => (t.id === args.id ? { ...t, dueSet: fields } : t));
   });
+  // Estimate: the task's estimate changes on the mock board. `?estfail=1` makes every change fail (a plain reason); `?estfail=2` is a timeout; `?estfail=wait` never answers.
+  mocks.set('wall2_task_estimate', async (args) => {
+    const choice = args?.estimate;
+    if (typeof args?.id !== 'string' || typeof choice !== 'string') throw new Error('Invalid task');
+    if (!['15', '30', '45', '60plus', 'clear'].includes(choice)) throw new Error('Invalid estimate');
+    if (knob('estfail') === 'wait') await new Promise(() => {});
+    if (knob('estfail') === '1') throw new Error('The service answered 500');
+    if (knob('estfail') === '2') throw new Error('Could not reach the service');
+    const estimate = choice === 'clear' ? null : (choice as Est);
+    board = board.map((t) => (t.id === args.id ? { ...t, estimate } : t));
+  });
   mocks.set('wall2_task_done', (args) => {
     tasks = tasks.filter((t) => t.id !== args?.id);
     board = board.filter((t) => t.id !== args?.id);

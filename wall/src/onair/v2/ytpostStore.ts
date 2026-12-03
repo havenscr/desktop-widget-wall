@@ -44,6 +44,10 @@ export const clip = (text: string): string => (codePoints(text) > REPLY_MAX ? Ar
 export const mention = (name: string): string => `@${name.trim().replace(/^@/, '')} `;
 export const left = (text: string): number => REPLY_MAX - codePoints(text);
 
+/** The target of a new message in the live chat (no comment being answered). */
+export const NEW_TARGET = { id: '', name: '' } as const;
+export const isNew = (target: { id: string } | null): boolean => target !== null && target.id === '';
+
 export type Phase = 'compose' | 'pending' | 'posted';
 
 export interface ReplyState {
@@ -140,7 +144,7 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     gen++;
     clearUndoing();
     stopTimers();
-    set({ ...FRESH, target, text: mention(target.name), slot: s.lastSlot });
+    set({ ...FRESH, target, text: isNew(target) ? '' : mention(target.name), slot: s.lastSlot });
     void get().loadAccounts();
   },
   close: () => {
@@ -162,7 +166,7 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     set({ phase: 'pending', ticket: null, sentAt: Date.now(), error: null, undoAsked: false });
     let ticket: string;
     try {
-      ticket = await ytpost.queue(slot, s.target.id, s.text);
+      ticket = await ytpost.queue(slot, isNew(s.target) ? null : s.target.id, s.text);
     } catch (e) {
       if (mine === gen)
         set({

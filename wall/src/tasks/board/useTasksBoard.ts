@@ -5,6 +5,7 @@ import { useVisible } from '../../ui/useVisible';
 import { addTask, type AddDue } from './addTask';
 import { LANES, type LaneId } from './model';
 import { dueFields, setTaskDue, type DueChoice } from './dueTask';
+import { estimateField, setTaskEstimate, type EstimateChoice } from './estimateTask';
 import { moveTask } from './moveTask';
 import { FADE_MS, NOT_CONFIGURED, REFRESH_MS, type RowMark, type TaskItem } from '../model';
 
@@ -39,6 +40,15 @@ export interface TasksBoardState {
   /** Sets a due date: the row shows it at once, the write runs, the board re-reads. A second pick for the same task while one runs is ignored. `note` is announced. */
   setDue: (id: string, choice: DueChoice, note: string) => void;
   clearDueError: (id: string) => void;
+  /** Tasks whose estimate is being written now. */
+  estBusy: ReadonlySet<string>;
+  /** The plain reason a task's last estimate change failed, until it is changed again or its row closes. */
+  estErrors: Record<string, string>;
+  /** What a screen reader hears about the last estimate change; changed on every pick so each one is heard. */
+  estNote: string;
+  /** Sets an estimate: the row shows it at once, the write runs, the board re-reads. A second pick for the same task while one runs is ignored. `note` is announced. */
+  setEstimate: (id: string, choice: EstimateChoice, note: string) => void;
+  clearEstError: (id: string) => void;
 }
 
 /** The due fields a pick shows on a row until a read begun after its save lands. */
@@ -74,6 +84,16 @@ export function useTasksBoard(): TasksBoardState {
   const dueAims = useRef(new Map<string, { due_at: string | null; due_is_all_day: boolean }>());
   const duesRef = useRef<Record<string, DueOverlay>>({});
   duesRef.current = dues;
+  // An estimate change shows at once too, settled the same way. The overlay holds the size, or null for none.
+  const [ests, setEsts] = useState<Record<string, TaskItem['est']>>({});
+  const [estBusy, setEstBusy] = useState<ReadonlySet<string>>(new Set());
+  const [estErrors, setEstErrors] = useState<Record<string, string>>({});
+  const [estNote, setEstNote] = useState('');
+  const estRuns = useRef(new Set<string>());
+  const estAt = useRef(new Map<string, number>());
+  const estAims = useRef(new Map<string, TaskItem['est']>());
+  const estsRef = useRef<Record<string, TaskItem['est']>>({});
+  estsRef.current = ests;
   const [marks, setMarks] = useState<Record<string, RowMark>>({});
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [lastOk, setLastOk] = useState<number | null>(null);
@@ -140,6 +160,22 @@ export function useTasksBoard(): TasksBoardState {
       if (dueLanded.length > 0) {
         dueLanded.forEach((id) => dueAims.current.delete(id));
         setDueErrors((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !dueLanded.includes(id))));
+      }
+      const estDone = [...estAt.current].filter(([, after]) => mine > after).map(([id]) => id);
+      if (estDone.length > 0) {
+        estDone.forEach((id) => estAt.current.delete(id));
+        setEsts((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !estDone.includes(id))));
+      }
+      const estLanded = [...estAims.current]
+        .filter(([id, aim]) => !estRuns.current.has(id) && list.some((t) => t.id === id && (t.est ?? null) === aim))
+        .map(([id]) => id);
+      // A task no longer on the board needs no aim kept for it.
+      [...estAims.current.keys()].forEach((id) => {
+        if (!estRuns.current.has(id) && !list.some((t) => t.id === id)) estAims.current.delete(id);
+      });
+      if (estLanded.length > 0) {
+        estLanded.forEach((id) => estAims.current.delete(id));
+        setEstErrors((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !estLanded.includes(id))));
       }
       const landed = [...aims.current].filter(([id, lane]) => !moves.current.has(id) && list.some((t) => t.id === id && t.quadrant === lane)).map(([id]) => id);
       if (landed.length > 0) {
@@ -328,15 +364,68 @@ export function useTasksBoard(): TasksBoardState {
     setDueErrors((e) => (id in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)) : e));
   }, []);
 
+  const setEstimate = useCallback(
+    (id: string, choice: EstimateChoice, note: string) => {
+      if (estRuns.current.has(id)) return;
+      const aim = estimateField(choice);
+      if (aim === undefined) return;
+      estRuns.current.add(id);
+      // A new pick voids the older pick's settlement marker: a read begun before this one must not drop this pick's estimate.
+      const had = id in estsRef.current;
+      const prev = estsRef.current[id];
+      const prevMark = estAt.current.get(id);
+      estAt.current.delete(id);
+      estAims.current.set(id, aim);
+      setEstBusy((b) => new Set(b).add(id));
+      setEstErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)));
+      setEsts((d) => ({ ...d, [id]: aim }));
+      setEstNote((cur) => `${note}${cur.endsWith('.') ? '' : '.'}`);
+      const done = () => {
+        estRuns.current.delete(id);
+        setEstBusy((b) => new Set([...b].filter((x) => x !== id)));
+      };
+      setTaskEstimate(id, choice)
+        .then(() => {
+          estRuns.current.delete(id);
+          estAt.current.set(id, started.current);
+          estAims.current.delete(id);
+          if (!mounted.current) return;
+          done();
+          void refresh();
+        })
+        .catch((e) => {
+          estRuns.current.delete(id);
+          if (!mounted.current) return;
+          done();
+          // The row goes back to its old estimate and says why; a timed-out write may still have landed, so the board is read again.
+          if (had) {
+            if (prevMark !== undefined) estAt.current.set(id, prevMark);
+            setEsts((d) => ({ ...d, [id]: prev }));
+          } else setEsts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== id)));
+          const why = e instanceof Error && e.message !== '' ? e.message : 'Could not set the estimate';
+          setEstErrors((m) => ({ ...m, [id]: why }));
+          setEstNote((cur) => `Could not set the estimate: ${why}${cur.endsWith('.') ? '' : '.'}`);
+          void refresh();
+        });
+    },
+    [refresh],
+  );
+
+  const clearEstError = useCallback((id: string) => {
+    if (!estRuns.current.has(id)) estAims.current.delete(id);
+    setEstErrors((e) => (id in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)) : e));
+  }, []);
+
   const tasks = useMemo(() => {
-    if (Object.keys(lanes).length === 0 && Object.keys(dues).length === 0) return raw;
+    if (Object.keys(lanes).length === 0 && Object.keys(dues).length === 0 && Object.keys(ests).length === 0) return raw;
     return raw.map((t) => {
       let out = t;
       if (lanes[t.id]) out = { ...out, quadrant: lanes[t.id]! };
       if (dues[t.id]) out = { ...out, ...dues[t.id]! };
+      if (t.id in ests) out = { ...out, est: ests[t.id] };
       return out;
     });
-  }, [raw, lanes, dues]);
+  }, [raw, lanes, dues, ests]);
 
-  return { status, tasks, marks, hidden, lastOk, now, complete, add, moving, moveErrors, moveNote, move, clearMoveError, dueBusy, dueErrors, dueNote, setDue, clearDueError };
+  return { status, tasks, marks, hidden, lastOk, now, complete, add, moving, moveErrors, moveNote, move, clearMoveError, dueBusy, dueErrors, dueNote, setDue, clearDueError, estBusy, estErrors, estNote, setEstimate, clearEstError };
 }

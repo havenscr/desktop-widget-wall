@@ -63,6 +63,9 @@ const props = (l: Lane, openId: string | null) => (
     dueBusy={new Set()}
     dueErrors={{}}
     onDue={() => {}}
+    estBusy={new Set()}
+    estErrors={{}}
+    onEstimate={() => {}}
   />
 );
 
