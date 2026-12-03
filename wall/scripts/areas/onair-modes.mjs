@@ -71,7 +71,7 @@ function measureOnAir2() {
     }
     for (const c of el.querySelectorAll('*')) {
       if (!visible(c)) continue;
-      const cb = c.getBoundingClientRect();
+      const cb = drawn(c);
       if (cb.left < x - 1 || cb.right > x + w + 1 || cb.top < y - 1 || cb.bottom > y + (growsTo || h) + 1) {
         fails.push('on air v2: ' + sel + ' holds ' + (c.className && c.className.baseVal === undefined ? '.' + String(c.className).split(' ')[0] : c.tagName) + ' at x ' + r1(cb.left) + ' to ' + r1(cb.right) + ', y ' + r1(cb.top) + ' to ' + r1(cb.bottom) + ', outside its box (x ' + x + ' to ' + (x + w) + ', y ' + y + ' to ' + (y + h) + ')');
         break;
