@@ -454,6 +454,19 @@ it('the Comment button is hidden when nothing is live, the chat is off, or the c
   }
 });
 
+it('an aged chat hides the Comment button, and the same chat read a moment ago shows it', () => {
+  useYtLive.setState({ channel: { set: true, title: 'Sample Studio' }, status: LIVE_STATUS as never, chat: { ...LIVE_CHAT, readAt: 1000 } as never });
+  const fresh = render(<Comments now={1000 + 30_000} />);
+  expect(screen.getByRole('button', { name: 'Comment' })).toBeTruthy();
+  fresh.unmount();
+  const aged = render(<Comments now={1000 + 120_000} />);
+  expect(screen.queryByRole('button', { name: 'Comment' })).toBeNull();
+  aged.unmount();
+  useYtLive.setState({ chat: { ...LIVE_CHAT, stale: true } as never });
+  render(<Comments now={1000} />);
+  expect(screen.queryByRole('button', { name: 'Comment' })).toBeNull();
+});
+
 it('a new message sends with no target, shows the same hold, and an error keeps the text with the reply sentence', async () => {
   showCard(LIVE_STATUS, LIVE_CHAT);
   fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
