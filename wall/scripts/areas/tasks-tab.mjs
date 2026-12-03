@@ -1,10 +1,11 @@
 // The Tasks place (screens/TasksPlace.tsx, tasks/board/): four quadrant lanes beside the clock wing. The lanes must sit inside the top band
 // (above the ribbon), be one height, 16 px apart and fill the width; every text 16 px or larger; labels whole (never wrapped, never an ellipsis);
 // rows at least 40 px tall with the whole title shown (it wraps, never fades, clips or takes an ellipsis) at one size; a lane holding more rows than fit shows "plus N more" with N true; only one row open, and an open row shows every
-// tag and "Open in AE Tasks".
+// tag, "Open in AE Tasks" and the Now button. The Now lane (three slots in the clock wing) holds at most three slots, each title whole, inside the wing, clear of the timeline.
 const at = encodeURIComponent('2026-11-11T10:24:00-08:00');
 const fitQuery = (knobs) => `?hz=work&at=${at}&clock=review&weather=ok&screen=tasks${knobs ? '&' + knobs : ''}`;
 const ALL = '.tb-chips .tb-chip:nth-child(3)';
+const Q2_FIRST = '.tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main';
 const checks = ['.tb', '.tb-lane'];
 const variant = (name, knobs, extra = {}) => ({ name: 'Tasks, ' + name, q: fitQuery(knobs), checks, ...extra });
 
@@ -194,6 +195,110 @@ function measureTasks() {
       if (!li.querySelector('.tb-listname')) fails.push('tasks: the open row has no list name');
     }
   }
+
+  // The Now lane: exactly three slots in the clock wing, every filled title whole (it wraps), text 16 px or more, clear of the timeline.
+  const now = root.querySelector('.tb-now');
+  if (!now) fails.push('tasks: the Now lane is missing');
+  else {
+    const list = now.querySelector('.tb-slots');
+    const wing = root.querySelector('.wing').getBoundingClientRect();
+    const slotEls = [...list.children];
+    const real = slotEls.filter((li) => li.classList.contains('tb-slot'));
+    for (const pseudo of ['::before', '::after']) {
+      const c = getComputedStyle(list, pseudo).content;
+      if (c && c !== 'none' && c !== 'normal') fails.push('tasks: a fourth slot sits in the Now lane (' + pseudo + ')');
+    }
+    if (real.length !== 3 || slotEls.length !== 3) fails.push('tasks: the Now lane holds ' + slotEls.length + ' slots, expected 3');
+    const shown = real.filter((li) => li.getBoundingClientRect().height > 0);
+    if (shown.length !== real.length) fails.push('tasks: ' + (real.length - shown.length) + ' Now slots are hidden');
+    const filled = real.filter((li) => !li.classList.contains('empty')).length;
+    const label = list.getAttribute('aria-label');
+    if (label !== 'Now, ' + filled + ' of 3') fails.push('tasks: the Now list is labelled "' + label + '", expected "Now, ' + filled + ' of 3"');
+    const countTxt = (now.querySelector('.tb-now-count') || {}).textContent || '';
+    if (countTxt.trim() !== filled + ' of 3 slots') fails.push('tasks: the Now count reads "' + countTxt.trim() + '", expected "' + filled + ' of 3 slots"');
+    const lb = list.getBoundingClientRect();
+    const nb = now.getBoundingClientRect();
+    if (nb.left < wing.left - 0.5 || nb.right > wing.right + 0.5 || nb.bottom > floor + 0.5) fails.push('tasks: the Now lane sticks out of the clock wing (x ' + r1(nb.left) + ' to ' + r1(nb.right) + ', bottom ' + r1(nb.bottom) + ', floor ' + r1(floor) + ')');
+    const dateEl = document.querySelector('.clk-date');
+    if (dateEl && nb.top < dateEl.getBoundingClientRect().bottom + 4) fails.push('tasks: the Now lane starts at y ' + r1(nb.top) + ', over the date line');
+    if (rib && nb.bottom > rib.getBoundingClientRect().top + 0.5) fails.push('tasks: the Now lane runs over the timeline');
+    // The list must not need to scroll: a slot that does not fit is clipped.
+    if (list.scrollHeight > list.clientHeight + 1) fails.push('tasks: the Now slots need ' + list.scrollHeight + ' px but have ' + list.clientHeight + ', so a slot is cut off');
+    for (const [i, li] of shown.entries()) {
+      const b = li.getBoundingClientRect();
+      if (b.bottom > lb.bottom + 0.5 || b.top < lb.top - 0.5) fails.push('tasks: Now slot ' + (i + 1) + ' is cut by the lane edge');
+      if (i > 0 && b.top < shown[i - 1].getBoundingClientRect().bottom - 0.5) fails.push('tasks: Now slot ' + (i + 1) + ' overlaps slot ' + i);
+      if (li.classList.contains('empty')) {
+        if (!/Free slot/.test(li.textContent)) fails.push('tasks: an empty Now slot does not say how to fill it');
+        continue;
+      }
+      const text = li.querySelector('.tb-slot-text');
+      const title = li.querySelector('.tb-slot-title');
+      if (text && title) {
+        const cs = getComputedStyle(title);
+        const tr = document.createRange();
+        tr.selectNodeContents(text);
+        const tb = tr.getBoundingClientRect();
+        const xb = text.getBoundingClientRect();
+        if (text.scrollHeight > text.clientHeight + 1 || text.scrollWidth > text.clientWidth + 1 || tb.bottom > xb.bottom + 1 || tb.right > xb.right + 1) fails.push('tasks: the Now slot title "' + title.textContent.trim().slice(0, 30) + '" is cut off');
+        if (cs.textOverflow === 'ellipsis' || getComputedStyle(text).textOverflow === 'ellipsis') fails.push('tasks: a Now slot title takes an ellipsis');
+        if ((cs.maskImage && cs.maskImage !== 'none') || (getComputedStyle(text).maskImage && getComputedStyle(text).maskImage !== 'none')) fails.push('tasks: a Now slot title fades at its edge');
+        if (tb.height > 0 && b.height + 0.5 < tb.height) fails.push('tasks: Now slot ' + (i + 1) + ' is shorter than its title');
+      }
+      for (const btn of li.querySelectorAll('button')) {
+        const bb = btn.getBoundingClientRect();
+        if (bb.width > 0 && (bb.height < 39.5 || bb.width < 39.5)) fails.push('tasks: a button in Now slot ' + (i + 1) + ' is ' + r1(bb.width) + ' by ' + r1(bb.height) + ', under 40 px');
+        if (bb.width > 0 && (bb.right > b.right + 0.5 || bb.left < b.left - 0.5)) fails.push('tasks: a button in Now slot ' + (i + 1) + ' sticks out of the slot');
+      }
+    }
+    const tiny = [];
+    for (const el of now.querySelectorAll('*')) {
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (own && parseFloat(getComputedStyle(el).fontSize) < 16 - 0.01) tiny.push(el.className || el.tagName);
+    }
+    if (tiny.length) fails.push('tasks: ' + tiny.length + ' Now texts under 16 px (' + tiny.slice(0, 3).join(', ') + ')');
+    for (const el of now.querySelectorAll('.tb-now-name, .tb-now-count')) {
+      const eb = el.getBoundingClientRect();
+      if (el.scrollWidth > el.clientWidth + 1 || eb.height > 30) { fails.push('tasks: the Now heading "' + el.textContent.trim() + '" wraps or is cut off'); break; }
+    }
+    // A task in a slot carries a Now chip on its closed row in the lanes (when its lane is showing it; an open row shows the Out of Now button instead).
+    for (const li of real) {
+      const id = li.getAttribute('data-task');
+      if (!id) continue;
+      const laneRow = root.querySelector('.tb-lane .tb-row[data-task="' + id + '"]');
+      if (laneRow && !laneRow.classList.contains('open') && !((laneRow.querySelector('.tb-nowchip') || { getBoundingClientRect: () => ({ height: 0 }) }).getBoundingClientRect().height > 0)) fails.push('tasks: the lane row of a task in Now has no Now chip');
+    }
+    for (const chip of root.querySelectorAll('.tb-lane .tb-nowchip')) {
+      const id = chip.closest('.tb-row').getAttribute('data-task');
+      if (!real.some((li) => li.getAttribute('data-task') === id)) fails.push('tasks: a lane row carries a Now chip but is not in a slot');
+    }
+    // The Now button of the open row: off, with its reason, only when all three slots are full and this task is not one of them.
+    for (const m of open) {
+      const li = m.closest('.tb-row');
+      const id = li.getAttribute('data-task');
+      const inNow = real.some((s) => s.getAttribute('data-task') === id);
+      const btn = [...li.querySelectorAll('.tb-now-btn')][0];
+      if (!btn) { fails.push('tasks: the open row has no Now button'); continue; }
+      const bb = btn.getBoundingClientRect();
+      if (bb.height < 39.5) fails.push('tasks: the Now button is ' + r1(bb.height) + ' px tall, under 40');
+      const why = li.querySelector('.tb-now-why');
+      const rb = li.getBoundingClientRect();
+      if (bb.right > rb.right + 0.5) fails.push('tasks: the Now button sticks out of the open row');
+      if (inNow) {
+        if (!/Out of Now/.test(btn.textContent)) fails.push('tasks: a task in Now offers "' + btn.textContent.trim() + '" instead of Out of Now');
+      } else if (filled >= 3) {
+        if (!btn.disabled) fails.push('tasks: all three slots are full but the Now button is still on');
+        if (!why || why.getBoundingClientRect().height === 0 || !/Now is full: finish or take one out/.test(why.textContent)) fails.push('tasks: the full Now button gives no reason');
+        else {
+          const wb = why.getBoundingClientRect();
+          if (wb.right > rb.right + 0.5 || why.scrollWidth > why.clientWidth + 1) fails.push('tasks: the Now is full reason sticks out of the open row');
+        }
+      } else {
+        if (btn.disabled) fails.push('tasks: a slot is free but the Now button is off');
+        if (why) fails.push('tasks: the Now is full reason shows with a slot free');
+      }
+    }
+  }
   // The control row: Today, Week, All chips and Find, the summary at the right.
   const chips = [...root.querySelectorAll('.tb-chips .tb-chip')].map((c) => c.textContent.trim());
   if (chips.join(',') !== 'Today,Week,All') fails.push('tasks: the view chips read "' + chips.join(',') + '", expected Today,Week,All');
@@ -226,6 +331,14 @@ export default {
       variant('All, a row open below the huge row', 'board=tall', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
       variant('All, the 60 character list name row open', '', { click: ALL + ' >> .tb-row[data-task=b13] .tb-main' }),
       variant('All, a row open', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
+      variant('Now empty', 'now=0'),
+      variant('Now one', 'now=1'),
+      variant('Now three long titles', 'now=3'),
+      variant('Now three long titles, All', 'now=3', { click: ALL }),
+      variant('Now empty, a row open', 'now=0', { click: Q2_FIRST }),
+      variant('Now one, a row open', 'now=1', { click: Q2_FIRST }),
+      variant('Now full, an open row', 'now=3', { click: Q2_FIRST }),
+      variant('Now full, a Now task open', 'now=3', { click: '.tb-row[data-task=nw1] .tb-main' }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
     measurements: { tasksTab: measureTasks },
@@ -342,6 +455,46 @@ export default {
         css: '.tb-open { display: none !important; }',
         expect: /^ *FAIL tasks: the open row has no "Open in AE Tasks"/m,
         appliesTo: (v) => v.name === 'Tasks, All, a row open',
+      },
+      'tasktab-now-clipped': {
+        css: '.tb-slot-text { max-height: 26px !important; overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: the Now slot title .* is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Now three long titles',
+      },
+      'tasktab-now-fourth': {
+        css: '.tb-slots::after { content: "4"; display: block; flex: none; height: 40px; }',
+        expect: /^ *FAIL tasks: a fourth slot sits in the Now lane/m,
+        appliesTo: (v) => v.name === 'Tasks, Now three long titles',
+      },
+      'tasktab-now-ellipsis': {
+        css: '.tb-slot-text { text-overflow: ellipsis !important; }',
+        expect: /^ *FAIL tasks: a Now slot title takes an ellipsis/m,
+        appliesTo: (v) => v.name === 'Tasks, Now three long titles',
+      },
+      'tasktab-now-small': {
+        css: '.tb-slot-text { font-size: 13px !important; }',
+        expect: /^ *FAIL tasks: .* Now texts under 16 px/m,
+        appliesTo: (v) => v.name === 'Tasks, Now one',
+      },
+      'tasktab-now-overrun': {
+        css: '.tb-slot { min-height: 120px !important; }',
+        expect: /^ *FAIL tasks: the Now (slots need|lane)/m,
+        appliesTo: (v) => v.name === 'Tasks, Now empty',
+      },
+      'tasktab-now-no-chip': {
+        css: '.tb-nowchip { display: none !important; }',
+        expect: /^ *FAIL tasks: the lane row of a task in Now has no Now chip/m,
+        appliesTo: (v) => v.name === 'Tasks, Now three long titles',
+      },
+      'tasktab-now-full-silent': {
+        css: '.tb-now-btn:disabled { display: none !important; } .tb-now-why { display: none !important; }',
+        expect: /^ *FAIL tasks: (the open row has no Now button|the full Now button gives no reason)/m,
+        appliesTo: (v) => v.name === 'Tasks, Now full, an open row',
+      },
+      'tasktab-now-covers-date': {
+        css: '.tb-now { margin-top: -90px !important; }',
+        expect: /^ *FAIL tasks: the Now lane starts at y .*over the date line/m,
+        appliesTo: (v) => v.name === 'Tasks, Now one',
       },
     },
   },
