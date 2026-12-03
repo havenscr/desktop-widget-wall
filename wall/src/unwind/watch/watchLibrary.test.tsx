@@ -57,9 +57,9 @@ afterEach(() => {
 });
 
 describe('the watch library', () => {
-  it('has its open button in the grown card only, and opens a panel with the rail and every saved row', async () => {
+  it('has its open button at rest and grown, and opens a panel with the rail and every saved row', async () => {
     render(<WatchCard />);
-    expect(openBtn()).toBeNull();
+    expect(openBtn()).not.toBeNull();
     await open();
     expect(lib()).not.toBeNull();
     expect(lib()!.querySelector('.lib-title')!.textContent).toBe('LIBRARY');

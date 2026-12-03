@@ -41,7 +41,7 @@ const states = [
  * In the page (self-contained: it is serialised into the page). With `owncheck=list|row|pill|play|menu|edit|follow|next` the
  * piece of the owner's own playlists that mode names, in wall pixels (the page is the 2560 by 720 wall). Always: no new text
  * under 16 px (the app's own "On" pill at 13 px is not new) and every new button 32 px or more each way.
- *   list    five whole rows at (2015, 68) 510 by 200 and the head button 142 by 32 at (2375, 31)
+ *   list    five whole rows at (2015, 68) 510 by 200 and the head button 32 by 32 at (2307, 31), the plus alone
  *   row     the count and the word "YouTube" inside the row, clear of the pencil
  *   pill    the playing row's "3 of 12" pill inside the row, clear of the pencil
  *   play    the play row 460 wide with the add button, nothing wrapped or cut
@@ -100,7 +100,7 @@ const measureOwn = () => {
       }
       if (btn) {
         const b = R(btn);
-        if (!near(b.l, 2375, 3) || !near(b.t, 31, 2) || !near(b.w, 142, 3) || !near(b.h, 32, 1)) fails.push('the New playlist button is at ' + at(b) + ' (2375, 31 142 by 32)');
+        if (!near(b.l, 2307, 3) || !near(b.t, 31, 2) || !near(b.w, 32, 1) || !near(b.h, 32, 1)) fails.push('the New playlist button is at ' + at(b) + ' (2307, 31 32 by 32, the plus alone)');
       }
     } else if (mode === 'row' || mode === 'pill') {
       const rows = [...document.querySelectorAll('.own-row')];
@@ -214,7 +214,7 @@ const measureOwn = () => {
 };
 
 const OK_LINES = {
-  list: 'the list is five whole rows at (2015, 68) 510 by 200 and the New playlist button is 142 by 32 at (2375, 31)',
+  list: 'the list is five whole rows at (2015, 68) 510 by 200 and the New playlist button is the plus alone, 32 by 32 at (2307, 31)',
   row: 'each count and the word YouTube sit inside their row, clear of the pencil',
   pill: "the playing playlist's pill is 74 by 26, inside its row and clear of the pencil",
   play: 'the play row is 460 wide with the add button, nothing wrapped or cut',

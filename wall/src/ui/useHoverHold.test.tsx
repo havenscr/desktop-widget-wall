@@ -11,6 +11,16 @@ function Probe({ enabled = true, openMs = 0, closeMs = 1500, focusOpens = false 
     </div>
   );
 }
+function Opener({ enabled = true, openMs = 0, closeMs = 1500 }: { enabled?: boolean; openMs?: number; closeMs?: number }) {
+  const h = useHoverHold(null, { openMs, closeMs, enabled });
+  return (
+    <div data-testid="z" data-on={h.active ? 'y' : 'n'} {...h.handlers}>
+      <button type="button" data-testid="open" onClick={h.open}>
+        open
+      </button>
+    </div>
+  );
+}
 function Boxed() {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const h = useHoverHold(el, { openMs: 0, closeMs: 1500, enabled: true });
@@ -111,5 +121,41 @@ describe('useHoverHold', () => {
     await flush(3000);
     expect(on(r)).toBe('y');
     vi.restoreAllMocks();
+  });
+  it('open() is a no-op while disabled', async () => {
+    const r = render(<Opener enabled={false} />);
+    fireEvent.click(r.getByTestId('open'));
+    await flush(3000);
+    expect(on(r)).toBe('n');
+  });
+  it('open() turns it on and the close is armed once the pointer is outside', async () => {
+    const r = render(<Opener />);
+    fireEvent.click(r.getByTestId('open'));
+    expect(on(r)).toBe('y');
+    await flush(1400);
+    expect(on(r)).toBe('y');
+    await flush(150);
+    expect(on(r)).toBe('n');
+  });
+  it('open() while the pointer is inside holds it until the pointer leaves, then closes closeMs later', async () => {
+    const r = render(<Opener />);
+    fireEvent.pointerEnter(r.getByTestId('z'));
+    fireEvent.click(r.getByTestId('open'));
+    await flush(5000);
+    expect(on(r)).toBe('y');
+    fireEvent.pointerLeave(r.getByTestId('z'));
+    await flush(1600);
+    expect(on(r)).toBe('n');
+  });
+  it('open() while the open timer is pending cancels the wait and shows it now, without a second show later', async () => {
+    const r = render(<Opener openMs={750} />);
+    fireEvent.pointerEnter(r.getByTestId('z'));
+    await flush(300);
+    expect(on(r)).toBe('n');
+    fireEvent.click(r.getByTestId('open'));
+    expect(on(r)).toBe('y');
+    // Pointer still inside: stays on past the old timer and is not re-armed to close.
+    await flush(3000);
+    expect(on(r)).toBe('y');
   });
 });

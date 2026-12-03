@@ -27,8 +27,8 @@ import { HistoryPanel } from './HistoryPanel';
 import { WatchResults } from './WatchSearch';
 import { GroupHeader } from './GroupHeader';
 import { ListChips } from './ListChips';
-import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, groupItems, sortItems, wordsOf } from './listView';
-import { useListView } from './listViewStore';
+import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, groupItems, sortItems, wordsOf, type GroupBy } from './listView';
+import { useListView, type ListMode } from './listViewStore';
 import { ModeSwitch } from './ModeSwitch';
 import { RowLead, RowText, viewFor } from './ListRows';
 import { WatchLibrary } from './WatchLibrary';
@@ -236,7 +236,7 @@ function DraftRow({ onDone, onError }: { onDone: () => void; onError: (line: str
  * made shows its tile and its count, and plays from its first video; a connected YouTube playlist shows the word
  * "YouTube". Empty, it explains itself and the field fills the card; past the rows that fit, the list scrolls.
  */
-function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; expanded: boolean }) {
+function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; expanded: boolean; onGrow: () => void }) {
   const saved = useWatchStore((s) => s.saved);
   const lists = useOwnLists((s) => s.lists);
   const playing = useWatchStore((s) => s.playing);
@@ -341,6 +341,9 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
   const narrowed = chip !== ALL_CHIP || wordsOf(filterText).length > 0;
   // Groups fold the grown card's rows (in memory only: a folded group opens again with the page).
   const grouping = expanded ? view.group : 'none';
+  // A view or grouping chosen at rest only shows while the card is grown, so choosing one grows the card now.
+  const chooseMode = (m: ListMode) => (view.setMode(m), onGrow());
+  const chooseGroup = (g: GroupBy) => (view.setGroup(g), onGrow());
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const toggleFold = (id: string) => setFolded((was) => (was.has(id) ? new Set([...was].filter((x) => x !== id)) : new Set([...was, id])));
   const entries = useMemo(() => {
@@ -533,11 +536,11 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
   ) : null;
 
   const full = saved.length >= MAX_SAVED;
-  const newButton = (
-    // Grown, the label gives its room to the view switch: the button is the plus alone, named for screen readers and the tip.
+  const newButton = (labelled: boolean) => (
+    // The head is the same at rest and grown: the button is the plus alone, named for screen readers and the tip (the empty card, which never grows, spells it out).
     <button
       type="button"
-      className={`w-new${expanded ? ' icon' : ''}`}
+      className={`w-new${labelled ? '' : ' icon'}`}
       aria-label="New playlist"
       disabled={full}
       {...tip(full ? ADD_ERRORS.full : 'Make a playlist of your own on this wall')}
@@ -547,7 +550,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
       }}
     >
       <IconPlus size={16} aria-hidden="true" />
-      {expanded ? null : 'New playlist'}
+      {labelled ? 'New playlist' : null}
     </button>
   );
 
@@ -582,7 +585,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
       <>
         <div className="u-card-head">
           <span className="u-k">Watch list</span>
-          {newButton}
+          {newButton(true)}
         </div>
         <p className="w-explain">Save the videos, playlists, live streams and Twitch channels you watch here. They stay on this wall; one click plays them in the sky.</p>
         {field}
@@ -615,15 +618,13 @@ function WatchList({ empty, draft, setDraft, host, own, expanded }: { empty: boo
         <span className="u-xs" title={`At most ${MAX_SAVED}`}>
           {countLine(shown.length, saved.length, narrowed)}
         </span>
-        {newButton}
-        {expanded ? <ModeSwitch mode={view.mode} onMode={view.setMode} onHold={(held) => (switchHeld.current = held)} /> : null}
-        {expanded ? (
-          <button ref={openLib} type="button" className="w-openlib" aria-label="Open the library" aria-haspopup="dialog" aria-expanded={libOpen} {...tip('Open the library: the whole list on a wide panel')} onClick={() => setLibOpen(true)}>
-            <IconArrowsMaximize size={18} aria-hidden="true" />
-          </button>
-        ) : null}
+        {newButton(false)}
+        <ModeSwitch mode={view.mode} onMode={chooseMode} onHold={(held) => (switchHeld.current = held)} />
+        <button ref={openLib} type="button" className="w-openlib" aria-label="Open the library" aria-haspopup="dialog" aria-expanded={libOpen} {...tip('Open the library: the whole list on a wide panel')} onClick={() => setLibOpen(true)}>
+          <IconArrowsMaximize size={18} aria-hidden="true" />
+        </button>
       </div>
-      {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} grown={expanded} group={view.group} onGroup={view.setGroup} /> : null}
+      {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} group={view.group} onGroup={chooseGroup} /> : null}
       <ul className={`w-list${list.more ? ' more' : ''}${mode === 'list' ? '' : ` m-${mode}`}`} ref={list.ref} onScroll={list.check}>
         {draft ? (
           <li key="draft">
@@ -957,7 +958,7 @@ export function WatchCard() {
       onFocusCapture={grow.handlers.onFocusCapture}
       onBlurCapture={grow.handlers.onBlurCapture}
     >
-      {mode === 'edit' ? <OwnEditor id={open!} /> : mode === 'follow' ? <OwnFollow view={own!} /> : <WatchList empty={empty} draft={draft} setDraft={setDraft} host={card} own={own} expanded={grow.grown || closing} />}
+      {mode === 'edit' ? <OwnEditor id={open!} /> : mode === 'follow' ? <OwnFollow view={own!} /> : <WatchList empty={empty} draft={draft} setDraft={setDraft} host={card} own={own} expanded={grow.grown || closing} onGrow={grow.open} />}
     </section>
   );
 }
