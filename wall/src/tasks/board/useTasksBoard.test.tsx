@@ -278,3 +278,26 @@ it('a double move() of the same task sends one write', async () => {
   expect(sent).toHaveLength(1);
   expect(laneOf(result)).toBe('q2');
 });
+
+// Due changes: the same settlement rules as a move, per task.
+it('a second due pick of the same task while one runs is ignored, and the read settles the shown date', async () => {
+  let stored: string | null = null;
+  mocks.set('wall2_tasks_board', () => [{ ...row('a'), due_at: stored, due_is_all_day: stored !== null }]);
+  let writes = 0;
+  let release: () => void = () => {};
+  mocks.set('wall2_task_due', () => {
+    writes += 1;
+    return new Promise<void>((r) => (release = () => ((stored = '2026-03-09'), r())));
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.setDue('a', 'tomorrow', 'Due tomorrow'));
+  act(() => result.current.setDue('a', 'today', 'Due today'));
+  expect(writes).toBe(1);
+  expect(result.current.dueBusy.has('a')).toBe(true);
+  expect(result.current.tasks[0]!.due_at).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00Z$/);
+  release();
+  await flush();
+  expect(result.current.dueBusy.has('a')).toBe(false);
+  expect(result.current.tasks[0]!.due_at).toBe('2026-03-09');
+});
