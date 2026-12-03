@@ -7,10 +7,22 @@
 export type Stage = 'plan' | 'build' | 'review' | 'pr' | 'live';
 export type LaneState = 'working' | 'blocked' | 'review';
 
+/** Why a PR can or cannot merge (helper 1.5.0 on). */
+export type Gate = 'ok' | 'merged' | 'closed' | 'draft' | 'ci-failing' | 'ci-running' | 'ci-unknown' | 'changes-requested' | 'conflicted' | 'blocked' | 'behind' | 'checking';
+const GATES: readonly string[] = ['ok', 'merged', 'closed', 'draft', 'ci-failing', 'ci-running', 'ci-unknown', 'changes-requested', 'conflicted', 'blocked', 'behind', 'checking'];
+
 export interface LanePr {
   number: number;
   ci: 'passing' | 'failing' | 'pending' | 'none';
   ready: boolean;
+  // Helper 1.5.0 on; an older helper sends none of these.
+  draft?: boolean;
+  /** The first 12 characters of the head commit. */
+  head?: string;
+  gate?: Gate;
+  /** With `gate` `ci-failing`: how many checks fail, of how many. */
+  failing?: number;
+  total?: number;
 }
 
 export type Provider = 'claude' | 'codex' | 'other';
@@ -109,6 +121,8 @@ export interface OmniSummary {
   /** The box's own numbers, or null when the helper sent none. */
   system?: { cpuPct: number | null; ramPct: number | null; gpuPct: number | null; tempC: number | null } | null;
   linksAvailable: boolean;
+  /** The helper has the merge route (1.5.0 on); absent from an older one. */
+  merge?: boolean;
 }
 
 /** Poll period while the page is visible. Nothing is read while it is hidden. */
@@ -117,8 +131,10 @@ export const POLL_MS = 15_000;
 export const CALL_TIMEOUT_MS = 10_000;
 /** After failed reads the last answer stays, marked stale, for this long; then it is dropped. */
 export const KEEP_STALE_MS = 30 * 60_000;
-/** "Hold to merge" opens the chat after a hold this long (PR 30 adds the real merge). */
+/** The older helper has no merge route: "Hold to merge" then only opens the chat, after this hold. */
 export const HOLD_MS = 600;
+/** A real merge needs this long a hold, by pointer or keyboard. */
+export const HOLD_MERGE_MS = 1500;
 /** How long the "Hold" hint shows after a short tap on that button. */
 export const HOLD_HINT_MS = 1500;
 /** A hold is cancelled when the finger moves further than this from where it went down. */
@@ -166,6 +182,21 @@ const PROVIDERS: readonly string[] = ['claude', 'codex', 'other'];
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
 const pct = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : null);
 
+/** A valid PR with the fields a newer helper adds of the right type (a wrong one is left out). */
+function cleanPr(p: LanePr): LanePr {
+  const out: LanePr = { number: p.number, ci: p.ci, ready: p.ready };
+  if (typeof p.draft === 'boolean') out.draft = p.draft;
+  if (typeof p.head === 'string' && /^[0-9a-f]{12}$/.test(p.head)) out.head = p.head;
+  if (typeof p.gate === 'string' && GATES.includes(p.gate)) out.gate = p.gate;
+  if (p.gate === 'ci-failing') {
+    const f = num(p.failing);
+    const t = num(p.total);
+    if (f !== null) out.failing = Math.min(f, 999);
+    if (t !== null) out.total = Math.min(t, 999);
+  }
+  return out;
+}
+
 /** A valid lane with its optional fields of the right type (a wrong one becomes null). */
 function cleanLane(l: Lane): Lane {
   const k = l.kids as { total?: unknown; working?: unknown; running?: unknown } | null | undefined;
@@ -177,6 +208,7 @@ function cleanLane(l: Lane): Lane {
   const shells = bg && typeof bg === 'object' ? num(bg.shells) : null;
   return {
     ...l,
+    pr: l.pr === null ? null : cleanPr(l.pr),
     live: l.live === 'working' || l.live === 'idle' ? l.live : null,
     idleS: num(l.idleS),
     kids: kt !== null && kw !== null ? { total: kt, working: Math.min(kw, kt), running: kr === null ? null : Math.min(kr, kt, 99) } : null,
@@ -253,6 +285,7 @@ export function normalizeSummary(v: unknown): OmniSummary | null {
     yourMove: { ...s.yourMove, ids },
     usage: cleanUsage(s.usage),
     day: s.day.filter(validSpan),
+    merge: s.merge === true,
   };
 }
 export const STAGE_NAMES: Record<Stage, string> = { plan: 'Plan', build: 'Build', review: 'Review', pr: 'PR', live: 'Live' };
@@ -292,7 +325,52 @@ export function helpersWorkText(l: Lane): string {
 
 /** A ready pull request with nothing failing or still running: the lane shows "Hold to merge". */
 export function mergeReady(l: Lane): boolean {
-  return l.stage === 'pr' && l.pr !== null && l.pr.ready && (l.pr.ci === 'passing' || l.pr.ci === 'none');
+  return l.stage === 'pr' && l.pr !== null && l.pr.ready && (l.pr.ci === 'passing' || l.pr.ci === 'none') && (l.pr.gate === undefined || l.pr.gate === 'ok');
+}
+
+/**
+ * The card may be merged from the wall: the helper has the merge route, the card is
+ * merge-ready with a known head, and the answer is fresh.
+ */
+export function canMerge(s: Pick<OmniSummary, 'merge'>, l: Lane, stale: boolean): boolean {
+  return s.merge === true && mergeReady(l) && typeof l.pr?.head === 'string' && !stale;
+}
+
+/** For a card with an open PR that is not merge-ready: the short text, and the hover sentence. Null otherwise. */
+export function prWhyNot(l: Lane): { text: string; tip: string } | null {
+  const pr = l.pr;
+  if (!pr || l.stage !== 'pr' || mergeReady(l)) return null;
+  const g = pr.gate;
+  if (g === 'ok' || g === 'merged' || g === 'closed') return null;
+  if (g === undefined) {
+    // An older helper: only the draft flag, if any, and the checks.
+    if (pr.draft === true) return { text: 'Draft PR', tip: 'Not ready to merge: it is still a draft.' };
+    if (pr.ci === 'failing') return { text: 'Checks failing', tip: 'Not ready to merge: its checks are failing.' };
+    if (pr.ci === 'pending') return { text: 'Checks running', tip: 'Not ready to merge: its checks are still running.' };
+    return null;
+  }
+  switch (g) {
+    case 'draft':
+      return { text: 'Draft PR', tip: 'Not ready to merge: it is still a draft.' };
+    case 'ci-failing': {
+      const n = pr.failing !== undefined && pr.total !== undefined && pr.total > 0 ? `${pr.failing} of ${pr.total} checks failing` : 'Checks failing';
+      return { text: n, tip: `Not ready to merge: ${n.charAt(0).toLowerCase()}${n.slice(1)}.` };
+    }
+    case 'ci-running':
+      return { text: 'Checks running', tip: 'Not ready to merge: its checks are still running.' };
+    case 'ci-unknown':
+      return { text: 'Checks unknown', tip: 'Not ready to merge: its checks could not be read.' };
+    case 'changes-requested':
+      return { text: 'Changes asked', tip: 'Not ready to merge: a reviewer asked for changes.' };
+    case 'conflicted':
+      return { text: 'Conflicts', tip: 'Not ready to merge: it conflicts with its base branch.' };
+    case 'blocked':
+      return { text: 'Blocked by a rule', tip: 'Not ready to merge: a branch rule blocks it.' };
+    case 'behind':
+      return { text: 'Behind base', tip: 'Not ready to merge: it is behind its base branch.' };
+    default:
+      return { text: 'GitHub checking', tip: 'Not ready to merge: GitHub is still checking it.' };
+  }
 }
 
 /**

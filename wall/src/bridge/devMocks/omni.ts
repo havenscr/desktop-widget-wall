@@ -1,6 +1,7 @@
 import { reviewNow } from '../../ui/reviewClock';
 import { knob, longOr } from './long';
 import { mocks } from '../tauri';
+import { seedMerge } from '../../agents/merge';
 
 /**
  * Dev only: `?agents=` picks a helper state for review stills and the fit check:
@@ -10,6 +11,11 @@ import { mocks } from '../tauri';
  * (three lanes as the older helper sends them), `stale`, `off` (not set up) and `down` (set
  * up, not answering). `&limit=0` sends a zero limit (an older helper with none to give): the
  * wall then draws no pips, steps or limit line, only the honest count.
+ *
+ * Merge states (a helper with the merge route, three cards): `mergeready` (card 3 can be merged, head and all),
+ * `mergewhy` (three open PRs that cannot: a draft, 2 of 6 checks failing, conflicts), and `merging`, `merged`, `refused`
+ * (the longest line), `mergefailed`, `mergeunknown` (card 3 shows that note; the store is seeded in dev only).
+ * `&merge=ok|refuse|fail|slow|unknown` picks what `wall2_omni_merge` answers (default `ok` after 1.2 s).
  */
 const agentsKnob = (): string => (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('agents') ?? '3') : '3');
 
@@ -29,6 +35,18 @@ const POOL: [string, string, string, string, string, string | null, number][] = 
   ['Search index rebuild', 'Search index rebuild after the move, with the old links redirected and checked', 'review', 'review', 'idle', null, 600],
 ];
 
+/** Card ids the dev merge mock has merged, so the next summary shows them live. */
+const mergedDev = new Set<string>();
+let seeded = false;
+/** The merge note each review state shows on card 3. */
+const SEEDED: Record<string, { phase: 'merging' | 'merged' | 'refused' | 'failed' | 'unknown'; reason: string | null; failing: number | null; total: number | null }> = {
+  merging: { phase: 'merging', reason: null, failing: null, total: null },
+  merged: { phase: 'merged', reason: null, failing: null, total: null },
+  refused: { phase: 'refused', reason: 'checking', failing: null, total: null },
+  mergefailed: { phase: 'failed', reason: 'signed-out', failing: null, total: null },
+  mergeunknown: { phase: 'unknown', reason: null, failing: null, total: null },
+};
+
 /** `?agents=7idle`: the sessions that work (the rest sit idle). */
 const WORKING_7 = [0, 1, 3];
 
@@ -47,11 +65,13 @@ export function registerOmniMocks(): void {
     const iso = (minsAgo: number) => new Date(now - minsAgo * 60_000).toISOString();
     const id = (i: number) => `a1b2c3d4-${String(i + 1).padStart(4, '0')}`;
     const old = AGENTS === 'old';
+    const MERGE_STATES = ['mergeready', 'mergewhy', 'merging', 'merged', 'refused', 'mergefailed', 'mergeunknown'];
+    const mergeState = MERGE_STATES.includes(AGENTS);
     const noLimit = knob('limit') === '0';
     // `runN`: N sessions, every one running (the capsule's dots on Unwind), then `askM` for M more that wait.
     const runN = /^run(\d{1,2})(?:ask(\d{1,2}))?$/.exec(AGENTS);
     const runWait = runN ? Number(runN[2] ?? 0) : 0;
-    const count = runN ? Math.max(1, Number(runN[1])) + runWait : { '0': 0, '1': 1, '2': 2, '4': 4, '5': 5, '6': 6, '7': 7, '7idle': 7, '7ask': 7, '12': 12, '30': 30, '12ask': 12, '12staleask': 12, '12busy': 12, helpers: 3 }[AGENTS] ?? 3;
+    const count = runN ? Math.max(1, Number(runN[1])) + runWait : { mergeready: 3, mergewhy: 3, merging: 3, merged: 3, refused: 3, mergefailed: 3, mergeunknown: 3, '0': 0, '1': 1, '2': 2, '4': 4, '5': 5, '6': 6, '7': 7, '7idle': 7, '7ask': 7, '12': 12, '30': 30, '12ask': 12, '12staleask': 12, '12busy': 12, helpers: 3 }[AGENTS] ?? 3;
     const busy12 = AGENTS === '12busy';
     const idleNamed = AGENTS === '7idle';
     const helperWork = AGENTS === 'helpers';
@@ -78,7 +98,25 @@ export function registerOmniMocks(): void {
         elapsedS: mins * 60,
         waiting,
         pr: i === 0 ? { number: 553, ci: failed ? 'failing' : 'pending', ready: false } : i === 2 ? { number: 561, ci: 'passing', ready: true } : i === 8 ? { number: 570, ci: 'pending', ready: true } : null,
-      };
+      } as { id: string; title: string; stage: string; state: string; line: string; elapsedS: number; waiting: boolean; pr: Record<string, unknown> | null };
+      if (mergeState) {
+        const done = mergedDev.has(base.id);
+        if (AGENTS === 'mergewhy') {
+          base.stage = 'pr';
+          base.pr = [
+            { number: 553, ci: 'passing', ready: false, draft: true, head: '0123456789ab', gate: 'draft' },
+            { number: 558, ci: 'failing', ready: false, draft: false, head: '1123456789ab', gate: 'ci-failing', failing: 2, total: 6 },
+            { number: 561, ci: 'passing', ready: false, draft: false, head: '2123456789ab', gate: 'conflicted' },
+          ][i] ?? null;
+        } else if (i === 0) {
+          base.stage = 'build';
+          base.pr = null;
+        } else if (i === 2) {
+          base.stage = done ? 'live' : 'pr';
+          base.line = done ? 'Merged just now' : base.line;
+          base.pr = { number: 561, ci: 'passing', ready: true, draft: false, head: '2123456789ab', gate: 'ok' };
+        }
+      }
       if (old) return base;
       const idle = runN ? false : idleNamed ? !WORKING_7.includes(i) : helperWork && i === 0 ? true : busy12 ? busyIdle || waiting : line === 'idle' || waiting;
       return {
@@ -174,7 +212,26 @@ export function registerOmniMocks(): void {
       summary.sessionsList = shown;
       summary.sessions = names;
     }
+    if (mergeState) {
+      summary.merge = true;
+      // The notes of these review states are put in the store once, in dev only.
+      const note = SEEDED[AGENTS];
+      if (note && !seeded) {
+        seeded = true;
+        seedMerge({ id: id(2), pr: 561 }, note);
+      }
+    }
     return summary;
+  });
+  mocks.set('wall2_omni_merge', async (args) => {
+    const id = String(args?.id ?? '');
+    const how = knob('merge') ?? 'ok';
+    await new Promise((r) => setTimeout(r, how === 'slow' ? 8000 : 1200));
+    if (how === 'refuse') return { result: 'refused', reason: 'ci-failing', failing: 2, total: 6 };
+    if (how === 'fail') return { result: 'failed', reason: 'github-down', failing: null, total: null };
+    if (how === 'unknown') return { result: 'unknown', reason: null, failing: null, total: null };
+    mergedDev.add(id);
+    return { result: 'merged', reason: null, failing: null, total: null };
   });
   mocks.set('wall2_open_session', async (args) => {
     const id = String(args?.id ?? '');
