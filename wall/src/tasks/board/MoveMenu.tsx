@@ -10,6 +10,9 @@ const STAGE_H = 720;
 const EDGE = 8;
 
 /** Where the menu goes, in design pixels inside the stage: below the Move button, or above it when the foot would pass `floor`; never off the stage. */
+/** The lowest a menu may reach on the Tasks tab: 8 px above the short calendar's 104 px, which only covers the foot of the frame. Where a full ribbon stands, the menu stays above it (and above the band's 510). */
+export const MENU_FLOOR = 588;
+
 export function placeMenu(anchor: { left: number; top: number; bottom: number }, height: number, floor: number, width: number = MENU_W): { left: number; top: number } {
   const left = Math.max(EDGE, Math.min(anchor.left, STAGE_W - width - EDGE));
   let top = anchor.bottom + 6;
@@ -39,7 +42,7 @@ export function MoveMenu({ anchor, current, onPick, onClose }: { anchor: HTMLEle
     const ox = s?.left ?? 0;
     const oy = s?.top ?? 0;
     const rib = document.querySelector('.rib');
-    const floorPx = Math.min(510, rib ? (rib.getBoundingClientRect().top - oy) / scale - 8 : 510);
+    const floorPx = rib ? Math.min(510, (rib.getBoundingClientRect().top - oy) / scale - 8) : MENU_FLOOR;
     placed.current = { left: a.left, top: a.top };
     const height = el?.offsetHeight ?? 0;
     setAt(placeMenu({ left: (a.left - ox) / scale, top: (a.top - oy) / scale, bottom: (a.bottom - oy) / scale }, height, floorPx));

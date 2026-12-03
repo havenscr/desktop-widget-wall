@@ -19,7 +19,7 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 8px 8px 4px 14px;
+  padding: 6px 6px 2px 12px;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
@@ -46,7 +46,7 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   padding: 0 14px;
 }
 .tp-free-txt {
@@ -467,9 +467,9 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  padding: 10px;
+  padding: 8px;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: rgba(10, 7, 28, 0.72);
@@ -477,7 +477,7 @@
 .tb-addtext {
   box-sizing: border-box;
   width: 100%;
-  height: 40px;
+  height: 36px;
   padding: 0 14px;
   border-radius: 20px;
   border: 1px solid var(--cyan);
@@ -495,7 +495,7 @@
 }
 .tb-addgroup {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 .tb-addrow {
@@ -505,21 +505,22 @@
   gap: 6px;
 }
 .tb-addbar .tb-chip {
-  height: 36px;
+  height: 32px;
   padding: 0 10px;
-  border-radius: 18px;
+  border-radius: 16px;
   font: 600 16px/1 var(--disp);
 }
 .tb-addlanes .tb-addchip {
   flex: 1 1 auto;
+  min-width: 0;
   justify-content: center;
-  gap: 6px;
-  padding: 0 8px;
+  gap: 5px;
+  padding: 0 6px;
 }
 .tb-adddot {
   flex: none;
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: var(--faint);
 }
@@ -737,12 +738,12 @@
    line two, never dots; the row grows to fit. */
 .tasks.two-line .tk3.tl {
   height: auto;
-  min-height: 48px;
+  min-height: 40px;
 }
 .tasks.two-line .tk3.tl .tk-main {
   height: auto;
-  min-height: 48px;
-  padding: 4px 0;
+  min-height: 40px;
+  padding: 3px 0;
   font: 400 17px/22px var(--body);
 }
 .tasks.two-line .tk3.tl .n {
@@ -818,4 +819,51 @@
   .t-day .u-work.slide[data-shown] {
     transition: none;
   }
+}
+
+/* The column is narrow: the card's heading takes two lines, "Due today" and the Later today switch on the first, the count line under them. */
+.tp-due .tasks.two-line .tasks-hd {
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 2px;
+  min-height: 0;
+  margin-bottom: 4px;
+}
+.tp-due .tasks.two-line .tasks-hd-r {
+  display: contents;
+}
+.tp-due .tasks.two-line .tasks-hd > .k {
+  order: 1;
+  font-size: 16px;
+}
+.tp-due .tasks.two-line .od-sw {
+  order: 2;
+  margin-left: auto;
+  font-size: 16px;
+}
+.tp-due .tasks.two-line .tasks-hd-r .xs {
+  order: 3;
+  flex: 0 0 100%;
+  font-size: 16px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+/* In the 382 px column the tick, the gaps and the time column take less, so the title keeps room. */
+.tasks.two-line .task-check {
+  width: 36px;
+}
+.tasks.two-line .tk3.tl,
+.tasks.two-line .tk3.tl .tk-main {
+  gap: 8px;
+}
+.tasks.two-line .tk3.tl .chip-col {
+  width: 66px;
+}
+.tasks.two-line .tk3.tl .est {
+  font-size: 16px;
+  padding: 6px 8px;
+}
+.tasks.two-line .tk3.tl .od-slot {
+  width: 18px;
+  height: auto;
 }

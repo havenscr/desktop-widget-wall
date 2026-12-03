@@ -52,6 +52,7 @@ export function BoardLane({
   const listRef = useRef<HTMLUListElement | null>(null);
   const edge = useListEdge([lane.tasks, openId, marks, pendingIds, moving, moveErrors, dueBusy, dueErrors, estBusy, estErrors]);
   const edgeRef = edge.ref;
+  const edgeCheck = edge.onScroll;
   const setList = useCallback(
     (el: HTMLUListElement | null) => {
       listRef.current = el;
@@ -94,8 +95,12 @@ export function BoardLane({
     const st = list.scrollTop;
     // A row taller than the lane is in place when the lane starts inside it; any other row must be wholly in the lane.
     const inView = row.offsetHeight > list.clientHeight + 1 ? st >= top - 1 && st < bottom : top >= st - 1 && bottom <= st + list.clientHeight + 1;
-    if (!inView) list.scrollTop = top;
-  }, [openKey, openH]);
+    if (!inView) {
+      list.scrollTop = top;
+      // The scroll event comes a frame later: the foot fade is told now, so it never lags the move.
+      edgeCheck();
+    }
+  }, [openKey, openH]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <section className="tb-lane" data-lane={lane.id} aria-label={lane.title}>
