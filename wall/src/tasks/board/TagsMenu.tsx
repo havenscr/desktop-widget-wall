@@ -8,6 +8,11 @@ import { TagGlyph } from '../tagIcons';
 import type { TaskTag } from '../model';
 
 const STAGE_W = 2560;
+/** The menu is never taller than this; a longer list scrolls inside it. */
+const MENU_MAX_H = 330;
+/** The gap kept between the menu and its button, and between the menu and the stage edge. */
+const GAP = 6;
+const EDGE = 8;
 
 /** The tag list is kept this long (ms) so a second open shows it at once. */
 const LIST_KEEP_MS = 60_000;
@@ -39,7 +44,7 @@ export function TagsMenu({
   onClose: (restore: boolean) => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const [at, setAt] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   const [list, setList] = useState<TaskTag[] | null>(() => (kept && Date.now() - kept.at < LIST_KEEP_MS ? kept.list : null));
   const [failed, setFailed] = useState(false);
   const closeRef = useRef(onClose);
@@ -81,9 +86,16 @@ export function TagsMenu({
     const rib = document.querySelector('.rib');
     const floorPx = rib ? Math.min(510, (rib.getBoundingClientRect().top - oy) / scale - 8) : MENU_FLOOR;
     placed.current = { left: a.left, top: a.top };
-    const height = el?.offsetHeight ?? 0;
+    // The menu's height is limited to the room above or below the button before it is placed, so it never covers its button; it scrolls inside.
+    const aTop = (a.top - oy) / scale;
+    const aBottom = (a.bottom - oy) / scale;
+    const natural = el ? Math.min(MENU_MAX_H, el.scrollHeight + (el.offsetHeight - el.clientHeight)) : 0;
+    const below = floorPx - (aBottom + GAP);
+    const above = aTop - GAP - EDGE;
+    const room = natural > below && natural > above ? Math.max(0, Math.min(MENU_MAX_H, Math.max(below, above))) : MENU_MAX_H;
+    const height = Math.min(natural, room);
     const width = el?.offsetWidth ? el.offsetWidth : 280;
-    setAt(placeMenu({ left: (a.left - ox) / scale, top: (a.top - oy) / scale, bottom: (a.bottom - oy) / scale }, height, floorPx, width));
+    setAt({ ...placeMenu({ left: (a.left - ox) / scale, top: aTop, bottom: aBottom }, height, floorPx, width), maxHeight: room });
   }, [anchor, stage]);
   const placeRef = useRef(place);
   placeRef.current = place;
@@ -105,7 +117,12 @@ export function TagsMenu({
   useEffect(() => {
     if (!placedOnce) return;
     const first = menu.current?.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]');
-    if (first && !menu.current?.contains(document.activeElement)) first.focus();
+    if (first) {
+      if (!menu.current?.contains(document.activeElement)) first.focus();
+    } else if (menu.current && !menu.current.contains(document.activeElement)) {
+      // The last item went (the task's only tag cleared with no usable list): the menu itself takes focus, so Escape still closes it.
+      menu.current.focus();
+    }
   }, [placedOnce, shape]);
 
   useEffect(() => {
@@ -164,9 +181,9 @@ export function TagsMenu({
     buttons[next]?.focus();
   };
 
-  const style = at ? { left: at.left, top: at.top } : { left: 0, top: 0, visibility: 'hidden' as const };
+  const style = at ? { left: at.left, top: at.top, maxHeight: at.maxHeight } : { left: 0, top: 0, visibility: 'hidden' as const };
   return createPortal(
-    <div ref={menu} className="tb-menu tb-tags-menu" role="menu" aria-label="Tags" aria-busy={busy ? true : undefined} style={style} onKeyDown={keys}>
+    <div ref={menu} className="tb-menu tb-tags-menu" role="menu" aria-label="Tags" tabIndex={-1} aria-busy={busy ? true : undefined} style={style} onKeyDown={keys}>
       {items.map((tag) => {
         const on = ticked.has(tagKey(tag));
         return (

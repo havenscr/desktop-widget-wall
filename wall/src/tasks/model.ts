@@ -2,6 +2,8 @@ import { invoke } from '../bridge/tauri';
 /** One tag on a task row, as Rust shapes it: a display label, and the task app's icon and colour names when it has them. */
 export interface TaskTag {
   label: string;
+  /** The tag exactly as the task app stores it; writes send this, never one rebuilt from `label`. */
+  key?: string;
   icon?: string | null;
   color?: string | null;
 }

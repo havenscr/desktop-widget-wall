@@ -1,17 +1,19 @@
 import { invoke } from '../../bridge/tauri';
 import type { TaskTag } from '../model';
 
-/** Tags a task may carry; the command refuses more. */
-export const MAX_TASK_TAGS = 8;
-
-/** The key a tag is stored and matched by: its shown name in lower case. */
+/** The key a tag is matched by: its stored key in lower case (the label is a display name only). */
 export function tagKey(tag: TaskTag): string {
-  return tag.label.trim().toLowerCase();
+  return storedKey(tag).trim().toLowerCase();
 }
 
-/** The keys of a task's tags, in order. */
+/** The key a write sends for a tag: exactly what the task app stores. A tag from before keys existed falls back to its label. */
+export function storedKey(tag: TaskTag): string {
+  return tag.key ?? tag.label;
+}
+
+/** The stored keys of a task's tags, in order. */
 export function tagKeys(tags: TaskTag[] | undefined): string[] {
-  return (tags ?? []).map(tagKey);
+  return (tags ?? []).map(storedKey);
 }
 
 /** The tags after a tick: the picked tag added at the end, or taken out. */
@@ -38,11 +40,11 @@ function reasonOf(e: unknown): string {
 
 /**
  * Sets a task's tags through `wall2_task_tags` and resolves with the tags the task app kept (it rewrites alias
- * spellings on save). Checks the id and the count first. Rejects with an Error whose message is the plain reason.
+ * spellings on save). Checks the id first; the command holds the cap (a task over eight tags can still shed tags, and
+ * the tags the wall does not show go back with every write). Rejects with an Error whose message is the plain reason.
  */
 export async function setTaskTags(id: string, keys: string[]): Promise<TaskTag[]> {
   if (typeof id !== 'string' || id.trim() === '') throw new Error('Unknown task');
-  if (keys.length > MAX_TASK_TAGS) throw new Error('Too many tags');
   try {
     const kept = await invoke<TaskTag[]>('wall2_task_tags', { id, tags: keys });
     if (!Array.isArray(kept)) throw new Error('bad answer');

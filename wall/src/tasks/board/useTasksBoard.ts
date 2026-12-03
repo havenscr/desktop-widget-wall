@@ -7,7 +7,7 @@ import { LANES, type LaneId } from './model';
 import { dueFields, setTaskDue, type DueChoice } from './dueTask';
 import { estimateField, setTaskEstimate, type EstimateChoice } from './estimateTask';
 import { moveTask } from './moveTask';
-import { setTaskTags, tagKey } from './tagsTask';
+import { setTaskTags, storedKey, tagKey } from './tagsTask';
 import { FADE_MS, NOT_CONFIGURED, REFRESH_MS, type RowMark, type TaskItem, type TaskTag } from '../model';
 
 export type BoardStatus = 'loading' | 'ready' | 'unconfigured' | 'error';
@@ -455,7 +455,8 @@ export function useTasksBoard(): TasksBoardState {
 
   const setTags = useCallback(
     (id: string, next: TaskTag[], note: string) => {
-      const keys = next.map(tagKey);
+      const keys = next.map(storedKey);
+      const aim = next.map(tagKey);
       if (tagRuns.current.has(id)) return;
       tagRuns.current.add(id);
       // A new change voids the older one's settlement marker: a read begun before this one must not drop this change's tags.
@@ -463,7 +464,7 @@ export function useTasksBoard(): TasksBoardState {
       const prev = tagOvRef.current[id];
       const prevMark = tagAt.current.get(id);
       tagAt.current.delete(id);
-      tagAims.current.set(id, keys);
+      tagAims.current.set(id, aim);
       setTagBusy((b) => new Set(b).add(id));
       setTagErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)));
       setTagOv((d) => ({ ...d, [id]: next }));

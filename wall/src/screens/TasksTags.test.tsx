@@ -11,10 +11,11 @@ const flush = async (ms = 0) => {
 };
 interface Tag {
   label: string;
+  key: string;
   icon: string | null;
   color: string | null;
 }
-const tag = (label: string): Tag => ({ label, icon: null, color: 'teal' });
+const tag = (label: string, key = label.toLowerCase()): Tag => ({ label, key, icon: null, color: 'teal' });
 const item = (id: string, title: string, tags: Tag[]) => ({ id, title, due_at: null, due_is_all_day: false, quadrant: 'q1', est: null, tags });
 const LIST = [tag('Home'), tag('Work'), tag('Business Development'), tag('Phone Call')];
 let board = [item('a', 'Alpha task', [tag('Home')]), item('b', 'Bravo task', [])];
@@ -186,4 +187,59 @@ it('a failed tag list read says so and the task tags can still be cleared', asyn
   await openMenu();
   expect(screen.getByText('Could not read the tag list')).toBeTruthy();
   expect(items().map((b) => b.textContent?.trim())).toEqual(['Home']);
+});
+
+it('a write sends each tag\'s stored key, never one rebuilt from its label', async () => {
+  // Title casing turned the stored sharp s into SS; lower casing that label would send "ss".
+  board = [item('a', 'Alpha task', [tag('SS', '\u00df'), tag('Home')]), item('b', 'Bravo task', [])];
+  mocks.set('wall2_task_tag_list', () => [tag('SS', '\u00df'), ...LIST]);
+  render(<TasksPlace />);
+  await flush();
+  await open('Alpha task');
+  await openMenu();
+  await pick('Home');
+  expect(writes).toEqual([{ id: 'a', tags: ['\u00df'] }]);
+  await pick('Work');
+  expect(writes[1].tags).toEqual(['\u00df', 'work']);
+});
+
+it('the menu is limited to the room on one side of its button, so it never covers the button', async () => {
+  const sh = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+  Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+    configurable: true,
+    get() {
+      return (this as HTMLElement).classList.contains('tb-tags-menu') ? 800 : 0;
+    },
+  });
+  try {
+    render(<TasksPlace />);
+    await flush();
+    await open('Alpha task');
+    const btn = tagsBtn();
+    btn.getBoundingClientRect = () => ({ top: 300, bottom: 340, left: 100, right: 200, width: 100, height: 40, x: 100, y: 300, toJSON: () => ({}) });
+    await openMenu();
+    const menu = document.querySelector('.tb-tags-menu') as HTMLElement;
+    // Room below is 588 - 346 = 242, above is 300 - 14 = 286: the taller side, ending 6 px above the button.
+    expect(menu.style.maxHeight).toBe('286px');
+    expect(menu.style.top).toBe('8px');
+    expect(parseFloat(menu.style.top) + parseFloat(menu.style.maxHeight)).toBeLessThanOrEqual(300 - 6);
+  } finally {
+    if (sh) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', sh);
+    else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight;
+  }
+});
+
+it('when the last item goes the menu itself takes focus, so Escape still closes it', async () => {
+  mocks.set('wall2_task_tag_list', () => Promise.reject('The service answered 500'));
+  render(<TasksPlace />);
+  await flush();
+  await open('Alpha task');
+  await openMenu();
+  await pick('Home');
+  expect(items()).toHaveLength(0);
+  const menu = screen.getByRole('menu', { name: 'Tags' });
+  expect(document.activeElement).toBe(menu);
+  fireEvent.keyDown(menu, { key: 'Escape' });
+  await flush();
+  expect(screen.queryByRole('menu', { name: 'Tags' })).toBeNull();
 });
