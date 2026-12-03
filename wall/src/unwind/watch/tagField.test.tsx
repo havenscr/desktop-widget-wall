@@ -145,7 +145,7 @@ describe('Tag as...', () => {
     expect(tagsOf(2)).toEqual(['one', 'two', 'x'.repeat(24), 'three', 'four', 'five']);
   });
 
-  it('saving a tag change that takes the row out of the active chip moves focus to the search box once the card has grown', async () => {
+  it('saving a tag change that takes the row out of the active chip moves focus to the chip still on, grown or not', async () => {
     await open([...LIST.slice(0, 2), { kind: 'live', id: 'Lofi_Live01', label: 'Lofi radio', tags: ['lofi'] }]);
     const chip = [...document.querySelectorAll<HTMLButtonElement>('.w-chip')].find((b) => b.querySelector('.w-chip-name')?.textContent === '#lofi')!;
     fireEvent.click(chip);
@@ -159,9 +159,9 @@ describe('Tag as...', () => {
     expect(tagsOf(0)).toEqual(['focus']);
     // The row left #lofi; focus goes to the chip that is still on, not to nothing.
     expect(rows().map((r) => r.querySelector('.w-label')?.textContent)).toEqual(['Lofi radio']);
-    // The field's focus grew the card, so the chips are gone and the focus goes to the search box.
-    expect(document.querySelector('.w-chips')).toBeNull();
-    expect(document.activeElement).toBe(document.querySelector('.w-paste'));
+    // The field's focus grew the card; the chips stay (the head is the same grown) and the focus goes to the chip that is still on.
+    expect(document.querySelector('.w-chips')).not.toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('.w-chip.on'));
   });
 
   it('a playlist made on the wall can be tagged from its row menu, which holds Tag as alone', async () => {
@@ -251,9 +251,11 @@ describe('Tag as...', () => {
     const field = await tagField(2);
     await type(field, 'brandnew,');
     await press(field, 'Enter');
-    // The field's focus grew the card, which shows the group control where the chips were; the new tag is a group at once.
+    // The chip row is the same grown; the new tag is a chip and, grouped by Tag in the sort menu, a group at once.
     expect(tagsOf(2)).toContain('brandnew');
-    fireEvent.click([...document.querySelectorAll<HTMLButtonElement>('.w-gseg button')].find((b) => b.textContent === 'Tag')!);
+    expect(document.querySelector('.w-chips')!.textContent).toContain('#brandnew');
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.w-sortchip')!);
+    fireEvent.click([...document.querySelectorAll<HTMLButtonElement>('[aria-label="Group by"] [role="option"]')].find((b) => b.textContent === 'Tag')!);
     expect([...document.querySelectorAll('.w-ghead')].map((h) => h.getAttribute('aria-label'))).toContain('#brandnew, 1');
   });
 

@@ -199,9 +199,11 @@ describe('the sort chip', () => {
     const button = document.querySelector('.w-sortchip') as HTMLButtonElement;
     expect(button.textContent).toBe('Recent');
     await click(button);
-    const opts = [...document.querySelectorAll('.w-sortmenu [role="option"]')];
+    const opts = [...document.querySelectorAll('.w-sortmenu > [role="option"]')];
     expect(opts.map((o) => o.textContent)).toEqual(['Recent', 'Last played', 'Most played', 'Name, A to Z', 'Longest first', 'Most viewed']);
     expect(opts.filter((o) => o.getAttribute('aria-selected') === 'true')).toHaveLength(1);
+    // The Group by section follows the six orders in the same menu.
+    expect([...document.querySelectorAll('.w-sortmenu [aria-label="Group by"] [role="option"]')].map((o) => o.textContent)).toEqual(['Type', 'Tag', 'Playlist']);
     await click(opts[2]!);
     expect(document.querySelector('.w-sortmenu')).toBeNull();
     expect(labels()).toEqual(['Rain radio', 'Night drive mix', 'Harbor channel', 'Apple orchard']);
@@ -246,11 +248,12 @@ describe('the sort menu by keyboard and touch', () => {
     expect(document.activeElement).toBe(opts()[1]);
     await key('ArrowUp');
     await key('ArrowUp');
-    expect(document.activeElement).toBe(opts()[5]);
+    // Six orders then Type, Tag, Playlist: Up from the first wraps to the last group choice.
+    expect(document.activeElement).toBe(opts()[8]);
     await key('Home');
     expect(document.activeElement).toBe(opts()[0]);
     await key('End');
-    expect(document.activeElement).toBe(opts()[5]);
+    expect(document.activeElement).toBe(opts()[8]);
   });
   it('a pick (what Enter and Space do on a button) sorts, closes and returns the focus', async () => {
     const { button, opts, key } = await open();

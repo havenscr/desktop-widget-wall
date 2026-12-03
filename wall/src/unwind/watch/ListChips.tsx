@@ -1,7 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconX } from '@tabler/icons-react';
-import { tip } from '../../ui/HoverTip';
-import { GroupSeg } from './GroupBar';
 import { type ChipCounts, type ChipId, type GroupBy, type ListSort } from './listView';
 import { SortChip } from './SortChip';
 
@@ -11,8 +8,7 @@ interface Props {
   sort: ListSort;
   onChip: (chip: ChipId) => void;
   onSort: (sort: ListSort) => void;
-  /** The grown card: the group control stands where the chips are; the sort chip stays the same one (a click on it grows the card, and its open menu must live on). */
-  grown?: boolean;
+  /** The grouping, set in the sort chip's menu ("Group by"). */
   group?: GroupBy;
   onGroup?: (group: GroupBy) => void;
 }
@@ -30,27 +26,14 @@ export function chipList(counts: ChipCounts): { id: ChipId; label: string; count
   return out;
 }
 
-/** While the card is grown and a chip other than All filters the list, this pressed pill (on its own row under the group row) names the chip, whole, and clears it to All. */
-function ChipClear({ name, onClear }: { name: string; onClear: () => void }) {
-  const say = `Clear the ${name} filter`;
-  return (
-    <button type="button" className="w-chipclear" aria-pressed="true" aria-label={say} {...tip(say)} onClick={onClear}>
-      <span className="w-chipclear-name" title={name}>
-        {name}
-      </span>
-      <IconX size={18} stroke={2} aria-hidden="true" />
-    </button>
-  );
-}
-
 /** The row between the card's head and its list: filter chips (scrolling sideways, faded at the right edge) and the sort chip. */
-export function ListChips({ counts, chip, sort, onChip, onSort, grown = false, group = 'none', onGroup }: Props) {
+export function ListChips({ counts, chip, sort, onChip, onSort, group = 'none', onGroup }: Props) {
   const row = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
   useEffect(() => {
     // A chip chosen earlier and out of sight comes into view.
     row.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
-  }, [chip, grown]);
+  }, [chip]);
   const names = chipList(counts).map((c) => `${c.label}${c.count}`).join('|');
   useEffect(() => {
     // The fade at the right edge shows only while chips run past it.
@@ -62,7 +45,7 @@ export function ListChips({ counts, chip, sort, onChip, onSort, grown = false, g
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [names, grown]);
+  }, [names]);
   useEffect(() => {
     // A mouse wheel only turns up and down; with chips past the edge it scrolls them sideways instead.
     const el = row.current;
@@ -77,13 +60,9 @@ export function ListChips({ counts, chip, sort, onChip, onSort, grown = false, g
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
-  }, [grown]);
+  }, []);
   return (
-    <>
-    <div className={grown ? 'w-grouprow' : 'w-chiprow'}>
-      {grown ? (
-        <GroupSeg group={group} onGroup={(g) => onGroup?.(g)} />
-      ) : (
+    <div className="w-chiprow">
       <div ref={row} className={`w-chips${over ? ' over' : ''}`} role="group" aria-label="Show part of the list">
         {chipList(counts).map((c) => (
           <button key={c.id} type="button" className={`w-chip${c.id === chip ? ' on' : ''}`} aria-pressed={c.id === chip} aria-label={`${c.label}, ${c.count}`} onClick={() => onChip(c.id)}>
@@ -92,15 +71,7 @@ export function ListChips({ counts, chip, sort, onChip, onSort, grown = false, g
           </button>
         ))}
       </div>
-      )}
-      <SortChip value={sort} onPick={onSort} />
+      <SortChip value={sort} onPick={onSort} group={group} onGroup={(g) => onGroup?.(g)} />
     </div>
-    {grown && chip !== 'all' ? (
-      <div className="w-pillrow">
-        <ChipClear name={chipList(counts).find((c) => c.id === chip)?.label ?? ''} onClear={() => onChip('all')} />
-      </div>
-    ) : null}
-    </>
   );
 }
-

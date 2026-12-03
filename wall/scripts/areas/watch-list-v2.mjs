@@ -8,7 +8,7 @@ const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=
 const steps = (...s) => s.join(' >> ');
 const state = (name, expect, actions) => ({ screen: 'unwind', name: `watch list v2: ${name}`, query: BASE, custom: true, expect, actions });
 const gstate = (name, mode, expect) => ({ screen: 'unwind', name: `watch list v2: ${name}`, query: `${BASE}&wmode=${mode}`, custom: true, expect, actions: steps('hover:.w-card', 'wait:1800', 'is:.w-modes') });
-const ggstate = (name, mode, group, expect, more = '') => ({ screen: 'unwind', name: `watch list v2: ${name}`, query: `${BASE}&wmode=${mode}&wgroup=${group}`, custom: true, expect, actions: steps('hover:.w-card', 'wait:1800', 'is:.w-gseg', ...(more ? [more] : [])) });
+const ggstate = (name, mode, group, expect, more = '') => ({ screen: 'unwind', name: `watch list v2: ${name}`, query: `${BASE}&wmode=${mode}&wgroup=${group}`, custom: true, expect, actions: steps('hover:.w-card', 'wait:1800', 'is:.w-ghead', ...(more ? [more] : [])) });
 const TAG_CHIP = '.w-chips .w-chip:nth-child(6)';
 const VIDEOS = '.w-chips .w-chip:nth-child(3)';
 const SORT = '.w-sortchip';
@@ -24,10 +24,10 @@ const TAG_ITEM = '.w-rowmenu button:nth-child(3)';
 function measureWatchListV2() {
   const fails = [];
   const card = document.querySelector('.w-card');
-  // A click on the sort chip focuses the card and grows it, and the group control then stands where the chips were (the sort chip, and its open menu, stay the same one).
-  const row = card && (card.querySelector('.w-chiprow') || card.querySelector('.w-grouprow'));
+  // The chip row is the same at rest and grown (a click on the sort chip focuses the card and may grow it).
+  const row = card && card.querySelector('.w-chiprow');
   if (!card || !row) return { row: false, fails };
-  const grownRow = row.classList.contains('w-grouprow');
+  const grownRow = false;
   const r0 = (n) => Math.round(n * 10) / 10;
   const name = (e) => String((e.className && e.className.baseVal) || e.className || e.tagName);
   const c = card.getBoundingClientRect();
@@ -88,8 +88,10 @@ function measureWatchListV2() {
     const b = menu.getBoundingClientRect();
     if (b.left < c.left - 0.5 || b.right > c.right + 0.5 || b.top < c.top - 0.5 || b.bottom > c.bottom + 0.5) fails.push('the sort menu leaves the card');
     const opts = [...menu.querySelectorAll('[role="option"]')];
-    if (opts.length !== 6) fails.push('the sort menu has ' + opts.length + ' choices (6)');
-    if (opts.filter((o) => o.getAttribute('aria-selected') === 'true').length !== 1) fails.push('the sort menu does not mark the current order');
+    const orders = [...menu.querySelectorAll(':scope > [role="option"]')];
+    if (orders.length !== 6) fails.push('the sort menu has ' + orders.length + ' orders (6)');
+    if (opts.length - orders.length !== 3) fails.push('the sort menu has ' + (opts.length - orders.length) + ' Group by choices (3: Type, Tag, Playlist)');
+    if (orders.filter((o) => o.getAttribute('aria-selected') === 'true').length !== 1) fails.push('the sort menu does not mark the current order');
     for (const o of opts) { const ob = o.getBoundingClientRect(); if (ob.height < 31.5) { fails.push('a sort choice is ' + r0(ob.height) + ' px tall (32 at least)'); break; } }
   }
   return { row: true, menu: !!menu, narrowed: /^\d+ of \d+$/.test((n && n.textContent) || ''), fails };
@@ -526,6 +528,25 @@ function measureWatchLibrary() {
   return { lib: true, foot: !!foot, mode, titled, rows, cols, imgs, pills, line, titleH, wheel, fails };
 }
 
+/**
+ * Runs in the page. The head and the chip row are the same at rest and grown (one header, always): the x (left and
+ * right, rounded) of every control in the head and the chip row, the count and the title. The rule holds both states
+ * to the same list, so a control that moves, appears or goes when the card grows fails.
+ */
+function measureWatchHead() {
+  const card = document.querySelector('.w-card');
+  const head = card && card.querySelector('.u-card-head');
+  if (!card || !head) return { head: false, xs: '' };
+  const x = (e) => { const b = e.getBoundingClientRect(); return Math.round(b.left) + '-' + Math.round(b.right); };
+  const parts = [];
+  const k = head.querySelector('.u-k'); if (k) parts.push('title ' + x(k));
+  const n = head.querySelector('.u-xs'); if (n) parts.push('count ' + x(n));
+  for (const e of head.querySelectorAll('button')) parts.push((e.getAttribute('aria-label') || e.className) + ' ' + x(e));
+  for (const e of card.querySelectorAll('.w-chiprow button')) if (/^(All|Live|Videos|Playlists), |^Sort/.test(e.getAttribute('aria-label') || '')) parts.push((e.getAttribute('aria-label') || e.className) + ' ' + x(e));
+  return { head: true, xs: parts.join(' | ') };
+}
+
+const HEAD_XS = 'title 2023-2154 | count 2213-2295 | New playlist 2307-2339 | List 2352-2392 | Small pictures 2392-2432 | Large pictures 2432-2472 | Open the library 2485-2517 | All, 62 2023-2095 | Live, 1 2105-2175 | Videos, 47 2185-2291 | Playlists, 1 2301-2404 | Sort: Recent, grouped by nothing, change the order or the grouping 2409-2517';
 const REST = 'Watch list v2, rest';
 const GROWN = 'Watch grown, card grown over the timeline';
 const CLOSING = 'Watch grown, card closing after the pointer left';
@@ -548,9 +569,8 @@ const isLong = (v) => v.name === TAGS_LONG_LIST || v.name === TAGS_LONG_ON || v.
 const LONG_BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&wlook=sky&wtags=long';
 
 /**
- * Runs in the page. The grown card grouped: the group control in the row where the chips are (47 under the card top, 32
- * tall, three 86 px cells in a 258 x 32 box, the one pressed named by the grouping), the sort chip beside it, both inside
- * the card padding, the view switch clear of the plus button and inside the padding, every group header one 32 px line
+ * Runs in the page. The grown card grouped: the same chip row as at rest (47 under the card top, 32 tall) with the sort chip
+ * naming the grouping in its label, inside the card padding, the view switch clear of the plus button and inside the padding, every group header one 32 px line
  * with its name whole and 16 px between its parts, headers inside the list, the rows of one view one height, and no text
  * under 16 px.
  */
@@ -558,58 +578,35 @@ function measureWatchGroups() {
   const fails = [];
   const card = document.querySelector('.w-card');
   const list = card && card.querySelector('.w-list');
-  const row = card && card.querySelector('.w-grouprow');
+  const row = card && card.querySelector('.w-chiprow');
   if (!card || !list) return { card: false, fails };
   const r0 = (n) => Math.round(n * 10) / 10;
   const name = (e) => String((e.className && e.className.baseVal) || e.className || e.tagName);
   const c = card.getBoundingClientRect();
   const l = list.getBoundingClientRect();
   const grown = card.classList.contains('grown') && Math.abs(c.height - 630) < 2;
-  const seg = card.querySelector('.w-gseg');
   let pressed = '';
   let pillSeen = false;
-  if (!row || !seg) fails.push('no group control in the grown card');
+  const gone = card.querySelector('.w-grouprow, .w-gseg, .w-pillrow');
+  if (gone) fails.push('the grown card draws the old group row or filter pill row (' + name(gone) + '); the chip row is the same grown');
+  if (!row) fails.push('no chip row in the grown card');
   else {
     const rr = row.getBoundingClientRect();
-    const b = seg.getBoundingClientRect();
-    if (Math.abs(rr.top - c.top - 47) > 1.5) fails.push('the group row is ' + r0(rr.top - c.top) + ' px under the card top (47)');
-    if (Math.abs(rr.height - 32) > 1) fails.push('the group row is ' + r0(rr.height) + ' px tall (32)');
-    if (Math.abs(b.width - 258) > 1 || Math.abs(b.height - 32) > 1) fails.push('the group control is ' + r0(b.width) + ' x ' + r0(b.height) + ' px (258 x 32)');
-    const cells = [...seg.querySelectorAll('button')];
-    if (cells.length !== 3) fails.push('the group control has ' + cells.length + ' cells (3)');
-    for (const e of cells) { const q = e.getBoundingClientRect(); if (Math.abs(q.width - 86) > 0.5) { fails.push('a group cell is ' + r0(q.width) + ' px wide (86)'); break; } }
-    const on = cells.filter((e) => e.getAttribute('aria-pressed') === 'true');
-    if (on.length === 1) pressed = on[0].textContent.trim();
-    if (b.left < c.left + 22 - 1) fails.push('the group control starts left of the card padding');
+    if (Math.abs(rr.top - c.top - 47) > 1.5) fails.push('the chip row is ' + r0(rr.top - c.top) + ' px under the card top (47)');
+    if (Math.abs(rr.height - 32) > 1) fails.push('the chip row is ' + r0(rr.height) + ' px tall (32)');
     const sort = row.querySelector('.w-sortchip');
-    if (!sort) fails.push('no sort chip beside the group control');
+    if (!sort) fails.push('no sort chip in the chip row');
     else {
       const q = sort.getBoundingClientRect();
       if (q.right > c.right - 22 + 1 || q.left < c.left + 22 - 1) fails.push('the sort chip leaves the card padding');
-      if (q.left < b.right + 8 - 0.5) fails.push('the sort chip is ' + r0(q.left - b.right) + ' px from the group control (8 at least)');
       if (q.height < 31.5) fails.push('the sort chip is ' + r0(q.height) + ' px tall (32 at least)');
+      const g = /grouped by (\w+)/.exec(sort.getAttribute('aria-label') || '');
+      if (g) pressed = g[1][0].toUpperCase() + g[1].slice(1);
     }
-    if (c.right - 22 < b.right) fails.push('the group control passes the card padding');
-    const prow = card.querySelector('.w-pillrow');
-    const pill = prow && prow.querySelector('.w-chipclear');
-    if (pill) {
-      const pr = prow.getBoundingClientRect();
-      const q = pill.getBoundingClientRect();
-      const nm = pill.querySelector('.w-chipclear-name');
-      const rr2 = row.getBoundingClientRect();
-      if (Math.abs(pr.height - 32) > 1) fails.push('the filter pill row is ' + r0(pr.height) + ' px tall (32)');
-      if (Math.abs(q.height - 32) > 1) fails.push('the filter pill is ' + r0(q.height) + ' px tall (32)');
-      if (pr.top < rr2.bottom + 8 - 0.5) fails.push('the filter pill row is ' + r0(pr.top - rr2.bottom) + ' px under the group row (8 at least)');
-      if (Math.abs(q.left - b.left) > 1) fails.push('the filter pill starts ' + r0(q.left - b.left) + ' px from the group control left edge (0)');
-      if (l.top < pr.bottom - 0.5) fails.push('the list starts ' + r0(l.top - pr.bottom) + ' px under the filter pill row (0 at least)');
-      if (q.left < c.left + 22 - 1 || q.right > c.right - 22 + 1) fails.push('the filter pill leaves the card padding (' + r0(q.width) + ' px wide)');
-      if (nm.scrollWidth > nm.clientWidth + 1) fails.push('the filter pill name "' + nm.textContent + '" is cut (' + nm.scrollWidth + ' > ' + nm.clientWidth + ' px)');
-      const rg = document.createRange();
-      rg.selectNodeContents(nm);
-      if (new Set([...rg.getClientRects()].map((x) => Math.round(x.top))).size > 1) fails.push('the filter pill name is on more than one line');
-      if (pill.getAttribute('aria-pressed') !== 'true' || !/^Clear the .+ filter$/.test(pill.getAttribute('aria-label') || '')) fails.push('the filter pill is not a pressed button saying "Clear the ... filter"');
-    }
-    pillSeen = !!pill;
+    const chips = [...row.querySelectorAll('.w-chip')];
+    if (chips.length < 4) fails.push('the grown chip row has ' + chips.length + ' chips (All, Live, Videos, Playlists at least)');
+    const on = chips.find((e) => e.getAttribute('aria-pressed') === 'true' && !/^All,/.test(e.getAttribute('aria-label') || ''));
+    pillSeen = !!on;
   }
   const sw = card.querySelector('.w-modes');
   const plus = card.querySelector('.u-card-head .w-new');
@@ -764,8 +761,16 @@ export default {
       { name: TAGS_LONG_ON, q: `?${LONG_BASE}&wlist=many&wplay=3`, checks: ['.w-card'] },
       { name: TAGS_LONG_OWN, q: `?${LONG_BASE}&wown=lists`, checks: ['.w-card'] },
     ],
-    measurements: { watchListV2: measureWatchListV2, watchTags: measureWatchTags, watchGrown: measureWatchGrown, watchModes: measureWatchModes, watchGroups: measureWatchGroups, watchCovers: measureWatchCovers, watchLibrary: measureWatchLibrary },
+    measurements: { watchHead: measureWatchHead, watchListV2: measureWatchListV2, watchTags: measureWatchTags, watchGrown: measureWatchGrown, watchModes: measureWatchModes, watchGroups: measureWatchGroups, watchCovers: measureWatchCovers, watchLibrary: measureWatchLibrary },
     rules: {
+      watchHead: (variant, results, emit) => {
+        const m = results.watchHead;
+        if ((variant.name !== REST && variant.name !== GROWN) || !m) return false;
+        if (!m.head) { emit('  FAIL watch head: no card head was drawn'); return true; }
+        if (m.xs !== HEAD_XS) { emit('  FAIL watch head: the head and chip row controls differ from the rest positions: ' + m.xs + ' (want ' + HEAD_XS + ')'); return true; }
+        emit('  ok   watch head: title, count, plus, view switch cells, open library and the chip row sit at the same x at rest and grown (' + m.xs + ')');
+        return false;
+      },
       watchListV2: (variant, results, emit) => {
         const m = results.watchListV2;
         if (!variant.name.startsWith('Watch list v2, ') || !m) return false;
@@ -819,11 +824,11 @@ export default {
         if (!m.card) fails.push('no card was drawn');
         else {
           if (!m.grown) fails.push('the card did not grow to 630 px');
-          if (m.pressed !== WANT_GROUP[variant.name]) fails.push('the pressed group cell is "' + m.pressed + '", not "' + WANT_GROUP[variant.name] + '" that was asked for');
+          if (m.pressed !== WANT_GROUP[variant.name]) fails.push('the sort chip says grouped by "' + m.pressed + '", not "' + WANT_GROUP[variant.name] + '" that was asked for');
           if (m.heads < (isChipVar(variant) ? 1 : 2)) fails.push('only ' + m.heads + ' group header(s) were drawn, so the header checks prove nothing');
           if (variant.name === G_PL_LIST || variant.name === G_PL_LARGE) for (const want of ['Friday wind down', 'Slow mornings', 'Sunday slow cooking and baking sessions', 'Not in a playlist']) if (!m.states.includes(want + ', ')) fails.push('no "' + want + '" group header in the Playlist grouping');
-          if (isChipVar(variant) && !m.pill) fails.push('no filter pill shows beside the sort chip, so the pill check proves nothing');
-          if (!isChipVar(variant) && m.pill) fails.push('a filter pill shows though no chip was chosen');
+          if (isChipVar(variant) && !m.pill) fails.push('no chip other than All is pressed, so the chip check proves nothing');
+          if (!isChipVar(variant) && m.pill) fails.push('a chip other than All is pressed though none was chosen');
           if (m.mode !== (variant.name.includes('large') ? 'large' : 'list')) fails.push('the card draws the ' + m.mode + ' view');
           if (variant.name === G_TAG_LIST && m.folded !== 1) fails.push(m.folded + ' group(s) folded after pressing the first header (1): ' + m.states);
           if (variant.name !== G_TAG_LIST && m.folded) fails.push(m.folded + ' group(s) folded that nobody folded');
@@ -831,7 +836,7 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch groups: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch groups: the group row 47 px under the card top and 32 px tall, the 258 x 32 control of three 86 px cells with the grouping pressed, the sort chip and the view switch inside the card padding and clear of the control and the plus button, every header one 32 px line with its name whole and 16 px between its parts, headers and rows inside the list, rows of one view one height, a chip chosen at rest shown as a pressed 32 px pill with its whole name and an x on its own row under the group row, inside the card padding and above the list, text 16 px or more');
+        emit('  ok   watch groups: the chip row 47 px under the card top and 32 px tall as at rest, the sort chip naming the grouping and inside the card padding, the view switch inside the padding and clear of the plus button, every header one 32 px line with its name whole and 16 px between its parts, headers and rows inside the list, rows of one view one height, a chip chosen at rest still pressed in the same chip row, no group row or pill row, text 16 px or more');
         return false;
       },
       watchCovers: (variant, results, emit) => {
@@ -891,6 +896,7 @@ export default {
       },
     },
     breaks: {
+      'watchhead-new-moves': { css: '.w-card.grown .w-new { margin-right: 40px !important; }', expect: /^ *FAIL watch head: the head and chip row controls differ/m, appliesTo: (v) => v.name === GROWN },
       'watchlistv2-row-height': { css: '.w-chiprow { height: 20px !important; }', expect: /^ *FAIL watch list v2: the chip row is [\d.]+ px tall/m, appliesTo: (v) => v.name === REST },
       'watchlistv2-list-top': { css: '.w-chiprow { margin-top: 30px !important; }', expect: /^ *FAIL watch list v2: the chip row is [\d.]+ px under the card top/m, appliesTo: (v) => v.name === REST },
       'watchlistv2-sort-width': { css: '.w-sortwrap { width: 80px !important; }', expect: /^ *FAIL watch list v2: the sort chip is [\d.]+ px wide/m, appliesTo: (v) => v.name === REST },
@@ -908,7 +914,7 @@ export default {
       'watchgrown-ribbon-over-field': { css: '.w-card.grown { z-index: 0 !important; } .u-work { z-index: 40 !important; pointer-events: auto !important; }', expect: /^ *FAIL watch grown: something outside the card paints over/m, appliesTo: (v) => v.name === GROWN },
       'watchgrown-label-through-field': { css: '.w-card.grown .w-paste, .w-card.grown .w-add { background: rgba(255, 255, 255, 0.06) !important; }', expect: /^ *FAIL watch grown: ".*" shows through/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
       'watchgrown-save-faded': { css: '.w-card.grown .w-add:disabled, .w-card.closing .w-add:disabled { opacity: 0.45 !important; }', expect: /^ *FAIL watch grown: (Save is faded to \d+%|".*" shows through Save)/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
-      'watchgrown-band': { css: '.w-card.grown .w-chiprow + .w-list, .w-card.grown .w-grouprow + .w-list { flex-basis: 300px !important; }', expect: /^ *FAIL watch grown: the list ends [\d.]+ px above the search box/m, appliesTo: (v) => v.name === GROWN },
+      'watchgrown-band': { css: '.w-card.grown .w-chiprow + .w-list { flex-basis: 300px !important; }', expect: /^ *FAIL watch grown: the list ends [\d.]+ px above the search box/m, appliesTo: (v) => v.name === GROWN },
       'watchmodes-switch-narrow': { css: '.w-modecell { width: 30px !important; }', expect: /^ *FAIL watch modes: a switch cell is [\d.]+ px wide/m, appliesTo: (v) => v.name === M_SMALL },
       'watchmodes-switch-not-teal': { css: '.w-modecell.on { background: #888 !important; }', expect: /^ *FAIL watch modes: the pressed switch cell is .* not teal/m, appliesTo: (v) => v.name === M_LIST },
       'watchmodes-row-height': { css: '.w-list.m-small .w-row, .w-list.m-small .w-play { height: 76px !important; }', expect: /^ *FAIL watch modes: a row is [\d.]+ px tall \(64 in the small view\)/m, appliesTo: (v) => v.name === M_SMALL },
@@ -924,9 +930,8 @@ export default {
       'watchmodes-sub-overflow': { css: '.w-list.m-large .w-sub { max-width: 30px !important; text-overflow: clip !important; }', expect: /^ *FAIL watch modes: the line ".*" runs past its box/m, appliesTo: (v) => v.name === M_LARGE },
       'watchmodes-pill-clamped': { css: '.w-list.m-large .w-tags .tag { max-width: 40px !important; }', expect: /^ *FAIL watch modes: the tag ".*" is cut to [\d.]+ px/m, appliesTo: (v) => v.name === M_LARGE_TAGS },
       'watchmodes-pill-on-title': { css: '.w-list.m-large .w-tags { top: 142px !important; }', expect: /^ *FAIL watch modes: a tag pill (leaves the picture|overlaps the title)/m, appliesTo: (v) => v.name === M_LARGE_TAGS },
-      'watchgroups-cell-narrow': { css: '.w-gcell { width: 60px !important; }', expect: /^ *FAIL watch groups: a group cell is [\d.]+ px wide/m, appliesTo: (v) => v.name === G_TYPE_LIST },
-      'watchgroups-row-low': { css: '.w-grouprow { margin-top: 30px !important; }', expect: /^ *FAIL watch groups: the group row is [\d.]+ px under the card top/m, appliesTo: (v) => v.name === G_TYPE_LIST },
-      'watchgroups-sort-out': { css: '.w-grouprow .w-sortwrap { margin-left: 400px !important; }', expect: /^ *FAIL watch groups: the sort chip leaves the card padding/m, appliesTo: (v) => v.name === G_TAG_LARGE },
+      'watchgroups-row-low': { css: '.w-chiprow { margin-top: 30px !important; }', expect: /^ *FAIL watch groups: the chip row is [\d.]+ px under the card top/m, appliesTo: (v) => v.name === G_TYPE_LIST },
+      'watchgroups-sort-out': { css: '.w-chiprow .w-sortwrap { margin-right: -60px !important; }', expect: /^ *FAIL watch groups: the sort chip leaves the card padding/m, appliesTo: (v) => v.name === G_TAG_LARGE },
       'watchgroups-switch-on-plus': { css: '.w-card .u-card-head .w-modes { margin-left: -60px !important; }', expect: /^ *FAIL watch groups: the view switch is [\d.-]+ px from the plus button/m, appliesTo: (v) => v.name === G_PL_LIST },
       'watchgroups-header-wraps': { css: '.w-ghead { white-space: normal !important; } .w-gname { flex: none !important; width: 40px !important; max-width: 40px !important; }', expect: /^ *FAIL watch groups: the header ".*" is on \d+ lines/m, appliesTo: (v) => v.name === G_PL_LIST },
       'watchgroups-name-cut': { css: '.w-gname { max-width: 30px !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL watch groups: the header name ".*" is cut/m, appliesTo: (v) => v.name === G_TYPE_LARGE },
@@ -934,8 +939,6 @@ export default {
       'watchgroups-header-tight': { css: '.w-ghead { gap: 2px !important; }', expect: /^ *FAIL watch groups: the header ".*" has [\d.-]+ px between its parts/m, appliesTo: (v) => v.name === G_PL_LARGE },
       'watchgroups-count-small': { css: '.w-gn { font-size: 13px !important; }', expect: /^ *FAIL watch groups: text under 16 px/m, appliesTo: (v) => v.name === G_TYPE_LIST },
       'watchgroups-row-uneven': { css: '.w-list .w-item .w-row { height: 90px !important; } .w-list .w-item:nth-of-type(odd) .w-row { height: 40px !important; }', expect: /^ *FAIL watch groups: rows of one view differ in height/m, appliesTo: (v) => v.name === G_PL_LIST },
-      'watchgroups-pill-short': { css: '.w-chipclear { height: 20px !important; }', expect: /^ *FAIL watch groups: the filter pill is [\d.]+ px tall/m, appliesTo: isChipVar },
-      'watchgroups-pill-on-group-row': { css: '.w-pillrow { margin-top: -30px !important; }', expect: /^ *FAIL watch groups: the filter pill row is [\d.-]+ px under the group row/m, appliesTo: isChipVar },
       'watchgroups-header-out': { css: '.w-gli { margin-right: -80px !important; }', expect: /^ *FAIL watch groups: a group header leaves the list/m, appliesTo: (v) => v.name === G_TYPE_LIST },
       'watchgroups-wrong-group': { query: '&wgroup=tag', expect: /^ *FAIL watch groups: the pressed group cell is "Tag", not "Type"/m, appliesTo: (v) => v.name === G_TYPE_LIST },
       'watchcovers-gap-wide': { css: '.w-mosaic { gap: 8px !important; }', expect: /^ *FAIL watch covers: the mosaic gap is/m, appliesTo: (v) => v.name === C_LARGE },

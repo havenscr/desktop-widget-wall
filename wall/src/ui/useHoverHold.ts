@@ -64,8 +64,16 @@ export function useHoverHold(el: HTMLElement | null, { openMs, closeMs, enabled,
     },
     [],
   );
+  /** Turns it on now (a choice made inside it that only shows while it is on), and lets it go the usual wait after the pointer and focus leave. */
+  const open = () => {
+    if (!enabled) return;
+    clear(openT);
+    setActive(true);
+    arm();
+  };
   return {
     active: active && enabled,
+    open,
     handlers: {
       onPointerEnter: () => {
         inside.current = true;

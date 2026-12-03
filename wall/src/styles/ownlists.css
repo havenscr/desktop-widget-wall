@@ -1217,11 +1217,33 @@ button.ws-play[aria-disabled='true'] {
 .w-sortmenu button {
   height: 34px;
 }
+/* The Group by section of the sort menu: beside the six orders, so the menu stays as tall as before (it must fit the 310 px card at rest). */
+.w-sortmenu.two {
+  width: 372px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(6, 34px);
+  column-gap: 6px;
+}
+.w-sortmenu.two > button {
+  grid-column: 1;
+}
+.w-sortgroup {
+  grid-column: 2;
+  grid-row: 1 / 7;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}
+.w-sortgroup-k {
+  display: block;
+  padding: 2px 12px 4px;
+  color: #a39bc6;
+  font: 600 16px/1.2 var(--body);
+}
 .w-card .w-chiprow + .w-list {
   flex-basis: 160px;
 }
-.w-card.grown .w-chiprow + .w-list,
-.w-card .w-grouprow + .w-list {
+.w-card.grown .w-chiprow + .w-list {
   flex-basis: 440px;
 }
 /* The grown card reaches down over the timeline's labels and needle, and its fill is 72% see-through, so they showed
@@ -1438,7 +1460,7 @@ button.ws-play[aria-disabled='true'] {
 .w-card .u-card-head .w-modes {
   margin-left: 0;
 }
-/* The Watch card's header labels never wrap while it is grown (the rest header is untouched); grown, the New playlist button is the plus alone (32 x 32) and the switch follows it. */
+/* The Watch card's header labels never wrap; the New playlist button is the plus alone (32 x 32) at rest and grown, and the switch follows it. */
 .w-card:is(.grown, .closing) .u-card-head .u-k,
 .w-card:is(.grown, .closing) .u-card-head .u-xs {
   white-space: nowrap;
@@ -1652,86 +1674,7 @@ button.ws-play[aria-disabled='true'] {
   background: none;
 }
 
-/* Grown card: the group row where the chips are (the 32 px row, 47 under the card top, the list from 87), and the folding groups. */
-.w-grouprow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 32px;
-  margin-top: 8px;
-  flex: none;
-}
-/* Type, Tag, Playlist: three 86 px cells in a 258 x 32 box; the pressed one is teal. */
-.w-gseg {
-  display: flex;
-  flex: none;
-  width: 258px;
-  height: 32px;
-  border-radius: 10px;
-  overflow: hidden;
-  /* The 1 px edge is an inset outline, so the cells keep the full 32 px. */
-  outline: 1px solid var(--line);
-  outline-offset: -1px;
-}
-.w-gcell {
-  flex: none;
-  width: 86px;
-  height: 32px;
-  padding: 0;
-  color: #a39bc6;
-  background: rgba(255, 255, 255, 0.06);
-  font: 600 16px/1 var(--body);
-  white-space: nowrap;
-}
-.w-gcell:hover:not(.on) {
-  color: var(--tx);
-  background: rgba(255, 255, 255, 0.12);
-}
-.w-gcell.on {
-  color: #0a071c;
-  background: #1fd3c8;
-}
-.w-gcell:focus-visible {
-  outline: 3px solid var(--cyan);
-  outline-offset: -3px;
-}
-.w-grouprow .w-sortwrap {
-  width: 100px;
-}
-/* The filter chosen at rest, shown while grown on its own 32 px row under the group row: a pressed teal pill with the whole name and an x that clears it. */
-.w-pillrow {
-  display: flex;
-  align-items: center;
-  height: 32px;
-  margin-top: 10px;
-  flex: none;
-}
-.w-card .w-pillrow + .w-list {
-  flex-basis: 440px;
-}
-.w-chipclear {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 16px;
-  color: #0a071c;
-  background: #1fd3c8;
-  font: 600 16px/1 var(--body);
-  white-space: nowrap;
-}
-.w-chipclear:hover {
-  background: #4fe3da;
-}
-.w-chipclear:focus-visible {
-  outline: 3px solid var(--cyan);
-  outline-offset: 2px;
-}
-.w-chipclear svg {
-  flex: none;
-}
+/* The folding groups of the grown list (the Group by choice sits in the sort chip's menu). */
 .w-gli {
   list-style: none;
   grid-column: 1 / -1;

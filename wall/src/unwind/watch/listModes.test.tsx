@@ -53,9 +53,10 @@ afterEach(() => {
 });
 
 describe('the grown card view switch', () => {
-  it('is hidden at rest and shows with three named cells once the card is grown', async () => {
+  it('is in the head at rest and grown, with three named cells', async () => {
     render(<WatchCard />);
-    expect(document.querySelector('.w-modes')).toBeNull();
+    const names = () => [...document.querySelectorAll('.w-modes button')].map((b) => b.getAttribute('aria-label'));
+    expect(names()).toEqual(['List', 'Small pictures', 'Large pictures']);
     await grow();
     expect(card().classList.contains('grown')).toBe(true);
     expect([...document.querySelectorAll('.w-modes button')].map((b) => b.getAttribute('aria-label'))).toEqual(['List', 'Small pictures', 'Large pictures']);
@@ -171,7 +172,7 @@ describe('the small and large views', () => {
 });
 
 describe('the view while the card shrinks back', () => {
-  it('keeps the chosen view and the switch until the collapse is over, then shows the list', async () => {
+  it('keeps the chosen view until the collapse is over, then shows the list (the switch never leaves)', async () => {
     localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'large' }));
     resetListView();
     render(<WatchCard />);
@@ -185,14 +186,13 @@ describe('the view while the card shrinks back', () => {
     await flush(CARD_COLLAPSE_MS + 50);
     expect(card().classList.contains('closing')).toBe(false);
     expect(document.querySelector('.w-list.m-large')).toBeNull();
-    expect(document.querySelector('.w-modes')).toBeNull();
+    expect(document.querySelector('.w-modes')).not.toBeNull();
   });
 });
 
 describe('the view switch by keyboard', () => {
   it('grows the card when focus arrives by keyboard, and the switch is reachable after New playlist', async () => {
     render(<WatchCard />);
-    expect(document.querySelector('.w-modes')).toBeNull();
     const nu = document.querySelector<HTMLButtonElement>('.w-new')!;
     await act(async () => nu.focus());
     await flush();
@@ -249,5 +249,54 @@ describe('the view switch by keyboard', () => {
     expect(document.querySelector('.w-modes')).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
     expect(card().contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe('one header, rest and grown', () => {
+  const head = () => [...document.querySelectorAll<HTMLElement>('.u-card-head > *')].map((e) => `${e.tagName}.${e.className}|${e.getAttribute('aria-label') ?? ''}|${e.textContent}`);
+  const chipRow = () => [...document.querySelectorAll<HTMLElement>('.w-chiprow button')].map((e) => `${e.className.replace(' on', '')}|${e.getAttribute('aria-label')}`);
+
+  it('draws the same head controls and the same chip row at rest and grown', async () => {
+    render(<WatchCard />);
+    const restHead = head();
+    const restChips = chipRow();
+    expect(restHead.length).toBe(5);
+    expect(restChips.length).toBeGreaterThanOrEqual(5);
+    expect(document.querySelector('.w-new')!.getAttribute('aria-label')).toBe('New playlist');
+    expect(document.querySelector('.w-new')!.textContent).toBe('');
+    expect(document.querySelector('.w-gseg')).toBeNull();
+    await grow();
+    expect(card().classList.contains('grown')).toBe(true);
+    expect(head()).toEqual(restHead);
+    expect(chipRow()).toEqual(restChips);
+    expect(document.querySelector('.w-gseg')).toBeNull();
+  });
+
+  it('a view chosen at rest grows the card so the chosen view shows', async () => {
+    render(<WatchCard />);
+    expect(card().classList.contains('grown')).toBe(false);
+    fireEvent.click(cell('Large pictures'));
+    await flush();
+    expect(card().classList.contains('grown')).toBe(true);
+    expect(document.querySelector('.w-list.m-large')).not.toBeNull();
+  });
+
+  it('Group by in the sort menu groups the list, grows the card, and the chosen one pressed again shows no groups', async () => {
+    render(<WatchCard />);
+    const open = () => fireEvent.click(document.querySelector<HTMLButtonElement>('.w-sortchip')!);
+    const by = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('.w-sortmenu [aria-label="Group by"] [role="option"]')].find((b) => b.textContent === name)!;
+    open();
+    expect(by('Type')).toBeDefined();
+    fireEvent.click(by('Type'));
+    await flush();
+    expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!).group).toBe('type');
+    expect(card().classList.contains('grown')).toBe(true);
+    expect([...document.querySelectorAll('.w-ghead')].map((h) => h.getAttribute('aria-label'))).toEqual(['Live, 1', 'Videos, 1', 'Playlists, 1', 'Twitch, 1']);
+    open();
+    expect(by('Type').getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(by('Type'));
+    await flush();
+    expect(document.querySelectorAll('.w-ghead')).toHaveLength(0);
+    expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!).group).toBe('none');
   });
 });
