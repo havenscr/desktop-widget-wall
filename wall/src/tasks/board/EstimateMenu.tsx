@@ -2,7 +2,7 @@ import { IconCheck, IconX } from '@tabler/icons-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ESTIMATES, type EstimateChoice } from './estimateTask';
-import { MENU_W, placeMenu } from './MoveMenu';
+import { MENU_W, placeMenu, MENU_FLOOR } from './MoveMenu';
 import type { TaskItem } from '../model';
 
 const STAGE_W = 2560;
@@ -38,7 +38,7 @@ export function EstimateMenu({
     const ox = s?.left ?? 0;
     const oy = s?.top ?? 0;
     const rib = document.querySelector('.rib');
-    const floorPx = Math.min(510, rib ? (rib.getBoundingClientRect().top - oy) / scale - 8 : 510);
+    const floorPx = rib ? Math.min(510, (rib.getBoundingClientRect().top - oy) / scale - 8) : MENU_FLOOR;
     placed.current = { left: a.left, top: a.top };
     const height = el?.offsetHeight ?? 0;
     setAt(placeMenu({ left: (a.left - ox) / scale, top: (a.top - oy) / scale, bottom: (a.bottom - oy) / scale }, height, floorPx));

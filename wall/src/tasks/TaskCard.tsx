@@ -1,5 +1,7 @@
 import { IconCheck, IconClockExclamation } from '@tabler/icons-react';
+import { useListEdge } from '../ui/useListEdge';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useRemeasure } from '../ui/useRemeasure';
 import { useFocusStore } from '../focus/store';
 import { dueLaterToday, dueLine, estText, estTipText, HOLD_SLOP_PX, LONG_PRESS_MS, openTask, overdueText, updatedText, visibleRows, type TaskItem } from './model';
 import { tip } from '../ui/HoverTip';
@@ -32,6 +34,7 @@ function TaskRow({
   mark,
   pending,
   canFocus,
+  twoLine,
   onDone,
   onUndo,
 }: {
@@ -40,10 +43,20 @@ function TaskRow({
   mark: 'done' | 'failed' | undefined;
   pending: boolean;
   canFocus: boolean;
+  /** The title is two lines at most and fades out at the end of line two (the Tasks tab's column), not one line ending in dots. */
+  twoLine?: boolean;
   onDone: () => void;
   onUndo: () => void;
 }) {
   const [holding, setHolding] = useState(false);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const [clipped, setClipped] = useState(false);
+  const measureTitle = () => {
+    const el = titleRef.current;
+    if (el) setClipped(!!twoLine && el.scrollHeight > el.clientHeight + 1);
+  };
+  useLayoutEffect(measureTitle);
+  useRemeasure(titleRef, measureTitle);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const downAt = useRef<{ x: number; y: number } | null>(null);
   /** The press became a hold (focus started) or was cancelled by a move: its click opens nothing. */
@@ -72,7 +85,7 @@ function TaskRow({
 
   const ticked = mark === 'done' || pending;
   return (
-    <li data-task={task.id} className={`tk3 task-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${holding ? ' holding' : ''}`}>
+    <li data-task={task.id} className={`tk3 task-row${twoLine ? ' tl' : ''}${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${holding ? ' holding' : ''}`}>
       <button
         type="button"
         className={`task-check${ticked ? ' on' : ''}`}
@@ -137,7 +150,7 @@ function TaskRow({
               }
             }}
           >
-            <span className="n task-title">{task.title}</span>
+            <span ref={titleRef} className={`n task-title${twoLine && clipped ? ' clip' : ''}`}>{task.title}</span>
             {mark !== 'failed' && <TaskTags tags={task.tags} />}
             {mark === 'failed' ? (
               <span className="xs task-err">Could not complete.</span>
@@ -189,8 +202,10 @@ export function TickWait({ title, onUndo }: { title: string; onUndo: () => void 
  * each edge while more rows wait beyond it. A refresh or a removed row never moves the rows in
  * view: the first row in view is found again by its id and put back where it was.
  */
-function TaskList({ children, rows }: { children: ReactNode; rows: number }) {
-  const ref = useRef<HTMLUListElement>(null);
+function TaskList({ children, rows, twoLine }: { children: ReactNode; rows: number; twoLine?: boolean }) {
+  const ref = useRef<HTMLUListElement | null>(null);
+  // The Tasks tab's column list scrolls on the wall's shared bar with the shared foot fade, like a lane.
+  const laneEdge = useListEdge([children, rows]);
   const [edge, setEdge] = useState({ top: false, bottom: false });
   const anchor = useRef<{ id: string; top: number } | null>(null);
   // Where the last key step is heading, so a held key adds to it instead of to a half-finished scroll.
@@ -253,9 +268,23 @@ function TaskList({ children, rows }: { children: ReactNode; rows: number }) {
   };
 
   const more = rows > WORK_ROWS;
-  const cls = ['tasks-list', more ? 'scrolls' : '', edge.top ? 'fade-top' : '', edge.bottom ? 'fade-bottom' : ''].filter(Boolean).join(' ');
+  const cls = twoLine
+    ? `tasks-list sb-fade-top ${laneEdge.className}`
+    : ['tasks-list', more ? 'scrolls' : '', edge.top ? 'fade-top' : '', edge.bottom ? 'fade-bottom' : ''].filter(Boolean).join(' ');
+  const setLaneEl = laneEdge.ref;
+  const attach = useCallback(
+    (el: HTMLUListElement | null) => {
+      ref.current = el;
+      if (twoLine) setLaneEl(el);
+    },
+    [twoLine, setLaneEl],
+  );
+  const scrolled = () => {
+    measure();
+    if (twoLine) laneEdge.onScroll();
+  };
   return (
-    <ul ref={ref} className={cls} onScroll={measure} onKeyDown={key}>
+    <ul ref={attach} className={cls} onScroll={scrolled} onKeyDown={key}>
       {children}
     </ul>
   );
@@ -268,7 +297,7 @@ function TaskList({ children, rows }: { children: ReactNode; rows: number }) {
  * and shows the next three tasks. Click the circle to finish one, the title to open it, hold
  * a row to focus on it.
  */
-export function TaskCard({ query = WORK_QUERY, title, lists }: { query?: TasksQuery; title?: string; lists?: { names: readonly string[]; onPick: (name: string) => void } } = {}) {
+export function TaskCard({ query = WORK_QUERY, title, lists, twoLine }: { query?: TasksQuery; title?: string; lists?: { names: readonly string[]; onPick: (name: string) => void }; twoLine?: boolean } = {}) {
   const t = useTasks(query);
   const ticks = usePendingTicks(t.complete);
   const focusStatus = useFocusStore((s) => s.state.status);
@@ -298,7 +327,7 @@ export function TaskCard({ query = WORK_QUERY, title, lists }: { query?: TasksQu
     body = <div className="s">{title ? (later > 0 ? `${later} later today` : 'Nothing open') : later > 0 ? `Nothing due yet. ${later} later today` : 'Nothing due today'}</div>;
   } else {
     body = (
-      <TaskList rows={rows.length}>
+      <TaskList rows={rows.length} twoLine={twoLine}>
         {rows.map((task) => (
           <TaskRow
             key={task.id}
@@ -307,6 +336,7 @@ export function TaskCard({ query = WORK_QUERY, title, lists }: { query?: TasksQu
             mark={t.marks[task.id]}
             pending={ticks.pending.has(task.id)}
             canFocus={canFocus}
+            twoLine={twoLine}
             onDone={() => (t.marks[task.id] === 'failed' ? t.complete(task.id) : ticks.tick(task.id))}
             onUndo={() => ticks.undo(task.id)}
           />
@@ -316,7 +346,7 @@ export function TaskCard({ query = WORK_QUERY, title, lists }: { query?: TasksQu
   }
 
   return (
-    <section className="tasks" aria-label="Tasks">
+    <section className={`tasks${twoLine ? ' two-line' : ''}`} aria-label="Tasks">
       <div className="row sb tasks-hd">
         {title && lists ? <ListPicker current={title} names={lists.names} onPick={lists.onPick} /> : <span className="k">{title ?? (nextUp ? 'Next up' : 'Due today')}</span>}
         {(side || hasSwitch) && (

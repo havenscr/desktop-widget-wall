@@ -61,12 +61,12 @@ afterEach(() => {
   mocks.clear();
 });
 
-it('Estimate is a chip beside the estimate display (the action line keeps its four buttons), and opens a menu with the current size marked; Clear estimate shows only for a task that has one', async () => {
+it('Estimate is a chip beside the estimate display (the action line keeps its three buttons), and opens a menu with the current size marked; Clear estimate shows only for a task that has one', async () => {
   render(<TasksPlace />);
   await flush();
   await open('Alpha task');
   const acts = document.querySelector('.tb-acts') as HTMLElement;
-  expect(within(acts).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Open in AE Tasks', 'Move', 'Now', 'Due']);
+  expect(within(acts).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Open in AE Tasks', 'Move', 'Due']);
   expect(estBtn().textContent).toBe('30 m');
   expect(estBtn().getAttribute('aria-label')).toBe('Estimate 30 m');
   expect(estBtn().closest('.tb-facts')).toBeTruthy();

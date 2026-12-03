@@ -1,13 +1,14 @@
-// The Tasks place (screens/TasksPlace.tsx, tasks/board/): four quadrant lanes beside the clock wing. The lanes must sit inside the top band
-// (above the ribbon), be one height, 16 px apart and fill the width; every text 16 px or larger; labels whole (never wrapped, never an ellipsis);
-// rows at least 40 px tall with the whole title shown (it wraps, never fades, clips or takes an ellipsis) at one size; a lane holding more rows than fit shows "plus N more" with N true; only one row open, and an open row shows every
-// tag, "Open in AE Tasks" and the Now button. The Now lane (three slots in the clock wing) holds at most three slots, each title whole, inside the wing, clear of the timeline.
+// The Tasks place (screens/TasksPlace.tsx, tasks/board/): four quadrant lanes beside the left column (Due today, Free today, Create a Task). The lanes must sit inside the top band
+// (above the thin day line), be one height, 16 px apart and fill the width; every text 16 px or larger; labels whole (never wrapped, never an ellipsis);
+// rows at least 40 px tall; a closed row's title is two lines at most and a longer one fades at the end of line two (a mask, never dots), an open row shows it whole;
+// a lane that holds more than fits scrolls under the wall's shared bar and fades at its foot only while more is below; only one row open, and an open row shows every
+// tag and "Open in AE Tasks". The left column keeps its order and stays inside the band; the day line is a thin line that the short calendar covers on hover.
 const at = encodeURIComponent('2026-11-11T10:24:00-08:00');
 const fitQuery = (knobs) => `?hz=work&at=${at}&clock=review&weather=ok&screen=tasks${knobs ? '&' + knobs : ''}`;
 const ALL = '.tb-chips .tb-chip:nth-child(3)';
 const Q2_FIRST = '.tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main';
 const checks = ['.tb', '.tb-lane'];
-const ADD = '.tb-add';
+const TYPE = (text) => 'type:.tb-addtext=' + text;
 const MOVE = '.tb-row.open .tb-move-btn';
 const PICK = (lane) => '.tb-menu .tb-mi[data-lane=' + lane + ']';
 const DUE = '.tb-row.open .tb-due-btn';
@@ -77,18 +78,28 @@ function measureTasks() {
     const h = li.getBoundingClientRect().height;
     if (h > 0 && h < 40 - 0.5) { fails.push('tasks: a closed row is ' + r1(h) + ' px tall, expected at least 40'); break; }
   }
-  // Every title shows whole: nothing clipped, no mask or fade, and every closed-row title at one size.
+  // A closed row's title is two lines at most; one that runs past line two fades out (a mask, never dots), and one that fits is not faded. An open row shows its title whole.
   const sizes = new Set();
   for (const el of root.querySelectorAll('.tb-title')) {
     if (el.getBoundingClientRect().width === 0) continue;
     const cs = getComputedStyle(el);
-    if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) { fails.push('tasks: the row title "' + el.textContent.trim().slice(0, 30) + '" is cut off'); break; }
-    if ((cs.maskImage && cs.maskImage !== 'none') || (cs.webkitMaskImage && cs.webkitMaskImage !== 'none') || el.hasAttribute('data-cut')) { fails.push('tasks: the row title "' + el.textContent.trim().slice(0, 30) + '" fades at its edge'); break; }
-    if (!el.closest('.tb-row.open')) sizes.add(cs.fontSize);
+    const open = !!el.closest('.tb-row.open');
+    const lineH = parseFloat(cs.lineHeight) || 26;
+    const masked = (cs.maskImage && cs.maskImage !== 'none') || (cs.webkitMaskImage && cs.webkitMaskImage !== 'none');
+    const cutOff = el.scrollHeight > el.clientHeight + 1;
+    if (open) {
+      if (cutOff || masked) { fails.push('tasks: the open row title "' + el.textContent.trim().slice(0, 30) + '" is not whole'); break; }
+    } else {
+      if (el.getBoundingClientRect().height > lineH * 2 + 1) { fails.push('tasks: the row title "' + el.textContent.trim().slice(0, 30) + '" runs to a third line'); break; }
+      if (cutOff && !masked) { fails.push('tasks: the row title "' + el.textContent.trim().slice(0, 30) + '" is cut at line two with no fade'); break; }
+      if (!cutOff && masked) { fails.push('tasks: the row title "' + el.textContent.trim().slice(0, 30) + '" fits two lines but fades'); break; }
+      sizes.add(cs.fontSize);
+    }
   }
   if (sizes.size > 1) fails.push('tasks: closed-row titles use ' + sizes.size + ' sizes (' + [...sizes].join(', ') + '), expected one');
   const qs = new URLSearchParams(location.search);
   const qs0 = qs;
+  const clicks = qs0.get('click') || '';
   // Rows stay inside their lane (the rows a scroll away are clipped by the list on purpose).
   for (const [i, lane] of lanes.entries()) {
     const list = lane.querySelector('.tb-list');
@@ -101,48 +112,18 @@ function measureTasks() {
         if (b.top >= sb.top - 0.5 && b.bottom <= sb.bottom + 0.5 && b.right > lb.right + 0.5) { fails.push('tasks: a row in lane ' + (i + 1) + ' sticks out of its lane'); break; }
       }
     }
-    // Whole rows only: each row is wholly inside the list's box or wholly outside it, never cut by an edge. The one allowed
-    // cut is a row taller than the lane's window: it shows from its top and the list scrolls inside it.
+    // The foot fade: the list is masked only while it overflows and is not scrolled to its end; the wall's shared bar (no scrollbar rules of its own); no "plus N more" row.
     if (list) {
-      const sb = list.getBoundingClientRect();
-      for (const li of list.children) {
-        const b = li.getBoundingClientRect();
-        const inside = b.top >= sb.top - 0.5 && b.bottom <= sb.bottom + 0.5;
-        const outside = b.bottom <= sb.top + 0.5 || b.top >= sb.bottom - 0.5;
-        const tall = b.height > sb.height + 0.5 && /auto|scroll/.test(getComputedStyle(list).overflowY);
-        const fromTop = Math.abs(b.top - sb.top) <= 0.5 || (list.scrollTop > 0 && b.top < sb.top && b.bottom > sb.top);
-        if (!inside && !outside && !(tall && fromTop && list.scrollHeight > list.clientHeight + 1)) { fails.push('tasks: a row in lane ' + (i + 1) + ' is cut by the lane edge ("' + li.textContent.trim().slice(0, 24) + '")'); break; }
-      }
-      // A row taller than the window is not counted in "plus N more" while it is the first in view, and "plus N more" moves on from it.
-      const rows = [...list.children];
-      const topRow = rows.find((li) => li.getBoundingClientRect().bottom > sb.top + 1);
-      const moreBtn = lane.querySelector('.tb-more-row');
-      if (topRow && moreBtn && moreBtn.getBoundingClientRect().height > 0 && topRow.getBoundingClientRect().height > sb.height + 0.5) {
-        const n = Number((/plus (\d+) more/.exec(moreBtn.textContent) || [])[1]);
-        const after = rows.length - rows.indexOf(topRow) - 1;
-        if (n !== after) fails.push('tasks: lane ' + (i + 1) + ' says ' + n + ' more but ' + after + ' rows follow the tall row');
-      }
+      const cs = getComputedStyle(list);
+      const over = list.scrollHeight - list.clientHeight > 1;
+      const end = !over || list.scrollHeight - list.scrollTop - list.clientHeight < 4;
+      const masked = (cs.maskImage && cs.maskImage !== 'none') || (cs.webkitMaskImage && cs.webkitMaskImage !== 'none');
+      if (over && !end && !masked) fails.push('tasks: lane ' + (i + 1) + ' has more rows below and no fade at its foot');
+      if ((!over || end) && masked) fails.push('tasks: lane ' + (i + 1) + ' fades at its foot with nothing more below');
+      if (cs.scrollbarWidth === 'thin') fails.push('tasks: lane ' + (i + 1) + ' sets its own scrollbar width');
+      if (over && !/auto|scroll/.test(cs.overflowY)) fails.push('tasks: lane ' + (i + 1) + ' has more rows than fit and does not scroll');
     }
-    // Overflow: "plus N more" exactly when rows do not fit, and N is the count of rows not wholly in view.
-    const moreEl = lane.querySelector('.tb-more-row');
-    const more = moreEl && moreEl.getBoundingClientRect().height > 0 ? moreEl : null;
-    if (list) {
-      const sb = list.getBoundingClientRect();
-      const out = [...list.children].filter((li) => { const b = li.getBoundingClientRect(); return b.bottom > sb.bottom + 1 || b.top < sb.top - 1; }).length;
-      // (A row taller than the window that starts at the top is shown from its top and scrolls; it is not below the view.)
-      const below = [...list.children].filter((li) => { const b = li.getBoundingClientRect(); return b.bottom > sb.bottom + 1 && b.top > sb.top + 0.5; }).length;
-      const overflows = below > 0;
-      // An open row that fills the lane's window (an error line grew it past the room the "more" row leaves) takes the whole window; "plus N more" waits.
-      const op = list.querySelector(':scope > .open');
-      const openFills = !!op && Math.abs(op.getBoundingClientRect().height - sb.height) <= 1;
-      if (overflows && !more && !openFills) fails.push('tasks: lane ' + (i + 1) + ' has rows that do not fit and no "plus N more" row');
-      if (!overflows && more) fails.push('tasks: lane ' + (i + 1) + ' shows "plus N more" with every row in view');
-      if (more && overflows) {
-        const n = Number((/plus (\d+) more/.exec(more.textContent) || [])[1]);
-        if (n !== below) fails.push('tasks: lane ' + (i + 1) + ' says "' + more.textContent.trim() + '" but ' + below + ' rows are below the view' + (out !== below ? ' (' + out + ' out of view)' : ''));
-        if (more.getBoundingClientRect().bottom > lb.bottom + 0.5) fails.push('tasks: the "plus N more" row of lane ' + (i + 1) + ' is outside its lane');
-      }
-    } else if (more) fails.push('tasks: lane ' + (i + 1) + ' is empty but shows "plus N more"');
+    if (lane.querySelector('.tb-more-row')) fails.push('tasks: lane ' + (i + 1) + ' still has a "plus N more" row');
   }
   // The open row after a failed or timed out change lies whole inside its lane's visible window, its buttons too (not only inside the row's own box).
   const openWhole = (what) => {
@@ -157,15 +138,9 @@ function measureTasks() {
       if (b.width === 0 || b.height === 0) continue;
       // A row taller than the whole window cannot lie inside it: its foot (the buttons) must, and the list scrolls to the rest.
       const tall = lb.height > lw.height + 1;
-      if ((!tall && b.top < lw.top - 0.5) || b.bottom > lw.bottom + 0.5 || b.top > lw.bottom) { fails.push('tasks: after ' + what + ' the open row is cut by the lane window (' + (el === li ? 'row' : el.className || el.tagName) + ' y ' + r1(b.top) + ' to ' + r1(b.bottom) + ', window y ' + r1(lw.top) + ' to ' + r1(lw.bottom) + ')'); return; }
+      if ((!tall && b.top < lw.top - 0.5) || (!(tall && el === li) && b.bottom > lw.bottom + 0.5) || b.top > lw.bottom) { fails.push('tasks: after ' + what + ' the open row is cut by the lane window (' + (el === li ? 'row' : el.className || el.tagName) + ' y ' + r1(b.top) + ' to ' + r1(b.bottom) + ', window y ' + r1(lw.top) + ' to ' + r1(lw.bottom) + ')'); return; }
     }
   };
-  // After "plus N more" on a lane with a row taller than its window, the list has moved on from that row.
-  const clicks = qs0.get('click') || '';
-  if (qs0.get('board') === 'tall' && /data-lane=q3\] \.tb-more-row/.test(clicks)) {
-    const l3 = root.querySelector('.tb-lane[data-lane=q3] .tb-list');
-    if (l3 && l3.scrollTop <= 0) fails.push('tasks: "plus N more" did not move the lane past its tall row');
-  }
   // The Move menu (drawn on the stage, outside the lanes): four radio items, one checked and not selectable (none for an unrated row), on the screen,
   // clear of the timeline, whole labels 16 px or larger, items at least 40 px tall. A row mid-move says Moving; a failed move says why, whole.
   const clickQ = new URLSearchParams(location.search).get('click') || '';
@@ -444,132 +419,119 @@ function measureTasks() {
     }
   }
 
-  // The Now lane: exactly three slots in the clock wing, every filled title whole (it wraps), text 16 px or more, clear of the timeline.
-  const now = root.querySelector('.tb-now');
-  if (!now) fails.push('tasks: the Now lane is missing');
+  // The left column under the clock: Due today (Work's card), Free today (when the calendar reads) and Create a Task, in that order, inside the
+  // band, one 16 px or larger text size, each part whole; the Now lane is gone.
+  if (root.querySelector('.tb-now, .tb-slot, .tb-nowchip, .tb-now-btn')) fails.push('tasks: a Now part is still on the page');
+  const wing = root.querySelector('.wing');
+  if (!wing) fails.push('tasks: the left column is missing');
   else {
-    const list = now.querySelector('.tb-slots');
-    const wing = root.querySelector('.wing').getBoundingClientRect();
-    const slotEls = [...list.children];
-    const real = slotEls.filter((li) => li.classList.contains('tb-slot'));
-    for (const pseudo of ['::before', '::after']) {
-      const c = getComputedStyle(list, pseudo).content;
-      if (c && c !== 'none' && c !== 'normal') fails.push('tasks: a fourth slot sits in the Now lane (' + pseudo + ')');
-    }
-    if (real.length !== 3 || slotEls.length !== 3) fails.push('tasks: the Now lane holds ' + slotEls.length + ' slots, expected 3');
-    const shown = real.filter((li) => li.getBoundingClientRect().height > 0);
-    if (shown.length !== real.length) fails.push('tasks: ' + (real.length - shown.length) + ' Now slots are hidden');
-    const filled = real.filter((li) => !li.classList.contains('empty')).length;
-    const label = list.getAttribute('aria-label');
-    if (label !== 'Now, ' + filled + ' of 3') fails.push('tasks: the Now list is labelled "' + label + '", expected "Now, ' + filled + ' of 3"');
-    const countTxt = (now.querySelector('.tb-now-count') || {}).textContent || '';
-    if (countTxt.trim() !== filled + ' of 3 slots') fails.push('tasks: the Now count reads "' + countTxt.trim() + '", expected "' + filled + ' of 3 slots"');
-    const lb = list.getBoundingClientRect();
-    const nb = now.getBoundingClientRect();
-    if (nb.left < wing.left - 0.5 || nb.right > wing.right + 0.5 || nb.bottom > floor + 0.5) fails.push('tasks: the Now lane sticks out of the clock wing (x ' + r1(nb.left) + ' to ' + r1(nb.right) + ', bottom ' + r1(nb.bottom) + ', floor ' + r1(floor) + ')');
+    const wb = wing.getBoundingClientRect();
+    const kids = [...wing.children].filter((e) => e.getBoundingClientRect().height > 0);
+    const names = kids.map((e) => e.className.split(' ')[0]);
+    const free = !!wing.querySelector('.tp-free');
+    const want = free ? 'tp-due,tp-free,tb-addbar' : 'tp-due,tb-addbar';
+    if (names.join(',') !== want) fails.push('tasks: the left column runs ' + names.join(', ') + ', expected ' + want.replaceAll(',', ', '));
     const dateEl = document.querySelector('.clk-date');
-    if (dateEl && nb.top < dateEl.getBoundingClientRect().bottom + 4) fails.push('tasks: the Now lane starts at y ' + r1(nb.top) + ', over the date line');
-    if (rib && nb.bottom > rib.getBoundingClientRect().top + 0.5) fails.push('tasks: the Now lane runs over the timeline');
-    // Whole slots only: a slot is wholly in the window, or it is the first slot taller than the window (it shows from its top and scrolls inside),
-    // or it is below the window and counted by a "plus N more" control. Never a half slot, never a slot gone with no control.
-    const moreEl = now.querySelector('.tb-slots-more');
-    const more = moreEl && moreEl.getBoundingClientRect().height > 0 ? moreEl : null;
-    const below = shown.filter((li) => li.getBoundingClientRect().top >= lb.bottom - 0.5);
-    for (const [i, li] of shown.entries()) {
-      const b = li.getBoundingClientRect();
-      if (b.top < lb.bottom - 0.5 && b.bottom > lb.bottom + 0.5 && !(i === 0 && b.top <= lb.top + 0.5)) fails.push('tasks: Now slot ' + (i + 1) + ' is half in view (it ends ' + r1(b.bottom - lb.bottom) + ' px below the slots window)');
+    if (dateEl && wb.top + 172 < dateEl.getBoundingClientRect().bottom + 4 - 0.5) fails.push('tasks: the left column starts over the date line');
+    for (const [i, el] of kids.entries()) {
+      const b = el.getBoundingClientRect();
+      if (b.left < wb.left - 0.5 || b.right > wb.right + 0.5 || b.bottom > floor + 0.5 || b.top < 19.5) fails.push('tasks: the left column part "' + names[i] + '" sticks out (x ' + r1(b.left) + ' to ' + r1(b.right) + ', y ' + r1(b.top) + ' to ' + r1(b.bottom) + ')');
+      if (i > 0 && b.top < kids[i - 1].getBoundingClientRect().bottom - 0.5) fails.push('tasks: the left column part "' + names[i] + '" overlaps the one above');
     }
-    if (below.length > 0) {
-      if (!more) fails.push('tasks: ' + below.length + ' Now slot(s) are out of view and there is no "plus N more" control');
-      else if (more.textContent.trim() !== 'plus ' + below.length + ' more') fails.push('tasks: the Now "' + more.textContent.trim() + '" does not match the ' + below.length + ' slot(s) out of view');
-    }
-    if (more) {
-      const mb = more.getBoundingClientRect();
-      if (below.length === 0 && !shown.some((li) => li.getBoundingClientRect().bottom > lb.bottom + 0.5)) fails.push('tasks: the Now lane shows "' + more.textContent.trim() + '" with every slot in view');
-      if (mb.bottom > nb.bottom + 0.5 || mb.top < lb.bottom - 0.5) fails.push('tasks: the Now "plus N more" control is outside its lane or over the slots');
-      if (mb.height < 39.5) fails.push('tasks: the Now "plus N more" control is ' + r1(mb.height) + ' px tall, under 40');
-    }
-    for (const [i, li] of shown.entries()) {
-      const b = li.getBoundingClientRect();
-      if (b.top < lb.top - 0.5) fails.push('tasks: Now slot ' + (i + 1) + ' starts above the slots window');
-      if (i > 0 && b.top < shown[i - 1].getBoundingClientRect().bottom - 0.5) fails.push('tasks: Now slot ' + (i + 1) + ' overlaps slot ' + i);
-      if (li.classList.contains('empty')) {
-        if (!/Free slot/.test(li.textContent)) fails.push('tasks: an empty Now slot does not say how to fill it');
-        continue;
-      }
-      const text = li.querySelector('.tb-slot-text');
-      const title = li.querySelector('.tb-slot-title');
-      if (text && title) {
-        const cs = getComputedStyle(title);
-        const tr = document.createRange();
-        tr.selectNodeContents(text);
-        const tb = tr.getBoundingClientRect();
-        const xb = text.getBoundingClientRect();
-        if (text.scrollHeight > text.clientHeight + 1 || text.scrollWidth > text.clientWidth + 1 || tb.bottom > xb.bottom + 1 || tb.right > xb.right + 1) fails.push('tasks: the Now slot title "' + title.textContent.trim().slice(0, 30) + '" is cut off');
-        if (cs.textOverflow === 'ellipsis' || getComputedStyle(text).textOverflow === 'ellipsis') fails.push('tasks: a Now slot title takes an ellipsis');
-        if ((cs.maskImage && cs.maskImage !== 'none') || (getComputedStyle(text).maskImage && getComputedStyle(text).maskImage !== 'none')) fails.push('tasks: a Now slot title fades at its edge');
-        if (tb.height > 0 && b.height + 0.5 < tb.height) fails.push('tasks: Now slot ' + (i + 1) + ' is shorter than its title');
-      }
-      for (const btn of li.querySelectorAll('button')) {
-        const bb = btn.getBoundingClientRect();
-        if (bb.width > 0 && (bb.height < 39.5 || bb.width < 39.5)) fails.push('tasks: a button in Now slot ' + (i + 1) + ' is ' + r1(bb.width) + ' by ' + r1(bb.height) + ', under 40 px');
-        if (bb.width > 0 && (bb.right > b.right + 0.5 || bb.left < b.left - 0.5)) fails.push('tasks: a button in Now slot ' + (i + 1) + ' sticks out of the slot');
-      }
-    }
+    if (wb.width < 380 || wb.width > 384) fails.push('tasks: the left column is ' + r1(wb.width) + ' px wide, expected 382');
+    if (wb.right + 30 - 0.5 > bb.left + 0.5 || bb.left - wb.right > 31) fails.push('tasks: ' + r1(bb.left - wb.right) + ' px between the left column and the lanes, expected 30');
+    const due = wing.querySelector('.tp-due');
+    if (due && !wing.querySelector('.tb-adderr') && due.getBoundingClientRect().height < 80) fails.push('tasks: the Due today card is ' + r1(due.getBoundingClientRect().height) + ' px tall, too short to show a row');
     const tiny = [];
-    for (const el of now.querySelectorAll('*')) {
+    for (const el of wing.querySelectorAll('*')) {
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-      if (own && parseFloat(getComputedStyle(el).fontSize) < 16 - 0.01) tiny.push(el.className || el.tagName);
+      if (own && el.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(el).fontSize) < 16 - 0.01) tiny.push(el.className || el.tagName);
     }
-    if (tiny.length) fails.push('tasks: ' + tiny.length + ' Now texts under 16 px (' + tiny.slice(0, 3).join(', ') + ')');
-    for (const el of now.querySelectorAll('.tb-now-name, .tb-now-count')) {
-      const eb = el.getBoundingClientRect();
-      if (el.scrollWidth > el.clientWidth + 1 || eb.height > 30) { fails.push('tasks: the Now heading "' + el.textContent.trim() + '" wraps or is cut off'); break; }
+    if (tiny.length) fails.push('tasks: ' + tiny.length + ' left column texts under 16 px (' + tiny.slice(0, 3).join(', ') + ')');
+    // Due today: titles are two lines at most with the fade, never dots; the list scrolls inside the card.
+    for (const el of wing.querySelectorAll('.tp-due .tk3 .n')) {
+      const cs = getComputedStyle(el);
+      if (el.getBoundingClientRect().width === 0) continue;
+      const masked = cs.maskImage && cs.maskImage !== 'none';
+      if (cs.textOverflow === 'ellipsis') { fails.push('tasks: a Due today title takes an ellipsis'); break; }
+      if (el.getBoundingClientRect().height > 22 * 2 + 1) { fails.push('tasks: a Due today title runs to a third line'); break; }
+      if (el.scrollHeight > el.clientHeight + 1 && !masked) { fails.push('tasks: a Due today title is cut with no fade'); break; }
     }
-    // A task in a slot carries a Now chip on its closed row in the lanes (when its lane is showing it; an open row shows the Out of Now button instead).
-    for (const li of real) {
-      const id = li.getAttribute('data-task');
-      if (!id) continue;
-      const laneRow = root.querySelector('.tb-lane .tb-row[data-task="' + id + '"]');
-      if (laneRow && !laneRow.classList.contains('open') && !((laneRow.querySelector('.tb-nowchip') || { getBoundingClientRect: () => ({ height: 0 }) }).getBoundingClientRect().height > 0)) fails.push('tasks: the lane row of a task in Now has no Now chip');
-    }
-    for (const chip of root.querySelectorAll('.tb-lane .tb-nowchip')) {
-      const id = chip.closest('.tb-row').getAttribute('data-task');
-      if (!real.some((li) => li.getAttribute('data-task') === id)) fails.push('tasks: a lane row carries a Now chip but is not in a slot');
-    }
-    // The Now button of the open row: off, with its reason, only when all three slots are full and this task is not one of them.
-    for (const m of open) {
-      const li = m.closest('.tb-row');
-      const id = li.getAttribute('data-task');
-      const inNow = real.some((s) => s.getAttribute('data-task') === id);
-      const btn = [...li.querySelectorAll('.tb-now-btn')][0];
-      if (!btn) { fails.push('tasks: the open row has no Now button'); continue; }
-      const bb = btn.getBoundingClientRect();
-      if (bb.height < 39.5) fails.push('tasks: the Now button is ' + r1(bb.height) + ' px tall, under 40');
-      const why = li.querySelector('.tb-now-why');
-      const rb = li.getBoundingClientRect();
-      if (bb.right > rb.right + 0.5) fails.push('tasks: the Now button sticks out of the open row');
-      if (inNow) {
-        if (!/Out of Now/.test(btn.textContent)) fails.push('tasks: a task in Now offers "' + btn.textContent.trim() + '" instead of Out of Now');
-      } else if (filled >= 3) {
-        if (btn.getAttribute('aria-disabled') !== 'true') fails.push('tasks: all three slots are full but the Now button is still on');
-        if (parseFloat(getComputedStyle(btn).opacity) < 0.999) fails.push('tasks: the full Now button is faded (opacity ' + getComputedStyle(btn).opacity + ')');
-        // The button itself says "Now is full" (its reason is its description and tooltip), so the open row is as tall with Now full as with a slot free (Open and Move on one line, Now on the second, two lines at most).
-        if (!why || !/Now is full: finish or take one out/.test(why.textContent) || btn.getAttribute('aria-describedby') !== why.id) fails.push('tasks: the full Now button gives no reason');
-        if (btn.textContent.trim() !== 'Now is full') fails.push('tasks: the full Now button reads "' + btn.textContent.trim() + '", expected "Now is full"');
-        const actsEl = btn.parentElement;
-        if (actsEl.getBoundingClientRect().height > 2 * 40 + 8 + 1) fails.push('tasks: the open row grows when Now is full (the action row is ' + r1(actsEl.getBoundingClientRect().height) + ' px tall)');
-        if (btn.scrollWidth > btn.clientWidth + 1) fails.push('tasks: the full Now button label is cut off');
-      } else {
-        if (btn.getAttribute('aria-disabled') === 'true' || btn.disabled) fails.push('tasks: a slot is free but the Now button is off');
-        if (why) fails.push('tasks: the Now is full reason shows with a slot free');
+    if (due) {
+      const db = due.getBoundingClientRect();
+      for (const el of due.querySelectorAll('.tk3, .tasks-hd')) {
+        const b = el.getBoundingClientRect();
+        if (b.width > 0 && (b.right > db.right + 0.5 || b.left < db.left - 0.5)) { fails.push('tasks: a Due today row sticks out of its card'); break; }
       }
     }
+    // Due today rows: none over another, none squeezed under its own content, and every row shown whole lies inside the card's visible list box.
+    const dlist = due && due.querySelector('.tasks-list');
+    if (dlist) {
+      const lb = dlist.getBoundingClientRect();
+      const db2 = due.getBoundingClientRect();
+      if (lb.top < db2.top - 0.5 || lb.bottom > db2.bottom + 0.5) fails.push('tasks: the Due today list sticks out of its card');
+      let prev = null;
+      for (const li of dlist.children) {
+        const b = li.getBoundingClientRect();
+        if (b.height === 0) continue;
+        if (prev && b.top < prev.bottom - 0.5) { fails.push('tasks: Due today rows overlap each other (a row starts ' + r1(prev.bottom - b.top) + ' px above the end of the one before)'); break; }
+        if (li.scrollHeight > li.clientHeight + 1) { fails.push('tasks: a Due today row is squeezed under its own content (' + r1(b.height) + ' px, content ' + li.scrollHeight + ' px)'); break; }
+        const whole = b.top >= lb.top - 0.5 && b.bottom <= lb.bottom + 0.5;
+        const visible = Math.min(b.bottom, lb.bottom) - Math.max(b.top, lb.top);
+        if (!whole && visible > 0 && (Math.min(b.bottom, lb.bottom) > db2.bottom + 0.5 || Math.max(b.top, lb.top) < db2.top - 0.5)) { fails.push('tasks: a Due today row shows outside the card'); break; }
+        prev = b;
+      }
+    }
+    // Due today pills: every estimate pill of a row in view lies inside the card, left of the list's scroll bar.
+    if (dlist) {
+      const db3 = due.getBoundingClientRect();
+      const lb3 = dlist.getBoundingClientRect();
+      const barLeft = lb3.left + dlist.clientWidth;
+      for (const pill of dlist.querySelectorAll('.tk3 .est')) {
+        const b = pill.getBoundingClientRect();
+        if (b.width === 0 || b.bottom < lb3.top || b.top > lb3.bottom) continue;
+        if (b.right > db3.right - 0.5 || b.left < db3.left - 0.5 || b.right > barLeft + 0.5) { fails.push('tasks: a Due today pill "' + pill.textContent.trim() + '" is cut by the card or the scroll bar (right edge ' + r1(b.right) + ', card ' + r1(db3.right) + ', list content ' + r1(barLeft) + ')'); break; }
+      }
+    }
+    // Due today head fade: scrolled down, the list is masked along its head as well.
+    if (dlist && dlist.scrollTop > 4 && dlist.scrollHeight > dlist.clientHeight + 1) {
+      const mk = getComputedStyle(dlist).maskImage;
+      if (!mk || mk === 'none' || !/transparent/.test(mk) || !dlist.classList.contains('scrolled')) fails.push('tasks: no fade at the head of the Due today list while it is scrolled down');
+    }
+    // Free today: the numbers are on one line and the bar sits inside the column.
+    const fr = wing.querySelector('.tp-free');
+    if (fr) {
+      const t = fr.querySelector('.tp-free-txt');
+      if (!/ free, .* on the board$/.test(t.textContent.trim())) fails.push('tasks: the Free today line reads "' + t.textContent.trim() + '"');
+      if (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().height > 24) fails.push('tasks: the Free today line wraps or is cut off');
+    }
+  }
+  // The day line: a thin line at rest (no full ribbon, no agents row), and with the pointer at the bottom edge the short calendar covers the foot, below every lane and every control in use.
+  const line = document.querySelector('.rib-line');
+  if (!line) fails.push('tasks: the thin day line is missing');
+  if (document.querySelector('.main > .rib')) fails.push('tasks: the full ribbon is on the Tasks tab');
+  const layerEl = document.querySelector('.t-day .u-work');
+  if (!layerEl) fails.push('tasks: the short calendar layer is missing');
+  else {
+    const shownLayer = layerEl.hasAttribute('data-shown');
+    const lb2 = layerEl.getBoundingClientRect();
+    const wantUp = /rest:\.t-day/.test(clicks);
+    if (wantUp && !shownLayer) fails.push('tasks: the pointer at the bottom edge did not bring the short calendar up');
+    if (!wantUp && shownLayer) fails.push('tasks: the short calendar is up at rest');
+    if (shownLayer) {
+      const top2 = lb2.top;
+      if (lb2.height > 110) fails.push('tasks: the short calendar is ' + r1(lb2.height) + ' px tall, expected about 104');
+      for (const [i, b] of boxes.entries()) if (b.bottom > top2 + 0.5) fails.push('tasks: the short calendar covers lane ' + (i + 1));
+      if (!layerEl.querySelector('.rib')) fails.push('tasks: the short calendar shows no ribbon');
+      if (getComputedStyle(layerEl).visibility === 'hidden' || parseFloat(getComputedStyle(layerEl).opacity) < 0.5) fails.push('tasks: the short calendar is up but not visible');
+      if (!layerEl.querySelector('.t-cover')) fails.push('tasks: the short calendar has no Open Work cover');
+      if (line && parseFloat(getComputedStyle(line).opacity) > 0.05) fails.push('tasks: the thin line shows through the short calendar');
+    } else if (lb2.top < 720 - 2 - 0.5 && getComputedStyle(layerEl).visibility !== 'hidden') fails.push('tasks: the short calendar is on screen at rest');
   }
   // The control row: Today, Week, All chips and Find, the summary at the right.
   const chips = [...root.querySelectorAll('.tb-chips .tb-chip')].map((c) => c.textContent.trim());
   // With the add bar open the bar stands where the chips are.
-  if (!root.querySelector('.tb-addbar') && chips.join(',') !== 'Today,Week,All') fails.push('tasks: the view chips read "' + chips.join(',') + '", expected Today,Week,All');
+  if (chips.join(',') !== 'Today,Week,All') fails.push('tasks: the view chips read "' + chips.join(',') + '", expected Today,Week,All');
   if (!root.querySelector('.tb-find')) fails.push('tasks: Find is missing');
   // A closed row keeps its title column at about 55% of the row or more; chips that do not fit beside it wrap under it.
   for (const m of root.querySelectorAll('.tb-row:not(.open) .tb-main')) {
@@ -579,44 +541,38 @@ function measureTasks() {
     const tw = t.getBoundingClientRect().width;
     if (tw < mw * 0.55 - 1) { fails.push('tasks: a row title column is ' + r1(tw) + ' px of ' + r1(mw) + ' px (under 55%), squeezed by the chips beside it'); break; }
   }
-  // Quick add: with the bar open, every control of the row is whole and inside the board, none over another, the field is 16 px or more
-  // and wide enough to type in, and a reason (if any) is not cut.
+  // Create a Task: the always-open box in the left column. Every control is whole and inside the box, none over another, the field is 16 px or more
+  // and wide enough to type in, and a reason (if any) is whole and inside the box.
   const bar = root.querySelector('.tb-addbar');
-  if (bar) {
+  if (!bar) fails.push('tasks: the Create a Task box is missing');
+  else {
     const field = bar.querySelector('.tb-addtext');
-    if (!field) fails.push('tasks: the add bar has no text field');
+    const barB = bar.getBoundingClientRect();
+    if (!field) fails.push('tasks: the add box has no text field');
     else {
       if (parseFloat(getComputedStyle(field).fontSize) < 16 - 0.01) fails.push('tasks: the add field text is under 16 px');
       if (field.getBoundingClientRect().width < 160 - 0.5) fails.push('tasks: the add field is ' + r1(field.getBoundingClientRect().width) + ' px wide, under 160');
     }
-    const parts = [...root.querySelectorAll('.tb-ctl > *')].filter((e) => e.getBoundingClientRect().width > 0 && !e.classList.contains('u-sr-only'));
-    parts.forEach((e, i) => {
+    if (root.querySelector('.tb-ctl .tb-addbar, .tb-ctl .tb-add')) fails.push('tasks: Add is still in the top row');
+    const ctl = [...bar.querySelectorAll('button, input')].filter((e) => e.getBoundingClientRect().width > 0);
+    ctl.forEach((e, i) => {
       const b = e.getBoundingClientRect();
-      if (b.right > bb.right + 0.5 || b.left < bb.left - 0.5) fails.push('tasks: a control of the add row sits outside the board (x ' + r1(b.left) + ' to ' + r1(b.right) + ')');
-      if (i > 0) {
-        const prev = parts[i - 1].getBoundingClientRect();
-        if (b.left < prev.right - 0.5) fails.push('tasks: a control of the add row overlaps the one before it (' + r1(prev.right - b.left) + ' px)');
+      if (b.right > barB.right + 0.5 || b.left < barB.left - 0.5 || b.bottom > barB.bottom + 0.5 || b.top < barB.top - 0.5) fails.push('tasks: an add box control sits outside the box (x ' + r1(b.left) + ' to ' + r1(b.right) + ')');
+      if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 1) fails.push('tasks: the add box control "' + e.textContent.trim() + '" is cut off');
+      for (const o of ctl.slice(i + 1)) {
+        const c = o.getBoundingClientRect();
+        if (b.left < c.right - 0.5 && c.left < b.right - 0.5 && b.top < c.bottom - 0.5 && c.top < b.bottom - 0.5) fails.push('tasks: two add box controls overlap ("' + (e.textContent.trim() || 'field') + '" and "' + (o.textContent.trim() || 'field') + '")');
       }
     });
-    for (const el of bar.querySelectorAll('button, input')) {
-      const b = el.getBoundingClientRect();
-      if (b.right > bar.getBoundingClientRect().right + 0.5 || el.scrollWidth > el.clientWidth + 1 && el.tagName === 'BUTTON') { fails.push('tasks: an add bar control runs past the bar or is cut off'); break; }
-    }
-    const ctlBox = root.querySelector('.tb-ctl').getBoundingClientRect();
-    if (ctlBox.height > 44.5 || bar.getBoundingClientRect().height > 44.5) fails.push('tasks: the add row grew to ' + r1(Math.max(ctlBox.height, bar.getBoundingClientRect().height)) + ' px, expected 44');
     const err = root.querySelector('.tb-adderr');
+    if (barB.height > 140 + (err ? err.getBoundingClientRect().height + 6 : 0)) fails.push('tasks: the add box is ' + r1(barB.height) + ' px tall, expected about 130');
     if (err) {
       const eb = err.getBoundingClientRect();
-      if (eb.height > 44.5 || err.scrollHeight > err.clientHeight + 1) fails.push('tasks: the add reason is cut off or taller than the row');
-      // The reason ends inside the control row, with the 16 px gutter to the board edge kept.
-      const edge = root.querySelector('.tb-ctl').getBoundingClientRect().right;
-      if (eb.right > edge + 0.5) fails.push('tasks: the add reason runs past the control row');
-      const near = [...bar.querySelectorAll('button, input')].map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0).some((b) => b.right > eb.left + 0.5 && b.left < eb.right - 0.5 && b.top < eb.bottom && b.bottom > eb.top);
-      if (near) fails.push('tasks: the add reason overlaps a control of the add bar');
+      if (err.scrollHeight > err.clientHeight + 1 || eb.right > barB.right + 0.5 || eb.bottom > barB.bottom + 0.5) fails.push('tasks: the add reason is cut off or sticks out of the box');
     }
   }
   const sum = root.querySelector('.tb-sum');
-  if (!root.querySelector('.tb-adderr') && (!sum || !/\d+ shown, /.test(sum.textContent))) fails.push('tasks: the summary line is missing');
+  if (!sum || !/\d+ shown, /.test(sum.textContent)) fails.push('tasks: the summary line is missing');
   return fails;
 }
 
@@ -634,39 +590,30 @@ export default {
       variant('All, every mark', '', { click: ALL }),
       variant('All, the every-mark row open', '', { click: ALL + ' >> .tb-row[data-task=bx2] .tb-main' }),
       variant('All, the long every-mark row open', '', { click: ALL + ' >> .tb-row[data-task=bx1] .tb-main' }),
-      variant('All, after plus N more', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-more-row >> .tb-lane[data-lane=q4] .tb-more-row' }),
-      variant('All, after plus N more twice, lane overflows', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-more-row >> .tb-lane[data-lane=q3] .tb-more-row' }),
       variant('All, one huge row in a short lane', 'board=tall', { click: ALL }),
-      variant('All, huge row, after plus N more', 'board=tall', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-more-row' }),
-      variant('All, huge row, after plus N more twice', 'board=tall', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-more-row >> .tb-lane[data-lane=q3] .tb-more-row' }),
       variant('All, huge row open', 'board=tall', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(1) .tb-main' }),
       variant('All, a row open below the huge row', 'board=tall', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
       variant('All, the 60 character list name row open', '', { click: ALL + ' >> .tb-row[data-task=b13] .tb-main' }),
       variant('All, a row open', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
-      variant('All, long titles, Now three four-line, after plus N more in the first lane', 'board=long&now=3&nowlen=four', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-more-row' }),
-      variant('Add bar open', '', { click: ADD }),
-      variant('Add bar open, All', '', { click: ALL + ' >> ' + ADD }),
-      variant('Add bar open, a long typed title', '', { click: ADD + ' >> type:.tb-addtext=' + LONG_TEXT }),
-      variant('Add bar open, a long typed title, Now three', 'now=3', { click: ADD + ' >> type:.tb-addtext=' + LONG_TEXT }),
-      variant('Add bar open, a failed add shows its reason', 'addfail=1', { click: ADD + ' >> type:.tb-addtext=' + LONG_TEXT + ' >> .tb-addgo' }),
-      variant('Add bar open, a timed out add shows its two line reason', 'addfail=2', { click: ADD + ' >> type:.tb-addtext=' + LONG_TEXT + ' >> .tb-addgo' }),
-      variant('Add bar open, an empty add shows its reason', '', { click: ADD + ' >> .tb-addgo' }),
-      variant('Now empty', 'now=0'),
-      variant('Now one', 'now=1'),
-      variant('Now three long titles', 'now=3'),
-      variant('Now three long titles, All', 'now=3', { click: ALL }),
-      variant('Now empty, a row open', 'now=0', { click: Q2_FIRST }),
-      variant('Now one, a row open', 'now=1', { click: Q2_FIRST }),
-      variant('Now full, an open row', 'now=3', { click: Q2_FIRST }),
-      variant('Now three four-line titles', 'now=3&nowlen=four'),
-      variant('Now one huge title, taller than the lane', 'now=3&nowlen=huge'),
-      variant('Now full, a Now task open', 'now=3', { click: '.tb-row[data-task=nw1] .tb-main' }),
+      variant('Today, Due today scrolled', '', { click: 'scroll:.tp-due .tasks-list=30' }),
+      variant('Today, the short calendar up', '', { click: 'rest:.t-day >> settle:.main' }),
+      variant('All, the short calendar up', 'board=many', { click: ALL + ' >> rest:.t-day >> settle:.main' }),
+      variant('All, a lane overflows, scrolled part way', 'board=many', { click: ALL + ' >> scroll:.tb-lane[data-lane=q3] .tb-list=200' }),
+      variant('All, a lane overflows, scrolled to its end', 'board=many', { click: ALL + ' >> scroll:.tb-lane[data-lane=q3] .tb-list=99999' }),
+      variant('All, long titles, one row open', 'board=long', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(1) .tb-main' }),
+      variant('Add box, a long typed title', '', { click: TYPE(LONG_TEXT) }),
+      variant('Add box, All', '', { click: ALL }),
+      variant('Add box, a failed add shows its reason', 'addfail=1', { click: TYPE(LONG_TEXT) + ' >> .tb-addgo' }),
+      variant('Add box, a timed out add shows its two line reason', 'addfail=2', { click: TYPE(LONG_TEXT) + ' >> .tb-addgo' }),
+      variant('Add box, an empty add shows its reason', '', { click: '.tb-addgo' }),
+      variant('Estimate, the 60 character list name row, a failed change opens whole', 'estfail=1', { click: ALL + ' >> .tb-row[data-task=b13] .tb-main >> ' + EST + ' >> ' + EPICK('45') }),
+      variant('Due, the 60 character list name row, a failed change opens whole', 'duefail=1', { click: ALL + ' >> .tb-row[data-task=b13] .tb-main >> ' + DUE + ' >> ' + DPICK('tomorrow') }),
       variant('Move menu open, a row in Urgent + Important', '', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + MOVE }),
       variant('Move menu open, a row in Urgent', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE }),
       variant('Move menu open, a row in Important', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=b10] .tb-main >> ' + MOVE }),
       variant('Move menu open, a row in Neither (the rightmost lane)', '', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + MOVE }),
       variant('Move menu open, an unrated row', '', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b26] .tb-main >> ' + MOVE }),
-      variant('Move menu open, a row low in a full lane, Now three', 'now=3&board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + MOVE }),
+      variant('Move menu open, a row low in a full lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + MOVE }),
       variant('Move, a row mid-move', 'movefail=wait', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
       variant('Move, a row mid-move into the rightmost lane', 'movefail=wait', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + MOVE + ' >> ' + PICK('q4') }),
       variant('Move, a failed move', 'movefail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + MOVE + ' >> ' + PICK('q3') }),
@@ -679,11 +626,11 @@ export default {
       variant('Due menu open, a row in Urgent', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + DUE }),
       variant('Due menu open, a row in Important', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=b10] .tb-main >> ' + DUE }),
       variant('Due menu open, a row in Neither (the rightmost lane)', '', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + DUE }),
-      variant('Due menu open, a row low in a full lane, Now three', 'now=3&board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + DUE }),
+      variant('Due menu open, a row low in a full lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + DUE }),
       variant('Due date grid open, a row in Urgent + Important', '', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + DUE + ' >> ' + DPICK('pick') }),
       variant('Due date grid open, a row in Important', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=b10] .tb-main >> ' + DUE + ' >> ' + DPICK('pick') }),
       variant('Due date grid open, a row in Neither (the rightmost lane)', '', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + DUE + ' >> ' + DPICK('pick') }),
-      variant('Due date grid open, a row low in a full lane, Now three', 'now=3&board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + DUE + ' >> ' + DPICK('pick') }),
+      variant('Due date grid open, a row low in a full lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + DUE + ' >> ' + DPICK('pick') }),
       variant('Due, a row mid-write', 'duefail=wait', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + DUE + ' >> ' + DPICK('tomorrow') }),
       variant('Due, a failed change', 'duefail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + DUE + ' >> ' + DPICK('tomorrow') }),
       variant('Due, a timed out change in the rightmost lane', 'duefail=2', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + DUE + ' >> ' + DPICK('tomorrow') }),
@@ -695,7 +642,7 @@ export default {
       variant('Estimate menu open, a row in Urgent', '', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + EST }),
       variant('Estimate menu open, a row in Important', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=b10] .tb-main >> ' + EST }),
       variant('Estimate menu open, a row in Neither (the rightmost lane)', '', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + EST }),
-      variant('Estimate menu open, a row low in a full lane, Now three', 'now=3&board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + EST }),
+      variant('Estimate menu open, a row low in a full lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main >> ' + EST }),
       variant('Estimate menu open, the last row of a full lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:last-child .tb-main >> ' + EST }),
       variant('Estimate, a row mid-write', 'estfail=wait', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + EST + ' >> ' + EPICK('45') }),
       variant('Estimate, a failed change', 'estfail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + EST + ' >> ' + EPICK('45') }),
@@ -715,6 +662,131 @@ export default {
       },
     },
     breaks: {
+      'tasktab-fade-missing': {
+        css: '.tb-list { -webkit-mask-image: none !important; mask-image: none !important; }',
+        expect: /^ *FAIL tasks: lane .* has more rows below and no fade at its foot/m,
+        appliesTo: (v) => v.name === 'Tasks, All, a lane overflows, scrolled part way',
+      },
+      'tasktab-fade-always': {
+        css: '.tb-list { -webkit-mask-image: linear-gradient(#000 80%, transparent) !important; mask-image: linear-gradient(#000 80%, transparent) !important; }',
+        expect: /^ *FAIL tasks: lane .* fades at its foot with nothing more below/m,
+        appliesTo: (v) => v.name === 'Tasks, All, a lane overflows, scrolled to its end',
+      },
+      'tasktab-own-scrollbar': {
+        css: '.tb-list { scrollbar-width: thin !important; }',
+        expect: /^ *FAIL tasks: lane .* sets its own scrollbar width/m,
+        appliesTo: (v) => v.name === 'Tasks, All, a lane overflows',
+      },
+      'tasktab-lane-wont-scroll': {
+        css: '.tb-list { overflow-y: hidden !important; }',
+        expect: /^ *FAIL tasks: lane .* does not scroll/m,
+        appliesTo: (v) => v.name === 'Tasks, All, a lane overflows',
+      },
+      'tasktab-title-third-line': {
+        css: '.tb-title.clamp { max-height: none !important; }',
+        expect: /^ *FAIL tasks: the row title .* runs to a third line/m,
+        appliesTo: (v) => v.name === 'Tasks, All, long titles',
+      },
+      'tasktab-title-no-fade': {
+        css: '.tb-title.clamp.clip { -webkit-mask-image: none !important; mask-image: none !important; }',
+        expect: /^ *FAIL tasks: the row title .* is cut at line two with no fade/m,
+        appliesTo: (v) => v.name === 'Tasks, All, long titles',
+      },
+      'tasktab-title-fades-when-it-fits': {
+        css: '.tb-title { -webkit-mask-image: linear-gradient(to right, #000 80%, transparent) !important; mask-image: linear-gradient(to right, #000 80%, transparent) !important; }',
+        expect: /^ *FAIL tasks: the row title .* fits two lines but fades/m,
+        appliesTo: (v) => v.name === 'Tasks, All, typical',
+      },
+      'tasktab-open-title-clamped': {
+        css: '.tb-title { max-height: 26px !important; overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: the open row title .* is not whole/m,
+        appliesTo: (v) => v.name === 'Tasks, All, the long every-mark row open',
+      },
+      'tasktab-col-order': {
+        css: '.tasks-place > .wing > .tp-due { order: 5 !important; }',
+        expect: /^ *FAIL tasks: the left column part .* overlaps the one above/m,
+        appliesTo: (v) => v.name === 'Tasks, All, typical',
+      },
+      'tasktab-col-wide': {
+        css: '.tasks-place.zones { grid-template-columns: 470px minmax(0, 1fr) !important; }',
+        expect: /^ *FAIL tasks: the left column is .* px wide, expected 382/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-col-overflows': {
+        css: '.tp-due { flex: none !important; min-height: 420px !important; }',
+        expect: /^ *FAIL tasks: the left column part .* sticks out/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-col-small-text': {
+        css: '.tb-addchip { font-size: 12px !important; }',
+        expect: /^ *FAIL tasks: .* left column texts under 16 px/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-col-due-rows-overlap': {
+        css: '.tasks.two-line .tk3.tl { flex: 1 1 0 !important; height: 30px !important; min-height: 0 !important; }',
+        expect: /^ *FAIL tasks: (Due today rows overlap each other|a Due today row is squeezed under its own content)/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-col-due-pill-cut': {
+        css: '.tp-due .tk3.tl .chip-col { margin-right: -40px !important; }',
+        expect: /^ *FAIL tasks: a Due today pill .* is cut by the card or the scroll bar/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, Due today scrolled',
+      },
+      'tasktab-col-due-head-fade': {
+        css: '.tp-due .tasks-list.scrolled { mask-image: none !important; -webkit-mask-image: none !important; }',
+        expect: /^ *FAIL tasks: no fade at the head of the Due today list/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, Due today scrolled',
+      },
+      'tasktab-col-due-dots': {
+        css: '.tasks.two-line .tk3.tl .n { text-overflow: ellipsis !important; }',
+        expect: /^ *FAIL tasks: a Due today title takes an ellipsis/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-add-small-field': {
+        css: '.tb-addtext { font-size: 13px !important; }',
+        expect: /^ *FAIL tasks: the add field text is under 16 px/m,
+        appliesTo: (v) => v.name === 'Tasks, Add box, a long typed title',
+      },
+      'tasktab-add-overflow': {
+        css: '.tb-addrow { gap: 200px !important; } .tb-addrow > * { flex: none !important; }',
+        expect: /^ *FAIL tasks: (an add box control sits outside the box|two add box controls overlap)/m,
+        appliesTo: (v) => v.name === 'Tasks, Add box, All',
+      },
+      'tasktab-add-box-tall': {
+        css: '.tb-addbar { gap: 60px !important; }',
+        expect: /^ *FAIL tasks: the add box is .* px tall/m,
+        appliesTo: (v) => v.name === 'Tasks, Add box, a long typed title',
+      },
+      'tasktab-add-chip-wraps': {
+        css: '.tb-addchip { white-space: normal !important; width: 40px !important; flex: none !important; }',
+        expect: /^ *FAIL tasks: the label ".*" wraps or is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Add box, All',
+      },
+      'tasktab-add-reason-cut': {
+        css: '.tb-adderr { max-width: 60px !important; max-height: 20px !important; overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: the add reason is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Add box, a failed add shows its reason',
+      },
+      'tasktab-sliver-up-at-rest': {
+        css: '.t-day .u-work.slide { transform: none !important; visibility: visible !important; opacity: 1 !important; }',
+        expect: /^ *FAIL tasks: the short calendar is on screen at rest/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-sliver-covers-lane': {
+        css: '.t-day .u-work.slide[data-shown] { height: 420px !important; }',
+        expect: /^ *FAIL tasks: the short calendar (covers lane|is .* px tall)/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, the short calendar up',
+      },
+      'tasktab-sliver-wont-slide': {
+        css: '.t-day .u-work.slide[data-shown] { visibility: hidden !important; opacity: 0 !important; }',
+        expect: /^ *FAIL tasks: the short calendar is up but not visible/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, the short calendar up',
+      },
+      'tasktab-open-whole-after-error': {
+        css: '.tb-lane[data-lane="q3"] .tb-list { max-height: 180px !important; }',
+        expect: /^ *FAIL tasks: after a failed (estimate|due) change the open row is cut by the lane window/m,
+        appliesTo: (v) => /the 60 character list name row, a failed change opens whole/.test(v.name),
+      },
       'tasktab-open-row-cut': {
         css: '.tb-lane[data-lane="q2"] .tb-list { max-height: 200px !important; }',
         expect: /^ *FAIL tasks: after a failed due change the open row is cut by the lane window/m,
@@ -733,32 +805,7 @@ export default {
       'tasktab-title-squeezed': {
         css: '.tb-title { flex: 0 1 30% !important; min-width: 0 !important; } .tb-main { flex-wrap: nowrap !important; }',
         expect: /^ *FAIL tasks: a row title column is .* \(under 55%\)/m,
-        appliesTo: (v) => v.name === 'Tasks, All, long titles, Now three four-line, after plus N more in the first lane',
-      },
-      'tasktab-add-small-field': {
-        css: '.tb-addtext { font-size: 13px !important; }',
-        expect: /^ *FAIL tasks: the add field text is under 16 px/m,
-        appliesTo: (v) => v.name === 'Tasks, Add bar open, a long typed title',
-      },
-      'tasktab-add-overflow': {
-        css: '.tb-addgroup { gap: 90px !important; }',
-        expect: /^ *FAIL tasks: (a control of the add row sits outside the board|an add bar control runs past the bar|a control of the add row overlaps)/m,
-        appliesTo: (v) => v.name === 'Tasks, Add bar open, All',
-      },
-      'tasktab-add-chip-wraps': {
-        css: '.tb-addchip { white-space: normal !important; width: 54px !important; }',
-        expect: /^ *FAIL tasks: the label ".*" wraps or is cut off/m,
-        appliesTo: (v) => v.name === 'Tasks, Add bar open',
-      },
-      'tasktab-add-row-grows': {
-        css: '.tb-addbar { flex-wrap: wrap !important; height: auto !important; } .tb-addtext { flex: 1 1 100% !important; }',
-        expect: /^ *FAIL tasks: the add row grew to .* px, expected 44/m,
-        appliesTo: (v) => v.name === 'Tasks, Add bar open, a long typed title',
-      },
-      'tasktab-add-reason-cut': {
-        css: '.tb-adderr { max-width: 60px !important; max-height: 20px !important; overflow: hidden !important; }',
-        expect: /^ *FAIL tasks: the add reason is cut off/m,
-        appliesTo: (v) => v.name === 'Tasks, Add bar open, a failed add shows its reason',
+        appliesTo: (v) => v.name === 'Tasks, All, long titles',
       },
       'tasktab-gutter': {
         css: '.tb-lanes { gap: 40px !important; }',
@@ -795,25 +842,10 @@ export default {
         expect: /^ *FAIL tasks: a closed row is .* px tall, expected at least 40/m,
         appliesTo: (v) => v.name === 'Tasks, All, typical',
       },
-      'tasktab-title-fade': {
-        css: '.tb-title { -webkit-mask-image: linear-gradient(to right, #000 80%, transparent) !important; mask-image: linear-gradient(to right, #000 80%, transparent) !important; }',
-        expect: /^ *FAIL tasks: the row title .* fades at its edge/m,
-        appliesTo: (v) => v.name === 'Tasks, All, long titles',
-      },
-      'tasktab-title-clipped': {
-        css: '.tb-title { max-height: 26px !important; overflow: hidden !important; }',
-        expect: /^ *FAIL tasks: the row title .* is cut off/m,
-        appliesTo: (v) => v.name === 'Tasks, All, long titles',
-      },
       'tasktab-title-sizes': {
         css: '.tb-row:nth-child(odd) .tb-title { font-size: 22px !important; }',
         expect: /^ *FAIL tasks: closed-row titles use \d+ sizes/m,
         appliesTo: (v) => v.name === 'Tasks, All, typical',
-      },
-      'tasktab-no-more-row': {
-        css: '.tb-more-row { display: none !important; }',
-        expect: /^ *FAIL tasks: lane .* no "plus N more" row/m,
-        appliesTo: (v) => v.name === 'Tasks, All, a lane overflows',
       },
       'tasktab-marks-over-title': {
         css: '.tb-main { position: relative; } .tb-marks { position: absolute !important; left: 60px !important; top: 6px !important; }',
@@ -835,21 +867,6 @@ export default {
         expect: /^ *FAIL tasks: the open row detail is missing/m,
         appliesTo: (v) => v.name === 'Tasks, All, the every-mark row open',
       },
-      'tasktab-half-row': {
-        css: '.tb-list { height: auto !important; flex: 1 !important; max-height: 390px !important; }',
-        expect: /^ *FAIL tasks: a row in lane .* is cut by the lane edge/m,
-        appliesTo: (v) => v.name === 'Tasks, All, typical',
-      },
-      'tasktab-tall-row-clipped': {
-        css: '.tb-list { overflow: hidden !important; }',
-        expect: /^ *FAIL tasks: a row in lane .* is cut by the lane edge/m,
-        appliesTo: (v) => v.name === 'Tasks, All, one huge row in a short lane',
-      },
-      'tasktab-more-stalls': {
-        css: '.tb-list { overflow: visible !important; }',
-        expect: /^ *FAIL tasks: "plus N more" did not move the lane past its tall row/m,
-        appliesTo: (v) => v.name === 'Tasks, All, huge row, after plus N more',
-      },
       'tasktab-listname-nowrap': {
         css: '.tb-listname { white-space: nowrap !important; overflow-wrap: normal !important; }',
         expect: /^ *FAIL tasks: the open row list name .* sticks out of its row/m,
@@ -860,70 +877,10 @@ export default {
         expect: /^ *FAIL tasks: the open row has no "Open in AE Tasks"/m,
         appliesTo: (v) => v.name === 'Tasks, All, a row open',
       },
-      'tasktab-now-clipped': {
-        css: '.tb-slot-text { max-height: 26px !important; overflow: hidden !important; }',
-        expect: /^ *FAIL tasks: the Now slot title .* is cut off/m,
-        appliesTo: (v) => v.name === 'Tasks, Now three long titles',
-      },
-      'tasktab-now-fourth': {
-        css: '.tb-slots::after { content: "4"; display: block; flex: none; height: 40px; }',
-        expect: /^ *FAIL tasks: a fourth slot sits in the Now lane/m,
-        appliesTo: (v) => v.name === 'Tasks, Now three long titles',
-      },
-      'tasktab-now-ellipsis': {
-        css: '.tb-slot-text { text-overflow: ellipsis !important; }',
-        expect: /^ *FAIL tasks: a Now slot title takes an ellipsis/m,
-        appliesTo: (v) => v.name === 'Tasks, Now three long titles',
-      },
-      'tasktab-now-small': {
-        css: '.tb-slot-text { font-size: 13px !important; }',
-        expect: /^ *FAIL tasks: .* Now texts under 16 px/m,
-        appliesTo: (v) => v.name === 'Tasks, Now one',
-      },
-      'tasktab-now-overrun': {
-        css: '.tb-now { min-height: 1000px !important; }',
-        expect: /^ *FAIL tasks: the Now lane (sticks out|runs over)/m,
-        appliesTo: (v) => v.name === 'Tasks, Now empty',
-      },
-      'tasktab-now-half-slot': {
-        css: '.tb-slots { height: 300px !important; flex: none !important; }',
-        expect: /^ *FAIL tasks: Now slot .* is half in view/m,
-        appliesTo: (v) => v.name === 'Tasks, Now three four-line titles',
-      },
-      'tasktab-now-no-more': {
-        css: '.tb-slots-more { display: none !important; }',
-        expect: /^ *FAIL tasks: .* Now slot\(s\) are out of view and there is no "plus N more" control/m,
-        appliesTo: (v) => v.name === 'Tasks, Now three four-line titles',
-      },
-      'tasktab-now-full-faded': {
-        css: ".tb-now-btn[aria-disabled='true'] { opacity: 0.5 !important; }",
-        expect: /^ *FAIL tasks: the full Now button is faded/m,
-        appliesTo: (v) => v.name === 'Tasks, Now full, an open row',
-      },
-      'tasktab-now-full-grows': {
-        css: '.tb-acts > * { flex: 1 1 100% !important; }',
-        expect: /^ *FAIL tasks: the open row grows when Now is full/m,
-        appliesTo: (v) => v.name === 'Tasks, Now full, an open row',
-      },
-      'tasktab-now-no-chip': {
-        css: '.tb-nowchip { display: none !important; }',
-        expect: /^ *FAIL tasks: the lane row of a task in Now has no Now chip/m,
-        appliesTo: (v) => v.name === 'Tasks, Now three long titles',
-      },
-      'tasktab-now-full-silent': {
-        css: '.tb-now-btn { display: none !important; } .tb-now-why { display: none !important; }',
-        expect: /^ *FAIL tasks: (the open row has no Now button|the Now button is 0 px tall|the full Now button gives no reason)/m,
-        appliesTo: (v) => v.name === 'Tasks, Now full, an open row',
-      },
       'tasktab-menu-off-screen': {
         css: '.tb-menu { left: 2400px !important; width: 300px !important; }',
         expect: /^ *FAIL tasks: the Move menu leaves the screen/m,
         appliesTo: (v) => v.name === 'Tasks, Move menu open, a row in Neither (the rightmost lane)',
-      },
-      'tasktab-menu-over-timeline': {
-        css: '.tb-menu { top: 560px !important; height: 100px !important; }',
-        expect: /^ *FAIL tasks: the Move menu (covers the timeline|leaves the screen)/m,
-        appliesTo: (v) => v.name === 'Tasks, Move menu open, a row in Urgent',
       },
       'tasktab-menu-small': {
         css: '.tb-mi { font-size: 12px !important; height: 30px !important; }',
@@ -936,7 +893,7 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Move menu open, a row in Urgent + Important',
       },
       'tasktab-moved-row-off-view': {
-        css: '.tb-lane[data-lane=q4] .tb-list { height: 100px !important; }',
+        css: '.tb-lane[data-lane=q4] .tb-list { max-height: 100px !important; }',
         expect: /^ *FAIL tasks: the moved open row is not whole in its lane/m,
         appliesTo: (v) => v.name === 'Tasks, Move, the first Urgent + Important row into a full Neither lane',
       },
@@ -949,11 +906,6 @@ export default {
         css: '.tb-due-menu { left: -400px !important; }',
         expect: /^ *FAIL tasks: the Due menu leaves the screen/m,
         appliesTo: (v) => v.name === 'Tasks, Due menu open, a row in Neither (the rightmost lane)',
-      },
-      'tasktab-due-menu-over-timeline': {
-        css: '.tb-due-menu { top: 650px !important; }',
-        expect: /^ *FAIL tasks: the Due menu (covers the timeline|leaves the screen)/m,
-        appliesTo: (v) => v.name === 'Tasks, Due menu open, a row in Urgent',
       },
       'tasktab-due-grid-small-days': {
         css: '.tb-cal-day { font-size: 12px !important; }',
@@ -989,11 +941,6 @@ export default {
         css: '.tb-moveerr { max-width: 60px !important; max-height: 16px !important; overflow: hidden !important; }',
         expect: /^ *FAIL tasks: the failed move reason is cut off/m,
         appliesTo: (v) => v.name === 'Tasks, Move, a failed move',
-      },
-      'tasktab-now-covers-date': {
-        css: '.tb-now { margin-top: -90px !important; }',
-        expect: /^ *FAIL tasks: the Now lane starts at y .*over the date line/m,
-        appliesTo: (v) => v.name === 'Tasks, Now one',
       },
     },
   },

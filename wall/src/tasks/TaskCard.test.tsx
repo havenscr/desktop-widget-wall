@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useCallback } from 'react';
 import { TICK_UNDO_MS } from './pendingTick';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
@@ -6,6 +7,27 @@ import { useFocusStore } from '../focus/store';
 import { HoverTipLayer, resetTip } from '../ui/HoverTip';
 import { resetShowLaterOverride } from './showLater';
 import { TaskCard } from './TaskCard';
+
+// Counts how often the lane's list edge is handed a new element (a changing ref callback hands it null, then the element, each render).
+const edgeRefCalls = vi.hoisted(() => ({ n: 0 }));
+vi.mock('../ui/useListEdge', async () => {
+  const real = await vi.importActual<typeof import('../ui/useListEdge')>('../ui/useListEdge');
+  return {
+    ...real,
+    useListEdge: (deps: readonly unknown[]) => {
+      const edge = real.useListEdge(deps);
+      const set = edge.ref;
+      const ref = useCallback(
+        (el: HTMLElement | null) => {
+          edgeRefCalls.n += 1;
+          set(el);
+        },
+        [set],
+      );
+      return { ...edge, ref };
+    },
+  };
+});
 import { REFRESH_MS, type TaskItem } from './model';
 
 const flush = async (ms = 0) => {
@@ -893,4 +915,39 @@ it('the heading is a list button only when lists are given, and picking calls ba
   expect(picked).toEqual(['B']);
   r.rerender(<TaskCard query={{ list: 'A' }} title="A" />);
   expect(screen.queryByRole('button', { name: 'List: A' })).toBeNull();
+});
+
+it('twoLine: a title that runs past two lines fades (a class, never dots); Work keeps its one line with dots', async () => {
+  setList(() => [task('t1', 'A title long enough to run past two lines in a narrow column')]);
+  const spies = [vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(80), vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(44)];
+  try {
+    const { unmount } = render(<TaskCard twoLine />);
+    await flush();
+    expect(document.querySelector('section.tasks.two-line')).not.toBeNull();
+    expect(document.querySelector('.tk3.tl .n.clip')).not.toBeNull();
+    unmount();
+    render(<TaskCard />);
+    await flush();
+    expect(document.querySelector('.two-line, .tk3.tl, .n.clip')).toBeNull();
+  } finally {
+    spies.forEach((s) => s.mockRestore());
+  }
+  // A title that fits is not faded.
+  document.body.innerHTML = '';
+  render(<TaskCard twoLine />);
+  await flush();
+  expect(document.querySelector('.n.clip')).toBeNull();
+});
+
+it('twoLine: the lane list keeps one ref callback, so its edge is not reset on every render', async () => {
+  setList(() => [task('t1', 'One'), task('t2', 'Two')]);
+  edgeRefCalls.n = 0;
+  const { rerender } = render(<TaskCard twoLine />);
+  await flush();
+  rerender(<TaskCard twoLine />);
+  await flush();
+  rerender(<TaskCard twoLine />);
+  await flush();
+  // Mounting hands the element over once; later renders never do.
+  expect(edgeRefCalls.n).toBe(1);
 });

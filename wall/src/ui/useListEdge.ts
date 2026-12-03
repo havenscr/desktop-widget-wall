@@ -9,16 +9,18 @@ export function edgeOf(el: HTMLElement): { over: boolean; end: boolean } {
 /**
  * Drives the `.sb-fade-bottom` mask (ui/scrollbar.css) for a scrolling list: `over` while the list overflows, `end` once it
  * is scrolled to its foot. It re-reads on scroll, whenever `deps` change and whenever the list is resized, so a resize that
- * makes every row fit drops the fade and one that overflows brings it back. Spread `attach` on the list as `ref` and
+ * makes every row fit drops the fade and one that overflows brings it back. A list that also takes `sb-fade-top` fades along its head while `scrolled`. Spread `attach` on the list as `ref` and
  * `onScroll`; `className` is the class string to add.
  */
 export function useListEdge(deps: readonly unknown[]) {
   const [el, setEl] = useState<HTMLElement | null>(null);
-  const [state, setState] = useState({ over: false, end: false });
+  const [state, setState] = useState({ over: false, end: false, top: false });
   const check = useCallback(() => {
     if (!el) return;
-    const next = edgeOf(el);
-    setState((s) => (s.over === next.over && s.end === next.end ? s : next));
+    // The scroll bar's real width (0 where bars are overlays), so the mask keeps only that much solid at the right.
+    el.style.setProperty('--sb-bar', `${Math.max(0, el.offsetWidth - el.clientWidth)}px`);
+    const next = { ...edgeOf(el), top: el.scrollTop > 4 };
+    setState((s) => (s.over === next.over && s.end === next.end && s.top === next.top ? s : next));
   }, [el]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(check, [check, ...deps]);
@@ -31,6 +33,6 @@ export function useListEdge(deps: readonly unknown[]) {
   return {
     ref: setEl,
     onScroll: check,
-    className: `sb-fade-bottom${state.over ? ' over' : ''}${state.end ? ' end' : ''}`,
+    className: `sb-fade-bottom${state.over ? ' over' : ''}${state.end ? ' end' : ''}${state.top ? ' scrolled' : ''}`,
   };
 }

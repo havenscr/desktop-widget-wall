@@ -2,7 +2,7 @@ import { IconCalendar, IconChevronLeft, IconChevronRight, IconX } from '@tabler/
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { dayKey, dayWords, dueRange, type DueChoice } from './dueTask';
-import { MENU_W, placeMenu } from './MoveMenu';
+import { MENU_W, placeMenu, MENU_FLOOR } from './MoveMenu';
 
 /** The date grid's width, design pixels: seven 42 px days and the menu's padding. */
 export const GRID_W = 7 * 42 + 12;
@@ -73,7 +73,7 @@ export function DueMenu({
     const ox = s?.left ?? 0;
     const oy = s?.top ?? 0;
     const rib = document.querySelector('.rib');
-    const floorPx = Math.min(510, rib ? (rib.getBoundingClientRect().top - oy) / scale - 8 : 510);
+    const floorPx = rib ? Math.min(510, (rib.getBoundingClientRect().top - oy) / scale - 8) : MENU_FLOOR;
     placed.current = { left: a.left, top: a.top };
     const height = el?.offsetHeight ?? 0;
     setAt(placeMenu({ left: (a.left - ox) / scale, top: (a.top - oy) / scale, bottom: (a.bottom - oy) / scale }, height, floorPx, width));

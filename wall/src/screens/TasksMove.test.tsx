@@ -56,12 +56,12 @@ afterEach(() => {
   mocks.clear();
 });
 
-it('Move sits beside Open in AE Tasks and Now, and opens a menu of four radio items with the current lane checked', async () => {
+it('Move sits beside Open in AE Tasks, and opens a menu of four radio items with the current lane checked', async () => {
   render(<TasksPlace />);
   await flush();
   await openRow('Alpha task');
   const acts = document.querySelector('.tb-acts') as HTMLElement;
-  expect(within(acts).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Open in AE Tasks', 'Move', 'Now', 'Due']);
+  expect(within(acts).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Open in AE Tasks', 'Move', 'Due']);
   expect(moveBtn().getAttribute('aria-expanded')).toBe('false');
   await openMenu();
   expect(screen.getByRole('menu')).toBeTruthy();
@@ -211,20 +211,6 @@ it('a move that times out rolls the row back with the reason; if the write had l
   await flush(2 * 60_000);
   expect(rowIn('q1', 'a')).toBeNull();
   expect(within(rowIn('q2', 'a')!).queryByRole('alert')).toBeNull();
-});
-
-it('one partial read that misses a Now pick, then a move of another task, does not drop the pick', async () => {
-  localStorage.setItem('wall2.tasks.now', JSON.stringify(['gone']));
-  moveImpl = () => new Promise<void>(() => {});
-  render(<TasksPlace />);
-  await flush();
-  expect(JSON.parse(localStorage.getItem('wall2.tasks.now') ?? '[]')).toEqual(['gone']);
-  await openRow('Alpha task');
-  await openMenu();
-  await pick('Urgent');
-  await flush();
-  // The optimistic move changed the list, but no second read landed, so no second miss counts.
-  expect(JSON.parse(localStorage.getItem('wall2.tasks.now') ?? '[]')).toEqual(['gone']);
 });
 
 it('after a pick by keyboard, focus is on Move even when the row stays mounted (an unrated task moved to Neither)', async () => {

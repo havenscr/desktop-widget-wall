@@ -964,6 +964,11 @@ try {
       const at = click.indexOf('='); const el = document.querySelector(click.slice(5, at));
       if (el) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, click.slice(at + 1)); el.dispatchEvent(new Event('input', { bubbles: true })); }
     }
+    else if (click.startsWith('scroll:')) {
+      // scroll:<selector>=<px> scrolls a list to that offset (clamped by the browser), the way the wheel does.
+      const at = click.lastIndexOf('='); const el = document.querySelector(click.slice(7, at));
+      if (el) { el.scrollTop = Number(click.slice(at + 1)); el.dispatchEvent(new Event('scroll', { bubbles: false })); }
+    }
     else if (click.startsWith('key:')) {
       // key:<selector>=<Key> presses a key on an element (keydown, the way a field hears Enter).
       const at = click.indexOf('='); const el = document.querySelector(click.slice(4, at));

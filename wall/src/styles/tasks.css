@@ -1,14 +1,78 @@
 /* Tasks place (screens/TasksPlace.tsx, tasks/board/): four quadrant lanes on the Work zones. The left wing
    keeps the clock and the day line; the board takes the two columns beside it (1916 px, the top band's
    490 px tall). Text is 16 px or more, 16 px between lanes, sibling lanes the same height. */
+.tasks-place.zones {
+  /* The left column is 382 px (it was 470) and the lanes take the 88 px: each lane gains 22. The 30 px gap stays. */
+  grid-template-columns: 382px minmax(0, 1fr);
+}
 .tasks-place > .wing {
   grid-column: 1;
-  /* The clock (116) and the day line end at 172 of the band; the Now slots take the rest of the wing. */
+  /* The clock (116) and the day line end at 172 of the band; the Due card, the Free bar and Create a Task take the rest of the column. */
   box-sizing: border-box;
   padding-top: 172px;
+  gap: 8px;
+}
+/* Due today: Work's own card (tasks/TaskCard.tsx, two-line titles) in a glass box like a lane. */
+.tp-due {
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 6px 2px 12px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
+}
+.tp-due .tasks {
+  flex: 1;
+  min-height: 0;
+}
+.tp-due .tasks-body {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tp-due .tasks-list {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  padding-right: 0;
+}
+.tp-free {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 14px;
+}
+.tp-free-txt {
+  font: 500 18px/1.2 var(--disp);
+  color: var(--dim);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tp-free-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.tp-free-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--mint);
+}
+.tp-free.over .tp-free-bar > i {
+  background: var(--amber);
 }
 .tb {
-  grid-column: 2 / 4;
+  grid-column: 2;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -150,18 +214,10 @@
   padding: 0;
   list-style: none;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scroll-snap-type: y proximity;
-}
-.tb-list > .tb-row {
-  scroll-snap-align: start;
-}
-.tb-list::-webkit-scrollbar {
-  width: 6px;
-}
-.tb-list::-webkit-scrollbar-thumb {
-  background: var(--faint);
-  border-radius: 3px;
+  /* The wall's one scrollbar (ui/scrollbar.css) and its foot fade (.sb-fade-bottom, driven by useListEdge). Its 20 px are always
+     reserved, 14 of them in the lane's own right padding, so the rows keep their width whether or not the lane scrolls. */
+  scrollbar-gutter: stable;
+  margin-right: -14px;
 }
 .tb-empty {
   margin: 0;
@@ -215,8 +271,7 @@
 .tb-check:focus-visible,
 .tb-main:focus-visible,
 .tb-open:focus-visible,
-.tb-chip:focus-visible,
-.tb-more-row:focus-visible {
+.tb-chip:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
   border-radius: 14px;
@@ -243,6 +298,22 @@
   font: 400 17px/26px var(--body);
   white-space: normal;
   overflow-wrap: break-word;
+}
+/* A closed row's title is two lines at most (the owner's one exception to the no-cut rule, for task titles only). One that runs
+   past line two fades out at the end of line two: a mask, never dots. Line one stays solid. */
+.tb-title.clamp {
+  max-height: 52px;
+  overflow: hidden;
+}
+.tb-title.clamp.clip {
+  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 96px), transparent);
+  mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 96px), transparent);
+  -webkit-mask-size: 100% 26px, 100% 26px;
+  mask-size: 100% 26px, 100% 26px;
+  -webkit-mask-position: 0 0, 0 26px;
+  mask-position: 0 0, 0 26px;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 .tb-due {
   flex: none;
@@ -318,15 +389,6 @@
   font: 600 16px/1 var(--disp);
   white-space: nowrap;
 }
-.tb-more-row {
-  flex: none;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  font: 600 18px/1 var(--disp);
-  color: var(--cyan);
-  white-space: nowrap;
-}
 .tb-words {
   position: absolute;
   width: 1px;
@@ -387,157 +449,6 @@
   flex: 1 1 150px;
 }
 
-/* The Now lane (tasks/board/NowSlots.tsx): three slots under the clock, in the left wing (vote 3C). */
-.tb-now {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.tb-now-hd {
-  flex: none;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 4px;
-  white-space: nowrap;
-}
-.tb-now-name {
-  margin: 0;
-  font: 600 18px/1.2 var(--disp);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--tx);
-}
-.tb-now-name:focus-visible {
-  outline: 3px solid var(--cyan);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-.tb-now-count {
-  font: 500 16px/1.2 var(--disp);
-  color: var(--dim);
-}
-.tb-slots-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.tb-slots {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  overflow-y: auto;
-  scrollbar-width: none;
-  scroll-snap-type: y proximity;
-}
-.tb-slots > .tb-slot {
-  scroll-snap-align: start;
-}
-.tb-slots-more {
-  margin-top: 6px;
-}
-.tb-slot {
-  flex: none;
-  box-sizing: border-box;
-  min-height: 48px;
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 0 4px 0 6px;
-  border-radius: 14px;
-  background: rgba(53, 230, 234, 0.08);
-  border: 1px solid rgba(53, 230, 234, 0.45);
-}
-.tb-slot.empty {
-  align-items: center;
-  gap: 10px;
-  padding-left: 14px;
-  background: none;
-  border-style: dashed;
-  border-color: rgba(255, 255, 255, 0.25);
-}
-.tb-slot-n {
-  flex: none;
-  box-sizing: border-box;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font: 600 17px/1 var(--disp);
-  color: var(--faint);
-  border: 1px solid var(--faint);
-}
-.tb-slot-free {
-  font: 400 17px/24px var(--body);
-  color: var(--faint);
-}
-.tb-slot-text {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 8px 0;
-  font: 400 17px/24px var(--body);
-  color: var(--tx);
-  overflow-wrap: break-word;
-}
-.tb-slot-text .tb-due,
-.tb-slot-text .tb-est {
-  margin-top: 0;
-  padding: 3px 8px;
-  vertical-align: 1px;
-}
-.tb-slot.done .tb-slot-title {
-  text-decoration: line-through;
-  color: var(--faint);
-}
-.tb-slot-out {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  color: var(--dim);
-  border-radius: 14px;
-}
-.tb-slot-out:hover {
-  color: var(--cyan);
-}
-.tb-slot .tick-wait {
-  min-height: 40px;
-}
-.tb-slot .tick-text {
-  font: 400 17px/24px var(--body);
-}
-.tb-slot-out:focus-visible {
-  outline: 3px solid var(--cyan);
-  outline-offset: -3px;
-}
-.tb-nowchip {
-  flex: none;
-  margin-top: 1px;
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 10px;
-  font: 600 16px/1 var(--disp);
-  color: var(--cyan);
-  background: rgba(53, 230, 234, 0.12);
-  border: 1px solid rgba(53, 230, 234, 0.5);
-  white-space: nowrap;
-}
 .tb-acts {
   display: flex;
   flex-wrap: wrap;
@@ -549,21 +460,26 @@
   cursor: default;
 }
 
-/* Quick add (tasks/board/AddBar.tsx): the bar stands in the control row where the view chips are. */
+/* Create a Task (tasks/board/AddBar.tsx): the always-open quick add at the foot of the left column, a text field over the four
+   lane chips and a row of due chips and Add. Chips are 16 px text on 36 px buttons so the box stays about 150 px tall. */
 .tb-addbar {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: none;
+  box-sizing: border-box;
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: rgba(10, 7, 28, 0.72);
 }
 .tb-addtext {
-  flex: 1 1 200px;
-  min-width: 160px;
   box-sizing: border-box;
-  height: 44px;
-  padding: 0 16px;
-  border-radius: 22px;
+  width: 100%;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 20px;
   border: 1px solid var(--cyan);
   background: rgba(255, 255, 255, 0.05);
   color: var(--tx);
@@ -578,9 +494,47 @@
   color: var(--faint);
 }
 .tb-addgroup {
-  flex: none;
   display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+.tb-addrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 6px;
+}
+.tb-addbar .tb-chip {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 16px;
+  font: 600 16px/1 var(--disp);
+}
+.tb-addlanes .tb-addchip {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 6px;
+}
+.tb-adddot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.tb-addchip[data-lane='q1'] .tb-adddot {
+  background: var(--mag);
+}
+.tb-addchip[data-lane='q2'] .tb-adddot {
+  background: var(--amber);
+}
+.tb-addchip[data-lane='q3'] .tb-adddot {
+  background: var(--cyan);
+}
+.tb-addchip[aria-pressed='true'] .tb-adddot {
+  background: #06041a;
 }
 .tb-addgo {
   flex: none;
@@ -591,20 +545,13 @@
 .tb-addchip:disabled {
   opacity: 0.7;
 }
-.tb-addx {
-  flex: none;
-}
 .tb-adderr {
   color: var(--amber);
+  font: 400 16px/1.25 var(--body);
   white-space: normal;
-  max-width: 300px;
-  text-align: right;
-  line-height: 1.15;
 }
 .tb-addchip:focus-visible,
-.tb-addgo:focus-visible,
-.tb-addx:focus-visible,
-.tb-add:focus-visible {
+.tb-addgo:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
@@ -671,11 +618,7 @@
   flex: 0 0 100%;
   height: 0;
 }
-.tb-acts .tb-now-btn {
-  margin-top: 8px;
-}
-
-/* Due (tasks/board/DueMenu.tsx): the Due button shares the second action line with Now; the menu and the date grid are the Move menu's popup. */
+/* Due (tasks/board/DueMenu.tsx): the Due button takes the second action line; the menu and the date grid are the Move menu's popup. */
 .tb-acts .tb-due-btn {
   margin-top: 8px;
 }
@@ -789,4 +732,139 @@
   color: var(--faint);
   opacity: 0.55;
   cursor: default;
+}
+
+/* Work's Due today card in the Tasks tab's column (TaskCard twoLine): a title is two lines at most and fades out at the end of
+   line two, never dots; the row grows to fit. */
+.tasks.two-line .tk3.tl {
+  flex: none;
+  height: auto;
+  min-height: 40px;
+}
+.tasks.two-line .tk3.tl .tk-main {
+  height: auto;
+  min-height: 40px;
+  padding: 3px 0;
+  font: 400 17px/22px var(--body);
+}
+.tasks.two-line .tk3.tl .n {
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+  max-height: 44px;
+}
+.tasks.two-line .tk3.tl .n.clip {
+  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 72px), transparent);
+  mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 72px), transparent);
+  -webkit-mask-size: 100% 22px, 100% 22px;
+  mask-size: 100% 22px, 100% 22px;
+  -webkit-mask-position: 0 0, 0 22px;
+  mask-position: 0 0, 0 22px;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* The Tasks tab's day line (tasks/TasksTimeline.tsx): Unwind's thin line at rest (unwind-work.css) and, with the pointer at the bottom
+   edge, the short calendar (the compact ribbon, 104 px) sliding up over the foot of the frame, below every lane. Both are one
+   Open Work button: a click goes to the Work tab. */
+.t-day {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 104px;
+  z-index: 3;
+  pointer-events: none;
+}
+.t-edge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 24px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.t-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  cursor: pointer;
+}
+.t-day .u-work.slide {
+  transform: translateY(100%);
+  transition:
+    transform 300ms ease,
+    opacity 300ms ease,
+    visibility 0s linear 300ms;
+}
+.t-day .u-work.slide[data-shown] {
+  transform: none;
+  transition:
+    transform 300ms ease,
+    opacity 200ms ease,
+    visibility 0s;
+}
+.t-day .u-work.slide[data-shown] .rib {
+  pointer-events: none;
+}
+.t-day .u-work.slide[data-shown] .t-cover {
+  pointer-events: auto;
+}
+.t-day .rib-line {
+  z-index: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-day .u-work.slide,
+  .t-day .u-work.slide[data-shown] {
+    transition: none;
+  }
+}
+
+/* The column is narrow: the card's heading takes two lines, "Due today" and the Later today switch on the first, the count line under them. */
+.tp-due .tasks.two-line .tasks-hd {
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 2px;
+  min-height: 0;
+  margin-bottom: 4px;
+}
+.tp-due .tasks.two-line .tasks-hd-r {
+  display: contents;
+}
+.tp-due .tasks.two-line .tasks-hd > .k {
+  order: 1;
+  font-size: 16px;
+}
+.tp-due .tasks.two-line .od-sw {
+  order: 2;
+  margin-left: auto;
+  font-size: 16px;
+}
+.tp-due .tasks.two-line .tasks-hd-r .xs {
+  order: 3;
+  flex: 0 0 100%;
+  font-size: 16px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+/* In the 382 px column the tick, the gaps and the time column take less, so the title keeps room. */
+.tasks.two-line .task-check {
+  width: 36px;
+}
+.tasks.two-line .tk3.tl,
+.tasks.two-line .tk3.tl .tk-main {
+  gap: 8px;
+}
+.tasks.two-line .tk3.tl .chip-col {
+  width: 66px;
+}
+.tasks.two-line .tk3.tl .est {
+  font-size: 16px;
+  padding: 6px 8px;
+}
+.tasks.two-line .tk3.tl .od-slot {
+  width: 18px;
+  height: auto;
 }

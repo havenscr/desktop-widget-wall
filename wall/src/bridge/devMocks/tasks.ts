@@ -2,7 +2,6 @@ import { knob, longOr } from './long';
 import { reviewNow } from '../../ui/reviewClock';
 import { mocks } from '../tauri';
 import { LATER_KEY } from '../../tasks/showLater';
-import { NOW_KEY } from '../../tasks/board/nowStore';
 import { dueFields } from '../../tasks/board/dueTask';
 
 type Est = '15' | '30' | '45' | '60plus' | null;
@@ -140,30 +139,6 @@ function boardTasks(): BoardTask[] {
     t('bx3', 'A task with no marks at all', 'q3', 2, null, [], 0),
   ];
   const mode = knob('board');
-  // `?now=0` to `?now=3` fills that many Now slots, with long titles (three lines in the wing) so the fit check can drive them.
-  const nowN = Number(knob('now'));
-  if (nowN >= 0 && nowN <= 3 && knob('now') !== null && knob('now') !== '') {
-    const nw = [
-      t('nw1', 'Prepare the quarterly numbers pack for the board and the lenders, with every schedule reconciled to the ledger', 'q1', -1, '60plus', ['finance'], 1),
-      t('nw2', 'Write up the workshop follow-up for every attendee and send it with the recording and the slides', 'q2', 0, '45', [], 0),
-      t('nw3', 'Review the dashboard draft with the client team and record every change they ask for before Friday', 'q3', 0, '30', ['work'], 0),
-    ];
-    // `?nowlen=four` makes each title four lines in the wing, `?nowlen=huge` makes the first one taller than the whole lane.
-    const len = knob('nowlen');
-    if (len === 'four') {
-      nw[0].title += ', then send the signed copy to the accountant';
-      nw[1].title += ' and file the notes in the shared folder';
-      nw[2].title += ', and book the follow-up call with them';
-    } else if (len === 'huge') {
-      nw[0].title = `Prepare the quarterly pack: ${Array.from({ length: 30 }, (_, i) => `step ${i + 1} of the long checklist`).join(', ')}`;
-    }
-    base.push(...nw);
-    try {
-      localStorage.setItem(NOW_KEY, JSON.stringify(nw.slice(0, nowN).map((x) => x.id)));
-    } catch {
-      /* storage can be blocked */
-    }
-  }
   if (mode === 'long') {
     return base.map((x, i) => (i % 2 === 0 ? { ...x, title: `${x.title}, then check it with everyone involved and write down what was decided in the shared notes` } : x));
   }

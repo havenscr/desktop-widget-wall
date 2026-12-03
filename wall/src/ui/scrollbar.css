@@ -61,12 +61,23 @@
 /* A fade along the foot of a list while more rows wait below. The hook (ui/useListEdge.ts) adds `over` while the list
    overflows and `end` once it is scrolled to its foot, so a list that fits, or sits at its end, is not masked. The second
    mask layer keeps the scrollbar's own 20 px solid, so only the rows fade and the bar never does. */
+.sb-fade-bottom.over {
+  --sb-b: 0px;
+  --sb-t: 0px;
+}
 .sb-fade-bottom.over:not(.end) {
-  --sb-fade: 64px;
-  -webkit-mask-image: linear-gradient(#000 calc(100% - var(--sb-fade)), transparent), linear-gradient(#000, #000);
-  mask-image: linear-gradient(#000 calc(100% - var(--sb-fade)), transparent), linear-gradient(#000, #000);
-  -webkit-mask-size: calc(100% - 20px) 100%, 20px 100%;
-  mask-size: calc(100% - 20px) 100%, 20px 100%;
+  --sb-b: var(--sb-fade, 64px);
+}
+/* Opt in with `sb-fade-top`: the same fade along the head once the list is scrolled down. */
+.sb-fade-bottom.sb-fade-top.over.scrolled {
+  --sb-t: var(--sb-fade, 64px);
+}
+.sb-fade-bottom.over:not(.end),
+.sb-fade-bottom.sb-fade-top.over.scrolled {
+  -webkit-mask-image: linear-gradient(transparent, #000 var(--sb-t), #000 calc(100% - var(--sb-b)), transparent), linear-gradient(#000, #000);
+  mask-image: linear-gradient(transparent, #000 var(--sb-t), #000 calc(100% - var(--sb-b)), transparent), linear-gradient(#000, #000);
+  -webkit-mask-size: calc(100% - var(--sb-bar, 20px)) 100%, var(--sb-bar, 20px) 100%;
+  mask-size: calc(100% - var(--sb-bar, 20px)) 100%, var(--sb-bar, 20px) 100%;
   -webkit-mask-position: 0 0, 100% 0;
   mask-position: 0 0, 100% 0;
   -webkit-mask-repeat: no-repeat;
