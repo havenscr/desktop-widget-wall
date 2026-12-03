@@ -854,6 +854,7 @@ const MERGE_REASONS: &[&str] = &[
     "closed",
     "github-refused",
     "not-admin",
+    "not-allowed",
     "busy",
     "too-many",
     "signed-out",
@@ -955,16 +956,37 @@ fn post_merge(base: &str, id: &str, pr: u64, head: &str, timeout: Duration) -> M
         .set("Content-Type", "application/json")
         .set("Accept", "application/json")
         .send_string(&body.to_string());
+    // Once the request is sent, anything but a plain contract answer may have merged: unknown.
+    // Only the contract's own error codes and a connection that never opened are failures.
     match sent {
-        Ok(resp) => match accept(resp).and_then(|r| read_capped_merge(r.into_reader())) {
-            Ok(bytes) => parse_merge_answer(&bytes),
-            Err(_) => outcome("failed", Some("bad-answer")),
-        },
-        Err(ureq::Error::Status(..)) => outcome("failed", Some("unreachable")),
+        Ok(resp) => {
+            let code = resp.status();
+            if !(200..300).contains(&code) {
+                return merge_status_outcome(code);
+            }
+            match read_capped_merge(resp.into_reader()) {
+                Ok(bytes) => parse_merge_answer(&bytes),
+                Err(_) => outcome("unknown", None),
+            }
+        }
+        Err(ureq::Error::Status(code, _)) => merge_status_outcome(code),
         Err(ureq::Error::Transport(t)) => match t.kind() {
             ureq::ErrorKind::ConnectionFailed | ureq::ErrorKind::Dns | ureq::ErrorKind::InvalidUrl | ureq::ErrorKind::UnknownScheme => outcome("failed", Some("unreachable")),
             _ => outcome("unknown", None),
         },
+    }
+}
+
+/// The statuses the helper's merge contract uses for a request it did not act on.
+const MERGE_CONTRACT_ERRORS: &[u16] = &[400, 403, 405, 411, 413, 415];
+
+/// A non 2xx answer to the merge request: a contract error is a failure, anything else may
+/// have followed a merge.
+fn merge_status_outcome(code: u16) -> MergeOutcome {
+    if MERGE_CONTRACT_ERRORS.contains(&code) {
+        outcome("failed", Some("unreachable"))
+    } else {
+        outcome("unknown", None)
     }
 }
 
@@ -1020,6 +1042,7 @@ fn merge_log_words(o: &MergeOutcome) -> &'static str {
         ("refused", Some("closed")) => "refused closed",
         ("refused", Some("github-refused")) => "refused github-refused",
         ("refused", Some("not-admin")) => "refused not-admin",
+        ("refused", Some("not-allowed")) => "refused not-allowed",
         ("refused", Some("busy")) => "refused busy",
         ("refused", Some("too-many")) => "refused too-many",
         ("failed", Some("signed-out")) => "failed signed-out",
@@ -3219,7 +3242,12 @@ mod day_record_tests {
 
     #[test]
     fn every_reason_the_helper_gives_comes_through_and_counts_are_kept() {
-        for w in MERGE_REASONS {
+        // A fixed copy of the helper's contract, so a word dropped from the code fails here.
+        const CONTRACT: &[&str] = &[
+            "ci-failing", "ci-running", "ci-unknown", "changes-requested", "draft", "conflicted", "blocked", "behind", "checking", "head-moved", "changed", "not-ready", "stale", "already-merged", "closed", "github-refused", "not-admin", "not-allowed", "busy", "too-many", "signed-out", "github-down", "upstream",
+        ];
+        assert_eq!(CONTRACT.len(), MERGE_REASONS.len());
+        for w in CONTRACT {
             let kind = if ["signed-out", "github-down", "upstream"].contains(w) { "failed" } else { "refused" };
             let body: &'static str = Box::leak(format!(r#"{{"result":"{kind}","reason":"{w}"}}"#).into_boxed_str());
             let (out, _) = run_merge("", body, 200);
@@ -3254,14 +3282,53 @@ mod day_record_tests {
     }
 
     #[test]
-    fn a_big_answer_over_the_wire_and_a_500_are_failures() {
+    fn a_big_answer_over_the_wire_and_a_5xx_are_unknown_once_sent() {
         let big: &'static str = Box::leak(format!(r#"{{"result":"merged","pad":"{}"}}"#, "x".repeat(5000)).into_boxed_str());
         let (out, _) = run_merge("", big, 200);
-        assert_eq!(out.unwrap().result, "failed");
-        let (out, _) = run_merge("", r#"{"result":"merged"}"#, 500);
-        assert_eq!(out.unwrap(), outcome("failed", Some("unreachable")));
-        let (out, _) = run_merge("", r#"{"result":"merged"}"#, 302);
-        assert_eq!(out.unwrap().result, "failed");
+        assert_eq!(out.unwrap(), outcome("unknown", None));
+        for code in [500u16, 502, 503, 504, 302, 404, 409, 429] {
+            let (out, _) = run_merge("", r#"{"result":"merged"}"#, code);
+            assert_eq!(out.unwrap(), outcome("unknown", None), "{code}");
+        }
+        // The contract's own error codes are failures: the helper did not act.
+        for code in [400u16, 403, 405, 411, 413, 415] {
+            let (out, _) = run_merge("", r#"{"result":"merged"}"#, code);
+            assert_eq!(out.unwrap(), outcome("failed", Some("unreachable")), "{code}");
+        }
+    }
+
+    /// A fake helper that sends `head` then `stall`s (or closes at once when `stall` is zero).
+    fn partial_server(head: &'static str, stall: Duration) -> String {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let _ = s.set_read_timeout(Some(Duration::from_millis(300)));
+                let mut buf = [0u8; 4096];
+                let _ = s.read(&mut buf);
+                let _ = s.write_all(head.as_bytes());
+                let _ = s.flush();
+                std::thread::sleep(stall);
+            }
+        });
+        base
+    }
+
+    fn merge_against(url: String, timeout: Duration) -> MergeOutcome {
+        let ready = ready_with(&[(MID, 553, MHEAD)], 1);
+        let flag = AtomicBool::new(false);
+        merge_with(&ready, &flag, &Ok(url), MID, 553, MHEAD, timeout).unwrap()
+    }
+
+    #[test]
+    fn a_body_cut_short_or_stalled_is_unknown() {
+        // Promises 100 bytes, sends 10, closes.
+        let url = partial_server("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"result\":", Duration::ZERO);
+        assert_eq!(merge_against(url, Duration::from_secs(5)), outcome("unknown", None));
+        // Promises 100 bytes, sends 10, then goes quiet past the read limit.
+        let url = partial_server("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"result\":", Duration::from_secs(2));
+        assert_eq!(merge_against(url, Duration::from_millis(400)), outcome("unknown", None));
     }
 
     #[test]
