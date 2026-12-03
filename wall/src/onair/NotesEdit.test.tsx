@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import css from '../styles/onair.css?raw';
+import css2 from '../styles/onair2.css?raw';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetTip } from '../ui/HoverTip';
 import { IDLE, type Show } from './model';
 import { NotesCard } from './NotesCard';
+import { buttonsFor } from './NotesToolbar';
 import { useOnAirStore } from './store';
 
 const RICH = ['## Open', 'Say **hello**', '- nested one', '[ ] todo', '[x] done', '1. first', '2. second', '> quoted', '---', 'See [the guide](https://example.com/g) and [bad](javascript:alert) and `code`'];
@@ -209,4 +211,16 @@ it('a button edit goes through the browser insert command so undo works, and fal
   press('Italic');
   expect(spy).toHaveBeenCalled();
   expect(box().value).toBe('- ***one*** two');
+});
+
+it('the card carries a class while editing (the idle page opens it over its Get ready cards), and a narrow row keeps fewer buttons beside More', () => {
+  const { container } = render(<NotesCard title="Notes" className="oa2-idlenotes" />);
+  expect(container.querySelector('section')?.classList.contains('oa2-notes-editing')).toBe(false);
+  edit();
+  expect(container.querySelector('section')?.classList.contains('oa2-notes-editing')).toBe(true);
+  expect(buttonsFor(0)).toBe(6);
+  expect(buttonsFor(376)).toBe(6);
+  expect(buttonsFor(256)).toBe(4);
+  expect(buttonsFor(100)).toBe(1);
+  expect(css2).toMatch(/\.oa2-notes-ta \{[^}]*min-height: 120px/);
 });

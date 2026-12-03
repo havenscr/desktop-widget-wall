@@ -35,20 +35,32 @@ function keep(content: string) {
   return { ...t, onMouseDown: (e: React.MouseEvent) => { e.preventDefault(); t.onMouseDown(); } };
 }
 
-/** True while the element is at least `px` wide. */
-function useWide(ref: React.RefObject<HTMLElement | null>, px: number): boolean {
-  const [wide, setWide] = useState(false);
+/** A button's width and the gap between buttons on the row (the CSS says the same). */
+const BTN_PX = 40;
+const GAP_PX = 6;
+/** Under this row width the More menu is a grid of icons, so it fits the card. */
+export const NARROW_ROW_PX = 340;
+
+/** The element's width now and as it changes; 0 where nothing can be measured. */
+function useWidth(ref: React.RefObject<HTMLElement | null>): number {
+  const [w, setW] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const read = () => setWide(el.getBoundingClientRect().width >= px);
+    const read = () => setW(el.getBoundingClientRect().width);
     read();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(read);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [ref, px]);
-  return wide;
+  }, [ref]);
+  return w;
+}
+
+/** How many tool buttons fit on the row next to More: up to HALF_BUTTONS, fewer when the row is narrow (an unmeasured row gets the usual count). */
+export function buttonsFor(width: number): number {
+  if (width <= 0) return HALF_BUTTONS;
+  return Math.max(1, Math.min(HALF_BUTTONS, Math.floor((width + GAP_PX) / (BTN_PX + GAP_PX)) - 1));
 }
 
 export type EditMode = 'formatted' | 'markdown';
@@ -56,7 +68,9 @@ export type EditMode = 'formatted' | 'markdown';
 /** The edit mode's button row above the text: six buttons and More at half width, all fifteen and the Formatted/Markdown switch at full width. */
 export function NotesToolbar({ mode, onMode, onTool }: { mode: EditMode; onMode: (m: EditMode) => void; onTool: (id: ToolId) => void }) {
   const rowRef = useRef<HTMLDivElement | null>(null);
-  const wide = useWide(rowRef, FULL_ROW_PX);
+  const width = useWidth(rowRef);
+  const wide = width >= FULL_ROW_PX;
+  const narrow = width > 0 && width < NARROW_ROW_PX;
   const [menu, setMenu] = useState(false);
   const off = mode !== 'markdown';
   useEffect(() => {
@@ -79,8 +93,8 @@ export function NotesToolbar({ mode, onMode, onTool }: { mode: EditMode; onMode:
       document.removeEventListener('keydown', close, true);
     };
   }, [menu]);
-  const shown = wide ? TOOLS : TOOLS.slice(0, HALF_BUTTONS);
-  const rest = wide ? [] : TOOLS.slice(HALF_BUTTONS);
+  const shown = wide ? TOOLS : TOOLS.slice(0, buttonsFor(width));
+  const rest = wide ? [] : TOOLS.slice(shown.length);
   const hint = (t: (typeof TOOLS)[number]) => (t.keyText ? `${t.label} (${t.keyText})` : t.label);
   const Switch = (
     <div className="oa-tb-sw" role="group" aria-label="Edit as">
@@ -92,7 +106,7 @@ export function NotesToolbar({ mode, onMode, onTool }: { mode: EditMode; onMode:
     </div>
   );
   return (
-    <div className="oa-tb" ref={rowRef} role="toolbar" aria-label="Notes formatting">
+    <div className={`oa-tb${narrow ? ' narrow' : ''}`} ref={rowRef} role="toolbar" aria-label="Notes formatting">
       {shown.map((t) => (
         <button key={t.id} type="button" className="oa-tb-b" aria-label={t.label} aria-disabled={off} onClick={() => !off && onTool(t.id)} {...keep(hint(t))}>
           {ICONS[t.id]}
@@ -106,7 +120,7 @@ export function NotesToolbar({ mode, onMode, onTool }: { mode: EditMode; onMode:
           {menu && (
             <div className="oa-tb-menu" role="menu" aria-label="More formatting">
               {rest.map((t) => (
-                <button key={t.id} type="button" role="menuitem" className="oa-tb-mi" {...keep(hint(t))} aria-disabled={off} onClick={() => { if (!off) { onTool(t.id); setMenu(false); } }}>
+                <button key={t.id} type="button" role="menuitem" aria-label={t.label} className="oa-tb-mi" {...keep(hint(t))} aria-disabled={off} onClick={() => { if (!off) { onTool(t.id); setMenu(false); } }}>
                   {ICONS[t.id]}
                   <span>{t.label}</span>
                 </button>

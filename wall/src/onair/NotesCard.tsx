@@ -126,7 +126,7 @@ export function NotesCard({ title, right, icon, className, style, action }: Note
   };
   const draftNotes = () => textToLines(text).map((l) => l.slice(2));
   return (
-    <section className={`panel oa-card${className ? ` ${className}` : ''}`} aria-label={title ?? 'Notes'} style={style}>
+    <section className={`panel oa-card${className ? ` ${className}` : ''}${editing ? ' oa2-notes-editing' : ''}`} aria-label={title ?? 'Notes'} style={style}>
       {title === undefined ? (
         <span className="k oa-k ellipsis">Notes</span>
       ) : (

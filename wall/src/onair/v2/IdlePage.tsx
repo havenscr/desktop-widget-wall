@@ -16,8 +16,6 @@ import { useYtLive } from '../ytliveStore';
 import { useRecorder, useRecorderSync } from './recorderStore';
 import { Head } from './Tiles';
 
-/** The notes are drawn large: one size, 26 px. */
-
 /** The home app's preset names for each page (matched against the shown name, without case, spaces or punctuation). */
 const PRESET_NAME: Record<PageMode, string> = { live: 'On air', rec: 'Recording', meet: 'Presenting' };
 
