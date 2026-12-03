@@ -12,7 +12,7 @@ const MOVE = '.tb-row.open .tb-move-btn';
 const PICK = (lane) => '.tb-menu .tb-mi[data-lane=' + lane + ']';
 const DUE = '.tb-row.open .tb-due-btn';
 const EST = '.tb-row.open .tb-est-btn';
-const EPICK = (c) => '.tb-est-menu .tb-mi[data-est=' + c + ']';
+const EPICK = (c) => '.tb-est-menu .tb-mi[data-est="' + c + '"]';
 const DPICK = (c) => '.tb-due-menu .tb-mi[data-due=' + c + ']';
 const LONG_TEXT = 'Draft the renewal letter for the long lease with every clause from the old contract kept, then send it to the landlord and the two co-signers for review before the end of the month';
 const variant = (name, knobs, extra = {}) => ({ name: 'Tasks, ' + name, q: fitQuery(knobs), checks, ...extra });
