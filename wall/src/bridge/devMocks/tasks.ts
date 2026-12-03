@@ -301,6 +301,8 @@ export function registerTaskMocks(): void {
   mocks.set('wall2_task_move', async (args) => {
     const lane = args?.lane;
     if (typeof args?.id !== 'string' || (lane !== 'q1' && lane !== 'q2' && lane !== 'q3' && lane !== 'q4')) throw new Error('Invalid task');
+    // `?movefail=wait` never answers, so the "Moving" state holds still for a still picture.
+    if (knob('movefail') === 'wait') await new Promise(() => {});
     // A short wait, so the "Moving" state can be seen and driven.
     await new Promise((r) => setTimeout(r, 400));
     if (knob('movefail') === '1') throw new Error('The service answered 500');
