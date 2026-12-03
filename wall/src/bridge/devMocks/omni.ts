@@ -14,7 +14,7 @@ import { seedMerge } from '../../agents/merge';
  *
  * Merge states (a helper with the merge route, three cards): `mergeready` (card 3 can be merged, head and all),
  * `mergewhy` (three open PRs that cannot: a draft, 2 of 6 checks failing, conflicts), and `merging`, `merged`, `refused`
- * (the longest line), `mergefailed`, `mergeunknown` (card 3 shows that note; the store is seeded in dev only), `mergestale` (card 3 is ready but the answer is old).
+ * (the longest line), `mergefailed`, `mergeunknown`, `refusedchanges`, `refusedadmin`, `refusedallowed` (the longest refusal words; card 3 shows that note; the store is seeded in dev only), `mergestale` (card 3 is ready but the answer is old).
  * `&merge=ok|refuse|fail|slow|unknown` picks what `wall2_omni_merge` answers (default `ok` after 1.2 s).
  */
 const agentsKnob = (): string => (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('agents') ?? '3') : '3');
@@ -45,6 +45,9 @@ const SEEDED: Record<string, { phase: 'merging' | 'merged' | 'refused' | 'failed
   refused: { phase: 'refused', reason: 'checking', failing: null, total: null },
   mergefailed: { phase: 'failed', reason: 'signed-out', failing: null, total: null },
   mergeunknown: { phase: 'unknown', reason: null, failing: null, total: null },
+  refusedchanges: { phase: 'refused', reason: 'changes-requested', failing: null, total: null },
+  refusedadmin: { phase: 'refused', reason: 'not-admin', failing: null, total: null },
+  refusedallowed: { phase: 'refused', reason: 'not-allowed', failing: null, total: null },
 };
 
 /** `?agents=7idle`: the sessions that work (the rest sit idle). */
@@ -65,13 +68,13 @@ export function registerOmniMocks(): void {
     const iso = (minsAgo: number) => new Date(now - minsAgo * 60_000).toISOString();
     const id = (i: number) => `a1b2c3d4-${String(i + 1).padStart(4, '0')}`;
     const old = AGENTS === 'old';
-    const MERGE_STATES = ['mergeready', 'mergewhy', 'merging', 'merged', 'refused', 'mergefailed', 'mergeunknown', 'mergestale'];
+    const MERGE_STATES = ['mergeready', 'mergewhy', 'merging', 'merged', 'refused', 'mergefailed', 'mergeunknown', 'mergestale', 'refusedchanges', 'refusedadmin', 'refusedallowed'];
     const mergeState = MERGE_STATES.includes(AGENTS);
     const noLimit = knob('limit') === '0';
     // `runN`: N sessions, every one running (the capsule's dots on Unwind), then `askM` for M more that wait.
     const runN = /^run(\d{1,2})(?:ask(\d{1,2}))?$/.exec(AGENTS);
     const runWait = runN ? Number(runN[2] ?? 0) : 0;
-    const count = runN ? Math.max(1, Number(runN[1])) + runWait : { mergestale: 3, mergeready: 3, mergewhy: 3, merging: 3, merged: 3, refused: 3, mergefailed: 3, mergeunknown: 3, '0': 0, '1': 1, '2': 2, '4': 4, '5': 5, '6': 6, '7': 7, '7idle': 7, '7ask': 7, '12': 12, '30': 30, '12ask': 12, '12staleask': 12, '12busy': 12, helpers: 3 }[AGENTS] ?? 3;
+    const count = runN ? Math.max(1, Number(runN[1])) + runWait : { mergestale: 3, mergeready: 3, mergewhy: 3, merging: 3, merged: 3, refused: 3, mergefailed: 3, mergeunknown: 3, refusedchanges: 3, refusedadmin: 3, refusedallowed: 3, '0': 0, '1': 1, '2': 2, '4': 4, '5': 5, '6': 6, '7': 7, '7idle': 7, '7ask': 7, '12': 12, '30': 30, '12ask': 12, '12staleask': 12, '12busy': 12, helpers: 3 }[AGENTS] ?? 3;
     const busy12 = AGENTS === '12busy';
     const idleNamed = AGENTS === '7idle';
     const helperWork = AGENTS === 'helpers';

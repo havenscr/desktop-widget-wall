@@ -330,24 +330,28 @@ export function mergeReady(l: Lane): boolean {
 
 /**
  * The card may be merged from the wall: the helper has the merge route, the card is
- * merge-ready with a known head, and the answer is fresh.
+ * merge-ready with a known head and the gate exactly `ok` (an absent gate is not enough),
+ * and the answer is fresh.
  */
 export function canMerge(s: Pick<OmniSummary, 'merge'>, l: Lane, stale: boolean): boolean {
-  return s.merge === true && mergeReady(l) && typeof l.pr?.head === 'string' && !stale;
+  return s.merge === true && mergeReady(l) && l.pr?.gate === 'ok' && typeof l.pr?.head === 'string' && !stale;
 }
 
 /** For a card with an open PR that is not merge-ready: the short text, and the hover sentence. Null otherwise. */
-export function prWhyNot(l: Lane): { text: string; tip: string } | null {
+export function prWhyNot(l: Lane, modern = false): { text: string; tip: string } | null {
   const pr = l.pr;
-  if (!pr || l.stage !== 'pr' || mergeReady(l)) return null;
+  if (!pr || l.stage !== 'pr') return null;
   const g = pr.gate;
   if (g === 'ok' || g === 'merged' || g === 'closed') return null;
+  // An older helper sends no gate: a card with nothing against it is simply ready.
+  if (!modern && mergeReady(l)) return null;
   if (g === undefined) {
     // An older helper: only the draft flag, if any, and the checks.
     if (pr.draft === true) return { text: 'Draft PR', tip: 'Not ready to merge: it is still a draft.' };
     if (pr.ci === 'failing') return { text: 'Checks failing', tip: 'Not ready to merge: its checks are failing.' };
     if (pr.ci === 'pending') return { text: 'Checks running', tip: 'Not ready to merge: its checks are still running.' };
-    return null;
+    // A helper with the merge route always sends a gate it knows; without one the wall cannot say it is safe.
+    return modern ? { text: 'Cannot merge yet', tip: 'Not ready to merge: the helper did not say it is safe to.' } : null;
   }
   switch (g) {
     case 'draft':

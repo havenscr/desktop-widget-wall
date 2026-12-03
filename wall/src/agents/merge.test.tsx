@@ -7,7 +7,7 @@ import { CentreSlot } from './CentreSlot';
 import { lane, summary } from './fixtures';
 import { HOLD_MERGE_MS, HOLD_MOVE_PX, HOLD_MS, normalizeSummary, prWhyNot, type Lane, type LanePr } from './model';
 import { MERGE_NOTE_MS, mergeWords, resetMerges, seedMerge, useMergeStore, type MergeEntry } from './merge';
-import { resetAgents } from './useAgents';
+import { resetAgents, retryAgents } from './useAgents';
 import { resetSnooze } from './snooze';
 import { resetTip } from '../ui/HoverTip';
 
@@ -159,6 +159,11 @@ it('a second hold while one merge runs makes no second call, and the button is g
   fireEvent.pointerDown(other, { pointerId: 1 });
   await flush(HOLD_MERGE_MS);
   expect(merges).toHaveLength(1);
+  // The second card says why nothing happened, and the note goes by itself.
+  const note = r.container.querySelectorAll('.lane:not(.slim)')[1].querySelector('[role=status]')!;
+  expect(note.textContent).toBe('Another merge is running');
+  await flush(MERGE_NOTE_MS);
+  expect(r.container.querySelectorAll('.lane:not(.slim)')[1].querySelector('[role=status]')).toBeNull();
   release({ result: 'merged', reason: null });
   await flush();
 });
@@ -197,6 +202,7 @@ const phases: [string, { result: string; reason: string | null; failing?: number
   ['refused closed', { result: 'refused', reason: 'closed' }, 'Not merged: the PR is closed', 't-amber'],
   ['refused github-refused', { result: 'refused', reason: 'github-refused' }, 'GitHub refused; open the chat for why', 't-amber'],
   ['refused not-admin', { result: 'refused', reason: 'not-admin' }, "Not merged: the box's sign-in is not an admin", 't-amber'],
+  ['refused not-allowed', { result: 'refused', reason: 'not-allowed' }, 'Not merged: this PC is not allowed to merge from the box', 't-amber'],
   ['refused busy', { result: 'refused', reason: 'busy' }, 'Another merge is running', 't-amber'],
   ['refused too-many', { result: 'refused', reason: 'too-many' }, 'Not merged: too many merges this hour', 't-amber'],
   ['failed signed-out', { result: 'failed', reason: 'signed-out' }, 'Merge failed: the box must sign in to OmniGent again', 't-red'],
@@ -344,4 +350,55 @@ it('mergeWords covers the seeded states', () => {
   expect(mergeWords(e({ reason: 'ci-failing' }))).toBe('Not merged: checks are failing');
   seedMerge({ id: ID, pr: 561 }, { phase: 'merged', reason: null, failing: null, total: null });
   expect(useMergeStore.getState().entries[`${ID}#561`].phase).toBe('merged');
+});
+
+it('only the primary button starts a hold: a right or middle click held for 1.5 s never merges', async () => {
+  const r = await mount();
+  for (const button of [1, 2, 3, 4]) {
+    fireEvent.pointerDown(btn(r), { pointerId: 1, button, pointerType: 'mouse' });
+    await flush(HOLD_MERGE_MS * 2);
+    fireEvent.pointerUp(btn(r), { pointerId: 1, button, pointerType: 'mouse' });
+    await flush(10);
+  }
+  // A second finger (not the primary pointer) does not start one either.
+  fireEvent.pointerDown(btn(r), { pointerId: 2, button: 0, pointerType: 'touch', isPrimary: false });
+  await flush(HOLD_MERGE_MS * 2);
+  expect(merges).toEqual([]);
+  expect(btn(r).className).not.toContain('holding');
+  // The primary button, by mouse, touch and pen, does.
+  fireEvent.pointerDown(btn(r), { pointerId: 1, button: 0, pointerType: 'pen', isPrimary: true });
+  await flush(HOLD_MERGE_MS);
+  expect(merges).toHaveLength(1);
+});
+
+it('a modern helper shows Hold to merge only for gate ok; no or unknown gate says why', async () => {
+  for (const gate of [undefined, 'zzz-new-word']) {
+    answer = () => summary({ merge: true, lanes: [ready({}, {})] });
+    const raw = (): unknown => {
+      const sm = summary({ merge: true, lanes: [ready({}, {})] }) as unknown as { lanes: { pr: Record<string, unknown> }[]; sessionsList?: { pr: Record<string, unknown> }[] };
+      for (const l of [...sm.lanes, ...(sm.sessionsList ?? [])]) {
+        if (gate === undefined) delete l.pr.gate;
+        else l.pr.gate = gate;
+      }
+      return sm;
+    };
+    answer = raw;
+    const r = await mount();
+    expect(btn(r), String(gate)).toBeNull();
+    expect(lm(r).textContent).toBe('Cannot merge yet');
+    r.unmount();
+    resetAgents();
+  }
+});
+
+it('the hold reads the card as it is when it ends, not as it was when it began', async () => {
+  const r = await mount();
+  fireEvent.pointerDown(btn(r), { pointerId: 1 });
+  await flush(500);
+  // The PR gets a new head mid hold; the card stays ready.
+  answer = () => summary({ merge: true, lanes: [ready({}, { head: 'fedcba987654' })] });
+  retryAgents();
+  await flush(0);
+  await flush(HOLD_MERGE_MS - 500);
+  expect(merges).toEqual([{ id: ID, pr: 561, head: 'fedcba987654' }]);
 });

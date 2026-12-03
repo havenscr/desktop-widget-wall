@@ -34,7 +34,7 @@ export const keyOf = (id: string, pr: number): string => `${id}#${pr}`;
 
 export const useMergeStore = create<{ entries: Record<string, MergeEntry> }>(() => ({ entries: {} }));
 
-const REFUSED_WORDS = ['not-ready', 'stale', 'busy'];
+const REFUSED_WORDS = ['not-ready', 'stale', 'busy', 'not-allowed'];
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function put(key: string, e: MergeEntry | null): void {
@@ -85,13 +85,20 @@ interface Answer {
 }
 
 /**
- * Start the merge of a card that `canMerge` allows. Does nothing while any merge is
- * running. After every outcome the summary is read again, so the card settles at once.
+ * Start the merge of a card that `canMerge` allows. While any merge is running the card
+ * says "Another merge is running" and nothing is sent. After every outcome the summary is read again, so the card settles at once.
  */
 export async function startMerge(lane: Lane): Promise<void> {
   const pr = lane.pr;
-  if (!pr || typeof pr.head !== 'string' || anyMerging()) return;
+  if (!pr || typeof pr.head !== 'string') return;
   const key = keyOf(lane.id, pr.number);
+  if (anyMerging()) {
+    // Another card is merging: say so on this one, for a few seconds.
+    const at = Date.now();
+    put(key, { phase: 'refused', reason: 'busy', failing: null, total: null, pr: pr.number, at });
+    clearLater(key, MERGE_NOTE_MS, at);
+    return;
+  }
   const t0 = Date.now();
   put(key, { phase: 'merging', reason: null, failing: null, total: null, pr: pr.number, at: t0 });
   let next: MergeEntry;
@@ -162,6 +169,7 @@ const REFUSED: Record<string, string> = {
   closed: 'Not merged: the PR is closed',
   'github-refused': 'GitHub refused; open the chat for why',
   'not-admin': "Not merged: the box's sign-in is not an admin",
+  'not-allowed': 'Not merged: this PC is not allowed to merge from the box',
   busy: 'Another merge is running',
   'too-many': 'Not merged: too many merges this hour',
 };

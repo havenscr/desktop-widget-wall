@@ -35,6 +35,9 @@ function HoldToMerge({
   const press = useRef<{ id: number; x: number; y: number } | null>(null);
   /** True while Enter or Space is held on the button. */
   const keyDown = useRef(false);
+  /** The latest callback, so a hold that ends reads the card as it is then, not as it was at the start. */
+  const onHoldRef = useRef(onHold);
+  onHoldRef.current = onHold;
 
   useEffect(
     () => () => {
@@ -67,12 +70,16 @@ function HoldToMerge({
       press.current = null;
       keyDown.current = false;
       setHolding(false);
-      onHold();
+      onHoldRef.current();
     }, holdMs);
   };
 
   const down = (e: PointerEvent) => {
     e.stopPropagation();
+    // Only the primary button starts a hold (not right or middle click), and for touch and pen
+    // only the primary pointer (not a second finger).
+    if (e.button !== 0) return;
+    if (e.pointerType && e.pointerType !== 'mouse' && !e.isPrimary) return;
     press.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
     begin();
   };
@@ -109,7 +116,7 @@ function HoldToMerge({
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           if (e.repeat) return;
-          if (instantKey) onHold();
+          if (instantKey) onHoldRef.current();
           else if (!keyDown.current) {
             keyDown.current = true;
             begin();
@@ -239,7 +246,8 @@ export function Lane({
   const tone = laneTone(lane);
   const snoozed = laneWaits(lane) && snoozedUntil !== null;
   const waits = laneWaits(lane) && !snoozed;
-  const ready = mergeReady(lane);
+  // A helper with the merge route must say the gate is `ok`; only the older one may go without.
+  const ready = mergeReady(lane) && (!merge || lane.pr?.gate === 'ok');
   const failed = !waits && lane.failed === true;
   const glyph = waits ? 'ask' : failed ? 'failed' : tone === 'mint' ? 'check' : 'bolt';
   const asked = cardLine(lane, question);
@@ -250,7 +258,9 @@ export function Lane({
   const entry = entryFor(entries, lane);
   const mergeable = canMerge({ merge }, lane, stale) && canOpen;
   const legacy = !merge && ready && canOpen;
-  const why = !ready ? prWhyNot(lane) : null;
+  const why = prWhyNot(lane, merge);
+  const latest = useRef(lane);
+  latest.current = lane;
   const waitsFresh = merge && ready && stale;
   const withButton = !entry && (mergeable || legacy);
   const prNo = lane.pr?.number ?? 0;
@@ -347,7 +357,7 @@ export function Lane({
           </div>
         ) : mergeable ? (
           <HoldToMerge
-            onHold={() => void startMerge(lane)}
+            onHold={() => void startMerge(latest.current)}
             holdMs={HOLD_MERGE_MS}
             aria={`Hold for 1.5 seconds to merge PR ${prNo}`}
             instantKey={false}

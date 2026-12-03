@@ -15,6 +15,9 @@ const NAMES = {
   mergefailed: 'failed, the box signed out',
   mergeunknown: 'not sure it merged',
   mergestale: 'ready but the answer is old',
+  refusedchanges: 'refused, a reviewer asked for changes',
+  refusedadmin: 'refused, the box sign-in is not an admin',
+  refusedallowed: 'refused, this PC is not allowed',
 };
 
 // Runs in the page.
@@ -66,7 +69,7 @@ function measureMerge() {
   if (want === 'mergestale' && (hasBtn || !document.querySelector('.work .centre .lane .lm-why'))) out.push('merge: a stale answer shows a merge button, or no "waits" line');
   if (want === 'mergewhy' && hasBtn) out.push('merge: a card that cannot merge shows a merge button');
   if (want === 'mergewhy' && document.querySelectorAll('.work .centre .lane .lm-why').length !== 3) out.push('merge: expected three reasons');
-  if (['merging', 'merged', 'refused', 'mergefailed', 'mergeunknown'].includes(want) && !document.querySelector('.work .centre .lane .merge-status[role=status]')) out.push('merge: no note for ' + want);
+  if (['merging', 'merged', 'refused', 'mergefailed', 'mergeunknown', 'refusedchanges', 'refusedadmin', 'refusedallowed'].includes(want) && !document.querySelector('.work .centre .lane .merge-status[role=status]')) out.push('merge: no note for ' + want);
   return out;
 }
 
