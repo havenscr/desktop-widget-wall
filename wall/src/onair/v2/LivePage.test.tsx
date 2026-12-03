@@ -841,6 +841,23 @@ it('once the extra checks are used up the button says so and minute reads go on'
   expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
 });
 
+it('the none card has Check again, which reads fresh, and says so when the extra checks are used up', async () => {
+  status = live({ state: 'none', chat: false });
+  await open();
+  await waitFor(() => expect(document.querySelector('.oa2-comments')?.textContent).toContain('No YouTube broadcast found'));
+  const fresh: unknown[] = [];
+  mocks.set('wall2_ytlive_status', (args) => (fresh.push(args), status));
+  fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+  await waitFor(() => expect(fresh).toContainEqual({ fresh: true }));
+  cleanup();
+  useYtLive.getState().reset();
+  status = live({ state: 'none', chat: false, freshUsedUp: true });
+  await open();
+  const btn = await screen.findByRole('button', { name: 'Extra checks used up' });
+  expect((btn as HTMLButtonElement).disabled).toBe(true);
+  expect(document.querySelector('.oa2-comments')?.textContent).toContain('No YouTube broadcast found');
+});
+
 it('a status read the native side rejects keeps the last state but shows the reason', async () => {
   status = live({ state: 'none', chat: false });
   await open();
