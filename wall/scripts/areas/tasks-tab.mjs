@@ -322,6 +322,14 @@ function measureTasks() {
   const chips = [...root.querySelectorAll('.tb-chips .tb-chip')].map((c) => c.textContent.trim());
   if (chips.join(',') !== 'Today,Week,All') fails.push('tasks: the view chips read "' + chips.join(',') + '", expected Today,Week,All');
   if (!root.querySelector('.tb-find')) fails.push('tasks: Find is missing');
+  // A closed row keeps its title column at about 55% of the row or more; chips that do not fit beside it wrap under it.
+  for (const m of root.querySelectorAll('.tb-row:not(.open) .tb-main')) {
+    const t = m.querySelector('.tb-title');
+    const mw = m.getBoundingClientRect().width;
+    if (!t || mw === 0) continue;
+    const tw = t.getBoundingClientRect().width;
+    if (tw < mw * 0.55 - 1) { fails.push('tasks: a row title column is ' + r1(tw) + ' px of ' + r1(mw) + ' px (under 55%), squeezed by the chips beside it'); break; }
+  }
   const sum = root.querySelector('.tb-sum');
   if (!sum || !/\d+ shown, /.test(sum.textContent)) fails.push('tasks: the summary line is missing');
   return fails;
@@ -350,6 +358,7 @@ export default {
       variant('All, a row open below the huge row', 'board=tall', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
       variant('All, the 60 character list name row open', '', { click: ALL + ' >> .tb-row[data-task=b13] .tb-main' }),
       variant('All, a row open', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
+      variant('All, long titles, Now three four-line, after plus N more in the first lane', 'board=long&now=3&nowlen=four', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-more-row' }),
       variant('Now empty', 'now=0'),
       variant('Now one', 'now=1'),
       variant('Now three long titles', 'now=3'),
@@ -377,6 +386,11 @@ export default {
         css: '.tb-lane[data-lane="q2"] { align-self: start !important; height: 300px !important; }',
         expect: /^ *FAIL tasks: the lanes are .* px tall, not one height/m,
         appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-title-squeezed': {
+        css: '.tb-title { flex: 0 1 30% !important; min-width: 0 !important; } .tb-main { flex-wrap: nowrap !important; }',
+        expect: /^ *FAIL tasks: a row title column is .* \(under 55%\)/m,
+        appliesTo: (v) => v.name === 'Tasks, All, long titles, Now three four-line, after plus N more in the first lane',
       },
       'tasktab-gutter': {
         css: '.tb-lanes { gap: 40px !important; }',

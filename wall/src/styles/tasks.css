@@ -225,8 +225,9 @@
   flex: 1;
   min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 8px;
+  gap: 4px 8px;
   padding: 7px 0;
   text-align: left;
   font: 400 17px/26px var(--body);
@@ -236,8 +237,9 @@
   color: var(--cyan);
 }
 .tb-title {
-  flex: 1;
-  min-width: 0;
+  /* The title keeps at least 55% of the row; chips that do not fit beside it wrap onto a line under it. */
+  flex: 1 1 55%;
+  min-width: 55%;
   font: 400 17px/26px var(--body);
   white-space: normal;
   overflow-wrap: break-word;
