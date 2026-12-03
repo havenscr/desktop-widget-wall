@@ -255,7 +255,7 @@ describe('Tag as...', () => {
     expect(tagsOf(2)).toContain('brandnew');
     expect(document.querySelector('.w-chips')!.textContent).toContain('#brandnew');
     fireEvent.click(document.querySelector<HTMLButtonElement>('.w-sortchip')!);
-    fireEvent.click([...document.querySelectorAll<HTMLButtonElement>('[aria-label="Group by"] [role="option"]')].find((b) => b.textContent === 'Tag')!);
+    fireEvent.click([...document.querySelectorAll<HTMLButtonElement>('.w-sortgroup [role="menuitemradio"]')].find((b) => b.textContent === 'Tag')!);
     expect([...document.querySelectorAll('.w-ghead')].map((h) => h.getAttribute('aria-label'))).toContain('#brandnew, 1');
   });
 

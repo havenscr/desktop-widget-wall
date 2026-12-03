@@ -87,11 +87,15 @@ function measureWatchListV2() {
   if (menu) {
     const b = menu.getBoundingClientRect();
     if (b.left < c.left - 0.5 || b.right > c.right + 0.5 || b.top < c.top - 0.5 || b.bottom > c.bottom + 0.5) fails.push('the sort menu leaves the card');
-    const opts = [...menu.querySelectorAll('[role="option"]')];
-    const orders = [...menu.querySelectorAll(':scope > [role="option"]')];
+    const opts = [...menu.querySelectorAll('[role="option"], [role="menuitemradio"]')];
+    const orders = [...menu.querySelectorAll('[role="option"], [role="group"]:first-child [role="menuitemradio"]')];
+    const groups = [...menu.querySelectorAll('.w-sortgroup [role="menuitemradio"]')];
     if (orders.length !== 6) fails.push('the sort menu has ' + orders.length + ' orders (6)');
-    if (opts.length - orders.length !== 3) fails.push('the sort menu has ' + (opts.length - orders.length) + ' Group by choices (3: Type, Tag, Playlist)');
-    if (orders.filter((o) => o.getAttribute('aria-selected') === 'true').length !== 1) fails.push('the sort menu does not mark the current order');
+    if (groups.length !== 4) fails.push('the sort menu has ' + groups.length + ' Group by choices (4: None, Type, Tag, Playlist)');
+    if (menu.querySelector('[aria-selected]')) fails.push('the sort menu marks a choice aria-selected (two radio groups use aria-checked)');
+    if (orders.filter((o) => o.getAttribute('aria-checked') === 'true').length !== 1) fails.push('the sort menu does not mark the current order');
+    if (groups.filter((o) => o.getAttribute('aria-checked') === 'true').length !== 1) fails.push('the sort menu does not mark the current grouping');
+    if (card.getBoundingClientRect().right - b.right < 15.5 || b.left - card.getBoundingClientRect().left < 15.5) fails.push('the sort menu is closer than 16 px to the card edge');
     for (const o of opts) { const ob = o.getBoundingClientRect(); if (ob.height < 31.5) { fails.push('a sort choice is ' + r0(ob.height) + ' px tall (32 at least)'); break; } }
   }
   return { row: true, menu: !!menu, narrowed: /^\d+ of \d+$/.test((n && n.textContent) || ''), fails };
@@ -546,7 +550,7 @@ function measureWatchHead() {
   return { head: true, xs: parts.join(' | ') };
 }
 
-const HEAD_XS = 'title 2023-2154 | count 2213-2295 | New playlist 2307-2339 | List 2352-2392 | Small pictures 2392-2432 | Large pictures 2432-2472 | Open the library 2485-2517 | All, 62 2023-2095 | Live, 1 2105-2175 | Videos, 47 2185-2291 | Playlists, 1 2301-2404 | Sort: Recent, grouped by nothing, change the order or the grouping 2409-2517';
+const HEAD_XS = 'title 2023-2154 | count 2213-2295 | New playlist 2307-2339 | List 2352-2392 | Small pictures 2392-2432 | Large pictures 2432-2472 | Open the library 2485-2517 | All, 62 2023-2095 | Live, 1 2105-2175 | Videos, 47 2185-2291 | Playlists, 1 2301-2404 | Sort: Recent. No grouping. Change the order or the grouping 2409-2517';
 const REST = 'Watch list v2, rest';
 const GROWN = 'Watch grown, card grown over the timeline';
 const CLOSING = 'Watch grown, card closing after the pointer left';
@@ -600,7 +604,7 @@ function measureWatchGroups() {
       const q = sort.getBoundingClientRect();
       if (q.right > c.right - 22 + 1 || q.left < c.left + 22 - 1) fails.push('the sort chip leaves the card padding');
       if (q.height < 31.5) fails.push('the sort chip is ' + r0(q.height) + ' px tall (32 at least)');
-      const g = /grouped by (\w+)/.exec(sort.getAttribute('aria-label') || '');
+      const g = /grouped by (\w+)/i.exec(sort.getAttribute('aria-label') || '');
       if (g) pressed = g[1][0].toUpperCase() + g[1].slice(1);
     }
     const chips = [...row.querySelectorAll('.w-chip')];
@@ -940,7 +944,7 @@ export default {
       'watchgroups-count-small': { css: '.w-gn { font-size: 13px !important; }', expect: /^ *FAIL watch groups: text under 16 px/m, appliesTo: (v) => v.name === G_TYPE_LIST },
       'watchgroups-row-uneven': { css: '.w-list .w-item .w-row { height: 90px !important; } .w-list .w-item:nth-of-type(odd) .w-row { height: 40px !important; }', expect: /^ *FAIL watch groups: rows of one view differ in height/m, appliesTo: (v) => v.name === G_PL_LIST },
       'watchgroups-header-out': { css: '.w-gli { margin-right: -80px !important; }', expect: /^ *FAIL watch groups: a group header leaves the list/m, appliesTo: (v) => v.name === G_TYPE_LIST },
-      'watchgroups-wrong-group': { query: '&wgroup=tag', expect: /^ *FAIL watch groups: the pressed group cell is "Tag", not "Type"/m, appliesTo: (v) => v.name === G_TYPE_LIST },
+      'watchgroups-wrong-group': { query: '&wgroup=tag', expect: /^ *FAIL watch groups: the sort chip says grouped by "Tag", not "Type" that was asked for/m, appliesTo: (v) => v.name === G_TYPE_LIST },
       'watchcovers-gap-wide': { css: '.w-mosaic { gap: 8px !important; }', expect: /^ *FAIL watch covers: the mosaic gap is/m, appliesTo: (v) => v.name === C_LARGE },
       'watchcovers-gap-wide-small': { css: '.w-mosaic { gap: 6px !important; }', expect: /^ *FAIL watch covers: the mosaic gap is/m, appliesTo: (v) => v.name === C_SMALL },
       'watchcovers-cells-uneven': { css: '.w-mosaic { grid-template-columns: 1fr 2fr !important; }', expect: /^ *FAIL watch covers: mosaic cells differ in size/m, appliesTo: (v) => v.name === C_LARGE },

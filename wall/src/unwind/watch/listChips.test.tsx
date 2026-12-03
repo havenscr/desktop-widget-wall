@@ -10,7 +10,7 @@ import { resetOwnLists } from './ownLists';
 import { closeWatchSearch } from './searchStore';
 import { SAVED_KEY } from './saved';
 import { resetWatch } from './store';
-import { LISTVIEW_KEY, resetListView } from './listViewStore';
+import { LISTVIEW_KEY, resetListView, useListView } from './listViewStore';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -191,19 +191,28 @@ describe('a chip that is gone', () => {
   });
 });
 
+const ORDERS = '.w-sortmenu [role="group"]:first-child [role="menuitemradio"]';
+
 describe('the sort chip', () => {
-  it('opens a listbox of six orders, marks the current one and reorders the list', async () => {
+  it('opens a menu of two radio groups, six orders and the groupings, marks the current one and reorders the list', async () => {
     seed();
     render(<WatchCard />);
     await flush();
     const button = document.querySelector('.w-sortchip') as HTMLButtonElement;
     expect(button.textContent).toBe('Recent');
     await click(button);
-    const opts = [...document.querySelectorAll('.w-sortmenu > [role="option"]')];
+    const opts = [...document.querySelectorAll(ORDERS)];
     expect(opts.map((o) => o.textContent)).toEqual(['Recent', 'Last played', 'Most played', 'Name, A to Z', 'Longest first', 'Most viewed']);
-    expect(opts.filter((o) => o.getAttribute('aria-selected') === 'true')).toHaveLength(1);
-    // The Group by section follows the six orders in the same menu.
-    expect([...document.querySelectorAll('.w-sortmenu [aria-label="Group by"] [role="option"]')].map((o) => o.textContent)).toEqual(['Type', 'Tag', 'Playlist']);
+    // Each radio group has exactly one checked item, and nothing in the menu is aria-selected.
+    expect(opts.filter((o) => o.getAttribute('aria-checked') === 'true')).toHaveLength(1);
+    expect(document.querySelectorAll('.w-sortmenu [aria-selected]')).toHaveLength(0);
+    expect(document.querySelector('.w-sortmenu')!.getAttribute('role')).toBe('menu');
+    const groups = [...document.querySelectorAll('.w-sortmenu [role="group"]')];
+    // Order is named by aria-label (its six rows keep the menu as tall as before); Group by shows its name.
+    expect(groups.map((g) => g.getAttribute('aria-label') ?? document.getElementById(g.getAttribute('aria-labelledby')!)!.textContent)).toEqual(['Order', 'Group by']);
+    const by = [...document.querySelectorAll('.w-sortmenu .w-sortgroup [role="menuitemradio"]')];
+    expect(by.map((o) => o.textContent)).toEqual(['None', 'Type', 'Tag', 'Playlist']);
+    expect(by.filter((o) => o.getAttribute('aria-checked') === 'true').map((o) => o.textContent)).toEqual(['None']);
     await click(opts[2]!);
     expect(document.querySelector('.w-sortmenu')).toBeNull();
     expect(labels()).toEqual(['Rain radio', 'Night drive mix', 'Harbor channel', 'Apple orchard']);
@@ -233,27 +242,61 @@ describe('the sort menu by keyboard and touch', () => {
     const button = document.querySelector('.w-sortchip') as HTMLButtonElement;
     await click(button);
     const menu = document.querySelector('.w-sortmenu') as HTMLElement;
-    const opts = () => [...document.querySelectorAll<HTMLElement>('.w-sortmenu [role="option"]')];
+    const opts = () => [...document.querySelectorAll<HTMLElement>(ORDERS)];
+    const groupBy = () => [...document.querySelectorAll<HTMLElement>('.w-sortmenu .w-sortgroup [role="menuitemradio"]')];
     const key = async (k: string) => {
       await act(async () => {
         fireEvent.keyDown(document.activeElement ?? menu, { key: k });
       });
     };
-    return { button, opts, key };
+    return { button, opts, groupBy, key };
   };
-  it('opens on the current order and the arrows, Home and End move and wrap', async () => {
+  it('opens on the current order; Up and Down, Home and End move and wrap inside the Order column', async () => {
     const { opts, key } = await open();
     expect(document.activeElement).toBe(opts()[0]);
     await key('ArrowDown');
     expect(document.activeElement).toBe(opts()[1]);
     await key('ArrowUp');
     await key('ArrowUp');
-    // Six orders then Type, Tag, Playlist: Up from the first wraps to the last group choice.
-    expect(document.activeElement).toBe(opts()[8]);
+    // Up from the first order wraps to the last order, never into the Group by column.
+    expect(document.activeElement).toBe(opts()[5]);
     await key('Home');
     expect(document.activeElement).toBe(opts()[0]);
     await key('End');
-    expect(document.activeElement).toBe(opts()[8]);
+    expect(document.activeElement).toBe(opts()[5]);
+  });
+  it('Left and Right jump between the Order and Group by columns, landing on the checked item', async () => {
+    const { opts, groupBy, key } = await open();
+    await key('ArrowDown');
+    await key('ArrowRight');
+    expect(document.activeElement).toBe(groupBy()[0]);
+    await key('End');
+    expect(document.activeElement).toBe(groupBy()[3]);
+    await key('ArrowDown');
+    expect(document.activeElement).toBe(groupBy()[0]);
+    await key('ArrowLeft');
+    expect(document.activeElement).toBe(opts()[0]);
+  });
+  it('Escape from the Group by column returns the focus to the sort button', async () => {
+    const { button, groupBy, key } = await open();
+    await key('ArrowRight');
+    expect(document.activeElement).toBe(groupBy()[0]);
+    await key('Escape');
+    expect(document.querySelector('.w-sortmenu')).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+  it('None is a visible choice: it clears the grouping and the chip label says so', async () => {
+    useListView.getState().setGroup('tag');
+    const { button, groupBy, key } = await open();
+    expect(button.getAttribute('aria-label')).toBe('Sort: Recent. Grouped by tag when the list is open. Change the order or the grouping');
+    expect(groupBy()[2]!.getAttribute('aria-checked')).toBe('true');
+    await key('ArrowRight');
+    expect(document.activeElement).toBe(groupBy()[2]);
+    await key('Home');
+    expect(document.activeElement!.textContent).toBe('None');
+    await click(document.activeElement!);
+    expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!).group).toBe('none');
+    expect(button.getAttribute('aria-label')).toBe('Sort: Recent. No grouping. Change the order or the grouping');
   });
   it('a pick (what Enter and Space do on a button) sorts, closes and returns the focus', async () => {
     const { button, opts, key } = await open();
@@ -295,7 +338,7 @@ describe('the list under a filter', () => {
     await type('clip 196');
     expect(labels()).toEqual(['Clip 196']);
     await click(document.querySelector('.w-sortchip')!);
-    await click([...document.querySelectorAll('.w-sortmenu [role="option"]')][3]!);
+    await click(document.querySelectorAll(ORDERS)[3]!);
     await type('');
     expect(labels()[0]).toBe('Clip 0');
     expect(labels()[1]).toBe('Clip 4');

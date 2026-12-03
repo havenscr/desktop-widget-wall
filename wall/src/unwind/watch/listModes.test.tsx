@@ -281,10 +281,10 @@ describe('one header, rest and grown', () => {
     expect(document.querySelector('.w-list.m-large')).not.toBeNull();
   });
 
-  it('Group by in the sort menu groups the list, grows the card, and the chosen one pressed again shows no groups', async () => {
+  it('Group by in the sort menu groups the list, grows the card, and None shows no groups', async () => {
     render(<WatchCard />);
     const open = () => fireEvent.click(document.querySelector<HTMLButtonElement>('.w-sortchip')!);
-    const by = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('.w-sortmenu [aria-label="Group by"] [role="option"]')].find((b) => b.textContent === name)!;
+    const by = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('.w-sortmenu .w-sortgroup [role="menuitemradio"]')].find((b) => b.textContent === name)!;
     open();
     expect(by('Type')).toBeDefined();
     fireEvent.click(by('Type'));
@@ -293,8 +293,9 @@ describe('one header, rest and grown', () => {
     expect(card().classList.contains('grown')).toBe(true);
     expect([...document.querySelectorAll('.w-ghead')].map((h) => h.getAttribute('aria-label'))).toEqual(['Live, 1', 'Videos, 1', 'Playlists, 1', 'Twitch, 1']);
     open();
-    expect(by('Type').getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(by('Type'));
+    expect(by('Type').getAttribute('aria-checked')).toBe('true');
+    expect(by('None').getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(by('None'));
     await flush();
     expect(document.querySelectorAll('.w-ghead')).toHaveLength(0);
     expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!).group).toBe('none');

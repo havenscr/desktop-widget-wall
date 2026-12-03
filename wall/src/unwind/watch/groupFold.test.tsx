@@ -37,7 +37,7 @@ const press = (el: HTMLElement, key: 'Enter' | ' ') => {
 /** The Group by choices live in the sort chip's menu: open it (if closed) and return the choice. */
 const choice = (name: string) => {
   if (!document.querySelector('.w-sortmenu')) fireEvent.click(document.querySelector<HTMLButtonElement>('.w-sortchip')!);
-  return [...document.querySelectorAll<HTMLButtonElement>('.w-sortmenu [aria-label="Group by"] [role="option"]')].find((b) => b.textContent === name)!;
+  return [...document.querySelectorAll<HTMLButtonElement>('.w-sortmenu .w-sortgroup [role="menuitemradio"]')].find((b) => b.textContent === name)!;
 };
 
 beforeEach(() => {
@@ -58,7 +58,7 @@ afterEach(() => {
 });
 
 describe('the grown card groups', () => {
-  it('keeps the chips while grown and offers Type, Tag, Playlist in the sort menu', async () => {
+  it('keeps the chips while grown and offers None, Type, Tag, Playlist in the sort menu', async () => {
     render(<WatchCard />);
     expect(document.querySelector('.w-chips')).not.toBeNull();
     expect(document.querySelector('.w-gseg')).toBeNull();
@@ -66,20 +66,34 @@ describe('the grown card groups', () => {
     expect(document.querySelector('.w-chips')).not.toBeNull();
     expect(document.querySelector('.w-gseg')).toBeNull();
     fireEvent.click(document.querySelector<HTMLButtonElement>('.w-sortchip')!);
-    expect([...document.querySelectorAll('.w-sortmenu [aria-label="Group by"] [role="option"]')].map((b) => b.textContent)).toEqual(['Type', 'Tag', 'Playlist']);
+    expect([...document.querySelectorAll('.w-sortmenu .w-sortgroup [role="menuitemradio"]')].map((b) => b.textContent)).toEqual(['None', 'Type', 'Tag', 'Playlist']);
     expect(heads()).toHaveLength(0);
   });
 
-  it('groups by type, saves the choice, and pressing it again shows no groups', async () => {
+  it('groups by type, saves the choice, and None shows no groups', async () => {
     render(<WatchCard />);
     await grow();
     fireEvent.click(choice('Type'));
     expect(heads().map((h) => h.getAttribute('aria-label'))).toEqual(['Live, 1', 'Videos, 1', 'Playlists, 1', 'Twitch, 1']);
     expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!).group).toBe('type');
-    expect(choice('Type').getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(choice('Type'));
+    expect(choice('Type').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(choice('None'));
     expect(heads()).toHaveLength(0);
     expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!).group).toBe('none');
+  });
+
+  it('clearing a chip filter with All works while the card is grown', async () => {
+    useListView.getState().setGroup('type');
+    render(<WatchCard />);
+    await grow();
+    const chip = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('.w-chips .w-chip')].find((c) => c.getAttribute('aria-label')?.startsWith(`${name},`))!;
+    fireEvent.click(chip('Live'));
+    expect(rows()).toEqual(['live:Abcdefghij2']);
+    expect(card().classList.contains('grown')).toBe(true);
+    fireEvent.click(chip('All'));
+    expect(rows()).toHaveLength(4);
+    expect(chip('All').getAttribute('aria-pressed')).toBe('true');
+    expect(card().classList.contains('grown')).toBe(true);
   });
 
   it('draws an item once in each of its tags', async () => {
@@ -177,8 +191,8 @@ describe('the grown card groups', () => {
     render(<WatchCard />);
     await grow();
     expect(document.querySelector('.w-sortchip')!.classList.contains('on')).toBe(true);
-    expect(choice('Tag').getAttribute('aria-selected')).toBe('true');
-    expect(choice('Type').getAttribute('aria-selected')).toBe('false');
+    expect(choice('Tag').getAttribute('aria-checked')).toBe('true');
+    expect(choice('Type').getAttribute('aria-checked')).toBe('false');
   });
 
   it('keeps the grouping saved, and at rest the card is the plain chip row and list again', async () => {
@@ -190,7 +204,7 @@ describe('the grown card groups', () => {
     expect(rows()).toHaveLength(4);
     await grow();
     expect(heads().length).toBeGreaterThan(0);
-    expect(choice('Tag').getAttribute('aria-selected')).toBe('true');
+    expect(choice('Tag').getAttribute('aria-checked')).toBe('true');
   });
 
   it('works in the small and large views', async () => {

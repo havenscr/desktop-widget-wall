@@ -1217,20 +1217,19 @@ button.ws-play[aria-disabled='true'] {
 .w-sortmenu button {
   height: 34px;
 }
-/* The Group by section of the sort menu: beside the six orders, so the menu stays as tall as before (it must fit the 310 px card at rest). */
+/* Order and Group by sit side by side (two labelled radio groups), so the menu stays as tall as the six orders and a label. */
 .w-sortmenu.two {
   width: 372px;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  grid-template-rows: repeat(6, 34px);
   column-gap: 6px;
 }
-.w-sortmenu.two > button {
-  grid-column: 1;
+.w-sortcol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 .w-sortgroup {
-  grid-column: 2;
-  grid-row: 1 / 7;
   padding-left: 6px;
   border-left: 1px solid var(--line);
 }
