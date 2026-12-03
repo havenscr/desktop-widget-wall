@@ -788,3 +788,52 @@ it('every comment row has a keyboard-reachable Reply button that opens the compo
   expect(document.querySelector('.oa2-cm[data-replying="true"]')).not.toBeNull();
   expect(document.querySelector('.oa2-cfoot')).toBeNull();
 });
+
+it('a failed status read says why with Check again, never "No YouTube broadcast found"', async () => {
+  const cases: [string, string][] = [
+    ['sign in again', 'Could not check for a broadcast: signed out of YouTube.'],
+    ['quota-all', "Could not check for a broadcast: today's YouTube reads are used up."],
+    ['quota', "Could not check for a broadcast: today's YouTube reads are used up."],
+    ['busy', 'Could not check for a broadcast: YouTube refused the read.'],
+    ['setup broken', 'Could not check for a broadcast: YouTube refused the read.'],
+    ['down', 'Could not check for a broadcast: no network.'],
+  ];
+  for (const [word, line] of cases) {
+    useYtLive.getState().reset();
+    status = live({ state: 'none', chat: false, readAt: sec(Date.now() - 14 * MIN), stale: true, word });
+    await open();
+    await waitFor(() => expect(document.querySelector('.oa2-comments')?.textContent).toContain(line));
+    expect(document.querySelector('.oa2-comments')?.textContent).not.toContain('No YouTube broadcast found');
+    const fresh: unknown[] = [];
+    mocks.set('wall2_ytlive_status', (args) => (fresh.push(args), status));
+    status = live({ state: 'none', chat: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(document.querySelector('.oa2-comments')?.textContent).toContain('No YouTube broadcast found'));
+    expect(fresh).toContainEqual({ fresh: true });
+    mocks.set('wall2_ytlive_status', () => (statusReads++, status));
+    cleanup();
+  }
+});
+
+it('a status read the native side rejects keeps the last state but shows the reason', async () => {
+  status = live({ state: 'none', chat: false });
+  await open();
+  await waitFor(() => expect(document.querySelector('.oa2-comments')?.textContent).toContain('No YouTube broadcast found'));
+  mocks.set('wall2_ytlive_status', () => Promise.reject('down'));
+  await act(() => useYtLive.getState().readStatus(true));
+  expect(document.querySelector('.oa2-comments')?.textContent).toContain('Could not check for a broadcast: no network.');
+  expect(useYtLive.getState().status?.state).toBe('none');
+  expect(screen.getByText('YouTube could not be checked')).toBeTruthy();
+  expect(screen.queryByText('Nothing live on YouTube')).toBeNull();
+});
+
+it('a stale scheduled status with a failed read says why; a fresh one keeps the scheduled line', async () => {
+  status = live({ state: 'scheduled', chat: false, startedAt: null, scheduledAt: Date.now() + 36 * MIN, readAt: sec(Date.now() - 14 * MIN), stale: true, word: 'down' });
+  await open();
+  await waitFor(() => expect(document.querySelector('.oa2-comments')?.textContent).toContain('Could not check for a broadcast: no network.'));
+  cleanup();
+  useYtLive.getState().reset();
+  status = live({ state: 'scheduled', chat: false, startedAt: null, scheduledAt: Date.now() + 36 * MIN, word: null });
+  await open();
+  await waitFor(() => expect(document.querySelector('.oa2-comments')?.textContent).toContain('Chat opens with the broadcast.'));
+});

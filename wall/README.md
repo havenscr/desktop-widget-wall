@@ -208,8 +208,13 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   neither with start time, viewer count, freshness and remaining budgets; and `wall2_ytlive_chat`
   answers up to 30 checked messages. The resolved id and public title are the only values written to
   `onair-channel.json` in the app config folder. Status reads have a 60 second floor (15 seconds for
-  Check again), refresh the uploads candidates at most every five minutes, and use at most 1,200 API
-  units per Pacific day. Chat follows Google's polling hint with a 10 to 60 second floor and uses at
+  Check again), refresh the uploads candidates at most every five minutes (and once more right after a
+  scheduled show's start time passes, so it reads as live on the next status read), and use at most
+  2,000 API units per Pacific day (a whole day of minute reads is 1,728). A show that starts up to an
+  hour late still reads as scheduled. When the last status read failed (or a quota or busy stop from
+  any read holds reads), the Comments card says why (signed out of YouTube, today's reads used up,
+  YouTube refused the read, or no network) with a Check again button, never "No YouTube broadcast
+  found". Chat follows Google's polling hint with a 10 to 60 second floor and uses at
   most 4,000 units per Pacific day. A unit is counted only for an outgoing GET attempt, including a
   retry after a 401. The floors run from the last attempt, and a concurrent read of the same kind gets
   the answer already in memory while the first read is held. Daily counts, the all-day quota stop and

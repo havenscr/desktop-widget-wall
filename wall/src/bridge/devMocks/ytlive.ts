@@ -114,6 +114,7 @@ export function registerYtLiveMocks(): void {
     if (k === 'signedout') return { ...base, state: 'signed-out' };
     if (k === 'scheduled') return { ...base, state: 'scheduled', scheduledAt: t + 36 * MIN };
     if (k === 'none') return base;
+    if (k === 'unread') return { ...base, readAt: sec(t - 14 * MIN), stale: true, word: 'quota-all' };
     const live: LiveStatus = { ...base, state: 'live', startedAt: t - 22 * MIN, viewers: 37, chat: k !== 'refused' };
     if (k === 'stale') return { ...live, readAt: sec(t - 14 * MIN), stale: true, word: 'busy' };
     return live;

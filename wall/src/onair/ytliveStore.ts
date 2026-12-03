@@ -95,8 +95,10 @@ export const useYtLive = create<YtLiveState>((set, get) => ({
     try {
       const status = await ytlive.status(fresh);
       set((s) => ({ status, chat: status.state === 'live' && status.chat ? s.chat : null }));
-    } catch {
-      // The last good status stays and goes stale by its own read time.
+    } catch (e) {
+      // The last good status stays and goes stale by its own read time; the failure's word goes on it, so the card never reads "no broadcast" after a failed read.
+      const word = typeof e === 'string' && e.length > 0 ? e : 'failed';
+      set((s) => (s.status ? { status: { ...s.status, word } } : {}));
     }
   },
   readChat: async () => {

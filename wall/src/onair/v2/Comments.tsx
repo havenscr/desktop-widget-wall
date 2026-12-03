@@ -1,7 +1,7 @@
 import { IconArrowBackUp, IconClock, IconMessageCircle, IconStarFilled } from '@tabler/icons-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { tip } from '../../ui/HoverTip';
-import { chatStale, type LiveChat, type LiveMessage } from '../ytlive';
+import { chatStale, statusStale, type LiveChat, type LiveMessage } from '../ytlive';
 import { useYtLive } from '../ytliveStore';
 import { youtube } from '../../music/youtube';
 import { ChannelLine, ChannelPicker } from './ChannelField';
@@ -10,7 +10,16 @@ import { Head } from './Tiles';
 import { clockText } from './time';
 import { useYtPost } from './ytpostStore';
 
-type View = 'reading' | 'signed-out-card' | 'nochannel' | 'refused' | 'none' | 'scheduled' | 'chatoff' | 'live';
+type View = 'reading' | 'signed-out-card' | 'nochannel' | 'refused' | 'unread' | 'none' | 'scheduled' | 'chatoff' | 'live';
+
+/** The plain reason a status read failed, from the native side's fixed words. */
+export function unreadText(word: string): string {
+  if (word === 'sign in again' || word === 'signed-out') return 'Could not check for a broadcast: signed out of YouTube.';
+  if (word === 'quota' || word === 'quota-all') return "Could not check for a broadcast: today's YouTube reads are used up.";
+  if (word === 'down') return 'Could not check for a broadcast: no network.';
+  return 'Could not check for a broadcast: YouTube refused the read.';
+}
+
 
 function readAgo(readAt: number | null, now: number): string {
   if (readAt === null) return 'YouTube';
@@ -151,10 +160,12 @@ function Quiet({ icon, line, button }: { icon: React.ReactNode; line: string; bu
   );
 }
 
-function pick(channelSet: boolean | null, state: string | null, chat: LiveChat | null, chatOn: boolean): View {
+function pick(channelSet: boolean | null, state: string | null, chat: LiveChat | null, chatOn: boolean, word: string | null, stale: boolean): View {
   if (state === null) return 'reading';
   if (state === 'signed-out') return 'signed-out-card';
   if (state === 'not-set-up' || channelSet === false) return 'nochannel';
+  // A failed last read never reads as "no broadcast": the card says why and offers a fresh read.
+  if (word !== null && (state === 'none' || (state === 'scheduled' && stale))) return 'unread';
   if (state === 'none') return 'none';
   if (state === 'scheduled') return 'scheduled';
   if (!chatOn) return 'chatoff';
@@ -177,7 +188,7 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
   const replyId = useYtPost((s) => s.target?.id ?? null);
   // Leaving the card cancels a held post and drops the draft.
   useEffect(() => () => useYtPost.getState().close(), []);
-  const view = pick(channel === null ? null : channel.set, status?.state ?? null, chat, status?.chat === true);
+  const view = pick(channel === null ? null : channel.set, status?.state ?? null, chat, status?.chat === true, status?.word ?? null, status !== null && statusStale(status, now));
   const noShow = view !== 'live';
   const named = channel?.set === true;
 
@@ -214,6 +225,18 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
         line="YouTube would not let the wall read this chat."
         button={
           <button type="button" className="oa-btn cy" onClick={() => void readChat()} {...tip('Ask YouTube again')}>
+            Check again
+          </button>
+        }
+      />
+    );
+  } else if (view === 'unread') {
+    body = (
+      <Quiet
+        icon={<IconMessageCircle size={22} aria-hidden="true" />}
+        line={unreadText(status?.word ?? '')}
+        button={
+          <button type="button" className="oa-btn cy" onClick={() => void readStatus(true).then(readChat)} {...tip('Ask YouTube again now')}>
             Check again
           </button>
         }

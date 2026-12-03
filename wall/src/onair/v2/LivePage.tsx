@@ -128,7 +128,7 @@ function LiveChips({ now }: { now: number }) {
   } else if (status?.state === 'none') {
     yt = (
       <span className="oa2-chip" data-kind="stale">
-        Nothing live on YouTube
+        {status.word !== null ? 'YouTube could not be checked' : 'Nothing live on YouTube'}
       </span>
     );
   }
