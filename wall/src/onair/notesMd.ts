@@ -65,7 +65,9 @@ export function parseInline(s: string): Span[] {
       }
     } else if (s.startsWith('**', i) || s.startsWith('~~', i)) {
       const mark = s.slice(i, i + 2);
-      const j = s.indexOf(mark, i + 2);
+      let j = s.indexOf(mark, i + 2);
+      // A run of marks closes at its last pair: **a *b*** is bold around an italic.
+      while (j > 0 && s[j + 2] === mark[0]) j += 1;
       if (j > i + 2) {
         flush();
         out.push({ t: mark === '**' ? 'b' : 's', c: parseInline(s.slice(i + 2, j)) });
