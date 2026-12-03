@@ -145,6 +145,15 @@ function boardTasks(): BoardTask[] {
       t('nw2', 'Write up the workshop follow-up for every attendee and send it with the recording and the slides', 'q2', 0, '45', [], 0),
       t('nw3', 'Review the dashboard draft with the client team and record every change they ask for before Friday', 'q3', 0, '30', ['work'], 0),
     ];
+    // `?nowlen=four` makes each title four lines in the wing, `?nowlen=huge` makes the first one taller than the whole lane.
+    const len = knob('nowlen');
+    if (len === 'four') {
+      nw[0].title += ', then send the signed copy to the accountant';
+      nw[1].title += ' and file the notes in the shared folder';
+      nw[2].title += ', and book the follow-up call with them';
+    } else if (len === 'huge') {
+      nw[0].title = `Prepare the quarterly pack: ${Array.from({ length: 30 }, (_, i) => `step ${i + 1} of the long checklist`).join(', ')}`;
+    }
     base.push(...nw);
     try {
       localStorage.setItem(NOW_KEY, JSON.stringify(nw.slice(0, nowN).map((x) => x.id)));

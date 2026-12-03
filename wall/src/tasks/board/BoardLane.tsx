@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RowMark } from '../model';
 import { useRemeasure } from '../../ui/useRemeasure';
 import { BoardRow } from './BoardRow';
@@ -65,6 +65,14 @@ export function BoardLane({
     if (lane.tasks.length === 0) setHiddenRows(0);
   }, [lane.tasks.length]);
   useRemeasure(bodyRef, measure);
+  // A scroll that ends after the snap has settled is measured again, so the window and the count never go stale (the measure above
+  // also ran on every parent render before the Now ids were memoised).
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    list.addEventListener('scrollend', measure);
+    return () => list.removeEventListener('scrollend', measure);
+  }, [measure, lane.tasks.length === 0]);
 
   return (
     <section className="tb-lane" data-lane={lane.id} aria-label={lane.title}>
@@ -105,6 +113,7 @@ export function BoardLane({
             onClick={() => {
               const list = listRef.current;
               if (list && nextTopRef.current !== null) list.scrollTop = nextTopRef.current;
+              requestAnimationFrame(measure);
             }}
           >
             plus {hiddenRows} more

@@ -222,11 +222,28 @@ function measureTasks() {
     const dateEl = document.querySelector('.clk-date');
     if (dateEl && nb.top < dateEl.getBoundingClientRect().bottom + 4) fails.push('tasks: the Now lane starts at y ' + r1(nb.top) + ', over the date line');
     if (rib && nb.bottom > rib.getBoundingClientRect().top + 0.5) fails.push('tasks: the Now lane runs over the timeline');
-    // The list must not need to scroll: a slot that does not fit is clipped.
-    if (list.scrollHeight > list.clientHeight + 1) fails.push('tasks: the Now slots need ' + list.scrollHeight + ' px but have ' + list.clientHeight + ', so a slot is cut off');
+    // Whole slots only: a slot is wholly in the window, or it is the first slot taller than the window (it shows from its top and scrolls inside),
+    // or it is below the window and counted by a "plus N more" control. Never a half slot, never a slot gone with no control.
+    const moreEl = now.querySelector('.tb-slots-more');
+    const more = moreEl && moreEl.getBoundingClientRect().height > 0 ? moreEl : null;
+    const below = shown.filter((li) => li.getBoundingClientRect().top >= lb.bottom - 0.5);
     for (const [i, li] of shown.entries()) {
       const b = li.getBoundingClientRect();
-      if (b.bottom > lb.bottom + 0.5 || b.top < lb.top - 0.5) fails.push('tasks: Now slot ' + (i + 1) + ' is cut by the lane edge');
+      if (b.top < lb.bottom - 0.5 && b.bottom > lb.bottom + 0.5 && !(i === 0 && b.top <= lb.top + 0.5)) fails.push('tasks: Now slot ' + (i + 1) + ' is half in view (it ends ' + r1(b.bottom - lb.bottom) + ' px below the slots window)');
+    }
+    if (below.length > 0) {
+      if (!more) fails.push('tasks: ' + below.length + ' Now slot(s) are out of view and there is no "plus N more" control');
+      else if (more.textContent.trim() !== 'plus ' + below.length + ' more') fails.push('tasks: the Now "' + more.textContent.trim() + '" does not match the ' + below.length + ' slot(s) out of view');
+    }
+    if (more) {
+      const mb = more.getBoundingClientRect();
+      if (below.length === 0 && !shown.some((li) => li.getBoundingClientRect().bottom > lb.bottom + 0.5)) fails.push('tasks: the Now lane shows "' + more.textContent.trim() + '" with every slot in view');
+      if (mb.bottom > nb.bottom + 0.5 || mb.top < lb.bottom - 0.5) fails.push('tasks: the Now "plus N more" control is outside its lane or over the slots');
+      if (mb.height < 39.5) fails.push('tasks: the Now "plus N more" control is ' + r1(mb.height) + ' px tall, under 40');
+    }
+    for (const [i, li] of shown.entries()) {
+      const b = li.getBoundingClientRect();
+      if (b.top < lb.top - 0.5) fails.push('tasks: Now slot ' + (i + 1) + ' starts above the slots window');
       if (i > 0 && b.top < shown[i - 1].getBoundingClientRect().bottom - 0.5) fails.push('tasks: Now slot ' + (i + 1) + ' overlaps slot ' + i);
       if (li.classList.contains('empty')) {
         if (!/Free slot/.test(li.textContent)) fails.push('tasks: an empty Now slot does not say how to fill it');
@@ -287,14 +304,16 @@ function measureTasks() {
       if (inNow) {
         if (!/Out of Now/.test(btn.textContent)) fails.push('tasks: a task in Now offers "' + btn.textContent.trim() + '" instead of Out of Now');
       } else if (filled >= 3) {
-        if (!btn.disabled) fails.push('tasks: all three slots are full but the Now button is still on');
-        if (!why || why.getBoundingClientRect().height === 0 || !/Now is full: finish or take one out/.test(why.textContent)) fails.push('tasks: the full Now button gives no reason');
-        else {
-          const wb = why.getBoundingClientRect();
-          if (wb.right > rb.right + 0.5 || why.scrollWidth > why.clientWidth + 1) fails.push('tasks: the Now is full reason sticks out of the open row');
-        }
+        if (btn.getAttribute('aria-disabled') !== 'true') fails.push('tasks: all three slots are full but the Now button is still on');
+        if (parseFloat(getComputedStyle(btn).opacity) < 0.999) fails.push('tasks: the full Now button is faded (opacity ' + getComputedStyle(btn).opacity + ')');
+        // The button itself says "Now is full" (its reason is its description and tooltip), so the open row is as tall with Now full as with a slot free.
+        if (!why || !/Now is full: finish or take one out/.test(why.textContent) || btn.getAttribute('aria-describedby') !== why.id) fails.push('tasks: the full Now button gives no reason');
+        if (btn.textContent.trim() !== 'Now is full') fails.push('tasks: the full Now button reads "' + btn.textContent.trim() + '", expected "Now is full"');
+        const actsEl = btn.parentElement;
+        if (actsEl.getBoundingClientRect().height > 41) fails.push('tasks: the open row grows when Now is full (the action row is ' + r1(actsEl.getBoundingClientRect().height) + ' px tall)');
+        if (btn.scrollWidth > btn.clientWidth + 1) fails.push('tasks: the full Now button label is cut off');
       } else {
-        if (btn.disabled) fails.push('tasks: a slot is free but the Now button is off');
+        if (btn.getAttribute('aria-disabled') === 'true' || btn.disabled) fails.push('tasks: a slot is free but the Now button is off');
         if (why) fails.push('tasks: the Now is full reason shows with a slot free');
       }
     }
@@ -338,6 +357,8 @@ export default {
       variant('Now empty, a row open', 'now=0', { click: Q2_FIRST }),
       variant('Now one, a row open', 'now=1', { click: Q2_FIRST }),
       variant('Now full, an open row', 'now=3', { click: Q2_FIRST }),
+      variant('Now three four-line titles', 'now=3&nowlen=four'),
+      variant('Now one huge title, taller than the lane', 'now=3&nowlen=huge'),
       variant('Now full, a Now task open', 'now=3', { click: '.tb-row[data-task=nw1] .tb-main' }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
@@ -345,7 +366,8 @@ export default {
     rules: {
       tasksTab: (v, results, emit) => {
         if (!v.name.startsWith('Tasks, ')) return false;
-        for (const f of results.tasksTab) emit('  FAIL ' + f);
+        if (results.tasksTab.measurementError) emit('  FAIL ' + results.tasksTab.measurementError);
+        else for (const f of results.tasksTab) emit('  FAIL ' + f);
         if (!results.tasksTab.length) emit('  ok   tasks: four equal lanes inside the band, 16 px apart, filling the width; texts 16 px or more; labels whole; "plus N more" true; one row open at most');
         return results.tasksTab.length > 0;
       },
@@ -477,9 +499,29 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Now one',
       },
       'tasktab-now-overrun': {
-        css: '.tb-slot { min-height: 120px !important; }',
-        expect: /^ *FAIL tasks: the Now (slots need|lane)/m,
+        css: '.tb-now { min-height: 1000px !important; }',
+        expect: /^ *FAIL tasks: the Now lane (sticks out|runs over)/m,
         appliesTo: (v) => v.name === 'Tasks, Now empty',
+      },
+      'tasktab-now-half-slot': {
+        css: '.tb-slots { height: 300px !important; flex: none !important; }',
+        expect: /^ *FAIL tasks: Now slot .* is half in view/m,
+        appliesTo: (v) => v.name === 'Tasks, Now three four-line titles',
+      },
+      'tasktab-now-no-more': {
+        css: '.tb-slots-more { display: none !important; }',
+        expect: /^ *FAIL tasks: .* Now slot\(s\) are out of view and there is no "plus N more" control/m,
+        appliesTo: (v) => v.name === 'Tasks, Now three four-line titles',
+      },
+      'tasktab-now-full-faded': {
+        css: ".tb-now-btn[aria-disabled='true'] { opacity: 0.5 !important; }",
+        expect: /^ *FAIL tasks: the full Now button is faded/m,
+        appliesTo: (v) => v.name === 'Tasks, Now full, an open row',
+      },
+      'tasktab-now-full-grows': {
+        css: '.tb-now-btn[aria-disabled] { flex: 1 1 100% !important; }',
+        expect: /^ *FAIL tasks: the open row grows when Now is full/m,
+        appliesTo: (v) => v.name === 'Tasks, Now full, an open row',
       },
       'tasktab-now-no-chip': {
         css: '.tb-nowchip { display: none !important; }',
@@ -487,8 +529,8 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Now three long titles',
       },
       'tasktab-now-full-silent': {
-        css: '.tb-now-btn:disabled { display: none !important; } .tb-now-why { display: none !important; }',
-        expect: /^ *FAIL tasks: (the open row has no Now button|the full Now button gives no reason)/m,
+        css: '.tb-now-btn { display: none !important; } .tb-now-why { display: none !important; }',
+        expect: /^ *FAIL tasks: (the open row has no Now button|the Now button is 0 px tall|the full Now button gives no reason)/m,
         appliesTo: (v) => v.name === 'Tasks, Now full, an open row',
       },
       'tasktab-now-covers-date': {

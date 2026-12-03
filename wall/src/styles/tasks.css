@@ -547,9 +547,3 @@
   color: var(--dim);
   cursor: default;
 }
-.tb-now-why {
-  flex: 1 1 0;
-  min-width: 0;
-  font: 400 16px/20px var(--body);
-  color: var(--dim);
-}

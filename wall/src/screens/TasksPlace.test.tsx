@@ -261,7 +261,7 @@ it('with three slots full the Now button is disabled and says why; a slot out re
   await flush();
   fireEvent.click(screen.getByRole('button', { name: 'All' }));
   fireEvent.click(lane('Neither').getByRole('button', { name: 'Open Someday' }));
-  const btn = screen.getByRole('button', { name: 'Now' }) as HTMLButtonElement;
+  const btn = screen.getByRole('button', { name: 'Now is full' }) as HTMLButtonElement;
   // Off by aria-disabled, so it stays focusable and its reason is read; the click does nothing.
   expect(btn.disabled).toBe(false);
   expect(btn.getAttribute('aria-disabled')).toBe('true');
@@ -404,10 +404,9 @@ it('the Now status line reads the slot count as slots change', async () => {
   expect(status()?.getAttribute('aria-live')).toBe('polite');
 });
 
-it('the full-Now reason is laid out beside the buttons, not on a line of its own', () => {
+it('a full Now says so on the button itself and keeps no extra line, no fade', () => {
   const rule = /\.tb-now-why \{([^}]*)\}/.exec(css)?.[1] ?? '';
   expect(rule).not.toMatch(/flex:\s*1 1 100%/);
-  expect(rule).not.toMatch(/opacity/);
   expect(css).not.toMatch(/\.tb-open:disabled/);
   expect(/\.tb-open\[aria-disabled='true'\] \{([^}]*)\}/.exec(css)?.[1] ?? '').not.toMatch(/opacity/);
 });

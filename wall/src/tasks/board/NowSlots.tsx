@@ -1,5 +1,5 @@
 import { IconCheck, IconClockExclamation, IconX } from '@tabler/icons-react';
-import { useCallback, useLayoutEffect, useRef, useState, type FocusEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from 'react';
 import { estText, type RowMark, type TaskItem } from '../model';
 import { UNDO_TIP, undoClick } from '../pendingTick';
 import { TickWait } from '../TaskCard';
@@ -149,6 +149,14 @@ export function NowSlots({
   }, []);
   useLayoutEffect(measure, [measure, tasks, marks, pendingIds]);
   useRemeasure(bodyRef, measure);
+  // A scroll that ends after the snap has settled is measured again, so the window and the count never go stale (the measure above
+  // also ran on every parent render before the Now ids were memoised).
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    list.addEventListener('scrollend', measure);
+    return () => list.removeEventListener('scrollend', measure);
+  }, [measure, tasks.length]);
 
   // Taking a task out, or finishing one, unmounts the control that had focus: focus moves to the next
   // slot's control (or the one before when it was last), and to the Now heading when no slot is left.
@@ -224,6 +232,7 @@ export function NowSlots({
             onClick={() => {
               const list = listRef.current;
               if (list && nextTopRef.current !== null) list.scrollTop = nextTopRef.current;
+              requestAnimationFrame(measure);
             }}
           >
             plus {hiddenSlots} more

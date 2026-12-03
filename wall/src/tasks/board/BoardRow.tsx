@@ -210,13 +210,14 @@ export function BoardRow({
                 aria-disabled={nowFull ? true : undefined}
                 aria-describedby={nowFull ? nowWhy : undefined}
                 onClick={nowFull ? undefined : onNow}
+                {...(nowFull ? tip(NOW_FULL) : {})}
               >
                 <IconBolt size={18} stroke={2} aria-hidden="true" />
-                Now
+                {nowFull ? 'Now is full' : 'Now'}
               </button>
             )}
             {!inNow && nowFull && (
-              <span className="tb-now-why" id={nowWhy}>
+              <span className="u-sr-only tb-now-why" id={nowWhy}>
                 {NOW_FULL}
               </span>
             )}
