@@ -143,32 +143,47 @@ function measureWatchChannels() {
 }
 
 /**
- * Runs in the page. The filter chips: every chip is whole inside the strip or parked out of sight (never cut by an edge, never "ve 1"), the
- * chosen chip is one of the whole ones, the count of chips is what the saved items need (All, Live, Videos, Playlists, Channels, Twitch when all are present).
+ * Runs in the page. The filter chips: every chip drawn is whole inside the strip (never cut by an edge, faded or parked out of sight); at rest the chips
+ * that do not fit stand behind one "+N" chip (named for them), grown every chip shows and there is no "+N"; the chosen chip is among the shown ones; the
+ * chips shown plus the N behind "+N" are what the saved items need (All, Live, Videos, Playlists, Channels, Twitch when all are present).
  */
 function measureWatchChips() {
   const fails = [];
   const strip = document.querySelector('.w-card .w-chips');
   if (!strip) return { chips: 0, whole: 0, fails };
+  const grown = strip.classList.contains('wrap');
   const box = strip.getBoundingClientRect();
-  const run = strip.scrollWidth > strip.clientWidth + 1;
   const left = box.left + 6;
-  const right = box.right - 6 - (run ? 24 : 0);
-  const chips = [...strip.children];
+  const right = box.right - 6;
+  const kids = [...strip.children];
+  const chips = kids.filter((c) => !c.classList.contains('w-more'));
+  const more = kids.find((c) => c.classList.contains('w-more'));
   let whole = 0;
   for (const c of chips) {
     const b = c.getBoundingClientRect();
     const name = (c.querySelector('.w-chip-name')?.textContent || '?').trim();
-    const parked = getComputedStyle(c).opacity === '0';
+    const faded = getComputedStyle(c).opacity !== '1' || c.hasAttribute('data-part');
     const inside = b.left >= left - 0.5 && b.right <= right + 0.5;
-    if (!parked && !inside) fails.push("a chip (" + name + ") is cut by the strip's edge");
-    if (!parked && c.scrollWidth > c.clientWidth + 1) fails.push('the chip ' + name + ' cuts its own text');
-    if (!parked) whole += 1;
-    if (c.getAttribute('aria-pressed') === 'true' && parked) fails.push('the chosen chip (' + name + ') is out of sight');
+    if (!inside) fails.push("a chip (" + name + ") is cut by the strip's edge");
+    if (faded) fails.push('a chip (' + name + ') is faded or parked out of sight');
+    if (c.scrollWidth > c.clientWidth + 1) fails.push('the chip ' + name + ' cuts its own text');
+    whole += 1;
     if (parseFloat(getComputedStyle(c).fontSize) < 15.99) fails.push('the chip ' + name + ' is under 16 px');
   }
+  if (!chips.some((c) => c.getAttribute('aria-pressed') === 'true')) fails.push('the chosen chip is not among the shown ones');
+  let hidden = 0;
+  if (more) {
+    const m = /^(\d+) more types?: /.exec(more.getAttribute('aria-label') || '');
+    if (!m) fails.push('the +N chip is not named for the chips it holds');
+    else hidden = Number(m[1]);
+    const mb = more.getBoundingClientRect();
+    if (mb.width === 0) fails.push('the +N chip is not drawn');
+    else if (mb.right > right + 0.5 || mb.left < left - 0.5) fails.push('the +N chip is cut by the strip edge');
+    if (more.textContent.trim() !== '+' + hidden) fails.push('the +N chip says "' + more.textContent.trim() + '" but holds ' + hidden);
+    if (grown) fails.push('the +N chip shows while the card is grown (every chip shows then)');
+  }
   if (whole < 3) fails.push('only ' + whole + ' chips show whole');
-  return { chips: chips.length, whole, run, fails };
+  return { chips: whole + hidden, whole, hidden, grown, fails };
 }
 
 const state = (name, extra, expect, actions) => ({ screen: 'unwind', name: `watch channels: ${name}`, query: `${BASE}${extra}`, custom: true, expect, ...(actions ? { actions } : {}) });
@@ -248,9 +263,11 @@ export default {
         if (!variant.name.startsWith('Watch channels, ') || !m || m.chips === 0) return false;
         const fails = m.fails.slice();
         if ([V_CHIPS, V_CHIPS_LIST].includes(variant.name) && m.chips < 6) fails.push('only ' + m.chips + ' chips (All, Live, Videos, Playlists, Channels, Twitch), so the check proves nothing');
+        if ([V_REST, V_CHIPS].includes(variant.name) && !m.hidden) fails.push('no +N chip at rest although the chips cannot all fit');
+        if ([V_LIST, V_CHIPS_LIST].includes(variant.name) && m.hidden) fails.push('a +N chip while grown');
         for (const f of fails) emit(`  FAIL watch channels: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch channels: ' + m.chips + ' chips, ' + m.whole + ' whole inside the strip and the rest parked out of sight, none cut by an edge, the chosen one in view');
+        emit('  ok   watch channels: ' + m.chips + ' chips, ' + m.whole + ' whole inside the strip' + (m.hidden ? ' and ' + m.hidden + ' behind the +N chip' : ', no +N chip') + ', none cut or faded, the chosen one in view');
         return false;
       },
     },
@@ -264,8 +281,9 @@ export default {
       'chrow-gutter': { css: '.w-list .w-row.ch-row .w-play { gap: 4px !important; }', expect: /^ *FAIL watch channels: the gutter between the (face and the name|name and the badge) of/m, appliesTo: on(V_LIST, V_SMALL) },
       'chrow-title-ellipsis': { css: '.w-chsub { white-space: nowrap !important; text-overflow: ellipsis !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the newest title of "[^"]*" is cut/m, appliesTo: on(V_SMALL, V_LARGE, L_SMALL, V_LARGE_N, L_LARGE) },
       'chrow-title-box': { css: '.w-chsub { height: 18px !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the newest title of "[^"]*" is cut/m, appliesTo: on(V_LARGE, V_LARGE_N, L_LARGE) },
-      'chrow-chip-cut': { css: '.w-chips > .w-chip[data-part] { opacity: 1 !important; pointer-events: auto !important; }', expect: /^ *FAIL watch channels: a chip \([^)]*\) is cut by the strip's edge/m, appliesTo: on(V_REST, V_LIST, V_CHIPS, V_CHIPS_LIST) },
-      'chrow-chip-hidden': { css: '.w-chips > .w-chip[aria-pressed="true"] { opacity: 0 !important; }', expect: /^ *FAIL watch channels: the chosen chip \([^)]*\) is out of sight/m, appliesTo: on(V_REST, V_CHIPS) },
+      'chrow-chip-cut': { css: '.w-chips > .w-chip:nth-child(2) { margin-right: 400px !important; }', expect: /^ *FAIL watch channels: a chip \([^)]*\) is cut by the strip's edge/m, appliesTo: on(V_REST, V_CHIPS) },
+      'chrow-chip-hidden': { css: '.w-chips > .w-chip[aria-pressed="true"] { opacity: 0 !important; }', expect: /^ *FAIL watch channels: a chip \([^)]*\) is faded or parked out of sight/m, appliesTo: on(V_REST, V_CHIPS) },
+      'chrow-no-more': { css: '.w-chips > .w-more { display: none !important; }', expect: /^ *FAIL watch channels: the \+N chip is not drawn/m, appliesTo: on(V_CHIPS) },
       'chrow-align': { css: '.w-list.m-small .w-row.ch-row .w-text { margin-left: 4px !important; }', expect: /^ *FAIL watch channels: the text of "[^"]*" starts [\d.-]+ px from its siblings/m, appliesTo: on(V_SMALL, L_SMALL) },
       'chrow-badge-hover': { css: '.lib .lib-grid.m-list .w-row.ch-row.fit-hover .w-play > .w-newbadge { visibility: hidden !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" is hidden/m, appliesTo: on(L_LIST_HOVER) },
       'chrow-badge-under': { css: '.lib .lib-grid.m-list .w-row.ch-row.fit-hover .w-play > .w-newbadge { margin-right: 0 !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" is under the row's actions/m, appliesTo: on(L_LIST_HOVER) },

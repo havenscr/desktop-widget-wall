@@ -242,7 +242,7 @@ function DraftRow({ onDone, onError }: { onDone: () => void; onError: (line: str
  * made shows its tile and its count, and plays from its first video; a connected YouTube playlist shows the word
  * "YouTube". Empty, it explains itself and the field fills the card; past the rows that fit, the list scrolls.
  */
-function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; expanded: boolean; onGrow: () => void }) {
+function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGrow }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; expanded: boolean; grownNow: boolean; onGrow: () => void }) {
   const saved = useWatchStore((s) => s.saved);
   const lists = useOwnLists((s) => s.lists);
   const playing = useWatchStore((s) => s.playing);
@@ -648,7 +648,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
           <IconArrowsMaximize size={18} aria-hidden="true" />
         </button>
       </div>
-      {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} group={view.group} onGroup={chooseGroup} expanded={expanded} onMore={onGrow} /> : null}
+      {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} group={view.group} onGroup={chooseGroup} expanded={grownNow} onMore={onGrow} /> : null}
       <ul className={`w-list${list.more ? ' more' : ''}${mode === 'list' ? '' : ` m-${mode}`}`} ref={list.ref} onScroll={list.check}>
         {draft ? (
           <li key="draft">
@@ -1028,7 +1028,7 @@ export function WatchCard() {
       onFocusCapture={grow.handlers.onFocusCapture}
       onBlurCapture={grow.handlers.onBlurCapture}
     >
-      {mode === 'edit' ? <OwnEditor id={open!} /> : mode === 'follow' ? <OwnFollow view={own!} /> : <WatchList empty={empty} draft={draft} setDraft={setDraft} host={card} own={own} expanded={grow.grown || closing} onGrow={grow.open} />}
+      {mode === 'edit' ? <OwnEditor id={open!} /> : mode === 'follow' ? <OwnFollow view={own!} /> : <WatchList empty={empty} draft={draft} setDraft={setDraft} host={card} own={own} expanded={grow.grown || closing} grownNow={grow.grown} onGrow={grow.open} />}
     </section>
   );
 }

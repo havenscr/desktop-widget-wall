@@ -11,7 +11,7 @@ interface Props {
   /** The grouping, set in the sort chip's menu ("Group by"). */
   group?: GroupBy;
   onGroup?: (group: GroupBy) => void;
-  /** True while the card is grown: every chip shows, wrapping onto a second line when they do not fit one. */
+  /** True while the card is grown (not while it shrinks back): every chip shows, wrapping onto more lines when they do not fit one. */
   expanded?: boolean;
   /** The "+N" chip was tapped: grow the card so every chip shows. */
   onMore?: () => void;

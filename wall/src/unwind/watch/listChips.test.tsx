@@ -15,9 +15,9 @@ import { LISTVIEW_KEY, resetListView, useListView } from './listViewStore';
 
 vi.setConfig({ testTimeout: 20_000 });
 
-const flush = async () => {
+const flush = async (ms = 0) => {
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(ms);
   });
 };
 const type = async (text: string) => {
