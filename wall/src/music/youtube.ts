@@ -32,10 +32,19 @@ export interface YtMoodAnswer { items: YtVideo[]; cached: boolean; searchesLeft:
 /** A page of answers and the token of the next page (null at the end). */
 export interface YtPage<T> { items: T[]; next: string | null }
 
+/** One upload from a channel's feed: the video id, its title (cleaned, at most 200 characters) and when it went up (seconds since 1970). */
+export interface YtUpload { id: string; title: string; at: number }
+/** One channel's latest uploads, newest first (at most 15). `stale` is true when the last read failed and an older copy is shown. */
+export interface YtChannelFeed { id: string; name: string; stale: boolean; uploads: YtUpload[] }
+/** A channel looked up by its @handle: its id, name and, only when it is on one of Google's two picture hosts, its picture. */
+export interface YtChannelFound { id: string; title: string; pic: string | null }
+
 /** The same patterns Rust checks, so a bad id or token is refused before any call (attack rule 11). */
 export const PLAYLIST_ID = /^[A-Za-z0-9_-]{2,64}$/;
 export const PAGE_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+export const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
+export const HANDLE = /^[A-Za-z0-9._-]{3,30}$/;
 const refuse = <T,>(): Promise<T> => Promise.reject(new Error('invalid'));
 const tokenOk = (t?: string | null) => t == null || PAGE_TOKEN.test(t);
 
@@ -69,6 +78,12 @@ export const youtube = {
   /** Title, channel and length for 1 to 50 video ids from an own playlist. */
   videos: (ids: readonly string[]): Promise<YtDetail[]> =>
     ids.length >= 1 && ids.length <= 50 && ids.every((id) => VIDEO_ID.test(id)) ? invoke<YtDetail[]>('wall2_youtube_videos', { ids: [...ids] }) : refuse(),
+  /** The latest uploads of 1 to 50 channels, from YouTube's public feeds (no sign-in, no quota). A channel whose read failed and that was never read before is left out. */
+  channelFeeds: (ids: readonly string[]): Promise<YtChannelFeed[]> =>
+    ids.length >= 1 && ids.length <= 50 && ids.every((id) => CHANNEL_ID.test(id)) ? invoke<YtChannelFeed[]>('wall2_youtube_channel_feeds', { ids: [...ids] }) : refuse(),
+  /** A channel's id, name and picture from its @handle (without the @). Signed in only: signed out Rust answers `sign in again`. */
+  resolveChannel: (handle: string): Promise<YtChannelFound> =>
+    HANDLE.test(handle) ? invoke<YtChannelFound>('wall2_youtube_channel_resolve', { handle }) : refuse(),
   /** The wall started this video: Rust adds it to the play record (ids and times only). */
   notePlay: (id: string): Promise<void> => (VIDEO_ID.test(id) ? invoke<void>('wall2_youtube_note_play', { id }) : refuse()),
   /** What the wall played in the last 30 days, newest first (at most 200). */

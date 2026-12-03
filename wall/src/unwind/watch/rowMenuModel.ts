@@ -14,6 +14,8 @@ export function linkText(ref: WatchRef): string {
       return `https://www.twitch.tv/${ref.id}`;
     case 'own':
       return '';
+    case 'channel':
+      return `https://www.youtube.com/channel/${ref.id}`;
   }
 }
 

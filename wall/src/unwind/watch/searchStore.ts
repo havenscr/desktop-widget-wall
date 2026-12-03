@@ -72,7 +72,8 @@ export function isLinkText(text: string): boolean {
   const t = text.trim();
   if (!t || /\s/.test(t)) return false;
   if (/^https?:\/\//i.test(t)) return true;
-  if (parseLink(t).ok) return true;
+  const link = parseLink(t);
+  if (link.ok || link.handle) return true;
   return LINK_HOSTS.has(t.split(/[/?#]/)[0]!.toLowerCase());
 }
 
