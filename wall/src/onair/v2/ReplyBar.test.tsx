@@ -4,7 +4,8 @@ import { mocks } from '../../bridge/tauri';
 import type { PostAccounts } from '../ytpost';
 import { Comments } from './Comments';
 import { ReplyBar } from './ReplyBar';
-import { POST_CAP, useYtPost } from './ytpostStore';
+import { useYtLive } from '../ytliveStore';
+import { NEW_TARGET, POST_CAP, useYtPost } from './ytpostStore';
 
 const ACCOUNTS: PostAccounts = {
   setup: true,
@@ -414,4 +415,79 @@ it('unmounting the Comments card cancels a held ticket and stops polling', async
   await act(() => vi.advanceTimersByTimeAsync(3000));
   expect(polls).toBe(before);
   expect(useYtPost.getState().target).toBeNull();
+});
+
+// ---- a new message in the live chat (no comment being answered) ----------------------------------------------------------
+const LIVE_STATUS = { state: 'live', startedAt: 1, scheduledAt: null, viewers: 3, chat: true, readAt: 1000, stale: false, word: null, statusLeft: 1000, chatLeft: 1000, freshUsedUp: false } as const;
+const LIVE_CHAT = { state: 'ok', messages: [], readAt: 1000, stale: false, stoppedAt: null, word: null } as const;
+const showCard = (status: object | null, chat: object | null) => {
+  useYtLive.setState({ channel: { set: true, title: 'Sample Studio' }, status: status as never, chat: chat as never });
+  return render(<Comments now={1000} />);
+};
+
+it('a live card with no comments yet shows a Comment button that opens the bar for a new message', async () => {
+  showCard(LIVE_STATUS, LIVE_CHAT);
+  expect(screen.getByText(/No comments yet/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(useYtPost.getState().target).toEqual(NEW_TARGET);
+  expect(screen.getByText('New comment')).toBeTruthy();
+  expect(screen.queryByText(/Replying to/)).toBeNull();
+  expect((screen.getByLabelText('New comment') as HTMLInputElement).value).toBe('');
+  fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
+  expect(screen.getByText('Comment as')).toBeTruthy();
+  expect(screen.getByText('Sample Studio', { selector: 'b' })).toBeTruthy();
+});
+
+it('the Comment button is hidden when nothing is live, the chat is off, or the chat is stale or ended', () => {
+  for (const [status, chat] of [
+    [null, null],
+    [{ ...LIVE_STATUS, state: 'none' }, null],
+    [{ ...LIVE_STATUS, state: 'scheduled', scheduledAt: 5000 }, null],
+    [{ ...LIVE_STATUS, chat: false }, null],
+    [LIVE_STATUS, { ...LIVE_CHAT, state: 'ended' }],
+    [LIVE_STATUS, { ...LIVE_CHAT, state: 'quota', stoppedAt: 900 }],
+  ] as const) {
+    const v = showCard(status, chat);
+    expect(screen.queryByRole('button', { name: 'Comment' })).toBeNull();
+    v.unmount();
+  }
+});
+
+it('an aged chat hides the Comment button, and the same chat read a moment ago shows it', () => {
+  useYtLive.setState({ channel: { set: true, title: 'Sample Studio' }, status: LIVE_STATUS as never, chat: { ...LIVE_CHAT, readAt: 1000 } as never });
+  const fresh = render(<Comments now={1000 + 30_000} />);
+  expect(screen.getByRole('button', { name: 'Comment' })).toBeTruthy();
+  fresh.unmount();
+  const aged = render(<Comments now={1000 + 120_000} />);
+  expect(screen.queryByRole('button', { name: 'Comment' })).toBeNull();
+  aged.unmount();
+  useYtLive.setState({ chat: { ...LIVE_CHAT, stale: true } as never });
+  render(<Comments now={1000} />);
+  expect(screen.queryByRole('button', { name: 'Comment' })).toBeNull();
+});
+
+it('a new message sends with no target, shows the same hold, and an error keeps the text with the reply sentence', async () => {
+  showCard(LIVE_STATUS, LIVE_CHAT);
+  fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  act(() => useYtPost.getState().pick('ae'));
+  fireEvent.change(screen.getByLabelText('New comment'), { target: { value: 'Welcome in' } });
+  await act(() => useYtPost.getState().send());
+  expect(sent).toEqual([['ae', null, 'Welcome in']]);
+  expect(screen.getByText(/Posting as Sample Studio/)).toBeTruthy();
+  answer = 'chat-ended';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(screen.getByRole('alert').textContent).toBe('The broadcast ended, so chat is closed.');
+  expect((screen.getByLabelText('New comment') as HTMLInputElement).value).toBe('Welcome in');
+});
+
+it('an empty new message cannot be sent', async () => {
+  showCard(LIVE_STATUS, LIVE_CHAT);
+  fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  act(() => useYtPost.getState().pick('ae'));
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(sent).toEqual([]);
 });

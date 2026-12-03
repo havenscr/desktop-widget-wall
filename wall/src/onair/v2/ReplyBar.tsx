@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { tip } from '../../ui/HoverTip';
 import { POST_SLOTS, type PostSlot } from '../ytpost';
 import { avatarTile } from './Comments';
-import { capLeft, errorLine, left, mention, SLOT_NAMES, UNDO_MS, useYtPost, WARN_LEFT } from './ytpostStore';
+import { capLeft, errorLine, isNew, left, mention, SLOT_NAMES, UNDO_MS, useYtPost, WARN_LEFT } from './ytpostStore';
 
 /** The round tile beside an account: the first letter of its channel title (the native status carries no picture). */
 function Face({ name }: { name: string }) {
@@ -104,7 +104,8 @@ export function ReplyBar() {
   const accounts = s.accounts?.accounts ?? [];
   const slotName = s.slot ? (accounts.find((a) => a.slot === s.slot)?.channelTitle ?? SLOT_NAMES[s.slot]) : '';
   const room = left(s.text);
-  const bare = s.text.trim() === mention(target.name).trim();
+  const fresh = isNew(target);
+  const bare = fresh ? false : s.text.trim() === mention(target.name).trim();
   const canSend = s.phase === 'compose' && s.slot !== null && room >= 0 && !bare && s.text.trim() !== '';
   const ons = POST_SLOTS.filter((x) => accounts.find((a) => a.slot === x)?.signedIn === true);
   const firstOn = ons[0];
@@ -148,10 +149,22 @@ export function ReplyBar() {
     <div className="oa2-rb" data-phase={s.phase} onKeyDown={onKey} onFocus={onFocusIn}>
       <div className="oa2-rb-top">
         <span className="oa2-rb-to">
-          Replying to <b>{target.name}</b>
+          {fresh ? (
+            slotName ? (
+              <>
+                Comment as <b>{slotName}</b>
+              </>
+            ) : (
+              'New comment'
+            )
+          ) : (
+            <>
+              Replying to <b>{target.name}</b>
+            </>
+          )}
         </span>
         <span className="oa2-rb-hint">{hint}</span>
-        <button type="button" className="oa2-rb-x" aria-label="Cancel reply" onClick={() => s.close()} {...tip('Cancel reply (Esc)')}>
+        <button type="button" className="oa2-rb-x" aria-label={fresh ? 'Cancel comment' : 'Cancel reply'} onClick={() => s.close()} {...tip(fresh ? 'Cancel comment (Esc)' : 'Cancel reply (Esc)')}>
           <IconX size={20} aria-hidden="true" />
         </button>
       </div>
@@ -224,7 +237,7 @@ export function ReplyBar() {
               ref={box}
               className="oa2-rb-text"
               type="text"
-              aria-label={`Reply to ${target.name}`}
+              aria-label={fresh ? 'New comment' : `Reply to ${target.name}`}
               value={s.text}
               spellCheck={false}
               autoComplete="off"

@@ -15,8 +15,10 @@ const CHANGE = '.oa2-chl .oa-btn';
 const ROW = '.oa2-chm-row';
 // The reply flow: the newest row's Reply button, an account chip, a typed line, Send.
 const REPLY = '.oa2-cms .oa2-cm:last-child .oa2-cm-reply';
+const COMMENT = '.oa2-cfoot .oa2-cf-comment';
 const CHIP = (slot) => `.oa2-rb-chip[data-chip="${slot}"]`;
 const TYPED = 'type:.oa2-rb-text=@Theo thank you';
+const TYPEDNEW = 'type:.oa2-rb-text=Welcome to the show';
 const SEND = '.oa2-rb-send';
 
 // Runs in the page: nothing here may refer to anything outside this function.
@@ -223,6 +225,22 @@ function measureOnAirLive() {
       if (new Set([...range.getClientRects()].map((x) => Math.round(x.top / 4))).size > 1) fails.push('on air live: a Reply button label wraps');
     }
   }
+  // A live card that is reading fine has a Comment button in its foot: 16 px, one line, inside the card and clear of the list.
+  const cmtBtn = cEl ? cEl.querySelector('.oa2-cf-comment') : null;
+  if (cEl && cEl.getAttribute('data-view') === 'live' && !root.querySelector('.oa2-rb') && !list?.getAttribute('data-dim')?.includes('true')) {
+    if (!cmtBtn || getComputedStyle(cmtBtn).display === 'none') fails.push('on air live: the card has no Comment button');
+    else {
+      const cb = cmtBtn.getBoundingClientRect();
+      const cardb = cEl.getBoundingClientRect();
+      if ((cmtBtn.textContent || '').trim() !== 'Comment') fails.push('on air live: the Comment button does not read Comment');
+      if (parseFloat(getComputedStyle(cmtBtn).fontSize) < 15.99) fails.push('on air live: the Comment button text is under 16 px');
+      if (cmtBtn.scrollWidth > cmtBtn.clientWidth + 0.5 || cb.height > 40.5) fails.push('on air live: the Comment button label is cut or wraps');
+      if (cb.left < cardb.left - 0.5 || cb.right > cardb.right + 0.5 || cb.bottom > cardb.bottom + 0.5) fails.push('on air live: the Comment button is outside the comments card');
+      if (list && list.getBoundingClientRect().bottom > cb.top + 0.5) fails.push('on air live: the comments list reaches into the Comment button');
+      const fine = cEl.querySelector('.oa2-cfoot .oa2-fine');
+      if (fine && fine.getBoundingClientRect().right > cb.left + 0.5) fails.push('on air live: the foot line runs under the Comment button');
+    }
+  }
   const rb = root.querySelector('.oa2-rb');
   if (rb && cEl) {
     const rbb = rb.getBoundingClientRect();
@@ -231,7 +249,8 @@ function measureOnAirLive() {
     if (rbb.left < cb.left - 0.5 || rbb.right > cb.right + 0.5 || rbb.bottom > cb.bottom + 0.5) fails.push('on air live: the compose row is outside the comments card');
     if (list && list.getBoundingClientRect().bottom > rbb.top + 0.5) fails.push('on air live: the comments list reaches into the compose row');
     if (list && Math.abs(rbb.left - list.getBoundingClientRect().left) > 1 && Math.abs(rbb.right - list.getBoundingClientRect().right) > 1) fails.push('on air live: the compose row does not line up with the comments list');
-    if (!chatRows.some((row) => row.hasAttribute('data-replying'))) fails.push('on air live: no comment row is marked as the one being answered');
+    const fresh = /^(Comment as|New comment)/.test((rb.querySelector('.oa2-rb-to')?.textContent || '').trim());
+    if (!fresh && !chatRows.some((row) => row.hasAttribute('data-replying'))) fails.push('on air live: no comment row is marked as the one being answered');
     const oneLine = (e) => {
       const range = document.createRange();
       range.selectNodeContents(e);
@@ -349,6 +368,11 @@ export default {
       state('no channel', 'yt=notsetup', ['Name your YouTube channel to show its comments here.', 'Name channel', '!Channel:']),
       state('signed out', 'yt=signedout', ['Sign in to YouTube to show comments here.', 'Sign in']),
       state('refused', 'yt=refused', ['YouTube would not let the wall read this chat.', 'Check again']),
+      state('comment button, no comments yet', 'yt=empty', ['No comments yet.', 'Comment']),
+      state('comment, bar open on an empty chat', 'yt=empty&ytpost=all', ['New comment', 'Sample Studio', 'Sample Advisory', 'Sample Workshop', 'Send', '200 left'], COMMENT),
+      state('comment, picked account', 'yt=empty&ytpost=all', ['Comment as', 'Sample Studio', 'Send'], `${COMMENT} >> ${CHIP('ae')}`),
+      state('comment, posted', 'yt=empty&ytpost=all&ytreply=posted', ['Posted as Sample Studio'], `${COMMENT} >> ${CHIP('ae')} >> ${TYPEDNEW} >> ${SEND}`),
+      state('comment, an error keeps the text', 'yt=empty&ytpost=all&ytreply=err-too-fast', ['Too fast for YouTube. Wait a moment, then send.', 'left'], `${COMMENT} >> ${CHIP('ae')} >> ${TYPEDNEW} >> ${SEND}`),
       state('reply, composer open with one account', 'yt=live&ytpost=one', ['Replying to', 'Theo', 'Sample Studio', 'Havens Consulting', 'Sign in in Tools', 'Pick an account', '194 left', 'Send'], REPLY),
       state('reply, composer with a picked account', 'yt=live&ytpost=all', ['Replying to', 'Sample Studio', 'Sample Advisory', 'Sample Workshop', 'Send', '!Sign in in Tools'], `${REPLY} >> ${CHIP('hc')}`),
       state('reply, undo bar', 'yt=live&ytpost=all&ytreply=hold', ['Posting as Sample Advisory in', 'Undo'], `${REPLY} >> ${CHIP('hc')} >> ${TYPED} >> ${SEND}`),
@@ -388,6 +412,10 @@ export default {
       variant('studio keys, no window', 'yt=none&swin=none'),
       variant('studio keys, several windows', 'yt=none&swin=several'),
       variant('studio window minimized', 'yt=none&swin=minimized'),
+      variant('comment, empty chat, button', 'yt=empty'),
+      variant('comment, empty chat, bar open', 'yt=empty&ytpost=all', { click: COMMENT }),
+      variant('comment, empty chat, long channel name', 'yt=empty&ytpost=long', { click: `${COMMENT} >> ${CHIP('personal')}` }),
+      variant('comment, a failed post', 'yt=empty&ytpost=all&ytreply=err-too-fast', { click: `${COMMENT} >> ${CHIP('ae')} >> ${TYPEDNEW} >> ${SEND}` }),
       variant('reply, composer open, one account', 'yt=live&ytpost=one', { click: REPLY }),
       variant('reply, composer open, no account signed in', 'yt=live&ytpost=out', { click: REPLY }),
       variant('reply, composer open, long channel name', 'yt=live&ytpost=long', { click: `${REPLY} >> ${CHIP('personal')}` }),
@@ -416,6 +444,7 @@ export default {
       'onair-reply-undo-short': { css: '.oa2-rb-undo { width: 300px !important; }', expect: /^ *FAIL on air live: the undo bar does not fill the compose row/m, appliesTo: isNamed('reply, undo bar') },
       'onair-reply-counter-out': { css: '.oa2-rb-ct { position: absolute !important; right: -40px !important; }', expect: /^ *FAIL on air live: the counter is outside the text box/m, appliesTo: isNamed('reply, composer open, one account') },
       'onair-reply-small': { css: '.oa2-rb-ct { font-size: 12px !important; }', expect: /^ *FAIL on air live: "\d+ left" is 12 px/m, appliesTo: isNamed('reply, composer open, one account') },
+      'onair-comment-hidden': { css: '.oa2-cf-comment { display: none !important; }', expect: /^ *FAIL on air live: the card has no Comment button/m, appliesTo: isNamed('no comments yet') },
       'onair-reply-hidden': { css: '.oa2-cm-reply { display: none !important; }', expect: /^ *FAIL on air live: a comment row has no Reply button/m, appliesTo: isNamed('live with comments') },
       'onair-notes-wide': { css: '.oa2 .oa-card.oa2-livenotes { width: 620px !important; }', expect: /^ *FAIL on air live: \.oa2-livenotes is at/m, appliesTo: isNamed('live with comments') },
       'onair-run-file': { css: '.oa2-runline[hidden] { display: flex !important; min-height: 20px; }', expect: /^ *FAIL on air live: the run line is shown with no parts/m, appliesTo: isNamed('live with comments') },
