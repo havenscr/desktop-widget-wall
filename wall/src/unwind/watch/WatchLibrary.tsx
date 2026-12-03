@@ -7,8 +7,9 @@ import { useSignalStore } from '../../signals/store';
 import { AddMenu } from './AddToPlaylist';
 import { LibraryRail } from './LibraryRail';
 import { ALL_PICK, libraryItems, pickedList, pickExists, playlistLine, playlistVideos, railCounts, type RailPick } from './libraryModel';
-import { countLine } from './listView';
-import { RowLead, RowText } from './ListRows';
+import { countLine, rowDate, rowName } from './listView';
+import { useNow } from './useNow';
+import { RowLead, RowText, RowWhen } from './ListRows';
 import { useListView, type ListMode } from './listViewStore';
 import { kindName, refKey } from './links';
 import { openInBrowser } from './openInBrowser';
@@ -62,6 +63,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const inCall = useSignalStore((s) => s.call !== null);
   const own = useOwnView();
   const view = useListView();
+  const now = useNow();
   const mode = view.mode;
   const [text, setText] = useState('');
   const [chosen, setPick] = useState<RailPick>(ALL_PICK);
@@ -206,7 +208,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
               disabled={inCall && !here}
               title={inCall && !here ? 'Video waits until the call ends' : here ? `${item.label} is playing. Show it.` : count === 0 ? 'Empty: click to add videos' : `Play ${item.label} (your playlist)`}
               aria-pressed={here}
-              aria-label={item.label}
+              aria-label={rowName(item, view.sort, now)}
               onClick={() => {
                 if (here) setFollow(true);
                 else if (count === 0) useOwnLists.getState().setOpen(item.id);
@@ -214,10 +216,11 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
               }}
             >
               <RowLead item={item} mode={mode} glyph={<KindIcon kind="own" />} tipProps={tip(kindName('own'))} />
-              <RowText item={item} mode={mode} sub={countText(count)}>
+              <RowText item={item} mode={mode} sub={countText(count)} when={rowDate(item, view.sort, now, mode === 'list')}>
                 {item.label}
               </RowText>
               <TagPills tags={item.tags} label={item.label} mode={mode} />
+              <RowWhen when={rowDate(item, view.sort, now)} mode={mode} />
             </button>
             <button type="button" className="w-mini" title={`Edit ${item.label}`} aria-label={`Edit ${item.label}`} onClick={() => useOwnLists.getState().setOpen(item.id)}>
               <IconPencil size={18} aria-hidden="true" />
@@ -239,14 +242,15 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
             disabled={inCall && !on}
             title={inCall && !on ? 'Video waits until the call ends' : on ? `${item.label} is on` : `Play ${item.label} (${kindName(item.kind).toLowerCase()})`}
             aria-pressed={on}
-            aria-label={item.label}
+            aria-label={rowName(item, view.sort, now)}
             onClick={() => (on ? undefined : inside ? playOwn(inside, item.id) : st.play(item))}
           >
             <RowLead item={item} mode={mode} glyph={<KindIcon kind={item.kind} />} tipProps={tip(kindName(item.kind))} />
-            <RowText item={item} mode={mode}>
+            <RowText item={item} mode={mode} when={rowDate(item, view.sort, now, mode === 'list')}>
               {item.label}
             </RowText>
             {inside ? null : <TagPills tags={item.tags} label={item.label} mode={mode} />}
+            <RowWhen when={rowDate(item, view.sort, now)} mode={mode} />
             {on ? <span className="w-on">On</span> : null}
           </button>
           {inside ? null : (

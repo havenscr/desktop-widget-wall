@@ -408,3 +408,15 @@ describe('the library model', () => {
     expect(playlistLine([{ id: 'a' }])).toBe('1 video');
   });
 });
+
+describe('the saved date in the library', () => {
+  it('is in the accessible name, spelled out, and is kept off a row with no date', async () => {
+    localStorage.setItem(SAVED_KEY, JSON.stringify([{ ...ITEMS[0], addedAt: Date.now() - 2 * 86_400_000 }, ITEMS[1]]));
+    resetWatch();
+    useWatchStore.getState().setTab('watch');
+    render(<WatchCard />);
+    await open();
+    expect(rowNames()).toEqual(['Night drive mix, saved 2 days ago', 'Zebra beats']);
+    expect(document.querySelector('.lib-grid .w-when')!.textContent).toBe('saved 2d ago');
+  });
+});
