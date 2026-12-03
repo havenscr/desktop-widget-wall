@@ -194,6 +194,40 @@ describe('the saved date on a row', () => {
     render(<WatchCard />);
     expect([...document.querySelectorAll('.w-row .w-when')].map((e) => e.textContent)).toEqual(['saved 3w ago']);
   });
+  it('puts the date in the row button\'s accessible name, spelled out', async () => {
+    dated(true);
+    render(<WatchCard />);
+    const names = [...document.querySelectorAll('.w-row .w-play')].map((e) => e.getAttribute('aria-label'));
+    expect(names).toEqual(['Night drive mix, saved 2 days ago', 'Weekend list, saved 3 weeks ago']);
+  });
+  it('keeps the plain title for a row with no date', async () => {
+    dated(false);
+    render(<WatchCard />);
+    expect(document.querySelector('.w-row .w-play')!.getAttribute('aria-label')).toBe('Night drive mix');
+  });
+  it('replaces the YouTube tag of a playlist with the date, and shows the tag when no date shows', async () => {
+    dated(true);
+    const { unmount } = render(<WatchCard />);
+    expect([...document.querySelectorAll('.w-row .w-count')].map((e) => e.textContent)).toEqual(['saved 2d ago', 'saved 3w ago']);
+    unmount();
+    localStorage.setItem(SAVED_KEY, JSON.stringify([{ kind: 'playlist', id: 'PLmockPlaylist0001', label: 'Weekend list' }]));
+    resetWatch();
+    useWatchStore.getState().setTab('watch');
+    render(<WatchCard />);
+    expect([...document.querySelectorAll('.w-row .w-count')].map((e) => e.textContent)).toEqual(['YouTube']);
+  });
+  it('drops the year from the small view sub line only', async () => {
+    const old = new Date(2025, 5, 3).getTime();
+    localStorage.setItem(SAVED_KEY, JSON.stringify([{ kind: 'video', id: 'Abcdefghij1', label: 'Old one', addedAt: old }]));
+    resetWatch();
+    useWatchStore.getState().setTab('watch');
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small' }));
+    resetListView();
+    render(<WatchCard />);
+    await grow();
+    expect(document.querySelector('.w-sub')!.textContent).toBe('saved Jun 3');
+    expect(document.querySelector('.w-play')!.getAttribute('aria-label')).toBe('Old one, saved June 3, 2025');
+  });
   it('goes in the sub line of the small and large views, before the length (small) or views (large)', async () => {
     dated(true);
     localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small' }));

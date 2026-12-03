@@ -27,9 +27,10 @@ import { HistoryPanel } from './HistoryPanel';
 import { WatchResults } from './WatchSearch';
 import { GroupHeader } from './GroupHeader';
 import { ListChips } from './ListChips';
-import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, groupItems, rowDate, sortItems, wordsOf, type GroupBy } from './listView';
+import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, groupItems, rowDate, rowName, sortItems, wordsOf, type GroupBy } from './listView';
 import { useListView, type ListMode } from './listViewStore';
 import { ModeSwitch } from './ModeSwitch';
+import { useNow } from './useNow';
 import { RowLead, RowText, RowWhen, viewFor } from './ListRows';
 import { WatchLibrary } from './WatchLibrary';
 
@@ -319,6 +320,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
   const playingKey = playing ? refKey(playing) : null;
   // The chip and sort in force, and the words typed in the field (a link is never a filter). A chip whose items are all gone means All.
   const view = useListView();
+  const now = useNow();
   // The chosen view shows while the card is grown and while it shrinks back (`expanded`); at rest the card is always the plain list.
   const mode = viewFor(expanded, view.mode);
   // Focus that was on the view switch when it went away (the card shrank, or search took its place) lands on the first row or the field, never on the page.
@@ -686,7 +688,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
                     disabled={inCall && !here}
                     title={inCall && !here ? 'Video waits until the call ends' : here ? `${item.label} is playing. Show it.` : count === 0 ? 'Empty: click to add videos' : `Play ${item.label} (your playlist)`}
                     aria-pressed={here}
-                    aria-label={item.label}
+                    aria-label={rowName(item, view.sort, now)}
                     onClick={() => {
                       other();
                       if (here) setFollow(true);
@@ -695,11 +697,11 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
                     }}
                   >
                     <RowLead item={item} mode={mode} glyph={<KindIcon kind="own" />} tipProps={tip(kindName('own'))} />
-                    <RowText item={item} mode={mode} sub={countText(count)} when={rowDate(item, view.sort, Date.now())}>
+                    <RowText item={item} mode={mode} sub={countText(count)} when={rowDate(item, view.sort, now, mode === 'list')}>
                       {item.label}
                     </RowText>
                     <TagPills tags={item.tags} label={item.label} mode={mode} />
-                    <RowWhen when={rowDate(item, view.sort, Date.now())} mode={mode} />
+                    <RowWhen when={rowDate(item, view.sort, now)} mode={mode} />
                     {here ? (
                       <span className="own-pill" title={`Video ${own!.place} of ${own!.count}`}>
                         {own!.place} of {own!.count}
@@ -740,16 +742,16 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, onGrow }: { em
                   disabled={inCall && !on}
                   title={inCall && !on ? 'Video waits until the call ends' : on ? `${item.label} is on` : `Play ${item.label} (${kindName(item.kind).toLowerCase()})`}
                   aria-pressed={on}
-                  aria-label={item.label}
+                  aria-label={rowName(item, view.sort, now)}
                   onClick={() => (other(), on ? undefined : st.play(item))}
                 >
                   <RowLead item={item} mode={mode} glyph={<KindIcon kind={item.kind} />} tipProps={tip(kindName(item.kind))} />
-                  <RowText item={item} mode={mode} when={rowDate(item, view.sort, Date.now())}>
+                  <RowText item={item} mode={mode} when={rowDate(item, view.sort, now, mode === 'list')}>
                     {item.label}
                   </RowText>
                   <TagPills tags={item.tags} label={item.label} mode={mode} />
-                  <RowWhen when={rowDate(item, view.sort, Date.now())} mode={mode} />
-                  {item.kind === 'playlist' && mode === 'list' ? <span className="w-count">YouTube</span> : null}
+                  <RowWhen when={rowDate(item, view.sort, now)} mode={mode} />
+                  {item.kind === 'playlist' && mode === 'list' && !rowDate(item, view.sort, now) ? <span className="w-count">YouTube</span> : null}
                   {on ? <span className="w-on">On</span> : null}
                 </button>
                 {item.kind === 'video' ? (

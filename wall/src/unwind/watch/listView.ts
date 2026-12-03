@@ -205,20 +205,59 @@ export function groupItems(items: readonly SavedItem[], by: GroupBy, lists: OwnV
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAY_MS = 86_400_000;
 
-/**
- * The small date a row carries under the sort in force. Under Newest saved: `saved today`, `saved 2d ago` (1 to 6 days),
- * `saved 3w ago` (1 to 4 weeks), then `saved Mar 3` (the year too when it is not this year). Null when the item has no
- * `addedAt` (older items keep their place and show no date) or the sort has no date.
- */
-export function rowDate(item: SavedItem, sort: ListSort, now: number): string | null {
+/** Local calendar days from `then` to `now` (start of day to start of day, so a DST change or midnight never shifts it); never negative. */
+function calendarDays(then: number, now: number): number {
+  const a = new Date(then);
+  const b = new Date(now);
+  return Math.max(0, Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY_MS));
+}
+
+type Age = { unit: 'today' } | { unit: 'd' | 'w'; n: number } | { unit: 'date' };
+
+function ageOf(item: SavedItem, sort: ListSort, now: number): Age | null {
   if (sort !== 'recent' || item.addedAt === undefined) return null;
-  const days = Math.floor(Math.max(0, now - item.addedAt) / DAY_MS);
-  if (days < 1) return 'saved today';
-  if (days < 7) return `saved ${days}d ago`;
-  if (days < 35) return `saved ${Math.floor(days / 7)}w ago`;
-  const at = new Date(item.addedAt);
-  const year = at.getFullYear() === new Date(now).getFullYear() ? '' : `, ${at.getFullYear()}`;
+  const days = calendarDays(item.addedAt, now);
+  if (days < 1) return { unit: 'today' };
+  if (days < 7) return { unit: 'd', n: days };
+  if (days < 35) return { unit: 'w', n: Math.floor(days / 7) };
+  return { unit: 'date' };
+}
+
+/**
+ * The small date a row carries under the sort in force. Under Newest saved: `saved today`, `saved 2d ago` (1 to 6 calendar
+ * days), `saved 3w ago` (1 to 4 weeks), then `saved Mar 3` (the year too when it is not this year, unless `withYear` is off for
+ * the picture views' narrow sub line). Days are local calendar days, so 23:55 yesterday reads `1d ago` at 00:05. A future
+ * `addedAt` reads `saved today`. Null when the item has no `addedAt` (older items keep their place and show no date) or the sort has no date.
+ */
+export function rowDate(item: SavedItem, sort: ListSort, now: number, withYear = true): string | null {
+  const age = ageOf(item, sort, now);
+  if (!age) return null;
+  if (age.unit === 'today') return 'saved today';
+  if (age.unit !== 'date') return `saved ${age.n}${age.unit} ago`;
+  const at = new Date(item.addedAt!);
+  const year = !withYear || at.getFullYear() === new Date(now).getFullYear() ? '' : `, ${at.getFullYear()}`;
   return `saved ${MONTHS[at.getMonth()]} ${at.getDate()}${year}`;
+}
+
+/** The same date for a screen reader: words spelled out (`saved 2 days ago`, `saved 3 weeks ago`, `saved March 3`, the year when it is not this year). */
+export function rowDateLong(item: SavedItem, sort: ListSort, now: number): string | null {
+  const age = ageOf(item, sort, now);
+  if (!age) return null;
+  if (age.unit === 'today') return 'saved today';
+  if (age.unit !== 'date') {
+    const word = age.unit === 'd' ? 'day' : 'week';
+    return `saved ${age.n} ${word}${age.n === 1 ? '' : 's'} ago`;
+  }
+  const at = new Date(item.addedAt!);
+  const year = at.getFullYear() === new Date(now).getFullYear() ? '' : `, ${at.getFullYear()}`;
+  return `saved ${MONTHS_LONG[at.getMonth()]} ${at.getDate()}${year}`;
+}
+
+/** The accessible name of a row's play button: the title, then the saved date when one shows. */
+export function rowName(item: SavedItem, sort: ListSort, now: number): string {
+  const when = rowDateLong(item, sort, now);
+  return when ? `${item.label}, ${when}` : item.label;
 }

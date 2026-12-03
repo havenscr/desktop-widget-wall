@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chipCounts, chipExists, countLine, filterItems, isChip, isSort, rowDate, SORTS, sortItems, tagChip, wordsOf } from './listView';
+import { chipCounts, chipExists, countLine, filterItems, isChip, isSort, rowDate, rowDateLong, rowName, SORTS, sortItems, tagChip, wordsOf } from './listView';
 import { LISTVIEW_KEY, parseListView } from './listViewStore';
 import type { SavedItem } from './saved';
 
@@ -125,7 +125,7 @@ describe('rowDate', () => {
   const at = (ms: number) => V(1, { addedAt: NOW - ms });
   it('says how long ago an item was saved under Newest saved', () => {
     expect(rowDate(at(0), 'recent', NOW)).toBe('saved today');
-    expect(rowDate(at(DAY - 1), 'recent', NOW)).toBe('saved today');
+    expect(rowDate(at(11 * 3_600_000), 'recent', NOW)).toBe('saved today');
     expect(rowDate(at(DAY), 'recent', NOW)).toBe('saved 1d ago');
     expect(rowDate(at(2 * DAY), 'recent', NOW)).toBe('saved 2d ago');
     expect(rowDate(at(6 * DAY), 'recent', NOW)).toBe('saved 6d ago');
@@ -136,6 +136,48 @@ describe('rowDate', () => {
   it('gives the day after four weeks, with the year when it is not this year', () => {
     expect(rowDate({ ...V(1), addedAt: new Date(2026, 2, 3).getTime() }, 'recent', NOW)).toBe('saved Mar 3');
     expect(rowDate({ ...V(1), addedAt: new Date(2025, 10, 28).getTime() }, 'recent', NOW)).toBe('saved Nov 28, 2025');
+  });
+  it('counts local calendar days: 23:55 yesterday is 1d ago at 00:05', () => {
+    const now = new Date(2026, 11, 2, 0, 5).getTime();
+    const late = { ...V(1), addedAt: new Date(2026, 11, 1, 23, 55).getTime() };
+    expect(rowDate(late, 'recent', now)).toBe('saved 1d ago');
+    expect(rowDate(late, 'recent', new Date(2026, 11, 1, 23, 58).getTime())).toBe('saved today');
+    expect(rowDate({ ...V(1), addedAt: new Date(2026, 11, 1, 0, 1).getTime() }, 'recent', new Date(2026, 11, 1, 23, 59).getTime())).toBe('saved today');
+  });
+  it('is not shifted by a DST change or the year boundary', () => {
+    // US spring forward 2026-03-08 and fall back 2026-11-01: a 23 h or 25 h day still counts as one day.
+    for (const [from, to] of [[new Date(2026, 2, 7, 12), new Date(2026, 2, 8, 12)], [new Date(2026, 2, 8, 0, 30), new Date(2026, 2, 9, 0, 30)], [new Date(2026, 9, 31, 12), new Date(2026, 10, 1, 12)], [new Date(2026, 10, 1, 0, 30), new Date(2026, 10, 2, 0, 30)]]) {
+      expect(rowDate({ ...V(1), addedAt: from.getTime() }, 'recent', to.getTime())).toBe('saved 1d ago');
+    }
+    expect(rowDate({ ...V(1), addedAt: new Date(2026, 11, 31, 23, 50).getTime() }, 'recent', new Date(2027, 0, 1, 0, 10).getTime())).toBe('saved 1d ago');
+    expect(rowDate({ ...V(1), addedAt: new Date(2026, 11, 25, 12).getTime() }, 'recent', new Date(2027, 0, 1, 12).getTime())).toBe('saved 1w ago');
+  });
+  it('turns to a date at 35 days, not 34', () => {
+    const base = new Date(2026, 11, 2, 12);
+    const back = (d: number) => ({ ...V(1), addedAt: new Date(2026, 11, 2 - d, 12).getTime() });
+    expect(rowDate(back(34), 'recent', base.getTime())).toBe('saved 4w ago');
+    expect(rowDate(back(35), 'recent', base.getTime())).toBe('saved Oct 28');
+    expect(rowDateLong(back(34), 'recent', base.getTime())).toBe('saved 4 weeks ago');
+    expect(rowDateLong(back(35), 'recent', base.getTime())).toBe('saved October 28');
+  });
+  it('reads a future addedAt as today', () => {
+    expect(rowDate(V(1, { addedAt: NOW + 3 * DAY }), 'recent', NOW)).toBe('saved today');
+    expect(rowDateLong(V(1, { addedAt: NOW + 3 * DAY }), 'recent', NOW)).toBe('saved today');
+  });
+  it('can drop the year for a narrow line', () => {
+    const old = { ...V(1), addedAt: new Date(2025, 10, 28).getTime() };
+    expect(rowDate(old, 'recent', NOW, false)).toBe('saved Nov 28');
+  });
+  it('spells the date out for a screen reader and puts it in the accessible name', () => {
+    expect(rowDateLong(at(0), 'recent', NOW)).toBe('saved today');
+    expect(rowDateLong(at(DAY), 'recent', NOW)).toBe('saved 1 day ago');
+    expect(rowDateLong(at(2 * DAY), 'recent', NOW)).toBe('saved 2 days ago');
+    expect(rowDateLong(at(7 * DAY), 'recent', NOW)).toBe('saved 1 week ago');
+    expect(rowDateLong(at(21 * DAY), 'recent', NOW)).toBe('saved 3 weeks ago');
+    expect(rowDateLong({ ...V(1), addedAt: new Date(2026, 2, 3).getTime() }, 'recent', NOW)).toBe('saved March 3');
+    expect(rowDateLong({ ...V(1), addedAt: new Date(2025, 10, 28).getTime() }, 'recent', NOW)).toBe('saved November 28, 2025');
+    expect(rowName(at(2 * DAY), 'recent', NOW)).toBe(`${at(2 * DAY).label}, saved 2 days ago`);
+    expect(rowName(at(2 * DAY), 'played', NOW)).toBe(at(2 * DAY).label);
   });
   it('is null without addedAt and under any other sort', () => {
     expect(rowDate(V(1), 'recent', NOW)).toBeNull();

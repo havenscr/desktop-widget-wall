@@ -2024,6 +2024,10 @@ button.ws-play[aria-disabled='true'] {
 .lib .lib-grid:is(.m-list, .m-small) .w-row > .w-mini:nth-last-child(3) {
   right: 76px;
 }
+/* The actions take the place of the row's end text (the saved date, the count) while shown, the way history rows swap the time for their buttons. */
+.lib .lib-grid.m-list .w-row:is(:hover, :focus-within) .w-play > .w-count {
+  visibility: hidden;
+}
 .lib .lib-grid .w-row:hover {
   background: rgba(255, 255, 255, 0.07);
   border-radius: 10px;
