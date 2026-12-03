@@ -318,3 +318,51 @@
   color: var(--cyan);
   white-space: nowrap;
 }
+.tb-words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.tb-marks {
+  flex: none;
+  margin-top: 1px;
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.tb-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 16px/1 var(--disp);
+}
+.tb-bar {
+  display: block;
+  width: 28px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.tb-bar i {
+  display: block;
+  height: 100%;
+  background: var(--mint);
+}
+.tb-mk {
+  flex: none;
+}
+.tb-detail {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  column-gap: 14px;
+}
+.tb-list {
+  color: var(--cyan);
+}

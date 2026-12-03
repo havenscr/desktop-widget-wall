@@ -1,12 +1,30 @@
-import { IconCheck, IconClockExclamation, IconExternalLink } from '@tabler/icons-react';
-import { useId } from 'react';
-import { dueLine, estText, openTask, overdueText, type RowMark, type TaskItem } from '../model';
-import { UNDO_TIP, undoClick } from '../pendingTick';
-import { TickWait } from '../TaskCard';
-import { TagGlyph } from '../tagIcons';
-import { tagVars } from '../tagStyle';
-import { TaskTags } from '../TaskTags';
-import { tip } from '../../ui/HoverTip';
+import {
+  IconCheck,
+  IconClockExclamation,
+  IconExternalLink,
+  IconLink,
+  IconNotes,
+  IconPaperclip,
+} from "@tabler/icons-react";
+import { useId } from "react";
+import {
+  agesText,
+  detailFacts,
+  dueLine,
+  estText,
+  marksWords,
+  openTask,
+  overdueText,
+  rowMarks,
+  type RowMark,
+  type TaskItem,
+} from "../model";
+import { UNDO_TIP, undoClick } from "../pendingTick";
+import { TickWait } from "../TaskCard";
+import { TagGlyph } from "../tagIcons";
+import { tagVars } from "../tagStyle";
+import { TaskTags } from "../TaskTags";
+import { tip } from "../../ui/HoverTip";
 
 /** Tags a closed row can show beside the title; the open row lists them all. */
 export const CLOSED_TAGS = 1;
@@ -14,8 +32,34 @@ export const CLOSED_TAGS = 1;
 /** The due chip of a closed row: only for overdue and due today. */
 export function dueChip(task: TaskItem, now: Date): string | null {
   const line = dueLine(task, now);
-  if (line === 'overdue') return 'Overdue';
-  return line !== null && line.startsWith('today') ? 'Today' : null;
+  if (line === "overdue") return "Overdue";
+  return line !== null && line.startsWith("today") ? "Today" : null;
+}
+
+/** The small marks of a closed row: subtask progress (a count and a thin bar) and one icon each for notes, links and files. */
+function Marks({ task }: { task: TaskItem }) {
+  const m = rowMarks(task);
+  if (m.subTotal === 0 && !m.notes && m.links === 0 && m.files === 0)
+    return null;
+  return (
+    <span className="tb-marks" data-marks="" aria-hidden="true">
+      {m.subTotal > 0 && (
+        <span className="tb-sub">
+          {m.subDone}/{m.subTotal}
+          <i className="tb-bar">
+            <i
+              style={{
+                width: `${Math.round((m.subDone / m.subTotal) * 100)}%`,
+              }}
+            />
+          </i>
+        </span>
+      )}
+      {m.notes && <IconNotes size={18} stroke={2} className="tb-mk" />}
+      {m.links > 0 && <IconLink size={18} stroke={2} className="tb-mk" />}
+      {m.files > 0 && <IconPaperclip size={18} stroke={2} className="tb-mk" />}
+    </span>
+  );
 }
 
 /**
@@ -46,19 +90,25 @@ export function BoardRow({
 }) {
   const info = useId();
   const detail = useId();
-  const title = task.title.trim() === '' ? 'Untitled task' : task.title;
+  const title = task.title.trim() === "" ? "Untitled task" : task.title;
   const at = new Date(now);
   const chip = dueChip(task, at);
   const late = overdueText(task, at);
   const est = estText(task.est);
-  const ticked = mark === 'done' || pending;
+  const ticked = mark === "done" || pending;
   const tags = task.tags ?? [];
+  const facts = detailFacts(task);
+  const ages = agesText(task, at);
   return (
-    <li data-task={task.id} data-open={open ? '' : undefined} className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${open ? ' open' : ''}`}>
+    <li
+      data-task={task.id}
+      data-open={open ? "" : undefined}
+      className={`tb-row${mark === "done" ? " done" : ""}${pending ? " pending" : ""}${open ? " open" : ""}`}
+    >
       <div className="tb-line">
         <button
           type="button"
-          className={`tb-check${ticked ? ' on' : ''}`}
+          className={`tb-check${ticked ? " on" : ""}`}
           aria-label={pending ? `Undo: ${title}` : `Mark done: ${title}`}
           disabled={ticked && !pending}
           onClick={pending ? undoClick(onUndo) : onDone}
@@ -71,29 +121,48 @@ export function BoardRow({
         {pending ? (
           <TickWait title={title} onUndo={onUndo} />
         ) : (
-          <button type="button" className="tb-main" aria-expanded={open}
+          <button
+            type="button"
+            className="tb-main"
+            aria-expanded={open}
             aria-controls={open ? detail : undefined}
-            aria-label={`${open ? 'Close' : 'Open'} ${title}`}
+            aria-label={`${open ? "Close" : "Open"} ${title}`}
             aria-describedby={open ? undefined : info}
             onClick={onToggle}
           >
             <span className="tb-title">{title}</span>
-            {mark === 'failed' ? (
+            {mark === "failed" ? (
               <span className="tb-err">Could not complete.</span>
             ) : (
               !open && (
-                <span id={info} style={{ display: 'contents' }}>
-                  {chip && (
-                    <span className={`tb-due${chip === 'Overdue' ? ' late' : ''}`}>
-                      {chip === 'Overdue' && <IconClockExclamation size={16} stroke={2} aria-hidden="true" />}
-                      {chip}
-                    </span>
-                  )}
-                  {chip && ' '}
-                  {est && <span className="est tb-est">{est}</span>}
-                  {est && ' '}
-                  {tags.length > 0 && <TaskTags tags={tags.slice(0, CLOSED_TAGS)} />}
-                </span>
+                <>
+                  <span id={info} style={{ display: "contents" }}>
+                    {chip && (
+                      <span
+                        className={`tb-due${chip === "Overdue" ? " late" : ""}`}
+                      >
+                        {chip === "Overdue" && (
+                          <IconClockExclamation
+                            size={16}
+                            stroke={2}
+                            aria-hidden="true"
+                          />
+                        )}
+                        {chip}
+                      </span>
+                    )}
+                    {chip && " "}
+                    {est && <span className="est tb-est">{est}</span>}
+                    {est && " "}
+                    {tags.length > 0 && (
+                      <TaskTags tags={tags.slice(0, CLOSED_TAGS)} />
+                    )}
+                    {marksWords(task) && (
+                      <span className="tb-words">{marksWords(task)}</span>
+                    )}
+                  </span>
+                  <Marks task={task} />
+                </>
               )
             )}
           </button>
@@ -102,21 +171,48 @@ export function BoardRow({
       {open && !pending && (
         <div className="tb-more" id={detail}>
           <div className="tb-facts">
-            {(late ?? dueLine(task, at)) && <span className={`tb-fact${late ? ' late' : ''}`}>{late ?? `Due ${dueLine(task, at)}`}</span>}
+            {(late ?? dueLine(task, at)) && (
+              <span className={`tb-fact${late ? " late" : ""}`}>
+                {late ?? `Due ${dueLine(task, at)}`}
+              </span>
+            )}
             {est && <span className="est tb-est">{est}</span>}
-            {!late && !dueLine(task, at) && !est && <span className="tb-fact">No due date, no estimate</span>}
+            {!late && !dueLine(task, at) && !est && (
+              <span className="tb-fact">No due date, no estimate</span>
+            )}
           </div>
+          {(task.list || facts.length > 0 || ages) && (
+            <div className="tb-facts tb-detail">
+              {task.list && (
+                <span className="tb-fact tb-list">{task.list}</span>
+              )}
+              {facts.map((f) => (
+                <span key={f} className="tb-fact">
+                  {f}
+                </span>
+              ))}
+              {ages && <span className="tb-fact tb-ages">{ages}</span>}
+            </div>
+          )}
           {tags.length > 0 && (
             <div className="tb-tags">
               {tags.map((tag, i) => (
-                <span key={`${tag.label}-${i}`} className={`t-tag tb-tag${tag.color ? '' : ' t-none'}`} style={tagVars(tag)}>
+                <span
+                  key={`${tag.label}-${i}`}
+                  className={`t-tag tb-tag${tag.color ? "" : " t-none"}`}
+                  style={tagVars(tag)}
+                >
                   <TagGlyph name={tag.icon} size={16} />
                   {tag.label}
                 </span>
               ))}
             </div>
           )}
-          <button type="button" className="tb-open" onClick={() => openTask(task.id)}>
+          <button
+            type="button"
+            className="tb-open"
+            onClick={() => openTask(task.id)}
+          >
             <IconExternalLink size={18} stroke={2} aria-hidden="true" />
             Open in AE Tasks
           </button>

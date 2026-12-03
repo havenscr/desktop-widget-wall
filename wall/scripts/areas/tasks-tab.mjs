@@ -123,6 +123,39 @@ function measureTasks() {
     if (b.bottom > Math.max(list.bottom, lb.bottom) + 0.5) fails.push('tasks: the open row runs past its lane');
     if (b.height > 0 && li.querySelector('.tb-title-open') && li.querySelector('.tb-title-open').getBoundingClientRect().height > 2 * 26 + 12) fails.push('tasks: the open title takes more than two lines');
   }
+  // Marks (subtask progress, notes, links, files): one line, inside the row, beside the title and never over it or the chips.
+  for (const marks of root.querySelectorAll('.tb-row:not(.open) .tb-marks')) {
+    const mb = marks.getBoundingClientRect();
+    if (mb.width === 0) continue;
+    const row = marks.closest('.tb-row');
+    const main = marks.closest('.tb-main').getBoundingClientRect();
+    const title = row.querySelector('.tb-title').getBoundingClientRect();
+    const name = row.querySelector('.tb-title').textContent.trim().slice(0, 30);
+    const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    if (hit(mb, title)) { fails.push('tasks: the marks overlap the title "' + name + '"'); break; }
+    if (mb.left < title.right - 0.5 && mb.right > title.left + 0.5 && mb.top < title.top - 0.5) { fails.push('tasks: the marks sit above the title "' + name + '"'); break; }
+    if (mb.right > main.right + 0.5 || mb.left < main.left - 0.5) { fails.push('tasks: the marks of "' + name + '" stick out of the row'); break; }
+    if (mb.height > 32) { fails.push('tasks: the marks of "' + name + '" wrap onto ' + r1(mb.height) + ' px'); break; }
+    let clash = false;
+    for (const chip of row.querySelectorAll('.tb-main .tb-due, .tb-main .tb-est, .tb-main .t-tag')) {
+      const cb = chip.getBoundingClientRect();
+      if (cb.width > 0 && hit(mb, cb)) clash = true;
+    }
+    if (clash) { fails.push('tasks: the marks overlap a chip on "' + name + '"'); break; }
+    if (title.width < 120) { fails.push('tasks: the marks leave the title "' + name + '" only ' + r1(title.width) + ' px'); break; }
+  }
+  // An open row with marks lists every fact in words: list name, subtasks, notes, links, files, ages.
+  for (const m of open) {
+    const li = m.closest('.tb-row');
+    const d = li.querySelector('.tb-detail');
+    if (li.getAttribute('data-task') === 'bx1' || li.getAttribute('data-task') === 'bx2') {
+      const text = d ? d.textContent : '';
+      for (const need of [/\b2 of 5 subtasks done/, /Has notes/, /3 links/, /1 file\b/, /2 comments/, /Added .*, updated /]) {
+        if (!need.test(text)) fails.push('tasks: the open row detail is missing ' + need);
+      }
+      if (!li.querySelector('.tb-list')) fails.push('tasks: the open row has no list name');
+    }
+  }
   // The control row: Today, Week, All chips and Find, the summary at the right.
   const chips = [...root.querySelectorAll('.tb-chips .tb-chip')].map((c) => c.textContent.trim());
   if (chips.join(',') !== 'Today,Week,All') fails.push('tasks: the view chips read "' + chips.join(',') + '", expected Today,Week,All');
@@ -142,6 +175,10 @@ export default {
       variant('All, long titles', 'board=long', { click: ALL }),
       variant('Today, empty lanes', 'board=empty'),
       variant('All, a lane overflows', 'board=many', { click: ALL }),
+      variant('All, every mark, long titles', 'board=long', { click: ALL }),
+      variant('All, every mark', '', { click: ALL }),
+      variant('All, the every-mark row open', '', { click: ALL + ' >> .tb-row[data-task=bx2] .tb-main' }),
+      variant('All, the long every-mark row open', '', { click: ALL + ' >> .tb-row[data-task=bx1] .tb-main' }),
       variant('All, a row open', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
@@ -214,6 +251,26 @@ export default {
         css: '.tb-more-row { display: none !important; }',
         expect: /^ *FAIL tasks: lane .* no "plus N more" row/m,
         appliesTo: (v) => v.name === 'Tasks, All, a lane overflows',
+      },
+      'tasktab-marks-over-title': {
+        css: '.tb-marks { position: absolute !important; left: 60px !important; top: 6px !important; } .tb-main { position: relative; }',
+        expect: /^ *FAIL tasks: the marks (overlap|sit above)/m,
+        appliesTo: (v) => v.name === 'Tasks, All, every mark',
+      },
+      'tasktab-marks-wrap': {
+        css: '.tb-marks { flex-wrap: wrap !important; width: 40px !important; white-space: normal !important; } .tb-sub { flex-wrap: wrap; }',
+        expect: /^ *FAIL tasks: the marks .*(wrap|stick out|overlap)/m,
+        appliesTo: (v) => v.name === 'Tasks, All, every mark, long titles',
+      },
+      'tasktab-marks-squeeze-title': {
+        css: '.tb-marks { gap: 400px !important; }',
+        expect: /^ *FAIL tasks: the marks (leave the title|of ".*" stick out)/m,
+        appliesTo: (v) => v.name === 'Tasks, All, every mark',
+      },
+      'tasktab-detail-gone': {
+        css: '.tb-detail { display: none !important; }',
+        expect: /^ *FAIL tasks: the open row detail is missing/m,
+        appliesTo: (v) => v.name === 'Tasks, All, the every-mark row open',
       },
       'tasktab-open-action': {
         css: '.tb-open { display: none !important; }',
