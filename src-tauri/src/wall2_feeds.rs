@@ -909,7 +909,8 @@ pub async fn wall2_tasks_board(window: tauri::WebviewWindow, app: tauri::AppHand
         let meta = tag_meta_for(&base, &tasks);
         join_tag_meta(&mut tasks, &meta);
         if tasks.iter().any(|t| t.extra.bucket_id.is_some()) {
-            if let Ok(buckets) = get_json(&format!("{base}/api/buckets")) {
+            // Optional read: a slow answer just drops the list names.
+            if let Ok(buckets) = get_json_with_timeout(&format!("{base}/api/buckets"), Duration::from_secs(2)) {
                 join_list_names(&mut tasks, &buckets);
             }
         }
@@ -931,11 +932,15 @@ fn board_tasks(body: &Value) -> Result<Vec<TaskItem>, String> {
     let mut seen = std::collections::HashSet::new();
     let mut tasks = open_tasks(body, Filters { max_tags: Some(usize::MAX), ..Filters::default() });
     tasks.retain(|t| seen.insert(t.id.clone()));
-    let raw: std::collections::HashMap<String, &Value> = body
-        .get("tasks")
-        .and_then(Value::as_array)
-        .map(|rows| rows.iter().filter_map(|r| Some((as_id(r.get("id")?)?, r))).collect())
-        .unwrap_or_default();
+    // The extras come from the same record the retained task did: the first open task row of that id.
+    let mut raw: std::collections::HashMap<String, &Value> = std::collections::HashMap::new();
+    for r in body.get("tasks").and_then(Value::as_array).into_iter().flatten() {
+        if r.get("kind").and_then(Value::as_str) == Some("task") && r.get("status").and_then(Value::as_str) == Some("open") {
+            if let Some(id) = r.get("id").and_then(as_id) {
+                raw.entry(id).or_insert(r);
+            }
+        }
+    }
     for t in &mut tasks {
         if let Some(r) = raw.get(&t.id) {
             t.extra = board_extra(r);
@@ -960,6 +965,7 @@ fn board_extra(t: &Value) -> BoardExtra {
     let subs = t.get("subtasks").and_then(Value::as_array);
     let done = subs.map(|a| {
         a.iter()
+            // The store's contract writes `done` as 0|1 or a bool (never a string), so strings count as not done.
             .filter(|s| match s.get("done") {
                 Some(Value::Bool(b)) => *b,
                 Some(Value::Number(n)) => n.as_i64().is_some_and(|n| n != 0),
@@ -2290,6 +2296,52 @@ mod tests {
         let row = |id: &str, title: &str| json!({"id": id, "title": title, "kind": "task", "status": "open"});
         let got = board_tasks(&json!({"tasks": [row("a", "First"), row("b", "B"), row("a", "Second")]})).unwrap();
         assert_eq!(got.iter().map(|t| (t.id.as_str(), t.title.as_str())).collect::<Vec<_>>(), vec![("a", "First"), ("b", "B")]);
+
+        // The counts, notes, list and dates come from the same record as the title.
+        let full = |title: &str, notes: &str, subs: Value, bucket: &str, stamp: &str| {
+            json!({"id": "a", "title": title, "kind": "task", "status": "open", "notes": notes, "subtasks": subs,
+                   "bucket_id": bucket, "created_at": stamp, "updated_at": stamp})
+        };
+        let got = board_tasks(&json!({"tasks": [
+            json!({"id": "a", "title": "Dropped", "kind": "task", "status": "done", "notes": "x", "bucket_id": "z"}),
+            full("First", "", json!([{"done": true}]), "b1", "2026-01-01T00:00:00Z"),
+            full("Second", "has notes", json!([{"done": false}, {"done": true}, {}]), "b2", "2026-02-02T00:00:00Z"),
+        ]}))
+        .unwrap();
+        assert_eq!(got.len(), 1);
+        let e = &got[0].extra;
+        assert_eq!(got[0].title, "First");
+        assert_eq!((e.subtasks_total, e.subtasks_done, e.has_notes), (Some(1), Some(1), Some(false)));
+        assert_eq!((e.bucket_id.as_deref(), e.created_at.as_deref()), (Some("b1"), Some("2026-01-01T00:00:00Z")));
+    }
+
+    #[test]
+    fn join_list_names_edges() {
+        let task = |bucket: Option<&str>| {
+            let mut t = shown_task("1");
+            t.extra.bucket_id = bucket.map(str::to_string);
+            t
+        };
+        let long = "x".repeat(MAX_LIST_CHARS + 1);
+        let ok60 = "y".repeat(MAX_LIST_CHARS);
+        let buckets = json!({"buckets": [{"id": 1, "name": "Numeric"}, {"id": "s", "name": "  Padded  "}, {"id": "long", "name": long}, {"id": "ok", "name": ok60}, {"id": "e", "name": "   "}]});
+        let mut rows = vec![task(Some("1")), task(Some("s")), task(Some("long")), task(Some("ok")), task(Some("e")), task(Some("nope")), task(None)];
+        join_list_names(&mut rows, &buckets);
+        let names: Vec<Option<&str>> = rows.iter().map(|t| t.extra.list.as_deref()).collect();
+        assert_eq!(names, vec![Some("Numeric"), Some("Padded"), None, Some(ok60.as_str()), None, None, None]);
+        // A string id in the task matches a numeric id in the buckets, and the other way round.
+        let mut one = vec![task(Some("7"))];
+        join_list_names(&mut one, &json!({"buckets": [{"id": "7", "name": "Str"}]}));
+        let mut num = vec![task(Some("8"))];
+        join_list_names(&mut num, &json!({"buckets": [{"id": 8, "name": "Num"}]}));
+        assert_eq!(num[0].extra.list.as_deref(), Some("Num"));
+        assert_eq!(one[0].extra.list.as_deref(), Some("Str"));
+        // Empty or malformed bucket lists name nothing.
+        for b in [json!([]), json!({}), json!(null), json!({"buckets": []}), json!({"buckets": "x"})] {
+            let mut r = vec![task(Some("1"))];
+            join_list_names(&mut r, &b);
+            assert_eq!(r[0].extra.list, None);
+        }
     }
 
     #[test]
