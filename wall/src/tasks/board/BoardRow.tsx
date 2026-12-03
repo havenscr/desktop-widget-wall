@@ -1,4 +1,4 @@
-import { IconArrowsMove, IconBolt, IconCalendarEvent, IconCheck, IconClock, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
+import { IconArrowsMove, IconBolt, IconCalendarEvent, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { DueMenu } from './DueMenu';
 import { EstimateMenu } from './EstimateMenu';
@@ -214,8 +214,35 @@ export function BoardRow({
         <div className="tb-more" id={detail}>
           <div className="tb-facts">
             {(late ?? dueLine(task, at)) && <span className={`tb-fact${late ? ' late' : ''}`}>{late ?? `Due ${dueLine(task, at)}`}</span>}
-            {est && <span className="est tb-est">{est}</span>}
-            {!late && !dueLine(task, at) && !est && <span className="tb-fact">No due date, no estimate</span>}
+            {!late && !dueLine(task, at) && <span className="tb-fact">{est ? 'No due date' : 'No due date, no estimate'}</span>}
+            <button
+              type="button"
+              ref={estBtn}
+              className={`est tb-est tb-est-btn${est ? '' : ' none'}`}
+              data-has-est={est ? '' : undefined}
+              aria-label={estBusy ? 'Setting estimate' : est ? `Estimate ${est}` : 'Estimate'}
+              aria-haspopup="menu"
+              aria-expanded={estMenu}
+              aria-disabled={estBusy ? true : undefined}
+              onClick={estBusy ? undefined : () => setEstMenu((m) => !m)}
+            >
+              {est ?? 'Estimate'}
+            </button>
+            {estMenu && !estBusy && estBtn.current && (
+              <EstimateMenu
+                anchor={estBtn.current}
+                current={task.est ?? null}
+                onPick={(choice) => {
+                  setEstMenu(false);
+                  estBtn.current?.focus();
+                  onEstimate(choice);
+                }}
+                onClose={(restore) => {
+                  setEstMenu(false);
+                  if (restore) estBtn.current?.focus();
+                }}
+              />
+            )}
           </div>
           {(task.list || facts.length > 0 || ages) && (
             <div className="tb-facts tb-detail">
@@ -334,33 +361,6 @@ export function BoardRow({
                 onClose={(restore) => {
                   setDueMenu(false);
                   if (restore) dueBtn.current?.focus();
-                }}
-              />
-            )}
-            <button
-              type="button"
-              ref={estBtn}
-              className="tb-open tb-est-btn"
-              aria-haspopup="menu"
-              aria-expanded={estMenu}
-              aria-disabled={estBusy ? true : undefined}
-              onClick={estBusy ? undefined : () => setEstMenu((m) => !m)}
-            >
-              <IconClock size={18} stroke={2} aria-hidden="true" />
-              {estBusy ? 'Setting' : 'Estimate'}
-            </button>
-            {estMenu && !estBusy && estBtn.current && (
-              <EstimateMenu
-                anchor={estBtn.current}
-                current={task.est ?? null}
-                onPick={(choice) => {
-                  setEstMenu(false);
-                  estBtn.current?.focus();
-                  onEstimate(choice);
-                }}
-                onClose={(restore) => {
-                  setEstMenu(false);
-                  if (restore) estBtn.current?.focus();
                 }}
               />
             )}

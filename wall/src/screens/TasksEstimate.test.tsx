@@ -22,7 +22,8 @@ const open = async (title: string) => {
   fireEvent.click(screen.getByRole('button', { name: `Open ${title}` }));
   await flush();
 };
-const estBtn = () => screen.getByRole('button', { name: /^(Estimate|Setting)$/ });
+const estBtn = () => rowOf(openId())!.querySelector('.tb-est-btn') as HTMLElement;
+const openId = () => (document.querySelector('.tb-row.open') as HTMLElement).dataset.task!;
 const openMenu = async () => {
   fireEvent.click(estBtn());
   await flush();
@@ -34,7 +35,7 @@ const pick = async (name: string) => {
   await flush();
 };
 const note = () => (document.querySelector('[data-est-note]') as HTMLElement).textContent;
-const chipOf = (id: string) => rowOf(id)!.querySelector('.tb-facts .tb-est')?.textContent ?? null;
+const chipOf = (id: string) => rowOf(id)!.querySelector('.tb-facts .tb-est-btn[data-has-est]')?.textContent ?? null;
 
 beforeEach(() => {
   localStorage.clear();
@@ -60,12 +61,15 @@ afterEach(() => {
   mocks.clear();
 });
 
-it('Estimate sits on the second action line, and opens a menu with the current size marked; Clear estimate shows only for a task that has one', async () => {
+it('Estimate is a chip beside the estimate display (the action line keeps its four buttons), and opens a menu with the current size marked; Clear estimate shows only for a task that has one', async () => {
   render(<TasksPlace />);
   await flush();
   await open('Alpha task');
   const acts = document.querySelector('.tb-acts') as HTMLElement;
-  expect(within(acts).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Open in AE Tasks', 'Move', 'Now', 'Due', 'Estimate']);
+  expect(within(acts).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Open in AE Tasks', 'Move', 'Now', 'Due']);
+  expect(estBtn().textContent).toBe('30 m');
+  expect(estBtn().getAttribute('aria-label')).toBe('Estimate 30 m');
+  expect(estBtn().closest('.tb-facts')).toBeTruthy();
   await openMenu();
   expect(screen.getByRole('menu', { name: 'Estimate' })).toBeTruthy();
   expect(entries()).toEqual(['15 min', '30 min', '45 min', '1 hr or more', 'Clear estimate']);
@@ -78,6 +82,7 @@ it('Estimate sits on the second action line, and opens a menu with the current s
   await flush();
   await openMenu();
   expect(entries()).toEqual(['15 min', '30 min', '45 min', '1 hr or more']);
+  expect(estBtn().textContent).toBe('Estimate');
 });
 
 it('arrow keys walk the items; Escape closes the menu first and focus returns to the button, a second Escape closes the row', async () => {
@@ -118,12 +123,13 @@ it('a pick changes the estimate chip at once, writes the typed choice, and reads
   await pick('45 min');
   expect(writes).toEqual([{ id: 'a', estimate: '45' }]);
   expect(chipOf('a')).toBe('45 m');
-  expect(within(rowOf('a')!).getByRole('button', { name: 'Setting' }).getAttribute('aria-disabled')).toBe('true');
+  expect(estBtn().getAttribute('aria-disabled')).toBe('true');
+  expect(estBtn().getAttribute('aria-label')).toBe('Setting estimate');
   expect(note()).toMatch(/^Estimate 45 minutes\.?$/);
   release();
   await flush();
   expect(reads).toBeGreaterThan(before);
-  expect(within(rowOf('a')!).getByRole('button', { name: 'Estimate' })).toBeTruthy();
+  expect(estBtn().getAttribute('aria-disabled')).toBeNull();
   expect(chipOf('a')).toBe('45 m');
 });
 
@@ -173,7 +179,7 @@ it('a second pick of the same task while one runs is ignored', async () => {
   await open('Alpha task');
   await openMenu();
   await pick('15 min');
-  fireEvent.click(screen.getByRole('button', { name: 'Setting' }));
+  fireEvent.click(estBtn());
   await flush();
   expect(screen.queryByRole('menu')).toBeNull();
   expect(writes).toHaveLength(1);
