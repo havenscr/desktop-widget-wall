@@ -1,8 +1,14 @@
 //! Posting accounts for Wall 2: three fixed slots (`ae`, `hc`, `personal`), each its own Google
 //! sign-in with the write scope, held apart from the read-only sign-in. Nothing here posts; this
-//! only signs a slot in, signs it out and reports it. The posting client (id and secret) is its
-//! own Google Cloud client, kept under its own Credential Manager target, so revoking a poster
-//! never touches the reader.
+//! only signs a slot in, signs it out and reports it.
+//!
+//! Which client signs a slot in, first match wins: (1) a posting client saved through
+//! `wall2_ytpost_set_client` (its own Credential Manager target), (2) a `youtube-post.json` in the
+//! app config folder, (3) the read client, loaded the way the read sign in loads it (`super::resolve_client`)
+//! and never copied into a posting target. "Not set up" means none of the three exists. Each slot is
+//! still its own grant: the write scope, its own refresh token under its own target. Signing a slot out
+//! revokes only that slot's refresh token and clears only that slot; signing the reader out clears only
+//! the reader's token. Neither path reads or deletes the other's target.
 //!
 //! Every cache is keyed by slot: the access token, the refresh lock and the status note. Before
 //! the `commands` marker everything runs over the `Http` and `PostCreds` seams with fakes.
@@ -141,6 +147,15 @@ fn clear_setup_broken() { for slot in 0..SLOTS.len() { let mut s = lock(&STATE[s
 fn clear_slot(slot: usize) { let mut s = lock(&STATE[slot]); s.token = None; s.note = None; }
 
 // ---- the client -----------------------------------------------------------------------------
+
+/// What stands in when no posting client is saved: the posting file, else the read client.
+fn fallback_client(own_file: impl FnOnce() -> Option<Client>, read: impl FnOnce() -> Option<Client>) -> Option<Client> { own_file().or_else(read) }
+
+/// The read client, found exactly as the read sign in finds it. Read only: nothing is written.
+fn read_client(app: &tauri::AppHandle) -> Option<Client> { super::resolve_client(&RealCreds, || super::file_client(app)).ok() }
+
+/// The stand-in the real commands hand to `resolve_client`.
+fn standin_client(app: &tauri::AppHandle) -> Option<Client> { fallback_client(|| file_client(app), || read_client(app)) }
 
 fn resolve_client(creds: &dyn PostCreds, file: impl FnOnce() -> Option<Client>) -> Result<Client, &'static str> {
     match creds.load_client() {
@@ -387,7 +402,7 @@ pub(super) fn real_channel_id(slot: usize) -> Option<String> { channel_of(&RealP
 
 /// A fresh access token for the slot through the one refresh path above (never a second one).
 pub(super) fn real_access(app: &tauri::AppHandle, slot: usize, force: bool, expected: &str) -> Result<String, &'static str> {
-    let client = resolve_client(&RealPostCreds, || file_client(app))?;
+    let client = resolve_client(&RealPostCreds, || standin_client(app))?;
     access_slot(slot, &client, force, Some(expected), &RealHttp, &RealPostCreds)
 }
 
@@ -404,7 +419,7 @@ fn slot_of(slot: &str) -> Result<usize, String> { slot_index(slot).ok_or_else(||
 pub async fn wall2_ytpost_accounts(window: WebviewWindow) -> Result<Accounts, String> {
     require(&window)?;
     let app = window.app_handle().clone();
-    tauri::async_runtime::spawn_blocking(move || accounts_with(&RealPostCreds, || file_client(&app))).await.map_err(|_| FAILED.to_string())
+    tauri::async_runtime::spawn_blocking(move || accounts_with(&RealPostCreds, || standin_client(&app))).await.map_err(|_| FAILED.to_string())
 }
 
 #[tauri::command]
@@ -425,7 +440,7 @@ pub async fn wall2_ytpost_sign_in(window: WebviewWindow, slot: String) -> Result
     let slot = slot_of(&slot)?;
     let app = window.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let (client, _running) = begin_sign_in(&RealPostCreds, slot, || file_client(&app)).map_err(str::to_string)?;
+        let (client, _running) = begin_sign_in(&RealPostCreds, slot, || standin_client(&app)).map_err(str::to_string)?;
         let verifier = crate::wall2_oauth::random_b64(32).ok_or_else(|| FAILED.to_string())?;
         let state = crate::wall2_oauth::random_b64(16).ok_or_else(|| FAILED.to_string())?;
         let challenge = crate::wall2_oauth::challenge_for(&verifier).ok_or_else(|| FAILED.to_string())?;
@@ -814,21 +829,71 @@ mod tests {
         assert!(!SIGNING_IN.load(Ordering::SeqCst));
     }
 
+    fn other_client() -> Client { Client { id: format!("{}-{}.apps.googleusercontent.com", "9".repeat(12), "c".repeat(32)), secret: format!("fakeposting-{}", "y".repeat(24)) } }
+
     #[test]
-    fn the_posting_client_never_falls_back_to_the_readers() {
+    fn with_no_posting_client_the_slots_use_the_read_client() {
         let _t = guarded();
         let creds = FakePostCreds::new();
-        assert_eq!(resolve_client(&creds, || None).err(), Some(NOT_SETUP));
-        assert_eq!(resolve_client(&creds, || Some(client())), Ok(client()));
-        // A client stored for the reader is a different store: the poster neither sees it nor changes it.
+        let readers = || Some(client());
+        assert_eq!(resolve_client(&creds, || fallback_client(|| None, readers)), Ok(client()));
+        let a = accounts_with(&creds, || fallback_client(|| None, readers));
+        assert_eq!((a.setup, a.reason), (true, None));
+        let (got, _running) = begin_sign_in(&creds, 0, || fallback_client(|| None, readers)).unwrap();
+        assert_eq!(got, client());
+        // The read client is only borrowed: nothing lands in the posting target.
+        assert!(matches!(creds.load_client(), Fetch::Missing));
+    }
+
+    #[test]
+    fn a_saved_posting_client_wins_over_the_read_client() {
+        let _t = guarded();
+        let creds = FakePostCreds::new();
+        lock(&creds.client).replace(client_blob(&other_client()));
+        let mut asked = false;
+        let got = resolve_client(&creds, || { asked = true; fallback_client(|| None, || Some(client())) });
+        assert_eq!(got, Ok(other_client()));
+        assert!(!asked, "the read client is not even consulted");
+        // The posting file beats the read client too, when no client is saved.
+        let empty = FakePostCreds::new();
+        assert_eq!(resolve_client(&empty, || fallback_client(|| Some(other_client()), || Some(client()))), Ok(other_client()));
+    }
+
+    #[test]
+    fn with_neither_client_the_posting_setup_is_not_set_up() {
+        let _t = guarded();
+        let creds = FakePostCreds::new();
+        assert_eq!(resolve_client(&creds, || fallback_client(|| None, || None)).err(), Some(NOT_SETUP));
+        let a = accounts_with(&creds, || fallback_client(|| None, || None));
+        assert_eq!((a.setup, a.reason.as_deref()), (false, Some(NOT_SETUP)));
+        assert_eq!(begin_sign_in(&creds, 0, || fallback_client(|| None, || None)).err(), Some(NOT_SETUP));
+        // A client saved for posting is a different store from the reader's, and setting it leaves the reader's alone.
         let readers = crate::wall2_youtube::tests::FakeCreds::new(None);
         assert!(readers.save_client("reader-client-marker"));
-        assert_eq!(resolve_client(&creds, || None).err(), Some(NOT_SETUP), "a client stored for the reader is not seen");
-        assert!(matches!(creds.load_client(), Fetch::Missing));
         assert_eq!(set_client_with(&creds, &client().id, &client().secret), Ok(()));
         assert!(matches!(readers.load_client(), Fetch::Found(ref v) if v == "reader-client-marker"), "the reader's client is untouched");
-        assert!(matches!(creds.load_client(), Fetch::Found(ref v) if v != "reader-client-marker"));
-        assert_eq!(resolve_client(&creds, || None), Ok(client()));
+    }
+
+    #[test]
+    fn signing_a_slot_out_never_touches_the_reader_and_the_reader_out_never_touches_a_slot() {
+        let _t = guarded();
+        let readers = crate::wall2_youtube::tests::FakeCreds::new(Some("fake-reader-refresh"));
+        let creds = FakePostCreds::with(0, REFRESH_A, CHANNEL_A, "Fake Channel A");
+        creds.put(1, REFRESH_B, CHANNEL_B, "Fake Channel B");
+        // Slot out: only that slot's refresh token is revoked; the reader's grant is still stored.
+        let http = FakeHttp::new(vec![reply(200, "{}")], vec![]);
+        sign_out_with(0, &http, &creds);
+        assert_eq!(http.revoked(), [REFRESH_A]);
+        assert!(creds.value(0).is_none() && creds.value(1).is_some());
+        assert!(matches!(readers.load(), Ok(Some(ref v)) if v == "fake-reader-refresh"));
+        // Reader out: only the reader's token is revoked; both remaining slots are untouched, tokens included.
+        lock(&STATE[1]).token = Some(Token { access: "access-1".into(), expires: Instant::now() + Duration::from_secs(3600) });
+        let http = FakeHttp::new(vec![reply(200, "{}")], vec![]);
+        crate::wall2_youtube::sign_out_with(&http, &readers);
+        assert_eq!(http.revoked(), ["fake-reader-refresh"]);
+        assert!(matches!(readers.load(), Ok(None)));
+        assert_eq!(parse_blob(&creds.value(1).unwrap()).unwrap().refresh, REFRESH_B);
+        assert_eq!(token_of(1).as_deref(), Some("access-1"));
     }
 
     /// A creds fake whose save raises the cancel flag, as a cancel landing during the save would.

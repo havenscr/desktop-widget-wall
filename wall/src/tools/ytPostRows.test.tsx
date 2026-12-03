@@ -84,10 +84,18 @@ it('Sign out calls the wrapper with that slot', async () => {
   expect(out).toHaveBeenCalledWith({ slot: 'personal' });
 });
 
-it('an unset posting client shows one setup line for the group and disables Sign in', async () => {
+it('with no client at all, one line points to the YouTube sign in above and Sign in is disabled', async () => {
   await show(status([acct('ae'), acct('hc'), acct('personal')], { setup: false, reason: 'not set up' }));
   expect(document.querySelectorAll('[data-ytpost-setup]')).toHaveLength(1);
+  expect(document.querySelector('[data-ytpost-setup]')!.textContent).toContain('Set up the YouTube sign in above first');
+  expect(document.body.textContent).not.toContain('its own Google client');
   for (const b of screen.getAllByRole('button', { name: 'Sign in' })) expect((b as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('once a client exists (the read client counts) there is no setup line and Sign in is enabled', async () => {
+  await show(outs());
+  expect(document.querySelector('[data-ytpost-setup]')).toBeNull();
+  for (const b of screen.getAllByRole('button', { name: 'Sign in' })) expect((b as HTMLButtonElement).disabled).toBe(false);
 });
 
 it('a refused sign-in says so in one line', async () => {

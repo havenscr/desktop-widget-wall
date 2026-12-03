@@ -201,6 +201,15 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   with `reason` one of `not set up`, `sign in again`, `setup broken` or `failed`;
   `searchesLeft` is the search budget of the day (15, see "The library"), a number only while
   signed in and empty otherwise.
+- **Posting accounts.** Tools, Accounts, YouTube posting has three slots (`ae`, `hc`, `personal`), each its own
+  Google sign in with the write scope (`youtube.force-ssl`) and its own refresh token in Credential Manager
+  (`WidgetWall2/youtube-post/<slot>/<n>`). The slots use a client in this order: one saved for posting
+  (`wall2_ytpost_set_client`, `WidgetWall2/youtube-post/client/0`), a `youtube-post.json` in the app config
+  folder, else the read client above, read the same way the read sign in reads it and never copied into a
+  posting target. The posting client no longer has to be its own Google Cloud client: it falls back to the read
+  client, and the slots show "not set up" only when no client exists at all (the Tools line then says to set
+  up the YouTube sign in above first). Signing a slot out revokes only that slot's token and clears only that
+  slot; signing the reader out never touches a slot.
 - **Live state and chat (native only).** The channel picker on the On Air Comments card is a small menu anchored above Change (above Name channel before a channel is named): one row per channel with its logo (the initials tile shows while it loads or if it fails), name and handle, a check on the current one. A row tap runs the channel check and the row spins while it asks; the error line sits at the menu foot. Escape or a tap outside closes it, arrow keys move between rows, and the card behind stays visible. Six Rust commands (the Comments card on On Air uses them):
   `wall2_ytlive_channel` reads whether a channel is set and its public title;
   `wall2_ytlive_set_channel(text)` resolves a checked handle, channel id or channel link;

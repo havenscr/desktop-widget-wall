@@ -12,7 +12,7 @@ import { knob } from './long';
  *   ?ytpost=again          Havens Consulting is signed out and needs a new sign-in
  *   ?ytpost=long           all three signed in, Personal with a long channel name
  *   ?ytpost=long100        the same with a 100-character name (gallery only)
- *   ?ytpost=nosetup        the posting client is not set
+ *   ?ytpost=nosetup        neither the YouTube sign in client nor a posting client is set
  *
  * The reply commands (`wall2_ytpost_queue`, `_cancel`, `_result`) follow `?ytreply=`:
  *   (default)              held 5 s, then posted
