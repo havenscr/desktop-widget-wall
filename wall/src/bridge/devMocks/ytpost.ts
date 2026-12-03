@@ -99,6 +99,7 @@ export function registerYtPostMocks(): void {
     if (reply === 'hold') return 'pending';
     return Date.now() - t.at >= 5000 ? 'posted' : 'pending';
   });
+  mocks.set('wall2_ytpost_why', () => (reply.startsWith('err-') ? { reason: 'forbidden', status: 403 } : null));
   mocks.set('wall2_ytpost_set_client', () => null);
   mocks.set('wall2_ytpost_forget_client', () => null);
 }

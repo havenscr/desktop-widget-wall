@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { tip } from '../../ui/HoverTip';
 import { POST_SLOTS, type PostSlot } from '../ytpost';
 import { avatarTile } from './Comments';
-import { capLeft, errorLine, isNew, left, mention, SLOT_NAMES, UNDO_MS, useYtPost, WARN_LEFT } from './ytpostStore';
+import { capLeft, errorLine, isNew, left, mention, NOT_ALLOWED_HINT, SLOT_NAMES, UNDO_MS, useYtPost, WARN_LEFT, whyLine } from './ytpostStore';
 
 /** The round tile beside an account: the first letter of its channel title (the native status carries no picture). */
 function Face({ name }: { name: string }) {
@@ -256,6 +256,8 @@ export function ReplyBar() {
       {s.error && !pending && (
         <div className="oa2-rb-err" role="alert">
           {errorLine(s.error)}
+          {s.error === 'not-allowed' && s.errorSlot !== null && s.errorSlot !== 'ae' && <div className="oa2-rb-sub">{NOT_ALLOWED_HINT}</div>}
+          {s.why && <div className="oa2-rb-sub oa2-rb-why">{whyLine(s.why)}</div>}
         </div>
       )}
     </div>

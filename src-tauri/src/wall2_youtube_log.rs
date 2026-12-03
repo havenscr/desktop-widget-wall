@@ -145,6 +145,24 @@ pub fn write(event: Event, reason: Reason, status: u16, elapsed_ms: u128) {
     if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
 }
 
+/// Google's reason token: kept only when it is 1 to 40 ASCII letters, else `other`.
+pub fn why_token(raw: &str) -> String {
+    if (1..=40).contains(&raw.len()) && raw.bytes().all(|b| b.is_ascii_alphabetic()) { raw.to_string() } else { "other".to_string() }
+}
+
+/// The usual line plus two fixed fields: `why=<token>` (re-checked here) and the status already in it.
+pub fn line_why(event: Event, reason: Reason, status: u16, elapsed_ms: u128, why: &str) -> String {
+    let base = line(event, reason, status, elapsed_ms);
+    format!("{} why={}\n", base.trim_end(), why_token(why))
+}
+
+pub fn write_why(event: Event, reason: Reason, status: u16, elapsed_ms: u128, why: &str) {
+    let text = line_why(event, reason, status, elapsed_ms, why);
+    #[cfg(test)]
+    TEST_LINES.lock().unwrap_or_else(|e| e.into_inner()).push(text.clone());
+    if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
+}
+
 pub fn write_counts(event: CountEvent, counts: &[(Key, u32)]) {
     let text = count_line(event, counts);
     #[cfg(test)]
@@ -189,6 +207,15 @@ mod tests {
                 assert_eq!(fields[3], "999999");
             }
         }
+    }
+
+    #[test]
+    fn why_lines_keep_a_letters_only_token_else_other() {
+        assert_eq!(line_why(Event::PostFailed, Reason::Denied, 403, 5, "forbidden"), "post-failed denied 403 5 why=forbidden\n");
+        for bad in ["", "has space", "a1", "x-y", "caf\u{e9}", &"a".repeat(41), "line\nbreak"] {
+            assert_eq!(line_why(Event::PostFailed, Reason::Denied, 403, 5, bad), "post-failed denied 403 5 why=other\n", "{bad:?}");
+        }
+        assert!(line_why(Event::PostFailed, Reason::Denied, 403, 5, &"a".repeat(40)).contains(&"a".repeat(40)));
     }
 
     #[test]

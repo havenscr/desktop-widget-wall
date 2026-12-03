@@ -491,3 +491,25 @@ it('an empty new message cannot be sent', async () => {
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(sent).toEqual([]);
 });
+
+it('a not-allowed refusal for a non owner account shows the chat settings hint and what YouTube said', async () => {
+  mocks.set('wall2_ytpost_why', () => ({ reason: 'forbidden', status: 403 }));
+  await openBar();
+  act(() => useYtPost.getState().pick('personal'));
+  await act(() => useYtPost.getState().send());
+  answer = 'not-allowed';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  const alert = screen.getByRole('alert');
+  expect(alert.textContent).toContain('YouTube would not let that channel post here.');
+  expect(screen.getByText("Check the stream's chat settings in YouTube Studio (who can chat)")).toBeTruthy();
+  expect(screen.getByText('YouTube said: forbidden (403)').className).toContain('oa2-rb-sub');
+});
+
+it('the stream own account gets no chat settings hint', async () => {
+  await openBar();
+  act(() => useYtPost.getState().pick('ae'));
+  await act(() => useYtPost.getState().send());
+  answer = 'not-allowed';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(screen.queryByText(/chat settings in YouTube Studio/)).toBeNull();
+});

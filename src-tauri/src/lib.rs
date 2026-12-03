@@ -4194,6 +4194,7 @@ pub fn run() {
             wall2_youtube::post::wall2_ytpost_queue,
             wall2_youtube::post::wall2_ytpost_cancel,
             wall2_youtube::post::wall2_ytpost_result,
+            wall2_youtube::post::wall2_ytpost_why,
             wall2_youtube::mood::wall2_youtube_mood,
             wall2_youtube_played::wall2_youtube_note_play,
             wall2_youtube_played::wall2_youtube_played,

@@ -55,6 +55,9 @@ const CHAT_ENDED: &str = "chat-ended";
 const CHAT_OFF: &str = "chat-off";
 const NOT_ALLOWED: &str = "not-allowed";
 const TOO_FAST: &str = "too-fast";
+const BLOCKED: &str = "blocked";
+const MEMBERS_ONLY: &str = "members-only";
+const SLOW_MODE: &str = "slow-mode";
 const TOO_LONG: &str = "too-long";
 const GONE: &str = "gone";
 const PENDING: &str = "pending";
@@ -72,7 +75,8 @@ fn reason_for_word(word: &str) -> crate::wall2_youtube_log::Reason {
         CHAT_ENDED => Reason::Ended,
         CHAT_OFF => Reason::Off,
         NOT_ALLOWED => Reason::Denied,
-        TOO_FAST => Reason::Busy,
+        TOO_FAST | SLOW_MODE => Reason::Busy,
+        BLOCKED | MEMBERS_ONLY => Reason::Denied,
         "quota" => Reason::Quota,
         TOO_LONG => Reason::Invalid,
         GONE | EXPIRED => Reason::NotFound,
@@ -167,6 +171,8 @@ struct Ticket {
     /// The Pacific day whose budget paid for this ticket.
     day: i64,
     st: St, done_at: Option<Instant>,
+    /// Google's reason token and the HTTP status of a refused insert; nothing else of the reply.
+    why: Option<(String, u16)>,
 }
 
 struct Book { loaded: bool, day: i64, used: u32, last: [Option<Instant>; 3], tickets: Vec<Ticket> }
@@ -234,8 +240,8 @@ fn queue_with(env: &dyn PostEnv, slot: &str, reply_to: Option<&str>, text: &str,
         ReplyLookup::Ended => return fail(CHAT_ENDED),
         ReplyLookup::Off => return fail(CHAT_OFF),
         ReplyLookup::Gone => return fail(GONE),
-        ReplyLookup::Found { chat_id, channel_id: Some(owner) } if owner == channel_id => chat_id,
-        ReplyLookup::Found { .. } => return fail(NOT_ALLOWED),
+        // Any signed in slot may post into the held chat; whether that channel may chat there is YouTube's call.
+        ReplyLookup::Found { chat_id, .. } => chat_id,
     };
     let mut book = lock(&BOOK);
     book.day(env.store(), now.unix);
@@ -255,7 +261,7 @@ fn queue_with(env: &dyn PostEnv, slot: &str, reply_to: Option<&str>, text: &str,
     book.last[slot] = Some(now.at);
     book.tickets.push(Ticket {
         id: id.clone(), slot, channel_id, chat_id, reply_to: reply_to.unwrap_or_default().to_string(), text: text.to_string(),
-        due: now.at + HOLD, last_poll: now.at, reserved_at: now.at, prev_last, day, st: St::Held, done_at: None,
+        due: now.at + HOLD, last_poll: now.at, reserved_at: now.at, prev_last, day, st: St::Held, done_at: None, why: None,
     });
     drop(book);
     log(Event::PostQueued, Reason::None, 0, 0);
@@ -287,16 +293,34 @@ fn result_with(id: &str, now: Instant) -> &'static str {
     }
 }
 
+/// Google's reason and the status for a ticket that Google refused; `None` for any other outcome.
+fn why_with(id: &str) -> Option<(String, u16)> {
+    let mut book = lock(&BOOK);
+    book.ticket(id).and_then(|t| t.why.clone())
+}
+
 // ---- send -----------------------------------------------------------------------------------
 
 #[derive(Debug, PartialEq)]
 enum Step { NotYet, Done }
 
+/// Google's reason token from an error reply: kept only when it is 1 to 40 ASCII letters, else `other`;
+/// empty when the reply carried none.
+fn google_reason(reply: &HttpReply) -> String {
+    let body: Value = serde_json::from_slice(&reply.body).unwrap_or(Value::Null);
+    match body.pointer("/error/errors/0/reason").and_then(Value::as_str) {
+        None => String::new(),
+        Some(r) => crate::wall2_youtube_log::why_token(r),
+    }
+}
+
 /// What Google's refusal means, as one fixed word.
 fn insert_error(reply: &HttpReply) -> &'static str {
-    let body: Value = serde_json::from_slice(&reply.body).unwrap_or(Value::Null);
-    let reason = body.pointer("/error/errors/0/reason").and_then(Value::as_str).unwrap_or("");
-    match reason {
+    let reason = google_reason(reply);
+    match reason.as_str() {
+        "userBanned" | "authorBanned" | "liveChatBlocked" | "blocked" => return BLOCKED,
+        "membersOnly" | "subscribersOnly" | "liveChatMembersOnly" | "liveChatSubscribersOnly" => return MEMBERS_ONLY,
+        "slowMode" | "liveChatSlowMode" => return SLOW_MODE,
         "liveChatEnded" | "liveChatNotFound" => return CHAT_ENDED,
         "liveChatDisabled" => return CHAT_OFF,
         "quotaExceeded" | "dailyLimitExceeded" => return "quota",
@@ -327,14 +351,13 @@ fn insert_body(chat_id: &str, text: &str) -> String {
 }
 
 /// `None` when the slot is still signed in as `channel_id` and the live chat is still `chat_id`
-/// owned by that channel; otherwise the word to refuse with. Used at send time and again around
+/// (whoever owns it); otherwise the word to refuse with. Used at send time and again around
 /// every token fetch and insert attempt.
 fn binding_word(current_channel: Option<&str>, binding: ReplyLookup, channel_id: &str, chat_id: &str) -> Option<&'static str> {
     if current_channel != Some(channel_id) { return Some(SIGNED_OUT) }
     match binding {
-        ReplyLookup::Found { chat_id: now_chat, channel_id: Some(owner) } if now_chat == chat_id && owner == channel_id => None,
-        ReplyLookup::Found { channel_id: Some(owner), .. } if owner == channel_id => Some(CHAT_ENDED),
-        ReplyLookup::Found { .. } => Some(NOT_ALLOWED),
+        ReplyLookup::Found { chat_id: now_chat, .. } if now_chat == chat_id => None,
+        ReplyLookup::Found { .. } => Some(CHAT_ENDED),
         ReplyLookup::Gone | ReplyLookup::Ended => Some(CHAT_ENDED),
         ReplyLookup::Off => Some(CHAT_OFF),
     }
@@ -406,9 +429,11 @@ fn send_due(env: &dyn PostEnv, id: &str, now: Moment) -> Step {
                 let _ = env.store().save(book.day, book.used);
             }
             book.finish(id, St::Failed(word), now.at);
+            let token = { let g = google_reason(&reply); if g.is_empty() { "other".to_string() } else { g } };
+            if let Some(t) = book.ticket(id) { t.why = Some((token.clone(), reply.status)); }
             drop(book);
             let reason = if word == "quota" { Reason::QuotaAll } else { reason_for_word(word) };
-            log(Event::PostFailed, reason, reply.status, ms);
+            crate::wall2_youtube_log::write_why(Event::PostFailed, reason, reply.status, ms, &token);
         }
         Sent::Lost => {
             // The request may have reached Google, so the units stay spent and the word is `unknown`.
@@ -543,6 +568,13 @@ pub async fn wall2_ytpost_cancel(window: WebviewWindow, ticket: String) -> Resul
 pub async fn wall2_ytpost_result(window: WebviewWindow, ticket: String) -> Result<String, String> {
     require(&window)?;
     Ok(result_with(&ticket, Instant::now()).to_string())
+}
+
+/// Google's reason token and status for a refused ticket, or null. Fixed shape, no text.
+#[tauri::command]
+pub async fn wall2_ytpost_why(window: WebviewWindow, ticket: String) -> Result<Option<Value>, String> {
+    require(&window)?;
+    Ok(why_with(&ticket).map(|(reason, status)| json!({ "reason": reason, "status": status })))
 }
 
 #[cfg(test)]
@@ -792,17 +824,15 @@ mod tests {
     #[test]
     fn foreign_channel_unsigned_slot_and_lookups_refused() {
         let _g = guarded(); let env = Env::new(); let t0 = Instant::now();
-        assert_eq!(q(&env, "hc", at(t0, 0.0), "t1"), Err("not-allowed"), "broadcast belongs to slot ae");
         assert_eq!(q(&env, "personal", at(t0, 0.0), "t1"), Err("signed-out"));
-        *lock(&env.lookup) = ReplyLookup::Found { chat_id: CHAT.into(), channel_id: None };
-        assert_eq!(q(&env, "ae", at(t0, 0.0), "t1"), Err("not-allowed"));
         for (l, word) in [(ReplyLookup::Gone, "gone"), (ReplyLookup::Ended, "chat-ended"), (ReplyLookup::Off, "chat-off")] {
             *lock(&env.lookup) = l;
             assert_eq!(q(&env, "ae", at(t0, 0.0), "t1"), Err(word));
         }
         assert_eq!(q(&env, "other", at(t0, 0.0), "t1"), Err("failed"));
         *lock(&env.lookup) = ReplyLookup::Found { chat_id: CHAT.into(), channel_id: None };
-        assert_eq!(compose(&env, "ae", at(t0, 0.0), "t1"), Err("not-allowed"), "a new message needs a named owner");
+        assert!(compose(&env, "ae", at(t0, 0.0), "t1").is_ok(), "an unnamed owner no longer blocks a post");
+        *lock(&BOOK) = Book::new();
         *lock(&env.lookup) = found(CHAN_A);
         assert_eq!(queue_with(&env, "ae", Some(""), SAY, at(t0, 0.0), "t1".into()), Err("failed"), "an empty target is a bad id");
         assert!(compose(&env, "ae", at(t0, 0.0), "t1").is_ok(), "no target at all is a new message");
@@ -833,8 +863,7 @@ mod tests {
         assert_eq!(result_with("t1", t0 + Duration::from_secs(5)), "posted");
         let v: Value = serde_json::from_str(&lock(&env.posts)[0].1).unwrap();
         assert_eq!(v["snippet"]["liveChatId"], CHAT);
-        // the reply path's own guards apply: foreign channel, signed out slot
-        assert_eq!(compose(&env, "hc", at(t0, 9.0), "t2"), Err("not-allowed"));
+        // the reply path's own guards apply: signed out slot
         assert_eq!(compose(&env, "personal", at(t0, 9.0), "t2"), Err("signed-out"));
     }
 
@@ -876,12 +905,13 @@ mod tests {
         result_with("t2", t0 + Duration::from_secs(4));
         send_due(&env, "t2", at(t0, 5.0));
         assert_eq!((env.sent(), state("t2")), (0, St::Failed("signed-out")));
-        // the broadcast's owner changes
+        // the broadcast's owner changes: the chat is the same, so the post still goes
         *lock(&BOOK) = Book::new(); let env = Env::new(); q(&env, "ae", at(t0, 0.0), "t3").unwrap();
         *lock(&env.lookup) = found(CHAN_B);
+        env.answer(ok_reply(CHAN_A));
         result_with("t3", t0 + Duration::from_secs(4));
         send_due(&env, "t3", at(t0, 5.0));
-        assert_eq!((env.sent(), state("t3")), (0, St::Failed("not-allowed")));
+        assert_eq!((env.sent(), state("t3")), (1, St::Posted));
         // the chat ends
         *lock(&BOOK) = Book::new(); let env = Env::new(); q(&env, "ae", at(t0, 0.0), "t4").unwrap();
         *lock(&env.lookup) = ReplyLookup::Ended;
@@ -926,13 +956,13 @@ mod tests {
     fn a_binding_changed_while_the_token_is_fetched_posts_nothing() {
         let _g = guarded(); let t0 = Instant::now();
         let moved = || ReplyLookup::Found { chat_id: "fake-chat-two".into(), channel_id: Some(CHAN_A.into()) };
-        let foreign = || found(CHAN_B);
+        let foreign = || ReplyLookup::Off;
         // (reply or new message, change lands before access call n, new binding, 401 first, word)
         let cases: [(bool, usize, ReplyLookup, bool, &str); 8] = [
             (true, 0, moved(), false, "chat-ended"), (false, 0, moved(), false, "chat-ended"),
-            (true, 0, foreign(), false, "not-allowed"), (false, 0, foreign(), false, "not-allowed"),
+            (true, 0, foreign(), false, "chat-off"), (false, 0, foreign(), false, "chat-off"),
             (true, 1, moved(), true, "chat-ended"), (false, 1, moved(), true, "chat-ended"),
-            (true, 1, foreign(), true, "not-allowed"), (false, 1, ReplyLookup::Ended, true, "chat-ended"),
+            (true, 1, foreign(), true, "chat-off"), (false, 1, ReplyLookup::Ended, true, "chat-ended"),
         ];
         for (i, (reply_to, call, binding, first_401, word)) in cases.into_iter().enumerate() {
             *lock(&BOOK) = Book::new(); let env = Env::new();
@@ -950,9 +980,9 @@ mod tests {
     }
 
     #[test]
-    fn a_new_message_is_refused_when_the_broadcast_ends_or_the_channel_changes_during_the_hold() {
+    fn a_new_message_is_refused_when_the_broadcast_ends_or_chat_goes_off_during_the_hold() {
         let _g = guarded(); let t0 = Instant::now();
-        for (i, (l, word)) in [(ReplyLookup::Ended, "chat-ended"), (found(CHAN_B), "not-allowed")].into_iter().enumerate() {
+        for (i, (l, word)) in [(ReplyLookup::Ended, "chat-ended"), (ReplyLookup::Off, "chat-off")].into_iter().enumerate() {
             *lock(&BOOK) = Book::new(); let env = Env::new();
             let id = format!("n{i}");
             compose(&env, "ae", at(t0, 0.0), &id).unwrap();
@@ -1056,6 +1086,12 @@ mod tests {
             (err_reply(404, "liveChatNotFound"), "chat-ended"),
             (err_reply(403, "liveChatDisabled"), "chat-off"),
             (err_reply(403, "forbidden"), "not-allowed"),
+            (err_reply(403, "userBanned"), "blocked"),
+            (err_reply(403, "authorBanned"), "blocked"),
+            (err_reply(403, "membersOnly"), "members-only"),
+            (err_reply(403, "subscribersOnly"), "members-only"),
+            (err_reply(403, "slowMode"), "slow-mode"),
+            (err_reply(403, "somethingNew"), "not-allowed"),
             (reply(403, "{}"), "not-allowed"),
             (err_reply(403, "rateLimitExceeded"), "too-fast"),
             (reply(429, "{}"), "too-fast"),
@@ -1087,6 +1123,48 @@ mod tests {
             send_due(&env, "tk", at(t0, 5.0));
             assert_eq!((result_with("tk", t0), env.sent(), lock(&BOOK).used), (want, 0, 0), "{w}");
         }
+    }
+
+    #[test]
+    fn a_non_owner_slot_posts_into_the_stream_chat_and_a_refusal_keeps_googles_reason() {
+        let _g = guarded(); let env = Env::new(); let t0 = Instant::now();
+        // slot hc is signed in as CHAN_B; the broadcast belongs to CHAN_A
+        env.answer(ok_reply(CHAN_B));
+        assert!(q(&env, "hc", at(t0, 0.0), "t1").is_ok(), "no wall side owner check");
+        result_with("t1", t0 + Duration::from_secs(4));
+        send_due(&env, "t1", at(t0, 5.0));
+        assert_eq!((env.sent(), state("t1")), (1, St::Posted));
+        assert_eq!(why_with("t1"), None);
+        // the same slot as a new message, refused by Google
+        *lock(&BOOK) = Book::new(); let env = Env::new();
+        env.answer(err_reply(403, "forbidden"));
+        lock(&env.channels)[2] = Some("UCfakechannelcccccccccccc".into());
+        compose(&env, "personal", at(t0, 0.0), "t2").unwrap();
+        result_with("t2", t0 + Duration::from_secs(4));
+        send_due(&env, "t2", at(t0, 5.0));
+        assert_eq!(why_with("t2"), Some(("forbidden".to_string(), 403)));
+        assert!(crate::wall2_youtube_log::test_lines().iter().any(|l| l.starts_with("post-failed denied 403 ") && l.ends_with(" why=forbidden\n") && l.split(' ').count() == 5));
+    }
+
+    #[test]
+    fn the_reason_token_is_kept_only_when_it_is_letters_and_short() {
+        let _g = guarded(); let t0 = Instant::now();
+        let cases = [("forbidden", "forbidden"), ("with space", "other"), ("a1", "other"), ("", "other")];
+        for (i, (raw, want)) in cases.into_iter().enumerate() {
+            *lock(&BOOK) = Book::new(); let env = Env::new(); let id = format!("w{i}");
+            env.answer(err_reply(403, raw));
+            q(&env, "ae", at(t0, 0.0), &id).unwrap();
+            result_with(&id, t0 + Duration::from_secs(4));
+            send_due(&env, &id, at(t0, 5.0));
+            assert_eq!(why_with(&id), Some((want.to_string(), 403)), "{raw:?}");
+        }
+        // no reason in the reply at all
+        *lock(&BOOK) = Book::new(); let env = Env::new();
+        env.answer(reply(403, "not json"));
+        q(&env, "ae", at(t0, 0.0), "w9").unwrap();
+        result_with("w9", t0 + Duration::from_secs(4));
+        send_due(&env, "w9", at(t0, 5.0));
+        assert_eq!(why_with("w9"), Some(("other".to_string(), 403)));
     }
 
     #[test]
@@ -1155,7 +1233,7 @@ mod tests {
         assert!(lines.len() > before);
         for line in &lines[before..] {
             for s in [SAY, "Someone", "hello", CHAN_A, CHAN_B, CHAT, MSG, "ticket-secret-id", "fake-access"] { assert!(!line.contains(s), "{line}"); }
-            assert!(line.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b' ' | b'\n')), "{line}");
+            assert!(line.split(" why=").next().unwrap_or("").bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b' ' | b'\n')), "{line}");
         }
     }
 
@@ -1182,7 +1260,7 @@ mod tests {
         let function = ["pub async fn ", "wall2_ytpost_"].concat();
         let attribute = ["#[tauri", "::command]"].concat();
         let commands = production.split(function.as_str()).skip(1).map(|r| r.split('(').next().unwrap_or("")).collect::<Vec<_>>();
-        assert_eq!(commands, ["queue", "cancel", "result"]);
+        assert_eq!(commands, ["queue", "cancel", "result", "why"]);
         // a new message is the same command with no target, so it takes the same gate
         assert!(production.contains("reply_to: Option<String>"));
         for part in production.split(attribute.as_str()).skip(1) {

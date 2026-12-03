@@ -492,6 +492,7 @@
 .oa2-rb-undo > * { position: relative; }
 .oa2-rb-undo .oa-btn { margin-left: auto; }
 .oa2-rb-err { font: 400 16px/21px var(--body); color: var(--amber); }
+.oa2-rb-sub { font: 400 16px/21px var(--body); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .oa2-rb-done { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(93, 242, 182, 0.5); background: rgba(93, 242, 182, 0.08); font: 400 18px/1 var(--body); white-space: nowrap; }
 .oa2-rb-done svg { color: var(--mint, #5df2b6); flex: none; }
 @media (prefers-reduced-motion: reduce) { .oa2-rb-undo::before { transition: none; } }
