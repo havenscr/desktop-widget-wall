@@ -1,8 +1,10 @@
-import { IconSearch, IconX } from '@tabler/icons-react';
+import { IconPlus, IconSearch, IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AddBar } from '../tasks/board/AddBar';
 import { BoardLane } from '../tasks/board/BoardLane';
 import { NowSlots } from '../tasks/board/NowSlots';
 import { NOW_MAX, pruneAfterMisses, useNowSlots } from '../tasks/board/nowStore';
+import { useAddDraft } from '../tasks/board/useAddDraft';
 import { VIEWS, buildBoard, summaryText, type BoardView } from '../tasks/board/model';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
@@ -54,6 +56,29 @@ export function TasksPlace() {
       findBtn.current?.focus();
     }
   }, [finding]);
+  // Quick add: the bar stands in for the view chips; closing it returns focus to the Add button.
+  const [adding, setAdding] = useState(false);
+  const draft = useAddDraft({ add: t.add, view, find });
+  const addBtn = useRef<HTMLButtonElement>(null);
+  const refocusAdd = useRef(false);
+  useEffect(() => {
+    if (!adding && refocusAdd.current) {
+      refocusAdd.current = false;
+      addBtn.current?.focus();
+    }
+  }, [adding]);
+  const { busy: addBusy, text: addText, clearError, setDue: setAddDue } = draft;
+  const openAdd = () => {
+    // A fresh draft takes the view's due; a draft in progress or in flight keeps its own.
+    if (!addBusy && addText === '') setAddDue(view === 'today' ? 'today' : null);
+    setAdding(true);
+  };
+  const closeAdd = () => {
+    refocusAdd.current = true;
+    // A reason already seen goes; one from a write still in flight arrives later and waits for the next open.
+    if (!addBusy) clearError();
+    setAdding(false);
+  };
   const rows = visibleRows(t.tasks, t.hidden);
   const board = buildBoard(rows, view, find, new Date(t.now));
   // An open row whose task left the board (done, hidden by a view or Find, gone from the service) closes.
@@ -105,13 +130,27 @@ export function TasksPlace() {
       </div>
       <div className="tb">
         <div className="tb-ctl">
-          <div className="tb-chips" role="group" aria-label="View">
-            {VIEWS.map(({ id, label }) => (
-              <button key={id} type="button" className="tb-chip" aria-pressed={view === id} onClick={() => setView(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
+          {adding ? (
+            <AddBar
+              text={draft.text}
+              lane={draft.lane}
+              due={draft.due}
+              busy={draft.busy}
+              onText={draft.setText}
+              onLane={draft.setLane}
+              onDue={draft.setDue}
+              onSend={() => void draft.send()}
+              onClose={closeAdd}
+            />
+          ) : (
+            <div className="tb-chips" role="group" aria-label="View">
+              {VIEWS.map(({ id, label }) => (
+                <button key={id} type="button" className="tb-chip" aria-pressed={view === id} onClick={() => setView(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {finding ? (
             <label className="tb-find on">
               <IconSearch size={20} stroke={2} aria-hidden="true" />
@@ -135,11 +174,26 @@ export function TasksPlace() {
               Find
             </button>
           )}
-          <span className="tb-sum">{note ?? stale ?? summary}</span>
+          {!adding && (
+            <button type="button" ref={addBtn} className="tb-chip tb-add" onClick={openAdd}>
+              <IconPlus size={20} stroke={2} aria-hidden="true" />
+              Add
+            </button>
+          )}
+          {draft.error !== null ? (
+            <span className="tb-sum tb-adderr" role="alert">
+              {draft.error}
+            </span>
+          ) : (
+            <span className="tb-sum">{note ?? stale ?? summary}</span>
+          )}
           <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true">
             {note ?? stale ?? settledSummary}
           </span>
         </div>
+        <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-added="">
+          {draft.note}
+        </span>
         <div className="tb-lanes">
           {board.lanes.map((lane) => (
             <BoardLane

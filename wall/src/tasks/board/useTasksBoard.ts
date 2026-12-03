@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '../../bridge/tauri';
 import { registerRetry, reportRead } from '../../tools/reports';
 import { useVisible } from '../../ui/useVisible';
+import { addTask, type AddDue } from './addTask';
+import type { LaneId } from './model';
 import { FADE_MS, NOT_CONFIGURED, REFRESH_MS, type RowMark, type TaskItem } from '../model';
 
 export type BoardStatus = 'loading' | 'ready' | 'unconfigured' | 'error';
@@ -15,6 +17,8 @@ export interface TasksBoardState {
   lastOk: number | null;
   now: number;
   complete: (id: string) => void;
+  /** Adds a task (checked first), then re-reads the board at once. Rejects with the plain reason. */
+  add: (title: string, lane: LaneId, due: AddDue) => Promise<void>;
 }
 
 /**
@@ -138,5 +142,19 @@ export function useTasksBoard(): TasksBoardState {
     [refresh],
   );
 
-  return { status, tasks, marks, hidden, lastOk, now, complete };
+  const add = useCallback(
+    async (title: string, lane: LaneId, due: AddDue) => {
+      try {
+        await addTask(title, lane, due);
+      } catch (e) {
+        // A timed-out or failed POST may still have landed: read the board again.
+        if (mounted.current) void refresh();
+        throw e;
+      }
+      if (mounted.current) void refresh();
+    },
+    [refresh],
+  );
+
+  return { status, tasks, marks, hidden, lastOk, now, complete, add };
 }
