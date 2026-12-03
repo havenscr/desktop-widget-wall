@@ -109,7 +109,7 @@ function measureWatchSearch() {
     const b = menu.getBoundingClientRect();
     if (b.left < c.left - 0.5 || b.right > c.right + 0.5 || b.top < c.top - 0.5 || b.bottom > c.bottom + 0.5) fails.push('the sort menu leaves the card');
     const opts = [...menu.querySelectorAll('[role="option"]')];
-    if (opts.length !== 7) fails.push('the sort menu has ' + opts.length + ' choices (7)');
+    if (opts.length !== 6) fails.push('the sort menu has ' + opts.length + ' choices (6)');
     if (opts.filter((o) => o.getAttribute('aria-selected') === 'true').length !== 1) fails.push('the sort menu does not mark the current order');
   }
   const sc = ws.querySelector('.ws-scroll')?.getBoundingClientRect();
