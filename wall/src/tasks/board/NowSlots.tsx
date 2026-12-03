@@ -6,7 +6,7 @@ import { TickWait } from '../TaskCard';
 import { tip } from '../../ui/HoverTip';
 import { dueChip } from './BoardRow';
 import { useRemeasure } from '../../ui/useRemeasure';
-import { NOW_MAX } from './nowSlots';
+import { NOW_MAX } from './nowStore';
 import { pageLane } from './pageLane';
 
 /** Height of the "plus N more" row under the slots, and the gap above it (together they share the lane's room). */

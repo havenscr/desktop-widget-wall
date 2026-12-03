@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it } from 'vitest';
-import { NOW_KEY, NOW_MAX, addNow, parseNow, pruneNow, readNow, removeNow, useNowSlots } from './nowSlots';
+import { NOW_KEY, NOW_MAX, addNow, parseNow, pruneNow, readNow, removeNow, useNowSlots } from './nowStore';
 
 beforeEach(() => localStorage.clear());
 

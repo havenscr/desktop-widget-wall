@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { NOW_KEY } from '../../tasks/board/nowSlots';
+import { NOW_KEY } from '../../tasks/board/nowStore';
 import { mocks } from '../tauri';
 import { registerTaskMocks } from './tasks';
 

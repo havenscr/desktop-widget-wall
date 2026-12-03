@@ -2,7 +2,7 @@ import css from '../styles/tasks.css?raw';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
-import { NOW_KEY } from '../tasks/board/nowSlots';
+import { NOW_KEY } from '../tasks/board/nowStore';
 import { REFRESH_MS } from '../tasks/model';
 import { TICK_UNDO_MS } from '../tasks/pendingTick';
 import { ANNOUNCE_MS, TasksPlace } from './TasksPlace';

@@ -2,7 +2,7 @@ import { IconSearch, IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BoardLane } from '../tasks/board/BoardLane';
 import { NowSlots } from '../tasks/board/NowSlots';
-import { NOW_MAX, pruneAfterMisses, useNowSlots } from '../tasks/board/nowSlots';
+import { NOW_MAX, pruneAfterMisses, useNowSlots } from '../tasks/board/nowStore';
 import { VIEWS, buildBoard, summaryText, type BoardView } from '../tasks/board/model';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';

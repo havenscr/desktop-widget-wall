@@ -2,7 +2,7 @@ import { knob, longOr } from './long';
 import { reviewNow } from '../../ui/reviewClock';
 import { mocks } from '../tauri';
 import { LATER_KEY } from '../../tasks/showLater';
-import { NOW_KEY } from '../../tasks/board/nowSlots';
+import { NOW_KEY } from '../../tasks/board/nowStore';
 
 type Est = '15' | '30' | '45' | '60plus' | null;
 interface MockTask {
