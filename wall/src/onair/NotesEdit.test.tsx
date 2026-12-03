@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
+import css from '../styles/onair.css?raw';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetTip } from '../ui/HoverTip';
 import { IDLE, type Show } from './model';
@@ -39,7 +39,6 @@ it('formatted view scrolls with the wall scroll bar and a fade at the foot, neve
   const list = container.querySelector('ul.oa-notes-fmt') as HTMLElement;
   expect(list.classList.contains('sb-fade-bottom')).toBe(true);
   expect(list.querySelectorAll('li.oa-note')).toHaveLength(40);
-  const css = readFileSync('src/styles/onair.css', 'utf8');
   expect(css).toMatch(/\.oa-notes \{[^}]*overflow-y: auto/);
   expect(css).not.toMatch(/\.oa-notes \{[^}]*scrollbar-width/);
   expect(css).not.toContain('.oa-more');
