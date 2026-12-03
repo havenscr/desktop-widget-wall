@@ -1,5 +1,7 @@
-import { IconBolt, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
-import { useEffect, useId, useRef } from 'react';
+import { IconArrowsMove, IconBolt, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { MoveMenu } from './MoveMenu';
+import { ratedLane, type LaneId } from './model';
 import { agesText, detailFacts, dueLine, estText, marksWords, openTask, overdueText, rowMarks, type RowMark, type TaskItem } from '../model';
 import { UNDO_TIP, undoClick } from '../pendingTick';
 import { TickWait } from '../TaskCard';
@@ -62,6 +64,9 @@ export function BoardRow({
   onUndo,
   onNow,
   onNowOut,
+  moving,
+  moveError,
+  onMove,
 }: {
   task: TaskItem;
   now: number;
@@ -77,8 +82,22 @@ export function BoardRow({
   onUndo: () => void;
   onNow: () => void;
   onNowOut: () => void;
+  /** The task's move is being written. */
+  moving: boolean;
+  /** Why its last move failed. */
+  moveError?: string;
+  onMove: (lane: LaneId) => void;
 }) {
   const info = useId();
+  const moveBtn = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState(false);
+  // A row that mounts open is one that just changed lane (or came back after a failed move): focus goes to its Move button.
+  useEffect(() => {
+    if (open && (moving || moveError)) moveBtn.current?.focus();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) setMenu(false);
+  }, [open]);
   const rowRef = useRef<HTMLLIElement>(null);
   // An opened row is taller; bring all of it into its lane's view (a row already in view does not move).
   useEffect(() => {
@@ -102,6 +121,7 @@ export function BoardRow({
   return (
     <li
       ref={rowRef}
+      aria-busy={moving ? true : undefined}
       data-task={task.id}
       data-open={open ? '' : undefined}
       className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${open ? ' open' : ''}`}
@@ -193,11 +213,42 @@ export function BoardRow({
               ))}
             </div>
           )}
+          {moveError && !moving && (
+            <p className="tb-err tb-moveerr" role="alert">
+              Could not move: {moveError}
+            </p>
+          )}
           <div className="tb-acts">
             <button type="button" className="tb-open" onClick={() => openTask(task.id)}>
               <IconExternalLink size={18} stroke={2} aria-hidden="true" />
               Open in AE Tasks
             </button>
+            <button
+              type="button"
+              ref={moveBtn}
+              className="tb-open tb-move-btn"
+              aria-haspopup="menu"
+              aria-expanded={menu}
+              aria-disabled={moving ? true : undefined}
+              onClick={moving ? undefined : () => setMenu((m) => !m)}
+            >
+              <IconArrowsMove size={18} stroke={2} aria-hidden="true" />
+              Move
+            </button>
+            {menu && !moving && moveBtn.current && (
+              <MoveMenu
+                anchor={moveBtn.current}
+                current={ratedLane(task.quadrant)}
+                onPick={(lane) => {
+                  setMenu(false);
+                  onMove(lane);
+                }}
+                onClose={(restore) => {
+                  setMenu(false);
+                  if (restore) moveBtn.current?.focus();
+                }}
+              />
+            )}
             {inNow ? (
               <button type="button" className="tb-open tb-now-btn" onClick={onNowOut}>
                 <IconBolt size={18} stroke={2} aria-hidden="true" />
@@ -215,6 +266,11 @@ export function BoardRow({
                 <IconBolt size={18} stroke={2} aria-hidden="true" />
                 {nowFull ? 'Now is full' : 'Now'}
               </button>
+            )}
+            {moving && (
+              <span className="tb-moving" role="status">
+                Moving
+              </span>
             )}
             {!inNow && nowFull && (
               <span className="u-sr-only tb-now-why" id={nowWhy}>

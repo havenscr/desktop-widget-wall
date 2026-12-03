@@ -3,7 +3,7 @@ import type { RowMark } from '../model';
 import { useRemeasure } from '../../ui/useRemeasure';
 import { BoardRow } from './BoardRow';
 import { pageLane } from './pageLane';
-import { minutesText, type Lane } from './model';
+import { minutesText, type Lane, type LaneId } from './model';
 
 /** Height of the "plus N more" row, which shares the lane's room with the list. */
 export const MORE_ROW_PX = 40;
@@ -26,6 +26,9 @@ export function BoardLane({
   onUndo,
   onNow,
   onNowOut,
+  moving,
+  moveErrors,
+  onMove,
 }: {
   lane: Lane;
   now: number;
@@ -40,6 +43,9 @@ export function BoardLane({
   onUndo: (id: string) => void;
   onNow: (id: string) => void;
   onNowOut: (id: string) => void;
+  moving: ReadonlySet<string>;
+  moveErrors: Record<string, string>;
+  onMove: (id: string, lane: LaneId) => void;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -59,7 +65,7 @@ export function BoardLane({
     setWinH((h) => (h === page.winH ? h : page.winH));
     nextTopRef.current = page.nextTop;
   }, []);
-  useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds, nowIds, nowFull]);
+  useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds, nowIds, nowFull, moving, moveErrors]);
   // With no list left there is nothing to measure, and the last count must not outlive it.
   useLayoutEffect(() => {
     if (lane.tasks.length === 0) setHiddenRows(0);
@@ -102,6 +108,9 @@ export function BoardLane({
                 onUndo={() => onUndo(task.id)}
                 onNow={() => onNow(task.id)}
                 onNowOut={() => onNowOut(task.id)}
+                moving={moving.has(task.id)}
+                moveError={moveErrors[task.id]}
+                onMove={(to) => onMove(task.id, to)}
               />
             ))}
           </ul>

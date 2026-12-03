@@ -194,6 +194,9 @@ export function TasksPlace() {
         <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-added="">
           {draft.note}
         </span>
+        <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-moved="">
+          {t.moveNote}
+        </span>
         <div className="tb-lanes">
           {board.lanes.map((lane) => (
             <BoardLane
@@ -203,13 +206,19 @@ export function TasksPlace() {
               marks={t.marks}
               pendingIds={ticks.pending}
               openId={openId}
-              onToggle={(id) => setOpenId((cur) => (cur === id ? null : id))}
+              onToggle={(id) => {
+                t.clearMoveError(id);
+                setOpenId((cur) => (cur === id ? null : id));
+              }}
               nowIds={nowIds}
               nowFull={nowFull}
               onDone={onDone}
               onUndo={ticks.undo}
               onNow={onNow}
               onNowOut={now.remove}
+              moving={t.moving}
+              moveErrors={t.moveErrors}
+              onMove={t.move}
             />
           ))}
         </div>

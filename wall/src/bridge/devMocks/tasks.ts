@@ -297,6 +297,16 @@ export function registerTaskMocks(): void {
     board = [...board, { id, title, quadrant: lane, due: args?.due === 'today' ? 0 : args?.due === 'tomorrow' ? 1 : 99, allDay: true, hour: 0, estimate: null, tags: [], bucket: 0 }];
     return id;
   });
+  // Move: the task joins the lane on the mock board. `?movefail=1` makes every move fail (a plain reason); `?movefail=2` is a timeout.
+  mocks.set('wall2_task_move', async (args) => {
+    const lane = args?.lane;
+    if (typeof args?.id !== 'string' || (lane !== 'q1' && lane !== 'q2' && lane !== 'q3' && lane !== 'q4')) throw new Error('Invalid task');
+    // A short wait, so the "Moving" state can be seen and driven.
+    await new Promise((r) => setTimeout(r, 400));
+    if (knob('movefail') === '1') throw new Error('The service answered 500');
+    if (knob('movefail') === '2') throw new Error('Could not reach the service');
+    board = board.map((t) => (t.id === args.id ? { ...t, quadrant: lane } : t));
+  });
   mocks.set('wall2_task_done', (args) => {
     tasks = tasks.filter((t) => t.id !== args?.id);
     board = board.filter((t) => t.id !== args?.id);

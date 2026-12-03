@@ -23,6 +23,11 @@ export const VIEWS: readonly { id: BoardView; label: string }[] = [
  */
 const LANE_OF: Readonly<Record<string, LaneId>> = { q1: 'q1', q2: 'q2', q3: 'q3', q4: 'q4' };
 
+/** The lane a stored quadrant names, or null for a task not rated yet (or a value this table does not know). */
+export function ratedLane(quadrant: string | null | undefined): LaneId | null {
+  return quadrant && Object.hasOwn(LANE_OF, quadrant) ? LANE_OF[quadrant]! : null;
+}
+
 export function laneOf(quadrant: string | null | undefined): LaneId {
   return (quadrant && Object.hasOwn(LANE_OF, quadrant) ? LANE_OF[quadrant] : undefined) ?? 'q4';
 }
