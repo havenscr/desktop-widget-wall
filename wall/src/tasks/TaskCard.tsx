@@ -1,5 +1,6 @@
 import { IconCheck, IconClockExclamation } from '@tabler/icons-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useRemeasure } from '../ui/useRemeasure';
 import { useFocusStore } from '../focus/store';
 import { dueLaterToday, dueLine, estText, estTipText, HOLD_SLOP_PX, LONG_PRESS_MS, openTask, overdueText, updatedText, visibleRows, type TaskItem } from './model';
 import { tip } from '../ui/HoverTip';
@@ -32,6 +33,7 @@ function TaskRow({
   mark,
   pending,
   canFocus,
+  twoLine,
   onDone,
   onUndo,
 }: {
@@ -40,10 +42,20 @@ function TaskRow({
   mark: 'done' | 'failed' | undefined;
   pending: boolean;
   canFocus: boolean;
+  /** The title is two lines at most and fades out at the end of line two (the Tasks tab's column), not one line ending in dots. */
+  twoLine?: boolean;
   onDone: () => void;
   onUndo: () => void;
 }) {
   const [holding, setHolding] = useState(false);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const [clipped, setClipped] = useState(false);
+  const measureTitle = () => {
+    const el = titleRef.current;
+    if (el) setClipped(!!twoLine && el.scrollHeight > el.clientHeight + 1);
+  };
+  useLayoutEffect(measureTitle);
+  useRemeasure(titleRef, measureTitle);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const downAt = useRef<{ x: number; y: number } | null>(null);
   /** The press became a hold (focus started) or was cancelled by a move: its click opens nothing. */
@@ -72,7 +84,7 @@ function TaskRow({
 
   const ticked = mark === 'done' || pending;
   return (
-    <li data-task={task.id} className={`tk3 task-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${holding ? ' holding' : ''}`}>
+    <li data-task={task.id} className={`tk3 task-row${twoLine ? ' tl' : ''}${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${holding ? ' holding' : ''}`}>
       <button
         type="button"
         className={`task-check${ticked ? ' on' : ''}`}
@@ -137,7 +149,7 @@ function TaskRow({
               }
             }}
           >
-            <span className="n task-title">{task.title}</span>
+            <span ref={titleRef} className={`n task-title${twoLine && clipped ? ' clip' : ''}`}>{task.title}</span>
             {mark !== 'failed' && <TaskTags tags={task.tags} />}
             {mark === 'failed' ? (
               <span className="xs task-err">Could not complete.</span>
@@ -268,7 +280,7 @@ function TaskList({ children, rows }: { children: ReactNode; rows: number }) {
  * and shows the next three tasks. Click the circle to finish one, the title to open it, hold
  * a row to focus on it.
  */
-export function TaskCard({ query = WORK_QUERY, title, lists }: { query?: TasksQuery; title?: string; lists?: { names: readonly string[]; onPick: (name: string) => void } } = {}) {
+export function TaskCard({ query = WORK_QUERY, title, lists, twoLine }: { query?: TasksQuery; title?: string; lists?: { names: readonly string[]; onPick: (name: string) => void }; twoLine?: boolean } = {}) {
   const t = useTasks(query);
   const ticks = usePendingTicks(t.complete);
   const focusStatus = useFocusStore((s) => s.state.status);
@@ -307,6 +319,7 @@ export function TaskCard({ query = WORK_QUERY, title, lists }: { query?: TasksQu
             mark={t.marks[task.id]}
             pending={ticks.pending.has(task.id)}
             canFocus={canFocus}
+            twoLine={twoLine}
             onDone={() => (t.marks[task.id] === 'failed' ? t.complete(task.id) : ticks.tick(task.id))}
             onUndo={() => ticks.undo(task.id)}
           />
@@ -316,7 +329,7 @@ export function TaskCard({ query = WORK_QUERY, title, lists }: { query?: TasksQu
   }
 
   return (
-    <section className="tasks" aria-label="Tasks">
+    <section className={`tasks${twoLine ? ' two-line' : ''}`} aria-label="Tasks">
       <div className="row sb tasks-hd">
         {title && lists ? <ListPicker current={title} names={lists.names} onPick={lists.onPick} /> : <span className="k">{title ?? (nextUp ? 'Next up' : 'Due today')}</span>}
         {(side || hasSwitch) && (

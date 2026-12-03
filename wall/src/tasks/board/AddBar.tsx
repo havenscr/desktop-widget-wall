@@ -1,6 +1,9 @@
 import { IconPlus } from '@tabler/icons-react';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { LANES, type LaneId } from './model';
+
+/** The short words on the lane chips (the full names stay as the buttons' names). */
+const SHORT: Record<LaneId, string> = { q1: 'Both', q2: 'Urgent', q3: 'Important', q4: 'Neither' };
 import type { AddDue } from './addTask';
 
 const DUES: readonly { id: AddDue; label: string }[] = [
@@ -13,10 +16,9 @@ const DUES: readonly { id: AddDue; label: string }[] = [
 export const laneTitle = (id: LaneId) => LANES.find((l) => l.id === id)?.title ?? id;
 
 /**
- * Quick add: stands in the control row where the view chips are. A text field, the four lane chips
- * (Neither to start), the due chips and an Add button; Enter adds. While sending it says "Adding". A
- * good add clears the field and stays open for the next task; a failed one keeps the text and shows
- * its reason (the parent shows it beside the summary). Escape or Cancel closes the bar; a write in flight keeps going.
+ * Create a Task: the always-open quick add at the foot of the Tasks tab's left column. A text field, the four lane
+ * chips (Neither to start), the due chips and an Add button; Enter adds. While sending it says "Adding". A good add clears
+ * the field for the next task; a failed one keeps the text and shows its reason under the box. Escape clears the field; a write in flight keeps going.
  */
 export function AddBar({
   text,
@@ -27,7 +29,7 @@ export function AddBar({
   onLane,
   onDue,
   onSend,
-  onClose,
+  error,
 }: {
   /** The draft and its pending write live in the parent (useAddDraft), so closing the bar loses neither. */
   text: string;
@@ -38,7 +40,8 @@ export function AddBar({
   onLane: (v: LaneId) => void;
   onDue: (v: AddDue) => void;
   onSend: () => void;
-  onClose: () => void;
+  /** Why the last add failed. */
+  error: string | null;
 }) {
   const field = useRef<HTMLInputElement>(null);
   // A write that settles while the bar is open hands focus back to the field.
@@ -57,13 +60,13 @@ export function AddBar({
     }
     if (e.key !== 'Escape') return;
     e.stopPropagation();
-    onClose();
+    if (!busy) onText('');
   };
 
   return (
     <form
       className="tb-addbar"
-      aria-label="Add a task"
+      aria-label="Create a Task"
       onKeyDown={keys}
       onSubmit={(e) => {
         e.preventDefault();
@@ -75,34 +78,38 @@ export function AddBar({
         type="text"
         className="tb-addtext"
         value={text}
-        autoFocus
-        placeholder="Add a task"
+        placeholder="Create a Task"
         aria-label="Add a task"
         autoComplete="off"
         readOnly={busy}
         onChange={(e) => onText(e.target.value)}
       />
-      <div className="tb-addgroup" role="group" aria-label="Lane">
+      <div className="tb-addgroup tb-addlanes" role="group" aria-label="Lane">
         {LANES.map((l) => (
-          <button key={l.id} type="button" className="tb-chip tb-addchip" aria-pressed={lane === l.id} disabled={busy} onClick={() => onLane(l.id)}>
-            {l.title}
+          <button key={l.id} type="button" className="tb-chip tb-addchip" data-lane={l.id} aria-label={l.title} aria-pressed={lane === l.id} disabled={busy} onClick={() => onLane(l.id)}>
+            <i className="tb-adddot" aria-hidden="true" />
+            {SHORT[l.id]}
           </button>
         ))}
       </div>
-      <div className="tb-addgroup" role="group" aria-label="Due">
-        {DUES.map((d) => (
-          <button key={d.label} type="button" className="tb-chip tb-addchip" aria-pressed={due === d.id} disabled={busy} onClick={() => onDue(d.id)}>
-            {d.label}
-          </button>
-        ))}
+      <div className="tb-addrow">
+        <div className="tb-addgroup" role="group" aria-label="Due">
+          {DUES.map((d) => (
+            <button key={d.label} type="button" className="tb-chip tb-addchip" aria-pressed={due === d.id} disabled={busy} onClick={() => onDue(d.id)}>
+              {d.label}
+            </button>
+          ))}
+        </div>
+        <button type="submit" className="tb-chip tb-addgo" disabled={busy} aria-busy={busy ? true : undefined}>
+          <IconPlus size={20} stroke={2} aria-hidden="true" />
+          {busy ? 'Adding' : 'Add'}
+        </button>
       </div>
-      <button type="submit" className="tb-chip tb-addgo" disabled={busy} aria-busy={busy ? true : undefined}>
-        <IconPlus size={20} stroke={2} aria-hidden="true" />
-        {busy ? 'Adding' : 'Add'}
-      </button>
-      <button type="button" className="tb-chip tb-addx" onClick={onClose}>
-        Cancel
-      </button>
+      {error !== null && (
+        <span className="tb-adderr" role="alert">
+          {error}
+        </span>
+      )}
     </form>
   );
 }

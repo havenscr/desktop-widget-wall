@@ -894,3 +894,25 @@ it('the heading is a list button only when lists are given, and picking calls ba
   r.rerender(<TaskCard query={{ list: 'A' }} title="A" />);
   expect(screen.queryByRole('button', { name: 'List: A' })).toBeNull();
 });
+
+it('twoLine: a title that runs past two lines fades (a class, never dots); Work keeps its one line with dots', async () => {
+  setList(() => [task('t1', 'A title long enough to run past two lines in a narrow column')]);
+  const spies = [vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(80), vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(44)];
+  try {
+    const { unmount } = render(<TaskCard twoLine />);
+    await flush();
+    expect(document.querySelector('section.tasks.two-line')).not.toBeNull();
+    expect(document.querySelector('.tk3.tl .n.clip')).not.toBeNull();
+    unmount();
+    render(<TaskCard />);
+    await flush();
+    expect(document.querySelector('.two-line, .tk3.tl, .n.clip')).toBeNull();
+  } finally {
+    spies.forEach((s) => s.mockRestore());
+  }
+  // A title that fits is not faded.
+  document.body.innerHTML = '';
+  render(<TaskCard twoLine />);
+  await flush();
+  expect(document.querySelector('.n.clip')).toBeNull();
+});

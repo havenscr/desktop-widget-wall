@@ -11,12 +11,12 @@ const flush = async (ms = 0) => {
   });
 };
 const field = () => screen.getByRole('textbox', { name: 'Add a task' }) as HTMLInputElement;
+// The box is always open in the left column; this only lets the first read and the due effect settle.
 const open = async () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Add' }));
   await flush();
 };
 const type = (v: string) => fireEvent.change(field(), { target: { value: v } });
-const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+const pressed = (name: string) => within(screen.getByRole('group', { name: ['Today', 'Tomorrow', 'None'].includes(name) ? 'Due' : 'Lane' })).getByRole('button', { name }).getAttribute('aria-pressed');
 const addedStatus = () => document.querySelector('[data-added]') as HTMLElement;
 
 let reads = 0;
@@ -32,29 +32,29 @@ afterEach(() => {
   mocks.clear();
 });
 
-it('Add sits after Find, opens a bar in place of the view chips, and Cancel returns focus to Add', async () => {
+it('Create a Task is always open in the left column under Due today; Add left the top row and Find has no Add after it', async () => {
   render(<TasksPlace />);
   await flush();
   const ctl = document.querySelector('.tb-ctl') as HTMLElement;
-  const names = within(ctl).getAllByRole('button').map((b) => b.textContent?.trim());
-  expect(names.indexOf('Add')).toBe(names.indexOf('Find') + 1);
-  await open();
-  expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
-  expect(document.activeElement).toBe(field());
+  expect(within(ctl).getAllByRole('button').map((b) => b.textContent?.trim())).not.toContain('Add');
+  const box = field().closest('form') as HTMLFormElement;
+  expect(box.closest('.wing')).not.toBeNull();
+  expect(box.getAttribute('aria-label')).toBe('Create a Task');
+  expect(field().placeholder).toBe('Create a Task');
+  expect(screen.getByRole('group', { name: 'View' })).toBeTruthy();
   expect(screen.getByRole('group', { name: 'Lane' })).toBeTruthy();
   expect(screen.getByRole('group', { name: 'Due' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(screen.getByRole('group', { name: 'View' })).toBeTruthy();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add' }));
+  expect(within(screen.getByRole('group', { name: 'Lane' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Urgent + Important', 'Urgent', 'Important', 'Neither']);
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
 });
 
-it('Escape closes the bar and returns focus to Add', async () => {
+it('Escape in the field clears the text and keeps the box', async () => {
   render(<TasksPlace />);
   await flush();
-  await open();
+  type('Half typed');
   fireEvent.keyDown(field(), { key: 'Escape' });
-  expect(screen.queryByRole('textbox', { name: 'Add a task' })).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add' }));
+  expect(field().value).toBe('');
+  expect(screen.getByRole('textbox', { name: 'Add a task' })).toBeTruthy();
 });
 
 it('the field is 16 px or more, the lane starts on Neither and the due on Today in the Today view', async () => {
@@ -71,7 +71,7 @@ it('the field is 16 px or more, the lane starts on Neither and the due on Today 
   expect(pressed('None')).toBe('false');
 });
 
-it('the due starts on None when the view is not Today', async () => {
+it('the due follows the view while the draft is empty: None when the view is not Today', async () => {
   render(<TasksPlace />);
   await flush();
   fireEvent.click(screen.getByRole('button', { name: 'All' }));
@@ -186,58 +186,49 @@ const deferred = () => {
   return calls;
 };
 
-it('close during a send, then success: no second send, the draft clears, Added is announced while closed', async () => {
+it('Escape during a send keeps the draft and the write; success then clears it and announces', async () => {
   const calls = deferred();
   render(<TasksPlace />);
   await flush();
-  await open();
   type('Late win');
   submit();
   await flush();
   fireEvent.keyDown(field(), { key: 'Escape' });
-  expect(screen.queryByRole('textbox', { name: 'Add a task' })).toBeNull();
+  expect(field().value).toBe('Late win');
   await act(async () => calls[0].ok('n1'));
   await flush();
   expect(addedStatus().textContent).toMatch(/^Added to Neither/);
-  await open();
   expect(field().value).toBe('');
   expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
   expect(calls).toHaveLength(1);
 });
 
-it('close during a send, then failure: the draft stays, the reason shows in the summary line and on the next open', async () => {
+it('a send that fails keeps the draft and shows the reason under the box, and the box can send again', async () => {
   const calls = deferred();
   render(<TasksPlace />);
   await flush();
-  await open();
   type('Late loss');
   submit();
   await flush();
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.queryByRole('alert')).toBeNull();
   await act(async () => calls[0].fail('The service answered 500'));
   await flush();
   expect(screen.getByRole('alert').textContent).toBe('The service answered 500');
+  expect(screen.getByRole('alert').closest('.tb-addbar')).not.toBeNull();
   expect(addedStatus().textContent).toBe('');
-  await open();
-  expect(screen.getByRole('alert').textContent).toBe('The service answered 500');
   expect(field().value).toBe('Late loss');
   expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(false);
 });
 
-it('close and reopen during a send: same draft, Adding, Add blocked, no second send', async () => {
+it('while a send is in flight the box says Adding, Add is blocked and Enter sends nothing more', async () => {
   const calls = deferred();
   render(<TasksPlace />);
   await flush();
-  await open();
   type('Still going');
   submit();
   await flush();
-  fireEvent.keyDown(field(), { key: 'Escape' });
-  await open();
   expect(field().value).toBe('Still going');
-  const btn = screen.getByRole('button', { name: 'Adding' }) as HTMLButtonElement;
-  expect(btn.disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Adding' }) as HTMLButtonElement).disabled).toBe(true);
   submit();
   fireEvent.keyDown(field(), { key: 'Enter' });
   await flush();
@@ -308,7 +299,7 @@ it('a task outside the current view or Find is announced as not in this view', a
   submit();
   await flush();
   expect(addedStatus().textContent).toMatch(/^Added to Neither \(not in this view\)\.?$/);
-  fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'Due' })).getByRole('button', { name: 'Today' }));
   type('Now');
   submit();
   await flush();

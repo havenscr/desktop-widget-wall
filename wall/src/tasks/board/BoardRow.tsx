@@ -1,5 +1,5 @@
-import { IconArrowsMove, IconBolt, IconCalendarEvent, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { IconArrowsMove, IconCalendarEvent, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { DueMenu } from './DueMenu';
 import { EstimateMenu } from './EstimateMenu';
 import type { EstimateChoice } from './estimateTask';
@@ -13,9 +13,7 @@ import { TagGlyph } from '../tagIcons';
 import { tagVars } from '../tagStyle';
 import { TaskTags } from '../TaskTags';
 import { tip } from '../../ui/HoverTip';
-
-/** Why the Now button is off when all three slots are taken. */
-export const NOW_FULL = 'Now is full: finish or take one out';
+import { useRemeasure } from '../../ui/useRemeasure';
 
 /** Tags a closed row can show beside the title; the open row lists them all. */
 export const CLOSED_TAGS = 1;
@@ -61,13 +59,9 @@ export function BoardRow({
   mark,
   pending,
   open,
-  inNow,
-  nowFull,
   onToggle,
   onDone,
   onUndo,
-  onNow,
-  onNowOut,
   moving,
   moveError,
   onMove,
@@ -83,15 +77,9 @@ export function BoardRow({
   mark: RowMark;
   pending: boolean;
   open: boolean;
-  /** The task holds a Now slot. */
-  inNow: boolean;
-  /** All three Now slots are taken. */
-  nowFull: boolean;
   onToggle: () => void;
   onDone: () => void;
   onUndo: () => void;
-  onNow: () => void;
-  onNowOut: () => void;
   /** The task's move is being written. */
   moving: boolean;
   /** Why its last move failed. */
@@ -129,9 +117,17 @@ export function BoardRow({
     }
   }, [open]);
   const rowRef = useRef<HTMLLIElement>(null);
+  // A closed row's title is two lines at most; one that runs past line two fades out at its end (a mask, never dots). An open row shows it whole.
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const [clipped, setClipped] = useState(false);
+  const measureTitle = () => {
+    const el = titleRef.current;
+    if (el) setClipped(!open && el.scrollHeight > el.clientHeight + 1);
+  };
+  useLayoutEffect(measureTitle);
+  useRemeasure(titleRef, measureTitle);
   // An opened row is brought whole into its lane's view by the lane (BoardLane), which knows the window.
   const detail = useId();
-  const nowWhy = useId();
   const title = task.title.trim() === '' ? 'Untitled task' : task.title;
   const at = new Date(now);
   const chip = dueChip(task, at);
@@ -182,15 +178,15 @@ export function BoardRow({
             aria-describedby={open ? undefined : info}
             onClick={onToggle}
           >
-            <span className="tb-title">{title}</span>
+            <span ref={titleRef} className={`tb-title${open ? '' : ' clamp'}${clipped ? ' clip' : ''}`}>
+              {title}
+            </span>
             {mark === 'failed' ? (
               <span className="tb-err">Could not complete.</span>
             ) : (
               !open && (
                 <>
                 <span id={info} style={{ display: 'contents' }}>
-                  {inNow && <span className="tb-nowchip">Now</span>}
-                  {inNow && ' '}
                   {chip && (
                     <span className={`tb-due${chip === 'Overdue' ? ' late' : ''}`}>
                       {chip === 'Overdue' && <IconClockExclamation size={16} stroke={2} aria-hidden="true" />}
@@ -311,31 +307,8 @@ export function BoardRow({
                 }}
               />
             )}
-            {/* Open, Move and Now do not fit one line in a lane: Now always takes the second, so the row is one height whatever the Now button says. */}
+            {/* Open and Move take the first line; Due takes the second, so the row is one height whatever its buttons say. */}
             <span className="tb-acts-br" aria-hidden="true" />
-            {inNow ? (
-              <button type="button" className="tb-open tb-now-btn" onClick={onNowOut}>
-                <IconBolt size={18} stroke={2} aria-hidden="true" />
-                Out of Now
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="tb-open tb-now-btn"
-                aria-disabled={nowFull ? true : undefined}
-                aria-describedby={nowFull ? nowWhy : undefined}
-                onClick={nowFull ? undefined : onNow}
-                {...(nowFull ? tip(NOW_FULL) : {})}
-              >
-                <IconBolt size={18} stroke={2} aria-hidden="true" />
-                {nowFull ? 'Now is full' : 'Now'}
-              </button>
-            )}
-            {!inNow && nowFull && (
-              <span className="u-sr-only tb-now-why" id={nowWhy}>
-                {NOW_FULL}
-              </span>
-            )}
             <button
               type="button"
               ref={dueBtn}

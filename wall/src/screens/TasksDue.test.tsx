@@ -17,7 +17,7 @@ let dueImpl: (a: { id: string; due: string }) => Promise<void> = async () => {};
 
 const rowOf = (id: string) => document.querySelector(`[data-task=${id}]`) as HTMLElement | null;
 const open = async (title: string, view = 'All') => {
-  fireEvent.click(screen.getByRole('button', { name: view }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: view }));
   await flush();
   fireEvent.click(screen.getByRole('button', { name: `Open ${title}` }));
   await flush();
@@ -59,12 +59,12 @@ afterEach(() => {
   mocks.clear();
 });
 
-it('Due sits on the second action line beside Now, and opens a menu; Clear due date shows only for a task that has one', async () => {
+it('Due sits on the second action line, and opens a menu; Clear due date shows only for a task that has one', async () => {
   render(<TasksPlace />);
   await flush();
   await open('Alpha task');
   const acts = document.querySelector('.tb-acts') as HTMLElement;
-  expect(within(acts).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Open in AE Tasks', 'Move', 'Now', 'Due']);
+  expect(within(acts).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Open in AE Tasks', 'Move', 'Due']);
   await openMenu();
   expect(screen.getByRole('menu', { name: 'Due date' })).toBeTruthy();
   expect(entries()).toEqual(['Today', 'Tomorrow', 'Next week', 'Pick a date', 'Clear due date']);

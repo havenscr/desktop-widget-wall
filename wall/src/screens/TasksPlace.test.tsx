@@ -1,9 +1,8 @@
-import css from '../styles/tasks.css?raw';
+// @ts-ignore node's own file call; the stylesheet rules are read as text (vitest hands a stylesheet import back empty).
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
-import { NOW_KEY } from '../tasks/board/nowStore';
-import { REFRESH_MS } from '../tasks/model';
 import { TICK_UNDO_MS } from '../tasks/pendingTick';
 import { ANNOUNCE_MS, TasksPlace } from './TasksPlace';
 
@@ -30,12 +29,13 @@ const TASKS = [
   row('e', 'Unrated item', null, null),
 ];
 
+const css = readFileSync('src/styles/tasks.css', 'utf8') as string;
 const flush = async (ms = 0) => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
 };
-/** The control row's polite summary (the Now lane has its own status line). */
+/** The control row's polite summary . */
 const summaryStatus = () => within(document.querySelector('.tb-ctl') as HTMLElement).getByRole('status');
 const lane = (name: string) => within(screen.getByRole('region', { name }));
 
@@ -56,7 +56,7 @@ it('opens on Today: overdue and due today in their lanes, with counts and a summ
   expect(lane('Urgent + Important').getByText('Overdue urgent thing')).toBeTruthy();
   expect(lane('Important').getByText('Due today important')).toBeTruthy();
   expect(screen.queryByText('Later this week')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true');
+  expect(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true');
   await flush(ANNOUNCE_MS);
   expect(summaryStatus().textContent).toBe('2 shown, 1h');
   expect(lane('Urgent').getByText('Nothing here')).toBeTruthy();
@@ -197,238 +197,108 @@ it('a task with no title shows and is named Untitled task', async () => {
   expect(screen.getByText('Untitled task')).toBeTruthy();
 });
 
-it('a lane that overflowed shows no "plus N more" once every row is filtered out', async () => {
-  const many = Array.from({ length: 12 }, (_, i) => row(`m${i}`, `Many ${i}`, 'q1', 0));
-  mocks.set('wall2_tasks_board', () => many);
-  const heights = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2000);
-  const room = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
-  const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-    return Array.from(this.parentElement?.children ?? []).indexOf(this) * 100;
-  });
-  const high = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100);
+/** Lanes that overflow: the lists are 300 px of a 2000 px column. */
+function overflowing() {
+  const spies = [vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2000), vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300)];
+  return () => spies.forEach((m) => m.mockRestore());
+}
+const MANY = Array.from({ length: 12 }, (_, i) => row(`m${i}`, `Many ${i}`, 'q1', 0));
+
+it('a lane that holds more than fits fades at its foot and has no "plus N more" row; a lane that fits has neither', async () => {
+  mocks.set('wall2_tasks_board', () => [...MANY, row('z', 'Lone', 'q3', 0)]);
+  const undo = overflowing();
   try {
     render(<TasksPlace />);
     await flush();
-    expect(lane('Urgent + Important').getByText(/^plus \d+ more$/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Find' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Find a task' }), { target: { value: 'zzz' } });
-    await flush();
-    expect(lane('Urgent + Important').getByText('Nothing here')).toBeTruthy();
-    expect(lane('Urgent + Important').queryByText(/^plus \d+ more$/)).toBeNull();
+    const list = (name: string) => screen.getByRole('region', { name }).querySelector('.tb-list') as HTMLElement;
+    expect(list('Urgent + Important').className).toMatch(/sb-fade-bottom over/);
+    expect(list('Urgent + Important').className).not.toMatch(/\bend\b/);
+    expect(screen.queryByText(/^plus \d+ more$/)).toBeNull();
+    // Scrolled to its foot, the fade goes.
+    const el = list('Urgent + Important');
+    Object.defineProperty(el, 'scrollTop', { configurable: true, value: 1700 });
+    fireEvent.scroll(el);
+    expect(el.className).toMatch(/\bend\b/);
   } finally {
-    [heights, room, top, high].forEach((m) => m.mockRestore());
+    undo();
   }
-});
-
-const slots = () => within(screen.getByRole('list', { name: /^Now, \d of 3$/ }));
-
-it('shows three empty slots under a labelled list, "Now, 0 of 3"', async () => {
+  // No overflow in jsdom's layout: no fade.
+  cleanup();
   render(<TasksPlace />);
   await flush();
-  expect(screen.getByRole('list', { name: 'Now, 0 of 3' })).toBeTruthy();
-  expect(slots().getAllByText('Free slot: open a task and tap Now')).toHaveLength(3);
+  expect(document.querySelectorAll('.tb-list.over')).toHaveLength(0);
 });
 
-it('fills slots from the stored ids with the whole title, due chip and estimate, and a Now chip on the lane row', async () => {
-  localStorage.setItem(NOW_KEY, JSON.stringify(['a']));
+it('the lane list takes the wall scrollbar: no scrollbar rules of its own, the shared fade class', () => {
+  const rule = /\.tb-list \{([^}]*)\}/.exec(css)?.[1] ?? '';
+  expect(rule).not.toMatch(/scrollbar-width/);
+  expect(css).not.toMatch(/::-webkit-scrollbar/);
+});
+
+it('a closed row clamps its title to two lines, fading (never dots) when it runs past; an open row shows it whole', async () => {
+  mocks.set('wall2_tasks_board', () => [row('long', 'A very long title that goes on and on and on', 'q1', 0)]);
+  const undo = overflowing();
+  try {
+    render(<TasksPlace />);
+    await flush();
+    const title = () => document.querySelector('.tb-lane .tb-title') as HTMLElement;
+    expect(title().className).toMatch(/clamp/);
+    expect(title().className).toMatch(/clip/);
+    fireEvent.click(screen.getByRole('button', { name: /^Open A very long title/ }));
+    await flush();
+    expect(title().className).not.toMatch(/clamp/);
+    expect(title().className).not.toMatch(/clip/);
+  } finally {
+    undo();
+  }
+  const rule = /\.tb-title\.clamp \{([^}]*)\}/.exec(css)?.[1] ?? '';
+  expect(rule).toMatch(/max-height:\s*52px/);
+  expect(rule).not.toMatch(/text-overflow:\s*ellipsis/);
+  expect(/\.tb-title\.clamp\.clip \{([^}]*)\}/.exec(css)?.[1] ?? '').toMatch(/mask-image/);
+});
+
+it('a short title is not faded', async () => {
   render(<TasksPlace />);
   await flush();
-  expect(screen.getByRole('list', { name: 'Now, 1 of 3' })).toBeTruthy();
-  const slot = slots().getByText('Overdue urgent thing').closest('li') as HTMLElement;
-  expect(within(slot).getByText('Overdue')).toBeTruthy();
-  expect(within(slot).getByText('30 m')).toBeTruthy();
-  expect(within(slot).getByRole('button', { name: 'Take out of Now: Overdue urgent thing' })).toBeTruthy();
-  expect(slots().getAllByText('Free slot: open a task and tap Now')).toHaveLength(2);
-  const rowEl = lane('Urgent + Important').getByText('Overdue urgent thing').closest('li') as HTMLElement;
-  expect(within(rowEl).getByText('Now')).toBeTruthy();
-  expect(lane('Important').getByText('Due today important').closest('li')?.textContent).not.toMatch(/Now/);
+  expect(document.querySelectorAll('.tb-title.clip')).toHaveLength(0);
 });
 
-it('the Now button on an open row fills a slot; Out of Now takes it back out', async () => {
+it('Now is gone: no Now list, no Now button on an open row, no Now chip', async () => {
   render(<TasksPlace />);
   await flush();
-  fireEvent.click(lane('Important').getByRole('button', { name: 'Open Due today important' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Now' }));
-  expect(screen.getByRole('list', { name: 'Now, 1 of 3' })).toBeTruthy();
-  expect(JSON.parse(localStorage.getItem(NOW_KEY) ?? '[]')).toEqual(['b']);
-  fireEvent.click(screen.getByRole('button', { name: 'Out of Now' }));
-  expect(screen.getByRole('list', { name: 'Now, 0 of 3' })).toBeTruthy();
+  expect(screen.queryByRole('list', { name: /^Now/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^Open Overdue urgent thing/ }));
+  await flush();
+  expect(screen.queryByRole('button', { name: /Now/ })).toBeNull();
+  expect(document.querySelector('.tb-nowchip, .tb-now, .tb-slot')).toBeNull();
 });
 
-it('with three slots full the Now button is disabled and says why; a slot out re-enables it', async () => {
-  localStorage.setItem(NOW_KEY, JSON.stringify(['a', 'b', 'c']));
+it('the left column runs Due today, Free today (once the calendar reads), then Create a Task', async () => {
+  vi.setSystemTime(new Date(2026, 11, 3, 10, 0));
+  const at = (h: number) => new Date(2026, 11, 3, h).toISOString();
+  mocks.set('wall2_meet_day', () => ({ events: [{ key: 'm1', title: 'Meeting', start: at(11), end: at(12) }] }));
+  mocks.set('wall2_tasks_board', () => TASKS.map((x) => ({ ...x, due_at: x.due_at === null ? null : x.due_at })));
   render(<TasksPlace />);
   await flush();
-  fireEvent.click(screen.getByRole('button', { name: 'All' }));
-  fireEvent.click(lane('Neither').getByRole('button', { name: 'Open Someday' }));
-  const btn = screen.getByRole('button', { name: 'Now is full' }) as HTMLButtonElement;
-  // Off by aria-disabled, so it stays focusable and its reason is read; the click does nothing.
-  expect(btn.disabled).toBe(false);
-  expect(btn.getAttribute('aria-disabled')).toBe('true');
-  expect(screen.getByText('Now is full: finish or take one out')).toBeTruthy();
-  expect(btn.getAttribute('aria-describedby')).toBe(screen.getByText('Now is full: finish or take one out').id);
-  // A fourth add through the UI is refused: still three ids, none of them the new one.
-  fireEvent.click(btn);
-  expect(screen.getByRole('list', { name: 'Now, 3 of 3' })).toBeTruthy();
-  expect(JSON.parse(localStorage.getItem(NOW_KEY) ?? '[]')).toEqual(['a', 'b', 'c']);
-  fireEvent.click(slots().getByRole('button', { name: 'Take out of Now: Later this week' }));
-  expect(screen.getByRole('button', { name: 'Now' }).getAttribute('aria-disabled')).toBeNull();
+  const wing = document.querySelector('.tasks-place > .wing') as HTMLElement;
+  const kids = Array.from(wing.children).map((c) => c.className.split(' ')[0]);
+  expect(kids).toEqual(['tp-due', 'tp-free', 'tb-addbar']);
+  expect(wing.querySelector('.tp-due [aria-label="Tasks"]') ?? wing.querySelector('.tp-due .tasks')).not.toBeNull();
+  // 10:00 to 17:00 is 7h, less the 1h meeting; the Today board holds two 30 minute tasks.
+  expect(within(wing).getByText('6h free, 1h on the board')).toBeTruthy();
 });
 
-it('drops stored ids that are no longer open on a board read', async () => {
-  localStorage.setItem(NOW_KEY, JSON.stringify(['a', 'gone']));
+it('the Free today bar is left out while the calendar cannot be read', async () => {
   render(<TasksPlace />);
   await flush();
-  expect(screen.getByRole('list', { name: 'Now, 1 of 3' })).toBeTruthy();
-  // One read that misses an id keeps it; the second successive miss drops it.
-  expect(JSON.parse(localStorage.getItem(NOW_KEY) ?? '[]')).toEqual(['a', 'gone']);
-  await flush(REFRESH_MS);
-  expect(JSON.parse(localStorage.getItem(NOW_KEY) ?? '[]')).toEqual(['a']);
+  const wing = document.querySelector('.tasks-place > .wing') as HTMLElement;
+  expect(Array.from(wing.children).map((c) => c.className.split(' ')[0])).toEqual(['tp-due', 'tb-addbar']);
 });
 
-it('a task done from a slot frees its slot once the undo window passes', async () => {
-  let open = [...TASKS];
-  mocks.set('wall2_tasks_board', () => open);
-  mocks.set('wall2_task_done', (a) => {
-    open = open.filter((t) => t.id !== (a as { id: string }).id);
-  });
-  localStorage.setItem(NOW_KEY, JSON.stringify(['a']));
+it('Add left the top row: the control row holds the view chips, Find and the summary only', async () => {
   render(<TasksPlace />);
   await flush();
-  fireEvent.click(slots().getByRole('button', { name: 'Mark done: Overdue urgent thing' }));
-  expect(screen.getByRole('list', { name: 'Now, 1 of 3' })).toBeTruthy();
-  await flush(TICK_UNDO_MS);
-  await flush(2500);
-  expect(screen.getByRole('list', { name: 'Now, 0 of 3' })).toBeTruthy();
-  expect(JSON.parse(localStorage.getItem(NOW_KEY) ?? '[]')).toEqual([]);
-});
-
-it('an Undo inside the window keeps the task in its slot and never calls wall2_task_done', async () => {
-  const done = vi.fn();
-  mocks.set('wall2_task_done', done);
-  localStorage.setItem(NOW_KEY, JSON.stringify(['a']));
-  render(<TasksPlace />);
-  await flush();
-  fireEvent.click(slots().getByRole('button', { name: 'Mark done: Overdue urgent thing' }));
-  // Ticked: the slot waits in its undo window, so the Undo control is showing.
-  expect(slots().getAllByRole('button', { name: 'Undo: Overdue urgent thing' }).length).toBeGreaterThan(0);
-  fireEvent.click(slots().getAllByRole('button', { name: 'Undo: Overdue urgent thing' })[0]);
-  // Undone: no waiting state, no Undo control, the tick is a plain "Mark done" again.
-  expect(slots().queryByRole('button', { name: 'Undo: Overdue urgent thing' })).toBeNull();
-  expect(slots().getByRole('button', { name: 'Mark done: Overdue urgent thing' })).toBeTruthy();
-  await flush(TICK_UNDO_MS + 3000);
-  expect(done).not.toHaveBeenCalled();
-  expect(slots().getByText('Overdue urgent thing')).toBeTruthy();
-  expect(screen.getByRole('list', { name: 'Now, 1 of 3' })).toBeTruthy();
-  expect(JSON.parse(localStorage.getItem(NOW_KEY) ?? '[]')).toEqual(['a']);
-});
-
-it('an empty read keeps the Now ids; one miss keeps an id; two misses in a row drop it', async () => {
-  localStorage.setItem(NOW_KEY, JSON.stringify(['a', 'b']));
-  let list: unknown[] = TASKS;
-  mocks.set('wall2_tasks_board', () => list);
-  render(<TasksPlace />);
-  await flush();
-  const stored = () => JSON.parse(localStorage.getItem(NOW_KEY) ?? '[]');
-  expect(stored()).toEqual(['a', 'b']);
-  // One empty read: nothing is wiped.
-  list = [];
-  await flush(REFRESH_MS);
-  expect(stored()).toEqual(['a', 'b']);
-  // The tasks come back: the count starts over.
-  list = TASKS;
-  await flush(REFRESH_MS);
-  list = TASKS.filter((x) => x.id !== 'b');
-  await flush(REFRESH_MS);
-  expect(stored()).toEqual(['a', 'b']);
-  // A second miss in a row drops only b.
-  await flush(REFRESH_MS);
-  expect(stored()).toEqual(['a']);
-});
-
-it('a tick fading out after one missed read does not count as a second miss', async () => {
-  localStorage.setItem(NOW_KEY, JSON.stringify(['a', 'b']));
-  let list: unknown[] = TASKS.filter((x) => x.id !== 'b');
-  mocks.set('wall2_tasks_board', () => list);
-  // The done call stays in flight, so no read follows it: only the fade happens.
-  mocks.set('wall2_task_done', () => new Promise(() => undefined));
-  render(<TasksPlace />);
-  await flush();
-  const stored = () => JSON.parse(localStorage.getItem(NOW_KEY) ?? '[]');
-  // One read missed b: it stays.
-  expect(stored()).toEqual(['a', 'b']);
-  // a is ticked from its slot and fades out with no new read in between.
-  fireEvent.click(slots().getByRole('button', { name: 'Mark done: Overdue urgent thing' }));
-  await flush(TICK_UNDO_MS);
-  await flush(2500);
-  expect(stored()).toEqual(['b']);
-  // b comes back on the next read and keeps its slot.
-  list = TASKS;
-  await flush(REFRESH_MS);
-  expect(stored()).toEqual(['b']);
-});
-
-it('Now prunes stale ids first, so a missed id cannot block the slot being filled', async () => {
-  localStorage.setItem(NOW_KEY, JSON.stringify(['a', 'b', 'gone']));
-  render(<TasksPlace />);
-  await flush();
-  // One read missed "gone": it is still stored and still takes a slot's worth of room.
-  expect(JSON.parse(localStorage.getItem(NOW_KEY) ?? '[]')).toEqual(['a', 'b', 'gone']);
-  fireEvent.click(screen.getByRole('button', { name: 'All' }));
-  fireEvent.click(lane('Neither').getByRole('button', { name: 'Open Someday' }));
-  expect(screen.getByRole('button', { name: 'Now' }).getAttribute('aria-disabled')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Now' }));
-  expect(JSON.parse(localStorage.getItem(NOW_KEY) ?? '[]')).toEqual(['a', 'b', 'd']);
-});
-
-it('taking a task out of Now moves focus to the next slot, then the one before, then the Now heading', async () => {
-  localStorage.setItem(NOW_KEY, JSON.stringify(['a', 'b', 'c']));
-  render(<TasksPlace />);
-  await flush();
-  const out = (title: string) => slots().getByRole('button', { name: `Take out of Now: ${title}` });
-  out('Due today important').focus();
-  fireEvent.click(out('Due today important'));
-  expect(document.activeElement).toBe(out('Later this week'));
-  out('Later this week').focus();
-  fireEvent.click(out('Later this week'));
-  expect(document.activeElement).toBe(out('Overdue urgent thing'));
-  out('Overdue urgent thing').focus();
-  fireEvent.click(out('Overdue urgent thing'));
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Now' }));
-});
-
-it('finishing a task from a slot moves focus to the next slot when it leaves', async () => {
-  let open = [...TASKS];
-  mocks.set('wall2_tasks_board', () => open);
-  mocks.set('wall2_task_done', (a) => {
-    open = open.filter((t) => t.id !== (a as { id: string }).id);
-  });
-  localStorage.setItem(NOW_KEY, JSON.stringify(['a', 'b']));
-  render(<TasksPlace />);
-  await flush();
-  const tick = slots().getByRole('button', { name: 'Mark done: Overdue urgent thing' });
-  tick.focus();
-  fireEvent.click(tick);
-  await flush(TICK_UNDO_MS);
-  await flush(2500);
-  expect(screen.getByRole('list', { name: 'Now, 1 of 3' })).toBeTruthy();
-  expect(document.activeElement).toBe(slots().getByRole('button', { name: 'Take out of Now: Due today important' }));
-});
-
-it('the Now status line reads the slot count as slots change', async () => {
-  render(<TasksPlace />);
-  await flush();
-  const status = () => (document.querySelector('.tb-now') as HTMLElement).querySelector('[role=status]');
-  expect(status()?.textContent).toBe('Now, 0 of 3');
-  fireEvent.click(lane('Important').getByRole('button', { name: 'Open Due today important' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Now' }));
-  expect(status()?.textContent).toBe('Now, 1 of 3');
-  expect(status()?.getAttribute('aria-live')).toBe('polite');
-});
-
-it('a full Now says so on the button itself and keeps no extra line, no fade', () => {
-  const rule = /\.tb-now-why \{([^}]*)\}/.exec(css)?.[1] ?? '';
-  expect(rule).not.toMatch(/flex:\s*1 1 100%/);
-  expect(css).not.toMatch(/\.tb-open:disabled/);
-  expect(/\.tb-open\[aria-disabled='true'\] \{([^}]*)\}/.exec(css)?.[1] ?? '').not.toMatch(/opacity/);
+  const ctl = document.querySelector('.tb-ctl') as HTMLElement;
+  expect(within(ctl).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Today', 'Week', 'All', 'Find']);
+  expect(screen.getByRole('textbox', { name: 'Add a task' }).closest('.wing')).not.toBeNull();
 });

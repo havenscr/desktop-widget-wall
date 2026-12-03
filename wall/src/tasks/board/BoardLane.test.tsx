@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { TaskItem } from '../model';
 import { BoardLane } from './BoardLane';
@@ -13,7 +13,7 @@ const OPEN = 270;
 /** Rows whose id starts with x are this tall, so a lane can fill its room almost exactly. */
 const TINY = 40;
 
-/** A small layout engine: rows stack at SHORT px (TINY px for an x id, OPEN px when open), the list window is its style height (the lane's room until one is set), scrollTop is clamped. */
+/** A small layout engine: rows stack at SHORT px (TINY px for an x id, OPEN px when open), the list is the lane's room tall, scrollTop is clamped. */
 function layout() {
   const scroll = new WeakMap<Element, number>();
   const heightOf = (el: HTMLElement) => (el.hasAttribute('data-open') ? OPEN : el.getAttribute('data-task')?.startsWith('x') ? TINY : SHORT);
@@ -50,13 +50,9 @@ const props = (l: Lane, openId: string | null) => (
     marks={{}}
     pendingIds={new Set()}
     openId={openId}
-    nowIds={new Set()}
-    nowFull={false}
     onToggle={() => {}}
     onDone={() => {}}
     onUndo={() => {}}
-    onNow={() => {}}
-    onNowOut={() => {}}
     moving={new Set()}
     moveErrors={{}}
     onMove={() => {}}
@@ -71,36 +67,50 @@ const props = (l: Lane, openId: string | null) => (
 
 afterEach(cleanup);
 
-it('a row that lands open below the lane window is brought wholly into view', () => {
+it('a row that lands open below the lane foot is brought wholly into view', () => {
   const undo = layout();
   try {
     const { rerender } = render(props(lane(['a', 'b', 'c', 'd']), null));
-    // The moved row lands second of five: its bottom (420) is inside the lane's 426 px before the window is cut, then the window cut after the first row.
-    rerender(props(lane(['a', 'm', 'b', 'c', 'd']), 'm'));
-    const list = document.querySelector('.tb-list') as HTMLElement;
-    const open = list.querySelector('[data-open]') as HTMLElement;
-    const st = list.scrollTop;
-    expect(st).toBe(open.offsetTop);
-    expect(open.offsetTop).toBeGreaterThanOrEqual(st);
-    expect(open.offsetTop + open.offsetHeight).toBeLessThanOrEqual(st + list.clientHeight + 1);
-  } finally {
-    undo();
-  }
-});
-
-it('a row that lands open in a lane that fit whole is brought into view once the window is cut', () => {
-  const undo = layout();
-  try {
-    // The lane fits its room uncut (420 of 426 px). The moved row lands second, wholly inside that uncut height, and the same commit's measure
-    // cuts the window to the first row: the row must be judged against the cut window, not the old height.
-    const { rerender } = render(props(lane(['a', 'b', 'x1', 'x2', 'x3']), null));
-    rerender(props(lane(['a', 'm', 'b', 'x1', 'x2', 'x3']), 'm'));
+    // The moved row lands third of five: its bottom (570) is past the lane's 426 px.
+    rerender(props(lane(['a', 'b', 'm', 'c', 'd']), 'm'));
     const list = document.querySelector('.tb-list') as HTMLElement;
     const open = list.querySelector('[data-open]') as HTMLElement;
     expect(list.scrollTop).toBe(open.offsetTop);
     expect(open.offsetTop + open.offsetHeight).toBeLessThanOrEqual(list.scrollTop + list.clientHeight + 1);
   } finally {
     undo();
+  }
+});
+
+it('an open row that grows past the lane foot (an error line under it) is scrolled whole again', () => {
+  const undo = layout();
+  const observers: (() => void)[] = [];
+  const real = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(cb: () => void) {
+      observers.push(cb);
+    }
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  } as unknown as typeof ResizeObserver;
+  try {
+    render(props(lane(['a', 'm', 'b', 'c']), 'm'));
+    const list = document.querySelector('.tb-list') as HTMLElement;
+    const open = list.querySelector('[data-open]') as HTMLElement;
+    // Whole to begin with (150 to 420 of 426); then the row is 120 px taller, so its foot is past the lane.
+    expect(list.scrollTop).toBe(0);
+    let grown = false;
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-open') ? (grown ? OPEN + 120 : OPEN) : this.getAttribute('data-task')?.startsWith('x') ? TINY : SHORT;
+    });
+    grown = true;
+    act(() => observers.forEach((cb) => (cb as (e: unknown) => void)([{ contentRect: { width: 1 } }])));
+    expect(list.scrollTop).toBe(open.offsetTop);
+  } finally {
+    globalThis.ResizeObserver = real;
+    undo();
+    vi.restoreAllMocks();
   }
 });
 

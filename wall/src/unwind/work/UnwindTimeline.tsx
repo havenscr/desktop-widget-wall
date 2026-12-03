@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Ribbon } from '../../ribbon/Ribbon';
 import { RibbonLine } from '../../ribbon/RibbonLine';
 import { useDayFeed } from '../../ribbon/useDayEvents';
@@ -13,12 +13,12 @@ export const LAYER_FADE_OUT_MS = 400;
 const holdLayer = (open: boolean) => useWorkLayerStore.setState({ panel: open });
 
 /**
- * Unwind's timeline: a thin line at rest, and the full Work timeline over it while the work layer is up. The layer
+ * A thin day line at rest along the foot of the frame, and the full Work timeline over it while `shown` is true. The layer
  * is `inert` and invisible while hidden, so a hidden chip never takes a click or a Tab, and the full ribbon (with its
- * polls) is mounted only while it shows and for the fade out.
+ * polls) is mounted only while it shows and for the fade out. Unwind shows it with the pointer anywhere on the wall; the
+ * Tasks tab slides it up (`slide`) from the bottom edge and puts `cover` over it, so a click goes to Work.
  */
-export function UnwindTimeline() {
-  const shown = useWorkLayerStore((s) => s.shown);
+export function DayLayer({ shown, slide = false, cover, onOverlay }: { shown: boolean; slide?: boolean; cover?: ReactNode; onOverlay?: (open: boolean) => void }) {
   const [mounted, setMounted] = useState(false);
   // One calendar read for the line and the full ribbon.
   const feed = useDayFeed(useVisible());
@@ -33,9 +33,16 @@ export function UnwindTimeline() {
   return (
     <>
       <RibbonLine feed={feed} now={reviewNow} />
-      <div className="u-work" data-shown={shown ? '' : undefined} inert={!shown} data-testid="u-work" style={{ ['--u-work-out' as string]: `${LAYER_FADE_OUT_MS}ms` }}>
-        {mounted ? <Ribbon kind="work" now={reviewNow} compact feed={feed} onOverlay={holdLayer} /> : null}
+      <div className={`u-work${slide ? ' slide' : ''}`} data-shown={shown ? '' : undefined} inert={!shown} data-testid="u-work" style={{ ['--u-work-out' as string]: `${LAYER_FADE_OUT_MS}ms` }}>
+        {mounted ? <Ribbon kind="work" now={reviewNow} compact feed={feed} onOverlay={onOverlay} /> : null}
+        {mounted ? cover : null}
       </div>
     </>
   );
+}
+
+/** Unwind's timeline: the day layer, up while the work layer is up. */
+export function UnwindTimeline() {
+  const shown = useWorkLayerStore((s) => s.shown);
+  return <DayLayer shown={shown} onOverlay={holdLayer} />;
 }
