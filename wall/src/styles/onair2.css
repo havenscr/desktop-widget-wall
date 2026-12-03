@@ -383,18 +383,19 @@
 .oa2-lights-live { left: 1796px; top: 328px; width: 620px; height: 154px; }
 .oa2-lights-live > .st-block { height: 148px; }
 /* The studio keys: eight equal keys, two rows of four, under the heading. Rule A: one key style; the colour variable
-   follows the key's kind (data-skind, never data-kind) and the glow and armed state sit on top of it. Rule B: icon above, label below, centred, 16 px, one line. */
+   follows the key's kind (data-skind, never data-kind) and the glow and armed state sit on top of it. Rule B: icon above, label below, centred, 16 px, one line, or two when a word break needs it (never cut, never an ellipsis). */
 .oa2-skgrid { position: relative; margin-top: 4px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, 76px); gap: 4px 8px; }
 /* A long result line takes two lines of the heading: 16 px type on a 17 px line, and the grid closes up (1 px under the heading, 4 px between its rows), so the box stays at 192 px. */
 .oa2-studiokeys .oa2-hd .oa2-brief { line-height: 17px; }
 .oa2-studiokeys .oa2-skgrid { margin-top: 1px; }
-.oa2 .oa2-studiokeys .deck-tile.key-tile { --g: 183, 175, 214; height: 76px; grid-template-rows: 22px 20px; row-gap: 4px; padding: 0 8px; font-size: 16px; line-height: 20px; justify-items: center; align-content: center; text-align: center; }
+.oa2 .oa2-studiokeys .deck-tile.key-tile { --g: 183, 175, 214; height: 76px; grid-template-rows: 22px auto; row-gap: 4px; padding: 0 8px; font-size: 16px; line-height: 20px; justify-items: center; align-content: center; text-align: center; }
 .oa2 .oa2-studiokeys .deck-tile.key-tile[data-skind='scene'] { --g: 53, 230, 234; }
 .oa2 .oa2-studiokeys .deck-tile.key-tile[data-skind='mic'] { --g: 154, 123, 255; }
 .oa2 .oa2-studiokeys .deck-tile.key-tile[data-skind='camera'] { --g: 154, 123, 255; }
 .oa2 .oa2-studiokeys .deck-tile.key-tile[data-skind='mark'] { --g: 255, 61, 154; }
 .oa2 .oa2-studiokeys .deck-tile.key-tile[data-skind='golive'] { --g: 255, 82, 82; }
-.oa2 .oa2-studiokeys .deck-tile.key-tile .deck-lbl.oa2-sklbl { display: block; white-space: nowrap; overflow: hidden; text-overflow: clip; max-height: none; max-width: 100%; font-size: 16px; line-height: 20px; text-align: center; -webkit-line-clamp: unset; line-clamp: unset; align-self: start; }
+.oa2 .oa2-studiokeys .deck-tile.key-tile .deck-lbl.oa2-sklbl { display: block; white-space: nowrap; overflow: visible; text-overflow: clip; max-height: none; max-width: 100%; font-size: 16px; line-height: 20px; text-align: center; -webkit-line-clamp: unset; line-clamp: unset; align-self: start; }
+.oa2 .oa2-studiokeys .oa2-skline { display: block; white-space: nowrap; }
 .oa2 .oa2-studiokeys .deck-tile.key-tile[data-stage='true'],
 .oa2 .oa2-studiokeys .deck-tile.key-tile[data-last='true'] { background: linear-gradient(180deg, rgba(var(--g), 0.36), rgba(var(--g), 0.22)), rgba(11, 8, 32, 0.86); border-color: rgb(var(--g)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 0 2px rgba(var(--g), 0.38), 0 0 16px -2px rgba(var(--g), 0.6); }
 .oa2 .oa2-studiokeys .deck-tile.key-tile[data-armed='true'] { border-color: rgba(255, 82, 82, 0.9); background: rgba(255, 82, 82, 0.16); }
@@ -404,6 +405,8 @@
 .oa2-skpick { left: -442px; top: -10px; right: auto; bottom: auto; width: 430px; height: 690px; z-index: 60; border-radius: 16px; gap: 4px; padding: 6px 8px; }
 .oa2-skpick .pk-purpose-t { flex: 1 1 auto; font: 600 16px/1 var(--body); color: var(--tx); padding-left: 4px; }
 .oa2-skpick .pk-search { height: 40px; font-size: 16px; }
+.oa2-skpick .pk-toolong { font: 600 16px/20px var(--body); color: rgb(255, 138, 138); padding-left: 4px; }
+.oa2-skpick .pk-search[aria-invalid='true'] { border-color: rgb(255, 138, 138); }
 .oa2-skpick .deck-mini { height: 40px; font-size: 16px; }
 .oa2-skpick .pk-list { padding-bottom: 0; }
 .oa2-skpick .pk-group { display: block; }

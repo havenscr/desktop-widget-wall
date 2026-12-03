@@ -95,7 +95,12 @@ export function parseSlots(raw: string | null): Slot[] {
     if (v.length === SLOT_COUNT - 1) {
       const has = (a: string) => v.some((e) => typeof e === 'object' && e !== null && (e as { a?: unknown }).a === a);
       if (!has('scene1')) v = [{ a: 'scene1' }, ...v];
-      else v = [...v, { a: DEFAULT_SLOTS.find((d) => !has(d.a))?.a ?? 'snip' }];
+      else {
+        // Seven keys that hold scene1 cannot hold all eight defaults, so one is always missing.
+        const missing = DEFAULT_SLOTS.find((d) => !has(d.a));
+        if (!missing) return defaults;
+        v = [...v, { a: missing.a }];
+      }
     }
     if (v.length !== SLOT_COUNT) return defaults;
     const out: Slot[] = [];
@@ -131,26 +136,32 @@ export function saveSlots(slots: readonly Slot[]): void {
   }
 }
 
+/** Most lines a label takes on a key: the icon (22 px), the gap (4 px) and two 20 px lines fill 66 of the key's 76 px. */
+export const LABEL_LINES = 2;
+
 /**
- * Shortens a label until it measures within `maxPx`: drop words from the end, then cut letters and
- * add an ellipsis. It never returns more than one line of text and never wraps.
+ * Lays a label out whole: on one line if it measures within `maxPx`, else wrapped at word boundaries onto at most
+ * LABEL_LINES lines. Returns null when it cannot be shown whole (too many lines, or one word wider than a line).
+ * It never drops a word or a letter and never adds an ellipsis.
  */
-export function fitLabel(text: string, maxPx: number, measure: (s: string) => number): string {
+export function wrapLabel(text: string, maxPx: number, measure: (s: string) => number): string[] | null {
   const t = text.trim().replace(/\s+/g, ' ');
-  if (measure(t) <= maxPx) return t;
-  const words = t.split(' ');
-  while (words.length > 1) {
-    words.pop();
-    const s = words.join(' ');
-    if (measure(s) <= maxPx) return s;
+  if (!t) return [];
+  const lines: string[] = [];
+  let cur = '';
+  for (const word of t.split(' ')) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (measure(next) <= maxPx) {
+      cur = next;
+      continue;
+    }
+    if (!cur) return null;
+    lines.push(cur);
+    if (measure(word) > maxPx) return null;
+    cur = word;
   }
-  let w = words[0] ?? '';
-  while (w.length > 1) {
-    w = w.slice(0, -1);
-    const s = `${w}…`;
-    if (measure(s) <= maxPx) return s;
-  }
-  return '…';
+  lines.push(cur);
+  return lines.length <= LABEL_LINES ? lines : null;
 }
 
 let ctx: CanvasRenderingContext2D | null | undefined;
@@ -168,6 +179,11 @@ export function measureLabel(s: string): number {
   return ctx.measureText(s).width;
 }
 
-/** The widest a label may be on a key: the key is about 149 px wide with 8 px of padding each side. */
-export const LABEL_MAX_PX = 128;
-export const labelMaxPx = (_slotIndex: number): number => LABEL_MAX_PX;
+/** The widest a label may be on a key before the key is measured: 133 px, the key's 149 px less 8 px of padding each side. */
+export const LABEL_MAX_PX = 133;
+let measuredPx = LABEL_MAX_PX;
+/** The key's real inner width, measured in the page; null puts the default back. */
+export const setKeyInnerPx = (px: number | null): void => {
+  measuredPx = px !== null && px > 0 ? px : LABEL_MAX_PX;
+};
+export const labelMaxPx = (_slotIndex: number): number => measuredPx;

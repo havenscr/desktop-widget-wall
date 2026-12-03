@@ -1,5 +1,5 @@
 import { IconAppWindow } from '@tabler/icons-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { tip } from '../../ui/HoverTip';
 import { keyboardOnMouseKey } from '../../work/keyPress';
 import { resolveKey } from '../keyResolve';
@@ -8,7 +8,7 @@ import { statusStale } from '../ytlive';
 import { useYtLive } from '../ytliveStore';
 import { Head } from './Tiles';
 import { agoText, needsConfirm, needsFind, NOTE_MS, refusalText, STUDIO_CONFIRM_MS, studioAnswerText, type DeviceState, type StudioKey } from './studioModel';
-import { labelMaxPx, ADDON_ACTION, SLOT_INFO, fitLabel, loadSlots, measureLabel, saveSlots, slotLabel, toggleLabel, type ShownAction, type Slot } from './studioSlots';
+import { labelMaxPx, ADDON_ACTION, SLOT_INFO, loadSlots, measureLabel, saveSlots, setKeyInnerPx, slotLabel, toggleLabel, wrapLabel, type ShownAction, type Slot } from './studioSlots';
 import { ICON_WHEN_OFF, SLOT_ICON as ICON } from './studioIcons';
 import { StudioPicker } from './StudioPicker';
 import { useStudio } from './studioStore';
@@ -60,6 +60,22 @@ export function StudioKeys({ now }: { now: number }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const busy = useRef(false);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
+  // The real room for a label: the key's width inside its padding, read from the first key (all eight are equal).
+  const [inner, setInner] = useState(0);
+  useLayoutEffect(() => {
+    const read = () => {
+      const t = tiles.current[0];
+      if (!t) return;
+      const cs = getComputedStyle(t);
+      const w = t.clientWidth - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0') - 1;
+      const px = w > 0 ? Math.floor(w) : null;
+      setKeyInnerPx(px);
+      setInner(px ?? 0);
+    };
+    read();
+    window.addEventListener('resize', read);
+    return () => window.removeEventListener('resize', read);
+  }, []);
   useEffect(
     () => () => {
       clearTimeout(timer.current);
@@ -188,11 +204,23 @@ export function StudioKeys({ now }: { now: number }) {
     const info = face ? { ...SLOT_INFO[action], label: face, full: face } : SLOT_INFO[action];
     const I = (dev === 'off' && ICON_WHEN_OFF[action]) || ICON[action];
     const isArmed = armed !== null && armed.slot === i && armed.action === action;
-    const full = isArmed ? 'Click again' : face ?? slotLabel({ a: action, l: slot.l });
+    const typedLabel = !isArmed && !!SLOT_INFO[action].scene && !!slot.l ? slot.l : undefined;
+    let full = isArmed ? 'Click again' : face ?? slotLabel({ a: action, l: slot.l });
     const shownNote = note !== null && note.slot === i ? note : null;
-    const text = fitLabel(full, labelMaxPx(i), measureLabel);
-    // The accessible name uses the whole label, never the fitted one, and always holds the words drawn on the key.
-    const custom = !isArmed && !!SLOT_INFO[action].scene && !!slot.l;
+    // A label never loses a letter or gets an ellipsis: it is one line, or wraps at a word onto a second line.
+    // A stored label that cannot fit whole (typed before the limit) shows the key's default name, its own words in the tooltip.
+    void inner;
+    let lines = wrapLabel(full, labelMaxPx(i), measureLabel);
+    let unfit = false;
+    if (!lines && typedLabel) {
+      unfit = true;
+      full = SLOT_INFO[action].label;
+      lines = wrapLabel(full, labelMaxPx(i), measureLabel);
+    }
+    const shown = lines ?? [full];
+    const text = shown.join(' ');
+    // The accessible name uses the whole label and always holds the words drawn on the key.
+    const custom = typedLabel !== undefined && !unfit;
     const base = custom ? `${full}, ${info.full}` : info.full;
     const name = isArmed ? `${info.full}? Click again` : base.includes(text) ? base : `${text}, ${base}`;
     let help: string;
@@ -200,6 +228,7 @@ export function StudioKeys({ now }: { now: number }) {
     else if (needsConfirm(action as StudioKey)) help = `${info.full} in StreamYard. Click twice within 3 seconds. StreamYard is then sent the key twice. Right-click to change the key.`;
     else if (info.group === 'wall') help = `${info.full}. Right-click to change the key.`;
     else help = `Send the ${info.full} hotkey to the StreamYard window in use. Right-click to change the key.`;
+    if (unfit) help = `Label \u201c${typedLabel}\u201d is too long for the key, so the default name shows. ${help}`;
     const lib = LIB_ID[action];
     const libAction = lib && keys.groups ? (resolveKey(lib, keys.groups)?.action ?? null) : null;
     const onKey = keys.onKeyDown(libAction);
@@ -238,7 +267,14 @@ export function StudioKeys({ now }: { now: number }) {
       >
         <I size={22} stroke={1.8} aria-hidden="true" />
         <span className="deck-lbl oa2-sklbl" key={shownNote ? 'n' + shownNote.n : 'l'}>
-          {shownNote ? shownNote.text : text}
+          {shownNote
+            ? shownNote.text
+            : shown.map((l, n) => (
+                <Fragment key={n}>
+                  {n > 0 && ' '}
+                  <span className="oa2-skline">{l}</span>
+                </Fragment>
+              ))}
         </span>
       </button>
     );

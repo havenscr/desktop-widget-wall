@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LIBRARY_DATA } from '../../bridge/devMocks/libraryData';
 import { mocks } from '../../bridge/tauri';
-import { resetTip } from '../../ui/HoverTip';
+import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
 import { resetLibIndex } from '../../work/keyLibrary';
 import { useYtLive } from '../ytliveStore';
 import { StudioKeys } from './StudioKeys';
@@ -10,7 +10,7 @@ import { StudioStatus } from './StudioStatus';
 import { refusalText, STUDIO_CONFIRM_MS, STUDIO_FULL_MAX, studioAnswerText } from './studioModel';
 import onair2Raw from '../../styles/onair2.css?raw';
 import workRaw from '../../styles/work.css?raw';
-import { DEFAULT_SLOTS, LABEL_MAX_PX, SLOT_COUNT, labelMaxPx, PICKER_ORDER, SLOT_INFO, SLOTS_KEY, fitLabel, loadSlots, measureLabel, parseSlots, saveSlots, toggleLabel } from './studioSlots';
+import { DEFAULT_SLOTS, LABEL_MAX_PX, SLOT_COUNT, labelMaxPx, PICKER_ORDER, SLOT_INFO, SLOTS_KEY, loadSlots, measureLabel, parseSlots, saveSlots, toggleLabel, wrapLabel } from './studioSlots';
 import { useStudio } from './studioStore';
 
 /** The stylesheets as text, with line endings the same on every checkout. */
@@ -419,7 +419,7 @@ it('a failed mic answer returns the key to its default face', async () => {
 it('toggle faces and their answer texts fit a key and the heading', () => {
   for (const [a, s, l] of [['mute', null, 'Mute mic'], ['mute', 'on', 'Mute mic'], ['mute', 'off', 'Unmute mic'], ['camera', null, 'Camera off'], ['camera', 'on', 'Camera off'], ['camera', 'off', 'Camera on']] as const) {
     expect(toggleLabel(a, s)).toBe(l);
-    expect(fitLabel(l, LABEL_MAX_PX, measureLabel)).toBe(l);
+    expect(wrapLabel(l, LABEL_MAX_PX, measureLabel)).toEqual([l]);
   }
   expect(toggleLabel('share', 'off')).toBeNull();
   expect(studioAnswerText({ ok: true, reason: 'ok', state: 'off' }, 'mute')).toEqual({ short: 'Mic muted', full: 'The mic is muted' });
@@ -525,35 +525,68 @@ it('kind colours: the stylesheet gives each kind its colour', () => {
   for (const [k, rgb] of Object.entries(want)) expect(ruleOf(onair2Css, `${sel}[data-skind='${k}']`)).toContain(`--g: ${rgb};`);
 });
 
-it('rule B: a label too long for its key is shortened to one line, and the full name stays in the accessible name', async () => {
-  localStorage.setItem(SLOTS_KEY, JSON.stringify(DEFAULT_SLOTS.map((d, i) => (i === 4 ? { a: 'scene2', l: 'ABCDEFGHIJKLMNOP' } : i === 0 ? { a: 'scene3', l: 'ABCDEFGHIJKLMNOP' } : d))));
+it('rule B: a long label wraps whole at a word onto a second line, with no letter cut and no ellipsis', async () => {
+  localStorage.setItem(SLOTS_KEY, JSON.stringify(DEFAULT_SLOTS.map((d, i) => (i === 4 ? { a: 'scene2', l: 'Camera Two Close' } : i === 0 ? { a: 'scene3', l: 'Two words' } : d))));
   await open();
   for (const [i, k] of tiles().entries()) {
-    const text = k.querySelector('.deck-lbl')?.textContent ?? '';
-    expect(text.includes('\n')).toBe(false);
-    expect(measureLabel(text)).toBeLessThanOrEqual(labelMaxPx(i));
-    expect(k.getAttribute('aria-label')).toContain(text);
+    const lbl = k.querySelector('.deck-lbl')!;
+    const lines = [...lbl.querySelectorAll('.oa2-skline')].map((l) => l.textContent ?? '');
+    expect(lines.length).toBeGreaterThanOrEqual(1);
+    expect(lines.length).toBeLessThanOrEqual(2);
+    for (const l of lines) {
+      expect(measureLabel(l)).toBeLessThanOrEqual(labelMaxPx(i));
+      expect(l.includes('\u2026')).toBe(false);
+    }
+    expect(k.getAttribute('aria-label')).toContain(lbl.textContent ?? '');
   }
-  // Whatever the text, the drawn words are exactly what fitLabel gives for the full label, so no line can wrap.
-  expect(fitLabel('Alpha Beta Gamma Delta', LABEL_MAX_PX, measureLabel)).toBe('Alpha Beta');
-  for (const t of ['A', 'Two words', 'Wide wide wide wide wide wide', 'Wwwwwwwwwwwwwwwwwwwwwww']) {
-    const fit = fitLabel(t, LABEL_MAX_PX, measureLabel);
-    expect(/\s{2,}|\n/.test(fit)).toBe(false);
-    expect(measureLabel(fit)).toBeLessThanOrEqual(LABEL_MAX_PX);
-    expect(fitLabel(fit, LABEL_MAX_PX, measureLabel)).toBe(fit);
-  }
-  // Every key has the same limit (eight equal keys): the same long label is cut on a key of either row.
-  expect(labelMaxPx(0)).toBe(LABEL_MAX_PX);
-  expect(labelMaxPx(7)).toBe(LABEL_MAX_PX);
-  expect(tiles()[0].querySelector('.deck-lbl')?.textContent?.endsWith('\u2026')).toBe(true);
-  const long = tiles()[4];
-  expect(long.querySelector('.deck-lbl')?.textContent?.endsWith('\u2026')).toBe(true);
-  // The name holds the whole label and the drawn words.
-  expect(long.getAttribute('aria-label')).toMatch(/^ABCDEFGHIJKLM\w*\u2026, ABCDEFGHIJKLMNOP, Presenter View$/);
+  // The wrapped label has every word of the typed label, in order, and the name holds it whole.
+  expect([...tiles()[4].querySelectorAll('.oa2-skline')].map((l) => l.textContent)).toEqual(['Camera Two', 'Close']);
+  expect(tiles()[4].querySelector('.deck-lbl')?.textContent).toBe('Camera Two Close');
+  expect(tiles()[4].getAttribute('aria-label')).toBe('Camera Two Close, Presenter View');
+  expect([...tiles()[0].querySelectorAll('.oa2-skline')].map((l) => l.textContent)).toEqual(['Two words']);
+  expect(wrapLabel('Alpha Beta Gamma Delta', LABEL_MAX_PX, measureLabel)).toEqual(['Alpha Beta', 'Gamma Delta']);
+  expect(wrapLabel('Alpha Beta Gamma Delta Epsilon Zeta', LABEL_MAX_PX, measureLabel)).toBeNull();
+  expect(wrapLabel('Wwwwwwwwwwwwwwwwwwwwwww', LABEL_MAX_PX, measureLabel)).toBeNull();
+  expect(wrapLabel('', LABEL_MAX_PX, measureLabel)).toEqual([]);
+  // Every key has the same limit (eight equal keys).
+  expect(labelMaxPx(0)).toBe(labelMaxPx(7));
+});
+
+it('the label editor refuses a label that cannot fit whole, with a note, and keeps the last good label', async () => {
+  await open();
+  rightClick(tiles()[1]);
+  const field = screen.getByLabelText('Label') as HTMLInputElement;
+  fireEvent.change(field, { target: { value: 'Host' } });
+  expect(screen.queryByText('Too long for the key')).toBeNull();
+  fireEvent.change(field, { target: { value: 'ABCDEFGHIJKLMNOP' } });
+  expect(screen.getByText('Too long for the key')).toBeTruthy();
+  expect(field.getAttribute('aria-invalid')).toBe('true');
+  expect(tiles()[1].querySelector('.deck-lbl')?.textContent).toBe('Host');
+  expect(JSON.parse(localStorage.getItem(SLOTS_KEY) ?? '')[1]).toEqual({ a: 'scene2', l: 'Host' });
+  // A label that wraps onto two lines is accepted.
+  fireEvent.change(field, { target: { value: 'Camera Two Close' } });
+  expect(screen.queryByText('Too long for the key')).toBeNull();
+  expect(tiles()[1].querySelector('.deck-lbl')?.textContent).toBe('Camera Two Close');
+});
+
+it('a stored label that cannot fit whole shows the key default name, with the typed label in the tooltip', async () => {
+  localStorage.setItem(SLOTS_KEY, JSON.stringify(DEFAULT_SLOTS.map((d, i) => (i === 1 ? { a: 'scene2', l: 'ABCDEFGHIJKLMNOP' } : d))));
+  await open();
+  render(<HoverTipLayer />);
+  expect(tiles()[1].querySelector('.deck-lbl')?.textContent).toBe('Presenter');
+  expect(tiles()[1].getAttribute('aria-label')).toBe('Presenter View');
+  fireEvent.focus(tiles()[1]);
+  await waitFor(() => expect(document.body.textContent).toContain('ABCDEFGHIJKLMNOP'));
+  expect(document.body.textContent).toContain('too long for the key');
+});
+
+it('rule B: the label style is one 16 px centred block that never clips', () => {
   const rule = ruleOf(onair2Css, '.oa2 .oa2-studiokeys .deck-tile.key-tile .deck-lbl.oa2-sklbl');
   expect(rule).toContain('white-space: nowrap');
   expect(rule).toContain('font-size: 16px');
   expect(rule).toContain('text-align: center');
+  expect(rule).toContain('overflow: visible');
+  expect(rule).not.toContain('overflow: hidden');
 });
 
 it('Snip and Hide screen send their library keys, and glow only once the send went through', async () => {
@@ -729,17 +762,6 @@ it('the slots are saved on a change and read back; bad stored data and a bad lab
   expect(parseSlots(JSON.stringify(DEFAULT_SLOTS.map((d, i) => (i === 0 ? { a: 'scene2', l: '   ' } : d))))[0]).toEqual({ a: 'scene2' });
   expect(parseSlots(JSON.stringify(DEFAULT_SLOTS.map((d, i) => (i === 5 ? { a: 'snip', l: 'Shot' } : d))))[5]).toEqual({ a: 'snip' });
   for (const bad of ['{', 'null', '{}', JSON.stringify(DEFAULT_SLOTS.slice(0, 6)), JSON.stringify([...DEFAULT_SLOTS.slice(0, 7), { a: 'mute', l: 4 }])]) expect(parseSlots(bad).map((s) => s.a)).toEqual(DEFAULT_SLOTS.map((s) => s.a));
-});
-
-it('fitLabel keeps a label that fits, drops words then letters when it does not, and never wraps', () => {
-  const measure = (s: string) => s.length * 10;
-  expect(fitLabel('Speaker', 100, measure)).toBe('Speaker');
-  expect(fitLabel('Full Screen Speaker', 100, measure)).toBe('Full');
-  const long = fitLabel('Supercalifragilistic', 100, measure);
-  expect(long.endsWith('\u2026')).toBe(true);
-  expect(measure(long)).toBeLessThanOrEqual(100);
-  expect(long.includes('\n')).toBe(false);
-  expect(fitLabel('Anything at all', 5, measure)).toBe('\u2026');
 });
 
 it('Find window is prominent for no window or several, quiet while a window is in use or minimized, and the status says which window is in use', async () => {
