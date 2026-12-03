@@ -1,6 +1,8 @@
 import { IconSearch, IconX } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { BoardLane } from '../tasks/board/BoardLane';
+import { NowSlots } from '../tasks/board/NowSlots';
+import { NOW_MAX, useNowSlots } from '../tasks/board/nowSlots';
 import { VIEWS, buildBoard, summaryText, type BoardView } from '../tasks/board/model';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
@@ -28,6 +30,7 @@ export const ANNOUNCE_MS = 1000;
 export function TasksPlace() {
   const t = useTasksBoard();
   const ticks = usePendingTicks(t.complete);
+  const now = useNowSlots();
   const [view, setView] = useState<BoardView>('today');
   const [finding, setFinding] = useState(false);
   const [find, setFind] = useState('');
@@ -47,6 +50,21 @@ export function TasksPlace() {
   useEffect(() => {
     if (pickedId !== null && openId === null) setOpenId(null);
   }, [pickedId, openId]);
+  // Every read drops the Now ids that are no longer open (done elsewhere, deleted).
+  const { prune } = now;
+  useEffect(() => {
+    if (t.lastOk !== null) prune(t.tasks.map((x) => x.id));
+  }, [t.tasks, t.lastOk, prune]);
+  // The slots show the open tasks the ids name; a task ticked and faded out leaves its slot at once.
+  const nowTasks = now.ids.flatMap((id) => rows.find((x) => x.id === id) ?? []);
+  const nowIds = new Set(nowTasks.map((x) => x.id));
+  const nowFull = nowTasks.length >= NOW_MAX;
+  const onDone = (id: string) => (t.marks[id] === 'failed' ? t.complete(id) : ticks.tick(id));
+  const onNow = (id: string) => {
+    // A task that just faded out may still hold an id; clear those first so they cannot block a slot.
+    prune(rows.map((x) => x.id));
+    now.add(id);
+  };
   const stale = t.status === 'error' && t.lastOk !== null ? updatedText(t.lastOk, t.now) : null;
 
   const summary = summaryText(board);
@@ -58,7 +76,9 @@ export function TasksPlace() {
 
   return (
     <section className="work tasks-place zones" data-place="tasks" aria-label="Tasks">
-      <div className="wing" />
+      <div className="wing">
+        <NowSlots tasks={nowTasks} now={t.now} marks={t.marks} pendingIds={ticks.pending} onDone={onDone} onUndo={ticks.undo} onOut={now.remove} />
+      </div>
       <div className="tb">
         <div className="tb-ctl">
           <div className="tb-chips" role="group" aria-label="View">
@@ -106,8 +126,12 @@ export function TasksPlace() {
               pendingIds={ticks.pending}
               openId={openId}
               onToggle={(id) => setOpenId((cur) => (cur === id ? null : id))}
-              onDone={(id) => (t.marks[id] === 'failed' ? t.complete(id) : ticks.tick(id))}
+              nowIds={nowIds}
+              nowFull={nowFull}
+              onDone={onDone}
               onUndo={ticks.undo}
+              onNow={onNow}
+              onNowOut={now.remove}
             />
           ))}
         </div>

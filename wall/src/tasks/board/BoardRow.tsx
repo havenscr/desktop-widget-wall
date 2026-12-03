@@ -1,4 +1,4 @@
-import { IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
+import { IconBolt, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
 import { useEffect, useId, useRef } from 'react';
 import { agesText, detailFacts, dueLine, estText, marksWords, openTask, overdueText, rowMarks, type RowMark, type TaskItem } from '../model';
 import { UNDO_TIP, undoClick } from '../pendingTick';
@@ -7,6 +7,9 @@ import { TagGlyph } from '../tagIcons';
 import { tagVars } from '../tagStyle';
 import { TaskTags } from '../TaskTags';
 import { tip } from '../../ui/HoverTip';
+
+/** Why the Now button is off when all three slots are taken. */
+export const NOW_FULL = 'Now is full: finish or take one out';
 
 /** Tags a closed row can show beside the title; the open row lists them all. */
 export const CLOSED_TAGS = 1;
@@ -52,18 +55,28 @@ export function BoardRow({
   mark,
   pending,
   open,
+  inNow,
+  nowFull,
   onToggle,
   onDone,
   onUndo,
+  onNow,
+  onNowOut,
 }: {
   task: TaskItem;
   now: number;
   mark: RowMark;
   pending: boolean;
   open: boolean;
+  /** The task holds a Now slot. */
+  inNow: boolean;
+  /** All three Now slots are taken. */
+  nowFull: boolean;
   onToggle: () => void;
   onDone: () => void;
   onUndo: () => void;
+  onNow: () => void;
+  onNowOut: () => void;
 }) {
   const info = useId();
   const rowRef = useRef<HTMLLIElement>(null);
@@ -76,6 +89,7 @@ export function BoardRow({
     if (row.offsetTop < list.scrollTop - 1 || row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight + 1) list.scrollTop = row.offsetTop;
   }, [open]);
   const detail = useId();
+  const nowWhy = useId();
   const title = task.title.trim() === '' ? 'Untitled task' : task.title;
   const at = new Date(now);
   const chip = dueChip(task, at);
@@ -132,6 +146,8 @@ export function BoardRow({
               !open && (
                 <>
                 <span id={info} style={{ display: 'contents' }}>
+                  {inNow && <span className="tb-nowchip">Now</span>}
+                  {inNow && ' '}
                   {chip && (
                     <span className={`tb-due${chip === 'Overdue' ? ' late' : ''}`}>
                       {chip === 'Overdue' && <IconClockExclamation size={16} stroke={2} aria-hidden="true" />}
@@ -177,10 +193,34 @@ export function BoardRow({
               ))}
             </div>
           )}
-          <button type="button" className="tb-open" onClick={() => openTask(task.id)}>
-            <IconExternalLink size={18} stroke={2} aria-hidden="true" />
-            Open in AE Tasks
-          </button>
+          <div className="tb-acts">
+            <button type="button" className="tb-open" onClick={() => openTask(task.id)}>
+              <IconExternalLink size={18} stroke={2} aria-hidden="true" />
+              Open in AE Tasks
+            </button>
+            {inNow ? (
+              <button type="button" className="tb-open tb-now-btn" onClick={onNowOut}>
+                <IconBolt size={18} stroke={2} aria-hidden="true" />
+                Out of Now
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="tb-open tb-now-btn"
+                disabled={nowFull}
+                aria-describedby={nowFull ? nowWhy : undefined}
+                onClick={onNow}
+              >
+                <IconBolt size={18} stroke={2} aria-hidden="true" />
+                Now
+              </button>
+            )}
+            {!inNow && nowFull && (
+              <span className="tb-now-why" id={nowWhy}>
+                {NOW_FULL}
+              </span>
+            )}
+          </div>
         </div>
       )}
     </li>

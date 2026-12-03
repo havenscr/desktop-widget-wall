@@ -19,18 +19,27 @@ export function BoardLane({
   marks,
   pendingIds,
   openId,
+  nowIds,
+  nowFull,
   onToggle,
   onDone,
   onUndo,
+  onNow,
+  onNowOut,
 }: {
   lane: Lane;
   now: number;
   marks: Record<string, RowMark>;
   pendingIds: ReadonlySet<string>;
   openId: string | null;
+  /** Ids in the Now slots. */
+  nowIds: ReadonlySet<string>;
+  nowFull: boolean;
   onToggle: (id: string) => void;
   onDone: (id: string) => void;
   onUndo: (id: string) => void;
+  onNow: (id: string) => void;
+  onNowOut: (id: string) => void;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -50,7 +59,7 @@ export function BoardLane({
     setWinH((h) => (h === page.winH ? h : page.winH));
     nextTopRef.current = page.nextTop;
   }, []);
-  useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds]);
+  useLayoutEffect(measure, [measure, lane.tasks, openId, marks, pendingIds, nowIds, nowFull]);
   // With no list left there is nothing to measure, and the last count must not outlive it.
   useLayoutEffect(() => {
     if (lane.tasks.length === 0) setHiddenRows(0);
@@ -78,9 +87,13 @@ export function BoardLane({
                 mark={marks[task.id]}
                 pending={pendingIds.has(task.id)}
                 open={openId === task.id}
+                inNow={nowIds.has(task.id)}
+                nowFull={nowFull}
                 onToggle={() => onToggle(task.id)}
                 onDone={() => onDone(task.id)}
                 onUndo={() => onUndo(task.id)}
+                onNow={() => onNow(task.id)}
+                onNowOut={() => onNowOut(task.id)}
               />
             ))}
           </ul>
