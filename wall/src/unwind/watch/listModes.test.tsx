@@ -194,14 +194,14 @@ describe('the saved date on a row', () => {
     render(<WatchCard />);
     expect([...document.querySelectorAll('.w-row .w-when')].map((e) => e.textContent)).toEqual(['saved 3w ago']);
   });
-  it('goes in the sub line of the small and large views, before length and views', async () => {
+  it('goes in the sub line of the small and large views, before the length (small) or views (large)', async () => {
     dated(true);
     localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small' }));
     resetListView();
     render(<WatchCard />);
     await grow();
     expect(document.querySelector('.w-when')).toBeNull();
-    expect(document.querySelector('.w-sub')!.textContent).toBe('saved 2d ago · 2:05 · 12K views');
+    expect(document.querySelector('.w-sub')!.textContent).toBe('saved 2d ago · 2:05');
     fireEvent.click(cell('Large pictures'));
     expect(document.querySelector('.w-sub')!.textContent).toBe('saved 2d ago · 12K views');
   });

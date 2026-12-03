@@ -39,9 +39,9 @@ export function RowLead({ item, mode, glyph, tipProps }: { item: SavedItem; mode
   );
 }
 
-/** The line under a title: the small view gives the length and the views beside each other (the large view has the length on the picture), else what the item is. */
+/** The line under a title: the small view gives the length and the views beside each other (the date takes the views' place there, the line has no room for three) (the large view has the length on the picture), else what the item is. */
 function subLine(item: SavedItem, mode: ListMode, when?: string | null): string {
-  const parts = [when ?? '', mode === 'small' && item.seconds !== undefined ? lengthText(item.seconds) : '', item.views !== undefined ? `${compactCount(item.views)} views` : ''].filter(Boolean);
+  const parts = [when ?? '', mode === 'small' && item.seconds !== undefined ? lengthText(item.seconds) : '', item.views !== undefined && !(mode === 'small' && when) ? `${compactCount(item.views)} views` : ''].filter(Boolean);
   return parts.length ? parts.join(' · ') : kindName(item.kind);
 }
 
