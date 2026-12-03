@@ -234,7 +234,7 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     return null;
   },
   noteMeta: (key, meta) => {
-    const items = noteMeta(get().saved, key, meta) as SavedItem[];
+    const items = noteMeta(get().saved, key, meta, Date.now()) as SavedItem[];
     if (items === get().saved) return;
     saveSaved(items);
     set({ saved: items });

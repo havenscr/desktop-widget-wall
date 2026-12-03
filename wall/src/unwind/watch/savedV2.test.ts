@@ -23,18 +23,19 @@ describe('saved data v2: reading', () => {
   });
 
   it('keeps every good field', () => {
-    const all = { addedAt: T0, lastPlayedAt: T0 + 5, plays: 3, seconds: 215, views: 1200, tags: ['lofi', 'focus'] };
+    const all = { addedAt: T0, lastPlayedAt: T0 + 5, plays: 3, seconds: 215, views: 1200, uploaded: '2023-03-14', tags: ['lofi', 'focus'] };
     expect(one(all)).toEqual({ ...entry(), ...all });
   });
 
   it('drops a bad field alone and keeps the record and its other fields', () => {
-    const good = { addedAt: T0, lastPlayedAt: T0, plays: 2, seconds: 60, views: 9, tags: ['a'] };
+    const good = { addedAt: T0, lastPlayedAt: T0, plays: 2, seconds: 60, views: 9, uploaded: '2023-03-14', tags: ['a'] };
     const bad: Record<string, unknown[]> = {
       addedAt: ['x', -1, 1.5, Date.UTC(2019, 11, 31), null, NaN],
       lastPlayedAt: ['x', 0, 2.5, Date.UTC(2019, 0, 1)],
       plays: ['3', -1, 1.5, null, Infinity, MAX_PLAYS + 1],
       seconds: ['9', -5, 0.5, null, MAX_SECONDS + 1],
       views: ['9', -5, 0.5, null, MAX_VIEWS + 1],
+      uploaded: ['2023-3-14', '2004-12-31', '2023-02-30', '2023-13-01', '2099-01-01', 20230314, null, '2023-03-14T00:00:00Z'],
       tags: ['lofi', 5, [], [''], [3, null]],
     };
     for (const [field, values] of Object.entries(bad))
@@ -270,6 +271,38 @@ describe('saved data v2: stats', () => {
     expect(r.ok && r.added).toEqual({ kind: 'video', id: V, label: 'YouTube video', addedAt: T0, seconds: 215, views: 1200 });
     const bare = addSaved([], { kind: 'video', id: V });
     expect(bare.ok && bare.added).toEqual({ kind: 'video', id: V, label: 'YouTube video' });
+  });
+
+  it('adds with the upload day when it is a good one, and fills a missing one without overwriting', () => {
+    const r = addSaved([], { kind: 'video', id: V }, { uploaded: '2023-03-14' }, T0);
+    expect(r.ok && r.added).toEqual({ kind: 'video', id: V, label: 'YouTube video', addedAt: T0, uploaded: '2023-03-14' });
+    const bad = addSaved([], { kind: 'video', id: V }, { uploaded: '1999-01-01' });
+    expect(bad.ok && bad.added).toEqual({ kind: 'video', id: V, label: 'YouTube video' });
+    const items = [entry(), { ...entry({ id: 'Zz9dEfGh1jK' }), uploaded: '2020-01-02' }] as SavedItem[];
+    expect(noteMeta(items, `video:${V}`, { uploaded: '2023-03-14' })[0]).toMatchObject({ uploaded: '2023-03-14' });
+    const kept = noteMeta(items, 'video:Zz9dEfGh1jK', { uploaded: '2023-03-14' });
+    expect(kept).toBe(items);
+  });
+
+  it('judges an upload day against the clock it is given, not the real one', () => {
+    const past = Date.UTC(2023, 0, 1);
+    expect(addSaved([], { kind: 'video', id: V }, { uploaded: '2023-03-14' }, past).ok && addSaved([], { kind: 'video', id: V }, { uploaded: '2023-03-14' }, past)).toMatchObject({ added: { kind: 'video', id: V } });
+    const a = addSaved([], { kind: 'video', id: V }, { uploaded: '2023-03-14' }, past);
+    expect(a.ok && a.added.uploaded).toBeUndefined();
+    const b = addSaved([], { kind: 'video', id: V }, { uploaded: '2023-03-14' }, Date.UTC(2023, 2, 14));
+    expect(b.ok && b.added.uploaded).toBe('2023-03-14');
+    const raw = JSON.stringify([{ kind: 'video', id: V, label: 'x', uploaded: '2023-03-14' }]);
+    expect(parseSaved(raw, past)[0]!.uploaded).toBeUndefined();
+    expect(parseSaved(raw, Date.UTC(2023, 2, 15))[0]!.uploaded).toBe('2023-03-14');
+    const items = [entry()] as SavedItem[];
+    expect(noteMeta(items, `video:${V}`, { uploaded: '2023-03-14' }, past)).toBe(items);
+  });
+
+  it('keeps an upload day out of the v1 backup shape and out of the stored text of an item without one', () => {
+    const items = [{ ...entry(), uploaded: '2023-03-14' }] as SavedItem[];
+    expect(oldShape(items)).toBe(JSON.stringify([{ kind: 'video', id: V, label: entry().label }]));
+    saveSaved([entry()] as SavedItem[]);
+    expect(localStorage.getItem(SAVED_KEY)).toBe(JSON.stringify([entry()]));
   });
 
   it('counts a play and keeps the others as they were', () => {

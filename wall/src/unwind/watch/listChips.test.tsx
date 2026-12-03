@@ -194,7 +194,7 @@ describe('a chip that is gone', () => {
 const ORDERS = '.w-sortmenu [role="group"]:first-child [role="menuitemradio"]';
 
 describe('the sort chip', () => {
-  it('opens a menu of two radio groups, six orders and the groupings, marks the current one and reorders the list', async () => {
+  it('opens a menu of two radio groups, seven orders and the groupings, marks the current one and reorders the list', async () => {
     seed();
     render(<WatchCard />);
     await flush();
@@ -202,18 +202,18 @@ describe('the sort chip', () => {
     expect(button.textContent).toBe('Saved');
     await click(button);
     const opts = [...document.querySelectorAll(ORDERS)];
-    expect(opts.map((o) => o.textContent)).toEqual(['Newest saved', 'Last played', 'Most played', 'Name, A to Z', 'Longest first', 'Most viewed']);
+    expect(opts.map((o) => o.textContent)).toEqual(['Newest saved', 'Newest uploaded', 'Last played', 'Most played', 'Name, A to Z', 'Longest first', 'Most viewed']);
     // Each radio group has exactly one checked item, and nothing in the menu is aria-selected.
     expect(opts.filter((o) => o.getAttribute('aria-checked') === 'true')).toHaveLength(1);
     expect(document.querySelectorAll('.w-sortmenu [aria-selected]')).toHaveLength(0);
     expect(document.querySelector('.w-sortmenu')!.getAttribute('role')).toBe('menu');
     const groups = [...document.querySelectorAll('.w-sortmenu [role="group"]')];
-    // Order is named by aria-label (its six rows keep the menu as tall as before); Group by shows its name.
+    // Order is named by aria-label (its seven rows keep the menu as tall as before); Group by shows its name.
     expect(groups.map((g) => g.getAttribute('aria-label') ?? document.getElementById(g.getAttribute('aria-labelledby')!)!.textContent)).toEqual(['Order', 'Group by']);
     const by = [...document.querySelectorAll('.w-sortmenu .w-sortgroup [role="menuitemradio"]')];
     expect(by.map((o) => o.textContent)).toEqual(['None', 'Type', 'Tag', 'Playlist']);
     expect(by.filter((o) => o.getAttribute('aria-checked') === 'true').map((o) => o.textContent)).toEqual(['None']);
-    await click(opts[2]!);
+    await click(opts[3]!);
     expect(document.querySelector('.w-sortmenu')).toBeNull();
     expect(labels()).toEqual(['Rain radio', 'Night drive mix', 'Harbor channel', 'Apple orchard']);
     expect((document.querySelector('.w-sortchip') as HTMLElement).textContent).toBe('Plays');
@@ -259,11 +259,11 @@ describe('the sort menu by keyboard and touch', () => {
     await key('ArrowUp');
     await key('ArrowUp');
     // Up from the first order wraps to the last order, never into the Group by column.
-    expect(document.activeElement).toBe(opts()[5]);
+    expect(document.activeElement).toBe(opts()[6]);
     await key('Home');
     expect(document.activeElement).toBe(opts()[0]);
     await key('End');
-    expect(document.activeElement).toBe(opts()[5]);
+    expect(document.activeElement).toBe(opts()[6]);
   });
   it('Left and Right jump between the Order and Group by columns, landing on the checked item', async () => {
     const { opts, groupBy, key } = await open();
@@ -303,7 +303,7 @@ describe('the sort menu by keyboard and touch', () => {
     await key('ArrowDown');
     await click(document.activeElement!);
     expect(document.querySelector('.w-sortmenu')).toBeNull();
-    expect(button.textContent).toBe('Played');
+    expect(button.textContent).toBe('Uploaded');
     expect(document.activeElement).toBe(button);
     expect(opts()).toHaveLength(0);
   });
@@ -338,7 +338,7 @@ describe('the list under a filter', () => {
     await type('clip 196');
     expect(labels()).toEqual(['Clip 196']);
     await click(document.querySelector('.w-sortchip')!);
-    await click(document.querySelectorAll(ORDERS)[3]!);
+    await click(document.querySelectorAll(ORDERS)[4]!);
     await type('');
     expect(labels()[0]).toBe('Clip 0');
     expect(labels()[1]).toBe('Clip 4');

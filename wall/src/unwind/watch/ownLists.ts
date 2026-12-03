@@ -39,6 +39,8 @@ export interface OwnVideo {
   seconds?: number;
   /** Only a search result or library row carries it; an own list never stores it. */
   views?: number | null;
+  /** Only a search result carries it (the upload day); an own list never stores it. */
+  published?: string | null;
 }
 
 export interface OwnList {

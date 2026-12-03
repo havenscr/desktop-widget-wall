@@ -1,4 +1,4 @@
-import { chipCounts, filterItems, sortItems, type ChipCounts, type ChipId, type ListSort } from './listView';
+import { chipCounts, filterItems, sortItems, type ChipCounts, type ChipId, type ListSort, type LiveIds } from './listView';
 import type { OwnLists, OwnVideo } from './ownLists';
 import { spanText } from './OwnParts';
 import type { SavedItem } from './saved';
@@ -43,14 +43,14 @@ export function pickExists(counts: RailCounts, pick: RailPick): boolean {
 }
 
 /** The saved items under a rail pick that match the typed words, in the order asked. A picked own playlist shows its videos instead (`playlistVideos`). */
-export function libraryItems(items: readonly SavedItem[], pick: RailPick, text: string, sort: ListSort): SavedItem[] {
+export function libraryItems(items: readonly SavedItem[], pick: RailPick, text: string, sort: ListSort, live?: LiveIds): SavedItem[] {
   if (pick.startsWith('own:')) return [];
   let pool = items;
   let chip: ChipId = 'all';
   if (pick === 'recent') pool = items.filter((i) => i.lastPlayedAt !== undefined);
   else if (pick === 'never') pool = items.filter((i) => i.lastPlayedAt === undefined);
   else if (pick !== 'all') chip = pick as ChipId;
-  return sortItems(filterItems(pool, chip, text), sort);
+  return sortItems(filterItems(pool, chip, text), sort, live);
 }
 
 /** The videos of an own playlist as rows (a saved video that is in the list keeps its saved name); the typed words filter them. */

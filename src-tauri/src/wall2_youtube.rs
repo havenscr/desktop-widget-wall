@@ -517,7 +517,7 @@ const VIDEO_PARTS: &str = "snippet,contentDetails,status,statistics";
 /// The fields mask of every `videos.list` call: titles, the channel's name, the upload date, the first
 /// part of the description, the length, the embed and privacy flags, any region rule, and the view and
 /// like counts. Never the tags or the comments.
-const VIDEO_FIELDS: &str = "items(id,snippet(title,channelTitle,publishedAt,description),contentDetails(duration,regionRestriction),status(embeddable,privacyStatus),statistics(viewCount,likeCount))";
+const VIDEO_FIELDS: &str = "items(id,snippet(title,channelTitle,publishedAt,description,liveBroadcastContent),contentDetails(duration,regionRestriction),status(embeddable,privacyStatus),statistics(viewCount,likeCount))";
 
 /// The most characters of a description kept.
 const DESCRIPTION_MAX: usize = 600;
@@ -532,7 +532,7 @@ pub struct YtVideo { id: String, title: String, channel: String, seconds: u64, t
 
 /// What `videos.list` told us about one video an own playlist holds. Each field is absent when Google gave none.
 #[derive(Debug, Serialize, Clone, PartialEq)]
-pub struct YtDetail { id: String, title: Option<String>, channel: Option<String>, seconds: Option<u64>, views: Option<u64> }
+pub struct YtDetail { id: String, title: Option<String>, channel: Option<String>, seconds: Option<u64>, views: Option<u64>, published: Option<String>, live: Option<bool> }
 
 /// A page of answers and the token of the next page, if any.
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -667,7 +667,7 @@ impl<V: Clone> Cache<V> {
 
 /// What `videos.list` told us about one video.
 #[derive(Clone)]
-struct Detail { title: Option<String>, channel: Option<String>, seconds: u64, playable: &'static str, views: Option<u64>, likes: Option<u64>, published: Option<String>, description: Option<String> }
+struct Detail { title: Option<String>, channel: Option<String>, seconds: u64, playable: &'static str, views: Option<u64>, likes: Option<u64>, published: Option<String>, description: Option<String>, live: Option<bool> }
 
 struct Library {
     playlists: Cache<Page<YtPlaylist>>,
@@ -822,6 +822,7 @@ fn detail_of(video: &Value) -> Option<(String, Detail)> {
         likes: count_of(video.pointer("/statistics/likeCount")),
         published: date_of(snippet.and_then(|s| s.get("publishedAt"))),
         description: description_of(snippet.and_then(|s| s.get("description"))),
+        live: live_of(snippet.and_then(|s| s.get("liveBroadcastContent"))),
     }))
 }
 
@@ -833,6 +834,11 @@ fn count_of(value: Option<&Value>) -> Option<u64> {
         Value::Number(n) => n.as_u64().filter(|&n| n < 1_000_000_000_000_000),
         _ => None,
     }
+}
+
+/// Whether a video is streaming right now, from the snippet's `liveBroadcastContent` (`live`, `upcoming` or `none`): `Some(true)` for `live`, `Some(false)` for the other two, `None` when Google sent nothing else.
+fn live_of(value: Option<&Value>) -> Option<bool> {
+    match value?.as_str()? { "live" => Some(true), "upcoming" | "none" => Some(false), _ => None }
 }
 
 /// The day of an upload as `YYYY-MM-DD` from Google's `publishedAt`, or `None` when it does not start that way.
@@ -906,7 +912,9 @@ fn video_details_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtDetail>, &'stat
     let mut missing = Vec::new();
     with_lib(|l| for id in &ordered {
         match l.details.get(id, now, DETAIL_TTL) {
-            Some(detail) => { found.insert(id.clone(), detail); }
+            // A video cached as live is asked again (a broadcast ends); the answer rides the same call, so no extra request.
+            Some(detail) if detail.live != Some(true) => { found.insert(id.clone(), detail); }
+            Some(_) => missing.push(id.clone()),
             None => missing.push(id.clone()),
         }
     });
@@ -945,7 +953,7 @@ fn video_details_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtDetail>, &'stat
         if detail.playable == "private" { return None }
         let seconds = (detail.seconds != 0).then_some(detail.seconds);
         if detail.title.is_none() && detail.channel.is_none() && seconds.is_none() { return None }
-        Some(YtDetail { id, title: detail.title, channel: detail.channel, seconds, views: detail.views })
+        Some(YtDetail { id, title: detail.title, channel: detail.channel, seconds, views: detail.views, published: detail.published, live: detail.live })
     }).collect())
 }
 
@@ -1947,7 +1955,7 @@ mod tests {
         token_in_memory();
         let http = FakeHttp::reads(vec![ok(json!({ "items": [video(VID_A, "One", "PT1M", json!({}))] }))], vec![]);
         let got = run(&http, &FakeCreds::new(Some("stored-refresh")), &clock(T0), |c| video_details_with(c, &[VID_A.into(), VID_B.into()])).unwrap();
-        assert_eq!(got, vec![YtDetail { id: VID_A.into(), title: Some("One".into()), channel: Some("Mira Vale".into()), seconds: Some(60), views: None }]);
+        assert_eq!(got, vec![YtDetail { id: VID_A.into(), title: Some("One".into()), channel: Some("Mira Vale".into()), seconds: Some(60), views: None, published: None, live: None }]);
     }
 
     #[test]
@@ -1997,10 +2005,10 @@ mod tests {
         assert_eq!(got[1].seconds, Some(3760));
         assert_eq!(got[1].views, Some(2_400_000));
         assert_eq!(got[0].views, None);
-        assert_eq!(got[2], YtDetail { id: VID_D.into(), title: Some("Calendar".into()), channel: Some("Channel".into()), seconds: None, views: None });
+        assert_eq!(got[2], YtDetail { id: VID_D.into(), title: Some("Calendar".into()), channel: Some("Channel".into()), seconds: None, views: None, published: None, live: None });
         assert_eq!(got[3].seconds, None);
         assert_eq!(got[4].seconds, None);
-        assert_eq!(got[5], YtDetail { id: "GGGGGGGGGGG".into(), title: None, channel: None, seconds: Some(120), views: None });
+        assert_eq!(got[5], YtDetail { id: "GGGGGGGGGGG".into(), title: None, channel: None, seconds: Some(120), views: None, published: None, live: None });
         let calls = lock(&http.get_calls).clone();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].1, "access-one");
@@ -2037,6 +2045,68 @@ mod tests {
         assert_eq!(description_of(Some(&json!("x".repeat(5000)))).unwrap().chars().count(), DESCRIPTION_MAX);
         assert_eq!(description_of(Some(&json!("  \n "))), None);
         assert_eq!(description_of(Some(&json!(7))), None);
+    }
+
+    #[test]
+    fn own_details_carry_the_upload_day() {
+        let _t = exclusive();
+        clear_library(false);
+        token_in_memory();
+        let dated = json!({
+            "id": VID_A,
+            "snippet": { "title": "T", "channelTitle": "C", "publishedAt": "2023-03-14T09:30:00Z" },
+            "contentDetails": { "duration": "PT1M" },
+            "status": { "embeddable": true, "privacyStatus": "public" }
+        });
+        let http = FakeHttp::reads(vec![ok(json!({ "items": [dated] }))], vec![]);
+        let got = run(&http, &FakeCreds::new(Some("stored-refresh")), &clock(T0), |c| video_details_with(c, &[VID_A.into()])).unwrap();
+        assert_eq!(got[0].published.as_deref(), Some("2023-03-14"));
+        let text = serde_json::to_string(&got[0]).unwrap();
+        assert!(text.contains(r#""published":"2023-03-14""#), "{text}");
+    }
+
+    #[test]
+    fn own_details_carry_whether_a_video_is_live_now_and_ask_again_for_a_live_one() {
+        let _t = exclusive();
+        clear_library(false);
+        token_in_memory();
+        let with = |id: &str, state: Option<&str>| {
+            let mut v = video(id, "T", "PT1M", json!({}));
+            if let Some(state) = state { v["snippet"]["liveBroadcastContent"] = json!(state); }
+            v
+        };
+        let items = vec![with(VID_A, Some("live")), with(VID_B, Some("none")), with(VID_C, None), with(VID_D, Some("upcoming"))];
+        let http = FakeHttp::reads(vec![ok(json!({ "items": items })), ok(json!({ "items": [with(VID_A, Some("none"))] }))], vec![]);
+        let ids: Vec<String> = [VID_A, VID_B, VID_C, VID_D].iter().map(|s| s.to_string()).collect();
+        let got = run(&http, &FakeCreds::new(Some("stored-refresh")), &clock(T0), |c| video_details_with(c, &ids)).unwrap();
+        assert_eq!(got.iter().map(|d| d.live).collect::<Vec<_>>(), vec![Some(true), Some(false), None, Some(false)]);
+        let text = serde_json::to_string(&got[0]).unwrap();
+        assert!(text.contains(r#""live":true"#), "{text}");
+        // The same snippet request carries the flag: no second part, no new call for it.
+        let calls = lock(&http.get_calls).clone();
+        assert!(calls[0].0.contains("liveBroadcastContent"), "{}", calls[0].0);
+        // Cached as live: asked again, so an ended broadcast stops reading as live. The others stay cached.
+        let again = run(&http, &FakeCreds::new(Some("stored-refresh")), &clock(T0), |c| video_details_with(c, &ids)).unwrap();
+        assert_eq!(lock(&http.get_calls).len(), 2);
+        assert_eq!(again[0].live, Some(false));
+        assert_eq!(again.len(), 4);
+    }
+
+    #[test]
+    fn a_malformed_published_at_leaves_the_upload_day_out_of_the_details() {
+        let _t = exclusive();
+        clear_library(false);
+        token_in_memory();
+        let with = |id: &str, at: Value| {
+            let mut v = video(id, "T", "PT1M", json!({}));
+            v["snippet"]["publishedAt"] = at;
+            v
+        };
+        let items = vec![with(VID_A, json!("2023-13-45T00:00:00Z")), with(VID_B, json!("garbage")), with(VID_C, json!("2023-02-30")), with(VID_D, json!(20230314)), with(VID_E, json!("2024-02-29T23:59:59Z"))];
+        let http = FakeHttp::reads(vec![ok(json!({ "items": items }))], vec![]);
+        let ids: Vec<String> = [VID_A, VID_B, VID_C, VID_D, VID_E].iter().map(|s| s.to_string()).collect();
+        let got = run(&http, &FakeCreds::new(Some("stored-refresh")), &clock(T0), |c| video_details_with(c, &ids)).unwrap();
+        assert_eq!(got.iter().map(|d| d.published.as_deref()).collect::<Vec<_>>(), vec![None, None, None, None, Some("2024-02-29")]);
     }
 
     #[test]

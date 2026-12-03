@@ -1210,14 +1210,14 @@ button.ws-play[aria-disabled='true'] {
 .w-sortmenu {
   left: auto;
   right: 0;
-  top: 38px;
+  top: 30px;
   width: 200px;
-  padding: 6px;
+  padding: 4px;
 }
 .w-sortmenu button {
-  height: 34px;
+  height: 32px;
 }
-/* Order and Group by sit side by side (two labelled radio groups), so the menu stays as tall as the six orders and a label. */
+/* Order and Group by sit side by side (two labelled radio groups), so the menu stays as tall as the seven orders (32 px rows, so it ends inside the 312 px rest card). */
 .w-sortmenu.two {
   width: 372px;
   display: grid;

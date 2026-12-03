@@ -7,7 +7,11 @@ import { useSignalStore } from '../../signals/store';
 import { usePlaceStore } from '../../state/places';
 import { resetLastPlayed } from '../lastPlayed';
 import { resetQueue } from '../ytmusic/queue';
+import { TALL_OPEN_MS } from '../spotify/model';
 import { resetOwnDetails } from './ownDetails';
+import { resetLiveNow } from './liveNow';
+import { readYoutubeStatus, resetYoutubeStatus } from '../ytmusic/status';
+import { useListView } from './listViewStore';
 import { OWN_KEY, resetOwnLists } from './ownLists';
 import { resetOwnPlay } from './ownPlay';
 import { framePoster } from './PlayerFrame';
@@ -43,6 +47,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
   resetTip();
+  resetYoutubeStatus();
+  resetLiveNow();
   usePlaceStore.setState({ active: 'unwind', from: 'work' });
   useSignalStore.setState({ call: null });
   mocks.set('get_now_playing', () => null);
@@ -138,6 +144,112 @@ describe('a saved item shows its real name as soon as the wall knows it', () => 
     await flush();
     expect(w().saved[0]).toMatchObject({ label: 'Pasted title', seconds: 90, views: 12345 });
     expect(JSON.parse(localStorage.getItem(SAVED_KEY)!)[0].views).toBe(12345);
+  });
+
+  describe('upload day back-fill', () => {
+    const named = () => seed([{ kind: 'video', id: SINGLE, label: 'My own name' }, { kind: 'video', id: 'Zz9dEfGh1jK', label: 'Other', uploaded: '2022-02-02' }]);
+    const answer = (calls: string[][]) => mocks.set('wall2_youtube_videos', (a) => { calls.push((a as { ids: string[] }).ids); return (a as { ids: string[] }).ids.map((id) => ({ id, title: 'T', channel: 'C', seconds: 60, published: '2023-03-14' })); });
+    it('asks only when the sort is Newest uploaded, for items lacking a day, and fills it', async () => {
+      const calls: string[][] = [];
+      named();
+      mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 100 }));
+      answer(calls);
+      render(<UnwindView />);
+      await flush();
+      await flush();
+      expect(calls).toEqual([]);
+      act(() => useListView.getState().setSort('uploaded'));
+      await flush();
+      await flush();
+      try {
+        expect(calls).toEqual([[SINGLE]]);
+        expect(w().saved.find((i) => i.id === SINGLE)).toMatchObject({ label: 'My own name', uploaded: '2023-03-14' });
+      } finally {
+        useListView.getState().setSort('recent');
+      }
+    });
+    it('asks nothing while signed out', async () => {
+      const calls: string[][] = [];
+      named();
+      answer(calls);
+      useListView.getState().setSort('uploaded');
+      try {
+        render(<UnwindView />);
+        await flush();
+        await flush();
+        expect(calls).toEqual([]);
+        expect(w().saved.find((i) => i.id === SINGLE)!.uploaded).toBeUndefined();
+      } finally {
+        useListView.getState().setSort('recent');
+      }
+    });
+  });
+
+  describe('Newest uploaded, signing in and rendering', () => {
+    const signedIn = () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 100 });
+    it('back-fills when YouTube sign-in becomes ready while the sort is already picked', async () => {
+      const calls: string[][] = [];
+      seed([{ kind: 'video', id: SINGLE, label: 'My own name' }]);
+      mocks.set('wall2_youtube_videos', (a) => { calls.push((a as { ids: string[] }).ids); return (a as { ids: string[] }).ids.map((id) => ({ id, title: 'T', channel: 'C', seconds: 60, published: '2023-03-14' })); });
+      useListView.getState().setSort('uploaded');
+      try {
+        render(<UnwindView />);
+        await flush();
+        await flush();
+        expect(calls).toEqual([]);
+        mocks.set('wall2_youtube_status', signedIn);
+        await act(async () => { await readYoutubeStatus(); });
+        await flush();
+        await flush();
+        expect(calls).toEqual([[SINGLE]]);
+        expect(w().saved[0]).toMatchObject({ uploaded: '2023-03-14' });
+      } finally {
+        useListView.getState().setSort('recent');
+      }
+    });
+    it('a video that is live now sorts first and reads Live; an archived /live/ link sorts by its upload day', async () => {
+      seed([
+        { kind: 'video', id: SINGLE, label: 'Plain upload', uploaded: '2024-05-05' },
+        { kind: 'live', id: LIVE, label: 'Archived broadcast', uploaded: '2022-01-01' },
+        { kind: 'video', id: 'Zz9dEfGh1jK', label: 'Streaming now' },
+      ]);
+      mocks.set('wall2_youtube_status', signedIn);
+      mocks.set('wall2_youtube_videos', (a) => (a as { ids: string[] }).ids.map((id) => ({ id, title: 'T', channel: 'C', seconds: null, published: '2025-06-06', live: id === 'Zz9dEfGh1jK' })));
+      useListView.getState().setSort('uploaded');
+      try {
+        render(<UnwindView />);
+        await flush();
+        await flush();
+        const rows = [...document.querySelectorAll('.w-list li')].map((li) => li.textContent ?? '');
+        const at = (label: string) => rows.findIndex((r) => r.includes(label));
+        expect(at('Streaming now')).toBeLessThan(at('Plain upload'));
+        expect(at('Plain upload')).toBeLessThan(at('Archived broadcast'));
+        expect(rows[at('Streaming now')]).toContain('Live');
+        expect(rows[at('Archived broadcast')]).not.toContain('Live');
+        expect(rows[at('Archived broadcast')]).toContain('Jan 1, 2022');
+      } finally {
+        useListView.getState().setSort('recent');
+      }
+    });
+    it('keeps a non-current year on an upload date in the picture views too', async () => {
+      seed([{ kind: 'video', id: SINGLE, label: 'Old upload', uploaded: '2023-03-05' }]);
+      useListView.getState().setSort('uploaded');
+      try {
+        for (const mode of ['small', 'large'] as const) {
+          useListView.getState().setMode(mode);
+          const { unmount } = render(<UnwindView />);
+          await flush();
+          fireEvent.pointerEnter(document.querySelector('.w-card')!);
+          await flush(TALL_OPEN_MS + 50);
+          expect(document.querySelector(`.w-list.m-${mode}`)).not.toBeNull();
+          expect(document.querySelector('.w-list .w-sub')!.textContent).toContain('Mar 5, 2023');
+          unmount();
+        }
+      } finally {
+        useListView.getState().setMode('list');
+        useListView.getState().setSort('recent');
+      }
+    });
   });
 
   it('the same id saved as a video and as a live stream: each unnamed row is filled by its own key', async () => {

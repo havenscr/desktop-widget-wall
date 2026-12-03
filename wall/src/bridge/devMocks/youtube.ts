@@ -51,6 +51,9 @@ export function motif(seed: number): string {
 }
 
 const LIST_NAMES: [string, number][] = [['Night Drive', 41], ['Rainy Window', 28], ['Slow Sunday', 36], ['Neon Coast', 64], ['Late Shift', 19], ['Morning Light', 45], ['Paper Lanterns', 52], ['Open Road', 73], ['Harbor Lights', 30], ['Quiet Hours', 22], ['Glass Harbor Mix', 17], ['Static Bloom Sessions', 58]];
+/** A mock upload day (YYYY-MM-DD): up to about three years back, from the id's hash. */
+const mockDay = (hash: number): string => new Date(Date.now() - (1 + (hash % 1000)) * 86_400_000).toISOString().slice(0, 10);
+
 const SONGS: [string, string][] = [['Glass Harbor', 'Mira Vale'], ['Low Tide Motel', 'Aurora Set'], ['Violet Hour', 'Juno Park'], ['Static Bloom', 'The Night Shift'], ['Afterglow Avenue', 'Mira Vale'], ['Cassette Rain', 'Aurora Set'], ['Northbound Lights', 'Juno Park'], ['Soft Circuit', 'The Night Shift'], ['Last Train West', 'Mira Vale'], ['Sleepwalk Radio', 'Aurora Set'], ['Paper Moon Café', 'Juno Park'], ['Slow Orbit', 'The Night Shift']];
 const LONG_STEM = 'an extremely long name for late evenings when the lights are low and the rain keeps going and going';
 const vid = (n: number) => `mock${String(n).padStart(7, '0')}`.slice(0, 11).padEnd(11, 'x');
@@ -176,7 +179,7 @@ export function registerYoutubeMocks(): void {
     return ids.map((id) => {
       const hash = Array.from(id).reduce((sum, char) => (sum * 33 + char.charCodeAt(0)) >>> 0, 0);
       const song = SONGS[hash % SONGS.length];
-      return { id, title: song[0], channel: song[1], seconds: 150 + (hash % 240), views: 1000 + (hash % 900_000), thumb: motif(hash) } satisfies YtDetail;
+      return { id, title: song[0], channel: song[1], seconds: 150 + (hash % 240), views: 1000 + (hash % 900_000), published: mockDay(hash), thumb: motif(hash) } satisfies YtDetail;
     });
   });
   // The play record: `ytplayed=` seeds it in a development build (`none`, or a count up to 12; default 6; the times are days back).
