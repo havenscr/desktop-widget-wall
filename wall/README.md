@@ -219,9 +219,9 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   channel (one `channels?mine=true` check with the read token per sign in, 1 unit, compared in Rust and
   never logged). (3) Else the uploads list, newest 15 (still 1 unit). On an owner path the find reads
   `liveBroadcasts.list` with `broadcastStatus=active` every five minutes and `upcoming` at most every 15
-  minutes (and on the first find of a sign in), 1 unit each, so unlisted shows and shows buried or lagging
+  minutes (the attempt time counts on any outcome, and on the first find of a sign in), 1 unit each, up to 50 broadcasts a page, so unlisted shows and shows buried or lagging
   in the uploads list are found; the uploads read is skipped. A slot that is refused or needs a new sign
-  in is held off for an hour and that read falls back to the uploads list. Check again on the no broadcast
+  in, and a read sign in that is refused, is held off for an hour and that read falls back to the uploads list. A failed upcoming read that is not a refusal keeps the active ids found in the same find; a refused one holds the path off but the active ids are still used. Check again on the no broadcast
   card forces a find. The ids found, plus the known scheduled or live ones, go to one `videos.list` (at
   most 50 ids); only that read gives viewers and the chat id. A details item whose `snippet.channelId` is
   not the named channel never counts as live or scheduled and is never kept. A find keeps
@@ -231,7 +231,7 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   channel, unlisted shows stay invisible, and an unscheduled go-live can take up to five minutes without a
   Check again press. The start trigger is put down only by
   a successful candidate read, so a failed one is tried again on the next allowed read. Check again has
-  its own cap of 40 units a day (inside the 2,000), and the last 200 units of the day are kept for the
+  its own cap of 40 units a day (inside the 2,000); a press is charged what its find can spend (3 to 5 units with the details read) and is refused when the units left cannot cover it, and the last 200 units of the day are kept for the
   scheduled minute reads; once the cap is used the button reads "Extra checks used up" and minute reads
   go on. A show that starts up to an hour late reads as "Starting late (scheduled HH:MM)" on the card and
   the Live chip; after an hour it reads as none. When the last status read failed (or a quota or busy stop from
