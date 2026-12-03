@@ -8,7 +8,7 @@ import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
 import { resetLastPlayed } from '../lastPlayed';
 import { readYoutubeStatus, resetYoutubeStatus } from '../ytmusic/status';
 import { resetQueue } from '../ytmusic/queue';
-import { CHANNEL_BUSY_RETRY_MS, CHANNEL_PENDING_RETRY_MS, CHANNEL_REFRESH_MS, refreshChannels, resetChannels, useChannelStore } from './channelStore';
+import { CHANNEL_BUSY_RETRY_MS, channelView, CHANNEL_PENDING_RETRY_MS, CHANNEL_REFRESH_MS, refreshChannels, resetChannels, useChannelStore } from './channelStore';
 import { ChannelRow } from './ChannelRow';
 import { LINK_ERRORS } from './links';
 import { useListView } from './listViewStore';
@@ -331,6 +331,58 @@ describe('a refresh asked for while one runs', () => {
     await flush();
     expect(vi.getTimerCount()).toBe(0);
     await refreshChannels();
+  });
+
+  it('arms no retry timer when the card goes away while a read is still open', async () => {
+    seed([channel()]);
+    let release: (v: unknown[]) => void = () => undefined;
+    mocks.set('wall2_youtube_channel_feeds', () => new Promise((r) => (release = r as (v: unknown[]) => void)));
+    const view = render(<UnwindView />);
+    await flush();
+    await flush();
+    view.unmount();
+    await flush();
+    expect(vi.getTimerCount()).toBe(0);
+    // The read ends after the card is gone and says a channel is still pending: no retry is armed.
+    await act(async () => {
+      release([{ id: CH, name: '', stale: false, pending: true, uploads: [] }]);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    await flush(CHANNEL_PENDING_RETRY_MS * 3);
+    expect(useChannelStore.getState().busy).toBe(false);
+  });
+
+  it('a channel added after the first load reads "Checking for uploads" until its refresh lands, never "Could not check"', async () => {
+    seed([channel()]);
+    const calls: string[][] = [];
+    let release: (v: unknown[]) => void = () => undefined;
+    mocks.set('wall2_youtube_channel_feeds', (a) => {
+      const ids = (a as { ids: string[] }).ids;
+      calls.push(ids);
+      if (calls.length === 2) return new Promise((r) => (release = r as (v: unknown[]) => void));
+      return ids.map((id) => ({ id, name: 'Mira Vale', stale: false, uploads: uploads() }));
+    });
+    await show();
+    expect(useChannelStore.getState().loaded).toBe(true);
+    act(() => void w().addRef({ kind: 'channel', id: CH_NONE }, false));
+    await flush();
+    // The second read is open: the new channel has no feed yet and says it is being checked.
+    expect(row(CH_NONE)!.textContent).toContain('Checking for uploads');
+    expect(row(CH_NONE)!.textContent).not.toContain('Could not check');
+    await act(async () => {
+      release([{ id: CH_NONE, name: 'Quiet Harbor', stale: false, uploads: uploads() }, { id: CH, name: 'Mira Vale', stale: false, uploads: uploads() }]);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await flush();
+    expect(row(CH_NONE)!.textContent).not.toContain('Checking for uploads');
+  });
+
+  it('channelView: a missing feed is checking while a read runs or waits, and failed only after a read finished without it', () => {
+    const item = { kind: 'channel', id: CH, label: 'x' } as never;
+    expect(channelView(item, undefined, {}, true, true).state).toBe('checking');
+    expect(channelView(item, undefined, {}, true, false).state).toBe('failed');
+    expect(channelView(item, undefined, {}, false, false).state).toBe('checking');
   });
 });
 

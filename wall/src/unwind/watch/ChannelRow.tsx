@@ -104,7 +104,7 @@ interface Props {
 export function ChannelRow({ item, mode, now, inCall, playingId, tags, onBefore, onMenu, onRename, onRemove, rowKey }: Props) {
   const data = useChannelData();
   const key = rowKey ?? refKey(item);
-  const view = channelView(item, data.feeds[item.id], data.shorts, data.loaded);
+  const view = channelView(item, data.feeds[item.id], data.shorts, data.loaded, data.busy);
   const newest = view.newest;
   const on = newest !== undefined && playingId === newest.id;
   const none = !newest;

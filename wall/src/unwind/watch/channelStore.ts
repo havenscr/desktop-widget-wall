@@ -29,14 +29,18 @@ interface ChannelState {
   shorts: Readonly<Record<string, true>>;
   /** True once a read has finished (answered or not): before it, a channel with no copy reads "Checking", after it "No uploads found". */
   loaded: boolean;
+  /** True while a read runs or another is queued behind it: a channel with no copy yet reads "Checking", not "Could not check". */
+  busy: boolean;
 }
 
-export const useChannelStore = create<ChannelState>(() => ({ feeds: loadFeeds(), shorts: {}, loaded: false }));
+export const useChannelStore = create<ChannelState>(() => ({ feeds: loadFeeds(), shorts: {}, loaded: false, busy: false }));
 
 let inflight = false;
 /** A refresh was asked for while one ran: it runs once more when that one ends (the ids are read fresh then). */
 let again = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
+/** False once the Watch card has gone: a read still in flight then arms no retry timer. */
+let live = true;
 
 function clearRetry(): void {
   if (retryTimer !== null) clearTimeout(retryTimer);
@@ -45,6 +49,7 @@ function clearRetry(): void {
 
 function retryIn(ms: number): void {
   clearRetry();
+  if (!live) return;
   retryTimer = setTimeout(() => {
     retryTimer = null;
     void refreshChannels();
@@ -68,6 +73,7 @@ export async function refreshChannels(): Promise<void> {
   const ids = channelIds(useWatchStore.getState().saved);
   if (ids.length === 0) return;
   inflight = true;
+  useChannelStore.setState({ busy: true });
   try {
     let answer;
     try {
@@ -97,11 +103,10 @@ export async function refreshChannels(): Promise<void> {
     }
   } finally {
     inflight = false;
-    useChannelStore.setState({ loaded: true });
-    if (again) {
-      again = false;
-      void refreshChannels();
-    }
+    const next = again && live;
+    again = false;
+    useChannelStore.setState({ loaded: true, busy: next });
+    if (next) void refreshChannels();
   }
 }
 
@@ -113,10 +118,12 @@ export function useChannelRefresh(): void {
   const key = useWatchStore((s) => channelIds(s.saved).join(','));
   useEffect(() => {
     if (!key) return;
+    live = true;
     void refreshChannels();
     const id = setInterval(() => void refreshChannels(), CHANNEL_REFRESH_MS);
     return () => {
       clearInterval(id);
+      live = false;
       clearRetry();
     };
   }, [key]);
@@ -134,10 +141,11 @@ export interface ChannelView {
   checking: boolean;
 }
 
-export function channelView(item: SavedItem, feed: ChannelFeed | undefined, shorts: Readonly<Record<string, true>>, loaded: boolean): ChannelView {
+export function channelView(item: SavedItem, feed: ChannelFeed | undefined, shorts: Readonly<Record<string, true>>, loaded: boolean, busy = false): ChannelView {
   const isShort = (id: string) => shorts[id] === true;
   const newest = newestUpload(feed);
-  const checking = !newest && ((!loaded && !feed) || feed?.pending === true);
+  // A missing feed is failed only once a read has finished without it; while one runs or waits it is still being checked.
+  const checking = !newest && ((!feed && (!loaded || busy)) || feed?.pending === true);
   const state = newest ? 'ok' : checking ? 'checking' : !feed || feed.stale ? 'failed' : 'empty';
   return { newest, fresh: newUploads(feed, item.seenAt, isShort).length, state, checking };
 }
@@ -158,5 +166,6 @@ export function resetChannels(): void {
   inflight = false;
   again = false;
   clearRetry();
-  useChannelStore.setState({ feeds: {}, shorts: {}, loaded: false });
+  live = true;
+  useChannelStore.setState({ feeds: {}, shorts: {}, loaded: false, busy: false });
 }
