@@ -1,5 +1,5 @@
 import { IconCheck } from '@tabler/icons-react';
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { MENU_FLOOR, placeMenu } from './MoveMenu';
 import { readTagList, tagKey } from './tagsTask';
@@ -69,8 +69,9 @@ export function TagsMenu({
   const items = [...(list ?? []), ...own];
   const ticked = new Set(current.map(tagKey));
 
-  const shape = `${items.length}:${list === null ? (failed ? 'x' : 'l') : 'r'}`;
-  useLayoutEffect(() => {
+  // Places the menu by its button. It runs again when the button moves (a first tag makes the row taller, so the button drops), because this
+  // menu stays open while its picks change the row; the menu is closed instead when the button has gone out of its lane's window.
+  const place = useCallback(() => {
     const el = menu.current;
     const a = anchor.getBoundingClientRect();
     const s = stage?.getBoundingClientRect();
@@ -83,7 +84,22 @@ export function TagsMenu({
     const height = el?.offsetHeight ?? 0;
     const width = el?.offsetWidth ? el.offsetWidth : 280;
     setAt(placeMenu({ left: (a.left - ox) / scale, top: (a.top - oy) / scale, bottom: (a.bottom - oy) / scale }, height, floorPx, width));
-  }, [anchor, stage, shape]);
+  }, [anchor, stage]);
+  const placeRef = useRef(place);
+  placeRef.current = place;
+
+  const shape = `${items.length}:${list === null ? (failed ? 'x' : 'l') : 'r'}`;
+  useLayoutEffect(() => {
+    place();
+  }, [place, shape]);
+
+  useEffect(() => {
+    const row = anchor.closest('.tb-row');
+    if (!row || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => placeRef.current());
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, [anchor]);
 
   const placedOnce = at !== null;
   useEffect(() => {
@@ -104,7 +120,10 @@ export function TagsMenu({
       if (!outside(e)) return;
       const a = anchor.getBoundingClientRect();
       const p = placed.current;
-      if (!p || Math.abs(a.left - p.left) > 0.5 || Math.abs(a.top - p.top) > 0.5) closeRef.current(false);
+      if (p && Math.abs(a.left - p.left) <= 0.5 && Math.abs(a.top - p.top) <= 0.5) return;
+      const win = anchor.closest('.tb-list')?.getBoundingClientRect();
+      if (!win || a.bottom < win.top || a.top > win.bottom) closeRef.current(false);
+      else placeRef.current();
     };
     document.addEventListener('scroll', scroll, true);
     document.addEventListener('wheel', wheel, true);

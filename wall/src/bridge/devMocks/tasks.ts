@@ -316,7 +316,7 @@ export function registerTaskMocks(): void {
     const base = [...Object.values(TAG_META).filter((m) => m.label !== 'Business Development' || knob('tagalias') !== '1'), ...(knob('tagalias') === '1' ? [{ label: 'Biz Dev', icon: null, color: null }] : [])];
     if (knob('tagsmany') !== '1') return base;
     const extra = ['Reading', 'Travel', 'Health', 'Taxes', 'Vendors', 'Hiring', 'Legal', 'Archive', 'Someday'].map((label) => ({ label, icon: null, color: null }));
-    return [...base, ...extra, { label: 'Quarterly Planning And Review Of Every Open Item', icon: 'ruler', color: 'khaki' }];
+    return [...base, ...extra, { label: 'Quarterly Planning And Open Items Review', icon: 'ruler', color: 'khaki' }];
   };
   mocks.set('wall2_task_tag_list', () => tagList());
   mocks.set('wall2_task_tags', async (args) => {

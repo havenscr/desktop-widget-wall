@@ -622,7 +622,7 @@
 .tb-tags-menu {
   width: max-content;
   min-width: 280px;
-  max-width: 520px;
+  max-width: 560px;
   max-height: 330px;
   overflow-y: auto;
 }
