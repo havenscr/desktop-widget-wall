@@ -549,3 +549,64 @@
   color: var(--dim);
   cursor: default;
 }
+
+/* Quick add (tasks/board/AddBar.tsx): the bar stands in the control row where the view chips are. */
+.tb-addbar {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tb-addtext {
+  flex: 1 1 200px;
+  min-width: 160px;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 1px solid var(--cyan);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--tx);
+  font: 400 18px/1.2 var(--body);
+  outline: 0;
+}
+.tb-addtext:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 1px;
+}
+.tb-addtext::placeholder {
+  color: var(--faint);
+}
+.tb-addgroup {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.tb-addgo {
+  flex: none;
+  color: #06041a;
+  background: var(--cyan);
+  border-color: var(--cyan);
+}
+.tb-addgo:disabled,
+.tb-addchip:disabled {
+  opacity: 0.7;
+}
+.tb-addx {
+  flex: none;
+}
+.tb-adderr {
+  color: var(--amber);
+  white-space: normal;
+  max-width: 300px;
+  text-align: right;
+  line-height: 1.15;
+}
+.tb-addchip:focus-visible,
+.tb-addgo:focus-visible,
+.tb-addx:focus-visible,
+.tb-add:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}

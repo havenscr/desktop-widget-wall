@@ -282,6 +282,19 @@ export function registerTaskMocks(): void {
   mocks.set('wall2_tasks_lists', () => BUCKETS.map((b) => b.name));
   mocks.set('wall2_tasks_next', () => tasks.slice(0, 3).map((t) => toItem(t)));
   mocks.set('wall2_open_task', () => undefined);
+  // Quick add: the new task joins the mock board (a due of 99 days stands for "none").
+  let added = 0;
+  mocks.set('wall2_task_add', (args) => {
+    const lane = args?.lane;
+    const title = typeof args?.title === 'string' ? args.title : '';
+    if (title.trim() === '' || (lane !== 'q1' && lane !== 'q2' && lane !== 'q3' && lane !== 'q4')) throw new Error('Invalid task');
+    // `?addfail=1` makes every add fail, to show the plain reason.
+    if (knob('addfail') === '1') throw new Error('The service answered 500');
+    added += 1;
+    const id = `add${added}`;
+    board = [...board, { id, title, quadrant: lane, due: args?.due === 'today' ? 0 : args?.due === 'tomorrow' ? 1 : 99, allDay: true, hour: 0, estimate: null, tags: [], bucket: 0 }];
+    return id;
+  });
   mocks.set('wall2_task_done', (args) => {
     tasks = tasks.filter((t) => t.id !== args?.id);
     board = board.filter((t) => t.id !== args?.id);

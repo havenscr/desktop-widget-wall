@@ -1,9 +1,11 @@
-import { IconSearch, IconX } from '@tabler/icons-react';
+import { IconPlus, IconSearch, IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AddBar, laneTitle } from '../tasks/board/AddBar';
 import { BoardLane } from '../tasks/board/BoardLane';
 import { NowSlots } from '../tasks/board/NowSlots';
 import { NOW_MAX, pruneAfterMisses, useNowSlots } from '../tasks/board/nowStore';
-import { VIEWS, buildBoard, summaryText, type BoardView } from '../tasks/board/model';
+import type { AddDue } from '../tasks/board/addTask';
+import { VIEWS, buildBoard, summaryText, type BoardView, type LaneId } from '../tasks/board/model';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
 import { visibleRows, updatedText } from '../tasks/model';
@@ -54,6 +56,35 @@ export function TasksPlace() {
       findBtn.current?.focus();
     }
   }, [finding]);
+  // Quick add: the bar stands in for the view chips; closing it returns focus to the Add button.
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [addedNote, setAddedNote] = useState('');
+  const addBtn = useRef<HTMLButtonElement>(null);
+  const refocusAdd = useRef(false);
+  useEffect(() => {
+    if (!adding && refocusAdd.current) {
+      refocusAdd.current = false;
+      addBtn.current?.focus();
+    }
+  }, [adding]);
+  const closeAdd = () => {
+    refocusAdd.current = true;
+    setAddError(null);
+    setAdding(false);
+  };
+  const { add } = t;
+  const onAdd = async (title: string, lane: LaneId, due: AddDue) => {
+    try {
+      await add(title, lane, due);
+    } catch (e) {
+      setAddError(e instanceof Error ? e.message : 'Could not add the task');
+      throw e;
+    }
+    setAddError(null);
+    // The trailing period flips each time, so the same lane twice still changes the text and is announced twice.
+    setAddedNote((cur) => `Added to ${laneTitle(lane)}${cur.endsWith('.') ? '' : '.'}`);
+  };
   const rows = visibleRows(t.tasks, t.hidden);
   const board = buildBoard(rows, view, find, new Date(t.now));
   // An open row whose task left the board (done, hidden by a view or Find, gone from the service) closes.
@@ -105,13 +136,17 @@ export function TasksPlace() {
       </div>
       <div className="tb">
         <div className="tb-ctl">
-          <div className="tb-chips" role="group" aria-label="View">
-            {VIEWS.map(({ id, label }) => (
-              <button key={id} type="button" className="tb-chip" aria-pressed={view === id} onClick={() => setView(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
+          {adding ? (
+            <AddBar defaultDue={view === 'today' ? 'today' : null} onAdd={onAdd} onClose={closeAdd} onEdit={() => setAddError(null)} />
+          ) : (
+            <div className="tb-chips" role="group" aria-label="View">
+              {VIEWS.map(({ id, label }) => (
+                <button key={id} type="button" className="tb-chip" aria-pressed={view === id} onClick={() => setView(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {finding ? (
             <label className="tb-find on">
               <IconSearch size={20} stroke={2} aria-hidden="true" />
@@ -135,11 +170,26 @@ export function TasksPlace() {
               Find
             </button>
           )}
-          <span className="tb-sum">{note ?? stale ?? summary}</span>
+          {!adding && (
+            <button type="button" ref={addBtn} className="tb-chip tb-add" onClick={() => setAdding(true)}>
+              <IconPlus size={20} stroke={2} aria-hidden="true" />
+              Add
+            </button>
+          )}
+          {adding && addError !== null ? (
+            <span className="tb-sum tb-adderr" role="alert">
+              {addError}
+            </span>
+          ) : (
+            <span className="tb-sum">{note ?? stale ?? summary}</span>
+          )}
           <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true">
             {note ?? stale ?? settledSummary}
           </span>
         </div>
+        <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-added="">
+          {addedNote}
+        </span>
         <div className="tb-lanes">
           {board.lanes.map((lane) => (
             <BoardLane
