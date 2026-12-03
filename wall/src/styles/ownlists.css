@@ -2311,13 +2311,13 @@ button.ws-play[aria-disabled='true'] {
 .w-list.m-small .w-chtext[data-wrap='y'] .w-label {
   --fit-box-h: 26px;
 }
-/* Large: the face is a smaller tile (80 px) so the row, still 197 px like every sibling, has room for a name of three lines and a title of three. */
+/* Large: the face is a smaller tile (60 px) so the row, still 197 px like every sibling, has room for a name of three lines and a title of four. */
 .w-list.m-large .w-row.ch-row .w-thumb {
   aspect-ratio: auto;
-  height: 80px;
+  height: 60px;
 }
 .w-list.m-large .w-chtext .w-chsub {
-  height: 54px;
+  height: 72px;
 }
 .w-newbadge {
   flex: none;

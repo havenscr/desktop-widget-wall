@@ -89,7 +89,7 @@ import { registerWatchHistoryMocks } from './watchHistory';
  *                             fourth search result), or two with the first one full (50). Without `ytown` the stores are empty, as with no playlist yet.
  *   ?wjump=playlist|video|none   (with `watch=mock`) what the wall's own player played last: a saved playlist, "Night Drive" (Work's
  *                             "Jump back in" offer), a saved video (no offer), or nothing known (no offer)
- *   ?wchan=two                (with `watch=mock`) two saved channels after the list: one with a long name and a long newest title (2 new), one with no uploads found
+ *   ?wchan=two|longname|narrow       (with `watch=mock`) two saved channels after the list: one with a long newest title (2 new), one with no uploads found; `longname` gives the first a 60 character name, `narrow` the shortest pair the library's small view holds whole
  *   ?wplace=work|home|meet    watch behaviour: after it starts, go to that place, so the video
  *                             plays out of sight and the rail marks Unwind
  */
@@ -102,12 +102,19 @@ const DAY_MS = 86_400_000;
 const CHAN_LONG = 'UCwatchmockchannel000001';
 const CHAN_NONE = 'UCwatchmockchannel000002';
 const CHAN_NAME = 'Slow cooking and evening mixes';
-const CHAN_NEWEST = 'Slow Sunday ragu from scratch, the whole afternoon with the commentary track on, part two of three, plus a very long note';
+/** 60 characters, for `?wchan=longname`. */
+const CHAN_NAME_60 = 'Slow cooking, evening mixes, long kitchen afternoons, vol 33';
+const chanName = () => (knob('wchan') === 'longname' ? CHAN_NAME_60 : knob('wchan') === 'narrow' ? CHAN_NAME_NARROW : CHAN_NAME);
+const chanNewest = () => (knob('wchan') === 'narrow' ? CHAN_NEWEST_NARROW : CHAN_NEWEST);
+const CHAN_NEWEST = 'Slow Sunday ragu from scratch, part two of three';
+/** For `?wchan=narrow`: the longest name and title that two small lines of the library's 296 px column hold whole. */
+const CHAN_NAME_NARROW = 'Slow cooking mixes';
+const CHAN_NEWEST_NARROW = 'Sunday ragu, part two';
 /** Two saved channels for `?wchan=two`: the first has two uploads the owner has not seen, the second has none. */
 function channelSaved(): Array<Record<string, unknown>> {
   const now = Date.now();
   return [
-    { kind: 'channel', id: CHAN_LONG, label: CHAN_NAME, addedAt: now - 30 * DAY_MS, seenAt: now - 6 * DAY_MS },
+    { kind: 'channel', id: CHAN_LONG, label: chanName(), addedAt: now - 30 * DAY_MS, seenAt: now - 6 * DAY_MS },
     { kind: 'channel', id: CHAN_NONE, label: 'Quiet Harbor', addedAt: now - 20 * DAY_MS, seenAt: now - 6 * DAY_MS },
   ];
 }
@@ -118,8 +125,8 @@ function registerChannelMocks(): void {
     const ids = Array.isArray(args?.ids) ? args.ids.filter((id): id is string => typeof id === 'string') : [];
     return ids.flatMap((id) => {
       if (id === CHAN_LONG) {
-        return [{ id, name: CHAN_NAME, stale: false, uploads: [
-          { id: 'chv00000001', title: CHAN_NEWEST, at: now - 2 * 86_400 },
+        return [{ id, name: chanName(), stale: false, uploads: [
+          { id: 'chv00000001', title: chanNewest(), at: now - 2 * 86_400 },
           { id: 'chv00000002', title: 'Pasta water, explained', at: now - 4 * 86_400 },
           { id: 'chv00000003', title: 'Kitchen tour', at: now - 9 * 86_400 },
         ] }];
@@ -128,7 +135,7 @@ function registerChannelMocks(): void {
       return [];
     });
   });
-  mocks.set('wall2_youtube_channel_resolve', () => ({ id: CHAN_LONG, title: CHAN_NAME, pic: null }));
+  mocks.set('wall2_youtube_channel_resolve', () => ({ id: CHAN_LONG, title: chanName(), pic: null }));
 }
 /** The three items with labels long enough to need two lines (and an ellipsis) on a pin. */
 /** Invented library pins: ids are made up, and the covers are real shaped addresses that the picture seam draws. */

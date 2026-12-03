@@ -36,7 +36,7 @@ export const NO_UPLOAD_TEXT = { checking: 'Checking for uploads', failed: 'Could
 /**
  * The text of a channel row in the small and large views: the name (the shared fitted title) over "Newest: <title>, 2d ago".
  * The title is never cut with an ellipsis. Small: one line when it fits (the name keeps up to two lines), else two lines of 16 px
- * (the name keeps one), in the row's own 64 px. Large: always a box of three lines under a name box of three lines, in the 197 px row
+ * (the name keeps one), in the row's own 64 px. Large: always a box of four lines under a name box of three lines, in the 197 px row
  * (the channel's face is a smaller tile there). A title longer than its box is faded by the same cut the other rows use, with
  * the whole text in the hover tip; the fit check fails on it.
  */

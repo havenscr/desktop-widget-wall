@@ -1,6 +1,6 @@
 // Watch list channel rows (vote 2A): a picture or initials tile, the name, "Newest: <title>, 2d ago" and a "2 new" badge, in the
 // card (rest, grown list, small and large) and in the library. The mock gives two saved channels after the three items
-// (`wchan=two`): one with a long name and a long newest title (two new uploads), one with no uploads found. One area file:
+// (`wchan=two`): one with a long newest title (two new uploads), one with no uploads found; `wchan=longname` gives the first a 60 character name. One area file:
 // gallery states, fit variants, the in-page measurement, its rule and the deliberate breaks.
 
 const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&wlist=three&wlook=sky&wchan=two&wchip=channel';
@@ -90,13 +90,32 @@ function measureWatchChannels() {
       const a = row.querySelector('.w-chsub-a');
       const t = row.querySelector('.w-chsub-t');
       if (sub && k && a && t) {
-        const sb = (row.querySelector('.w-sub') || sub).getBoundingClientRect();
-        for (const [nm, e] of [['"Newest:"', k], ['the age', a]]) {
-          const b = e.getBoundingClientRect();
-          if (e.scrollWidth > e.clientWidth + 1 || b.right > sb.right + 0.5 || b.left < sb.left - 0.5) { fails.push(nm + ' of ' + who + ' is cut or leaves the line'); break; }
+        const sb = sub.getBoundingClientRect();
+        // The newest title is shown whole: no ellipsis, and every word of it (a Range sees text a clipped box hides) inside the line's box, one line or the fixed
+        // two (small) or three (large) lines it wraps in; "Newest:" and the age stay inside it too.
+        const wrapped = sub.getAttribute('data-wrap') === 'y';
+        const ell = getComputedStyle(t).textOverflow === 'ellipsis' || getComputedStyle(sub).textOverflow === 'ellipsis';
+        let past = 0;
+        for (const e of [k, t, a]) {
+          const rg = document.createRange();
+          rg.selectNodeContents(e);
+          for (const q of rg.getClientRects()) past = Math.max(past, q.right - sb.right, q.bottom - sb.bottom, sb.left - q.left, sb.top - q.top);
         }
-        if (t.getBoundingClientRect().width < 40) fails.push('the newest title of ' + who + ' has only ' + r0(t.getBoundingClientRect().width) + ' px left');
+        const hidden = wrapped ? sub.scrollHeight - sub.clientHeight : sub.scrollWidth - sub.clientWidth;
+        if (ell || past > 1 || hidden > 1) fails.push('the newest title of ' + who + ' is cut (' + (ell ? 'an ellipsis' : r0(Math.max(past, hidden)) + ' px past its ' + (wrapped ? 'wrapped' : 'one-line') + ' box') + ')');
+        if (sb.bottom > rb.bottom + 0.5 || sb.top < rb.top - 0.5) fails.push('the line under ' + who + ' leaves its row');
+        if (!(sub.textContent || '').includes((t.textContent || '').trim())) fails.push('the newest title of ' + who + ' is missing from its line');
         if (!/^, (today|\d+d ago|\d+w ago|[A-Z][a-z]{2} \d+(, \d{4})?)$/.test((a.textContent || '').trim())) fails.push('the age of ' + who + ' reads "' + a.textContent + '"');
+      }
+    }
+    // The badge shows (also while the row's actions do) and the actions never lie over it.
+    if (badge) {
+      if (getComputedStyle(badge).visibility === 'hidden') fails.push('the "N new" badge of ' + who + ' is hidden');
+      const bb = badge.getBoundingClientRect();
+      for (const m of row.querySelectorAll('.w-mini')) {
+        if (getComputedStyle(m).display === 'none') continue;
+        const mb = m.getBoundingClientRect();
+        if (mb.width > 0 && mb.left < bb.right && bb.left < mb.right && mb.top < bb.bottom && bb.top < mb.bottom) { fails.push('the "N new" badge of ' + who + ' is under the row\'s actions'); break; }
       }
     }
     if (play && play.disabled) {
@@ -106,9 +125,50 @@ function measureWatchChannels() {
       if (badge) fails.push('the row without uploads ' + who + ' carries a badge');
     }
   }
+  // The text of a channel row starts where its siblings' text does (the small view's first column).
+  if (mode === 'small') {
+    const own = list.querySelector('.w-item .w-row:not(.ch-row) .w-text');
+    const ownRow = list.querySelector('.w-item .w-row:not(.ch-row)');
+    for (const row of rows) {
+      const tx = row.querySelector('.w-text');
+      if (own && ownRow && tx) {
+        const d = tx.getBoundingClientRect().left - row.getBoundingClientRect().left - (own.getBoundingClientRect().left - ownRow.getBoundingClientRect().left);
+        if (Math.abs(d) > 0.5) fails.push('the text of "' + (row.querySelector('.w-label')?.textContent || '?').trim().slice(0, 18) + '" starts ' + r0(d) + ' px from its siblings\' text');
+      }
+    }
+  }
   const lead = rows[0];
   if (lead && !(lead.textContent || '').includes('Newest') && mode !== 'list') fails.push('the first channel has no "Newest:" line');
   return { rows: rows.length, badges, disabled, tiles, mode, fails };
+}
+
+/**
+ * Runs in the page. The filter chips: every chip is whole inside the strip or parked out of sight (never cut by an edge, never "ve 1"), the
+ * chosen chip is one of the whole ones, the count of chips is what the saved items need (All, Live, Videos, Playlists, Channels, Twitch when all are present).
+ */
+function measureWatchChips() {
+  const fails = [];
+  const strip = document.querySelector('.w-card .w-chips');
+  if (!strip) return { chips: 0, whole: 0, fails };
+  const box = strip.getBoundingClientRect();
+  const run = strip.scrollWidth > strip.clientWidth + 1;
+  const left = box.left + 6;
+  const right = box.right - 6 - (run ? 24 : 0);
+  const chips = [...strip.children];
+  let whole = 0;
+  for (const c of chips) {
+    const b = c.getBoundingClientRect();
+    const name = (c.querySelector('.w-chip-name')?.textContent || '?').trim();
+    const parked = getComputedStyle(c).opacity === '0';
+    const inside = b.left >= left - 0.5 && b.right <= right + 0.5;
+    if (!parked && !inside) fails.push("a chip (" + name + ") is cut by the strip's edge");
+    if (!parked && c.scrollWidth > c.clientWidth + 1) fails.push('the chip ' + name + ' cuts its own text');
+    if (!parked) whole += 1;
+    if (c.getAttribute('aria-pressed') === 'true' && parked) fails.push('the chosen chip (' + name + ') is out of sight');
+    if (parseFloat(getComputedStyle(c).fontSize) < 15.99) fails.push('the chip ' + name + ' is under 16 px');
+  }
+  if (whole < 3) fails.push('only ' + whole + ' chips show whole');
+  return { chips: chips.length, whole, run, fails };
 }
 
 const state = (name, extra, expect, actions) => ({ screen: 'unwind', name: `watch channels: ${name}`, query: `${BASE}${extra}`, custom: true, expect, ...(actions ? { actions } : {}) });
@@ -121,19 +181,35 @@ const V_LARGE = 'Watch channels, grown large view';
 const L_LIST = 'Watch channels, library list view';
 const L_SMALL = 'Watch channels, library small view';
 const L_LARGE = 'Watch channels, library large view';
+const withChan = (chan, chip = 'channel') => BASE.replace('wchan=two', `wchan=${chan}`).replace('wchip=channel', `wchip=${chip}`);
+const V_LIST_N = 'Watch channels, grown list view, 60 character name';
+const V_LARGE_N = 'Watch channels, grown large view, 60 character name';
+const L_LARGE_N = 'Watch channels, library large view, 60 character name';
+const L_LIST_HOVER = 'Watch channels, library list view, row hovered';
+const V_CHIPS = 'Watch channels, card at rest, every chip kind';
+const V_CHIPS_LIST = 'Watch channels, grown list view, every chip kind';
 const variants = [
   { name: V_REST, q: `?${BASE}`, checks: ['.w-card'] },
   { name: V_LIST, q: `?${BASE}&wmode=list`, checks: ['.w-card'], click: GROW_STEPS },
   { name: V_SMALL, q: `?${BASE}&wmode=small`, checks: ['.w-card'], click: GROW_STEPS },
   { name: V_LARGE, q: `?${BASE}&wmode=large`, checks: ['.w-card'], click: GROW_STEPS },
   { name: L_LIST, q: `?${BASE}&wmode=list`, checks: ['.lib'], click: OPEN_LIB, late: true },
-  { name: L_SMALL, q: `?${BASE}&wmode=small`, checks: ['.lib'], click: OPEN_LIB, late: true },
+  { name: L_SMALL, q: `?${withChan('narrow')}&wmode=small`, checks: ['.lib'], click: OPEN_LIB, late: true },
   { name: L_LARGE, q: `?${BASE}&wmode=large`, checks: ['.lib'], click: OPEN_LIB, late: true },
+  { name: V_LIST_N, q: `?${withChan('longname')}&wmode=list`, checks: ['.w-card'], click: GROW_STEPS },
+  { name: V_LARGE_N, q: `?${withChan('longname')}&wmode=large`, checks: ['.w-card'], click: GROW_STEPS },
+  { name: L_LARGE_N, q: `?${withChan('longname')}&wmode=large`, checks: ['.lib'], click: OPEN_LIB, late: true },
+  { name: L_LIST_HOVER, q: `?${BASE}&wmode=list`, checks: ['.lib'], click: `${OPEN_LIB} >> hover:.lib .w-row.ch-row`, late: true },
+  { name: V_CHIPS, q: `?${withChan('two', 'all')}`, checks: ['.w-card'] },
+  { name: V_CHIPS_LIST, q: `?${withChan('longname', 'all')}&wmode=list`, checks: ['.w-card'], click: GROW_STEPS },
 ];
-const WANT = { [V_REST]: 'list', [V_LIST]: 'list', [V_SMALL]: 'small', [V_LARGE]: 'large', [L_LIST]: 'list', [L_SMALL]: 'small', [L_LARGE]: 'large' };
+const WANT = {
+  [V_REST]: 'list', [V_LIST]: 'list', [V_SMALL]: 'small', [V_LARGE]: 'large', [L_LIST]: 'list', [L_SMALL]: 'small', [L_LARGE]: 'large',
+  [V_LIST_N]: 'list', [V_LARGE_N]: 'large', [L_LARGE_N]: 'large', [L_LIST_HOVER]: 'list',
+};
 const on = (...names) => (v) => names.includes(v.name);
-const grown = [V_LIST, V_SMALL, V_LARGE];
-const lib = [L_LIST, L_SMALL, L_LARGE];
+const grown = [V_LIST, V_SMALL, V_LARGE, V_LIST_N, V_LARGE_N];
+const lib = [L_LIST, L_SMALL, L_LARGE, L_LARGE_N, L_LIST_HOVER];
 
 export default {
   name: 'watch-channels',
@@ -150,11 +226,11 @@ export default {
   },
   fit: {
     variants,
-    measurements: { watchChannels: measureWatchChannels },
+    measurements: { watchChannels: measureWatchChannels, watchChips: measureWatchChips },
     rules: {
       watchChannels: (variant, results, emit) => {
         const m = results.watchChannels;
-        if (!variant.name.startsWith('Watch channels, ') || !m) return false;
+        if (!variant.name.startsWith('Watch channels, ') || !(variant.name in WANT) || !m) return false;
         const fails = m.fails.slice();
         if (m.rows !== 2) fails.push('the view shows ' + m.rows + ' channel rows (2), so the check proves nothing');
         else {
@@ -164,7 +240,17 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch channels: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch channels: both rows one height for the view and the same as their siblings, an initials tile inside the row, text 16 px or more, the long name whole, a 16 px gutter, the badge clear of the initials, "Newest:" and the age never cut, "2 new" on one row, "No uploads found" on the disabled one');
+        emit('  ok   watch channels: both rows one height for the view and the same as their siblings, an initials tile inside the row, text 16 px or more, the long name whole, a 16 px gutter, the badge clear of the initials, the whole newest title with no ellipsis, "2 new" on one row and never under the actions, "No uploads found" on the disabled one, the text in line with its siblings');
+        return false;
+      },
+      watchChips: (variant, results, emit) => {
+        const m = results.watchChips;
+        if (!variant.name.startsWith('Watch channels, ') || !m || m.chips === 0) return false;
+        const fails = m.fails.slice();
+        if ([V_CHIPS, V_CHIPS_LIST].includes(variant.name) && m.chips < 6) fails.push('only ' + m.chips + ' chips (All, Live, Videos, Playlists, Channels, Twitch), so the check proves nothing');
+        for (const f of fails) emit(`  FAIL watch channels: ${f}`);
+        if (fails.length) return true;
+        emit('  ok   watch channels: ' + m.chips + ' chips, ' + m.whole + ' whole inside the strip and the rest parked out of sight, none cut by an edge, the chosen one in view');
         return false;
       },
     },
@@ -176,7 +262,13 @@ export default {
       'chrow-name-cut': { css: '.ch-row .w-label { height: 12px !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the name "[^"]*" runs [\d.]+ px past its box/m, appliesTo: on(V_LIST, V_SMALL) },
       'chrow-name-fade': { css: '.ch-row .w-label { white-space: nowrap !important; width: 40px !important; flex: none !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the name "[^"]*" is cut sideways/m, appliesTo: on(V_REST, V_LIST) },
       'chrow-gutter': { css: '.w-list .w-row.ch-row .w-play { gap: 4px !important; }', expect: /^ *FAIL watch channels: the gutter between the (face and the name|name and the badge) of/m, appliesTo: on(V_LIST, V_SMALL) },
-      'chrow-age': { css: '.w-chsub-a { max-width: 4px !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the age of "[^"]*" is cut or leaves the line/m, appliesTo: on(V_SMALL, V_LARGE, L_SMALL) },
+      'chrow-title-ellipsis': { css: '.w-chsub { white-space: nowrap !important; text-overflow: ellipsis !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the newest title of "[^"]*" is cut/m, appliesTo: on(V_SMALL, V_LARGE, L_SMALL, V_LARGE_N, L_LARGE) },
+      'chrow-title-box': { css: '.w-chsub { height: 18px !important; overflow: hidden !important; }', expect: /^ *FAIL watch channels: the newest title of "[^"]*" is cut/m, appliesTo: on(V_LARGE, V_LARGE_N, L_LARGE) },
+      'chrow-chip-cut': { css: '.w-chips > .w-chip[data-part] { opacity: 1 !important; pointer-events: auto !important; }', expect: /^ *FAIL watch channels: a chip \([^)]*\) is cut by the strip's edge/m, appliesTo: on(V_REST, V_LIST, V_CHIPS, V_CHIPS_LIST) },
+      'chrow-chip-hidden': { css: '.w-chips > .w-chip[aria-pressed="true"] { opacity: 0 !important; }', expect: /^ *FAIL watch channels: the chosen chip \([^)]*\) is out of sight/m, appliesTo: on(V_REST, V_CHIPS) },
+      'chrow-align': { css: '.w-list.m-small .w-row.ch-row .w-text { margin-left: 4px !important; }', expect: /^ *FAIL watch channels: the text of "[^"]*" starts [\d.-]+ px from its siblings/m, appliesTo: on(V_SMALL, L_SMALL) },
+      'chrow-badge-hover': { css: '.lib .lib-grid.m-list .w-row.ch-row.fit-hover .w-play > .w-newbadge { visibility: hidden !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" is hidden/m, appliesTo: on(L_LIST_HOVER) },
+      'chrow-badge-under': { css: '.lib .lib-grid.m-list .w-row.ch-row.fit-hover .w-play > .w-newbadge { margin-right: 0 !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" is under the row's actions/m, appliesTo: on(L_LIST_HOVER) },
       'chrow-badge-over': { css: '.w-newbadge.on-tile { top: 12px !important; bottom: auto !important; left: 50% !important; }', expect: /^ *FAIL watch channels: the "N new" badge of "[^"]*" covers the initials/m, appliesTo: on(V_SMALL, L_SMALL) },
       'chrow-badge-out': { css: '.w-newbadge { margin-left: 600px !important; }', expect: /^ *FAIL watch channels: the "N new" badge of/m, appliesTo: on(V_LIST) },
       'chrow-nothing-found': { css: '.w-row.ch-row.none .w-count, .w-row.ch-row.none .w-sub { display: none !important; }', expect: /^ *FAIL watch channels: the disabled row "[^"]*" does not say "No uploads found"/m, appliesTo: on(V_LIST, V_SMALL) },
