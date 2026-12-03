@@ -106,10 +106,9 @@ export function NotesToolbar({ mode, onMode, onTool }: { mode: EditMode; onMode:
           {menu && (
             <div className="oa-tb-menu" role="menu" aria-label="More formatting">
               {rest.map((t) => (
-                <button key={t.id} type="button" role="menuitem" className="oa-tb-mi" onMouseDown={(e) => e.preventDefault()} aria-disabled={off} onClick={() => { if (!off) { onTool(t.id); setMenu(false); } }}>
+                <button key={t.id} type="button" role="menuitem" className="oa-tb-mi" {...keep(hint(t))} aria-disabled={off} onClick={() => { if (!off) { onTool(t.id); setMenu(false); } }}>
                   {ICONS[t.id]}
                   <span>{t.label}</span>
-                  {t.keyText && <kbd>{t.keyText}</kbd>}
                 </button>
               ))}
               <div className="oa-tb-mi-sw">{Switch}</div>

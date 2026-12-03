@@ -27,7 +27,7 @@ function measureOnAir2() {
   // Only when the log really clips (overflow auto, scroll, hidden or clip); otherwise the rows are measured as they are.
   const clips = (l) => ['auto', 'scroll', 'hidden', 'clip'].includes(getComputedStyle(l).overflowY);
   const scrolledOut = (e) => {
-    const l = e.closest && e.closest('.oa2-cms[role="log"]');
+    const l = e.closest && e.closest('.oa2-cms[role="log"], .oa-notes-fmt');
     if (!l || l === e || !clips(l)) return false;
     const b = e.getBoundingClientRect();
     const lb = l.getBoundingClientRect();
@@ -36,7 +36,7 @@ function measureOnAir2() {
   // A box as drawn: inside the comments list it is clipped to the list (the list scrolls).
   const drawn = (e) => {
     const b = e.getBoundingClientRect();
-    const l = e.closest && e.closest('.oa2-cms[role="log"]');
+    const l = e.closest && e.closest('.oa2-cms[role="log"], .oa-notes-fmt');
     if (!l || l === e || !clips(l)) return b;
     const lb = l.getBoundingClientRect();
     return { left: b.left, right: b.right, top: Math.max(b.top, lb.top), bottom: Math.min(b.bottom, lb.bottom) };
@@ -166,18 +166,15 @@ function measureOnAir2() {
       break;
     }
   }
-  // The notes are not cut without "+N more".
+  // The notes are formatted at one size and scroll when long: never cut without a scroll bar, never a "+N more" line.
   const list = root.querySelector('.oa-notes');
+  if (root.querySelector('.oa-more')) fails.push('on air v2: a "+N more" line is on the notes card');
   if (list) {
-    const lb = list.getBoundingClientRect();
-    const notes = [...list.querySelectorAll(':scope > .oa-note')];
-    const hidden = notes.filter((n) => getComputedStyle(n).display === 'none').length;
-    const cutNote = notes.findIndex((n) => getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().bottom > lb.bottom + 0.5);
-    const more = list.querySelector(':scope > .oa-more');
-    const moreShown = more && getComputedStyle(more).display !== 'none' ? (more.textContent || '').trim() : '';
-    if (list.scrollHeight > list.clientHeight + 0.5 || cutNote >= 0) fails.push('on air v2: the notes are cut (' + (cutNote >= 0 ? 'note ' + (cutNote + 1) + ' of ' + notes.length + ' ends below the card' : 'the list is ' + list.scrollHeight + ' px for ' + list.clientHeight) + ', ' + hidden + ' behind "+N more")');
-    else if (hidden > 0 && moreShown !== '+' + hidden + ' more') fails.push('on air v2: the notes are cut: ' + hidden + ' hidden but the more line reads "' + moreShown + '"');
-    else if (hidden === 0 && moreShown !== '') fails.push('on air v2: the more line reads "' + moreShown + '" with no note hidden');
+    const over = list.scrollHeight > list.clientHeight + 1;
+    if (over && getComputedStyle(list).overflowY !== 'auto') fails.push('on air v2: the notes are cut (' + list.scrollHeight + ' px in ' + list.clientHeight + ') and do not scroll');
+    if (over && !list.classList.contains('sb-fade-bottom')) fails.push('on air v2: the long notes have no fade at the foot');
+    const odd = [...list.querySelectorAll(':scope > .oa-note:not(.oa-md-h)')].find((n) => Math.abs(parseFloat(getComputedStyle(n).fontSize) - 22) > 0.6);
+    if (odd) fails.push('on air v2: a note row is ' + getComputedStyle(odd).fontSize + ' (one size, 22 px)');
   }
   // Watt's box and click box overlap no block.
   for (const [label, sel] of [['Watt', '.watt-sheep'], ['Watt click box', '.watt-hit']]) {
@@ -242,6 +239,9 @@ export default {
       variant('Live, a 59 character library key in the result line', 'oamode=live&yt=live&brieflong=1', { click: '.oa2-skgrid .key-tile[aria-label="Mute mic"]' }),
       variant('Recording, long notes', `${REC}&show=long`),
       variant('Presenting, long notes', `${MEET}&show=long`),
+      variant('Recording, long formatted notes', `${REC}&show=richlong`),
+      variant('Presenting, formatted notes', `${MEET}&show=rich`),
+      variant('Presenting, edit notes, button row', `${MEET}&show=rich`, { click: '.oa2-speaker .oa2-notes-edit' }),
     ],
     measurements: { onair2: measureOnAir2 },
     rules: {
@@ -259,6 +259,7 @@ export default {
       'onair2-keys': { css: '.oa2 .key-tile { height: 30px !important; min-height: 0 !important; }', expect: /^ *FAIL on air v2: key tile ".*" is \d+ x \d+ px/m, appliesTo: isNamed('Recording running') },
       'onair2-box': { css: '.oa2-outline { width: 1100px !important; }', expect: /^ *FAIL on air v2: \.oa2-outline is at/m, appliesTo: isNamed('Recording running') },
       'onair2-empty': { css: '.oa2-empty-prompter::after { content: "x"; }', expect: /^ *FAIL on air v2: the empty prompter box draws/m, appliesTo: isNamed('Presenting matched') },
+      'onair2-notes-noscroll': { css: '.oa2-outline .oa-notes { overflow-y: hidden !important; }', expect: /^ *FAIL on air v2: the notes are cut \(\d+ px in \d+\) and do not scroll/m, appliesTo: isNamed('Recording, long formatted notes') },
       'onair2-idle-box': { css: '.oa2-idlenotes { width: 1300px !important; }', expect: /^ *FAIL on air v2: \.oa2-idlenotes is at/m, appliesTo: isNamed('nothing on air (the idle page)') },
       'onair2-watt': { css: '.watt-sheep, .watt-hit { margin-top: -300px !important; }', expect: /^ *FAIL on air v2: Watt .* overlaps /m, appliesTo: isNamed('Recording, Watt standing at x 1000') },
     },
