@@ -102,7 +102,14 @@ function measureTasks() {
     const cols = rows.map((li) => li.querySelector('.chip-col')).filter(Boolean);
     if (cols.length !== rows.length) fails.push('tasks: ' + (rows.length - cols.length) + ' rows have no time column');
     const colLeft = cols.map((c) => box(c).left);
-    if (cols.some((c) => Math.abs(box(c).width - 78) > 0.6) || (colLeft.length && Math.max(...colLeft) - Math.min(...colLeft) > 0.6)) fails.push('tasks: the time column is not a fixed 78 px column in line down the list');
+    if (colLeft.length && Math.max(...colLeft) - Math.min(...colLeft) > 0.6 || cols.some((c) => Math.abs(box(c).width - box(cols[0]).width) > 0.6)) fails.push('tasks: the time column is not one fixed width in line down the list');
+    // The widest estimate pill: its space before the text equals its space after, within 1 px (measured with a Range around the text).
+    const pills = rows.map((li) => li.querySelector('.chip-col .est')).filter(Boolean);
+    const spans = pills.map((p) => { const g = document.createRange(); g.selectNodeContents(p); const t = g.getBoundingClientRect(); const pb = box(p); return { text: p.textContent, w: pb.width, l: t.left - pb.left, r: pb.right - t.right }; });
+    if (spans.length) {
+      const wide = spans.find((x) => x.text === '60+ m'); // the widest pill; a state with no 60+ pill has nothing to measure
+      if (wide && Math.abs(wide.l - wide.r) > 1) fails.push('tasks: the widest estimate pill "' + wide.text + '" has ' + r1(wide.l) + ' px before its text and ' + r1(wide.r) + ' px after (within 1 px of each other)');
+    }
     // The overdue mark: one in the slot of each overdue row, nothing in any other slot; inside its row, clear of the tags and the
     // time column, 18 px, in the wall's amber; the slot is in line down the list.
     const wantLate = Number(params.get('taskoverdue') || 0);
@@ -269,7 +276,9 @@ export default {
       'tag-font': { css: '.work .t-tag svg { width: 12px !important; height: 12px !important; }', expect: /^ *FAIL tasks: tag ".*" glyph is [\d.]+ px wide \(16 px\)/m, appliesTo: (v) => v.name === TYPICAL },
       'tag-overlap': { css: '.work .t-tag + .t-tag { margin-left: -10px !important; }', expect: /^ *FAIL tasks: two tags of ".*" overlap or touch/m, appliesTo: (v) => v.name === TYPICAL },
       'tag-line': { css: '.work .tk3:nth-child(2) .t-tags { margin-right: 25px !important; }', expect: /^ *FAIL tasks: the tags do not line up down the list/m, appliesTo: (v) => v.name === TYPICAL },
-      'tag-column': { css: '.work .chip-col { width: 60px !important; }', expect: /^ *FAIL tasks: the time column is not a fixed 78 px column/m, appliesTo: (v) => v.name === TYPICAL },
+      'tag-column': { css: '.work .tk3:nth-child(2) .chip-col { width: 60px !important; }', expect: /^ *FAIL tasks: the time column is not one fixed width/m, appliesTo: (v) => v.name === TYPICAL },
+      // The widest estimate pill with extra room on its left (the old fixed column).
+      'est-pad': { css: '.work[data-place="work"] .chip-col { width: 90px !important; }', expect: /^ *FAIL tasks: the widest estimate pill ".*" has [\d.]+ px before its text and [\d.]+ px after/m, appliesTo: (v) => v.name === TYPICAL },
       // Home: the pill column narrowed; tags pressed against the pill.
       'home-pill-text': { css: '.home .chore-rows .est { min-width: 0 !important; width: 40px !important; }', expect: /^ *FAIL home: the pill text ".*" is [\d.]+ px in a pill [\d.]+ px wide/m, appliesTo: (v) => v.name === HOME_TIMED },
       'home-pill-equal': { css: '.home .chore-rows .est { min-width: 0 !important; }', expect: /^ *FAIL home: the pill column is not the same width on every row \([\d.]+ to [\d.]+ px\)/m, appliesTo: (v) => v.name === HOME_TIMED },
