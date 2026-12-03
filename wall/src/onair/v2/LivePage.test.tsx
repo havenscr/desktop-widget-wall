@@ -87,8 +87,8 @@ it('draws the Live page: chip, comments newest at the bottom, the foot, and the 
   expect(rows[rows.length - 1]).toBe(SECRET);
   expect(screen.getByText('YouTube only, read every 10 seconds.')).toBeTruthy();
   expect(screen.getByText('$5.00')).toBeTruthy();
-  // A comment row is not a button; its only control is its Reply button, and the heading's expand button is the only other.
-  expect(document.querySelectorAll('.oa2-comments button:not(.oa2-exp):not(.oa2-cm-reply)').length).toBe(0);
+  // A comment row is not a button; its only control is its Reply button, and the foot's Comment button and the heading's expand button is the only other.
+  expect(document.querySelectorAll('.oa2-comments button:not(.oa2-exp):not(.oa2-cm-reply):not(.oa2-cf-comment)').length).toBe(0);
   expect(document.querySelectorAll('.oa2-comments .oa2-exp').length).toBe(1);
   // No Part line and no part arrows: the run line is hidden and the notes are one list.
   await waitFor(() => expect(document.querySelectorAll('.oa2-livenotes .oa-note').length).toBeGreaterThan(0));
@@ -839,6 +839,23 @@ it('once the extra checks are used up the button says so and minute reads go on'
   const btn = await screen.findByRole('button', { name: 'Extra checks used up' });
   expect((btn as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+});
+
+it('the none card has Check again, which reads fresh, and says so when the extra checks are used up', async () => {
+  status = live({ state: 'none', chat: false });
+  await open();
+  await waitFor(() => expect(document.querySelector('.oa2-comments')?.textContent).toContain('No YouTube broadcast found'));
+  const fresh: unknown[] = [];
+  mocks.set('wall2_ytlive_status', (args) => (fresh.push(args), status));
+  fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+  await waitFor(() => expect(fresh).toContainEqual({ fresh: true }));
+  cleanup();
+  useYtLive.getState().reset();
+  status = live({ state: 'none', chat: false, freshUsedUp: true });
+  await open();
+  const btn = await screen.findByRole('button', { name: 'Extra checks used up' });
+  expect((btn as HTMLButtonElement).disabled).toBe(true);
+  expect(document.querySelector('.oa2-comments')?.textContent).toContain('No YouTube broadcast found');
 });
 
 it('a status read the native side rejects keeps the last state but shows the reason', async () => {
