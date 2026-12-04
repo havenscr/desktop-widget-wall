@@ -11,7 +11,7 @@ import {
   sweepQueue,
   sweepWeek,
   untouchedFact,
-} from "./sweep";
+} from "./sweepQueue";
 
 const FRI = new Date(2026, 10, 13, 10, 24); // Friday 13 Nov 2026, local
 const WED = new Date(2026, 10, 11, 10, 24);

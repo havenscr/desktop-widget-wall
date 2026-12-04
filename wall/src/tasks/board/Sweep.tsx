@@ -15,7 +15,7 @@ import {
   overdueFact,
   sweepHeadline,
   untouchedFact,
-} from "./sweep";
+} from "./sweepQueue";
 import type { TasksBoardState } from "./useTasksBoard";
 import { agesText, detailFacts, estText, type TaskItem } from "../model";
 import { TagGlyph } from "../tagIcons";

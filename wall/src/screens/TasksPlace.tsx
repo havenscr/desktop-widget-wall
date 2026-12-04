@@ -14,7 +14,7 @@ import { tagAnnouncement } from '../tasks/board/tagsTask';
 import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
 import { VIEWS, buildBoard, dueCounts, factCounts, inView, summaryText, type BoardView } from '../tasks/board/model';
 import { Sweep } from '../tasks/board/Sweep';
-import { keepTask, readKept, sweepChip, sweepKnob, sweepQueue, sweepWeek } from '../tasks/board/sweep';
+import { keepTask, readKept, sweepChip, sweepKnob, sweepQueue, sweepWeek } from '../tasks/board/sweepQueue';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
 import { visibleRows, updatedText, type TaskItem, type TaskTag } from '../tasks/model';
