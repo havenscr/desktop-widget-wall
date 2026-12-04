@@ -315,6 +315,7 @@ export function BoardRow({
             </p>
           )}
           <div className="tb-acts">
+            <div className="tb-acts-line">
             <button type="button" className="tb-open" onClick={() => openTask(task.id)}>
               <IconExternalLink size={18} stroke={2} aria-hidden="true" />
               Open in AE Tasks
@@ -347,8 +348,9 @@ export function BoardRow({
                 }}
               />
             )}
-            {/* Open and Move take the first line; Due takes the second, so the row is one height whatever its buttons say. */}
-            <span className="tb-acts-br" aria-hidden="true" />
+            </div>
+            {/* Open and Move take the first line; Due and Tags the second, so the row is one height whatever its buttons say. */}
+            <div className="tb-acts-line">
             <button
               type="button"
               ref={dueBtn}
@@ -404,6 +406,7 @@ export function BoardRow({
                 }}
               />
             )}
+            </div>
           </div>
           {subs.length > 0 && (
             <ul className="tb-subs" aria-label={`Subtasks, ${subs.filter((x) => x.done).length} of ${subs.length} done`}>

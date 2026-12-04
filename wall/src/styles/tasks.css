@@ -683,13 +683,17 @@
   cursor: default;
 }
 .tb-acts {
-  row-gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 8px;
 }
-/* The break is its own empty flex line, so the row gap would count twice around it; the pull up leaves one 8 px gap between action lines. */
-.tb-acts-br {
-  flex: 0 0 100%;
-  height: 0;
-  margin-top: -8px;
+/* Each action line is its own row, so the gap between lines is the column gap above and every button on a line shares one top. */
+.tb-acts-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 /* Tags (tasks/board/TagsMenu.tsx): wide as its longest tag name (never wrapped), tall as seven rows at most, then it scrolls. */
 .tb-tags-menu {
