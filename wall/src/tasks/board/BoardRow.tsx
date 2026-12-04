@@ -1,12 +1,14 @@
-import { IconArrowsMove, IconCalendarEvent, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
+import { IconArrowsMove, IconCalendarEvent, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip, IconTags } from '@tabler/icons-react';
 import { useEffect, useId, type CSSProperties, useLayoutEffect, useRef, useState } from 'react';
 import { DueMenu } from './DueMenu';
 import { EstimateMenu } from './EstimateMenu';
 import type { EstimateChoice } from './estimateTask';
 import type { DueChoice } from './dueTask';
 import { MoveMenu } from './MoveMenu';
+import { TagsMenu } from './TagsMenu';
+import { toggledTags } from './tagsTask';
 import { ratedLane, type LaneId } from './model';
-import { agesText, detailFacts, dueLine, estText, marksWords, openTask, overdueText, rowMarks, type RowMark, type TaskItem } from '../model';
+import { agesText, detailFacts, dueLine, estText, marksWords, openTask, overdueText, rowMarks, type RowMark, type TaskItem, type TaskTag } from '../model';
 import { UNDO_TIP, undoClick } from '../pendingTick';
 import { TickWait } from '../TaskCard';
 import { TagGlyph } from '../tagIcons';
@@ -73,6 +75,9 @@ export function BoardRow({
   estBusy,
   estError,
   onEstimate,
+  tagBusy,
+  tagError,
+  onTags,
 }: {
   task: TaskItem;
   now: number;
@@ -97,11 +102,19 @@ export function BoardRow({
   /** Why its last estimate change failed. */
   estError?: string;
   onEstimate: (choice: EstimateChoice) => void;
+  /** The task's tags are being written. */
+  tagBusy: boolean;
+  /** Why its last tag change failed. */
+  tagError?: string;
+  /** The task's tags after a tick: the whole new list and the tag that was ticked or cleared. */
+  onTags: (next: TaskTag[], pick: TaskTag, added: boolean) => void;
 }) {
   const info = useId();
   const moveBtn = useRef<HTMLButtonElement>(null);
   const dueBtn = useRef<HTMLButtonElement>(null);
   const estBtn = useRef<HTMLButtonElement>(null);
+  const tagBtn = useRef<HTMLButtonElement>(null);
+  const [tagMenu, setTagMenu] = useState(false);
   const [menu, setMenu] = useState(false);
   const [dueMenu, setDueMenu] = useState(false);
   const [estMenu, setEstMenu] = useState(false);
@@ -110,12 +123,14 @@ export function BoardRow({
     if (open && (moving || moveError)) moveBtn.current?.focus();
     else if (open && (dueBusy || dueError)) dueBtn.current?.focus();
     else if (open && (estBusy || estError)) estBtn.current?.focus();
+    else if (open && (tagBusy || tagError)) tagBtn.current?.focus();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) {
       setMenu(false);
       setDueMenu(false);
       setEstMenu(false);
+      setTagMenu(false);
     }
   }, [open]);
   const rowRef = useRef<HTMLLIElement>(null);
@@ -173,7 +188,7 @@ export function BoardRow({
   return (
     <li
       ref={rowRef}
-      aria-busy={moving || dueBusy || estBusy ? true : undefined}
+      aria-busy={moving || dueBusy || estBusy || tagBusy ? true : undefined}
       data-task={task.id}
       data-open={open ? '' : undefined}
       className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${open ? ' open' : ''}`}
@@ -318,6 +333,11 @@ export function BoardRow({
               Could not set the estimate: {estError}
             </p>
           )}
+          {tagError && !tagBusy && (
+            <p className="tb-err tb-moveerr tb-tagerr" role="alert">
+              Could not set the tags: {tagError}
+            </p>
+          )}
           <div className="tb-acts">
             <button type="button" className="tb-open" onClick={() => openTask(task.id)}>
               <IconExternalLink size={18} stroke={2} aria-hidden="true" />
@@ -378,6 +398,33 @@ export function BoardRow({
                 onClose={(restore) => {
                   setDueMenu(false);
                   if (restore) dueBtn.current?.focus();
+                }}
+              />
+            )}
+            <button
+              type="button"
+              ref={tagBtn}
+              className="tb-open tb-tags-btn"
+              aria-haspopup="menu"
+              aria-expanded={tagMenu}
+              aria-disabled={tagBusy ? true : undefined}
+              onClick={() => setTagMenu((m) => !m)}
+            >
+              <IconTags size={18} stroke={2} aria-hidden="true" />
+              {tagBusy ? 'Setting' : 'Tags'}
+            </button>
+            {tagMenu && tagBtn.current && (
+              <TagsMenu
+                anchor={tagBtn.current}
+                current={tags}
+                busy={tagBusy}
+                onToggle={(pick) => {
+                  const next = toggledTags(tags, pick);
+                  onTags(next, pick, next.length > tags.length);
+                }}
+                onClose={(restore) => {
+                  setTagMenu(false);
+                  if (restore) tagBtn.current?.focus();
                 }}
               />
             )}
