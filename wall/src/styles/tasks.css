@@ -683,11 +683,13 @@
   cursor: default;
 }
 .tb-acts {
-  row-gap: 0;
+  row-gap: 8px;
 }
+/* The break is its own empty flex line, so the row gap would count twice around it; the pull up leaves one 8 px gap between action lines. */
 .tb-acts-br {
   flex: 0 0 100%;
   height: 0;
+  margin-top: -8px;
 }
 /* Tags (tasks/board/TagsMenu.tsx): wide as its longest tag name (never wrapped), tall as seven rows at most, then it scrolls. */
 .tb-tags-menu {
@@ -730,9 +732,6 @@
   cursor: default;
 }
 /* Due (tasks/board/DueMenu.tsx): the Due button takes the second action line; the menu and the date grid are the Move menu's popup. */
-.tb-acts .tb-due-btn {
-  margin-top: 8px;
-}
 .tb-due-btn[aria-disabled='true'] {
   border-color: var(--faint);
   cursor: default;

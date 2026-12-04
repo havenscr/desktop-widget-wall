@@ -408,6 +408,28 @@ function measureTasks() {
       if (b.right > li.getBoundingClientRect().right + 0.5) fails.push('tasks: the Tags button sticks out of its row');
     }
   }
+  // The buttons of an open row's action lines: every button on one line has the same top (within 0.5 px), and the lines are 8 px apart.
+  {
+    const bar = root.querySelector('.tb-row.open .tb-acts');
+    if (bar) {
+      const bs = [...bar.querySelectorAll(':scope > button')].map((b) => b.getBoundingClientRect()).filter((b) => b.height > 0);
+      const lines = [];
+      for (const b of bs) {
+        const line = lines.find((l) => Math.min(l.bottom, b.bottom) - Math.max(l.top, b.top) > b.height / 2);
+        if (line) line.items.push(b);
+        else lines.push({ top: b.top, bottom: b.bottom, items: [b] });
+      }
+      for (const l of lines) {
+        const tops = l.items.map((b) => b.top);
+        if (Math.max(...tops) - Math.min(...tops) > 0.5) { fails.push('tasks: the buttons on one action line differ in top by ' + r1(Math.max(...tops) - Math.min(...tops)) + ' px'); break; }
+      }
+      lines.sort((a, b) => a.top - b.top);
+      for (let i = 1; i < lines.length; i++) {
+        const gap = lines[i].top - lines[i - 1].bottom;
+        if (Math.abs(gap - 8) > 0.6) { fails.push('tasks: ' + r1(gap) + ' px between action lines, expected 8'); break; }
+      }
+    }
+  }
   // A moved row is open in its new lane and shown whole: no part of it below or above the lane's visible box.
   if (picked && qs0.get('board') === 'many' && /data-lane=q4\]\s*$/.test(clickQ) && !/movefail=/.test(location.search)) {
     const li = root.querySelector('.tb-row.open');
@@ -1084,6 +1106,11 @@ export default {
         css: '.tb-tags-btn { display: none !important; }',
         expect: /^ *FAIL tasks: a row mid-write does not say Setting on its Tags button/m,
         appliesTo: (v) => v.name === 'Tasks, Tags, a row mid-write',
+      },
+      'tasktab-action-line-misaligned': {
+        css: '.tb-acts .tb-tags-btn { margin-top: 8px !important; }',
+        expect: /^ *FAIL tasks: the buttons on one action line differ in top/m,
+        appliesTo: (v) => v.name === 'Tasks, Tags menu open, a row in Urgent + Important',
       },
       'tasktab-tags-reason-cut': {
         css: '.tb-tagerr { max-width: 60px !important; max-height: 16px !important; overflow: hidden !important; }',
