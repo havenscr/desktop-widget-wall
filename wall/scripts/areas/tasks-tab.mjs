@@ -509,7 +509,11 @@ function measureTasks() {
     const bits = [...rc.querySelectorAll('.tb-due, .tb-est, .t-tag, .tb-sub, .tb-mk')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
     for (let i = 0; i < bits.length; i++) for (let j = i + 1; j < bits.length; j++) if (hit(bits[i], bits[j])) { fails.push('tasks: two marks or chips overlap on "' + name + '"'); i = bits.length; break; }
     // Natural height: the row is the taller of the title and the column, plus the row's padding and rule; never more.
-    if (title.height <= 26.5 && col.height <= 26.5 && rowB.height > 40 + 1) fails.push('tasks: the one line row "' + name + '" with a chip is ' + r1(rowB.height) + ' px tall, expected 40');
+    if (title.height <= 26.5 && !mk && top) {
+      const plain = [...root.querySelectorAll('.tb-row:not(.open)')].filter((p) => !p.querySelector('.tb-rc') && p.querySelector('.tb-title') && p.getBoundingClientRect().height > 0 && p.querySelector('.tb-title').getBoundingClientRect().height <= 26.5).map((p) => p.getBoundingClientRect().height);
+      const plainH = plain.length ? Math.min(...plain) : title.height + 15;
+      if (Math.abs(rowB.height - plainH) > 0.5) fails.push('tasks: the one line row "' + name + '" with a chip is ' + r1(rowB.height) + ' px tall, a plain one line row is ' + r1(plainH));
+    }
     const natural = Math.max(title.height, col.height) + 14 + 1;
     if (rowB.height > natural + 1) fails.push('tasks: the row "' + name + '" is ' + r1(rowB.height) + ' px tall, natural is ' + r1(natural));
   }
@@ -775,6 +779,11 @@ export default {
       },
     },
     breaks: {
+      'tasktab-chip-row-taller': {
+        css: '.tb-rc-top > .tb-due, .tb-rc-top > .tb-est { margin-block: 0 !important; }',
+        expect: /^ *FAIL tasks: the one line row .* with a chip is .* px tall, a plain one line row is/m,
+        appliesTo: (v) => v.name === 'Tasks, All, typical',
+      },
       'tasktab-fade-missing': {
         css: '.tb-list { -webkit-mask-image: none !important; mask-image: none !important; }',
         expect: /^ *FAIL tasks: lane .* has more rows below and no fade at its foot/m,

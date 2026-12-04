@@ -462,6 +462,11 @@
 .tb-rc-top > * {
   margin-top: 0;
 }
+/* The chip and estimate are 28 px; hang them 1 px over the top line's box each way so a one line row stays the plain one line height. */
+.tb-rc-top > .tb-due,
+.tb-rc-top > .tb-est {
+  margin-block: -1px;
+}
 .tb-rc-marks {
   display: flex;
   align-items: center;
