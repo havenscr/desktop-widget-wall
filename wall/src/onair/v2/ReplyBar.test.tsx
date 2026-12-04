@@ -491,3 +491,44 @@ it('an empty new message cannot be sent', async () => {
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(sent).toEqual([]);
 });
+
+it('a not-allowed refusal for a non owner account shows the chat settings hint and what YouTube said', async () => {
+  useYtLive.setState({ channel: { set: true, title: 'Sample Studio' } });
+  mocks.set('wall2_ytpost_why', () => ({ reason: 'forbidden', status: 403 }));
+  await openBar();
+  act(() => useYtPost.getState().pick('personal'));
+  await act(() => useYtPost.getState().send());
+  answer = 'not-allowed';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  const alert = screen.getByRole('alert');
+  expect(alert.textContent).toContain('YouTube would not let that channel post here.');
+  expect(screen.getByText('Check who can chat in YouTube Studio')).toBeTruthy();
+  expect(screen.getByText('YouTube said: forbidden (403)').className).toContain('oa2-rb-sub');
+});
+
+it('the hint follows the broadcast owner channel, not the slot name', async () => {
+  // the watched channel is the personal account's channel: a refusal for it gets no hint, a refusal for ae does
+  useYtLive.setState({ channel: { set: true, title: 'Sample Workshop' } });
+  await openBar();
+  act(() => useYtPost.getState().pick('personal'));
+  await act(() => useYtPost.getState().send());
+  answer = 'not-allowed';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(screen.queryByText(/who can chat in YouTube Studio/)).toBeNull();
+  answer = 'pending';
+  act(() => useYtPost.getState().pick('ae'));
+  await act(() => useYtPost.getState().send());
+  answer = 'not-allowed';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(screen.getByText('Check who can chat in YouTube Studio')).toBeTruthy();
+});
+
+it('the stream own account gets no chat settings hint', async () => {
+  useYtLive.setState({ channel: { set: true, title: 'Sample Studio' } });
+  await openBar();
+  act(() => useYtPost.getState().pick('ae'));
+  await act(() => useYtPost.getState().send());
+  answer = 'not-allowed';
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(screen.queryByText(/who can chat in YouTube Studio/)).toBeNull();
+});

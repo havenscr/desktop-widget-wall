@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ytpost, type PostAccounts, type PostSlot } from '../ytpost';
+import { ytpost, type PostAccounts, type PostSlot, type PostWhy } from '../ytpost';
 
 /**
  * The reply composer's state, in memory only: the comment being answered, the picked account, the text, the undo countdown and the
@@ -28,6 +28,9 @@ export const ERROR_LINES: Record<string, string> = {
   'chat-off': 'Chat is off for this broadcast.',
   'not-allowed': 'YouTube would not let that channel post here.',
   'too-fast': 'Too fast for YouTube. Wait a moment, then send.',
+  blocked: 'YouTube has this channel blocked from chatting here.',
+  'members-only': 'This chat is for members or subscribers only.',
+  'slow-mode': 'Slow mode is on. Wait a moment, then send.',
   quota: "Today's post budget is used up.",
   'too-long': 'That is over 200 characters.',
   gone: 'That comment is no longer in memory. Pick a newer one.',
@@ -36,6 +39,9 @@ export const ERROR_LINES: Record<string, string> = {
   unknown: 'It may have posted. Check the chat before sending again.',
   expired: 'The post timed out. Send again.',
 };
+/** The one line under a not-allowed error for an account whose channel is not the broadcast's owner. */
+export const NOT_ALLOWED_HINT = "Check who can chat in YouTube Studio";
+export const whyLine = (why: PostWhy): string => `YouTube said: ${why.reason} (${why.status})`;
 export const errorLine = (word: string): string => ERROR_LINES[word] ?? ERROR_LINES.failed;
 
 /** Code points, the way YouTube counts a chat message. */
@@ -65,6 +71,10 @@ export interface ReplyState {
   sentAt: number;
   /** A fixed word from the last try, or null. */
   error: string | null;
+  /** Google's reason and status for the last refused post, or null. */
+  why: PostWhy | null;
+  /** The account the last refused post was sent as. */
+  errorSlot: PostSlot | null;
   /** True when Undo was pressed before the queue call answered; the bar shows "Undoing" until the late cancel settles. */
   undoAsked: boolean;
   /** Posts this page made; the cap warning counts from it. */
@@ -118,6 +128,8 @@ const FRESH = {
   ticket: null,
   sentAt: 0,
   error: null,
+  why: null,
+  errorSlot: null,
   undoAsked: false,
 };
 
@@ -155,15 +167,15 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     if (phase === 'pending' && ticket) void ytpost.cancel(ticket).catch(() => {});
     set({ ...FRESH });
   },
-  pick: (slot) => set({ slot, error: null }),
-  setText: (text) => set({ text: clip(text), clipped: codePoints(text) > REPLY_MAX, error: null }),
+  pick: (slot) => set({ slot, error: null, why: null }),
+  setText: (text) => set({ text: clip(text), clipped: codePoints(text) > REPLY_MAX, error: null, why: null }),
   send: async () => {
     const s = get();
     if (s.phase !== 'compose' || !s.target || !s.slot) return;
     const mine = ++gen;
     clearUndoing();
     const { slot } = s;
-    set({ phase: 'pending', ticket: null, sentAt: Date.now(), error: null, undoAsked: false });
+    set({ phase: 'pending', ticket: null, sentAt: Date.now(), error: null, why: null, errorSlot: null, undoAsked: false });
     let ticket: string;
     try {
       ticket = await ytpost.queue(slot, isNew(s.target) ? null : s.target.id, s.text);
@@ -273,8 +285,17 @@ async function check(mine: number, ticket: string, slot: PostSlot): Promise<bool
     phase: 'compose',
     ticket: null,
     error: word in ERROR_LINES ? word : 'failed',
+    why: null,
+    errorSlot: slot,
     used: word === 'quota' ? POST_CAP : s.used,
   }));
+  void ytpost
+    .why(ticket)
+    .then((why) => {
+      // Only while this refusal is still the one on screen.
+      if (why && gen === done && useYtPost.getState().phase === 'compose' && useYtPost.getState().error) useYtPost.setState({ why });
+    })
+    .catch(() => {});
   return false;
 }
 

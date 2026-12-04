@@ -18,6 +18,7 @@ import { knob } from './long';
  *   (default)              held 5 s, then posted
  *   ytreply=hold           held for good (the undo bar stays up)
  *   ytreply=posted         posted at once
+ *   ytwhy=<token>         the reason token `wall2_ytpost_why` answers with after an error (default `forbidden`)
  *   ytreply=err-<word>     the first poll answers that fixed word (for example `err-too-fast`); `qerr-<word>` refuses the queue call itself
  */
 const TITLES: Record<PostSlot, string> = { ae: 'Sample Studio', hc: 'Sample Advisory', personal: 'Sample Workshop' };
@@ -99,6 +100,7 @@ export function registerYtPostMocks(): void {
     if (reply === 'hold') return 'pending';
     return Date.now() - t.at >= 5000 ? 'posted' : 'pending';
   });
+  mocks.set('wall2_ytpost_why', () => (reply.startsWith('err-') ? { reason: knob('ytwhy') ?? 'forbidden', status: 403 } : null));
   mocks.set('wall2_ytpost_set_client', () => null);
   mocks.set('wall2_ytpost_forget_client', () => null);
 }

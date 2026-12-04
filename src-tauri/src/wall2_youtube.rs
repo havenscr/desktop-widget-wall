@@ -1891,7 +1891,7 @@ mod tests {
         assert!(!lines.is_empty());
         for text in &lines {
             assert!(!text.contains("sentinel") && !text.contains(&good_id()) && !text.contains(&good_secret()), "{text}");
-            assert!(text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b' ' | b'=' | b'\n')), "{text}");
+            assert!(text.split(" why=").next().unwrap_or("").bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b' ' | b'=' | b'\n')), "{text}");
         }
     }
 
@@ -2814,7 +2814,7 @@ mod tests {
         assert!(lines.iter().any(|l| l.starts_with("read-failed ")) && lines.iter().any(|l| l.starts_with("search-failed ")));
         for text in &lines {
             assert!(!text.contains("sentinel") && !text.contains("qzx"), "{text}");
-            assert!(text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b' ' | b'=' | b'\n')), "{text}");
+            assert!(text.split(" why=").next().unwrap_or("").bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b' ' | b'=' | b'\n')), "{text}");
         }
     }
 
