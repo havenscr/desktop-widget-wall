@@ -345,11 +345,13 @@ it('the time bar card stays once the working day is over and reads Day over', as
 });
 
 it('the time bar card stays while the calendar cannot be read', async () => {
+  vi.setSystemTime(new Date(2026, 11, 3, 10, 0));
   render(<TasksPlace />);
   await flush();
   const wing = document.querySelector('.tasks-place > .wing') as HTMLElement;
   expect(Array.from(wing.children).map((c) => c.className.split(' ')[0])).toEqual(['tp-tiles', 'tp-free', 'tb-addbar']);
-  expect(wing.querySelector('.tp-free-txt')?.textContent).toMatch(/^Day over, /);
+  expect(wing.querySelector('.tp-free-txt')?.textContent).toMatch(/^Calendar not read, /);
+  expect(wing.querySelector('.tp-free-txt')?.textContent).not.toMatch(/Day over/);
 });
 
 it('Add left the top row: the control row holds the view chips, Find and the summary only', async () => {

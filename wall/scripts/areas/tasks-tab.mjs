@@ -678,8 +678,11 @@ function measureTasks() {
       const fb = fr.getBoundingClientRect();
       const t = fr.querySelector('.tp-free-txt');
       const text = t.textContent.trim();
-      const dayOverNow = /meet=(signedout|failing|off)/.test(location.search) || /[?&]at=[^&]*T(1[7-9]|2\d)%3A/.test(location.search);
-      if (dayOverNow ? !/^Day over, \S+( \S+)? on the board$/.test(text) : !/^\S+( \S+)? free, \S+( \S+)? on the board$/.test(text)) fails.push('tasks: the time bar card reads "' + text + '", expected ' + (dayOverNow ? '"Day over, ... on the board"' : '"... free, ... on the board"'));
+      const lateNow = /[?&]at=[^&]*T(1[7-9]|2\d)%3A/.test(location.search);
+      const noCal = !lateNow && /meet=(signedout|failing|off)/.test(location.search);
+      const dayOverNow = lateNow || noCal;
+      const wantWords = lateNow ? /^Day over, \S+( \S+)? on the board$/ : noCal ? /^Calendar not read, \S+( \S+)? on the board$/ : /^\S+( \S+)? free, \S+( \S+)? on the board$/;
+      if (!wantWords.test(text)) fails.push('tasks: the time bar card reads "' + text + '", expected ' + (lateNow ? '"Day over, ... on the board"' : noCal ? '"Calendar not read, ... on the board"' : '"... free, ... on the board"'));
       if (t.getBoundingClientRect().height < 10) fails.push('tasks: the time bar card line is missing, the card reads "' + text + '" but shows no words');
       if (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().height > 24) fails.push('tasks: the time bar card line wraps or is cut off');
       const bar = fr.querySelector('.tp-free-bar');

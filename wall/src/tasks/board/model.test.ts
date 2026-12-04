@@ -105,9 +105,10 @@ it('dueCounts: a timed due is today whatever the hour, an all day ISO string rea
   expect(dueCounts([], NOW)).toEqual({ overdue: 0, today: 0 });
 });
 
-it('factCounts counts tasks due tomorrow and tasks with no estimate from the full list', () => {
+it('factCounts counts tasks due tomorrow from the full list and tasks with no estimate from today\'s board', () => {
   const t = (id: string, d: number | null, est: TaskItem['est']) => task(id, { due_at: d === null ? null : day(d), est });
-  const tasks = [t('a', 1, '15'), t('b', 1, null), t('c', 0, undefined), t('d', null, '60plus'), t('e', 2, '30')];
+  // Today's board holds overdue and due today: b (no estimate, due tomorrow) and d (no due date) are off it.
+  const tasks = [t('a', 1, '15'), t('b', 1, null), t('c', 0, undefined), t('d', null, null), t('e', 2, '30'), t('f', -1, null)];
   expect(factCounts(tasks, NOW)).toEqual({ tomorrow: 2, noEstimate: 2 });
   expect(factCounts([], NOW)).toEqual({ tomorrow: 0, noEstimate: 0 });
 });

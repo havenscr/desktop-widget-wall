@@ -145,7 +145,7 @@ export function TasksPlace() {
   // Free today: the calendar's free time in the working day against the estimates on today's board, whatever view is showing.
   const day = useDayFeed(useVisible());
   const todayLanes = buildBoard(rows, 'today', '', new Date(t.now)).lanes;
-  // After the working day ends, or while the calendar cannot be read, the card stays and reads "Day over" (free is null).
+  // After the working day ends, or while the calendar cannot be read, the card stays and reads "Day over" or "Calendar not read" (free is null).
   const dayOver = new Date(t.now).getHours() >= DAY_END_HOUR;
   const free = day.calendar === 'ok' && day.at !== null && !dayOver ? freeMinutes(day.events, t.now) : null;
   // The count cards and the facts line: a dash until the board has been read once.
@@ -165,7 +165,7 @@ export function TasksPlace() {
     <section className="work tasks-place zones" data-place="tasks" aria-label="Tasks">
       <div className="wing">
         <CountTiles counts={counts} />
-        <FreeBar free={free} lanes={todayLanes} facts={facts} />
+        <FreeBar free={free} dayOver={dayOver} lanes={todayLanes} facts={facts} />
         <AddBar text={draft.text} lane={draft.lane} due={draft.due} busy={draft.busy} error={draft.error} onText={draft.setText} onLane={draft.setLane} onDue={draft.setDue} onSend={() => void draft.send()} />
       </div>
       <div className="tb">
