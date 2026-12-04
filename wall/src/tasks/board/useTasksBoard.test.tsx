@@ -493,3 +493,56 @@ it('a bad estimate choice is ignored before anything is written', async () => {
   expect(writes).toBe(0);
   expect(result.current.estBusy.size).toBe(0);
 });
+
+const withSubs = (id: string, done: boolean[]) => ({
+  ...row(id),
+  subtasks_total: done.length,
+  subtasks_done: done.filter(Boolean).length,
+  subtasks: done.map((d, i) => ({ id: `${id}s${i + 1}`, title: `S${i + 1}`, done: d, sort_order: i })),
+});
+
+it('a subtask tick shows at once with the count, a second tick of it while one runs is ignored, and the read settles it', async () => {
+  let stored = [false, true];
+  mocks.set('wall2_tasks_board', () => [withSubs('a', stored)]);
+  let writes = 0;
+  let release: () => void = () => {};
+  mocks.set('wall2_subtask_done', () => {
+    writes += 1;
+    return new Promise<boolean>((r) => (release = () => ((stored = [true, true]), r(true))));
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.setSubtask('a', 'as1', true, 'Subtask done'));
+  act(() => result.current.setSubtask('a', 'as1', false, 'Subtask not done'));
+  expect(writes).toBe(1);
+  expect(result.current.subBusy.has('a/as1')).toBe(true);
+  expect(result.current.tasks[0]!.subtasks![0]!.done).toBe(true);
+  expect(result.current.tasks[0]!.subtasks_done).toBe(2);
+  release();
+  await flush();
+  expect(result.current.subBusy.size).toBe(0);
+  expect(result.current.tasks[0]!.subtasks_done).toBe(2);
+});
+
+it('a failed subtask tick flips back, says why, and the error clears on a read showing the aim or on closing the row', async () => {
+  let stored = [false];
+  mocks.set('wall2_tasks_board', () => [withSubs('a', stored)]);
+  mocks.set('wall2_subtask_done', () => Promise.reject(new Error('The service answered 500')));
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.setSubtask('a', 'as1', true, 'Subtask done'));
+  await flush();
+  expect(result.current.tasks[0]!.subtasks![0]!.done).toBe(false);
+  expect(result.current.tasks[0]!.subtasks_done).toBe(0);
+  expect(result.current.subErrors.a).toBe('The service answered 500');
+  // The write had landed after all: a later read shows the aimed state and the error goes.
+  stored = [true];
+  await flush(2 * 60_000);
+  expect(result.current.subErrors.a).toBeUndefined();
+  stored = [false];
+  act(() => result.current.setSubtask('a', 'as1', true, 'Subtask done'));
+  await flush();
+  expect(result.current.subErrors.a).toBeDefined();
+  act(() => result.current.clearSubError('a'));
+  expect(result.current.subErrors.a).toBeUndefined();
+});

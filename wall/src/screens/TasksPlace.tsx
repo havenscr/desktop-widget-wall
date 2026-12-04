@@ -11,6 +11,7 @@ import { useAddDraft } from '../tasks/board/useAddDraft';
 import { dueAnnouncement, dueFields, type DueChoice } from '../tasks/board/dueTask';
 import { estimateAnnouncement, type EstimateChoice } from '../tasks/board/estimateTask';
 import { tagAnnouncement } from '../tasks/board/tagsTask';
+import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
 import { VIEWS, buildBoard, dueCounts, inView, summaryText, type BoardView } from '../tasks/board/model';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
@@ -95,6 +96,22 @@ export function TasksPlace() {
     if (!rows.some((x) => x.id === id)) return;
     setTags(id, next, tagAnnouncement(pick, added));
   };
+  // A subtask tick: announced; the row stays open and in every view.
+  const { setSubtask } = t;
+  const onSubtask = (id: string, subId: string, done: boolean) => {
+    if (!rows.some((x) => x.id === id)) return;
+    setSubtask(id, subId, done, subtaskAnnouncement(done));
+  };
+  // A failed subtask tick opens its row again so its reason is in view.
+  const subErrorKey = Object.keys(t.subErrors).join('\u0000');
+  const seenSubErrors = useRef('');
+  useEffect(() => {
+    const ids = subErrorKey === '' ? [] : subErrorKey.split('\u0000');
+    const fresh = ids.filter((id) => !seenSubErrors.current.split('\u0000').includes(id));
+    seenSubErrors.current = subErrorKey;
+    const back = fresh.find((id) => board.lanes.some((l) => l.tasks.some((x) => x.id === id)));
+    if (back !== undefined) setOpenId(back);
+  }, [subErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // A failed tag change opens its row again so its reason is in view.
   const tagErrorKey = Object.keys(t.tagErrors).join('\u0000');
   const seenTagErrors = useRef('');
@@ -201,6 +218,9 @@ export function TasksPlace() {
         <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-tag-note="">
           {t.tagNote}
         </span>
+        <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-sub-note="">
+          {t.subNote}
+        </span>
         <div className="tb-lanes">
           {board.lanes.map((lane) => (
             <BoardLane
@@ -215,6 +235,7 @@ export function TasksPlace() {
                 t.clearDueError(id);
                 t.clearEstError(id);
                 t.clearTagError(id);
+                t.clearSubError(id);
                 setOpenId((cur) => (cur === id ? null : id));
               }}
               onDone={onDone}
@@ -231,6 +252,9 @@ export function TasksPlace() {
               tagBusy={t.tagBusy}
               tagErrors={t.tagErrors}
               onTags={onTags}
+              subBusy={t.subBusy}
+              subErrors={t.subErrors}
+              onSubtask={onSubtask}
             />
           ))}
         </div>

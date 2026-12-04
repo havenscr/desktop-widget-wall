@@ -14,6 +14,14 @@ import { minutesText, type Lane, type LaneId } from './model';
 /** The foot fade's height (the shared lane fade), where the last line of a row would read faint. */
 const FOOT_FADE_PX = 64;
 
+/** The ids of one task's subtasks that are being written, from the board's `task/sub` keys. */
+function subBusyOf(keys: ReadonlySet<string>, taskId: string): ReadonlySet<string> | undefined {
+  if (keys.size === 0) return undefined;
+  const prefix = `${taskId}/`;
+  const ids = [...keys].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
+  return ids.length === 0 ? undefined : new Set(ids);
+}
+
 export function BoardLane({
   lane,
   now,
@@ -35,6 +43,9 @@ export function BoardLane({
   tagBusy,
   tagErrors,
   onTags,
+  subBusy,
+  subErrors,
+  onSubtask,
 }: {
   lane: Lane;
   now: number;
@@ -56,10 +67,14 @@ export function BoardLane({
   tagBusy: ReadonlySet<string>;
   tagErrors: Record<string, string>;
   onTags: (id: string, next: TaskTag[], pick: TaskTag, added: boolean) => void;
+  /** Subtasks (`task/sub`) being written. */
+  subBusy: ReadonlySet<string>;
+  subErrors: Record<string, string>;
+  onSubtask: (taskId: string, subId: string, done: boolean) => void;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
-  const edge = useListEdge([lane.tasks, openId, marks, pendingIds, moving, moveErrors, dueBusy, dueErrors, estBusy, estErrors, tagBusy, tagErrors]);
+  const edge = useListEdge([lane.tasks, openId, marks, pendingIds, moving, moveErrors, dueBusy, dueErrors, estBusy, estErrors, tagBusy, tagErrors, subBusy, subErrors]);
   const edgeRef = edge.ref;
   const edgeCheck = edge.onScroll;
   const setList = useCallback(
@@ -149,6 +164,9 @@ export function BoardLane({
                 tagBusy={tagBusy.has(task.id)}
                 tagError={tagErrors[task.id]}
                 onTags={(next, pick, added) => onTags(task.id, next, pick, added)}
+                subBusy={subBusyOf(subBusy, task.id)}
+                subError={subErrors[task.id]}
+                onSubtask={(subId, done) => onSubtask(task.id, subId, done)}
               />
             ))}
           </ul>

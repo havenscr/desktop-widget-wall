@@ -192,14 +192,38 @@ const EXTRAS: Record<string, MockExtra> = {
 };
 const EVERY_MARK: MockExtra = { sub: [2, 5], notes: true, links: 3, files: 1, comments: 2, made: 30, upd: 2 };
 
+const SUB_WORDS = [
+  'Gather the figures from the last three months',
+  'Check each line against the signed copy and mark every difference for the owner to review before the end of the week',
+  'Email the draft to the team',
+  'Book the room',
+  'Write up what was decided and file it with the other notes from the meeting, then tell everyone involved where it is',
+  'Confirm the date',
+];
+/** The ticks the page has written, by `task/sub`; a subtask not listed shows as the mock first made it. */
+const subTicked = new Map<string, boolean>();
+/** A task's subtasks, in order. `?subs=N` gives every task N of them with long titles (about every third one done); otherwise the counts of EXTRAS. */
+function mockSubtasks(id: string, count: [done: number, total: number] | undefined) {
+  const knobN = Number(knob('subs'));
+  const total = Number.isInteger(knobN) && knobN > 0 && knobN <= 40 ? knobN : (count?.[1] ?? 0);
+  return Array.from({ length: total }, (_, i) => {
+    const sid = `${id}s${i + 1}`;
+    const first = knobN > 0 ? i % 3 === 2 : i < (count?.[0] ?? 0);
+    return { id: sid, title: knobN > 0 ? `${SUB_WORDS[i % SUB_WORDS.length]}${knobN > 6 ? '' : ` (part ${i + 1})`}` : `Subtask ${i + 1} of ${total}`, done: subTicked.get(`${id}/${sid}`) ?? first, sort_order: i };
+  });
+}
+
+const extraOf = (id: string): MockExtra | undefined => (id === 'bx1' || id === 'bx2' || id === 'bx2b' ? EVERY_MARK : EXTRAS[id]);
+
 function boardExtra(t: BoardTask) {
-  const e = t.id === 'bx1' || t.id === 'bx2' || t.id === 'bx2b' ? EVERY_MARK : EXTRAS[t.id];
+  const e = extraOf(t.id);
   const stamp = (ago: number) => day(-ago).toISOString();
+  const subs = mockSubtasks(t.id, e?.sub);
   return {
     list: BUCKETS[t.bucket]?.name,
     created_at: stamp(e?.made ?? 10),
     updated_at: stamp(e?.upd ?? 10),
-    ...(e?.sub ? { subtasks_done: e.sub[0], subtasks_total: e.sub[1] } : {}),
+    ...(subs.length > 0 ? { subtasks_done: subs.filter((x) => x.done).length, subtasks_total: subs.length, subtasks: subs } : {}),
     has_notes: e?.notes === true,
     ...(e?.links ? { links: e.links } : {}),
     ...(e?.files ? { files: e.files } : {}),
@@ -350,6 +374,16 @@ export function registerTaskMocks(): void {
     }
     board = board.map((t) => (t.id === args.id ? { ...t, tags: stored } : t));
     return stored.map(mockTag);
+  });
+  // Subtask tick: the subtask's done changes on the mock board. `?subfail=1` makes every tick fail (a plain reason); `?subfail=2` is a timeout; `?subfail=wait` never answers.
+  mocks.set('wall2_subtask_done', async (args) => {
+    if (typeof args?.taskId !== 'string' || typeof args?.subId !== 'string' || typeof args?.done !== 'boolean') throw new Error('Invalid task');
+    if (!mockSubtasks(args.taskId, extraOf(args.taskId)?.sub).some((x) => x.id === args.subId)) throw new Error('Unknown subtask');
+    if (knob('subfail') === 'wait') await new Promise(() => {});
+    if (knob('subfail') === '1') throw new Error('The service answered 500');
+    if (knob('subfail') === '2') throw new Error('Could not reach the service');
+    subTicked.set(`${args.taskId}/${args.subId}`, args.done);
+    return args.done;
   });
   mocks.set('wall2_task_done', (args) => {
     tasks = tasks.filter((t) => t.id !== args?.id);

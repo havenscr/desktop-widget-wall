@@ -76,6 +76,9 @@ export function BoardRow({
   tagBusy,
   tagError,
   onTags,
+  subBusy,
+  subError,
+  onSubtask,
 }: {
   task: TaskItem;
   now: number;
@@ -106,6 +109,12 @@ export function BoardRow({
   tagError?: string;
   /** The task's tags after a tick: the whole new list and the tag that was ticked or cleared. */
   onTags: (next: TaskTag[], pick: TaskTag, added: boolean) => void;
+  /** The ids of this task's subtasks whose tick is being written. */
+  subBusy?: ReadonlySet<string>;
+  /** Why this task's last subtask tick failed. */
+  subError?: string;
+  /** A subtask was ticked or cleared: its id and the new state. */
+  onSubtask?: (subId: string, done: boolean) => void;
 }) {
   const info = useId();
   const moveBtn = useRef<HTMLButtonElement>(null);
@@ -152,13 +161,14 @@ export function BoardRow({
   const est = estText(task.est);
   const ticked = mark === 'done' || pending;
   const tags = task.tags ?? [];
+  const subs = task.subtasks ?? [];
   const facts = detailFacts(task);
   const ages = agesText(task, at);
   return (
     <li
       ref={rowRef}
       style={pending && tickH !== null ? { minHeight: tickH, maxHeight: tickH } : undefined}
-      aria-busy={moving || dueBusy || estBusy || tagBusy ? true : undefined}
+      aria-busy={moving || dueBusy || estBusy || tagBusy || (subBusy?.size ?? 0) > 0 ? true : undefined}
       data-task={task.id}
       data-open={open ? '' : undefined}
       className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${open ? ' open' : ''}`}
@@ -395,6 +405,37 @@ export function BoardRow({
               />
             )}
           </div>
+          {subs.length > 0 && (
+            <ul className="tb-subs" aria-label={`Subtasks, ${subs.filter((x) => x.done).length} of ${subs.length} done`}>
+              {subs.map((sub) => {
+                const busy = subBusy?.has(sub.id) ?? false;
+                const name = sub.title.trim() === '' ? 'Untitled subtask' : sub.title;
+                return (
+                  <li key={sub.id}>
+                    <button
+                      type="button"
+                      role="checkbox"
+                      className={`tb-subrow${sub.done ? ' on' : ''}`}
+                      data-sub={sub.id}
+                      aria-checked={sub.done}
+                      aria-disabled={busy ? true : undefined}
+                      onClick={busy ? undefined : () => onSubtask?.(sub.id, !sub.done)}
+                    >
+                      <i className="ck" aria-hidden="true">
+                        {sub.done && <IconCheck size={16} stroke={3} />}
+                      </i>
+                      <span className="tb-subtitle">{name}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {subError && (
+            <p className="tb-err tb-moveerr tb-suberr" role="alert">
+              Could not save the tick: {subError}
+            </p>
+          )}
         </div>
       )}
     </li>
