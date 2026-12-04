@@ -145,6 +145,8 @@ function boardTasks(): BoardTask[] {
     t('bx3', 'A task with no marks at all', 'q3', 2, null, [], 0),
   ];
   const mode = knob('board');
+  // `?board=twin`: bx2b is an exact copy of bx2 (marks under its title, chips), so a ticked bx2 can be measured against an untouched twin.
+  if (mode === 'twin') return [...base, ...base.filter((x) => x.id === 'bx2').map((x) => ({ ...x, id: 'bx2b' }))];
   if (mode === 'long') {
     return base.map((x, i) => (i % 2 === 0 ? { ...x, title: `${x.title}, then check it with everyone involved and write down what was decided in the shared notes` } : x));
   }
@@ -191,7 +193,7 @@ const EXTRAS: Record<string, MockExtra> = {
 const EVERY_MARK: MockExtra = { sub: [2, 5], notes: true, links: 3, files: 1, comments: 2, made: 30, upd: 2 };
 
 function boardExtra(t: BoardTask) {
-  const e = t.id === 'bx1' || t.id === 'bx2' ? EVERY_MARK : EXTRAS[t.id];
+  const e = t.id === 'bx1' || t.id === 'bx2' || t.id === 'bx2b' ? EVERY_MARK : EXTRAS[t.id];
   const stamp = (ago: number) => day(-ago).toISOString();
   return {
     list: BUCKETS[t.bucket]?.name,

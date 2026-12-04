@@ -325,6 +325,13 @@
 }
 /* A ticked row inside its undo window (TickWait, shared with Work). Work sets its size only under .tasks; here nothing did, so the text
    inherited the zone's 22 px. The board row gets its own title font, a two line clamp, and Undo at the board's button size. */
+.tb-row.pending {
+  /* The inline min and max height (the height the row had when ticked) hold; the contents sit in the middle of it. */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+}
 .tb-row .tick-wait {
   box-sizing: border-box;
   height: auto;

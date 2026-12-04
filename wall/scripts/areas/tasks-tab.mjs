@@ -564,14 +564,21 @@ function measureTasks() {
       }
       const s = tickRow.querySelector('.tick-text s');
       if (s && getComputedStyle(s).fontSize !== a.fontSize) fails.push('tasks: the struck title is ' + getComputedStyle(s).fontSize + ', a normal row title is ' + a.fontSize);
-      // The row it replaced: an untouched closed row with a one line title and no marks is 40 px; a two line title is its text plus 14 px (7 above and below).
+      // The row it replaced. A twin (same task copied under id + "b", `board=twin`) is an untouched row with the same marks and chips: the ticked row is exactly its height.
+      // Without a twin: an untouched closed row with a one line title and no marks is 40 px plus its 1 px rule; a two line title is its text plus 14 px plus the rule.
       const th = txt.getBoundingClientRect().height;
-      const want = Math.max(40, th + 14) + 1;
-      if (Math.abs(rb.height - want) > 0.5) fails.push('tasks: the ticked row is ' + r1(rb.height) + ' px tall, the row it replaced is ' + r1(want) + ' px');
-      if (th <= 26.5) {
-        const plain = [...document.querySelectorAll('.tb-row:not(.pending):not(.open)')].find((li) => li.querySelector('.tb-title').getBoundingClientRect().height <= 26.5 && li.querySelector('.tb-main').getBoundingClientRect().height <= 40.5);
-        if (!plain) fails.push('tasks: no untouched one line row to measure the ticked row against');
-        else if (Math.abs(plain.getBoundingClientRect().height - rb.height) > 0.5) fails.push('tasks: the ticked one line row is ' + r1(rb.height) + ' px tall, an untouched one line row is ' + r1(plain.getBoundingClientRect().height) + ' px');
+      const twin = document.querySelector('.tb-row[data-task="' + tickRow.getAttribute('data-task') + 'b"]');
+      if (twin) {
+        const tb = twin.getBoundingClientRect().height;
+        if (Math.abs(rb.height - tb) > 0.5) fails.push('tasks: the ticked row is ' + r1(rb.height) + ' px tall, the same row untouched is ' + r1(tb) + ' px (rows below would jump)');
+      } else {
+        const want = Math.max(40, th + 14) + 1;
+        if (Math.abs(rb.height - want) > 0.5) fails.push('tasks: the ticked row is ' + r1(rb.height) + ' px tall, the row it replaced is ' + r1(want) + ' px');
+        if (th <= 26.5) {
+          const plain = [...document.querySelectorAll('.tb-row:not(.pending):not(.open)')].find((li) => li.querySelector('.tb-title').getBoundingClientRect().height <= 26.5 && li.querySelector('.tb-main').getBoundingClientRect().height <= 40.5);
+          if (!plain) fails.push('tasks: no untouched one line row to measure the ticked row against');
+          else if (Math.abs(plain.getBoundingClientRect().height - rb.height) > 0.5) fails.push('tasks: the ticked one line row is ' + r1(rb.height) + ' px tall, an untouched one line row is ' + r1(plain.getBoundingClientRect().height) + ' px');
+        }
       }
       const mk = getComputedStyle(txt).maskImage;
       if (txt.scrollHeight > txt.clientHeight + 1 && (!mk || mk === 'none')) fails.push('tasks: a ticked title over two lines is cut with no fade');
@@ -665,7 +672,8 @@ export default {
       variant('All, long titles', 'board=long', { click: ALL }),
       variant('Today, empty lanes', 'board=empty'),
       variant('Today, zero counts', 'board=none'),
-      variant('All, a ticked row inside its undo window (short title)', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=bx2] .tb-check' }),
+      variant('All, a ticked row inside its undo window (short title)', '', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b23] .tb-check' }),
+      variant('All, a ticked row with marks under its title keeps its height', 'board=twin', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=bx2] .tb-check' }),
       variant('All, a ticked row inside its undo window (long title)', 'board=long', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(1) .tb-check' }),
       variant('All, a lane overflows', 'board=many', { click: ALL }),
       variant('All, every mark, long titles', 'board=long', { click: ALL }),
@@ -818,9 +826,14 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Today, typical',
       },
       'tasktab-ticked-padding': {
-        css: '.tb-row .tick-wait { padding: 7px 0 !important; }',
+        css: '.tb-row.pending { min-height: 0 !important; max-height: none !important; } .tb-row .tick-wait { padding: 7px 0 !important; }',
         expect: /^ *FAIL tasks: the ticked (one line )?row is .* px tall/m,
         appliesTo: (v) => v.name === 'Tasks, All, a ticked row inside its undo window (short title)',
+      },
+      'tasktab-ticked-height-not-kept': {
+        css: '.tb-row.pending { min-height: 0 !important; max-height: none !important; }',
+        expect: /^ *FAIL tasks: the ticked row is .* px tall, the same row untouched is/m,
+        appliesTo: (v) => v.name === 'Tasks, All, a ticked row with marks under its title keeps its height',
       },
       'tasktab-ticked-no-fade': {
         css: '.tb-row .tick-text.clip { -webkit-mask-image: none !important; mask-image: none !important; }',
