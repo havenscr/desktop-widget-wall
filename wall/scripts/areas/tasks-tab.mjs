@@ -982,8 +982,8 @@ export default {
       variant('Sweep, the Friday chip beside Find', 'sweep=on'),
       variant('Sweep, the card', 'sweep=on', { click: '.tb-sweep', checks: ['.tb'] }),
       variant('Sweep, the card, a long title', 'sweep=on&board=long', { click: '.tb-sweep', checks: ['.tb'] }),
-      variant('Sweep, the done screen', 'sweep=on&sweepn=2', { click: '.tb-sweep >> .sw-key.keep >> .sw-key.keep', checks: ['.tb'] }),
-      variant('Sweep, a failed write', 'sweep=on&sweepfail=1', { click: '.tb-sweep >> .sw-key.next', checks: ['.tb'] }),
+      variant('Sweep, the done screen', 'sweep=on&sweepn=2', { click: '.tb-sweep >> .sw-key.keep >> .sw-cap >> .sw-key.keep', checks: ['.tb'] }),
+      variant('Sweep, a failed write', 'sweep=on&sweepn=1&sweepfail=1', { click: '.tb-sweep >> .sw-key.next >> .sw-cap >> .sw-endkeys .sw-key', checks: ['.tb'] }),
     ],
     measurements: { tasksTab: measureTasks },
     rules: {
