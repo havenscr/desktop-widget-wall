@@ -6,28 +6,29 @@ import { mocks } from '../bridge/tauri';
 import { TICK_UNDO_MS } from '../tasks/pendingTick';
 import { ANNOUNCE_MS, TasksPlace } from './TasksPlace';
 
-const date = (n: number) => {
-  const d = new Date();
+const date = (n: number, from: Date = new Date()) => {
+  const d = new Date(from);
   d.setDate(d.getDate() + n);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-const row = (id: string, title: string, quadrant: string | null, due: number | null, extra: Record<string, unknown> = {}) => ({
+const row = (id: string, title: string, quadrant: string | null, due: number | null, extra: Record<string, unknown> = {}, from?: Date) => ({
   id,
   title,
-  due_at: due === null ? null : date(due),
+  due_at: due === null ? null : date(due, from),
   due_is_all_day: true,
   quadrant,
   est: '30',
   tags: [],
   ...extra,
 });
-const TASKS = [
-  row('a', 'Overdue urgent thing', 'q1', -2),
-  row('b', 'Due today important', 'q3', 0, { tags: [{ label: 'Work', icon: null, color: null }, { label: 'Phone Call', icon: null, color: null }, { label: 'Finance', icon: null, color: null }] }),
-  row('c', 'Later this week', 'q2', 3),
-  row('d', 'Someday', 'q4', null),
-  row('e', 'Unrated item', null, null),
+const tasksFrom = (from?: Date) => [
+  row('a', 'Overdue urgent thing', 'q1', -2, {}, from),
+  row('b', 'Due today important', 'q3', 0, { tags: [{ label: 'Work', icon: null, color: null }, { label: 'Phone Call', icon: null, color: null }, { label: 'Finance', icon: null, color: null }] }, from),
+  row('c', 'Later this week', 'q2', 3, {}, from),
+  row('d', 'Someday', 'q4', null, {}, from),
+  row('e', 'Unrated item', null, null, {}, from),
 ];
+const TASKS = tasksFrom();
 
 const css = readFileSync('src/styles/tasks.css', 'utf8') as string;
 const flush = async (ms = 0) => {
@@ -274,10 +275,12 @@ it('Now is gone: no Now list, no Now button on an open row, no Now chip', async 
 });
 
 it('the left column runs Due today, Free today (once the calendar reads), then Create a Task', async () => {
-  vi.setSystemTime(new Date(2026, 11, 3, 10, 0));
+  const fake = new Date(2026, 11, 3, 10, 0);
+  vi.setSystemTime(fake);
   const at = (h: number) => new Date(2026, 11, 3, h).toISOString();
   mocks.set('wall2_meet_day', () => ({ events: [{ key: 'm1', title: 'Meeting', start: at(11), end: at(12) }] }));
-  mocks.set('wall2_tasks_board', () => TASKS.map((x) => ({ ...x, due_at: x.due_at === null ? null : x.due_at })));
+  // The task dates are counted from the fake day, not from the real clock the module loaded under.
+  mocks.set('wall2_tasks_board', () => tasksFrom(fake));
   render(<TasksPlace />);
   await flush();
   const wing = document.querySelector('.tasks-place > .wing') as HTMLElement;
@@ -286,6 +289,16 @@ it('the left column runs Due today, Free today (once the calendar reads), then C
   expect(wing.querySelector('.tp-due [aria-label="Tasks"]') ?? wing.querySelector('.tp-due .tasks')).not.toBeNull();
   // 10:00 to 17:00 is 7h, less the 1h meeting; the Today board holds two 30 minute tasks.
   expect(within(wing).getByText('6h free, 1h on the board')).toBeTruthy();
+});
+
+it.each([new Date(2026, 11, 3, 10, 0), new Date(2027, 0, 15, 10, 0)])('Free today counts the same on a fake day apart from the real one: %s', async (fake) => {
+  vi.setSystemTime(fake);
+  const at = (h: number) => new Date(fake.getFullYear(), fake.getMonth(), fake.getDate(), h).toISOString();
+  mocks.set('wall2_meet_day', () => ({ events: [{ key: 'm1', title: 'Meeting', start: at(11), end: at(12) }] }));
+  mocks.set('wall2_tasks_board', () => tasksFrom(fake));
+  render(<TasksPlace />);
+  await flush();
+  expect(within(document.querySelector('.tasks-place > .wing') as HTMLElement).getByText('6h free, 1h on the board')).toBeTruthy();
 });
 
 it('the Free today bar is left out once the working day is over', async () => {

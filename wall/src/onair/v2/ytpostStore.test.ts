@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import type { PostAccounts } from '../ytpost';
-import { capLeft, clip, codePoints, errorLine, left, LOST_MS, mention, POLL_MS, POSTED_MS, POST_CAP, useYtPost } from './ytpostStore';
+import { capLeft, clip, codePoints, errorLine, left, LOST_MS, mention, NOT_ALLOWED_HINT, POLL_MS, POSTED_MS, POST_CAP, useYtPost, whyLine } from './ytpostStore';
 
 const ACCOUNTS: PostAccounts = {
   setup: true,
@@ -119,7 +119,7 @@ it('undo cancels the ticket and keeps the text', async () => {
 });
 
 it('every fixed word shows one line, and the text stays in the box', async () => {
-  for (const word of ['signed-out', 'chat-ended', 'chat-off', 'not-allowed', 'too-fast', 'quota', 'too-long', 'gone', 'down', 'failed', 'unknown', 'expired']) {
+  for (const word of ['signed-out', 'chat-ended', 'chat-off', 'not-allowed', 'too-fast', 'blocked', 'members-only', 'slow-mode', 'quota', 'too-long', 'gone', 'down', 'failed', 'unknown', 'expired']) {
     useYtPost.getState().reset();
     useYtPost.getState().open(TARGET);
     await settle();
@@ -386,4 +386,48 @@ it('a paste cut to 200 code points sets the clipped flag; a short edit clears it
   expect(useYtPost.getState().clipped).toBe(true);
   useYtPost.getState().setText('short');
   expect(useYtPost.getState().clipped).toBe(false);
+});
+
+it('a refused post keeps the account and shows what YouTube said', async () => {
+  mocks.set('wall2_ytpost_why', () => ({ reason: 'forbidden', status: 403 }));
+  useYtPost.getState().open(TARGET);
+  await settle();
+  useYtPost.getState().pick('hc');
+  await useYtPost.getState().send();
+  answer = 'not-allowed';
+  await vi.advanceTimersByTimeAsync(500);
+  const s = useYtPost.getState();
+  expect([s.error, s.errorSlot, s.why]).toEqual(['not-allowed', 'hc', { reason: 'forbidden', status: 403 }]);
+  expect(whyLine(s.why!)).toBe('YouTube said: forbidden (403)');
+  expect(NOT_ALLOWED_HINT).toBe('Check who can chat in YouTube Studio');
+  useYtPost.getState().setText('@Rowan again');
+  expect(useYtPost.getState().why).toBeNull();
+});
+
+it('a failing why call leaves the plain error', async () => {
+  mocks.set('wall2_ytpost_why', () => {
+    throw 'gone';
+  });
+  useYtPost.getState().open(TARGET);
+  await settle();
+  useYtPost.getState().pick('ae');
+  await useYtPost.getState().send();
+  answer = 'not-allowed';
+  await vi.advanceTimersByTimeAsync(500);
+  expect([useYtPost.getState().error, useYtPost.getState().why]).toEqual(['not-allowed', null]);
+});
+
+it('a new send clears the old refusal, so a local failure shows no YouTube said line', async () => {
+  mocks.set('wall2_ytpost_why', () => ({ reason: 'forbidden', status: 403 }));
+  useYtPost.getState().open(TARGET);
+  await settle();
+  useYtPost.getState().pick('hc');
+  await useYtPost.getState().send();
+  answer = 'not-allowed';
+  await vi.advanceTimersByTimeAsync(500);
+  expect([useYtPost.getState().why !== null, useYtPost.getState().errorSlot]).toEqual([true, 'hc']);
+  queueError = 'too-fast';
+  await useYtPost.getState().send();
+  const s = useYtPost.getState();
+  expect([s.error, s.why, s.errorSlot]).toEqual(['too-fast', null, null]);
 });
