@@ -936,8 +936,10 @@ pub async fn wall2_tasks_board(window: tauri::WebviewWindow, app: tauri::AppHand
                 join_list_names(&mut tasks, &buckets);
             }
         }
-        if let Ok(mut subs) = BOARD_SUBS.lock() {
-            *subs = tasks.iter().filter_map(|t| t.extra.subtasks.as_ref().map(|l| (t.id.clone(), l.iter().map(|s| s.id.clone()).collect()))).collect();
+        // Subtask ids and shown ids are written together under one lock, so a tick checks against one read.
+        if let Ok(mut held) = BOARD_SUBS.lock() {
+            held.0 = tasks.iter().filter_map(|t| t.extra.subtasks.as_ref().map(|l| (t.id.clone(), l.iter().map(|s| s.id.clone()).collect()))).collect();
+            held.1 = tasks.iter().map(|t| t.id.clone()).collect();
         }
         if let Ok(mut ids) = BOARD_SHOWN.lock() {
             *ids = tasks.iter().map(|t| t.id.clone()).collect();
@@ -948,8 +950,10 @@ pub async fn wall2_tasks_board(window: tauri::WebviewWindow, app: tauri::AppHand
     .map_err(|_| "The request did not finish".to_string())?
 }
 
-/// Per task id, the subtask ids the board's last good read showed. A subtask can be ticked only through the task that listed it.
-static BOARD_SUBS: std::sync::LazyLock<Mutex<std::collections::HashMap<String, Vec<String>>>> = std::sync::LazyLock::new(Default::default);
+/// From the board's last good read, held under one lock: per task id the subtask ids it showed (a subtask can be ticked only
+/// through the task that listed it), and the task ids it showed.
+type BoardSubs = (std::collections::HashMap<String, Vec<String>>, Vec<String>);
+static BOARD_SUBS: std::sync::LazyLock<Mutex<BoardSubs>> = std::sync::LazyLock::new(Default::default);
 
 /// What the board's last read holds for one task's tags that the wall must not lose: the entries it does not show
 /// (not text, empty, over 40 characters, or with a control or invisible character) kept as the store sent them, and
@@ -1427,8 +1431,7 @@ fn subtask_reason_word(err: &str) -> &'static str {
 #[tauri::command]
 pub async fn wall2_subtask_done(window: tauri::WebviewWindow, app: tauri::AppHandle, task_id: String, sub_id: String, done: bool) -> Result<bool, String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
-    let subs = BOARD_SUBS.lock().map(|m| m.clone()).unwrap_or_default();
+    let (subs, board) = BOARD_SUBS.lock().map(|h| h.clone()).unwrap_or_default();
     let out = match check_subtask_done(window.label(), &task_id, &sub_id, done, &board, &subs) {
         Err(e) => Err(e),
         Ok(body) => {

@@ -546,3 +546,45 @@ it('a failed subtask tick flips back, says why, and the error clears on a read s
   act(() => result.current.clearSubError('a'));
   expect(result.current.subErrors.a).toBeUndefined();
 });
+
+it('two ticks on one task keep their own failures: A fails and B succeeds leaves A flagged until A lands', async () => {
+  const stored = [false, false];
+  mocks.set('wall2_tasks_board', () => [withSubs('a', stored)]);
+  mocks.set('wall2_subtask_done', (args: unknown) => {
+    const { subId, done } = args as { subId: string; done: boolean };
+    if (subId === 'as1') return Promise.reject(new Error('The service answered 500'));
+    stored[1] = done;
+    return Promise.resolve(done);
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.setSubtask('a', 'as1', true, 'Subtask done'));
+  await flush();
+  expect(result.current.subErrors.a).toBe('The service answered 500');
+  act(() => result.current.setSubtask('a', 'as2', true, 'Subtask done'));
+  await flush(2 * 60_000);
+  expect(stored[1]).toBe(true);
+  expect(result.current.subErrors.a).toBe('The service answered 500');
+  // A lands after all: the read shows its aim and only then does the failure go.
+  stored[0] = true;
+  await flush(2 * 60_000);
+  expect(result.current.subErrors.a).toBeUndefined();
+});
+
+it('two ticks on one task: B fails, A succeeds, B stays flagged', async () => {
+  const stored = [false, false];
+  mocks.set('wall2_tasks_board', () => [withSubs('a', stored)]);
+  mocks.set('wall2_subtask_done', (args: unknown) => {
+    const { subId, done } = args as { subId: string; done: boolean };
+    if (subId === 'as2') return Promise.reject(new Error('The service answered 500'));
+    stored[0] = done;
+    return Promise.resolve(done);
+  });
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.setSubtask('a', 'as2', true, 'Subtask done'));
+  await flush();
+  act(() => result.current.setSubtask('a', 'as1', true, 'Subtask done'));
+  await flush(2 * 60_000);
+  expect(result.current.subErrors.a).toBe('The service answered 500');
+});

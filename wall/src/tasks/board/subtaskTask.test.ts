@@ -20,6 +20,28 @@ describe('withSubtaskDone', () => {
   });
 });
 
+describe('withSubtaskDone with a stored count past the list', () => {
+  const list = Array.from({ length: 100 }, (_, i) => ({ id: `s${i}`, title: 'S', done: false }));
+  const big = { id: 't', title: 'T', due_at: null, due_is_all_day: false, quadrant: 'q1', subtasks_total: 101, subtasks_done: 1, subtasks: list };
+  it('moves the stored count by one, not the listed count', () => {
+    const next = withSubtaskDone(big, 's0', true);
+    expect(next.subtasks_done).toBe(2);
+    expect(next.subtasks_total).toBe(101);
+  });
+  it('counts a done subtask that was dropped from the list', () => {
+    const t = { ...big, subtasks_total: 102, subtasks_done: 1 };
+    expect(withSubtaskDone(t, 's1', true).subtasks_done).toBe(2);
+  });
+  it('untick lowers by one and clamps at zero', () => {
+    const t = { ...big, subtasks: list.map((s, i) => (i === 0 ? { ...s, done: true } : s)), subtasks_done: 1 };
+    expect(withSubtaskDone(t, 's0', false).subtasks_done).toBe(0);
+    expect(withSubtaskDone({ ...t, subtasks_done: 0 }, 's0', false).subtasks_done).toBe(0);
+  });
+  it('a tick that changes nothing returns the task as it was', () => {
+    expect(withSubtaskDone(big, 's0', false)).toBe(big);
+  });
+});
+
 describe('setSubtaskDone', () => {
   it('sends the ids and the state and returns what was kept', async () => {
     invoke.mockResolvedValue(false);

@@ -162,6 +162,9 @@ export function BoardRow({
   const ticked = mark === 'done' || pending;
   const tags = task.tags ?? [];
   const subs = task.subtasks ?? [];
+  // The header uses the stored numbers (the closed row's), since the list can be shorter than the total.
+  const marksNow = rowMarks(task);
+  const subHead = marksNow.subTotal > 0 ? { done: marksNow.subDone, total: marksNow.subTotal } : { done: subs.filter((x) => x.done).length, total: subs.length };
   const facts = detailFacts(task);
   const ages = agesText(task, at);
   return (
@@ -414,7 +417,7 @@ export function BoardRow({
             </div>
           </div>
           {subs.length > 0 && (
-            <ul className="tb-subs" aria-label={`Subtasks, ${subs.filter((x) => x.done).length} of ${subs.length} done`}>
+            <ul className="tb-subs" aria-label={`Subtasks, ${subHead.done} of ${subHead.total} done`}>
               {subs.map((sub) => {
                 const busy = subBusy?.has(sub.id) ?? false;
                 const name = sub.title.trim() === '' ? 'Untitled subtask' : sub.title;

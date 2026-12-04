@@ -16,12 +16,19 @@ export function subtaskAnnouncement(done: boolean): string {
   return done ? 'Subtask done' : 'Subtask not done';
 }
 
-/** The task with one subtask's done set; the count follows. A task without that subtask is returned as it was. */
+/**
+ * The task with one subtask's done set; the stored count moves by that subtask's change only, because the list can be shorter
+ * than the stored total (bad ids dropped, 100 at most). A task without that subtask, or a tick that changes nothing, is returned as it was.
+ */
 export function withSubtaskDone(task: TaskItem, subId: string, done: boolean): TaskItem {
   const list = task.subtasks;
-  if (!list || !list.some((s) => s.id === subId)) return task;
+  const was = list?.find((s) => s.id === subId);
+  if (!list || !was) return task;
+  if (was.done === done) return task;
   const next: SubtaskItem[] = list.map((s) => (s.id === subId ? { ...s, done } : s));
-  return { ...task, subtasks: next, subtasks_done: next.filter((s) => s.done).length };
+  const total = task.subtasks_total ?? list.length;
+  const base = task.subtasks_done ?? list.filter((s) => s.done).length;
+  return { ...task, subtasks: next, subtasks_done: Math.max(0, Math.min(total, base + (done ? 1 : -1))) };
 }
 
 /**
