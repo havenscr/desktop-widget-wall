@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { laneTitle } from './AddBar';
-import type { AddDue } from './addTask';
+import { addReason, type AddDue } from './addTask';
 import { willShow, type BoardView, type LaneId } from './model';
 
 /**
@@ -51,7 +51,7 @@ export function useAddDraft({
     } catch (e) {
       sending.current = false;
       if (!mounted.current) return;
-      setError(e instanceof Error && e.message !== '' ? e.message : 'Could not add the task');
+      setError(addReason(e));
       setBusy(false);
       return;
     }

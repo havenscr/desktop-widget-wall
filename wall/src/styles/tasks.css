@@ -10,13 +10,12 @@
   /* The clock (116) and the day line end at 172 of the band; the Due card, the Free bar and Create a Task take the rest of the column. */
   box-sizing: border-box;
   padding-top: 172px;
-  gap: 8px;
+  gap: 16px;
 }
-/* Overdue and Due today: two count cards side by side (tasks/board/CountTiles.tsx), the column's top area. Equal width and height,
-   16 px between them; the numbers grow to fill the height and the labels never wrap. */
+/* Overdue and Due today: two short count cards side by side (tasks/board/CountTiles.tsx), the column's top. Equal width, 56 px tall,
+   16 px between them; the number and the label share one line and the label never wraps. */
 .tp-tiles {
-  flex: 1;
-  min-height: 0;
+  flex: none;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
@@ -24,10 +23,12 @@
 .tp-tile {
   box-sizing: border-box;
   min-width: 0;
+  height: 56px;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 10px 14px;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 14px;
   background: rgba(10, 7, 28, 0.6);
@@ -35,14 +36,33 @@
 }
 .tp-tile-n {
   display: block;
-  font: 600 60px/1.1 var(--disp);
+  font: 600 38px/1 var(--disp);
   font-variant-numeric: tabular-nums;
 }
 .tp-tile-l {
   font: 500 16px/1.2 var(--disp);
   color: var(--dim);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+/* Three digits (128 and 128 is the widest the checks use): the number steps down and the label's tracking goes, so number and label keep 12 px from the card's edge; the label stays 16 px and on one line. */
+.tp-tile[data-digits='3'] {
+  gap: 8px;
+}
+.tp-tile[data-digits='3'] .tp-tile-n {
+  font-size: 30px;
+}
+.tp-tile[data-digits='3'] .tp-tile-l {
+  letter-spacing: 0;
+}
+.tp-tile[data-digits='4'] {
+  gap: 6px;
+}
+.tp-tile[data-digits='4'] .tp-tile-n {
+  font-size: 24px;
+}
+.tp-tile[data-digits='4'] .tp-tile-l {
+  letter-spacing: 0;
 }
 .tp-tile[data-kind='overdue'] .tp-tile-n {
   color: var(--amber);
@@ -50,12 +70,22 @@
 .tp-tile[data-kind='today'] .tp-tile-n {
   color: var(--cyan);
 }
+/* The time bar card (tasks/board/FreeBar.tsx): words, a bar split by lane, and the facts line. It takes the room the cards and Create a Task leave. */
 .tp-free {
-  flex: none;
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 0 14px;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: rgba(10, 7, 28, 0.6);
+}
+.tp-free > * {
+  flex: none;
 }
 .tp-free-txt {
   font: 500 18px/1.2 var(--disp);
@@ -63,21 +93,57 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.tp-free-txt b {
+  color: var(--tx);
+  font-weight: 600;
+}
+.tp-free.over .tp-free-plan {
+  color: var(--red);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .tp-free-bar {
-  display: block;
-  height: 6px;
-  border-radius: 3px;
+  display: flex;
+  height: 10px;
+  border-radius: 5px;
   background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
 }
+/* Each segment is its true share of the bar; the 2 px gap is padding inside it (the colour stops at the content box), so segments and gaps never add up to more. */
 .tp-free-bar > i {
   display: block;
+  flex: none;
+  box-sizing: border-box;
   height: 100%;
-  border-radius: 3px;
-  background: var(--mint);
+  padding-right: 2px;
+  background: var(--faint);
+  background-clip: content-box;
 }
-.tp-free.over .tp-free-bar > i {
+.tp-free-bar > i:last-child {
+  padding-right: 0;
+}
+.tp-free-bar > i:first-child {
+  border-radius: 5px 0 0 5px;
+}
+.tp-free-bar > i[data-lane='q1'] {
+  background: var(--mag);
+}
+.tp-free-bar > i[data-lane='q2'] {
   background: var(--amber);
+}
+.tp-free-bar > i[data-lane='q3'] {
+  background: var(--cyan);
+}
+.tp-free-facts {
+  display: flex;
+  gap: 18px;
+  font: 400 16px/20px var(--body);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.tp-free-facts b {
+  color: var(--tx);
+  font-weight: 600;
 }
 .tb {
   grid-column: 2;
@@ -563,15 +629,15 @@
 }
 
 /* Create a Task (tasks/board/AddBar.tsx): the always-open quick add at the foot of the left column, a text field over the four
-   lane chips and a row of due chips and Add. Chips are 16 px text on 36 px buttons so the box stays about 150 px tall. */
+   lane chips and a row of due chips and Add. Chips are 16 px text on 36 px buttons so the box is about 138 px tall. */
 .tb-addbar {
   flex: none;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 7px;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: rgba(10, 7, 28, 0.72);
@@ -579,7 +645,7 @@
 .tb-addtext {
   box-sizing: border-box;
   width: 100%;
-  height: 36px;
+  height: 38px;
   padding: 0 14px;
   border-radius: 20px;
   border: 1px solid var(--cyan);
@@ -597,7 +663,7 @@
 }
 .tb-addgroup {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
 }
 .tb-addrow {
@@ -607,9 +673,9 @@
   gap: 6px;
 }
 .tb-addbar .tb-chip {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 16px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
   font: 600 16px/1 var(--disp);
 }
 .tb-addlanes .tb-addchip {
@@ -667,10 +733,38 @@
 .tb-addchip:disabled {
   opacity: 0.7;
 }
+/* A reason (a short fixed line, one line at 16 px) is a button that covers the due chips only: the lane chips and Add stay in view and work. A tap on it, or Escape, dismisses it and the due chips come back; while it shows they are out of the tab order (visibility). */
+.tb-adddue {
+  display: grid;
+  min-width: 0;
+}
+.tb-adddue > * {
+  grid-area: 1 / 1;
+}
 .tb-adderr {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--amber);
+  border-radius: 17px;
+  background: color-mix(in srgb, var(--amber) 14%, rgba(10, 7, 28, 0.98));
   color: var(--amber);
-  font: 400 16px/1.25 var(--body);
-  white-space: normal;
+  font: 500 16px/1 var(--body);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tb-adderr > span {
+  display: block;
+}
+.tb-adddue:has(.tb-adderr) .tb-adddays {
+  visibility: hidden;
+}
+.tb-adderr:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
 }
 .tb-addchip:focus-visible,
 .tb-addgo:focus-visible {

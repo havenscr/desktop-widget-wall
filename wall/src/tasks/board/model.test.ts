@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { TaskItem } from '../model';
-import { buildBoard, dueCounts, estMinutes, laneOf, matchesFind, minutesText, sortByDue, summaryText } from './model';
+import { buildBoard, dueCounts, estMinutes, factCounts, laneOf, matchesFind, minutesText, sortByDue, summaryText } from './model';
 
 const NOW = new Date(2026, 10, 11, 10, 0);
 const day = (n: number) => {
@@ -103,4 +103,27 @@ it('dueCounts: a timed due is today whatever the hour, an all day ISO string rea
   ];
   expect(dueCounts(tasks, NOW)).toEqual({ overdue: 2, today: 3 });
   expect(dueCounts([], NOW)).toEqual({ overdue: 0, today: 0 });
+});
+
+it('factCounts counts tasks due tomorrow from the full list and tasks with no estimate from today\'s board', () => {
+  const t = (id: string, d: number | null, est: TaskItem['est']) => task(id, { due_at: d === null ? null : day(d), est });
+  // Today's board holds overdue and due today: b (no estimate, due tomorrow) and d (no due date) are off it.
+  const tasks = [t('a', 1, '15'), t('b', 1, null), t('c', 0, undefined), t('d', null, null), t('e', 2, '30'), t('f', -1, null)];
+  expect(factCounts(tasks, NOW)).toEqual({ tomorrow: 2, noEstimate: 2 });
+  expect(factCounts([], NOW)).toEqual({ tomorrow: 0, noEstimate: 0 });
+});
+
+it('factCounts counts all day and timed tasks due tomorrow, at 23:59 as at noon', () => {
+  const late = new Date(2026, 10, 11, 23, 59);
+  const noon = new Date(2026, 10, 11, 12, 0);
+  const tomorrowMorning = new Date(2026, 10, 12, 0, 30).toISOString();
+  const tomorrowNight = new Date(2026, 10, 12, 23, 30).toISOString();
+  const tasks = [
+    task('allday', { due_at: day(1), due_is_all_day: true, est: '15' }),
+    task('morning', { due_at: tomorrowMorning, due_is_all_day: false, est: '15' }),
+    task('night', { due_at: tomorrowNight, due_is_all_day: false, est: '15' }),
+    task('today', { due_at: day(0), due_is_all_day: true, est: '15' }),
+  ];
+  expect(factCounts(tasks, late).tomorrow).toBe(3);
+  expect(factCounts(tasks, noon).tomorrow).toBe(3);
 });

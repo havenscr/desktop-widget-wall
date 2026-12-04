@@ -9,25 +9,38 @@ export type AddDue = 'today' | 'tomorrow' | null;
 /** The characters a title may not hold: control characters and the invisible ones that reorder or hide text (Rust refuses the same set). */
 const UNSAFE = /[\p{Cc}­؜​-‏‪-‮⁠-⁤⁦-⁯﻿]/u;
 
-/** The title as it will be sent (trimmed), or the plain reason it cannot be. */
+/**
+ * The reasons an add can show: short fixed lines that fit the one line over the day chips at 16 px. Nothing from a raw message
+ * (an Error's text, a string from Rust) is ever shown as it came.
+ */
+export const REASON_TITLE_EMPTY = 'Type a title first';
+export const REASON_TITLE_LONG = `Title over ${TITLE_MAX} characters`;
+export const REASON_TITLE_CHAR = 'Title has a bad character';
+/** A timed-out POST may have landed: say so, so a second add is not made blind. */
+export const NO_ANSWER = 'No answer: check the board';
+export const REASON_OTHER = 'Could not add the task';
+const KNOWN = new Set([REASON_TITLE_EMPTY, REASON_TITLE_LONG, REASON_TITLE_CHAR, NO_ANSWER, REASON_OTHER]);
+
+/** The title as it will be sent (trimmed), or the short reason it cannot be. */
 export function checkTitle(raw: string): { title: string } | { error: string } {
   const title = raw.trim();
-  if (title === '') return { error: 'Type a title first' };
-  if ([...title].length > TITLE_MAX) return { error: `The title is over ${TITLE_MAX} characters` };
-  if (UNSAFE.test(title)) return { error: 'The title has a character that cannot be used' };
+  if (title === '') return { error: REASON_TITLE_EMPTY };
+  if ([...title].length > TITLE_MAX) return { error: REASON_TITLE_LONG };
+  if (UNSAFE.test(title)) return { error: REASON_TITLE_CHAR };
   return { title };
 }
 
-/** The reason shown when the task app did not answer. */
-export const NO_ANSWER = 'No answer from the task app; check the board before adding again';
+/** "Not added: error 500" for an answer from the service with a status; "Not added: error N" never carries any other text. */
+const notAdded = (status: string) => `Not added: error ${status}`;
 
-/** The words for an error that came back from the command (a string from Rust, or an Error from the dev bridge). */
-function reasonOf(e: unknown): string {
-  const text = typeof e === 'string' ? e : e instanceof Error ? e.message : '';
-  const plain = text.trim();
-  if (plain === '') return 'Could not add the task';
-  // A timed-out POST may have landed: say so, so a second add is not made blind.
-  return plain === 'Could not reach the service' ? NO_ANSWER : plain;
+/** The short fixed reason for any failure of an add: a raw message (an Error's text, or a string from Rust) maps to one of these lines, never shown itself. */
+export function addReason(e: unknown): string {
+  const text = (typeof e === 'string' ? e : e instanceof Error ? e.message : '').trim();
+  if (text === 'Could not reach the service') return NO_ANSWER;
+  const status = /^The service answered (\d{3})$/.exec(text);
+  if (status) return notAdded(status[1]!);
+  if (/^Not added: error \d{3}$/.test(text) || KNOWN.has(text)) return text;
+  return REASON_OTHER;
 }
 
 /**
@@ -44,8 +57,8 @@ export async function addTask(rawTitle: string, lane: LaneId, due: AddDue): Prom
   try {
     id = await invoke<string>('wall2_task_add', { title: checked.title, lane, due });
   } catch (e) {
-    throw new Error(reasonOf(e));
+    throw new Error(addReason(e));
   }
-  if (typeof id !== 'string' || id === '') throw new Error('Could not add the task');
+  if (typeof id !== 'string' || id === '') throw new Error(REASON_OTHER);
   return id;
 }
