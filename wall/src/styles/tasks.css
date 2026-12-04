@@ -1304,7 +1304,7 @@
   gap: 16px;
 }
 .sw-endkeys {
-  grid-template-columns: 280px;
+  grid-template-columns: minmax(280px, max-content);
 }
 .sw-key {
   --k: var(--dim);

@@ -114,11 +114,20 @@ function measureTasks() {
         if (kb[0] && eb.bottom > kb[0].top + 0.5) out.push('tasks: the sweep failure runs into the keys');
       }
     } else {
-      if (!card.querySelector('.sw-name') || !/^Sweep done$/.test(card.querySelector('.sw-name').textContent.trim())) out.push('tasks: the done screen has no title');
+      if (!card.querySelector('.sw-name') || !/^(Sweep done|Not everything saved)$/.test(card.querySelector('.sw-name').textContent.trim())) out.push('tasks: the done screen has no title');
       const rows = [...sw.querySelectorAll('.sw-tally > div')];
       if (rows.length < 4 || rows.some((r) => r.getBoundingClientRect().width === 0)) out.push('tasks: the sweep tally is missing');
       const back = card.querySelector('.sw-key');
       if (!back || back.getBoundingClientRect().height < 56) out.push('tasks: the done screen has no Back to the board key');
+    }
+    // Every key label sits inside its own key, with the key's padding to spare (the back key's long label once crossed its borders).
+    for (const k of card.querySelectorAll('.sw-key')) {
+      const kr = k.getBoundingClientRect();
+      const bad = [...k.querySelectorAll('.sw-key-l, .sw-key-s')].find((l) => {
+        const lr = l.getBoundingClientRect();
+        return l.scrollWidth > l.clientWidth + 1 || lr.left < kr.left + 12 - 0.5 || lr.right > kr.right - 12 + 0.5;
+      });
+      if (bad) { out.push('tasks: the sweep key label "' + bad.textContent.trim().slice(0, 30) + '" does not fit inside its key'); break; }
     }
     return out;
   }
@@ -1049,6 +1058,7 @@ export default {
       variant('Sweep, the card, a long title', 'sweep=on&board=long', { click: '.tb-sweep', checks: ['.tb'] }),
       variant('Sweep, the done screen', 'sweep=on&sweepn=2', { click: '.tb-sweep >> .sw-key.keep >> .sw-cap >> .sw-key.keep', checks: ['.tb'] }),
       variant('Sweep, a failed write', 'sweep=on&sweepn=1&sweepfail=1', { click: '.tb-sweep >> .sw-key.next >> .sw-cap >> .sw-endkeys .sw-key', checks: ['.tb'] }),
+      variant('Sweep, the back step after a failed write', 'sweep=on&sweepn=1&sweepfail=1', { click: '.tb-sweep >> .sw-key.next >> .sw-err button:nth-child(2)', checks: ['.tb'] }),
     ],
     measurements: { tasksTab: measureTasks },
     rules: {
@@ -1545,6 +1555,16 @@ export default {
         css: '.sw-keys { grid-template-columns: repeat(4, 60px) !important; }',
         expect: /^ *FAIL tasks: (a sweep key is under|the sweep key \d is cut off)/m,
         appliesTo: (v) => v.name === 'Tasks, Sweep, the card',
+      },
+      'tasktab-sweep-endkey-narrow': {
+        css: '.sw-endkeys { grid-template-columns: 280px !important; }',
+        expect: /^ *FAIL tasks: the sweep key label .* does not fit inside its key/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the back step after a failed write',
+      },
+      'tasktab-sweep-endkey-narrow-done': {
+        css: '.sw-endkeys { grid-template-columns: 120px !important; }',
+        expect: /^ *FAIL tasks: the sweep key label .* does not fit inside its key/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the done screen',
       },
       'tasktab-sweep-title-cut': {
         css: '.sw-name { max-height: 24px !important; overflow: hidden !important; }',
