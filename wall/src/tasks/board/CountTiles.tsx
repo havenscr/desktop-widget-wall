@@ -1,4 +1,4 @@
-/** One count card: a big number over an uppercase label. A dash stands in while the count is not known. */
+/** One short count card: the number and an uppercase label on one line. A dash stands in while the count is not known. */
 function Tile({ kind, label, count }: { kind: 'overdue' | 'today'; label: string; count: number | null }) {
   return (
     <div className="tp-tile" data-kind={kind} role="group" aria-label={label}>
@@ -8,7 +8,7 @@ function Tile({ kind, label, count }: { kind: 'overdue' | 'today'; label: string
   );
 }
 
-/** Overdue and Due today as two large count cards side by side, from the board's own task list. */
+/** Overdue and Due today as two short count cards side by side, from the board's own task list. */
 export function CountTiles({ counts }: { counts: { overdue: number; today: number } | null }) {
   return (
     <div className="tp-tiles">

@@ -1,20 +1,55 @@
-import { minutesText } from './model';
+import { minutesText, type LaneId } from './model';
 
-/** The words under the bar: free calendar time against the summed estimates of today's board tasks. */
+/** The words in the time bar card: free calendar time against the summed estimates of today's board tasks. */
 export const freeText = (free: number, planned: number) => `${minutesText(free)} free, ${minutesText(planned)} on the board`;
 
+/** The words once the working day is over, or while the calendar cannot be read. */
+export const dayOverText = (planned: number) => `Day over, ${minutesText(planned)} on the board`;
+
 /**
- * "Free today" as a thin bar: the fill is the board's estimated time as a share of the free time, full (and amber) when the
- * board needs more than the day has. Hidden by the parent while the calendar cannot be read.
+ * The time bar card: the free time as a line of words over a bar split by lane (Both, Urgent, Important, Neither), then a facts line
+ * (due tomorrow, no estimate). The bar's full width is the free time, or the board's time when that is more (amber words) or when
+ * `free` is null (after the working day, or while the calendar cannot be read). Counts are null until the board has been read.
  */
-export function FreeBar({ free, planned }: { free: number; planned: number }) {
-  const over = planned > free;
-  const share = free <= 0 ? (planned > 0 ? 1 : 0) : Math.min(1, planned / free);
+export function FreeBar({
+  free,
+  lanes,
+  facts,
+}: {
+  free: number | null;
+  lanes: readonly { id: LaneId; minutes: number }[];
+  facts: { tomorrow: number; noEstimate: number } | null;
+}) {
+  const planned = lanes.reduce((sum, l) => sum + l.minutes, 0);
+  const over = free !== null && planned > free;
+  const total = Math.max(free ?? 0, planned);
   return (
     <div className={`tp-free${over ? ' over' : ''}`} role="group" aria-label="Free today">
-      <span className="tp-free-txt">{freeText(free, planned)}</span>
+      <span className="tp-free-txt">
+        {free === null ? (
+          <>
+            Day over, <b>{minutesText(planned)}</b> on the board
+          </>
+        ) : (
+          <>
+            <b>{minutesText(free)}</b> free, <b className="tp-free-plan">{minutesText(planned)}</b> on the board
+          </>
+        )}
+      </span>
       <span className="tp-free-bar" aria-hidden="true">
-        <i style={{ width: `${Math.round(share * 100)}%` }} />
+        {lanes
+          .filter((l) => l.minutes > 0)
+          .map((l) => (
+            <i key={l.id} data-lane={l.id} style={{ width: `${(l.minutes / total) * 100}%` }} />
+          ))}
+      </span>
+      <span className="tp-free-facts">
+        <span>
+          <b>{facts === null ? '–' : facts.tomorrow}</b> due tomorrow
+        </span>
+        <span>
+          <b>{facts === null ? '–' : facts.noEstimate}</b> with no estimate
+        </span>
       </span>
     </div>
   );

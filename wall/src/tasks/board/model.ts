@@ -119,3 +119,14 @@ export function dueCounts(tasks: readonly TaskItem[], now: Date): { overdue: num
   }
   return { overdue, today };
 }
+
+/** The facts line in the time bar card: open tasks due tomorrow, and open tasks with no estimate, from the board's full list. */
+export function factCounts(tasks: readonly TaskItem[], now: Date): { tomorrow: number; noEstimate: number } {
+  let tomorrow = 0;
+  let noEstimate = 0;
+  for (const t of tasks) {
+    if (dueDays(t, now) === 1) tomorrow += 1;
+    if (estMinutes(t.est) === 0) noEstimate += 1;
+  }
+  return { tomorrow, noEstimate };
+}

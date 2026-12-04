@@ -12,7 +12,7 @@ import { dueAnnouncement, dueFields, type DueChoice } from '../tasks/board/dueTa
 import { estimateAnnouncement, type EstimateChoice } from '../tasks/board/estimateTask';
 import { tagAnnouncement } from '../tasks/board/tagsTask';
 import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
-import { VIEWS, buildBoard, dueCounts, inView, summaryText, type BoardView } from '../tasks/board/model';
+import { VIEWS, buildBoard, dueCounts, factCounts, inView, summaryText, type BoardView } from '../tasks/board/model';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
 import { visibleRows, updatedText, type TaskTag } from '../tasks/model';
@@ -144,12 +144,14 @@ export function TasksPlace() {
   }, [dueErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Free today: the calendar's free time in the working day against the estimates on today's board, whatever view is showing.
   const day = useDayFeed(useVisible());
-  const planned = buildBoard(rows, 'today', '', new Date(t.now)).minutes;
-  // After the working day ends there is nothing left to count, so the bar goes instead of reading "0m free".
+  const todayLanes = buildBoard(rows, 'today', '', new Date(t.now)).lanes;
+  // After the working day ends, or while the calendar cannot be read, the card stays and reads "Day over" (free is null).
   const dayOver = new Date(t.now).getHours() >= DAY_END_HOUR;
   const free = day.calendar === 'ok' && day.at !== null && !dayOver ? freeMinutes(day.events, t.now) : null;
-  // The count cards: a dash until the board has been read once.
-  const counts = t.status === 'loading' || (t.lastOk === null && t.status !== 'ready') ? null : dueCounts(rows, new Date(t.now));
+  // The count cards and the facts line: a dash until the board has been read once.
+  const unread = t.status === 'loading' || (t.lastOk === null && t.status !== 'ready');
+  const counts = unread ? null : dueCounts(rows, new Date(t.now));
+  const facts = unread ? null : factCounts(rows, new Date(t.now));
   const stale = t.status === 'error' && t.lastOk !== null ? updatedText(t.lastOk, t.now) : null;
 
   const summary = summaryText(board);
@@ -163,7 +165,7 @@ export function TasksPlace() {
     <section className="work tasks-place zones" data-place="tasks" aria-label="Tasks">
       <div className="wing">
         <CountTiles counts={counts} />
-        {free !== null && <FreeBar free={free} planned={planned} />}
+        <FreeBar free={free} lanes={todayLanes} facts={facts} />
         <AddBar text={draft.text} lane={draft.lane} due={draft.due} busy={draft.busy} error={draft.error} onText={draft.setText} onLane={draft.setLane} onDue={draft.setDue} onSend={() => void draft.send()} />
       </div>
       <div className="tb">

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { TaskItem } from '../model';
-import { buildBoard, dueCounts, estMinutes, laneOf, matchesFind, minutesText, sortByDue, summaryText } from './model';
+import { buildBoard, dueCounts, estMinutes, factCounts, laneOf, matchesFind, minutesText, sortByDue, summaryText } from './model';
 
 const NOW = new Date(2026, 10, 11, 10, 0);
 const day = (n: number) => {
@@ -103,4 +103,11 @@ it('dueCounts: a timed due is today whatever the hour, an all day ISO string rea
   ];
   expect(dueCounts(tasks, NOW)).toEqual({ overdue: 2, today: 3 });
   expect(dueCounts([], NOW)).toEqual({ overdue: 0, today: 0 });
+});
+
+it('factCounts counts tasks due tomorrow and tasks with no estimate from the full list', () => {
+  const t = (id: string, d: number | null, est: TaskItem['est']) => task(id, { due_at: d === null ? null : day(d), est });
+  const tasks = [t('a', 1, '15'), t('b', 1, null), t('c', 0, undefined), t('d', null, '60plus'), t('e', 2, '30')];
+  expect(factCounts(tasks, NOW)).toEqual({ tomorrow: 2, noEstimate: 2 });
+  expect(factCounts([], NOW)).toEqual({ tomorrow: 0, noEstimate: 0 });
 });
