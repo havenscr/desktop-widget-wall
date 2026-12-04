@@ -161,7 +161,7 @@ function boardTasks(): BoardTask[] {
       t('r3', 'Prepare the full quarterly numbers pack for the board, the lenders and the auditors, with every schedule reconciled to the ledger, then check it with everyone involved and write down what was decided in the shared notes', 'q3', 0, '30', ['work'], 2),
       t('r4', 'Tidy the shared folders', 'q3', 5, null, [], 0),
       // Line two breaks early: the long word does not fit what is left of it and drops to line three, so line two ends well short of the box edge.
-      t('r5', 'Prepare the schedule for review Reconciliation-of-intercompany-balances-statement and then send it to every person on the finance distribution list', 'q3', 3, null, [], 0),
+      t('r5', 'Prepare the full schedule for the quarterly board review, then send it to intercompanyreconciliationstatementsummary and every person on the finance distribution list', 'q3', 3, null, [], 0),
     ];
   }
   if (mode === 'widest') {

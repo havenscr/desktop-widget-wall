@@ -151,7 +151,7 @@ export function BoardRow({
       const range = document.createRange();
       range.selectNodeContents(el);
       let end = 0;
-      for (const r of Array.from(range.getClientRects())) {
+      for (const r of typeof range.getClientRects === 'function' ? Array.from(range.getClientRects()) : []) {
         // Line two: the rects that start in the second 26 px of the box (line three and below are hidden).
         const top = r.top - box.top;
         if (r.width > 0 && top >= 26 - 4 && top < 52 - 4) end = Math.max(end, r.right - box.left);
