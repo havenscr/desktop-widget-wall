@@ -15,6 +15,8 @@ const DUE = '.tb-row.open .tb-due-btn';
 const EST = '.tb-row.open .tb-est-btn';
 const TAGS = '.tb-row.open .tb-tags-btn';
 const SUBS = '.tb-row.open .tb-subs li:nth-child(1) .tb-subrow';
+// b1 starts with its first subtask ticked (the mock's sub [1, 3]); its tick variants press the first one that is not.
+const SUBS_B1 = '.tb-row.open .tb-subs li:nth-child(2) .tb-subrow';
 const TPICK = (n) => '.tb-tags-menu .tb-mi:nth-child(' + n + ')';
 const EPICK = (c) => '.tb-est-menu .tb-mi[data-est="' + c + '"]';
 const DPICK = (c) => '.tb-due-menu .tb-mi[data-due=' + c + ']';
@@ -483,7 +485,9 @@ function measureTasks() {
       const m = fact && /^(\d+) of (\d+) subtasks done/.exec(fact.trim());
       if (!m || Number(m[1]) !== ticked || Number(m[2]) !== rows.length) fails.push('tasks: the row says "' + (fact || 'nothing') + '" but ' + ticked + ' of ' + rows.length + ' subtasks are ticked');
       const subRun = clickQ.includes('tb-subrow');
-      const first = rows[0];
+      // The row the click pressed: the nth-child of its selector (b1's first subtask starts ticked, so its variants press the second).
+      const pressed = /li:nth-child\((\d+)\) \.tb-subrow/.exec(clickQ);
+      const first = rows[pressed ? Number(pressed[1]) - 1 : 0];
       const was = new URLSearchParams(location.search).get('subs');
       if (subRun && first) {
         const fail = /subfail=[12]/.test(location.search);
@@ -569,7 +573,9 @@ function measureTasks() {
       const eb = el.getBoundingClientRect();
       if (eb.width === 0) continue;
       if (eb.top >= title.bottom - 0.5 && eb.left < title.right - 0.5) { fails.push('tasks: something sits under the title "' + name + '"'); break; }
-      if (eb.left < col.left - 0.5 || eb.right > col.right + 0.5 || eb.top < col.top - 0.5 || eb.bottom > col.bottom + 0.5) { fails.push('tasks: a mark or chip of "' + name + '" is outside its right column'); break; }
+      // The due chip and the estimate hang 1 px above and below the column on purpose (margin-block -1px); marks stay inside it.
+      const hang = el.matches('.tb-due, .tb-est') ? 1.5 : 0.5;
+      if (eb.left < col.left - 0.5 || eb.right > col.right + 0.5 || eb.top < col.top - hang || eb.bottom > col.bottom + hang) { fails.push('tasks: a mark or chip of "' + name + '" is outside its right column'); break; }
     }
     // Right aligned: the chips and the marks end at the column's right edge.
     for (const line of rc.querySelectorAll('.tb-rc-top, .tb-rc-marks')) {
@@ -942,9 +948,9 @@ export default {
       variant('Subtasks, six long subtasks in the narrow lane', 'subs=6', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main' }),
       variant('Subtasks, twelve long subtasks in the narrow lane', 'subs=12', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main' }),
       variant('Subtasks, a row with the stored subtasks', '', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main' }),
-      variant('Subtasks, a tick shows at once', '', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + SUBS }),
-      variant('Subtasks, a tick mid-write', 'subfail=wait', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + SUBS }),
-      variant('Subtasks, a failed tick', 'subfail=1', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + SUBS }),
+      variant('Subtasks, a tick shows at once', '', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + SUBS_B1 }),
+      variant('Subtasks, a tick mid-write', 'subfail=wait', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + SUBS_B1 }),
+      variant('Subtasks, a failed tick', 'subfail=1', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + SUBS_B1 }),
       variant('Subtasks, a timed out tick in the narrow lane', 'subfail=2&subs=1', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + SUBS }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
