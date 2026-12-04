@@ -68,14 +68,6 @@
 .tp-free > * {
   flex: none;
 }
-/* While Create a Task shows a reason, its box grows and this card gives the room back: the facts line goes and the card tightens. */
-.tp-free:has(+ .tb-addbar .tb-adderr) {
-  padding: 2px 14px;
-  gap: 6px;
-}
-.tp-free:has(+ .tb-addbar .tb-adderr) .tp-free-facts {
-  display: none;
-}
 .tp-free-txt {
   font: 500 18px/1.2 var(--disp);
   color: var(--dim);
@@ -87,7 +79,9 @@
   font-weight: 600;
 }
 .tp-free.over .tp-free-plan {
-  color: var(--amber);
+  color: var(--red);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .tp-free-bar {
   display: flex;
@@ -95,12 +89,19 @@
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
-  gap: 2px;
 }
+/* Each segment is its true share of the bar; the 2 px gap is padding inside it (the colour stops at the content box), so segments and gaps never add up to more. */
 .tp-free-bar > i {
   display: block;
+  flex: none;
+  box-sizing: border-box;
   height: 100%;
+  padding-right: 2px;
   background: var(--faint);
+  background-clip: content-box;
+}
+.tp-free-bar > i:last-child {
+  padding-right: 0;
 }
 .tp-free-bar > i:first-child {
   border-radius: 5px 0 0 5px;
@@ -611,6 +612,7 @@
 /* Create a Task (tasks/board/AddBar.tsx): the always-open quick add at the foot of the left column, a text field over the four
    lane chips and a row of due chips and Add. Chips are 16 px text on 36 px buttons so the box is about 138 px tall. */
 .tb-addbar {
+  position: relative;
   flex: none;
   box-sizing: border-box;
   display: flex;
@@ -717,6 +719,21 @@
   color: var(--amber);
   font: 400 16px/1.25 var(--body);
   white-space: normal;
+}
+/* A reason sits over the lane chips' row (34 px chips and the 7 px gap above the due row: room for two lines of 16 px text), so the box keeps its height and the cards above keep theirs. The chips step aside while it shows. */
+.tb-addbar .tb-adderr {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 53px;
+  height: 41px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  background: rgba(10, 7, 28, 0.98);
+}
+.tb-addbar:has(.tb-adderr) .tb-addlanes {
+  visibility: hidden;
 }
 .tb-addchip:focus-visible,
 .tb-addgo:focus-visible {

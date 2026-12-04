@@ -112,3 +112,18 @@ it('factCounts counts tasks due tomorrow from the full list and tasks with no es
   expect(factCounts(tasks, NOW)).toEqual({ tomorrow: 2, noEstimate: 2 });
   expect(factCounts([], NOW)).toEqual({ tomorrow: 0, noEstimate: 0 });
 });
+
+it('factCounts counts all day and timed tasks due tomorrow, at 23:59 as at noon', () => {
+  const late = new Date(2026, 10, 11, 23, 59);
+  const noon = new Date(2026, 10, 11, 12, 0);
+  const tomorrowMorning = new Date(2026, 10, 12, 0, 30).toISOString();
+  const tomorrowNight = new Date(2026, 10, 12, 23, 30).toISOString();
+  const tasks = [
+    task('allday', { due_at: day(1), due_is_all_day: true, est: '15' }),
+    task('morning', { due_at: tomorrowMorning, due_is_all_day: false, est: '15' }),
+    task('night', { due_at: tomorrowNight, due_is_all_day: false, est: '15' }),
+    task('today', { due_at: day(0), due_is_all_day: true, est: '15' }),
+  ];
+  expect(factCounts(tasks, late).tomorrow).toBe(3);
+  expect(factCounts(tasks, noon).tomorrow).toBe(3);
+});

@@ -337,21 +337,37 @@ it.each([new Date(2026, 11, 3, 10, 0), new Date(2027, 0, 15, 10, 0)])('Free toda
 });
 
 it('the time bar card stays once the working day is over and reads Day over', async () => {
-  vi.setSystemTime(new Date(2026, 11, 3, 17, 30));
+  const fake = new Date(2026, 11, 3, 17, 30);
+  vi.setSystemTime(fake);
   mocks.set('wall2_meet_day', () => ({ events: [] }));
+  mocks.set('wall2_tasks_board', () => tasksFrom(fake));
   render(<TasksPlace />);
   await flush();
-  expect(document.querySelector('.tp-free-txt')?.textContent).toMatch(/^Day over, \d+h?( \d+m)?m? on the board$/);
+  expect(document.querySelector('.tp-free-txt')?.textContent).toBe('Day over, 1h on the board');
+});
+
+it.each([
+  [new Date(2026, 11, 3, 16, 59), true],
+  [new Date(2026, 11, 3, 17, 0), false],
+])('the working day ends at 17:00: at %s the card reads free time: %s', async (fake, reads) => {
+  vi.setSystemTime(fake);
+  mocks.set('wall2_meet_day', () => ({ events: [] }));
+  mocks.set('wall2_tasks_board', () => tasksFrom(fake));
+  render(<TasksPlace />);
+  await flush();
+  const text = document.querySelector('.tp-free-txt')?.textContent;
+  expect(text).toBe(reads ? '1m free, 1h on the board' : 'Day over, 1h on the board');
 });
 
 it('the time bar card stays while the calendar cannot be read', async () => {
-  vi.setSystemTime(new Date(2026, 11, 3, 10, 0));
+  const fake = new Date(2026, 11, 3, 10, 0);
+  vi.setSystemTime(fake);
+  mocks.set('wall2_tasks_board', () => tasksFrom(fake));
   render(<TasksPlace />);
   await flush();
   const wing = document.querySelector('.tasks-place > .wing') as HTMLElement;
   expect(Array.from(wing.children).map((c) => c.className.split(' ')[0])).toEqual(['tp-tiles', 'tp-free', 'tb-addbar']);
-  expect(wing.querySelector('.tp-free-txt')?.textContent).toMatch(/^Calendar not read, /);
-  expect(wing.querySelector('.tp-free-txt')?.textContent).not.toMatch(/Day over/);
+  expect(wing.querySelector('.tp-free-txt')?.textContent).toBe('Calendar not read, 1h on the board');
 });
 
 it('Add left the top row: the control row holds the view chips, Find and the summary only', async () => {

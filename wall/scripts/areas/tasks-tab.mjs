@@ -697,17 +697,14 @@ function measureTasks() {
         if (used < bb2.width * 0.9) fails.push('tasks: after the day the lane colours fill only ' + r1(used) + ' of ' + r1(bb2.width) + ' px of the time bar');
       }
       const facts = fr.querySelector('.tp-free-facts');
-      if (wing.querySelector('.tb-adderr')) {
-        // While Create a Task shows a reason the facts line steps aside and the words and bar stay whole.
-        if (bb2.bottom > fb.bottom - 1 + 0.5 || t.getBoundingClientRect().top < fb.top - 0.5) fails.push('tasks: the time bar card is too short for its words and bar');
-      } else {
-        const ft = facts.textContent.trim();
-        const shown = [...facts.children].filter((c) => c.getBoundingClientRect().width > 0).length;
-        if (shown !== 2 || !/^(\d+|\u2013) due tomorrow(\d+|\u2013) with no estimate$/.test(ft)) fails.push('tasks: the facts line reads "' + ft + '"');
-        const fkb = facts.getBoundingClientRect();
-        if (facts.scrollWidth > facts.clientWidth + 1 || fkb.height > 24 || [...facts.children].some((c) => c.getBoundingClientRect().height > 24 || c.getBoundingClientRect().right > fb.right - 14 + 0.5)) fails.push('tasks: the facts line wraps or is cut off');
-        if (fkb.bottom > fb.bottom - 4 + 0.5 || t.getBoundingClientRect().top < fb.top + 4 - 0.5) fails.push('tasks: the time bar card is too short for its words, bar and facts');
-      }
+      // The facts stay whole even while Create a Task shows a reason: the reason sits inside the add box, so nothing above it gives way.
+      const ft = facts.textContent.trim();
+      const shown = [...facts.children].filter((c) => c.getBoundingClientRect().width > 0).length;
+      if (shown !== 2 || !/^(\d+|\u2013) due tomorrow(\d+|\u2013) with no estimate$/.test(ft)) fails.push('tasks: the facts line reads "' + ft + '"' + (wing.querySelector('.tb-adderr') ? ' while a reason shows' : ''));
+      const fkb = facts.getBoundingClientRect();
+      if (facts.scrollWidth > facts.clientWidth + 1 || fkb.height > 24 || [...facts.children].some((c) => c.getBoundingClientRect().height > 24 || c.getBoundingClientRect().right > fb.right - 14 + 0.5)) fails.push('tasks: the facts line wraps or is cut off');
+      if (fkb.bottom > fb.bottom - 4 + 0.5 || t.getBoundingClientRect().top < fb.top + 4 - 0.5) fails.push('tasks: the time bar card is too short for its words, bar and facts');
+      if (Math.abs(fb.height - 92) > 1) fails.push('tasks: the time bar card is ' + r1(fb.height) + ' px tall, expected 92 (a reason in the add box must not change it)');
     }
   }
   // A ticked row inside its undo window ("Done." and the struck title, Undo) uses the board row's own title size, weight and line height, Undo
@@ -805,8 +802,7 @@ function measureTasks() {
       }
     });
     const err = root.querySelector('.tb-adderr');
-    const extra = err ? err.getBoundingClientRect().height + 7 : 0;
-    if (barB.height - extra > 142 || barB.height - extra < 134) fails.push('tasks: the add box is ' + r1(barB.height - extra) + ' px tall, expected about 138');
+    if (barB.height > 142 || barB.height < 134) fails.push('tasks: the add box is ' + r1(barB.height) + ' px tall, expected about 138' + (err ? ' with a reason showing' : ''));
     // Chips are not crowded: 34 px tall, 6 px between neighbours in a row, and the field is 38 px tall.
     for (const grp of bar.querySelectorAll('.tb-addgroup')) {
       const cs = [...grp.children].map((e) => e.getBoundingClientRect());
@@ -1105,6 +1101,21 @@ export default {
         css: '.tp-free-bar > i { width: 10px !important; }',
         expect: /^ *FAIL tasks: after the day the lane colours fill only/m,
         appliesTo: (v) => v.name === 'Tasks, Today, day over (18:00)',
+      },
+      'tasktab-timebar-gaps-add': {
+        css: '.tp-free-bar { gap: 6px !important; }',
+        expect: /^ *FAIL tasks: a lane colour runs past the end of the time bar/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, day over (18:00)',
+      },
+      'tasktab-facts-hidden-by-reason': {
+        css: '.tp-free-facts { display: none !important; }',
+        expect: /^ *FAIL tasks: the facts line reads .* while a reason shows/m,
+        appliesTo: (v) => v.name === 'Tasks, Add box, an empty add shows its reason',
+      },
+      'tasktab-reason-grows-box': {
+        css: '.tb-addbar .tb-adderr { position: static !important; height: auto !important; }',
+        expect: /^ *FAIL tasks: the add box is .* px tall, expected about 138 with a reason showing/m,
+        appliesTo: (v) => v.name === 'Tasks, Add box, an empty add shows its reason',
       },
       'tasktab-facts-wrap': {
         css: '.tp-free-facts { flex-wrap: wrap !important; width: 90px !important; white-space: normal !important; }',

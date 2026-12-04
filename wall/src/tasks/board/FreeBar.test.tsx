@@ -34,6 +34,8 @@ it('reads Day over with the lane split filling the bar when there is no free tim
 it('is full and marked over when the board needs more than the day has', () => {
   const { container } = render(<FreeBar free={60} dayOver={false} lanes={[{ id: 'q1', minutes: 180 }]} facts={null} />);
   expect(container.querySelector('.tp-free.over')).not.toBeNull();
+  expect(container.querySelector('.tp-free-txt')?.textContent).toBe('1h free, 3h on the board');
+  expect(container.querySelector('.tp-free-plan')?.textContent).toBe('3h');
   expect((container.querySelector('.tp-free-bar > i') as HTMLElement).style.width).toBe('100%');
   expect(container.querySelector('.tp-free-facts')?.textContent).toBe('\u2013 due tomorrow\u2013 with no estimate');
 });
@@ -43,4 +45,11 @@ it('says the calendar was not read, not that the day is over, when free is null 
   expect(container.querySelector('.tp-free-txt')?.textContent).toBe('Calendar not read, 2h 45m on the board');
   const sum = Array.from(container.querySelectorAll<HTMLElement>('.tp-free-bar > i')).reduce((a, i) => a + parseFloat(i.style.width), 0);
   expect(Math.round(sum)).toBe(100);
+});
+
+it('draws each lane segment at its true share, with no flex shrink, so the 2 px gaps never add to the width', () => {
+  const { container } = render(<FreeBar free={400} dayOver={false} lanes={lanes} facts={null} />);
+  const widths = Array.from(container.querySelectorAll<HTMLElement>('.tp-free-bar > i')).map((i) => parseFloat(i.style.width));
+  expect(widths[0]).toBeCloseTo((45 / 400) * 100, 5);
+  expect(widths.reduce((a, b) => a + b, 0)).toBeCloseTo((165 / 400) * 100, 5);
 });
