@@ -611,7 +611,7 @@ function measureTasks() {
     }
   }
 
-  // The left column under the clock: the count cards, Free today (when the calendar reads) and Create a Task, in that order, inside the
+  // The left column under the clock: the count cards, the time bar card (always there) and Create a Task, in that order, inside the
   // band, one 16 px or larger text size, each part whole; the Now lane is gone.
   if (root.querySelector('.tb-now, .tb-slot, .tb-nowchip, .tb-now-btn')) fails.push('tasks: a Now part is still on the page');
   const wing = root.querySelector('.wing');
@@ -620,8 +620,7 @@ function measureTasks() {
     const wb = wing.getBoundingClientRect();
     const kids = [...wing.children].filter((e) => e.getBoundingClientRect().height > 0);
     const names = kids.map((e) => e.className.split(' ')[0]);
-    const free = !!wing.querySelector('.tp-free');
-    const want = free ? 'tp-tiles,tp-free,tb-addbar' : 'tp-tiles,tb-addbar';
+    const want = 'tp-tiles,tp-free,tb-addbar';
     if (names.join(',') !== want) fails.push('tasks: the left column runs ' + names.join(', ') + ', expected ' + want.replaceAll(',', ', '));
     const dateEl = document.querySelector('.clk-date');
     if (dateEl && wb.top + 172 < dateEl.getBoundingClientRect().bottom + 4 - 0.5) fails.push('tasks: the left column starts over the date line');
@@ -633,7 +632,7 @@ function measureTasks() {
     if (wb.width < 380 || wb.width > 384) fails.push('tasks: the left column is ' + r1(wb.width) + ' px wide, expected 382');
     if (wb.right + 30 - 0.5 > bb.left + 0.5 || bb.left - wb.right > 31) fails.push('tasks: ' + r1(bb.left - wb.right) + ' px between the left column and the lanes, expected 30');
     const tilesEl = wing.querySelector('.tp-tiles');
-    if (tilesEl && !wing.querySelector('.tb-adderr') && tilesEl.getBoundingClientRect().height < 80) fails.push('tasks: the count cards are ' + r1(tilesEl.getBoundingClientRect().height) + ' px tall, too short for a number and its label');
+    if (tilesEl && Math.abs(tilesEl.getBoundingClientRect().height - 56) > 1) fails.push('tasks: the count cards are ' + r1(tilesEl.getBoundingClientRect().height) + ' px tall, expected 56');
     for (const chip of wing.querySelectorAll('.tb-addlanes .tb-addchip')) {
       if (parseFloat(getComputedStyle(chip).borderTopWidth) !== 2) { fails.push('tasks: a lane chip has a ' + getComputedStyle(chip).borderTopWidth + ' border, expected 2px on every lane chip so picking one moves nothing'); break; }
     }
@@ -666,16 +665,44 @@ function measureTasks() {
           const nb = num.getBoundingClientRect();
           const lb = label.getBoundingClientRect();
           const eb = el.getBoundingClientRect();
-          if (nb.top < eb.top - 0.5 || lb.bottom > eb.bottom + 0.5 || nb.bottom > lb.top + 1) fails.push('tasks: the count card "' + label.textContent.trim() + '" holds its number and label badly (number ' + r1(nb.top) + ' to ' + r1(nb.bottom) + ', label ' + r1(lb.top) + ' to ' + r1(lb.bottom) + ', card ' + r1(eb.top) + ' to ' + r1(eb.bottom) + ')');
+          // Short card: the number and the label share one line, centred in the card, no empty space above.
+          const mid = (r) => (r.top + r.bottom) / 2;
+          if (nb.right > lb.left + 1 || nb.top < eb.top - 0.5 || nb.bottom > eb.bottom + 0.5 || lb.top < eb.top - 0.5 || lb.bottom > eb.bottom + 0.5 || Math.abs(mid(nb) - mid(eb)) > 3 || Math.abs(mid(lb) - mid(eb)) > 4) fails.push('tasks: the count card "' + label.textContent.trim() + '" holds its number and label badly (number ' + r1(nb.left) + ' to ' + r1(nb.right) + ', y ' + r1(nb.top) + ' to ' + r1(nb.bottom) + ', label x ' + r1(lb.left) + ', y ' + r1(lb.top) + ' to ' + r1(lb.bottom) + ', card y ' + r1(eb.top) + ' to ' + r1(eb.bottom) + ')');
         }
       }
     }
-    // Free today: the numbers are on one line and the bar sits inside the column.
+    // The time bar card: its words are on one line (free time during the working day, "Day over" after it or while the calendar cannot be read),
+    // the bar sits inside the card and is split by lane, and the facts line is one line with both counts.
     const fr = wing.querySelector('.tp-free');
     if (fr) {
+      const fb = fr.getBoundingClientRect();
       const t = fr.querySelector('.tp-free-txt');
-      if (!/ free, .* on the board$/.test(t.textContent.trim())) fails.push('tasks: the Free today line reads "' + t.textContent.trim() + '"');
-      if (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().height > 24) fails.push('tasks: the Free today line wraps or is cut off');
+      const text = t.textContent.trim();
+      const dayOverNow = /meet=(signedout|failing|off)/.test(location.search) || /[?&]at=[^&]*T(1[7-9]|2\d)%3A/.test(location.search);
+      if (dayOverNow ? !/^Day over, \S+( \S+)? on the board$/.test(text) : !/^\S+( \S+)? free, \S+( \S+)? on the board$/.test(text)) fails.push('tasks: the time bar card reads "' + text + '", expected ' + (dayOverNow ? '"Day over, ... on the board"' : '"... free, ... on the board"'));
+      if (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().height > 24) fails.push('tasks: the time bar card line wraps or is cut off');
+      const bar = fr.querySelector('.tp-free-bar');
+      const bb2 = bar.getBoundingClientRect();
+      if (bb2.left < fb.left - 0.5 || bb2.right > fb.right + 0.5 || bb2.top < fb.top - 0.5 || bb2.bottom > fb.bottom + 0.5) fails.push('tasks: the time bar sticks out of its card');
+      const segs = [...bar.querySelectorAll('i')].filter((e) => e.getBoundingClientRect().width > 0);
+      const onBoard = text.split(', ').pop().replace(' on the board', '');
+      if (onBoard !== '0m' && segs.length === 0) fails.push('tasks: the time bar shows no lane colours for "' + onBoard + '" on the board');
+      if (segs.some((e) => e.getBoundingClientRect().right > bb2.right + 0.5)) fails.push('tasks: a lane colour runs past the end of the time bar');
+      if (dayOverNow && onBoard !== '0m') {
+        const used = segs.reduce((a, e) => a + e.getBoundingClientRect().width, 0);
+        if (used < bb2.width * 0.9) fails.push('tasks: after the day the lane colours fill only ' + r1(used) + ' of ' + r1(bb2.width) + ' px of the time bar');
+      }
+      const facts = fr.querySelector('.tp-free-facts');
+      if (wing.querySelector('.tb-adderr')) {
+        // While Create a Task shows a reason the facts line steps aside and the words and bar stay whole.
+        if (bb2.bottom > fb.bottom - 1 + 0.5 || t.getBoundingClientRect().top < fb.top - 0.5) fails.push('tasks: the time bar card is too short for its words and bar');
+      } else {
+        const ft = facts.textContent.trim();
+        if (!/^(\d+|\u2013) due tomorrow(\d+|\u2013) with no estimate$/.test(ft)) fails.push('tasks: the facts line reads "' + ft + '"');
+        const fkb = facts.getBoundingClientRect();
+        if (facts.scrollWidth > facts.clientWidth + 1 || fkb.height > 24 || [...facts.children].some((c) => c.getBoundingClientRect().height > 24 || c.getBoundingClientRect().right > fb.right - 14 + 0.5)) fails.push('tasks: the facts line wraps or is cut off');
+        if (fkb.bottom > fb.bottom - 4 + 0.5 || t.getBoundingClientRect().top < fb.top + 4 - 0.5) fails.push('tasks: the time bar card is too short for its words, bar and facts');
+      }
     }
   }
   // A ticked row inside its undo window ("Done." and the struck title, Undo) uses the board row's own title size, weight and line height, Undo
@@ -773,7 +800,17 @@ function measureTasks() {
       }
     });
     const err = root.querySelector('.tb-adderr');
-    if (barB.height > 140 + (err ? err.getBoundingClientRect().height + 6 : 0)) fails.push('tasks: the add box is ' + r1(barB.height) + ' px tall, expected about 130');
+    const extra = err ? err.getBoundingClientRect().height + 7 : 0;
+    if (barB.height - extra > 142 || barB.height - extra < 134) fails.push('tasks: the add box is ' + r1(barB.height - extra) + ' px tall, expected about 138');
+    // Chips are not crowded: 34 px tall, 6 px between neighbours in a row, and the field is 38 px tall.
+    for (const grp of bar.querySelectorAll('.tb-addgroup')) {
+      const cs = [...grp.children].map((e) => e.getBoundingClientRect());
+      for (let i = 1; i < cs.length; i++) if (cs[i].left - cs[i - 1].right < 5.5) { fails.push('tasks: add box chips are ' + r1(cs[i].left - cs[i - 1].right) + ' px apart, expected 6'); break; }
+    }
+    for (const chip of bar.querySelectorAll('.tb-chip')) {
+      if (chip.getBoundingClientRect().height < 33.5) { fails.push('tasks: an add box chip is ' + r1(chip.getBoundingClientRect().height) + ' px tall, expected 34'); break; }
+    }
+    if (field && field.getBoundingClientRect().height < 37.5) fails.push('tasks: the add field is ' + r1(field.getBoundingClientRect().height) + ' px tall, expected 38');
     if (err) {
       const eb = err.getBoundingClientRect();
       if (err.scrollHeight > err.clientHeight + 1 || eb.right > barB.right + 0.5 || eb.bottom > barB.bottom + 0.5) fails.push('tasks: the add reason is cut off or sticks out of the box');
@@ -810,6 +847,10 @@ export default {
       variant('All, the 60 character list name row open', '', { click: ALL + ' >> .tb-row[data-task=b13] .tb-main' }),
       variant('All, a row open', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
       variant('Today, big counts (128 and 128)', 'board=big'),
+      variant('Today, day over (18:00)', '', { q: fitQuery('').replace(at, encodeURIComponent('2026-11-11T18:00:00-08:00')) }),
+      variant('Today, day over, big counts', 'board=big', { q: fitQuery('board=big').replace(at, encodeURIComponent('2026-11-11T18:00:00-08:00')) }),
+      variant('Today, calendar cannot be read', 'meet=signedout'),
+      variant('Today, calendar cannot be read, zero counts', 'meet=signedout&board=none'),
       variant('All, big counts (128 and 128)', 'board=big', { click: ALL }),
       variant('Today, the short calendar up', '', { click: 'rest:.t-day >> settle:.main' }),
       variant('All, the short calendar up', 'board=many', { click: ALL + ' >> rest:.t-day >> settle:.main' }),
@@ -1024,6 +1065,61 @@ export default {
         css: '.tp-tile-n { font-size: 120px !important; }',
         expect: /^ *FAIL tasks: the count ".*" is wider than its card/m,
         appliesTo: (v) => v.name === 'Tasks, Today, big counts (128 and 128)',
+      },
+      'tasktab-card-tall': {
+        css: '.tp-tile { height: 90px !important; }',
+        expect: /^ *FAIL tasks: the count cards are .* px tall, expected 56/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-card-stacked': {
+        css: '.tp-tile { flex-direction: column !important; align-items: flex-start !important; justify-content: flex-start !important; gap: 0 !important; }',
+        expect: /^ *FAIL tasks: the count card ".*" holds its number and label badly/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, big counts (128 and 128)',
+      },
+      'tasktab-timebar-gone': {
+        css: '.tp-free { display: none !important; }',
+        expect: /^ *FAIL tasks: the left column runs tp-tiles, tb-addbar, expected/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, day over (18:00)' || v.name === 'Tasks, Today, calendar cannot be read',
+      },
+      'tasktab-timebar-words-wrap': {
+        css: '.tp-free-txt { white-space: normal !important; display: block !important; width: 70px !important; }',
+        expect: /^ *FAIL tasks: the time bar card line wraps or is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, day over, big counts' || v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-timebar-wrong-words': {
+        css: '.tp-free-txt { display: none !important; } .tp-free::before { content: "Free today"; font: 500 18px var(--disp); }',
+        expect: /^ *FAIL tasks: the time bar card reads/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, calendar cannot be read, zero counts',
+      },
+      'tasktab-timebar-no-lanes': {
+        css: '.tp-free-bar > i { display: none !important; }',
+        expect: /^ *FAIL tasks: the time bar shows no lane colours/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-timebar-day-over-short-bar': {
+        css: '.tp-free-bar > i { width: 10px !important; }',
+        expect: /^ *FAIL tasks: after the day the lane colours fill only/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, day over (18:00)',
+      },
+      'tasktab-facts-wrap': {
+        css: '.tp-free-facts { flex-wrap: wrap !important; width: 90px !important; white-space: normal !important; }',
+        expect: /^ *FAIL tasks: the facts line wraps or is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, zero counts' || v.name === 'Tasks, Today, day over, big counts',
+      },
+      'tasktab-facts-text': {
+        css: '.tp-free-facts span:nth-child(2) { display: none !important; }',
+        expect: /^ *FAIL tasks: the facts line reads/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-add-box-short': {
+        css: '.tb-addtext { height: 20px !important; }',
+        expect: /^ *FAIL tasks: the add box is .* px tall, expected about 138/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-add-chips-crowded': {
+        css: '.tb-addgroup { gap: 0 !important; }',
+        expect: /^ *FAIL tasks: add box chips are .* px apart, expected 6/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
       },
       'tasktab-add-small-field': {
         css: '.tb-addtext { font-size: 13px !important; }',

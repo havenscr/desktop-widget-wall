@@ -68,6 +68,14 @@
 .tp-free > * {
   flex: none;
 }
+/* While Create a Task shows a reason, its box grows and this card gives the room back: the facts line goes and the card tightens. */
+.tp-free:has(+ .tb-addbar .tb-adderr) {
+  padding: 2px 14px;
+  gap: 6px;
+}
+.tp-free:has(+ .tb-addbar .tb-adderr) .tp-free-facts {
+  display: none;
+}
 .tp-free-txt {
   font: 500 18px/1.2 var(--disp);
   color: var(--dim);
