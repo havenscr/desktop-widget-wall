@@ -1191,7 +1191,7 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Add box, All',
       },
       'tasktab-add-reason-cut': {
-        css: '.tb-adderr { max-width: 60px !important; max-height: 20px !important; overflow: hidden !important; }',
+        css: '.tb-adderr { min-width: 0 !important; width: 60px !important; overflow: hidden !important; }',
         expect: /^ *FAIL tasks: the add reason is cut off/m,
         appliesTo: (v) => v.name === 'Tasks, Add box, a failed add shows its reason',
       },
