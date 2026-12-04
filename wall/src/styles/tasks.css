@@ -288,7 +288,7 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: flex-start;
   gap: 4px 8px;
   padding: 7px 0;
@@ -300,8 +300,9 @@
   color: var(--cyan);
 }
 .tb-title {
-  /* The title keeps at least 55% of the row; chips that do not fit beside it wrap onto a line under it. */
-  flex: 1 1 55%;
+  /* The title takes the full width the right column leaves (vote 1A): nothing sits under it. */
+  flex: 1 1 auto;
+  /* The title keeps at least 55% of the row's content width; the marks give way first (data-squeeze on .tb-main). */
   min-width: 55%;
   font: 400 17px/26px var(--body);
   white-space: normal;
@@ -314,8 +315,10 @@
   overflow: hidden;
 }
 .tb-title.clamp.clip {
-  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 96px), transparent);
-  mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 96px), transparent);
+  /* --fade-end is set by BoardRow: the right edge of line two's last text, so the fade ends on a letter even when line two breaks early. */
+  --fade-end: 100%;
+  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(var(--fade-end) - 72px), transparent var(--fade-end));
+  mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(var(--fade-end) - 72px), transparent var(--fade-end));
   -webkit-mask-size: 100% 26px, 100% 26px;
   mask-size: 100% 26px, 100% 26px;
   -webkit-mask-position: 0 0, 0 26px;
@@ -492,12 +495,60 @@
   min-width: 0;
   max-width: 100%;
 }
-.tb-main.has-marks {
-  flex-wrap: wrap;
-  row-gap: 4px;
+/* A closed row's right column (vote 1A): the due chip and the estimate on the first line, the tag tile and the small marks on a
+   second line under them, right aligned. With no chip and no estimate the marks take the first line. The row is as tall as the
+   title or this column, whichever is taller (vote 2B). */
+.tb-rc {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
 }
-.tb-main.has-marks .tb-title {
-  flex: 1 1 150px;
+.tb-rc-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tb-rc-top > * {
+  margin-top: 0;
+}
+/* The chip and estimate are 28 px; hang them 1 px over the top line's box each way so a one line row stays the plain one line height. */
+.tb-rc-top > .tb-due,
+.tb-rc-top > .tb-est {
+  margin-block: -1px;
+}
+.tb-rc-marks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+}
+.tb-rc-marks .t-tag {
+  height: 22px;
+}
+.tb-rc-marks .t-dot {
+  width: 22px;
+}
+.tb-mk-n {
+  display: none;
+  font: 600 16px/1 var(--disp);
+}
+/* Squeeze 1: the subtask bar goes. Squeeze 2: notes, links and files become one count. */
+.tb-main[data-squeeze='1'] .tb-bar,
+.tb-main[data-squeeze='2'] .tb-bar {
+  display: none;
+}
+.tb-main[data-squeeze='2'] .tb-marks .tb-mk {
+  display: none;
+}
+.tb-main[data-squeeze='2'] .tb-marks .tb-mk-n {
+  display: inline;
+}
+.tb-rc-marks .tb-marks {
+  margin-top: 0;
+  min-height: 22px;
+  gap: 6px;
 }
 
 .tb-acts {

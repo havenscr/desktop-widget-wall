@@ -1,5 +1,5 @@
 import { IconArrowsMove, IconCalendarEvent, IconCheck, IconClockExclamation, IconExternalLink, IconLink, IconNotes, IconPaperclip, IconTags } from '@tabler/icons-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, type CSSProperties, useLayoutEffect, useRef, useState } from 'react';
 import { DueMenu } from './DueMenu';
 import { EstimateMenu } from './EstimateMenu';
 import type { EstimateChoice } from './estimateTask';
@@ -44,14 +44,16 @@ function Marks({ task }: { task: TaskItem }) {
       {m.notes && <IconNotes size={18} stroke={2} className="tb-mk" />}
       {m.links > 0 && <IconLink size={18} stroke={2} className="tb-mk" />}
       {m.files > 0 && <IconPaperclip size={18} stroke={2} className="tb-mk" />}
+      {(m.notes || m.links > 0 || m.files > 0) && <span className="tb-mk-n">{(m.notes ? 1 : 0) + m.links + m.files}</span>}
     </span>
   );
 }
 
 /**
  * One task on the board (vote 4C, rows that open). Closed: a check circle, the whole title at one size
- * (17 px; a long title wraps onto a second line, a third only when it must, never a fade or an ellipsis), a due chip when overdue or due today, the
- * estimate and the first tags. A tap opens the row in place: the full title, the
+ * (17 px, two lines at most; a longer title fades out at the end of line two), and a right column: the due chip (overdue or due today)
+ * and the estimate on its first line, the first tag and the small marks (subtasks, notes, links, files) on its second, right aligned.
+ * With no chip and no estimate the marks take the first line. The row is as tall as its title or its right column, whichever is taller. A tap opens the row in place: the full title, the
  * due line, every tag by name and "Open in AE Tasks". The check circle ticks done with the usual
  * five second undo.
  */
@@ -137,9 +139,38 @@ export function BoardRow({
   // A closed row's title is two lines at most; one that runs past line two fades out at its end (a mask, never dots). An open row shows it whole.
   const titleRef = useRef<HTMLSpanElement>(null);
   const [clipped, setClipped] = useState(false);
+  // Where the fade ends: the right edge of line two's last text, in px from the title's left edge (null while not clipped).
+  const [fadeEnd, setFadeEnd] = useState<number | null>(null);
+  // How much the marks line gives up so the title keeps its share of the row: 0 all, 1 no subtask bar, 2 the icons as one count.
+  const [squeeze, setSqueeze] = useState(0);
   const measureTitle = () => {
     const el = titleRef.current;
-    if (el) setClipped(!open && el.scrollHeight > el.clientHeight + 1);
+    if (!el) return;
+    const cut = !open && el.scrollHeight > el.clientHeight + 1;
+    setClipped(cut);
+    if (cut) {
+      const box = el.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      let end = 0;
+      for (const r of typeof range.getClientRects === 'function' ? Array.from(range.getClientRects()) : []) {
+        // Line two: the rects that start in the second 26 px of the box (line three and below are hidden).
+        const top = r.top - box.top;
+        if (r.width > 0 && top >= 26 - 4 && top < 52 - 4) end = Math.max(end, r.right - box.left);
+      }
+      setFadeEnd(Math.round(Math.min(end > 0 ? end : box.width, box.width)));
+    } else setFadeEnd(null);
+    // The right column may not squeeze the title under 55% of the row's content: marks give way first.
+    const main = el.closest<HTMLElement>('.tb-main');
+    if (main && !open) {
+      let level = 0;
+      for (; level < 2; level++) {
+        main.dataset.squeeze = String(level);
+        if (el.getBoundingClientRect().width >= main.clientWidth * 0.55 - 1 && main.scrollWidth <= main.clientWidth + 1) break;
+      }
+      main.dataset.squeeze = String(level);
+      setSqueeze(level);
+    }
   };
   useLayoutEffect(measureTitle);
   useRemeasure(titleRef, measureTitle);
@@ -152,6 +183,8 @@ export function BoardRow({
   const est = estText(task.est);
   const ticked = mark === 'done' || pending;
   const tags = task.tags ?? [];
+  const hasMarks = marksWords(task) !== null;
+  const hasRc = !!(chip || est || tags.length > 0 || hasMarks);
   const facts = detailFacts(task);
   const ages = agesText(task, at);
   return (
@@ -197,35 +230,46 @@ export function BoardRow({
         {pending ? (
           <TickWait title={title} onUndo={onUndo} fade />
         ) : (
-          <button type="button" className={`tb-main${marksWords(task) && !open ? ' has-marks' : ''}`} aria-expanded={open}
+          <button type="button" className="tb-main" aria-expanded={open}
+            data-squeeze={open ? undefined : squeeze}
             aria-controls={open ? detail : undefined}
             aria-label={`${open ? 'Close' : 'Open'} ${title}`}
-            aria-describedby={open ? undefined : info}
+            aria-describedby={open || !hasRc ? undefined : info}
             onClick={onToggle}
           >
-            <span ref={titleRef} className={`tb-title${open ? '' : ' clamp'}${clipped ? ' clip' : ''}`}>
+            <span
+              ref={titleRef}
+              className={`tb-title${open ? '' : ' clamp'}${clipped ? ' clip' : ''}`}
+              style={clipped && fadeEnd !== null ? ({ '--fade-end': `${fadeEnd}px` } as CSSProperties) : undefined}
+            >
               {title}
             </span>
             {mark === 'failed' ? (
               <span className="tb-err">Could not complete.</span>
             ) : (
-              !open && (
-                <>
-                <span id={info} style={{ display: 'contents' }}>
-                  {chip && (
-                    <span className={`tb-due${chip === 'Overdue' ? ' late' : ''}`}>
-                      {chip === 'Overdue' && <IconClockExclamation size={16} stroke={2} aria-hidden="true" />}
-                      {chip}
+              !open &&
+              hasRc && (
+                <span id={info} className="tb-rc">
+                  {(chip || est) && (
+                    <span className="tb-rc-top">
+                      {chip && (
+                        <span className={`tb-due${chip === 'Overdue' ? ' late' : ''}`}>
+                          {chip === 'Overdue' && <IconClockExclamation size={16} stroke={2} aria-hidden="true" />}
+                          {chip}
+                        </span>
+                      )}
+                      {chip && ' '}
+                      {est && <span className="est tb-est">{est}</span>}
                     </span>
                   )}
-                  {chip && ' '}
-                  {est && <span className="est tb-est">{est}</span>}
-                  {est && ' '}
-                  {tags.length > 0 && <TaskTags tags={tags.slice(0, CLOSED_TAGS)} />}
+                  {(tags.length > 0 || hasMarks) && (
+                    <span className="tb-rc-marks">
+                      {tags.length > 0 && <TaskTags tags={tags.slice(0, CLOSED_TAGS)} />}
+                      <Marks task={task} />
+                    </span>
+                  )}
                   {marksWords(task) && <span className="tb-words">{marksWords(task)}</span>}
                 </span>
-                <Marks task={task} />
-                </>
               )
             )}
           </button>
