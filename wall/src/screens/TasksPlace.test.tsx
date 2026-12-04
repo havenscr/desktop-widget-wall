@@ -3,31 +3,33 @@ import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
+import { REFRESH_MS as REFRESH } from '../tasks/model';
 import { TICK_UNDO_MS } from '../tasks/pendingTick';
 import { ANNOUNCE_MS, TasksPlace } from './TasksPlace';
 
-const date = (n: number) => {
-  const d = new Date();
+const date = (n: number, from: Date = new Date()) => {
+  const d = new Date(from);
   d.setDate(d.getDate() + n);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-const row = (id: string, title: string, quadrant: string | null, due: number | null, extra: Record<string, unknown> = {}) => ({
+const row = (id: string, title: string, quadrant: string | null, due: number | null, extra: Record<string, unknown> = {}, from?: Date) => ({
   id,
   title,
-  due_at: due === null ? null : date(due),
+  due_at: due === null ? null : date(due, from),
   due_is_all_day: true,
   quadrant,
   est: '30',
   tags: [],
   ...extra,
 });
-const TASKS = [
-  row('a', 'Overdue urgent thing', 'q1', -2),
-  row('b', 'Due today important', 'q3', 0, { tags: [{ label: 'Work', icon: null, color: null }, { label: 'Phone Call', icon: null, color: null }, { label: 'Finance', icon: null, color: null }] }),
-  row('c', 'Later this week', 'q2', 3),
-  row('d', 'Someday', 'q4', null),
-  row('e', 'Unrated item', null, null),
+const tasksFrom = (from?: Date) => [
+  row('a', 'Overdue urgent thing', 'q1', -2, {}, from),
+  row('b', 'Due today important', 'q3', 0, { tags: [{ label: 'Work', icon: null, color: null }, { label: 'Phone Call', icon: null, color: null }, { label: 'Finance', icon: null, color: null }] }, from),
+  row('c', 'Later this week', 'q2', 3, {}, from),
+  row('d', 'Someday', 'q4', null, {}, from),
+  row('e', 'Unrated item', null, null, {}, from),
 ];
+const TASKS = tasksFrom();
 
 const css = readFileSync('src/styles/tasks.css', 'utf8') as string;
 const flush = async (ms = 0) => {
@@ -305,19 +307,32 @@ it('Now is gone: no Now list, no Now button on an open row, no Now chip', async 
   expect(document.querySelector('.tb-nowchip, .tb-now, .tb-slot')).toBeNull();
 });
 
-it('the left column runs Due today, Free today (once the calendar reads), then Create a Task', async () => {
-  vi.setSystemTime(new Date(2026, 11, 3, 10, 0));
+it('the left column runs the count cards, Free today (once the calendar reads), then Create a Task', async () => {
+  const fake = new Date(2026, 11, 3, 10, 0);
+  vi.setSystemTime(fake);
   const at = (h: number) => new Date(2026, 11, 3, h).toISOString();
   mocks.set('wall2_meet_day', () => ({ events: [{ key: 'm1', title: 'Meeting', start: at(11), end: at(12) }] }));
-  mocks.set('wall2_tasks_board', () => TASKS.map((x) => ({ ...x, due_at: x.due_at === null ? null : x.due_at })));
+  // The task dates are counted from the fake day, not from the real clock the module loaded under.
+  mocks.set('wall2_tasks_board', () => tasksFrom(fake));
   render(<TasksPlace />);
   await flush();
   const wing = document.querySelector('.tasks-place > .wing') as HTMLElement;
   const kids = Array.from(wing.children).map((c) => c.className.split(' ')[0]);
-  expect(kids).toEqual(['tp-due', 'tp-free', 'tb-addbar']);
-  expect(wing.querySelector('.tp-due [aria-label="Tasks"]') ?? wing.querySelector('.tp-due .tasks')).not.toBeNull();
+  expect(kids).toEqual(['tp-tiles', 'tp-free', 'tb-addbar']);
+  expect(wing.querySelectorAll('.tp-tiles .tp-tile').length).toBe(2);
+  expect(wing.querySelector('.tasks')).toBeNull();
   // 10:00 to 17:00 is 7h, less the 1h meeting; the Today board holds two 30 minute tasks.
   expect(within(wing).getByText('6h free, 1h on the board')).toBeTruthy();
+});
+
+it.each([new Date(2026, 11, 3, 10, 0), new Date(2027, 0, 15, 10, 0)])('Free today counts the same on a fake day apart from the real one: %s', async (fake) => {
+  vi.setSystemTime(fake);
+  const at = (h: number) => new Date(fake.getFullYear(), fake.getMonth(), fake.getDate(), h).toISOString();
+  mocks.set('wall2_meet_day', () => ({ events: [{ key: 'm1', title: 'Meeting', start: at(11), end: at(12) }] }));
+  mocks.set('wall2_tasks_board', () => tasksFrom(fake));
+  render(<TasksPlace />);
+  await flush();
+  expect(within(document.querySelector('.tasks-place > .wing') as HTMLElement).getByText('6h free, 1h on the board')).toBeTruthy();
 });
 
 it('the Free today bar is left out once the working day is over', async () => {
@@ -332,7 +347,7 @@ it('the Free today bar is left out while the calendar cannot be read', async () 
   render(<TasksPlace />);
   await flush();
   const wing = document.querySelector('.tasks-place > .wing') as HTMLElement;
-  expect(Array.from(wing.children).map((c) => c.className.split(' ')[0])).toEqual(['tp-due', 'tb-addbar']);
+  expect(Array.from(wing.children).map((c) => c.className.split(' ')[0])).toEqual(['tp-tiles', 'tb-addbar']);
 });
 
 it('Add left the top row: the control row holds the view chips, Find and the summary only', async () => {
@@ -341,4 +356,99 @@ it('Add left the top row: the control row holds the view chips, Find and the sum
   const ctl = document.querySelector('.tb-ctl') as HTMLElement;
   expect(within(ctl).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Today', 'Week', 'All', 'Find']);
   expect(screen.getByRole('textbox', { name: 'Add a task' }).closest('.wing')).not.toBeNull();
+});
+
+const tile = (name: string) => within(document.querySelector('.tp-tiles') as HTMLElement).getByRole('group', { name }).querySelector('.tp-tile-n')?.textContent;
+
+it('the count cards split overdue from due today; later and undated tasks count in neither', async () => {
+  mocks.set('wall2_tasks_board', () => [
+    row('o1', 'o1', 'q1', -5),
+    row('o2', 'o2', 'q2', -1),
+    row('t1', 't1', 'q3', 0),
+    row('l1', 'l1', 'q3', 1),
+    row('l2', 'l2', 'q4', 30),
+    row('n1', 'n1', 'q4', null),
+  ]);
+  render(<TasksPlace />);
+  await flush();
+  expect(tile('Overdue')).toBe('2');
+  expect(tile('Due today')).toBe('1');
+});
+
+it('the count cards follow the board, not the view or Find', async () => {
+  render(<TasksPlace />);
+  await flush();
+  fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'All' }));
+  await flush();
+  expect(tile('Overdue')).toBe('1');
+  expect(tile('Due today')).toBe('1');
+});
+
+it('a ticked task leaves the count once its row is done', async () => {
+  const gone = new Set<string>();
+  mocks.set('wall2_tasks_board', () => TASKS.filter((x) => !gone.has(x.id)));
+  mocks.set('wall2_task_done', (a) => void gone.add((a as { id: string }).id));
+  render(<TasksPlace />);
+  await flush();
+  expect(tile('Overdue')).toBe('1');
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done: Overdue urgent thing' }));
+  await flush(TICK_UNDO_MS + 2500);
+  await flush(REFRESH);
+  expect(tile('Overdue')).toBe('0');
+});
+
+it('the count cards show a dash while the board loads, then the numbers', async () => {
+  let release: (v: unknown) => void = () => {};
+  mocks.set('wall2_tasks_board', () => new Promise((r) => (release = r)));
+  render(<TasksPlace />);
+  await flush();
+  expect(tile('Overdue')).toBe('\u2013');
+  expect(tile('Due today')).toBe('\u2013');
+  release(TASKS);
+  await flush();
+  expect(tile('Overdue')).toBe('1');
+  expect(tile('Due today')).toBe('1');
+});
+
+it('the count cards read 0 when nothing is open', async () => {
+  mocks.set('wall2_tasks_board', () => []);
+  render(<TasksPlace />);
+  await flush();
+  expect(tile('Overdue')).toBe('0');
+  expect(tile('Due today')).toBe('0');
+});
+
+it('the picked lane chip is an outline in the lane colour, not a teal fill; day chips keep the teal fill', () => {
+  const body = (sel: string) => {
+    const at = css.indexOf(sel + ' {');
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
+  };
+  const picked = body(".tb-addlanes .tb-addchip[aria-pressed='true']");
+  expect(picked).toContain('border-color: var(--lane)');
+  expect(picked).not.toContain('background: var(--cyan)');
+  expect(body('.tb-addlanes .tb-addchip')).toContain('border: 2px solid transparent');
+  expect(body(".tb-addlanes .tb-addchip[data-lane='q2']")).toContain('--lane: var(--amber)');
+  expect(body(".tb-chip[aria-pressed='true']")).toContain('background: var(--cyan)');
+});
+
+it('a ticked row shows Done., the struck title and Undo inside the board row', async () => {
+  render(<TasksPlace />);
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done: Due today important' }));
+  const wait = document.querySelector('.tb-row.pending .tick-wait') as HTMLElement;
+  expect(wait.textContent).toContain('Done.');
+  expect(wait.querySelector('s')?.textContent).toBe('Due today important');
+  expect(within(wait).getByRole('button', { name: 'Undo: Due today important' })).toBeTruthy();
+});
+
+it('the count cards do not move with Find: a query that hides every counted task leaves both counts', async () => {
+  render(<TasksPlace />);
+  await flush();
+  expect([tile('Overdue'), tile('Due today')]).toEqual(['1', '1']);
+  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Find a task' }), { target: { value: 'zzz nothing matches' } });
+  await flush();
+  expect(screen.queryByText('Overdue urgent thing')).toBeNull();
+  expect(screen.queryByText('Due today important')).toBeNull();
+  expect([tile('Overdue'), tile('Due today')]).toEqual(['1', '1']);
 });

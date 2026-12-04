@@ -1,4 +1,4 @@
-// The Tasks place (screens/TasksPlace.tsx, tasks/board/): four quadrant lanes beside the left column (Due today, Free today, Create a Task). The lanes must sit inside the top band
+// The Tasks place (screens/TasksPlace.tsx, tasks/board/): four quadrant lanes beside the left column (the Overdue and Due today count cards, Free today, Create a Task). The lanes must sit inside the top band
 // (above the thin day line), be one height, 16 px apart and fill the width; every text 16 px or larger; labels whole (never wrapped, never an ellipsis);
 // rows at least 40 px tall; a closed row's title is two lines at most and a longer one fades at the end of line two (a mask, never dots), an open row shows it whole;
 // a lane that holds more than fits scrolls under the wall's shared bar and fades at its foot only while more is below; only one row open, and an open row shows every
@@ -530,7 +530,7 @@ function measureTasks() {
     }
   }
 
-  // The left column under the clock: Due today (Work's card), Free today (when the calendar reads) and Create a Task, in that order, inside the
+  // The left column under the clock: the count cards, Free today (when the calendar reads) and Create a Task, in that order, inside the
   // band, one 16 px or larger text size, each part whole; the Now lane is gone.
   if (root.querySelector('.tb-now, .tb-slot, .tb-nowchip, .tb-now-btn')) fails.push('tasks: a Now part is still on the page');
   const wing = root.querySelector('.wing');
@@ -540,7 +540,7 @@ function measureTasks() {
     const kids = [...wing.children].filter((e) => e.getBoundingClientRect().height > 0);
     const names = kids.map((e) => e.className.split(' ')[0]);
     const free = !!wing.querySelector('.tp-free');
-    const want = free ? 'tp-due,tp-free,tb-addbar' : 'tp-due,tb-addbar';
+    const want = free ? 'tp-tiles,tp-free,tb-addbar' : 'tp-tiles,tb-addbar';
     if (names.join(',') !== want) fails.push('tasks: the left column runs ' + names.join(', ') + ', expected ' + want.replaceAll(',', ', '));
     const dateEl = document.querySelector('.clk-date');
     if (dateEl && wb.top + 172 < dateEl.getBoundingClientRect().bottom + 4 - 0.5) fails.push('tasks: the left column starts over the date line');
@@ -551,63 +551,43 @@ function measureTasks() {
     }
     if (wb.width < 380 || wb.width > 384) fails.push('tasks: the left column is ' + r1(wb.width) + ' px wide, expected 382');
     if (wb.right + 30 - 0.5 > bb.left + 0.5 || bb.left - wb.right > 31) fails.push('tasks: ' + r1(bb.left - wb.right) + ' px between the left column and the lanes, expected 30');
-    const due = wing.querySelector('.tp-due');
-    if (due && !wing.querySelector('.tb-adderr') && due.getBoundingClientRect().height < 80) fails.push('tasks: the Due today card is ' + r1(due.getBoundingClientRect().height) + ' px tall, too short to show a row');
+    const tilesEl = wing.querySelector('.tp-tiles');
+    if (tilesEl && !wing.querySelector('.tb-adderr') && tilesEl.getBoundingClientRect().height < 80) fails.push('tasks: the count cards are ' + r1(tilesEl.getBoundingClientRect().height) + ' px tall, too short for a number and its label');
+    for (const chip of wing.querySelectorAll('.tb-addlanes .tb-addchip')) {
+      if (parseFloat(getComputedStyle(chip).borderTopWidth) !== 2) { fails.push('tasks: a lane chip has a ' + getComputedStyle(chip).borderTopWidth + ' border, expected 2px on every lane chip so picking one moves nothing'); break; }
+    }
+    for (const chip of wing.querySelectorAll('.tb-addlanes .tb-addchip[aria-pressed="false"]')) {
+      const cs = getComputedStyle(chip);
+      if (cs.outlineStyle === 'none' || parseFloat(cs.outlineWidth) < 1 || /rgba\(\d+, \d+, \d+, 0\)$/.test(cs.outlineColor)) { fails.push('tasks: an unpicked lane chip has no visible outline'); break; }
+    }
     const tiny = [];
     for (const el of wing.querySelectorAll('*')) {
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
       if (own && el.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(el).fontSize) < 16 - 0.01) tiny.push(el.className || el.tagName);
     }
     if (tiny.length) fails.push('tasks: ' + tiny.length + ' left column texts under 16 px (' + tiny.slice(0, 3).join(', ') + ')');
-    // Due today: titles are two lines at most with the fade, never dots; the list scrolls inside the card.
-    for (const el of wing.querySelectorAll('.tp-due .tk3 .n')) {
-      const cs = getComputedStyle(el);
-      if (el.getBoundingClientRect().width === 0) continue;
-      const masked = cs.maskImage && cs.maskImage !== 'none';
-      if (cs.textOverflow === 'ellipsis') { fails.push('tasks: a Due today title takes an ellipsis'); break; }
-      if (el.getBoundingClientRect().height > 22 * 2 + 1) { fails.push('tasks: a Due today title runs to a third line'); break; }
-      if (el.scrollHeight > el.clientHeight + 1 && !masked) { fails.push('tasks: a Due today title is cut with no fade'); break; }
-    }
-    if (due) {
-      const db = due.getBoundingClientRect();
-      for (const el of due.querySelectorAll('.tk3, .tasks-hd')) {
-        const b = el.getBoundingClientRect();
-        if (b.width > 0 && (b.right > db.right + 0.5 || b.left < db.left - 0.5)) { fails.push('tasks: a Due today row sticks out of its card'); break; }
+    // Count cards: two, side by side, one height and one width, 16 px apart; each reads a number or a dash over a label that stays on one line.
+    if (tilesEl) {
+      const cards = [...tilesEl.querySelectorAll('.tp-tile')];
+      if (cards.length !== 2) fails.push('tasks: ' + cards.length + ' count cards, expected 2');
+      else {
+        const [c1, c2] = cards.map((e) => e.getBoundingClientRect());
+        if (Math.abs(c1.height - c2.height) > 0.5) fails.push('tasks: the count cards differ in height (' + r1(c1.height) + ' and ' + r1(c2.height) + ' px)');
+        if (Math.abs(c1.width - c2.width) > 1) fails.push('tasks: the count cards differ in width (' + r1(c1.width) + ' and ' + r1(c2.width) + ' px)');
+        if (Math.abs(c2.left - c1.right - 16) > 0.5) fails.push('tasks: ' + r1(c2.left - c1.right) + ' px between the count cards, expected 16');
+        if (Math.abs(c1.top - c2.top) > 0.5) fails.push('tasks: the count cards do not sit side by side');
+        for (const el of cards) {
+          const label = el.querySelector('.tp-tile-l');
+          const num = el.querySelector('.tp-tile-n');
+          if (label.getBoundingClientRect().height > 24 || label.scrollWidth > label.clientWidth + 1 || label.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5) fails.push('tasks: the count card label "' + label.textContent.trim() + '" wraps or is cut off');
+          if (num.scrollWidth > el.clientWidth + 1 || num.getBoundingClientRect().right > el.getBoundingClientRect().right - 0.5) fails.push('tasks: the count "' + num.textContent.trim() + '" is wider than its card');
+          if (!/^(\d+|\u2013)$/.test(num.textContent.trim())) fails.push('tasks: a count card reads "' + num.textContent.trim() + '"');
+          const nb = num.getBoundingClientRect();
+          const lb = label.getBoundingClientRect();
+          const eb = el.getBoundingClientRect();
+          if (nb.top < eb.top - 0.5 || lb.bottom > eb.bottom + 0.5 || nb.bottom > lb.top + 1) fails.push('tasks: the count card "' + label.textContent.trim() + '" holds its number and label badly (number ' + r1(nb.top) + ' to ' + r1(nb.bottom) + ', label ' + r1(lb.top) + ' to ' + r1(lb.bottom) + ', card ' + r1(eb.top) + ' to ' + r1(eb.bottom) + ')');
+        }
       }
-    }
-    // Due today rows: none over another, none squeezed under its own content, and every row shown whole lies inside the card's visible list box.
-    const dlist = due && due.querySelector('.tasks-list');
-    if (dlist) {
-      const lb = dlist.getBoundingClientRect();
-      const db2 = due.getBoundingClientRect();
-      if (lb.top < db2.top - 0.5 || lb.bottom > db2.bottom + 0.5) fails.push('tasks: the Due today list sticks out of its card');
-      let prev = null;
-      for (const li of dlist.children) {
-        const b = li.getBoundingClientRect();
-        if (b.height === 0) continue;
-        if (prev && b.top < prev.bottom - 0.5) { fails.push('tasks: Due today rows overlap each other (a row starts ' + r1(prev.bottom - b.top) + ' px above the end of the one before)'); break; }
-        if (li.scrollHeight > li.clientHeight + 1) { fails.push('tasks: a Due today row is squeezed under its own content (' + r1(b.height) + ' px, content ' + li.scrollHeight + ' px)'); break; }
-        const whole = b.top >= lb.top - 0.5 && b.bottom <= lb.bottom + 0.5;
-        const visible = Math.min(b.bottom, lb.bottom) - Math.max(b.top, lb.top);
-        if (!whole && visible > 0 && (Math.min(b.bottom, lb.bottom) > db2.bottom + 0.5 || Math.max(b.top, lb.top) < db2.top - 0.5)) { fails.push('tasks: a Due today row shows outside the card'); break; }
-        prev = b;
-      }
-    }
-    // Due today pills: every estimate pill of a row in view lies inside the card, left of the list's scroll bar.
-    if (dlist) {
-      const db3 = due.getBoundingClientRect();
-      const lb3 = dlist.getBoundingClientRect();
-      const barLeft = lb3.left + dlist.clientWidth;
-      for (const pill of dlist.querySelectorAll('.tk3 .est')) {
-        const b = pill.getBoundingClientRect();
-        if (b.width === 0 || b.bottom < lb3.top || b.top > lb3.bottom) continue;
-        if (b.right > db3.right - 0.5 || b.left < db3.left - 0.5 || b.right > barLeft + 0.5) { fails.push('tasks: a Due today pill "' + pill.textContent.trim() + '" is cut by the card or the scroll bar (right edge ' + r1(b.right) + ', card ' + r1(db3.right) + ', list content ' + r1(barLeft) + ')'); break; }
-      }
-    }
-    // Due today head fade: scrolled down, the list is masked along its head as well (a computed mask writes transparent as rgba(0, 0, 0, 0)).
-    if (dlist && dlist.scrollTop > 4 && dlist.scrollHeight > dlist.clientHeight + 1) {
-      const mk = getComputedStyle(dlist).maskImage;
-      if (!mk || mk === 'none' || !/transparent|rgba\(0, 0, 0, 0\)/.test(mk) || !dlist.classList.contains('scrolled')) fails.push('tasks: no fade at the head of the Due today list while it is scrolled down');
     }
     // Free today: the numbers are on one line and the bar sits inside the column.
     const fr = wing.querySelector('.tp-free');
@@ -615,6 +595,50 @@ function measureTasks() {
       const t = fr.querySelector('.tp-free-txt');
       if (!/ free, .* on the board$/.test(t.textContent.trim())) fails.push('tasks: the Free today line reads "' + t.textContent.trim() + '"');
       if (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().height > 24) fails.push('tasks: the Free today line wraps or is cut off');
+    }
+  }
+  // A ticked row inside its undo window ("Done." and the struck title, Undo) uses the board row's own title size, weight and line height, Undo
+  // the board's button size, and never grows past the row it replaced (40 px for one line, 66 px for the two line title).
+  const tickRow = document.querySelector('.tb-row.pending');
+  if (tickRow) {
+    const ref = document.querySelector('.tb-row:not(.pending):not(.open) .tb-title');
+    const txt = tickRow.querySelector('.tick-text');
+    const rb = tickRow.getBoundingClientRect();
+    if (!ref || !txt) fails.push('tasks: no row title or ticked text to compare');
+    else {
+      const a = getComputedStyle(ref);
+      const b = getComputedStyle(txt);
+      for (const prop of ['fontSize', 'fontWeight', 'lineHeight', 'fontFamily']) {
+        if (a[prop] !== b[prop]) fails.push('tasks: the ticked row text has ' + prop + ' ' + b[prop] + ', a normal row title has ' + a[prop]);
+      }
+      const s = tickRow.querySelector('.tick-text s');
+      if (s && getComputedStyle(s).fontSize !== a.fontSize) fails.push('tasks: the struck title is ' + getComputedStyle(s).fontSize + ', a normal row title is ' + a.fontSize);
+      // The row it replaced. A twin (same task copied under id + "b", `board=twin`) is an untouched row with the same marks and chips: the ticked row is exactly its height.
+      // Without a twin: an untouched closed row with a one line title and no marks is 40 px plus its 1 px rule; a two line title is its text plus 14 px plus the rule.
+      const th = txt.getBoundingClientRect().height;
+      const twin = document.querySelector('.tb-row[data-task="' + tickRow.getAttribute('data-task') + 'b"]');
+      if (twin) {
+        const tb = twin.getBoundingClientRect().height;
+        if (Math.abs(rb.height - tb) > 0.5) fails.push('tasks: the ticked row is ' + r1(rb.height) + ' px tall, the same row untouched is ' + r1(tb) + ' px (rows below would jump)');
+      } else {
+        const want = Math.max(40, th + 14) + 1;
+        if (Math.abs(rb.height - want) > 0.5) fails.push('tasks: the ticked row is ' + r1(rb.height) + ' px tall, the row it replaced is ' + r1(want) + ' px');
+        if (th <= 26.5) {
+          const plain = [...document.querySelectorAll('.tb-row:not(.pending):not(.open)')].find((li) => li.querySelector('.tb-title').getBoundingClientRect().height <= 26.5 && li.querySelector('.tb-main').getBoundingClientRect().height <= 40.5);
+          if (!plain) fails.push('tasks: no untouched one line row to measure the ticked row against');
+          else if (Math.abs(plain.getBoundingClientRect().height - rb.height) > 0.5) fails.push('tasks: the ticked one line row is ' + r1(rb.height) + ' px tall, an untouched one line row is ' + r1(plain.getBoundingClientRect().height) + ' px');
+        }
+      }
+      const mk = getComputedStyle(txt).maskImage;
+      if (txt.scrollHeight > txt.clientHeight + 1 && (!mk || mk === 'none')) fails.push('tasks: a ticked title over two lines is cut with no fade');
+      if (txt.getBoundingClientRect().height > 52.5) fails.push('tasks: the ticked row text runs past two lines (' + r1(txt.getBoundingClientRect().height) + ' px)');
+    }
+    const act = tickRow.querySelector('.tick-act');
+    if (act) {
+      const ab = act.getBoundingClientRect();
+      if (parseFloat(getComputedStyle(act).fontSize) > 18.01) fails.push('tasks: Undo is ' + getComputedStyle(act).fontSize + ', the board buttons are 18 px or less');
+      if (ab.height > 36.5) fails.push('tasks: Undo is ' + r1(ab.height) + ' px tall');
+      if (ab.right > rb.right + 0.5 || ab.left < rb.left - 0.5) fails.push('tasks: Undo sticks out of its row');
     }
   }
   // The day line: a thin line at rest (no full ribbon, no agents row), and with the pointer at the bottom edge the short calendar covers the foot, below every lane and every control in use.
@@ -688,6 +712,10 @@ export default {
       variant('Week, long titles', 'board=long', { click: '.tb-chips .tb-chip:nth-child(2)' }),
       variant('All, long titles', 'board=long', { click: ALL }),
       variant('Today, empty lanes', 'board=empty'),
+      variant('Today, zero counts', 'board=none'),
+      variant('All, a ticked row inside its undo window (short title)', '', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b23] .tb-check' }),
+      variant('All, a ticked row with marks under its title keeps its height', 'board=twin', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row[data-task=bx2] .tb-check' }),
+      variant('All, a ticked row inside its undo window (long title)', 'board=long', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(1) .tb-check' }),
       variant('All, a lane overflows', 'board=many', { click: ALL }),
       variant('All, every mark, long titles', 'board=long', { click: ALL }),
       variant('All, row shapes with marks', 'board=rows', { click: ALL }),
@@ -700,7 +728,8 @@ export default {
       variant('All, a row open below the huge row', 'board=tall', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
       variant('All, the 60 character list name row open', '', { click: ALL + ' >> .tb-row[data-task=b13] .tb-main' }),
       variant('All, a row open', '', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(2) .tb-main' }),
-      variant('Today, Due today scrolled', '', { click: 'scroll:.tp-due .tasks-list=30' }),
+      variant('Today, big counts (128 and 128)', 'board=big'),
+      variant('All, big counts (128 and 128)', 'board=big', { click: ALL }),
       variant('Today, the short calendar up', '', { click: 'rest:.t-day >> settle:.main' }),
       variant('All, the short calendar up', 'board=many', { click: ALL + ' >> rest:.t-day >> settle:.main' }),
       variant('All, a lane overflows, scrolled part way', 'board=many', { click: ALL + ' >> scroll:.tb-lane[data-lane=q3] .tb-list=200' }),
@@ -835,7 +864,7 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, All, the long every-mark row open',
       },
       'tasktab-col-order': {
-        css: '.tasks-place > .wing > .tp-due { order: 5 !important; }',
+        css: '.tasks-place > .wing > .tp-tiles { order: 5 !important; }',
         expect: /^ *FAIL tasks: the left column part .* overlaps the one above/m,
         appliesTo: (v) => v.name === 'Tasks, All, typical',
       },
@@ -845,7 +874,7 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Today, typical',
       },
       'tasktab-col-overflows': {
-        css: '.tp-due { flex: none !important; min-height: 420px !important; }',
+        css: '.tp-tiles { flex: none !important; min-height: 420px !important; }',
         expect: /^ *FAIL tasks: the left column part .* sticks out/m,
         appliesTo: (v) => v.name === 'Tasks, Today, typical',
       },
@@ -854,25 +883,55 @@ export default {
         expect: /^ *FAIL tasks: .* left column texts under 16 px/m,
         appliesTo: (v) => v.name === 'Tasks, Today, typical',
       },
-      'tasktab-col-due-rows-overlap': {
-        css: '.tasks.two-line .tk3.tl { flex: 1 1 0 !important; height: 30px !important; min-height: 0 !important; }',
-        expect: /^ *FAIL tasks: (Due today rows overlap each other|a Due today row is squeezed under its own content)/m,
+      'tasktab-ticked-padding': {
+        css: '.tb-row.pending { min-height: 0 !important; max-height: none !important; } .tb-row .tick-wait { padding: 7px 0 !important; }',
+        expect: /^ *FAIL tasks: the ticked (one line )?row is .* px tall/m,
+        appliesTo: (v) => v.name === 'Tasks, All, a ticked row inside its undo window (short title)',
+      },
+      'tasktab-ticked-height-not-kept': {
+        css: '.tb-row.pending { min-height: 0 !important; max-height: none !important; }',
+        expect: /^ *FAIL tasks: the ticked row is .* px tall, the same row untouched is/m,
+        appliesTo: (v) => v.name === 'Tasks, All, a ticked row with marks under its title keeps its height',
+      },
+      'tasktab-ticked-no-fade': {
+        css: '.tb-row .tick-text.clip { -webkit-mask-image: none !important; mask-image: none !important; }',
+        expect: /^ *FAIL tasks: a ticked title over two lines is cut with no fade/m,
+        appliesTo: (v) => v.name === 'Tasks, All, a ticked row inside its undo window (long title)',
+      },
+      'tasktab-lane-chip-no-outline': {
+        css: '.tb-addlanes .tb-addchip[aria-pressed="false"] { outline: none !important; }',
+        expect: /^ *FAIL tasks: an unpicked lane chip has no visible outline/m,
         appliesTo: (v) => v.name === 'Tasks, Today, typical',
       },
-      'tasktab-col-due-pill-cut': {
-        css: '.tp-due .tk3.tl .chip-col { margin-right: -40px !important; }',
-        expect: /^ *FAIL tasks: a Due today pill .* is cut by the card or the scroll bar/m,
-        appliesTo: (v) => v.name === 'Tasks, Today, Due today scrolled',
-      },
-      'tasktab-col-due-head-fade': {
-        css: '.tp-due .tasks-list.scrolled { mask-image: none !important; -webkit-mask-image: none !important; }',
-        expect: /^ *FAIL tasks: no fade at the head of the Due today list/m,
-        appliesTo: (v) => v.name === 'Tasks, Today, Due today scrolled',
-      },
-      'tasktab-col-due-dots': {
-        css: '.tasks.two-line .tk3.tl .n { text-overflow: ellipsis !important; }',
-        expect: /^ *FAIL tasks: a Due today title takes an ellipsis/m,
+      'tasktab-lane-chip-border': {
+        css: '.tb-addlanes .tb-addchip { border-width: 1px !important; }',
+        expect: /^ *FAIL tasks: a lane chip has a 1px border/m,
         appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-ticked-text-big': {
+        css: '.tb-row .tick-wait { font: 400 22px/1.2 var(--body) !important; } .tb-row .tick-text { font: 400 22px/1.2 var(--body) !important; }',
+        expect: /^ *FAIL tasks: the ticked row text has fontSize/m,
+        appliesTo: (v) => v.name === 'Tasks, All, a ticked row inside its undo window (short title)',
+      },
+      'tasktab-tiles-height': {
+        css: '.tp-tile[data-kind="today"] { align-self: start !important; height: 60px !important; }',
+        expect: /^ *FAIL tasks: the count cards differ in height/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-tiles-gutter': {
+        css: '.tp-tiles { gap: 40px !important; }',
+        expect: /^ *FAIL tasks: .* px between the count cards, expected 16/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-tiles-label-wraps': {
+        css: '.tp-tile-l { white-space: normal !important; width: 40px !important; display: block !important; }',
+        expect: /^ *FAIL tasks: the count card label ".*" wraps or is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
+      },
+      'tasktab-tiles-big-count-spills': {
+        css: '.tp-tile-n { font-size: 120px !important; }',
+        expect: /^ *FAIL tasks: the count ".*" is wider than its card/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, big counts (128 and 128)',
       },
       'tasktab-add-small-field': {
         css: '.tb-addtext { font-size: 13px !important; }',

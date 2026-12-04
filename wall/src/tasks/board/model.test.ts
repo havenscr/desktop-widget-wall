@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { TaskItem } from '../model';
-import { buildBoard, estMinutes, laneOf, matchesFind, minutesText, sortByDue, summaryText } from './model';
+import { buildBoard, dueCounts, estMinutes, laneOf, matchesFind, minutesText, sortByDue, summaryText } from './model';
 
 const NOW = new Date(2026, 10, 11, 10, 0);
 const day = (n: number) => {
@@ -86,4 +86,21 @@ it('an all-day task six days out is in Week, seven is not, whatever the time of 
   const tasks = [task('d6', { due_at: day(6) }), task('d7', { due_at: day(7) })];
   expect(buildBoard(tasks, 'week', '', evening).lanes.flatMap((l) => l.tasks.map((t) => t.id))).toEqual(['d6']);
   expect(buildBoard(tasks, 'week', '', new Date(2026, 10, 11, 0, 5)).lanes.flatMap((l) => l.tasks.map((t) => t.id))).toEqual(['d6']);
+});
+
+it('dueCounts: a timed due is today whatever the hour, an all day ISO string reads its date, a malformed or missing due counts in neither', () => {
+  const at = (h: number, m: number, extra = 0) => new Date(2026, 10, 11 + extra, h, m).toISOString();
+  const tasks = [
+    task('late', { due_at: at(23, 59), due_is_all_day: false }),
+    task('early', { due_at: at(0, 1), due_is_all_day: false }),
+    task('iso-today', { due_at: '2026-11-11T00:00:00Z', due_is_all_day: true }),
+    task('iso-yesterday', { due_at: '2026-11-10T00:00:00Z', due_is_all_day: true }),
+    task('last-night', { due_at: at(23, 59, -1), due_is_all_day: false }),
+    task('tomorrow-early', { due_at: at(0, 1, 1), due_is_all_day: false }),
+    task('bad', { due_at: 'not a date', due_is_all_day: false }),
+    task('bad-all-day', { due_at: 'soon', due_is_all_day: true }),
+    task('none'),
+  ];
+  expect(dueCounts(tasks, NOW)).toEqual({ overdue: 2, today: 3 });
+  expect(dueCounts([], NOW)).toEqual({ overdue: 0, today: 0 });
 });

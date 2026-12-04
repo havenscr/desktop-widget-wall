@@ -24,6 +24,11 @@ export interface PostAccounts {
   accounts: PostAccount[];
 }
 
+export interface PostWhy {
+  reason: string;
+  status: number;
+}
+
 export const ytpost = {
   accounts: () => invoke<PostAccounts>('wall2_ytpost_accounts'),
   setClient: (clientId: string, clientSecret: string) => invoke<null>('wall2_ytpost_set_client', { clientId, clientSecret }),
@@ -37,4 +42,6 @@ export const ytpost = {
   cancel: (ticket: string) => invoke<boolean>('wall2_ytpost_cancel', { ticket }),
   /** One fixed word: `pending`, `posted`, `cancelled`, `expired`, `unknown`, or an error word (`signed-out`, `chat-ended`, ...). */
   result: (ticket: string) => invoke<string>('wall2_ytpost_result', { ticket }),
+  /** Google's own reason token (letters only, or `other`) and the HTTP status of a refused post, or null. */
+  why: (ticket: string) => invoke<PostWhy | null>('wall2_ytpost_why', { ticket }),
 };

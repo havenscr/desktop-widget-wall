@@ -300,6 +300,13 @@ function measureOnAirLive() {
       if (!done || !/^Posted as .+/.test((done.textContent || '').trim()) || !oneLine(done)) fails.push('on air live: the posted line is not "Posted as <account>" on one line');
     }
     const err = rb.querySelector('.oa2-rb-err');
+    if (/ytreply=err-/.test(location.search) && phase !== 'pending' && !err) fails.push('on air live: a refused post shows no error line');
+    for (const line of err ? [err, ...err.querySelectorAll('.oa2-rb-sub')] : []) {
+      // The refusal, the "YouTube said" line and the Studio hint each stay on one line, inside the bar, with no ellipsis.
+      const own = line === err ? [...err.childNodes].filter((n) => n.nodeType === 3) : [line];
+      if (own.length && own.some((n) => { const q = document.createRange(); q.selectNodeContents(n); return new Set([...q.getClientRects()].map((x) => Math.round(x.top / 4))).size > 1 || [...q.getClientRects()].some((x) => x.right > rbb.right + 0.5); })) fails.push('on air live: a reply error line wraps or runs past the compose row');
+      if (getComputedStyle(line).textOverflow === 'ellipsis' || line.scrollWidth > line.clientWidth + 1) fails.push('on air live: a reply error line is clipped');
+    }
     if (err && err.getBoundingClientRect().bottom > rbb.bottom + 0.5) fails.push('on air live: the reply error line is outside the compose row');
   }
   // The channel menu lies inside the comments card, its rows stay on one line, and it leaves the card's line and button readable.
@@ -473,6 +480,8 @@ export default {
       variant('reply, composer open, no account signed in', 'yt=live&ytpost=out', { click: REPLY }),
       variant('reply, composer open, long channel name', 'yt=live&ytpost=long', { click: `${REPLY} >> ${CHIP('personal')}` }),
       variant('reply, composer open, busy chat', 'yt=busy&ytpost=all', { click: `${REPLY} >> ${CHIP('ae')}` }),
+      variant('reply, longest error line', 'yt=live&ytpost=all&ytreply=err-unknown&late=1', { click: `${REPLY} >> ${CHIP('ae')} >> ${TYPED} >> ${SEND}` }),
+      variant('reply, refused with the longest reason and the Studio hint', 'yt=live&ytpost=all&ytreply=err-not-allowed&ytwhy=liveChatSubscribersOnly&late=1', { click: `${REPLY} >> ${CHIP('hc')} >> ${TYPED} >> ${SEND}` }),
       variant('reply, undo bar', 'yt=live&ytpost=all&ytreply=hold', { click: `${REPLY} >> ${CHIP('hc')} >> ${TYPED} >> ${SEND}` }),
       variant('reply, posted', 'yt=live&ytpost=all&ytreply=posted', { click: `${REPLY} >> ${CHIP('ae')} >> ${TYPED} >> ${SEND}` }),
       variant('reply, an error', 'yt=live&ytpost=all&ytreply=err-too-fast', { click: `${REPLY} >> ${CHIP('ae')} >> ${TYPED} >> ${SEND}` }),
@@ -494,6 +503,9 @@ export default {
       'onair-cm-nofade': { css: ".oa2-cms[data-above] { mask-image: none !important; -webkit-mask-image: none !important; }", expect: /^ *FAIL on air live: a comment row is cut at the top of the list without a fade/m, appliesTo: isNamed('newest comment taller than the list') },
       'onair-cm-noscroll': { css: '.oa2-cms { overflow-y: clip !important; }', expect: /^ *FAIL on air live: the newest comment is not at the bottom of the list/m, appliesTo: isNamed('newest comment taller than the list') },
       'onair-reply-chip-wrap': { css: '.oa2-rb-chip { white-space: normal !important; max-width: 90px !important; height: auto !important; }', expect: /^ *FAIL on air live: an account chip label wraps/m, appliesTo: isNamed('reply, composer open, one account') },
+      'onair-reply-hint-wrap': { css: '.oa2-rb-sub { white-space: normal !important; width: 120px !important; }', expect: /^ *FAIL on air live: a reply error line wraps or runs past the compose row/m, appliesTo: isNamed('reply, refused with the longest reason and the Studio hint') },
+      'onair-reply-err-wrap': { css: '.oa2-rb-err { white-space: normal !important; width: 160px !important; }', expect: /^ *FAIL on air live: a reply error line wraps or runs past the compose row/m, appliesTo: isNamed('reply, longest error line') },
+      'onair-reply-hint-ellipsis': { css: '.oa2-rb-sub { overflow: hidden !important; text-overflow: ellipsis !important; width: 120px !important; }', expect: /^ *FAIL on air live: a reply error line is clipped/m, appliesTo: isNamed('reply, refused with the longest reason and the Studio hint') },
       'onair-reply-undo-short': { css: '.oa2-rb-undo { width: 300px !important; }', expect: /^ *FAIL on air live: the undo bar does not fill the compose row/m, appliesTo: isNamed('reply, undo bar') },
       'onair-reply-counter-out': { css: '.oa2-rb-ct { position: absolute !important; right: -40px !important; }', expect: /^ *FAIL on air live: the counter is outside the text box/m, appliesTo: isNamed('reply, composer open, one account') },
       'onair-reply-small': { css: '.oa2-rb-ct { font-size: 12px !important; }', expect: /^ *FAIL on air live: "\d+ left" is 12 px/m, appliesTo: isNamed('reply, composer open, one account') },

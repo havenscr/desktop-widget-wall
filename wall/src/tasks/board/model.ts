@@ -106,3 +106,16 @@ export function buildBoard(tasks: readonly TaskItem[], view: BoardView, find: st
 export function summaryText(board: Pick<Board, 'shown' | 'minutes'>): string {
   return `${board.shown} shown, ${minutesText(board.minutes)}`;
 }
+
+/** The two count cards at the top of the Tasks tab's left column: open tasks due before today, and due today (not overdue). */
+export function dueCounts(tasks: readonly TaskItem[], now: Date): { overdue: number; today: number } {
+  let overdue = 0;
+  let today = 0;
+  for (const t of tasks) {
+    const days = dueDays(t, now);
+    if (days === null) continue;
+    if (days < 0) overdue += 1;
+    else if (days === 0) today += 1;
+  }
+  return { overdue, today };
+}
