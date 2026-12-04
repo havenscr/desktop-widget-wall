@@ -445,6 +445,10 @@ function measureTasks() {
     for (const chip of wing.querySelectorAll('.tb-addlanes .tb-addchip')) {
       if (parseFloat(getComputedStyle(chip).borderTopWidth) !== 2) { fails.push('tasks: a lane chip has a ' + getComputedStyle(chip).borderTopWidth + ' border, expected 2px on every lane chip so picking one moves nothing'); break; }
     }
+    for (const chip of wing.querySelectorAll('.tb-addlanes .tb-addchip[aria-pressed="false"]')) {
+      const cs = getComputedStyle(chip);
+      if (cs.outlineStyle === 'none' || parseFloat(cs.outlineWidth) < 1 || /rgba\(\d+, \d+, \d+, 0\)$/.test(cs.outlineColor)) { fails.push('tasks: an unpicked lane chip has no visible outline'); break; }
+    }
     const tiny = [];
     for (const el of wing.querySelectorAll('*')) {
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
@@ -748,6 +752,11 @@ export default {
         css: '.tb-row .tick-text.clip { -webkit-mask-image: none !important; mask-image: none !important; }',
         expect: /^ *FAIL tasks: a ticked title over two lines is cut with no fade/m,
         appliesTo: (v) => v.name === 'Tasks, All, a ticked row inside its undo window (long title)',
+      },
+      'tasktab-lane-chip-no-outline': {
+        css: '.tb-addlanes .tb-addchip[aria-pressed="false"] { outline: none !important; }',
+        expect: /^ *FAIL tasks: an unpicked lane chip has no visible outline/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, typical',
       },
       'tasktab-lane-chip-border': {
         css: '.tb-addlanes .tb-addchip { border-width: 1px !important; }',

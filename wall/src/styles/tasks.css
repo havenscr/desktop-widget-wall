@@ -562,6 +562,9 @@
   padding: 0 6px;
   /* A 2 px border on every lane chip (clear until picked) so picking one never moves its neighbours. */
   border: 2px solid transparent;
+  /* The unpicked look as before: a 1 px --line outline on the box's outer edge, like the day chips. */
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
 }
 .tb-adddot {
   flex: none;
@@ -586,6 +589,7 @@
   color: var(--dim);
   background: color-mix(in srgb, var(--lane) 14%, rgba(255, 255, 255, 0.05));
   border-color: var(--lane);
+  outline: none;
 }
 .tb-addlanes .tb-addchip[data-lane='q1'] {
   --lane: var(--mag);
