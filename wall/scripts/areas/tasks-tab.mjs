@@ -810,8 +810,8 @@ export default {
         expect: /^ *FAIL tasks: the row title .* fade ends at .* but line two's last text ends at/m,
         appliesTo: (v) => v.name === 'Tasks, All, row shapes with marks',
       },
-      'tasktab-title-squeezed': {
-        css: '.tb-title { min-width: 0 !important; } .tb-rc { min-width: 300px !important; }',
+      'tasktab-title-under-share': {
+        css: '.tb-title { min-width: 0 !important; flex: none !important; width: 180px !important; }',
         expect: /^ *FAIL tasks: the right column squeezes the title .* under 55% of the row/m,
         appliesTo: (v) => v.name === 'Tasks, All, the widest right column in a lane',
       },
