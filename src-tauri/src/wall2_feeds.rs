@@ -63,10 +63,25 @@ pub struct BoardExtra {
     pub created_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
+    /// The task's subtasks in sort order (id, title, done), for the open row; absent when the store sent none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtasks: Option<Vec<SubtaskItem>>,
     /// The raw `bucket_id`, kept to look the list up; not sent to the page.
     #[serde(skip)]
     pub bucket_id: Option<String>,
 }
+
+/// One subtask of a task, as the open row lists it. The title is capped like a task title.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SubtaskItem {
+    pub id: String,
+    pub title: String,
+    pub done: bool,
+    pub sort_order: i64,
+}
+
+/// Subtasks kept per task.
+const MAX_SUBTASKS: usize = 100;
 
 /// One tag on a task row. `icon` and `color` come from the task app's tag list and are
 /// names only (never markup or CSS); both are None when the list had no usable entry.
@@ -921,6 +936,9 @@ pub async fn wall2_tasks_board(window: tauri::WebviewWindow, app: tauri::AppHand
                 join_list_names(&mut tasks, &buckets);
             }
         }
+        if let Ok(mut subs) = BOARD_SUBS.lock() {
+            *subs = tasks.iter().filter_map(|t| t.extra.subtasks.as_ref().map(|l| (t.id.clone(), l.iter().map(|s| s.id.clone()).collect()))).collect();
+        }
         if let Ok(mut ids) = BOARD_SHOWN.lock() {
             *ids = tasks.iter().map(|t| t.id.clone()).collect();
         }
@@ -929,6 +947,9 @@ pub async fn wall2_tasks_board(window: tauri::WebviewWindow, app: tauri::AppHand
     .await
     .map_err(|_| "The request did not finish".to_string())?
 }
+
+/// Per task id, the subtask ids the board's last good read showed. A subtask can be ticked only through the task that listed it.
+static BOARD_SUBS: std::sync::LazyLock<Mutex<std::collections::HashMap<String, Vec<String>>>> = std::sync::LazyLock::new(Default::default);
 
 /// What the board's last read holds for one task's tags that the wall must not lose: the entries it does not show
 /// (not text, empty, over 40 characters, or with a control or invisible character) kept as the store sent them, and
@@ -1029,8 +1050,35 @@ fn board_extra(t: &Value) -> BoardExtra {
         list: None,
         created_at: plain_stamp(t.get("created_at")),
         updated_at: plain_stamp(t.get("updated_at")),
+        subtasks: shape_subtasks(subs),
         bucket_id: t.get("bucket_id").and_then(as_id_ref),
     }
+}
+
+/// The subtasks a row can list: those with a usable id (checked like a task id), in `sort_order` (then the store's order), at most
+/// `MAX_SUBTASKS`. None when the store sent no array or no usable entry. A `done` that is not 0|1 or a bool counts as not done.
+fn shape_subtasks(subs: Option<&Vec<Value>>) -> Option<Vec<SubtaskItem>> {
+    let mut list: Vec<SubtaskItem> = subs?
+        .iter()
+        .filter_map(|s| {
+            let id = as_id(s.get("id")?)?;
+            if !valid_task_id(&id) {
+                return None;
+            }
+            let title: String = s.get("title").and_then(Value::as_str).unwrap_or("").chars().take(MAX_TITLE_CHARS).collect();
+            let done = match s.get("done") {
+                Some(Value::Bool(b)) => *b,
+                Some(Value::Number(n)) => n.as_i64().is_some_and(|n| n != 0),
+                _ => false,
+            };
+            let sort_order = s.get("sort_order").and_then(Value::as_i64).unwrap_or(i64::MAX);
+            Some(SubtaskItem { id, title, done, sort_order })
+        })
+        .collect();
+    // A stable sort keeps the store's order among equal or missing `sort_order`.
+    list.sort_by_key(|s| s.sort_order);
+    list.truncate(MAX_SUBTASKS);
+    (!list.is_empty()).then_some(list)
 }
 
 fn as_id_ref(v: &Value) -> Option<String> {
@@ -1318,6 +1366,81 @@ pub async fn wall2_task_estimate(window: tauri::WebviewWindow, app: tauri::AppHa
     match &out {
         Ok(_) => eprintln!("wall2 task estimate: changed"),
         Err(_) => eprintln!("wall2 task estimate: refused or failed"),
+    }
+    out
+}
+
+// Section: ticking a subtask
+
+/// The checks before a subtask tick, in order: the window, the task (shown by the last good board read), then the subtask
+/// (listed under that task by the same read). Returns the request body, exactly `{"done":1}` or `{"done":0}`.
+fn check_subtask_done(label: &str, task_id: &str, sub_id: &str, done: bool, board: &[String], subs: &std::collections::HashMap<String, Vec<String>>) -> Result<Value, String> {
+    crate::wall2_meet::require_wall2(label)?;
+    check_open_any(label, task_id, board, &ShownReads::new())?;
+    if !valid_task_id(sub_id) || !subs.get(task_id).is_some_and(|l| l.iter().any(|s| s == sub_id)) {
+        return Err("Unknown subtask".to_string());
+    }
+    Ok(serde_json::json!({"done": u8::from(done)}))
+}
+
+/// A `done` as the store writes it: 0|1 or a bool.
+fn read_done(v: &Value) -> Option<bool> {
+    match v {
+        Value::Bool(b) => Some(*b),
+        Value::Number(n) => n.as_i64().map(|n| n != 0),
+        _ => None,
+    }
+}
+
+/// PATCHes one subtask and returns the `done` the store kept, from the answer (`done`, or `subtask.done`); an answer that does not
+/// say leaves what was asked. Only a 200 is accepted; no Origin header, no redirects. `sub_id` is already checked.
+fn patch_subtask(base: &str, sub_id: &str, asked: bool, body: &Value) -> Result<bool, String> {
+    let resp = agent()
+        .request("PATCH", &format!("{base}/api/subtasks/{sub_id}"))
+        .set("Content-Type", "application/json")
+        .set("Accept", "application/json")
+        .send_string(&body.to_string())
+        .map_err(describe)?;
+    if resp.status() != 200 {
+        return Err(format!("The service answered {}", resp.status()));
+    }
+    let answer: Value = serde_json::from_slice(&read_body(resp)?).unwrap_or(Value::Null);
+    let stored = [answer.get("done"), answer.get("subtask").and_then(|s| s.get("done"))].into_iter().flatten().find_map(read_done);
+    Ok(stored.unwrap_or(asked))
+}
+
+/// The one word logged for a refused or failed tick: never a title or an id.
+fn subtask_reason_word(err: &str) -> &'static str {
+    if err.starts_with("Unknown") {
+        "unknown"
+    } else if err.starts_with("The service answered") {
+        "refused"
+    } else if err == "Could not reach the service" {
+        "unreachable"
+    } else {
+        "failed"
+    }
+}
+
+/// Ticks or unticks one subtask of a task the board showed, and returns the `done` the store kept. Both ids must come from the
+/// board's last good read (the subtask under that task). Logs `subtask-done ok` or `subtask-done` and a fixed reason word.
+#[tauri::command]
+pub async fn wall2_subtask_done(window: tauri::WebviewWindow, app: tauri::AppHandle, task_id: String, sub_id: String, done: bool) -> Result<bool, String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let subs = BOARD_SUBS.lock().map(|m| m.clone()).unwrap_or_default();
+    let out = match check_subtask_done(window.label(), &task_id, &sub_id, done, &board, &subs) {
+        Err(e) => Err(e),
+        Ok(body) => {
+            let base = read_base(&app, "tasksBaseUrl", true)?;
+            tauri::async_runtime::spawn_blocking(move || patch_subtask(&base, &sub_id, done, &body))
+                .await
+                .map_err(|_| "The request did not finish".to_string())?
+        }
+    };
+    match &out {
+        Ok(_) => eprintln!("wall2 subtask-done ok"),
+        Err(e) => eprintln!("wall2 subtask-done {}", subtask_reason_word(e)),
     }
     out
 }
@@ -2049,6 +2172,7 @@ mod tests {
             ("pub async fn wall2_task_due(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_estimate(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_tags(", "crate::wall2_meet::require_wall2(window.label())?;"),
+            ("pub async fn wall2_subtask_done(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_tag_list(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_home_security(", "crate::wall2_meet::require_wall2(window.label())?;"),
 
@@ -2350,6 +2474,71 @@ mod tests {
             format!("http://{}", l.local_addr().unwrap())
         };
         assert_eq!(patch_task(&gone, "t1", &body), Err("Could not reach the service".to_string()));
+    }
+
+    #[test]
+    fn board_lists_subtasks_in_sort_order_and_drops_unusable_ones() {
+        let body = json!({"tasks": [{"id": "a", "title": "A", "kind": "task", "status": "open",
+            "subtasks": [{"id": 3, "title": "Third", "done": 0, "sort_order": 2}, {"id": "s1", "title": "First", "done": 1, "sort_order": 0},
+                {"id": "s2", "title": "Second", "done": true, "sort_order": 1}, {"id": "bad/id", "title": "x"}, {"title": "no id"}, {"id": "s4", "done": "yes"}]}]});
+        let a = &board_tasks(&body).unwrap()[0];
+        let list = a.extra.subtasks.clone().unwrap();
+        let ids: Vec<&str> = list.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["s1", "s2", "3", "s4"]);
+        assert_eq!(list.iter().map(|s| s.done).collect::<Vec<_>>(), [true, true, false, false]);
+        // The closed row's counts still come from the whole array.
+        assert_eq!((a.extra.subtasks_total, a.extra.subtasks_done), (Some(6), Some(2)));
+        let none = board_tasks(&json!({"tasks": [{"id": "b", "title": "B", "kind": "task", "status": "open", "subtasks": []}]})).unwrap();
+        assert!(none[0].extra.subtasks.is_none());
+    }
+
+    #[test]
+    fn subtask_tick_checks_window_task_and_owner() {
+        let board = vec!["t1".to_string(), "t2".to_string()];
+        let mut subs = std::collections::HashMap::new();
+        subs.insert("t1".to_string(), vec!["s1".to_string()]);
+        subs.insert("t2".to_string(), vec!["s2".to_string()]);
+        assert_eq!(check_subtask_done("wall2", "t1", "s1", true, &board, &subs), Ok(json!({"done": 1})));
+        assert_eq!(check_subtask_done("wall2", "t1", "s1", false, &board, &subs).unwrap().to_string(), r#"{"done":0}"#);
+        // A subtask of another task, a made up one, a bad shape and a task the board never showed are all refused.
+        assert_eq!(check_subtask_done("wall2", "t1", "s2", true, &board, &subs), Err("Unknown subtask".to_string()));
+        for bad in ["", "s9", "../s1", "s1?x=1", "s 1"] {
+            assert_eq!(check_subtask_done("wall2", "t1", bad, true, &board, &subs), Err("Unknown subtask".to_string()), "{bad:?}");
+        }
+        assert_eq!(check_subtask_done("wall2", "t3", "s1", true, &board, &subs), Err("Unknown task".to_string()));
+        assert_eq!(check_subtask_done("wall2", "t1", "s1", true, &[], &subs), Err("Unknown task".to_string()));
+        assert!(check_subtask_done("main", "t1", "s1", true, &board, &subs).is_err());
+    }
+
+    #[test]
+    fn subtask_tick_patches_the_one_subtask_and_returns_the_stored_value() {
+        let body = json!({"done": 1});
+        let (base, rx) = add_server(200, r#"{"id":"s1","done":1}"#);
+        assert_eq!(patch_subtask(&base, "s1", true, &body), Ok(true));
+        let seen = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(seen.starts_with("PATCH /api/subtasks/s1 HTTP/1.1"), "{seen}");
+        assert!(!seen.to_ascii_lowercase().contains("origin:"), "{seen}");
+        assert!(seen.ends_with(r#"{"done":1}"#), "{seen}");
+        // The stored value wins over the asked one, wherever the answer carries it; an answer without one leaves the ask.
+        assert_eq!(patch_subtask(&add_server(200, r#"{"subtask":{"done":false}}"#).0, "s1", true, &body), Ok(false));
+        assert_eq!(patch_subtask(&add_server(200, r#"{"done":0}"#).0, "s1", true, &body), Ok(false));
+        assert_eq!(patch_subtask(&add_server(200, "").0, "s1", true, &body), Ok(true));
+        for code in [201u16, 204, 400, 404, 500, 302, 307] {
+            assert_eq!(patch_subtask(&add_server(code, "").0, "s1", true, &body), Err(format!("The service answered {code}")), "{code}");
+        }
+        let gone = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!("http://{}", l.local_addr().unwrap())
+        };
+        assert_eq!(patch_subtask(&gone, "s1", true, &body), Err("Could not reach the service".to_string()));
+    }
+
+    #[test]
+    fn subtask_log_words_are_fixed() {
+        assert_eq!(subtask_reason_word("Unknown subtask"), "unknown");
+        assert_eq!(subtask_reason_word("The service answered 500"), "refused");
+        assert_eq!(subtask_reason_word("Could not reach the service"), "unreachable");
+        assert_eq!(subtask_reason_word("anything with a Title in it"), "failed");
     }
 
     #[test]

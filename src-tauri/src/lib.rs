@@ -4127,6 +4127,7 @@ pub fn run() {
             wall2_feeds::wall2_task_due,
             wall2_feeds::wall2_task_estimate,
             wall2_feeds::wall2_task_tags,
+            wall2_feeds::wall2_subtask_done,
             wall2_feeds::wall2_task_tag_list,
             wall2_feeds::wall2_tasks_summary,
             wall2_feeds::wall2_home_security,
