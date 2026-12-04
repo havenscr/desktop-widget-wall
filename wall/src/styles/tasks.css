@@ -682,6 +682,46 @@
   flex: 0 0 100%;
   height: 0;
 }
+/* Tags (tasks/board/TagsMenu.tsx): wide as its longest tag name (never wrapped), tall as seven rows at most, then it scrolls. */
+.tb-tags-menu {
+  width: max-content;
+  min-width: 280px;
+  max-width: 560px;
+  max-height: 330px;
+  overflow-y: auto;
+}
+.tb-mi-tag {
+  --c: 183, 175, 214;
+  flex: none;
+}
+.tb-mi-tag.here {
+  cursor: pointer;
+}
+.tb-mi.tb-mi-tag svg {
+  color: rgb(var(--c));
+}
+.tb-mi-name {
+  color: rgb(var(--c));
+  white-space: nowrap;
+}
+.tb-mi-note {
+  margin: 0;
+  padding: 0 12px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--dim);
+  font: 400 16px/1 var(--body);
+  white-space: nowrap;
+}
+.tb-tags-menu .tb-mi[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+.tb-tags-btn[aria-disabled='true'] {
+  border-color: var(--faint);
+  cursor: default;
+}
 /* Due (tasks/board/DueMenu.tsx): the Due button takes the second action line; the menu and the date grid are the Move menu's popup. */
 .tb-acts .tb-due-btn {
   margin-top: 8px;

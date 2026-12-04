@@ -64,7 +64,7 @@ it('Due sits on the second action line, and opens a menu; Clear due date shows o
   await flush();
   await open('Alpha task');
   const acts = document.querySelector('.tb-acts') as HTMLElement;
-  expect(within(acts).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Open in AE Tasks', 'Move', 'Due']);
+  expect(within(acts).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Open in AE Tasks', 'Move', 'Due', 'Tags']);
   await openMenu();
   expect(screen.getByRole('menu', { name: 'Due date' })).toBeTruthy();
   expect(entries()).toEqual(['Today', 'Tomorrow', 'Next week', 'Pick a date', 'Clear due date']);
