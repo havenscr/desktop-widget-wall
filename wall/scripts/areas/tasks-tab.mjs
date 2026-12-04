@@ -14,6 +14,7 @@ const PICK = (lane) => '.tb-menu .tb-mi[data-lane=' + lane + ']';
 const DUE = '.tb-row.open .tb-due-btn';
 const EST = '.tb-row.open .tb-est-btn';
 const TAGS = '.tb-row.open .tb-tags-btn';
+const SUBS = '.tb-row.open .tb-subs li:nth-child(1) .tb-subrow';
 const TPICK = (n) => '.tb-tags-menu .tb-mi:nth-child(' + n + ')';
 const EPICK = (c) => '.tb-est-menu .tb-mi[data-est="' + c + '"]';
 const DPICK = (c) => '.tb-due-menu .tb-mi[data-due=' + c + ']';
@@ -422,6 +423,85 @@ function measureTasks() {
       if (b.right > li.getBoundingClientRect().right + 0.5) fails.push('tasks: the Tags button sticks out of its row');
     }
   }
+  // The buttons of an open row's action lines: every button on one line has the same top (within 0.5 px), and the lines are 8 px apart.
+  {
+    const bar = root.querySelector('.tb-row.open .tb-acts');
+    if (bar) {
+      const bs = [...bar.querySelectorAll('button')].map((b) => b.getBoundingClientRect()).filter((b) => b.height > 0);
+      const lines = [];
+      for (const b of bs) {
+        const line = lines.find((l) => Math.min(l.bottom, b.bottom) - Math.max(l.top, b.top) > b.height / 2);
+        if (line) line.items.push(b);
+        else lines.push({ top: b.top, bottom: b.bottom, items: [b] });
+      }
+      for (const l of lines) {
+        const tops = l.items.map((b) => b.top);
+        if (Math.max(...tops) - Math.min(...tops) > 0.5) { fails.push('tasks: the buttons on one action line differ in top by ' + r1(Math.max(...tops) - Math.min(...tops)) + ' px'); break; }
+      }
+      lines.sort((a, b) => a.top - b.top);
+      for (let i = 1; i < lines.length; i++) {
+        const gap = lines[i].top - lines[i - 1].bottom;
+        if (Math.abs(gap - 8) > 0.6) { fails.push('tasks: ' + r1(gap) + ' px between action lines, expected 8'); break; }
+      }
+    }
+  }
+  // The subtasks of an open row: one checkbox row each (role checkbox, 40 px tall at least), text 16 px or larger and whole, the tick clear of the text, the list inside the
+  // row and its lane, in order after the buttons; the ticked count agrees with the row's "x of y subtasks done"; a tick shows at once, a row mid-write is off, a failed tick says why.
+  {
+    const li = root.querySelector('.tb-row.open');
+    const subs = li && li.querySelector('.tb-subs');
+    if (li && subs) {
+      const lb = li.getBoundingClientRect();
+      const lane = li.closest('.tb-lane').getBoundingClientRect();
+      const sb = subs.getBoundingClientRect();
+      if (sb.left < lb.left - 0.5 || sb.right > lb.right + 0.5 || sb.left < lane.left - 0.5 || sb.right > lane.right + 0.5) fails.push('tasks: the subtask list leaves the lane (x ' + r1(sb.left) + ' to ' + r1(sb.right) + ', lane x ' + r1(lane.left) + ' to ' + r1(lane.right) + ')');
+      const rows = [...subs.querySelectorAll('.tb-subrow')];
+      const bad = { small: 0, short: 0, overlap: 0, cut: 0, role: 0 };
+      for (const b of rows) {
+        const r = b.getBoundingClientRect();
+        const t = b.querySelector('.tb-subtitle');
+        const ck = b.querySelector('.ck');
+        if (r.height < 39.5) bad.short++;
+        if (b.getAttribute('role') !== 'checkbox' || !b.hasAttribute('aria-checked')) bad.role++;
+        if (!t || !ck) continue;
+        if (parseFloat(getComputedStyle(t).fontSize) < 16 - 0.01) bad.small++;
+        const tb = t.getBoundingClientRect();
+        const cb = ck.getBoundingClientRect();
+        if (cb.right > tb.left + 0.5 && cb.left < tb.right && cb.bottom > tb.top && cb.top < tb.bottom) bad.overlap++;
+        if (t.scrollWidth > t.clientWidth + 1 || tb.right > r.right + 0.5) bad.cut++;
+      }
+      if (bad.small) fails.push('tasks: ' + bad.small + ' subtask titles are under 16 px');
+      if (bad.short) fails.push('tasks: ' + bad.short + ' subtask rows are under 40 px tall');
+      if (bad.overlap) fails.push('tasks: ' + bad.overlap + ' subtask ticks overlap their text');
+      if (bad.cut) fails.push('tasks: ' + bad.cut + ' subtask titles are cut off or stick out of their row');
+      if (bad.role) fails.push('tasks: ' + bad.role + ' subtask rows are not checkboxes');
+      const heads = [...li.querySelectorAll('.tb-acts button')];
+      const lastHead = heads.length ? heads[heads.length - 1] : null;
+      if (lastHead && !(lastHead.compareDocumentPosition(subs) & Node.DOCUMENT_POSITION_FOLLOWING)) fails.push('tasks: the subtask list comes before the action buttons in the tab order');
+      const ticked = rows.filter((b) => b.getAttribute('aria-checked') === 'true').length;
+      const fact = [...li.querySelectorAll('.tb-fact')].map((e) => e.textContent).find((x) => /subtasks done/.test(x));
+      const m = fact && /^(\d+) of (\d+) subtasks done/.exec(fact.trim());
+      if (!m || Number(m[1]) !== ticked || Number(m[2]) !== rows.length) fails.push('tasks: the row says "' + (fact || 'nothing') + '" but ' + ticked + ' of ' + rows.length + ' subtasks are ticked');
+      const subRun = clickQ.includes('tb-subrow');
+      const first = rows[0];
+      const was = new URLSearchParams(location.search).get('subs');
+      if (subRun && first) {
+        const fail = /subfail=[12]/.test(location.search);
+        if (/subfail=wait/.test(location.search)) {
+          if (first.getAttribute('aria-disabled') !== 'true') fails.push('tasks: a subtask mid-write is still live');
+          if (first.getAttribute('aria-checked') !== 'true') fails.push('tasks: a subtask mid-write does not show its tick');
+        } else if (fail) {
+          if (first.getAttribute('aria-checked') === 'true') fails.push('tasks: a failed subtask tick did not flip back');
+          const er = li.querySelector('.tb-suberr');
+          if (!er || er.getBoundingClientRect().height === 0) fails.push('tasks: a failed subtask tick says no reason');
+          else {
+            if (er.getBoundingClientRect().right > lb.right + 0.5 || er.scrollWidth > er.clientWidth + 1 || er.scrollHeight > er.clientHeight + 1) fails.push('tasks: the failed subtask reason is cut off or sticks out of its row');
+            if (!/Could not save the tick: /.test(er.textContent)) fails.push('tasks: the failed subtask reason reads "' + er.textContent.trim() + '"');
+          }
+        } else if (first.getAttribute('aria-checked') !== 'true' && !was) fails.push('tasks: a good subtask tick is not shown');
+      }
+    } else if (li && clickQ.includes('tb-subrow')) fails.push('tasks: the open row lists no subtasks');
+  }
   // A moved row is open in its new lane and shown whole: no part of it below or above the lane's visible box.
   if (picked && qs0.get('board') === 'many' && /data-lane=q4\]\s*$/.test(clickQ) && !/movefail=/.test(location.search)) {
     const li = root.querySelector('.tb-row.open');
@@ -430,7 +510,8 @@ function measureTasks() {
     else {
       const rb = li.getBoundingClientRect();
       const lb = lst.getBoundingClientRect();
-      if (rb.top < lb.top - 1 || rb.bottom > lb.bottom + 1) fails.push('tasks: the moved open row is not whole in its lane (row y ' + r1(rb.top) + ' to ' + r1(rb.bottom) + ', lane list y ' + r1(lb.top) + ' to ' + r1(lb.bottom) + ')');
+      // A row taller than its lane (its subtasks make it so) is in place when it starts at the top of the lane.
+      if (rb.height > lb.height + 1 ? Math.abs(rb.top - lb.top) > 1 : rb.top < lb.top - 1 || rb.bottom > lb.bottom + 1) fails.push('tasks: the moved open row is not whole in its lane (row y ' + r1(rb.top) + ' to ' + r1(rb.bottom) + ', lane list y ' + r1(lb.top) + ' to ' + r1(lb.bottom) + ')');
     }
   }
   if (picked && !/movefail=/.test(location.search)) {
@@ -795,6 +876,17 @@ export default {
       variant('Tags, a failed change', 'tagfail=1', { click: ALL + ' >> .tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main >> ' + TAGS + ' >> ' + TPICK(7) }),
       variant('Tags, a timed out change in the rightmost lane', 'tagfail=2', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + TAGS + ' >> ' + TPICK(7) }),
       variant('Tags, a failed change on the last row of a full lane', 'board=many&tagfail=1', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:last-child .tb-main >> ' + TAGS + ' >> ' + TPICK(7) }),
+      variant('Subtasks, one subtask on the last row of a full lane', 'board=many&subs=1', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:last-child .tb-main' }),
+      variant('Subtasks, six long subtasks on the last row of a full lane', 'board=many&subs=6', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:last-child .tb-main' }),
+      variant('Subtasks, twelve long subtasks on the last row of a full lane', 'board=many&subs=12', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row:last-child .tb-main' }),
+      variant('Subtasks, one subtask in the narrow lane', 'subs=1', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main' }),
+      variant('Subtasks, six long subtasks in the narrow lane', 'subs=6', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main' }),
+      variant('Subtasks, twelve long subtasks in the narrow lane', 'subs=12', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main' }),
+      variant('Subtasks, a row with the stored subtasks', '', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main' }),
+      variant('Subtasks, a tick shows at once', '', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + SUBS }),
+      variant('Subtasks, a tick mid-write', 'subfail=wait', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + SUBS }),
+      variant('Subtasks, a failed tick', 'subfail=1', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + SUBS }),
+      variant('Subtasks, a timed out tick in the narrow lane', 'subfail=2&subs=1', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + SUBS }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
     ],
     measurements: { tasksTab: measureTasks },
@@ -1152,6 +1244,36 @@ export default {
         css: '.tb-tags-btn { display: none !important; }',
         expect: /^ *FAIL tasks: a row mid-write does not say Setting on its Tags button/m,
         appliesTo: (v) => v.name === 'Tasks, Tags, a row mid-write',
+      },
+      'tasktab-action-line-misaligned': {
+        css: '.tb-acts .tb-tags-btn { margin-top: 8px !important; }',
+        expect: /^ *FAIL tasks: the buttons on one action line differ in top/m,
+        appliesTo: (v) => v.name === 'Tasks, Tags menu open, a row in Urgent + Important',
+      },
+      'tasktab-subs-text-small': {
+        css: '.tb-subtitle { font-size: 12px !important; line-height: 16px !important; }',
+        expect: /^ *FAIL tasks: \d+ subtask titles are under 16 px/m,
+        appliesTo: (v) => v.name === 'Tasks, Subtasks, six long subtasks in the narrow lane',
+      },
+      'tasktab-subs-tick-overlaps': {
+        css: '.tb-subrow { gap: 0 !important; } .tb-subrow .ck { margin-right: -30px !important; }',
+        expect: /^ *FAIL tasks: \d+ subtask ticks overlap their text/m,
+        appliesTo: (v) => v.name === 'Tasks, Subtasks, six long subtasks in the narrow lane',
+      },
+      'tasktab-subs-list-leaves-lane': {
+        css: '.tb-subs { width: 900px !important; max-width: none !important; }',
+        expect: /^ *FAIL tasks: the subtask list leaves the lane/m,
+        appliesTo: (v) => v.name === 'Tasks, Subtasks, twelve long subtasks in the narrow lane',
+      },
+      'tasktab-subs-rows-short': {
+        css: '.tb-subrow { height: 30px !important; min-height: 0 !important; overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: \d+ subtask rows are under 40 px tall/m,
+        appliesTo: (v) => v.name === 'Tasks, Subtasks, one subtask on the last row of a full lane',
+      },
+      'tasktab-subs-reason-cut': {
+        css: '.tb-suberr { max-width: 60px !important; max-height: 16px !important; overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: the failed subtask reason is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Subtasks, a failed tick',
       },
       'tasktab-tags-reason-cut': {
         css: '.tb-tagerr { max-width: 60px !important; max-height: 16px !important; overflow: hidden !important; }',

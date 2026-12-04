@@ -734,11 +734,17 @@
   cursor: default;
 }
 .tb-acts {
-  row-gap: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 8px;
 }
-.tb-acts-br {
-  flex: 0 0 100%;
-  height: 0;
+/* Each action line is its own row, so the gap between lines is the column gap above and every button on a line shares one top. */
+.tb-acts-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 /* Tags (tasks/board/TagsMenu.tsx): wide as its longest tag name (never wrapped), tall as seven rows at most, then it scrolls. */
 .tb-tags-menu {
@@ -781,9 +787,6 @@
   cursor: default;
 }
 /* Due (tasks/board/DueMenu.tsx): the Due button takes the second action line; the menu and the date grid are the Move menu's popup. */
-.tb-acts .tb-due-btn {
-  margin-top: 8px;
-}
 .tb-due-btn[aria-disabled='true'] {
   border-color: var(--faint);
   cursor: default;
@@ -953,3 +956,56 @@
   }
 }
 
+/* Subtasks of an open row (tasks/board/BoardRow.tsx): one checkbox row each, the round tick of the board, titles wrap freely. */
+.tb-subs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tb-subrow {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 4px 7px 0;
+  text-align: left;
+  color: var(--tx);
+  font: 400 17px/26px var(--body);
+}
+.tb-subrow .ck {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--faint);
+  display: grid;
+  place-items: center;
+}
+.tb-subrow.on .ck {
+  background: var(--mint);
+  border-color: var(--mint);
+  color: #06041a;
+}
+.tb-subrow.on .tb-subtitle {
+  color: var(--dim);
+}
+.tb-subtitle {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tb-subrow[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.7;
+}
+.tb-subrow:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+  border-radius: 14px;
+}

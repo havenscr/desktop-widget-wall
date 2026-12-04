@@ -65,6 +65,9 @@ const props = (l: Lane, openId: string | null) => (
     tagBusy={new Set()}
     tagErrors={{}}
     onTags={() => {}}
+    subBusy={new Set()}
+    subErrors={{}}
+    onSubtask={() => {}}
   />
 );
 

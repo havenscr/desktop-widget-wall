@@ -8,6 +8,14 @@ export interface TaskTag {
   color?: string | null;
 }
 
+/** One subtask of a task, as the board read lists it (sorted by `sort_order`). */
+export interface SubtaskItem {
+  id: string;
+  title: string;
+  done: boolean;
+  sort_order?: number;
+}
+
 export interface TaskItem {
   id: string;
   title: string;
@@ -21,6 +29,8 @@ export interface TaskItem {
   /** Board read only: counts and dates. Each is absent when the store did not send a usable one. */
   subtasks_total?: number;
   subtasks_done?: number;
+  /** The subtasks themselves, in order; the open row lists them. */
+  subtasks?: SubtaskItem[];
   has_notes?: boolean;
   links?: number;
   files?: number;

@@ -7,6 +7,7 @@ import { LANES, type LaneId } from './model';
 import { dueFields, setTaskDue, type DueChoice } from './dueTask';
 import { estimateField, setTaskEstimate, type EstimateChoice } from './estimateTask';
 import { moveTask } from './moveTask';
+import { setSubtaskDone, withSubtaskDone } from './subtaskTask';
 import { setTaskTags, storedKey, tagKey } from './tagsTask';
 import { FADE_MS, NOT_CONFIGURED, REFRESH_MS, type RowMark, type TaskItem, type TaskTag } from '../model';
 
@@ -59,6 +60,15 @@ export interface TasksBoardState {
   /** Sets a task's tags (the whole new list): the row shows them at once, the write runs, the row then shows the tags the store kept, the board re-reads. A second change for the same task while one runs is ignored. `note` is announced. */
   setTags: (id: string, next: TaskTag[], note: string) => void;
   clearTagError: (id: string) => void;
+  /** Subtasks (`task/sub`) whose tick is being written now. */
+  subBusy: ReadonlySet<string>;
+  /** The plain reason a task's last subtask tick failed, until another tick of that task or until its row closes. */
+  subErrors: Record<string, string>;
+  /** What a screen reader hears about the last subtask tick; changed on every tick so each one is heard. */
+  subNote: string;
+  /** Ticks or clears one subtask: it shows at once, the write runs, the board re-reads. A second tick of the same subtask while one runs is ignored. */
+  setSubtask: (taskId: string, subId: string, done: boolean, note: string) => void;
+  clearSubError: (taskId: string) => void;
 }
 
 /** The due fields a pick shows on a row until a read begun after its save lands. */
@@ -114,6 +124,17 @@ export function useTasksBoard(): TasksBoardState {
   const tagAims = useRef(new Map<string, string[]>());
   const tagOvRef = useRef<Record<string, TaskTag[]>>({});
   tagOvRef.current = tagOv;
+  // A subtask tick shows at once too (overlay keyed `task/sub`, holding done), settled the same way. Errors and aims are per subtask (`task/sub`).
+  const [subOv, setSubOv] = useState<Record<string, boolean>>({});
+  const [subBusy, setSubBusy] = useState<ReadonlySet<string>>(new Set());
+  const [subErrors, setSubErrors] = useState<Record<string, string>>({});
+  const [subNote, setSubNote] = useState('');
+  const subRuns = useRef(new Set<string>());
+  const subAt = useRef(new Map<string, number>());
+  // The tick a failed or running write aimed for, per subtask, so a later good read that shows it clears the error.
+  const subAims = useRef(new Map<string, { task: string; sub: string; done: boolean }>());
+  const subOvRef = useRef<Record<string, boolean>>({});
+  subOvRef.current = subOv;
   const [marks, setMarks] = useState<Record<string, RowMark>>({});
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [lastOk, setLastOk] = useState<number | null>(null);
@@ -213,6 +234,22 @@ export function useTasksBoard(): TasksBoardState {
       if (tagLanded.length > 0) {
         tagLanded.forEach((id) => tagAims.current.delete(id));
         setTagErrors((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !tagLanded.includes(id))));
+      }
+      const subDone = [...subAt.current].filter(([, after]) => mine > after).map(([k]) => k);
+      if (subDone.length > 0) {
+        subDone.forEach((k) => subAt.current.delete(k));
+        setSubOv((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !subDone.includes(k))));
+      }
+      const subLanded = [...subAims.current]
+        .filter(([key, aim]) => !subRuns.current.has(key) && list.some((t) => t.id === aim.task && t.subtasks?.some((x) => x.id === aim.sub && x.done === aim.done)))
+        .map(([key]) => key);
+      // A task no longer on the board needs no aim kept for it.
+      [...subAims.current].forEach(([key, aim]) => {
+        if (!list.some((t) => t.id === aim.task) && !subRuns.current.has(key)) subAims.current.delete(key);
+      });
+      if (subLanded.length > 0) {
+        subLanded.forEach((key) => subAims.current.delete(key));
+        setSubErrors((m) => Object.fromEntries(Object.entries(m).filter(([key]) => !subLanded.includes(key))));
       }
       const landed = [...aims.current].filter(([id, lane]) => !moves.current.has(id) && list.some((t) => t.id === id && t.quadrant === lane)).map(([id]) => id);
       if (landed.length > 0) {
@@ -507,17 +544,87 @@ export function useTasksBoard(): TasksBoardState {
     setTagErrors((e) => (id in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)) : e));
   }, []);
 
+  const setSubtask = useCallback(
+    (taskId: string, subId: string, done: boolean, note: string) => {
+      const key = `${taskId}/${subId}`;
+      if (subRuns.current.has(key)) return;
+      subRuns.current.add(key);
+      // A new tick voids the older tick's settlement marker: a read begun before this one must not drop this tick.
+      const had = key in subOvRef.current;
+      const prev = subOvRef.current[key];
+      const prevMark = subAt.current.get(key);
+      subAt.current.delete(key);
+      subAims.current.set(key, { task: taskId, sub: subId, done });
+      setSubBusy((b) => new Set(b).add(key));
+      setSubErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== key)));
+      setSubOv((d) => ({ ...d, [key]: done }));
+      setSubNote((cur) => `${note}${cur.endsWith('.') ? '' : '.'}`);
+      const finish = () => {
+        subRuns.current.delete(key);
+        setSubBusy((b) => new Set([...b].filter((x) => x !== key)));
+      };
+      setSubtaskDone(taskId, subId, done)
+        .then((kept) => {
+          subRuns.current.delete(key);
+          subAt.current.set(key, started.current);
+          if (!mounted.current) return;
+          finish();
+          // What the store kept is what the row shows until a read after the save settles it.
+          setSubOv((d) => ({ ...d, [key]: kept }));
+          subAims.current.set(key, { task: taskId, sub: subId, done: kept });
+          void refresh();
+        })
+        .catch((e) => {
+          subRuns.current.delete(key);
+          if (!mounted.current) return;
+          finish();
+          // The subtask flips back and the row says why; a timed-out write may still have landed, so the board is read again.
+          if (had) {
+            if (prevMark !== undefined) subAt.current.set(key, prevMark);
+            setSubOv((d) => ({ ...d, [key]: prev! }));
+          } else setSubOv((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== key)));
+          const why = e instanceof Error && e.message !== '' ? e.message : 'Could not save the tick';
+          setSubErrors((m) => ({ ...m, [key]: why }));
+          setSubNote((cur) => `Could not save the subtask tick: ${why}${cur.endsWith('.') ? '' : '.'}`);
+          void refresh();
+        });
+    },
+    [refresh],
+  );
+
+  const clearSubError = useCallback((id: string) => {
+    const mine = (k: string) => k.startsWith(`${id}/`);
+    [...subAims.current.keys()].forEach((k) => {
+      if (mine(k) && !subRuns.current.has(k)) subAims.current.delete(k);
+    });
+    setSubErrors((e) => (Object.keys(e).some(mine) ? Object.fromEntries(Object.entries(e).filter(([k]) => !mine(k))) : e));
+  }, []);
+
+  // The row shows a failure while any of its subtasks has one.
+  const subErrorsByTask = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const [key, why] of Object.entries(subErrors)) {
+      const id = key.slice(0, key.indexOf('/'));
+      if (!(id in out)) out[id] = why;
+    }
+    return out;
+  }, [subErrors]);
+
   const tasks = useMemo(() => {
-    if (Object.keys(lanes).length === 0 && Object.keys(dues).length === 0 && Object.keys(ests).length === 0 && Object.keys(tagOv).length === 0) return raw;
+    if (Object.keys(lanes).length === 0 && Object.keys(dues).length === 0 && Object.keys(ests).length === 0 && Object.keys(tagOv).length === 0 && Object.keys(subOv).length === 0) return raw;
     return raw.map((t) => {
       let out = t;
       if (lanes[t.id]) out = { ...out, quadrant: lanes[t.id]! };
       if (dues[t.id]) out = { ...out, ...dues[t.id]! };
       if (t.id in ests) out = { ...out, est: ests[t.id] };
       if (t.id in tagOv) out = { ...out, tags: tagOv[t.id] };
+      for (const sub of t.subtasks ?? []) {
+        const key = `${t.id}/${sub.id}`;
+        if (key in subOv) out = withSubtaskDone(out, sub.id, subOv[key]!);
+      }
       return out;
     });
-  }, [raw, lanes, dues, ests, tagOv]);
+  }, [raw, lanes, dues, ests, tagOv, subOv]);
 
-  return { status, tasks, marks, hidden, lastOk, now, complete, add, moving, moveErrors, moveNote, move, clearMoveError, dueBusy, dueErrors, dueNote, setDue, clearDueError, estBusy, estErrors, estNote, setEstimate, clearEstError, tagBusy, tagErrors, tagNote, setTags, clearTagError };
+  return { status, tasks, marks, hidden, lastOk, now, complete, add, moving, moveErrors, moveNote, move, clearMoveError, dueBusy, dueErrors, dueNote, setDue, clearDueError, estBusy, estErrors, estNote, setEstimate, clearEstError, tagBusy, tagErrors, tagNote, setTags, clearTagError, subBusy, subErrors: subErrorsByTask, subNote, setSubtask, clearSubError };
 }
