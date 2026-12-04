@@ -680,6 +680,7 @@ function measureTasks() {
       const text = t.textContent.trim();
       const dayOverNow = /meet=(signedout|failing|off)/.test(location.search) || /[?&]at=[^&]*T(1[7-9]|2\d)%3A/.test(location.search);
       if (dayOverNow ? !/^Day over, \S+( \S+)? on the board$/.test(text) : !/^\S+( \S+)? free, \S+( \S+)? on the board$/.test(text)) fails.push('tasks: the time bar card reads "' + text + '", expected ' + (dayOverNow ? '"Day over, ... on the board"' : '"... free, ... on the board"'));
+      if (t.getBoundingClientRect().height < 10) fails.push('tasks: the time bar card line is missing, the card reads "' + text + '" but shows no words');
       if (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().height > 24) fails.push('tasks: the time bar card line wraps or is cut off');
       const bar = fr.querySelector('.tp-free-bar');
       const bb2 = bar.getBoundingClientRect();
@@ -698,7 +699,8 @@ function measureTasks() {
         if (bb2.bottom > fb.bottom - 1 + 0.5 || t.getBoundingClientRect().top < fb.top - 0.5) fails.push('tasks: the time bar card is too short for its words and bar');
       } else {
         const ft = facts.textContent.trim();
-        if (!/^(\d+|\u2013) due tomorrow(\d+|\u2013) with no estimate$/.test(ft)) fails.push('tasks: the facts line reads "' + ft + '"');
+        const shown = [...facts.children].filter((c) => c.getBoundingClientRect().width > 0).length;
+        if (shown !== 2 || !/^(\d+|\u2013) due tomorrow(\d+|\u2013) with no estimate$/.test(ft)) fails.push('tasks: the facts line reads "' + ft + '"');
         const fkb = facts.getBoundingClientRect();
         if (facts.scrollWidth > facts.clientWidth + 1 || fkb.height > 24 || [...facts.children].some((c) => c.getBoundingClientRect().height > 24 || c.getBoundingClientRect().right > fb.right - 14 + 0.5)) fails.push('tasks: the facts line wraps or is cut off');
         if (fkb.bottom > fb.bottom - 4 + 0.5 || t.getBoundingClientRect().top < fb.top + 4 - 0.5) fails.push('tasks: the time bar card is too short for its words, bar and facts');
@@ -1086,9 +1088,9 @@ export default {
         expect: /^ *FAIL tasks: the time bar card line wraps or is cut off/m,
         appliesTo: (v) => v.name === 'Tasks, Today, day over, big counts' || v.name === 'Tasks, Today, typical',
       },
-      'tasktab-timebar-wrong-words': {
-        css: '.tp-free-txt { display: none !important; } .tp-free::before { content: "Free today"; font: 500 18px var(--disp); }',
-        expect: /^ *FAIL tasks: the time bar card reads/m,
+      'tasktab-timebar-words-missing': {
+        css: '.tp-free-txt { display: none !important; }',
+        expect: /^ *FAIL tasks: the time bar card line is missing/m,
         appliesTo: (v) => v.name === 'Tasks, Today, calendar cannot be read, zero counts',
       },
       'tasktab-timebar-no-lanes': {
