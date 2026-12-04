@@ -166,7 +166,7 @@ export function TasksPlace() {
       <div className="wing">
         <CountTiles counts={counts} />
         <FreeBar free={free} dayOver={dayOver} lanes={todayLanes} facts={facts} />
-        <AddBar text={draft.text} lane={draft.lane} due={draft.due} busy={draft.busy} error={draft.error} onText={draft.setText} onLane={draft.setLane} onDue={draft.setDue} onSend={() => void draft.send()} />
+        <AddBar text={draft.text} lane={draft.lane} due={draft.due} busy={draft.busy} error={draft.error} onText={draft.setText} onLane={draft.setLane} onDue={draft.setDue} onSend={() => void draft.send()} onClearError={draft.clearError} />
       </div>
       <div className="tb">
         <div className="tb-ctl">

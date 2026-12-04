@@ -667,6 +667,9 @@ function measureTasks() {
           const eb = el.getBoundingClientRect();
           // Short card: the number and the label share one line, centred in the card, no empty space above.
           const mid = (r) => (r.top + r.bottom) / 2;
+          // 12 px of room from the card's outer edge to the number on the left and to the label's last letter on the right, at the biggest counts too.
+          const edge = Math.min(nb.left - eb.left, eb.right - lb.right);
+          if (edge < 11.5) fails.push('tasks: the count card "' + label.textContent.trim() + '" keeps only ' + r1(edge) + ' px from its edge, expected 12');
           if (nb.right > lb.left + 1 || nb.top < eb.top - 0.5 || nb.bottom > eb.bottom + 0.5 || lb.top < eb.top - 0.5 || lb.bottom > eb.bottom + 0.5 || Math.abs(mid(nb) - mid(eb)) > 3 || Math.abs(mid(lb) - mid(eb)) > 4) fails.push('tasks: the count card "' + label.textContent.trim() + '" holds its number and label badly (number ' + r1(nb.left) + ' to ' + r1(nb.right) + ', y ' + r1(nb.top) + ' to ' + r1(nb.bottom) + ', label x ' + r1(lb.left) + ', y ' + r1(lb.top) + ' to ' + r1(lb.bottom) + ', card y ' + r1(eb.top) + ' to ' + r1(eb.bottom) + ')');
         }
       }
@@ -791,7 +794,7 @@ function measureTasks() {
       if (field.getBoundingClientRect().width < 160 - 0.5) fails.push('tasks: the add field is ' + r1(field.getBoundingClientRect().width) + ' px wide, under 160');
     }
     if (root.querySelector('.tb-ctl .tb-addbar, .tb-ctl .tb-add')) fails.push('tasks: Add is still in the top row');
-    const ctl = [...bar.querySelectorAll('button, input')].filter((e) => e.getBoundingClientRect().width > 0);
+    const ctl = [...bar.querySelectorAll('button, input')].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden');
     ctl.forEach((e, i) => {
       const b = e.getBoundingClientRect();
       if (b.right > barB.right + 0.5 || b.left < barB.left - 0.5 || b.bottom > barB.bottom + 0.5 || b.top < barB.top - 0.5) fails.push('tasks: an add box control sits outside the box (x ' + r1(b.left) + ' to ' + r1(b.right) + ')');
@@ -813,8 +816,22 @@ function measureTasks() {
     }
     if (field && field.getBoundingClientRect().height < 37.5) fails.push('tasks: the add field is ' + r1(field.getBoundingClientRect().height) + ' px tall, expected 38');
     if (err) {
+      // The reason is one short line in a button over the due chips only; the lane chips and Add stay in view and take the pointer; the due chips are out of the tab order.
       const eb = err.getBoundingClientRect();
-      if (err.scrollHeight > err.clientHeight + 1 || eb.right > barB.right + 0.5 || eb.bottom > barB.bottom + 0.5) fails.push('tasks: the add reason is cut off or sticks out of the box');
+      const txt = err.querySelector('span');
+      if (err.tagName !== 'BUTTON') fails.push('tasks: the add reason is not a button');
+      if (eb.height > 36 || (txt && txt.scrollWidth > txt.clientWidth + 1) || err.scrollWidth > err.clientWidth + 1 || eb.right > barB.right + 0.5 || eb.bottom > barB.bottom + 0.5) fails.push('tasks: the add reason is cut off or sticks out of the box');
+      const days = bar.querySelector('.tb-adddays');
+      const db = days.getBoundingClientRect();
+      if (eb.left < db.left - 1 || eb.right > db.right + 1 || eb.top < db.top - 2 || eb.bottom > db.bottom + 2) fails.push('tasks: the add reason is not over the due chips only');
+      if ([...days.querySelectorAll('button')].some((b) => getComputedStyle(b).visibility !== 'hidden')) fails.push('tasks: a due chip is still in the tab order under the reason');
+      for (const b of [...bar.querySelectorAll('.tb-addlanes .tb-addchip'), bar.querySelector('.tb-addgo')]) {
+        const r = b.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (getComputedStyle(b).visibility === 'hidden') { fails.push('tasks: a lane chip or Add is hidden while a reason shows'); break; }
+        if (!top || !b.contains(top)) { fails.push('tasks: "' + b.textContent.trim() + '" cannot be pressed while a reason shows'); break; }
+        if (r.left < eb.right && eb.left < r.right && r.top < eb.bottom && eb.top < r.bottom) { fails.push('tasks: the add reason covers "' + b.textContent.trim() + '"'); break; }
+      }
     }
   }
   const sum = root.querySelector('.tb-sum');
@@ -1112,10 +1129,20 @@ export default {
         expect: /^ *FAIL tasks: the facts line reads .* while a reason shows/m,
         appliesTo: (v) => v.name === 'Tasks, Add box, an empty add shows its reason',
       },
-      'tasktab-reason-grows-box': {
-        css: '.tb-addbar .tb-adderr { position: static !important; height: auto !important; }',
-        expect: /^ *FAIL tasks: the add box is .* px tall, expected about 138 with a reason showing/m,
+      'tasktab-reason-hides-lanes': {
+        css: '.tb-addbar:has(.tb-adderr) .tb-addlanes { visibility: hidden !important; }',
+        expect: /^ *FAIL tasks: a lane chip or Add is hidden while a reason shows/m,
         appliesTo: (v) => v.name === 'Tasks, Add box, an empty add shows its reason',
+      },
+      'tasktab-reason-too-long': {
+        css: '.tb-adderr > span { font-size: 26px !important; }',
+        expect: /^ *FAIL tasks: the add reason is cut off or sticks out of the box/m,
+        appliesTo: (v) => v.name === 'Tasks, Add box, a failed add shows its reason',
+      },
+      'tasktab-tiles-edge': {
+        css: '.tp-tile { padding: 0 2px !important; }',
+        expect: /^ *FAIL tasks: the count card ".*" keeps only .* px from its edge/m,
+        appliesTo: (v) => v.name === 'Tasks, Today, big counts (128 and 128)',
       },
       'tasktab-facts-wrap': {
         css: '.tp-free-facts { flex-wrap: wrap !important; width: 90px !important; white-space: normal !important; }',

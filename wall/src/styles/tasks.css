@@ -28,7 +28,7 @@
   flex-direction: row;
   align-items: center;
   gap: 10px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 14px;
   background: rgba(10, 7, 28, 0.6);
@@ -44,6 +44,25 @@
   color: var(--dim);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+/* Three digits (128 and 128 is the widest the checks use): the number steps down and the label's tracking goes, so number and label keep 12 px from the card's edge; the label stays 16 px and on one line. */
+.tp-tile[data-digits='3'] {
+  gap: 8px;
+}
+.tp-tile[data-digits='3'] .tp-tile-n {
+  font-size: 30px;
+}
+.tp-tile[data-digits='3'] .tp-tile-l {
+  letter-spacing: 0;
+}
+.tp-tile[data-digits='4'] {
+  gap: 6px;
+}
+.tp-tile[data-digits='4'] .tp-tile-n {
+  font-size: 24px;
+}
+.tp-tile[data-digits='4'] .tp-tile-l {
+  letter-spacing: 0;
 }
 .tp-tile[data-kind='overdue'] .tp-tile-n {
   color: var(--amber);
@@ -612,7 +631,6 @@
 /* Create a Task (tasks/board/AddBar.tsx): the always-open quick add at the foot of the left column, a text field over the four
    lane chips and a row of due chips and Add. Chips are 16 px text on 36 px buttons so the box is about 138 px tall. */
 .tb-addbar {
-  position: relative;
   flex: none;
   box-sizing: border-box;
   display: flex;
@@ -715,25 +733,38 @@
 .tb-addchip:disabled {
   opacity: 0.7;
 }
+/* A reason (a short fixed line, one line at 16 px) is a button that covers the due chips only: the lane chips and Add stay in view and work. A tap on it, or Escape, dismisses it and the due chips come back; while it shows they are out of the tab order (visibility). */
+.tb-adddue {
+  display: grid;
+  min-width: 0;
+}
+.tb-adddue > * {
+  grid-area: 1 / 1;
+}
 .tb-adderr {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--amber);
+  border-radius: 17px;
+  background: color-mix(in srgb, var(--amber) 14%, rgba(10, 7, 28, 0.98));
   color: var(--amber);
-  font: 400 16px/1.25 var(--body);
-  white-space: normal;
+  font: 500 16px/1 var(--body);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
 }
-/* A reason sits over the lane chips' row (34 px chips and the 7 px gap above the due row: room for two lines of 16 px text), so the box keeps its height and the cards above keep theirs. The chips step aside while it shows. */
-.tb-addbar .tb-adderr {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  top: 53px;
-  height: 41px;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  background: rgba(10, 7, 28, 0.98);
+.tb-adderr > span {
+  display: block;
 }
-.tb-addbar:has(.tb-adderr) .tb-addlanes {
+.tb-adddue:has(.tb-adderr) .tb-adddays {
   visibility: hidden;
+}
+.tb-adderr:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
 }
 .tb-addchip:focus-visible,
 .tb-addgo:focus-visible {
