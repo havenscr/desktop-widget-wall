@@ -307,7 +307,7 @@ it('Now is gone: no Now list, no Now button on an open row, no Now chip', async 
   expect(document.querySelector('.tb-nowchip, .tb-now, .tb-slot')).toBeNull();
 });
 
-it('the left column runs the count cards, Free today (once the calendar reads), then Create a Task', async () => {
+it('the left column runs the count cards, the time bar card, then Create a Task', async () => {
   const fake = new Date(2026, 11, 3, 10, 0);
   vi.setSystemTime(fake);
   const at = (h: number) => new Date(2026, 11, 3, h).toISOString();
@@ -322,7 +322,8 @@ it('the left column runs the count cards, Free today (once the calendar reads), 
   expect(wing.querySelectorAll('.tp-tiles .tp-tile').length).toBe(2);
   expect(wing.querySelector('.tasks')).toBeNull();
   // 10:00 to 17:00 is 7h, less the 1h meeting; the Today board holds two 30 minute tasks.
-  expect(within(wing).getByText('6h free, 1h on the board')).toBeTruthy();
+  expect(wing.querySelector('.tp-free-txt')?.textContent).toBe('6h free, 1h on the board');
+  expect(wing.querySelector('.tp-free-facts')?.textContent).toMatch(/^\d+ due tomorrow\d+ with no estimate$/);
 });
 
 it.each([new Date(2026, 11, 3, 10, 0), new Date(2027, 0, 15, 10, 0)])('Free today counts the same on a fake day apart from the real one: %s', async (fake) => {
@@ -332,22 +333,41 @@ it.each([new Date(2026, 11, 3, 10, 0), new Date(2027, 0, 15, 10, 0)])('Free toda
   mocks.set('wall2_tasks_board', () => tasksFrom(fake));
   render(<TasksPlace />);
   await flush();
-  expect(within(document.querySelector('.tasks-place > .wing') as HTMLElement).getByText('6h free, 1h on the board')).toBeTruthy();
+  expect(document.querySelector('.tasks-place > .wing .tp-free-txt')?.textContent).toBe('6h free, 1h on the board');
 });
 
-it('the Free today bar is left out once the working day is over', async () => {
-  vi.setSystemTime(new Date(2026, 11, 3, 17, 30));
+it('the time bar card stays once the working day is over and reads Day over', async () => {
+  const fake = new Date(2026, 11, 3, 17, 30);
+  vi.setSystemTime(fake);
   mocks.set('wall2_meet_day', () => ({ events: [] }));
+  mocks.set('wall2_tasks_board', () => tasksFrom(fake));
   render(<TasksPlace />);
   await flush();
-  expect(document.querySelector('.tp-free')).toBeNull();
+  expect(document.querySelector('.tp-free-txt')?.textContent).toBe('Day over, 1h on the board');
 });
 
-it('the Free today bar is left out while the calendar cannot be read', async () => {
+it.each([
+  [new Date(2026, 11, 3, 16, 59), true],
+  [new Date(2026, 11, 3, 17, 0), false],
+])('the working day ends at 17:00: at %s the card reads free time: %s', async (fake, reads) => {
+  vi.setSystemTime(fake);
+  mocks.set('wall2_meet_day', () => ({ events: [] }));
+  mocks.set('wall2_tasks_board', () => tasksFrom(fake));
+  render(<TasksPlace />);
+  await flush();
+  const text = document.querySelector('.tp-free-txt')?.textContent;
+  expect(text).toBe(reads ? '1m free, 1h on the board' : 'Day over, 1h on the board');
+});
+
+it('the time bar card stays while the calendar cannot be read', async () => {
+  const fake = new Date(2026, 11, 3, 10, 0);
+  vi.setSystemTime(fake);
+  mocks.set('wall2_tasks_board', () => tasksFrom(fake));
   render(<TasksPlace />);
   await flush();
   const wing = document.querySelector('.tasks-place > .wing') as HTMLElement;
-  expect(Array.from(wing.children).map((c) => c.className.split(' ')[0])).toEqual(['tp-tiles', 'tb-addbar']);
+  expect(Array.from(wing.children).map((c) => c.className.split(' ')[0])).toEqual(['tp-tiles', 'tp-free', 'tb-addbar']);
+  expect(wing.querySelector('.tp-free-txt')?.textContent).toBe('Calendar not read, 1h on the board');
 });
 
 it('Add left the top row: the control row holds the view chips, Find and the summary only', async () => {

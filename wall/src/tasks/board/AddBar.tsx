@@ -30,6 +30,7 @@ export function AddBar({
   onDue,
   onSend,
   error,
+  onClearError,
 }: {
   /** The draft and its pending write live in the parent (useAddDraft), so closing the bar loses neither. */
   text: string;
@@ -40,8 +41,10 @@ export function AddBar({
   onLane: (v: LaneId) => void;
   onDue: (v: AddDue) => void;
   onSend: () => void;
-  /** Why the last add failed. */
+  /** Why the last add failed (a short fixed line, see `addReason`). */
   error: string | null;
+  /** Dismiss the reason (a tap on it, or Escape) and bring the day chips back. */
+  onClearError: () => void;
 }) {
   const field = useRef<HTMLInputElement>(null);
   // A write that settles while the bar is open hands focus back to the field.
@@ -60,6 +63,12 @@ export function AddBar({
     }
     if (e.key !== 'Escape') return;
     e.stopPropagation();
+    // With a reason showing, Escape only dismisses it (the day chips come back); the text stays.
+    if (error !== null) {
+      onClearError();
+      field.current?.focus();
+      return;
+    }
     if (!busy) onText('');
   };
 
@@ -93,23 +102,33 @@ export function AddBar({
         ))}
       </div>
       <div className="tb-addrow">
-        <div className="tb-addgroup" role="group" aria-label="Due">
-          {DUES.map((d) => (
-            <button key={d.label} type="button" className="tb-chip tb-addchip" aria-pressed={due === d.id} disabled={busy} onClick={() => onDue(d.id)}>
-              {d.label}
+        <div className="tb-adddue">
+          <div className="tb-addgroup tb-adddays" role="group" aria-label="Due">
+            {DUES.map((d) => (
+              <button key={d.label} type="button" className="tb-chip tb-addchip" aria-pressed={due === d.id} disabled={busy} onClick={() => onDue(d.id)}>
+                {d.label}
+              </button>
+            ))}
+          </div>
+          {error !== null && (
+            <button
+              type="button"
+              className="tb-adderr"
+              aria-label="Clear the reason"
+              onClick={() => {
+                onClearError();
+                field.current?.focus();
+              }}
+            >
+              <span role="alert">{error}</span>
             </button>
-          ))}
+          )}
         </div>
         <button type="submit" className="tb-chip tb-addgo" disabled={busy} aria-busy={busy ? true : undefined}>
           <IconPlus size={20} stroke={2} aria-hidden="true" />
           {busy ? 'Adding' : 'Add'}
         </button>
       </div>
-      {error !== null && (
-        <span className="tb-adderr" role="alert">
-          {error}
-        </span>
-      )}
     </form>
   );
 }

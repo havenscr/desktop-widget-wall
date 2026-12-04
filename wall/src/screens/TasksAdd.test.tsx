@@ -150,7 +150,7 @@ it('a failed add keeps the text and says the plain reason; the next edit clears 
   const before = reads;
   fireEvent.submit(field().closest('form') as HTMLFormElement);
   await flush();
-  expect(screen.getByRole('alert').textContent).toBe('The service answered 500');
+  expect(screen.getByRole('alert').textContent).toBe('Not added: error 500');
   expect(field().value).toBe('Keep me');
   expect(addedStatus().textContent).toBe('');
   expect(reads).toBe(before + 1);
@@ -171,11 +171,11 @@ it('validation: an empty or bad title never reaches the command and says why', a
   type('x'.repeat(201));
   fireEvent.submit(field().closest('form') as HTMLFormElement);
   await flush();
-  expect(screen.getByRole('alert').textContent).toMatch(/over 200/);
+  expect(screen.getByRole('alert').textContent).toBe('Title over 200 characters');
   type('a‮b');
   fireEvent.submit(field().closest('form') as HTMLFormElement);
   await flush();
-  expect(screen.getByRole('alert').textContent).toMatch(/cannot be used/);
+  expect(screen.getByRole('alert').textContent).toBe('Title has a bad character');
   expect(sent).toEqual([]);
 });
 
@@ -213,7 +213,7 @@ it('a send that fails keeps the draft and shows the reason under the box, and th
   expect(screen.queryByRole('alert')).toBeNull();
   await act(async () => calls[0].fail('The service answered 500'));
   await flush();
-  expect(screen.getByRole('alert').textContent).toBe('The service answered 500');
+  expect(screen.getByRole('alert').textContent).toBe('Not added: error 500');
   expect(screen.getByRole('alert').closest('.tb-addbar')).not.toBeNull();
   expect(addedStatus().textContent).toBe('');
   expect(field().value).toBe('Late loss');
@@ -286,7 +286,7 @@ it('a failed add reads the board again; a timeout says to check the board before
   submit();
   await flush();
   expect(reads).toBe(before + 1);
-  expect(screen.getByRole('alert').textContent).toBe('No answer from the task app; check the board before adding again');
+  expect(screen.getByRole('alert').textContent).toBe('No answer: check the board');
 });
 
 it('a task outside the current view or Find is announced as not in this view', async () => {
@@ -304,4 +304,56 @@ it('a task outside the current view or Find is announced as not in this view', a
   submit();
   await flush();
   expect(addedStatus().textContent).toMatch(/^Added to Neither\.?$/);
+});
+
+const longRaw = 'Proxy error: upstream connect error or disconnect/reset before headers. reset reason: connection failure, transport failure reason: delayed connect error: 111';
+
+it('a long raw failure message shows as a short fixed line, never itself', async () => {
+  mocks.set('wall2_task_add', () => Promise.reject(new Error(longRaw)));
+  render(<TasksPlace />);
+  await flush();
+  await open();
+  type('Raw failure');
+  submit();
+  await flush();
+  const text = screen.getByRole('alert').textContent ?? '';
+  expect(text).toBe('Could not add the task');
+  expect(text.length).toBeLessThan(30);
+});
+
+it('the reason is a button over the due chips only: a tap or Escape clears it and keeps the text, the lane chips stay usable', async () => {
+  mocks.set('wall2_task_add', () => Promise.reject('The service answered 500'));
+  render(<TasksPlace />);
+  await flush();
+  await open();
+  type('Keep me');
+  submit();
+  await flush();
+  const days = () => document.querySelector('.tb-adddays') as HTMLElement;
+  const lane = screen.getByRole('button', { name: 'Urgent' }) as HTMLButtonElement;
+  expect(lane.disabled).toBe(false);
+  expect(document.querySelector('.tb-adddue .tb-adderr')?.tagName).toBe('BUTTON');
+  // A tap on the reason clears it; the text stays.
+  fireEvent.click(document.querySelector('.tb-adderr') as HTMLElement);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(days()).toBeTruthy();
+  expect(field().value).toBe('Keep me');
+  // Escape clears the reason only; a second Escape clears the text.
+  submit();
+  await flush();
+  expect(screen.getByRole('alert')).toBeTruthy();
+  fireEvent.keyDown(field(), { key: 'Escape' });
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(field().value).toBe('Keep me');
+  fireEvent.keyDown(field(), { key: 'Escape' });
+  expect(field().value).toBe('');
+  // A lane or a day change clears a reason too.
+  type('Again');
+  submit();
+  await flush();
+  fireEvent.click(lane);
+  expect(screen.queryByRole('alert')).toBeNull();
+  submit();
+  await flush();
+  expect(screen.getByRole('alert')).toBeTruthy();
 });
