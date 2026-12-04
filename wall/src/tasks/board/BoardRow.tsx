@@ -314,6 +314,11 @@ export function BoardRow({
               Could not set the tags: {tagError}
             </p>
           )}
+          {subError && (
+            <p className="tb-err tb-moveerr tb-suberr" role="alert">
+              Could not save the tick: {subError}
+            </p>
+          )}
           <div className="tb-acts">
             <div className="tb-acts-line">
             <button type="button" className="tb-open" onClick={() => openTask(task.id)}>
@@ -433,11 +438,6 @@ export function BoardRow({
                 );
               })}
             </ul>
-          )}
-          {subError && (
-            <p className="tb-err tb-moveerr tb-suberr" role="alert">
-              Could not save the tick: {subError}
-            </p>
           )}
         </div>
       )}
