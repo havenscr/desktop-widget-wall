@@ -5,7 +5,7 @@ import {
   IconCheck,
   IconChecklist,
 } from "@tabler/icons-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { dueAnnouncement } from "./dueTask";
 import { MoveMenu } from "./MoveMenu";
 import { laneOf, type LaneId } from "./model";
@@ -46,65 +46,111 @@ function failureOf(
   return null;
 }
 
+/** Decision input is ignored this long after a decision, so a double tap or a key repeat cannot land on the next task. */
+export const DECIDE_LOCK_MS = 400;
+
+type Phase = "open" | "pending" | "failed" | "settled";
+
 /**
- * The Friday sweep: one stale task at a time on a card with four calls. Keep writes nothing (the wall remembers it for the week), Next week is
- * the Due write to the coming Monday, Move opens the Move menu, Close is the done write. The card moves on at once; a write that fails brings
- * its task back with the reason and a way to try again or skip it. `queue` is fixed when the sweep opens.
+ * The Friday sweep: one stale task at a time on a card with four calls. Keep writes nothing, Next week is the Due write to the coming Monday,
+ * Move opens the Move menu, Close is the done write. The card moves on at once. `queue` fixes the order when the sweep opens; each board read
+ * (`rows`) then refreshes the cards and drops tasks that left the board. A decision counts as settled only once its write has succeeded
+ * (`onSettle` stores it for the week). A write that fails keeps its place: its task comes back after the pass, with the reason, Try again and Skip.
  */
 export function Sweep({
   queue,
+  rows,
   board,
   now,
-  onKeep,
+  onSettle,
   onClose,
 }: {
   queue: TaskItem[];
+  rows: readonly TaskItem[];
   board: TasksBoardState;
   now: Date;
-  onKeep: (id: string) => void;
-  onClose: (swept: string[]) => void;
+  onSettle: (id: string) => void;
+  onClose: () => void;
 }) {
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [menu, setMenu] = useState(false);
+  const [review, setReview] = useState<{ ids: string[]; done: string[] } | null>(null);
   const moveBtn = useRef<HTMLButtonElement>(null);
   const keepBtn = useRef<HTMLButtonElement>(null);
   const backBtn = useRef<HTMLButtonElement>(null);
+  const lockUntil = useRef(0);
+  const currentId = useRef<string | null>(null);
+  const stored = useRef(new Set<string>());
 
+  // The queue's order, with the current read's version of each task. A task that left the board before a decision is done elsewhere and drops out;
+  // one decided here keeps its card (a closed task is gone from the next read).
+  const byId = new Map(rows.map((t) => [t.id, t]));
+  const items = queue.flatMap((q) => {
+    const live = byId.get(q.id);
+    return live ? [live] : decisions[q.id] !== undefined ? [q] : [];
+  });
   const failed = (id: string) => failureOf(decisions[id], id, board);
-  const current =
-    queue.find((t) => decisions[t.id] === undefined || failed(t.id) !== null) ??
-    null;
-  const settled = queue.filter(
-    (t) => decisions[t.id] !== undefined && failed(t.id) === null,
-  );
-  const tally = (k: Kind) =>
-    settled.filter((t) => decisions[t.id]!.kind === k).length;
-  const total = queue.length;
+  const phase = (id: string): Phase => {
+    const d = decisions[id];
+    if (!d) return "open";
+    if (failed(id) !== null) return "failed";
+    if (d.kind === "next" && board.dueBusy.has(id)) return "pending";
+    if (d.kind === "moved" && board.moving.has(id)) return "pending";
+    if (d.kind === "closed" && board.closing.has(id)) return "pending";
+    return "settled";
+  };
+  const open = items.filter((t) => phase(t.id) === "open");
+  const failedItems = items.filter((t) => phase(t.id) === "failed");
+  const settled = items.filter((t) => phase(t.id) === "settled");
+  const candidate = review
+    ? items.find((t) => review.ids.includes(t.id) && !review.done.includes(t.id) && phase(t.id) === "failed")
+    : undefined;
+  const current = open[0] ?? candidate ?? null;
+  currentId.current = current?.id ?? null;
+  const backStep = current === null && failedItems.length > 0;
+  const tally = (k: Kind) => settled.filter((t) => decisions[t.id]!.kind === k).length;
+  const total = items.length;
   const position = Math.min(total, settled.length + 1);
+
+  // Only a write that has succeeded is stored for the week; a skip is not.
+  const persist = () => {
+    for (const t of settled) {
+      if (decisions[t.id]!.kind === "skipped" || stored.current.has(t.id)) continue;
+      stored.current.add(t.id);
+      onSettle(t.id);
+    }
+  };
+  const settledKey = settled.map((t) => t.id).join("\u0000");
+  useEffect(persist, [settledKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     (current ? keepBtn : backBtn).current?.focus();
-  }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current?.id, backStep]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setMenu(false), [current?.id]);
 
-  const close = () =>
-    onClose(
-      settled
-        .filter((t) => decisions[t.id]!.kind !== "skipped")
-        .map((t) => t.id),
-    );
+  const close = () => {
+    persist();
+    onClose();
+  };
   const keys = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();
       close();
-    }
+    } else if (e.key === "Enter" && e.repeat) e.preventDefault();
   };
-  const decide = (id: string, d: Decision) =>
+  /** A decision tap counts only when the lock is over and the tapped key belongs to the task now showing. */
+  const allowed = (e: MouseEvent<HTMLElement>, task: TaskItem) =>
+    Date.now() >= lockUntil.current &&
+    e.currentTarget.dataset.task === task.id &&
+    currentId.current === task.id;
+  const decide = (id: string, d: Decision) => {
+    lockUntil.current = Date.now() + DECIDE_LOCK_MS;
+    if (review?.ids.includes(id))
+      setReview((r) => (r ? { ...r, done: [...r.done, id] } : r));
     setDecisions((m) => ({ ...m, [id]: d }));
-
-  const keep = (task: TaskItem) => {
-    onKeep(task.id);
-    decide(task.id, { kind: "kept" });
   };
+
+  const keep = (task: TaskItem) => decide(task.id, { kind: "kept" });
   const nextWeek = (task: TaskItem) => {
     board.clearDueError(task.id);
     board.setDue(
@@ -145,6 +191,7 @@ export function Sweep({
   if (tally("skipped") > 0) tallyRows.push(["Skipped", tally("skipped")]);
 
   const reason = current ? failed(current.id) : null;
+  const waiting = current ? failedItems.filter((t) => t.id !== current.id).length : 0;
   const lane = current ? laneTitle(current) : null;
   const late = current ? overdueFact(current, now) : null;
   const idle = current ? untouchedFact(current, now) : null;
@@ -160,11 +207,15 @@ export function Sweep({
       ].filter((x): x is string => !!x)
     : [];
   const upNext = current
-    ? queue
+    ? items
         .filter(
           (t) =>
             t.id !== current.id &&
-            (decisions[t.id] === undefined || failed(t.id) !== null),
+            (phase(t.id) === "open" ||
+              (review !== null &&
+                review.ids.includes(t.id) &&
+                !review.done.includes(t.id) &&
+                phase(t.id) === "failed")),
         )
         .slice(0, UP_NEXT)
     : [];
@@ -207,6 +258,11 @@ export function Sweep({
               }}
             />
           </span>
+          {waiting > 0 && (
+            <span className="sw-note">
+              {waiting} did not save, back to {waiting === 1 ? "it" : "them"} after
+            </span>
+          )}
           <dl className="sw-tally">
             {tallyRows.map(([label, n]) => (
               <div key={label} data-tally={label}>
@@ -258,14 +314,16 @@ export function Sweep({
                 <button
                   type="button"
                   className="tb-chip"
-                  onClick={() => retry(current)}
+                  data-task={current.id}
+                  onClick={(e) => allowed(e, current) && retry(current)}
                 >
                   Try again
                 </button>
                 <button
                   type="button"
                   className="tb-chip"
-                  onClick={() => skip(current)}
+                  data-task={current.id}
+                  onClick={(e) => allowed(e, current) && skip(current)}
                 >
                   Skip
                 </button>
@@ -276,7 +334,8 @@ export function Sweep({
                 type="button"
                 ref={keepBtn}
                 className="sw-key keep"
-                onClick={() => keep(current)}
+                data-task={current.id}
+                onClick={(e) => allowed(e, current) && keep(current)}
               >
                 <span className="sw-key-l">
                   <IconBookmark size={22} stroke={2} aria-hidden="true" />
@@ -287,7 +346,8 @@ export function Sweep({
               <button
                 type="button"
                 className="sw-key next"
-                onClick={() => nextWeek(current)}
+                data-task={current.id}
+                onClick={(e) => allowed(e, current) && nextWeek(current)}
               >
                 <span className="sw-key-l">
                   <IconArrowRight size={22} stroke={2} aria-hidden="true" />
@@ -301,7 +361,8 @@ export function Sweep({
                 className="sw-key move"
                 aria-haspopup="menu"
                 aria-expanded={menu}
-                onClick={() => setMenu((o) => !o)}
+                data-task={current.id}
+                onClick={(e) => allowed(e, current) && setMenu((o) => !o)}
               >
                 <span className="sw-key-l">
                   <IconArrowsMove size={22} stroke={2} aria-hidden="true" />
@@ -312,7 +373,8 @@ export function Sweep({
               <button
                 type="button"
                 className="sw-key close"
-                onClick={() => closeTask(current)}
+                data-task={current.id}
+                onClick={(e) => allowed(e, current) && closeTask(current)}
               >
                 <span className="sw-key-l">
                   <IconCheck size={22} stroke={2} aria-hidden="true" />
@@ -327,7 +389,8 @@ export function Sweep({
                 current={laneOf(current.quadrant)}
                 onPick={(l) => {
                   setMenu(false);
-                  moveTo(current, l);
+                  if (Date.now() >= lockUntil.current && currentId.current === current.id)
+                    moveTo(current, l);
                 }}
                 onClose={(restore) => {
                   setMenu(false);
@@ -337,9 +400,16 @@ export function Sweep({
             )}
           </section>
         ) : (
-          <section className="sw-card sw-end" aria-label="Sweep done">
+          <section
+            className="sw-card sw-end"
+            aria-label={backStep ? "Not saved" : "Sweep done"}
+          >
             <h2 className="sw-name">
-              {total === 0 ? "Nothing to sweep" : "Sweep done"}
+              {backStep
+                ? "Not everything saved"
+                : total === 0
+                  ? "Nothing to sweep"
+                  : "Sweep done"}
             </h2>
             <p className="sw-facts">
               <span>
@@ -349,9 +419,23 @@ export function Sweep({
               </span>
             </p>
             <div className="sw-keys sw-endkeys">
+              {backStep && (
+                <button
+                  type="button"
+                  ref={backBtn}
+                  className="sw-key keep"
+                  onClick={() =>
+                    setReview({ ids: failedItems.map((t) => t.id), done: [] })
+                  }
+                >
+                  <span className="sw-key-l">
+                    Back to {failedItems.length} that did not save
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
-                ref={backBtn}
+                ref={backStep ? undefined : backBtn}
                 className="sw-key keep"
                 onClick={close}
               >

@@ -22,6 +22,8 @@ export interface TasksBoardState {
   lastOk: number | null;
   now: number;
   complete: (id: string) => void;
+  /** Tasks whose done write is running now. */
+  closing: ReadonlySet<string>;
   /** Adds a task (checked first), then re-reads the board at once. Rejects with the plain reason. */
   add: (title: string, lane: LaneId, due: AddDue) => Promise<void>;
   /** Tasks whose move is being written now. */
@@ -137,6 +139,7 @@ export function useTasksBoard(): TasksBoardState {
   subOvRef.current = subOv;
   const [marks, setMarks] = useState<Record<string, RowMark>>({});
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [closing, setClosing] = useState<ReadonlySet<string>>(new Set());
   const [lastOk, setLastOk] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const mounted = useRef(false);
@@ -303,6 +306,7 @@ export function useTasksBoard(): TasksBoardState {
     (id: string) => {
       if (pending.current.has(id)) return;
       pending.current.add(id);
+      setClosing((c) => new Set(c).add(id));
       setMarks((m) => ({ ...m, [id]: 'done' }));
       const fade = setTimeout(() => {
         fades.current.delete(id);
@@ -313,13 +317,17 @@ export function useTasksBoard(): TasksBoardState {
         .then(() => {
           pending.current.delete(id);
           saved.current.set(id, started.current);
-          if (mounted.current) void refresh();
+          if (mounted.current) {
+            setClosing((c) => new Set([...c].filter((x) => x !== id)));
+            void refresh();
+          }
         })
         .catch(() => {
           pending.current.delete(id);
           clearTimeout(fade);
           fades.current.delete(id);
           if (!mounted.current) return;
+          setClosing((c) => new Set([...c].filter((x) => x !== id)));
           setHidden((h) => new Set([...h].filter((x) => x !== id)));
           setMarks((m) => ({ ...m, [id]: 'failed' }));
         });
@@ -626,5 +634,5 @@ export function useTasksBoard(): TasksBoardState {
     });
   }, [raw, lanes, dues, ests, tagOv, subOv]);
 
-  return { status, tasks, marks, hidden, lastOk, now, complete, add, moving, moveErrors, moveNote, move, clearMoveError, dueBusy, dueErrors, dueNote, setDue, clearDueError, estBusy, estErrors, estNote, setEstimate, clearEstError, tagBusy, tagErrors, tagNote, setTags, clearTagError, subBusy, subErrors: subErrorsByTask, subNote, setSubtask, clearSubError };
+  return { status, tasks, marks, hidden, lastOk, now, complete, closing, add, moving, moveErrors, moveNote, move, clearMoveError, dueBusy, dueErrors, dueNote, setDue, clearDueError, estBusy, estErrors, estNote, setEstimate, clearEstError, tagBusy, tagErrors, tagNote, setTags, clearTagError, subBusy, subErrors: subErrorsByTask, subNote, setSubtask, clearSubError };
 }

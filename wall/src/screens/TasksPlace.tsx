@@ -1,5 +1,5 @@
 import { IconChecklist, IconSearch, IconX } from '@tabler/icons-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AddBar } from '../tasks/board/AddBar';
 import { BoardLane } from '../tasks/board/BoardLane';
 import { FreeBar } from '../tasks/board/FreeBar';
@@ -14,7 +14,7 @@ import { tagAnnouncement } from '../tasks/board/tagsTask';
 import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
 import { VIEWS, buildBoard, dueCounts, inView, summaryText, type BoardView } from '../tasks/board/model';
 import { Sweep } from '../tasks/board/Sweep';
-import { keepTask, readKept, sweepChip, sweepKnob, sweepQueue } from '../tasks/board/sweep';
+import { keepTask, readKept, sweepChip, sweepKnob, sweepQueue, sweepWeek } from '../tasks/board/sweep';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
 import { visibleRows, updatedText, type TaskItem, type TaskTag } from '../tasks/model';
@@ -69,12 +69,19 @@ export function TasksPlace() {
     if (!addBusy && addText === '') setAddDue(view === 'today' ? 'today' : null);
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = visibleRows(t.tasks, t.hidden);
-  // The Friday sweep: the chip counts stale tasks not kept this week nor swept since the page opened; a tap fixes the queue and opens the card.
-  const [kept, setKept] = useState(() => readKept(new Date()));
-  const [swept, setSwept] = useState<ReadonlySet<string>>(new Set());
+  // The Friday sweep: the chip counts stale tasks not settled this week. Every settled decision is in the week's stored record (read again when the
+  // week changes), so a reload or the next Friday on a wall left running starts from the right set.
   const [sweeping, setSweeping] = useState<TaskItem[] | null>(null);
   const sweepNow = new Date(t.now);
-  const skipIds = new Set([...kept, ...swept]);
+  const week = sweepWeek(sweepNow);
+  const [settledCount, setSettledCount] = useState(0);
+  const skipIds = useMemo(() => readKept(new Date(t.now)), [week, settledCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sweepChipBtn = useRef<HTMLButtonElement>(null);
+  const wasSweeping = useRef(false);
+  useEffect(() => {
+    if (sweeping === null && wasSweeping.current) (sweepChipBtn.current ?? findBtn.current)?.focus();
+    wasSweeping.current = sweeping !== null;
+  }, [sweeping]);
   const knob = sweepKnob();
   const queue = sweepQueue(rows, skipIds, sweepNow).slice(0, knob?.cap ?? undefined);
   const read = t.status === 'ready' || t.lastOk !== null;
@@ -212,7 +219,7 @@ export function TasksPlace() {
               </button>
             )}
             {chipCount !== null && (
-              <button type="button" className="tb-chip tb-sweep" onClick={() => setSweeping(queue)}>
+              <button type="button" ref={sweepChipBtn} className="tb-chip tb-sweep" onClick={() => setSweeping(queue)}>
                 <IconChecklist size={20} stroke={2} aria-hidden="true" />
                 Friday sweep <b>{chipCount}</b>
               </button>
@@ -244,16 +251,14 @@ export function TasksPlace() {
         {sweeping !== null && (
           <Sweep
             queue={sweeping}
+            rows={rows}
             board={t}
             now={sweepNow}
-            onKeep={(id) => {
+            onSettle={(id) => {
               keepTask(id, new Date());
-              setKept(readKept(new Date()));
+              setSettledCount((n) => n + 1);
             }}
-            onClose={(ids) => {
-              setSwept((cur) => new Set([...cur, ...ids]));
-              setSweeping(null);
-            }}
+            onClose={() => setSweeping(null)}
           />
         )}
         {sweeping === null && (

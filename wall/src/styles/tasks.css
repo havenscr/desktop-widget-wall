@@ -1108,6 +1108,10 @@
   background: var(--amber);
   border-radius: 4px;
 }
+.sw-note {
+  font: 500 16px/1.25 var(--disp);
+  color: var(--amber);
+}
 .sw-tally {
   margin: 8px 0 0;
   display: flex;
