@@ -93,6 +93,20 @@ function measureTasks() {
       if (el.getBoundingClientRect().height > lineH * 2 + 1) { fails.push('tasks: the row title "' + el.textContent.trim().slice(0, 30) + '" runs to a third line'); break; }
       if (cutOff && !masked) { fails.push('tasks: the row title "' + el.textContent.trim().slice(0, 30) + '" is cut at line two with no fade'); break; }
       if (!cutOff && masked) { fails.push('tasks: the row title "' + el.textContent.trim().slice(0, 30) + '" fits two lines but fades'); break; }
+      if (cutOff && masked) {
+        // The fade ends on line two's last visible text: its end stop (read from the drawn mask; a percent or no stop is the box edge) is within 3 px of where line two's text ends.
+        const box = el.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        let textEnd = 0;
+        for (const rc of range.getClientRects()) if (rc.width > 0 && rc.top - box.top >= lineH - 4 && rc.top - box.top < lineH * 2 - 4) textEnd = Math.max(textEnd, rc.right - box.left);
+        const mask = (cs.maskImage && cs.maskImage !== 'none' ? cs.maskImage : cs.webkitMaskImage) || '';
+        const grads = mask.split(/(?=linear-gradient\()/).filter(Boolean);
+        const last = (grads[grads.length - 1] || '').replace(/calc\([^()]*(\([^()]*\)[^()]*)*\)/g, 'CALC');
+        const tail = /rgba\(0, 0, 0, 0\)\s*([\d.]+)px/.exec(last);
+        const fadeEnd = tail ? parseFloat(tail[1]) : box.width;
+        if (textEnd > 0 && Math.abs(fadeEnd - textEnd) > 3) { fails.push('tasks: the row title "' + el.textContent.trim().slice(0, 30) + '" fade ends at ' + r1(fadeEnd) + ' px but line two\'s last text ends at ' + r1(textEnd) + ' px'); break; }
+      }
       sizes.add(cs.fontSize);
     }
   }
@@ -406,6 +420,7 @@ function measureTasks() {
     if (col.right > main.right + 0.5 || col.left < main.left - 0.5 || col.top < main.top - 0.5 || col.bottom > main.bottom + 0.5) { fails.push('tasks: the right column of "' + name + '" sticks out of the row'); break; }
     if (col.left < title.right - 0.5 && col.top < title.bottom - 0.5 && col.bottom > title.top + 0.5 && hit(col, title)) { fails.push('tasks: the right column overlaps the title "' + name + '"'); break; }
     if (title.width < 140) { fails.push('tasks: the right column leaves the title "' + name + '" only ' + r1(title.width) + ' px'); break; }
+    if (title.width < main.width * 0.55 - 1) { fails.push('tasks: the right column squeezes the title "' + name + '" to ' + r1(title.width) + ' px, under 55% of the row (' + r1(main.width * 0.55) + ' px)'); break; }
     // Nothing sits under the title: every piece of the closed row's content is beside it or inside the column.
     for (const el of li.querySelectorAll('.tb-main .tb-due, .tb-main .tb-est, .tb-main .t-tag, .tb-main .tb-marks')) {
       const eb = el.getBoundingClientRect();
@@ -432,6 +447,7 @@ function measureTasks() {
     const bits = [...rc.querySelectorAll('.tb-due, .tb-est, .t-tag, .tb-sub, .tb-mk')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
     for (let i = 0; i < bits.length; i++) for (let j = i + 1; j < bits.length; j++) if (hit(bits[i], bits[j])) { fails.push('tasks: two marks or chips overlap on "' + name + '"'); i = bits.length; break; }
     // Natural height: the row is the taller of the title and the column, plus the row's padding and rule; never more.
+    if (title.height <= 26.5 && col.height <= 26.5 && rowB.height > 40 + 1) fails.push('tasks: the one line row "' + name + '" with a chip is ' + r1(rowB.height) + ' px tall, expected 40');
     const natural = Math.max(title.height, col.height) + 14 + 1;
     if (rowB.height > natural + 1) fails.push('tasks: the row "' + name + '" is ' + r1(rowB.height) + ' px tall, natural is ' + r1(natural));
   }
@@ -610,6 +626,7 @@ export default {
       variant('All, every mark, long titles', 'board=long', { click: ALL }),
       variant('All, row shapes with marks', 'board=rows', { click: ALL }),
       variant('All, every mark', '', { click: ALL }),
+      variant('All, the widest right column in a lane', 'board=widest', { click: ALL }),
       variant('All, the every-mark row open', '', { click: ALL + ' >> .tb-row[data-task=bx2] .tb-main' }),
       variant('All, the long every-mark row open', '', { click: ALL + ' >> .tb-row[data-task=bx1] .tb-main' }),
       variant('All, one huge row in a short lane', 'board=tall', { click: ALL }),
@@ -713,6 +730,16 @@ export default {
         css: '.tb-title.clamp.clip { -webkit-mask-image: none !important; mask-image: none !important; }',
         expect: /^ *FAIL tasks: the row title .* is cut at line two with no fade/m,
         appliesTo: (v) => v.name === 'Tasks, All, long titles',
+      },
+      'tasktab-fade-box-edge': {
+        css: '.tb-title.clamp.clip { -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 96px), transparent) !important; mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 96px), transparent) !important; }',
+        expect: /^ *FAIL tasks: the row title .* fade ends at .* but line two's last text ends at/m,
+        appliesTo: (v) => v.name === 'Tasks, All, row shapes with marks',
+      },
+      'tasktab-title-squeezed': {
+        css: '.tb-title { min-width: 0 !important; } .tb-rc { min-width: 300px !important; }',
+        expect: /^ *FAIL tasks: the right column squeezes the title .* under 55% of the row/m,
+        appliesTo: (v) => v.name === 'Tasks, All, the widest right column in a lane',
       },
       'tasktab-title-fades-when-it-fits': {
         css: '.tb-title { -webkit-mask-image: linear-gradient(to right, #000 80%, transparent) !important; mask-image: linear-gradient(to right, #000 80%, transparent) !important; }',

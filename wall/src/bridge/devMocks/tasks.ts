@@ -154,6 +154,15 @@ function boardTasks(): BoardTask[] {
       t('r2', 'Prepare the full quarterly numbers pack for the board, the lenders and the auditors this week', 'q3', -1, '60plus', ['finance'], 1),
       t('r3', 'Prepare the full quarterly numbers pack for the board, the lenders and the auditors, with every schedule reconciled to the ledger, then check it with everyone involved and write down what was decided in the shared notes', 'q3', 0, '30', ['work'], 2),
       t('r4', 'Tidy the shared folders', 'q3', 5, null, [], 0),
+      // Line two breaks early: the long word does not fit what is left of it and drops to line three, so line two ends well short of the box edge.
+      t('r5', 'Prepare the schedule for review Reconciliation-of-intercompany-balances-statement and then send it to every person on the finance distribution list', 'q3', 3, null, [], 0),
+    ];
+  }
+  if (mode === 'widest') {
+    // The widest right column: Overdue, 60+ m, a long tag, and every mark, beside a short title and a long one.
+    return [
+      t('w1', 'Reply to the audit questions', 'q3', -2, '60plus', ['an unusually long tag name here'], 1),
+      t('w2', 'Prepare the full quarterly numbers pack for the board, the lenders and the auditors this week', 'q3', -1, '60plus', ['an unusually long tag name here'], 2),
     ];
   }
   if (mode === 'empty') return base.filter((x) => x.quadrant === 'q1' || x.quadrant === 'q4').slice(0, 5);
@@ -191,7 +200,7 @@ const EXTRAS: Record<string, MockExtra> = {
 const EVERY_MARK: MockExtra = { sub: [2, 5], notes: true, links: 3, files: 1, comments: 2, made: 30, upd: 2 };
 
 function boardExtra(t: BoardTask) {
-  const e = t.id === 'bx1' || t.id === 'bx2' || t.id === 'r2' || t.id === 'r3' ? EVERY_MARK : EXTRAS[t.id];
+  const e = t.id === 'bx1' || t.id === 'bx2' || t.id === 'r2' || t.id === 'r3' || t.id === 'w1' || t.id === 'w2' ? EVERY_MARK : EXTRAS[t.id];
   const stamp = (ago: number) => day(-ago).toISOString();
   return {
     list: BUCKETS[t.bucket]?.name,
