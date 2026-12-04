@@ -12,35 +12,43 @@
   padding-top: 172px;
   gap: 8px;
 }
-/* Due today: Work's own card (tasks/TaskCard.tsx, two-line titles) in a glass box like a lane. */
-.tp-due {
+/* Overdue and Due today: two count cards side by side (tasks/board/CountTiles.tsx), the column's top area. Equal width and height,
+   16 px between them; the numbers grow to fill the height and the labels never wrap. */
+.tp-tiles {
   flex: 1;
   min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.tp-tile {
   box-sizing: border-box;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 6px 6px 2px 12px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
+  justify-content: center;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: rgba(10, 7, 28, 0.6);
+  white-space: nowrap;
 }
-.tp-due .tasks {
-  flex: 1;
-  min-height: 0;
+.tp-tile-n {
+  display: block;
+  font: 600 60px/1.1 var(--disp);
+  font-variant-numeric: tabular-nums;
 }
-.tp-due .tasks-body {
-  flex: 1;
-  height: auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+.tp-tile-l {
+  font: 500 16px/1.2 var(--disp);
+  color: var(--dim);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
-.tp-due .tasks-list {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-  overflow-y: auto;
-  padding-right: 0;
+.tp-tile[data-kind='overdue'] .tp-tile-n {
+  color: var(--amber);
+}
+.tp-tile[data-kind='today'] .tp-tile-n {
+  color: var(--cyan);
 }
 .tp-free {
   flex: none;
@@ -315,6 +323,49 @@
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 }
+/* A ticked row inside its undo window (TickWait, shared with Work). Work sets its size only under .tasks; here nothing did, so the text
+   inherited the zone's 22 px. The board row gets its own title font, a two line clamp, and Undo at the board's button size. */
+.tb-row.pending {
+  /* The inline min and max height (the height the row had when ticked) hold; the contents sit in the middle of it. */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+}
+.tb-row .tick-wait {
+  box-sizing: border-box;
+  height: auto;
+  min-height: 40px;
+  padding: 0;
+  align-items: center;
+  font: 400 17px/26px var(--body);
+}
+/* The text's own 7 px above and below stand in for the closed row's padding, so the ticked row is exactly the height of the row it
+   replaced (40 px for one line, 66 px for two) and Undo is centred inside it. */
+.tb-row .tick-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 7px 0;
+  max-height: 52px;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  font: 400 17px/26px var(--body);
+}
+.tb-row .tick-text.clip {
+  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 96px), transparent);
+  mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 96px), transparent);
+  -webkit-mask-size: 100% 26px, 100% 26px;
+  mask-size: 100% 26px, 100% 26px;
+  -webkit-mask-position: 0 0, 0 26px;
+  mask-position: 0 0, 0 26px;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.tb-row .tick-act {
+  height: 36px;
+  padding: 0 12px;
+  font: 600 16px/1 var(--disp);
+}
 .tb-due {
   flex: none;
   margin-top: 1px;
@@ -516,6 +567,11 @@
   justify-content: center;
   gap: 5px;
   padding: 0 6px;
+  /* A 2 px border on every lane chip (clear until picked) so picking one never moves its neighbours. */
+  border: 2px solid transparent;
+  /* The unpicked look as before: a 1 px --line outline on the box's outer edge, like the day chips. */
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
 }
 .tb-adddot {
   flex: none;
@@ -533,8 +589,23 @@
 .tb-addchip[data-lane='q3'] .tb-adddot {
   background: var(--cyan);
 }
-.tb-addchip[aria-pressed='true'] .tb-adddot {
-  background: #06041a;
+.tb-addlanes .tb-addchip {
+  --lane: var(--faint);
+}
+.tb-addlanes .tb-addchip[aria-pressed='true'] {
+  color: var(--dim);
+  background: color-mix(in srgb, var(--lane) 14%, rgba(255, 255, 255, 0.05));
+  border-color: var(--lane);
+  outline: none;
+}
+.tb-addlanes .tb-addchip[data-lane='q1'] {
+  --lane: var(--mag);
+}
+.tb-addlanes .tb-addchip[data-lane='q2'] {
+  --lane: var(--amber);
+}
+.tb-addlanes .tb-addchip[data-lane='q3'] {
+  --lane: var(--cyan);
 }
 .tb-addgo {
   flex: none;
@@ -774,37 +845,6 @@
   cursor: default;
 }
 
-/* Work's Due today card in the Tasks tab's column (TaskCard twoLine): a title is two lines at most and fades out at the end of
-   line two, never dots; the row grows to fit. */
-.tasks.two-line .tk3.tl {
-  flex: none;
-  height: auto;
-  min-height: 40px;
-}
-.tasks.two-line .tk3.tl .tk-main {
-  height: auto;
-  min-height: 40px;
-  padding: 3px 0;
-  font: 400 17px/22px var(--body);
-}
-.tasks.two-line .tk3.tl .n {
-  white-space: normal;
-  overflow: hidden;
-  text-overflow: clip;
-  overflow-wrap: break-word;
-  max-height: 44px;
-}
-.tasks.two-line .tk3.tl .n.clip {
-  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 72px), transparent);
-  mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 72px), transparent);
-  -webkit-mask-size: 100% 22px, 100% 22px;
-  mask-size: 100% 22px, 100% 22px;
-  -webkit-mask-position: 0 0, 0 22px;
-  mask-position: 0 0, 0 22px;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-}
-
 /* The Tasks tab's day line (tasks/TasksTimeline.tsx): Unwind's thin line at rest (unwind-work.css) and, with the pointer at the bottom
    edge, the short calendar (the compact ribbon, 104 px) sliding up over the foot of the frame, below every lane. Both are one
    Open Work button: a click goes to the Work tab. */
@@ -862,49 +902,3 @@
   }
 }
 
-/* The column is narrow: the card's heading takes two lines, "Due today" and the Later today switch on the first, the count line under them. */
-.tp-due .tasks.two-line .tasks-hd {
-  flex-wrap: wrap;
-  align-items: center;
-  row-gap: 2px;
-  min-height: 0;
-  margin-bottom: 4px;
-}
-.tp-due .tasks.two-line .tasks-hd-r {
-  display: contents;
-}
-.tp-due .tasks.two-line .tasks-hd > .k {
-  order: 1;
-  font-size: 16px;
-}
-.tp-due .tasks.two-line .od-sw {
-  order: 2;
-  margin-left: auto;
-  font-size: 16px;
-}
-.tp-due .tasks.two-line .tasks-hd-r .xs {
-  order: 3;
-  flex: 0 0 100%;
-  font-size: 16px;
-  color: var(--dim);
-  white-space: nowrap;
-}
-/* In the 382 px column the tick, the gaps and the time column take less, so the title keeps room. */
-.tasks.two-line .task-check {
-  width: 36px;
-}
-.tasks.two-line .tk3.tl,
-.tasks.two-line .tk3.tl .tk-main {
-  gap: 8px;
-}
-.tasks.two-line .tk3.tl .chip-col {
-  width: 66px;
-}
-.tasks.two-line .tk3.tl .est {
-  font-size: 16px;
-  padding: 6px 8px;
-}
-.tasks.two-line .tk3.tl .od-slot {
-  width: 18px;
-  height: auto;
-}

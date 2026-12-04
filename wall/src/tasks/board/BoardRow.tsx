@@ -132,6 +132,8 @@ export function BoardRow({
     }
   }, [open]);
   const rowRef = useRef<HTMLLIElement>(null);
+  // The row's rendered height, taken as it is ticked: the ticked row keeps exactly it for the undo window, so rows below never jump.
+  const [tickH, setTickH] = useState<number | null>(null);
   // A closed row's title is two lines at most; one that runs past line two fades out at its end (a mask, never dots). An open row shows it whole.
   const titleRef = useRef<HTMLSpanElement>(null);
   const [clipped, setClipped] = useState(false);
@@ -155,6 +157,7 @@ export function BoardRow({
   return (
     <li
       ref={rowRef}
+      style={pending && tickH !== null ? { minHeight: tickH, maxHeight: tickH } : undefined}
       aria-busy={moving || dueBusy || estBusy || tagBusy ? true : undefined}
       data-task={task.id}
       data-open={open ? '' : undefined}
@@ -177,7 +180,14 @@ export function BoardRow({
           className={`tb-check${ticked ? ' on' : ''}`}
           aria-label={pending ? `Undo: ${title}` : `Mark done: ${title}`}
           disabled={ticked && !pending}
-          onClick={pending ? undoClick(onUndo) : onDone}
+          onClick={
+            pending
+              ? undoClick(onUndo)
+              : () => {
+                  setTickH(rowRef.current?.getBoundingClientRect().height ?? null);
+                  onDone();
+                }
+          }
           {...(pending ? tip(UNDO_TIP) : {})}
         >
           <i className="ck" aria-hidden="true">
@@ -185,7 +195,7 @@ export function BoardRow({
           </i>
         </button>
         {pending ? (
-          <TickWait title={title} onUndo={onUndo} />
+          <TickWait title={title} onUndo={onUndo} fade />
         ) : (
           <button type="button" className={`tb-main${marksWords(task) && !open ? ' has-marks' : ''}`} aria-expanded={open}
             aria-controls={open ? detail : undefined}

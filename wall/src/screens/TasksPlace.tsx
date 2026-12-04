@@ -6,12 +6,12 @@ import { FreeBar } from '../tasks/board/FreeBar';
 import { DAY_END_HOUR, freeMinutes } from '../tasks/board/freeToday';
 import { useDayFeed } from '../ribbon/useDayEvents';
 import { useVisible } from '../ui/useVisible';
-import { TaskCard } from '../tasks/TaskCard';
+import { CountTiles } from '../tasks/board/CountTiles';
 import { useAddDraft } from '../tasks/board/useAddDraft';
 import { dueAnnouncement, dueFields, type DueChoice } from '../tasks/board/dueTask';
 import { estimateAnnouncement, type EstimateChoice } from '../tasks/board/estimateTask';
 import { tagAnnouncement } from '../tasks/board/tagsTask';
-import { VIEWS, buildBoard, inView, summaryText, type BoardView } from '../tasks/board/model';
+import { VIEWS, buildBoard, dueCounts, inView, summaryText, type BoardView } from '../tasks/board/model';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
 import { visibleRows, updatedText, type TaskTag } from '../tasks/model';
@@ -131,6 +131,8 @@ export function TasksPlace() {
   // After the working day ends there is nothing left to count, so the bar goes instead of reading "0m free".
   const dayOver = new Date(t.now).getHours() >= DAY_END_HOUR;
   const free = day.calendar === 'ok' && day.at !== null && !dayOver ? freeMinutes(day.events, t.now) : null;
+  // The count cards: a dash until the board has been read once.
+  const counts = t.status === 'loading' || (t.lastOk === null && t.status !== 'ready') ? null : dueCounts(rows, new Date(t.now));
   const stale = t.status === 'error' && t.lastOk !== null ? updatedText(t.lastOk, t.now) : null;
 
   const summary = summaryText(board);
@@ -143,9 +145,7 @@ export function TasksPlace() {
   return (
     <section className="work tasks-place zones" data-place="tasks" aria-label="Tasks">
       <div className="wing">
-        <div className="tp-due">
-          <TaskCard twoLine />
-        </div>
+        <CountTiles counts={counts} />
         {free !== null && <FreeBar free={free} planned={planned} />}
         <AddBar text={draft.text} lane={draft.lane} due={draft.due} busy={draft.busy} error={draft.error} onText={draft.setText} onLane={draft.setLane} onDue={draft.setDue} onSend={() => void draft.send()} />
       </div>
