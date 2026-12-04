@@ -61,7 +61,7 @@ it('Move sits beside Open in AE Tasks, and opens a menu of four radio items with
   await flush();
   await openRow('Alpha task');
   const acts = document.querySelector('.tb-acts') as HTMLElement;
-  expect(within(acts).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Open in AE Tasks', 'Move', 'Due']);
+  expect(within(acts).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Open in AE Tasks', 'Move', 'Due', 'Tags']);
   expect(moveBtn().getAttribute('aria-expanded')).toBe('false');
   await openMenu();
   expect(screen.getByRole('menu')).toBeTruthy();
