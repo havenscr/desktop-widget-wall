@@ -1,4 +1,4 @@
-import { IconSearch, IconX } from '@tabler/icons-react';
+import { IconChecklist, IconSearch, IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AddBar } from '../tasks/board/AddBar';
 import { BoardLane } from '../tasks/board/BoardLane';
@@ -13,9 +13,11 @@ import { estimateAnnouncement, type EstimateChoice } from '../tasks/board/estima
 import { tagAnnouncement } from '../tasks/board/tagsTask';
 import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
 import { VIEWS, buildBoard, dueCounts, inView, summaryText, type BoardView } from '../tasks/board/model';
+import { Sweep } from '../tasks/board/Sweep';
+import { keepTask, readKept, sweepChip, sweepKnob, sweepQueue } from '../tasks/board/sweep';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
-import { visibleRows, updatedText, type TaskTag } from '../tasks/model';
+import { visibleRows, updatedText, type TaskItem, type TaskTag } from '../tasks/model';
 
 /** The summary text after it has held still for `ms`, so a screen reader hears the settled answer, not every keystroke. */
 function useSettled(text: string, ms: number): string {
@@ -67,6 +69,16 @@ export function TasksPlace() {
     if (!addBusy && addText === '') setAddDue(view === 'today' ? 'today' : null);
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = visibleRows(t.tasks, t.hidden);
+  // The Friday sweep: the chip counts stale tasks not kept this week nor swept since the page opened; a tap fixes the queue and opens the card.
+  const [kept, setKept] = useState(() => readKept(new Date()));
+  const [swept, setSwept] = useState<ReadonlySet<string>>(new Set());
+  const [sweeping, setSweeping] = useState<TaskItem[] | null>(null);
+  const sweepNow = new Date(t.now);
+  const skipIds = new Set([...kept, ...swept]);
+  const knob = sweepKnob();
+  const queue = sweepQueue(rows, skipIds, sweepNow).slice(0, knob?.cap ?? undefined);
+  const read = t.status === 'ready' || t.lastOk !== null;
+  const chipCount = !read || sweeping !== null ? null : knob !== null ? (queue.length > 0 ? queue.length : null) : sweepChip(rows, skipIds, sweepNow);
   const board = buildBoard(rows, view, find, new Date(t.now));
   // An open row whose task left the board (done, hidden by a view or Find, gone from the service) closes.
   const openId = pickedId !== null && board.lanes.some((l) => l.tasks.some((x) => x.id === pickedId)) ? pickedId : null;
@@ -167,42 +179,50 @@ export function TasksPlace() {
         <AddBar text={draft.text} lane={draft.lane} due={draft.due} busy={draft.busy} error={draft.error} onText={draft.setText} onLane={draft.setLane} onDue={draft.setDue} onSend={() => void draft.send()} />
       </div>
       <div className="tb">
-        <div className="tb-ctl">
-          <div className="tb-chips" role="group" aria-label="View">
-            {VIEWS.map(({ id, label }) => (
-              <button key={id} type="button" className="tb-chip" aria-pressed={view === id} onClick={() => setView(id)}>
-                {label}
+        {sweeping === null && (
+          <div className="tb-ctl">
+            <div className="tb-chips" role="group" aria-label="View">
+              {VIEWS.map(({ id, label }) => (
+                <button key={id} type="button" className="tb-chip" aria-pressed={view === id} onClick={() => setView(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {finding ? (
+              <label className="tb-find on">
+                <IconSearch size={20} stroke={2} aria-hidden="true" />
+                <input type="text" value={find} autoFocus placeholder="Title or tag" aria-label="Find a task" onChange={(e) => setFind(e.target.value)} />
+                <button
+                  type="button"
+                  className="tb-find-x"
+                  aria-label="Clear find"
+                  onClick={() => {
+                    refocus.current = true;
+                    setFind('');
+                    setFinding(false);
+                  }}
+                >
+                  <IconX size={20} stroke={2} aria-hidden="true" />
+                </button>
+              </label>
+            ) : (
+              <button type="button" ref={findBtn} className="tb-chip tb-find" onClick={() => setFinding(true)}>
+                <IconSearch size={20} stroke={2} aria-hidden="true" />
+                Find
               </button>
-            ))}
+            )}
+            {chipCount !== null && (
+              <button type="button" className="tb-chip tb-sweep" onClick={() => setSweeping(queue)}>
+                <IconChecklist size={20} stroke={2} aria-hidden="true" />
+                Friday sweep <b>{chipCount}</b>
+              </button>
+            )}
+            <span className="tb-sum">{note ?? stale ?? summary}</span>
+            <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true">
+              {note ?? stale ?? settledSummary}
+            </span>
           </div>
-          {finding ? (
-            <label className="tb-find on">
-              <IconSearch size={20} stroke={2} aria-hidden="true" />
-              <input type="text" value={find} autoFocus placeholder="Title or tag" aria-label="Find a task" onChange={(e) => setFind(e.target.value)} />
-              <button
-                type="button"
-                className="tb-find-x"
-                aria-label="Clear find"
-                onClick={() => {
-                  refocus.current = true;
-                  setFind('');
-                  setFinding(false);
-                }}
-              >
-                <IconX size={20} stroke={2} aria-hidden="true" />
-              </button>
-            </label>
-          ) : (
-            <button type="button" ref={findBtn} className="tb-chip tb-find" onClick={() => setFinding(true)}>
-              <IconSearch size={20} stroke={2} aria-hidden="true" />
-              Find
-            </button>
-          )}
-          <span className="tb-sum">{note ?? stale ?? summary}</span>
-          <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true">
-            {note ?? stale ?? settledSummary}
-          </span>
-        </div>
+        )}
         <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-added="">
           {draft.note}
         </span>
@@ -221,43 +241,60 @@ export function TasksPlace() {
         <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true" data-sub-note="">
           {t.subNote}
         </span>
-        <div className="tb-lanes">
-          {board.lanes.map((lane) => (
-            <BoardLane
-              key={lane.id}
-              lane={lane}
-              now={t.now}
-              marks={t.marks}
-              pendingIds={ticks.pending}
-              openId={openId}
-              onToggle={(id) => {
-                t.clearMoveError(id);
-                t.clearDueError(id);
-                t.clearEstError(id);
-                t.clearTagError(id);
-                t.clearSubError(id);
-                setOpenId((cur) => (cur === id ? null : id));
-              }}
-              onDone={onDone}
-              onUndo={ticks.undo}
-              moving={t.moving}
-              moveErrors={t.moveErrors}
-              onMove={t.move}
-              dueBusy={t.dueBusy}
-              dueErrors={t.dueErrors}
-              onDue={onDue}
-              estBusy={t.estBusy}
-              estErrors={t.estErrors}
-              onEstimate={onEstimate}
-              tagBusy={t.tagBusy}
-              tagErrors={t.tagErrors}
-              onTags={onTags}
-              subBusy={t.subBusy}
-              subErrors={t.subErrors}
-              onSubtask={onSubtask}
-            />
-          ))}
-        </div>
+        {sweeping !== null && (
+          <Sweep
+            queue={sweeping}
+            board={t}
+            now={sweepNow}
+            onKeep={(id) => {
+              keepTask(id, new Date());
+              setKept(readKept(new Date()));
+            }}
+            onClose={(ids) => {
+              setSwept((cur) => new Set([...cur, ...ids]));
+              setSweeping(null);
+            }}
+          />
+        )}
+        {sweeping === null && (
+          <div className="tb-lanes">
+            {board.lanes.map((lane) => (
+              <BoardLane
+                key={lane.id}
+                lane={lane}
+                now={t.now}
+                marks={t.marks}
+                pendingIds={ticks.pending}
+                openId={openId}
+                onToggle={(id) => {
+                  t.clearMoveError(id);
+                  t.clearDueError(id);
+                  t.clearEstError(id);
+                  t.clearTagError(id);
+                  t.clearSubError(id);
+                  setOpenId((cur) => (cur === id ? null : id));
+                }}
+                onDone={onDone}
+                onUndo={ticks.undo}
+                moving={t.moving}
+                moveErrors={t.moveErrors}
+                onMove={t.move}
+                dueBusy={t.dueBusy}
+                dueErrors={t.dueErrors}
+                onDue={onDue}
+                estBusy={t.estBusy}
+                estErrors={t.estErrors}
+                onEstimate={onEstimate}
+                tagBusy={t.tagBusy}
+                tagErrors={t.tagErrors}
+                onTags={onTags}
+                subBusy={t.subBusy}
+                subErrors={t.subErrors}
+                onSubtask={onSubtask}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
