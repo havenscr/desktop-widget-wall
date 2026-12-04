@@ -340,6 +340,7 @@ export function registerTaskMocks(): void {
     if (knob('movefail') === 'wait') await new Promise(() => {});
     if (knob('movefail') === '1') throw new Error('The service answered 500');
     if (knob('movefail') === '2') throw new Error('Could not reach the service');
+    sweepFail();
     board = board.map((t) => (t.id === args.id ? { ...t, quadrant: lane } : t));
   });
   // Due: the task's date changes on the mock board. `?duefail=1` makes every change fail (a plain reason); `?duefail=2` is a timeout; `?duefail=wait` never answers.
@@ -351,6 +352,7 @@ export function registerTaskMocks(): void {
     if (knob('duefail') === 'wait') await new Promise(() => {});
     if (knob('duefail') === '1') throw new Error('The service answered 500');
     if (knob('duefail') === '2') throw new Error('Could not reach the service');
+    sweepFail();
     board = board.map((t) => (t.id === args.id ? { ...t, dueSet: fields } : t));
   });
   // Estimate: the task's estimate changes on the mock board. `?estfail=1` makes every change fail (a plain reason); `?estfail=2` is a timeout; `?estfail=wait` never answers.
@@ -405,7 +407,12 @@ export function registerTaskMocks(): void {
     subTicked.set(`${args.taskId}/${args.subId}`, args.done);
     return args.done;
   });
+  // `?sweepfail=1` makes the Friday sweep's three writes (Next week, Move, Close) fail with a plain reason, so the card can show it.
+  const sweepFail = () => {
+    if (knob('sweepfail') === '1') throw new Error('The service answered 500');
+  };
   mocks.set('wall2_task_done', (args) => {
+    sweepFail();
     tasks = tasks.filter((t) => t.id !== args?.id);
     board = board.filter((t) => t.id !== args?.id);
   });

@@ -31,6 +31,106 @@ function measureTasks() {
   if (!want) return [];
   const root = document.querySelector('.tasks-place');
   if (!root) return ['tasks: the place did not open'];
+  // The Friday sweep (tasks/board/Sweep.tsx): the chip beside Find, and the one at a time card that takes the board's place.
+  const sweepQ = new URLSearchParams(location.search);
+  if (sweepQ.get('sweep') === 'on') {
+    const out = [];
+    const rr = (n) => Math.round(n * 10) / 10;
+    const rib0 = document.querySelector('.rib');
+    const floor0 = Math.min(510, rib0 ? rib0.getBoundingClientRect().top : 720);
+    const sw = root.querySelector('.sw');
+    if (!sw) {
+      // The chip: in the control row, after Find, 44 px tall, its label and count whole on one line, nothing over the summary.
+      const chip = root.querySelector('.tb-sweep');
+      if (!chip) return ['tasks: the Friday sweep chip is missing'];
+      const cb = chip.getBoundingClientRect();
+      const find = root.querySelector('.tb-find');
+      const sum = root.querySelector('.tb-sum');
+      if (!/^Friday sweep \d+$/.test(chip.textContent.trim())) out.push('tasks: the sweep chip reads "' + chip.textContent.trim() + '", expected "Friday sweep" and a count');
+      if (Math.abs(cb.height - 44) > 0.5) out.push('tasks: the sweep chip is ' + rr(cb.height) + ' px tall, expected 44');
+      if (chip.scrollWidth > chip.clientWidth + 1 || cb.width < 120) out.push('tasks: the sweep chip label is cut off (' + rr(cb.width) + ' px wide)');
+      if (find && cb.left < find.getBoundingClientRect().right - 0.5) out.push('tasks: the sweep chip is not after Find');
+      if (sum && cb.right > sum.getBoundingClientRect().left + 0.5) out.push('tasks: the sweep chip runs into the summary');
+      if (find && Math.abs(cb.top - find.getBoundingClientRect().top) > 0.5) out.push('tasks: the sweep chip and Find differ in top');
+      return out;
+    }
+    const sb = sw.getBoundingClientRect();
+    const board0 = root.querySelector('.tb').getBoundingClientRect();
+    if (sb.left < board0.left - 0.5 || sb.right > board0.right + 0.5 || sb.bottom > floor0 + 0.5 || sb.top < 19.5) out.push('tasks: the sweep leaves the board (x ' + rr(sb.left) + ' to ' + rr(sb.right) + ', y ' + rr(sb.top) + ' to ' + rr(sb.bottom) + ')');
+    const side = sw.querySelector('.sw-side');
+    const card = sw.querySelector('.sw-card');
+    const up = sw.querySelector('.sw-up');
+    if (!side || !card || !up) return ['tasks: the sweep is missing a panel'];
+    const pb = [side, card, up].map((e) => e.getBoundingClientRect());
+    for (const [i, b] of pb.entries()) if (b.right > sb.right + 0.5 || b.bottom > sb.bottom + 0.5) out.push('tasks: sweep panel ' + (i + 1) + ' sticks out of the sweep');
+    if (Math.abs(pb[1].left - pb[0].right - 16) > 0.6 || Math.abs(pb[2].left - pb[1].right - 16) > 0.6) out.push('tasks: the sweep panels are not 16 px apart');
+    if (Math.max(...pb.map((b) => b.height)) - Math.min(...pb.map((b) => b.height)) > 1) out.push('tasks: the sweep panels are not one height');
+    // Every sweep text is 16 px or larger.
+    const tiny = [];
+    for (const el of sw.querySelectorAll('*')) {
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (own && parseFloat(getComputedStyle(el).fontSize) < 16 - 0.01) tiny.push(el.className || el.tagName);
+    }
+    if (tiny.length) out.push('tasks: ' + tiny.length + ' sweep texts under 16 px (' + tiny.slice(0, 3).join(', ') + ')');
+    // Labels whole: one line, nothing cut.
+    for (const el of sw.querySelectorAll('.sw-title, .sw-sub, .sw-done-btn, .sw-key-l, .sw-key-s, .sw-lane, .sw-tally dt, .sw-tally dd, .sw-facts span:not(.late) , .sw-facts .late')) {
+      const b = el.getBoundingClientRect();
+      if (b.width === 0) continue;
+      if (el.scrollWidth > el.clientWidth + 1) { out.push('tasks: the sweep label "' + el.textContent.trim().slice(0, 30) + '" is cut off'); break; }
+      const cs = getComputedStyle(el);
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      if (range.getBoundingClientRect().height > (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3) * 1.5 + 1) { out.push('tasks: the sweep label "' + el.textContent.trim().slice(0, 30) + '" wraps'); break; }
+    }
+    for (const el of sw.querySelectorAll('*')) if (getComputedStyle(el).textOverflow === 'ellipsis') { out.push('tasks: a sweep text takes an ellipsis'); break; }
+    const prog = sw.querySelector('.sw-count');
+    if (!prog || prog.getBoundingClientRect().width === 0 || !/^\d+ of \d+$/.test(prog.textContent.trim())) out.push('tasks: the sweep has no progress line like "3 of 8"');
+    if (!card.classList.contains('sw-end')) {
+      const name = card.querySelector('.sw-name');
+      const keys = [...card.querySelectorAll('.sw-key')];
+      if (keys.map((k) => k.querySelector('.sw-key-l').textContent.trim()).join(',') !== 'Keep,Next week,Move,Close') out.push('tasks: the sweep keys are not Keep, Next week, Move, Close');
+      const kb = keys.map((k) => k.getBoundingClientRect());
+      if (kb.length === 4) {
+        if (Math.max(...kb.map((b) => b.top)) - Math.min(...kb.map((b) => b.top)) > 0.5 || Math.max(...kb.map((b) => b.height)) - Math.min(...kb.map((b) => b.height)) > 0.5) out.push('tasks: the sweep keys differ in top or height');
+        if (kb.some((b) => b.height < 56 || b.width < 150)) out.push('tasks: a sweep key is under 150 by 56 px');
+        for (const [i, k] of keys.entries()) if (k.scrollWidth > k.clientWidth + 1) { out.push('tasks: the sweep key ' + (i + 1) + ' is cut off'); break; }
+        if (kb.some((b) => b.right > pb[1].right + 0.5 || b.left < pb[1].left - 0.5)) out.push('tasks: a sweep key leaves the card');
+      }
+      if (!name || name.scrollHeight > name.clientHeight + 1) out.push('tasks: the sweep title is cut');
+      else {
+        const nb = name.getBoundingClientRect();
+        if (nb.right > pb[1].right + 0.5 || (kb[0] && nb.bottom > kb[0].top + 0.5)) out.push('tasks: the sweep title runs into the keys or out of the card');
+      }
+      const err = card.querySelector('.sw-err');
+      const wantErr = sweepQ.get('sweepfail') === '1' && (sweepQ.get('click') || '').includes('.sw-key.next');
+      if (wantErr && !err) out.push('tasks: a failed sweep write shows no reason');
+      if (!wantErr && err) out.push('tasks: the sweep shows a failure with no failed write');
+      if (err) {
+        const eb = err.getBoundingClientRect();
+        const span = err.querySelector('span');
+        if (!/^Could not/.test(span.textContent.trim())) out.push('tasks: the sweep failure does not say what could not be done');
+        if (span.scrollHeight > span.clientHeight + 1 || span.scrollWidth > span.clientWidth + 1 || eb.right > pb[1].right + 0.5) out.push('tasks: the failed sweep reason is cut off');
+        if ([...err.querySelectorAll('button')].map((b) => b.textContent.trim()).join(',') !== 'Try again,Skip') out.push('tasks: the failed sweep write offers no Try again and Skip');
+        if (kb[0] && eb.bottom > kb[0].top + 0.5) out.push('tasks: the sweep failure runs into the keys');
+      }
+    } else {
+      if (!card.querySelector('.sw-name') || !/^(Sweep done|Not everything saved)$/.test(card.querySelector('.sw-name').textContent.trim())) out.push('tasks: the done screen has no title');
+      const rows = [...sw.querySelectorAll('.sw-tally > div')];
+      if (rows.length < 4 || rows.some((r) => r.getBoundingClientRect().width === 0)) out.push('tasks: the sweep tally is missing');
+      const back = card.querySelector('.sw-key');
+      if (!back || back.getBoundingClientRect().height < 56) out.push('tasks: the done screen has no Back to the board key');
+    }
+    // Every key label sits inside its own key, with the key's padding to spare (the back key's long label once crossed its borders).
+    for (const k of card.querySelectorAll('.sw-key')) {
+      const kr = k.getBoundingClientRect();
+      const bad = [...k.querySelectorAll('.sw-key-l, .sw-key-s')].find((l) => {
+        const lr = l.getBoundingClientRect();
+        return l.scrollWidth > l.clientWidth + 1 || lr.left < kr.left + 12 - 0.5 || lr.right > kr.right - 12 + 0.5;
+      });
+      if (bad) { out.push('tasks: the sweep key label "' + bad.textContent.trim().slice(0, 30) + '" does not fit inside its key'); break; }
+    }
+    return out;
+  }
   const r1 = (n) => Math.round(n * 10) / 10;
   const rib = document.querySelector('.rib');
   const floor = Math.min(510, rib ? rib.getBoundingClientRect().top : 720);
@@ -953,6 +1053,12 @@ export default {
       variant('Subtasks, a failed tick', 'subfail=1', { click: ALL + ' >> .tb-lane[data-lane=q1] .tb-row[data-task=b1] .tb-main >> ' + SUBS_B1 }),
       variant('Subtasks, a timed out tick in the narrow lane', 'subfail=2&subs=1', { click: ALL + ' >> .tb-lane[data-lane=q4] .tb-row[data-task=b19] .tb-main >> ' + SUBS }),
       variant('All, a row open in the overflowing lane', 'board=many', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(3) .tb-main' }),
+      variant('Sweep, the Friday chip beside Find', 'sweep=on'),
+      variant('Sweep, the card', 'sweep=on', { click: '.tb-sweep', checks: ['.tb'] }),
+      variant('Sweep, the card, a long title', 'sweep=on&board=long', { click: '.tb-sweep', checks: ['.tb'] }),
+      variant('Sweep, the done screen', 'sweep=on&sweepn=2', { click: '.tb-sweep >> .sw-key.keep >> .sw-cap >> .sw-key.keep', checks: ['.tb'] }),
+      variant('Sweep, a failed write', 'sweep=on&sweepn=1&sweepfail=1', { click: '.tb-sweep >> .sw-key.next >> .sw-cap >> .sw-endkeys .sw-key', checks: ['.tb'] }),
+      variant('Sweep, the back step after a failed write', 'sweep=on&sweepn=1&sweepfail=1', { click: '.tb-sweep >> .sw-key.next >> .sw-err button:nth-child(2)', checks: ['.tb'] }),
     ],
     measurements: { tasksTab: measureTasks },
     rules: {
@@ -1434,6 +1540,56 @@ export default {
         css: ".tb-move-btn[aria-disabled='true'] { color: var(--dim) !important; }",
         expect: /^ *FAIL tasks: the Moving label is faded/m,
         appliesTo: (v) => v.name === 'Tasks, Move, a row mid-move',
+      },
+      'tasktab-sweep-chip-wraps': {
+        css: '.tb-sweep { white-space: normal !important; width: 70px !important; height: 44px !important; overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: (the sweep chip|the label "Friday sweep)/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the Friday chip beside Find',
+      },
+      'tasktab-sweep-text-small': {
+        css: '.sw-key-s, .sw-tally dt { font-size: 12px !important; }',
+        expect: /^ *FAIL tasks: \d+ sweep texts under 16 px/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the card',
+      },
+      'tasktab-sweep-keys-cut': {
+        css: '.sw-keys { grid-template-columns: repeat(4, 60px) !important; }',
+        expect: /^ *FAIL tasks: (a sweep key is under|the sweep key \d is cut off)/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the card',
+      },
+      'tasktab-sweep-endkey-narrow': {
+        css: '.sw-endkeys { grid-template-columns: 280px !important; }',
+        expect: /^ *FAIL tasks: the sweep key label .* does not fit inside its key/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the back step after a failed write',
+      },
+      'tasktab-sweep-endkey-narrow-done': {
+        css: '.sw-endkeys { grid-template-columns: 120px !important; }',
+        expect: /^ *FAIL tasks: the sweep key label .* does not fit inside its key/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the done screen',
+      },
+      'tasktab-sweep-title-cut': {
+        css: '.sw-name { max-height: 24px !important; overflow: hidden !important; }',
+        expect: /^ *FAIL tasks: the sweep title is cut/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the card, a long title',
+      },
+      'tasktab-sweep-leaves-board': {
+        css: '.sw-body { width: 2300px !important; grid-template-columns: 288px minmax(0, 1fr) 380px !important; }',
+        expect: /^ *FAIL tasks: (the sweep leaves the board|sweep panel \d sticks out)/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the card',
+      },
+      'tasktab-sweep-no-progress': {
+        css: '.sw-count { display: none !important; }',
+        expect: /^ *FAIL tasks: the sweep has no progress line/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the card',
+      },
+      'tasktab-sweep-done-no-tally': {
+        css: '.sw-tally { display: none !important; }',
+        expect: /^ *FAIL tasks: the sweep tally is missing/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the done screen',
+      },
+      'tasktab-sweep-reason-cut': {
+        css: '.sw-err span { max-width: 60px !important; max-height: 16px !important; overflow: hidden !important; flex: none !important; }',
+        expect: /^ *FAIL tasks: the failed sweep reason is cut off/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, a failed write',
       },
       'tasktab-move-reason-cut': {
         css: '.tb-moveerr { max-width: 60px !important; max-height: 16px !important; overflow: hidden !important; }',

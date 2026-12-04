@@ -371,6 +371,8 @@ it('the time bar card stays while the calendar cannot be read', async () => {
 });
 
 it('Add left the top row: the control row holds the view chips, Find and the summary only', async () => {
+  // A Wednesday, so the Friday sweep chip stays out of the row whatever day the test runs.
+  vi.setSystemTime(new Date(2026, 11, 2, 12, 0));
   render(<TasksPlace />);
   await flush();
   const ctl = document.querySelector('.tb-ctl') as HTMLElement;
