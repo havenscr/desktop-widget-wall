@@ -2,10 +2,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import type { PostAccounts } from '../ytpost';
+import { HoverTipLayer, TIP_DELAY_MS } from '../../ui/HoverTip';
 import { Comments } from './Comments';
 import { ReplyBar } from './ReplyBar';
 import { useYtLive } from '../ytliveStore';
-import { NEW_TARGET, POST_CAP, useYtPost } from './ytpostStore';
+import { POST_CAP, useYtPost } from './ytpostStore';
 
 const ACCOUNTS: PostAccounts = {
   setup: true,
@@ -38,22 +39,63 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** The words of the tooltip on Send, read by hovering it with the tip layer drawn. */
+const sendTip = async (): Promise<string> => {
+  const b = screen.getByRole('button', { name: 'Send' });
+  fireEvent.mouseEnter(b);
+  await act(() => vi.advanceTimersByTimeAsync(TIP_DELAY_MS + 20));
+  const words = screen.queryByRole('tooltip')?.textContent ?? '';
+  fireEvent.mouseLeave(b);
+  await act(() => vi.advanceTimersByTimeAsync(20));
+  return words;
+};
+
 const openBar = async () => {
-  render(<ReplyBar />);
+  render(
+    <>
+      <ReplyBar />
+      <HoverTipLayer />
+    </>,
+  );
   act(() => useYtPost.getState().open({ id: 'm1', name: 'Rowan' }));
   await act(() => vi.advanceTimersByTimeAsync(0));
 };
 
-it('shows nothing until a comment is picked', () => {
-  const { container } = render(<ReplyBar />);
-  expect(container.firstChild).toBeNull();
+it('is always up in new-comment mode with no header line until a comment is picked for a reply', async () => {
+  render(<ReplyBar />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(document.querySelector('.oa2-rb')).not.toBeNull();
+  expect(document.querySelector('.oa2-rb-top')).toBeNull();
+  expect(screen.queryByText('New comment', { selector: 'span' })).toBeNull();
+  expect(screen.queryByText(/Pick an account|Esc to cancel/)).toBeNull();
+  expect(screen.queryByRole('button', { name: /Cancel/ })).toBeNull();
+  expect(document.querySelectorAll('[data-chip]').length).toBe(3);
+  expect(useYtPost.getState().target).toBeNull();
+});
+
+it('Send says why it is off while no account is picked, and Esc in new-comment mode clears only the text', async () => {
+  render(
+    <>
+      <ReplyBar />
+      <HoverTipLayer />
+    </>,
+  );
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  const send = screen.getByRole('button', { name: 'Send' });
+  expect(send.getAttribute('aria-disabled')).toBe('true');
+  expect(await sendTip()).toBe('Pick an account first');
+  const box = screen.getByLabelText('New comment') as HTMLInputElement;
+  fireEvent.change(box, { target: { value: 'half typed' } });
+  fireEvent.keyDown(box, { key: 'Escape' });
+  expect(box.value).toBe('');
+  expect(document.querySelector('.oa2-rb')).not.toBeNull();
 });
 
 it('names who is answered, greys a signed-out account, and starts with no account picked', async () => {
   await openBar();
   expect(screen.getByText('Rowan')).toBeTruthy();
   expect(screen.getByText('Sign in in Tools')).toBeTruthy();
-  expect(screen.getByText('Pick an account')).toBeTruthy();
+  expect(await sendTip()).toBe('Pick an account first');
   expect((screen.getByLabelText('Reply to Rowan') as HTMLInputElement).value).toBe('@Rowan ');
   const off = document.querySelector('[data-chip="hc"]') as HTMLElement;
   expect(off.getAttribute('aria-disabled')).toBe('true');
@@ -110,7 +152,11 @@ it('Posted as <account> shows, then the bar closes after 3 s', async () => {
   await act(() => vi.advanceTimersByTimeAsync(500));
   expect(screen.getByText('Posted as Sample Workshop')).toBeTruthy();
   await act(() => vi.advanceTimersByTimeAsync(3100));
-  expect(document.querySelector('.oa2-rb')).toBeNull();
+  // The bar does not hide: it returns to new-comment mode with the last account still picked.
+  expect(document.querySelector('.oa2-rb-done')).toBeNull();
+  expect(document.querySelector('.oa2-rb-top')).toBeNull();
+  expect((screen.getByLabelText('New comment') as HTMLInputElement).value).toBe('');
+  expect(useYtPost.getState().slot).toBe('personal');
 });
 
 it('an error shows one line and the text stays in the box', async () => {
@@ -140,14 +186,16 @@ it('Esc cancels the reply, and undoes a send that is still held first', async ()
   expect(useYtPost.getState().target).not.toBeNull();
   expect(document.activeElement).toBe(screen.getByLabelText('Reply to Rowan'));
   fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+  // Esc in reply mode returns to new-comment mode; the bar stays.
   expect(useYtPost.getState().target).toBeNull();
+  expect(document.querySelector('.oa2-rb')).not.toBeNull();
 });
 
 it('shows the remaining posts only when 5 or fewer are left', async () => {
   await openBar();
-  expect(screen.queryByText(/left today/)).toBeNull();
+  expect(await sendTip()).not.toMatch(/left today/);
   act(() => useYtPost.setState({ used: POST_CAP - 4 }));
-  expect(screen.getByText(/4 posts left today/)).toBeTruthy();
+  expect(await sendTip()).toMatch(/4 posts left today/);
 });
 
 it('Enter repeat and a double click send once', async () => {
@@ -425,21 +473,20 @@ const showCard = (status: object | null, chat: object | null) => {
   return render(<Comments now={1000} />);
 };
 
-it('a live card with no comments yet shows a Comment button that opens the bar for a new message', async () => {
+it('a live card with no comments yet shows the comment bar with no Comment button', async () => {
   showCard(LIVE_STATUS, LIVE_CHAT);
-  expect(screen.getByText(/No comments yet/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
   await act(() => vi.advanceTimersByTimeAsync(0));
-  expect(useYtPost.getState().target).toEqual(NEW_TARGET);
-  expect(screen.getByText('New comment')).toBeTruthy();
+  expect(screen.getByText(/No comments yet/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Comment' })).toBeNull();
   expect(screen.queryByText(/Replying to/)).toBeNull();
+  expect(document.querySelector('.oa2-rb-top')).toBeNull();
   expect((screen.getByLabelText('New comment') as HTMLInputElement).value).toBe('');
   fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
-  expect(screen.getByText('Comment as')).toBeTruthy();
-  expect(screen.getByText('Sample Studio', { selector: 'b' })).toBeTruthy();
+  expect(useYtPost.getState().slot).toBe('ae');
+  expect(document.querySelector('.oa2-rb-top')).toBeNull();
 });
 
-it('the Comment button is hidden when nothing is live, the chat is off, or the chat is stale or ended', () => {
+it('the comment bar is hidden when nothing is live, the chat is off, or the chat is stale or ended', () => {
   for (const [status, chat] of [
     [null, null],
     [{ ...LIVE_STATUS, state: 'none' }, null],
@@ -449,27 +496,26 @@ it('the Comment button is hidden when nothing is live, the chat is off, or the c
     [LIVE_STATUS, { ...LIVE_CHAT, state: 'quota', stoppedAt: 900 }],
   ] as const) {
     const v = showCard(status, chat);
-    expect(screen.queryByRole('button', { name: 'Comment' })).toBeNull();
+    expect(document.querySelector('.oa2-rb')).toBeNull();
     v.unmount();
   }
 });
 
-it('an aged chat hides the Comment button, and the same chat read a moment ago shows it', () => {
+it('an aged chat hides the comment bar, and the same chat read a moment ago shows it', () => {
   useYtLive.setState({ channel: { set: true, title: 'Sample Studio' }, status: LIVE_STATUS as never, chat: { ...LIVE_CHAT, readAt: 1000 } as never });
   const fresh = render(<Comments now={1000 + 30_000} />);
-  expect(screen.getByRole('button', { name: 'Comment' })).toBeTruthy();
+  expect(document.querySelector('.oa2-rb')).not.toBeNull();
   fresh.unmount();
   const aged = render(<Comments now={1000 + 120_000} />);
-  expect(screen.queryByRole('button', { name: 'Comment' })).toBeNull();
+  expect(document.querySelector('.oa2-rb')).toBeNull();
   aged.unmount();
   useYtLive.setState({ chat: { ...LIVE_CHAT, stale: true } as never });
   render(<Comments now={1000} />);
-  expect(screen.queryByRole('button', { name: 'Comment' })).toBeNull();
+  expect(document.querySelector('.oa2-rb')).toBeNull();
 });
 
 it('a new message sends with no target, shows the same hold, and an error keeps the text with the reply sentence', async () => {
   showCard(LIVE_STATUS, LIVE_CHAT);
-  fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
   await act(() => vi.advanceTimersByTimeAsync(0));
   act(() => useYtPost.getState().pick('ae'));
   fireEvent.change(screen.getByLabelText('New comment'), { target: { value: 'Welcome in' } });
@@ -484,7 +530,6 @@ it('a new message sends with no target, shows the same hold, and an error keeps 
 
 it('an empty new message cannot be sent', async () => {
   showCard(LIVE_STATUS, LIVE_CHAT);
-  fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
   await act(() => vi.advanceTimersByTimeAsync(0));
   act(() => useYtPost.getState().pick('ae'));
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));

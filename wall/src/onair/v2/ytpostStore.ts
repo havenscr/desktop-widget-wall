@@ -52,12 +52,14 @@ export const left = (text: string): number => REPLY_MAX - codePoints(text);
 
 /** The target of a new message in the live chat (no comment being answered). */
 export const NEW_TARGET = { id: '', name: '' } as const;
-export const isNew = (target: { id: string } | null): boolean => target !== null && target.id === '';
+/** A null target is the always-visible bar in new-comment mode, the same as NEW_TARGET. */
+export const isNew = (target: { id: string } | null): boolean => target === null || target.id === '';
 
 export type Phase = 'compose' | 'pending' | 'posted';
 
 export interface ReplyState {
   accounts: PostAccounts | null;
+  /** The comment being answered; null is new-comment mode, where the bar sits ready and nothing is being answered. */
   target: { id: string; name: string } | null;
   /** The picked account; null until one is picked (and on first use). */
   slot: PostSlot | null;
@@ -165,20 +167,22 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     clearUndoing();
     stopTimers();
     if (phase === 'pending' && ticket) void ytpost.cancel(ticket).catch(() => {});
-    set({ ...FRESH });
+    // The bar stays up in new-comment mode; the last account used stays picked.
+    set({ ...FRESH, slot: get().lastSlot });
   },
   pick: (slot) => set({ slot, error: null, why: null }),
   setText: (text) => set({ text: clip(text), clipped: codePoints(text) > REPLY_MAX, error: null, why: null }),
   send: async () => {
     const s = get();
-    if (s.phase !== 'compose' || !s.target || !s.slot) return;
+    if (s.phase !== 'compose' || !s.slot) return;
+    const target = s.target ?? NEW_TARGET;
     const mine = ++gen;
     clearUndoing();
     const { slot } = s;
     set({ phase: 'pending', ticket: null, sentAt: Date.now(), error: null, why: null, errorSlot: null, undoAsked: false });
     let ticket: string;
     try {
-      ticket = await ytpost.queue(slot, isNew(s.target) ? null : s.target.id, s.text);
+      ticket = await ytpost.queue(slot, isNew(target) ? null : target.id, s.text);
     } catch (e) {
       if (mine === gen)
         set({
