@@ -677,8 +677,10 @@ fn acquire_status(
                 now_ms >= ms && (v.start_found != Some(ms) || now_ms - ms <= LATE_FIND * 1000)
             });
         // Check again on the none or scheduled card forces a find: a show that just went live is found by the button.
-        let find = v.refresh_candidates || due || (fresh && (v.status.state == "none" || scheduled))
+        let planned = v.refresh_candidates || due
             || v.find_attempt.is_none_or(|at| now.saturating_sub(at) >= FIND_FLOOR);
+        let forced = !planned && fresh && (v.status.state == "none" || scheduled);
+        let find = planned || forced;
         if v.details_inflight.is_some() || (find && v.find_inflight.is_some()) {
             return None
         }
@@ -687,7 +689,9 @@ fn acquire_status(
             v.status.word = Some("quota");
             return None
         }
-        if early {
+        // A find that only Check again asked for draws on Check again's cap too, even past the minute floor,
+        // so pressing it on a late card every minute never eats the units kept for minute reads.
+        if early || forced {
             // Check again stays inside its own cap and never eats the units kept for minute reads.
             if v.fresh_used.saturating_add(needed) > FRESH_DAILY_UNITS
                 || v.status_used.saturating_add(needed) > STATUS_DAILY_UNITS - STATUS_RESERVE {
@@ -1674,9 +1678,11 @@ mod tests {
         let creds = FakeCreds::new(Some("refresh"));
         let now = AtomicU64::new(T0);
         assert_eq!(run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), T0, false, true)).state, "scheduled");
-        let live = run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), T0 + 20, true, true));
+        // Past the minute floor too: a find only Check again asked for draws on Check again's cap.
+        let live = run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), T0 + 70, true, true));
         assert_eq!(live.state, "live");
         assert_eq!(http.get_urls().iter().filter(|u| u.contains("playlistItems?")).count(), 2);
+        assert!(with_live(|v| v.fresh_used) > 0, "the forced find is charged to the Check again cap");
     }
 
     #[test]
