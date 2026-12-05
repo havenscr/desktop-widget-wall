@@ -49,7 +49,9 @@ const STATUS_RESERVE: u32 = 200;
 // Mirrors a show that starts up to an hour after its scheduled time still reading as scheduled.
 const LATE_GRACE: u64 = 60 * 60;
 // For this long past a scheduled start (seconds), every status read (each minute) also looks for the
-// live broadcast. At most 15 more one-unit reads a show, inside the status day's headroom.
+// live broadcast. A find costs find_cost (3 or 4 units) where a plain minute read costs 1, so a show
+// that starts late spends about 30 to 40 more units; the status day's headroom (about 175) covers four
+// or five late shows a day before the card says the reads are used up.
 const LATE_FIND: u64 = 15 * 60;
 // Lowered from the study's 4,000 so the day's caps stay under the budget plan above.
 const CHAT_DAILY_UNITS: u32 = 3_000;
@@ -671,8 +673,8 @@ fn acquire_status(
         let scheduled = v.status.state == "scheduled";
         let due = scheduled
             && v.status.scheduled_at.is_some_and(|ms| {
-                let at = ms / 1000;
-                now >= at && (v.start_found != Some(ms) || now - at <= LATE_FIND)
+                let now_ms = now.saturating_mul(1000);
+                now_ms >= ms && (v.start_found != Some(ms) || now_ms - ms <= LATE_FIND * 1000)
             });
         // Check again on the none or scheduled card forces a find: a show that just went live is found by the button.
         let find = v.refresh_candidates || due || (fresh && (v.status.state == "none" || scheduled))
