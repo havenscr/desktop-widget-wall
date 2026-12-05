@@ -52,12 +52,14 @@ export const left = (text: string): number => REPLY_MAX - codePoints(text);
 
 /** The target of a new message in the live chat (no comment being answered). */
 export const NEW_TARGET = { id: '', name: '' } as const;
-export const isNew = (target: { id: string } | null): boolean => target !== null && target.id === '';
+/** A null target is the always-visible bar in new-comment mode, the same as NEW_TARGET. */
+export const isNew = (target: { id: string } | null): boolean => target === null || target.id === '';
 
 export type Phase = 'compose' | 'pending' | 'posted';
 
 export interface ReplyState {
   accounts: PostAccounts | null;
+  /** The comment being answered; null is new-comment mode, where the bar sits ready and nothing is being answered. */
   target: { id: string; name: string } | null;
   /** The picked account; null until one is picked (and on first use). */
   slot: PostSlot | null;
@@ -142,12 +144,17 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     try {
       set({ accounts: await ytpost.accounts() });
     } catch {
-      set({ accounts: { setup: false, reason: null, accounts: [] } });
+      // A failed read keeps the accounts already shown and drops no pick; only a first read with nothing shown falls back to none.
+      if (get().accounts === null) set({ accounts: { setup: false, reason: null, accounts: [] } });
+      return;
     }
     const s = get();
     const ok = (slot: PostSlot | null) => slot !== null && (s.accounts?.accounts.some((a) => a.slot === slot && a.signedIn) ?? false);
-    if (s.slot !== null && !ok(s.slot)) set({ slot: null });
-    else if (s.slot === null && s.target && ok(s.lastSlot)) set({ slot: s.lastSlot });
+    // A signed-out account is never kept picked or remembered. A held send keeps its slot: native already has the post.
+    if (s.lastSlot !== null && !ok(s.lastSlot)) set({ lastSlot: null });
+    if (s.slot !== null && !ok(s.slot)) {
+      if (s.phase === 'compose') set({ slot: null });
+    } else if (s.slot === null && s.target && ok(s.lastSlot)) set({ slot: s.lastSlot });
   },
   open: (target) => {
     const s = get();
@@ -165,20 +172,25 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     clearUndoing();
     stopTimers();
     if (phase === 'pending' && ticket) void ytpost.cancel(ticket).catch(() => {});
-    set({ ...FRESH });
+    // The bar stays up in new-comment mode; the last account used stays picked while it is still signed in, and the list is read again.
+    const last = get().lastSlot;
+    const stillOn = last !== null && (get().accounts?.accounts.some((a) => a.slot === last && a.signedIn) ?? false);
+    set({ ...FRESH, slot: stillOn ? last : null });
+    void get().loadAccounts();
   },
   pick: (slot) => set({ slot, error: null, why: null }),
   setText: (text) => set({ text: clip(text), clipped: codePoints(text) > REPLY_MAX, error: null, why: null }),
   send: async () => {
     const s = get();
-    if (s.phase !== 'compose' || !s.target || !s.slot) return;
+    if (s.phase !== 'compose' || !s.slot) return;
+    const target = s.target ?? NEW_TARGET;
     const mine = ++gen;
     clearUndoing();
     const { slot } = s;
     set({ phase: 'pending', ticket: null, sentAt: Date.now(), error: null, why: null, errorSlot: null, undoAsked: false });
     let ticket: string;
     try {
-      ticket = await ytpost.queue(slot, isNew(s.target) ? null : s.target.id, s.text);
+      ticket = await ytpost.queue(slot, isNew(target) ? null : target.id, s.text);
     } catch (e) {
       if (mine === gen)
         set({

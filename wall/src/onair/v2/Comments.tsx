@@ -8,7 +8,7 @@ import { ChannelLine, ChannelPicker } from './ChannelField';
 import { ReplyBar } from './ReplyBar';
 import { Head } from './Tiles';
 import { clockText } from './time';
-import { NEW_TARGET, useYtPost } from './ytpostStore';
+import { useYtPost } from './ytpostStore';
 
 type View = 'reading' | 'signed-out-card' | 'nochannel' | 'refused' | 'unread' | 'none' | 'scheduled' | 'chatoff' | 'live';
 
@@ -194,6 +194,15 @@ function pick(channelSet: boolean | null, state: string | null, chat: LiveChat |
 }
 
 /**
+ * The compose bar under the list. A stale, ended or quota chat hides it only while it sits idle and empty in new-comment mode; a held
+ * send, an open reply, typed text or an error line keeps it (and Undo) up. It reads the post state itself so the card does not redraw on every phase change.
+ */
+function BarSlot({ dim }: { dim: boolean }) {
+  const busy = useYtPost((s) => s.phase !== 'compose' || s.target !== null || s.error !== null || s.text.trim() !== '');
+  return !dim || busy ? <ReplyBar /> : null;
+}
+
+/**
  * The comments card: the read-only YouTube chat while a show is live, and one quiet solid card with one line and one button when
  * it cannot be read (no channel, signed out, refused). The channel field lives here, not in Tools. Chat text is shown from memory
  * and never written anywhere.
@@ -310,21 +319,15 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
         ) : (
           <Rows messages={messages} dim={dim} replyId={replyId} canReply={!dim} />
         )}
-        {replyId !== null ? (
-          <ReplyBar />
-        ) : (
+        {(dim || replyId === null) && (
           <div className="oa2-cfoot">
             <span className={`oa2-fine${amber ? ' amber' : ''}`} role="status">
               {foot}
             </span>
-            {!dim && (
-              <button type="button" className="oa-btn cy oa2-cf-comment" data-reply-id="" onClick={() => useYtPost.getState().open(NEW_TARGET)} {...tip('Post a new message in the live chat')}>
-                Comment
-              </button>
-            )}
             {stale && !quota && <CheckAgain small used={status?.freshUsedUp === true} onClick={() => void useYtLive.getState().readStatus(true).then(readChat)} />}
           </div>
         )}
+        <BarSlot dim={dim} />
       </>
     );
   }
