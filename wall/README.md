@@ -287,6 +287,8 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   takes the chat id from the live state it already holds (the page never sees it) and refuses with `chat-ended` or `chat-off` when nothing
   is live to post into. Every other check is the reply path's own (sign-in slots, the daily cap, the 5 second hold and cancel, 200
   characters, fixed-word logs). Dev mock: `?yt=empty&ytpost=all`.
+- **Account badges.** Each account chip's letter sits on its account's colour (`SLOT_FILL` in `ReplyBar.tsx`): Analytic Endeavors teal
+  `#007777`, Havens Consulting blue `#204a95`, and copper `#a8501f` for the personal channel, each above 4.5:1 with the white letter on a signed-in chip (a signed-out chip is faded).
 - **Links.** The row carries the two links YouTube API Services asks for, YouTube Terms and
   Google Privacy Policy. The page sends only the kind word (`youtube-terms`, `google-privacy`)
   to `wall2_open_link`; the addresses are fixed in Rust.

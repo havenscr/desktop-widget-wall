@@ -6,11 +6,18 @@ import { useYtLive } from '../ytliveStore';
 import { avatarTile } from './Comments';
 import { capLeft, errorLine, isNew, left, mention, NOT_ALLOWED_HINT, SLOT_NAMES, UNDO_MS, useYtPost, WARN_LEFT, whyLine } from './ytpostStore';
 
-/** The round tile beside an account: the first letter of its channel title (the native status carries no picture). */
-function Face({ name }: { name: string }) {
+/** Each account's badge colour: Analytic Endeavors teal, Havens Consulting blue, and a warm copper for the personal channel. */
+export const SLOT_FILL: Record<PostSlot, string> = {
+  ae: '#007777',
+  hc: '#204a95',
+  personal: '#a8501f',
+};
+
+/** The round tile beside an account: the first letter of its channel title (the native status carries no picture) on its account colour. */
+function Face({ name, slot }: { name: string; slot: PostSlot }) {
   const t = avatarTile(name);
   return (
-    <span className="oa2-rb-av" aria-hidden="true" style={{ background: `hsl(${t.hue} 45% 32%)` }}>
+    <span className="oa2-rb-av" aria-hidden="true" style={{ background: SLOT_FILL[slot] }}>
       {t.letter}
     </span>
   );
@@ -206,7 +213,7 @@ export function ReplyBar() {
                 if (on && !pending) s.pick(slot);
               }}
             >
-              <Face name={label} />
+              <Face name={label} slot={slot} />
               <span className="oa2-rb-cn">{label}</span>
               {!on && <span className="oa2-rb-si">Sign in in Tools</span>}
             </button>
