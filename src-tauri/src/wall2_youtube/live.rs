@@ -48,6 +48,9 @@ const MAX_DETAIL_IDS: usize = 50;
 const STATUS_RESERVE: u32 = 200;
 // Mirrors a show that starts up to an hour after its scheduled time still reading as scheduled.
 const LATE_GRACE: u64 = 60 * 60;
+// For this long past a scheduled start (seconds), every status read (each minute) also looks for the
+// live broadcast. At most 15 more one-unit reads a show, inside the status day's headroom.
+const LATE_FIND: u64 = 15 * 60;
 // Lowered from the study's 4,000 so the day's caps stay under the budget plan above.
 const CHAT_DAILY_UNITS: u32 = 3_000;
 // Mirrors the study's last 30 YouTube messages.
@@ -661,13 +664,18 @@ fn acquire_status(
         // A read inside the minute floor is a Check again read; it draws on its own small cap.
         let early = since.is_some_and(|s| s < STATUS_FLOOR);
         if early && !fresh { return None }
-        // A scheduled show whose start time has passed gets one candidate read after that time, so
-        // a broadcast that went live (even under a new video) is found on the next status read. Only a
-        // successful read puts the trigger down, so a failed one is tried again on the next allowed read.
-        let due = v.status.state == "scheduled"
-            && v.status.scheduled_at.is_some_and(|ms| now.saturating_mul(1000) >= ms && v.start_found != Some(ms));
-        // Check again on the none card forces a find: a show that just went live is found by the button.
-        let find = v.refresh_candidates || due || (fresh && v.status.state == "none")
+        // A scheduled show whose start time has passed gets a candidate read on every status read for
+        // LATE_FIND seconds after that time, so a broadcast that went live (even under a new video) is
+        // found within a minute rather than at the next five minute find. After that window it keeps one
+        // read after the start until a successful read puts the trigger down.
+        let scheduled = v.status.state == "scheduled";
+        let due = scheduled
+            && v.status.scheduled_at.is_some_and(|ms| {
+                let at = ms / 1000;
+                now >= at && (v.start_found != Some(ms) || now - at <= LATE_FIND)
+            });
+        // Check again on the none or scheduled card forces a find: a show that just went live is found by the button.
+        let find = v.refresh_candidates || due || (fresh && (v.status.state == "none" || scheduled))
             || v.find_attempt.is_none_or(|at| now.saturating_sub(at) >= FIND_FLOOR);
         if v.details_inflight.is_some() || (find && v.find_inflight.is_some()) {
             return None
@@ -1625,24 +1633,48 @@ mod tests {
     }
 
     #[test]
-    fn the_start_refresh_does_not_repeat_while_the_show_is_still_upcoming_past_its_start() {
+    fn the_start_refresh_repeats_each_read_for_fifteen_minutes_past_the_start_then_stops() {
         let _guard = exclusive();
         prime_token();
         let one = vec![video_id(1)];
         let upcoming = || ok(videos(vec![upcoming_video(&video_id(1), "2024-01-01T00:02:00Z")]));
         let http = FakeHttp::reads(vec![
             ok(candidates(&one)), upcoming(), upcoming(),
-            ok(candidates(&one)), upcoming(), upcoming(),
+            ok(candidates(&one)), upcoming(),
+            ok(candidates(&one)), upcoming(),
+            ok(candidates(&one)), upcoming(),
+            upcoming(),
         ], vec![]);
         let creds = FakeCreds::new(Some("refresh"));
         let now = AtomicU64::new(T0);
         let at = |t: u64| run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), t, false, true));
-        for t in [0, 61, 122] { assert_eq!(at(T0 + t).state, "scheduled"); }
+        let finds = || http.get_urls().iter().filter(|u| u.contains("playlistItems?")).count();
+        for t in [0, 61] { assert_eq!(at(T0 + t).state, "scheduled"); }
+        assert_eq!(finds(), 1, "no extra candidate read before the start");
+        for t in [122, 183] { assert_eq!(at(T0 + t).state, "scheduled"); }
+        assert_eq!(finds(), 3, "a candidate read on each status read past the start");
+        // Past the 15 minute window the five minute find still runs, and then the start refresh stops.
+        assert_eq!(at(T0 + 120 + LATE_FIND + 1).state, "scheduled");
+        assert_eq!(finds(), 4);
+        assert_eq!(at(T0 + 120 + LATE_FIND + 62).state, "scheduled");
+        assert_eq!(finds(), 4, "no candidate read once the window is over");
+        assert!(http.get_urls().last().unwrap().contains("videos?"));
+    }
+
+    #[test]
+    fn check_again_on_a_scheduled_card_looks_for_a_live_broadcast() {
+        let _guard = exclusive();
+        prime_token();
+        let http = FakeHttp::reads(vec![
+            ok(candidates(&[video_id(1)])), ok(videos(vec![upcoming_video(&video_id(1), "2024-01-01T00:30:00Z")])),
+            ok(candidates(&[video_id(2), video_id(1)])), ok(videos(vec![live_video(&video_id(2), "4", Some("chat-two"))])),
+        ], vec![]);
+        let creds = FakeCreds::new(Some("refresh"));
+        let now = AtomicU64::new(T0);
+        assert_eq!(run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), T0, false, true)).state, "scheduled");
+        let live = run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), T0 + 20, true, true));
+        assert_eq!(live.state, "live");
         assert_eq!(http.get_urls().iter().filter(|u| u.contains("playlistItems?")).count(), 2);
-        assert_eq!(at(T0 + 183).state, "scheduled");
-        let urls = http.get_urls();
-        assert_eq!(urls.iter().filter(|u| u.contains("playlistItems?")).count(), 2, "no candidate read at T0 + 183");
-        assert!(urls.last().unwrap().contains("videos?"));
     }
 
     #[test]
@@ -2812,17 +2844,7 @@ mod tests {
         read(T0 + 81, false);
         assert_eq!(http.get_urls().len(), 5);
         assert!(http.get_urls()[4].contains("videos?"));
-        // Check again while a show is already scheduled does not force a find.
-        reset_for_test(); prime_token();
-        let http = FakeHttp::reads(vec![
-            ok(candidates(&ids)), ok(videos(vec![upcoming_video(&ids[0], "2024-01-01T05:00:00Z")])),
-            ok(videos(vec![upcoming_video(&ids[0], "2024-01-01T05:00:00Z")])),
-        ], vec![]);
-        let read = |t: u64, fresh: bool| run(&http, &creds, &now, |ctx| status_with(ctx, Some(saved_channel()), t, fresh, true));
-        assert_eq!(read(T0, false).state, "scheduled");
-        read(T0 + 20, true);
-        assert!(http.get_urls()[2].contains("videos?"));
-        assert_eq!(http.get_urls().len(), 3);
+        // Check again on a scheduled card finds too: check_again_on_a_scheduled_card_looks_for_a_live_broadcast.
     }
 
     #[test]

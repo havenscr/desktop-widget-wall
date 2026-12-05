@@ -226,8 +226,9 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   neither with start time, viewer count, freshness and remaining budgets; and `wall2_ytlive_chat`
   answers up to 30 checked messages. The resolved id and public title are the only values written to
   `onair-channel.json` in the app config folder. Status reads have a 60 second floor (15 seconds for
-  Check again), find candidates at most every five minutes (and once more right after a
-  scheduled show's start time passes, so it reads as live on the next status read), and use at most
+  Check again), find candidates at most every five minutes (and on every status read for 15 minutes after a
+  scheduled show's start time passes, so a show that goes live is found within a minute; Check again on
+  the none or scheduled card also finds), and use at most
   2,000 API units per Pacific day (a whole day of minute reads is 1,728 on the uploads path, 1,824 on
   the owner path below). How the find works: the token is chosen on each find, in this order. (1) The
   first posting slot (`ae`, `hc`, `personal`) that is signed in as the named channel: its token makes
@@ -3548,7 +3549,7 @@ The rail's On air button opens the place for running a live show. It has one fra
 - **Takes.** `onair/takes.ts` keeps today's takes (`wall2-onair-takes`): a take starts when the recorder signal comes on, a gap under ten seconds is the same take, and the count starts again after local midnight.
 - **Empty boxes.** The prompter box on Live, Recording and Presenting is empty until the prompter work lands, and the studio status block waits for the studio keys work.
 
-**YouTube budget on On Air.** Google gives the project 10,000 units a day and the wall's local caps add up to 8,980 at worst: status 2,000 (Check again 40 of it, 200 kept in reserve for the minute reads), chat 3,000, posting 1,500, music search 20 a day at 100 units, own playlist details 20 an hour. The table and the reasons are in "YouTube quota budget" (Live state and chat). An unscheduled go-live is found by the next five minute find (or by Check again); a scheduled one is checked again right after its start time.
+**YouTube budget on On Air.** Google gives the project 10,000 units a day and the wall's local caps add up to 8,980 at worst: status 2,000 (Check again 40 of it, 200 kept in reserve for the minute reads), chat 3,000, posting 1,500, music search 20 a day at 100 units, own playlist details 20 an hour. The table and the reasons are in "YouTube quota budget" (Live state and chat). An unscheduled go-live is found by the next five minute find (or by Check again); a scheduled one is looked for on each minute read for 15 minutes after its start time (at most 15 more one-unit reads a show).
 
 ### The two files
 
