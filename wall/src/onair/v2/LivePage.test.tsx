@@ -1,6 +1,6 @@
 import css from '../../styles/onair2.css?raw';
 import workCss from '../../styles/work.css?raw';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LIBRARY_DATA } from '../../bridge/devMocks/libraryData';
 import { mocks } from '../../bridge/tauri';
@@ -818,13 +818,20 @@ it('a failed status read says why with Check again, never "No YouTube broadcast 
   }
 });
 
-it('after the show time the card and chip say Starting late; an hour past it the show is none', async () => {
+it('after the show time the card and chip say Starting late with Check again; before it no button; an hour past it the show is none', async () => {
   const at = Date.now() - 10 * MIN;
   status = live({ state: 'scheduled', chat: false, startedAt: null, scheduledAt: at, word: null });
   await open();
   await waitFor(() => expect(document.querySelector('.oa2-comments')?.textContent).toContain('Starting late (scheduled '));
   expect(document.body.textContent).toContain('Starting late (scheduled ');
   expect(document.body.textContent).not.toMatch(/in 0 min/);
+  expect(within(document.querySelector('.oa2-comments') as HTMLElement).getByRole('button', { name: 'Check again' })).toBeTruthy();
+  cleanup();
+  useYtLive.getState().reset();
+  status = live({ state: 'scheduled', chat: false, startedAt: null, scheduledAt: Date.now() + 30 * MIN, word: null });
+  await open();
+  await waitFor(() => expect(document.querySelector('.oa2-comments')?.textContent).toContain('Scheduled for '));
+  expect(within(document.querySelector('.oa2-comments') as HTMLElement).queryByRole('button', { name: 'Check again' })).toBeNull();
   cleanup();
   useYtLive.getState().reset();
   status = live({ state: 'scheduled', chat: false, startedAt: null, scheduledAt: Date.now() - 61 * MIN, word: null });
