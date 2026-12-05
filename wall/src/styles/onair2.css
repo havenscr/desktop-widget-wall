@@ -466,8 +466,9 @@
 /* The compose row at the card foot: who is answered, the accounts, the text box, and the undo bar that fills across it. */
 .oa2-rb { flex: none; margin-top: 8px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .oa2-rb-top { display: flex; align-items: center; gap: 10px; height: 28px; font: 400 16px/1 var(--body); color: var(--dim); white-space: nowrap; min-width: 0; }
-.oa2-rb-to { flex: 1; min-width: 0; }
-.oa2-rb-to b { color: var(--tx); font-weight: 600; }
+.oa2-rb-to { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.3em; }
+.oa2-rb-lead { flex: none; line-height: 20px; }
+.oa2-rb-to b { color: var(--tx); font-weight: 600; line-height: 20px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .oa2-rb-x { flex: none; width: 28px; height: 28px; display: inline-grid; place-items: center; border-radius: 8px; border: 0; background: transparent; color: var(--dim); }
 .oa2-rb-x:hover { color: var(--tx); background: rgba(255, 255, 255, 0.08); }
 .oa2-rb-chips { display: flex; flex-wrap: wrap; gap: 8px; }

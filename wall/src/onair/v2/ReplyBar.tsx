@@ -1,10 +1,13 @@
 import { IconCheck, IconX } from '@tabler/icons-react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { tip } from '../../ui/HoverTip';
 import { POST_SLOTS, type PostSlot } from '../ytpost';
 import { useYtLive } from '../ytliveStore';
 import { avatarTile } from './Comments';
 import { capLeft, errorLine, isNew, NEW_TARGET, left, mention, NOT_ALLOWED_HINT, SLOT_NAMES, UNDO_MS, useYtPost, WARN_LEFT, whyLine } from './ytpostStore';
+
+/** How often the bar reads the accounts again while it is up. */
+export const ACCOUNTS_REFRESH_MS = 60_000;
 
 /** Each account's badge colour: Analytic Endeavors teal, Havens Consulting blue, and a warm copper for the personal channel. */
 export const SLOT_FILL: Record<PostSlot, string> = {
@@ -71,6 +74,17 @@ export function ReplyBar() {
   useEffect(() => {
     void useYtPost.getState().loadAccounts();
   }, []);
+  // A sign-in or sign-out in Tools shows here without a reload: read again when the window regains focus and once a minute.
+  useEffect(() => {
+    const again = () => void useYtPost.getState().loadAccounts();
+    window.addEventListener('focus', again);
+    const t = setInterval(again, ACCOUNTS_REFRESH_MS);
+    return () => {
+      window.removeEventListener('focus', again);
+      clearInterval(t);
+    };
+  }, []);
+  const whyId = useId();
   const [now, setNow] = useState(() => Date.now());
   const target = s.target ?? NEW_TARGET;
   const replying = !isNew(s.target);
@@ -85,7 +99,9 @@ export function ReplyBar() {
     const was = prevPhase.current;
     prevPhase.current = s.phase;
     // New-comment mode never grabs focus on its own, only when the box returns after an undo.
-    if (s.phase !== 'compose' || (!replying && was !== 'pending')) return;
+    // After a new comment posts, focus returns to the box, but only when focus was in the bar and the post was not a reply.
+    const afterNewPost = was === 'posted' && lastTarget.current === null && ownsFocus.current;
+    if (s.phase !== 'compose' || (!replying && was !== 'pending' && !afterNewPost)) return;
     const el = box.current;
     if (el) {
       el.focus();
@@ -126,13 +142,14 @@ export function ReplyBar() {
   const room = left(s.text);
   const fresh = isNew(target);
   const bare = fresh ? false : s.text.trim() === mention(target.name).trim();
-  const canSend = s.phase === 'compose' && s.slot !== null && room >= 0 && !bare && s.text.trim() !== '';
+  const slotOn = s.slot !== null && accounts.find((a) => a.slot === s.slot)?.signedIn === true;
+  const canSend = s.phase === 'compose' && slotOn && room >= 0 && !bare && s.text.trim() !== '';
   const ons = POST_SLOTS.filter((x) => accounts.find((a) => a.slot === x)?.signedIn === true);
   const firstOn = ons[0];
   const bucket = room <= 0 ? 'zero' : room <= WARN_LEFT ? 'warn' : 'ok';
   const cap = capLeft(s.used);
   // The tip on Send: why it is off, and the posts-left note once the daily cap is close.
-  const sendTip = [s.slot === null ? 'Pick an account first' : null, cap !== null ? `${cap} ${cap === 1 ? 'post' : 'posts'} left today` : null].filter(Boolean).join(' · ');
+  const sendTip = [!slotOn ? 'Pick an account first' : null, cap !== null ? `${cap} ${cap === 1 ? 'post' : 'posts'} left today` : null].filter(Boolean).join(' · ');
   const onFocusIn = () => {
     ownsFocus.current = true;
   };
@@ -143,6 +160,8 @@ export function ReplyBar() {
       return;
     }
     if (e.key === 'Escape') {
+      // Nothing to cancel in an empty new-comment box: leave Esc to whatever else listens for it.
+      if (!replying && s.phase === 'compose' && s.text === '') return;
       e.preventDefault();
       e.stopPropagation();
       if (s.phase === 'pending') void s.undo();
@@ -172,7 +191,8 @@ export function ReplyBar() {
       {replying && (
         <div className="oa2-rb-top">
           <span className="oa2-rb-to">
-            Replying to <b>{target.name}</b>
+            <span className="oa2-rb-lead">Replying to</span>
+            <b>{target.name}</b>
           </span>
           <button type="button" className="oa2-rb-x" aria-label="Cancel reply" onClick={() => s.close()} {...tip('Cancel reply (Esc)')}>
             <IconX size={20} aria-hidden="true" />
@@ -259,9 +279,14 @@ export function ReplyBar() {
               {room} left
             </span>
           </div>
-          <button type="button" className="oa-btn cy oa2-rb-send" aria-disabled={!canSend} onClick={() => canSend && void s.send()} {...(sendTip ? tip(sendTip) : {})}>
+          <button type="button" className="oa-btn cy oa2-rb-send" aria-disabled={!canSend} aria-describedby={sendTip ? whyId : undefined} onClick={() => canSend && void s.send()} {...(sendTip ? tip(sendTip) : {})}>
             Send
           </button>
+          {sendTip && (
+            <span id={whyId} className="oa2-sr">
+              {sendTip}
+            </span>
+          )}
         </div>
       )}
       {s.error && !pending && (

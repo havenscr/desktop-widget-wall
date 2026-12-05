@@ -15,6 +15,7 @@ const CHANGE = '.oa2-chl .oa-btn';
 const ROW = '.oa2-chm-row';
 // The reply flow: the newest row's Reply button, an account chip, a typed line, Send.
 const REPLY = '.oa2-cms .oa2-cm:last-child .oa2-cm-reply';
+const REPLY_FIRST = '.oa2-cms .oa2-cm:first-child .oa2-cm-reply';
 const CHIP = (slot) => `.oa2-rb-chip[data-chip="${slot}"]`;
 const TYPED = 'type:.oa2-rb-text=@Theo thank you';
 const TYPEDNEW = 'type:.oa2-rb-text=Welcome to the show';
@@ -261,6 +262,13 @@ function measureOnAirLive() {
       }
       const to = rb.querySelector('.oa2-rb-to');
       if (to && !oneLine(to)) fails.push('on air live: the Replying to line wraps');
+      if (to) {
+        const lead = to.querySelector('.oa2-rb-lead');
+        const x = rb.querySelector('.oa2-rb-x');
+        const rbr = rb.getBoundingClientRect();
+        if (!lead || lead.getBoundingClientRect().width < 1 || lead.scrollWidth > lead.clientWidth + 0.5) fails.push('on air live: the Replying to words are cut');
+        if (!x || x.getBoundingClientRect().right > rbr.right + 0.5 || x.getBoundingClientRect().left < to.getBoundingClientRect().right - 0.5) fails.push('on air live: the reply close button is pushed out by a long name');
+      }
     }
     if (phase === 'compose') {
       const field = rb.querySelector('.oa2-rb-field');
@@ -465,13 +473,14 @@ export default {
       variant('studio keys, no window', 'yt=none&swin=none'),
       variant('studio keys, several windows', 'yt=none&swin=several'),
       variant('studio window minimized', 'yt=none&swin=minimized'),
-      variant('comment, empty chat, button', 'yt=empty'),
+      variant('comment, empty chat, bar up, default accounts', 'yt=empty'),
       variant('comment, empty chat, bar always up', 'yt=empty&ytpost=all'),
       variant('comment, empty chat, long channel name', 'yt=empty&ytpost=long', { click: CHIP('personal') }),
       variant('comment, a failed post', 'yt=empty&ytpost=all&ytreply=err-too-fast', { click: `${CHIP('ae')} >> ${TYPEDNEW} >> ${SEND}` }),
       variant('reply, composer open, one account', 'yt=live&ytpost=one', { click: REPLY }),
       variant('reply, composer open, no account signed in', 'yt=live&ytpost=out', { click: REPLY }),
       variant('reply, composer open, long channel name', 'yt=live&ytpost=long', { click: `${REPLY} >> ${CHIP('personal')}` }),
+      variant('reply, very long commenter name', 'yt=longlink&ytpost=all', { click: REPLY_FIRST }),
       variant('reply, composer open, busy chat', 'yt=busy&ytpost=all', { click: `${REPLY} >> ${CHIP('ae')}` }),
       variant('reply, longest error line', 'yt=live&ytpost=all&ytreply=err-unknown&late=1', { click: `${REPLY} >> ${CHIP('ae')} >> ${TYPED} >> ${SEND}` }),
       variant('reply, refused with the longest reason and the Studio hint', 'yt=live&ytpost=all&ytreply=err-not-allowed&ytwhy=liveChatSubscribersOnly&late=1', { click: `${REPLY} >> ${CHIP('hc')} >> ${TYPED} >> ${SEND}` }),

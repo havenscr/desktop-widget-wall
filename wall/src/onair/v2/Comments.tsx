@@ -194,6 +194,15 @@ function pick(channelSet: boolean | null, state: string | null, chat: LiveChat |
 }
 
 /**
+ * The compose bar under the list. A stale, ended or quota chat hides it only while it sits idle in new-comment mode; a held send or an
+ * open reply keeps it (and Undo) up. It reads the post state itself so the card does not redraw on every phase change.
+ */
+function BarSlot({ dim }: { dim: boolean }) {
+  const busy = useYtPost((s) => s.phase !== 'compose' || s.target !== null);
+  return !dim || busy ? <ReplyBar /> : null;
+}
+
+/**
  * The comments card: the read-only YouTube chat while a show is live, and one quiet solid card with one line and one button when
  * it cannot be read (no channel, signed out, refused). The channel field lives here, not in Tools. Chat text is shown from memory
  * and never written anywhere.
@@ -311,7 +320,7 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
             {stale && !quota && <CheckAgain small used={status?.freshUsedUp === true} onClick={() => void useYtLive.getState().readStatus(true).then(readChat)} />}
           </div>
         )}
-        {!dim && <ReplyBar />}
+        <BarSlot dim={dim} />
       </>
     );
   }

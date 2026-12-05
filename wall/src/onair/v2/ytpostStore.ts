@@ -148,8 +148,11 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     }
     const s = get();
     const ok = (slot: PostSlot | null) => slot !== null && (s.accounts?.accounts.some((a) => a.slot === slot && a.signedIn) ?? false);
-    if (s.slot !== null && !ok(s.slot)) set({ slot: null });
-    else if (s.slot === null && s.target && ok(s.lastSlot)) set({ slot: s.lastSlot });
+    // A signed-out account is never kept picked or remembered. A held send keeps its slot: native already has the post.
+    if (s.lastSlot !== null && !ok(s.lastSlot)) set({ lastSlot: null });
+    if (s.slot !== null && !ok(s.slot)) {
+      if (s.phase === 'compose') set({ slot: null });
+    } else if (s.slot === null && s.target && ok(s.lastSlot)) set({ slot: s.lastSlot });
   },
   open: (target) => {
     const s = get();
@@ -167,8 +170,11 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     clearUndoing();
     stopTimers();
     if (phase === 'pending' && ticket) void ytpost.cancel(ticket).catch(() => {});
-    // The bar stays up in new-comment mode; the last account used stays picked.
-    set({ ...FRESH, slot: get().lastSlot });
+    // The bar stays up in new-comment mode; the last account used stays picked while it is still signed in, and the list is read again.
+    const last = get().lastSlot;
+    const stillOn = last !== null && (get().accounts?.accounts.some((a) => a.slot === last && a.signedIn) ?? false);
+    set({ ...FRESH, slot: stillOn ? last : null });
+    void get().loadAccounts();
   },
   pick: (slot) => set({ slot, error: null, why: null }),
   setText: (text) => set({ text: clip(text), clipped: codePoints(text) > REPLY_MAX, error: null, why: null }),
