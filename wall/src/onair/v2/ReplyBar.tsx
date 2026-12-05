@@ -6,7 +6,6 @@ import { useYtLive } from '../ytliveStore';
 import { avatarTile } from './Comments';
 import { capLeft, errorLine, isNew, left, mention, NOT_ALLOWED_HINT, SLOT_NAMES, UNDO_MS, useYtPost, WARN_LEFT, whyLine } from './ytpostStore';
 
-/** The round tile beside an account: the first letter of its channel title (the native status carries no picture). */
 /** Each account's badge colour: Analytic Endeavors teal, Havens Consulting blue, and a warm copper for the personal channel. */
 export const SLOT_FILL: Record<PostSlot, string> = {
   ae: '#007777',
@@ -14,10 +13,11 @@ export const SLOT_FILL: Record<PostSlot, string> = {
   personal: '#a8501f',
 };
 
+/** The round tile beside an account: the first letter of its channel title (the native status carries no picture) on its account colour. */
 function Face({ name, slot }: { name: string; slot: PostSlot }) {
   const t = avatarTile(name);
   return (
-    <span className="oa2-rb-av" aria-hidden="true" data-slot={slot} style={{ background: SLOT_FILL[slot] }}>
+    <span className="oa2-rb-av" aria-hidden="true" style={{ background: SLOT_FILL[slot] }}>
       {t.letter}
     </span>
   );
