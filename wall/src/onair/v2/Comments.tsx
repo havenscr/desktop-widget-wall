@@ -272,7 +272,14 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
     const at = status?.scheduledAt ?? null;
     const late = at !== null && scheduleView(at, now) === 'late';
     const when = at === null ? '' : late ? ` Starting late (scheduled ${clockText(at)}).` : ` Scheduled for ${clockText(at)} on YouTube.`;
-    body = <Quiet icon={<IconClock size={22} aria-hidden="true" />} line={`Chat opens with the broadcast.${when} Comments show here once it is live.`} />;
+    // Past its start time, Check again looks for the live broadcast at once (the native side finds on it).
+    body = (
+      <Quiet
+        icon={<IconClock size={22} aria-hidden="true" />}
+        line={`Chat opens with the broadcast.${when} Comments show here once it is live.`}
+        button={late ? <CheckAgain used={status?.freshUsedUp === true} onClick={() => void readStatus(true).then(readChat)} /> : undefined}
+      />
+    );
   } else if (view === 'chatoff') {
     body = <Quiet icon={<IconMessageCircle size={22} aria-hidden="true" />} line="Chat is off for this broadcast" />;
   } else {
