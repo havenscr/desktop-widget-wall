@@ -144,7 +144,9 @@ export const useYtPost = create<ReplyState>((set, get) => ({
     try {
       set({ accounts: await ytpost.accounts() });
     } catch {
-      set({ accounts: { setup: false, reason: null, accounts: [] } });
+      // A failed read keeps the accounts already shown and drops no pick; only a first read with nothing shown falls back to none.
+      if (get().accounts === null) set({ accounts: { setup: false, reason: null, accounts: [] } });
+      return;
     }
     const s = get();
     const ok = (slot: PostSlot | null) => slot !== null && (s.accounts?.accounts.some((a) => a.slot === slot && a.signedIn) ?? false);

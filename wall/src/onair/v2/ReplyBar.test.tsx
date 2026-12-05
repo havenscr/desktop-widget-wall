@@ -607,7 +607,10 @@ it('a held send keeps Undo up when the chat turns stale, and Undo still works', 
   });
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(useYtPost.getState().phase).toBe('compose');
-  // Idle in new-comment mode on a dim chat: now the bar hides.
+  // Undo gives the text back, so the bar stays while it holds text.
+  expect(document.querySelector('.oa2-rb')).not.toBeNull();
+  // Idle and empty in new-comment mode on a dim chat: now the bar hides.
+  act(() => useYtPost.getState().setText(''));
   expect(document.querySelector('.oa2-rb')).toBeNull();
 });
 
@@ -714,4 +717,15 @@ it('Send names its reason to a screen reader through aria-describedby', async ()
   expect(document.getElementById(id)?.className).toContain('oa2-sr');
   fireEvent.click(document.querySelector('[data-chip="ae"]') as HTMLElement);
   expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-describedby')).toBeNull();
+});
+
+it('a failed accounts read keeps the accounts shown and the picked account', async () => {
+  await openBar();
+  act(() => useYtPost.getState().pick('ae'));
+  mocks.set('wall2_ytpost_accounts', () => {
+    throw new Error('offline');
+  });
+  await act(() => useYtPost.getState().loadAccounts());
+  expect(useYtPost.getState().slot).toBe('ae');
+  expect(useYtPost.getState().accounts?.accounts.length).toBe(3);
 });

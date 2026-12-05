@@ -194,11 +194,11 @@ function pick(channelSet: boolean | null, state: string | null, chat: LiveChat |
 }
 
 /**
- * The compose bar under the list. A stale, ended or quota chat hides it only while it sits idle in new-comment mode; a held send or an
- * open reply keeps it (and Undo) up. It reads the post state itself so the card does not redraw on every phase change.
+ * The compose bar under the list. A stale, ended or quota chat hides it only while it sits idle and empty in new-comment mode; a held
+ * send, an open reply, typed text or an error line keeps it (and Undo) up. It reads the post state itself so the card does not redraw on every phase change.
  */
 function BarSlot({ dim }: { dim: boolean }) {
-  const busy = useYtPost((s) => s.phase !== 'compose' || s.target !== null);
+  const busy = useYtPost((s) => s.phase !== 'compose' || s.target !== null || s.error !== null || s.text.trim() !== '');
   return !dim || busy ? <ReplyBar /> : null;
 }
 
