@@ -532,3 +532,11 @@ it('the stream own account gets no chat settings hint', async () => {
   await act(() => vi.advanceTimersByTimeAsync(500));
   expect(screen.queryByText(/who can chat in YouTube Studio/)).toBeNull();
 });
+
+it('each account badge carries its own brand fill, whatever the channel is called', async () => {
+  await openBar();
+  const fill = (slot: string) => (document.querySelector(`[data-chip="${slot}"] .oa2-rb-av`) as HTMLElement).style.background;
+  expect(fill('ae')).toBe('rgb(0, 119, 119)');
+  expect(fill('hc')).toBe('rgb(32, 74, 149)');
+  expect(fill('personal')).toBe('rgb(168, 80, 31)');
+});
