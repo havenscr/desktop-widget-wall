@@ -8,7 +8,7 @@ import { ChannelLine, ChannelPicker } from './ChannelField';
 import { ReplyBar } from './ReplyBar';
 import { Head } from './Tiles';
 import { clockText } from './time';
-import { NEW_TARGET, useYtPost } from './ytpostStore';
+import { useYtPost } from './ytpostStore';
 
 type View = 'reading' | 'signed-out-card' | 'nochannel' | 'refused' | 'unread' | 'none' | 'scheduled' | 'chatoff' | 'live';
 
@@ -303,21 +303,15 @@ export function Comments({ now, style, action }: { now: number; style?: React.CS
         ) : (
           <Rows messages={messages} dim={dim} replyId={replyId} canReply={!dim} />
         )}
-        {replyId !== null ? (
-          <ReplyBar />
-        ) : (
+        {(dim || replyId === null) && (
           <div className="oa2-cfoot">
             <span className={`oa2-fine${amber ? ' amber' : ''}`} role="status">
               {foot}
             </span>
-            {!dim && (
-              <button type="button" className="oa-btn cy oa2-cf-comment" data-reply-id="" onClick={() => useYtPost.getState().open(NEW_TARGET)} {...tip('Post a new message in the live chat')}>
-                Comment
-              </button>
-            )}
             {stale && !quota && <CheckAgain small used={status?.freshUsedUp === true} onClick={() => void useYtLive.getState().readStatus(true).then(readChat)} />}
           </div>
         )}
+        {!dim && <ReplyBar />}
       </>
     );
   }

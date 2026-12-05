@@ -282,8 +282,10 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   That leaves about 1,000 of the 10,000 for list pages (`playlists.list`, `playlistItems.list`, one unit
   a page, cached for 10 to 60 minutes, at most 40 pages of a list), which have no daily cap of their own. Raise one cap
   only by lowering another.
-- **Posting a new message.** While the card shows a live broadcast (also with no comments yet), a Comment button in its foot opens the
-  same bar as Reply, headed "Comment as <channel>" once an account is picked. `wall2_ytpost_queue` takes `replyTo` as null for it: native
+- **Posting a new message.** While the card shows a live broadcast with chat open (also with no comments yet), the comment bar (account
+  chips, text box, Send) is always visible under the list; there is no Comment button to press. In new-comment mode it has no header line, and
+  Send carries a hover tip ("Pick an account first", then the posts-left note near the daily cap). Reply switches the same bar to reply mode
+  with its "Replying to" header and X; the X or Esc returns it to new-comment mode, and Esc in new-comment mode only clears the text. `wall2_ytpost_queue` takes `replyTo` as null for it: native
   takes the chat id from the live state it already holds (the page never sees it) and refuses with `chat-ended` or `chat-off` when nothing
   is live to post into. Every other check is the reply path's own (sign-in slots, the daily cap, the 5 second hold and cancel, 200
   characters, fixed-word logs). Dev mock: `?yt=empty&ytpost=all`.
