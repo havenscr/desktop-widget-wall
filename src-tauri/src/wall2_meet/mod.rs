@@ -21,10 +21,12 @@ pub(crate) mod people;
 mod reason;
 mod service;
 pub(crate) mod store;
+pub(crate) mod teams;
 
 pub(crate) use graph::civil_from_days;
 
 use serde_json::Value;
+use std::collections::HashMap;
 use std::io::Read;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -223,6 +225,29 @@ fn secrets() -> store::Chunked<store::CredBlobs> {
     store::Chunked(store::CredBlobs)
 }
 
+/// The Teams-actions token, in its own Credential Manager entry (see `teams.rs`).
+fn teams_secrets() -> store::Chunked<teams::TeamsBlobs<store::CredBlobs>> {
+    store::Chunked(teams::TeamsBlobs(store::CredBlobs))
+}
+
+fn teams_state() -> &'static teams::TeamsState {
+    static STATE: OnceLock<teams::TeamsState> = OnceLock::new();
+    STATE.get_or_init(teams::TeamsState::default)
+}
+
+/// Turn each meeting's Running late state into its final word: consent is decided here, per account.
+fn apply_consent(payload: &mut service::MeetPayload, accounts: &[Account], now: u64) {
+    let store = teams_secrets();
+    // Once per account per read, not once per meeting.
+    let mut by_account: HashMap<String, teams::Consent> = HashMap::new();
+    for m in payload.meetings.iter_mut() {
+        let consent = *by_account
+            .entry(m.account_id.clone())
+            .or_insert_with(|| accounts.iter().find(|a| a.id == m.account_id).map(|a| teams::consent_of(a, &store, teams_state(), now)).unwrap_or(teams::Consent::NoApp));
+        m.teams.late = teams::final_flag(m.teams.late, consent);
+    }
+}
+
 // Section: configuration
 
 #[derive(Debug, Clone, PartialEq)]
@@ -232,6 +257,10 @@ pub struct Account {
     pub client_id: String,
     pub tenant: String,
     pub position: usize,
+    /// The separate Teams-actions app (`teamsClientId`). Only the account that has one can be allowed Teams actions.
+    pub teams_client_id: Option<String>,
+    /// The tenant the Teams app signs in at (`teamsTenant`, else the account's own).
+    pub teams_tenant: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -281,10 +310,21 @@ pub fn parse_config(text: Option<&str>) -> Result<Vec<Account>, &'static str> {
             Some(Value::String(t)) if matches!(t.as_str(), "common" | "organizations" | "consumers") || is_guid(t) => t.as_str(),
             Some(_) => return Err(INVALID_CONFIG),
         };
+        let teams_client_id = match row.get("teamsClientId") {
+            None | Some(Value::Null) => None,
+            // The calendar app must never be the one that gets write permissions.
+            Some(Value::String(c)) if is_guid(c) && !c.eq_ignore_ascii_case(client_id) => Some(c.clone()),
+            Some(_) => return Err(INVALID_CONFIG),
+        };
+        let teams_tenant = match row.get("teamsTenant") {
+            None | Some(Value::Null) => tenant,
+            Some(Value::String(t)) if matches!(t.as_str(), "common" | "organizations" | "consumers") || is_guid(t) => t.as_str(),
+            Some(_) => return Err(INVALID_CONFIG),
+        };
         if out.iter().any(|a| a.id == id) {
             return Err(INVALID_CONFIG);
         }
-        out.push(Account { id: id.into(), label: label.into(), client_id: client_id.to_string(), tenant: tenant.to_string(), position: position + 1 });
+        out.push(Account { id: id.into(), label: label.into(), client_id: client_id.to_string(), tenant: tenant.to_string(), position: position + 1, teams_client_id, teams_tenant: teams_tenant.to_string() });
     }
     Ok(out)
 }
@@ -336,6 +376,8 @@ pub async fn wall2_meet_next(window: tauri::WebviewWindow, only: Option<String>,
         };
         let lines = std::mem::take(&mut lock_core().log_lines);
         meetlog::write_all(lines);
+        let mut payload = payload;
+        apply_consent(&mut payload, &accounts, now);
         payload
     })
     .await
@@ -481,11 +523,127 @@ pub async fn wall2_meet_sign_out(window: tauri::WebviewWindow, id: String) -> Re
     // but it is still blocking work, so not on an async worker.
     tauri::async_runtime::spawn_blocking(move || {
         service::sign_out(&id, &secrets(), core(), links());
+        // Signing out of the account also removes its Teams actions.
+        teams::forget(&id, &teams_secrets(), teams_state());
     })
     .await
     .map_err(|_| "failed".to_string())
 }
 
+// Section: Teams actions
+
+/// True for exactly the shape of a next-meetings key: the generation (1 to 19 digits), `-`, the index (1 to 3 digits).
+fn valid_meeting_key(key: &str) -> bool {
+    let Some((generation, index)) = key.split_once('-') else { return false };
+    let digits = |s: &str, max: usize| !s.is_empty() && s.len() <= max && s.bytes().all(|b| b.is_ascii_digit());
+    digits(generation, 19) && digits(index, 3)
+}
+
+/// The signed-in user of a calendar account, read from its calendar token. None when no token can be had.
+fn calendar_who(account: &Account) -> Option<teams::Identity> {
+    service::calendar_access(account, &secrets(), &auth::HttpTokens, core(), now_secs()).and_then(|a| teams::identity_of_token(&a))
+}
+
+/// Post "Running about N minutes late." into the meeting's Teams chat. Answers `sent`; every other result is a
+/// rejection with one fixed word: `gone`, `not-teams`, `not-accepted`, `not-allowed`, `wrong-account`, `cant-post`,
+/// `cant-post-no-chat` (no chat is known, so no Open chat button), `busy` or `failed`.
+#[tauri::command]
+pub async fn wall2_meet_late(window: tauri::WebviewWindow, key: String, minutes: u32) -> Result<&'static str, String> {
+    require_wall2(window.label())?;
+    if !valid_meeting_key(&key) {
+        return Err("gone".to_string());
+    }
+    let target = service::lookup_late(links(), &key).ok_or_else(|| "gone".to_string())?;
+    let account = load_config(&window)
+        .ok()
+        .and_then(|list| list.into_iter().find(|a| a.id == target.account_id))
+        .ok_or_else(|| "failed".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let now = now_secs();
+        let req = teams::LateRequest { account: &account, join: &target.join, late_ok: target.late_ok, minutes };
+        let mut thread = None;
+        let outcome = teams::run_late(&req, &teams_secrets(), &auth::HttpTokens, &teams::HttpTeams, teams_state(), now, &|| calendar_who(&account), &mut thread);
+        if let Some(t) = thread {
+            service::store_thread(links(), &key, t);
+        }
+        meetlog::write_all(vec![teams::log_line(&outcome, minutes, now)]);
+        match outcome {
+            teams::Outcome::Sent => Ok("sent"),
+            teams::Outcome::Word(word, _) => Err(word.to_string()),
+        }
+    })
+    .await
+    .map_err(|_| "failed".to_string())?
+}
+
+/// "Open chat instead": opens the meeting's Teams chat after a refused post. Sends nothing. Only a chat the last
+/// Running late press found can be opened (`unavailable` otherwise).
+#[tauri::command]
+pub async fn wall2_meet_late_open_chat(window: tauri::WebviewWindow, key: String) -> Result<(), String> {
+    require_wall2(window.label())?;
+    if !valid_meeting_key(&key) {
+        return Err("gone".to_string());
+    }
+    let url = service::lookup_thread(links(), &key).and_then(|t| teams::chat_link(&t)).ok_or_else(|| "unavailable".to_string())?;
+    window.opener().open_url(url, None::<&str>).map_err(|_| "failed".to_string())
+}
+
+#[derive(serde::Serialize)]
+pub struct TeamsAccountOut {
+    pub id: String,
+    pub label: String,
+    /// `not-allowed`, `refused` or `allowed`.
+    pub state: &'static str,
+}
+
+/// The accounts that can be allowed Teams actions (those with a `teamsClientId`) and where each stands.
+#[tauri::command]
+pub async fn wall2_meet_teams_status(window: tauri::WebviewWindow) -> Result<Vec<TeamsAccountOut>, String> {
+    require_wall2(window.label())?;
+    let accounts = load_config(&window).unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = teams_secrets();
+        let now = now_secs();
+        accounts
+            .iter()
+            .filter(|a| a.teams_client_id.is_some())
+            .map(|a| TeamsAccountOut { id: a.id.clone(), label: a.label.clone(), state: teams::consent_of(a, &store, teams_state(), now).word() })
+            .collect()
+    })
+    .await
+    .map_err(|_| "failed".to_string())
+}
+
+/// The one-time "Allow Teams actions" sign-in for the Teams app of one account.
+#[tauri::command]
+pub async fn wall2_meet_teams_allow(window: tauri::WebviewWindow, id: String) -> Result<(), String> {
+    require_wall2(window.label())?;
+    let account = load_config(&window)
+        .ok()
+        .and_then(|list| list.into_iter().find(|a| a.id == id && a.teams_client_id.is_some()))
+        .ok_or_else(|| NOT_CONFIGURED.to_string())?;
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        // The browser round trip uses the Teams app, not the calendar app.
+        let as_teams = Account { client_id: account.teams_client_id.clone().unwrap_or_default(), tenant: account.teams_tenant.clone(), ..account.clone() };
+        // Read before the browser opens: a Remove or sign-out that lands during the sign-in cancels this consent.
+        let started = teams_state().generation(&account.id);
+        let granted = auth::authorize(&app, &as_teams, teams::TEAMS_SIGN_IN_SCOPE).map_err(|e| if e == "consent" { "denied".to_string() } else { e.to_string() })?;
+        teams::complete_allow(&account, &granted, &teams_secrets(), &auth::HttpTokens, teams_state(), started, &|| calendar_who(&account)).map_err(str::to_string)
+    })
+    .await
+    .map_err(|_| "failed".to_string())?
+}
+
+/// "Remove Teams actions": deletes the Teams token. The calendar is untouched.
+#[tauri::command]
+pub async fn wall2_meet_teams_remove(window: tauri::WebviewWindow, id: String) -> Result<(), String> {
+    require_wall2(window.label())?;
+    if !valid_id(&id) {
+        return Err("failed".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || teams::forget(&id, &teams_secrets(), teams_state())).await.map_err(|_| "failed".to_string())
+}
 
 #[cfg(test)]
 mod tests {
@@ -534,6 +692,52 @@ mod tests {
             assert!(parse_config(Some(&text)).is_ok());
             assert_eq!(open_preference(&serde_json::from_str(&text).unwrap()), OpenPreference::Typo);
         }
+    }
+
+    #[test]
+    fn the_teams_app_is_optional_separate_and_checked() {
+        let teams = "22222222-2222-2222-2222-222222222222";
+        let a = parse_config(Some(&one(&format!(",\"teamsClientId\":\"{teams}\",\"teamsTenant\":\"organizations\"")))).unwrap();
+        assert_eq!(a[0].teams_client_id.as_deref(), Some(teams));
+        assert_eq!(a[0].teams_tenant, "organizations");
+        assert_eq!(a[0].client_id, GUID);
+        // No teams app: none, and the Teams tenant follows the account's.
+        let plain = parse_config(Some(&one(""))).unwrap();
+        assert_eq!(plain[0].teams_client_id, None);
+        assert_eq!(plain[0].teams_tenant, "common");
+        // The calendar app can never be the Teams app, and a bad value is refused.
+        for bad in [format!(",\"teamsClientId\":\"{GUID}\""), ",\"teamsClientId\":\"nope\"".to_string(), ",\"teamsClientId\":5".to_string(), format!(",\"teamsClientId\":\"{teams}\",\"teamsTenant\":\"contoso\"")] {
+            assert_eq!(parse_config(Some(&one(&bad))), Err("invalid-config"), "{bad}");
+        }
+    }
+
+    #[test]
+    fn late_keys_have_the_generated_shape() {
+        assert!(valid_meeting_key("3-1"));
+        for bad in ["", "d1-0", "3", "3-", "-1", "3-1000", "a-1", "3-1-2", "3-1\n"] {
+            assert!(!valid_meeting_key(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_page_and_the_log_never_see_the_link_or_thread() {
+        let late = service::MeetingOut {
+            key: "1-0".into(),
+            account_id: "work".into(),
+            title: "Standup".into(),
+            start: "2026-11-12T17:00:00Z".into(),
+            end: "2026-11-12T17:30:00Z".into(),
+            can_join: true,
+            details: None,
+            teams: service::TeamsOut { late: "ok" },
+        };
+        let json = serde_json::to_string(&late).unwrap();
+        assert!(json.contains("\"teams\":{\"late\":\"ok\"}"));
+        for bad in ["19:", "thread", "joinUrl", "teams.microsoft.com", "@", "Bearer", "token", "p="] {
+            assert!(!json.contains(bad), "{bad}");
+        }
+        let target = service::LateTarget { account_id: "work".into(), join: "https://teams.microsoft.com/meet/123456789012?p=abc".into(), late_ok: true };
+        assert!(!format!("{target:?}").contains("teams.microsoft.com"));
     }
 
     #[test]

@@ -23,6 +23,8 @@ pub struct Candidate {
     pub join: Option<String>,
     /// The dial-in number and conference ID, from the next-meetings read only. Stays in Rust, never logged.
     pub dial: Option<super::invite::Dial>,
+    /// True when the owner organised the meeting or accepted it (never tentative, none or not responded). Stays in Rust.
+    pub late_ok: bool,
     /// The event's Outlook web link, only when `web_link_allowed` passed. Stays in Rust.
     pub web: Option<String>,
     /// Classic Outlook EntryID as validated uppercase hex. Stays in Rust.
@@ -1168,6 +1170,7 @@ pub fn shape_events(body: &Value, account_id: &str) -> Vec<Candidate> {
                 account_id: account_id.to_string(),
                 dial: if join.is_some() { super::invite::dial_in(e) } else { None },
                 join,
+                late_ok: matches!(str_at(e, &["responseStatus", "response"]), Some("organizer") | Some("accepted")),
                 // Built from the id; Graph's own link is only the fallback when the id is missing.
                 web: e
                     .get("id")
@@ -1324,6 +1327,7 @@ mod tests {
             account_id: acct.into(),
             join: None,
             dial: None,
+            late_ok: false,
             web: None,
             entry: None,
             details: None,
@@ -1655,6 +1659,7 @@ mod tests {
             account_id: account.into(),
             join: None,
             dial: None,
+            late_ok: false,
             web: None,
             entry: None,
             details: None,

@@ -220,7 +220,7 @@ export function replyMark(reply: Reply): { text: string; tone: 'yes' | 'maybe' |
 export type KeyTint = 'invite' | 'people' | 'you' | 'teams';
 
 /** What a working key of the deck does; `LiveKey` in `Hero.tsx` draws each. */
-export type LiveKind = 'camera' | 'copy' | 'chat' | 'teams' | 'hand' | 'panel' | 'front';
+export type LiveKind = 'camera' | 'late' | 'copy' | 'chat' | 'teams' | 'hand' | 'panel' | 'front';
 
 /** A key of the deck: drawn dashed and dim with a tooltip when it has no `live` kind, a working key otherwise. */
 export interface LaterKeySpec {
@@ -273,7 +273,7 @@ export const FRONT_TIP = (kind: CallKind): string => `Brings the ${callWord(kind
 export const BEFORE_LATER: readonly LaterKeySpec[] = [
   { label: 'Copy join info', icon: 'copy', tint: 'invite', live: 'copy' },
   { label: 'Open chat', icon: 'chat', tint: 'people', live: 'chat' },
-  { label: 'Running late', icon: 'timer', tint: 'people' },
+  { label: 'Running late', icon: 'timer', tint: 'people', live: 'late' },
   { label: 'Do Not Disturb', icon: 'moon', tint: 'you' },
   { label: CAMERA_CHECK_LABEL, icon: 'camera', tint: 'you', live: 'camera' },
   { label: 'Open in Teams', icon: 'window', tint: 'teams', live: 'teams' },

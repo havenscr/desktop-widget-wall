@@ -292,7 +292,7 @@ mod tests {
     }
 
     fn acct() -> Account {
-        Account { id: "work".into(), label: "Work".into(), client_id: "00000000-0000-0000-0000-000000000000".into(), tenant: "common".into(), position: 1 }
+        Account { id: "work".into(), label: "Work".into(), client_id: "00000000-0000-0000-0000-000000000000".into(), tenant: "common".into(), position: 1, teams_client_id: None, teams_tenant: "common".into() }
     }
 
     fn one_contact() -> Value {

@@ -218,6 +218,40 @@ pub struct Links {
     /// Person key to (account id, the saved-contact answer), filled by `wall2_meet_person_contact`
     /// and swapped with `person_map`: cleared on each next read and at sign-out.
     pub contact_map: HashMap<String, (String, ContactAnswer)>,
+    /// Running late: meeting key to what the post needs (account, join link, organised or accepted). Swapped on each next read.
+    pub late_map: HashMap<String, LateTarget>,
+    /// Meeting key to its Teams chat thread id, filled when a Running late post found it. Never reaches the page.
+    pub thread_map: HashMap<String, String>,
+}
+
+/// What a Running late post needs for one meeting. Stays in Rust; the join link is never logged.
+#[derive(Clone, PartialEq)]
+pub struct LateTarget {
+    pub account_id: String,
+    pub join: String,
+    pub late_ok: bool,
+}
+
+impl std::fmt::Debug for LateTarget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LateTarget").field("account_id", &self.account_id).field("late_ok", &self.late_ok).finish()
+    }
+}
+
+pub fn lookup_late(links: &Mutex<Links>, key: &str) -> Option<LateTarget> {
+    links.lock().unwrap_or_else(|e| e.into_inner()).late_map.get(key).cloned()
+}
+
+pub fn lookup_thread(links: &Mutex<Links>, key: &str) -> Option<String> {
+    links.lock().unwrap_or_else(|e| e.into_inner()).thread_map.get(key).cloned()
+}
+
+/// Hold a meeting's thread id, only while its key is still live.
+pub fn store_thread(links: &Mutex<Links>, key: &str, thread: String) {
+    let mut g = links.lock().unwrap_or_else(|e| e.into_inner());
+    if g.late_map.contains_key(key) {
+        g.thread_map.insert(key.to_string(), thread);
+    }
 }
 
 /// The invite of the call in progress, see `Links::held_invite`.
@@ -392,6 +426,14 @@ pub struct MeetingOut {
     pub can_join: bool,
     /// Names and cleaned invite text, from the next read only. Never an address, link or id.
     pub details: Option<Details>,
+    /// What the Teams actions can do for this meeting.
+    pub teams: TeamsOut,
+}
+
+/// `late` is `ok`, `not-teams`, `not-work`, `not-accepted` or `not-allowed`; see `teams::final_flag`.
+#[derive(Debug, Serialize)]
+pub struct TeamsOut {
+    pub late: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -945,6 +987,8 @@ pub fn read_next_only(
     guard.dial_map.clear();
     guard.person_map.clear();
     guard.contact_map.clear();
+    guard.late_map.clear();
+    guard.thread_map.clear();
     let generation = guard.generation;
     // One counter over all the meetings' people, so a person key is unique within a read.
     let mut person_n: usize = 0;
@@ -954,7 +998,11 @@ pub fn read_next_only(
         .map(|(n, cand)| {
             let key = format!("{generation}-{n}");
             let can_join = cand.join.is_some();
+            let late = super::teams::late_flag(cand.join.as_deref(), cand.late_ok);
             if let Some(url) = cand.join {
+                if late != super::teams::NOT_TEAMS {
+                    guard.late_map.insert(key.clone(), LateTarget { account_id: cand.account_id.clone(), join: url.clone(), late_ok: cand.late_ok });
+                }
                 guard.map.insert(key.clone(), (cand.account_id.clone(), url));
             }
             if let Some(dial) = cand.dial {
@@ -974,7 +1022,7 @@ pub fn read_next_only(
                     }
                 }
             }
-            MeetingOut { key, account_id: cand.account_id, title: cand.title, start: cand.start, end: cand.end, can_join, details }
+            MeetingOut { key, account_id: cand.account_id, title: cand.title, start: cand.start, end: cand.end, can_join, details, teams: TeamsOut { late } }
         })
         .collect();
     drop(guard);
@@ -1146,6 +1194,14 @@ pub fn read_day_only(
     DayPayload { accounts: statuses, events, seq }
 }
 
+/// A calendar access token for one account, for reading who it belongs to. None when none can be had right now.
+pub fn calendar_access(acct: &Account, store: &dyn SecretStore, tokens: &dyn TokenClient, core: &Mutex<Core>, now: u64) -> Option<String> {
+    let ctx = Ctx::new(Kind::Next, clock_of(core), BUDGET);
+    let generation = generation_of(&lock(core), &acct.id);
+    let mut failure = None;
+    obtain(acct, store, tokens, core, now, &ctx, generation, None, &mut failure).ok()
+}
+
 /// After a sign-in: keep the refresh token, cache the access token.
 pub fn complete_sign_in(
     acct: &Account,
@@ -1263,6 +1319,11 @@ pub fn sign_out(id: &str, store: &dyn SecretStore, core: &Mutex<Core>, links: &M
     }
     l.person_map.retain(|_, (account, _)| account != id);
     l.contact_map.retain(|_, (account, _)| account != id);
+    let gone: Vec<String> = l.late_map.iter().filter(|(_, t)| t.account_id == id).map(|(k, _)| k.clone()).collect();
+    for key in gone {
+        l.late_map.remove(&key);
+        l.thread_map.remove(&key);
+    }
     l.web_map.retain(|_, target| target.account_id != id);
 }
 
@@ -1381,6 +1442,8 @@ mod tests {
             client_id: "00000000-0000-0000-0000-000000000000".into(),
             tenant: "common".into(),
             position: 1,
+            teams_client_id: None,
+            teams_tenant: "common".into(),
         }
     }
 
