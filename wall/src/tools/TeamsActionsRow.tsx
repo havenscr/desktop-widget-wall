@@ -1,0 +1,75 @@
+import { IconBrandTeams } from '@tabler/icons-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { invoke } from '../bridge/tauri';
+import { Btn, Row } from './accounts';
+
+type TeamsState = 'not-allowed' | 'refused' | 'allowed';
+interface TeamsAccount {
+  id: string;
+  label: string;
+  state: TeamsState;
+}
+
+const LINE: Record<TeamsState, string> = { 'not-allowed': 'Not allowed yet', refused: 'Allow again', allowed: 'Allowed' };
+const HOVER = 'Lets the wall post "Running about N minutes late." in a meeting chat as you, and nothing else. A separate Microsoft app holds this permission; the calendar never gets it.';
+
+/**
+ * One row per account that has a Teams app in meet.json (the Work account): "Allow Teams actions" opens one Microsoft
+ * consent page in the browser; "Remove Teams actions" deletes the saved permission. No row when no account has one.
+ */
+export function TeamsActionsRows() {
+  const [rows, setRows] = useState<TeamsAccount[]>([]);
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const mounted = useRef(true);
+  const read = useCallback(() => {
+    invoke<TeamsAccount[]>('wall2_meet_teams_status').then(
+      (r) => mounted.current && setRows(r),
+      () => mounted.current && setRows([]),
+    );
+  }, []);
+  useEffect(() => {
+    mounted.current = true;
+    read();
+    window.addEventListener('wall2-meet-changed', read);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener('wall2-meet-changed', read);
+    };
+  }, [read]);
+  const allow = (id: string) => {
+    setWaiting(id);
+    setFailed(null);
+    invoke('wall2_meet_teams_allow', { id }).then(
+      () => undefined,
+      (e) => mounted.current && setFailed(e instanceof Error ? e.message : String(e)),
+    ).finally(() => {
+      if (!mounted.current) return;
+      setWaiting(null);
+      read();
+      window.dispatchEvent(new Event('wall2-meet-changed'));
+    });
+  };
+  const remove = (id: string) => {
+    invoke('wall2_meet_teams_remove', { id }).finally(() => {
+      read();
+      window.dispatchEvent(new Event('wall2-meet-changed'));
+    });
+  };
+  const icon = <IconBrandTeams size={22} aria-hidden="true" />;
+  return (
+    <>
+      {rows.map((r) =>
+        waiting === r.id ? (
+          <Row key={r.id} icon={icon} name="Teams actions" line="Waiting for the browser" hover="Finish the Microsoft consent page in the browser window that opened.">
+            <Btn label="Cancel" onClick={() => void invoke('wall2_meet_cancel_sign_in').catch(() => undefined)} />
+          </Row>
+        ) : (
+          <Row key={r.id} icon={icon} name="Teams actions" line={failed ? (failed === 'denied' ? 'Not allowed' : 'Could not finish') : LINE[r.state]} tone={failed || r.state === 'refused' ? 'bad' : 'plain'} hover={HOVER}>
+            {r.state === 'allowed' ? <Btn label="Remove" onClick={() => remove(r.id)} /> : <Btn label="Allow" cy onClick={() => allow(r.id)} />}
+          </Row>
+        ),
+      )}
+    </>
+  );
+}

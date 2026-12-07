@@ -1587,3 +1587,52 @@
 .meet-brief-setup .meet-brief-note {
   flex: none;
 }
+
+/* Running late: the key sits in its own grid cell so the minutes menu can hang under it (5 min, 10 min, 15 min). */
+.meet-hero.deck .meet-late {
+  position: relative;
+  width: 116px;
+  height: 112px;
+}
+.meet-hero.deck .meet-late > .meet-key {
+  width: 116px;
+}
+/* The key while its menu is open or a post is on its way: lit amber. */
+.meet-hero.deck .meet-keys .meet-key.lit {
+  background: rgba(255, 196, 92, 0.22);
+  border-color: #ffc45c;
+  color: #ffe2a8;
+  box-shadow: 0 0 18px rgba(255, 196, 92, 0.35);
+}
+.meet-late-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 10px);
+  left: -10px;
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  background: #17113d;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+}
+.meet-late-min {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  min-width: 78px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(118, 240, 196, 0.45);
+  background: rgba(118, 240, 196, 0.08);
+  color: #9ff5d6;
+  font: 600 18px var(--body);
+  white-space: nowrap;
+}
+.meet-late-min:hover {
+  background: rgba(118, 240, 196, 0.18);
+}
+.meet-late-min.wide {
+  padding: 0 18px;
+}

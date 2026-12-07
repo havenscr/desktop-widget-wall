@@ -12,6 +12,7 @@ import { useRailStatus, useToolsStore } from './store';
 import { calendarName } from './trouble';
 import { ytpost } from '../onair/ytpost';
 import { YoutubePosting } from './ytPostRows';
+import { TeamsActionsRows } from './TeamsActionsRow';
 
 export type Tone = 'plain' | 'bad';
 type OpenStatus = 'desktop' | 'new-outlook-calendar' | 'browser-not-found' | 'browser-config' | 'desktop-config-typo';
@@ -586,6 +587,7 @@ export function Accounts() {
       {note && <div className="tools-note bad">{note}</div>}
       <ul className="tools-list" aria-label="Accounts">
         {calendars}
+        <TeamsActionsRows />
         <Row icon={<IconCalendar size={22} aria-hidden="true" />} name="Meetings open in:" line={openLine} hover={openHint} />
         <SpotifyRow sp={sp} blocked={blocked} />
         <YoutubeRow yt={yt} blocked={blocked} />

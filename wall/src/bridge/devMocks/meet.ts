@@ -263,7 +263,27 @@ export function registerMeetMocks(): void {
   };
   mocks.set('wall2_meet_next', (args) => {
     const a = answer(args as Record<string, unknown> | undefined);
-    return { ...a, meetings: rotate(a.meetings) };
+    // `?late=not-teams|not-work|not-accepted|not-allowed` shows each dim state of the Running late key (default `ok`).
+    const late = (m: { canJoin: boolean }) => (m.canJoin ? knob('late') ?? 'ok' : 'not-teams');
+    return { ...a, meetings: rotate(a.meetings).map((m) => ({ ...m, teams: { late: late(m) } })) };
+  });
+  // Running late: `?latepost=cant|busy|failed|slow` answers that word (default `sent`).
+  mocks.set('wall2_meet_late', async () => {
+    const how = knob('latepost');
+    if (how === 'slow') await new Promise((r) => setTimeout(r, 1500));
+    if (how === 'cant' || how === 'busy' || how === 'failed') return Promise.reject(new Error(how === 'cant' ? 'cant-post' : how));
+    return 'sent';
+  });
+  mocks.set('wall2_meet_late_open_chat', () => undefined);
+  // Teams actions consent for the Work account: `?teams=on|refused` (default not allowed yet; `?teams=none` hides the row).
+  let teamsOn = knob('teams') === 'on';
+  mocks.set('wall2_meet_teams_status', () => (knob('teams') === 'none' ? [] : [{ id: 'work', label: 'Work', state: teamsOn ? 'allowed' : knob('teams') === 'refused' ? 'refused' : 'not-allowed' }]));
+  mocks.set('wall2_meet_teams_allow', async () => {
+    await new Promise((r) => setTimeout(r, 1200));
+    teamsOn = true;
+  });
+  mocks.set('wall2_meet_teams_remove', () => {
+    teamsOn = false;
   });
   // The day feed: local midnight to the end of tomorrow, past events included.
   mocks.set('wall2_meet_day', () => {

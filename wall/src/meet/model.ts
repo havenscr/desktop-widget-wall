@@ -53,7 +53,12 @@ export interface Meeting {
   end: string;
   canJoin: boolean;
   details?: MeetingDetails | null;
+  /** What the Teams actions can do for this meeting; decided in Rust. Absent in older mocks and fixtures. */
+  teams?: { late: LateState };
 }
+
+/** Running late: `ok`, or why the key is dim (see `lateModel.ts`). */
+export type LateState = 'ok' | 'not-teams' | 'not-work' | 'not-accepted' | 'not-allowed';
 
 export interface MeetData {
   accounts: MeetAccount[];
