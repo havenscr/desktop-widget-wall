@@ -268,6 +268,7 @@ pub(crate) const LIBRARY: &[LibEntry] = &[
     LibEntry { id: "zoom-camera", label: "Camera", icon: "video", group: "zoom", kind: LibKind::Key, how: "Alt+V", spec: "Alt+V" },
     LibEntry { id: "zoom-share", label: "Share screen", icon: "screen-share", group: "zoom", kind: LibKind::Key, how: "Alt+S", spec: "Alt+S" },
     LibEntry { id: "zoom-hand", label: "Raise hand", icon: "hand", group: "zoom", kind: LibKind::Key, how: "Alt+Y", spec: "Alt+Y" },
+    LibEntry { id: "zoom-chat", label: "Chat panel", icon: "chat", group: "zoom", kind: LibKind::Key, how: "Alt+H", spec: "Alt+H" },
     LibEntry { id: "zoom-leave", label: "Leave", icon: "phone-off", group: "zoom", kind: LibKind::Key, how: "Alt+Q", spec: "Alt+Q" },
     LibEntry { id: "open-waiting", label: "Open what waits on me", icon: "chat", group: "agents", kind: LibKind::Wall, how: "opens the waiting session", spec: "agents:open-waiting" },
     LibEntry { id: "omnigent-front", label: "OmniGent to the front", icon: "chat", group: "agents", kind: LibKind::Wall, how: "brings the app forward", spec: "omnigent:front" },
@@ -554,8 +555,8 @@ mod tests {
         ["refresh", "screenshot", "camera", "clipboard", "desktop", "brush", "gauge", "code", "copy", "save", "undo", "search", "lock", "mic", "play", "window", "keyboard"];
 
     #[test]
-    fn the_library_has_125_keys_in_18_groups_with_unique_stable_ids() {
-        assert_eq!(LIBRARY.len(), 125);
+    fn the_library_has_126_keys_in_18_groups_with_unique_stable_ids() {
+        assert_eq!(LIBRARY.len(), 126);
         assert_eq!(GROUPS.len(), 18);
         let ids: HashSet<&str> = LIBRARY.iter().map(|e| e.id).collect();
         assert_eq!(ids.len(), LIBRARY.len(), "ids are unique");
@@ -835,7 +836,7 @@ mod tests {
     #[test]
     fn the_page_catalogue_carries_no_chord() {
         let info = library_info(false);
-        assert_eq!(info.iter().map(|g| g.keys.len()).sum::<usize>(), 125);
+        assert_eq!(info.iter().map(|g| g.keys.len()).sum::<usize>(), 126);
         let text = serde_json::to_string(&info).unwrap();
         assert!(!text.contains("\"spec\""));
         let thirds = info.iter().flat_map(|g| &g.keys).find(|k| k.id == "thirds").unwrap();

@@ -719,6 +719,51 @@ pub(crate) fn pick_target(app: &AppDef, remembered: Option<&Remembered>, candida
     }
 }
 
+/// The window "Open in Teams" and "Open in Zoom" bring forward during a call: the topmost visible, uncloaked, unowned,
+/// titled window of the app's programs (`candidates` is in z order, topmost first). None when the app has no such window.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn pick_call_window(app: &AppDef, candidates: &[Cand]) -> Option<Remembered> {
+    candidates.iter().find(|c| c.visible && !c.cloaked && !c.owned && c.has_title && app.accepts(&c.image)).map(remembered_of)
+}
+
+/// The library set of a call app (`teams` or `zoom`): the programs its keys go to. None for any other word.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn call_app(kind: &str) -> Option<AppDef> {
+    let id = match kind {
+        "teams" => "teams-mute",
+        "zoom" => "zoom-mute",
+        _ => return None,
+    };
+    resolve_library(id).ok().map(|(set, _)| set)
+}
+
+/// Bring the Teams or Zoom window forward (restored if minimised). `kind` is `teams` or `zoom`. Answers `failed` when
+/// there is no such window or it did not come forward.
+#[cfg(windows)]
+pub(crate) async fn front_call_window(kind: &str) -> Result<(), String> {
+    let app = call_app(kind).ok_or_else(|| Refusal::Failed.word().to_string())?;
+    let raised = tauri::async_runtime::spawn_blocking(move || win::raise_call_window(&app)).await.map_err(|_| Refusal::Busy.word().to_string())?;
+    if raised {
+        Ok(())
+    } else {
+        Err(Refusal::Failed.word().to_string())
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) async fn front_call_window(kind: &str) -> Result<(), String> {
+    let _ = kind;
+    Err(Refusal::Unsupported.word().to_string())
+}
+
+/// Open in Teams / Open in Zoom during a call: brings that app's window to the front. Only the Wall 2 window may call it
+/// (`forbidden` otherwise). `kind` is `teams` or `zoom`; any failure answers a fixed word.
+#[tauri::command]
+pub async fn wall2_call_front(window: tauri::WebviewWindow, kind: String) -> Result<(), String> {
+    require_wall2(window.label())?;
+    front_call_window(&kind).await
+}
+
 /// The one chord the Open event path ever sends, and only as a last resort: New Outlook's own
 /// "Go to Calendar" shortcut. It is a global hotkey for some programs (a screen annotation tool
 /// can own Ctrl+2), so it is sent only after the Calendar button was tried through UI Automation
@@ -1684,6 +1729,12 @@ pub(crate) mod win {
             }
             std::thread::sleep(FOREGROUND_POLL);
         }
+    }
+
+    /// Bring the topmost main window of `app` forward (`pick_call_window`), checked like any key target.
+    pub fn raise_call_window(app: &AppDef) -> bool {
+        let Some(rem) = pick_call_window(app, &candidates(app)) else { return false };
+        check_target(app, Some(&rem), &look(&rem)).is_ok() && (foreground_is(rem.hwnd) || bring_forward(rem.hwnd))
     }
 
     pub fn foreground_is(hwnd: isize) -> bool {
@@ -2945,7 +2996,7 @@ mod tests {
     fn the_commands_are_gated_to_wall2_before_anything_else() {
         assert_eq!(require_wall2("main"), Err("forbidden".to_string()));
         let src = include_str!("wall2_keys.rs");
-        for name in ["pub async fn wall2_keys_summary(", "pub async fn wall2_keys_send(", "pub async fn wall2_keys_library(", "pub async fn wall2_keys_send_library("] {
+        for name in ["pub async fn wall2_keys_summary(", "pub async fn wall2_keys_send(", "pub async fn wall2_keys_library(", "pub async fn wall2_keys_send_library(", "pub async fn wall2_call_front("] {
             let at = src.find(name).expect("command");
             let body = &src[at..];
             let open = body.find('{').expect("body");
@@ -3257,6 +3308,22 @@ mod tests {
 
     fn cand(hwnd: isize, image: &str) -> Cand {
         Cand { hwnd, pid: hwnd as u32, image: image.to_string(), visible: true, owned: false, has_title: true, main: true, cloaked: false, calendar: false }
+    }
+
+    #[test]
+    fn the_call_window_is_the_topmost_visible_titled_window_of_the_call_app() {
+        let teams = call_app("teams").expect("teams");
+        let mut hidden = cand(1, r"C:\x\ms-teams.exe");
+        hidden.visible = false;
+        let mut owned = cand(2, r"C:\x\ms-teams.exe");
+        owned.owned = true;
+        let mut cloaked = cand(3, r"C:\x\ms-teams.exe");
+        cloaked.cloaked = true;
+        let cands = [cand(9, r"C:\x\code.exe"), hidden, owned, cloaked, cand(4, r"C:\x\ms-teams.exe"), cand(5, r"C:\x\ms-teams.exe")];
+        assert_eq!(pick_call_window(&teams, &cands).map(|r| r.hwnd), Some(4));
+        assert_eq!(pick_call_window(&teams, &[cand(9, r"C:\x\zoom.exe")]), None);
+        assert_eq!(pick_call_window(&call_app("zoom").expect("zoom"), &[cand(9, r"C:\x\zoom.exe")]).map(|r| r.hwnd), Some(9));
+        assert!(call_app("browser").is_none());
     }
 
     #[test]

@@ -10,6 +10,7 @@ import { HoverTipLayer, resetTip, TIP_DELAY_MS } from '../ui/HoverTip';
 import { resetLibIndex } from '../work/keyLibrary';
 import { Meet } from './Meet';
 import { resetMeetStore } from './meetStore';
+import { REACTIONS_TIP, TEAMS_ONLY_TIP } from './heroModel';
 import type { Meeting, MeetingDetails, MeetData } from './model';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -49,7 +50,7 @@ const serve = (meetings: Meeting[], day: unknown[] = []) => {
   mocks.set('wall2_meet_day', () => ({ accounts, events: day }));
   mocks.set('wall2_meet_checklist', () => ({ state: 'missing', items: [], reason: null }));
   mocks.set('wall2_keys_library', () => LIBRARY_DATA);
-  for (const c of ['wall2_keys_send_library', 'wall2_meet_join', 'wall2_open_event', 'wall2_meet_checklist_open', 'wall2_meet_person_action', 'wall2_open_camera']) {
+  for (const c of ['wall2_keys_send_library', 'wall2_meet_join', 'wall2_open_event', 'wall2_meet_checklist_open', 'wall2_meet_person_action', 'wall2_open_camera', 'wall2_meet_invite_action', 'wall2_call_front']) {
     mocks.set(c, (args) => (sent.push({ command: c, args }), null));
   }
 };
@@ -95,7 +96,7 @@ const before = (): [Meeting, unknown[]] => {
   return [hero, [{ key: 'd-hero', accountId: 'work', title: 'Design review', start: hero.start, end: hero.end, canOpen: true }]];
 };
 
-it('before a call the deck has eight keys in fixed places; Join and Open invite work, the five others are unavailable and Camera check works', async () => {
+it('before a call the deck has eight keys in fixed places; Join and Open invite work, Running late and Do Not Disturb are unavailable and the others work', async () => {
   const [hero, day] = before();
   serve([hero], day);
   const { container } = await renderMeet();
@@ -108,7 +109,7 @@ it('before a call the deck has eight keys in fixed places; Join and Open invite 
     { command: 'wall2_open_event', args: { key: 'd-hero' } },
   ]);
   sent = [];
-  for (const k of keys.slice(2).filter((x) => label(x) !== 'Camera check')) {
+  for (const k of keys.filter((x) => ['Running late', 'Do Not Disturb'].includes(label(x) ?? ''))) {
     expect(k.getAttribute('aria-disabled')).toBe('true');
     expect(k.getAttribute('data-later')).toBe('true');
     fireEvent.click(k);
@@ -188,7 +189,7 @@ it('the small keys carry the tint of what they touch', async () => {
   });
 });
 
-it('in a Teams call the same eight places hold Mute, Camera, Share, Leave and four unavailable keys', async () => {
+it('in a Teams call the same eight places hold Mute, Camera, Share, Leave and four more keys, of which only Reactions is unavailable', async () => {
   serve([m('1-0', 'Design review', -10, 20, { canJoin: true, details })]);
   await setCall(call());
   const { container } = await renderMeet();
@@ -200,11 +201,9 @@ it('in a Teams call the same eight places hold Mute, Camera, Share, Leave and fo
   await flush(600);
   expect(sent).toEqual([{ command: 'wall2_keys_send_library', args: { id: 'teams-leave' } }]);
   sent = [];
-  for (const k of keys.slice(4)) {
-    expect(k.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(k);
-  }
+  fireEvent.click(keys[5]);
   await flush(600);
+  expect(keys.slice(4).map((k) => k.getAttribute('aria-disabled'))).toEqual([null, 'true', null, null]);
   expect(sent).toEqual([]);
 });
 
@@ -281,11 +280,125 @@ it('a later key says "Not available yet" and draws dashed', async () => {
   serve([m('1-0', 'Design review', -10, 20, { details })]);
   await setCall(call());
   const { container } = await renderMeet();
-  const k = deck(container)[4];
+  const k = deck(container)[5];
   fireEvent.mouseEnter(k);
   await flush(TIP_DELAY_MS);
-  expect(screen.getByRole('tooltip').textContent).toBe('Not available yet');
+  expect(screen.getByRole('tooltip').textContent).toBe(REACTIONS_TIP);
   expect(k.className).toContain('later');
+});
+
+it('Copy join info, Open chat and Open in Teams send the meeting key and an action word, and Copy says "Copied" then goes back', async () => {
+  const [hero, day] = before();
+  serve([hero], day);
+  const { container } = await renderMeet();
+  const keys = deck(container);
+  sent = [];
+  for (const i of [2, 3, 7]) fireEvent.click(keys[i]);
+  await flush(10);
+  expect(sent).toEqual([
+    { command: 'wall2_meet_invite_action', args: { key: '1-0', action: 'copy' } },
+    { command: 'wall2_meet_invite_action', args: { key: '1-0', action: 'chat' } },
+    { command: 'wall2_meet_invite_action', args: { key: '1-0', action: 'teams' } },
+  ]);
+  expect(keys[2].textContent).toBe('Copied');
+  await flush(4100);
+  expect(keys[2].textContent).toBe('Copy join info');
+  expect(JSON.stringify(sent)).not.toMatch(/https?:|teams\.microsoft/);
+});
+
+it('Copy join info says "Could not copy" and Open chat says "No Teams chat" when Rust refuses', async () => {
+  const [hero, day] = before();
+  serve([hero], day);
+  mocks.set('wall2_meet_invite_action', (args) => Promise.reject(new Error(args?.action === 'copy' ? 'failed' : 'unavailable')));
+  const { container } = await renderMeet();
+  const keys = deck(container);
+  fireEvent.click(keys[2]);
+  fireEvent.click(keys[3]);
+  await flush(10);
+  expect(keys[2].textContent).toBe('Could not copy');
+  expect(keys[3].textContent).toBe('No Teams chat');
+  await flush(4100);
+  expect(keys.slice(2, 4).map((k) => k.textContent)).toEqual(['Copy join info', 'Open chat']);
+});
+
+it('a meeting with no join link keeps Copy join info, Open chat and Open in Teams dim, the chat ones saying they are for Teams meetings', async () => {
+  const [hero, day] = before();
+  serve([{ ...hero, canJoin: false }], day);
+  const { container } = await renderMeet();
+  const keys = deck(container);
+  sent = [];
+  for (const i of [2, 3, 7]) {
+    expect(keys[i].getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(keys[i]);
+  }
+  fireEvent.mouseEnter(keys[3]);
+  await flush(TIP_DELAY_MS);
+  expect(screen.getByRole('tooltip').textContent).toBe(TEAMS_ONLY_TIP);
+  expect(sent).toEqual([]);
+});
+
+it('in a call Raise hand sends the library key, Chat panel and Open in Teams reach Rust, and Reactions stays dashed', async () => {
+  serve([m('1-0', 'Design review', -10, 20, { canJoin: true, details })]);
+  await setCall(call());
+  const { container } = await renderMeet();
+  const keys = deck(container);
+  sent = [];
+  fireEvent.click(keys[4]);
+  await flush(600);
+  expect(sent).toEqual([{ command: 'wall2_keys_send_library', args: { id: 'teams-hand' } }]);
+  sent = [];
+  fireEvent.click(keys[6]);
+  fireEvent.click(keys[7]);
+  await flush(10);
+  expect(sent).toEqual([
+    { command: 'wall2_meet_invite_action', args: { key: '1-0', action: 'chat' } },
+    { command: 'wall2_call_front', args: { kind: 'teams' } },
+  ]);
+});
+
+it('in a Zoom call Raise hand and Chat panel send library keys and Open in Zoom brings the window forward', async () => {
+  serve([m('1-0', 'Design review', -10, 20, { canJoin: true, details })]);
+  await setCall(call({ kind: 'zoom' }));
+  const { container } = await renderMeet();
+  const keys = deck(container);
+  sent = [];
+  fireEvent.click(keys[4]);
+  await flush(600);
+  fireEvent.click(keys[6]);
+  await flush(600);
+  fireEvent.click(keys[7]);
+  await flush(10);
+  expect(sent).toEqual([
+    { command: 'wall2_keys_send_library', args: { id: 'zoom-hand' } },
+    { command: 'wall2_keys_send_library', args: { id: 'zoom-chat' } },
+    { command: 'wall2_call_front', args: { kind: 'zoom' } },
+  ]);
+});
+
+it('Open in Teams in a call says "Teams not found" when there is no window, and a plain call with no meeting has no chat panel key', async () => {
+  serve([]);
+  mocks.set('wall2_call_front', () => Promise.reject(new Error('failed')));
+  await setCall(call());
+  const { container } = await renderMeet();
+  const keys = deck(container);
+  expect(keys[6].getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(keys[7]);
+  await flush(10);
+  expect(keys[7].textContent).toBe('Teams not found');
+  await flush(4100);
+  expect(keys[7].textContent).toBe('Open in Teams');
+});
+
+it('a call in the browser keeps all eight keys dashed or dim', async () => {
+  serve([m('1-0', 'Design review', -10, 20, { canJoin: true, details })]);
+  await setCall(call({ kind: 'browser' }));
+  const { container } = await renderMeet();
+  const keys = deck(container);
+  expect(keys.map((k) => k.getAttribute('aria-disabled'))).toEqual(Array(8).fill('true'));
+  sent = [];
+  keys.forEach((k) => fireEvent.click(k));
+  await flush(600);
+  expect(sent).toEqual([]);
 });
 
 it('the ring is 120 px', async () => {

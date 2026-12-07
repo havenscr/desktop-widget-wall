@@ -205,6 +205,9 @@ pub struct Links {
     /// The next-meetings read's join keys again, to (account id, iCalUId), for the brief. The
     /// iCalUId never leaves Rust. Swapped with `map` on each next read.
     pub ical_map: HashMap<String, (String, String)>,
+    /// The next-meetings read's join keys again, to (account id, dial-in number and conference ID), for Copy join
+    /// info. Swapped with `map` on each next read; never logged or sent to the page.
+    pub dial_map: HashMap<String, (String, super::invite::Dial)>,
     /// Person keys (`p<read>-<n>`) to (account id, address), swapped on each next read. The
     /// address reaches the page only through `wall2_meet_person_address`; see `people.rs`.
     pub person_map: HashMap<String, (String, String)>,
@@ -247,6 +250,14 @@ impl std::fmt::Debug for OpenTarget {
 pub fn lookup_link(links: &Mutex<Links>, key: &str) -> Option<String> {
     let guard = links.lock().unwrap_or_else(|e| e.into_inner());
     guard.map.get(key).or_else(|| guard.day_map.get(key)).map(|(_, url)| url.clone())
+}
+
+/// The join link and dial-in details behind a next-meetings key (Copy join info, Open chat, Open in Teams).
+/// None for a key from an older read or a meeting with no join link. A day key has no dial-in details.
+pub fn lookup_invite(links: &Mutex<Links>, key: &str) -> Option<(String, Option<super::invite::Dial>)> {
+    let guard = links.lock().unwrap_or_else(|e| e.into_inner());
+    let (_, url) = guard.map.get(key)?;
+    Some((url.clone(), guard.dial_map.get(key).map(|(_, d)| d.clone())))
 }
 
 /// The iCalUId behind a next-meetings key (the brief's lookup). None for a key from an older
@@ -892,6 +903,7 @@ pub fn read_next_only(
     guard.generation += 1;
     guard.map.clear();
     guard.ical_map.clear();
+    guard.dial_map.clear();
     guard.person_map.clear();
     guard.contact_map.clear();
     let generation = guard.generation;
@@ -905,6 +917,9 @@ pub fn read_next_only(
             let can_join = cand.join.is_some();
             if let Some(url) = cand.join {
                 guard.map.insert(key.clone(), (cand.account_id.clone(), url));
+            }
+            if let Some(dial) = cand.dial {
+                guard.dial_map.insert(key.clone(), (cand.account_id.clone(), dial));
             }
             if let Some(ical) = cand.ical {
                 guard.ical_map.insert(key.clone(), (cand.account_id.clone(), ical));
@@ -1203,6 +1218,7 @@ pub fn sign_out(id: &str, store: &dyn SecretStore, core: &Mutex<Core>, links: &M
     l.map.retain(|_, (account, _)| account != id);
     l.day_map.retain(|_, (account, _)| account != id);
     l.ical_map.retain(|_, (account, _)| account != id);
+    l.dial_map.retain(|_, (account, _)| account != id);
     l.person_map.retain(|_, (account, _)| account != id);
     l.contact_map.retain(|_, (account, _)| account != id);
     l.web_map.retain(|_, target| target.account_id != id);

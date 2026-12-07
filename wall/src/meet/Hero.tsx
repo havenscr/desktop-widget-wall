@@ -3,6 +3,7 @@ import { IconCalendarEvent, IconLinkOff, IconMoodSmile, IconVideo } from '@table
 import { invoke } from '../bridge/tauri';
 import type { DayEvent } from '../ribbon/model';
 import { formatClock } from '../clock/format';
+import type { CallKind } from '../signals/model';
 import { useSignalStore } from '../signals/store';
 import { tip } from '../ui/HoverTip';
 import { troubleLine } from '../tools/trouble';
@@ -26,6 +27,22 @@ import {
   CAMERA_CHECK_FAILED,
   CAMERA_CHECK_NOTE_MS,
   CAMERA_CHECK_TIP,
+  CHAT_FAILED,
+  COPIED,
+  COPY_FAILED,
+  COPY_JOIN_NONE_TIP,
+  COPY_JOIN_TIP,
+  FRONT_TIP,
+  HAND_TIP,
+  KEY_NOTE_MS,
+  NO_CHAT,
+  NO_MEETING_CHAT_TIP,
+  OPEN_CHAT_TIP,
+  OPEN_IN_TEAMS_TIP,
+  PANEL_TIP,
+  TEAMS_NOT_FOUND,
+  TEAMS_ONLY_TIP,
+  ZOOM_NOT_FOUND,
   INVITE_TINT,
   NO_JOIN_LINK_LABEL,
   LATER_TIP,
@@ -113,37 +130,124 @@ function CallKey({ spec, groups, camera, kind, press, onKeyDown }: {
 }
 
 
-/** Camera check: opens the Windows Camera app (nothing from the page reaches the address). A refusal shows "Camera app not found" on the key for a few seconds. */
-function CameraCheckKey({ k }: { k: LaterKeySpec }) {
-  const [failed, setFailed] = useState(false);
+/** What a live key has to work with: the hero meeting, the call kind (null before a call) and the key library press. */
+interface KeyCtx {
+  meeting: Meeting | undefined;
+  kind: CallKind | null;
+  groups: LibGroup[] | null;
+  press: ReturnType<typeof useKeyPress>['press'];
+  onKeyDown: ReturnType<typeof useKeyPress>['onKeyDown'];
+}
+
+/** The word Rust answered with, from a rejection (a plain string in Tauri, an Error in the dev mocks). */
+const wordOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/**
+ * A key that runs `run` on a click and then says `ok` (or the failure word `fail` returns) in place of its label for a few
+ * seconds. Nothing from the page reaches the address, link or number it works on: Rust holds them.
+ */
+function ActionKey({ k, role, tipText, ok, fail, noteMs, run }: {
+  k: LaterKeySpec;
+  role: string;
+  tipText: string;
+  ok?: string;
+  fail: (word: string) => string;
+  noteMs: number;
+  run: () => Promise<unknown>;
+}) {
+  const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const open = () => {
-    invoke('wall2_open_camera')
-      .then(() => setFailed(false))
-      .catch(() => {
-        setFailed(true);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => setFailed(false), CAMERA_CHECK_NOTE_MS);
-      });
+  const say = (text: string, bad: boolean) => {
+    setNote({ text, bad });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setNote(null), noteMs);
+  };
+  const press = () => {
+    run().then(
+      () => (ok ? say(ok, false) : setNote(null)),
+      (e) => say(fail(wordOf(e)), true),
+    );
   };
   return (
-    <button type="button" className={failed ? 'meet-key failed' : 'meet-key'} aria-label={k.label} data-tint={k.tint} data-role="camera-check" onClick={open} {...tip(failed ? CAMERA_CHECK_FAILED : CAMERA_CHECK_TIP)}>
-      {!failed && <KeyIcon name={k.icon} size={26} />}
-      <span>{failed ? CAMERA_CHECK_FAILED : k.label}</span>
+    <button type="button" className={note ? (note.bad ? 'meet-key failed' : 'meet-key noted') : 'meet-key'} aria-label={k.label} data-tint={k.tint} data-role={role} onClick={press} {...tip(note ? note.text : tipText)}>
+      {!note && <KeyIcon name={k.icon} size={26} />}
+      <span>{note ? note.text : k.label}</span>
     </button>
   );
 }
 
-/** A key of the deck that does nothing yet: dashed, dim, out of the tab order, and a click or Enter or Space does nothing. */
-function LaterKey({ k }: { k: LaterKeySpec }) {
-  if (k.live === 'camera') return <CameraCheckKey k={k} />;
+/** A dashed, dim tile with its own tooltip: a key that cannot run now. */
+function DashedKey({ k, tipText }: { k: LaterKeySpec; tipText: string }) {
   return (
-    <button type="button" className="meet-key later" aria-label={k.label} data-later="true" data-tint={k.tint} {...inertKey} {...tip(LATER_TIP)}>
+    <button type="button" className="meet-key later" aria-label={k.label} data-later="true" data-tint={k.tint} {...inertKey} {...tip(tipText)}>
       {k.icon === 'smile' ? <IconMoodSmile size={26} stroke={1.8} aria-hidden="true" /> : <KeyIcon name={k.icon} size={26} />}
       <span>{k.label}</span>
     </button>
   );
+}
+
+/** A library key (Raise hand, Zoom's chat panel), sent the way the key deck sends it, under its own label and tooltip. */
+function LibraryKey({ k, id, kind, ctx, tipText }: { k: LaterKeySpec; id: string; kind: 'teams' | 'zoom'; ctx: KeyCtx; tipText: string }) {
+  const hit = ctx.groups ? allKeys(ctx.groups).get(id) : undefined;
+  const ok = !!hit && hit.key.runnable && hit.key.kind !== 'soon';
+  if (!ok) return <DashedKey k={k} tipText={!ctx.groups ? 'Reading the key library' : `The key library has no runnable key "${id}"`} />;
+  const where = { name: hit.group.title, general: false };
+  return (
+    <button
+      type="button"
+      className="meet-key"
+      aria-label={k.label}
+      data-tint={k.tint}
+      data-role={`${kind}-${id}`}
+      onKeyDown={ctx.onKeyDown(hit.key.action)}
+      onClick={(e: MouseEvent<HTMLButtonElement>) => {
+        if (keyboardOnMouseKey(hit.key.action, e.detail)) return;
+        void ctx.press(`meet:${id}`, e.detail, { command: 'wall2_keys_send_library', args: { id } }, k.label, hit.key.action, where, false);
+      }}
+      {...tip(tipText)}
+    >
+      <KeyIcon name={hit.key.icon} size={26} />
+      <span>{k.label}</span>
+    </button>
+  );
+}
+
+/** Open chat and Open in Teams before a call, Chat panel in a Teams call: the meeting's Teams chat, opened by Rust from the join link. */
+function InviteKey({ k, role, action, tipText, ctx }: { k: LaterKeySpec; role: string; action: 'copy' | 'chat' | 'teams'; tipText: string; ctx: KeyCtx }) {
+  const key = ctx.meeting?.key;
+  const fail = (word: string) => (action === 'copy' ? COPY_FAILED : word === 'unavailable' ? NO_CHAT : CHAT_FAILED);
+  return <ActionKey k={k} role={role} tipText={tipText} ok={action === 'copy' ? COPIED : undefined} fail={fail} noteMs={KEY_NOTE_MS} run={() => invoke('wall2_meet_invite_action', { key, action })} />;
+}
+
+/** A key of the deck: a working key, or dashed and dim (out of the tab order, a click or Enter or Space does nothing). */
+function LaterKey({ k, ctx }: { k: LaterKeySpec; ctx: KeyCtx }) {
+  const { meeting, kind } = ctx;
+  const joinable = meeting?.canJoin === true;
+  switch (k.live) {
+    case 'camera':
+      return <ActionKey k={k} role="camera-check" tipText={CAMERA_CHECK_TIP} fail={() => CAMERA_CHECK_FAILED} noteMs={CAMERA_CHECK_NOTE_MS} run={() => invoke('wall2_open_camera')} />;
+    case 'copy':
+      return joinable ? <InviteKey k={k} role="copy-join" action="copy" tipText={COPY_JOIN_TIP} ctx={ctx} /> : <DashedKey k={k} tipText={COPY_JOIN_NONE_TIP} />;
+    case 'chat':
+      return joinable ? <InviteKey k={k} role="open-chat" action="chat" tipText={OPEN_CHAT_TIP} ctx={ctx} /> : <DashedKey k={k} tipText={TEAMS_ONLY_TIP} />;
+    case 'teams':
+      return joinable ? <InviteKey k={k} role="open-in-teams" action="teams" tipText={OPEN_IN_TEAMS_TIP} ctx={ctx} /> : <DashedKey k={k} tipText={TEAMS_ONLY_TIP} />;
+    case 'hand':
+      return kind === 'teams' || kind === 'zoom' ? <LibraryKey k={k} id={`${kind}-hand`} kind={kind} ctx={ctx} tipText={HAND_TIP(kind)} /> : <DashedKey k={k} tipText={LATER_TIP} />;
+    case 'panel':
+      if (kind === 'zoom') return <LibraryKey k={k} id="zoom-chat" kind="zoom" ctx={ctx} tipText={PANEL_TIP('zoom')} />;
+      if (kind === 'teams') return joinable ? <InviteKey k={k} role="chat-panel" action="chat" tipText={PANEL_TIP('teams')} ctx={ctx} /> : <DashedKey k={k} tipText={NO_MEETING_CHAT_TIP} />;
+      return <DashedKey k={k} tipText={LATER_TIP} />;
+    case 'front':
+      return kind === 'teams' || kind === 'zoom' ? (
+        <ActionKey k={k} role="open-call-app" tipText={FRONT_TIP(kind)} fail={() => (kind === 'zoom' ? ZOOM_NOT_FOUND : TEAMS_NOT_FOUND)} noteMs={KEY_NOTE_MS} run={() => invoke('wall2_call_front', { kind })} />
+      ) : (
+        <DashedKey k={k} tipText={LATER_TIP} />
+      );
+    default:
+      return <DashedKey k={k} tipText={k.tip ?? LATER_TIP} />;
+  }
 }
 
 /** The keys under the title: Join and Open invite before a call, the four call keys during one. */
@@ -153,7 +257,8 @@ function Keys({ meeting, m, openKey, showBrief }: { meeting: Meeting | undefined
   const { press, onKeyDown } = useKeyPress(showBrief, () => undefined);
   if (call) {
     const specs = callKeys(call.kind, call.camera);
-    const later = callLater(call.kind).map((k) => <LaterKey key={k.label} k={k} />);
+    const ctx: KeyCtx = { meeting, kind: call.kind, groups, press, onKeyDown };
+    const later = callLater(call.kind).map((k) => <LaterKey key={k.label} k={k} ctx={ctx} />);
     if (!specs) {
       return (
         <div className="meet-keys" aria-label="Call keys">
@@ -179,7 +284,8 @@ function Keys({ meeting, m, openKey, showBrief }: { meeting: Meeting | undefined
   if (!meeting) return null;
   const urgent = joinIsUrgent(meeting, m.now);
   const canOpen = openKey !== undefined;
-  const later = BEFORE_LATER.map((k) => <LaterKey key={k.label} k={k} />);
+  const ctx: KeyCtx = { meeting, kind: null, groups, press, onKeyDown };
+  const later = BEFORE_LATER.map((k) => <LaterKey key={k.label} k={k} ctx={ctx} />);
   // Positions 1 and 2 are Join and Open invite. One that does not apply is a dim tile that says why, so no place is empty.
   return (
     <div className="meet-keys" aria-label="Meeting keys">

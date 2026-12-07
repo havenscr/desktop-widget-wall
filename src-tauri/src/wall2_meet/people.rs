@@ -229,7 +229,7 @@ fn utf16_nul(text: &str) -> Vec<u16> {
 /// HWND value; without an owner `SetClipboardData` can fail after `EmptyClipboard`). Other
 /// targets have no clipboard here, so they fail.
 #[cfg(windows)]
-fn write_clipboard(text: &str, owner: isize) -> bool {
+pub(super) fn write_clipboard(text: &str, owner: isize) -> bool {
     use std::time::Duration;
     use windows::Win32::Foundation::{GlobalFree, HANDLE, HWND};
     use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
@@ -279,7 +279,7 @@ fn write_clipboard(text: &str, owner: isize) -> bool {
 }
 
 #[cfg(not(windows))]
-fn write_clipboard(_text: &str, _owner: isize) -> bool {
+pub(super) fn write_clipboard(_text: &str, _owner: isize) -> bool {
     false
 }
 
