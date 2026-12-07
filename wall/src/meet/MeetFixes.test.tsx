@@ -1,5 +1,6 @@
 import { act, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { BRIEF_EMPTY } from '../bridge/devMocks/meetBrief';
 import { LIBRARY_DATA } from '../bridge/devMocks/libraryData';
 import { mocks } from '../bridge/tauri';
 import { usePlaceStore } from '../state/places';
@@ -608,4 +609,35 @@ it('while On Air is live the Today list shows no more titles than the card did (
   expect(nextCard(container).textContent).not.toMatch(/Standup|After four|After five/);
   expect(within(nextCard(container)).getByText('7 meetings')).toBeTruthy();
   expect(nextCard(container).querySelector('.meet-trow-main[aria-label^="Show"]')).toBeNull();
+});
+
+it('when nothing is left to come the Today list still shows earlier meetings and a pick still takes the hero, as "Earlier today"', async () => {
+  serve({ meetings: () => [], day: () => [dayRow('d0', 'Standup', -90, -60), dayRow('d1', 'Review', -50, -20)] });
+  const { container } = await renderMeet();
+  const rows = [...nextCard(container).querySelectorAll('.meet-trow')];
+  expect(rows).toHaveLength(2);
+  expect(rows[0].getAttribute('data-past')).toBe('true');
+  expect(hero(container).querySelector('.meet-back')).toBeNull();
+  fireEvent.click(rowBtn(container, 'Standup'));
+  expect(heroTitle(container)).toBe('Standup');
+  expect(hero(container).querySelector('.meet-st')?.textContent).toBe('Earlier today at 8:30 AM');
+  expect(nextCard(container).querySelectorAll('.meet-trow')).toHaveLength(2);
+  fireEvent.click(within(hero(container)).getByRole('button', { name: 'Back to now' }));
+  expect(hero(container).querySelector('.meet-back')).toBeNull();
+});
+
+it('a meeting only in the day feed never sends its day key to the brief, and the island has no Ask box for it', async () => {
+  pickServe();
+  const keys: unknown[] = [];
+  mocks.set('wall2_meet_brief', (args) => {
+    keys.push(args?.key);
+    return BRIEF_EMPTY;
+  });
+  const { container } = await renderMeet();
+  keys.length = 0;
+  fireEvent.click(rowBtn(container, 'Standup'));
+  await flush(10);
+  expect(heroTitle(container)).toBe('Standup');
+  expect(keys).not.toContain('d0');
+  expect(island(container).querySelector('[aria-label="Ask about this meeting"]')).toBeNull();
 });

@@ -239,17 +239,20 @@ export function Meet() {
       meeting: lastNext,
       next: after(lastNext, lastNext, false, null, false, m.lastKnown.meetings),
     };
-  } else if (empty) {
-    parts = { hero: <EmptyHero m={m} />, next: { kind: 'nothing', accounts, lastOk: m.lastOk } };
+  } else if (empty && !picked.meeting) {
+    // Nothing is left to come, but today's earlier meetings still list (and can be picked).
+    parts = { hero: <EmptyHero m={m} />, next: today.length > 0 ? after(undefined, undefined, false, null, true) : { kind: 'nothing', accounts, lastOk: m.lastOk } };
   } else {
-    const natural = nextMeeting(list, m.now) as Meeting;
+    const natural = nextMeeting(list, m.now);
     // A meeting picked from the Today list takes the hero; what the wall picks by itself does not change.
-    const hero = picked.meeting ?? natural;
+    const hero = (picked.meeting ?? natural) as Meeting;
+    // A meeting that is only in the day feed has a day key the brief cannot answer for: the brief and Ask are for the read's own meetings.
+    const inRead = list.some((l) => occurrenceId(l) === occurrenceId(hero));
     parts = {
       hero: <Hero m={m} meeting={hero} label={labels.get(hero.accountId) ?? ''} events={day.events} picked={picked.meeting ? { onBack: () => setPick(null) } : undefined} />,
       meeting: hero,
       details: hero.details,
-      briefKey: hero.key,
+      briefKey: inRead ? hero.key : null,
       next: after(natural, hero, false, leave, true),
       ordinary: true,
     };

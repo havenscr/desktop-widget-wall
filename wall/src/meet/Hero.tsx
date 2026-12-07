@@ -232,7 +232,7 @@ export function Hero({ m, meeting, label, events, picked }: { m: MeetState; meet
   const call = useSignalStore((s) => s.call);
   const [brief, showBrief] = useBrief();
   const openKey = meeting ? matchDayEvent(meeting, events)?.key : undefined;
-  const status = meeting && picked ? { text: `Today at ${clockText(Date.parse(meeting.start))}`, tone: 'next' as const } : meeting ? statusLine(meeting, m.now, call) : { text: call ? `In call, ${callWord(call.kind)}` : 'Call', tone: 'call' as const };
+  const status = meeting && picked ? { text: `${Date.parse(meeting.end) <= m.now ? 'Earlier today' : 'Today'} at ${clockText(Date.parse(meeting.start))}`, tone: 'next' as const } : meeting ? statusLine(meeting, m.now, call) : { text: call ? `In call, ${callWord(call.kind)}` : 'Call', tone: 'call' as const };
   const ring = meeting ? ringOf(meeting, m.now, call !== null) : null;
   const clock = formatClock(new Date(m.now));
   const title = meeting?.title ?? 'Call in progress';
