@@ -1,5 +1,6 @@
 import { act, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { BRIEF_EMPTY } from '../bridge/devMocks/meetBrief';
 import { LIBRARY_DATA } from '../bridge/devMocks/libraryData';
 import { mocks } from '../bridge/tauri';
 import { usePlaceStore } from '../state/places';
@@ -199,7 +200,7 @@ it('a call with only a later, unrelated meeting is a plain call; the later meeti
   expect(hero(container).textContent).not.toContain('Budget review');
   expect(hero(container).querySelector('.meet-ring')).toBeNull();
   const card = within(nextCard(container));
-  expect(card.getByText('Next')).toBeTruthy();
+  expect(card.getByText('Today')).toBeTruthy();
   expect(card.getByText('Budget review')).toBeTruthy();
 });
 
@@ -382,40 +383,37 @@ it('a checklist read that answers late never lands over a newer one', async () =
 
 const dayRow = (key: string, title: string, from: number, to: number) => ({ key, accountId: 'work', title, start: at(from), end: at(to), canOpen: true });
 
-it('"N more today" counts today\'s meetings from the day feed (nine here, past the next read\'s eight), and "the last ends" is the latest end', async () => {
+it('the Today list holds every meeting of today from the read and the day feed (ten here), and its heading counts them', async () => {
   const read = [m('a', 'Hero now', -10, 50), m('b', 'M1', 60, 90), m('c', 'M2', 100, 130), m('d', 'M3', 140, 170)];
   const dayFeed = [dayRow('d0', 'Hero now', -10, 50), ...Array.from({ length: 9 }, (_, i) => dayRow(`d${i + 1}`, `M${i + 1}`, 60 + i * 40, 90 + i * 40))];
-  // An early meeting runs longest: the last row is not the latest end.
-  dayFeed[2] = dayRow('d2', 'M2', 100, 600 - 1);
   serve({ meetings: () => read, day: () => dayFeed });
   await setCall(call());
   const { container } = await renderMeet();
   const card = within(nextCard(container));
-  expect(card.getByText('9 more today')).toBeTruthy();
-  // The card shows M1, M2 and M3; six more today remain, and the latest end is M2's, 7:59 PM (10:00 AM + 599 min).
-  expect(card.getByText(/^\+6 more today, the last ends 7:59 PM$/)).toBeTruthy();
+  expect(card.getByText('10 meetings')).toBeTruthy();
+  expect(nextCard(container).querySelectorAll('.meet-trow')).toHaveLength(10);
 });
 
-it('a meeting tomorrow is never called today: it reads "Tomorrow" and the count says nothing more today', async () => {
+it('a meeting tomorrow is not on the Today list', async () => {
   const tomorrow = new Date(2026, 10, 13, 9, 0).getTime();
   const mins = (tomorrow - NOW) / 60_000;
   serve({ meetings: () => [m('a', 'Hero now', -10, 50), m('b', 'Planning check-in', mins, mins + 30), m('c', 'Quarterly review', mins + 300, mins + 360)] });
   const { container } = await renderMeet();
   const card = within(nextCard(container));
-  expect(card.getByText('Nothing more today')).toBeTruthy();
-  expect(card.getByText(/^Tomorrow 9 AM to 9:30 AM · Work$/)).toBeTruthy();
-  expect(card.getByText('Tomorrow 2 PM')).toBeTruthy();
-  expect(nextCard(container).textContent).not.toMatch(/\d more today, the last ends/);
+  expect(card.getByText('1 meeting')).toBeTruthy();
+  expect(card.queryByText('Planning check-in')).toBeNull();
+  expect(card.getByText('Nothing else today')).toBeTruthy();
 });
 
-it('a meeting that starts today and crosses midnight counts as today, with its real end', async () => {
+it('a meeting that starts today and crosses midnight is on the Today list, in start order', async () => {
   const late = new Date(2026, 10, 12, 23, 0).getTime();
   const mins = (late - NOW) / 60_000;
   serve({ meetings: () => [m('a', 'Hero now', -10, 50), m('b', 'Early', 90, 120), m('c', 'Night shift', mins, mins + 90), m('d', 'Quiet hour', mins - 200, mins - 150), m('e', 'Another', 150, 180)] });
   const { container } = await renderMeet();
   const card = within(nextCard(container));
-  expect(card.getByText('4 more today')).toBeTruthy();
-  expect(card.getByText(/^\+1 more today, the last ends 12:30 AM$/)).toBeTruthy();
+  expect(card.getByText('5 meetings')).toBeTruthy();
+  const names = [...nextCard(container).querySelectorAll('.meet-trow-n > .ellipsis')].map((e) => e.textContent);
+  expect(names).toEqual(['Hero now', 'Early', 'Another', 'Quiet hour', 'Night shift']);
 });
 
 // ---------- 8: the Next card row ----------
@@ -441,14 +439,12 @@ it('an overlap reads "Next, overlaps" with "Starts before this one ends"; back t
   serve({ meetings: () => [m('a', 'Design review', -50, 20), m('b', 'Overlapping call', 10, 70, { canJoin: true })] });
   await setCall(call());
   const first = await renderMeet();
-  expect(within(nextCard(first.container)).getByText('Next, overlaps').getAttribute('data-amber')).toBe('true');
-  expect(within(nextCard(first.container)).getByText('Starts before this one ends')).toBeTruthy();
+  expect(within(nextCard(first.container)).getByText('Starts before this one ends').className).toContain('amber');
   first.unmount();
   await setCall(null);
   serve({ meetings: () => [m('a', 'Design review', -50, 20), m('b', 'Next one', 21, 70, { canJoin: true })] });
   await setCall(call());
   const second = await renderMeet();
-  expect(within(nextCard(second.container)).getByText('Next, back to back')).toBeTruthy();
   expect(within(nextCard(second.container)).getByText('Starts as this one ends')).toBeTruthy();
 });
 
@@ -493,12 +489,11 @@ it('a call that starts while the page is hidden opens Meet once when the page be
   }
 });
 
-it('a meeting that starts at the same minute as the hero is the Next card and reads "Next, overlaps"', async () => {
+it('a meeting that starts at the same minute as the hero is a row of the Today list and reads "Starts before this one ends"', async () => {
   serve({ meetings: () => [m('a', 'Design review', -10, 50, { details }), m('b', 'Same minute', -10, 20, { canJoin: true })] });
   await setCall(call());
   const { container } = await renderMeet();
   const card = within(nextCard(container));
-  expect(card.getByText('Next, overlaps')).toBeTruthy();
   expect(card.getByText('Same minute')).toBeTruthy();
   expect(card.getByText('Starts before this one ends')).toBeTruthy();
 });
@@ -518,4 +513,131 @@ it('the recording chip stays in the hero while a key press line shows, and the l
   await flush(10_000);
   expect(hero(container).querySelector('.meet-hero-line .meet-brief')).toBeNull();
   expect(hero(container).querySelector('.meet-hero-st .rec-chip')).not.toBeNull();
+});
+
+// ---------- the Today list: pick any meeting ----------
+
+const rowBtn = (c: HTMLElement, title: string) => within(nextCard(c)).getByRole('button', { name: `Show ${title}` });
+const heroTitle = (c: HTMLElement) => hero(c).querySelector('.meet-hero-title')?.textContent;
+const pickServe = () =>
+  serve({
+    meetings: () => [m('a', 'Design review', 10, 40, { details }), m('b', 'Planning', 100, 160, { canJoin: true }), m('c', 'Budget', 200, 230)],
+    day: () => [dayRow('d0', 'Standup', -90, -60), dayRow('d1', 'Design review', 10, 40)],
+  });
+
+it('a click on a row puts that meeting in the hero with "Today at ..." and a Back to now chip; the chip returns to the wall\'s own choice', async () => {
+  pickServe();
+  const { container } = await renderMeet();
+  expect(heroTitle(container)).toBe('Design review');
+  expect(hero(container).querySelector('.meet-back')).toBeNull();
+  fireEvent.click(rowBtn(container, 'Planning'));
+  expect(heroTitle(container)).toBe('Planning');
+  expect(hero(container).querySelector('.meet-st')?.textContent).toBe('Today at 11:40 AM');
+  const tagged = [...nextCard(container).querySelectorAll('.meet-trow[data-on="true"]')];
+  expect(tagged).toHaveLength(1);
+  expect(tagged[0].textContent).toContain('Planning');
+  // The island follows the shown meeting: Planning has no details.
+  expect(island(container).textContent).not.toContain('Walk through');
+  fireEvent.click(within(hero(container)).getByRole('button', { name: 'Back to now' }));
+  expect(heroTitle(container)).toBe('Design review');
+  expect(hero(container).querySelector('.meet-back')).toBeNull();
+});
+
+it('an earlier meeting of today (from the day feed) is a dimmer row and can be picked', async () => {
+  pickServe();
+  const { container } = await renderMeet();
+  const rows = [...nextCard(container).querySelectorAll('.meet-trow')];
+  expect(rows).toHaveLength(4);
+  expect(rows[0].textContent).toContain('Standup');
+  expect(rows[0].getAttribute('data-past')).toBe('true');
+  fireEvent.click(rowBtn(container, 'Standup'));
+  expect(heroTitle(container)).toBe('Standup');
+});
+
+it('a call starting clears the pick: the call\'s hero wins', async () => {
+  pickServe();
+  const { container } = await renderMeet();
+  fireEvent.click(rowBtn(container, 'Budget'));
+  expect(heroTitle(container)).toBe('Budget');
+  await setCall(call());
+  await flush(10);
+  expect(useMeetStore.getState().pick).toBeNull();
+  expect(hero(container).querySelector('.meet-back')).toBeNull();
+  expect(heroTitle(container)).not.toBe('Budget');
+});
+
+it('the pick clears when its meeting disappears from the calendar', async () => {
+  let list = [m('a', 'Design review', 10, 40), m('b', 'Planning', 100, 160), m('c', 'Budget', 200, 230)];
+  serve({ meetings: () => list });
+  const { container } = await renderMeet();
+  fireEvent.click(rowBtn(container, 'Budget'));
+  expect(heroTitle(container)).toBe('Budget');
+  list = list.filter((x) => x.title !== 'Budget');
+  await flush(5 * 60_000 + 10);
+  expect(useMeetStore.getState().pick).toBeNull();
+  expect(heroTitle(container)).toBe('Design review');
+});
+
+it('the pick clears when the day changes', async () => {
+  serve({ meetings: () => [m('a', 'Design review', 10, 40), m('b', 'Late call', 600, 630)] });
+  const { container } = await renderMeet();
+  fireEvent.click(rowBtn(container, 'Late call'));
+  expect(heroTitle(container)).toBe('Late call');
+  // Past midnight the meeting is no longer today's.
+  await flush(15 * 3_600_000);
+  expect(useMeetStore.getState().pick).toBeNull();
+  expect(hero(container).querySelector('.meet-back')).toBeNull();
+});
+
+it('the pick never changes what the wall picks by itself: after Back to now the list still tags the wall\'s meeting', async () => {
+  pickServe();
+  const { container } = await renderMeet();
+  fireEvent.click(rowBtn(container, 'Budget'));
+  fireEvent.click(within(hero(container)).getByRole('button', { name: 'Back to now' }));
+  expect((nextCard(container).querySelector('.meet-trow[data-on="true"]') as HTMLElement).textContent).toContain('Design review');
+});
+
+it('while On Air is live the Today list shows no more titles than the card did (the hero and the next three), the heading still counts today, and a pick is not offered', async () => {
+  serve({
+    meetings: () => [m('a', 'Design review', 10, 40), m('b', 'After one', 100, 130), m('c', 'After two', 140, 170), m('d', 'After three', 180, 210), m('e', 'After four', 220, 250), m('f', 'After five', 260, 290)],
+    day: () => [dayRow('d0', 'Standup', -90, -60)],
+  });
+  act(() => useSignalStore.setState({ recording: true }));
+  const { container } = await renderMeet();
+  const titles = [...nextCard(container).querySelectorAll('.meet-trow-n > .ellipsis')].map((e) => e.textContent);
+  expect(titles).toEqual(['Design review', 'After one', 'After two', 'After three']);
+  expect(nextCard(container).textContent).not.toMatch(/Standup|After four|After five/);
+  expect(within(nextCard(container)).getByText('7 meetings')).toBeTruthy();
+  expect(nextCard(container).querySelector('.meet-trow-main[aria-label^="Show"]')).toBeNull();
+});
+
+it('when nothing is left to come the Today list still shows earlier meetings and a pick still takes the hero, as "Earlier today"', async () => {
+  serve({ meetings: () => [], day: () => [dayRow('d0', 'Standup', -90, -60), dayRow('d1', 'Review', -50, -20)] });
+  const { container } = await renderMeet();
+  const rows = [...nextCard(container).querySelectorAll('.meet-trow')];
+  expect(rows).toHaveLength(2);
+  expect(rows[0].getAttribute('data-past')).toBe('true');
+  expect(hero(container).querySelector('.meet-back')).toBeNull();
+  fireEvent.click(rowBtn(container, 'Standup'));
+  expect(heroTitle(container)).toBe('Standup');
+  expect(hero(container).querySelector('.meet-st')?.textContent).toBe('Earlier today at 8:30 AM');
+  expect(nextCard(container).querySelectorAll('.meet-trow')).toHaveLength(2);
+  fireEvent.click(within(hero(container)).getByRole('button', { name: 'Back to now' }));
+  expect(hero(container).querySelector('.meet-back')).toBeNull();
+});
+
+it('a meeting only in the day feed never sends its day key to the brief, and the island has no Ask box for it', async () => {
+  pickServe();
+  const keys: unknown[] = [];
+  mocks.set('wall2_meet_brief', (args) => {
+    keys.push(args?.key);
+    return BRIEF_EMPTY;
+  });
+  const { container } = await renderMeet();
+  keys.length = 0;
+  fireEvent.click(rowBtn(container, 'Standup'));
+  await flush(10);
+  expect(heroTitle(container)).toBe('Standup');
+  expect(keys).not.toContain('d0');
+  expect(island(container).querySelector('[aria-label="Ask about this meeting"]')).toBeNull();
 });

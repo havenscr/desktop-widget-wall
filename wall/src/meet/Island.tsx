@@ -4,6 +4,8 @@ import { personAction, type PersonAction } from '../bridge/meetBrief';
 import { invoke } from '../bridge/tauri';
 import { useOnAirLive } from '../onair/useOnAirLiveReport';
 import { tip } from '../ui/HoverTip';
+import { AskBox } from './AskBox';
+import { AskPanel } from './AskPanel';
 import { BriefFeed } from './BriefFeed';
 import { BriefConnect } from './BriefKey';
 import { OFF_LINE, REFRESH_LINE, briefView } from './briefModel';
@@ -13,6 +15,7 @@ import { type MeetingDetails, type Person, type Reply } from './model';
 import { ADDRESS_LINES, usePersonAddress } from './personDetailsModel';
 import { useMeetStore } from './meetStore';
 import { useBrief } from './useBrief';
+import { useBriefAsk, type BriefAsk } from './useBriefAsk';
 import type { ChecklistRead } from './useChecklist';
 
 const ICONS = { mail: IconMail, users: IconUsers, checklist: IconChecklist } as const;
@@ -174,7 +177,7 @@ function ChecklistPane({ items, ticked, onTick }: { items: readonly string[]; ti
 }
 
 /** When no kind has anything: how the checklist file works, and its Open file button. Never an empty box. */
-function HowTo({ checklist, reloadSoon, note: brief, top }: { checklist: ChecklistRead; reloadSoon: () => void; note: React.ReactNode; top: string | null }) {
+function HowTo({ checklist, reloadSoon, note: brief, top, ask, askPanel }: { checklist: ChecklistRead; reloadSoon: () => void; note: React.ReactNode; top: string | null; ask?: ReactNode; askPanel?: ReactNode }) {
   const [note, setNote] = useState<string | null>(null);
   return (
     <section className="panel meet-island" aria-label="Meeting notes">
@@ -188,6 +191,9 @@ function HowTo({ checklist, reloadSoon, note: brief, top }: { checklist: Checkli
           From meet-checklist.txt
         </span>
       </div>
+      {askPanel ? (
+        <div className="meet-isl-body meet-brief-body">{askPanel}</div>
+      ) : (
       <div className="meet-isl-howto">
         {checklist.state === 'refused' && checklist.reason && <div className="meet-trouble">{checklist.reason}</div>}
         {HOW_TO.map((l) => (
@@ -217,6 +223,8 @@ function HowTo({ checklist, reloadSoon, note: brief, top }: { checklist: Checkli
           {brief}
         </div>
       </div>
+      )}
+      {ask && <div className="meet-isl-foot">{ask}</div>}
     </section>
   );
 }
@@ -229,6 +237,10 @@ export function Island({ details, checklist, reloadSoon, meetingId, briefKey = n
   const brief = useBrief(briefKey);
   const onAir = useOnAirLive();
   const view = briefView(brief.out, brief.err, Date.now(), { gaveUp: brief.gaveUp, onAir });
+  // Ask stays on the page when the brief is connected and ready but holds nothing yet (and when its last refresh failed).
+  const askable = view.mode === 'empty' && brief.out?.state === 'ready' && !onAir;
+  // One ask for the footer box and the island body, so the progress, the answer and Cancel show where the question was sent.
+  const askState: BriefAsk = useBriefAsk(briefKey, askable, onAir);
   // Ticks and the chosen kind belong to the occurrence of the meeting, so a refresh of the calendar keeps them.
   const ticked = useMeetStore((s) => s.ticks[meetingId]) ?? [];
   const toggle = useMeetStore((s) => s.toggleTick);
@@ -238,7 +250,9 @@ export function Island({ details, checklist, reloadSoon, meetingId, briefKey = n
   const kinds = islandKinds({ details, checklist: checklist.items });
   if (view.mode === 'feed' && brief.out) return <BriefFeed out={brief.out} view={view} onAir={onAir} retry={brief.retry} briefKey={briefKey} />;
   const note = <BriefNote view={view} retry={brief.retry} />;
-  if (kinds.length === 0) return <HowTo checklist={checklist} reloadSoon={reloadSoon} note={view.mode === 'empty' && !view.stale ? null : note} top={view.mode === 'empty' ? [view.line, ...view.sourceLines].filter(Boolean).join(' · ') : null} />;
+  const ask = askable ? <AskBox ask={askState} resetKey={briefKey} /> : null;
+  const askPanel = askable && askState.view ? <AskPanel view={askState.view} onBack={askState.back} onClear={askState.clear} /> : null;
+  if (kinds.length === 0) return <HowTo checklist={checklist} reloadSoon={reloadSoon} note={view.mode === 'empty' && !view.stale ? null : note} top={view.mode === 'empty' ? [view.line, ...view.sourceLines].filter(Boolean).join(' · ') : null} ask={ask ?? undefined} askPanel={askPanel} />;
   const found = kinds.findIndex((k) => k.id === sel);
   const index = found < 0 ? 0 : found;
   const cur = kinds[index];
@@ -262,9 +276,10 @@ export function Island({ details, checklist, reloadSoon, meetingId, briefKey = n
           {cur.source}
         </span>
       </div>
-      <div className="meet-isl-body" data-many={many ? 'true' : undefined}>
-        <div className="meet-isl-main">{pane}</div>
-        {many && (
+      <div className={askPanel ? 'meet-isl-body meet-brief-body' : 'meet-isl-body'} data-many={many && !askPanel ? 'true' : undefined}>
+        {askPanel}
+        {!askPanel && <div className="meet-isl-main">{pane}</div>}
+        {many && !askPanel && (
           <div className="meet-isl-index">
             <span className="k meet-k sm">Also on file</span>
             {others.map((k) => (
@@ -281,7 +296,7 @@ export function Island({ details, checklist, reloadSoon, meetingId, briefKey = n
         )}
       </div>
       <div className="meet-isl-foot">
-        {view.mode === 'empty' && !view.stale ? <span className="meet-isl-gap" aria-hidden="true" /> : view.line || view.stale ? note : <span className="meet-isl-gap" aria-hidden="true" />}
+        {view.mode === 'empty' && !view.stale ? ask ?? <span className="meet-isl-gap" aria-hidden="true" /> : view.line || view.stale ? <>{note}{ask}</> : <span className="meet-isl-gap" aria-hidden="true" />}
         {many && (
           <>
             <button type="button" className="meet-arrow" aria-label="Previous" onClick={() => go(-1)} {...tip('Show the previous kind')}>

@@ -1,92 +1,103 @@
-import { IconVideo } from '@tabler/icons-react';
+import { IconChevronRight, IconVideo } from '@tabler/icons-react';
+import { useEffect, useRef } from 'react';
 import { tip } from '../ui/HoverTip';
 import { useToolsStore } from '../tools/store';
 import { leaveIsFor, leaveWords, nextHeading, relationLine } from './heroModel';
-import { daysAhead, dayWord, whenText } from './todayModel';
+import { countWords, type TodayRow } from './todayModel';
 import { clockText, joinIsUrgent, laterEmpty, occurrenceId, timeRange, type Meeting, type MeetAccount } from './model';
 import type { LeaveSignal } from '../signals/model';
 
-/** Later one-liners under the next meeting. */
-export const LATER_LINES = 2;
+/** The words on the row of the meeting that follows the wall's own choice: its relation to that meeting, and the leave time or Join. */
+interface RowExtras {
+  id: string;
+  meeting: Meeting;
+  note: string | null;
+  leave: ReturnType<typeof leaveWords> | null;
+  join: boolean;
+}
 
-/** The meeting after the hero, with the Leave line or Join, and what comes after it. */
-function After({ after, rest, hero, labels, now, inCall, leave, onJoin, todayCount, todayLastEnd }: {
-  after: Meeting;
-  rest: Meeting[];
-  hero: Meeting | undefined;
-  labels: Map<string, string>;
-  now: number;
-  inCall: boolean;
-  leave: LeaveSignal | null;
-  onJoin: (key: string) => void;
-  todayCount: number;
-  todayLastEnd: number | null;
-}) {
-  const heading = nextHeading(hero, after, inCall);
-  const note = relationLine(heading.relation);
-  const lines = rest.slice(0, LATER_LINES);
-  // What the card shows of today, so the "+N" only counts what it does not show.
-  const shown = [after, ...lines].filter((x) => daysAhead(Date.parse(x.start), now) === 0).length;
-  const extra = todayCount - shown;
+function extrasOf(after: Meeting | undefined, hero: Meeting | undefined, inCall: boolean, leave: LeaveSignal | null): RowExtras | null {
+  if (!after) return null;
+  const note = relationLine(nextHeading(hero, after, inCall).relation);
   const leaveHere = leaveIsFor(leave, after) && leave ? leaveWords(leave.leaveAt, hero, inCall) : null;
-  const urgent = joinIsUrgent(after, now);
-  const startMs = Date.parse(after.start);
-  const day = dayWord(startMs, now);
+  return { id: occurrenceId(after), meeting: after, note, leave: leaveHere, join: !leaveHere && after.canJoin };
+}
+
+function Row({ row, extras, labels, now, onPick, onJoin }: { row: TodayRow; extras: RowExtras | null; labels: Map<string, string>; now: number; onPick?: (id: string) => void; onJoin: (key: string) => void }) {
+  const m = row.meeting;
+  const start = Date.parse(m.start);
+  const sub = extras?.leave ? { text: extras.leave.text, tone: extras.leave.amber ? 'amber' : 'cyan' } : extras?.note ? { text: extras.note, tone: 'amber' } : null;
+  const hover = `${m.title}\n${timeRange(m)} · ${labels.get(m.accountId) ?? ''}${onPick && !row.onScreen ? '\nClick to show it on the left' : ''}`;
+  const body = (
+    <>
+      <span className="meet-trow-t">{clockText(start)}</span>
+      <span className="meet-trow-n">
+        <span className="ellipsis">{m.title}</span>
+        {sub && <span className={`meet-trow-sub meet-next-note ${sub.tone}`}>{sub.text}</span>}
+      </span>
+      {row.onScreen ? <span className="meet-trow-tag">On screen</span> : onPick ? <IconChevronRight className="meet-trow-go" size={22} stroke={1.8} aria-hidden="true" /> : null}
+    </>
+  );
+  return (
+    <div className="meet-trow" data-on={row.onScreen ? 'true' : undefined} data-past={row.past ? 'true' : undefined} data-pick={onPick ? 'true' : undefined}>
+      {onPick ? (
+        <button type="button" className="meet-trow-main" aria-label={`Show ${m.title}`} aria-pressed={row.onScreen} onClick={() => onPick(row.id)} {...tip(hover)}>
+          {body}
+        </button>
+      ) : (
+        <div className="meet-trow-main" {...tip(hover)}>
+          {body}
+        </div>
+      )}
+      {extras?.join && (
+        <button type="button" className={joinIsUrgent(m, now) ? 'meet-btn cy meet-trow-join' : 'meet-btn meet-trow-join'} aria-label={`Join: ${m.title}`} onClick={() => onJoin(m.key)} {...tip('Join this meeting')}>
+          <IconVideo size={22} stroke={1.8} aria-hidden="true" />
+          Join
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Today's meetings, earlier ones included. The one in the hero is tagged; a click on another shows it in the hero. */
+function Today({ total, rows, extras, labels, now, onPick, onJoin, accounts, lastOk }: { total?: number; rows: TodayRow[]; extras: RowExtras | null; labels: Map<string, string>; now: number; onPick?: (id: string) => void; onJoin: (key: string) => void; accounts: readonly MeetAccount[]; lastOk: number | null }) {
+  const list = useRef<HTMLDivElement>(null);
+  const shown = rows.find((r) => r.onScreen)?.id ?? null;
+  // The row in the hero stays in view when the list scrolls (a long day, or a pick from elsewhere).
+  useEffect(() => {
+    const el = list.current?.querySelector('[data-on="true"]') as (HTMLElement & { scrollIntoView?: (o?: object) => void }) | null;
+    el?.scrollIntoView?.({ block: 'nearest' });
+  }, [shown]);
   return (
     <>
       <div className="row sb meet-next-hd">
-        <span className="k meet-k" data-amber={heading.amber ? 'true' : undefined}>
-          {heading.text}
-        </span>
-        <span className="meet-xxs">{todayCount > 0 ? `${todayCount} more today` : 'Nothing more today'}</span>
+        <span className="k meet-k">Today</span>
+        <span className="meet-xxs">{countWords(total ?? rows.length)}</span>
       </div>
-      <div className="meet-next-title" data-long={after.title.length > 40 ? 'true' : undefined} {...tip(after.title)}>
-        {after.title}
+      <div className="meet-trows" ref={list}>
+        {rows.map((r) => (
+          <Row key={r.id} row={r} extras={extras && extras.id === r.id ? extras : null} labels={labels} now={now} onPick={onPick} onJoin={onJoin} />
+        ))}
       </div>
-      <div className="meet-next-when">
-        {day ? `${day} ` : ''}
-        {timeRange(after)} · {labels.get(after.accountId) ?? ''}
-      </div>
-      {/* One row: the leave time when the leave signal is for this meeting, otherwise Join (with the amber line when it applies). */}
-      {(leaveHere || after.canJoin) && (
-        <div className="meet-next-act">
-          {leaveHere ? (
-            <span className={`meet-next-note ${leaveHere.amber ? 'amber' : 'cyan'}`} {...tip('Time to set off, from the travel block in the calendar')}>
-              {leaveHere.text}
-            </span>
-          ) : (
-            <>
-              <button type="button" className={urgent ? 'meet-btn cy' : 'meet-btn'} aria-label={`Join: ${after.title}`} onClick={() => onJoin(after.key)} {...tip('Join this meeting')}>
-                <IconVideo size={22} stroke={1.8} aria-hidden="true" />
-                Join
-              </button>
-              {note && <span className="meet-next-note amber">{note}</span>}
-            </>
-          )}
-        </div>
-      )}
-      {!leaveHere && !after.canJoin && note && (
-        <div className="meet-next-act">
-          <span className="meet-next-note amber">{note}</span>
-        </div>
-      )}
-      {(lines.length > 0 || extra > 0) && (
-        <div className="meet-after-list">
-          <span className="k meet-k sm">Later</span>
-          {lines.map((x) => (
-            <div key={occurrenceId(x)} className="meet-later-row" {...tip(`${x.title}\n${dayWord(Date.parse(x.start), now) ? `${dayWord(Date.parse(x.start), now)} ` : ''}${timeRange(x)} · ${labels.get(x.accountId) ?? ''}`)}>
-              <span className="meet-later-t">{whenText(Date.parse(x.start), now)}</span>
-              <span className="meet-later-n ellipsis">{x.title}</span>
-            </div>
-          ))}
-          {extra > 0 && todayLastEnd !== null && (
-            <div className="meet-xxs meet-later-more">
-              +{extra} more today, the last ends {clockText(todayLastEnd)}
-            </div>
-          )}
-        </div>
-      )}
+      {/* Nothing after the meeting the wall picked: the card still says why (an account not read, or plainly nothing else). */}
+      <EndNote accounts={accounts} lastOk={lastOk} none={!(extras && rows.some((r) => r.id === extras.id))} />
     </>
+  );
+}
+
+/** Under the rows when no meeting follows: the headline and a note per account that was not read. */
+function EndNote({ accounts, lastOk, none }: { accounts: readonly MeetAccount[]; lastOk: number | null; none: boolean }) {
+  const empty = laterEmpty(accounts, lastOk);
+  if (!none && empty.notes.length === 0) return null;
+  return (
+    <div className="meet-trow-end">
+      {(none || !accounts.some((a) => a.state === 'ok')) && <div className="meet-xs">{empty.headline === 'Nothing else' ? 'Nothing else today' : empty.headline}</div>}
+      {empty.notes.map((n) => (
+        <div key={n} className="meet-xs meet-dimline">
+          {n}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -137,22 +148,40 @@ function Note({ text, link }: { text: string; link?: boolean }) {
 }
 
 export type NextCardProps =
-  | { kind: 'after'; hero: Meeting | undefined; later: Meeting[]; todayCount: number; todayLastEnd: number | null; labels: Map<string, string>; now: number; inCall: boolean; leave: LeaveSignal | null; onJoin: (key: string) => void; accounts: readonly MeetAccount[]; lastOk: number | null }
+  | {
+      kind: 'after';
+      /** Today's rows, in start order. */
+      rows: TodayRow[];
+      /** The heading's count when the rows are fewer than today's meetings (On Air is live). */
+      total?: number;
+      /** The wall's own hero and the meeting after it: the amber relation line, the leave time and Join belong to that row. */
+      hero: Meeting | undefined;
+      after: Meeting | undefined;
+      labels: Map<string, string>;
+      now: number;
+      inCall: boolean;
+      leave: LeaveSignal | null;
+      onJoin: (key: string) => void;
+      /** Shows a row's meeting in the hero; absent when the wall is not free to (a call, or an older meeting shown as last known). */
+      onPick?: (id: string) => void;
+      accounts: readonly MeetAccount[];
+      lastOk: number | null;
+    }
   | { kind: 'nothing'; accounts: readonly MeetAccount[]; lastOk: number | null; heading?: string }
   | { kind: 'note'; text: string; link?: boolean };
 
-/** The upper right card: the meeting after the hero, and the two after that. It keeps its place in every state. */
+/** The upper right card: today's meetings, the one in the hero tagged. It keeps its place in every state. */
 export function NextCard(p: NextCardProps) {
   return (
-    <section className="panel meet-later" aria-label="Later meetings">
+    <section className="panel meet-later" aria-label="Today's meetings">
       {p.kind === 'note' ? (
         <Note text={p.text} link={p.link} />
       ) : p.kind === 'nothing' ? (
-        <Nothing accounts={p.accounts} lastOk={p.lastOk} heading={p.heading ?? 'Next'} />
-      ) : p.later.length === 0 ? (
-        <Nothing accounts={p.accounts} lastOk={p.lastOk} heading={nextHeading(p.hero, undefined, p.inCall).text} />
+        <Nothing accounts={p.accounts} lastOk={p.lastOk} heading={p.heading ?? 'Today'} />
+      ) : p.rows.length === 0 ? (
+        <Nothing accounts={p.accounts} lastOk={p.lastOk} heading="Today" />
       ) : (
-        <After after={p.later[0]} rest={p.later.slice(1)} hero={p.hero} labels={p.labels} now={p.now} inCall={p.inCall} leave={p.leave} onJoin={p.onJoin} todayCount={p.todayCount} todayLastEnd={p.todayLastEnd} />
+        <Today total={p.total} rows={p.rows} extras={extrasOf(p.after, p.hero, p.inCall, p.leave)} labels={p.labels} now={p.now} onPick={p.onPick} onJoin={p.onJoin} accounts={p.accounts} lastOk={p.lastOk} />
       )}
     </section>
   );

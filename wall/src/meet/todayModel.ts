@@ -1,3 +1,4 @@
+import { isAllDay } from '../ribbon/model';
 import { clockText, occurrenceId, type Meeting } from './model';
 
 const MIN = 60_000;
@@ -55,6 +56,62 @@ export function latestEnd(list: readonly DayLike[]): number | null {
 /** The meetings the next read lists after the hero: not ended, not the hero, starting after it. Nothing is capped here. */
 export function meetingsAfter(meetings: readonly Meeting[], hero: Meeting | undefined, now: number): Meeting[] {
   return meetings.filter((m) => Date.parse(m.end) > now && !(hero && occurrenceId(m) === occurrenceId(hero)) && (!hero || Date.parse(m.start) >= Date.parse(hero.start)));
+}
+
+/** While On Air is live: how many meetings after the wall's own pick keep their titles (what the card drew before the list: one large and two lines). */
+export const LIVE_TITLES = 3;
+
+/** What the Today list needs of a day-feed event: a meeting with no people or invite words. */
+export interface DayEventLike extends DayLike {
+  key: string;
+  canJoin?: boolean;
+}
+
+/**
+ * Every meeting that starts today (by the local day), earlier ones included, in start order. The read's meetings come first
+ * (they carry people and invite words); a day-feed event that the read does not hold joins as a meeting without details.
+ * All-day events are not meetings and are left out.
+ */
+export function todayMeetings(list: readonly Meeting[], dayEvents: readonly DayEventLike[], now: number): Meeting[] {
+  const have = new Set(list.map(occurrenceId));
+  const extra: Meeting[] = dayEvents
+    .filter((e) => typeof e.accountId === 'string' && !isAllDay(Date.parse(e.start), Date.parse(e.end)))
+    .map((e) => ({ key: e.key, accountId: e.accountId as string, title: e.title, start: e.start, end: e.end, canJoin: e.canJoin === true, details: null }))
+    .filter((m) => !have.has(occurrenceId(m)));
+  return [...list, ...extra]
+    .filter((m) => daysAhead(Date.parse(m.start), now) === 0)
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+}
+
+export interface TodayRow {
+  id: string;
+  meeting: Meeting;
+  /** The meeting has ended: the row is drawn a little dimmer. */
+  past: boolean;
+  /** The meeting in the hero: the "On screen" tag and the cyan fill. */
+  onScreen: boolean;
+}
+
+/** One row per meeting of today. `shownId` is the occurrence in the hero, or null. */
+export function todayRows(meetings: readonly Meeting[], shownId: string | null, now: number): TodayRow[] {
+  return meetings.map((meeting) => {
+    const id = occurrenceId(meeting);
+    return { id, meeting, past: Date.parse(meeting.end) <= now, onScreen: id === shownId };
+  });
+}
+
+/** "5 meetings", "1 meeting", "No meetings". */
+export function countWords(n: number): string {
+  return n === 0 ? 'No meetings' : n === 1 ? '1 meeting' : `${n} meetings`;
+}
+
+/** What a picked row (an occurrence id, or null) means now. `meeting` is the one to show; `clear` says the pick has to be forgotten. */
+export function resolvePick(pick: string | null, meetings: readonly Meeting[], inCall: boolean): { meeting: Meeting | undefined; clear: boolean } {
+  if (pick === null) return { meeting: undefined, clear: false };
+  // A call starting wins over a pick; a meeting that is not in today's list any more (gone from the calendar, or the day turned) ends it too.
+  if (inCall) return { meeting: undefined, clear: true };
+  const meeting = meetings.find((m) => occurrenceId(m) === pick);
+  return { meeting, clear: !meeting };
 }
 
 export { MIN };

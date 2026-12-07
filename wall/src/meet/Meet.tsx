@@ -5,6 +5,7 @@ import { usePlaceStore } from '../state/places';
 import { useSignalStore } from '../signals/store';
 import { troubleLine } from '../tools/trouble';
 import { tip } from '../ui/HoverTip';
+import { useOnAirLive } from '../onair/useOnAirLiveReport';
 import { useVisible } from '../ui/useVisible';
 import { BriefSetup } from './BriefKey';
 import { Hero } from './Hero';
@@ -22,7 +23,7 @@ import {
 } from './model';
 import { HeroChip, TroubleLine } from './parts';
 import { useMeetStore } from './meetStore';
-import { latestEnd, meetingsAfter, todayRest } from './todayModel';
+import { LIVE_TITLES, meetingsAfter, resolvePick, todayMeetings, todayRows } from './todayModel';
 import { useChecklist } from './useChecklist';
 import { useMeet, type MeetState } from './useMeet';
 
@@ -159,6 +160,9 @@ export function Meet() {
   const callId = useMeetStore((s) => s.callId);
   const stored = useMeetStore((s) => s.anchor);
   const setAnchor = useMeetStore((s) => s.setAnchor);
+  const pick = useMeetStore((s) => s.pick);
+  const setPick = useMeetStore((s) => s.setPick);
+  const onAir = useOnAirLive();
   const visible = useVisible();
   const onMeet = usePlaceStore((s) => s.active === 'meet');
   const day = useDayFeed(visible && onMeet);
@@ -176,13 +180,22 @@ export function Meet() {
     if (cid !== null && callMeeting && callMeeting !== kept) setAnchor(cid, callMeeting);
   }, [cid, callMeeting, kept, setAnchor]);
 
-  /** The Next card's words about what follows `hero`: today's count and latest end come from the day feed (the larger of it and the read). */
-  const after = (hero: Meeting | undefined, inCall: boolean, leaveSignal: typeof leave): NextCardProps => {
-    const later = meetingsAfter(list, hero, m.now);
-    const fromDay = todayRest(day.at !== null ? day.events : [], hero, m.now);
-    const fromRead = todayRest(later, hero, m.now);
-    const rest = fromDay.length >= fromRead.length ? fromDay : fromRead;
-    return { kind: 'after', hero, later, todayCount: rest.length, todayLastEnd: latestEnd(rest), labels, now: m.now, inCall, leave: leaveSignal, onJoin: m.join, accounts, lastOk: m.lastOk };
+  // Today's meetings (earlier ones too) and what a pick from the list means now. A call, a meeting gone from today's list or a new day ends it.
+  const dayEvents = day.at !== null ? day.events : [];
+  const today = todayMeetings(list, dayEvents, m.now);
+  const picked = resolvePick(pick, today, call !== null || onAir);
+  useEffect(() => {
+    if (pick !== null && picked.clear && (m.data || call)) setPick(null);
+  }, [pick, picked.clear, m.data, call, setPick]);
+
+  /** The Today card: one row per meeting of today, the hero's tagged. `wallHero` is the wall's own choice (the amber line and Join belong to the meeting after it); `shown` is what the hero shows. */
+  const after = (wallHero: Meeting | undefined, shown: Meeting | undefined, inCall: boolean, leaveSignal: typeof leave, canPick: boolean, source: readonly Meeting[] = list): NextCardProps => {
+    const all = todayRows(source === list ? today : todayMeetings(source, dayEvents, m.now), shown ? occurrenceId(shown) : null, m.now);
+    const following = meetingsAfter(source, wallHero, m.now);
+    // While On Air is live the list shows no more titles than the card did before it: the meeting on screen and the next three after the wall's own pick. The heading still counts all of today.
+    const allowed = new Set([...(shown ? [occurrenceId(shown)] : []), ...following.slice(0, LIVE_TITLES).map(occurrenceId)]);
+    const rows = onAir ? all.filter((r) => allowed.has(r.id)) : all;
+    return { kind: 'after', rows, total: all.length, hero: wallHero, after: meetingsAfter(source, wallHero, m.now)[0], labels, now: m.now, inCall, leave: leaveSignal, onJoin: m.join, onPick: canPick && !onAir ? setPick : undefined, accounts, lastOk: m.lastOk };
   };
 
   let message: string | null = null;
@@ -224,18 +237,23 @@ export function Meet() {
     parts = {
       hero: <StaleHero m={m} meeting={lastNext} label={labels.get(lastNext.accountId) ?? ''} at={m.lastKnown.at} />,
       meeting: lastNext,
-      next: after(lastNext, false, null),
+      next: after(lastNext, lastNext, false, null, false, m.lastKnown.meetings),
     };
-  } else if (empty) {
-    parts = { hero: <EmptyHero m={m} />, next: { kind: 'nothing', accounts, lastOk: m.lastOk } };
+  } else if (empty && !picked.meeting) {
+    // Nothing is left to come, but today's earlier meetings still list (and can be picked).
+    parts = { hero: <EmptyHero m={m} />, next: today.length > 0 ? after(undefined, undefined, false, null, true) : { kind: 'nothing', accounts, lastOk: m.lastOk } };
   } else {
-    const hero = nextMeeting(list, m.now) as Meeting;
+    const natural = nextMeeting(list, m.now);
+    // A meeting picked from the Today list takes the hero; what the wall picks by itself does not change.
+    const hero = (picked.meeting ?? natural) as Meeting;
+    // A meeting that is only in the day feed has a day key the brief cannot answer for: the brief and Ask are for the read's own meetings.
+    const inRead = list.some((l) => occurrenceId(l) === occurrenceId(hero));
     parts = {
-      hero: <Hero m={m} meeting={hero} label={labels.get(hero.accountId) ?? ''} events={day.events} />,
+      hero: <Hero m={m} meeting={hero} label={labels.get(hero.accountId) ?? ''} events={day.events} picked={picked.meeting ? { onBack: () => setPick(null) } : undefined} />,
       meeting: hero,
       details: hero.details,
-      briefKey: hero.key,
-      next: after(hero, false, leave),
+      briefKey: inRead ? hero.key : null,
+      next: after(natural, hero, false, leave, true),
       ordinary: true,
     };
   }
@@ -247,7 +265,7 @@ export function Meet() {
       meeting: callMeeting,
       details: callMeeting?.details,
       briefKey: callMeeting?.key ?? null,
-      next: parts.ordinary || (parts.next.kind === 'after' && !none) ? after(callMeeting, true, leave) : parts.next,
+      next: parts.ordinary || (parts.next.kind === 'after' && !none) ? after(callMeeting, callMeeting, true, leave, false) : parts.next,
     };
   }
 

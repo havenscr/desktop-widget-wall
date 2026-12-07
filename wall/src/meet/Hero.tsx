@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { IconCalendarEvent, IconLinkOff, IconMoodSmile, IconVideo } from '@tabler/icons-react';
+import { IconArrowBackUp, IconCalendarEvent, IconLinkOff, IconMoodSmile, IconVideo } from '@tabler/icons-react';
 import { invoke } from '../bridge/tauri';
 import type { DayEvent } from '../ribbon/model';
 import { formatClock } from '../clock/format';
@@ -54,7 +54,7 @@ import {
   type LaterKeySpec,
 } from './heroModel';
 import { People } from './PersonCard';
-import { joinIsUrgent, mayBeOutOfDate, type Meeting } from './model';
+import { clockText, joinIsUrgent, mayBeOutOfDate, type Meeting } from './model';
 import type { MeetState } from './useMeet';
 
 /** The ring: 120 px (drawn on a 164 grid, stroke 6), the number inside and its unit under it. */
@@ -342,11 +342,11 @@ function Keys({ meeting, m, openKey, showBrief }: { meeting: Meeting | undefined
  * `meeting` it is a plain call (an ad hoc call, or the calendar cannot be read): the status, the time, the four
  * keys and nothing else, under "Call in progress".
  */
-export function Hero({ m, meeting, label, events }: { m: MeetState; meeting: Meeting | undefined; label: string; events: readonly DayEvent[] }) {
+export function Hero({ m, meeting, label, events, picked }: { m: MeetState; meeting: Meeting | undefined; label: string; events: readonly DayEvent[]; picked?: { onBack: () => void } }) {
   const call = useSignalStore((s) => s.call);
   const [brief, showBrief] = useBrief();
   const openKey = meeting ? matchDayEvent(meeting, events)?.key : undefined;
-  const status = meeting ? statusLine(meeting, m.now, call) : { text: call ? `In call, ${callWord(call.kind)}` : 'Call', tone: 'call' as const };
+  const status = meeting && picked ? { text: `${Date.parse(meeting.end) <= m.now ? 'Earlier today' : 'Today'} at ${clockText(Date.parse(meeting.start))}`, tone: 'next' as const } : meeting ? statusLine(meeting, m.now, call) : { text: call ? `In call, ${callWord(call.kind)}` : 'Call', tone: 'call' as const };
   const ring = meeting ? ringOf(meeting, m.now, call !== null) : null;
   const clock = formatClock(new Date(m.now));
   const title = meeting?.title ?? 'Call in progress';
@@ -360,9 +360,17 @@ export function Hero({ m, meeting, label, events }: { m: MeetState; meeting: Mee
   return (
     <div className="meet-hero deck" aria-label="Next meeting" data-tone={status.tone} data-plain={meeting ? undefined : 'true'}>
       <div className="meet-hero-st">
-        <span className="meet-st" data-tone={status.tone}>
-          <i aria-hidden="true" />
-          {status.text}
+        <span className="meet-st-wrap">
+          <span className="meet-st" data-tone={status.tone}>
+            <i aria-hidden="true" />
+            {status.text}
+          </span>
+          {picked && (
+            <button type="button" className="meet-back" onClick={picked.onBack} {...tip('Show the meeting the wall picks by itself again')}>
+              <IconArrowBackUp size={22} stroke={1.8} aria-hidden="true" />
+              Back to now
+            </button>
+          )}
         </span>
         {/* The recording chip sits between the status and the time, clear of the lights section. */}
         <HeroChip />
