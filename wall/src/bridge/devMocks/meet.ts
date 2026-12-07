@@ -330,6 +330,7 @@ export function registerMeetMocks(): void {
     if (how === 'fail' || (how === 'nochat' && args?.action !== 'copy')) return Promise.reject(new Error(how === 'fail' ? 'failed' : 'unavailable'));
     return undefined;
   });
+  mocks.set('wall2_meet_hold_invite', () => undefined);
   // `?front=missing`: Open in Teams / Open in Zoom in a call finds no window.
   mocks.set('wall2_call_front', () => (knob('front') === 'missing' ? Promise.reject(new Error('failed')) : undefined));
   // `?checklist=none|four|long`: the first-meeting checklist file (missing, four items, eight long ones; refused is `?checklist=refused`).

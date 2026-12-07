@@ -691,6 +691,10 @@ pub(crate) struct Cand {
     pub cloaked: bool,
     /// The title starts with the word Calendar (only set for a window the set accepts).
     pub calendar: bool,
+    /// The title contains the word Meeting, so it is a call window (only set for a window the set accepts).
+    pub call: bool,
+    /// The window's area in pixels, to tell the biggest window of an app when no title says which is the call.
+    pub area: i64,
 }
 
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
@@ -719,11 +723,19 @@ pub(crate) fn pick_target(app: &AppDef, remembered: Option<&Remembered>, candida
     }
 }
 
-/// The window "Open in Teams" and "Open in Zoom" bring forward during a call: the topmost visible, uncloaked, unowned,
-/// titled window of the app's programs (`candidates` is in z order, topmost first). None when the app has no such window.
+/// The window "Open in Teams" and "Open in Zoom" bring forward during a call, from the visible, uncloaked, unowned,
+/// titled windows of the app's programs (`candidates` is in z order, topmost first): the topmost one whose title says
+/// Meeting (the call window; Zoom's is "Zoom Meeting"), else the largest. None when the app has no such window.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) fn pick_call_window(app: &AppDef, candidates: &[Cand]) -> Option<Remembered> {
-    candidates.iter().find(|c| c.visible && !c.cloaked && !c.owned && c.has_title && app.accepts(&c.image)).map(remembered_of)
+    let usable: Vec<&Cand> = candidates.iter().filter(|c| c.visible && !c.cloaked && !c.owned && c.has_title && app.accepts(&c.image)).collect();
+    let mut best: Option<&Cand> = None;
+    for c in &usable {
+        if best.map_or(true, |b| c.area > b.area) {
+            best = Some(c);
+        }
+    }
+    usable.iter().find(|c| c.call).copied().or(best).map(remembered_of)
 }
 
 /// The library set of a call app (`teams` or `zoom`): the programs its keys go to. None for any other word.
@@ -1948,6 +1960,8 @@ pub(crate) mod win {
                     cloaked != 0
                 },
                 calendar: accepted && sys::title_matches(h, "Calendar"),
+                call: accepted && sys::title_contains(h, "Meeting"),
+                area: if accepted { sys::window_area(h) } else { 0 },
                 image,
             });
         }
@@ -3307,22 +3321,28 @@ mod tests {
     }
 
     fn cand(hwnd: isize, image: &str) -> Cand {
-        Cand { hwnd, pid: hwnd as u32, image: image.to_string(), visible: true, owned: false, has_title: true, main: true, cloaked: false, calendar: false }
+        Cand { hwnd, pid: hwnd as u32, image: image.to_string(), visible: true, owned: false, has_title: true, main: true, cloaked: false, calendar: false, call: false, area: 0 }
     }
 
     #[test]
-    fn the_call_window_is_the_topmost_visible_titled_window_of_the_call_app() {
+    fn the_call_window_is_the_one_titled_meeting_else_the_largest_visible_window() {
         let teams = call_app("teams").expect("teams");
-        let mut hidden = cand(1, r"C:\x\ms-teams.exe");
-        hidden.visible = false;
-        let mut owned = cand(2, r"C:\x\ms-teams.exe");
-        owned.owned = true;
-        let mut cloaked = cand(3, r"C:\x\ms-teams.exe");
-        cloaked.cloaked = true;
-        let cands = [cand(9, r"C:\x\code.exe"), hidden, owned, cloaked, cand(4, r"C:\x\ms-teams.exe"), cand(5, r"C:\x\ms-teams.exe")];
-        assert_eq!(pick_call_window(&teams, &cands).map(|r| r.hwnd), Some(4));
-        assert_eq!(pick_call_window(&teams, &[cand(9, r"C:\x\zoom.exe")]), None);
-        assert_eq!(pick_call_window(&call_app("zoom").expect("zoom"), &[cand(9, r"C:\x\zoom.exe")]).map(|r| r.hwnd), Some(9));
+        let win = |hwnd: isize, area: i64, call: bool| Cand { area, call, ..cand(hwnd, r"C:\x\ms-teams.exe") };
+        let hidden = Cand { visible: false, call: true, area: 9_000_000, ..cand(1, r"C:\x\ms-teams.exe") };
+        let owned = Cand { owned: true, call: true, area: 9_000_000, ..cand(2, r"C:\x\ms-teams.exe") };
+        let cloaked = Cand { cloaked: true, call: true, area: 9_000_000, ..cand(3, r"C:\x\ms-teams.exe") };
+        let untitled = Cand { has_title: false, call: true, area: 9_000_000, ..cand(6, r"C:\x\ms-teams.exe") };
+        let other = Cand { call: true, area: 9_000_000, ..cand(9, r"C:\x\code.exe") };
+        // The main window is on top and big; the call window below it is titled Meeting: the call window wins.
+        let cands = [other.clone(), hidden.clone(), owned.clone(), cloaked.clone(), untitled.clone(), win(4, 2_000_000, false), win(5, 500_000, true), win(7, 600_000, true)];
+        assert_eq!(pick_call_window(&teams, &cands).map(|r| r.hwnd), Some(5), "topmost titled Meeting, whatever the sizes");
+        // No window says Meeting: the largest visible one, the topmost of equals.
+        let cands = [hidden, owned, cloaked, untitled, win(4, 800_000, false), win(5, 2_000_000, false), win(7, 2_000_000, false)];
+        assert_eq!(pick_call_window(&teams, &cands).map(|r| r.hwnd), Some(5));
+        assert_eq!(pick_call_window(&teams, &[other]), None);
+        assert_eq!(pick_call_window(&teams, &[]), None);
+        let zoom = Cand { call: true, area: 100, ..cand(8, r"C:\x\zoom.exe") };
+        assert_eq!(pick_call_window(&call_app("zoom").expect("zoom"), &[Cand { area: 5_000_000, ..cand(7, r"C:\x\zoom.exe") }, zoom]).map(|r| r.hwnd), Some(8));
         assert!(call_app("browser").is_none());
     }
 

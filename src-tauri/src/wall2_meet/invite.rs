@@ -13,11 +13,11 @@ const GONE: &str = "gone";
 const UNAVAILABLE: &str = "unavailable";
 const FAILED: &str = "failed";
 
-/// The dial-in details an invite may carry. Kept in Rust only, never logged.
+/// The dial-in details an invite may carry: a number, a conference ID, or both. Kept in Rust only, never logged.
 #[derive(Clone, PartialEq)]
 pub struct Dial {
-    pub number: String,
-    pub conference_id: String,
+    pub number: Option<String>,
+    pub conference_id: Option<String>,
 }
 
 impl std::fmt::Debug for Dial {
@@ -38,18 +38,28 @@ fn clean_conference_id(raw: &str) -> Option<String> {
     ok.then(|| t.to_string())
 }
 
-/// The dial-in number and conference ID of an event's `onlineMeeting` object (`tollNumber`,
-/// `conferenceId`), only when both pass a strict character check. None when the invite carries
-/// neither or only one of them.
+/// The first of Graph's `onlineMeetingInfo` numbers that passes the character check: `tollNumber`, else the first valid
+/// `phones[].number`, else the first valid `tollFreeNumbers[]` entry.
+fn dial_number(meeting: &Value) -> Option<String> {
+    let text = |v: &Value| v.as_str().and_then(clean_number);
+    meeting
+        .get("tollNumber")
+        .and_then(text)
+        .or_else(|| meeting.get("phones").and_then(Value::as_array).and_then(|rows| rows.iter().find_map(|p| p.get("number").and_then(text))))
+        .or_else(|| meeting.get("tollFreeNumbers").and_then(Value::as_array).and_then(|rows| rows.iter().find_map(text)))
+}
+
+/// The dial-in number and conference ID of an event's `onlineMeeting` object, each only when it passes a strict character
+/// check. Either may stand alone (a conference ID with no number is still worth copying). None when the invite carries neither.
 pub fn dial_in(event: &Value) -> Option<Dial> {
     let meeting = event.get("onlineMeeting")?;
-    let number = clean_number(meeting.get("tollNumber")?.as_str()?)?;
-    let id = match meeting.get("conferenceId")? {
-        Value::String(s) => s.clone(),
-        Value::Number(n) => n.to_string(),
-        _ => return None,
+    let number = dial_number(meeting);
+    let conference_id = match meeting.get("conferenceId") {
+        Some(Value::String(s)) => clean_conference_id(s),
+        Some(Value::Number(n)) => clean_conference_id(&n.to_string()),
+        _ => None,
     };
-    Some(Dial { number, conference_id: clean_conference_id(&id)? })
+    (number.is_some() || conference_id.is_some()).then_some(Dial { number, conference_id })
 }
 
 /// The Teams meeting chat's thread id (`19:meeting_...@thread.v2`) from a join link, which holds
@@ -78,9 +88,25 @@ pub fn chat_links(thread: &str) -> (String, String) {
 /// What Copy join info puts on the clipboard: the join link, then the dial-in number and
 /// conference ID when the invite carries them, as plain text.
 pub fn join_info_text(join_url: &str, dial: Option<&Dial>) -> String {
-    match dial {
-        Some(d) => format!("Join: {join_url}\nDial-in: {}\nConference ID: {}", d.number, d.conference_id),
-        None => format!("Join: {join_url}"),
+    let mut text = format!("Join: {join_url}");
+    if let Some(d) = dial {
+        if let Some(n) = &d.number {
+            text.push_str(&format!("\nDial-in: {n}"));
+        }
+        if let Some(c) = &d.conference_id {
+            text.push_str(&format!("\nConference ID: {c}"));
+        }
+    }
+    text
+}
+
+/// What Open in Teams does for a meeting with no chat link: `raised` is whether the Teams window came forward; when it did
+/// not (Teams is not running), `start` launches Teams and the answer is whether that worked.
+fn teams_without_chat(raised: bool, start: impl FnOnce() -> bool) -> Result<(), String> {
+    if raised || start() {
+        Ok(())
+    } else {
+        Err(FAILED.to_string())
     }
 }
 
@@ -106,6 +132,18 @@ fn valid_meeting_key(key: &str) -> bool {
     let Some((generation, index)) = key.split_once('-') else { return false };
     let digits = |s: &str, max: usize| !s.is_empty() && s.len() <= max && s.bytes().all(|b| b.is_ascii_digit());
     digits(generation, 19) && digits(index, 3)
+}
+
+/// Keep (`Some(key)`) or let go (`None`) the invite of the call in progress, so Chat panel still works after the meeting leaves the
+/// calendar window. The page calls it when a call starts on a meeting and when the call ends.
+#[tauri::command]
+pub fn wall2_meet_hold_invite(window: tauri::WebviewWindow, key: Option<String>) -> Result<(), String> {
+    super::require_wall2(window.label())?;
+    if key.as_deref().is_some_and(|k| !valid_meeting_key(k)) {
+        return Err(GONE.to_string());
+    }
+    super::service::hold_invite(super::links(), key.as_deref());
+    Ok(())
 }
 
 /// Copy join info, Open chat or Open in Teams for the meeting behind `key` (a next-meetings key).
@@ -140,7 +178,8 @@ pub async fn wall2_meet_invite_action(window: tauri::WebviewWindow, key: String,
         Action::Chat | Action::Teams => {
             let Some(thread) = thread_id(&url) else {
                 if action == Action::Teams {
-                    return crate::wall2_keys::front_call_window("teams").await.map_err(|_| FAILED.to_string());
+                    let raised = crate::wall2_keys::front_call_window("teams").await.is_ok();
+                    return teams_without_chat(raised, || window.opener().open_url("msteams:", None::<&str>).is_ok());
                 }
                 return Err(UNAVAILABLE.to_string());
             };
@@ -190,28 +229,55 @@ mod tests {
     #[test]
     fn dial_in_needs_a_clean_number_and_id() {
         let ev = json!({ "onlineMeeting": { "joinUrl": JOIN, "tollNumber": "+1 555-010-0199", "conferenceId": "123 456 789#" } });
-        assert_eq!(dial_in(&ev), Some(Dial { number: "+1 555-010-0199".into(), conference_id: "123 456 789#".into() }));
+        assert_eq!(dial_in(&ev), Some(Dial { number: Some("+1 555-010-0199".into()), conference_id: Some("123 456 789#".into()) }));
         let numeric = json!({ "onlineMeeting": { "tollNumber": "+15550100199", "conferenceId": 123456789 } });
-        assert_eq!(dial_in(&numeric).map(|d| d.conference_id), Some("123456789".into()));
+        assert_eq!(dial_in(&numeric).and_then(|d| d.conference_id), Some("123456789".into()));
         for bad in [
             json!({ "onlineMeeting": { "joinUrl": JOIN } }),
-            json!({ "onlineMeeting": { "tollNumber": "+1 555", "conferenceId": "" } }),
-            json!({ "onlineMeeting": { "tollNumber": "call me", "conferenceId": "123" } }),
-            json!({ "onlineMeeting": { "tollNumber": "+1 555", "conferenceId": "12\n3" } }),
+            json!({ "onlineMeeting": { "tollNumber": "call me", "conferenceId": "" } }),
+            json!({ "onlineMeeting": { "tollNumber": "call me", "conferenceId": "12\n3" } }),
+            json!({ "onlineMeeting": { "phones": [{ "number": "x" }], "tollFreeNumbers": ["none"] } }),
             json!({}),
         ] {
             assert_eq!(dial_in(&bad), None, "{bad}");
         }
     }
 
+    // Shaped like Graph's documented onlineMeetingInfo: conferenceId, joinUrl, phones[{ number, type }], quickDial, tollFreeNumbers, tollNumber.
+    #[test]
+    fn dial_in_falls_back_to_phones_then_toll_free_and_keeps_a_lone_conference_id() {
+        let phones = json!({ "onlineMeeting": { "joinUrl": JOIN, "conferenceId": "987654321", "quickDial": "987654321,,,", "phones": [{ "number": "call us", "type": "mobile" }, { "number": "+44 20 7946 0000", "type": "business" }], "tollFreeNumbers": ["+1 800 555 0100"] } });
+        assert_eq!(dial_in(&phones), Some(Dial { number: Some("+44 20 7946 0000".into()), conference_id: Some("987654321".into()) }));
+        let toll_free = json!({ "onlineMeeting": { "conferenceId": "987654321", "phones": [], "tollFreeNumbers": ["bad!", "+1 800 555 0100"] } });
+        assert_eq!(dial_in(&toll_free).and_then(|d| d.number), Some("+1 800 555 0100".into()));
+        let toll_wins = json!({ "onlineMeeting": { "tollNumber": "+1 555 010 0199", "phones": [{ "number": "+44 20 7946 0000" }], "tollFreeNumbers": ["+1 800 555 0100"] } });
+        assert_eq!(dial_in(&toll_wins), Some(Dial { number: Some("+1 555 010 0199".into()), conference_id: None }));
+        let id_only = json!({ "onlineMeeting": { "joinUrl": JOIN, "conferenceId": "987 654 321#", "tollNumber": null, "phones": null } });
+        assert_eq!(dial_in(&id_only), Some(Dial { number: None, conference_id: Some("987 654 321#".into()) }));
+        let long = "9".repeat(33);
+        assert_eq!(dial_in(&json!({ "onlineMeeting": { "tollNumber": long, "phones": [{ "number": "+1 555 010 0199" }] } })).and_then(|d| d.number), Some("+1 555 010 0199".into()), "over the limit falls through");
+    }
+
+    #[test]
+    fn teams_without_a_chat_link_starts_teams_only_when_it_could_not_be_raised() {
+        let mut started = 0;
+        assert_eq!(teams_without_chat(true, || { started += 1; true }), Ok(()));
+        assert_eq!(started, 0, "raised: nothing is started");
+        assert_eq!(teams_without_chat(false, || { started += 1; true }), Ok(()));
+        assert_eq!(started, 1);
+        assert_eq!(teams_without_chat(false, || false), Err("failed".to_string()));
+    }
+
     #[test]
     fn join_info_is_plain_text_with_or_without_dial_in() {
-        let dial = Dial { number: "+1 555-010-0199".into(), conference_id: "123 456 789#".into() };
+        let dial = Dial { number: Some("+1 555-010-0199".into()), conference_id: Some("123 456 789#".into()) };
         assert_eq!(join_info_text("https://teams.microsoft.com/l/meetup-join/x", None), "Join: https://teams.microsoft.com/l/meetup-join/x");
         assert_eq!(
             join_info_text("https://teams.microsoft.com/l/meetup-join/x", Some(&dial)),
             "Join: https://teams.microsoft.com/l/meetup-join/x\nDial-in: +1 555-010-0199\nConference ID: 123 456 789#"
         );
+        let id_only = Dial { number: None, conference_id: Some("123 456 789#".into()) };
+        assert_eq!(join_info_text("https://teams.microsoft.com/l/meetup-join/x", Some(&id_only)), "Join: https://teams.microsoft.com/l/meetup-join/x\nConference ID: 123 456 789#");
         assert_eq!(format!("{dial:?}"), "Dial(<redacted>)");
     }
 
@@ -234,6 +300,10 @@ mod tests {
         let body = &src[start..start + src[start..].find("\n}\n").expect("end")];
         assert!(body.contains("super::require_wall2(window.label())?;"));
         assert!(body.lines().next().unwrap().ends_with("-> Result<(), String> {"));
-        assert!(!body.contains("println!") && !body.contains("log"));
+        // No log macro call anywhere in the file's code (the test module's own text is cut off first).
+        let code = &src[..src.find("#[cfg(test)]").expect("tests")];
+        for mac in ["println!", "eprintln!", "print!", "eprint!", "dbg!", "log::", "tracing::", "trace!", "debug!", "info!", "warn!", "error!", "meetlog"] {
+            assert!(!code.contains(mac), "{mac}");
+        }
     }
 }

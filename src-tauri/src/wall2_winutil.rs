@@ -60,6 +60,12 @@ pub(crate) fn title_starts_with(title: &str, prefix: &str) -> bool {
     !prefix.is_empty() && title.len() >= prefix.len() && title.is_char_boundary(prefix.len()) && title[..prefix.len()].eq_ignore_ascii_case(prefix)
 }
 
+/// Whether a title contains a word, ignoring case. Only tested, never kept or sent anywhere.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn title_contains(title: &str, word: &str) -> bool {
+    !word.trim().is_empty() && title.to_lowercase().contains(&word.trim().to_lowercase())
+}
+
 /// Whether a title is that of a main Outlook window (New Outlook or classic): it starts with a
 /// folder or module name (Mail, Inbox, Calendar, People, Tasks, To Do) followed by a dash. A compose or reminder window is titled by its subject or as a message, so
 /// it does not match. The title is only tested here, never kept or sent anywhere.
@@ -182,6 +188,24 @@ pub(crate) mod sys {
         super::title_starts_with(&String::from_utf16_lossy(&buf[..n]), prefix)
     }
 
+    /// Whether a window's title contains a word. Read from the window's own record into a local buffer
+    /// (no message is sent) and only compared, never returned.
+    pub fn title_contains(h: isize, word: &str) -> bool {
+        let mut buf = [0u16; 256];
+        let n = unsafe { InternalGetWindowText(hwnd(h), &mut buf) };
+        let n = (n.max(0) as usize).min(buf.len());
+        super::title_contains(&String::from_utf16_lossy(&buf[..n]), word)
+    }
+
+    /// The window's area in pixels (0 when it cannot be read).
+    pub fn window_area(h: isize) -> i64 {
+        let mut r = windows::Win32::Foundation::RECT::default();
+        if unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowRect(hwnd(h), &mut r) }.is_err() {
+            return 0;
+        }
+        ((r.right - r.left).max(0) as i64) * ((r.bottom - r.top).max(0) as i64)
+    }
+
     /// Whether a window's title is that of a main Outlook window. Read from the window's own
     /// record into a local buffer (no message is sent) and only compared, never returned.
     pub fn title_is_main_outlook(h: isize) -> bool {
@@ -242,6 +266,14 @@ pub(crate) mod sys {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_title_word_is_found_ignoring_case() {
+        assert!(title_contains("Weekly sync | Microsoft Teams Meeting", "Meeting"));
+        assert!(title_contains("zoom meeting", "Meeting"));
+        assert!(!title_contains("Chat | Microsoft Teams", "Meeting"));
+        assert!(!title_contains("Anything", " "));
+    }
+
     use super::*;
 
     #[test]

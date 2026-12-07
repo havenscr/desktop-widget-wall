@@ -43,6 +43,7 @@ for (const p of details.people) if (EMAILS[p.name]) (p as unknown as Record<stri
 const m = (key: string, title: string, from: number, to: number, over: Partial<Meeting> = {}): Meeting => ({ key, accountId: 'work', title, start: at(from), end: at(to), canJoin: false, ...over });
 const accounts = [{ id: 'work', label: 'Work', state: 'ok' as const }];
 let sent: { command: string; args?: unknown }[] = [];
+let holds: unknown[] = [];
 
 const serve = (meetings: Meeting[], day: unknown[] = []) => {
   const data: MeetData = { accounts, meetings };
@@ -50,6 +51,7 @@ const serve = (meetings: Meeting[], day: unknown[] = []) => {
   mocks.set('wall2_meet_day', () => ({ accounts, events: day }));
   mocks.set('wall2_meet_checklist', () => ({ state: 'missing', items: [], reason: null }));
   mocks.set('wall2_keys_library', () => LIBRARY_DATA);
+  mocks.set('wall2_meet_hold_invite', (args) => (holds.push(args), null));
   for (const c of ['wall2_keys_send_library', 'wall2_meet_join', 'wall2_open_event', 'wall2_meet_checklist_open', 'wall2_meet_person_action', 'wall2_open_camera', 'wall2_meet_invite_action', 'wall2_call_front']) {
     mocks.set(c, (args) => (sent.push({ command: c, args }), null));
   }
@@ -77,6 +79,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   sent = [];
+  holds = [];
   resetTools();
   resetLibIndex();
   resetMeetStore();
@@ -346,6 +349,7 @@ it('in a call Raise hand sends the library key, Chat panel and Open in Teams rea
   fireEvent.click(keys[4]);
   await flush(600);
   expect(sent).toEqual([{ command: 'wall2_keys_send_library', args: { id: 'teams-hand' } }]);
+  expect(keys[4].getAttribute('data-role')).toBe('teams-hand');
   sent = [];
   fireEvent.click(keys[6]);
   fireEvent.click(keys[7]);
@@ -373,6 +377,7 @@ it('in a Zoom call Raise hand and Chat panel send library keys and Open in Zoom 
     { command: 'wall2_keys_send_library', args: { id: 'zoom-chat' } },
     { command: 'wall2_call_front', args: { kind: 'zoom' } },
   ]);
+  expect(keys.slice(4).map((k) => k.getAttribute('data-role'))).toEqual(['zoom-hand', null, 'zoom-chat', 'open-call-app']);
 });
 
 it('Open in Teams in a call says "Teams not found" when there is no window, and a plain call with no meeting has no chat panel key', async () => {
@@ -387,6 +392,23 @@ it('Open in Teams in a call says "Teams not found" when there is no window, and 
   expect(keys[7].textContent).toBe('Teams not found');
   await flush(4100);
   expect(keys[7].textContent).toBe('Open in Teams');
+});
+
+it('a call on a joinable meeting asks Rust to keep its invite, so Chat panel still works after the meeting leaves the calendar read; the call ending lets go', async () => {
+  serve([m('1-0', 'Design review', -10, 20, { canJoin: true, details })]);
+  await setCall(call());
+  const { container } = await renderMeet();
+  expect(holds).toEqual([{ key: '1-0' }]);
+  // The calendar read no longer lists the overrunning meeting: the page keeps its retained meeting and key, Chat panel sends the same key.
+  serve([]);
+  sent = [];
+  fireEvent.click(deck(container)[6]);
+  await flush(10);
+  expect(sent).toEqual([{ command: 'wall2_meet_invite_action', args: { key: '1-0', action: 'chat' } }]);
+  expect(holds).toEqual([{ key: '1-0' }]);
+  await setCall(null);
+  await flush(10);
+  expect(holds.at(-1)).toEqual({ key: null });
 });
 
 it('a call in the browser keeps all eight keys dashed or dim', async () => {

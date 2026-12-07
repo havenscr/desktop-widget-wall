@@ -208,12 +208,31 @@ pub struct Links {
     /// The next-meetings read's join keys again, to (account id, dial-in number and conference ID), for Copy join
     /// info. Swapped with `map` on each next read; never logged or sent to the page.
     pub dial_map: HashMap<String, (String, super::invite::Dial)>,
+    /// The invite of the call in progress (key, account id, join link, dial-in details), kept across next-meetings reads so the
+    /// Chat panel key still works when an overrunning meeting drops out of the calendar window. Set by `hold_invite` while the
+    /// key is still live, cleared when the call ends (`hold_invite(None)`) and at sign-out. Never logged or sent to the page.
+    pub held_invite: Option<HeldInvite>,
     /// Person keys (`p<read>-<n>`) to (account id, address), swapped on each next read. The
     /// address reaches the page only through `wall2_meet_person_address`; see `people.rs`.
     pub person_map: HashMap<String, (String, String)>,
     /// Person key to (account id, the saved-contact answer), filled by `wall2_meet_person_contact`
     /// and swapped with `person_map`: cleared on each next read and at sign-out.
     pub contact_map: HashMap<String, (String, ContactAnswer)>,
+}
+
+/// The invite of the call in progress, see `Links::held_invite`.
+#[derive(Clone)]
+pub struct HeldInvite {
+    pub key: String,
+    pub account_id: String,
+    pub url: String,
+    pub dial: Option<super::invite::Dial>,
+}
+
+impl std::fmt::Debug for HeldInvite {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HeldInvite(<redacted>)")
+    }
 }
 
 /// What the contact lookup found for one person, kept for the life of one next-meetings read.
@@ -256,8 +275,28 @@ pub fn lookup_link(links: &Mutex<Links>, key: &str) -> Option<String> {
 /// None for a key from an older read or a meeting with no join link. A day key has no dial-in details.
 pub fn lookup_invite(links: &Mutex<Links>, key: &str) -> Option<(String, Option<super::invite::Dial>)> {
     let guard = links.lock().unwrap_or_else(|e| e.into_inner());
-    let (_, url) = guard.map.get(key)?;
-    Some((url.clone(), guard.dial_map.get(key).map(|(_, d)| d.clone())))
+    if let Some((_, url)) = guard.map.get(key) {
+        return Some((url.clone(), guard.dial_map.get(key).map(|(_, d)| d.clone())));
+    }
+    // The meeting dropped out of the calendar window during a call: the held invite answers for its own key only.
+    guard.held_invite.as_ref().filter(|h| h.key == key).map(|h| (h.url.clone(), h.dial.clone()))
+}
+
+/// Keep the invite behind `key` for the call in progress (`Some`), or let it go (`None`, at the end of the call). A key that is
+/// neither live nor already the held one holds nothing and changes nothing. True when something is held after the call.
+pub fn hold_invite(links: &Mutex<Links>, key: Option<&str>) -> bool {
+    let mut guard = links.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(key) = key else {
+        guard.held_invite = None;
+        return false;
+    };
+    if guard.held_invite.as_ref().is_some_and(|h| h.key == key) {
+        return true;
+    }
+    let Some((account_id, url)) = guard.map.get(key).cloned() else { return false };
+    let dial = guard.dial_map.get(key).map(|(_, d)| d.clone());
+    guard.held_invite = Some(HeldInvite { key: key.to_string(), account_id, url, dial });
+    true
 }
 
 /// The iCalUId behind a next-meetings key (the brief's lookup). None for a key from an older
@@ -1219,6 +1258,9 @@ pub fn sign_out(id: &str, store: &dyn SecretStore, core: &Mutex<Core>, links: &M
     l.day_map.retain(|_, (account, _)| account != id);
     l.ical_map.retain(|_, (account, _)| account != id);
     l.dial_map.retain(|_, (account, _)| account != id);
+    if l.held_invite.as_ref().is_some_and(|h| h.account_id == id) {
+        l.held_invite = None;
+    }
     l.person_map.retain(|_, (account, _)| account != id);
     l.contact_map.retain(|_, (account, _)| account != id);
     l.web_map.retain(|_, target| target.account_id != id);
@@ -1630,6 +1672,46 @@ mod tests {
         let p = read_next(&[acct("work"), acct("second")], &store, &t, &g, &core, &links, NOW + 10);
         assert_eq!(p.meetings[0].key, "2-0");
         assert!(lookup_link(&links, "1-0").is_none());
+    }
+
+    #[test]
+    fn a_held_invite_survives_the_meeting_dropping_out_of_the_next_read_until_the_call_ends_or_sign_out() {
+        let (store, core) = setup();
+        let links = Mutex::new(Links::default());
+        let t = FakeTokens::new(vec![ok_token("a", None)]);
+        let g = FakeGraph::new(vec![GraphReply::Ok(body("Overrun", "o1"))]);
+        let p = read_next(&[acct("work")], &store, &t, &g, &core, &links, NOW);
+        let key = p.meetings[0].key.clone();
+        assert!(lookup_invite(&links, &key).is_some());
+        assert!(!hold_invite(&links, Some("9-9")), "a key that is not live holds nothing");
+        assert!(links.lock().unwrap().held_invite.is_none());
+        assert!(hold_invite(&links, Some(&key)));
+        // The meeting overruns and the next read no longer lists it: the key map is replaced, the held invite still answers.
+        let t = FakeTokens::new(vec![]);
+        let g = FakeGraph::new(vec![GraphReply::Ok(body("Next one", "o9"))]);
+        let p = read_next(&[acct("work")], &store, &t, &g, &core, &links, NOW + 10);
+        assert_eq!(p.meetings[0].title, "Next one");
+        assert!(lookup_link(&links, &key).is_none());
+        let (url, _) = lookup_invite(&links, &key).expect("held invite answers after the refresh");
+        assert!(url.starts_with("https://teams.microsoft.com/"));
+        assert!(lookup_invite(&links, "7-0").is_none(), "only its own key");
+        assert!(hold_invite(&links, Some(&key)), "asking again keeps it");
+        assert!(!hold_invite(&links, Some("9-9")), "a dead key changes nothing");
+        assert!(lookup_invite(&links, &key).is_some());
+        // The call ends.
+        assert!(!hold_invite(&links, None));
+        assert!(lookup_invite(&links, &key).is_none());
+        // Sign-out drops it too, but only for its own account.
+        let t = FakeTokens::new(vec![ok_token("a", None)]);
+        let g = FakeGraph::new(vec![GraphReply::Ok(body("Again", "o2"))]);
+        let p = read_next(&[acct("work")], &store, &t, &g, &core, &links, NOW + 20);
+        let key = p.meetings[0].key.clone();
+        assert!(hold_invite(&links, Some(&key)));
+        sign_out("second", &store, &core, &links);
+        assert!(links.lock().unwrap().held_invite.is_some());
+        sign_out("work", &store, &core, &links);
+        assert!(links.lock().unwrap().held_invite.is_none());
+        assert_eq!(format!("{:?}", HeldInvite { key: "1-0".into(), account_id: "work".into(), url: "u".into(), dial: None }), "HeldInvite(<redacted>)");
     }
 
     fn body_with_people(ical: &str) -> Value {

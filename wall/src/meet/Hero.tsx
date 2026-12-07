@@ -188,7 +188,7 @@ function DashedKey({ k, tipText }: { k: LaterKeySpec; tipText: string }) {
 }
 
 /** A library key (Raise hand, Zoom's chat panel), sent the way the key deck sends it, under its own label and tooltip. */
-function LibraryKey({ k, id, kind, ctx, tipText }: { k: LaterKeySpec; id: string; kind: 'teams' | 'zoom'; ctx: KeyCtx; tipText: string }) {
+function LibraryKey({ k, id, ctx, tipText }: { k: LaterKeySpec; id: string; ctx: KeyCtx; tipText: string }) {
   const hit = ctx.groups ? allKeys(ctx.groups).get(id) : undefined;
   const ok = !!hit && hit.key.runnable && hit.key.kind !== 'soon';
   if (!ok) return <DashedKey k={k} tipText={!ctx.groups ? 'Reading the key library' : `The key library has no runnable key "${id}"`} />;
@@ -199,7 +199,7 @@ function LibraryKey({ k, id, kind, ctx, tipText }: { k: LaterKeySpec; id: string
       className="meet-key"
       aria-label={k.label}
       data-tint={k.tint}
-      data-role={`${kind}-${id}`}
+      data-role={id}
       onKeyDown={ctx.onKeyDown(hit.key.action)}
       onClick={(e: MouseEvent<HTMLButtonElement>) => {
         if (keyboardOnMouseKey(hit.key.action, e.detail)) return;
@@ -234,9 +234,9 @@ function LaterKey({ k, ctx }: { k: LaterKeySpec; ctx: KeyCtx }) {
     case 'teams':
       return joinable ? <InviteKey k={k} role="open-in-teams" action="teams" tipText={OPEN_IN_TEAMS_TIP} ctx={ctx} /> : <DashedKey k={k} tipText={TEAMS_ONLY_TIP} />;
     case 'hand':
-      return kind === 'teams' || kind === 'zoom' ? <LibraryKey k={k} id={`${kind}-hand`} kind={kind} ctx={ctx} tipText={HAND_TIP(kind)} /> : <DashedKey k={k} tipText={LATER_TIP} />;
+      return kind === 'teams' || kind === 'zoom' ? <LibraryKey k={k} id={`${kind}-hand`} ctx={ctx} tipText={HAND_TIP(kind)} /> : <DashedKey k={k} tipText={LATER_TIP} />;
     case 'panel':
-      if (kind === 'zoom') return <LibraryKey k={k} id="zoom-chat" kind="zoom" ctx={ctx} tipText={PANEL_TIP('zoom')} />;
+      if (kind === 'zoom') return <LibraryKey k={k} id="zoom-chat" ctx={ctx} tipText={PANEL_TIP('zoom')} />;
       if (kind === 'teams') return joinable ? <InviteKey k={k} role="chat-panel" action="chat" tipText={PANEL_TIP('teams')} ctx={ctx} /> : <DashedKey k={k} tipText={NO_MEETING_CHAT_TIP} />;
       return <DashedKey k={k} tipText={LATER_TIP} />;
     case 'front':
@@ -255,6 +255,14 @@ function Keys({ meeting, m, openKey, showBrief }: { meeting: Meeting | undefined
   const call = useSignalStore((s) => s.call);
   const { groups } = useLibGroups();
   const { press, onKeyDown } = useKeyPress(showBrief, () => undefined);
+  // Rust keeps the invite of the meeting the call is on, so Chat panel still works when an overrunning meeting drops out of the
+  // calendar read. Kept while the call lasts, let go when it ends or the meeting changes.
+  const heldKey = call && meeting?.canJoin ? meeting.key : undefined;
+  useEffect(() => {
+    if (!heldKey) return;
+    void invoke('wall2_meet_hold_invite', { key: heldKey }).catch(() => undefined);
+    return () => void invoke('wall2_meet_hold_invite', { key: null }).catch(() => undefined);
+  }, [heldKey]);
   if (call) {
     const specs = callKeys(call.kind, call.camera);
     const ctx: KeyCtx = { meeting, kind: call.kind, groups, press, onKeyDown };
