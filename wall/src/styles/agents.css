@@ -250,7 +250,8 @@
    The padding gives the glow room (18 px beside the cards, into the zone's 30 px gaps; 12 px
    above and below, the rows' own gap, so a scrolled-off card never peeks in) and the negative
    margin pulls the box back out, so the cards keep their size and place. The mask fades the
-   top and bottom bands, so the glow tapers out there instead of ending on a line. */
+   top and bottom bands, so the glow tapers out there instead of ending on a line; its second
+   layer keeps the 20 px scrollbar gutter (ui/scrollbar.css) whole. */
 .lanes-list.scrolls {
   justify-content: flex-start;
   overflow-y: auto;
@@ -259,7 +260,9 @@
   margin: -12px -18px -12px -18px;
   padding: 12px 24px 12px 18px;
   scroll-padding-block: 12px;
-  mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent),
+    linear-gradient(to left, #000 20px, transparent 20px);
+  mask-composite: add;
 }
 .lanes-list.scrolls > .lane {
   /* Border included, so three cards and two gaps fill the list exactly (none clipped). */
