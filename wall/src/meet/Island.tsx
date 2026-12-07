@@ -1,5 +1,6 @@
-import { IconCheck, IconChecklist, IconChevronLeft, IconChevronRight, IconCircle, IconFileText, IconMail, IconUsers } from '@tabler/icons-react';
-import { useState, type ReactNode } from 'react';
+import { IconBrandTeams, IconCheck, IconChecklist, IconChevronLeft, IconChevronRight, IconCircle, IconFileText, IconMail, IconUsers } from '@tabler/icons-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { personAction, type PersonAction } from '../bridge/meetBrief';
 import { invoke } from '../bridge/tauri';
 import { useOnAirLive } from '../onair/useOnAirLiveReport';
 import { tip } from '../ui/HoverTip';
@@ -8,7 +9,8 @@ import { BriefConnect } from './BriefKey';
 import { OFF_LINE, REFRESH_LINE, briefView } from './briefModel';
 import { initials } from './heroModel';
 import { HOW_TO, indexName, inviteSize, islandKinds, stepKind, type IslandKind, type KindId } from './islandModel';
-import { type MeetingDetails, type Reply } from './model';
+import { type MeetingDetails, type Person, type Reply } from './model';
+import { ADDRESS_LINES, usePersonAddress } from './personDetailsModel';
 import { useMeetStore } from './meetStore';
 import { useBrief } from './useBrief';
 import type { ChecklistRead } from './useChecklist';
@@ -50,17 +52,87 @@ function InvitePane({ text }: { text: string }) {
   );
 }
 
+const NO_ADDRESS_TIP = 'The invite gave no address';
+const FAILS: Record<'copy' | 'email' | 'teams', string> = { copy: 'Could not copy', email: 'Could not open email', teams: 'Could not open Teams' };
+
+/** One row of the people pane: initials, the name (hover for the address, click to copy it), the reply word, and Email and Teams keys. */
+function PersonRow({ p }: { p: Person }) {
+  const onAirLive = useOnAirLive();
+  // The address is asked for once, the first time the pointer rests on the name; never on render of the list.
+  const [asked, setAsked] = useState(false);
+  const view = usePersonAddress(asked ? (p.key ?? null) : null, onAirLive);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const [note, setNote] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  const say = (t: string) => {
+    setNote(t);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setNote(null), 2200);
+  };
+  const run = async (action: 'copy' | 'email' | 'teams') => {
+    if (!p.key) return;
+    try {
+      await personAction(p.key, action as PersonAction);
+      if (action === 'copy') say('Copied');
+    } catch {
+      say(FAILS[action]);
+    }
+  };
+  const nameTip = () => {
+    const v = viewRef.current;
+    const line = v.kind === 'address' ? v.address : v.kind === 'none' || v.kind === 'wait' ? ADDRESS_LINES.wait : ADDRESS_LINES[v.kind];
+    return v.kind === 'onair' ? ADDRESS_LINES.onair : `${line}\nClick the name to copy`;
+  };
+  const t = tip(nameTip);
+  const nameHover = {
+    ...t,
+    onMouseEnter: (e: React.MouseEvent) => {
+      setAsked(true);
+      t.onMouseEnter(e);
+    },
+    onFocus: (e: React.FocusEvent) => {
+      setAsked(true);
+      t.onFocus(e);
+    },
+  };
+  const name = p.key ? (
+    <button type="button" className="meet-isl-name meet-isl-namebtn ellipsis" onClick={() => void run('copy')} {...nameHover}>
+      {p.name}
+    </button>
+  ) : (
+    <span className="meet-isl-name ellipsis">{p.name}</span>
+  );
+  const keys = [
+    { action: 'email' as const, Icon: IconMail, cls: 'mint', label: `Email ${p.name}` },
+    { action: 'teams' as const, Icon: IconBrandTeams, cls: 'cyan', label: `Message ${p.name} on Teams` },
+  ];
+  return (
+    <div className="meet-isl-person" data-reply={p.reply} {...tip(`${p.name}: ${REPLY_WORDS[p.reply].toLowerCase()}`)}>
+      <span className="meet-ini lg">{initials(p.name)}</span>
+      {name}
+      <span className="meet-isl-reply" role={note ? 'status' : undefined}>
+        {note ?? REPLY_WORDS[p.reply]}
+      </span>
+      <span className="meet-isl-acts">
+        {keys.map(({ action, Icon, cls, label }) => (
+          <button key={action} type="button" className={`meet-isl-ib ${cls}`} aria-label={label} aria-disabled={p.key ? undefined : true} data-off={p.key ? undefined : 'true'} onClick={() => void run(action)} {...tip(p.key ? label : `${label}: ${NO_ADDRESS_TIP}`)}>
+            <Icon size={22} stroke={1.8} aria-hidden="true" />
+          </button>
+        ))}
+      </span>
+    </div>
+  );
+}
+
 function PeoplePane({ d }: { d: MeetingDetails }) {
   const named = d.people.slice(0, PEOPLE_ROWS);
   const hidden = d.people.length - named.length + d.peopleMore;
   return (
     <div className="meet-isl-people">
       {named.map((p, i) => (
-        <div key={`${p.name}-${i}`} className="meet-isl-person" data-reply={p.reply} {...tip(`${p.name}: ${REPLY_WORDS[p.reply].toLowerCase()}`)}>
-          <span className="meet-ini lg">{initials(p.name)}</span>
-          <span className="meet-isl-name ellipsis">{p.name}</span>
-          <span className="meet-isl-reply">{REPLY_WORDS[p.reply]}</span>
-        </div>
+        <PersonRow key={`${p.name}-${i}`} p={p} />
       ))}
       {hidden > 0 && <div className="meet-xs meet-dimline">+{hidden} more invited</div>}
     </div>
