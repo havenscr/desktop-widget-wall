@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BRIEF_EMPTY } from '../bridge/devMocks/meetBrief';
+import { BRIEF_BUILDING, BRIEF_EMPTY } from '../bridge/devMocks/meetBrief';
 import { Island } from './Island';
 
 let live = false;
@@ -24,5 +24,46 @@ describe('Island brief lines', () => {
     draw();
     expect(screen.queryByText(/Northwind/)).toBeNull();
     expect(screen.getByText(/Hidden while on air/)).toBeTruthy();
+  });
+});
+
+describe('Island ask box', () => {
+  const ask = () => screen.queryByLabelText('Ask about this meeting');
+
+  it('shows in empty mode, with the arrows and the kinds still there', () => {
+    brief = { out: BRIEF_EMPTY, err: null, gaveUp: false, retry: () => {} };
+    render(<Island details={{ calledBy: null, people: [], peopleMore: 0, invite: 'Walk through the options.' }} checklist={{ state: 'ok', items: ['One'], reason: null }} reloadSoon={() => {}} meetingId="m1" briefKey="k" />);
+    expect(ask()).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
+    expect(screen.getByRole('tablist', { name: 'Kinds' })).toBeTruthy();
+  });
+
+  it('shows with nothing else on file (the how-to page) and when the last refresh failed, next to the refresh line', () => {
+    draw();
+    expect(ask()).toBeTruthy();
+    cleanup();
+    brief = { out: BRIEF_EMPTY, err: 'failed', gaveUp: false, retry: () => {} };
+    draw();
+    expect(ask()).toBeTruthy();
+    expect(screen.getByText('Could not refresh')).toBeTruthy();
+  });
+
+  it('stays away while On Air is live, while the brief builds, when it is off and on an error', () => {
+    live = true;
+    draw();
+    expect(ask()).toBeNull();
+    cleanup();
+    live = false;
+    brief = { out: BRIEF_BUILDING, err: null, gaveUp: false, retry: () => {} };
+    draw();
+    expect(ask()).toBeNull();
+    cleanup();
+    brief = { out: null, err: 'off', gaveUp: false, retry: () => {} };
+    draw();
+    expect(ask()).toBeNull();
+    cleanup();
+    brief = { out: null, err: 'failed', gaveUp: false, retry: () => {} };
+    draw();
+    expect(ask()).toBeNull();
   });
 });

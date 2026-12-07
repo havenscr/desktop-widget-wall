@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { invoke } from '../bridge/tauri';
 import { useOnAirLive } from '../onair/useOnAirLiveReport';
 import { tip } from '../ui/HoverTip';
+import { AskBox } from './AskBox';
 import { BriefFeed } from './BriefFeed';
 import { BriefConnect } from './BriefKey';
 import { OFF_LINE, REFRESH_LINE, briefView } from './briefModel';
@@ -11,6 +12,7 @@ import { HOW_TO, indexName, inviteSize, islandKinds, stepKind, type IslandKind, 
 import { type MeetingDetails, type Reply } from './model';
 import { useMeetStore } from './meetStore';
 import { useBrief } from './useBrief';
+import { useBriefAsk } from './useBriefAsk';
 import type { ChecklistRead } from './useChecklist';
 
 const ICONS = { mail: IconMail, users: IconUsers, checklist: IconChecklist } as const;
@@ -40,6 +42,15 @@ function BriefNote({ view, retry }: { view: ReturnType<typeof briefView>; retry:
       )}
     </>
   );
+}
+
+/**
+ * The ask field in the foot of the island's usual pages: the same box as the feed's, for a brief that is connected and ready
+ * but found nothing. It reads Ask's health only while it is drawn, and `useBriefAsk` drops the question with the meeting.
+ */
+function AskFoot({ briefKey, onAir }: { briefKey: string | null; onAir: boolean }) {
+  const ask = useBriefAsk(briefKey, true, onAir);
+  return <AskBox ask={ask} resetKey={briefKey} />;
 }
 
 function InvitePane({ text }: { text: string }) {
@@ -86,7 +97,7 @@ function ChecklistPane({ items, ticked, onTick }: { items: readonly string[]; ti
 }
 
 /** When no kind has anything: how the checklist file works, and its Open file button. Never an empty box. */
-function HowTo({ checklist, reloadSoon, note: brief, top }: { checklist: ChecklistRead; reloadSoon: () => void; note: React.ReactNode; top: string | null }) {
+function HowTo({ checklist, reloadSoon, note: brief, top, ask }: { checklist: ChecklistRead; reloadSoon: () => void; note: React.ReactNode; top: string | null; ask?: ReactNode }) {
   const [note, setNote] = useState<string | null>(null);
   return (
     <section className="panel meet-island" aria-label="Meeting notes">
@@ -129,6 +140,7 @@ function HowTo({ checklist, reloadSoon, note: brief, top }: { checklist: Checkli
           {brief}
         </div>
       </div>
+      {ask && <div className="meet-isl-foot">{ask}</div>}
     </section>
   );
 }
@@ -150,7 +162,10 @@ export function Island({ details, checklist, reloadSoon, meetingId, briefKey = n
   const kinds = islandKinds({ details, checklist: checklist.items });
   if (view.mode === 'feed' && brief.out) return <BriefFeed out={brief.out} view={view} onAir={onAir} retry={brief.retry} briefKey={briefKey} />;
   const note = <BriefNote view={view} retry={brief.retry} />;
-  if (kinds.length === 0) return <HowTo checklist={checklist} reloadSoon={reloadSoon} note={view.mode === 'empty' && !view.stale ? null : note} top={view.mode === 'empty' ? [view.line, ...view.sourceLines].filter(Boolean).join(' · ') : null} />;
+  // Ask stays on the page when the brief is connected and ready but holds nothing yet (and when its last refresh failed).
+  const askable = view.mode === 'empty' && brief.out?.state === 'ready' && !onAir;
+  const ask = askable ? <AskFoot briefKey={briefKey} onAir={onAir} /> : null;
+  if (kinds.length === 0) return <HowTo checklist={checklist} reloadSoon={reloadSoon} note={view.mode === 'empty' && !view.stale ? null : note} top={view.mode === 'empty' ? [view.line, ...view.sourceLines].filter(Boolean).join(' · ') : null} ask={ask ?? undefined} />;
   const found = kinds.findIndex((k) => k.id === sel);
   const index = found < 0 ? 0 : found;
   const cur = kinds[index];
@@ -193,7 +208,7 @@ export function Island({ details, checklist, reloadSoon, meetingId, briefKey = n
         )}
       </div>
       <div className="meet-isl-foot">
-        {view.mode === 'empty' && !view.stale ? <span className="meet-isl-gap" aria-hidden="true" /> : view.line || view.stale ? note : <span className="meet-isl-gap" aria-hidden="true" />}
+        {view.mode === 'empty' && !view.stale ? ask ?? <span className="meet-isl-gap" aria-hidden="true" /> : view.line || view.stale ? <>{note}{ask}</> : <span className="meet-isl-gap" aria-hidden="true" />}
         {many && (
           <>
             <button type="button" className="meet-arrow" aria-label="Previous" onClick={() => go(-1)} {...tip('Show the previous kind')}>

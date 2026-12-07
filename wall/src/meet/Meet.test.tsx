@@ -64,7 +64,7 @@ it('renders the next meeting, the countdown, the list and the accounts', async (
   mocks.set('wall2_meet_next', () => data);
   const { container } = render(<Meet />);
   await flush();
-  expect(screen.getByText('Design review')).toBeTruthy();
+  expect(within(screen.getByLabelText('Next meeting')).getByText('Design review')).toBeTruthy();
   // The status row counts to the start; the ring says the same in minutes.
   expect(screen.getByText('Next, in 3 min')).toBeTruthy();
   expect(container.querySelector('.meet-st[data-tone="next"]')).toBeTruthy();
@@ -146,7 +146,7 @@ it('Calendar unavailable offers Try again, which reads again', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await flush();
   expect(reads(next)).toBe(2);
-  expect(screen.getByText('Design review')).toBeTruthy();
+  expect(within(screen.getByLabelText('Next meeting')).getByText('Design review')).toBeTruthy();
 });
 
 it('does not offer Try again when the problem is not set up', async () => {
@@ -172,7 +172,7 @@ it('lays out the hero, the island and the Next card inside .meet-body; the Next 
   await flush(10);
   const body = container.querySelector('.meet-body')!;
   expect(body).not.toBeNull();
-  for (const label of ['Next meeting', 'Meeting notes', 'Later meetings']) {
+  for (const label of ['Next meeting', 'Meeting notes', "Today's meetings"]) {
     expect(body.contains(screen.getByLabelText(label))).toBe(true);
   }
   expect(container.querySelectorAll('.meet > .panel')).toHaveLength(0);
@@ -259,7 +259,7 @@ it('shows one centred message with the last read time when nothing is scheduled'
   expect(screen.getByText(/Last checked at \d+(:\d\d)? [AP]M/)).toBeTruthy();
   expect(container.querySelector('.meet-hero-note')).toBeTruthy();
   // The Next card still fills the upper right, with its plain line.
-  expect(screen.getByLabelText('Later meetings').textContent).toContain('Nothing else');
+  expect(screen.getByLabelText("Today's meetings").textContent).toContain('Nothing else');
 });
 
 it('says which account could not be read when nothing is scheduled', async () => {
@@ -286,7 +286,7 @@ it('says Calendar not available when no account can be read', async () => {
   // One link only: the Later card carries it, the other card just says what is wrong.
   // One link in the hero, under the title, and one in the Next card that says why it is empty.
   expect(screen.getAllByRole('button', { name: 'Open Tools' })).toHaveLength(2);
-  expect(screen.getByLabelText('Later meetings').textContent).toContain('Open Tools');
+  expect(screen.getByLabelText("Today's meetings").textContent).toContain('Open Tools');
 });
 
 const peekOnly = (full: MeetData) => (args?: Record<string, unknown>) =>
@@ -311,7 +311,7 @@ it('drops an answer that is older than one already shown', async () => {
   });
   render(<Meet />);
   await flush();
-  expect(screen.getByText('Design review')).toBeTruthy();
+  expect(within(screen.getByLabelText('Next meeting')).getByText('Design review')).toBeTruthy();
 });
 
 it('a signed-out account with no reason shows no reason line', async () => {
@@ -362,7 +362,7 @@ it('LATER names the good account and says the other was not read', async () => {
   }));
   render(<Meet />);
   await flush();
-  const later = screen.getByLabelText('Later meetings');
+  const later = screen.getByLabelText("Today's meetings");
   expect(later.textContent).toContain('Nothing else on Work');
   expect(later.textContent).toMatch(/Second not read since/);
   expect(screen.getByLabelText('Next meeting').textContent).toContain('Second calendar not answering.');
@@ -373,7 +373,7 @@ it('LATER says a plain Nothing else when every account is fresh, and a signed-ou
   mocks.set('wall2_meet_next', () => ({ accounts: [{ id: 'work', label: 'Work', state: 'ok' }], meetings: one }));
   const first = render(<Meet />);
   await flush();
-  expect(screen.getByLabelText('Later meetings').textContent).toBe('After thisNothing else today');
+  expect(screen.getByLabelText("Today's meetings").textContent).toBe('Today1 meeting9:10 AMStandupOn screenNothing else today');
   expect(screen.getByLabelText('Next meeting').textContent).not.toContain('out of date');
   first.unmount();
   mocks.set('wall2_meet_next', () => ({
@@ -385,7 +385,7 @@ it('LATER says a plain Nothing else when every account is fresh, and a signed-ou
   }));
   render(<Meet />);
   await flush();
-  expect(screen.getByLabelText('Later meetings').textContent).toContain('Second is signed out');
+  expect(screen.getByLabelText("Today's meetings").textContent).toContain('Second is signed out');
 });
 
 it('keeps the last known meeting, dimmed with as of and no Join, when every account then fails', async () => {
@@ -402,12 +402,12 @@ it('keeps the last known meeting, dimmed with as of and no Join, when every acco
     </>,
   );
   await flush();
-  expect(screen.getByText('Design review')).toBeTruthy();
+  expect(within(screen.getByLabelText('Next meeting')).getByText('Design review')).toBeTruthy();
   fail = true;
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
   await flush(10);
   await flush(5 * 60_000);
-  expect(screen.getByText('Design review')).toBeTruthy();
+  expect(within(screen.getByLabelText('Next meeting')).getByText('Design review')).toBeTruthy();
   expect(container.querySelector('.meet-hero.dimmed')).toBeTruthy();
   expect(screen.getByText(/^as of \d+(:\d\d)? [AP]M$/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
@@ -431,7 +431,7 @@ it('signing out clears that account\'s meeting: nothing of it stays on screen', 
     </>,
   );
   await flush();
-  expect(screen.getByText('Design review')).toBeTruthy();
+  expect(within(screen.getByLabelText('Next meeting')).getByText('Design review')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
   await flush(10);
   expect(screen.queryByText('Design review')).toBeNull();
@@ -467,7 +467,7 @@ it('while the second account is still being read, NEXT says may be out of date a
   render(<Meet />);
   await flush(100);
   expect(screen.getByLabelText('Next meeting').textContent).toContain('may be out of date');
-  const later = screen.getByLabelText('Later meetings').textContent ?? '';
+  const later = screen.getByLabelText("Today's meetings").textContent ?? '';
   expect(later).toContain('Nothing else on Work');
   expect(later).toContain('Second is being checked');
   expect(later).not.toContain('not read since');
@@ -484,7 +484,7 @@ it('LATER never says a bare Nothing else when no account is ok', async () => {
   }));
   render(<Meet />);
   await flush(100);
-  const later = screen.queryByLabelText('Later meetings');
+  const later = screen.queryByLabelText("Today's meetings");
   expect(later?.textContent ?? '').not.toMatch(/Nothing else$/);
 });
 
@@ -548,8 +548,8 @@ it('a Later one-liner has a hover with title, time range and account', async () 
     </>,
   );
   await flush();
-  // Design review is the hero, Planning is the card after it, Board prep is the one-liner.
-  const row = screen.getByText('Board prep').closest('.meet-later-row') as HTMLElement;
+  // Design review is the hero; Board prep is a row of the Today list.
+  const row = screen.getByText('Board prep').closest('.meet-trow-main') as HTMLElement;
   fireEvent.mouseEnter(row);
   await flush(TIP_DELAY_MS);
   const words = screen.getByRole('tooltip').textContent ?? '';
@@ -562,19 +562,19 @@ it('fills the upper right in every state without a next meeting: Later carries a
   mocks.set('wall2_meet_next', () => Promise.reject(new Error('not-configured')));
   const first = render(<Meet />);
   await flush();
-  expect(screen.getByLabelText('Later meetings').textContent).toContain('No calendar can be read.');
+  expect(screen.getByLabelText("Today's meetings").textContent).toContain('No calendar can be read.');
   first.unmount();
   mocks.set('wall2_meet_next', () => new Promise(() => undefined));
   render(<Meet />);
   await flush(100);
-  expect(screen.getByLabelText('Later meetings').textContent).toContain('Calendar not read yet.');
+  expect(screen.getByLabelText("Today's meetings").textContent).toContain('Calendar not read yet.');
 });
 
 it('with no calendar readable, Later says so and its link opens Tools at Accounts', async () => {
   mocks.set('wall2_meet_next', () => ({ accounts: [{ id: 'work', label: 'Work', state: 'signed-out' }], meetings: [] }));
   render(<Meet />);
   await flush();
-  const later = screen.getByLabelText('Later meetings');
+  const later = screen.getByLabelText("Today's meetings");
   expect(later.textContent).toContain('No calendar can be read.');
   fireEvent.click(within(later).getByRole('button', { name: 'Open Tools' }));
   expect(useToolsStore.getState()).toMatchObject({ open: true, focus: 'accounts' });

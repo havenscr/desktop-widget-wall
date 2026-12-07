@@ -64,7 +64,7 @@ function measureMeet() {
   }
   // Controls: 40 to 48 px tall (the hero keys 112), as far as the control is drawn.
   const controls = [];
-  for (const [sel, lo, hi] of [['.meet .meet-key', 112, 112], ['.meet .meet-arrow', 40, 48], ['.meet .meet-dot', 40, 48], ['.meet .meet-next-act .meet-btn', 40, 48], ['.meet .meet-isl-howrow .meet-btn', 40, 48], ['.meet .meet-isl-item', 40, 48], ['.meet .meet-retry', 40, 48], ['.meet .meet-trouble-link', 40, 48], ['.meet .meet-isl-row', 48, 70], ['.meet .meet-brief-row', 40, 48]]) {
+  for (const [sel, lo, hi] of [['.meet .meet-key', 112, 112], ['.meet .meet-arrow', 40, 48], ['.meet .meet-dot', 40, 48], ['.meet .meet-next-act .meet-btn', 40, 48], ['.meet .meet-isl-howrow .meet-btn', 40, 48], ['.meet .meet-isl-item', 40, 48], ['.meet .meet-retry', 40, 48], ['.meet .meet-trouble-link', 40, 48], ['.meet .meet-isl-row', 48, 70], ['.meet .meet-brief-row', 40, 48], ['.meet .meet-trow-join', 40, 48], ['.meet .meet-trow-main', 52, 80]]) {
     for (const e of document.querySelectorAll(sel)) {
       const b = e.getBoundingClientRect();
       if (b.width === 0 && b.height === 0) continue;
@@ -154,10 +154,10 @@ export default {
   gallery: {
     states: [
       state('studio lights on: Key lights and Panels with level bars', 'meet=known&call=teams&camera=1&leave=60&checklist=four&keys2=both&studio=ready&desktoken=set', ['Key lights', 'Panels']),
-      state('next meeting in 20 minutes', 'meet=before&leave=100&checklist=four', ['Next, in 20 min', 'Design review with the platform team', 'Join', 'Open invite', 'After this', 'Lunch with Sam', 'Leave by', 'The wall switches to the call by itself when it starts.', 'The invite', 'Also on file']),
-      state('in a Teams call, known client', 'meet=known&call=teams&camera=1&rec=1&leave=60&checklist=four', ['In call, Teams', 'Mute', 'Camera on', 'Share', 'Leave', 'Casey Rowe', '6 invited', '4 said yes, 1 maybe', 'Recording', 'Next', 'Lunch with Sam', 'min left']),
+      state('next meeting in 20 minutes', 'meet=before&leave=100&checklist=four', ['Next, in 20 min', 'Design review with the platform team', 'Join', 'Open invite', 'Today', 'On screen', 'Lunch with Sam', 'Leave by', 'The wall switches to the call by itself when it starts.', 'The invite', 'Also on file']),
+      state('in a Teams call, known client', 'meet=known&call=teams&camera=1&rec=1&leave=60&checklist=four', ['In call, Teams', 'Mute', 'Camera on', 'Share', 'Leave', 'Casey Rowe', '6 invited', '4 said yes, 1 maybe', 'Recording', 'Today', 'On screen', 'Lunch with Sam', 'min left']),
       state('in a call, new client', 'meet=new&call=teams&checklist=four', ['In call, Teams', 'Intro call with a new client', 'Called by Jordan Vale', '3 invited', 'Thanks for making time', 'Who is coming', 'First-meeting list']),
-      state('heavy day: long title, 14 people, back to back', 'meet=heavy&call=teams&long=1&checklist=long', ['In call, Teams', 'Customer escalation review', '14 invited', 'Next, back to back', 'Starts as this one ends', 'more today, the last ends'], undefined, atLate),
+      state('heavy day: long title, 14 people, back to back', 'meet=heavy&call=teams&long=1&checklist=long', ['In call, Teams', 'Customer escalation review', '14 invited', 'Today', 'On screen', 'Starts as this one ends'], undefined, atLate),
       state('bare meeting: the island explains the list', 'meet=bare&call=teams&checklist=none', ['In call, Teams', 'Catch-up call', 'Your first-meeting list', 'meet-checklist.txt', 'Open file', 'one item a line', '!Who is coming', '!Also on file']),
       state('the call key deck before a call: Join and Open invite, six later keys', 'meet=before&leave=100&checklist=four', ['Join', 'Open invite', 'Copy join info', 'Open chat', 'Running late', 'Do Not Disturb', 'Camera check', 'Open in Teams', 'Key lights', '!Lights: later', 'min to go']),
       state('the call key deck in a call: four live keys, four later keys', 'meet=known&call=teams&camera=1&rec=1&checklist=four', ['Mute', 'Camera on', 'Share', 'Leave', 'Raise hand', 'Reactions', 'Chat panel', 'Open in Teams', 'Recording']),
@@ -177,13 +177,14 @@ export default {
       state('eight checklist items fit the pane', 'meet=bare&call=teams&checklist=long', ['8. Ask what happens', '1. Ask what happens', 'Your first-meeting list']),
       state('a plain call with no meeting', 'meet=none&call=teams&rec=1', ['In call, Teams', 'Call in progress', 'Mute', 'Recording', '!Nothing scheduled']),
       state('the call is 12 minutes past its meeting', 'meet=over&call=teams&callsince=-70&rec=1', ['In call, Teams', 'Design review with the platform team', 'min over', 'ended', 'Recording', 'Lunch with Sam']),
-      state('the next meeting overlaps this one', 'meet=clash&call=teams', ['Next, overlaps', 'Starts before this one ends', 'Lunch with Sam']),
+      state('the next meeting overlaps this one', 'meet=clash&call=teams', ['Starts before this one ends', 'Lunch with Sam']),
       state('the hover tip on Mute', 'meet=known&call=teams&checklist=four', ['Sends Ctrl+Shift+M to Teams. The wall cannot see whether you are muted.'], 'hover:.meet-key[data-role="mute"]'),
       state('brief feed: strip, rows, ask field with its status word', 'meet=known&call=teams&checklist=four&brief=ready&ask=ok', ['Priya Calder', 'Northwind Outfitters', 'Annual renewal', 'Re: renewal terms for next year', 'Quarterly check-in', 'Sonnet ready', '!coming later', '!Also on file']),
       state('brief feed: ask box off, its reason in the field', 'meet=known&call=teams&checklist=four&brief=ready&ask=off', ['Re: renewal terms for next year', 'Ask off', '!Sonnet ready']),
       state('brief feed: a row opened', 'meet=known&call=teams&checklist=four&brief=ready', ['Back', 'Happy to go ahead if the support hours stay the same', 'Send the revised quote', 'Open'], '.meet-brief-row'),
       state('brief feed: ten items, seven rows and a count', 'meet=known&call=teams&checklist=four&brief=many', ['+ 3 more items', 'Item 1: notes from the renewal talks', '!Item 8']),
       state('brief empty: no history yet, the island keeps its pages', 'meet=known&call=teams&checklist=four&brief=empty', ['No history yet with Northwind Outfitters', 'Teams is not signed in yet', 'The invite', 'Also on file']),
+      state('Today list: a click on Lunch with Sam puts it in the hero, Today at and Back to now', 'meet=before&checklist=four', ['Today at', 'Back to now', 'Lunch with Sam', 'On screen'], '.meet-trow-main[aria-label^="Show Lunch"]'),
       state('brief building', 'meet=known&call=teams&checklist=four&brief=building', ['Getting the brief ready', 'The invite']),
       state('brief not connected: one faint line', 'meet=known&call=teams&checklist=four', ['Meeting brief not connected', 'The invite']),
       state('brief failed: a Retry key', 'meet=known&call=teams&checklist=four&brief=failed', ['Meeting brief could not be read', 'Retry']),

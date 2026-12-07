@@ -253,7 +253,7 @@ it('the ring turns amber with 10 minutes or less left', async () => {
 
 const next = (c: HTMLElement) => c.querySelector('.meet-later') as HTMLElement;
 
-it('the Next card: "After this" before the hero starts, with the title, time, Join and two later lines', async () => {
+it('the Today card: every meeting of today in a row, the hero tagged On screen, Join on the one after it', async () => {
   serve([
     m('1-0', 'Design review', 10, 40),
     m('1-1', 'Architecture session', 100, 160, { canJoin: true }),
@@ -262,18 +262,17 @@ it('the Next card: "After this" before the hero starts, with the title, time, Jo
   ]);
   const { container } = await renderMeet();
   const card = within(next(container));
-  expect(card.getByText('After this')).toBeTruthy();
-  expect(card.getByText('3 more today')).toBeTruthy();
-  expect(card.getByText('Architecture session')).toBeTruthy();
-  expect(card.getByRole('button', { name: 'Join: Architecture session' })).toBeTruthy();
-  expect(card.getByText('Later')).toBeTruthy();
-  expect(card.getByText('Budget alignment')).toBeTruthy();
-  expect(card.getByText('Quarterly planning')).toBeTruthy();
-  expect(card.queryByText(/more today, the last ends/)).toBeNull();
+  expect(card.getByText('Today')).toBeTruthy();
+  expect(card.getByText('4 meetings')).toBeTruthy();
+  const rows = [...next(container).querySelectorAll('.meet-trow')];
+  expect(rows.map((r) => r.querySelector('.meet-trow-n > .ellipsis')?.textContent)).toEqual(['Design review', 'Architecture session', 'Budget alignment', 'Quarterly planning']);
+  expect(rows.map((r) => r.getAttribute('data-on'))).toEqual(['true', null, null, null]);
+  expect(card.getAllByText('On screen')).toHaveLength(1);
+  expect(within(rows[1] as HTMLElement).getByRole('button', { name: 'Join: Architecture session' })).toBeTruthy();
   expect(card.queryByText('Starts as this one ends')).toBeNull();
 });
 
-it('the Next card in a call is "Next", and past two later lines it counts the rest and names when the last ends', async () => {
+it('the Today card in a call: the call\'s meeting is tagged, rows are not clickable, and a long day scrolls inside the card', async () => {
   serve([
     m('1-0', 'Design review', -10, 20),
     m('1-1', 'A', 60, 90),
@@ -285,20 +284,20 @@ it('the Next card in a call is "Next", and past two later lines it counts the re
   await setCall(call());
   const { container } = await renderMeet();
   const card = within(next(container));
-  expect(card.getByText('Next')).toBeTruthy();
-  expect(card.getByText('5 more today')).toBeTruthy();
-  expect(card.getByText(/^\+2 more today, the last ends \d+(:\d\d)? [AP]M$/)).toBeTruthy();
-  expect(card.queryByText('D')).toBeNull();
-  expect(card.getByText('C')).toBeTruthy();
+  expect(card.getByText('6 meetings')).toBeTruthy();
+  expect(card.getByText('E')).toBeTruthy();
+  expect(next(container).querySelector('.meet-trow-main[aria-label^="Show"]')).toBeNull();
+  expect(next(container).querySelector('.meet-trows')).toBeTruthy();
 });
 
-it('back to back: amber "Next, back to back", Join, and "Starts as this one ends"', async () => {
+it('back to back: the amber "Starts as this one ends" sits on the row it belongs to, with Join', async () => {
   serve([m('1-0', 'Escalation review', -50, 10), m('1-1', 'Architecture session', 11, 70, { canJoin: true })]);
   await setCall(call());
   const { container } = await renderMeet();
   const card = within(next(container));
-  expect(card.getByText('Next, back to back').getAttribute('data-amber')).toBe('true');
-  expect(card.getByText('Starts as this one ends')).toBeTruthy();
+  const row = card.getByText('Starts as this one ends');
+  expect(row.className).toContain('amber');
+  expect(row.closest('.meet-trow')?.textContent).toContain('Architecture session');
   expect(card.getByRole('button', { name: 'Join: Architecture session' })).toBeTruthy();
 });
 
@@ -314,19 +313,19 @@ it('"Leave by" shows in cyan when the leave signal is for the meeting after the 
   expect(within(next(container)).queryByText(/^Leave by/)).toBeNull();
 });
 
-it('nothing after the hero: the card keeps its place and says "Nothing else today"', async () => {
+it('nothing after the hero: the card lists the hero and says "Nothing else today"', async () => {
   serve([m('1-0', 'Design review', -10, 20)]);
   const { container } = await renderMeet();
   expect(next(container).textContent).toContain('Nothing else today');
-  expect(next(container).textContent).toContain('After this');
+  expect(next(container).textContent).toContain('1 meeting');
 });
 
-it('a long title in the Next card has its full text on hover', async () => {
+it('a long title in the Today card has its full text on hover', async () => {
   const title = 'Architecture working session on the shared data platform migration and rollout order';
   serve([m('1-0', 'Design review', -10, 20), m('1-1', title, 60, 120)]);
   await renderMeet();
-  expect(screen.getByText(title).getAttribute('data-long')).toBe('true');
-  expect(await tipWords(screen.getByText(title))).toBe(title);
+  const row = screen.getByText(title).closest('.meet-trow-main') as HTMLElement;
+  expect(await tipWords(row)).toContain(title);
 });
 
 const island = (c: HTMLElement) => c.querySelector('.meet-island') as HTMLElement;

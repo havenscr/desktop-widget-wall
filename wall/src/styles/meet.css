@@ -111,6 +111,33 @@
   align-items: center;
   justify-content: space-between;
 }
+.meet-st-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.meet-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 196, 92, 0.7);
+  color: #ffd27a;
+  background: rgba(255, 196, 92, 0.1);
+  font: 600 17px/1 var(--body);
+  white-space: nowrap;
+  flex: none;
+}
+.meet-back:hover {
+  background: rgba(255, 196, 92, 0.2);
+}
+.meet-back:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
 .meet-st {
   display: flex;
   align-items: center;
@@ -768,38 +795,107 @@
 .meet-next-note.cyan {
   color: var(--cyan);
 }
-.meet-after-list {
-  border-top: 1px solid var(--line);
-  margin-top: 12px;
-  padding-top: 6px;
+/* The Today list: a row per meeting, 52 px (a line taller with its amber or leave line); the list scrolls inside the card. */
+.meet-trows {
   display: flex;
   flex-direction: column;
+  gap: 4px;
+  margin-top: 14px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
 }
-.meet-after-list > .k {
-  margin: 4px 0 2px;
+.meet-trow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 52px;
+  border-radius: 12px;
+  transition: background 160ms ease;
 }
-.meet-later-row {
+.meet-trow-main {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 14px;
-  height: 30px;
-  min-width: 0;
+  min-height: 52px;
+  padding: 0 14px;
+  border-radius: 12px;
+  text-align: left;
+  font: 600 21px/1.2 var(--body);
+  color: var(--tx);
+  box-sizing: border-box;
 }
-.meet-later-t {
-  font: 500 17px/1 var(--disp);
-  letter-spacing: 0.04em;
-  min-width: 88px;
-  flex: none;
+.meet-trow[data-past] .meet-trow-main {
+  opacity: 0.6;
+}
+.meet-trow[data-pick]:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.meet-trow[data-on] {
+  background: rgba(95, 240, 255, 0.1);
+  box-shadow: inset 3px 0 0 var(--cyan);
+}
+.meet-trow[data-on]:hover {
+  background: rgba(95, 240, 255, 0.14);
+}
+.meet-trow-main:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+}
+.meet-trow-t {
+  font: 500 17px/1 var(--body);
   color: var(--dim);
+  width: 86px;
+  flex: none;
   white-space: nowrap;
 }
-.meet-later-n {
-  font: 19px/1.2 var(--body);
+.meet-trow-n {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
 }
-.meet-later-more {
-  margin-top: 4px;
+.meet-trow-n > .ellipsis {
+  display: block;
+}
+.meet-trow-sub {
+  font-size: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.meet-trow-tag {
+  font: 600 16px/1 var(--body);
+  color: var(--cyan);
+  border: 1px solid rgba(95, 240, 255, 0.5);
+  border-radius: 999px;
+  padding: 4px 10px;
+  flex: none;
+  white-space: nowrap;
+}
+.meet-trow-go {
+  color: var(--dim);
+  flex: none;
+}
+.meet-trow-end {
+  flex: none;
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.meet-trow-join {
+  margin-right: 8px;
+  padding: 0 16px;
 }
 .meet-next-none {
   display: flex;

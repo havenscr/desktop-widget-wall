@@ -73,3 +73,54 @@ it('a meeting that starts at the same minute as the hero is after it, not lost',
   const mk = (key: string, title: string, accountId = 'work') => ({ key, accountId, title, start: local(0, 10), end: local(0, 11), canJoin: false });
   expect(meetingsAfter([mk('a', 'Hero'), mk('b', 'Same minute')], mk('a', 'Hero'), NOW - 60_000).map((m) => m.title)).toEqual(['Same minute']);
 });
+
+// ---------- the Today list ----------
+
+import { countWords, resolvePick, todayMeetings, todayRows } from './todayModel';
+
+const mt = (title: string, start: string, end: string, extra: Record<string, unknown> = {}) => ({ key: title, accountId: 'work', title, start, end, canJoin: false, ...extra });
+
+it('today\'s meetings: the read and the day feed together, earlier ones included, tomorrow and all-day left out, in start order', () => {
+  const read = [mt('Planning', local(0, 13), local(0, 14), { details: { calledBy: null, people: [], peopleMore: 0, invite: 'x' } }), mt('Tomorrow call', local(1, 9), local(1, 10))];
+  const day = [
+    { key: 'd1', accountId: 'work', title: 'Standup', start: local(0, 8), end: local(0, 8, 30) },
+    { key: 'd2', accountId: 'work', title: 'Planning', start: local(0, 13), end: local(0, 14), canJoin: true },
+    { key: 'd3', accountId: 'work', title: 'Offsite', start: local(0, 0), end: local(1, 0) },
+  ];
+  const all = todayMeetings(read as never, day, NOW);
+  expect(all.map((x) => x.title)).toEqual(['Standup', 'Planning']);
+  // The read's own meeting wins over the day feed's copy of it, so its details stay.
+  expect(all[1].details?.invite).toBe('x');
+  expect(all[0].details).toBeNull();
+});
+
+it('rows: one per meeting, the hero\'s is On screen, ended ones are past', () => {
+  const list = [mt('A', local(0, 8), local(0, 9)), mt('B', local(0, 10), local(0, 11)), mt('C', local(0, 13), local(0, 14))];
+  const rows = todayRows(list as never, occurrenceId(list[1] as never), NOW + 60_000);
+  expect(rows.map((r) => [r.meeting.title, r.past, r.onScreen])).toEqual([
+    ['A', true, false],
+    ['B', false, true],
+    ['C', false, false],
+  ]);
+  expect(todayRows(list as never, null, NOW).some((r) => r.onScreen)).toBe(false);
+});
+
+it('the heading counts meetings', () => {
+  expect(countWords(0)).toBe('No meetings');
+  expect(countWords(1)).toBe('1 meeting');
+  expect(countWords(5)).toBe('5 meetings');
+});
+
+it('a pick holds while its meeting is on today\'s list and no call runs, and clears otherwise', () => {
+  const list = [mt('A', local(0, 8), local(0, 9)), mt('B', local(0, 13), local(0, 14))] as never[];
+  const id = occurrenceId(list[0]);
+  expect(resolvePick(null, list, false)).toEqual({ meeting: undefined, clear: false });
+  expect(resolvePick(id, list, false)).toEqual({ meeting: list[0], clear: false });
+  // The meeting is gone from the calendar.
+  expect(resolvePick(id, [list[1]], false)).toEqual({ meeting: undefined, clear: true });
+  // A call starting wins.
+  expect(resolvePick(id, list, true)).toEqual({ meeting: undefined, clear: true });
+  // A new day: yesterday's meeting is no longer on today's list.
+  const tomorrow = NOW + 24 * 3_600_000;
+  expect(resolvePick(id, todayMeetings(list, [], tomorrow), false).clear).toBe(true);
+});

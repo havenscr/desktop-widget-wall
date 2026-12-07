@@ -12,6 +12,9 @@ interface MeetStore {
   ticks: Record<string, number[]>;
   /** The island kind chosen for an occurrence. */
   selected: Record<string, KindId>;
+  /** The meeting picked from the Today list (its `occurrenceId`), or null for the wall's own choice. Memory only. */
+  pick: string | null;
+  setPick: (id: string | null) => void;
   setAnchor: (callId: number, meeting: Meeting) => void;
   toggleTick: (id: string, index: number) => void;
   select: (id: string, kind: KindId) => void;
@@ -22,6 +25,8 @@ export const useMeetStore = create<MeetStore>((set) => ({
   anchor: null,
   ticks: {},
   selected: {},
+  pick: null,
+  setPick: (id) => set({ pick: id }),
   setAnchor: (callId, meeting) => set((s) => (s.callId === callId ? { anchor: { callId, meeting } } : s)),
   toggleTick: (id, index) =>
     set((s) => {
@@ -33,7 +38,7 @@ export const useMeetStore = create<MeetStore>((set) => ({
 
 /** Tests: forget every tick and choice. */
 export function resetMeetStore(): void {
-  useMeetStore.setState({ callId: useSignalStore.getState().call?.since ?? null, anchor: null, ticks: {}, selected: {} });
+  useMeetStore.setState({ callId: useSignalStore.getState().call?.since ?? null, anchor: null, ticks: {}, selected: {}, pick: null });
 }
 
 // A call's meeting lives as long as the call: it starts with the call and ends with it. A new kind inside the
@@ -41,6 +46,6 @@ export function resetMeetStore(): void {
 useSignalStore.subscribe((s, prev) => {
   const was = prev.call !== null;
   const is = s.call !== null;
-  if (!was && is) useMeetStore.setState({ callId: s.call!.since, anchor: null });
+  if (!was && is) useMeetStore.setState({ callId: s.call!.since, anchor: null, pick: null });
   else if (was && !is) useMeetStore.setState({ callId: null, anchor: null });
 });
