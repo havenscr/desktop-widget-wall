@@ -222,6 +222,8 @@ pub struct Links {
     pub late_map: HashMap<String, LateTarget>,
     /// Meeting key to its Teams chat thread id, filled when a Running late post found it. Never reaches the page.
     pub thread_map: HashMap<String, String>,
+    /// Do Not Disturb: meeting key to (account id, the meeting's scheduled end in epoch seconds). Swapped on each next read.
+    pub dnd_map: HashMap<String, (String, u64)>,
 }
 
 /// What a Running late post needs for one meeting. Stays in Rust; the join link is never logged.
@@ -240,6 +242,10 @@ impl std::fmt::Debug for LateTarget {
 
 pub fn lookup_late(links: &Mutex<Links>, key: &str) -> Option<LateTarget> {
     links.lock().unwrap_or_else(|e| e.into_inner()).late_map.get(key).cloned()
+}
+
+pub fn lookup_dnd(links: &Mutex<Links>, key: &str) -> Option<(String, u64)> {
+    links.lock().unwrap_or_else(|e| e.into_inner()).dnd_map.get(key).cloned()
 }
 
 pub fn lookup_thread(links: &Mutex<Links>, key: &str) -> Option<String> {
@@ -434,6 +440,11 @@ pub struct MeetingOut {
 #[derive(Debug, Serialize)]
 pub struct TeamsOut {
     pub late: &'static str,
+    /// Do Not Disturb: `off`, `on-wall`, `on-elsewhere`, `not-work`, `not-allowed`; see `teams::dnd_flag`.
+    pub dnd: &'static str,
+    /// When the wall's Do Not Disturb ends (UTC), only with `on-wall`.
+    #[serde(rename = "dndUntil", skip_serializing_if = "Option::is_none")]
+    pub dnd_until: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -989,6 +1000,7 @@ pub fn read_next_only(
     guard.contact_map.clear();
     guard.late_map.clear();
     guard.thread_map.clear();
+    guard.dnd_map.clear();
     let generation = guard.generation;
     // One counter over all the meetings' people, so a person key is unique within a read.
     let mut person_n: usize = 0;
@@ -999,6 +1011,9 @@ pub fn read_next_only(
             let key = format!("{generation}-{n}");
             let can_join = cand.join.is_some();
             let late = super::teams::late_flag(cand.join.as_deref(), cand.late_ok);
+            if let Some(end) = super::graph::parse_utc_iso(&cand.end) {
+                guard.dnd_map.insert(key.clone(), (cand.account_id.clone(), end));
+            }
             if let Some(url) = cand.join {
                 if late != super::teams::NOT_TEAMS {
                     guard.late_map.insert(key.clone(), LateTarget { account_id: cand.account_id.clone(), join: url.clone(), late_ok: cand.late_ok });
@@ -1022,7 +1037,7 @@ pub fn read_next_only(
                     }
                 }
             }
-            MeetingOut { key, account_id: cand.account_id, title: cand.title, start: cand.start, end: cand.end, can_join, details, teams: TeamsOut { late } }
+            MeetingOut { key, account_id: cand.account_id, title: cand.title, start: cand.start, end: cand.end, can_join, details, teams: TeamsOut { late, dnd: "off", dnd_until: None } }
         })
         .collect();
     drop(guard);
@@ -1324,6 +1339,7 @@ pub fn sign_out(id: &str, store: &dyn SecretStore, core: &Mutex<Core>, links: &M
         l.late_map.remove(&key);
         l.thread_map.remove(&key);
     }
+    l.dnd_map.retain(|_, (account, _)| account != id);
     l.web_map.retain(|_, target| target.account_id != id);
 }
 

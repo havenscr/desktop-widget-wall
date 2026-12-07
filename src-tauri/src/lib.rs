@@ -4161,6 +4161,8 @@ pub fn run() {
             wall2_meet::wall2_meet_sign_out,
             wall2_meet::wall2_meet_late,
             wall2_meet::wall2_meet_late_open_chat,
+            wall2_meet::wall2_meet_dnd,
+            wall2_meet::wall2_meet_dnd_read,
             wall2_meet::wall2_meet_teams_status,
             wall2_meet::wall2_meet_teams_allow,
             wall2_meet::wall2_meet_teams_remove,

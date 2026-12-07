@@ -265,7 +265,26 @@ export function registerMeetMocks(): void {
     const a = answer(args as Record<string, unknown> | undefined);
     // `?late=not-teams|not-work|not-accepted|not-allowed` shows each dim state of the Running late key (default `ok`).
     const late = (m: { canJoin: boolean }) => (m.canJoin ? knob('late') ?? 'ok' : 'not-teams');
-    return { ...a, meetings: rotate(a.meetings).map((m) => ({ ...m, teams: { late: late(m) } })) };
+    // `?dnd=off|wall|elsewhere|notallowed|notwork` shows each state of the Do Not Disturb key (default `off`).
+    const dnd = dndNow();
+    return { ...a, meetings: rotate(a.meetings).map((m) => ({ ...m, teams: { late: late(m), dnd: dnd.state, ...(dnd.until ? { dndUntil: dnd.until } : {}) } })) };
+  });
+  // Do Not Disturb: the press flips the mock between off and on (until this meeting's end), unless it starts set elsewhere.
+  let dndOn = knob('dnd') === 'wall';
+  const dndNow = (): { state: string; until?: string } => {
+    const k = knob('dnd');
+    if (k === 'notallowed') return { state: 'not-allowed' };
+    if (k === 'notwork') return { state: 'not-work' };
+    if (k === 'elsewhere') return { state: 'on-elsewhere' };
+    return dndOn ? { state: 'on-wall', until: at(20) } : { state: 'off' };
+  };
+  mocks.set('wall2_meet_dnd_read', () => dndNow());
+  mocks.set('wall2_meet_dnd', async (args) => {
+    const how = knob('dndpost');
+    if (how === 'slow') await new Promise((r) => setTimeout(r, 1500));
+    if (how === 'failed') return { state: 'failed' };
+    dndOn = (args as { on?: boolean } | undefined)?.on === true;
+    return dndNow();
   });
   // Running late: `?latepost=cant|busy|failed|slow` answers that word (default `sent`).
   mocks.set('wall2_meet_late', async () => {

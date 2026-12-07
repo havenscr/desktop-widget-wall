@@ -54,11 +54,14 @@ export interface Meeting {
   canJoin: boolean;
   details?: MeetingDetails | null;
   /** What the Teams actions can do for this meeting; decided in Rust. Absent in older mocks and fixtures. */
-  teams?: { late: LateState };
+  teams?: { late: LateState; dnd?: DndState; dndUntil?: string };
 }
 
 /** Running late: `ok`, or why the key is dim (see `lateModel.ts`). */
 export type LateState = 'ok' | 'not-teams' | 'not-work' | 'not-accepted' | 'not-allowed';
+
+/** Do Not Disturb, as Rust says it (see `dndModel.ts`). `busy` and `failed` come back from a press, not from a read. */
+export type DndState = 'off' | 'on-wall' | 'on-elsewhere' | 'not-work' | 'not-allowed' | 'busy' | 'failed';
 
 export interface MeetData {
   accounts: MeetAccount[];

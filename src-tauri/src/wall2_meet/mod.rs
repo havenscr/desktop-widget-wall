@@ -236,7 +236,7 @@ fn teams_state() -> &'static teams::TeamsState {
 }
 
 /// Turn each meeting's Running late state into its final word: consent is decided here, per account.
-fn apply_consent(payload: &mut service::MeetPayload, accounts: &[Account], now: u64) {
+fn apply_consent(payload: &mut service::MeetPayload, accounts: &[Account], files: &dyn teams::DndFile, now: u64) {
     let store = teams_secrets();
     // Once per account per read, not once per meeting.
     let mut by_account: HashMap<String, teams::Consent> = HashMap::new();
@@ -245,6 +245,11 @@ fn apply_consent(payload: &mut service::MeetPayload, accounts: &[Account], now: 
             .entry(m.account_id.clone())
             .or_insert_with(|| accounts.iter().find(|a| a.id == m.account_id).map(|a| teams::consent_of(a, &store, teams_state(), now)).unwrap_or(teams::Consent::NoApp));
         m.teams.late = teams::final_flag(m.teams.late, consent);
+        let until = teams::current_dnd(teams_state(), files, &m.account_id, now);
+        m.teams.dnd = teams::dnd_flag(consent, until, now);
+        if m.teams.dnd == "on-wall" {
+            m.teams.dnd_until = until.map(graph::utc_iso);
+        }
     }
 }
 
@@ -362,6 +367,7 @@ pub fn require_wall2(label: &str) -> Result<(), String> {
 pub async fn wall2_meet_next(window: tauri::WebviewWindow, only: Option<String>, peek: Option<bool>) -> Result<service::MeetPayload, String> {
     require_wall2(window.label())?;
     let accounts = load_config(&window).map_err(str::to_string)?;
+    let files = dnd_file(&window);
     if only.as_deref().is_some_and(|id| !valid_id(id)) {
         return Err("failed".to_string());
     }
@@ -377,7 +383,7 @@ pub async fn wall2_meet_next(window: tauri::WebviewWindow, only: Option<String>,
         let lines = std::mem::take(&mut lock_core().log_lines);
         meetlog::write_all(lines);
         let mut payload = payload;
-        apply_consent(&mut payload, &accounts, now);
+        apply_consent(&mut payload, &accounts, &files, now);
         payload
     })
     .await
@@ -576,6 +582,84 @@ pub async fn wall2_meet_late(window: tauri::WebviewWindow, key: String, minutes:
     .map_err(|_| "failed".to_string())?
 }
 
+/// `meet-dnd.json` in the app config folder: the Do Not Disturb the wall set (account and end). No secret, no id, no address.
+struct FileDnd(Option<std::path::PathBuf>);
+
+impl teams::DndFile for FileDnd {
+    fn load(&self) -> Option<teams::DndRecord> {
+        std::fs::read_to_string(self.0.as_ref()?).ok().and_then(|t| teams::parse_record(&t))
+    }
+    fn save(&self, record: Option<&teams::DndRecord>) {
+        let Some(path) = self.0.as_ref() else { return };
+        match record {
+            Some(r) => {
+                let _ = std::fs::write(path, teams::record_json(r));
+            }
+            None => {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+}
+
+fn dnd_file(window: &tauri::WebviewWindow) -> FileDnd {
+    FileDnd(window.path().app_config_dir().ok().map(|d| d.join("meet-dnd.json")))
+}
+
+/// What the page learns about Do Not Disturb: one state word, and the end time only for `on-wall`.
+#[derive(serde::Serialize)]
+pub struct DndOut {
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+}
+
+fn dnd_out(outcome: &teams::Dnd) -> DndOut {
+    let (state, until) = match outcome {
+        teams::Dnd::Off => ("off", None),
+        teams::Dnd::OnWall(u) => ("on-wall", Some(graph::utc_iso(*u))),
+        teams::Dnd::OnElsewhere | teams::Dnd::SetElsewhere => ("on-elsewhere", None),
+        teams::Dnd::Word(w, _) => (*w, None),
+    };
+    DndOut { state, until }
+}
+
+fn run_dnd_command(window: tauri::WebviewWindow, key: String, mode: teams::DndMode) -> impl std::future::Future<Output = Result<DndOut, String>> {
+    async move {
+        require_wall2(window.label())?;
+        if !valid_meeting_key(&key) {
+            return Err("gone".to_string());
+        }
+        let (account_id, end) = service::lookup_dnd(links(), &key).ok_or_else(|| "gone".to_string())?;
+        let account = load_config(&window).ok().and_then(|list| list.into_iter().find(|a| a.id == account_id)).ok_or_else(|| "failed".to_string())?;
+        let files = dnd_file(&window);
+        tauri::async_runtime::spawn_blocking(move || {
+            let now = now_secs();
+            let req = teams::DndRequest { account: &account, end, mode };
+            let outcome = teams::run_dnd(&req, &teams_secrets(), &auth::HttpTokens, &teams::HttpTeams, teams_state(), &files, now, &|| calendar_who(&account));
+            if mode != teams::DndMode::Read {
+                meetlog::write_all(vec![teams::dnd_log_line(&outcome, now)]);
+            }
+            Ok(dnd_out(&outcome))
+        })
+        .await
+        .map_err(|_| "failed".to_string())?
+    }
+}
+
+/// The Do Not Disturb key: `on` sets Teams to Do Not Disturb until the meeting's scheduled end (from Rust's own
+/// meeting data), off clears only a Do Not Disturb the wall set. Answers one state word; see `teams.dnd` in the payload.
+#[tauri::command]
+pub async fn wall2_meet_dnd(window: tauri::WebviewWindow, key: String, on: bool) -> Result<DndOut, String> {
+    run_dnd_command(window, key, if on { teams::DndMode::On } else { teams::DndMode::Off }).await
+}
+
+/// Reads whether Teams is on Do Not Disturb now, and whether the wall set it. Sends nothing.
+#[tauri::command]
+pub async fn wall2_meet_dnd_read(window: tauri::WebviewWindow, key: String) -> Result<DndOut, String> {
+    run_dnd_command(window, key, teams::DndMode::Read).await
+}
+
 /// "Open chat instead": opens the meeting's Teams chat after a refused post. Sends nothing. Only a chat the last
 /// Running late press found can be opened (`unavailable` otherwise).
 #[tauri::command]
@@ -729,10 +813,10 @@ mod tests {
             end: "2026-11-12T17:30:00Z".into(),
             can_join: true,
             details: None,
-            teams: service::TeamsOut { late: "ok" },
+            teams: service::TeamsOut { late: "ok", dnd: "off", dnd_until: None },
         };
         let json = serde_json::to_string(&late).unwrap();
-        assert!(json.contains("\"teams\":{\"late\":\"ok\"}"));
+        assert!(json.contains("\"teams\":{\"late\":\"ok\",\"dnd\":\"off\"}"));
         for bad in ["19:", "thread", "joinUrl", "teams.microsoft.com", "@", "Bearer", "token", "p="] {
             assert!(!json.contains(bad), "{bad}");
         }
