@@ -10,6 +10,8 @@ interface TeamsAccount {
   state: TeamsState;
 }
 
+/** What a refused Allow says, by the word Rust answered with. */
+const FAIL_LINE: Record<string, string> = { denied: 'Not allowed', 'wrong-account': 'Signed in as a different account' };
 const LINE: Record<TeamsState, string> = { 'not-allowed': 'Not allowed yet', refused: 'Allow again', allowed: 'Allowed' };
 const HOVER = 'Lets the wall post "Running about N minutes late." in a meeting chat as you, and nothing else. A separate Microsoft app holds this permission; the calendar never gets it.';
 
@@ -20,7 +22,8 @@ const HOVER = 'Lets the wall post "Running about N minutes late." in a meeting c
 export function TeamsActionsRows() {
   const [rows, setRows] = useState<TeamsAccount[]>([]);
   const [waiting, setWaiting] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  // The failed word of each row, by account id: a row's message is its own and Remove clears it.
+  const [failed, setFailed] = useState<Record<string, string>>({});
   const mounted = useRef(true);
   const read = useCallback(() => {
     invoke<TeamsAccount[]>('wall2_meet_teams_status').then(
@@ -39,10 +42,10 @@ export function TeamsActionsRows() {
   }, [read]);
   const allow = (id: string) => {
     setWaiting(id);
-    setFailed(null);
+    setFailed(({ [id]: _gone, ...rest }) => rest);
     invoke('wall2_meet_teams_allow', { id }).then(
       () => undefined,
-      (e) => mounted.current && setFailed(e instanceof Error ? e.message : String(e)),
+      (e) => mounted.current && setFailed((f) => ({ ...f, [id]: e instanceof Error ? e.message : String(e) })),
     ).finally(() => {
       if (!mounted.current) return;
       setWaiting(null);
@@ -51,6 +54,7 @@ export function TeamsActionsRows() {
     });
   };
   const remove = (id: string) => {
+    setFailed(({ [id]: _gone, ...rest }) => rest);
     invoke('wall2_meet_teams_remove', { id }).finally(() => {
       read();
       window.dispatchEvent(new Event('wall2-meet-changed'));
@@ -61,11 +65,11 @@ export function TeamsActionsRows() {
     <>
       {rows.map((r) =>
         waiting === r.id ? (
-          <Row key={r.id} icon={icon} name="Teams actions" line="Waiting for the browser" hover="Finish the Microsoft consent page in the browser window that opened.">
+          <Row key={r.id} icon={icon} name={`Teams actions, ${r.label}`} line="Waiting for the browser" hover="Finish the Microsoft consent page in the browser window that opened.">
             <Btn label="Cancel" onClick={() => void invoke('wall2_meet_cancel_sign_in').catch(() => undefined)} />
           </Row>
         ) : (
-          <Row key={r.id} icon={icon} name="Teams actions" line={failed ? (failed === 'denied' ? 'Not allowed' : 'Could not finish') : LINE[r.state]} tone={failed || r.state === 'refused' ? 'bad' : 'plain'} hover={HOVER}>
+          <Row key={r.id} icon={icon} name={`Teams actions, ${r.label}`} line={failed[r.id] ? (FAIL_LINE[failed[r.id]] ?? 'Could not finish') : LINE[r.state]} tone={failed[r.id] || r.state === 'refused' ? 'bad' : 'plain'} hover={HOVER}>
             {r.state === 'allowed' ? <Btn label="Remove" onClick={() => remove(r.id)} /> : <Btn label="Allow" cy onClick={() => allow(r.id)} />}
           </Row>
         ),

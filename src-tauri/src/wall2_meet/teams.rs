@@ -20,7 +20,7 @@ use super::Account;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What the Late post asks the token endpoint for. Never a calendar permission.
 pub const LATE_SCOPE: &str = "https://graph.microsoft.com/ChatMessage.Send https://graph.microsoft.com/OnlineMeetings.Read";
@@ -47,6 +47,10 @@ pub const NOT_TEAMS: &str = "not-teams";
 pub const NOT_ACCEPTED: &str = "not-accepted";
 pub const NOT_ALLOWED: &str = "not-allowed";
 pub const CANT_POST: &str = "cant-post";
+/// No chat was found for the meeting (or the lookup could not be trusted), so there is nothing to open either.
+pub const CANT_POST_NO_CHAT: &str = "cant-post-no-chat";
+/// The Teams sign-in belongs to a different person or tenant than the calendar account.
+pub const WRONG_ACCOUNT: &str = "wrong-account";
 pub const BUSY: &str = "busy";
 pub const FAILED: &str = "failed";
 
@@ -163,24 +167,78 @@ fn post_url(thread: &str) -> String {
     format!("{GRAPH}/chats/{thread}/messages")
 }
 
-/// The thread id from a lookup answer for the short link `digits`/`p`: exactly one meeting, a thread id that passes the
-/// check, and, when the answer names its own join link, one that is the same meeting. `None` is "nothing found"; a
-/// meeting that contradicts the link is refused the same way.
-pub fn thread_from_lookup(body: &Value, digits: &str, p: &str) -> Option<String> {
-    let rows = body.get("value")?.as_array()?;
-    let [row] = rows.as_slice() else { return None };
-    let thread = row.get("chatInfo")?.get("threadId")?.as_str()?;
-    if !is_thread_id(thread) {
-        return None;
+/// What a lookup answer says for the short link `digits`/`p`.
+#[derive(Debug, PartialEq)]
+pub enum Lookup {
+    /// An empty result: the only answer that lets the second lookup run.
+    Empty,
+    Found(String),
+    /// More than one meeting, a thread id or join link that does not pass the checks (another host included), or a
+    /// meeting that contradicts the link: refused at once, never retried another way.
+    Refuse,
+}
+
+pub fn read_lookup(body: &Value, digits: &str, p: &str) -> Lookup {
+    let Some(rows) = body.get("value").and_then(Value::as_array) else { return Lookup::Refuse };
+    let row = match rows.as_slice() {
+        [] => return Lookup::Empty,
+        [row] => row,
+        _ => return Lookup::Refuse,
+    };
+    let Some(thread) = row.get("chatInfo").and_then(|c| c.get("threadId")).and_then(Value::as_str).filter(|t| is_thread_id(t)) else { return Lookup::Refuse };
+    // The answer must name its own join link, and that link must be a checked Teams link for this same meeting.
+    let Some(own) = row.get("joinWebUrl").and_then(Value::as_str).and_then(parse_join) else { return Lookup::Refuse };
+    match own {
+        JoinRef::Short { digits: d, p: q } if d != digits || q != p => Lookup::Refuse,
+        JoinRef::Classic(t) if t != thread => Lookup::Refuse,
+        _ => Lookup::Found(thread.to_string()),
     }
-    if let Some(own) = row.get("joinWebUrl").and_then(Value::as_str) {
-        match parse_join(own) {
-            Some(JoinRef::Short { digits: d, p: q }) if d != digits || q != p => return None,
-            Some(JoinRef::Classic(t)) if t != thread => return None,
-            _ => {}
-        }
+}
+
+// Section: who is signed in
+
+/// Who a token belongs to, read from its claims.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Identity {
+    pub tid: String,
+    pub oid: Option<String>,
+    pub upn: Option<String>,
+}
+
+/// The tenant, user object id and sign-in name inside a Graph access token. The token came straight from the token
+/// endpoint over TLS, so its claims are read, not verified. None when the token is not a readable JWT.
+pub fn identity_of_token(access: &str) -> Option<Identity> {
+    use base64::Engine;
+    let payload = access.split('.').nth(1)?;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
+    let v: Value = serde_json::from_slice(&bytes).ok()?;
+    let text = |k: &str| v.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(|s| s.to_ascii_lowercase());
+    Some(Identity { tid: text("tid")?, oid: text("oid"), upn: text("upn").or_else(|| text("preferred_username")).or_else(|| text("unique_name")) })
+}
+
+/// Same tenant and same user: the object id when both sides have one, else the sign-in name (case-insensitive).
+pub fn same_identity(a: &Identity, b: &Identity) -> bool {
+    if a.tid != b.tid {
+        return false;
     }
-    Some(thread.to_string())
+    match (&a.oid, &b.oid) {
+        (Some(x), Some(y)) => x == y,
+        _ => matches!((&a.upn, &b.upn), (Some(x), Some(y)) if x == y),
+    }
+}
+
+/// The calendar account's own identity, supplied by the caller (it holds the calendar token).
+pub type CalendarWho<'a> = &'a dyn Fn() -> Option<Identity>;
+
+/// The Teams token's owner against the calendar account's. None on either side is a failure, never a pass.
+fn check_identity(teams_access: &str, who: CalendarWho) -> Result<(), &'static str> {
+    let Some(teams) = identity_of_token(teams_access) else { return Err(FAILED) };
+    let Some(calendar) = who() else { return Err(FAILED) };
+    if same_identity(&teams, &calendar) {
+        Ok(())
+    } else {
+        Err(WRONG_ACCOUNT)
+    }
 }
 
 // Section: the network, behind a trait so tests fake it
@@ -243,8 +301,16 @@ struct Inner {
     access: HashMap<(String, &'static str), Cached>,
     /// Accounts whose Teams token request was refused, to the epoch second it may be asked again.
     denied: HashMap<String, u64>,
-    /// The last post per meeting (its join link, held in memory only) in epoch seconds.
-    posted: HashMap<String, u64>,
+    /// The last post per resolved chat thread (held in memory only), on the monotonic clock.
+    posted: HashMap<String, Instant>,
+    /// Per account, bumped by `forget`. Work that started under an older number may not save or post.
+    generations: HashMap<String, u64>,
+}
+
+impl Inner {
+    fn generation(&self, id: &str) -> u64 {
+        self.generations.get(id).copied().unwrap_or(0)
+    }
 }
 
 #[derive(Default)]
@@ -252,6 +318,28 @@ pub struct TeamsState {
     inner: Mutex<Inner>,
     /// One refresh-token request at a time: the refresh token may rotate.
     turn: Mutex<()>,
+    /// Every write of the Teams credential (save, delete) happens under this. Taken before `inner`.
+    write: Mutex<()>,
+    /// Tests move the monotonic clock with this.
+    #[cfg(test)]
+    skew: Mutex<Duration>,
+}
+
+impl TeamsState {
+    /// The account's generation now. Read it before starting a refresh or a consent.
+    pub fn generation(&self, id: &str) -> u64 {
+        lock(&self.inner).generation(id)
+    }
+
+    #[cfg(not(test))]
+    fn mono(&self) -> Instant {
+        Instant::now()
+    }
+
+    #[cfg(test)]
+    fn mono(&self) -> Instant {
+        Instant::now() + *lock(&self.skew)
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -315,11 +403,21 @@ fn account_app(acct: &Account) -> Option<(&str, &str)> {
     acct.teams_client_id.as_deref().map(|c| (c, acct.teams_tenant.as_str()))
 }
 
-/// An access token for one permission set, from memory or from the refresh token.
+/// A fixed word in the log when a rotated refresh token could not be saved. Nothing else is logged here.
+fn log_save_failed(now: u64) {
+    super::meetlog::write_all(vec![super::meetlog::format_line(&super::graph::utc_iso(now), "teams", "token", "save-failed", None)]);
+}
+
+/// An access token for one permission set, from memory or from the refresh token. A refresh that began before a
+/// `forget` (an older generation) saves and caches nothing.
 fn access_token(acct: &Account, scope_name: &'static str, scope: &str, store: &dyn SecretStore, tokens: &dyn TokenClient, state: &TeamsState, now: u64) -> Result<String, Denied> {
     let (client, tenant) = account_app(acct).ok_or(Denied::NotAllowed)?;
+    let started = state.generation(&acct.id);
     let fresh = |s: &TeamsState| {
         let g = lock(&s.inner);
+        if g.generation(&acct.id) != started {
+            return Some(Err(Denied::NotAllowed));
+        }
         if g.denied.get(&acct.id).is_some_and(|until| *until > now) {
             return Some(Err(Denied::NotAllowed));
         }
@@ -338,10 +436,18 @@ fn access_token(acct: &Account, scope_name: &'static str, scope: &str, store: &d
         Fetch::Failed => return Err(Denied::Failed),
     };
     let form = [("client_id", client), ("grant_type", "refresh_token"), ("refresh_token", refresh.as_str()), ("scope", scope)];
-    match tokens.post_within(tenant, &form, TOKEN_LIMIT) {
+    let reply = tokens.post_within(tenant, &form, TOKEN_LIMIT);
+    // Everything below changes Teams state, under the write lock and only if `forget` has not run since the start.
+    let _write = lock(&state.write);
+    if lock(&state.inner).generation(&acct.id) != started {
+        return Err(Denied::NotAllowed);
+    }
+    match reply {
         TokenReply::Ok { access, expires_in, refresh: new, .. } => {
             if let Some(new) = new.filter(|n| *n != refresh) {
-                let _ = store.set(&acct.id, &new);
+                if !store.set(&acct.id, &new) {
+                    log_save_failed(now);
+                }
             }
             lock(&state.inner).access.insert((acct.id.clone(), scope_name), Cached { access: access.clone(), expires_at: now + expires_in });
             Ok(access)
@@ -355,8 +461,10 @@ fn access_token(acct: &Account, scope_name: &'static str, scope: &str, store: &d
     }
 }
 
-/// Redeem the one-time consent: the refresh token is stored only when the grant really covers sending chat messages.
-pub fn complete_allow(acct: &Account, granted: &Granted, store: &dyn SecretStore, tokens: &dyn TokenClient, state: &TeamsState) -> Result<(), &'static str> {
+/// Redeem the one-time consent. The refresh token is stored only when the grant really covers sending chat messages,
+/// the token's owner is the calendar account's own user (same tenant, same user), and no `forget` ran since `started`
+/// (the account's generation, read before the browser sign-in began).
+pub fn complete_allow(acct: &Account, granted: &Granted, store: &dyn SecretStore, tokens: &dyn TokenClient, state: &TeamsState, started: u64, who: CalendarWho) -> Result<(), &'static str> {
     let (client, tenant) = account_app(acct).ok_or("not-configured")?;
     let form = [
         ("client_id", client),
@@ -367,15 +475,21 @@ pub fn complete_allow(acct: &Account, granted: &Granted, store: &dyn SecretStore
         ("scope", granted.scope),
     ];
     match tokens.post_within(tenant, &form, TOKEN_LIMIT) {
-        TokenReply::Ok { refresh: Some(refresh), scope, .. } => {
+        TokenReply::Ok { access, refresh: Some(refresh), scope, .. } => {
             let covered = scope.as_deref().is_some_and(|s| s.to_ascii_lowercase().contains("chatmessage.send"));
             if !covered {
                 return Err("denied");
             }
+            // The browser may have signed in as anyone. Nothing is stored for a different person or tenant.
+            check_identity(&access, who)?;
+            let _write = lock(&state.write);
+            let mut g = lock(&state.inner);
+            if g.generation(&acct.id) != started {
+                return Err(FAILED);
+            }
             if !store.set(&acct.id, &refresh) {
                 return Err(FAILED);
             }
-            let mut g = lock(&state.inner);
             g.denied.remove(&acct.id);
             g.access.retain(|(id, _), _| id != &acct.id);
             Ok(())
@@ -385,12 +499,17 @@ pub fn complete_allow(acct: &Account, granted: &Granted, store: &dyn SecretStore
     }
 }
 
-/// Delete the Teams token and everything held for it (Remove Teams actions, and sign-out of the account).
+/// Delete the Teams token and everything held for it (Remove Teams actions, and sign-out of the account). It wins
+/// over a refresh or consent already in flight: the generation moves, so those save nothing.
 pub fn forget(id: &str, store: &dyn SecretStore, state: &TeamsState) {
+    let _write = lock(&state.write);
+    {
+        let mut g = lock(&state.inner);
+        *g.generations.entry(id.to_string()).or_insert(0) += 1;
+        g.access.retain(|(a, _), _| a != id);
+        g.denied.remove(id);
+    }
     store.delete(id);
-    let mut g = lock(&state.inner);
-    g.access.retain(|(a, _), _| a != id);
-    g.denied.remove(id);
 }
 
 // Section: the post
@@ -410,33 +529,34 @@ pub struct LateRequest<'a> {
 }
 
 /// Look the meeting's chat thread up: a classic link holds it; a short link asks Graph by meeting id, then once more by
-/// the rebuilt link.
+/// the rebuilt link, but only when the first answer was empty. Anything else that is not one trusted meeting is refused
+/// on the spot (`cant-post-no-chat`: no chat is known, so there is nothing to open either).
 fn find_thread(join: &JoinRef, access: &str, net: &dyn TeamsNet) -> Result<String, Outcome> {
     match join {
         JoinRef::Classic(thread) => Ok(thread.clone()),
         JoinRef::Short { digits, p } => {
-            let mut last = 404;
             for url in [by_id_url(digits), by_url_url(&canonical_short(digits, p))] {
                 let r = net.get(access, &url);
                 match r.status {
-                    200 => {
-                        if let Some(t) = r.body.as_ref().and_then(|b| thread_from_lookup(b, digits, p)) {
-                            return Ok(t);
-                        }
-                        last = 404;
-                    }
-                    401 | 403 | 404 => last = r.status,
+                    200 => match r.body.as_ref().map_or(Lookup::Refuse, |b| read_lookup(b, digits, p)) {
+                        Lookup::Found(t) => return Ok(t),
+                        Lookup::Empty => {}
+                        Lookup::Refuse => return Err(Outcome::Word(CANT_POST_NO_CHAT, 200)),
+                    },
+                    404 => {}
+                    403 => return Err(Outcome::Word(CANT_POST_NO_CHAT, 403)),
                     s => return Err(Outcome::Word(FAILED, s)),
                 }
             }
-            Err(Outcome::Word(CANT_POST, last))
+            Err(Outcome::Word(CANT_POST_NO_CHAT, 404))
         }
     }
 }
 
 /// Run one Running late post. `thread_out` gets the thread id once it is known, so "Open chat instead" can use it.
 /// Every refusal is decided before the network is touched, and the post itself is sent once and never retried.
-pub fn run_late(req: &LateRequest, store: &dyn SecretStore, tokens: &dyn TokenClient, net: &dyn TeamsNet, state: &TeamsState, now: u64, thread_out: &mut Option<String>) -> Outcome {
+/// `who` is the calendar account's own identity: the Teams token must belong to the same user, checked on every post.
+pub fn run_late(req: &LateRequest, store: &dyn SecretStore, tokens: &dyn TokenClient, net: &dyn TeamsNet, state: &TeamsState, now: u64, who: CalendarWho, thread_out: &mut Option<String>) -> Outcome {
     let Some(text) = late_text(req.minutes) else { return Outcome::Word(FAILED, 0) };
     let Some(join) = parse_join(req.join) else { return Outcome::Word(NOT_TEAMS, 0) };
     if !req.late_ok {
@@ -445,24 +565,34 @@ pub fn run_late(req: &LateRequest, store: &dyn SecretStore, tokens: &dyn TokenCl
     if !matches!(consent_of(req.account, store, state, now), Consent::Allowed) {
         return Outcome::Word(NOT_ALLOWED, 0);
     }
+    let started = state.generation(&req.account.id);
     let access = match access_token(req.account, "late", LATE_SCOPE, store, tokens, state, now) {
         Ok(a) => a,
         Err(Denied::NotAllowed) => return Outcome::Word(NOT_ALLOWED, 0),
         Err(Denied::Failed) => return Outcome::Word(FAILED, 0),
     };
+    if let Err(word) = check_identity(&access, who) {
+        return Outcome::Word(word, 0);
+    }
     let thread = match find_thread(&join, &access, net) {
         Ok(t) => t,
         Err(o) => return o,
     };
     *thread_out = Some(thread.clone());
-    // Check and set in one step, right before the post: a second press while the first runs or within a minute is `busy`.
+    // Check and set in one step, right before the post: a second press while the first runs or within a minute is
+    // `busy`. The guard is per chat thread, so a short and a classic link to one chat share it, and it uses the
+    // monotonic clock read here, not the wall clock. A `forget` since the start refuses the post.
     {
         let mut g = lock(&state.inner);
-        g.posted.retain(|_, at| now < *at + REPEAT_SECS);
-        if g.posted.contains_key(req.join) {
+        if g.generation(&req.account.id) != started {
+            return Outcome::Word(NOT_ALLOWED, 0);
+        }
+        let at = state.mono();
+        g.posted.retain(|_, t| at.saturating_duration_since(*t) < Duration::from_secs(REPEAT_SECS));
+        if g.posted.contains_key(&thread) {
             return Outcome::Word(BUSY, 0);
         }
-        g.posted.insert(req.join.to_string(), now);
+        g.posted.insert(thread.clone(), at);
     }
     let body = serde_json::json!({ "body": { "contentType": "text", "content": text } }).to_string();
     let r = net.post_json(&access, &post_url(&thread), &body);
@@ -510,12 +640,14 @@ mod tests {
     struct Tokens {
         reply: RefCell<Vec<TokenReply>>,
         asked: RefCell<Vec<String>>,
+        /// Runs while a token request is in flight (a Remove landing mid-refresh).
+        during: RefCell<Option<Box<dyn Fn()>>>,
     }
 
     impl Tokens {
         fn new(mut replies: Vec<TokenReply>) -> Self {
             replies.reverse();
-            Tokens { reply: RefCell::new(replies), asked: RefCell::new(Vec::new()) }
+            Tokens { reply: RefCell::new(replies), asked: RefCell::new(Vec::new()), during: RefCell::new(None) }
         }
     }
 
@@ -527,12 +659,30 @@ mod tests {
             let scope = form.iter().find(|(k, _)| *k == "scope").map(|(_, v)| *v).unwrap_or("");
             let client = form.iter().find(|(k, _)| *k == "client_id").map(|(_, v)| *v).unwrap_or("");
             self.asked.borrow_mut().push(format!("{tenant} {client} {scope}"));
+            if let Some(f) = self.during.borrow().as_ref() {
+                f();
+            }
             self.reply.borrow_mut().pop().unwrap_or(TokenReply::Failed("token-500".into()))
         }
     }
 
+    fn jwt(tid: &str, oid: &str, upn: &str) -> String {
+        use base64::Engine;
+        let enc = |v: serde_json::Value| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(v.to_string());
+        format!("{}.{}.sig", enc(serde_json::json!({ "alg": "none" })), enc(serde_json::json!({ "tid": tid, "oid": oid, "upn": upn })))
+    }
+
+    /// The signed-in user of both the Teams token and the calendar token in most tests.
+    fn me() -> String {
+        jwt("tenant-1", "oid-1", "Reid@Example.test")
+    }
+
+    fn who_me() -> Option<Identity> {
+        identity_of_token(&me())
+    }
+
     fn ok_token() -> TokenReply {
-        TokenReply::Ok { access: "ACCESS".into(), expires_in: 3600, refresh: None, scope: None }
+        TokenReply::Ok { access: me(), expires_in: 3600, refresh: None, scope: None }
     }
 
     #[derive(Default)]
@@ -568,7 +718,11 @@ mod tests {
     }
 
     fn run(req: &LateRequest, store: &dyn SecretStore, tokens: &Tokens, net: &Net, state: &TeamsState, now: u64) -> Outcome {
-        run_late(req, store, tokens, net, state, now, &mut None)
+        run_late(req, store, tokens, net, state, now, &who_me, &mut None)
+    }
+
+    fn advance(state: &TeamsState, secs: u64) {
+        *lock(&state.skew) += Duration::from_secs(secs);
     }
 
     // -- the link
@@ -651,25 +805,34 @@ mod tests {
 
     // -- lookups
 
+    fn row(thread: &str, url: Option<&str>) -> Value {
+        let mut v = serde_json::json!({ "chatInfo": { "threadId": thread } });
+        if let Some(u) = url {
+            v["joinWebUrl"] = Value::String(u.to_string());
+        }
+        v
+    }
+
+    fn rows(r: Vec<Value>) -> Value {
+        serde_json::json!({ "value": r })
+    }
+
     #[test]
     fn a_lookup_must_name_one_meeting_that_matches_the_link() {
-        let row = |thread: &str, url: Option<&str>| {
-            let mut v = serde_json::json!({ "chatInfo": { "threadId": thread } });
-            if let Some(u) = url {
-                v["joinWebUrl"] = Value::String(u.to_string());
-            }
-            v
-        };
-        let one = |r: Value| serde_json::json!({ "value": [r] });
-        assert_eq!(thread_from_lookup(&one(row(THREAD, Some(SHORT))), "123456789012", "AbC123xyz").as_deref(), Some(THREAD));
-        assert_eq!(thread_from_lookup(&one(row(THREAD, None)), "123456789012", "AbC123xyz").as_deref(), Some(THREAD));
-        // A different meeting, a different passcode, a classic link for another thread: refused.
-        assert_eq!(thread_from_lookup(&one(row(THREAD, Some("https://teams.microsoft.com/meet/999999999999?p=AbC123xyz"))), "123456789012", "AbC123xyz"), None);
-        assert_eq!(thread_from_lookup(&one(row(THREAD, Some("https://teams.microsoft.com/meet/123456789012?p=other"))), "123456789012", "AbC123xyz"), None);
-        assert_eq!(thread_from_lookup(&one(row(THREAD, Some("https://teams.microsoft.com/l/meetup-join/19%3ameeting_b3RoZXI%40thread.v2/0"))), "123456789012", "AbC123xyz"), None);
-        assert_eq!(thread_from_lookup(&one(row("19:chat_x@thread.v2", None)), "123456789012", "AbC123xyz"), None);
-        assert_eq!(thread_from_lookup(&serde_json::json!({ "value": [] }), "123456789012", "AbC123xyz"), None);
-        assert_eq!(thread_from_lookup(&serde_json::json!({ "value": [row(THREAD, None), row(THREAD, None)] }), "123456789012", "AbC123xyz"), None);
+        let found = |r: Value| read_lookup(&rows(vec![r]), "123456789012", "AbC123xyz");
+        assert_eq!(found(row(THREAD, Some(SHORT))), Lookup::Found(THREAD.to_string()));
+        assert_eq!(found(row(THREAD, Some(CLASSIC))), Lookup::Found(THREAD.to_string()));
+        // Another meeting, another passcode, a classic link for another thread, no link, an unparseable link, another host: refused.
+        assert_eq!(found(row(THREAD, Some("https://teams.microsoft.com/meet/999999999999?p=AbC123xyz"))), Lookup::Refuse);
+        assert_eq!(found(row(THREAD, Some("https://teams.microsoft.com/meet/123456789012?p=other"))), Lookup::Refuse);
+        assert_eq!(found(row(THREAD, Some("https://teams.microsoft.com/l/meetup-join/19%3ameeting_b3RoZXI%40thread.v2/0"))), Lookup::Refuse);
+        assert_eq!(found(row(THREAD, None)), Lookup::Refuse);
+        assert_eq!(found(row(THREAD, Some("not a link"))), Lookup::Refuse);
+        assert_eq!(found(row(THREAD, Some("https://teams.live.com/meet/123456789012?p=AbC123xyz"))), Lookup::Refuse);
+        assert_eq!(found(row("19:chat_x@thread.v2", Some(SHORT))), Lookup::Refuse);
+        assert_eq!(read_lookup(&rows(vec![]), "123456789012", "AbC123xyz"), Lookup::Empty);
+        assert_eq!(read_lookup(&rows(vec![row(THREAD, Some(SHORT)), row(THREAD, Some(SHORT))]), "123456789012", "AbC123xyz"), Lookup::Refuse);
+        assert_eq!(read_lookup(&serde_json::json!({ "error": 1 }), "123456789012", "AbC123xyz"), Lookup::Refuse);
     }
 
     // -- the post
@@ -682,7 +845,7 @@ mod tests {
         let net = Net { post_status: 201, ..Default::default() };
         let state = TeamsState::default();
         let mut thread = None;
-        let out = run_late(&request(&a, CLASSIC, true, 10), &store, &tokens, &net, &state, 1000, &mut thread);
+        let out = run_late(&request(&a, CLASSIC, true, 10), &store, &tokens, &net, &state, 1000, &who_me, &mut thread);
         assert_eq!(out, Outcome::Sent);
         assert!(net.gets.borrow().is_empty());
         let posts = net.posts.borrow();
@@ -701,7 +864,7 @@ mod tests {
         let a = acct();
         let store = allowed_store();
         let tokens = Tokens::new(vec![ok_token()]);
-        let found = serde_json::json!({ "value": [{ "chatInfo": { "threadId": THREAD } }] });
+        let found = rows(vec![row(THREAD, Some(SHORT))]);
         // Replies are popped from the end: the first call finds nothing, the second finds the meeting.
         let net = Net { post_status: 201, get_replies: RefCell::new(vec![(200, Some(found)), (200, Some(serde_json::json!({ "value": [] })))]), ..Default::default() };
         let state = TeamsState::default();
@@ -722,10 +885,11 @@ mod tests {
         let other = serde_json::json!({ "value": [{ "chatInfo": { "threadId": THREAD }, "joinWebUrl": "https://teams.microsoft.com/meet/999999999999?p=AbC123xyz" }] });
         let net = Net { post_status: 201, get_replies: RefCell::new(vec![(200, Some(other.clone())), (200, Some(other))]), ..Default::default() };
         let out = run(&request(&a, SHORT, true, 5), &store, &Tokens::new(vec![ok_token()]), &net, &state, 1000);
-        assert_eq!(out, Outcome::Word(CANT_POST, 404));
+        assert_eq!(out, Outcome::Word(CANT_POST_NO_CHAT, 200));
+        assert_eq!(net.gets.borrow().len(), 1, "a contradicting answer never falls back to the second lookup");
         assert!(net.posts.borrow().is_empty());
         // A failed lookup does not use up the minute: the next press may try again.
-        let net2 = Net { post_status: 201, get_replies: RefCell::new(vec![(200, Some(serde_json::json!({ "value": [{ "chatInfo": { "threadId": THREAD } }] })))]), ..Default::default() };
+        let net2 = Net { post_status: 201, get_replies: RefCell::new(vec![(200, Some(rows(vec![row(THREAD, Some(SHORT))])))]), ..Default::default() };
         assert_eq!(run(&request(&a, SHORT, true, 5), &store, &Tokens::new(vec![]), &net2, &state, 1001), Outcome::Sent);
     }
 
@@ -776,8 +940,10 @@ mod tests {
         let net = Net { post_status: 201, ..Default::default() };
         let state = TeamsState::default();
         assert_eq!(run(&request(&a, CLASSIC, true, 10), &store, &tokens, &net, &state, 1000), Outcome::Sent);
+        advance(&state, 59);
         assert_eq!(run(&request(&a, CLASSIC, true, 15), &store, &tokens, &net, &state, 1059), Outcome::Word(BUSY, 0));
         assert_eq!(net.posts.borrow().len(), 1);
+        advance(&state, 1);
         assert_eq!(run(&request(&a, CLASSIC, true, 15), &store, &tokens, &net, &state, 1060), Outcome::Sent);
         assert_eq!(net.posts.borrow().len(), 2);
     }
@@ -842,12 +1008,13 @@ mod tests {
         let a = acct();
         let granted = Granted { code: "c".into(), verifier: "v".into(), redirect_uri: "http://localhost:1/auth-callback.html".into(), scope: TEAMS_SIGN_IN_SCOPE };
         let state = TeamsState::default();
+        let started = state.generation("work");
         let store = secrets();
-        let partial = Tokens::new(vec![TokenReply::Ok { access: "a".into(), expires_in: 1, refresh: Some("R".into()), scope: Some("OnlineMeetings.Read Presence.ReadWrite".into()) }]);
-        assert_eq!(complete_allow(&a, &granted, &store, &partial, &state), Err("denied"));
+        let partial = Tokens::new(vec![TokenReply::Ok { access: me(), expires_in: 1, refresh: Some("R".into()), scope: Some("OnlineMeetings.Read Presence.ReadWrite".into()) }]);
+        assert_eq!(complete_allow(&a, &granted, &store, &partial, &state, started, &who_me), Err("denied"));
         assert_eq!(store.get("work"), None);
-        let full = Tokens::new(vec![TokenReply::Ok { access: "a".into(), expires_in: 1, refresh: Some("R".into()), scope: Some("ChatMessage.Send OnlineMeetings.Read Presence.ReadWrite".into()) }]);
-        assert_eq!(complete_allow(&a, &granted, &store, &full, &state), Ok(()));
+        let full = Tokens::new(vec![TokenReply::Ok { access: me(), expires_in: 1, refresh: Some("R".into()), scope: Some("ChatMessage.Send OnlineMeetings.Read Presence.ReadWrite".into()) }]);
+        assert_eq!(complete_allow(&a, &granted, &store, &full, &state, started, &who_me), Ok(()));
         assert_eq!(store.get("work").as_deref(), Some("R"));
         assert!(full.asked.borrow()[0].contains(TEAMS_GUID));
         forget("work", &store, &state);
@@ -870,6 +1037,167 @@ mod tests {
             assert!(!s.contains("Calendar") && !s.contains("Contacts") && !s.contains("Mail"), "{s}");
         }
         assert!(!LATE_SCOPE.contains("Presence"));
+    }
+
+    // -- identity, forget races, fail-closed lookups
+
+    fn granted() -> Granted {
+        Granted { code: "c".into(), verifier: "v".into(), redirect_uri: "http://localhost:1/auth-callback.html".into(), scope: TEAMS_SIGN_IN_SCOPE }
+    }
+
+    fn consent_reply(access: String) -> TokenReply {
+        TokenReply::Ok { access, expires_in: 1, refresh: Some("R".into()), scope: Some("ChatMessage.Send".into()) }
+    }
+
+    #[test]
+    fn consent_as_a_different_account_stores_nothing() {
+        let a = acct();
+        let state = TeamsState::default();
+        let store = secrets();
+        let other_user = || identity_of_token(&jwt("tenant-1", "oid-2", "someone@example.test"));
+        let other_tenant = || identity_of_token(&jwt("tenant-2", "oid-1", "reid@example.test"));
+        let unreadable = || None;
+        let wrong: [(&dyn Fn() -> Option<Identity>, &str); 3] = [(&other_user, WRONG_ACCOUNT), (&other_tenant, WRONG_ACCOUNT), (&unreadable, FAILED)];
+        for (who, word) in wrong {
+            let tokens = Tokens::new(vec![consent_reply(me())]);
+            assert_eq!(complete_allow(&a, &granted(), &store, &tokens, &state, 0, who), Err(word));
+            assert_eq!(store.get("work"), None);
+            assert_eq!(consent_of(&a, &store, &state, 1), Consent::NotAllowed);
+        }
+        // The Teams token itself unreadable: no match is assumed.
+        let tokens = Tokens::new(vec![consent_reply("opaque-token".into())]);
+        assert_eq!(complete_allow(&a, &granted(), &store, &tokens, &state, 0, &who_me), Err(FAILED));
+        assert_eq!(store.get("work"), None);
+        // Same user: the sign-in name is the fallback when a side has no object id, case-insensitive.
+        let no_oid = |upn: &str| Identity { tid: "tenant-1".into(), oid: None, upn: Some(upn.into()) };
+        assert!(same_identity(&no_oid("reid@example.test"), &identity_of_token(&me()).unwrap()));
+        assert!(!same_identity(&no_oid("other@example.test"), &identity_of_token(&me()).unwrap()));
+    }
+
+    #[test]
+    fn a_post_is_refused_when_the_stored_token_belongs_to_someone_else_now() {
+        let a = acct();
+        let store = allowed_store();
+        let net = Net { post_status: 201, ..Default::default() };
+        let state = TeamsState::default();
+        let tokens = Tokens::new(vec![TokenReply::Ok { access: jwt("tenant-1", "oid-9", "x@example.test"), expires_in: 3600, refresh: None, scope: None }]);
+        assert_eq!(run(&request(&a, CLASSIC, true, 10), &store, &tokens, &net, &state, 1000), Outcome::Word(WRONG_ACCOUNT, 0));
+        assert!(net.posts.borrow().is_empty());
+        // No calendar identity available: nothing is posted either.
+        let tokens = Tokens::new(vec![]);
+        let no_calendar = || None;
+        assert_eq!(run_late(&request(&a, CLASSIC, true, 10), &store, &tokens, &net, &state, 1001, &no_calendar, &mut None), Outcome::Word(FAILED, 0));
+        assert!(net.posts.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_remove_during_a_refresh_saves_nothing_and_posts_nothing() {
+        let a = acct();
+        let store = std::sync::Arc::new(allowed_store());
+        let state = std::sync::Arc::new(TeamsState::default());
+        let tokens = Tokens::new(vec![TokenReply::Ok { access: me(), expires_in: 3600, refresh: Some("ROTATED".into()), scope: None }]);
+        let (s2, st2) = (store.clone(), state.clone());
+        *tokens.during.borrow_mut() = Some(Box::new(move || forget("work", &*s2, &st2)));
+        let net = Net { post_status: 201, ..Default::default() };
+        let out = run(&request(&a, CLASSIC, true, 10), &*store, &tokens, &net, &state, 1000);
+        assert_eq!(out, Outcome::Word(NOT_ALLOWED, 0));
+        assert!(net.posts.borrow().is_empty());
+        assert_eq!(store.get("work"), None, "the rotated token was not saved over the removal");
+        assert!(lock(&state.inner).access.is_empty());
+        assert_eq!(consent_of(&a, &*store, &state, 1001), Consent::NotAllowed);
+    }
+
+    #[test]
+    fn a_remove_between_the_token_and_the_post_stops_the_post() {
+        let a = acct();
+        let store = std::sync::Arc::new(allowed_store());
+        let state = std::sync::Arc::new(TeamsState::default());
+        let tokens = Tokens::new(vec![ok_token()]);
+        let net = Net { post_status: 201, get_replies: RefCell::new(vec![(200, Some(rows(vec![row(THREAD, Some(SHORT))])))]), ..Default::default() };
+        // The lookup is the last step before the post; a Remove lands then.
+        struct RemoveDuringLookup<'a>(&'a Net, std::sync::Arc<Chunked<TeamsBlobs<MemoryBlobs>>>, std::sync::Arc<TeamsState>);
+        impl TeamsNet for RemoveDuringLookup<'_> {
+            fn get(&self, access: &str, url: &str) -> NetReply {
+                forget("work", &*self.1, &self.2);
+                self.0.get(access, url)
+            }
+            fn post_json(&self, access: &str, url: &str, body: &str) -> NetReply {
+                self.0.post_json(access, url, body)
+            }
+        }
+        let wrapped = RemoveDuringLookup(&net, store.clone(), state.clone());
+        let out = run_late(&request(&a, SHORT, true, 10), &*store, &tokens, &wrapped, &state, 1000, &who_me, &mut None);
+        assert_eq!(out, Outcome::Word(NOT_ALLOWED, 0));
+        assert!(net.posts.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_remove_during_consent_stores_nothing() {
+        let a = acct();
+        let store = std::sync::Arc::new(secrets());
+        let state = std::sync::Arc::new(TeamsState::default());
+        let started = state.generation("work");
+        let tokens = Tokens::new(vec![consent_reply(me())]);
+        let (s2, st2) = (store.clone(), state.clone());
+        *tokens.during.borrow_mut() = Some(Box::new(move || forget("work", &*s2, &st2)));
+        assert_eq!(complete_allow(&a, &granted(), &*store, &tokens, &state, started, &who_me), Err(FAILED));
+        assert_eq!(store.get("work"), None);
+    }
+
+    #[test]
+    fn a_lookup_that_is_not_one_trusted_meeting_never_falls_back() {
+        let a = acct();
+        let store = allowed_store();
+        let two = rows(vec![row(THREAD, Some(SHORT)), row(THREAD, Some(SHORT))]);
+        let cases = [
+            rows(vec![row(THREAD, Some("not a link"))]),
+            rows(vec![row(THREAD, Some("https://evil.example/meet/123456789012?p=AbC123xyz"))]),
+            rows(vec![row(THREAD, Some("https://teams.live.com/meet/123456789012?p=AbC123xyz"))]),
+            two,
+            rows(vec![row(THREAD, Some("https://teams.microsoft.com/meet/999999999999?p=AbC123xyz"))]),
+            rows(vec![row(THREAD, None)]),
+        ];
+        for (i, body) in cases.into_iter().enumerate() {
+            let good = rows(vec![row(THREAD, Some(SHORT))]);
+            // The second reply would be accepted if the code ever asked again.
+            let net = Net { post_status: 201, get_replies: RefCell::new(vec![(200, Some(good)), (200, Some(body))]), ..Default::default() };
+            let state = TeamsState::default();
+            let out = run(&request(&a, SHORT, true, 5), &store, &Tokens::new(vec![ok_token()]), &net, &state, 1000);
+            assert_eq!(out, Outcome::Word(CANT_POST_NO_CHAT, 200), "case {i}");
+            assert_eq!(net.gets.borrow().len(), 1, "case {i}");
+            assert!(net.posts.borrow().is_empty(), "case {i}");
+        }
+    }
+
+    #[test]
+    fn only_an_empty_first_lookup_falls_through_and_a_401_is_failed() {
+        let a = acct();
+        let store = allowed_store();
+        let state = TeamsState::default();
+        let net = Net { post_status: 201, get_replies: RefCell::new(vec![(401, None)]), ..Default::default() };
+        assert_eq!(run(&request(&a, SHORT, true, 5), &store, &Tokens::new(vec![ok_token()]), &net, &state, 1000), Outcome::Word(FAILED, 401));
+        assert_eq!(net.gets.borrow().len(), 1);
+        // Nothing found twice: no chat to post to or open.
+        let net = Net { post_status: 201, get_replies: RefCell::new(vec![(200, Some(rows(vec![]))), (200, Some(rows(vec![])))]), ..Default::default() };
+        assert_eq!(run(&request(&a, SHORT, true, 5), &store, &Tokens::new(vec![]), &net, &state, 1001), Outcome::Word(CANT_POST_NO_CHAT, 404));
+        assert_eq!(net.gets.borrow().len(), 2);
+        assert!(net.posts.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_short_and_a_classic_link_to_one_chat_share_the_repeat_guard_on_the_monotonic_clock() {
+        let a = acct();
+        let store = allowed_store();
+        let state = TeamsState::default();
+        let net = Net { post_status: 201, get_replies: RefCell::new(vec![(200, Some(rows(vec![row(THREAD, Some(SHORT))])))]), ..Default::default() };
+        assert_eq!(run(&request(&a, CLASSIC, true, 10), &store, &Tokens::new(vec![ok_token()]), &net, &state, 1000), Outcome::Sent);
+        // The wall clock jumping back or forward changes nothing: only the monotonic clock counts.
+        assert_eq!(run(&request(&a, SHORT, true, 10), &store, &Tokens::new(vec![]), &net, &state, 10), Outcome::Word(BUSY, 0));
+        assert_eq!(net.posts.borrow().len(), 1);
+        advance(&state, REPEAT_SECS);
+        *net.get_replies.borrow_mut() = vec![(200, Some(rows(vec![row(THREAD, Some(SHORT))])))];
+        assert_eq!(run(&request(&a, SHORT, true, 10), &store, &Tokens::new(vec![]), &net, &state, 5), Outcome::Sent);
+        assert_eq!(net.posts.borrow().len(), 2);
     }
 
     // -- what leaks

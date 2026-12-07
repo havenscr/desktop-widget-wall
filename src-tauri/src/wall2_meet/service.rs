@@ -1194,6 +1194,14 @@ pub fn read_day_only(
     DayPayload { accounts: statuses, events, seq }
 }
 
+/// A calendar access token for one account, for reading who it belongs to. None when none can be had right now.
+pub fn calendar_access(acct: &Account, store: &dyn SecretStore, tokens: &dyn TokenClient, core: &Mutex<Core>, now: u64) -> Option<String> {
+    let ctx = Ctx::new(Kind::Next, clock_of(core), BUDGET);
+    let generation = generation_of(&lock(core), &acct.id);
+    let mut failure = None;
+    obtain(acct, store, tokens, core, now, &ctx, generation, None, &mut failure).ok()
+}
+
 /// After a sign-in: keep the refresh token, cache the access token.
 pub fn complete_sign_in(
     acct: &Account,

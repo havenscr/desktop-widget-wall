@@ -120,3 +120,47 @@ it('the menu closes on Escape and on a click elsewhere', () => {
   fireEvent.pointerDown(document.body);
   expect(screen.queryByRole('menu')).toBeNull();
 });
+
+it("no known chat says Can't post here with no Open chat button, and a failed open chat says so", async () => {
+  mocks.set('wall2_meet_late', () => Promise.reject(new Error('cant-post-no-chat')));
+  draw(meeting('ok'));
+  fireEvent.click(screen.getByRole('button', { name: 'Running late' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '5 min' }));
+  await flush();
+  expect(screen.getByRole('button', { name: 'Running late' }).textContent).toBe("Can't post here");
+  expect(screen.queryByRole('button', { name: 'Open chat instead' })).toBeNull();
+  expect(lateNote('cant-post-no-chat').chat).toBe(false);
+  expect(lateNote('wrong-account').text).toBe('Signed in as a different account');
+});
+
+it('Open chat instead that fails says so instead of doing nothing', async () => {
+  mocks.set('wall2_meet_late', () => Promise.reject(new Error('cant-post')));
+  mocks.set('wall2_meet_late_open_chat', () => Promise.reject(new Error('unavailable')));
+  draw(meeting('ok'));
+  fireEvent.click(screen.getByRole('button', { name: 'Running late' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '5 min' }));
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Open chat instead' }));
+  await flush();
+  expect(screen.getByRole('button', { name: 'Running late' }).textContent).toBe('Could not open chat');
+});
+
+it('an answer that arrives after the meeting changed is ignored', async () => {
+  let finish: (v: string) => void = () => undefined;
+  mocks.set('wall2_meet_late', () => new Promise<string>((r) => (finish = r)));
+  const { rerender } = draw(meeting('ok'));
+  fireEvent.click(screen.getByRole('button', { name: 'Running late' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '10 min' }));
+  await flush();
+  expect(screen.getByRole('button', { name: 'Running late' }).textContent).toBe('Posting');
+  rerender(
+    <>
+      <RunningLateKey k={spec} meeting={{ ...meeting('ok'), key: '1-1', title: 'Next' }} />
+      <HoverTipLayer />
+    </>,
+  );
+  await flush();
+  finish('sent');
+  await flush();
+  expect(screen.getByRole('button', { name: 'Running late' }).textContent).toBe('Running late');
+});

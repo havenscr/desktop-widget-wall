@@ -41,11 +41,16 @@ export function RunningLateKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeti
   const cell = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const key = meeting?.key;
+  // The key now showing. An answer that comes back for another key is dropped.
+  const current = useRef(key);
+  current.current = key;
   useEffect(() => () => clearTimeout(timer.current), []);
-  // A new meeting, or a key renewed by a read, never carries an old note.
+  // A new meeting, or a key renewed by a read, never carries an old note or an old press.
   useEffect(() => {
     setOpen(false);
     setNote(null);
+    setBusy(false);
+    clearTimeout(timer.current);
   }, [key]);
   useEffect(() => {
     if (!open) return;
@@ -78,16 +83,21 @@ export function RunningLateKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeti
     timer.current = setTimeout(() => setNote(null), LATE_NOTE_MS);
   };
   const post = (minutes: number) => {
+    const started = key;
+    const here = () => current.current === started;
     setOpen(false);
     setBusy(true);
-    invoke<string>('wall2_meet_late', { key, minutes }).then(
-      () => say(lateNote('sent')),
-      (e) => say(lateNote(rejectionWord(e))),
-    ).finally(() => setBusy(false));
+    invoke<string>('wall2_meet_late', { key: started, minutes }).then(
+      () => here() && say(lateNote('sent')),
+      (e) => here() && say(lateNote(rejectionWord(e))),
+    ).finally(() => here() && setBusy(false));
   };
   const chat = () => {
+    const started = key;
     setNote(null);
-    void invoke('wall2_meet_late_open_chat', { key }).catch(() => undefined);
+    invoke('wall2_meet_late_open_chat', { key: started }).catch(() => {
+      if (current.current === started) say(lateNote('open-failed'));
+    });
   };
   const lit = open || busy;
   return (

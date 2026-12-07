@@ -26,6 +26,7 @@ pub(crate) mod teams;
 pub(crate) use graph::civil_from_days;
 
 use serde_json::Value;
+use std::collections::HashMap;
 use std::io::Read;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -237,8 +238,12 @@ fn teams_state() -> &'static teams::TeamsState {
 /// Turn each meeting's Running late state into its final word: consent is decided here, per account.
 fn apply_consent(payload: &mut service::MeetPayload, accounts: &[Account], now: u64) {
     let store = teams_secrets();
+    // Once per account per read, not once per meeting.
+    let mut by_account: HashMap<String, teams::Consent> = HashMap::new();
     for m in payload.meetings.iter_mut() {
-        let consent = accounts.iter().find(|a| a.id == m.account_id).map(|a| teams::consent_of(a, &store, teams_state(), now)).unwrap_or(teams::Consent::NoApp);
+        let consent = *by_account
+            .entry(m.account_id.clone())
+            .or_insert_with(|| accounts.iter().find(|a| a.id == m.account_id).map(|a| teams::consent_of(a, &store, teams_state(), now)).unwrap_or(teams::Consent::NoApp));
         m.teams.late = teams::final_flag(m.teams.late, consent);
     }
 }
@@ -534,8 +539,14 @@ fn valid_meeting_key(key: &str) -> bool {
     digits(generation, 19) && digits(index, 3)
 }
 
+/// The signed-in user of a calendar account, read from its calendar token. None when no token can be had.
+fn calendar_who(account: &Account) -> Option<teams::Identity> {
+    service::calendar_access(account, &secrets(), &auth::HttpTokens, core(), now_secs()).and_then(|a| teams::identity_of_token(&a))
+}
+
 /// Post "Running about N minutes late." into the meeting's Teams chat. Answers `sent`; every other result is a
-/// rejection with one fixed word: `gone`, `not-teams`, `not-accepted`, `not-allowed`, `cant-post`, `busy` or `failed`.
+/// rejection with one fixed word: `gone`, `not-teams`, `not-accepted`, `not-allowed`, `wrong-account`, `cant-post`,
+/// `cant-post-no-chat` (no chat is known, so no Open chat button), `busy` or `failed`.
 #[tauri::command]
 pub async fn wall2_meet_late(window: tauri::WebviewWindow, key: String, minutes: u32) -> Result<&'static str, String> {
     require_wall2(window.label())?;
@@ -551,7 +562,7 @@ pub async fn wall2_meet_late(window: tauri::WebviewWindow, key: String, minutes:
         let now = now_secs();
         let req = teams::LateRequest { account: &account, join: &target.join, late_ok: target.late_ok, minutes };
         let mut thread = None;
-        let outcome = teams::run_late(&req, &teams_secrets(), &auth::HttpTokens, &teams::HttpTeams, teams_state(), now, &mut thread);
+        let outcome = teams::run_late(&req, &teams_secrets(), &auth::HttpTokens, &teams::HttpTeams, teams_state(), now, &|| calendar_who(&account), &mut thread);
         if let Some(t) = thread {
             service::store_thread(links(), &key, t);
         }
@@ -615,8 +626,10 @@ pub async fn wall2_meet_teams_allow(window: tauri::WebviewWindow, id: String) ->
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         // The browser round trip uses the Teams app, not the calendar app.
         let as_teams = Account { client_id: account.teams_client_id.clone().unwrap_or_default(), tenant: account.teams_tenant.clone(), ..account.clone() };
+        // Read before the browser opens: a Remove or sign-out that lands during the sign-in cancels this consent.
+        let started = teams_state().generation(&account.id);
         let granted = auth::authorize(&app, &as_teams, teams::TEAMS_SIGN_IN_SCOPE).map_err(|e| if e == "consent" { "denied".to_string() } else { e.to_string() })?;
-        teams::complete_allow(&account, &granted, &teams_secrets(), &auth::HttpTokens, teams_state()).map_err(str::to_string)
+        teams::complete_allow(&account, &granted, &teams_secrets(), &auth::HttpTokens, teams_state(), started, &|| calendar_who(&account)).map_err(str::to_string)
     })
     .await
     .map_err(|_| "failed".to_string())?

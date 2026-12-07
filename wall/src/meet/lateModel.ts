@@ -18,6 +18,9 @@ export const LATE_FAILED = 'Could not post';
 /** "Can't post here": a refusal that comes with the "Open chat instead" button. */
 export const LATE_CANT = "Can't post here";
 export const LATE_OPEN_CHAT = 'Open chat instead';
+/** No chat is known for the meeting (or the lookup could not be trusted): the same words, with no Open chat button. */
+export const LATE_WRONG_ACCOUNT = 'Signed in as a different account';
+export const LATE_OPEN_FAILED = 'Could not open chat';
 export const LATE_CANT_TIP = "Teams would not let the wall post in this meeting's chat (common for meetings another company runs). Nothing was sent.";
 /** How long the key shows what happened before it shows its label again. */
 export const LATE_NOTE_MS = 6000;
@@ -33,6 +36,12 @@ export function lateNote(word: string): LateNote {
       return { text: LATE_BUSY, bad: false, chat: false };
     case 'cant-post':
       return { text: LATE_CANT, bad: true, chat: true };
+    case 'cant-post-no-chat':
+      return { text: LATE_CANT, bad: true, chat: false };
+    case 'wrong-account':
+      return { text: LATE_WRONG_ACCOUNT, bad: true, chat: false };
+    case 'open-failed':
+      return { text: LATE_OPEN_FAILED, bad: true, chat: false };
     case 'not-allowed':
       return { text: LATE_DIM_TIP['not-allowed'], bad: true, chat: false };
     case 'not-accepted':

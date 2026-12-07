@@ -3222,6 +3222,38 @@ A meeting click (Day drawer tile, ribbon chip, `event:open-next`) opens the new 
 
 New Outlook has no documented way to open one existing meeting, so the meeting itself is not selected, only the Calendar is shown. The window title is read in Rust only to compare it with the word Calendar (an English UI is assumed; any other title takes the button path), and the Ctrl+2 fallback assumes New Outlook's default shortcut set. The Tools drawer reports where clicks go: "new Outlook, on Calendar" (`new-outlook-calendar`, checked first, the same decision the click uses), "Outlook on this PC" (classic), or the browser. These behaviors have not been verified against live Graph and Outlook: whether the calendar read returns the item id, what item id it returns for one occurrence of a recurring meeting, whether a second account's mailbox opens from the same Outlook profile, whether current classic Outlook builds honor `/select outlook:<HEX>`, registry discovery across 64-bit and 32-bit views, new Outlook detection, process launch, and fallback behavior. Outlook shows its own error box when it cannot find an item, and Ridgeline cannot detect that result. Use `"openIn": "browser"` to opt out.
 
+### Teams actions (Running late)
+
+The Running late key on a meeting card posts one fixed sentence, "Running about 5, 10 or 15 minutes late.", into that
+meeting's own Teams chat, as the signed-in user.
+
+- **Config.** The Work account in `meet.json` gets two more keys: `teamsClientId` (a second Microsoft app, never the
+  calendar app) and `teamsTenant` (`organizations`, a tenant id or a domain; it follows the account's own tenant when
+  left out). The calendar app never gets a write permission. No account with a `teamsClientId` means no Teams actions.
+- **Consent.** Tools shows a "Teams actions, <account label>" row: Allow opens one Microsoft consent page in the
+  browser, Remove deletes the saved permission. The refresh token lives in its own Credential Manager entry
+  (`WidgetWall2/teams/<account id>/<n>`). Signing out of the account removes it too.
+- **Same person.** After the code is redeemed, the Teams token's tenant and user (object id, else sign-in name) must
+  match the calendar account's. A different account stores nothing and the row says "Signed in as a different
+  account". The same check runs before every post.
+- **Remove wins.** Remove and sign-out move a per-account counter; a refresh or consent that started earlier saves
+  nothing, and a post checks the counter right before it is sent.
+- **What it posts, and when.** Only the three fixed sentences, only into a Teams meeting you organised or accepted,
+  once per press with no retry, and at most once a minute per chat (a short and a classic link to one chat share the
+  guard). Rust builds the text, finds the chat and owns every link and id; the page sends the meeting key and the minutes.
+- **Finding the chat.** A classic join link holds the chat's thread id. A short link (`teams.microsoft.com/meet/...`) is
+  looked up by meeting id, and only when that answer is empty, once more by the rebuilt link. Anything else (several
+  meetings, a link that does not check out or names another host, a meeting that contradicts the link, a 403) is refused
+  with "Can't post here" and no Open chat button. A 401 says "Could not post". Short links to meetings you did not
+  organise cannot be looked up, so the key refuses them; this is a known limit.
+- **Dim states.** The key is dashed with a tooltip that says why: not a Teams meeting, not a Work account, invite not
+  accepted, or Teams actions not allowed yet.
+- **Accepted risk.** A classic join link's thread id comes from the invite and the lookup does not confirm it (the lookup
+  only returns meetings you organised). A sender could therefore aim the fixed sentence at another meeting chat you are
+  in. The text is fixed and one of three, so nothing but a lateness note can be sent. This is accepted.
+- **Logs.** Only fixed words and numbers (`late sent 10`, `late cant-post 403`, `token save-failed`). Never an address,
+  a link, a thread id, a token or the message.
+
 ### Refresh
 
 The list is read when Meet opens and every 5 minutes while Meet is the active place and the window is visible. The countdown ticks every 30 seconds from the last list. A failed read keeps the last list and shows "updated N min ago". When a read leaves an account unavailable, Meet reads again after 30 seconds, then after 60 seconds, then goes back to the 5 minute cadence; the fast retries stop when Meet is hidden, and Try again does not use them up. The calendar read asks for at most 50 events in the next 24 hours and ignores paging (50 is plenty for a day). It selects only the subject, times, response, join link, invite id, web link and the `Binary 0x0FFF` extended property, the next-meetings read also asks for the organizer, the attendees and `bodyPreview` (see "The wider read" below), and the day read never does.
