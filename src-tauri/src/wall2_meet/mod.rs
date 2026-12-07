@@ -527,10 +527,11 @@ pub async fn wall2_meet_sign_out(window: tauri::WebviewWindow, id: String) -> Re
     }
     // Deleting credentials takes the core lock briefly (no read holds it across the network),
     // but it is still blocking work, so not on an async worker.
+    let files = dnd_file(&window);
     tauri::async_runtime::spawn_blocking(move || {
         service::sign_out(&id, &secrets(), core(), links());
-        // Signing out of the account also removes its Teams actions.
-        teams::forget(&id, &teams_secrets(), teams_state());
+        // Signing out of the account also removes its Teams actions and its Do Not Disturb record.
+        teams::forget(&id, &teams_secrets(), teams_state(), &files);
     })
     .await
     .map_err(|_| "failed".to_string())
@@ -582,22 +583,27 @@ pub async fn wall2_meet_late(window: tauri::WebviewWindow, key: String, minutes:
     .map_err(|_| "failed".to_string())?
 }
 
-/// `meet-dnd.json` in the app config folder: the Do Not Disturb the wall set (account and end). No secret, no id, no address.
+/// `meet-dnd.json` in the app config folder: the Do Not Disturb the wall set (account, end, a hash of who). No secret, no raw id, no address.
 struct FileDnd(Option<std::path::PathBuf>);
 
 impl teams::DndFile for FileDnd {
-    fn load(&self) -> Option<teams::DndRecord> {
-        std::fs::read_to_string(self.0.as_ref()?).ok().and_then(|t| teams::parse_record(&t))
+    fn load(&self) -> Vec<teams::DndRecord> {
+        let Some(path) = self.0.as_ref() else { return Vec::new() };
+        std::fs::read_to_string(path).map(|t| teams::parse_records(&t)).unwrap_or_default()
     }
-    fn save(&self, record: Option<&teams::DndRecord>) {
+    fn save(&self, records: &[teams::DndRecord]) {
         let Some(path) = self.0.as_ref() else { return };
-        match record {
-            Some(r) => {
-                let _ = std::fs::write(path, teams::record_json(r));
-            }
-            None => {
-                let _ = std::fs::remove_file(path);
-            }
+        if records.is_empty() {
+            let _ = std::fs::remove_file(path);
+            return;
+        }
+        // Folder first, then a temp file renamed over the record, so a crash never leaves half a file.
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, teams::records_json(records)).is_ok() && std::fs::rename(&tmp, path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
         }
     }
 }
@@ -726,7 +732,8 @@ pub async fn wall2_meet_teams_remove(window: tauri::WebviewWindow, id: String) -
     if !valid_id(&id) {
         return Err("failed".to_string());
     }
-    tauri::async_runtime::spawn_blocking(move || teams::forget(&id, &teams_secrets(), teams_state())).await.map_err(|_| "failed".to_string())
+    let files = dnd_file(&window);
+    tauri::async_runtime::spawn_blocking(move || teams::forget(&id, &teams_secrets(), teams_state(), &files)).await.map_err(|_| "failed".to_string())
 }
 
 #[cfg(test)]

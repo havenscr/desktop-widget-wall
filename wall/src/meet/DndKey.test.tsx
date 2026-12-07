@@ -141,3 +141,25 @@ it('the answer words are read safely', () => {
   expect(dndLabel('Do Not Disturb', { state: 'off' })).toBe('Do Not Disturb');
   expect(dndLabel('Do Not Disturb', { state: 'on-wall' })).toBe('DND on');
 });
+
+it('a meeting key change before a press resolves leaves the key enabled', async () => {
+  let release: (v: unknown) => void = () => undefined;
+  mocks.set('wall2_meet_dnd', () => new Promise((resolve) => (release = resolve)));
+  const ui = (m: Meeting) => (
+    <>
+      <DndKey k={spec} meeting={m} />
+      <HoverTipLayer />
+    </>
+  );
+  const view = render(ui(meeting('off')));
+  await flush();
+  fireEvent.click(key());
+  await flush();
+  expect((key() as HTMLButtonElement).disabled).toBe(true);
+  view.rerender(ui({ ...meeting('off'), key: '2-0' }));
+  await flush();
+  release({ state: 'on-wall', until });
+  await flush();
+  expect((key() as HTMLButtonElement).disabled).toBe(false);
+  expect(key().textContent).toBe('Do Not Disturb');
+});

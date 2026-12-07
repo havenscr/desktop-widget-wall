@@ -305,8 +305,8 @@ struct Inner {
     posted: HashMap<String, Instant>,
     /// Per account, bumped by `forget`. Work that started under an older number may not save or post.
     generations: HashMap<String, u64>,
-    /// The Do Not Disturb the wall set (account and end), mirrored in `meet-dnd.json`. Loaded once.
-    dnd: Option<DndRecord>,
+    /// The Do Not Disturb the wall set, one record per account, mirrored in `meet-dnd.json`. Loaded once.
+    dnd: HashMap<String, DndRecord>,
     dnd_loaded: bool,
     /// A Do Not Disturb call is running: a second press meanwhile is `busy`.
     dnd_busy: bool,
@@ -517,13 +517,18 @@ pub fn complete_allow(acct: &Account, granted: &Granted, store: &dyn SecretStore
 
 /// Delete the Teams token and everything held for it (Remove Teams actions, and sign-out of the account). It wins
 /// over a refresh or consent already in flight: the generation moves, so those save nothing.
-pub fn forget(id: &str, store: &dyn SecretStore, state: &TeamsState) {
+pub fn forget(id: &str, store: &dyn SecretStore, state: &TeamsState, files: &dyn DndFile) {
     let _write = lock(&state.write);
     {
         let mut g = lock(&state.inner);
         *g.generations.entry(id.to_string()).or_insert(0) += 1;
         g.access.retain(|(a, _), _| a != id);
         g.denied.remove(id);
+        // The account's Do Not Disturb record goes with it: a later sign-in never inherits it.
+        load_records(&mut g, files);
+        if g.dnd.remove(id).is_some() {
+            save_records(&g, files);
+        }
     }
     store.delete(id);
 }
@@ -645,28 +650,47 @@ pub const DND_MAX_MINUTES: u64 = 1440;
 /// The key's word for an account with no Teams app (not a Work account).
 pub const NOT_WORK: &str = "not-work";
 
-/// The Do Not Disturb the wall set: the account id and the epoch second it ends. No secret, no address.
+/// The Do Not Disturb the wall set: the account id, the epoch second it ends, and a one-way hash of the Teams
+/// identity (tenant and user) it was set as. No secret, no raw id, no address.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DndRecord {
     pub account: String,
     pub until: u64,
+    pub bind: String,
 }
 
-/// Where the record is kept between runs (`meet-dnd.json`), behind a trait so tests fake it.
+/// Where the records are kept between runs (`meet-dnd.json`), behind a trait so tests fake it.
 pub trait DndFile {
-    fn load(&self) -> Option<DndRecord>;
-    fn save(&self, record: Option<&DndRecord>);
+    fn load(&self) -> Vec<DndRecord>;
+    /// Replaces the whole set; an empty set removes the file.
+    fn save(&self, records: &[DndRecord]);
 }
 
-pub fn parse_record(text: &str) -> Option<DndRecord> {
-    let v: Value = serde_json::from_str(text).ok()?;
-    let account = v.get("account")?.as_str()?.to_string();
-    let until = v.get("until")?.as_u64()?;
-    (!account.is_empty() && account.len() <= 16).then_some(DndRecord { account, until })
+/// A one-way hash of the tenant and user a token belongs to (user object id, else the sign-in name).
+pub fn identity_bind(who: &Identity) -> String {
+    use sha2::{Digest, Sha256};
+    let user = who.oid.as_deref().map(|o| format!("oid:{o}")).or_else(|| who.upn.as_deref().map(|u| format!("upn:{u}"))).unwrap_or_default();
+    let digest = Sha256::digest(format!("wall-dnd|{}|{}", who.tid, user).as_bytes());
+    digest.iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
-pub fn record_json(record: &DndRecord) -> String {
-    serde_json::json!({ "account": record.account, "until": record.until }).to_string()
+pub fn parse_records(text: &str) -> Vec<DndRecord> {
+    let Ok(v) = serde_json::from_str::<Value>(text) else { return Vec::new() };
+    let Some(list) = v.get("records").and_then(Value::as_array) else { return Vec::new() };
+    list.iter()
+        .filter_map(|r| {
+            let account = r.get("account")?.as_str()?.to_string();
+            let until = r.get("until")?.as_u64()?;
+            let bind = r.get("bind")?.as_str()?.to_string();
+            let ok = !account.is_empty() && account.len() <= 16 && bind.len() == 32 && bind.bytes().all(|c| c.is_ascii_hexdigit());
+            ok.then_some(DndRecord { account, until, bind })
+        })
+        .collect()
+}
+
+pub fn records_json(records: &[DndRecord]) -> String {
+    let list: Vec<Value> = records.iter().map(|r| serde_json::json!({ "account": r.account, "until": r.until, "bind": r.bind })).collect();
+    serde_json::json!({ "records": list }).to_string()
 }
 
 /// Minutes from now to the meeting's end, rounded up, from 5 to 1440.
@@ -698,34 +722,59 @@ pub enum Dnd {
     Off,
     OnWall(u64),
     OnElsewhere,
-    /// Off was pressed but the wall did not set the Do Not Disturb that is on (or none is): nothing was sent.
+    /// Off was pressed while Do Not Disturb is on, but the wall did not set it (for this person): nothing was sent.
     SetElsewhere,
     Word(&'static str, u16),
 }
 
-/// The wall's record for this account while it is still in the future. An expired record is dropped.
-fn current_record(state: &TeamsState, files: &dyn DndFile, account: &str, now: u64) -> Option<u64> {
-    let mut g = lock(&state.inner);
+/// Loads the file into memory once. Call with `inner` locked.
+fn load_records(g: &mut Inner, files: &dyn DndFile) {
     if !g.dnd_loaded {
         g.dnd_loaded = true;
-        g.dnd = files.load();
+        for r in files.load() {
+            // One record per account; the later line wins.
+            g.dnd.insert(r.account.clone(), r);
+        }
     }
-    if g.dnd.as_ref().is_some_and(|r| r.until <= now) {
-        g.dnd = None;
-        files.save(None);
-    }
-    g.dnd.as_ref().filter(|r| r.account == account).map(|r| r.until)
 }
 
-/// The wall's record for an account while it is in the future (for the payload's `on-wall`).
-pub fn current_dnd(state: &TeamsState, files: &dyn DndFile, account: &str, now: u64) -> Option<u64> {
-    current_record(state, files, account, now)
+fn save_records(g: &Inner, files: &dyn DndFile) {
+    let mut all: Vec<DndRecord> = g.dnd.values().cloned().collect();
+    all.sort_by(|a, b| a.account.cmp(&b.account));
+    files.save(&all);
 }
 
-fn drop_record(state: &TeamsState, files: &dyn DndFile) {
+/// The wall's record for this account while it is still in the future, only when it was set as `bind` (the identity
+/// signed in now). An expired record, or one set as someone else, is dropped. Written under the write lock.
+fn current_record(state: &TeamsState, files: &dyn DndFile, account: &str, bind: Option<&str>, now: u64) -> Option<u64> {
+    let _write = lock(&state.write);
     let mut g = lock(&state.inner);
-    g.dnd = None;
-    files.save(None);
+    load_records(&mut g, files);
+    let stale = g.dnd.get(account).is_some_and(|r| r.until <= now || bind.is_some_and(|b| r.bind != b));
+    if stale {
+        g.dnd.remove(account);
+        save_records(&g, files);
+    }
+    g.dnd.get(account).map(|r| r.until)
+}
+
+/// The wall's record for an account while it is in the future (for the payload's `on-wall`). The identity is not
+/// known here, so this only shows the key; a clear always checks it again.
+pub fn current_dnd(state: &TeamsState, files: &dyn DndFile, account: &str, now: u64) -> Option<u64> {
+    current_record(state, files, account, None, now)
+}
+
+/// Drop the account's record, unless a Remove moved the generation (it already took the record).
+fn drop_record(state: &TeamsState, files: &dyn DndFile, account: &str, started: u64) {
+    let _write = lock(&state.write);
+    let mut g = lock(&state.inner);
+    if g.generation(account) != started {
+        return;
+    }
+    load_records(&mut g, files);
+    if g.dnd.remove(account).is_some() {
+        save_records(&g, files);
+    }
 }
 
 struct DndBusy<'a>(&'a TeamsState);
@@ -754,18 +803,16 @@ fn read_presence(net: &dyn TeamsNet, access: &str) -> Result<bool, Dnd> {
 }
 
 /// Run one Do Not Disturb press or read. Only `/me` is ever used; a refusal is `failed`, never a `/users/{id}` retry.
-/// Off clears only a Do Not Disturb the wall set: the record must be in the future and presence must still read
-/// Do Not Disturb. Every refusal is decided before a write is sent, and a write is sent once and never retried.
+/// Off clears only a Do Not Disturb the wall set as the person signed in now: the record must be in the future, bound
+/// to this identity, and presence must still read Do Not Disturb. Every refusal is decided before a write is sent, and
+/// a write is sent once and never retried.
 pub fn run_dnd(req: &DndRequest, store: &dyn SecretStore, tokens: &dyn TokenClient, net: &dyn TeamsNet, state: &TeamsState, files: &dyn DndFile, now: u64, who: CalendarWho) -> Dnd {
     match consent_of(req.account, store, state, now) {
         Consent::NoApp => return Dnd::Word(NOT_WORK, 0),
         Consent::NotAllowed | Consent::Refused => return Dnd::Word(NOT_ALLOWED, 0),
         Consent::Allowed => {}
     }
-    let record = current_record(state, files, &req.account.id, now);
-    if req.mode == DndMode::Off && record.is_none() {
-        return Dnd::SetElsewhere;
-    }
+    // Busy first, so the record is read after any press ahead of this one has finished.
     let Some(_busy) = take_busy(state) else { return Dnd::Word(BUSY, 0) };
     let started = state.generation(&req.account.id);
     let access = match access_token(req.account, "presence", PRESENCE_SCOPE, store, tokens, state, now) {
@@ -776,6 +823,8 @@ pub fn run_dnd(req: &DndRequest, store: &dyn SecretStore, tokens: &dyn TokenClie
     if let Err(word) = check_identity(&access, who) {
         return Dnd::Word(word, 0);
     }
+    let Some(bind) = identity_of_token(&access).map(|i| identity_bind(&i)) else { return Dnd::Word(FAILED, 0) };
+    let record = current_record(state, files, &req.account.id, Some(&bind), now);
     let still = || state.generation(&req.account.id) == started;
     match req.mode {
         DndMode::On => {
@@ -785,18 +834,20 @@ pub fn run_dnd(req: &DndRequest, store: &dyn SecretStore, tokens: &dyn TokenClie
             if !still() {
                 return Dnd::Word(NOT_ALLOWED, 0);
             }
-            let until = now + dnd_minutes(now, req.end) * 60;
-            let r = net.post_json(&access, PRESENCE_SET_URL, &dnd_body(dnd_minutes(now, req.end)));
+            let minutes = dnd_minutes(now, req.end);
+            let until = now + minutes * 60;
+            let r = net.post_json(&access, PRESENCE_SET_URL, &dnd_body(minutes));
             match r.status {
                 200 | 204 => {
                     // A Remove that ran meanwhile still wins: nothing is recorded for a removed grant.
                     let _write = lock(&state.write);
-                    if still() {
-                        let rec = DndRecord { account: req.account.id.clone(), until };
-                        let mut g = lock(&state.inner);
-                        files.save(Some(&rec));
-                        g.dnd = Some(rec);
+                    let mut g = lock(&state.inner);
+                    if g.generation(&req.account.id) != started {
+                        return Dnd::Word(NOT_ALLOWED, 0);
                     }
+                    load_records(&mut g, files);
+                    g.dnd.insert(req.account.id.clone(), DndRecord { account: req.account.id.clone(), until, bind });
+                    save_records(&g, files);
                     Dnd::OnWall(until)
                 }
                 s => Dnd::Word(FAILED, s),
@@ -815,19 +866,22 @@ pub fn run_dnd(req: &DndRequest, store: &dyn SecretStore, tokens: &dyn TokenClie
                     let r = net.post_json(&access, PRESENCE_CLEAR_URL, "{}");
                     match r.status {
                         200 | 204 => {
-                            drop_record(state, files);
+                            drop_record(state, files, &req.account.id, started);
                             Dnd::Off
                         }
                         s => Dnd::Word(FAILED, s),
                     }
                 }
-                (DndMode::Off, _, _) => {
-                    drop_record(state, files);
-                    Dnd::SetElsewhere
+                // Not on Do Not Disturb at all: already off, whatever the wall remembers.
+                (DndMode::Off, _, false) => {
+                    drop_record(state, files, &req.account.id, started);
+                    Dnd::Off
                 }
+                // On Do Not Disturb, but not the wall's (no valid record for this person): leave it.
+                (DndMode::Off, None, true) => Dnd::SetElsewhere,
                 (_, Some(until), true) => Dnd::OnWall(until),
                 (_, Some(_), false) => {
-                    drop_record(state, files);
+                    drop_record(state, files, &req.account.id, started);
                     Dnd::Off
                 }
                 (_, None, true) => Dnd::OnElsewhere,
@@ -1249,7 +1303,7 @@ mod tests {
         assert_eq!(complete_allow(&a, &granted, &store, &full, &state, started, &who_me), Ok(()));
         assert_eq!(store.get("work").as_deref(), Some("R"));
         assert!(full.asked.borrow()[0].contains(TEAMS_GUID));
-        forget("work", &store, &state);
+        forget("work", &store, &state, &NoDnd);
         assert_eq!(store.get("work"), None);
         assert_eq!(consent_of(&a, &store, &state, 1), Consent::NotAllowed);
     }
@@ -1329,7 +1383,7 @@ mod tests {
         let state = std::sync::Arc::new(TeamsState::default());
         let tokens = Tokens::new(vec![TokenReply::Ok { access: me(), expires_in: 3600, refresh: Some("ROTATED".into()), scope: None }]);
         let (s2, st2) = (store.clone(), state.clone());
-        *tokens.during.borrow_mut() = Some(Box::new(move || forget("work", &*s2, &st2)));
+        *tokens.during.borrow_mut() = Some(Box::new(move || forget("work", &*s2, &st2, &NoDnd)));
         let net = Net { post_status: 201, ..Default::default() };
         let out = run(&request(&a, CLASSIC, true, 10), &*store, &tokens, &net, &state, 1000);
         assert_eq!(out, Outcome::Word(NOT_ALLOWED, 0));
@@ -1350,7 +1404,7 @@ mod tests {
         struct RemoveDuringLookup<'a>(&'a Net, std::sync::Arc<Chunked<TeamsBlobs<MemoryBlobs>>>, std::sync::Arc<TeamsState>);
         impl TeamsNet for RemoveDuringLookup<'_> {
             fn get(&self, access: &str, url: &str) -> NetReply {
-                forget("work", &*self.1, &self.2);
+                forget("work", &*self.1, &self.2, &NoDnd);
                 self.0.get(access, url)
             }
             fn post_json(&self, access: &str, url: &str, body: &str) -> NetReply {
@@ -1371,7 +1425,7 @@ mod tests {
         let started = state.generation("work");
         let tokens = Tokens::new(vec![consent_reply(me())]);
         let (s2, st2) = (store.clone(), state.clone());
-        *tokens.during.borrow_mut() = Some(Box::new(move || forget("work", &*s2, &st2)));
+        *tokens.during.borrow_mut() = Some(Box::new(move || forget("work", &*s2, &st2, &NoDnd)));
         assert_eq!(complete_allow(&a, &granted(), &*store, &tokens, &state, started, &who_me), Err(FAILED));
         assert_eq!(store.get("work"), None);
     }
@@ -1436,18 +1490,32 @@ mod tests {
 
     #[derive(Default)]
     struct Files {
-        rec: RefCell<Option<DndRecord>>,
+        rec: RefCell<Vec<DndRecord>>,
         saves: RefCell<u32>,
     }
 
     impl DndFile for Files {
-        fn load(&self) -> Option<DndRecord> {
+        fn load(&self) -> Vec<DndRecord> {
             self.rec.borrow().clone()
         }
-        fn save(&self, record: Option<&DndRecord>) {
+        fn save(&self, records: &[DndRecord]) {
             *self.saves.borrow_mut() += 1;
-            *self.rec.borrow_mut() = record.cloned();
+            *self.rec.borrow_mut() = records.to_vec();
         }
+    }
+
+    /// A record file that holds nothing, for the tests that are not about Do Not Disturb.
+    struct NoDnd;
+
+    impl DndFile for NoDnd {
+        fn load(&self) -> Vec<DndRecord> {
+            Vec::new()
+        }
+        fn save(&self, _records: &[DndRecord]) {}
+    }
+
+    fn bind_of(token: &str) -> String {
+        identity_bind(&identity_of_token(token).unwrap())
     }
 
     fn presence(availability: &str) -> RefCell<Vec<(u16, Option<Value>)>> {
@@ -1460,7 +1528,7 @@ mod tests {
     }
 
     fn own_record(until: u64) -> Files {
-        Files { rec: RefCell::new(Some(DndRecord { account: "work".into(), until })), saves: RefCell::new(0) }
+        Files { rec: RefCell::new(vec![DndRecord { account: "work".into(), until, bind: bind_of(&me()) }]), saves: RefCell::new(0) }
     }
 
     #[test]
@@ -1486,9 +1554,13 @@ mod tests {
         assert_eq!(posts.len(), 1);
         assert_eq!(posts[0].0, "https://graph.microsoft.com/v1.0/me/presence/setUserPreferredPresence");
         assert!(posts[0].1.contains("\"availability\":\"DoNotDisturb\"") && posts[0].1.contains("\"activity\":\"DoNotDisturb\"") && posts[0].1.contains("PT30M"));
-        assert_eq!(*files.rec.borrow(), Some(DndRecord { account: "work".into(), until: 2800 }));
-        assert!(!record_json(files.rec.borrow().as_ref().unwrap()).contains('@'));
-        assert_eq!(parse_record(&record_json(&DndRecord { account: "work".into(), until: 9 })), Some(DndRecord { account: "work".into(), until: 9 }));
+        assert_eq!(*files.rec.borrow(), vec![DndRecord { account: "work".into(), until: 2800, bind: bind_of(&me()) }]);
+        let json = records_json(&files.rec.borrow());
+        for bad in ["@", "oid-1", "tenant-1", "example"] {
+            assert!(!json.to_lowercase().contains(bad), "{bad} in {json}");
+        }
+        assert_eq!(parse_records(&json), *files.rec.borrow());
+        assert!(parse_records("{\"account\":\"work\",\"until\":9}").is_empty(), "an unbound record is not read");
     }
 
     #[test]
@@ -1500,7 +1572,7 @@ mod tests {
         assert_eq!(out, Dnd::Word(FAILED, 403));
         assert_eq!(net.posts.borrow().len(), 1, "sent once, never retried");
         assert!(net.posts.borrow().iter().all(|(u, _)| u.contains("/me/")));
-        assert_eq!(*files.rec.borrow(), None);
+        assert!(files.rec.borrow().is_empty());
         let net = Net { get_replies: RefCell::new(vec![(403, None)]), post_status: 200, ..Default::default() };
         let out = dnd_run(DndMode::Read, &store, &Tokens::new(vec![ok_token()]), &net, &TeamsState::default(), &files, 1000, 2000);
         assert_eq!(out, Dnd::Word(FAILED, 403));
@@ -1517,7 +1589,7 @@ mod tests {
         let posts = net.posts.borrow();
         assert_eq!(posts.len(), 1);
         assert!(posts[0].0.ends_with("/me/presence/clearUserPreferredPresence"));
-        assert_eq!(*files.rec.borrow(), None, "the record is dropped");
+        assert!(files.rec.borrow().is_empty(), "the record is dropped");
     }
 
     #[test]
@@ -1528,13 +1600,17 @@ mod tests {
         let files = own_record(900);
         assert_eq!(dnd_run(DndMode::Off, &store, &Tokens::new(vec![ok_token()]), &net, &TeamsState::default(), &files, 1000, 6000), Dnd::SetElsewhere);
         assert!(net.posts.borrow().is_empty());
-        assert_eq!(*files.rec.borrow(), None);
-        // Record valid, presence now Available.
+        assert!(files.rec.borrow().is_empty());
+        // Record valid, presence now Available: already off, the stale record is dropped.
         let net = Net { post_status: 200, get_replies: presence("Available"), ..Default::default() };
         let files = own_record(5000);
-        assert_eq!(dnd_run(DndMode::Off, &store, &Tokens::new(vec![ok_token()]), &net, &TeamsState::default(), &files, 1000, 6000), Dnd::SetElsewhere);
+        assert_eq!(dnd_run(DndMode::Off, &store, &Tokens::new(vec![ok_token()]), &net, &TeamsState::default(), &files, 1000, 6000), Dnd::Off);
         assert!(net.posts.borrow().is_empty());
-        assert_eq!(*files.rec.borrow(), None, "a record presence no longer matches is dropped");
+        assert!(files.rec.borrow().is_empty(), "a record presence no longer matches is dropped");
+        // No record and presence is not Do Not Disturb: off, not set-elsewhere.
+        let net = Net { post_status: 200, get_replies: presence("Busy"), ..Default::default() };
+        assert_eq!(dnd_run(DndMode::Off, &store, &Tokens::new(vec![ok_token()]), &net, &TeamsState::default(), &Files::default(), 1000, 6000), Dnd::Off);
+        assert!(net.posts.borrow().is_empty());
         // Presence is Do Not Disturb but the wall holds no record.
         let net = Net { post_status: 200, get_replies: presence("DoNotDisturb"), ..Default::default() };
         let files = Files::default();
@@ -1542,9 +1618,130 @@ mod tests {
         assert!(net.posts.borrow().is_empty());
         // A record of another account is not this account's to clear.
         let net = Net { post_status: 200, get_replies: presence("DoNotDisturb"), ..Default::default() };
-        let files = Files { rec: RefCell::new(Some(DndRecord { account: "other".into(), until: 5000 })), saves: RefCell::new(0) };
+        let files = Files { rec: RefCell::new(vec![DndRecord { account: "other".into(), until: 5000, bind: bind_of(&me()) }]), saves: RefCell::new(0) };
         assert_eq!(dnd_run(DndMode::Off, &store, &Tokens::new(vec![ok_token()]), &net, &TeamsState::default(), &files, 1000, 6000), Dnd::SetElsewhere);
         assert!(net.posts.borrow().is_empty());
+    }
+
+    fn other_person() -> TokenReply {
+        TokenReply::Ok { access: jwt("tenant-1", "oid-2", "b@else.test"), expires_in: 3600, refresh: None, scope: None }
+    }
+
+    fn who_other() -> Option<Identity> {
+        identity_of_token(&jwt("tenant-1", "oid-2", "b@else.test"))
+    }
+
+    #[test]
+    fn a_new_person_under_the_same_account_never_inherits_the_record() {
+        let a = acct();
+        let files = Files::default();
+        // A sets Do Not Disturb, then signs out (Remove): the record is gone, in memory and in the file.
+        let state = TeamsState::default();
+        let store = allowed_store();
+        let net = Net { post_status: 200, ..Default::default() };
+        assert_eq!(dnd_run(DndMode::On, &store, &Tokens::new(vec![ok_token()]), &net, &state, &files, 1000, 2000), Dnd::OnWall(2020));
+        assert_eq!(files.rec.borrow().len(), 1);
+        forget("work", &store, &state, &files);
+        assert!(files.rec.borrow().is_empty());
+        assert_eq!(current_dnd(&state, &files, "work", 1001), None);
+        // B signs in under the same account id and has set Do Not Disturb by hand: Off sends nothing.
+        let store = allowed_store();
+        let net = Net { post_status: 200, get_replies: presence("DoNotDisturb"), ..Default::default() };
+        let who = who_other;
+        let out = run_dnd(&DndRequest { account: &a, end: 2000, mode: DndMode::Off }, &store, &Tokens::new(vec![other_person()]), &net, &state, &files, 1002, &who);
+        assert_eq!(out, Dnd::SetElsewhere);
+        assert!(net.posts.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_record_set_by_someone_else_never_clears_even_after_a_restart() {
+        let a = acct();
+        // The file still holds A's record (no sign-out ran); a fresh process loads it for B.
+        let files = own_record(5000);
+        let state = TeamsState::default();
+        let net = Net { post_status: 200, get_replies: presence("DoNotDisturb"), ..Default::default() };
+        let who = who_other;
+        let out = run_dnd(&DndRequest { account: &a, end: 6000, mode: DndMode::Off }, &allowed_store(), &Tokens::new(vec![other_person()]), &net, &state, &files, 1000, &who);
+        assert_eq!(out, Dnd::SetElsewhere);
+        assert!(net.posts.borrow().is_empty(), "nothing cleared");
+        assert!(files.rec.borrow().is_empty(), "the record of another person is dropped");
+        // The same on a read: it is on elsewhere, not on-wall.
+        let files = own_record(5000);
+        let net = Net { post_status: 200, get_replies: presence("DoNotDisturb"), ..Default::default() };
+        let out = run_dnd(&DndRequest { account: &a, end: 6000, mode: DndMode::Read }, &allowed_store(), &Tokens::new(vec![other_person()]), &net, &TeamsState::default(), &files, 1000, &who);
+        assert_eq!(out, Dnd::OnElsewhere);
+        // The owner of the record, after a restart, still clears it.
+        let files = own_record(5000);
+        let net = Net { post_status: 200, get_replies: presence("DoNotDisturb"), ..Default::default() };
+        assert_eq!(dnd_run(DndMode::Off, &allowed_store(), &Tokens::new(vec![ok_token()]), &net, &TeamsState::default(), &files, 1000, 6000), Dnd::Off);
+        assert_eq!(net.posts.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_second_account_does_not_overwrite_the_first_ones_record() {
+        let first = acct();
+        let mut second = acct();
+        second.id = "work2".into();
+        let store = allowed_store();
+        assert!(store.set("work2", "REFRESH2"));
+        let state = TeamsState::default();
+        let files = Files::default();
+        let net = Net { post_status: 200, ..Default::default() };
+        let tokens = Tokens::new(vec![ok_token(), other_person()]);
+        let who_first = who_me;
+        let who_second = who_other;
+        let a = run_dnd(&DndRequest { account: &first, end: 2800, mode: DndMode::On }, &store, &tokens, &net, &state, &files, 1000, &who_first);
+        let b = run_dnd(&DndRequest { account: &second, end: 4600, mode: DndMode::On }, &store, &tokens, &net, &state, &files, 1000, &who_second);
+        assert_eq!((a, b), (Dnd::OnWall(2800), Dnd::OnWall(4600)));
+        let records = files.rec.borrow().clone();
+        assert_eq!(records.len(), 2);
+        assert_eq!(current_dnd(&state, &files, "work", 1001), Some(2800));
+        assert_eq!(current_dnd(&state, &files, "work2", 1001), Some(4600));
+        // Removing one leaves the other.
+        forget("work", &store, &state, &files);
+        assert_eq!(current_dnd(&state, &files, "work", 1001), None);
+        assert_eq!(current_dnd(&state, &files, "work2", 1001), Some(4600));
+        assert_eq!(files.rec.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_remove_after_the_set_post_answers_not_allowed_and_records_nothing() {
+        let store = std::sync::Arc::new(allowed_store());
+        let state = std::sync::Arc::new(TeamsState::default());
+        struct RemoveAfter<'a>(&'a Net, std::sync::Arc<Chunked<TeamsBlobs<MemoryBlobs>>>, std::sync::Arc<TeamsState>);
+        impl TeamsNet for RemoveAfter<'_> {
+            fn get(&self, access: &str, url: &str) -> NetReply {
+                self.0.get(access, url)
+            }
+            fn post_json(&self, access: &str, url: &str, body: &str) -> NetReply {
+                let r = self.0.post_json(access, url, body);
+                forget("work", &*self.1, &self.2, &NoDnd);
+                r
+            }
+        }
+        let net = Net { post_status: 200, ..Default::default() };
+        let files = Files::default();
+        let wrapped = RemoveAfter(&net, store.clone(), state.clone());
+        let a = acct();
+        let out = run_dnd(&DndRequest { account: &a, end: 2000, mode: DndMode::On }, &*store, &Tokens::new(vec![ok_token()]), &wrapped, &state, &files, 1000, &who_me);
+        assert_eq!(out, Dnd::Word(NOT_ALLOWED, 0));
+        assert!(files.rec.borrow().is_empty());
+    }
+
+    #[test]
+    fn busy_is_taken_before_the_record_is_read() {
+        // Two quick presses: the second sees busy and sends nothing; after the first finishes it reads the new record.
+        let store = allowed_store();
+        let state = TeamsState::default();
+        let files = Files::default();
+        let net = Net { post_status: 200, ..Default::default() };
+        let hold = take_busy(&state).unwrap();
+        let tokens = Tokens::new(vec![ok_token(), ok_token()]);
+        assert_eq!(dnd_run(DndMode::On, &store, &tokens, &net, &state, &files, 1000, 2000), Dnd::Word(BUSY, 0));
+        drop(hold);
+        assert_eq!(dnd_run(DndMode::On, &store, &tokens, &net, &state, &files, 1000, 2000), Dnd::OnWall(2020));
+        assert_eq!(dnd_run(DndMode::On, &store, &tokens, &net, &state, &files, 1001, 2000), Dnd::OnWall(2020));
+        assert_eq!(net.posts.borrow().len(), 1, "one set post only");
     }
 
     #[test]
@@ -1571,7 +1768,7 @@ mod tests {
         let out = dnd_run(DndMode::On, &store, &Tokens::new(vec![other]), &net, &TeamsState::default(), &files, 1000, 2000);
         assert_eq!(out, Dnd::Word(WRONG_ACCOUNT, 0));
         assert!(net.posts.borrow().is_empty() && net.gets.borrow().is_empty());
-        assert_eq!(*files.rec.borrow(), None);
+        assert!(files.rec.borrow().is_empty());
     }
 
     #[test]
@@ -1593,13 +1790,13 @@ mod tests {
         let state = std::sync::Arc::new(TeamsState::default());
         let tokens = Tokens::new(vec![TokenReply::Ok { access: me(), expires_in: 3600, refresh: Some("ROTATED".into()), scope: None }]);
         let (s2, st2) = (store.clone(), state.clone());
-        *tokens.during.borrow_mut() = Some(Box::new(move || forget("work", &*s2, &st2)));
+        *tokens.during.borrow_mut() = Some(Box::new(move || forget("work", &*s2, &st2, &NoDnd)));
         let net = Net { post_status: 200, ..Default::default() };
         let files = Files::default();
         let out = dnd_run(DndMode::On, &*store, &tokens, &net, &state, &files, 1000, 2000);
         assert_eq!(out, Dnd::Word(NOT_ALLOWED, 0));
         assert!(net.posts.borrow().is_empty());
-        assert_eq!(*files.rec.borrow(), None);
+        assert!(files.rec.borrow().is_empty());
         // A Remove that lands between the token and the write also stops the write.
         let store = std::sync::Arc::new(allowed_store());
         let state = std::sync::Arc::new(TeamsState::default());
@@ -1607,7 +1804,7 @@ mod tests {
         struct RemoveFirst<'a>(&'a Net, std::sync::Arc<Chunked<TeamsBlobs<MemoryBlobs>>>, std::sync::Arc<TeamsState>);
         impl TeamsNet for RemoveFirst<'_> {
             fn get(&self, access: &str, url: &str) -> NetReply {
-                forget("work", &*self.1, &self.2);
+                forget("work", &*self.1, &self.2, &NoDnd);
                 self.0.get(access, url)
             }
             fn post_json(&self, access: &str, url: &str, body: &str) -> NetReply {

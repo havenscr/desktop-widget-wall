@@ -45,7 +45,14 @@ export function DndKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeting | und
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const current = useRef(key);
   current.current = key;
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(timer.current);
+    };
+  }, []);
   // A list that says the wall's own state changed (or went dim) wins over an older read.
   const listed = `${fromRead.state}|${fromRead.until ?? ''}`;
   useEffect(() => setFound(null), [listed]);
@@ -93,9 +100,10 @@ export function DndKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeting | und
     invoke('wall2_meet_dnd', { key: started, on: !on })
       .then(
         (v) => {
+          if (!here()) return;
           const a = readAnswer(v);
           if (a.state === 'off' || a.state === 'on-wall' || a.state === 'on-elsewhere') setFound(a);
-          else if (here()) {
+          else {
             setNote(dndNote(a.state));
             clearTimeout(timer.current);
             timer.current = setTimeout(() => setNote(null), DND_NOTE_MS);
@@ -108,7 +116,10 @@ export function DndKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeting | und
           timer.current = setTimeout(() => setNote(null), DND_NOTE_MS);
         },
       )
-      .finally(() => here() && setBusy(false));
+      // Always released, whatever meeting is showing now; only an unmounted key is left alone.
+      .finally(() => {
+        if (mounted.current) setBusy(false);
+      });
   };
   const label = dndLabel(k.label, shown);
   return (
