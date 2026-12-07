@@ -6,7 +6,7 @@ import { Accounts } from '../tools/accounts';
 import { HoverTipLayer, TIP_DELAY_MS } from '../ui/HoverTip';
 import { resetTools, useToolsStore } from '../tools/store';
 import { Meet } from './Meet';
-import type { MeetData } from './model';
+import { clockText, type MeetData } from './model';
 
 const NOW = Date.parse('2026-11-12T17:00:00Z');
 const at = (mins: number) => new Date(NOW + mins * 60_000).toISOString().replace('.000Z', 'Z');
@@ -373,7 +373,7 @@ it('LATER says a plain Nothing else when every account is fresh, and a signed-ou
   mocks.set('wall2_meet_next', () => ({ accounts: [{ id: 'work', label: 'Work', state: 'ok' }], meetings: one }));
   const first = render(<Meet />);
   await flush();
-  expect(screen.getByLabelText("Today's meetings").textContent).toBe('Today1 meeting9:10 AMStandupOn screenNothing else today');
+  expect(screen.getByLabelText("Today's meetings").textContent).toBe(`Today1 meeting${clockText(NOW + 10 * 60_000)}StandupOn screenNothing else today`);
   expect(screen.getByLabelText('Next meeting').textContent).not.toContain('out of date');
   first.unmount();
   mocks.set('wall2_meet_next', () => ({
