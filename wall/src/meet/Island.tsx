@@ -1,5 +1,5 @@
 import { IconBrandTeams, IconCheck, IconChecklist, IconChevronLeft, IconChevronRight, IconCircle, IconFileText, IconMail, IconUsers } from '@tabler/icons-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { personAction, type PersonAction } from '../bridge/meetBrief';
 import { invoke } from '../bridge/tauri';
 import { useOnAirLive } from '../onair/useOnAirLiveReport';
@@ -55,14 +55,35 @@ function InvitePane({ text }: { text: string }) {
 const NO_ADDRESS_TIP = 'The invite gave no address';
 const FAILS: Record<'copy' | 'email' | 'teams', string> = { copy: 'Could not copy', email: 'Could not open email', teams: 'Could not open Teams' };
 
+/** The name's tip text, redrawn whenever the row's lookup state changes while the tip is open. */
+function NameTip({ subscribe, read }: { subscribe: (f: () => void) => () => void; read: () => string }) {
+  return <>{useSyncExternalStore(subscribe, read)}</>;
+}
+
 /** One row of the people pane: initials, the name (hover for the address, click to copy it), the reply word, and Email and Teams keys. */
 function PersonRow({ p }: { p: Person }) {
   const onAirLive = useOnAirLive();
   // The address is asked for once, the first time the pointer rests on the name; never on render of the list.
   const [asked, setAsked] = useState(false);
   const view = usePersonAddress(asked ? (p.key ?? null) : null, onAirLive);
-  const viewRef = useRef(view);
-  viewRef.current = view;
+  // While On Air is live the lookup is dropped (asked goes back to false), so the next hover after it ends asks again.
+  useEffect(() => {
+    if (onAirLive) setAsked(false);
+  }, [onAirLive]);
+  // The open name tip subscribes to this text, so the address shows the moment the lookup finishes.
+  const text = onAirLive ? ADDRESS_LINES.onair : `${view.kind === 'address' ? view.address : view.kind === 'none' || view.kind === 'wait' ? ADDRESS_LINES.wait : ADDRESS_LINES[view.kind]}\nClick the name to copy`;
+  const textRef = useRef(text);
+  textRef.current = text;
+  const subs = useRef(new Set<() => void>());
+  useEffect(() => {
+    subs.current.forEach((f) => f());
+  }, [text]);
+  const subscribe = useRef((f: () => void) => {
+    subs.current.add(f);
+    return () => void subs.current.delete(f);
+  }).current;
+  const liveRef = useRef(onAirLive);
+  liveRef.current = onAirLive;
   const [note, setNote] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
@@ -80,25 +101,20 @@ function PersonRow({ p }: { p: Person }) {
       say(FAILS[action]);
     }
   };
-  const nameTip = () => {
-    const v = viewRef.current;
-    const line = v.kind === 'address' ? v.address : v.kind === 'none' || v.kind === 'wait' ? ADDRESS_LINES.wait : ADDRESS_LINES[v.kind];
-    return v.kind === 'onair' ? ADDRESS_LINES.onair : `${line}\nClick the name to copy`;
-  };
-  const t = tip(nameTip);
+  const t = tip(() => <NameTip subscribe={subscribe} read={() => textRef.current} />);
   const nameHover = {
     ...t,
     onMouseEnter: (e: React.MouseEvent) => {
-      setAsked(true);
+      if (!liveRef.current) setAsked(true);
       t.onMouseEnter(e);
     },
     onFocus: (e: React.FocusEvent) => {
-      setAsked(true);
+      if (!liveRef.current) setAsked(true);
       t.onFocus(e);
     },
   };
   const name = p.key ? (
-    <button type="button" className="meet-isl-name meet-isl-namebtn ellipsis" onClick={() => void run('copy')} {...nameHover}>
+    <button type="button" className="meet-isl-name meet-isl-namebtn ellipsis" onClick={() => void (liveRef.current || run('copy'))} {...nameHover}>
       {p.name}
     </button>
   ) : (
