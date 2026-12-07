@@ -219,14 +219,19 @@ export function replyMark(reply: Reply): { text: string; tone: 'yes' | 'maybe' |
 /** What a small key touches, for its colour: the invite (violet), people (mint), you (amber), the Teams app (cyan). */
 export type KeyTint = 'invite' | 'people' | 'you' | 'teams';
 
-/** A key of the deck that does nothing yet: drawn dashed and dim, a tooltip says so. */
+/** What a working key of the deck does; `LiveKey` in `Hero.tsx` draws each. */
+export type LiveKind = 'camera' | 'copy' | 'chat' | 'teams' | 'hand' | 'panel' | 'front';
+
+/** A key of the deck: drawn dashed and dim with a tooltip when it has no `live` kind, a working key otherwise. */
 export interface LaterKeySpec {
   label: string;
   /** A key icon name (`KEY_ICONS`), or `smile`. */
   icon: string;
   tint?: KeyTint;
-  /** A key that works: drawn by `CameraCheckKey` instead of as a dashed tile. */
-  live?: 'camera';
+  /** A key that works: drawn by `LiveKey` instead of as a dashed tile. */
+  live?: LiveKind;
+  /** The tooltip of a dashed key, when it is not "Not available yet". */
+  tip?: string;
 }
 
 /** The tint of the Open invite key and of the "No join link" tile, which share the invite's colour. */
@@ -238,24 +243,52 @@ export const CAMERA_CHECK_FAILED = 'Camera app not found';
 /** How long the key says the Camera app was not found before it shows its label again. */
 export const CAMERA_CHECK_NOTE_MS = 5000;
 
+/** How long a key shows what happened ("Copied", or a failure word) before it shows its label again. */
+export const KEY_NOTE_MS = 4000;
+
 export const LATER_TIP = 'Not available yet';
+
+export const COPY_JOIN_TIP = 'Copies the join link to the clipboard, with the dial-in number and conference ID when the invite has them. The page never sees the link.';
+export const COPY_JOIN_NONE_TIP = 'The calendar gave this meeting no join link to copy';
+export const COPIED = 'Copied';
+export const COPY_FAILED = 'Could not copy';
+export const OPEN_CHAT_TIP = "Opens this meeting's Teams chat in the Teams app";
+export const TEAMS_ONLY_TIP = 'For Teams meetings. This meeting has no Teams join link.';
+export const NO_CHAT = 'No Teams chat';
+export const CHAT_FAILED = 'Could not open Teams';
+export const OPEN_IN_TEAMS_TIP = "Opens the Teams app on this meeting's chat. Teams has no link to a meeting's details; Join opens the join screen.";
+export const TEAMS_NOT_FOUND = 'Teams not found';
+export const ZOOM_NOT_FOUND = 'Zoom not found';
+export const NO_MEETING_CHAT_TIP = "This call has no calendar meeting, so the wall has no chat to open. Teams has no shortcut for the chat panel.";
+export const REACTIONS_TIP = 'Teams has no keyboard shortcut for reactions, so the wall cannot send one';
+
+/** The raise hand shortcut the library key sends. */
+export const handShortcut = (kind: CallKind): string => (kind === 'zoom' ? 'Alt+Y' : 'Ctrl+Shift+K');
+export const HAND_TIP = (kind: CallKind): string => `Sends ${handShortcut(kind)} to ${callWord(kind)}. The wall cannot see whether your hand is up.`;
+export const PANEL_TIP = (kind: CallKind): string =>
+  kind === 'zoom' ? 'Sends Alt+H to Zoom to open the chat panel.' : "Opens this meeting's Teams chat in the Teams app. Teams has no shortcut that opens the chat panel.";
+export const FRONT_TIP = (kind: CallKind): string => `Brings the ${callWord(kind)} call window to the front`;
 
 /** Positions 3 to 8 of the deck before a call; Join and Open invite hold positions 1 and 2. */
 export const BEFORE_LATER: readonly LaterKeySpec[] = [
-  { label: 'Copy join info', icon: 'copy', tint: 'invite' },
-  { label: 'Open chat', icon: 'chat', tint: 'people' },
+  { label: 'Copy join info', icon: 'copy', tint: 'invite', live: 'copy' },
+  { label: 'Open chat', icon: 'chat', tint: 'people', live: 'chat' },
   { label: 'Running late', icon: 'timer', tint: 'people' },
   { label: 'Do Not Disturb', icon: 'moon', tint: 'you' },
   { label: CAMERA_CHECK_LABEL, icon: 'camera', tint: 'you', live: 'camera' },
-  { label: 'Open in Teams', icon: 'window', tint: 'teams' },
+  { label: 'Open in Teams', icon: 'window', tint: 'teams', live: 'teams' },
 ];
 
-/** Positions 5 to 8 of the deck in a call; Mute, Camera, Share and Leave hold positions 1 to 4. */
+/**
+ * Positions 5 to 8 of the deck in a call; Mute, Camera, Share and Leave hold positions 1 to 4. A call in the browser
+ * takes no shortcuts, so all four stay dashed there.
+ */
 export function callLater(kind: CallKind): LaterKeySpec[] {
+  const live = kind !== 'browser';
   return [
-    { label: 'Raise hand', icon: 'hand' },
-    { label: 'Reactions', icon: 'smile' },
-    { label: 'Chat panel', icon: 'chat' },
-    { label: `Open in ${callWord(kind)}`, icon: 'window' },
+    { label: 'Raise hand', icon: 'hand', live: live ? 'hand' : undefined },
+    { label: 'Reactions', icon: 'smile', tip: kind === 'teams' ? REACTIONS_TIP : undefined },
+    { label: 'Chat panel', icon: 'chat', live: live ? 'panel' : undefined },
+    { label: `Open in ${callWord(kind)}`, icon: 'window', live: live ? 'front' : undefined },
   ];
 }

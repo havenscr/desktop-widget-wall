@@ -30,11 +30,11 @@ function rustLibrary(): LibGroup[] {
 describe('the library the page and the mocks hold equals the Rust one', () => {
   const flat = lib.flatMap((g) => g.keys.map((k) => ({ ...k, group: g.id })));
 
-  it('has 125 keys in 18 groups, equal field by field to what library_info returns: ids, labels, icons, kinds, how, action, runnable and each group exes', () => {
+  it('has 126 keys in 18 groups, equal field by field to what library_info returns: ids, labels, icons, kinds, how, action, runnable and each group exes', () => {
     const fromRust = rustLibrary();
-    expect(fromRust.flatMap((g) => g.keys).length).toBe(125);
+    expect(fromRust.flatMap((g) => g.keys).length).toBe(126);
     expect(fromRust.length).toBe(18);
-    expect(new Set(flat.map((k) => k.id)).size).toBe(125);
+    expect(new Set(flat.map((k) => k.id)).size).toBe(126);
     expect(LIBRARY_DATA).toEqual(fromRust);
   });
 

@@ -1183,7 +1183,8 @@
 }
 
 /* Camera check could not find the Camera app: the label is replaced by the message, which may take three lines. */
-.meet-hero.deck .meet-keys .meet-key.failed {
+.meet-hero.deck .meet-keys .meet-key.failed,
+.meet-hero.deck .meet-keys .meet-key.noted {
   white-space: normal;
   text-align: center;
   font-size: 16px;

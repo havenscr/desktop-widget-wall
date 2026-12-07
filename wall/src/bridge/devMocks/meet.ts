@@ -324,6 +324,15 @@ export function registerMeetMocks(): void {
     second = false;
   });
   mocks.set('wall2_meet_join', () => undefined);
+  // `?invite=nochat` answers `unavailable` (no Teams chat id in the link) to Open chat and Open in Teams, `?invite=fail` answers `failed` to all three.
+  mocks.set('wall2_meet_invite_action', (args) => {
+    const how = knob('invite');
+    if (how === 'fail' || (how === 'nochat' && args?.action !== 'copy')) return Promise.reject(new Error(how === 'fail' ? 'failed' : 'unavailable'));
+    return undefined;
+  });
+  mocks.set('wall2_meet_hold_invite', () => undefined);
+  // `?front=missing`: Open in Teams / Open in Zoom in a call finds no window.
+  mocks.set('wall2_call_front', () => (knob('front') === 'missing' ? Promise.reject(new Error('failed')) : undefined));
   // `?checklist=none|four|long`: the first-meeting checklist file (missing, four items, eight long ones; refused is `?checklist=refused`).
   mocks.set('wall2_meet_checklist', () => {
     const k = knob('checklist') ?? 'none';

@@ -21,6 +21,8 @@ pub struct Candidate {
     pub end: String,
     pub account_id: String,
     pub join: Option<String>,
+    /// The dial-in number and conference ID, from the next-meetings read only. Stays in Rust, never logged.
+    pub dial: Option<super::invite::Dial>,
     /// The event's Outlook web link, only when `web_link_allowed` passed. Stays in Rust.
     pub web: Option<String>,
     /// Classic Outlook EntryID as validated uppercase hex. Stays in Rust.
@@ -42,6 +44,7 @@ impl std::fmt::Debug for Candidate {
             .field("end", &self.end)
             .field("account_id", &self.account_id)
             .field("join", &self.join)
+            .field("dial", &self.dial)
             .field("web", &self.web)
             .field("entry", &self.entry.as_ref().map(|_| "<redacted>"))
             .field("details", &self.details.as_ref().map(|_| "<redacted>"))
@@ -1163,6 +1166,7 @@ pub fn shape_events(body: &Value, account_id: &str) -> Vec<Candidate> {
                 start,
                 end,
                 account_id: account_id.to_string(),
+                dial: if join.is_some() { super::invite::dial_in(e) } else { None },
                 join,
                 // Built from the id; Graph's own link is only the fallback when the id is missing.
                 web: e
@@ -1319,6 +1323,7 @@ mod tests {
             end: format!("2026-11-12T{:02}:30:00Z", n),
             account_id: acct.into(),
             join: None,
+            dial: None,
             web: None,
             entry: None,
             details: None,
@@ -1649,6 +1654,7 @@ mod tests {
             end: "2026-11-12T23:00:00Z".into(),
             account_id: account.into(),
             join: None,
+            dial: None,
             web: None,
             entry: None,
             details: None,

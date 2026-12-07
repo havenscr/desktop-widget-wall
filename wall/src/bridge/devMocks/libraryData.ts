@@ -500,6 +500,15 @@ export const LIBRARY_DATA: LibGroup[] = [
     "runnable": true
    },
    {
+    "id": "zoom-chat",
+    "label": "Chat panel",
+    "icon": "chat",
+    "kind": "key",
+    "how": "Alt+H",
+    "action": null,
+    "runnable": true
+   },
+   {
     "id": "zoom-leave",
     "label": "Leave",
     "icon": "phone-off",

@@ -14,6 +14,7 @@ pub(crate) mod checklist;
 mod contacts;
 mod desktop;
 mod graph;
+pub(crate) mod invite;
 mod meetlog;
 mod netprobe;
 pub(crate) mod people;

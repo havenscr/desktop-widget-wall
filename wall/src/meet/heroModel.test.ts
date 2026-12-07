@@ -2,6 +2,13 @@ import { expect, it } from 'vitest';
 import {
   BACK_TO_BACK_MS,
   BEFORE_LATER,
+  COPY_JOIN_TIP,
+  FRONT_TIP,
+  HAND_TIP,
+  OPEN_CHAT_TIP,
+  PANEL_TIP,
+  REACTIONS_TIP,
+  TEAMS_ONLY_TIP,
   BROWSER_KEYS,
   MAX_CIRCLES,
   MUTE_TIP,
@@ -214,9 +221,27 @@ it('reply words and marks: accepted and organizer tick, maybe asks, none and dec
 it('the later keys: six after Join and Open invite, four after the call keys, the last named for the call', () => {
   expect(BEFORE_LATER.map((k) => k.label)).toEqual(['Copy join info', 'Open chat', 'Running late', 'Do Not Disturb', 'Camera check', 'Open in Teams']);
   expect(BEFORE_LATER).toHaveLength(6);
-  expect(BEFORE_LATER.filter((k) => k.live).map((k) => k.label)).toEqual(['Camera check']);
+  expect(BEFORE_LATER.filter((k) => k.live).map((k) => `${k.label}:${k.live}`)).toEqual(['Copy join info:copy', 'Open chat:chat', 'Camera check:camera', 'Open in Teams:teams']);
+  expect(BEFORE_LATER.filter((k) => !k.live).map((k) => k.label)).toEqual(['Running late', 'Do Not Disturb']);
   expect(callLater('teams').map((k) => k.label)).toEqual(['Raise hand', 'Reactions', 'Chat panel', 'Open in Teams']);
   expect(callLater('zoom').at(-1)?.label).toBe('Open in Zoom');
+  expect(callLater('teams').map((k) => k.live)).toEqual(['hand', undefined, 'panel', 'front']);
+  expect(callLater('zoom').map((k) => k.live)).toEqual(['hand', undefined, 'panel', 'front']);
+  expect(callLater('browser').map((k) => k.live)).toEqual([undefined, undefined, undefined, undefined]);
+  expect(callLater('teams')[1].tip).toBe(REACTIONS_TIP);
+  expect(REACTIONS_TIP).toContain('no keyboard shortcut for reactions');
+});
+
+it('the live key tooltips say exactly what each does', () => {
+  expect(HAND_TIP('teams')).toBe('Sends Ctrl+Shift+K to Teams. The wall cannot see whether your hand is up.');
+  expect(HAND_TIP('zoom')).toBe('Sends Alt+Y to Zoom. The wall cannot see whether your hand is up.');
+  expect(PANEL_TIP('zoom')).toBe('Sends Alt+H to Zoom to open the chat panel.');
+  expect(PANEL_TIP('teams')).toContain('Teams has no shortcut that opens the chat panel');
+  expect(FRONT_TIP('zoom')).toBe('Brings the Zoom call window to the front');
+  expect(FRONT_TIP('teams')).toBe('Brings the Teams call window to the front');
+  expect(COPY_JOIN_TIP).toContain('dial-in number and conference ID');
+  expect(OPEN_CHAT_TIP).toContain('Teams chat');
+  expect(TEAMS_ONLY_TIP).toMatch(/^For Teams meetings/);
 });
 
 it('the small keys are tinted by what they touch: invite violet, people mint, you amber, Teams cyan', () => {
