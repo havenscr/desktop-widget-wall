@@ -178,7 +178,10 @@ export function Lanes({ summary, stale, freshAt, now, idle }: { summary: OmniSum
     const el = list.current;
     if (!el) return;
     const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
-    el.scrollTo?.({ top: atEnd ? 0 : el.scrollTop + el.clientHeight + 12, behavior: 'smooth' });
+    // A page is the three cards in view plus one gap; the list's glow padding is not part of it.
+    const cs = getComputedStyle(el);
+    const page = el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) + 12;
+    el.scrollTo?.({ top: atEnd ? 0 : el.scrollTop + page, behavior: 'smooth' });
   };
 
   return (
