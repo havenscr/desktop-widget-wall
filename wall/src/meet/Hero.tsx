@@ -54,6 +54,7 @@ import {
   type LaterKeySpec,
 } from './heroModel';
 import { People } from './PersonCard';
+import { DndKey } from './DndKey';
 import { RunningLateKey } from './RunningLateKey';
 import { clockText, joinIsUrgent, mayBeOutOfDate, type Meeting } from './model';
 import type { MeetState } from './useMeet';
@@ -230,6 +231,8 @@ function LaterKey({ k, ctx }: { k: LaterKeySpec; ctx: KeyCtx }) {
       return <ActionKey k={k} role="camera-check" tipText={CAMERA_CHECK_TIP} fail={() => CAMERA_CHECK_FAILED} noteMs={CAMERA_CHECK_NOTE_MS} run={() => invoke('wall2_open_camera')} />;
     case 'late':
       return <RunningLateKey k={k} meeting={meeting} />;
+    case 'dnd':
+      return <DndKey k={k} meeting={meeting} />;
     case 'copy':
       return joinable ? <InviteKey k={k} role="copy-join" action="copy" tipText={COPY_JOIN_TIP} ctx={ctx} /> : <DashedKey k={k} tipText={COPY_JOIN_NONE_TIP} />;
     case 'chat':
