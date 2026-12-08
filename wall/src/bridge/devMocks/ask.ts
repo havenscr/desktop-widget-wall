@@ -21,7 +21,7 @@ const ROWS: AskSource[] = [
 
 const UNVERIFIED_ROW: AskSource = {
   kind: 'mail',
-  title: 'Updated payment details',
+  title: 'Action needed: updated payment details for the January invoice and the new remittance account',
   who: 'Accounts team',
   domain: 'contoso-billing.example',
   date: '2026-12-04',

@@ -186,6 +186,10 @@
   padding-top: 6px;
   padding-bottom: 6px;
 }
+.ask-src[data-two] .ask-src-t {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .ask-src[data-two] > svg {
   grid-row: 1;
   align-self: center;

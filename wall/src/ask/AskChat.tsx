@@ -24,7 +24,7 @@ function SourceRow({ s, onOpen }: { s: AskSource; onOpen: () => void }) {
   return (
     <button type="button" className="ask-src" data-two={s.unverified ? 'true' : undefined} onClick={onOpen} {...tip('Show a short preview')}>
       <I size={20} stroke={1.8} aria-hidden="true" />
-      <span className="ask-src-t ellipsis">{s.title}</span>
+      <span className={s.unverified ? 'ask-src-t' : 'ask-src-t ellipsis'}>{s.title}</span>
       <span className="ask-src-k">
         {s.unverified && <Unverified />}
         <span className="ellipsis">{kindLine(s)}</span>
