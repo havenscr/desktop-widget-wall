@@ -27,15 +27,14 @@ const VARIANTS = [
   ['Meet layout, a signed out account: the amber line pushes the ring down', at, 'meet=signin-fault&call=teams'],
   ['Meet layout, brief feed (3 items)', at, 'meet=known&call=teams&checklist=four&brief=ready'],
   ['Meet layout, brief feed (9 groups: headers count in the height)', at, 'meet=known&call=teams&checklist=four&brief=manygroups'],
-  ['Meet layout, brief feed (10 items: 7 rows and a count)', at, 'meet=known&call=teams&checklist=four&brief=many'],
-  ['Meet layout, brief feed with the ask box ready', at, 'meet=known&call=teams&checklist=four&brief=ready&ask=ok'],
-  ['Meet layout, brief feed with the ask box off', at, 'meet=known&call=teams&checklist=four&brief=ready&ask=off'],
+  ['Meet layout, brief feed (10 items: 8 rows and a count)', at, 'meet=known&call=teams&checklist=four&brief=many'],
+  ['Meet layout, the right panel switched to Ask', at, 'meet=known&call=teams&checklist=four&brief=ready', '.meet-later .ask-tabs button[aria-pressed="false"]'],
   ['Meet layout, brief empty (no history yet)', at, 'meet=known&call=teams&checklist=four&brief=empty'],
   ['Meet layout, brief building', at, 'meet=known&call=teams&checklist=four&brief=building'],
   ['Meet layout, studio lights on: Key lights and Panels tiles with their level bars', at, 'meet=known&call=teams&checklist=four&keys2=both&studio=ready&desktoken=set'],
 ];
-const ASK_VARIANT = 'Meet layout, brief feed with the ask box ready';
-const BRIEF_MANY_VARIANT = 'Meet layout, brief feed (10 items: 7 rows and a count)';
+const ASK_VARIANT = 'Meet layout, the right panel switched to Ask';
+const BRIEF_MANY_VARIANT = 'Meet layout, brief feed (10 items: 8 rows and a count)';
 
 /** Runs in the page: every measurement of the Meet layout, as plain data. */
 function measureMeet() {
@@ -102,21 +101,21 @@ function measureMeet() {
   const rows = [...document.querySelectorAll('.meet .meet-isl-item')].map((e) => { const b = e.getBoundingClientRect(); return { t: r1(b.top), b: r1(b.bottom) }; });
   const paneBox = pane ? pane.getBoundingClientRect() : null;
   const rowsCut = paneBox ? rows.map((r, i) => ({ i, r })).filter(({ r }) => r.t < paneBox.top - 0.5 || r.b > paneBox.bottom + 0.5).map(({ i, r }) => `row ${i + 1} at y ${r.t} to ${r.b} is outside the pane (y ${r1(paneBox.top)} to ${r1(paneBox.bottom)})`) : [];
-  // The brief feed: at most 7 rows, every row inside the body, a title that never wraps, a sub line of 16 px or more.
+  // The brief feed: at most 8 rows, every row inside the body, a title that never wraps, a sub line of 16 px or more.
   const briefBody = document.querySelector('.meet .meet-brief-body')?.getBoundingClientRect() ?? null;
   const briefRows = [...document.querySelectorAll('.meet .meet-brief-row')];
   const briefCut = briefBody ? briefRows.map((e, i) => ({ i, b: e.getBoundingClientRect() })).filter(({ b }) => b.top < briefBody.top - 0.5 || b.bottom > briefBody.bottom + 0.5).map(({ i, b }) => `brief row ${i + 1} at y ${r1(b.top)} to ${r1(b.bottom)} is outside the feed (y ${r1(briefBody.top)} to ${r1(briefBody.bottom)})`) : [];
   const briefWrap = briefRows.map((e, i) => ({ i, t: e.querySelector('.meet-brief-title') })).filter(({ t }) => t && t.getBoundingClientRect().height > parseFloat(getComputedStyle(t).lineHeight) * 1.5).map(({ i }) => `brief row ${i + 1} title wraps to a second line`);
   const briefSub = briefRows.map((e) => e.querySelector('.meet-brief-sub')).filter((t) => t && parseFloat(getComputedStyle(t).fontSize) < 15.95).length;
   const briefMore = document.querySelector('.meet .meet-brief-more');
-  const brief = { rows: briefRows.length, cut: briefCut, wrap: briefWrap, subSmall: briefSub, more: briefMore ? (briefMore.textContent || '').trim() : null, ask: !!document.querySelector('.meet .meet-ask'), bodyBottom: briefBody ? r1(briefBody.bottom) : null };
-  // The ask field and its status words: 40 to 48 px tall, inside the island (nothing past its bottom), status never wraps, text 16 px or more.
-  const askBox = document.querySelector('.meet .meet-ask');
-  const askIn = document.querySelector('.meet .meet-ask-in');
-  const askStatus = document.querySelector('.meet .meet-ask-status');
-  const isl = document.querySelector('.meet .meet-island')?.getBoundingClientRect() ?? null;
+  const brief = { rows: briefRows.length, cut: briefCut, wrap: briefWrap, subSmall: briefSub, more: briefMore ? (briefMore.textContent || '').trim() : null, ask: !!document.querySelector('.meet .meet-island .meet-ask'), bodyBottom: briefBody ? r1(briefBody.bottom) : null };
+  // The Ask panel in the right box: its field 40 to 48 px tall, text 16 px or more, inside the panel (nothing past its bottom).
+  const askPanel = document.querySelector('.meet .meet-later.ask-panel');
+  const askBox = askPanel ? askPanel.querySelector('.ask-in') : null;
+  const askIn = askBox ? askBox.querySelector('input') : null;
+  const pb = askPanel ? askPanel.getBoundingClientRect() : null;
   const ab = askBox ? askBox.getBoundingClientRect() : null;
-  brief.askInfo = askBox ? { h: r1(ab.height), bottom: r1(ab.bottom), islandBottom: isl ? r1(isl.bottom) : null, inSize: askIn ? parseFloat(getComputedStyle(askIn).fontSize) : null, statusWrap: !!askStatus && askStatus.getBoundingClientRect().height > parseFloat(getComputedStyle(askStatus).lineHeight) * 1.5, status: askStatus ? (askStatus.textContent || '').trim() : null } : null;
+  brief.askPanel = askPanel ? { field: !!askBox, h: ab ? r1(ab.height) : null, bottom: ab ? r1(ab.bottom) : null, panelBottom: r1(pb.bottom), inSize: askIn ? parseFloat(getComputedStyle(askIn).fontSize) : null } : null;
   const island = document.querySelector('.meet .meet-island');
   const islandText = island ? (island.innerText || '').trim().length : 0;
   const overlaps = [];
@@ -180,11 +179,11 @@ export default {
       state('the call is 12 minutes past its meeting', 'meet=over&call=teams&callsince=-70&rec=1', ['In call, Teams', 'Design review with the platform team', 'min over', 'ended', 'Recording', 'Lunch with Sam']),
       state('the next meeting overlaps this one', 'meet=clash&call=teams', ['Starts before this one ends', 'Lunch with Sam']),
       state('the hover tip on Mute', 'meet=known&call=teams&checklist=four', ['Sends Ctrl+Shift+M to Teams. The wall cannot see whether you are muted.'], 'hover:.meet-key[data-role="mute"]'),
-      state('brief feed: strip, rows, ask field with its status word', 'meet=known&call=teams&checklist=four&brief=ready&ask=ok', ['Priya Calder', 'Northwind Outfitters', 'Annual renewal', 'Re: renewal terms for next year', 'Quarterly check-in', 'Sonnet ready', '!coming later', '!Also on file']),
-      state('brief feed: ask box off, its reason in the field', 'meet=known&call=teams&checklist=four&brief=ready&ask=off', ['Re: renewal terms for next year', 'Ask off', '!Sonnet ready']),
+      state('brief feed: strip and rows, no ask field', 'meet=known&call=teams&checklist=four&brief=ready', ['Priya Calder', 'Northwind Outfitters', 'Annual renewal', 'Re: renewal terms for next year', 'Quarterly check-in', '!Sonnet ready', '!coming later', '!Also on file']),
+      state('the right panel switched to Ask', 'meet=known&call=teams&checklist=four&brief=ready', ['Ask', '!Lunch with Sam', '!Clear'], '.meet-later .ask-tabs button[aria-pressed="false"]'),
       state('brief feed: a row opened', 'meet=known&call=teams&checklist=four&brief=ready', ['Back', 'Happy to go ahead if the support hours stay the same', 'Send the revised quote', 'Open'], '.meet-brief-row'),
       state('brief feed: nine groups, headers share the height, rows and a count', 'meet=known&call=teams&checklist=four&brief=manygroups', ['Company 1', 'Item 4: notes from the talks', '+ 5 more items', '!Item 5']),
-      state('brief feed: ten items, seven rows and a count', 'meet=known&call=teams&checklist=four&brief=many', ['+ 3 more items', 'Item 1: notes from the renewal talks', '!Item 8']),
+      state('brief feed: ten items, eight rows and a count', 'meet=known&call=teams&checklist=four&brief=many', ['+ 2 more items', 'Item 1: notes from the renewal talks', '!Item 9']),
       state('brief empty: no history yet, the island keeps its pages', 'meet=known&call=teams&checklist=four&brief=empty', ['No history yet with Northwind Outfitters', 'Teams is not signed in yet', 'The invite', 'Also on file']),
       state('Today list: a click on Lunch with Sam puts it in the hero, Today at and Back to now', 'meet=before&checklist=four', ['Today at', 'Back to now', 'Lunch with Sam', 'On screen'], '.meet-trow-main[aria-label^="Show Lunch"]'),
       state('brief building', 'meet=known&call=teams&checklist=four&brief=building', ['Getting the brief ready', 'The invite']),
@@ -195,7 +194,7 @@ export default {
     ],
   },
   fit: {
-    variants: VARIANTS.map(([name, when, knobs, click]) => ({ name, q: fitBase(when, knobs), checks: ['.meet .meet-hero', '.meet .meet-island', '.meet .meet-later', ...(click ? ['.meet .meet-brief-setup', '.meet .meet-keyfield'] : [])], ...(click ? { click } : {}) })),
+    variants: VARIANTS.map(([name, when, knobs, click]) => ({ name, q: fitBase(when, knobs), checks: ['.meet .meet-hero', '.meet .meet-island', '.meet .meet-later', ...(click?.includes('meet-brief-setup') ? ['.meet .meet-brief-setup', '.meet .meet-keyfield'] : []), ...(click?.includes('ask-tabs') ? ['.meet .meet-later.ask-panel'] : [])], ...(click ? { click } : {}) })),
     measurements: { meetLayout: measureMeet, tileBarMeet: measureTileBar },
     rules: {
       tileBarMeet: tileBarRule('tileBarMeet', 'meet tiles', (v) => v.name.startsWith('Meet layout')),
@@ -225,16 +224,18 @@ export default {
         for (const c of m.brief.cut.slice(0, 3)) fail(c);
         for (const w of m.brief.wrap.slice(0, 3)) fail(w);
         if (m.brief.subSmall > 0) fail(`brief sub line is under 16 px on ${m.brief.subSmall} rows`);
-        if (m.brief.rows > 7) fail(`the brief feed draws ${m.brief.rows} rows (7 at most)`);
-        if (variant.name === BRIEF_MANY_VARIANT && (m.brief.rows !== 7 || m.brief.more !== '+ 3 more items')) fail(`the ten item feed shows ${m.brief.rows} rows and "${m.brief.more}" (7 rows and "+ 3 more items")`);
-        if (m.brief.rows > 0 && !m.brief.ask) fail('the feed has no ask box');
-        const ai = m.brief.askInfo;
-        if (ai) {
-          if (ai.h < 39.5 || ai.h > 48.5) fail(`ask box is ${ai.h} px tall (40 to 48)`);
-          if (ai.islandBottom !== null && ai.bottom > ai.islandBottom + 0.5) fail(`ask box ends at y ${ai.bottom}, past the island (y ${ai.islandBottom})`);
-          if (ai.inSize !== null && ai.inSize < 15.95) fail(`ask field text is ${ai.inSize} px (16 or more)`);
-          if (ai.statusWrap) fail('ask status words wrap');
-          if (variant.name === ASK_VARIANT && ai.status !== 'Sonnet ready') fail(`ask status reads "${ai.status}" (Sonnet ready)`);
+        if (m.brief.rows > 8) fail(`the brief feed draws ${m.brief.rows} rows (8 at most)`);
+        if (variant.name === BRIEF_MANY_VARIANT && (m.brief.rows !== 8 || m.brief.more !== '+ 2 more items')) fail(`the ten item feed shows ${m.brief.rows} rows and "${m.brief.more}" (8 rows and "+ 2 more items")`);
+        if (m.brief.ask) fail('the brief draws an ask field (Ask lives in the right panel now)');
+        const ap = m.brief.askPanel;
+        if (variant.name === ASK_VARIANT && !ap) fail('the Ask switch did not open the Ask panel');
+        if (ap) {
+          if (!ap.field) fail('the Ask panel has no field');
+          else {
+            if (ap.h < 39.5 || ap.h > 48.5) fail(`Ask field is ${ap.h} px tall (40 to 48)`);
+            if (ap.bottom > ap.panelBottom + 0.5) fail(`Ask field ends at y ${ap.bottom}, past the panel (y ${ap.panelBottom})`);
+            if (ap.inSize !== null && ap.inSize < 15.95) fail(`Ask field text is ${ap.inSize} px (16 or more)`);
+          }
         }
         for (const o of m.out) fail(o);
         for (const o of m.heroParts.slice(0, 3)) fail(`hero overlap: ${o}`);
@@ -266,9 +267,8 @@ export default {
       'brief-wrap': { css: '.meet .meet-brief-title { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }', expect: /^ *FAIL meet layout: brief row \d+ title wraps/m, appliesTo: (v) => v.name === BRIEF_MANY_VARIANT },
       'brief-small': { css: '.meet .meet-brief-sub { font-size: 13px !important; }', expect: /^ *FAIL meet layout: (brief sub line is under 16 px|text under 16 px)/m, appliesTo: (v) => v.name === BRIEF_MANY_VARIANT },
       'brief-tall': { css: '.meet .meet-brief-row { height: 72px !important; }', expect: /^ *FAIL meet layout: brief row \d+ at y /m, appliesTo: (v) => v.name === BRIEF_MANY_VARIANT },
-      'ask-wrap': { css: '.meet .meet-ask-status { white-space: normal !important; width: 70px !important; }', expect: /^ *FAIL meet layout: ask status words wrap/m, appliesTo: (v) => v.name === ASK_VARIANT },
-      'ask-small': { css: '.meet .meet-ask-in { font-size: 13px !important; }', expect: /^ *FAIL meet layout: ask field text is /m, appliesTo: (v) => v.name === ASK_VARIANT },
-      'ask-tall': { css: '.meet .meet-ask { height: 80px !important; }', expect: /^ *FAIL meet layout: ask box is /m, appliesTo: (v) => v.name === ASK_VARIANT },
+      'ask-small': { css: '.meet .ask-in input { font-size: 13px !important; }', expect: /^ *FAIL meet layout: (Ask field text is |text under 16 px)/m, appliesTo: (v) => v.name === ASK_VARIANT },
+      'ask-tall': { css: '.meet .ask-in { height: 80px !important; }', expect: /^ *FAIL meet layout: Ask field is /m, appliesTo: (v) => v.name === ASK_VARIANT },
       'meet-island-empty': { css: '.meet .meet-isl-body, .meet .meet-isl-howto { display: none !important; }', expect: /^ *FAIL meet layout: the island is empty/m, appliesTo: (v) => v.name === VARIANTS[4][0] },
     },
   },

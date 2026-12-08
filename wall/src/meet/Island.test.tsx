@@ -27,24 +27,24 @@ describe('Island brief lines', () => {
   });
 });
 
-describe('Island ask box', () => {
+describe('Island has no ask box (Ask moved to the right panel)', () => {
   const ask = () => screen.queryByLabelText('Ask about this meeting');
 
-  it('shows in empty mode, with the arrows and the kinds still there', () => {
+  it('empty mode keeps the arrows and the kinds and has no field', () => {
     brief = { out: BRIEF_EMPTY, err: null, gaveUp: false, retry: () => {} };
     render(<Island details={{ calledBy: null, people: [], peopleMore: 0, invite: 'Walk through the options.' }} checklist={{ state: 'ok', items: ['One'], reason: null }} reloadSoon={() => {}} meetingId="m1" briefKey="k" />);
-    expect(ask()).toBeTruthy();
+    expect(ask()).toBeNull();
     expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
     expect(screen.getByRole('tablist', { name: 'Kinds' })).toBeTruthy();
   });
 
-  it('shows with nothing else on file (the how-to page) and when the last refresh failed, next to the refresh line', () => {
+  it('the how-to page has no field, and a failed refresh still shows its line', () => {
     draw();
-    expect(ask()).toBeTruthy();
+    expect(ask()).toBeNull();
     cleanup();
     brief = { out: BRIEF_EMPTY, err: 'failed', gaveUp: false, retry: () => {} };
-    draw();
-    expect(ask()).toBeTruthy();
+    render(<Island details={{ calledBy: null, people: [], peopleMore: 0, invite: 'Walk through the options.' }} checklist={{ state: 'ok', items: ['One'], reason: null }} reloadSoon={() => {}} meetingId="m1" briefKey="k" />);
+    expect(ask()).toBeNull();
     expect(screen.getByText('Could not refresh')).toBeTruthy();
   });
 

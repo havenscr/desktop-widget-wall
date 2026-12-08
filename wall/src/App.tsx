@@ -18,6 +18,8 @@ import { LeaveBanner } from './signals/LeaveBanner';
 import { FloatingRecordingChip } from './signals/RecordingChip';
 import { DrawerScrim } from './ribbon/DrawerScrim';
 import { useOnAirLiveReport } from './onair/useOnAirLiveReport';
+import { AskOverlay } from './ask/AskOverlay';
+import { useAskMidnight } from './ask/AskChat';
 
 export function App() {
   const active = usePlaceStore((s) => s.active);
@@ -35,6 +37,8 @@ export function App() {
   useEffect(() => startAutoSwitch(), []);
   // Tell Rust (and the person card) whether On Air is live, so no address is shown while it is.
   useOnAirLiveReport();
+  // The Ask thread lives in memory for the whole app and is cleared at midnight.
+  useAskMidnight();
 
   return (
     <Stage>
@@ -48,6 +52,7 @@ export function App() {
         <Rail />
         <Screens />
       </div>
+      <AskOverlay />
       <DrawerScrim />
       <LeaveBanner />
       <FloatingRecordingChip />

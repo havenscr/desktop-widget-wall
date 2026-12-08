@@ -1,0 +1,207 @@
+import { IconAddressBook, IconAlertTriangle, IconBrandTeams, IconCalendar, IconChevronLeft, IconMail, IconMessage, IconMicrophone, IconX, type Icon } from '@tabler/icons-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { AskSource, AskSourceKind } from '../bridge/ask';
+import { MAX_Q } from '../meet/askModel';
+import { tip } from '../ui/HoverTip';
+import { kindLine, MAX_ROWS, msToMidnight, PLACEHOLDER, searchingLine, UNVERIFIED } from './model';
+import { useAskStore, type AskEntry } from './store';
+
+const ICONS: Record<AskSourceKind, Icon> = { mail: IconMail, chat: IconBrandTeams, calendar: IconCalendar, notes: IconMicrophone, crm: IconAddressBook };
+
+function Unverified() {
+  return (
+    <span className="ask-unv" {...tip('The sender could not be verified')}>
+      <IconAlertTriangle size={18} stroke={1.8} aria-hidden="true" />
+      {UNVERIFIED}
+    </span>
+  );
+}
+
+function SourceRow({ s, onOpen }: { s: AskSource; onOpen: () => void }) {
+  const I = ICONS[s.kind] ?? IconMail;
+  return (
+    <button type="button" className="ask-src" onClick={onOpen} {...tip('Show a short preview')}>
+      <I size={20} stroke={1.8} aria-hidden="true" />
+      <span className="ask-src-t ellipsis">{s.title}</span>
+      <span className="ask-src-k">
+        {s.unverified && <Unverified />}
+        <span className="ellipsis">{kindLine(s)}</span>
+      </span>
+    </button>
+  );
+}
+
+function Preview({ s, onBack }: { s: AskSource; onBack: () => void }) {
+  const I = ICONS[s.kind] ?? IconMail;
+  return (
+    <div className="ask-prev">
+      <button type="button" className="meet-btn" onClick={onBack} {...tip('Back to the chat (Escape)')}>
+        <IconChevronLeft size={20} aria-hidden="true" />
+        Back
+      </button>
+      <div className="ask-prev-t">
+        <I size={22} stroke={1.8} aria-hidden="true" />
+        <span>{s.title}</span>
+      </div>
+      <div className="ask-prev-k">
+        {s.unverified && <Unverified />}
+        <span>{[s.who, kindLine(s)].filter(Boolean).join(' · ')}</span>
+      </div>
+      <div className="ask-prev-b">{s.preview || 'No preview'}</div>
+    </div>
+  );
+}
+
+function Entry({ e, newest, now, onCancel, onOpen }: { e: AskEntry; newest: boolean; now: number; onCancel: () => void; onOpen: (index: number) => void }) {
+  return (
+    <>
+      <div className="ask-q">{e.q}</div>
+      {e.phase === 'asking' && (
+        <div className="ask-wait">
+          <span className="meet-dimline">{searchingLine((now - e.at) / 1000)}</span>
+          <button type="button" className="meet-btn" onClick={onCancel}>
+            <IconX size={20} aria-hidden="true" />
+            Cancel
+          </button>
+        </div>
+      )}
+      {e.phase === 'error' && <div className="meet-notice ask-err">{e.word}</div>}
+      {e.phase === 'done' && (
+        <>
+          <div className="ask-a" data-old={newest ? undefined : 'true'}>
+            {e.a}
+          </div>
+          {newest && e.sources.length > 0 && (
+            <div className="ask-srcs">
+              {e.sources.slice(0, MAX_ROWS).map((s, i) => (
+                <SourceRow key={i} s={s} onOpen={() => onOpen(i)} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * The chat: one thread for the whole app (question bubbles at the right, plain answers at the left, up to three source rows
+ * under the newest answer), Clear at the top right and the "Ask anything" field at the bottom. A source row opens a short
+ * preview inside the panel; Back or Escape returns. Every string is a React text node: no markup, no link.
+ */
+export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: string | null }) {
+  const thread = useAskStore((s) => s.thread);
+  const preview = useAskStore((s) => s.preview);
+  const send = useAskStore((s) => s.send);
+  const cancel = useAskStore((s) => s.cancel);
+  const clear = useAskStore((s) => s.clear);
+  const openPreview = useAskStore((s) => s.openPreview);
+  const closePreview = useAskStore((s) => s.closePreview);
+  const [text, setText] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+  const list = useRef<HTMLDivElement>(null);
+  const asking = thread.some((e) => e.phase === 'asking');
+
+  useEffect(() => {
+    if (!asking) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [asking]);
+
+  // The newest turn stays in view.
+  useEffect(() => {
+    const el = list.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [thread, preview]);
+
+  const lastDone = [...thread].reverse().find((e) => e.phase === 'done');
+  const shown = preview && lastDone && lastDone.id === preview.id && lastDone.phase === 'done' ? (lastDone.sources[preview.index] ?? null) : null;
+
+  useEffect(() => {
+    if (!shown) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        closePreview();
+      }
+    };
+    // Capture, so Back runs before the panel's own Escape (which closes it) whatever order they were added in.
+    document.addEventListener('keydown', key, true);
+    return () => document.removeEventListener('keydown', key, true);
+  }, [shown, closePreview]);
+
+  return (
+    <div className="ask-chat">
+      <div className="ask-hd">
+        {head}
+        {thread.length > 0 && (
+          <button type="button" className="ask-clear" onClick={clear} {...tip('Forget this chat')}>
+            Clear
+          </button>
+        )}
+      </div>
+      {shown ? (
+        <Preview s={shown} onBack={closePreview} />
+      ) : (
+        <div className="ask-thread" ref={list} aria-live="polite">
+          {thread.map((e) => (
+            <Entry key={e.id} e={e} newest={e === lastDone} now={now} onCancel={cancel} onOpen={(i) => openPreview(e.id, i)} />
+          ))}
+        </div>
+      )}
+      <label className="meet-ask ask-in">
+        <IconMessage size={20} aria-hidden="true" />
+        <input
+          type="text"
+          className="meet-ask-in"
+          aria-label="Ask anything"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={MAX_Q}
+          value={text}
+          placeholder={PLACEHOLDER}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              if (send(text, meetingKey)) setText('');
+            } else if (e.key === 'Escape' && text) {
+              e.preventDefault();
+              setText('');
+            }
+          }}
+        />
+      </label>
+    </div>
+  );
+}
+
+/** The Meet panel's header switch: `Today · N` and `Ask`, the one showing pressed. */
+export function PanelSwitch({ view, today, onToday, onAsk }: { view: 'today' | 'ask'; today: string; onToday: () => void; onAsk: () => void }) {
+  return (
+    <span className="ask-tabs" role="group" aria-label="Right panel">
+      <button type="button" aria-pressed={view === 'today'} onClick={onToday}>
+        {today}
+      </button>
+      <button type="button" aria-pressed={view === 'ask'} onClick={onAsk} {...tip('Ask anything about your mail, chats, calls, calendar and CRM')}>
+        Ask
+      </button>
+    </span>
+  );
+}
+
+/** Mount once (App.tsx): the thread is cleared at local midnight. */
+export function useAskMidnight(): void {
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      t = setTimeout(() => {
+        useAskStore.getState().checkDay();
+        arm();
+      }, msToMidnight(Date.now()) + 500);
+    };
+    arm();
+    return () => clearTimeout(t);
+  }, []);
+}

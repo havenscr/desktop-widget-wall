@@ -78,7 +78,8 @@ button,
 .rb {
   flex-shrink: 0;
   width: 72px;
-  height: 66px;
+  /* 60 px: ten keys (Ask under Meet) keep the rail inside the 680 px band. */
+  height: 60px;
   border-radius: 18px;
   display: flex;
   flex-direction: column;

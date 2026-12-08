@@ -7,7 +7,7 @@ import { usePlaceStore } from '../state/places';
 import { briefView } from './briefModel';
 
 const flush = () => act(async () => {});
-const draw = (out = BRIEF_CLIENT, onAir = false) => render(<BriefFeed out={out} view={briefView(out, null)} onAir={onAir} briefKey="1-0" />);
+const draw = (out = BRIEF_CLIENT, onAir = false) => render(<BriefFeed out={out} view={briefView(out, null)} onAir={onAir} />);
 
 afterEach(() => {
   usePlaceStore.setState({ active: 'work' });
@@ -57,19 +57,19 @@ describe('BriefFeed group headers', () => {
 });
 
 describe('BriefFeed', () => {
-  it('draws the strip, the rows, the ask field and no more line for three items', () => {
+  it('draws the strip, the rows and no more line for three items', () => {
     draw();
     expect(screen.getByText('Priya Calder · Northwind Outfitters · Annual renewal · Proposal sent')).toBeTruthy();
     expect(screen.getByText('Re: renewal terms for next year')).toBeTruthy();
     expect(screen.queryByText(/more items/)).toBeNull();
     expect(screen.queryByText(/coming later/)).toBeNull();
-    expect(screen.getByLabelText('Ask about this meeting')).toBeTruthy();
+    expect(screen.queryByLabelText('Ask about this meeting')).toBeNull();
   });
 
-  it('seven rows and "+ 3 more items" for ten', () => {
+  it('eight rows and "+ 2 more items" for ten', () => {
     const { container } = draw(BRIEF_MANY);
-    expect(container.querySelectorAll('.meet-brief-row')).toHaveLength(7);
-    expect(screen.getByText('+ 3 more items')).toBeTruthy();
+    expect(container.querySelectorAll('.meet-brief-row')).toHaveLength(8);
+    expect(screen.getByText('+ 2 more items')).toBeTruthy();
   });
 
   it('a row opens its detail; Back and Escape return to the list', () => {
@@ -144,32 +144,22 @@ describe('BriefFeed', () => {
     }
   });
 
-  it('asks from the foot: status word, Enter, the answer panel, Back to the rows', async () => {
+  it('has no ask field and no foot: Ask moved to the right panel', async () => {
     usePlaceStore.setState({ active: 'meet' });
-    mocks.set('wall2_meet_brief_health', () => ({ ask: { state: 'ready', name: 'Sonnet' } }));
-    const ask = vi.fn(() => ({ a: 'Priya wants the revised quote.', model: 'Sonnet' }));
+    const ask = vi.fn();
     mocks.set('wall2_meet_brief_ask', ask);
-    draw();
+    mocks.set('wall2_meet_brief_health', ask);
+    const { container } = draw();
     await flush();
-    expect(screen.getByText('Sonnet ready')).toBeTruthy();
-    const input = screen.getByLabelText('Ask about this meeting');
-    fireEvent.change(input, { target: { value: 'What did she want?' } });
+    expect(screen.queryByLabelText('Ask about this meeting')).toBeNull();
+    expect(container.querySelector('.meet-ask, .meet-isl-foot')).toBeNull();
     expect(ask).not.toHaveBeenCalled();
-    fireEvent.keyDown(input, { key: 'Enter' });
-    await flush();
-    expect(ask).toHaveBeenCalledWith({ key: '1-0', q: 'What did she want?', turns: [] });
-    expect(screen.getByText('Priya wants the revised quote.')).toBeTruthy();
-    expect(screen.queryByText('Quarterly check-in')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Back/ }));
-    expect(screen.getByText('Quarterly check-in')).toBeTruthy();
-    expect((screen.getByLabelText('Ask about this meeting') as HTMLInputElement).placeholder).toBe('Ask a follow up');
   });
 
-  it('the field says why it is off when the box has ask off', async () => {
-    usePlaceStore.setState({ active: 'meet' });
-    mocks.set('wall2_meet_brief_health', () => ({ ask: { state: 'off', name: 'Claude' } }));
-    draw();
-    await flush();
-    expect((screen.getByLabelText('Ask about this meeting') as HTMLInputElement).placeholder).toBe('Ask off');
+  it('a stale brief keeps its refresh foot and draws one row fewer', () => {
+    const { container } = render(<BriefFeed out={BRIEF_MANY} view={briefView(BRIEF_MANY, 'failed')} onAir={false} retry={() => {}} />);
+    expect(container.querySelector('.meet-isl-foot')).toBeTruthy();
+    expect(container.querySelectorAll('.meet-brief-row')).toHaveLength(7);
+    expect(screen.getByText('+ 3 more items')).toBeTruthy();
   });
 });

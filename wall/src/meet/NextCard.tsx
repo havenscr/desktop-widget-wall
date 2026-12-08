@@ -1,5 +1,6 @@
 import { IconChevronRight, IconVideo } from '@tabler/icons-react';
 import { useEffect, useRef } from 'react';
+import { PanelSwitch } from '../ask/AskChat';
 import { tip } from '../ui/HoverTip';
 import { useToolsStore } from '../tools/store';
 import { leaveIsFor, leaveWords, nextHeading, relationLine } from './heroModel';
@@ -59,8 +60,25 @@ function Row({ row, extras, labels, now, onPick, onJoin }: { row: TodayRow; extr
   );
 }
 
+/** A card heading: the plain label and count, or (when the chat is offered) the `Today · N | Ask` switch. */
+function Head({ label, count, onAsk }: { label: string; count?: number; onAsk?: () => void }) {
+  if (onAsk) {
+    return (
+      <div className="row sb meet-next-hd ask-hd">
+        <PanelSwitch view="today" today={count !== undefined ? `${label} · ${count}` : label} onToday={() => {}} onAsk={onAsk} />
+      </div>
+    );
+  }
+  return (
+    <div className="row sb meet-next-hd">
+      <span className="k meet-k">{label}</span>
+      {count !== undefined && <span className="meet-xxs">{countWords(count)}</span>}
+    </div>
+  );
+}
+
 /** Today's meetings, earlier ones included. The one in the hero is tagged; a click on another shows it in the hero. */
-function Today({ total, rows, extras, labels, now, onPick, onJoin, accounts, lastOk }: { total?: number; rows: TodayRow[]; extras: RowExtras | null; labels: Map<string, string>; now: number; onPick?: (id: string) => void; onJoin: (key: string) => void; accounts: readonly MeetAccount[]; lastOk: number | null }) {
+function Today({ total, rows, extras, labels, now, onPick, onJoin, accounts, lastOk, onAsk }: { total?: number; rows: TodayRow[]; extras: RowExtras | null; labels: Map<string, string>; now: number; onPick?: (id: string) => void; onJoin: (key: string) => void; accounts: readonly MeetAccount[]; lastOk: number | null; onAsk?: () => void }) {
   const list = useRef<HTMLDivElement>(null);
   const shown = rows.find((r) => r.onScreen)?.id ?? null;
   // The row in the hero stays in view when the list scrolls (a long day, or a pick from elsewhere).
@@ -70,10 +88,7 @@ function Today({ total, rows, extras, labels, now, onPick, onJoin, accounts, las
   }, [shown]);
   return (
     <>
-      <div className="row sb meet-next-hd">
-        <span className="k meet-k">Today</span>
-        <span className="meet-xxs">{countWords(total ?? rows.length)}</span>
-      </div>
+      <Head label="Today" count={total ?? rows.length} onAsk={onAsk} />
       <div className="meet-trows" ref={list}>
         {rows.map((r) => (
           <Row key={r.id} row={r} extras={extras && extras.id === r.id ? extras : null} labels={labels} now={now} onPick={onPick} onJoin={onJoin} />
@@ -102,14 +117,12 @@ function EndNote({ accounts, lastOk, none }: { accounts: readonly MeetAccount[];
 }
 
 /** Nothing after the hero (or nothing to say yet): the card keeps its place and says why. */
-function Nothing({ accounts, lastOk, heading }: { accounts: readonly MeetAccount[]; lastOk: number | null; heading: string }) {
+function Nothing({ accounts, lastOk, heading, onAsk }: { accounts: readonly MeetAccount[]; lastOk: number | null; heading: string; onAsk?: () => void }) {
   const empty = laterEmpty(accounts, lastOk);
   const headline = empty.headline === 'Nothing else' ? 'Nothing else today' : empty.headline;
   return (
     <>
-      <div className="row sb meet-next-hd">
-        <span className="k meet-k">{heading}</span>
-      </div>
+      <Head label={heading} onAsk={onAsk} />
       <div className="meet-next-none">
         <div className="meet-next-nothing">{headline}</div>
         {empty.notes.map((n) => (
@@ -123,13 +136,11 @@ function Nothing({ accounts, lastOk, heading }: { accounts: readonly MeetAccount
 }
 
 /** A card that only says why there is nothing to list, with Open Tools when no calendar can be read. */
-function Note({ text, link }: { text: string; link?: boolean }) {
+function Note({ text, link, onAsk }: { text: string; link?: boolean; onAsk?: () => void }) {
   const open = useToolsStore((s) => s.openDrawer);
   return (
     <>
-      <div className="row sb meet-next-hd">
-        <span className="k meet-k">Next</span>
-      </div>
+      <Head label="Next" onAsk={onAsk} />
       <div className="meet-next-none">
         <div className="meet-next-nothing">
           {text}
@@ -175,14 +186,17 @@ export type NextCardProps =
   | { kind: 'nothing'; accounts: readonly MeetAccount[]; lastOk: number | null; heading?: string }
   | { kind: 'note'; text: string; link?: boolean };
 
-/** The upper right card: today's meetings, the one in the hero tagged. It keeps its place in every state. */
-export function NextCard(p: NextCardProps) {
+/**
+ * The upper right card: today's meetings, the one in the hero tagged. It keeps its place in every state. `onAsk`, when given,
+ * puts the `Today | Ask` switch in its heading (never while On Air hides the list).
+ */
+export function NextCard(p: NextCardProps & { onAsk?: () => void }) {
   return (
     <section className="panel meet-later" aria-label="Today's meetings">
       {p.kind === 'note' ? (
-        <Note text={p.text} link={p.link} />
+        <Note text={p.text} link={p.link} onAsk={p.onAsk} />
       ) : p.kind === 'nothing' ? (
-        <Nothing accounts={p.accounts} lastOk={p.lastOk} heading={p.heading ?? 'Today'} />
+        <Nothing accounts={p.accounts} lastOk={p.lastOk} heading={p.heading ?? 'Today'} onAsk={p.onAsk} />
       ) : p.hidden ? (
         <>
           <div className="row sb meet-next-hd">
@@ -194,9 +208,9 @@ export function NextCard(p: NextCardProps) {
           </div>
         </>
       ) : p.rows.length === 0 ? (
-        <Nothing accounts={p.accounts} lastOk={p.lastOk} heading="Today" />
+        <Nothing accounts={p.accounts} lastOk={p.lastOk} heading="Today" onAsk={p.onAsk} />
       ) : (
-        <Today total={p.total} rows={p.rows} extras={extrasOf(p.after, p.hero, p.inCall, p.leave)} labels={p.labels} now={p.now} onPick={p.onPick} onJoin={p.onJoin} accounts={p.accounts} lastOk={p.lastOk} />
+        <Today total={p.total} rows={p.rows} extras={extrasOf(p.after, p.hero, p.inCall, p.leave)} labels={p.labels} now={p.now} onPick={p.onPick} onJoin={p.onJoin} accounts={p.accounts} lastOk={p.lastOk} onAsk={p.onAsk} />
       )}
     </section>
   );

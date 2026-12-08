@@ -36,10 +36,14 @@ describe('briefView', () => {
     expect(v.more).toBe(0);
   });
 
-  it('caps the rows at 7 and counts the rest', () => {
+  it('caps the rows at 8 (the freed foot) and counts the rest; a stale brief keeps its foot and draws 7', () => {
     const v = briefView(BRIEF_MANY, null, NOW);
+    expect(BRIEF_ROWS).toBe(8);
     expect(v.rows).toHaveLength(BRIEF_ROWS);
-    expect(v.more).toBe(3);
+    expect(v.more).toBe(2);
+    const stale = briefView(BRIEF_MANY, 'failed', NOW);
+    expect(stale.rows).toHaveLength(7);
+    expect(stale.more).toBe(3);
     expect(v.rows.map((r) => r.icon)).toContain('folder');
   });
 

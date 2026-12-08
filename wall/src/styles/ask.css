@@ -1,0 +1,232 @@
+/* Ask anything (vote 1B, rows 2A): the chat in Meet's right panel (stage x 1944 to 2540, y 24 to 510) and, on any other
+   tab, the same chat as a panel of that size at the right edge. Mouse sizes; all text 16 px or more. */
+
+.rb.rb-ask[aria-pressed='true'] {
+  color: var(--cyan);
+  background: rgba(53, 230, 234, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(53, 230, 234, 0.45), 0 0 26px -6px rgba(53, 230, 234, 0.6);
+}
+
+.panel.ask-overlay {
+  /* The Today card's box (1944, 24, 596 x 486) grown 8 px all round, its padding grown to match so the chat sits
+     exactly where Meet draws it: the rounded corners then cover the corner of whatever wing is under it. */
+  left: 1936px;
+  top: 16px;
+  width: 612px;
+  height: 502px;
+  z-index: 40;
+  padding: 26px 32px 22px;
+  gap: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.016)), rgb(11, 8, 30);
+  box-shadow: 0 18px 60px -10px rgba(2, 1, 10, 0.8);
+}
+.panel.meet-later.ask-panel {
+  gap: 0;
+}
+
+.ask-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+.ask-hd,
+.meet-next-hd.ask-hd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  flex: none;
+}
+.ask-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font: 600 21px/1 var(--body);
+  color: var(--tx);
+}
+.ask-clear {
+  margin-left: auto;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font: 500 16px/1 var(--body);
+  color: var(--dim);
+}
+.ask-clear:hover {
+  color: var(--tx);
+}
+
+/* The header switch: `Today · N` and `Ask`, the one showing in cyan. */
+.ask-tabs {
+  display: inline-flex;
+  gap: 6px;
+}
+.ask-tabs button {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(183, 175, 214, 0.25);
+  font: 600 17px/1 var(--body);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.ask-tabs button:hover {
+  color: var(--tx);
+}
+.ask-tabs button[aria-pressed='true'] {
+  background: rgba(53, 230, 234, 0.14);
+  border-color: rgba(53, 230, 234, 0.45);
+  color: var(--cyan);
+}
+.ask-tabs button:focus-visible,
+.ask-clear:focus-visible,
+.ask-src:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+
+/* The thread: newest at the bottom, scrolls inside the panel. */
+.ask-thread {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.ask-thread > :first-child {
+  margin-top: auto;
+}
+.ask-q {
+  align-self: flex-end;
+  max-width: 85%;
+  flex: none;
+  padding: 8px 14px;
+  border-radius: 14px 14px 4px 14px;
+  background: rgba(154, 123, 255, 0.22);
+  font: 500 17px/1.35 var(--body);
+  color: var(--tx);
+  overflow-wrap: anywhere;
+}
+.ask-a {
+  flex: none;
+  font: 400 17px/1.45 var(--body);
+  color: var(--tx);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ask-a[data-old] {
+  color: var(--dim);
+}
+.ask-wait {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+  font: 17px/1.2 var(--body);
+}
+.ask-err {
+  flex: none;
+  font: 17px/1.3 var(--body);
+}
+
+/* Source rows (2A): icon, title, kind line; a tap opens the preview. */
+.ask-srcs {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+.ask-src {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  height: 32px;
+  padding: 0 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+  color: var(--dim);
+  box-sizing: border-box;
+}
+.ask-src:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.ask-src-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 600 16px/1.2 var(--body);
+  color: var(--tx);
+  white-space: nowrap;
+}
+.ask-src-k {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  /* Wide enough for an external domain beside the Unverified mark: the title gives way first. */
+  max-width: 400px;
+  font: 16px/1.2 var(--body);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.ask-unv {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font: 600 16px/1.2 var(--body);
+  color: var(--amber);
+}
+
+/* The preview of one source, inside the panel. */
+.ask-prev {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  overflow: hidden;
+}
+.ask-prev-t {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 19px/1.3 var(--body);
+  color: var(--tx);
+  overflow-wrap: anywhere;
+}
+.ask-prev-t svg {
+  flex: none;
+  color: var(--dim);
+}
+.ask-prev-k {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 16px/1.3 var(--body);
+  color: var(--dim);
+}
+.ask-prev-b {
+  flex: 1;
+  min-height: 0;
+  max-width: 100%;
+  overflow-y: auto;
+  border-left: 3px solid var(--violet);
+  padding-left: 14px;
+  font: 17px/1.45 var(--body);
+  color: var(--tx);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.meet-ask.ask-in {
+  flex: none;
+}

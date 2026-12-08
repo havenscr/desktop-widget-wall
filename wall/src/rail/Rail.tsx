@@ -4,6 +4,7 @@ import {
   IconChecklist,
   IconHeadphones,
   IconHome,
+  IconMessageSparkle,
   IconMoon,
   IconBroadcast,
   IconStack2,
@@ -11,6 +12,8 @@ import {
   IconUsers,
   type Icon,
 } from '@tabler/icons-react';
+import { useAskStore } from '../ask/store';
+import { useOnAirLive } from '../onair/useOnAirLiveReport';
 import { PLACES, usePlaceStore } from '../state/places';
 import { alarmChipText, useOpenAlarms } from '../home/useSecurity';
 import { tip } from '../ui/HoverTip';
@@ -29,6 +32,15 @@ export function Rail() {
   const alarms = useOpenAlarms();
   const toolsOpen = useToolsStore((s) => s.open);
   const toggleTools = useToolsStore((s) => s.toggle);
+  // Ask: on Meet it flips the right panel, elsewhere it opens or closes the chat panel. Hidden while On Air is live (or unknown).
+  const onAir = useOnAirLive();
+  // Lit only for the panel on other tabs; on Meet the switch in the right panel shows which side is up.
+  const askOpen = useAskStore((s) => active !== 'meet' && s.overlay);
+  const toggleAsk = () => {
+    const ask = useAskStore.getState();
+    if (active === 'meet') ask.setMeetView(ask.meetView === 'ask' ? 'today' : 'ask');
+    else ask.setOverlay(!ask.overlay);
+  };
   // watch behaviour: a video playing out of sight (another place, or Listen) marks Unwind's button.
   const videoTab = useWatchStore((s) => s.tab);
   const video = useWatchStore((s) => s.playing?.label ?? null);
@@ -41,7 +53,7 @@ export function Rail() {
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const buttons = Array.from(
-      e.currentTarget.querySelectorAll<HTMLButtonElement>('button.rb:not(:disabled):not(.rb-tools)'),
+      e.currentTarget.querySelectorAll<HTMLButtonElement>('button.rb:not(:disabled):not(.rb-tools):not(.rb-ask)'),
     );
     const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (index < 0) return;
@@ -94,6 +106,12 @@ export function Rail() {
         <IconUsers size={30} stroke={1.8} aria-hidden="true" />
         Meet
       </button>
+      {!onAir && (
+        <button type="button" className="rb rb-ask" aria-label="Ask" aria-pressed={askOpen} onClick={toggleAsk} {...tip('Ask anything about your mail, chats, calls, calendar and CRM')}>
+          <IconMessageSparkle size={30} stroke={1.8} aria-hidden="true" />
+          Ask
+        </button>
+      )}
       <button
         type="button"
         className="rb"
