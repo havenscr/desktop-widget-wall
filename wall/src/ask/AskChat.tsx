@@ -119,11 +119,6 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
     if (el) el.scrollTop = el.scrollHeight;
   }, [thread, preview]);
 
-  // Opened from the rail key: straight into the field.
-  useEffect(() => {
-    if (useAskStore.getState().takeFocus('input')) field.current?.focus();
-  }, []);
-
   const lastDone = [...thread].reverse().find((e) => e.phase === 'done');
   const shown = preview && lastDone && lastDone.id === preview.id && lastDone.phase === 'done' ? (lastDone.sources[preview.index] ?? null) : null;
 

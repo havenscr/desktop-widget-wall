@@ -18,7 +18,6 @@ import { LeaveBanner } from './signals/LeaveBanner';
 import { FloatingRecordingChip } from './signals/RecordingChip';
 import { DrawerScrim } from './ribbon/DrawerScrim';
 import { useOnAirLiveReport } from './onair/useOnAirLiveReport';
-import { AskOverlay } from './ask/AskOverlay';
 import { useAskMidnight } from './ask/AskChat';
 
 export function App() {
@@ -52,7 +51,6 @@ export function App() {
         <Rail />
         <Screens />
       </div>
-      <AskOverlay />
       <DrawerScrim />
       <LeaveBanner />
       <FloatingRecordingChip />

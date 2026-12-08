@@ -799,6 +799,21 @@
 .w-idle .w-start-2 {
   white-space: nowrap;
 }
+/* The play mark keeps its size when it shows. With Resume and Play side by side the row (460 px) has no room for two
+   marks: flex squeezed them to nothing and the gap left behind pushed the words off centre. There the pills carry
+   words only, with tighter sides, so "Resume from 10:59:59", "Play first saved" and the gear fit on one line. A Resume
+   pill on its own keeps its mark. */
+.w-idle .w-start svg {
+  flex: none;
+}
+.w-idle .w-resume:has(+ .w-start-2) svg,
+.w-idle .w-start-2 svg {
+  display: none;
+}
+.w-idle .w-resume:has(+ .w-start-2),
+.w-idle .w-start-2 {
+  padding: 0 12px;
+}
 .w-idle .w-start-2 {
   flex: 0 1 auto;
   color: var(--dim);

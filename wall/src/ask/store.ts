@@ -16,13 +16,10 @@ interface AskStore {
   day: string;
   /** The Meet tab's right panel: the Today list or the chat. */
   meetView: 'today' | 'ask';
-  /** The chat as a panel at the right edge of any other tab. */
-  overlay: boolean;
   /** A source row opened inside the panel (entry id and row), or null. */
   preview: { id: number; index: number } | null;
-  /** Where focus goes when the chat or the switch next mounts: the field (opened from the rail key) or the switch (it
-   * was toggled, and toggling swaps the header it sits in). Taken once. */
-  focusTo: 'input' | 'switch' | null;
+  /** Where focus goes when the switch next mounts (it was toggled, and toggling swaps the header it sits in). Taken once. */
+  focusTo: 'switch' | null;
   /** Send a question; false when it is empty or one is already on its way. `key` is the meeting on screen, or null. */
   send: (raw: string, key: string | null) => boolean;
   /** Drop the question on its way; a late answer is ignored. */
@@ -30,10 +27,9 @@ interface AskStore {
   clear: () => void;
   /** Clears the thread when the day has turned since it began. */
   checkDay: (now?: number) => void;
-  setMeetView: (v: 'today' | 'ask', focus?: 'input' | 'switch' | null) => void;
-  setOverlay: (open: boolean, focus?: 'input' | null) => void;
+  setMeetView: (v: 'today' | 'ask', focus?: 'switch' | null) => void;
   /** Takes the focus request if it is `want`; true when it was. */
-  takeFocus: (want: 'input' | 'switch') => boolean;
+  takeFocus: (want: 'switch') => boolean;
   openPreview: (id: number, index: number) => void;
   closePreview: () => void;
 }
@@ -52,7 +48,6 @@ export const useAskStore = create<AskStore>((set, get) => ({
   thread: [],
   day: dayOf(Date.now()),
   meetView: 'today',
-  overlay: false,
   preview: null,
   focusTo: null,
   send: (raw, key) => {
@@ -96,7 +91,6 @@ export const useAskStore = create<AskStore>((set, get) => ({
     }
   },
   setMeetView: (v, focus = null) => set({ meetView: v, focusTo: focus }),
-  setOverlay: (open, focus = null) => set({ overlay: open, preview: null, focusTo: open ? focus : null }),
   takeFocus: (want) => {
     if (get().focusTo !== want) return false;
     set({ focusTo: null });
@@ -106,8 +100,8 @@ export const useAskStore = create<AskStore>((set, get) => ({
   closePreview: () => set({ preview: null }),
 }));
 
-/** Tests: back to a fresh app (no thread, Today on Meet, no panel). */
+/** Tests: back to a fresh app (no thread, Today on Meet). */
 export function resetAsk(): void {
   run++;
-  useAskStore.setState({ thread: [], day: dayOf(Date.now()), meetView: 'today', overlay: false, preview: null, focusTo: null });
+  useAskStore.setState({ thread: [], day: dayOf(Date.now()), meetView: 'today', preview: null, focusTo: null });
 }
