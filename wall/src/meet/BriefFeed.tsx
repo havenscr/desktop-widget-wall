@@ -2,9 +2,6 @@ import { IconAddressBook, IconBrandTeams, IconChevronLeft, IconFile, IconFileTex
 import { Fragment, useEffect, useState } from 'react';
 import { openBriefItem, type BriefOut } from '../bridge/meetBrief';
 import { tip } from '../ui/HoverTip';
-import { AskBox } from './AskBox';
-import { AskPanel } from './AskPanel';
-import { useBriefAsk } from './useBriefAsk';
 import { NOT_CHECKED, ON_AIR_LINE, REFRESH_LINE, itemById, type BriefViewModel, type RowIcon } from './briefModel';
 
 const ICONS: Record<RowIcon, typeof IconMail> = { mail: IconMail, chat: IconBrandTeams, file: IconFile, folder: IconFolder, crm: IconAddressBook, note: IconFileText };
@@ -64,10 +61,9 @@ function Detail({ out, id, onBack }: { out: BriefOut; id: string; onBack: () => 
 
 /**
  * The island when the brief has history (look C): one ranked feed under a slim who / company / deal strip. A row opens a
- * detail over the feed, Back or Escape returns. While On Air is live the rows are not drawn. The text lives in state only. The foot holds the ask field; an answer opens a panel over the rows.
+ * detail over the feed, Back or Escape returns. While On Air is live the rows are not drawn. The text lives in state only.
  */
-export function BriefFeed({ out, view, onAir, retry, briefKey = null }: { out: BriefOut; view: BriefViewModel; onAir: boolean; retry?: () => void; briefKey?: string | null }) {
-  const ask = useBriefAsk(briefKey, out.state === 'ready', onAir);
+export function BriefFeed({ out, view, onAir, retry }: { out: BriefOut; view: BriefViewModel; onAir: boolean; retry?: () => void }) {
   const [detail, setDetail] = useState<string | null>(null);
   useEffect(() => {
     if (onAir) setDetail(null);
@@ -82,9 +78,7 @@ export function BriefFeed({ out, view, onAir, retry, briefKey = null }: { out: B
         <Strip view={view} onAir={onAir} />
       </div>
       <div className="meet-isl-body meet-brief-body">
-        {onAir ? null : ask.view ? (
-          <AskPanel view={ask.view} onBack={ask.back} onClear={ask.clear} />
-        ) : shown ? (
+        {onAir ? null : shown ? (
           <Detail out={out} id={shown} onBack={() => setDetail(null)} />
         ) : (
           <div className="meet-brief-list">
@@ -107,19 +101,16 @@ export function BriefFeed({ out, view, onAir, retry, briefKey = null }: { out: B
           </div>
         )}
       </div>
-      <div className="meet-isl-foot">
-        {view.stale && !onAir && (
-          <>
-            <span className="meet-brief-note meet-xs meet-dimline ellipsis">{REFRESH_LINE}</span>
-            {retry && (
-              <button type="button" className="meet-btn meet-retry" onClick={retry} {...tip('Read the brief again now')}>
-                Retry
-              </button>
-            )}
-          </>
-        )}
-        <AskBox ask={ask} resetKey={briefKey} />
-      </div>
+      {view.stale && !onAir && (
+        <div className="meet-isl-foot">
+          <span className="meet-brief-note meet-xs meet-dimline ellipsis">{REFRESH_LINE}</span>
+          {retry && (
+            <button type="button" className="meet-btn meet-retry" onClick={retry} {...tip('Read the brief again now')}>
+              Retry
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

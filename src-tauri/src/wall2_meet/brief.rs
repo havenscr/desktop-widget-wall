@@ -25,16 +25,18 @@ use tauri_plugin_opener::OpenerExt;
 
 const NOT_CONFIGURED: &str = "not-configured";
 const INVALID_CONFIG: &str = "invalid-config";
-const NOT_SET_UP: &str = "not-set-up";
+pub(crate) const NOT_SET_UP: &str = "not-set-up";
 const FORBIDDEN: &str = "forbidden";
-const GONE: &str = "gone";
-const FAILED: &str = "failed";
+pub(crate) const GONE: &str = "gone";
+pub(crate) const FAILED: &str = "failed";
 
 /// The helper's answer is read up to this many bytes; one more and the read fails.
 pub(crate) const MAX_ANSWER: usize = 64 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(10);
 const ASK_TIMEOUT: Duration = Duration::from_secs(60);
+/// Ask anything: the helper takes up to 40 seconds for one ask, so 50 in all.
+const ASK_ALL_TIMEOUT: Duration = Duration::from_secs(50);
 /// The ask answer is read up to this many bytes; one more and the ask fails.
 pub(crate) const MAX_ASK_ANSWER: usize = 8 * 1024;
 pub(crate) const MAX_QUESTION: usize = 300;
@@ -154,7 +156,7 @@ pub(crate) fn parse_config(text: Option<&str>) -> Result<BriefConfig, &'static s
     Ok(BriefConfig { base, portal, file_hosts })
 }
 
-fn load_config(window: &tauri::WebviewWindow) -> Result<BriefConfig, &'static str> {
+pub(crate) fn load_config(window: &tauri::WebviewWindow) -> Result<BriefConfig, &'static str> {
     let dir = window.path().app_config_dir().map_err(|_| NOT_CONFIGURED)?;
     let text = std::fs::read_to_string(dir.join("feeds.json")).ok();
     parse_config(text.as_deref())
@@ -734,7 +736,7 @@ fn valid_meeting_key(key: &str) -> bool {
 
 /// True for a key the brief and Ask answer for: a next-meetings key, or a day key from today's
 /// list (`d<generation>-<n>`, checked by the day view's own `valid_day_key`).
-fn valid_brief_key(key: &str) -> bool {
+pub(crate) fn valid_brief_key(key: &str) -> bool {
     valid_meeting_key(key) || super::valid_day_key(key)
 }
 
@@ -744,8 +746,8 @@ fn valid_brief_key(key: &str) -> bool {
 pub(crate) trait Helper {
     /// The body of a 2xx answer, at most `MAX_ANSWER` bytes. Errors are fixed words.
     fn get(&self, url: &str, token: &str) -> Result<Vec<u8>, &'static str>;
-    /// A JSON POST: the body of a 2xx answer, at most `MAX_ASK_ANSWER` bytes. Errors are the fixed ask words.
-    fn post(&self, url: &str, token: &str, body: &[u8]) -> Result<Vec<u8>, &'static str>;
+    /// A JSON POST: the body of a 2xx answer, at most `max` bytes. Errors are the fixed ask words.
+    fn post(&self, url: &str, token: &str, body: &[u8], max: usize) -> Result<Vec<u8>, &'static str>;
 }
 
 fn agent() -> &'static ureq::Agent {
@@ -753,13 +755,32 @@ fn agent() -> &'static ureq::Agent {
     AGENT.get_or_init(|| ureq::AgentBuilder::new().timeout_connect(CONNECT_TIMEOUT).timeout(TOTAL_TIMEOUT).redirects(0).build())
 }
 
-/// A second agent for the ask: a model answer can take a while, so 60 seconds in all.
+/// A second agent for the brief Ask: a model answer can take a while, so 60 seconds in all.
 fn ask_agent() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     AGENT.get_or_init(|| ureq::AgentBuilder::new().timeout_connect(CONNECT_TIMEOUT).timeout(ASK_TIMEOUT).redirects(0).build())
 }
 
-struct HttpHelper;
+/// A third agent for Ask anything (`wall2_ask`): 50 seconds in all.
+fn ask_all_agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| ureq::AgentBuilder::new().timeout_connect(CONNECT_TIMEOUT).timeout(ASK_ALL_TIMEOUT).redirects(0).build())
+}
+
+pub(crate) struct HttpHelper;
+
+/// The helper over HTTP for Ask anything: the same reads and words as `HttpHelper`, its POST on the 50 second agent.
+pub(crate) struct AskAllHttp;
+
+impl Helper for AskAllHttp {
+    fn get(&self, url: &str, token: &str) -> Result<Vec<u8>, &'static str> {
+        HttpHelper.get(url, token)
+    }
+
+    fn post(&self, url: &str, token: &str, body: &[u8], max: usize) -> Result<Vec<u8>, &'static str> {
+        post_json(ask_all_agent(), url, token, body, max)
+    }
+}
 
 /// A reader that stops after `MAX_ANSWER` plus one bytes; more than `MAX_ANSWER` fails.
 fn read_capped<R: Read>(reader: R) -> Result<Vec<u8>, &'static str> {
@@ -787,22 +808,27 @@ impl Helper for HttpHelper {
         }
     }
 
-    fn post(&self, url: &str, token: &str, body: &[u8]) -> Result<Vec<u8>, &'static str> {
-        let sent = ask_agent().post(url).set("Authorization", &format!("Bearer {token}")).set("Accept", "application/json").set("Content-Type", "application/json").send_bytes(body);
-        match sent {
-            Ok(resp) if (200..300).contains(&resp.status()) => {
-                if resp.header("content-length").and_then(|v| v.parse::<usize>().ok()).is_some_and(|n| n > MAX_ASK_ANSWER) {
-                    return Err(FAILED);
-                }
-                read_up_to(resp.into_reader(), MAX_ASK_ANSWER)
+    fn post(&self, url: &str, token: &str, body: &[u8], max: usize) -> Result<Vec<u8>, &'static str> {
+        post_json(ask_agent(), url, token, body, max)
+    }
+}
+
+/// A JSON POST on `agent`: the body of a 2xx answer, at most `max` bytes; a refusal is its fixed ask word.
+fn post_json(agent: &ureq::Agent, url: &str, token: &str, body: &[u8], max: usize) -> Result<Vec<u8>, &'static str> {
+    let sent = agent.post(url).set("Authorization", &format!("Bearer {token}")).set("Accept", "application/json").set("Content-Type", "application/json").send_bytes(body);
+    match sent {
+        Ok(resp) if (200..300).contains(&resp.status()) => {
+            if resp.header("content-length").and_then(|v| v.parse::<usize>().ok()).is_some_and(|n| n > max) {
+                return Err(FAILED);
             }
-            Ok(_) => Err(FAILED),
-            Err(ureq::Error::Status(code, resp)) => {
-                let small = read_up_to(resp.into_reader(), 512).unwrap_or_default();
-                Err(ask_error_word(code, &small))
-            }
-            Err(_) => Err(FAILED),
+            read_up_to(resp.into_reader(), max)
         }
+        Ok(_) => Err(FAILED),
+        Err(ureq::Error::Status(code, resp)) => {
+            let small = read_up_to(resp.into_reader(), 512).unwrap_or_default();
+            Err(ask_error_word(code, &small))
+        }
+        Err(_) => Err(FAILED),
     }
 }
 
@@ -932,7 +958,7 @@ pub struct HealthOut {
     pub ask: AskStatus,
 }
 
-fn model_word(v: Option<&Value>) -> &'static str {
+pub(crate) fn model_word(v: Option<&Value>) -> &'static str {
     match v.and_then(Value::as_str) {
         Some("Sonnet") => "Sonnet",
         Some("Opus") => "Opus",
@@ -941,7 +967,7 @@ fn model_word(v: Option<&Value>) -> &'static str {
 }
 
 /// A question or an earlier turn: control characters dropped, at most `max` characters, None when empty.
-fn clean_ask(raw: &str, max: usize) -> Option<String> {
+pub(crate) fn clean_ask(raw: &str, max: usize) -> Option<String> {
     let text: String = raw.chars().filter(|c| !c.is_control() || *c == ' ').take(max).collect();
     let text = text.trim().to_string();
     (!text.is_empty()).then_some(text)
@@ -965,7 +991,7 @@ pub(crate) fn ask_with(cfg: &BriefConfig, token: Option<&str>, ical: Option<&str
         .filter_map(|t| Some(serde_json::json!({ "q": clean_ask(&t.q, MAX_QUESTION)?, "a": clean_ask(&t.a, MAX_REPLY)? })))
         .collect();
     let body = serde_json::to_vec(&serde_json::json!({ "k": brief_key(token, ical), "q": q, "turns": kept })).map_err(|_| FAILED)?;
-    let bytes = helper.post(&format!("{}/wall/v1/brief/ask", cfg.base), token, &body)?;
+    let bytes = helper.post(&format!("{}/wall/v1/brief/ask", cfg.base), token, &body, MAX_ASK_ANSWER)?;
     shape_ask(&bytes)
 }
 
@@ -1572,7 +1598,7 @@ mod tests {
             self.seen.lock().unwrap().push((url.to_string(), token.to_string()));
             self.answer.clone()
         }
-        fn post(&self, url: &str, token: &str, body: &[u8]) -> Result<Vec<u8>, &'static str> {
+        fn post(&self, url: &str, token: &str, body: &[u8], _max: usize) -> Result<Vec<u8>, &'static str> {
             self.seen.lock().unwrap().push((format!("POST {url} {}", String::from_utf8_lossy(body)), token.to_string()));
             self.answer.clone()
         }

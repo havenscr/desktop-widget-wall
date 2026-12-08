@@ -262,8 +262,8 @@ it('the Today card: every meeting of today in a row, the hero tagged On screen, 
   ]);
   const { container } = await renderMeet();
   const card = within(next(container));
-  expect(card.getByText('Today')).toBeTruthy();
-  expect(card.getByText('4 meetings')).toBeTruthy();
+  expect(card.getByText('Today · 4')).toBeTruthy();
+  expect(card.getByRole('button', { name: 'Ask' })).toBeTruthy();
   const rows = [...next(container).querySelectorAll('.meet-trow')];
   expect(rows.map((r) => r.querySelector('.meet-trow-n > .ellipsis')?.textContent)).toEqual(['Design review', 'Architecture session', 'Budget alignment', 'Quarterly planning']);
   expect(rows.map((r) => r.getAttribute('data-on'))).toEqual(['true', null, null, null]);
@@ -284,7 +284,7 @@ it('the Today card in a call: the call\'s meeting is tagged, rows are not clicka
   await setCall(call());
   const { container } = await renderMeet();
   const card = within(next(container));
-  expect(card.getByText('6 meetings')).toBeTruthy();
+  expect(card.getByText('Today · 6')).toBeTruthy();
   expect(card.getByText('E')).toBeTruthy();
   expect(next(container).querySelector('.meet-trow-main[aria-label^="Show"]')).toBeNull();
   expect(next(container).querySelector('.meet-trows')).toBeTruthy();
@@ -317,7 +317,7 @@ it('nothing after the hero: the card lists the hero and says "Nothing else today
   serve([m('1-0', 'Design review', -10, 20)]);
   const { container } = await renderMeet();
   expect(next(container).textContent).toContain('Nothing else today');
-  expect(next(container).textContent).toContain('1 meeting');
+  expect(next(container).textContent).toContain('Today · 1');
 });
 
 it('a long title in the Today card has its full text on hover', async () => {

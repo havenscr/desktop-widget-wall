@@ -9,6 +9,8 @@ import { useOnAirLive } from '../onair/useOnAirLiveReport';
 import { useVisible } from '../ui/useVisible';
 import { BriefSetup } from './BriefKey';
 import { Hero } from './Hero';
+import { AskChat, PanelSwitch } from '../ask/AskChat';
+import { useAskStore } from '../ask/store';
 import { Island } from './Island';
 import { NextCard, type NextCardProps } from './NextCard';
 import { pickCallMeeting, refreshCallMeeting } from './callMeeting';
@@ -120,16 +122,36 @@ function StaleHero({ m, meeting, label, at }: { m: MeetState; meeting: Meeting; 
   );
 }
 
-function Layout({ hero, next, island }: { hero: React.ReactNode; next: NextCardProps; island: React.ReactNode }) {
+function Layout({ hero, next, island, askKey }: { hero: React.ReactNode; next: NextCardProps; island: React.ReactNode; askKey: string | null }) {
   return (
     <section className="work meet" data-place="meet" aria-label="Meet">
       <div className="meet-body">
         {hero}
         {island}
-        <NextCard {...next} />
+        <RightPanel next={next} askKey={askKey} />
       </div>
     </section>
   );
+}
+
+/**
+ * The right panel: the Today card or the Ask chat, switched in its heading (or by the rail's Ask key). The chat sends the
+ * meeting on screen. While On Air is live (or unknown) only the Today card shows, and it hides its titles itself.
+ */
+function RightPanel({ next, askKey }: { next: NextCardProps; askKey: string | null }) {
+  const onAir = useOnAirLive();
+  const view = useAskStore((s) => s.meetView);
+  const setView = useAskStore((s) => s.setMeetView);
+  if (onAir) return <NextCard {...next} />;
+  if (view === 'ask') {
+    const today = next.kind === 'after' ? `Today · ${next.total ?? next.rows.length}` : next.kind === 'note' ? 'Next' : 'Today';
+    return (
+      <section className="panel meet-later ask-panel" aria-label="Ask">
+        <AskChat meetingKey={askKey} head={<PanelSwitch view="ask" today={today} onToday={() => setView('today', 'switch')} onAsk={() => {}} />} />
+      </section>
+    );
+  }
+  return <NextCard {...next} onAsk={() => setView('ask', 'switch')} />;
 }
 
 /** What a state of the calendar puts on the screen, before a running call takes the hero. */
@@ -271,6 +293,7 @@ export function Meet() {
       hero={parts.hero}
       island={<Island key={parts.meeting ? occurrenceId(parts.meeting) : 'none'} details={parts.details} checklist={read} reloadSoon={reloadSoon} meetingId={parts.meeting ? occurrenceId(parts.meeting) : 'none'} briefKey={parts.briefKey ?? null} />}
       next={parts.next}
+      askKey={parts.briefKey ?? null}
     />
   );
 }

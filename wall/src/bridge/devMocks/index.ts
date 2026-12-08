@@ -1,4 +1,5 @@
 import { isTauri, mocks } from '../tauri';
+import { registerAskMocks } from './ask';
 import { registerAudioMocks } from './audio';
 import { registerCapturesMocks } from './captures';
 import { registerRecentMocks } from './recent';
@@ -37,6 +38,7 @@ import { registerYtPostMocks } from './ytpost';
 export function registerDevMocks(): void {
   if (isTauri()) return;
   registerMediaMocks();
+  registerAskMocks();
   registerWeatherMocks();
   registerTaskMocks();
   registerHomeMocks();

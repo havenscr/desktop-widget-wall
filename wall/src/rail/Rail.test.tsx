@@ -58,7 +58,7 @@ it('Zen opens the Zen place', () => {
   expect(screen.getByRole('button', { name: 'Zen' }).getAttribute('aria-current')).toBe('page');
 });
 
-it('arrow keys go Work, Home, Unwind, Meet, On air, Shelf, Tasks, Zen and wrap', () => {
+it('arrow keys go Work, Home, Unwind, Meet, Ask (focus only), On air, Shelf, Tasks, Zen and wrap', () => {
   render(<Rail />);
   const key = (name: string, k: 'ArrowDown' | 'ArrowUp') => {
     const b = screen.getByRole('button', { name });
@@ -69,7 +69,10 @@ it('arrow keys go Work, Home, Unwind, Meet, On air, Shelf, Tasks, Zen and wrap',
   expect(key('Work', 'ArrowDown')).toBe('home');
   expect(key('Home', 'ArrowDown')).toBe('unwind');
   expect(key('Unwind', 'ArrowDown')).toBe('meet');
-  expect(key('Meet', 'ArrowDown')).toBe('onair');
+  // Ask is a toggle, not a place: the arrows stop on it and open nothing.
+  expect(key('Meet', 'ArrowDown')).toBe('meet');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ask' }));
+  expect(key('Ask', 'ArrowDown')).toBe('onair');
   expect(key('On air', 'ArrowDown')).toBe('shelf');
   expect(key('Shelf', 'ArrowDown')).toBe('tasks');
   expect(key('Tasks', 'ArrowDown')).toBe('zen');

@@ -1,11 +1,13 @@
 import type { BriefError, BriefItem, BriefOut, ItemKind, SourceState } from '../bridge/meetBrief';
 
-/** How many feed rows are drawn; the rest are a count. */
-export const BRIEF_ROWS = 7;
+/**
+ * How many feed rows are drawn; the rest are a count. The island has no foot (the brief's Ask box moved to the Ask panel),
+ * so eight fit; while the "could not refresh" foot shows, one fewer.
+ */
+export const BRIEF_ROWS = 8;
 /** Heights in `meet.css`: `.meet-brief-row` 44 px, `.meet-brief-group` 28 px. The list holds what BRIEF_ROWS plain rows take. */
 export const ROW_PX = 44;
 export const HEAD_PX = 28;
-export const LIST_PX = BRIEF_ROWS * ROW_PX;
 
 export type BriefMode = 'feed' | 'empty' | 'building' | 'off' | 'error';
 export type RowIcon = 'mail' | 'chat' | 'file' | 'folder' | 'crm' | 'note';
@@ -139,7 +141,7 @@ export function briefView(out: BriefOut | null, err: BriefError | null, now: num
     const line = flags.onAir ? ON_AIR_LINE : out.match.label ? `No history yet with ${out.match.label}` : 'No history yet';
     return { ...NONE, strip, sourceLines, mode: 'empty', line, retry: false, stale };
   }
-  const rows = fitItems(groupedItems(out.items)).map((i) => rowOf(i, now));
+  const rows = fitItems(groupedItems(out.items), stale ? BRIEF_ROWS - 1 : BRIEF_ROWS).map((i) => rowOf(i, now));
   return { mode: 'feed', strip, rows, more: Math.max(0, out.items.length - rows.length), line: null, sourceLines: [], retry: false, stale };
 }
 
@@ -152,13 +154,14 @@ export function groupedItems(items: BriefItem[]): BriefItem[] {
   return items.map((item, n) => ({ item, n })).sort((a, b) => rank(a.item) - rank(b.item) || a.n - b.n).map((x) => x.item);
 }
 
-/** Items taken in order while rows and group headers fit the height of BRIEF_ROWS plain rows. */
-export function fitItems(items: BriefItem[]): BriefItem[] {
+/** Items taken in order while rows and group headers fit the height of `rows` plain rows (BRIEF_ROWS by default). */
+export function fitItems(items: BriefItem[], rows: number = BRIEF_ROWS): BriefItem[] {
+  const budget = rows * ROW_PX;
   let used = 0;
   let n = 0;
   for (const i of items) {
     const head = i.group && i.group !== items[n - 1]?.group ? HEAD_PX : 0;
-    if (used + head + ROW_PX > LIST_PX) break;
+    if (used + head + ROW_PX > budget) break;
     used += head + ROW_PX;
     n++;
   }

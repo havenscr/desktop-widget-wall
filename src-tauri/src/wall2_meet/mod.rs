@@ -8,6 +8,7 @@
 
 mod auth;
 mod colours;
+pub(crate) mod ask;
 pub(crate) mod brief;
 pub(crate) mod brief_token;
 pub(crate) mod checklist;

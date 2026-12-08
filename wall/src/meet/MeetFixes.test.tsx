@@ -200,7 +200,7 @@ it('a call with only a later, unrelated meeting is a plain call; the later meeti
   expect(hero(container).textContent).not.toContain('Budget review');
   expect(hero(container).querySelector('.meet-ring')).toBeNull();
   const card = within(nextCard(container));
-  expect(card.getByText('Today')).toBeTruthy();
+  expect(card.getByRole('button', { name: /^Today · \d+$/ })).toBeTruthy();
   expect(card.getByText('Budget review')).toBeTruthy();
 });
 
@@ -390,7 +390,7 @@ it('the Today list holds every meeting of today from the read and the day feed (
   await setCall(call());
   const { container } = await renderMeet();
   const card = within(nextCard(container));
-  expect(card.getByText('10 meetings')).toBeTruthy();
+  expect(card.getByText('Today · 10')).toBeTruthy();
   expect(nextCard(container).querySelectorAll('.meet-trow')).toHaveLength(10);
 });
 
@@ -400,7 +400,7 @@ it('a meeting tomorrow is not on the Today list', async () => {
   serve({ meetings: () => [m('a', 'Hero now', -10, 50), m('b', 'Planning check-in', mins, mins + 30), m('c', 'Quarterly review', mins + 300, mins + 360)] });
   const { container } = await renderMeet();
   const card = within(nextCard(container));
-  expect(card.getByText('1 meeting')).toBeTruthy();
+  expect(card.getByText('Today · 1')).toBeTruthy();
   expect(card.queryByText('Planning check-in')).toBeNull();
   expect(card.getByText('Nothing else today')).toBeTruthy();
 });
@@ -411,7 +411,7 @@ it('a meeting that starts today and crosses midnight is on the Today list, in st
   serve({ meetings: () => [m('a', 'Hero now', -10, 50), m('b', 'Early', 90, 120), m('c', 'Night shift', mins, mins + 90), m('d', 'Quiet hour', mins - 200, mins - 150), m('e', 'Another', 150, 180)] });
   const { container } = await renderMeet();
   const card = within(nextCard(container));
-  expect(card.getByText('5 meetings')).toBeTruthy();
+  expect(card.getByText('Today · 5')).toBeTruthy();
   const names = [...nextCard(container).querySelectorAll('.meet-trow-n > .ellipsis')].map((e) => e.textContent);
   expect(names).toEqual(['Hero now', 'Early', 'Another', 'Quiet hour', 'Night shift']);
 });
