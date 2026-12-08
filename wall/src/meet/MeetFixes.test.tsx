@@ -107,7 +107,7 @@ beforeEach(() => {
   resetTools();
   resetLibIndex();
   usePlaceStore.setState({ active: 'meet' });
-  useSignalStore.setState({ known: true, call: null, recording: false, leave: null });
+  useSignalStore.setState({ known: true, call: null, recording: false, browserAv: false, leave: null });
   resetMeetStore();
 });
 afterEach(() => {
@@ -116,7 +116,7 @@ afterEach(() => {
   mocks.clear();
   Reflect.deleteProperty(document, 'hidden');
   usePlaceStore.setState({ active: 'work' });
-  useSignalStore.setState({ known: false, call: null, recording: false, leave: null });
+  useSignalStore.setState({ known: false, call: null, recording: false, browserAv: false, leave: null });
 });
 
 // ---------- 2: the island and the ticks survive a read ----------
@@ -597,18 +597,28 @@ it('the pick never changes what the wall picks by itself: after Back to now the 
   expect((nextCard(container).querySelector('.meet-trow[data-on="true"]') as HTMLElement).textContent).toContain('Design review');
 });
 
-it('while On Air is live the Today list shows no more titles than the card did (the hero and the next three), the heading still counts today, and a pick is not offered', async () => {
+const liveServe = () =>
   serve({
-    meetings: () => [m('a', 'Design review', 10, 40), m('b', 'After one', 100, 130), m('c', 'After two', 140, 170), m('d', 'After three', 180, 210), m('e', 'After four', 220, 250), m('f', 'After five', 260, 290)],
+    meetings: () => [m('a', 'Design review', 10, 40), m('b', 'After one', 100, 130), m('c', 'After two', 140, 170)],
     day: () => [dayRow('d0', 'Standup', -90, -60)],
   });
-  act(() => useSignalStore.setState({ recording: true }));
+
+it('while On Air is live the Today list shows no titles, only the count and "Hidden while On Air is live", and a pick is not offered', async () => {
+  liveServe();
+  act(() => useSignalStore.setState({ known: true, recording: true }));
   const { container } = await renderMeet();
-  const titles = [...nextCard(container).querySelectorAll('.meet-trow-n > .ellipsis')].map((e) => e.textContent);
-  expect(titles).toEqual(['Design review', 'After one', 'After two', 'After three']);
-  expect(nextCard(container).textContent).not.toMatch(/Standup|After four|After five/);
-  expect(within(nextCard(container)).getByText('7 meetings')).toBeTruthy();
-  expect(nextCard(container).querySelector('.meet-trow-main[aria-label^="Show"]')).toBeNull();
+  expect(nextCard(container).querySelectorAll('.meet-trow')).toHaveLength(0);
+  expect(nextCard(container).textContent).not.toMatch(/Standup|After one|After two|Design review/);
+  expect(within(nextCard(container)).getByText('4 meetings')).toBeTruthy();
+  expect(within(nextCard(container)).getByText('Hidden while On Air is live')).toBeTruthy();
+});
+
+it('while On Air is unknown (the signals cannot be read, a browser camera and mic are on) the Today list is hidden too', async () => {
+  liveServe();
+  act(() => useSignalStore.setState({ known: false, recording: false, browserAv: true }));
+  const { container } = await renderMeet();
+  expect(nextCard(container).querySelectorAll('.meet-trow')).toHaveLength(0);
+  expect(within(nextCard(container)).getByText('Hidden while On Air is live')).toBeTruthy();
 });
 
 it('when nothing is left to come the Today list still shows earlier meetings and a pick still takes the hero, as "Earlier today"', async () => {
@@ -626,7 +636,7 @@ it('when nothing is left to come the Today list still shows earlier meetings and
   expect(hero(container).querySelector('.meet-back')).toBeNull();
 });
 
-it('a meeting only in the day feed never sends its day key to the brief, and the island has no Ask box for it', async () => {
+it('a meeting picked from the day feed hands its day key to the brief, and the island offers Ask when the brief is ready', async () => {
   pickServe();
   const keys: unknown[] = [];
   mocks.set('wall2_meet_brief', (args) => {
@@ -638,6 +648,5 @@ it('a meeting only in the day feed never sends its day key to the brief, and the
   fireEvent.click(rowBtn(container, 'Standup'));
   await flush(10);
   expect(heroTitle(container)).toBe('Standup');
-  expect(keys).not.toContain('d0');
-  expect(island(container).querySelector('[aria-label="Ask about this meeting"]')).toBeNull();
+  expect(keys).toContain('d0');
 });

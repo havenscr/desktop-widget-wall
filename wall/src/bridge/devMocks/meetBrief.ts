@@ -77,6 +77,16 @@ export const BRIEF_CLIENT: BriefOut = {
   ],
 };
 
+/** The brief of a meeting picked from the Today list (a day key, `d...`): a different client, so a pick shows in dev. */
+export const BRIEF_DAY_PICK: BriefOut = {
+  ...BRIEF_CLIENT,
+  match: { kind: 'client', label: 'Contoso Logistics' },
+  company: { name: 'Contoso Logistics', lifecycle: 'Opportunity', owner: 'Marcus Veld', lastActivity: '2026-11-09T09:00:00Z' },
+  people: [{ name: 'Dana Whitfield', title: 'Fleet Manager', lastContact: '2026-11-09T09:00:00Z' }],
+  deals: [{ name: 'Depot tracking pilot', stage: 'Discovery', closeDate: '2027-01-20' }],
+  items: BRIEF_CLIENT.items.slice(0, 1).map((i) => ({ ...i, id: 'j1', title: 'Depot list and last month report', who: 'Dana Whitfield' })),
+};
+
 export const BRIEF_NEW_CONTACT: BriefOut = {
   state: 'ready',
   builtAt: '2026-11-12T16:55:00Z',
@@ -225,7 +235,7 @@ export function registerMeetBriefMocks(): void {
     if (!token.set) throw 'not-set-up';
     switch (briefMode()) {
       case 'ready':
-        return BRIEF_CLIENT;
+        return args.key.startsWith('d') ? BRIEF_DAY_PICK : BRIEF_CLIENT;
       case 'many':
         return BRIEF_MANY;
       case 'manygroups':

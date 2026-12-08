@@ -58,9 +58,6 @@ export function meetingsAfter(meetings: readonly Meeting[], hero: Meeting | unde
   return meetings.filter((m) => Date.parse(m.end) > now && !(hero && occurrenceId(m) === occurrenceId(hero)) && (!hero || Date.parse(m.start) >= Date.parse(hero.start)));
 }
 
-/** While On Air is live: how many meetings after the wall's own pick keep their titles (what the card drew before the list: one large and two lines). */
-export const LIVE_TITLES = 3;
-
 /** What the Today list needs of a day-feed event: a meeting with no people or invite words. */
 export interface DayEventLike extends DayLike {
   key: string;
