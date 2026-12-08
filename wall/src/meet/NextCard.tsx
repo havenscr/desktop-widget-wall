@@ -147,6 +147,9 @@ function Note({ text, link }: { text: string; link?: boolean }) {
   );
 }
 
+/** The Today list's one line while On Air is live or unknown. */
+export const ON_AIR_HIDDEN = 'Hidden while On Air is live';
+
 export type NextCardProps =
   | {
       kind: 'after';
@@ -154,6 +157,8 @@ export type NextCardProps =
       rows: TodayRow[];
       /** The heading's count when the rows are fewer than today's meetings (On Air is live). */
       total?: number;
+      /** On Air is live or its state is unknown: no titles are drawn, only the heading and a line saying so. */
+      hidden?: boolean;
       /** The wall's own hero and the meeting after it: the amber relation line, the leave time and Join belong to that row. */
       hero: Meeting | undefined;
       after: Meeting | undefined;
@@ -178,6 +183,16 @@ export function NextCard(p: NextCardProps) {
         <Note text={p.text} link={p.link} />
       ) : p.kind === 'nothing' ? (
         <Nothing accounts={p.accounts} lastOk={p.lastOk} heading={p.heading ?? 'Today'} />
+      ) : p.hidden ? (
+        <>
+          <div className="row sb meet-next-hd">
+            <span className="k meet-k">Today</span>
+            <span className="meet-xxs">{countWords(p.total ?? 0)}</span>
+          </div>
+          <div className="meet-next-none">
+            <div className="meet-next-nothing">{ON_AIR_HIDDEN}</div>
+          </div>
+        </>
       ) : p.rows.length === 0 ? (
         <Nothing accounts={p.accounts} lastOk={p.lastOk} heading="Today" />
       ) : (

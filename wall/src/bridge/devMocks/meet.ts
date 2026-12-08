@@ -315,7 +315,7 @@ export function registerMeetMocks(): void {
       events: mode() === 'down' || mode() === 'none' ? [] : mode() === 'cats' ? catsDay(day) : mode() === 'catsplain' ? catsPlainDay(day) : mode() === 'catsshort' ? catsShortDay(day) : mode() === 'livesides' ? liveSidesDay(day) : mode() === 'stacked' ? stackedDay(day) : mode() === 'agenda' ? agendaDay(day) : mode() === 'fit' ? fitDay(day) : mode() === 'tones' ? TONE_COLOURS.map((name, i) => {
         const from = 6 * 60 + 20 + i * 40;
         return { key: `d1-t${i}`, accountId: 'work', title: `${i} ${name}`, start: day(Math.floor(from / 60), from % 60), end: day(Math.floor((from + 36) / 60), (from + 36) % 60), canJoin: false, canOpen: true, isLive: false, category: { name: `Sample ${name}`, tone: `preset${i}` } };
-      }) : layout() ? layoutMeetings().map((e, i) => ({ key: `d1-L${i}`, accountId: e.accountId, title: e.title, start: e.start, end: e.end, canJoin: e.canJoin, canOpen: i < 2 || undefined, isLive: false })) : [
+      }) : layout() ? layoutMeetings().map((e, i) => ({ key: `d1-L${i}`, accountId: e.accountId, title: e.title, start: e.start, end: e.end, canJoin: e.canJoin, canOpen: i < 2 || undefined, isLive: false })).concat(mode() === 'before' ? [{ key: 'd1-x0', accountId: 'work', title: 'Vendor check-in', start: day(22, 30), end: day(23, 0), canJoin: true, canOpen: true, isLive: false }] : []) : [
         { key: 'd1-0', accountId: 'work', title: 'Standup', start: day(9, 0), end: day(9, 15), canJoin: true, canOpen: true, isLive: false },
         { key: 'd1-1', accountId: 'work', title: 'Design review with the platform team', start: day(10, 30), end: day(11, 30), canJoin: true, canOpen: true, isLive: false },
         ...(mode() === 'overlap'

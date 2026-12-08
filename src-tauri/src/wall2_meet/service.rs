@@ -205,6 +205,9 @@ pub struct Links {
     /// The next-meetings read's join keys again, to (account id, iCalUId), for the brief. The
     /// iCalUId never leaves Rust. Swapped with `map` on each next read.
     pub ical_map: HashMap<String, (String, String)>,
+    /// The day view's iCalUIds under the same day keys as `day_map`: key to (account id, iCalUId),
+    /// for the brief of a meeting picked from today's list. Swapped with `day_map`; never sent to the page.
+    pub day_ical_map: HashMap<String, (String, String)>,
     /// The next-meetings read's join keys again, to (account id, dial-in number and conference ID), for Copy join
     /// info. Swapped with `map` on each next read; never logged or sent to the page.
     pub dial_map: HashMap<String, (String, super::invite::Dial)>,
@@ -339,11 +342,11 @@ pub fn hold_invite(links: &Mutex<Links>, key: Option<&str>) -> bool {
     true
 }
 
-/// The iCalUId behind a next-meetings key (the brief's lookup). None for a key from an older
-/// read, a day key, or a meeting with no iCalUId.
+/// The iCalUId behind a next-meetings or day key (the brief's lookup). None for a key from an
+/// older read or a meeting with no iCalUId.
 pub fn lookup_ical(links: &Mutex<Links>, key: &str) -> Option<String> {
     let guard = links.lock().unwrap_or_else(|e| e.into_inner());
-    guard.ical_map.get(key).map(|(_, ical)| ical.clone())
+    guard.ical_map.get(key).or_else(|| guard.day_ical_map.get(key)).map(|(_, ical)| ical.clone())
 }
 
 /// The address behind a person key. None for a key from an older read.
@@ -1185,6 +1188,7 @@ pub fn read_day_only(
     let mut guard = links.lock().unwrap_or_else(|e| e.into_inner());
     guard.generation += 1;
     guard.day_map.clear();
+    guard.day_ical_map.clear();
     guard.web_map.clear();
     let generation = guard.generation;
     let events = merged
@@ -1193,6 +1197,9 @@ pub fn read_day_only(
         .map(|(n, cand)| {
             let key = format!("d{generation}-{n}");
             let can_join = cand.join.is_some();
+            if let Some(ical) = cand.ical.clone() {
+                guard.day_ical_map.insert(key.clone(), (cand.account_id.clone(), ical));
+            }
             if let Some(url) = cand.join {
                 guard.day_map.insert(key.clone(), (cand.account_id.clone(), url));
             }
@@ -1327,6 +1334,7 @@ pub fn sign_out(id: &str, store: &dyn SecretStore, core: &Mutex<Core>, links: &M
     let mut l = links.lock().unwrap_or_else(|e| e.into_inner());
     l.map.retain(|_, (account, _)| account != id);
     l.day_map.retain(|_, (account, _)| account != id);
+    l.day_ical_map.retain(|_, (account, _)| account != id);
     l.ical_map.retain(|_, (account, _)| account != id);
     l.dial_map.retain(|_, (account, _)| account != id);
     if l.held_invite.as_ref().is_some_and(|h| h.account_id == id) {
@@ -1521,6 +1529,28 @@ mod tests {
             assert_eq!(tokens.calls.get(), token_calls);
             assert_eq!(payload.accounts[0].state, state);
         }
+    }
+
+    #[test]
+    fn day_keys_answer_the_brief_lookup_and_are_swapped_and_cleared_with_the_day_map() {
+        let (store, core) = setup();
+        let links = Mutex::new(Links::default());
+        let t = FakeTokens::new(vec![ok_token("a", None)]);
+        let g = FakeGraph::new(vec![GraphReply::Ok(body("Planning", "day-cal-1"))]);
+        let p = read_day(&[acct("work")], &store, &t, &g, &core, &links, NOW, NOW - 3600, NOW + 7200);
+        let key = p.events[0].key.clone();
+        assert!(key.starts_with('d'));
+        assert_eq!(lookup_ical(&links, &key).as_deref(), Some("day-cal-1"));
+        assert!(!serde_json::to_string(&p).unwrap().contains("day-cal-1"), "the iCalUId reached the payload");
+        // The next day read refuses the older key.
+        let t = FakeTokens::new(vec![]);
+        let g = FakeGraph::new(vec![GraphReply::Ok(body("Planning", "day-cal-2"))]);
+        let p = read_day(&[acct("work")], &store, &t, &g, &core, &links, NOW + 10, NOW - 3600, NOW + 7200);
+        assert!(lookup_ical(&links, &key).is_none());
+        assert_eq!(lookup_ical(&links, &p.events[0].key).as_deref(), Some("day-cal-2"));
+        // Sign-out drops it at once.
+        sign_out("work", &store, &core, &links);
+        assert!(lookup_ical(&links, &p.events[0].key).is_none());
     }
 
     #[test]

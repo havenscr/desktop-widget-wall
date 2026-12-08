@@ -23,7 +23,7 @@ import {
 } from './model';
 import { HeroChip, TroubleLine } from './parts';
 import { useMeetStore } from './meetStore';
-import { LIVE_TITLES, meetingsAfter, resolvePick, todayMeetings, todayRows } from './todayModel';
+import { meetingsAfter, resolvePick, todayMeetings, todayRows } from './todayModel';
 import { useChecklist } from './useChecklist';
 import { useMeet, type MeetState } from './useMeet';
 
@@ -162,6 +162,7 @@ export function Meet() {
   const setAnchor = useMeetStore((s) => s.setAnchor);
   const pick = useMeetStore((s) => s.pick);
   const setPick = useMeetStore((s) => s.setPick);
+  // `useOnAirLive` already fails safe: a state the signals cannot read counts as live.
   const onAir = useOnAirLive();
   const visible = useVisible();
   const onMeet = usePlaceStore((s) => s.active === 'meet');
@@ -191,11 +192,9 @@ export function Meet() {
   /** The Today card: one row per meeting of today, the hero's tagged. `wallHero` is the wall's own choice (the amber line and Join belong to the meeting after it); `shown` is what the hero shows. */
   const after = (wallHero: Meeting | undefined, shown: Meeting | undefined, inCall: boolean, leaveSignal: typeof leave, canPick: boolean, source: readonly Meeting[] = list): NextCardProps => {
     const all = todayRows(source === list ? today : todayMeetings(source, dayEvents, m.now), shown ? occurrenceId(shown) : null, m.now);
-    const following = meetingsAfter(source, wallHero, m.now);
-    // While On Air is live the list shows no more titles than the card did before it: the meeting on screen and the next three after the wall's own pick. The heading still counts all of today.
-    const allowed = new Set([...(shown ? [occurrenceId(shown)] : []), ...following.slice(0, LIVE_TITLES).map(occurrenceId)]);
-    const rows = onAir ? all.filter((r) => allowed.has(r.id)) : all;
-    return { kind: 'after', rows, total: all.length, hero: wallHero, after: meetingsAfter(source, wallHero, m.now)[0], labels, now: m.now, inCall, leave: leaveSignal, onJoin: m.join, onPick: canPick && !onAir ? setPick : undefined, accounts, lastOk: m.lastOk };
+    // While On Air is live (unknown counts as live), the list shows no titles: the heading still counts today.
+    const rows = onAir ? [] : all;
+    return { kind: 'after', rows, hidden: onAir, total: all.length, hero: wallHero, after: meetingsAfter(source, wallHero, m.now)[0], labels, now: m.now, inCall, leave: leaveSignal, onJoin: m.join, onPick: canPick && !onAir ? setPick : undefined, accounts, lastOk: m.lastOk };
   };
 
   let message: string | null = null;
@@ -246,13 +245,11 @@ export function Meet() {
     const natural = nextMeeting(list, m.now);
     // A meeting picked from the Today list takes the hero; what the wall picks by itself does not change.
     const hero = (picked.meeting ?? natural) as Meeting;
-    // A meeting that is only in the day feed has a day key the brief cannot answer for: the brief and Ask are for the read's own meetings.
-    const inRead = list.some((l) => occurrenceId(l) === occurrenceId(hero));
     parts = {
       hero: <Hero m={m} meeting={hero} label={labels.get(hero.accountId) ?? ''} events={day.events} picked={picked.meeting ? { onBack: () => setPick(null) } : undefined} />,
       meeting: hero,
       details: hero.details,
-      briefKey: inRead ? hero.key : null,
+      briefKey: hero.key,
       next: after(natural, hero, false, leave, true),
       ordinary: true,
     };

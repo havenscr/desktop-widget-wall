@@ -729,6 +729,12 @@ fn valid_meeting_key(key: &str) -> bool {
     key.len() <= 24 && digits(read, 19) && digits(n, 3)
 }
 
+/// True for a key the brief and Ask answer for: a next-meetings key, or a day key from today's
+/// list (`d<generation>-<n>`, checked by the day view's own `valid_day_key`).
+fn valid_brief_key(key: &str) -> bool {
+    valid_meeting_key(key) || super::valid_day_key(key)
+}
+
 // Section: fetch
 
 /// The one call to the helper, behind a trait so the command's logic can be tested.
@@ -857,11 +863,11 @@ pub(crate) fn brief_with(
 
 // Section: commands (wall2 window only; blocking work off the async thread)
 
-/// The brief for a meeting from the last next-meetings read. `key` is that read's meeting key.
+/// The brief for a meeting from the last next-meetings read or today's list. `key` is that read's meeting key or a day key.
 #[tauri::command]
 pub async fn wall2_meet_brief(window: tauri::WebviewWindow, key: String) -> Result<BriefOut, String> {
     super::require_wall2(window.label())?;
-    if !valid_meeting_key(&key) {
+    if !valid_brief_key(&key) {
         return Err(GONE.to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -982,7 +988,7 @@ pub(crate) fn health_with(cfg: &BriefConfig, token: Option<&str>, helper: &dyn H
 #[tauri::command]
 pub async fn wall2_meet_brief_ask(window: tauri::WebviewWindow, key: String, q: String, turns: Vec<AskTurn>) -> Result<AskOut, String> {
     super::require_wall2(window.label())?;
-    if !valid_meeting_key(&key) {
+    if !valid_brief_key(&key) {
         return Err(GONE.to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -1478,6 +1484,11 @@ mod tests {
         let long_meeting = "1".repeat(40);
         for bad in ["", "d3-1", "p1-0", "3", "3-", "-1", "3-1000", "3-1x", long_meeting.as_str()] {
             assert!(!valid_meeting_key(bad), "{bad:?}");
+        }
+        // The brief and Ask also answer for today's list: day keys pass, odd shapes still do not.
+        assert!(valid_brief_key("3-1") && valid_brief_key("d3-1") && valid_brief_key("d12-0"));
+        for bad in ["", "d", "d-1", "dd1-3", "d12-3x", "d1-1000", "D1-0", "p1-0", " d1-0", long_meeting.as_str()] {
+            assert!(!valid_brief_key(bad), "{bad:?}");
         }
     }
 
