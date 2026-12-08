@@ -799,6 +799,15 @@
 .w-idle .w-start-2 {
   white-space: nowrap;
 }
+/* The play mark keeps its size: a squeezed button shrank it to nothing and its gap pushed the words off centre. When
+   Resume, Play and the gear are too wide for the row (a long resume time), the row wraps instead of squeezing. */
+.w-idle .w-start svg {
+  flex: none;
+}
+.w-ctl.w-idle {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
 .w-idle .w-start-2 {
   flex: 0 1 auto;
   color: var(--dim);

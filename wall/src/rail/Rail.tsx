@@ -4,7 +4,6 @@ import {
   IconChecklist,
   IconHeadphones,
   IconHome,
-  IconMessageSparkle,
   IconMoon,
   IconBroadcast,
   IconStack2,
@@ -12,8 +11,6 @@ import {
   IconUsers,
   type Icon,
 } from '@tabler/icons-react';
-import { useAskStore } from '../ask/store';
-import { useOnAirLive } from '../onair/useOnAirLiveReport';
 import { PLACES, usePlaceStore } from '../state/places';
 import { alarmChipText, useOpenAlarms } from '../home/useSecurity';
 import { tip } from '../ui/HoverTip';
@@ -32,14 +29,6 @@ export function Rail() {
   const alarms = useOpenAlarms();
   const toolsOpen = useToolsStore((s) => s.open);
   const toggleTools = useToolsStore((s) => s.toggle);
-  // Ask: on Meet it flips the right panel, elsewhere it opens or closes the chat panel. Hidden while On Air is live (or unknown).
-  const onAir = useOnAirLive();
-  const askOpen = useAskStore((s) => (active === 'meet' ? s.meetView === 'ask' : s.overlay));
-  const toggleAsk = () => {
-    const ask = useAskStore.getState();
-    if (active === 'meet') ask.setMeetView(ask.meetView === 'ask' ? 'today' : 'ask', ask.meetView === 'ask' ? null : 'input');
-    else ask.setOverlay(!ask.overlay, 'input');
-  };
   // watch behaviour: a video playing out of sight (another place, or Listen) marks Unwind's button.
   const videoTab = useWatchStore((s) => s.tab);
   const video = useWatchStore((s) => s.playing?.label ?? null);
@@ -60,8 +49,7 @@ export function Rail() {
     const step = e.key === 'ArrowDown' ? 1 : -1;
     const next = buttons[(index + step + buttons.length) % buttons.length];
     next.focus();
-    // Ask is a toggle, not a place: the arrows stop on it without opening anything.
-    if (!next.classList.contains('rb-ask')) next.click();
+    next.click();
   };
 
   return (
@@ -106,12 +94,6 @@ export function Rail() {
         <IconUsers size={30} stroke={1.8} aria-hidden="true" />
         Meet
       </button>
-      {!onAir && (
-        <button type="button" className="rb rb-ask" aria-label="Ask" aria-pressed={askOpen} onClick={toggleAsk} {...tip('Ask anything about your mail, chats, calls, calendar and CRM')}>
-          <IconMessageSparkle size={30} stroke={1.8} aria-hidden="true" />
-          Ask
-        </button>
-      )}
       <button
         type="button"
         className="rb"

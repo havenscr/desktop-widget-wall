@@ -135,7 +135,7 @@ function Layout({ hero, next, island, askKey }: { hero: React.ReactNode; next: N
 }
 
 /**
- * The right panel: the Today card or the Ask chat, switched in its heading (or by the rail's Ask key). The chat sends the
+ * The right panel: the Today card or the Ask chat, switched in its heading. The chat sends the
  * meeting on screen. While On Air is live (or unknown) only the Today card shows, and it hides its titles itself.
  */
 function RightPanel({ next, askKey }: { next: NextCardProps; askKey: string | null }) {

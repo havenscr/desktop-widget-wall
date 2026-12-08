@@ -2,15 +2,9 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AskAllAnswer, AskSource } from '../bridge/ask';
 import { mocks } from '../bridge/tauri';
-import { Rail } from '../rail/Rail';
-import { usePlaceStore } from '../state/places';
 import { AskChat, PanelSwitch } from './AskChat';
-import { AskOverlay } from './AskOverlay';
 import { kindLine, msToMidnight, searchingLine, shortDate } from './model';
 import { resetAsk, useAskStore } from './store';
-
-let live = false;
-vi.mock('../onair/useOnAirLiveReport', () => ({ useOnAirLive: () => live }));
 
 const flush = () => act(async () => {});
 const row = (over: Partial<AskSource> = {}): AskSource => ({ kind: 'mail', title: 'Re: delivery schedule', who: 'Dana Whitlock', domain: '', date: '2026-12-02', external: false, unverified: false, preview: 'Moving it to Jan 13.', ...over });
@@ -30,12 +24,10 @@ let replies: ((v: unknown) => void)[] = [];
 let fails: ((e: unknown) => void)[] = [];
 
 beforeEach(() => {
-  live = false;
   calls = [];
   replies = [];
   fails = [];
   resetAsk();
-  usePlaceStore.setState({ active: 'work' });
   mocks.set(
     'wall2_ask',
     (args) =>
@@ -218,117 +210,5 @@ describe('the switch', () => {
     expect(screen.getByRole('button', { name: 'Ask' }).getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
     expect(onAsk).toHaveBeenCalledOnce();
-  });
-});
-
-describe('the rail key and the panel on other tabs', () => {
-  const both = () =>
-    render(
-      <>
-        <Rail />
-        <AskOverlay />
-      </>,
-    );
-  const panel = () => screen.queryByRole('region', { name: 'Ask' });
-
-  it('on Work the key opens the chat at the right edge; the key or Escape closes it', async () => {
-    both();
-    const key = screen.getByRole('button', { name: 'Ask' });
-    expect(panel()).toBeNull();
-    fireEvent.click(key);
-    expect(panel()).toBeTruthy();
-    expect(key.getAttribute('aria-pressed')).toBe('true');
-    // Opened from the key: focus is in the field.
-    expect(document.activeElement).toBe(screen.getByLabelText('Ask anything'));
-    // The panel sends no meeting key.
-    await ask('Anything new?');
-    expect(calls[0].key).toBeNull();
-    fireEvent.click(key);
-    expect(panel()).toBeNull();
-    fireEvent.click(key);
-    expect(screen.getByText('Anything new?')).toBeTruthy();
-    // Escape closes the panel, is taken (so fullscreen stays on) and puts focus back on the key.
-    const fullscreen = vi.fn((e: KeyboardEvent) => e.defaultPrevented || e.key);
-    window.addEventListener('keydown', fullscreen);
-    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    act(() => void document.body.dispatchEvent(esc));
-    window.removeEventListener('keydown', fullscreen);
-    expect(panel()).toBeNull();
-    expect(esc.defaultPrevented).toBe(true);
-    expect(fullscreen).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ask' }));
-  });
-
-  it('Escape in a preview goes back first, then closes', async () => {
-    both();
-    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
-    await ask('Q?');
-    await act(async () => replies[0](ANSWER));
-    fireEvent.click(screen.getByText('Contoso weekly call'));
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(panel()).toBeTruthy();
-    expect(screen.getByText('Dana moved it to Jan 13.')).toBeTruthy();
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(panel()).toBeNull();
-  });
-
-  it('another tab closes it; on Meet the key flips the right panel instead', () => {
-    both();
-    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
-    act(() => usePlaceStore.setState({ active: 'home' }));
-    expect(panel()).toBeNull();
-    act(() => usePlaceStore.setState({ active: 'meet' }));
-    const key = screen.getByRole('button', { name: 'Ask' });
-    expect(key.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(key);
-    expect(useAskStore.getState().meetView).toBe('ask');
-    expect(useAskStore.getState().overlay).toBe(false);
-    expect(useAskStore.getState().focusTo).toBe('input');
-    expect(panel()).toBeNull();
-    // On Meet the key is lit while the Ask view is up.
-    expect(key.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(key);
-    expect(useAskStore.getState().meetView).toBe('today');
-    expect(key.getAttribute('aria-pressed')).toBe('false');
-  });
-
-  it('the arrow keys reach the Ask key and stop on it without opening anything', () => {
-    both();
-    act(() => usePlaceStore.setState({ active: 'meet' }));
-    const meet = screen.getByRole('button', { name: 'Meet' });
-    meet.focus();
-    fireEvent.keyDown(meet, { key: 'ArrowDown' });
-    const key = screen.getByRole('button', { name: 'Ask' });
-    expect(document.activeElement).toBe(key);
-    expect(usePlaceStore.getState().active).toBe('meet');
-    expect(useAskStore.getState().meetView).toBe('today');
-    fireEvent.keyDown(key, { key: 'ArrowDown' });
-    expect(usePlaceStore.getState().active).toBe('onair');
-  });
-
-  it('On Air live (or unknown) hides the key and closes the panel', () => {
-    const r = both();
-    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
-    expect(panel()).toBeTruthy();
-    live = true;
-    r.rerender(
-      <>
-        <Rail />
-        <AskOverlay />
-      </>,
-    );
-    expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
-    expect(panel()).toBeNull();
-    expect(useAskStore.getState().overlay).toBe(false);
-    // It stays closed when On Air ends.
-    live = false;
-    r.rerender(
-      <>
-        <Rail />
-        <AskOverlay />
-      </>,
-    );
-    expect(screen.getByRole('button', { name: 'Ask' })).toBeTruthy();
-    expect(panel()).toBeNull();
   });
 });
