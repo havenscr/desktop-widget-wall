@@ -69,6 +69,9 @@ describe('Ask model words', () => {
     expect(kindLine(row({ domain: 'billing.example' }))).toBe('Email · Dec 2');
     expect(kindLine(row({ domain: 'billing.example', external: true }))).toBe('Email · billing.example · Dec 2');
     expect(kindLine(row({ kind: 'notes', date: '' }))).toBe('Krisp');
+    // An outside source whose domain failed the check (Rust sends it empty) still says it is from outside.
+    expect(kindLine(row({ domain: '', external: true }))).toBe('Email · External · Dec 2');
+    expect(kindLine(row({ domain: '', external: false }))).toBe('Email · Dec 2');
     expect(searchingLine(4.7)).toBe('Searching... 4 s');
     const t = new Date(2026, 11, 7, 23, 59, 0).getTime();
     expect(msToMidnight(t)).toBe(60_000);
@@ -93,6 +96,23 @@ describe('the thread', () => {
     expect(within(rows[0] as HTMLElement).getByText('Unverified')).toBeTruthy();
     expect(within(rows[0] as HTMLElement).getByText('Email · billing.example · Dec 2')).toBeTruthy();
     expect(within(rows[1] as HTMLElement).queryByText('Unverified')).toBeNull();
+    // The unverified row takes two lines (title whole on the first); the others stay one line.
+    expect(rows[0].getAttribute('data-two')).toBe('true');
+    expect(rows[1].hasAttribute('data-two')).toBe(false);
+    expect((rows[0] as HTMLElement).firstElementChild?.nextElementSibling?.textContent).toBe('Updated payment details');
+  });
+
+  it('an answer that comes back after midnight is dropped with the old thread', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 7, 23, 59, 50));
+    resetAsk();
+    chat();
+    await ask('Late one?');
+    vi.setSystemTime(new Date(2026, 11, 8, 0, 0, 5));
+    await act(async () => replies[0](ANSWER));
+    expect(screen.queryByText('Late one?')).toBeNull();
+    expect(screen.queryByText('Dana moved it to Jan 13.')).toBeNull();
+    expect(useAskStore.getState().thread).toEqual([]);
   });
 
   it('a follow up sends the earlier pair; only the newest answer has source rows', async () => {
@@ -171,10 +191,13 @@ describe('the thread', () => {
     expect(screen.queryByText('Dana moved it to Jan 13.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByText('Dana moved it to Jan 13.')).toBeTruthy();
+    // Focus goes back to the row the preview came from.
+    expect(document.activeElement).toBe(document.querySelectorAll('.ask-src')[0]);
     fireEvent.click(screen.getByText('Contoso weekly call'));
     expect(screen.getByText('Moving it to Jan 13.')).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByText('Dana moved it to Jan 13.')).toBeTruthy();
+    expect(document.activeElement).toBe(document.querySelectorAll('.ask-src')[2]);
   });
 
   it('draws text only: no link and no markup from the answer', async () => {
@@ -215,6 +238,8 @@ describe('the rail key and the panel on other tabs', () => {
     fireEvent.click(key);
     expect(panel()).toBeTruthy();
     expect(key.getAttribute('aria-pressed')).toBe('true');
+    // Opened from the key: focus is in the field.
+    expect(document.activeElement).toBe(screen.getByLabelText('Ask anything'));
     // The panel sends no meeting key.
     await ask('Anything new?');
     expect(calls[0].key).toBeNull();
@@ -222,8 +247,16 @@ describe('the rail key and the panel on other tabs', () => {
     expect(panel()).toBeNull();
     fireEvent.click(key);
     expect(screen.getByText('Anything new?')).toBeTruthy();
-    fireEvent.keyDown(document, { key: 'Escape' });
+    // Escape closes the panel, is taken (so fullscreen stays on) and puts focus back on the key.
+    const fullscreen = vi.fn((e: KeyboardEvent) => e.defaultPrevented || e.key);
+    window.addEventListener('keydown', fullscreen);
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => void document.body.dispatchEvent(esc));
+    window.removeEventListener('keydown', fullscreen);
     expect(panel()).toBeNull();
+    expect(esc.defaultPrevented).toBe(true);
+    expect(fullscreen).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ask' }));
   });
 
   it('Escape in a preview goes back first, then closes', async () => {
@@ -245,20 +278,31 @@ describe('the rail key and the panel on other tabs', () => {
     act(() => usePlaceStore.setState({ active: 'home' }));
     expect(panel()).toBeNull();
     act(() => usePlaceStore.setState({ active: 'meet' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    const key = screen.getByRole('button', { name: 'Ask' });
+    expect(key.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(key);
     expect(useAskStore.getState().meetView).toBe('ask');
     expect(useAskStore.getState().overlay).toBe(false);
+    expect(useAskStore.getState().focusTo).toBe('input');
     expect(panel()).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    // On Meet the key is lit while the Ask view is up.
+    expect(key.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(key);
     expect(useAskStore.getState().meetView).toBe('today');
+    expect(key.getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('the key is left out of the arrow keys', () => {
+  it('the arrow keys reach the Ask key and stop on it without opening anything', () => {
     both();
-    const meet = screen.getByRole('button', { name: 'Meet' });
     act(() => usePlaceStore.setState({ active: 'meet' }));
+    const meet = screen.getByRole('button', { name: 'Meet' });
     meet.focus();
     fireEvent.keyDown(meet, { key: 'ArrowDown' });
+    const key = screen.getByRole('button', { name: 'Ask' });
+    expect(document.activeElement).toBe(key);
+    expect(usePlaceStore.getState().active).toBe('meet');
+    expect(useAskStore.getState().meetView).toBe('today');
+    fireEvent.keyDown(key, { key: 'ArrowDown' });
     expect(usePlaceStore.getState().active).toBe('onair');
   });
 

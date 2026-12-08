@@ -147,11 +147,11 @@ function RightPanel({ next, askKey }: { next: NextCardProps; askKey: string | nu
     const today = next.kind === 'after' ? `Today · ${next.total ?? next.rows.length}` : next.kind === 'note' ? 'Next' : 'Today';
     return (
       <section className="panel meet-later ask-panel" aria-label="Ask">
-        <AskChat meetingKey={askKey} head={<PanelSwitch view="ask" today={today} onToday={() => setView('today')} onAsk={() => {}} />} />
+        <AskChat meetingKey={askKey} head={<PanelSwitch view="ask" today={today} onToday={() => setView('today', 'switch')} onAsk={() => {}} />} />
       </section>
     );
   }
-  return <NextCard {...next} onAsk={() => setView('ask')} />;
+  return <NextCard {...next} onAsk={() => setView('ask', 'switch')} />;
 }
 
 /** What a state of the calendar puts on the screen, before a running call takes the hero. */

@@ -176,6 +176,26 @@
   color: var(--dim);
   white-space: nowrap;
 }
+/* An unverified row: the title whole on the first line, the mark, kind, domain and date on the second. */
+.ask-src[data-two] {
+  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  row-gap: 2px;
+  height: auto;
+  min-height: 56px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.ask-src[data-two] > svg {
+  grid-row: 1;
+  align-self: center;
+}
+.ask-src[data-two] .ask-src-k {
+  grid-column: 2;
+  grid-row: 2;
+  max-width: none;
+  justify-self: start;
+}
 .ask-unv {
   display: inline-flex;
   align-items: center;

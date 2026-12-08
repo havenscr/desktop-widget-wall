@@ -51,6 +51,8 @@ it('the Today header flips the right panel to Ask, which asks about the meeting 
   fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
   expect(panel()).toBeTruthy();
   expect(screen.queryByText('Lunch')).toBeNull();
+  // The switch keeps focus through the toggle (its header was swapped).
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ask' }));
   const box = screen.getByLabelText('Ask anything');
   fireEvent.change(box, { target: { value: 'Who is coming?' } });
   fireEvent.keyDown(box, { key: 'Enter' });
@@ -60,6 +62,7 @@ it('the Today header flips the right panel to Ask, which asks about the meeting 
   fireEvent.click(screen.getByRole('button', { name: /^Today · 2$/ }));
   expect(panel()).toBeNull();
   expect(screen.getByText('Lunch')).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Today · 2$/ }));
   expect(useAskStore.getState().thread).toHaveLength(1);
 });
 

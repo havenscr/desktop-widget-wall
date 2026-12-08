@@ -32,7 +32,12 @@ export function AskOverlay() {
   useEffect(() => {
     if (!shown) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) setOverlay(false);
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // This Escape is the panel's: it must not also leave fullscreen (src/ui/fullscreen.ts listens on window).
+      e.preventDefault();
+      e.stopPropagation();
+      setOverlay(false);
+      document.querySelector<HTMLButtonElement>('.rail .rb-ask')?.focus();
     };
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);

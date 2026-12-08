@@ -17,10 +17,12 @@ function Unverified() {
   );
 }
 
+/** One source. An unverified row takes two lines, the title whole on the first, so the row that most needs reading is never
+ * cut short; every other row is one line. */
 function SourceRow({ s, onOpen }: { s: AskSource; onOpen: () => void }) {
   const I = ICONS[s.kind] ?? IconMail;
   return (
-    <button type="button" className="ask-src" onClick={onOpen} {...tip('Show a short preview')}>
+    <button type="button" className="ask-src" data-two={s.unverified ? 'true' : undefined} onClick={onOpen} {...tip('Show a short preview')}>
       <I size={20} stroke={1.8} aria-hidden="true" />
       <span className="ask-src-t ellipsis">{s.title}</span>
       <span className="ask-src-k">
@@ -100,6 +102,8 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
   const [text, setText] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const list = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const backTo = useRef<number | null>(null);
   const asking = thread.some((e) => e.phase === 'asking');
 
   useEffect(() => {
@@ -115,21 +119,39 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
     if (el) el.scrollTop = el.scrollHeight;
   }, [thread, preview]);
 
+  // Opened from the rail key: straight into the field.
+  useEffect(() => {
+    if (useAskStore.getState().takeFocus('input')) field.current?.focus();
+  }, []);
+
   const lastDone = [...thread].reverse().find((e) => e.phase === 'done');
   const shown = preview && lastDone && lastDone.id === preview.id && lastDone.phase === 'done' ? (lastDone.sources[preview.index] ?? null) : null;
+
+  // Back (or Escape) from a preview returns focus to the row it came from.
+  const back = () => {
+    backTo.current = preview?.index ?? null;
+    closePreview();
+  };
+  useEffect(() => {
+    if (shown || backTo.current === null) return;
+    const row = list.current?.querySelectorAll<HTMLButtonElement>('.ask-src')[backTo.current];
+    backTo.current = null;
+    row?.focus();
+  }, [shown]);
 
   useEffect(() => {
     if (!shown) return;
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
-        closePreview();
+        back();
       }
     };
     // Capture, so Back runs before the panel's own Escape (which closes it) whatever order they were added in.
     document.addEventListener('keydown', key, true);
     return () => document.removeEventListener('keydown', key, true);
-  }, [shown, closePreview]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown]);
 
   return (
     <div className="ask-chat">
@@ -142,7 +164,7 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
         )}
       </div>
       {shown ? (
-        <Preview s={shown} onBack={closePreview} />
+        <Preview s={shown} onBack={back} />
       ) : (
         <div className="ask-thread" ref={list} aria-live="polite">
           {thread.map((e) => (
@@ -153,6 +175,7 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
       <label className="meet-ask ask-in">
         <IconMessage size={20} aria-hidden="true" />
         <input
+          ref={field}
           type="text"
           className="meet-ask-in"
           aria-label="Ask anything"
@@ -179,12 +202,17 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
 
 /** The Meet panel's header switch: `Today · N` and `Ask`, the one showing pressed. */
 export function PanelSwitch({ view, today, onToday, onAsk }: { view: 'today' | 'ask'; today: string; onToday: () => void; onAsk: () => void }) {
+  // A toggle swaps the header this switch sits in, so the new one takes focus back onto its pressed side.
+  const pressed = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (useAskStore.getState().takeFocus('switch')) pressed.current?.focus();
+  }, []);
   return (
     <span className="ask-tabs" role="group" aria-label="Right panel">
-      <button type="button" aria-pressed={view === 'today'} onClick={onToday}>
+      <button type="button" ref={view === 'today' ? pressed : undefined} aria-pressed={view === 'today'} onClick={onToday}>
         {today}
       </button>
-      <button type="button" aria-pressed={view === 'ask'} onClick={onAsk} {...tip('Ask anything about your mail, chats, calls, calendar and CRM')}>
+      <button type="button" ref={view === 'ask' ? pressed : undefined} aria-pressed={view === 'ask'} onClick={onAsk} {...tip('Ask anything about your mail, chats, calls, calendar and CRM')}>
         Ask
       </button>
     </span>

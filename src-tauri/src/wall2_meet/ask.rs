@@ -95,33 +95,47 @@ fn flag(v: &Value, key: &str) -> bool {
     v.get(key).and_then(Value::as_bool) != Some(false)
 }
 
-/// One source, or None when its kind is unknown or it has no title.
+/// Whether the helper sent a domain at all: anything but a missing, null or blank value.
+fn domain_sent(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::String(s)) => !s.trim().is_empty(),
+        Some(_) => true,
+    }
+}
+
+/// One source, or None when its kind is unknown or it has no title. A domain the helper sent that fails the
+/// domain check is dropped and the row is marked unverified, so a source from outside never loses its mark.
 pub(crate) fn shape_source(v: &Value) -> Option<SourceOut> {
     let kind = KINDS.iter().copied().find(|k| v.get("kind").and_then(Value::as_str) == Some(*k))?;
     let title = text(v, "title", MAX_TITLE);
     if title.is_empty() {
         return None;
     }
+    let domain = clean_domain(v.get("domain"));
+    let bad_domain = domain.is_empty() && domain_sent(v.get("domain"));
     Some(SourceOut {
         kind,
         title,
         who: text(v, "who", MAX_WHO),
-        domain: clean_domain(v.get("domain")),
+        domain,
         date: v.get("date").and_then(Value::as_str).and_then(brief::plain_date).unwrap_or_default(),
         external: flag(v, "external"),
-        unverified: flag(v, "unverified"),
+        unverified: bad_domain || flag(v, "unverified"),
         preview: text(v, "preview", MAX_PREVIEW),
     })
 }
 
 /// The shaped answer: `a` cleaned like display text and cut at 1200, the model word checked, at most five
-/// sources with the unverified or external ones first.
+/// sources with the unverified or external ones first (sorted before the cut, so a flagged source is never the
+/// one dropped).
 pub(crate) fn shape_answer(bytes: &[u8]) -> Result<AskAllOut, &'static str> {
     let v: Value = serde_json::from_slice(bytes).map_err(|_| FAILED)?;
     let a = v.get("a").and_then(Value::as_str).and_then(|s| brief::clean_text(s, MAX_A)).ok_or(FAILED)?;
-    let mut sources: Vec<SourceOut> = v.get("sources").and_then(Value::as_array).map(|list| list.iter().take(SCAN).filter_map(shape_source).take(MAX_SOURCES).collect()).unwrap_or_default();
-    // A stable sort: flagged rows first, each group in the helper's order.
+    let mut sources: Vec<SourceOut> = v.get("sources").and_then(Value::as_array).map(|list| list.iter().take(SCAN).filter_map(shape_source).collect()).unwrap_or_default();
+    // A stable sort: flagged rows first, each group in the helper's order; then the first five.
     sources.sort_by_key(|s| !(s.unverified || s.external));
+    sources.truncate(MAX_SOURCES);
     Ok(AskAllOut { a, model: brief::model_word(v.get("model")), sources })
 }
 
@@ -363,6 +377,40 @@ mod tests {
         let out = shape_answer(&serde_json::to_vec(&json!({ "a": "ok", "sources": [v.take(), w, x] })).unwrap()).unwrap();
         assert_eq!(out.sources.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["unverified", "external", "plain"]);
         assert_eq!(out.model, "Claude");
+    }
+
+    #[test]
+    fn a_flagged_source_past_the_fifth_is_kept() {
+        let mut list: Vec<Value> = (0..6).map(|i| src("mail", &format!("plain {i}"))).collect();
+        list[5]["unverified"] = json!(true);
+        let out = shape_answer(&serde_json::to_vec(&json!({ "a": "ok", "sources": list })).unwrap()).unwrap();
+        assert_eq!(out.sources.len(), MAX_SOURCES);
+        assert_eq!(out.sources[0].title, "plain 5");
+        assert!(out.sources[0].unverified);
+        assert_eq!(out.sources[4].title, "plain 3");
+    }
+
+    #[test]
+    fn a_domain_that_fails_the_check_marks_the_row_unverified() {
+        let long = format!("{}.example", "a".repeat(82));
+        assert_eq!(long.len(), 90);
+        for bad in [json!(long), json!("b\u{fc}cher.example"), json!("evil domain.example"), json!(42)] {
+            let mut row = src("mail", "outside");
+            row["domain"] = bad.clone();
+            let s = shape_source(&row).unwrap();
+            assert_eq!(s.domain, "", "{bad}");
+            assert!(s.unverified, "{bad} kept the row verified");
+            assert!(!s.external, "the external flag is the helper's own");
+        }
+        // No domain, a blank one or a good one leaves the helper's flag alone.
+        for ok in [Value::Null, json!(""), json!("  "), json!("contoso.example")] {
+            let mut row = src("mail", "inside");
+            row["domain"] = ok.clone();
+            assert!(!shape_source(&row).unwrap().unverified, "{ok}");
+        }
+        let mut row = src("mail", "inside");
+        row.as_object_mut().unwrap().remove("domain");
+        assert!(!shape_source(&row).unwrap().unverified);
     }
 
     #[test]

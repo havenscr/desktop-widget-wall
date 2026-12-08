@@ -4,6 +4,8 @@ import type { AskSource, AskSourceKind } from '../bridge/ask';
 
 export const PLACEHOLDER = 'Ask anything';
 export const UNVERIFIED = 'Unverified';
+/** The kind line's word for an outside source whose domain did not pass the check. */
+export const EXTERNAL = 'External';
 /** At most this many earlier pairs go with a question (Rust caps the same). */
 export const MAX_TURNS = 6;
 /** At most this many source rows show under the newest answer. */
@@ -26,10 +28,11 @@ export function shortDate(ymd: string): string | null {
   return `${MONTHS[month - 1]} ${day}`;
 }
 
-/** The row's kind line: the kind word, the sender's domain when it is external, and the short date. */
+/** The row's kind line: the kind word, the sender's domain when it is external (the word External when there is
+ * none to show), and the short date. */
 export function kindLine(s: AskSource): string {
   const kind = KIND_WORDS[s.kind] ?? 'Source';
-  return [kind, s.external && s.domain ? s.domain : null, shortDate(s.date)].filter(Boolean).join(' · ');
+  return [kind, s.external ? s.domain || EXTERNAL : null, shortDate(s.date)].filter(Boolean).join(' · ');
 }
 
 /** The local day a time falls on, as `YYYY-M-D`; the thread belongs to one day. */

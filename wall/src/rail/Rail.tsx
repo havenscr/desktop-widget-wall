@@ -34,12 +34,11 @@ export function Rail() {
   const toggleTools = useToolsStore((s) => s.toggle);
   // Ask: on Meet it flips the right panel, elsewhere it opens or closes the chat panel. Hidden while On Air is live (or unknown).
   const onAir = useOnAirLive();
-  // Lit only for the panel on other tabs; on Meet the switch in the right panel shows which side is up.
-  const askOpen = useAskStore((s) => active !== 'meet' && s.overlay);
+  const askOpen = useAskStore((s) => (active === 'meet' ? s.meetView === 'ask' : s.overlay));
   const toggleAsk = () => {
     const ask = useAskStore.getState();
-    if (active === 'meet') ask.setMeetView(ask.meetView === 'ask' ? 'today' : 'ask');
-    else ask.setOverlay(!ask.overlay);
+    if (active === 'meet') ask.setMeetView(ask.meetView === 'ask' ? 'today' : 'ask', ask.meetView === 'ask' ? null : 'input');
+    else ask.setOverlay(!ask.overlay, 'input');
   };
   // watch behaviour: a video playing out of sight (another place, or Listen) marks Unwind's button.
   const videoTab = useWatchStore((s) => s.tab);
@@ -53,7 +52,7 @@ export function Rail() {
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const buttons = Array.from(
-      e.currentTarget.querySelectorAll<HTMLButtonElement>('button.rb:not(:disabled):not(.rb-tools):not(.rb-ask)'),
+      e.currentTarget.querySelectorAll<HTMLButtonElement>('button.rb:not(:disabled):not(.rb-tools)'),
     );
     const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (index < 0) return;
@@ -61,7 +60,8 @@ export function Rail() {
     const step = e.key === 'ArrowDown' ? 1 : -1;
     const next = buttons[(index + step + buttons.length) % buttons.length];
     next.focus();
-    next.click();
+    // Ask is a toggle, not a place: the arrows stop on it without opening anything.
+    if (!next.classList.contains('rb-ask')) next.click();
   };
 
   return (
