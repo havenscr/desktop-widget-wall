@@ -93,7 +93,7 @@ export function BriefFeed({ out, view, onAir, retry, briefKey = null }: { out: B
               const head = r.group && r.group !== view.rows[n - 1]?.group ? r.group : null;
               return (
                 <Fragment key={r.id}>
-                  {head && <div className="meet-brief-group ellipsis">{head}</div>}
+                  {head && <div className="meet-brief-group ellipsis" role="heading" aria-level={3}>{head}</div>}
                   <button type="button" className="meet-brief-row" onClick={() => setDetail(r.id)}>
                     <I size={22} stroke={1.8} aria-hidden="true" />
                     <span className="meet-brief-title ellipsis">{r.title}</span>

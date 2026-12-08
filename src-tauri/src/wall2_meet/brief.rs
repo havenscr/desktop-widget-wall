@@ -1207,6 +1207,42 @@ mod tests {
         assert!(!links.is_empty());
     }
 
+    fn group_of(v: Value) -> Option<String> {
+        let mut b = full_answer();
+        match v {
+            Value::Null => {
+                b["items"][0].as_object_mut().unwrap().remove("group");
+            }
+            v => {
+                b["items"][0]["group"] = v;
+            }
+        }
+        shape(b).items[0].group.clone()
+    }
+
+    #[test]
+    fn group_is_cleaned_and_capped_at_sixty_characters() {
+        assert_eq!(group_of(json!("Northwind Outfitters")).as_deref(), Some("Northwind Outfitters"));
+        // 70 two-byte characters: cut at 60 characters, on a char boundary.
+        let cut = group_of(json!("\u{e9}".repeat(70))).unwrap();
+        assert_eq!(cut.chars().count(), 60);
+        assert!(cut.chars().all(|c| c == '\u{e9}'));
+        assert_eq!(group_of(json!("a\u{202E}b\u{2066}c\u{200B}d\u{200F}e")).as_deref(), Some("abcde"));
+        assert_eq!(group_of(json!("   \t\n ")), None);
+        assert_eq!(group_of(json!("Contoso priya@contoso.example Freight")).as_deref(), Some("Contoso Freight"));
+        assert_eq!(group_of(json!("Contoso https://evil.example Freight")).as_deref(), Some("Contoso Freight"));
+        assert_eq!(group_of(json!(42)), None);
+        assert_eq!(group_of(json!(["Contoso"])), None);
+        assert_eq!(group_of(Value::Null), None);
+        let wire = serde_json::to_value(shape({
+            let mut b = full_answer();
+            b["items"][0]["group"] = json!("Contact 2");
+            b
+        }))
+        .unwrap();
+        assert_eq!(wire["items"][0]["group"], "Contact 2");
+    }
+
     #[test]
     fn a_full_answer_is_shaped_for_the_page() {
         let out = shape(full_answer());

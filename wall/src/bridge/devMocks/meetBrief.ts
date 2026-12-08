@@ -134,11 +134,17 @@ export const BRIEF_GROUPED: BriefOut = {
     { ...BRIEF_CLIENT.items[2], id: 'g3', title: 'Call: pricing questions', group: 'Northwind Outfitters', openKey: null },
     { ...BRIEF_CLIENT.items[0], id: 'g4', title: 'Re: delivery schedule', who: 'Dana Whitlock', group: 'Contoso Freight', openKey: null },
     { ...BRIEF_CLIENT.items[1], id: 'g5', title: 'Intro call', group: null, openKey: null },
-    { ...BRIEF_CLIENT.items[2], id: 'g6', title: 'Shared folder: onboarding', group: null, openKey: null },
   ],
 };
 
-/** `?brief=ready|empty|building|off|forbidden|failed|many|grouped` picks the answer for every meeting; the default is `off`. */
+/** Nine items, each in its own company: the headers eat the room, so the feed shows fewer rows and counts the rest. */
+export const BRIEF_MANY_GROUPS: BriefOut = {
+  ...BRIEF_CLIENT,
+  match: { kind: 'mixed', label: null },
+  items: Array.from({ length: 9 }, (_, i) => ({ ...BRIEF_CLIENT.items[i % 3], id: `x${i}`, title: `Item ${i + 1}: notes from the talks`, group: `Company ${i + 1}`, openKey: null })),
+};
+
+/** `?brief=ready|empty|building|off|forbidden|failed|many|grouped|manygroups` picks the answer for every meeting; the default is `off`. */
 const briefMode = (): string => {
   try {
     return new URLSearchParams(globalThis.location?.search ?? '').get('brief') ?? 'off';
@@ -222,6 +228,8 @@ export function registerMeetBriefMocks(): void {
         return BRIEF_CLIENT;
       case 'many':
         return BRIEF_MANY;
+      case 'manygroups':
+        return BRIEF_MANY_GROUPS;
       case 'grouped':
         return BRIEF_GROUPED;
       case 'empty':
