@@ -124,7 +124,21 @@ export const BRIEF_MANY: BriefOut = {
   })),
 };
 
-/** `?brief=ready|empty|building|off|forbidden|failed|many` picks the answer for every meeting; the default is `off`. */
+/** A mixed meeting: two companies and two items that belong to neither. Items arrive interleaved, as the helper may send them. */
+export const BRIEF_GROUPED: BriefOut = {
+  ...BRIEF_CLIENT,
+  match: { kind: 'mixed', label: null },
+  items: [
+    { ...BRIEF_CLIENT.items[0], id: 'g1', group: 'Northwind Outfitters' },
+    { ...BRIEF_CLIENT.items[1], id: 'g2', title: 'Kickoff notes', group: 'Contoso Freight' },
+    { ...BRIEF_CLIENT.items[2], id: 'g3', title: 'Call: pricing questions', group: 'Northwind Outfitters', openKey: null },
+    { ...BRIEF_CLIENT.items[0], id: 'g4', title: 'Re: delivery schedule', who: 'Dana Whitlock', group: 'Contoso Freight', openKey: null },
+    { ...BRIEF_CLIENT.items[1], id: 'g5', title: 'Intro call', group: null, openKey: null },
+    { ...BRIEF_CLIENT.items[2], id: 'g6', title: 'Shared folder: onboarding', group: null, openKey: null },
+  ],
+};
+
+/** `?brief=ready|empty|building|off|forbidden|failed|many|grouped` picks the answer for every meeting; the default is `off`. */
 const briefMode = (): string => {
   try {
     return new URLSearchParams(globalThis.location?.search ?? '').get('brief') ?? 'off';
@@ -208,6 +222,8 @@ export function registerMeetBriefMocks(): void {
         return BRIEF_CLIENT;
       case 'many':
         return BRIEF_MANY;
+      case 'grouped':
+        return BRIEF_GROUPED;
       case 'empty':
         return BRIEF_EMPTY;
       case 'building':

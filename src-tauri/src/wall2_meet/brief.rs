@@ -351,6 +351,8 @@ pub struct ItemOut {
     pub actions: Vec<String>,
     pub recording: bool,
     pub unverified_sender: bool,
+    /// A client label or a contact label the helper groups this item under. Never an address.
+    pub group: Option<String>,
     /// `b<read>-<n>` when Rust holds a link for this item, else null. Never the link or the id.
     pub open_key: Option<String>,
 }
@@ -577,6 +579,7 @@ fn shape_item(raw: &Value, n: usize, cfg: &BriefConfig, read: u64, next_link: &m
         actions,
         recording: raw.get("recording").and_then(Value::as_bool).unwrap_or(false),
         unverified_sender: raw.get("unverifiedSender").and_then(Value::as_bool).unwrap_or(false),
+        group: text_at(raw, "group", MAX_SHORT),
         open_key,
     })
 }

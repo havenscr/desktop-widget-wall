@@ -23,6 +23,7 @@ export interface BriefRow {
   sub: string;
   when: string;
   openKey: string | null;
+  group: string | null;
 }
 
 export interface BriefViewModel {
@@ -85,7 +86,7 @@ export function shortDate(when: string | null, now: number = Date.now()): string
 
 function rowOf(item: BriefItem, now: number): BriefRow {
   const sub = [item.who, kindWord(item.kind), item.recording ? 'Recording' : null].filter((s): s is string => !!s).join(' · ');
-  return { id: item.id, icon: rowIcon(item), title: item.title, sub, when: shortDate(item.when, now), openKey: item.openKey };
+  return { id: item.id, icon: rowIcon(item), title: item.title, sub, when: shortDate(item.when, now), openKey: item.openKey, group: item.group ?? null };
 }
 
 export function stripOf(out: BriefOut | null): BriefStrip {
@@ -134,8 +135,17 @@ export function briefView(out: BriefOut | null, err: BriefError | null, now: num
     const line = flags.onAir ? ON_AIR_LINE : out.match.label ? `No history yet with ${out.match.label}` : 'No history yet';
     return { ...NONE, strip, sourceLines, mode: 'empty', line, retry: false, stale };
   }
-  const rows = out.items.slice(0, BRIEF_ROWS).map((i) => rowOf(i, now));
+  const rows = groupedItems(out.items).slice(0, BRIEF_ROWS).map((i) => rowOf(i, now));
   return { mode: 'feed', strip, rows, more: Math.max(0, out.items.length - rows.length), line: null, sourceLines: [], retry: false, stale };
+}
+
+/** With any group set: groups in order of their first item, items keeping their order inside a group, ungrouped last. Otherwise unchanged. */
+export function groupedItems(items: BriefItem[]): BriefItem[] {
+  if (!items.some((i) => i.group)) return items;
+  const order: string[] = [];
+  for (const i of items) if (i.group && !order.includes(i.group)) order.push(i.group);
+  const rank = (i: BriefItem) => (i.group ? order.indexOf(i.group) : order.length);
+  return items.map((item, n) => ({ item, n })).sort((a, b) => rank(a.item) - rank(b.item) || a.n - b.n).map((x) => x.item);
 }
 
 /** The whole item for a row (the detail needs preview and actions the row does not carry). */

@@ -1422,6 +1422,22 @@
   text-align: right;
   white-space: nowrap;
 }
+.meet-brief-group {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  border-top: 1px solid var(--line);
+  font: 600 16px/1.2 var(--body);
+  color: var(--cyan);
+  box-sizing: border-box;
+}
+.meet-brief-group:first-child {
+  border-top: 0;
+}
+.meet-brief-group + .meet-brief-row {
+  border-top: 0;
+}
 .meet-brief-more {
   height: 28px;
   display: flex;

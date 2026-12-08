@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BRIEF_CLIENT, BRIEF_MANY } from '../bridge/devMocks/meetBrief';
+import { BRIEF_CLIENT, BRIEF_GROUPED, BRIEF_MANY } from '../bridge/devMocks/meetBrief';
 import { mocks } from '../bridge/tauri';
 import { BriefFeed } from './BriefFeed';
 import { usePlaceStore } from '../state/places';
@@ -13,6 +13,31 @@ afterEach(() => {
   usePlaceStore.setState({ active: 'work' });
   mocks.clear();
   window.localStorage.clear();
+});
+
+describe('BriefFeed group headers', () => {
+  const heads = (c: HTMLElement) => [...c.querySelectorAll('.meet-brief-group')].map((e) => e.textContent);
+  const titles = (c: HTMLElement) => [...c.querySelectorAll('.meet-brief-title')].map((e) => e.textContent);
+
+  it('one header per group in first-item order, items keep order, ungrouped last with no header', () => {
+    const { container } = draw(BRIEF_GROUPED);
+    expect(heads(container)).toEqual(['Northwind Outfitters', 'Contoso Freight']);
+    expect(titles(container)).toEqual(['Re: renewal terms for next year', 'Call: pricing questions', 'Kickoff notes', 'Re: delivery schedule', 'Intro call', 'Shared folder: onboarding']);
+    const kids = [...container.querySelector('.meet-brief-list')!.children].map((e) => (e.classList.contains('meet-brief-group') ? 'H' : 'R')).join('');
+    expect(kids).toBe('HRRHRRRR');
+  });
+
+  it('no headers when no item has a group', () => {
+    const { container } = draw();
+    expect(heads(container)).toEqual([]);
+  });
+
+  it('no header or row is drawn while On Air is live', () => {
+    const { container } = draw(BRIEF_GROUPED, true);
+    expect(heads(container)).toEqual([]);
+    expect(container.querySelectorAll('.meet-brief-row')).toHaveLength(0);
+    expect(screen.queryByText('Northwind Outfitters')).toBeNull();
+  });
 });
 
 describe('BriefFeed', () => {
