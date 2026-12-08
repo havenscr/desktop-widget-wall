@@ -863,7 +863,7 @@ pub(crate) fn brief_with(
 
 // Section: commands (wall2 window only; blocking work off the async thread)
 
-/// The brief for a meeting from the last next-meetings read. `key` is that read's meeting key.
+/// The brief for a meeting from the last next-meetings read or today's list. `key` is that read's meeting key or a day key.
 #[tauri::command]
 pub async fn wall2_meet_brief(window: tauri::WebviewWindow, key: String) -> Result<BriefOut, String> {
     super::require_wall2(window.label())?;
