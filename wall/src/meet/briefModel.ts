@@ -2,6 +2,10 @@ import type { BriefError, BriefItem, BriefOut, ItemKind, SourceState } from '../
 
 /** How many feed rows are drawn; the rest are a count. */
 export const BRIEF_ROWS = 7;
+/** Heights in `meet.css`: `.meet-brief-row` 44 px, `.meet-brief-group` 28 px. The list holds what BRIEF_ROWS plain rows take. */
+export const ROW_PX = 44;
+export const HEAD_PX = 28;
+export const LIST_PX = BRIEF_ROWS * ROW_PX;
 
 export type BriefMode = 'feed' | 'empty' | 'building' | 'off' | 'error';
 export type RowIcon = 'mail' | 'chat' | 'file' | 'folder' | 'crm' | 'note';
@@ -23,6 +27,7 @@ export interface BriefRow {
   sub: string;
   when: string;
   openKey: string | null;
+  group: string | null;
 }
 
 export interface BriefViewModel {
@@ -85,7 +90,7 @@ export function shortDate(when: string | null, now: number = Date.now()): string
 
 function rowOf(item: BriefItem, now: number): BriefRow {
   const sub = [item.who, kindWord(item.kind), item.recording ? 'Recording' : null].filter((s): s is string => !!s).join(' · ');
-  return { id: item.id, icon: rowIcon(item), title: item.title, sub, when: shortDate(item.when, now), openKey: item.openKey };
+  return { id: item.id, icon: rowIcon(item), title: item.title, sub, when: shortDate(item.when, now), openKey: item.openKey, group: item.group ?? null };
 }
 
 export function stripOf(out: BriefOut | null): BriefStrip {
@@ -134,8 +139,30 @@ export function briefView(out: BriefOut | null, err: BriefError | null, now: num
     const line = flags.onAir ? ON_AIR_LINE : out.match.label ? `No history yet with ${out.match.label}` : 'No history yet';
     return { ...NONE, strip, sourceLines, mode: 'empty', line, retry: false, stale };
   }
-  const rows = out.items.slice(0, BRIEF_ROWS).map((i) => rowOf(i, now));
+  const rows = fitItems(groupedItems(out.items)).map((i) => rowOf(i, now));
   return { mode: 'feed', strip, rows, more: Math.max(0, out.items.length - rows.length), line: null, sourceLines: [], retry: false, stale };
+}
+
+/** With any group set: groups in order of their first item, items keeping their order inside a group, ungrouped last. Otherwise unchanged. */
+export function groupedItems(items: BriefItem[]): BriefItem[] {
+  if (!items.some((i) => i.group)) return items;
+  const order: string[] = [];
+  for (const i of items) if (i.group && !order.includes(i.group)) order.push(i.group);
+  const rank = (i: BriefItem) => (i.group ? order.indexOf(i.group) : order.length);
+  return items.map((item, n) => ({ item, n })).sort((a, b) => rank(a.item) - rank(b.item) || a.n - b.n).map((x) => x.item);
+}
+
+/** Items taken in order while rows and group headers fit the height of BRIEF_ROWS plain rows. */
+export function fitItems(items: BriefItem[]): BriefItem[] {
+  let used = 0;
+  let n = 0;
+  for (const i of items) {
+    const head = i.group && i.group !== items[n - 1]?.group ? HEAD_PX : 0;
+    if (used + head + ROW_PX > LIST_PX) break;
+    used += head + ROW_PX;
+    n++;
+  }
+  return items.slice(0, n);
 }
 
 /** The whole item for a row (the detail needs preview and actions the row does not carry). */

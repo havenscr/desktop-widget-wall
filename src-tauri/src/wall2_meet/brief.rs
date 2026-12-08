@@ -351,6 +351,8 @@ pub struct ItemOut {
     pub actions: Vec<String>,
     pub recording: bool,
     pub unverified_sender: bool,
+    /// A client label or a contact label the helper groups this item under. Never an address.
+    pub group: Option<String>,
     /// `b<read>-<n>` when Rust holds a link for this item, else null. Never the link or the id.
     pub open_key: Option<String>,
 }
@@ -577,6 +579,7 @@ fn shape_item(raw: &Value, n: usize, cfg: &BriefConfig, read: u64, next_link: &m
         actions,
         recording: raw.get("recording").and_then(Value::as_bool).unwrap_or(false),
         unverified_sender: raw.get("unverifiedSender").and_then(Value::as_bool).unwrap_or(false),
+        group: text_at(raw, "group", MAX_SHORT),
         open_key,
     })
 }
@@ -1208,6 +1211,42 @@ mod tests {
         let (out, links) = shape_answer(&busy(json!("k")), "k", &cfg(), 1).unwrap();
         assert_eq!(out.state, "ready");
         assert!(!links.is_empty());
+    }
+
+    fn group_of(v: Value) -> Option<String> {
+        let mut b = full_answer();
+        match v {
+            Value::Null => {
+                b["items"][0].as_object_mut().unwrap().remove("group");
+            }
+            v => {
+                b["items"][0]["group"] = v;
+            }
+        }
+        shape(b).items[0].group.clone()
+    }
+
+    #[test]
+    fn group_is_cleaned_and_capped_at_sixty_characters() {
+        assert_eq!(group_of(json!("Northwind Outfitters")).as_deref(), Some("Northwind Outfitters"));
+        // 70 two-byte characters: cut at 60 characters, on a char boundary.
+        let cut = group_of(json!("\u{e9}".repeat(70))).unwrap();
+        assert_eq!(cut.chars().count(), 60);
+        assert!(cut.chars().all(|c| c == '\u{e9}'));
+        assert_eq!(group_of(json!("a\u{202E}b\u{2066}c\u{200B}d\u{200F}e")).as_deref(), Some("abcde"));
+        assert_eq!(group_of(json!("   \t\n ")), None);
+        assert_eq!(group_of(json!("Contoso priya@contoso.example Freight")).as_deref(), Some("Contoso Freight"));
+        assert_eq!(group_of(json!("Contoso https://evil.example Freight")).as_deref(), Some("Contoso Freight"));
+        assert_eq!(group_of(json!(42)), None);
+        assert_eq!(group_of(json!(["Contoso"])), None);
+        assert_eq!(group_of(Value::Null), None);
+        let wire = serde_json::to_value(shape({
+            let mut b = full_answer();
+            b["items"][0]["group"] = json!("Contact 2");
+            b
+        }))
+        .unwrap();
+        assert_eq!(wire["items"][0]["group"], "Contact 2");
     }
 
     #[test]

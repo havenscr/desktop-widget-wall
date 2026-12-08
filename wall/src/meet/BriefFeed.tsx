@@ -1,5 +1,5 @@
 import { IconAddressBook, IconBrandTeams, IconChevronLeft, IconFile, IconFileText, IconFolder, IconMail } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { openBriefItem, type BriefOut } from '../bridge/meetBrief';
 import { tip } from '../ui/HoverTip';
 import { AskBox } from './AskBox';
@@ -88,15 +88,19 @@ export function BriefFeed({ out, view, onAir, retry, briefKey = null }: { out: B
           <Detail out={out} id={shown} onBack={() => setDetail(null)} />
         ) : (
           <div className="meet-brief-list">
-            {view.rows.map((r) => {
+            {view.rows.map((r, n) => {
               const I = ICONS[r.icon];
+              const head = r.group && r.group !== view.rows[n - 1]?.group ? r.group : null;
               return (
-                <button key={r.id} type="button" className="meet-brief-row" onClick={() => setDetail(r.id)}>
-                  <I size={22} stroke={1.8} aria-hidden="true" />
-                  <span className="meet-brief-title ellipsis">{r.title}</span>
-                  <span className="meet-brief-sub ellipsis">{r.sub}</span>
-                  <span className="meet-brief-when">{r.when}</span>
-                </button>
+                <Fragment key={r.id}>
+                  {head && <div className="meet-brief-group ellipsis" role="heading" aria-level={3}>{head}</div>}
+                  <button type="button" className="meet-brief-row" onClick={() => setDetail(r.id)}>
+                    <I size={22} stroke={1.8} aria-hidden="true" />
+                    <span className="meet-brief-title ellipsis">{r.title}</span>
+                    <span className="meet-brief-sub ellipsis">{r.sub}</span>
+                    <span className="meet-brief-when">{r.when}</span>
+                  </button>
+                </Fragment>
               );
             })}
             {view.more > 0 && <div className="meet-xxs meet-dimline meet-brief-more">+ {view.more} more items</div>}

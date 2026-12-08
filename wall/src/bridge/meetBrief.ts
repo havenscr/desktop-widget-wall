@@ -57,6 +57,8 @@ export interface BriefItem {
   actions: string[];
   recording: boolean;
   unverifiedSender: boolean;
+  /** The client label (or a contact label) the item is grouped under; never an address. */
+  group?: string | null;
   /** `b<read>-<n>` for `wall2_meet_brief_open` when Rust holds a link for the item; never the link. */
   openKey: string | null;
 }
