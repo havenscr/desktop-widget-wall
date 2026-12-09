@@ -18,6 +18,8 @@ export interface BriefRead {
   err: BriefError | null;
   /** The box stopped building the brief and it never came up; the island offers Retry. */
   gaveUp: boolean;
+  /** A key is set and the first read has not answered yet (the card must not guess `off` from the empty start). */
+  loading: boolean;
   /** Read again now (the Retry button). */
   retry: () => void;
 }
@@ -70,6 +72,6 @@ export function useBrief(key: string | null): BriefRead {
   }, [key, live, again, keyChanges]);
 
   // An answer belongs to its key; a new key starts empty.
-  if (state.key !== key) return { out: null, err: null, gaveUp: false, retry };
-  return { out: key ? state.out : null, err: key ? state.err : null, gaveUp: key ? state.gaveUp : false, retry };
+  if (state.key !== key) return { out: null, err: null, gaveUp: false, loading: key !== null, retry };
+  return { out: key ? state.out : null, err: key ? state.err : null, gaveUp: key ? state.gaveUp : false, loading: key !== null && state.out === null && state.err === null, retry };
 }

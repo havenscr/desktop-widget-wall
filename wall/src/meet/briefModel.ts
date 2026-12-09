@@ -1,14 +1,5 @@
 import type { BriefError, BriefItem, BriefOut, ItemKind, SourceState } from '../bridge/meetBrief';
 
-/**
- * How many feed rows are drawn; the rest are a count. The island has no foot (the brief's Ask box moved to the Ask panel),
- * so eight fit; while the "could not refresh" foot shows, one fewer.
- */
-export const BRIEF_ROWS = 8;
-/** Heights in `meet.css`: `.meet-brief-row` 44 px, `.meet-brief-group` 28 px. The list holds what BRIEF_ROWS plain rows take. */
-export const ROW_PX = 44;
-export const HEAD_PX = 28;
-
 export type BriefMode = 'feed' | 'empty' | 'building' | 'off' | 'error';
 export type RowIcon = 'mail' | 'chat' | 'file' | 'folder' | 'crm' | 'note';
 
@@ -22,22 +13,9 @@ export interface BriefStrip {
   label: string | null;
 }
 
-export interface BriefRow {
-  id: string;
-  icon: RowIcon;
-  title: string;
-  sub: string;
-  when: string;
-  openKey: string | null;
-  group: string | null;
-}
-
 export interface BriefViewModel {
   mode: BriefMode;
   strip: BriefStrip;
-  rows: BriefRow[];
-  /** Items past the cap. */
-  more: number;
   /** The one line the island carries for this mode, or null. */
   line: string | null;
   /** Extra quiet lines (one per source that is not set up). */
@@ -90,11 +68,6 @@ export function shortDate(when: string | null, now: number = Date.now()): string
   return d.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function rowOf(item: BriefItem, now: number): BriefRow {
-  const sub = [item.who, kindWord(item.kind), item.recording ? 'Recording' : null].filter((s): s is string => !!s).join(' · ');
-  return { id: item.id, icon: rowIcon(item), title: item.title, sub, when: shortDate(item.when, now), openKey: item.openKey, group: item.group ?? null };
-}
-
 export function stripOf(out: BriefOut | null): BriefStrip {
   if (!out) return { who: null, company: null, deal: null, label: null };
   const label = out.match.label;
@@ -115,13 +88,13 @@ export function notSetUpLines(sources: Record<string, SourceState>): string[] {
     .map((k) => SOURCE_NOT_SET_UP[k]);
 }
 
-const NONE: Omit<BriefViewModel, 'mode' | 'line' | 'retry' | 'stale'> = { strip: { who: null, company: null, deal: null, label: null }, rows: [], more: 0, sourceLines: [] };
+const NONE: Omit<BriefViewModel, 'mode' | 'line' | 'retry' | 'stale'> = { strip: { who: null, company: null, deal: null, label: null }, sourceLines: [] };
 
 /**
  * What the island does with the brief read: `out` is the last good answer for the meeting (or null), `err` the fixed word the
  * last read was refused with (or null). With neither, the island is exactly as it is without a brief.
  */
-export function briefView(out: BriefOut | null, err: BriefError | null, now: number = Date.now(), flags: { gaveUp?: boolean; onAir?: boolean } = {}): BriefViewModel {
+export function briefView(out: BriefOut | null, err: BriefError | null, _now: number = Date.now(), flags: { gaveUp?: boolean; onAir?: boolean } = {}): BriefViewModel {
   const stale = err === 'failed' && !!out && out.state !== 'building';
   if (err && !stale) {
     if (err === 'forbidden') return { ...NONE, mode: 'error', line: FORBIDDEN_LINE, retry: false, stale: false };
@@ -141,31 +114,7 @@ export function briefView(out: BriefOut | null, err: BriefError | null, now: num
     const line = flags.onAir ? ON_AIR_LINE : out.match.label ? `No history yet with ${out.match.label}` : 'No history yet';
     return { ...NONE, strip, sourceLines, mode: 'empty', line, retry: false, stale };
   }
-  const rows = fitItems(groupedItems(out.items), stale ? BRIEF_ROWS - 1 : BRIEF_ROWS).map((i) => rowOf(i, now));
-  return { mode: 'feed', strip, rows, more: Math.max(0, out.items.length - rows.length), line: null, sourceLines: [], retry: false, stale };
-}
-
-/** With any group set: groups in order of their first item, items keeping their order inside a group, ungrouped last. Otherwise unchanged. */
-export function groupedItems(items: BriefItem[]): BriefItem[] {
-  if (!items.some((i) => i.group)) return items;
-  const order: string[] = [];
-  for (const i of items) if (i.group && !order.includes(i.group)) order.push(i.group);
-  const rank = (i: BriefItem) => (i.group ? order.indexOf(i.group) : order.length);
-  return items.map((item, n) => ({ item, n })).sort((a, b) => rank(a.item) - rank(b.item) || a.n - b.n).map((x) => x.item);
-}
-
-/** Items taken in order while rows and group headers fit the height of `rows` plain rows (BRIEF_ROWS by default). */
-export function fitItems(items: BriefItem[], rows: number = BRIEF_ROWS): BriefItem[] {
-  const budget = rows * ROW_PX;
-  let used = 0;
-  let n = 0;
-  for (const i of items) {
-    const head = i.group && i.group !== items[n - 1]?.group ? HEAD_PX : 0;
-    if (used + head + ROW_PX > budget) break;
-    used += head + ROW_PX;
-    n++;
-  }
-  return items.slice(0, n);
+  return { mode: 'feed', strip, line: null, sourceLines: [], retry: false, stale };
 }
 
 /** The whole item for a row (the detail needs preview and actions the row does not carry). */

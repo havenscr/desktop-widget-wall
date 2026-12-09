@@ -40,8 +40,11 @@
 }
 
 /* The header switch: `Today · N` and `Ask`, the one showing in cyan. */
+/* Equal columns: both keys take the wider label's width, so the pair reads as one switch. */
 .ask-tabs {
-  display: inline-flex;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 6px;
 }
 .ask-tabs button {

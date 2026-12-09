@@ -1,6 +1,6 @@
 import { act, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { BRIEF_EMPTY } from '../bridge/devMocks/meetBrief';
+import { BRIEF_CLIENT, BRIEF_EMPTY } from '../bridge/devMocks/meetBrief';
 import { LIBRARY_DATA } from '../bridge/devMocks/libraryData';
 import { mocks } from '../bridge/tauri';
 import { usePlaceStore } from '../state/places';
@@ -41,7 +41,7 @@ const m = (key: string, title: string, from: number, to: number, over: Partial<M
 const accountsOk = [{ id: 'work', label: 'Work', state: 'ok' as const }];
 
 let sent: { command: string; args?: unknown }[] = [];
-let reads = { next: 0, day: 0, checklist: 0 };
+let reads = { next: 0, day: 0 };
 let hidden = false;
 const setHidden = (h: boolean) => {
   hidden = h;
@@ -53,7 +53,6 @@ const setHidden = (h: boolean) => {
 interface Serve {
   meetings: () => Meeting[];
   day?: () => unknown[];
-  checklist?: string[];
   accounts?: () => unknown[];
   fail?: () => boolean;
 }
@@ -70,12 +69,8 @@ const serve = (o: Serve) => {
     reads.day += 1;
     return { accounts: accountsOk, events: o.day?.() ?? [] };
   });
-  mocks.set('wall2_meet_checklist', () => {
-    reads.checklist += 1;
-    return { state: o.checklist ? 'ok' : 'missing', items: o.checklist ?? [], reason: null };
-  });
   mocks.set('wall2_keys_library', () => LIBRARY_DATA);
-  for (const c of ['wall2_keys_send_library', 'wall2_meet_join', 'wall2_open_event', 'wall2_meet_checklist_open']) {
+  for (const c of ['wall2_keys_send_library', 'wall2_meet_join', 'wall2_open_event']) {
     mocks.set(c, (args) => (sent.push({ command: c, args }), null));
   }
 };
@@ -92,7 +87,6 @@ const renderMeet = async () => {
 const hero = (c: HTMLElement) => c.querySelector('.meet-hero') as HTMLElement;
 const nextCard = (c: HTMLElement) => c.querySelector('.meet-later') as HTMLElement;
 const island = (c: HTMLElement) => c.querySelector('.meet-island') as HTMLElement;
-const heading = (c: HTMLElement) => island(c).querySelector('.meet-isl-hd .k')?.textContent;
 /** The eight keys of the deck in a Teams call, in their places. */
 const CALL_DECK = ['Mute', 'Camera off', 'Share', 'Leave', 'Raise hand', 'Reactions', 'Chat panel', 'Open in Teams'];
 const callKeyLabels = (c: HTMLElement) => [...(hero(c).querySelector('.meet-keys')?.querySelectorAll('button') ?? [])].map((b) => b.getAttribute('aria-label'));
@@ -101,7 +95,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   sent = [];
-  reads = { next: 0, day: 0, checklist: 0 };
+  reads = { next: 0, day: 0 };
   hidden = false;
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
   resetTools();
@@ -119,29 +113,25 @@ afterEach(() => {
   useSignalStore.setState({ known: false, call: null, recording: false, browserAv: false, leave: null });
 });
 
-// ---------- 2: the island and the ticks survive a read ----------
+// ---------- 2: the occurrence identity ----------
 
-it('a refresh with a new action key and the same event keeps the ticks and the chosen kind; a different event does not', async () => {
+it('a calendar refresh with new action keys and the same event keeps the opened note; a different occurrence starts clean', async () => {
   let list = [m('x', 'Design review', -10, 50, { details })];
-  serve({ meetings: () => list, checklist: ['Who decides', 'Next step'] });
+  serve({ meetings: () => list });
+  mocks.set('wall2_meet_brief', () => BRIEF_CLIENT);
   const { container } = await renderMeet();
   const isl = () => within(island(container));
-  fireEvent.click(isl().getByRole('tab', { name: 'Your first-meeting list' }));
-  fireEvent.click(isl().getByRole('checkbox', { name: /Who decides/ }));
-  expect(heading(container)).toBe('Your first-meeting list');
-  const key0 = useMeetStore.getState().ticks;
-  // Five minutes on: a new read, every action key renewed.
+  fireEvent.click(isl().getByText('Re: renewal terms for next year'));
+  expect(isl().getByRole('button', { name: /Back/ })).toBeTruthy();
+  // Five minutes on: a new read, every action key renewed, the same event.
   await flush(5 * 60_000 + 10);
   expect(reads.next).toBeGreaterThan(3);
-  expect(heading(container)).toBe('Your first-meeting list');
-  expect(isl().getByRole('checkbox', { name: /Who decides/ }).getAttribute('aria-checked')).toBe('true');
-  expect(useMeetStore.getState().ticks).toEqual(key0);
+  expect(isl().getByRole('button', { name: /Back/ })).toBeTruthy();
   // A different occurrence (another title at the same time) starts clean.
   list = [m('y', 'Budget review', -10, 50, { details })];
   await flush(5 * 60_000 + 10);
-  expect(heading(container)).toBe('The invite');
-  fireEvent.click(isl().getByRole('tab', { name: 'Your first-meeting list' }));
-  expect(isl().getByRole('checkbox', { name: /Who decides/ }).getAttribute('aria-checked')).toBe('false');
+  expect(isl().queryByRole('button', { name: /Back/ })).toBeNull();
+  expect(isl().getByRole('heading', { name: /Open threads/ })).toBeTruthy();
 });
 
 it('the occurrence identity is the same for the same event under another key and differs for another time, account or title', () => {
@@ -304,21 +294,17 @@ it('the call keeps its identity and the elapsed time when only the call\'s kind 
 
 // ---------- 5: nothing runs while hidden ----------
 
-it('the day feed and the checklist are not read while the page is hidden or another place is showing, and unmount stops them', async () => {
+it('the day feed is not read while the page is hidden or another place is showing, and unmount stops them', async () => {
   serve({ meetings: () => [m('a', 'Design review', 10, 40)] });
   const { unmount } = await renderMeet();
   const day0 = reads.day;
-  const list0 = reads.checklist;
   expect(day0).toBe(1);
-  expect(list0).toBe(1);
   setHidden(true);
   await flush(20 * 60_000);
   expect(reads.day).toBe(day0);
-  expect(reads.checklist).toBe(list0);
   setHidden(false);
   await flush(10);
   expect(reads.day).toBe(day0 + 1);
-  expect(reads.checklist).toBe(list0 + 1);
   await flush(5 * 60_000 + 10);
   expect(reads.day).toBe(day0 + 2);
   // Another place is showing while Meet is still mounted: no day read.
@@ -327,56 +313,9 @@ it('the day feed and the checklist are not read while the page is hidden or anot
   await flush(11 * 60_000);
   expect(reads.day).toBe(afterLeave);
   unmount();
-  const done = { day: reads.day, list: reads.checklist };
+  const done = { day: reads.day };
   await flush(20 * 60_000);
   expect(reads.day).toBe(done.day);
-  expect(reads.checklist).toBe(done.list);
-});
-
-it('the read after Open file is one timer the screen owns: it never runs hidden or after the screen has gone', async () => {
-  serve({ meetings: () => [m('a', 'Catch-up', -10, 50)] });
-  const first = await renderMeet();
-  const click = () => fireEvent.click(within(island(first.container)).getByRole('button', { name: 'Open file' }));
-  const base = reads.checklist;
-  click();
-  await flush(10);
-  await flush(3000);
-  expect(reads.checklist).toBe(base + 1);
-  // Hidden before the timer fires: it does not read, and showing again reads once.
-  click();
-  await flush(10);
-  setHidden(true);
-  await flush(10_000);
-  expect(reads.checklist).toBe(base + 1);
-  setHidden(false);
-  await flush(10);
-  expect(reads.checklist).toBe(base + 2);
-  // Unmounted before the timer fires: nothing is read, nothing is set.
-  click();
-  await flush(10);
-  const before = reads.checklist;
-  first.unmount();
-  await flush(10_000);
-  expect(reads.checklist).toBe(before);
-});
-
-it('a checklist read that answers late never lands over a newer one', async () => {
-  serve({ meetings: () => [m('a', 'Catch-up', -10, 50)] });
-  const answers: ((v: unknown) => void)[] = [];
-  mocks.set('wall2_meet_checklist', () => new Promise((res) => answers.push(res)));
-  const { container } = await renderMeet();
-  // A second read (the window got the focus back) while the first is still out.
-  act(() => {
-    window.dispatchEvent(new Event('focus'));
-  });
-  await flush(10);
-  expect(answers).toHaveLength(2);
-  answers[1]({ state: 'ok', items: ['Newer'], reason: null });
-  await flush(10);
-  answers[0]({ state: 'ok', items: ['Older'], reason: null });
-  await flush(10);
-  expect(island(container).textContent).toContain('Newer');
-  expect(island(container).textContent).not.toContain('Older');
 });
 
 // ---------- 7: today's count and the latest end ----------

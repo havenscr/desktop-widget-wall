@@ -9,8 +9,8 @@ import { resetTools } from '../tools/store';
 import { HoverTipLayer, resetTip, TIP_DELAY_MS } from '../ui/HoverTip';
 import { resetLibIndex } from '../work/keyLibrary';
 import { Meet } from './Meet';
-import { resetMeetStore, useMeetStore } from './meetStore';
-import { occurrenceId, type Meeting, type MeetingDetails, type MeetData } from './model';
+import { resetMeetStore } from './meetStore';
+import type { Meeting, MeetingDetails, MeetData } from './model';
 
 // Fake timers step through several minutes here, and the limit is generous for a slow runner.
 vi.setConfig({ testTimeout: 20_000 });
@@ -42,13 +42,12 @@ const m = (key: string, title: string, from: number, to: number, over: Partial<M
 const accounts = [{ id: 'work', label: 'Work', state: 'ok' as const }];
 let sent: { command: string; args?: unknown }[] = [];
 
-const serve = (meetings: Meeting[], extra: { checklist?: string[]; day?: unknown[] } = {}) => {
+const serve = (meetings: Meeting[], extra: { day?: unknown[] } = {}) => {
   const data: MeetData = { accounts, meetings };
   mocks.set('wall2_meet_next', () => data);
   mocks.set('wall2_meet_day', () => ({ accounts, events: extra.day ?? [] }));
-  mocks.set('wall2_meet_checklist', () => ({ state: extra.checklist ? 'ok' : 'missing', items: extra.checklist ?? [], reason: null }));
   mocks.set('wall2_keys_library', () => LIBRARY_DATA);
-  for (const c of ['wall2_keys_send_library', 'wall2_meet_join', 'wall2_open_event', 'wall2_onair_mark', 'wall2_meet_checklist_open']) {
+  for (const c of ['wall2_keys_send_library', 'wall2_meet_join', 'wall2_open_event', 'wall2_onair_mark']) {
     mocks.set(c, (args) => (sent.push({ command: c, args }), null));
   }
 };
@@ -329,89 +328,6 @@ it('a long title in the Today card has its full text on hover', async () => {
 });
 
 const island = (c: HTMLElement) => c.querySelector('.meet-island') as HTMLElement;
-const heading = (c: HTMLElement) => island(c).querySelector('.meet-isl-hd .k')?.textContent;
-
-it('the island opens on the invite; an arrow, an Also on file row and the dots change the large kind; nothing turns by itself', async () => {
-  serve([m('1-0', 'Design review', -10, 20, { details })], { checklist: ['Who decides', 'Next step'] });
-  const { container } = await renderMeet();
-  expect(heading(container)).toBe('The invite');
-  const isl = within(island(container));
-  expect(isl.getByText('Also on file')).toBeTruthy();
-  expect(isl.getByText('From the calendar invite')).toBeTruthy();
-  expect(island(container).querySelector('.meet-isl-invite')?.textContent).toBe(details.invite);
-  // Nothing turns by itself.
-  await flush(5 * 60_000);
-  expect(heading(container)).toBe('The invite');
-  fireEvent.click(isl.getByRole('button', { name: 'Next' }));
-  expect(heading(container)).toBe('Who is coming');
-  expect(isl.getByText('From the invite')).toBeTruthy();
-  expect(isl.getByText('Dana Whitfield')).toBeTruthy();
-  expect(isl.getByText('Declined')).toBeTruthy();
-  fireEvent.click(isl.getByRole('button', { name: 'Next' }));
-  expect(heading(container)).toBe('Your first-meeting list');
-  expect(isl.getByText('From meet-checklist.txt')).toBeTruthy();
-  fireEvent.click(isl.getByRole('button', { name: 'Next' }));
-  expect(heading(container)).toBe('The invite');
-  fireEvent.click(isl.getByRole('button', { name: 'Previous' }));
-  expect(heading(container)).toBe('Your first-meeting list');
-  // A click on an index row shows that kind large; the dots do the same.
-  fireEvent.click(isl.getByRole('button', { name: /^The invite/ }));
-  expect(heading(container)).toBe('The invite');
-  fireEvent.click(isl.getByRole('tab', { name: 'Who is coming' }));
-  expect(heading(container)).toBe('Who is coming');
-  expect(isl.getByRole('tab', { name: 'Who is coming' }).getAttribute('aria-selected')).toBe('true');
-  // The footer carries only the arrows and dots; no line repeats the kinds.
-  expect(isl.queryByText(/^Order:/)).toBeNull();
-});
-
-it('with one kind there is no index, no arrows and no dots', async () => {
-  serve([m('1-0', 'Design review', -10, 20, { details: { ...details, people: [], peopleMore: 0 } })]);
-  const { container } = await renderMeet();
-  expect(heading(container)).toBe('The invite');
-  expect(screen.queryByText('Also on file')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
-  expect(screen.queryByRole('tablist')).toBeNull();
-});
-
-it('with no kind at all the island explains the checklist file and its Open file button opens it', async () => {
-  serve([m('1-0', 'Catch-up', -10, 20, { details: null })]);
-  const { container } = await renderMeet();
-  const isl = within(island(container));
-  expect(heading(container)).toBe('Your first-meeting list');
-  expect(isl.getByText(/meet-checklist\.txt, one item a line/)).toBeTruthy();
-  expect(island(container).querySelectorAll('.meet-isl-how')).toHaveLength(3);
-  fireEvent.click(isl.getByRole('button', { name: 'Open file' }));
-  await flush(10);
-  expect(sent).toContainEqual({ command: 'wall2_meet_checklist_open', args: undefined });
-});
-
-it('a refused checklist file says why in the how-to', async () => {
-  serve([m('1-0', 'Catch-up', -10, 20, { details: null })]);
-  mocks.set('wall2_meet_checklist', () => ({ state: 'refused', items: [], reason: 'meet-checklist.txt is over 4 KB' }));
-  const { container } = await renderMeet();
-  expect(island(container).textContent).toContain('meet-checklist.txt is over 4 KB');
-});
-
-it('the checklist ticks an item for this meeting only', async () => {
-  const meetings = [m('1-0', 'Design review', -10, 20), m('1-1', 'Lunch', 60, 90)];
-  serve(meetings, { checklist: ['Who decides', 'Next step'] });
-  const { container } = await renderMeet();
-  const isl = within(island(container));
-  const item = isl.getByRole('checkbox', { name: /Who decides/ });
-  expect(item.getAttribute('aria-checked')).toBe('false');
-  fireEvent.click(item);
-  expect(isl.getByRole('checkbox', { name: /Who decides/ }).getAttribute('aria-checked')).toBe('true');
-  expect(isl.getByRole('checkbox', { name: /Next step/ }).getAttribute('aria-checked')).toBe('false');
-  expect(useMeetStore.getState().ticks).toEqual({ [occurrenceId(meetings[0])]: [0] });
-  // The next meeting starts with a clean list.
-  serve([m('1-5', 'Other', -10, 20)], { checklist: ['Who decides', 'Next step'] });
-  await flush(5 * 60_000 + 10);
-  expect(within(island(container)).getByRole('checkbox', { name: /Who decides/ }).getAttribute('aria-checked')).toBe('false');
-  // Ticking again takes the tick back.
-  fireEvent.click(within(island(container)).getByRole('checkbox', { name: /Who decides/ }));
-  fireEvent.click(within(island(container)).getByRole('checkbox', { name: /Who decides/ }));
-  expect(useMeetStore.getState().ticks[occurrenceId(m('1-5', 'Other', -10, 20))]).toEqual([]);
-});
 
 it('there is no Capture block and no Mark a moment key; the Next card fills the right edge to the hero and island foot', async () => {
   serve([m('1-0', 'Design review', -10, 20, { details })]);

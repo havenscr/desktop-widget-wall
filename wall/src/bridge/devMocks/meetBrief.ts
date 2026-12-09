@@ -154,7 +154,29 @@ export const BRIEF_MANY_GROUPS: BriefOut = {
   items: Array.from({ length: 9 }, (_, i) => ({ ...BRIEF_CLIENT.items[i % 3], id: `x${i}`, title: `Item ${i + 1}: notes from the talks`, group: `Company ${i + 1}`, openKey: null })),
 };
 
-/** `?brief=ready|empty|building|off|forbidden|failed|many|grouped|manygroups` picks the answer for every meeting; the default is `off`. */
+/** A team meeting: no CRM match, chat and file items only. */
+export const BRIEF_TEAM: BriefOut = {
+  ...BRIEF_CLIENT,
+  match: { kind: 'internal', label: 'Platform team' },
+  sources: sources({ crm: 'empty', mail: 'ok', chats: 'ok', notes: 'ok', files: 'ok' }),
+  company: null,
+  people: [],
+  deals: [],
+  items: [
+    { ...BRIEF_CLIENT.items[1], id: 't1', title: 'Design review with the platform team', preview: 'Three sizing options. Agreed to test option B first. Casey owns the load test plan.', actions: ['Write the load test plan', 'Book the follow-up review'] },
+    { ...BRIEF_CLIENT.items[0], id: 't2', source: 'chat', kind: 'chat', title: 'Summary is in the channel', who: 'Casey Rowe', openKey: null },
+    { ...BRIEF_CLIENT.items[0], id: 't3', source: 'file', kind: 'file', title: 'Sizing options one-pager.docx', who: 'Casey Rowe', openKey: null },
+  ],
+};
+
+/** A client whose mail could not be read: the mail items are missing and the source says failed. */
+export const BRIEF_MAIL_FAILED: BriefOut = {
+  ...BRIEF_CLIENT,
+  sources: sources({ crm: 'ok', mail: 'failed', chats: 'ok', notes: 'ok', files: 'ok' }),
+  items: BRIEF_CLIENT.items.filter((i) => i.source !== 'mail'),
+};
+
+/** `?brief=ready|empty|building|off|forbidden|failed|many|grouped|manygroups|team|new|mixed|mailfail|blocked` picks the answer for every meeting; the default is `off`. */
 const briefMode = (): string => {
   try {
     return new URLSearchParams(globalThis.location?.search ?? '').get('brief') ?? 'off';
@@ -236,6 +258,16 @@ export function registerMeetBriefMocks(): void {
     switch (briefMode()) {
       case 'ready':
         return args.key.startsWith('d') ? BRIEF_DAY_PICK : BRIEF_CLIENT;
+      case 'team':
+        return BRIEF_TEAM;
+      case 'new':
+        return BRIEF_NEW_CONTACT;
+      case 'mixed':
+        return BRIEF_MIXED;
+      case 'mailfail':
+        return BRIEF_MAIL_FAILED;
+      case 'blocked':
+        return args.key.endsWith('-0') ? BRIEF_EMPTY : BRIEF_CLIENT;
       case 'many':
         return BRIEF_MANY;
       case 'manygroups':

@@ -49,10 +49,9 @@ const serve = (meetings: Meeting[], day: unknown[] = []) => {
   const data: MeetData = { accounts, meetings };
   mocks.set('wall2_meet_next', () => data);
   mocks.set('wall2_meet_day', () => ({ accounts, events: day }));
-  mocks.set('wall2_meet_checklist', () => ({ state: 'missing', items: [], reason: null }));
   mocks.set('wall2_keys_library', () => LIBRARY_DATA);
   mocks.set('wall2_meet_hold_invite', (args) => (holds.push(args), null));
-  for (const c of ['wall2_keys_send_library', 'wall2_meet_join', 'wall2_open_event', 'wall2_meet_checklist_open', 'wall2_meet_person_action', 'wall2_open_camera', 'wall2_meet_invite_action', 'wall2_call_front']) {
+  for (const c of ['wall2_keys_send_library', 'wall2_meet_join', 'wall2_open_event', 'wall2_meet_person_action', 'wall2_open_camera', 'wall2_meet_invite_action', 'wall2_call_front']) {
     mocks.set(c, (args) => (sent.push({ command: c, args }), null));
   }
 };
