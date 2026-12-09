@@ -600,6 +600,19 @@
   line-height: 1.36;
   -webkit-line-clamp: 5;
 }
+.meet-sec-mini:focus-visible,
+button.meet-sec-last:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+div.meet-sec-mini[data-static='true'] {
+  cursor: default;
+}
+.meet-upnext > .meet-sec-cols {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
 .meet-sec-last {
   display: flex;
   flex-direction: column;

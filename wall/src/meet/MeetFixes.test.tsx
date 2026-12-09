@@ -1,6 +1,6 @@
 import { act, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { BRIEF_EMPTY } from '../bridge/devMocks/meetBrief';
+import { BRIEF_CLIENT, BRIEF_EMPTY } from '../bridge/devMocks/meetBrief';
 import { LIBRARY_DATA } from '../bridge/devMocks/libraryData';
 import { mocks } from '../bridge/tauri';
 import { usePlaceStore } from '../state/places';
@@ -113,7 +113,26 @@ afterEach(() => {
   useSignalStore.setState({ known: false, call: null, recording: false, browserAv: false, leave: null });
 });
 
-// ---------- 2: the island survives a read ----------
+// ---------- 2: the occurrence identity ----------
+
+it('a calendar refresh with new action keys and the same event keeps the opened note; a different occurrence starts clean', async () => {
+  let list = [m('x', 'Design review', -10, 50, { details })];
+  serve({ meetings: () => list });
+  mocks.set('wall2_meet_brief', () => BRIEF_CLIENT);
+  const { container } = await renderMeet();
+  const isl = () => within(island(container));
+  fireEvent.click(isl().getByText('Re: renewal terms for next year'));
+  expect(isl().getByRole('button', { name: /Back/ })).toBeTruthy();
+  // Five minutes on: a new read, every action key renewed, the same event.
+  await flush(5 * 60_000 + 10);
+  expect(reads.next).toBeGreaterThan(3);
+  expect(isl().getByRole('button', { name: /Back/ })).toBeTruthy();
+  // A different occurrence (another title at the same time) starts clean.
+  list = [m('y', 'Budget review', -10, 50, { details })];
+  await flush(5 * 60_000 + 10);
+  expect(isl().queryByRole('button', { name: /Back/ })).toBeNull();
+  expect(isl().getByRole('heading', { name: /Open threads/ })).toBeTruthy();
+});
 
 it('the occurrence identity is the same for the same event under another key and differs for another time, account or title', () => {
   const a = m('1-0', 'Review', 0, 30);

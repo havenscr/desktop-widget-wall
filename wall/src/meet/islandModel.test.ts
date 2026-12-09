@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { BRIEF_CLIENT, BRIEF_EMPTY } from '../bridge/devMocks/meetBrief';
 import { actionLine, invitedLine, inviteSize, layoutOf, pickUpNext, replyTally, sectionsOf, splitBullets, upNextWhen } from './islandModel';
 import type { Meeting, MeetingDetails } from './model';
@@ -79,4 +79,17 @@ it('a short agenda is set larger', () => {
   expect(inviteSize('x'.repeat(150))).toBe('l');
   expect(inviteSize('x'.repeat(151))).toBe('m');
   expect(inviteSize('x'.repeat(301))).toBe('s');
+});
+
+describe('Up next only names a meeting that has not started', () => {
+  const mk = (title: string, startMin: number): Meeting => ({ key: title, accountId: 'a', title, start: new Date(NOW + startMin * 60_000).toISOString(), end: new Date(NOW + (startMin + 60) * 60_000).toISOString(), canJoin: false, details: { calledBy: null, people: [{ name: 'Alex Moreno', reply: 'yes' }], peopleMore: 0, invite: null } });
+  it('skips a meeting that started and picks the next one that has not', () => {
+    expect(pickUpNext([mk('Started', -10), mk('Later', 30)], NOW)?.title).toBe('Later');
+    expect(pickUpNext([mk('Started', -10), mk('Now', 0)], NOW)).toBeUndefined();
+  });
+  it('never prints "in 1 min" for a start at or before now', () => {
+    expect(upNextWhen(NOW - 30_000, NOW)).not.toMatch(/in \d+ min/);
+    expect(upNextWhen(NOW, NOW)).not.toMatch(/in \d+ min/);
+    expect(upNextWhen(NOW + 30_000, NOW)).toMatch(/, in 1 min$/);
+  });
 });

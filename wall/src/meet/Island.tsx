@@ -239,17 +239,24 @@ function LastSec({ last, onOpen, failed, retry }: { last: LastTime | null; onOpe
   );
 }
 
-function Minis({ rows, onOpen }: { rows: readonly MiniRow[]; onOpen: (id: string) => void }) {
+function Minis({ rows, onOpen }: { rows: readonly MiniRow[]; onOpen?: (id: string) => void }) {
   return (
     <>
       {rows.map((r) => {
         const I = MINI_ICONS[r.icon];
-        return (
-          <button key={r.id} type="button" className="meet-sec-mini" onClick={() => onOpen(r.id)} {...tip(`${r.title}\nClick to show it`)}>
+        const inner = (
+          <>
             <I size={18} stroke={1.8} aria-hidden="true" />
             <span className="meet-sec-mt ellipsis">{r.title}</span>
             <span className="meet-sec-mw">{r.when}</span>
             <span className="meet-sec-ms ellipsis">{r.sub}</span>
+          </>
+        );
+        // Up next only shows a row: its item belongs to another meeting's brief, which the card cannot open.
+        if (!onOpen) return <div key={r.id} className="meet-sec-mini" data-static="true">{inner}</div>;
+        return (
+          <button key={r.id} type="button" className="meet-sec-mini" onClick={() => onOpen(r.id)} {...tip(`${r.title}\nClick to show it`)}>
+            {inner}
           </button>
         );
       })}
@@ -268,7 +275,7 @@ function Agenda({ text, size }: { text: string; size: 'l' | 'm' | 's' }) {
 }
 
 /** The sections body: two columns, one column, people filling the card, or a quiet line. */
-function Body({ s, layout, peopleTitle, missing, onOpen, retry }: { s: Sections; layout: Layout; peopleTitle: string; missing: string | null; onOpen: (id: string) => void; retry: () => void }) {
+function Body({ s, layout, peopleTitle, missing, onOpen, retry, nested }: { s: Sections; layout: Layout; peopleTitle: string; missing: string | null; onOpen?: (id: string) => void; retry: () => void; nested?: boolean }) {
   const agenda = s.agenda ? <Agenda text={s.agenda} size={layout === 'one' ? inviteSize(s.agenda) : 's'} /> : null;
   const last = s.last || s.failed.last ? <LastSec last={s.last} onOpen={onOpen} failed={s.failed.last} retry={retry} /> : null;
   const threads =
@@ -285,7 +292,7 @@ function Body({ s, layout, peopleTitle, missing, onOpen, retry }: { s: Sections;
         {s.failed.files && <Warn line={s.failed.files} retry={retry} />}
       </Sec>
     ) : null;
-  const max = layout === 'people' ? PEOPLE_MAX.people : layout === 'two' ? PEOPLE_MAX.two : PEOPLE_MAX.one;
+  const max = nested ? PEOPLE_MAX.upnext : layout === 'people' ? PEOPLE_MAX.people : layout === 'two' ? PEOPLE_MAX.two : PEOPLE_MAX.one;
   const cols = layout === 'two' ? 2 : Math.min(3, Math.max(1, s.people.length));
   const people =
     s.people.length > 0 ? (
@@ -296,7 +303,7 @@ function Body({ s, layout, peopleTitle, missing, onOpen, retry }: { s: Sections;
   const quiet = missing ? <None text={missing} /> : null;
   if (layout === 'two') {
     return (
-      <div className="meet-isl-body meet-sec-cols" data-cols="2">
+      <div className={nested ? 'meet-sec-cols' : 'meet-isl-body meet-sec-cols'} data-cols="2">
         <div className="meet-sec-col">
           {agenda}
           {last}
@@ -310,7 +317,7 @@ function Body({ s, layout, peopleTitle, missing, onOpen, retry }: { s: Sections;
     );
   }
   return (
-    <div className="meet-isl-body meet-sec-cols" data-cols="1">
+    <div className={nested ? 'meet-sec-cols' : 'meet-isl-body meet-sec-cols'} data-cols="1">
       <div className="meet-sec-col">
         {agenda}
         {last}
@@ -428,7 +435,11 @@ function UpNext({ meeting, label, next, now, view, retry }: { meeting: Meeting; 
       </section>
     );
   }
-  const ns = sectionsOf(nb.out, next.details, now, onAir);
+  const ns = sectionsOf(nb.out, next.details, now, onAir, true);
+  const nl = layoutOf(ns);
+  const nview = briefView(nb.out, nb.err, now, { gaveUp: nb.gaveUp, onAir });
+  // The current meeting's Connect prompt wins while the brief is not connected; otherwise the next meeting's own state shows.
+  const connect = view.mode === 'off' && view.line === OFF_LINE;
   return (
     <section className="panel meet-island" aria-label="Meeting notes">
       <Header icon={quietIcon(meeting.title)} title={meeting.title}>
@@ -439,15 +450,9 @@ function UpNext({ meeting, label, next, now, view, retry }: { meeting: Meeting; 
           <div className="meet-up-title">{next.title}</div>
           <Meta items={[[IconClock, upNextWhen(Date.parse(next.start), now)], ...(invitedCount(next.details) > 0 ? [[IconUsers, invitedLine(next.details)] as [typeof IconMail, string]] : [])]} />
         </Sec>
-        {ns.last ? (
-          <LastSec last={ns.last} retry={nb.retry} />
-        ) : (
-          <>
-            {ns.people.length > 0 && <People people={ns.people} more={0} max={PEOPLE_MAX.upnext} cols={3} />}
-            {ns.agenda ? <div className="meet-sec-agenda" data-size="s">{ns.agenda}</div> : <None text={NO_AGENDA_NEXT} />}
-          </>
-        )}
+        <Body s={ns} layout={nl} peopleTitle={ns.known ? 'Coming' : 'New to you'} missing={nl === 'people' ? NO_AGENDA_NEXT : null} retry={nb.retry} nested />
       </div>
+      {connect ? <Foot view={view} retry={retry} /> : <Foot view={nview} retry={nb.retry} />}
     </section>
   );
 }
@@ -457,8 +462,7 @@ function UpNext({ meeting, label, next, now, view, retry }: { meeting: Meeting; 
  * right), a section with nothing is not drawn. A row opens its detail over the card; Back or Escape returns. While On Air is
  * live nothing from the brief is drawn. When the meeting has nothing on file, Up next names the next one that does.
  */
-export function Island({ details, meetingId, briefKey = null, meeting, label = null, upNext }: { details: MeetingDetails | null | undefined; meetingId: string; briefKey?: string | null; meeting?: Meeting; label?: string | null; upNext?: Meeting }) {
-  void meetingId;
+export function Island({ details, briefKey = null, meeting, label = null, upNext }: { details: MeetingDetails | null | undefined; briefKey?: string | null; meeting?: Meeting; label?: string | null; upNext?: Meeting }) {
   const brief = useBrief(briefKey);
   const onAir = useOnAirLive();
   const now = Date.now();
@@ -470,7 +474,20 @@ export function Island({ details, meetingId, briefKey = null, meeting, label = n
   const s = sectionsOf(brief.out, details, now, onAir);
   const layout = layoutOf(s);
   const briefQuiet = view.mode === 'empty' || view.mode === 'off';
-  if (meeting && !hasDetails(details) && briefQuiet && layout === 'none' && !view.stale) {
+  const bare = !!meeting && !hasDetails(details) && layout === 'none';
+  // Until the first read answers, the card keeps its header with an empty body: Up next is decided on an answer, never on the empty start.
+  if (bare && brief.loading && !onAir) {
+    return (
+      <section className="panel meet-island" aria-label="Meeting notes">
+        <Header icon={IconUsers} title="Brief">
+          <span className="meet-brief-strip ellipsis">{meeting.title}</span>
+        </Header>
+        <div className="meet-isl-body" />
+      </section>
+    );
+  }
+  // While On Air is live nothing about another meeting is drawn: the card stays this meeting's own, with the on air line.
+  if (bare && briefQuiet && !onAir && !view.stale) {
     return <UpNext meeting={meeting} label={label} next={upNext} now={now} view={view} retry={brief.retry} />;
   }
   const shown = detail !== null && !onAir && itemById(brief.out, detail) ? detail : null;

@@ -185,7 +185,7 @@ export default {
       state('sections: first meeting, invite only', 'meet=new&call=teams&brief=new', ['Intro call with a new client', 'Agenda', 'Thanks for making time', 'New to you', '!Last time']),
       state('sections: big group with no agenda, people fill the card', 'meet=group&call=teams&brief=mixed', ['Who is coming', 'No agenda in the invite.', '!Agenda']),
       state('sections: client with mail failed, an amber line and Retry', 'meet=known&call=teams&brief=mailfail', ['Mail could not be read, so threads may be missing', 'Retry', 'Last time']),
-      state('Up next: nothing on file, the next meeting with something on file', 'meet=blocked&call=teams&brief=blocked', ['Blocked', 'nothing on file', 'Up next', 'Lunch with Sam', 'in 130 min', '!Agenda']),
+      state('Up next: nothing on file, the next meeting with something on file', 'meet=blocked&call=teams&brief=blocked', ['Blocked', 'nothing on file', 'Up next', 'Lunch with Sam', 'in 130 min', 'Agenda', 'Last time']),
       state('quiet card: nothing on file and nothing after it', 'meet=evening&call=teams&brief=empty', ['Evening class', 'Nothing on file for this one.', '!Up next']),
       state('Today list: a click on Lunch with Sam puts it in the hero, Today at and Back to now', 'meet=before', ['Today at', 'Back to now', 'Lunch with Sam', 'On screen'], '.meet-trow-main[aria-label^="Show Lunch"]'),
       state('brief building', 'meet=known&call=teams&brief=building', ['Getting the brief ready']),

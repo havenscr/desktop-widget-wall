@@ -69,8 +69,8 @@ export const FAILED_SOURCE: Record<string, { section: SectionId; line: string }>
 
 /** The quiet lines the card draws when parts are missing. */
 export const NO_AGENDA = 'No agenda in the invite.';
-export const NO_HISTORY = 'No mail, chats, notes or CRM record yet.';
 export const NO_AGENDA_NEXT = 'No agenda in its invite';
+export const NO_HISTORY = 'No mail, chats, notes or CRM record yet.';
 export const NOTHING_ON_FILE = 'Nothing on file for this one.';
 
 /** How many people each place draws; the rest are a count. */
@@ -121,7 +121,7 @@ const norm = (s: string) => s.trim().toLowerCase();
  * What each section holds. Brief items are left out while On Air is live and while the brief is not ready; the invite and
  * the people still show.
  */
-export function sectionsOf(out: BriefOut | null, details: MeetingDetails | null | undefined, now: number, onAir: boolean): Sections {
+export function sectionsOf(out: BriefOut | null, details: MeetingDetails | null | undefined, now: number, onAir: boolean, compact = false): Sections {
   const ready = !onAir && out !== null && out.state === 'ready';
   const items = ready ? newest(out.items) : [];
   const threads = items.filter((i) => i.source === 'mail' || i.source === 'chat');
@@ -134,8 +134,9 @@ export function sectionsOf(out: BriefOut | null, details: MeetingDetails | null 
       if ((out.sources as unknown as Record<string, SourceState>)[src] === 'failed' && !failed[f.section]) failed[f.section] = f.line;
     }
   }
-  const fileCap = threads.length > 1 ? 1 : 2;
-  const threadCap = files.length > 0 || people.length > 0 ? 2 : 3;
+  // Compact (the Up next card, which shares its height with the meeting's title): one thread and one file.
+  const fileCap = compact || threads.length > 1 ? 1 : 2;
+  const threadCap = compact ? 1 : files.length > 0 || people.length > 0 ? 2 : 3;
   return {
     agenda: details?.invite ?? null,
     last: lastOf(items, now),
@@ -182,14 +183,15 @@ export function hasDetails(d: MeetingDetails | null | undefined): boolean {
   return !!d?.invite || invitedCount(d) > 0;
 }
 
-/** The meeting Up next names: the first after `hero`, today or tomorrow, that has anything on file. */
+/** The meeting Up next names: the first that starts after now, today or tomorrow, with anything on file. A started meeting is never next. */
 export function pickUpNext(after: readonly Meeting[], now: number): Meeting | undefined {
-  return after.find((m) => daysAhead(Date.parse(m.start), now) <= 1 && hasDetails(m.details));
+  return after.find((m) => Date.parse(m.start) > now && daysAhead(Date.parse(m.start), now) <= 1 && hasDetails(m.details));
 }
 
 /** "1:30 PM, in 90 min" today, "Tomorrow, 9 AM" tomorrow. */
 export function upNextWhen(startMs: number, now: number): string {
   if (daysAhead(startMs, now) >= 1) return `Tomorrow, ${clockText(startMs)}`;
+  if (startMs <= now) return `${clockText(startMs)}, started`;
   const mins = Math.max(1, Math.ceil((startMs - now) / 60_000));
   return `${clockText(startMs)}, in ${mins} min`;
 }

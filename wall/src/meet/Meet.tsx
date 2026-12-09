@@ -294,11 +294,10 @@ export function Meet() {
         <Island
           key={parts.meeting ? occurrenceId(parts.meeting) : 'none'}
           details={parts.details}
-          meetingId={parts.meeting ? occurrenceId(parts.meeting) : 'none'}
           briefKey={parts.briefKey ?? null}
           meeting={parts.briefKey !== undefined ? parts.meeting : undefined}
           label={parts.meeting ? (labels.get(parts.meeting.accountId) ?? null) : null}
-          upNext={parts.meeting ? pickUpNext(meetingsAfter(list, parts.meeting, m.now), m.now) : undefined}
+          upNext={parts.meeting && !onAir ? pickUpNext(meetingsAfter(list, parts.meeting, m.now), m.now) : undefined}
         />
       }
       next={parts.next}

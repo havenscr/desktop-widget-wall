@@ -20,7 +20,7 @@ const details: MeetingDetails = {
   peopleMore: 0,
   invite: null,
 };
-const draw = () => render(<><HoverTipLayer /><Island details={details} meetingId="m1" briefKey="k" /></>);
+const draw = () => render(<><HoverTipLayer /><Island details={details} briefKey="k" /></>);
 const flush = () => act(async () => {});
 
 let addrCalls = 0;
@@ -115,7 +115,7 @@ describe('people pane contact keys', () => {
     await flush();
     expect(addrCalls).toBe(0);
     live = false;
-    ui.rerender(<><HoverTipLayer /><Island details={details} meetingId="m1" briefKey="k" /></>);
+    ui.rerender(<><HoverTipLayer /><Island details={details} briefKey="k" /></>);
     fireEvent.mouseLeave(screen.getByText('Dana Whitfield'));
     fireEvent.mouseEnter(screen.getByText('Dana Whitfield'));
     await flush();
@@ -130,7 +130,7 @@ describe('people pane contact keys', () => {
       await act(async () => void vi.advanceTimersByTime(TIP_DELAY_MS + 10));
       expect(document.body.textContent).toContain(ADDR);
       live = true;
-      ui.rerender(<><HoverTipLayer /><Island details={details} meetingId="m1" briefKey="k" /></>);
+      ui.rerender(<><HoverTipLayer /><Island details={details} briefKey="k" /></>);
       await act(async () => {});
       expect(document.body.textContent).not.toContain(ADDR);
       expect(document.body.textContent).toContain('Address hidden while on air');
