@@ -3341,6 +3341,24 @@ The meeting brief is shown on the Meet island: the Sections card (`wall/src/meet
 - **Links.** The helper sends each item's `open` as `{ type, id, object? }`; it never reaches the page. Rust builds the URL and keeps it behind `openKey`, `b<read>-<n>`, in a map that a successful brief read replaces (the read number is in the key, so after a successful read a key from an older read finds nothing). A read that fails, and an answer for another key (or with no `k`), keep the previous map, so keys that already worked still work, and a read that finishes after a newer one cannot overwrite the newer map. The page gets `openKey` or null, and `wall2_meet_brief_open(openKey)` checks the URL once more and opens it. Mail: `https://outlook.office.com/mail/deeplink/read/<encoded id>` for an id of `A-Za-z0-9+/=_-`, at most 512 (the format is unverified). Chat: `https://teams.microsoft.com/l/chat/<encoded id>/conversations` for an id that starts `19:`, at most 256. HubSpot: `https://app.hubspot.com/contacts/<portal>/record/<type>/<digits>` with type `0-1` for a contact, `0-2` for a company and `0-3` for a deal (unverified), and only when `hubspotPortalId` is set. File or folder: the id is an https URL, accepted only when its host exactly equals one of `briefFileHosts`, with no user name, port 443 or none, at most 2048 characters, and a path that starts `/sites/`, `/personal/` or `/:`. Each path segment is percent-decoded first (a `%` without two hex digits is refused), and a segment that decodes to `.` or `..`, or contains `/`, `\` or `%` (double encoding), is refused. Redirector pages (`redir.aspx`, `redirect.aspx`, and any page ending `redirect.aspx` under `_layouts`) are refused in any letter case, and the built URL's host is checked against the list once more. Safe Links and other redirector URLs are never accepted. The file-hosts config is read off the main thread when a link is opened, as it is for a read.
 - **What the page sees, and what is never kept.** Text, times, states and opaque keys. Never a URL, an id from the helper, an iCalUId, `k` or the token, and no address in a brief answer (an address comes only from `wall2_meet_person_address`, see "Person actions"). Nothing is logged, nothing is written to disk, and brief data lives only in the answer and the link map. Noted, not changed here: release builds carry the `devtools` feature, and WebView2 crash dumps could hold page text.
 
+### The v2 brief card
+
+When the helper's brief carries the v2 fields (`header`, `digest`, `series`), the island draws the v2 card
+(`wall/src/meet/BriefV2.tsx`, model in `briefV2Model.ts`); an older answer keeps the old card. Every v2 field is optional and
+unknown keys are dropped (`src-tauri/src/wall2_meet/brief_v2.rs`).
+
+- **Card:** the name, role and company from `header` (never a generic CRM label), the why line with its source, Settle today
+  (Still open for a series), Where it stands, Threads with message counts, Files, Owed by you, and Since last session for a series.
+- **Thread reader:** a thread row opens the whole thread (`wall2_meet_brief_thread`, `GET /wall/v1/brief/thread`, same auth,
+  checks and text rules as the brief, line breaks kept, 64 KB cap). Wide covers the hero. A 404 from an older helper keeps the
+  preview. Ask about this thread sends one question to the Ask panel.
+- **Sharpen:** call type, pin and hide a thread, a private note. Kept in localStorage (`wall2.meet.sharpen.v1`) by series
+  (account and title) or by meeting, 200 entries at most. Nothing is sent to the helper.
+- **Overlap and building:** the hero's amber flag reads the brief's `overlap` through a memory store. While the brief builds the
+  card shows "Getting the brief ready" with the counts from `progress`.
+- **Dev mocks:** `?brief=v2|v2partner|v2series|v2internal|v2building|v2personal`, `?thread=none` for an older helper,
+  `?askall=structured` for a structured Ask answer. All invented.
+
 ### Ask anything
 
 One chat for questions about mail, Teams chats, calls, the calendar and the CRM (`wall/src/ask/`: `AskChat.tsx`, `store.ts`, `model.ts`; styles in `styles/ask.css`; the typed wrapper is `wall/src/bridge/ask.ts`). It replaced the brief's own ask box (`AskBox.tsx`, `AskPanel.tsx`, `useBriefAsk.ts`, removed); `askModel.ts` keeps the error words, the question cleaning and the caps it shares.
