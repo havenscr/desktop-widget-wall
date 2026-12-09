@@ -1,0 +1,776 @@
+/* Meet tasks: editor A, the wrap-up card, Catch up, the Follow-ups tab, the brief's task view and Ask's task card.
+   Class prefix mtk-. Quadrant colours follow AE Tasks: Q1 orange, Q2 yellow, Q3 violet, Q4 grey. */
+
+:root {
+  --mtk-q1: #ff9a4d;
+  --mtk-q2: #ffd24d;
+  --mtk-q3: #a98bff;
+  --mtk-q4: #9a95b3;
+}
+
+.mtk-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 22px 26px 18px;
+  color: var(--tx);
+  font-family: var(--body);
+}
+
+.mtk-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--dim);
+}
+.mtk-kicker {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.mtk-head-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--tx);
+}
+.mtk-head-dim {
+  font-weight: 400;
+  color: var(--dim);
+}
+.mtk-badge {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mint);
+  background: rgba(93, 242, 182, 0.14);
+}
+.mtk-badge[data-k='waiting'],
+.mtk-badge[data-k='late'] {
+  color: var(--amber);
+  background: rgba(255, 194, 77, 0.16);
+}
+.mtk-badge[data-k='none'] {
+  color: var(--dim);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.mtk-sub {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.mtk-sub-l {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+.mtk-sub-r {
+  font-size: 14px;
+  color: var(--dim);
+}
+
+.mtk-wrap-cols {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 26px;
+}
+.mtk-wrap-notes {
+  min-width: 0;
+  padding-right: 26px;
+  border-right: 1px solid var(--line);
+}
+.mtk-wrap-tasks,
+.mtk-catch-body,
+.mtk-fu-list {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.mtk-catch-body {
+  flex: 1;
+}
+.mtk-bullets {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 18px;
+  line-height: 1.4;
+}
+.mtk-bullets li::marker {
+  color: var(--violet);
+}
+.mtk-wait {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.mtk-wait-t {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--cyan);
+}
+.mtk-wait-s {
+  margin: 2px 0 0;
+  font-size: 17px;
+  color: var(--dim);
+}
+.mtk-faint {
+  font-size: 16px;
+  color: var(--faint);
+}
+.mtk-spin {
+  flex: none;
+  margin-top: 4px;
+  color: var(--cyan);
+  animation: mtk-spin 1.2s linear infinite;
+}
+@keyframes mtk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mtk-spin {
+    animation: none;
+  }
+}
+.mtk-links {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.mtk-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid rgba(53, 230, 234, 0.35);
+  border-radius: 8px;
+  background: rgba(53, 230, 234, 0.06);
+  color: var(--cyan);
+  font: 600 14px var(--body);
+  cursor: pointer;
+}
+
+/* Rows */
+.mtk-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mtk-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.mtk-row[data-compact='true'] {
+  min-height: 40px;
+}
+.mtk-row[data-locked='true'] {
+  opacity: 0.6;
+}
+.mtk-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid var(--dim);
+  border-radius: 4px;
+  background: none;
+  color: var(--page);
+  cursor: pointer;
+}
+.mtk-tick[aria-checked='true'] {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+.mtk-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mtk-row-title {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--tx);
+}
+.mtk-row-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-family: var(--body);
+  cursor: pointer;
+}
+.mtk-row-sub {
+  font-size: 14px;
+  color: var(--dim);
+}
+.mtk-row-from[data-from='krisp'] {
+  color: var(--violet);
+}
+.mtk-row-q {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mtk-q1);
+}
+.mtk-row-due {
+  flex: none;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tx);
+}
+.mtk-pencil {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--dim);
+  cursor: pointer;
+}
+.mtk-owed-ic {
+  flex: none;
+  color: var(--amber);
+}
+
+.mtk-group + .mtk-group {
+  margin-top: 16px;
+}
+.mtk-group-hd {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.mtk-group-at {
+  flex: none;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--cyan);
+}
+.mtk-group-t {
+  flex: none;
+  max-width: 50%;
+  font-size: 18px;
+  font-weight: 600;
+}
+.mtk-group-line {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-size: 14px;
+  color: var(--dim);
+}
+
+/* Foot */
+.mtk-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.mtk-hint {
+  min-width: 0;
+  font-size: 15px;
+  color: var(--dim);
+}
+.mtk-empty {
+  margin: 12px 0;
+  font-size: 18px;
+  color: var(--dim);
+}
+
+.mtk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--tx);
+  font: 600 16px var(--body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mtk-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mtk-btn-add {
+  border-color: rgba(53, 230, 234, 0.45);
+  background: rgba(53, 230, 234, 0.1);
+  color: var(--cyan);
+}
+.mtk-btn-go {
+  border-color: var(--cyan);
+  background: var(--cyan);
+  color: var(--page);
+}
+.mtk-btn-task {
+  height: 28px;
+  border-radius: 14px;
+  border-color: rgba(53, 230, 234, 0.45);
+  color: var(--cyan);
+  font-size: 14px;
+}
+
+/* Editor A */
+.mtk-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+  color: var(--tx);
+  font-family: var(--body);
+}
+.mtk-ed-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.mtk-ed-title {
+  margin: 0;
+  flex: none;
+  font-size: 22px;
+  font-weight: 700;
+}
+.mtk-ed-source {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--dim);
+}
+.mtk-ed-source svg {
+  flex: none;
+  color: var(--violet);
+}
+.mtk-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid rgba(255, 77, 109, 0.55);
+  border-radius: 8px;
+  background: rgba(255, 77, 109, 0.14);
+  color: var(--red);
+  cursor: pointer;
+}
+.mtk-ed-name {
+  box-sizing: border-box;
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 2px solid var(--cyan);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--tx);
+  font: 600 21px var(--body);
+}
+.mtk-ed-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+  min-height: 0;
+}
+.mtk-ed-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.mtk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mtk-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.mtk-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--dim);
+}
+.mtk-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--tx);
+  font: 600 17px var(--body);
+  color-scheme: dark;
+}
+.mtk-input input::-webkit-calendar-picker-indicator {
+  opacity: 0;
+}
+.mtk-input-ph {
+  position: absolute;
+  left: 12px;
+  font: 600 17px var(--body);
+  color: var(--tx);
+  pointer-events: none;
+}
+.mtk-input[data-off='true'] input {
+  color: transparent;
+}
+.mtk-input[data-off='true'] input::-webkit-datetime-edit {
+  opacity: 0;
+}
+.mtk-input[data-off='true'] input:focus::-webkit-datetime-edit {
+  opacity: 1;
+}
+.mtk-input[data-off='true']:focus-within .mtk-input-ph {
+  display: none;
+}
+.mtk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.mtk-chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--dim);
+  font: 600 14px var(--body);
+  cursor: pointer;
+}
+.mtk-chip[aria-pressed='true'] {
+  border-color: rgba(53, 230, 234, 0.6);
+  background: rgba(53, 230, 234, 0.14);
+  color: var(--cyan);
+}
+.mtk-chip:disabled {
+  opacity: 0.45;
+}
+.mtk-allday {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--dim);
+}
+.mtk-quads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.mtk-quad {
+  --q: var(--mtk-q4);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: center;
+  height: 60px;
+  padding: 6px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--dim);
+  font-family: var(--body);
+  text-align: left;
+  cursor: pointer;
+}
+.mtk-quad[data-q='q1'] {
+  --q: var(--mtk-q1);
+}
+.mtk-quad[data-q='q2'] {
+  --q: var(--mtk-q2);
+}
+.mtk-quad[data-q='q3'] {
+  --q: var(--mtk-q3);
+}
+.mtk-quad-dots {
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: 5px 5px;
+  gap: 2px;
+}
+.mtk-quad-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--q);
+  opacity: 0.55;
+}
+.mtk-quad-code {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--q);
+}
+.mtk-quad-label {
+  grid-column: 1 / -1;
+  font-size: 15px;
+}
+.mtk-quad-tick {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  color: var(--q);
+}
+.mtk-quad[aria-checked='true'] {
+  border-color: var(--q);
+  background: color-mix(in srgb, var(--q) 16%, transparent);
+  color: var(--tx);
+}
+.mtk-seg {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.mtk-seg-b {
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--dim);
+  font: 600 16px var(--body);
+  cursor: pointer;
+}
+.mtk-seg-b[aria-checked='true'] {
+  border-color: rgba(53, 230, 234, 0.6);
+  background: rgba(53, 230, 234, 0.16);
+  color: var(--cyan);
+}
+.mtk-select {
+  appearance: none;
+  height: 36px;
+  padding: 0 34px 0 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a9a3c9' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background-color: rgba(0, 0, 0, 0.22);
+  color: var(--tx);
+  font: 600 17px var(--body);
+  color-scheme: dark;
+}
+.mtk-tags {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 3px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.mtk-tag,
+.mtk-tag-menu button {
+  --c: 93, 242, 182;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  border: 1px dashed rgba(var(--c), 0.5);
+  background: rgba(var(--c), 0.1);
+  color: var(--tx);
+  font: 600 13px var(--body);
+}
+.mtk-tag i,
+.mtk-tag-menu i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgb(var(--c));
+}
+.mtk-tag button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+.mtk-tag-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid rgba(53, 230, 234, 0.45);
+  border-radius: 12px;
+  background: none;
+  color: var(--cyan);
+  font: 600 13px var(--body);
+  cursor: pointer;
+}
+.mtk-tag-menu {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 4px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--card);
+}
+.mtk-tag-menu button {
+  border-style: solid;
+  cursor: pointer;
+}
+.mtk-ed-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.mtk-ed-note {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--dim);
+}
+.mtk-ed-problem {
+  font-size: 14px;
+  color: var(--amber);
+}
+
+/* Ask's task card */
+.mtk-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: var(--body);
+}
+.mtk-ask-head {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--tx);
+}
+.mtk-ask-card {
+  display: grid;
+  grid-template-columns: 66px 1fr;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(53, 230, 234, 0.35);
+  border-radius: 10px;
+  background: rgba(53, 230, 234, 0.04);
+}
+.mtk-ask-card dt {
+  font-size: 13px;
+  color: var(--faint);
+  line-height: 22px;
+}
+.mtk-ask-card dd {
+  margin: 0;
+  font-size: 17px;
+  color: var(--dim);
+}
+.mtk-ask-card dd.mtk-ask-title {
+  font-weight: 700;
+  color: var(--tx);
+}
+.mtk-ask-acts {
+  display: flex;
+  gap: 8px;
+}
+
+/* The brief's task view */
+.mtk-brief-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.mtk-brief-tasks .mtk-tick {
+  border-color: var(--cyan);
+  border-radius: 5px;
+  cursor: default;
+}
+
+/* Meet's rail count */
+.mtk-rail-count {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: var(--cyan);
+  color: var(--page);
+  font: 700 12px/20px var(--body);
+  text-align: center;
+}
+
+body[data-perf='off'] .mtk-spin {
+  animation: none;
+}

@@ -1,4 +1,5 @@
 import { invoke } from '../bridge/tauri';
+import { loadSettings } from '../settings/settings';
 /** One tag on a task row, as Rust shapes it: a display label, and the task app's icon and colour names when it has them. */
 export interface TaskTag {
   label: string;
@@ -239,10 +240,11 @@ export function visibleRows(tasks: TaskItem[], hidden: ReadonlySet<string>): Tas
 }
 
 /**
- * Opens a task in the owner's task app: Rust checks that the id came from the last good
- * task read and opens the app with the system's default handler. A refusal changes
- * nothing on the wall.
+ * Opens the owner's task app for a task (the app has no address for one task): Rust checks that the id came from the
+ * last good task read, then starts the installed AE Tasks app in Edge when the Tools setting holds its id, else the tasks
+ * address in an Edge app window, else the default browser. A refusal changes nothing on the wall.
  */
 export function openTask(id: string): void {
-  invoke('wall2_open_task', { id }).catch(() => undefined);
+  const appId = loadSettings().tasksEdgeAppId;
+  invoke('wall2_open_task', appId === '' ? { id } : { id, appId }).catch(() => undefined);
 }

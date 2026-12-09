@@ -1,0 +1,117 @@
+import { invoke } from '../bridge/tauri';
+import { addReason } from '../tasks/board/addTask';
+import { noteRecentTask } from './followupsModel';
+import { draftProblem, type KnownSets, type TaskDraft } from './taskDraft';
+
+/**
+ * Adding a task from Meet (a wrap-up or Catch up suggestion, a task Ask proposed). One add is `wall2_task_add` (title,
+ * quadrant, due and time), then the existing writes for the estimate, the tags and the list: Rust registers the new id as
+ * shown, so those writes pass its id check. There is no Undo (the task app has no delete call); the editor before Add is
+ * the check. Each suggestion id locks on its first press until the next board read that starts after the add, so a slow
+ * answer or a double press makes one task.
+ */
+
+/** The parts written after the add that may fail on their own; the task exists either way. */
+export type AddStep = 'estimate' | 'tags' | 'list';
+
+export interface AddResult {
+  id: string;
+  /** Writes after the add that did not land. */
+  missed: AddStep[];
+}
+
+/** Locked suggestion ids and when each locked (epoch ms). */
+const locks = new Map<string, number>();
+const listeners = new Set<() => void>();
+let version = 0;
+
+function changed() {
+  version += 1;
+  for (const l of listeners) l();
+}
+
+export function subscribeLocks(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export function locksVersion(): number {
+  return version;
+}
+
+export function isLocked(id: string): boolean {
+  return locks.has(id);
+}
+
+/** Locks a suggestion id; false when it is locked already (a second press). */
+export function tryLock(id: string, now = Date.now()): boolean {
+  if (locks.has(id)) return false;
+  locks.set(id, now);
+  changed();
+  return true;
+}
+
+/** A board read that started at `startedAt` finished: every lock taken before it is released. */
+export function boardReadDone(startedAt: number): void {
+  let any = false;
+  for (const [id, at] of locks) {
+    if (at <= startedAt) {
+      locks.delete(id);
+      any = true;
+    }
+  }
+  if (any) changed();
+}
+
+/** Tests only. */
+export function resetLocksForTests(): void {
+  locks.clear();
+  changed();
+}
+
+/** The add chain. Not exported: every add goes through `addFromClick`. */
+async function addDraft(draft: TaskDraft): Promise<AddResult> {
+  let id: unknown;
+  try {
+    id = await invoke<string>('wall2_task_add', {
+      title: draft.title.trim(),
+      lane: draft.quadrant,
+      due: draft.due === null ? null : `date:${draft.due}`,
+      time: draft.due !== null && !draft.allDay ? draft.time : null,
+    });
+  } catch (e) {
+    throw new Error(addReason(e));
+  }
+  if (typeof id !== 'string' || id === '') throw new Error(addReason(null));
+  const missed: AddStep[] = [];
+  if (draft.estimate !== null) await invoke('wall2_task_estimate', { id, estimate: draft.estimate }).catch(() => missed.push('estimate'));
+  if (draft.tags.length > 0) await invoke('wall2_task_tags', { id, tags: draft.tags }).catch(() => missed.push('tags'));
+  if (draft.list !== null) await invoke('wall2_task_list', { id, list: draft.list }).catch(() => missed.push('list'));
+  noteRecentTask(draft.title);
+  return { id, missed };
+}
+
+/** The event a click handler hands over: only a real click may add. */
+export interface ClickLike {
+  type: string;
+}
+
+/**
+ * Adds one draft for one suggestion id, from a click handler only: anything but a click event is refused, a bad draft is
+ * refused, and a locked id resolves to null without a write.
+ */
+export async function addFromClick(event: ClickLike, suggestionId: string, draft: TaskDraft, known: KnownSets, now = new Date()): Promise<AddResult | null> {
+  if (!event || event.type !== 'click') throw new Error('Add runs from a click only');
+  const problem = draftProblem(draft, known, now);
+  if (problem) throw new Error(problem);
+  if (!tryLock(suggestionId)) return null;
+  return addDraft(draft);
+}
+
+/** "Added; the estimate and list were not set" for writes that missed. */
+export function missedLine(missed: AddStep[]): string | null {
+  if (missed.length === 0) return null;
+  const words = missed.map((m) => (m === 'tags' ? 'the tags' : `the ${m}`));
+  const list = words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+  return `Added; ${list} ${missed.length === 1 && missed[0] !== 'tags' ? 'was' : 'were'} not set`;
+}

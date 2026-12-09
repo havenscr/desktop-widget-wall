@@ -18,6 +18,7 @@ import { Accounts, LightSyncBlock } from './accounts';
 import { useLightSync } from './lightSync';
 import { BriefKeyRow } from './BriefKeyRow';
 import { DeskToken } from './DeskToken';
+import { TasksAppId } from './TasksAppId';
 import { ShareKey } from './ShareKey';
 import { StagePopTools } from './StagePop';
 import { KeyLights } from './KeyLights';
@@ -215,6 +216,7 @@ function AccountsPanel({ ringed }: PanelProps) {
     <div className={ringed('accounts') ? 'tools-block tools-ringed' : 'tools-block'} data-section="accounts">
       <Accounts />
       <BriefKeyRow />
+      <TasksAppId />
     </div>
   );
 }

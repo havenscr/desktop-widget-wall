@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, SETTINGS_KEY } from './se
 const store = (value: string | null) => ({ getItem: (k: string) => (k === SETTINGS_KEY ? value : null) });
 
 it('defaults when nothing is saved', () => {
-  expect(loadSettings(store(null))).toEqual({ latitude: 47.68, longitude: -122.21, zenDimHour: 22, zenDimWaitMin: 10, zenMode: 'breath', zenSundownLights: false, shelfLists: [] });
+  expect(loadSettings(store(null))).toEqual({ latitude: 47.68, longitude: -122.21, zenDimHour: 22, zenDimWaitMin: 10, zenMode: 'breath', zenSundownLights: false, shelfLists: [], tasksEdgeAppId: '' });
   expect(loadSettings(null)).toEqual(DEFAULT_SETTINGS);
 });
 

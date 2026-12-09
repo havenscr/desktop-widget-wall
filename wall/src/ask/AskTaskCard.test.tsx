@@ -1,0 +1,83 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { mocks } from '../bridge/tauri';
+import { resetLocksForTests } from '../meet/addFlow';
+import type { TaskItem } from '../tasks/model';
+import { ASK_TASK_HEAD, AskTaskCard, askTaskDraft, askTaskId } from './AskTaskCard';
+import { ASK_TASKS_MAX, askTasksField } from './askTasks';
+
+const NOW = new Date(2026, 11, 9, 10, 57);
+const KNOWN = { lists: ['AE Work'], tags: [{ label: 'Northwind', key: 'northwind' }] };
+const PROPOSED = { title: 'Send the revised quote', due: '2026-12-11', time: '13:00', list: 'AE Work', quadrant: 'q1', estimate: '30', tags: ['northwind'] };
+
+afterEach(() => {
+  mocks.clear();
+  resetLocksForTests();
+});
+
+it('a proposal shows only when every field is in the closed sets', () => {
+  expect(askTaskDraft(PROPOSED, KNOWN, NOW)).toMatchObject({ title: 'Send the revised quote', quadrant: 'q1', list: 'AE Work' });
+  expect(askTaskDraft({ ...PROPOSED, quadrant: 'q9' }, KNOWN, NOW)).toBeNull();
+  expect(askTaskDraft({ ...PROPOSED, list: 'Elsewhere' }, KNOWN, NOW)).toBeNull();
+  expect(askTaskDraft({ ...PROPOSED, tags: ['made-up'] }, KNOWN, NOW)).toBeNull();
+  expect(askTaskDraft({ ...PROPOSED, title: 'two\nlines' }, KNOWN, NOW)).toBeNull();
+  expect(askTaskDraft('add a task', KNOWN, NOW)).toBeNull();
+  expect(askTaskId('a1 <b>')).toBe('ask:a1b');
+});
+
+it('the card shows the task, and Add writes it once', async () => {
+  const sent: string[] = [];
+  mocks.set('wall2_task_add', () => (sent.push('add'), 'new-1'));
+  for (const c of ['wall2_task_estimate', 'wall2_task_tags', 'wall2_task_list']) mocks.set(c, () => (sent.push(c), c === 'wall2_task_tags' ? [] : undefined));
+  const onAdded = vi.fn();
+  const draft = askTaskDraft(PROPOSED, KNOWN, NOW)!;
+  render(<AskTaskCard answerId="a1" draft={draft} known={KNOWN} linked="Today's call · the work thread" now={NOW} onChange={() => undefined} onNotNow={() => undefined} onAdded={onAdded} />);
+  expect(screen.getByText(ASK_TASK_HEAD)).toBeTruthy();
+  expect(screen.getByText('AE Work · Q1 · 30m')).toBeTruthy();
+  expect(screen.getByText('Fri Dec 11, 1:00 PM')).toBeTruthy();
+  expect(sent).toEqual([]);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /Add task/ }));
+  });
+  expect(sent).toEqual(['add', 'wall2_task_estimate', 'wall2_task_tags', 'wall2_task_list']);
+  expect(onAdded).toHaveBeenCalledWith('new-1');
+  expect(screen.getByRole('button', { name: /Added/ })).toHaveProperty('disabled', true);
+  expect(screen.getByRole('status').textContent).toBe('Added to the task app');
+});
+
+it('Change opens the editor with the draft; Not now writes nothing', () => {
+  const sent: string[] = [];
+  mocks.set('wall2_task_add', () => sent.push('add'));
+  const onChange = vi.fn();
+  const onNotNow = vi.fn();
+  const draft = askTaskDraft(PROPOSED, KNOWN, NOW)!;
+  render(<AskTaskCard answerId="a2" draft={draft} known={KNOWN} now={NOW} onChange={onChange} onNotNow={onNotNow} />);
+  fireEvent.click(screen.getByRole('button', { name: /Change/ }));
+  expect(onChange).toHaveBeenCalledWith(draft);
+  fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+  expect(onNotNow).toHaveBeenCalled();
+  expect(sent).toEqual([]);
+});
+
+it('a failed add says so plainly', async () => {
+  mocks.set('wall2_task_add', () => {
+    throw new Error('raw');
+  });
+  render(<AskTaskCard answerId="a3" draft={askTaskDraft(PROPOSED, KNOWN, NOW)!} known={KNOWN} now={NOW} onChange={() => undefined} onNotNow={() => undefined} />);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /Add task/ }));
+  });
+  expect(screen.getByRole('status').textContent).toBe('Could not add the task');
+});
+
+const task = (id: string, title: string, due_at: string | null, quadrant = 'q2', list?: string): TaskItem => ({ id, title, due_at, due_is_all_day: true, quadrant, list }) as TaskItem;
+
+it('Ask sends at most 30 open tasks, soonest first, cut and cleaned', () => {
+  const open = [task('t2', 'Later one', '2026-12-20T08:00:00Z', 'q4'), task('t1', 'Soon‮ one\n', '2026-12-10T08:00:00Z', 'q1', 'AE Work'), task('t3', 'x'.repeat(300), null)];
+  const out = askTasksField(open, NOW);
+  expect(out[0]).toEqual({ title: 'Soon one', due: '2026-12-10', list: 'AE Work', quadrant: 'q1' });
+  expect(out[1]).toMatchObject({ title: 'Later one', due: '2026-12-20', list: '', quadrant: 'q4' });
+  expect([...out[2].title]).toHaveLength(120);
+  const many = Array.from({ length: 50 }, (_, i) => task(`m${i}`, `Task ${i}`, null));
+  expect(askTasksField(many, NOW)).toHaveLength(ASK_TASKS_MAX);
+});
