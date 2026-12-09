@@ -372,16 +372,4 @@ export function registerMeetMocks(): void {
   mocks.set('wall2_meet_hold_invite', () => undefined);
   // `?front=missing`: Open in Teams / Open in Zoom in a call finds no window.
   mocks.set('wall2_call_front', () => (knob('front') === 'missing' ? Promise.reject(new Error('failed')) : undefined));
-  // `?checklist=none|four|long`: the first-meeting checklist file (missing, four items, eight long ones; refused is `?checklist=refused`).
-  mocks.set('wall2_meet_checklist', () => {
-    const k = knob('checklist') ?? 'none';
-    if (k === 'four') return { state: 'ok', items: ['Who decides, and by when', 'What they measure today, and where it lives', 'Agree one next step before the hour ends', 'Send a recap within a day'], reason: null };
-    if (k === 'long') {
-      const long = 'Ask what happens when the numbers disagree between the two systems they use today, and who settles it';
-      return { state: 'ok', items: Array.from({ length: 8 }, (_, i) => `${i + 1}. ${long}`.slice(0, 80)), reason: null };
-    }
-    if (k === 'refused') return { state: 'refused', items: [], reason: 'meet-checklist.txt is over 4 KB' };
-    return { state: 'missing', items: [], reason: null };
-  });
-  mocks.set('wall2_meet_checklist_open', () => undefined);
 }

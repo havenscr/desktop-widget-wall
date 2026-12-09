@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BRIEF_BUILDING, BRIEF_CLIENT, BRIEF_EMPTY, BRIEF_MANY, BRIEF_MIXED, BRIEF_NEW_CONTACT } from '../bridge/devMocks/meetBrief';
-import { BRIEF_ROWS, FAILED_LINE, FORBIDDEN_LINE, GAVE_UP_LINE, OFF_LINE, ON_AIR_LINE, briefView, shortDate } from './briefModel';
+import { BRIEF_BUILDING, BRIEF_CLIENT, BRIEF_EMPTY, BRIEF_MIXED, BRIEF_NEW_CONTACT } from '../bridge/devMocks/meetBrief';
+import { FAILED_LINE, FORBIDDEN_LINE, GAVE_UP_LINE, OFF_LINE, ON_AIR_LINE, briefView, shortDate } from './briefModel';
 
 const NOW = Date.parse('2026-11-12T12:00:00Z');
 
@@ -9,7 +9,6 @@ describe('briefView', () => {
     const v = briefView(BRIEF_CLIENT, 'failed', NOW);
     expect(v.mode).toBe('feed');
     expect(v.stale).toBe(true);
-    expect(v.rows).toHaveLength(3);
     expect(briefView(BRIEF_CLIENT, null, NOW).stale).toBe(false);
   });
 
@@ -25,26 +24,10 @@ describe('briefView', () => {
     expect(briefView(BRIEF_EMPTY, null, NOW).line).toContain('Northwind Outfitters');
   });
 
-  it('feed: strip from the first person, company and first deal; rows keep the helper order', () => {
+  it('feed: strip from the first person, company and first deal', () => {
     const v = briefView(BRIEF_CLIENT, null, NOW);
     expect(v.mode).toBe('feed');
     expect(v.strip).toEqual({ who: 'Priya Calder', company: 'Northwind Outfitters', deal: 'Annual renewal · Proposal sent', label: 'Northwind Outfitters' });
-    expect(v.rows.map((r) => r.id)).toEqual(['i1', 'i2', 'i3']);
-    expect(v.rows[0]).toMatchObject({ icon: 'mail', sub: 'Priya Calder · Email thread', when: 'Nov 11' });
-    expect(v.rows[1].sub).toBe('Marcus Veld · Meeting · Recording');
-    expect(v.rows[2].icon).toBe('crm');
-    expect(v.more).toBe(0);
-  });
-
-  it('caps the rows at 8 (the freed foot) and counts the rest; a stale brief keeps its foot and draws 7', () => {
-    const v = briefView(BRIEF_MANY, null, NOW);
-    expect(BRIEF_ROWS).toBe(8);
-    expect(v.rows).toHaveLength(BRIEF_ROWS);
-    expect(v.more).toBe(2);
-    const stale = briefView(BRIEF_MANY, 'failed', NOW);
-    expect(stale.rows).toHaveLength(7);
-    expect(stale.more).toBe(3);
-    expect(v.rows.map((r) => r.icon)).toContain('folder');
   });
 
   it('a mixed or unmatched invite shows the label only, no company or deal', () => {
@@ -69,7 +52,7 @@ describe('briefView', () => {
   });
 
   it('building', () => {
-    expect(briefView(BRIEF_BUILDING, null, NOW)).toMatchObject({ mode: 'building', rows: [] });
+    expect(briefView(BRIEF_BUILDING, null, NOW)).toMatchObject({ mode: 'building' });
   });
 
   it('errors: off words, forbidden, failed with Retry, gone with no line', () => {
@@ -80,7 +63,7 @@ describe('briefView', () => {
   });
 
   it('nothing read yet leaves the island as it is', () => {
-    expect(briefView(null, null)).toMatchObject({ mode: 'off', line: null, rows: [] });
+    expect(briefView(null, null)).toMatchObject({ mode: 'off', line: null });
   });
 
   it('shortDate: month and day, year only when not this year, empty on junk', () => {

@@ -12,6 +12,7 @@ import { Hero } from './Hero';
 import { AskChat, PanelSwitch } from '../ask/AskChat';
 import { useAskStore } from '../ask/store';
 import { Island } from './Island';
+import { pickUpNext } from './islandModel';
 import { NextCard, type NextCardProps } from './NextCard';
 import { pickCallMeeting, refreshCallMeeting } from './callMeeting';
 import {
@@ -26,7 +27,6 @@ import {
 import { HeroChip, TroubleLine } from './parts';
 import { useMeetStore } from './meetStore';
 import { meetingsAfter, resolvePick, todayMeetings, todayRows } from './todayModel';
-import { useChecklist } from './useChecklist';
 import { useMeet, type MeetState } from './useMeet';
 
 /** A hero that only says one thing (not set up, loading, nothing scheduled): a label, a headline and a line or two. */
@@ -189,7 +189,6 @@ export function Meet() {
   const visible = useVisible();
   const onMeet = usePlaceStore((s) => s.active === 'meet');
   const day = useDayFeed(visible && onMeet);
-  const { read, reloadSoon } = useChecklist();
 
   const accounts = m.data?.accounts ?? [];
   const labels = new Map(accounts.map((a) => [a.id, a.label]));
@@ -291,7 +290,17 @@ export function Meet() {
   return (
     <Layout
       hero={parts.hero}
-      island={<Island key={parts.meeting ? occurrenceId(parts.meeting) : 'none'} details={parts.details} checklist={read} reloadSoon={reloadSoon} meetingId={parts.meeting ? occurrenceId(parts.meeting) : 'none'} briefKey={parts.briefKey ?? null} />}
+      island={
+        <Island
+          key={parts.meeting ? occurrenceId(parts.meeting) : 'none'}
+          details={parts.details}
+          meetingId={parts.meeting ? occurrenceId(parts.meeting) : 'none'}
+          briefKey={parts.briefKey ?? null}
+          meeting={parts.briefKey !== undefined ? parts.meeting : undefined}
+          label={parts.meeting ? (labels.get(parts.meeting.accountId) ?? null) : null}
+          upNext={parts.meeting ? pickUpNext(meetingsAfter(list, parts.meeting, m.now), m.now) : undefined}
+        />
+      }
       next={parts.next}
       askKey={parts.briefKey ?? null}
     />

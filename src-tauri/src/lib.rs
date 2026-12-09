@@ -4166,8 +4166,6 @@ pub fn run() {
             wall2_meet::wall2_meet_teams_status,
             wall2_meet::wall2_meet_teams_allow,
             wall2_meet::wall2_meet_teams_remove,
-            wall2_meet::checklist::wall2_meet_checklist,
-            wall2_meet::checklist::wall2_meet_checklist_open,
             wall2_meet::brief_token::wall2_meet_brief_token_set,
             wall2_meet::brief_token::wall2_meet_brief_token_clear,
             wall2_meet::brief_token::wall2_meet_brief_token_status,

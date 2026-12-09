@@ -1,35 +1,41 @@
-import { IconBrandTeams, IconCheck, IconChecklist, IconChevronLeft, IconChevronRight, IconCircle, IconFileText, IconMail, IconUsers } from '@tabler/icons-react';
+import { IconAddressBook, IconAlertCircle, IconBrandTeams, IconCalendar, IconCheck, IconChevronLeft, IconCircle, IconCircleMinus, IconClock, IconFile, IconFileText, IconFolder, IconMail, IconMessage, IconQuestionMark, IconUsers, IconX } from '@tabler/icons-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { personAction, type PersonAction } from '../bridge/meetBrief';
-import { invoke } from '../bridge/tauri';
+import { openBriefItem, personAction, type BriefOut, type PersonAction } from '../bridge/meetBrief';
 import { useOnAirLive } from '../onair/useOnAirLiveReport';
 import { tip } from '../ui/HoverTip';
-import { BriefFeed } from './BriefFeed';
 import { BriefConnect } from './BriefKey';
-import { OFF_LINE, REFRESH_LINE, briefView } from './briefModel';
-import { initials } from './heroModel';
-import { HOW_TO, indexName, inviteSize, islandKinds, stepKind, type IslandKind, type KindId } from './islandModel';
-import { type MeetingDetails, type Person, type Reply } from './model';
+import { NOT_CHECKED, OFF_LINE, ON_AIR_LINE, REFRESH_LINE, briefView, itemById, type BriefViewModel } from './briefModel';
+import { initials, invitedCount } from './heroModel';
+import {
+  NOTHING_ON_FILE,
+  NO_AGENDA,
+  NO_AGENDA_NEXT,
+  NO_HISTORY,
+  PEOPLE_MAX,
+  hasDetails,
+  invitedLine,
+  inviteSize,
+  layoutOf,
+  markOf,
+  replyTally,
+  sectionsOf,
+  upNextWhen,
+  type LastTime,
+  type Layout,
+  type MiniRow,
+  type Sections,
+} from './islandModel';
+import { timeRange, type Meeting, type MeetingDetails, type Person, type Reply } from './model';
 import { ADDRESS_LINES, usePersonAddress } from './personDetailsModel';
-import { useMeetStore } from './meetStore';
 import { useBrief } from './useBrief';
-import type { ChecklistRead } from './useChecklist';
-
-const ICONS = { mail: IconMail, users: IconUsers, checklist: IconChecklist } as const;
-
-/** How many people rows the large pane draws; the rest are a count. */
-export const PEOPLE_ROWS = 6;
 
 const REPLY_WORDS: Record<Reply, string> = { yes: 'Said yes', maybe: 'Maybe', no: 'Declined', none: 'No reply yet', organizer: 'Organizer' };
+const MINI_ICONS = { mail: IconMail, chat: IconMessage, file: IconFile, folder: IconFolder } as const;
+const MARK_ICONS = { y: IconCheck, n: IconX, q: IconQuestionMark } as const;
 
-function KindIcon({ kind, size }: { kind: IslandKind['icon']; size: number }) {
-  const I = ICONS[kind];
-  return <I size={size} stroke={1.8} aria-hidden="true" />;
-}
-
-/** The brief's quiet line (and Retry) under the island's usual pages; nothing when the brief has nothing to say. */
-function BriefNote({ view, retry }: { view: ReturnType<typeof briefView>; retry: () => void }) {
-  const line = view.stale ? REFRESH_LINE : view.line;
+/** The brief's quiet line (and Retry or Connect) in the card's foot; nothing when the brief has nothing to say there. */
+function BriefNote({ view, retry }: { view: BriefViewModel; retry: () => void }) {
+  const line = view.stale ? REFRESH_LINE : view.mode === 'empty' ? null : view.line;
   if (!line) return null;
   if (view.mode === 'off' && line === OFF_LINE) return <BriefConnect onChanged={retry} />;
   return (
@@ -44,12 +50,11 @@ function BriefNote({ view, retry }: { view: ReturnType<typeof briefView>; retry:
   );
 }
 
-function InvitePane({ text }: { text: string }) {
-  return (
-    <div className="meet-isl-invite" data-size={inviteSize(text)} {...tip(text)}>
-      {text}
-    </div>
-  );
+function Foot({ view, retry }: { view: BriefViewModel; retry: () => void }) {
+  const note = <BriefNote view={view} retry={retry} />;
+  const shows = view.stale || (view.mode !== 'empty' && !!view.line);
+  if (!shows) return null;
+  return <div className="meet-isl-foot">{note}</div>;
 }
 
 const NO_ADDRESS_TIP = 'The invite gave no address';
@@ -60,7 +65,7 @@ function NameTip({ subscribe, read }: { subscribe: (f: () => void) => () => void
   return <>{useSyncExternalStore(subscribe, read)}</>;
 }
 
-/** One row of the people pane: initials, the name (hover for the address, click to copy it), the reply word, and Email and Teams keys. */
+/** One person: initials with the reply mark, the name (hover for the address, click to copy it), and Email and Teams keys on hover. */
 function PersonRow({ p }: { p: Person }) {
   const onAirLive = useOnAirLive();
   // The address is asked for once, the first time the pointer rests on the name; never on render of the list.
@@ -124,17 +129,26 @@ function PersonRow({ p }: { p: Person }) {
     { action: 'email' as const, Icon: IconMail, cls: 'mint', label: `Email ${p.name}` },
     { action: 'teams' as const, Icon: IconBrandTeams, cls: 'cyan', label: `Message ${p.name} on Teams` },
   ];
+  const mark = markOf(p.reply);
+  const Mark = MARK_ICONS[mark];
   return (
     <div className="meet-isl-person" data-reply={p.reply} {...tip(`${p.name}: ${REPLY_WORDS[p.reply].toLowerCase()}`)}>
-      <span className="meet-ini lg">{initials(p.name)}</span>
-      {name}
-      <span className="meet-isl-reply" role={note ? 'status' : undefined}>
-        {note ?? REPLY_WORDS[p.reply]}
+      <span className="meet-sec-av" aria-hidden="true">
+        {initials(p.name)}
+        <span className="meet-sec-mark" data-mark={mark}>
+          <Mark size={10} stroke={3} />
+        </span>
       </span>
+      {name}
+      {note && (
+        <span className="meet-isl-reply" role="status">
+          {note}
+        </span>
+      )}
       <span className="meet-isl-acts">
         {keys.map(({ action, Icon, cls, label }) => (
           <button key={action} type="button" className={`meet-isl-ib ${cls}`} aria-label={label} aria-disabled={p.key ? undefined : true} data-off={p.key ? undefined : 'true'} onClick={() => void run(action)} {...tip(p.key ? label : `${label}: ${NO_ADDRESS_TIP}`)}>
-            <Icon size={22} stroke={1.8} aria-hidden="true" />
+            <Icon size={20} stroke={1.8} aria-hidden="true" />
           </button>
         ))}
       </span>
@@ -142,164 +156,339 @@ function PersonRow({ p }: { p: Person }) {
   );
 }
 
-function PeoplePane({ d }: { d: MeetingDetails }) {
-  const named = d.people.slice(0, PEOPLE_ROWS);
-  const hidden = d.people.length - named.length + d.peopleMore;
+function People({ people, more, max, cols }: { people: readonly Person[]; more: number; max: number; cols: number }) {
+  const named = people.slice(0, max);
+  const hidden = people.length - named.length + more;
   return (
-    <div className="meet-isl-people">
-      {named.map((p, i) => (
-        <PersonRow key={`${p.name}-${i}`} p={p} />
-      ))}
-      {hidden > 0 && <div className="meet-xs meet-dimline">+{hidden} more invited</div>}
+    <>
+      <div className="meet-sec-ppl" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+        {named.map((p, i) => (
+          <PersonRow key={`${p.name}-${i}`} p={p} />
+        ))}
+      </div>
+      {hidden > 0 && <div className="meet-sec-none">+{hidden} more invited</div>}
+    </>
+  );
+}
+
+/** One section: its small cyan heading (with an optional right side) and its body. */
+function Sec({ icon: I, title, when, children }: { icon: typeof IconMail; title: string; when?: string; children: ReactNode }) {
+  return (
+    <div className="meet-sec">
+      <div className="meet-sec-hd" role="heading" aria-level={3}>
+        <I size={16} stroke={2} aria-hidden="true" />
+        {title}
+        {when && <span className="meet-sec-when">{when}</span>}
+      </div>
+      {children}
     </div>
   );
 }
 
-function ChecklistPane({ items, ticked, onTick }: { items: readonly string[]; ticked: readonly number[]; onTick: (i: number) => void }) {
+function Warn({ line, retry }: { line: string; retry: () => void }) {
   return (
-    <div className="meet-isl-check">
-      {items.map((t, i) => {
-        const on = ticked.includes(i);
-        return (
-          <button key={`${t}-${i}`} type="button" className="meet-isl-item" data-on={on ? 'true' : undefined} role="checkbox" aria-checked={on} onClick={() => onTick(i)} {...tip(`${t}\nClick to tick it for this meeting only`)}>
-            <span className="meet-isl-box" aria-hidden="true">
-              {on ? <IconCheck size={20} stroke={2.4} /> : <IconCircle size={22} stroke={1.8} />}
+    <div className="meet-sec-warn" role="status">
+      <IconAlertCircle size={18} stroke={2} aria-hidden="true" />
+      <span className="meet-sec-warn-t">{line}</span>
+      <button type="button" className="meet-btn meet-sec-retry" onClick={retry} {...tip('Read the brief again now')}>
+        Retry
+      </button>
+    </div>
+  );
+}
+
+function None({ text, big }: { text: string; big?: boolean }) {
+  return (
+    <div className="meet-sec-none" data-big={big ? 'true' : undefined}>
+      <IconCircle size={big ? 18 : 16} stroke={1.8} aria-hidden="true" />
+      {text}
+    </div>
+  );
+}
+
+/** Last time opens its note when the card can show it; Up next only shows it. */
+function LastWrap({ open, children }: { open?: () => void; children: ReactNode }) {
+  if (!open) return <div className="meet-sec-last">{children}</div>;
+  return (
+    <button type="button" className="meet-sec-last" onClick={open} {...tip('Show the whole note')}>
+      {children}
+    </button>
+  );
+}
+
+function LastSec({ last, onOpen, failed, retry }: { last: LastTime | null; onOpen?: (id: string) => void; failed?: string; retry: () => void }) {
+  return (
+    <Sec icon={IconFileText} title="Last time" when={last?.when}>
+      {last && (
+        <LastWrap open={onOpen ? () => onOpen(last.id) : undefined}>
+          <span className="meet-sec-bul">
+            {last.bullets.map((b, i) => (
+              <span key={`${b}-${i}`}>{b}</span>
+            ))}
+          </span>
+          {last.actions.map((a, i) => (
+            <span key={`${a.text}-${i}`} className="meet-sec-act" data-done={a.done ? 'true' : undefined}>
+              {a.done ? <IconCheck size={16} stroke={2.2} aria-hidden="true" /> : <IconClock size={16} stroke={2} aria-hidden="true" />}
+              <span className="ellipsis">{a.text}</span>
             </span>
-            <span className="meet-isl-itext ellipsis">{t}</span>
+          ))}
+        </LastWrap>
+      )}
+      {failed && <Warn line={failed} retry={retry} />}
+    </Sec>
+  );
+}
+
+function Minis({ rows, onOpen }: { rows: readonly MiniRow[]; onOpen: (id: string) => void }) {
+  return (
+    <>
+      {rows.map((r) => {
+        const I = MINI_ICONS[r.icon];
+        return (
+          <button key={r.id} type="button" className="meet-sec-mini" onClick={() => onOpen(r.id)} {...tip(`${r.title}\nClick to show it`)}>
+            <I size={18} stroke={1.8} aria-hidden="true" />
+            <span className="meet-sec-mt ellipsis">{r.title}</span>
+            <span className="meet-sec-mw">{r.when}</span>
+            <span className="meet-sec-ms ellipsis">{r.sub}</span>
           </button>
         );
       })}
+    </>
+  );
+}
+
+function Agenda({ text, size }: { text: string; size: 'l' | 'm' | 's' }) {
+  return (
+    <Sec icon={IconCalendar} title="Agenda" when="from the invite">
+      <div className="meet-sec-agenda" data-size={size} {...tip(text)}>
+        {text}
+      </div>
+    </Sec>
+  );
+}
+
+/** The sections body: two columns, one column, people filling the card, or a quiet line. */
+function Body({ s, layout, peopleTitle, missing, onOpen, retry }: { s: Sections; layout: Layout; peopleTitle: string; missing: string | null; onOpen: (id: string) => void; retry: () => void }) {
+  const agenda = s.agenda ? <Agenda text={s.agenda} size={layout === 'one' ? inviteSize(s.agenda) : 's'} /> : null;
+  const last = s.last || s.failed.last ? <LastSec last={s.last} onOpen={onOpen} failed={s.failed.last} retry={retry} /> : null;
+  const threads =
+    s.threads.length > 0 || s.failed.threads ? (
+      <Sec icon={IconMail} title="Open threads">
+        <Minis rows={s.threads} onOpen={onOpen} />
+        {s.failed.threads && <Warn line={s.failed.threads} retry={retry} />}
+      </Sec>
+    ) : null;
+  const files =
+    s.files.length > 0 || s.failed.files ? (
+      <Sec icon={IconFile} title="Files">
+        <Minis rows={s.files} onOpen={onOpen} />
+        {s.failed.files && <Warn line={s.failed.files} retry={retry} />}
+      </Sec>
+    ) : null;
+  const max = layout === 'people' ? PEOPLE_MAX.people : layout === 'two' ? PEOPLE_MAX.two : PEOPLE_MAX.one;
+  const cols = layout === 'two' ? 2 : Math.min(3, Math.max(1, s.people.length));
+  const people =
+    s.people.length > 0 ? (
+      <Sec icon={IconUsers} title={peopleTitle}>
+        <People people={s.people} more={s.peopleMore} max={max} cols={cols} />
+      </Sec>
+    ) : null;
+  const quiet = missing ? <None text={missing} /> : null;
+  if (layout === 'two') {
+    return (
+      <div className="meet-isl-body meet-sec-cols" data-cols="2">
+        <div className="meet-sec-col">
+          {agenda}
+          {last}
+        </div>
+        <div className="meet-sec-col">
+          {threads}
+          {files}
+          {people}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="meet-isl-body meet-sec-cols" data-cols="1">
+      <div className="meet-sec-col">
+        {agenda}
+        {last}
+        {threads}
+        {files}
+        {people}
+        {quiet}
+      </div>
     </div>
   );
 }
 
-/** When no kind has anything: how the checklist file works, and its Open file button. Never an empty box. */
-function HowTo({ checklist, reloadSoon, note: brief, top }: { checklist: ChecklistRead; reloadSoon: () => void; note: React.ReactNode; top: string | null }) {
-  const [note, setNote] = useState<string | null>(null);
+function Detail({ out, id, onBack }: { out: BriefOut; id: string; onBack: () => void }) {
+  const item = itemById(out, id);
+  const [fail, setFail] = useState(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) onBack();
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [onBack]);
+  if (!item) return null;
+  const open = () => {
+    if (!item.openKey) return;
+    setFail(false);
+    openBriefItem(item.openKey).catch(() => setFail(true));
+  };
+  const when = item.when ? new Date(item.when).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : null;
+  return (
+    <div className="meet-isl-body meet-brief-detail">
+      <div className="meet-brief-dhd">
+        <button type="button" className="meet-btn" onClick={onBack} {...tip('Back to the brief (Escape)')}>
+          <IconChevronLeft size={20} aria-hidden="true" />
+          Back
+        </button>
+        {item.openKey && (
+          <button type="button" className="meet-btn cy" onClick={open} {...tip('Open it in its own app')}>
+            Open
+          </button>
+        )}
+        {fail && <span className="meet-notice meet-xs">Could not open it</span>}
+      </div>
+      <div className="meet-brief-dtitle">{item.title}</div>
+      <div className="meet-xs meet-brief-dmeta ellipsis">{[when, item.who].filter((s): s is string => !!s).join(' · ')}</div>
+      {item.unverifiedSender && <span className="meet-brief-tag">{NOT_CHECKED}</span>}
+      {item.preview && <div className="meet-brief-preview">{item.preview}</div>}
+      {item.actions.length > 0 && (
+        <ul className="meet-brief-acts">
+          {item.actions.map((a, i) => (
+            <li key={`${a}-${i}`}>{a}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The header's strip: the CRM person, company and deal; or the group label (or meeting title) with who is invited. */
+function stripParts(view: BriefViewModel, out: BriefOut | null, s: Sections, layout: Layout, meeting: Meeting | undefined): [string, string[]] {
+  const { who, company, deal, label } = view.strip;
+  if (who || company) {
+    const first = out?.state === 'ready' && out.items.length === 0 ? 'first meeting' : null;
+    return [(who ?? company) as string, [who ? company : null, deal, first].filter((x): x is string => !!x)];
+  }
+  const head = label ?? (meeting ? meeting.title.split(',')[0].trim() : null) ?? 'Meeting brief';
+  const n = s.people.length + s.peopleMore;
+  const rest = n > 0 ? [`${n} invited`, ...(layout === 'people' ? [replyTally(s.people)] : [])] : [];
+  return [head, rest.filter(Boolean)];
+}
+
+function Header({ icon: I, title, children }: { icon: typeof IconMail; title: string; children: ReactNode }) {
+  return (
+    <div className="meet-isl-hd">
+      <span className="meet-isl-ico">
+        <I size={22} stroke={1.8} aria-hidden="true" />
+      </span>
+      <span className="k meet-k meet-isl-k ellipsis">{title}</span>
+      {children}
+    </div>
+  );
+}
+
+/** The time, where and who line under a meeting's title. */
+function Meta({ items }: { items: [typeof IconMail, string][] }) {
+  return (
+    <div className="meet-up-meta">
+      {items.map(([I, t]) => (
+        <span key={t}>
+          <I size={20} stroke={1.8} aria-hidden="true" />
+          {t}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+const quietIcon = (title: string) => (/blocked|busy|hold|focus/i.test(title) ? IconCircleMinus : IconCalendar);
+
+/** The selected meeting has nothing on file: Up next shows the next meeting that does, or the quiet card when none does. */
+function UpNext({ meeting, label, next, now, view, retry }: { meeting: Meeting; label: string | null; next: Meeting | undefined; now: number; view: BriefViewModel; retry: () => void }) {
+  const onAir = useOnAirLive();
+  const nb = useBrief(next?.key ?? null);
+  if (!next) {
+    return (
+      <section className="panel meet-island" aria-label="Meeting notes">
+        <div className="meet-isl-body meet-quiet">
+          <div className="meet-up-title" data-big="true">
+            {meeting.title}
+          </div>
+          <Meta items={[[IconClock, timeRange(meeting)], [IconUsers, invitedLine(meeting.details)], ...(label ? [[IconCalendar, label] as [typeof IconMail, string]] : [])]} />
+          <None text={NOTHING_ON_FILE} big />
+        </div>
+        <Foot view={view} retry={retry} />
+      </section>
+    );
+  }
+  const ns = sectionsOf(nb.out, next.details, now, onAir);
   return (
     <section className="panel meet-island" aria-label="Meeting notes">
-      <div className="meet-isl-hd">
-        <span className="meet-isl-ico">
-          <IconChecklist size={22} stroke={1.8} aria-hidden="true" />
-        </span>
-        <span className="k meet-k">Your first-meeting list</span>
-        {top && <span className="meet-brief-top meet-xs meet-dimline ellipsis">{top}</span>}
-        <span className="meet-src" {...tip('The list lives in a text file you write yourself')}>
-          From meet-checklist.txt
-        </span>
-      </div>
-      <div className="meet-isl-howto">
-        {checklist.state === 'refused' && checklist.reason && <div className="meet-trouble">{checklist.reason}</div>}
-        {HOW_TO.map((l) => (
-          <div key={l} className="meet-isl-how">
-            {l}
-          </div>
-        ))}
-        <div className="meet-isl-howrow">
-          <button
-            type="button"
-            className="meet-btn cy"
-            onClick={() =>
-              void invoke('wall2_meet_checklist_open').then(
-                () => {
-                  setNote(null);
-                  reloadSoon();
-                },
-                () => setNote('Could not open meet-checklist.txt'),
-              )
-            }
-            {...tip('Open meet-checklist.txt in the default editor; a three-line starter is written first when there is none')}
-          >
-            <IconFileText size={20} aria-hidden="true" />
-            Open file
-          </button>
-          {note && <span className="meet-notice meet-xs">{note}</span>}
-          {brief}
-        </div>
+      <Header icon={quietIcon(meeting.title)} title={meeting.title}>
+        <span className="meet-isl-quiet ellipsis">{`${timeRange(meeting)} · nothing on file`}</span>
+      </Header>
+      <div className="meet-isl-body meet-upnext">
+        <Sec icon={IconClock} title="Up next">
+          <div className="meet-up-title">{next.title}</div>
+          <Meta items={[[IconClock, upNextWhen(Date.parse(next.start), now)], ...(invitedCount(next.details) > 0 ? [[IconUsers, invitedLine(next.details)] as [typeof IconMail, string]] : [])]} />
+        </Sec>
+        {ns.last ? (
+          <LastSec last={ns.last} retry={nb.retry} />
+        ) : (
+          <>
+            {ns.people.length > 0 && <People people={ns.people} more={0} max={PEOPLE_MAX.upnext} cols={3} />}
+            {ns.agenda ? <div className="meet-sec-agenda" data-size="s">{ns.agenda}</div> : <None text={NO_AGENDA_NEXT} />}
+          </>
+        )}
       </div>
     </section>
   );
 }
 
 /**
- * The island: one kind large at the left, "Also on file" at the right, the order line, arrows and dots under them.
- * Arrows, a click on an index row and the dots change the large kind; nothing turns by itself.
+ * The Meet notes card: the brief as sections (Agenda and Last time at the left; Open threads, Files and who is coming at the
+ * right), a section with nothing is not drawn. A row opens its detail over the card; Back or Escape returns. While On Air is
+ * live nothing from the brief is drawn. When the meeting has nothing on file, Up next names the next one that does.
  */
-export function Island({ details, checklist, reloadSoon, meetingId, briefKey = null }: { details: MeetingDetails | null | undefined; checklist: ChecklistRead; reloadSoon: () => void; meetingId: string; briefKey?: string | null }) {
+export function Island({ details, meetingId, briefKey = null, meeting, label = null, upNext }: { details: MeetingDetails | null | undefined; meetingId: string; briefKey?: string | null; meeting?: Meeting; label?: string | null; upNext?: Meeting }) {
+  void meetingId;
   const brief = useBrief(briefKey);
   const onAir = useOnAirLive();
-  const view = briefView(brief.out, brief.err, Date.now(), { gaveUp: brief.gaveUp, onAir });
-  // Ticks and the chosen kind belong to the occurrence of the meeting, so a refresh of the calendar keeps them.
-  const ticked = useMeetStore((s) => s.ticks[meetingId]) ?? [];
-  const toggle = useMeetStore((s) => s.toggleTick);
-  const sel = useMeetStore((s) => s.selected[meetingId]) ?? null;
-  const select = useMeetStore((s) => s.select);
-  const setSel = (k: KindId) => select(meetingId, k);
-  const kinds = islandKinds({ details, checklist: checklist.items });
-  if (view.mode === 'feed' && brief.out) return <BriefFeed out={brief.out} view={view} onAir={onAir} retry={brief.retry} />;
-  const note = <BriefNote view={view} retry={brief.retry} />;
-  if (kinds.length === 0) return <HowTo checklist={checklist} reloadSoon={reloadSoon} note={view.mode === 'empty' && !view.stale ? null : note} top={view.mode === 'empty' ? [view.line, ...view.sourceLines].filter(Boolean).join(' · ') : null} />;
-  const found = kinds.findIndex((k) => k.id === sel);
-  const index = found < 0 ? 0 : found;
-  const cur = kinds[index];
-  const others = kinds.filter((_, i) => i !== index);
-  const go = (dir: 1 | -1) => setSel(kinds[stepKind(index, kinds.length, dir)].id);
-  let pane: ReactNode = null;
-  if (cur.id === 'invite' && details?.invite) pane = <InvitePane text={details.invite} />;
-  else if (cur.id === 'people' && details) pane = <PeoplePane d={details} />;
-  else if (cur.id === 'checklist') pane = <ChecklistPane items={checklist.items} ticked={ticked} onTick={(i) => toggle(meetingId, i)} />;
-  const many = kinds.length > 1;
+  const now = Date.now();
+  const view = briefView(brief.out, brief.err, now, { gaveUp: brief.gaveUp, onAir });
+  const [detail, setDetail] = useState<string | null>(null);
+  useEffect(() => {
+    if (onAir) setDetail(null);
+  }, [onAir]);
+  const s = sectionsOf(brief.out, details, now, onAir);
+  const layout = layoutOf(s);
+  const briefQuiet = view.mode === 'empty' || view.mode === 'off';
+  if (meeting && !hasDetails(details) && briefQuiet && layout === 'none' && !view.stale) {
+    return <UpNext meeting={meeting} label={label} next={upNext} now={now} view={view} retry={brief.retry} />;
+  }
+  const shown = detail !== null && !onAir && itemById(brief.out, detail) ? detail : null;
+  const [head, rest] = onAir ? [ON_AIR_LINE, []] : stripParts(view, brief.out, s, layout, meeting);
+  const client = !onAir && !!(view.strip.who || view.strip.company);
+  const noBrief = !s.last && s.threads.length === 0 && s.files.length === 0;
+  const missing = layout === 'two' || onAir ? null : [!s.agenda && layout === 'people' ? NO_AGENDA : null, noBrief && view.mode === 'empty' ? NO_HISTORY : null].filter(Boolean).join(' ') || (layout === 'none' ? NOTHING_ON_FILE : null);
+  const peopleTitle = layout === 'people' ? 'Who is coming' : s.known ? 'Coming' : 'New to you';
   return (
     <section className="panel meet-island" aria-label="Meeting notes">
-      <div className="meet-isl-hd">
-        <span className="meet-isl-ico">
-          <KindIcon kind={cur.icon} size={22} />
+      <Header icon={client ? IconAddressBook : IconUsers} title="Brief">
+        <span className="meet-brief-strip ellipsis">
+          {head}
+          {rest.length > 0 && <span className="meet-brief-dim">{` · ${rest.join(' · ')}`}</span>}
         </span>
-        <span className="k meet-k">{cur.title}</span>
-        {cur.count !== undefined && <span className="meet-cnt">{cur.count}</span>}
-        {view.mode === 'empty' && <span className="meet-brief-top meet-xs meet-dimline ellipsis">{[view.line, ...view.sourceLines].filter(Boolean).join(' · ')}</span>}
-        <span className="meet-src" {...tip('Where these words come from')}>
-          {cur.source}
-        </span>
-      </div>
-      <div className="meet-isl-body" data-many={many ? 'true' : undefined}>
-        <div className="meet-isl-main">{pane}</div>
-        {many && (
-          <div className="meet-isl-index">
-            <span className="k meet-k sm">Also on file</span>
-            {others.map((k) => (
-              <button key={k.id} type="button" className="meet-isl-row" onClick={() => setSel(k.id)} {...tip(`${k.title}: ${k.preview}\nClick to show it large`)}>
-                <span className="meet-isl-rowhd">
-                  <KindIcon kind={k.icon} size={20} />
-                  <span className="meet-isl-rowname">{indexName(k)}</span>
-                  {k.count !== undefined && <span className="meet-cnt">{k.count}</span>}
-                </span>
-                <span className="meet-xxs meet-isl-prev ellipsis">{k.preview}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      <div className="meet-isl-foot">
-        {(view.mode !== 'empty' || view.stale) && (view.line || view.stale) ? note : <span className="meet-isl-gap" aria-hidden="true" />}
-        {many && (
-          <>
-            <button type="button" className="meet-arrow" aria-label="Previous" onClick={() => go(-1)} {...tip('Show the previous kind')}>
-              <IconChevronLeft size={20} aria-hidden="true" />
-            </button>
-            <span className="meet-dots" role="tablist" aria-label="Kinds">
-              {kinds.map((k, i) => (
-                <button key={k.id} type="button" role="tab" aria-selected={i === index} aria-label={k.title} className="meet-dot" data-on={i === index ? 'true' : undefined} onClick={() => setSel(k.id)} {...tip(k.title)}>
-                  <i />
-                </button>
-              ))}
-            </span>
-            <button type="button" className="meet-arrow" aria-label="Next" onClick={() => go(1)} {...tip('Show the next kind')}>
-              <IconChevronRight size={20} aria-hidden="true" />
-            </button>
-          </>
-        )}
-      </div>
+      </Header>
+      {shown && brief.out ? <Detail out={brief.out} id={shown} onBack={() => setDetail(null)} /> : <Body s={s} layout={layout} peopleTitle={peopleTitle} missing={missing} onOpen={setDetail} retry={brief.retry} />}
+      <Foot view={view} retry={brief.retry} />
     </section>
   );
 }

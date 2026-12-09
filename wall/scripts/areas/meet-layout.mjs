@@ -11,27 +11,25 @@ const state = (name, knobs, expect, actions, when = at) => ({ screen: 'meet', na
 // Each fit variant: its name, knobs and the time. `?leave=` puts "Leave by" on the meeting after the hero.
 const LONG_TITLE_VARIANT = 'Meet layout, a very long title ends in an ellipsis';
 const VARIANTS = [
-  ['Meet layout, next meeting in 20 minutes', at, 'meet=before&leave=100&checklist=four'],
-  ['Meet layout, in a Teams call, known client', at, 'meet=known&call=teams&camera=1&rec=1&leave=60&checklist=four'],
-  ['Meet layout, in a call, new client', at, 'meet=new&call=teams&checklist=four'],
-  ['Meet layout, heavy day: long title, 14 people, back to back', atLate, 'meet=heavy&call=teams&long=1&checklist=long'],
-  ['Meet layout, bare meeting: the island shows how the list works', at, 'meet=bare&call=teams&checklist=none'],
+  ['Meet layout, next meeting in 20 minutes', at, 'meet=before&leave=100'],
+  ['Meet layout, in a Teams call, known client', at, 'meet=known&call=teams&camera=1&rec=1&leave=60'],
+  ['Meet layout, in a call, new client', at, 'meet=new&call=teams'],
+  ['Meet layout, heavy day: long title, 14 people, back to back', atLate, 'meet=heavy&call=teams&long=1'],
   ['Meet layout, nothing scheduled', at, 'meet=none'],
   ['Meet layout, nothing scheduled and no brief key: Connect under the headline', at, 'meet=none&token=off'],
   ['Meet layout, nothing scheduled, the brief key field open', at, 'meet=none&token=off', '.meet-brief-setup .meet-retry'],
-  ['Meet layout, a very long title ends in an ellipsis', at, 'meet=known&call=teams&mtitle=long&checklist=four'],
-  ['Meet layout, eight checklist items', at, 'meet=bare&call=teams&checklist=long'],
+  ['Meet layout, a very long title ends in an ellipsis', at, 'meet=known&call=teams&mtitle=long'],
   ['Meet layout, a plain call with no meeting', at, 'meet=none&call=teams&rec=1'],
   ['Meet layout, the call is 12 minutes past its meeting', at, 'meet=over&call=teams&callsince=-70&rec=1'],
   ['Meet layout, the next meeting overlaps this one', at, 'meet=clash&call=teams'],
   ['Meet layout, a signed out account: the amber line pushes the ring down', at, 'meet=signin-fault&call=teams'],
-  ['Meet layout, brief feed (3 items)', at, 'meet=known&call=teams&checklist=four&brief=ready'],
-  ['Meet layout, brief feed (9 groups: headers count in the height)', at, 'meet=known&call=teams&checklist=four&brief=manygroups'],
-  ['Meet layout, brief feed (10 items: 8 rows and a count)', at, 'meet=known&call=teams&checklist=four&brief=many'],
-  ['Meet layout, the right panel switched to Ask', at, 'meet=known&call=teams&checklist=four&brief=ready', '.meet-later .ask-tabs button[aria-pressed="false"]'],
-  ['Meet layout, brief empty (no history yet)', at, 'meet=known&call=teams&checklist=four&brief=empty'],
-  ['Meet layout, brief building', at, 'meet=known&call=teams&checklist=four&brief=building'],
-  ['Meet layout, studio lights on: Key lights and Panels tiles with their level bars', at, 'meet=known&call=teams&checklist=four&keys2=both&studio=ready&desktoken=set'],
+  ['Meet layout, brief feed (3 items)', at, 'meet=known&call=teams&brief=ready'],
+  ['Meet layout, brief feed (9 groups: headers count in the height)', at, 'meet=known&call=teams&brief=manygroups'],
+  ['Meet layout, brief feed (10 items: 8 rows and a count)', at, 'meet=known&call=teams&brief=many'],
+  ['Meet layout, the right panel switched to Ask', at, 'meet=known&call=teams&brief=ready', '.meet-later .ask-tabs button[aria-pressed="false"]'],
+  ['Meet layout, brief empty (no history yet)', at, 'meet=known&call=teams&brief=empty'],
+  ['Meet layout, brief building', at, 'meet=known&call=teams&brief=building'],
+  ['Meet layout, studio lights on: Key lights and Panels tiles with their level bars', at, 'meet=known&call=teams&keys2=both&studio=ready&desktoken=set'],
 ];
 const ASK_VARIANT = 'Meet layout, the right panel switched to Ask';
 const BRIEF_MANY_VARIANT = 'Meet layout, brief feed (10 items: 8 rows and a count)';
@@ -92,15 +90,10 @@ function measureMeet() {
   const grid = keysGrid ? { display: getComputedStyle(keysGrid).display, cells: keysGrid.children.length, box: box('.meet .meet-hero .meet-keys') } : null;
   const clock = document.querySelector('.main[data-place="meet"] > .top > div:has(> .clk)');
   const clockShown = !!clock && getComputedStyle(clock).display !== 'none';
-  const body = document.querySelector('.meet .meet-isl-body, .meet .meet-isl-howto');
+  const body = document.querySelector('.meet .meet-isl-body');
   const bodyBox = body ? body.getBoundingClientRect() : null;
   const bodyShown = !!body && getComputedStyle(body).display !== 'none';
   const bodyText = body && bodyShown ? (body.innerText || '').trim().length : 0;
-  // The checklist pane: every row inside the pane's box.
-  const pane = document.querySelector('.meet .meet-isl-main');
-  const rows = [...document.querySelectorAll('.meet .meet-isl-item')].map((e) => { const b = e.getBoundingClientRect(); return { t: r1(b.top), b: r1(b.bottom) }; });
-  const paneBox = pane ? pane.getBoundingClientRect() : null;
-  const rowsCut = paneBox ? rows.map((r, i) => ({ i, r })).filter(({ r }) => r.t < paneBox.top - 0.5 || r.b > paneBox.bottom + 0.5).map(({ i, r }) => `row ${i + 1} at y ${r.t} to ${r.b} is outside the pane (y ${r1(paneBox.top)} to ${r1(paneBox.bottom)})`) : [];
   // The brief feed: at most 8 rows, every row inside the body, a title that never wraps, a sub line of 16 px or more.
   const briefBody = document.querySelector('.meet .meet-brief-body')?.getBoundingClientRect() ?? null;
   const briefRows = [...document.querySelectorAll('.meet .meet-brief-row')];
@@ -153,44 +146,42 @@ export default {
   name: 'meet-layout',
   gallery: {
     states: [
-      state('studio lights on: Key lights and Panels with level bars', 'meet=known&call=teams&camera=1&leave=60&checklist=four&keys2=both&studio=ready&desktoken=set', ['Key lights', 'Panels']),
-      state('next meeting in 20 minutes', 'meet=before&leave=100&checklist=four', ['Next, in 20 min', 'Design review with the platform team', 'Join', 'Open invite', 'Today', 'On screen', 'Lunch with Sam', 'Leave by', 'The wall switches to the call by itself when it starts.', 'The invite', 'Also on file']),
-      state('in a Teams call, known client', 'meet=known&call=teams&camera=1&rec=1&leave=60&checklist=four', ['In call, Teams', 'Mute', 'Camera on', 'Share', 'Leave', 'Casey Rowe', '6 invited', '4 said yes, 1 maybe', 'Recording', 'Today', 'On screen', 'Lunch with Sam', 'min left']),
-      state('in a call, new client', 'meet=new&call=teams&checklist=four', ['In call, Teams', 'Intro call with a new client', 'Called by Jordan Vale', '3 invited', 'Thanks for making time', 'Who is coming', 'First-meeting list']),
-      state('heavy day: long title, 14 people, back to back', 'meet=heavy&call=teams&long=1&checklist=long', ['In call, Teams', 'Customer escalation review', '14 invited', 'Today', 'On screen', 'Starts as this one ends'], undefined, atLate),
-      state('bare meeting: the island explains the list', 'meet=bare&call=teams&checklist=none', ['In call, Teams', 'Catch-up call', 'Your first-meeting list', 'meet-checklist.txt', 'Open file', 'one item a line', '!Who is coming', '!Also on file']),
-      state('the call key deck before a call: Join and Open invite, six later keys', 'meet=before&leave=100&checklist=four', ['Join', 'Open invite', 'Copy join info', 'Open chat', 'Running late', 'Do Not Disturb', 'Camera check', 'Open in Teams', 'Key lights', '!Lights: later', 'min to go']),
-      state('the call key deck in a call: four live keys, four later keys', 'meet=known&call=teams&camera=1&rec=1&checklist=four', ['Mute', 'Camera on', 'Share', 'Leave', 'Raise hand', 'Reactions', 'Chat panel', 'Open in Teams', 'Recording']),
-      state('the person card (P1) open at the initials', 'meet=known&call=teams&checklist=four', ['Dana Whitfield', 'Accepted', 'Copy email', 'Message on Teams', '!Contact card'], '.meet-ini[aria-label^="Dana Whitfield"]'),
-      state('the person card for a person with no address: no actions', 'meet=known&call=teams&checklist=four', ['Robin Okafor', 'Accepted', 'No address on the invite', '!Copy email'], '.meet-ini[aria-label^="Robin Okafor"]'),
+      state('studio lights on: Key lights and Panels with level bars', 'meet=known&call=teams&camera=1&leave=60&keys2=both&studio=ready&desktoken=set', ['Key lights', 'Panels']),
+      state('next meeting in 20 minutes', 'meet=before&leave=100', ['Next, in 20 min', 'Design review with the platform team', 'Join', 'Open invite', 'Today', 'On screen', 'Lunch with Sam', 'Leave by', 'The wall switches to the call by itself when it starts.', 'The invite', 'Also on file']),
+      state('in a Teams call, known client', 'meet=known&call=teams&camera=1&rec=1&leave=60', ['In call, Teams', 'Mute', 'Camera on', 'Share', 'Leave', 'Casey Rowe', '6 invited', '4 said yes, 1 maybe', 'Recording', 'Today', 'On screen', 'Lunch with Sam', 'min left']),
+      state('in a call, new client', 'meet=new&call=teams', ['In call, Teams', 'Intro call with a new client', 'Called by Jordan Vale', '3 invited', 'Thanks for making time', 'Who is coming']),
+      state('heavy day: long title, 14 people, back to back', 'meet=heavy&call=teams&long=1', ['In call, Teams', 'Customer escalation review', '14 invited', 'Today', 'On screen', 'Starts as this one ends'], undefined, atLate),
+      state('the call key deck before a call: Join and Open invite, six later keys', 'meet=before&leave=100', ['Join', 'Open invite', 'Copy join info', 'Open chat', 'Running late', 'Do Not Disturb', 'Camera check', 'Open in Teams', 'Key lights', '!Lights: later', 'min to go']),
+      state('the call key deck in a call: four live keys, four later keys', 'meet=known&call=teams&camera=1&rec=1', ['Mute', 'Camera on', 'Share', 'Leave', 'Raise hand', 'Reactions', 'Chat panel', 'Open in Teams', 'Recording']),
+      state('the person card (P1) open at the initials', 'meet=known&call=teams', ['Dana Whitfield', 'Accepted', 'Copy email', 'Message on Teams', '!Contact card'], '.meet-ini[aria-label^="Dana Whitfield"]'),
+      state('the person card for a person with no address: no actions', 'meet=known&call=teams', ['Robin Okafor', 'Accepted', 'No address on the invite', '!Copy email'], '.meet-ini[aria-label^="Robin Okafor"]'),
       state('the amber signed-out line under the title, the ring below it', 'meet=signin-fault&call=teams', ['Second calendar signed out.', 'Open Tools', 'Mute', 'min left']),
-      state('Zoom call', 'meet=known&call=zoom&checklist=four', ['In call, Zoom', 'Mute', 'Share', 'Leave']),
+      state('Zoom call', 'meet=known&call=zoom', ['In call, Zoom', 'Mute', 'Share', 'Leave']),
       state('browser call: the keys are disabled', 'meet=known&call=browser', ['In call, browser', 'Mute', 'Camera', 'Share', 'Leave', 'Open in browser'], 'hover:.meet-key'),
-      state('camera off', 'meet=known&call=teams&checklist=four', ['Camera off', '!Camera on']),
-      state('recording', 'meet=known&call=teams&camera=1&rec=1&checklist=four', ['Recording00:']),
-      state('nothing scheduled', 'meet=none', ['Nothing scheduled in the next 24 hours', 'Nothing else today', 'Your first-meeting list', 'Open file']),
+      state('camera off', 'meet=known&call=teams', ['Camera off', '!Camera on']),
+      state('recording', 'meet=known&call=teams&camera=1&rec=1', ['Recording00:']),
+      state('nothing scheduled', 'meet=none', ['Nothing scheduled in the next 24 hours', 'Nothing else today']),
       state('nothing scheduled, no brief key: Connect under the headline', 'meet=none&token=off', ['Nothing scheduled in the next 24 hours', 'Meeting brief not connected', 'Connect']),
       state('nothing scheduled, Connect opens the key field', 'meet=none&token=off', ['Nothing scheduled in the next 24 hours', 'Save', 'Cancel', '!Meeting brief not connected'], '.meet-brief-setup .meet-retry'),
-      state('calendar not set up', 'meet=off', ['Calendar is not connected yet.', 'No calendar can be read.', 'Open file']),
+      state('calendar not set up', 'meet=off', ['Calendar is not connected yet.', 'No calendar can be read.']),
       state('no account readable', 'meet=down', ['Calendar not available', 'No good read yet', 'No calendar can be read.']),
       state('no account readable, the last meeting kept (dimmed, as of)', 'meet=stale', ['Last known meeting', 'Design review with the platform team', 'as of', 'Calendar not read', '!Join', '!min left']),
-      state('eight checklist items fit the pane', 'meet=bare&call=teams&checklist=long', ['8. Ask what happens', '1. Ask what happens', 'Your first-meeting list']),
       state('a plain call with no meeting', 'meet=none&call=teams&rec=1', ['In call, Teams', 'Call in progress', 'Mute', 'Recording', '!Nothing scheduled']),
       state('the call is 12 minutes past its meeting', 'meet=over&call=teams&callsince=-70&rec=1', ['In call, Teams', 'Design review with the platform team', 'min over', 'ended', 'Recording', 'Lunch with Sam']),
       state('the next meeting overlaps this one', 'meet=clash&call=teams', ['Starts before this one ends', 'Lunch with Sam']),
-      state('the hover tip on Mute', 'meet=known&call=teams&checklist=four', ['Sends Ctrl+Shift+M to Teams. The wall cannot see whether you are muted.'], 'hover:.meet-key[data-role="mute"]'),
-      state('brief feed: strip and rows, no ask field', 'meet=known&call=teams&checklist=four&brief=ready', ['Priya Calder', 'Northwind Outfitters', 'Annual renewal', 'Re: renewal terms for next year', 'Quarterly check-in', '!Sonnet ready', '!coming later', '!Also on file']),
-      state('the right panel switched to Ask', 'meet=known&call=teams&checklist=four&brief=ready', ['Ask', '!Lunch with Sam', '!Clear'], '.meet-later .ask-tabs button[aria-pressed="false"]'),
-      state('brief feed: a row opened', 'meet=known&call=teams&checklist=four&brief=ready', ['Back', 'Happy to go ahead if the support hours stay the same', 'Send the revised quote', 'Open'], '.meet-brief-row'),
-      state('brief feed: nine groups, headers share the height, rows and a count', 'meet=known&call=teams&checklist=four&brief=manygroups', ['Company 1', 'Item 4: notes from the talks', '+ 5 more items', '!Item 5']),
-      state('brief feed: ten items, eight rows and a count', 'meet=known&call=teams&checklist=four&brief=many', ['+ 2 more items', 'Item 1: notes from the renewal talks', '!Item 9']),
-      state('brief empty: no history yet, the island keeps its pages', 'meet=known&call=teams&checklist=four&brief=empty', ['No history yet with Northwind Outfitters', 'Teams is not signed in yet', 'The invite', 'Also on file']),
-      state('Today list: a click on Lunch with Sam puts it in the hero, Today at and Back to now', 'meet=before&checklist=four', ['Today at', 'Back to now', 'Lunch with Sam', 'On screen'], '.meet-trow-main[aria-label^="Show Lunch"]'),
-      state('brief building', 'meet=known&call=teams&checklist=four&brief=building', ['Getting the brief ready', 'The invite']),
-      state('brief not connected: one faint line', 'meet=known&call=teams&checklist=four', ['Meeting brief not connected', 'The invite']),
-      state('brief failed: a Retry key', 'meet=known&call=teams&checklist=four&brief=failed', ['Meeting brief could not be read', 'Retry']),
-      state('brief refused by the box', 'meet=known&call=teams&checklist=four&brief=forbidden', ['The box refused the brief key']),
-      state('the island moved to its second kind (arrow click)', 'meet=known&call=teams&checklist=four', ['Who is coming', 'Said yes', 'Also on file', 'Casey Rowe'], '.meet-arrow[aria-label="Next"]'),
+      state('the hover tip on Mute', 'meet=known&call=teams', ['Sends Ctrl+Shift+M to Teams. The wall cannot see whether you are muted.'], 'hover:.meet-key[data-role="mute"]'),
+      state('brief feed: strip and rows, no ask field', 'meet=known&call=teams&brief=ready', ['Priya Calder', 'Northwind Outfitters', 'Annual renewal', 'Re: renewal terms for next year', 'Quarterly check-in', '!Sonnet ready', '!coming later', '!Also on file']),
+      state('the right panel switched to Ask', 'meet=known&call=teams&brief=ready', ['Ask', '!Lunch with Sam', '!Clear'], '.meet-later .ask-tabs button[aria-pressed="false"]'),
+      state('brief feed: a row opened', 'meet=known&call=teams&brief=ready', ['Back', 'Happy to go ahead if the support hours stay the same', 'Send the revised quote', 'Open'], '.meet-brief-row'),
+      state('brief feed: nine groups, headers share the height, rows and a count', 'meet=known&call=teams&brief=manygroups', ['Company 1', 'Item 4: notes from the talks', '+ 5 more items', '!Item 5']),
+      state('brief feed: ten items, eight rows and a count', 'meet=known&call=teams&brief=many', ['+ 2 more items', 'Item 1: notes from the renewal talks', '!Item 9']),
+      state('brief empty: no history yet, the island keeps its pages', 'meet=known&call=teams&brief=empty', ['No history yet with Northwind Outfitters', 'Teams is not signed in yet', 'The invite', 'Also on file']),
+      state('Today list: a click on Lunch with Sam puts it in the hero, Today at and Back to now', 'meet=before', ['Today at', 'Back to now', 'Lunch with Sam', 'On screen'], '.meet-trow-main[aria-label^="Show Lunch"]'),
+      state('brief building', 'meet=known&call=teams&brief=building', ['Getting the brief ready', 'The invite']),
+      state('brief not connected: one faint line', 'meet=known&call=teams', ['Meeting brief not connected', 'The invite']),
+      state('brief failed: a Retry key', 'meet=known&call=teams&brief=failed', ['Meeting brief could not be read', 'Retry']),
+      state('brief refused by the box', 'meet=known&call=teams&brief=forbidden', ['The box refused the brief key']),
+      state('the island moved to its second kind (arrow click)', 'meet=known&call=teams', ['Who is coming', 'Said yes', 'Also on file', 'Casey Rowe'], '.meet-arrow[aria-label="Next"]'),
     ],
   },
   fit: {
@@ -219,8 +210,6 @@ export default {
         if (m.clockShown) fail('the frame clock is drawn on Meet (the hero draws the time)');
         // The island's active body must be drawn, with words in it: hiding the body alone leaves a header and a footer.
         if (m.islandText === 0 || !m.bodyBox || m.bodyBox.h < 60 || m.bodyText === 0) fail('the island is empty (its body is ' + (m.bodyBox ? m.bodyBox.h + ' px tall with ' + m.bodyText + ' characters' : 'not drawn') + ')');
-        for (const c of m.rowsCut.slice(0, 3)) fail('checklist ' + c);
-        if (variant.name.endsWith('eight checklist items') && m.rowCount !== 8) fail('the checklist pane shows ' + m.rowCount + ' rows, not 8');
         for (const c of m.brief.cut.slice(0, 3)) fail(c);
         for (const w of m.brief.wrap.slice(0, 3)) fail(w);
         if (m.brief.subSmall > 0) fail(`brief sub line is under 16 px on ${m.brief.subSmall} rows`);
@@ -263,13 +252,12 @@ export default {
       'meet-control-size': { css: '.meet .meet-arrow { height: 24px !important; }', expect: /^ *FAIL meet layout: control size: /m, appliesTo: (v) => v.name === VARIANTS[1][0] },
       'meet-long-title': { css: '.meet .meet-hero-title { -webkit-line-clamp: unset !important; display: block !important; }', expect: /^ *FAIL meet layout: (the long title takes|the title takes|the title ends)/m, appliesTo: (v) => v.name === LONG_TITLE_VARIANT },
       'meet-clock': { css: ".main[data-place='meet'] > .top > div:has(> .clk) { display: block !important; }", expect: /^ *FAIL meet layout: the frame clock is drawn/m, appliesTo: (v) => v.name === VARIANTS[1][0] },
-      'meet-checklist-clipped': { css: '.meet .meet-isl-check { gap: 12px !important; }', expect: /^ *FAIL meet layout: checklist row \d+ at y /m, appliesTo: (v) => v.name.endsWith('eight checklist items') },
       'brief-wrap': { css: '.meet .meet-brief-title { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }', expect: /^ *FAIL meet layout: brief row \d+ title wraps/m, appliesTo: (v) => v.name === BRIEF_MANY_VARIANT },
       'brief-small': { css: '.meet .meet-brief-sub { font-size: 13px !important; }', expect: /^ *FAIL meet layout: (brief sub line is under 16 px|text under 16 px)/m, appliesTo: (v) => v.name === BRIEF_MANY_VARIANT },
       'brief-tall': { css: '.meet .meet-brief-row { height: 72px !important; }', expect: /^ *FAIL meet layout: brief row \d+ at y /m, appliesTo: (v) => v.name === BRIEF_MANY_VARIANT },
       'ask-small': { css: '.meet .ask-in input { font-size: 13px !important; }', expect: /^ *FAIL meet layout: (Ask field text is |text under 16 px)/m, appliesTo: (v) => v.name === ASK_VARIANT },
       'ask-tall': { css: '.meet .ask-in { height: 80px !important; }', expect: /^ *FAIL meet layout: Ask field is /m, appliesTo: (v) => v.name === ASK_VARIANT },
-      'meet-island-empty': { css: '.meet .meet-isl-body, .meet .meet-isl-howto { display: none !important; }', expect: /^ *FAIL meet layout: the island is empty/m, appliesTo: (v) => v.name === VARIANTS[4][0] },
+      'meet-island-empty': { css: '.meet .meet-isl-body { display: none !important; }', expect: /^ *FAIL meet layout: the island is empty/m, appliesTo: (v) => v.name === VARIANTS[0][0] },
     },
   },
 };

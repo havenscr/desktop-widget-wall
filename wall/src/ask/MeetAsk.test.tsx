@@ -30,7 +30,6 @@ beforeEach(() => {
   const data = { accounts, meetings: [m('1-0', 'Design review', 20, 50), m('1-1', 'Lunch', 90, 150)] };
   mocks.set('wall2_meet_next', () => data);
   mocks.set('wall2_meet_day', () => ({ accounts, events: [] }));
-  mocks.set('wall2_meet_checklist', () => ({ state: 'missing', items: [], reason: null }));
   mocks.set('wall2_ask', (args) => (calls.push(args as { key: unknown }), { a: 'Answer.', model: 'Sonnet', sources: [] }));
 });
 afterEach(() => {

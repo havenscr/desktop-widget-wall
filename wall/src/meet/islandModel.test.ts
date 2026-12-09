@@ -1,69 +1,82 @@
 import { expect, it } from 'vitest';
-import { HOW_TO, indexName, inviteSize, islandKinds, namesPreview, stepKind } from './islandModel';
-import type { MeetingDetails } from './model';
+import { BRIEF_CLIENT, BRIEF_EMPTY } from '../bridge/devMocks/meetBrief';
+import { actionLine, invitedLine, inviteSize, layoutOf, pickUpNext, replyTally, sectionsOf, splitBullets, upNextWhen } from './islandModel';
+import type { Meeting, MeetingDetails } from './model';
 
-const details = (over: Partial<MeetingDetails> = {}): MeetingDetails => ({
-  calledBy: 'Casey Rowe',
-  people: [
-    { name: 'Casey Rowe', reply: 'organizer' },
-    { name: 'Dana Whitfield', reply: 'yes' },
-    { name: 'Eli Navarro', reply: 'maybe' },
-  ],
-  peopleMore: 0,
-  invite: 'Walk through the sizing options.',
-  ...over,
+const NOW = Date.parse('2026-11-12T12:00:00Z');
+const d = (over: Partial<MeetingDetails> = {}): MeetingDetails => ({ calledBy: null, people: [], peopleMore: 0, invite: null, ...over });
+const mtg = (title: string, start: string, details: MeetingDetails | null): Meeting => ({ key: title, accountId: 'a', title, start, end: new Date(Date.parse(start) + 3_600_000).toISOString(), canJoin: false, details });
+
+it('splits a note into its own lines, else its sentences, at most four', () => {
+  expect(splitBullets('One. Two! Three? Four. Five.')).toEqual(['One.', 'Two!', 'Three?', 'Four.']);
+  expect(splitBullets('- first line\n- second, still one.')).toEqual(['first line', 'second, still one.']);
+  expect(splitBullets(null)).toEqual([]);
 });
 
-it('shows only the kinds that have something, in the island order', () => {
-  const all = islandKinds({ details: details(), checklist: ['One', 'Two'] });
-  expect(all.map((k) => k.id)).toEqual(['invite', 'people', 'checklist']);
-  expect(all.map((k) => k.title)).toEqual(['The invite', 'Who is coming', 'Your first-meeting list']);
-  expect(all.map((k) => k.source)).toEqual(['From the calendar invite', 'From the invite', 'From meet-checklist.txt']);
-  expect(islandKinds({ details: details({ invite: null }), checklist: [] }).map((k) => k.id)).toEqual(['people']);
-  expect(islandKinds({ details: details({ people: [], peopleMore: 0 }), checklist: [] }).map((k) => k.id)).toEqual(['invite']);
-  expect(islandKinds({ details: null, checklist: ['One'] }).map((k) => k.id)).toEqual(['checklist']);
-  // People who are only counted (no name) still make the kind.
-  expect(islandKinds({ details: details({ people: [], peopleMore: 4, invite: null }), checklist: [] }).map((k) => k.id)).toEqual(['people']);
+it('an action is done with a done mark or a sent note at its end', () => {
+  expect(actionLine('You: send revised pricing (sent Nov 11)')).toEqual({ text: 'You: send revised pricing (sent Nov 11)', done: true });
+  expect(actionLine('[x] Share the summary')).toEqual({ text: 'Share the summary', done: true });
+  expect(actionLine('Jo, load test results').done).toBe(false);
 });
 
-it('with no kind at all the list is empty, so the island shows how the checklist file works', () => {
-  expect(islandKinds({ details: null, checklist: [] })).toEqual([]);
-  expect(islandKinds({ details: details({ invite: null, people: [], peopleMore: 0, calledBy: null }), checklist: [] })).toEqual([]);
-  expect(HOW_TO).toHaveLength(3);
-  expect(HOW_TO[0]).toContain('meet-checklist.txt');
+it('sections from a client brief: Krisp note as Last time, the mail thread, the CRM note left out', () => {
+  const s = sectionsOf(BRIEF_CLIENT, d({ people: [{ name: 'Priya Calder', reply: 'yes' }] }), NOW, false);
+  expect(s.last).toMatchObject({ id: 'i2', when: 'Sep 18 · Krisp', bullets: ['Reporting is stable; they want a dashboard refresh in Q1.'] });
+  expect(s.threads.map((t) => t.title)).toEqual(['Re: renewal terms for next year']);
+  expect(s.threads[0].sub).toBe('Priya Calder · Email');
+  expect(s.known).toBe(true);
+  expect(layoutOf(s)).toBe('two');
 });
 
-it('counts and previews, one line a kind', () => {
-  const k = Object.fromEntries(islandKinds({ details: details(), checklist: ['Who decides', 'Next step'] }).map((x) => [x.id, x]));
-  expect(k.people.count).toBe(3);
-  expect(k.people.preview).toBe('Casey, Dana and Eli');
-  expect(k.checklist.count).toBe(2);
-  expect(k.checklist.preview).toBe('Who decides');
-  expect(k.invite.count).toBeUndefined();
-  expect(k.invite.preview).toBe('Walk through the sizing options.');
-  expect(indexName(k.checklist)).toBe('First-meeting list');
-  expect(indexName(k.people)).toBe('Who is coming');
+it('the CRM note is the fallback for Last time; on air nothing from the brief is kept', () => {
+  const noKrisp = { ...BRIEF_CLIENT, items: BRIEF_CLIENT.items.filter((i) => i.source !== 'note') };
+  expect(sectionsOf(noKrisp, null, NOW, false).last?.when).toBe('Oct 21 · CRM');
+  const air = sectionsOf(BRIEF_CLIENT, d({ invite: 'Agenda' }), NOW, true);
+  expect(air.last).toBeNull();
+  expect(air.threads).toEqual([]);
+  expect(air.agenda).toBe('Agenda');
 });
 
-it('names preview: three first names and the rest counted', () => {
-  expect(namesPreview(details({ people: [{ name: 'Casey Rowe', reply: 'yes' }], peopleMore: 0 }))).toBe('Casey');
-  expect(namesPreview(details({ peopleMore: 5 }))).toBe('Casey, Dana, Eli and 5 more');
-  expect(namesPreview(details({ people: [{ name: 'A B', reply: 'no' }], peopleMore: 0 }))).toBe('1 invited');
-  const many = details({ people: Array.from({ length: 8 }, (_, i) => ({ name: `P${i} X`, reply: 'yes' as const })) });
-  expect(namesPreview(many)).toBe('P0, P1, P2 and 5 more');
+it('a failed source puts its amber line in its section; not set up stays quiet', () => {
+  const s = sectionsOf({ ...BRIEF_CLIENT, sources: { ...BRIEF_CLIENT.sources, mail: 'failed', chats: 'not-set-up' } }, null, NOW, false);
+  expect(s.failed).toEqual({ threads: 'Mail could not be read, so threads may be missing' });
 });
 
-it('stepping wraps, and one kind has nowhere to go', () => {
-  expect(stepKind(0, 4, 1)).toBe(1);
-  expect(stepKind(3, 4, 1)).toBe(0);
-  expect(stepKind(0, 4, -1)).toBe(3);
-  expect(stepKind(0, 1, 1)).toBe(0);
-  expect(stepKind(0, 0, -1)).toBe(0);
+it('layouts: one column with only one side, people alone fill the card, else none', () => {
+  expect(layoutOf(sectionsOf(BRIEF_EMPTY, d({ invite: 'Hi' }), NOW, false))).toBe('one');
+  const ppl = sectionsOf(BRIEF_EMPTY, d({ people: [{ name: 'Alex Moreno', reply: 'yes' }] }), NOW, false);
+  expect(layoutOf(ppl)).toBe('people');
+  expect(ppl.known).toBe(false);
+  expect(layoutOf(sectionsOf(null, null, NOW, false))).toBe('none');
 });
 
-it('a short invite is set larger', () => {
+it('reply tally and invited line', () => {
+  const people = [
+    { name: 'A', reply: 'yes' as const },
+    { name: 'B', reply: 'no' as const },
+    { name: 'C', reply: 'none' as const },
+  ];
+  expect(replyTally(people)).toBe('1 yes, 1 no, 1 no reply');
+  expect(invitedLine(d({ people, peopleMore: 2 }))).toBe('5 invited, 1 yes');
+  expect(invitedLine(d())).toBe('Just you');
+});
+
+it('Up next is the first later meeting today or tomorrow with anything on file', () => {
+  const bare = mtg('Blocked', '2026-11-12T14:00:00Z', null);
+  const forum = mtg('Forum', '2026-11-12T15:00:00Z', d({ people: [{ name: 'A', reply: 'yes' }] }));
+  const far = mtg('Later', '2026-11-15T15:00:00Z', d({ invite: 'x' }));
+  expect(pickUpNext([bare, forum, far], NOW)?.title).toBe('Forum');
+  expect(pickUpNext([bare, far], NOW)).toBeUndefined();
+});
+
+it('Up next says the time and how long, or Tomorrow', () => {
+  const start = NOW + 90 * 60_000;
+  expect(upNextWhen(start, NOW)).toMatch(/, in 90 min$/);
+  expect(upNextWhen(NOW + 26 * 3_600_000, NOW)).toMatch(/^Tomorrow, /);
+});
+
+it('a short agenda is set larger', () => {
   expect(inviteSize('x'.repeat(150))).toBe('l');
   expect(inviteSize('x'.repeat(151))).toBe('m');
-  expect(inviteSize('x'.repeat(300))).toBe('m');
   expect(inviteSize('x'.repeat(301))).toBe('s');
 });
