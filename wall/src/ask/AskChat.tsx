@@ -128,10 +128,13 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
     return () => clearInterval(t);
   }, [asking]);
 
-  // The newest turn stays in view.
+  // The newest turn stays in view, read from its question down: a long answer shows its headline first, a short one sits at the
+  // bottom (the browser clamps the scroll).
   useEffect(() => {
     const el = list.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const last = el.lastElementChild;
+    el.scrollTop = last ? el.scrollTop + last.getBoundingClientRect().top - el.getBoundingClientRect().top : el.scrollHeight;
   }, [thread, preview]);
 
   const lastDone = [...thread].reverse().find((e) => e.phase === 'done');
