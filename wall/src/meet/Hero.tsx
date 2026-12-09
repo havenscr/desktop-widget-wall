@@ -1,3 +1,6 @@
+import { IconAlertTriangle } from '@tabler/icons-react';
+import { overlapLine } from './briefV2Model';
+import { useOverlap } from './overlapStore';
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { IconArrowBackUp, IconCalendarEvent, IconLinkOff, IconMoodSmile, IconVideo } from '@tabler/icons-react';
 import { invoke } from '../bridge/tauri';
@@ -362,6 +365,7 @@ export function Hero({ m, meeting, label, events, picked }: { m: MeetState; meet
   const lightsNote = useLightsNotice();
   const trouble = troubleLine(m.data?.accounts ?? []);
   const outOfDate = meeting ? mayBeOutOfDate(m.data?.accounts ?? []) : false;
+  const overlap = overlapLine(useOverlap(meeting?.key));
   const meetingId = meeting ? `${meeting.accountId}|${meeting.start}|${meeting.end}|${meeting.title}` : '';
   return (
     <div className="meet-hero deck" aria-label="Next meeting" data-tone={status.tone} data-plain={meeting ? undefined : 'true'}>
@@ -407,6 +411,12 @@ export function Hero({ m, meeting, label, events, picked }: { m: MeetState; meet
       </div>
       <Keys meeting={meeting} m={m} openKey={openKey} showBrief={showBrief} />
       {people && <People people={people} meetingId={meetingId} />}
+      {overlap && !call && (
+        <div className="meet-conflict" role="status" {...tip(overlap)}>
+          <IconAlertTriangle size={18} stroke={2} aria-hidden="true" />
+          <span className="ellipsis2">{overlap}</span>
+        </div>
+      )}
       <MeetLights />
       {(brief || lightsNote || m.notice) && (
         <div className="meet-hero-line">

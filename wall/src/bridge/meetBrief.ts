@@ -61,6 +61,86 @@ export interface BriefItem {
   group?: string | null;
   /** `b<read>-<n>` for `wall2_meet_brief_open` when Rust holds a link for the item; never the link. */
   openKey: string | null;
+  /** Mail only (Meet v2): the stable thread id, `t` and 16 hex, for `readThread`. */
+  thread?: string | null;
+  /** Mail only (Meet v2): messages in the thread, 1 to 999. */
+  messages?: number | null;
+}
+
+/** Meet v2: who the brief is about, from the CRM (never from mail signatures). */
+export interface BriefHeader {
+  name: string;
+  role: string | null;
+  company: string | null;
+}
+
+export type OpenItemOwner = 'you' | 'them' | 'both';
+export type OpenItemStatus = 'ask' | 'review' | 'confirm' | 'owed' | 'done';
+
+/** One thing to settle in the call. */
+export interface OpenItem {
+  title: string;
+  detail: string | null;
+  owner: OpenItemOwner | null;
+  status: OpenItemStatus | null;
+  statusLabel: string | null;
+}
+
+/** One step of where it stands. `when` is `YYYY-MM-DD`. */
+export interface StandStep {
+  step: string;
+  state: 'done' | 'wait' | 'next';
+  when: string | null;
+}
+
+export interface DigestFile {
+  name: string;
+  when: string | null;
+}
+
+/** The digest: why this call, what to settle, where it stands, files. Null when it is off or not built. */
+export interface BriefDigest {
+  why: string | null;
+  whySource: 'calendly' | 'invite' | 'mail' | null;
+  openItems: OpenItem[];
+  stands: StandStep[];
+  files: DigestFile[];
+}
+
+export interface BriefSeries {
+  recurring: boolean;
+  previousStart: string | null;
+}
+
+/** An accepted work meeting that overlaps this one. */
+export interface BriefOverlap {
+  title: string;
+  start: string;
+  end: string;
+}
+
+/** A suggested follow-up task (rendered by the follow-ups work; typed here). */
+export interface FollowupSuggestion {
+  id: string;
+  title: string;
+  dueWords: string | null;
+  due: string | null;
+  mine: boolean;
+  source: 'krisp' | 'brief';
+  quote: string | null;
+}
+
+export interface BriefFollowups {
+  krisp: 'waiting' | 'ready' | 'none' | 'late';
+  summary: string[];
+  suggestions: FollowupSuggestion[];
+}
+
+/** While the brief builds: counts only. */
+export interface BuildProgress {
+  phase: 'mail' | 'notes' | 'summary';
+  threads: number;
+  messages: number;
 }
 
 /** What `wall2_meet_brief` answers. Caps: 8 people, 5 deals, 40 items, title 120, preview 200, 5 actions of 120. */
@@ -75,6 +155,27 @@ export interface BriefOut {
   people: BriefPerson[];
   deals: BriefDeal[];
   items: BriefItem[];
+  /** Meet v2: every field below is optional (an older helper or wall sends none). */
+  header?: BriefHeader | null;
+  digest?: BriefDigest | null;
+  series?: BriefSeries | null;
+  overlap?: BriefOverlap[];
+  followups?: BriefFollowups | null;
+  progress?: BuildProgress | null;
+}
+
+/** One message of a thread: plain text with its line breaks kept. */
+export interface ThreadMessage {
+  from: string;
+  when: string | null;
+  me: boolean;
+  text: string;
+}
+
+/** What `wall2_meet_brief_thread` answers: one thread, oldest first. */
+export interface ThreadOut {
+  subject: string;
+  messages: ThreadMessage[];
 }
 
 /** What the token status commands answer: never the token, its length or any part of it. */
@@ -87,6 +188,9 @@ export type PersonAction = 'copy' | 'email' | 'teams' | 'contact';
 
 /** The brief for a meeting. `key` is the meeting key from the last `wall2_meet_next` read. */
 export const readBrief = (key: string): Promise<BriefOut> => invoke<BriefOut>('wall2_meet_brief', { key });
+
+/** One whole thread of the meeting's brief. Rejects with a brief word, or `none` when the helper does not know it (an older helper). */
+export const readThread = (key: string, thread: string): Promise<ThreadOut> => invoke<ThreadOut>('wall2_meet_brief_thread', { key, thread });
 
 /** Open the link behind an item's `openKey` (checked again in Rust). */
 export const openBriefItem = (openKey: string): Promise<void> => invoke<void>('wall2_meet_brief_open', { openKey });

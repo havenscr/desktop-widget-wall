@@ -61,18 +61,33 @@ function Entry({ e, newest, now, onCancel, onOpen }: { e: AskEntry; newest: bool
       {e.phase === 'asking' && (
         <div className="ask-wait">
           <span className="meet-dimline">{searchingLine((now - e.at) / 1000)}</span>
-          <button type="button" className="meet-btn" onClick={onCancel}>
-            <IconX size={20} aria-hidden="true" />
-            Cancel
+          <button type="button" className="ask-x" onClick={onCancel} aria-label="Stop" {...tip('Stop')}>
+            <IconX size={16} stroke={2} aria-hidden="true" />
           </button>
         </div>
       )}
       {e.phase === 'error' && <div className="meet-notice ask-err">{e.word}</div>}
       {e.phase === 'done' && (
         <>
-          <div className="ask-a" data-old={newest ? undefined : 'true'}>
-            {e.a}
-          </div>
+          {e.s ? (
+            <div className="ask-s" data-old={newest ? undefined : 'true'}>
+              <div className="ask-sh">{e.s.headline}</div>
+              {e.s.sections.map((sec, i) => (
+                <div key={`${sec.title}-${i}`} className="ask-ssec">
+                  <div className="ask-st">{sec.title}</div>
+                  <ul>
+                    {sec.items.map((it, k) => (
+                      <li key={`${it}-${k}`}>{it}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="ask-a" data-old={newest ? undefined : 'true'}>
+              {e.a}
+            </div>
+          )}
           {newest && e.sources.length > 0 && (
             <div className="ask-srcs">
               {e.sources.slice(0, MAX_ROWS).map((s, i) => (

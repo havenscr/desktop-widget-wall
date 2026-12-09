@@ -240,3 +240,55 @@
 .meet-ask.ask-in .meet-ask-in {
   font-size: 21px;
 }
+
+/* Meet v2: the structured answer (headline, small cyan section titles, bullet items), plain text only. */
+.ask-s {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: var(--tx);
+  overflow-wrap: anywhere;
+}
+.ask-s[data-old] {
+  color: var(--dim);
+}
+.ask-sh {
+  font: 600 21px/1.35 var(--body);
+}
+.ask-st {
+  font: 600 16px/1 var(--disp);
+  letter-spacing: 0.16em;
+  color: var(--cyan);
+  text-transform: uppercase;
+  margin: 4px 0 6px;
+}
+.ask-ssec ul {
+  margin: 0 0 0 22px;
+  padding: 0;
+  font: 19px/1.4 var(--body);
+}
+.ask-ssec li {
+  margin: 2px 0;
+}
+/* The small round Stop beside the timer. */
+.ask-x {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(183, 175, 214, 0.3);
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+.ask-x:hover {
+  color: var(--tx);
+  border-color: var(--dim);
+}
+.ask-x:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}

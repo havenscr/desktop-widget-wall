@@ -55,13 +55,14 @@ function measureMeet() {
     island: box('.meet .meet-island'),
     next: box('.meet .meet-later'),
   };
-  // Text under 16 px anywhere in the tab.
+  // Text under 16 px anywhere in the tab. The ring's unit word is the one exception: it must fit inside the 120 px ring with
+  // room to spare (Meet v2 decision 5, the prototype's .dial draws it at 11 px), so it is 12 px, upper case and tracked.
   const small = [];
   const walk = document.createTreeWalker(meet, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     if (!(n.textContent || '').trim()) continue;
     const el = n.parentElement;
-    if (!el || getComputedStyle(el).display === 'none') continue;
+    if (!el || getComputedStyle(el).display === 'none' || el.classList.contains('meet-ring-u')) continue;
     const size = parseFloat(getComputedStyle(el).fontSize);
     if (size < 15.95) small.push(`${size}px "${(n.textContent || '').trim().slice(0, 24)}" in ${el.className || el.tagName}`);
   }
@@ -189,6 +190,20 @@ export default {
       state('quiet card: nothing on file and nothing after it', 'meet=evening&call=teams&brief=empty', ['Evening class', 'Nothing on file for this one.', '!Up next']),
       state('Today list: a click on Lunch with Sam puts it in the hero, Today at and Back to now', 'meet=before', ['Today at', 'Back to now', 'Lunch with Sam', 'On screen'], '.meet-trow-main[aria-label^="Show Lunch"]'),
       state('brief building', 'meet=known&call=teams&brief=building', ['Getting the brief ready']),
+      // Meet v2 tour (steps 1 to 10): the digest card, the thread reader, the sharpen row, the series view and the structured Ask.
+      state('v2 1 client call: why line, Settle today, Where it stands, Threads, Sharpen', 'meet=before&brief=v2', ['Jordan Ashby', 'Why this call:', 'their booking note', 'Settle today', 'Ask them', 'Where it stands', 'Threads', '12 messages', 'Sharpen', 'What is this call?', '!Contact']),
+      state('v2 2 the whole thread in the reader', 'meet=before&brief=v2', ['Kiln schedule dashboard', '4 messages', 'Jordan and you', 'Wide', 'Ask about this thread', 'Outlook', 'Looking forward to the call'], '.mb-th'),
+      state('v2 3 the wide reader over the meeting', 'meet=before&brief=v2', ['Narrow', 'Kiln schedule dashboard'], '.mb-th >> .mb-hd-r .meet-btn'),
+      state('v2 4 sharpen: the call type pop-over', 'meet=before&brief=v2', ['What is this call? The brief reorders to suit it.', 'Review answers', 'Status check'], '.mb-sharp .mb-sbtn'),
+      state('v2 4 sharpen: the pin pop-over', 'meet=before&brief=v2', ['Pin a thread so it always leads this brief', 'Glazing room screens'], '.mb-sharp .mb-sbtn:nth-of-type(2)'),
+      state('v2 4 sharpen: the note pop-over', 'meet=before&brief=v2', ['A note for this brief (only you see it)', 'Save'], '.mb-sharp .mb-sbtn:nth-of-type(3)'),
+      state('v2 5 partner call: answers to give, owed by you, the overlap flag', 'meet=before&brief=v2partner', ['Ines Marlow', 'Owed by you:', 'The draft agenda', 'Overlaps 2 meetings']),
+      state('v2 6 recurring client series: since last session, still open', 'meet=before&brief=v2series', ['recurring', 'Since last session', 'Still open', 'carried from earlier sessions', 'Overlaps Model checker add-on']),
+      state('v2 7 internal series: since last week, threads', 'meet=before&brief=v2internal', ['recurring', 'Since last session', 'Newsletter for January']),
+      state('v2 8 personal: Up next with something on file', 'meet=blocked&brief=v2personal', ['nothing on file', 'Up next with something on file', 'open items to settle', 'Open its brief']),
+      state('v2 9 brief not ready: getting the brief ready with counts', 'meet=before&brief=v2building', ['Getting the brief ready', 'Reading 2 threads (17 messages).', '!nothing on file']),
+      state('v2 10 structured Ask: searching with the round stop', 'meet=before&brief=v2&askall=slow', ['Searching...', '!Cancel'], '.mb-th >> .mb-hd-r .meet-btn:nth-child(2)'),
+      state('v2 10 structured Ask: the answer in sections', 'meet=before&brief=v2&askall=structured', ['The second delivery moved to Jan 13', 'What changed', 'Still open'], '.mb-th >> .mb-hd-r .meet-btn:nth-child(2)'),
       state('brief not connected: one faint line', 'meet=known&call=teams', ['Meeting brief not connected', 'Agenda']),
       state('brief failed: a Retry key', 'meet=known&call=teams&brief=failed', ['Meeting brief could not be read', 'Retry']),
       state('brief refused by the box', 'meet=known&call=teams&brief=forbidden', ['The box refused the brief key']),

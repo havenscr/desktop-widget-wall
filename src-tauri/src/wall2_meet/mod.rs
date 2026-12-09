@@ -10,6 +10,7 @@ mod auth;
 mod colours;
 pub(crate) mod ask;
 pub(crate) mod brief;
+pub(crate) mod brief_v2;
 pub(crate) mod brief_token;
 mod contacts;
 mod desktop;

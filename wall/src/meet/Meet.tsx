@@ -298,6 +298,7 @@ export function Meet() {
           meeting={parts.briefKey !== undefined ? parts.meeting : undefined}
           label={parts.meeting ? (labels.get(parts.meeting.accountId) ?? null) : null}
           upNext={parts.meeting && !onAir ? pickUpNext(meetingsAfter(list, parts.meeting, m.now), m.now) : undefined}
+          onPick={!onAir && !call ? setPick : undefined}
         />
       }
       next={parts.next}

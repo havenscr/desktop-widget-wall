@@ -4171,6 +4171,7 @@ pub fn run() {
             wall2_meet::brief_token::wall2_meet_brief_token_status,
             wall2_meet::brief::wall2_meet_brief,
             wall2_meet::brief::wall2_meet_brief_open,
+            wall2_meet::brief_v2::wall2_meet_brief_thread,
             wall2_meet::brief::wall2_meet_brief_ask,
             wall2_meet::brief::wall2_meet_brief_health,
             wall2_meet::ask::wall2_ask,

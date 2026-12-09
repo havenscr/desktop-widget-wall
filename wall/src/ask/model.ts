@@ -1,4 +1,4 @@
-import type { AskSource, AskSourceKind } from '../bridge/ask';
+import type { AskSource, AskSourceKind, AskStructured } from '../bridge/ask';
 
 /** Ask anything: its words and small rules in one place. */
 
@@ -12,6 +12,30 @@ export const MAX_TURNS = 6;
 export const MAX_ROWS = 3;
 /** The thread keeps at most this many questions in memory. */
 export const MAX_THREAD = 20;
+
+const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+
+/**
+ * The structured answer, checked again on this side (Rust already shaped it): a headline, up to four sections of up to six
+ * plain-text items, and the proposed task passed through for the task work. Null when there is no headline: the chat shows `a`.
+ */
+export function structuredOf(v: unknown): AskStructured | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const headline = str(o.headline, 200);
+  if (!headline) return null;
+  const sections = (Array.isArray(o.sections) ? o.sections : [])
+    .map((x) => {
+      const r = (x ?? {}) as Record<string, unknown>;
+      const title = str(r.title, 40);
+      const items = (Array.isArray(r.items) ? r.items : []).map((i) => str(i, 200)).filter((i): i is string => !!i).slice(0, 6);
+      return title && items.length > 0 ? { title, items } : null;
+    })
+    .filter((x): x is AskStructured['sections'][number] => !!x)
+    .slice(0, 4);
+  const task = o.task && typeof o.task === 'object' ? (o.task as AskStructured['task']) : null;
+  return { headline, sections, task };
+}
 
 export const searchingLine = (seconds: number): string => `Searching... ${Math.max(0, Math.floor(seconds))} s`;
 

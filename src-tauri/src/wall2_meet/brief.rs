@@ -27,6 +27,8 @@ const NOT_CONFIGURED: &str = "not-configured";
 const INVALID_CONFIG: &str = "invalid-config";
 pub(crate) const NOT_SET_UP: &str = "not-set-up";
 const FORBIDDEN: &str = "forbidden";
+/// A 404 from the helper. Only the thread read passes it on; every other read turns it into `failed` as before.
+pub(crate) const NOT_FOUND: &str = "none";
 pub(crate) const GONE: &str = "gone";
 pub(crate) const FAILED: &str = "failed";
 
@@ -38,7 +40,7 @@ const ASK_TIMEOUT: Duration = Duration::from_secs(60);
 /// Ask anything: the helper takes up to 40 seconds for one ask, so 50 in all.
 const ASK_ALL_TIMEOUT: Duration = Duration::from_secs(50);
 /// The ask answer is read up to this many bytes; one more and the ask fails.
-pub(crate) const MAX_ASK_ANSWER: usize = 8 * 1024;
+pub(crate) const MAX_ASK_ANSWER: usize = 16 * 1024;
 pub(crate) const MAX_QUESTION: usize = 300;
 pub(crate) const MAX_REPLY: usize = 1200;
 pub(crate) const MAX_TURNS: usize = 3;
@@ -207,7 +209,7 @@ pub(crate) fn clean_text(raw: &str, max: usize) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-fn text_at(v: &Value, key: &str, max: usize) -> Option<String> {
+pub(crate) fn text_at(v: &Value, key: &str, max: usize) -> Option<String> {
     v.get(key).and_then(Value::as_str).and_then(|s| clean_text(s, max))
 }
 
@@ -282,11 +284,11 @@ pub(crate) fn rfc3339(s: &str) -> Option<String> {
     zone_ok.then(|| s.to_string())
 }
 
-fn time_at(v: &Value, key: &str) -> Option<String> {
+pub(crate) fn time_at(v: &Value, key: &str) -> Option<String> {
     v.get(key).and_then(Value::as_str).and_then(rfc3339)
 }
 
-fn word_of(v: Option<&Value>, allowed: &[&'static str]) -> Option<&'static str> {
+pub(crate) fn word_of(v: Option<&Value>, allowed: &[&'static str]) -> Option<&'static str> {
     let s = v.and_then(Value::as_str)?;
     allowed.iter().copied().find(|a| *a == s)
 }
@@ -357,6 +359,10 @@ pub struct ItemOut {
     pub group: Option<String>,
     /// `b<read>-<n>` when Rust holds a link for this item, else null. Never the link or the id.
     pub open_key: Option<String>,
+    /// Mail only: the stable thread id, `t` and 16 lowercase hex, for `wall2_meet_brief_thread`.
+    pub thread: Option<String>,
+    /// Mail only: how many messages the thread holds, 1 to 999.
+    pub messages: Option<u32>,
 }
 
 /// What the page gets. No URL, token, address or helper id anywhere in it.
@@ -375,6 +381,13 @@ pub struct BriefOut {
     pub people: Vec<BriefPerson>,
     pub deals: Vec<DealOut>,
     pub items: Vec<ItemOut>,
+    /// Meet v2 (every one optional; an older helper sends none of them). See `brief_v2.rs`.
+    pub header: Option<super::brief_v2::HeaderOut>,
+    pub digest: Option<super::brief_v2::DigestOut>,
+    pub series: Option<super::brief_v2::SeriesOut>,
+    pub overlap: Vec<super::brief_v2::OverlapOut>,
+    pub followups: Option<super::brief_v2::FollowupsOut>,
+    pub progress: Option<super::brief_v2::ProgressOut>,
 }
 
 // Section: links (Rust builds every URL from an id; none crosses the wire)
@@ -583,6 +596,8 @@ fn shape_item(raw: &Value, n: usize, cfg: &BriefConfig, read: u64, next_link: &m
         unverified_sender: raw.get("unverifiedSender").and_then(Value::as_bool).unwrap_or(false),
         group: text_at(raw, "group", MAX_SHORT),
         open_key,
+        thread: if source == "mail" { raw.get("thread").and_then(Value::as_str).filter(|t| super::brief_v2::valid_thread_id(t)).map(str::to_string) } else { None },
+        messages: if source == "mail" { raw.get("messages").and_then(Value::as_u64).filter(|n| (1..=999).contains(n)).map(|n| n as u32) } else { None },
     })
 }
 
@@ -599,6 +614,12 @@ fn none_answer() -> BriefOut {
         people: Vec::new(),
         deals: Vec::new(),
         items: Vec::new(),
+        header: None,
+        digest: None,
+        series: None,
+        overlap: Vec::new(),
+        followups: None,
+        progress: None,
     }
 }
 
@@ -680,6 +701,12 @@ pub(crate) fn shape_answer(body: &Value, expected_k: &str, cfg: &BriefConfig, re
         people,
         deals,
         items,
+        header: obj.get("header").and_then(super::brief_v2::shape_header),
+        digest: obj.get("digest").and_then(super::brief_v2::shape_digest),
+        series: obj.get("series").and_then(super::brief_v2::shape_series),
+        overlap: obj.get("overlap").map(super::brief_v2::shape_overlap).unwrap_or_default(),
+        followups: obj.get("followups").and_then(super::brief_v2::shape_followups),
+        progress: if state == "building" { obj.get("progress").and_then(super::brief_v2::shape_progress) } else { None },
     };
     Ok((out, links))
 }
@@ -804,6 +831,7 @@ impl Helper for HttpHelper {
             }
             Ok(_) => Err(FAILED),
             Err(ureq::Error::Status(401 | 403, _)) => Err(FORBIDDEN),
+            Err(ureq::Error::Status(404, _)) => Err(NOT_FOUND),
             Err(_) => Err(FAILED),
         }
     }
@@ -855,6 +883,15 @@ pub(crate) fn ask_error_word(status: u16, body: &[u8]) -> &'static str {
     }
 }
 
+/// The brief and health reads keep their old word for a 404: `failed`.
+pub(crate) fn not_found_is_failed(e: &'static str) -> &'static str {
+    if e == NOT_FOUND {
+        FAILED
+    } else {
+        e
+    }
+}
+
 /// A reader capped at `max` plus one bytes; more than `max` fails.
 fn read_up_to<R: Read>(reader: R, max: usize) -> Result<Vec<u8>, &'static str> {
     let mut buf = Vec::new();
@@ -879,7 +916,7 @@ pub(crate) fn brief_with(
     let ical = ical.ok_or(GONE)?;
     let k = brief_key(token, ical);
     let read = begin_read(counter);
-    let bytes = helper.get(&format!("{}/wall/v1/brief?k={k}", cfg.base), token)?;
+    let bytes = helper.get(&format!("{}/wall/v1/brief?k={k}", cfg.base), token).map_err(not_found_is_failed)?;
     let value: Value = serde_json::from_slice(&bytes).map_err(|_| FAILED)?;
     let (out, links) = shape_answer(&value, &k, cfg, read)?;
     // Only an answer for this key replaces the stored links. An answer for another key (or with
@@ -1010,7 +1047,7 @@ pub(crate) fn shape_health(bytes: &[u8]) -> Result<HealthOut, &'static str> {
 
 pub(crate) fn health_with(cfg: &BriefConfig, token: Option<&str>, helper: &dyn Helper) -> Result<HealthOut, &'static str> {
     let token = token.ok_or(NOT_SET_UP)?;
-    shape_health(&helper.get(&format!("{}/wall/v1/brief/health", cfg.base), token)?)
+    shape_health(&helper.get(&format!("{}/wall/v1/brief/health", cfg.base), token).map_err(not_found_is_failed)?)
 }
 
 /// Ask one question about a meeting's brief. Content leaves only when the page calls this.

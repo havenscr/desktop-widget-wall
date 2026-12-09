@@ -1,4 +1,5 @@
 import type { AskAnswer, BriefHealth, BriefOut, BriefTokenStatus } from '../meetBrief';
+import { V2_BUILDING, V2_CLIENT, V2_INTERNAL, V2_PARTNER, V2_SERIES, V2_THREAD } from './meetBriefV2';
 import { mocks } from '../tauri';
 
 /**
@@ -176,7 +177,7 @@ export const BRIEF_MAIL_FAILED: BriefOut = {
   items: BRIEF_CLIENT.items.filter((i) => i.source !== 'mail'),
 };
 
-/** `?brief=ready|empty|building|off|forbidden|failed|many|grouped|manygroups|team|new|mixed|mailfail|blocked` picks the answer for every meeting; the default is `off`. */
+/** `?brief=v2|v2partner|v2series|v2internal|v2building|v2personal|ready|empty|building|off|forbidden|failed|many|grouped|manygroups|team|new|mixed|mailfail|blocked` picks the answer for every meeting; the default is `off`. */
 const briefMode = (): string => {
   try {
     return new URLSearchParams(globalThis.location?.search ?? '').get('brief') ?? 'off';
@@ -258,6 +259,19 @@ export function registerMeetBriefMocks(): void {
     switch (briefMode()) {
       case 'ready':
         return args.key.startsWith('d') ? BRIEF_DAY_PICK : BRIEF_CLIENT;
+      case 'v2':
+        return V2_CLIENT;
+      case 'v2partner':
+        return V2_PARTNER;
+      case 'v2series':
+        return V2_SERIES;
+      case 'v2internal':
+        return V2_INTERNAL;
+      case 'v2building':
+        return V2_BUILDING;
+      case 'v2personal':
+        // The meeting on screen has nothing on file; the next one is the partner call.
+        return args.key.endsWith('-0') ? BRIEF_EMPTY : V2_PARTNER;
       case 'team':
         return BRIEF_TEAM;
       case 'new':
@@ -287,6 +301,12 @@ export function registerMeetBriefMocks(): void {
     }
   });
   mocks.set('wall2_meet_brief_open', () => undefined);
+  // `?thread=none` answers like an older helper (404), so the reader keeps the preview.
+  mocks.set('wall2_meet_brief_thread', (args) => {
+    if (typeof args?.thread !== 'string' || !/^t[0-9a-f]{16}$/.test(args.thread)) throw 'gone';
+    if (new URLSearchParams(globalThis.location?.search ?? '').get('thread') === 'none') throw 'none';
+    return V2_THREAD;
+  });
   mocks.set('wall2_meet_person_action', (args) => {
     if (typeof args?.key !== 'string' || !/^p\d+-\d+$/.test(args.key)) throw 'gone';
     if (!['copy', 'email', 'teams', 'contact'].includes(String(args.action))) throw 'failed';

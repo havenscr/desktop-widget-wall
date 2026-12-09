@@ -1,0 +1,156 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mocks } from '../bridge/tauri';
+import { T3, V2_BUILDING, V2_CLIENT, V2_INTERNAL, V2_PARTNER, V2_SERIES, V2_THREAD } from '../bridge/devMocks/meetBriefV2';
+import { BriefBuilding, BriefV2 } from './BriefV2';
+import { ThreadReader, msgWhen, previewOf, whoLine } from './ThreadReader';
+import { SHARPEN_STORAGE, useSharpenStore } from './sharpen';
+import type { Meeting } from './model';
+import type { BriefItem } from '../bridge/meetBrief';
+
+const mtg = (title = 'Kiln dashboard review'): Meeting => ({ key: 'k', accountId: 'a', title, start: '2026-12-09T18:30:00Z', end: '2026-12-09T19:00:00Z', canJoin: false, details: null });
+const people = [{ name: 'Jordan Ashby', reply: 'yes' as const }];
+
+beforeEach(() => {
+  cleanup();
+  localStorage.clear();
+  useSharpenStore.setState({ all: {} });
+  mocks.clear();
+});
+
+describe('the v2 card', () => {
+  it('a client call: header from the brief, why line with its source, Settle today, Where it stands, Threads', () => {
+    const { container } = render(<BriefV2 out={V2_CLIENT} meeting={mtg()} people={people} onOpen={() => {}} />);
+    expect(container.querySelector('.meet-isl-hd')?.textContent).toContain('Jordan Ashby · Finance Director, Lakeshore Ceramics · Kiln dashboard');
+    expect(container.textContent).not.toContain('Contact');
+    expect(container.querySelector('.mb-why-s')?.textContent).toBe('their booking note');
+    expect(screen.getByRole('heading', { name: /Settle today/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Where it stands/ })).toBeTruthy();
+    expect(screen.getByText('Kiln schedule dashboard')).toBeTruthy();
+    expect(screen.getByText('12 messages')).toBeTruthy();
+  });
+
+  it('a thread row asks the island to open the reader', () => {
+    const onOpen = vi.fn();
+    render(<BriefV2 out={V2_CLIENT} meeting={mtg()} people={people} onOpen={onOpen} />);
+    fireEvent.click(screen.getByText('Kiln schedule dashboard'));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ title: 'Kiln schedule dashboard' }));
+  });
+
+  it('a partner call: what you owe sits in the amber box', () => {
+    const { container } = render(<BriefV2 out={V2_PARTNER} meeting={mtg()} people={people} onOpen={() => {}} />);
+    expect(container.querySelector('.mb-owed')?.textContent).toBe('Owed by you: The draft agenda: promised in the last thread');
+  });
+
+  it('a series: the title leads, Since last session and Still open, and the Since toggle', () => {
+    const { container } = render(<BriefV2 out={V2_SERIES} meeting={mtg('Harbor weekly session')} people={people} onOpen={() => {}} />);
+    expect(container.querySelector('.meet-isl-hd')?.textContent).toContain('Harbor weekly session · recurring');
+    expect(screen.getByRole('heading', { name: /Since last session/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Still open/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Since last session' }));
+    expect(screen.queryByRole('heading', { name: /Since last session/ })).toBeNull();
+  });
+
+  it('an internal series with no digest shows its threads and no quiet line', () => {
+    render(<BriefV2 out={V2_INTERNAL} meeting={mtg('Team weekly')} people={[]} onOpen={() => {}} />);
+    expect(screen.getByText('Newsletter for January')).toBeTruthy();
+    expect(screen.queryByText('No digest for this meeting yet.')).toBeNull();
+  });
+});
+
+describe('the sharpen row', () => {
+  it('call type: the pop-over picks one, the button names it and the columns reorder', () => {
+    const { container } = render(<BriefV2 out={V2_CLIENT} meeting={mtg()} people={people} onOpen={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'What is this call?' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Call type' })).getByRole('button', { name: 'Status check' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Call: Status check' })).toBeTruthy();
+    expect(container.querySelector('.mb-col .meet-sec-hd')?.textContent).toMatch(/Where it stands/);
+  });
+
+  it('pin and hide a thread; the pinned one leads and the hidden one leaves the list', () => {
+    const { container } = render(<BriefV2 out={V2_SERIES} meeting={mtg('Harbor weekly session')} people={people} onOpen={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pin a thread' }));
+    const pop = screen.getByRole('dialog', { name: 'Pin a thread' });
+    fireEvent.click(within(pop).getByRole('button', { name: 'Pilot checklist' }));
+    fireEvent.click(within(pop).getByRole('button', { name: 'Hide Fuel card numbers' }));
+    expect(screen.getByRole('button', { name: 'Pinned: Pilot checklist' })).toBeTruthy();
+    const titles = [...container.querySelectorAll('.mb-th-t')].map((e) => e.textContent);
+    expect(titles[0]).toBe('Pilot checklist');
+    expect(titles).not.toContain('Fuel card numbers');
+  });
+
+  it('a private note is kept on this wall only, and Escape closes a pop-over', () => {
+    let sent = 0;
+    mocks.set('wall2_meet_brief', () => void (sent += 1));
+    render(<BriefV2 out={V2_CLIENT} meeting={mtg()} people={people} onOpen={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your note' }), { target: { value: 'Goal: a date for the draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText(/Goal: a date for the draft/)).toBeTruthy();
+    expect(localStorage.getItem(SHARPEN_STORAGE)).toContain('Goal: a date for the draft');
+    expect(sent).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('building', () => {
+  it('Getting the brief ready with the counts, the header from the brief, never the no history line', () => {
+    const { container } = render(<BriefBuilding out={V2_BUILDING} title="Kiln dashboard review" />);
+    expect(screen.getByText('Getting the brief ready')).toBeTruthy();
+    expect(screen.getByText('Reading 2 threads (17 messages).')).toBeTruthy();
+    expect(container.querySelector('.meet-isl-hd')?.textContent).toContain('Jordan Ashby · Lakeshore Ceramics');
+    expect(container.textContent).not.toMatch(/no history|nothing on file/i);
+  });
+});
+
+const item: BriefItem = { ...V2_CLIENT.items[0], thread: T3 };
+
+describe('the thread reader', () => {
+  it('reads the whole thread: newest first in the list, the newest in full with its line breaks', async () => {
+    let asked: unknown = null;
+    mocks.set('wall2_meet_brief_thread', (a) => ((asked = a), V2_THREAD));
+    const { container } = render(<ThreadReader briefKey="b" item={item} thread={T3} wide={false} onWide={() => {}} onBack={() => {}} onAsk={() => {}} />);
+    await act(async () => {});
+    expect(asked).toEqual({ key: 'b', thread: T3 });
+    const opts = screen.getAllByRole('option');
+    expect(opts).toHaveLength(4);
+    expect(opts[0].getAttribute('aria-selected')).toBe('true');
+    expect(container.querySelector('.mb-txt')?.textContent).toBe(V2_THREAD.messages[3].text);
+    fireEvent.click(opts[1]);
+    expect(container.querySelector('.mb-txt')?.textContent).toContain('\n\n1. Each load has its own row.');
+    expect(container.querySelector('.meet-isl-hd')?.textContent).toContain('Kiln schedule dashboard · 4 messages · Jordan and you');
+  });
+
+  it('an older helper (404) or a failure keeps the preview', async () => {
+    mocks.set('wall2_meet_brief_thread', () => Promise.reject('none'));
+    const { container } = render(<ThreadReader briefKey="b" item={item} thread={T3} wide={false} onWide={() => {}} onBack={() => {}} onAsk={() => {}} />);
+    await act(async () => {});
+    expect(container.querySelector('.mb-rfallback .mb-txt')?.textContent).toBe(item.preview);
+  });
+
+  it('Wide, Ask about this thread and Escape back', async () => {
+    mocks.set('wall2_meet_brief_thread', () => V2_THREAD);
+    const onWide = vi.fn();
+    const onAsk = vi.fn();
+    const onBack = vi.fn();
+    render(<ThreadReader briefKey="b" item={item} thread={T3} wide={false} onWide={onWide} onBack={onBack} onAsk={onAsk} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Wide' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask about this thread' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onWide).toHaveBeenCalled();
+    expect(onAsk).toHaveBeenCalledWith('Kiln schedule dashboard');
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it('words: dates, previews and who is in it', () => {
+    expect(msgWhen(null)).toBe('');
+    expect(msgWhen('nope')).toBe('');
+    expect(previewOf('a\n\n  b')).toBe('a b');
+    expect(whoLine({ subject: 's', messages: [{ from: 'Ana Ruiz', when: null, me: false, text: '' }, { from: 'Bo Li', when: null, me: false, text: '' }, { from: 'You', when: null, me: true, text: '' }] })).toBe('Ana, Bo and you');
+    expect(whoLine({ subject: 's', messages: [{ from: 'Ana Ruiz', when: null, me: false, text: '' }] })).toBe('Ana');
+  });
+});

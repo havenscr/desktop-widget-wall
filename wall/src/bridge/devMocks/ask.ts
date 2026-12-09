@@ -2,7 +2,7 @@ import type { AskAllAnswer, AskSource } from '../ask';
 import { mocks } from '../tauri';
 
 /**
- * Invented answers for Ask anything (`wall2_ask`). `?askall=ok|slow|busy|limit|failing|unverified|empty` picks the state;
+ * Invented answers for Ask anything (`wall2_ask`). `?askall=ok|structured|slow|busy|limit|failing|unverified|empty` picks the state;
  * the default is `ok`. Every name, company and domain here is made up; nothing is a URL, an id or an address.
  */
 const mode = (): string => {
@@ -38,6 +38,19 @@ const ANSWERS: Record<string, AskAllAnswer> = {
     sources: [UNVERIFIED_ROW, ROWS[0], ROWS[2]],
   },
   empty: { a: 'Not found. Nothing in your mail, chats, calls or calendar mentions that.', model: 'Sonnet', sources: [] },
+  structured: {
+    a: 'Dana Whitlock moved the second delivery to Jan 13, and Marcus Veld confirmed it.',
+    model: 'Sonnet',
+    sources: ROWS,
+    s: {
+      headline: 'The second delivery moved to Jan 13, and the launch still holds.',
+      sections: [
+        { title: 'What changed', items: ['Dana Whitlock moved it from Jan 6 to Jan 13 (mail, Dec 2).', 'The warehouse is closed the week of Jan 6.'] },
+        { title: 'Still open', items: ['Dana to confirm the new date in writing.', 'Check the launch checklist for anything tied to Jan 6.'] },
+      ],
+      task: null,
+    },
+  },
 };
 
 export function registerAskMocks(): void {

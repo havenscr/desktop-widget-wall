@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AskAllAnswer, AskSource } from '../bridge/ask';
 import { mocks } from '../bridge/tauri';
 import { AskChat, PanelSwitch } from './AskChat';
-import { kindLine, msToMidnight, searchingLine, shortDate } from './model';
+import { kindLine, msToMidnight, searchingLine, shortDate, structuredOf } from './model';
 import { resetAsk, useAskStore } from './store';
 
 const flush = () => act(async () => {});
@@ -77,7 +77,7 @@ describe('the thread', () => {
     expect(calls).toEqual([{ q: 'When is the delivery?', turns: [], key: '1-0' }]);
     expect(screen.getByText('When is the delivery?')).toBeTruthy();
     expect(screen.getByText('Searching... 0 s')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
     await act(async () => replies[0](ANSWER));
     expect(screen.queryByText(/Searching/)).toBeNull();
     expect(screen.getByText('Dana moved it to Jan 13.')).toBeTruthy();
@@ -136,7 +136,7 @@ describe('the thread', () => {
     await ask('Long one?');
     await act(async () => void (await vi.advanceTimersByTimeAsync(45_000)));
     expect(screen.getByText('Searching... 45 s')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
     await act(async () => replies[0](ANSWER));
     expect(screen.getByText('Dana moved it to Jan 13.')).toBeTruthy();
   });
@@ -144,7 +144,7 @@ describe('the thread', () => {
   it('Cancel drops the question and a late answer is ignored', async () => {
     chat();
     await ask('Slow one?');
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(screen.queryByText('Slow one?')).toBeNull();
     await act(async () => replies[0](ANSWER));
     expect(screen.queryByText('Dana moved it to Jan 13.')).toBeNull();
@@ -198,6 +198,41 @@ describe('the thread', () => {
     await act(async () => replies[0]({ ...ANSWER, a: '<b>bold</b> <a href="x">link</a>' }));
     expect(screen.getByText('<b>bold</b> <a href="x">link</a>')).toBeTruthy();
     expect(document.querySelector('.ask-chat a, .ask-chat b')).toBeNull();
+  });
+});
+
+describe('structured answers', () => {
+  const S = { headline: 'The delivery moved to Jan 13.', sections: [{ title: 'What changed', items: ['Moved from Jan 6.', 'Warehouse closed that week.'] }, { title: 'Still open', items: ['Confirm in writing.'] }], task: null };
+
+  it('structuredOf needs a headline and keeps at most four sections of six plain items', () => {
+    expect(structuredOf(null)).toBeNull();
+    expect(structuredOf({ sections: S.sections })).toBeNull();
+    const many = structuredOf({ headline: 'h', sections: Array.from({ length: 6 }, (_, k) => ({ title: `T${k}`, items: Array.from({ length: 9 }, (_, j) => `i${j}`) })) });
+    expect(many?.sections).toHaveLength(4);
+    expect(many?.sections[0].items).toHaveLength(6);
+    expect(structuredOf({ headline: 'h', sections: [{ title: '', items: ['x'] }, { title: 'T', items: [] }, { title: 'U', items: [3, 'ok'] }] })?.sections).toEqual([{ title: 'U', items: ['ok'] }]);
+  });
+
+  it('the chat draws the headline and sections as plain text, and falls back to a without s', async () => {
+    chat();
+    await ask('When is the delivery?');
+    await act(async () => replies[0]({ ...ANSWER, s: { ...S, headline: '<b>The delivery moved to Jan 13.</b>' } }));
+    expect(document.querySelector('.ask-sh')?.textContent).toBe('<b>The delivery moved to Jan 13.</b>');
+    expect([...document.querySelectorAll('.ask-st')].map((e) => e.textContent)).toEqual(['What changed', 'Still open']);
+    expect(document.querySelectorAll('.ask-ssec li')).toHaveLength(3);
+    expect(document.querySelector('.ask-chat b')).toBeNull();
+    expect(screen.queryByText(ANSWER.a)).toBeNull();
+    await ask('And the launch?');
+    await act(async () => replies[1]({ ...ANSWER, s: null }));
+    expect(screen.getByText(ANSWER.a)).toBeTruthy();
+  });
+
+  it('the cancel is a small round X beside the timer', async () => {
+    chat();
+    await ask('Slow?');
+    const x = screen.getByRole('button', { name: 'Stop' });
+    expect(x.className).toContain('ask-x');
+    expect(x.textContent).toBe('');
   });
 });
 

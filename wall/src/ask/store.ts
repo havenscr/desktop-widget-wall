@@ -1,12 +1,12 @@
 import { create } from 'zustand';
-import { askAnything, type AskSource } from '../bridge/ask';
+import { askAnything, type AskSource, type AskStructured } from '../bridge/ask';
 import type { AskModel, AskTurn } from '../bridge/meetBrief';
 import { cleanQuestion, errorWord, MAX_A } from '../meet/askModel';
-import { dayOf, MAX_THREAD, MAX_TURNS } from './model';
+import { dayOf, MAX_THREAD, MAX_TURNS, structuredOf } from './model';
 
 export type AskEntry =
   | { id: number; q: string; phase: 'asking'; at: number }
-  | { id: number; q: string; phase: 'done'; a: string; model: AskModel; sources: AskSource[] }
+  | { id: number; q: string; phase: 'done'; a: string; model: AskModel; sources: AskSource[]; s?: AskStructured | null }
   | { id: number; q: string; phase: 'error'; word: string };
 
 interface AskStore {
@@ -70,7 +70,7 @@ export const useAskStore = create<AskStore>((set, get) => ({
         if (!a) return settle({ id, q, phase: 'error', word: errorWord('failed') });
         const model: AskModel = out.model === 'Sonnet' || out.model === 'Opus' ? out.model : 'Claude';
         const sources = Array.isArray(out.sources) ? out.sources.slice(0, 5) : [];
-        settle({ id, q, phase: 'done', a, model, sources });
+        settle({ id, q, phase: 'done', a, model, sources, s: structuredOf(out.s) });
       },
       (e) => settle({ id, q, phase: 'error', word: errorWord(e) }),
     );

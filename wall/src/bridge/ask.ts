@@ -22,10 +22,35 @@ export interface AskSource {
   preview: string;
 }
 
+export interface AskSection {
+  title: string;
+  items: string[];
+}
+
+/** A task the answer proposes (shown by the task work after the wall's own checks). */
+export interface AskProposedTask {
+  title: string;
+  due: string | null;
+  time: string | null;
+  list: string | null;
+  quadrant: 'q1' | 'q2' | 'q3' | 'q4' | null;
+  estimate: '15' | '30' | '45' | '60plus' | null;
+  tags: string[];
+}
+
+/** The structured answer (Meet v2): plain text only. */
+export interface AskStructured {
+  headline: string;
+  sections: AskSection[];
+  task: AskProposedTask | null;
+}
+
 export interface AskAllAnswer {
   a: string;
   model: AskModel;
   sources: AskSource[];
+  /** Null or missing from an older helper: the chat shows `a`. */
+  s?: AskStructured | null;
 }
 
 export const askAnything = (q: string, turns: AskTurn[], key: string | null): Promise<AskAllAnswer> => invoke<AskAllAnswer>('wall2_ask', { q, turns, key });
