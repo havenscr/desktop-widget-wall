@@ -164,3 +164,59 @@ it('an answer that arrives after the meeting changed is ignored', async () => {
   await flush();
   expect(screen.getByRole('button', { name: 'Running late' }).textContent).toBe('Running late');
 });
+
+const redraw = (rerender: (ui: React.ReactElement) => void, m: Meeting) =>
+  rerender(
+    <>
+      <RunningLateKey k={spec} meeting={m} />
+      <HoverTipLayer />
+    </>,
+  );
+
+it('a key renewed by a read keeps the menu open, and the post goes with the newest key', async () => {
+  const { rerender } = draw(meeting('ok'));
+  fireEvent.click(screen.getByRole('button', { name: 'Running late' }));
+  expect(screen.getByRole('menu')).toBeTruthy();
+  // The native side mints a new action key on every read; the meeting is the same.
+  redraw(rerender, { ...meeting('ok'), key: '2-0' });
+  await flush();
+  expect(screen.getByRole('menu')).toBeTruthy();
+  fireEvent.click(screen.getByRole('menuitem', { name: '15 min' }));
+  await flush();
+  expect(calls).toEqual([{ command: 'wall2_meet_late', args: { key: '2-0', minutes: 15 } }]);
+  expect(screen.getByRole('button', { name: 'Running late' }).textContent).toBe('Posted');
+});
+
+it('a post in flight across a renewed key still says Posted; a refusal and Open chat instead survive a renewal and use the newest key', async () => {
+  let finish: (v: string) => void = () => undefined;
+  mocks.set('wall2_meet_late', () => new Promise<string>((r) => (finish = r)));
+  const { rerender } = draw(meeting('ok'));
+  fireEvent.click(screen.getByRole('button', { name: 'Running late' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '10 min' }));
+  await flush();
+  redraw(rerender, { ...meeting('ok'), key: '2-0' });
+  await flush();
+  expect(screen.getByRole('button', { name: 'Running late' }).textContent).toBe('Posting');
+  finish('sent');
+  await flush();
+  expect(screen.getByRole('button', { name: 'Running late' }).textContent).toBe('Posted');
+  await flush(10_000);
+  mocks.set('wall2_meet_late', () => Promise.reject(new Error('cant-post')));
+  fireEvent.click(screen.getByRole('button', { name: 'Running late' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '5 min' }));
+  await flush();
+  redraw(rerender, { ...meeting('ok'), key: '3-0' });
+  await flush();
+  expect(screen.getByRole('button', { name: 'Running late' }).textContent).toBe("Can't post here");
+  fireEvent.click(screen.getByRole('button', { name: 'Open chat instead' }));
+  await flush();
+  expect(calls).toEqual([{ command: 'wall2_meet_late_open_chat', args: { key: '3-0' } }]);
+});
+
+it('a real switch to another meeting still closes the menu', async () => {
+  const { rerender } = draw(meeting('ok'));
+  fireEvent.click(screen.getByRole('button', { name: 'Running late' }));
+  redraw(rerender, { ...meeting('ok'), key: '2-0', start: '2026-11-12T18:00:00Z', end: '2026-11-12T18:30:00Z' });
+  await flush();
+  expect(screen.queryByRole('menu')).toBeNull();
+});

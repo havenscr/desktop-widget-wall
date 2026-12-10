@@ -142,7 +142,7 @@ it('the answer words are read safely', () => {
   expect(dndLabel('Do Not Disturb', { state: 'on-wall' })).toBe('DND on');
 });
 
-it('a meeting key change before a press resolves leaves the key enabled', async () => {
+it('a switch to another meeting before a press resolves leaves the key enabled and drops the answer', async () => {
   let release: (v: unknown) => void = () => undefined;
   mocks.set('wall2_meet_dnd', () => new Promise((resolve) => (release = resolve)));
   const ui = (m: Meeting) => (
@@ -156,10 +156,53 @@ it('a meeting key change before a press resolves leaves the key enabled', async 
   fireEvent.click(key());
   await flush();
   expect((key() as HTMLButtonElement).disabled).toBe(true);
-  view.rerender(ui({ ...meeting('off'), key: '2-0' }));
+  view.rerender(ui({ ...meeting('off'), key: '2-0', start: '2026-11-12T18:00:00Z', end: '2026-11-12T18:30:00Z' }));
   await flush();
   release({ state: 'on-wall', until });
   await flush();
   expect((key() as HTMLButtonElement).disabled).toBe(false);
   expect(key().textContent).toBe('Do Not Disturb');
+});
+
+const ui = (m: Meeting) => (
+  <>
+    <DndKey k={spec} meeting={m} />
+    <HoverTipLayer />
+  </>
+);
+
+it('a key renewed by a read never reads Do Not Disturb again; a real switch to another meeting does', async () => {
+  const view = render(ui(meeting('off')));
+  await flush();
+  expect(calls).toEqual([{ command: 'read', args: { key: '1-0' } }]);
+  view.rerender(ui({ ...meeting('off'), key: '2-0' }));
+  await flush();
+  view.rerender(ui({ ...meeting('off'), key: '3-0' }));
+  await flush();
+  expect(calls.filter((c) => c.command === 'read')).toHaveLength(1);
+  view.rerender(ui({ ...meeting('off'), key: '4-0', start: '2026-11-12T18:00:00Z', end: '2026-11-12T18:30:00Z' }));
+  await flush();
+  expect(calls.filter((c) => c.command === 'read')).toEqual([
+    { command: 'read', args: { key: '1-0' } },
+    { command: 'read', args: { key: '4-0' } },
+  ]);
+});
+
+it('a press goes with the newest key, and its answer lands across a renewed key', async () => {
+  let release: (v: unknown) => void = () => undefined;
+  const view = render(ui(meeting('off')));
+  await flush();
+  view.rerender(ui({ ...meeting('off'), key: '2-0' }));
+  await flush();
+  mocks.set('wall2_meet_dnd', (args) => (calls.push({ command: 'dnd', args }), new Promise((resolve) => (release = resolve))));
+  fireEvent.click(key());
+  await flush();
+  expect(calls.filter((c) => c.command === 'dnd')).toEqual([{ command: 'dnd', args: { key: '2-0', on: true } }]);
+  view.rerender(ui({ ...meeting('off'), key: '3-0' }));
+  await flush();
+  release({ state: 'on-wall', until });
+  await flush();
+  expect((key() as HTMLButtonElement).disabled).toBe(false);
+  expect(key().className).toContain('lit');
+  expect(key().textContent).toBe('DND until 3:30 PM');
 });
