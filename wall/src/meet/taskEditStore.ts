@@ -3,7 +3,7 @@ import type { AddStep } from './addFlow';
 import type { TaskDraft } from './taskDraft';
 
 /** Where an open editor came from: an Ask answer's task card, or an item owed in mail on the brief's task view. */
-export type EditOrigin = { kind: 'ask'; answerId: string } | { kind: 'owed'; id: string };
+export type EditOrigin = { kind: 'ask'; answerId: string } | { kind: 'owed'; id: string; briefKey: string | null };
 
 export interface Editing {
   origin: EditOrigin;
@@ -20,8 +20,8 @@ interface TaskEditStore {
   editing: Editing | null;
   /** An Ask card's draft after Change and Save, by answer id. */
   askDrafts: Record<string, TaskDraft>;
-  /** An owed item's draft after Save, waiting for its own Add button, by item id. */
-  owedDraft: { id: string; title: string; draft: TaskDraft } | null;
+  /** An owed item's draft after Save, waiting for its own Add button, with the meeting it belongs to. */
+  owedDraft: { id: string; briefKey: string | null; title: string; draft: TaskDraft } | null;
   /** Ask cards that were added or put away, by answer id, so a remount (a tab switch) never offers Add again. */
   askResults: Record<string, AskResult>;
   setAskResult: (answerId: string, r: AskResult) => void;
@@ -43,7 +43,7 @@ export const useTaskEdit = create<TaskEditStore>((set, get) => ({
     const e = get().editing;
     if (!e) return;
     if (e.origin.kind === 'ask') set({ editing: null, askDrafts: { ...get().askDrafts, [e.origin.answerId]: draft } });
-    else set({ editing: null, owedDraft: { id: e.origin.id, title: draft.title, draft } });
+    else set({ editing: null, owedDraft: { id: e.origin.id, briefKey: e.origin.briefKey, title: draft.title, draft } });
   },
   clearOwed: () => set({ owedDraft: null }),
 }));

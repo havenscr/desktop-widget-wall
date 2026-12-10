@@ -1,0 +1,139 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { V2_BUILDING, V2_CLIENT, V2_THREAD } from '../bridge/devMocks/meetBriefV2';
+import { mocks } from '../bridge/tauri';
+import { resetAsk } from '../ask/store';
+import { resetLocksForTests } from './addFlow';
+import { CATCH_HINT } from './CatchUp';
+import { CATCH_SHOWN_KEY } from './FollowUps';
+import { emptyState, FOLLOWUPS_KEY } from './followupsModel';
+import { useFollowups } from './followupsStore';
+import { Island } from './Island';
+import type { Meeting } from './model';
+import { useTaskEdit } from './taskEditStore';
+import { WRAP_HINT } from './WrapUp';
+
+let brief: unknown;
+vi.mock('../onair/useOnAirLiveReport', () => ({ useOnAirLive: () => false }));
+vi.mock('./useBrief', () => ({ useBrief: (key: string | null) => (key ? brief : { out: null, err: null, gaveUp: false, loading: false, retry: () => {} }) }));
+
+const MIN = 60_000;
+const ready = (out: unknown) => ({ out, err: null, gaveUp: false, loading: false, retry: () => {} });
+const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+const mtg = (key: string, start: number, end: number): Meeting => ({ key, accountId: 'a', title: 'Kiln dashboard review', start: at(start), end: at(end), canJoin: false, details: null });
+
+/** One follow-up from an earlier call waiting in the queue. */
+function queueOne() {
+  act(() =>
+    useFollowups
+      .getState()
+      .see(
+        { key: 'earlier', title: 'Planning call', start: at(-180 * MIN), end: at(-150 * MIN) },
+        { krisp: 'ready', summary: [], suggestions: [{ id: 'q1', title: 'Send the planning notes', dueWords: null, due: null, mine: true, source: 'krisp', quote: null }] },
+      ),
+  );
+}
+
+beforeEach(() => {
+  cleanup();
+  localStorage.removeItem(FOLLOWUPS_KEY);
+  // The 5 PM showing is its own moment: mark it shown so these tests see the free-stretch one alone, at any hour.
+  const d = new Date();
+  localStorage.setItem(CATCH_SHOWN_KEY, JSON.stringify([`five:${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`]));
+  mocks.set('wall2_tasks_board', () => []);
+  mocks.set('wall2_tasks_lists', () => ['AE Work']);
+  mocks.set('wall2_task_tag_list', () => []);
+  resetAsk();
+});
+afterEach(() => {
+  mocks.clear();
+  resetLocksForTests();
+  useFollowups.setState({ state: emptyState(), openTasks: [], openTitles: [] });
+  useTaskEdit.setState({ editing: null, askDrafts: {}, owedDraft: null, askResults: {} });
+});
+
+it('Catch up shows on the card with no meeting picked, and while a brief is still building', async () => {
+  queueOne();
+  render(<Island details={null} />);
+  await act(async () => {});
+  expect(screen.getByText(CATCH_HINT)).toBeTruthy();
+  cleanup();
+  brief = ready(V2_BUILDING);
+  render(<Island details={null} briefKey="k" meeting={mtg('k', 60 * MIN, 90 * MIN)} />);
+  await act(async () => {});
+  expect(screen.getByText(CATCH_HINT)).toBeTruthy();
+});
+
+it('Catch up waits while the thread reader is open and shows once it closes', async () => {
+  brief = ready({ ...V2_CLIENT, followups: null });
+  mocks.set('wall2_meet_brief_thread', () => V2_THREAD);
+  const { container } = render(<Island details={null} briefKey="k" meeting={mtg('k', 60 * MIN, 90 * MIN)} />);
+  await act(async () => {});
+  fireEvent.click(screen.getByText('Kiln schedule dashboard'));
+  await act(async () => {});
+  queueOne();
+  await act(async () => {});
+  expect(container.querySelector('.mb-reader-wrap')).toBeTruthy();
+  expect(screen.queryByText(CATCH_HINT)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Brief/ }));
+  await act(async () => {});
+  expect(screen.getByText(CATCH_HINT)).toBeTruthy();
+});
+
+it('the wrap-up may still show over an open reader', async () => {
+  const followups = {
+    krisp: 'ready',
+    summary: ['Rollout moves to phase two'],
+    suggestions: [{ id: 'k1', title: 'Send the rollout estimate', dueWords: null, due: null, mine: true, source: 'krisp', quote: null }],
+  };
+  brief = ready({ ...V2_CLIENT, followups: null });
+  mocks.set('wall2_meet_brief_thread', () => V2_THREAD);
+  const { rerender, container } = render(<Island details={null} briefKey="k" meeting={mtg('k', 60 * MIN, 90 * MIN)} />);
+  await act(async () => {});
+  fireEvent.click(screen.getByText('Kiln schedule dashboard'));
+  await act(async () => {});
+  expect(container.querySelector('.mb-reader-wrap')).toBeTruthy();
+  // The call ends with the reader still open, and its follow-ups arrive.
+  brief = ready({ ...V2_CLIENT, followups });
+  rerender(<Island details={null} briefKey="k" meeting={mtg('k', -40 * MIN, -2 * MIN)} />);
+  await act(async () => {});
+  expect(screen.getByText(WRAP_HINT)).toBeTruthy();
+});
+
+it('an owed item Add belongs to its meeting; Later on one wrap-up stays put after visiting another', async () => {
+  const followups = {
+    krisp: 'ready',
+    summary: ['Rollout moves to phase two'],
+    suggestions: [{ id: 'k1', title: 'Send the rollout estimate', dueWords: null, due: null, mine: true, source: 'krisp', quote: null }],
+  };
+  brief = ready({ ...V2_CLIENT, followups });
+  useTaskEdit.setState({
+    owedDraft: {
+      id: 'a-0',
+      briefKey: 'a',
+      title: 'Send the signed change order',
+      draft: { title: 'Send the signed change order', due: null, time: null, allDay: true, quadrant: 'q2', estimate: null, list: null, tags: [] },
+    },
+  });
+  const ended = (k: string) => mtg(k, -40 * MIN, -2 * MIN);
+  const { rerender } = render(<Island details={null} briefKey="a" meeting={ended('a')} />);
+  await act(async () => {});
+  expect(screen.getByRole('region', { name: 'Add the task' })).toBeTruthy();
+  // Meeting B: A's Add is put away, never shown on B's card.
+  rerender(<Island details={null} briefKey="b" meeting={ended('b')} />);
+  await act(async () => {});
+  expect(screen.queryByRole('region', { name: 'Add the task' })).toBeNull();
+  expect(useTaskEdit.getState().owedDraft).toBeNull();
+  expect(screen.getByText(WRAP_HINT)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+  rerender(<Island details={null} briefKey="a" meeting={ended('a')} />);
+  await act(async () => {});
+  fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+  // Back to B, then A: both wrap-ups stay put away.
+  rerender(<Island details={null} briefKey="b" meeting={ended('b')} />);
+  await act(async () => {});
+  expect(screen.queryByText(WRAP_HINT)).toBeNull();
+  rerender(<Island details={null} briefKey="a" meeting={ended('a')} />);
+  await act(async () => {});
+  expect(screen.queryByText(WRAP_HINT)).toBeNull();
+});

@@ -18,6 +18,7 @@ import { useKnownSets } from './useKnownSets';
 import { WrapUp } from './WrapUp';
 
 const BOARD_EVERY_MS = 120_000;
+const WRAP_CLOSED_MAX = 20;
 
 function endedWords(end: number, now: number): string {
   const min = Math.max(0, Math.round((now - end) / 60_000));
@@ -30,7 +31,22 @@ function endedWords(end: number, now: number): string {
  * an owed item's Add, the wrap-up after a call, or Catch up. `card` is null when the brief shows; `slot` is the brief
  * header's Tasks button and its task view.
  */
-export function useIslandTasks({ briefKey, meeting, upNext, out, onAir }: { briefKey: string | null; meeting?: Meeting; upNext?: Meeting; out: BriefOut | null; onAir: boolean }): {
+export function useIslandTasks({
+  briefKey,
+  meeting,
+  upNext,
+  out,
+  onAir,
+  readerOpen = false,
+}: {
+  briefKey: string | null;
+  meeting?: Meeting;
+  upNext?: Meeting;
+  out: BriefOut | null;
+  onAir: boolean;
+  /** The thread reader is open: Catch up waits (the wrap-up may still show). */
+  readerOpen?: boolean;
+}): {
   card: ReactNode | null;
   slot: BriefTasksSlot | undefined;
 } {
@@ -43,7 +59,8 @@ export function useIslandTasks({ briefKey, meeting, upNext, out, onAir }: { brie
   const pending = useFollowups(useShallow(selectPending));
   const edit = useTaskEdit();
   const [tasksOpen, setTasksOpen] = useState(false);
-  const [wrapClosed, setWrapClosed] = useState<string | null>(null);
+  // Meetings whose wrap-up was put away with Later, newest last; a few is plenty for one day's calls.
+  const [wrapClosed, setWrapClosed] = useState<readonly string[]>([]);
 
   useEffect(() => {
     void readBoard();
@@ -57,6 +74,17 @@ export function useIslandTasks({ briefKey, meeting, upNext, out, onAir }: { brie
     see({ key: briefKey, title: meeting.title, start: meeting.start, end: meeting.end }, followups);
   }, [briefKey, meeting, followups, see]);
   useEffect(() => setTasksOpen(false), [briefKey]);
+  // An owed item's editor or Add belongs to the meeting it came from: another meeting on the card puts it away.
+  const owedKey = edit.editing?.origin.kind === 'owed' ? edit.editing.origin.briefKey : (edit.owedDraft?.briefKey ?? undefined);
+  const owedElsewhere = owedKey !== undefined && owedKey !== briefKey;
+  const { close: closeEdit, clearOwed } = edit;
+  const owedEditing = edit.editing?.origin.kind === 'owed';
+  useEffect(() => {
+    if (!owedElsewhere) return;
+    // Only the owed item's editor closes; an Ask card's editor in the Ask panel is left alone.
+    if (owedEditing) closeEdit();
+    clearOwed();
+  }, [owedElsewhere, owedEditing, closeEdit, clearOwed]);
 
   // Catch up is timed against the call on screen and the one after it: a free stretch is the gap before the next start.
   const busy = useMemo(
@@ -72,11 +100,13 @@ export function useIslandTasks({ briefKey, meeting, upNext, out, onAir }: { brie
   const now = new Date();
   let card: ReactNode | null = null;
   // An Ask card's editor opens in the Ask panel (AskTaskSlot); the card takes only the owed item's.
-  if (edit.editing?.origin.kind === 'owed') {
+  if (owedElsewhere) {
+    // Put away by the effect above; nothing from the other meeting is drawn meanwhile.
+  } else if (edit.editing?.origin.kind === 'owed') {
     card = <TaskEditor heading="Edit task" source={edit.editing.source} initial={edit.editing.draft} lists={known.lists} tags={known.tags} now={now} onSave={edit.save} onCancel={edit.close} />;
   } else if (edit.owedDraft) {
     card = <OwedAdd key={edit.owedDraft.id} owed={edit.owedDraft} known={known} onClose={edit.clearOwed} onClean={(id) => handle([`owed:${id}`], 'added')} />;
-  } else if (meeting && briefKey && !onAir && followups && wrapClosed !== briefKey) {
+  } else if (meeting && briefKey && !onAir && followups && !wrapClosed.includes(briefKey)) {
     const t = now.getTime();
     const end = Date.parse(meeting.end);
     const nextStarted = upNext ? Date.parse(upNext.start) <= t : false;
@@ -90,12 +120,12 @@ export function useIslandTasks({ briefKey, meeting, upNext, out, onAir }: { brie
           items={pending.filter((q) => q.meetingKey === briefKey)}
           known={known}
           now={now}
-          onLater={() => setWrapClosed(briefKey)}
+          onLater={() => setWrapClosed((was) => [...was.filter((k) => k !== briefKey), briefKey].slice(-WRAP_CLOSED_MAX))}
         />
       );
     }
   }
-  if (!card && catchUp.due && !onAir && pending.length > 0) {
+  if (!card && catchUp.due && !onAir && !readerOpen && pending.length > 0) {
     const lines: Record<string, string> = {};
     if (briefKey && followups?.summary[0]) lines[briefKey] = followups.summary[0];
     card = <CatchUp items={pending} known={known} lines={lines} now={now} onKeep={catchUp.dismiss} />;
@@ -119,7 +149,7 @@ export function useIslandTasks({ briefKey, meeting, upNext, out, onAir }: { brie
             onOpen={openTask}
             onTask={(o) => {
               const d = suggestionDraft({ title: o.title, due: null }, known, now);
-              if (d) edit.open({ origin: { kind: 'owed', id: o.id }, draft: d, source: `Owed in mail: ${o.title}` });
+              if (d) edit.open({ origin: { kind: 'owed', id: o.id, briefKey }, draft: d, source: `Owed in mail: ${o.title}` });
             }}
           />
         ),
