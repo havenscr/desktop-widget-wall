@@ -1,5 +1,5 @@
 // The Watch card's "Recently played" panel (approved mockup B): clicking the empty search box shows the play history in
-// the card. Gallery states for the panel, its empty state and the hover buttons; fit variants (list of 34, empty, long
+// the card, on its Played tab (the Searched tab has its own area, `watch-search-history.mjs`). Gallery states for the panel, its empty state and the hover buttons; fit variants (list of 34, empty, long
 // titles, hover) with one browser measurement, its rule (labels and titles are never cut, text 16 px or more, the 16 px
 // gutter, the hover buttons clear of the time left) and a deliberate break for each rule. Everything this area needs lives here.
 
@@ -11,7 +11,7 @@ const state = (name, expect, actions, hist = '34') => ({ screen: 'unwind', name:
 
 /**
  * Runs in the page (it references nothing outside its own body). The Watch card while "Recently played" shows: the header line
- * (history icon, the title, the count, the way back), rows with an 80 by 45 picture, a title and a "channel, time" line that
+ * (the Played | Searched switch on Played with its count, the way back), rows with an 80 by 45 picture, a title and a "channel, time" line that
  * wrap and are never cut, the time left or Live or Watched on the right, and the hover buttons (Replay, Save) clear of that text.
  * Text 16 px or more; buttons 32 px each way; a 16 px gutter at the card's edges; the list stays above the search box.
  */
@@ -26,16 +26,17 @@ function measureWatchHistory() {
   const content = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
   const items = [...wh.querySelectorAll('.wh-item')];
   const bar = wh.querySelector('.wh-bar');
-  for (const sel of ['.wh-icon', '.wh-head', '.wh-n', '.ws-back']) if (!wh.querySelector(sel)) fails.push('the header holds no ' + sel);
-  if (!/^Recently played$/.test((wh.querySelector('.wh-head') || {}).textContent || '')) fails.push('the header does not read "Recently played"');
+  // The header is the Played | Searched switch (approved mockup B of the search history) and the way back.
+  for (const sel of ['.wh-tabs', '#wh-tab-played', '#wh-tab-searched', '.ws-back']) if (!wh.querySelector(sel)) fails.push('the header holds no ' + sel);
+  if (!/^Played \d+$/.test(((wh.querySelector('#wh-tab-played') || {}).textContent || '').replace(/\s+/g, ' ').trim()) || wh.querySelector('#wh-tab-played')?.getAttribute('aria-selected') !== 'true') fails.push('the header does not open on "Played" with its count');
   if (bar) {
-    const a = ['.wh-icon', '.wh-head', '.wh-n', '.ws-back'].map((s) => wh.querySelector(s)?.getBoundingClientRect()).filter(Boolean);
+    const a = ['#wh-tab-played', '#wh-tab-searched', '.ws-back'].map((s) => wh.querySelector(s)?.getBoundingClientRect()).filter(Boolean);
     for (let i = 1; i < a.length; i += 1) if (a[i].left < a[i - 1].right - 0.5) { fails.push('the header line overlaps itself'); break; }
     if (a.length && a[0].left - c.left < 15.5) fails.push('the header starts ' + r0(a[0].left - c.left) + ' px from the card edge (16 gutter)');
     if (a.length && c.right - a[a.length - 1].right < 15.5) fails.push('the header ends ' + r0(c.right - a[a.length - 1].right) + ' px from the card edge (16 gutter)');
   }
   // Nothing is cut: no ellipsis, no clipped width, no clipped height; every label and title is in the page in full.
-  for (const e of wh.querySelectorAll('.wh-head, .wh-n, .ws-back, .wh-title, .wh-meta, .wh-right, .wh-empty *')) {
+  for (const e of wh.querySelectorAll('.wh-tab, .ws-back, .wh-title, .wh-meta, .wh-right, .wh-empty *')) {
     if (!(e.textContent || '').trim()) continue;
     const cs = getComputedStyle(e);
     const cut = cs.textOverflow === 'ellipsis' || e.scrollWidth > e.clientWidth + 1 || (cs.display !== 'inline' && e.scrollHeight > e.clientHeight + 1);
@@ -114,8 +115,8 @@ export default {
   name: 'watch-history',
   gallery: {
     states: [
-      state('34 played', ['Recently played', '34 in 30 days', '← Watch list', 'Glass Harbor', 'Mira Vale', '2:38 left', 'Live', 'Watched', '4 / 24'], steps(OPEN, 'is:.wh-list')),
-      state('empty', ['Recently played', 'none yet', 'Nothing played yet', 'Videos you play on the wall show here for 30 days'], steps(OPEN, 'is:.wh-empty'), '0'),
+      state('34 played', ['Played', '34', 'Searched', '← Watch list', 'Glass Harbor', 'Mira Vale', '2:38 left', 'Live', 'Watched', '4 / 24'], steps(OPEN, 'is:.wh-list')),
+      state('empty', ['Played', 'Nothing played yet', 'Videos you play on the wall show here for 30 days'], steps(OPEN, 'is:.wh-empty'), '0'),
       state('hover on a row', ['Glass Harbor', '2:38 left'], steps(OPEN, `hover:${ROW1}`, 'is:.wh-acts')),
       state('long titles', ['A very long title about harbour lights'], steps(OPEN, 'is:.wh-list'), 'long'),
     ],
@@ -149,7 +150,7 @@ export default {
     },
     breaks: {
       'watchhistory-title-cut': { css: '.wh-title { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL watch history: a wh-title is cut/m, appliesTo: (v) => v.name === LONGV },
-      'watchhistory-label-cut': { css: '.wh-head { width: 40px !important; overflow: hidden !important; display: block !important; }', expect: /^ *FAIL watch history: a wh-head is cut/m, appliesTo: (v) => v.name === LISTV },
+      'watchhistory-label-cut': { css: '.wh-tab { width: 40px !important; overflow: hidden !important; }', expect: /^ *FAIL watch history: a wh-tab is cut/m, appliesTo: (v) => v.name === LISTV },
       'watchhistory-small-text': { css: '.wh-meta { font-size: 13px !important; }', expect: /^ *FAIL watch history: text under 16 px/m, appliesTo: (v) => v.name === LISTV },
       'watchhistory-buttons-cover-text': { css: '.wh-item.fit-hover .wh-right { opacity: 1 !important; }', expect: /^ *FAIL watch history: the time left ".*" shows under the hover buttons/m, appliesTo: (v) => v.name === HOVERV },
       'watchhistory-title-lines': { css: '.wh-title { font-size: 26px !important; }', expect: /^ *FAIL watch history: a title runs to \d+ lines at 26 px/m, appliesTo: (v) => v.name === LONGV },

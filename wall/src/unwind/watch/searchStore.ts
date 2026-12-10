@@ -2,7 +2,10 @@ import { create } from 'zustand';
 import { youtube, type YtVideo } from '../../music/youtube';
 import { DEFAULT_SORT, SORT_CHOICES, searchWords, ytProblem, type YtProblem, type YtSort } from '../ytmusic/model';
 import { readYoutubeStatus } from '../ytmusic/status';
-import { parseLink } from './links';
+import { isLinkText } from './links';
+import { noteSearchResults, recordSearch } from './searchHistory';
+
+export { isLinkText };
 
 /**
  * Search for YouTube videos from the Watch card. The words go through the same Rust search as Listen's (the same day's
@@ -55,27 +58,15 @@ interface SearchState {
   sort: YtSort;
   /** True while the "Recently played" panel shows in place of the list (the empty search box was clicked). */
   history: boolean;
+  /** The panel's tab: Played (the default) or Searched. The last one used is kept for this session only. */
+  historyTab: HistoryTab;
   /** Counts up each time the panel is reset, so the card can clear its box and scroll to the top. */
   resetNonce: number;
 }
 
-export const useWatchSearch = create<SearchState>(() => ({ resetNonce: 0, history: false, open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
+export type HistoryTab = 'played' | 'searched';
 
-const LINK_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'twitch.tv', 'www.twitch.tv', 'm.twitch.tv']);
-
-/**
- * A link to save: text the saver accepts (a YouTube or Twitch link, with or without a scheme, or a bare video id), or text
- * that starts with a scheme or with one of those hosts (so a half-typed or wrong link gets the saver's own message).
- * Everything else, a dotted word such as `node.js` included, is words to search.
- */
-export function isLinkText(text: string): boolean {
-  const t = text.trim();
-  if (!t || /\s/.test(t)) return false;
-  if (/^https?:\/\//i.test(t)) return true;
-  const link = parseLink(t);
-  if (link.ok || link.handle) return true;
-  return LINK_HOSTS.has(t.split(/[/?#]/)[0]!.toLowerCase());
-}
+export const useWatchSearch = create<SearchState>(() => ({ resetNonce: 0, history: false, historyTab: 'played', open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
 
 /** Why words cannot be searched (more than 100 characters, or a character YouTube's search refuses); null when they can. */
 export function wordsProblem(text: string): string | null {
@@ -92,10 +83,17 @@ export async function runWatchSearch(text: string): Promise<void> {
   const words = searchWords(text);
   if (!words) return;
   const mine = ++seq;
+  // Kept in the search history now (a repeat moves to the top); the count of results follows the answer.
+  recordSearch(words);
   useWatchSearch.setState({ open: true, history: false, query: words, found: { items: [], loading: true, problem: null } });
   try {
     const page = await youtube.search(words, true);
-    if (mine === seq) useWatchSearch.setState({ found: { items: Array.isArray(page?.items) ? page.items : [], loading: false, problem: null } });
+    const items = Array.isArray(page?.items) ? page.items : [];
+    // Only the request still current sets the count, as only it sets the results shown: an older answer for the same words is dropped.
+    if (mine === seq) {
+      noteSearchResults(words, items.length);
+      useWatchSearch.setState({ found: { items, loading: false, problem: null } });
+    }
   } catch (e) {
     if (mine === seq) useWatchSearch.setState({ found: { items: [], loading: false, problem: ytProblem(e) } });
   }
@@ -119,6 +117,11 @@ export function openHistory(): void {
 /** Back to the list from the panel. */
 export function closeHistory(): void {
   if (useWatchSearch.getState().history) useWatchSearch.setState({ history: false });
+}
+
+/** Switch the panel's tab (kept in memory for the session). */
+export function pickHistoryTab(tab: HistoryTab): void {
+  if (useWatchSearch.getState().historyTab !== tab) useWatchSearch.setState({ historyTab: tab });
 }
 
 /** The panel back to a clean default list: results dropped, search box cleared, scrolled to the top. Sort and view stay. */

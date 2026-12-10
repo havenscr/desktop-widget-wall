@@ -2745,6 +2745,19 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   (default: playing at 12:34 of 45:10; a playlist reports item 4 of 24). The stills hold the
   controls shown unless `?wctl=rest` (they fade after 200 ms); `?wplace=work|home|meet` goes
   to that place once the video starts. The gallery and the fit check have Watch states.
+- **Search history** (`searchHistory.ts`, `SearchedTab.tsx`, `HistoryPanel.tsx`): the panel the empty search box
+  opens has a Played | Searched tab switch (tab roles; Left, Right, Home and End move between them) beside the Watch
+  list button. It opens on Played, which is the play history as before; the last tab used is kept for the session only
+  (`historyTab` in `searchStore.ts`, never stored). Searched lists the word searches run from the box, newest first:
+  the words, "Today, 7:52 PM · 18 results", a remove (x) and a search again chevron. A row, its chevron or Enter on it
+  fills the box and runs that search again (the entry moves to the top). The foot reads "Last 30 days, newest first"
+  with Clear search history, which asks once inline (Clear / Keep). While words are typed on Searched the panel stays,
+  narrows to the past searches that hold them (the match lit) and says Enter searches YouTube for the typed words;
+  Enter does exactly that, and Down moves into the rows. Typing on Played, or a pasted link, closes the panel as before.
+  The history is kept in localStorage on this wall only (`wall2-search-history`): 30 days, at most 50, a repeat of
+  the same words (case and spaces ignored) moves to the top, and links are never kept (`isLinkText`, now in
+  `links.ts`). An entry is recorded when the search runs and its result count follows the answer. Dev:
+  `?wsearch=7|0|long` (invented searches). Fit area `watch-search-history`.
 
 - **Library** (`unwind/watch/WatchLibrary.tsx`, `LibraryRail.tsx`, `libraryModel.ts`): the grown card's expand button (in the header, after the view switch) opens a 1220 x 630 panel at wall (1319, 20) that covers the card. Header: LIBRARY, a filter field (500 x 44), the sort and the view switch the card shares (`listViewStore`), the count and a 44 x 44 close button. The 220 px rail picks All, Recently played (has a `lastPlayedAt`), Never played, a type, a tag or one of your own playlists, each with its count. The body is three 296 px columns of rows in column flow (list 13 rows of 40, small 8 rows of 64; a wheel scrolls sideways and a foot line says "Showing 39 of 62") or four 222 px tiles (large, scrolls down). A playlist picked in the rail shows its title, "14 videos, 13 h 4 min in all" and its videos (play only). Rows keep the card's actions: play, rename, tags and link (right-click menu), add to a playlist, remove. Escape and the close button hand focus back to the open button (the card grows again if it had shrunk). The rail pick is the panel's own and is not kept. Fit area `watch-list-v2` has the library variants and rules.
 

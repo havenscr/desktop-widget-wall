@@ -250,6 +250,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const inCall = useSignalStore((s) => s.call !== null);
   const searching = useWatchSearch((s) => s.open);
   const recent = useWatchSearch((s) => s.history) && !searching;
+  const historyTab = useWatchSearch((s) => s.historyTab);
   const resetNonce = useWatchSearch((s) => s.resetNonce);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -498,6 +499,15 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
     quietFocus(fieldRef.current);
     closeHistory();
   };
+  // A past search run again from the Searched tab: its words fill the box and the search runs (the entry moves to the top).
+  const searchAgain = (again: string) => {
+    dropOffer();
+    setError(null);
+    setText(again);
+    // The row goes with the panel: the focus moves to the box (which opens nothing), as when Enter searched from there.
+    quietFocus(fieldRef.current);
+    void runWatchSearch(again);
+  };
   const field = (
     // Keyed so the box keeps its identity (and its focus) when the card swaps between the list, the history panel and the results.
     <form key="field" className="w-field" onSubmit={submit}>
@@ -520,13 +530,14 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           setText(e.target.value);
           dropOffer();
           if (e.target.value.trim() === '') closeWatchSearch();
-          closeHistory();
+          // On the Searched tab the panel stays and narrows to the past searches with these words; a link (or Played) closes it, as before.
+          if (!(recent && historyTab === 'searched' && !isLinkText(e.target.value))) closeHistory();
         }}
         onKeyDown={(e) => {
-          // Down opens the history from the empty box, and from an open panel goes into its first row.
-          if (e.key === 'ArrowDown' && text === '' && !searching) {
+          // Down opens the history from the empty box, and from an open panel goes into its first row (on Searched, also while words are typed).
+          if (e.key === 'ArrowDown' && !searching && (text === '' || (recent && historyTab === 'searched'))) {
             e.preventDefault();
-            if (recent) document.querySelector<HTMLElement>('.wh button.wh-play')?.focus();
+            if (recent) document.querySelector<HTMLElement>('.wh button.wh-play, .wh button.whs-play')?.focus();
             else openHistory();
             return;
           }
@@ -597,7 +608,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
         <div className="u-card-head">
           <span className="u-k">Watch list</span>
         </div>
-        <HistoryPanel onClose={closeHistoryToField} />
+        <HistoryPanel onClose={closeHistoryToField} typed={words ? text : ''} onSearch={searchAgain} />
         {field}
         {errLine}
       </>

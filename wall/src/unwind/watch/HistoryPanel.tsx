@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { IconCheck, IconHistory, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react';
+import { IconCheck, IconHistory, IconPlus, IconRefresh, IconSearch, IconTrash } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
 import { rowThumb } from '../ytmusic/model';
@@ -9,7 +9,9 @@ import { dropHistory, pruneHistory, useHistory, HISTORY_DAYS, type HistoryEntry 
 import { libraryHandlers } from './libraryOpen';
 import { defaultLabel, refKey } from './links';
 import { clock } from './ownShared';
-import { closeHistory } from './searchStore';
+import { SearchedTab } from './SearchedTab';
+import { useSearchHistory } from './searchHistory';
+import { closeHistory, pickHistoryTab, useWatchSearch, type HistoryTab } from './searchStore';
 import { useWatchStore } from './store';
 
 const PLAYS_LATER = 'Video waits until the call ends';
@@ -113,13 +115,18 @@ function RowTitle({ text }: { text: string }) {
   );
 }
 
+const TABS: readonly HistoryTab[] = ['played', 'searched'];
+
 /**
- * "Recently played" in the Watch list card: opens when the empty search box is clicked or focused. Each row resumes
- * where the video stopped; Replay (from the top) and Save (to the watch list) show on hover and focus; the right-click menu
- * (or the menu key) removes a row. Titles wrap in full; nothing is cut.
+ * The history panel of the Watch list card: opens when the empty search box is clicked or focused, on two tabs. Played
+ * ("Recently played"): each row resumes where the video stopped; Replay (from the top) and Save (to the watch list) show on
+ * hover and focus; the right-click menu (or the menu key) removes a row. Titles wrap in full; nothing is cut. Searched: the
+ * word searches run from the box (`SearchedTab`). The panel opens on Played; the last tab used is kept for the session.
  */
-export function HistoryPanel({ onClose = closeHistory }: { onClose?: () => void }) {
+export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = () => {} }: { onClose?: () => void; typed?: string; onSearch?: (words: string) => void }) {
   const items = useHistory((s) => s.items);
+  const searches = useSearchHistory((s) => s.items.length);
+  const tab = useWatchSearch((s) => s.historyTab);
   const saved = useWatchStore((s) => s.saved);
   const inCall = useSignalStore((s) => s.call !== null);
   const [error, setError] = useState<string | null>(null);
@@ -213,26 +220,66 @@ export function HistoryPanel({ onClose = closeHistory }: { onClose?: () => void 
     );
   };
 
+  // Left and Right (and Home, End) move between the tabs and switch to the one they land on.
+  const tabKey = (ev: KeyboardEvent) => {
+    const i = TABS.indexOf(tab);
+    const to = ev.key === 'ArrowRight' ? (i + 1) % TABS.length : ev.key === 'ArrowLeft' ? (i + TABS.length - 1) % TABS.length : ev.key === 'Home' ? 0 : ev.key === 'End' ? TABS.length - 1 : -1;
+    if (to < 0) return;
+    ev.preventDefault();
+    pickHistoryTab(TABS[to]!);
+    document.getElementById(`wh-tab-${TABS[to]}`)?.focus();
+  };
+  const tabButton = (t: HistoryTab) => {
+    const on = tab === t;
+    return (
+      <button
+        key={t}
+        type="button"
+        role="tab"
+        id={`wh-tab-${t}`}
+        className={`wh-tab${on ? ' on' : ''}`}
+        aria-selected={on}
+        // Only the selected tab's panel is in the page, so only that tab names it.
+        aria-controls={on ? `wh-panel-${t}` : undefined}
+        tabIndex={on ? 0 : -1}
+        onClick={(ev) => {
+          pickHistoryTab(t);
+          // A tap (not Enter or Space) hands the focus back to the search box, so typing narrows the list at once.
+          if (ev.detail > 0) document.querySelector<HTMLElement>('.w-paste')?.focus();
+        }}
+        onKeyDown={tabKey}
+      >
+        {t === 'played' ? <IconHistory size={18} stroke={1.9} aria-hidden="true" /> : <IconSearch size={18} stroke={1.9} aria-hidden="true" />}
+        {t === 'played' ? 'Played' : 'Searched'}{' '}
+        <span className="wh-tn">{t === 'played' ? items.length : searches}</span>
+      </button>
+    );
+  };
+
   return (
-    <div className="ws wh" role="region" aria-label="Recently played" onKeyDown={onKeyDown}>
+    <div className="ws wh" role="region" aria-label="Watch history" onKeyDown={onKeyDown}>
       <div className="wh-bar">
-        <IconHistory size={20} stroke={1.8} aria-hidden="true" className="wh-icon" />
-        <span className="wh-head">Recently played</span>
-        <span className="wh-n" aria-live="polite">
-          {items.length ? `${items.length} in ${HISTORY_DAYS} days` : 'none yet'}
-        </span>
+        <div className="wh-tabs" role="tablist" aria-label="Watch history">
+          {TABS.map(tabButton)}
+        </div>
         <button type="button" className="ws-back" {...tip('Back to the watch list. The video keeps playing.')} onClick={onClose}>
           ← Watch list
         </button>
       </div>
-      {items.length === 0 ? (
-        <div className="wh-empty">
-          <b>Nothing played yet</b>
-          <span>Videos you play on the wall show here for {HISTORY_DAYS} days, with where you stopped.</span>
-        </div>
+      {tab === 'searched' ? (
+        <SearchedTab typed={typed} onSearch={onSearch} id="wh-panel-searched" labelledBy="wh-tab-searched" />
       ) : (
-        <div className="ws-scroll wh-scroll" tabIndex={-1}>
-          <ul className="wh-list" ref={listRef}>{items.map(cell)}</ul>
+        <div className="wh-tabpanel" role="tabpanel" id="wh-panel-played" aria-labelledby="wh-tab-played">
+          {items.length === 0 ? (
+            <div className="wh-empty">
+              <b>Nothing played yet</b>
+              <span>Videos you play on the wall show here for {HISTORY_DAYS} days, with where you stopped.</span>
+            </div>
+          ) : (
+            <div className="ws-scroll wh-scroll" tabIndex={-1}>
+              <ul className="wh-list" ref={listRef}>{items.map(cell)}</ul>
+            </div>
+          )}
         </div>
       )}
       {error ? (

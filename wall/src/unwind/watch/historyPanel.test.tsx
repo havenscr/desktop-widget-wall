@@ -99,8 +99,8 @@ describe('the Recently played panel', () => {
     expect(panel()).toBeNull();
     await focusField();
     expect(panel()).not.toBeNull();
-    expect(screen.getByText('Recently played')).toBeTruthy();
-    expect(screen.getByText('5 in 30 days')).toBeTruthy();
+    // The header is the Played | Searched switch (approved mockup B), opened on Played with its count.
+    expect(screen.getByRole('tab', { name: 'Played 5', selected: true })).toBeTruthy();
     expect(rows()).toHaveLength(5);
     expect(screen.getByText('2:38 left')).toBeTruthy();
     expect(screen.getByText('Live')).toBeTruthy();
@@ -121,7 +121,7 @@ describe('the Recently played panel', () => {
     place();
     await focusField();
     expect(screen.getByText('Nothing played yet')).toBeTruthy();
-    expect(screen.getByText('none yet')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Played 0' })).toBeTruthy();
     expect(rows()).toHaveLength(0);
   });
 
@@ -197,7 +197,9 @@ describe('the Recently played panel', () => {
     await focusField();
     await act(async () => void fireEvent.keyDown(rows()[0]!, { key: 'ContextMenu' }));
     expect(within(screen.getByRole('menu')).getByText('Remove from history')).toBeTruthy();
-    for (const b of document.querySelectorAll<HTMLElement>('.wh button:not(.wh-play)')) expect(b.tabIndex).toBeGreaterThanOrEqual(0);
+    for (const b of document.querySelectorAll<HTMLElement>('.wh button:not(.wh-play):not([role="tab"])')) expect(b.tabIndex).toBeGreaterThanOrEqual(0);
+    // The tabs are one tab stop too.
+    expect(screen.getAllByRole('tab').filter((b) => b.tabIndex === 0)).toHaveLength(1);
     // The rows are one tab stop.
     expect(rows().filter((b) => b.tabIndex === 0)).toHaveLength(1);
     expect(document.querySelectorAll('.wh-replay')).toHaveLength(5);

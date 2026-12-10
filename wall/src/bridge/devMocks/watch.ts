@@ -23,6 +23,7 @@ import { usePlaceStore } from '../../state/places';
 import { mocks } from '../tauri';
 import { knob } from './long';
 import { registerWatchHistoryMocks } from './watchHistory';
+import { registerWatchSearchMocks } from './watchSearches';
 
 /**
  * Dev only: the Watch tab for stills. Headless Chromium shows an empty frame, so with
@@ -43,6 +44,7 @@ import { registerWatchHistoryMocks } from './watchHistory';
  *                             which must be ignored (default: nothing)
  *   ?wtags=long               every saved item carries two long tags (24 characters each), for the pills' fit beside a count or the playing badge
  *   ?whist=34|0|long        the play history behind the empty search box: 34 invented entries, none, or long titles (`whistopen=1` opens the panel)
+ *   ?wsearch=7|0|long       the search history on the panel's Searched tab: 7 invented searches, none, or long searches
  *   ?wlook=feather|sky|sun|drivein|holo   one look for everything
  *   ?wlastown=known|unknown|session|alert   after a restart: the last thing played was the wall's own player (its process name
  *                             is the stored source); `known` also remembers the first saved item, `unknown` does not.
@@ -441,6 +443,7 @@ export function registerWatchMocks(): void {
   mocks.set('wall2_watch_open', () => undefined);
   if (knob('watch') !== 'mock') return;
   registerWatchHistoryMocks();
+  registerWatchSearchMocks();
   if (knob('wchan')) registerChannelMocks();
   framePoster.render = knob('wposter') === 'bright' ? brightPoster : poster;
   const list = knob('wlist') ?? 'three';

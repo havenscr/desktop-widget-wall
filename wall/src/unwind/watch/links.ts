@@ -263,3 +263,19 @@ export function defaultLabel(ref: WatchRef): string {
 export function refKey(ref: WatchRef): string {
   return `${ref.kind}:${ref.id}`;
 }
+
+const LINK_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'twitch.tv', 'www.twitch.tv', 'm.twitch.tv']);
+
+/**
+ * A link to save: text the saver accepts (a YouTube or Twitch link, with or without a scheme, or a bare video id), or text
+ * that starts with a scheme or with one of those hosts (so a half-typed or wrong link gets the saver's own message).
+ * Everything else, a dotted word such as `node.js` included, is words to search.
+ */
+export function isLinkText(text: string): boolean {
+  const t = text.trim();
+  if (!t || /\s/.test(t)) return false;
+  if (/^https?:\/\//i.test(t)) return true;
+  const link = parseLink(t);
+  if (link.ok || link.handle) return true;
+  return LINK_HOSTS.has(t.split(/[/?#]/)[0]!.toLowerCase());
+}
