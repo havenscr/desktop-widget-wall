@@ -2613,8 +2613,9 @@ mod tests {
         for bad in ["abc", "abcdefghijklmnopabcdefghijklmnoq", "x --remote-debugging-port=9222", "a\" & calc"] {
             assert_eq!(tasks_launch_plan(base, Some(bad)), plain, "{bad}");
         }
-        // Windows-only code sits behind cfg, with a stub elsewhere; nothing reaches a shell.
-        let src = include_str!("wall2_feeds.rs");
+        // Windows-only code sits behind cfg, with a stub elsewhere; nothing reaches a shell. A Windows checkout has CRLF line
+        // ends, so the source is normalized before matching across a line break.
+        let src = include_str!("wall2_feeds.rs").replace("\r\n", "\n");
         assert_eq!(src.matches("#[cfg(windows)]\nfn spawn_edge(").count(), 1);
         assert_eq!(src.matches("#[cfg(not(windows))]\nfn spawn_edge(").count(), 1);
         let start = src.find("fn spawn_edge(").unwrap();

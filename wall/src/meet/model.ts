@@ -77,7 +77,7 @@ export interface MeetData {
 /**
  * The identity of one occurrence of a meeting: account, start, end and a hash of the title. Unlike `key` (which the
  * native side renews on every read and which only commands use) it is the same on every read of the same event, so
- * ticks, the chosen island kind and a call's meeting survive a refresh.
+ * ticks, the chosen island kind and a call's meeting survive a refresh. `occurrenceKey` below is this with an `o:` prefix.
  */
 export function occurrenceId(m: Pick<Meeting, 'accountId' | 'start' | 'end' | 'title'>): string {
   let h = 5381;
