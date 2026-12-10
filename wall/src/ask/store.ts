@@ -9,13 +9,15 @@ export type AskEntry =
   | { id: number; q: string; phase: 'done'; a: string; model: AskModel; sources: AskSource[]; s?: AskStructured | null }
   | { id: number; q: string; phase: 'error'; word: string };
 
+export type MeetView = 'today' | 'ask' | 'followups';
+
 interface AskStore {
   /** The one thread, oldest first. Memory only: Clear, midnight and a restart empty it. */
   thread: AskEntry[];
   /** The local day the thread belongs to. */
   day: string;
-  /** The Meet tab's right panel: the Today list or the chat. */
-  meetView: 'today' | 'ask';
+  /** The Meet tab's right panel: the Today list, the chat, or the Follow-ups queue. */
+  meetView: MeetView;
   /** A source row opened inside the panel (entry id and row), or null. */
   preview: { id: number; index: number } | null;
   /** Where focus goes when the switch next mounts (it was toggled, and toggling swaps the header it sits in). Taken once. */
@@ -30,7 +32,7 @@ interface AskStore {
   clear: () => void;
   /** Clears the thread when the day has turned since it began. */
   checkDay: (now?: number) => void;
-  setMeetView: (v: 'today' | 'ask', focus?: 'switch' | null) => void;
+  setMeetView: (v: MeetView, focus?: 'switch' | null) => void;
   /** Takes the focus request if it is `want`; true when it was. */
   takeFocus: (want: 'switch') => boolean;
   openPreview: (id: number, index: number) => void;
