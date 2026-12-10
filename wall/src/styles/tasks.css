@@ -1430,7 +1430,8 @@ body[data-perf='off'] .tb-ed-veil {
   font-size: 19px;
 }
 .tb-ed-card .mtk-ed-hint {
-  font-size: 22px;
+  /* 16 x 1.36 is 21.76; 22 wraps "To put it back in the default list, use AE Tasks" onto a second line. */
+  font-size: 21.5px;
 }
 .tb-ed-foot {
   display: flex;
