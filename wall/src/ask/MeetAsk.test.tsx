@@ -7,6 +7,7 @@ import type { Meeting } from '../meet/model';
 import { useSignalStore } from '../signals/store';
 import { usePlaceStore } from '../state/places';
 import { resetAsk, useAskStore } from './store';
+import { useTaskEdit } from '../meet/taskEditStore';
 
 let live = false;
 vi.mock('../onair/useOnAirLiveReport', () => ({ useOnAirLive: () => live }));
@@ -80,4 +81,48 @@ it('the brief has no ask field of its own any more', async () => {
   await flush();
   expect(screen.queryByLabelText(/Ask about/i)).toBeNull();
   expect(document.querySelector('.meet-island .meet-ask')).toBeNull();
+});
+
+it('Change on an Ask task card opens the editor in the centre brief card, the Ask card stays, and Save hands the draft back', async () => {
+  useTaskEdit.setState({ editing: null, askDrafts: {}, owedDraft: null, askResults: {} });
+  mocks.set('wall2_tasks_lists', () => ['AE Work']);
+  mocks.set('wall2_task_tag_list', () => [{ label: 'Northwind', key: 'northwind' }]);
+  mocks.set('wall2_tasks_board', () => []);
+  const task = { title: 'Send the revised quote', due: '2026-11-14', time: null, list: 'AE Work', quadrant: 'q3', estimate: '30', tags: ['northwind'] };
+  mocks.set('wall2_ask', () => ({
+    a: 'Here is the task.',
+    model: 'Sonnet',
+    sources: [],
+    s: { headline: 'Here is the task. Add it?', sections: [{ title: 'Why', items: ['The quote is owed by Friday.'] }], task },
+  }));
+  const added: unknown[] = [];
+  mocks.set('wall2_task_add', (a) => (added.push(a), 'new-1'));
+  for (const c of ['wall2_task_estimate', 'wall2_task_tags', 'wall2_task_list']) mocks.set(c, () => (c === 'wall2_task_tags' ? [] : undefined));
+  const { container } = render(<Meet />);
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+  const box = screen.getByLabelText('Ask anything');
+  fireEvent.change(box, { target: { value: 'Make a task to send the quote' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await flush();
+  fireEvent.click(screen.getByRole('button', { name: /Change/ }));
+  await flush();
+  // The editor is in the centre card, never inside the Ask panel; the Ask card stays where it was.
+  const editor = screen.getByRole('region', { name: 'New task' });
+  expect(container.querySelector('.meet-island')?.contains(editor)).toBe(true);
+  expect(panel()?.contains(editor)).toBe(false);
+  expect(panel()?.querySelector('.mtk-ask')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Send the signed quote' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await flush();
+  expect(screen.queryByRole('region', { name: 'New task' })).toBeNull();
+  expect(added).toEqual([]);
+  // The Ask card now carries the edited draft and offers Add as before.
+  expect(panel()?.querySelector('.mtk-ask-title')?.textContent).toBe('Send the signed quote');
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /Add task/ }));
+    await vi.advanceTimersByTimeAsync(10);
+  });
+  expect(added).toHaveLength(1);
+  expect((added[0] as { title: string }).title).toBe('Send the signed quote');
 });

@@ -530,8 +530,8 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
   const readerOpen = !!reader && isV2(brief.out) && !!readerItem(brief.out, reader, briefKey);
   const tasks = useIslandTasks({ briefKey, meeting, upNext, out: isV2(brief.out) ? brief.out : null, onAir, readerOpen });
   // A task card (the owed item's editor or Add, the wrap-up, Catch up) shows whatever state the brief is in: no meeting
-  // picked, a brief still building, or none on file. An owed item's editor or Add also stays while On Air is live.
-  if (tasks.card && (!onAir || tasks.cardKind === 'owed')) {
+  // picked, a brief still building, or none on file. An editor or an owed item's Add also stays while On Air is live.
+  if (tasks.card && (!onAir || tasks.cardKind === 'owed' || tasks.cardKind === 'ask')) {
     return (
       <section className="panel meet-island mb-card" aria-label="Meeting notes">
         {tasks.card}

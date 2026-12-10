@@ -18,7 +18,7 @@ import { useKnownSets } from './useKnownSets';
 import { WrapUp } from './WrapUp';
 
 const BOARD_EVERY_MS = 120_000;
-export type IslandCardKind = 'owed' | 'wrap' | 'catchup';
+export type IslandCardKind = 'ask' | 'owed' | 'wrap' | 'catchup';
 const WRAP_CLOSED_MAX = 20;
 
 function endedWords(end: number, now: number): string {
@@ -49,7 +49,7 @@ export function useIslandTasks({
   readerOpen?: boolean;
 }): {
   card: ReactNode | null;
-  /** What the card is: an owed item's editor or Add stays over On Air; the wrap-up and Catch up never show then. */
+  /** What the card is: an editor (Ask's or an owed item's) or an owed Add stays over On Air; the wrap-up and Catch up never show then. */
   cardKind: IslandCardKind | null;
   slot: BriefTasksSlot | undefined;
 } {
@@ -105,9 +105,12 @@ export function useIslandTasks({
   const now = new Date();
   let card: ReactNode | null = null;
   let cardKind: IslandCardKind | null = null;
-  // An Ask card's editor opens in the Ask panel (AskTaskSlot); the card takes only the owed item's.
+  // Editor A opens here, in the centre card, for an Ask card's Change (Save hands the draft back to that card) or an owed item.
   if (owedElsewhere) {
     // Put away by the effect above; nothing from the other meeting is drawn meanwhile.
+  } else if (edit.editing?.origin.kind === 'ask') {
+    card = <TaskEditor heading="New task" source={edit.editing.source} initial={edit.editing.draft} lists={known.lists} tags={known.tags} now={now} onSave={edit.save} onCancel={edit.close} />;
+    cardKind = 'ask';
   } else if (edit.editing?.origin.kind === 'owed') {
     card = <TaskEditor heading="Edit task" source={edit.editing.source} initial={edit.editing.draft} lists={known.lists} tags={known.tags} now={now} onSave={edit.save} onCancel={edit.close} />;
     cardKind = 'owed';
