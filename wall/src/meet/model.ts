@@ -79,6 +79,14 @@ export interface MeetData {
  * native side renews on every read and which only commands use) it is the same on every read of the same event, so
  * ticks, the chosen island kind and a call's meeting survive a refresh.
  */
+/**
+ * "The same meeting" across reads: one key per occurrence (account, start, end), the per-occurrence form of `sharpenKey`.
+ * Never the meeting's action key (`key`), which the native side renews on every read; that one is only for native calls.
+ */
+export function occurrenceKey(m: Pick<Meeting, 'accountId' | 'start' | 'end'>): string {
+  return `o:${m.accountId}|${m.start}|${m.end}`;
+}
+
 export function occurrenceId(m: Pick<Meeting, 'accountId' | 'start' | 'end' | 'title'>): string {
   let h = 5381;
   for (const c of m.title) h = ((h * 33) ^ c.codePointAt(0)!) >>> 0;

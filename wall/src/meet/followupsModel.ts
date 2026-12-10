@@ -1,5 +1,4 @@
 import type { BriefFollowups, FollowupSuggestion } from '../bridge/meetBrief';
-import type { Meeting } from './model';
 /**
  * Follow-ups after calls: the wall's own queue of task suggestions, copied from a brief's `followups` the first time the
  * wall sees them (the helper keeps them only 60 minutes after a call), and the handled set, both in localStorage and keyed
@@ -15,13 +14,8 @@ export type Suggestion = FollowupSuggestion;
 /** The brief's `followups` block. */
 export type Followups = BriefFollowups;
 
-/**
- * The key the queue files a meeting's suggestions under: one per occurrence (account, start, end), the per-occurrence form
- * of `sharpenKey`. Never the meeting's action key, which the native side renews on every read.
- */
-export function occurrenceKey(m: Pick<Meeting, 'accountId' | 'start' | 'end'>): string {
-  return `o:${m.accountId}|${m.start}|${m.end}`;
-}
+/** The per-occurrence key lives in `model.ts`; re-exported here for the queue's callers. */
+export { occurrenceKey } from './model';
 
 /** The meeting a suggestion came from, as the wall knows it. */
 export interface FollowupMeeting {

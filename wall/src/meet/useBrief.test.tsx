@@ -44,6 +44,23 @@ describe('useBrief', () => {
     expect(result.current.out).toBe(BRIEF_CLIENT);
   });
 
+  it('a renewed action key for the same meeting keeps the brief and its timer; the next read uses the new key', async () => {
+    const { result, rerender } = renderHook(({ k, same }) => useBrief(k, same), { initialProps: { k: 'a1' as string | null, same: 'o:acct|s|e' as string | null } });
+    await flush();
+    expect(calls).toEqual(['a1']);
+    rerender({ k: 'a2', same: 'o:acct|s|e' });
+    expect(result.current.out).toBe(BRIEF_CLIENT);
+    await flush();
+    expect(calls).toEqual(['a1']);
+    await tick(READY_REREAD_MS);
+    expect(calls).toEqual(['a1', 'a2']);
+    // Another meeting starts empty and reads at once.
+    rerender({ k: 'b1', same: 'o:acct|s2|e2' });
+    expect(result.current.out).toBeNull();
+    await flush();
+    expect(calls).toEqual(['a1', 'a2', 'b1']);
+  });
+
   it('reads again when the brief key is saved or forgotten elsewhere', async () => {
     renderHook(() => useBrief('a'));
     await flush();

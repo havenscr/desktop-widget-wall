@@ -1,5 +1,5 @@
 import { IconArrowsMaximize, IconArrowsMinimize, IconChevronLeft, IconExternalLink, IconMessage } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { openBriefItem, readThread, type BriefItem, type ThreadOut } from '../bridge/meetBrief';
 import { tip } from '../ui/HoverTip';
 import { NOT_CHECKED } from './briefModel';
@@ -36,17 +36,20 @@ export function ThreadReader({ briefKey, item, thread, wide, onWide, onBack, onA
   const [read, setRead] = useState<Read>(thread ? { kind: 'wait' } : { kind: 'none' });
   const [pick, setPick] = useState<number | null>(null);
   const [fail, setFail] = useState(false);
+  // The action key is renewed on every meeting read; a renewed key for the same meeting never reads the thread again.
+  const keyRef = useRef(briefKey);
+  keyRef.current = briefKey;
   useEffect(() => {
     if (!thread) return;
     let dead = false;
-    readThread(briefKey, thread).then(
+    readThread(keyRef.current, thread).then(
       (t) => !dead && setRead(t.messages.length > 0 ? { kind: 'ok', t } : { kind: 'none' }),
       () => !dead && setRead({ kind: 'none' }),
     );
     return () => {
       dead = true;
     };
-  }, [briefKey, thread]);
+  }, [thread]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) onBack();

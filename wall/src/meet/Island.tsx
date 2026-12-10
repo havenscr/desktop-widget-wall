@@ -25,7 +25,7 @@ import {
   type MiniRow,
   type Sections,
 } from './islandModel';
-import { occurrenceId, timeRange, type Meeting, type MeetingDetails, type Person, type Reply } from './model';
+import { occurrenceId, occurrenceKey, timeRange, type Meeting, type MeetingDetails, type Person, type Reply } from './model';
 import { ADDRESS_LINES, usePersonAddress } from './personDetailsModel';
 import { useIslandTasks } from './IslandTasks';
 import { useBrief } from './useBrief';
@@ -426,7 +426,7 @@ const quietIcon = (title: string) => (/blocked|busy|hold|focus/i.test(title) ? I
 /** The selected meeting has nothing on file: Up next shows the next meeting that does, or the quiet card when none does. */
 function UpNext({ meeting, label, next, now, view, retry, onPick }: { meeting: Meeting; label: string | null; next: Meeting | undefined; now: number; view: BriefViewModel; retry: () => void; onPick?: (id: string) => void }) {
   const onAir = useOnAirLive();
-  const nb = useBrief(next?.key ?? null);
+  const nb = useBrief(next?.key ?? null, next ? occurrenceKey(next) : null);
   if (!next) {
     return (
       <section className="panel meet-island" aria-label="Meeting notes">
@@ -488,8 +488,8 @@ function UpNext({ meeting, label, next, now, view, retry, onPick }: { meeting: M
  * live nothing from the brief is drawn. When the meeting has nothing on file, Up next names the next one that does.
  */
 /** The item an open reader shows: found by thread id (by id and title for a row with no thread id), on the meeting it was opened on. */
-function readerItem(out: BriefOut, r: { briefKey: string | null; thread: string | null; id: string; title: string } | null, briefKey: string | null): BriefItem | null {
-  if (!r || r.briefKey !== briefKey) return null;
+function readerItem(out: BriefOut, r: { at: string | null; thread: string | null; id: string; title: string } | null, at: string | null): BriefItem | null {
+  if (!r || r.at !== at) return null;
   if (r.thread) return out.items.find((i) => i.thread === r.thread) ?? null;
   const i = itemById(out, r.id);
   return i && i.title === r.title ? i : null;
@@ -499,15 +499,18 @@ function readerItem(out: BriefOut, r: { briefKey: string | null; thread: string 
 export const THREAD_QUESTION = 'What is the latest in this thread, and what do I need to do about it?';
 
 export function Island({ details, briefKey = null, meeting, label = null, upNext, onPick }: { details: MeetingDetails | null | undefined; briefKey?: string | null; meeting?: Meeting; label?: string | null; upNext?: Meeting; onPick?: (id: string) => void }) {
-  const brief = useBrief(briefKey);
+  // "The same meeting" is its occurrence (account, start, end). `briefKey` is the action key the native side renews on every
+  // read: it goes to native calls only, so a renewed key never closes the reader or empties the brief.
+  const at = meeting && briefKey ? occurrenceKey(meeting) : briefKey;
+  const brief = useBrief(briefKey, at);
   const onAir = useOnAirLive();
   const now = Date.now();
   const view = briefView(brief.out, brief.err, now, { gaveUp: brief.gaveUp, onAir });
   const [detail, setDetail] = useState<string | null>(null);
   // The reader is keyed by the stable thread id and the meeting it was opened on, never by the item's position: a re-read that
   // reorders the items, or a switch to another meeting, must never show (or open in Outlook) a different thread.
-  const [reader, setReader] = useState<{ briefKey: string | null; thread: string | null; id: string; title: string; wide: boolean } | null>(null);
-  useEffect(() => setReader(null), [briefKey]);
+  const [reader, setReader] = useState<{ at: string | null; thread: string | null; id: string; title: string; wide: boolean } | null>(null);
+  useEffect(() => setReader(null), [at]);
   useEffect(() => {
     if (onAir) {
       setDetail(null);
@@ -518,16 +521,16 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
   const setOverlap = useOverlapStore((x) => x.set);
   const overlap = !onAir && brief.out?.state === 'ready' ? (brief.out.overlap ?? null) : null;
   useEffect(() => {
-    setOverlap(briefKey, overlap ?? []);
-  }, [briefKey, overlap, setOverlap]);
+    setOverlap(at, overlap ?? []);
+  }, [at, overlap, setOverlap]);
   const setDraft = useAskStore((x) => x.setDraft);
-  const readerGone = !!reader && isV2(brief.out) && !readerItem(brief.out, reader, briefKey);
+  const readerGone = !!reader && isV2(brief.out) && !readerItem(brief.out, reader, at);
   useEffect(() => {
     if (readerGone) setReader(null);
   }, [readerGone]);
   const setAskView = useAskStore((x) => x.setMeetView);
   // Editor A, the owed item's Add, the wrap-up after a call and Catch up take the card's place; the Tasks button swaps the brief's right column.
-  const readerOpen = !!reader && isV2(brief.out) && !!readerItem(brief.out, reader, briefKey);
+  const readerOpen = !!reader && isV2(brief.out) && !!readerItem(brief.out, reader, at);
   const tasks = useIslandTasks({ briefKey, meeting, upNext, out: isV2(brief.out) ? brief.out : null, onAir, readerOpen });
   // A task card (the owed item's editor or Add, the wrap-up, Catch up) shows whatever state the brief is in: no meeting
   // picked, a brief still building, or none on file. An editor or an owed item's Add also stays while On Air is live.
@@ -547,7 +550,7 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
   }
   if (meeting && briefKey && !onAir && isV2(brief.out)) {
     const out = brief.out;
-    const item = readerItem(out, reader, briefKey);
+    const item = readerItem(out, reader, at);
     return (
       <section className={`panel meet-island mb-card${reader?.wide && item ? ' wide' : ''}`} aria-label="Meeting notes">
         {reader && item ? (
@@ -567,7 +570,7 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
             }}
           />
         ) : (
-          <BriefV2 out={out} meeting={meeting} people={details?.people ?? []} onOpen={(row: ThreadRow) => setReader({ briefKey, thread: row.thread, id: row.id, title: row.title, wide: false })} tasks={tasks.slot} />
+          <BriefV2 out={out} meeting={meeting} people={details?.people ?? []} onOpen={(row: ThreadRow) => setReader({ at, thread: row.thread, id: row.id, title: row.title, wide: false })} tasks={tasks.slot} />
         )}
         {view.stale && <Foot view={view} retry={brief.retry} />}
       </section>
