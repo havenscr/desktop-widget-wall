@@ -24,6 +24,8 @@ export interface TaskEditorProps {
   error?: string | null;
   /** Save is being written: Save and Cancel wait. */
   busy?: boolean;
+  /** In place of the editor's own check (the board lets a field left as it was pass). */
+  problemOf?: (draft: TaskDraft) => string | null;
 }
 
 /**
@@ -31,12 +33,12 @@ export interface TaskEditorProps {
  * All day, the four quadrants in AE Tasks order and colours, estimate, list and tags; nothing else (the foot line says the
  * rest is in AE Tasks). Every value comes from a closed set; Save stays off while the draft has a problem.
  */
-export function TaskEditor({ heading, source, initial, lists, tags, now = new Date(), onSave, onCancel, foot, error, busy = false }: TaskEditorProps) {
+export function TaskEditor({ heading, source, initial, lists, tags, now = new Date(), onSave, onCancel, foot, error, busy = false, problemOf }: TaskEditorProps) {
   const [d, setD] = useState<TaskDraft>(initial);
   const [tagMenu, setTagMenu] = useState(false);
   const id = useId();
   const picks = useMemo(() => duePicks(now), [now]);
-  const problem = draftProblem(d, { lists, tags }, now);
+  const problem = problemOf ? problemOf(d) : draftProblem(d, { lists, tags }, now);
   const put = (patch: Partial<TaskDraft>) => setD((old) => ({ ...old, ...patch }));
   const listChoices = d.list && !lists.includes(d.list) ? [d.list, ...lists] : lists;
   const shownTags = d.tags.map((k) => knownTag(k, tags) ?? { label: k, key: k });
