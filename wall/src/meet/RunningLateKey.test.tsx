@@ -201,7 +201,18 @@ it('a post in flight across a renewed key still says Posted; a refusal and Open 
   await flush();
   expect(screen.getByRole('button', { name: 'Running late' }).textContent).toBe('Posted');
   await flush(10_000);
-  mocks.set('wall2_meet_late', () => Promise.reject(new Error('cant-post')));
+  // The native contract: each read's key resolves to its meeting; a refused post keeps the chat thread by meeting, not by key,
+  // and Open chat instead finds it only through a live key of that same meeting.
+  const meetingOf: Record<string, string> = { '1-0': 'plan', '2-0': 'plan', '3-0': 'plan', '3-1': 'budget' };
+  const threads = new Set<string>();
+  mocks.set('wall2_meet_late', (args) => {
+    threads.add(meetingOf[args?.key as string]);
+    return Promise.reject(new Error('cant-post'));
+  });
+  mocks.set('wall2_meet_late_open_chat', (args) => {
+    calls.push({ command: 'wall2_meet_late_open_chat', args });
+    return threads.has(meetingOf[args?.key as string]) ? null : Promise.reject(new Error('unavailable'));
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Running late' }));
   fireEvent.click(screen.getByRole('menuitem', { name: '5 min' }));
   await flush();
@@ -211,6 +222,7 @@ it('a post in flight across a renewed key still says Posted; a refusal and Open 
   fireEvent.click(screen.getByRole('button', { name: 'Open chat instead' }));
   await flush();
   expect(calls).toEqual([{ command: 'wall2_meet_late_open_chat', args: { key: '3-0' } }]);
+  expect(screen.getByRole('button', { name: 'Running late' }).textContent).not.toBe('Could not open chat');
 });
 
 it('a real switch to another meeting still closes the menu', async () => {
