@@ -18,6 +18,23 @@ export interface AddResult {
   id: string;
   /** Writes after the add that did not land. */
   missed: AddStep[];
+  /** True when this press only re-ran the writes an earlier add missed, on the task that add made. */
+  repaired?: boolean;
+}
+
+/** What a second press on a locked id says: the first press is still landing, or the board has not caught up. */
+export const LOCKED_NOTE = 'Already added or still adding; give the board a moment';
+
+/**
+ * A task that was made but whose later writes missed, by suggestion id. A later press on that id never adds again: it
+ * re-runs only the missed writes on the same task.
+ */
+const partials = new Map<string, { id: string; draft: TaskDraft; missed: AddStep[] }>();
+
+/** The task an earlier press made for this suggestion id, with the writes still missing, or null. */
+export function partialOf(suggestionId: string): { id: string; missed: AddStep[] } | null {
+  const p = partials.get(suggestionId);
+  return p ? { id: p.id, missed: [...p.missed] } : null;
 }
 
 /**
@@ -77,8 +94,20 @@ export function boardReadDone(startedAt: number): void {
 /** Tests only. */
 export function resetLocksForTests(): void {
   locks.clear();
+  partials.clear();
   changed();
 }
+
+/** The writes after the add, for the steps given, on task `id`; returns the ones that missed. */
+async function writeSteps(id: string, draft: TaskDraft, steps: readonly AddStep[]): Promise<AddStep[]> {
+  const missed: AddStep[] = [];
+  if (steps.includes('estimate') && draft.estimate !== null) await invoke('wall2_task_estimate', { id, estimate: draft.estimate }).catch(() => missed.push('estimate'));
+  if (steps.includes('tags') && draft.tags.length > 0) await invoke('wall2_task_tags', { id, tags: draft.tags }).catch(() => missed.push('tags'));
+  if (steps.includes('list') && draft.list !== null) await invoke('wall2_task_list', { id, list: draft.list }).catch(() => missed.push('list'));
+  return missed;
+}
+
+const ALL_STEPS: readonly AddStep[] = ['estimate', 'tags', 'list'];
 
 /** The add chain. Not exported: every add goes through `addFromClick`. */
 async function addDraft(draft: TaskDraft): Promise<AddResult> {
@@ -96,10 +125,7 @@ async function addDraft(draft: TaskDraft): Promise<AddResult> {
   if (typeof id !== 'string' || id === '') throw new Error(addReason(null));
   // The task exists now: note its title at once, so the follow-ups dedupe sees it even if a later write fails.
   noteRecentTask(draft.title);
-  const missed: AddStep[] = [];
-  if (draft.estimate !== null) await invoke('wall2_task_estimate', { id, estimate: draft.estimate }).catch(() => missed.push('estimate'));
-  if (draft.tags.length > 0) await invoke('wall2_task_tags', { id, tags: draft.tags }).catch(() => missed.push('tags'));
-  if (draft.list !== null) await invoke('wall2_task_list', { id, list: draft.list }).catch(() => missed.push('list'));
+  const missed = await writeSteps(id, draft, ALL_STEPS);
   return { id, missed };
 }
 
@@ -118,7 +144,17 @@ export async function addFromClick(event: ClickLike, suggestionId: string, draft
   if (problem) throw new Error(problem);
   if (!tryLock(suggestionId)) return null;
   try {
-    return await addDraft(draft);
+    const earlier = partials.get(suggestionId);
+    if (earlier) {
+      // The task exists: only the writes that missed run again, on that task, with the draft that made it.
+      const missed = await writeSteps(earlier.id, earlier.draft, earlier.missed);
+      if (missed.length > 0) partials.set(suggestionId, { ...earlier, missed });
+      else partials.delete(suggestionId);
+      return { id: earlier.id, missed, repaired: true };
+    }
+    const r = await addDraft(draft);
+    if (r.missed.length > 0) partials.set(suggestionId, { id: r.id, draft, missed: r.missed });
+    return r;
   } finally {
     settleLock(suggestionId);
   }

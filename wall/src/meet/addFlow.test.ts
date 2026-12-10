@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { mocks } from '../bridge/tauri';
-import { addFromClick, boardReadDone, isLocked, missedLine, resetLocksForTests, settleLock, tryLock } from './addFlow';
+import { addFromClick, boardReadDone, isLocked, missedLine, partialOf, resetLocksForTests, settleLock, tryLock } from './addFlow';
 import { RECENT_KEY } from './followupsModel';
 import type { TaskDraft } from './taskDraft';
 
@@ -205,4 +205,29 @@ it('only click handlers call the add: no effect, timer or load path does', () =>
     });
     expect(src, f).not.toMatch(/useEffect\([^)]*addFromClick/s);
   }
+});
+
+it('after a partial add, a later press re-runs only the missed writes on the same task and never adds again', async () => {
+  const calls: [string, unknown][] = [];
+  let tagsDown = true;
+  mocks.set('wall2_task_add', (a) => (calls.push(['wall2_task_add', a]), 'made-1'));
+  mocks.set('wall2_task_estimate', (a) => (calls.push(['wall2_task_estimate', a]), undefined));
+  mocks.set('wall2_task_list', (a) => (calls.push(['wall2_task_list', a]), undefined));
+  mocks.set('wall2_task_tags', (a) => {
+    calls.push(['wall2_task_tags', a]);
+    if (tagsDown) throw new Error('down');
+    return [];
+  });
+  const first = await addFromClick(CLICK, 'k:m5:1', DRAFT, KNOWN, NOW);
+  expect(first).toMatchObject({ id: 'made-1', missed: ['tags'] });
+  expect(partialOf('k:m5:1')).toEqual({ id: 'made-1', missed: ['tags'] });
+  // The lock frees on a later board read; the next press repairs.
+  await new Promise((r) => setTimeout(r, 2));
+  boardReadDone(Date.now());
+  calls.length = 0;
+  tagsDown = false;
+  const again = await addFromClick(CLICK, 'k:m5:1', DRAFT, KNOWN, NOW);
+  expect(again).toEqual({ id: 'made-1', missed: [], repaired: true });
+  expect(calls).toEqual([['wall2_task_tags', { id: 'made-1', tags: ['northwind'] }]]);
+  expect(partialOf('k:m5:1')).toBeNull();
 });

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { BriefOut } from '../bridge/meetBrief';
 import { openTask } from '../tasks/model';
-import { addFromClick, missedLine } from './addFlow';
+import { addFromClick, LOCKED_NOTE, missedLine, partialOf } from './addFlow';
 import { BriefTasks, briefTasksLabel, tasksForTags } from './BriefTasks';
 import type { BriefTasksSlot } from './BriefV2';
 import { CatchUp } from './CatchUp';
@@ -11,7 +11,7 @@ import { cleanFollowups } from './followupsModel';
 import { selectPending, useFollowups } from './followupsStore';
 import type { Meeting } from './model';
 import { suggestionDraft } from './SuggestionList';
-import { draftFacts } from './taskDraft';
+import { draftFacts, type KnownSets, type TaskDraft } from './taskDraft';
 import { TaskEditor } from './TaskEditor';
 import { useTaskEdit } from './taskEditStore';
 import { useKnownSets } from './useKnownSets';
@@ -30,16 +30,20 @@ function endedWords(end: number, now: number): string {
  * an owed item's Add, the wrap-up after a call, or Catch up. `card` is null when the brief shows; `slot` is the brief
  * header's Tasks button and its task view.
  */
-export function useIslandTasks({ briefKey, meeting, upNext, out, onAir }: { briefKey: string | null; meeting?: Meeting; upNext?: Meeting; out: BriefOut | null; onAir: boolean }): { card: ReactNode | null; slot: BriefTasksSlot | undefined } {
+export function useIslandTasks({ briefKey, meeting, upNext, out, onAir }: { briefKey: string | null; meeting?: Meeting; upNext?: Meeting; out: BriefOut | null; onAir: boolean }): {
+  card: ReactNode | null;
+  slot: BriefTasksSlot | undefined;
+} {
   const known = useKnownSets();
   const readBoard = useFollowups((x) => x.readBoard);
   const see = useFollowups((x) => x.see);
+  const handle = useFollowups((x) => x.handle);
+  const handled = useFollowups((x) => x.state.handled);
   const openTasks = useFollowups((x) => x.openTasks);
   const pending = useFollowups(useShallow(selectPending));
   const edit = useTaskEdit();
   const [tasksOpen, setTasksOpen] = useState(false);
   const [wrapClosed, setWrapClosed] = useState<string | null>(null);
-  const [owedNote, setOwedNote] = useState<string | null>(null);
 
   useEffect(() => {
     void readBoard();
@@ -56,7 +60,11 @@ export function useIslandTasks({ briefKey, meeting, upNext, out, onAir }: { brie
 
   // Catch up is timed against the call on screen and the one after it: a free stretch is the gap before the next start.
   const busy = useMemo(
-    () => [meeting, upNext].filter((m): m is Meeting => !!m).map((m) => ({ start: Date.parse(m.start), end: Date.parse(m.end) })).filter((b) => Number.isFinite(b.start) && Number.isFinite(b.end)),
+    () =>
+      [meeting, upNext]
+        .filter((m): m is Meeting => !!m)
+        .map((m) => ({ start: Date.parse(m.start), end: Date.parse(m.end) }))
+        .filter((b) => Number.isFinite(b.start) && Number.isFinite(b.end)),
     [meeting, upNext],
   );
   const catchUp = useCatchUp(busy, pending.length);
@@ -67,37 +75,7 @@ export function useIslandTasks({ briefKey, meeting, upNext, out, onAir }: { brie
   if (edit.editing?.origin.kind === 'owed') {
     card = <TaskEditor heading="Edit task" source={edit.editing.source} initial={edit.editing.draft} lists={known.lists} tags={known.tags} now={now} onSave={edit.save} onCancel={edit.close} />;
   } else if (edit.owedDraft) {
-    const o = edit.owedDraft;
-    card = (
-      <section className="mtk-owed-confirm" aria-label="Add the task">
-        <h3 className="mtk-ed-title">{o.title}</h3>
-        <p className="mtk-dim">{draftFacts(o.draft)}</p>
-        {owedNote && <p className="mtk-note" role="status">{owedNote}</p>}
-        <div className="mtk-foot">
-          <button type="button" className="mtk-btn" onClick={() => (setOwedNote(null), edit.clearOwed())}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="mtk-btn mtk-btn-go"
-            onClick={async (e) => {
-              try {
-                const r = await addFromClick(e, `owed:${o.id}`, o.draft, known, new Date());
-                if (r) {
-                  const m = missedLine(r.missed);
-                  setOwedNote(m);
-                  if (!m) edit.clearOwed();
-                }
-              } catch {
-                setOwedNote('Not added: check the board before trying again');
-              }
-            }}
-          >
-            Add to task app
-          </button>
-        </div>
-      </section>
-    );
+    card = <OwedAdd key={edit.owedDraft.id} owed={edit.owedDraft} known={known} onClose={edit.clearOwed} onClean={(id) => handle([`owed:${id}`], 'added')} />;
   } else if (meeting && briefKey && !onAir && followups && wrapClosed !== briefKey) {
     const t = now.getTime();
     const end = Date.parse(meeting.end);
@@ -124,7 +102,8 @@ export function useIslandTasks({ briefKey, meeting, upNext, out, onAir }: { brie
   }
 
   const tagWord = out?.company?.name ?? null;
-  const owed = out ? owedOf(out, briefKey) : [];
+  // An owed item added cleanly stops offering + Task (its handled mark lasts 30 days).
+  const owed = out ? owedOf(out, briefKey).filter((o) => !Object.hasOwn(handled, `owed:${o.id}`)) : [];
   const shown = tagWord ? tasksForTags(openTasks, [tagWord]) : [];
   const slot: BriefTasksSlot | undefined = out
     ? {
@@ -158,4 +137,55 @@ function owedOf(out: BriefOut, briefKey: string | null): { id: string; title: st
     .filter(({ o }) => o.owner === 'you' && o.status === 'owed')
     .slice(0, 6)
     .map(({ o, i }) => ({ id: `${base}-${i}`, title: o.title }));
+}
+
+/**
+ * An owed item's Add, after its editor Save. Add makes the task once: a press after a partial add re-runs only the writes
+ * that missed on that task, and a clean add shows a done line and marks the item handled. A press while the first is
+ * still landing says so.
+ */
+export function OwedAdd({ owed, known, onClose, onClean }: { owed: { id: string; title: string; draft: TaskDraft }; known: KnownSets; onClose: () => void; onClean: (id: string) => void }) {
+  const lockId = `owed:${owed.id}`;
+  const [state, setState] = useState<{ kind: 'idle' | 'busy' | 'clean' | 'partial' | 'failed' | 'locked'; line: string | null }>(() =>
+    partialOf(lockId) ? { kind: 'partial', line: missedLine(partialOf(lockId)!.missed) } : { kind: 'idle', line: null },
+  );
+  const made = state.kind === 'clean' || state.kind === 'partial';
+  return (
+    <section className="mtk-owed-confirm" aria-label="Add the task">
+      <h3 className="mtk-ed-title">{owed.title}</h3>
+      <p className="mtk-dim">{draftFacts(owed.draft)}</p>
+      {state.line && (
+        <p className="mtk-note" role="status">
+          {state.line}
+        </p>
+      )}
+      <div className="mtk-foot">
+        <button type="button" className="mtk-btn" onClick={onClose}>
+          {made ? 'Close' : 'Cancel'}
+        </button>
+        {state.kind !== 'clean' && (
+          <button
+            type="button"
+            className="mtk-btn mtk-btn-go"
+            disabled={state.kind === 'busy'}
+            onClick={async (e) => {
+              setState({ kind: 'busy', line: null });
+              try {
+                const r = await addFromClick(e, lockId, owed.draft, known, new Date());
+                if (!r) return setState({ kind: 'locked', line: LOCKED_NOTE });
+                const m = missedLine(r.missed);
+                if (m) return setState({ kind: 'partial', line: m });
+                onClean(owed.id);
+                setState({ kind: 'clean', line: 'Added to the task app' });
+              } catch (err) {
+                setState({ kind: 'failed', line: err instanceof Error ? err.message : 'Not added: check the board before trying again' });
+              }
+            }}
+          >
+            {state.kind === 'partial' ? 'Set the rest' : state.kind === 'busy' ? 'Adding' : 'Add to task app'}
+          </button>
+        )}
+      </div>
+    </section>
+  );
 }

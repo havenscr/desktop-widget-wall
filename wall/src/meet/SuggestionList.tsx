@@ -1,7 +1,7 @@
 import { IconCheck, IconPencil } from '@tabler/icons-react';
 import { useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { tip } from '../ui/HoverTip';
-import { addFromClick, isLocked, locksVersion, missedLine, subscribeLocks } from './addFlow';
+import { addFromClick, isLocked, LOCKED_NOTE, locksVersion, missedLine, subscribeLocks } from './addFlow';
 import { tickedFirst, type Suggestion } from './followupsModel';
 import { useFollowups } from './followupsStore';
 import { dueLabel, proposalDraft, quadrantCode, ymd, type KnownSets, type TaskDraft } from './taskDraft';
@@ -32,6 +32,7 @@ export function useSuggestionPicks(items: readonly Suggestion[], known: KnownSet
     setNote(null);
     let added = 0;
     let failed = 0;
+    let locked = 0;
     const missedNotes: string[] = [];
     for (const s of picked) {
       const d = draftOf(s);
@@ -43,13 +44,13 @@ export function useSuggestionPicks(items: readonly Suggestion[], known: KnownSet
           handle([s.id], 'added');
           const m = missedLine(r.missed);
           if (m) missedNotes.push(m);
-        }
+        } else locked += 1;
       } catch {
         failed += 1;
       }
     }
     setBusy(false);
-    setNote(failed > 0 ? `${added} added, ${failed} not added: check the board before trying again` : (missedNotes[0] ?? (added > 0 ? `${added} added` : null)));
+    setNote(failed > 0 ? `${added} added, ${failed} not added: check the board before trying again` : (missedNotes[0] ?? (added > 0 ? `${added} added` : locked > 0 ? LOCKED_NOTE : null)));
   };
 
   return {
