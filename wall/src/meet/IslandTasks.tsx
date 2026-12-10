@@ -23,7 +23,8 @@ const WRAP_CLOSED_MAX = 20;
 
 function endedWords(end: number, now: number): string {
   const min = Math.max(0, Math.round((now - end) / 60_000));
-  return min < 1 ? 'ended just now' : `ended ${min} min ago`;
+  if (min < 1) return 'ended just now';
+  return min < 60 ? `ended ${min}m ago` : `ended ${Math.floor(min / 60)}h ${min % 60}m ago`;
 }
 
 /**

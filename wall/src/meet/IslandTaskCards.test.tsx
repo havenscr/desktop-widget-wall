@@ -219,6 +219,7 @@ it('the wrap-up keeps its suggestions after a read renews the meeting key', asyn
   expect(screen.getByText(WRAP_HINT)).toBeTruthy();
   expect(screen.getByText('Send the rollout estimate')).toBeTruthy();
   expect(screen.queryByText(/No tasks suggested/)).toBeNull();
+  expect(screen.getByText('ended 2m ago')).toBeTruthy();
   // Later holds across a renewed key too.
   fireEvent.click(screen.getByRole('button', { name: 'Later' }));
   rerender(<Island details={null} briefKey="act-3" meeting={ended('act-3')} />);

@@ -10,7 +10,7 @@ export const KRISP_BADGE: Record<Followups['krisp'], string> = { waiting: 'Waiti
 
 export interface WrapUpProps {
   title: string;
-  /** "ended 2 min ago". */
+  /** "ended 2m ago". */
   ended: string;
   company?: string | null;
   followups: Followups;
@@ -39,7 +39,16 @@ export function WrapUp({ title, ended, company, followups, items, known, readyAt
     if (d)
       return (
         <div className="mtk-card">
-          <TaskEditor heading="Edit task" source={editing.quote ? `${editing.source === 'krisp' ? 'Krisp action item' : 'From the brief'}: "${editing.quote}"` : null} initial={d} lists={known.lists} tags={known.tags} now={now} onSave={(nd) => picks.saveDraft(editing.id, nd)} onCancel={() => picks.edit(null)} />
+          <TaskEditor
+            heading="Edit task"
+            source={editing.quote ? `${editing.source === 'krisp' ? 'Krisp action item' : 'From the brief'}: "${editing.quote}"` : null}
+            initial={d}
+            lists={known.lists}
+            tags={known.tags}
+            now={now}
+            onSave={(nd) => picks.saveDraft(editing.id, nd)}
+            onCancel={() => picks.edit(null)}
+          />
         </div>
       );
   }
@@ -52,12 +61,10 @@ export function WrapUp({ title, ended, company, followups, items, known, readyAt
         <span className="mtk-kicker">Wrap up</span>
         <span className="mtk-head-name ellipsis">
           {title}
-          <span className="mtk-head-dim">
-            {' '}
-            · {ended}
-            {company ? ` · ${company}` : ''}
-          </span>
+          {company && <span className="mtk-head-dim"> · {company}</span>}
         </span>
+        {/* The time has its own span outside the cut, so a long title or company never clips it. */}
+        <span className="mtk-head-dim mtk-head-when">{ended}</span>
         <span className="mtk-badge" data-k={k}>
           {KRISP_BADGE[k]}
         </span>

@@ -57,7 +57,7 @@ it('a suggestion becomes a draft with the defaults and its date', () => {
 it('the wrap-up shows the notes and ticks yours with a date; Add writes only the ticked ones', async () => {
   const calls = record();
   const onLater = vi.fn();
-  render(<WrapUp title="Quarterly review" ended="ended 2 min ago" followups={{ krisp: 'ready', summary: ['Agreed the new timeline'], suggestions: ITEMS }} items={ITEMS} known={KNOWN} readyAt="10:58" now={NOW} onLater={onLater} />);
+  render(<WrapUp title="Quarterly review" ended="ended 2m ago" followups={{ krisp: 'ready', summary: ['Agreed the new timeline'], suggestions: ITEMS }} items={ITEMS} known={KNOWN} readyAt="10:58" now={NOW} onLater={onLater} />);
   expect(screen.getByText(KRISP_BADGE.ready)).toBeTruthy();
   expect(screen.getByText('Agreed the new timeline')).toBeTruthy();
   expect(screen.getByText(WRAP_HINT)).toBeTruthy();
@@ -84,7 +84,7 @@ it('the wrap-up while Krisp is still writing', () => {
 
 it('the pencil opens editor A in the card, and its Save changes what Add sends', async () => {
   const calls = record();
-  render(<WrapUp title="Quarterly review" ended="ended 2 min ago" followups={{ krisp: 'ready', summary: [], suggestions: ITEMS }} items={ITEMS} known={KNOWN} now={NOW} onLater={() => undefined} />);
+  render(<WrapUp title="Quarterly review" ended="ended 2m ago" followups={{ krisp: 'ready', summary: [], suggestions: ITEMS }} items={ITEMS} known={KNOWN} now={NOW} onLater={() => undefined} />);
   fireEvent.click(screen.getByRole('button', { name: 'Change Send the revised quote' }));
   expect(screen.getByRole('region', { name: 'Edit task' })).toBeTruthy();
   fireEvent.click(screen.getByRole('radio', { name: /Q1/ }));
@@ -150,4 +150,14 @@ it('Catch up comes once per free stretch, then stays dismissed', () => {
   unmount();
   render(<CatchProbe now={FREE} pending={2} />);
   expect(screen.getByRole('button').textContent).toBe('none');
+});
+
+it('the wrap-up head keeps the time outside the cut, so a long title or company never clips it', () => {
+  const { container } = render(
+    <WrapUp title={'Quarterly review '.repeat(8)} ended="ended 12m ago" company={'Northwind Traders '.repeat(4)} followups={{ krisp: 'ready', summary: [], suggestions: ITEMS }} items={ITEMS} known={KNOWN} now={NOW} onLater={() => undefined} />,
+  );
+  const when = container.querySelector('.mtk-head .mtk-head-when');
+  expect(when?.textContent).toBe('ended 12m ago');
+  expect(when?.closest('.ellipsis')).toBeNull();
+  expect(container.querySelector('.mtk-head .ellipsis')?.textContent).toContain('Northwind Traders');
 });

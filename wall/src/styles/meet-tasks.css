@@ -45,6 +45,12 @@
   font-weight: 400;
   color: var(--dim);
 }
+/* The wrap-up's "ended 12m ago": never cut, never wrapped. */
+.mtk-head-when {
+  flex: none;
+  font-size: 16px;
+  white-space: nowrap;
+}
 .mtk-badge {
   flex: none;
   padding: 3px 10px;
