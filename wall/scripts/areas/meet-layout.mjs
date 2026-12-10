@@ -37,6 +37,7 @@ const VARIANTS = [
   ['Meet overlap flag, with studio lights on', at, 'meet=before&brief=v2partner&keys2=both&studio=ready&desktoken=set'],
   ['Meet overlap flag, single overlap (series call)', at, 'meet=before&brief=v2series'],
   ['Meet overlap flag, worst case: two meetings, long Called by line, amber line', at, 'meet=before&brief=v2partner&calledby=long&trouble=1'],
+  ['Meet overlap flag, worst case with the stale line: two meetings, long Called by line, may be out of date', at, 'meet=before&brief=v2partner&calledby=long&trouble=checking'],
   ['Meet overlap flag, worst case with studio lights on', at, 'meet=before&brief=v2partner&calledby=long&trouble=1&keys2=both&studio=ready&desktoken=set'],
   ['Meet layout, studio lights on: Key lights and Panels tiles with their level bars', at, 'meet=known&call=teams&keys2=both&studio=ready&desktoken=set'],
 ];
@@ -175,7 +176,7 @@ function measureConflict() {
   }
   const lines = Math.round(fb.height / 20);
   const pb = (sel) => { const e = hero.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return `${sel} y ${r1(b.top)} to ${r1(b.bottom)}`; };
-  const stack = ['.meet-hero-title', '.meet-hero-below', '.meet-by', '.meet-trouble', '.meet-ring', '.meet-conflict'].map(pb).filter(Boolean).join('; ');
+  const stack = ['.meet-hero-title', '.meet-hero-below', '.meet-by', '.meet-trouble', '.meet-stale', '.meet-ring', '.meet-conflict'].map(pb).filter(Boolean).join('; ');
   return { present: true, heroBottom: r1(hb.bottom), stack, hits, inside: fb.left >= hb.left - 0.5 && fb.right <= hb.right + 0.5 && fb.bottom <= hb.bottom + 0.5, box: { l: r1(fb.left), t: r1(fb.top), r: r1(fb.right), b: r1(fb.bottom) }, lines, size: parseFloat(getComputedStyle(flag.querySelector('span')).fontSize) };
 }
 

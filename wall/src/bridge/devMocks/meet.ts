@@ -188,8 +188,8 @@ export function registerMeetMocks(): void {
     layout()
       ? [
           { id: 'work', label: knob('calledby') === 'long' ? 'Work calendar (shared)' : 'Work', state: 'ok' },
-          // `?trouble=1` on a layout state: the second calendar is signed out, so the amber line sits under "Called by".
-          { id: 'second', label: 'Second', state: knob('trouble') === '1' ? 'signed-out' : 'ok' },
+          // `?trouble=1` on a layout state: the second calendar is signed out, so the amber line sits under "Called by". `?trouble=checking`: it is being checked, so "may be out of date" sits there instead.
+          { id: 'second', label: 'Second', state: knob('trouble') === '1' ? 'signed-out' : knob('trouble') === 'checking' ? 'checking' : 'ok' },
         ]
       : mode() === 'signin-fault'
       ? [

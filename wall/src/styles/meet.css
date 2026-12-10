@@ -1083,7 +1083,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex-direction: column;
   gap: 12px;
 }
-/* The amber line and the overlap flag together (the worst case): the column has 276 px, so the flag takes one line, "Called by"
+/* The amber or stale line and the overlap flag together (the worst case): the column has 276 px, so the flag takes one line, "Called by"
    one line, and the gaps shrink. The full words stay in each one's tip. */
 .meet-hero-left[data-tight='true'] {
   gap: 8px;

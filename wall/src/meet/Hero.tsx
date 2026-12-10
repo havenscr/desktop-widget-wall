@@ -398,7 +398,7 @@ export function Hero({ m, meeting, label, events, picked }: { m: MeetState; meet
       <div className="meet-hero-title" data-long={long ? 'true' : undefined} {...tip(title)}>
         {title}
       </div>
-      <div className="meet-hero-left" data-tight={trouble && overlap && !call ? 'true' : undefined}>
+      <div className="meet-hero-left" data-tight={(trouble || outOfDate) && overlap && !call ? 'true' : undefined}>
         <div className="meet-hero-below" data-trouble={trouble ? 'true' : undefined}>
           {by && (
             <div className="meet-by" {...tip(by)}>
