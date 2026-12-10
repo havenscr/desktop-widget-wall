@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '../bridge/tauri';
+import { noteRecentTask } from '../meet/followupsModel';
 import { useVisible } from '../ui/useVisible';
 import { registerRetry, reportRead } from '../tools/reports';
 import { FADE_MS, NOT_CONFIGURED, REFRESH_MS, type RowMark, type TaskItem } from './model';
@@ -59,6 +60,11 @@ export function useTasks(query?: TasksQuery): TasksState {
   const [nextUp, setNextUp] = useState(false);
   const [status, setStatus] = useState<TasksStatus>('loading');
   const [tasks, setTasks] = useState<TaskItem[]>([]);
+  // Titles by id, so a completion can note its title for the Meet follow-ups (a done task is never suggested again).
+  const titles = useRef(new Map<string, string>());
+  useEffect(() => {
+    titles.current = new Map(tasks.map((t) => [t.id, t.title]));
+  }, [tasks]);
   const [marks, setMarks] = useState<Record<string, RowMark>>({});
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [lastOk, setLastOk] = useState<number | null>(null);
@@ -205,6 +211,8 @@ export function useTasks(query?: TasksQuery): TasksState {
       fades.current.add(fade);
       invoke('wall2_task_done', { id })
         .then(() => {
+          const title = titles.current.get(id);
+          if (title) noteRecentTask(title);
           pending.current.delete(id);
           rec.saved = true;
           rec.savedAfter = started.current;

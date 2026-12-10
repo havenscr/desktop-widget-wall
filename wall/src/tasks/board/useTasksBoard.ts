@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '../../bridge/tauri';
+import { noteRecentTask } from '../../meet/followupsModel';
 import { registerRetry, reportRead } from '../../tools/reports';
 import { useVisible } from '../../ui/useVisible';
 import { addTask, type AddDue } from './addTask';
@@ -85,6 +86,11 @@ export function useTasksBoard(): TasksBoardState {
   const visible = useVisible();
   const [status, setStatus] = useState<BoardStatus>('loading');
   const [raw, setTasks] = useState<TaskItem[]>([]);
+  // Titles by id, so a completion can note its title for the Meet follow-ups (a done task is never suggested again).
+  const titles = useRef(new Map<string, string>());
+  useEffect(() => {
+    titles.current = new Map(raw.map((t) => [t.id, t.title]));
+  }, [raw]);
   // A move shows at once: the lane it was sent to stands in for the stored one until a read begun after the save lands.
   const [lanes, setLanes] = useState<Record<string, LaneId>>({});
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set());
@@ -315,6 +321,8 @@ export function useTasksBoard(): TasksBoardState {
       fades.current.set(id, fade);
       invoke('wall2_task_done', { id })
         .then(() => {
+          const title = titles.current.get(id);
+          if (title) noteRecentTask(title);
           pending.current.delete(id);
           saved.current.set(id, started.current);
           if (mounted.current) {

@@ -4,6 +4,7 @@ import { mocks } from '../../bridge/tauri';
 import { resetReports, retryFor } from '../../tools/reports';
 import { dueFields } from './dueTask';
 import { useTasksBoard } from './useTasksBoard';
+import { normTitle, RECENT_KEY, recentTitles } from '../../meet/followupsModel';
 
 const flush = async (ms = 0) => {
   await act(async () => {
@@ -587,4 +588,20 @@ it('two ticks on one task: B fails, A succeeds, B stays flagged', async () => {
   act(() => result.current.setSubtask('a', 'as1', true, 'Subtask done'));
   await flush(2 * 60_000);
   expect(result.current.subErrors.a).toBe('The service answered 500');
+});
+
+it('a task completed through the wall is noted, so the Meet follow-ups never suggest it again; a failed save is not', async () => {
+  localStorage.removeItem(RECENT_KEY);
+  mocks.set('wall2_tasks_board', () => [
+    { ...row('a'), title: 'Send the planning notes' },
+    { ...row('b'), title: 'Book the venue' },
+  ]);
+  mocks.set('wall2_task_done', (a) => ((a as { id: string }).id === 'b' ? Promise.reject(new Error('nope')) : undefined));
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.complete('a'));
+  act(() => result.current.complete('b'));
+  await flush(3000);
+  expect(recentTitles()).toEqual([normTitle('Send the planning notes')]);
+  localStorage.removeItem(RECENT_KEY);
 });
