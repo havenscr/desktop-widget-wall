@@ -16,7 +16,6 @@ export type BoardStatus = 'loading' | 'ready' | 'unconfigured' | 'error';
 
 export interface TasksBoardState {
   status: BoardStatus;
-  /** Reads the board again (the editor's Save calls it after its writes). */
   /** Reads the board again. Resolves once a read that began after the call has landed (a call during a read waits for the queued one). */
   refresh: () => Promise<void>;
   tasks: TaskItem[];

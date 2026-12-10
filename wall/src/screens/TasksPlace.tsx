@@ -63,13 +63,17 @@ export function TasksPlace() {
   const editFrom = useRef<{ el: HTMLElement | null; id: string; lane: string | null } | null>(null);
   // After a good Save: the saved task's card once the board read after the save has landed (it may have moved lane), else its old lane.
   const [savedFocus, setSavedFocus] = useState<{ id: string; lane: string | null } | null>(null);
+  // Set once the post-save focus has run, so the close frame below never pulls focus back to a stale card after a fast read.
+  const saveFocused = useRef(false);
   const { refresh } = t;
   const closeEditor = useCallback(
     (saved = false) => {
       setEditId(null);
       const from = editFrom.current;
       editFrom.current = null;
+      saveFocused.current = false;
       requestAnimationFrame(() => {
+        if (saveFocused.current) return;
         if (from?.el?.isConnected) from.el.focus();
         else document.querySelector<HTMLElement>(`.tb-row[data-task] .tb-main`)?.focus();
       });
@@ -80,6 +84,7 @@ export function TasksPlace() {
   useEffect(() => {
     if (savedFocus === null) return;
     setSavedFocus(null);
+    saveFocused.current = true;
     // The effect runs after the commit that shows the new read, so the card is found where it is now, by task id.
     const row = Array.from(document.querySelectorAll<HTMLElement>('.tb-row[data-task]')).find((el) => el.dataset.task === savedFocus.id);
     const card = row?.querySelector<HTMLElement>('.tb-main');
