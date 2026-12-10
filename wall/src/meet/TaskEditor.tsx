@@ -18,6 +18,12 @@ export interface TaskEditorProps {
   /** Save hands the draft back; it writes nothing (Add does, from its own button). */
   onSave: (draft: TaskDraft) => void;
   onCancel: () => void;
+  /** In place of the foot note (the Tasks board's checklist count and Open in AE Tasks). Meet leaves it out. */
+  foot?: ReactNode;
+  /** A line under the fields, e.g. why the last save failed. */
+  error?: string | null;
+  /** Save is being written: Save and Cancel wait. */
+  busy?: boolean;
 }
 
 /**
@@ -25,7 +31,7 @@ export interface TaskEditorProps {
  * All day, the four quadrants in AE Tasks order and colours, estimate, list and tags; nothing else (the foot line says the
  * rest is in AE Tasks). Every value comes from a closed set; Save stays off while the draft has a problem.
  */
-export function TaskEditor({ heading, source, initial, lists, tags, now = new Date(), onSave, onCancel }: TaskEditorProps) {
+export function TaskEditor({ heading, source, initial, lists, tags, now = new Date(), onSave, onCancel, foot, error, busy = false }: TaskEditorProps) {
   const [d, setD] = useState<TaskDraft>(initial);
   const [tagMenu, setTagMenu] = useState(false);
   const id = useId();
@@ -162,10 +168,17 @@ export function TaskEditor({ heading, source, initial, lists, tags, now = new Da
         </div>
       </div>
       <footer className="mtk-ed-foot">
-        <span className="mtk-ed-note">
-          <IconExternalLink size={14} aria-hidden="true" />
-          {EDITOR_FOOT}
-        </span>
+        {foot ?? (
+          <span className="mtk-ed-note">
+            <IconExternalLink size={14} aria-hidden="true" />
+            {EDITOR_FOOT}
+          </span>
+        )}
+        {error && !busy && (
+          <span className="mtk-ed-problem mtk-ed-error" role="alert">
+            {error}
+          </span>
+        )}
         {problem && (
           <span className="mtk-ed-problem" role="status">
             {problem}
@@ -174,8 +187,8 @@ export function TaskEditor({ heading, source, initial, lists, tags, now = new Da
         <button type="button" className="mtk-btn" onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="mtk-btn mtk-btn-go" disabled={problem !== null} onClick={() => problem === null && onSave({ ...d, title: d.title.trim() })}>
-          <IconCheck size={16} aria-hidden="true" /> Save
+        <button type="button" className="mtk-btn mtk-btn-go" disabled={problem !== null || busy} onClick={() => problem === null && !busy && onSave({ ...d, title: d.title.trim() })}>
+          <IconCheck size={16} aria-hidden="true" /> {busy ? 'Saving' : 'Save'}
         </button>
       </footer>
     </section>
