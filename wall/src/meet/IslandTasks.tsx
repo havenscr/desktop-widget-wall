@@ -63,8 +63,9 @@ export function useIslandTasks({ briefKey, meeting, upNext, out, onAir }: { brie
 
   const now = new Date();
   let card: ReactNode | null = null;
-  if (edit.editing) {
-    card = <TaskEditor heading={edit.editing.origin.kind === 'ask' ? 'New task' : 'Edit task'} source={edit.editing.source} initial={edit.editing.draft} lists={known.lists} tags={known.tags} now={now} onSave={edit.save} onCancel={edit.close} />;
+  // An Ask card's editor opens in the Ask panel (AskTaskSlot); the card takes only the owed item's.
+  if (edit.editing?.origin.kind === 'owed') {
+    card = <TaskEditor heading="Edit task" source={edit.editing.source} initial={edit.editing.draft} lists={known.lists} tags={known.tags} now={now} onSave={edit.save} onCancel={edit.close} />;
   } else if (edit.owedDraft) {
     const o = edit.owedDraft;
     card = (

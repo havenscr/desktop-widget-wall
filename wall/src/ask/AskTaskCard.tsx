@@ -2,6 +2,7 @@ import { IconCheck, IconPencil } from '@tabler/icons-react';
 import { useState, useSyncExternalStore } from 'react';
 import { addFromClick, isLocked, locksVersion, missedLine, subscribeLocks } from '../meet/addFlow';
 import type { AskProposedTask } from '../bridge/ask';
+import { TaskEditor } from '../meet/TaskEditor';
 import { useTaskEdit } from '../meet/taskEditStore';
 import { useKnownSets } from '../meet/useKnownSets';
 import { dueLabel, draftFacts, proposalDraft, timeLabel, type KnownSets, type TaskDraft } from '../meet/taskDraft';
@@ -98,17 +99,22 @@ export function AskTaskCard({ answerId, draft, known, linked, now = new Date(), 
 
 /**
  * The task card under a structured answer, wired: it takes only the answer's `task` (already checked by `taskOf`), checks
- * it against the wall's lists and tags, and shows nothing when that fails. Change opens editor A in the brief card; its
- * Save comes back here as the card's draft. Not now hides the card for this answer.
+ * it against the wall's lists and tags, and shows nothing when that fails. Change opens editor A here, in place of the
+ * card; its Save comes back as the card's draft. Not now hides the card for this answer.
  */
 export function AskTaskSlot({ answerId, task }: { answerId: string; task: AskProposedTask | null }) {
   const known = useKnownSets();
   const override = useTaskEdit((x) => x.askDrafts[answerId]);
   const open = useTaskEdit((x) => x.open);
+  const editing = useTaskEdit((x) => (x.editing?.origin.kind === 'ask' && x.editing.origin.answerId === answerId ? x.editing : null));
+  const save = useTaskEdit((x) => x.save);
+  const close = useTaskEdit((x) => x.close);
   const [hidden, setHidden] = useState(false);
   const now = new Date();
   const draft = override ?? askTaskDraft(task, known, now);
   if (hidden || !draft) return null;
+  // Change opens editor A here in the Ask panel, in place of the card, so it works whatever the brief card shows.
+  if (editing) return <TaskEditor heading="New task" source={editing.source} initial={editing.draft} lists={known.lists} tags={known.tags} now={now} onSave={save} onCancel={close} />;
   return (
     <AskTaskCard
       answerId={answerId}
