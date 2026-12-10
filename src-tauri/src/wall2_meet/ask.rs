@@ -51,7 +51,8 @@ pub(crate) struct AskRequest {
     pub tasks: Vec<WireTask>,
 }
 
-/// One open task as the page sends it. Every field is optional on the way in, so a bad entry is dropped, never the ask.
+/// One open task as the page sends it. Every field is optional on the way in, so a bad entry is dropped, never the ask:
+/// the command takes raw JSON values and `ask_tasks_from` parses each on its own.
 #[derive(serde::Deserialize, Debug, Clone, Default)]
 #[serde(default)]
 pub struct AskTask {
@@ -76,6 +77,15 @@ pub(crate) const MAX_TASK_TITLE: usize = 120;
 pub(crate) const MAX_TASK_LIST: usize = 40;
 /// The helper takes 24 KB once tasks ride along; the question and turns still fit the older 16 KB on their own.
 pub(crate) const MAX_BODY_WITH_TASKS: usize = 24576;
+
+/// The most raw entries the command looks at before parsing; anything past it is never read.
+const MAX_RAW_TASKS: usize = 60;
+
+/// The page's raw `tasks` parsed one entry at a time: an entry of the wrong shape (a number, a title that is not a
+/// string) is dropped alone, so one bad task never refuses the ask. At most `MAX_RAW_TASKS` are looked at.
+pub(crate) fn ask_tasks_from(raw: Option<Vec<Value>>) -> Vec<AskTask> {
+    raw.unwrap_or_default().into_iter().take(MAX_RAW_TASKS).filter_map(|v| serde_json::from_value::<AskTask>(v).ok()).collect()
+}
 
 fn is_ymd(s: &str) -> bool {
     let b = s.as_bytes();
@@ -325,7 +335,7 @@ fn meeting_ical(links: &std::sync::Mutex<super::service::Links>, key: Option<&st
 /// Ask anything. `key` is the meeting on screen (Meet hero or the Today pick), or null. `tasks` are the open tasks
 /// the page sends for context (checked again here, at most 30). Content leaves only when the page calls this.
 #[tauri::command]
-pub async fn wall2_ask(window: tauri::WebviewWindow, q: String, turns: Vec<AskTurn>, key: Option<String>, tasks: Option<Vec<AskTask>>) -> Result<AskAllOut, String> {
+pub async fn wall2_ask(window: tauri::WebviewWindow, q: String, turns: Vec<AskTurn>, key: Option<String>, tasks: Option<Vec<Value>>) -> Result<AskAllOut, String> {
     super::require_wall2(window.label())?;
     if !key_ok(key.as_deref()) {
         return Err(GONE.to_string());
@@ -334,7 +344,8 @@ pub async fn wall2_ask(window: tauri::WebviewWindow, q: String, turns: Vec<AskTu
         let cfg = brief::load_config(&window).map_err(str::to_string)?;
         let token = super::brief_token::read_token();
         let ical = meeting_ical(super::links(), key.as_deref());
-        ask_all_tasks(&cfg, token.as_deref(), ical.as_deref(), &q, &turns, tasks.as_deref().unwrap_or(&[]), &brief::AskAllHttp).map_err(str::to_string)
+        let tasks = ask_tasks_from(tasks);
+        ask_all_tasks(&cfg, token.as_deref(), ical.as_deref(), &q, &turns, &tasks, &brief::AskAllHttp).map_err(str::to_string)
     })
     .await
     .map_err(|_| FAILED.to_string())?
@@ -614,23 +625,52 @@ mod tests {
         let v: Value = serde_json::from_slice(&request_body_with("q", &[], None, &[]).unwrap()).unwrap();
         assert!(v.get("tasks").is_none());
         let turns: Vec<AskTurn> = (0..10).map(|i| AskTurn { q: format!("{i}{}", "q".repeat(290)), a: format!("{i}{}", "a".repeat(1190)) }).collect();
-        let big: Vec<AskTask> = (0..30).map(|i| AskTask { title: format!("{i}{}", "t".repeat(400)), quadrant: Some("q1".into()), ..Default::default() }).collect();
+        // Three-byte letters: 30 tasks at the 120 and 40 character caps come to about 16 KB, so with the turns the
+        // whole body is well past 24 KB before any task is dropped.
+        let big: Vec<AskTask> = (0..30)
+            .map(|i| AskTask { title: format!("{i:02}{}", "\u{5B57}".repeat(400)), list: Some("\u{5B57}".repeat(80)), quadrant: Some("q1".into()), ..Default::default() })
+            .collect();
+        let base = request_body("q", &turns, None).unwrap();
+        let all_tasks = serde_json::to_vec(&wire_tasks(&big)).unwrap();
+        assert!(base.len() + all_tasks.len() > MAX_BODY_WITH_TASKS, "the test body must need trimming");
         let body = request_body_with("q", &turns, None, &big).unwrap();
         assert!(body.len() <= MAX_BODY_WITH_TASKS);
         let v: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(v["turns"], serde_json::from_slice::<Value>(&request_body("q", &turns, None).unwrap()).unwrap()["turns"]);
-        assert!(!v["tasks"].as_array().unwrap().is_empty());
+        // The turns are kept whole; the tasks are cut from the end, so the first ones stay in order.
+        assert_eq!(v["turns"], serde_json::from_slice::<Value>(&base).unwrap()["turns"]);
+        let kept = v["tasks"].as_array().unwrap();
+        assert!(!kept.is_empty() && kept.len() < MAX_TASKS, "{} kept", kept.len());
+        assert!(kept[0]["title"].as_str().unwrap().starts_with("00"));
+        assert!(kept[kept.len() - 1]["title"].as_str().unwrap().starts_with(&format!("{:02}", kept.len() - 1)));
     }
 
     #[test]
     fn the_ask_command_takes_tasks_and_passes_them_through() {
         let src = include_str!("ask.rs");
-        assert!(src.contains("key: Option<String>, tasks: Option<Vec<AskTask>>) -> Result<AskAllOut, String>"));
-        assert!(src.contains("tasks.as_deref().unwrap_or(&[])"));
+        assert!(src.contains("key: Option<String>, tasks: Option<Vec<Value>>) -> Result<AskAllOut, String>"));
+        assert!(src.contains("let tasks = ask_tasks_from(tasks);"));
         let h = Fake::ok(json!({ "a": "Plain answer.", "model": "Sonnet", "sources": [] }));
         let tasks = vec![AskTask { title: "Send the quote".into(), quadrant: Some("q2".into()), ..Default::default() }];
         ask_all_tasks(&cfg(), Some(TOKEN), None, "What is open?", &[], &tasks, &h).unwrap();
         let seen = h.seen.lock().unwrap();
         assert_eq!(seen[0].1["tasks"], json!([{ "title": "Send the quote", "due": null, "list": "", "quadrant": "q2" }]));
+    }
+
+    #[test]
+    fn a_bad_task_entry_is_dropped_alone_and_the_raw_list_is_bounded() {
+        let raw = vec![
+            json!({ "title": "Send the quote", "quadrant": "q1", "due": "2026-12-11" }),
+            json!(7),
+            json!({ "title": 12, "quadrant": "q2" }),
+            json!({ "title": "Book the venue", "quadrant": "q3", "list": null, "extra": true }),
+            json!("text"),
+        ];
+        let tasks = ask_tasks_from(Some(raw));
+        assert_eq!(tasks.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), vec!["Send the quote", "Book the venue"]);
+        assert!(ask_tasks_from(None).is_empty());
+        let many: Vec<Value> = (0..500).map(|i| json!({ "title": format!("T{i}"), "quadrant": "q4" })).collect();
+        assert_eq!(ask_tasks_from(Some(many)).len(), MAX_RAW_TASKS);
+        // The good ones still go out, checked and capped as before.
+        assert_eq!(wire_tasks(&tasks).len(), 2);
     }
 }
