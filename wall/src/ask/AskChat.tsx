@@ -1,4 +1,5 @@
 import { IconAddressBook, IconAlertTriangle, IconBrandTeams, IconCalendar, IconChevronLeft, IconMail, IconMessage, IconMicrophone, IconX, type Icon } from '@tabler/icons-react';
+import { AskTaskSlot } from './AskTaskCard';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AskSource, AskSourceKind } from '../bridge/ask';
 import { MAX_Q } from '../meet/askModel';
@@ -88,6 +89,7 @@ function Entry({ e, newest, now, onCancel, onOpen }: { e: AskEntry; newest: bool
               {e.a}
             </div>
           )}
+          {e.s?.task && <AskTaskSlot answerId={`a${e.id}`} task={e.s.task} />}
           {newest && e.sources.length > 0 && (
             <div className="ask-srcs">
               {e.sources.slice(0, MAX_ROWS).map((s, i) => (
