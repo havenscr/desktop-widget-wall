@@ -94,13 +94,15 @@ export function BoardRow({
       }
       setFadeEnd(Math.round(Math.min(end > 0 ? end : box.width, box.width)));
     } else setFadeEnd(null);
-    // The right column may not squeeze the title under 55% of the row's content: marks give way first.
+    // The right column may not squeeze the title under 55% of the row from where the title starts (after the list dot): marks give way first.
     const main = el.closest<HTMLElement>('.tb-main');
     if (main) {
       let level = 0;
       for (; level < 2; level++) {
         main.dataset.squeeze = String(level);
-        if (el.getBoundingClientRect().width >= main.clientWidth * 0.55 - 1 && main.scrollWidth <= main.clientWidth + 1) break;
+        const t = el.getBoundingClientRect();
+        const room = main.getBoundingClientRect().right - t.left;
+        if (t.width >= room * 0.55 - 1 && main.scrollWidth <= main.clientWidth + 1) break;
       }
       main.dataset.squeeze = String(level);
       setSqueeze(level);

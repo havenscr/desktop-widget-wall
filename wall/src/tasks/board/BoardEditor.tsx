@@ -45,12 +45,13 @@ export function BoardEditor({ task, known, now, onClose, onSaved }: { task: Task
   const [error, setError] = useState<string | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const live = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Set on mount too: StrictMode mounts, unmounts and mounts again in development.
+    live.current = true;
+    return () => {
       live.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
   useEffect(() => {
     card.current?.querySelector<HTMLInputElement>('.mtk-ed-name')?.focus();
   }, []);

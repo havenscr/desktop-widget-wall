@@ -1416,7 +1416,13 @@
 .tb-row:not(.open) .tb-main {
   box-sizing: border-box;
   height: 66px;
-  overflow: hidden;
+  /* Clip only below: the dot hangs 8 px left into the gap after the check circle. */
+  overflow-x: visible;
+  overflow-y: clip;
+}
+/* The dot and its gap take 10 px before the title; the title keeps 55% of the room after them. */
+.tb-ldot ~ .tb-title {
+  min-width: calc((100% - 10px) * 0.55);
 }
 
 /* The List chip and menu (v3-a): one chip after Find; the menu lists All lists, then each list with its dot and count. */
@@ -1440,9 +1446,9 @@
 .tb-mi-lname {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: clip;
+  /* A long list name wraps, even one with no break in it, so it is always whole. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .tb-mi-count {
   flex: none;
