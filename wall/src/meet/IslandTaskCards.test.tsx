@@ -9,7 +9,7 @@ import { CATCH_SHOWN_KEY } from './FollowUps';
 import { emptyState, FOLLOWUPS_KEY, occurrenceKey } from './followupsModel';
 import { useFollowups } from './followupsStore';
 import { Island } from './Island';
-import type { Meeting } from './model';
+import { occurrenceId, type Meeting } from './model';
 import { useTaskEdit } from './taskEditStore';
 import { WRAP_HINT } from './WrapUp';
 
@@ -244,4 +244,31 @@ it('the owed confirm and done card shows the due words beside the lane and estim
   });
   expect(screen.getByRole('status').textContent).toBe('Added to the task app');
   expect(facts()).toMatch(/^Tomorrow, /);
+});
+
+it('two meetings at the same account, start and end with different titles keep separate wrap-ups and Later', async () => {
+  const fu = (id: string, title: string) => ({ krisp: 'ready', summary: [], suggestions: [{ id, title, dueWords: null, due: null, mine: true, source: 'krisp', quote: null }] });
+  const base = mtg('x', -40 * MIN, -2 * MIN);
+  const a: Meeting = { ...base, key: 'act-a', title: 'Kiln dashboard review' };
+  const b: Meeting = { ...base, key: 'act-b', title: 'Glaze supplier call' };
+  const show = (m: Meeting) => <Island key={occurrenceId(m)} details={null} briefKey={m.key} meeting={m} />;
+  brief = ready({ ...V2_CLIENT, followups: fu('a1', 'Send the kiln estimate') });
+  const { rerender } = render(show(a));
+  await act(async () => {});
+  expect(screen.getByText('Send the kiln estimate')).toBeTruthy();
+  brief = ready({ ...V2_CLIENT, followups: fu('b1', 'Ask for the glaze price list') });
+  rerender(show(b));
+  await act(async () => {});
+  expect(screen.getByText('Ask for the glaze price list')).toBeTruthy();
+  expect(screen.queryByText('Send the kiln estimate')).toBeNull();
+  // Later on the second closes only its own wrap-up.
+  fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+  await act(async () => {});
+  expect(screen.queryByText(WRAP_HINT)).toBeNull();
+  brief = ready({ ...V2_CLIENT, followups: fu('a1', 'Send the kiln estimate') });
+  rerender(show(a));
+  await act(async () => {});
+  expect(screen.getByText(WRAP_HINT)).toBeTruthy();
+  expect(screen.getByText('Send the kiln estimate')).toBeTruthy();
+  expect(screen.queryByText('Ask for the glaze price list')).toBeNull();
 });

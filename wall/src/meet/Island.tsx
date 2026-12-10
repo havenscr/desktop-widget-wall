@@ -499,7 +499,7 @@ function readerItem(out: BriefOut, r: { at: string | null; thread: string | null
 export const THREAD_QUESTION = 'What is the latest in this thread, and what do I need to do about it?';
 
 export function Island({ details, briefKey = null, meeting, label = null, upNext, onPick }: { details: MeetingDetails | null | undefined; briefKey?: string | null; meeting?: Meeting; label?: string | null; upNext?: Meeting; onPick?: (id: string) => void }) {
-  // "The same meeting" is its occurrence (account, start, end). `briefKey` is the action key the native side renews on every
+  // "The same meeting" is its occurrence (account, start, end and a title hash). `briefKey` is the action key the native side renews on every
   // read: it goes to native calls only, so a renewed key never closes the reader or empties the brief.
   const at = meeting && briefKey ? occurrenceKey(meeting) : briefKey;
   const brief = useBrief(briefKey, at);
