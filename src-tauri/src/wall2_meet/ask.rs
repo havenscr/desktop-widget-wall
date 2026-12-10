@@ -68,6 +68,82 @@ pub struct AskAllOut {
     pub a: String,
     pub model: &'static str,
     pub sources: Vec<SourceOut>,
+    /// The structured answer (Meet v2), or null; the page falls back to `a`.
+    pub s: Option<StructuredOut>,
+}
+
+/// One section of a structured answer.
+#[derive(Serialize, Debug, PartialEq, Clone)]
+pub struct SectionOut {
+    pub title: String,
+    pub items: Vec<String>,
+}
+
+/// A task the answer proposes. Only closed-set words pass; the page checks it again before it shows.
+#[derive(Serialize, Debug, PartialEq, Clone)]
+pub struct ProposedTaskOut {
+    pub title: String,
+    pub due: Option<String>,
+    pub time: Option<String>,
+    pub list: Option<String>,
+    pub quadrant: Option<&'static str>,
+    pub estimate: Option<&'static str>,
+    pub tags: Vec<String>,
+}
+
+/// The structured answer: a headline, up to four sections of up to six items, and an optional task.
+#[derive(Serialize, Debug, PartialEq, Clone)]
+pub struct StructuredOut {
+    pub headline: String,
+    pub sections: Vec<SectionOut>,
+    pub task: Option<ProposedTaskOut>,
+}
+
+/// `HH:MM`, 00:00 to 23:59.
+fn clock(v: Option<&Value>) -> Option<String> {
+    let s = v.and_then(Value::as_str)?;
+    let b = s.as_bytes();
+    let ok = b.len() == 5 && b[2] == b':' && b[..2].iter().chain(&b[3..]).all(u8::is_ascii_digit) && s[..2].parse::<u32>().ok()? < 24 && s[3..].parse::<u32>().ok()? < 60;
+    ok.then(|| s.to_string())
+}
+
+fn word(v: Option<&Value>, allowed: &[&'static str]) -> Option<&'static str> {
+    let s = v.and_then(Value::as_str)?;
+    allowed.iter().copied().find(|a| *a == s)
+}
+
+pub(crate) fn shape_task(v: &Value) -> Option<ProposedTaskOut> {
+    v.is_object().then_some(())?;
+    Some(ProposedTaskOut {
+        title: v.get("title").and_then(Value::as_str).and_then(|s| brief::clean_text(s, 120))?,
+        due: v.get("due").and_then(Value::as_str).and_then(brief::plain_date),
+        time: clock(v.get("time")),
+        list: v.get("list").and_then(Value::as_str).and_then(|s| brief::clean_text(s, 40)),
+        quadrant: word(v.get("quadrant"), &["q1", "q2", "q3", "q4"]),
+        estimate: word(v.get("estimate"), &["15", "30", "45", "60plus"]),
+        tags: v.get("tags").and_then(Value::as_array).map(|t| t.iter().take(SCAN).filter_map(|x| x.as_str().and_then(|s| brief::clean_text(s, 40))).take(5).collect()).unwrap_or_default(),
+    })
+}
+
+/// The `s` field, or None when it is missing or has no headline. Sections with no title or no items are dropped.
+pub(crate) fn shape_structured(v: &Value) -> Option<StructuredOut> {
+    let headline = v.get("headline").and_then(Value::as_str).and_then(|s| brief::clean_text(s, 200))?;
+    let sections = v
+        .get("sections")
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .take(SCAN)
+                .filter_map(|r| {
+                    let title = r.get("title").and_then(Value::as_str).and_then(|s| brief::clean_text(s, 40))?;
+                    let items: Vec<String> = r.get("items").and_then(Value::as_array)?.iter().take(SCAN).filter_map(|i| i.as_str().and_then(|s| brief::clean_text(s, 200))).take(6).collect();
+                    (!items.is_empty()).then_some(SectionOut { title, items })
+                })
+                .take(4)
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(StructuredOut { headline, sections, task: v.get("task").and_then(shape_task) })
 }
 
 /// The page's key, if any, must have a shape the brief takes.
@@ -136,7 +212,7 @@ pub(crate) fn shape_answer(bytes: &[u8]) -> Result<AskAllOut, &'static str> {
     // A stable sort: flagged rows first, each group in the helper's order; then the first five.
     sources.sort_by_key(|s| !(s.unverified || s.external));
     sources.truncate(MAX_SOURCES);
-    Ok(AskAllOut { a, model: brief::model_word(v.get("model")), sources })
+    Ok(AskAllOut { a, model: brief::model_word(v.get("model")), sources, s: v.get("s").and_then(shape_structured) })
 }
 
 /// The request body: the question and the last six turns, cleaned and capped, the oldest turns dropped until
@@ -421,4 +497,25 @@ mod tests {
         // No sources at all is a good answer.
         assert_eq!(shape_answer(br#"{"a":"Not found.","model":"Sonnet"}"#).unwrap().sources, vec![]);
     }
+
+    #[test]
+    fn a_structured_answer_is_shaped_and_an_old_one_has_none() {
+        let old = shape_answer(br#"{"a":"Plain answer","model":"Sonnet"}"#).unwrap();
+        assert_eq!(old.s, None);
+        let body = serde_json::json!({ "a": "Plain", "model": "Sonnet", "s": {
+            "headline": "The invented headline https://x.example",
+            "sections": [{ "title": "Settle today", "items": ["One", 2, "Two"] }, { "title": "Empty", "items": [] }, { "items": ["no title"] }],
+            "task": { "title": "Send the estimate", "due": "2026-12-11", "time": "25:00", "list": "Work", "quadrant": "q5", "estimate": "30", "tags": ["a", "b", "c", "d", "e", "f"] }
+        }});
+        let out = shape_answer(&serde_json::to_vec(&body).unwrap()).unwrap();
+        let s = out.s.unwrap();
+        assert_eq!(s.headline, "The invented headline");
+        assert_eq!(s.sections.len(), 1);
+        assert_eq!(s.sections[0].items, vec!["One", "Two"]);
+        let t = s.task.unwrap();
+        assert_eq!((t.time, t.quadrant, t.estimate, t.tags.len()), (None, None, Some("30"), 5));
+        let none = shape_answer(br#"{"a":"x","s":{"sections":[]}}"#).unwrap();
+        assert_eq!(none.s, None);
+    }
+
 }

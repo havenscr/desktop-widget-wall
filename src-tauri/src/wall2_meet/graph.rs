@@ -35,6 +35,8 @@ pub struct Candidate {
     pub categories: Vec<String>,
     /// The colour the event takes, set by the read once the account's colours are known.
     pub category: Option<super::colours::Pick>,
+    /// A one-way tag of Graph's `seriesMasterId` (see `series_tag`), for a recurring meeting only. The id itself stays here.
+    pub series: Option<String>,
 }
 
 impl std::fmt::Debug for Candidate {
@@ -45,6 +47,7 @@ impl std::fmt::Debug for Candidate {
             .field("start", &self.start)
             .field("end", &self.end)
             .field("account_id", &self.account_id)
+            .field("series", &self.series)
             .field("join", &self.join)
             .field("dial", &self.dial)
             .field("web", &self.web)
@@ -370,10 +373,10 @@ pub fn run_attempts(ctx: &Ctx, send: &mut dyn FnMut(u32, Duration) -> Raw) -> (G
     }
 }
 
-pub const SELECT: &str = "id,subject,start,end,isAllDay,isCancelled,responseStatus,onlineMeeting,onlineMeetingUrl,iCalUId,webLink,categories";
+pub const SELECT: &str = "id,subject,start,end,isAllDay,isCancelled,responseStatus,onlineMeeting,onlineMeetingUrl,iCalUId,seriesMasterId,webLink,categories";
 /// The next-meetings read also asks for who is in the meeting and the first words of the invite
 /// (`shape_details` keeps names and cleaned text only). The day read keeps the plain `SELECT`.
-pub const SELECT_DETAILS: &str = "id,subject,start,end,isAllDay,isCancelled,responseStatus,onlineMeeting,onlineMeetingUrl,iCalUId,webLink,categories,organizer,attendees,bodyPreview";
+pub const SELECT_DETAILS: &str = "id,subject,start,end,isAllDay,isCancelled,responseStatus,onlineMeeting,onlineMeetingUrl,iCalUId,seriesMasterId,webLink,categories,organizer,attendees,bodyPreview";
 pub const TOP: u32 = 50;
 pub const CALENDAR_VIEW_PATH: &str = "https://graph.microsoft.com/v1.0/me/calendarView";
 pub const PREFER: &str = "outlook.timezone=\"UTC\"";
@@ -1159,6 +1162,18 @@ pub fn shape_details(e: &Value) -> Option<Details> {
     Some(Details { called_by, people, people_more: more, invite })
 }
 
+/// The wall's stable name for a meeting series: `s` and the first 16 hex of SHA-256 of Graph's `seriesMasterId`. The page
+/// keys its local brief settings by it; it never sees the id, and the tag cannot be turned back into one.
+pub fn series_tag(id: &str) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let id = id.trim();
+    if id.is_empty() || id.len() > 512 {
+        return None;
+    }
+    let d = Sha256::digest(id.as_bytes());
+    Some(format!("s{}", d.iter().take(8).map(|b| format!("{b:02x}")).collect::<String>()))
+}
+
 /// Events of one account: not cancelled, not declined, not all-day, with a valid start and end.
 pub fn shape_events(body: &Value, account_id: &str) -> Vec<Candidate> {
     let Some(rows) = body.get("value").and_then(Value::as_array) else {
@@ -1197,6 +1212,7 @@ pub fn shape_events(body: &Value, account_id: &str) -> Vec<Candidate> {
                     .and_then(|rows| rows.iter().find(|row| str_at(row, &["id"]).is_some_and(is_entry_property_id)))
                     .and_then(|row| str_at(row, &["value"]))
                     .and_then(entry_hex),
+                series: e.get("seriesMasterId").and_then(Value::as_str).and_then(series_tag),
                 details: shape_details(e),
                 categories: super::colours::event_categories(e),
                 category: None,
@@ -1347,6 +1363,7 @@ mod tests {
             details: None,
             categories: Vec::new(),
             category: None,
+            series: None,
         };
         let a: Vec<_> = (0..12).map(|n| one(n, "a")).collect();
         let b: Vec<_> = (0..12).map(|n| one(n, "b")).collect();
@@ -1570,7 +1587,7 @@ mod tests {
         let url = calendar_view_url("2026-11-12T17:00:00Z", "2026-11-13T17:00:00Z");
         assert_eq!(
             url,
-            "https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=2026-11-12T17%3A00%3A00Z&endDateTime=2026-11-13T17%3A00%3A00Z&$select=id,subject,start,end,isAllDay,isCancelled,responseStatus,onlineMeeting,onlineMeetingUrl,iCalUId,webLink,categories,organizer,attendees,bodyPreview&$orderby=start/dateTime&$top=50&$expand=singleValueExtendedProperties%28%24filter%3Did%20eq%20%27Binary%200x0FFF%27%29"
+            "https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=2026-11-12T17%3A00%3A00Z&endDateTime=2026-11-13T17%3A00%3A00Z&$select=id,subject,start,end,isAllDay,isCancelled,responseStatus,onlineMeeting,onlineMeetingUrl,iCalUId,seriesMasterId,webLink,categories,organizer,attendees,bodyPreview&$orderby=start/dateTime&$top=50&$expand=singleValueExtendedProperties%28%24filter%3Did%20eq%20%27Binary%200x0FFF%27%29"
         );
         let names: Vec<&str> = url.split_once('?').unwrap().1.split('&').map(|p| p.split('=').next().unwrap()).collect();
         assert_eq!(names, ["startDateTime", "endDateTime", "$select", "$orderby", "$top", "$expand"]);
@@ -1664,6 +1681,22 @@ mod tests {
         assert_eq!(out[2].title, "Standup");
     }
 
+    #[test]
+    fn a_recurring_event_carries_a_one_way_series_tag() {
+        let body = json!({ "value": [
+            { "subject": "Weekly", "start": { "dateTime": "2026-11-12T17:00:00.0000000" }, "end": { "dateTime": "2026-11-12T17:30:00.0000000" }, "seriesMasterId": "AAMk-invented-master" },
+            { "subject": "Once", "start": { "dateTime": "2026-11-12T18:00:00.0000000" }, "end": { "dateTime": "2026-11-12T18:30:00.0000000" } }
+        ]});
+        let out = shape_events(&body, "work");
+        let tag = out[0].series.clone().unwrap();
+        assert_eq!(tag.len(), 17);
+        assert!(tag.starts_with('s') && tag[1..].chars().all(|c| c.is_ascii_hexdigit()));
+        assert_eq!(series_tag("AAMk-invented-master"), Some(tag), "stable across reads");
+        assert_ne!(series_tag("AAMk-other"), series_tag("AAMk-invented-master"));
+        assert_eq!(out[1].series, None);
+        assert_eq!(series_tag("  "), None);
+    }
+
     fn cand(ical: Option<&str>, start: &str, account: &str) -> Candidate {
         Candidate {
             ical: ical.map(str::to_string),
@@ -1679,6 +1712,7 @@ mod tests {
             details: None,
             categories: Vec::new(),
             category: None,
+            series: None,
         }
     }
 

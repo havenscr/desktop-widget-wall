@@ -1271,7 +1271,7 @@ async function render(cdp, base, s, file, ctl) {
       // A state shown just after a click (a task tick's Undo window). A string may chain steps with ` >> `.
       // `ctx:<selector>` right-clicks (opens the key picker), `hover:` moves the real pointer onto
       // the element, `press:` also holds the button down there, `focus:` focuses it, `grow` opens the music card's tall view, `kbd:` presses
-      // Tab (so focus-visible applies) and then focuses it, anything else clicks.
+      // Tab (so focus-visible applies) and then focuses it, `enter:` focuses a field and presses Enter, anything else clicks.
       const pointer = /^(hover|press):/.exec(step);
       // watt drive-in: `drag:<selector>@x,y` presses on the element, carries it to (x, y) and lets go.
       const drag = /^drag:(.+)@(\d+),(\d+)$/.exec(step);
@@ -1299,6 +1299,11 @@ async function render(cdp, base, s, file, ctl) {
       } else if (step.startsWith('wait:')) {
         // wait:<ms> pauses (a timer the page runs on its own, such as the music card's 0.75 s rest).
         await new Promise((r) => setTimeout(r, Number(step.slice(5))));
+      } else if (step.startsWith('enter:')) {
+        // `enter:<selector>` focuses a field and presses Enter in it (Ask about this thread only fills the field; the owner sends it).
+        await to('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(step.slice(6))})?.focus()` });
+        await to('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+        await to('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
       } else if (step.startsWith('kbd:')) {
         await to('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
         await to('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });

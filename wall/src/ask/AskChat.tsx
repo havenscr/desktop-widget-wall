@@ -61,18 +61,33 @@ function Entry({ e, newest, now, onCancel, onOpen }: { e: AskEntry; newest: bool
       {e.phase === 'asking' && (
         <div className="ask-wait">
           <span className="meet-dimline">{searchingLine((now - e.at) / 1000)}</span>
-          <button type="button" className="meet-btn" onClick={onCancel}>
-            <IconX size={20} aria-hidden="true" />
-            Cancel
+          <button type="button" className="ask-x" onClick={onCancel} aria-label="Stop" {...tip('Stop')}>
+            <IconX size={16} stroke={2} aria-hidden="true" />
           </button>
         </div>
       )}
       {e.phase === 'error' && <div className="meet-notice ask-err">{e.word}</div>}
       {e.phase === 'done' && (
         <>
-          <div className="ask-a" data-old={newest ? undefined : 'true'}>
-            {e.a}
-          </div>
+          {e.s ? (
+            <div className="ask-s" data-old={newest ? undefined : 'true'}>
+              <div className="ask-sh">{e.s.headline}</div>
+              {e.s.sections.map((sec, i) => (
+                <div key={`${sec.title}-${i}`} className="ask-ssec">
+                  <div className="ask-st">{sec.title}</div>
+                  <ul>
+                    {sec.items.map((it, k) => (
+                      <li key={`${it}-${k}`}>{it}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="ask-a" data-old={newest ? undefined : 'true'}>
+              {e.a}
+            </div>
+          )}
           {newest && e.sources.length > 0 && (
             <div className="ask-srcs">
               {e.sources.slice(0, MAX_ROWS).map((s, i) => (
@@ -103,6 +118,15 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
   const [now, setNow] = useState(() => Date.now());
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  // A prefilled question (Ask about this thread) lands in the field for the owner to send; it is never sent on its own.
+  const draft = useAskStore((s) => s.draft);
+  const setDraft = useAskStore((s) => s.setDraft);
+  useEffect(() => {
+    if (draft === null) return;
+    setText(draft);
+    setDraft(null);
+    field.current?.focus();
+  }, [draft, setDraft]);
   const backTo = useRef<number | null>(null);
   const asking = thread.some((e) => e.phase === 'asking');
 
@@ -113,10 +137,13 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
     return () => clearInterval(t);
   }, [asking]);
 
-  // The newest turn stays in view.
+  // The newest turn stays in view, read from its question down: a long answer shows its headline first, a short one sits at the
+  // bottom (the browser clamps the scroll).
   useEffect(() => {
     const el = list.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const last = el.lastElementChild;
+    el.scrollTop = last ? el.scrollTop + last.getBoundingClientRect().top - el.getBoundingClientRect().top : el.scrollHeight;
   }, [thread, preview]);
 
   const lastDone = [...thread].reverse().find((e) => e.phase === 'done');

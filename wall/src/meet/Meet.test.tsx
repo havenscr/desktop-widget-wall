@@ -6,6 +6,7 @@ import { Accounts } from '../tools/accounts';
 import { HoverTipLayer, TIP_DELAY_MS } from '../ui/HoverTip';
 import { resetTools, useToolsStore } from '../tools/store';
 import { Meet } from './Meet';
+import { resetAsk, useAskStore } from '../ask/store';
 import { clockText, type MeetData } from './model';
 
 const NOW = Date.parse('2026-11-12T17:00:00Z');
@@ -578,4 +579,26 @@ it('with no calendar readable, Later says so and its link opens Tools at Account
   expect(later.textContent).toContain('No calendar can be read.');
   fireEvent.click(within(later).getByRole('button', { name: 'Open Tools' }));
   expect(useToolsStore.getState()).toMatchObject({ open: true, focus: 'accounts' });
+});
+
+it('an Ask draft the panel never took is dropped when Meet goes, so it never turns up later; resetAsk drops it too', async () => {
+  mocks.set('wall2_meet_next', () => data);
+  const question = 'What is the latest in this thread, and what do I need to do about it?';
+  // Today stays on the right panel, so the Ask field never mounts to take the draft.
+  useAskStore.setState({ meetView: 'today' });
+  const { unmount } = render(<Meet />);
+  await flush();
+  act(() => useAskStore.getState().setDraft(question));
+  expect(screen.queryByLabelText('Ask anything')).toBeNull();
+  expect(useAskStore.getState().draft).toBe(question);
+  unmount();
+  expect(useAskStore.getState().draft).toBeNull();
+  // Back on Meet with Ask open: the field is empty.
+  useAskStore.setState({ meetView: 'ask' });
+  render(<Meet />);
+  await flush();
+  expect((screen.getByLabelText('Ask anything') as HTMLInputElement).value).toBe('');
+  useAskStore.getState().setDraft(question);
+  resetAsk();
+  expect(useAskStore.getState().draft).toBeNull();
 });

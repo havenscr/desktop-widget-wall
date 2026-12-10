@@ -1,6 +1,6 @@
-import { IconAddressBook, IconAlertCircle, IconBrandTeams, IconCalendar, IconCheck, IconChevronLeft, IconCircle, IconCircleMinus, IconClock, IconFile, IconFileText, IconFolder, IconMail, IconMessage, IconQuestionMark, IconUsers, IconX } from '@tabler/icons-react';
+import { IconAddressBook, IconAlertCircle, IconChevronRight, IconBrandTeams, IconCalendar, IconCheck, IconChevronLeft, IconCircle, IconCircleMinus, IconClock, IconFile, IconFileText, IconFolder, IconMail, IconMessage, IconQuestionMark, IconUsers, IconX } from '@tabler/icons-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { openBriefItem, personAction, type BriefOut, type PersonAction } from '../bridge/meetBrief';
+import { openBriefItem, personAction, type BriefItem, type BriefOut, type PersonAction } from '../bridge/meetBrief';
 import { useOnAirLive } from '../onair/useOnAirLiveReport';
 import { tip } from '../ui/HoverTip';
 import { BriefConnect } from './BriefKey';
@@ -25,9 +25,14 @@ import {
   type MiniRow,
   type Sections,
 } from './islandModel';
-import { timeRange, type Meeting, type MeetingDetails, type Person, type Reply } from './model';
+import { occurrenceId, timeRange, type Meeting, type MeetingDetails, type Person, type Reply } from './model';
 import { ADDRESS_LINES, usePersonAddress } from './personDetailsModel';
 import { useBrief } from './useBrief';
+import { BriefBuilding, BriefV2 } from './BriefV2';
+import { isV2, upNextLines, type ThreadRow } from './briefV2Model';
+import { useOverlapStore } from './overlapStore';
+import { ThreadReader } from './ThreadReader';
+import { useAskStore } from '../ask/store';
 
 const REPLY_WORDS: Record<Reply, string> = { yes: 'Said yes', maybe: 'Maybe', no: 'Declined', none: 'No reply yet', organizer: 'Organizer' };
 const MINI_ICONS = { mail: IconMail, chat: IconMessage, file: IconFile, folder: IconFolder } as const;
@@ -418,7 +423,7 @@ function Meta({ items }: { items: [typeof IconMail, string][] }) {
 const quietIcon = (title: string) => (/blocked|busy|hold|focus/i.test(title) ? IconCircleMinus : IconCalendar);
 
 /** The selected meeting has nothing on file: Up next shows the next meeting that does, or the quiet card when none does. */
-function UpNext({ meeting, label, next, now, view, retry }: { meeting: Meeting; label: string | null; next: Meeting | undefined; now: number; view: BriefViewModel; retry: () => void }) {
+function UpNext({ meeting, label, next, now, view, retry, onPick }: { meeting: Meeting; label: string | null; next: Meeting | undefined; now: number; view: BriefViewModel; retry: () => void; onPick?: (id: string) => void }) {
   const onAir = useOnAirLive();
   const nb = useBrief(next?.key ?? null);
   if (!next) {
@@ -438,6 +443,7 @@ function UpNext({ meeting, label, next, now, view, retry }: { meeting: Meeting; 
   const ns = sectionsOf(nb.out, next.details, now, onAir, true);
   const nl = layoutOf(ns);
   const nview = briefView(nb.out, nb.err, now, { gaveUp: nb.gaveUp, onAir });
+  const lines = onAir ? [] : upNextLines(nb.out);
   // The current meeting's Connect prompt wins while the brief is not connected; otherwise the next meeting's own state shows.
   const connect = view.mode === 'off' && view.line === OFF_LINE;
   return (
@@ -446,11 +452,29 @@ function UpNext({ meeting, label, next, now, view, retry }: { meeting: Meeting; 
         <span className="meet-isl-quiet ellipsis">{`${timeRange(meeting)} · nothing on file`}</span>
       </Header>
       <div className="meet-isl-body meet-upnext">
-        <Sec icon={IconClock} title="Up next">
+        <Sec icon={IconClock} title={lines.length > 0 ? 'Up next with something on file' : 'Up next'} when={lines.length > 0 ? upNextWhen(Date.parse(next.start), now) : undefined}>
           <div className="meet-up-title">{next.title}</div>
-          <Meta items={[[IconClock, upNextWhen(Date.parse(next.start), now)], ...(invitedCount(next.details) > 0 ? [[IconUsers, invitedLine(next.details)] as [typeof IconMail, string]] : [])]} />
+          {lines.length === 0 && <Meta items={[[IconClock, upNextWhen(Date.parse(next.start), now)], ...(invitedCount(next.details) > 0 ? [[IconUsers, invitedLine(next.details)] as [typeof IconMail, string]] : [])]} />}
         </Sec>
-        <Body s={ns} layout={nl} peopleTitle={ns.known ? 'Coming' : 'New to you'} missing={nl === 'people' ? NO_AGENDA_NEXT : null} retry={nb.retry} nested />
+        {lines.length > 0 ? (
+          <div className="mb-bul">
+            {lines.map((l) => (
+              <div key={l} className="mb-bul-i">
+                {l}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Body s={ns} layout={nl} peopleTitle={ns.known ? 'Coming' : 'New to you'} missing={nl === 'people' ? NO_AGENDA_NEXT : null} retry={nb.retry} nested />
+        )}
+        {onPick && (
+          <div className="mb-up-go">
+            <button type="button" className="meet-btn cy" onClick={() => onPick(occurrenceId(next))} {...tip('Show this meeting and its brief')}>
+              <IconChevronRight size={18} aria-hidden="true" />
+              Open its brief
+            </button>
+          </div>
+        )}
       </div>
       {connect ? <Foot view={view} retry={retry} /> : <Foot view={nview} retry={nb.retry} />}
     </section>
@@ -462,15 +486,80 @@ function UpNext({ meeting, label, next, now, view, retry }: { meeting: Meeting; 
  * right), a section with nothing is not drawn. A row opens its detail over the card; Back or Escape returns. While On Air is
  * live nothing from the brief is drawn. When the meeting has nothing on file, Up next names the next one that does.
  */
-export function Island({ details, briefKey = null, meeting, label = null, upNext }: { details: MeetingDetails | null | undefined; briefKey?: string | null; meeting?: Meeting; label?: string | null; upNext?: Meeting }) {
+/** The item an open reader shows: found by thread id (by id and title for a row with no thread id), on the meeting it was opened on. */
+function readerItem(out: BriefOut, r: { briefKey: string | null; thread: string | null; id: string; title: string } | null, briefKey: string | null): BriefItem | null {
+  if (!r || r.briefKey !== briefKey) return null;
+  if (r.thread) return out.items.find((i) => i.thread === r.thread) ?? null;
+  const i = itemById(out, r.id);
+  return i && i.title === r.title ? i : null;
+}
+
+/** The question Ask about this thread puts in the Ask field. Fixed words only: no subject or sender text. */
+export const THREAD_QUESTION = 'What is the latest in this thread, and what do I need to do about it?';
+
+export function Island({ details, briefKey = null, meeting, label = null, upNext, onPick }: { details: MeetingDetails | null | undefined; briefKey?: string | null; meeting?: Meeting; label?: string | null; upNext?: Meeting; onPick?: (id: string) => void }) {
   const brief = useBrief(briefKey);
   const onAir = useOnAirLive();
   const now = Date.now();
   const view = briefView(brief.out, brief.err, now, { gaveUp: brief.gaveUp, onAir });
   const [detail, setDetail] = useState<string | null>(null);
+  // The reader is keyed by the stable thread id and the meeting it was opened on, never by the item's position: a re-read that
+  // reorders the items, or a switch to another meeting, must never show (or open in Outlook) a different thread.
+  const [reader, setReader] = useState<{ briefKey: string | null; thread: string | null; id: string; title: string; wide: boolean } | null>(null);
+  useEffect(() => setReader(null), [briefKey]);
   useEffect(() => {
-    if (onAir) setDetail(null);
+    if (onAir) {
+      setDetail(null);
+      setReader(null);
+    }
   }, [onAir]);
+  // The hero's overlap flag reads what this card's brief says (one read, no storage).
+  const setOverlap = useOverlapStore((x) => x.set);
+  const overlap = !onAir && brief.out?.state === 'ready' ? (brief.out.overlap ?? null) : null;
+  useEffect(() => {
+    setOverlap(briefKey, overlap ?? []);
+  }, [briefKey, overlap, setOverlap]);
+  const setDraft = useAskStore((x) => x.setDraft);
+  const readerGone = !!reader && isV2(brief.out) && !readerItem(brief.out, reader, briefKey);
+  useEffect(() => {
+    if (readerGone) setReader(null);
+  }, [readerGone]);
+  const setAskView = useAskStore((x) => x.setMeetView);
+  if (meeting && !onAir && brief.out?.state === 'building' && !brief.gaveUp && !brief.err) {
+    return (
+      <section className="panel meet-island mb-card" aria-label="Meeting notes">
+        <BriefBuilding out={brief.out} title={meeting.title} />
+      </section>
+    );
+  }
+  if (meeting && briefKey && !onAir && isV2(brief.out)) {
+    const out = brief.out;
+    const item = readerItem(out, reader, briefKey);
+    return (
+      <section className={`panel meet-island mb-card${reader?.wide && item ? ' wide' : ''}`} aria-label="Meeting notes">
+        {reader && item ? (
+          <ThreadReader
+            key={reader.thread ?? reader.id}
+            briefKey={briefKey}
+            item={item}
+            thread={reader.thread}
+            wide={reader.wide}
+            onWide={() => setReader({ ...reader, wide: !reader.wide })}
+            onBack={() => setReader(null)}
+            onAsk={() => {
+              // The subject is sender text: it never goes into the owner's question. The fixed question is put in the field
+              // (the Ask body has no thread field), and the owner sends it.
+              setAskView('ask');
+              setDraft(THREAD_QUESTION);
+            }}
+          />
+        ) : (
+          <BriefV2 out={out} meeting={meeting} people={details?.people ?? []} onOpen={(row: ThreadRow) => setReader({ briefKey, thread: row.thread, id: row.id, title: row.title, wide: false })} />
+        )}
+        {view.stale && <Foot view={view} retry={brief.retry} />}
+      </section>
+    );
+  }
   const s = sectionsOf(brief.out, details, now, onAir);
   const layout = layoutOf(s);
   const briefQuiet = view.mode === 'empty' || view.mode === 'off';
@@ -488,7 +577,7 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
   }
   // While On Air is live nothing about another meeting is drawn: the card stays this meeting's own, with the on air line.
   if (bare && briefQuiet && !onAir && !view.stale) {
-    return <UpNext meeting={meeting} label={label} next={upNext} now={now} view={view} retry={brief.retry} />;
+    return <UpNext meeting={meeting} label={label} next={upNext} now={now} view={view} retry={brief.retry} onPick={onPick} />;
   }
   const shown = detail !== null && !onAir && itemById(brief.out, detail) ? detail : null;
   const [head, rest] = onAir ? [ON_AIR_LINE, []] : stripParts(view, brief.out, s, layout, meeting);

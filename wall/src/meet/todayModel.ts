@@ -62,6 +62,7 @@ export function meetingsAfter(meetings: readonly Meeting[], hero: Meeting | unde
 export interface DayEventLike extends DayLike {
   key: string;
   canJoin?: boolean;
+  series?: string;
 }
 
 /**
@@ -73,7 +74,7 @@ export function todayMeetings(list: readonly Meeting[], dayEvents: readonly DayE
   const have = new Set(list.map(occurrenceId));
   const extra: Meeting[] = dayEvents
     .filter((e) => typeof e.accountId === 'string' && !isAllDay(Date.parse(e.start), Date.parse(e.end)))
-    .map((e) => ({ key: e.key, accountId: e.accountId as string, title: e.title, start: e.start, end: e.end, canJoin: e.canJoin === true, details: null }))
+    .map((e) => ({ key: e.key, accountId: e.accountId as string, title: e.title, start: e.start, end: e.end, canJoin: e.canJoin === true, details: null, ...(typeof e.series === 'string' && /^s[0-9a-f]{16}$/.test(e.series) ? { series: e.series } : {}) }))
     .filter((m) => !have.has(occurrenceId(m)));
   return [...list, ...extra]
     .filter((m) => daysAhead(Date.parse(m.start), now) === 0)

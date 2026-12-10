@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AskAllAnswer, AskSource } from '../bridge/ask';
 import { mocks } from '../bridge/tauri';
 import { AskChat, PanelSwitch } from './AskChat';
-import { kindLine, msToMidnight, searchingLine, shortDate } from './model';
+import { kindLine, msToMidnight, searchingLine, shortDate, structuredOf, taskOf } from './model';
 import { resetAsk, useAskStore } from './store';
 
 const flush = () => act(async () => {});
@@ -71,13 +71,13 @@ describe('Ask model words', () => {
 });
 
 describe('the thread', () => {
-  it('sends the question with the meeting key, shows Searching and Cancel, then the answer and three source rows', async () => {
+  it('sends the question with the meeting key, shows Searching and Stop, then the answer and three source rows', async () => {
     chat('1-0');
     await ask('When is the delivery?');
     expect(calls).toEqual([{ q: 'When is the delivery?', turns: [], key: '1-0' }]);
     expect(screen.getByText('When is the delivery?')).toBeTruthy();
     expect(screen.getByText('Searching... 0 s')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
     await act(async () => replies[0](ANSWER));
     expect(screen.queryByText(/Searching/)).toBeNull();
     expect(screen.getByText('Dana moved it to Jan 13.')).toBeTruthy();
@@ -130,21 +130,21 @@ describe('the thread', () => {
     expect(screen.getByText('Hourly limit')).toBeTruthy();
   });
 
-  it('the counter and Cancel keep going through a long ask (the helper may take 40 s, the wall waits 50)', async () => {
+  it('the counter and Stop keep going through a long ask (the helper may take 40 s, the wall waits 50)', async () => {
     vi.useFakeTimers();
     chat();
     await ask('Long one?');
     await act(async () => void (await vi.advanceTimersByTimeAsync(45_000)));
     expect(screen.getByText('Searching... 45 s')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
     await act(async () => replies[0](ANSWER));
     expect(screen.getByText('Dana moved it to Jan 13.')).toBeTruthy();
   });
 
-  it('Cancel drops the question and a late answer is ignored', async () => {
+  it('Stop drops the question and a late answer is ignored', async () => {
     chat();
     await ask('Slow one?');
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(screen.queryByText('Slow one?')).toBeNull();
     await act(async () => replies[0](ANSWER));
     expect(screen.queryByText('Dana moved it to Jan 13.')).toBeNull();
@@ -198,6 +198,83 @@ describe('the thread', () => {
     await act(async () => replies[0]({ ...ANSWER, a: '<b>bold</b> <a href="x">link</a>' }));
     expect(screen.getByText('<b>bold</b> <a href="x">link</a>')).toBeTruthy();
     expect(document.querySelector('.ask-chat a, .ask-chat b')).toBeNull();
+  });
+});
+
+describe('a prefilled question', () => {
+  it('lands in the field once and is not sent', async () => {
+    chat();
+    await act(async () => useAskStore.getState().setDraft('What is the latest in this thread, and what do I need to do about it?'));
+    expect((screen.getByLabelText('Ask anything') as HTMLInputElement).value).toBe('What is the latest in this thread, and what do I need to do about it?');
+    expect(calls).toHaveLength(0);
+    expect(useAskStore.getState().draft).toBeNull();
+  });
+});
+
+describe('structured answers', () => {
+  const S = { headline: 'The delivery moved to Jan 13.', sections: [{ title: 'What changed', items: ['Moved from Jan 6.', 'Warehouse closed that week.'] }, { title: 'Still open', items: ['Confirm in writing.'] }], task: null };
+
+  it('structuredOf needs a headline and keeps at most four sections of six plain items', () => {
+    expect(structuredOf(null)).toBeNull();
+    expect(structuredOf({ sections: S.sections })).toBeNull();
+    const many = structuredOf({ headline: 'h', sections: Array.from({ length: 6 }, (_, k) => ({ title: `T${k}`, items: Array.from({ length: 9 }, (_, j) => `i${j}`) })) });
+    expect(many?.sections).toHaveLength(4);
+    expect(many?.sections[0].items).toHaveLength(6);
+    expect(structuredOf({ headline: 'h', sections: [{ title: '', items: ['x'] }, { title: 'T', items: [] }, { title: 'U', items: [3, 'ok'] }] })?.sections).toEqual([{ title: 'U', items: ['ok'] }]);
+  });
+
+  it('no section left means no structured answer, so the chat shows a', async () => {
+    expect(structuredOf({ headline: 'h', sections: [] })).toBeNull();
+    expect(structuredOf({ headline: 'h', sections: [{ title: '', items: ['x'] }] })).toBeNull();
+    chat();
+    await ask('When is the delivery?');
+    await act(async () => replies[0]({ ...ANSWER, s: { headline: 'Only a headline', sections: [] } }));
+    expect(screen.getByText(ANSWER.a)).toBeTruthy();
+    expect(document.querySelector('.ask-sh')).toBeNull();
+  });
+
+  it('a proposed task passes only with a good title, quadrant, estimate and tags; anything else drops it', () => {
+    const ok = { title: 'Send the invented plan', due: null, time: null, list: null, quadrant: 'q2', estimate: '30', tags: ['Work', 'work', 'Clients'] };
+    expect(taskOf(ok)).toEqual({ ...ok, tags: ['Work', 'Clients'] });
+    expect(taskOf({ ...ok, quadrant: null, estimate: null, tags: undefined })).toMatchObject({ quadrant: null, estimate: null, tags: [] });
+    for (const bad of [
+      { ...ok, title: '' },
+      { ...ok, title: 'x'.repeat(201) },
+      { ...ok, title: 'Pay\u202Enow' },
+      { ...ok, quadrant: 'q5' },
+      { ...ok, estimate: '90' },
+      { ...ok, tags: ['x'.repeat(41)] },
+      { ...ok, tags: ['ok', 3] },
+      { ...ok, tags: Array.from({ length: 9 }, (_, k) => `t${k}`) },
+      { ...ok, due: 5 },
+      'junk',
+    ]) {
+      expect(taskOf(bad)).toBeNull();
+    }
+    expect(structuredOf({ ...S, task: { ...ok, quadrant: 'urgent' } })?.task).toBeNull();
+    expect(structuredOf({ ...S, task: ok })?.task?.title).toBe('Send the invented plan');
+  });
+
+  it('the chat draws the headline and sections as plain text, and falls back to a without s', async () => {
+    chat();
+    await ask('When is the delivery?');
+    await act(async () => replies[0]({ ...ANSWER, s: { ...S, headline: '<b>The delivery moved to Jan 13.</b>' } }));
+    expect(document.querySelector('.ask-sh')?.textContent).toBe('<b>The delivery moved to Jan 13.</b>');
+    expect([...document.querySelectorAll('.ask-st')].map((e) => e.textContent)).toEqual(['What changed', 'Still open']);
+    expect(document.querySelectorAll('.ask-ssec li')).toHaveLength(3);
+    expect(document.querySelector('.ask-chat b')).toBeNull();
+    expect(screen.queryByText(ANSWER.a)).toBeNull();
+    await ask('And the launch?');
+    await act(async () => replies[1]({ ...ANSWER, s: null }));
+    expect(screen.getByText(ANSWER.a)).toBeTruthy();
+  });
+
+  it('the cancel is a small round X beside the timer', async () => {
+    chat();
+    await ask('Slow?');
+    const x = screen.getByRole('button', { name: 'Stop' });
+    expect(x.className).toContain('ask-x');
+    expect(x.textContent).toBe('');
   });
 });
 

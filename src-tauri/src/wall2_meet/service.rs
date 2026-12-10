@@ -437,6 +437,9 @@ pub struct MeetingOut {
     pub details: Option<Details>,
     /// What the Teams actions can do for this meeting.
     pub teams: TeamsOut,
+    /// The series tag of a recurring meeting (`graph::series_tag`), never Graph's id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
 }
 
 /// `late` is `ok`, `not-teams`, `not-work`, `not-accepted` or `not-allowed`; see `teams::final_flag`.
@@ -1040,7 +1043,7 @@ pub fn read_next_only(
                     }
                 }
             }
-            MeetingOut { key, account_id: cand.account_id, title: cand.title, start: cand.start, end: cand.end, can_join, details, teams: TeamsOut { late, dnd: "off", dnd_until: None } }
+            MeetingOut { key, account_id: cand.account_id, title: cand.title, start: cand.start, end: cand.end, can_join, details, teams: TeamsOut { late, dnd: "off", dnd_until: None }, series: cand.series }
         })
         .collect();
     drop(guard);
@@ -1115,6 +1118,10 @@ pub struct DayEventOut {
     /// The Outlook category the event takes its colour from, when it has one with a known colour.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<CategoryOut>,
+    /// The series tag of a recurring meeting (`graph::series_tag`), as on `MeetingOut`, so a meeting picked from the day
+    /// list keys its brief settings the same way as from the Next card. Never Graph's id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
 }
 
 /// A category name (cleaned, capped) and one of the 25 fixed tone tokens, `preset0` to `preset24`.
@@ -1208,7 +1215,7 @@ pub fn read_day_only(
                 guard.web_map.insert(key.clone(), OpenTarget { account_id: cand.account_id.clone(), web: cand.web, entry: cand.entry });
             }
             let is_live = is_live(&cand.title);
-            DayEventOut { key, account_id: cand.account_id, title: cand.title, start: cand.start, end: cand.end, can_join, can_open, is_live, category: cand.category.map(CategoryOut::from) }
+            DayEventOut { key, account_id: cand.account_id, title: cand.title, start: cand.start, end: cand.end, can_join, can_open, is_live, category: cand.category.map(CategoryOut::from), series: cand.series }
         })
         .collect();
     drop(guard);
@@ -1529,6 +1536,29 @@ mod tests {
             assert_eq!(tokens.calls.get(), token_calls);
             assert_eq!(payload.accounts[0].state, state);
         }
+    }
+
+    #[test]
+    fn the_next_read_and_the_day_read_give_a_recurring_meeting_the_same_series_tag() {
+        let mut series = body("Weekly", "cal-weekly");
+        series["value"][0]["seriesMasterId"] = json!("AAMk-invented-master");
+        let (store, core) = setup();
+        let links = Mutex::new(Links::default());
+        let t = FakeTokens::new(vec![ok_token("a", None)]);
+        let next = read_next(&[acct("work")], &store, &t, &FakeGraph::new(vec![GraphReply::Ok(series.clone())]), &core, &links, NOW);
+        let day = read_day(&[acct("work")], &store, &t, &FakeGraph::new(vec![GraphReply::Ok(series)]), &core, &links, NOW, NOW - 3600, NOW + 7200);
+        let tag = super::super::graph::series_tag("AAMk-invented-master");
+        assert!(tag.is_some());
+        assert_eq!(next.meetings[0].series, tag);
+        assert_eq!(day.events[0].series, tag);
+        for json in [serde_json::to_string(&next).unwrap(), serde_json::to_string(&day).unwrap()] {
+            assert!(!json.contains("AAMk"), "the series id reached the payload");
+        }
+        // A one-off has no tag on either path.
+        let t = FakeTokens::new(vec![]);
+        let day = read_day(&[acct("work")], &store, &t, &FakeGraph::new(vec![GraphReply::Ok(body("Once", "cal-once"))]), &core, &links, NOW + 10, NOW - 3600, NOW + 7200);
+        assert_eq!(day.events[0].series, None);
+        assert!(!serde_json::to_string(&day).unwrap().contains("\"series\""));
     }
 
     #[test]

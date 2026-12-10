@@ -77,6 +77,7 @@ it('a meeting that starts at the same minute as the hero is after it, not lost',
 // ---------- the Today list ----------
 
 import { countWords, resolvePick, todayMeetings, todayRows } from './todayModel';
+import { sharpenKey } from './sharpen';
 
 const mt = (title: string, start: string, end: string, extra: Record<string, unknown> = {}) => ({ key: title, accountId: 'work', title, start, end, canJoin: false, ...extra });
 
@@ -92,6 +93,23 @@ it('today\'s meetings: the read and the day feed together, earlier ones included
   // The read's own meeting wins over the day feed's copy of it, so its details stay.
   expect(all[1].details?.invite).toBe('x');
   expect(all[0].details).toBeNull();
+});
+
+it('a recurring meeting gets one sharpen key whether it comes from the Next card or the day list', () => {
+  const tag = 's0123456789abcdef';
+  // The Next card's copy (from the next read) and the day feed's copy of the same occurrence, each on its own.
+  const fromNext = mt('Weekly sync', local(0, 15), local(0, 15, 30), { key: '1-1', series: tag });
+  const [fromDay] = todayMeetings([], [{ key: 'd1-4', accountId: 'work', title: 'Weekly sync', start: local(0, 15), end: local(0, 15, 30), series: tag }], NOW);
+  expect(fromDay.series).toBe(tag);
+  expect(sharpenKey(fromDay)).toBe(sharpenKey(fromNext as never));
+  expect(sharpenKey(fromDay)).toBe(`s:work|${tag}`);
+  // Next week's occurrence picked from the day list shares it too.
+  const [nextWeek] = todayMeetings([], [{ key: 'd2-0', accountId: 'work', title: 'Weekly sync', start: local(7, 15), end: local(7, 15, 30), series: tag }], NOW + 7 * 86_400_000);
+  expect(sharpenKey(nextWeek)).toBe(sharpenKey(fromDay));
+  // A malformed tag is not trusted: that meeting keys per occurrence.
+  const [bad] = todayMeetings([], [{ key: 'd1-5', accountId: 'work', title: 'Odd', start: local(0, 16), end: local(0, 17), series: 'AAMk-raw-id' }], NOW);
+  expect(bad.series).toBeUndefined();
+  expect(sharpenKey(bad)).toMatch(/^o:/);
 });
 
 it('rows: one per meeting, the hero\'s is On screen, ended ones are past', () => {
