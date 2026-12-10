@@ -31,7 +31,7 @@ const item = (id: string, title: string, quadrant: string, extra: Record<string,
   subtasks_done: 2,
   ...extra,
 });
-let board: ReturnType<typeof item>[] = [];
+let board: (ReturnType<typeof item> & { subtasks?: { id: string; title: string; done: boolean }[] })[] = [];
 let sent: [string, unknown][] = [];
 let reads = 0;
 let fail: string | null = null;
@@ -326,7 +326,7 @@ function subtaskMock() {
         if (fail === 'wall2_subtask_done') return no(new Error('The service answered 500'));
         board = board.map((t) => {
           if (t.id !== taskId) return t;
-          const subtasks = (t.subtasks as typeof SUBS).map((x) => (x.id === subId ? { ...x, done } : x));
+          const subtasks = (t.subtasks ?? []).map((x) => (x.id === subId ? { ...x, done } : x));
           return { ...t, subtasks, subtasks_done: subtasks.filter((x) => x.done).length };
         });
         ok(done);
@@ -375,7 +375,7 @@ it('the checklist sits in the editor: each tick writes at once, busy while it is
   fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
   await flush(20);
   expect(sent).toEqual([['wall2_subtask_done', { taskId: 'a', subId: 's1', done: true }]]);
-  expect((board[0]!.subtasks as typeof SUBS)[0]!.done).toBe(true);
+  expect(board[0]!.subtasks![0]!.done).toBe(true);
   // A task with no subtasks has no checklist section.
   await openEditor('Bravo task');
   expect(within(dialog()).queryByRole('region', { name: 'Checklist' })).toBeNull();
