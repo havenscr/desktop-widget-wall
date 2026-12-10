@@ -8,11 +8,7 @@ import { useDayFeed } from '../ribbon/useDayEvents';
 import { useVisible } from '../ui/useVisible';
 import { CountTiles } from '../tasks/board/CountTiles';
 import { useAddDraft } from '../tasks/board/useAddDraft';
-import { dueAnnouncement, dueFields, type DueChoice } from '../tasks/board/dueTask';
-import { estimateAnnouncement, type EstimateChoice } from '../tasks/board/estimateTask';
-import { tagAnnouncement } from '../tasks/board/tagsTask';
-import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
-import { VIEWS, buildBoard, dueCounts, factCounts, inView, listCounts, summaryText, type BoardView } from '../tasks/board/model';
+import { VIEWS, buildBoard, dueCounts, factCounts, listCounts, summaryText, type BoardView } from '../tasks/board/model';
 import { ListMenu } from '../tasks/board/ListMenu';
 import { BoardEditor } from '../tasks/board/BoardEditor';
 import { useKnownSets } from '../meet/useKnownSets';
@@ -20,7 +16,7 @@ import { Sweep } from '../tasks/board/Sweep';
 import { keepTask, readKept, sweepChip, sweepKnob, sweepQueue, sweepWeek } from '../tasks/board/sweepQueue';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
-import { visibleRows, updatedText, type TaskItem, type TaskTag } from '../tasks/model';
+import { visibleRows, updatedText, type TaskItem } from '../tasks/model';
 
 /** The summary text after it has held still for `ms`, so a screen reader hears the settled answer, not every keystroke. */
 function useSettled(text: string, ms: number): string {
@@ -55,7 +51,6 @@ export function TasksPlace() {
   const [view, setView] = useState<BoardView>('today');
   const [finding, setFinding] = useState(false);
   const [find, setFind] = useState('');
-  const [pickedId, setOpenId] = useState<string | null>(null);
   // The List chip: null shows every list. Kept like the view chips, for as long as the place is open.
   const [pickedList, setList] = useState<string | null>(null);
   const [listMenu, setListMenu] = useState(false);
@@ -113,80 +108,7 @@ export function TasksPlace() {
     if (pickedList !== null && list === null) setList(null);
   }, [pickedList, list]);
   const board = buildBoard(rows, view, find, new Date(t.now), list);
-  // An open row whose task left the board (done, hidden by a view or Find, gone from the service) closes.
-  const openId = pickedId !== null && board.lanes.some((l) => l.tasks.some((x) => x.id === pickedId)) ? pickedId : null;
-  useEffect(() => {
-    if (pickedId !== null && openId === null) setOpenId(null);
-  }, [pickedId, openId]);
   const onDone = (id: string) => (t.marks[id] === 'failed' ? t.complete(id) : ticks.tick(id));
-  // A due pick: announced with whether the row stays in this view (the board shows it at once, so a row can leave).
-  const { setDue } = t;
-  const onDue = (id: string, choice: DueChoice) => {
-    const task = rows.find((x) => x.id === id);
-    const at = new Date();
-    const fields = dueFields(choice, at);
-    if (!task || fields === null) return;
-    const stays = inView({ ...task, ...fields }, view, at);
-    setDue(id, choice, dueAnnouncement(choice, at, !stays));
-  };
-  // An estimate pick: announced; the row stays in every view (no view filters by estimate).
-  const { setEstimate } = t;
-  const onEstimate = (id: string, choice: EstimateChoice) => {
-    if (!rows.some((x) => x.id === id)) return;
-    setEstimate(id, choice, estimateAnnouncement(choice));
-  };
-  // A tag tick: announced; the row stays in every view (no view filters by tag).
-  const { setTags } = t;
-  const onTags = (id: string, next: TaskTag[], pick: TaskTag, added: boolean) => {
-    if (!rows.some((x) => x.id === id)) return;
-    setTags(id, next, tagAnnouncement(pick, added));
-  };
-  // A subtask tick: announced; the row stays open and in every view.
-  const { setSubtask } = t;
-  const onSubtask = (id: string, subId: string, done: boolean) => {
-    if (!rows.some((x) => x.id === id)) return;
-    setSubtask(id, subId, done, subtaskAnnouncement(done));
-  };
-  // A failed subtask tick opens its row again so its reason is in view.
-  const subErrorKey = Object.keys(t.subErrors).join('\u0000');
-  const seenSubErrors = useRef('');
-  useEffect(() => {
-    const ids = subErrorKey === '' ? [] : subErrorKey.split('\u0000');
-    const fresh = ids.filter((id) => !seenSubErrors.current.split('\u0000').includes(id));
-    seenSubErrors.current = subErrorKey;
-    const back = fresh.find((id) => board.lanes.some((l) => l.tasks.some((x) => x.id === id)));
-    if (back !== undefined) setOpenId(back);
-  }, [subErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A failed tag change opens its row again so its reason is in view.
-  const tagErrorKey = Object.keys(t.tagErrors).join('\u0000');
-  const seenTagErrors = useRef('');
-  useEffect(() => {
-    const ids = tagErrorKey === '' ? [] : tagErrorKey.split('\u0000');
-    const fresh = ids.filter((id) => !seenTagErrors.current.split('\u0000').includes(id));
-    seenTagErrors.current = tagErrorKey;
-    const back = fresh.find((id) => board.lanes.some((l) => l.tasks.some((x) => x.id === id)));
-    if (back !== undefined) setOpenId(back);
-  }, [tagErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A failed estimate change opens its row again so its reason is in view.
-  const estErrorKey = Object.keys(t.estErrors).join('\u0000');
-  const seenEstErrors = useRef('');
-  useEffect(() => {
-    const ids = estErrorKey === '' ? [] : estErrorKey.split('\u0000');
-    const fresh = ids.filter((id) => !seenEstErrors.current.split('\u0000').includes(id));
-    seenEstErrors.current = estErrorKey;
-    const back = fresh.find((id) => board.lanes.some((l) => l.tasks.some((x) => x.id === id)));
-    if (back !== undefined) setOpenId(back);
-  }, [estErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A failed due change brings its row back; the row opens again so its reason is in view.
-  const dueErrorKey = Object.keys(t.dueErrors).join('\u0000');
-  const seenDueErrors = useRef('');
-  useEffect(() => {
-    const ids = dueErrorKey === '' ? [] : dueErrorKey.split('\u0000');
-    const fresh = ids.filter((id) => !seenDueErrors.current.split('\u0000').includes(id));
-    seenDueErrors.current = dueErrorKey;
-    const back = fresh.find((id) => board.lanes.some((l) => l.tasks.some((x) => x.id === id)));
-    if (back !== undefined) setOpenId(back);
-  }, [dueErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Free today: the calendar's free time in the working day against the estimates on today's board, whatever view is showing.
   const day = useDayFeed(useVisible());
   const todayLanes = buildBoard(rows, 'today', '', new Date(t.now)).lanes;
@@ -332,34 +254,13 @@ export function TasksPlace() {
                 now={t.now}
                 marks={t.marks}
                 pendingIds={ticks.pending}
-                openId={openId}
-                onToggle={(id) => {
-                  t.clearMoveError(id);
-                  t.clearDueError(id);
-                  t.clearEstError(id);
-                  t.clearTagError(id);
-                  t.clearSubError(id);
+                onOpen={(id) => {
                   // A tap opens the editor over the board (v2-c) in place of the old row that grew in its lane.
                   editFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
                   setEditId(id);
                 }}
                 onDone={onDone}
                 onUndo={ticks.undo}
-                moving={t.moving}
-                moveErrors={t.moveErrors}
-                onMove={t.move}
-                dueBusy={t.dueBusy}
-                dueErrors={t.dueErrors}
-                onDue={onDue}
-                estBusy={t.estBusy}
-                estErrors={t.estErrors}
-                onEstimate={onEstimate}
-                tagBusy={t.tagBusy}
-                tagErrors={t.tagErrors}
-                onTags={onTags}
-                subBusy={t.subBusy}
-                subErrors={t.subErrors}
-                onSubtask={onSubtask}
               />
             ))}
           </div>
