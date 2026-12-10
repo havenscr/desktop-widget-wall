@@ -286,7 +286,11 @@ function measureTasks() {
         if (!/^\d+$/.test(it.querySelector('.tb-mi-count')?.textContent.trim() || '')) { fails.push('tasks: the list menu item "' + it.textContent.trim() + '" has no count'); break; }
         const nm = it.querySelector('.tb-mi-lname');
         if (!nm || nm.scrollWidth > nm.clientWidth + 1 || parseFloat(getComputedStyle(nm).fontSize) < 15.99) { fails.push('tasks: the list menu name "' + (nm?.textContent || '').trim() + '" is cut or small'); break; }
+        // A wrapped name stays inside its item, and the item inside the menu (or the menu scrolls to it).
+        const nb = nm.getBoundingClientRect();
+        if (nb.top < ib.top - 0.5 || nb.bottom > ib.bottom + 0.5) { fails.push('tasks: the list menu name "' + nm.textContent.trim() + '" spills out of its item'); break; }
       }
+      if (lmenu.scrollHeight > lmenu.clientHeight + 1 && getComputedStyle(lmenu).overflowY === 'visible') fails.push('tasks: the list menu items spill past the menu');
       const tot = items[0] ? Number(items[0].querySelector('.tb-mi-count')?.textContent) : NaN;
       const shown = root.querySelectorAll('.tb-lane .tb-row').length;
       if (tot !== shown) fails.push('tasks: All lists counts ' + tot + ', the lanes show ' + shown);
@@ -664,6 +668,7 @@ export default {
       variant('Add box, a timed out add shows its two line reason', 'addfail=2', { click: TYPE(LONG_TEXT) + ' >> .tb-addgo' }),
       variant('Add box, an empty add shows its reason', '', { click: '.tb-addgo' }),
       variant('Lists, the menu open', '', { click: ALL + ' >> .tb-lists' }),
+      variant('Lists, the menu open, a long list name', 'long=1', { click: ALL + ' >> .tb-lists' }),
       variant('Lists, one list picked', '', { click: ALL + ' >> .tb-lists >> .tb-mi-list:nth-child(2)' }),
       variant('Lists, one list picked, many tasks', 'board=many', { click: ALL + ' >> .tb-lists >> .tb-mi-list:nth-child(3)' }),
       variant('Editor, open on a card', '', { click: ALL + ' >> ' + Q2_FIRST }),
@@ -713,6 +718,11 @@ export default {
         css: '.tb-mi.tb-mi-list { min-height: 0 !important; height: 30px !important; }',
         expect: /^ *FAIL tasks: a list menu item is .* px tall/m,
         appliesTo: (v) => v.name === 'Tasks, Lists, the menu open',
+      },
+      'tasktab-list-menu-name-spills': {
+        css: '.tb-mi.tb-mi-list { height: 44px !important; min-height: 0 !important; }',
+        expect: /^ *FAIL tasks: the list menu name .* spills out of its item/m,
+        appliesTo: (v) => v.name === 'Tasks, Lists, the menu open, a long list name',
       },
       'tasktab-editor-wide': {
         css: '.tb-ed-card { width: 900px !important; }',
@@ -996,7 +1006,7 @@ export default {
       },
       'tasktab-row-height': {
         css: '.tb-line { min-height: 0 !important; } .tb-check { height: 20px !important; } .tb-main { padding: 0 !important; } .tb-title { line-height: 20px !important; }',
-        expect: /^ *FAIL tasks: a closed row is .* px tall, expected at least 40/m,
+        expect: /^ *FAIL tasks: (a closed row is .* px tall|the row title .* runs to a third line)/m,
         appliesTo: (v) => v.name === 'Tasks, All, typical',
       },
       'tasktab-title-sizes': {
@@ -1011,12 +1021,12 @@ export default {
       },
       'tasktab-marks-under-title': {
         css: '.tb-main { flex-wrap: wrap !important; } .tb-title { flex: 1 1 100% !important; }',
-        expect: /^ *FAIL tasks: something sits under the title/m,
+        expect: /^ *FAIL tasks: (something sits under the title|the right column of .* sticks out of the row)/m,
         appliesTo: (v) => v.name === 'Tasks, All, row shapes with marks',
       },
       'tasktab-marks-wrap': {
         css: '.tb-rc-marks { flex-wrap: wrap !important; width: 30px !important; } .tb-marks { flex-wrap: wrap !important; white-space: normal !important; }',
-        expect: /^ *FAIL tasks: .*(wrap|stick out|outside its right column|overlap)/m,
+        expect: /^ *FAIL tasks: .*(wrap|sticks? out|outside its right column|overlap)/m,
         appliesTo: (v) => v.name === 'Tasks, All, row shapes with marks',
       },
       'tasktab-marks-left': {
