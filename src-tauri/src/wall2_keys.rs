@@ -20,10 +20,11 @@
 //! runs a chord, and the two actions that are system calls (lock, monitors to sleep); for any
 //! other action it answers with the fixed action name and the page runs the control that
 //! already does it. Keys come from `keys.json` and from the fixed library (`wall2_keylib`).
-//! One exception to "a library key goes only to its group's programs": the three recording keys
-//! (`RECORDING_KEYS`, whose recorder hotkeys are global) are sent whatever is in front, but only
-//! while the native signal says a recorder is running, only as their fixed chord, and only by a
-//! library id from the wall2 window (`recording_pass`).
+//! Two exceptions to "a library key goes only to its group's programs", both only by a library id
+//! from the wall2 window (`send_pass`): the three recording keys (`RECORDING_KEYS`, whose recorder
+//! hotkeys are global) are sent whatever is in front while the native signal says a recorder is
+//! running, only as their fixed chord; the three PowerToys tool keys (`TOOL_KEYS`) are sent
+//! whatever is in front, only as their default shortcut.
 //! Every decision below is a pure function with a test; the Win32 calls are in the `win`
 //! module, compiled on Windows only.
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -245,26 +246,34 @@ pub(crate) fn is_global_chord(steps: &[Step]) -> bool {
 }
 
 /// The three recording keys of the library and the chord each one must still be. Camtasia's
-/// recorder hotkeys are global, so these (and only these) may be sent whatever is in front, while a
-/// recorder is running (`recording_pass`).
+/// recorder hotkeys are global, so these may be sent whatever is in front, while a recorder is
+/// running (`send_pass`).
 pub(crate) const RECORDING_KEYS: [(&str, &str); 3] = [("rec-stop", "F10"), ("rec-toggle", "F9"), ("rec-marker", "Ctrl+M")];
 
-/// Proof that one of the three recording keys may skip the "program in front" check. It cannot be
-/// built anywhere but `recording_pass`, so a send that holds one has passed every condition.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct RecordingPass(());
+/// The PowerToys keys that open a tool of their own over the whole screen (PowerToys Run, Color
+/// picker, Text Extractor) and the default shortcut each must still be. PowerToys catches it
+/// whatever is in front and the tool acts on no window, so the key is sent whatever is in front
+/// (`send_pass`). A shortcut changed in PowerToys gets no pass and is checked like any other key,
+/// since it could be anything (Alt+F4) and PowerToys may not be running to catch it.
+/// "Keep window on top" and "Paste as plain text" act on the window in front and are not here.
+pub(crate) const TOOL_KEYS: [(&str, &str); 3] = [("pt-run", "Alt+Space"), ("pt-color", "Win+Shift+C"), ("pt-ocr", "Win+Shift+T")];
 
-/// The one exception to "a library key goes only to its group's programs". All of these must hold:
-/// the id is one of `RECORDING_KEYS`, its chord is exactly the one listed for it, and `recording`
-/// (the native signal, read in Rust by the command, never taken from the page) is true. Anything
-/// else gets None and is checked like any other key.
-pub(crate) fn recording_pass(id: &str, steps: &[Step], recording: bool) -> Option<RecordingPass> {
-    if !recording {
-        return None;
-    }
-    let (_, chord) = RECORDING_KEYS.iter().find(|(key, _)| *key == id)?;
-    let fixed = parse_chord(chord)?;
-    (fixed == steps).then_some(RecordingPass(()))
+/// Proof that a library key may skip the "program in front" check: a recording key while a
+/// recorder runs, or a PowerToys tool key. It cannot be built anywhere but `send_pass`, so a send
+/// that holds one has passed every condition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SendPass(());
+
+/// The two exceptions to "a library key goes only to its group's programs". A recording key: the
+/// id is one of `RECORDING_KEYS`, its chord is exactly the one listed for it, and `recording` (the
+/// native signal, read in Rust by the command, never taken from the page) is true. A tool key: the
+/// id is one of `TOOL_KEYS` and its chord is exactly the default listed for it. Anything else gets
+/// None and is checked like any other key.
+pub(crate) fn send_pass(id: &str, steps: &[Step], recording: bool) -> Option<SendPass> {
+    let fixed_for = |list: &[(&str, &str)]| list.iter().find(|(key, _)| *key == id).and_then(|(_, chord)| parse_chord(chord)).is_some_and(|fixed| fixed == steps);
+    let tool = fixed_for(&TOOL_KEYS);
+    let rec = recording && fixed_for(&RECORDING_KEYS);
+    (tool || rec).then_some(SendPass(()))
 }
 
 /// What a chord send must do first: Ok(true) to check the target and bring it forward, Ok(false)
@@ -273,9 +282,9 @@ pub(crate) fn plan_target(app: &AppDef, steps: &[Step], remembered: Option<&Reme
     plan_target_for(app, steps, remembered, live, None)
 }
 
-/// `plan_target`, with the recording exception: a `RecordingPass` sends at once, nothing is
-/// checked or brought forward (the recorder's hotkey is global).
-pub(crate) fn plan_target_for(app: &AppDef, steps: &[Step], remembered: Option<&Remembered>, live: &Live, pass: Option<RecordingPass>) -> Result<bool, Refusal> {
+/// `plan_target`, with the two exceptions: a `SendPass` sends at once, nothing is checked or
+/// brought forward (the recorder's or PowerToys' hotkey is global).
+pub(crate) fn plan_target_for(app: &AppDef, steps: &[Step], remembered: Option<&Remembered>, live: &Live, pass: Option<SendPass>) -> Result<bool, Refusal> {
     if is_global_chord(steps) || pass.is_some() {
         return Ok(false);
     }
@@ -1604,9 +1613,9 @@ pub async fn wall2_keys_send_library(window: tauri::WebviewWindow, id: String) -
     #[cfg(windows)]
     {
         let (set, key) = resolve_library(&id).map_err(|r| r.word().to_string())?;
-        // The recording exception: the native signal is read here, in Rust, after the window check above.
+        // The exceptions (`send_pass`): the native recording signal is read here, in Rust, after the window check above.
         let pass = match &key.action {
-            KeyAction::Chord(steps) => recording_pass(&id, steps, crate::wall2_signals::recording_now()),
+            KeyAction::Chord(steps) => send_pass(&id, steps, crate::wall2_signals::recording_now()),
             KeyAction::Wall(_) => None,
         };
         run_key(set, key.action, pass).await
@@ -1619,7 +1628,7 @@ pub async fn wall2_keys_send_library(window: tauri::WebviewWindow, id: String) -
 }
 
 #[cfg(windows)]
-async fn run_key(set: AppDef, action: KeyAction, pass: Option<RecordingPass>) -> Result<Option<String>, String> {
+async fn run_key(set: AppDef, action: KeyAction, pass: Option<SendPass>) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || win::run(&set, &action, pass).map_err(|r| r.word().to_string()))
         .await
         .map_err(|_| Refusal::Busy.word().to_string())?
@@ -1790,7 +1799,7 @@ pub(crate) mod win {
     /// Carry out one key. A chord goes to the program in front when `set` accepts it; a wall
     /// action never types: Rust does the two system calls, and for every other action the
     /// answer is the fixed name for the page to run.
-    pub fn run(set: &AppDef, action: &KeyAction, pass: Option<RecordingPass>) -> Result<Option<String>, Refusal> {
+    pub fn run(set: &AppDef, action: &KeyAction, pass: Option<SendPass>) -> Result<Option<String>, Refusal> {
         match action {
             KeyAction::Chord(steps) => send(set, steps, pass).map(|_| None),
             KeyAction::Wall(WallAction::Lock) => system_call(lock).map(|_| None),
@@ -1841,7 +1850,7 @@ pub(crate) mod win {
         sent.0 != 0
     }
 
-    fn send(app: &AppDef, steps: &[Step], pass: Option<RecordingPass>) -> Result<(), Refusal> {
+    fn send(app: &AppDef, steps: &[Step], pass: Option<SendPass>) -> Result<(), Refusal> {
         let _busy = try_begin(&SENDING).ok_or(Refusal::Busy)?;
         let mut remembered = current_for_send();
         let direct = remembered.as_ref().is_some_and(|r| app.accepts(&r.image));
@@ -3227,8 +3236,8 @@ mod tests {
     fn each_recording_key_is_refused_while_not_recording_and_allowed_while_recording() {
         for (id, _) in RECORDING_KEYS {
             let steps = library_steps(id);
-            assert_eq!(recording_pass(id, &steps, false), None, "{id} not recording");
-            assert!(recording_pass(id, &steps, true).is_some(), "{id} recording");
+            assert_eq!(send_pass(id, &steps, false), None, "{id} not recording");
+            assert!(send_pass(id, &steps, true).is_some(), "{id} recording");
         }
     }
 
@@ -3242,10 +3251,10 @@ mod tests {
             // Not recording: checked like any key of the Recording group, so Notepad in front or nothing in front refuses.
             assert_eq!(plan_target(&set, &steps, Some(&notepad), &live), Err(Refusal::NoApp), "{id}");
             assert_eq!(plan_target(&set, &steps, None, &Live::default()), Err(Refusal::NoApp), "{id}");
-            assert_eq!(plan_target_for(&set, &steps, Some(&notepad), &live, recording_pass(id, &steps, false)), Err(Refusal::NoApp), "{id} not recording");
+            assert_eq!(plan_target_for(&set, &steps, Some(&notepad), &live, send_pass(id, &steps, false)), Err(Refusal::NoApp), "{id} not recording");
             // Recording: sent at once, nothing checked and nothing brought forward.
-            assert_eq!(plan_target_for(&set, &steps, Some(&notepad), &live, recording_pass(id, &steps, true)), Ok(false), "{id} recording");
-            assert_eq!(plan_target_for(&set, &steps, None, &Live::default(), recording_pass(id, &steps, true)), Ok(false), "{id} recording, nothing in front");
+            assert_eq!(plan_target_for(&set, &steps, Some(&notepad), &live, send_pass(id, &steps, true)), Ok(false), "{id} recording");
+            assert_eq!(plan_target_for(&set, &steps, None, &Live::default(), send_pass(id, &steps, true)), Ok(false), "{id} recording, nothing in front");
         }
     }
 
@@ -3253,7 +3262,7 @@ mod tests {
     fn no_other_library_key_gets_the_pass_even_while_recording() {
         let notepad = rem(r"C:\Apps\notepad.exe");
         let live = Live { image: Some(r"C:\Apps\notepad.exe".into()), ..good_live() };
-        let named: Vec<&str> = RECORDING_KEYS.iter().map(|(id, _)| *id).collect();
+        let named: Vec<&str> = RECORDING_KEYS.iter().map(|(id, _)| *id).chain(TOOL_KEYS.iter().map(|(id, _)| *id)).collect();
         let mut tried = 0;
         for e in wall2_keylib::LIBRARY {
             if named.contains(&e.id) {
@@ -3262,17 +3271,17 @@ mod tests {
             let Ok((set, key)) = resolve_library(e.id) else { continue };
             let KeyAction::Chord(steps) = key.action else { continue };
             tried += 1;
-            assert_eq!(recording_pass(e.id, &steps, true), None, "{}", e.id);
+            assert_eq!(send_pass(e.id, &steps, true), None, "{}", e.id);
             // Those of a group with programs of its own (the others in the Recording group included) stay refused in Notepad.
             if !set.is_general() {
-                assert_eq!(plan_target_for(&set, &steps, Some(&notepad), &live, recording_pass(e.id, &steps, true)), Err(Refusal::NoApp), "{}", e.id);
+                assert_eq!(plan_target_for(&set, &steps, Some(&notepad), &live, send_pass(e.id, &steps, true)), Err(Refusal::NoApp), "{}", e.id);
             }
         }
         assert!(tried > 30, "the whole library was tried, not a few");
         // The other keys of the Recording group in particular.
         for id in ["rec-layout", "rec-windows"] {
             let steps = resolve_library(id).ok().and_then(|(_, k)| if let KeyAction::Chord(s) = k.action { Some(s) } else { None }).unwrap_or_default();
-            assert_eq!(recording_pass(id, &steps, true), None, "{id}");
+            assert_eq!(send_pass(id, &steps, true), None, "{id}");
         }
     }
 
@@ -3281,14 +3290,52 @@ mod tests {
         for (id, _) in RECORDING_KEYS {
             for bad in ["Win+Shift+S", "Alt+F4", "F11", "Ctrl+Shift+Esc", "F9, F10", "Ctrl+M, Ctrl+M", "VolumeMute"] {
                 let steps = parse_chord(bad).unwrap();
-                assert_eq!(recording_pass(id, &steps, true), None, "{id} with {bad}");
+                assert_eq!(send_pass(id, &steps, true), None, "{id} with {bad}");
             }
-            assert_eq!(recording_pass(id, &[], true), None, "{id} with nothing");
+            assert_eq!(send_pass(id, &[], true), None, "{id} with nothing");
         }
         // And an id that only looks like one.
         let f10 = parse_chord("F10").unwrap();
         for id in ["", "rec-stop ", "REC-STOP", "rec-stop2", "rec", "snip", "pinned", "library", "../rec-stop"] {
-            assert_eq!(recording_pass(id, &f10, true), None, "{id:?}");
+            assert_eq!(send_pass(id, &f10, true), None, "{id:?}");
+        }
+    }
+
+    #[test]
+    fn a_powertoys_tool_key_goes_whatever_is_in_front_and_the_window_keys_do_not() {
+        let notepad = rem(r"C:\Apps\notepad.exe");
+        let live = Live { image: Some(r"C:\Apps\notepad.exe".into()), ..good_live() };
+        let closed = Live { exists: false, ..Live::default() };
+        for (id, chord) in TOOL_KEYS {
+            let (set, _) = resolve_library(id).unwrap();
+            let steps = parse_chord(chord).unwrap();
+            for recording in [false, true] {
+                let pass = send_pass(id, &steps, recording);
+                assert!(pass.is_some(), "{id}");
+                // The window last in front has closed (the tool's own overlay, or an app shut since): sent at once.
+                assert_eq!(plan_target_for(&set, &steps, Some(&notepad), &closed, pass), Ok(false), "{id} after the window closed");
+                assert_eq!(plan_target_for(&set, &steps, None, &Live::default(), pass), Ok(false), "{id} with nothing in front");
+                assert_eq!(plan_target_for(&set, &steps, Some(&notepad), &live, pass), Ok(false), "{id} with Notepad in front");
+            }
+            assert_eq!(send_pass(id, &[], false), None, "{id} with no chord");
+            // A shortcut changed in PowerToys gets no pass: it is checked like any key, so a closed window refuses.
+            for other in ["Alt+F4", "Ctrl+W", "Win+Shift+S", "Alt+Space, Enter", "F4"] {
+                let steps = parse_chord(other).unwrap();
+                assert_eq!(send_pass(id, &steps, true), None, "{id} as {other}");
+                assert_eq!(plan_target_for(&set, &steps, Some(&notepad), &closed, None), Err(Refusal::Gone), "{id} as {other}");
+            }
+        }
+        // The PowerToys keys that act on the window in front keep the check.
+        for id in ["pt-top", "pt-plain"] {
+            let (set, key) = resolve_library(id).unwrap();
+            let KeyAction::Chord(steps) = key.action else { panic!("{id} is not a chord") };
+            assert_eq!(send_pass(id, &steps, true), None, "{id}");
+            assert_eq!(plan_target_for(&set, &steps, Some(&notepad), &Live { exists: false, ..Live::default() }, None), Err(Refusal::Gone), "{id}");
+        }
+        // An id that only looks like one gets nothing.
+        let any = parse_chord("Win+Shift+T").unwrap();
+        for id in ["", "pt-ocr ", "PT-OCR", "pt-ocr2", "pt", "pinned", "library", "../pt-ocr"] {
+            assert_eq!(send_pass(id, &any, false), None, "{id:?}");
         }
     }
 
@@ -3299,7 +3346,7 @@ mod tests {
         let live = &src[..src.find("#[cfg(test)]\nmod tests").expect("tests module")];
         // The native signal is read in exactly one place, and it is the library command.
         assert_eq!(live.matches("recording_now()").count(), 1);
-        assert_eq!(live.matches("then_some(RecordingPass(()))").count(), 1, "the pass can be built in one place only");
+        assert_eq!(live.matches("then_some(SendPass(()))").count(), 1, "the pass can be built in one place only");
         let at = live.find("pub async fn wall2_keys_send_library(").expect("command");
         let body = &live[at..];
         let end = body.find("\n}\n").expect("end");
@@ -3310,7 +3357,7 @@ mod tests {
         // A key of a set never gets the pass, and the id the page sends is the only input.
         let at = live.find("pub async fn wall2_keys_send(").expect("command");
         let body = &live[at..live[at..].find("\n}\n").unwrap() + at];
-        assert!(body.contains("run_key(set, key.action, None)") && !body.contains("recording_pass"));
+        assert!(body.contains("run_key(set, key.action, None)") && !body.contains("send_pass"));
         assert!(live.contains("id: String) -> Result<Option<String>, String> {\n    require_wall2"), "the library command takes an id and nothing else from the page");
     }
 
