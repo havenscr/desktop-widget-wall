@@ -1,6 +1,6 @@
 import { IconAddressBook, IconAlertCircle, IconChevronRight, IconBrandTeams, IconCalendar, IconCheck, IconChevronLeft, IconCircle, IconCircleMinus, IconClock, IconFile, IconFileText, IconFolder, IconMail, IconMessage, IconQuestionMark, IconUsers, IconX } from '@tabler/icons-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { openBriefItem, personAction, type BriefOut, type PersonAction } from '../bridge/meetBrief';
+import { openBriefItem, personAction, type BriefItem, type BriefOut, type PersonAction } from '../bridge/meetBrief';
 import { useOnAirLive } from '../onair/useOnAirLiveReport';
 import { tip } from '../ui/HoverTip';
 import { BriefConnect } from './BriefKey';
@@ -486,6 +486,14 @@ function UpNext({ meeting, label, next, now, view, retry, onPick }: { meeting: M
  * right), a section with nothing is not drawn. A row opens its detail over the card; Back or Escape returns. While On Air is
  * live nothing from the brief is drawn. When the meeting has nothing on file, Up next names the next one that does.
  */
+/** The item an open reader shows: found by thread id (by id and title for a row with no thread id), on the meeting it was opened on. */
+function readerItem(out: BriefOut, r: { briefKey: string | null; thread: string | null; id: string; title: string } | null, briefKey: string | null): BriefItem | null {
+  if (!r || r.briefKey !== briefKey) return null;
+  if (r.thread) return out.items.find((i) => i.thread === r.thread) ?? null;
+  const i = itemById(out, r.id);
+  return i && i.title === r.title ? i : null;
+}
+
 /** The question Ask about this thread puts in the Ask field. Fixed words only: no subject or sender text. */
 export const THREAD_QUESTION = 'What is the latest in this thread, and what do I need to do about it?';
 
@@ -495,7 +503,10 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
   const now = Date.now();
   const view = briefView(brief.out, brief.err, now, { gaveUp: brief.gaveUp, onAir });
   const [detail, setDetail] = useState<string | null>(null);
-  const [reader, setReader] = useState<{ row: ThreadRow; wide: boolean } | null>(null);
+  // The reader is keyed by the stable thread id and the meeting it was opened on, never by the item's position: a re-read that
+  // reorders the items, or a switch to another meeting, must never show (or open in Outlook) a different thread.
+  const [reader, setReader] = useState<{ briefKey: string | null; thread: string | null; id: string; title: string; wide: boolean } | null>(null);
+  useEffect(() => setReader(null), [briefKey]);
   useEffect(() => {
     if (onAir) {
       setDetail(null);
@@ -509,6 +520,10 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
     setOverlap(briefKey, overlap ?? []);
   }, [briefKey, overlap, setOverlap]);
   const setDraft = useAskStore((x) => x.setDraft);
+  const readerGone = !!reader && isV2(brief.out) && !readerItem(brief.out, reader, briefKey);
+  useEffect(() => {
+    if (readerGone) setReader(null);
+  }, [readerGone]);
   const setAskView = useAskStore((x) => x.setMeetView);
   if (meeting && !onAir && brief.out?.state === 'building' && !brief.gaveUp && !brief.err) {
     return (
@@ -519,15 +534,15 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
   }
   if (meeting && briefKey && !onAir && isV2(brief.out)) {
     const out = brief.out;
-    const item = reader ? itemById(out, reader.row.id) : null;
+    const item = readerItem(out, reader, briefKey);
     return (
       <section className={`panel meet-island mb-card${reader?.wide && item ? ' wide' : ''}`} aria-label="Meeting notes">
         {reader && item ? (
           <ThreadReader
-            key={reader.row.id}
+            key={reader.thread ?? reader.id}
             briefKey={briefKey}
             item={item}
-            thread={reader.row.thread}
+            thread={reader.thread}
             wide={reader.wide}
             onWide={() => setReader({ ...reader, wide: !reader.wide })}
             onBack={() => setReader(null)}
@@ -539,7 +554,7 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
             }}
           />
         ) : (
-          <BriefV2 out={out} meeting={meeting} people={details?.people ?? []} onOpen={(row) => setReader({ row, wide: false })} />
+          <BriefV2 out={out} meeting={meeting} people={details?.people ?? []} onOpen={(row: ThreadRow) => setReader({ briefKey, thread: row.thread, id: row.id, title: row.title, wide: false })} />
         )}
         {view.stale && <Foot view={view} retry={brief.retry} />}
       </section>

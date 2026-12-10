@@ -70,6 +70,41 @@ describe('the island with a v2 brief', () => {
     expect(screen.getByRole('heading', { name: /Settle today/ })).toBeTruthy();
   });
 
+  it('the reader follows its thread id: a re-read that reorders the items keeps the same thread; a gone thread closes it', async () => {
+    brief = ready(V2_CLIENT);
+    mocks.set('wall2_meet_brief_thread', () => V2_THREAD);
+    const { container, rerender } = draw();
+    fireEvent.click(screen.getByText('Glazing room screens'));
+    await act(async () => {});
+    // Same ids, swapped order: the item at the first position is now the other thread.
+    const [a, b] = V2_CLIENT.items;
+    brief = ready({ ...V2_CLIENT, items: [{ ...b, id: a.id, openKey: a.openKey }, { ...a, id: b.id, openKey: b.openKey }] });
+    rerender(<Island details={null} briefKey="k" meeting={mtg('Kiln dashboard review', 0, 'k')} />);
+    await act(async () => {});
+    expect(container.querySelector('.mb-reader-wrap')).toBeTruthy();
+    let opened = '';
+    mocks.set('wall2_meet_brief_open', (x) => void (opened = String(x?.openKey)));
+    fireEvent.click(screen.getByRole('button', { name: 'Outlook' }));
+    await act(async () => {});
+    expect(opened).toBe(a.openKey);
+    brief = ready({ ...V2_CLIENT, items: [a] });
+    rerender(<Island details={null} briefKey="k" meeting={mtg('Kiln dashboard review', 0, 'k')} />);
+    await act(async () => {});
+    expect(container.querySelector('.mb-reader-wrap')).toBeNull();
+  });
+
+  it('switching meetings with the reader open closes it', async () => {
+    brief = ready(V2_CLIENT);
+    mocks.set('wall2_meet_brief_thread', () => V2_THREAD);
+    const { container, rerender } = draw();
+    fireEvent.click(screen.getByText('Kiln schedule dashboard'));
+    await act(async () => {});
+    expect(container.querySelector('.mb-reader-wrap')).toBeTruthy();
+    rerender(<Island details={null} briefKey="k2" meeting={mtg('Another call', 0, 'k2')} />);
+    await act(async () => {});
+    expect(container.querySelector('.mb-reader-wrap')).toBeNull();
+  });
+
   it('hands the overlap to the hero for this meeting only, and nothing while On Air is live', () => {
     brief = ready(V2_PARTNER);
     draw();
