@@ -148,6 +148,7 @@ describe('the Searched rows', () => {
     await click(rows()[2]!);
     expect(search).toHaveBeenCalledWith({ query: 'jazz piano live', anyCategory: true });
     expect(field().value).toBe('jazz piano live');
+    expect(active()).toBe(field());
     expect(useWatchSearch.getState().open).toBe(true);
     expect(panel()).toBeNull();
     expect(useSearchHistory.getState().items.map((e) => e.words)[0]).toBe('jazz piano live');

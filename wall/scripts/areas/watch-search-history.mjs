@@ -42,9 +42,14 @@ function measureWatchSearches() {
       const b = e.getBoundingClientRect();
       if (b.width && (b.left < row.left - 0.5 || b.right > row.right + 0.5 || b.top < row.top - 0.5 || b.bottom > row.bottom + 0.5)) { fails.push('a ' + name(e).split(' ')[0] + ' spills out of its row'); break; }
     }
+    // The text itself (not its box, which a flex column holds to the row's width): it ends clear of the buttons.
     const words = li.querySelector('.whs-words');
     const acts = li.querySelector('.whs-act');
-    if (words && acts && words.getBoundingClientRect().right > acts.getBoundingClientRect().left - 7.5) { fails.push('a search runs under its buttons'); break; }
+    if (words && acts) {
+      const r = document.createRange();
+      r.selectNodeContents(words);
+      if (r.getBoundingClientRect().right > acts.getBoundingClientRect().left - 7.5) { fails.push('a search runs under its buttons'); break; }
+    }
     if (row.height < 53.5) { fails.push('a row is ' + r0(row.height) + ' px tall (54 at least)'); break; }
   }
   // Nothing is cut: no ellipsis, no clipped width or height; every search is in the page in full.
@@ -108,7 +113,7 @@ export default {
     },
     breaks: {
       'watchsearches-cut': { css: '.whs-words { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL watch searches: a whs-words is cut/m, appliesTo: (v) => v.name === LONGV },
-      'watchsearches-spill': { css: '.whs-words { white-space: nowrap !important; overflow-wrap: normal !important; }', expect: /^ *FAIL watch searches: a (whs-\S+|ws-\S+|wh-\S+|whs-words) (spills out of its row|leaves the 16 px gutter)|^ *FAIL watch searches: a search runs under its buttons/m, appliesTo: (v) => v.name === LONGV },
+      'watchsearches-spill': { css: '.whs-words { white-space: nowrap !important; overflow-wrap: normal !important; }', expect: /^ *FAIL watch searches: a search runs under its buttons/m, appliesTo: (v) => v.name === LONGV },
       'watchsearches-small-text': { css: '.whs-meta { font-size: 14px !important; }', expect: /^ *FAIL watch searches: text under 16 px/m, appliesTo: (v) => v.name === LISTV },
       'watchsearches-small-control': { css: '.whs-act { width: 24px !important; height: 24px !important; }', expect: /^ *FAIL watch searches: control whs-act/m, appliesTo: (v) => v.name === LISTV },
       'watchsearches-gutter': { css: '.wh-bar { margin-left: -12px !important; }', expect: /^ *FAIL watch searches: the tabs start/m, appliesTo: (v) => v.name === LISTV },

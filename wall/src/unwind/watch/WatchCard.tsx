@@ -504,6 +504,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
     dropOffer();
     setError(null);
     setText(again);
+    // The row goes with the panel: the focus moves to the box (which opens nothing), as when Enter searched from there.
+    quietFocus(fieldRef.current);
     void runWatchSearch(again);
   };
   const field = (
