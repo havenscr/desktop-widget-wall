@@ -7,7 +7,7 @@ import { BriefTasks, briefTasksLabel, tasksForTags } from './BriefTasks';
 import type { BriefTasksSlot } from './BriefV2';
 import { CatchUp } from './CatchUp';
 import { useCatchUp } from './FollowUps';
-import { cleanFollowups } from './followupsModel';
+import { cleanFollowups, occurrenceKey } from './followupsModel';
 import { selectPending, useFollowups } from './followupsStore';
 import type { Meeting } from './model';
 import { suggestionDraft } from './SuggestionList';
@@ -54,6 +54,8 @@ export function useIslandTasks({
   slot: BriefTasksSlot | undefined;
 } {
   const known = useKnownSets();
+  // The queue, the wrap-up, Later, the owed items and Catch up's lines key on the occurrence, never the action key (renewed on every read).
+  const occ = meeting ? occurrenceKey(meeting) : null;
   const readBoard = useFollowups((x) => x.readBoard);
   const see = useFollowups((x) => x.see);
   const handle = useFollowups((x) => x.handle);
@@ -73,13 +75,13 @@ export function useIslandTasks({
 
   const followups = useMemo(() => cleanFollowups(out?.followups ?? null), [out?.followups]);
   useEffect(() => {
-    if (!meeting || !briefKey || !followups) return;
-    see({ key: briefKey, title: meeting.title, start: meeting.start, end: meeting.end }, followups);
-  }, [briefKey, meeting, followups, see]);
-  useEffect(() => setTasksOpen(false), [briefKey]);
+    if (!meeting || !briefKey || !occ || !followups) return;
+    see({ key: occ, title: meeting.title, start: meeting.start, end: meeting.end }, followups);
+  }, [briefKey, occ, meeting, followups, see]);
+  useEffect(() => setTasksOpen(false), [occ]);
   // An owed item's editor or Add belongs to the meeting it came from: another meeting on the card puts it away.
-  const owedKey = edit.editing?.origin.kind === 'owed' ? edit.editing.origin.briefKey : (edit.owedDraft?.briefKey ?? undefined);
-  const owedElsewhere = owedKey !== undefined && owedKey !== briefKey;
+  const owedKey = edit.editing?.origin.kind === 'owed' ? edit.editing.origin.meetingKey : (edit.owedDraft?.meetingKey ?? undefined);
+  const owedElsewhere = owedKey !== undefined && owedKey !== occ;
   const { close: closeEdit, clearOwed } = edit;
   const owedEditing = edit.editing?.origin.kind === 'owed';
   useEffect(() => {
@@ -114,7 +116,7 @@ export function useIslandTasks({
     const done = Object.hasOwn(handled, `owed:${edit.owedDraft.id}`);
     card = <OwedAdd key={edit.owedDraft.id} owed={edit.owedDraft} known={known} done={done} onClose={edit.clearOwed} onClean={(id) => handle([`owed:${id}`], 'added')} />;
     cardKind = 'owed';
-  } else if (meeting && briefKey && !onAir && followups && !wrapClosed.includes(briefKey)) {
+  } else if (meeting && briefKey && occ && !onAir && followups && !wrapClosed.includes(occ)) {
     const t = now.getTime();
     const end = Date.parse(meeting.end);
     const nextStarted = upNext ? Date.parse(upNext.start) <= t : false;
@@ -126,24 +128,24 @@ export function useIslandTasks({
           ended={endedWords(end, t)}
           company={out?.company?.name ?? null}
           followups={followups}
-          items={pending.filter((q) => q.meetingKey === briefKey)}
+          items={pending.filter((q) => q.meetingKey === occ)}
           known={known}
           now={now}
-          onLater={() => setWrapClosed((was) => [...was.filter((k) => k !== briefKey), briefKey].slice(-WRAP_CLOSED_MAX))}
+          onLater={() => setWrapClosed((was) => [...was.filter((k) => k !== occ), occ].slice(-WRAP_CLOSED_MAX))}
         />
       );
     }
   }
   if (!card && catchUp.due && !onAir && !readerOpen && pending.length > 0) {
     const lines: Record<string, string> = {};
-    if (briefKey && followups?.summary[0]) lines[briefKey] = followups.summary[0];
+    if (occ && followups?.summary[0]) lines[occ] = followups.summary[0];
     cardKind = 'catchup';
     card = <CatchUp items={pending} known={known} lines={lines} now={now} onKeep={catchUp.dismiss} />;
   }
 
   const tagWord = out?.company?.name ?? null;
   // An owed item added cleanly stops offering + Task (its handled mark lasts 30 days).
-  const owed = out ? owedOf(out, briefKey).filter((o) => !Object.hasOwn(handled, `owed:${o.id}`)) : [];
+  const owed = out ? owedOf(out, occ).filter((o) => !Object.hasOwn(handled, `owed:${o.id}`)) : [];
   const shown = tagWord ? tasksForTags(openTasks, [tagWord]) : [];
   const slot: BriefTasksSlot | undefined = out
     ? {
@@ -159,7 +161,7 @@ export function useIslandTasks({
             onOpen={openTask}
             onTask={(o) => {
               const d = suggestionDraft({ title: o.title, due: null }, known, now);
-              if (d) edit.open({ origin: { kind: 'owed', id: o.id, briefKey }, draft: d, source: `Owed in mail: ${o.title}` });
+              if (d) edit.open({ origin: { kind: 'owed', id: o.id, meetingKey: occ }, draft: d, source: `Owed in mail: ${o.title}` });
             }}
           />
         ),
@@ -168,10 +170,17 @@ export function useIslandTasks({
   return { card, cardKind, slot };
 }
 
+/** FNV-1a of a string, as 8 hex digits: a short id part that fits the lock id's characters. */
+function shortHash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+
 /** The owed-by-you items as the brief task view lists them; the id is the item's place, kept to the lock id's characters. */
-function owedOf(out: BriefOut, briefKey: string | null): { id: string; title: string }[] {
+function owedOf(out: BriefOut, occ: string | null): { id: string; title: string }[] {
   const items = out.digest?.openItems ?? [];
-  const base = (briefKey ?? 'brief').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || 'brief';
+  const base = occ ? `m${shortHash(occ)}` : 'brief';
   return items
     .map((o, i) => ({ o, i }))
     .filter(({ o }) => o.owner === 'you' && o.status === 'owed')

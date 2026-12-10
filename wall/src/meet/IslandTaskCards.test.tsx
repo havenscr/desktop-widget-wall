@@ -6,7 +6,7 @@ import { resetAsk } from '../ask/store';
 import { boardReadDone, resetLocksForTests } from './addFlow';
 import { CATCH_HINT } from './CatchUp';
 import { CATCH_SHOWN_KEY } from './FollowUps';
-import { emptyState, FOLLOWUPS_KEY } from './followupsModel';
+import { emptyState, FOLLOWUPS_KEY, occurrenceKey } from './followupsModel';
 import { useFollowups } from './followupsStore';
 import { Island } from './Island';
 import type { Meeting } from './model';
@@ -20,8 +20,10 @@ vi.mock('./useBrief', () => ({ useBrief: (key: string | null) => (key ? brief : 
 
 const MIN = 60_000;
 const ready = (out: unknown) => ({ out, err: null, gaveUp: false, loading: false, retry: () => {} });
-const at = (ms: number) => new Date(Date.now() + ms).toISOString();
-const mtg = (key: string, start: number, end: number): Meeting => ({ key, accountId: 'a', title: 'Kiln dashboard review', start: at(start), end: at(end), canJoin: false, details: null });
+// One fixed now per file, so a meeting drawn twice has the same start and end (its occurrence key), as in the app.
+const T0 = Date.now();
+const at = (ms: number) => new Date(T0 + ms).toISOString();
+const mtg = (key: string, start: number, end: number): Meeting => ({ key, accountId: `acct-${key}`, title: 'Kiln dashboard review', start: at(start), end: at(end), canJoin: false, details: null });
 
 /** One follow-up from an earlier call waiting in the queue. */
 function queueOne() {
@@ -112,7 +114,7 @@ it('an owed item Add belongs to its meeting; Later on one wrap-up stays put afte
   useTaskEdit.setState({
     owedDraft: {
       id: 'a-0',
-      briefKey: 'a',
+      meetingKey: occurrenceKey(mtg('a', -40 * MIN, -2 * MIN)),
       title: 'Send the signed change order',
       draft: { title: 'Send the signed change order', due: null, time: null, allDay: true, quadrant: 'q2', estimate: null, list: null, tags: [] },
     },
@@ -142,7 +144,7 @@ it('an owed item Add belongs to its meeting; Later on one wrap-up stays put afte
 
 const OWED = {
   id: 'k-0',
-  briefKey: 'k',
+  meetingKey: occurrenceKey(mtg('k', 60 * MIN, 90 * MIN)),
   title: 'Send the signed change order',
   draft: { title: 'Send the signed change order', due: null, time: null, allDay: true, quadrant: 'q2' as const, estimate: null, list: null, tags: [] },
 };
@@ -181,7 +183,7 @@ it('an owed Add stays on the card when On Air goes live; the wrap-up does not sh
   await act(async () => {});
   expect(screen.getByRole('region', { name: 'Add the task' })).toBeTruthy();
   // The editor stays too.
-  act(() => useTaskEdit.setState({ owedDraft: null, editing: { origin: { kind: 'owed', id: 'k-0', briefKey: 'k' }, draft: OWED.draft, source: null } }));
+  act(() => useTaskEdit.setState({ owedDraft: null, editing: { origin: { kind: 'owed', id: 'k-0', meetingKey: OWED.meetingKey }, draft: OWED.draft, source: null } }));
   expect(screen.getByRole('region', { name: 'Edit task' })).toBeTruthy();
   // With nothing owed open, an ended call's wrap-up waits for On Air to end.
   act(() => useTaskEdit.setState({ editing: null }));
@@ -198,4 +200,28 @@ it('an owed Add stays on the card when On Air goes live; the wrap-up does not sh
   rerender(<Island details={null} briefKey="k" meeting={mtg('k', -40 * MIN, -2 * MIN)} />);
   await act(async () => {});
   expect(screen.getByText(WRAP_HINT)).toBeTruthy();
+});
+
+it('the wrap-up keeps its suggestions after a read renews the meeting key', async () => {
+  const followups = {
+    krisp: 'ready',
+    summary: ['Rollout moves to phase two'],
+    suggestions: [{ id: 'k1', title: 'Send the rollout estimate', dueWords: null, due: null, mine: true, source: 'krisp', quote: null }],
+  };
+  brief = ready({ ...V2_CLIENT, followups });
+  const ended = (key: string): Meeting => ({ ...mtg('x', -40 * MIN, -2 * MIN), key });
+  const { rerender } = render(<Island details={null} briefKey="act-1" meeting={ended('act-1')} />);
+  await act(async () => {});
+  expect(screen.getByText('Send the rollout estimate')).toBeTruthy();
+  // The next read hands the same occurrence a new action key, and the brief is read under it.
+  rerender(<Island details={null} briefKey="act-2" meeting={ended('act-2')} />);
+  await act(async () => {});
+  expect(screen.getByText(WRAP_HINT)).toBeTruthy();
+  expect(screen.getByText('Send the rollout estimate')).toBeTruthy();
+  expect(screen.queryByText(/No tasks suggested/)).toBeNull();
+  // Later holds across a renewed key too.
+  fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+  rerender(<Island details={null} briefKey="act-3" meeting={ended('act-3')} />);
+  await act(async () => {});
+  expect(screen.queryByText(WRAP_HINT)).toBeNull();
 });

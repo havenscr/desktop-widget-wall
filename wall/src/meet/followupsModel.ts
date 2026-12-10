@@ -1,4 +1,5 @@
 import type { BriefFollowups, FollowupSuggestion } from '../bridge/meetBrief';
+import type { Meeting } from './model';
 /**
  * Follow-ups after calls: the wall's own queue of task suggestions, copied from a brief's `followups` the first time the
  * wall sees them (the helper keeps them only 60 minutes after a call), and the handled set, both in localStorage and keyed
@@ -14,8 +15,17 @@ export type Suggestion = FollowupSuggestion;
 /** The brief's `followups` block. */
 export type Followups = BriefFollowups;
 
+/**
+ * The key the queue files a meeting's suggestions under: one per occurrence (account, start, end), the per-occurrence form
+ * of `sharpenKey`. Never the meeting's action key, which the native side renews on every read.
+ */
+export function occurrenceKey(m: Pick<Meeting, 'accountId' | 'start' | 'end'>): string {
+  return `o:${m.accountId}|${m.start}|${m.end}`;
+}
+
 /** The meeting a suggestion came from, as the wall knows it. */
 export interface FollowupMeeting {
+  /** `occurrenceKey` of the meeting. */
   key: string;
   title: string;
   /** RFC 3339. */
@@ -83,7 +93,10 @@ export function cleanFollowups(raw: unknown): Followups | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const krisp: KrispState = r.krisp === 'ready' || r.krisp === 'none' || r.krisp === 'late' ? r.krisp : 'waiting';
-  const summary = (Array.isArray(r.summary) ? r.summary : []).map((s) => clip(s, 200)).filter((s): s is string => s !== null).slice(0, 5);
+  const summary = (Array.isArray(r.summary) ? r.summary : [])
+    .map((s) => clip(s, 200))
+    .filter((s): s is string => s !== null)
+    .slice(0, 5);
   const seen = new Set<string>();
   const suggestions: Suggestion[] = [];
   for (const s of Array.isArray(r.suggestions) ? r.suggestions : []) {
@@ -181,9 +194,16 @@ export function loadFollowups(store: Pick<Storage, 'getItem'> | null = storage()
     for (const q of Array.isArray(r.queue) ? r.queue : []) {
       const s = cleanSuggestion(q);
       const o = q as Record<string, unknown>;
-      const meetingKey = clip(o.meetingKey, 64);
+      const meetingKey = clip(o.meetingKey, 200);
       if (!s || !meetingKey || typeof o.seenAt !== 'number') continue;
-      queue.push({ ...s, meetingKey, meetingTitle: clip(o.meetingTitle, 120) ?? 'A call', meetingStart: typeof o.meetingStart === 'string' ? o.meetingStart : '', meetingEnd: typeof o.meetingEnd === 'string' ? o.meetingEnd : '', seenAt: o.seenAt });
+      queue.push({
+        ...s,
+        meetingKey,
+        meetingTitle: clip(o.meetingTitle, 120) ?? 'A call',
+        meetingStart: typeof o.meetingStart === 'string' ? o.meetingStart : '',
+        meetingEnd: typeof o.meetingEnd === 'string' ? o.meetingEnd : '',
+        seenAt: o.seenAt,
+      });
     }
     const handled: FollowupsState['handled'] = {};
     const h = r.handled && typeof r.handled === 'object' ? (r.handled as Record<string, unknown>) : {};
@@ -210,9 +230,7 @@ export function recentTitles(store: Pick<Storage, 'getItem'> | null = storage(),
   try {
     const raw = JSON.parse(store?.getItem(RECENT_KEY) ?? '[]') as unknown;
     if (!Array.isArray(raw)) return [];
-    return raw
-      .filter((e): e is { t: string; at: number } => !!e && typeof e.t === 'string' && typeof e.at === 'number' && now - e.at <= RECENT_DAYS * DAY)
-      .map((e) => e.t);
+    return raw.filter((e): e is { t: string; at: number } => !!e && typeof e.t === 'string' && typeof e.at === 'number' && now - e.at <= RECENT_DAYS * DAY).map((e) => e.t);
   } catch {
     return [];
   }
