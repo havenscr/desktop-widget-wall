@@ -54,7 +54,9 @@ export function BoardEditor({
   task: TaskItem;
   known: KnownSets;
   now: Date;
-  onClose: () => void;
+  /** The editor closes: `saved` after a good Save (the board is then read again and focus goes to the saved task's card). */
+  onClose: (saved?: boolean) => void;
+  /** A save failed part way: read the board again. */
   onSaved: () => void;
   /** The ids of this task's subtasks whose tick is being written. */
   subBusy?: ReadonlySet<string>;
@@ -107,8 +109,7 @@ export function BoardEditor({
     }
     if (!live.current) return;
     setBusy(false);
-    onSaved();
-    onClose();
+    onClose(true);
   };
 
   const keys = (e: KeyboardEvent) => {
@@ -142,17 +143,23 @@ export function BoardEditor({
     </span>
   );
 
-  // A press that starts and ends on the veil itself (not a drag out of the card) is Cancel.
+  // A press that starts and ends on the veil itself is Cancel. A drag from the card to the veil, or from the veil into the card,
+  // fires its click on the veil too, so both ends are checked.
   const downOnVeil = useRef(false);
+  const upOnVeil = useRef(false);
   return createPortal(
     <div
       className="tb-ed-veil"
       onPointerDown={(e) => {
         downOnVeil.current = e.target === e.currentTarget;
       }}
+      onPointerUp={(e) => {
+        upOnVeil.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && downOnVeil.current && !busy) onClose();
+        if (e.target === e.currentTarget && downOnVeil.current && upOnVeil.current && !busy) onClose();
         downOnVeil.current = false;
+        upOnVeil.current = false;
       }}
     >
       <div ref={card} className="tb-ed-card" role="dialog" aria-modal="true" aria-label="Edit task" onKeyDown={keys}>

@@ -176,6 +176,46 @@ it('an overdue date left as it was does not block Save', async () => {
   expect(sent).toEqual([['wall2_task_move', { id: 'a', lane: 'q4' }]]);
 });
 
+it('after Save, focus goes to the saved card once the board is read again, in the lane it moved to', async () => {
+  board = [item('z', 'Zulu task', 'q1'), item('a', 'Alpha task', 'q1'), item('b', 'Bravo task', 'q3', { subtasks_total: 0, subtasks_done: 0 })];
+  mocks.set('wall2_task_move', (a) => {
+    const { id, lane } = a as { id: string; lane: string };
+    sent.push(['wall2_task_move', a]);
+    board = board.map((t) => (t.id === id ? { ...t, quadrant: lane } : t));
+  });
+  render(<TasksPlace />);
+  await flush();
+  const old = await openEditor('Alpha task');
+  expect(old.closest('[data-lane]')?.getAttribute('data-lane')).toBe('q1');
+  fireEvent.click(within(dialog()).getByRole('radio', { name: /Q4/ }));
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+  await flush(20);
+  await flush(20);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  const card = screen.getByRole('button', { name: 'Edit Alpha task' });
+  expect(card.closest('[data-lane]')?.getAttribute('data-lane')).toBe('q4');
+  expect(document.activeElement).toBe(card);
+});
+
+it('after Save, a task no longer on the board leaves focus on the lane it was in', async () => {
+  board = [item('z', 'Zulu task', 'q1'), item('a', 'Alpha task', 'q1')];
+  mocks.set('wall2_task_title', (a) => {
+    sent.push(['wall2_task_title', a]);
+    board = board.filter((t) => t.id !== 'a');
+  });
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  fireEvent.change(within(dialog()).getByRole('textbox', { name: 'Title' }), { target: { value: 'Alpha gone' } });
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+  await flush(20);
+  await flush(20);
+  expect(screen.queryByRole('button', { name: /Edit Alpha/ })).toBeNull();
+  const lane = document.querySelector('.tb-lane[data-lane="q1"]');
+  expect(lane).not.toBeNull();
+  expect(document.activeElement).toBe(lane);
+});
+
 it('Cancel and Escape close without saving, and focus goes back to the card', async () => {
   render(<TasksPlace />);
   await flush();
@@ -297,12 +337,23 @@ it('the board behind the editor is inert, and a press on the veil outside the ca
   fireEvent.change(within(dialog()).getByRole('textbox', { name: 'Title' }), { target: { value: 'Changed' } });
   // A press inside the card, or a drag that starts in it and ends on the veil, does not close it.
   fireEvent.pointerDown(dialog());
+  fireEvent.pointerUp(dialog());
   fireEvent.click(dialog());
   const veil = dialog().closest('.tb-ed-veil') as HTMLElement;
-  fireEvent.pointerDown(within(dialog()).getByRole('textbox', { name: 'Title' }));
+  const title = within(dialog()).getByRole('textbox', { name: 'Title' });
+  fireEvent.pointerDown(title);
+  fireEvent.pointerUp(veil);
   fireEvent.click(veil);
   expect(screen.getByRole('dialog')).toBeTruthy();
+  // A drag that starts on the veil and is let go inside the card: the browser fires the click on the veil (the common ancestor). It stays open.
   fireEvent.pointerDown(veil);
+  fireEvent.pointerUp(title);
+  fireEvent.click(veil);
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(within(dialog()).getByRole('textbox', { name: 'Title' })).toHaveProperty('value', 'Changed');
+  // Pressed and let go on the veil: Cancel.
+  fireEvent.pointerDown(veil);
+  fireEvent.pointerUp(veil);
   fireEvent.click(veil);
   await flush(20);
   expect(screen.queryByRole('dialog')).toBeNull();

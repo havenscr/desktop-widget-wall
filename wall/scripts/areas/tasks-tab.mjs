@@ -289,6 +289,15 @@ function measureTasks() {
         // A wrapped name stays inside its item, and the item inside the menu (or the menu scrolls to it).
         const nb = nm.getBoundingClientRect();
         if (nb.top < ib.top - 0.5 || nb.bottom > ib.bottom + 0.5) { fails.push('tasks: the list menu name "' + nm.textContent.trim() + '" spills out of its item'); break; }
+        // Two lines at most; one cut there fades at the end of line two (the card title's mask), and the item names it in full.
+        const lh = parseFloat(getComputedStyle(nm).lineHeight);
+        if (!(nb.height <= 2 * lh + 0.5)) { fails.push('tasks: the list menu name "' + nm.textContent.trim().slice(0, 24) + '" runs past two lines (' + r1(nb.height) + ' px)'); break; }
+        if (nm.scrollHeight > nm.clientHeight + 1) {
+          const mask = getComputedStyle(nm).maskImage || getComputedStyle(nm).webkitMaskImage || 'none';
+          if (!nm.classList.contains('clip') || mask === 'none') { fails.push('tasks: the list menu name "' + nm.textContent.trim().slice(0, 24) + '" is cut with no fade'); break; }
+          const full = nm.textContent.trim();
+          if (it.getAttribute('title') !== full || !(it.getAttribute('aria-label') || '').startsWith(full)) { fails.push('tasks: the cut list menu name "' + full.slice(0, 24) + '" is not in its item title and name'); break; }
+        }
       }
       if (lmenu.scrollHeight > lmenu.clientHeight + 1 && getComputedStyle(lmenu).overflowY === 'visible') fails.push('tasks: the list menu items spill past the menu');
       const tot = items[0] ? Number(items[0].querySelector('.tb-mi-count')?.textContent) : NaN;
@@ -750,8 +759,19 @@ export default {
         expect: /^ *FAIL tasks: a list menu item is .* px tall/m,
         appliesTo: (v) => v.name === 'Tasks, Lists, the menu open',
       },
+      'tasktab-list-menu-name-unclamped': {
+        css: '.tb-mi-lname { max-height: none !important; }',
+        expect: /^ *FAIL tasks: the list menu name .* runs past two lines/m,
+        appliesTo: (v) => v.name === 'Tasks, Lists, the menu open, a long list name',
+      },
+      'tasktab-list-menu-name-no-fade': {
+        css: '.tb-mi-lname.clip { -webkit-mask-image: none !important; mask-image: none !important; }',
+        expect: /^ *FAIL tasks: the list menu name .* is cut with no fade/m,
+        appliesTo: (v) => v.name === 'Tasks, Lists, the menu open, a long list name',
+      },
       'tasktab-list-menu-name-spills': {
-        css: '.tb-mi.tb-mi-list { height: 44px !important; min-height: 0 !important; }',
+        // The long name is two 22 px lines (44 px); its item held to 40 px cannot contain it.
+        css: '.tb-mi.tb-mi-list[data-list^="Quarterly"] { height: 40px !important; min-height: 0 !important; }',
         expect: /^ *FAIL tasks: the list menu name .* spills out of its item/m,
         appliesTo: (v) => v.name === 'Tasks, Lists, the menu open, a long list name',
       },

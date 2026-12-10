@@ -1,3 +1,5 @@
+// @ts-ignore node's own file call; the stylesheet rules are read as text (vitest hands a stylesheet import back empty).
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
@@ -154,4 +156,26 @@ it('a list deleted in the task app leaves the menu at the next board read, and a
   fireEvent.click(chip());
   await flush();
   expect(screen.queryByRole('menuitemradio', { name: /Content/ })).toBeNull();
+});
+
+it('a long list name is two lines at most in the menu; the item names it in full to a screen reader and in its title', async () => {
+  const long = 'Quarterly close and audit preparation for the holding companies and every subsidiary';
+  lists = ['AE Work', long];
+  board = [item('a', 'q1', long), item('b', 'q3', 'AE Work')];
+  render(<TasksPlace />);
+  await flush();
+  fireEvent.click(chip());
+  await flush();
+  const it = screen.getByRole('menuitemradio', { name: `${long}, 1` });
+  expect(it.getAttribute('title')).toBe(long);
+  const name = it.querySelector('.tb-mi-lname') as HTMLElement;
+  expect(name.textContent).toBe(long);
+  // The clamp and fade are drawn by CSS: two 22 px lines, hidden past them (the fit check measures the drawn menu).
+  const css = (readFileSync('src/styles/tasks.css', 'utf8') as string).replace(/\r\n/g, '\n');
+  const rule = css.slice(css.indexOf('.tb-mi-lname {'), css.indexOf('}', css.indexOf('.tb-mi-lname {')));
+  expect(rule).toMatch(/line-height: 22px/);
+  expect(rule).toMatch(/max-height: 44px/);
+  expect(rule).toMatch(/overflow: hidden/);
+  expect(css).toMatch(/\.tb-mi-lname\.clip \{[^}]*mask-image/);
+  expect(screen.getByRole('menuitemradio', { name: 'All lists, 2' }).hasAttribute('title')).toBe(false);
 });

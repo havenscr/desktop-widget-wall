@@ -1,6 +1,7 @@
 import { IconCheck } from '@tabler/icons-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useRemeasure } from '../../ui/useRemeasure';
 import { listColor } from './listColor';
 import { MENU_FLOOR, placeMenu } from './MoveMenu';
 
@@ -101,18 +102,57 @@ export function ListMenu({
             aria-checked={on}
             className={`tb-mi tb-mi-list${on ? ' on' : ''}`}
             data-list={e.name ?? ''}
+            aria-label={`${e.label}, ${e.count}`}
+            title={e.name ?? undefined}
             onClick={() => onPick(e.name)}
           >
             <span className="tb-mi-ck" aria-hidden="true">
               {on && <IconCheck size={18} stroke={3} />}
             </span>
             {e.name !== null && <span className="tb-ldot" style={dot ? ({ '--ldot': dot } as CSSProperties) : undefined} aria-hidden="true" />}
-            <span className="tb-mi-lname">{e.label}</span>
+            <ListName name={e.label} />
             <span className="tb-mi-count">{e.count}</span>
           </button>
         );
       })}
     </div>,
     stage ?? document.body,
+  );
+}
+
+/** The menu's line height for a list name, design pixels (two lines at most). */
+const NAME_LINE = 22;
+
+/**
+ * A list's name in the menu: two lines at most. One that runs past line two fades out at the end of line two, as a card title does
+ * (a mask, never dots); the item's accessible name and its title carry the whole name.
+ */
+function ListName({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  // Where the fade ends: the right edge of line two's last text, px from the name's left edge (null while it fits).
+  const [fadeEnd, setFadeEnd] = useState<number | null>(null);
+  const measure = () => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.scrollHeight <= el.clientHeight + 1) {
+      setFadeEnd(null);
+      return;
+    }
+    const box = el.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    let end = 0;
+    for (const r of typeof range.getClientRects === 'function' ? Array.from(range.getClientRects()) : []) {
+      const top = r.top - box.top;
+      if (r.width > 0 && top >= NAME_LINE - 4 && top < 2 * NAME_LINE - 4) end = Math.max(end, r.right - box.left);
+    }
+    setFadeEnd(Math.round(Math.min(end > 0 ? end : box.width, box.width)));
+  };
+  useLayoutEffect(measure, [name]);
+  useRemeasure(ref, measure);
+  return (
+    <span ref={ref} className={`tb-mi-lname${fadeEnd !== null ? ' clip' : ''}`} style={fadeEnd !== null ? ({ '--fade-end': `${fadeEnd}px` } as CSSProperties) : undefined}>
+      {name}
+    </span>
   );
 }

@@ -228,6 +228,10 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
+.tb-lane:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+}
 .tb-lane {
   --lane: var(--faint);
   box-sizing: border-box;
@@ -1178,9 +1182,24 @@
 .tb-mi-lname {
   flex: 1 1 auto;
   min-width: 0;
-  /* A long list name wraps, even one with no break in it, so it is always whole. */
+  /* A long list name wraps, even one with no break in it, to two lines at most (ListMenu.tsx ListName). */
   white-space: normal;
   overflow-wrap: anywhere;
+  line-height: 22px;
+  max-height: 44px;
+  overflow: hidden;
+}
+/* Past line two it fades out at the end of line two, as a card title does (--fade-end set by ListName); line one stays solid. */
+.tb-mi-lname.clip {
+  --fade-end: 100%;
+  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(var(--fade-end) - 72px), transparent var(--fade-end));
+  mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(var(--fade-end) - 72px), transparent var(--fade-end));
+  -webkit-mask-size: 100% 22px, 100% 22px;
+  mask-size: 100% 22px, 100% 22px;
+  -webkit-mask-position: 0 0, 0 22px;
+  mask-position: 0 0, 0 22px;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 .tb-mi-count {
   flex: none;

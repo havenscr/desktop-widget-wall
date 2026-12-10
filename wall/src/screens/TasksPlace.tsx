@@ -60,16 +60,32 @@ export function TasksPlace() {
   const known = useKnownSets(t.lastOk);
   // The editor over the board (v2-c): the task being edited, and the card that opened it (focus goes back to it on close).
   const [editId, setEditId] = useState<string | null>(null);
-  const editFrom = useRef<HTMLElement | null>(null);
-  const closeEditor = useCallback(() => {
-    setEditId(null);
-    const from = editFrom.current;
-    editFrom.current = null;
-    requestAnimationFrame(() => {
-      if (from?.isConnected) from.focus();
-      else document.querySelector<HTMLElement>(`.tb-row[data-task] .tb-main`)?.focus();
-    });
-  }, []);
+  const editFrom = useRef<{ el: HTMLElement | null; id: string; lane: string | null } | null>(null);
+  // After a good Save: the saved task's card once the board read after the save has landed (it may have moved lane), else its old lane.
+  const [savedFocus, setSavedFocus] = useState<{ id: string; lane: string | null } | null>(null);
+  const { refresh } = t;
+  const closeEditor = useCallback(
+    (saved = false) => {
+      setEditId(null);
+      const from = editFrom.current;
+      editFrom.current = null;
+      requestAnimationFrame(() => {
+        if (from?.el?.isConnected) from.el.focus();
+        else document.querySelector<HTMLElement>(`.tb-row[data-task] .tb-main`)?.focus();
+      });
+      if (saved && from) void refresh().finally(() => setSavedFocus({ id: from.id, lane: from.lane }));
+    },
+    [refresh],
+  );
+  useEffect(() => {
+    if (savedFocus === null) return;
+    setSavedFocus(null);
+    // The effect runs after the commit that shows the new read, so the card is found where it is now, by task id.
+    const row = Array.from(document.querySelectorAll<HTMLElement>('.tb-row[data-task]')).find((el) => el.dataset.task === savedFocus.id);
+    const card = row?.querySelector<HTMLElement>('.tb-main');
+    if (card) card.focus();
+    else Array.from(document.querySelectorAll<HTMLElement>('.tb-lane[data-lane]')).find((el) => el.dataset.lane === savedFocus.lane)?.focus();
+  }, [savedFocus]);
   const findBtn = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   useEffect(() => {
@@ -254,9 +270,9 @@ export function TasksPlace() {
             task={editTask}
             known={known}
             now={new Date(t.now)}
-            onClose={() => {
+            onClose={(saved) => {
               t.clearSubError(editTask.id);
-              closeEditor();
+              closeEditor(saved);
             }}
             onSaved={() => void t.refresh()}
             subBusy={subBusyOf(editTask.id)}
@@ -275,7 +291,8 @@ export function TasksPlace() {
                 pendingIds={ticks.pending}
                 onOpen={(id) => {
                   // A tap opens the editor over the board (v2-c) in place of the old row that grew in its lane.
-                  editFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                  const el = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                  editFrom.current = { el, id, lane: lane.id };
                   setEditId(id);
                 }}
                 onDone={onDone}

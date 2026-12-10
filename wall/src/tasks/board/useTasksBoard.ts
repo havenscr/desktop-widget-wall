@@ -17,6 +17,7 @@ export type BoardStatus = 'loading' | 'ready' | 'unconfigured' | 'error';
 export interface TasksBoardState {
   status: BoardStatus;
   /** Reads the board again (the editor's Save calls it after its writes). */
+  /** Reads the board again. Resolves once a read that began after the call has landed (a call during a read waits for the queued one). */
   refresh: () => Promise<void>;
   tasks: TaskItem[];
   marks: Record<string, RowMark>;
@@ -152,6 +153,8 @@ export function useTasksBoard(): TasksBoardState {
   const [now, setNow] = useState(() => Date.now());
   const mounted = useRef(false);
   const inFlight = useRef(false);
+  // The running read loop, so a call made while it runs can wait for the queued read it asked for.
+  const loop = useRef<Promise<void>>(Promise.resolve());
   const queued = useRef(false);
   const started = useRef(0);
   const pending = useRef(new Set<string>());
@@ -280,21 +283,24 @@ export function useTasksBoard(): TasksBoardState {
     }
   }, []);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(() => {
     if (inFlight.current) {
       queued.current = true;
-      return;
+      return loop.current;
     }
     inFlight.current = true;
-    try {
-      do {
-        queued.current = false;
-        await fetchList();
-      } while (queued.current && mounted.current);
-    } finally {
-      inFlight.current = false;
-      if (mounted.current) setNow(Date.now());
-    }
+    loop.current = (async () => {
+      try {
+        do {
+          queued.current = false;
+          await fetchList();
+        } while (queued.current && mounted.current);
+      } finally {
+        inFlight.current = false;
+        if (mounted.current) setNow(Date.now());
+      }
+    })();
+    return loop.current;
   }, [fetchList]);
 
   useEffect(() => registerRetry('tasks', () => refresh()), [refresh]);

@@ -29,7 +29,8 @@ export function BoardLane({
   const edge = useListEdge([lane.tasks, marks, pendingIds]);
 
   return (
-    <section className="tb-lane" data-lane={lane.id} aria-label={lane.title}>
+    // tabIndex -1: focus lands on the lane after a save when the saved task left the board.
+    <section className="tb-lane" data-lane={lane.id} aria-label={lane.title} tabIndex={-1}>
       <header className="tb-hd">
         <span className="tb-name">{lane.title}</span>
         <span className="tb-tot">
