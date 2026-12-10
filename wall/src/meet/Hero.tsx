@@ -398,7 +398,7 @@ export function Hero({ m, meeting, label, events, picked }: { m: MeetState; meet
       <div className="meet-hero-title" data-long={long ? 'true' : undefined} {...tip(title)}>
         {title}
       </div>
-      <div className="meet-hero-left">
+      <div className="meet-hero-left" data-tight={(trouble || outOfDate) && overlap && !call ? 'true' : undefined}>
         <div className="meet-hero-below" data-trouble={trouble ? 'true' : undefined}>
           {by && (
             <div className="meet-by" {...tip(by)}>
@@ -413,16 +413,18 @@ export function Hero({ m, meeting, label, events, picked }: { m: MeetState; meet
             <span className="meet-ring-under">{ring.under}</span>
           </div>
         )}
-        {!call && <span className="meet-xxs meet-switch">The wall switches to the call by itself when it starts.</span>}
+        {/* The overlap flag takes the place of the switch note: the right column is full (keys, people, lights). */}
+        {overlap && !call ? (
+          <div className="meet-conflict" role="status" {...tip(overlap)}>
+            <IconAlertTriangle size={18} stroke={2} aria-hidden="true" />
+            <span className="ellipsis2">{overlap}</span>
+          </div>
+        ) : (
+          !call && <span className="meet-xxs meet-switch">The wall switches to the call by itself when it starts.</span>
+        )}
       </div>
       <Keys meeting={meeting} m={m} openKey={openKey} showBrief={showBrief} />
       {people && <People people={people} meetingId={meetingId} />}
-      {overlap && !call && (
-        <div className="meet-conflict" role="status" {...tip(overlap)}>
-          <IconAlertTriangle size={18} stroke={2} aria-hidden="true" />
-          <span className="ellipsis2">{overlap}</span>
-        </div>
-      )}
       <MeetLights />
       {(brief || lightsNote || m.notice) && (
         <div className="meet-hero-line">

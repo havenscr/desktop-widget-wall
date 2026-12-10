@@ -1083,6 +1083,21 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex-direction: column;
   gap: 12px;
 }
+/* The amber or stale line and the overlap flag together (the worst case): the column has 276 px, so the flag takes one line, "Called by"
+   one line, and the gaps shrink. The full words stay in each one's tip. */
+.meet-hero-left[data-tight='true'] {
+  gap: 8px;
+}
+.meet-hero.deck .meet-hero-left[data-tight='true'] .meet-by {
+  -webkit-line-clamp: 1;
+}
+.meet-hero-left[data-tight='true'] .meet-conflict {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.meet-hero-left[data-tight='true'] .meet-conflict .ellipsis2 {
+  -webkit-line-clamp: 1;
+}
 .meet-hero.deck .meet-hero-below {
   position: static;
   width: 300px;
@@ -2282,22 +2297,19 @@ button.meet-sec-last:hover .meet-sec-bul {
   font-size: 16px;
 }
 
-/* The hero's overlap flag (amber), from the brief. */
+/* The hero's overlap flag (amber), from the brief. It sits in the left column under the ring, in the switch note's place. */
 .meet-conflict {
-  position: absolute;
-  left: 350px;
-  top: 376px;
-  width: 410px;
+  width: 300px;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 8px 12px;
   border-radius: 12px;
   border: 1px solid rgba(255, 194, 77, 0.45);
   background: rgba(255, 194, 77, 0.08);
   color: var(--amber);
-  font: 600 17px/1.3 var(--body);
+  font: 600 16px/1.25 var(--body);
 }
 .meet-conflict svg {
   flex: none;
