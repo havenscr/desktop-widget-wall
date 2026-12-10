@@ -642,5 +642,5 @@ export function useTasksBoard(): TasksBoardState {
     });
   }, [raw, lanes, dues, ests, tagOv, subOv]);
 
-  return { status, tasks, marks, hidden, lastOk, now, complete, closing, add, moving, moveErrors, moveNote, move, clearMoveError, dueBusy, dueErrors, dueNote, setDue, clearDueError, estBusy, estErrors, estNote, setEstimate, clearEstError, tagBusy, tagErrors, tagNote, setTags, clearTagError, subBusy, subErrors: subErrorsByTask, subNote, setSubtask, clearSubError };
+  return { status, tasks, marks, hidden, lastOk, now, refresh, complete, closing, add, moving, moveErrors, moveNote, move, clearMoveError, dueBusy, dueErrors, dueNote, setDue, clearDueError, estBusy, estErrors, estNote, setEstimate, clearEstError, tagBusy, tagErrors, tagNote, setTags, clearTagError, subBusy, subErrors: subErrorsByTask, subNote, setSubtask, clearSubError };
 }

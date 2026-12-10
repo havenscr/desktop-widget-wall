@@ -14,6 +14,7 @@ import { tagAnnouncement } from '../tasks/board/tagsTask';
 import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
 import { VIEWS, buildBoard, dueCounts, factCounts, inView, listCounts, summaryText, type BoardView } from '../tasks/board/model';
 import { ListMenu } from '../tasks/board/ListMenu';
+import { BoardEditor } from '../tasks/board/BoardEditor';
 import { useKnownSets } from '../meet/useKnownSets';
 import { Sweep } from '../tasks/board/Sweep';
 import { keepTask, readKept, sweepChip, sweepKnob, sweepQueue, sweepWeek } from '../tasks/board/sweepQueue';
@@ -60,6 +61,18 @@ export function TasksPlace() {
   const [listMenu, setListMenu] = useState(false);
   const listBtn = useRef<HTMLButtonElement>(null);
   const known = useKnownSets();
+  // The editor over the board (v2-c): the task being edited, and the card that opened it (focus goes back to it on close).
+  const [editId, setEditId] = useState<string | null>(null);
+  const editFrom = useRef<HTMLElement | null>(null);
+  const closeEditor = useCallback(() => {
+    setEditId(null);
+    const from = editFrom.current;
+    editFrom.current = null;
+    requestAnimationFrame(() => {
+      if (from?.isConnected) from.focus();
+      else document.querySelector<HTMLElement>(`.tb-row[data-task] .tb-main`)?.focus();
+    });
+  }, []);
   const findBtn = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   useEffect(() => {
@@ -187,6 +200,8 @@ export function TasksPlace() {
   const stale = t.status === 'error' && t.lastOk !== null ? updatedText(t.lastOk, t.now) : null;
 
   const summary = summaryText(board, list);
+  // The task being edited, while it is still open on the service (a task done or gone elsewhere closes the editor).
+  const editTask = editId === null ? null : (rows.find((x) => x.id === editId) ?? null);
   const settledSummary = useSettled(summary, ANNOUNCE_MS);
   let note: string | null = null;
   if (t.status === 'unconfigured') note = 'Not set up';
@@ -307,6 +322,7 @@ export function TasksPlace() {
             onClose={() => setSweeping(null)}
           />
         )}
+        {editTask && <BoardEditor key={editTask.id} task={editTask} known={known} now={new Date(t.now)} onClose={closeEditor} onSaved={() => void t.refresh()} />}
         {sweeping === null && (
           <div className="tb-lanes">
             {board.lanes.map((lane) => (
@@ -323,7 +339,9 @@ export function TasksPlace() {
                   t.clearEstError(id);
                   t.clearTagError(id);
                   t.clearSubError(id);
-                  setOpenId((cur) => (cur === id ? null : id));
+                  // A tap opens the editor over the board (v2-c) in place of the old row that grew in its lane.
+                  editFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                  setEditId(id);
                 }}
                 onDone={onDone}
                 onUndo={ticks.undo}
