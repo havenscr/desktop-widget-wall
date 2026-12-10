@@ -43,6 +43,8 @@ export interface DayEvent {
   canJoin?: boolean;
   /** The Outlook category the event takes its colour from: a name and a fixed tone token. */
   category?: { name?: unknown; tone?: unknown } | null;
+  /** A recurring meeting's series tag, the same one the next read gives it (`Meeting.series`). */
+  series?: string;
 }
 
 /**

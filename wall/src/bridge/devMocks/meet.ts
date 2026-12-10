@@ -1,7 +1,10 @@
 import { knob, longOr } from './long';
 import { reviewNow } from '../../ui/reviewClock';
-import type { MeetingDetails, Person, Reply } from '../../meet/model';
+import type { Meeting, MeetingDetails, Person, Reply } from '../../meet/model';
 import { mocks } from '../tauri';
+
+/** An invented series tag (as Rust's `series_tag` makes it): the next read and the day feed give a recurring meeting the same one. */
+const WEEKLY_SERIES = 's0f1e2d3c4b5a6978';
 
 const STALE_ACCOUNTS = [
   { id: 'work', label: 'Work', state: 'unavailable', reason: 'graph-503-UnknownError' },
@@ -214,7 +217,7 @@ export function registerMeetMocks(): void {
   // The meetings of a layout state: the hero, then lunch 50 minutes after it ends, then two more. With `call=teams`, `call=zoom`, `call=browser`, `camera=1` and `rec=1`
   // (signals.ts) the call states show. `?leave=100` (before) or `?leave=60` (known, new) puts "Leave by" on lunch: the dev leave
   // signal's real start is 30 minutes after its own time.
-  const layoutMeetings = () => {
+  const layoutMeetings = (): Meeting[] => {
     const m = mode();
     const hero =
       m === 'before'
@@ -241,7 +244,7 @@ export function registerMeetMocks(): void {
       hero,
       { key: '1-1', accountId: 'work', title: 'Lunch with Sam', start: iso(lunch), end: iso(lunch + 60 * 60_000), canJoin: false, ...(m === 'blocked' ? { details: MOCK_DETAILS.new } : {}) },
       { key: '1-2', accountId: 'work', title: 'Livestream: weekly build', start: iso(lunch + 180 * 60_000), end: iso(lunch + 240 * 60_000), canJoin: false },
-      { key: '1-3', accountId: 'work', title: 'Weekly planning', start: iso(lunch + 300 * 60_000), end: iso(lunch + 330 * 60_000), canJoin: true },
+      { key: '1-3', accountId: 'work', title: 'Weekly planning', start: iso(lunch + 300 * 60_000), end: iso(lunch + 330 * 60_000), canJoin: true, series: WEEKLY_SERIES },
     ];
   };
   // The native side renews every action key on each read; so do the mocks, so the screen cannot lean on one.
@@ -264,7 +267,7 @@ export function registerMeetMocks(): void {
     accounts: accounts(),
     meetings: knob('meetnow') === '1' ? [nowMeeting()] : layout() ? layoutMeetings() : mode() === 'down' || mode() === 'none' ? [] : [
       { key: '1-0', accountId: 'work', title: longOr('Design review with the platform team', 'Quarterly planning and roadmap review with the whole platform team'), start: at(-10), end: at(20), canJoin: true, details: MOCK_DETAILS.known },
-      { key: '1-1', accountId: 'work', title: 'Weekly planning', start: at(48), end: at(78), canJoin: true },
+      { key: '1-1', accountId: 'work', title: 'Weekly planning', start: at(48), end: at(78), canJoin: true, series: WEEKLY_SERIES },
       { key: '1-2', accountId: 'work', title: 'Lunch with Sam', start: at(150), end: at(210), canJoin: false },
       ...(second ? [{ key: '1-3', accountId: 'second', title: 'Board prep', start: at(320), end: at(380), canJoin: true }] : []),
     ],
@@ -332,7 +335,7 @@ export function registerMeetMocks(): void {
               { key: 'd1-2', accountId: 'work', title: 'Lunch with Sam', start: day(12, 0), end: day(13, 0), canJoin: false, isLive: false },
               { key: 'd1-3', accountId: 'work', title: 'Livestream: weekly build', start: day(15, 0), end: day(16, 0), canJoin: false, isLive: true },
             ]),
-        { key: 'd1-4', accountId: 'work', title: 'Weekly planning', start: day(17, 0), end: day(17, 30), canJoin: true, canOpen: true, isLive: false },
+        { key: 'd1-4', accountId: 'work', title: 'Weekly planning', start: day(17, 0), end: day(17, 30), canJoin: true, canOpen: true, isLive: false, series: WEEKLY_SERIES },
         ...(second ? [{ key: 'd1-5', accountId: 'second', title: 'Board prep', start: day(19, 0), end: day(20, 0), canJoin: true, isLive: false }] : []),
         // `?meet=busy`: five meetings at the same hour, for the "+N" chip.
         ...(mode() === 'busy'
