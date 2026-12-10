@@ -1,5 +1,5 @@
 import { searchField } from '../music/searchTestUtil';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import type { YoutubeStatus, YtPage, YtPlaylist, YtVideo } from '../../music/youtube';
@@ -363,7 +363,7 @@ describe('the details card', () => {
       side();
       await screen.findByText('Mix 1');
       await run('night');
-      expect(card()?.querySelector('.yt-dcard-title')?.textContent).toBe('Clip 22');
+      await waitFor(() => expect(card()?.querySelector('.yt-dcard-title')?.textContent).toBe('Clip 22'));
     } finally {
       window.history.replaceState(null, '', '/');
     }
