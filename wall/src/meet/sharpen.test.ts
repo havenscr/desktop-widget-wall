@@ -11,11 +11,14 @@ beforeEach(() => {
 });
 
 describe('sharpen', () => {
-  it('a series shares one key across its meetings; a one-off has its own', () => {
-    expect(sharpenKey(m, true)).toBe(sharpenKey({ ...m, start: '2026-12-16T18:30:00Z' }, true));
-    expect(sharpenKey(m, false)).not.toBe(sharpenKey({ ...m, start: '2026-12-16T18:30:00Z' }, false));
-    expect(sharpenKey(m, true)).toMatch(/^s:/);
-    expect(sharpenKey(m, false)).toMatch(/^o:/);
+  it('a series shares one key by its series tag; without one each occurrence has its own; the title plays no part', () => {
+    const s = { ...m, series: 's0123456789abcdef' };
+    expect(sharpenKey(s)).toBe(sharpenKey({ ...s, start: '2026-12-16T18:30:00Z', end: '2026-12-16T19:00:00Z' }));
+    expect(sharpenKey(s)).toBe(`s:work|s0123456789abcdef`);
+    expect(sharpenKey(m)).not.toBe(sharpenKey({ ...m, start: '2026-12-16T18:30:00Z' }));
+    expect(sharpenKey(m)).toBe('o:work|2026-12-09T18:30:00Z|2026-12-09T19:00:00Z');
+    expect(sharpenKey(m)).toBe(sharpenKey({ ...m, title: 'Renamed' } as typeof m));
+    expect(sharpenKey(s)).not.toContain('Weekly');
   });
 
   it('a stored entry is checked field by field', () => {
@@ -39,6 +42,25 @@ describe('sharpen', () => {
     expect(kept.empty).toBeUndefined();
     expect(kept.k0).toBeUndefined();
     expect(kept[`k${MAX_ENTRIES + 4}`]).toBeTruthy();
+  });
+
+  it('prune evicts one-off entries before series entries, oldest first', () => {
+    const all: Record<string, typeof EMPTY_SHARPEN> = { 's:work|sold': { ...EMPTY_SHARPEN, note: 'n', at: 0 } };
+    for (let i = 0; i < MAX_ENTRIES; i++) all[`o:work|${i}`] = { ...EMPTY_SHARPEN, note: 'n', at: i + 1 };
+    const kept = prune(all);
+    expect(Object.keys(kept)).toHaveLength(MAX_ENTRIES);
+    expect(kept['s:work|sold']).toBeTruthy();
+    expect(kept['o:work|0']).toBeUndefined();
+    expect(kept[`o:work|${MAX_ENTRIES - 1}`]).toBeTruthy();
+  });
+
+  it('hide keeps the newest id and drops the oldest past 12, like pins', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `t${i.toString(16).padStart(16, '0')}`);
+    const out = toggleHide({ ...EMPTY_SHARPEN, hidden: many }, A);
+    expect(out.hidden).toHaveLength(12);
+    expect(out.hidden![11]).toBe(A);
+    expect(out.hidden).not.toContain(many[0]);
+    expect(validEntry({ ...EMPTY_SHARPEN, hidden: [...many, A] })!.hidden.at(-1)).toBe(A);
   });
 
   it('the store saves to localStorage and sends nothing anywhere', () => {

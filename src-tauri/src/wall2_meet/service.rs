@@ -437,6 +437,9 @@ pub struct MeetingOut {
     pub details: Option<Details>,
     /// What the Teams actions can do for this meeting.
     pub teams: TeamsOut,
+    /// The series tag of a recurring meeting (`graph::series_tag`), never Graph's id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
 }
 
 /// `late` is `ok`, `not-teams`, `not-work`, `not-accepted` or `not-allowed`; see `teams::final_flag`.
@@ -1040,7 +1043,7 @@ pub fn read_next_only(
                     }
                 }
             }
-            MeetingOut { key, account_id: cand.account_id, title: cand.title, start: cand.start, end: cand.end, can_join, details, teams: TeamsOut { late, dnd: "off", dnd_until: None } }
+            MeetingOut { key, account_id: cand.account_id, title: cand.title, start: cand.start, end: cand.end, can_join, details, teams: TeamsOut { late, dnd: "off", dnd_until: None }, series: cand.series }
         })
         .collect();
     drop(guard);

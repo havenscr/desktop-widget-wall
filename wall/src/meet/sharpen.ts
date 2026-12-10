@@ -30,21 +30,21 @@ const THREAD_ID = /^t[0-9a-f]{16}$/;
 
 export const EMPTY_SHARPEN: Sharpen = { type: null, pins: [], hidden: [], note: '', since: true, at: 0 };
 
-function titleHash(title: string): string {
-  let h = 5381;
-  for (const c of title) h = ((h * 33) ^ c.codePointAt(0)!) >>> 0;
-  return h.toString(16);
-}
-
 /**
- * The key a meeting's sharpen lives under. A recurring meeting shares one entry across its series (account and title, since
- * the calendar read carries no series id); a one-off meeting gets its own (account, start, end, title).
+ * The key a meeting's sharpen lives under. A meeting with a series tag (from the wall's own calendar read: a one-way tag of
+ * Graph's series id) shares one entry across its series; any other meeting gets one per occurrence (account, start, end).
+ * The key never depends on the title or on the brief's own recurring flag, so a renamed meeting or a flip of that flag keeps it.
  */
-export function sharpenKey(m: Pick<Meeting, 'accountId' | 'start' | 'end' | 'title'>, recurring: boolean): string {
-  return recurring ? `s:${m.accountId}|${titleHash(m.title)}` : `o:${m.accountId}|${m.start}|${m.end}|${titleHash(m.title)}`;
+export function sharpenKey(m: Pick<Meeting, 'accountId' | 'start' | 'end' | 'series'>): string {
+  return m.series ? `s:${m.accountId}|${m.series}` : `o:${m.accountId}|${m.start}|${m.end}`;
 }
 
-const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && THREAD_ID.test(x)).slice(0, MAX_IDS) : []);
+/** Thread ids, valid ones only, at most 12. `newest` says which end holds the newest: pins lead with it, hidden ends with it. */
+const ids = (v: unknown, newest: 'first' | 'last'): string[] => {
+  if (!Array.isArray(v)) return [];
+  const ok = v.filter((x): x is string => typeof x === 'string' && THREAD_ID.test(x));
+  return newest === 'first' ? ok.slice(0, MAX_IDS) : ok.slice(-MAX_IDS);
+};
 
 /** One stored entry, checked field by field; anything malformed falls back to the empty value. */
 export function validEntry(v: unknown): Sharpen | null {
@@ -52,8 +52,8 @@ export function validEntry(v: unknown): Sharpen | null {
   const o = v as Record<string, unknown>;
   return {
     type: (CALL_TYPES as readonly string[]).includes(o.type as string) ? (o.type as CallType) : null,
-    pins: ids(o.pins),
-    hidden: ids(o.hidden),
+    pins: ids(o.pins, 'first'),
+    hidden: ids(o.hidden, 'last'),
     note: typeof o.note === 'string' ? o.note.slice(0, MAX_NOTE) : '',
     since: o.since !== false,
     at: typeof o.at === 'number' && Number.isFinite(o.at) ? o.at : 0,
@@ -84,10 +84,11 @@ export function loadSharpen(): Record<string, Sharpen> {
   return out;
 }
 
-/** Keep the newest `MAX_ENTRIES`, and drop entries that hold nothing. */
+/** Drop entries that hold nothing; past `MAX_ENTRIES`, one-off (`o:`) entries go before series (`s:`) ones, oldest first. */
 export function prune(all: Record<string, Sharpen>): Record<string, Sharpen> {
   const kept = Object.entries(all).filter(([, e]) => e.type || e.pins.length || e.hidden.length || e.note || !e.since);
-  kept.sort((a, b) => b[1].at - a[1].at);
+  const series = (k: string) => (k.startsWith('s:') ? 1 : 0);
+  kept.sort((a, b) => series(b[0]) - series(a[0]) || b[1].at - a[1].at);
   return Object.fromEntries(kept.slice(0, MAX_ENTRIES));
 }
 
@@ -125,5 +126,6 @@ export function togglePin(s: Sharpen, id: string): Partial<Sharpen> {
 
 export function toggleHide(s: Sharpen, id: string): Partial<Sharpen> {
   if (s.hidden.includes(id)) return { hidden: s.hidden.filter((h) => h !== id) };
-  return { hidden: [...s.hidden, id], pins: s.pins.filter((p) => p !== id) };
+  // The newest hide stays; past 12 the oldest goes, as with pins.
+  return { hidden: [...s.hidden, id].slice(-MAX_IDS), pins: s.pins.filter((p) => p !== id) };
 }

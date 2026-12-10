@@ -55,6 +55,8 @@ export interface Meeting {
   details?: MeetingDetails | null;
   /** What the Teams actions can do for this meeting; decided in Rust. Absent in older mocks and fixtures. */
   teams?: { late: LateState; dnd?: DndState; dndUntil?: string };
+  /** A recurring meeting's series tag (`s` and 16 hex, a one-way tag of Graph's series id); absent for a one-off. */
+  series?: string;
 }
 
 /** Running late: `ok`, or why the key is dim (see `lateModel.ts`). */

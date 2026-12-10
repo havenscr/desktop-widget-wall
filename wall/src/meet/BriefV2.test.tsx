@@ -96,7 +96,7 @@ describe('the sharpen row', () => {
 describe('hiding every thread stays undoable', () => {
   it('the Threads header keeps its hidden count and Pin stays, so a thread can be shown again', () => {
     const [a, b] = V2_CLIENT.items;
-    useSharpenStore.getState().set(sharpenKey(mtg(), false), { hidden: [a.thread!, b.thread!] });
+    useSharpenStore.getState().set(sharpenKey(mtg()), { hidden: [a.thread!, b.thread!] });
     const { container } = render(<BriefV2 out={V2_CLIENT} meeting={mtg()} people={people} onOpen={() => {}} />);
     expect(screen.getByRole('heading', { name: /Threads/ }).textContent).toContain('2 hidden');
     expect(container.querySelectorAll('.mb-th')).toHaveLength(0);

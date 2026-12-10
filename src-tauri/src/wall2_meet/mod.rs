@@ -822,10 +822,12 @@ mod tests {
             can_join: true,
             details: None,
             teams: service::TeamsOut { late: "ok", dnd: "off", dnd_until: None },
+            series: super::graph::series_tag("AAMk-invented-series-master"),
         };
         let json = serde_json::to_string(&late).unwrap();
         assert!(json.contains("\"teams\":{\"late\":\"ok\",\"dnd\":\"off\"}"));
-        for bad in ["19:", "thread", "joinUrl", "teams.microsoft.com", "@", "Bearer", "token", "p="] {
+        assert!(json.contains("\"series\":\"s"));
+        for bad in ["19:", "thread", "joinUrl", "teams.microsoft.com", "@", "Bearer", "token", "p=", "AAMk", "seriesMasterId"] {
             assert!(!json.contains(bad), "{bad}");
         }
         let target = service::LateTarget { account_id: "work".into(), join: "https://teams.microsoft.com/meet/123456789012?p=abc".into(), late_ok: true };
