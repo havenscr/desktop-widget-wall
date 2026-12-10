@@ -225,3 +225,22 @@ it('the wrap-up keeps its suggestions after a read renews the meeting key', asyn
   await act(async () => {});
   expect(screen.queryByText(WRAP_HINT)).toBeNull();
 });
+
+it('the owed confirm and done card shows the due words beside the lane and estimate', async () => {
+  const d = new Date();
+  const tomorrow = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+  const ymd = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+  mocks.set('wall2_task_add', () => 'new-4');
+  mocks.set('wall2_task_estimate', () => undefined);
+  brief = ready({ ...V2_CLIENT, followups: null });
+  useTaskEdit.setState({ owedDraft: { ...OWED, draft: { ...OWED.draft, due: ymd, time: '13:00', allDay: false, quadrant: 'q3', estimate: '30' } } });
+  const { container } = render(<Island details={null} briefKey="k" meeting={mtg('k', 60 * MIN, 90 * MIN)} />);
+  await act(async () => {});
+  const facts = () => container.querySelector('.mtk-owed-confirm .mtk-dim')?.textContent ?? '';
+  expect(facts()).toMatch(/^Tomorrow, .+ · Q3 · 30m$/);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Add to task app' }));
+  });
+  expect(screen.getByRole('status').textContent).toBe('Added to the task app');
+  expect(facts()).toMatch(/^Tomorrow, /);
+});

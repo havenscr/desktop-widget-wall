@@ -4,7 +4,7 @@ import { addFromClick, isLocked, LOCKED_NOTE, locksVersion, missedLine, subscrib
 import type { AskProposedTask } from '../bridge/ask';
 import { useTaskEdit } from '../meet/taskEditStore';
 import { useKnownSets } from '../meet/useKnownSets';
-import { dueLabel, draftFacts, proposalDraft, timeLabel, type KnownSets, type TaskDraft } from '../meet/taskDraft';
+import { draftFacts, dueWords, proposalDraft, type KnownSets, type TaskDraft } from '../meet/taskDraft';
 
 export const ASK_TASK_HEAD = 'Here is the task. Add it?';
 
@@ -43,7 +43,7 @@ export function AskTaskCard({ answerId, draft, known, linked, now = new Date(), 
   useSyncExternalStore(subscribeLocks, locksVersion);
   const [state, setState] = useState<{ kind: 'idle' } | { kind: 'busy' } | { kind: 'done'; line: string } | { kind: 'failed'; line: string }>({ kind: 'idle' });
   const locked = isLocked(lockId);
-  const due = draft.due ? `${dueLabel(draft.due, now)}${draft.time && !draft.allDay ? `, ${timeLabel(draft.time)}` : ''}` : 'No date';
+  const due = dueWords(draft, now) ?? 'No date';
   return (
     <div className="mtk-ask">
       <div className="mtk-ask-head">{ASK_TASK_HEAD}</div>

@@ -11,7 +11,7 @@ import { cleanFollowups, occurrenceKey } from './followupsModel';
 import { selectPending, useFollowups } from './followupsStore';
 import type { Meeting } from './model';
 import { suggestionDraft } from './SuggestionList';
-import { draftFacts, type KnownSets, type TaskDraft } from './taskDraft';
+import { draftFacts, dueWords, type KnownSets, type TaskDraft } from './taskDraft';
 import { TaskEditor } from './TaskEditor';
 import { useTaskEdit } from './taskEditStore';
 import { useKnownSets } from './useKnownSets';
@@ -218,7 +218,7 @@ export function OwedAdd({
   return (
     <section className="mtk-owed-confirm" aria-label="Add the task">
       <h3 className="mtk-ed-title">{owed.title}</h3>
-      <p className="mtk-dim">{draftFacts(owed.draft)}</p>
+      <p className="mtk-dim">{[dueWords(owed.draft, new Date()), draftFacts(owed.draft)].filter(Boolean).join(' · ')}</p>
       {state.line && (
         <p className="mtk-note" role="status">
           {state.line}

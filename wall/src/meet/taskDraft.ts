@@ -236,6 +236,12 @@ export function draftProblem(d: TaskDraft, known: KnownSets, now: Date): string 
 }
 
 /** "AE Work · Q1 · 30m": the list, quadrant and estimate line of a card. */
+/** A draft's due as words (Today, Tomorrow or the date, with its time when it has one), or null for no due date. */
+export function dueWords(d: Pick<TaskDraft, 'due' | 'time' | 'allDay'>, now: Date): string | null {
+  if (!d.due) return null;
+  return `${dueLabel(d.due, now)}${d.time && !d.allDay ? `, ${timeLabel(d.time)}` : ''}`;
+}
+
 export function draftFacts(d: Pick<TaskDraft, 'list' | 'quadrant' | 'estimate'>): string {
   return [d.list, quadrantCode(d.quadrant), estimateLabel(d.estimate)].filter(Boolean).join(' · ');
 }
