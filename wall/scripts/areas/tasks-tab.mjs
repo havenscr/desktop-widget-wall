@@ -337,6 +337,15 @@ function measureTasks() {
         const sb = stage.getBoundingClientRect();
         if (Math.abs(vb.left - sb.left) > 1 || Math.abs(vb.right - sb.right) > 1 || Math.abs(vb.top - sb.top) > 1 || Math.abs(vb.bottom - sb.bottom) > 1) fails.push('tasks: the editor veil does not cover the stage');
       }
+      // The board behind is inert while the editor is open (a tick or a tap there cannot lose the draft).
+      const place = document.querySelector('.tasks-place');
+      if (!place || !place.inert) fails.push('tasks: the board behind the editor is not inert');
+      // The list hint (a task in a list: how to move it back to the default list) is whole, 16 px or larger, inside the card.
+      const hint = dlg.querySelector('.mtk-ed-hint');
+      if (hint) {
+        const hb = hint.getBoundingClientRect();
+        if (hint.scrollWidth > hint.clientWidth + 1 || hb.right > db.right + 0.5 || hb.bottom > db.bottom + 0.5 || parseFloat(getComputedStyle(hint).fontSize) < 15.99) fails.push('tasks: the editor list hint is cut, small or outside the editor');
+      }
       const nameEl = dlg.querySelector('.mtk-ed-name');
       if (!nameEl || !nameEl.value.trim()) fails.push('tasks: the editor title is empty');
       if (!failRun && document.activeElement !== nameEl) fails.push('tasks: focus is not in the editor title');
@@ -723,6 +732,11 @@ export default {
         css: '.tb-mi.tb-mi-list { height: 44px !important; min-height: 0 !important; }',
         expect: /^ *FAIL tasks: the list menu name .* spills out of its item/m,
         appliesTo: (v) => v.name === 'Tasks, Lists, the menu open, a long list name',
+      },
+      'tasktab-editor-hint-small': {
+        css: '.tb-ed-card .mtk-ed-hint { font-size: 12px !important; }',
+        expect: /^ *FAIL tasks: the editor list hint is cut, small or outside the editor/m,
+        appliesTo: (v) => v.name === 'Tasks, Editor, open on a card',
       },
       'tasktab-editor-wide': {
         css: '.tb-ed-card { width: 900px !important; }',

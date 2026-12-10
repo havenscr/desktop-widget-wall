@@ -34,12 +34,18 @@ export function draftOf(task: TaskItem): TaskDraft {
 
 const sameTags = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((k, i) => k.toLowerCase() === b[i]!.toLowerCase());
 
+/** Why a task in a list cannot be put back in the default list from the wall (no write clears a list). */
+export const DEFAULT_LIST_HINT = 'To put it back in the default list, use AE Tasks';
+
 /**
  * The board's check of an edited draft: the editor's own rules, but a field the owner left as it was never blocks Save (an
- * overdue date, more tags than a new task may carry, a list the lists read has not named yet).
+ * overdue date, more tags than a new task may carry, a list the lists read has not named yet). `initial` is what the task app
+ * holds now (the board's read, with each write that went through folded in), so an overdue day the task already has passes
+ * here as it does in `wall2_task_time`, while a new past day is refused. A task in a list cannot go back to the default list.
  */
 export function boardProblem(initial: TaskDraft, known: KnownSets, now: Date): (d: TaskDraft) => string | null {
   return (d) => {
+    if (d.list === null && initial.list !== null) return DEFAULT_LIST_HINT;
     const today = ymd(now);
     const probe: TaskDraft = {
       ...d,
@@ -61,7 +67,8 @@ export type EditWrite =
   | { kind: 'list'; list: string }
   | { kind: 'tags'; keys: string[] };
 
-/** Only the fields that changed, each as the write that sets it. A list set back to the default is not written (no command clears it). */
+/** Only the fields that changed, each as the write that sets it. A list set back to the default is never written (no command clears
+ * it); `boardProblem` blocks Save on that draft, so the editor never closes having dropped it. */
 export function editWrites(initial: TaskDraft, d: TaskDraft): EditWrite[] {
   const out: EditWrite[] = [];
   const title = d.title.trim();
@@ -77,4 +84,27 @@ export function editWrites(initial: TaskDraft, d: TaskDraft): EditWrite[] {
   if (d.list !== initial.list && d.list !== null) out.push({ kind: 'list', list: d.list });
   if (!sameTags(d.tags, initial.tags)) out.push({ kind: 'tags', keys: d.tags });
   return out;
+}
+
+/**
+ * The baseline after one write went through: `base` with that write's fields taken from the draft, so the next Save compares
+ * against what the task app now holds (a later write failing leaves the earlier ones counted).
+ */
+export function foldWrite(base: TaskDraft, d: TaskDraft, w: EditWrite): TaskDraft {
+  switch (w.kind) {
+    case 'title':
+      return { ...base, title: w.title };
+    case 'move':
+      return { ...base, quadrant: w.lane };
+    case 'due':
+      return w.choice === 'clear' ? { ...base, due: null, time: null, allDay: false } : { ...base, due: d.due, time: null, allDay: true };
+    case 'time':
+      return { ...base, due: w.due, time: w.time, allDay: w.time === null };
+    case 'estimate':
+      return { ...base, estimate: d.estimate };
+    case 'list':
+      return { ...base, list: w.list };
+    case 'tags':
+      return { ...base, tags: [...w.keys] };
+  }
 }

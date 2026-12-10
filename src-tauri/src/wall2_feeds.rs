@@ -955,6 +955,9 @@ pub async fn wall2_tasks_board(window: tauri::WebviewWindow, app: tauri::AppHand
             held.0 = tasks.iter().filter_map(|t| t.extra.subtasks.as_ref().map(|l| (t.id.clone(), l.iter().map(|s| s.id.clone()).collect()))).collect();
             held.1 = tasks.iter().map(|t| t.id.clone()).collect();
         }
+        if let Ok(mut dues) = BOARD_DUES.lock() {
+            *dues = tasks.iter().filter_map(|t| Some((t.id.clone(), due_day_of(t.due_at.as_deref()?, t.due_is_all_day, &local_offset_secs)?))).collect();
+        }
         if let Ok(mut ids) = BOARD_SHOWN.lock() {
             *ids = tasks.iter().map(|t| t.id.clone()).collect();
         }
@@ -1229,11 +1232,7 @@ fn add_body_at(title: &str, lane: &str, due: Option<&str>, time: Option<&str>, n
             body["due_is_all_day"] = Value::from(1);
         }
         (Some(days), Some(secs)) => {
-            let local = (today + days) * 86_400 + secs;
-            let utc = local - off(local - off(local));
-            let (y, m, d) = crate::wall2_meet::civil_from_days(utc.div_euclid(86_400));
-            let in_day = utc.rem_euclid(86_400);
-            body["due_at"] = Value::String(format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:00Z", in_day / 3600, in_day % 3600 / 60));
+            body["due_at"] = Value::String(utc_minute(local_to_utc((today + days) * 86_400 + secs, off)?));
             body["due_is_all_day"] = Value::from(0);
         }
     }
@@ -1503,26 +1502,65 @@ pub async fn wall2_task_title(window: tauri::WebviewWindow, app: tauri::AppHandl
     out
 }
 
-/// The request body of a time change: the day "YYYY-MM-DD" (today to two years ahead) at the local time "HH:MM", as that
-/// moment in UTC and not all day; with no time, the day all day (midnight UTC, as `add_body` writes it).
-fn set_time_body(due: &str, time: Option<&str>, now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
+/// The UTC instant of a local wall clock time (seconds since the epoch, as if the local clock were UTC). A time the clock change
+/// skips (spring forward) is refused; a time it repeats (fall back) is its first occurrence. The offsets either side of `local`
+/// are the only ones it can have, since clock changes are months apart.
+fn local_to_utc(local: i64, off: &dyn Fn(i64) -> i64) -> Result<i64, String> {
+    let mut first: Option<i64> = None;
+    for o in [off(local - 86_400), off(local + 86_400)] {
+        let utc = local - o;
+        if off(utc) == o && !matches!(first, Some(f) if f <= utc) {
+            first = Some(utc);
+        }
+    }
+    first.ok_or_else(|| "That time is skipped by the clock change".to_string())
+}
+
+/// An instant as the store holds a timed due: `YYYY-MM-DDTHH:MM:00Z`.
+fn utc_minute(utc: i64) -> String {
+    let (y, m, d) = crate::wall2_meet::civil_from_days(utc.div_euclid(86_400));
+    let in_day = utc.rem_euclid(86_400);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:00Z", in_day / 3600, in_day % 3600 / 60)
+}
+
+/// The local day (days since the epoch) of a due as the board read it: the date of an all-day due, else the local date of the
+/// instant. None when it cannot be read.
+fn due_day_of(due_at: &str, all_day: bool, off: &dyn Fn(i64) -> i64) -> Option<i64> {
+    if all_day || due_at.len() == 10 {
+        return parse_due_date(due_at.get(..10)?);
+    }
+    let utc = parse_iso(due_at)?.floor() as i64;
+    Some((utc + off(utc)).div_euclid(86_400))
+}
+
+/// Per task id, the local day of its due in the board's last good read: a time change may keep a task on a day that has passed.
+static BOARD_DUES: std::sync::LazyLock<Mutex<std::collections::HashMap<String, i64>>> = std::sync::LazyLock::new(Default::default);
+
+/// The due day the board's last read showed for `id`, if any.
+fn board_due_day(id: &str) -> Option<i64> {
+    BOARD_DUES.lock().ok()?.get(id).copied()
+}
+
+/// The request body of a time change: the day "YYYY-MM-DD" (today to two years ahead, or `kept`, the day the task already has
+/// in the board's last read, even when it has passed) at the local time "HH:MM", as that moment in UTC and not all day; with no
+/// time, the day all day (midnight UTC, as `add_body` writes it). A local time the clock change skips is refused.
+fn set_time_body(due: &str, time: Option<&str>, kept: Option<i64>, now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
     let today = (now + off(now)).div_euclid(86_400);
-    let days = add_due_days(&format!("date:{due}"), today)?;
+    let day = parse_due_date(due).ok_or_else(|| "Invalid due".to_string())?;
+    let days = if day < today && kept == Some(day) { day - today } else { add_due_days(&format!("date:{due}"), today)? };
     let Some(time) = time else {
         return Ok(serde_json::json!({"due_at": all_day_due(now, off, days), "due_is_all_day": 1}));
     };
     let secs = parse_hhmm(time).ok_or_else(|| "Invalid time".to_string())?;
-    let local = (today + days) * 86_400 + secs;
-    let utc = local - off(local - off(local));
-    let (y, m, d) = crate::wall2_meet::civil_from_days(utc.div_euclid(86_400));
-    let in_day = utc.rem_euclid(86_400);
-    Ok(serde_json::json!({"due_at": format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:00Z", in_day / 3600, in_day % 3600 / 60), "due_is_all_day": 0}))
+    let utc = local_to_utc((today + days) * 86_400 + secs, off)?;
+    Ok(serde_json::json!({"due_at": utc_minute(utc), "due_is_all_day": 0}))
 }
 
 /// The checks before a time change, in order: the window, the day and time, then the id (shown by the last good board read).
-fn check_set_time(label: &str, id: &str, due: &str, time: Option<&str>, board: &[String], now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
+#[allow(clippy::too_many_arguments)]
+fn check_set_time(label: &str, id: &str, due: &str, time: Option<&str>, kept: Option<i64>, board: &[String], now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
     crate::wall2_meet::require_wall2(label)?;
-    let body = set_time_body(due, time, now, off)?;
+    let body = set_time_body(due, time, kept, now, off)?;
     check_open_any(label, id, board, &ShownReads::new())?;
     Ok(body)
 }
@@ -1533,7 +1571,7 @@ fn check_set_time(label: &str, id: &str, due: &str, time: Option<&str>, board: &
 pub async fn wall2_task_time(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, due: String, time: Option<String>) -> Result<(), String> {
     crate::wall2_meet::require_wall2(window.label())?;
     let board = board_ids();
-    let body = check_set_time(window.label(), &id, &due, time.as_deref(), &board, now_epoch(), &local_offset_secs)?;
+    let body = check_set_time(window.label(), &id, &due, time.as_deref(), board_due_day(&id), &board, now_epoch(), &local_offset_secs)?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
     let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
         .await
@@ -2805,26 +2843,80 @@ mod tests {
         assert!(check_set_title("wall2", "nope", "x", &board).is_err(), "only a task the board showed");
     }
 
+    /// America/Los_Angeles as the PC would report it: Pacific Daylight Time from 02:00 PST on the second Sunday of March to
+    /// 02:00 PDT on the first Sunday of November (the US rules since 2007), Pacific Standard Time otherwise.
+    fn los_angeles(utc: i64) -> i64 {
+        let (y, _, _) = crate::wall2_meet::civil_from_days(utc.div_euclid(86_400));
+        let first_sunday = |m: i64| {
+            let d1 = days_from_civil(y, m, 1);
+            d1 + (7 - (d1 + 4).rem_euclid(7)) % 7
+        };
+        let start = (first_sunday(3) + 7) * 86_400 + 10 * 3600;
+        let end = first_sunday(11) * 86_400 + 9 * 3600;
+        if (start..end).contains(&utc) { -7 * 3600 } else { -8 * 3600 }
+    }
+
+    #[test]
+    fn time_body_refuses_a_skipped_local_time_and_takes_the_first_of_a_repeated_one() {
+        let now = 1_803_081_600; // 2027-02-20T00:00:00Z, Friday 2027-02-19 in Los Angeles.
+        assert_eq!(los_angeles(now), -8 * 3600);
+        // Spring forward, Sunday 2027-03-14: 02:00 to 02:59 never happen.
+        for t in ["02:00", "02:30", "02:59"] {
+            assert_eq!(set_time_body("2027-03-14", Some(t), None, now, &los_angeles), Err("That time is skipped by the clock change".to_string()), "{t}");
+        }
+        assert_eq!(set_time_body("2027-03-14", Some("01:59"), None, now, &los_angeles).unwrap()["due_at"], "2027-03-14T09:59:00Z");
+        assert_eq!(set_time_body("2027-03-14", Some("03:00"), None, now, &los_angeles).unwrap()["due_at"], "2027-03-14T10:00:00Z");
+        // Fall back, Sunday 2027-11-07: 01:00 to 01:59 happen twice; the first (daylight time) is the one stored.
+        assert_eq!(set_time_body("2027-11-07", Some("01:30"), None, now, &los_angeles).unwrap()["due_at"], "2027-11-07T08:30:00Z");
+        assert_eq!(set_time_body("2027-11-07", Some("00:59"), None, now, &los_angeles).unwrap()["due_at"], "2027-11-07T07:59:00Z");
+        assert_eq!(set_time_body("2027-11-07", Some("02:00"), None, now, &los_angeles).unwrap()["due_at"], "2027-11-07T10:00:00Z");
+        // Plain days either side of the changes.
+        assert_eq!(set_time_body("2027-07-01", Some("09:00"), None, now, &los_angeles).unwrap()["due_at"], "2027-07-01T16:00:00Z");
+        assert_eq!(set_time_body("2027-12-01", Some("09:00"), None, now, &los_angeles).unwrap()["due_at"], "2027-12-01T17:00:00Z");
+        // The quick add with a time goes through the same conversion.
+        assert_eq!(add_body_at("Call", "q1", Some("date:2027-03-14"), Some("02:30"), now, &los_angeles), Err("That time is skipped by the clock change".to_string()));
+        assert_eq!(add_body_at("Call", "q1", Some("date:2027-11-07"), Some("01:30"), now, &los_angeles).unwrap()["due_at"], "2027-11-07T08:30:00Z");
+    }
+
+    #[test]
+    fn time_body_keeps_an_overdue_day_the_task_already_has_and_refuses_a_new_past_day() {
+        // ADD_NOW is Sunday 2026-03-08 in UTC; the task is due Thursday 2026-03-05 in the board's last read.
+        let off = |_: i64| 0;
+        let kept = parse_due_date("2026-03-05");
+        assert_eq!(set_time_body("2026-03-05", Some("09:00"), kept, ADD_NOW, &off), Ok(json!({"due_at": "2026-03-05T09:00:00Z", "due_is_all_day": 0})));
+        assert_eq!(set_time_body("2026-03-05", None, kept, ADD_NOW, &off), Ok(json!({"due_at": "2026-03-05T00:00:00Z", "due_is_all_day": 1})));
+        assert_eq!(set_time_body("2026-03-04", Some("09:00"), kept, ADD_NOW, &off), Err("That date has passed".to_string()));
+        assert_eq!(set_time_body("2026-03-05", Some("09:00"), None, ADD_NOW, &off), Err("That date has passed".to_string()));
+        let board = vec!["t1".to_string()];
+        assert!(check_set_time("wall2", "t1", "2026-03-05", Some("09:00"), kept, &board, ADD_NOW, &off).is_ok());
+        // The day a board read holds: an all-day due is its date; a timed one is its local date.
+        let behind = |_: i64| -8 * 3600;
+        assert_eq!(due_day_of("2026-03-05T00:00:00Z", true, &behind), parse_due_date("2026-03-05"));
+        assert_eq!(due_day_of("2026-03-06T03:00:00Z", false, &behind), parse_due_date("2026-03-05"));
+        assert_eq!(due_day_of("2026-03-05", false, &behind), parse_due_date("2026-03-05"));
+        assert_eq!(due_day_of("soon", false, &behind), None);
+    }
+
     #[test]
     fn time_body_is_the_local_moment_or_the_day_all_day() {
         // ADD_NOW is Sunday 2026-03-08 in UTC.
         let off = |_: i64| 0;
         let behind = |_: i64| -8 * 3600;
-        assert_eq!(set_time_body("2026-03-13", Some("09:00"), ADD_NOW, &off), Ok(json!({"due_at": "2026-03-13T09:00:00Z", "due_is_all_day": 0})));
-        assert_eq!(set_time_body("2026-03-13", Some("09:00"), ADD_NOW, &behind), Ok(json!({"due_at": "2026-03-13T17:00:00Z", "due_is_all_day": 0})));
-        assert_eq!(set_time_body("2026-03-13", Some("18:30"), ADD_NOW, &behind).unwrap()["due_at"], "2026-03-14T02:30:00Z");
+        assert_eq!(set_time_body("2026-03-13", Some("09:00"), None, ADD_NOW, &off), Ok(json!({"due_at": "2026-03-13T09:00:00Z", "due_is_all_day": 0})));
+        assert_eq!(set_time_body("2026-03-13", Some("09:00"), None, ADD_NOW, &behind), Ok(json!({"due_at": "2026-03-13T17:00:00Z", "due_is_all_day": 0})));
+        assert_eq!(set_time_body("2026-03-13", Some("18:30"), None, ADD_NOW, &behind).unwrap()["due_at"], "2026-03-14T02:30:00Z");
         // No time: back to all day on that day.
-        assert_eq!(set_time_body("2026-03-13", None, ADD_NOW, &behind), Ok(json!({"due_at": "2026-03-13T00:00:00Z", "due_is_all_day": 1})));
+        assert_eq!(set_time_body("2026-03-13", None, None, ADD_NOW, &behind), Ok(json!({"due_at": "2026-03-13T00:00:00Z", "due_is_all_day": 1})));
         for bad in ["9:00", "24:00", "12:60", "", "09:00:00", "0900"] {
-            assert_eq!(set_time_body("2026-03-13", Some(bad), ADD_NOW, &off), Err("Invalid time".to_string()), "{bad:?}");
+            assert_eq!(set_time_body("2026-03-13", Some(bad), None, ADD_NOW, &off), Err("Invalid time".to_string()), "{bad:?}");
         }
-        assert_eq!(set_time_body("2026-03-07", Some("09:00"), ADD_NOW, &off), Err("That date has passed".to_string()));
-        assert_eq!(set_time_body("2026-3-13", Some("09:00"), ADD_NOW, &off), Err("Invalid due".to_string()));
-        assert_eq!(set_time_body("date:2026-03-13", Some("09:00"), ADD_NOW, &off), Err("Invalid due".to_string()));
+        assert_eq!(set_time_body("2026-03-07", Some("09:00"), None, ADD_NOW, &off), Err("That date has passed".to_string()));
+        assert_eq!(set_time_body("2026-3-13", Some("09:00"), None, ADD_NOW, &off), Err("Invalid due".to_string()));
+        assert_eq!(set_time_body("date:2026-03-13", Some("09:00"), None, ADD_NOW, &off), Err("Invalid due".to_string()));
         let board = vec!["t1".to_string()];
-        assert!(check_set_time("main", "t1", "2026-03-13", Some("09:00"), &board, ADD_NOW, &off).is_err());
-        assert!(check_set_time("wall2", "zz", "2026-03-13", Some("09:00"), &board, ADD_NOW, &off).is_err());
-        assert!(check_set_time("wall2", "t1", "2026-03-13", Some("09:00"), &board, ADD_NOW, &off).is_ok());
+        assert!(check_set_time("main", "t1", "2026-03-13", Some("09:00"), None, &board, ADD_NOW, &off).is_err());
+        assert!(check_set_time("wall2", "zz", "2026-03-13", Some("09:00"), None, &board, ADD_NOW, &off).is_err());
+        assert!(check_set_time("wall2", "t1", "2026-03-13", Some("09:00"), None, &board, ADD_NOW, &off).is_ok());
     }
 
     #[test]

@@ -138,3 +138,20 @@ it('a chosen list that no longer exists falls back to All lists', async () => {
   expect(chip().textContent).toBe('All lists');
   expect(laneCount('q3')).toBe('2');
 });
+
+it('a list deleted in the task app leaves the menu at the next board read, and a filter on it falls back to All lists', async () => {
+  // Content is in the lists read but holds no open task; it is deleted in the task app while picked.
+  render(<TasksPlace />);
+  await flush();
+  fireEvent.click(chip());
+  await flush();
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Content/ }));
+  await flush();
+  expect(chip().textContent).toBe('Content');
+  lists = ['AE Work', 'Home'];
+  await flush(130_000);
+  expect(chip().textContent).toBe('All lists');
+  fireEvent.click(chip());
+  await flush();
+  expect(screen.queryByRole('menuitemradio', { name: /Content/ })).toBeNull();
+});

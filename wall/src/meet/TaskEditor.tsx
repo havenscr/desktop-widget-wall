@@ -26,6 +26,12 @@ export interface TaskEditorProps {
   busy?: boolean;
   /** In place of the editor's own check (the board lets a field left as it was pass). */
   problemOf?: (draft: TaskDraft) => string | null;
+  /** Tapping the chosen estimate again clears it (the Tasks board, where a task may hold no estimate). Meet leaves it off. */
+  estimateClears?: boolean;
+  /** Offer "Default list" in the list picker (default on). The board turns it off for a task already in a list. */
+  defaultList?: boolean;
+  /** A line under the list picker, e.g. why Default list is not offered. */
+  listHint?: string | null;
 }
 
 /**
@@ -33,7 +39,23 @@ export interface TaskEditorProps {
  * All day, the four quadrants in AE Tasks order and colours, estimate, list and tags; nothing else (the foot line says the
  * rest is in AE Tasks). Every value comes from a closed set; Save stays off while the draft has a problem.
  */
-export function TaskEditor({ heading, source, initial, lists, tags, now = new Date(), onSave, onCancel, foot, error, busy = false, problemOf }: TaskEditorProps) {
+export function TaskEditor({
+  heading,
+  source,
+  initial,
+  lists,
+  tags,
+  now = new Date(),
+  onSave,
+  onCancel,
+  foot,
+  error,
+  busy = false,
+  problemOf,
+  estimateClears = false,
+  defaultList = true,
+  listHint = null,
+}: TaskEditorProps) {
   const [d, setD] = useState<TaskDraft>(initial);
   const [tagMenu, setTagMenu] = useState(false);
   const id = useId();
@@ -113,22 +135,46 @@ export function TaskEditor({ heading, source, initial, lists, tags, now = new Da
           </Field>
           <Field label="Estimate">
             <div className="mtk-seg" role="radiogroup" aria-label="Estimate">
-              {ESTIMATE_PICKS.map((e) => (
-                <button key={e.id} type="button" role="radio" aria-checked={d.estimate === e.id} className="mtk-seg-b" onClick={() => put({ estimate: e.id })}>
-                  {e.label}
-                </button>
-              ))}
+              {ESTIMATE_PICKS.map((e) => {
+                const on = d.estimate === e.id;
+                const clears = estimateClears && on;
+                return (
+                  <button
+                    key={e.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    className="mtk-seg-b"
+                    title={clears ? 'Tap again to clear' : undefined}
+                    aria-description={clears ? 'Tap again to clear' : undefined}
+                    onClick={() => put({ estimate: clears ? null : e.id })}
+                  >
+                    {e.label}
+                  </button>
+                );
+              })}
             </div>
           </Field>
           <Field label="List" htmlFor={`${id}-list`}>
-            <select id={`${id}-list`} className="mtk-select" value={d.list ?? ''} onChange={(e) => put({ list: e.target.value || null })}>
-              <option value="">Default list</option>
+            <select
+              id={`${id}-list`}
+              className="mtk-select"
+              value={d.list ?? ''}
+              aria-describedby={listHint ? `${id}-list-hint` : undefined}
+              onChange={(e) => put({ list: e.target.value || null })}
+            >
+              {(defaultList || d.list === null) && <option value="">Default list</option>}
               {listChoices.map((l) => (
                 <option key={l} value={l}>
                   {l}
                 </option>
               ))}
             </select>
+            {listHint && (
+              <span id={`${id}-list-hint`} className="mtk-ed-hint">
+                {listHint}
+              </span>
+            )}
           </Field>
           <Field label="Tags">
             <div className="mtk-tags">

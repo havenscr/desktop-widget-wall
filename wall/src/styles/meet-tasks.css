@@ -705,6 +705,11 @@
   font-size: 14px;
   color: var(--amber);
 }
+/* A note under a field (the Tasks board: why Default list is not offered). */
+.mtk-ed-hint {
+  font: 500 16px/1.25 var(--body);
+  color: var(--dim);
+}
 
 /* Ask's task card */
 .mtk-ask {

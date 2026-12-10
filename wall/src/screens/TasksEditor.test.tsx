@@ -206,6 +206,110 @@ it('Tab stays inside the editor while it is open', async () => {
   expect(document.activeElement).toBe(save);
 });
 
+it('after a partial save the next Save compares against what was stored: typing the old title back writes it', async () => {
+  fail = 'wall2_task_estimate';
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  const title = () => within(dialog()).getByRole('textbox', { name: 'Title' });
+  fireEvent.change(title(), { target: { value: 'Bravo name' } });
+  fireEvent.click(within(dialog()).getByRole('radio', { name: '15m' }));
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+  await flush();
+  expect(sent).toEqual([
+    ['wall2_task_title', { id: 'a', title: 'Bravo name' }],
+    ['wall2_task_estimate', { id: 'a', estimate: '15' }],
+  ]);
+  expect(within(dialog()).getByRole('alert').textContent).toContain('Could not save');
+  // The title went through; the estimate did not. Back to the old title: it is a change now, and the estimate is tried again.
+  sent = [];
+  fail = null;
+  fireEvent.change(title(), { target: { value: 'Alpha task' } });
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+  await flush();
+  expect(sent).toEqual([
+    ['wall2_task_title', { id: 'a', title: 'Alpha task' }],
+    ['wall2_task_estimate', { id: 'a', estimate: '15' }],
+  ]);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('the time of an overdue task can be set or cleared on the day it already has', async () => {
+  board = [item('a', 'Alpha task', 'q1', { due_at: day(-3) })];
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  fireEvent.click(within(dialog()).getByRole('button', { name: '9:00 AM' }));
+  const save = within(dialog()).getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+  expect(save.disabled).toBe(false);
+  fireEvent.click(save);
+  await flush();
+  expect(sent).toEqual([['wall2_task_time', { id: 'a', due: day(-3), time: '09:00' }]]);
+  // A new day that has passed is still refused.
+  sent = [];
+  await openEditor('Alpha task');
+  fireEvent.change(within(dialog()).getByLabelText('Due'), { target: { value: day(-4) } });
+  expect((within(dialog()).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(within(dialog()).getByRole('status').textContent).toBe('That date has passed');
+});
+
+it('Default list is offered only to a task with no list; a task in a list says how to move it back', async () => {
+  board = [item('a', 'Alpha task', 'q1'), item('n', 'No list task', 'q1', { list: null })];
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  const pick = within(dialog()).getByRole('combobox', { name: 'List' }) as HTMLSelectElement;
+  expect(Array.from(pick.options).map((o) => o.text)).toEqual(['AE Work', 'Home']);
+  expect(pick.getAttribute('aria-describedby')).not.toBeNull();
+  expect(document.getElementById(pick.getAttribute('aria-describedby')!)?.textContent).toBe('To put it back in the default list, use AE Tasks');
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+  await flush(20);
+  await openEditor('No list task');
+  const none = within(dialog()).getByRole('combobox', { name: 'List' }) as HTMLSelectElement;
+  expect(Array.from(none.options).map((o) => o.text)).toEqual(['Default list', 'AE Work', 'Home']);
+  expect(none.value).toBe('');
+  expect(none.getAttribute('aria-describedby')).toBeNull();
+});
+
+it('tapping the chosen estimate again clears it, and Save writes the clear', async () => {
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  const est = within(dialog()).getByRole('radio', { name: '30m' });
+  expect(est.getAttribute('title')).toBe('Tap again to clear');
+  expect(within(dialog()).getByRole('radio', { name: '15m' }).getAttribute('title')).toBeNull();
+  fireEvent.click(est);
+  expect(est.getAttribute('aria-checked')).toBe('false');
+  expect(within(dialog()).getAllByRole('radio', { checked: true }).map((r) => r.textContent)).not.toContain('30m');
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+  await flush();
+  expect(sent).toEqual([['wall2_task_estimate', { id: 'a', estimate: 'clear' }]]);
+});
+
+it('the board behind the editor is inert, and a press on the veil outside the card is Cancel', async () => {
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  const place = document.querySelector('.tasks-place') as HTMLElement;
+  expect(place.hasAttribute('inert')).toBe(true);
+  expect(place.contains(dialog())).toBe(false);
+  fireEvent.change(within(dialog()).getByRole('textbox', { name: 'Title' }), { target: { value: 'Changed' } });
+  // A press inside the card, or a drag that starts in it and ends on the veil, does not close it.
+  fireEvent.pointerDown(dialog());
+  fireEvent.click(dialog());
+  const veil = dialog().closest('.tb-ed-veil') as HTMLElement;
+  fireEvent.pointerDown(within(dialog()).getByRole('textbox', { name: 'Title' }));
+  fireEvent.click(veil);
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  fireEvent.pointerDown(veil);
+  fireEvent.click(veil);
+  await flush(20);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(sent).toEqual([]);
+  expect(place.hasAttribute('inert')).toBe(false);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit Alpha task' }));
+});
+
 it('placeMenu opens below the button, above it when the foot would pass the floor, and never leaves the stage', () => {
   expect(placeMenu({ left: 100, top: 200, bottom: 240 }, 190, 500)).toEqual({ left: 100, top: 246 });
   expect(placeMenu({ left: 100, top: 400, bottom: 440 }, 190, 500)).toEqual({ left: 100, top: 204 });

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { TaskEditor } from '../../meet/TaskEditor';
 import type { KnownSets, TaskDraft } from '../../meet/taskDraft';
 import { openTask, rowMarks, type TaskItem } from '../model';
-import { boardProblem, draftOf, editWrites, type EditWrite } from './boardEdit';
+import { DEFAULT_LIST_HINT, boardProblem, draftOf, editWrites, foldWrite, type EditWrite } from './boardEdit';
 import { setTaskDue } from './dueTask';
 import { setTaskList, setTaskTime, setTaskTitle } from './editTask';
 import { setTaskEstimate } from './estimateTask';
@@ -36,11 +36,15 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
 /**
  * The board's task editor (v2-c): the Meet task editor in a card centred over the dimmed board. Save writes only the fields that
  * changed, one command each, in order; the first that fails keeps the editor open with its reason, and the board is read again
- * either way. Escape, Cancel and the X close without saving. Focus stays inside while it is open; closing hands it back.
+ * either way. Each write that goes through is folded into the baseline, so a Save after a partial failure compares against what
+ * the task app holds. Escape, Cancel, the X and a press on the veil outside the card close without saving. Focus stays inside
+ * while it is open (the board behind is inert); closing hands it back.
  */
 export function BoardEditor({ task, known, now, onClose, onSaved }: { task: TaskItem; known: KnownSets; now: Date; onClose: () => void; onSaved: () => void }) {
   const initial = useMemo<TaskDraft>(() => draftOf(task), [task.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const problemOf = useMemo(() => boardProblem(initial, known, now), [initial, known, now]);
+  // What the task app holds: the board's read, then each write that went through. The form keeps the owner's edits.
+  const [base, setBase] = useState<TaskDraft>(initial);
+  const problemOf = useMemo(() => boardProblem(base, known, now), [base, known, now]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const card = useRef<HTMLDivElement>(null);
@@ -59,16 +63,19 @@ export function BoardEditor({ task, known, now, onClose, onSaved }: { task: Task
   const stage = document.querySelector('.stage') as HTMLElement | null;
 
   const save = async (d: TaskDraft) => {
-    const writes = editWrites(initial, d);
+    const writes = editWrites(base, d);
     if (writes.length === 0) {
       onClose();
       return;
     }
     setBusy(true);
     setError(null);
+    let held = base;
     for (const w of writes) {
       try {
         await send(task.id, w);
+        held = foldWrite(held, d, w);
+        if (live.current) setBase(held);
       } catch (e) {
         if (!live.current) return;
         setBusy(false);
@@ -122,8 +129,19 @@ export function BoardEditor({ task, known, now, onClose, onSaved }: { task: Task
     </span>
   );
 
+  // A press that starts and ends on the veil itself (not a drag out of the card) is Cancel.
+  const downOnVeil = useRef(false);
   return createPortal(
-    <div className="tb-ed-veil">
+    <div
+      className="tb-ed-veil"
+      onPointerDown={(e) => {
+        downOnVeil.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && downOnVeil.current && !busy) onClose();
+        downOnVeil.current = false;
+      }}
+    >
       <div ref={card} className="tb-ed-card" role="dialog" aria-modal="true" aria-label="Edit task" onKeyDown={keys}>
         <div className="mtk-card">
           <TaskEditor
@@ -138,6 +156,9 @@ export function BoardEditor({ task, known, now, onClose, onSaved }: { task: Task
             error={error}
             busy={busy}
             problemOf={problemOf}
+            estimateClears
+            defaultList={initial.list === null}
+            listHint={initial.list === null ? null : DEFAULT_LIST_HINT}
           />
         </div>
       </div>

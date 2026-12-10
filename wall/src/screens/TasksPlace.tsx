@@ -55,7 +55,8 @@ export function TasksPlace() {
   const [pickedList, setList] = useState<string | null>(null);
   const [listMenu, setListMenu] = useState(false);
   const listBtn = useRef<HTMLButtonElement>(null);
-  const known = useKnownSets();
+  // The lists are read again with each good board read, so a list deleted in the task app leaves the menu (and the filter falls back).
+  const known = useKnownSets(t.lastOk);
   // The editor over the board (v2-c): the task being edited, and the card that opened it (focus goes back to it on close).
   const [editId, setEditId] = useState<string | null>(null);
   const editFrom = useRef<HTMLElement | null>(null);
@@ -131,7 +132,7 @@ export function TasksPlace() {
   else if (t.status === 'error' && t.lastOk === null) note = 'Tasks unavailable';
 
   return (
-    <section className="work tasks-place zones" data-place="tasks" aria-label="Tasks">
+    <section className="work tasks-place zones" data-place="tasks" aria-label="Tasks" inert={editTask !== null}>
       <div className="wing">
         <CountTiles counts={counts} />
         <FreeBar free={free} dayOver={dayOver} lanes={todayLanes} facts={facts} />
