@@ -93,6 +93,19 @@ describe('the search history store', () => {
   });
 });
 
+describe('loading', () => {
+  it('drops a link found in storage, keeping the words around it', () => {
+    const raw = JSON.stringify([
+      { words: 'lofi beats', at: NOW - 1000, results: 18 },
+      { words: 'https://www.youtube.com/watch?v=Ab3dEfGh1jK', at: NOW - 2000, results: 1 },
+      { words: 'youtu.be/Ab3dEfGh1jK', at: NOW - 3000 },
+      { words: 'twitch.tv/somechannel', at: NOW - 4000 },
+      { words: 'node.js tutorial', at: NOW - 5000 },
+    ]);
+    expect(readSearches(raw, NOW).map((e) => e.words)).toEqual(['lofi beats', 'node.js tutorial']);
+  });
+});
+
 describe('row text and matching', () => {
   it('words the time and the count', () => {
     expect(searchedLabel(new Date(2026, 10, 11, 19, 52).getTime(), NOW)).toBe('Today, 7:52 PM');

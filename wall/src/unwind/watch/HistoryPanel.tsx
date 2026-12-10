@@ -239,7 +239,8 @@ export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = ()
         id={`wh-tab-${t}`}
         className={`wh-tab${on ? ' on' : ''}`}
         aria-selected={on}
-        aria-controls={`wh-panel-${t}`}
+        // Only the selected tab's panel is in the page, so only that tab names it.
+        aria-controls={on ? `wh-panel-${t}` : undefined}
         tabIndex={on ? 0 : -1}
         onClick={(ev) => {
           pickHistoryTab(t);

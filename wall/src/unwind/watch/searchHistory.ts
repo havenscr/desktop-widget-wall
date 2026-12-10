@@ -37,7 +37,8 @@ function readEntry(v: unknown): SearchEntry | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as Record<string, unknown>;
   const words = typeof o.words === 'string' ? searchWords(o.words.replace(/\s+/g, ' ')) : null;
-  if (!words) return null;
+  // A link is never kept, so one found in storage is dropped too.
+  if (!words || isLinkText(words)) return null;
   const at = o.at;
   if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) return null;
   const out: SearchEntry = { words, at };

@@ -7,7 +7,7 @@ import { resetYoutubeStatus } from '../ytmusic/status';
 import { resetHistory, type HistoryEntry } from './history';
 import { SAVED_KEY } from './saved';
 import { resetSearches, useSearchHistory, type SearchEntry } from './searchHistory';
-import { closeHistory, closeWatchSearch, resetWatchSearch, useWatchSearch } from './searchStore';
+import { closeHistory, closeWatchSearch, resetWatchSearch, runWatchSearch, useWatchSearch } from './searchStore';
 import { resetWatch } from './store';
 import { WatchCard } from './WatchCard';
 
@@ -100,6 +100,10 @@ describe('the Played | Searched tabs', () => {
     expect(document.querySelector('button.wh-play')).toBeNull();
     expect(rowWords()).toEqual(SEARCHES.map((s) => s.words));
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe('wh-tab-searched');
+    // Only the selected tab names a panel, and that panel is in the page.
+    expect(tab(/^Searched/).getAttribute('aria-controls')).toBe('wh-panel-searched');
+    expect(document.getElementById('wh-panel-searched')).not.toBeNull();
+    expect(tab(/^Played/).hasAttribute('aria-controls')).toBe(false);
     // The row line, the foot line and its button.
     expect(screen.getByText('Last 30 days, newest first')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Clear search history' })).toBeTruthy();
@@ -260,5 +264,31 @@ describe('typing on the Searched tab', () => {
     expect(active()).toBe(field());
     expect(field().value).toBe('lo');
     expect(panel()).not.toBeNull();
+  });
+});
+
+describe('the result count follows the current request only', () => {
+  it('an older answer for the same words that comes back last does not overwrite the newer count', async () => {
+    const waiting: ((page: unknown) => void)[] = [];
+    mocks.set('wall2_youtube_search', () => new Promise((resolve) => waiting.push(resolve)));
+    const page = (n: number) => ({ items: Array.from({ length: n }, (_, i) => ({ id: `Ab3dEfGh1j${i}`, title: `Found ${i}`, channel: 'Somewhere' })), next: null });
+    let older: Promise<void> = Promise.resolve();
+    let newer: Promise<void> = Promise.resolve();
+    await act(async () => {
+      older = runWatchSearch('jazz piano live');
+      newer = runWatchSearch('jazz piano live');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(waiting).toHaveLength(2);
+    // The newer request answers first with 3, then the older one with 7.
+    await act(async () => {
+      waiting[1]!(page(3));
+      await newer;
+      waiting[0]!(page(7));
+      await older;
+    });
+    const entry = useSearchHistory.getState().items.find((e) => e.words === 'jazz piano live');
+    expect(entry?.results).toBe(3);
+    expect(useWatchSearch.getState().found?.items).toHaveLength(3);
   });
 });

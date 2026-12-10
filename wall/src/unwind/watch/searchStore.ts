@@ -89,8 +89,11 @@ export async function runWatchSearch(text: string): Promise<void> {
   try {
     const page = await youtube.search(words, true);
     const items = Array.isArray(page?.items) ? page.items : [];
-    noteSearchResults(words, items.length);
-    if (mine === seq) useWatchSearch.setState({ found: { items, loading: false, problem: null } });
+    // Only the request still current sets the count, as only it sets the results shown: an older answer for the same words is dropped.
+    if (mine === seq) {
+      noteSearchResults(words, items.length);
+      useWatchSearch.setState({ found: { items, loading: false, problem: null } });
+    }
   } catch (e) {
     if (mine === seq) useWatchSearch.setState({ found: { items: [], loading: false, problem: ytProblem(e) } });
   }
