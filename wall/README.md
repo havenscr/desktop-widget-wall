@@ -3939,6 +3939,14 @@ of the three, its chord is exactly the fixed one, and the native recording signa
 check, never taken from the page) is on. The pass is a value only that function can build; a key
 of a set never gets one; Win+L and Ctrl+Alt+Delete stay refused. The page sends only a library id.
 
+**PowerToys tool keys.** PowerToys Run, Color picker and Copy screen text (`TOOL_KEYS`: `pt-run`,
+`pt-color`, `pt-ocr`) open a PowerToys tool over the whole screen and act on no window, and
+PowerToys catches their shortcut whatever is in front. So `send_pass` also grants them the pass,
+always, as PowerToys' own current shortcut, by library id only. Without it they went to the window
+last in front, and once that window had closed (the Text Extractor's own capture overlay is one)
+the key answered "That window is not open any more". Keep window on top and Paste as plain text
+act on the window in front and keep the check.
+
 ## Zen and Dream
 
 `wall/src/zen/`. The Zen button in the rail opens a calm full-stage view over everything
