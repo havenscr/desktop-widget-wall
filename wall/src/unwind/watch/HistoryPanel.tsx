@@ -245,7 +245,7 @@ export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = ()
         onKeyDown={tabKey}
       >
         {t === 'played' ? <IconHistory size={18} stroke={1.9} aria-hidden="true" /> : <IconSearch size={18} stroke={1.9} aria-hidden="true" />}
-        {t === 'played' ? 'Played' : 'Searched'}
+        {t === 'played' ? 'Played' : 'Searched'}{' '}
         <span className="wh-tn">{t === 'played' ? items.length : searches}</span>
       </button>
     );
