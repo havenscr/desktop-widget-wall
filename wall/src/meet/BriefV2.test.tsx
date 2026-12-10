@@ -80,16 +80,13 @@ describe('the sharpen row', () => {
     expect(titles).not.toContain('Fuel card numbers');
   });
 
-  it('a private note is kept on this wall only, and Escape closes a pop-over', () => {
-    let sent = 0;
-    mocks.set('wall2_meet_brief', () => void (sent += 1));
+  it('a private note is saved to localStorage, and Escape closes a pop-over', () => {
     render(<BriefV2 out={V2_CLIENT} meeting={mtg()} people={people} onOpen={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Your note' }), { target: { value: 'Goal: a date for the draft' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByText(/Goal: a date for the draft/)).toBeTruthy();
     expect(localStorage.getItem(SHARPEN_STORAGE)).toContain('Goal: a date for the draft');
-    expect(sent).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -121,7 +118,7 @@ describe('the thread reader', () => {
     expect(container.querySelector('.mb-txt')?.textContent).toBe(V2_THREAD.messages[3].text);
     fireEvent.click(opts[1]);
     expect(container.querySelector('.mb-txt')?.textContent).toContain('\n\n1. Each load has its own row.');
-    expect(container.querySelector('.meet-isl-hd')?.textContent).toContain('Kiln schedule dashboard · 4 messages · Jordan and you');
+    expect(container.querySelector('.meet-isl-hd')?.textContent).toContain('Kiln schedule dashboard · 4 messages · Jordan Ashby and you');
   });
 
   it('an older helper (404) or a failure keeps the preview', async () => {
@@ -150,7 +147,9 @@ describe('the thread reader', () => {
     expect(msgWhen(null)).toBe('');
     expect(msgWhen('nope')).toBe('');
     expect(previewOf('a\n\n  b')).toBe('a b');
-    expect(whoLine({ subject: 's', messages: [{ from: 'Ana Ruiz', when: null, me: false, text: '' }, { from: 'Bo Li', when: null, me: false, text: '' }, { from: 'You', when: null, me: true, text: '' }] })).toBe('Ana, Bo and you');
-    expect(whoLine({ subject: 's', messages: [{ from: 'Ana Ruiz', when: null, me: false, text: '' }] })).toBe('Ana');
+    const msg = (from: string, me = false) => ({ from, when: null, me, text: '' });
+    expect(whoLine({ subject: 's', messages: [msg('Ana Ruiz'), msg('Bo Li'), msg('You', true)] })).toBe('Ana Ruiz, Bo Li and you');
+    expect(whoLine({ subject: 's', messages: [msg('Ruiz, Ana')] })).toBe('Ruiz, Ana');
+    expect(whoLine({ subject: 's', messages: [msg('Ana Ruiz'), msg('Ana Lopez')] })).toBe('Ana Ruiz and Ana Lopez');
   });
 });

@@ -192,7 +192,7 @@ export default {
       state('brief building', 'meet=known&call=teams&brief=building', ['Getting the brief ready']),
       // Meet v2 tour (steps 1 to 10): the digest card, the thread reader, the sharpen row, the series view and the structured Ask.
       state('v2 1 client call: why line, Settle today, Where it stands, Threads, Sharpen', 'meet=before&brief=v2', ['Jordan Ashby', 'Why this call:', 'their booking note', 'Settle today', 'Ask them', 'Where it stands', 'Threads', '12 messages', 'Sharpen', 'What is this call?', '!Contact']),
-      state('v2 2 the whole thread in the reader', 'meet=before&brief=v2', ['Kiln schedule dashboard', '4 messages', 'Jordan and you', 'Wide', 'Ask about this thread', 'Outlook', 'Looking forward to the call'], '.mb-th'),
+      state('v2 2 the whole thread in the reader', 'meet=before&brief=v2', ['Kiln schedule dashboard', '4 messages', 'Jordan Ashby and you', 'Wide', 'Ask about this thread', 'Outlook', 'Looking forward to the call'], '.mb-th'),
       state('v2 3 the wide reader over the meeting', 'meet=before&brief=v2', ['Narrow', 'Kiln schedule dashboard'], '.mb-th >> .mb-hd-r .meet-btn'),
       state('v2 4 sharpen: the call type pop-over', 'meet=before&brief=v2', ['What is this call? The brief reorders to suit it.', 'Review answers', 'Status check'], '.mb-sharp .mb-sbtn'),
       state('v2 4 sharpen: the pin pop-over', 'meet=before&brief=v2', ['Pin a thread so it always leads this brief', 'Glazing room screens'], '.mb-sharp .mb-sbtn:nth-of-type(2)'),

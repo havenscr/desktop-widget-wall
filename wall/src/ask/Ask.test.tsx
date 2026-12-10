@@ -71,7 +71,7 @@ describe('Ask model words', () => {
 });
 
 describe('the thread', () => {
-  it('sends the question with the meeting key, shows Searching and Cancel, then the answer and three source rows', async () => {
+  it('sends the question with the meeting key, shows Searching and Stop, then the answer and three source rows', async () => {
     chat('1-0');
     await ask('When is the delivery?');
     expect(calls).toEqual([{ q: 'When is the delivery?', turns: [], key: '1-0' }]);
@@ -130,7 +130,7 @@ describe('the thread', () => {
     expect(screen.getByText('Hourly limit')).toBeTruthy();
   });
 
-  it('the counter and Cancel keep going through a long ask (the helper may take 40 s, the wall waits 50)', async () => {
+  it('the counter and Stop keep going through a long ask (the helper may take 40 s, the wall waits 50)', async () => {
     vi.useFakeTimers();
     chat();
     await ask('Long one?');
@@ -141,7 +141,7 @@ describe('the thread', () => {
     expect(screen.getByText('Dana moved it to Jan 13.')).toBeTruthy();
   });
 
-  it('Cancel drops the question and a late answer is ignored', async () => {
+  it('Stop drops the question and a late answer is ignored', async () => {
     chat();
     await ask('Slow one?');
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));

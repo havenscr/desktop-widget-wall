@@ -16,9 +16,9 @@ export function previewOf(text: string): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, 160);
 }
 
-/** Who is in the thread, for the header: `Dana and you`, `Dana, Lee and you`, `3 people and you`. */
+/** Who is in the thread, for the header, full display names (the header clips): `Dana Example and you`, `3 people and you`. */
 export function whoLine(t: ThreadOut): string {
-  const names = [...new Set(t.messages.filter((m) => !m.me).map((m) => m.from.split(' ')[0]))];
+  const names = [...new Set(t.messages.filter((m) => !m.me).map((m) => m.from.trim()).filter(Boolean))];
   const you = t.messages.some((m) => m.me);
   const them = names.length > 2 ? `${names.length} people` : names.join(names.length === 2 ? ' and ' : '');
   if (!them) return you ? 'you' : '';
