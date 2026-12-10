@@ -5,10 +5,13 @@ import { resetLocksForTests } from '../meet/addFlow';
 import type { TaskItem } from '../tasks/model';
 import { ASK_TASK_HEAD, AskTaskCard, askTaskDraft, askTaskId } from './AskTaskCard';
 import { ASK_TASKS_MAX, askTasksField } from './askTasks';
+import { taskOf } from './model';
 
 const NOW = new Date(2026, 11, 9, 10, 57);
 const KNOWN = { lists: ['AE Work'], tags: [{ label: 'Northwind', key: 'northwind' }] };
-const PROPOSED = { title: 'Send the revised quote', due: '2026-12-11', time: '13:00', list: 'AE Work', quadrant: 'q1', estimate: '30', tags: ['northwind'] };
+const RAW = { title: 'Send the revised quote', due: '2026-12-11', time: '13:00', list: 'AE Work', quadrant: 'q1', estimate: '30', tags: ['northwind'] };
+
+const PROPOSED = taskOf(RAW)!;
 
 afterEach(() => {
   mocks.clear();
@@ -16,12 +19,14 @@ afterEach(() => {
 });
 
 it('a proposal shows only when every field is in the closed sets', () => {
-  expect(askTaskDraft(PROPOSED, KNOWN, NOW)).toMatchObject({ title: 'Send the revised quote', quadrant: 'q1', list: 'AE Work' });
-  expect(askTaskDraft({ ...PROPOSED, quadrant: 'q9' }, KNOWN, NOW)).toBeNull();
-  expect(askTaskDraft({ ...PROPOSED, list: 'Elsewhere' }, KNOWN, NOW)).toBeNull();
-  expect(askTaskDraft({ ...PROPOSED, tags: ['made-up'] }, KNOWN, NOW)).toBeNull();
-  expect(askTaskDraft({ ...PROPOSED, title: 'two\nlines' }, KNOWN, NOW)).toBeNull();
-  expect(askTaskDraft('add a task', KNOWN, NOW)).toBeNull();
+  // The answer's task passes `taskOf` first (closed quadrant, estimate, title, tag rules), then the wall's own sets.
+  const draft = (raw: unknown) => askTaskDraft(taskOf(raw), KNOWN, NOW);
+  expect(draft(RAW)).toMatchObject({ title: 'Send the revised quote', quadrant: 'q1', list: 'AE Work' });
+  expect(draft({ ...RAW, quadrant: 'q9' })).toBeNull();
+  expect(draft({ ...RAW, list: 'Elsewhere' })).toBeNull();
+  expect(draft({ ...RAW, tags: ['made-up'] })).toBeNull();
+  expect(draft({ ...RAW, title: 'two\nlines' })).toBeNull();
+  expect(draft('add a task')).toBeNull();
   expect(askTaskId('a1 <b>')).toBe('ask:a1b');
 });
 

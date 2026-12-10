@@ -1,3 +1,4 @@
+import type { BriefFollowups, FollowupSuggestion } from '../bridge/meetBrief';
 /**
  * Follow-ups after calls: the wall's own queue of task suggestions, copied from a brief's `followups` the first time the
  * wall sees them (the helper keeps them only 60 minutes after a call), and the handled set, both in localStorage and keyed
@@ -5,24 +6,13 @@
  * task has the same title. Pure functions plus a small load and save; no reads of the task app here.
  */
 
-export type KrispState = 'waiting' | 'ready' | 'none' | 'late';
+export type KrispState = BriefFollowups['krisp'];
 
-/** One suggestion as the contract sends it ("followups.suggestions[]"). */
-export interface Suggestion {
-  id: string;
-  title: string;
-  dueWords: string | null;
-  due: string | null;
-  mine: boolean;
-  source: 'krisp' | 'brief';
-  quote: string | null;
-}
+/** One suggestion as the brief sends it ("followups.suggestions[]"). */
+export type Suggestion = FollowupSuggestion;
 
-export interface Followups {
-  krisp: KrispState;
-  summary: string[];
-  suggestions: Suggestion[];
-}
+/** The brief's `followups` block. */
+export type Followups = BriefFollowups;
 
 /** The meeting a suggestion came from, as the wall knows it. */
 export interface FollowupMeeting {

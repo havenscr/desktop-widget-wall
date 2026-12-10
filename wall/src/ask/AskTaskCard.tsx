@@ -1,17 +1,19 @@
 import { IconCheck, IconPencil } from '@tabler/icons-react';
 import { useState, useSyncExternalStore } from 'react';
 import { addFromClick, isLocked, locksVersion, missedLine, subscribeLocks } from '../meet/addFlow';
-import { dueLabel, draftFacts, proposalDraft, timeLabel, type KnownSets, type ProposedTask, type TaskDraft } from '../meet/taskDraft';
+import type { AskProposedTask } from '../bridge/ask';
+import { dueLabel, draftFacts, proposalDraft, timeLabel, type KnownSets, type TaskDraft } from '../meet/taskDraft';
 
 export const ASK_TASK_HEAD = 'Here is the task. Add it?';
 
 /**
- * The task a structured Ask answer proposed ("s.task"), checked against the closed sets (quadrant, estimate, the wall's
- * lists, its tags and the new-title check), or null: then the card does not show and the plain answer stands.
+ * The draft for a structured Ask answer's `task`, which `taskOf` (ask/model.ts) has already checked against the closed
+ * sets. This adds the checks only the wall can make (the list and tags it knows, a date from today on), or gives null:
+ * then the card does not show and the plain answer stands.
  */
-export function askTaskDraft(raw: unknown, known: KnownSets, now: Date): TaskDraft | null {
-  if (!raw || typeof raw !== 'object') return null;
-  return proposalDraft(raw as ProposedTask, known, now);
+export function askTaskDraft(task: AskProposedTask | null, known: KnownSets, now: Date): TaskDraft | null {
+  if (!task) return null;
+  return proposalDraft(task, known, now);
 }
 
 /** The lock id of a proposal: one per answer, so pressing Add twice on the same card makes one task. */
