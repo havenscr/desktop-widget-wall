@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AskAllAnswer, AskSource } from '../bridge/ask';
 import { mocks } from '../bridge/tauri';
 import { AskChat, PanelSwitch } from './AskChat';
-import { kindLine, msToMidnight, searchingLine, shortDate, structuredOf } from './model';
+import { kindLine, msToMidnight, searchingLine, shortDate, structuredOf, taskOf } from './model';
 import { resetAsk, useAskStore } from './store';
 
 const flush = () => act(async () => {});
@@ -221,6 +221,38 @@ describe('structured answers', () => {
     expect(many?.sections).toHaveLength(4);
     expect(many?.sections[0].items).toHaveLength(6);
     expect(structuredOf({ headline: 'h', sections: [{ title: '', items: ['x'] }, { title: 'T', items: [] }, { title: 'U', items: [3, 'ok'] }] })?.sections).toEqual([{ title: 'U', items: ['ok'] }]);
+  });
+
+  it('no section left means no structured answer, so the chat shows a', async () => {
+    expect(structuredOf({ headline: 'h', sections: [] })).toBeNull();
+    expect(structuredOf({ headline: 'h', sections: [{ title: '', items: ['x'] }] })).toBeNull();
+    chat();
+    await ask('When is the delivery?');
+    await act(async () => replies[0]({ ...ANSWER, s: { headline: 'Only a headline', sections: [] } }));
+    expect(screen.getByText(ANSWER.a)).toBeTruthy();
+    expect(document.querySelector('.ask-sh')).toBeNull();
+  });
+
+  it('a proposed task passes only with a good title, quadrant, estimate and tags; anything else drops it', () => {
+    const ok = { title: 'Send the invented plan', due: null, time: null, list: null, quadrant: 'q2', estimate: '30', tags: ['Work', 'work', 'Clients'] };
+    expect(taskOf(ok)).toEqual({ ...ok, tags: ['Work', 'Clients'] });
+    expect(taskOf({ ...ok, quadrant: null, estimate: null, tags: undefined })).toMatchObject({ quadrant: null, estimate: null, tags: [] });
+    for (const bad of [
+      { ...ok, title: '' },
+      { ...ok, title: 'x'.repeat(201) },
+      { ...ok, title: 'Pay\u202Enow' },
+      { ...ok, quadrant: 'q5' },
+      { ...ok, estimate: '90' },
+      { ...ok, tags: ['x'.repeat(41)] },
+      { ...ok, tags: ['ok', 3] },
+      { ...ok, tags: Array.from({ length: 9 }, (_, k) => `t${k}`) },
+      { ...ok, due: 5 },
+      'junk',
+    ]) {
+      expect(taskOf(bad)).toBeNull();
+    }
+    expect(structuredOf({ ...S, task: { ...ok, quadrant: 'urgent' } })?.task).toBeNull();
+    expect(structuredOf({ ...S, task: ok })?.task?.title).toBe('Send the invented plan');
   });
 
   it('the chat draws the headline and sections as plain text, and falls back to a without s', async () => {

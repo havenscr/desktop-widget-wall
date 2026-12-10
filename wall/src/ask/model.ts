@@ -1,4 +1,5 @@
-import type { AskSource, AskSourceKind, AskStructured } from '../bridge/ask';
+import type { AskProposedTask, AskSource, AskSourceKind, AskStructured } from '../bridge/ask';
+import { checkTitle } from '../tasks/board/addTask';
 
 /** Ask anything: its words and small rules in one place. */
 
@@ -15,9 +16,43 @@ export const MAX_THREAD = 20;
 
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
+const QUADRANTS = ['q1', 'q2', 'q3', 'q4'] as const;
+const ESTIMATES = ['15', '30', '45', '60plus'] as const;
+/** The task app's tag rules, as `wall2_task_tags` checks them: at most 8 tags of at most 40 characters, no bad characters. */
+const MAX_TAGS = 8;
+const MAX_TAG_CHARS = 40;
+const optStr = (v: unknown): v is string | null | undefined => v === null || v === undefined || typeof v === 'string';
+
+/**
+ * A proposed task, checked against the closed sets the task commands accept: the title through the add check, quadrant q1..q4,
+ * estimate 15/30/45/60plus, tags through the tag rules. Anything that fails drops the whole task (null), never a half-fixed one.
+ */
+export function taskOf(v: unknown): AskProposedTask | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const title = checkTitle(typeof o.title === 'string' ? o.title : '');
+  if (!('title' in title)) return null;
+  const quadrant = o.quadrant ?? null;
+  if (quadrant !== null && !(QUADRANTS as readonly unknown[]).includes(quadrant)) return null;
+  const estimate = o.estimate ?? null;
+  if (estimate !== null && !(ESTIMATES as readonly unknown[]).includes(estimate)) return null;
+  const raw = o.tags ?? [];
+  if (!Array.isArray(raw) || raw.length > MAX_TAGS) return null;
+  const tags: string[] = [];
+  for (const t of raw) {
+    if (typeof t !== 'string') return null;
+    const ok = checkTitle(t);
+    if (!('title' in ok) || [...ok.title].length > MAX_TAG_CHARS) return null;
+    if (!tags.some((x) => x.toLowerCase() === ok.title.toLowerCase())) tags.push(ok.title);
+  }
+  if (!optStr(o.due) || !optStr(o.time) || !optStr(o.list)) return null;
+  return { title: title.title, due: o.due ?? null, time: o.time ?? null, list: o.list ?? null, quadrant: quadrant as AskProposedTask['quadrant'], estimate: estimate as AskProposedTask['estimate'], tags };
+}
+
 /**
  * The structured answer, checked again on this side (Rust already shaped it): a headline, up to four sections of up to six
- * plain-text items, and the proposed task passed through for the task work. Null when there is no headline: the chat shows `a`.
+ * plain-text items, and a proposed task that passed `taskOf`. Null when there is no headline or no section left: the chat
+ * then shows the plain answer `a`.
  */
 export function structuredOf(v: unknown): AskStructured | null {
   if (!v || typeof v !== 'object') return null;
@@ -33,8 +68,8 @@ export function structuredOf(v: unknown): AskStructured | null {
     })
     .filter((x): x is AskStructured['sections'][number] => !!x)
     .slice(0, 4);
-  const task = o.task && typeof o.task === 'object' ? (o.task as AskStructured['task']) : null;
-  return { headline, sections, task };
+  if (sections.length === 0) return null;
+  return { headline, sections, task: taskOf(o.task) };
 }
 
 export const searchingLine = (seconds: number): string => `Searching... ${Math.max(0, Math.floor(seconds))} s`;

@@ -70,6 +70,24 @@ describe('the island with a v2 brief', () => {
     expect(screen.getByRole('heading', { name: /Settle today/ })).toBeTruthy();
   });
 
+  it('Ask about this thread while a question is on its way: the panel shows that question searching, and nothing new is sent', async () => {
+    brief = ready(V2_CLIENT);
+    mocks.set('wall2_meet_brief_thread', () => V2_THREAD);
+    const asked: unknown[] = [];
+    mocks.set('wall2_ask', (a) => (asked.push(a), new Promise(() => {})));
+    act(() => void useAskStore.getState().send('An earlier question', 'k'));
+    draw();
+    fireEvent.click(screen.getByText('Kiln schedule dashboard'));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Ask about this thread' }));
+    await act(async () => {});
+    const st = useAskStore.getState();
+    expect(st.meetView).toBe('ask');
+    expect(st.thread.map((e) => [e.q, e.phase])).toEqual([['An earlier question', 'asking']]);
+    expect(asked).toHaveLength(1);
+    expect(st.draft).toBe(THREAD_QUESTION);
+  });
+
   it('the reader follows its thread id: a re-read that reorders the items keeps the same thread; a gone thread closes it', async () => {
     brief = ready(V2_CLIENT);
     mocks.set('wall2_meet_brief_thread', () => V2_THREAD);
