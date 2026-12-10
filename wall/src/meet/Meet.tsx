@@ -188,6 +188,9 @@ export function Meet() {
   const onAir = useOnAirLive();
   const visible = useVisible();
   const onMeet = usePlaceStore((s) => s.active === 'meet');
+  // A prefilled Ask question (Ask about this thread) belongs to this visit to Meet: if the Ask panel never took it, it must
+  // not turn up in the field later, so leaving Meet drops it.
+  useEffect(() => () => useAskStore.getState().setDraft(null), []);
   const day = useDayFeed(visible && onMeet);
 
   const accounts = m.data?.accounts ?? [];
