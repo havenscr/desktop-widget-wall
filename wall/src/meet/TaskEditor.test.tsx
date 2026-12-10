@@ -95,6 +95,25 @@ it('tags come from the wall tag list only', () => {
   expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ['follow-up'] }));
 });
 
+it('a tag chip and an Add-tag item show the tag glyph in its colour; a tag with no icon keeps the dot', () => {
+  const tags = [
+    { label: 'Home', key: 'home', icon: 'home', color: 'teal' },
+    { label: 'Misc', key: 'misc', icon: null, color: 'green' },
+    { label: 'Garden', key: 'garden', icon: 'plant-2', color: 'green' },
+  ];
+  render(<TaskEditor heading="Edit task" initial={{ ...DRAFT, tags: ['home', 'misc'] }} lists={LISTS} tags={tags} now={NOW} onSave={() => {}} onCancel={() => {}} />);
+  const chip = (name: string) => screen.getByRole('button', { name: `Remove ${name}` }).closest('.mtk-tag')!;
+  expect(chip('Home').querySelector('.mtk-tag-ic svg')).toBeTruthy();
+  expect(chip('Home').querySelector(':scope > i')).toBeNull();
+  expect(chip('Home').getAttribute('style')).toContain('--c');
+  expect(chip('Misc').querySelector('.mtk-tag-ic')).toBeNull();
+  expect(chip('Misc').querySelector(':scope > i')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Tag/ }));
+  const item = screen.getByRole('menuitem', { name: /Garden/ });
+  expect(item.querySelector('.mtk-tag-ic svg')).toBeTruthy();
+  expect(css).toMatch(/\.mtk-tag-ic \{[^}]*color: rgb\(var\(--c\)\)/);
+});
+
 it('Save is off while the draft has a problem; Save and close write nothing', () => {
   const calls: string[] = [];
   for (const c of ['wall2_task_add', 'wall2_task_estimate', 'wall2_task_tags', 'wall2_task_list']) mocks.set(c, () => calls.push(c));

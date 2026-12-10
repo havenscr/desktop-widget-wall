@@ -1207,8 +1207,11 @@
   font-weight: 500;
 }
 
-/* The editor over the board (v2-c, tasks/board/BoardEditor.tsx): the Meet task editor in a 760 px card centred on the stage, the
-   board dimmed behind it. */
+/* The editor over the board (v2-c, tasks/board/BoardEditor.tsx): the Meet task editor in a card centred on the stage, the board
+   dimmed behind it. The card draws the editor about 1.36 times its Meet size (the owner's vote, option C, "Today's shape, zoomed"):
+   every size below is Meet's (meet-tasks.css) times 1.36, scoped to .tb-ed-card so Meet's own editor is unchanged. Real sizes, not
+   CSS zoom, so measuring and focus see the pixels that are drawn. Without a checklist the card is 1034 px with Meet's two field
+   columns; with one (.tb-ed-wide) it is 1537 px and the checklist is a third column, as tall as the fields, scrolling inside. */
 .tb-ed-veil {
   position: absolute;
   inset: 0;
@@ -1225,33 +1228,222 @@ body[data-perf='off'] .tb-ed-veil {
 }
 .tb-ed-card {
   box-sizing: border-box;
-  width: 760px;
-  border-radius: 20px;
+  width: 1034px;
+  /* Never taller than the stage: the card, its inner card and the editor may shrink. */
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 6px);
+  border-radius: 27px;
   border: 1px solid var(--line);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgb(16, 12, 40);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
 }
+.tb-ed-card.tb-ed-wide {
+  width: 1537px;
+}
+/* The editor keeps its own height; the inner card scrolls only when the fields cannot fit at all (five long tag names on three rows).
+   Two rows of tags fit, which is why the vertical gaps are a little under 1.36 times Meet's. */
 .tb-ed-card .mtk-card {
-  height: auto;
-}
-/* With a checklist the card is capped to the frame: the card, its inner card and the editor shrink, and the checklist box takes
-   whatever height is left (up to its own cap) and scrolls. */
-.tb-ed-card {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100% - 24px);
-}
-.tb-ed-card .mtk-card,
-.tb-ed-card .mtk-editor {
   flex: 0 1 auto;
   min-height: 0;
+  height: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 16px;
+  padding: 28px 35px 22px;
+}
+.tb-ed-card .mtk-editor {
+  flex: none;
+  height: auto;
+}
+
+/* Meet's editor sizes times 1.36. */
+.tb-ed-card .mtk-editor {
+  gap: 12px;
+}
+.tb-ed-card .mtk-ed-head {
+  gap: 16px;
+}
+.tb-ed-card .mtk-ed-title {
+  font-size: 30px;
+}
+.tb-ed-card .mtk-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+}
+.tb-ed-card .mtk-close svg {
+  width: 24px;
+  height: 24px;
+}
+.tb-ed-card .mtk-ed-name {
+  height: 63px;
+  padding: 0 19px;
+  border-width: 3px;
+  border-radius: 14px;
+  font-size: 29px;
+}
+.tb-ed-card .mtk-ed-grid {
+  gap: 14px 19px;
+}
+.tb-ed-card .mtk-ed-col {
+  gap: 9px;
+}
+.tb-ed-card .mtk-field {
+  gap: 6px;
+}
+.tb-ed-card .mtk-label {
+  font-size: 16px;
+}
+.tb-ed-card .mtk-input {
+  height: 49px;
+  padding: 0 16px;
+  border-radius: 11px;
+}
+.tb-ed-card .mtk-input svg {
+  width: 22px;
+  height: 22px;
+}
+.tb-ed-card .mtk-input input,
+.tb-ed-card .mtk-input-ph {
+  font-size: 23px;
+}
+.tb-ed-card .mtk-input-ph {
+  left: 16px;
+}
+.tb-ed-card .mtk-chips {
+  gap: 8px;
+}
+.tb-ed-card .mtk-chip {
+  height: 35px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-size: 19px;
+}
+.tb-ed-card .mtk-allday {
+  gap: 8px;
+  font-size: 19px;
+}
+.tb-ed-card .mtk-allday input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.tb-ed-card .mtk-quads {
+  gap: 8px;
+}
+.tb-ed-card .mtk-quad {
+  column-gap: 11px;
+  height: 82px;
+  padding: 8px 19px;
+  border-radius: 11px;
+}
+.tb-ed-card .mtk-quad-dots {
+  grid-template-columns: 7px 7px;
+  gap: 3px;
+}
+.tb-ed-card .mtk-quad-dots i {
+  width: 7px;
+  height: 7px;
+}
+.tb-ed-card .mtk-quad-code {
+  font-size: 24px;
+}
+.tb-ed-card .mtk-quad-label {
+  font-size: 20px;
+}
+.tb-ed-card .mtk-quad-tick {
+  top: 8px;
+  right: 11px;
+  width: 19px;
+  height: 19px;
+}
+.tb-ed-card .mtk-seg {
+  gap: 5px;
+  padding: 4px;
+  border-radius: 11px;
+}
+.tb-ed-card .mtk-seg-b {
+  height: 38px;
+  border-radius: 8px;
+  font-size: 22px;
+}
+.tb-ed-card .mtk-select {
+  height: 49px;
+  padding: 0 46px 0 16px;
+  background-position: right 16px center;
+  background-size: 19px 19px;
+  border-radius: 11px;
+  font-size: 23px;
+}
+.tb-ed-card .mtk-tags {
+  gap: 8px;
+  min-height: 46px;
+  padding: 4px 8px;
+  border-radius: 11px;
+}
+.tb-ed-card .mtk-tag,
+.tb-ed-card .mtk-tag-menu button,
+.tb-ed-card .mtk-tag-add {
+  gap: 8px;
+  height: 33px;
+  padding: 0 11px;
+  border-radius: 16px;
+  font-size: 18px;
+}
+.tb-ed-card .mtk-tag-add {
+  gap: 5px;
+  padding: 0 14px;
+}
+.tb-ed-card .mtk-tag i,
+.tb-ed-card .mtk-tag-menu i {
+  width: 10px;
+  height: 10px;
+}
+.tb-ed-card .mtk-tag-ic svg {
+  width: 19px;
+  height: 19px;
+}
+.tb-ed-card .mtk-tag button svg,
+.tb-ed-card .mtk-tag-add svg {
+  width: 16px;
+  height: 16px;
+}
+.tb-ed-card .mtk-tag-menu {
+  bottom: calc(100% + 5px);
+  gap: 5px;
+  max-height: 300px;
+  padding: 8px;
+  border-radius: 14px;
+}
+.tb-ed-card .mtk-ed-foot {
+  gap: 14px;
+  padding-top: 14px;
+}
+.tb-ed-card .mtk-btn {
+  gap: 8px;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 11px;
+  font-size: 22px;
+}
+.tb-ed-card .mtk-btn svg {
+  width: 22px;
+  height: 22px;
+}
+.tb-ed-card .mtk-ed-problem {
+  font-size: 19px;
+}
+.tb-ed-card .mtk-ed-hint {
+  /* 16 x 1.36 is 21.76; 22 wraps "To put it back in the default list, use AE Tasks" onto a second line. */
+  font-size: 21.5px;
 }
 .tb-ed-foot {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 11px;
   margin-right: auto;
-  font: 500 15px/1.2 var(--body);
+  font: 500 20px/1.2 var(--body);
   color: var(--dim);
 }
 .tb-ed-foot b {
@@ -1261,60 +1453,94 @@ body[data-perf='off'] .tb-ed-veil {
 .tb-ed-open {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--cyan);
-  font: 600 15px/1.2 var(--body);
+  font: 600 20px/1.2 var(--body);
+}
+.tb-ed-open svg {
+  width: 20px;
+  height: 20px;
 }
 
-/* The editor's checklist (tasks/board/BoardEditor.tsx EditorChecklist): the open row's round ticks under a small label and a hint.
-   A long list scrolls inside a capped height, so the card always fits the wall frame. */
+/* With a checklist: the title row, the name and the foot span the card; the fields keep Meet's two columns on the left and the
+   checklist is a 462 px column on the right. Size containment (and the list's zero flex basis) keeps the checklist from making the
+   row taller, so it stretches to the fields' height and a long list scrolls inside. */
+.tb-ed-wide .mtk-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 462px;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 12px 30px;
+  align-items: start;
+}
+.tb-ed-wide .mtk-ed-head,
+.tb-ed-wide .mtk-ed-name,
+.tb-ed-wide .mtk-ed-foot {
+  grid-column: 1 / -1;
+}
+.tb-ed-wide .mtk-ed-grid {
+  grid-column: 1;
+  grid-row: 3;
+}
+
+/* The editor's checklist (tasks/board/BoardEditor.tsx EditorChecklist): the open row's round ticks under a small label and a hint. */
 .tb-ed-check {
-  flex: 0 1 auto;
+  grid-column: 2;
+  grid-row: 3;
+  align-self: stretch;
+  contain: size;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-height: 96px;
+  gap: 5px;
+  min-height: 0;
 }
 .tb-ed-check-head {
+  flex: none;
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 5px 19px;
+}
+/* The hint wraps evenly instead of leaving one word ("it") on its second line. */
+.tb-ed-card .tb-ed-check-hint {
+  text-wrap: balance;
 }
 .tb-ed-subs {
   list-style: none;
   margin: 0;
-  padding: 0 6px 0 0;
+  padding: 0 8px 0 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  flex: 0 1 auto;
+  gap: 3px;
+  flex: 1 1 0;
   min-height: 0;
-  max-height: 168px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 .tb-ed-subs .tb-subrow {
   width: 100%;
-  min-height: 40px;
+  min-height: 54px;
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 7px 4px 7px 0;
+  gap: 14px;
+  padding: 10px 5px 10px 0;
   text-align: left;
   color: var(--tx);
-  font: 400 17px/26px var(--body);
+  font: 400 23px/35px var(--body);
 }
 .tb-ed-subs .ck {
   flex: none;
-  width: 22px;
-  height: 22px;
-  margin-top: 2px;
+  width: 30px;
+  height: 30px;
+  margin-top: 3px;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 2px solid var(--faint);
+  border: 3px solid var(--faint);
   display: grid;
   place-items: center;
+}
+.tb-ed-subs .ck svg {
+  width: 22px;
+  height: 22px;
 }
 .tb-ed-subs .tb-subrow.on .ck {
   background: var(--mint);
@@ -1340,6 +1566,7 @@ body[data-perf='off'] .tb-ed-veil {
   border-radius: 14px;
 }
 .tb-ed-check .tb-suberr {
+  flex: none;
   margin: 0;
   white-space: normal;
   line-height: 1.25;

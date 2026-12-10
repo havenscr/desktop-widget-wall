@@ -643,6 +643,12 @@
   border-radius: 50%;
   background: rgb(var(--c));
 }
+/* A tag with an icon shows its glyph in its colour in place of the dot (tasks/tagIcons.tsx TagGlyph). */
+.mtk-tag-ic {
+  display: inline-flex;
+  flex: none;
+  color: rgb(var(--c));
+}
 .mtk-tag button {
   display: grid;
   place-items: center;
