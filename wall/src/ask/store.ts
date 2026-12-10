@@ -20,6 +20,9 @@ interface AskStore {
   preview: { id: number; index: number } | null;
   /** Where focus goes when the switch next mounts (it was toggled, and toggling swaps the header it sits in). Taken once. */
   focusTo: 'switch' | null;
+  /** Text to put in the Ask field once (Ask about this thread); taken by the chat when it mounts or the value changes. Never sent by itself. */
+  draft: string | null;
+  setDraft: (text: string | null) => void;
   /** Send a question; false when it is empty or one is already on its way. `key` is the meeting on screen, or null. */
   send: (raw: string, key: string | null) => boolean;
   /** Drop the question on its way; a late answer is ignored. */
@@ -50,6 +53,8 @@ export const useAskStore = create<AskStore>((set, get) => ({
   meetView: 'today',
   preview: null,
   focusTo: null,
+  draft: null,
+  setDraft: (text) => set({ draft: text }),
   send: (raw, key) => {
     get().checkDay();
     const q = cleanQuestion(raw);
@@ -103,5 +108,5 @@ export const useAskStore = create<AskStore>((set, get) => ({
 /** Tests: back to a fresh app (no thread, Today on Meet). */
 export function resetAsk(): void {
   run++;
-  useAskStore.setState({ thread: [], day: dayOf(Date.now()), meetView: 'today', preview: null, focusTo: null });
+  useAskStore.setState({ thread: [], day: dayOf(Date.now()), meetView: 'today', preview: null, focusTo: null, draft: null });
 }

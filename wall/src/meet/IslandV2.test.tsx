@@ -4,7 +4,7 @@ import { BRIEF_CLIENT, BRIEF_EMPTY } from '../bridge/devMocks/meetBrief';
 import { V2_BUILDING, V2_CLIENT, V2_PARTNER, V2_THREAD } from '../bridge/devMocks/meetBriefV2';
 import { mocks } from '../bridge/tauri';
 import { resetAsk, useAskStore } from '../ask/store';
-import { Island } from './Island';
+import { Island, THREAD_QUESTION } from './Island';
 import type { Meeting } from './model';
 import { useOverlap, useOverlapStore } from './overlapStore';
 import { occurrenceId } from './model';
@@ -61,7 +61,10 @@ describe('the island with a v2 brief', () => {
     expect(container.querySelector('.mb-card.wide')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Ask about this thread' }));
     expect(useAskStore.getState().meetView).toBe('ask');
-    expect(asked).toMatchObject({ q: expect.stringContaining('"Kiln schedule dashboard"'), key: 'k' });
+    // The sender's subject never goes into the question, and nothing is sent until the owner sends it.
+    expect(asked).toBeNull();
+    expect(useAskStore.getState().draft).toBe(THREAD_QUESTION);
+    expect(THREAD_QUESTION).not.toContain('Kiln');
     fireEvent.click(screen.getByRole('button', { name: /Brief/ }));
     expect(container.querySelector('.mb-card.wide')).toBeNull();
     expect(screen.getByRole('heading', { name: /Settle today/ })).toBeTruthy();

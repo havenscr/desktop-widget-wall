@@ -115,6 +115,15 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
   const openPreview = useAskStore((s) => s.openPreview);
   const closePreview = useAskStore((s) => s.closePreview);
   const [text, setText] = useState('');
+  // A prefilled question (Ask about this thread) lands in the field for the owner to send; it is never sent on its own.
+  const draft = useAskStore((s) => s.draft);
+  const setDraft = useAskStore((s) => s.setDraft);
+  useEffect(() => {
+    if (draft === null) return;
+    setText(draft);
+    setDraft(null);
+    field.current?.focus();
+  }, [draft, setDraft]);
   const [now, setNow] = useState(() => Date.now());
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);

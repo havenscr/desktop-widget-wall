@@ -486,6 +486,9 @@ function UpNext({ meeting, label, next, now, view, retry, onPick }: { meeting: M
  * right), a section with nothing is not drawn. A row opens its detail over the card; Back or Escape returns. While On Air is
  * live nothing from the brief is drawn. When the meeting has nothing on file, Up next names the next one that does.
  */
+/** The question Ask about this thread puts in the Ask field. Fixed words only: no subject or sender text. */
+export const THREAD_QUESTION = 'What is the latest in this thread, and what do I need to do about it?';
+
 export function Island({ details, briefKey = null, meeting, label = null, upNext, onPick }: { details: MeetingDetails | null | undefined; briefKey?: string | null; meeting?: Meeting; label?: string | null; upNext?: Meeting; onPick?: (id: string) => void }) {
   const brief = useBrief(briefKey);
   const onAir = useOnAirLive();
@@ -505,7 +508,7 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
   useEffect(() => {
     setOverlap(briefKey, overlap ?? []);
   }, [briefKey, overlap, setOverlap]);
-  const send = useAskStore((x) => x.send);
+  const setDraft = useAskStore((x) => x.setDraft);
   const setAskView = useAskStore((x) => x.setMeetView);
   if (meeting && !onAir && brief.out?.state === 'building' && !brief.gaveUp && !brief.err) {
     return (
@@ -528,9 +531,11 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
             wide={reader.wide}
             onWide={() => setReader({ ...reader, wide: !reader.wide })}
             onBack={() => setReader(null)}
-            onAsk={(subject) => {
+            onAsk={() => {
+              // The subject is sender text: it never goes into the owner's question. The fixed question is put in the field
+              // (the Ask body has no thread field), and the owner sends it.
               setAskView('ask');
-              send(`What is the latest in the thread "${subject}", and what do I need to do about it?`, briefKey);
+              setDraft(THREAD_QUESTION);
             }}
           />
         ) : (

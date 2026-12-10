@@ -201,6 +201,16 @@ describe('the thread', () => {
   });
 });
 
+describe('a prefilled question', () => {
+  it('lands in the field once and is not sent', async () => {
+    chat();
+    await act(async () => useAskStore.getState().setDraft('What is the latest in this thread, and what do I need to do about it?'));
+    expect((screen.getByLabelText('Ask anything') as HTMLInputElement).value).toBe('What is the latest in this thread, and what do I need to do about it?');
+    expect(calls).toHaveLength(0);
+    expect(useAskStore.getState().draft).toBeNull();
+  });
+});
+
 describe('structured answers', () => {
   const S = { headline: 'The delivery moved to Jan 13.', sections: [{ title: 'What changed', items: ['Moved from Jan 6.', 'Warehouse closed that week.'] }, { title: 'Still open', items: ['Confirm in writing.'] }], task: null };
 
