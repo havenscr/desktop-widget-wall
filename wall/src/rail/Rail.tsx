@@ -16,6 +16,8 @@ import { alarmChipText, useOpenAlarms } from '../home/useSecurity';
 import { tip } from '../ui/HoverTip';
 import { useToolsStore } from '../tools/store';
 import { useWatchStore } from '../unwind/watch/store';
+import { FollowUpsBadge } from '../meet/FollowUps';
+import { usePendingCount } from '../meet/followupsStore';
 
 const PLACE_ICONS: Record<'work' | 'home' | 'unwind', Icon> = {
   work: IconBriefcase,
@@ -25,6 +27,7 @@ const PLACE_ICONS: Record<'work' | 'home' | 'unwind', Icon> = {
 
 export function Rail() {
   const active = usePlaceStore((s) => s.active);
+  const pendingFollowUps = usePendingCount();
   const setActive = usePlaceStore((s) => s.setActive);
   const alarms = useOpenAlarms();
   const toolsOpen = useToolsStore((s) => s.open);
@@ -93,6 +96,7 @@ export function Rail() {
       >
         <IconUsers size={30} stroke={1.8} aria-hidden="true" />
         Meet
+        <FollowUpsBadge count={pendingFollowUps} />
       </button>
       <button
         type="button"

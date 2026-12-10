@@ -796,3 +796,8 @@ body[data-perf='off'] .mtk-spin {
   gap: 10px;
   padding: 6px 4px;
 }
+
+/* The Meet rail key holds the follow-ups count. */
+.rb:has(> .mtk-rail-count) {
+  position: relative;
+}
