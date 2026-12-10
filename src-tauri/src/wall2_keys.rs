@@ -24,7 +24,7 @@
 //! from the wall2 window (`send_pass`): the three recording keys (`RECORDING_KEYS`, whose recorder
 //! hotkeys are global) are sent whatever is in front while the native signal says a recorder is
 //! running, only as their fixed chord; the three PowerToys tool keys (`TOOL_KEYS`) are sent
-//! whatever is in front, as PowerToys' own shortcut.
+//! whatever is in front, only as their default shortcut.
 //! Every decision below is a pure function with a test; the Win32 calls are in the `win`
 //! module, compiled on Windows only.
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -251,10 +251,12 @@ pub(crate) fn is_global_chord(steps: &[Step]) -> bool {
 pub(crate) const RECORDING_KEYS: [(&str, &str); 3] = [("rec-stop", "F10"), ("rec-toggle", "F9"), ("rec-marker", "Ctrl+M")];
 
 /// The PowerToys keys that open a tool of their own over the whole screen (PowerToys Run, Color
-/// picker, Text Extractor). PowerToys catches their shortcut whatever is in front and they act on no
-/// window, so they are sent whatever is in front, as PowerToys' own current shortcut (`send_pass`).
+/// picker, Text Extractor) and the default shortcut each must still be. PowerToys catches it
+/// whatever is in front and the tool acts on no window, so the key is sent whatever is in front
+/// (`send_pass`). A shortcut changed in PowerToys gets no pass and is checked like any other key,
+/// since it could be anything (Alt+F4) and PowerToys may not be running to catch it.
 /// "Keep window on top" and "Paste as plain text" act on the window in front and are not here.
-pub(crate) const TOOL_KEYS: [&str; 3] = ["pt-run", "pt-color", "pt-ocr"];
+pub(crate) const TOOL_KEYS: [(&str, &str); 3] = [("pt-run", "Alt+Space"), ("pt-color", "Win+Shift+C"), ("pt-ocr", "Win+Shift+T")];
 
 /// Proof that a library key may skip the "program in front" check: a recording key while a
 /// recorder runs, or a PowerToys tool key. It cannot be built anywhere but `send_pass`, so a send
@@ -265,12 +267,12 @@ pub(crate) struct SendPass(());
 /// The two exceptions to "a library key goes only to its group's programs". A recording key: the
 /// id is one of `RECORDING_KEYS`, its chord is exactly the one listed for it, and `recording` (the
 /// native signal, read in Rust by the command, never taken from the page) is true. A tool key: the
-/// id is one of `TOOL_KEYS` and it has a chord (PowerToys' own, as `resolve_library` read it).
-/// Anything else gets None and is checked like any other key.
+/// id is one of `TOOL_KEYS` and its chord is exactly the default listed for it. Anything else gets
+/// None and is checked like any other key.
 pub(crate) fn send_pass(id: &str, steps: &[Step], recording: bool) -> Option<SendPass> {
-    let tool = TOOL_KEYS.contains(&id) && !steps.is_empty();
-    let rec = recording
-        && RECORDING_KEYS.iter().find(|(key, _)| *key == id).and_then(|(_, chord)| parse_chord(chord)).is_some_and(|fixed| fixed == steps);
+    let fixed_for = |list: &[(&str, &str)]| list.iter().find(|(key, _)| *key == id).and_then(|(_, chord)| parse_chord(chord)).is_some_and(|fixed| fixed == steps);
+    let tool = fixed_for(&TOOL_KEYS);
+    let rec = recording && fixed_for(&RECORDING_KEYS);
     (tool || rec).then_some(SendPass(()))
 }
 
@@ -3260,7 +3262,7 @@ mod tests {
     fn no_other_library_key_gets_the_pass_even_while_recording() {
         let notepad = rem(r"C:\Apps\notepad.exe");
         let live = Live { image: Some(r"C:\Apps\notepad.exe".into()), ..good_live() };
-        let named: Vec<&str> = RECORDING_KEYS.iter().map(|(id, _)| *id).chain(TOOL_KEYS).collect();
+        let named: Vec<&str> = RECORDING_KEYS.iter().map(|(id, _)| *id).chain(TOOL_KEYS.iter().map(|(id, _)| *id)).collect();
         let mut tried = 0;
         for e in wall2_keylib::LIBRARY {
             if named.contains(&e.id) {
@@ -3304,9 +3306,9 @@ mod tests {
         let notepad = rem(r"C:\Apps\notepad.exe");
         let live = Live { image: Some(r"C:\Apps\notepad.exe".into()), ..good_live() };
         let closed = Live { exists: false, ..Live::default() };
-        for id in TOOL_KEYS {
-            let (set, key) = resolve_library(id).unwrap();
-            let KeyAction::Chord(steps) = key.action else { panic!("{id} is not a chord") };
+        for (id, chord) in TOOL_KEYS {
+            let (set, _) = resolve_library(id).unwrap();
+            let steps = parse_chord(chord).unwrap();
             for recording in [false, true] {
                 let pass = send_pass(id, &steps, recording);
                 assert!(pass.is_some(), "{id}");
@@ -3316,6 +3318,12 @@ mod tests {
                 assert_eq!(plan_target_for(&set, &steps, Some(&notepad), &live, pass), Ok(false), "{id} with Notepad in front");
             }
             assert_eq!(send_pass(id, &[], false), None, "{id} with no chord");
+            // A shortcut changed in PowerToys gets no pass: it is checked like any key, so a closed window refuses.
+            for other in ["Alt+F4", "Ctrl+W", "Win+Shift+S", "Alt+Space, Enter", "F4"] {
+                let steps = parse_chord(other).unwrap();
+                assert_eq!(send_pass(id, &steps, true), None, "{id} as {other}");
+                assert_eq!(plan_target_for(&set, &steps, Some(&notepad), &closed, None), Err(Refusal::Gone), "{id} as {other}");
+            }
         }
         // The PowerToys keys that act on the window in front keep the check.
         for id in ["pt-top", "pt-plain"] {

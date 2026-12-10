@@ -3932,8 +3932,8 @@ the selector for Watt to keep quiet (not wired in here).
 
 **Rust, guarded.** The three recording keys (`rec-stop` F10, `rec-toggle` F9, `rec-marker` Ctrl+M)
 belong to the Recording group, whose keys go only to Camtasia or OBS in front; Camtasia's recorder
-hotkeys are global, so these three, and only these, may be sent whatever is in front. All of
-these must hold (`recording_pass` in `wall2_keys.rs`, with a test for each): the library id is one
+hotkeys are global, so these three may be sent whatever is in front (the PowerToys tool keys
+below are the only other keys that may). All of these must hold (`send_pass` in `wall2_keys.rs`, with a test for each): the library id is one
 of the three, its chord is exactly the fixed one, and the native recording signal
 (`wall2_signals::recording_now`, read in Rust inside `wall2_keys_send_library`, after the window
 check, never taken from the page) is on. The pass is a value only that function can build; a key
@@ -3942,7 +3942,9 @@ of a set never gets one; Win+L and Ctrl+Alt+Delete stay refused. The page sends 
 **PowerToys tool keys.** PowerToys Run, Color picker and Copy screen text (`TOOL_KEYS`: `pt-run`,
 `pt-color`, `pt-ocr`) open a PowerToys tool over the whole screen and act on no window, and
 PowerToys catches their shortcut whatever is in front. So `send_pass` also grants them the pass,
-always, as PowerToys' own current shortcut, by library id only. Without it they went to the window
+by library id only, when the tool is on in PowerToys and its shortcut is still the default
+(Alt+Space, Win+Shift+C, Win+Shift+T). A shortcut changed in PowerToys gets no pass and is
+checked like any other key, since it could be anything (Alt+F4) and PowerToys may not be running. Before this pass they went to the window
 last in front, and once that window had closed (the Text Extractor's own capture overlay is one)
 the key answered "That window is not open any more". Keep window on top and Paste as plain text
 act on the window in front and keep the check.
