@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { mocks } from '../bridge/tauri';
-import { addFromClick, boardReadDone, isLocked, missedLine, resetLocksForTests, tryLock } from './addFlow';
+import { addFromClick, boardReadDone, isLocked, missedLine, resetLocksForTests, settleLock, tryLock } from './addFlow';
 import { RECENT_KEY } from './followupsModel';
 import type { TaskDraft } from './taskDraft';
 
@@ -131,6 +131,30 @@ it('the Add locks per suggestion id until a board read that started after it', a
   expect(isLocked('k:m1:1')).toBe(false);
   expect(tryLock('other')).toBe(true);
   expect(tryLock('other')).toBe(false);
+  // Still running: no read frees it, whenever it started.
+  boardReadDone(Date.now() + 60_000);
+  expect(isLocked('other')).toBe(true);
+  settleLock('other');
+});
+
+it('a board read that starts and ends while the POST is pending never frees the lock', async () => {
+  let land: (id: string) => void = () => undefined;
+  mocks.set('wall2_task_add', () => new Promise<string>((r) => (land = r)));
+  for (const c of ['wall2_task_estimate', 'wall2_task_tags', 'wall2_task_list']) mocks.set(c, () => (c === 'wall2_task_tags' ? [] : undefined));
+  const first = addFromClick(CLICK, 'k:m9:1', DRAFT, KNOWN, NOW);
+  await new Promise((r) => setTimeout(r, 2));
+  // A read starts after the press, before the POST lands, and finishes.
+  boardReadDone(Date.now());
+  expect(isLocked('k:m9:1')).toBe(true);
+  await expect(addFromClick(CLICK, 'k:m9:1', DRAFT, KNOWN, NOW)).resolves.toBeNull();
+  land('new-9');
+  await first;
+  // That read started before the chain settled: the lock holds until a later read.
+  boardReadDone(Date.now() - 1);
+  expect(isLocked('k:m9:1')).toBe(true);
+  await new Promise((r) => setTimeout(r, 2));
+  boardReadDone(Date.now());
+  expect(isLocked('k:m9:1')).toBe(false);
 });
 
 it('anything but a click is refused, and so is a bad draft', async () => {

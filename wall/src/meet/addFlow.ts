@@ -20,8 +20,11 @@ export interface AddResult {
   missed: AddStep[];
 }
 
-/** Locked suggestion ids and when each locked (epoch ms). */
-const locks = new Map<string, number>();
+/**
+ * Locked suggestion ids: `null` while the add chain is still running, then the time it settled (epoch ms). Only a board
+ * read that started after the chain settled frees the lock, so a read that overlaps the POST can never free it early.
+ */
+const locks = new Map<string, number | null>();
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -45,17 +48,25 @@ export function isLocked(id: string): boolean {
 
 /** Locks a suggestion id; false when it is locked already (a second press). */
 export function tryLock(id: string, now = Date.now()): boolean {
+  void now;
   if (locks.has(id)) return false;
-  locks.set(id, now);
+  locks.set(id, null);
   changed();
   return true;
+}
+
+/** The chain for a locked id settled (added, partly added or failed): from now a board read may free it. */
+export function settleLock(id: string, at = Date.now()): void {
+  if (!locks.has(id)) return;
+  locks.set(id, at);
+  changed();
 }
 
 /** A board read that started at `startedAt` finished: every lock taken before it is released. */
 export function boardReadDone(startedAt: number): void {
   let any = false;
   for (const [id, at] of locks) {
-    if (at <= startedAt) {
+    if (at !== null && at < startedAt) {
       locks.delete(id);
       any = true;
     }
@@ -83,11 +94,12 @@ async function addDraft(draft: TaskDraft): Promise<AddResult> {
     throw new Error(addReason(e));
   }
   if (typeof id !== 'string' || id === '') throw new Error(addReason(null));
+  // The task exists now: note its title at once, so the follow-ups dedupe sees it even if a later write fails.
+  noteRecentTask(draft.title);
   const missed: AddStep[] = [];
   if (draft.estimate !== null) await invoke('wall2_task_estimate', { id, estimate: draft.estimate }).catch(() => missed.push('estimate'));
   if (draft.tags.length > 0) await invoke('wall2_task_tags', { id, tags: draft.tags }).catch(() => missed.push('tags'));
   if (draft.list !== null) await invoke('wall2_task_list', { id, list: draft.list }).catch(() => missed.push('list'));
-  noteRecentTask(draft.title);
   return { id, missed };
 }
 
@@ -105,7 +117,11 @@ export async function addFromClick(event: ClickLike, suggestionId: string, draft
   const problem = draftProblem(draft, known, now);
   if (problem) throw new Error(problem);
   if (!tryLock(suggestionId)) return null;
-  return addDraft(draft);
+  try {
+    return await addDraft(draft);
+  } finally {
+    settleLock(suggestionId);
+  }
 }
 
 /** "Added; the estimate and list were not set" for writes that missed. */

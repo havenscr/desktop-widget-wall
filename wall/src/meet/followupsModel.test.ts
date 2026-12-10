@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { mocks } from '../bridge/tauri';
-import { boardReadDone, isLocked, resetLocksForTests, tryLock } from './addFlow';
+import { boardReadDone, isLocked, resetLocksForTests, settleLock, tryLock } from './addFlow';
 import { FOLLOWUPS_KEY, RECENT_KEY, byMeeting, cleanFollowups, emptyState, ingest, loadFollowups, markHandled, noteRecentTask, pending, prune, recentTitles, saveFollowups, tickedFirst } from './followupsModel';
 import { selectPending, useFollowups } from './followupsStore';
 
@@ -103,6 +103,7 @@ it('the store reads the board for the dedupe and frees the Add locks taken befor
   useFollowups.getState().see(M1, cleanFollowups(RAW));
   expect(JSON.parse(localStorage.getItem(FOLLOWUPS_KEY)!).queue).toHaveLength(3);
   expect(tryLock('k:m1:0')).toBe(true);
+  settleLock('k:m1:0');
   await new Promise((r) => setTimeout(r, 2));
   mocks.set('wall2_tasks_board', () => [{ id: 't1', title: 'Share the slides', due: null }]);
   await useFollowups.getState().readBoard();
@@ -112,11 +113,12 @@ it('the store reads the board for the dedupe and frees the Add locks taken befor
   expect(selectPending(useFollowups.getState()).map((q) => q.id)).toEqual(['k:m1:2']);
   // A failed read keeps the last good one and the locks.
   tryLock('k:m1:2');
+  settleLock('k:m1:2');
   mocks.set('wall2_tasks_board', () => {
     throw new Error('down');
   });
   await useFollowups.getState().readBoard();
   expect(isLocked('k:m1:2')).toBe(true);
   expect(useFollowups.getState().openTitles).toEqual(['Share the slides']);
-  boardReadDone(Date.now() + 1);
+  boardReadDone(Date.now() + 10);
 });
