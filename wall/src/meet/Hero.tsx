@@ -266,12 +266,18 @@ function Keys({ meeting, m, openKey, showBrief }: { meeting: Meeting | undefined
   const { press, onKeyDown } = useKeyPress(showBrief, () => undefined);
   // Rust keeps the invite of the meeting the call is on, so Chat panel still works when an overrunning meeting drops out of the
   // calendar read. Kept while the call lasts, let go when it ends or the meeting changes.
+  // A renewed action key (every read mints one) re-holds under the newest key with no release in between; Rust's hold replaces
+  // the held invite and answers only for its own key. The release follows the meeting (its occurrence), not the key.
   const heldKey = call && meeting?.canJoin ? meeting.key : undefined;
+  const heldAt = heldKey && meeting ? occurrenceKey(meeting) : undefined;
   useEffect(() => {
     if (!heldKey) return;
     void invoke('wall2_meet_hold_invite', { key: heldKey }).catch(() => undefined);
-    return () => void invoke('wall2_meet_hold_invite', { key: null }).catch(() => undefined);
   }, [heldKey]);
+  useEffect(() => {
+    if (!heldAt) return;
+    return () => void invoke('wall2_meet_hold_invite', { key: null }).catch(() => undefined);
+  }, [heldAt]);
   if (call) {
     const specs = callKeys(call.kind, call.camera);
     const ctx: KeyCtx = { meeting, kind: call.kind, groups, press, onKeyDown };

@@ -57,6 +57,13 @@ export function RunningLateKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeti
     setBusy(false);
     clearTimeout(timer.current);
   }, [occ]);
+  // The same meeting going dim (Rust no longer allows a post) closes the menu and drops the note, so coming back starts clean.
+  const live = state === 'ok';
+  useEffect(() => {
+    if (live) return;
+    setOpen(false);
+    setNote(null);
+  }, [live]);
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {

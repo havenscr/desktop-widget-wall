@@ -106,10 +106,12 @@ export function DndKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeting | und
     invoke('wall2_meet_dnd', { key: keyRef.current, on: !on })
       .then(
         (v) => {
-          if (!here()) return;
           const a = readAnswer(v);
-          if (a.state === 'off' || a.state === 'on-wall' || a.state === 'on-elsewhere') setFound(a);
-          else {
+          // Presence belongs to the person, not the meeting: the answer applies whatever meeting shows now, so the next press
+          // toggles the right way. Only the note belongs to the meeting it was pressed on.
+          if (a.state === 'off' || a.state === 'on-wall' || a.state === 'on-elsewhere') {
+            if (mounted.current) setFound(a);
+          } else if (here()) {
             setNote(dndNote(a.state));
             clearTimeout(timer.current);
             timer.current = setTimeout(() => setNote(null), DND_NOTE_MS);

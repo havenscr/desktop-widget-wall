@@ -220,3 +220,15 @@ it('a real switch to another meeting still closes the menu', async () => {
   await flush();
   expect(screen.queryByRole('menu')).toBeNull();
 });
+
+it('the same meeting going dim and back closes the menu and drops the note', async () => {
+  const { rerender } = draw(meeting('ok'));
+  fireEvent.click(screen.getByRole('button', { name: 'Running late' }));
+  expect(screen.getByRole('menu')).toBeTruthy();
+  redraw(rerender, { ...meeting('not-allowed'), key: '2-0' });
+  await flush();
+  redraw(rerender, { ...meeting('ok'), key: '3-0' });
+  await flush();
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Running late' }).textContent).toBe('Running late');
+});

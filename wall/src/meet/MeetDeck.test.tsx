@@ -410,6 +410,21 @@ it('a call on a joinable meeting asks Rust to keep its invite, so Chat panel sti
   expect(holds.at(-1)).toEqual({ key: null });
 });
 
+it('a renewed meeting key during a call re-holds under the newest key with no release in between', async () => {
+  let list = [m('1-0', 'Design review', -10, 20, { canJoin: true, details })];
+  serve(list);
+  mocks.set('wall2_meet_next', () => ({ accounts, meetings: list }));
+  await setCall(call());
+  await renderMeet();
+  expect(holds).toEqual([{ key: '1-0' }]);
+  list = [m('1-1', 'Design review', -10, 20, { canJoin: true, details })];
+  await flush(5 * 60_000 + 10);
+  expect(holds).toEqual([{ key: '1-0' }, { key: '1-1' }]);
+  await setCall(null);
+  await flush(10);
+  expect(holds).toEqual([{ key: '1-0' }, { key: '1-1' }, { key: null }]);
+});
+
 it('a call in the browser keeps all eight keys dashed or dim', async () => {
   serve([m('1-0', 'Design review', -10, 20, { canJoin: true, details })]);
   await setCall(call({ kind: 'browser' }));

@@ -142,7 +142,7 @@ it('the answer words are read safely', () => {
   expect(dndLabel('Do Not Disturb', { state: 'on-wall' })).toBe('DND on');
 });
 
-it('a switch to another meeting before a press resolves leaves the key enabled and drops the answer', async () => {
+it("a switch to another meeting before a press resolves leaves the key enabled and keeps the answer, since presence is the person's", async () => {
   let release: (v: unknown) => void = () => undefined;
   mocks.set('wall2_meet_dnd', () => new Promise((resolve) => (release = resolve)));
   const ui = (m: Meeting) => (
@@ -161,7 +161,13 @@ it('a switch to another meeting before a press resolves leaves the key enabled a
   release({ state: 'on-wall', until });
   await flush();
   expect((key() as HTMLButtonElement).disabled).toBe(false);
-  expect(key().textContent).toBe('Do Not Disturb');
+  expect(key().className).toContain('lit');
+  // The next press clears it, the right way round.
+  calls = [];
+  mocks.set('wall2_meet_dnd', (args) => (calls.push({ command: 'dnd', args }), { state: 'off' }));
+  fireEvent.click(key());
+  await flush();
+  expect(calls).toEqual([{ command: 'dnd', args: { key: '2-0', on: false } }]);
 });
 
 const ui = (m: Meeting) => (
