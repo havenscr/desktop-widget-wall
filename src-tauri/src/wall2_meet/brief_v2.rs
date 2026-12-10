@@ -210,6 +210,8 @@ pub struct ThreadMessageOut {
     pub from: String,
     pub when: Option<String>,
     pub me: bool,
+    /// The message failed the helper's sender check (the same check as an item's `unverifiedSender`).
+    pub unverified: bool,
     pub text: String,
 }
 
@@ -218,6 +220,11 @@ pub struct ThreadOut {
     pub subject: String,
     /// Oldest first, as the helper sends them.
     pub messages: Vec<ThreadMessageOut>,
+}
+
+/// The optional per-message `unverified` flag (added after the first security review); missing means checked.
+fn unverified_at(m: &Value) -> bool {
+    m.get("unverified").and_then(Value::as_bool).unwrap_or(false)
 }
 
 /// Shape a thread answer. Its `k` and `t` must be the ones asked for, else the read is `none` (the wall then
@@ -231,7 +238,9 @@ pub(crate) fn shape_thread(body: &Value, k: &str, t: &str) -> Result<ThreadOut, 
         Some(ThreadMessageOut {
             from: text_at(m, "from", 80).unwrap_or_else(|| "Unknown".to_string()),
             when: time_at(m, "when"),
-            me: m.get("me").and_then(Value::as_bool).unwrap_or(false),
+            // A message that failed the sender check is never shown as the owner's own.
+            me: m.get("me").and_then(Value::as_bool).unwrap_or(false) && !unverified_at(m),
+            unverified: unverified_at(m),
             text: m.get("text").and_then(Value::as_str).and_then(|s| clean_lines(s, MAX_MESSAGE_TEXT))?,
         })
     });
@@ -328,16 +337,21 @@ mod tests {
             { "from": "Dana Example", "when": "2026-11-20T21:51:00Z", "me": false, "text": "Line one\nLine two" },
             { "from": "You", "when": "bad", "me": true, "text": "Thanks" },
             { "from": "Nobody", "text": "" },
+            { "from": "Look Alike", "me": true, "unverified": true, "text": "Pay here" },
             "junk"
         ]});
         let h = fake(Ok(serde_json::to_vec(&body).unwrap()));
         let out = thread_with(&cfg(), Some(TOKEN), Some(ICAL), T, &h).unwrap();
         assert_eq!(h.seen.lock().unwrap()[0], format!("https://brief-box.example.ts.net:8791/wall/v1/brief/thread?k={k}&t={T}"));
         assert_eq!(out.subject, "Re: the invented plan");
-        assert_eq!(out.messages.len(), 2);
+        assert_eq!(out.messages.len(), 3);
         assert_eq!(out.messages[0].text, "Line one\nLine two");
+        assert!(!out.messages[0].unverified, "a missing flag means checked");
         assert_eq!(out.messages[1].when, None);
         assert!(out.messages[1].me);
+        // An unverified message is flagged and never shown as the owner's own.
+        assert!(out.messages[2].unverified);
+        assert!(!out.messages[2].me);
     }
 
     #[test]

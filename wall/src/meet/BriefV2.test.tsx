@@ -105,6 +105,48 @@ describe('building', () => {
 
 const item: BriefItem = { ...V2_CLIENT.items[0], thread: T3 };
 
+describe('sender not checked', () => {
+  const bad: BriefItem = { ...V2_CLIENT.items[0], thread: T3, unverifiedSender: true };
+  const out = { ...V2_CLIENT, items: [bad, V2_CLIENT.items[1]] };
+
+  it('the Threads row carries the tag', () => {
+    const { container } = render(<BriefV2 out={out} meeting={mtg()} people={people} onOpen={() => {}} />);
+    const rows = container.querySelectorAll('.mb-th');
+    expect(rows[0].textContent).toContain('Sender not checked');
+    expect(rows[1].textContent).not.toContain('Sender not checked');
+  });
+
+  it('the reader header carries it while loading, once loaded and on the fallback', async () => {
+    let answer: (v: unknown) => void = () => {};
+    mocks.set('wall2_meet_brief_thread', () => new Promise((r) => (answer = r)));
+    const { container, unmount } = render(<ThreadReader briefKey="b" item={bad} thread={T3} wide={false} onWide={() => {}} onBack={() => {}} onAsk={() => {}} />);
+    expect(container.querySelector('.mb-hd .meet-brief-tag')?.textContent).toBe('Sender not checked');
+    await act(async () => answer(V2_THREAD));
+    expect(container.querySelector('.mb-reader')).toBeTruthy();
+    expect(container.querySelector('.mb-hd .meet-brief-tag')).toBeTruthy();
+    unmount();
+    mocks.set('wall2_meet_brief_thread', () => Promise.reject('none'));
+    const fb = render(<ThreadReader briefKey="b" item={bad} thread={T3} wide={false} onWide={() => {}} onBack={() => {}} onAsk={() => {}} />);
+    await act(async () => {});
+    expect(fb.container.querySelector('.mb-rfallback')).toBeTruthy();
+    expect(fb.container.querySelector('.mb-hd .meet-brief-tag')).toBeTruthy();
+  });
+
+  it('each unchecked message is tagged in the list and when open', async () => {
+    const msgs = V2_THREAD.messages.map((m, k) => (k === 3 ? { ...m, me: false, from: 'Look Alike', unverified: true } : m));
+    mocks.set('wall2_meet_brief_thread', () => ({ ...V2_THREAD, messages: msgs }));
+    const { container } = render(<ThreadReader briefKey="b" item={item} thread={T3} wide={false} onWide={() => {}} onBack={() => {}} onAsk={() => {}} />);
+    await act(async () => {});
+    const opts = screen.getAllByRole('option');
+    expect(opts[0].textContent).toContain('Sender not checked');
+    expect(opts[1].textContent).not.toContain('Sender not checked');
+    expect(container.querySelector('.mb-mh')?.textContent).toContain('Sender not checked');
+    expect(container.querySelector('.mb-hd .meet-brief-tag')).toBeNull();
+    fireEvent.click(opts[1]);
+    expect(container.querySelector('.mb-mh')?.textContent).not.toContain('Sender not checked');
+  });
+});
+
 describe('the thread reader', () => {
   it('reads the whole thread: newest first in the list, the newest in full with its line breaks', async () => {
     let asked: unknown = null;

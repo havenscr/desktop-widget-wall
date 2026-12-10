@@ -2302,3 +2302,10 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-conflict svg {
   flex: none;
 }
+/* The Sender not checked tag stays whole beside the reader's subject, in every read state. */
+.mb-hd-tag {
+  flex: none;
+}
+.mb-th-s .meet-brief-tag {
+  margin-right: 8px;
+}

@@ -169,6 +169,8 @@ export interface ThreadMessage {
   from: string;
   when: string | null;
   me: boolean;
+  /** The message failed the helper's sender check (optional; missing means checked). */
+  unverified?: boolean;
   text: string;
 }
 

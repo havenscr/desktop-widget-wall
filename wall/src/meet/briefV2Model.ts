@@ -41,6 +41,8 @@ export interface ThreadRow {
   sub: string;
   pinned: boolean;
   icon: 'mail' | 'chat';
+  /** The item failed the sender check: the row carries the Sender not checked tag. */
+  unverified: boolean;
 }
 
 export interface FileRow {
@@ -134,6 +136,7 @@ export function threadRows(out: BriefOut, sharpen: Pick<Sharpen, 'pins' | 'hidde
       sub: threadSub(i, now),
       pinned: pinRank(i) >= 0,
       icon: i.source === 'chat' ? 'chat' : 'mail',
+      unverified: i.unverifiedSender,
     })),
   };
 }

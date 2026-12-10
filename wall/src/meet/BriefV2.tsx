@@ -2,7 +2,7 @@ import { IconAddressBook, IconCalendar, IconEdit, IconEye, IconEyeOff, IconFile,
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { BriefOut } from '../bridge/meetBrief';
 import { tip } from '../ui/HoverTip';
-import { BUILDING_LINE, shortDate } from './briefModel';
+import { BUILDING_LINE, NOT_CHECKED, shortDate } from './briefModel';
 import { capsOf, cardOf, headerOf, progressLine, type CardModel, type SectionKey, type ThreadRow } from './briefV2Model';
 import type { Meeting, Person } from './model';
 import { CALL_TYPES, MAX_NOTE, sharpenKey, togglePin, toggleHide, useSharpen, type Sharpen } from './sharpen';
@@ -105,7 +105,10 @@ function Threads({ m, cap, onOpen }: { m: CardModel; cap: number; onOpen: (r: Th
             <I size={18} stroke={1.8} aria-hidden="true" />
             <span className="mb-th-t ellipsis">{r.title}</span>
             <span className="mb-th-n">{r.count}</span>
-            <span className="mb-th-s ellipsis">{r.sub}</span>
+            <span className="mb-th-s ellipsis">
+              {r.unverified && <span className="meet-brief-tag">{NOT_CHECKED}</span>}
+              {r.sub}
+            </span>
           </button>
         );
       })}

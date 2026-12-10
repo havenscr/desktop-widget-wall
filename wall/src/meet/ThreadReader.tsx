@@ -76,6 +76,7 @@ export function ThreadReader({ briefKey, item, thread, wide, onWide, onBack, onA
           {subject}
           {sub && <span className="meet-brief-dim">{` · ${sub}`}</span>}
         </span>
+        {item.unverifiedSender && <span className="meet-brief-tag mb-hd-tag">{NOT_CHECKED}</span>}
         <span className="mb-hd-r">
           <button type="button" className="meet-btn" onClick={onWide} aria-pressed={wide} {...tip(wide ? 'Back to the card size' : 'Widen over the meeting')}>
             {wide ? <IconArrowsMinimize size={16} aria-hidden="true" /> : <IconArrowsMaximize size={16} aria-hidden="true" />}
@@ -106,6 +107,7 @@ export function ThreadReader({ briefKey, item, thread, wide, onWide, onBack, onA
                     <span className="ellipsis" data-me={m.me ? 'true' : undefined}>
                       {m.me ? 'You' : m.from}
                     </span>
+                    {m.unverified && <span className="meet-brief-tag">{NOT_CHECKED}</span>}
                     <span className="mb-rl-d">{msgWhen(m.when)}</span>
                   </span>
                   <span className="mb-rl-p">{previewOf(m.text)}</span>
@@ -115,6 +117,7 @@ export function ThreadReader({ briefKey, item, thread, wide, onWide, onBack, onA
           <div className="mb-rmsg">
             <div className="mb-mh">
               <b>{msg.me ? 'You' : msg.from}</b>
+              {msg.unverified && <span className="meet-brief-tag">{NOT_CHECKED}</span>}
               <span>{msgWhen(msg.when)}</span>
             </div>
             <div className="mb-txt">{msg.text}</div>
@@ -123,7 +126,6 @@ export function ThreadReader({ briefKey, item, thread, wide, onWide, onBack, onA
         </div>
       ) : (
         <div className="mb-rmsg mb-rfallback" aria-busy={read.kind === 'wait'}>
-          {item.unverifiedSender && <span className="meet-brief-tag">{NOT_CHECKED}</span>}
           {read.kind === 'wait' ? <div className="mb-quiet">Reading the thread...</div> : item.preview && <div className="mb-txt">{item.preview}</div>}
           {read.kind === 'none' && item.actions.length > 0 && (
             <ul className="meet-brief-acts">
