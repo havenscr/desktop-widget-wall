@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
-import { resetLocksForTests } from '../meet/addFlow';
+import { boardReadDone, resetLocksForTests } from '../meet/addFlow';
+import { useTaskEdit } from '../meet/taskEditStore';
 import type { TaskItem } from '../tasks/model';
-import { ASK_TASK_HEAD, AskTaskCard, askTaskDraft, askTaskId } from './AskTaskCard';
+import { ASK_TASK_HEAD, AskTaskCard, askTaskDraft, askTaskId, AskTaskSlot } from './AskTaskCard';
 import { ASK_TASKS_MAX, askTasksField } from './askTasks';
 import { taskOf } from './model';
 import { useAskStore } from './store';
@@ -47,7 +48,7 @@ it('the card shows the task, and Add writes it once', async () => {
     fireEvent.click(screen.getByRole('button', { name: /Add task/ }));
   });
   expect(sent).toEqual(['add', 'wall2_task_estimate', 'wall2_task_tags', 'wall2_task_list']);
-  expect(onAdded).toHaveBeenCalledWith('new-1');
+  expect(onAdded).toHaveBeenCalledWith({ id: 'new-1', missed: [] });
   expect(screen.getByRole('button', { name: /Added/ })).toHaveProperty('disabled', true);
   expect(screen.getByRole('status').textContent).toBe('Added to the task app');
 });
@@ -100,4 +101,54 @@ it('a question sends the open tasks from the last board read, capped at 30', asy
   expect(tasks[0]).toMatchObject({ list: 'AE Work', quadrant: 'q3' });
   useAskStore.getState().cancel();
   useFollowups.setState({ openTasks: [] });
+});
+
+it('the real slot keeps its Added line, with the missed fields, across a remount, and Set the rest repairs that task', async () => {
+  useTaskEdit.setState({ editing: null, askDrafts: {}, owedDraft: null, askResults: {} });
+  mocks.set('wall2_tasks_lists', () => ['AE Work']);
+  mocks.set('wall2_task_tag_list', () => [{ label: 'Northwind', key: 'northwind' }]);
+  const adds: string[] = [];
+  let tagsDown = true;
+  mocks.set('wall2_task_add', () => (adds.push('add'), 'new-7'));
+  mocks.set('wall2_task_estimate', () => undefined);
+  mocks.set('wall2_task_list', () => undefined);
+  mocks.set('wall2_task_tags', () => {
+    if (tagsDown) throw new Error('down');
+    return [];
+  });
+  const first = render(<AskTaskSlot answerId="a7" task={PROPOSED} />);
+  await act(async () => {});
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /Add task/ }));
+  });
+  expect(screen.getByRole('status').textContent).toMatch(/Added: Send the revised quote/);
+  expect(screen.getByRole('status').textContent).toMatch(/the tags were not set/);
+  first.unmount();
+  // A tab switch remounts the slot: the Added line comes back, never a live Add.
+  render(<AskTaskSlot answerId="a7" task={PROPOSED} />);
+  await act(async () => {});
+  expect(screen.queryByRole('button', { name: /Add task/ })).toBeNull();
+  expect(screen.getByRole('status').textContent).toMatch(/the tags were not set/);
+  await new Promise((r) => setTimeout(r, 2));
+  boardReadDone(Date.now());
+  tagsDown = false;
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Set the rest' }));
+  });
+  expect(adds).toEqual(['add']);
+  expect(screen.getByRole('status').textContent).not.toMatch(/not set/);
+  expect(screen.queryByRole('button', { name: 'Set the rest' })).toBeNull();
+});
+
+it('Not now on the real slot holds across a remount', async () => {
+  useTaskEdit.setState({ editing: null, askDrafts: {}, owedDraft: null, askResults: {} });
+  mocks.set('wall2_tasks_lists', () => ['AE Work']);
+  mocks.set('wall2_task_tag_list', () => [{ label: 'Northwind', key: 'northwind' }]);
+  const first = render(<AskTaskSlot answerId="a8" task={PROPOSED} />);
+  await act(async () => {});
+  fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+  first.unmount();
+  const { container } = render(<AskTaskSlot answerId="a8" task={PROPOSED} />);
+  await act(async () => {});
+  expect(container.textContent).toBe('');
 });

@@ -65,7 +65,7 @@ afterEach(() => {
   mocks.clear();
   resetLocksForTests();
   useFollowups.setState({ state: emptyState(), openTasks: [], openTitles: [] });
-  useTaskEdit.setState({ editing: null, askDrafts: {}, owedDraft: null });
+  useTaskEdit.setState({ editing: null, askDrafts: {}, owedDraft: null, askResults: {} });
 });
 
 it('after a call ends, the wrap-up takes the card and queues the suggestions; Later puts the brief back', async () => {
