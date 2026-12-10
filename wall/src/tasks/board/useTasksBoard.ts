@@ -16,6 +16,8 @@ export type BoardStatus = 'loading' | 'ready' | 'unconfigured' | 'error';
 
 export interface TasksBoardState {
   status: BoardStatus;
+  /** Reads the board again (the editor's Save calls it after its writes). */
+  refresh: () => Promise<void>;
   tasks: TaskItem[];
   marks: Record<string, RowMark>;
   /** Ticked tasks that finished fading; kept out of the lanes until a read after their save settles them. */
