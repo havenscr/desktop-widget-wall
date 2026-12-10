@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import type { BriefOut } from '../bridge/meetBrief';
 import { boardReadDone, LOCKED_NOTE, resetLocksForTests } from './addFlow';
@@ -13,6 +13,10 @@ import { useTaskEdit } from './taskEditStore';
 import { WRAP_HINT } from './WrapUp';
 
 const MIN = 60_000;
+// Catch up's timing reads the wall clock: after 23:45 a meeting an hour out starts tomorrow, leaving under 15 free minutes
+// today, so Catch up rightly stays hidden. Pin the clock to a weekday morning (only Date is faked, and it keeps moving with real time; timers stay real).
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 10, 11, 10, 0), shouldAdvanceTime: true });
+afterAll(() => vi.useRealTimers());
 const at = (ms: number) => new Date(Date.now() + ms).toISOString();
 const meeting = (key: string, start: number, end: number) => ({ key, title: 'Quarterly review', start: at(start), end: at(end) }) as unknown as Meeting;
 

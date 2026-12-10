@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { V2_BUILDING, V2_CLIENT, V2_THREAD } from '../bridge/devMocks/meetBriefV2';
 import { mocks } from '../bridge/tauri';
 import { resetAsk } from '../ask/store';
@@ -19,6 +19,10 @@ vi.mock('../onair/useOnAirLiveReport', () => ({ useOnAirLive: () => live }));
 vi.mock('./useBrief', () => ({ useBrief: (key: string | null) => (key ? brief : { out: null, err: null, gaveUp: false, loading: false, retry: () => {} }) }));
 
 const MIN = 60_000;
+// Catch up's timing reads the wall clock: after 23:45 a meeting an hour out starts tomorrow, leaving under 15 free minutes
+// today, so Catch up rightly stays hidden. Pin the clock to a weekday morning (only Date is faked, and it keeps moving with real time; timers stay real).
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 10, 11, 10, 0), shouldAdvanceTime: true });
+afterAll(() => vi.useRealTimers());
 const ready = (out: unknown) => ({ out, err: null, gaveUp: false, loading: false, retry: () => {} });
 // One fixed now per file, so a meeting drawn twice has the same start and end (its occurrence key), as in the app.
 const T0 = Date.now();
