@@ -1936,11 +1936,21 @@ fn check_open_any(label: &str, id: &str, board: &[String], reads: &ShownReads) -
     }
 }
 
-/// The address that opens a task. The task app has no address for one task (its API is
-/// `/api/tasks/{id}`, which is JSON, not a page), so this is the app's own page: the base
-/// URL with a trailing slash. The id is checked before this is called.
-fn task_link(base: &str, _id: &str) -> String {
-    format!("{base}/")
+/// True for a task id the task app accepts in its address: a 26 character Crockford base32 ULID
+/// (digits and capital letters, no I, L, O or U).
+fn is_task_ulid(id: &str) -> bool {
+    id.len() == 26 && id.bytes().all(|b| b.is_ascii_digit() || (b.is_ascii_uppercase() && !matches!(b, b'I' | b'L' | b'O' | b'U')))
+}
+
+/// The address that opens a task. The task app opens one task's sheet from the hash `#/?task={id}`, so a ULID id
+/// gets that address. Any other id gets the app's own page (the base URL with a trailing slash), as the app would
+/// ignore it. The id is checked before this is called.
+fn task_link(base: &str, id: &str) -> String {
+    if is_task_ulid(id) {
+        format!("{base}/#/?task={id}")
+    } else {
+        format!("{base}/")
+    }
 }
 
 /// True for an Edge app id as edge://apps shows it: exactly 32 letters a to p.
@@ -1958,17 +1968,25 @@ enum EdgeExe {
 }
 
 /// The Edge launches to try in order, each with its own argument list (never a command line): the installed app by its id
-/// when the setting holds one, then the tasks address in an app window. When none starts, the default browser opens the
+/// when the setting holds one (with the task address as its launch URL when the id is a task ULID), then the task address
+/// in an app window. When none starts, the default browser opens the
 /// address (as before). An app id that is not 32 letters a to p is never passed on: its step is skipped and the plan falls
 /// through to the app window and the default browser, so a bad saved setting cannot stop a task opening.
-fn tasks_launch_plan(base: &str, app_id: Option<&str>) -> Result<Vec<(EdgeExe, Vec<String>)>, String> {
+fn tasks_launch_plan(base: &str, task_id: &str, app_id: Option<&str>) -> Result<Vec<(EdgeExe, Vec<String>)>, String> {
     let mut plan = Vec::new();
+    let link = task_link(base, task_id);
     match app_id.map(str::trim).filter(|id| !id.is_empty()) {
         Some(id) if !valid_edge_app_id(id) => eprintln!("wall2 open task: saved app id is not valid; skipped"),
-        Some(id) => plan.push((EdgeExe::Proxy, vec!["--profile-directory=Default".to_string(), format!("--app-id={id}")])),
+        Some(id) => {
+            let mut args = vec!["--profile-directory=Default".to_string(), format!("--app-id={id}")];
+            if is_task_ulid(task_id) {
+                args.push(format!("--app-launch-url-for-shortcuts-menu-item={link}"));
+            }
+            plan.push((EdgeExe::Proxy, args));
+        }
         None => {}
     }
-    plan.push((EdgeExe::Edge, vec![format!("--app={}", task_link(base, ""))]));
+    plan.push((EdgeExe::Edge, vec![format!("--app={link}")]));
     Ok(plan)
 }
 
@@ -2001,8 +2019,8 @@ fn spawn_edge(_exe: EdgeExe, _args: &[String]) -> bool {
     false
 }
 
-/// Open a task the wall showed in the task app. The task app has no address for one task, so this opens the app itself:
-/// on Windows its installed Edge app (`app_id`, from the wall's setting), else the tasks address in an Edge app window,
+/// Open a task the wall showed in the task app, on that task's sheet: on Windows its installed Edge app (`app_id`, from the
+/// wall's setting), else the task address in an Edge app window,
 /// else the system's default handler (as `wall2_open_link`). Only the Wall 2 window may call it (`forbidden` otherwise),
 /// and only an id from the last good task reads is accepted.
 #[tauri::command]
@@ -2013,7 +2031,7 @@ pub fn wall2_open_task(window: tauri::WebviewWindow, app: tauri::AppHandle, id: 
         check_open_any(window.label(), &id, &board, &reads)?;
     }
     let base = read_base(&app, "tasksBaseUrl", true)?;
-    let plan = tasks_launch_plan(&base, app_id.as_deref())?;
+    let plan = tasks_launch_plan(&base, &id, app_id.as_deref())?;
     if plan.iter().any(|(exe, args)| spawn_edge(*exe, args)) {
         return Ok(());
     }
@@ -2713,19 +2731,33 @@ mod tests {
     fn tasks_launch_plan_passes_each_value_as_its_own_argument() {
         let base = "https://tasks.example.invalid";
         let id = "abcdefghijklmnopabcdefghijklmnop";
+        let ulid = "01HZX3K9M2N4P5Q6R7S8T9V0WX";
+        let link = format!("https://tasks.example.invalid/#/?task={ulid}");
         assert_eq!(
-            tasks_launch_plan(base, Some(id)),
+            tasks_launch_plan(base, ulid, Some(id)),
+            Ok(vec![
+                (
+                    EdgeExe::Proxy,
+                    vec!["--profile-directory=Default".to_string(), format!("--app-id={id}"), format!("--app-launch-url-for-shortcuts-menu-item={link}")]
+                ),
+                (EdgeExe::Edge, vec![format!("--app={link}")]),
+            ])
+        );
+        // A non-ULID task id keeps today's two proxy arguments and the bare address.
+        assert_eq!(
+            tasks_launch_plan(base, "open-test-2", Some(id)),
             Ok(vec![
                 (EdgeExe::Proxy, vec!["--profile-directory=Default".to_string(), format!("--app-id={id}")]),
                 (EdgeExe::Edge, vec!["--app=https://tasks.example.invalid/".to_string()]),
             ])
         );
         let plain = Ok(vec![(EdgeExe::Edge, vec!["--app=https://tasks.example.invalid/".to_string()])]);
-        assert_eq!(tasks_launch_plan(base, None), plain);
-        assert_eq!(tasks_launch_plan(base, Some("  ")), plain);
+        assert_eq!(tasks_launch_plan(base, "open-test-2", None), plain);
+        assert_eq!(tasks_launch_plan(base, "open-test-2", Some("  ")), plain);
+        assert_eq!(tasks_launch_plan(base, ulid, None), Ok(vec![(EdgeExe::Edge, vec![format!("--app={link}")])]));
         // A bad saved id skips the proxy step, is never passed on, and still opens the app window, then the browser.
         for bad in ["abc", "abcdefghijklmnopabcdefghijklmnoq", "x --remote-debugging-port=9222", "a\" & calc"] {
-            assert_eq!(tasks_launch_plan(base, Some(bad)), plain, "{bad}");
+            assert_eq!(tasks_launch_plan(base, "open-test-2", Some(bad)), plain, "{bad}");
         }
         // Windows-only code sits behind cfg, with a stub elsewhere; nothing reaches a shell. A Windows checkout has CRLF line
         // ends, so the source is normalized before matching across a line break.
@@ -3370,6 +3402,10 @@ mod tests {
         assert!(!shown_in(&reads, "open-test-9"));
         assert!(!valid_task_id("../x"));
         assert_eq!(task_link("https://example.invalid:8443", "open-test-2"), "https://example.invalid:8443/");
+        assert_eq!(task_link("https://example.invalid:8443", "01HZX3K9M2N4P5Q6R7S8T9V0WX"), "https://example.invalid:8443/#/?task=01HZX3K9M2N4P5Q6R7S8T9V0WX");
+        for bad in ["01HZX3K9M2N4P5Q6R7S8T9V0W", "01hzx3k9m2n4p5q6r7s8t9v0wx", "01HZX3K9M2N4P5Q6R7S8T9V0WI", "01HZX3K9M2N4P5Q6R7S8T9V0W&"] {
+            assert_eq!(task_link("https://example.invalid:8443", bad), "https://example.invalid:8443/", "{bad}");
+        }
         assert_ne!(read_key(&Some("home".into()), &None, &None, false), read_key(&None, &Some("home".into()), &None, false));
         assert_ne!(read_key(&None, &Some("home".into()), &None, false), read_key(&None, &Some("home".into()), &None, true));
     }
