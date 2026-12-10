@@ -2309,3 +2309,28 @@ button.meet-sec-last:hover .meet-sec-bul {
 .mb-th-s .meet-brief-tag {
   margin-right: 8px;
 }
+/* "+ N more threads" opens the whole list in place, scrolling inside the section. */
+.mb-th-all {
+  max-height: 340px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mb-more-btn {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+.mb-more-btn:hover,
+.mb-more-btn:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+}
+/* The pin pop-over lists every thread and scrolls past six rows. */
+.mb-pop-list {
+  max-height: calc(6 * 44px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

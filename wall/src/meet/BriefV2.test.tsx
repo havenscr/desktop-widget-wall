@@ -112,6 +112,43 @@ describe('hiding every thread stays undoable', () => {
   });
 });
 
+describe('long lists and files', () => {
+  const many = (n: number): BriefItem[] =>
+    Array.from({ length: n }, (_, k) => ({ ...V2_CLIENT.items[0], id: `i${k}`, thread: `thread-${k}`, title: `Invented thread ${k + 1}`, openKey: `ok${k}` }));
+
+  it('"+ N more threads" opens the whole list, scrolling, and closes again', () => {
+    const { container } = render(<BriefV2 out={{ ...V2_CLIENT, items: many(9) }} meeting={mtg()} people={people} onOpen={() => {}} />);
+    const shown = container.querySelectorAll('.mb-th').length;
+    expect(shown).toBeLessThan(9);
+    fireEvent.click(screen.getByRole('button', { name: `+ ${9 - shown} more threads` }));
+    expect(container.querySelectorAll('.mb-th-all .mb-th')).toHaveLength(9);
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    expect(container.querySelectorAll('.mb-th')).toHaveLength(shown);
+  });
+
+  it('the pin pop-over lists every thread, past six', () => {
+    const { container } = render(<BriefV2 out={{ ...V2_CLIENT, items: many(9) }} meeting={mtg()} people={people} onOpen={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pin a thread' }));
+    expect(container.querySelectorAll('.mb-pin-row')).toHaveLength(9);
+  });
+
+  it('a file from a brief item opens in its own app; a digest-only file name stays static', async () => {
+    let opened = '';
+    mocks.set('wall2_meet_brief_open', (x) => void (opened = String(x?.openKey)));
+    const file: BriefItem = { ...V2_CLIENT.items[0], id: 'f1', source: 'file', thread: undefined, title: 'Invented plan.xlsx', openKey: 'okf' };
+    const { unmount } = render(<BriefV2 out={{ ...V2_CLIENT, items: [...V2_CLIENT.items, file] }} meeting={mtg()} people={people} onOpen={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /Invented plan\.xlsx/ }));
+    await act(async () => {});
+    expect(opened).toBe('okf');
+    unmount();
+    const digest = { ...V2_CLIENT, digest: { ...V2_CLIENT.digest!, files: [{ name: 'Invented digest.pdf', when: '2026-12-01T18:00:00Z' }] } };
+    const d = render(<BriefV2 out={digest} meeting={mtg()} people={people} onOpen={() => {}} />);
+    const row = within(d.container).getByText('Invented digest.pdf').closest('.mb-th')!;
+    expect(row.tagName).toBe('DIV');
+    expect(row.getAttribute('data-static')).toBe('true');
+  });
+});
+
 describe('building', () => {
   it('Getting the brief ready with the counts, the header from the brief, never the no history line', () => {
     const { container } = render(<BriefBuilding out={V2_BUILDING} title="Kiln dashboard review" />);
