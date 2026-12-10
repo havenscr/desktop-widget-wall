@@ -1,4 +1,4 @@
-import { IconChecklist, IconSearch, IconX } from '@tabler/icons-react';
+import { IconChecklist, IconChevronDown, IconList, IconSearch, IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AddBar } from '../tasks/board/AddBar';
 import { BoardLane } from '../tasks/board/BoardLane';
@@ -12,7 +12,9 @@ import { dueAnnouncement, dueFields, type DueChoice } from '../tasks/board/dueTa
 import { estimateAnnouncement, type EstimateChoice } from '../tasks/board/estimateTask';
 import { tagAnnouncement } from '../tasks/board/tagsTask';
 import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
-import { VIEWS, buildBoard, dueCounts, factCounts, inView, summaryText, type BoardView } from '../tasks/board/model';
+import { VIEWS, buildBoard, dueCounts, factCounts, inView, listCounts, summaryText, type BoardView } from '../tasks/board/model';
+import { ListMenu } from '../tasks/board/ListMenu';
+import { useKnownSets } from '../meet/useKnownSets';
 import { Sweep } from '../tasks/board/Sweep';
 import { keepTask, readKept, sweepChip, sweepKnob, sweepQueue, sweepWeek } from '../tasks/board/sweepQueue';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
@@ -53,6 +55,11 @@ export function TasksPlace() {
   const [finding, setFinding] = useState(false);
   const [find, setFind] = useState('');
   const [pickedId, setOpenId] = useState<string | null>(null);
+  // The List chip: null shows every list. Kept like the view chips, for as long as the place is open.
+  const [pickedList, setList] = useState<string | null>(null);
+  const [listMenu, setListMenu] = useState(false);
+  const listBtn = useRef<HTMLButtonElement>(null);
+  const known = useKnownSets();
   const findBtn = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   useEffect(() => {
@@ -86,7 +93,13 @@ export function TasksPlace() {
   const queue = sweepQueue(rows, skipIds, sweepNow).slice(0, knob?.cap ?? undefined);
   const read = t.status === 'ready' || t.lastOk !== null;
   const chipCount = !read || sweeping !== null ? null : knob !== null ? (queue.length > 0 ? queue.length : null) : sweepChip(rows, skipIds, sweepNow);
-  const board = buildBoard(rows, view, find, new Date(t.now));
+  const menuLists = listCounts(rows, known.lists, view, find, new Date(t.now));
+  // A chosen list that no longer exists (gone from the lists read and from every task) falls back to All lists.
+  const list = pickedList !== null && menuLists.lists.some((l) => l.name.toLowerCase() === pickedList.toLowerCase()) ? pickedList : null;
+  useEffect(() => {
+    if (pickedList !== null && list === null) setList(null);
+  }, [pickedList, list]);
+  const board = buildBoard(rows, view, find, new Date(t.now), list);
   // An open row whose task left the board (done, hidden by a view or Find, gone from the service) closes.
   const openId = pickedId !== null && board.lanes.some((l) => l.tasks.some((x) => x.id === pickedId)) ? pickedId : null;
   useEffect(() => {
@@ -173,7 +186,7 @@ export function TasksPlace() {
   const facts = unread ? null : factCounts(rows, new Date(t.now));
   const stale = t.status === 'error' && t.lastOk !== null ? updatedText(t.lastOk, t.now) : null;
 
-  const summary = summaryText(board);
+  const summary = summaryText(board, list);
   const settledSummary = useSettled(summary, ANNOUNCE_MS);
   let note: string | null = null;
   if (t.status === 'unconfigured') note = 'Not set up';
@@ -219,6 +232,37 @@ export function TasksPlace() {
                 <IconSearch size={20} stroke={2} aria-hidden="true" />
                 Find
               </button>
+            )}
+            <button
+              type="button"
+              ref={listBtn}
+              className="tb-chip tb-lists"
+              aria-haspopup="menu"
+              aria-expanded={listMenu}
+              aria-pressed={list !== null}
+              aria-label={list === null ? 'List: All lists' : `List: ${list}`}
+              onClick={() => setListMenu((m) => !m)}
+            >
+              <IconList size={20} stroke={2} aria-hidden="true" />
+              <span className="tb-lists-name">{list ?? 'All lists'}</span>
+              <IconChevronDown size={18} stroke={2} aria-hidden="true" />
+            </button>
+            {listMenu && listBtn.current && (
+              <ListMenu
+                anchor={listBtn.current}
+                current={list}
+                all={menuLists.all}
+                lists={menuLists.lists}
+                onPick={(name) => {
+                  setListMenu(false);
+                  setList(name);
+                  listBtn.current?.focus();
+                }}
+                onClose={(restore) => {
+                  setListMenu(false);
+                  if (restore) listBtn.current?.focus();
+                }}
+              />
             )}
             {chipCount !== null && (
               <button type="button" ref={sweepChipBtn} className="tb-chip tb-sweep" onClick={() => setSweeping(queue)}>

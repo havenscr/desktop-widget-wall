@@ -1430,12 +1430,6 @@
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
-}
-.tb-chip.tb-lists .tb-lists-name.fits {
-  -webkit-mask-image: none;
-  mask-image: none;
 }
 .tb-mi.tb-mi-list.on {
   background: rgba(53, 230, 234, 0.14);
