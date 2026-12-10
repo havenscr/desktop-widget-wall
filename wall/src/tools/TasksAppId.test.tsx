@@ -15,7 +15,8 @@ afterEach(() => {
 it('says where to find the id and saves only a valid one', () => {
   render(<TasksAppId />);
   expect(screen.getByText(APP_ID_HELP)).toBeTruthy();
-  expect(APP_ID_HELP).toContain('edge://apps');
+  expect(APP_ID_HELP).toContain('edge://web-app-internals');
+  expect(APP_ID_HELP).toContain('app_id listed for AE Tasks');
   const field = screen.getByRole('textbox', { name: 'AE Tasks Edge app id' });
   fireEvent.change(field, { target: { value: 'not-an-id' } });
   expect(screen.getByRole('alert').textContent).toBe(APP_ID_BAD);

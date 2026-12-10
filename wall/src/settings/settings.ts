@@ -17,7 +17,7 @@ export interface Settings {
   zenSundownLights: boolean;
   /** Names of the task app lists the Shelf place offers (the wall has no route that lists them). */
   shelfLists: string[];
-  /** The AE Tasks app's id as Edge shows it (edge://apps, the app's details): 32 letters a to p, or empty. Open in AE Tasks starts that installed app. */
+  /** The AE Tasks app's id as Edge shows it (edge://web-app-internals, the app_id listed for AE Tasks): 32 letters a to p, or empty. Open in AE Tasks starts that installed app. */
   tasksEdgeAppId: string;
 }
 

@@ -1,6 +1,7 @@
 import { IconCalendar, IconCheck, IconClock, IconExternalLink, IconMicrophone, IconPlus, IconX } from '@tabler/icons-react';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { TaskTag } from '../tasks/model';
+import { TagGlyph } from '../tasks/tagIcons';
 import { tagVars } from '../tasks/tagStyle';
 import { ESTIMATE_PICKS, MAX_PROPOSED_TAGS, QUADRANTS, TIME_PICKS, draftProblem, duePicks, knownTag, type TaskDraft } from './taskDraft';
 
@@ -183,7 +184,7 @@ export function TaskEditor({
             <div className="mtk-tags">
               {shownTags.map((t) => (
                 <span key={t.key ?? t.label} className="mtk-tag" style={tagVars(t)}>
-                  <i aria-hidden="true" />
+                  <TagMark tag={t} />
                   {t.label}
                   <button type="button" aria-label={`Remove ${t.label}`} onClick={() => put({ tags: d.tags.filter((k) => k !== (t.key ?? t.label)) })}>
                     <IconX size={12} />
@@ -208,7 +209,7 @@ export function TaskEditor({
                         setTagMenu(false);
                       }}
                     >
-                      <i aria-hidden="true" />
+                      <TagMark tag={t} />
                       {t.label}
                     </button>
                   ))}
@@ -244,6 +245,16 @@ export function TaskEditor({
         </button>
       </footer>
     </section>
+  );
+}
+
+/** A tag's mark in a chip or the Add-tag menu: its own glyph in its colour, as the board cards draw it, or the dot when it has no icon. */
+function TagMark({ tag }: { tag: Pick<TaskTag, 'icon'> }) {
+  if (!tag.icon) return <i aria-hidden="true" />;
+  return (
+    <span className="mtk-tag-ic" aria-hidden="true">
+      <TagGlyph name={tag.icon} size={14} />
+    </span>
   );
 }
 

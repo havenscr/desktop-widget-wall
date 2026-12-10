@@ -38,8 +38,10 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
  * changed, one command each, in order; the first that fails keeps the editor open with its reason, and the board is read again
  * either way. Each write that goes through is folded into the baseline, so a Save after a partial failure compares against what
  * the task app holds. Escape, Cancel, the X and a press on the veil outside the card close without saving. Focus stays inside
- * while it is open (the board behind is inert); closing hands it back. A task with subtasks shows its checklist under the fields;
- * each tick is written at once through the board's subtask path, outside Save, and Cancel does not undo it.
+ * while it is open (the board behind is inert); closing hands it back. The card draws the Meet editor about 1.36 times its Meet size
+ * (`.tb-ed-card` in tasks.css), so Meet's own editor is untouched. A task with subtasks widens the card (`tb-ed-wide`) and shows its
+ * checklist as a column right of the fields; each tick is written at once through the board's subtask path, outside Save, and Cancel
+ * does not undo it.
  */
 export function BoardEditor({
   task,
@@ -162,7 +164,7 @@ export function BoardEditor({
         upOnVeil.current = false;
       }}
     >
-      <div ref={card} className="tb-ed-card" role="dialog" aria-modal="true" aria-label="Edit task" onKeyDown={keys}>
+      <div ref={card} className={`tb-ed-card${(task.subtasks?.length ?? 0) > 0 ? ' tb-ed-wide' : ''}`} role="dialog" aria-modal="true" aria-label="Edit task" onKeyDown={keys}>
         <div className="mtk-card">
           <TaskEditor
             heading="Edit task"
@@ -188,7 +190,7 @@ export function BoardEditor({
   );
 }
 
-/** The checklist under the editor's fields: the board's round ticks, done ones struck through, a capped height that scrolls. */
+/** The checklist right of the editor's fields: the board's round ticks, done ones struck through, as tall as the fields, scrolling inside. */
 export function EditorChecklist({ task, busy, error, onSubtask }: { task: TaskItem; busy?: ReadonlySet<string>; error?: string; onSubtask?: (subId: string, done: boolean) => void }) {
   const subs = task.subtasks ?? [];
   if (subs.length === 0) return null;

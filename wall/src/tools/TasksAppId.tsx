@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { EDGE_APP_ID_RE, loadSettings, saveSettings } from '../settings/settings';
 import { hover } from './hover';
 
-export const APP_ID_HELP = 'Where to find it: open edge://apps in Edge, then the AE Tasks app’s details; the App ID is 32 letters a to p. Empty: Open in AE Tasks uses an Edge app window on the tasks address.';
+export const APP_ID_HELP = 'Where to find it: open edge://web-app-internals in Edge and copy the app_id listed for AE Tasks (32 letters a to p). Empty: Open in AE Tasks uses an Edge app window on the tasks address.';
 export const APP_ID_BAD = 'An app id is 32 letters a to p';
 
 /**
