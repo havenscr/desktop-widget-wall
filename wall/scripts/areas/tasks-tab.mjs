@@ -322,8 +322,8 @@ function measureTasks() {
       if (!sum.includes(total + ' shown in ' + name)) fails.push('tasks: the summary reads "' + sum + '", expected "' + total + ' shown in ' + name + '"');
     }
   }
-  // The editor over the board (v2-c): a tap on a card opens one dialog on a veil over the stage, 760 px wide, inside the screen, focus in its title, with
-  // the task's title; Save writes and closes it (a quadrant change moves the card), Cancel closes it with nothing written, a failed save keeps it open
+  // The editor over the board (v2-c, drawn 1.36 times Meet's editor): a tap on a card opens one dialog on a veil over the stage, 1034 px wide (1537 with a
+  // checklist), inside the screen and the stage, focus in its title, with the task's title, tag chips showing their glyphs; Save writes and closes it (a quadrant change moves the card), Cancel closes it with nothing written, a failed save keeps it open
   // with the reason whole.
   {
     const dlg = document.querySelector('.tb-ed-card[role="dialog"]');
@@ -337,13 +337,16 @@ function measureTasks() {
     if (dlg) {
       const db = dlg.getBoundingClientRect();
       if (db.left < -0.5 || db.right > innerWidth + 0.5 || db.top < -0.5 || db.bottom > innerHeight + 0.5) fails.push('tasks: the editor leaves the screen (y ' + r1(db.top) + ' to ' + r1(db.bottom) + ')');
-      if (Math.abs(db.width - 760) > 1) fails.push('tasks: the editor is ' + r1(db.width) + ' px wide, expected 760');
+      const wantW = dlg.querySelector('.tb-ed-check') ? 1537 : 1034;
+      if (Math.abs(db.width - wantW) > 1) fails.push('tasks: the editor is ' + r1(db.width) + ' px wide, expected ' + wantW);
       const veil = dlg.closest('.tb-ed-veil');
       const stage = document.querySelector('.stage');
       if (!veil || !stage) fails.push('tasks: the editor has no veil over the stage');
       else {
         const vb = veil.getBoundingClientRect();
         const sb = stage.getBoundingClientRect();
+        // With or without a checklist the card fits the stage's 720 px height (a long title stays one line; a long checklist scrolls).
+        if (db.top < sb.top - 0.5 || db.bottom > sb.bottom + 0.5) fails.push('tasks: the editor leaves the stage (y ' + r1(db.top - sb.top) + ' to ' + r1(db.bottom - sb.top) + ' of ' + r1(sb.height) + ')');
         if (Math.abs(vb.left - sb.left) > 1 || Math.abs(vb.right - sb.right) > 1 || Math.abs(vb.top - sb.top) > 1 || Math.abs(vb.bottom - sb.bottom) > 1) fails.push('tasks: the editor veil does not cover the stage');
       }
       // The board behind is inert while the editor is open (a tick or a tap there cannot lose the draft).
@@ -355,23 +358,38 @@ function measureTasks() {
         const hb = hint.getBoundingClientRect();
         if (hint.scrollWidth > hint.clientWidth + 1 || hb.right > db.right + 0.5 || hb.bottom > db.bottom + 0.5 || parseFloat(getComputedStyle(hint).fontSize) < 15.99) fails.push('tasks: the editor list hint is cut, small or outside the editor');
       }
-      // The checklist (a task with subtasks): label and hint whole inside the card, ticks the board's 22 px round mark, a long list
-      // scrolling inside its capped box rather than pushing the card off the frame.
+      // The editor fits without scrolling (b5 carries four tags, two rows of chips).
+      const inner = dlg.querySelector('.mtk-card');
+      if (inner && inner.scrollHeight > inner.clientHeight + 1) fails.push('tasks: the editor scrolls (' + inner.scrollHeight + ' px of fields in ' + inner.clientHeight + ')');
+      // Tag chips show the tag's own glyph (19 px) in place of the dot; a tag with no icon keeps the dot.
+      const chips = [...dlg.querySelectorAll('.mtk-tag')];
+      for (const chip of chips) {
+        const svg = chip.querySelector('.mtk-tag-ic svg');
+        const dot = chip.querySelector(':scope > i');
+        const sz = svg ? svg.getBoundingClientRect() : null;
+        if (!dot && (!sz || Math.abs(sz.width - 19) > 0.5 || Math.abs(sz.height - 19) > 0.5)) { fails.push('tasks: the editor tag chip "' + chip.textContent.trim() + '" shows no 19 px glyph'); break; }
+      }
+      if (chips.length > 0 && !chips.some((c) => c.querySelector('.mtk-tag-ic svg'))) fails.push('tasks: no editor tag chip shows a glyph');
+      // The checklist (a task with subtasks): a column right of the fields, its top and bottom level with theirs, label and hint whole inside the
+      // card, ticks 30 px round marks (the board's 22 px times 1.36), a long list scrolling inside the column rather than growing the card.
       const check = dlg.querySelector('.tb-ed-check');
       if (check) {
         const list = check.querySelector('.tb-ed-subs');
         const head = check.querySelector('.tb-ed-check-head');
         const cb = check.getBoundingClientRect();
+        const grid = dlg.querySelector('.mtk-ed-grid');
+        const gb = grid ? grid.getBoundingClientRect() : null;
         if (cb.right > db.right + 0.5 || cb.bottom > db.bottom + 0.5 || !head || !list) fails.push('tasks: the editor checklist sticks out of the editor');
+        else if (!gb || cb.left < gb.right + 0.5) fails.push('tasks: the editor checklist is not a column right of the fields');
+        else if (Math.abs(cb.top - gb.top) > 1 || Math.abs(cb.bottom - gb.bottom) > 1) fails.push('tasks: the editor checklist is not as tall as the fields (' + r1(cb.height) + ' px against ' + r1(gb.height) + ')');
         else {
           const lb = list.getBoundingClientRect();
           const rows = list.querySelectorAll('.tb-subrow');
           if (rows.length === 0) fails.push('tasks: the editor checklist has no rows');
           if (list.scrollHeight > list.clientHeight + 1 && getComputedStyle(list).overflowY !== 'auto') fails.push('tasks: the editor checklist is cut and does not scroll');
-          if (lb.height > 240) fails.push('tasks: the editor checklist is ' + r1(lb.height) + ' px tall, more than its cap');
           for (const row of rows) {
             const ck = row.querySelector('.ck').getBoundingClientRect();
-            if (Math.abs(ck.width - 22) > 0.5 || row.scrollWidth > row.clientWidth + 1) { fails.push('tasks: an editor checklist row is cut or its tick is not 22 px'); break; }
+            if (Math.abs(ck.width - 30) > 0.5 || row.scrollWidth > row.clientWidth + 1) { fails.push('tasks: an editor checklist row is cut or its tick is not 30 px'); break; }
           }
         }
       }
@@ -776,9 +794,25 @@ export default {
         appliesTo: (v) => v.name === 'Tasks, Lists, the menu open, a long list name',
       },
       'tasktab-editor-checklist-uncapped': {
-        css: '.tb-ed-subs { max-height: none !important; }',
-        expect: /^ *FAIL tasks: the editor (leaves the screen|checklist is .* px tall)/m,
+        // Without size containment and the list's zero flex basis, the ten rows set the row height instead of the fields.
+        css: '.tb-ed-check { contain: none !important; } .tb-ed-subs { flex: none !important; }',
+        expect: /^ *FAIL tasks: the editor (leaves the stage|scrolls|checklist (sticks out of the editor|is not as tall as the fields))/m,
         appliesTo: (v) => v.name === 'Tasks, Editor, a 10-item checklist',
+      },
+      'tasktab-editor-checklist-under': {
+        css: '.tb-ed-wide .mtk-editor { display: flex !important; }',
+        expect: /^ *FAIL tasks: the editor (checklist is not a column right of the fields|leaves the stage)/m,
+        appliesTo: (v) => v.name === 'Tasks, Editor, a 10-item checklist',
+      },
+      'tasktab-editor-taller-than-stage': {
+        css: '.tb-ed-card { max-height: none !important; } .tb-ed-card .mtk-quad { height: 160px !important; }',
+        expect: /^ *FAIL tasks: the editor leaves the stage/m,
+        appliesTo: (v) => v.name === 'Tasks, Editor, open on a card',
+      },
+      'tasktab-editor-tag-dot': {
+        css: '.tb-ed-card .mtk-tag-ic svg { width: 7px !important; height: 7px !important; }',
+        expect: /^ *FAIL tasks: the editor tag chip .* shows no 19 px glyph/m,
+        appliesTo: (v) => v.name === 'Tasks, Editor, open on a card',
       },
       'tasktab-editor-hint-small': {
         css: '.tb-ed-card .mtk-ed-hint { font-size: 12px !important; }',
@@ -787,7 +821,7 @@ export default {
       },
       'tasktab-editor-wide': {
         css: '.tb-ed-card { width: 900px !important; }',
-        expect: /^ *FAIL tasks: the editor is .* px wide, expected 760/m,
+        expect: /^ *FAIL tasks: the editor is .* px wide, expected 1034/m,
         appliesTo: (v) => v.name === 'Tasks, Editor, open on a card',
       },
       'tasktab-fade-missing': {

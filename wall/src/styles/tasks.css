@@ -1232,7 +1232,7 @@ body[data-perf='off'] .tb-ed-veil {
   /* Never taller than the stage: the card, its inner card and the editor may shrink. */
   display: flex;
   flex-direction: column;
-  max-height: calc(100% - 16px);
+  max-height: calc(100% - 6px);
   border-radius: 27px;
   border: 1px solid var(--line);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgb(16, 12, 40);
@@ -1241,20 +1241,25 @@ body[data-perf='off'] .tb-ed-veil {
 .tb-ed-card.tb-ed-wide {
   width: 1537px;
 }
+/* The editor keeps its own height; the inner card scrolls only when the fields cannot fit at all (five long tag names on three rows).
+   Two rows of tags fit, which is why the vertical gaps are a little under 1.36 times Meet's. */
 .tb-ed-card .mtk-card {
-  height: auto;
-  gap: 16px;
-  padding: 30px 35px 24px;
-}
-.tb-ed-card .mtk-card,
-.tb-ed-card .mtk-editor {
   flex: 0 1 auto;
   min-height: 0;
+  height: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 16px;
+  padding: 28px 35px 22px;
+}
+.tb-ed-card .mtk-editor {
+  flex: none;
+  height: auto;
 }
 
 /* Meet's editor sizes times 1.36. */
 .tb-ed-card .mtk-editor {
-  gap: 14px;
+  gap: 12px;
 }
 .tb-ed-card .mtk-ed-head {
   gap: 16px;
@@ -1282,10 +1287,10 @@ body[data-perf='off'] .tb-ed-veil {
   gap: 14px 19px;
 }
 .tb-ed-card .mtk-ed-col {
-  gap: 11px;
+  gap: 9px;
 }
 .tb-ed-card .mtk-field {
-  gap: 7px;
+  gap: 6px;
 }
 .tb-ed-card .mtk-label {
   font-size: 16px;
@@ -1458,13 +1463,13 @@ body[data-perf='off'] .tb-ed-veil {
 }
 
 /* With a checklist: the title row, the name and the foot span the card; the fields keep Meet's two columns on the left and the
-   checklist is a 462 px column on the right. Size containment keeps the checklist from making the row taller, so it stretches to
-   the fields' height and a long list scrolls inside. */
+   checklist is a 462 px column on the right. Size containment (and the list's zero flex basis) keeps the checklist from making the
+   row taller, so it stretches to the fields' height and a long list scrolls inside. */
 .tb-ed-wide .mtk-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 462px;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
-  gap: 14px 30px;
+  gap: 12px 30px;
   align-items: start;
 }
 .tb-ed-wide .mtk-ed-head,
