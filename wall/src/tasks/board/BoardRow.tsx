@@ -7,6 +7,7 @@ import type { DueChoice } from './dueTask';
 import { MoveMenu } from './MoveMenu';
 import { TagsMenu } from './TagsMenu';
 import { toggledTags } from './tagsTask';
+import { listColor } from './listColor';
 import { ratedLane, type LaneId } from './model';
 import { agesText, detailFacts, dueLine, estText, marksWords, openTask, overdueText, rowMarks, type RowMark, type TaskItem, type TaskTag } from '../model';
 import { UNDO_TIP, undoClick } from '../pendingTick';
@@ -119,6 +120,8 @@ export function BoardRow({
   onSubtask?: (subId: string, done: boolean) => void;
 }) {
   const info = useId();
+  const listDesc = useId();
+  const dot = listColor(task.list);
   const moveBtn = useRef<HTMLButtonElement>(null);
   const dueBtn = useRef<HTMLButtonElement>(null);
   const estBtn = useRef<HTMLButtonElement>(null);
@@ -247,9 +250,22 @@ export function BoardRow({
             data-squeeze={open ? undefined : squeeze}
             aria-controls={open ? detail : undefined}
             aria-label={`${open ? 'Close' : 'Open'} ${title}`}
-            aria-describedby={open || !hasRc ? undefined : info}
+            aria-describedby={open ? undefined : hasRc ? `${listDesc} ${info}` : listDesc}
             onClick={onToggle}
           >
+            {!open && (
+              <span
+                className={`tb-ldot${dot ? '' : ' none'}`}
+                data-list={task.list ?? ''}
+                style={dot ? ({ '--ldot': dot } as CSSProperties) : undefined}
+                aria-hidden="true"
+              />
+            )}
+            {!open && (
+              <span id={listDesc} className="u-sr-only">
+                {task.list ? `List ${task.list}.` : 'No list.'}
+              </span>
+            )}
             <span
               ref={titleRef}
               className={`tb-title${open ? '' : ' clamp'}${clipped ? ' clip' : ''}`}
