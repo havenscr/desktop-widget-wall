@@ -27,6 +27,7 @@ import {
 } from './islandModel';
 import { occurrenceId, timeRange, type Meeting, type MeetingDetails, type Person, type Reply } from './model';
 import { ADDRESS_LINES, usePersonAddress } from './personDetailsModel';
+import { useIslandTasks } from './IslandTasks';
 import { useBrief } from './useBrief';
 import { BriefBuilding, BriefV2 } from './BriefV2';
 import { isV2, upNextLines, type ThreadRow } from './briefV2Model';
@@ -525,6 +526,8 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
     if (readerGone) setReader(null);
   }, [readerGone]);
   const setAskView = useAskStore((x) => x.setMeetView);
+  // Editor A, the owed item's Add, the wrap-up after a call and Catch up take the card's place; the Tasks button swaps the brief's right column.
+  const tasks = useIslandTasks({ briefKey, meeting, upNext, out: isV2(brief.out) ? brief.out : null, onAir });
   if (meeting && !onAir && brief.out?.state === 'building' && !brief.gaveUp && !brief.err) {
     return (
       <section className="panel meet-island mb-card" aria-label="Meeting notes">
@@ -537,7 +540,9 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
     const item = readerItem(out, reader, briefKey);
     return (
       <section className={`panel meet-island mb-card${reader?.wide && item ? ' wide' : ''}`} aria-label="Meeting notes">
-        {reader && item ? (
+        {tasks.card ? (
+          tasks.card
+        ) : reader && item ? (
           <ThreadReader
             key={reader.thread ?? reader.id}
             briefKey={briefKey}
@@ -554,7 +559,7 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
             }}
           />
         ) : (
-          <BriefV2 out={out} meeting={meeting} people={details?.people ?? []} onOpen={(row: ThreadRow) => setReader({ briefKey, thread: row.thread, id: row.id, title: row.title, wide: false })} />
+          <BriefV2 out={out} meeting={meeting} people={details?.people ?? []} onOpen={(row: ThreadRow) => setReader({ briefKey, thread: row.thread, id: row.id, title: row.title, wide: false })} tasks={tasks.slot} />
         )}
         {view.stale && <Foot view={view} retry={brief.retry} />}
       </section>

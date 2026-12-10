@@ -774,3 +774,25 @@
 body[data-perf='off'] .mtk-spin {
   animation: none;
 }
+
+/* The brief header's Tasks button */
+.mtk-brief-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--tx);
+  font: 700 15px var(--body);
+  cursor: pointer;
+}
+.mtk-brief-btn[aria-pressed='true'] {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+.mtk-owed-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 4px;
+}
