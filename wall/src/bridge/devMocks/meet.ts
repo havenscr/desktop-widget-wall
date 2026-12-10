@@ -187,8 +187,9 @@ export function registerMeetMocks(): void {
   const accounts = () =>
     layout()
       ? [
-          { id: 'work', label: 'Work', state: 'ok' },
-          { id: 'second', label: 'Second', state: 'ok' },
+          { id: 'work', label: knob('calledby') === 'long' ? 'Work calendar (shared)' : 'Work', state: 'ok' },
+          // `?trouble=1` on a layout state: the second calendar is signed out, so the amber line sits under "Called by".
+          { id: 'second', label: 'Second', state: knob('trouble') === '1' ? 'signed-out' : 'ok' },
         ]
       : mode() === 'signin-fault'
       ? [
@@ -235,6 +236,8 @@ export function registerMeetMocks(): void {
             : m === 'over'
               ? { key: '1-0', accountId: 'work', title: 'Design review with the platform team', start: at(-72), end: at(-12), canJoin: true, details: MOCK_DETAILS.known }
               : { key: '1-0', accountId: 'work', title: 'Design review with the platform team', start: at(-20), end: at(40), canJoin: true, details: MOCK_DETAILS.known };
+    // `?calledby=long`: a long organiser name, so the "Called by" line wraps to two lines (the hero's left column worst case).
+    if (knob('calledby') === 'long' && hero.details) hero.details = { ...hero.details, calledBy: 'Alexandria Montgomery-Featherstonehaugh of the Regional Operations Office' };
     // `?mtitle=long`: a 206 character title, for the hero's three lines and its ellipsis.
     if (knob('mtitle') === 'long') hero.title = 'Annual planning offsite for the regional leads: budget, hiring, the product roadmap, customer commitments, risks we carry into next year, the support model and who owns each decision after we leave the room';
     // `?meet=blocked`: nothing on file, so the card shows Up next (lunch, with details). `?meet=evening`: nothing on file and nothing after it.
