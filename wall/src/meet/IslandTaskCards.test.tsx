@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { V2_BUILDING, V2_CLIENT, V2_THREAD } from '../bridge/devMocks/meetBriefV2';
 import { mocks } from '../bridge/tauri';
 import { resetAsk } from '../ask/store';
-import { resetLocksForTests } from './addFlow';
+import { boardReadDone, resetLocksForTests } from './addFlow';
 import { CATCH_HINT } from './CatchUp';
 import { CATCH_SHOWN_KEY } from './FollowUps';
 import { emptyState, FOLLOWUPS_KEY } from './followupsModel';
@@ -14,7 +14,8 @@ import { useTaskEdit } from './taskEditStore';
 import { WRAP_HINT } from './WrapUp';
 
 let brief: unknown;
-vi.mock('../onair/useOnAirLiveReport', () => ({ useOnAirLive: () => false }));
+let live = false;
+vi.mock('../onair/useOnAirLiveReport', () => ({ useOnAirLive: () => live }));
 vi.mock('./useBrief', () => ({ useBrief: (key: string | null) => (key ? brief : { out: null, err: null, gaveUp: false, loading: false, retry: () => {} }) }));
 
 const MIN = 60_000;
@@ -36,6 +37,7 @@ function queueOne() {
 
 beforeEach(() => {
   cleanup();
+  live = false;
   localStorage.removeItem(FOLLOWUPS_KEY);
   // The 5 PM showing is its own moment: mark it shown so these tests see the free-stretch one alone, at any hour.
   const d = new Date();
@@ -136,4 +138,64 @@ it('an owed item Add belongs to its meeting; Later on one wrap-up stays put afte
   rerender(<Island details={null} briefKey="a" meeting={ended('a')} />);
   await act(async () => {});
   expect(screen.queryByText(WRAP_HINT)).toBeNull();
+});
+
+const OWED = {
+  id: 'k-0',
+  briefKey: 'k',
+  title: 'Send the signed change order',
+  draft: { title: 'Send the signed change order', due: null, time: null, allDay: true, quadrant: 'q2' as const, estimate: null, list: null, tags: [] },
+};
+
+it('after a clean owed add, a remount and a later board read never offer Add for that item again', async () => {
+  const adds: string[] = [];
+  mocks.set('wall2_task_add', () => (adds.push('add'), 'new-3'));
+  brief = ready({ ...V2_CLIENT, followups: null });
+  useTaskEdit.setState({ owedDraft: OWED });
+  const first = render(<Island details={null} briefKey="k" meeting={mtg('k', 60 * MIN, 90 * MIN)} />);
+  await act(async () => {});
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Add to task app' }));
+  });
+  expect(adds).toEqual(['add']);
+  first.unmount();
+  // A tab switch remounts Island; a board read that starts after the lock settled frees the lock.
+  await new Promise((r) => setTimeout(r, 2));
+  boardReadDone(Date.now());
+  render(<Island details={null} briefKey="k" meeting={mtg('k', 60 * MIN, 90 * MIN)} />);
+  await act(async () => {});
+  expect(screen.queryByRole('button', { name: 'Add to task app' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Set the rest' })).toBeNull();
+  expect(screen.getByRole('status').textContent).toBe('Added to the task app');
+  expect(adds).toEqual(['add']);
+});
+
+it('an owed Add stays on the card when On Air goes live; the wrap-up does not show while live', async () => {
+  brief = ready({ ...V2_CLIENT, followups: null });
+  useTaskEdit.setState({ owedDraft: OWED });
+  const { rerender } = render(<Island details={null} briefKey="k" meeting={mtg('k', 60 * MIN, 90 * MIN)} />);
+  await act(async () => {});
+  expect(screen.getByRole('region', { name: 'Add the task' })).toBeTruthy();
+  live = true;
+  rerender(<Island details={null} briefKey="k" meeting={mtg('k', 60 * MIN, 90 * MIN)} />);
+  await act(async () => {});
+  expect(screen.getByRole('region', { name: 'Add the task' })).toBeTruthy();
+  // The editor stays too.
+  act(() => useTaskEdit.setState({ owedDraft: null, editing: { origin: { kind: 'owed', id: 'k-0', briefKey: 'k' }, draft: OWED.draft, source: null } }));
+  expect(screen.getByRole('region', { name: 'Edit task' })).toBeTruthy();
+  // With nothing owed open, an ended call's wrap-up waits for On Air to end.
+  act(() => useTaskEdit.setState({ editing: null }));
+  const followups = {
+    krisp: 'ready',
+    summary: ['Rollout moves to phase two'],
+    suggestions: [{ id: 'k1', title: 'Send the rollout estimate', dueWords: null, due: null, mine: true, source: 'krisp', quote: null }],
+  };
+  brief = ready({ ...V2_CLIENT, followups });
+  rerender(<Island details={null} briefKey="k" meeting={mtg('k', -40 * MIN, -2 * MIN)} />);
+  await act(async () => {});
+  expect(screen.queryByText(WRAP_HINT)).toBeNull();
+  live = false;
+  rerender(<Island details={null} briefKey="k" meeting={mtg('k', -40 * MIN, -2 * MIN)} />);
+  await act(async () => {});
+  expect(screen.getByText(WRAP_HINT)).toBeTruthy();
 });

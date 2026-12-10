@@ -18,6 +18,7 @@ import { useKnownSets } from './useKnownSets';
 import { WrapUp } from './WrapUp';
 
 const BOARD_EVERY_MS = 120_000;
+export type IslandCardKind = 'owed' | 'wrap' | 'catchup';
 const WRAP_CLOSED_MAX = 20;
 
 function endedWords(end: number, now: number): string {
@@ -48,6 +49,8 @@ export function useIslandTasks({
   readerOpen?: boolean;
 }): {
   card: ReactNode | null;
+  /** What the card is: an owed item's editor or Add stays over On Air; the wrap-up and Catch up never show then. */
+  cardKind: IslandCardKind | null;
   slot: BriefTasksSlot | undefined;
 } {
   const known = useKnownSets();
@@ -99,18 +102,24 @@ export function useIslandTasks({
 
   const now = new Date();
   let card: ReactNode | null = null;
+  let cardKind: IslandCardKind | null = null;
   // An Ask card's editor opens in the Ask panel (AskTaskSlot); the card takes only the owed item's.
   if (owedElsewhere) {
     // Put away by the effect above; nothing from the other meeting is drawn meanwhile.
   } else if (edit.editing?.origin.kind === 'owed') {
     card = <TaskEditor heading="Edit task" source={edit.editing.source} initial={edit.editing.draft} lists={known.lists} tags={known.tags} now={now} onSave={edit.save} onCancel={edit.close} />;
+    cardKind = 'owed';
   } else if (edit.owedDraft) {
-    card = <OwedAdd key={edit.owedDraft.id} owed={edit.owedDraft} known={known} onClose={edit.clearOwed} onClean={(id) => handle([`owed:${id}`], 'added')} />;
+    // Once the item is handled (a clean add, this mount or an earlier one), the card shows only its done line: never Add.
+    const done = Object.hasOwn(handled, `owed:${edit.owedDraft.id}`);
+    card = <OwedAdd key={edit.owedDraft.id} owed={edit.owedDraft} known={known} done={done} onClose={edit.clearOwed} onClean={(id) => handle([`owed:${id}`], 'added')} />;
+    cardKind = 'owed';
   } else if (meeting && briefKey && !onAir && followups && !wrapClosed.includes(briefKey)) {
     const t = now.getTime();
     const end = Date.parse(meeting.end);
     const nextStarted = upNext ? Date.parse(upNext.start) <= t : false;
     if (Number.isFinite(end) && end <= t && !nextStarted) {
+      cardKind = 'wrap';
       card = (
         <WrapUp
           title={meeting.title}
@@ -128,6 +137,7 @@ export function useIslandTasks({
   if (!card && catchUp.due && !onAir && !readerOpen && pending.length > 0) {
     const lines: Record<string, string> = {};
     if (briefKey && followups?.summary[0]) lines[briefKey] = followups.summary[0];
+    cardKind = 'catchup';
     card = <CatchUp items={pending} known={known} lines={lines} now={now} onKeep={catchUp.dismiss} />;
   }
 
@@ -155,7 +165,7 @@ export function useIslandTasks({
         ),
       }
     : undefined;
-  return { card, slot };
+  return { card, cardKind, slot };
 }
 
 /** The owed-by-you items as the brief task view lists them; the id is the item's place, kept to the lock id's characters. */
@@ -174,10 +184,23 @@ function owedOf(out: BriefOut, briefKey: string | null): { id: string; title: st
  * that missed on that task, and a clean add shows a done line and marks the item handled. A press while the first is
  * still landing says so.
  */
-export function OwedAdd({ owed, known, onClose, onClean }: { owed: { id: string; title: string; draft: TaskDraft }; known: KnownSets; onClose: () => void; onClean: (id: string) => void }) {
+export function OwedAdd({
+  owed,
+  known,
+  done = false,
+  onClose,
+  onClean,
+}: {
+  owed: { id: string; title: string; draft: TaskDraft };
+  known: KnownSets;
+  /** The item is already handled: show the done line only, so a remount never offers Add again. */
+  done?: boolean;
+  onClose: () => void;
+  onClean: (id: string) => void;
+}) {
   const lockId = `owed:${owed.id}`;
   const [state, setState] = useState<{ kind: 'idle' | 'busy' | 'clean' | 'partial' | 'failed' | 'locked'; line: string | null }>(() =>
-    partialOf(lockId) ? { kind: 'partial', line: missedLine(partialOf(lockId)!.missed) } : { kind: 'idle', line: null },
+    done ? { kind: 'clean', line: 'Added to the task app' } : partialOf(lockId) ? { kind: 'partial', line: missedLine(partialOf(lockId)!.missed) } : { kind: 'idle', line: null },
   );
   const made = state.kind === 'clean' || state.kind === 'partial';
   return (
