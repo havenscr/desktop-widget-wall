@@ -241,7 +241,11 @@ export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = ()
         aria-selected={on}
         aria-controls={`wh-panel-${t}`}
         tabIndex={on ? 0 : -1}
-        onClick={() => pickHistoryTab(t)}
+        onClick={(ev) => {
+          pickHistoryTab(t);
+          // A tap (not Enter or Space) hands the focus back to the search box, so typing narrows the list at once.
+          if (ev.detail > 0) document.querySelector<HTMLElement>('.w-paste')?.focus();
+        }}
         onKeyDown={tabKey}
       >
         {t === 'played' ? <IconHistory size={18} stroke={1.9} aria-hidden="true" /> : <IconSearch size={18} stroke={1.9} aria-hidden="true" />}

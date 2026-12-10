@@ -2278,9 +2278,6 @@ button.ws-play[aria-disabled='true'] {
   color: rgba(255, 255, 255, 0.55);
   font-variant-numeric: tabular-nums;
 }
-.wh-bar .ws-back {
-  margin-left: auto;
-}
 .wh-tabpanel {
   flex: 1;
   min-height: 0;
