@@ -1,23 +1,4 @@
-import {
-  IconAddressBook,
-  IconAlertCircle,
-  IconChevronRight,
-  IconBrandTeams,
-  IconCalendar,
-  IconCheck,
-  IconChevronLeft,
-  IconCircle,
-  IconCircleMinus,
-  IconClock,
-  IconFile,
-  IconFileText,
-  IconFolder,
-  IconMail,
-  IconMessage,
-  IconQuestionMark,
-  IconUsers,
-  IconX,
-} from '@tabler/icons-react';
+import { IconAddressBook, IconAlertCircle, IconChevronRight, IconBrandTeams, IconCalendar, IconCheck, IconChevronLeft, IconCircle, IconCircleMinus, IconClock, IconFile, IconFileText, IconFolder, IconMail, IconMessage, IconQuestionMark, IconUsers, IconX } from '@tabler/icons-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { openBriefItem, personAction, type BriefItem, type BriefOut, type PersonAction } from '../bridge/meetBrief';
 import { useOnAirLive } from '../onair/useOnAirLiveReport';
@@ -101,9 +82,7 @@ function PersonRow({ p }: { p: Person }) {
     if (onAirLive) setAsked(false);
   }, [onAirLive]);
   // The open name tip subscribes to this text, so the address shows the moment the lookup finishes.
-  const text = onAirLive
-    ? ADDRESS_LINES.onair
-    : `${view.kind === 'address' ? view.address : view.kind === 'none' || view.kind === 'wait' ? ADDRESS_LINES.wait : ADDRESS_LINES[view.kind]}\nClick the name to copy`;
+  const text = onAirLive ? ADDRESS_LINES.onair : `${view.kind === 'address' ? view.address : view.kind === 'none' || view.kind === 'wait' ? ADDRESS_LINES.wait : ADDRESS_LINES[view.kind]}\nClick the name to copy`;
   const textRef = useRef(text);
   textRef.current = text;
   const subs = useRef(new Set<() => void>());
@@ -174,16 +153,7 @@ function PersonRow({ p }: { p: Person }) {
       )}
       <span className="meet-isl-acts">
         {keys.map(({ action, Icon, cls, label }) => (
-          <button
-            key={action}
-            type="button"
-            className={`meet-isl-ib ${cls}`}
-            aria-label={label}
-            aria-disabled={p.key ? undefined : true}
-            data-off={p.key ? undefined : 'true'}
-            onClick={() => void run(action)}
-            {...tip(p.key ? label : `${label}: ${NO_ADDRESS_TIP}`)}
-          >
+          <button key={action} type="button" className={`meet-isl-ib ${cls}`} aria-label={label} aria-disabled={p.key ? undefined : true} data-off={p.key ? undefined : 'true'} onClick={() => void run(action)} {...tip(p.key ? label : `${label}: ${NO_ADDRESS_TIP}`)}>
             <Icon size={20} stroke={1.8} aria-hidden="true" />
           </button>
         ))}
@@ -289,12 +259,7 @@ function Minis({ rows, onOpen }: { rows: readonly MiniRow[]; onOpen?: (id: strin
           </>
         );
         // Up next only shows a row: its item belongs to another meeting's brief, which the card cannot open.
-        if (!onOpen)
-          return (
-            <div key={r.id} className="meet-sec-mini" data-static="true">
-              {inner}
-            </div>
-          );
+        if (!onOpen) return <div key={r.id} className="meet-sec-mini" data-static="true">{inner}</div>;
         return (
           <button key={r.id} type="button" className="meet-sec-mini" onClick={() => onOpen(r.id)} {...tip(`${r.title}\nClick to show it`)}>
             {inner}
@@ -316,23 +281,7 @@ function Agenda({ text, size }: { text: string; size: 'l' | 'm' | 's' }) {
 }
 
 /** The sections body: two columns, one column, people filling the card, or a quiet line. */
-function Body({
-  s,
-  layout,
-  peopleTitle,
-  missing,
-  onOpen,
-  retry,
-  nested,
-}: {
-  s: Sections;
-  layout: Layout;
-  peopleTitle: string;
-  missing: string | null;
-  onOpen?: (id: string) => void;
-  retry: () => void;
-  nested?: boolean;
-}) {
+function Body({ s, layout, peopleTitle, missing, onOpen, retry, nested }: { s: Sections; layout: Layout; peopleTitle: string; missing: string | null; onOpen?: (id: string) => void; retry: () => void; nested?: boolean }) {
   const agenda = s.agenda ? <Agenda text={s.agenda} size={layout === 'one' ? inviteSize(s.agenda) : 's'} /> : null;
   const last = s.last || s.failed.last ? <LastSec last={s.last} onOpen={onOpen} failed={s.failed.last} retry={retry} /> : null;
   const threads =
@@ -475,23 +424,7 @@ function Meta({ items }: { items: [typeof IconMail, string][] }) {
 const quietIcon = (title: string) => (/blocked|busy|hold|focus/i.test(title) ? IconCircleMinus : IconCalendar);
 
 /** The selected meeting has nothing on file: Up next shows the next meeting that does, or the quiet card when none does. */
-function UpNext({
-  meeting,
-  label,
-  next,
-  now,
-  view,
-  retry,
-  onPick,
-}: {
-  meeting: Meeting;
-  label: string | null;
-  next: Meeting | undefined;
-  now: number;
-  view: BriefViewModel;
-  retry: () => void;
-  onPick?: (id: string) => void;
-}) {
+function UpNext({ meeting, label, next, now, view, retry, onPick }: { meeting: Meeting; label: string | null; next: Meeting | undefined; now: number; view: BriefViewModel; retry: () => void; onPick?: (id: string) => void }) {
   const onAir = useOnAirLive();
   const nb = useBrief(next?.key ?? null);
   if (!next) {
@@ -522,9 +455,7 @@ function UpNext({
       <div className="meet-isl-body meet-upnext">
         <Sec icon={IconClock} title={lines.length > 0 ? 'Up next with something on file' : 'Up next'} when={lines.length > 0 ? upNextWhen(Date.parse(next.start), now) : undefined}>
           <div className="meet-up-title">{next.title}</div>
-          {lines.length === 0 && (
-            <Meta items={[[IconClock, upNextWhen(Date.parse(next.start), now)], ...(invitedCount(next.details) > 0 ? [[IconUsers, invitedLine(next.details)] as [typeof IconMail, string]] : [])]} />
-          )}
+          {lines.length === 0 && <Meta items={[[IconClock, upNextWhen(Date.parse(next.start), now)], ...(invitedCount(next.details) > 0 ? [[IconUsers, invitedLine(next.details)] as [typeof IconMail, string]] : [])]} />}
         </Sec>
         {lines.length > 0 ? (
           <div className="mb-bul">
@@ -567,21 +498,7 @@ function readerItem(out: BriefOut, r: { briefKey: string | null; thread: string 
 /** The question Ask about this thread puts in the Ask field. Fixed words only: no subject or sender text. */
 export const THREAD_QUESTION = 'What is the latest in this thread, and what do I need to do about it?';
 
-export function Island({
-  details,
-  briefKey = null,
-  meeting,
-  label = null,
-  upNext,
-  onPick,
-}: {
-  details: MeetingDetails | null | undefined;
-  briefKey?: string | null;
-  meeting?: Meeting;
-  label?: string | null;
-  upNext?: Meeting;
-  onPick?: (id: string) => void;
-}) {
+export function Island({ details, briefKey = null, meeting, label = null, upNext, onPick }: { details: MeetingDetails | null | undefined; briefKey?: string | null; meeting?: Meeting; label?: string | null; upNext?: Meeting; onPick?: (id: string) => void }) {
   const brief = useBrief(briefKey);
   const onAir = useOnAirLive();
   const now = Date.now();
@@ -650,13 +567,7 @@ export function Island({
             }}
           />
         ) : (
-          <BriefV2
-            out={out}
-            meeting={meeting}
-            people={details?.people ?? []}
-            onOpen={(row: ThreadRow) => setReader({ briefKey, thread: row.thread, id: row.id, title: row.title, wide: false })}
-            tasks={tasks.slot}
-          />
+          <BriefV2 out={out} meeting={meeting} people={details?.people ?? []} onOpen={(row: ThreadRow) => setReader({ briefKey, thread: row.thread, id: row.id, title: row.title, wide: false })} tasks={tasks.slot} />
         )}
         {view.stale && <Foot view={view} retry={brief.retry} />}
       </section>
@@ -685,10 +596,7 @@ export function Island({
   const [head, rest] = onAir ? [ON_AIR_LINE, []] : stripParts(view, brief.out, s, layout, meeting);
   const client = !onAir && !!(view.strip.who || view.strip.company);
   const noBrief = !s.last && s.threads.length === 0 && s.files.length === 0;
-  const missing =
-    layout === 'two' || onAir
-      ? null
-      : [!s.agenda && layout === 'people' ? NO_AGENDA : null, noBrief && view.mode === 'empty' ? NO_HISTORY : null].filter(Boolean).join(' ') || (layout === 'none' ? NOTHING_ON_FILE : null);
+  const missing = layout === 'two' || onAir ? null : [!s.agenda && layout === 'people' ? NO_AGENDA : null, noBrief && view.mode === 'empty' ? NO_HISTORY : null].filter(Boolean).join(' ') || (layout === 'none' ? NOTHING_ON_FILE : null);
   const peopleTitle = layout === 'people' ? 'Who is coming' : s.known ? 'Coming' : 'New to you';
   return (
     <section className="panel meet-island" aria-label="Meeting notes">
@@ -698,11 +606,7 @@ export function Island({
           {rest.length > 0 && <span className="meet-brief-dim">{` · ${rest.join(' · ')}`}</span>}
         </span>
       </Header>
-      {shown && brief.out ? (
-        <Detail out={brief.out} id={shown} onBack={() => setDetail(null)} />
-      ) : (
-        <Body s={s} layout={layout} peopleTitle={peopleTitle} missing={missing} onOpen={setDetail} retry={brief.retry} />
-      )}
+      {shown && brief.out ? <Detail out={brief.out} id={shown} onBack={() => setDetail(null)} /> : <Body s={s} layout={layout} peopleTitle={peopleTitle} missing={missing} onOpen={setDetail} retry={brief.retry} />}
       <Foot view={view} retry={brief.retry} />
     </section>
   );
