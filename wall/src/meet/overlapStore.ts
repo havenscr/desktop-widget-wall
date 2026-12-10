@@ -17,7 +17,7 @@ export const useOverlapStore = create<OverlapStore>((set) => ({
   set: (key, overlap) => set({ key, overlap }),
 }));
 
-/** The overlap for this meeting key; empty for any other key. */
+/** The overlap for this meeting (its `occurrenceKey`); empty for any other. */
 export function useOverlap(key: string | null | undefined): BriefOverlap[] {
   return useOverlapStore((s) => (key && s.key === key ? s.overlap : EMPTY));
 }

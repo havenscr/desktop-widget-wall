@@ -17,9 +17,14 @@ export interface Settings {
   zenSundownLights: boolean;
   /** Names of the task app lists the Shelf place offers (the wall has no route that lists them). */
   shelfLists: string[];
+  /** The AE Tasks app's id as Edge shows it (edge://apps, the app's details): 32 letters a to p, or empty. Open in AE Tasks starts that installed app. */
+  tasksEdgeAppId: string;
 }
 
-export const DEFAULT_SETTINGS: Settings = { latitude: 47.68, longitude: -122.21, zenDimHour: 22, zenDimWaitMin: 10, zenMode: DEFAULT_ZEN_MODE, zenSundownLights: false, shelfLists: [] };
+/** The shape of an Edge app id: exactly 32 letters a to p (Rust checks the same). */
+export const EDGE_APP_ID_RE = /^[a-p]{32}$/;
+
+export const DEFAULT_SETTINGS: Settings = { latitude: 47.68, longitude: -122.21, zenDimHour: 22, zenDimWaitMin: 10, zenMode: DEFAULT_ZEN_MODE, zenSundownLights: false, shelfLists: [], tasksEdgeAppId: '' };
 
 function validInt(v: unknown, min: number, max: number): v is number {
   return validNumber(v, min, max) && Number.isInteger(v);
@@ -43,6 +48,7 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null = safeStor
       if (validInt(saved.zenDimWaitMin, 1, 60)) out.zenDimWaitMin = saved.zenDimWaitMin;
       if (isZenMode(saved.zenMode)) out.zenMode = saved.zenMode;
       if (typeof saved.zenSundownLights === 'boolean') out.zenSundownLights = saved.zenSundownLights;
+      if (typeof saved.tasksEdgeAppId === 'string' && EDGE_APP_ID_RE.test(saved.tasksEdgeAppId)) out.tasksEdgeAppId = saved.tasksEdgeAppId;
       if (Array.isArray(saved.shelfLists)) {
         // The same rule as the native list-name check (`valid_list_name` in wall2_feeds.rs): 1 to 60 characters
         // after trimming, no control characters. Duplicates are dropped after trimming.
@@ -60,7 +66,7 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null = safeStor
 }
 
 /** Saves one or more settings next to the others already stored (unknown keys are kept). A blocked store keeps the choice until the page closes. */
-export function saveSettings(patch: Partial<Pick<Settings, 'zenMode' | 'zenSundownLights'>>, storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()): void {
+export function saveSettings(patch: Partial<Pick<Settings, 'zenMode' | 'zenSundownLights' | 'tasksEdgeAppId'>>, storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()): void {
   try {
     if (!storage) return;
     let saved: Record<string, unknown> = {};

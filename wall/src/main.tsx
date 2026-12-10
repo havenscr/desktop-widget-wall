@@ -6,6 +6,7 @@ import './styles/home.css';
 import './styles/shelf.css';
 import './styles/tasks.css';
 import './styles/meet.css';
+import './styles/meet-tasks.css';
 import './styles/ask.css';
 import './styles/ribbon.css';
 import './styles/agents.css';

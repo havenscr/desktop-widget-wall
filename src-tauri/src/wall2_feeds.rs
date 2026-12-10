@@ -916,6 +916,20 @@ pub async fn wall2_tasks_next(window: tauri::WebviewWindow, app: tauri::AppHandl
 /// its own list instead of the bounded one the small reads share.
 static BOARD_SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+/// Ids the wall itself made this session, newest last, at most `ADDED_MAX`. Board reads never clear it, so a board read
+/// that lands between an add and its estimate, tags and list writes cannot turn those writes into "Unknown task".
+static ADDED_THIS_SESSION: Mutex<Vec<String>> = Mutex::new(Vec::new());
+const ADDED_MAX: usize = 50;
+
+/// The ids a board write may name: the last board read's, then the ones the wall added this session.
+fn board_ids() -> Vec<String> {
+    let mut ids = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    if let Ok(added) = ADDED_THIS_SESSION.lock() {
+        ids.extend(added.iter().cloned());
+    }
+    ids
+}
+
 /// Every open task (no row limit, every tag), for the Tasks tab. Same window gate and address
 /// as the small reads. The ids it returns can be opened with `wall2_open_task`.
 #[tauri::command]
@@ -1164,20 +1178,78 @@ fn all_day_due(now: i64, off: &dyn Fn(i64) -> i64, days_ahead: i64) -> String {
 
 /// The request body of a new task, built only from the typed fields. `due` is "today" or "tomorrow".
 fn add_body(title: &str, lane: &str, due: Option<&str>, now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
+    add_body_at(title, lane, due, None, now, off)
+}
+
+/// A local time of day "HH:MM" (00:00 to 23:59) as seconds after midnight: exactly that shape.
+fn parse_hhmm(raw: &str) -> Option<i64> {
+    let b = raw.as_bytes();
+    if b.len() != 5 || b[2] != b':' || !b[..2].iter().chain(&b[3..]).all(u8::is_ascii_digit) {
+        return None;
+    }
+    let (h, m): (i64, i64) = (raw[..2].parse().ok()?, raw[3..].parse().ok()?);
+    (h < 24 && m < 60).then_some(h * 3600 + m * 60)
+}
+
+/// The days from today a new task's due choice names: "today", "tomorrow" or "date:YYYY-MM-DD" (today to two years ahead).
+fn add_due_days(due: &str, today: i64) -> Result<i64, String> {
+    match due {
+        "today" => Ok(0),
+        "tomorrow" => Ok(1),
+        _ => {
+            let Some(day) = due.strip_prefix("date:").and_then(parse_due_date) else {
+                return Err("Invalid due".to_string());
+            };
+            if day < today {
+                return Err("That date has passed".to_string());
+            }
+            if day - today > MAX_DUE_DAYS {
+                return Err("That date is too far ahead".to_string());
+            }
+            Ok(day - today)
+        }
+    }
+}
+
+/// As `add_body`, with the due also "date:YYYY-MM-DD" and an optional local time "HH:MM". A day with no time is all day
+/// (midnight UTC of the date, as the store holds one); a day with a time is that local moment in UTC, not all day.
+/// A time without a day is refused.
+fn add_body_at(title: &str, lane: &str, due: Option<&str>, time: Option<&str>, now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
     let title = check_new_title(title)?;
     let (urgent, important) = lane_flags(lane)?;
     let mut body = serde_json::json!({"title": title, "urgent": urgent, "important": important});
-    let days = match due {
-        None => None,
-        Some("today") => Some(0),
-        Some("tomorrow") => Some(1),
-        Some(_) => return Err("Invalid due".to_string()),
-    };
-    if let Some(days) = days {
-        body["due_at"] = Value::String(all_day_due(now, off, days));
-        body["due_is_all_day"] = Value::from(1);
+    let today = (now + off(now)).div_euclid(86_400);
+    let days = due.map(|d| add_due_days(d, today)).transpose()?;
+    let secs = time.map(|t| parse_hhmm(t).ok_or_else(|| "Invalid time".to_string())).transpose()?;
+    match (days, secs) {
+        (None, Some(_)) => return Err("A time needs a day".to_string()),
+        (None, None) => {}
+        (Some(days), None) => {
+            body["due_at"] = Value::String(all_day_due(now, off, days));
+            body["due_is_all_day"] = Value::from(1);
+        }
+        (Some(days), Some(secs)) => {
+            let local = (today + days) * 86_400 + secs;
+            let utc = local - off(local - off(local));
+            let (y, m, d) = crate::wall2_meet::civil_from_days(utc.div_euclid(86_400));
+            let in_day = utc.rem_euclid(86_400);
+            body["due_at"] = Value::String(format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:00Z", in_day / 3600, in_day % 3600 / 60));
+            body["due_is_all_day"] = Value::from(0);
+        }
     }
     Ok(body)
+}
+
+/// Adds a task id the wall just made to the session's added ids, so the estimate, tags and list writes that follow an
+/// add pass `check_open_any` whatever board read lands in between. Kept to the newest `ADDED_MAX`.
+fn register_added(ids: &mut Vec<String>, id: &str) {
+    if valid_task_id(id) && !ids.iter().any(|known| known == id) {
+        ids.push(id.to_string());
+        if ids.len() > ADDED_MAX {
+            let over = ids.len() - ADDED_MAX;
+            ids.drain(..over);
+        }
+    }
 }
 
 /// POSTs the body and returns the new task's id: 200 or 201 with an id that passes `valid_task_id`; nothing else.
@@ -1197,19 +1269,83 @@ fn post_new_task(base: &str, body: &Value) -> Result<String, String> {
     id.filter(|i| valid_task_id(i)).ok_or_else(|| "The answer had no task id".to_string())
 }
 
-/// Adds a task to the task app: a title, a lane (q1 to q4) and, optionally, "today" or "tomorrow" (all day).
-/// The body is built here from those fields alone. Returns the new task's id. Nothing is logged but fixed words.
+/// Adds a task to the task app: a title, a lane (q1 to q4) and, optionally, a due ("today", "tomorrow" or
+/// "date:YYYY-MM-DD") with an optional local time ("HH:MM"; none is all day). The body is built here from those fields
+/// alone. Returns the new task's id, registered as shown so the estimate, tags and list writes may follow.
+/// Nothing is logged but fixed words.
 #[tauri::command]
-pub async fn wall2_task_add(window: tauri::WebviewWindow, app: tauri::AppHandle, title: String, lane: String, due: Option<String>) -> Result<String, String> {
+pub async fn wall2_task_add(window: tauri::WebviewWindow, app: tauri::AppHandle, title: String, lane: String, due: Option<String>, time: Option<String>) -> Result<String, String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    let body = add_body(&title, &lane, due.as_deref(), now_epoch(), &local_offset_secs)?;
+    let body = add_body_at(&title, &lane, due.as_deref(), time.as_deref(), now_epoch(), &local_offset_secs)?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
     let out = tauri::async_runtime::spawn_blocking(move || post_new_task(&base, &body))
         .await
         .map_err(|_| "The request did not finish".to_string())?;
     match &out {
-        Ok(_) => eprintln!("wall2 task add: added"),
+        Ok(id) => {
+            eprintln!("wall2 task add: added");
+            if let Ok(mut ids) = ADDED_THIS_SESSION.lock() {
+                register_added(&mut ids, id);
+            }
+        }
         Err(_) => eprintln!("wall2 task add: refused or failed"),
+    }
+    out
+}
+
+// Section: setting a task's list
+
+/// The raw id (a string or a number, as the store sent it) of the list whose name equals `want`, ignoring case and outer spaces.
+fn find_bucket_raw(body: &Value, want: &str) -> Option<Value> {
+    let want = want.trim().to_lowercase();
+    let id = body
+        .get("buckets")?
+        .as_array()?
+        .iter()
+        .find(|b| b.get("name").and_then(Value::as_str).is_some_and(|n| n.trim().to_lowercase() == want))?
+        .get("id")?;
+    as_id(id).filter(|i| valid_task_id(i))?;
+    (id.is_string() || id.is_number()).then(|| id.clone())
+}
+
+/// The checks before a list change, in order: the window, the list name, then the id (shown by the last good board read).
+/// Returns the trimmed name.
+fn check_set_list(label: &str, id: &str, list: &str, board: &[String]) -> Result<String, String> {
+    crate::wall2_meet::require_wall2(label)?;
+    let name = list.trim();
+    if !valid_list_name(name) || name.chars().any(is_unsafe_char) {
+        return Err("Invalid list".to_string());
+    }
+    check_open_any(label, id, board, &ShownReads::new())?;
+    Ok(name.to_string())
+}
+
+/// The request body of a list change: exactly the list's id, nothing else.
+fn list_body(bucket: &Value) -> Value {
+    serde_json::json!({"bucket_id": bucket})
+}
+
+/// Reads the lists, finds the named one and PATCHes the task into it. An unknown name writes nothing.
+fn patch_list(base: &str, id: &str, name: &str) -> Result<(), String> {
+    let buckets = get_json(&format!("{base}/api/buckets"))?;
+    let bucket = find_bucket_raw(&buckets, name).ok_or_else(|| "Unknown list".to_string())?;
+    patch_task(base, id, &list_body(&bucket))
+}
+
+/// Moves a task the board showed (or the wall just added) into one of the task app's lists, named as the lists read
+/// gave it. The body is built here from the list's id alone. Nothing is logged but fixed words.
+#[tauri::command]
+pub async fn wall2_task_list(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, list: String) -> Result<(), String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let board = board_ids();
+    let name = check_set_list(window.label(), &id, &list, &board)?;
+    let base = read_base(&app, "tasksBaseUrl", true)?;
+    let out = tauri::async_runtime::spawn_blocking(move || patch_list(&base, &id, &name))
+        .await
+        .map_err(|_| "The request did not finish".to_string())?;
+    match &out {
+        Ok(_) => eprintln!("wall2 task list: changed"),
+        Err(_) => eprintln!("wall2 task list: refused or failed"),
     }
     out
 }
@@ -1248,7 +1384,7 @@ fn check_move(label: &str, id: &str, lane: &str, board: &[String]) -> Result<Val
 #[tauri::command]
 pub async fn wall2_task_move(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, lane: String) -> Result<(), String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let board = board_ids();
     let body = check_move(window.label(), &id, &lane, &board)?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
     let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
@@ -1322,7 +1458,7 @@ fn check_set_due(label: &str, id: &str, due: &str, board: &[String], now: i64, o
 #[tauri::command]
 pub async fn wall2_task_due(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, due: String) -> Result<(), String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let board = board_ids();
     let body = check_set_due(window.label(), &id, &due, &board, now_epoch(), &local_offset_secs)?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
     let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
@@ -1361,7 +1497,7 @@ fn check_set_estimate(label: &str, id: &str, estimate: &str, board: &[String]) -
 #[tauri::command]
 pub async fn wall2_task_estimate(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, estimate: String) -> Result<(), String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let board = board_ids();
     let body = check_set_estimate(window.label(), &id, &estimate, &board)?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
     let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
@@ -1531,7 +1667,7 @@ fn patch_tags(base: &str, id: &str, body: &Value) -> Result<(Vec<TaskTag>, TagHo
 #[tauri::command]
 pub async fn wall2_task_tags(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, tags: Vec<String>) -> Result<Vec<TaskTag>, String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let board = board_ids();
     let hold = BOARD_TAGS.lock().ok().and_then(|m| m.get(&id).cloned()).unwrap_or_default();
     let body = check_set_tags(window.label(), &id, &tags, &board, &hold)?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
@@ -1695,17 +1831,80 @@ fn task_link(base: &str, _id: &str) -> String {
     format!("{base}/")
 }
 
-/// Open a task the wall showed in the task app, with the system's default handler (as
-/// `wall2_open_link`). Only the Wall 2 window may call it (`forbidden` otherwise), and only
-/// an id from the last good task reads is accepted.
+/// True for an Edge app id as edge://apps shows it: exactly 32 letters a to p.
+fn valid_edge_app_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))
+}
+
+/// Which Edge program a launch step starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EdgeExe {
+    /// `msedge_proxy.exe`, Edge's launcher for installed apps.
+    Proxy,
+    /// `msedge.exe`.
+    Edge,
+}
+
+/// The Edge launches to try in order, each with its own argument list (never a command line): the installed app by its id
+/// when the setting holds one, then the tasks address in an app window. When none starts, the default browser opens the
+/// address (as before). An app id that is not 32 letters a to p is never passed on: its step is skipped and the plan falls
+/// through to the app window and the default browser, so a bad saved setting cannot stop a task opening.
+fn tasks_launch_plan(base: &str, app_id: Option<&str>) -> Result<Vec<(EdgeExe, Vec<String>)>, String> {
+    let mut plan = Vec::new();
+    match app_id.map(str::trim).filter(|id| !id.is_empty()) {
+        Some(id) if !valid_edge_app_id(id) => eprintln!("wall2 open task: saved app id is not valid; skipped"),
+        Some(id) => plan.push((EdgeExe::Proxy, vec!["--profile-directory=Default".to_string(), format!("--app-id={id}")])),
+        None => {}
+    }
+    plan.push((EdgeExe::Edge, vec![format!("--app={}", task_link(base, ""))]));
+    Ok(plan)
+}
+
+/// The places Edge installs to, under Program Files (x86), Program Files and the user's local app data.
+#[cfg(windows)]
+fn edge_paths(exe: EdgeExe) -> Vec<std::path::PathBuf> {
+    let name = match exe {
+        EdgeExe::Proxy => "msedge_proxy.exe",
+        EdgeExe::Edge => "msedge.exe",
+    };
+    ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"]
+        .iter()
+        .filter_map(|v| std::env::var_os(v))
+        .map(|root| std::path::PathBuf::from(root).join("Microsoft").join("Edge").join("Application").join(name))
+        .collect()
+}
+
+/// Starts one Edge program with its own arguments (no shell). False when it is not installed or did not start.
+#[cfg(windows)]
+fn spawn_edge(exe: EdgeExe, args: &[String]) -> bool {
+    edge_paths(exe)
+        .into_iter()
+        .find(|p| p.is_file())
+        .is_some_and(|path| std::process::Command::new(path).args(args).spawn().is_ok())
+}
+
+/// Not Windows: no Edge launcher, so the default browser opens the address.
+#[cfg(not(windows))]
+fn spawn_edge(_exe: EdgeExe, _args: &[String]) -> bool {
+    false
+}
+
+/// Open a task the wall showed in the task app. The task app has no address for one task, so this opens the app itself:
+/// on Windows its installed Edge app (`app_id`, from the wall's setting), else the tasks address in an Edge app window,
+/// else the system's default handler (as `wall2_open_link`). Only the Wall 2 window may call it (`forbidden` otherwise),
+/// and only an id from the last good task reads is accepted.
 #[tauri::command]
-pub fn wall2_open_task(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String) -> Result<(), String> {
+pub fn wall2_open_task(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, app_id: Option<String>) -> Result<(), String> {
     {
         let reads = SHOWN_TASKS.lock().map_err(|_| "Unknown task".to_string())?;
-        let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+        let board = board_ids();
         check_open_any(window.label(), &id, &board, &reads)?;
     }
     let base = read_base(&app, "tasksBaseUrl", true)?;
+    let plan = tasks_launch_plan(&base, app_id.as_deref())?;
+    if plan.iter().any(|(exe, args)| spawn_edge(*exe, args)) {
+        return Ok(());
+    }
     app.opener().open_url(task_link(&base, &id), None::<&str>).map_err(|_| "Could not open the link".to_string())
 }
 
@@ -2171,6 +2370,7 @@ mod tests {
             ("pub async fn wall2_tasks_next(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_done(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_add(", "crate::wall2_meet::require_wall2(window.label())?;"),
+            ("pub async fn wall2_task_list(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_move(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_due(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_estimate(", "crate::wall2_meet::require_wall2(window.label())?;"),
@@ -2282,6 +2482,145 @@ mod tests {
         assert!(seen.ends_with(&body.to_string()), "{seen}");
         assert_eq!(post_new_task(&add_server(200, r#"{"id":42}"#).0, &body), Ok("42".to_string()));
         assert_eq!(post_new_task(&add_server(201, r#"{"task":{"id":"t9"}}"#).0, &body), Ok("t9".to_string()));
+    }
+
+    #[test]
+    fn add_body_takes_a_picked_date_and_a_local_time() {
+        let behind = |_: i64| -8 * 3600;
+        let utc = |_: i64| 0;
+        // A picked date with no time is all day, like today and tomorrow.
+        let b = add_body_at("x", "q3", Some("date:2026-03-13"), None, ADD_NOW, &behind).unwrap();
+        assert_eq!((b["due_at"].as_str(), b["due_is_all_day"].as_i64()), (Some("2026-03-13T00:00:00Z"), Some(1)));
+        // 09:00 at UTC-8 is 17:00 UTC the same day; 18:00 at UTC-8 rolls into the next UTC day.
+        let b = add_body_at("x", "q3", Some("date:2026-03-13"), Some("09:00"), ADD_NOW, &behind).unwrap();
+        assert_eq!((b["due_at"].as_str(), b["due_is_all_day"].as_i64()), (Some("2026-03-13T17:00:00Z"), Some(0)));
+        let b = add_body_at("x", "q3", Some("today"), Some("18:00"), ADD_NOW, &behind).unwrap();
+        assert_eq!(b["due_at"], "2026-03-09T02:00:00Z");
+        let b = add_body_at("x", "q1", Some("tomorrow"), Some("13:00"), ADD_NOW, &utc).unwrap();
+        assert_eq!(b["due_at"], "2026-03-09T13:00:00Z");
+        assert_eq!(b.as_object().unwrap().len(), 5, "title, two flags, due and all day: nothing else");
+        // The old path is unchanged.
+        assert_eq!(add_body("x", "q1", Some("today"), ADD_NOW, &utc), add_body_at("x", "q1", Some("today"), None, ADD_NOW, &utc));
+    }
+
+    #[test]
+    fn add_body_refuses_bad_dates_and_times() {
+        let off = |_: i64| 0;
+        for due in ["2026-03-13", "date:2026-3-13", "date:2026-02-30", "date:20260313", "date:2026-03-13 "] {
+            assert_eq!(add_body_at("x", "q1", Some(due), None, ADD_NOW, &off), Err("Invalid due".to_string()), "{due}");
+        }
+        assert_eq!(add_body_at("x", "q1", Some("date:2026-03-07"), None, ADD_NOW, &off), Err("That date has passed".to_string()));
+        assert_eq!(add_body_at("x", "q1", Some("date:2030-01-01"), None, ADD_NOW, &off), Err("That date is too far ahead".to_string()));
+        for time in ["9:00", "24:00", "12:60", "12-00", "1200", "12:00:00", "ab:cd", " 9:00"] {
+            assert_eq!(add_body_at("x", "q1", Some("today"), Some(time), ADD_NOW, &off), Err("Invalid time".to_string()), "{time}");
+        }
+        assert_eq!(add_body_at("x", "q1", None, Some("09:00"), ADD_NOW, &off), Err("A time needs a day".to_string()));
+        assert_eq!(parse_hhmm("00:00"), Some(0));
+        assert_eq!(parse_hhmm("23:59"), Some(86_340));
+    }
+
+    #[test]
+    fn an_added_id_is_registered_so_the_writes_after_it_pass() {
+        let mut board = vec!["a1".to_string()];
+        register_added(&mut board, "new-7");
+        register_added(&mut board, "new-7");
+        register_added(&mut board, "../x");
+        assert_eq!(board, vec!["a1".to_string(), "new-7".to_string()]);
+        // The chain after an add: estimate, tags and list all accept the new id on the same board.
+        assert!(check_set_estimate("wall2", "new-7", "30", &board).is_ok());
+        assert!(check_set_tags("wall2", "new-7", &["work".to_string()], &board, &TagHold::default()).is_ok());
+        assert_eq!(check_set_list("wall2", "new-7", " Work ", &board), Ok("Work".to_string()));
+        // An id never shown or added is refused, and the window comes first.
+        assert_eq!(check_set_list("wall2", "other", "Work", &board), Err("Unknown task".to_string()));
+        assert_eq!(check_set_list("main", "new-7", "Work", &board), Err("forbidden".to_string()));
+    }
+
+    #[test]
+    fn a_board_read_between_an_add_and_its_writes_never_drops_the_new_id() {
+        // The add lands, then a board read that started before it replaces the shown ids without the new task.
+        let mut added = vec![];
+        register_added(&mut added, "new-9");
+        let read_without_it = vec!["a1".to_string()];
+        let mut board = read_without_it.clone();
+        board.extend(added.iter().cloned());
+        assert!(check_set_estimate("wall2", "new-9", "30", &board).is_ok());
+        assert!(check_set_tags("wall2", "new-9", &["work".to_string()], &board, &TagHold::default()).is_ok());
+        assert_eq!(check_set_list("wall2", "new-9", "Work", &board), Ok("Work".to_string()));
+        assert!(check_open_any("wall2", "new-9", &board, &ShownReads::new()).is_ok());
+        // The set keeps only the newest ADDED_MAX ids.
+        for i in 0..(ADDED_MAX + 5) {
+            register_added(&mut added, &format!("n{i}"));
+        }
+        assert_eq!(added.len(), ADDED_MAX);
+        assert!(!added.iter().any(|x| x == "new-9" || x == "n0"));
+        assert_eq!(added.last().map(String::as_str), Some(format!("n{}", ADDED_MAX + 4).as_str()));
+    }
+
+    #[test]
+    fn board_ids_joins_the_last_read_and_the_ids_added_this_session() {
+        *BOARD_SHOWN.lock().unwrap() = vec!["a1".to_string()];
+        register_added(&mut ADDED_THIS_SESSION.lock().unwrap(), "new-11");
+        // A board read replaces BOARD_SHOWN only; the added id stays.
+        *BOARD_SHOWN.lock().unwrap() = vec!["a2".to_string()];
+        let ids = board_ids();
+        assert!(ids.contains(&"a2".to_string()) && ids.contains(&"new-11".to_string()) && !ids.contains(&"a1".to_string()));
+    }
+
+    #[test]
+    fn list_write_sends_only_the_list_id_of_a_known_name() {
+        let buckets = json!({"buckets": [{"id": "b1", "name": "Home"}, {"id": 7, "name": " Work "}, {"id": "../x", "name": "Bad"}, {"id": {"a": 1}, "name": "Odd"}]});
+        assert_eq!(find_bucket_raw(&buckets, "work"), Some(json!(7)));
+        assert_eq!(find_bucket_raw(&buckets, "HOME"), Some(json!("b1")));
+        assert_eq!(find_bucket_raw(&buckets, "Bad"), None);
+        assert_eq!(find_bucket_raw(&buckets, "Odd"), None);
+        assert_eq!(find_bucket_raw(&buckets, "Nowhere"), None);
+        assert_eq!(list_body(&json!(7)), json!({"bucket_id": 7}));
+        let board = vec!["t1".to_string()];
+        for bad in ["", "   ", "a\nb", "a\u{202e}b", &"x".repeat(61)] {
+            assert_eq!(check_set_list("wall2", "t1", bad, &board), Err("Invalid list".to_string()), "{bad:?}");
+        }
+        let (base, rx) = add_server(200, "{}");
+        patch_task(&base, "t1", &list_body(&json!("b1"))).unwrap();
+        let seen = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(seen.starts_with("PATCH /api/tasks/t1 HTTP/1.1"), "{seen}");
+        assert!(seen.ends_with(r#"{"bucket_id":"b1"}"#), "{seen}");
+    }
+
+    #[test]
+    fn edge_app_ids_are_32_letters_a_to_p() {
+        assert!(valid_edge_app_id(&"a".repeat(32)));
+        assert!(valid_edge_app_id("abcdefghijklmnopabcdefghijklmnop"));
+        for bad in [&"a".repeat(31), &"a".repeat(33), &format!("{}q", "a".repeat(31)), &format!("{}A", "a".repeat(31)), &format!("{} ", "a".repeat(31)), &format!("{}&", "a".repeat(31)), ""] {
+            assert!(!valid_edge_app_id(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn tasks_launch_plan_passes_each_value_as_its_own_argument() {
+        let base = "https://tasks.example.invalid";
+        let id = "abcdefghijklmnopabcdefghijklmnop";
+        assert_eq!(
+            tasks_launch_plan(base, Some(id)),
+            Ok(vec![
+                (EdgeExe::Proxy, vec!["--profile-directory=Default".to_string(), format!("--app-id={id}")]),
+                (EdgeExe::Edge, vec!["--app=https://tasks.example.invalid/".to_string()]),
+            ])
+        );
+        let plain = Ok(vec![(EdgeExe::Edge, vec!["--app=https://tasks.example.invalid/".to_string()])]);
+        assert_eq!(tasks_launch_plan(base, None), plain);
+        assert_eq!(tasks_launch_plan(base, Some("  ")), plain);
+        // A bad saved id skips the proxy step, is never passed on, and still opens the app window, then the browser.
+        for bad in ["abc", "abcdefghijklmnopabcdefghijklmnoq", "x --remote-debugging-port=9222", "a\" & calc"] {
+            assert_eq!(tasks_launch_plan(base, Some(bad)), plain, "{bad}");
+        }
+        // Windows-only code sits behind cfg, with a stub elsewhere; nothing reaches a shell. A Windows checkout has CRLF line
+        // ends, so the source is normalized before matching across a line break.
+        let src = include_str!("wall2_feeds.rs").replace("\r\n", "\n");
+        assert_eq!(src.matches("#[cfg(windows)]\nfn spawn_edge(").count(), 1);
+        assert_eq!(src.matches("#[cfg(not(windows))]\nfn spawn_edge(").count(), 1);
+        let start = src.find("fn spawn_edge(").unwrap();
+        let spawn = &src[start..start + 400];
+        assert!(spawn.contains(".args(args)") && !spawn.contains("cmd") && !spawn.contains("powershell"));
     }
 
     #[test]

@@ -374,7 +374,7 @@ it('LATER says a plain Nothing else when every account is fresh, and a signed-ou
   mocks.set('wall2_meet_next', () => ({ accounts: [{ id: 'work', label: 'Work', state: 'ok' }], meetings: one }));
   const first = render(<Meet />);
   await flush();
-  expect(screen.getByLabelText("Today's meetings").textContent).toBe(`Today · 1Ask${clockText(NOW + 10 * 60_000)}StandupOn screenNothing else today`);
+  expect(screen.getByLabelText("Today's meetings").textContent).toBe(`Today · 1AskFollow-ups${clockText(NOW + 10 * 60_000)}StandupOn screenNothing else today`);
   expect(screen.getByLabelText('Next meeting').textContent).not.toContain('out of date');
   first.unmount();
   mocks.set('wall2_meet_next', () => ({

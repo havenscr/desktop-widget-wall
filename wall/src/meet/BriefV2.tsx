@@ -333,7 +333,15 @@ function Popover({ pop, m, s, set, onClose, all }: { pop: Exclude<Pop, null>; m:
  * The Meet v2 brief card body: why line, two columns in the order the call type asks for, and the sharpen row. A thread
  * row asks the island to open the reader.
  */
-export function BriefV2({ out, meeting, people, onOpen }: { out: BriefOut; meeting: Meeting; people: readonly Person[]; onOpen: (r: ThreadRow) => void }) {
+/** The brief header's Tasks button and the task view it swaps in for the right column (wired by Island). */
+export interface BriefTasksSlot {
+  label: string;
+  open: boolean;
+  toggle: () => void;
+  body: ReactNode;
+}
+
+export function BriefV2({ out, meeting, people, onOpen, tasks }: { out: BriefOut; meeting: Meeting; people: readonly Person[]; onOpen: (r: ThreadRow) => void; tasks?: BriefTasksSlot }) {
   const key = sharpenKey(meeting);
   const [s, set] = useSharpen(key);
   const [pop, setPop] = useState<Pop>(null);
@@ -353,7 +361,18 @@ export function BriefV2({ out, meeting, people, onOpen }: { out: BriefOut; meeti
   };
   return (
     <>
-      <BriefHead icon={m.icon} who={m.who} sub={m.sub} />
+      <BriefHead
+        icon={m.icon}
+        who={m.who}
+        sub={m.sub}
+        right={
+          tasks && (
+            <button type="button" className="mtk-brief-btn" aria-pressed={tasks.open} onClick={tasks.toggle}>
+              {tasks.label}
+            </button>
+          )
+        }
+      />
       {m.why && <WhyLine text={m.why.text} source={m.why.source} />}
       <div className="mb-body">
         <div className="mb-col">
@@ -370,7 +389,7 @@ export function BriefV2({ out, meeting, people, onOpen }: { out: BriefOut; meeti
           )}
           {m.quiet && <div className="mb-quiet">{m.quiet}</div>}
         </div>
-        <div className="mb-col">{m.right.map(part)}</div>
+        <div className="mb-col">{tasks?.open ? tasks.body : m.right.map(part)}</div>
       </div>
       <SharpenRow m={m} s={s} set={set} pop={pop} setPop={setPop} titleOf={titleOf} canPin={all.some((r) => r.thread)} />
       {pop && <Popover pop={pop} m={m} s={s} set={set} onClose={() => setPop(null)} all={all} />}

@@ -77,12 +77,22 @@ export interface MeetData {
 /**
  * The identity of one occurrence of a meeting: account, start, end and a hash of the title. Unlike `key` (which the
  * native side renews on every read and which only commands use) it is the same on every read of the same event, so
- * ticks, the chosen island kind and a call's meeting survive a refresh.
+ * ticks, the chosen island kind and a call's meeting survive a refresh. `occurrenceKey` below is this with an `o:` prefix.
  */
 export function occurrenceId(m: Pick<Meeting, 'accountId' | 'start' | 'end' | 'title'>): string {
   let h = 5381;
   for (const c of m.title) h = ((h * 33) ^ c.codePointAt(0)!) >>> 0;
   return `${m.accountId}|${m.start}|${m.end}|${h.toString(16)}`;
+}
+
+/**
+ * "The same meeting" across reads, for the follow-ups queue, the wrap-up, owed ids, the brief, the reader and the overlap
+ * flag: the occurrence with its title hash (`occurrenceId`, which Meet also keys the card by), so two meetings at the same
+ * account, start and end (all-day events, duplicates) stay apart. Never the meeting's action key (`key`), which the native
+ * side renews on every read; that one is only for native calls.
+ */
+export function occurrenceKey(m: Pick<Meeting, 'accountId' | 'start' | 'end' | 'title'>): string {
+  return `o:${occurrenceId(m)}`;
 }
 
 export const NOT_CONFIGURED = 'not-configured';

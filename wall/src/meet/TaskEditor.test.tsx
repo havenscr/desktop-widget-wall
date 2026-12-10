@@ -1,0 +1,113 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { mocks } from '../bridge/tauri';
+import { EDITOR_FOOT, TaskEditor } from './TaskEditor';
+import type { TaskDraft } from './taskDraft';
+const css = Object.values(
+  import.meta.glob('../styles/meet-tasks.css', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }) as Record<string, string>,
+)[0];
+
+const NOW = new Date(2026, 11, 9, 10, 57);
+const LISTS = ['AE Work', 'Home chores'];
+const TAGS = [
+  { label: 'Northwind', key: 'northwind', color: 'green' },
+  { label: 'Follow up', key: 'follow-up', color: 'blue' },
+];
+const DRAFT: TaskDraft = {
+  title: 'Send the revised quote',
+  due: '2026-12-11',
+  time: '13:00',
+  allDay: false,
+  quadrant: 'q1',
+  estimate: '30',
+  list: 'AE Work',
+  tags: ['northwind'],
+};
+
+function open(over: Partial<TaskDraft> = {}) {
+  const onSave = vi.fn();
+  const onCancel = vi.fn();
+  render(<TaskEditor heading="Edit task" source="Krisp action item: send it Friday" initial={{ ...DRAFT, ...over }} lists={LISTS} tags={TAGS} now={NOW} onSave={onSave} onCancel={onCancel} />);
+  return { onSave, onCancel };
+}
+
+it('has the fields of editor A and nothing else', () => {
+  open();
+  expect(screen.getByRole('textbox', { name: 'Title' })).toHaveProperty('value', 'Send the revised quote');
+  expect(screen.getByRole('group', { name: 'Due quick picks' }).textContent).toBe('TodayTomorrowFri 11Mon 14');
+  expect(screen.getByRole('group', { name: 'Time quick picks' }).textContent).toContain('9:00 AM1:00 PM6:00 PM');
+  expect(screen.getByRole('checkbox', { name: 'All day' })).toBeTruthy();
+  expect(Array.from(screen.getByRole('radiogroup', { name: 'Quadrant' }).querySelectorAll<HTMLElement>('[role=radio]')).map((b) => b.dataset.q)).toEqual(['q1', 'q3', 'q2', 'q4']);
+  expect(screen.getByRole('radiogroup', { name: 'Estimate' }).textContent).toBe('15m30m45m60m+');
+  expect(screen.getByRole('combobox', { name: 'List' })).toBeTruthy();
+  expect(screen.getByText('Northwind')).toBeTruthy();
+  expect(screen.getByText(EDITOR_FOOT)).toBeTruthy();
+  for (const gone of [/checklist item/i, /^notes$/i, /attach/i, /repeat/i, /status/i, /delete/i]) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Close without saving' }).className).toBe('mtk-close');
+});
+
+it('the selected quadrant takes its own colour and the close X is red', () => {
+  open();
+  expect(screen.getByRole('radio', { name: /Q1/ }).getAttribute('aria-checked')).toBe('true');
+  expect(css).toMatch(/--mtk-q1: #ff9a4d/);
+  expect(css).toMatch(/--mtk-q2: #ffd24d/);
+  expect(css).toMatch(/--mtk-q3: #a98bff/);
+  expect(css).toMatch(/\.mtk-quad\[aria-checked='true'\] \{\s*border-color: var\(--q\)/);
+  expect(css).toMatch(/\.mtk-close \{[^}]*color: var\(--red\)/);
+});
+
+it('quick picks set the date and time; All day clears the time', () => {
+  const { onSave } = open();
+  fireEvent.click(screen.getByRole('button', { name: 'Mon 14' }));
+  fireEvent.click(screen.getByRole('button', { name: '9:00 AM' }));
+  fireEvent.click(screen.getByRole('radio', { name: /Q4/ }));
+  fireEvent.click(screen.getByRole('radio', { name: '60m+' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'List' }), {
+    target: { value: 'Home chores' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(onSave).toHaveBeenLastCalledWith({
+    ...DRAFT,
+    due: '2026-12-14',
+    time: '09:00',
+    allDay: false,
+    quadrant: 'q4',
+    estimate: '60plus',
+    list: 'Home chores',
+  });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'All day' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ time: null, allDay: true }));
+});
+
+it('tags come from the wall tag list only', () => {
+  const { onSave } = open();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Northwind' }));
+  fireEvent.click(screen.getByRole('button', { name: /Add a tag|Tag/ }));
+  const menu = screen.getByRole('menu', { name: 'Add a tag' });
+  expect(menu.textContent).toContain('Follow up');
+  fireEvent.click(screen.getByRole('menuitem', { name: /Follow up/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ['follow-up'] }));
+});
+
+it('Save is off while the draft has a problem; Save and close write nothing', () => {
+  const calls: string[] = [];
+  for (const c of ['wall2_task_add', 'wall2_task_estimate', 'wall2_task_tags', 'wall2_task_list']) mocks.set(c, () => calls.push(c));
+  const { onSave, onCancel } = open();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), {
+    target: { value: '   ' },
+  });
+  expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+  expect(screen.getByRole('status').textContent).toBe('Type a title first');
+  fireEvent.click(screen.getByRole('button', { name: 'Close without saving' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(onCancel).toHaveBeenCalledTimes(2);
+  expect(onSave).not.toHaveBeenCalled();
+  expect(calls).toEqual([]);
+  mocks.clear();
+});

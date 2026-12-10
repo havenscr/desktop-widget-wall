@@ -59,7 +59,7 @@ import {
 import { People } from './PersonCard';
 import { DndKey } from './DndKey';
 import { RunningLateKey } from './RunningLateKey';
-import { clockText, joinIsUrgent, mayBeOutOfDate, type Meeting } from './model';
+import { clockText, joinIsUrgent, mayBeOutOfDate, occurrenceKey, type Meeting } from './model';
 import type { MeetState } from './useMeet';
 
 /** The ring: 120 px (drawn on a 164 grid, stroke 6), the number inside and its unit under it. */
@@ -365,7 +365,7 @@ export function Hero({ m, meeting, label, events, picked }: { m: MeetState; meet
   const lightsNote = useLightsNotice();
   const trouble = troubleLine(m.data?.accounts ?? []);
   const outOfDate = meeting ? mayBeOutOfDate(m.data?.accounts ?? []) : false;
-  const overlap = overlapLine(useOverlap(meeting?.key));
+  const overlap = overlapLine(useOverlap(meeting ? occurrenceKey(meeting) : null));
   const meetingId = meeting ? `${meeting.accountId}|${meeting.start}|${meeting.end}|${meeting.title}` : '';
   return (
     <div className="meet-hero deck" aria-label="Next meeting" data-tone={status.tone} data-plain={meeting ? undefined : 'true'}>

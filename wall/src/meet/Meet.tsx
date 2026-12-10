@@ -10,6 +10,10 @@ import { useVisible } from '../ui/useVisible';
 import { BriefSetup } from './BriefKey';
 import { Hero } from './Hero';
 import { AskChat, PanelSwitch } from '../ask/AskChat';
+import { useShallow } from 'zustand/react/shallow';
+import { FollowUps } from './FollowUps';
+import { selectPending, useFollowups } from './followupsStore';
+import { useKnownSets } from './useKnownSets';
 import { useAskStore } from '../ask/store';
 import { Island } from './Island';
 import { pickUpNext } from './islandModel';
@@ -151,7 +155,25 @@ function RightPanel({ next, askKey }: { next: NextCardProps; askKey: string | nu
       </section>
     );
   }
+  if (view === 'followups') {
+    const today = next.kind === 'after' ? `Today · ${next.total ?? next.rows.length}` : next.kind === 'note' ? 'Next' : 'Today';
+    return (
+      <section className="panel meet-later ask-panel" aria-label="Follow-ups">
+        <div className="ask-hd">
+          <PanelSwitch view="followups" today={today} onToday={() => setView('today', 'switch')} onAsk={() => setView('ask', 'switch')} />
+        </div>
+        <FollowUpsPanel />
+      </section>
+    );
+  }
   return <NextCard {...next} onAsk={() => setView('ask', 'switch')} />;
+}
+
+/** The Follow-ups tab's body: the pending queue, deduped, with Add and Drop. */
+export function FollowUpsPanel() {
+  const items = useFollowups(useShallow(selectPending));
+  const known = useKnownSets();
+  return <FollowUps items={items} known={known} />;
 }
 
 /** What a state of the calendar puts on the screen, before a running call takes the hero. */

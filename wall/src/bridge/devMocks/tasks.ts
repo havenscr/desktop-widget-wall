@@ -332,6 +332,12 @@ export function registerTaskMocks(): void {
     board = [...board, { id, title, quadrant: lane, due: args?.due === 'today' ? 0 : args?.due === 'tomorrow' ? 1 : 99, allDay: true, hour: 0, estimate: null, tags: [], bucket: 0 }];
     return id;
   });
+  // List: the task moves to a named list on the mock board (Meet's add chain writes it after the add).
+  mocks.set('wall2_task_list', (args) => {
+    const at = BUCKETS.findIndex((b) => typeof args?.list === 'string' && b.name.toLowerCase() === args.list.trim().toLowerCase());
+    if (typeof args?.id !== 'string' || at < 0) throw new Error('Unknown list');
+    board = board.map((t) => (t.id === args.id ? { ...t, bucket: at } : t));
+  });
   // Move: the task joins the lane on the mock board. `?movefail=1` makes every move fail (a plain reason); `?movefail=2` is a timeout.
   mocks.set('wall2_task_move', async (args) => {
     const lane = args?.lane;

@@ -7,7 +7,7 @@ import { resetAsk, useAskStore } from '../ask/store';
 import { Island, THREAD_QUESTION } from './Island';
 import type { Meeting } from './model';
 import { useOverlap, useOverlapStore } from './overlapStore';
-import { occurrenceId } from './model';
+import { occurrenceId, occurrenceKey } from './model';
 
 let live = false;
 let brief: unknown;
@@ -118,7 +118,27 @@ describe('the island with a v2 brief', () => {
     fireEvent.click(screen.getByText('Kiln schedule dashboard'));
     await act(async () => {});
     expect(container.querySelector('.mb-reader-wrap')).toBeTruthy();
-    rerender(<Island details={null} briefKey="k2" meeting={mtg('Another call', 0, 'k2')} />);
+    rerender(<Island details={null} briefKey="k2" meeting={mtg('Another call', 3_600_000, 'k2')} />);
+    await act(async () => {});
+    expect(container.querySelector('.mb-reader-wrap')).toBeNull();
+  });
+
+  it('a renewed action key for the same meeting keeps the reader open on the same thread, with no second thread read', async () => {
+    brief = ready(V2_CLIENT);
+    let threadReads = 0;
+    mocks.set('wall2_meet_brief_thread', () => (threadReads++, V2_THREAD));
+    const { container, rerender } = draw();
+    fireEvent.click(screen.getByText('Kiln schedule dashboard'));
+    await act(async () => {});
+    const title = () => container.querySelector('.mb-reader-wrap')?.textContent ?? '';
+    expect(title()).toContain('Kiln schedule dashboard');
+    // The native side mints a new action key on every meeting read; the occurrence is unchanged.
+    rerender(<Island details={null} briefKey="k-renewed" meeting={mtg('Kiln dashboard review', 0, 'k-renewed')} />);
+    await act(async () => {});
+    expect(title()).toContain('Kiln schedule dashboard');
+    expect(threadReads).toBe(1);
+    // A real switch to another meeting still closes it.
+    rerender(<Island details={null} briefKey="k3" meeting={mtg('Another call', 3_600_000, 'k3')} />);
     await act(async () => {});
     expect(container.querySelector('.mb-reader-wrap')).toBeNull();
   });
@@ -126,12 +146,13 @@ describe('the island with a v2 brief', () => {
   it('hands the overlap to the hero for this meeting only, and nothing while On Air is live', () => {
     brief = ready(V2_PARTNER);
     draw();
-    expect(useOverlapStore.getState()).toMatchObject({ key: 'k', overlap: V2_PARTNER.overlap });
-    const Probe = ({ k }: { k: string }) => <i data-testid={k}>{useOverlap(k).length}</i>;
+    const at = occurrenceKey(mtg('Kiln dashboard review', 0, 'k'));
+    expect(useOverlapStore.getState()).toMatchObject({ key: at, overlap: V2_PARTNER.overlap });
+    const Probe = ({ k, id }: { k: string; id: string }) => <i data-testid={id}>{useOverlap(k).length}</i>;
     render(
       <>
-        <Probe k="k" />
-        <Probe k="other" />
+        <Probe k={at} id="k" />
+        <Probe k="other" id="other" />
       </>,
     );
     expect(screen.getByTestId('k').textContent).toBe('2');

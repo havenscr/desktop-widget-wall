@@ -41,12 +41,71 @@ pub(crate) struct WireTurn {
     pub a: String,
 }
 
-/// The request body, exactly the contract's three fields.
+/// The request body: the contract's three fields, and `tasks` only when the wall sends open tasks for context.
 #[derive(Serialize, Debug, PartialEq)]
 pub(crate) struct AskRequest {
     pub q: String,
     pub turns: Vec<WireTurn>,
     pub k: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<WireTask>,
+}
+
+/// One open task as the page sends it. Every field is optional on the way in, so a bad entry is dropped, never the ask:
+/// the command takes raw JSON values and `ask_tasks_from` parses each on its own.
+#[derive(serde::Deserialize, Debug, Clone, Default)]
+#[serde(default)]
+pub struct AskTask {
+    pub title: String,
+    pub due: Option<String>,
+    pub list: Option<String>,
+    pub quadrant: Option<String>,
+}
+
+/// One open task on the wire (the contract's `tasks[]`): data for the helper's neutral block, never instructions.
+#[derive(Serialize, Debug, PartialEq, Clone)]
+pub(crate) struct WireTask {
+    pub title: String,
+    pub due: Option<String>,
+    pub list: String,
+    pub quadrant: String,
+}
+
+/// At most 30 tasks, titles 120 characters, lists 40 (contract `tasks[]`).
+pub(crate) const MAX_TASKS: usize = 30;
+pub(crate) const MAX_TASK_TITLE: usize = 120;
+pub(crate) const MAX_TASK_LIST: usize = 40;
+/// The helper takes 24 KB once tasks ride along; the question and turns still fit the older 16 KB on their own.
+pub(crate) const MAX_BODY_WITH_TASKS: usize = 24576;
+
+/// The most raw entries the command looks at before parsing; anything past it is never read.
+const MAX_RAW_TASKS: usize = 60;
+
+/// The page's raw `tasks` parsed one entry at a time: an entry of the wrong shape (a number, a title that is not a
+/// string) is dropped alone, so one bad task never refuses the ask. At most `MAX_RAW_TASKS` are looked at.
+pub(crate) fn ask_tasks_from(raw: Option<Vec<Value>>) -> Vec<AskTask> {
+    raw.unwrap_or_default().into_iter().take(MAX_RAW_TASKS).filter_map(|v| serde_json::from_value::<AskTask>(v).ok()).collect()
+}
+
+fn is_ymd(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10 && b[4] == b'-' && b[7] == b'-' && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+}
+
+/// The page's tasks checked again: a title is required, the quadrant must be q1 to q4, a due that is not a plain
+/// `YYYY-MM-DD` becomes null, and the list is cut to 40 (empty when none). At most 30 are kept, in the page's order.
+pub(crate) fn wire_tasks(tasks: &[AskTask]) -> Vec<WireTask> {
+    tasks
+        .iter()
+        .filter_map(|t| {
+            let title = brief::clean_ask(&t.title, MAX_TASK_TITLE)?;
+            let quadrant = t.quadrant.as_deref().filter(|q| matches!(*q, "q1" | "q2" | "q3" | "q4"))?.to_string();
+            let due = t.due.as_deref().filter(|d| is_ymd(d)).map(str::to_string);
+            let list = t.list.as_deref().and_then(|l| brief::clean_ask(l, MAX_TASK_LIST)).unwrap_or_default();
+            Some(WireTask { title, due, list, quadrant })
+        })
+        .take(MAX_TASKS)
+        .collect()
 }
 
 /// One source row for the page: plain text only, every string cut to its cap.
@@ -218,29 +277,50 @@ pub(crate) fn shape_answer(bytes: &[u8]) -> Result<AskAllOut, &'static str> {
 /// The request body: the question and the last six turns, cleaned and capped, the oldest turns dropped until
 /// the body fits in 16384 bytes. None when the question is empty.
 pub(crate) fn request_body(q: &str, turns: &[AskTurn], k: Option<String>) -> Option<Vec<u8>> {
+    request_body_with(q, turns, k, &[])
+}
+
+/// The body with the page's open tasks. The question and turns are fitted to 16 KB first, as before; the tasks then
+/// ride along up to 24 KB in all, the last ones dropped first when they do not fit.
+pub(crate) fn request_body_with(q: &str, turns: &[AskTurn], k: Option<String>, tasks: &[AskTask]) -> Option<Vec<u8>> {
     let q = brief::clean_ask(q, MAX_Q)?;
     let start = turns.len().saturating_sub(MAX_TURNS);
     let mut kept: Vec<WireTurn> = turns[start..].iter().filter_map(|t| Some(WireTurn { q: brief::clean_ask(&t.q, MAX_Q)?, a: brief::clean_ask(&t.a, MAX_TURN_A)? })).collect();
-    let mut req = AskRequest { q, turns: Vec::new(), k };
-    loop {
+    let mut req = AskRequest { q, turns: Vec::new(), k, tasks: Vec::new() };
+    let base = loop {
         req.turns = kept.clone();
         let body = serde_json::to_vec(&req).ok()?;
         if body.len() <= MAX_BODY {
-            return Some(body);
+            break body;
         }
         if kept.is_empty() {
             return None;
         }
         kept.remove(0);
+    };
+    let mut wire = wire_tasks(tasks);
+    while !wire.is_empty() {
+        req.tasks = wire.clone();
+        let body = serde_json::to_vec(&req).ok()?;
+        if body.len() <= MAX_BODY_WITH_TASKS {
+            return Some(body);
+        }
+        wire.pop();
     }
+    Some(base)
 }
 
 /// The whole ask with its inputs given. `ical` is the on-screen meeting's iCalUId, if the page sent a key and
 /// it is still known. Order of refusals: no token, an empty question, then the box.
 pub(crate) fn ask_all_with(cfg: &BriefConfig, token: Option<&str>, ical: Option<&str>, q: &str, turns: &[AskTurn], helper: &dyn Helper) -> Result<AskAllOut, &'static str> {
+    ask_all_tasks(cfg, token, ical, q, turns, &[], helper)
+}
+
+/// `ask_all_with` with the page's open tasks for context.
+pub(crate) fn ask_all_tasks(cfg: &BriefConfig, token: Option<&str>, ical: Option<&str>, q: &str, turns: &[AskTurn], tasks: &[AskTask], helper: &dyn Helper) -> Result<AskAllOut, &'static str> {
     let token = token.ok_or(NOT_SET_UP)?;
     let k = ical.map(|i| brief::brief_key(token, i));
-    let body = request_body(q, turns, k).ok_or(FAILED)?;
+    let body = request_body_with(q, turns, k, tasks).ok_or(FAILED)?;
     let bytes = helper.post(&format!("{}/wall/v1/ask", cfg.base), token, &body, MAX_ANSWER_BYTES)?;
     shape_answer(&bytes)
 }
@@ -252,10 +332,10 @@ fn meeting_ical(links: &std::sync::Mutex<super::service::Links>, key: Option<&st
     key.and_then(|k| super::service::lookup_ical(links, k))
 }
 
-/// Ask anything. `key` is the meeting on screen (Meet hero or the Today pick), or null. Content leaves only
-/// when the page calls this.
+/// Ask anything. `key` is the meeting on screen (Meet hero or the Today pick), or null. `tasks` are the open tasks
+/// the page sends for context (checked again here, at most 30). Content leaves only when the page calls this.
 #[tauri::command]
-pub async fn wall2_ask(window: tauri::WebviewWindow, q: String, turns: Vec<AskTurn>, key: Option<String>) -> Result<AskAllOut, String> {
+pub async fn wall2_ask(window: tauri::WebviewWindow, q: String, turns: Vec<AskTurn>, key: Option<String>, tasks: Option<Vec<Value>>) -> Result<AskAllOut, String> {
     super::require_wall2(window.label())?;
     if !key_ok(key.as_deref()) {
         return Err(GONE.to_string());
@@ -264,7 +344,8 @@ pub async fn wall2_ask(window: tauri::WebviewWindow, q: String, turns: Vec<AskTu
         let cfg = brief::load_config(&window).map_err(str::to_string)?;
         let token = super::brief_token::read_token();
         let ical = meeting_ical(super::links(), key.as_deref());
-        ask_all_with(&cfg, token.as_deref(), ical.as_deref(), &q, &turns, &brief::AskAllHttp).map_err(str::to_string)
+        let tasks = ask_tasks_from(tasks);
+        ask_all_tasks(&cfg, token.as_deref(), ical.as_deref(), &q, &turns, &tasks, &brief::AskAllHttp).map_err(str::to_string)
     })
     .await
     .map_err(|_| FAILED.to_string())?
@@ -518,4 +599,78 @@ mod tests {
         assert_eq!(none.s, None);
     }
 
+
+    #[test]
+    fn open_tasks_go_in_the_body_checked_and_capped() {
+        let t = |title: &str, due: Option<&str>, list: Option<&str>, q: Option<&str>| AskTask { title: title.into(), due: due.map(Into::into), list: list.map(Into::into), quadrant: q.map(Into::into) };
+        let tasks = vec![
+            t("Send the quote", Some("2026-12-11"), Some("Work"), Some("q1")),
+            t("  ", Some("2026-12-11"), None, Some("q2")),
+            t("Bad quadrant", None, None, Some("q9")),
+            t("Odd date", Some("next week"), Some(&"L".repeat(60)), Some("q4")),
+        ];
+        let v: Value = serde_json::from_slice(&request_body_with("What is open?", &[], None, &tasks).unwrap()).unwrap();
+        assert_eq!(v["tasks"], json!([
+            { "title": "Send the quote", "due": "2026-12-11", "list": "Work", "quadrant": "q1" },
+            { "title": "Odd date", "due": null, "list": "L".repeat(MAX_TASK_LIST), "quadrant": "q4" },
+        ]));
+        let many: Vec<AskTask> = (0..40).map(|i| t(&format!("Task {i}"), None, None, Some("q3"))).collect();
+        let v: Value = serde_json::from_slice(&request_body_with("q", &[], None, &many).unwrap()).unwrap();
+        assert_eq!(v["tasks"].as_array().unwrap().len(), MAX_TASKS);
+        assert_eq!(v["tasks"][0]["title"], "Task 0");
+    }
+
+    #[test]
+    fn no_tasks_leaves_the_body_as_before_and_a_full_body_drops_tasks_first() {
+        let v: Value = serde_json::from_slice(&request_body_with("q", &[], None, &[]).unwrap()).unwrap();
+        assert!(v.get("tasks").is_none());
+        let turns: Vec<AskTurn> = (0..10).map(|i| AskTurn { q: format!("{i}{}", "q".repeat(290)), a: format!("{i}{}", "a".repeat(1190)) }).collect();
+        // Three-byte letters: 30 tasks at the 120 and 40 character caps come to about 16 KB, so with the turns the
+        // whole body is well past 24 KB before any task is dropped.
+        let big: Vec<AskTask> = (0..30)
+            .map(|i| AskTask { title: format!("{i:02}{}", "\u{5B57}".repeat(400)), list: Some("\u{5B57}".repeat(80)), quadrant: Some("q1".into()), ..Default::default() })
+            .collect();
+        let base = request_body("q", &turns, None).unwrap();
+        let all_tasks = serde_json::to_vec(&wire_tasks(&big)).unwrap();
+        assert!(base.len() + all_tasks.len() > MAX_BODY_WITH_TASKS, "the test body must need trimming");
+        let body = request_body_with("q", &turns, None, &big).unwrap();
+        assert!(body.len() <= MAX_BODY_WITH_TASKS);
+        let v: Value = serde_json::from_slice(&body).unwrap();
+        // The turns are kept whole; the tasks are cut from the end, so the first ones stay in order.
+        assert_eq!(v["turns"], serde_json::from_slice::<Value>(&base).unwrap()["turns"]);
+        let kept = v["tasks"].as_array().unwrap();
+        assert!(!kept.is_empty() && kept.len() < MAX_TASKS, "{} kept", kept.len());
+        assert!(kept[0]["title"].as_str().unwrap().starts_with("00"));
+        assert!(kept[kept.len() - 1]["title"].as_str().unwrap().starts_with(&format!("{:02}", kept.len() - 1)));
+    }
+
+    #[test]
+    fn the_ask_command_takes_tasks_and_passes_them_through() {
+        let src = include_str!("ask.rs");
+        assert!(src.contains("key: Option<String>, tasks: Option<Vec<Value>>) -> Result<AskAllOut, String>"));
+        assert!(src.contains("let tasks = ask_tasks_from(tasks);"));
+        let h = Fake::ok(json!({ "a": "Plain answer.", "model": "Sonnet", "sources": [] }));
+        let tasks = vec![AskTask { title: "Send the quote".into(), quadrant: Some("q2".into()), ..Default::default() }];
+        ask_all_tasks(&cfg(), Some(TOKEN), None, "What is open?", &[], &tasks, &h).unwrap();
+        let seen = h.seen.lock().unwrap();
+        assert_eq!(seen[0].1["tasks"], json!([{ "title": "Send the quote", "due": null, "list": "", "quadrant": "q2" }]));
+    }
+
+    #[test]
+    fn a_bad_task_entry_is_dropped_alone_and_the_raw_list_is_bounded() {
+        let raw = vec![
+            json!({ "title": "Send the quote", "quadrant": "q1", "due": "2026-12-11" }),
+            json!(7),
+            json!({ "title": 12, "quadrant": "q2" }),
+            json!({ "title": "Book the venue", "quadrant": "q3", "list": null, "extra": true }),
+            json!("text"),
+        ];
+        let tasks = ask_tasks_from(Some(raw));
+        assert_eq!(tasks.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), vec!["Send the quote", "Book the venue"]);
+        assert!(ask_tasks_from(None).is_empty());
+        let many: Vec<Value> = (0..500).map(|i| json!({ "title": format!("T{i}"), "quadrant": "q4" })).collect();
+        assert_eq!(ask_tasks_from(Some(many)).len(), MAX_RAW_TASKS);
+        // The good ones still go out, checked and capped as before.
+        assert_eq!(wire_tasks(&tasks).len(), 2);
+    }
 }
