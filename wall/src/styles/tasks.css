@@ -1449,3 +1449,48 @@
   color: var(--dim);
   font-weight: 500;
 }
+
+/* The editor over the board (v2-c, tasks/board/BoardEditor.tsx): the Meet task editor in a 760 px card centred on the stage, the
+   board dimmed behind it. */
+.tb-ed-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: rgba(4, 3, 14, 0.66);
+  backdrop-filter: blur(2px);
+}
+body[data-perf='off'] .tb-ed-veil {
+  backdrop-filter: none;
+}
+.tb-ed-card {
+  box-sizing: border-box;
+  width: 760px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgb(16, 12, 40);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+}
+.tb-ed-card .mtk-card {
+  height: auto;
+}
+.tb-ed-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font: 500 15px/1.2 var(--body);
+  color: var(--dim);
+}
+.tb-ed-foot b {
+  color: var(--tx);
+  font-weight: 600;
+}
+.tb-ed-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cyan);
+  font: 600 15px/1.2 var(--body);
+}
