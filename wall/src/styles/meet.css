@@ -2325,7 +2325,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 }
 .mb-more-btn:hover,
 .mb-more-btn:focus-visible {
-  color: var(--ink);
+  color: var(--tx);
   text-decoration: underline;
 }
 /* The pin pop-over lists every thread and scrolls past six rows. */
