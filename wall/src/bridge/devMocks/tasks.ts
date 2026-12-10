@@ -361,6 +361,25 @@ export function registerTaskMocks(): void {
     sweepFail();
     board = board.map((t) => (t.id === args.id ? { ...t, dueSet: fields } : t));
   });
+  // Title and time (the board's editor). `?editfail=1` makes both fail with a plain reason.
+  mocks.set('wall2_task_title', async (args) => {
+    const title = typeof args?.title === 'string' ? args.title.trim() : '';
+    if (typeof args?.id !== 'string' || title === '' || title.length > 200) throw new Error('Invalid task');
+    if (knob('editfail') === '1') throw new Error('The service answered 500');
+    board = board.map((t) => (t.id === args.id ? { ...t, title } : t));
+  });
+  mocks.set('wall2_task_time', async (args) => {
+    const day = typeof args?.due === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(args.due) : null;
+    const time = args?.time;
+    if (typeof args?.id !== 'string' || !day || (time !== null && (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)))) throw new Error('Invalid time');
+    if (knob('editfail') === '1') throw new Error('The service answered 500');
+    const [y, m, d] = [Number(day[1]), Number(day[2]), Number(day[3])];
+    const fields =
+      time === null
+        ? { due_at: `${args.due}T00:00:00Z`, due_is_all_day: true }
+        : { due_at: new Date(y, m - 1, d, Number(time.slice(0, 2)), Number(time.slice(3))).toISOString(), due_is_all_day: false };
+    board = board.map((t) => (t.id === args.id ? { ...t, dueSet: fields } : t));
+  });
   // Estimate: the task's estimate changes on the mock board. `?estfail=1` makes every change fail (a plain reason); `?estfail=2` is a timeout; `?estfail=wait` never answers.
   mocks.set('wall2_task_estimate', async (args) => {
     const choice = args?.estimate;
