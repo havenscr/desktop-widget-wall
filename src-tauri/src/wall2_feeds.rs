@@ -1471,6 +1471,80 @@ pub async fn wall2_task_due(window: tauri::WebviewWindow, app: tauri::AppHandle,
     out
 }
 
+// Section: renaming a task and setting its time
+
+/// The request body of a rename: the title trimmed, 1 to 200 characters, no control or invisible format character.
+fn set_title_body(title: &str) -> Result<Value, String> {
+    Ok(serde_json::json!({"title": check_new_title(title)?}))
+}
+
+/// The checks before a rename, in order: the window, the title, then the id (shown by the last good board read).
+fn check_set_title(label: &str, id: &str, title: &str, board: &[String]) -> Result<Value, String> {
+    crate::wall2_meet::require_wall2(label)?;
+    let body = set_title_body(title)?;
+    check_open_any(label, id, board, &ShownReads::new())?;
+    Ok(body)
+}
+
+/// Renames a task the board showed. The body is built here from the checked title alone. Nothing is logged but fixed words.
+#[tauri::command]
+pub async fn wall2_task_title(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, title: String) -> Result<(), String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let board = board_ids();
+    let body = check_set_title(window.label(), &id, &title, &board)?;
+    let base = read_base(&app, "tasksBaseUrl", true)?;
+    let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
+        .await
+        .map_err(|_| "The request did not finish".to_string())?;
+    match &out {
+        Ok(_) => eprintln!("wall2 task title: changed"),
+        Err(_) => eprintln!("wall2 task title: refused or failed"),
+    }
+    out
+}
+
+/// The request body of a time change: the day "YYYY-MM-DD" (today to two years ahead) at the local time "HH:MM", as that
+/// moment in UTC and not all day; with no time, the day all day (midnight UTC, as `add_body` writes it).
+fn set_time_body(due: &str, time: Option<&str>, now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
+    let today = (now + off(now)).div_euclid(86_400);
+    let days = add_due_days(&format!("date:{due}"), today)?;
+    let Some(time) = time else {
+        return Ok(serde_json::json!({"due_at": all_day_due(now, off, days), "due_is_all_day": 1}));
+    };
+    let secs = parse_hhmm(time).ok_or_else(|| "Invalid time".to_string())?;
+    let local = (today + days) * 86_400 + secs;
+    let utc = local - off(local - off(local));
+    let (y, m, d) = crate::wall2_meet::civil_from_days(utc.div_euclid(86_400));
+    let in_day = utc.rem_euclid(86_400);
+    Ok(serde_json::json!({"due_at": format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:00Z", in_day / 3600, in_day % 3600 / 60), "due_is_all_day": 0}))
+}
+
+/// The checks before a time change, in order: the window, the day and time, then the id (shown by the last good board read).
+fn check_set_time(label: &str, id: &str, due: &str, time: Option<&str>, board: &[String], now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
+    crate::wall2_meet::require_wall2(label)?;
+    let body = set_time_body(due, time, now, off)?;
+    check_open_any(label, id, board, &ShownReads::new())?;
+    Ok(body)
+}
+
+/// Sets the time of day of a task the board showed, on the day given, or clears it back to all day. The body is built here
+/// from the typed day and time alone. Nothing is logged but fixed words.
+#[tauri::command]
+pub async fn wall2_task_time(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, due: String, time: Option<String>) -> Result<(), String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let board = board_ids();
+    let body = check_set_time(window.label(), &id, &due, time.as_deref(), &board, now_epoch(), &local_offset_secs)?;
+    let base = read_base(&app, "tasksBaseUrl", true)?;
+    let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
+        .await
+        .map_err(|_| "The request did not finish".to_string())?;
+    match &out {
+        Ok(_) => eprintln!("wall2 task time: changed"),
+        Err(_) => eprintln!("wall2 task time: refused or failed"),
+    }
+    out
+}
+
 // Section: setting a task's estimate
 
 /// The request body of an estimate change, built only from the typed choice: "15", "30", "45", "60plus"
@@ -2374,6 +2448,8 @@ mod tests {
             ("pub async fn wall2_task_move(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_due(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_estimate(", "crate::wall2_meet::require_wall2(window.label())?;"),
+            ("pub async fn wall2_task_title(", "crate::wall2_meet::require_wall2(window.label())?;"),
+            ("pub async fn wall2_task_time(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_tags(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_subtask_done(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_tag_list(", "crate::wall2_meet::require_wall2(window.label())?;"),
