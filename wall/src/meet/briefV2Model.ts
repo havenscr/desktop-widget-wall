@@ -194,7 +194,7 @@ export function cardOf(out: BriefOut, opts: { now: number; title: string; invite
     left: order.left,
     right: order.right,
     recurring,
-    quiet: !hasDigest && rows.length === 0 && !since && digestFiles.length === 0 && itemFiles.length === 0 ? 'No digest for this meeting yet.' : null,
+    quiet: !hasDigest && rows.length === 0 && hidden === 0 && !since && digestFiles.length === 0 && itemFiles.length === 0 ? 'No digest for this meeting yet.' : null,
   };
 }
 

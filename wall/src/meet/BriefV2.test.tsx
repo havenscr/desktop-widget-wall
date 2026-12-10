@@ -4,7 +4,7 @@ import { mocks } from '../bridge/tauri';
 import { T3, V2_BUILDING, V2_CLIENT, V2_INTERNAL, V2_PARTNER, V2_SERIES, V2_THREAD } from '../bridge/devMocks/meetBriefV2';
 import { BriefBuilding, BriefV2 } from './BriefV2';
 import { ThreadReader, msgWhen, previewOf, whoLine } from './ThreadReader';
-import { SHARPEN_STORAGE, useSharpenStore } from './sharpen';
+import { SHARPEN_STORAGE, sharpenKey, useSharpenStore } from './sharpen';
 import type { Meeting } from './model';
 import type { BriefItem } from '../bridge/meetBrief';
 
@@ -90,6 +90,25 @@ describe('the sharpen row', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('hiding every thread stays undoable', () => {
+  it('the Threads header keeps its hidden count and Pin stays, so a thread can be shown again', () => {
+    const [a, b] = V2_CLIENT.items;
+    useSharpenStore.getState().set(sharpenKey(mtg(), false), { hidden: [a.thread!, b.thread!] });
+    const { container } = render(<BriefV2 out={V2_CLIENT} meeting={mtg()} people={people} onOpen={() => {}} />);
+    expect(screen.getByRole('heading', { name: /Threads/ }).textContent).toContain('2 hidden');
+    expect(container.querySelectorAll('.mb-th')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Pin a thread' }));
+    fireEvent.click(screen.getByRole('button', { name: `Show ${a.title}` }));
+    expect(container.querySelectorAll('.mb-th')).toHaveLength(1);
+  });
+
+  it('Pin shows only when some row has a thread id', () => {
+    const out = { ...V2_CLIENT, items: V2_CLIENT.items.map((i) => ({ ...i, thread: undefined })) };
+    render(<BriefV2 out={out} meeting={mtg()} people={people} onOpen={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Pin a thread' })).toBeNull();
   });
 });
 

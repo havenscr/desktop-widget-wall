@@ -94,7 +94,8 @@ function Stands({ m, cap }: { m: CardModel; cap: number }) {
 }
 
 function Threads({ m, cap, onOpen }: { m: CardModel; cap: number; onOpen: (r: ThreadRow) => void }) {
-  if (m.threads.length === 0) return null;
+  // With every thread hidden the header stays, with its count, so the pin pop-over can bring them back.
+  if (m.threads.length === 0 && m.hiddenCount === 0) return null;
   const more = m.threads.length - cap;
   return (
     <Sec icon={IconMail} title="Threads" when={m.hiddenCount > 0 ? `${m.hiddenCount} hidden` : null}>
@@ -166,7 +167,7 @@ function Coming({ people }: { people: readonly Person[] }) {
 export type Pop = 'type' | 'pin' | 'note' | null;
 
 /** The sharpen row: call type, pin (and hide) a thread, a private note; Since last session for a series. All wall only. */
-function SharpenRow({ m, s, set, pop, setPop, titleOf }: { m: CardModel; s: Sharpen; set: (c: Partial<Sharpen>) => void; pop: Pop; setPop: (p: Pop) => void; titleOf: (thread: string) => string | null }) {
+function SharpenRow({ m, s, set, pop, setPop, titleOf, canPin }: { m: CardModel; s: Sharpen; set: (c: Partial<Sharpen>) => void; pop: Pop; setPop: (p: Pop) => void; titleOf: (thread: string) => string | null; canPin: boolean }) {
   const pinned = s.pins[0] ? titleOf(s.pins[0]) : null;
   const btn = (p: Exclude<Pop, null>, on: boolean, I: typeof IconTag, label: string, help: string) => (
     <button type="button" className="meet-btn mb-sbtn" data-set={on ? 'true' : undefined} aria-expanded={pop === p} onClick={() => setPop(pop === p ? null : p)} {...tip(help)}>
@@ -178,7 +179,7 @@ function SharpenRow({ m, s, set, pop, setPop, titleOf }: { m: CardModel; s: Shar
     <div className="mb-sharp">
       <span className="mb-sharp-lab">Sharpen</span>
       {btn('type', !!s.type, IconTag, s.type ? `Call: ${s.type}` : 'What is this call?', 'Tell the brief what this call is; it reorders to suit')}
-      {m.threads.length > 0 && btn('pin', !!pinned || s.hidden.length > 0, IconPin, pinned ? `Pinned: ${pinned}` : 'Pin a thread', 'Pin a thread to lead the brief, or hide one')}
+      {canPin && btn('pin', !!pinned || s.hidden.length > 0, IconPin, pinned ? `Pinned: ${pinned}` : 'Pin a thread', 'Pin a thread to lead the brief, or hide one')}
       {btn('note', !!s.note, IconEdit, s.note ? 'Edit note' : 'Add a note', 'A note only you see, kept on this wall')}
       {m.recurring && (
         <button type="button" className="meet-btn mb-sbtn" data-set={s.since ? 'true' : undefined} aria-pressed={s.since} onClick={() => set({ since: !s.since })} {...tip('Show what came in since the last session')}>
@@ -341,7 +342,7 @@ export function BriefV2({ out, meeting, people, onOpen }: { out: BriefOut; meeti
         </div>
         <div className="mb-col">{m.right.map(part)}</div>
       </div>
-      <SharpenRow m={m} s={s} set={set} pop={pop} setPop={setPop} titleOf={titleOf} />
+      <SharpenRow m={m} s={s} set={set} pop={pop} setPop={setPop} titleOf={titleOf} canPin={all.some((r) => r.thread)} />
       {pop && <Popover pop={pop} m={m} s={s} set={set} onClose={() => setPop(null)} all={all} />}
     </>
   );
