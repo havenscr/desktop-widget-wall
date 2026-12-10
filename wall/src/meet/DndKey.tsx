@@ -15,7 +15,7 @@ import {
   type DndAnswer,
 } from './dndModel';
 import type { LaterKeySpec } from './heroModel';
-import type { Meeting } from './model';
+import { occurrenceKey, type Meeting } from './model';
 
 /** A dim key: out of the tab order, no click action, still a button so the tooltip works. */
 const inert = {
@@ -43,8 +43,13 @@ export function DndKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeting | und
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const current = useRef(key);
-  current.current = key;
+  // The meeting is its occurrence; `key` is the action key the native side renews on every read, so the read follows the
+  // meeting and the native calls take the newest key when they run.
+  const occ = meeting ? occurrenceKey(meeting) : null;
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  const current = useRef(occ);
+  current.current = occ;
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -56,11 +61,12 @@ export function DndKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeting | und
   // A list that says the wall's own state changed (or went dim) wins over an older read.
   const listed = `${fromRead.state}|${fromRead.until ?? ''}`;
   useEffect(() => setFound(null), [listed]);
-  // Ask Rust whether Teams is on Do Not Disturb, once per meeting key. Nothing is sent.
+  // Ask Rust whether Teams is on Do Not Disturb, once per meeting (a renewed key alone never reads again). Nothing is sent.
+  const hasKey = !!key;
   useEffect(() => {
-    if (!key || dim) return;
+    if (!occ || !hasKey || dim) return;
     let alive = true;
-    invoke('wall2_meet_dnd_read', { key }).then(
+    invoke('wall2_meet_dnd_read', { key: keyRef.current }).then(
       (v) => {
         const a = readAnswer(v);
         if (alive && (a.state === 'off' || a.state === 'on-wall' || a.state === 'on-elsewhere')) setFound(a);
@@ -70,7 +76,7 @@ export function DndKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeting | und
     return () => {
       alive = false;
     };
-  }, [key, dim]);
+  }, [occ, hasKey, dim]);
 
   if (dim || !key) {
     const why = DND_DIM_TIP[fromRead.state === 'not-allowed' ? 'not-allowed' : 'not-work'];
@@ -93,17 +99,19 @@ export function DndKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeting | und
   }
   const on = shown.state === 'on-wall';
   const press = () => {
-    const started = key;
+    const started = occ;
     const here = () => current.current === started;
     setBusy(true);
     setNote(null);
-    invoke('wall2_meet_dnd', { key: started, on: !on })
+    invoke('wall2_meet_dnd', { key: keyRef.current, on: !on })
       .then(
         (v) => {
-          if (!here()) return;
           const a = readAnswer(v);
-          if (a.state === 'off' || a.state === 'on-wall' || a.state === 'on-elsewhere') setFound(a);
-          else {
+          // Presence belongs to the person, not the meeting: the answer applies whatever meeting shows now, so the next press
+          // toggles the right way. Only the note belongs to the meeting it was pressed on.
+          if (a.state === 'off' || a.state === 'on-wall' || a.state === 'on-elsewhere') {
+            if (mounted.current) setFound(a);
+          } else if (here()) {
             setNote(dndNote(a.state));
             clearTimeout(timer.current);
             timer.current = setTimeout(() => setNote(null), DND_NOTE_MS);

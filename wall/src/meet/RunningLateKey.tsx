@@ -15,7 +15,7 @@ import {
   rejectionWord,
   type LateNote,
 } from './lateModel';
-import type { Meeting } from './model';
+import { occurrenceKey, type Meeting } from './model';
 
 /** A dim key: out of the tab order, no click action, still a button so the tooltip works. */
 const inert = {
@@ -41,17 +41,29 @@ export function RunningLateKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeti
   const cell = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const key = meeting?.key;
-  // The key now showing. An answer that comes back for another key is dropped.
-  const current = useRef(key);
-  current.current = key;
+  // The meeting is its occurrence; `key` is the action key the native side renews on every read. The menu, the note and a
+  // press belong to the meeting, so a renewed key keeps them; the native calls take the newest key when they run.
+  const occ = meeting ? occurrenceKey(meeting) : null;
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  // The meeting now showing. An answer that comes back for another meeting is dropped.
+  const current = useRef(occ);
+  current.current = occ;
   useEffect(() => () => clearTimeout(timer.current), []);
-  // A new meeting, or a key renewed by a read, never carries an old note or an old press.
+  // A new meeting never carries an old note or an old press.
   useEffect(() => {
     setOpen(false);
     setNote(null);
     setBusy(false);
     clearTimeout(timer.current);
-  }, [key]);
+  }, [occ]);
+  // The same meeting going dim (Rust no longer allows a post) closes the menu and drops the note, so coming back starts clean.
+  const live = state === 'ok';
+  useEffect(() => {
+    if (live) return;
+    setOpen(false);
+    setNote(null);
+  }, [live]);
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
@@ -83,19 +95,19 @@ export function RunningLateKey({ k, meeting }: { k: LaterKeySpec; meeting: Meeti
     timer.current = setTimeout(() => setNote(null), LATE_NOTE_MS);
   };
   const post = (minutes: number) => {
-    const started = key;
+    const started = occ;
     const here = () => current.current === started;
     setOpen(false);
     setBusy(true);
-    invoke<string>('wall2_meet_late', { key: started, minutes }).then(
+    invoke<string>('wall2_meet_late', { key: keyRef.current, minutes }).then(
       () => here() && say(lateNote('sent')),
       (e) => here() && say(lateNote(rejectionWord(e))),
     ).finally(() => here() && setBusy(false));
   };
   const chat = () => {
-    const started = key;
+    const started = occ;
     setNote(null);
-    invoke('wall2_meet_late_open_chat', { key: started }).catch(() => {
+    invoke('wall2_meet_late_open_chat', { key: keyRef.current }).catch(() => {
       if (current.current === started) say(lateNote('open-failed'));
     });
   };
