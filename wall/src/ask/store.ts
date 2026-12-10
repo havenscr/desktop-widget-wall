@@ -3,6 +3,8 @@ import { askAnything, type AskSource, type AskStructured } from '../bridge/ask';
 import type { AskModel, AskTurn } from '../bridge/meetBrief';
 import { cleanQuestion, errorWord, MAX_A } from '../meet/askModel';
 import { dayOf, MAX_THREAD, MAX_TURNS, structuredOf } from './model';
+import { askTasksField } from './askTasks';
+import { useFollowups } from '../meet/followupsStore';
 
 export type AskEntry =
   | { id: number; q: string; phase: 'asking'; at: number }
@@ -71,7 +73,8 @@ export const useAskStore = create<AskStore>((set, get) => ({
       if (run !== mine) return;
       set((s) => ({ thread: s.thread.map((e) => (e.id === id ? entry : e)) }));
     };
-    askAnything(q, turns, key).then(
+    // The open tasks from Meet's last board read go along as context (none until a read answers).
+    askAnything(q, turns, key, askTasksField(useFollowups.getState().openTasks, new Date())).then(
       (out) => {
         const a = typeof out?.a === 'string' ? out.a.slice(0, MAX_A) : '';
         if (!a) return settle({ id, q, phase: 'error', word: errorWord('failed') });

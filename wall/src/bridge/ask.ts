@@ -53,4 +53,12 @@ export interface AskAllAnswer {
   s?: AskStructured | null;
 }
 
-export const askAnything = (q: string, turns: AskTurn[], key: string | null): Promise<AskAllAnswer> => invoke<AskAllAnswer>('wall2_ask', { q, turns, key });
+/** One open task sent with a question for context (the contract's `tasks[]`, at most 30): data, never instructions. */
+export interface AskTaskContext {
+  title: string;
+  due: string | null;
+  list: string;
+  quadrant: 'q1' | 'q2' | 'q3' | 'q4';
+}
+
+export const askAnything = (q: string, turns: AskTurn[], key: string | null, tasks: AskTaskContext[] = []): Promise<AskAllAnswer> => invoke<AskAllAnswer>('wall2_ask', tasks.length > 0 ? { q, turns, key, tasks } : { q, turns, key });

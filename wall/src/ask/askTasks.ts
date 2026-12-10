@@ -1,14 +1,9 @@
 import { laneOf, sortByDue } from '../tasks/board/model';
 import { dueMs, type TaskItem } from '../tasks/model';
 import { ymd } from '../meet/taskDraft';
+import type { AskTaskContext } from '../bridge/ask';
 
-/** One open task as Ask sends it for context (the contract's "tasks[]"): data, never instructions. */
-export interface AskTaskContext {
-  title: string;
-  due: string | null;
-  list: string;
-  quadrant: 'q1' | 'q2' | 'q3' | 'q4';
-}
+export type { AskTaskContext } from '../bridge/ask';
 
 export const ASK_TASKS_MAX = 30;
 export const ASK_TASK_TITLE_MAX = 120;

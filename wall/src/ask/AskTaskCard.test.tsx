@@ -6,6 +6,8 @@ import type { TaskItem } from '../tasks/model';
 import { ASK_TASK_HEAD, AskTaskCard, askTaskDraft, askTaskId } from './AskTaskCard';
 import { ASK_TASKS_MAX, askTasksField } from './askTasks';
 import { taskOf } from './model';
+import { useAskStore } from './store';
+import { useFollowups } from '../meet/followupsStore';
 
 const NOW = new Date(2026, 11, 9, 10, 57);
 const KNOWN = { lists: ['AE Work'], tags: [{ label: 'Northwind', key: 'northwind' }] };
@@ -85,4 +87,17 @@ it('Ask sends at most 30 open tasks, soonest first, cut and cleaned', () => {
   expect([...out[2].title]).toHaveLength(120);
   const many = Array.from({ length: 50 }, (_, i) => task(`m${i}`, `Task ${i}`, null));
   expect(askTasksField(many, NOW)).toHaveLength(ASK_TASKS_MAX);
+});
+
+it('a question sends the open tasks from the last board read, capped at 30', async () => {
+  let sent: Record<string, unknown> | null = null;
+  mocks.set('wall2_ask', (a) => ((sent = a as Record<string, unknown>), new Promise(() => {})));
+  useFollowups.setState({ openTasks: Array.from({ length: 35 }, (_, i) => task(`s${i}`, `Open task ${i}`, null, 'q3', 'AE Work')) });
+  useAskStore.getState().send('What is on my plate?', null);
+  await act(async () => {});
+  const tasks = (sent as unknown as { tasks: { title: string; list: string; quadrant: string }[] }).tasks;
+  expect(tasks).toHaveLength(ASK_TASKS_MAX);
+  expect(tasks[0]).toMatchObject({ list: 'AE Work', quadrant: 'q3' });
+  useAskStore.getState().cancel();
+  useFollowups.setState({ openTasks: [] });
 });
