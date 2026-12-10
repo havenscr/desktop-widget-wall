@@ -1411,3 +1411,10 @@
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--faint);
 }
+/* Every closed card is exactly two lines tall (v4-a, 66 px: two 26 px lines and 7 px above and below), whatever it holds. The
+   title is clamped to two lines and the right column to its two lines (chip and estimate, then tags and marks), so nothing is cut. */
+.tb-row:not(.open) .tb-main {
+  box-sizing: border-box;
+  height: 66px;
+  overflow: hidden;
+}
