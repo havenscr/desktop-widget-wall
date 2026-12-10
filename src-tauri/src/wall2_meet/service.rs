@@ -223,8 +223,10 @@ pub struct Links {
     pub contact_map: HashMap<String, (String, ContactAnswer)>,
     /// Running late: meeting key to what the post needs (account, join link, organised or accepted). Swapped on each next read.
     pub late_map: HashMap<String, LateTarget>,
-    /// Meeting key to its Teams chat thread id, filled when a Running late post found it. Never reaches the page.
-    pub thread_map: HashMap<String, String>,
+    /// A meeting's Teams chat thread id by its identity (account id, join link; see `late_identity`), filled when a Running
+    /// late post found it. Kept across reads while the meeting is still in the window, since every read renews the action
+    /// key. Never reaches the page.
+    pub thread_map: HashMap<(String, String), String>,
     /// Do Not Disturb: meeting key to (account id, the meeting's scheduled end in epoch seconds). Swapped on each next read.
     pub dnd_map: HashMap<String, (String, u64)>,
 }
@@ -251,15 +253,25 @@ pub fn lookup_dnd(links: &Mutex<Links>, key: &str) -> Option<(String, u64)> {
     links.lock().unwrap_or_else(|e| e.into_inner()).dnd_map.get(key).cloned()
 }
 
-pub fn lookup_thread(links: &Mutex<Links>, key: &str) -> Option<String> {
-    links.lock().unwrap_or_else(|e| e.into_inner()).thread_map.get(key).cloned()
+/// A meeting's identity for its Teams chat: the account and the join link, the same on every read (the action key is not).
+fn late_identity(t: &LateTarget) -> (String, String) {
+    (t.account_id.clone(), t.join.clone())
 }
 
-/// Hold a meeting's thread id, only while its key is still live.
-pub fn store_thread(links: &Mutex<Links>, key: &str, thread: String) {
+/// The thread of the meeting behind a live key: the key resolves to the meeting's identity, then to its thread.
+pub fn lookup_thread(links: &Mutex<Links>, key: &str) -> Option<String> {
+    let g = links.lock().unwrap_or_else(|e| e.into_inner());
+    let target = g.late_map.get(key)?;
+    g.thread_map.get(&late_identity(target)).cloned()
+}
+
+/// Hold a meeting's thread id under its identity, captured when the post started, so a key renewed while the post ran still
+/// stores it. Only while that meeting is still in the window.
+pub fn store_thread(links: &Mutex<Links>, target: &LateTarget, thread: String) {
     let mut g = links.lock().unwrap_or_else(|e| e.into_inner());
-    if g.late_map.contains_key(key) {
-        g.thread_map.insert(key.to_string(), thread);
+    let id = late_identity(target);
+    if g.late_map.values().any(|t| late_identity(t) == id) {
+        g.thread_map.insert(id, thread);
     }
 }
 
@@ -1005,7 +1017,6 @@ pub fn read_next_only(
     guard.person_map.clear();
     guard.contact_map.clear();
     guard.late_map.clear();
-    guard.thread_map.clear();
     guard.dnd_map.clear();
     let generation = guard.generation;
     // One counter over all the meetings' people, so a person key is unique within a read.
@@ -1046,6 +1057,9 @@ pub fn read_next_only(
             MeetingOut { key, account_id: cand.account_id, title: cand.title, start: cand.start, end: cand.end, can_join, details, teams: TeamsOut { late, dnd: "off", dnd_until: None }, series: cand.series }
         })
         .collect();
+    // A thread stays with its meeting while the meeting is still in the window; one that left lets it go.
+    let live: std::collections::HashSet<(String, String)> = guard.late_map.values().map(late_identity).collect();
+    guard.thread_map.retain(|id, _| live.contains(id));
     drop(guard);
     drop(c);
     MeetPayload { accounts: statuses, meetings, stale, seq }
@@ -1352,8 +1366,8 @@ pub fn sign_out(id: &str, store: &dyn SecretStore, core: &Mutex<Core>, links: &M
     let gone: Vec<String> = l.late_map.iter().filter(|(_, t)| t.account_id == id).map(|(k, _)| k.clone()).collect();
     for key in gone {
         l.late_map.remove(&key);
-        l.thread_map.remove(&key);
     }
+    l.thread_map.retain(|(account, _), _| account != id);
     l.dnd_map.retain(|_, (account, _)| account != id);
     l.web_map.retain(|_, target| target.account_id != id);
 }
@@ -1536,6 +1550,43 @@ mod tests {
             assert_eq!(tokens.calls.get(), token_calls);
             assert_eq!(payload.accounts[0].state, state);
         }
+    }
+
+    #[test]
+    fn a_running_late_thread_follows_its_meeting_across_renewed_keys_and_never_answers_for_another() {
+        let (store, core) = setup();
+        let links = Mutex::new(Links::default());
+        let t = FakeTokens::new(vec![ok_token("a", None)]);
+        let read = |v: Value| read_next(&[acct("work")], &store, &t, &FakeGraph::new(vec![GraphReply::Ok(v)]), &core, &links, NOW);
+        let key_of = |p: &MeetPayload, title: &str| p.meetings.iter().find(|m| m.title == title).map(|m| m.key.clone()).unwrap();
+        let join = |id: &str| json!(format!("https://teams.microsoft.com/l/meetup-join/19%3ameeting_{id}%40thread.v2/0"));
+        let mut other = body("Budget", "cal-budget");
+        other["value"][0]["onlineMeeting"]["joinUrl"] = join("budgetInvented");
+        let mut both = body("Planning", "cal-plan");
+        both["value"][0]["onlineMeeting"]["joinUrl"] = join("planInvented");
+        both["value"].as_array_mut().unwrap().push(other["value"][0].clone());
+        const THREAD: &str = "19:meeting_invented@thread.v2";
+
+        // A post starts on the first key; a read renews the key before the post finds the thread.
+        let k1 = key_of(&read(both.clone()), "Planning");
+        let target = lookup_late(&links, &k1).expect("a Teams meeting has a late target");
+        let k2 = key_of(&read(both.clone()), "Planning");
+        assert_ne!(k1, k2);
+        store_thread(&links, &target, THREAD.into());
+        // The newest key finds the thread; the expired key and the other meeting's key never do.
+        assert_eq!(lookup_thread(&links, &k2).as_deref(), Some(THREAD));
+        assert_eq!(lookup_thread(&links, &k1), None);
+        let budget = key_of(&read(both.clone()), "Budget");
+        assert_eq!(lookup_thread(&links, &budget), None);
+        // Another read keeps it while the meeting is in the window.
+        let k3 = key_of(&read(both), "Planning");
+        assert_eq!(lookup_thread(&links, &k3).as_deref(), Some(THREAD));
+        // The meeting leaves the window: its thread goes, and a late store for it holds nothing.
+        let budget = key_of(&read(other), "Budget");
+        assert_eq!(lookup_thread(&links, &budget), None);
+        assert!(links.lock().unwrap().thread_map.is_empty());
+        store_thread(&links, &target, THREAD.into());
+        assert!(links.lock().unwrap().thread_map.is_empty());
     }
 
     #[test]

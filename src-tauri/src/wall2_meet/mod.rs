@@ -572,7 +572,7 @@ pub async fn wall2_meet_late(window: tauri::WebviewWindow, key: String, minutes:
         let mut thread = None;
         let outcome = teams::run_late(&req, &teams_secrets(), &auth::HttpTokens, &teams::HttpTeams, teams_state(), now, &|| calendar_who(&account), &mut thread);
         if let Some(t) = thread {
-            service::store_thread(links(), &key, t);
+            service::store_thread(links(), &target, t);
         }
         meetlog::write_all(vec![teams::log_line(&outcome, minutes, now)]);
         match outcome {
