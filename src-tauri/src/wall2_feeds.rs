@@ -916,6 +916,20 @@ pub async fn wall2_tasks_next(window: tauri::WebviewWindow, app: tauri::AppHandl
 /// its own list instead of the bounded one the small reads share.
 static BOARD_SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+/// Ids the wall itself made this session, newest last, at most `ADDED_MAX`. Board reads never clear it, so a board read
+/// that lands between an add and its estimate, tags and list writes cannot turn those writes into "Unknown task".
+static ADDED_THIS_SESSION: Mutex<Vec<String>> = Mutex::new(Vec::new());
+const ADDED_MAX: usize = 50;
+
+/// The ids a board write may name: the last board read's, then the ones the wall added this session.
+fn board_ids() -> Vec<String> {
+    let mut ids = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    if let Ok(added) = ADDED_THIS_SESSION.lock() {
+        ids.extend(added.iter().cloned());
+    }
+    ids
+}
+
 /// Every open task (no row limit, every tag), for the Tasks tab. Same window gate and address
 /// as the small reads. The ids it returns can be opened with `wall2_open_task`.
 #[tauri::command]
@@ -1226,11 +1240,15 @@ fn add_body_at(title: &str, lane: &str, due: Option<&str>, time: Option<&str>, n
     Ok(body)
 }
 
-/// Adds a task id the wall just made to the ids the last board read showed, so the estimate, tags and list writes that
-/// follow an add pass `check_open_any`. The next board read replaces the whole set, as it does for every id.
+/// Adds a task id the wall just made to the session's added ids, so the estimate, tags and list writes that follow an
+/// add pass `check_open_any` whatever board read lands in between. Kept to the newest `ADDED_MAX`.
 fn register_added(ids: &mut Vec<String>, id: &str) {
     if valid_task_id(id) && !ids.iter().any(|known| known == id) {
         ids.push(id.to_string());
+        if ids.len() > ADDED_MAX {
+            let over = ids.len() - ADDED_MAX;
+            ids.drain(..over);
+        }
     }
 }
 
@@ -1266,7 +1284,7 @@ pub async fn wall2_task_add(window: tauri::WebviewWindow, app: tauri::AppHandle,
     match &out {
         Ok(id) => {
             eprintln!("wall2 task add: added");
-            if let Ok(mut ids) = BOARD_SHOWN.lock() {
+            if let Ok(mut ids) = ADDED_THIS_SESSION.lock() {
                 register_added(&mut ids, id);
             }
         }
@@ -1319,7 +1337,7 @@ fn patch_list(base: &str, id: &str, name: &str) -> Result<(), String> {
 #[tauri::command]
 pub async fn wall2_task_list(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, list: String) -> Result<(), String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let board = board_ids();
     let name = check_set_list(window.label(), &id, &list, &board)?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
     let out = tauri::async_runtime::spawn_blocking(move || patch_list(&base, &id, &name))
@@ -1366,7 +1384,7 @@ fn check_move(label: &str, id: &str, lane: &str, board: &[String]) -> Result<Val
 #[tauri::command]
 pub async fn wall2_task_move(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, lane: String) -> Result<(), String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let board = board_ids();
     let body = check_move(window.label(), &id, &lane, &board)?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
     let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
@@ -1440,7 +1458,7 @@ fn check_set_due(label: &str, id: &str, due: &str, board: &[String], now: i64, o
 #[tauri::command]
 pub async fn wall2_task_due(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, due: String) -> Result<(), String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let board = board_ids();
     let body = check_set_due(window.label(), &id, &due, &board, now_epoch(), &local_offset_secs)?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
     let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
@@ -1479,7 +1497,7 @@ fn check_set_estimate(label: &str, id: &str, estimate: &str, board: &[String]) -
 #[tauri::command]
 pub async fn wall2_task_estimate(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, estimate: String) -> Result<(), String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let board = board_ids();
     let body = check_set_estimate(window.label(), &id, &estimate, &board)?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
     let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
@@ -1649,7 +1667,7 @@ fn patch_tags(base: &str, id: &str, body: &Value) -> Result<(Vec<TaskTag>, TagHo
 #[tauri::command]
 pub async fn wall2_task_tags(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, tags: Vec<String>) -> Result<Vec<TaskTag>, String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+    let board = board_ids();
     let hold = BOARD_TAGS.lock().ok().and_then(|m| m.get(&id).cloned()).unwrap_or_default();
     let body = check_set_tags(window.label(), &id, &tags, &board, &hold)?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
@@ -1829,11 +1847,12 @@ enum EdgeExe {
 
 /// The Edge launches to try in order, each with its own argument list (never a command line): the installed app by its id
 /// when the setting holds one, then the tasks address in an app window. When none starts, the default browser opens the
-/// address (as before). An app id that is not 32 letters a to p is refused, not passed on.
+/// address (as before). An app id that is not 32 letters a to p is never passed on: its step is skipped and the plan falls
+/// through to the app window and the default browser, so a bad saved setting cannot stop a task opening.
 fn tasks_launch_plan(base: &str, app_id: Option<&str>) -> Result<Vec<(EdgeExe, Vec<String>)>, String> {
     let mut plan = Vec::new();
     match app_id.map(str::trim).filter(|id| !id.is_empty()) {
-        Some(id) if !valid_edge_app_id(id) => return Err("Invalid app id".to_string()),
+        Some(id) if !valid_edge_app_id(id) => eprintln!("wall2 open task: saved app id is not valid; skipped"),
         Some(id) => plan.push((EdgeExe::Proxy, vec!["--profile-directory=Default".to_string(), format!("--app-id={id}")])),
         None => {}
     }
@@ -1878,7 +1897,7 @@ fn spawn_edge(_exe: EdgeExe, _args: &[String]) -> bool {
 pub fn wall2_open_task(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, app_id: Option<String>) -> Result<(), String> {
     {
         let reads = SHOWN_TASKS.lock().map_err(|_| "Unknown task".to_string())?;
-        let board = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
+        let board = board_ids();
         check_open_any(window.label(), &id, &board, &reads)?;
     }
     let base = read_base(&app, "tasksBaseUrl", true)?;
@@ -2517,6 +2536,37 @@ mod tests {
     }
 
     #[test]
+    fn a_board_read_between_an_add_and_its_writes_never_drops_the_new_id() {
+        // The add lands, then a board read that started before it replaces the shown ids without the new task.
+        let mut added = vec![];
+        register_added(&mut added, "new-9");
+        let read_without_it = vec!["a1".to_string()];
+        let mut board = read_without_it.clone();
+        board.extend(added.iter().cloned());
+        assert!(check_set_estimate("wall2", "new-9", "30", &board).is_ok());
+        assert!(check_set_tags("wall2", "new-9", &["work".to_string()], &board, &TagHold::default()).is_ok());
+        assert_eq!(check_set_list("wall2", "new-9", "Work", &board), Ok("Work".to_string()));
+        assert!(check_open_any("wall2", "new-9", &board, &ShownReads::new()).is_ok());
+        // The set keeps only the newest ADDED_MAX ids.
+        for i in 0..(ADDED_MAX + 5) {
+            register_added(&mut added, &format!("n{i}"));
+        }
+        assert_eq!(added.len(), ADDED_MAX);
+        assert!(!added.iter().any(|x| x == "new-9" || x == "n0"));
+        assert_eq!(added.last().map(String::as_str), Some(format!("n{}", ADDED_MAX + 4).as_str()));
+    }
+
+    #[test]
+    fn board_ids_joins_the_last_read_and_the_ids_added_this_session() {
+        *BOARD_SHOWN.lock().unwrap() = vec!["a1".to_string()];
+        register_added(&mut ADDED_THIS_SESSION.lock().unwrap(), "new-11");
+        // A board read replaces BOARD_SHOWN only; the added id stays.
+        *BOARD_SHOWN.lock().unwrap() = vec!["a2".to_string()];
+        let ids = board_ids();
+        assert!(ids.contains(&"a2".to_string()) && ids.contains(&"new-11".to_string()) && !ids.contains(&"a1".to_string()));
+    }
+
+    #[test]
     fn list_write_sends_only_the_list_id_of_a_known_name() {
         let buckets = json!({"buckets": [{"id": "b1", "name": "Home"}, {"id": 7, "name": " Work "}, {"id": "../x", "name": "Bad"}, {"id": {"a": 1}, "name": "Odd"}]});
         assert_eq!(find_bucket_raw(&buckets, "work"), Some(json!(7)));
@@ -2559,8 +2609,9 @@ mod tests {
         let plain = Ok(vec![(EdgeExe::Edge, vec!["--app=https://tasks.example.invalid/".to_string()])]);
         assert_eq!(tasks_launch_plan(base, None), plain);
         assert_eq!(tasks_launch_plan(base, Some("  ")), plain);
+        // A bad saved id skips the proxy step, is never passed on, and still opens the app window, then the browser.
         for bad in ["abc", "abcdefghijklmnopabcdefghijklmnoq", "x --remote-debugging-port=9222", "a\" & calc"] {
-            assert_eq!(tasks_launch_plan(base, Some(bad)), Err("Invalid app id".to_string()), "{bad}");
+            assert_eq!(tasks_launch_plan(base, Some(bad)), plain, "{bad}");
         }
         // Windows-only code sits behind cfg, with a stub elsewhere; nothing reaches a shell.
         let src = include_str!("wall2_feeds.rs");
