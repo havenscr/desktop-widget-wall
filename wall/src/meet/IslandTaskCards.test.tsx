@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { V2_BUILDING, V2_CLIENT, V2_THREAD } from '../bridge/devMocks/meetBriefV2';
 import { mocks } from '../bridge/tauri';
 import { resetAsk } from '../ask/store';
@@ -20,9 +20,9 @@ vi.mock('./useBrief', () => ({ useBrief: (key: string | null) => (key ? brief : 
 
 const MIN = 60_000;
 // Catch up's timing reads the wall clock: after 23:45 a meeting an hour out starts tomorrow, leaving under 15 free minutes
-// today, so Catch up rightly stays hidden. Pin the clock to a weekday morning (only Date is faked, and it keeps moving with real time; timers stay real).
-vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 10, 11, 10, 0), shouldAdvanceTime: true });
-afterAll(() => vi.useRealTimers());
+// today, so Catch up rightly stays hidden. The Catch up tests pin Date to a weekday morning (only Date is faked; timers
+// stay real); the rest of the file keeps the real clock, which the add lock's strictly-later board read needs.
+const pinMorning = () => vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 10, 11, 10, 0) });
 const ready = (out: unknown) => ({ out, err: null, gaveUp: false, loading: false, retry: () => {} });
 // One fixed now per file, so a meeting drawn twice has the same start and end (its occurrence key), as in the app.
 const T0 = Date.now();
@@ -54,6 +54,7 @@ beforeEach(() => {
   resetAsk();
 });
 afterEach(() => {
+  vi.useRealTimers();
   mocks.clear();
   resetLocksForTests();
   useFollowups.setState({ state: emptyState(), openTasks: [], openTitles: [] });
@@ -61,6 +62,7 @@ afterEach(() => {
 });
 
 it('Catch up shows on the card with no meeting picked, and while a brief is still building', async () => {
+  pinMorning();
   queueOne();
   render(<Island details={null} />);
   await act(async () => {});
@@ -73,6 +75,7 @@ it('Catch up shows on the card with no meeting picked, and while a brief is stil
 });
 
 it('Catch up waits while the thread reader is open and shows once it closes', async () => {
+  pinMorning();
   brief = ready({ ...V2_CLIENT, followups: null });
   mocks.set('wall2_meet_brief_thread', () => V2_THREAD);
   const { container } = render(<Island details={null} briefKey="k" meeting={mtg('k', 60 * MIN, 90 * MIN)} />);
