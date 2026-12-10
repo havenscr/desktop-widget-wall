@@ -1418,3 +1418,40 @@
   height: 66px;
   overflow: hidden;
 }
+
+/* The List chip and menu (v3-a): one chip after Find; the menu lists All lists, then each list with its dot and count. */
+.tb-chip.tb-lists {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+}
+.tb-chip.tb-lists .tb-lists-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+.tb-chip.tb-lists .tb-lists-name.fits {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.tb-mi.tb-mi-list.on {
+  background: rgba(53, 230, 234, 0.14);
+}
+.tb-mi-list .tb-ldot {
+  margin: 0;
+}
+.tb-mi-lname {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: clip;
+}
+.tb-mi-count {
+  flex: none;
+  color: var(--dim);
+  font-weight: 500;
+}
