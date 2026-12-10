@@ -34,9 +34,11 @@ const VARIANTS = [
   ['Meet layout, the right panel switched to Ask', at, 'meet=known&call=teams&brief=ready', '.meet-later .ask-tabs button[aria-pressed="false"]'],
   ['Meet layout, brief empty (no history yet)', at, 'meet=known&call=teams&brief=empty'],
   ['Meet layout, brief building', at, 'meet=known&call=teams&brief=building'],
+  ['Meet overlap flag, with studio lights on', at, 'meet=before&brief=v2partner&keys2=both&studio=ready&desktoken=set'],
   ['Meet layout, studio lights on: Key lights and Panels tiles with their level bars', at, 'meet=known&call=teams&keys2=both&studio=ready&desktoken=set'],
 ];
 const ASK_VARIANT = 'Meet layout, the right panel switched to Ask';
+const OVERLAP_VARIANT = 'Meet overlap flag, with studio lights on';
 const TWO_COL_VARIANT = 'Meet layout, sections: client with history';
 
 /** Runs in the page: every measurement of the Meet layout, as plain data. */
@@ -151,6 +153,26 @@ function measureMeet() {
   return { present: true, boxes, small, controls, narrow, dialInfo, grid, heroParts, titleInfo, clockShown, bodyBox: bodyShown && bodyBox ? { t: r1(bodyBox.top), b: r1(bodyBox.bottom), h: r1(bodyBox.height) } : null, bodyText, islandText, hiddenOnAir, overlaps, out, brief };
 }
 
+/** Runs in the page: the hero's overlap flag against everything else the hero draws. */
+function measureConflict() {
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const hero = document.querySelector('.meet .meet-hero');
+  const flag = document.querySelector('.meet .meet-hero .meet-conflict');
+  if (!hero || !flag) return { present: false };
+  const fb = flag.getBoundingClientRect();
+  const hb = hero.getBoundingClientRect();
+  const hits = [];
+  for (const sel of ['.meet-hero-st', '.meet-hero-title', '.meet-hero-below', '.meet-ring', '.meet-keys', '.meet-ppl', '.meet-lights', '.meet-hero-line', '.meet-switch']) {
+    for (const e of hero.querySelectorAll(sel)) {
+      const b = e.getBoundingClientRect();
+      if (b.width === 0 && b.height === 0) continue;
+      if (fb.left < b.right - 0.5 && b.left < fb.right - 0.5 && fb.top < b.bottom - 0.5 && b.top < fb.bottom - 0.5) hits.push(sel);
+    }
+  }
+  const lines = Math.round(fb.height / 20);
+  return { present: true, hits, inside: fb.left >= hb.left - 0.5 && fb.right <= hb.right + 0.5 && fb.bottom <= hb.bottom + 0.5, box: { l: r1(fb.left), t: r1(fb.top), r: r1(fb.right), b: r1(fb.bottom) }, lines, size: parseFloat(getComputedStyle(flag.querySelector('span')).fontSize) };
+}
+
 export default {
   name: 'meet-layout',
   gallery: {
@@ -198,6 +220,7 @@ export default {
       state('v2 4 sharpen: the pin pop-over', 'meet=before&brief=v2', ['Pin a thread so it always leads this brief', 'Glazing room screens'], '.mb-sharp .mb-sbtn:nth-of-type(2)'),
       state('v2 4 sharpen: the note pop-over', 'meet=before&brief=v2', ['A note for this brief (only you see it)', 'Save'], '.mb-sharp .mb-sbtn:nth-of-type(3)'),
       state('v2 5 partner call: answers to give, owed by you, the overlap flag', 'meet=before&brief=v2partner', ['Ines Marlow', 'Owed by you:', 'The draft agenda', 'Overlaps 2 meetings']),
+      state('v2 5 partner call with studio lights on: the overlap flag clear of Key lights and Panels', 'meet=before&brief=v2partner&keys2=both&studio=ready&desktoken=set', ['Overlaps 2 meetings', 'Key lights', 'Panels']),
       state('v2 6 recurring client series: since last session, still open', 'meet=before&brief=v2series', ['recurring', 'Since last session', 'Still open', 'carried from earlier sessions', 'Overlaps Model checker add-on']),
       state('v2 7 internal series: since last week, threads', 'meet=before&brief=v2internal', ['recurring', 'Since last session', 'Newsletter for January']),
       state('v2 8 personal: Up next with something on file', 'meet=blocked&brief=v2personal', ['nothing on file', 'Up next with something on file', 'open items to settle', 'Open its brief']),
@@ -211,9 +234,21 @@ export default {
   },
   fit: {
     variants: VARIANTS.map(([name, when, knobs, click]) => ({ name, q: fitBase(when, knobs), checks: ['.meet .meet-hero', '.meet .meet-island', '.meet .meet-later', ...(click?.includes('meet-brief-setup') ? ['.meet .meet-brief-setup', '.meet .meet-keyfield'] : []), ...(click?.includes('ask-tabs') ? ['.meet .meet-later.ask-panel'] : [])], ...(click ? { click } : {}) })),
-    measurements: { meetLayout: measureMeet, tileBarMeet: measureTileBar },
+    measurements: { meetLayout: measureMeet, meetConflict: measureConflict, tileBarMeet: measureTileBar },
     rules: {
       tileBarMeet: tileBarRule('tileBarMeet', 'meet tiles', (v) => v.name.startsWith('Meet layout')),
+      meetConflict: (variant, results, emit) => {
+        if (variant.name !== OVERLAP_VARIANT) return false;
+        const m = results.meetConflict;
+        let bad = false;
+        const fail = (text) => { emit(`  FAIL meet overlap flag: ${text}`); bad = true; };
+        if (!m || !m.present) { fail('the flag is not drawn'); return true; }
+        for (const h of m.hits) fail(`the flag overlaps ${h}`);
+        if (!m.inside) fail(`the flag (x ${m.box.l} to ${m.box.r}, y ${m.box.t} to ${m.box.b}) leaves the hero`);
+        if (m.size < 15.95) fail(`the flag text is ${m.size} px (16 or more)`);
+        if (!bad) emit('  ok   meet overlap flag: clear of the keys, people, lights and notice line, inside the hero, text 16 px or more');
+        return bad;
+      },
       meetLayout: (variant, results, emit) => {
         const m = results.meetLayout;
         if (!variant.name.startsWith('Meet layout')) return false;
@@ -274,6 +309,7 @@ export default {
       'meet-ring-size': { css: '.meet .meet-hero .meet-ring-dial { width: 164px !important; height: 164px !important; }', expect: /^ *FAIL meet layout: the ring is /m, appliesTo: (v) => v.name === VARIANTS[1][0] },
       'meet-hero-overlap': { css: '.meet .meet-hero .meet-ppl { top: 200px !important; }', expect: /^ *FAIL meet layout: hero overlap: /m, appliesTo: (v) => v.name === VARIANTS[1][0] },
       'meet-island-box': { css: '.meet .meet-island { left: 600px !important; }', expect: /^ *FAIL meet layout: island is at /m, appliesTo: (v) => v.name === VARIANTS[0][0] },
+      'meet-conflict-over-lights': { css: '.meet .meet-conflict { position: absolute !important; left: 326px !important; top: 174px !important; width: 410px !important; }', expect: /^ *FAIL meet overlap flag: the flag overlaps/m, appliesTo: (v) => v.name === OVERLAP_VARIANT },
       'meet-overlap': { css: '.meet .meet-later { left: 1600px !important; }', expect: /^ *FAIL meet layout: overlap: /m, appliesTo: (v) => v.name === VARIANTS[1][0] },
       'meet-text-size': { css: '.meet .meet-ppl-n { font-size: 13px !important; }', expect: /^ *FAIL meet layout: text under 16 px: /m, appliesTo: (v) => v.name === VARIANTS[1][0] },
       'meet-long-title': { css: '.meet .meet-hero-title { -webkit-line-clamp: unset !important; display: block !important; }', expect: /^ *FAIL meet layout: (the long title takes|the title takes|the title ends)/m, appliesTo: (v) => v.name === LONG_TITLE_VARIANT },
