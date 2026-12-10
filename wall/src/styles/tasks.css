@@ -1500,6 +1500,10 @@ body[data-perf='off'] .tb-ed-veil {
   flex-wrap: wrap;
   gap: 5px 19px;
 }
+/* The hint wraps evenly instead of leaving one word ("it") on its second line. */
+.tb-ed-card .tb-ed-check-hint {
+  text-wrap: balance;
+}
 .tb-ed-subs {
   list-style: none;
   margin: 0;
