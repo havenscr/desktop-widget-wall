@@ -18,6 +18,22 @@ export interface TaskEditorProps {
   /** Save hands the draft back; it writes nothing (Add does, from its own button). */
   onSave: (draft: TaskDraft) => void;
   onCancel: () => void;
+  /** In place of the foot note (the Tasks board's checklist count and Open in AE Tasks). Meet leaves it out. */
+  foot?: ReactNode;
+  /** A line under the fields, e.g. why the last save failed. */
+  error?: string | null;
+  /** Save is being written: Save and Cancel wait. */
+  busy?: boolean;
+  /** In place of the editor's own check (the board lets a field left as it was pass). */
+  problemOf?: (draft: TaskDraft) => string | null;
+  /** Tapping the chosen estimate again clears it (the Tasks board, where a task may hold no estimate). Meet leaves it off. */
+  estimateClears?: boolean;
+  /** Offer "Default list" in the list picker (default on). The board turns it off for a task already in a list. */
+  defaultList?: boolean;
+  /** A line under the list picker, e.g. why Default list is not offered. */
+  listHint?: string | null;
+  /** A section under the fields, above the foot (the Tasks board's checklist). Meet leaves it out. */
+  below?: ReactNode;
 }
 
 /**
@@ -25,12 +41,29 @@ export interface TaskEditorProps {
  * All day, the four quadrants in AE Tasks order and colours, estimate, list and tags; nothing else (the foot line says the
  * rest is in AE Tasks). Every value comes from a closed set; Save stays off while the draft has a problem.
  */
-export function TaskEditor({ heading, source, initial, lists, tags, now = new Date(), onSave, onCancel }: TaskEditorProps) {
+export function TaskEditor({
+  heading,
+  source,
+  initial,
+  lists,
+  tags,
+  now = new Date(),
+  onSave,
+  onCancel,
+  foot,
+  error,
+  busy = false,
+  problemOf,
+  estimateClears = false,
+  defaultList = true,
+  listHint = null,
+  below,
+}: TaskEditorProps) {
   const [d, setD] = useState<TaskDraft>(initial);
   const [tagMenu, setTagMenu] = useState(false);
   const id = useId();
   const picks = useMemo(() => duePicks(now), [now]);
-  const problem = draftProblem(d, { lists, tags }, now);
+  const problem = problemOf ? problemOf(d) : draftProblem(d, { lists, tags }, now);
   const put = (patch: Partial<TaskDraft>) => setD((old) => ({ ...old, ...patch }));
   const listChoices = d.list && !lists.includes(d.list) ? [d.list, ...lists] : lists;
   const shownTags = d.tags.map((k) => knownTag(k, tags) ?? { label: k, key: k });
@@ -105,22 +138,46 @@ export function TaskEditor({ heading, source, initial, lists, tags, now = new Da
           </Field>
           <Field label="Estimate">
             <div className="mtk-seg" role="radiogroup" aria-label="Estimate">
-              {ESTIMATE_PICKS.map((e) => (
-                <button key={e.id} type="button" role="radio" aria-checked={d.estimate === e.id} className="mtk-seg-b" onClick={() => put({ estimate: e.id })}>
-                  {e.label}
-                </button>
-              ))}
+              {ESTIMATE_PICKS.map((e) => {
+                const on = d.estimate === e.id;
+                const clears = estimateClears && on;
+                return (
+                  <button
+                    key={e.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    className="mtk-seg-b"
+                    title={clears ? 'Tap again to clear' : undefined}
+                    aria-description={clears ? 'Tap again to clear' : undefined}
+                    onClick={() => put({ estimate: clears ? null : e.id })}
+                  >
+                    {e.label}
+                  </button>
+                );
+              })}
             </div>
           </Field>
           <Field label="List" htmlFor={`${id}-list`}>
-            <select id={`${id}-list`} className="mtk-select" value={d.list ?? ''} onChange={(e) => put({ list: e.target.value || null })}>
-              <option value="">Default list</option>
+            <select
+              id={`${id}-list`}
+              className="mtk-select"
+              value={d.list ?? ''}
+              aria-describedby={listHint ? `${id}-list-hint` : undefined}
+              onChange={(e) => put({ list: e.target.value || null })}
+            >
+              {(defaultList || d.list === null) && <option value="">Default list</option>}
               {listChoices.map((l) => (
                 <option key={l} value={l}>
                   {l}
                 </option>
               ))}
             </select>
+            {listHint && (
+              <span id={`${id}-list-hint`} className="mtk-ed-hint">
+                {listHint}
+              </span>
+            )}
           </Field>
           <Field label="Tags">
             <div className="mtk-tags">
@@ -161,11 +218,19 @@ export function TaskEditor({ heading, source, initial, lists, tags, now = new Da
           </Field>
         </div>
       </div>
+      {below}
       <footer className="mtk-ed-foot">
-        <span className="mtk-ed-note">
-          <IconExternalLink size={14} aria-hidden="true" />
-          {EDITOR_FOOT}
-        </span>
+        {foot ?? (
+          <span className="mtk-ed-note">
+            <IconExternalLink size={14} aria-hidden="true" />
+            {EDITOR_FOOT}
+          </span>
+        )}
+        {error && !busy && (
+          <span className="mtk-ed-problem mtk-ed-error" role="alert">
+            {error}
+          </span>
+        )}
         {problem && (
           <span className="mtk-ed-problem" role="status">
             {problem}
@@ -174,8 +239,8 @@ export function TaskEditor({ heading, source, initial, lists, tags, now = new Da
         <button type="button" className="mtk-btn" onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="mtk-btn mtk-btn-go" disabled={problem !== null} onClick={() => problem === null && onSave({ ...d, title: d.title.trim() })}>
-          <IconCheck size={16} aria-hidden="true" /> Save
+        <button type="button" className="mtk-btn mtk-btn-go" disabled={problem !== null || busy} onClick={() => problem === null && !busy && onSave({ ...d, title: d.title.trim() })}>
+          <IconCheck size={16} aria-hidden="true" /> {busy ? 'Saving' : 'Save'}
         </button>
       </footer>
     </section>

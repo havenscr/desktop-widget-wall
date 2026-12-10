@@ -1,4 +1,4 @@
-import { IconChecklist, IconSearch, IconX } from '@tabler/icons-react';
+import { IconChecklist, IconChevronDown, IconList, IconSearch, IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AddBar } from '../tasks/board/AddBar';
 import { BoardLane } from '../tasks/board/BoardLane';
@@ -8,16 +8,16 @@ import { useDayFeed } from '../ribbon/useDayEvents';
 import { useVisible } from '../ui/useVisible';
 import { CountTiles } from '../tasks/board/CountTiles';
 import { useAddDraft } from '../tasks/board/useAddDraft';
-import { dueAnnouncement, dueFields, type DueChoice } from '../tasks/board/dueTask';
-import { estimateAnnouncement, type EstimateChoice } from '../tasks/board/estimateTask';
-import { tagAnnouncement } from '../tasks/board/tagsTask';
+import { VIEWS, buildBoard, dueCounts, factCounts, listCounts, summaryText, type BoardView } from '../tasks/board/model';
+import { ListMenu } from '../tasks/board/ListMenu';
+import { BoardEditor } from '../tasks/board/BoardEditor';
 import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
-import { VIEWS, buildBoard, dueCounts, factCounts, inView, summaryText, type BoardView } from '../tasks/board/model';
+import { useKnownSets } from '../meet/useKnownSets';
 import { Sweep } from '../tasks/board/Sweep';
 import { keepTask, readKept, sweepChip, sweepKnob, sweepQueue, sweepWeek } from '../tasks/board/sweepQueue';
 import { useTasksBoard } from '../tasks/board/useTasksBoard';
 import { usePendingTicks } from '../tasks/pendingTick';
-import { visibleRows, updatedText, type TaskItem, type TaskTag } from '../tasks/model';
+import { visibleRows, updatedText, type TaskItem } from '../tasks/model';
 
 /** The summary text after it has held still for `ms`, so a screen reader hears the settled answer, not every keystroke. */
 function useSettled(text: string, ms: number): string {
@@ -52,7 +52,45 @@ export function TasksPlace() {
   const [view, setView] = useState<BoardView>('today');
   const [finding, setFinding] = useState(false);
   const [find, setFind] = useState('');
-  const [pickedId, setOpenId] = useState<string | null>(null);
+  // The List chip: null shows every list. Kept like the view chips, for as long as the place is open.
+  const [pickedList, setList] = useState<string | null>(null);
+  const [listMenu, setListMenu] = useState(false);
+  const listBtn = useRef<HTMLButtonElement>(null);
+  // The lists are read again with each good board read, so a list deleted in the task app leaves the menu (and the filter falls back).
+  const known = useKnownSets(t.lastOk);
+  // The editor over the board (v2-c): the task being edited, and the card that opened it (focus goes back to it on close).
+  const [editId, setEditId] = useState<string | null>(null);
+  const editFrom = useRef<{ el: HTMLElement | null; id: string; lane: string | null } | null>(null);
+  // After a good Save: the saved task's card once the board read after the save has landed (it may have moved lane), else its old lane.
+  const [savedFocus, setSavedFocus] = useState<{ id: string; lane: string | null } | null>(null);
+  // Set once the post-save focus has run, so the close frame below never pulls focus back to a stale card after a fast read.
+  const saveFocused = useRef(false);
+  const { refresh } = t;
+  const closeEditor = useCallback(
+    (saved = false) => {
+      setEditId(null);
+      const from = editFrom.current;
+      editFrom.current = null;
+      saveFocused.current = false;
+      requestAnimationFrame(() => {
+        if (saveFocused.current) return;
+        if (from?.el?.isConnected) from.el.focus();
+        else document.querySelector<HTMLElement>(`.tb-row[data-task] .tb-main`)?.focus();
+      });
+      if (saved && from) void refresh().finally(() => setSavedFocus({ id: from.id, lane: from.lane }));
+    },
+    [refresh],
+  );
+  useEffect(() => {
+    if (savedFocus === null) return;
+    setSavedFocus(null);
+    saveFocused.current = true;
+    // The effect runs after the commit that shows the new read, so the card is found where it is now, by task id.
+    const row = Array.from(document.querySelectorAll<HTMLElement>('.tb-row[data-task]')).find((el) => el.dataset.task === savedFocus.id);
+    const card = row?.querySelector<HTMLElement>('.tb-main');
+    if (card) card.focus();
+    else Array.from(document.querySelectorAll<HTMLElement>('.tb-lane[data-lane]')).find((el) => el.dataset.lane === savedFocus.lane)?.focus();
+  }, [savedFocus]);
   const findBtn = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   useEffect(() => {
@@ -86,81 +124,14 @@ export function TasksPlace() {
   const queue = sweepQueue(rows, skipIds, sweepNow).slice(0, knob?.cap ?? undefined);
   const read = t.status === 'ready' || t.lastOk !== null;
   const chipCount = !read || sweeping !== null ? null : knob !== null ? (queue.length > 0 ? queue.length : null) : sweepChip(rows, skipIds, sweepNow);
-  const board = buildBoard(rows, view, find, new Date(t.now));
-  // An open row whose task left the board (done, hidden by a view or Find, gone from the service) closes.
-  const openId = pickedId !== null && board.lanes.some((l) => l.tasks.some((x) => x.id === pickedId)) ? pickedId : null;
+  const menuLists = listCounts(rows, known.lists, view, find, new Date(t.now));
+  // A chosen list that no longer exists (gone from the lists read and from every task) falls back to All lists.
+  const list = pickedList !== null && menuLists.lists.some((l) => l.name.toLowerCase() === pickedList.toLowerCase()) ? pickedList : null;
   useEffect(() => {
-    if (pickedId !== null && openId === null) setOpenId(null);
-  }, [pickedId, openId]);
+    if (pickedList !== null && list === null) setList(null);
+  }, [pickedList, list]);
+  const board = buildBoard(rows, view, find, new Date(t.now), list);
   const onDone = (id: string) => (t.marks[id] === 'failed' ? t.complete(id) : ticks.tick(id));
-  // A due pick: announced with whether the row stays in this view (the board shows it at once, so a row can leave).
-  const { setDue } = t;
-  const onDue = (id: string, choice: DueChoice) => {
-    const task = rows.find((x) => x.id === id);
-    const at = new Date();
-    const fields = dueFields(choice, at);
-    if (!task || fields === null) return;
-    const stays = inView({ ...task, ...fields }, view, at);
-    setDue(id, choice, dueAnnouncement(choice, at, !stays));
-  };
-  // An estimate pick: announced; the row stays in every view (no view filters by estimate).
-  const { setEstimate } = t;
-  const onEstimate = (id: string, choice: EstimateChoice) => {
-    if (!rows.some((x) => x.id === id)) return;
-    setEstimate(id, choice, estimateAnnouncement(choice));
-  };
-  // A tag tick: announced; the row stays in every view (no view filters by tag).
-  const { setTags } = t;
-  const onTags = (id: string, next: TaskTag[], pick: TaskTag, added: boolean) => {
-    if (!rows.some((x) => x.id === id)) return;
-    setTags(id, next, tagAnnouncement(pick, added));
-  };
-  // A subtask tick: announced; the row stays open and in every view.
-  const { setSubtask } = t;
-  const onSubtask = (id: string, subId: string, done: boolean) => {
-    if (!rows.some((x) => x.id === id)) return;
-    setSubtask(id, subId, done, subtaskAnnouncement(done));
-  };
-  // A failed subtask tick opens its row again so its reason is in view.
-  const subErrorKey = Object.keys(t.subErrors).join('\u0000');
-  const seenSubErrors = useRef('');
-  useEffect(() => {
-    const ids = subErrorKey === '' ? [] : subErrorKey.split('\u0000');
-    const fresh = ids.filter((id) => !seenSubErrors.current.split('\u0000').includes(id));
-    seenSubErrors.current = subErrorKey;
-    const back = fresh.find((id) => board.lanes.some((l) => l.tasks.some((x) => x.id === id)));
-    if (back !== undefined) setOpenId(back);
-  }, [subErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A failed tag change opens its row again so its reason is in view.
-  const tagErrorKey = Object.keys(t.tagErrors).join('\u0000');
-  const seenTagErrors = useRef('');
-  useEffect(() => {
-    const ids = tagErrorKey === '' ? [] : tagErrorKey.split('\u0000');
-    const fresh = ids.filter((id) => !seenTagErrors.current.split('\u0000').includes(id));
-    seenTagErrors.current = tagErrorKey;
-    const back = fresh.find((id) => board.lanes.some((l) => l.tasks.some((x) => x.id === id)));
-    if (back !== undefined) setOpenId(back);
-  }, [tagErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A failed estimate change opens its row again so its reason is in view.
-  const estErrorKey = Object.keys(t.estErrors).join('\u0000');
-  const seenEstErrors = useRef('');
-  useEffect(() => {
-    const ids = estErrorKey === '' ? [] : estErrorKey.split('\u0000');
-    const fresh = ids.filter((id) => !seenEstErrors.current.split('\u0000').includes(id));
-    seenEstErrors.current = estErrorKey;
-    const back = fresh.find((id) => board.lanes.some((l) => l.tasks.some((x) => x.id === id)));
-    if (back !== undefined) setOpenId(back);
-  }, [estErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A failed due change brings its row back; the row opens again so its reason is in view.
-  const dueErrorKey = Object.keys(t.dueErrors).join('\u0000');
-  const seenDueErrors = useRef('');
-  useEffect(() => {
-    const ids = dueErrorKey === '' ? [] : dueErrorKey.split('\u0000');
-    const fresh = ids.filter((id) => !seenDueErrors.current.split('\u0000').includes(id));
-    seenDueErrors.current = dueErrorKey;
-    const back = fresh.find((id) => board.lanes.some((l) => l.tasks.some((x) => x.id === id)));
-    if (back !== undefined) setOpenId(back);
-  }, [dueErrorKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Free today: the calendar's free time in the working day against the estimates on today's board, whatever view is showing.
   const day = useDayFeed(useVisible());
   const todayLanes = buildBoard(rows, 'today', '', new Date(t.now)).lanes;
@@ -173,7 +144,11 @@ export function TasksPlace() {
   const facts = unread ? null : factCounts(rows, new Date(t.now));
   const stale = t.status === 'error' && t.lastOk !== null ? updatedText(t.lastOk, t.now) : null;
 
-  const summary = summaryText(board);
+  const summary = summaryText(board, list);
+  // The task being edited, while it is still open on the service (a task done or gone elsewhere closes the editor).
+  const editTask = editId === null ? null : (rows.find((x) => x.id === editId) ?? null);
+  // The editor's checklist: the ids of this task's subtasks whose tick is being written (the board keys them task/sub).
+  const subBusyOf = (id: string) => new Set([...t.subBusy].filter((k) => k.startsWith(`${id}/`)).map((k) => k.slice(id.length + 1)));
   const settledSummary = useSettled(summary, ANNOUNCE_MS);
   let note: string | null = null;
   if (t.status === 'unconfigured') note = 'Not set up';
@@ -181,7 +156,7 @@ export function TasksPlace() {
   else if (t.status === 'error' && t.lastOk === null) note = 'Tasks unavailable';
 
   return (
-    <section className="work tasks-place zones" data-place="tasks" aria-label="Tasks">
+    <section className="work tasks-place zones" data-place="tasks" aria-label="Tasks" inert={editTask !== null}>
       <div className="wing">
         <CountTiles counts={counts} />
         <FreeBar free={free} dayOver={dayOver} lanes={todayLanes} facts={facts} />
@@ -219,6 +194,37 @@ export function TasksPlace() {
                 <IconSearch size={20} stroke={2} aria-hidden="true" />
                 Find
               </button>
+            )}
+            <button
+              type="button"
+              ref={listBtn}
+              className="tb-chip tb-lists"
+              aria-haspopup="menu"
+              aria-expanded={listMenu}
+              aria-pressed={list !== null}
+              aria-label={list === null ? 'List: All lists' : `List: ${list}`}
+              onClick={() => setListMenu((m) => !m)}
+            >
+              <IconList size={20} stroke={2} aria-hidden="true" />
+              <span className="tb-lists-name">{list ?? 'All lists'}</span>
+              <IconChevronDown size={18} stroke={2} aria-hidden="true" />
+            </button>
+            {listMenu && listBtn.current && (
+              <ListMenu
+                anchor={listBtn.current}
+                current={list}
+                all={menuLists.all}
+                lists={menuLists.lists}
+                onPick={(name) => {
+                  setListMenu(false);
+                  setList(name);
+                  listBtn.current?.focus();
+                }}
+                onClose={(restore) => {
+                  setListMenu(false);
+                  if (restore) listBtn.current?.focus();
+                }}
+              />
             )}
             {chipCount !== null && (
               <button type="button" ref={sweepChipBtn} className="tb-chip tb-sweep" onClick={() => setSweeping(queue)}>
@@ -263,6 +269,22 @@ export function TasksPlace() {
             onClose={() => setSweeping(null)}
           />
         )}
+        {editTask && (
+          <BoardEditor
+            key={editTask.id}
+            task={editTask}
+            known={known}
+            now={new Date(t.now)}
+            onClose={(saved) => {
+              t.clearSubError(editTask.id);
+              closeEditor(saved);
+            }}
+            onSaved={() => void t.refresh()}
+            subBusy={subBusyOf(editTask.id)}
+            subError={t.subErrors[editTask.id]}
+            onSubtask={(subId, done) => t.setSubtask(editTask.id, subId, done, subtaskAnnouncement(done))}
+          />
+        )}
         {sweeping === null && (
           <div className="tb-lanes">
             {board.lanes.map((lane) => (
@@ -272,32 +294,14 @@ export function TasksPlace() {
                 now={t.now}
                 marks={t.marks}
                 pendingIds={ticks.pending}
-                openId={openId}
-                onToggle={(id) => {
-                  t.clearMoveError(id);
-                  t.clearDueError(id);
-                  t.clearEstError(id);
-                  t.clearTagError(id);
-                  t.clearSubError(id);
-                  setOpenId((cur) => (cur === id ? null : id));
+                onOpen={(id) => {
+                  // A tap opens the editor over the board (v2-c) in place of the old row that grew in its lane.
+                  const el = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                  editFrom.current = { el, id, lane: lane.id };
+                  setEditId(id);
                 }}
                 onDone={onDone}
                 onUndo={ticks.undo}
-                moving={t.moving}
-                moveErrors={t.moveErrors}
-                onMove={t.move}
-                dueBusy={t.dueBusy}
-                dueErrors={t.dueErrors}
-                onDue={onDue}
-                estBusy={t.estBusy}
-                estErrors={t.estErrors}
-                onEstimate={onEstimate}
-                tagBusy={t.tagBusy}
-                tagErrors={t.tagErrors}
-                onTags={onTags}
-                subBusy={t.subBusy}
-                subErrors={t.subErrors}
-                onSubtask={onSubtask}
               />
             ))}
           </div>

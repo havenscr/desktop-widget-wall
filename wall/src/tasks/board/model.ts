@@ -89,9 +89,38 @@ export interface Board {
   minutes: number;
 }
 
-/** The board for a view and a find text: every lane (empty ones too), each sorted by due. */
-export function buildBoard(tasks: readonly TaskItem[], view: BoardView, find: string, now: Date): Board {
+/** A task is in a list when its list name matches (case and outer spaces ignored); null (All lists) keeps every task. */
+export function inList(task: TaskItem, list: string | null): boolean {
+  if (list === null) return true;
+  return (task.list ?? '').trim().toLowerCase() === list.trim().toLowerCase();
+}
+
+/**
+ * The List menu's entries: every list the lists read names (its order), then any list a task carries that the read did not
+ * name, each with its count of tasks under the view and Find (the board before the list filter). `all` counts them all.
+ */
+export function listCounts(tasks: readonly TaskItem[], names: readonly string[], view: BoardView, find: string, now: Date): { all: number; lists: { name: string; count: number }[] } {
   const kept = tasks.filter((t) => inView(t, view, now) && matchesFind(t, find));
+  const out: { name: string; count: number }[] = [];
+  const seen = new Set<string>();
+  const add = (name: string) => {
+    const k = name.trim().toLowerCase();
+    if (k === '' || seen.has(k)) return;
+    seen.add(k);
+    out.push({ name: name.trim(), count: 0 });
+  };
+  names.forEach(add);
+  for (const t of tasks) if (t.list) add(t.list);
+  for (const t of kept) {
+    const e = t.list ? out.find((x) => x.name.toLowerCase() === t.list!.trim().toLowerCase()) : undefined;
+    if (e) e.count += 1;
+  }
+  return { all: kept.length, lists: out };
+}
+
+/** The board for a view, a find text and a list (null for all): every lane (empty ones too), each sorted by due. */
+export function buildBoard(tasks: readonly TaskItem[], view: BoardView, find: string, now: Date, list: string | null = null): Board {
+  const kept = tasks.filter((t) => inView(t, view, now) && matchesFind(t, find) && inList(t, list));
   const lanes = LANES.map(({ id, title }): Lane => {
     const own = sortByDue(
       kept.filter((t) => laneOf(t.quadrant) === id),
@@ -102,9 +131,9 @@ export function buildBoard(tasks: readonly TaskItem[], view: BoardView, find: st
   return { lanes, shown: kept.length, minutes: lanes.reduce((sum, l) => sum + l.minutes, 0) };
 }
 
-/** "24 shown, 12h 15m". */
-export function summaryText(board: Pick<Board, 'shown' | 'minutes'>): string {
-  return `${board.shown} shown, ${minutesText(board.minutes)}`;
+/** "24 shown, 12h 15m"; "6 shown in AE Work, 3h" while the board is narrowed to one list. */
+export function summaryText(board: Pick<Board, 'shown' | 'minutes'>, list: string | null = null): string {
+  return `${board.shown} shown${list === null ? '' : ` in ${list}`}, ${minutesText(board.minutes)}`;
 }
 
 /** The two count cards at the top of the Tasks tab's left column: open tasks due before today, and due today (not overdue). */

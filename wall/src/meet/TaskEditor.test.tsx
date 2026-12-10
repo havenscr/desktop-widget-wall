@@ -111,3 +111,14 @@ it('Save is off while the draft has a problem; Save and close write nothing', ()
   expect(calls).toEqual([]);
   mocks.clear();
 });
+
+it('in Meet, tapping the chosen estimate keeps it, and Default list is offered with no hint (the board options are off)', () => {
+  open();
+  const est = screen.getByRole('radio', { name: '30m' });
+  expect(est.getAttribute('title')).toBeNull();
+  fireEvent.click(est);
+  expect(est.getAttribute('aria-checked')).toBe('true');
+  const list = screen.getByRole('combobox', { name: 'List' }) as HTMLSelectElement;
+  expect(Array.from(list.options).map((o) => o.text)).toEqual(['Default list', 'AE Work', 'Home chores']);
+  expect(list.getAttribute('aria-describedby')).toBeNull();
+});

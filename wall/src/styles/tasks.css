@@ -228,6 +228,10 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
+.tb-lane:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+}
 .tb-lane {
   --lane: var(--faint);
   box-sizing: border-box;
@@ -344,7 +348,6 @@
 }
 .tb-check:focus-visible,
 .tb-main:focus-visible,
-.tb-open:focus-visible,
 .tb-chip:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
@@ -470,42 +473,10 @@
   flex-direction: column;
   gap: 10px;
 }
-.tb-facts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.tb-fact {
-  font: 500 16px/1.2 var(--disp);
-  color: var(--dim);
-  white-space: nowrap;
-}
-.tb-fact.late {
-  color: var(--amber);
-}
-.tb-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 .tb-tag {
   gap: 6px;
   padding: 0 10px;
   border-radius: 13px;
-  font: 600 16px/1 var(--disp);
-  white-space: nowrap;
-}
-.tb-open {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  box-sizing: border-box;
-  height: 40px;
-  padding: 0 16px;
-  border-radius: 20px;
-  border: 1px solid var(--cyan);
-  color: var(--cyan);
   font: 600 16px/1 var(--disp);
   white-space: nowrap;
 }
@@ -548,18 +519,6 @@
 }
 .tb-mk {
   flex: none;
-}
-.tb-detail {
-  flex-wrap: wrap;
-  row-gap: 6px;
-  column-gap: 14px;
-}
-.tb-listname {
-  color: var(--cyan);
-  white-space: normal;
-  overflow-wrap: anywhere;
-  min-width: 0;
-  max-width: 100%;
 }
 /* A closed row's right column (vote 1A): the due chip and the estimate on the first line, the tag tile and the small marks on a
    second line under them, right aligned. With no chip and no estimate the marks take the first line. The row is as tall as the
@@ -615,17 +574,6 @@
   margin-top: 0;
   min-height: 22px;
   gap: 6px;
-}
-
-.tb-acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.tb-open[aria-disabled='true'] {
-  border-color: var(--faint);
-  cursor: default;
 }
 
 /* Create a Task (tasks/board/AddBar.tsx): the always-open quick add at the foot of the left column, a text field over the four
@@ -818,179 +766,9 @@
   place-items: center;
   color: var(--mint);
 }
-.tb-moveerr {
-  margin: 0;
-  white-space: normal;
-  line-height: 1.25;
-}
-.tb-move-btn[aria-disabled='true'] {
-  border-color: var(--faint);
-  cursor: default;
-}
-.tb-acts {
-  flex-direction: column;
-  align-items: flex-start;
-  flex-wrap: nowrap;
-  gap: 8px;
-}
-/* Each action line is its own row, so the gap between lines is the column gap above and every button on a line shares one top. */
-.tb-acts-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-/* Tags (tasks/board/TagsMenu.tsx): wide as its longest tag name (never wrapped), tall as seven rows at most, then it scrolls. */
-.tb-tags-menu {
-  width: max-content;
-  min-width: 280px;
-  max-width: 560px;
-  max-height: 330px;
-  overflow-y: auto;
-}
-.tb-mi-tag {
-  --c: 183, 175, 214;
-  flex: none;
-}
-.tb-mi-tag.here {
-  cursor: pointer;
-}
-.tb-mi.tb-mi-tag svg {
-  color: rgb(var(--c));
-}
-.tb-mi-name {
-  color: rgb(var(--c));
-  white-space: nowrap;
-}
-.tb-mi-note {
-  margin: 0;
-  padding: 0 12px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  color: var(--dim);
-  font: 400 16px/1 var(--body);
-  white-space: nowrap;
-}
-.tb-tags-menu .tb-mi[aria-disabled='true'] {
-  opacity: 0.6;
-  cursor: default;
-}
-.tb-tags-btn[aria-disabled='true'] {
-  border-color: var(--faint);
-  cursor: default;
-}
-/* Due (tasks/board/DueMenu.tsx): the Due button takes the second action line; the menu and the date grid are the Move menu's popup. */
-.tb-due-btn[aria-disabled='true'] {
-  border-color: var(--faint);
-  cursor: default;
-}
-.tb-est-btn {
-  box-sizing: border-box;
-  min-height: 40px;
-  margin: 0;
-  padding: 0 14px;
-  border: 1px solid var(--cyan);
-  border-radius: 20px;
-  color: var(--cyan);
-  font: 600 16px/1 var(--disp);
-  background: rgba(53, 230, 234, 0.08);
-}
-.tb-est-btn.none {
-  background: none;
-}
-.tb-est-btn[aria-disabled='true'] {
-  border-color: var(--faint);
-  cursor: default;
-}
-.tb-est-btn:focus-visible {
-  outline: 3px solid var(--cyan);
-  outline-offset: 2px;
-}
 .tb-mi svg {
   flex: none;
   color: var(--cyan);
-}
-.tb-cal {
-  gap: 4px;
-  padding: 6px;
-}
-.tb-cal-hd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 40px;
-}
-.tb-cal-title {
-  font: 600 18px/1 var(--disp);
-  color: var(--tx);
-}
-.tb-cal-nav {
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  color: var(--cyan);
-}
-.tb-cal-nav:hover,
-.tb-cal-nav:focus-visible {
-  background: rgba(53, 230, 234, 0.14);
-  outline: none;
-}
-.tb-cal-nav:focus-visible {
-  box-shadow: inset 0 0 0 3px var(--cyan);
-}
-.tb-cal-nav[aria-disabled='true'] {
-  color: var(--faint);
-  cursor: default;
-  background: none;
-}
-.tb-cal-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.tb-cal-row {
-  display: grid;
-  grid-template-columns: repeat(7, 42px);
-  gap: 0;
-}
-.tb-cal-dow {
-  display: grid;
-  place-items: center;
-  height: 26px;
-  font: 600 16px/1 var(--body);
-  color: var(--faint);
-}
-.tb-cal-day {
-  box-sizing: border-box;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  border: 2px solid transparent;
-  color: var(--tx);
-  font: 600 18px/1 var(--disp);
-}
-.tb-cal-day.blank {
-  pointer-events: none;
-}
-.tb-cal-day.today {
-  border-color: rgba(53, 230, 234, 0.55);
-}
-.tb-cal-day:not(.off):not(.blank):hover,
-.tb-cal-day:focus-visible {
-  background: rgba(53, 230, 234, 0.14);
-  outline: none;
-}
-.tb-cal-day:focus-visible {
-  box-shadow: inset 0 0 0 3px var(--cyan);
-}
-.tb-cal-day.off {
-  color: var(--faint);
-  opacity: 0.55;
-  cursor: default;
 }
 
 /* The Tasks tab's day line (tasks/TasksTimeline.tsx): Unwind's thin line at rest (unwind-work.css) and, with the pointer at the bottom
@@ -1048,60 +826,6 @@
   .t-day .u-work.slide[data-shown] {
     transition: none;
   }
-}
-
-/* Subtasks of an open row (tasks/board/BoardRow.tsx): one checkbox row each, the round tick of the board, titles wrap freely. */
-.tb-subs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.tb-subrow {
-  width: 100%;
-  min-height: 40px;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 7px 4px 7px 0;
-  text-align: left;
-  color: var(--tx);
-  font: 400 17px/26px var(--body);
-}
-.tb-subrow .ck {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  margin-top: 2px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: 2px solid var(--faint);
-  display: grid;
-  place-items: center;
-}
-.tb-subrow.on .ck {
-  background: var(--mint);
-  border-color: var(--mint);
-  color: #06041a;
-}
-.tb-subrow.on .tb-subtitle {
-  color: var(--dim);
-}
-.tb-subtitle {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.tb-subrow[aria-disabled='true'] {
-  cursor: default;
-  opacity: 0.7;
-}
-.tb-subrow:focus-visible {
-  outline: 3px solid var(--cyan);
-  outline-offset: -3px;
-  border-radius: 14px;
 }
 
 /* The Friday sweep (tasks/board/Sweep.tsx): the chip beside Find, and the one at a time card that takes the board's place. */
@@ -1394,4 +1118,229 @@
   text-overflow: clip;
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+}
+
+/* The list dot (v4-a): between the check circle and the title, the list's colour (tasks/board/listColor.ts); a hollow ring for a
+   task with no list. Its name is on the row's description, never shown. */
+.tb-ldot {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  margin: 8px -1px 0 -8px;
+  background: var(--ldot);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.tb-ldot.none {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--faint);
+}
+/* Every closed card is exactly two lines tall (v4-a, 66 px: two 26 px lines and 7 px above and below), whatever it holds. The
+   title is clamped to two lines and the right column to its two lines (chip and estimate, then tags and marks), so nothing is cut. */
+.tb-row:not(.open) .tb-main {
+  box-sizing: border-box;
+  height: 66px;
+  /* Clip only below: the dot hangs 8 px left into the gap after the check circle. */
+  overflow-x: visible;
+  overflow-y: clip;
+}
+/* The dot and its gap take 10 px before the title; the title keeps 55% of the room after them. */
+.tb-ldot ~ .tb-title {
+  min-width: calc((100% - 10px) * 0.55);
+}
+
+/* The List chip and menu (v3-a): one chip after Find; the menu lists All lists, then each list with its dot and count. */
+.tb-chip.tb-lists {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+}
+.tb-chip.tb-lists .tb-lists-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* An item grows with a wrapped name (44 px at least); a menu with many lists scrolls inside the stage. */
+.tb-list-menu {
+  max-height: 600px;
+  overflow-y: auto;
+}
+.tb-mi.tb-mi-list {
+  flex: none;
+  height: auto;
+  min-height: 44px;
+  padding-block: 8px;
+  line-height: 1.2;
+}
+.tb-mi.tb-mi-list.on {
+  background: rgba(53, 230, 234, 0.14);
+}
+.tb-mi-list .tb-ldot {
+  margin: 0;
+}
+.tb-mi-lname {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* A long list name wraps, even one with no break in it, to two lines at most (ListMenu.tsx ListName). */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 22px;
+  max-height: 44px;
+  overflow: hidden;
+}
+/* Past line two it fades out at the end of line two, as a card title does (--fade-end set by ListName); line one stays solid. */
+.tb-mi-lname.clip {
+  --fade-end: 100%;
+  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(var(--fade-end) - 72px), transparent var(--fade-end));
+  mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(var(--fade-end) - 72px), transparent var(--fade-end));
+  -webkit-mask-size: 100% 22px, 100% 22px;
+  mask-size: 100% 22px, 100% 22px;
+  -webkit-mask-position: 0 0, 0 22px;
+  mask-position: 0 0, 0 22px;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.tb-mi-count {
+  flex: none;
+  color: var(--dim);
+  font-weight: 500;
+}
+
+/* The editor over the board (v2-c, tasks/board/BoardEditor.tsx): the Meet task editor in a 760 px card centred on the stage, the
+   board dimmed behind it. */
+.tb-ed-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  /* Flex, not grid: the card's percentage max-height needs a definite box, which an auto grid row is not. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 3, 14, 0.66);
+  backdrop-filter: blur(2px);
+}
+body[data-perf='off'] .tb-ed-veil {
+  backdrop-filter: none;
+}
+.tb-ed-card {
+  box-sizing: border-box;
+  width: 760px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgb(16, 12, 40);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+}
+.tb-ed-card .mtk-card {
+  height: auto;
+}
+/* With a checklist the card is capped to the frame: the card, its inner card and the editor shrink, and the checklist box takes
+   whatever height is left (up to its own cap) and scrolls. */
+.tb-ed-card {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 24px);
+}
+.tb-ed-card .mtk-card,
+.tb-ed-card .mtk-editor {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.tb-ed-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font: 500 15px/1.2 var(--body);
+  color: var(--dim);
+}
+.tb-ed-foot b {
+  color: var(--tx);
+  font-weight: 600;
+}
+.tb-ed-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cyan);
+  font: 600 15px/1.2 var(--body);
+}
+
+/* The editor's checklist (tasks/board/BoardEditor.tsx EditorChecklist): the open row's round ticks under a small label and a hint.
+   A long list scrolls inside a capped height, so the card always fits the wall frame. */
+.tb-ed-check {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 96px;
+}
+.tb-ed-check-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.tb-ed-subs {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 168px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.tb-ed-subs .tb-subrow {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 4px 7px 0;
+  text-align: left;
+  color: var(--tx);
+  font: 400 17px/26px var(--body);
+}
+.tb-ed-subs .ck {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--faint);
+  display: grid;
+  place-items: center;
+}
+.tb-ed-subs .tb-subrow.on .ck {
+  background: var(--mint);
+  border-color: var(--mint);
+  color: #06041a;
+}
+.tb-ed-subs .tb-subtitle {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tb-ed-subs .tb-subrow.on .tb-subtitle {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+.tb-ed-subs .tb-subrow[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.7;
+}
+.tb-ed-subs .tb-subrow:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+  border-radius: 14px;
+}
+.tb-ed-check .tb-suberr {
+  margin: 0;
+  white-space: normal;
+  line-height: 1.25;
 }
