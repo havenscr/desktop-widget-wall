@@ -170,7 +170,7 @@ function RightPanel({ next, askKey }: { next: NextCardProps; askKey: string | nu
 }
 
 /** The Follow-ups tab's body: the pending queue, deduped, with Add and Drop. */
-function FollowUpsPanel() {
+export function FollowUpsPanel() {
   const items = useFollowups(useShallow(selectPending));
   const known = useKnownSets();
   return <FollowUps items={items} known={known} />;

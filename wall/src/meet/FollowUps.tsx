@@ -80,7 +80,9 @@ function loadShown(): Set<string> {
  * The Catch up moment due now (a key), checked every 30 seconds, or null. `dismiss` marks it shown so it comes once per
  * free stretch and once at 5 PM.
  */
-export function useCatchUp(busy: readonly BusySpan[], pendingCount: number, nowFn: () => Date = () => new Date()): { due: string | null; dismiss: () => void } {
+const wallNow = () => new Date();
+
+export function useCatchUp(busy: readonly BusySpan[], pendingCount: number, nowFn: () => Date = wallNow): { due: string | null; dismiss: () => void } {
   const [due, setDue] = useState<string | null>(null);
   useEffect(() => {
     const check = () => setDue(catchUpDue(nowFn(), busy, pendingCount, loadShown()));
