@@ -2792,6 +2792,42 @@ mod tests {
     }
 
     #[test]
+    fn title_body_is_the_trimmed_title_and_nothing_else() {
+        assert_eq!(set_title_body("  Call the marina  "), Ok(json!({"title": "Call the marina"})));
+        assert_eq!(set_title_body("   "), Err("Type a title first".to_string()));
+        assert!(set_title_body(&"a".repeat(200)).is_ok());
+        assert_eq!(set_title_body(&"a".repeat(201)), Err("The title is over 200 characters".to_string()));
+        assert!(set_title_body("bad\u{0007}bell").is_err());
+        assert!(set_title_body("hidden\u{200b}space").is_err());
+        let board = vec!["t1".to_string()];
+        assert!(check_set_title("main", "t1", "x", &board).is_err(), "only the Wall 2 window");
+        assert_eq!(check_set_title("wall2", "t1", "x", &board), Ok(json!({"title": "x"})));
+        assert!(check_set_title("wall2", "nope", "x", &board).is_err(), "only a task the board showed");
+    }
+
+    #[test]
+    fn time_body_is_the_local_moment_or_the_day_all_day() {
+        // ADD_NOW is Sunday 2026-03-08 in UTC.
+        let off = |_: i64| 0;
+        let behind = |_: i64| -8 * 3600;
+        assert_eq!(set_time_body("2026-03-13", Some("09:00"), ADD_NOW, &off), Ok(json!({"due_at": "2026-03-13T09:00:00Z", "due_is_all_day": 0})));
+        assert_eq!(set_time_body("2026-03-13", Some("09:00"), ADD_NOW, &behind), Ok(json!({"due_at": "2026-03-13T17:00:00Z", "due_is_all_day": 0})));
+        assert_eq!(set_time_body("2026-03-13", Some("18:30"), ADD_NOW, &behind).unwrap()["due_at"], "2026-03-14T02:30:00Z");
+        // No time: back to all day on that day.
+        assert_eq!(set_time_body("2026-03-13", None, ADD_NOW, &behind), Ok(json!({"due_at": "2026-03-13T00:00:00Z", "due_is_all_day": 1})));
+        for bad in ["9:00", "24:00", "12:60", "", "09:00:00", "0900"] {
+            assert_eq!(set_time_body("2026-03-13", Some(bad), ADD_NOW, &off), Err("Invalid time".to_string()), "{bad:?}");
+        }
+        assert_eq!(set_time_body("2026-03-07", Some("09:00"), ADD_NOW, &off), Err("That date has passed".to_string()));
+        assert_eq!(set_time_body("2026-3-13", Some("09:00"), ADD_NOW, &off), Err("Invalid due".to_string()));
+        assert_eq!(set_time_body("date:2026-03-13", Some("09:00"), ADD_NOW, &off), Err("Invalid due".to_string()));
+        let board = vec!["t1".to_string()];
+        assert!(check_set_time("main", "t1", "2026-03-13", Some("09:00"), &board, ADD_NOW, &off).is_err());
+        assert!(check_set_time("wall2", "zz", "2026-03-13", Some("09:00"), &board, ADD_NOW, &off).is_err());
+        assert!(check_set_time("wall2", "t1", "2026-03-13", Some("09:00"), &board, ADD_NOW, &off).is_ok());
+    }
+
+    #[test]
     fn due_refuses_bad_dates_past_dates_and_junk() {
         let off = |_: i64| 0;
         for bad in ["", "Today", "next week", "2026-03-20", "date:", "date:2026-3-20", "date:2026-02-30", "date:2027-02-29",
