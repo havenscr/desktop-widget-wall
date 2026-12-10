@@ -122,7 +122,7 @@ export function BoardEditor({ task, known, now, onClose, onSaved }: { task: Task
   );
 
   return createPortal(
-    <div className="tb-ed-veil" onPointerDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <div className="tb-ed-veil">
       <div ref={card} className="tb-ed-card" role="dialog" aria-modal="true" aria-label="Edit task" onKeyDown={keys}>
         <div className="mtk-card">
           <TaskEditor

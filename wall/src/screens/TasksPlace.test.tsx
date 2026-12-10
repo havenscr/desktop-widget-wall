@@ -88,32 +88,24 @@ it('Find narrows by title or tag', async () => {
   expect(summaryStatus().textContent).toBe('1 shown, 30m');
 });
 
-it('a tapped row opens in place with every tag and Open in AE Tasks; only one row is open', async () => {
+it('a tapped card opens the editor over the board with Open in AE Tasks; Escape closes it and focus goes back to the card', async () => {
   const opened: unknown[] = [];
   mocks.set('wall2_open_task', (a) => void opened.push(a));
   render(<TasksPlace />);
   await flush();
-  fireEvent.click(screen.getByRole('button', { name: 'Open Due today important' }));
-  expect(screen.getByText('Finance')).toBeTruthy();
-  expect(screen.getByText('Phone Call')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Open in AE Tasks' }));
+  const card = screen.getByRole('button', { name: 'Edit Due today important' });
+  card.focus();
+  fireEvent.click(card);
+  const dialog = screen.getByRole('dialog', { name: 'Edit task' });
+  expect(within(dialog).getByRole('textbox', { name: 'Title' })).toHaveProperty('value', 'Due today important');
+  // No row grows in its lane any more.
+  expect(document.querySelector('.tb-row .tb-more')).toBeNull();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Open in AE Tasks' }));
   expect(opened).toEqual([{ id: 'b' }]);
-  // Another row opens and the first closes.
-  fireEvent.click(screen.getByRole('button', { name: 'Open Overdue urgent thing' }));
-  expect(screen.getAllByRole('button', { expanded: true })).toHaveLength(1);
-  expect(screen.queryByText('Finance')).toBeNull();
-  // Tapping the open row closes it.
-  fireEvent.click(screen.getByRole('button', { name: 'Close Overdue urgent thing' }));
-  expect(screen.queryByRole('button', { name: 'Open in AE Tasks' })).toBeNull();
-});
-
-it('Escape in an open row closes it and puts focus back on its title', async () => {
-  render(<TasksPlace />);
-  await flush();
-  fireEvent.click(screen.getByRole('button', { name: 'Open Due today important' }));
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Open in AE Tasks' }), { key: 'Escape' });
-  expect(screen.queryByRole('button', { name: 'Open in AE Tasks' })).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open Due today important' }));
+  fireEvent.keyDown(within(dialog).getByRole('textbox', { name: 'Title' }), { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await flush(20);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit Due today important' }));
 });
 
 it('a tick waits out the undo window, then completes through wall2_task_done', async () => {
@@ -160,34 +152,15 @@ it('closing Find with the X puts focus back on the Find button', async () => {
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Find' }));
 });
 
-it('an open row closes when its task leaves the board', async () => {
-  render(<TasksPlace />);
-  await flush();
-  fireEvent.click(screen.getByRole('button', { name: 'Open Due today important' }));
-  expect(screen.getByRole('button', { name: 'Open in AE Tasks' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Week' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
-  fireEvent.change(screen.getByRole('textbox', { name: 'Find a task' }), { target: { value: 'later' } });
-  expect(screen.queryByText('Due today important')).toBeNull();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Find a task' }), { target: { value: '' } });
-  // Back on the board, the row is closed, not still open.
-  expect(screen.queryByRole('button', { name: 'Open in AE Tasks' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Open Due today important' }).getAttribute('aria-expanded')).toBe('false');
-});
 
-it('a row button points at its detail, and a closed one is described by its chips', async () => {
+it('a card is described by its list and its chips', async () => {
   render(<TasksPlace />);
   await flush();
-  const closed = screen.getByRole('button', { name: 'Open Overdue urgent thing' });
-  const info = document.getElementById(closed.getAttribute('aria-describedby') ?? '');
-  expect(info?.textContent).toContain('Overdue');
-  expect(info?.textContent).toContain('Overdue 30');
-  expect(closed.getAttribute('aria-controls')).toBeNull();
-  fireEvent.click(closed);
-  const open = screen.getByRole('button', { name: 'Close Overdue urgent thing' });
-  expect(open.getAttribute('aria-expanded')).toBe('true');
-  const detail = document.getElementById(open.getAttribute('aria-controls') ?? '');
-  expect(detail?.textContent).toContain('Open in AE Tasks');
+  const card = screen.getByRole('button', { name: 'Edit Overdue urgent thing' });
+  const text = (card.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent).join(' ');
+  expect(text).toContain('No list.');
+  expect(text).toContain('Overdue 30');
+  expect(card.getAttribute('aria-expanded')).toBeNull();
 });
 
 it('a closed row puts its tag and marks in a right column under the chips; with no chip or estimate the marks take the first line', async () => {
@@ -209,7 +182,7 @@ it('a closed row puts its tag and marks in a right column under the chips; with 
   expect(rc1.children[1].className).toBe('tb-rc-marks');
   expect(rc1.children[1].querySelector('.t-tags')).toBeTruthy();
   expect(rc1.children[1].querySelector('.tb-marks')).toBeTruthy();
-  expect(Array.from(m1.querySelector('.tb-main')!.children).map((c) => c.className.split(' ')[0])).toEqual(['tb-title', 'tb-rc']);
+  expect(Array.from(m1.querySelector('.tb-main')!.children).map((c) => c.className.split(' ')[0])).toEqual(['tb-ldot', 'u-sr-only', 'tb-title', 'tb-rc']);
   // No chip, no estimate: the marks are the column's only line.
   const rc2 = li('m2').querySelector('.tb-rc') as HTMLElement;
   expect(rc2.querySelector('.tb-rc-top')).toBeNull();
@@ -218,15 +191,15 @@ it('a closed row puts its tag and marks in a right column under the chips; with 
   const rc3 = li('m3').querySelector('.tb-rc') as HTMLElement;
   expect(rc3.querySelector('.tb-rc-marks')).toBeNull();
   // The marks still reach a screen reader through the row's description.
-  const info = document.getElementById(m1.querySelector('.tb-main')!.getAttribute('aria-describedby') ?? '');
-  expect(info?.textContent).toContain('1 of 3 subtasks');
+  const info = (m1.querySelector('.tb-main')!.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent).join(' ');
+  expect(info).toContain('1 of 3 subtasks');
 });
 
 it('a task with no title shows and is named Untitled task', async () => {
   mocks.set('wall2_tasks_board', () => [row('z', '  ', 'q1', 0)]);
   render(<TasksPlace />);
   await flush();
-  expect(screen.getByRole('button', { name: 'Open Untitled task' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Edit Untitled task' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Mark done: Untitled task' })).toBeTruthy();
   expect(screen.getByText('Untitled task')).toBeTruthy();
 });
@@ -269,7 +242,7 @@ it('the lane list takes the wall scrollbar: no scrollbar rules of its own, the s
   expect(css).not.toMatch(/::-webkit-scrollbar/);
 });
 
-it('a closed row clamps its title to two lines, fading (never dots) when it runs past; an open row shows it whole', async () => {
+it('a card clamps its title to two lines, fading (never dots) when it runs past', async () => {
   mocks.set('wall2_tasks_board', () => [row('long', 'A very long title that goes on and on and on', 'q1', 0)]);
   const undo = overflowing();
   try {
@@ -278,10 +251,6 @@ it('a closed row clamps its title to two lines, fading (never dots) when it runs
     const title = () => document.querySelector('.tb-lane .tb-title') as HTMLElement;
     expect(title().className).toMatch(/clamp/);
     expect(title().className).toMatch(/clip/);
-    fireEvent.click(screen.getByRole('button', { name: /^Open A very long title/ }));
-    await flush();
-    expect(title().className).not.toMatch(/clamp/);
-    expect(title().className).not.toMatch(/clip/);
   } finally {
     undo();
   }
@@ -297,11 +266,11 @@ it('a short title is not faded', async () => {
   expect(document.querySelectorAll('.tb-title.clip')).toHaveLength(0);
 });
 
-it('Now is gone: no Now list, no Now button on an open row, no Now chip', async () => {
+it('Now is gone: no Now list, no Now button in the editor, no Now chip', async () => {
   render(<TasksPlace />);
   await flush();
   expect(screen.queryByRole('list', { name: /^Now/ })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: /^Open Overdue urgent thing/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Edit Overdue urgent thing/ }));
   await flush();
   expect(screen.queryByRole('button', { name: /Now/ })).toBeNull();
   expect(document.querySelector('.tb-nowchip, .tb-now, .tb-slot')).toBeNull();
@@ -370,13 +339,13 @@ it('the time bar card stays while the calendar cannot be read', async () => {
   expect(wing.querySelector('.tp-free-txt')?.textContent).toBe('Calendar not read, 1h on the board');
 });
 
-it('Add left the top row: the control row holds the view chips, Find and the summary only', async () => {
+it('Add left the top row: the control row holds the view chips, Find, the List chip and the summary only', async () => {
   // A Wednesday, so the Friday sweep chip stays out of the row whatever day the test runs.
   vi.setSystemTime(new Date(2026, 11, 2, 12, 0));
   render(<TasksPlace />);
   await flush();
   const ctl = document.querySelector('.tb-ctl') as HTMLElement;
-  expect(within(ctl).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Today', 'Week', 'All', 'Find']);
+  expect(within(ctl).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Today', 'Week', 'All', 'Find', 'All lists']);
   expect(screen.getByRole('textbox', { name: 'Add a task' }).closest('.wing')).not.toBeNull();
 });
 
