@@ -32,6 +32,8 @@ export interface TaskEditorProps {
   defaultList?: boolean;
   /** A line under the list picker, e.g. why Default list is not offered. */
   listHint?: string | null;
+  /** A section under the fields, above the foot (the Tasks board's checklist). Meet leaves it out. */
+  below?: ReactNode;
 }
 
 /**
@@ -55,6 +57,7 @@ export function TaskEditor({
   estimateClears = false,
   defaultList = true,
   listHint = null,
+  below,
 }: TaskEditorProps) {
   const [d, setD] = useState<TaskDraft>(initial);
   const [tagMenu, setTagMenu] = useState(false);
@@ -215,6 +218,7 @@ export function TaskEditor({
           </Field>
         </div>
       </div>
+      {below}
       <footer className="mtk-ed-foot">
         {foot ?? (
           <span className="mtk-ed-note">

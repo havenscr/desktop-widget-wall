@@ -1194,8 +1194,10 @@
   position: absolute;
   inset: 0;
   z-index: 80;
-  display: grid;
-  place-items: center;
+  /* Flex, not grid: the card's percentage max-height needs a definite box, which an auto grid row is not. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: rgba(4, 3, 14, 0.66);
   backdrop-filter: blur(2px);
 }
@@ -1212,6 +1214,18 @@ body[data-perf='off'] .tb-ed-veil {
 }
 .tb-ed-card .mtk-card {
   height: auto;
+}
+/* With a checklist the card is capped to the frame: the card, its inner card and the editor shrink, and the checklist box takes
+   whatever height is left (up to its own cap) and scrolls. */
+.tb-ed-card {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 24px);
+}
+.tb-ed-card .mtk-card,
+.tb-ed-card .mtk-editor {
+  flex: 0 1 auto;
+  min-height: 0;
 }
 .tb-ed-foot {
   display: flex;
@@ -1231,4 +1245,83 @@ body[data-perf='off'] .tb-ed-veil {
   gap: 6px;
   color: var(--cyan);
   font: 600 15px/1.2 var(--body);
+}
+
+/* The editor's checklist (tasks/board/BoardEditor.tsx EditorChecklist): the open row's round ticks under a small label and a hint.
+   A long list scrolls inside a capped height, so the card always fits the wall frame. */
+.tb-ed-check {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 96px;
+}
+.tb-ed-check-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.tb-ed-subs {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 168px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.tb-ed-subs .tb-subrow {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 4px 7px 0;
+  text-align: left;
+  color: var(--tx);
+  font: 400 17px/26px var(--body);
+}
+.tb-ed-subs .ck {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--faint);
+  display: grid;
+  place-items: center;
+}
+.tb-ed-subs .tb-subrow.on .ck {
+  background: var(--mint);
+  border-color: var(--mint);
+  color: #06041a;
+}
+.tb-ed-subs .tb-subtitle {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tb-ed-subs .tb-subrow.on .tb-subtitle {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+.tb-ed-subs .tb-subrow[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.7;
+}
+.tb-ed-subs .tb-subrow:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+  border-radius: 14px;
+}
+.tb-ed-check .tb-suberr {
+  margin: 0;
+  white-space: normal;
+  line-height: 1.25;
 }

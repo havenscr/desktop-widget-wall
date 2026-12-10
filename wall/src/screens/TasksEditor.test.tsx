@@ -69,7 +69,7 @@ afterEach(() => {
   mocks.clear();
 });
 
-it('the editor opens over the board with the task fields, the checklist count and Open in AE Tasks', async () => {
+it('the editor opens over the board with the task fields and Open in AE Tasks; a task with no subtask list shows no checklist', async () => {
   render(<TasksPlace />);
   await flush();
   await openEditor('Alpha task');
@@ -82,7 +82,8 @@ it('the editor opens over the board with the task fields, the checklist count an
   expect(within(d).getByRole('radio', { name: '30m' }).getAttribute('aria-checked')).toBe('true');
   expect(within(d).getByRole('combobox', { name: 'List' })).toHaveProperty('value', 'AE Work');
   expect(within(d).getByText('Work')).toBeTruthy();
-  expect(d.querySelector('.tb-ed-foot')?.textContent).toContain('Checklist 2 of 5');
+  expect(within(d).queryByRole('region', { name: 'Checklist' })).toBeNull();
+  expect(d.querySelector('.tb-ed-foot')?.textContent).not.toContain('Checklist');
   expect(within(d).getByRole('button', { name: 'Open in AE Tasks' })).toBeTruthy();
   // The Meet foot note is not shown here.
   expect(within(d).queryByText(/open it in AE Tasks after adding/)).toBeNull();
@@ -308,6 +309,94 @@ it('the board behind the editor is inert, and a press on the veil outside the ca
   expect(sent).toEqual([]);
   expect(place.hasAttribute('inert')).toBe(false);
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit Alpha task' }));
+});
+
+const SUBS = [
+  { id: 's1', title: 'Gather the figures', done: false },
+  { id: 's2', title: 'Email the draft', done: true },
+];
+/** Ticks go to `wall2_subtask_done`; each waits until `release()` and then lands on the mock board (or fails while `fail` names it). */
+function subtaskMock() {
+  const waiting: (() => void)[] = [];
+  mocks.set('wall2_subtask_done', (a) => {
+    const { taskId, subId, done } = a as { taskId: string; subId: string; done: boolean };
+    sent.push(['wall2_subtask_done', a]);
+    return new Promise((ok, no) =>
+      waiting.push(() => {
+        if (fail === 'wall2_subtask_done') return no(new Error('The service answered 500'));
+        board = board.map((t) => {
+          if (t.id !== taskId) return t;
+          const subtasks = (t.subtasks as typeof SUBS).map((x) => (x.id === subId ? { ...x, done } : x));
+          return { ...t, subtasks, subtasks_done: subtasks.filter((x) => x.done).length };
+        });
+        ok(done);
+      }),
+    );
+  });
+  return async () => {
+    waiting.splice(0).forEach((go) => go());
+    await flush();
+  };
+}
+
+it('the checklist sits in the editor: each tick writes at once, busy while it is written, outside Save, and Cancel keeps it', async () => {
+  board = [item('a', 'Alpha task', 'q1', { subtasks: SUBS, subtasks_total: 2, subtasks_done: 1 }), item('b', 'Bravo task', 'q3', { subtasks_total: 0, subtasks_done: 0 })];
+  const release = subtaskMock();
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  const list = within(dialog()).getByRole('region', { name: 'Checklist' });
+  expect(within(list).getByText('Checklist 1 of 2')).toBeTruthy();
+  expect(within(list).getByText('Each tick saves now; Cancel does not undo it')).toBeTruthy();
+  const gather = within(list).getByRole('checkbox', { name: 'Gather the figures' });
+  const email = within(list).getByRole('checkbox', { name: 'Email the draft' });
+  expect(gather.getAttribute('aria-checked')).toBe('false');
+  expect(email.getAttribute('aria-checked')).toBe('true');
+  expect(email.classList.contains('on')).toBe(true);
+  // A title typed first is kept through the tick (the tick does not reset the form).
+  fireEvent.change(within(dialog()).getByRole('textbox', { name: 'Title' }), { target: { value: 'Alpha renamed' } });
+  const before = reads;
+  fireEvent.click(gather);
+  await flush();
+  expect(sent).toEqual([['wall2_subtask_done', { taskId: 'a', subId: 's1', done: true }]]);
+  expect(gather.getAttribute('aria-checked')).toBe('true');
+  expect(gather.getAttribute('aria-disabled')).toBe('true');
+  // A second tap while it is written sends nothing.
+  fireEvent.click(gather);
+  expect(sent).toHaveLength(1);
+  await release();
+  expect(reads).toBeGreaterThan(before);
+  const after = within(dialog()).getByRole('checkbox', { name: 'Gather the figures' });
+  expect(after.getAttribute('aria-checked')).toBe('true');
+  expect(after.getAttribute('aria-disabled')).toBeNull();
+  expect(within(dialog()).getByText('Checklist 2 of 2')).toBeTruthy();
+  expect(within(dialog()).getByRole('textbox', { name: 'Title' })).toHaveProperty('value', 'Alpha renamed');
+  // Cancel writes nothing more and does not undo the tick.
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+  await flush(20);
+  expect(sent).toEqual([['wall2_subtask_done', { taskId: 'a', subId: 's1', done: true }]]);
+  expect((board[0]!.subtasks as typeof SUBS)[0]!.done).toBe(true);
+  // A task with no subtasks has no checklist section.
+  await openEditor('Bravo task');
+  expect(within(dialog()).queryByRole('region', { name: 'Checklist' })).toBeNull();
+});
+
+it('a tick that fails flips back and says why in the editor; the reason goes when the editor closes', async () => {
+  board = [item('a', 'Alpha task', 'q1', { subtasks: SUBS, subtasks_total: 2, subtasks_done: 1 })];
+  const release = subtaskMock();
+  fail = 'wall2_subtask_done';
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  fireEvent.click(within(dialog()).getByRole('checkbox', { name: 'Email the draft' }));
+  await flush();
+  await release();
+  expect(within(dialog()).getByRole('checkbox', { name: 'Email the draft' }).getAttribute('aria-checked')).toBe('true');
+  expect(within(dialog()).getByRole('alert').textContent).toBe('Could not save the tick: The service answered 500');
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+  await flush(20);
+  await openEditor('Alpha task');
+  expect(within(dialog()).queryByRole('alert')).toBeNull();
 });
 
 it('placeMenu opens below the button, above it when the foot would pass the floor, and never leaves the stage', () => {

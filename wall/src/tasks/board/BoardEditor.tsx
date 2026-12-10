@@ -1,4 +1,4 @@
-import { IconChecklist, IconExternalLink } from '@tabler/icons-react';
+import { IconCheck, IconExternalLink } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { TaskEditor } from '../../meet/TaskEditor';
@@ -38,9 +38,31 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
  * changed, one command each, in order; the first that fails keeps the editor open with its reason, and the board is read again
  * either way. Each write that goes through is folded into the baseline, so a Save after a partial failure compares against what
  * the task app holds. Escape, Cancel, the X and a press on the veil outside the card close without saving. Focus stays inside
- * while it is open (the board behind is inert); closing hands it back.
+ * while it is open (the board behind is inert); closing hands it back. A task with subtasks shows its checklist under the fields;
+ * each tick is written at once through the board's subtask path, outside Save, and Cancel does not undo it.
  */
-export function BoardEditor({ task, known, now, onClose, onSaved }: { task: TaskItem; known: KnownSets; now: Date; onClose: () => void; onSaved: () => void }) {
+export function BoardEditor({
+  task,
+  known,
+  now,
+  onClose,
+  onSaved,
+  subBusy,
+  subError,
+  onSubtask,
+}: {
+  task: TaskItem;
+  known: KnownSets;
+  now: Date;
+  onClose: () => void;
+  onSaved: () => void;
+  /** The ids of this task's subtasks whose tick is being written. */
+  subBusy?: ReadonlySet<string>;
+  /** Why this task's last subtask tick failed. */
+  subError?: string;
+  /** A subtask was ticked or cleared: written at once, outside Save. */
+  onSubtask?: (subId: string, done: boolean) => void;
+}) {
   const initial = useMemo<TaskDraft>(() => draftOf(task), [task.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the task app holds: the board's read, then each write that went through. The form keeps the owner's edits.
   const [base, setBase] = useState<TaskDraft>(initial);
@@ -59,7 +81,6 @@ export function BoardEditor({ task, known, now, onClose, onSaved }: { task: Task
   useEffect(() => {
     card.current?.querySelector<HTMLInputElement>('.mtk-ed-name')?.focus();
   }, []);
-  const m = rowMarks(task);
   const stage = document.querySelector('.stage') as HTMLElement | null;
 
   const save = async (d: TaskDraft) => {
@@ -114,14 +135,6 @@ export function BoardEditor({ task, known, now, onClose, onSaved }: { task: Task
 
   const foot = (
     <span className="tb-ed-foot">
-      {m.subTotal > 0 && (
-        <>
-          <IconChecklist size={16} aria-hidden="true" />
-          <span>
-            Checklist <b>{m.subDone} of {m.subTotal}</b> ·{' '}
-          </span>
-        </>
-      )}
       <button type="button" className="tb-ed-open" onClick={() => openTask(task.id)}>
         <IconExternalLink size={15} aria-hidden="true" />
         Open in AE Tasks
@@ -153,6 +166,7 @@ export function BoardEditor({ task, known, now, onClose, onSaved }: { task: Task
             onSave={(d) => void save(d)}
             onCancel={() => !busy && onClose()}
             foot={foot}
+            below={<EditorChecklist task={task} busy={subBusy} error={subError} onSubtask={onSubtask} />}
             error={error}
             busy={busy}
             problemOf={problemOf}
@@ -164,5 +178,53 @@ export function BoardEditor({ task, known, now, onClose, onSaved }: { task: Task
       </div>
     </div>,
     stage ?? document.body,
+  );
+}
+
+/** The checklist under the editor's fields: the board's round ticks, done ones struck through, a capped height that scrolls. */
+export function EditorChecklist({ task, busy, error, onSubtask }: { task: TaskItem; busy?: ReadonlySet<string>; error?: string; onSubtask?: (subId: string, done: boolean) => void }) {
+  const subs = task.subtasks ?? [];
+  if (subs.length === 0) return null;
+  // The label uses the stored numbers (the closed row's), since the list can be shorter than the total.
+  const m = rowMarks(task);
+  const head = m.subTotal > 0 ? { done: m.subDone, total: m.subTotal } : { done: subs.filter((x) => x.done).length, total: subs.length };
+  return (
+    <section className="tb-ed-check" aria-label="Checklist">
+      <div className="tb-ed-check-head">
+        <span className="mtk-label">
+          Checklist {head.done} of {head.total}
+        </span>
+        <span className="mtk-ed-hint tb-ed-check-hint">Each tick saves now; Cancel does not undo it</span>
+      </div>
+      <ul className="tb-subs tb-ed-subs" aria-label={`Subtasks, ${head.done} of ${head.total} done`}>
+        {subs.map((sub) => {
+          const on = busy?.has(sub.id) ?? false;
+          const name = sub.title.trim() === '' ? 'Untitled subtask' : sub.title;
+          return (
+            <li key={sub.id}>
+              <button
+                type="button"
+                role="checkbox"
+                className={`tb-subrow${sub.done ? ' on' : ''}`}
+                data-sub={sub.id}
+                aria-checked={sub.done}
+                aria-disabled={on ? true : undefined}
+                onClick={on ? undefined : () => onSubtask?.(sub.id, !sub.done)}
+              >
+                <i className="ck" aria-hidden="true">
+                  {sub.done && <IconCheck size={16} stroke={3} />}
+                </i>
+                <span className="tb-subtitle">{name}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {error && (
+        <p className="tb-err tb-suberr" role="alert">
+          Could not save the tick: {error}
+        </p>
+      )}
+    </section>
   );
 }

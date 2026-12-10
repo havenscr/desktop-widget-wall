@@ -11,6 +11,7 @@ import { useAddDraft } from '../tasks/board/useAddDraft';
 import { VIEWS, buildBoard, dueCounts, factCounts, listCounts, summaryText, type BoardView } from '../tasks/board/model';
 import { ListMenu } from '../tasks/board/ListMenu';
 import { BoardEditor } from '../tasks/board/BoardEditor';
+import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
 import { useKnownSets } from '../meet/useKnownSets';
 import { Sweep } from '../tasks/board/Sweep';
 import { keepTask, readKept, sweepChip, sweepKnob, sweepQueue, sweepWeek } from '../tasks/board/sweepQueue';
@@ -125,6 +126,8 @@ export function TasksPlace() {
   const summary = summaryText(board, list);
   // The task being edited, while it is still open on the service (a task done or gone elsewhere closes the editor).
   const editTask = editId === null ? null : (rows.find((x) => x.id === editId) ?? null);
+  // The editor's checklist: the ids of this task's subtasks whose tick is being written (the board keys them task/sub).
+  const subBusyOf = (id: string) => new Set([...t.subBusy].filter((k) => k.startsWith(`${id}/`)).map((k) => k.slice(id.length + 1)));
   const settledSummary = useSettled(summary, ANNOUNCE_MS);
   let note: string | null = null;
   if (t.status === 'unconfigured') note = 'Not set up';
@@ -245,7 +248,22 @@ export function TasksPlace() {
             onClose={() => setSweeping(null)}
           />
         )}
-        {editTask && <BoardEditor key={editTask.id} task={editTask} known={known} now={new Date(t.now)} onClose={closeEditor} onSaved={() => void t.refresh()} />}
+        {editTask && (
+          <BoardEditor
+            key={editTask.id}
+            task={editTask}
+            known={known}
+            now={new Date(t.now)}
+            onClose={() => {
+              t.clearSubError(editTask.id);
+              closeEditor();
+            }}
+            onSaved={() => void t.refresh()}
+            subBusy={subBusyOf(editTask.id)}
+            subError={t.subErrors[editTask.id]}
+            onSubtask={(subId, done) => t.setSubtask(editTask.id, subId, done, subtaskAnnouncement(done))}
+          />
+        )}
         {sweeping === null && (
           <div className="tb-lanes">
             {board.lanes.map((lane) => (

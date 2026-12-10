@@ -346,10 +346,31 @@ function measureTasks() {
         const hb = hint.getBoundingClientRect();
         if (hint.scrollWidth > hint.clientWidth + 1 || hb.right > db.right + 0.5 || hb.bottom > db.bottom + 0.5 || parseFloat(getComputedStyle(hint).fontSize) < 15.99) fails.push('tasks: the editor list hint is cut, small or outside the editor');
       }
+      // The checklist (a task with subtasks): label and hint whole inside the card, ticks the board's 22 px round mark, a long list
+      // scrolling inside its capped box rather than pushing the card off the frame.
+      const check = dlg.querySelector('.tb-ed-check');
+      if (check) {
+        const list = check.querySelector('.tb-ed-subs');
+        const head = check.querySelector('.tb-ed-check-head');
+        const cb = check.getBoundingClientRect();
+        if (cb.right > db.right + 0.5 || cb.bottom > db.bottom + 0.5 || !head || !list) fails.push('tasks: the editor checklist sticks out of the editor');
+        else {
+          const lb = list.getBoundingClientRect();
+          const rows = list.querySelectorAll('.tb-subrow');
+          if (rows.length === 0) fails.push('tasks: the editor checklist has no rows');
+          if (list.scrollHeight > list.clientHeight + 1 && getComputedStyle(list).overflowY !== 'auto') fails.push('tasks: the editor checklist is cut and does not scroll');
+          if (lb.height > 240) fails.push('tasks: the editor checklist is ' + r1(lb.height) + ' px tall, more than its cap');
+          for (const row of rows) {
+            const ck = row.querySelector('.ck').getBoundingClientRect();
+            if (Math.abs(ck.width - 22) > 0.5 || row.scrollWidth > row.clientWidth + 1) { fails.push('tasks: an editor checklist row is cut or its tick is not 22 px'); break; }
+          }
+        }
+      }
       const nameEl = dlg.querySelector('.mtk-ed-name');
       if (!nameEl || !nameEl.value.trim()) fails.push('tasks: the editor title is empty');
       if (!failRun && document.activeElement !== nameEl) fails.push('tasks: focus is not in the editor title');
       for (const el of dlg.querySelectorAll('button, .mtk-label, .mtk-ed-title')) {
+        if (el.closest('.tb-ed-subs')) continue; // checklist rows scroll inside their own box (checked below)
         const b = el.getBoundingClientRect();
         if (b.width > 0 && (b.right > db.right + 0.5 || b.bottom > db.bottom + 0.5)) { fails.push('tasks: "' + el.textContent.trim().slice(0, 24) + '" sticks out of the editor'); break; }
       }
@@ -681,6 +702,7 @@ export default {
       variant('Lists, one list picked', '', { click: ALL + ' >> .tb-lists >> .tb-mi-list:nth-child(2)' }),
       variant('Lists, one list picked, many tasks', 'board=many', { click: ALL + ' >> .tb-lists >> .tb-mi-list:nth-child(3)' }),
       variant('Editor, open on a card', '', { click: ALL + ' >> ' + Q2_FIRST }),
+      variant('Editor, a 10-item checklist', 'subs=10', { click: ALL + ' >> ' + Q2_FIRST }),
       variant('Editor, open on a long title', 'board=long', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(1) .tb-main' }),
       variant('Editor, Save moves the card', '', { click: ALL + ' >> ' + Q2_FIRST + ' >> .tb-ed-card .mtk-quad[data-q=q4] >> .tb-ed-card .mtk-btn-go' }),
       variant('Editor, Cancel writes nothing', '', { click: ALL + ' >> ' + Q2_FIRST + ' >> .tb-ed-card .mtk-quad[data-q=q4] >> .tb-ed-card .mtk-btn:not(.mtk-btn-go)' }),
@@ -732,6 +754,11 @@ export default {
         css: '.tb-mi.tb-mi-list { height: 44px !important; min-height: 0 !important; }',
         expect: /^ *FAIL tasks: the list menu name .* spills out of its item/m,
         appliesTo: (v) => v.name === 'Tasks, Lists, the menu open, a long list name',
+      },
+      'tasktab-editor-checklist-uncapped': {
+        css: '.tb-ed-subs { max-height: none !important; }',
+        expect: /^ *FAIL tasks: the editor (leaves the screen|checklist is .* px tall)/m,
+        appliesTo: (v) => v.name === 'Tasks, Editor, a 10-item checklist',
       },
       'tasktab-editor-hint-small': {
         css: '.tb-ed-card .mtk-ed-hint { font-size: 12px !important; }',
