@@ -1120,6 +1120,17 @@
 .w-card .w-field {
   margin-top: 11.5px;
 }
+/* The card's search box is 40 px tall, a list row's height, so the resting card keeps four whole rows under it (the
+   playlist editor's own field keeps 44). */
+.w-card > .w-field .w-paste,
+.w-card > .w-field .w-add {
+  height: 40px;
+}
+/* At rest the list needs 2.5 px of the bottom padding for its four whole rows; the foot stays at least as far from the
+   card's edge (12.5 px with the border) as the head's buttons are from its top (11.5 px). The card's height is unchanged. */
+.w-card:not(.empty, .grown, .own-tall) {
+  padding-bottom: 11.5px;
+}
 .w-row {
   display: flex;
   align-items: center;

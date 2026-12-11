@@ -17,7 +17,7 @@ const TAG_ITEM = '.w-rowmenu button:nth-child(3)';
 
 /**
  * Runs in the page (it references nothing outside its own body). The card at rest: the search box under the head, the chip row
- * 103.5 px under the top of the card and 32 px tall, the sort chip 108 px wide, the list from 143.5 with whole 40 px rows,
+ * 99.5 px under the top of the card and 32 px tall, the sort chip 108 px wide, the list from 139.5 with whole 40 px rows,
  * everything inside the card's 22 px side padding, every control at least 32 px tall, text 16 px or more, the labels at
  * least 10 px inside their buttons, the sort menu inside the card with seven choices and one marked.
  */
@@ -33,7 +33,7 @@ function measureWatchListV2() {
   const c = card.getBoundingClientRect();
   const rr = row.getBoundingClientRect();
   const content = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
-  if (Math.abs(rr.top - c.top - 103.5) > 1.5) fails.push('the chip row is ' + r0(rr.top - c.top) + ' px under the card top (103.5)');
+  if (Math.abs(rr.top - c.top - 99.5) > 1.5) fails.push('the chip row is ' + r0(rr.top - c.top) + ' px under the card top (99.5)');
   // Grown, every chip shows and they wrap: each extra line adds 42 px (a 32 px chip and the 10 px gap) to the row and moves the list down.
   const lineTops = (r) => new Set([...r.querySelectorAll('.w-chips > .w-chip')].map((e) => Math.round(e.getBoundingClientRect().top))).size;
   const extra = row.classList.contains('wrap') ? 42 * (lineTops(row) - 1) : 0;
@@ -56,7 +56,7 @@ function measureWatchListV2() {
   const field = card.querySelector('.w-field');
   if (list) {
     const l = list.getBoundingClientRect();
-    if (Math.abs(l.top - c.top - 143.5 - extra) > 2) fails.push('the list starts ' + r0(l.top - c.top) + ' px under the card top (' + (143.5 + extra) + ')');
+    if (Math.abs(l.top - c.top - 139.5 - extra) > 2) fails.push('the list starts ' + r0(l.top - c.top) + ' px under the card top (' + (139.5 + extra) + ')');
     if (field && l.top < field.getBoundingClientRect().bottom - 0.5) fails.push('the list runs into the search box');
     const rows = [...list.querySelectorAll('.w-row')];
     for (const li of rows) { const b = li.getBoundingClientRect(); if (Math.abs(b.height - 40) > 1.5) { fails.push('a row is ' + r0(b.height) + ' px tall (40)'); break; } }
@@ -599,7 +599,7 @@ const isLong = (v) => v.name === TAGS_LONG_LIST || v.name === TAGS_LONG_ON || v.
 const LONG_BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&wlook=sky&wtags=long';
 
 /**
- * Runs in the page. The grown card grouped: the same chip row as at rest (103.5 under the card top, 32 tall) with the sort chip
+ * Runs in the page. The grown card grouped: the same chip row as at rest (99.5 under the card top, 32 tall) with the sort chip
  * naming the grouping in its label, inside the card padding, the view switch clear of the plus button and inside the padding, every group header one 32 px line
  * with its name whole and 16 px between its parts, headers inside the list, the rows of one view one height, and no text
  * under 16 px.
@@ -622,7 +622,7 @@ function measureWatchGroups() {
   if (!row) fails.push('no chip row in the grown card');
   else {
     const rr = row.getBoundingClientRect();
-    if (Math.abs(rr.top - c.top - 103.5) > 1.5) fails.push('the chip row is ' + r0(rr.top - c.top) + ' px under the card top (103.5)');
+    if (Math.abs(rr.top - c.top - 99.5) > 1.5) fails.push('the chip row is ' + r0(rr.top - c.top) + ' px under the card top (99.5)');
     const lines = new Set([...row.querySelectorAll('.w-chips > .w-chip')].map((e) => Math.round(e.getBoundingClientRect().top))).size;
     const extra = row.classList.contains('wrap') ? 42 * (lines - 1) : 0;
     if (Math.abs(rr.height - 32 - extra) > 1) fails.push('the chip row is ' + r0(rr.height) + ' px tall (' + (32 + extra) + ')');
@@ -816,7 +816,7 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch list v2: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch list v2: chip row 103.5 px under the card top and 32 px tall, 108 px sort chip, the chips that fit whole and a +N chip for the rest, list from 143.5 with whole 40 px rows below the field, controls 32 px or more, labels 10 px inside their buttons, text 16 px or more, the sort menu inside the card');
+        emit('  ok   watch list v2: chip row 99.5 px under the card top and 32 px tall, 108 px sort chip, the chips that fit whole and a +N chip for the rest, list from 139.5 with whole 40 px rows below the field, controls 32 px or more, labels 10 px inside their buttons, text 16 px or more, the sort menu inside the card');
         return false;
       },
       watchGrown: (variant, results, emit) => {
@@ -870,7 +870,7 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch groups: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch groups: the chip row 103.5 px under the card top and 32 px tall as at rest, the sort chip naming the grouping and inside the card padding, the view switch inside the padding and clear of the plus button, every header one 32 px line with its name whole and 16 px between its parts, headers and rows inside the list, rows of one view one height, a chip chosen at rest still pressed in the same chip row, no group row or pill row, text 16 px or more');
+        emit('  ok   watch groups: the chip row 99.5 px under the card top and 32 px tall as at rest, the sort chip naming the grouping and inside the card padding, the view switch inside the padding and clear of the plus button, every header one 32 px line with its name whole and 16 px between its parts, headers and rows inside the list, rows of one view one height, a chip chosen at rest still pressed in the same chip row, no group row or pill row, text 16 px or more');
         return false;
       },
       watchCovers: (variant, results, emit) => {
