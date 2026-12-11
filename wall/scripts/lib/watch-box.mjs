@@ -28,9 +28,11 @@ export function measureWatchBox() {
     const st = getComputedStyle(e);
     return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.position !== 'absolute' && st.position !== 'fixed';
   };
-  const buttons = [...card.querySelectorAll(':scope > .u-card-head > *')].filter(seen);
-  const headTop = buttons.length ? Math.min(...buttons.map((e) => e.getBoundingClientRect().top)) : NaN;
-  const headBottom = buttons.length ? Math.max(...buttons.map((e) => e.getBoundingClientRect().bottom)) : NaN;
+  // The head's box is its 32 px buttons' row in every view (the history and results show its title alone, the same box).
+  const headEl = card.querySelector(':scope > .u-card-head');
+  const parts = headEl ? [headEl, ...[...headEl.children].filter(seen)].map((e) => e.getBoundingClientRect()) : [];
+  const headTop = parts.length ? Math.min(...parts.map((r) => r.top)) : NaN;
+  const headBottom = parts.length ? Math.max(...parts.map((r) => r.bottom)) : NaN;
   // The next row: the next shown child of the card, or, for the history and results panels (which start flush under
   // the box), the panel's first shown row.
   let next = field.nextElementSibling;
@@ -40,7 +42,7 @@ export function measureWatchBox() {
     while (first && !seen(first)) first = first.nextElementSibling;
     if (first) next = first;
   }
-  const parts = [...field.querySelectorAll('.w-paste, .w-add')].map((e) => Math.round(e.getBoundingClientRect().height * 10) / 10);
+  const sizes = [...field.querySelectorAll('.w-paste, .w-add')].map((e) => Math.round(e.getBoundingClientRect().height * 10) / 10);
   // Anything else in the card drawn over the box (menus and tooltips aside, which open over everything on purpose).
   const over = [];
   for (const e of card.querySelectorAll(':scope > *')) {
@@ -56,7 +58,7 @@ export function measureWatchBox() {
     resting,
     top: f.top - c.top,
     height: f.height,
-    parts,
+    parts: sizes,
     above: f.top - headBottom,
     below: next ? next.getBoundingClientRect().top - f.bottom : null,
     next: next ? String(next.className || next.tagName).split(' ')[0] : null,
