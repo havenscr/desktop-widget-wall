@@ -396,6 +396,13 @@
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 }
+/* A row with a menu write running (snooze, move, estimate, list, note, delete): the card dims until the write lands, so the cue shows
+   without opening the menu again. No animation, so it costs nothing on the Off performance mode. */
+.tb-row.saving .tb-main,
+.tb-row.saving .tb-check {
+  opacity: 0.55;
+  cursor: progress;
+}
 /* A ticked row inside its undo window (TickWait, shared with Work). Work sets its size only under .tasks; here nothing did, so the text
    inherited the zone's 22 px. The board row gets its own title font, a two line clamp, and Undo at the board's button size. */
 .tb-row.pending {
@@ -1147,6 +1154,11 @@
   font: 500 18px/1.3 var(--body);
   white-space: normal;
   max-width: 300px;
+}
+/* Turn into note's and Delete's question, in the root menu's place: as wide as the menu, a little more room below. */
+.tm-step-ask {
+  max-width: none;
+  padding: 10px 16px 8px;
 }
 /* Snooze's Pick a date: the date panel in the flyout's place. */
 .tm-date {

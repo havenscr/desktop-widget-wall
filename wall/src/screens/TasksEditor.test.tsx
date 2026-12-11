@@ -536,3 +536,31 @@ it('Keep it at the repeat question writes nothing more and leaves the editor ope
   expect((within(dialog()).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
   expect(reads).toBeGreaterThan(before);
 });
+
+it('Keep it puts the saved due back in the form, keeps the other unsaved edits, and focuses the Due field', async () => {
+  mocks.set('wall2_task_due', (a) => {
+    sent.push(['wall2_task_due', a]);
+    return { needsConfirm: true, repeatCleared: false };
+  });
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  const saved = (within(dialog()).getByLabelText('Due') as HTMLInputElement).value;
+  expect(saved).not.toBe('');
+  fireEvent.change(within(dialog()).getByLabelText('Title'), { target: { value: 'Alpha renamed' } });
+  fireEvent.change(within(dialog()).getByLabelText('Due'), { target: { value: '' } });
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+  await flush();
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Keep it' }));
+  await flush();
+  const due = within(dialog()).getByLabelText('Due') as HTMLInputElement;
+  expect(due.value).toBe(saved);
+  expect(document.activeElement).toBe(due);
+  expect((within(dialog()).getByLabelText('Title') as HTMLInputElement).value).toBe('Alpha renamed');
+  // The title landed before the due asked; a Save now has nothing left to send but closes.
+  const n = sent.length;
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+  await flush();
+  expect(sent.length).toBe(n);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});

@@ -395,6 +395,7 @@ export function TasksPlace() {
                   setCheckOpen({ id, pill });
                 }}
                 checklistId={checkOpen?.id ?? null}
+                saving={menu.saving}
               />
             ))}
           </div>

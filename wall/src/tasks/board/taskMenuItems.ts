@@ -2,6 +2,7 @@ import type { TaskItem } from '../model';
 import type { EstimateChoice } from './estimateTask';
 import { ratedLane, type LaneId } from './model';
 import type { MoveTarget } from './moveTask';
+import { DELETE_ASK, NOTE_ASK } from './noteDelete';
 import { STOP_REPEAT_ASK, dueDayOf, snoozeRows, type SnoozeSlot } from './snooze';
 
 /** The glyph an item shows at its left (TaskMenu.tsx draws them). */
@@ -17,7 +18,9 @@ export type MenuAction =
   | { kind: 'snooze'; slot: SnoozeSlot; stopRepeat?: boolean }
   /** The repeat confirm's "Keep it": nothing is written. */
   | { kind: 'keep' }
-  | { kind: 'copy' };
+  | { kind: 'copy' }
+  | { kind: 'note' }
+  | { kind: 'delete' };
 
 /** The flyouts the root menu opens. */
 export type MenuSub = 'quadrant' | 'estimate' | 'list' | 'snooze';
@@ -27,7 +30,7 @@ export interface MenuItem {
   id: string;
   label: string;
   icon?: MenuIcon;
-  /** Small text at the right: "Coming next" on a disabled item. */
+  /** Small text at the right (a slot's time). */
   hint?: string;
   /** A rule above this item. */
   rule?: boolean;
@@ -43,11 +46,12 @@ export interface MenuItem {
   panel?: 'date';
   /** A line of text, not an item (the repeat confirm's question): never focused or picked. */
   note?: boolean;
+  /** A second step: picking this item turns the root menu into this question, with a button that writes and Back. */
+  step?: string;
+  /** The step's Back: goes back to the root menu. */
+  back?: boolean;
   action?: MenuAction;
 }
-
-/** The words on an item that a later change brings. */
-export const COMING_NEXT = 'Coming next';
 
 /** The lists a task can be moved to: every list the lists read named, but its own (case ignored). */
 export function otherLists(task: TaskItem, lists: readonly string[]): string[] {
@@ -57,8 +61,9 @@ export function otherLists(task: TaskItem, lists: readonly string[]): string[] {
 
 /**
  * The row menu, in AE Tasks' order (`topItems` in its menu.js) and the approved mockup's: Open, Complete; Quadrant, Snooze,
- * Estimate, Move to list; Turn into note, Copy title; Delete. Turn into note and Delete are shown but disabled until their writes
- * land. Move to list is left out when there is no other list to move to (AE does the same). Push to DevOps is not offered.
+ * Estimate, Move to list; Turn into note, Copy title; Delete. Turn into note and Delete each ask first (`step`), and both are left
+ * out on a row mirrored on the DevOps board (the card there would be left behind). Move to list is left out when there is no other
+ * list to move to (AE does the same). Push to DevOps is not offered.
  */
 export function topItems(task: TaskItem, lists: readonly string[]): MenuItem[] {
   const items: MenuItem[] = [
@@ -69,12 +74,21 @@ export function topItems(task: TaskItem, lists: readonly string[]): MenuItem[] {
     { id: 'estimate', label: 'Estimate', icon: 'est', sub: 'estimate' },
   ];
   if (otherLists(task, lists).length > 0) items.push({ id: 'list', label: 'Move to list', icon: 'list', sub: 'list' });
-  items.push(
-    { id: 'note', label: 'Turn into note', icon: 'note', rule: true, disabled: true, hint: COMING_NEXT },
-    { id: 'copy', label: 'Copy title', icon: 'copy', action: { kind: 'copy' } },
-    { id: 'delete', label: 'Delete', icon: 'trash', rule: true, danger: true, disabled: true, hint: COMING_NEXT },
-  );
+  const mirrored = task.devops === true;
+  if (!mirrored) items.push({ id: 'note', label: 'Turn into note', icon: 'note', rule: true, step: NOTE_ASK, action: { kind: 'note' } });
+  items.push({ id: 'copy', label: 'Copy title', icon: 'copy', rule: mirrored, action: { kind: 'copy' } });
+  if (!mirrored) items.push({ id: 'delete', label: 'Delete', icon: 'trash', rule: true, danger: true, step: DELETE_ASK, action: { kind: 'delete' } });
   return items;
+}
+
+/** The root menu while an item's step shows: the question, the item itself (picking it writes), and Back. */
+export function stepItems(item: MenuItem): MenuItem[] {
+  const { step, ...go } = item;
+  return [
+    { id: 'step-ask', label: step ?? '', note: true },
+    { ...go, id: `${item.id}-go`, rule: false },
+    { id: 'step-back', label: 'Back', back: true },
+  ];
 }
 
 const QUADRANTS: readonly { id: LaneId; label: string }[] = [

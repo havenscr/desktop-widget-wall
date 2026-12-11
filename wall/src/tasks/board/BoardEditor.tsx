@@ -44,7 +44,8 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
  * (`.tb-ed-card` in tasks.css), so Meet's own editor is untouched. A task with subtasks widens the card (`tb-ed-wide`) and shows its
  * checklist as a column right of the fields; each tick is written at once through the board's subtask path, outside Save, and Cancel
  * does not undo it. Clearing the due of a repeating task stops at a question in the foot ("Clear due and stop repeating?"): Stop
- * repeating sends the rest of the Save with the repeat cleared, Keep it stops there with the due kept.
+ * repeating sends the rest of the Save with the repeat cleared, Keep it stops there and puts the saved due back in the form (the
+ * other edits stay, unsaved).
  */
 export function BoardEditor({
   task,
@@ -85,6 +86,9 @@ export function BoardEditor({
   const [error, setError] = useState<string | null>(null);
   /** The draft whose Save stopped at the repeat question, and the version the question was asked about. */
   const [ask, setAsk] = useState<{ draft: TaskDraft; at: string | null } | null>(null);
+  /** The form's starting draft, and a key that draws it again: Keep it puts the saved due back in the form, keeping the other edits. */
+  const [form, setForm] = useState<{ key: number; draft: TaskDraft }>({ key: 0, draft: initial });
+  const refocusDue = useRef(false);
   const card = useRef<HTMLDivElement>(null);
   const live = useRef(true);
   useEffect(() => {
@@ -171,6 +175,9 @@ export function BoardEditor({
         type="button"
         className="tb-ed-keep"
         onClick={() => {
+          // The due goes back to what the task app holds; the rest of the owner's edits stay in the form, unsaved.
+          setForm((f) => ({ key: f.key + 1, draft: { ...ask.draft, due: base.due, time: base.time, allDay: base.allDay } }));
+          refocusDue.current = true;
           setAsk(null);
           setBusy(false);
           onSaved();
@@ -187,10 +194,14 @@ export function BoardEditor({
       </button>
     </span>
   );
-  // The question takes focus on Stop repeating when it appears.
+  // The question takes focus on Stop repeating when it appears; Keep it gives focus to the Due field it put back.
   useEffect(() => {
     if (ask) card.current?.querySelector<HTMLButtonElement>('.tb-ed-stop')?.focus();
-  }, [ask]);
+    else if (refocusDue.current) {
+      refocusDue.current = false;
+      card.current?.querySelector<HTMLInputElement>('input[type="date"]')?.focus();
+    }
+  }, [ask, form.key]);
 
   // A press that starts and ends on the veil itself is Cancel. A drag from the card to the veil, or from the veil into the card,
   // fires its click on the veil too, so both ends are checked.
@@ -214,8 +225,9 @@ export function BoardEditor({
       <div ref={card} className={`tb-ed-card${(task.subtasks?.length ?? 0) > 0 ? ' tb-ed-wide' : ''}`} role="dialog" aria-modal="true" aria-label="Edit task" onKeyDown={keys}>
         <div className="mtk-card">
           <TaskEditor
+            key={form.key}
             heading="Edit task"
-            initial={initial}
+            initial={form.draft}
             lists={known.lists}
             tags={known.tags}
             now={now}

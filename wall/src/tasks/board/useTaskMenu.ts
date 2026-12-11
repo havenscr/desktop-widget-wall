@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TaskItem } from '../model';
 import { setTaskList } from './editTask';
 import { estimateAnnouncement } from './estimateTask';
+import { deleteTask, turnIntoNote, type DoneOnce } from './noteDelete';
 import { REPEAT_CLEARED, snoozeTask } from './snooze';
 import type { MenuAction } from './taskMenuItems';
 import type { MenuOpenAt } from './useRowMenu';
@@ -21,6 +22,9 @@ export interface TaskMenuState {
   pick: (task: TaskItem, action: MenuAction) => void;
   /** True while a write for this task runs (the menu's own lock, or the board's move, estimate or done write). */
   busy: (id: string) => boolean;
+  /** True while a menu write (snooze, move, estimate, list, note, delete) for this task runs: its row shows a saving cue. Not
+   * the checklist's ticks (the pop-out shows its own) nor a done (the row shows its undo). */
+  saving: (id: string) => boolean;
   /** The task whose Clear due came back asking first (it repeats): its Snooze flyout shows the confirm. */
   confirm: string | null;
   note: MenuNote | null;
@@ -52,6 +56,9 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
   openRef.current = open;
   const locks = useRef(new Set<string>());
   const [locked, setLocked] = useState<ReadonlySet<string>>(new Set());
+  /** The tasks with a menu write running (a subset of `locks`: `hold` adds none). */
+  const writes = useRef(new Set<string>());
+  const [writing, setWriting] = useState<ReadonlySet<string>>(new Set());
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -68,6 +75,7 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
 
   const { move, setEstimate, refresh, moving, estBusy, closing } = board;
   const busy = useCallback((id: string) => locked.has(id) || moving.has(id) || estBusy.has(id) || closing.has(id), [locked, moving, estBusy, closing]);
+  const saving = useCallback((id: string) => writing.has(id) || moving.has(id) || estBusy.has(id), [writing, moving, estBusy]);
 
   const close = useCallback((restore: boolean) => {
     confirmAt.current = null;
@@ -108,7 +116,9 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
   const locked1 = useCallback((id: string, run: () => Promise<string | null>, lead: string) => {
     if (locks.current.has(id)) return;
     locks.current.add(id);
+    writes.current.add(id);
     setLocked(new Set(locks.current));
+    setWriting(new Set(writes.current));
     setNote(null);
     void run()
       .then((why) => {
@@ -116,7 +126,11 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
       })
       .finally(() => {
         locks.current.delete(id);
-        if (mounted.current) setLocked(new Set(locks.current));
+        writes.current.delete(id);
+        if (mounted.current) {
+          setLocked(new Set(locks.current));
+          setWriting(new Set(writes.current));
+        }
       });
   }, []);
 
@@ -221,6 +235,34 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
           confirmAt.current = null;
           setConfirm(null);
           return;
+        case 'note':
+        case 'delete': {
+          // The menu's step asked first. A good write reads the board again, and the row leaves it.
+          close(true);
+          const note = action.kind === 'note';
+          const lead = note ? 'Could not turn the task into a note' : 'Could not delete the task';
+          const write: (id: string) => Promise<DoneOnce> = note ? turnIntoNote : deleteTask;
+          locked1(
+            id,
+            () =>
+              write(id).then(
+                (r) => {
+                  if (!mounted.current) return null;
+                  setNote({ kind: 'ok', text: note ? (r.already ? 'Already a note' : 'Turned into a note') : r.already ? 'Already deleted' : 'Deleted' });
+                  void refresh();
+                  return null;
+                },
+                (e: unknown) => {
+                  if (!mounted.current) return null;
+                  // A timed-out write may still have landed, so the board is read again.
+                  void refresh();
+                  return e instanceof Error ? e.message : typeof e === 'string' ? e : lead;
+                },
+              ),
+            lead,
+          );
+          return;
+        }
         case 'copy': {
           close(true);
           const title = task.title;
@@ -241,5 +283,5 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
   );
 
   const say = useCallback((n: MenuNote) => mounted.current && setNote(n), []);
-  return { open, show, close, pick, busy, confirm, note, say, clearNote: useCallback(() => setNote(null), []), hold };
+  return { open, show, close, pick, busy, saving, confirm, note, say, clearNote: useCallback(() => setNote(null), []), hold };
 }
