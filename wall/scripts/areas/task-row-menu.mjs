@@ -123,9 +123,10 @@ export default {
         appliesTo: (v) => v.name === 'Row menu, right-click on a left lane row',
       },
       'taskmenu-hint-runs-in': {
-        css: '.tm-menu:not(.tm-fly) { width: 250px !important; }',
-        expect: /^ *FAIL taskmenu: (the hint runs into item|item ".*" in the menu is cut off)/m,
-        appliesTo: (v) => v.name === 'Row menu, long press low on the board',
+        // The root has no hints now that Turn into note and Delete are live; Snooze's slot rows carry them.
+        css: '.tm-fly-snooze { width: 200px !important; min-width: 0 !important; }',
+        expect: /^ *FAIL taskmenu: (the hint runs into item|item ".*" in the snooze flyout is cut off)/m,
+        appliesTo: (v) => v.name === 'Row menu, right-click on the last row of a full lane, Snooze open',
       },
       'taskmenu-flyout-off-stage': {
         css: '.tm-fly { transform: translateX(900px) !important; }',
