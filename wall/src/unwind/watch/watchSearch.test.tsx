@@ -84,7 +84,7 @@ describe('telling words from a link', () => {
 describe('the Watch card search', () => {
   it('keeps Save for a link and reads Search for words', async () => {
     card();
-    expect(screen.getByPlaceholderText('Search or paste a link')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Search YouTube, or paste any link')).toBeTruthy();
     expect(mainButton().textContent).toBe('Save');
     await type('https://youtu.be/Ab3dEfGh1jQ');
     expect(mainButton().textContent).toBe('Save');
