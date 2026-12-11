@@ -1606,33 +1606,40 @@
   --k: var(--dim);
   border-color: color-mix(in srgb, var(--dim) 70%, transparent);
 }
-/* Pick a day: the board's date panel in the row's place, laid out in one line. */
+/* Pick a day: the board's date panel in the row's place, laid out in one line the row's width and height (caption plus keys). */
 .sw-date .tm-date {
   display: flex;
   align-items: flex-end;
-  gap: 16px;
-  min-height: 102px;
+  gap: 20px;
+  width: auto;
+  height: 92px;
   box-sizing: border-box;
-  padding: 12px 16px;
+  padding: 0 16px 10px;
   border: 2px solid color-mix(in srgb, var(--cyan) 55%, transparent);
   border-radius: 16px;
   background: rgba(6, 4, 26, 0.7);
 }
 .sw-date .tm-date-hd {
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
+  flex: none;
+  height: 44px;
 }
-.sw-date .tm-date-f {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.sw-date .tm-date-title {
+  white-space: nowrap;
+}
+.sw-date .tm-date-f input {
+  width: 200px;
 }
 .sw-date .tm-date-tip {
   flex: 1;
-  align-self: center;
+  min-width: 0;
+  align-self: flex-end;
+  line-height: 44px;
+  white-space: nowrap;
+}
+.sw-date .tm-date-go {
+  flex: none;
+  min-width: 140px;
+  padding: 0 20px;
 }
 /* Skip for now, in the card's top right corner (vote k-b). */
 .sw-skip {
