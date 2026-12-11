@@ -664,20 +664,21 @@
   margin-left: 0.3em;
   vertical-align: -0.08em;
 }
-/* A name too long even at 16 px: the name fades over its right 24 px and the chevron stays whole after it. */
-.w-by-link[data-cut='x'] {
+/* A name too long even at 16 px: the name fades over its right 24 px and the chevron stays whole after it.
+   Three classes and the attribute, so it outranks `.fit-fade[data-cut='x']` wherever either rule sits in the file. */
+.w-by.w-by-link.fit-fade[data-cut='x'] {
   display: flex;
   align-items: center;
   -webkit-mask-image: none;
   mask-image: none;
 }
-.w-by-link[data-cut='x'] .w-by-name {
+.w-by.w-by-link.fit-fade[data-cut='x'] .w-by-name {
   min-width: 0;
   overflow: hidden;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
-.w-by-link[data-cut='x'] .w-by-chev {
+.w-by.w-by-link.fit-fade[data-cut='x'] .w-by-chev {
   flex: none;
 }
 .w-by-link:hover {
