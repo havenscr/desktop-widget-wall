@@ -1570,6 +1570,123 @@
 .sw-end {
   justify-content: flex-start;
 }
+/* The snooze keys (vote s-b): a row of equal keys over the four, edge to edge with them, under an "Or snooze to" caption. 66 px tall,
+   cyan borders; Pick a day in the dim colour. The four keys sit 16 px under the row. */
+.sw-snz {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sw-snz + .sw-keys {
+  margin-top: 16px;
+}
+.sw-snz-cap {
+  padding: 0 0 0 4px;
+  font: 700 16px/1 var(--body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.sw-snz-keys {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px;
+}
+.sw-key.snz {
+  --k: var(--cyan);
+  height: 66px;
+  gap: 6px;
+  border-color: color-mix(in srgb, var(--cyan) 55%, transparent);
+}
+.sw-key.snz .sw-key-l {
+  font-size: 20px;
+}
+.sw-key.snz.pick {
+  --k: var(--dim);
+  border-color: color-mix(in srgb, var(--dim) 70%, transparent);
+}
+/* Pick a day: the board's date panel in the row's place, laid out in one line the row's width and height (caption plus keys). */
+.sw-date .tm-date {
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+  width: auto;
+  height: 92px;
+  box-sizing: border-box;
+  padding: 0 16px 10px;
+  border: 2px solid color-mix(in srgb, var(--cyan) 55%, transparent);
+  border-radius: 16px;
+  background: rgba(6, 4, 26, 0.7);
+}
+.sw-date .tm-date-hd {
+  flex: none;
+  height: 44px;
+}
+.sw-date .tm-date-title {
+  white-space: nowrap;
+}
+.sw-date .tm-date-f input {
+  width: 200px;
+}
+.sw-date .tm-date-tip {
+  flex: 1;
+  min-width: 0;
+  align-self: flex-end;
+  line-height: 44px;
+  white-space: nowrap;
+}
+.sw-date .tm-date-go {
+  flex: none;
+  min-width: 140px;
+  padding: 0 20px;
+}
+.sw-date .tm-date-note {
+  color: var(--amber);
+  white-space: normal;
+  line-height: 1.25;
+}
+/* After Skip for now on the last open task: it comes straight back, and this says so. */
+.sw-last {
+  margin: 0;
+  font: 600 18px/1.25 var(--body);
+  color: var(--amber);
+}
+/* Skip for now, in the card's top right corner (vote k-b). */
+.sw-skip {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  color: var(--tx);
+}
+.sw-card > .sw-name {
+  /* Room for Skip for now in the corner: a long title wraps before it. */
+  padding-right: 200px;
+}
+.sw-skip small {
+  font: 500 16px/1 var(--body);
+  color: var(--dim);
+}
+.sw-skip:focus-visible,
+.sw-expand-btn:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+.sw-expand-btn {
+  margin-left: auto;
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+.sw-expand-btn + .sw-done-btn {
+  margin-left: 0;
+}
+/* Expanded (vote e-a): the board column runs to the bottom of the wall, over the empty band and the ribbon; the clock column stays. */
+.tasks-place.sweep-big > .tb {
+  position: relative;
+  z-index: 3;
+  margin-bottom: -180px;
+}
+
 .sw-up {
   display: flex;
   flex-direction: column;

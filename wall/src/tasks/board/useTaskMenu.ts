@@ -3,7 +3,7 @@ import type { TaskItem } from '../model';
 import { setTaskList } from './editTask';
 import { estimateAnnouncement } from './estimateTask';
 import { deleteTask, turnIntoNote, type DoneOnce } from './noteDelete';
-import { REPEAT_CLEARED, snoozeTask } from './snooze';
+import { REPEAT_CLEARED, snoozeTask, type SnoozeSlot } from './snooze';
 import type { MenuAction } from './taskMenuItems';
 import type { MenuOpenAt } from './useRowMenu';
 import type { TasksBoardState } from './useTasksBoard';
@@ -32,6 +32,13 @@ export interface TaskMenuState {
   /** Holds the task's lock while `run` runs, with no note (the checklist pop-out says its own outcome). False, and `run` never
    * called, while the task is busy. The editor's Save and the menu's writes wait on the same lock. */
   hold: (id: string, run: () => Promise<unknown>) => boolean;
+  /** The sweep's snooze: `wall2_task_snooze` with `slot` under the same per-task lock as the menu's writes, with no note. False, and
+   * nothing sent, while the task is busy. A failure stays in `snoozeErrors` until `clearSnoozeError` or the next snooze of that task. */
+  snooze: (id: string, slot: SnoozeSlot) => boolean;
+  /** The tasks with a sweep snooze running. */
+  snoozing: ReadonlySet<string>;
+  snoozeErrors: Readonly<Record<string, string>>;
+  clearSnoozeError: (id: string) => void;
   /** Puts a note in the control row (a checklist tick that failed after its pop-out closed, the editor's "Repeat cleared"). */
   say: (note: MenuNote) => void;
 }
@@ -285,6 +292,75 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
     [open, busy, close, closeIf, actions, locked1, move, setEstimate, refresh],
   );
 
+  const [snoozing, setSnoozing] = useState<ReadonlySet<string>>(new Set());
+  const [snoozeErrors, setSnoozeErrors] = useState<Readonly<Record<string, string>>>({});
+  const clearSnoozeError = useCallback((id: string) => {
+    setSnoozeErrors((m) => {
+      if (m[id] === undefined) return m;
+      const { [id]: _gone, ...rest } = m;
+      return rest;
+    });
+  }, []);
+  const snooze = useCallback(
+    (id: string, slot: SnoozeSlot) => {
+      if (locks.current.has(id) || busy(id)) return false;
+      clearSnoozeError(id);
+      setSnoozing((s) => new Set(s).add(id));
+      const end = (why: string | null) => {
+        if (!mounted.current) return;
+        setSnoozing((s) => {
+          const n = new Set(s);
+          n.delete(id);
+          return n;
+        });
+        if (why !== null) setSnoozeErrors((m) => ({ ...m, [id]: why }));
+      };
+      // The same lock as the menu's writes; the outcome shows on the sweep's card, not in the control row.
+      locks.current.add(id);
+      writes.current.add(id);
+      setLocked(new Set(locks.current));
+      setWriting(new Set(writes.current));
+      void snoozeTask(id, slot)
+        .then(
+          () => {
+            end(null);
+            if (mounted.current) void refresh();
+          },
+          (e: unknown) => {
+            end(e instanceof Error && e.message !== '' ? e.message : 'Could not snooze the task');
+            // A timed-out write may still have landed, so the board is read again.
+            if (mounted.current) void refresh();
+          },
+        )
+        .finally(() => {
+          locks.current.delete(id);
+          writes.current.delete(id);
+          if (mounted.current) {
+            setLocked(new Set(locks.current));
+            setWriting(new Set(writes.current));
+          }
+        });
+      return true;
+    },
+    [busy, clearSnoozeError, refresh],
+  );
+
   const say = useCallback((n: MenuNote) => mounted.current && setNote(n), []);
-  return { open, show, close, pick, busy, saving, confirm, note, say, clearNote: useCallback(() => setNote(null), []), hold };
+  return {
+    open,
+    show,
+    close,
+    pick,
+    busy,
+    saving,
+    confirm,
+    note,
+    say,
+    clearNote: useCallback(() => setNote(null), []),
+    hold,
+    snooze,
+    snoozing,
+    snoozeErrors,
+    clearSnoozeError,
+  };
 }

@@ -420,6 +420,7 @@ export function registerTaskMocks(): void {
   mocks.set('wall2_task_snooze', async (args) => {
     const slot = args?.slot;
     if (typeof args?.id !== 'string' || typeof slot !== 'string') throw new Error('Invalid task');
+    sweepFail();
     if (knob('snoozefail') === 'wait') await new Promise(() => {});
     if (knob('snoozefail') === '1') throw new Error('The service answered 500');
     if (knob('snoozefail') === '2') throw new Error('Could not reach the service');
@@ -565,7 +566,7 @@ export function registerTaskMocks(): void {
     list[at] = { ...list[at]!, done: args?.done === true };
     return checkView(id);
   });
-  // `?sweepfail=1` makes the Friday sweep's three writes (Next week, Move, Close) fail with a plain reason, so the card can show it.
+  // `?sweepfail=1` makes the Friday sweep's four writes (Next week, Move, Close, Snooze) fail with a plain reason, so the card can show it.
   const sweepFail = () => {
     if (knob('sweepfail') === '1') throw new Error('The service answered 500');
   };

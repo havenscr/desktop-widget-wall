@@ -127,6 +127,8 @@ export function TasksPlace() {
   // The Friday sweep: the chip counts stale tasks not settled this week. Every settled decision is in the week's stored record (read again when the
   // week changes), so a reload or the next Friday on a wall left running starts from the right set.
   const [sweeping, setSweeping] = useState<TaskItem[] | null>(null);
+  // Expand: the sweep runs to the bottom of the wall, for this sweep only.
+  const [sweepBig, setSweepBig] = useState(false);
   const sweepNow = new Date(t.now);
   const week = sweepWeek(sweepNow);
   const [settledCount, setSettledCount] = useState(0);
@@ -201,7 +203,7 @@ export function TasksPlace() {
   else if (t.status === 'error' && t.lastOk === null) note = 'Tasks unavailable';
 
   return (
-    <section className="work tasks-place zones" data-place="tasks" aria-label="Tasks" inert={editTask !== null}>
+    <section className={`work tasks-place zones${sweeping !== null && sweepBig ? " sweep-big" : ""}`} data-place="tasks" aria-label="Tasks" inert={editTask !== null}>
       <div className="wing">
         <CountTiles counts={counts} />
         <FreeBar free={free} dayOver={dayOver} lanes={todayLanes} facts={facts} />
@@ -316,7 +318,13 @@ export function TasksPlace() {
               keepTask(id, new Date());
               setSettledCount((n) => n + 1);
             }}
-            onClose={() => setSweeping(null)}
+            onClose={() => {
+              setSweepBig(false);
+              setSweeping(null);
+            }}
+            snooze={{ run: menu.snooze, busy: menu.snoozing, errors: menu.snoozeErrors, clear: menu.clearSnoozeError }}
+            expanded={sweepBig}
+            onExpand={setSweepBig}
           />
         )}
         {editTask && (
