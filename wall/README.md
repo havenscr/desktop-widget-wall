@@ -2810,13 +2810,15 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   results has a plus over its cover's corner, and each row on a channel page's Playlists tab one at its right end (its
   own button, never inside the play button; named "Save or pin the playlist" and the title). It opens a menu across the
   card under the plus (above it when there is no room, and over the search row when neither side has room inside the
-  scroll) with three rows: Save to Watch list (the whole playlist as one row, named with its title; a check shows when
-  it is saved and a second tap takes it out), Pin under the clock (saves it, then pins it to the first empty place;
-  with all three taken it shows the three pins to pick the one to replace; when it is pinned a tap unpins it, the saved
-  row stays; a full Watch list pins it as a library playlist pin with its cover anyway and says "Pinned only.") and
-  Open in Firefox (the playlist page on YouTube). The focus goes to the first row (the first pin while choosing);
-  arrows move, Escape backs out of the choice and then closes with the focus on the plus, Tab or a click outside
-  closes, and scrolling or changing tabs closes it. It reads nothing from YouTube (no quota); the id is checked in the
+  scroll) with three rows: Save to Watch list (the whole playlist as one row, named with its title as a found name, so a
+  typed name still wins; a check shows when it is saved and a second tap takes it out, with its pin if it has one), Pin
+  under the clock (saves it, then pins it to the first empty place; with all three taken it shows the three pins to pick
+  the one to replace; the menu stays open on the check "In Pin N", and a tap then unpins it, the saved row stays; a full
+  Watch list pins it as a library playlist pin with its cover anyway and says "Pinned only." as a status line) and Open
+  in Firefox (the playlist page on YouTube). Whether it is pinned is read from what the pins draw, so a pin left without
+  its saved item does not count. The focus goes to the first row (the first pin while choosing, the Pin row after);
+  arrows move, Enter is the buttons' own, Escape backs out of the choice and then closes with the focus on the plus,
+  Tab or a click outside closes, and scrolling, changing tabs, a new search answer or the playlists read again close it. It reads nothing from YouTube (no quota); the id is checked in the
   Watch list's shape and the title is display text only. Fit area `watch-playlist-menu`.
 - **Search history** (`searchHistory.ts`, `SearchedTab.tsx`, `HistoryPanel.tsx`): the panel the empty search box
   opens has a Played | Searched tab switch (tab roles; Left, Right, Home and End move between them) beside the Watch

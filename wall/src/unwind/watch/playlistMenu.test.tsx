@@ -133,7 +133,7 @@ describe('the plus on a found playlist tile', () => {
     expect(saved()).toEqual([expect.objectContaining({ kind: 'playlist', id: 'PLfoundplaylist1', label: 'Mine' })]);
   });
 
-  it('pins it to the first empty place, keeps it in the Watch list, closes and gives the focus back to the plus', async () => {
+  it('pins it to the first empty place, keeps it in the Watch list, and stays open on the check', async () => {
     usePins.setState({ places: ['video:Ab3dEfGh1jK', null, null] });
     await search();
     await click(plus());
@@ -141,11 +141,10 @@ describe('the plus on a found playlist tile', () => {
     await click(rows()[1]!);
     expect(places()).toEqual(['video:Ab3dEfGh1jK', KEY1, null]);
     expect(saved().some((i) => i.kind === 'playlist' && i.id === 'PLfoundplaylist1')).toBe(true);
-    expect(menu()).toBeNull();
-    expect(document.activeElement).toBe(plus());
-    // Open again: the Pin row says where it is, and a tap unpins it (the saved row stays).
-    await click(plus());
+    expect(menu()).toBeTruthy();
     expect(note(1)).toBe('In Pin 2. Tap again to unpin.');
+    expect(rows()[1]!.querySelector('.w-pop-check')).toBeTruthy();
+    // A tap unpins it (the saved row stays).
     await click(rows()[1]!);
     expect(places()).toEqual(['video:Ab3dEfGh1jK', null, null]);
     expect(saved().some((i) => i.kind === 'playlist')).toBe(true);
@@ -168,11 +167,65 @@ describe('the plus on a found playlist tile', () => {
     await key(menu()!, 'Escape');
     expect(menu()).toBeTruthy();
     expect(tiles()).toHaveLength(0);
+    expect(document.activeElement).toBe(rows()[1]);
     await click(rows()[1]!);
     await click(tiles()[1]!);
     expect(places()).toEqual(['video:Ab3dEfGh1jK', KEY1, 'video:Cb3dEfGh1jK']);
+    // The pick closes the chooser and the menu stays on the check, with the focus back on the Pin row.
+    expect(tiles()).toHaveLength(0);
+    expect(note(1)).toBe('In Pin 2. Tap again to unpin.');
+    expect(document.activeElement).toBe(rows()[1]);
+  });
+
+  it('unsaving a pinned playlist takes its pin too, and a pin key left without its saved item is not a pin', async () => {
+    await search();
+    await click(plus());
+    await click(rows()[1]!);
+    expect(places()[0]).toBe(KEY1);
+    await click(rows()[0]!);
+    expect(saved().some((i) => i.kind === 'playlist')).toBe(false);
+    expect(places()).toEqual([null, null, null]);
+    expect(note(1)).toBe('One tap to play it from any screen.');
+    // A key left behind by an unsave elsewhere draws nothing: the menu says not pinned, and one tap pins it there again.
+    await click(rows()[1]!);
+    act(() => useWatchStore.getState().unsave(KEY1));
+    expect(places()[0]).toBe(KEY1);
+    await key(menu()!, 'Escape');
+    await click(plus());
+    expect(note(1)).toBe('One tap to play it from any screen.');
+    expect(rows()[1]!.querySelector('.w-pop-check')).toBeNull();
+    await click(rows()[1]!);
+    expect(places()[0]).toBe(KEY1);
+    expect(saved().some((i) => i.kind === 'playlist' && i.id === 'PLfoundplaylist1')).toBe(true);
+    expect(note(1)).toBe('In Pin 1. Tap again to unpin.');
+  });
+
+  it('names the saved playlist with its found title as a found name, leaving an open name field alone; a typed name wins', async () => {
+    useWatchStore.getState().setEditing('video:Ab3dEfGh1jK');
+    await search();
+    await click(plus());
+    await click(rows()[0]!);
+    const item = saved().find((i) => i.kind === 'playlist')!;
+    expect(item.label).toBe('List 1');
+    expect(item.named).toBeUndefined();
+    expect(useWatchStore.getState().editing).toBe('video:Ab3dEfGh1jK');
+    act(() => useWatchStore.getState().rename(KEY1, 'Mine'));
+    act(() => useWatchStore.getState().fillPlaylistName(KEY1, 'List 1 again'));
+    expect(saved().find((i) => i.kind === 'playlist')!.label).toBe('Mine');
+  });
+
+  it('closes when a new search answers, so the same playlist coming back never reopens it', async () => {
+    await search();
+    await click(plus());
+    expect(menu()).toBeTruthy();
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Search or paste a link'), { target: { value: 'lofi beats two' } });
+    });
+    await click(document.querySelector('.w-add')!);
+    await settle();
+    expect(mixed).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('.wsp-add')).toBeTruthy();
     expect(menu()).toBeNull();
-    expect(document.activeElement).toBe(plus());
   });
 
   it('a full Watch list pins it as a library playlist pin with its cover anyway and says Pinned only.', async () => {
@@ -184,7 +237,12 @@ describe('the plus on a found playlist tile', () => {
     await click(rows()[1]!);
     expect(places()[0]).toEqual({ kind: 'playlist', id: 'PLfoundplaylist1', name: 'List 1', art: ART });
     expect(saved()).toHaveLength(MAX_SAVED);
-    expect(screen.getByRole('alert').textContent).toBe(`${ADD_ERRORS.full} Pinned only.`);
+    // The pin went through: a status line, not an error, and the menu stays on its check as after any pin.
+    const status = menu()!.querySelector('.wpm-note')!;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toBe(`${ADD_ERRORS.full} Pinned only.`);
+    expect(menu()!.querySelector('[role="alert"]')).toBeNull();
+    expect(note(1)).toBe('In Pin 1. Tap again to unpin.');
     // Save says the list is full and changes nothing.
     await click(rows()[0]!);
     expect(screen.getByRole('alert').textContent).toBe(ADD_ERRORS.full);

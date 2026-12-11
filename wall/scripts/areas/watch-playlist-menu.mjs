@@ -1,7 +1,7 @@
 // The found playlist menu (approved mockup p-a): the plus of a playlist tile in the mixed search results, or of a row on a
 // channel page's Playlists tab, opens a menu in the Watch card with Save to Watch list, Pin under the clock and Open in
 // Firefox. Fit variants for each tile, Save done (its check), all three pins taken (the place chooser), a full Watch list
-// (pinned only, with its line), and the channel page's first and last rows; one browser measurement, its rule and a
+// (pinned only, with its status line), and the channel page's first and last rows; one browser measurement, its rule and a
 // deliberate break for each check. Everything this area needs lives here.
 
 const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&youtube=in&wlook=sky';
@@ -19,7 +19,7 @@ const WANT = {
   [TILE2]: {},
   [SAVED]: { saved: true },
   [CHOOSER]: { tiles: 3 },
-  [FULL]: { error: true },
+  [FULL]: { notice: true, pinned: true },
   [PAGE1]: { page: true },
   [PAGELAST]: { page: true },
 };
@@ -97,11 +97,16 @@ function measureMenu() {
   const check = menu.querySelector('.wpm-row:nth-child(1).has .w-pop-check');
   const saved = !!check && check.getBoundingClientRect().width > 0;
   const errEl = menu.querySelector('.w-err');
-  if (errEl) {
-    const eb = errEl.getBoundingClientRect();
-    if (!inside(eb, m) || errEl.scrollHeight > errEl.clientHeight + 1) fails.push('the error line is cut');
+  const noteEl = menu.querySelector('.wpm-note');
+  for (const [el, what] of [[errEl, 'error'], [noteEl, 'status']]) {
+    if (!el) continue;
+    const eb = el.getBoundingClientRect();
+    if (!inside(eb, m) || el.scrollHeight > el.clientHeight + 1) fails.push('the ' + what + ' line is cut');
   }
-  return { card: true, page, menu: true, rows: items.length - tiles.length, tiles: tiles.length, saved, error: errEl ? errEl.textContent : '', size: [Math.round(m.width), Math.round(m.height)], fails };
+  if (noteEl && noteEl.getAttribute('role') !== 'status') fails.push('the status line is not role=status');
+  const pinCheck = menu.querySelector('.wpm-row:nth-of-type(2).has .w-pop-check');
+  const pinned = !!pinCheck && pinCheck.getBoundingClientRect().width > 0;
+  return { card: true, page, menu: true, rows: items.length - tiles.length, tiles: tiles.length, saved, pinned, error: errEl ? errEl.textContent : '', notice: noteEl ? noteEl.textContent : '', size: [Math.round(m.width), Math.round(m.height)], fails };
 }
 
 export default {
@@ -133,12 +138,14 @@ export default {
           if (want.saved && !m.saved) fails.push('Save shows no check after saving');
           if (!want.saved && m.saved) fails.push('Save shows a check before saving');
           if ((want.tiles || 0) !== m.tiles) fails.push(m.tiles + ' pin tiles show (' + (want.tiles || 0) + ')');
-          if (want.error && !/Pinned only/.test(m.error)) fails.push('no "Pinned only" line after pinning with a full list (' + (m.error || 'none') + ')');
-          if (!want.error && m.error) fails.push('an error line: ' + m.error);
+          if (want.notice && !/Pinned only/.test(m.notice)) fails.push('no "Pinned only" status after pinning with a full list (' + (m.notice || 'none') + ')');
+          if (!want.notice && m.notice) fails.push('a status line: ' + m.notice);
+          if (want.pinned && !m.pinned) fails.push('Pin shows no check after pinning');
+          if (m.error) fails.push('an error line: ' + m.error);
         }
         for (const f of fails) emit(`  FAIL watch playlist menu: ${f}`);
         if (fails.length) return true;
-        emit(`  ok   watch playlist menu: ${m.size[0]} by ${m.size[1]} inside the card and the stage, clear of its plus, focus on its first ${m.tiles ? 'pin tile' : 'row'}; ${m.rows} rows${m.tiles ? ' and ' + m.tiles + ' pin tiles' : ''} 32 px or more and topmost, no text cut or under 16 px${m.saved ? ', Save checked' : ''}${m.error ? ', the error line whole' : ''}`);
+        emit(`  ok   watch playlist menu: ${m.size[0]} by ${m.size[1]} inside the card and the stage, clear of its plus, focus on its first ${m.tiles ? 'pin tile' : 'row'}; ${m.rows} rows${m.tiles ? ' and ' + m.tiles + ' pin tiles' : ''} 32 px or more and topmost, no text cut or under 16 px${m.saved ? ', Save checked' : ''}${m.pinned ? ', Pin checked' : ''}${m.notice ? ', the status line whole' : ''}`);
         return false;
       },
     },
@@ -151,7 +158,8 @@ export default {
       'plmenu-clipped': { css: '.wpm-text span { white-space: nowrap !important; overflow: hidden !important; }', expect: /^ *FAIL watch playlist menu: the text ".*" is clipped/m, appliesTo: (v) => v.name === TILE1 },
       'plmenu-tiles-out': { css: '.wpm-tiles { translate: 400px 0 !important; }', expect: /^ *FAIL watch playlist menu: menu item w-pin-tile leaves the menu/m, appliesTo: (v) => v.name === CHOOSER },
       'plmenu-no-check': { css: '.wpm .w-pop-check { display: none !important; }', expect: /^ *FAIL watch playlist menu: Save shows no check/m, appliesTo: (v) => v.name === SAVED },
-      'plmenu-err-cut': { css: '.wpm .w-err { height: 12px !important; overflow: hidden !important; }', expect: /^ *FAIL watch playlist menu: the error line is cut/m, appliesTo: (v) => v.name === FULL },
+      'plmenu-note-cut': { css: '.wpm-note { height: 12px !important; overflow: hidden !important; }', expect: /^ *FAIL watch playlist menu: the status line is cut/m, appliesTo: (v) => v.name === FULL },
+      'plmenu-no-pin-check': { css: '.wpm-row:nth-of-type(2) .w-pop-check { display: none !important; }', expect: /^ *FAIL watch playlist menu: Pin shows no check/m, appliesTo: (v) => v.name === FULL },
       'plmenu-small-plus': { css: '.wcp-add { width: 24px !important; height: 24px !important; }', expect: /^ *FAIL watch playlist menu: the plus wcp-add is [\d.]+ by [\d.]+/m, appliesTo: (v) => v.name === PAGELAST },
       'plmenu-covered': { css: '.wpm::after { content: ""; position: absolute; inset: 0; }', expect: /^ *FAIL watch playlist menu: the topmost thing at the centre of/m, appliesTo: (v) => v.name === TILE2 },
     },

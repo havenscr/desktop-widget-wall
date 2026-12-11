@@ -167,6 +167,11 @@ export interface WatchState {
   noteMeta: (key: string, meta: SavedMeta) => void;
   /** Give a saved video or live stream that still has its default label the player's title for it, once; false when nothing changed. */
   fillLabel: (key: string, title: string) => boolean;
+  /**
+   * Give a saved playlist that still has its default label a title found on YouTube (a search or a channel page), as a found
+   * name: not marked as typed, so a name the owner types still wins. The open name field, if any, is left alone.
+   */
+  fillPlaylistName: (key: string, title: string) => void;
   remove: (key: string) => void;
   /** Take an item out of the Watch list only: what plays keeps playing. */
   unsave: (key: string) => void;
@@ -329,6 +334,15 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     const items = removeSaved(get().saved, key);
     saveSaved(items);
     set({ saved: items, editing: get().editing === key ? null : get().editing });
+  },
+  fillPlaylistName: (key, title) => {
+    const item = get().saved.find((i) => refKey(i) === key);
+    if (!item || item.kind !== 'playlist' || item.named || item.label !== defaultLabel(item)) return;
+    const label = cleanLabel(title, item);
+    if (!label || label === item.label) return;
+    const items = get().saved.map((i) => (refKey(i) === key ? { ...i, label } : i));
+    saveSaved(items);
+    set({ saved: items });
   },
   rename: (key, label) => {
     const items = renameSaved(get().saved, key, label);

@@ -7,9 +7,9 @@ import { LIBRARY_MENU_OPENED } from './libraryMenuModel';
 import { refKey, validId } from './links';
 import { openInBrowser } from './openInBrowser';
 import { PinArtSquare } from './PinArt';
-import { displayPins, PIN_PLACES, pinnedAt, usePins } from './pins';
+import { displayPins, PIN_PLACES, usePins } from './pins';
 import { cleanText, MAX_LABEL } from './saved';
-import { pinRef, savePlaylist, savedRefKey } from './searchPin';
+import { PINNED_ONLY, pinRef, savePlaylist, savedRefKey } from './searchPin';
 import { useWatchStore } from './store';
 
 /**
@@ -38,10 +38,13 @@ export function PlaylistMenu({ list, anchor, host, limit, onClose }: { list: Fou
   const places = usePins((s) => s.places);
   const shown = displayPins(places, saved);
   const isSaved = saved.some((i) => refKey(i) === key);
-  // Pinned as the saved item or as a library pin (both have the same key).
-  const pinnedIn = pinnedAt(places, key);
+  // Pinned as the saved item or as a library pin (both have the same key), read from what the pins draw: a stored key whose
+  // saved item is gone draws nothing, so it is not a pin.
+  const pinnedIn = shown.findIndex((s) => s?.key === key);
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A pin that went through as a library pin only (the Watch list is full): said as a status, not an error.
+  const [notice, setNotice] = useState<string | null>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   const width = Math.max(0, host.offsetWidth - 2 * SIDE);
@@ -56,16 +59,20 @@ export function PlaylistMenu({ list, anchor, host, limit, onClose }: { list: Fou
     const scale = host.offsetWidth > 0 && h.width > 0 ? h.width / host.offsetWidth : 1;
     const over = inScroll.top < (a.bottom - h.top) / scale && inScroll.top + height > (a.top - h.top) / scale;
     setAt(limit && height > 0 && over ? place(host, anchor, 'anchor', height, null, width) : inScroll);
-  }, [host, anchor, limit, width, choosing, error]);
+  }, [host, anchor, limit, width, choosing, error, notice]);
   useEffect(() => {
     useAddMenuOpen.setState({ open: true });
     return () => useAddMenuOpen.setState({ open: false });
   }, []);
-  // The first row takes the focus when it opens; the first pin tile when the place chooser opens.
+  // The first row takes the focus when it opens; the first pin tile when the place chooser opens; the Pin row when the chooser
+  // closes (a pick or Escape).
+  const wasChoosing = useRef(false);
   useEffect(() => {
     if (!at) return;
     quietFocus();
-    menu.current?.querySelector<HTMLElement>(choosing ? '.w-pin-tile' : '[role="menuitem"]')?.focus();
+    const back = wasChoosing.current && !choosing;
+    wasChoosing.current = choosing;
+    menu.current?.querySelector<HTMLElement>(choosing ? '.w-pin-tile' : back ? '.wpm-row:nth-of-type(2)' : '[role="menuitem"]')?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at === null, choosing]);
   // A click outside closes it; the click itself goes on to what it hit.
@@ -99,9 +106,6 @@ export function PlaylistMenu({ list, anchor, host, limit, onClose }: { list: Fou
       e.stopPropagation();
       if (choosing) setChoosing(false);
       else close(true);
-    } else if (e.key === 'Enter' && here?.getAttribute('role') === 'menuitem') {
-      e.preventDefault();
-      here.click();
     } else if (e.key === 'Tab') close(false);
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && here?.classList.contains('w-pin-tile'))) {
       const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
@@ -117,9 +121,13 @@ export function PlaylistMenu({ list, anchor, host, limit, onClose }: { list: Fou
   const good = validId('playlist', list.id);
   const save = () => {
     setError(null);
+    setNotice(null);
     if (!good) return;
     const had = savedRefKey(ref);
     if (had) {
+      // A pin of the saved item would draw nothing once it is gone: it goes too, so no stale key is left behind.
+      const spot = usePins.getState().places.findIndex((p) => p === had);
+      if (spot >= 0) usePins.getState().unpin(spot);
       useWatchStore.getState().unsave(had);
       return;
     }
@@ -129,14 +137,17 @@ export function PlaylistMenu({ list, anchor, host, limit, onClose }: { list: Fou
   const pinAt = (index: number) => {
     setError(null);
     if (!good) return;
+    setNotice(null);
     const refused = pinRef(index, ref, title, list.thumb, () => savePlaylist(list.id, title));
-    if (refused) {
-      setChoosing(false);
-      setError(refused);
-    } else close(true);
+    // A pin that went through, as a saved item or as a library pin only, keeps the menu open on its check ("In Pin N").
+    setChoosing(false);
+    if (refused === null) return;
+    if (refused.endsWith(PINNED_ONLY)) setNotice(refused);
+    else setError(refused);
   };
   const pin = () => {
     setError(null);
+    setNotice(null);
     if (!good) return;
     if (pinnedIn >= 0) {
       usePins.getState().unpin(pinnedIn);
@@ -148,6 +159,7 @@ export function PlaylistMenu({ list, anchor, host, limit, onClose }: { list: Fou
   };
   const open = async () => {
     setError(null);
+    setNotice(null);
     if (await openInBrowser(ref)) close(true);
     else setError('Could not open the browser');
   };
@@ -196,6 +208,11 @@ export function PlaylistMenu({ list, anchor, host, limit, onClose }: { list: Fou
       {error ? (
         <div className="w-err" role="alert">
           {error}
+        </div>
+      ) : null}
+      {notice ? (
+        <div className="wpm-note" role="status">
+          {notice}
         </div>
       ) : null}
     </div>,

@@ -3041,3 +3041,9 @@ button.ws-play[aria-disabled='true'] {
 .wpm .w-err {
   margin: 6px 12px 2px;
 }
+/* A pin that went through as a library pin only: a status in the menu's quiet text, not the amber of an error. */
+.wpm-note {
+  margin: 6px 12px 2px;
+  font: 400 16px/1.35 var(--body);
+  color: #c9c2e6;
+}

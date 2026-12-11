@@ -150,11 +150,12 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [check, ordered, view]);
-  // The add menu goes when the results change order or the list scrolls.
+  // The add menu goes when the results change order, a new search answers (the same id coming back never reopens it) or the
+  // list scrolls.
   useEffect(() => {
     setMenu(null);
     setSaveError(null);
-  }, [ordered, view]);
+  }, [found, ordered, view]);
   useEffect(() => {
     const el = scroller.current;
     if (!menu || !el) return;

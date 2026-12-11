@@ -48,15 +48,18 @@ export function savedRefKey(ref: PinnableRef): string | null {
   return useWatchStore.getState().saved.some((i) => refKey(i) === key) ? key : null;
 }
 
+/** The end of the line `pinRef` returns when a full list pinned the item as a library pin only (a pin that went through). */
+export const PINNED_ONLY = 'Pinned only.';
+
 /**
  * Save a found playlist in the Watch list with its title; an error line when the list refuses it, else null. The title goes
- * on by rename: fillLabel names only videos and live streams (the player's titles are a video's, never a playlist's).
+ * on as a found name (`fillPlaylistName`), never as a typed one, and no open name field is touched.
  */
 export function savePlaylist(id: string, title: string): string | null {
   const st = useWatchStore.getState();
   const refused = st.addRef({ kind: 'playlist', id }, false);
   if (refused) return refused;
-  if (title) st.rename(refKey({ kind: 'playlist', id }), title);
+  if (title) st.fillPlaylistName(refKey({ kind: 'playlist', id }), title);
   return null;
 }
 
@@ -84,7 +87,7 @@ export function pinRef(index: number, ref: PinnableRef, title: string, art: stri
   const at = pinnedAt(pins.places, pinKey(entry));
   if (at >= 0 && at !== index) usePins.getState().unpin(at);
   usePins.getState().pinLibrary(index, entry);
-  return `${refused} Pinned only.`;
+  return `${refused} ${PINNED_ONLY}`;
 }
 
 /** Pin a searched video in place `index` (see `pinRef`): saved with its title, length and views. */

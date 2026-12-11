@@ -89,7 +89,8 @@ export function ChannelPage({ page }: { page: ChannelPageRef }) {
   const scroll = useRef<HTMLDivElement>(null);
   // The menu of a playlist row (its plus), drawn in the card; it goes with a change of tab or a scroll of the rows.
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
-  useEffect(() => setMenu(null), [tab]);
+  // The menu goes when the tab changes or the playlists are read again (the same id coming back never reopens it).
+  useEffect(() => setMenu(null), [tab, lists]);
   useEffect(() => {
     const el = scroll.current;
     if (!menu || !el) return;
