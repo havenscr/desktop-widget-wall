@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TaskItem } from "../model";
 import {
+  laterOrder,
   isStale,
   isSweepDay,
   keepTask,
@@ -142,5 +143,18 @@ describe("card words", () => {
   });
   it("names the coming Monday", () => {
     expect(nextWeekLine(FRI)).toBe("Due Mon, Nov 16");
+  });
+});
+
+describe("laterOrder", () => {
+  const q = ["a", "b", "c", "d"].map((id) => ({ id }));
+  it("keeps the order with nothing skipped", () => {
+    expect(laterOrder(q, []).map((t) => t.id)).toEqual(["a", "b", "c", "d"]);
+  });
+  it("puts tasks skipped once after the rest, in the order they were skipped", () => {
+    expect(laterOrder(q, ["c", "a"]).map((t) => t.id)).toEqual(["b", "d", "c", "a"]);
+  });
+  it("ignores skipped ids no longer open", () => {
+    expect(laterOrder(q.slice(1), ["a", "b"]).map((t) => t.id)).toEqual(["c", "d", "b"]);
   });
 });

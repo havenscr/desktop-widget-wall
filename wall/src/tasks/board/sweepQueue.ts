@@ -70,6 +70,15 @@ export function sweepQueue(
     .map((x) => x.t);
 }
 
+/** The pass's order after Skip for now: tasks skipped once go after the rest, in the order they were skipped; the rest keep theirs. */
+export function laterOrder<T extends { id: string }>(open: readonly T[], later: readonly string[]): T[] {
+  const at = (id: string) => later.indexOf(id);
+  return open
+    .map((t, i) => ({ t, i, l: at(t.id) }))
+    .sort((a, b) => a.l - b.l || a.i - b.i)
+    .map((x) => x.t);
+}
+
 /** Whether the Friday chip shows, and its count: only on a sweep day, only when something is stale and not kept this week. */
 export function sweepChip(
   tasks: readonly TaskItem[],

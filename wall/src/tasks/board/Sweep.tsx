@@ -16,6 +16,7 @@ import { MoveMenu } from "./MoveMenu";
 import { laneOf, type LaneId } from "./model";
 import {
   laneTitle,
+  laterOrder,
   nextWeekLine,
   overdueFact,
   sweepHeadline,
@@ -159,12 +160,10 @@ export function Sweep({
     if (d.kind === "snoozed" && snooze.busy.has(id)) return "pending";
     return "settled";
   };
-  const laterAt = (id: string) => later.indexOf(id);
-  const open = items
-    .filter((t) => phase(t.id) === "open")
-    .map((t, i) => ({ t, i, l: laterAt(t.id) }))
-    .sort((a, b) => (a.l < 0 ? -1 : a.l) - (b.l < 0 ? -1 : b.l) || a.i - b.i)
-    .map((x) => x.t);
+  const open = laterOrder(
+    items.filter((t) => phase(t.id) === "open"),
+    later,
+  );
   const failedItems = items.filter((t) => phase(t.id) === "failed");
   const settled = items.filter((t) => phase(t.id) === "settled");
   const candidate = review
