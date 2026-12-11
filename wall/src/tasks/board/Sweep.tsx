@@ -33,7 +33,16 @@ interface Decision {
   kind: Kind;
   lane?: LaneId;
   slot?: SnoozeSlot;
+  /** The snooze row the slot came from (a day key); a retry sends that row's slot as it stands then. */
+  row?: SnoozeRow["key"];
 }
+
+/** The Pick a day note when the snooze could not be sent (another write for the task is running). */
+export const PICK_BUSY = "Not sent: this task is still saving. Try again in a moment";
+/** The failed card's line when the snooze row it used is no longer offered (its hour has passed). */
+export const SNOOZE_PASSED = "That time has passed; pick another";
+/** The status line after Skip for now on the last open task. */
+export const LAST_ONE = "Last one left: Skip again to leave it for next week";
 
 /** The snooze write the sweep shares with the row menu: same command, same per-task lock. */
 export interface SweepSnooze {
@@ -134,6 +143,11 @@ export function Sweep({
   /** Tasks skipped once, in the order they were skipped: they come after the rest of the pass. */
   const [later, setLater] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
+  const [pickNote, setPickNote] = useState<string | null>(null);
+  /** Failed snoozes whose row has gone: their card asks for another time instead of Try again. */
+  const [passed, setPassed] = useState<ReadonlySet<string>>(new Set());
+  /** The task whose Skip for now changed nothing visible (it was the last open one). */
+  const [lastSkip, setLastSkip] = useState<string | null>(null);
   const pickBox = useRef<HTMLDivElement>(null);
   const moveBtn = useRef<HTMLButtonElement>(null);
   const keepBtn = useRef<HTMLButtonElement>(null);
@@ -193,11 +207,15 @@ export function Sweep({
   useEffect(() => {
     setMenu(false);
     setPicking(false);
+    setPickNote(null);
   }, [current?.id]);
-  // Finishing the pass returns the sweep to its normal size.
+  // Finishing the pass returns the sweep to its normal size. `expanded` is read through a ref: only the pass ending runs this.
+  const expandedNow = useRef(expanded);
+  expandedNow.current = expanded;
+  const passOver = current === null;
   useEffect(() => {
-    if (current === null && expanded) onExpand(false);
-  }, [current === null]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (passOver && expandedNow.current) onExpand(false);
+  }, [passOver, onExpand]);
 
   const close = () => {
     persist();
@@ -208,6 +226,7 @@ export function Sweep({
     if (e.key === "Escape" && picking) {
       e.preventDefault();
       setPicking(false);
+      setPickNote(null);
       requestAnimationFrame(() => pickBox.current?.querySelector<HTMLElement>(".sw-key.pick")?.focus());
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -221,6 +240,13 @@ export function Sweep({
     currentId.current === task.id;
   const decide = (id: string, d: Decision) => {
     lockUntil.current = Date.now() + DECIDE_LOCK_MS;
+    setLastSkip(null);
+    if (passed.has(id))
+      setPassed((p) => {
+        const n = new Set(p);
+        n.delete(id);
+        return n;
+      });
     if (review?.ids.includes(id))
       setReview((r) => (r ? { ...r, done: [...r.done, id] } : r));
     setDecisions((m) => ({ ...m, [id]: d }));
@@ -245,14 +271,23 @@ export function Sweep({
     board.complete(task.id);
     decide(task.id, { kind: "closed" });
   };
-  const snoozeTo = (task: TaskItem, slot: SnoozeSlot) => {
-    if (!snooze.run(task.id, slot)) return;
-    decide(task.id, { kind: "snoozed", slot });
+  /** Sends the snooze and records the decision; false, with nothing recorded, when the write was refused (the task is busy). */
+  const snoozeTo = (task: TaskItem, slot: SnoozeSlot, row?: SnoozeRow["key"]) => {
+    if (!snooze.run(task.id, slot)) return false;
+    decide(task.id, { kind: "snoozed", slot, row });
+    return true;
   };
   const retry = (task: TaskItem) => {
     const d = decisions[task.id];
     if (!d) return;
-    if (d.kind === "snoozed" && d.slot) return snoozeTo(task, d.slot);
+    if (d.kind === "snoozed" && d.slot) {
+      if (d.row === undefined) return void snoozeTo(task, d.slot);
+      // A day key's slot is resolved again: "Later today" past its hour is another hour, or gone.
+      const row = snoozeRows(dueDayOf(task), new Date(Date.now())).find((r) => r.key === d.row);
+      if (row) return void snoozeTo(task, row.slot, row.key);
+      setPassed((p) => new Set(p).add(task.id));
+      return;
+    }
     if (d.kind === "next") nextWeek(task);
     else if (d.kind === "moved" && d.lane) moveTo(task, d.lane);
     else if (d.kind === "closed") closeTask(task);
@@ -268,6 +303,8 @@ export function Sweep({
     if (phase(task.id) === "failed" || later.includes(task.id)) return skip(task);
     lockUntil.current = Date.now() + DECIDE_LOCK_MS;
     setLater((l) => [...l, task.id]);
+    // The last open task comes straight back: say so, or the tap looks lost.
+    setLastSkip(open.some((t) => t.id !== task.id) ? null : task.id);
   };
   /** Keeps Tab inside Pick a day while it is open. */
   const trap = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -294,7 +331,8 @@ export function Sweep({
   ];
   if (tally("skipped") > 0) tallyRows.push(["Skipped", tally("skipped")]);
 
-  const reason = current ? failed(current.id) : null;
+  const gone = current !== null && passed.has(current.id);
+  const reason = current ? (gone ? SNOOZE_PASSED : failed(current.id)) : null;
   const waiting = current ? failedItems.filter((t) => t.id !== current.id).length : 0;
   const lane = current ? laneTitle(current) : null;
   const late = current ? overdueFact(current, now) : null;
@@ -438,14 +476,16 @@ export function Sweep({
             {reason && (
               <p className="sw-err" role="alert">
                 <span>{reason}</span>
-                <button
-                  type="button"
-                  className="tb-chip"
-                  data-task={current.id}
-                  onClick={(e) => allowed(e, current) && retry(current)}
-                >
-                  Try again
-                </button>
+                {!gone && (
+                  <button
+                    type="button"
+                    className="tb-chip"
+                    data-task={current.id}
+                    onClick={(e) => allowed(e, current) && retry(current)}
+                  >
+                    Try again
+                  </button>
+                )}
                 <button
                   type="button"
                   className="tb-chip"
@@ -456,20 +496,30 @@ export function Sweep({
                 </button>
               </p>
             )}
+            {lastSkip === current.id && (
+              <p className="sw-last" role="status">
+                {LAST_ONE}
+              </p>
+            )}
             <div className="sw-snz" ref={pickBox}>
               {picking ? (
                 <div className="sw-date" role="dialog" aria-label="Pick a day" onKeyDown={trap}>
                   <DatePanel
                     now={now}
                     busy={snooze.busy.has(current.id)}
+                    note={pickNote}
                     onBack={() => {
                       setPicking(false);
+                      setPickNote(null);
                       requestAnimationFrame(() => pickBox.current?.querySelector<HTMLElement>(".sw-key.pick")?.focus());
                     }}
                     onPick={(slot) => {
                       if (Date.now() < lockUntil.current || currentId.current !== current.id) return;
-                      setPicking(false);
-                      snoozeTo(current, slot);
+                      // The panel closes only once the write is on its way; a refused one keeps it open and says why.
+                      if (snoozeTo(current, slot)) {
+                        setPicking(false);
+                        setPickNote(null);
+                      } else setPickNote(PICK_BUSY);
                     }}
                   />
                 </div>
@@ -491,7 +541,7 @@ export function Sweep({
                         className="sw-key snz"
                         data-task={current.id}
                         data-slot={r.slot}
-                        onClick={(e) => allowed(e, current) && snoozeTo(current, r.slot)}
+                        onClick={(e) => allowed(e, current) && snoozeTo(current, r.slot, r.key)}
                       >
                         <span className="sw-key-l">{r.short}</span>
                         <span className="sw-key-s">{r.when}</span>

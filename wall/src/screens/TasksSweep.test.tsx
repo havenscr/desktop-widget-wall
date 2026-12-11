@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
+import { LAST_ONE, SNOOZE_PASSED } from '../tasks/board/Sweep';
 import { TasksPlace } from './TasksPlace';
 
 const flush = async (ms = 0) => {
@@ -436,5 +437,104 @@ describe('snooze keys, Skip for now and Expand', () => {
     expect(screen.getByRole('heading', { name: 'Sweep done' })).toBeTruthy();
     expect(place().classList.contains('sweep-big')).toBe(false);
     expect(screen.getByRole('button', { name: 'Expand' })).toBeTruthy();
+  });
+  it('a failed Later today whose hour has gone asks for another time instead of Try again', async () => {
+    snoozeFails = true;
+    await open();
+    fireEvent.click(snzKeys()[0]!);
+    await flush(450);
+    await press('Keep');
+    await back();
+    snoozeFails = false;
+    vi.setSystemTime(new Date(2026, 10, 13, 16, 30));
+    // The board's clock ticks every 30 seconds, and the keys follow it.
+    await flush(31_000);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await flush(450);
+    expect(snoozes).toEqual([{ id: 'a', slot: 'later:13' }]);
+    expect(screen.getByRole('alert').textContent).toContain(SNOOZE_PASSED);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(snzKeys().length).toBeGreaterThan(1);
+    fireEvent.click(snzKeys()[0]!);
+    await flush(450);
+    expect(snoozes[1]).toEqual({ id: 'a', slot: 'tomorrow_am' });
+    expect(screen.getByRole('heading', { name: 'Sweep done' })).toBeTruthy();
+  });
+
+  it('a failed Later today retried after 11 sends the hour the row has now', async () => {
+    snoozeFails = true;
+    await open();
+    fireEvent.click(snzKeys()[0]!);
+    await flush(450);
+    await press('Keep');
+    await back();
+    snoozeFails = false;
+    vi.setSystemTime(new Date(2026, 10, 13, 11, 30));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await flush(450);
+    expect(snoozes).toEqual([
+      { id: 'a', slot: 'later:13' },
+      { id: 'a', slot: 'later:18' },
+    ]);
+    expect(tally('Snoozed')).toBe('1');
+  });
+
+  it('Skip for now on the last open task says it is the last one; a second Skip leaves it', async () => {
+    await open();
+    await press('Keep');
+    expect(document.querySelector('.sw-last')).toBeNull();
+    await press('Skip for now');
+    expect(screen.getByRole('heading', { name: 'Bravo idle' })).toBeTruthy();
+    expect(document.querySelector('.sw-last[role="status"]')?.textContent).toBe(LAST_ONE);
+    await press('Skip for now');
+    expect(screen.getByRole('heading', { name: 'Sweep done' })).toBeTruthy();
+    expect(tally('Skipped')).toBe('1');
+  });
+
+  it('a settled snooze is stored for the week; one that fails after Done for now is not', async () => {
+    let fail: (e: Error) => void = () => undefined;
+    mocks.set('wall2_task_snooze', (a) => {
+      snoozes.push(a as { id: string; slot: string });
+      if (snoozes.length === 1) return Promise.resolve({ needsConfirm: false, repeatCleared: false, updatedAt: null });
+      return new Promise((_, reject) => (fail = reject));
+    });
+    await open();
+    fireEvent.click(snzKeys()[1]!);
+    await flush(450);
+    expect(JSON.parse(localStorage.getItem('wall2.tasks.sweep')!).ids).toEqual(['a']);
+    fireEvent.click(snzKeys()[1]!);
+    await flush(50);
+    fireEvent.click(screen.getByRole('button', { name: 'Done for now' }));
+    await flush();
+    fail(new Error('The service answered 500'));
+    await flush(450);
+    expect(snoozes.map((x) => x.id)).toEqual(['a', 'b']);
+    expect(JSON.parse(localStorage.getItem('wall2.tasks.sweep')!).ids).toEqual(['a']);
+  });
+
+  it('Skip for now on a failed card being reviewed skips it at once, not stored', async () => {
+    dueFails = true;
+    await open();
+    await press('Next week');
+    await press('Keep');
+    await back();
+    expect(screen.getByRole('heading', { name: 'Alpha late' })).toBeTruthy();
+    await press('Skip for now');
+    expect(screen.getByRole('heading', { name: 'Sweep done' })).toBeTruthy();
+    expect(tally('Skipped')).toBe('1');
+    expect(JSON.parse(localStorage.getItem('wall2.tasks.sweep')!).ids).toEqual(['b']);
+  });
+
+  it('Monday to Thursday, This weekend shows and the five-key cap cuts Next Tuesday', async () => {
+    window.history.replaceState(null, '', '/?sweep=on');
+    try {
+      await start(WED);
+      fireEvent.click(chip()!);
+      await flush();
+      expect(snzKeys().map((k) => k.dataset.slot ?? 'pick')).toEqual(['later:13', 'later:18', 'tomorrow_am', 'tomorrow_pm', 'weekend', 'pick']);
+      expect(document.querySelector('.sw-snz')?.textContent).not.toContain('Next Tuesday');
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
   });
 });

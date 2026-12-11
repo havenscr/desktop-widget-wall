@@ -10,7 +10,20 @@ export const SAVING = 'Saving';
  * Snooze's Pick a date, in the flyout's place: a date (today to two years ahead, tomorrow to start) and an optional time, as the
  * editor's native inputs. A date alone is all day with no alarm; a date and time sets the due and the alarm to that moment.
  */
-export function DatePanel({ now, busy, onBack, onPick }: { now: Date; busy: boolean; onBack: () => void; onPick: (slot: SnoozeSlot) => void }) {
+export function DatePanel({
+  now,
+  busy,
+  onBack,
+  onPick,
+  note = null,
+}: {
+  now: Date;
+  busy: boolean;
+  onBack: () => void;
+  onPick: (slot: SnoozeSlot) => void;
+  /** Why the last pick was not sent (the sweep's panel stays open with it); shown in the tip's place. */
+  note?: string | null;
+}) {
   const min = dayKey(now);
   const max = dayKey(dayFrom(now, DUE_MAX_DAYS));
   const [day, setDay] = useState(() => dayKey(dayFrom(now, 1)));
@@ -40,7 +53,13 @@ export function DatePanel({ now, busy, onBack, onPick }: { now: Date; busy: bool
         <span>Time</span>
         <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
       </label>
-      <small className="tm-date-tip">{time === '' ? 'All day, no alarm' : 'Due and alarm at this time'}</small>
+      {note !== null ? (
+        <small className="tm-date-tip tm-date-note" role="alert">
+          {note}
+        </small>
+      ) : (
+        <small className="tm-date-tip">{time === '' ? 'All day, no alarm' : 'Due and alarm at this time'}</small>
+      )}
       <button type="submit" className="tm-date-go" disabled={slot === null || busy}>
         {busy ? SAVING : 'Snooze'}
       </button>

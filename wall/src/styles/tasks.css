@@ -1641,6 +1641,17 @@
   min-width: 140px;
   padding: 0 20px;
 }
+.sw-date .tm-date-note {
+  color: var(--amber);
+  white-space: normal;
+  line-height: 1.25;
+}
+/* After Skip for now on the last open task: it comes straight back, and this says so. */
+.sw-last {
+  margin: 0;
+  font: 600 18px/1.25 var(--body);
+  color: var(--amber);
+}
 /* Skip for now, in the card's top right corner (vote k-b). */
 .sw-skip {
   position: absolute;
