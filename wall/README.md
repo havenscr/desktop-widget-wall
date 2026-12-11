@@ -2788,14 +2788,18 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   is the channel's public feed (no sign-in, no search spent; a busy answer, since Rust reads one feed at a time, is
   asked once more after 1.5 seconds), each row "2 days ago · 1:58:10" with the length from one details read when
   signed in. Playlists N is read when the page opens (signed in; signed out the tab asks for a sign-in) and lists
-  the public playlists with at least one video. A tap on a row plays it on the wall (waiting while a call is on).
-  Escape, or ‹ Results, goes back to the results scrolled where they were with the focus on the control that
-  opened the page; opened from the now-playing line it goes back to the list with the focus on that line. Rust
+  the public playlists with at least one video; N counts those rows. A tap on a row plays it on the wall (waiting
+  while a call is on). The page takes the focus as it opens, and the card stays tall while it shows (also over an
+  empty list), never growing on hover. Escape, or ‹ Results, goes back to the results scrolled where they were with
+  the focus on the control that opened the page (a page opened over another page keeps the first one's way back);
+  opened from the now-playing line it goes back to the list, or to the results it covered, with the focus on that
+  line. The playlist editor or follow view starting closes the page. Rust
   refuses a bad id or a signed-out state before sending; `channel_info` answers from the 24 hour channel cache the
   mixed search fills (a found channel costs nothing), `channel_playlists` reads `playlists.list` (`channelId`,
   `maxResults=50`, kept an hour, ids 13 to 64 with a count above 0), and the two share a cap of 12 reads an hour
   (`busy` past it). Every id and picture is checked again before it is drawn; all text is display text only. Sign
-  out clears both caches. Dev: `?wchanpage=ok|slow|busy|noplaylists` (any value draws the upload pictures). Fit
+  out clears both caches. Dev: `?wchanpage=ok|slow|busy|noplaylists|emptylist` (busy: the feed reads in the page's first second answer
+  busy; emptylist: with `wplay`, the saved list is emptied while the video plays; any value draws the upload pictures). Fit
   area `watch-channel-page`.
 - **Search history** (`searchHistory.ts`, `SearchedTab.tsx`, `HistoryPanel.tsx`): the panel the empty search box
   opens has a Played | Searched tab switch (tab roles; Left, Right, Home and End move between them) beside the Watch

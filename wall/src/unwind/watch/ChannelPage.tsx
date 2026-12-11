@@ -66,7 +66,7 @@ export function keepLists(answer: unknown): { items: YtPlaylist[]; total: number
  * now-playing channel line. The bar offers "‹ Results" (when it opened over the results) and "‹ Watch list"; then the
  * channel's face, name and counts, Follow and Open in Firefox; then two tabs. Uploads is the channel's public feed (no
  * sign-in, no search spent; lengths take one details read when signed in). Playlists is one signed-in read when the page
- * opens, kept an hour. A tap on a row plays it on the wall. Escape goes back the way the page came.
+ * opens, kept an hour; the tab counts the playlists that can be played. A tap on a row plays it on the wall. Escape goes back the way the page came.
  */
 export function ChannelPage({ page }: { page: ChannelPageRef }) {
   const { id } = page;
@@ -85,6 +85,10 @@ export function ChannelPage({ page }: { page: ChannelPageRef }) {
   const [refused, setRefused] = useState<string | null>(null);
   const [openFailed, setOpenFailed] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  // The page takes the focus as it opens (from the card's chevron, a video's channel name or the now-playing line), so Escape and Tab start here.
+  useEffect(() => {
+    root.current?.focus({ preventScroll: true });
+  }, []);
 
   // Whether YouTube is signed in is read once if nothing has asked yet.
   useEffect(() => {
@@ -193,7 +197,7 @@ export function ChannelPage({ page }: { page: ChannelPageRef }) {
 
   const count = (t: Tab): string => {
     if (t === 'uploads') return uploads.state === 'ok' ? String(uploads.value.list.length) : '';
-    return lists.state === 'ok' ? compactCount(lists.value.total) : '';
+    return lists.state === 'ok' ? compactCount(lists.value.items.length) : '';
   };
   const tabButton = (t: Tab) => {
     const on = tab === t;
@@ -270,7 +274,7 @@ export function ChannelPage({ page }: { page: ChannelPageRef }) {
   else panel = <ol className="wcp-list">{lists.value.items.map(listRow)}</ol>;
 
   return (
-    <div ref={root} className="ws wcp" role="region" aria-label={`Channel ${name}`} onKeyDown={onKeyDown}>
+    <div ref={root} className="ws wcp" role="region" aria-label={`Channel ${name}`} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="ws-bar wcp-bar">
         {page.from === 'results' ? (
           <button type="button" className="ws-back wcp-results" {...tip('Back to the search results')} onClick={closeChannelPage}>

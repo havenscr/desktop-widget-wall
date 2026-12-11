@@ -25,8 +25,9 @@ import { useWatchStore } from '../../unwind/watch/store';
  * `ytlen=long` makes the first search rows very long videos (11:55:00, 99:59:59, 10:00:00, then 59:59) to check the length column.
  * `wmix=` picks what Watch's mixed search finds besides its twelve videos: `full` (default: the Lofi Harbor channel and four
  * playlists, two of which show), `nochannel`, `noplaylists` or `nothing` (videos only). The words `nothing` find nothing at all.
- * `wchanpage=` (Watch's channel page): `slow` (the reads never answer: the loading lines), `busy` (the first feed read is
- * busy, the retry answers), `noplaylists` (the Playlists tab is empty); any value draws the uploads' pictures.
+ * `wchanpage=` (Watch's channel page): `slow` (the reads never answer: the loading lines), `busy` (the feed reads in the
+ * page's first second are busy, the retry answers), `noplaylists` (the Playlists tab is empty), `emptylist` (with `wplay`, the
+ * saved list is emptied while the video plays); any value draws the uploads' pictures.
  * `ytdetails=` picks own-playlist details: `ok` (default), `none`, `down` or `slow`.
  *
  * `ytplay=` (with `youtube=in` and the mock frame, `watch=mock`: it never loads a real player, and without it nothing

@@ -162,7 +162,8 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
     const el = scroller.current;
     if (!back || !el) return;
     el.scrollTop = back.top;
-    if (back.opener) openerEl(back.opener, el)?.focus({ preventScroll: true });
+    // The now-playing line is outside the results, so it is looked for in the whole page.
+    if (back.opener) (openerEl(back.opener, el) ?? (back.opener === 'nowplaying' ? openerEl(back.opener) : null))?.focus({ preventScroll: true });
   }, []);
   const openPage = (channel: { id: string; name: string; pic?: string | null }, opener: string) => {
     setMenu(null);

@@ -1020,13 +1020,20 @@ export function WatchCard() {
   useLayoutEffect(() => resetWatchSearch(), []);
   const mode = open ? 'edit' : own?.follow ? 'follow' : 'list';
   const searching = useWatchSearch((s) => s.open) && mode === 'list';
-  const recent = useWatchSearch((s) => s.history) && mode === 'list' && !searching;
-  const empty = mode === 'list' && saved.length === 0 && !draft && !searching && !recent;
+  // A channel page counts as its own view: also when it opened from the now-playing line over the list (no results).
+  const page = useWatchSearch((s) => s.page);
+  const paged = page !== null && mode === 'list';
+  const recent = useWatchSearch((s) => s.history) && mode === 'list' && !searching && !paged;
+  const empty = mode === 'list' && saved.length === 0 && !draft && !searching && !recent && !paged;
+  // The playlist editor or follow view starting closes a channel page (a now-playing tap while one is open opens none).
+  useEffect(() => {
+    if (mode !== 'list' && page) useWatchSearch.setState({ page: null });
+  }, [mode, page]);
   // While a video plays and the controls rest, the card rests with them (same timing); it never rests in use (see `cardHeld`)
   // or while its playlist editor or follow view is open. At rest it keeps the pointer only to notice it entering its box.
   const resting = useWatchRest((s) => s.rest && !s.cardHeld) && mode === 'list';
   const zone = restZone('card');
-  const grow = useListGrow(card, mode === 'list' && !empty && !searching && !recent);
+  const grow = useListGrow(card, mode === 'list' && !empty && !searching && !recent && !paged);
   // `closing` marks the card's shrink after it stops growing, so what fades back in beneath it (the keys row) waits for it.
   // Derived while rendering (not in an effect), so there is no frame between the card letting go and the mark.
   const [closing, setClosing] = useState(false);
@@ -1043,7 +1050,7 @@ export function WatchCard() {
   return (
     <section
       ref={setCard}
-      className={`u-card w-card${empty ? ' empty' : ''}${mode === 'edit' || searching || recent ? ' own-tall' : ''}${grow.grown ? ' grown' : ''}${closing ? ' closing' : ''}`}
+      className={`u-card w-card${empty ? ' empty' : ''}${mode === 'edit' || searching || recent || paged ? ' own-tall' : ''}${grow.grown ? ' grown' : ''}${closing ? ' closing' : ''}`}
       style={{ ['--w-collapse' as string]: `${CARD_COLLAPSE_MS}ms` }}
       aria-label="Watch list"
       data-rest={resting ? 'true' : 'false'}

@@ -1228,14 +1228,26 @@ button.ws-play[aria-disabled='true'] {
   color: var(--cyan);
   text-decoration: underline;
 }
-/* In the list the name sits under the title (thumb 80 + gap 12), clear of the views, length and plus (200 px). */
+/* In the list the name sits under the title (thumb 80 + gap 12), clear of the views, length and plus (200 px). The two
+   lines move up 4 px (title 4 to 24, name 24 to 44) so the 32 px hit area (24 to 56) stays in the 56 px row, below the
+   title. The hidden copy's line draws no ellipsis of its own under the button's. */
+.ws-list .ws-text {
+  position: relative;
+  top: -4px;
+}
 .ws-list .ws-ch {
   left: 92px;
-  top: 22px;
+  top: 24px;
   bottom: auto;
   max-width: calc(100% - 292px);
 }
-/* The channel page. */
+.ws-list .ws-meta:has(> .ws-chgap) {
+  text-overflow: clip;
+}
+/* The channel page. It takes the focus as it opens (tabIndex -1): no ring on the page itself. */
+.wcp:focus {
+  outline: none;
+}
 .wcp-bar .wcp-list-back {
   margin-left: auto;
 }

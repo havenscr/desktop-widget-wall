@@ -158,17 +158,20 @@ export function closeWatchSearch(): void {
 }
 
 /**
- * Open a channel's page in the card. Over the results (`top` is how far they were scrolled) the results stay in memory;
- * otherwise it opens over the list. A bad id opens nothing. `opener` names the control that opened it (its `data-opener`).
+ * Open a channel's page in the card. Over the results (`top` is how far they were scrolled; read from the results when
+ * not given) the results stay in memory; otherwise it opens over the list. A page opened over another page keeps the
+ * first one's way back to the results. A bad id opens nothing. `opener` names the control that opened it (its `data-opener`).
  */
-export function openChannelPage(channel: { id: unknown; name?: unknown; pic?: unknown }, opener: string | null = null, top = 0): boolean {
+export function openChannelPage(channel: { id: unknown; name?: unknown; pic?: unknown }, opener: string | null = null, top?: number): boolean {
   if (!validId('channel', channel.id)) return false;
   const s = useWatchSearch.getState();
   const from = s.open && s.found && !s.found.loading ? 'results' : 'list';
+  const scrolled = top ?? document.querySelector('.w-card .ws-scroll')?.scrollTop ?? 0;
+  const back = from !== 'results' ? null : s.page && s.back ? s.back : { top: Math.max(0, scrolled), opener };
   useWatchSearch.setState({
     history: false,
     page: { id: channel.id, name: text(channel.name, 100) ?? '', pic: goodPic(channel.pic) ?? null, from, opener },
-    back: from === 'results' ? { top: Math.max(0, top), opener } : null,
+    back,
   });
   return true;
 }

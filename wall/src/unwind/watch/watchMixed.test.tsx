@@ -10,7 +10,8 @@ import { WatchCard } from './WatchCard';
 import { channelFacts } from './WatchSearch';
 import { BUSY_RETRY_MS, keepLists, pageFacts, uploadAge } from './ChannelPage';
 import { knownChannel, resetChannelOf } from './channelOf';
-import { closeWatchSearch, keepMixed, loadSort, loadView, useWatchSearch } from './searchStore';
+import { closeWatchSearch, keepMixed, loadSort, loadView, openChannelPage, useWatchSearch } from './searchStore';
+import { useOwnLists } from './ownLists';
 import { MAX_SAVED, SAVED_KEY } from './saved';
 import { useSearchHistory } from './searchHistory';
 import { resetWatch, useWatchStore } from './store';
@@ -237,7 +238,8 @@ describe('the channel page', () => {
     expect(page()!.querySelector('.wcp-facts')!.textContent).toBe('1.2M subscribers · 340 videos');
     expect(page()!.querySelector('.wcp-follow')).toBeTruthy();
     expect(page()!.querySelector('.wcp-open')!.textContent).toBe('Open in Firefox');
-    expect([...page()!.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Uploads 2', 'Playlists 6']);
+    // Playlists counts the rows it can show (one of the two plays), not the total YouTube says it has (6).
+    expect([...page()!.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Uploads 2', 'Playlists 1']);
     expect(feeds).toHaveBeenCalledWith({ ids: [CH] });
     expect(info).toHaveBeenCalledWith({ id: CH });
     expect(lists).toHaveBeenCalledWith({ id: CH });
@@ -353,6 +355,93 @@ describe('the channel page', () => {
     expect(page()).toBeNull();
     expect(useWatchSearch.getState().open).toBe(false);
     expect(useWatchSearch.getState().page).toBeNull();
+  });
+
+  it('takes the focus as it opens, so Escape at once goes back, from the chevron and from a channel name', async () => {
+    await openFromCard();
+    expect(document.activeElement).toBe(page());
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    });
+    expect(page()).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('.wsc-open'));
+    await click(document.querySelector('.ws-ch')!);
+    await settle();
+    expect(document.activeElement).toBe(page());
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    });
+    expect(page()).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('.ws-ch'));
+  });
+
+  it('from the now-playing line over an empty list: the tall card, not the empty one, and it never grows', async () => {
+    localStorage.setItem(SAVED_KEY, JSON.stringify([]));
+    resetWatch();
+    render(<WatchCard />);
+    await flush();
+    expect(document.querySelector('.w-card')!.classList.contains('empty')).toBe(true);
+    act(() => void openChannelPage({ id: CH, name: 'Lofi Harbor' }, 'nowplaying'));
+    await settle();
+    const card = document.querySelector('.w-card')!;
+    expect(page()).toBeTruthy();
+    expect(card.classList.contains('own-tall')).toBe(true);
+    expect(card.classList.contains('empty')).toBe(false);
+    await act(async () => {
+      fireEvent.pointerEnter(card);
+      fireEvent.pointerOver(card);
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(card.classList.contains('grown')).toBe(false);
+  });
+
+  it('the playlist editor starting closes the page, so it never shows up later', async () => {
+    render(<WatchCard />);
+    await flush();
+    act(() => void openChannelPage({ id: CH, name: 'Lofi Harbor' }, 'nowplaying'));
+    await settle();
+    expect(page()).toBeTruthy();
+    act(() => useOwnLists.setState({ open: 'PLownlist000001' }));
+    await settle();
+    expect(useWatchSearch.getState().page).toBeNull();
+    act(() => useOwnLists.setState({ open: null }));
+    await settle();
+    expect(page()).toBeNull();
+  });
+
+  it('from the now-playing line over scrolled results: back to the same scroll with the focus on the line; a page over a page keeps the first way back', async () => {
+    await search();
+    const line = document.createElement('button');
+    line.dataset.opener = 'nowplaying';
+    document.body.appendChild(line);
+    (document.querySelector('.ws-scroll') as HTMLElement).scrollTop = 120;
+    act(() => void openChannelPage({ id: CH, name: 'Lofi Harbor' }, 'nowplaying'));
+    await settle();
+    expect(useWatchSearch.getState().back).toEqual({ top: 120, opener: 'nowplaying' });
+    act(() => void openChannelPage({ id: CH_B, name: 'Channel 1' }, 'v:x'));
+    await settle();
+    expect(useWatchSearch.getState().back).toEqual({ top: 120, opener: 'nowplaying' });
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    });
+    expect(page()).toBeNull();
+    expect((document.querySelector('.ws-scroll') as HTMLElement).scrollTop).toBe(120);
+    expect(document.activeElement).toBe(line);
+    line.remove();
+  });
+
+  it('a failed channel read shows the page with the name it was opened with, no counts and no error', async () => {
+    mocks.set('wall2_youtube_channel_info', () => {
+      throw new Error('down');
+    });
+    render(<WatchCard />);
+    await flush();
+    act(() => void openChannelPage({ id: CH, name: 'Opened name' }, 'nowplaying'));
+    await settle(6);
+    expect(page()!.querySelector('.wcp-name')!.textContent).toBe('Opened name');
+    expect(page()!.querySelector('.wcp-facts')).toBeNull();
+    expect(page()!.querySelector('[role="alert"], .w-err, .yt-state')).toBeNull();
+    expect(page()!.querySelectorAll('.wcp-item')).toHaveLength(2);
   });
 
   it('a bad channel id opens nothing', async () => {

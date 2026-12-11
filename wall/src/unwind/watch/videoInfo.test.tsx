@@ -514,10 +514,12 @@ describe('the channel link', () => {
     const page = document.querySelector('.wcp') as HTMLElement;
     expect(page).toBeTruthy();
     expect(page.querySelector('.wcp-results')).toBeNull();
+    // The page takes the focus as it opens, so Escape works at once.
+    expect(document.activeElement).toBe(page);
     fireEvent.click(page.querySelector('.wcp-open')!);
     for (let i = 0; i < 3; i++) await flush();
     expect(opened).toEqual([{ kind: 'channel', id: CH }]);
-    fireEvent.keyDown(page.querySelector('.wcp-tab.on')!, { key: 'Escape' });
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await flush(10);
     expect(document.querySelector('.wcp')).toBeNull();
     expect(document.activeElement).toBe(by());
