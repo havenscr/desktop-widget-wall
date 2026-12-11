@@ -1,5 +1,5 @@
 import { IconCalendar, IconCheck, IconClock, IconExternalLink, IconMicrophone, IconPlus, IconX } from '@tabler/icons-react';
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import type { TaskTag } from '../tasks/model';
 import { TagGlyph } from '../tasks/tagIcons';
 import { tagVars } from '../tasks/tagStyle';
@@ -35,6 +35,9 @@ export interface TaskEditorProps {
   listHint?: string | null;
   /** A section under the fields, above the foot (the Tasks board's checklist). Meet leaves it out. */
   below?: ReactNode;
+  /** Fields to set in the current draft, applied once each time `key` changes; every other field and the open tag menu stay
+   * (the board's Keep it puts the saved due back). Meet leaves it out. */
+  patch?: { key: number; fields: Partial<TaskDraft> } | null;
 }
 
 /**
@@ -59,8 +62,13 @@ export function TaskEditor({
   defaultList = true,
   listHint = null,
   below,
+  patch = null,
 }: TaskEditorProps) {
   const [d, setD] = useState<TaskDraft>(initial);
+  const patchKey = patch?.key;
+  useEffect(() => {
+    if (patch) setD((old) => ({ ...old, ...patch.fields }));
+  }, [patchKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tagMenu, setTagMenu] = useState(false);
   const id = useId();
   const picks = useMemo(() => duePicks(now), [now]);

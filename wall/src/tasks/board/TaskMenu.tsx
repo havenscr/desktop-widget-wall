@@ -142,6 +142,10 @@ export function TaskMenu({
   const allItems = topItems(task, lists);
   const stepOf = step === null ? undefined : allItems.find((i) => i.id === step && i.step !== undefined);
   const items = stepOf ? stepItems(stepOf) : allItems;
+  // A step whose item left the menu (the row became mirrored on the DevOps board) is dropped, so one Escape closes the menu.
+  useEffect(() => {
+    if (step !== null && !stepOf) setStep(null);
+  }, [step, stepOf]);
   const flyItems = sub ? subItems(sub.id, task, lists, now, confirm) : [];
 
   /** The stage's scale and origin, to turn screen pixels into design pixels. */
@@ -203,7 +207,7 @@ export function TaskMenu({
   const wasStep = useRef<string | null>(null);
   useEffect(() => {
     if (step !== null) focusItem(root.current?.querySelector<HTMLElement>(`[data-item="${step}-go"]`) ?? undefined);
-    else if (wasStep.current !== null) focusItem(root.current?.querySelector<HTMLElement>(`[data-item="${wasStep.current}"]`) ?? undefined);
+    else if (wasStep.current !== null) focusItem(root.current?.querySelector<HTMLElement>(`[data-item="${wasStep.current}"]`) ?? root.current ?? undefined);
     wasStep.current = step;
   }, [step]);
   // The panel's date takes focus when it opens; going back focuses Pick a date.

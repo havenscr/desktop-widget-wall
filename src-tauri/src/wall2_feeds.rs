@@ -2048,18 +2048,28 @@ fn kind_write(base: &str, id: &str) -> Result<DoneOnce, String> {
     Ok(DoneOnce { already: false })
 }
 
-/// Read the task, then `DELETE /api/tasks/{id}` with no query (the task app's Trash keeps it 30 days; a `?board=` would reach
-/// the DevOps card). 200 or 204 is success; a 404, on the read or the delete, is a delete that landed already. Blocking.
-fn delete_write(base: &str, id: &str) -> Result<DoneOnce, String> {
+/// The delete's address: the task, guarded by the fresh read's `updated_at` (percent-encoded), and nothing else. Never `board`,
+/// which would reach the DevOps card.
+fn delete_url(base: &str, id: &str, stamp: &str) -> String {
+    format!("{base}/api/tasks/{id}?expect_updated_at={}", urlencoding::encode(stamp))
+}
+
+/// Read the task, then `DELETE /api/tasks/{id}?expect_updated_at=<the read's stamp>` (the task app's Trash keeps it 30 days;
+/// it answers 409 and deletes nothing when the task changed after the read). `take_slot` (the rate limit) runs only once the
+/// read and the guard pass, just before the delete, so a refused or unreachable delete never holds the next one back. Any 2xx
+/// is success; a 404, on the read or the delete, is a delete that landed already. Blocking.
+fn delete_write(base: &str, id: &str, take_slot: impl FnOnce() -> Result<(), String>) -> Result<DoneOnce, String> {
     let task = match read_task(base, id) {
         Err(e) if e == "The service answered 404" => return Ok(DoneOnce { already: true }),
         other => other?,
     };
-    task_write_guard(&task, DELETE_DEVOPS, false)?;
-    match agent().request("DELETE", &format!("{base}/api/tasks/{id}")).call() {
-        Ok(resp) if resp.status() == 200 || resp.status() == 204 => Ok(DoneOnce { already: false }),
+    let stamp = task_write_guard(&task, DELETE_DEVOPS, false)?;
+    take_slot()?;
+    match agent().request("DELETE", &delete_url(base, id, stamp)).call() {
+        Ok(resp) if status_ok(resp.status()) => Ok(DoneOnce { already: false }),
         Ok(resp) => Err(format!("The service answered {}", resp.status())),
         Err(ureq::Error::Status(404, _)) => Ok(DoneOnce { already: true }),
+        Err(ureq::Error::Status(409, _)) => Err("The task changed; open it again".to_string()),
         Err(err) => Err(describe(err)),
     }
 }
@@ -2071,13 +2081,18 @@ fn check_board_write(label: &str, id: &str, board: &[String]) -> Result<(), Stri
     check_open_any(label, id, board, &ShownReads::new())
 }
 
-/// At most one delete every `DELETE_GAP_SECS`, on top of the menu's confirm step.
-const DELETE_GAP_SECS: i64 = 3;
+/// At most one delete every `DELETE_GAP_MS`, on top of the menu's confirm step.
+const DELETE_GAP_MS: i64 = 3000;
 static LAST_DELETE: Mutex<Option<i64>> = Mutex::new(None);
 
-/// Takes the delete slot at `now` unless one was taken less than `DELETE_GAP_SECS` ago.
+/// Milliseconds since the Unix epoch, for the delete gap.
+fn now_epoch_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+/// Takes the delete slot at `now` (milliseconds) unless one was taken less than `DELETE_GAP_MS` ago.
 fn take_delete_slot(last: &mut Option<i64>, now: i64) -> Result<(), String> {
-    if last.is_some_and(|t| now >= t && now - t < DELETE_GAP_SECS) {
+    if last.is_some_and(|t| now >= t && now - t < DELETE_GAP_MS) {
         return Err("Wait a moment before deleting another task".to_string());
     }
     *last = Some(now);
@@ -2108,11 +2123,11 @@ pub async fn wall2_task_delete(window: tauri::WebviewWindow, app: tauri::AppHand
     crate::wall2_meet::require_wall2(window.label())?;
     check_board_write(window.label(), &id, &board_ids())?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
-    {
+    let take_slot = || {
         let mut last = LAST_DELETE.lock().map_err(|_| "Could not delete the task".to_string())?;
-        take_delete_slot(&mut last, now_epoch())?;
-    }
-    let out = tauri::async_runtime::spawn_blocking(move || delete_write(&base, &id))
+        take_delete_slot(&mut last, now_epoch_ms())
+    };
+    let out = tauri::async_runtime::spawn_blocking(move || delete_write(&base, &id, take_slot))
         .await
         .map_err(|_| "The request did not finish".to_string())?;
     match &out {
@@ -5256,31 +5271,73 @@ mod tests {
         assert_eq!(kind_write(&base, "t1"), Err("The service answered 500".to_string()));
     }
 
+    /// A slot taker that always grants, and counts how often it was asked.
+    fn slot_counter() -> (std::sync::Arc<std::sync::atomic::AtomicUsize>, impl Fn() -> Result<(), String>) {
+        let n = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let m = n.clone();
+        (n, move || {
+            m.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        })
+    }
+
     #[test]
-    fn delete_write_uses_the_plain_path_and_reads_404_as_done() {
+    fn delete_write_guards_with_the_read_stamp_and_reads_404_as_done() {
         let wait = Duration::from_secs(5);
-        for code in [200u16, 204] {
+        for code in [200u16, 202, 204] {
             let (base, rx) = seq_server(vec![(200, OPEN_TASK), (code, "")]);
-            assert_eq!(delete_write(&base, "t1"), Ok(DoneOnce { already: false }), "{code}");
+            assert_eq!(delete_write(&base, "t1", || Ok(())), Ok(DoneOnce { already: false }), "{code}");
             assert!(rx.recv_timeout(wait).unwrap().starts_with("GET /api/tasks/t1 "));
             let del = rx.recv_timeout(wait).unwrap();
-            assert!(del.starts_with("DELETE /api/tasks/t1 HTTP/1.1\r\n"), "{del}");
+            assert!(del.starts_with("DELETE /api/tasks/t1?expect_updated_at=2027-03-01T10%3A00%3A00.5Z HTTP/1.1\r\n"), "{del}");
+            assert!(!del.contains("board"), "{del}");
         }
+        assert_eq!(delete_url("http://h", "t1", "2027-03-01T10:00:00+00:00"), "http://h/api/tasks/t1?expect_updated_at=2027-03-01T10%3A00%3A00%2B00%3A00");
+        let plus = r#"{"id":"t1","kind":"task","status":"open","devops":null,"recurrence":null,"floating":0,"updated_at":"2027-03-01T10:00:00+00:00"}"#;
+        let (base, rx) = seq_server(vec![(200, plus), (204, "")]);
+        assert_eq!(delete_write(&base, "t1", || Ok(())), Ok(DoneOnce { already: false }));
+        rx.recv_timeout(wait).unwrap();
+        assert!(rx.recv_timeout(wait).unwrap().starts_with("DELETE /api/tasks/t1?expect_updated_at=2027-03-01T10%3A00%3A00%2B00%3A00 HTTP/1.1\r\n"));
+        // Changed after the read: the task app deletes nothing, and the wall says so.
+        let (base, _rx) = seq_server(vec![(200, OPEN_TASK), (409, "{}")]);
+        assert_eq!(delete_write(&base, "t1", || Ok(())), Err("The task changed; open it again".to_string()));
         let (base, _rx) = seq_server(vec![(200, OPEN_TASK), (404, "{}")]);
-        assert_eq!(delete_write(&base, "t1"), Ok(DoneOnce { already: true }));
+        assert_eq!(delete_write(&base, "t1", || Ok(())), Ok(DoneOnce { already: true }));
         let (base, rx) = seq_server(vec![(404, "{}"), (200, "")]);
-        assert_eq!(delete_write(&base, "t1"), Ok(DoneOnce { already: true }));
+        assert_eq!(delete_write(&base, "t1", || Ok(())), Ok(DoneOnce { already: true }));
         rx.recv_timeout(wait).unwrap();
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
         let mirrored = r#"{"id":"t1","kind":"task","status":"open","devops":{"id":3},"recurrence":null,"floating":0,"updated_at":"x"}"#;
         let (base, rx) = seq_server(vec![(200, mirrored), (204, "")]);
-        assert_eq!(delete_write(&base, "t1"), Err(DELETE_DEVOPS.to_string()));
+        assert_eq!(delete_write(&base, "t1", || Ok(())), Err(DELETE_DEVOPS.to_string()));
         rx.recv_timeout(wait).unwrap();
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
         let (base, _rx) = seq_server(vec![(200, OPEN_TASK), (500, "{}")]);
-        assert_eq!(delete_write(&base, "t1"), Err("The service answered 500".to_string()));
+        assert_eq!(delete_write(&base, "t1", || Ok(())), Err("The service answered 500".to_string()));
         let (base, _rx) = seq_server(vec![(200, OPEN_TASK), (302, "")]);
-        assert_eq!(delete_write(&base, "t1"), Err("The service answered 302".to_string()));
+        assert_eq!(delete_write(&base, "t1", || Ok(())), Err("The service answered 302".to_string()));
+    }
+
+    #[test]
+    fn a_refused_or_unreachable_delete_takes_no_slot() {
+        let wait = Duration::from_secs(5);
+        let mirrored = r#"{"id":"t1","kind":"task","status":"open","devops":{"id":3},"recurrence":null,"floating":0,"updated_at":"x"}"#;
+        let (n, take) = slot_counter();
+        let (base, _rx) = seq_server(vec![(200, mirrored)]);
+        assert!(delete_write(&base, "t1", &take).is_err());
+        let (base, _rx) = seq_server(vec![(500, "{}")]);
+        assert!(delete_write(&base, "t1", &take).is_err());
+        let (base, _rx) = seq_server(vec![(404, "{}")]);
+        assert_eq!(delete_write(&base, "t1", &take), Ok(DoneOnce { already: true }));
+        assert_eq!(n.load(std::sync::atomic::Ordering::SeqCst), 0);
+        // A slot refused sends no delete.
+        let (base, rx) = seq_server(vec![(200, OPEN_TASK), (204, "")]);
+        assert_eq!(delete_write(&base, "t1", || Err("Wait a moment before deleting another task".to_string())), Err("Wait a moment before deleting another task".to_string()));
+        rx.recv_timeout(wait).unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+        let (base, _rx) = seq_server(vec![(200, OPEN_TASK), (204, "")]);
+        assert!(delete_write(&base, "t1", &take).is_ok());
+        assert_eq!(n.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[test]
@@ -5295,10 +5352,10 @@ mod tests {
     #[test]
     fn deletes_are_three_seconds_apart() {
         let mut last = None;
-        assert_eq!(take_delete_slot(&mut last, 100), Ok(()));
-        assert_eq!(take_delete_slot(&mut last, 102), Err("Wait a moment before deleting another task".to_string()));
-        assert_eq!(take_delete_slot(&mut last, 103), Ok(()));
+        assert_eq!(take_delete_slot(&mut last, 100_000), Ok(()));
+        assert_eq!(take_delete_slot(&mut last, 102_999), Err("Wait a moment before deleting another task".to_string()));
+        assert_eq!(take_delete_slot(&mut last, 103_000), Ok(()));
         // A clock that stepped back does not lock deletes out.
-        assert_eq!(take_delete_slot(&mut last, 50), Ok(()));
+        assert_eq!(take_delete_slot(&mut last, 50_000), Ok(()));
     }
 }

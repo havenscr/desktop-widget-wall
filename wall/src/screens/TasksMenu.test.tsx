@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
+import { REFRESH_MS } from '../tasks/model';
 import { TasksPlace } from './TasksPlace';
 
 const flush = async (ms = 0) => {
@@ -501,6 +502,46 @@ it('a delete or note write that landed before says Already; a refusal stays in t
   await flush(20);
   expect(note()).toBe('Could not turn the task into a note: On the DevOps board: change it in AE Tasks');
   expect(row('b')).not.toBeNull();
+});
+
+it('after a delete the row keeps its saving cue and lock until the read lands, then leaves', async () => {
+  render(<TasksPlace />);
+  await flush();
+  let land: () => void = () => {};
+  mocks.set('wall2_tasks_board', () => new Promise((r) => (land = () => r(board))));
+  await rclick('Alpha task');
+  fireEvent.click(mi('Delete'));
+  await flush();
+  fireEvent.click(mi('Delete'));
+  await flush(20);
+  expect(commands('wall2_task_delete')).toEqual([{ id: 'a' }]);
+  expect(row('a')!.getAttribute('aria-busy')).toBe('true');
+  await rclick('Alpha task');
+  expect(mi(/^Delete/).getAttribute('aria-disabled')).toBe('true');
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  await act(async () => land());
+  await flush(20);
+  expect(row('a')).toBeNull();
+  expect(commands('wall2_task_delete')).toEqual([{ id: 'a' }]);
+});
+
+it('a step whose item leaves the menu (the row became mirrored) is dropped, and one Escape closes the menu', async () => {
+  render(<TasksPlace />);
+  await flush();
+  const c = card('Alpha task');
+  await rclick('Alpha task');
+  fireEvent.click(mi('Delete'));
+  await flush();
+  expect(focused()).toBe('delete-go');
+  board = board.map((t) => (t.id === 'a' ? { ...t, devops: true } : t));
+  await flush(REFRESH_MS);
+  expect(queryMenu()).not.toBeNull();
+  expect(items(menu()).map(label)).toEqual(['Open', 'Complete', 'Quadrant', 'Snooze', 'Estimate', 'Move to list', 'Copy title']);
+  expect(document.activeElement).toBe(menu());
+  key('Escape');
+  await flush(20);
+  expect(queryMenu()).toBeNull();
+  expect(document.activeElement).toBe(c);
 });
 
 it('a row mirrored on the DevOps board offers no Turn into note or Delete', async () => {

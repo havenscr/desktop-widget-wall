@@ -249,8 +249,11 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
                 (r) => {
                   if (!mounted.current) return null;
                   setNote({ kind: 'ok', text: note ? (r.already ? 'Already a note' : 'Turned into a note') : r.already ? 'Already deleted' : 'Deleted' });
-                  void refresh();
-                  return null;
+                  // The lock and the row's saving cue hold until the read lands and the row is gone, so a second pick cannot reach it.
+                  return refresh().then(
+                    () => null,
+                    () => null,
+                  );
                 },
                 (e: unknown) => {
                   if (!mounted.current) return null;

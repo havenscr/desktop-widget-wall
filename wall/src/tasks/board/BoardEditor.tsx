@@ -86,8 +86,8 @@ export function BoardEditor({
   const [error, setError] = useState<string | null>(null);
   /** The draft whose Save stopped at the repeat question, and the version the question was asked about. */
   const [ask, setAsk] = useState<{ draft: TaskDraft; at: string | null } | null>(null);
-  /** The form's starting draft, and a key that draws it again: Keep it puts the saved due back in the form, keeping the other edits. */
-  const [form, setForm] = useState<{ key: number; draft: TaskDraft }>({ key: 0, draft: initial });
+  /** What Keep it sets in the form: the saved due (and its time and all day, cleared with it). Nothing else in the form changes. */
+  const [patch, setPatch] = useState<{ key: number; fields: Partial<TaskDraft> } | null>(null);
   const refocusDue = useRef(false);
   const card = useRef<HTMLDivElement>(null);
   const live = useRef(true);
@@ -176,7 +176,7 @@ export function BoardEditor({
         className="tb-ed-keep"
         onClick={() => {
           // The due goes back to what the task app holds; the rest of the owner's edits stay in the form, unsaved.
-          setForm((f) => ({ key: f.key + 1, draft: { ...ask.draft, due: base.due, time: base.time, allDay: base.allDay } }));
+          setPatch((p) => ({ key: (p?.key ?? 0) + 1, fields: { due: base.due, time: base.time, allDay: base.allDay } }));
           refocusDue.current = true;
           setAsk(null);
           setBusy(false);
@@ -201,7 +201,7 @@ export function BoardEditor({
       refocusDue.current = false;
       card.current?.querySelector<HTMLInputElement>('input[type="date"]')?.focus();
     }
-  }, [ask, form.key]);
+  }, [ask, patch]);
 
   // A press that starts and ends on the veil itself is Cancel. A drag from the card to the veil, or from the veil into the card,
   // fires its click on the veil too, so both ends are checked.
@@ -225,9 +225,9 @@ export function BoardEditor({
       <div ref={card} className={`tb-ed-card${(task.subtasks?.length ?? 0) > 0 ? ' tb-ed-wide' : ''}`} role="dialog" aria-modal="true" aria-label="Edit task" onKeyDown={keys}>
         <div className="mtk-card">
           <TaskEditor
-            key={form.key}
             heading="Edit task"
-            initial={form.draft}
+            initial={initial}
+            patch={patch}
             lists={known.lists}
             tags={known.tags}
             now={now}
