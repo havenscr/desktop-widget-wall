@@ -12,15 +12,16 @@ import { moveTask } from './moveTask';
 import { STOP_REPEAT_ASK } from './snooze';
 import { setTaskTags } from './tagsTask';
 
-/** Sends one write; rejects with an Error whose message is the plain reason. `stopRepeat` lets a due clear stop a repeat. */
-function send(id: string, w: EditWrite, stopRepeat: boolean): Promise<unknown> {
+/** Sends one write; rejects with an Error whose message is the plain reason. `stopRepeatAt` (the version the repeat question was
+ * asked about) lets a due clear stop a repeat. */
+function send(id: string, w: EditWrite, stopRepeatAt: string | undefined): Promise<unknown> {
   switch (w.kind) {
     case 'title':
       return setTaskTitle(id, w.title);
     case 'move':
       return moveTask(id, w.lane);
     case 'due':
-      return setTaskDue(id, w.choice, undefined, stopRepeat);
+      return setTaskDue(id, w.choice, undefined, stopRepeatAt);
     case 'time':
       return setTaskTime(id, w.due, w.time);
     case 'estimate':
@@ -82,8 +83,8 @@ export function BoardEditor({
   const problemOf = useMemo(() => boardProblem(base, known, now), [base, known, now]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The draft whose Save stopped at the repeat question. */
-  const [ask, setAsk] = useState<TaskDraft | null>(null);
+  /** The draft whose Save stopped at the repeat question, and the version the question was asked about. */
+  const [ask, setAsk] = useState<{ draft: TaskDraft; at: string | null } | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const live = useRef(true);
   useEffect(() => {
@@ -98,7 +99,7 @@ export function BoardEditor({
   }, []);
   const stage = document.querySelector('.stage') as HTMLElement | null;
 
-  const save = async (d: TaskDraft, stopRepeat = false) => {
+  const save = async (d: TaskDraft, stopRepeatAt?: string) => {
     if (held) return;
     const writes = editWrites(base, d);
     if (writes.length === 0) {
@@ -112,12 +113,12 @@ export function BoardEditor({
     let cleared = false;
     for (const w of writes) {
       try {
-        const answer = await send(task.id, w, stopRepeat);
+        const answer = await send(task.id, w, stopRepeatAt);
         if (w.kind === 'due') {
           const r = snoozeResult(answer);
           if (r.needsConfirm) {
             // Nothing was written for the due; the writes before it stand. Busy stays on until the question is answered.
-            if (live.current) setAsk(d);
+            if (live.current) setAsk({ draft: d, at: r.updatedAt });
             return;
           }
           cleared ||= r.repeatCleared;
@@ -163,7 +164,7 @@ export function BoardEditor({
   const foot = ask ? (
     <span className="tb-ed-foot tb-ed-ask" role="alertdialog" aria-label={STOP_REPEAT_ASK}>
       <span className="tb-ed-ask-q">{STOP_REPEAT_ASK}</span>
-      <button type="button" className="tb-ed-stop" onClick={() => void save(ask, true)}>
+      <button type="button" className="tb-ed-stop" onClick={() => void save(ask.draft, ask.at ?? undefined)}>
         Stop repeating
       </button>
       <button

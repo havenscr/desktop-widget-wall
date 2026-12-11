@@ -391,8 +391,10 @@ export function registerTaskMocks(): void {
   const repeating = new Set<string>();
   const repeats = (id: string) => knob('repeat') === '1' && !repeating.has(id);
   /** A due clear: asks first on a repeat unless `stopRepeat` came, as Rust does; a clear that stops a repeat says so. */
-  const clearAnswer = (id: string, stopRepeat: unknown) => {
-    if (repeats(id) && stopRepeat !== true) return { needsConfirm: true, repeatCleared: false };
+  // The repeat question names the version it asked about, as Rust does; Stop repeating must send it back.
+  const MOCK_STAMP = '2026-01-01T00:00:00.000Z';
+  const clearAnswer = (id: string, stopRepeatAt: unknown) => {
+    if (repeats(id) && stopRepeatAt !== MOCK_STAMP) return { needsConfirm: true, repeatCleared: false, updatedAt: MOCK_STAMP };
     const cleared = repeats(id);
     if (cleared) repeating.add(id);
     return { needsConfirm: false, repeatCleared: cleared };
@@ -406,12 +408,12 @@ export function registerTaskMocks(): void {
     if (knob('duefail') === '1') throw new Error('The service answered 500');
     if (knob('duefail') === '2') throw new Error('Could not reach the service');
     sweepFail();
-    const answer = choice === 'clear' ? clearAnswer(args.id, args.stopRepeat) : { needsConfirm: false, repeatCleared: false };
+    const answer = choice === 'clear' ? clearAnswer(args.id, args.stopRepeatAt) : { needsConfirm: false, repeatCleared: false };
     if (answer.needsConfirm) return answer;
     board = board.map((t) => (t.id === args.id ? { ...t, dueSet: fields } : t));
     return answer;
   });
-  // Snooze: the slot's day lands on the mock board (Later today and Tonight set only an alarm, which the board does not show).
+  // Snooze: the slot's day lands on the mock board (the two later today hours set only an alarm, which the board does not show).
   // `?snoozefail=1` makes every snooze fail (a plain reason); `?snoozefail=2` is a timeout; `?snoozefail=wait` never answers.
   mocks.set('wall2_task_snooze', async (args) => {
     const slot = args?.slot;
@@ -423,7 +425,7 @@ export function registerTaskMocks(): void {
     const allDay = (d: Date) => ({ due_at: `${dayKey(d)}T00:00:00Z`, due_is_all_day: true });
     let fields: { due_at: string | null; due_is_all_day: boolean } | undefined;
     if (slot === 'clear') {
-      const answer = clearAnswer(args.id, args.stopRepeat);
+      const answer = clearAnswer(args.id, args.stopRepeatAt);
       if (answer.needsConfirm) return answer;
       board = board.map((t) => (t.id === args.id ? { ...t, dueSet: { due_at: null, due_is_all_day: false } } : t));
       return answer;
@@ -439,7 +441,7 @@ export function registerTaskMocks(): void {
         m[4] === undefined
           ? { due_at: `${m[1]}-${m[2]}-${m[3]}T00:00:00Z`, due_is_all_day: true }
           : { due_at: new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])).toISOString(), due_is_all_day: false };
-    } else if (slot !== 'later' && slot !== 'tonight') throw new Error('Invalid snooze');
+    } else if (slot !== 'later:13' && slot !== 'later:18') throw new Error('Invalid snooze');
     if (fields) board = board.map((t) => (t.id === args.id ? { ...t, dueSet: fields } : t));
     return { needsConfirm: false, repeatCleared: false };
   });

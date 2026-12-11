@@ -464,8 +464,8 @@ it('clearing the due of a repeating task stops Save at a question in the foot: S
   let asks = true;
   mocks.set('wall2_task_due', (a) => {
     sent.push(['wall2_task_due', a]);
-    const stop = (a as { stopRepeat?: boolean }).stopRepeat === true;
-    if (asks && !stop) return { needsConfirm: true, repeatCleared: false };
+    const stop = (a as { stopRepeatAt?: string }).stopRepeatAt === 'v7';
+    if (asks && !stop) return { needsConfirm: true, repeatCleared: false, updatedAt: 'v7' };
     return { needsConfirm: false, repeatCleared: asks };
   });
   render(<TasksPlace />);
@@ -489,9 +489,31 @@ it('clearing the due of a repeating task stops Save at a question in the foot: S
   fireEvent.click(within(q).getByRole('button', { name: 'Stop repeating' }));
   await flush();
   // The title already landed, so only the due is sent again.
-  expect(sent.slice(2)).toEqual([['wall2_task_due', { id: 'a', due: 'clear', stopRepeat: true }]]);
+  expect(sent.slice(2)).toEqual([['wall2_task_due', { id: 'a', due: 'clear', stopRepeatAt: 'v7' }]]);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(document.querySelector('.tb-mnote.ok')?.textContent).toBe('Repeat cleared: a repeating task needs a due date');
+});
+
+it('Stop repeating after the task changed is refused with the reason, and nothing is cleared', async () => {
+  mocks.set('wall2_task_due', (a) => {
+    sent.push(['wall2_task_due', a]);
+    if ((a as { stopRepeatAt?: string }).stopRepeatAt === undefined) return { needsConfirm: true, repeatCleared: false, updatedAt: 'v7' };
+    throw new Error('The task changed; open it again');
+  });
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  fireEvent.change(within(dialog()).getByLabelText('Due'), { target: { value: '' } });
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+  await flush();
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Stop repeating' }));
+  await flush();
+  expect(sent).toEqual([
+    ['wall2_task_due', { id: 'a', due: 'clear' }],
+    ['wall2_task_due', { id: 'a', due: 'clear', stopRepeatAt: 'v7' }],
+  ]);
+  expect(within(dialog()).getByRole('alert').textContent).toContain('The task changed; open it again');
+  expect(document.querySelector('.tb-mnote.ok')).toBeNull();
 });
 
 it('Keep it at the repeat question writes nothing more and leaves the editor open to change', async () => {

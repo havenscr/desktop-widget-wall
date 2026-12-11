@@ -46,6 +46,8 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
   const [open, setOpen] = useState<TaskMenuState['open']>(null);
   const [note, setNote] = useState<MenuNote | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
+  /** The version the repeat question was asked about (its answer's `updatedAt`): Stop repeating sends it back. */
+  const confirmAt = useRef<{ id: string; at: string | null } | null>(null);
   const openRef = useRef<TaskMenuState['open']>(null);
   openRef.current = open;
   const locks = useRef(new Set<string>());
@@ -68,6 +70,7 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
   const busy = useCallback((id: string) => locked.has(id) || moving.has(id) || estBusy.has(id) || closing.has(id), [locked, moving, estBusy, closing]);
 
   const close = useCallback((restore: boolean) => {
+    confirmAt.current = null;
     setConfirm(null);
     setOpen((cur) => {
       if (cur && restore) {
@@ -88,7 +91,10 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
   // its keydown and may send a late contextmenu.
   const show = useCallback(
     (id: string, at: MenuOpenAt, row: HTMLElement, done: () => void) => {
-      if (!(at === null && openRef.current?.id === id)) setConfirm(null);
+      if (!(at === null && openRef.current?.id === id)) {
+        confirmAt.current = null;
+        setConfirm(null);
+      }
       setOpen((cur) => (cur !== null && cur.id === id && at === null ? cur : { id, at, row, done }));
     },
     [],
@@ -175,16 +181,22 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
         case 'snooze': {
           // A due clear waits with the menu open: Rust reads the task first, and a repeat comes back as a question in its place.
           const asks = action.slot === 'clear' && action.stopRepeat !== true;
+          const asked = confirmAt.current?.id === id ? confirmAt.current.at : null;
+          const stopAt = action.stopRepeat === true ? (asked ?? undefined) : undefined;
+          confirmAt.current = null;
           setConfirm(null);
           if (!asks) close(true);
           locked1(
             id,
             () =>
-              snoozeTask(id, action.slot, action.stopRepeat === true).then(
+              snoozeTask(id, action.slot, stopAt).then(
                 (r) => {
                   if (!mounted.current) return null;
                   if (r.needsConfirm) {
-                    if (openRef.current?.id === id) setConfirm(id);
+                    if (openRef.current?.id === id) {
+                      confirmAt.current = { id, at: r.updatedAt };
+                      setConfirm(id);
+                    }
                     else setNote({ kind: 'err', text: 'Due not cleared: the task repeats. Clear it again to choose' });
                     return null;
                   }
@@ -206,6 +218,7 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
           return;
         }
         case 'keep':
+          confirmAt.current = null;
           setConfirm(null);
           return;
         case 'copy': {

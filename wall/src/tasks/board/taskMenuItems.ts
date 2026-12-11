@@ -123,10 +123,10 @@ const SNOOZE_ICONS: Record<string, MenuIcon> = { later: 'sun', tonight: 'moon', 
  */
 export function snoozeItems(task: TaskItem, now: Date, confirm = false): MenuItem[] {
   const rows: MenuItem[] = snoozeRows(dueDayOf(task), now).map((r) => ({
-    id: `s-${r.slot}`,
+    id: `s-${r.key}`,
     label: r.label,
     hint: r.hint,
-    icon: SNOOZE_ICONS[r.slot] ?? 'cal',
+    icon: SNOOZE_ICONS[r.key] ?? 'cal',
     action: { kind: 'snooze', slot: r.slot },
   }));
   rows.push({ id: 's-pick', label: 'Pick a date', icon: 'cal', rule: true, panel: 'date' });

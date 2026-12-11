@@ -4,12 +4,15 @@ import { dayFrom, dayKey, parseDay, snoozeResult, type SnoozeResult } from './du
 
 /**
  * A snooze, by name: the only values `wall2_task_snooze` takes. Rust builds the write from the name and a fresh read of the task,
- * and checks the same show rules again, so a row that has gone stale (the menu stayed open past 11) is refused there.
+ * and checks the same show rules again. The two reminder rows send the hour they show, so a row that has gone stale (the menu stayed
+ * open past 11) is refused there rather than moved to the next hour.
  */
-export type SnoozeSlot = 'later' | 'tonight' | 'tomorrow_am' | 'tomorrow_pm' | 'weekend' | 'next_mon' | 'next_tue' | 'clear' | `date:${string}`;
+export type SnoozeSlot = 'later:13' | 'later:18' | 'tomorrow_am' | 'tomorrow_pm' | 'weekend' | 'next_mon' | 'next_tue' | 'clear' | `date:${string}`;
 
-/** A row of the Snooze flyout: its label names the slot, its hint resolves it (AE Tasks' rule). */
+/** A row of the Snooze flyout: its label names the slot, its hint resolves it (AE Tasks' rule). `key` names the row ("later" is the
+ * first reminder row, "tonight" the second), whatever hour it shows. */
 export interface SnoozeRow {
+  key: 'later' | 'tonight' | Exclude<SnoozeSlot, 'clear' | 'later:13' | 'later:18' | `date:${string}`>;
   slot: Exclude<SnoozeSlot, 'clear' | `date:${string}`>;
   label: string;
   hint: string;
@@ -17,6 +20,7 @@ export interface SnoozeRow {
 
 /** The two hours "later today" can land on, and how far ahead one must be to be offered: two hours, compared with `>=`. */
 const LATER_HOURS = [13, 18] as const;
+const laterSlot = (hour: number) => (hour === 13 ? 'later:13' : 'later:18');
 const LATER_GAP_MS = 2 * 60 * 60 * 1000;
 
 const at = (day: Date, hour: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, 0, 0, 0);
@@ -62,22 +66,25 @@ export function snoozeRows(dueDay: string | null, now: Date, resolved?: SnoozeRe
   const hours = dueDay === null || dueDay <= today ? laterHours(now) : [];
   const hm = (h: number) => `${String(h).padStart(2, '0')}:00`;
   if (hours[0] !== undefined) {
-    rows.push({ slot: 'later', label: 'Later today', hint: hourLabel(hours[0]) });
+    rows.push({ key: 'later', slot: laterSlot(hours[0]), label: 'Later today', hint: hourLabel(hours[0]) });
     if (resolved) resolved.later = hm(hours[0]);
   }
   if (hours[1] !== undefined) {
-    rows.push({ slot: 'tonight', label: 'Tonight', hint: hourLabel(hours[1]) });
+    rows.push({ key: 'tonight', slot: laterSlot(hours[1]), label: 'Tonight', hint: hourLabel(hours[1]) });
     if (resolved) resolved.tonight = hm(hours[1]);
   }
-  rows.push({ slot: 'tomorrow_am', label: 'Tomorrow morning', hint: '9 AM' }, { slot: 'tomorrow_pm', label: 'Tomorrow afternoon', hint: '1 PM' });
+  rows.push(
+    { key: 'tomorrow_am', slot: 'tomorrow_am', label: 'Tomorrow morning', hint: '9 AM' },
+    { key: 'tomorrow_pm', slot: 'tomorrow_pm', label: 'Tomorrow afternoon', hint: '1 PM' },
+  );
   if (resolved) resolved.tomorrow = dayKey(dayFrom(now, 1));
   const dow = now.getDay();
   if (dow >= 1 && dow <= 4) {
-    rows.push({ slot: 'weekend', label: 'This weekend', hint: 'Sat 9 AM' });
+    rows.push({ key: 'weekend', slot: 'weekend', label: 'This weekend', hint: 'Sat 9 AM' });
     if (resolved) resolved.weekend = dayKey(dayFrom(now, 6 - dow));
   }
   const monday = nextWeekMonday(now);
-  rows.push({ slot: 'next_mon', label: 'Next Monday', hint: '9 AM' }, { slot: 'next_tue', label: 'Next Tuesday', hint: '9 AM' });
+  rows.push({ key: 'next_mon', slot: 'next_mon', label: 'Next Monday', hint: '9 AM' }, { key: 'next_tue', slot: 'next_tue', label: 'Next Tuesday', hint: '9 AM' });
   if (resolved) {
     resolved.next_mon = dayKey(monday);
     resolved.next_tue = dayKey(dayFrom(monday, 1));
@@ -97,10 +104,13 @@ export const REPEAT_CLEARED = 'Repeat cleared: a repeating task needs a due date
 /** The confirm step before a due clear on a repeating task. */
 export const STOP_REPEAT_ASK = 'Clear due and stop repeating?';
 
-/** Snoozes a task through `wall2_task_snooze`. Rejects with the native side's plain reason. */
-export async function snoozeTask(id: string, slot: SnoozeSlot, stopRepeat = false): Promise<SnoozeResult> {
+/**
+ * Snoozes a task through `wall2_task_snooze`. `stopRepeatAt` is the `updatedAt` a `needsConfirm` answer gave: Stop repeating sends
+ * it back, and Rust refuses the clear when the task changed since. Rejects with the native side's plain reason.
+ */
+export async function snoozeTask(id: string, slot: SnoozeSlot, stopRepeatAt?: string): Promise<SnoozeResult> {
   try {
-    return snoozeResult(await invoke('wall2_task_snooze', { id, slot, stopRepeat }));
+    return snoozeResult(await invoke('wall2_task_snooze', stopRepeatAt === undefined ? { id, slot } : { id, slot, stopRepeatAt }));
   } catch (e) {
     const text = (typeof e === 'string' ? e : e instanceof Error ? e.message : '').trim();
     throw new Error(text === '' ? 'Could not snooze the task' : text);

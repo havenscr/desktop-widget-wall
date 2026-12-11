@@ -632,7 +632,7 @@ it('Snooze opens the slot rows, a rule, Pick a date and Clear due; a slot sends 
   const before = reads;
   fireEvent.click(mi('Tomorrow morning'));
   await flush(20);
-  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'tomorrow_am', stopRepeat: false }]);
+  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'tomorrow_am' }]);
   expect(queryMenu()).toBeNull();
   expect(reads).toBeGreaterThan(before);
   expect(document.querySelector('.tb-mnote.ok')?.textContent).toBe('Snoozed');
@@ -651,13 +651,13 @@ it('a refused snooze says why in the control row', async () => {
 
 it('Clear due on a repeating task asks first with the menu open: Stop repeating clears both, Keep it writes nothing', async () => {
   snoozeAt();
-  snoozeAnswers = [{ needsConfirm: true, repeatCleared: false }];
+  snoozeAnswers = [{ needsConfirm: true, repeatCleared: false, updatedAt: 'v1' }];
   render(<TasksPlace />);
   await flush();
   await openSnooze();
   fireEvent.click(mi('Clear due'));
   await flush(20);
-  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'clear', stopRepeat: false }]);
+  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'clear' }]);
   const fly = screen.getByRole('menu', { name: 'Snooze' });
   expect(fly.querySelector('.tm-ask')?.textContent).toBe('Clear due and stop repeating?');
   expect(items(fly).map(label).slice(-2)).toEqual(['Stop repeating', 'Keep it']);
@@ -669,15 +669,34 @@ it('Clear due on a repeating task asks first with the menu open: Stop repeating 
   expect(focused()).toBe('s-clear');
   expect(commands('wall2_task_snooze')).toHaveLength(1);
   // Again, and Stop repeating.
-  snoozeAnswers = [{ needsConfirm: true, repeatCleared: false }];
+  snoozeAnswers = [{ needsConfirm: true, repeatCleared: false, updatedAt: 'v1' }];
   fireEvent.click(mi('Clear due'));
   await flush(20);
   snoozeAnswers = [{ needsConfirm: false, repeatCleared: true }];
   fireEvent.click(mi('Stop repeating'));
   await flush(20);
-  expect(commands('wall2_task_snooze').slice(-1)).toEqual([{ id: 'a', slot: 'clear', stopRepeat: true }]);
+  expect(commands('wall2_task_snooze').slice(-1)).toEqual([{ id: 'a', slot: 'clear', stopRepeatAt: 'v1' }]);
   expect(queryMenu()).toBeNull();
   expect(document.querySelector('.tb-mnote.ok')?.textContent).toBe('Repeat cleared: a repeating task needs a due date');
+});
+
+it('Stop repeating sends back the version asked about; a task changed since is refused and nothing is cleared', async () => {
+  snoozeAt();
+  snoozeAnswers = [{ needsConfirm: true, repeatCleared: false, updatedAt: 'v1' }];
+  render(<TasksPlace />);
+  await flush();
+  await openSnooze();
+  fireEvent.click(mi('Clear due'));
+  await flush(20);
+  mocks.set('wall2_task_snooze', (a) => {
+    sent.push(['wall2_task_snooze', a]);
+    throw new Error('The task changed; open it again');
+  });
+  fireEvent.click(mi('Stop repeating'));
+  await flush(20);
+  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'clear' }, { id: 'a', slot: 'clear', stopRepeatAt: 'v1' }]);
+  expect(screen.getByRole('alert').textContent).toBe('Could not clear the due date: The task changed; open it again');
+  expect(document.querySelector('.tb-mnote.ok')).toBeNull();
 });
 
 it('Clear due on a task that does not repeat clears at once and says so', async () => {
@@ -687,7 +706,7 @@ it('Clear due on a task that does not repeat clears at once and says so', async 
   await openSnooze();
   fireEvent.click(mi('Clear due'));
   await flush(20);
-  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'clear', stopRepeat: false }]);
+  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'clear' }]);
   expect(queryMenu()).toBeNull();
   expect(document.querySelector('.tb-mnote.ok')?.textContent).toBe('Due cleared');
 });
@@ -719,7 +738,7 @@ it('Pick a date opens the date panel in the flyout place: Escape goes back, Snoo
   expect(again.querySelector('.tm-date-tip')?.textContent).toBe('Due and alarm at this time');
   fireEvent.click(within(again).getByRole('button', { name: 'Snooze' }));
   await flush(20);
-  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'date:2027-04-02T08:30', stopRepeat: false }]);
+  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'date:2027-04-02T08:30' }]);
   expect(queryMenu()).toBeNull();
 });
 
@@ -740,7 +759,7 @@ it('the date panel sends a date alone as all day, and will not send a day outsid
   expect(panel.querySelector('.tm-date-tip')?.textContent).toBe('All day, no alarm');
   fireEvent.click(go);
   await flush(20);
-  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'date:2027-03-12', stopRepeat: false }]);
+  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'date:2027-03-12' }]);
 });
 
 it('while a snooze runs, Snooze says Saving and opens nothing', async () => {

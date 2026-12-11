@@ -16,8 +16,22 @@ it.each(cases.shown.map((c) => [c.name, c] as const))('the rows Rust offers are 
   const offered = Object.fromEntries(Object.entries(c.expect).filter(([, v]) => v !== null));
   expect(resolved).toEqual(offered);
   // Each resolved key has its row; nothing else is shown.
-  const slotOf: Record<string, string[]> = { later: ['later'], tonight: ['tonight'], tomorrow: ['tomorrow_am', 'tomorrow_pm'], weekend: ['weekend'], next_mon: ['next_mon'], next_tue: ['next_tue'] };
-  expect(rows.map((r) => r.slot)).toEqual(Object.keys(slotOf).flatMap((k) => (k in offered ? slotOf[k]! : [])));
+  const keyOf: Record<string, string[]> = { later: ['later'], tonight: ['tonight'], tomorrow: ['tomorrow_am', 'tomorrow_pm'], weekend: ['weekend'], next_mon: ['next_mon'], next_tue: ['next_tue'] };
+  expect(rows.map((r) => r.key)).toEqual(Object.keys(keyOf).flatMap((k) => (k in offered ? keyOf[k]! : [])));
+  // The two reminder rows send the hour they show, the one Rust checks again.
+  for (const k of ['later', 'tonight'] as const) {
+    const hm = resolved[k];
+    if (hm !== undefined) expect(rows.find((r) => r.key === k)!.slot).toBe(`later:${hm.slice(0, 2)}`);
+  }
+});
+
+it('a row shown at 10:59 still sends 1 PM when the click lands after 11, so Rust can refuse it', () => {
+  const task = { id: 't1', title: 'A', due_at: null, due_is_all_day: false } as TaskItem;
+  const shown = snoozeItems(task, local('2027-03-10T10:59'));
+  expect(shown.find((i) => i.id === 's-later')!.action).toEqual({ kind: 'snooze', slot: 'later:13' });
+  expect(shown.find((i) => i.id === 's-tonight')!.action).toEqual({ kind: 'snooze', slot: 'later:18' });
+  const write = cases.writes.find((w) => w.now === '2027-03-10T11:01' && w.slot === 'later:13');
+  expect(write?.error).toBe('That time has passed');
 });
 
 it('the hints name the hour the row lands on, as the mockup', () => {
@@ -31,7 +45,7 @@ it('the hints name the hour the row lands on, as the mockup', () => {
     ['Next Monday', '9 AM'],
     ['Next Tuesday', '9 AM'],
   ]);
-  expect(snoozeRows(null, local('2027-03-10T12:30')).slice(0, 1)).toEqual([{ slot: 'later', label: 'Later today', hint: '6 PM' }]);
+  expect(snoozeRows(null, local('2027-03-10T12:30')).slice(0, 1)).toEqual([{ key: 'later', slot: 'later:18', label: 'Later today', hint: '6 PM' }]);
 });
 
 it('a due day is read from an all-day date or a timed instant, and nothing else', () => {

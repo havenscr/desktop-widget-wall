@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { mocks } from '../../bridge/tauri';
-import { dayWords, dueAnnouncement, dueFields, DUE_MAX_DAYS, NO_ANSWER_DUE, resolveDue, setTaskDue } from './dueTask';
+import { dayWords, dueAnnouncement, dueFields, DUE_MAX_DAYS, NO_ANSWER_DUE, resolveDue, setTaskDue, snoozeResult } from './dueTask';
 
 afterEach(() => mocks.clear());
 
@@ -74,4 +74,18 @@ it('turns a command error into a plain reason, and a timeout into the check-the-
   await expect(setTaskDue('t1', 'today')).rejects.toThrow(NO_ANSWER_DUE);
   mocks.set('wall2_task_due', () => Promise.reject(new Error('')));
   await expect(setTaskDue('t1', 'today')).rejects.toThrow('Could not set the due date');
+});
+
+it('a repeat question carries the version it asked about; Stop repeating sends it back', async () => {
+  expect(snoozeResult({ needsConfirm: true, repeatCleared: false, updatedAt: 'v1' })).toEqual({ needsConfirm: true, repeatCleared: false, updatedAt: 'v1' });
+  expect(snoozeResult({ needsConfirm: true, updatedAt: 5 })).toEqual({ needsConfirm: true, repeatCleared: false, updatedAt: null });
+  expect(snoozeResult(null)).toEqual({ needsConfirm: false, repeatCleared: false, updatedAt: null });
+  const args: unknown[] = [];
+  mocks.set('wall2_task_due', (a) => {
+    args.push(a);
+    return { needsConfirm: false, repeatCleared: true };
+  });
+  await setTaskDue('t1', 'clear', new Date(), 'v1');
+  await setTaskDue('t1', 'clear');
+  expect(args).toEqual([{ id: 't1', due: 'clear', stopRepeatAt: 'v1' }, { id: 't1', due: 'clear' }]);
 });

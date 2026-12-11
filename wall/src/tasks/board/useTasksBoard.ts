@@ -5,7 +5,7 @@ import { registerRetry, reportRead } from '../../tools/reports';
 import { useVisible } from '../../ui/useVisible';
 import { addTask, type AddDue } from './addTask';
 import { LANES, type LaneId } from './model';
-import { dueFields, setTaskDue, type DueChoice } from './dueTask';
+import { DUE_REPEAT_ASK_ELSEWHERE, dueFields, setTaskDue, type DueChoice } from './dueTask';
 import { estimateField, setTaskEstimate, type EstimateChoice } from './estimateTask';
 import { moveTask, type MoveTarget } from './moveTask';
 import { setSubtaskDone, withSubtaskDone } from './subtaskTask';
@@ -438,7 +438,10 @@ export function useTasksBoard(): TasksBoardState {
         setDueBusy((b) => new Set([...b].filter((x) => x !== id)));
       };
       setTaskDue(id, choice)
-        .then(() => {
+        .then((r) => {
+          // A clear on a repeating task writes nothing and asks first; this path has no question, so it fails plainly instead of
+          // reporting a change that did not happen. The row menu's Snooze, Clear due asks.
+          if (r.needsConfirm) throw new Error(DUE_REPEAT_ASK_ELSEWHERE);
           dueRuns.current.delete(id);
           dueAt.current.set(id, started.current);
           dueAims.current.delete(id);
