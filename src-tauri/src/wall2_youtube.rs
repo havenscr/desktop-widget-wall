@@ -1268,12 +1268,18 @@ pub struct YtFoundPlaylist { id: String, title: String, count: u64, thumb: Optio
 #[serde(rename_all = "camelCase")]
 pub struct MixedSearch { channel: Option<YtChannel>, playlists: Vec<YtFoundPlaylist>, videos: Vec<YtVideo>, searches_left: u32 }
 
-/// A finished mixed search as kept in memory. `partial` marks an answer whose channel or playlists read failed:
-/// it is kept for FOUND_TTL only, so the next search after that reads them again.
+/// A finished mixed search as kept in memory. `no_channel` and `no_lists` mark a channel or playlists read that
+/// failed: such an answer is shown as it is, and the next search for the same words reads only the missing piece
+/// again (from the kept ids, never a second `search.list`).
 #[derive(Debug, Clone, PartialEq)]
-struct Mixed { channel: Option<YtChannel>, playlists: Vec<YtFoundPlaylist>, videos: Vec<YtVideo>, partial: bool }
+struct Mixed { channel: Option<YtChannel>, playlists: Vec<YtFoundPlaylist>, videos: Vec<YtVideo>, no_channel: bool, no_lists: bool }
 
-/// The ids a successful mixed `search.list` answered, kept until the follow-up reads have used them.
+impl Mixed {
+    fn partial(&self) -> bool { self.no_channel || self.no_lists }
+}
+
+/// The ids a successful mixed `search.list` answered, kept as long as a full answer (SEARCH_TTL), so recovering a
+/// partial answer never spends a second search.
 #[derive(Debug, Clone, PartialEq)]
 struct MixedIds { videos: Vec<String>, channel: Option<String>, playlists: Vec<String> }
 
@@ -1290,9 +1296,10 @@ const CHANNEL_NAME_MAX: usize = 100;
 /// (a mix or a system list) could never be played or opened.
 fn valid_found_list(s: &str) -> bool { id_chars(s, 13..=64) }
 
-/// The memory for these words: a full answer for a day, a partial one for FOUND_TTL.
+/// The memory for these words: a full answer, for a day. A partial one is not an answer from memory: the run
+/// reads its missing piece again.
 fn mixed_kept(l: &Library, key: &str, now: u64) -> Option<Mixed> {
-    l.mixed_searches.get(key, now, SEARCH_TTL).filter(|m| !m.partial).or_else(|| l.mixed_searches.get(key, now, FOUND_TTL))
+    l.mixed_searches.get(key, now, SEARCH_TTL).filter(|m| !m.partial())
 }
 
 /// Videos, channels and playlists in one search. The same words again are answered from memory and cost nothing,
@@ -1368,8 +1375,8 @@ fn found_playlist_rows(answer: &Value) -> Vec<YtFoundPlaylist> {
 
 fn search_mixed_run(ctx: &Ctx, gen: u64, query: &str, key: &str, now: u64) -> Result<Mixed, &'static str> {
     // A search that succeeded while a follow-up read failed keeps its ids: a retry reads the rest only.
-    let ids = match with_lib(|l| l.found_mixed.get(key, now, FOUND_TTL)) {
-        Some(ids) => ids,
+    let (ids, kept) = match with_lib(|l| l.found_mixed.get(key, now, SEARCH_TTL)) {
+        Some(ids) => (ids, true),
         None => {
             let day = pacific_day(now);
             match put_lib(gen, |l| if l.used(now) >= SEARCH_DAILY { false } else { l.search_count += 1; true }) {
@@ -1392,18 +1399,27 @@ fn search_mixed_run(ctx: &Ctx, gen: u64, query: &str, key: &str, now: u64) -> Re
             };
             let ids = mixed_ids(&answer);
             put_lib(gen, |l| l.found_mixed.put(key.to_string(), now, ids.clone()));
-            ids
+            (ids, false)
         }
     };
-    let details = if ids.videos.is_empty() { Default::default() } else { details_for(ctx, gen, &ids.videos, false)? };
-    let videos = ids.videos.iter().filter_map(|id| details.get(id).filter(|d| d.playable != "embed").map(|d| video_row(id, Some(d), None, None, false))).collect();
-    let mut partial = false;
-    let channel = match ids.channel.as_deref() {
-        None => None,
-        Some(id) => channel_info_read(ctx, gen, id, now).unwrap_or_else(|_| { partial = true; None }),
+    // A partial answer from earlier (its ids are still kept) keeps what it read; only the missing piece is read.
+    let before = if kept { with_lib(|l| l.mixed_searches.get(key, now, SEARCH_TTL)).filter(Mixed::partial) } else { None };
+    let videos = match &before {
+        Some(b) => b.videos.clone(),
+        None => {
+            let details = if ids.videos.is_empty() { Default::default() } else { details_for(ctx, gen, &ids.videos, false)? };
+            ids.videos.iter().filter_map(|id| details.get(id).filter(|d| d.playable != "embed").map(|d| video_row(id, Some(d), None, None, false))).collect()
+        }
+    };
+    let mut no_channel = false;
+    let mut no_lists = false;
+    let channel = match (&before, ids.channel.as_deref()) {
+        (Some(b), _) if !b.no_channel => b.channel.clone(),
+        (_, None) => None,
+        (_, Some(id)) => channel_info_read(ctx, gen, id, now).unwrap_or_else(|_| { no_channel = true; None }),
     };
     let wanted: Vec<String> = ids.playlists.iter().take(MIXED_PLAYLISTS).cloned().collect();
-    let playlists = if wanted.is_empty() { Vec::new() } else {
+    let playlists = if let Some(b) = before.as_ref().filter(|b| !b.no_lists) { b.playlists.clone() } else if wanted.is_empty() { Vec::new() } else {
         let joined = wanted.join(",");
         match api_get(ctx, EP_PLAYLISTS, &[("part", "snippet,contentDetails"), ("id", &joined),
             ("fields", "items(id,snippet(title,channelTitle,channelId,thumbnails(default/url,medium/url,high/url)),contentDetails/itemCount)")], false) {
@@ -1414,10 +1430,10 @@ fn search_mixed_run(ctx: &Ctx, gen: u64, query: &str, key: &str, now: u64) -> Re
                 rows.dedup_by(|a, b| a.id == b.id);
                 rows
             }
-            Err(_) => { partial = true; Vec::new() }
+            Err(_) => { no_lists = true; Vec::new() }
         }
     };
-    let found = Mixed { channel, playlists, videos, partial };
+    let found = Mixed { channel, playlists, videos, no_channel, no_lists };
     put_lib(gen, |l| l.mixed_searches.put(key.to_string(), now, found.clone()));
     Ok(found)
 }
@@ -3519,23 +3535,48 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_channel_or_playlist_read_answers_without_it_for_a_short_while() {
+    fn a_failed_channel_or_playlist_read_answers_without_it_and_a_retry_reads_only_that_piece() {
         let _t = exclusive(); token_in_memory();
         let creds = FakeCreds::new(Some("r"));
         let at = clock(T0);
         let http = FakeHttp::reads(vec![mixed_hits(&[("video", VID_A), ("channel", CH_ONE), ("playlist", PL_ONE)]), ok(json!({ "items": [video(VID_A, "Glass Harbor", "PT1S", json!({}))] })), reply(500, ""), reply(500, "")], vec![]);
         let found = run(&http, &creds, &at, |c| mixed_search_answer(c, "harbor")).unwrap();
         assert_eq!((found.videos.len(), found.channel.is_none(), found.playlists.is_empty()), (1, true, true));
-        // Within FOUND_TTL the same words are answered from memory.
-        at.store(T0 + FOUND_TTL - 1, Ordering::SeqCst);
-        assert_eq!(run(&http, &creds, &at, |c| mixed_search_answer(c, "harbor")).unwrap(), found);
-        assert_eq!(http.get_urls().len(), 4);
-        // After it, the words are searched again (a full answer would have lasted a day).
-        at.store(T0 + FOUND_TTL, Ordering::SeqCst);
-        let next = FakeHttp::reads(vec![mixed_hits(&[("channel", CH_ONE)]), channel_answer(CH_ONE, "Lofi Harbor", Some("5"), PIC)], vec![]);
-        let full = run(&next, &creds, &at, |c| mixed_search_answer(c, "harbor")).unwrap();
-        assert_eq!(full.channel.map(|c| c.subscribers), Some(Some(5)));
-        assert_eq!(with_lib(|l| l.used(T0 + FOUND_TTL)), 2);
+        // The same words again read the channel and the playlists only: no search, no details read.
+        at.store(T0 + 60, Ordering::SeqCst);
+        let retry = FakeHttp::reads(vec![channel_answer(CH_ONE, "Lofi Harbor", Some("5"), PIC), reply(500, "")], vec![]);
+        let half = run(&retry, &creds, &at, |c| mixed_search_answer(c, "harbor")).unwrap();
+        assert_eq!(half.channel.as_ref().map(|c| c.subscribers), Some(Some(5)));
+        assert!(half.playlists.is_empty());
+        assert_eq!(half.videos, found.videos);
+        let urls = retry.get_urls();
+        assert!(urls.len() == 2 && urls[0].contains("channels?") && urls[1].contains("playlists?"), "{urls:?}");
+        // Long after the partial answer, the kept ids still spare the search: only the playlists are read now.
+        at.store(T0 + SEARCH_TTL - 1, Ordering::SeqCst);
+        let last = FakeHttp::reads(vec![ok(json!({ "items": [{ "id": PL_ONE, "snippet": { "title": "Rainy window", "channelTitle": "Lofi Harbor", "channelId": CH_ONE }, "contentDetails": { "itemCount": 84 } }] }))], vec![]);
+        let full = run(&last, &creds, &at, |c| mixed_search_answer(c, "harbor")).unwrap();
+        assert_eq!(full.playlists.iter().map(|p| p.count).collect::<Vec<_>>(), vec![84]);
+        assert_eq!(full.channel.map(|c| c.title), Some("Lofi Harbor".to_string()));
+        let urls = last.get_urls();
+        assert!(urls.len() == 1 && urls[0].contains("playlists?"), "{urls:?}");
+        assert_eq!(with_lib(|l| l.used(T0)), 1, "one search for all three answers");
+        // The full answer is now kept: the same words send nothing.
+        let none = FakeHttp::reads(vec![], vec![]);
+        run(&none, &creds, &at, |c| mixed_search_answer(c, "harbor")).unwrap();
+        assert!(none.get_urls().is_empty());
+    }
+
+    #[test]
+    fn a_mixed_search_that_never_left_gives_its_search_back() {
+        let _t = exclusive(); token_in_memory();
+        let at = clock(T0);
+        clear_library(false);
+        *lock(&TOKEN) = None;
+        let signed_out = FakeCreds::new(None);
+        let http = FakeHttp::reads(vec![], vec![]);
+        assert!(run(&http, &signed_out, &at, |c| mixed_search_answer(c, "never sent")).is_err());
+        assert!(http.get_urls().is_empty());
+        assert_eq!(with_lib(|l| l.used(T0)), 0, "refunded");
     }
 
     #[test]
