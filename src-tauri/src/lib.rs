@@ -4197,6 +4197,7 @@ pub fn run() {
             wall2_youtube::wall2_youtube_liked,
             wall2_youtube::wall2_youtube_search,
             wall2_youtube::wall2_youtube_search_playlists,
+            wall2_youtube::wall2_youtube_search_mixed,
             wall2_youtube::wall2_youtube_videos,
             wall2_youtube::channels::wall2_youtube_channel_feeds,
             wall2_youtube::channels::wall2_youtube_channel_resolve,
