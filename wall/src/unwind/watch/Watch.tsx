@@ -23,7 +23,7 @@ import { useSignalStore } from '../../signals/store';
 import { useToolsStore } from '../../tools/store';
 import { tip } from '../../ui/HoverTip';
 import { DriveInFrame } from './DriveInFrame';
-import { kindName, type WatchKind, type WatchRef } from './links';
+import { kindName, validId, type WatchKind, type WatchRef } from './links';
 import { lookFor } from './looks';
 import { playerLink } from './PlayerFrame';
 import { useWatchSky } from './StageLayer';
@@ -33,7 +33,7 @@ import { AddToPlaylistButton, useAddMenuOpen } from './AddToPlaylist';
 import { useOwnLists } from './ownLists';
 import { openInBrowser } from './openInBrowser';
 import { CTL_REST_MS, ctlTiming, keyboardFocus, restBridge, useWatchRest } from './rest';
-import { next as ownNext, NO_PLAY_LINE, playAgain as ownPlayAgain, previous as ownPrevious, useOwnFinished, useOwnView, type OwnView } from './ownPlay';
+import { next as ownNext, NO_PLAY_LINE, playAgain as ownPlayAgain, previous as ownPrevious, setFollow, useOwnFinished, useOwnView, type OwnView } from './ownPlay';
 import { clock, countText } from './ownShared';
 import { openChannelPage, useWatchSearch } from './searchStore';
 import { useWorkLayerStore } from '../work/layerStore';
@@ -352,7 +352,12 @@ function ChannelLine({ name, videoId, setOpenFailed }: { name: string; videoId: 
     try {
       const id = await findChannel(asked);
       if (current.current !== asked) return;
-      if (!id || !openChannelPage({ id, name }, 'nowplaying')) fail('channel');
+      if (!id || !validId('channel', id)) return fail('channel');
+      // The card shows a page only over its list: a found channel leaves the playlist editor (its writes are already
+      // kept) and the follow view (the playlist plays on) first, so the tap always shows the page.
+      if (useOwnLists.getState().open !== null) useOwnLists.setState({ open: null });
+      setFollow(false);
+      openChannelPage({ id, name }, 'nowplaying');
     } finally {
       if (busy.current === asked) busy.current = null;
     }

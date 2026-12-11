@@ -1025,9 +1025,10 @@ export function WatchCard() {
   const paged = page !== null && mode === 'list';
   const recent = useWatchSearch((s) => s.history) && mode === 'list' && !searching && !paged;
   const empty = mode === 'list' && saved.length === 0 && !draft && !searching && !recent && !paged;
-  // The playlist editor or follow view starting closes a channel page (a now-playing tap while one is open opens none).
+  // The playlist editor or follow view starting closes a channel page and its way back (so leaving that view later
+  // never sends the focus to where the page was opened from). A now-playing tap leaves those views first (`Watch.tsx`).
   useEffect(() => {
-    if (mode !== 'list' && page) useWatchSearch.setState({ page: null });
+    if (mode !== 'list' && page) useWatchSearch.setState({ page: null, back: null });
   }, [mode, page]);
   // While a video plays and the controls rest, the card rests with them (same timing); it never rests in use (see `cardHeld`)
   // or while its playlist editor or follow view is open. At rest it keeps the pointer only to notice it entering its box.

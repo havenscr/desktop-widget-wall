@@ -2793,7 +2793,9 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   empty list), never growing on hover. Escape, or ‹ Results, goes back to the results scrolled where they were with
   the focus on the control that opened the page (a page opened over another page keeps the first one's way back);
   opened from the now-playing line it goes back to the list, or to the results it covered, with the focus on that
-  line. The playlist editor or follow view starting closes the page. Rust
+  line. The playlist editor or follow view starting closes the page and drops its way back; a tap on the
+  now-playing line while either is open leaves it (the editor's changes are already kept, the playlist plays on)
+  once the channel is found, and opens the page. Rust
   refuses a bad id or a signed-out state before sending; `channel_info` answers from the 24 hour channel cache the
   mixed search fills (a found channel costs nothing), `channel_playlists` reads `playlists.list` (`channelId`,
   `maxResults=50`, kept an hour, ids 13 to 64 with a count above 0), and the two share a cap of 12 reads an hour

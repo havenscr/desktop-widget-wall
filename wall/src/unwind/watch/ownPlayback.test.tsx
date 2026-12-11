@@ -6,8 +6,11 @@ import { useSignalStore } from '../../signals/store';
 import { usePlaceStore } from '../../state/places';
 import { resetLastPlayed } from '../lastPlayed';
 import { LOAD_GAP_MS, resetQueue, useYtQueue } from '../ytmusic/queue';
-import { OWN_KEY, resetOwnLists } from './ownLists';
-import { playOwn, resetOwnPlay, useOwnPlay } from './ownPlay';
+import { OWN_KEY, resetOwnLists, useOwnLists } from './ownLists';
+import { resetChannelOf } from './channelOf';
+import { resetYoutubeStatus } from '../ytmusic/status';
+import { resetWatchSearch, useWatchSearch } from './searchStore';
+import { playOwn, resetOwnPlay, setFollow, useOwnPlay } from './ownPlay';
 import { framePoster } from './PlayerFrame';
 import { SAVED_KEY } from './saved';
 import { resetWatch, useWatchStore } from './store';
@@ -186,5 +189,99 @@ describe('an own playlist through the real player frame', () => {
     await act(async () => screen.getByRole('button', { name: 'Pause' }).click());
     expect(w().paused).toBe(true);
     expect(f.post.mock.calls.filter((c) => c[0] === pauseMsg)).toHaveLength(1);
+  });
+});
+
+describe('the now-playing channel line while an own playlist plays', () => {
+  const CH = 'UCharborLightStudio00001';
+  let videoCalls: number;
+  beforeEach(() => {
+    videoCalls = 0;
+    resetChannelOf();
+    resetWatchSearch();
+    mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 20 }));
+    mocks.set('wall2_youtube_videos', (args?: unknown) => {
+      videoCalls += 1;
+      return (args as { ids: string[] }).ids.map((id) => ({ id, title: 'Real title', channel: 'Real channel', channelId: CH, seconds: 200 }));
+    });
+    mocks.set('wall2_youtube_channel_feeds', () => [{ id: CH, name: 'Real channel', stale: false, uploads: [] }]);
+    mocks.set('wall2_youtube_channel_info', () => ({ id: CH, title: 'Real channel', pic: null, subscribers: 1000, videos: 10 }));
+    mocks.set('wall2_youtube_channel_playlists', () => ({ items: [], total: 0 }));
+    mocks.set('wall2_youtube_search_mixed', () => ({ channel: null, playlists: [], videos: [{ id: 'foundvideo1', title: 'Found', channel: 'Someone', seconds: 100, thumb: null, playable: 'yes', views: 10 }], searchesLeft: 19 }));
+  });
+  afterEach(() => resetWatchSearch());
+  const by = () => document.querySelector('.w-now .w-by') as HTMLElement | null;
+  const settle = async () => {
+    for (let i = 0; i < 6; i++) await flush();
+  };
+  async function playing() {
+    // A status read an earlier test left in flight lands now; then start from no answer, so this test's status is read.
+    await flush();
+    resetYoutubeStatus();
+    seed(3);
+    render(<UnwindView />);
+    act(() => void playOwn(FRIDAY));
+    await flush();
+    act(() => w().setReport({ started: true, title: 'Real title', channel: 'Real channel' }));
+    await settle();
+  }
+
+  it('a tap in the follow view leaves it, the playlist plays on, and the page opens with the focus; Escape goes back to the line', async () => {
+    await playing();
+    expect(useOwnPlay.getState().follow).toBe(true);
+    expect(document.querySelector('.own-back')).toBeTruthy();
+    const src = document.querySelector('iframe')!.getAttribute('src');
+    fireEvent.click(by()!);
+    await settle();
+    expect(videoCalls).toBe(1);
+    expect(useOwnPlay.getState().follow).toBe(false);
+    expect(useWatchSearch.getState().page?.id).toBe(CH);
+    const page = document.querySelector('.wcp') as HTMLElement;
+    expect(page).toBeTruthy();
+    expect(document.activeElement).toBe(page);
+    // Still the same play-through in the same frame.
+    expect(w().source).toBe('own');
+    expect(w().playing?.id).toBe(V(1));
+    expect(document.querySelector('iframe')!.getAttribute('src')).toBe(src);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await settle();
+    expect(document.querySelector('.wcp')).toBeNull();
+    expect(document.activeElement).toBe(by());
+  });
+
+  it('a tap in the playlist editor closes it and opens the page', async () => {
+    await playing();
+    act(() => useOwnLists.setState({ open: FRIDAY }));
+    await settle();
+    expect(useOwnLists.getState().open).toBe(FRIDAY);
+    fireEvent.click(by()!);
+    await settle();
+    expect(useOwnLists.getState().open).toBeNull();
+    expect(document.querySelector('.wcp')).toBeTruthy();
+  });
+
+  it('the follow view starting over a page clears its way back, so leaving the view later leaves the focus alone', async () => {
+    await playing();
+    fireEvent.click(document.querySelector('.own-back')!);
+    await settle();
+    fireEvent.change(screen.getByLabelText('Search or paste a link'), { target: { value: 'harbor' } });
+    fireEvent.click(document.querySelector('.w-add')!);
+    await settle();
+    expect(document.querySelector('.ws-scroll')).toBeTruthy();
+    fireEvent.click(by()!);
+    await settle();
+    expect(useWatchSearch.getState().back).toEqual({ top: 0, opener: 'nowplaying' });
+    act(() => setFollow(true));
+    await settle();
+    expect(useWatchSearch.getState().page).toBeNull();
+    expect(useWatchSearch.getState().back).toBeNull();
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    field.focus();
+    fireEvent.click(document.querySelector('.own-back')!);
+    await settle();
+    expect(document.querySelector('.ws-scroll')).toBeTruthy();
+    expect(document.activeElement).not.toBe(by());
+    field.remove();
   });
 });
