@@ -29,7 +29,8 @@ const click = async (el: Element) => {
   await act(async () => (el as HTMLElement).click());
   await flush();
 };
-let mixed: ReturnType<typeof vi.fn>;
+const makeMixed = () => vi.fn((_args?: unknown): YtMixedSearch => answer());
+let mixed: ReturnType<typeof makeMixed>;
 const search = async (words = 'lofi beats') => {
   render(
     <>
@@ -53,7 +54,7 @@ beforeEach(() => {
   resetYoutubeStatus();
   useToolsStore.setState({ open: false });
   useSignalStore.setState({ call: null });
-  mixed = vi.fn((_args?: unknown) => answer());
+  mixed = makeMixed();
   mocks.set('wall2_youtube_search_mixed', mixed);
   mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 19 }));
 });
