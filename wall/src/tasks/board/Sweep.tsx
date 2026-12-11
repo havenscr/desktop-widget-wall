@@ -21,7 +21,7 @@ import {
   sweepHeadline,
   untouchedFact,
 } from "./sweepQueue";
-import { dueDayOf, snoozeRows, type SnoozeSlot } from "./snooze";
+import { dueDayOf, snoozeRows, type SnoozeResolved, type SnoozeRow, type SnoozeSlot } from "./snooze";
 import type { TasksBoardState } from "./useTasksBoard";
 import { agesText, detailFacts, estText, type TaskItem } from "../model";
 import { TagGlyph } from "../tagIcons";
@@ -45,6 +45,31 @@ export interface SweepSnooze {
 
 /** How many day keys the snooze row shows before Pick a day. */
 const SNOOZE_KEYS = 5;
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** The snooze keys for a task: the board's Snooze rows without Next Monday (Next week is that), at most five, in short words that fit
+ * a key ("Tomorrow", "Sat 9 AM"; "Next Tuesday", "Dec 15"). */
+export function sweepSnoozeKeys(
+  task: Pick<TaskItem, "due_at" | "due_is_all_day">,
+  now: Date,
+): (SnoozeRow & { short: string; when: string })[] {
+  const at: SnoozeResolved = {};
+  const rows = snoozeRows(dueDayOf(task), now, at).filter((r) => r.key !== "next_mon").slice(0, SNOOZE_KEYS);
+  const day = (k: string | undefined) => (k ? new Date(`${k}T12:00:00`) : null);
+  return rows.map((r) => {
+    if (r.key === "tomorrow_am" || r.key === "tomorrow_pm") {
+      const d = day(at.tomorrow);
+      return { ...r, short: "Tomorrow", when: d ? `${DAY[d.getDay()]} ${r.hint}` : r.hint };
+    }
+    if (r.key === "next_tue") {
+      const d = day(at.next_tue);
+      return { ...r, short: r.label, when: d ? `${MON[d.getMonth()]} ${d.getDate()}` : r.hint };
+    }
+    return { ...r, short: r.label, when: r.hint };
+  });
+}
 
 /** How many tasks "Up next" lists. */
 const UP_NEXT = 5;
@@ -276,11 +301,7 @@ export function Sweep({
   const late = current ? overdueFact(current, now) : null;
   const idle = current ? untouchedFact(current, now) : null;
   const est = current ? estText(current.est) : null;
-  const dayKeys = current
-    ? snoozeRows(dueDayOf(current), now)
-        .filter((r) => r.key !== "next_mon")
-        .slice(0, SNOOZE_KEYS)
-    : [];
+  const dayKeys = current ? sweepSnoozeKeys(current, now) : [];
   const facts = current
     ? [
         current.list,
@@ -473,8 +494,8 @@ export function Sweep({
                         data-slot={r.slot}
                         onClick={(e) => allowed(e, current) && snoozeTo(current, r.slot)}
                       >
-                        <span className="sw-key-l">{r.label}</span>
-                        <span className="sw-key-s">{r.hint}</span>
+                        <span className="sw-key-l">{r.short}</span>
+                        <span className="sw-key-s">{r.when}</span>
                       </button>
                     ))}
                     <button

@@ -110,7 +110,8 @@ function measureTasks() {
         if (Math.max(...zb.map((b) => b.width)) - Math.min(...zb.map((b) => b.width)) > 0.6) out.push('tasks: the snooze keys differ in width (' + zb.map((b) => rr(b.width)).join(', ') + ')');
         if (zb.some((b) => Math.abs(b.height - 66) > 0.6 || Math.abs(b.top - zb[0].top) > 0.5)) out.push('tasks: the snooze keys are not one row 66 px tall');
         if (kb.length === 4 && (Math.abs(zb[0].left - kb[0].left) > 2 || Math.abs(zb[zb.length - 1].right - kb[3].right) > 2)) out.push('tasks: the snooze row is not edge to edge with the keys (' + rr(zb[0].left) + ' to ' + rr(zb[zb.length - 1].right) + ' against ' + rr(kb[0].left) + ' to ' + rr(kb[3].right) + ')');
-        if (kb[0] && Math.abs(kb[0].top - zb[0].bottom - 16) > 0.6) out.push('tasks: the snooze row is not 16 px above the keys');
+        // The mockup's 16 px margin plus the card's 10 px gap.
+        if (kb[0] && Math.abs(kb[0].top - zb[0].bottom - 26) > 0.6) out.push('tasks: the snooze row is not 26 px above the keys');
         const small = [...card.querySelectorAll('.sw-snz-keys .sw-key-l, .sw-snz-keys .sw-key-s, .sw-snz-cap')].find((el) => parseFloat(getComputedStyle(el).fontSize) < 16 - 0.01);
         if (small) out.push('tasks: snooze row text "' + small.textContent.trim().slice(0, 20) + '" is under 16 px');
         const cap = card.querySelector('.sw-snz-cap');
