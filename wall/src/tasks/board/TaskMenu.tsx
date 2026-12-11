@@ -18,17 +18,14 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { TaskItem } from '../model';
-import { DUE_MAX_DAYS, dayFrom, dayKey } from './dueTask';
+import { DatePanel, SAVING } from './DatePanel';
 import { menuFloor, placeAtPoint, placeFlyout, placeMenu } from './MoveMenu';
-import { dateSlot, type SnoozeSlot } from './snooze';
 import { stepItems, subItems, topItems, type MenuAction, type MenuIcon, type MenuItem, type MenuSub } from './taskMenuItems';
 import type { MenuOpenAt } from './useRowMenu';
 
 const STAGE_W = 2560;
 /** The root menu's width, design pixels: the mockup's 300, plus room for "Saving" beside "Turn into note" and the step's question. */
 export const TASK_MENU_W = 340;
-/** The words on a write item while that task has a write running. */
-export const SAVING = 'Saving';
 
 const ICONS: Record<MenuIcon, (p: { size: number; stroke: number }) => ReactNode> = {
   open: (p) => <IconMaximize {...p} />,
@@ -422,47 +419,5 @@ export function TaskMenu({
       )}
     </div>,
     stage ?? document.body,
-  );
-}
-
-/**
- * Snooze's Pick a date, in the flyout's place: a date (today to two years ahead, tomorrow to start) and an optional time, as the
- * editor's native inputs. A date alone is all day with no alarm; a date and time sets the due and the alarm to that moment.
- */
-function DatePanel({ now, busy, onBack, onPick }: { now: Date; busy: boolean; onBack: () => void; onPick: (slot: SnoozeSlot) => void }) {
-  const min = dayKey(now);
-  const max = dayKey(dayFrom(now, DUE_MAX_DAYS));
-  const [day, setDay] = useState(() => dayKey(dayFrom(now, 1)));
-  const [time, setTime] = useState('');
-  const slot = day >= min && day <= max ? dateSlot(day, time) : null;
-  return (
-    <form
-      className="tm-date"
-      aria-label="Pick a date"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (slot !== null && !busy) onPick(slot);
-      }}
-    >
-      <div className="tm-date-hd">
-        <button type="button" className="tm-back" onClick={onBack}>
-          <IconChevronLeft size={18} stroke={2} aria-hidden="true" />
-          Back
-        </button>
-        <span className="tm-date-title">Pick a date</span>
-      </div>
-      <label className="tm-date-f">
-        <span>Date</span>
-        <input type="date" value={day} min={min} max={max} required onChange={(e) => setDay(e.target.value)} />
-      </label>
-      <label className="tm-date-f">
-        <span>Time</span>
-        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-      </label>
-      <small className="tm-date-tip">{time === '' ? 'All day, no alarm' : 'Due and alarm at this time'}</small>
-      <button type="submit" className="tm-date-go" disabled={slot === null || busy}>
-        {busy ? SAVING : 'Snooze'}
-      </button>
-    </form>
   );
 }
