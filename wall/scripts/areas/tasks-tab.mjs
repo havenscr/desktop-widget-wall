@@ -125,7 +125,11 @@ function measureTasks() {
       else {
         const kc = skipChip.getBoundingClientRect();
         if (kc.right > pb[1].right - 8 || kc.right < pb[1].right - 40 || kc.top < pb[1].top || kc.top > pb[1].top + 30) out.push('tasks: Skip for now is not in the card\'s top right corner');
-        if (name && kc.left < name.getBoundingClientRect().right - 0.5 && kc.bottom > name.getBoundingClientRect().top + 0.5) out.push('tasks: Skip for now runs into the title');
+        if (name) {
+          const range = document.createRange();
+          range.selectNodeContents(name);
+          if ([...range.getClientRects()].some((r) => r.width > 0 && r.right > kc.left + 0.5 && r.left < kc.right - 0.5 && r.bottom > kc.top + 0.5 && r.top < kc.bottom - 0.5)) out.push('tasks: Skip for now runs into the title');
+        }
       }
       const err = card.querySelector('.sw-err');
       const wantErr = sweepQ.get('sweepfail') === '1' && /\.sw-key\.(next|snz)/.test(sweepQ.get('click') || '');
@@ -778,7 +782,9 @@ export default {
       variant('Sweep, the card, Pick a day open', 'sweep=on', { click: '.tb-sweep >> .sw-key.pick', checks: ['.tb'] }),
       variant('Sweep, the card after Skip for now', 'sweep=on', { click: '.tb-sweep >> .sw-skip', checks: ['.tb'] }),
       variant('Sweep, a failed snooze', 'sweep=on&sweepn=1&sweepfail=1', { click: '.tb-sweep >> .sw-key.snz >> .sw-cap >> .sw-endkeys .sw-key', checks: ['.tb'] }),
-      variant('Sweep, expanded', 'sweep=on', { click: '.tb-sweep >> .sw-expand-btn', checks: ['.tb'] }),
+      // Expanded, the board column runs past its own grid row on purpose (the sweep's own rule measures how far), so the shared check
+      // holds the sweep's body inside the sweep instead.
+      variant('Sweep, expanded', 'sweep=on', { click: '.tb-sweep >> .sw-expand-btn', checks: ['.sw-body'] }),
       variant('Sweep, the back step after a failed write', 'sweep=on&sweepn=1&sweepfail=1', { click: '.tb-sweep >> .sw-key.next >> .sw-err button:nth-child(2)', checks: ['.tb'] }),
     ],
     measurements: { tasksTab: measureTasks },
@@ -1238,6 +1244,11 @@ export default {
         css: '.tasks-place.sweep-big > .tb { margin-bottom: 0 !important; }',
         expect: /^ *FAIL tasks: the expanded sweep ends at/m,
         appliesTo: (v) => v.name === 'Tasks, Sweep, expanded',
+      },
+      'tasktab-sweep-skip-over-title': {
+        css: '.sw-name { padding-right: 0 !important; } .sw-skip { top: 44px !important; right: auto !important; left: 120px !important; }',
+        expect: /^ *FAIL tasks: Skip for now runs into the title/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the card, a long title',
       },
       'tasktab-sweep-reason-cut': {
         css: '.sw-err span { max-width: 60px !important; max-height: 16px !important; overflow: hidden !important; flex: none !important; }',

@@ -1648,6 +1648,10 @@
   right: 16px;
   color: var(--tx);
 }
+.sw-card > .sw-name {
+  /* Room for Skip for now in the corner: a long title wraps before it. */
+  padding-right: 200px;
+}
 .sw-skip small {
   font: 500 16px/1 var(--body);
   color: var(--dim);
