@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import { TasksPlace } from './TasksPlace';
 
@@ -275,4 +275,166 @@ it('closing the sweep returns focus to the chip while it shows, else to Find', a
   await flush();
   expect(chip()).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Find/ }));
+});
+
+describe('snooze keys, Skip for now and Expand', () => {
+  let snoozes: { id: string; slot: string }[] = [];
+  let snoozeFails = false;
+  beforeEach(() => {
+    snoozes = [];
+    snoozeFails = false;
+    mocks.set('wall2_task_snooze', async (a) => {
+      snoozes.push(a as { id: string; slot: string });
+      if (snoozeFails) throw new Error('The service answered 500');
+      return { needsConfirm: false, repeatCleared: false, updatedAt: null };
+    });
+  });
+  const open = async () => {
+    await start(FRI);
+    fireEvent.click(chip()!);
+    await flush();
+  };
+  const snzKeys = () => [...document.querySelectorAll<HTMLButtonElement>('.sw-snz-keys .sw-key')];
+  const tally = (label: string) => document.querySelector(`[data-tally="${label}"] dd`)?.textContent;
+
+  it('shows the board snooze days without Next Monday, then Pick a day; each day key sends its slot', async () => {
+    await open();
+    expect(snzKeys().map((k) => k.textContent)).toEqual(['Later today1 PM', 'Tonight6 PM', 'TomorrowSat 9 AM', 'TomorrowSat 1 PM', 'Next TuesdayNov 17', 'Pick a dayDate and time']);
+    expect(document.querySelector('.sw-snz')?.textContent).not.toContain('Next Monday');
+    const slots = snzKeys().slice(0, 5).map((k) => k.dataset.slot);
+    expect(slots).toEqual(['later:13', 'later:18', 'tomorrow_am', 'tomorrow_pm', 'next_tue']);
+    fireEvent.click(snzKeys()[2]!);
+    await flush(450);
+    expect(snoozes).toEqual([{ id: 'a', slot: 'tomorrow_am' }]);
+    expect(screen.getByRole('heading', { name: 'Bravo idle' })).toBeTruthy();
+    fireEvent.click(snzKeys()[4]!);
+    await flush(450);
+    expect(snoozes[1]).toEqual({ id: 'b', slot: 'next_tue' });
+    expect(screen.getByRole('heading', { name: 'Sweep done' })).toBeTruthy();
+    expect(tally('Snoozed')).toBe('2');
+    expect(document.querySelector('.sw-end .sw-facts')?.textContent).toContain('2 snoozed');
+    expect(JSON.parse(localStorage.getItem('wall2.tasks.sweep')!).ids).toEqual(['a', 'b']);
+  });
+
+  it('a task due later than today gets no Later today or Tonight', async () => {
+    mocks.set('wall2_tasks_board', () => [item('a', 'Alpha idle', { updated_at: ago(40), due_at: '2026-11-20T00:00:00Z', due_is_all_day: true })]);
+    await open();
+    expect(snzKeys().map((k) => k.dataset.slot ?? 'pick')).toEqual(['tomorrow_am', 'tomorrow_pm', 'next_tue', 'pick']);
+  });
+
+  it('Pick a day: a date alone is all day, a date and time sets the time; Back and Escape return to the row', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: /^Pick a day/ }));
+    await flush();
+    const dialog = screen.getByRole('dialog', { name: 'Pick a day' });
+    expect(dialog).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await flush();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Pick a day/ }));
+    await flush();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await flush();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Friday sweep' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Pick a day/ }));
+    await flush();
+    fireEvent.change(document.querySelector('.sw-date input[type="date"]')!, { target: { value: '2026-11-20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Snooze' }));
+    await flush(450);
+    expect(snoozes).toEqual([{ id: 'a', slot: 'date:2026-11-20' }]);
+    fireEvent.click(screen.getByRole('button', { name: /^Pick a day/ }));
+    await flush();
+    fireEvent.change(document.querySelector('.sw-date input[type="date"]')!, { target: { value: '2026-11-21' } });
+    fireEvent.change(document.querySelector('.sw-date input[type="time"]')!, { target: { value: '14:30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Snooze' }));
+    await flush(450);
+    expect(snoozes[1]).toEqual({ id: 'b', slot: 'date:2026-11-21T14:30' });
+  });
+
+  it('Pick a day keeps Tab inside it', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: /^Pick a day/ }));
+    await flush();
+    const dialog = screen.getByRole('dialog');
+    const all = [...dialog.querySelectorAll<HTMLElement>('button, input')].filter((x) => !x.hasAttribute('disabled'));
+    all[all.length - 1]!.focus();
+    fireEvent.keyDown(all[all.length - 1]!, { key: 'Tab' });
+    expect(document.activeElement).toBe(all[0]);
+    fireEvent.keyDown(all[0]!, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(all[all.length - 1]);
+  });
+
+  it('the snooze keys come before the four keys in Tab order, and the card still focuses Keep', async () => {
+    await open();
+    const order = [...document.querySelectorAll<HTMLElement>('.sw-card .sw-key')].map((k) => k.textContent);
+    expect(order.slice(0, 6).every((t, i) => t === snzKeys()[i]!.textContent)).toBe(true);
+    expect(order[6]).toContain('Keep');
+    expect(document.activeElement?.textContent).toContain('Keep');
+  });
+
+  it('a failed snooze keeps its place with the reason; Try again sends the slot again', async () => {
+    snoozeFails = true;
+    await open();
+    fireEvent.click(snzKeys()[0]!);
+    await flush(450);
+    expect(screen.getByRole('heading', { name: 'Bravo idle' })).toBeTruthy();
+    await press('Keep');
+    expect(screen.getByRole('heading', { name: 'Not everything saved' })).toBeTruthy();
+    expect(tally('Snoozed')).toBe('0');
+    await back();
+    expect(screen.getByRole('alert').textContent).toContain('Could not snooze the task: The service answered 500');
+    snoozeFails = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await flush(450);
+    expect(snoozes).toEqual([
+      { id: 'a', slot: 'later:13' },
+      { id: 'a', slot: 'later:13' },
+    ]);
+    expect(screen.getByRole('heading', { name: 'Sweep done' })).toBeTruthy();
+    expect(tally('Snoozed')).toBe('1');
+  });
+
+  it('Skip for now sends the task to the end once; a second Skip leaves it skipped, not stored', async () => {
+    await open();
+    expect(document.querySelector('.sw-up li')?.textContent).toBe('Bravo idle');
+    await press('Skip for now');
+    expect(screen.getByRole('heading', { name: 'Bravo idle' })).toBeTruthy();
+    expect(document.querySelector('.sw-up li')?.textContent).toBe('Alpha late');
+    await press('Keep');
+    expect(screen.getByRole('heading', { name: 'Alpha late' })).toBeTruthy();
+    await press('Skip for now');
+    expect(screen.getByRole('heading', { name: 'Sweep done' })).toBeTruthy();
+    expect(tally('Skipped')).toBe('1');
+    expect(tally('Kept')).toBe('1');
+    expect(snoozes.length + dues.length + dones.length + moves.length).toBe(0);
+    expect(JSON.parse(localStorage.getItem('wall2.tasks.sweep')!).ids).toEqual(['b']);
+  });
+
+  it('Expand turns into Shrink and back; Done for now and finishing the pass reset it', async () => {
+    await open();
+    const place = () => document.querySelector('.tasks-place')!;
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    await flush();
+    expect(place().classList.contains('sweep-big')).toBe(true);
+    expect(document.querySelector('.sw')?.classList.contains('big')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Shrink' }));
+    await flush();
+    expect(place().classList.contains('sweep-big')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Done for now' }));
+    await flush();
+    expect(place().classList.contains('sweep-big')).toBe(false);
+    fireEvent.click(chip()!);
+    await flush();
+    expect(screen.getByRole('button', { name: 'Expand' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    await flush();
+    await press('Keep');
+    await press('Keep');
+    expect(screen.getByRole('heading', { name: 'Sweep done' })).toBeTruthy();
+    expect(place().classList.contains('sweep-big')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Expand' })).toBeTruthy();
+  });
 });
