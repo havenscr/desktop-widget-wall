@@ -16,9 +16,13 @@
 // Windows) nothing extra is done in that case: a lingering child there is not cleaned up.
 //
 // Temporary files: every try gets its own temporary folder, made here and handed to the browser
-// as its temporary location (TMPDIR, TEMP and TMP). Chromium keeps its own `org.chromium.*`
-// scratch folder there, so a killed browser leaves nothing in the system temporary folder, and
-// the folder is removed after the browser has stopped. This was chosen over `--user-data-dir`
+// as its temporary location (TMPDIR, TEMP and TMP) and as its cache location (XDG_CACHE_HOME).
+// Chromium keeps its own `org.chromium.*` scratch folder and its temporary `scoped_dir*` profile
+// there, so a killed browser leaves nothing in the system temporary folder, and the folder is
+// removed after the browser has stopped. The cache location matters as much: a headless full
+// Chromium started without `--user-data-dir` writes each temporary profile's disk cache to
+// `$XDG_CACHE_HOME/<browser>-headless/scoped_dir*` (about 600 KB), and never removes it, even on
+// a clean exit. With the user's own cache location that left one folder in ~/.cache per run. This was chosen over `--user-data-dir`
 // because this Chromium build never exits in dump mode when that flag is given, so the page's
 // behaviour and output would change.
 //
@@ -178,7 +182,7 @@ async function once(chrome, args, limitMs, maxBuffer, hang) {
   const child = spawn(cmd, argv, {
     stdio: ['ignore', 'pipe', 'ignore'],
     detached: process.platform !== 'win32',
-    env: { ...process.env, TMPDIR: dir, TEMP: dir, TMP: dir },
+    env: { ...process.env, TMPDIR: dir, TEMP: dir, TMP: dir, XDG_CACHE_HOME: dir },
   });
   trackGroup(child);
   const rec = { child, dir };

@@ -9,14 +9,14 @@
 // cases the test records the process ids and process group ids of the sleeper and its own child, asserts
 // the parent and child relationship and one owned group, and asserts afterwards that every recorded
 // process id is gone. Every case runs in its own node process with its own temporary folder
-// (TMPDIR), which must be empty afterwards.
+// (TMPDIR, also its cache location XDG_CACHE_HOME), which must be empty afterwards.
 // Part 2b, a browser that exits first: its process ends at once (or after 1.5 s) and leaves a child that
 // sleeps and holds the output pipe. The helper must return within the limit, the child must be gone
 // afterwards (a zombie counts as gone, a sleeping process does not), and the temporary folder must be
 // empty. In the second case an unrelated process in its own group, started while the group is being
 // swept, must still be alive afterwards.
 // Part 3, only with WALL_CHROME: a real page killed by a very short limit leaves no process and no
-// temporary folder behind.
+// temporary folder behind, and a page dumped normally leaves no cache folder in the cache location.
 // Not for Windows (uses ps).
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -147,7 +147,7 @@ const gone = async (pid) => {
 
 async function runCase(mode) {
   const tmp = mkdtempSync(join(tmpdir(), 'wall-chrome-test-'));
-  const child = spawn(process.execPath, [here, '--child', mode], { env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+  const child = spawn(process.execPath, [here, '--child', mode], { env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, XDG_CACHE_HOME: tmp } });
   let stdout = '';
   let stderr = '';
   child.stdout.on('data', (d) => (stdout += d));
