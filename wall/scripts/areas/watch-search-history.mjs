@@ -1,7 +1,7 @@
 // The Watch card's Searched tab (approved mockup B, "Played and Searched tabs"): the empty search box opens the history
 // panel, whose bar is a Played | Searched switch. Gallery states for the tab, its typing state, long searches and the empty
 // state; fit variants with one browser measurement, its rule (searches wrap in full and never spill or get cut, text 16 px
-// or more, controls 32 px, the 16 px gutter, the list and its foot above the search box) and a deliberate break for each rule.
+// or more, controls 32 px, the 16 px gutter, the list and its foot below the search box) and a deliberate break for each rule.
 
 const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&youtube=in&wlist=three&wlook=sky&whist=34';
 const OPEN = '.w-paste';
@@ -13,7 +13,7 @@ const state = (name, expect, actions, kind = '7') => ({ screen: 'unwind', name: 
  * Runs in the page (it references nothing outside its own body). The Watch card while the Searched tab shows: the tab switch
  * and the way back on one line inside the card, rows (icon tile, the words, "when · results", remove and search again), and
  * the foot line or the Enter hint. Nothing spills out of its row or the card, no search is cut, text 16 px or more, every
- * control 32 px each way, a 16 px gutter, and the list and its foot stay above the search box.
+ * control 32 px each way, a 16 px gutter, and the list and its foot stay below the search box.
  */
 function measureWatchSearches() {
   const fails = [];
@@ -68,7 +68,7 @@ function measureWatchSearches() {
   const field = card.querySelector('.w-field')?.getBoundingClientRect();
   for (const s of ['.whs-scroll', '.whs-foot', '.whs-hint']) {
     const e = wh.querySelector(s);
-    if (e && field && e.getBoundingClientRect().bottom > field.top + 0.5) fails.push('the ' + s.slice(1) + ' runs into the search box');
+    if (e && field && e.getBoundingClientRect().top < field.bottom - 0.5) fails.push('the ' + s.slice(1) + ' runs into the search box');
   }
   const lit = [...wh.querySelectorAll('.whs-words b')].map((b) => b.textContent);
   return { wh: true, rows: items.length, lit, hint: (wh.querySelector('.whs-hint') || {}).textContent || '', foot: !!wh.querySelector('.whs-foot'), empty: !!wh.querySelector('.wh-empty'), fails };
@@ -107,7 +107,7 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch searches: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch searches (' + m.rows + ' rows): tabs and the way back on one line, searches in full (none cut, none spill), the 16 px gutter, rows 54 px, controls 32 px, text 16 px or more, the list and its foot above the search box');
+        emit('  ok   watch searches (' + m.rows + ' rows): tabs and the way back on one line, searches in full (none cut, none spill), the 16 px gutter, rows 54 px, controls 32 px, text 16 px or more, the list and its foot below the search box');
         return false;
       },
     },
@@ -117,7 +117,7 @@ export default {
       'watchsearches-small-text': { css: '.whs-meta { font-size: 14px !important; }', expect: /^ *FAIL watch searches: text under 16 px/m, appliesTo: (v) => v.name === LISTV },
       'watchsearches-small-control': { css: '.whs-act { width: 24px !important; height: 24px !important; }', expect: /^ *FAIL watch searches: control whs-act/m, appliesTo: (v) => v.name === LISTV },
       'watchsearches-gutter': { css: '.wh-bar { margin-left: -12px !important; }', expect: /^ *FAIL watch searches: the tabs start/m, appliesTo: (v) => v.name === LISTV },
-      'watchsearches-into-field': { css: '.whs-scroll { flex: none !important; }', expect: /^ *FAIL watch searches: the (whs-scroll|whs-foot) runs into the search box/m, appliesTo: (v) => v.name === LONGV },
+      'watchsearches-into-field': { css: '.w-card .ws { margin-top: -60px !important; }', expect: /^ *FAIL watch searches: the (whs-scroll|whs-foot) runs into the search box/m, appliesTo: (v) => v.name === LONGV },
     },
   },
 };

@@ -119,7 +119,8 @@ function measureWatchSearch() {
   const sc = ws.querySelector('.ws-scroll')?.getBoundingClientRect();
   for (const e of ws.querySelectorAll('.ws-bar *, .ws-head *, .ws-foot *')) { const b = e.getBoundingClientRect(); if (b.width && (b.left < c.left - 0.5 || b.right > c.right + 0.5)) { fails.push(name(e) + ' sticks out of the card'); break; } }
   const field = card.querySelector('.w-field')?.getBoundingClientRect();
-  if (sc && field && sc.bottom > field.top + 0.5) fails.push('the results run into the search box');
+  // The box sits under the card head, above the results: they start below its foot.
+  if (sc && field && sc.top < field.bottom - 0.5) fails.push('the results run into the search box');
   return { ws: true, grid, list, menu: !!menu, items: items.length, fails };
 }
 
