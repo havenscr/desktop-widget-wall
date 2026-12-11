@@ -122,7 +122,7 @@ function channelSaved(): Array<Record<string, unknown>> {
     { kind: 'channel', id: CHAN_NONE, label: 'Quiet Harbor', addedAt: now - 20 * DAY_MS, seenAt: now - 6 * DAY_MS },
   ];
 }
-/** The feed answers of the two mock channels and the mixed search's channel, and the @name lookup (any name resolves to the first). */
+/** The feed answers of the two mock channels and the mixed search's channel. */
 function registerChannelMocks(): void {
   mocks.set('wall2_youtube_channel_feeds', (args) => {
     const now = Math.floor(Date.now() / 1000);
@@ -148,6 +148,9 @@ function registerChannelMocks(): void {
       return [];
     });
   });
+}
+/** The @name lookup (any name resolves to the first mock channel), only with `?wchan=`. */
+function registerChannelResolveMock(): void {
   mocks.set('wall2_youtube_channel_resolve', () => ({ id: CHAN_LONG, title: chanName(), pic: null }));
 }
 /** The three items with labels long enough to need two lines (and an ellipsis) on a pin. */
@@ -451,7 +454,9 @@ export function registerWatchMocks(): void {
   if (knob('watch') !== 'mock') return;
   registerWatchHistoryMocks();
   registerWatchSearchMocks();
-  if (knob('wchan')) registerChannelMocks();
+  // The feeds answer on every mock wall (unknown ids get no answer), so a channel followed from the mock search reads its uploads.
+  registerChannelMocks();
+  if (knob('wchan')) registerChannelResolveMock();
   framePoster.render = knob('wposter') === 'bright' ? brightPoster : poster;
   const list = knob('wlist') ?? 'three';
   const ownState = knob('wown');
