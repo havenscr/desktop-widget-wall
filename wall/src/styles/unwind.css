@@ -1114,8 +1114,10 @@
   -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 30px), rgba(0, 0, 0, 0.15));
   mask-image: linear-gradient(180deg, #000 calc(100% - 30px), rgba(0, 0, 0, 0.15));
 }
-.w-card:not(.empty) .w-field {
-  margin-top: auto;
+/* The search row sits right under the card head in every view, one row gap (8 px, as the chip row) below it,
+   so opening the history or the results never moves it; the card grows only downward. */
+.w-card .w-field {
+  margin-top: 8px;
 }
 .w-row {
   display: flex;
@@ -1279,13 +1281,10 @@
   outline-offset: 2px;
 }
 .w-card.empty .w-explain {
-  margin: 14px 0 0;
+  margin: 8px 0 0;
   font-size: 21px;
   line-height: 1.35;
   color: var(--dim);
-}
-.w-card.empty .w-field {
-  margin-top: auto;
 }
 
 /* Listen: the album art's video icon, only when the shown track has a video. */

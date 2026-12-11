@@ -512,6 +512,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   };
   const field = (
     // Keyed so the box keeps its identity (and its focus) when the card swaps between the list, the history panel and the results.
+    // It sits right under the card head in every view, so opening the history or the results never moves it; the card grows only downward.
     <form key="field" className="w-field" onSubmit={submit}>
       <span className="w-fieldbox">
       <IconSearch size={20} stroke={1.8} aria-hidden="true" className="w-fieldicon" />
@@ -596,9 +597,9 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
         <div className="u-card-head">
           <span className="u-k">Watch list</span>
         </div>
-        <ChannelPage key={page.id} page={page} />
         {field}
         {errLine}
+        <ChannelPage key={page.id} page={page} />
       </>
     );
   }
@@ -609,9 +610,9 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
         <div className="u-card-head">
           <span className="u-k">Watch list</span>
         </div>
-        <WatchResults host={host} />
         {field}
         {errLine}
+        <WatchResults host={host} />
       </>
     );
   }
@@ -622,9 +623,9 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
         <div className="u-card-head">
           <span className="u-k">Watch list</span>
         </div>
-        <HistoryPanel onClose={closeHistoryToField} typed={words ? text : ''} onSearch={searchAgain} />
         {field}
         {errLine}
+        <HistoryPanel onClose={closeHistoryToField} typed={words ? text : ''} onSearch={searchAgain} />
       </>
     );
   }
@@ -636,10 +637,10 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           <span className="u-k">Watch list</span>
           {newButton(true)}
         </div>
-        <p className="w-explain">Save the videos, playlists, live streams and Twitch channels you watch here. They stay on this wall; one click plays them in the sky.</p>
         {field}
         {errLine}
         {offerLine}
+        <p className="w-explain">Save the videos, playlists, live streams and Twitch channels you watch here. They stay on this wall; one click plays them in the sky.</p>
       </>
     );
   }
@@ -673,6 +674,9 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           <IconArrowsMaximize size={18} aria-hidden="true" />
         </button>
       </div>
+      {field}
+      {errLine}
+      {offerLine}
       {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} group={view.group} onGroup={chooseGroup} expanded={grownNow} onMore={onGrow} /> : null}
       <ul className={`w-list${list.more ? ' more' : ''}${mode === 'list' ? '' : ` m-${mode}`}`} ref={list.ref} onScroll={list.check}>
         {draft ? (
@@ -846,9 +850,6 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           );
         })}
       </ul>
-      {field}
-      {errLine}
-      {offerLine}
       {libOpen ? <WatchLibrary onClose={closeLibrary} /> : null}
       {rowMenu && rowMenuItem && host ? (
         <RowMenu
