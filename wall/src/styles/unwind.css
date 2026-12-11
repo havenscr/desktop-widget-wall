@@ -1114,10 +1114,11 @@
   -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 30px), rgba(0, 0, 0, 0.15));
   mask-image: linear-gradient(180deg, #000 calc(100% - 30px), rgba(0, 0, 0, 0.15));
 }
-/* The search row sits right under the card head in every view, one row gap (8 px, as the chip row) below it,
-   so opening the history or the results never moves it; the card grows only downward. */
+/* The search row sits right under the card head in every view, so opening the history or the results never moves
+   it; the card grows only downward. 8 px clear of the head's buttons (which hang 3.5 px under the head's box, see
+   .w-card .u-card-head) and 8 px over the next row: the card's row gap on both sides. */
 .w-card .w-field {
-  margin-top: 8px;
+  margin-top: 11.5px;
 }
 .w-row {
   display: flex;
