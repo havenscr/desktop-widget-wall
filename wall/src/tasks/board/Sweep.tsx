@@ -322,7 +322,6 @@ export function Sweep({
         <button
           type="button"
           className="tb-chip sw-expand-btn"
-          aria-pressed={expanded}
           onClick={() => onExpand(!expanded)}
         >
           {expanded ? (
@@ -389,7 +388,7 @@ export function Sweep({
               onClick={(e) => allowed(e, current) && skipForNow(current)}
             >
               <IconPlayerSkipForward size={18} stroke={2} aria-hidden="true" />
-              Skip for now
+              Skip <small>for now</small>
             </button>
             <h2
               className={`sw-name${current.title.length > 70 ? " long" : ""}`}
