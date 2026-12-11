@@ -517,9 +517,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
         ref={fieldRef}
         className="w-paste"
         value={text}
-        placeholder="Search or paste a link"
+        placeholder="Search YouTube, or paste any link"
         aria-label="Search or paste a link"
-        {...tip('Words search YouTube. A YouTube video, playlist, live stream or channel, or a Twitch channel, saves to the list.')}
         spellCheck={false}
         autoComplete="off"
         maxLength={4096}
@@ -1034,8 +1033,10 @@ export function WatchCard() {
       aria-label="Watch list"
       data-rest={resting ? 'true' : 'false'}
       {...zone}
-      onPointerEnter={() => (zone.onPointerEnter(), grow.handlers.onPointerEnter())}
+      onPointerEnter={(e) => (zone.onPointerEnter(), grow.handlers.onPointerEnter(e))}
       onPointerLeave={(e) => (zone.onPointerLeave(e), grow.handlers.onPointerLeave())}
+      onPointerOver={grow.handlers.onPointerOver}
+      onPointerDownCapture={grow.handlers.onPointerDownCapture}
       onFocusCapture={grow.handlers.onFocusCapture}
       onBlurCapture={grow.handlers.onBlurCapture}
     >
