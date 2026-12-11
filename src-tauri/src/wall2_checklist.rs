@@ -32,6 +32,9 @@ const MAX_ITEMS: usize = 200;
 const HASH_HEX: usize = 16;
 /// What every tick that no longer matches the notes says.
 pub(crate) const CHANGED: &str = "The checklist changed; open it again";
+/// What a tick says when the task app took the write but its answer did not show the notes, and a read after it did not show the
+/// line in its new state either.
+pub(crate) const UNCONFIRMED: &str = "Saved, but could not confirm; open it again";
 
 // Section: the grammar (checklist.js, ported)
 
@@ -230,6 +233,8 @@ pub(crate) struct Item {
     pub due: Option<String>,
     pub estimate: Option<String>,
     pub group: Option<String>,
+    /// How many `## Group` headings come before the item (0 before the first): two groups of one name stay two folds.
+    pub fold: u32,
     pub depth: u8,
     /// Byte range of the item's line in the notes (without its `\n`).
     line: (usize, usize),
@@ -264,6 +269,7 @@ pub(crate) fn split_checklist(notes: &str) -> Split {
     }
     let mut items = Vec::new();
     let mut group: Option<String> = None;
+    let mut fold = 0u32;
     let mut i = 0;
     while i < lines.len() {
         let (start, line) = lines[i];
@@ -282,6 +288,7 @@ pub(crate) fn split_checklist(notes: &str) -> Split {
                     break;
                 }
                 group = Some(js_trim(&head).to_string());
+                fold += 1;
                 i += 1;
                 continue;
             }
@@ -295,6 +302,7 @@ pub(crate) fn split_checklist(notes: &str) -> Split {
             due,
             estimate,
             group: group.clone(),
+            fold,
             depth: (width / 2).min(4) as u8,
             line: (start, start + line.len()),
             mark: start + state_at,
@@ -374,6 +382,8 @@ pub struct ChecklistItem {
     pub done: bool,
     pub depth: u8,
     pub group: Option<String>,
+    /// The item's fold: 0 before the first group, then one more for each `## Group` heading.
+    pub fold: u32,
     pub line_hash: String,
 }
 
@@ -406,6 +416,7 @@ pub(crate) fn view(notes: &str) -> ChecklistView {
             done: item.done,
             depth: item.depth,
             group: item.group.as_deref().map(|g| shown(g, MAX_GROUP_CHARS)),
+            fold: item.fold,
             line_hash: line_hash(notes, item),
         })
         .collect();
@@ -466,6 +477,8 @@ fn reason_word(err: &str) -> &'static str {
         "unknown"
     } else if err == CHANGED {
         "changed"
+    } else if err == UNCONFIRMED {
+        "unconfirmed"
     } else if err.starts_with("The service answered") {
         "refused"
     } else if err == "Could not reach the service" {
@@ -514,13 +527,29 @@ fn plan_tick(notes: &str, index: u32, line: &str, block: &str, done: bool) -> Re
     Ok((item.done != done).then(|| flip(notes, item, done)))
 }
 
-/// The notes a PATCH answer says the task app kept, when it says.
+/// The notes a PATCH answer says the task app kept, when it says: a string only. Null, no `notes` key or an answer that is not JSON
+/// says nothing, and the tick reads the task again.
 fn answer_notes(answer: &Value) -> Option<String> {
     match task_of(answer).get("notes") {
         Some(Value::String(s)) => Some(s.clone()),
-        Some(Value::Null) => Some(String::new()),
         _ => None,
     }
+}
+
+/// True when `notes` hold item `index` as a tick left it: the same block and line as before (both hashes mask the state) and the
+/// item in the state sent.
+fn shows_tick(notes: &str, index: u32, line: &str, block: &str, done: bool) -> bool {
+    let split = split_checklist(notes);
+    block_hash(notes, &split) == block && split.items.get(index as usize).is_some_and(|item| item.done == done && line_hash(notes, item) == line)
+}
+
+/// The checklist as the task app kept it after a tick: `sent` when they match, else the kept notes with a warning.
+fn kept_view(kept: &str, sent: &str) -> ChecklistView {
+    let mut v = view(kept);
+    if kept != sent {
+        v.warning = Some("Saved, but the notes changed too".to_string());
+    }
+    v
 }
 
 fn tick(base: &str, id: &str, index: u32, line: &str, block: &str, done: bool) -> Result<ChecklistView, String> {
@@ -542,15 +571,17 @@ fn tick(base: &str, id: &str, index: u32, line: &str, block: &str, done: bool) -
     if resp.status() != 200 {
         return Err(format!("The service answered {}", resp.status()));
     }
-    let answer: Value = serde_json::from_slice(&read_body(resp)?).unwrap_or(Value::Null);
-    match answer_notes(&answer) {
-        Some(kept) if kept != sent => {
-            let mut v = view(&kept);
-            v.warning = Some("Saved, but the notes changed too".to_string());
-            Ok(v)
-        }
-        Some(kept) => Ok(view(&kept)),
-        None => Ok(view(&sent)),
+    // The task app stores notes as sent (type and length checks only, no strip or normalising), so an answer that echoes them can be
+    // compared byte for byte. Its `updated_at` strictly increases per task row, so an edit in the same instant as the read above
+    // cannot pass `expect_updated_at`.
+    let answer: Value = read_body(resp).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+    if let Some(kept) = answer_notes(&answer) {
+        return Ok(kept_view(&kept, &sent));
+    }
+    // No notes in the answer: saved only if a read now shows the line in its new state.
+    match get_json(&format!("{base}/api/tasks/{id}")).and_then(|a| fresh_notes(&a)) {
+        Ok((kept, _)) if shows_tick(&kept, index, line, block, done) => Ok(kept_view(&kept, &sent)),
+        _ => Err(UNCONFIRMED.to_string()),
     }
 }
 
@@ -802,6 +833,92 @@ mod tests {
         let out = tick(&base, "01ABC", 0, &v.items[0].line_hash, &v.block_hash, true).unwrap();
         assert_eq!(out.warning.as_deref(), Some("Saved, but the notes changed too"));
         assert_eq!((out.done, out.total), (1, 2));
+    }
+
+    /// One tick against a server that answers the read, the PATCH with `patch_answer`, then a second read with `reread`.
+    fn tick_with(patch_answer: &str, reread: (u16, String)) -> (Result<ChecklistView, String>, Vec<String>) {
+        let notes = "- [ ] a\n- [ ] b";
+        let v = view(notes);
+        let (base, rx) = server(vec![(200, task_json(notes, "s")), (200, patch_answer.to_string()), reread]);
+        let out = tick(&base, "01ABC", 1, &v.items[1].line_hash, &v.block_hash, true);
+        let seen: Vec<String> = rx.try_iter().chain(std::iter::from_fn(|| rx.recv_timeout(Duration::from_millis(300)).ok())).collect();
+        (out, seen)
+    }
+
+    #[test]
+    fn an_answer_without_notes_is_saved_only_when_a_read_shows_the_tick() {
+        let ticked = task_json("- [ ] a\n- [x] b", "t");
+        for answer in [json!({"task": {"notes": null}}).to_string(), json!({"task": {"id": "01ABC"}}).to_string(), "not json".to_string()] {
+            let (out, seen) = tick_with(&answer, (200, ticked.clone()));
+            let v = out.unwrap_or_else(|e| panic!("{answer}: {e}"));
+            assert_eq!((v.done, v.total, v.warning.clone()), (1, 2, None), "{answer}");
+            assert_eq!(seen.len(), 3, "{answer}: read, PATCH, read again");
+            assert!(seen[2].starts_with("GET /api/tasks/01ABC "), "{answer}");
+        }
+        // The read after shows the old state, or fails: never reported as saved.
+        let (out, _) = tick_with("not json", (200, task_json("- [ ] a\n- [ ] b", "t")));
+        assert_eq!(out, Err(UNCONFIRMED.to_string()));
+        let (out, _) = tick_with(&json!({"task": {"notes": null}}).to_string(), (500, "{}".to_string()));
+        assert_eq!(out, Err(UNCONFIRMED.to_string()));
+        let (out, _) = tick_with("{}", (200, task_json("- [ ] a!\n- [x] b", "t")));
+        assert_eq!(out, Err(UNCONFIRMED.to_string()), "a changed block does not confirm");
+    }
+
+    #[test]
+    fn a_flip_after_a_multibyte_lead_sets_the_right_byte() {
+        for notes in ["\u{a0}- [ ] a\n- [ ] b", "\u{3000}* [ ] wide\n\u{a0}\u{a0}- [X] deep"] {
+            let split = split_checklist(notes);
+            assert_eq!(split.items.len(), 2, "{notes:?}");
+            for item in &split.items {
+                let out = flip(notes, item, !item.done);
+                assert_eq!(out.len(), notes.len());
+                assert_eq!(notes.bytes().zip(out.bytes()).filter(|(a, b)| a != b).count(), 1, "{notes:?}");
+                assert_eq!(split_checklist(&out).items.iter().map(|i| i.done).collect::<Vec<_>>().len(), 2);
+            }
+        }
+        let notes = "\u{3000}* [ ] wide\n\u{a0}\u{a0}- [X] deep";
+        let split = split_checklist(notes);
+        assert_eq!(flip(notes, &split.items[0], true), "\u{3000}* [x] wide\n\u{a0}\u{a0}- [X] deep");
+        assert_eq!(flip(notes, &split.items[1], false), "\u{3000}* [ ] wide\n\u{a0}\u{a0}- [ ] deep");
+    }
+
+    #[test]
+    fn a_tick_on_star_bullets_and_an_upper_x_clear_inside_a_group() {
+        let notes = "## Before\n* [ ] one\n## After\n* [X] two\n* [ ] three\n\nprose";
+        let v = view(notes);
+        assert_eq!(v.items.iter().map(|i| (i.group.clone(), i.fold)).collect::<Vec<_>>(), vec![(Some("Before".into()), 1), (Some("After".into()), 2), (Some("After".into()), 2)]);
+        let sent = "## Before\n* [ ] one\n## After\n* [ ] two\n* [ ] three\n\nprose";
+        let (base, rx) = server(vec![(200, task_json(notes, "s")), (200, task_json(sent, "t"))]);
+        let out = tick(&base, "01ABC", 1, &v.items[1].line_hash, &v.block_hash, false).unwrap();
+        assert_eq!((out.done, out.total, out.warning), (0, 3, None));
+        let patch = rx.iter().nth(1).unwrap();
+        let body: Value = serde_json::from_str(&patch[patch.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+        assert_eq!(body["notes"], json!(sent));
+    }
+
+    #[test]
+    fn two_groups_of_one_name_stay_two_folds() {
+        let v = view("## A\n- [ ] one\n## A\n- [ ] two");
+        assert_eq!(v.items.iter().map(|i| i.fold).collect::<Vec<_>>(), vec![1, 2]);
+        assert_eq!(view("- [ ] lead\n## A\n- [ ] one").items[0].fold, 0);
+    }
+
+    #[test]
+    fn notes_at_exactly_the_cap_tick_and_one_past_it_do_not() {
+        let head = "- [ ] a\n\n";
+        let notes = format!("{head}{}", "p".repeat(MAX_NOTES_CHARS - head.len()));
+        assert_eq!(notes.chars().count(), MAX_NOTES_CHARS);
+        assert_eq!(count(&notes), Some(ChecklistCount { done: 0, total: 1 }));
+        let v = view(&notes);
+        let sent = notes.replacen("[ ]", "[x]", 1);
+        let (base, _rx) = server(vec![(200, task_json(&notes, "s")), (200, task_json(&sent, "t"))]);
+        assert_eq!(tick(&base, "01ABC", 0, &v.items[0].line_hash, &v.block_hash, true).map(|v| v.done), Ok(1));
+        let over = format!("{notes}p");
+        assert_eq!(count(&over), None);
+        let (base, rx) = server(vec![(200, task_json(&over, "s"))]);
+        assert_eq!(tick(&base, "01ABC", 0, &v.items[0].line_hash, &v.block_hash, true), Err("These notes are too long to show here".to_string()));
+        assert!(rx.recv().unwrap().starts_with("GET "));
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "no PATCH");
     }
 
     #[test]

@@ -8,6 +8,8 @@ export interface ChecklistItem {
   done: boolean;
   depth: number;
   group: string | null;
+  /** 0 before the first group, then one more for each `## Group` heading: two groups of one name are two folds. */
+  fold: number;
   line_hash: string;
 }
 
@@ -22,6 +24,8 @@ export interface ChecklistView {
 
 /** What every tick that no longer matches the notes says (the native side's words). */
 export const CHECKLIST_CHANGED = 'The checklist changed; open it again';
+/** A tick the task app took whose answer, and a read after it, did not show the line ticked (the native side's words). */
+export const CHECKLIST_UNCONFIRMED = 'Saved, but could not confirm; open it again';
 /** The reason shown when the task app did not answer; the tick may still have landed. */
 export const NO_ANSWER_CHECKLIST = 'No answer from the task app; open the checklist again before ticking';
 
@@ -64,18 +68,27 @@ export async function checkLine(id: string, item: Pick<ChecklistItem, 'index' | 
 /** One fold of the pop-out: a `## Group` and its items, or the items before the first group (name null, never folds). */
 export interface ChecklistFold {
   name: string | null;
-  /** The fold's key: its place among the folds, so two groups of one name fold apart. */
+  /** The fold's key: its name and which fold of that name it is (the first `A` is `A#0`, the next `A#1`), so two groups of one name
+   * fold apart and an open group stays open after the checklist is read again. */
   key: string;
   items: ChecklistItem[];
   done: number;
 }
 
-/** The items in their folds, in order. A group name that comes back after another group starts a new fold. */
+/** The items in their folds, in order. Each `## Group` heading starts a new fold, even one with the name of the group before it. */
 export function foldsOf(items: ChecklistItem[]): ChecklistFold[] {
   const out: ChecklistFold[] = [];
+  const seen = new Map<string, number>();
+  let fold: number | null = null;
   for (const it of items) {
     const last = out[out.length - 1];
-    if (!last || last.name !== it.group) out.push({ name: it.group, key: `${out.length}`, items: [], done: 0 });
+    if (!last || it.fold !== fold || last.name !== it.group) {
+      const name = it.group === null ? '' : `g:${it.group}`;
+      const n = seen.get(name) ?? 0;
+      seen.set(name, n + 1);
+      out.push({ name: it.group, key: `${name}#${n}`, items: [], done: 0 });
+    }
+    fold = it.fold;
     const f = out[out.length - 1];
     f.items.push(it);
     if (it.done) f.done++;
@@ -113,6 +126,39 @@ export function writeShowAll(id: string, all: boolean, storage: Pick<Storage, 'g
   } catch {
     // Storage full or blocked: the choice lasts while the pop-out is open.
   }
+}
+
+/** How a tick's outcome reaches the board: the counts for the card's pill, and a note for the board when the pop-out is gone. */
+export interface TickOutcome {
+  counts: (c: { done: number; total: number }) => void;
+  /** A failure or warning that came back after the pop-out closed: the board's note shows it. */
+  late: (text: string) => void;
+  /** True while the pop-out that started the tick is still open (it then says the outcome itself). */
+  alive: () => boolean;
+}
+
+/**
+ * Runs one tick under the task's lock (`hold`) and settles its outcome whether or not the pop-out is still open: the counts always
+ * reach the card, and a failure or warning after the pop-out closed goes to the board's note. Null, and nothing sent, while the task
+ * is busy; else the tick's own promise, for the pop-out to show.
+ */
+export function saveTick(hold: (run: () => Promise<unknown>) => boolean, run: () => Promise<ChecklistView>, out: TickOutcome): Promise<ChecklistView> | null {
+  let job: Promise<ChecklistView> | null = null;
+  const ran = hold(() => {
+    job = run().then(
+      (v) => {
+        out.counts({ done: v.done, total: v.total });
+        if (v.warning && !out.alive()) out.late(`Checklist: ${v.warning}`);
+        return v;
+      },
+      (e: unknown) => {
+        if (!out.alive()) out.late(`Checklist: ${e instanceof Error && e.message !== '' ? e.message : 'Could not save the tick'}`);
+        throw e;
+      },
+    );
+    return job;
+  });
+  return ran ? job : null;
 }
 
 /** What a screen reader hears when an item is ticked or cleared. */

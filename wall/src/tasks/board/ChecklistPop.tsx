@@ -2,7 +2,7 @@ import { IconCheck, IconChevronDown, IconChevronRight, IconX } from '@tabler/ico
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { TaskItem } from '../model';
-import { CHECKLIST_CHANGED, checkAnnouncement, checkLine, firstOpen, foldsOf, readChecklist, readShowAll, writeShowAll, type ChecklistItem, type ChecklistView } from './checklistTask';
+import { CHECKLIST_CHANGED, CHECKLIST_UNCONFIRMED, checkAnnouncement, checkLine, firstOpen, foldsOf, readChecklist, readShowAll, writeShowAll, type ChecklistItem, type ChecklistView } from './checklistTask';
 import { menuFloor } from './MoveMenu';
 import { swallowNextClick } from './TaskMenu';
 
@@ -42,7 +42,7 @@ export function ChecklistPop({
   task,
   pill,
   busy,
-  hold,
+  save,
   onCounts,
   onOpenTask,
   onClose,
@@ -52,9 +52,10 @@ export function ChecklistPop({
   pill: HTMLElement;
   /** True while another write for this task runs (the editor's Save, a menu write). */
   busy: boolean;
-  /** Runs one tick under the task's lock; false when the task is busy. */
-  hold: (run: () => Promise<unknown>) => boolean;
-  /** The checklist's counts after a read or a tick, for the card's pill. */
+  /** Runs one tick under the task's lock and settles its outcome on the board even after the pop-out closes (`alive` false then);
+   * null when the task is busy. */
+  save: (run: () => Promise<ChecklistView>, alive: () => boolean) => Promise<ChecklistView> | null;
+  /** The checklist's counts after a read, for the card's pill (a tick's counts go through `save`). */
   onCounts: (c: { done: number; total: number }) => void;
   onOpenTask: () => void;
   onClose: (restore: boolean) => void;
@@ -72,6 +73,8 @@ export function ChecklistPop({
   const [pos, setPos] = useState<{ left: number; top: number; flipped: boolean; maxHeight: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
+  // True from a tick's click to its outcome: a second click before the next render is dropped quietly.
+  const flying = useRef(false);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const countsRef = useRef(onCounts);
@@ -161,27 +164,37 @@ export function ChecklistPop({
   };
 
   const tick = (it: ChecklistItem) => {
-    if (!view || pending || busy) return;
+    if (!view || flying.current || pending || busy) return;
     const done = !it.done;
     const block = view.block_hash;
-    const ran = hold(async () => {
-      setPending({ index: it.index, done });
-      setNote(null);
-      try {
-        const v = await checkLine(id, it, block, done);
-        if (!mounted.current) return;
-        setView(v);
-        setKept((k) => new Set(k).add(it.index));
-        countsRef.current({ done: v.done, total: v.total });
-        setSaid(checkAnnouncement(done));
-        if (v.warning) setNote(v.warning);
-      } catch (e) {
-        if (mounted.current) setNote(e instanceof Error ? e.message : 'Could not save the tick');
-      } finally {
+    flying.current = true;
+    setPending({ index: it.index, done });
+    setNote(null);
+    const job = save(() => checkLine(id, it, block, done), () => mounted.current);
+    if (job === null) {
+      flying.current = false;
+      setPending(null);
+      setNote('Another change to this task is saving');
+      return;
+    }
+    job
+      .then(
+        (v) => {
+          if (!mounted.current) return;
+          setView(v);
+          // The ticked item stays in view; when the block moved (the notes changed too) the old indexes mean nothing, so none stay.
+          setKept((k) => (v.block_hash === block ? new Set(k).add(it.index) : new Set()));
+          setSaid(checkAnnouncement(done));
+          if (v.warning) setNote(v.warning);
+        },
+        (e: unknown) => {
+          if (mounted.current) setNote(e instanceof Error ? e.message : 'Could not save the tick');
+        },
+      )
+      .finally(() => {
+        flying.current = false;
         if (mounted.current) setPending(null);
-      }
-    });
-    if (!ran) setNote('Another change to this task is saving');
+      });
   };
 
   const keys = (e: KeyboardEvent) => {
@@ -189,6 +202,22 @@ export function ChecklistPop({
       e.preventDefault();
       e.stopPropagation();
       onClose(true);
+      return;
+    }
+    // A dialog: Tab and Shift+Tab wrap inside it.
+    if (e.key === 'Tab' && root.current) {
+      const list = Array.from(root.current.querySelectorAll<HTMLElement>('button:not([disabled])')).filter((b) => b.tabIndex >= 0);
+      if (list.length === 0) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      const at = document.activeElement;
+      if (e.shiftKey && (at === first || at === root.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (at === last || at === root.current)) {
+        e.preventDefault();
+        first.focus();
+      }
     }
   };
 
@@ -227,7 +256,7 @@ export function ChecklistPop({
       return next;
     });
 
-  const changed = note === CHECKLIST_CHANGED;
+  const changed = note === CHECKLIST_CHANGED || note === CHECKLIST_UNCONFIRMED;
   return createPortal(
     <div
       ref={root}

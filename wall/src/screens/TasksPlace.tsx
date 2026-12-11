@@ -13,6 +13,7 @@ import { ListMenu } from '../tasks/board/ListMenu';
 import { BoardEditor } from '../tasks/board/BoardEditor';
 import { TaskMenu } from '../tasks/board/TaskMenu';
 import { ChecklistPop } from '../tasks/board/ChecklistPop';
+import { saveTick } from '../tasks/board/checklistTask';
 import { useTaskMenu } from '../tasks/board/useTaskMenu';
 import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
 import { useKnownSets } from '../meet/useKnownSets';
@@ -114,6 +115,13 @@ export function TasksPlace() {
   const [checkOpen, setCheckOpen] = useState<{ id: string; pill: HTMLElement } | null>(null);
   const [checkSeen, setCheckSeen] = useState<{ at: number | null; counts: Record<string, { done: number; total: number }> }>({ at: null, counts: {} });
   const seen = checkSeen.at === t.lastOk ? checkSeen.counts : {};
+  const lastOk = useRef(t.lastOk);
+  lastOk.current = t.lastOk;
+  // Counts a read or a tick saw, kept until the board's next read (a tick that lands after its pop-out closed still counts).
+  const noteCounts = useCallback((id: string, c: { done: number; total: number }) => {
+    const at = lastOk.current;
+    setCheckSeen((cur) => ({ at, counts: { ...(cur.at === at ? cur.counts : {}), [id]: c } }));
+  }, []);
   const rows = visibleRows(t.tasks, t.hidden).map((r) => (seen[r.id] && r.checklist ? { ...r, checklist: seen[r.id] } : r));
   // The Friday sweep: the chip counts stale tasks not settled this week. Every settled decision is in the week's stored record (read again when the
   // week changes), so a reload or the next Friday on a wall left running starts from the right set.
@@ -345,11 +353,11 @@ export function TasksPlace() {
             task={checkTask}
             pill={checkOpen.pill}
             busy={menu.busy(checkTask.id)}
-            hold={(run) => menu.hold(checkTask.id, run)}
-            onCounts={(c) => {
+            save={(run, alive) => {
               const id = checkTask.id;
-              setCheckSeen((cur) => ({ at: t.lastOk, counts: { ...(cur.at === t.lastOk ? cur.counts : {}), [id]: c } }));
+              return saveTick((r) => menu.hold(id, r), run, { counts: (c) => noteCounts(id, c), late: (text) => menu.say({ kind: 'err', text }), alive });
             }}
+            onCounts={(c) => noteCounts(checkTask.id, c)}
             onOpenTask={() => {
               const { id, pill } = checkOpen;
               setCheckOpen(null);

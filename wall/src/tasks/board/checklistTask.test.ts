@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const invoke = vi.fn();
 vi.mock('../../bridge/tauri', () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
 
-import { CHECKLIST_CHANGED, NO_ANSWER_CHECKLIST, VIEW_KEY, checkLine, firstOpen, foldsOf, readChecklist, readShowAll, writeShowAll, type ChecklistItem } from './checklistTask';
+import { CHECKLIST_CHANGED, NO_ANSWER_CHECKLIST, VIEW_KEY, checkLine, firstOpen, foldsOf, readChecklist, readShowAll, saveTick, writeShowAll, type ChecklistItem, type ChecklistView } from './checklistTask';
 import { CHECK_POP_W, placeChecklist } from './ChecklistPop';
 import { marksWords, rowMarks } from '../model';
 
 afterEach(() => invoke.mockReset());
 
-const it_ = (index: number, group: string | null, done = false): ChecklistItem => ({ index, text: `item ${index}`, done, depth: 0, group, line_hash: index.toString(16).padStart(16, '0') });
+const it_ = (index: number, group: string | null, done = false, fold = group === null ? 0 : 1): ChecklistItem => ({ index, text: `item ${index}`, done, depth: 0, group, fold, line_hash: index.toString(16).padStart(16, '0') });
 const view = { items: [it_(0, null)], block_hash: 'b'.repeat(16), done: 0, total: 1 };
 
 describe('readChecklist and checkLine', () => {
@@ -39,7 +39,7 @@ describe('readChecklist and checkLine', () => {
 
 describe('folds', () => {
   it('keeps order, starts a fold at each group change, and counts done', () => {
-    const f = foldsOf([it_(0, null), it_(1, 'A', true), it_(2, 'A'), it_(3, 'B', true), it_(4, 'A')]);
+    const f = foldsOf([it_(0, null), it_(1, 'A', true, 1), it_(2, 'A', false, 1), it_(3, 'B', true, 2), it_(4, 'A', false, 3)]);
     expect(f.map((x) => [x.name, x.items.length, x.done])).toEqual([
       [null, 1, 0],
       ['A', 2, 1],
@@ -47,6 +47,19 @@ describe('folds', () => {
       ['A', 1, 0],
     ]);
     expect(new Set(f.map((x) => x.key)).size).toBe(4);
+  });
+  it('keeps two adjacent groups of one name apart, keyed by name and occurrence', () => {
+    const f = foldsOf([it_(0, 'A', false, 1), it_(1, 'A', false, 2), it_(2, 'B', false, 3), it_(3, 'A', true, 4)]);
+    expect(f.map((x) => [x.name, x.items.length])).toEqual([
+      ['A', 1],
+      ['A', 1],
+      ['B', 1],
+      ['A', 1],
+    ]);
+    expect(f.map((x) => x.key)).toEqual(['g:A#0', 'g:A#1', 'g:B#0', 'g:A#2']);
+    // Read again after a group was added above: the keys follow the names, so the open group stays the same group.
+    const again = foldsOf([it_(0, 'New', false, 1), it_(1, 'A', false, 2), it_(2, 'A', false, 3)]);
+    expect(again.map((x) => x.key)).toEqual(['g:New#0', 'g:A#0', 'g:A#1']);
   });
   it('opens only the first group with an open item', () => {
     const f = foldsOf([it_(0, 'Done', true), it_(1, 'Next'), it_(2, 'Later')]);
@@ -98,5 +111,43 @@ describe('row marks', () => {
     const task = { id: 't', title: 'T', due_at: null, due_is_all_day: false, quadrant: 'q1', checklist: { done: 9, total: 5 } };
     expect(rowMarks(task)).toMatchObject({ clDone: 5, clTotal: 5 });
     expect(marksWords({ ...task, checklist: { done: 2, total: 5 } })).toBe('2 of 5 checklist items');
+  });
+});
+
+describe('saveTick', () => {
+  const v = (done: number, warning?: string): ChecklistView => ({ items: [], block_hash: 'b'.repeat(16), done, total: 3, warning });
+  const lock = () => {
+    let held = false;
+    return (run: () => Promise<unknown>) => {
+      if (held) return false;
+      held = true;
+      void run().catch(() => undefined).finally(() => (held = false));
+      return true;
+    };
+  };
+  it('counts reach the card and a late failure reaches the board after the pop-out closed', async () => {
+    const counts = vi.fn();
+    const late = vi.fn();
+    let open = true;
+    const ok = saveTick(lock(), () => Promise.resolve(v(2)), { counts, late, alive: () => open });
+    open = false;
+    await ok;
+    expect(counts).toHaveBeenCalledWith({ done: 2, total: 3 });
+    expect(late).not.toHaveBeenCalled();
+    const bad = saveTick(lock(), () => Promise.reject(new Error(CHECKLIST_CHANGED)), { counts, late, alive: () => open });
+    await expect(bad).rejects.toThrow(CHECKLIST_CHANGED);
+    expect(late).toHaveBeenCalledWith(`Checklist: ${CHECKLIST_CHANGED}`);
+    const warned = saveTick(lock(), () => Promise.resolve(v(1, 'Saved, but the notes changed too')), { counts, late, alive: () => false });
+    await warned;
+    expect(late).toHaveBeenLastCalledWith('Checklist: Saved, but the notes changed too');
+  });
+  it('an open pop-out says its own failure, and a busy task sends nothing', async () => {
+    const late = vi.fn();
+    const run = vi.fn(() => Promise.reject(new Error('The service answered 500')));
+    await expect(saveTick(lock(), run, { counts: vi.fn(), late, alive: () => true })).rejects.toThrow('500');
+    expect(late).not.toHaveBeenCalled();
+    const never = vi.fn(() => Promise.resolve(v(1)));
+    expect(saveTick(() => false, never, { counts: vi.fn(), late, alive: () => true })).toBeNull();
+    expect(never).not.toHaveBeenCalled();
   });
 });

@@ -198,7 +198,7 @@ interface MockExtra {
 }
 const EXTRAS: Record<string, MockExtra> = {
   b1: { sub: [1, 3], made: 20, upd: 3 },
-  b2: { sub: [2, 5], notes: true, links: 3, files: 1, comments: 4, made: 30, upd: 2 },
+  b2: { sub: [1, 4], notes: true, links: 3, files: 1, comments: 4, made: 30, upd: 2 },
   b3: { notes: true, made: 9, upd: 9 },
   b5: { links: 1, files: 2, made: 40, upd: 15 },
   b6: { sub: [0, 2], made: 5, upd: 0 },
@@ -474,7 +474,13 @@ export function registerTaskMocks(): void {
   const hex = (n: number) => n.toString(16).padStart(16, '0');
   const checkView = (id: string) => {
     const list = checklists.get(id) ?? [];
-    return { items: list.map((c, index) => ({ index, ...c, line_hash: hex(index + 1) })), block_hash: hex(0xb10c0000 + checkVer), done: list.filter((c) => c.done).length, total: list.length };
+    // A fold for each run of one group (each `## Group` heading in real notes).
+    let fold = 0;
+    const items = list.map((c, index) => {
+      if (c.group !== null && (index === 0 || list[index - 1]!.group !== c.group)) fold++;
+      return { index, ...c, fold, line_hash: hex(index + 1) };
+    });
+    return { items, block_hash: hex(0xb10c0000 + checkVer), done: list.filter((c) => c.done).length, total: list.length };
   };
   const checkTask = (id: unknown) => {
     if (typeof id !== 'string' || !board.some((b) => b.id === id)) throw new Error('Unknown task');
