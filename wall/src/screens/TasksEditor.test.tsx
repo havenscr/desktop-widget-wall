@@ -494,6 +494,30 @@ it('clearing the due of a repeating task stops Save at a question in the foot: S
   expect(document.querySelector('.tb-mnote.ok')?.textContent).toBe('Repeat cleared: a repeating task needs a due date');
 });
 
+it('Stop repeating saves the form as it is now: a title typed while the question showed goes with the cleared due', async () => {
+  mocks.set('wall2_task_due', (a) => {
+    sent.push(['wall2_task_due', a]);
+    if ((a as { stopRepeatAt?: string }).stopRepeatAt === 'v7') return { needsConfirm: false, repeatCleared: true };
+    return { needsConfirm: true, repeatCleared: false, updatedAt: 'v7' };
+  });
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  fireEvent.change(within(dialog()).getByLabelText('Due'), { target: { value: '' } });
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+  await flush();
+  expect(sent).toEqual([['wall2_task_due', { id: 'a', due: 'clear' }]]);
+  // Typed while the question shows: Stop repeating must save it, not the draft from before the question.
+  fireEvent.change(within(dialog()).getByLabelText('Title'), { target: { value: 'Alpha renamed ' } });
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Stop repeating' }));
+  await flush();
+  expect(sent.slice(1)).toEqual([
+    ['wall2_task_title', { id: 'a', title: 'Alpha renamed' }],
+    ['wall2_task_due', { id: 'a', due: 'clear', stopRepeatAt: 'v7' }],
+  ]);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
 it('Stop repeating after the task changed is refused with the reason, and nothing is cleared', async () => {
   mocks.set('wall2_task_due', (a) => {
     sent.push(['wall2_task_due', a]);

@@ -38,6 +38,8 @@ export interface TaskEditorProps {
   /** Fields to set in the current draft, applied once each time `key` changes; every other field and the open tag menu stay
    * (the board's Keep it puts the saved due back). Meet leaves it out. */
   patch?: { key: number; fields: Partial<TaskDraft> } | null;
+  /** Told the current draft on every change, so a caller that saves from outside the form (a question in the foot) saves what is shown. */
+  onDraft?: (draft: TaskDraft) => void;
 }
 
 /**
@@ -63,12 +65,16 @@ export function TaskEditor({
   listHint = null,
   below,
   patch = null,
+  onDraft,
 }: TaskEditorProps) {
   const [d, setD] = useState<TaskDraft>(initial);
   const patchKey = patch?.key;
   useEffect(() => {
     if (patch) setD((old) => ({ ...old, ...patch.fields }));
   }, [patchKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    onDraft?.(d);
+  }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tagMenu, setTagMenu] = useState(false);
   const id = useId();
   const picks = useMemo(() => duePicks(now), [now]);
