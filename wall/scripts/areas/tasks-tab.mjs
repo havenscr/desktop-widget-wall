@@ -782,9 +782,9 @@ export default {
       variant('Sweep, the card, Pick a day open', 'sweep=on', { click: '.tb-sweep >> .sw-key.pick', checks: ['.tb'] }),
       variant('Sweep, the card after Skip for now', 'sweep=on', { click: '.tb-sweep >> .sw-skip', checks: ['.tb'] }),
       variant('Sweep, a failed snooze', 'sweep=on&sweepn=1&sweepfail=1', { click: '.tb-sweep >> .sw-key.snz >> .sw-cap >> .sw-endkeys .sw-key', checks: ['.tb'] }),
-      // Expanded, the board column runs past its own grid row on purpose (the sweep's own rule measures how far), so the shared check
-      // holds the sweep's body inside the sweep instead.
-      variant('Sweep, expanded', 'sweep=on', { click: '.tb-sweep >> .sw-expand-btn', checks: ['.sw-body'] }),
+      // Expanded, the board column runs past the top band on purpose (the sweep's own rule measures how far), so the shared check holds it
+      // to the viewport only.
+      variant('Sweep, expanded', 'sweep=on', { click: '.tb-sweep >> .sw-expand-btn', checks: ['.tb'], viewportOnly: true }),
       variant('Sweep, the back step after a failed write', 'sweep=on&sweepn=1&sweepfail=1', { click: '.tb-sweep >> .sw-key.next >> .sw-err button:nth-child(2)', checks: ['.tb'] }),
     ],
     measurements: { tasksTab: measureTasks },
