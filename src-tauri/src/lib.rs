@@ -4132,6 +4132,7 @@ pub fn run() {
             wall2_checklist::wall2_task_check_line,
             wall2_feeds::wall2_task_title,
             wall2_feeds::wall2_task_time,
+            wall2_feeds::wall2_task_snooze,
             wall2_feeds::wall2_task_tags,
             wall2_feeds::wall2_subtask_done,
             wall2_feeds::wall2_task_tag_list,

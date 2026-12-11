@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import { resetReports, retryFor } from '../../tools/reports';
-import { dueFields } from './dueTask';
+import { DUE_REPEAT_ASK_ELSEWHERE, dueFields } from './dueTask';
 import { useTasksBoard } from './useTasksBoard';
 import { normTitle, RECENT_KEY, recentTitles } from '../../meet/followupsModel';
 
@@ -358,6 +358,20 @@ it('a due pick that fails after an unread good pick goes back to that pick date,
   expect(result.current.dueErrors.a).toBe('nope');
   hold.open();
   await flush();
+});
+
+it('a due clear the task app answers with a repeat question writes nothing and says why, never success', async () => {
+  const due = { due_at: '2027-03-12T00:00:00Z', due_is_all_day: true };
+  mocks.set('wall2_tasks_board', () => [{ ...row('a'), ...due }]);
+  mocks.set('wall2_task_due', async () => ({ needsConfirm: true, repeatCleared: false, updatedAt: 'v1' }));
+  const { result } = renderHook(() => useTasksBoard());
+  await flush();
+  act(() => result.current.setDue('a', 'clear', 'Due cleared'));
+  await flush();
+  expect(result.current.tasks[0]!.due_at).toBe(due.due_at);
+  expect(result.current.dueErrors.a).toBe(DUE_REPEAT_ASK_ELSEWHERE);
+  expect(result.current.dueNote).toContain(`Could not set the due date: ${DUE_REPEAT_ASK_ELSEWHERE}`);
+  expect(result.current.dueBusy.has('a')).toBe(false);
 });
 
 it('a due error clears on a later read showing the aimed date with the all-day flag, and not on the same date as a timed due', async () => {

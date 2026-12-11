@@ -15,6 +15,7 @@ import { TaskMenu } from '../tasks/board/TaskMenu';
 import { ChecklistPop } from '../tasks/board/ChecklistPop';
 import { saveTick } from '../tasks/board/checklistTask';
 import { useTaskMenu } from '../tasks/board/useTaskMenu';
+import { REPEAT_CLEARED } from '../tasks/board/snooze';
 import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
 import { useKnownSets } from '../meet/useKnownSets';
 import { Sweep } from '../tasks/board/Sweep';
@@ -333,6 +334,7 @@ export function TasksPlace() {
             subError={t.subErrors[editTask.id]}
             onSubtask={(subId, done) => t.setSubtask(editTask.id, subId, done, subtaskAnnouncement(done))}
             held={menu.busy(editTask.id)}
+            onRepeatCleared={() => menu.say({ kind: 'ok', text: REPEAT_CLEARED })}
           />
         )}
         {menu.open && menuTask && !menuGone && (
@@ -343,6 +345,7 @@ export function TasksPlace() {
             row={menu.open.row}
             at={menu.open.at}
             busy={menu.busy(menuTask.id)}
+            confirm={menu.confirm === menuTask.id}
             onPick={(action) => menu.pick(menuTask, action)}
             onClose={menu.close}
           />

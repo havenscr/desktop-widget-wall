@@ -1128,11 +1128,22 @@ fn join_list_names(tasks: &mut [TaskItem], buckets: &Value) {
     }
 }
 
+/// The checks before a task is marked done: the window, a well formed id, then one a read showed: the board's (and the
+/// ones the wall added), or the small reads' (Home's chores tick through here too).
+fn check_done(label: &str, id: &str, board: &[String], reads: &ShownReads) -> Result<(), String> {
+    crate::wall2_meet::require_wall2(label)?;
+    if !valid_task_id(id) {
+        return Err("Invalid task id".to_string());
+    }
+    check_open_any(label, id, board, reads)
+}
+
 #[tauri::command]
 pub async fn wall2_task_done(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String) -> Result<(), String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    if !valid_task_id(&id) {
-        return Err("Invalid task id".to_string());
+    {
+        let reads = SHOWN_TASKS.lock().map_err(|_| "Unknown task".to_string())?;
+        check_done(window.label(), &id, &board_ids(), &reads)?;
     }
     let base = read_base(&app, "tasksBaseUrl", true)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -1428,11 +1439,12 @@ fn parse_due_date(raw: &str) -> Option<i64> {
 
 /// The request body of a due change, built only from the typed choice: "today", "tomorrow", "next_week"
 /// (the coming Monday; seven days on when today is Monday), "clear" or "date:YYYY-MM-DD" (today to two years
-/// ahead). A day is all day, as `add_body` writes it.
+/// ahead). A day is all day, as `add_body` writes it. A clear also clears the reminder; `wall2_task_due` sends it through the
+/// snooze's clear, which reads the task first for a repeat.
 fn set_due_body(due: &str, now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
     let today = (now + off(now)).div_euclid(86_400);
     let days = match due {
-        "clear" => return Ok(serde_json::json!({"due_at": Value::Null, "due_is_all_day": 0})),
+        "clear" => return Ok(serde_json::json!({"due_at": Value::Null, "due_is_all_day": 0, "reminder_at": Value::Null})),
         "today" => 0,
         "tomorrow" => 1,
         "next_week" => 7 - (today + 3).rem_euclid(7),
@@ -1460,15 +1472,32 @@ fn check_set_due(label: &str, id: &str, due: &str, board: &[String], now: i64, o
     Ok(body)
 }
 
+/// Sends a checked due change. A clear goes the way of the menu's Clear due: the reminder goes too, and a repeat only for the
+/// version the wall asked about (`stop_repeat_at`). Blocking; run off the async runtime.
+fn due_write(base: &str, id: &str, body: &Value, clear: bool, stop_repeat_at: Option<&str>) -> Result<SnoozeOut, String> {
+    if clear {
+        snooze_write(base, id, Slot::Clear, stop_repeat_at)
+    } else {
+        patch_task(base, id, body).map(|_| SnoozeOut::default())
+    }
+}
+
 /// Sets or clears the due date of a task the board showed. The body is built here from the typed choice alone.
 /// Nothing is logged but fixed words.
 #[tauri::command]
-pub async fn wall2_task_due(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, due: String) -> Result<(), String> {
+pub async fn wall2_task_due(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    id: String,
+    due: String,
+    stop_repeat_at: Option<String>,
+) -> Result<SnoozeOut, String> {
     crate::wall2_meet::require_wall2(window.label())?;
     let board = board_ids();
     let body = check_set_due(window.label(), &id, &due, &board, now_epoch(), &local_offset_secs)?;
     let base = read_base(&app, "tasksBaseUrl", true)?;
-    let out = tauri::async_runtime::spawn_blocking(move || patch_task(&base, &id, &body))
+    let clear = due == "clear";
+    let out = tauri::async_runtime::spawn_blocking(move || due_write(&base, &id, &body, clear, stop_repeat_at.as_deref()))
         .await
         .map_err(|_| "The request did not finish".to_string())?;
     match &out {
@@ -1551,17 +1580,20 @@ fn board_due_day(id: &str) -> Option<i64> {
 
 /// The request body of a time change: the day "YYYY-MM-DD" (today to two years ahead, or `kept`, the day the task already has
 /// in the board's last read, even when it has passed) at the local time "HH:MM", as that moment in UTC and not all day; with no
-/// time, the day all day (midnight UTC, as `add_body` writes it). A local time the clock change skips is refused.
+/// time, the day all day (midnight UTC, as `add_body` writes it). The reminder is set to the same moment, or cleared when all
+/// day, as AE Tasks writes them. A local time the clock change skips is refused.
 fn set_time_body(due: &str, time: Option<&str>, kept: Option<i64>, now: i64, off: &dyn Fn(i64) -> i64) -> Result<Value, String> {
     let today = (now + off(now)).div_euclid(86_400);
     let day = parse_due_date(due).ok_or_else(|| "Invalid due".to_string())?;
     let days = if day < today && kept == Some(day) { day - today } else { add_due_days(&format!("date:{due}"), today)? };
     let Some(time) = time else {
-        return Ok(serde_json::json!({"due_at": all_day_due(now, off, days), "due_is_all_day": 1}));
+        return Ok(serde_json::json!({"due_at": all_day_due(now, off, days), "due_is_all_day": 1, "reminder_at": Value::Null}));
     };
     let secs = parse_hhmm(time).ok_or_else(|| "Invalid time".to_string())?;
     let utc = local_to_utc((today + days) * 86_400 + secs, off)?;
-    Ok(serde_json::json!({"due_at": utc_minute(utc), "due_is_all_day": 0}))
+    // Written to both fields, as AE Tasks' editor does: the alarm is what carries the time through to the phone.
+    let stamp = utc_minute(utc);
+    Ok(serde_json::json!({"due_at": stamp, "due_is_all_day": 0, "reminder_at": stamp}))
 }
 
 /// The checks before a time change, in order: the window, the day and time, then the id (shown by the last good board read).
@@ -1587,6 +1619,382 @@ pub async fn wall2_task_time(window: tauri::WebviewWindow, app: tauri::AppHandle
     match &out {
         Ok(_) => eprintln!("wall2 task time: changed"),
         Err(_) => eprintln!("wall2 task time: refused or failed"),
+    }
+    out
+}
+
+// Section: snoozing a task
+
+/// A snooze choice, parsed from its typed name before anything is read.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Slot {
+    /// A "later today" reminder at this local hour (one of `LATER_HOURS`): the hour the menu showed, so a row left open past
+    /// the two hour gap is refused instead of landing on the next hour.
+    LaterAt(i64),
+    TomorrowAm,
+    TomorrowPm,
+    Weekend,
+    NextMon,
+    NextTue,
+    /// A picked day (days since the epoch) and, when a time was picked, its seconds after local midnight.
+    Date(i64, Option<i64>),
+    Clear,
+}
+
+/// "later:13", "later:18", "tomorrow_am", "tomorrow_pm", "weekend", "next_mon", "next_tue", "clear",
+/// "date:YYYY-MM-DD" or "date:YYYY-MM-DDTHH:MM". Nothing else passes.
+fn parse_slot(raw: &str) -> Result<Slot, String> {
+    let bad = || "Invalid snooze".to_string();
+    Ok(match raw {
+        "later:13" => Slot::LaterAt(13),
+        "later:18" => Slot::LaterAt(18),
+        "tomorrow_am" => Slot::TomorrowAm,
+        "tomorrow_pm" => Slot::TomorrowPm,
+        "weekend" => Slot::Weekend,
+        "next_mon" => Slot::NextMon,
+        "next_tue" => Slot::NextTue,
+        "clear" => Slot::Clear,
+        _ => {
+            let pick = raw.strip_prefix("date:").ok_or_else(bad)?;
+            let (day, time) = match pick.split_once('T') {
+                Some((day, time)) => (day, Some(parse_hhmm(time).ok_or_else(bad)?)),
+                None => (pick, None),
+            };
+            Slot::Date(parse_due_date(day).ok_or_else(bad)?, time)
+        }
+    })
+}
+
+/// The two hours "later today" can land on, and how far ahead one must be to be offered (AE Tasks' laterSlots, `>=`).
+const LATER_HOURS: [i64; 2] = [13, 18];
+const LATER_GAP_SECS: i64 = 2 * 3600;
+
+/// The Pacific clock's offset at an instant, by the US rule: daylight time from 2:00 on the second Sunday of March
+/// (10:00 UTC) to 2:00 on the first Sunday of November (09:00 UTC).
+fn pacific_offset_secs(utc: i64) -> i64 {
+    let (year, _, _) = crate::wall2_meet::civil_from_days((utc - 8 * 3600).div_euclid(86_400));
+    let first_sunday = |m: i64| {
+        let d1 = days_from_civil(year, m, 1);
+        d1 + (7 - (d1 + 4).rem_euclid(7)) % 7
+    };
+    let start = (first_sunday(3) + 7) * 86_400 + 10 * 3600;
+    let end = first_sunday(11) * 86_400 + 9 * 3600;
+    if (start..end).contains(&utc) { -7 * 3600 } else { -8 * 3600 }
+}
+
+/// The zone the task app keeps "My clock" times in, by IANA name. Floating tasks are snoozed only when it is this one.
+const SNOOZE_HOME_TZ: &str = "America/Los_Angeles";
+
+/// The PC's clock offset at an instant, or None when Windows cannot say. A snooze never falls back to UTC.
+#[cfg(windows)]
+fn local_offset_checked(utc: i64) -> Option<i64> {
+    use windows::Win32::Foundation::SYSTEMTIME;
+    use windows::Win32::System::Time::SystemTimeToTzSpecificLocalTime;
+    let (y, m, d) = crate::wall2_meet::civil_from_days(utc.div_euclid(86_400));
+    let rem = utc.rem_euclid(86_400);
+    let universal = SYSTEMTIME {
+        wYear: u16::try_from(y).ok()?,
+        wMonth: m as u16,
+        wDayOfWeek: 0,
+        wDay: d as u16,
+        wHour: (rem / 3600) as u16,
+        wMinute: ((rem % 3600) / 60) as u16,
+        wSecond: (rem % 60) as u16,
+        wMilliseconds: 0,
+    };
+    let mut local = SYSTEMTIME::default();
+    // SAFETY: both pointers are valid for the call; None means the current time zone.
+    unsafe { SystemTimeToTzSpecificLocalTime(None, &universal, &mut local) }.ok()?;
+    let secs = days_from_civil(local.wYear as i64, local.wMonth as i64, local.wDay as i64) * 86_400
+        + local.wHour as i64 * 3600
+        + local.wMinute as i64 * 60
+        + local.wSecond as i64;
+    Some(secs - utc)
+}
+
+#[cfg(not(windows))]
+fn local_offset_checked(utc: i64) -> Option<i64> {
+    Some(local_offset_secs(utc))
+}
+
+/// What a snooze or a due clear does: write this body, or ask first because the task repeats.
+#[derive(Debug, PartialEq)]
+enum SnoozePlan {
+    Write { body: Value, repeat_cleared: bool },
+    Confirm,
+}
+
+/// The answer of a snooze or a due change: whether the wall must ask before clearing a repeat, and whether a repeat
+/// was cleared with the due.
+#[derive(Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnoozeOut {
+    needs_confirm: bool,
+    repeat_cleared: bool,
+    /// With `needs_confirm`: the `updated_at` the question was asked about. Stop repeating sends it back, and the clear is
+    /// refused when the task changed in between.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    updated_at: Option<String>,
+}
+
+/// The facts a snooze decides on, from a fresh read of the task. Every key the guard decides on must be in the answer,
+/// as null or a value; the task must still be an open task.
+struct SnoozeFacts {
+    due_day: Option<i64>,
+    repeats: bool,
+    floating: bool,
+}
+
+fn snooze_facts(task: &Value, off: &dyn Fn(i64) -> i64) -> Result<SnoozeFacts, String> {
+    let incomplete = || "The task app's answer was incomplete".to_string();
+    for key in ["devops", "recurrence", "kind", "status", "floating", "updated_at"] {
+        if task.get(key).is_none() {
+            return Err(incomplete());
+        }
+    }
+    task_stamp(task)?;
+    if task.get("kind").and_then(Value::as_str) != Some("task") || task.get("status").and_then(Value::as_str) != Some("open") {
+        return Err("The task changed; open it again".to_string());
+    }
+    let flag = |v: Option<&Value>| v.is_some_and(|v| v.as_i64() == Some(1) || v.as_bool() == Some(true));
+    let repeats = match task.get("recurrence") {
+        None | Some(Value::Null) => false,
+        Some(Value::String(s)) => !s.trim().is_empty(),
+        Some(_) => true,
+    };
+    let due_day = match task.get("due_at") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(due_day_of(s, flag(task.get("due_is_all_day")), off).ok_or_else(incomplete)?),
+        Some(_) => return Err(incomplete()),
+    };
+    Ok(SnoozeFacts { due_day, repeats, floating: flag(task.get("floating")) })
+}
+
+/// The read's `updated_at`, a non-empty string; anything else is an incomplete answer.
+fn task_stamp(task: &Value) -> Result<&str, String> {
+    task.get("updated_at")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "The task app's answer was incomplete".to_string())
+}
+
+/// The day a calendar date is held as when all day: midnight UTC of that date.
+fn day_stamp(day: i64) -> String {
+    let (y, m, d) = crate::wall2_meet::civil_from_days(day);
+    format!("{y:04}-{m:02}-{d:02}T00:00:00Z")
+}
+
+/// The local hour `hour` of today, for each "later today" hour still two hours or more ahead.
+fn later_slots(today: i64, now: i64, off: &dyn Fn(i64) -> i64) -> Vec<i64> {
+    LATER_HOURS
+        .iter()
+        .filter_map(|h| local_to_utc(today * 86_400 + h * 3600, off).ok())
+        .filter(|utc| *utc >= now + LATER_GAP_SECS)
+        .collect()
+}
+
+/// The Monday that starts next week: the coming Monday, or a week on from it when that is tomorrow (on a Sunday).
+fn next_week_monday(today: i64) -> i64 {
+    let sunday_first = (today + 4).rem_euclid(7);
+    let ahead = match (8 - sunday_first) % 7 {
+        0 => 7,
+        n => n,
+    };
+    if ahead == 1 { today + 8 } else { today + ahead }
+}
+
+/// The plan for a snooze, from the slot, the task's fresh read, the clock and the PC's offset lookup. Reminder instants
+/// are the PC's wall clock; a floating task is snoozed only when the PC and the task app's home zone are both Pacific, now
+/// and at the instant written. `home_tz` is asked only when that matters.
+fn snooze_plan(
+    slot: Slot,
+    task: &Value,
+    stop_repeat: bool,
+    now: i64,
+    off: &dyn Fn(i64) -> Option<i64>,
+    home_tz: &dyn Fn() -> Option<String>,
+) -> Result<SnoozePlan, String> {
+    let failed = std::cell::Cell::new(false);
+    let o = |t: i64| {
+        off(t).unwrap_or_else(|| {
+            failed.set(true);
+            0
+        })
+    };
+    let plan = snooze_plan_at(slot, task, stop_repeat, now, &o, home_tz);
+    if failed.get() {
+        return Err("Could not read this PC's time zone".to_string());
+    }
+    plan
+}
+
+fn snooze_plan_at(
+    slot: Slot,
+    task: &Value,
+    stop_repeat: bool,
+    now: i64,
+    o: &dyn Fn(i64) -> i64,
+    home_tz: &dyn Fn() -> Option<String>,
+) -> Result<SnoozePlan, String> {
+    let facts = snooze_facts(task, o)?;
+    let today = (now + o(now)).div_euclid(86_400);
+    let passed = || "That time has passed".to_string();
+    let at = |day: i64, secs: i64| local_to_utc(day * 86_400 + secs, o);
+    let reminder_ok = |utc: i64| -> Result<(), String> {
+        if !facts.floating {
+            return Ok(());
+        }
+        let pacific = o(now) == pacific_offset_secs(now) && o(utc) == pacific_offset_secs(utc);
+        if pacific && home_tz().as_deref() == Some(SNOOZE_HOME_TZ) {
+            Ok(())
+        } else {
+            Err("Snooze this one in AE Tasks".to_string())
+        }
+    };
+    let with_alarm = |day: i64, hour: i64| -> Result<Value, String> {
+        let utc = at(day, hour * 3600)?;
+        reminder_ok(utc)?;
+        Ok(serde_json::json!({"due_at": day_stamp(day), "due_is_all_day": 1, "reminder_at": utc_minute(utc)}))
+    };
+    let body = match slot {
+        Slot::LaterAt(hour) => {
+            if facts.due_day.is_some_and(|d| d > today) {
+                return Err(passed());
+            }
+            // Only the hour the row showed, and only while it is still offered (two hours or more ahead).
+            let utc = at(today, hour * 3600).map_err(|_| passed())?;
+            if !later_slots(today, now, o).contains(&utc) {
+                return Err(passed());
+            }
+            reminder_ok(utc)?;
+            serde_json::json!({"reminder_at": utc_minute(utc)})
+        }
+        Slot::TomorrowAm => with_alarm(today + 1, 9)?,
+        Slot::TomorrowPm => with_alarm(today + 1, 13)?,
+        Slot::Weekend => {
+            let sunday_first = (today + 4).rem_euclid(7);
+            if !(1..=4).contains(&sunday_first) {
+                return Err(passed());
+            }
+            with_alarm(today + 6 - sunday_first, 9)?
+        }
+        Slot::NextMon => with_alarm(next_week_monday(today), 9)?,
+        Slot::NextTue => with_alarm(next_week_monday(today) + 1, 9)?,
+        Slot::Date(day, time) => {
+            if day < today {
+                return Err("That date has passed".to_string());
+            }
+            if day - today > MAX_DUE_DAYS {
+                return Err("That date is too far ahead".to_string());
+            }
+            match time {
+                None => serde_json::json!({"due_at": day_stamp(day), "due_is_all_day": 1, "reminder_at": Value::Null}),
+                Some(secs) => {
+                    let utc = at(day, secs)?;
+                    if utc < now {
+                        return Err(passed());
+                    }
+                    reminder_ok(utc)?;
+                    let stamp = utc_minute(utc);
+                    serde_json::json!({"due_at": stamp, "due_is_all_day": 0, "reminder_at": stamp})
+                }
+            }
+        }
+        Slot::Clear => {
+            if facts.repeats && !stop_repeat {
+                return Ok(SnoozePlan::Confirm);
+            }
+            let mut body = serde_json::json!({"due_at": Value::Null, "due_is_all_day": 0, "reminder_at": Value::Null});
+            if facts.repeats {
+                // A repeating task with no due date is a shape the task app's sync rejects, so the rule leaves with the date.
+                body["recurrence"] = Value::Null;
+            }
+            return Ok(SnoozePlan::Write { body, repeat_cleared: facts.repeats });
+        }
+    };
+    Ok(SnoozePlan::Write { body, repeat_cleared: false })
+}
+
+/// The task app's home zone, from a task list read (only list reads carry it). A read of dropped drafts is the smallest
+/// list there is. None when it cannot be read. Checked on the server: GET /api/tasks returns `home_tz` on every list, and
+/// `status=dropped` and `kind=draft` are filters it accepts.
+fn read_home_tz(base: &str) -> Option<String> {
+    let body = get_json_capped(&format!("{base}/api/tasks?status=dropped&kind=draft"), MAX_BODY).ok()?;
+    body.get("home_tz").and_then(Value::as_str).map(str::to_string)
+}
+
+/// A fresh read of one task, for a write that decides on what it holds now.
+fn read_task(base: &str, id: &str) -> Result<Value, String> {
+    get_json(&format!("{base}/api/tasks/{id}"))
+}
+
+/// PATCH a task only if it has not changed since `updated_at` (the exact string the fresh read gave). The task app answers
+/// 409 and writes nothing when it has.
+fn patch_task_guarded(base: &str, id: &str, mut body: Value, updated_at: &str) -> Result<(), String> {
+    body["expect_updated_at"] = Value::String(updated_at.to_string());
+    match agent()
+        .request("PATCH", &format!("{base}/api/tasks/{id}"))
+        .set("Content-Type", "application/json")
+        .send_string(&body.to_string())
+    {
+        Ok(resp) => require_ok(resp).map(|_| ()),
+        Err(ureq::Error::Status(409, _)) => Err("The task changed; open it again".to_string()),
+        Err(err) => Err(describe(err)),
+    }
+}
+
+/// Read the task, plan the write and send it guarded by the read's `updated_at`. `stop_repeat_at` is the `updated_at` a
+/// repeat question was asked about: the repeat may go only when the task is still that version. Blocking; run off the async
+/// runtime.
+fn snooze_write(base: &str, id: &str, slot: Slot, stop_repeat_at: Option<&str>) -> Result<SnoozeOut, String> {
+    let task = read_task(base, id)?;
+    let stamp = task_stamp(&task)?;
+    if stop_repeat_at.is_some_and(|seen| seen != stamp) {
+        return Err("The task changed; open it again".to_string());
+    }
+    let plan = snooze_plan(slot, &task, stop_repeat_at.is_some(), now_epoch(), &local_offset_checked, &|| read_home_tz(base))?;
+    match plan {
+        SnoozePlan::Confirm => Ok(SnoozeOut { needs_confirm: true, repeat_cleared: false, updated_at: Some(stamp.to_string()) }),
+        SnoozePlan::Write { body, repeat_cleared } => {
+            patch_task_guarded(base, id, body, stamp)?;
+            Ok(SnoozeOut { needs_confirm: false, repeat_cleared, updated_at: None })
+        }
+    }
+}
+
+/// The checks before a snooze, in order: the window, the slot, then the id (shown by the last good board read; the small
+/// reads do not count).
+fn check_snooze(label: &str, id: &str, slot: &str, board: &[String]) -> Result<Slot, String> {
+    crate::wall2_meet::require_wall2(label)?;
+    let slot = parse_slot(slot)?;
+    check_open_any(label, id, board, &ShownReads::new())?;
+    Ok(slot)
+}
+
+/// Snoozes a task the board showed: a reminder later today, or a new due date with an alarm, a picked date, or no due
+/// (`clear`; on a repeating task only with `stop_repeat_at`, the `updatedAt` a `needsConfirm` answer gave, else it answers
+/// `needsConfirm` and writes nothing). The body is
+/// built here from the slot and a fresh read of the task, and sent guarded by that read's `updated_at`. Nothing is logged
+/// but fixed words.
+#[tauri::command]
+pub async fn wall2_task_snooze(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    id: String,
+    slot: String,
+    stop_repeat_at: Option<String>,
+) -> Result<SnoozeOut, String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let board = board_ids();
+    let slot = check_snooze(window.label(), &id, &slot, &board)?;
+    let base = read_base(&app, "tasksBaseUrl", true)?;
+    let out = tauri::async_runtime::spawn_blocking(move || snooze_write(&base, &id, slot, stop_repeat_at.as_deref()))
+        .await
+        .map_err(|_| "The request did not finish".to_string())?;
+    match &out {
+        Ok(o) if o.needs_confirm => eprintln!("wall2 task snooze: asked to confirm"),
+        Ok(_) => eprintln!("wall2 task snooze: changed"),
+        Err(_) => eprintln!("wall2 task snooze: refused or failed"),
     }
     out
 }
@@ -1903,8 +2311,17 @@ fn remember_in_n(reads: &mut ShownReads, key: &str, tasks: &[TaskItem], limit: u
     };
     reads.push(entry);
     while reads.len() > MAX_SHOWN_READS {
-        reads.remove(0);
+        // Home's chores read is never the one dropped: Work's list chips each make a kind of read, so a few picks would
+        // otherwise push it out and Home's tick (`wall2_task_done`) would answer "Unknown task" until Home read again.
+        let pinned = chores_read_key();
+        let oldest = reads.iter().position(|r| r.key != pinned).unwrap_or(0);
+        reads.remove(oldest);
     }
+}
+
+/// The key of Home's chores read (`CHORES_TODAY_ARGS` in `wall/src/home/useChores.ts`: tag home, due today).
+fn chores_read_key() -> String {
+    read_key(&Some("home".to_string()), &None, &None, true)
 }
 
 fn shown_in(reads: &ShownReads, id: &str) -> bool {
@@ -2514,6 +2931,7 @@ mod tests {
             ("pub async fn wall2_task_estimate(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_title(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_time(", "crate::wall2_meet::require_wall2(window.label())?;"),
+            ("pub async fn wall2_task_snooze(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_tags(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_subtask_done(", "crate::wall2_meet::require_wall2(window.label())?;"),
             ("pub async fn wall2_task_tag_list(", "crate::wall2_meet::require_wall2(window.label())?;"),
@@ -2879,7 +3297,7 @@ mod tests {
         assert_eq!(one("today", &off), json!({"due_at": "2026-03-08T00:00:00Z", "due_is_all_day": 1}));
         assert_eq!(one("tomorrow", &off), json!({"due_at": "2026-03-09T00:00:00Z", "due_is_all_day": 1}));
         assert_eq!(one("next_week", &off), json!({"due_at": "2026-03-09T00:00:00Z", "due_is_all_day": 1}));
-        assert_eq!(one("clear", &off), json!({"due_at": null, "due_is_all_day": 0}));
+        assert_eq!(one("clear", &off), json!({"due_at": null, "due_is_all_day": 0, "reminder_at": null}));
         assert_eq!(one("date:2026-03-20", &off), json!({"due_at": "2026-03-20T00:00:00Z", "due_is_all_day": 1}));
         assert_eq!(one("date:2026-03-08", &off)["due_at"], "2026-03-08T00:00:00Z");
         // The local day decides, not the UTC one.
@@ -2893,7 +3311,7 @@ mod tests {
         assert_eq!(set_due_body("next_week", monday, &off).unwrap()["due_at"], "2026-03-16T00:00:00Z");
         let wednesday = ADD_NOW + 3 * 86_400;
         assert_eq!(set_due_body("next_week", wednesday, &off).unwrap()["due_at"], "2026-03-16T00:00:00Z");
-        assert_eq!(one("clear", &off).as_object().unwrap().len(), 2);
+        assert_eq!(one("clear", &off).as_object().unwrap().len(), 3);
     }
 
     #[test]
@@ -2950,8 +3368,8 @@ mod tests {
         // ADD_NOW is Sunday 2026-03-08 in UTC; the task is due Thursday 2026-03-05 in the board's last read.
         let off = |_: i64| 0;
         let kept = parse_due_date("2026-03-05");
-        assert_eq!(set_time_body("2026-03-05", Some("09:00"), kept, ADD_NOW, &off), Ok(json!({"due_at": "2026-03-05T09:00:00Z", "due_is_all_day": 0})));
-        assert_eq!(set_time_body("2026-03-05", None, kept, ADD_NOW, &off), Ok(json!({"due_at": "2026-03-05T00:00:00Z", "due_is_all_day": 1})));
+        assert_eq!(set_time_body("2026-03-05", Some("09:00"), kept, ADD_NOW, &off), Ok(json!({"due_at": "2026-03-05T09:00:00Z", "due_is_all_day": 0, "reminder_at": "2026-03-05T09:00:00Z"})));
+        assert_eq!(set_time_body("2026-03-05", None, kept, ADD_NOW, &off), Ok(json!({"due_at": "2026-03-05T00:00:00Z", "due_is_all_day": 1, "reminder_at": null})));
         assert_eq!(set_time_body("2026-03-04", Some("09:00"), kept, ADD_NOW, &off), Err("That date has passed".to_string()));
         assert_eq!(set_time_body("2026-03-05", Some("09:00"), None, ADD_NOW, &off), Err("That date has passed".to_string()));
         let board = vec!["t1".to_string()];
@@ -2969,11 +3387,11 @@ mod tests {
         // ADD_NOW is Sunday 2026-03-08 in UTC.
         let off = |_: i64| 0;
         let behind = |_: i64| -8 * 3600;
-        assert_eq!(set_time_body("2026-03-13", Some("09:00"), None, ADD_NOW, &off), Ok(json!({"due_at": "2026-03-13T09:00:00Z", "due_is_all_day": 0})));
-        assert_eq!(set_time_body("2026-03-13", Some("09:00"), None, ADD_NOW, &behind), Ok(json!({"due_at": "2026-03-13T17:00:00Z", "due_is_all_day": 0})));
+        assert_eq!(set_time_body("2026-03-13", Some("09:00"), None, ADD_NOW, &off), Ok(json!({"due_at": "2026-03-13T09:00:00Z", "due_is_all_day": 0, "reminder_at": "2026-03-13T09:00:00Z"})));
+        assert_eq!(set_time_body("2026-03-13", Some("09:00"), None, ADD_NOW, &behind), Ok(json!({"due_at": "2026-03-13T17:00:00Z", "due_is_all_day": 0, "reminder_at": "2026-03-13T17:00:00Z"})));
         assert_eq!(set_time_body("2026-03-13", Some("18:30"), None, ADD_NOW, &behind).unwrap()["due_at"], "2026-03-14T02:30:00Z");
         // No time: back to all day on that day.
-        assert_eq!(set_time_body("2026-03-13", None, None, ADD_NOW, &behind), Ok(json!({"due_at": "2026-03-13T00:00:00Z", "due_is_all_day": 1})));
+        assert_eq!(set_time_body("2026-03-13", None, None, ADD_NOW, &behind), Ok(json!({"due_at": "2026-03-13T00:00:00Z", "due_is_all_day": 1, "reminder_at": null})));
         for bad in ["9:00", "24:00", "12:60", "", "09:00:00", "0900"] {
             assert_eq!(set_time_body("2026-03-13", Some(bad), None, ADD_NOW, &off), Err("Invalid time".to_string()), "{bad:?}");
         }
@@ -3030,7 +3448,7 @@ mod tests {
         let clear = set_due_body("clear", ADD_NOW, &off).unwrap();
         let (base, rx) = add_server(200, "");
         assert_eq!(patch_task(&base, "t1", &clear), Ok(()));
-        assert!(rx.recv_timeout(Duration::from_secs(5)).unwrap().ends_with(r#"{"due_at":null,"due_is_all_day":0}"#));
+        assert!(rx.recv_timeout(Duration::from_secs(5)).unwrap().ends_with(r#"{"due_at":null,"due_is_all_day":0,"reminder_at":null}"#));
         for code in [201u16, 204, 400, 404, 500, 302, 307] {
             assert_eq!(patch_task(&add_server(code, "").0, "t1", &body), Err(format!("The service answered {code}")), "{code}");
         }
@@ -4328,5 +4746,334 @@ mod tests {
         let odd = shape_security(&json!({"ok": true, "summary": {"health": {"firewalla": {"api": "sideways", "boxOnline": "yes"}}}}));
         let fw = odd.firewalla.unwrap();
         assert_eq!((fw.api.as_str(), fw.box_online), ("unknown", None));
+    }
+
+    const SNOOZE_CASES: &str = include_str!("../../wall/src/tasks/board/snoozeCases.json");
+
+    /// A wall clock "YYYY-MM-DDTHH:MM" on the Pacific clock, as UTC.
+    fn pacific_at(raw: &str) -> i64 {
+        let day = parse_due_date(&raw[..10]).unwrap();
+        local_to_utc(day * 86_400 + parse_hhmm(&raw[11..]).unwrap(), &pacific_offset_secs).unwrap()
+    }
+
+    /// A fresh task read for a case: an open plain task, with the case's own fields on top and its dropped keys removed.
+    fn snooze_task(case: &Value) -> Value {
+        let mut task = json!({"id": "t1", "kind": "task", "status": "open", "devops": null, "recurrence": null, "floating": 0,
+            "updated_at": "2027-03-01T00:00:00Z", "due_at": null, "due_is_all_day": 0});
+        if let Some(extra) = case.get("task").and_then(Value::as_object) {
+            for (k, v) in extra {
+                task[k] = v.clone();
+            }
+        }
+        for k in case.get("drop").and_then(Value::as_array).into_iter().flatten() {
+            task.as_object_mut().unwrap().remove(k.as_str().unwrap());
+        }
+        task
+    }
+
+    fn pacific_plan(slot: &str, task: &Value, now: i64) -> Result<SnoozePlan, String> {
+        let off = |t: i64| Some(pacific_offset_secs(t));
+        parse_slot(slot).and_then(|slot| snooze_plan(slot, task, false, now, &off, &|| Some(SNOOZE_HOME_TZ.to_string())))
+    }
+
+    fn written(plan: Result<SnoozePlan, String>) -> Option<Value> {
+        match plan {
+            Ok(SnoozePlan::Write { body, .. }) => Some(body),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn snooze_show_cases_from_the_shared_file() {
+        let cases: Value = serde_json::from_str(SNOOZE_CASES).unwrap();
+        for case in cases["shown"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let now = pacific_at(case["now"].as_str().unwrap());
+            let today = (now + pacific_offset_secs(now)).div_euclid(86_400);
+            let mut task = snooze_task(case);
+            if let Some(due) = case["due"].as_str() {
+                task["due_at"] = json!(format!("{due}T00:00:00Z"));
+                task["due_is_all_day"] = json!(1);
+            }
+            let expect = &case["expect"];
+            // Each "later today" hour is accepted exactly when a reminder row shows it.
+            let shown: Vec<&str> = ["later", "tonight"].iter().filter_map(|k| expect[*k].as_str()).collect();
+            for hour in LATER_HOURS {
+                let got = written(pacific_plan(&format!("later:{hour}"), &task, now)).map(|b| b["reminder_at"].as_str().unwrap().to_string());
+                let hm = format!("{hour:02}:00");
+                let want = shown.contains(&hm.as_str()).then(|| {
+                    utc_minute(local_to_utc(today * 86_400 + parse_hhmm(&hm).unwrap(), &pacific_offset_secs).unwrap())
+                });
+                assert_eq!(got, want, "{name}: later:{hour}");
+            }
+            for (key, slot) in [("tomorrow", "tomorrow_am"), ("tomorrow", "tomorrow_pm"), ("weekend", "weekend"), ("next_mon", "next_mon"), ("next_tue", "next_tue")] {
+                let got = written(pacific_plan(slot, &task, now)).map(|b| b["due_at"].as_str().unwrap()[..10].to_string());
+                assert_eq!(got.as_deref(), expect[key].as_str(), "{name}: {slot}");
+            }
+            for (slot, want) in case.get("instants").and_then(Value::as_object).into_iter().flatten() {
+                let got = written(pacific_plan(slot, &task, now)).unwrap();
+                assert_eq!(got["reminder_at"], *want, "{name}: {slot} instant");
+            }
+        }
+    }
+
+    #[test]
+    fn snooze_write_cases_from_the_shared_file() {
+        let cases: Value = serde_json::from_str(SNOOZE_CASES).unwrap();
+        let pacific = |t: i64| Some(pacific_offset_secs(t));
+        let utc = |_: i64| Some(0);
+        let pst_only = |_: i64| Some(-8 * 3600);
+        let fails = |_: i64| None;
+        for case in cases["writes"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let now = pacific_at(case["now"].as_str().unwrap());
+            let off: &dyn Fn(i64) -> Option<i64> = match case.get("pc").and_then(Value::as_str) {
+                None => &pacific,
+                Some("utc") => &utc,
+                Some("pst_only") => &pst_only,
+                Some("fails") => &fails,
+                Some(other) => panic!("{name}: unknown pc {other}"),
+            };
+            let home = case.get("home_tz").and_then(Value::as_str).unwrap_or(SNOOZE_HOME_TZ).to_string();
+            let stop = case.get("stop_repeat").and_then(Value::as_bool).unwrap_or(false);
+            let got = parse_slot(case["slot"].as_str().unwrap())
+                .and_then(|slot| snooze_plan(slot, &snooze_task(case), stop, now, off, &|| Some(home.clone())));
+            if let Some(err) = case.get("error") {
+                assert_eq!(got, Err(err.as_str().unwrap().to_string()), "{name}");
+            } else if case.get("confirm").is_some() {
+                assert_eq!(got, Ok(SnoozePlan::Confirm), "{name}");
+            } else {
+                let repeat_cleared = case.get("repeat_cleared").is_some();
+                assert_eq!(got, Ok(SnoozePlan::Write { body: case["body"].clone(), repeat_cleared }), "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn snooze_reads_the_home_zone_only_for_a_floating_reminder() {
+        let asked = std::cell::Cell::new(0);
+        let off = |t: i64| Some(pacific_offset_secs(t));
+        let home = || {
+            asked.set(asked.get() + 1);
+            Some(SNOOZE_HOME_TZ.to_string())
+        };
+        let now = pacific_at("2027-03-10T10:59");
+        let plain = json!({"kind": "task", "status": "open", "devops": null, "recurrence": null, "floating": 0, "updated_at": "x"});
+        assert!(snooze_plan(Slot::TomorrowAm, &plain, false, now, &off, &home).is_ok());
+        let mut floating = plain.clone();
+        floating["floating"] = json!(true);
+        assert!(snooze_plan(Slot::Date(parse_due_date("2027-04-02").unwrap(), None), &floating, false, now, &off, &home).is_ok());
+        assert_eq!(asked.get(), 0);
+        assert!(snooze_plan(Slot::TomorrowAm, &floating, false, now, &off, &home).is_ok());
+        assert_eq!(asked.get(), 1);
+        assert_eq!(snooze_plan(Slot::TomorrowAm, &floating, false, now, &off, &|| None), Err("Snooze this one in AE Tasks".to_string()));
+    }
+
+    #[test]
+    fn snooze_slots_parse_exactly() {
+        assert_eq!(parse_slot("next_tue"), Ok(Slot::NextTue));
+        assert_eq!(parse_slot("date:2027-04-02T14:30"), Ok(Slot::Date(parse_due_date("2027-04-02").unwrap(), Some(14 * 3600 + 30 * 60))));
+        assert_eq!(parse_slot("date:2027-04-02"), Ok(Slot::Date(parse_due_date("2027-04-02").unwrap(), None)));
+        assert_eq!(parse_slot("later:13"), Ok(Slot::LaterAt(13)));
+        assert_eq!(parse_slot("later:18"), Ok(Slot::LaterAt(18)));
+        for bad in ["", "Later", "later", "tonight", "later:12", "later:", "later:013", "soon", "date:", "date:2027-02-30", "date:2027-04-02T", "date:2027-04-02T24:00", "date:2027-04-02T9:00",
+            "date:2027-04-02 14:30", "2027-04-02", "date:2027-04-02T14:30Z"] {
+            assert_eq!(parse_slot(bad), Err("Invalid snooze".to_string()), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn snooze_pacific_rule_matches_the_test_clock() {
+        let start = pacific_at("2026-01-01T00:00");
+        for hour in 0..(3 * 366 * 24) {
+            let t = start + hour * 3600;
+            assert_eq!(pacific_offset_secs(t), los_angeles(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn snooze_checks_the_window_then_the_slot_then_a_board_id() {
+        let board = vec!["t1".to_string()];
+        assert_eq!(check_snooze("wall2", "t1", "later:13", &board), Ok(Slot::LaterAt(13)));
+        assert!(check_snooze("main", "t1", "later:13", &board).is_err());
+        assert_eq!(check_snooze("wall2", "t1", "nap", &board), Err("Invalid snooze".to_string()));
+        assert_eq!(check_snooze("wall2", "t2", "later:13", &board), Err("Unknown task".to_string()));
+        assert_eq!(check_snooze("wall2", "t1", "later:13", &[]), Err("Unknown task".to_string()));
+    }
+
+    #[test]
+    fn snooze_later_row_left_open_past_its_gap_is_refused() {
+        // The menu opened at 10:59 shows Later today at 1 PM (and Tonight at 6 PM); the click lands at 11:01.
+        let task = snooze_task(&json!({}));
+        let opened = pacific_at("2027-03-10T10:59");
+        let first = later_slots((opened + pacific_offset_secs(opened)).div_euclid(86_400), opened, &pacific_offset_secs)[0];
+        assert_eq!(utc_minute(first), "2027-03-10T21:00:00Z");
+        let clicked = pacific_at("2027-03-10T11:01");
+        assert_eq!(pacific_plan("later:13", &task, clicked), Err("That time has passed".to_string()));
+        // The other row still means 6 PM, the hour it showed.
+        assert_eq!(written(pacific_plan("later:18", &task, clicked)).unwrap()["reminder_at"], json!("2027-03-11T02:00:00Z"));
+    }
+
+    #[test]
+    fn snooze_patch_sends_the_stamp_and_maps_a_conflict() {
+        let (base, rx) = add_server(200, "{}");
+        assert_eq!(patch_task_guarded(&base, "t1", json!({"reminder_at": null}), "2027-03-01T00:00:00Z"), Ok(()));
+        let sent = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(sent.starts_with("PATCH /api/tasks/t1 "), "{sent}");
+        let body: Value = serde_json::from_str(&sent[sent.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+        assert_eq!(body, json!({"reminder_at": null, "expect_updated_at": "2027-03-01T00:00:00Z"}));
+        let (base, _rx) = add_server(409, r#"{"error":"task changed since it was read; fetch it again and retry"}"#);
+        assert_eq!(patch_task_guarded(&base, "t1", json!({}), "x"), Err("The task changed; open it again".to_string()));
+        let (base, _rx) = add_server(500, "{}");
+        assert_eq!(patch_task_guarded(&base, "t1", json!({}), "x"), Err("The service answered 500".to_string()));
+    }
+
+    /// A server that answers `answers` in turn on one listener, one connection each, and sends every request it read.
+    fn seq_server(answers: Vec<(u16, &'static str)>) -> (String, std::sync::mpsc::Receiver<String>) {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for (code, body) in answers {
+                let Ok((mut s, _)) = listener.accept() else { return };
+                let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut seen = Vec::new();
+                let mut buf = [0u8; 4096];
+                loop {
+                    let text = String::from_utf8_lossy(&seen).to_string();
+                    if let Some(i) = text.find("\r\n\r\n") {
+                        let want = text[..i]
+                            .to_lowercase()
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok()))
+                            .unwrap_or(0);
+                        if seen.len() >= i + 4 + want {
+                            break;
+                        }
+                    }
+                    match s.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => seen.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let _ = tx.send(String::from_utf8_lossy(&seen).to_string());
+                let _ = s.write_all(format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
+            }
+        });
+        (base, rx)
+    }
+
+    const REPEAT_TASK: &str = r#"{"id":"t1","kind":"task","status":"open","devops":null,"recurrence":"weekly","floating":0,"updated_at":"2027-03-01T10:00:00.123Z","due_at":"2027-03-12T00:00:00Z","due_is_all_day":1}"#;
+    const REPEAT_STAMP: &str = "2027-03-01T10:00:00.123Z";
+
+    fn patch_body(sent: &str) -> Value {
+        assert!(sent.starts_with("PATCH /api/tasks/t1 "), "{sent}");
+        serde_json::from_str(&sent[sent.find("\r\n\r\n").unwrap() + 4..]).unwrap()
+    }
+
+    #[test]
+    fn snooze_write_reads_the_task_then_sends_its_stamp() {
+        let wait = Duration::from_secs(5);
+        // A repeat asks first, and the answer names the version it asked about.
+        let (base, rx) = seq_server(vec![(200, REPEAT_TASK)]);
+        assert_eq!(
+            snooze_write(&base, "t1", Slot::Clear, None),
+            Ok(SnoozeOut { needs_confirm: true, repeat_cleared: false, updated_at: Some(REPEAT_STAMP.to_string()) })
+        );
+        assert!(rx.recv_timeout(wait).unwrap().starts_with("GET /api/tasks/t1 "));
+        assert_eq!(serde_json::to_value(SnoozeOut { needs_confirm: true, repeat_cleared: false, updated_at: Some("s".into()) }).unwrap(),
+            json!({"needsConfirm": true, "repeatCleared": false, "updatedAt": "s"}));
+        assert_eq!(serde_json::to_value(SnoozeOut::default()).unwrap(), json!({"needsConfirm": false, "repeatCleared": false}));
+        // Stop repeating for that version clears both, guarded by the fresh read's stamp.
+        let (base, rx) = seq_server(vec![(200, REPEAT_TASK), (200, "{}")]);
+        assert_eq!(snooze_write(&base, "t1", Slot::Clear, Some(REPEAT_STAMP)), Ok(SnoozeOut { needs_confirm: false, repeat_cleared: true, updated_at: None }));
+        assert!(rx.recv_timeout(wait).unwrap().starts_with("GET /api/tasks/t1 "));
+        assert_eq!(
+            patch_body(&rx.recv_timeout(wait).unwrap()),
+            json!({"due_at": null, "due_is_all_day": 0, "reminder_at": null, "recurrence": null, "expect_updated_at": REPEAT_STAMP})
+        );
+        // The task changed after the question: refused, and nothing is sent after the read.
+        let (base, rx) = seq_server(vec![(200, REPEAT_TASK), (200, "{}")]);
+        assert_eq!(snooze_write(&base, "t1", Slot::Clear, Some("2027-02-01T00:00:00Z")), Err("The task changed; open it again".to_string()));
+        assert!(rx.recv_timeout(wait).unwrap().starts_with("GET /api/tasks/t1 "));
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+        let (base, _rx) = seq_server(vec![(200, REPEAT_TASK), (409, "{}")]);
+        assert_eq!(snooze_write(&base, "t1", Slot::Clear, Some(REPEAT_STAMP)), Err("The task changed; open it again".to_string()));
+        // The fresh read fails: nothing is written.
+        for (code, body, want) in [
+            (404, "{}", "The service answered 404"),
+            (500, "{}", "The service answered 500"),
+            (503, "busy", "The service answered 503"),
+            (200, "<html>", "The answer was not JSON"),
+        ] {
+            let (base, rx) = seq_server(vec![(code, body), (200, "{}")]);
+            assert_eq!(snooze_write(&base, "t1", Slot::Clear, Some(REPEAT_STAMP)), Err(want.to_string()), "{code} {body}");
+            assert!(rx.recv_timeout(wait).unwrap().starts_with("GET "));
+            assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "{code} {body}: wrote after a failed read");
+        }
+        // A stamp that is not a string is an incomplete answer, with or without a stop.
+        let odd = r#"{"id":"t1","kind":"task","status":"open","devops":null,"recurrence":"weekly","floating":0,"updated_at":17,"due_at":null,"due_is_all_day":0}"#;
+        for stop in [None, Some("17")] {
+            let (base, _rx) = seq_server(vec![(200, odd)]);
+            assert_eq!(snooze_write(&base, "t1", Slot::Clear, stop), Err("The task app's answer was incomplete".to_string()));
+        }
+    }
+
+    #[test]
+    fn due_clear_goes_through_the_repeat_question_end_to_end() {
+        let wait = Duration::from_secs(5);
+        let clear = set_due_body("clear", 0, &|_| 0).unwrap();
+        let (base, rx) = seq_server(vec![(200, REPEAT_TASK)]);
+        let asked = due_write(&base, "t1", &clear, true, None).unwrap();
+        assert_eq!(asked, SnoozeOut { needs_confirm: true, repeat_cleared: false, updated_at: Some(REPEAT_STAMP.to_string()) });
+        assert!(rx.recv_timeout(wait).unwrap().starts_with("GET /api/tasks/t1 "));
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+        let (base, rx) = seq_server(vec![(200, REPEAT_TASK), (200, "{}")]);
+        let stopped = due_write(&base, "t1", &clear, true, asked.updated_at.as_deref()).unwrap();
+        assert_eq!(stopped, SnoozeOut { needs_confirm: false, repeat_cleared: true, updated_at: None });
+        rx.recv_timeout(wait).unwrap();
+        assert_eq!(
+            patch_body(&rx.recv_timeout(wait).unwrap()),
+            json!({"due_at": null, "due_is_all_day": 0, "reminder_at": null, "recurrence": null, "expect_updated_at": REPEAT_STAMP})
+        );
+        // A set date is one plain PATCH, with no read first.
+        let (base, rx) = seq_server(vec![(200, "{}")]);
+        let body = json!({"due_at": "2027-03-11T00:00:00Z", "due_is_all_day": 1});
+        assert_eq!(due_write(&base, "t1", &body, false, None), Ok(SnoozeOut::default()));
+        assert_eq!(patch_body(&rx.recv_timeout(wait).unwrap()), body);
+    }
+
+    #[test]
+    fn done_takes_a_board_id_or_a_small_read_id_only() {
+        let board = vec!["b1".to_string()];
+        let mut reads = ShownReads::new();
+        remember_in_n(&mut reads, "home", &[shown_task("c1")], 20, now_epoch());
+        assert_eq!(check_done("wall2", "b1", &board, &reads), Ok(()));
+        assert_eq!(check_done("wall2", "c1", &board, &reads), Ok(()));
+        assert_eq!(check_done("wall2", "zz", &board, &reads), Err("Unknown task".to_string()));
+        assert_eq!(check_done("wall2", "b1", &[], &ShownReads::new()), Err("Unknown task".to_string()));
+        assert_eq!(check_done("wall2", "../x", &["../x".to_string()], &reads), Err("Invalid task id".to_string()));
+        assert!(check_done("main", "b1", &board, &reads).is_err());
+        // A task the wall added this session passes before any board read shows it.
+        let mut added = Vec::new();
+        register_added(&mut added, "n1");
+        assert_eq!(check_done("wall2", "n1", &added, &ShownReads::new()), Ok(()));
+    }
+
+    #[test]
+    fn home_chores_read_outlives_many_list_reads() {
+        let mut reads = ShownReads::new();
+        remember_in_n(&mut reads, &chores_read_key(), &[shown_task("chore1")], 3, 1);
+        // Work's card read for every list chip, more kinds than the bound keeps.
+        for i in 0..(MAX_SHOWN_READS * 3) {
+            let list = Some(format!("List {i}"));
+            remember_in_n(&mut reads, &read_key(&None, &Some("home".to_string()), &list, false), &[shown_task(&format!("w{i}"))], 20, 2);
+        }
+        assert_eq!(reads.len(), MAX_SHOWN_READS);
+        assert_eq!(check_done("wall2", "chore1", &[], &reads), Ok(()));
+        assert!(!shown_in(&reads, "w0"));
+        assert!(shown_in(&reads, &format!("w{}", MAX_SHOWN_READS * 3 - 1)));
+        assert_eq!(chores_read_key(), "summary|home|||due");
     }
 }

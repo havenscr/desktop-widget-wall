@@ -84,15 +84,38 @@ function reasonOf(e: unknown): string {
 
 /**
  * Sets or clears a task's due date through `wall2_task_due`. Checks the id and the choice first, so a bad value never
- * reaches the command. Resolves when the task app accepted it; rejects with an Error whose message is the plain reason.
+ * reaches the command. A clear also clears the reminder, and on a repeating task writes nothing until it is sent again with
+ * `stopRepeatAt`, the `updatedAt` its `needsConfirm` answer gave (refused when the task changed since). Resolves when the task app
+ * accepted it; rejects with an Error whose message is the plain reason.
  */
-export async function setTaskDue(id: string, choice: string, now: Date = new Date()): Promise<void> {
+export async function setTaskDue(id: string, choice: string, now: Date = new Date(), stopRepeatAt?: string): Promise<SnoozeResult> {
   if (typeof id !== 'string' || id.trim() === '') throw new Error('Unknown task');
   const r = resolveDue(typeof choice === 'string' ? choice : '', now);
   if ('error' in r) throw new Error(r.error);
   try {
-    await invoke('wall2_task_due', { id, due: choice });
+    return snoozeResult(await invoke('wall2_task_due', stopRepeatAt === undefined ? { id, due: choice } : { id, due: choice, stopRepeatAt }));
   } catch (e) {
     throw new Error(reasonOf(e));
   }
+}
+
+/** Why a due clear with no repeat question in reach wrote nothing: the task repeats. */
+export const DUE_REPEAT_ASK_ELSEWHERE = 'This task repeats; clear its due from Snooze to choose';
+
+/**
+ * The answer of a snooze or a due change: `needsConfirm` when a due clear would stop a repeat and nothing was written (ask, then send
+ * it again with `stopRepeatAt` set to `updatedAt`, the version asked about); `repeatCleared` when a confirmed clear took the repeat
+ * with it.
+ */
+export interface SnoozeResult {
+  needsConfirm: boolean;
+  repeatCleared: boolean;
+  updatedAt: string | null;
+}
+
+/** Reads a snooze or due answer; anything else counts as a plain write. A question without its version cannot be confirmed. */
+export function snoozeResult(raw: unknown): SnoozeResult {
+  const o = (raw ?? {}) as Partial<Record<keyof SnoozeResult, unknown>>;
+  const updatedAt = typeof o.updatedAt === 'string' && o.updatedAt !== '' ? o.updatedAt : null;
+  return { needsConfirm: o.needsConfirm === true, repeatCleared: o.repeatCleared === true, updatedAt };
 }
