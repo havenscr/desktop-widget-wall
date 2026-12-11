@@ -5,7 +5,7 @@ import { TALL_CLOSE_MS, TALL_OPEN_MS } from '../spotify/model';
 /** How long the card takes to shrink back after it stops growing. The one source: the card gets it as `--w-collapse` (the height transition) and the keys row waits that long before coming back. */
 export const CARD_COLLAPSE_MS = 400;
 
-/** The search row (the field and its Save button). Growing moves it down the card, so resting on it never grows the card. */
+/** The search row (the field and its Save button), right under the card head. A click there opens the history in place, so resting on it never grows the card under the pointer. */
 const CALM = '.w-field';
 const onCalm = (t: EventTarget | null) => t instanceof Element && !!t.closest(CALM);
 /** A focus this soon after a press on the search row came from that press, not the keyboard. */

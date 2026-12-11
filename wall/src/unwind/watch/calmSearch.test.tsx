@@ -9,7 +9,7 @@ import { WatchCard } from './WatchCard';
 
 vi.setConfig({ testTimeout: 20_000 });
 
-// The search row sits at the foot of the card, so growing the card moves it down; resting on it must not grow the card.
+// The search row sits right under the card head; a click there opens the history in place, so resting on it must not grow the card.
 const ITEMS: SavedItem[] = Array.from({ length: 12 }, (_, i) => ({ kind: 'twitch', id: `channel_${i}`, label: `Channel ${i}` }) as SavedItem);
 const flush = async (ms = 0) => {
   await act(async () => {
