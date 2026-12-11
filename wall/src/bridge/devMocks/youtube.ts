@@ -62,6 +62,8 @@ const vid = (n: number) => `mock${String(n).padStart(7, '0')}`.slice(0, 11).padE
 const listId = (n: number) => `PLmocklist${String(n).padStart(3, '0')}`;
 /** A channel id of the right shape (`UC` and 22 more) for a number: the now-playing channel link opens it. */
 const mockChannelId = (n: number) => `UCmockchannel${String(n % 100_000_000_000).padStart(11, '0')}`;
+/** The channel the mixed search mock finds (Watch search with `wmix=full|noplaylists`); the channel feeds mock answers it too. */
+export const MIXED_CHANNEL = { id: mockChannelId(7), title: 'Lofi Harbor' };
 
 export function registerYoutubeMocks(): void {
   const mode = () => new URLSearchParams(window.location.search).get('youtube') ?? 'off';
@@ -172,7 +174,7 @@ export function registerYoutubeMocks(): void {
     const words = String(args?.query ?? '').trim().toLowerCase();
     if (words === 'nothing') return { channel: null, playlists: [], videos: [], searchesLeft: left() };
     const mix = new URLSearchParams(window.location.search).get('wmix') ?? 'full';
-    const channel = mix === 'nochannel' || mix === 'nothing' ? null : { id: mockChannelId(7), title: 'Lofi Harbor', pic: null, subscribers: 1_200_000, videos: 340 };
+    const channel = mix === 'nochannel' || mix === 'nothing' ? null : { ...MIXED_CHANNEL, pic: null, subscribers: 1_200_000, videos: 340 };
     const found: [string, number, string, number][] = [['Rainy window lofi', 84, 'Lofi Harbor', 7], ['Lofi beats to code to', 52, 'Juno Park', 8], ['Night bus home', 31, 'Glass Harbor', 9], ['Tape hiss Sundays', 19, 'Mira Vale', 10]];
     const playlists = mix === 'noplaylists' || mix === 'nothing' ? [] : found.map(([title, count, name, n], i) => ({ id: `PLmockFoundList${String(i).padStart(4, '0')}`, title, count, thumb: motif(40 + i), channel: name, channelId: mockChannelId(n) }));
     return { channel, playlists, videos: searchItems(), searchesLeft: left() };

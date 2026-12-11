@@ -11,7 +11,7 @@ import { ownTiming, playOwn, setFollow, useOwnPlay } from '../../unwind/watch/ow
 import { ownThumb } from '../../unwind/watch/OwnParts';
 import { pinArt } from '../../unwind/watch/pinArtModel';
 import { cover } from './spotify';
-import { motif } from './youtube';
+import { MIXED_CHANNEL, motif } from './youtube';
 import { markFailed } from '../../unwind/ytmusic/queue';
 import { SAVED_KEY } from '../../unwind/watch/saved';
 import { endSleepNow, startSleepAt } from '../../unwind/watch/sleep';
@@ -122,7 +122,7 @@ function channelSaved(): Array<Record<string, unknown>> {
     { kind: 'channel', id: CHAN_NONE, label: 'Quiet Harbor', addedAt: now - 20 * DAY_MS, seenAt: now - 6 * DAY_MS },
   ];
 }
-/** The feed answers of the two mock channels, and the @name lookup (any name resolves to the first). */
+/** The feed answers of the two mock channels and the mixed search's channel, and the @name lookup (any name resolves to the first). */
 function registerChannelMocks(): void {
   mocks.set('wall2_youtube_channel_feeds', (args) => {
     const now = Math.floor(Date.now() / 1000);
@@ -138,6 +138,13 @@ function registerChannelMocks(): void {
         ] }];
       }
       if (id === CHAN_NONE) return [{ id, name: 'Quiet Harbor', stale: false, uploads: [] }];
+      // The channel the mixed search mock finds, so a channel followed from the search results reads like a real one.
+      if (id === MIXED_CHANNEL.id) {
+        return [{ id, name: MIXED_CHANNEL.title, stale: false, uploads: [
+          { id: 'chv00000011', title: 'Rainy window lofi, two hours', at: now - 1 * 86_400 },
+          { id: 'chv00000012', title: 'Late tram beats', at: now - 5 * 86_400 },
+        ] }];
+      }
       return [];
     });
   });
