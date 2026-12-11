@@ -11,6 +11,9 @@ const LIST = '.ws-seg button:nth-child(2)';
 const SORT = '.mu-sort';
 const MOST = '.mu-sortmenu button:nth-child(2)';
 const steps = (...s) => s.join(' >> ');
+// Fit variants click the list switch up to three times, 300 ms apart, and the selector stops matching once the list is
+// on, so a click that fires before the results draw (a busy machine) is tried again and a later one does nothing.
+const LISTX = steps(...Array(3).fill(`${LIST}:not(.on)`));
 const state = (name, expect, actions) => ({ screen: 'unwind', name: `watch search: ${name}`, query: BASE, custom: true, expect, actions });
 
 /**
@@ -191,12 +194,12 @@ export default {
   fit: {
     variants: [
       variant('grid', GRID),
-      variant('list', LIST),
-      variant('sort menu open', steps(LIST, SORT)),
-      variant('list, long lengths', LIST, '&ytlen=long'),
+      variant('list', LISTX),
+      variant('sort menu open', steps(LISTX, SORT)),
+      variant('list, long lengths', LISTX, '&ytlen=long'),
       variant('grid, long lengths', GRID, '&ytlen=long'),
       menuVariant('plus open on a grid row', GRID + ' >> .ws-item:nth-child(3) .ws-add'),
-      menuVariant('plus open on a list row', steps(LIST, '.ws-item:nth-child(3) .ws-add')),
+      menuVariant('plus open on a list row', steps(LISTX, '.ws-item:nth-child(3) .ws-add')),
       menuVariant('right-click actions open', 'ctx:.ws-item:nth-child(3) .ws-play'),
       menuVariant('right-click chooser open', steps('ctx:.ws-item:nth-child(3) .ws-play', '.u-lib-pinrow')),
     ],
