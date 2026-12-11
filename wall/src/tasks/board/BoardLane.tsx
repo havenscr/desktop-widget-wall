@@ -18,6 +18,8 @@ export function BoardLane({
   onDone,
   onUndo,
   onMenu,
+  onChecklist,
+  checklistId = null,
 }: {
   lane: Lane;
   now: number;
@@ -29,6 +31,10 @@ export function BoardLane({
   onUndo: (id: string) => void;
   /** A card asked for its row menu. */
   onMenu?: (id: string, at: MenuOpenAt, row: HTMLElement, done: () => void) => void;
+  /** A card's checklist pill was tapped. */
+  onChecklist?: (id: string, pill: HTMLElement) => void;
+  /** The task whose checklist pop-out is open. */
+  checklistId?: string | null;
 }) {
   const edge = useListEdge([lane.tasks, marks, pendingIds]);
 
@@ -57,6 +63,8 @@ export function BoardLane({
                 onDone={() => onDone(task.id)}
                 onUndo={() => onUndo(task.id)}
                 onMenu={onMenu ? (at, row, done) => onMenu(task.id, at, row, done) : undefined}
+                onChecklist={onChecklist ? (pill) => onChecklist(task.id, pill) : undefined}
+                checklistOpen={checklistId === task.id}
               />
             ))}
           </ul>

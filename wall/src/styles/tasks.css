@@ -318,6 +318,7 @@
   border-bottom-color: transparent;
 }
 .tb-line {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -574,6 +575,285 @@
   margin-top: 0;
   min-height: 22px;
   gap: 6px;
+}
+
+/* The checklist pill (vote cl-b): the count of the checklist at the top of the notes. The card is one button, so the pill here is
+   only its look; its own button (.tb-cl, BoardRow) is laid exactly over it and opens the pop-out. */
+.tb-clp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 8px 0 4px;
+  border: 1.5px solid var(--cyan);
+  border-radius: 12px;
+  background: rgba(31, 211, 200, 0.12);
+  color: var(--tx);
+  font: 600 16px/1 var(--disp);
+}
+.tb-clp.all {
+  border-color: var(--mint);
+  background: rgba(85, 239, 196, 0.12);
+}
+.tb-clp.on,
+.tb-line:has(.tb-cl:hover) .tb-clp {
+  background: rgba(31, 211, 200, 0.3);
+}
+.tb-cl {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+.tb-cl:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 1px;
+}
+
+/* The checklist pop-out (tasks/board/ChecklistPop.tsx; votes cl-b, d-c, l-b): drawn on the stage beside its card, the menus' look.
+   A header (title, Open | All, progress, count, close), the items in a scrolling body, a footer (Open all groups, Open task). */
+.cl-pop {
+  position: absolute;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 16px;
+  background: #17142c;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.6);
+  color: #f1ecff;
+  outline: none;
+}
+.cl-hd {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.cl-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 600 20px/26px var(--body);
+}
+.cl-sw {
+  flex: none;
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+}
+.cl-sw button {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: rgba(241, 236, 255, 0.8);
+  font: 500 17px/1 var(--body);
+}
+.cl-sw button[aria-pressed='true'] {
+  background: rgba(31, 211, 200, 0.22);
+  color: var(--cyan);
+}
+.cl-bar {
+  flex: none;
+  display: block;
+  width: 80px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.cl-bar i {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+}
+.cl-n {
+  flex: none;
+  font: 500 19px/1 var(--disp);
+}
+.cl-x {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: inherit;
+}
+.cl-x:hover,
+.cl-sw button:hover,
+.cl-gh:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.cl-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 10px;
+}
+.cl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cl-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px;
+  border-radius: 10px;
+  color: inherit;
+  text-align: left;
+  font: 400 20px/26px var(--body);
+}
+.cl-box:hover {
+  background: rgba(31, 211, 200, 0.12);
+}
+.cl-box[aria-disabled='true'] {
+  cursor: default;
+}
+.cl-box[aria-busy='true'] {
+  opacity: 0.7;
+}
+.cl-ck {
+  flex: none;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(241, 236, 255, 0.6);
+  border-radius: 7px;
+}
+.cl-tx {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cl-it.done .cl-ck {
+  border-color: var(--cyan);
+  background: var(--cyan);
+  color: #06041a;
+}
+.cl-it.done .cl-tx {
+  text-decoration: line-through;
+  color: rgba(241, 236, 255, 0.55);
+}
+.cl-gh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  padding: 0 6px;
+  border-radius: 10px;
+  color: rgba(241, 236, 255, 0.78);
+  font: 600 16px/1 var(--disp);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.cl-gn {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.cl-gc {
+  flex: none;
+  font: 500 17px/1 var(--disp);
+  letter-spacing: 0;
+}
+.cl-hid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  padding: 2px 4px 2px 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
+  color: rgba(241, 236, 255, 0.82);
+  font: 500 18px/1 var(--body);
+}
+.cl-hid .cl-link {
+  margin-left: auto;
+}
+.cl-link {
+  padding: 10px 8px;
+  border-radius: 8px;
+  color: var(--cyan);
+  font: 500 19px/1 var(--body);
+}
+.cl-link.quiet {
+  color: rgba(241, 236, 255, 0.85);
+}
+.cl-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.cl-link:focus-visible,
+.cl-x:focus-visible,
+.cl-sw button:focus-visible,
+.cl-gh:focus-visible,
+.cl-box:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 3px var(--cyan);
+}
+.cl-msg {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 6px;
+  color: rgba(241, 236, 255, 0.82);
+  font: 400 19px/26px var(--body);
+}
+.cl-more {
+  padding: 8px 6px;
+  color: rgba(241, 236, 255, 0.7);
+  font: 400 16px/22px var(--body);
+}
+.cl-note {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px 4px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  color: #ffb3c0;
+  font: 500 17px/22px var(--body);
+}
+.cl-note .cl-link {
+  margin-left: auto;
+  flex: none;
+}
+.cl-ft {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.cl-saving {
+  color: rgba(241, 236, 255, 0.72);
+  font: 400 17px/1 var(--body);
+}
+.cl-open {
+  margin-left: auto;
 }
 
 /* Create a Task (tasks/board/AddBar.tsx): the always-open quick add at the foot of the left column, a text field over the four

@@ -1,4 +1,4 @@
-import { IconCheck, IconClockExclamation, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
+import { IconCheck, IconChevronRight, IconClockExclamation, IconLink, IconNotes, IconPaperclip } from '@tabler/icons-react';
 import { useId, type CSSProperties, useLayoutEffect, useRef, useState } from 'react';
 import { listColor } from './listColor';
 import { dueLine, estText, marksWords, rowMarks, type RowMark, type TaskItem } from '../model';
@@ -19,12 +19,21 @@ export function dueChip(task: TaskItem, now: Date): string | null {
   return line !== null && line.startsWith('today') ? 'Today' : null;
 }
 
-/** The small marks of a closed row: subtask progress (a count and a thin bar) and one icon each for notes, links and files. */
-function Marks({ task }: { task: TaskItem }) {
+/**
+ * The small marks of a closed row: the checklist's count pill, subtask progress (a count and a thin bar) and one icon each for notes,
+ * links and files. The pill drawn here is only its look: the card is one button, so the pill's own button (`.tb-cl`) is laid over it.
+ */
+function Marks({ task, clOpen }: { task: TaskItem; clOpen: boolean }) {
   const m = rowMarks(task);
-  if (m.subTotal === 0 && !m.notes && m.links === 0 && m.files === 0) return null;
+  if (m.clTotal === 0 && m.subTotal === 0 && !m.notes && m.links === 0 && m.files === 0) return null;
   return (
     <span className="tb-marks" data-marks="" aria-hidden="true">
+      {m.clTotal > 0 && (
+        <span className={`tb-clp${clOpen ? ' on' : ''}${m.clDone === m.clTotal ? ' all' : ''}`} data-cl-slot="">
+          <IconChevronRight size={14} stroke={2.5} />
+          {m.clDone}/{m.clTotal}
+        </span>
+      )}
       {m.subTotal > 0 && (
         <span className="tb-sub">
           {m.subDone}/{m.subTotal}
@@ -58,6 +67,8 @@ export function BoardRow({
   onDone,
   onUndo,
   onMenu,
+  onChecklist,
+  checklistOpen = false,
 }: {
   task: TaskItem;
   now: number;
@@ -69,6 +80,10 @@ export function BoardRow({
   /** Opens the row menu at a screen point, or on the row (null) from the keyboard. Left out, no menu opens. */
   /** `done` ticks the card the way its check circle does (the row keeps its height for the undo window). */
   onMenu?: (at: MenuOpenAt, row: HTMLElement, done: () => void) => void;
+  /** The checklist pill was tapped: open (or close) the checklist pop-out beside the card. Left out, the pill is only a count. */
+  onChecklist?: (pill: HTMLElement) => void;
+  /** This card's checklist pop-out is open. */
+  checklistOpen?: boolean;
 }) {
   const menu = useRowMenu((at, row) => onMenu?.(at, row, tick), onMenu !== undefined && !pending);
   const { swallowClick, ...menuHandlers } = menu;
@@ -90,8 +105,21 @@ export function BoardRow({
   const [fadeEnd, setFadeEnd] = useState<number | null>(null);
   // How much the marks line gives up so the title keeps its share of the row: 0 all, 1 no subtask bar, 2 the icons as one count.
   const [squeeze, setSqueeze] = useState(0);
+  // Where the checklist pill's look sits in the card, in px from the card line's box: its button is laid exactly over it.
+  const [clBox, setClBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const measurePill = () => {
+    const slot = rowRef.current?.querySelector<HTMLElement>('[data-cl-slot]');
+    const line = slot?.closest<HTMLElement>('.tb-line');
+    const s = slot?.getBoundingClientRect();
+    const l = line?.getBoundingClientRect();
+    // Offsets in the line's own pixels: the stage's scale divides out.
+    const scale = l && line && line.offsetWidth > 0 ? l.width / line.offsetWidth : 1;
+    const next = s && l && s.width > 0 ? { left: Math.round((s.left - l.left) / scale), top: Math.round((s.top - l.top) / scale), width: Math.round(s.width / scale), height: Math.round(s.height / scale) } : null;
+    setClBox((cur) => (cur && next && cur.left === next.left && cur.top === next.top && cur.width === next.width && cur.height === next.height ? cur : next));
+  };
   const measureTitle = () => {
     const el = titleRef.current;
+    measurePill();
     if (!el) return;
     const cut = el.scrollHeight > el.clientHeight + 1;
     setClipped(cut);
@@ -120,6 +148,7 @@ export function BoardRow({
       main.dataset.squeeze = String(level);
       setSqueeze(level);
     }
+    measurePill();
   };
   useLayoutEffect(measureTitle);
   useRemeasure(titleRef, measureTitle);
@@ -206,7 +235,7 @@ export function BoardRow({
                   {(tags.length > 0 || hasMarks) && (
                     <span className="tb-rc-marks">
                       {tags.length > 0 && <TaskTags tags={tags.slice(0, CLOSED_TAGS)} />}
-                      <Marks task={task} />
+                      <Marks task={task} clOpen={checklistOpen} />
                     </span>
                   )}
                   {marksWords(task) && <span className="tb-words">{marksWords(task)}</span>}
@@ -214,6 +243,18 @@ export function BoardRow({
               )
             )}
           </button>
+        )}
+        {!pending && onChecklist && clBox && (task.checklist?.total ?? 0) > 0 && (
+          <button
+            type="button"
+            className="tb-cl"
+            style={{ left: clBox.left, top: clBox.top, width: clBox.width, height: clBox.height }}
+            aria-haspopup="dialog"
+            aria-expanded={checklistOpen}
+            aria-label={`Checklist, ${task.checklist?.done ?? 0} of ${task.checklist?.total ?? 0} done: ${title}`}
+            onClick={(e) => onChecklist(e.currentTarget)}
+            onContextMenu={(e) => e.preventDefault()}
+          />
         )}
       </div>
     </li>
