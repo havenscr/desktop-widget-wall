@@ -11,6 +11,7 @@ import { YtSortButton } from '../ytmusic/YtSort';
 import { openInBrowser } from './openInBrowser';
 import { libraryHandlers } from './libraryOpen';
 import { AddMenu } from './AddToPlaylist';
+import { PlaylistMenu } from './PlaylistMenu';
 import { isSaved, pinSearched, toggleSaved } from './searchPin';
 import { ADD_ERRORS, MAX_SAVED } from './saved';
 import { closeWatchSearch, openChannelPage, openerEl, resetWatchSearch, pickView, pickWatchSort, runWatchSearch, takeBack, useWatchSearch, type SearchView } from './searchStore';
@@ -70,8 +71,11 @@ function ChannelCard({ channel, onRefused, onOpen }: { channel: YtChannel; onRef
   );
 }
 
-/** A found playlist: its cover with the count over its right part, its title and its channel. A tap plays it on the wall. */
-function PlaylistTile({ list, on, wait }: { list: YtFoundPlaylist; on: boolean; wait: boolean }) {
+/**
+ * A found playlist: its cover with the count over its right part, its title and its channel. A tap plays it on the wall; the
+ * plus over the cover's top right corner (its own button beside the play button, never inside it) opens its menu.
+ */
+function PlaylistTile({ list, on, wait, menuOpen, onMenu }: { list: YtFoundPlaylist; on: boolean; wait: boolean; menuOpen: boolean; onMenu: (anchor: HTMLElement) => void }) {
   return (
     <li className={`wsp-item${on ? ' on' : ''}`}>
       <button
@@ -92,6 +96,9 @@ function PlaylistTile({ list, on, wait }: { list: YtFoundPlaylist; on: boolean; 
         </span>
         <span className="wsp-title">{list.title}</span>
         <span className="wsp-meta">{list.channel ?? ''}</span>
+      </button>
+      <button type="button" className="ws-add wsp-add" aria-label={`Save or pin the playlist ${list.title}`} aria-haspopup="menu" aria-expanded={menuOpen} {...tip('Save or pin', OUTSIDE)} onClick={(e) => onMenu(e.currentTarget)}>
+        <IconPlus size={20} aria-hidden="true" />
       </button>
     </li>
   );
@@ -127,7 +134,7 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
   const left = useYoutubeStatus((s) => s.status?.searchesLeft ?? null);
   const ordered = useMemo(() => sortVideos(found?.videos ?? [], sort), [found?.videos, sort]);
   const head = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement; kind: 'video' | 'playlist' } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
@@ -143,11 +150,12 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [check, ordered, view]);
-  // The add menu goes when the results change order or the list scrolls.
+  // The add menu goes when the results change order, a new search answers (the same id coming back never reopens it) or the
+  // list scrolls.
   useEffect(() => {
     setMenu(null);
     setSaveError(null);
-  }, [ordered, view]);
+  }, [found, ordered, view]);
   useEffect(() => {
     const el = scroller.current;
     if (!menu || !el) return;
@@ -177,7 +185,8 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
       closeWatchSearch();
     }
   };
-  const menuVideo = menu ? ordered.find((v) => v.id === menu.id) : undefined;
+  const menuVideo = menu?.kind === 'video' ? ordered.find((v) => v.id === menu.id) : undefined;
+  const menuList = menu?.kind === 'playlist' ? found?.playlists.slice(0, SHOWN_LISTS).find((l) => l.id === menu.id) : undefined;
   const withViews = (v: YtVideo) => ({ ...ownVideo(v), views: v.views, published: v.published });
 
   const cell = (v: YtVideo, i: number) => {
@@ -247,7 +256,7 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
               restore: false,
               run: () => {
                 const anchor = scroller.current?.querySelector<HTMLElement>(`[data-i="${i}"] .ws-add`);
-                if (anchor) setMenu({ id: v.id, anchor });
+                if (anchor) setMenu({ id: v.id, anchor, kind: 'video' });
               },
             },
             { id: 'open', label: 'Open on YouTube', icon: <IconBrandYoutube size={20} aria-hidden="true" />, run: () => void openInBrowser({ kind: 'video', id: v.id }) },
@@ -286,11 +295,11 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
             className="ws-add"
             aria-label={`Save or pin ${v.title}`}
             aria-haspopup="menu"
-            aria-expanded={menu?.id === v.id}
+            aria-expanded={menu?.kind === 'video' && menu.id === v.id}
             {...tip('Save or pin')}
             onClick={(e) => {
               const anchor = e.currentTarget;
-              setMenu((m) => (m?.id === v.id ? null : { id: v.id, anchor }));
+              setMenu((m) => (m?.id === v.id ? null : { id: v.id, anchor, kind: 'video' }));
             }}
           >
             <IconPlus size={20} aria-hidden="true" />
@@ -321,7 +330,14 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
             <h3 className="ws-h">Playlists</h3>
             <ol className="wsp-grid">
               {lists.map((l) => (
-                <PlaylistTile key={l.id} list={l} on={playingList === l.id} wait={inCall && playingList !== l.id} />
+                <PlaylistTile
+                  key={l.id}
+                  list={l}
+                  on={playingList === l.id}
+                  wait={inCall && playingList !== l.id}
+                  menuOpen={menu?.kind === 'playlist' && menu.id === l.id}
+                  onMenu={(anchor) => setMenu((m) => (m?.kind === 'playlist' && m.id === l.id ? null : { id: l.id, anchor, kind: 'playlist' }))}
+                />
               ))}
             </ol>
           </section>
@@ -359,6 +375,7 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
         {body}
       </div>
       {menu && menuVideo && host ? <AddMenu video={withViews(menuVideo)} anchor={menu.anchor} host={host} limit={scroller.current} maxRows={4} pinTiles onClose={() => setMenu(null)} /> : null}
+      {menu && menuList && host ? <PlaylistMenu list={menuList} anchor={menu.anchor} host={host} limit={scroller.current} onClose={() => setMenu(null)} /> : null}
       {saveError ? (
         <div className="w-err" role="alert">
           {saveError}

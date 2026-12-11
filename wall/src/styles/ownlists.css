@@ -2958,3 +2958,92 @@ button.ws-play[aria-disabled='true'] {
 .lib .lib-grid.m-list .w-row.ch-row:is(:hover, :focus-within) .w-label {
   --fit-box-h: 54px;
 }
+
+/* A found playlist's plus: over its cover's top right corner (the cover starts 4 px down, under the second card edge), shown
+   faintly until the tile is hovered or focused, as the video tiles' plus. */
+.wsp-add {
+  top: 10px;
+}
+.wsp-item:hover > .wsp-add,
+.wsp-item:has(:focus-visible) > .wsp-add {
+  opacity: 1;
+}
+/* A channel page playlist row's plus: on the row's right, centred, clear of the title and count (the row keeps 48 px for it). */
+.wcp-item {
+  position: relative;
+}
+.wcp-item:has(> .wcp-add) > .wcp-play {
+  padding-right: 48px;
+}
+.wcp-add {
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  background: transparent;
+}
+.wcp-item:hover > .wcp-add,
+.wcp-item:has(:focus-visible) > .wcp-add,
+.wcp-add[aria-expanded='true'] {
+  opacity: 1;
+  background: rgba(53, 230, 234, 0.2);
+}
+/* The found playlist menu (mockup p-a): three rows of an icon, a name and one line about it (two when it needs them). */
+.wpm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  text-align: left;
+  color: var(--tx);
+}
+.wpm-ic {
+  flex: none;
+  margin-top: 1px;
+  color: var(--tx);
+}
+.wpm-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wpm-text b {
+  font: 600 17px/1.3 var(--body);
+}
+.wpm-text span {
+  font: 400 16px/1.35 var(--body);
+  color: #a39bc6;
+}
+.wpm-row .w-pop-check {
+  margin-top: 1px;
+}
+.wpm-row:hover,
+.wpm-row:focus-visible {
+  background: rgba(53, 230, 234, 0.12);
+  outline: none;
+}
+.wpm-row:hover b,
+.wpm-row:focus-visible b,
+.wpm-row:hover .wpm-ic,
+.wpm-row:focus-visible .wpm-ic {
+  color: var(--cyan);
+}
+.wpm .w-pop-sep {
+  margin: 4px 0;
+}
+.wpm-tiles {
+  padding: 4px 4px 6px 40px;
+}
+.wpm .w-err {
+  margin: 6px 12px 2px;
+}
+/* A pin that went through as a library pin only: a status in the menu's quiet text, not the amber of an error. */
+.wpm-note {
+  margin: 6px 12px 2px;
+  font: 400 16px/1.35 var(--body);
+  color: #c9c2e6;
+}

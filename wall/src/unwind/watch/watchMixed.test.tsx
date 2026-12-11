@@ -192,10 +192,10 @@ describe('the mixed results', () => {
     expect(document.querySelector('.ws-head')).toBeNull();
   });
 
-  it('goes through the controls in order: Follow, the channel page, the playlists, the sort and view, then each video, its channel and its plus', async () => {
+  it('goes through the controls in order: Follow, the channel page, each playlist and its plus, the sort and view, then each video, its channel and its plus', async () => {
     await search();
     const order = [...document.querySelectorAll<HTMLElement>('.ws-scroll button')].map((b) => (b.closest('.ws-seg') ? 'view' : b.className.split(' ')[0]));
-    expect(order.slice(0, 10)).toEqual(['wsc-follow', 'wsc-open', 'wsp-play', 'wsp-play', 'mu-sort', 'view', 'view', 'ws-play', 'ws-ch', 'ws-add']);
+    expect(order.slice(0, 12)).toEqual(['wsc-follow', 'wsc-open', 'wsp-play', 'ws-add', 'wsp-play', 'ws-add', 'mu-sort', 'view', 'view', 'ws-play', 'ws-ch', 'ws-add']);
   });
 });
 
