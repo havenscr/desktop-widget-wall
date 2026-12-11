@@ -7,7 +7,7 @@ import { addTask, type AddDue } from './addTask';
 import { LANES, type LaneId } from './model';
 import { dueFields, setTaskDue, type DueChoice } from './dueTask';
 import { estimateField, setTaskEstimate, type EstimateChoice } from './estimateTask';
-import { moveTask } from './moveTask';
+import { moveTask, type MoveTarget } from './moveTask';
 import { setSubtaskDone, withSubtaskDone } from './subtaskTask';
 import { setTaskTags, storedKey, tagKey } from './tagsTask';
 import { FADE_MS, NOT_CONFIGURED, REFRESH_MS, type RowMark, type TaskItem, type TaskTag } from '../model';
@@ -35,8 +35,9 @@ export interface TasksBoardState {
   moveErrors: Record<string, string>;
   /** "Moved to <lane>", changed on every move so a screen reader hears each one. */
   moveNote: string;
-  /** Moves a task to a lane: the row shows there at once, the write runs, the board re-reads. A second move of the same task while one runs is ignored. */
-  move: (id: string, lane: LaneId) => void;
+  /** Moves a task to a lane (`clear` leaves it unrated): the row shows there at once, the write runs, the board re-reads. A second move of the
+   * same task while one runs is ignored. Resolves with null once the write went through (or was ignored), or with the plain reason it failed. */
+  move: (id: string, lane: MoveTarget) => Promise<string | null>;
   clearMoveError: (id: string) => void;
   /** Tasks whose due date is being written now. */
   dueBusy: ReadonlySet<string>;
@@ -53,8 +54,9 @@ export interface TasksBoardState {
   estErrors: Record<string, string>;
   /** What a screen reader hears about the last estimate change; changed on every pick so each one is heard. */
   estNote: string;
-  /** Sets an estimate: the row shows it at once, the write runs, the board re-reads. A second pick for the same task while one runs is ignored. `note` is announced. */
-  setEstimate: (id: string, choice: EstimateChoice, note: string) => void;
+  /** Sets an estimate: the row shows it at once, the write runs, the board re-reads. A second pick for the same task while one runs is ignored. `note` is announced.
+   * Resolves with null once the write went through (or was ignored), or with the plain reason it failed. */
+  setEstimate: (id: string, choice: EstimateChoice, note: string) => Promise<string | null>;
   clearEstError: (id: string) => void;
   /** Tasks whose tags are being written now. */
   tagBusy: ReadonlySet<string>;
@@ -94,15 +96,16 @@ export function useTasksBoard(): TasksBoardState {
     titles.current = new Map(raw.map((t) => [t.id, t.title]));
   }, [raw]);
   // A move shows at once: the lane it was sent to stands in for the stored one until a read begun after the save lands.
-  const [lanes, setLanes] = useState<Record<string, LaneId>>({});
+  // A cleared quadrant stands in as null (unrated).
+  const [lanes, setLanes] = useState<Record<string, LaneId | null>>({});
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set());
   const [moveErrors, setMoveErrors] = useState<Record<string, string>>({});
   const [moveNote, setMoveNote] = useState('');
   const moves = useRef(new Set<string>());
   const movedAt = useRef(new Map<string, number>());
   // The lane each failed or running move aimed for, so a later good read that shows it there clears the error.
-  const aims = useRef(new Map<string, LaneId>());
-  const lanesRef = useRef<Record<string, LaneId>>({});
+  const aims = useRef(new Map<string, LaneId | null>());
+  const lanesRef = useRef<Record<string, LaneId | null>>({});
   lanesRef.current = lanes;
   // A due change shows at once too: its fields stand in for the stored ones, settled the same way.
   const [dues, setDues] = useState<Record<string, DueOverlay>>({});
@@ -264,7 +267,7 @@ export function useTasksBoard(): TasksBoardState {
         subLanded.forEach((key) => subAims.current.delete(key));
         setSubErrors((m) => Object.fromEntries(Object.entries(m).filter(([key]) => !subLanded.includes(key))));
       }
-      const landed = [...aims.current].filter(([id, lane]) => !moves.current.has(id) && list.some((t) => t.id === id && t.quadrant === lane)).map(([id]) => id);
+      const landed = [...aims.current].filter(([id, lane]) => !moves.current.has(id) && list.some((t) => t.id === id && (t.quadrant ?? null) === lane)).map(([id]) => id);
       if (landed.length > 0) {
         landed.forEach((id) => aims.current.delete(id));
         setMoveErrors((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !landed.includes(id))));
@@ -365,10 +368,12 @@ export function useTasksBoard(): TasksBoardState {
   );
 
   const move = useCallback(
-    (id: string, lane: LaneId) => {
-      if (moves.current.has(id)) return;
+    (id: string, target: MoveTarget): Promise<string | null> => {
+      if (moves.current.has(id)) return Promise.resolve(null);
       moves.current.add(id);
+      const lane: LaneId | null = target === 'clear' ? null : target;
       // A new move voids the older move's settlement marker: a read begun before this one must not drop this move's lane.
+      const hadLane = id in lanesRef.current;
       const prevLane = lanesRef.current[id];
       const prevMark = movedAt.current.get(id);
       movedAt.current.delete(id);
@@ -380,29 +385,32 @@ export function useTasksBoard(): TasksBoardState {
         moves.current.delete(id);
         setMoving((m) => new Set([...m].filter((x) => x !== id)));
       };
-      moveTask(id, lane)
+      return moveTask(id, target)
         .then(() => {
           moves.current.delete(id);
           movedAt.current.set(id, started.current);
           aims.current.delete(id);
-          if (!mounted.current) return;
+          if (!mounted.current) return null;
           done();
-          const title = LANES.find((l) => l.id === lane)?.title ?? lane;
-          setMoveNote((cur) => `Moved to ${title}${cur.endsWith('.') ? '' : '.'}`);
+          const said = lane === null ? 'Quadrant cleared' : `Moved to ${LANES.find((l) => l.id === lane)?.title ?? lane}`;
+          setMoveNote((cur) => `${said}${cur.endsWith('.') ? '' : '.'}`);
           void refresh();
+          return null;
         })
         .catch((e) => {
           moves.current.delete(id);
-          if (!mounted.current) return;
+          const why = e instanceof Error && e.message !== '' ? e.message : 'Could not move the task';
+          if (!mounted.current) return why;
           done();
           // The row goes back to its old lane and says why; a timed-out write may still have landed, so the board is read again.
           // It goes back to where the last good move put it (that move may not have been read yet), else to the stored lane.
-          if (prevLane !== undefined) {
+          if (hadLane) {
             if (prevMark !== undefined) movedAt.current.set(id, prevMark);
-            setLanes((l) => ({ ...l, [id]: prevLane }));
+            setLanes((l) => ({ ...l, [id]: prevLane ?? null }));
           } else setLanes((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== id)));
-          setMoveErrors((m) => ({ ...m, [id]: e instanceof Error && e.message !== '' ? e.message : 'Could not move the task' }));
+          setMoveErrors((m) => ({ ...m, [id]: why }));
           void refresh();
+          return why;
         });
     },
     [refresh],
@@ -462,10 +470,10 @@ export function useTasksBoard(): TasksBoardState {
   }, []);
 
   const setEstimate = useCallback(
-    (id: string, choice: EstimateChoice, note: string) => {
-      if (estRuns.current.has(id)) return;
+    (id: string, choice: EstimateChoice, note: string): Promise<string | null> => {
+      if (estRuns.current.has(id)) return Promise.resolve(null);
       const aim = estimateField(choice);
-      if (aim === undefined) return;
+      if (aim === undefined) return Promise.resolve('Invalid estimate');
       estRuns.current.add(id);
       // A new pick voids the older pick's settlement marker: a read begun before this one must not drop this pick's estimate.
       const had = id in estsRef.current;
@@ -481,28 +489,30 @@ export function useTasksBoard(): TasksBoardState {
         estRuns.current.delete(id);
         setEstBusy((b) => new Set([...b].filter((x) => x !== id)));
       };
-      setTaskEstimate(id, choice)
+      return setTaskEstimate(id, choice)
         .then(() => {
           estRuns.current.delete(id);
           estAt.current.set(id, started.current);
           estAims.current.delete(id);
-          if (!mounted.current) return;
+          if (!mounted.current) return null;
           done();
           void refresh();
+          return null;
         })
         .catch((e) => {
           estRuns.current.delete(id);
-          if (!mounted.current) return;
+          const why = e instanceof Error && e.message !== '' ? e.message : 'Could not set the estimate';
+          if (!mounted.current) return why;
           done();
           // The row goes back to its old estimate and says why; a timed-out write may still have landed, so the board is read again.
           if (had) {
             if (prevMark !== undefined) estAt.current.set(id, prevMark);
             setEsts((d) => ({ ...d, [id]: prev }));
           } else setEsts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== id)));
-          const why = e instanceof Error && e.message !== '' ? e.message : 'Could not set the estimate';
           setEstErrors((m) => ({ ...m, [id]: why }));
           setEstNote((cur) => `Could not set the estimate: ${why}${cur.endsWith('.') ? '' : '.'}`);
           void refresh();
+          return why;
         });
     },
     [refresh],
@@ -637,7 +647,7 @@ export function useTasksBoard(): TasksBoardState {
     if (Object.keys(lanes).length === 0 && Object.keys(dues).length === 0 && Object.keys(ests).length === 0 && Object.keys(tagOv).length === 0 && Object.keys(subOv).length === 0) return raw;
     return raw.map((t) => {
       let out = t;
-      if (lanes[t.id]) out = { ...out, quadrant: lanes[t.id]! };
+      if (t.id in lanes) out = { ...out, quadrant: lanes[t.id] ?? null };
       if (dues[t.id]) out = { ...out, ...dues[t.id]! };
       if (t.id in ests) out = { ...out, est: ests[t.id] };
       if (t.id in tagOv) out = { ...out, tags: tagOv[t.id] };

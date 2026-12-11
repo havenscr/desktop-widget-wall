@@ -22,6 +22,47 @@ export function placeMenu(anchor: { left: number; top: number; bottom: number },
 }
 
 /**
+ * Where a menu opened at a point goes (the row menu, opened by a right-click or a long press), design pixels inside the stage: its
+ * top left at the point, flipped to the point's left when it would pass the stage's right edge (2552), and above the point when its
+ * foot would pass `floor` and it fits there (else shifted up just enough to sit on the floor); never off the stage.
+ */
+export function placeAtPoint(point: { x: number; y: number }, width: number, height: number, floor: number): { left: number; top: number } {
+  let left = point.x;
+  if (left + width > STAGE_W - EDGE) left = point.x - width;
+  left = Math.max(EDGE, Math.min(left, STAGE_W - EDGE - width));
+  let top = point.y;
+  // Above the point when it fits there; otherwise shifted up only as far as the floor needs.
+  if (top + height > floor) top = point.y - height >= EDGE ? point.y - height : floor - height;
+  top = Math.min(top, floor - height);
+  return { left, top: Math.max(EDGE, Math.min(top, STAGE_H - EDGE - height)) };
+}
+
+/**
+ * Where a flyout goes beside the item that opened it, design pixels: 6 px right of the parent menu, its first item level with the
+ * parent item; flipped to the parent menu's left when it would pass the stage's right edge (2552), and moved up when its foot would
+ * pass `floor`. `parent` is the parent menu's box (left and right) and the parent item's top.
+ */
+export function placeFlyout(parent: { left: number; right: number; top: number }, width: number, height: number, floor: number): { left: number; top: number; flipped: boolean } {
+  let left = parent.right + 6;
+  let flipped = false;
+  if (left + width > STAGE_W - EDGE) {
+    left = parent.left - 6 - width;
+    flipped = true;
+  }
+  left = Math.max(EDGE, Math.min(left, STAGE_W - EDGE - width));
+  // The flyout's 6 px padding and 1 px border sit above its first item.
+  let top = parent.top - 7;
+  top = Math.min(top, floor - height);
+  return { left, top: Math.max(EDGE, Math.min(top, STAGE_H - EDGE - height)), flipped };
+}
+
+/** The lowest a menu may reach where `anchor` sits: above a full ribbon (and the band's 510) when one stands, else `MENU_FLOOR`. */
+export function menuFloor(stageTop: number, scale: number): number {
+  const rib = document.querySelector('.rib');
+  return rib ? Math.min(510, (rib.getBoundingClientRect().top - stageTop) / scale - 8) : MENU_FLOOR;
+}
+
+/**
  * The lane menu of an open row: four radio items (the row's lane checked and not selectable). It is drawn on the stage, outside the
  * lane's scrolling list, so nothing clips it; it stays clear of the timeline and inside the screen. Arrow keys, Home and End walk
  * the items, Escape closes it and gives focus back to Move, a press elsewhere closes it.

@@ -1,0 +1,115 @@
+// The Tasks board's row menu (tasks/board/TaskMenu.tsx): a right-click, the menu key or a 500 ms press on a card opens it. It must stay on the 2560 by 720
+// stage and above the menu floor, flipping or shifting near the edges; its flyouts sit beside it and flip to its left near the right edge. Every item is
+// 44 px tall, every text 16 px or larger, no label cut off, and a "Coming next" hint never runs into its label.
+const at = encodeURIComponent('2026-11-11T10:24:00-08:00');
+const fitQuery = (knobs) => `?hz=work&at=${at}&clock=review&weather=ok&screen=tasks${knobs ? '&' + knobs : ''}`;
+const row = (lane, n) => `.tb-lane[data-lane=${lane}] .tb-row:nth-child(${n}) .tb-main`;
+const checks = ['.tb'];
+const variant = (name, click, knobs = '') => ({ name: 'Row menu, ' + name, q: fitQuery(knobs), checks, click });
+
+// Runs in the page.
+function measureTaskMenu() {
+  if (!/(^|&)click=/.test(location.search.slice(1)) || new URLSearchParams(location.search).get('screen') !== 'tasks') return null;
+  const stage = document.querySelector('.stage');
+  const sb = stage ? stage.getBoundingClientRect() : { left: 0, top: 0, width: 2560 };
+  const scale = sb.width / 2560;
+  const rib = document.querySelector('.rib');
+  const floor = rib ? Math.min(510, (rib.getBoundingClientRect().top - sb.top) / scale - 8) : 588;
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: (r.left - sb.left) / scale, top: (r.top - sb.top) / scale, right: (r.right - sb.left) / scale, bottom: (r.bottom - sb.top) / scale, height: r.height / scale };
+  };
+  const menus = [...document.querySelectorAll('.tm-menu')].map((m) => ({
+    fly: m.classList.contains('tm-fly'),
+    sub: [...m.classList].find((c) => c.startsWith('tm-fly-'))?.slice(7) ?? null,
+    flipped: m.hasAttribute('data-flipped'),
+    ...box(m),
+    items: [...m.querySelectorAll('.tm-mi')].map((b) => {
+      const label = b.querySelector('.tm-label');
+      const hint = b.querySelector('.tm-hint');
+      const lines = label ? Math.round(label.getBoundingClientRect().height / scale / parseFloat(getComputedStyle(label).lineHeight || '20')) : 1;
+      return {
+        text: label ? label.textContent : b.textContent,
+        height: box(b).height,
+        // A one-line label is cut when it is wider than its box; a wrapping one (Move to list) also when its lines pass its height.
+        cut: label ? label.scrollWidth > label.clientWidth + 1 || (getComputedStyle(label).whiteSpace !== 'nowrap' && label.scrollHeight > label.clientHeight + 1) : false,
+        lines,
+        hintRunsIn: label && hint ? box(label).right > box(hint).left + 0.5 : false,
+        tiny: [...b.querySelectorAll('*')].concat(b).filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.textContent.trim()),
+      };
+    }),
+  }));
+  return { floor, menus };
+}
+
+export default {
+  name: 'task-row-menu',
+  fit: {
+    variants: [
+      variant('right-click on a left lane row', 'ctx:' + row('q1', 1)),
+      variant('long press on a right lane row, Quadrant open', 'down:' + row('q4', 1) + ' >> settle:.stage >> rest:.tm-menu [data-item=quadrant]'),
+      variant('long press low on the board', 'down:' + row('q3', 5)),
+      variant('right-click on the last row of a full lane', '.tb-chips .tb-chip:nth-child(3) >> ctx:' + row('q4', 6), 'board=many'),
+      variant('right-click, Move to list open', 'ctx:' + row('q2', 1) + ' >> rest:.tm-menu [data-item=list]'),
+    ],
+    measurements: { taskMenu: measureTaskMenu },
+    rules: {
+      taskMenu: (variant, results, emit) => {
+        if (!variant.name.startsWith('Row menu, ')) return false;
+        const m = results.taskMenu;
+        let bad = false;
+        const fail = (s) => (emit('  FAIL taskmenu: ' + s), (bad = true));
+        if (!m || !m.menus.length) return fail('the row menu did not open'), true;
+        const wantFly = /open$/.test(variant.name);
+        const root = m.menus.find((x) => !x.fly);
+        const fly = m.menus.find((x) => x.fly);
+        if (!root) return fail('the row menu did not open'), true;
+        if (wantFly && !fly) fail('the flyout did not open');
+        if (!wantFly && fly) fail('a flyout is open that was not asked for');
+        const r1 = (n) => Math.round(n * 10) / 10;
+        for (const x of m.menus) {
+          const name = x.fly ? 'the ' + x.sub + ' flyout' : 'the menu';
+          if (x.left < 7.5 || x.right > 2552.5 || x.top < 7.5 || x.bottom > m.floor + 0.5) fail(name + ' leaves the stage or passes the floor (x ' + r1(x.left) + ' to ' + r1(x.right) + ', y ' + r1(x.top) + ' to ' + r1(x.bottom) + ', floor ' + r1(m.floor) + ')');
+          for (const it of x.items) {
+            const tall = x.sub === 'list' ? it.height >= 43.5 : Math.abs(it.height - 44) <= 0.5;
+            if (!tall) fail('item "' + it.text + '" in ' + name + ' is ' + r1(it.height) + ' px tall, expected 44');
+            if (it.cut) fail('item "' + it.text + '" in ' + name + ' is cut off');
+            if (it.lines > (x.sub === 'list' ? 2 : 1)) fail('item "' + it.text + '" in ' + name + ' wraps to ' + it.lines + ' lines');
+            if (it.hintRunsIn) fail('the hint runs into item "' + it.text + '" in ' + name);
+            if (it.tiny.length) fail('text under 16 px in ' + name + ': ' + it.tiny.join(', '));
+          }
+        }
+        if (root.items.length !== (/Move to list/.test(variant.name) || root.items.some((i) => i.text === 'Move to list') ? 9 : 8)) fail('the menu has ' + root.items.length + ' items');
+        if (fly) {
+          const beside = fly.flipped ? fly.right <= root.left + 0.5 : fly.left >= root.right - 0.5;
+          if (!beside) fail('the flyout overlaps the menu');
+          if (/right lane/.test(variant.name) && !fly.flipped) fail('the flyout near the right edge did not flip left');
+        }
+        if (!bad) emit('  ok   taskmenu: ' + m.menus.length + ' menu' + (m.menus.length > 1 ? 's' : '') + ' on the stage above the floor, items 44 px, text whole' + (fly?.flipped ? ', flyout flipped left' : ''));
+        return bad;
+      },
+    },
+    breaks: {
+      'taskmenu-item-short': {
+        css: '.tm-mi { height: 30px !important; }',
+        expect: /^ *FAIL taskmenu: item ".*" in the menu is 30 px tall, expected 44/m,
+        appliesTo: (v) => v.name === 'Row menu, right-click on a left lane row',
+      },
+      'taskmenu-hint-runs-in': {
+        css: '.tm-menu:not(.tm-fly) { width: 250px !important; }',
+        expect: /^ *FAIL taskmenu: (the hint runs into item|item ".*" in the menu is cut off)/m,
+        appliesTo: (v) => v.name === 'Row menu, long press low on the board',
+      },
+      'taskmenu-flyout-off-stage': {
+        css: '.tm-fly { transform: translateX(900px) !important; }',
+        expect: /^ *FAIL taskmenu: the quadrant flyout leaves the stage/m,
+        appliesTo: (v) => v.name === 'Row menu, long press on a right lane row, Quadrant open',
+      },
+      'taskmenu-past-floor': {
+        css: '.tm-menu:not(.tm-fly) { transform: translateY(200px) !important; }',
+        expect: /^ *FAIL taskmenu: the menu leaves the stage or passes the floor/m,
+        appliesTo: (v) => v.name === 'Row menu, right-click on the last row of a full lane',
+      },
+    },
+  },
+};

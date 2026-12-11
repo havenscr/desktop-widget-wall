@@ -163,7 +163,7 @@ it('a periodic read that still shows the old lane, mid-write and returning right
   });
   const { result } = renderHook(() => useTasksBoard());
   await flush();
-  act(() => result.current.move('a', 'q2'));
+  act(() => void result.current.move('a', 'q2'));
   expect(laneOf(result)).toBe('q2');
   // A periodic read lands while the write runs and still shows the old lane.
   await flush(2 * 60_000);
@@ -196,10 +196,10 @@ it('a read begun before a second move of the same task does not drop the second 
   const { result } = renderHook(() => useTasksBoard());
   await flush();
   slow = true;
-  act(() => result.current.move('a', 'q2')); // move A succeeds and starts read R, which hangs
+  act(() => void result.current.move('a', 'q2')); // move A succeeds and starts read R, which hangs
   await flush();
   expect(laneOf(result)).toBe('q2');
-  act(() => result.current.move('a', 'q3')); // move B starts while R is out
+  act(() => void result.current.move('a', 'q3')); // move B starts while R is out
   expect(laneOf(result)).toBe('q3');
   readGate.open(); // R returns, showing the stored lane
   await flush();
@@ -221,10 +221,10 @@ it('a move that fails after an unread good move goes back to that move lane, not
   const { result } = renderHook(() => useTasksBoard());
   await flush();
   mocks.set('wall2_tasks_board', () => hold.p.then(() => [at(stored)]));
-  act(() => result.current.move('a', 'q2')); // good; its read hangs
+  act(() => void result.current.move('a', 'q2')); // good; its read hangs
   await flush();
   expect(laneOf(result)).toBe('q2');
-  act(() => result.current.move('a', 'q3')); // fails
+  act(() => void result.current.move('a', 'q3')); // fails
   await flush();
   expect(laneOf(result)).toBe('q2');
   expect(result.current.moveErrors.a).toBe('nope');
@@ -241,7 +241,7 @@ it('a move error clears when a later good read shows the task in the lane the mo
   });
   const { result } = renderHook(() => useTasksBoard());
   await flush();
-  act(() => result.current.move('a', 'q2'));
+  act(() => void result.current.move('a', 'q2'));
   await flush();
   expect(result.current.moveErrors.a).toBe('timed out');
   // A read that still shows the old lane keeps the error.
@@ -253,11 +253,11 @@ it('a move error clears when a later good read shows the task in the lane the mo
   expect(result.current.moveErrors.a).toBeUndefined();
   // A new move clears an error at once.
   stored = 'q1';
-  act(() => result.current.move('a', 'q3'));
+  act(() => void result.current.move('a', 'q3'));
   await flush();
   expect(result.current.moveErrors.a).toBe('timed out');
   fail = false;
-  act(() => result.current.move('a', 'q4'));
+  act(() => void result.current.move('a', 'q4'));
   expect(result.current.moveErrors.a).toBeUndefined();
   await flush();
 });
@@ -395,8 +395,8 @@ it('a second estimate pick of the same task while one runs is ignored, and the r
   });
   const { result } = renderHook(() => useTasksBoard());
   await flush();
-  act(() => result.current.setEstimate('a', '30', 'Estimate 30 minutes'));
-  act(() => result.current.setEstimate('a', '45', 'Estimate 45 minutes'));
+  act(() => void result.current.setEstimate('a', '30', 'Estimate 30 minutes'));
+  act(() => void result.current.setEstimate('a', '45', 'Estimate 45 minutes'));
   expect(writes).toBe(1);
   expect(result.current.estBusy.has('a')).toBe(true);
   expect(result.current.tasks[0]!.est).toBe('30');
@@ -422,9 +422,9 @@ it('a read begun before a second estimate pick of the same task does not drop th
   const { result } = renderHook(() => useTasksBoard());
   await flush();
   slow = true;
-  act(() => result.current.setEstimate('a', '15', 'n')); // succeeds and starts read R, which hangs
+  act(() => void result.current.setEstimate('a', '15', 'n')); // succeeds and starts read R, which hangs
   await flush();
-  act(() => result.current.setEstimate('a', '45', 'n')); // starts while R is out
+  act(() => void result.current.setEstimate('a', '45', 'n')); // starts while R is out
   expect(result.current.tasks[0]!.est).toBe('45');
   readGate.open(); // R returns, showing no estimate
   await flush();
@@ -445,10 +445,10 @@ it('an estimate pick that fails after an unread good pick goes back to that pick
   const { result } = renderHook(() => useTasksBoard());
   await flush();
   mocks.set('wall2_tasks_board', () => hold.p.then(() => [{ ...row('a'), est: '15' }]));
-  act(() => result.current.setEstimate('a', '30', 'n')); // good; its read hangs
+  act(() => void result.current.setEstimate('a', '30', 'n')); // good; its read hangs
   await flush();
   expect(result.current.tasks[0]!.est).toBe('30');
-  act(() => result.current.setEstimate('a', '45', 'n')); // fails
+  act(() => void result.current.setEstimate('a', '45', 'n')); // fails
   await flush();
   expect(result.current.tasks[0]!.est).toBe('30');
   expect(result.current.estErrors.a).toBe('nope');
@@ -457,7 +457,7 @@ it('an estimate pick that fails after an unread good pick goes back to that pick
   // No unread pick: a failure restores the stored estimate.
   mocks.set('wall2_tasks_board', async () => [{ ...row('b'), est: '15' }]);
   await flush(2 * 60_000);
-  act(() => result.current.setEstimate('b', 'clear', 'n'));
+  act(() => void result.current.setEstimate('b', 'clear', 'n'));
   expect(result.current.tasks[0]!.est).toBeNull();
   await flush();
   expect(result.current.tasks[0]!.est).toBe('15');
@@ -472,7 +472,7 @@ it('an estimate error clears on a later read showing the aimed value (null for c
   });
   const { result } = renderHook(() => useTasksBoard());
   await flush();
-  act(() => result.current.setEstimate('a', 'clear', 'n'));
+  act(() => void result.current.setEstimate('a', 'clear', 'n'));
   await flush();
   expect(result.current.estErrors.a).toBe('timed out');
   await flush(2 * 60_000);
@@ -489,7 +489,7 @@ it('a bad estimate choice is ignored before anything is written', async () => {
   mocks.set('wall2_task_estimate', async () => void (writes += 1));
   const { result } = renderHook(() => useTasksBoard());
   await flush();
-  act(() => result.current.setEstimate('a', '20' as never, 'n'));
+  act(() => void result.current.setEstimate('a', '20' as never, 'n'));
   await flush();
   expect(writes).toBe(0);
   expect(result.current.estBusy.size).toBe(0);

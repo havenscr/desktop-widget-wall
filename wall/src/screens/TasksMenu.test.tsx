@@ -1,0 +1,446 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mocks } from '../bridge/tauri';
+import { TasksPlace } from './TasksPlace';
+
+const flush = async (ms = 0) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+};
+const day = (n: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const item = (id: string, title: string, quadrant: string | null, extra: Record<string, unknown> = {}) => ({
+  id,
+  title,
+  due_at: `${day(0)}`,
+  due_is_all_day: true,
+  quadrant,
+  est: '30',
+  tags: [],
+  list: 'AE Work',
+  ...extra,
+});
+let board: ReturnType<typeof item>[] = [];
+let sent: [string, unknown][] = [];
+let reads = 0;
+let fail: string | null = null;
+let hold: string | null = null;
+let lists = ['AE Work', 'Home'];
+
+const card = (title: string) => screen.getByRole('button', { name: `Edit ${title}` });
+const menu = () => screen.getByRole('menu', { name: /^Actions for / });
+const queryMenu = () => screen.queryByRole('menu', { name: /^Actions for / });
+const items = (root: ParentNode = document) => Array.from(root.querySelectorAll<HTMLElement>('.tm-mi'));
+const label = (b: HTMLElement) => b.querySelector('.tm-label')?.textContent ?? '';
+// A menu item by its label (exact), or by a pattern tested against its label and hint.
+const mi = (name: string | RegExp) => {
+  const found = items().filter((b) => (typeof name === 'string' ? label(b) === name : name.test(b.textContent ?? '')));
+  if (found.length !== 1) throw new Error(`${found.length} menu items match ${String(name)}`);
+  return found[0]!;
+};
+const focused = () => (document.activeElement as HTMLElement | null)?.dataset.item ?? document.activeElement?.getAttribute('role');
+const key = (k: string, extra: Record<string, unknown> = {}) => fireEvent.keyDown(document.activeElement!, { key: k, ...extra });
+const commands = (cmd: string) => sent.filter(([c]) => c === cmd).map(([, a]) => a);
+// jsdom lays nothing out: each card's box is 600 by 60 at the origin, so a right-click at (100, 20) lands inside it.
+const rclick = async (title: string) => {
+  fireEvent.contextMenu(card(title), { clientX: 100, clientY: 20 });
+  await flush();
+};
+const openByKey = async (title: string) => {
+  const c = card(title);
+  c.focus();
+  fireEvent.keyDown(c, { key: 'ContextMenu' });
+  await flush();
+  return c;
+};
+
+const realRect = Element.prototype.getBoundingClientRect;
+beforeEach(() => {
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    return this.classList.contains('tb-main') ? ({ left: 0, top: 0, right: 600, bottom: 60, width: 600, height: 60, x: 0, y: 0 } as DOMRect) : realRect.call(this);
+  };
+  localStorage.clear();
+  vi.useFakeTimers();
+  board = [item('a', 'Alpha task', 'q1'), item('b', 'Bravo task', 'q3', { list: 'Home', est: null })];
+  sent = [];
+  reads = 0;
+  fail = null;
+  hold = null;
+  lists = ['AE Work', 'Home'];
+  mocks.set('wall2_tasks_board', () => (reads += 1, board));
+  mocks.set('wall2_tasks_lists', () => lists);
+  mocks.set('wall2_task_tag_list', () => []);
+  for (const cmd of ['wall2_task_move', 'wall2_task_estimate', 'wall2_task_list', 'wall2_task_done']) {
+    mocks.set(cmd, (a) => {
+      sent.push([cmd, a]);
+      if (hold === cmd) return new Promise(() => {});
+      if (fail === cmd) throw new Error('The service answered 500');
+      const { id, lane } = a as { id: string; lane?: string };
+      if (cmd === 'wall2_task_move') board = board.map((t) => (t.id === id ? { ...t, quadrant: lane === 'clear' ? null : lane! } : t));
+      return undefined;
+    });
+  }
+});
+afterEach(() => {
+  Element.prototype.getBoundingClientRect = realRect;
+  cleanup();
+  vi.useRealTimers();
+  mocks.clear();
+});
+
+it('a right-click opens the menu on the row; the menu itself takes focus so no item looks picked', async () => {
+  render(<TasksPlace />);
+  await flush();
+  await rclick('Alpha task');
+  expect(menu().getAttribute('aria-label')).toBe('Actions for Alpha task');
+  expect(document.activeElement).toBe(menu());
+  expect(items(menu()).map(label)).toEqual([
+    'Open',
+    'Complete',
+    'Quadrant',
+    'Snooze',
+    'Estimate',
+    'Move to list',
+    'Turn into note',
+    'Copy title',
+    'Delete',
+  ]);
+  // Down walks from the top.
+  key('ArrowDown');
+  expect(focused()).toBe('open');
+});
+
+it('the ContextMenu key and Shift+F10 open it with focus on Open; Escape closes it and focus goes back to the row', async () => {
+  render(<TasksPlace />);
+  await flush();
+  const c = await openByKey('Alpha task');
+  expect(focused()).toBe('open');
+  key('Escape');
+  await flush(20);
+  expect(queryMenu()).toBeNull();
+  expect(document.activeElement).toBe(c);
+  fireEvent.keyDown(c, { key: 'F10', shiftKey: true });
+  await flush();
+  expect(focused()).toBe('open');
+  key('Tab');
+  await flush(20);
+  expect(queryMenu()).toBeNull();
+  expect(document.activeElement).toBe(c);
+  // F10 alone opens nothing.
+  fireEvent.keyDown(c, { key: 'F10' });
+  await flush();
+  expect(queryMenu()).toBeNull();
+});
+
+it('a press held 500 ms opens the menu and its click opens nothing; a shorter press opens the editor', async () => {
+  render(<TasksPlace />);
+  await flush();
+  const c = card('Alpha task');
+  fireEvent.pointerDown(c, { button: 0, clientX: 100, clientY: 100 });
+  await flush(499);
+  expect(queryMenu()).toBeNull();
+  await flush(1);
+  expect(queryMenu()).not.toBeNull();
+  fireEvent.pointerUp(c);
+  fireEvent.click(c);
+  await flush();
+  expect(screen.queryByRole('dialog', { name: 'Edit task' })).toBeNull();
+  fireEvent.pointerUp(window);
+  await flush(1);
+  // A press anywhere else closes the menu; a short press then opens the editor as before.
+  fireEvent.pointerDown(document.body);
+  await flush();
+  expect(queryMenu()).toBeNull();
+  fireEvent.pointerDown(c, { button: 0, clientX: 100, clientY: 100 });
+  await flush(200);
+  fireEvent.pointerUp(c);
+  fireEvent.click(c);
+  await flush();
+  expect(queryMenu()).toBeNull();
+  expect(screen.getByRole('dialog', { name: 'Edit task' })).toBeTruthy();
+});
+
+it('a press that moves more than 12 px opens no menu and its click opens nothing; 12 px is still a hold', async () => {
+  render(<TasksPlace />);
+  await flush();
+  const c = card('Alpha task');
+  fireEvent.pointerDown(c, { button: 0, clientX: 100, clientY: 100 });
+  fireEvent.pointerMove(c, { clientX: 113, clientY: 100 });
+  await flush(600);
+  expect(queryMenu()).toBeNull();
+  fireEvent.pointerUp(c);
+  fireEvent.click(c);
+  await flush();
+  expect(screen.queryByRole('dialog', { name: 'Edit task' })).toBeNull();
+  fireEvent.pointerUp(window);
+  await flush(1);
+  fireEvent.pointerDown(c, { button: 0, clientX: 100, clientY: 100 });
+  fireEvent.pointerMove(c, { clientX: 112, clientY: 100 });
+  await flush(500);
+  expect(queryMenu()).not.toBeNull();
+});
+
+it('the keys walk the menu: Up, Down, Home, End; Right opens a flyout on its first item; Left and Escape go back', async () => {
+  render(<TasksPlace />);
+  await flush();
+  await openByKey('Alpha task');
+  key('ArrowUp');
+  expect(focused()).toBe('delete');
+  key('Home');
+  expect(focused()).toBe('open');
+  key('End');
+  expect(focused()).toBe('delete');
+  key('ArrowDown');
+  expect(focused()).toBe('open');
+  // Disabled items are walked too.
+  for (let i = 0; i < 3; i++) key('ArrowDown');
+  expect(focused()).toBe('snooze');
+  key('ArrowRight');
+  await flush();
+  expect(screen.queryAllByRole('menu')).toHaveLength(1);
+  key('ArrowUp');
+  expect(focused()).toBe('quadrant');
+  key('ArrowRight');
+  await flush();
+  const fly = screen.getByRole('menu', { name: 'Quadrant' });
+  expect(focused()).toBe('q1');
+  expect(mi('Q1 Urgent + Important').getAttribute('aria-checked')).toBe('true');
+  key('End');
+  expect(focused()).toBe('clear');
+  key('ArrowLeft');
+  await flush();
+  expect(fly.isConnected).toBe(false);
+  expect(focused()).toBe('quadrant');
+  expect(mi(/^Quadrant/).getAttribute('aria-expanded')).toBe('false');
+  key('Enter');
+  await flush();
+  expect(focused()).toBe('q1');
+  key('Escape');
+  await flush();
+  expect(screen.queryByRole('menu', { name: 'Quadrant' })).toBeNull();
+  expect(focused()).toBe('quadrant');
+  expect(queryMenu()).not.toBeNull();
+});
+
+it('Quadrant writes the lane, and Clear sends clear; the board is read again after each', async () => {
+  render(<TasksPlace />);
+  await flush();
+  const c = await openByKey('Alpha task');
+  key('ArrowDown');
+  key('ArrowDown');
+  key('ArrowRight');
+  await flush();
+  key('ArrowDown');
+  const before = reads;
+  key('Enter');
+  await flush(20);
+  expect(commands('wall2_task_move')).toEqual([{ id: 'a', lane: 'q2' }]);
+  expect(reads).toBeGreaterThan(before);
+  expect(queryMenu()).toBeNull();
+  // The row is drawn again in its new lane; focus goes to it there.
+  expect(c.isConnected).toBe(false);
+  expect(document.activeElement).toBe(card('Alpha task'));
+  expect(card('Alpha task').closest('.tb-lane')?.getAttribute('data-lane')).toBe('q2');
+  // Clear, by the pointer: hovering Quadrant opens its flyout.
+  await rclick('Bravo task');
+  fireEvent.pointerEnter(mi(/^Quadrant/));
+  await flush();
+  fireEvent.click(mi('Clear'));
+  await flush(20);
+  expect(commands('wall2_task_move')).toEqual([
+    { id: 'a', lane: 'q2' },
+    { id: 'b', lane: 'clear' },
+  ]);
+});
+
+it('picking the current quadrant or estimate only closes the menu', async () => {
+  render(<TasksPlace />);
+  await flush();
+  await rclick('Alpha task');
+  fireEvent.click(mi(/^Quadrant/));
+  await flush();
+  fireEvent.click(mi('Q1 Urgent + Important'));
+  await flush(20);
+  expect(queryMenu()).toBeNull();
+  expect(sent).toEqual([]);
+});
+
+it('Estimate, Move to list and Complete each call their command with the task id', async () => {
+  render(<TasksPlace />);
+  await flush();
+  await rclick('Alpha task');
+  fireEvent.click(mi(/^Estimate/));
+  await flush();
+  expect(screen.getByRole('menu', { name: 'Estimate' })).toBeTruthy();
+  expect(mi('30m').getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(mi('45m'));
+  await flush(20);
+  expect(commands('wall2_task_estimate')).toEqual([{ id: 'a', estimate: '45' }]);
+
+  // Bravo has no estimate: Clear is its marked one, so it only closes; 15m writes.
+  await rclick('Bravo task');
+  fireEvent.click(mi(/^Estimate/));
+  await flush();
+  expect(mi('Clear').getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(mi('15m'));
+  await flush(20);
+  await rclick('Alpha task');
+  fireEvent.click(mi(/^Estimate/));
+  await flush();
+  fireEvent.click(mi('Clear'));
+  await flush(20);
+  expect(commands('wall2_task_estimate')).toEqual([
+    { id: 'a', estimate: '45' },
+    { id: 'b', estimate: '15' },
+    { id: 'a', estimate: 'clear' },
+  ]);
+
+  await rclick('Alpha task');
+  fireEvent.click(mi(/^Move to list/));
+  await flush();
+  // Only the other lists.
+  expect(items(screen.getByRole('menu', { name: 'Move to list' })).map(label)).toEqual(['Home']);
+  const before = reads;
+  fireEvent.click(mi('Home'));
+  await flush(20);
+  expect(commands('wall2_task_list')).toEqual([{ id: 'a', list: 'Home' }]);
+  expect(reads).toBeGreaterThan(before);
+
+  await rclick('Alpha task');
+  fireEvent.click(mi('Complete'));
+  await flush(20);
+  // Complete is the check circle: the same five second undo, then the write.
+  expect(document.querySelector('.tb-row[data-task=a]')?.classList.contains('pending')).toBe(true);
+  expect(commands('wall2_task_done')).toEqual([]);
+  await flush(5100);
+  expect(commands('wall2_task_done')).toEqual([{ id: 'a' }]);
+});
+
+it('Move to list is not offered when the lists read names no other list', async () => {
+  lists = ['AE Work'];
+  render(<TasksPlace />);
+  await flush();
+  await rclick('Alpha task');
+  expect(items(menu()).map(label)).not.toContain('Move to list');
+});
+
+it('Open opens the board editor; focus goes back to the row when it closes', async () => {
+  render(<TasksPlace />);
+  await flush();
+  const c = await openByKey('Alpha task');
+  key('Enter');
+  await flush();
+  expect(queryMenu()).toBeNull();
+  const d = screen.getByRole('dialog', { name: 'Edit task' });
+  expect(within(d).getByRole('textbox', { name: 'Title' })).toHaveProperty('value', 'Alpha task');
+  fireEvent.click(within(d).getByRole('button', { name: 'Cancel' }));
+  await flush(20);
+  expect(document.activeElement).toBe(c);
+});
+
+it('Copy title puts the title on the clipboard and says so; a refused clipboard says that', async () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  render(<TasksPlace />);
+  await flush();
+  await rclick('Alpha task');
+  fireEvent.click(mi('Copy title'));
+  await flush();
+  expect(writeText).toHaveBeenCalledWith('Alpha task');
+  expect(document.querySelector('.tb-mnote.ok')?.textContent).toBe('Title copied');
+  await flush(4100);
+  expect(document.querySelector('.tb-mnote')).toBeNull();
+  writeText.mockImplementationOnce(() => Promise.reject(new Error('denied')));
+  await rclick('Alpha task');
+  fireEvent.click(mi('Copy title'));
+  await flush();
+  expect(document.querySelector('.tb-mnote.err')?.textContent).toBe('Could not reach the clipboard');
+});
+
+it('a failed write says why in the control row until tapped', async () => {
+  fail = 'wall2_task_move';
+  render(<TasksPlace />);
+  await flush();
+  await rclick('Alpha task');
+  fireEvent.click(mi(/^Quadrant/));
+  await flush();
+  fireEvent.click(mi('Q4 Neither'));
+  await flush(20);
+  expect(screen.getByRole('alert').textContent).toBe('Could not move the task: The service answered 500');
+  fireEvent.click(screen.getByRole('button', { name: /Could not move the task.*Clear$/ }));
+  await flush();
+  expect(screen.queryByRole('alert')).toBeNull();
+  fail = 'wall2_task_list';
+  await rclick('Alpha task');
+  fireEvent.click(mi(/^Move to list/));
+  await flush();
+  fireEvent.click(mi('Home'));
+  await flush(20);
+  expect(screen.getByRole('alert').textContent).toBe('Could not set the list: The service answered 500');
+});
+
+it('a task with a write running cannot send a second one: its write items say Saving and picking them sends nothing', async () => {
+  hold = 'wall2_task_list';
+  render(<TasksPlace />);
+  await flush();
+  await rclick('Alpha task');
+  fireEvent.click(mi(/^Move to list/));
+  await flush();
+  const home = mi('Home');
+  fireEvent.click(home);
+  // A double click: the second lands on the closed menu's item and sends nothing.
+  fireEvent.click(home);
+  await flush(20);
+  expect(commands('wall2_task_list')).toHaveLength(1);
+  await rclick('Alpha task');
+  for (const name of [/^Complete/, /^Quadrant/, /^Estimate/, /^Move to list/]) {
+    const b = mi(name);
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    expect(b.textContent).toContain('Saving');
+  }
+  fireEvent.click(mi(/^Complete/));
+  fireEvent.click(mi(/^Quadrant/));
+  await flush();
+  expect(screen.queryByRole('menu', { name: 'Quadrant' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Undo: Alpha task' })).toBeNull();
+  // Open and Copy title write nothing, so they stay; another task is not held.
+  expect(mi(/^Open/).getAttribute('aria-disabled')).toBeNull();
+  key('Escape');
+  await flush(20);
+  await rclick('Bravo task');
+  expect(mi(/^Quadrant/).getAttribute('aria-disabled')).toBeNull();
+});
+
+it('Snooze, Turn into note and Delete are disabled: picking them sends nothing and leaves the menu open', async () => {
+  render(<TasksPlace />);
+  await flush();
+  await rclick('Alpha task');
+  for (const name of [/^Snooze/, /^Turn into note/, /^Delete/]) {
+    const b = mi(name);
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    expect(b.textContent).toContain('Coming next');
+    fireEvent.click(b);
+    await flush();
+    expect(queryMenu()).not.toBeNull();
+  }
+  expect(sent).toEqual([]);
+});
+
+it('a row waiting out its undo opens no menu, and the wheel closes an open one', async () => {
+  render(<TasksPlace />);
+  await flush();
+  await rclick('Alpha task');
+  fireEvent.wheel(document.body);
+  await flush();
+  expect(queryMenu()).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done: Bravo task' }));
+  await flush();
+  const row = document.querySelector<HTMLElement>('.tb-row[data-task=b]')!;
+  fireEvent.contextMenu(row.querySelector('.tb-check')!);
+  await flush();
+  expect(queryMenu()).toBeNull();
+});

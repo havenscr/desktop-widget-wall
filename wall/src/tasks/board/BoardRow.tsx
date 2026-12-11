@@ -7,6 +7,7 @@ import { TickWait } from '../TaskCard';
 import { TaskTags } from '../TaskTags';
 import { tip } from '../../ui/HoverTip';
 import { useRemeasure } from '../../ui/useRemeasure';
+import { useRowMenu, type MenuOpenAt } from './useRowMenu';
 
 /** Tags a card can show beside the title; the editor lists them all. */
 export const CLOSED_TAGS = 1;
@@ -45,7 +46,8 @@ function Marks({ task }: { task: TaskItem }) {
  * list), the title at one size (17 px, two lines at most; a longer title fades out at the end of line two), and a right column: the due
  * chip (overdue or due today) and the estimate on its first line, the first tag and the small marks (subtasks, notes, links, files) on
  * its second, right aligned. With no chip and no estimate the marks take the first line. A tap opens the editor over the board
- * (`onOpen`). The check circle ticks done with the usual five second undo.
+ * (`onOpen`). The check circle ticks done with the usual five second undo. A right-click, the ContextMenu key, Shift+F10 or a 500 ms
+ * press opens the row menu (`onMenu`, useRowMenu.ts); never on a row waiting out its undo.
  */
 export function BoardRow({
   task,
@@ -55,6 +57,7 @@ export function BoardRow({
   onOpen,
   onDone,
   onUndo,
+  onMenu,
 }: {
   task: TaskItem;
   now: number;
@@ -63,7 +66,11 @@ export function BoardRow({
   onOpen: () => void;
   onDone: () => void;
   onUndo: () => void;
+  /** Opens the row menu at a screen point, or on the row (null) from the keyboard. Left out, no menu opens. */
+  onMenu?: (at: MenuOpenAt, row: HTMLElement) => void;
 }) {
+  const menu = useRowMenu((at, row) => onMenu?.(at, row), onMenu !== undefined && !pending);
+  const { swallowClick, ...menuHandlers } = menu;
   const info = useId();
   const listDesc = useId();
   const dot = listColor(task.list);
@@ -155,7 +162,10 @@ export function BoardRow({
             data-squeeze={squeeze}
             aria-label={`Edit ${title}`}
             aria-describedby={hasRc ? `${listDesc} ${info}` : listDesc}
-            onClick={onOpen}
+            {...menuHandlers}
+            onClick={() => {
+              if (!swallowClick()) onOpen();
+            }}
           >
             <span
               className={`tb-ldot${dot ? '' : ' none'}`}

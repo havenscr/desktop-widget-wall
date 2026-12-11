@@ -771,6 +771,132 @@
   color: var(--cyan);
 }
 
+/* The row menu (tasks/board/TaskMenu.tsx, mockup m-a; sizes from its mock.py): the root, and one flyout beside it, drawn on the stage
+   over the board and above the day line. 44 px rows, 20 px labels, a small hint at the right ("Coming next", "Saving"). */
+.tm-menu {
+  position: absolute;
+  z-index: 80;
+  box-sizing: border-box;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 16px;
+  background: #17142c;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.6);
+  color: #f1ecff;
+  outline: none;
+}
+.tm-fly {
+  min-width: 220px;
+  max-width: 460px;
+  width: max-content;
+}
+.tm-mi {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  color: inherit;
+  font: 500 20px/1 var(--body);
+  text-align: left;
+  white-space: nowrap;
+}
+.tm-mi:hover,
+.tm-mi:focus,
+.tm-mi.open {
+  background: rgba(31, 211, 200, 0.18);
+  outline: none;
+}
+.tm-mi:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--cyan);
+}
+.tm-mi.danger {
+  color: #ff7d93;
+}
+.tm-mi[aria-disabled='true'] {
+  cursor: default;
+}
+.tm-mi[aria-disabled='true']:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.tm-mi[aria-disabled='true'] .tm-ic,
+.tm-mi[aria-disabled='true'] .tm-label {
+  opacity: 0.55;
+}
+.tm-ic,
+.tm-chev {
+  flex: none;
+  display: grid;
+  place-items: center;
+  opacity: 0.85;
+}
+.tm-ck {
+  flex: none;
+  width: 20px;
+  display: grid;
+  place-items: center;
+  color: var(--mint);
+}
+.tm-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  line-height: 24px;
+}
+.tm-hint {
+  flex: none;
+  color: rgba(241, 236, 255, 0.72);
+  font: 400 18px/1 var(--body);
+}
+.tm-rule {
+  height: 1px;
+  margin: 4px 10px;
+  background: rgba(255, 255, 255, 0.1);
+}
+/* Move to list: a long list name wraps to two lines at most (the app keeps 60 characters), never an ellipsis. */
+.tm-fly-list .tm-mi {
+  height: auto;
+  min-height: 44px;
+  padding-block: 8px;
+}
+.tm-fly-list .tm-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 24px;
+  max-height: 48px;
+  overflow: hidden;
+}
+/* The menu's last outcome in the control row: "Title copied", or why a write failed (tap to clear). */
+.tb-mnote {
+  flex: none;
+  margin-left: auto;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--amber);
+  border-radius: 17px;
+  background: color-mix(in srgb, var(--amber) 14%, rgba(10, 7, 28, 0.98));
+  color: var(--amber);
+  font: 500 16px/1 var(--body);
+  white-space: nowrap;
+}
+.tb-mnote.ok {
+  border-color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 14%, rgba(10, 7, 28, 0.98));
+  color: var(--mint);
+}
+.tb-mnote:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+.tb-mnote + .tb-sum {
+  margin-left: 16px;
+}
+
 /* The Tasks tab's day line (tasks/TasksTimeline.tsx): Unwind's thin line at rest (unwind-work.css) and, with the pointer at the bottom
    edge, the short calendar (the compact ribbon, 104 px) sliding up over the foot of the frame, below every lane. Both are one
    Open Work button: a click goes to the Work tab. */
