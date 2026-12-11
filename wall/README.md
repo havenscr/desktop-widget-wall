@@ -2769,8 +2769,10 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   `type=video,channel,playlist` and `maxResults=50` (no category or embeddable filter), then `videos.list` for the
   videos (YouTube-only ones dropped), `channels.list` for the first channel and `playlists.list` for the first four
   playlists: 103 units and one of the 20 searches a day; the same words within 24 hours cost nothing, the same words
-  in flight share one search, and the found ids are kept for 10 minutes so a failed follow-up read never spends a
-  second search. A failed channel or playlist read answers without that section, kept only 10 minutes. Channel facts
+  in flight share one search, and the found ids are kept for 24 hours so a failed follow-up read never spends a
+  second search. A failed channel or playlist read answers without that section, and the next search for the same
+  words reads only that piece again (1 unit). The Searched history counts the channel and playlists with the videos.
+  The tips of Follow and the playlist tiles open beside the card (`tip(..., { beside: '.w-card' })`). Channel facts
   are cached 24 hours. Every id is checked in Rust (a channel is UC plus 22 characters, a playlist 13 to 64) and again
   in `keepMixed` before it is drawn; all text from YouTube is display text only. Sign out clears every cache. Dev:
   `?wmix=full|nochannel|noplaylists|nothing` (nothing: videos only). Fit areas `watch-mixed-search` and `watch-search`.
