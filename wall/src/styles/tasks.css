@@ -1140,6 +1140,77 @@
   margin: 4px 10px;
   background: rgba(255, 255, 255, 0.1);
 }
+/* Snooze: the repeat question in Clear due's place (Stop repeating and Keep it follow). */
+.tm-ask {
+  padding: 8px 14px 4px;
+  color: rgba(241, 236, 255, 0.86);
+  font: 500 18px/1.3 var(--body);
+  white-space: normal;
+  max-width: 300px;
+}
+/* Snooze's Pick a date: the date panel in the flyout's place. */
+.tm-date {
+  display: grid;
+  gap: 10px;
+  width: 300px;
+  padding: 6px 8px 8px;
+}
+.tm-date-hd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tm-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 10px 0 6px;
+  border-radius: 10px;
+  color: var(--cyan);
+  font: 600 18px/1 var(--body);
+}
+.tm-date-title {
+  font: 600 19px/1 var(--body);
+}
+.tm-date-f {
+  display: grid;
+  gap: 4px;
+  font: 500 16px/1.2 var(--body);
+  color: rgba(241, 236, 255, 0.72);
+}
+.tm-date-f input {
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f1ecff;
+  font: 500 19px/1 var(--body);
+  color-scheme: dark;
+}
+.tm-back:focus-visible,
+.tm-date-go:focus-visible,
+.tm-date-f input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--cyan);
+}
+.tm-date-tip {
+  color: rgba(241, 236, 255, 0.72);
+  font: 400 16px/1.2 var(--body);
+}
+.tm-date-go {
+  height: 44px;
+  border-radius: 10px;
+  background: var(--cyan);
+  color: #0d0b1c;
+  font: 700 19px/1 var(--body);
+}
+.tm-date-go:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 /* Move to list: a long list name wraps to two lines at most (the app keeps 60 characters), never an ellipsis. */
 .tm-fly-list .tm-mi {
   height: auto;
@@ -1869,6 +1940,30 @@ body[data-perf='off'] .tb-ed-veil {
 .tb-ed-open svg {
   width: 20px;
   height: 20px;
+}
+/* The repeat question in the foot: a due clear on a repeating task stops here until Stop repeating or Keep it. */
+.tb-ed-ask {
+  color: var(--tx);
+}
+.tb-ed-stop,
+.tb-ed-keep {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font: 600 19px/1 var(--body);
+}
+.tb-ed-stop {
+  background: rgba(255, 125, 147, 0.18);
+  color: #ff7d93;
+}
+.tb-ed-keep {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--tx);
+}
+.tb-ed-stop:focus-visible,
+.tb-ed-keep:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--cyan);
 }
 
 /* With a checklist: the title row, the name and the foot span the card; the fields keep Meet's two columns on the left and the

@@ -5,11 +5,13 @@ import { COMING_NEXT, estimateItems, listItems, quadrantItems, topItems } from '
 
 const task = (extra: Partial<TaskItem> = {}): TaskItem => ({ id: 't1', title: 'Alpha', due_at: null, quadrant: 'q2', est: '30', list: 'Home', ...extra }) as TaskItem;
 
-it('the root menu keeps AE Tasks order, with Snooze, Turn into note and Delete shown but disabled, and no Push to DevOps', () => {
+it('the root menu keeps AE Tasks order, with Turn into note and Delete shown but disabled, and no Push to DevOps', () => {
   const items = topItems(task(), ['Home', 'Work']);
   expect(items.map((i) => i.label)).toEqual(['Open', 'Complete', 'Quadrant', 'Snooze', 'Estimate', 'Move to list', 'Turn into note', 'Copy title', 'Delete']);
   expect(items.filter((i) => i.rule).map((i) => i.id)).toEqual(['quadrant', 'note', 'delete']);
-  for (const id of ['snooze', 'note', 'delete']) {
+  expect(items.find((i) => i.id === 'snooze')).toMatchObject({ sub: 'snooze', icon: 'clock' });
+  expect(items.find((i) => i.id === 'snooze')!.disabled).toBeUndefined();
+  for (const id of ['note', 'delete']) {
     const it = items.find((i) => i.id === id)!;
     expect(it.disabled).toBe(true);
     expect(it.hint).toBe(COMING_NEXT);

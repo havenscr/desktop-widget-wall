@@ -377,6 +377,13 @@ export function registerGalleryMocks(): void {
     const offset = reviewNow() - realNow();
     Date.now = () => realNow() + offset;
   }
+  // `?clock=YYYY-MM-DDTHH:MM` starts the clock at that local time and lets it run (the Tasks board's Snooze rows by time of day).
+  const at = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(knob('clock') ?? '');
+  if (at) {
+    const realNow = Date.now.bind(Date);
+    const offset = new Date(Number(at[1]), Number(at[2]) - 1, Number(at[3]), Number(at[4]), Number(at[5])).getTime() - realNow();
+    if (Number.isFinite(offset)) Date.now = () => realNow() + offset;
+  }
   const t = knob('tasks');
   if (t) tasks(t);
   const m = knob('meet');

@@ -84,15 +84,32 @@ function reasonOf(e: unknown): string {
 
 /**
  * Sets or clears a task's due date through `wall2_task_due`. Checks the id and the choice first, so a bad value never
- * reaches the command. Resolves when the task app accepted it; rejects with an Error whose message is the plain reason.
+ * reaches the command. A clear also clears the reminder, and on a repeating task writes nothing until it is sent again with
+ * `stopRepeat` (the answer says `needsConfirm`). Resolves when the task app accepted it; rejects with an Error whose message is the
+ * plain reason.
  */
-export async function setTaskDue(id: string, choice: string, now: Date = new Date()): Promise<void> {
+export async function setTaskDue(id: string, choice: string, now: Date = new Date(), stopRepeat = false): Promise<SnoozeResult> {
   if (typeof id !== 'string' || id.trim() === '') throw new Error('Unknown task');
   const r = resolveDue(typeof choice === 'string' ? choice : '', now);
   if ('error' in r) throw new Error(r.error);
   try {
-    await invoke('wall2_task_due', { id, due: choice });
+    return snoozeResult(await invoke('wall2_task_due', stopRepeat ? { id, due: choice, stopRepeat } : { id, due: choice }));
   } catch (e) {
     throw new Error(reasonOf(e));
   }
+}
+
+/**
+ * The answer of a snooze or a due change: `needsConfirm` when a due clear would stop a repeat and nothing was written (ask, then send
+ * it again with `stopRepeat`); `repeatCleared` when a confirmed clear took the repeat with it.
+ */
+export interface SnoozeResult {
+  needsConfirm: boolean;
+  repeatCleared: boolean;
+}
+
+/** Reads a snooze or due answer; anything else counts as a plain write. */
+export function snoozeResult(raw: unknown): SnoozeResult {
+  const o = (raw ?? {}) as Partial<Record<keyof SnoozeResult, unknown>>;
+  return { needsConfirm: o.needsConfirm === true, repeatCleared: o.repeatCleared === true };
 }

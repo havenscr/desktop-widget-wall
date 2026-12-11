@@ -459,3 +459,58 @@ it('placeMenu opens below the button, above it when the foot would pass the floo
   expect(p.top + 190).toBeLessThanOrEqual(250);
   expect(p.top).toBeGreaterThanOrEqual(8);
 });
+
+it('clearing the due of a repeating task stops Save at a question in the foot: Stop repeating clears both and says so', async () => {
+  let asks = true;
+  mocks.set('wall2_task_due', (a) => {
+    sent.push(['wall2_task_due', a]);
+    const stop = (a as { stopRepeat?: boolean }).stopRepeat === true;
+    if (asks && !stop) return { needsConfirm: true, repeatCleared: false };
+    return { needsConfirm: false, repeatCleared: asks };
+  });
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  fireEvent.change(within(dialog()).getByRole('textbox', { name: 'Title' }), { target: { value: 'Alpha task, renamed' } });
+  fireEvent.change(within(dialog()).getByLabelText('Due'), { target: { value: '' } });
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+  await flush();
+  expect(sent).toEqual([
+    ['wall2_task_title', { id: 'a', title: 'Alpha task, renamed' }],
+    ['wall2_task_due', { id: 'a', due: 'clear' }],
+  ]);
+  const q = within(dialog()).getByRole('alertdialog', { name: 'Clear due and stop repeating?' });
+  expect(document.activeElement).toBe(within(q).getByRole('button', { name: 'Stop repeating' }));
+  expect(within(dialog()).queryByRole('button', { name: 'Open in AE Tasks' })).toBeNull();
+  // Busy until it is answered: Escape does not close it.
+  fireEvent.keyDown(dialog(), { key: 'Escape' });
+  await flush();
+  expect(screen.getByRole('dialog', { name: 'Edit task' })).toBeTruthy();
+  fireEvent.click(within(q).getByRole('button', { name: 'Stop repeating' }));
+  await flush();
+  // The title already landed, so only the due is sent again.
+  expect(sent.slice(2)).toEqual([['wall2_task_due', { id: 'a', due: 'clear', stopRepeat: true }]]);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.querySelector('.tb-mnote.ok')?.textContent).toBe('Repeat cleared: a repeating task needs a due date');
+});
+
+it('Keep it at the repeat question writes nothing more and leaves the editor open to change', async () => {
+  mocks.set('wall2_task_due', (a) => {
+    sent.push(['wall2_task_due', a]);
+    return { needsConfirm: true, repeatCleared: false };
+  });
+  render(<TasksPlace />);
+  await flush();
+  await openEditor('Alpha task');
+  fireEvent.change(within(dialog()).getByLabelText('Due'), { target: { value: '' } });
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+  await flush();
+  const before = reads;
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Keep it' }));
+  await flush();
+  expect(sent).toEqual([['wall2_task_due', { id: 'a', due: 'clear' }]]);
+  expect(within(dialog()).queryByRole('alertdialog')).toBeNull();
+  expect(within(dialog()).getByRole('button', { name: 'Open in AE Tasks' })).toBeTruthy();
+  expect((within(dialog()).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(reads).toBeGreaterThan(before);
+});

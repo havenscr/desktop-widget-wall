@@ -1,8 +1,26 @@
-import { IconCheck, IconChevronRight, IconClock, IconCopy, IconFileText, IconHourglass, IconLayoutGrid, IconList, IconMaximize, IconTrash } from '@tabler/icons-react';
+import {
+  IconCalendar,
+  IconCheck,
+  IconChevronLeft,
+  IconChevronRight,
+  IconClock,
+  IconCopy,
+  IconFileText,
+  IconHourglass,
+  IconLayoutGrid,
+  IconList,
+  IconMaximize,
+  IconMoon,
+  IconSun,
+  IconTrash,
+  IconX,
+} from '@tabler/icons-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { TaskItem } from '../model';
+import { DUE_MAX_DAYS, dayFrom, dayKey } from './dueTask';
 import { menuFloor, placeAtPoint, placeFlyout, placeMenu } from './MoveMenu';
+import { dateSlot, type SnoozeSlot } from './snooze';
 import { subItems, topItems, type MenuAction, type MenuIcon, type MenuItem, type MenuSub } from './taskMenuItems';
 import type { MenuOpenAt } from './useRowMenu';
 
@@ -22,14 +40,18 @@ const ICONS: Record<MenuIcon, (p: { size: number; stroke: number }) => ReactNode
   note: (p) => <IconFileText {...p} />,
   copy: (p) => <IconCopy {...p} />,
   trash: (p) => <IconTrash {...p} />,
+  sun: (p) => <IconSun {...p} />,
+  moon: (p) => <IconMoon {...p} />,
+  cal: (p) => <IconCalendar {...p} />,
+  x: (p) => <IconX {...p} />,
 };
 
 /** A write the lock holds back while the task has one running. Open and Copy title write nothing. */
-const writes = (a: MenuAction | undefined) => a !== undefined && a.kind !== 'open' && a.kind !== 'copy';
+const writes = (a: MenuAction | undefined) => a !== undefined && a.kind !== 'open' && a.kind !== 'copy' && a.kind !== 'keep';
 
-/** An item that cannot be picked now: disabled, or a write (or a flyout of writes) while one runs. */
+/** An item that cannot be picked now: disabled, or a write (or a flyout or panel of writes) while one runs. */
 function blocked(item: MenuItem, busy: boolean): boolean {
-  return !!item.disabled || (busy && (writes(item.action) || item.sub !== undefined));
+  return !!item.disabled || (busy && (writes(item.action) || item.sub !== undefined || item.panel !== undefined));
 }
 
 const enabledItems = (menu: HTMLElement | null) => Array.from(menu?.querySelectorAll<HTMLButtonElement>('[data-item]') ?? []);
@@ -71,6 +93,9 @@ export function swallowNextClick() {
  * Keys: Up, Down, Home and End walk the items (disabled ones too, as menus do); Right, Enter or Space opens a flyout on its first
  * item; Left or Escape goes back; Enter or Space picks; Escape at the root and Tab close it, and focus goes back to the row. The
  * pointer opens a flyout by resting on its item; the wheel, a lane scroll or a press anywhere else closes it.
+ *
+ * Snooze's Pick a date (Enter, Space, Right or a click) puts the date panel in the flyout's place: the native date and time inputs, as
+ * the editor has, Back and Snooze. Tab walks the panel; Escape or Back goes back to the list.
  */
 export function TaskMenu({
   task,
@@ -78,6 +103,7 @@ export function TaskMenu({
   row,
   at,
   busy,
+  confirm = false,
   onPick,
   onClose,
 }: {
@@ -90,6 +116,8 @@ export function TaskMenu({
   at: MenuOpenAt;
   /** The task has a write running: write items say "Saving" and cannot be picked. */
   busy: boolean;
+  /** Clear due came back asking first (the task repeats): Snooze shows the question in its place. */
+  confirm?: boolean;
   onPick: (action: MenuAction) => void;
   /** `restore` gives focus back to the row. */
   onClose: (restore: boolean) => void;
@@ -99,11 +127,15 @@ export function TaskMenu({
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const [sub, setSub] = useState<{ id: MenuSub; from: HTMLElement; focus: boolean } | null>(null);
   const [flyPos, setFlyPos] = useState<{ left: number; top: number; flipped: boolean; maxHeight: number } | null>(null);
+  /** Snooze's date panel is in the flyout's place. */
+  const [panel, setPanel] = useState(false);
+  // Snooze's rows are worked out from the moment the menu opened; Rust checks them again when one is picked.
+  const [now] = useState(() => new Date(Date.now()));
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const stage = row.closest('.stage') as HTMLElement | null;
   const items = topItems(task, lists);
-  const flyItems = sub ? subItems(sub.id, task, lists) : [];
+  const flyItems = sub ? subItems(sub.id, task, lists, now, confirm) : [];
 
   /** The stage's scale and origin, to turn screen pixels into design pixels. */
   const frame = () => {
@@ -137,7 +169,7 @@ export function TaskMenu({
     const w = fly.current?.offsetWidth ?? 0;
     const h = fly.current?.offsetHeight ?? 0;
     setFlyPos(placeFlyout({ left: (m.left - ox) / scale, right: (m.right - ox) / scale, top: (it.top - oy) / scale }, w, h, floor));
-  }, [sub]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sub, panel, confirm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Once the menu is placed and shown (a hidden item cannot take focus): from the keyboard, focus goes to Open; from the pointer, to
   // the menu itself, so no item looks picked before the pointer rests on one, and Down still walks from the top.
@@ -150,8 +182,23 @@ export function TaskMenu({
   // A flyout opened from the keyboard takes focus on its first item once it is placed.
   const flyShown = flyPos !== null;
   useEffect(() => {
-    if (flyShown && sub?.focus) focusItem(enabledItems(fly.current)[0]);
+    if (flyShown && sub?.focus && !panel) focusItem(enabledItems(fly.current)[0]);
   }, [flyShown]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The repeat question takes focus on Stop repeating; Keep it gives it back to Clear due.
+  const confirmShown = confirm && sub?.id === 'snooze';
+  const wasConfirm = useRef(false);
+  useEffect(() => {
+    if (confirmShown) focusItem(fly.current?.querySelector<HTMLElement>('[data-item="s-stop"]') ?? undefined);
+    else if (wasConfirm.current) focusItem(fly.current?.querySelector<HTMLElement>('[data-item="s-clear"]') ?? undefined);
+    wasConfirm.current = confirmShown;
+  }, [confirmShown]);
+  // The panel's date takes focus when it opens; going back focuses Pick a date.
+  const wasPanel = useRef(false);
+  useEffect(() => {
+    if (panel) fly.current?.querySelector<HTMLInputElement>('input[type="date"]')?.focus();
+    else if (wasPanel.current) focusItem(fly.current?.querySelector<HTMLElement>('[data-item="s-pick"]') ?? undefined);
+    wasPanel.current = panel;
+  }, [panel]);
 
   // The menu is placed once, so the wheel, a lane scroll that moves the row, or a press anywhere but the menu closes it.
   useEffect(() => {
@@ -182,21 +229,36 @@ export function TaskMenu({
       return;
     }
     setFlyPos(null);
+    setPanel(false);
     setSub({ id: item.sub, from: el, focus });
   };
   const back = () => {
     const from = sub?.from;
     setSub(null);
+    setPanel(false);
     from?.focus();
   };
   const pick = (item: MenuItem, el: HTMLElement, focus: boolean) => {
     if (item.sub) return openSub(item, el, focus);
+    if (item.panel) {
+      if (!blocked(item, busy)) setPanel(true);
+      return;
+    }
     if (blocked(item, busy) || !item.action) return;
     if (item.checked) return onClose(true);
     onPick(item.action);
   };
 
   const keys = (e: KeyboardEvent) => {
+    if (panel && fly.current?.contains(e.target as Node)) {
+      // The panel is a small form: its inputs keep their own keys. Escape goes back to the list; Tab walks the panel.
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPanel(false);
+      } else e.stopPropagation();
+      return;
+    }
     const inFly = !!fly.current?.contains(document.activeElement);
     const menu = inFly ? fly.current : root.current;
     const list = enabledItems(menu);
@@ -219,6 +281,7 @@ export function TaskMenu({
         break;
       case 'ArrowRight':
         if (!inFly && item?.sub) openSub(item, list[i]!, true);
+        else if (inFly && item?.panel) pick(item, list[i]!, true);
         break;
       case 'ArrowLeft':
         if (inFly) back();
@@ -248,6 +311,13 @@ export function TaskMenu({
   };
 
   const draw = (item: MenuItem, level: 'root' | 'fly') => {
+    if (item.note)
+      return [
+        item.rule ? <div key={`${item.id}-rule`} className="tm-rule" role="separator" /> : null,
+        <div key={item.id} className="tm-ask" role="presentation">
+          {item.label}
+        </div>,
+      ];
     const isBlocked = blocked(item, busy);
     const saving = busy && !item.disabled && isBlocked;
     const radio = item.checked !== undefined;
@@ -261,7 +331,7 @@ export function TaskMenu({
         role={radio ? 'menuitemradio' : 'menuitem'}
         aria-checked={radio ? item.checked : undefined}
         aria-disabled={isBlocked ? true : undefined}
-        aria-haspopup={item.sub ? 'menu' : undefined}
+        aria-haspopup={item.sub ? 'menu' : item.panel ? 'dialog' : undefined}
         aria-expanded={item.sub ? open : undefined}
         data-item={item.id}
         data-sub={item.sub}
@@ -273,9 +343,9 @@ export function TaskMenu({
           else if (sub) setSub(null);
         }}
       >
-        {level === 'root' && item.icon ? (
+        {item.icon ? (
           <span className="tm-ic" aria-hidden="true">
-            {ICONS[item.icon]({ size: 22, stroke: 2 })}
+            {ICONS[item.icon]({ size: level === 'root' ? 22 : 20, stroke: 2 })}
           </span>
         ) : (
           level === 'fly' && (
@@ -286,7 +356,7 @@ export function TaskMenu({
         )}
         <span className="tm-label">{item.label}</span>
         {(saving || item.hint) && <small className="tm-hint">{saving ? SAVING : item.hint}</small>}
-        {item.sub && !saving && (
+        {(item.sub || item.panel) && !saving && (
           <span className="tm-chev" aria-hidden="true">
             <IconChevronRight size={18} stroke={2} />
           </span>
@@ -311,10 +381,56 @@ export function TaskMenu({
           data-flipped={flyPos?.flipped ? '' : undefined}
           style={flyPos ? { left: flyPos.left, top: flyPos.top, maxHeight: flyPos.maxHeight } : { left: 0, top: 0, ...hidden }}
         >
-          {flyItems.map((it) => draw(it, 'fly'))}
+          {panel ? (
+            <DatePanel now={now} busy={busy} onBack={() => setPanel(false)} onPick={(slot) => onPick({ kind: 'snooze', slot })} />
+          ) : (
+            flyItems.map((it) => draw(it, 'fly'))
+          )}
         </div>
       )}
     </div>,
     stage ?? document.body,
+  );
+}
+
+/**
+ * Snooze's Pick a date, in the flyout's place: a date (today to two years ahead, tomorrow to start) and an optional time, as the
+ * editor's native inputs. A date alone is all day with no alarm; a date and time sets the due and the alarm to that moment.
+ */
+function DatePanel({ now, busy, onBack, onPick }: { now: Date; busy: boolean; onBack: () => void; onPick: (slot: SnoozeSlot) => void }) {
+  const min = dayKey(now);
+  const max = dayKey(dayFrom(now, DUE_MAX_DAYS));
+  const [day, setDay] = useState(() => dayKey(dayFrom(now, 1)));
+  const [time, setTime] = useState('');
+  const slot = day >= min && day <= max ? dateSlot(day, time) : null;
+  return (
+    <form
+      className="tm-date"
+      aria-label="Pick a date"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (slot !== null && !busy) onPick(slot);
+      }}
+    >
+      <div className="tm-date-hd">
+        <button type="button" className="tm-back" onClick={onBack}>
+          <IconChevronLeft size={18} stroke={2} aria-hidden="true" />
+          Back
+        </button>
+        <span className="tm-date-title">Pick a date</span>
+      </div>
+      <label className="tm-date-f">
+        <span>Date</span>
+        <input type="date" value={day} min={min} max={max} required onChange={(e) => setDay(e.target.value)} />
+      </label>
+      <label className="tm-date-f">
+        <span>Time</span>
+        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+      </label>
+      <small className="tm-date-tip">{time === '' ? 'All day, no alarm' : 'Due and alarm at this time'}</small>
+      <button type="submit" className="tm-date-go" disabled={slot === null || busy}>
+        {busy ? SAVING : 'Snooze'}
+      </button>
+    </form>
   );
 }

@@ -2,9 +2,10 @@ import type { TaskItem } from '../model';
 import type { EstimateChoice } from './estimateTask';
 import { ratedLane, type LaneId } from './model';
 import type { MoveTarget } from './moveTask';
+import { STOP_REPEAT_ASK, dueDayOf, snoozeRows, type SnoozeSlot } from './snooze';
 
 /** The glyph an item shows at its left (TaskMenu.tsx draws them). */
-export type MenuIcon = 'open' | 'check' | 'quad' | 'clock' | 'est' | 'list' | 'note' | 'copy' | 'trash';
+export type MenuIcon = 'open' | 'check' | 'quad' | 'clock' | 'est' | 'list' | 'note' | 'copy' | 'trash' | 'sun' | 'moon' | 'cal' | 'x';
 
 /** What an item does when picked. Every write here has a command behind it already. */
 export type MenuAction =
@@ -13,10 +14,13 @@ export type MenuAction =
   | { kind: 'move'; lane: MoveTarget }
   | { kind: 'estimate'; choice: EstimateChoice }
   | { kind: 'list'; list: string }
+  | { kind: 'snooze'; slot: SnoozeSlot; stopRepeat?: boolean }
+  /** The repeat confirm's "Keep it": nothing is written. */
+  | { kind: 'keep' }
   | { kind: 'copy' };
 
 /** The flyouts the root menu opens. */
-export type MenuSub = 'quadrant' | 'estimate' | 'list';
+export type MenuSub = 'quadrant' | 'estimate' | 'list' | 'snooze';
 
 export interface MenuItem {
   /** Unique within its menu; also the `data-item` the tests and the fit-check find it by. */
@@ -35,6 +39,10 @@ export interface MenuItem {
   checked?: boolean;
   /** Opens this flyout (a chevron at the right). */
   sub?: MenuSub;
+  /** Opens the date panel in the flyout's place (Snooze's Pick a date; a chevron at the right). */
+  panel?: 'date';
+  /** A line of text, not an item (the repeat confirm's question): never focused or picked. */
+  note?: boolean;
   action?: MenuAction;
 }
 
@@ -49,15 +57,15 @@ export function otherLists(task: TaskItem, lists: readonly string[]): string[] {
 
 /**
  * The row menu, in AE Tasks' order (`topItems` in its menu.js) and the approved mockup's: Open, Complete; Quadrant, Snooze,
- * Estimate, Move to list; Turn into note, Copy title; Delete. Snooze, Turn into note and Delete are shown but disabled until their
- * writes land. Move to list is left out when there is no other list to move to (AE does the same). Push to DevOps is not offered.
+ * Estimate, Move to list; Turn into note, Copy title; Delete. Turn into note and Delete are shown but disabled until their writes
+ * land. Move to list is left out when there is no other list to move to (AE does the same). Push to DevOps is not offered.
  */
 export function topItems(task: TaskItem, lists: readonly string[]): MenuItem[] {
   const items: MenuItem[] = [
     { id: 'open', label: 'Open', icon: 'open', action: { kind: 'open' } },
     { id: 'complete', label: 'Complete', icon: 'check', action: { kind: 'complete' } },
     { id: 'quadrant', label: 'Quadrant', icon: 'quad', rule: true, sub: 'quadrant' },
-    { id: 'snooze', label: 'Snooze', icon: 'clock', disabled: true, hint: COMING_NEXT },
+    { id: 'snooze', label: 'Snooze', icon: 'clock', sub: 'snooze' },
     { id: 'estimate', label: 'Estimate', icon: 'est', sub: 'estimate' },
   ];
   if (otherLists(task, lists).length > 0) items.push({ id: 'list', label: 'Move to list', icon: 'list', sub: 'list' });
@@ -106,9 +114,36 @@ export function listItems(task: TaskItem, lists: readonly string[]): MenuItem[] 
   return otherLists(task, lists).map((name, i) => ({ id: `l${i}`, label: name, action: { kind: 'list', list: name } }));
 }
 
-/** The items of a flyout. */
-export function subItems(sub: MenuSub, task: TaskItem, lists: readonly string[]): MenuItem[] {
+const SNOOZE_ICONS: Record<string, MenuIcon> = { later: 'sun', tonight: 'moon', tomorrow_am: 'clock', tomorrow_pm: 'clock' };
+
+/**
+ * Snooze, as the mockup (m-a): the slot rows `snoozeRows` offers at `now` (labels name the slot, hints resolve it), a rule, Pick a date
+ * (the date panel) and Clear due. `confirm` (Rust found a repeat on Clear due) puts the question in Clear due's place, with Stop
+ * repeating, which clears both, and Keep it.
+ */
+export function snoozeItems(task: TaskItem, now: Date, confirm = false): MenuItem[] {
+  const rows: MenuItem[] = snoozeRows(dueDayOf(task), now).map((r) => ({
+    id: `s-${r.slot}`,
+    label: r.label,
+    hint: r.hint,
+    icon: SNOOZE_ICONS[r.slot] ?? 'cal',
+    action: { kind: 'snooze', slot: r.slot },
+  }));
+  rows.push({ id: 's-pick', label: 'Pick a date', icon: 'cal', rule: true, panel: 'date' });
+  if (!confirm) rows.push({ id: 's-clear', label: 'Clear due', icon: 'x', action: { kind: 'snooze', slot: 'clear' } });
+  else
+    rows.push(
+      { id: 's-ask', label: STOP_REPEAT_ASK, note: true, rule: true },
+      { id: 's-stop', label: 'Stop repeating', icon: 'x', danger: true, action: { kind: 'snooze', slot: 'clear', stopRepeat: true } },
+      { id: 's-keep', label: 'Keep it', action: { kind: 'keep' } },
+    );
+  return rows;
+}
+
+/** The items of a flyout. `now` and `confirm` are Snooze's. */
+export function subItems(sub: MenuSub, task: TaskItem, lists: readonly string[], now: Date = new Date(Date.now()), confirm = false): MenuItem[] {
   if (sub === 'quadrant') return quadrantItems(task);
   if (sub === 'estimate') return estimateItems(task);
+  if (sub === 'snooze') return snoozeItems(task, now, confirm);
   return listItems(task, lists);
 }

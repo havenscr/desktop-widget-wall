@@ -2,7 +2,8 @@ import { knob, longOr } from './long';
 import { reviewNow } from '../../ui/reviewClock';
 import { mocks } from '../tauri';
 import { LATER_KEY } from '../../tasks/showLater';
-import { dueFields } from '../../tasks/board/dueTask';
+import { dayFrom, dayKey, dueFields } from '../../tasks/board/dueTask';
+import { nextWeekMonday } from '../../tasks/board/snooze';
 
 type Est = '15' | '30' | '45' | '60plus' | null;
 interface MockTask {
@@ -386,6 +387,16 @@ export function registerTaskMocks(): void {
     board = board.map((t) => (t.id === args.id ? { ...t, quadrant: lane === 'clear' ? null : lane } : t));
   });
   // Due: the task's date changes on the mock board. `?duefail=1` makes every change fail (a plain reason); `?duefail=2` is a timeout; `?duefail=wait` never answers.
+  // `?repeat=1` makes every mock task repeat, so a due clear (row menu or editor) asks "Clear due and stop repeating?" first.
+  const repeating = new Set<string>();
+  const repeats = (id: string) => knob('repeat') === '1' && !repeating.has(id);
+  /** A due clear: asks first on a repeat unless `stopRepeat` came, as Rust does; a clear that stops a repeat says so. */
+  const clearAnswer = (id: string, stopRepeat: unknown) => {
+    if (repeats(id) && stopRepeat !== true) return { needsConfirm: true, repeatCleared: false };
+    const cleared = repeats(id);
+    if (cleared) repeating.add(id);
+    return { needsConfirm: false, repeatCleared: cleared };
+  };
   mocks.set('wall2_task_due', async (args) => {
     const choice = args?.due;
     if (typeof args?.id !== 'string' || typeof choice !== 'string') throw new Error('Invalid task');
@@ -395,7 +406,42 @@ export function registerTaskMocks(): void {
     if (knob('duefail') === '1') throw new Error('The service answered 500');
     if (knob('duefail') === '2') throw new Error('Could not reach the service');
     sweepFail();
+    const answer = choice === 'clear' ? clearAnswer(args.id, args.stopRepeat) : { needsConfirm: false, repeatCleared: false };
+    if (answer.needsConfirm) return answer;
     board = board.map((t) => (t.id === args.id ? { ...t, dueSet: fields } : t));
+    return answer;
+  });
+  // Snooze: the slot's day lands on the mock board (Later today and Tonight set only an alarm, which the board does not show).
+  // `?snoozefail=1` makes every snooze fail (a plain reason); `?snoozefail=2` is a timeout; `?snoozefail=wait` never answers.
+  mocks.set('wall2_task_snooze', async (args) => {
+    const slot = args?.slot;
+    if (typeof args?.id !== 'string' || typeof slot !== 'string') throw new Error('Invalid task');
+    if (knob('snoozefail') === 'wait') await new Promise(() => {});
+    if (knob('snoozefail') === '1') throw new Error('The service answered 500');
+    if (knob('snoozefail') === '2') throw new Error('Could not reach the service');
+    const now = new Date(Date.now());
+    const allDay = (d: Date) => ({ due_at: `${dayKey(d)}T00:00:00Z`, due_is_all_day: true });
+    let fields: { due_at: string | null; due_is_all_day: boolean } | undefined;
+    if (slot === 'clear') {
+      const answer = clearAnswer(args.id, args.stopRepeat);
+      if (answer.needsConfirm) return answer;
+      board = board.map((t) => (t.id === args.id ? { ...t, dueSet: { due_at: null, due_is_all_day: false } } : t));
+      return answer;
+    }
+    if (slot === 'tomorrow_am' || slot === 'tomorrow_pm') fields = allDay(dayFrom(now, 1));
+    else if (slot === 'weekend') fields = allDay(dayFrom(now, 6 - now.getDay()));
+    else if (slot === 'next_mon') fields = allDay(nextWeekMonday(now));
+    else if (slot === 'next_tue') fields = allDay(dayFrom(nextWeekMonday(now), 1));
+    else if (slot.startsWith('date:')) {
+      const m = /^date:(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(slot);
+      if (!m) throw new Error('Invalid snooze');
+      fields =
+        m[4] === undefined
+          ? { due_at: `${m[1]}-${m[2]}-${m[3]}T00:00:00Z`, due_is_all_day: true }
+          : { due_at: new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])).toISOString(), due_is_all_day: false };
+    } else if (slot !== 'later' && slot !== 'tonight') throw new Error('Invalid snooze');
+    if (fields) board = board.map((t) => (t.id === args.id ? { ...t, dueSet: fields } : t));
+    return { needsConfirm: false, repeatCleared: false };
   });
   // Title and time (the board's editor). `?editfail=1` makes both fail with a plain reason.
   mocks.set('wall2_task_title', async (args) => {

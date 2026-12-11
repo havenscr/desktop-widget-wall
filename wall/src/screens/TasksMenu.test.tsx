@@ -202,12 +202,12 @@ it('the keys walk the menu: Up, Down, Home, End; Right opens a flyout on its fir
   key('ArrowDown');
   expect(focused()).toBe('open');
   // Disabled items are walked too.
-  for (let i = 0; i < 3; i++) key('ArrowDown');
-  expect(focused()).toBe('snooze');
+  for (let i = 0; i < 6; i++) key('ArrowDown');
+  expect(focused()).toBe('note');
   key('ArrowRight');
   await flush();
   expect(screen.queryAllByRole('menu')).toHaveLength(1);
-  key('ArrowUp');
+  for (let i = 0; i < 4; i++) key('ArrowUp');
   expect(focused()).toBe('quadrant');
   key('ArrowRight');
   await flush();
@@ -420,11 +420,11 @@ it('a task with a write running cannot send a second one: its write items say Sa
   expect(mi(/^Quadrant/).getAttribute('aria-disabled')).toBeNull();
 });
 
-it('Snooze, Turn into note and Delete are disabled: picking them sends nothing and leaves the menu open', async () => {
+it('Turn into note and Delete are disabled: picking them sends nothing and leaves the menu open', async () => {
   render(<TasksPlace />);
   await flush();
   await rclick('Alpha task');
-  for (const name of [/^Snooze/, /^Turn into note/, /^Delete/]) {
+  for (const name of [/^Turn into note/, /^Delete/]) {
     const b = mi(name);
     expect(b.getAttribute('aria-disabled')).toBe('true');
     expect(b.textContent).toContain('Coming next');
@@ -590,4 +590,174 @@ it('with many lists the Move to list flyout is capped above the floor, and the k
   expect(seen.mock.contexts.at(-1)).toBe(document.activeElement);
   // @ts-expect-error jsdom has no scrollIntoView of its own
   delete Element.prototype.scrollIntoView;
+});
+
+// Snooze: a fixed clock (Wednesday 10 March 2027, 10:00) so every row is offered; `snoozeAnswers` are the answers in turn.
+let snoozeAnswers: unknown[] = [];
+const snoozeAt = () => {
+  vi.setSystemTime(new Date(2027, 2, 10, 10, 0));
+  board = [item('a', 'Alpha task', 'q1'), item('b', 'Bravo task', 'q3', { list: 'Home', est: null })];
+  snoozeAnswers = [];
+  mocks.set('wall2_task_snooze', (a) => {
+    sent.push(['wall2_task_snooze', a]);
+    if (hold === 'wall2_task_snooze') return new Promise((r) => (release = () => r({ needsConfirm: false, repeatCleared: false })));
+    if (fail === 'wall2_task_snooze') throw new Error('That time has passed');
+    return snoozeAnswers.shift() ?? { needsConfirm: false, repeatCleared: false };
+  });
+};
+const openSnooze = async (title = 'Alpha task') => {
+  await rclick(title);
+  fireEvent.click(mi(/^Snooze/));
+  await flush();
+  return screen.getByRole('menu', { name: 'Snooze' });
+};
+
+it('Snooze opens the slot rows, a rule, Pick a date and Clear due; a slot sends its name, closes the menu and reads the board again', async () => {
+  snoozeAt();
+  render(<TasksPlace />);
+  await flush();
+  const fly = await openSnooze();
+  expect(items(fly).map((b) => [label(b), b.querySelector('.tm-hint')?.textContent ?? ''])).toEqual([
+    ['Later today', '1 PM'],
+    ['Tonight', '6 PM'],
+    ['Tomorrow morning', '9 AM'],
+    ['Tomorrow afternoon', '1 PM'],
+    ['This weekend', 'Sat 9 AM'],
+    ['Next Monday', '9 AM'],
+    ['Next Tuesday', '9 AM'],
+    ['Pick a date', ''],
+    ['Clear due', ''],
+  ]);
+  expect(fly.querySelectorAll('.tm-ic')).toHaveLength(9);
+  const before = reads;
+  fireEvent.click(mi('Tomorrow morning'));
+  await flush(20);
+  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'tomorrow_am', stopRepeat: false }]);
+  expect(queryMenu()).toBeNull();
+  expect(reads).toBeGreaterThan(before);
+  expect(document.querySelector('.tb-mnote.ok')?.textContent).toBe('Snoozed');
+});
+
+it('a refused snooze says why in the control row', async () => {
+  snoozeAt();
+  fail = 'wall2_task_snooze';
+  render(<TasksPlace />);
+  await flush();
+  await openSnooze();
+  fireEvent.click(mi('Later today'));
+  await flush(20);
+  expect(screen.getByRole('alert').textContent).toBe('Could not snooze the task: That time has passed');
+});
+
+it('Clear due on a repeating task asks first with the menu open: Stop repeating clears both, Keep it writes nothing', async () => {
+  snoozeAt();
+  snoozeAnswers = [{ needsConfirm: true, repeatCleared: false }];
+  render(<TasksPlace />);
+  await flush();
+  await openSnooze();
+  fireEvent.click(mi('Clear due'));
+  await flush(20);
+  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'clear', stopRepeat: false }]);
+  const fly = screen.getByRole('menu', { name: 'Snooze' });
+  expect(fly.querySelector('.tm-ask')?.textContent).toBe('Clear due and stop repeating?');
+  expect(items(fly).map(label).slice(-2)).toEqual(['Stop repeating', 'Keep it']);
+  expect(focused()).toBe('s-stop');
+  // Keep it: the question goes, Clear due is back and focused, and nothing is sent.
+  fireEvent.click(mi('Keep it'));
+  await flush();
+  expect(screen.getByRole('menu', { name: 'Snooze' }).querySelector('.tm-ask')).toBeNull();
+  expect(focused()).toBe('s-clear');
+  expect(commands('wall2_task_snooze')).toHaveLength(1);
+  // Again, and Stop repeating.
+  snoozeAnswers = [{ needsConfirm: true, repeatCleared: false }];
+  fireEvent.click(mi('Clear due'));
+  await flush(20);
+  snoozeAnswers = [{ needsConfirm: false, repeatCleared: true }];
+  fireEvent.click(mi('Stop repeating'));
+  await flush(20);
+  expect(commands('wall2_task_snooze').slice(-1)).toEqual([{ id: 'a', slot: 'clear', stopRepeat: true }]);
+  expect(queryMenu()).toBeNull();
+  expect(document.querySelector('.tb-mnote.ok')?.textContent).toBe('Repeat cleared: a repeating task needs a due date');
+});
+
+it('Clear due on a task that does not repeat clears at once and says so', async () => {
+  snoozeAt();
+  render(<TasksPlace />);
+  await flush();
+  await openSnooze();
+  fireEvent.click(mi('Clear due'));
+  await flush(20);
+  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'clear', stopRepeat: false }]);
+  expect(queryMenu()).toBeNull();
+  expect(document.querySelector('.tb-mnote.ok')?.textContent).toBe('Due cleared');
+});
+
+it('Pick a date opens the date panel in the flyout place: Escape goes back, Snooze sends the day and time', async () => {
+  snoozeAt();
+  render(<TasksPlace />);
+  await flush();
+  await openSnooze();
+  fireEvent.click(mi(/^Pick a date/));
+  await flush();
+  const panel = screen.getByRole('form', { name: 'Pick a date' });
+  const date = within(panel).getByLabelText('Date') as HTMLInputElement;
+  expect(document.activeElement).toBe(date);
+  expect(date.value).toBe('2027-03-11');
+  expect(date.min).toBe('2027-03-10');
+  expect(date.max).toBe('2029-03-10');
+  fireEvent.keyDown(date, { key: 'Escape' });
+  await flush();
+  expect(screen.queryByRole('form', { name: 'Pick a date' })).toBeNull();
+  expect(queryMenu()).not.toBeNull();
+  expect(focused()).toBe('s-pick');
+  // By the keys: Right on Pick a date opens it again.
+  key('ArrowRight');
+  await flush();
+  const again = screen.getByRole('form', { name: 'Pick a date' });
+  fireEvent.change(within(again).getByLabelText('Date'), { target: { value: '2027-04-02' } });
+  fireEvent.change(within(again).getByLabelText('Time'), { target: { value: '08:30' } });
+  expect(again.querySelector('.tm-date-tip')?.textContent).toBe('Due and alarm at this time');
+  fireEvent.click(within(again).getByRole('button', { name: 'Snooze' }));
+  await flush(20);
+  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'date:2027-04-02T08:30', stopRepeat: false }]);
+  expect(queryMenu()).toBeNull();
+});
+
+it('the date panel sends a date alone as all day, and will not send a day outside today to two years ahead', async () => {
+  snoozeAt();
+  render(<TasksPlace />);
+  await flush();
+  await openSnooze();
+  fireEvent.click(mi(/^Pick a date/));
+  await flush();
+  const panel = screen.getByRole('form', { name: 'Pick a date' });
+  const go = within(panel).getByRole('button', { name: 'Snooze' }) as HTMLButtonElement;
+  fireEvent.change(within(panel).getByLabelText('Date'), { target: { value: '2029-03-11' } });
+  expect(go.disabled).toBe(true);
+  fireEvent.change(within(panel).getByLabelText('Date'), { target: { value: '2027-03-09' } });
+  expect(go.disabled).toBe(true);
+  fireEvent.change(within(panel).getByLabelText('Date'), { target: { value: '2027-03-12' } });
+  expect(panel.querySelector('.tm-date-tip')?.textContent).toBe('All day, no alarm');
+  fireEvent.click(go);
+  await flush(20);
+  expect(commands('wall2_task_snooze')).toEqual([{ id: 'a', slot: 'date:2027-03-12', stopRepeat: false }]);
+});
+
+it('while a snooze runs, Snooze says Saving and opens nothing', async () => {
+  snoozeAt();
+  hold = 'wall2_task_snooze';
+  render(<TasksPlace />);
+  await flush();
+  await openSnooze();
+  fireEvent.click(mi('Next Monday'));
+  await flush();
+  await rclick('Alpha task');
+  const s = mi(/^Snooze/);
+  expect(s.getAttribute('aria-disabled')).toBe('true');
+  expect(s.textContent).toContain('Saving');
+  fireEvent.click(s);
+  await flush();
+  expect(screen.queryByRole('menu', { name: 'Snooze' })).toBeNull();
+  release();
+  await flush(20);
 });

@@ -5,21 +5,22 @@ import { TaskEditor } from '../../meet/TaskEditor';
 import type { KnownSets, TaskDraft } from '../../meet/taskDraft';
 import { openTask, rowMarks, type TaskItem } from '../model';
 import { DEFAULT_LIST_HINT, boardProblem, draftOf, editWrites, foldWrite, type EditWrite } from './boardEdit';
-import { setTaskDue } from './dueTask';
+import { setTaskDue, snoozeResult } from './dueTask';
 import { setTaskList, setTaskTime, setTaskTitle } from './editTask';
 import { setTaskEstimate } from './estimateTask';
 import { moveTask } from './moveTask';
+import { STOP_REPEAT_ASK } from './snooze';
 import { setTaskTags } from './tagsTask';
 
-/** Sends one write; rejects with an Error whose message is the plain reason. */
-function send(id: string, w: EditWrite): Promise<unknown> {
+/** Sends one write; rejects with an Error whose message is the plain reason. `stopRepeat` lets a due clear stop a repeat. */
+function send(id: string, w: EditWrite, stopRepeat: boolean): Promise<unknown> {
   switch (w.kind) {
     case 'title':
       return setTaskTitle(id, w.title);
     case 'move':
       return moveTask(id, w.lane);
     case 'due':
-      return setTaskDue(id, w.choice);
+      return setTaskDue(id, w.choice, undefined, stopRepeat);
     case 'time':
       return setTaskTime(id, w.due, w.time);
     case 'estimate':
@@ -41,7 +42,8 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
  * while it is open (the board behind is inert); closing hands it back. The card draws the Meet editor about 1.36 times its Meet size
  * (`.tb-ed-card` in tasks.css), so Meet's own editor is untouched. A task with subtasks widens the card (`tb-ed-wide`) and shows its
  * checklist as a column right of the fields; each tick is written at once through the board's subtask path, outside Save, and Cancel
- * does not undo it.
+ * does not undo it. Clearing the due of a repeating task stops at a question in the foot ("Clear due and stop repeating?"): Stop
+ * repeating sends the rest of the Save with the repeat cleared, Keep it stops there with the due kept.
  */
 export function BoardEditor({
   task,
@@ -53,6 +55,7 @@ export function BoardEditor({
   subError,
   onSubtask,
   held = false,
+  onRepeatCleared,
 }: {
   task: TaskItem;
   known: KnownSets;
@@ -70,6 +73,8 @@ export function BoardEditor({
   /** A write from the row menu for this task is still running: Save reads "Saving" and sends nothing until it lands, so the
    * menu's write can never land after the editor's and undo it. */
   held?: boolean;
+  /** A Save cleared the due of a repeating task, and its repeat with it. */
+  onRepeatCleared?: () => void;
 }) {
   const initial = useMemo<TaskDraft>(() => draftOf(task), [task.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the task app holds: the board's read, then each write that went through. The form keeps the owner's edits.
@@ -77,6 +82,8 @@ export function BoardEditor({
   const problemOf = useMemo(() => boardProblem(base, known, now), [base, known, now]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The draft whose Save stopped at the repeat question. */
+  const [ask, setAsk] = useState<TaskDraft | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const live = useRef(true);
   useEffect(() => {
@@ -91,7 +98,7 @@ export function BoardEditor({
   }, []);
   const stage = document.querySelector('.stage') as HTMLElement | null;
 
-  const save = async (d: TaskDraft) => {
+  const save = async (d: TaskDraft, stopRepeat = false) => {
     if (held) return;
     const writes = editWrites(base, d);
     if (writes.length === 0) {
@@ -100,10 +107,21 @@ export function BoardEditor({
     }
     setBusy(true);
     setError(null);
+    setAsk(null);
     let landed = base;
+    let cleared = false;
     for (const w of writes) {
       try {
-        await send(task.id, w);
+        const answer = await send(task.id, w, stopRepeat);
+        if (w.kind === 'due') {
+          const r = snoozeResult(answer);
+          if (r.needsConfirm) {
+            // Nothing was written for the due; the writes before it stand. Busy stays on until the question is answered.
+            if (live.current) setAsk(d);
+            return;
+          }
+          cleared ||= r.repeatCleared;
+        }
         landed = foldWrite(landed, d, w);
         if (live.current) setBase(landed);
       } catch (e) {
@@ -114,6 +132,7 @@ export function BoardEditor({
         return;
       }
     }
+    if (cleared) onRepeatCleared?.();
     if (!live.current) return;
     setBusy(false);
     onClose(true);
@@ -141,7 +160,25 @@ export function BoardEditor({
     }
   };
 
-  const foot = (
+  const foot = ask ? (
+    <span className="tb-ed-foot tb-ed-ask" role="alertdialog" aria-label={STOP_REPEAT_ASK}>
+      <span className="tb-ed-ask-q">{STOP_REPEAT_ASK}</span>
+      <button type="button" className="tb-ed-stop" onClick={() => void save(ask, true)}>
+        Stop repeating
+      </button>
+      <button
+        type="button"
+        className="tb-ed-keep"
+        onClick={() => {
+          setAsk(null);
+          setBusy(false);
+          onSaved();
+        }}
+      >
+        Keep it
+      </button>
+    </span>
+  ) : (
     <span className="tb-ed-foot">
       <button type="button" className="tb-ed-open" onClick={() => openTask(task.id)}>
         <IconExternalLink size={15} aria-hidden="true" />
@@ -149,6 +186,10 @@ export function BoardEditor({
       </button>
     </span>
   );
+  // The question takes focus on Stop repeating when it appears.
+  useEffect(() => {
+    if (ask) card.current?.querySelector<HTMLButtonElement>('.tb-ed-stop')?.focus();
+  }, [ask]);
 
   // A press that starts and ends on the veil itself is Cancel. A drag from the card to the veil, or from the veil into the card,
   // fires its click on the veil too, so both ends are checked.
