@@ -697,6 +697,8 @@ struct Library {
     /// channels by id (name, picture and counts).
     mixed_searches: Cache<Mixed>,
     found_mixed: Cache<MixedIds>,
+    /// A channel's public playlists for its page, an hour (`channels.rs`).
+    channel_lists: Cache<channels::ChannelLists>,
     channel_info: Cache<YtChannel>,
     /// Per list: pages served since its first page was last read, and the token that comes next.
     paging: Cache<(u32, Option<String>)>,
@@ -709,7 +711,7 @@ struct Library {
 }
 impl Library {
     fn new() -> Self {
-        Self { playlists: Cache::new(MAX_LISTS), videos: Cache::new(MAX_LISTS), details: Cache::new(MAX_DETAILS), searches: Cache::new(MAX_SEARCHES), found: Cache::new(MAX_SEARCHES), playlist_searches: Cache::new(MAX_SEARCHES), found_lists: Cache::new(MAX_SEARCHES), mixed_searches: Cache::new(MAX_SEARCHES), found_mixed: Cache::new(MAX_SEARCHES), channel_info: Cache::new(MAX_CHANNELS), paging: Cache::new(MAX_LISTS), category: None, search_day: i64::MIN, search_count: 0, details_hour: u64::MAX, details_count: 0, details_spent_day: i64::MIN }
+        Self { playlists: Cache::new(MAX_LISTS), videos: Cache::new(MAX_LISTS), details: Cache::new(MAX_DETAILS), searches: Cache::new(MAX_SEARCHES), found: Cache::new(MAX_SEARCHES), playlist_searches: Cache::new(MAX_SEARCHES), found_lists: Cache::new(MAX_SEARCHES), mixed_searches: Cache::new(MAX_SEARCHES), found_mixed: Cache::new(MAX_SEARCHES), channel_lists: Cache::new(MAX_CHANNELS), channel_info: Cache::new(MAX_CHANNELS), paging: Cache::new(MAX_LISTS), category: None, search_day: i64::MIN, search_count: 0, details_hour: u64::MAX, details_count: 0, details_spent_day: i64::MIN }
     }
     /// Searches made on this Pacific day so far.
     fn used(&mut self, now: u64) -> u32 {
