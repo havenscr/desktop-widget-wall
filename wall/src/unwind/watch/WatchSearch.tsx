@@ -20,6 +20,8 @@ import type { SavedItem } from './saved';
 
 /** The most found playlists shown (two tiles, one row). */
 export const SHOWN_LISTS = 2;
+/** The tips of Follow and the playlist tiles open beside the card, so they never cover the channel line or a heading. */
+const OUTSIDE = { beside: '.w-card' } as const;
 
 /** "Channel · 1.2M subscribers · 340 videos"; a hidden or missing count is left out. */
 export function channelFacts(c: Pick<YtChannel, 'subscribers' | 'videos'>): string {
@@ -50,7 +52,7 @@ function ChannelCard({ channel, onRefused }: { channel: YtChannel; onRefused: (t
         {/* The line breaks only between facts, never inside "1.2M subscribers". */}
         <span className="wsc-facts">{channelFacts(channel).split(' · ').map((f) => f.replace(/ /g, '\u00a0')).join(' · ')}</span>
       </span>
-      <button type="button" className={`wsc-follow${following ? ' on' : ''}`} aria-pressed={following} aria-label={following ? `Following ${channel.title}` : `Follow ${channel.title}`} {...tip(following ? 'Following: its uploads show in the Watch list. Tap to stop following.' : 'Follow: its new uploads show in the Watch list')} onClick={toggle}>
+      <button type="button" className={`wsc-follow${following ? ' on' : ''}`} aria-pressed={following} aria-label={following ? `Following ${channel.title}` : `Follow ${channel.title}`} {...tip(following ? 'Following: its uploads show in the Watch list. Tap to stop following.' : 'Follow: its new uploads show in the Watch list', OUTSIDE)} onClick={toggle}>
         {following ? <IconCheck size={20} stroke={2} aria-hidden="true" /> : <IconBell size={20} stroke={1.8} aria-hidden="true" />}
         <span>{following ? 'Following' : 'Follow'}</span>
       </button>
@@ -68,7 +70,7 @@ function PlaylistTile({ list, on, wait }: { list: YtFoundPlaylist; on: boolean; 
         aria-disabled={wait || undefined}
         aria-current={on ? 'true' : undefined}
         aria-label={`Play the playlist ${list.title}, ${videosLine(list.count)}`}
-        {...tip(wait ? 'Video waits until the call ends' : 'Play this playlist on the wall')}
+        {...tip(wait ? 'Video waits until the call ends' : 'Play this playlist on the wall', OUTSIDE)}
         onClick={() => (wait ? undefined : useWatchStore.getState().playPinned({ kind: 'playlist', id: list.id }, list.title))}
       >
         <span className="wsp-pic">

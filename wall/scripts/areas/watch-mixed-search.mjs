@@ -12,6 +12,8 @@ const ONLY = 'Watch mixed, videos only';
 const FOLLOWING = 'Watch mixed, following';
 const LIST = 'Watch mixed, list';
 const SORT = 'Watch mixed, sort menu open';
+const TIPF = 'Watch mixed, Follow tip';
+const TIPL = 'Watch mixed, playlist tip';
 /** What each variant must show: the channel card, the count of playlist tiles, the view, Follow's text, the sort menu. */
 const WANT = {
   [FULL]: { channel: true, tiles: 2, view: 'grid', follow: 'Follow' },
@@ -21,6 +23,8 @@ const WANT = {
   [FOLLOWING]: { channel: true, tiles: 2, view: 'grid', follow: 'Following' },
   [LIST]: { channel: true, tiles: 2, view: 'list', follow: 'Follow' },
   [SORT]: { channel: true, tiles: 2, view: 'grid', menu: true },
+  [TIPF]: { channel: true, tiles: 2, view: 'grid', follow: 'Follow', tip: true },
+  [TIPL]: { channel: true, tiles: 2, view: 'grid', follow: 'Follow', tip: true },
 };
 const variant = (name, extra = '', click) => ({ name, q: Q(extra), checks: ['.w-card'], ...(click ? { click } : {}) });
 
@@ -30,7 +34,7 @@ const variant = (name, extra = '', click) => ({ name, q: Q(extra), checks: ['.w-
  * VIDEOS section, none of which sticks out of it; two tile columns with 100 px covers; the channel name and its counts
  * clear of Follow, the counts on two lines at most; every button 32 px each way (the plus forced visible); Follow and the
  * back button labels 10 px inside their edges; no button inside a button; all text 16 px or more; an open sort menu
- * inside the card and the visible part of the scroll.
+ * inside the card and the visible part of the scroll; an open hover card (Follow, a playlist tile) clear of the card.
  */
 function measureMixed() {
   const fails = [];
@@ -99,7 +103,14 @@ function measureMixed() {
     const b = menu.getBoundingClientRect();
     if (b.left < c.left - 0.5 || b.right > c.right + 0.5 || b.top < s.top - 0.5 || b.bottom > s.bottom + 0.5) fails.push('the sort menu leaves the visible results (' + r0(b.top - s.top) + ' to ' + r0(b.bottom - s.top) + ' in ' + r0(s.height) + ')');
   }
+  const tipEl = document.querySelector('.hover-tip');
+  if (tipEl) {
+    const t = tipEl.getBoundingClientRect();
+    const over = Math.min(t.right, c.right) - Math.max(t.left, c.left) > 0.5 && Math.min(t.bottom, c.bottom) - Math.max(t.top, c.top) > 0.5;
+    if (over) fails.push('the hover card covers the Watch card (' + r0(t.left - c.left) + ',' + r0(t.top - c.top) + ' to ' + r0(t.right - c.left) + ',' + r0(t.bottom - c.top) + ')');
+  }
   return {
+    tip: !!tipEl,
     ws: true,
     channel: !!wsc && wsc.getBoundingClientRect().height > 0,
     tiles: tiles.length,
@@ -122,6 +133,8 @@ export default {
       variant(FOLLOWING, '', '.wsc-follow'),
       variant(LIST, '', '.ws-seg button:nth-child(2)'),
       variant(SORT, '', '.mu-sort'),
+      variant(TIPF, '', 'tip:.wsc-follow'),
+      variant(TIPL, '', 'tip:.wsp-item:nth-child(2) .wsp-play'),
     ],
     measurements: { watchMixed: measureMixed },
     rules: {
@@ -140,10 +153,11 @@ export default {
           if (m.view !== want.view) fails.push('the ' + want.view + ' view did not open');
           if (want.follow && m.follow !== want.follow) fails.push('Follow reads "' + m.follow + '" (' + want.follow + ')');
           if (want.menu && !m.menu) fails.push('the sort menu did not open');
+          if (want.tip && !m.tip) fails.push('the hover card did not open');
         }
         for (const f of fails) emit(`  FAIL watch mixed: ${f}`);
         if (fails.length) return true;
-        emit(`  ok   watch mixed: the card is 630 px tall; ${m.channel ? 'the channel card, ' : ''}${m.tiles} playlist tiles and the videos fit the 494 by 438 scroll; buttons 32 px or more, labels 10 px inside, no nested buttons, text 16 px or more${m.menu ? ', the sort menu inside the visible results' : ''}`);
+        emit(`  ok   watch mixed: the card is 630 px tall; ${m.channel ? 'the channel card, ' : ''}${m.tiles} playlist tiles and the videos fit the 494 by 438 scroll; buttons 32 px or more, labels 10 px inside, no nested buttons, text 16 px or more${m.menu ? ', the sort menu inside the visible results' : ''}${m.tip ? ', the hover card beside the card' : ''}`);
         return false;
       },
     },
@@ -162,6 +176,7 @@ export default {
       'watchmixed-small-plus': { css: '.ws-grid .ws-add { width: 24px !important; height: 24px !important; }', expect: /^ *FAIL watch mixed: control ws-add is [\d.]+ by [\d.]+/m, appliesTo: (v) => v.name === ONLY },
       'watchmixed-follow-label': { css: '.wsc-follow { padding: 0 2px !important; }', expect: /^ *FAIL watch mixed: the label of wsc-follow is [\d.-]+ px from the button edge/m, appliesTo: (v) => v.name === FULL },
       'watchmixed-small-text': { css: '.wsp-meta { font-size: 12px !important; }', expect: /^ *FAIL watch mixed: text under 16 px in wsp-meta/m, appliesTo: (v) => v.name === LIST },
+      'watchmixed-tip-over': { css: '.hover-tip { left: 2100px !important; }', expect: /^ *FAIL watch mixed: the hover card covers the Watch card/m, appliesTo: (v) => v.name === TIPF || v.name === TIPL },
       'watchmixed-menu-out': { css: '.ws-menu { top: 420px !important; }', expect: /^ *FAIL watch mixed: the sort menu leaves the visible results/m, appliesTo: (v) => v.name === SORT },
     },
   },

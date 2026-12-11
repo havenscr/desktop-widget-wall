@@ -31,9 +31,11 @@ interface TipState {
   side: boolean;
   /** `start`: the card's left edge lines up with its anchor's (a control at the left edge of the wall); the default centres it. */
   align: 'center' | 'start';
+  /** A box the card must not cover (the Watch card around a control): the card opens beside it (right, else left), top aligned with the anchor. */
+  beside: Element | null;
 }
 
-const empty: TipState = { render: null, box: null, anchor: null, pinned: false, side: false, align: 'center' };
+const empty: TipState = { render: null, box: null, anchor: null, pinned: false, side: false, align: 'center', beside: null };
 const useTipStore = create<TipState>(() => empty);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let quietFocusUntil = 0;
@@ -50,13 +52,13 @@ function designBox(el: Element): TipState['box'] {
 
 const asRender = (content: Content): (() => ReactNode) => (typeof content === 'function' ? (content as () => ReactNode) : () => content);
 
-function show(el: Element, content: Content, delay: number, align: TipState['align'] = 'center'): void {
+function show(el: Element, content: Content, delay: number, align: TipState['align'] = 'center', beside: string | null = null): void {
   if (useTipStore.getState().pinned) return;
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
     if (!el.isConnected || useTipStore.getState().pinned) return;
-    useTipStore.setState({ render: asRender(content), box: designBox(el), anchor: el, pinned: false, side: false, align });
+    useTipStore.setState({ render: asRender(content), box: designBox(el), anchor: el, pinned: false, side: false, align, beside: beside ? el.closest(beside) : null });
   }, delay);
 }
 
@@ -79,7 +81,7 @@ export function hideTip(force = false): void {
 export function pinTip(el: Element, content: Content, opts: { side?: boolean } = {}): void {
   if (timer) clearTimeout(timer);
   timer = null;
-  useTipStore.setState({ render: asRender(content), box: designBox(el), anchor: el, pinned: true, side: !!opts.side, align: 'center' });
+  useTipStore.setState({ render: asRender(content), box: designBox(el), anchor: el, pinned: true, side: !!opts.side, align: 'center', beside: null });
 }
 
 /**
@@ -88,16 +90,18 @@ export function pinTip(el: Element, content: Content, opts: { side?: boolean } =
  * it shows). One card at a time, drawn by `HoverTipLayer`. The focus that follows a click
  * does not reopen the card the click just closed. `align: 'start'` lines the card's left edge up with the
  * control's (for a control at the wall's left edge, so the card does not reach over the rail); the default
- * centres it, and every other card in the app keeps that.
+ * centres it, and every other card in the app keeps that. `beside: '<selector>'` opens the card beside the nearest
+ * ancestor matching it (right, else left), top aligned with the control, so it never covers that ancestor's own text.
  */
-export function tip(content: Content, opts: { align?: TipState['align'] } = {}) {
+export function tip(content: Content, opts: { align?: TipState['align']; beside?: string } = {}) {
   const align = opts.align ?? 'center';
+  const beside = opts.beside ?? null;
   return {
-    onMouseEnter: (e: MouseEvent) => show(e.currentTarget, content, TIP_DELAY_MS, align),
+    onMouseEnter: (e: MouseEvent) => show(e.currentTarget, content, TIP_DELAY_MS, align, beside),
     onMouseLeave: () => hideTip(),
     onFocus: (e: FocusEvent) => {
       if (Date.now() < quietFocusUntil) return;
-      show(e.currentTarget, content, 0, align);
+      show(e.currentTarget, content, 0, align, beside);
     },
     onBlur: () => hideTip(),
     onMouseDown: () => {
@@ -133,7 +137,7 @@ export function resetTip(): void {
  * redrawn every 15 seconds while it shows.
  */
 export function HoverTipLayer() {
-  const { render, box, anchor, pinned, side, align } = useTipStore();
+  const { render, box, anchor, pinned, side, align, beside } = useTipStore();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; below: boolean; side?: 'right' | 'left'; tail: number } | null>(null);
   const [, setTick] = useState(0);
@@ -144,13 +148,16 @@ export function HoverTipLayer() {
     }
     const w = ref.current.offsetWidth;
     const h = ref.current.offsetHeight;
-    if (side) {
-      // Beside its control (right, else left), top aligned, with the tail at the control's middle.
-      const right = box.x + box.w + GAP;
+    const around = beside && beside.isConnected ? designBox(beside) : null;
+    if (side || around) {
+      // Beside its control (right, else left), top aligned, with the tail at the control's middle. With `beside`, beside
+      // that box instead, still level with the control.
+      const edge = around ?? box;
+      const right = edge.x + edge.w + GAP;
       const onRight = right + w <= STAGE_W - EDGE;
       const top = Math.min(STAGE_H - EDGE - h, Math.max(EDGE, box.y));
       const tail = Math.min(h - 22, Math.max(10, box.y + box.h / 2 - top - 6));
-      setPos({ left: onRight ? right : Math.max(EDGE, box.x - w - GAP), top, below: false, side: onRight ? 'right' : 'left', tail });
+      setPos({ left: onRight ? right : Math.max(EDGE, edge.x - w - GAP), top, below: false, side: onRight ? 'right' : 'left', tail });
       return;
     }
     const left = Math.min(STAGE_W - EDGE - w, Math.max(EDGE, align === 'start' ? box.x : box.x + box.w / 2 - w / 2));
@@ -160,7 +167,7 @@ export function HoverTipLayer() {
     // The tail points at the control's middle, kept off the card's corners.
     const tail = Math.min(w - 22, Math.max(10, box.x + box.w / 2 - left - 6));
     setPos({ left, top: below ? box.y + box.h + GAP : above, below, tail });
-  }, [render, box, side, align]);
+  }, [render, box, side, align, beside]);
   // Scrolling (any scroller, the wall's lists included) takes a hover card down; a pinned one stays.
   useEffect(() => {
     if (!render || pinned) return;
