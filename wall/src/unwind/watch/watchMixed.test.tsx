@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import { youtube, type YtChannel, type YtFoundPlaylist, type YtMixedSearch, type YtVideo } from '../../music/youtube';
 import { useSignalStore } from '../../signals/store';
@@ -8,6 +8,8 @@ import { resetYoutubeStatus } from '../ytmusic/status';
 import { useToolsStore } from '../../tools/store';
 import { WatchCard } from './WatchCard';
 import { channelFacts } from './WatchSearch';
+import { BUSY_RETRY_MS, keepLists, pageFacts, uploadAge } from './ChannelPage';
+import { knownChannel, resetChannelOf } from './channelOf';
 import { closeWatchSearch, keepMixed, loadSort, loadView, useWatchSearch } from './searchStore';
 import { MAX_SAVED, SAVED_KEY } from './saved';
 import { useSearchHistory } from './searchHistory';
@@ -16,7 +18,9 @@ import { resetWatch, useWatchStore } from './store';
 vi.setConfig({ testTimeout: 20_000 });
 
 const CH = 'UCaaaaaaaaaaaaaaaaaaaaaa';
-const vid = (n: number): YtVideo => ({ id: String(n).padStart(11, 'v'), title: `Clip ${n}`, channel: `Channel ${n}`, seconds: 100 * n, thumb: null, playable: 'yes', views: 1000 });
+const CH_B = 'UCbbbbbbbbbbbbbbbbbbbbbb';
+// Only the first video names its channel's id, so only its channel name is a button.
+const vid = (n: number): YtVideo => ({ id: String(n).padStart(11, 'v'), title: `Clip ${n}`, channel: `Channel ${n}`, ...(n === 1 ? { channelId: CH_B } : {}), seconds: 100 * n, thumb: null, playable: 'yes', views: 1000 });
 const list = (n: number, extra: Partial<YtFoundPlaylist> = {}): YtFoundPlaylist => ({ id: `PLfoundplaylist${n}`, title: `List ${n}`, count: 10 + n, thumb: null, channel: `Maker ${n}`, channelId: CH, ...extra });
 const CHANNEL: YtChannel = { id: CH, title: 'Lofi Harbor', pic: null, subscribers: 1_200_000, videos: 340 };
 const answer = (extra: Partial<YtMixedSearch> = {}): YtMixedSearch => ({ channel: CHANNEL, playlists: [list(1), list(2), list(3), list(4)], videos: [vid(1), vid(2), vid(3)], searchesLeft: 19, ...extra });
@@ -187,10 +191,184 @@ describe('the mixed results', () => {
     expect(document.querySelector('.ws-head')).toBeNull();
   });
 
-  it('goes through the controls in order: Follow, the playlists, the sort and view, then each video and its plus', async () => {
+  it('goes through the controls in order: Follow, the channel page, the playlists, the sort and view, then each video, its channel and its plus', async () => {
     await search();
     const order = [...document.querySelectorAll<HTMLElement>('.ws-scroll button')].map((b) => (b.closest('.ws-seg') ? 'view' : b.className.split(' ')[0]));
-    expect(order.slice(0, 7)).toEqual(['wsc-follow', 'wsp-play', 'wsp-play', 'mu-sort', 'view', 'view', 'ws-play']);
-    expect(order[7]).toBe('ws-add');
+    expect(order.slice(0, 10)).toEqual(['wsc-follow', 'wsc-open', 'wsp-play', 'wsp-play', 'mu-sort', 'view', 'view', 'ws-play', 'ws-ch', 'ws-add']);
+  });
+});
+
+describe('the channel page', () => {
+  const NOW = Date.UTC(2026, 10, 12, 6, 30);
+  const uploadsOf = (id: string) => [{ id, name: 'Feed name', stale: false, uploads: [
+    { id: 'upload00001', title: 'Rain on the harbor', at: Math.floor(NOW / 1000) - 2 * 86_400 },
+    { id: 'upload00002', title: 'Paper lanterns', at: Math.floor(NOW / 1000) - 9 * 86_400 },
+  ] }];
+  let feeds: Mock<(args?: unknown) => unknown>;
+  let info: Mock<(args?: unknown) => unknown>;
+  let lists: Mock<(args?: unknown) => unknown>;
+  beforeEach(() => {
+    vi.setSystemTime(NOW);
+    resetChannelOf();
+    feeds = vi.fn((args?: unknown): unknown => uploadsOf((args as { ids: string[] }).ids[0]!));
+    info = vi.fn((args?: unknown): unknown => ({ id: (args as { id: string }).id, title: 'Read name', pic: null, subscribers: 1_200_000, videos: 340 }));
+    lists = vi.fn((_args?: unknown): unknown => ({ items: [{ id: 'PLchannellist0001', title: 'Harbor nights', count: 41, thumb: null }, { id: 'PLshort', title: 'Short id', count: 3, thumb: null }], total: 6 }));
+    mocks.set('wall2_youtube_channel_feeds', feeds);
+    mocks.set('wall2_youtube_channel_info', info);
+    mocks.set('wall2_youtube_channel_playlists', lists);
+    mocks.set('wall2_youtube_videos', (args?: unknown) => (args as { ids: string[] }).ids.map((id) => ({ id, title: 't', channel: 'c', channelId: CH, seconds: 7_090 })));
+  });
+  const page = () => document.querySelector('.wcp') as HTMLElement | null;
+  const settle = async (n = 4) => {
+    for (let i = 0; i < n; i++) await flush();
+  };
+  const openFromCard = async () => {
+    await search();
+    await click(document.querySelector('.wsc-open')!);
+    await settle();
+  };
+
+  it('opens from the card chevron with the counts, Follow, Open in Firefox and the two tabs', async () => {
+    await openFromCard();
+    expect(page()).toBeTruthy();
+    expect(page()!.querySelector('.wcp-results')!.textContent).toContain('Results');
+    expect(page()!.querySelector('.wcp-list-back')!.textContent).toContain('Watch list');
+    expect(page()!.querySelector('.wcp-name')!.textContent).toBe('Read name');
+    expect(page()!.querySelector('.wcp-facts')!.textContent).toBe('1.2M subscribers · 340 videos');
+    expect(page()!.querySelector('.wcp-follow')).toBeTruthy();
+    expect(page()!.querySelector('.wcp-open')!.textContent).toBe('Open in Firefox');
+    expect([...page()!.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Uploads 2', 'Playlists 6']);
+    expect(feeds).toHaveBeenCalledWith({ ids: [CH] });
+    expect(info).toHaveBeenCalledWith({ id: CH });
+    expect(lists).toHaveBeenCalledWith({ id: CH });
+    // Lengths take one details read (signed in): "2 days ago · 1:58:10".
+    expect(page()!.querySelector('.wcp-meta')!.textContent).toBe('2 days ago · 1:58:10');
+  });
+
+  it('switches tabs by tap and by the arrow keys; Playlists lists the ones that play', async () => {
+    await openFromCard();
+    await click(page()!.querySelector('#wcp-tab-playlists')!);
+    expect(page()!.querySelector('[role="tab"][aria-selected="true"]')!.id).toBe('wcp-tab-playlists');
+    expect([...page()!.querySelectorAll('.wcp-title')].map((t) => t.textContent)).toEqual(['Harbor nights']);
+    expect(page()!.querySelector('.wcp-meta')!.textContent).toBe('41 videos');
+    await act(async () => {
+      fireEvent.keyDown(page()!.querySelector('#wcp-tab-playlists')!, { key: 'ArrowLeft' });
+    });
+    expect(document.activeElement!.id).toBe('wcp-tab-uploads');
+    expect([...page()!.querySelectorAll('.wcp-title')].map((t) => t.textContent)).toEqual(['Rain on the harbor', 'Paper lanterns']);
+  });
+
+  it('Escape goes back to the results, scrolled where they were, with the focus on the opener', async () => {
+    await search();
+    const scroller = document.querySelector('.ws-scroll') as HTMLElement;
+    scroller.scrollTop = 120;
+    await click(document.querySelector('.ws-ch')!);
+    await settle();
+    expect(useWatchSearch.getState().page).toMatchObject({ id: CH_B, name: 'Channel 1', from: 'results' });
+    await act(async () => {
+      fireEvent.keyDown(page()!.querySelector('.wcp-tab.on')!, { key: 'Escape' });
+    });
+    expect(page()).toBeNull();
+    expect(document.querySelector('.ws-n')!.textContent).toBe('Results for \u201clofi beats\u201d');
+    expect((document.querySelector('.ws-scroll') as HTMLElement).scrollTop).toBe(120);
+    expect(document.activeElement).toBe(document.querySelector('.ws-ch'));
+    // Escape on the results closes them.
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    });
+    expect(useWatchSearch.getState().open).toBe(false);
+  });
+
+  it('a channel name is a button beside the play button, never inside it, and only with a channel id', async () => {
+    await search();
+    expect(document.querySelectorAll('.ws-ch')).toHaveLength(1);
+    expect(document.querySelector('button button')).toBeNull();
+    const item = document.querySelector('.ws-ch')!.closest('.ws-item')!;
+    expect(item.querySelector('.ws-play .ws-ch')).toBeNull();
+    expect(document.querySelector('.ws-ch')!.getAttribute('aria-label')).toBe('Open the channel Channel 1');
+    await click(document.querySelector('.wsc-open')!);
+    await settle();
+    expect(document.querySelector('button button')).toBeNull();
+  });
+
+  it('a busy feed read is asked once more, then the uploads show', async () => {
+    let calls = 0;
+    mocks.set('wall2_youtube_channel_feeds', (args?: unknown) => {
+      calls += 1;
+      if (calls === 1) throw new Error('busy');
+      return uploadsOf((args as { ids: string[] }).ids[0]!);
+    });
+    await openFromCard();
+    expect(page()!.textContent).toContain('Reading the uploads');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(BUSY_RETRY_MS);
+    });
+    await settle();
+    expect(calls).toBe(2);
+    expect(page()!.querySelectorAll('.wcp-item')).toHaveLength(2);
+  });
+
+  it('a second busy answer shows the problem with Try again', async () => {
+    mocks.set('wall2_youtube_channel_feeds', () => {
+      throw new Error('busy');
+    });
+    await openFromCard();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(BUSY_RETRY_MS);
+    });
+    await settle();
+    expect(page()!.querySelector('.yt-state')).toBeTruthy();
+  });
+
+  it('a tap on an upload plays it and remembers its channel; a playlist row plays the playlist', async () => {
+    await openFromCard();
+    await click(page()!.querySelector('.wcp-play')!);
+    expect(useWatchStore.getState().playing).toMatchObject({ kind: 'video', id: 'upload00001' });
+    expect(knownChannel('upload00001')).toBe(CH);
+    await click(page()!.querySelector('#wcp-tab-playlists')!);
+    await click(page()!.querySelector('.wcp-play')!);
+    expect(useWatchStore.getState().playing).toMatchObject({ kind: 'playlist', id: 'PLchannellist0001' });
+  });
+
+  it('signed out: uploads from the feed with the age only, no YouTube reads, and Playlists asks for a sign-in', async () => {
+    mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: false, reason: null, searchesLeft: null }));
+    render(<WatchCard />);
+    await act(async () => {
+      useWatchSearch.getState();
+    });
+    const { openChannelPage } = await import('./searchStore');
+    act(() => void openChannelPage({ id: CH, name: 'Lofi Harbor' }, 'nowplaying'));
+    await settle(6);
+    expect(page()!.querySelector('.wcp-results')).toBeNull();
+    expect(page()!.querySelector('.wcp-meta')!.textContent).toBe('2 days ago');
+    expect(info).not.toHaveBeenCalled();
+    expect(lists).not.toHaveBeenCalled();
+    await click(page()!.querySelector('#wcp-tab-playlists')!);
+    expect(page()!.textContent).toContain('Sign in to YouTube');
+  });
+
+  it('‹ Watch list leaves the page and the results for the list', async () => {
+    await openFromCard();
+    await click(page()!.querySelector('.wcp-list-back')!);
+    expect(page()).toBeNull();
+    expect(useWatchSearch.getState().open).toBe(false);
+    expect(useWatchSearch.getState().page).toBeNull();
+  });
+
+  it('a bad channel id opens nothing', async () => {
+    const { openChannelPage } = await import('./searchStore');
+    expect(openChannelPage({ id: 'UCshort', name: 'x' })).toBe(false);
+    expect(useWatchSearch.getState().page).toBeNull();
+  });
+
+  it('writes ages and facts, and keeps only playlists that play', () => {
+    const at = Math.floor(NOW / 1000);
+    expect([0, 1, 5, 7, 20, 40, 400].map((d) => uploadAge(at - d * 86_400, NOW))).toEqual(['today', '1 day ago', '5 days ago', '1 week ago', '2 weeks ago', '1 month ago', '1 year ago']);
+    expect(pageFacts({ subscribers: null, videos: 1 })).toBe('1 video');
+    expect(pageFacts({ subscribers: null, videos: null })).toBe('');
+    const kept = keepLists({ items: [{ id: 'PLchannellist0001', title: 'A\u202eB', count: 2, thumb: null }, { id: 'PLchannellist0001', title: 'dup', count: 2 }, { id: 'PLchannellist0002', title: 'empty', count: 0 }, { id: 'PL x', title: 'bad', count: 1 }], total: 1 });
+    expect(kept.items.map((p) => p.id)).toEqual(['PLchannellist0001']);
+    expect(kept.total).toBe(1);
+    expect(keepLists(null)).toEqual({ items: [], total: 0 });
   });
 });

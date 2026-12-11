@@ -16,6 +16,7 @@ import { noteChannel, resetChannelOf } from './channelOf';
 import { resetOwnDetails } from './ownDetails';
 import { resetYoutubeStatus } from '../ytmusic/status';
 import { useToolsStore } from '../../tools/store';
+import { closeChannelPage, resetWatchSearch, useWatchSearch } from './searchStore';
 // @ts-ignore node's own file call; the stylesheet rules are read as text.
 import { readFileSync } from 'node:fs';
 
@@ -440,6 +441,8 @@ describe('the channel link', () => {
     });
   }
   const failLine = () => document.querySelector('.w-open-fail')?.textContent ?? null;
+  /** The channel whose page the Watch card shows; null when none. */
+  const pageId = () => useWatchSearch.getState().page?.id ?? null;
   const V2 = 'Zz9yXwVu8tS';
   // Every label named, so the list's own name back-fill sends no details call of its own.
   const NAMED: SavedItem[] = [...ITEMS.map((i) => (i.kind === 'live' ? { ...i, label: 'Lofi radio' } : i)), { kind: 'video', id: V2, label: 'Second video' }];
@@ -453,6 +456,7 @@ describe('the channel link', () => {
     // A status read the last test left in flight lands now (on a cleared bridge, as failed); start from no answer.
     await flush();
     resetYoutubeStatus();
+    resetWatchSearch();
     localStorage.setItem(SAVED_KEY, JSON.stringify(NAMED));
     resetWatch();
     useWatchStore.getState().setTab('watch');
@@ -491,10 +495,32 @@ describe('the channel link', () => {
     await show();
     await tap();
     expect(videoCalls).toEqual([[V]]);
-    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
+    // The channel's page opens in the Watch card; the browser is its own button there.
+    expect(pageId()).toBe(CH);
+    expect(useWatchSearch.getState().page?.from).toBe('list');
+    expect(opened).toEqual([]);
+    act(() => closeChannelPage());
+    expect(pageId()).toBeNull();
     await tap();
     expect(videoCalls).toEqual([[V]]);
-    expect(opened).toEqual([{ kind: 'channel', id: CH }, { kind: 'channel', id: CH }]);
+    expect(pageId()).toBe(CH);
+  });
+
+  it('the page it opens goes back to the list on Escape, the focus back on the line, and offers the browser', async () => {
+    bridge();
+    noteChannel(V, CH);
+    await show();
+    await tap();
+    const page = document.querySelector('.wcp') as HTMLElement;
+    expect(page).toBeTruthy();
+    expect(page.querySelector('.wcp-results')).toBeNull();
+    fireEvent.click(page.querySelector('.wcp-open')!);
+    for (let i = 0; i < 3; i++) await flush();
+    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
+    fireEvent.keyDown(page.querySelector('.wcp-tab.on')!, { key: 'Escape' });
+    await flush(10);
+    expect(document.querySelector('.wcp')).toBeNull();
+    expect(document.activeElement).toBe(by());
   });
 
   it('a channel the session knows opens with no details call, even signed out', async () => {
@@ -504,7 +530,7 @@ describe('the channel link', () => {
     expect(by()!.tagName).toBe('BUTTON');
     await tap();
     expect(videoCalls).toEqual([]);
-    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
+    expect(pageId()).toBe(CH);
   });
 
   it('signed out with no known channel, the name is plain text', async () => {
@@ -520,7 +546,7 @@ describe('the channel link', () => {
     await show(NAMED[1]);
     await tap();
     expect(videoCalls).toEqual([['Lofi_Live01']]);
-    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
+    expect(pageId()).toBe(CH);
   });
 
   it('a failed lookup says the channel could not be found and opens nothing', async () => {
@@ -528,6 +554,7 @@ describe('the channel link', () => {
     await show();
     await tap();
     expect(opened).toEqual([]);
+    expect(pageId()).toBeNull();
     expect(screen.getByRole('alert').textContent).toBe('Could not find the channel');
   });
 
@@ -536,14 +563,17 @@ describe('the channel link', () => {
     await show();
     await tap();
     expect(opened).toEqual([]);
+    expect(pageId()).toBeNull();
     expect(screen.getByRole('alert').textContent).toBe('Could not find the channel');
   });
 
-  it('a found channel the browser does not open keeps the browser wording', async () => {
+  it('a channel page whose browser button fails keeps the browser wording', async () => {
     bridge({ open: 'down' });
     noteChannel(V, CH);
     await show();
     await tap();
+    fireEvent.click(document.querySelector('.wcp-open')!);
+    for (let i = 0; i < 3; i++) await flush();
     expect(screen.getByRole('alert').textContent).toBe('Could not open the browser');
   });
 
@@ -577,6 +607,7 @@ describe('the channel link', () => {
     await act(async () => release(true));
     for (let i = 0; i < 5; i++) await flush();
     expect(opened).toEqual([]);
+    expect(pageId()).toBeNull();
     expect(failLine()).toBeNull();
   });
 
@@ -609,7 +640,7 @@ describe('the channel link', () => {
     await flush();
     expect(by()!.tagName).toBe('BUTTON');
     await tap();
-    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
+    expect(pageId()).toBe(CH);
   });
 
   it('the cut-name rule outranks the fit fade, wherever it sits in the stylesheet', () => {
