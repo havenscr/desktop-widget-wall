@@ -1,25 +1,39 @@
 import { expect, it } from 'vitest';
 import type { TaskItem } from '../model';
 import { placeAtPoint, placeFlyout } from './MoveMenu';
-import { COMING_NEXT, estimateItems, listItems, quadrantItems, topItems } from './taskMenuItems';
+import { DELETE_ASK, NOTE_ASK } from './noteDelete';
+import { estimateItems, listItems, quadrantItems, stepItems, topItems } from './taskMenuItems';
 
 const task = (extra: Partial<TaskItem> = {}): TaskItem => ({ id: 't1', title: 'Alpha', due_at: null, quadrant: 'q2', est: '30', list: 'Home', ...extra }) as TaskItem;
 
-it('the root menu keeps AE Tasks order, with Turn into note and Delete shown but disabled, and no Push to DevOps', () => {
+it('the root menu keeps AE Tasks order; Turn into note and Delete ask first; no Push to DevOps', () => {
   const items = topItems(task(), ['Home', 'Work']);
   expect(items.map((i) => i.label)).toEqual(['Open', 'Complete', 'Quadrant', 'Snooze', 'Estimate', 'Move to list', 'Turn into note', 'Copy title', 'Delete']);
   expect(items.filter((i) => i.rule).map((i) => i.id)).toEqual(['quadrant', 'note', 'delete']);
   expect(items.find((i) => i.id === 'snooze')).toMatchObject({ sub: 'snooze', icon: 'clock' });
-  expect(items.find((i) => i.id === 'snooze')!.disabled).toBeUndefined();
-  for (const id of ['note', 'delete']) {
-    const it = items.find((i) => i.id === id)!;
-    expect(it.disabled).toBe(true);
-    expect(it.hint).toBe(COMING_NEXT);
-    expect(it.action).toBeUndefined();
-  }
-  expect(items.find((i) => i.id === 'delete')!.danger).toBe(true);
-  expect(items.filter((i) => !i.disabled).every((i) => i.action !== undefined || i.sub !== undefined)).toBe(true);
+  expect(items.find((i) => i.id === 'note')).toMatchObject({ step: NOTE_ASK, action: { kind: 'note' } });
+  expect(items.find((i) => i.id === 'delete')).toMatchObject({ step: DELETE_ASK, danger: true, action: { kind: 'delete' } });
+  expect(items.some((i) => i.disabled || i.hint !== undefined)).toBe(false);
+  expect(items.every((i) => i.action !== undefined || i.sub !== undefined)).toBe(true);
   expect(items.some((i) => /devops/i.test(i.label))).toBe(false);
+});
+
+it('a row mirrored on the DevOps board has no Turn into note or Delete, and Copy title keeps the rule', () => {
+  const items = topItems(task({ devops: true }), ['Home', 'Work']);
+  expect(items.map((i) => i.id)).toEqual(['open', 'complete', 'quadrant', 'snooze', 'estimate', 'list', 'copy']);
+  expect(items.filter((i) => i.rule).map((i) => i.id)).toEqual(['quadrant', 'copy']);
+  expect(topItems(task({ devops: false }), []).map((i) => i.id)).toContain('delete');
+});
+
+it('a step is the question, the item again (which writes), and Back', () => {
+  const del = topItems(task(), [])!.find((i) => i.id === 'delete')!;
+  const step = stepItems(del);
+  expect(step.map((i) => i.id)).toEqual(['step-ask', 'delete-go', 'step-back']);
+  expect(step[0]).toMatchObject({ label: DELETE_ASK, note: true });
+  expect(step[1]).toMatchObject({ label: 'Delete', danger: true, rule: false, action: { kind: 'delete' } });
+  expect(step[1]!.step).toBeUndefined();
+  expect(step[2]).toMatchObject({ label: 'Back', back: true });
+  expect(step[2]!.action).toBeUndefined();
 });
 
 it('Move to list is left out when there is no other list, case ignored', () => {

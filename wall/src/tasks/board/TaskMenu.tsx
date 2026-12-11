@@ -21,11 +21,11 @@ import type { TaskItem } from '../model';
 import { DUE_MAX_DAYS, dayFrom, dayKey } from './dueTask';
 import { menuFloor, placeAtPoint, placeFlyout, placeMenu } from './MoveMenu';
 import { dateSlot, type SnoozeSlot } from './snooze';
-import { subItems, topItems, type MenuAction, type MenuIcon, type MenuItem, type MenuSub } from './taskMenuItems';
+import { stepItems, subItems, topItems, type MenuAction, type MenuIcon, type MenuItem, type MenuSub } from './taskMenuItems';
 import type { MenuOpenAt } from './useRowMenu';
 
 const STAGE_W = 2560;
-/** The root menu's width, design pixels: the mockup's 300, plus room for "Coming next" beside "Turn into note". */
+/** The root menu's width, design pixels: the mockup's 300, plus room for "Saving" beside "Turn into note" and the step's question. */
 export const TASK_MENU_W = 340;
 /** The words on a write item while that task has a write running. */
 export const SAVING = 'Saving';
@@ -49,7 +49,7 @@ const ICONS: Record<MenuIcon, (p: { size: number; stroke: number }) => ReactNode
 /** A write the lock holds back while the task has one running. Open and Copy title write nothing. */
 const writes = (a: MenuAction | undefined) => a !== undefined && a.kind !== 'open' && a.kind !== 'copy' && a.kind !== 'keep';
 
-/** An item that cannot be picked now: disabled, or a write (or a flyout or panel of writes) while one runs. */
+/** An item that cannot be picked now: disabled, or a write (or a flyout, panel or step of writes) while one runs. */
 function blocked(item: MenuItem, busy: boolean): boolean {
   return !!item.disabled || (busy && (writes(item.action) || item.sub !== undefined || item.panel !== undefined));
 }
@@ -96,6 +96,9 @@ export function swallowNextClick() {
  *
  * Snooze's Pick a date (Enter, Space, Right or a click) puts the date panel in the flyout's place: the native date and time inputs, as
  * the editor has, Back and Snooze. Tab walks the panel; Escape or Back goes back to the list.
+ *
+ * Turn into note and Delete ask first: picking one turns the root menu into its question, the item again (which writes) and Back.
+ * Escape, Left or Back goes back to the full menu, with focus on the item.
  */
 export function TaskMenu({
   task,
@@ -129,12 +132,20 @@ export function TaskMenu({
   const [flyPos, setFlyPos] = useState<{ left: number; top: number; flipped: boolean; maxHeight: number } | null>(null);
   /** Snooze's date panel is in the flyout's place. */
   const [panel, setPanel] = useState(false);
+  /** The item whose question the root menu shows in place of its items (Turn into note, Delete). */
+  const [step, setStep] = useState<string | null>(null);
   // Snooze's rows are worked out from the moment the menu opened; Rust checks them again when one is picked.
   const [now] = useState(() => new Date(Date.now()));
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const stage = row.closest('.stage') as HTMLElement | null;
-  const items = topItems(task, lists);
+  const allItems = topItems(task, lists);
+  const stepOf = step === null ? undefined : allItems.find((i) => i.id === step && i.step !== undefined);
+  const items = stepOf ? stepItems(stepOf) : allItems;
+  // A step whose item left the menu (the row became mirrored on the DevOps board) is dropped, so one Escape closes the menu.
+  useEffect(() => {
+    if (step !== null && !stepOf) setStep(null);
+  }, [step, stepOf]);
   const flyItems = sub ? subItems(sub.id, task, lists, now, confirm) : [];
 
   /** The stage's scale and origin, to turn screen pixels into design pixels. */
@@ -192,6 +203,13 @@ export function TaskMenu({
     else if (wasConfirm.current) focusItem(fly.current?.querySelector<HTMLElement>('[data-item="s-clear"]') ?? undefined);
     wasConfirm.current = confirmShown;
   }, [confirmShown]);
+  // A step takes focus on its writing button; Back gives it to the item that asked.
+  const wasStep = useRef<string | null>(null);
+  useEffect(() => {
+    if (step !== null) focusItem(root.current?.querySelector<HTMLElement>(`[data-item="${step}-go"]`) ?? undefined);
+    else if (wasStep.current !== null) focusItem(root.current?.querySelector<HTMLElement>(`[data-item="${wasStep.current}"]`) ?? root.current ?? undefined);
+    wasStep.current = step;
+  }, [step]);
   // The panel's date takes focus when it opens; going back focuses Pick a date.
   const wasPanel = useRef(false);
   useEffect(() => {
@@ -239,6 +257,13 @@ export function TaskMenu({
     from?.focus();
   };
   const pick = (item: MenuItem, el: HTMLElement, focus: boolean) => {
+    if (item.back) return setStep(null);
+    if (item.step !== undefined) {
+      if (blocked(item, busy)) return;
+      setSub(null);
+      setPanel(false);
+      return setStep(item.id);
+    }
     if (item.sub) return openSub(item, el, focus);
     if (item.panel) {
       if (!blocked(item, busy)) setPanel(true);
@@ -285,9 +310,11 @@ export function TaskMenu({
         break;
       case 'ArrowLeft':
         if (inFly) back();
+        else if (step !== null) setStep(null);
         break;
       case 'Escape':
         if (inFly) back();
+        else if (step !== null) setStep(null);
         else onClose(true);
         break;
       case 'Tab':
@@ -314,7 +341,7 @@ export function TaskMenu({
     if (item.note)
       return [
         item.rule ? <div key={`${item.id}-rule`} className="tm-rule" role="separator" /> : null,
-        <div key={item.id} className="tm-ask" role="presentation">
+        <div key={item.id} id={item.id === 'step-ask' ? 'tm-step-ask' : undefined} className={`tm-ask${item.id === 'step-ask' ? ' tm-step-ask' : ''}`} role="presentation">
           {item.label}
         </div>,
       ];
@@ -332,6 +359,7 @@ export function TaskMenu({
         aria-checked={radio ? item.checked : undefined}
         aria-disabled={isBlocked ? true : undefined}
         aria-haspopup={item.sub ? 'menu' : item.panel ? 'dialog' : undefined}
+        aria-describedby={item.id === `${step}-go` ? 'tm-step-ask' : undefined}
         aria-expanded={item.sub ? open : undefined}
         data-item={item.id}
         data-sub={item.sub}
@@ -343,7 +371,11 @@ export function TaskMenu({
           else if (sub) setSub(null);
         }}
       >
-        {item.icon ? (
+        {item.back ? (
+          <span className="tm-ic" aria-hidden="true">
+            <IconChevronLeft size={22} stroke={2} />
+          </span>
+        ) : item.icon ? (
           <span className="tm-ic" aria-hidden="true">
             {ICONS[item.icon]({ size: level === 'root' ? 22 : 20, stroke: 2 })}
           </span>

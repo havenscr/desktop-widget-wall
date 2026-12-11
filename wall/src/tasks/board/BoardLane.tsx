@@ -20,6 +20,7 @@ export function BoardLane({
   onMenu,
   onChecklist,
   checklistId = null,
+  saving,
 }: {
   lane: Lane;
   now: number;
@@ -35,6 +36,8 @@ export function BoardLane({
   onChecklist?: (id: string, pill: HTMLElement) => void;
   /** The task whose checklist pop-out is open. */
   checklistId?: string | null;
+  /** True for a task with a menu write running (its row shows a saving cue). */
+  saving?: (id: string) => boolean;
 }) {
   const edge = useListEdge([lane.tasks, marks, pendingIds]);
 
@@ -59,6 +62,7 @@ export function BoardLane({
                 now={now}
                 mark={marks[task.id]}
                 pending={pendingIds.has(task.id)}
+                saving={saving?.(task.id) ?? false}
                 onOpen={() => onOpen(task.id)}
                 onDone={() => onDone(task.id)}
                 onUndo={() => onUndo(task.id)}

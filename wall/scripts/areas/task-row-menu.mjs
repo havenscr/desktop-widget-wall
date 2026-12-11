@@ -1,7 +1,8 @@
 // The Tasks board's row menu (tasks/board/TaskMenu.tsx): a right-click, the menu key or a 500 ms press on a card opens it. It must stay on the 2560 by 720
 // stage and above the menu floor, flipping or shifting near the edges; its flyouts sit beside it and flip to its left near the right edge. Every item is
-// 44 px tall, every text 16 px or larger, no label cut off, and a "Coming next" hint never runs into its label. Snooze's flyout (nine rows at 10:24 on a
+// 44 px tall, every text 16 px or larger, no label cut off, and a hint never runs into its label. Snooze's flyout (nine rows at 10:24 on a
 // Wednesday) fits above the floor from the last row of a full lane; its date panel and its repeat question keep 16 px text and 40 px controls.
+// Turn into note's and Delete's step (the question, the item and Back in the root menu's place) keeps the same rules, low on the board too.
 const at = encodeURIComponent('2026-11-11T10:24:00-08:00');
 const fitQuery = (knobs) => `?hz=work&at=${at}&clock=review&weather=ok&screen=tasks${knobs ? '&' + knobs : ''}`;
 const row = (lane, n) => `.tb-lane[data-lane=${lane}] .tb-row:nth-child(${n}) .tb-main`;
@@ -61,6 +62,8 @@ export default {
       variant('right-click on the last row of a full lane, Snooze open', '.tb-chips .tb-chip:nth-child(3) >> ctx:' + row('q4', 6) + ' >> rest:.tm-menu [data-item=snooze]', 'board=many'),
       variant('right-click, Snooze date panel open', 'ctx:' + row('q1', 1) + ' >> rest:.tm-menu [data-item=snooze] >> .tm-fly [data-item=s-pick]'),
       variant('right-click on a repeating task, Snooze question open', 'ctx:' + row('q1', 1) + ' >> rest:.tm-menu [data-item=snooze] >> .tm-fly [data-item=s-clear] >> wait:300', 'repeat=1'),
+      variant('right-click, Delete step', 'ctx:' + row('q1', 1) + ' >> .tm-menu [data-item=delete]'),
+      variant('right-click on the last row of a full lane, Turn into note step', '.tb-chips .tb-chip:nth-child(3) >> ctx:' + row('q4', 6) + ' >> .tm-menu [data-item=note]', 'board=many'),
     ],
     measurements: { taskMenu: measureTaskMenu },
     rules: {
@@ -89,7 +92,10 @@ export default {
             if (it.tiny.length) fail('text under 16 px in ' + name + ': ' + it.tiny.join(', '));
           }
         }
-        if (root.items.length !== (/Move to list/.test(variant.name) || root.items.some((i) => i.text === 'Move to list') ? 9 : 8)) fail('the menu has ' + root.items.length + ' items');
+        const stepping = / step$/.test(variant.name);
+        if (stepping) {
+          if (root.items.length !== 2 || !root.ask) fail('the step did not show its question, the item and Back (' + root.items.length + ' items)');
+        } else if (root.items.length !== (/Move to list/.test(variant.name) || root.items.some((i) => i.text === 'Move to list') ? 9 : 8)) fail('the menu has ' + root.items.length + ' items');
         if (/many lists/.test(variant.name) && fly && !fly.scrolls) fail('the Move to list flyout with 24 lists does not scroll inside its cap');
         if (/Snooze open$/.test(variant.name) && fly) {
           if (fly.items.length !== 7 && fly.items.length !== 9) fail('the Snooze flyout has ' + fly.items.length + ' rows, expected 7 or 9');
@@ -100,7 +106,7 @@ export default {
           for (const c of fly?.panel ?? []) if (c.height < 39.5) fail('the date panel control "' + c.text + '" is ' + r1(c.height) + ' px tall');
         }
         if (/question/.test(variant.name) && !fly?.ask) fail('the repeat question did not show');
-        for (const x of m.menus) if (x.panelTiny.length) fail('text under 16 px in the snooze panel: ' + x.panelTiny.join(', '));
+        for (const x of m.menus) if (x.panelTiny.length) fail('text under 16 px in ' + (x.fly ? 'the snooze panel' : 'the step question') + ': ' + x.panelTiny.join(', '));
         if (fly) {
           const beside = fly.flipped ? fly.right <= root.left + 0.5 : fly.left >= root.right - 0.5;
           if (!beside) fail('the flyout overlaps the menu');
@@ -117,9 +123,10 @@ export default {
         appliesTo: (v) => v.name === 'Row menu, right-click on a left lane row',
       },
       'taskmenu-hint-runs-in': {
-        css: '.tm-menu:not(.tm-fly) { width: 250px !important; }',
-        expect: /^ *FAIL taskmenu: (the hint runs into item|item ".*" in the menu is cut off)/m,
-        appliesTo: (v) => v.name === 'Row menu, long press low on the board',
+        // The root has no hints now that Turn into note and Delete are live; Snooze's slot rows carry them.
+        css: '.tm-fly-snooze { width: 200px !important; min-width: 0 !important; }',
+        expect: /^ *FAIL taskmenu: (the hint runs into item|item ".*" in the snooze flyout is cut off)/m,
+        appliesTo: (v) => v.name === 'Row menu, right-click on the last row of a full lane, Snooze open',
       },
       'taskmenu-flyout-off-stage': {
         css: '.tm-fly { transform: translateX(900px) !important; }',
@@ -135,6 +142,11 @@ export default {
         css: '.tm-date-f input { height: 24px !important; }',
         expect: /^ *FAIL taskmenu: the date panel control ".*" is \d+(\.\d)? px tall/m,
         appliesTo: (v) => v.name === 'Row menu, right-click, Snooze date panel open',
+      },
+      'taskmenu-step-tiny': {
+        css: '.tm-step-ask { font-size: 12px !important; }',
+        expect: /^ *FAIL taskmenu: text under 16 px in the step question/m,
+        appliesTo: (v) => v.name === 'Row menu, right-click, Delete step',
       },
       'taskmenu-past-floor': {
         css: '.tm-menu:not(.tm-fly) { transform: translateY(200px) !important; }',

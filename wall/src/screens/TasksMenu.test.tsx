@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
+import { REFRESH_MS } from '../tasks/model';
 import { TasksPlace } from './TasksPlace';
 
 const flush = async (ms = 0) => {
@@ -78,7 +79,7 @@ beforeEach(() => {
   mocks.set('wall2_tasks_board', () => (reads += 1, board));
   mocks.set('wall2_tasks_lists', () => lists);
   mocks.set('wall2_task_tag_list', () => []);
-  for (const cmd of ['wall2_task_move', 'wall2_task_estimate', 'wall2_task_list', 'wall2_task_done', 'wall2_task_title']) {
+  for (const cmd of ['wall2_task_move', 'wall2_task_estimate', 'wall2_task_list', 'wall2_task_done', 'wall2_task_title', 'wall2_task_kind', 'wall2_task_delete']) {
     mocks.set(cmd, (a) => {
       sent.push([cmd, a]);
       // A held write waits until `release()`.
@@ -86,6 +87,7 @@ beforeEach(() => {
       if (fail === cmd) throw new Error('The service answered 500');
       const { id, lane } = a as { id: string; lane?: string };
       if (cmd === 'wall2_task_move') board = board.map((t) => (t.id === id ? { ...t, quadrant: lane === 'clear' ? null : lane! } : t));
+      if (cmd === 'wall2_task_kind' || cmd === 'wall2_task_delete') board = board.filter((t) => t.id !== id);
       return undefined;
     });
   }
@@ -420,19 +422,162 @@ it('a task with a write running cannot send a second one: its write items say Sa
   expect(mi(/^Quadrant/).getAttribute('aria-disabled')).toBeNull();
 });
 
-it('Turn into note and Delete are disabled: picking them sends nothing and leaves the menu open', async () => {
+const note = () => document.querySelector('.tb-mnote')?.textContent ?? null;
+const row = (id: string) => document.querySelector<HTMLElement>(`.tb-row[data-task=${id}]`);
+
+it('Turn into note asks first: the question, the item and Back; Escape goes back to it; the second pick writes and the row leaves', async () => {
   render(<TasksPlace />);
   await flush();
   await rclick('Alpha task');
-  for (const name of [/^Turn into note/, /^Delete/]) {
-    const b = mi(name);
-    expect(b.getAttribute('aria-disabled')).toBe('true');
-    expect(b.textContent).toContain('Coming next');
-    fireEvent.click(b);
-    await flush();
-    expect(queryMenu()).not.toBeNull();
-  }
+  fireEvent.click(mi('Turn into note'));
+  await flush();
   expect(sent).toEqual([]);
+  expect(menu().textContent).toContain('Moves to Notes in AE Tasks. Turning it back is done there.');
+  expect(items(menu()).map(label)).toEqual(['Turn into note', 'Back']);
+  expect(focused()).toBe('note-go');
+  expect(document.activeElement!.getAttribute('aria-describedby')).toBe('tm-step-ask');
+  key('Escape');
+  await flush();
+  expect(queryMenu()).not.toBeNull();
+  expect(items(menu()).length).toBe(9);
+  expect(focused()).toBe('note');
+  key('Enter');
+  await flush();
+  expect(focused()).toBe('note-go');
+  key('Enter');
+  await flush();
+  expect(commands('wall2_task_kind')).toEqual([{ id: 'a' }]);
+  expect(queryMenu()).toBeNull();
+  await flush(20);
+  expect(row('a')).toBeNull();
+  expect(note()).toBe('Turned into a note');
+});
+
+it('Delete asks first; Back and Left go back; the second pick deletes and the row leaves after the read', async () => {
+  render(<TasksPlace />);
+  await flush();
+  await openByKey('Alpha task');
+  key('End');
+  expect(focused()).toBe('delete');
+  key('Enter');
+  await flush();
+  expect(menu().textContent).toContain("Goes to AE Tasks' Trash for 30 days");
+  key('ArrowLeft');
+  await flush();
+  expect(focused()).toBe('delete');
+  fireEvent.click(mi('Delete'));
+  await flush();
+  fireEvent.click(mi('Back'));
+  await flush();
+  expect(focused()).toBe('delete');
+  expect(sent).toEqual([]);
+  fireEvent.click(mi('Delete'));
+  await flush();
+  const before = reads;
+  fireEvent.click(mi('Delete'));
+  await flush(20);
+  expect(commands('wall2_task_delete')).toEqual([{ id: 'a' }]);
+  expect(reads).toBeGreaterThan(before);
+  expect(row('a')).toBeNull();
+  expect(note()).toBe('Deleted');
+});
+
+it('a delete or note write that landed before says Already; a refusal stays in the control row with its reason', async () => {
+  mocks.set('wall2_task_delete', () => ({ already: true }));
+  mocks.set('wall2_task_kind', () => {
+    throw new Error('On the DevOps board: change it in AE Tasks');
+  });
+  render(<TasksPlace />);
+  await flush();
+  await rclick('Alpha task');
+  fireEvent.click(mi('Delete'));
+  await flush();
+  fireEvent.click(mi('Delete'));
+  await flush(20);
+  expect(note()).toBe('Already deleted');
+  await rclick('Bravo task');
+  fireEvent.click(mi('Turn into note'));
+  await flush();
+  fireEvent.click(mi('Turn into note'));
+  await flush(20);
+  expect(note()).toBe('Could not turn the task into a note: On the DevOps board: change it in AE Tasks');
+  expect(row('b')).not.toBeNull();
+});
+
+it('after a delete the row keeps its saving cue and lock until the read lands, then leaves', async () => {
+  render(<TasksPlace />);
+  await flush();
+  let land: () => void = () => {};
+  mocks.set('wall2_tasks_board', () => new Promise((r) => (land = () => r(board))));
+  await rclick('Alpha task');
+  fireEvent.click(mi('Delete'));
+  await flush();
+  fireEvent.click(mi('Delete'));
+  await flush(20);
+  expect(commands('wall2_task_delete')).toEqual([{ id: 'a' }]);
+  expect(row('a')!.getAttribute('aria-busy')).toBe('true');
+  await rclick('Alpha task');
+  expect(mi(/^Delete/).getAttribute('aria-disabled')).toBe('true');
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  await act(async () => land());
+  await flush(20);
+  expect(row('a')).toBeNull();
+  expect(commands('wall2_task_delete')).toEqual([{ id: 'a' }]);
+});
+
+it('a step whose item leaves the menu (the row became mirrored) is dropped, and one Escape closes the menu', async () => {
+  render(<TasksPlace />);
+  await flush();
+  const c = card('Alpha task');
+  await rclick('Alpha task');
+  fireEvent.click(mi('Delete'));
+  await flush();
+  expect(focused()).toBe('delete-go');
+  board = board.map((t) => (t.id === 'a' ? { ...t, devops: true } : t));
+  await flush(REFRESH_MS);
+  expect(queryMenu()).not.toBeNull();
+  expect(items(menu()).map(label)).toEqual(['Open', 'Complete', 'Quadrant', 'Snooze', 'Estimate', 'Move to list', 'Copy title']);
+  expect(document.activeElement).toBe(menu());
+  key('Escape');
+  await flush(20);
+  expect(queryMenu()).toBeNull();
+  expect(document.activeElement).toBe(c);
+});
+
+it('a row mirrored on the DevOps board offers no Turn into note or Delete', async () => {
+  board = [item('a', 'Alpha task', 'q1', { devops: true })];
+  render(<TasksPlace />);
+  await flush();
+  await rclick('Alpha task');
+  expect(items(menu()).map(label)).toEqual(['Open', 'Complete', 'Quadrant', 'Snooze', 'Estimate', 'Move to list', 'Copy title']);
+});
+
+it('while a menu write runs the row shows a saving cue without the menu open, and Delete cannot ask', async () => {
+  hold = 'wall2_task_list';
+  render(<TasksPlace />);
+  await flush();
+  expect(row('a')!.getAttribute('aria-busy')).toBeNull();
+  await rclick('Alpha task');
+  fireEvent.click(mi('Move to list'));
+  await flush();
+  fireEvent.click(mi('Home'));
+  await flush();
+  expect(queryMenu()).toBeNull();
+  expect(row('a')!.getAttribute('aria-busy')).toBe('true');
+  expect(row('a')!.classList.contains('saving')).toBe(true);
+  expect(row('b')!.getAttribute('aria-busy')).toBeNull();
+  await rclick('Alpha task');
+  const del = mi(/^Delete/);
+  expect(del.getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(del);
+  await flush();
+  expect(items(menu()).length).toBe(9);
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  await act(async () => release());
+  await flush(20);
+  expect(row('a')!.getAttribute('aria-busy')).toBeNull();
+  expect(row('a')!.classList.contains('saving')).toBe(false);
+  expect(commands('wall2_task_delete')).toEqual([]);
 });
 
 it('a row waiting out its undo opens no menu, and the wheel closes an open one', async () => {

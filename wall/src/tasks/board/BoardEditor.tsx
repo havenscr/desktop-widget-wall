@@ -44,7 +44,9 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
  * (`.tb-ed-card` in tasks.css), so Meet's own editor is untouched. A task with subtasks widens the card (`tb-ed-wide`) and shows its
  * checklist as a column right of the fields; each tick is written at once through the board's subtask path, outside Save, and Cancel
  * does not undo it. Clearing the due of a repeating task stops at a question in the foot ("Clear due and stop repeating?"): Stop
- * repeating sends the rest of the Save with the repeat cleared, Keep it stops there with the due kept.
+ * repeating saves the form as it is then (an edit typed while the question showed included) with the due cleared and the repeat
+ * with it, Keep it stops there and puts the saved due back in the form (the
+ * other edits stay, unsaved).
  */
 export function BoardEditor({
   task,
@@ -85,6 +87,11 @@ export function BoardEditor({
   const [error, setError] = useState<string | null>(null);
   /** The draft whose Save stopped at the repeat question, and the version the question was asked about. */
   const [ask, setAsk] = useState<{ draft: TaskDraft; at: string | null } | null>(null);
+  /** What Keep it sets in the form: the saved due (and its time and all day, cleared with it). Nothing else in the form changes. */
+  /** The form as it is now: fields stay editable while the question shows, so Stop repeating saves this, not `ask.draft`. */
+  const shown = useRef<TaskDraft>(initial);
+  const [patch, setPatch] = useState<{ key: number; fields: Partial<TaskDraft> } | null>(null);
+  const refocusDue = useRef(false);
   const card = useRef<HTMLDivElement>(null);
   const live = useRef(true);
   useEffect(() => {
@@ -161,16 +168,32 @@ export function BoardEditor({
     }
   };
 
+  // Stop repeating saves the form as it is now, with the due cleared as the asked Save had it, against the version asked about.
+  const stopRepeating = () => {
+    if (!ask) return;
+    const cur = shown.current;
+    const next: TaskDraft = { ...cur, title: cur.title.trim(), due: ask.draft.due, time: ask.draft.time, allDay: ask.draft.allDay };
+    const problem = problemOf(next);
+    if (problem !== null) {
+      setError(problem);
+      return;
+    }
+    void save(next, ask.at ?? undefined);
+  };
+
   const foot = ask ? (
     <span className="tb-ed-foot tb-ed-ask" role="alertdialog" aria-label={STOP_REPEAT_ASK}>
       <span className="tb-ed-ask-q">{STOP_REPEAT_ASK}</span>
-      <button type="button" className="tb-ed-stop" onClick={() => void save(ask.draft, ask.at ?? undefined)}>
+      <button type="button" className="tb-ed-stop" onClick={stopRepeating}>
         Stop repeating
       </button>
       <button
         type="button"
         className="tb-ed-keep"
         onClick={() => {
+          // The due goes back to what the task app holds; the rest of the owner's edits stay in the form, unsaved.
+          setPatch((p) => ({ key: (p?.key ?? 0) + 1, fields: { due: base.due, time: base.time, allDay: base.allDay } }));
+          refocusDue.current = true;
           setAsk(null);
           setBusy(false);
           onSaved();
@@ -187,10 +210,14 @@ export function BoardEditor({
       </button>
     </span>
   );
-  // The question takes focus on Stop repeating when it appears.
+  // The question takes focus on Stop repeating when it appears; Keep it gives focus to the Due field it put back.
   useEffect(() => {
     if (ask) card.current?.querySelector<HTMLButtonElement>('.tb-ed-stop')?.focus();
-  }, [ask]);
+    else if (refocusDue.current) {
+      refocusDue.current = false;
+      card.current?.querySelector<HTMLInputElement>('input[type="date"]')?.focus();
+    }
+  }, [ask, patch]);
 
   // A press that starts and ends on the veil itself is Cancel. A drag from the card to the veil, or from the veil into the card,
   // fires its click on the veil too, so both ends are checked.
@@ -216,6 +243,10 @@ export function BoardEditor({
           <TaskEditor
             heading="Edit task"
             initial={initial}
+            patch={patch}
+            onDraft={(d) => {
+              shown.current = d;
+            }}
             lists={known.lists}
             tags={known.tags}
             now={now}

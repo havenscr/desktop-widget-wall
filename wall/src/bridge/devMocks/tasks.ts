@@ -278,6 +278,8 @@ function boardExtra(t: BoardTask) {
     ...(e?.links ? { links: e.links } : {}),
     ...(e?.files ? { files: e.files } : {}),
     ...(e?.comments ? { comment_count: e.comments } : {}),
+    // `?devops=<id>` marks that row mirrored on the DevOps board: its menu has no Turn into note or Delete.
+    ...(knob('devops') === t.id ? { devops: true } : {}),
   };
 }
 
@@ -445,6 +447,19 @@ export function registerTaskMocks(): void {
     if (fields) board = board.map((t) => (t.id === args.id ? { ...t, dueSet: fields } : t));
     return { needsConfirm: false, repeatCleared: false };
   });
+  // Turn into note and Delete: the task leaves the mock board. `?notefail=1` / `?delfail=1` fail with a plain reason, `=2` is a
+  // timeout, `=wait` never answers. A row `?devops=<id>` marked is refused, as Rust does.
+  const leaves = (name: 'notefail' | 'delfail', refusal: string) => async (args?: Record<string, unknown>) => {
+    if (typeof args?.id !== 'string' || !board.some((t) => t.id === args.id)) throw new Error('Unknown task');
+    if (knob('devops') === args.id) throw new Error(refusal);
+    if (knob(name) === 'wait') await new Promise(() => {});
+    if (knob(name) === '1') throw new Error('The service answered 500');
+    if (knob(name) === '2') throw new Error('Could not reach the service');
+    board = board.filter((t) => t.id !== args.id);
+    return { already: false };
+  };
+  mocks.set('wall2_task_kind', leaves('notefail', 'On the DevOps board: change it in AE Tasks'));
+  mocks.set('wall2_task_delete', leaves('delfail', 'On the DevOps board: delete it in AE Tasks'));
   // Title and time (the board's editor). `?editfail=1` makes both fail with a plain reason.
   mocks.set('wall2_task_title', async (args) => {
     const title = typeof args?.title === 'string' ? args.title.trim() : '';

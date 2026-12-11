@@ -35,6 +35,8 @@ export interface TaskItem {
   has_notes?: boolean;
   /** Board read only: done and total of the checklist at the top of the notes (AE Tasks' grammar). Absent when there is none. */
   checklist?: { done: number; total: number };
+  /** Board read only: true when the task is mirrored on the DevOps board (the menu hides Turn into note and Delete). */
+  devops?: boolean;
   links?: number;
   files?: number;
   comment_count?: number;

@@ -63,6 +63,7 @@ export function BoardRow({
   now,
   mark,
   pending,
+  saving = false,
   onOpen,
   onDone,
   onUndo,
@@ -74,6 +75,8 @@ export function BoardRow({
   now: number;
   mark: RowMark;
   pending: boolean;
+  /** A menu write for this task is running: the row says so (aria-busy and a dimmed card) until it lands. */
+  saving?: boolean;
   onOpen: () => void;
   onDone: () => void;
   onUndo: () => void;
@@ -165,7 +168,8 @@ export function BoardRow({
       ref={rowRef}
       style={pending && tickH !== null ? { minHeight: tickH, maxHeight: tickH } : undefined}
       data-task={task.id}
-      className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}`}
+      className={`tb-row${mark === 'done' ? ' done' : ''}${pending ? ' pending' : ''}${saving && !pending ? ' saving' : ''}`}
+      aria-busy={saving && !pending ? true : undefined}
     >
       <div className="tb-line">
         <button
