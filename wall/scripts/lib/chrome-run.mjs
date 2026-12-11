@@ -22,15 +22,18 @@
 // removed after the browser has stopped. The cache location matters as much: a headless full
 // Chromium started without `--user-data-dir` writes each temporary profile's disk cache to
 // `$XDG_CACHE_HOME/<browser>-headless/scoped_dir*` (about 600 KB), and never removes it, even on
-// a clean exit. With the user's own cache location that left one folder in ~/.cache per run. This was chosen over `--user-data-dir`
+// a clean exit. With the user's own cache location that left one folder in ~/.cache per run.
+// The user's fontconfig cache is linked into the per-try folder (Linux only), so fonts are not
+// rescanned on every try (that cold scan added about 0.4 s per page on the box); removing the
+// folder removes the link, not the fontconfig cache. This was chosen over `--user-data-dir`
 // because this Chromium build never exits in dump mode when that flag is given, so the page's
 // behaviour and output would change.
 //
 // WALL_CHROME_LIMIT_MS=<ms> replaces the time limit per try of EVERY caller (the default is 45 s;
 // echo-calm asks for 240 s and fit:home for 90 s, and the variable replaces those too).
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const DEFAULT_LIMIT_MS = 45_000;
@@ -173,8 +176,21 @@ function stopped(child) {
   });
 }
 
+// Links the user's fontconfig cache into `dir`, which becomes the browser's XDG_CACHE_HOME.
+// Best effort: without the link the browser only rebuilds the font cache inside `dir`.
+function linkFontCache(dir) {
+  if (process.platform !== 'linux') return;
+  const fonts = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'fontconfig');
+  try {
+    if (existsSync(fonts)) symlinkSync(fonts, join(dir, 'fontconfig'));
+  } catch {
+    // the link is only a speed-up
+  }
+}
+
 async function once(chrome, args, limitMs, maxBuffer, hang) {
   const dir = mkdtempSync(join(tmpdir(), 'wall-chrome-'));
+  linkFontCache(dir);
   const cmd = hang ? process.execPath : chrome;
   const argv = hang
     ? ['-e', "require('node:child_process').spawn(process.execPath,['-e','setInterval(()=>{},1e3)'],{stdio:'ignore'});setInterval(()=>{},1e3)"]

@@ -17,6 +17,8 @@
 // swept, must still be alive afterwards.
 // Part 3, only with WALL_CHROME: a real page killed by a very short limit leaves no process and no
 // temporary folder behind, and a page dumped normally leaves no cache folder in the cache location.
+// Only this part can catch a browser cache folder left outside the temporary folder: the stand-in
+// browsers of parts 1 to 2b never write to the cache location.
 // Not for Windows (uses ps).
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
