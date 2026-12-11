@@ -281,7 +281,9 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   | **Total** | | **8,980** |
 
   That leaves about 1,000 of the 10,000 for list pages (`playlists.list`, `playlistItems.list`, one unit
-  a page, cached for 10 to 60 minutes, at most 40 pages of a list), which have no daily cap of their own. Raise one cap
+  a page, cached for 10 to 60 minutes, at most 40 pages of a list), which have no daily cap of their own.
+  A Watch mixed search is one of the 20 searches plus up to three one-unit reads (`videos.list`,
+  `channels.list`, `playlists.list`), so at most 60 a day come out of that 1,000. Raise one cap
   only by lowering another.
 - **Posting a new message.** While the card shows a live broadcast with chat open (also with no comments yet), the comment bar (account
   chips, text box, Send) is always visible under the list; there is no Comment button to press. In new-comment mode it has no header line, and
@@ -2756,6 +2758,22 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   (default: playing at 12:34 of 45:10; a playlist reports item 4 of 24). The stills hold the
   controls shown unless `?wctl=rest` (they fade after 200 ms); `?wplace=work|home|meet` goes
   to that place once the video starts. The gallery and the fit check have Watch states.
+- **Search results** (`WatchSearch.tsx`, `searchStore.ts`, `wall2_youtube_search_mixed` in `wall2_youtube.rs`):
+  words in the paste box run one mixed search, and the tall card shows "Results for “words”" with ‹ Watch list, then
+  the first channel found (face, name, "Channel · 1.2M subscribers · 340 videos" with a hidden count left out, and a
+  Follow toggle that saves the channel to the Watch list with its name and reads Following with a check; a second tap
+  stops following), PLAYLISTS (two tiles with the cover, "84 videos", the title and the channel; a tap plays the
+  playlist on the wall, waiting while a call is on), and VIDEOS, whose heading row carries the sort and the grid or
+  list switch (a click on the sort first scrolls that row to the top so its menu shows). A section with nothing found
+  is hidden; "Nothing found" shows only when all three are empty. Rust makes one `search.list` with
+  `type=video,channel,playlist` and `maxResults=50` (no category or embeddable filter), then `videos.list` for the
+  videos (YouTube-only ones dropped), `channels.list` for the first channel and `playlists.list` for the first four
+  playlists: 103 units and one of the 20 searches a day; the same words within 24 hours cost nothing, the same words
+  in flight share one search, and the found ids are kept for 10 minutes so a failed follow-up read never spends a
+  second search. A failed channel or playlist read answers without that section, kept only 10 minutes. Channel facts
+  are cached 24 hours. Every id is checked in Rust (a channel is UC plus 22 characters, a playlist 13 to 64) and again
+  in `keepMixed` before it is drawn; all text from YouTube is display text only. Sign out clears every cache. Dev:
+  `?wmix=full|nochannel|noplaylists|nothing` (nothing: videos only). Fit areas `watch-mixed-search` and `watch-search`.
 - **Search history** (`searchHistory.ts`, `SearchedTab.tsx`, `HistoryPanel.tsx`): the panel the empty search box
   opens has a Played | Searched tab switch (tab roles; Left, Right, Home and End move between them) beside the Watch
   list button. It opens on Played, which is the play history as before; the last tab used is kept for the session only
