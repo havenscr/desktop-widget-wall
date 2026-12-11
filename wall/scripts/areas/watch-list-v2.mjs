@@ -220,7 +220,7 @@ function measureWatchTags() {
 
 /**
  * Runs in the page. The card grown (630 px): it reaches down over the timeline, so nothing outside the card may paint
- * over the search box or Save (the element at each corner and the centre is inside the card), and no timeline label
+ * over the search box, Save or the list's foot (the element at each corner and the centre is inside the card), and no timeline label
  * under them may show through (the box and the button have a solid fill, 95% or more, when a label lies beneath).
  */
 function measureWatchGrown() {
@@ -260,7 +260,16 @@ function measureWatchGrown() {
     }
   }
   const list = card.querySelector('.w-list');
-  // The search box sits under the head, so the grown list runs down to the card's foot: no empty band under it.
+  // The search box sits under the head, so the part over the timeline is the list's foot: nothing outside the card
+  // paints over it either (its corners and centre, 3 px inside the list's lower edge).
+  if (list) {
+    const l = list.getBoundingClientRect();
+    for (const [x, y] of [[l.left + 3, l.bottom - 3], [l.right - 3, l.bottom - 3], [l.left + l.width / 2, l.bottom - 3]]) {
+      const e = document.elementFromPoint(x, y);
+      if (!e || !card.contains(e)) { fails.push('something outside the card paints over the list foot at ' + r0(x) + ', ' + r0(y) + ' (' + (e ? String((e.className && e.className.baseVal) || e.className || e.tagName) : 'nothing') + ')'); break; }
+    }
+  }
+  // The grown list runs down to the card's foot: no empty band under it.
   if (list) {
     const gap = card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom) - list.getBoundingClientRect().bottom;
     if (gap > 60) fails.push('the list ends ' + r0(gap) + ' px above the card foot (an empty band, 60 at most)');
@@ -832,7 +841,7 @@ export default {
         else if (!m.under) fails.push('no timeline label lies under the search box or Save, so the check proves nothing');
         for (const f of fails) emit(`  FAIL watch grown: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch grown: the card at 630 px (and again while it closes), nothing outside it over the search box or Save at their corners and centre, the labels under them hidden by the solid fill rgb(10, 7, 28) that no opacity fades, no empty band under the list');
+        emit('  ok   watch grown: the card at 630 px (and again while it closes), nothing outside it over the search box or Save at their corners and centre or over the list foot, the labels under them hidden by the solid fill rgb(10, 7, 28) that no opacity fades, no empty band under the list');
         return false;
       },
       watchModes: (variant, results, emit) => {
@@ -958,7 +967,7 @@ export default {
       'watchgrown-ribbon-over-field': { css: '.w-card.grown { z-index: 0 !important; } .u-work { z-index: 40 !important; pointer-events: auto !important; }', expect: /^ *FAIL watch grown: something outside the card paints over/m, appliesTo: (v) => v.name === GROWN },
       'watchgrown-label-through-field': { css: '.w-card.grown .w-paste, .w-card.grown .w-add { background: rgba(255, 255, 255, 0.06) !important; }', expect: /^ *FAIL watch grown: ".*" shows through/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
       'watchgrown-save-faded': { css: '.w-card.grown .w-add:disabled, .w-card.closing .w-add:disabled { opacity: 0.45 !important; }', expect: /^ *FAIL watch grown: (Save is faded to \d+%|".*" shows through Save)/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
-      'watchgrown-band': { css: '.w-card.grown .w-chiprow + .w-list { flex-basis: 300px !important; }', expect: /^ *FAIL watch grown: the list ends [\d.]+ px above the card foot/m, appliesTo: (v) => v.name === GROWN },
+      'watchgrown-band': { css: '.w-card.grown .w-chiprow + .w-list { flex: 0 0 250px !important; max-height: 250px !important; }', expect: /^ *FAIL watch grown: the list ends [\d.]+ px above the card foot/m, appliesTo: (v) => v.name === GROWN },
       'watchmodes-switch-narrow': { css: '.w-modecell { width: 30px !important; }', expect: /^ *FAIL watch modes: a switch cell is [\d.]+ px wide/m, appliesTo: (v) => v.name === M_SMALL },
       'watchmodes-switch-not-teal': { css: '.w-modecell.on { background: #888 !important; }', expect: /^ *FAIL watch modes: the pressed switch cell is .* not teal/m, appliesTo: (v) => v.name === M_LIST },
       'watchmodes-row-height': { css: '.w-list.m-small .w-row, .w-list.m-small .w-play { height: 76px !important; }', expect: /^ *FAIL watch modes: a row is [\d.]+ px tall \(64 in the small view\)/m, appliesTo: (v) => v.name === M_SMALL },

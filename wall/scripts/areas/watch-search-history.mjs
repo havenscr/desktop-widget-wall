@@ -120,7 +120,7 @@ export default {
       'watchsearches-small-text': { css: '.whs-meta { font-size: 14px !important; }', expect: /^ *FAIL watch searches: text under 16 px/m, appliesTo: (v) => v.name === LISTV },
       'watchsearches-small-control': { css: '.whs-act { width: 24px !important; height: 24px !important; }', expect: /^ *FAIL watch searches: control whs-act/m, appliesTo: (v) => v.name === LISTV },
       'watchsearches-gutter': { css: '.wh-bar { margin-left: -12px !important; }', expect: /^ *FAIL watch searches: the tabs start/m, appliesTo: (v) => v.name === LISTV },
-      'watchsearches-into-field': { css: '.w-card .ws { margin-top: -60px !important; }', expect: /^ *FAIL watch searches: the (whs-scroll|whs-foot) runs into the search box/m, appliesTo: (v) => v.name === LONGV },
+      'watchsearches-into-field': { css: '.w-card .ws { margin-top: -80px !important; }', expect: /^ *FAIL watch searches: the (whs-scroll|whs-foot) runs into the search box/m, appliesTo: (v) => v.name === LONGV },
     },
   },
 };
