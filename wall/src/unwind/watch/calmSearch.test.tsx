@@ -90,6 +90,51 @@ describe('the Watch search row is calm', () => {
     expect(grown()).toBe(false);
   });
 
+  it('a grown card left and re-entered straight onto the field within the close wait stays grown', async () => {
+    render(<WatchCard />);
+    point(row());
+    await flush(TALL_OPEN_MS);
+    expect(grown()).toBe(true);
+    leaveCard(row());
+    await flush(TALL_CLOSE_MS - 200);
+    point(input());
+    await flush(TALL_CLOSE_MS * 4);
+    expect(grown()).toBe(true);
+  });
+
+  it('the same holds when the pointer comes back in on Save', async () => {
+    render(<WatchCard />);
+    point(row());
+    await flush(TALL_OPEN_MS);
+    leaveCard(row());
+    await flush(TALL_CLOSE_MS - 200);
+    point(save());
+    await flush(TALL_CLOSE_MS * 4);
+    expect(grown()).toBe(true);
+  });
+
+  it('a mouse click in a field that holds text does not grow the card', async () => {
+    render(<WatchCard />);
+    fireEvent.change(input(), { target: { value: 'night drive' } });
+    await flush();
+    point(input());
+    fireEvent.pointerDown(input());
+    act(() => input().focus());
+    fireEvent.click(input());
+    await flush(TALL_OPEN_MS * 4);
+    expect(document.activeElement).toBe(input());
+    expect(grown()).toBe(false);
+  });
+
+  it('keyboard focus arriving in the field still grows the card at once', async () => {
+    render(<WatchCard />);
+    fireEvent.change(input(), { target: { value: 'night drive' } });
+    await flush();
+    act(() => input().focus());
+    await flush();
+    expect(grown()).toBe(true);
+  });
+
   it('a click on the empty field still opens the history', async () => {
     render(<WatchCard />);
     point(input());

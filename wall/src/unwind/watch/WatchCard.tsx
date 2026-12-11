@@ -1036,6 +1036,7 @@ export function WatchCard() {
       onPointerEnter={(e) => (zone.onPointerEnter(), grow.handlers.onPointerEnter(e))}
       onPointerLeave={(e) => (zone.onPointerLeave(e), grow.handlers.onPointerLeave())}
       onPointerOver={grow.handlers.onPointerOver}
+      onPointerDownCapture={grow.handlers.onPointerDownCapture}
       onFocusCapture={grow.handlers.onFocusCapture}
       onBlurCapture={grow.handlers.onBlurCapture}
     >
