@@ -46,7 +46,7 @@ export const AWAY_CLICK_MS = 500;
  * Swallows the next click once, in the capture phase, so a press away that closed the menu does not also press what is under it.
  * The swallow is dropped by the next pointerdown (a new press) or after `AWAY_CLICK_MS`, whichever comes first.
  */
-function swallowNextClick() {
+export function swallowNextClick() {
   const drop = () => {
     clearTimeout(timer);
     document.removeEventListener('click', eat, true);

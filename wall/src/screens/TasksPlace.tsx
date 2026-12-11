@@ -12,6 +12,8 @@ import { VIEWS, buildBoard, dueCounts, factCounts, listCounts, summaryText, type
 import { ListMenu } from '../tasks/board/ListMenu';
 import { BoardEditor } from '../tasks/board/BoardEditor';
 import { TaskMenu } from '../tasks/board/TaskMenu';
+import { ChecklistPop } from '../tasks/board/ChecklistPop';
+import { saveTick } from '../tasks/board/checklistTask';
 import { useTaskMenu } from '../tasks/board/useTaskMenu';
 import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
 import { useKnownSets } from '../meet/useKnownSets';
@@ -108,7 +110,19 @@ export function TasksPlace() {
   useEffect(() => {
     if (!addBusy && addText === '') setAddDue(view === 'today' ? 'today' : null);
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = visibleRows(t.tasks, t.hidden);
+  // The checklist pop-out (the card's count pill): the task and the pill. Counts its reads and ticks saw stand in for the board's
+  // until the next board read lands.
+  const [checkOpen, setCheckOpen] = useState<{ id: string; pill: HTMLElement } | null>(null);
+  const [checkSeen, setCheckSeen] = useState<{ at: number | null; counts: Record<string, { done: number; total: number }> }>({ at: null, counts: {} });
+  const seen = checkSeen.at === t.lastOk ? checkSeen.counts : {};
+  const lastOk = useRef(t.lastOk);
+  lastOk.current = t.lastOk;
+  // Counts a read or a tick saw, kept until the board's next read (a tick that lands after its pop-out closed still counts).
+  const noteCounts = useCallback((id: string, c: { done: number; total: number }) => {
+    const at = lastOk.current;
+    setCheckSeen((cur) => ({ at, counts: { ...(cur.at === at ? cur.counts : {}), [id]: c } }));
+  }, []);
+  const rows = visibleRows(t.tasks, t.hidden).map((r) => (seen[r.id] && r.checklist ? { ...r, checklist: seen[r.id] } : r));
   // The Friday sweep: the chip counts stale tasks not settled this week. Every settled decision is in the week's stored record (read again when the
   // week changes), so a reload or the next Friday on a wall left running starts from the right set.
   const [sweeping, setSweeping] = useState<TaskItem[] | null>(null);
@@ -149,6 +163,19 @@ export function TasksPlace() {
   useEffect(() => {
     if (menuGone) closeMenu(false);
   }, [menuGone, closeMenu]);
+  const checkTask = checkOpen === null ? null : (rows.find((x) => x.id === checkOpen.id && (x.checklist?.total ?? 0) > 0) ?? null);
+  // A task done or gone, the editor, the menu or the sweep opening, or the card drawn again elsewhere: the pop-out closes.
+  const checkGone =
+    checkOpen !== null && (checkTask === null || editId !== null || menu.open !== null || sweeping !== null || !checkOpen.pill.isConnected || ticks.pending.has(checkOpen.id));
+  useEffect(() => {
+    if (checkGone) setCheckOpen(null);
+  }, [checkGone]);
+  const closeCheck = useCallback((restore: boolean) => {
+    setCheckOpen((cur) => {
+      if (cur && restore) requestAnimationFrame(() => cur.pill.isConnected && cur.pill.focus());
+      return null;
+    });
+  }, []);
   // Free today: the calendar's free time in the working day against the estimates on today's board, whatever view is showing.
   const day = useDayFeed(useVisible());
   const todayLanes = buildBoard(rows, 'today', '', new Date(t.now)).lanes;
@@ -320,6 +347,27 @@ export function TasksPlace() {
             onClose={menu.close}
           />
         )}
+        {checkOpen && checkTask && !checkGone && (
+          <ChecklistPop
+            key={checkOpen.id}
+            task={checkTask}
+            pill={checkOpen.pill}
+            busy={menu.busy(checkTask.id)}
+            save={(run, alive) => {
+              const id = checkTask.id;
+              return saveTick((r) => menu.hold(id, r), run, { counts: (c) => noteCounts(id, c), late: (text) => menu.say({ kind: 'err', text }), alive });
+            }}
+            onCounts={(c) => noteCounts(checkTask.id, c)}
+            onOpenTask={() => {
+              const { id, pill } = checkOpen;
+              setCheckOpen(null);
+              const card = pill.closest('.tb-row')?.querySelector<HTMLElement>('.tb-main') ?? pill;
+              editFrom.current = { el: card, id, lane: pill.closest<HTMLElement>('.tb-lane')?.dataset.lane ?? null };
+              setEditId(id);
+            }}
+            onClose={closeCheck}
+          />
+        )}
         {sweeping === null && (
           <div className="tb-lanes">
             {board.lanes.map((lane) => (
@@ -338,6 +386,12 @@ export function TasksPlace() {
                 onDone={onDone}
                 onUndo={ticks.undo}
                 onMenu={menu.show}
+                onChecklist={(id, pill) => {
+                  if (checkOpen?.id === id) return closeCheck(true);
+                  menu.close(false);
+                  setCheckOpen({ id, pill });
+                }}
+                checklistId={checkOpen?.id ?? null}
               />
             ))}
           </div>

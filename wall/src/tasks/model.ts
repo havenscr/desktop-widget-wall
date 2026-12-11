@@ -33,6 +33,8 @@ export interface TaskItem {
   /** The subtasks themselves, in order; the open row lists them. */
   subtasks?: SubtaskItem[];
   has_notes?: boolean;
+  /** Board read only: done and total of the checklist at the top of the notes (AE Tasks' grammar). Absent when there is none. */
+  checklist?: { done: number; total: number };
   links?: number;
   files?: number;
   comment_count?: number;
@@ -161,6 +163,9 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /** The marks a closed row can carry: subtasks (done of total), notes, links, files. Empty ones are absent. */
 export interface RowMarks {
+  /** The checklist at the top of the notes: done of total (0 of 0 when there is none). */
+  clDone: number;
+  clTotal: number;
   subDone: number;
   subTotal: number;
   notes: boolean;
@@ -170,7 +175,10 @@ export interface RowMarks {
 
 export function rowMarks(task: TaskItem): RowMarks {
   const subTotal = count(task.subtasks_total);
+  const clTotal = count(task.checklist?.total);
   return {
+    clTotal,
+    clDone: Math.min(count(task.checklist?.done), clTotal),
     subTotal,
     subDone: Math.min(count(task.subtasks_done), subTotal),
     notes: task.has_notes === true,
@@ -183,6 +191,7 @@ export function rowMarks(task: TaskItem): RowMarks {
 export function marksWords(task: TaskItem): string | null {
   const m = rowMarks(task);
   const out: string[] = [];
+  if (m.clTotal > 0) out.push(`${m.clDone} of ${m.clTotal} checklist items`);
   if (m.subTotal > 0) out.push(`${m.subDone} of ${m.subTotal} subtasks`);
   if (m.notes) out.push('notes');
   if (m.links > 0) out.push(plural(m.links, 'link', 'links'));

@@ -1,0 +1,1336 @@
+[
+ {
+  "notes": "- [ ] pull Q3 numbers\n- [x] book the room\n\nThen some prose that mentions - [ ] a checkbox mid-body.",
+  "items": [
+   {
+    "done": false,
+    "text": "pull Q3 numbers",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "book the room",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": "Then some prose that mentions - [ ] a checkbox mid-body."
+ },
+ {
+  "notes": "## Notes\n\nnothing ticked here",
+  "items": [],
+  "rest": "## Notes\n\nnothing ticked here"
+ },
+ {
+  "notes": "- [ ] ungrouped first\n## Packing\n- [ ] passport\n- [x] charger",
+  "items": [
+   {
+    "done": false,
+    "text": "ungrouped first",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "passport",
+    "due": null,
+    "estimate": null,
+    "group": "Packing",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "charger",
+    "due": null,
+    "estimate": null,
+    "group": "Packing",
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] one\n## Two\n- [x] three\n\nfree prose\n",
+  "items": [
+   {
+    "done": false,
+    "text": "one",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "three",
+    "due": null,
+    "estimate": null,
+    "group": "Two",
+    "depth": 0
+   }
+  ],
+  "rest": "free prose\n"
+ },
+ {
+  "notes": "- [ ] a\n## G\n- [ ] b\n",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "b",
+    "due": null,
+    "estimate": null,
+    "group": "G",
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] pull Q3 numbers (due 2026-09-11 15:00 · 30m)",
+  "items": [
+   {
+    "done": false,
+    "text": "pull Q3 numbers",
+    "due": "2026-09-11T15:00",
+    "estimate": "30",
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] pull Q3 numbers (due 2026-09-11 * 30m)",
+  "items": [
+   {
+    "done": false,
+    "text": "pull Q3 numbers (due 2026-09-11 * 30m)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] ring the vet (she is back on Tuesday)",
+  "items": [
+   {
+    "done": false,
+    "text": "ring the vet (she is back on Tuesday)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] x (due 2026-02-30)",
+  "items": [
+   {
+    "done": false,
+    "text": "x (due 2026-02-30)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] draft the deck (due 2026-09-11 09:00 · 45m)",
+  "items": [
+   {
+    "done": false,
+    "text": "draft the deck",
+    "due": "2026-09-11T09:00",
+    "estimate": "45",
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [x] a\n- [ ] b\n- [ ] c\n",
+  "items": [
+   {
+    "done": true,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "b",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "c",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "",
+  "items": [],
+  "rest": ""
+ },
+ {
+  "notes": "just prose",
+  "items": [],
+  "rest": "just prose"
+ },
+ {
+  "notes": "\n\n- [ ] a blank line first is prose",
+  "items": [],
+  "rest": "- [ ] a blank line first is prose"
+ },
+ {
+  "notes": "* [ ] star bullet\n- [X] capital X\n-   [x]   wide gaps\n-\t[ ]\ttab gaps",
+  "items": [
+   {
+    "done": false,
+    "text": "star bullet",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "capital X",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "wide gaps",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "tab gaps",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ]no space after the box\n- [ ] \n- [x]",
+  "items": [
+   {
+    "done": false,
+    "text": "no space after the box",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "-[ ] no space after the dash",
+  "items": [],
+  "rest": "-[ ] no space after the dash"
+ },
+ {
+  "notes": "- [y] not a box state",
+  "items": [],
+  "rest": "- [y] not a box state"
+ },
+ {
+  "notes": "+ [ ] plus is not a bullet",
+  "items": [],
+  "rest": "+ [ ] plus is not a bullet"
+ },
+ {
+  "notes": "- [ ] top\n  - [ ] one\n    - [ ] two\n\t\t\t- [ ] three by tabs\n            - [ ] six deep\n - [ ] one space",
+  "items": [
+   {
+    "done": false,
+    "text": "top",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "one",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 1
+   },
+   {
+    "done": false,
+    "text": "two",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 2
+   },
+   {
+    "done": false,
+    "text": "three by tabs",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 3
+   },
+   {
+    "done": false,
+    "text": "six deep",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 4
+   },
+   {
+    "done": false,
+    "text": "one space",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] a\n\n- [ ] b\n\n\n- [ ] c\n\nprose",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "b",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "c",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": "prose"
+ },
+ {
+  "notes": "- [ ] a\n   \n## G\n- [ ] b",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "b",
+    "due": null,
+    "estimate": null,
+    "group": "G",
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] a\n\n## Notes\nprose under a heading",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": "## Notes\nprose under a heading"
+ },
+ {
+  "notes": "- [ ] a\n\n",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] a\n## Design ##\n- [ ] b",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": "## Design ##\n- [ ] b"
+ },
+ {
+  "notes": "- [ ] a\n### Deeper\n- [ ] b",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": "### Deeper\n- [ ] b"
+ },
+ {
+  "notes": "- [ ] a\n##NoSpace\n- [ ] b",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": "##NoSpace\n- [ ] b"
+ },
+ {
+  "notes": "- [ ] a\n##   \n- [ ] b",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "b",
+    "due": null,
+    "estimate": null,
+    "group": "",
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "  ##   Indented heading   \n- [ ] b\n## Second\n- [x] c\n## Third\n- [ ] d",
+  "items": [
+   {
+    "done": false,
+    "text": "b",
+    "due": null,
+    "estimate": null,
+    "group": "Indented heading",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "c",
+    "due": null,
+    "estimate": null,
+    "group": "Second",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "d",
+    "due": null,
+    "estimate": null,
+    "group": "Third",
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "## G\n- [ ] a\n## H\nprose\n- [ ] b",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": "G",
+    "depth": 0
+   }
+  ],
+  "rest": "## H\nprose\n- [ ] b"
+ },
+ {
+  "notes": "## G\n\n- [ ] a blank between heading and item",
+  "items": [],
+  "rest": "- [ ] a blank between heading and item"
+ },
+ {
+  "notes": "## G1\n## G2\n- [ ] two headings in a row",
+  "items": [],
+  "rest": "## G1\n## G2\n- [ ] two headings in a row"
+ },
+ {
+  "notes": "- [ ] a\n## Trailing heading",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": "## Trailing heading"
+ },
+ {
+  "notes": "- [ ] pull Q3 numbers\r\n- [x] book the room\r\n\r\nprose\r\n",
+  "items": [],
+  "rest": "- [ ] pull Q3 numbers\r\n- [x] book the room\r\n\r\nprose\r\n"
+ },
+ {
+  "notes": "## Packing\r\n- [ ] passport\r\n- [x] charger",
+  "items": [],
+  "rest": "## Packing\r\n- [ ] passport\r\n- [x] charger"
+ },
+ {
+  "notes": "- [ ]\r\n- [x]\r\n- [ ] text\r\n",
+  "items": [
+   {
+    "done": false,
+    "text": "",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": "- [ ] text\r\n"
+ },
+ {
+  "notes": "- [ ]\rhidden behind a carriage return",
+  "items": [
+   {
+    "done": false,
+    "text": "hidden behind a carriage return",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] a\n\r\n- [ ] b",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "b",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] a\n## G\r\n- [ ] b",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "b",
+    "due": null,
+    "estimate": null,
+    "group": "G",
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] lone cr\rin the middle",
+  "items": [],
+  "rest": "- [ ] lone cr\rin the middle"
+ },
+ {
+  "notes": "- [ ] no-break space after the dash\n- [ ] no-break space after the box",
+  "items": [
+   {
+    "done": false,
+    "text": "no-break space after the dash",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "no-break space after the box",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "﻿- [ ] byte order mark first",
+  "items": [
+   {
+    "done": false,
+    "text": "byte order mark first",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] next line char first",
+  "items": [],
+  "rest": "- [ ] next line char first"
+ },
+ {
+  "notes": "- [ ] line separator",
+  "items": [],
+  "rest": "- [ ] line separator"
+ },
+ {
+  "notes": "- [ ] after the box",
+  "items": [
+   {
+    "done": false,
+    "text": "after the box",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] 　ideographic space text　",
+  "items": [
+   {
+    "done": false,
+    "text": "ideographic space text",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "## G \n- [ ] paragraph separator after heading",
+  "items": [
+   {
+    "done": false,
+    "text": "paragraph separator after heading",
+    "due": null,
+    "estimate": null,
+    "group": "G",
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] a (due 2026-09-11)\n- [ ] b (30m)\n- [ ] c (60m+)\n- [ ] d (1h)\n- [ ] e (2h)\n- [ ] f (due 2026-09-11 9:05)",
+  "items": [
+   {
+    "done": false,
+    "text": "a",
+    "due": "2026-09-11",
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "b",
+    "due": null,
+    "estimate": "30",
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "c",
+    "due": null,
+    "estimate": "60plus",
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "d",
+    "due": null,
+    "estimate": "60",
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "e",
+    "due": null,
+    "estimate": "120",
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "f",
+    "due": "2026-09-11T09:05",
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] g (due 2026-09-11T09:05 · 15m)\n- [ ] h (DUE 2026-09-11 t09:05)\n- [ ] i (due 2026-09-11 24:00)\n- [ ] j (due 2026-02-29)\n- [ ] k (due 2028-02-29)",
+  "items": [
+   {
+    "done": false,
+    "text": "g",
+    "due": "2026-09-11T09:05",
+    "estimate": "15",
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "h (DUE 2026-09-11 t09:05)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "i (due 2026-09-11 24:00)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "j (due 2026-02-29)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "k",
+    "due": "2028-02-29",
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] l (due 0050-01-01)\n- [ ] m (30m · 45m)\n- [ ] n (due 2026-01-01 · due 2026-01-02)\n- [ ] o ()\n- [ ] p ( · )",
+  "items": [
+   {
+    "done": false,
+    "text": "l (due 0050-01-01)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "m (30m · 45m)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "n (due 2026-01-01 · due 2026-01-02)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "o ()",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "p ( · )",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] q (outer (inner) 30m)\n- [ ] r (30m) trailing words\n- [ ] s(30m)\n- [ ] t   (30m)   \n- [ ] (30m)",
+  "items": [
+   {
+    "done": false,
+    "text": "q (outer (inner) 30m)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "r (30m) trailing words",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "s",
+    "due": null,
+    "estimate": "30",
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "t",
+    "due": null,
+    "estimate": "30",
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "",
+    "due": null,
+    "estimate": "30",
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "- [ ] u (due 2026-13-01)\n- [ ] v (due 2026-09-11 12:60)\n- [ ] w (20m)\n- [ ] x (·30m·)",
+  "items": [
+   {
+    "done": false,
+    "text": "u (due 2026-13-01)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "v (due 2026-09-11 12:60)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "w (20m)",
+    "due": null,
+    "estimate": null,
+    "group": null,
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "x",
+    "due": null,
+    "estimate": "30",
+    "group": null,
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "## A\n- [ ] same line\n## B\n- [ ] same line\n- [x] other",
+  "items": [
+   {
+    "done": false,
+    "text": "same line",
+    "due": null,
+    "estimate": null,
+    "group": "A",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "same line",
+    "due": null,
+    "estimate": null,
+    "group": "B",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "other",
+    "due": null,
+    "estimate": null,
+    "group": "B",
+    "depth": 0
+   }
+  ],
+  "rest": ""
+ },
+ {
+  "notes": "## Group 1\n- [x] item 1\n- [ ] item 2\n- [ ] item 3\n- [x] item 4\n- [ ] item 5\n- [ ] item 6\n- [x] item 7\n- [ ] item 8\n- [ ] item 9\n- [x] item 10\n## Group 2\n- [ ] item 11\n- [ ] item 12\n- [x] item 13\n- [ ] item 14\n- [ ] item 15\n- [x] item 16\n- [ ] item 17\n- [ ] item 18\n- [x] item 19\n- [ ] item 20\n## Group 3\n- [ ] item 21\n- [x] item 22\n- [ ] item 23\n- [ ] item 24\n- [x] item 25\n- [ ] item 26\n- [ ] item 27\n- [x] item 28\n- [ ] item 29\n- [ ] item 30\n## Group 4\n- [x] item 31\n- [ ] item 32\n- [ ] item 33\n- [x] item 34\n- [ ] item 35\n- [ ] item 36\n- [x] item 37\n- [ ] item 38\n- [ ] item 39\n- [x] item 40\n\nnotes below",
+  "items": [
+   {
+    "done": true,
+    "text": "item 1",
+    "due": null,
+    "estimate": null,
+    "group": "Group 1",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 2",
+    "due": null,
+    "estimate": null,
+    "group": "Group 1",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 3",
+    "due": null,
+    "estimate": null,
+    "group": "Group 1",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 4",
+    "due": null,
+    "estimate": null,
+    "group": "Group 1",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 5",
+    "due": null,
+    "estimate": null,
+    "group": "Group 1",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 6",
+    "due": null,
+    "estimate": null,
+    "group": "Group 1",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 7",
+    "due": null,
+    "estimate": null,
+    "group": "Group 1",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 8",
+    "due": null,
+    "estimate": null,
+    "group": "Group 1",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 9",
+    "due": null,
+    "estimate": null,
+    "group": "Group 1",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 10",
+    "due": null,
+    "estimate": null,
+    "group": "Group 1",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 11",
+    "due": null,
+    "estimate": null,
+    "group": "Group 2",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 12",
+    "due": null,
+    "estimate": null,
+    "group": "Group 2",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 13",
+    "due": null,
+    "estimate": null,
+    "group": "Group 2",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 14",
+    "due": null,
+    "estimate": null,
+    "group": "Group 2",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 15",
+    "due": null,
+    "estimate": null,
+    "group": "Group 2",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 16",
+    "due": null,
+    "estimate": null,
+    "group": "Group 2",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 17",
+    "due": null,
+    "estimate": null,
+    "group": "Group 2",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 18",
+    "due": null,
+    "estimate": null,
+    "group": "Group 2",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 19",
+    "due": null,
+    "estimate": null,
+    "group": "Group 2",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 20",
+    "due": null,
+    "estimate": null,
+    "group": "Group 2",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 21",
+    "due": null,
+    "estimate": null,
+    "group": "Group 3",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 22",
+    "due": null,
+    "estimate": null,
+    "group": "Group 3",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 23",
+    "due": null,
+    "estimate": null,
+    "group": "Group 3",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 24",
+    "due": null,
+    "estimate": null,
+    "group": "Group 3",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 25",
+    "due": null,
+    "estimate": null,
+    "group": "Group 3",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 26",
+    "due": null,
+    "estimate": null,
+    "group": "Group 3",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 27",
+    "due": null,
+    "estimate": null,
+    "group": "Group 3",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 28",
+    "due": null,
+    "estimate": null,
+    "group": "Group 3",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 29",
+    "due": null,
+    "estimate": null,
+    "group": "Group 3",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 30",
+    "due": null,
+    "estimate": null,
+    "group": "Group 3",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 31",
+    "due": null,
+    "estimate": null,
+    "group": "Group 4",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 32",
+    "due": null,
+    "estimate": null,
+    "group": "Group 4",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 33",
+    "due": null,
+    "estimate": null,
+    "group": "Group 4",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 34",
+    "due": null,
+    "estimate": null,
+    "group": "Group 4",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 35",
+    "due": null,
+    "estimate": null,
+    "group": "Group 4",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 36",
+    "due": null,
+    "estimate": null,
+    "group": "Group 4",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 37",
+    "due": null,
+    "estimate": null,
+    "group": "Group 4",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 38",
+    "due": null,
+    "estimate": null,
+    "group": "Group 4",
+    "depth": 0
+   },
+   {
+    "done": false,
+    "text": "item 39",
+    "due": null,
+    "estimate": null,
+    "group": "Group 4",
+    "depth": 0
+   },
+   {
+    "done": true,
+    "text": "item 40",
+    "due": null,
+    "estimate": null,
+    "group": "Group 4",
+    "depth": 0
+   }
+  ],
+  "rest": "notes below"
+ }
+]

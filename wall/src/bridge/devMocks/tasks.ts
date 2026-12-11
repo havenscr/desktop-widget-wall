@@ -198,7 +198,7 @@ interface MockExtra {
 }
 const EXTRAS: Record<string, MockExtra> = {
   b1: { sub: [1, 3], made: 20, upd: 3 },
-  b2: { sub: [2, 5], notes: true, links: 3, files: 1, comments: 4, made: 30, upd: 2 },
+  b2: { sub: [1, 4], notes: true, links: 3, files: 1, comments: 4, made: 30, upd: 2 },
   b3: { notes: true, made: 9, upd: 9 },
   b5: { links: 1, files: 2, made: 40, upd: 15 },
   b6: { sub: [0, 2], made: 5, upd: 0 },
@@ -233,6 +233,34 @@ function mockSubtasks(id: string, count: [done: number, total: number] | undefin
   });
 }
 
+/** One checklist item on the mock board (the notes' checklist, as `wall2_task_checklist` sends it, without the hashes). */
+interface MockCheck {
+  text: string;
+  done: boolean;
+  group: string | null;
+  depth: number;
+}
+const cl = (group: string | null, items: [string, boolean, number?][]): MockCheck[] => items.map(([text, done, depth]) => ({ text, done, group, depth: depth ?? 0 }));
+const FORTY_GROUPS = ['Before the call', 'During the call', 'After the call', 'Follow up'];
+const FORTY_WORDS = ['Share the draft deck', 'Note the new deadline', 'Follow up on the contract', 'Update the risk list', 'Send the meeting notes', 'Book the next session', 'Close the old tickets', 'Review open questions', 'Check the action log', 'Ask about the budget line'];
+/**
+ * The mock board's notes checklists: b2 a short list in two groups (cl-b), b12 forty items in four groups (l-b), b19 an ungrouped
+ * long list in the right lane, b20 a short one there, b3 a short ungrouped list, b16 six items low in its lane. b10's notes are CRLF, so, as in AE Tasks,
+ * they hold no checklist: it has notes and no pill.
+ */
+function mockChecklists(): Map<string, MockCheck[]> {
+  return new Map<string, MockCheck[]>([
+    ['b2', [...cl('Gather', [['Pull the bank statements', true], ['Reconcile the ledger', true]]), ...cl('Send', [['Draft the cash flow page', false], ['Send the pack to the lenders', false], ['Book the review call', false]])]],
+    ['b12', FORTY_GROUPS.flatMap((g, gi) => cl(g, FORTY_WORDS.map((w, i): [string, boolean] => [w, gi < 1 ? i < 8 : gi === 1 ? i < 8 : gi === 2 ? i >= 7 : false])))],
+    ['b19', cl(null, Array.from({ length: 24 }, (_, i): [string, boolean, number] => [`${['Check', 'Verify', 'Copy', 'Restore', 'Compare', 'Log'][i % 6]} the ${['nightly', 'weekly', 'offsite', 'laptop', 'NAS', 'cloud'][(i * 5) % 6]} backup, set ${i + 1}`, i % 4 === 0, i % 5 === 4 ? 1 : 0]))],
+    ['b3', cl(null, [['Call the venue', true], ['Ask about the projector and the long extension lead for the back of the room', false], ['Send the deposit', false]])],
+    ['b16', cl(null, [['Pick a date', false], ['Book the room', false], ['Send the invite', false], ['Collect the topics', true], ['Print the board', false], ['Order the lunch', false]])],
+    ['b20', cl(null, [['Archive last year', true], ['Rename the client folders', false], ['Share the template folder', false]])],
+  ]);
+}
+const checklists = mockChecklists();
+const CRLF_NOTES = new Set(['b10']);
+
 const extraOf = (id: string): MockExtra | undefined => (id === 'bx1' || id === 'bx2' || id === 'bx2b' || id === 'r2' || id === 'r3' || id === 'w1' || id === 'w2' ? EVERY_MARK : EXTRAS[id]);
 
 function boardExtra(t: BoardTask) {
@@ -244,7 +272,8 @@ function boardExtra(t: BoardTask) {
     created_at: stamp(e?.made ?? 10),
     updated_at: stamp(e?.upd ?? 10),
     ...(subs.length > 0 ? { subtasks_done: subs.filter((x) => x.done).length, subtasks_total: subs.length, subtasks: subs } : {}),
-    has_notes: e?.notes === true,
+    has_notes: e?.notes === true || checklists.has(t.id) || CRLF_NOTES.has(t.id),
+    ...(checklists.has(t.id) ? { checklist: { done: checklists.get(t.id)!.filter((c) => c.done).length, total: checklists.get(t.id)!.length } } : {}),
     ...(e?.links ? { links: e.links } : {}),
     ...(e?.files ? { files: e.files } : {}),
     ...(e?.comments ? { comment_count: e.comments } : {}),
@@ -438,6 +467,40 @@ export function registerTaskMocks(): void {
     if (knob('subfail') === '2') throw new Error('Could not reach the service');
     subTicked.set(`${args.taskId}/${args.subId}`, args.done);
     return args.done;
+  });
+  // The checklist pop-out: the read and the tick of one line. `?checkfail=1` makes every tick fail (a plain reason), `?checkfail=2` is a
+  // timeout, `?checkfail=stale` answers as if the notes changed after the read.
+  let checkVer = 0;
+  const hex = (n: number) => n.toString(16).padStart(16, '0');
+  const checkView = (id: string) => {
+    const list = checklists.get(id) ?? [];
+    // A fold for each run of one group (each `## Group` heading in real notes).
+    let fold = 0;
+    const items = list.map((c, index) => {
+      if (c.group !== null && (index === 0 || list[index - 1]!.group !== c.group)) fold++;
+      return { index, ...c, fold, line_hash: hex(index + 1) };
+    });
+    return { items, block_hash: hex(0xb10c0000 + checkVer), done: list.filter((c) => c.done).length, total: list.length };
+  };
+  const checkTask = (id: unknown) => {
+    if (typeof id !== 'string' || !board.some((b) => b.id === id)) throw new Error('Unknown task');
+    return id;
+  };
+  mocks.set('wall2_task_checklist', async (args) => {
+    const id = checkTask(args?.id);
+    await new Promise((r) => setTimeout(r, 120));
+    return checkView(id);
+  });
+  mocks.set('wall2_task_check_line', async (args) => {
+    const id = checkTask(args?.id);
+    await new Promise((r) => setTimeout(r, 250));
+    const list = checklists.get(id);
+    const at = typeof args?.index === 'number' ? args.index : -1;
+    if (knob('checkfail') === '1') throw new Error('The service answered 500');
+    if (knob('checkfail') === '2') throw new Error('Could not reach the service');
+    if (knob('checkfail') === 'stale' || !list?.[at] || args?.blockHash !== hex(0xb10c0000 + checkVer) || args?.lineHash !== hex(at + 1)) throw new Error('The checklist changed; open it again');
+    list[at] = { ...list[at]!, done: args?.done === true };
+    return checkView(id);
   });
   // `?sweepfail=1` makes the Friday sweep's three writes (Next week, Move, Close) fail with a plain reason, so the card can show it.
   const sweepFail = () => {

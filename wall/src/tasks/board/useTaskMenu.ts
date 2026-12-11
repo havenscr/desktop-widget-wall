@@ -22,6 +22,11 @@ export interface TaskMenuState {
   busy: (id: string) => boolean;
   note: MenuNote | null;
   clearNote: () => void;
+  /** Holds the task's lock while `run` runs, with no note (the checklist pop-out says its own outcome). False, and `run` never
+   * called, while the task is busy. The editor's Save and the menu's writes wait on the same lock. */
+  hold: (id: string, run: () => Promise<unknown>) => boolean;
+  /** Puts a note in the control row (a checklist tick that failed after its pop-out closed). */
+  say: (note: MenuNote) => void;
 }
 
 type Board = Pick<TasksBoardState, 'move' | 'setEstimate' | 'refresh' | 'moving' | 'estBusy' | 'closing'>;
@@ -95,6 +100,22 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
       });
   }, []);
 
+  const hold = useCallback(
+    (id: string, run: () => Promise<unknown>) => {
+      if (locks.current.has(id) || busy(id)) return false;
+      locks.current.add(id);
+      setLocked(new Set(locks.current));
+      void run()
+        .catch(() => undefined)
+        .finally(() => {
+          locks.current.delete(id);
+          if (mounted.current) setLocked(new Set(locks.current));
+        });
+      return true;
+    },
+    [busy],
+  );
+
   const pick = useCallback(
     (task: TaskItem, action: MenuAction) => {
       const id = task.id;
@@ -156,5 +177,6 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
     [open, busy, close, actions, locked1, move, setEstimate, refresh],
   );
 
-  return { open, show, close, pick, busy, note, clearNote: useCallback(() => setNote(null), []) };
+  const say = useCallback((n: MenuNote) => mounted.current && setNote(n), []);
+  return { open, show, close, pick, busy, note, clearNote: useCallback(() => setNote(null), []), hold, say };
 }

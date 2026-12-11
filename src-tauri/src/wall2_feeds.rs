@@ -69,6 +69,9 @@ pub struct BoardExtra {
     /// The raw `bucket_id`, kept to look the list up; not sent to the page.
     #[serde(skip)]
     pub bucket_id: Option<String>,
+    /// Done and total of the checklist at the top of the notes (`wall2_checklist`); absent when there is none. Never the notes text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checklist: Option<crate::wall2_checklist::ChecklistCount>,
 }
 
 /// One subtask of a task, as the open row lists it. The title is capped like a task title.
@@ -318,7 +321,7 @@ pub(crate) fn local_midnight(utc: i64, off: &dyn Fn(i64) -> i64) -> i64 {
 
 // Section: tasks
 
-fn valid_task_id(id: &str) -> bool {
+pub(crate) fn valid_task_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
@@ -426,7 +429,7 @@ const TAG_COLORS: [&str; 11] = ["teal", "blue", "green", "pink", "magenta", "lim
 /// A character a displayed tag or tag name may not hold: a control character, or one of the
 /// invisible format characters that can reorder or hide text (direction marks and overrides,
 /// isolates, zero width characters, the soft hyphen, the byte order mark).
-fn is_unsafe_char(c: char) -> bool {
+pub(crate) fn is_unsafe_char(c: char) -> bool {
     c.is_control()
         || matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206f}' | '\u{feff}')
 }
@@ -922,7 +925,7 @@ static ADDED_THIS_SESSION: Mutex<Vec<String>> = Mutex::new(Vec::new());
 const ADDED_MAX: usize = 50;
 
 /// The ids a board write may name: the last board read's, then the ones the wall added this session.
-fn board_ids() -> Vec<String> {
+pub(crate) fn board_ids() -> Vec<String> {
     let mut ids = BOARD_SHOWN.lock().map(|ids| ids.clone()).unwrap_or_default();
     if let Ok(added) = ADDED_THIS_SESSION.lock() {
         ids.extend(added.iter().cloned());
@@ -1073,6 +1076,7 @@ fn board_extra(t: &Value) -> BoardExtra {
         updated_at: plain_stamp(t.get("updated_at")),
         subtasks: shape_subtasks(subs),
         bucket_id: t.get("bucket_id").and_then(as_id_ref),
+        checklist: t.get("notes").and_then(Value::as_str).and_then(crate::wall2_checklist::count),
     }
 }
 
