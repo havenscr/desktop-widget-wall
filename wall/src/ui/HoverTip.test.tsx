@@ -250,3 +250,47 @@ it('wraps a long unbroken string inside the card instead of running past its box
   expect(m![1]).toContain('max-width: 520px');
   expect(m![1]).not.toMatch(/white-space:\s*nowrap|word-break:\s*keep-all/);
 });
+
+it('with beside, opens beside that box (left when there is no room right), level with its control, never over the box', async () => {
+  const size = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+  const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+  try {
+    const r = render(
+      <>
+        <div className="box">
+          <button className="anchor" {...tip('Follow', { beside: '.box' })}>
+            x
+          </button>
+        </div>
+        <HoverTipLayer />
+      </>,
+    );
+    const box = r.container.querySelector('.box')!;
+    const a = r.container.querySelector('.anchor')!;
+    box.getBoundingClientRect = () => ({ left: 2000, top: 10, width: 540, height: 630, right: 2540, bottom: 640, x: 2000, y: 10, toJSON() {} }) as DOMRect;
+    a.getBoundingClientRect = () => ({ left: 2380, top: 130, width: 110, height: 36, right: 2490, bottom: 166, x: 2380, y: 130, toJSON() {} }) as DOMRect;
+    fireEvent.mouseEnter(a);
+    await flush(TIP_DELAY_MS);
+    const card = document.querySelector<HTMLElement>('.hover-tip')!;
+    expect(card.dataset.side).toBe('left');
+    expect(parseFloat(card.style.left) + 300).toBeLessThanOrEqual(2000);
+    expect(card.style.top).toBe('130px');
+    // Without beside, the same control's card sits above it.
+    fireEvent.mouseLeave(a);
+    act(() => resetTip());
+    const plain = render(
+      <>
+        <button className="plain" {...tip('Follow')}>
+          y
+        </button>
+      </>,
+    ).container.querySelector('.plain')!;
+    plain.getBoundingClientRect = a.getBoundingClientRect;
+    fireEvent.mouseEnter(plain);
+    await flush(TIP_DELAY_MS);
+    expect(document.querySelector<HTMLElement>('.hover-tip')!.dataset.side).toBe('above');
+  } finally {
+    size.mockRestore();
+    tall.mockRestore();
+  }
+});

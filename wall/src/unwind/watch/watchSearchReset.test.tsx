@@ -10,6 +10,7 @@ import { useToolsStore } from '../../tools/store';
 import { loadSort, loadView, pickView, resetWatchSearch, useWatchSearch } from './searchStore';
 import { SAVED_KEY } from './saved';
 import { resetWatch } from './store';
+import { asMixed } from './testMixed';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -58,7 +59,7 @@ beforeEach(async () => {
   useToolsStore.setState({ open: false });
   useSignalStore.setState({ call: null });
   search = vi.fn(() => ({ items: FOUND, next: null }));
-  mocks.set('wall2_youtube_search', (_args?: unknown) => search());
+  mocks.set('wall2_youtube_search_mixed', asMixed((_args?: unknown) => search()));
   mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 87 }));
   page = document.createElement('div');
   document.body.appendChild(page);

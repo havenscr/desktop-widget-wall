@@ -57,7 +57,7 @@ useWatchStore.subscribe((s, prev) => {
     lastHistWrite = Date.now();
     if (p.kind !== 'twitch') {
       // A picture address only when a search result for this video is already on hand; nothing is fetched for the history.
-      const thumb = p.kind === 'video' ? useWatchSearch.getState().found?.items.find((v) => v.id === p.id)?.thumb ?? null : null;
+      const thumb = p.kind === 'video' ? useWatchSearch.getState().found?.videos.find((v) => v.id === p.id)?.thumb ?? null : null;
       recordStart({ ref: { kind: p.kind, id: p.id }, label: p.label, thumb, channel: s.report.channel, startAt: p.kind === 'video' ? s.startAt : null });
     }
   }

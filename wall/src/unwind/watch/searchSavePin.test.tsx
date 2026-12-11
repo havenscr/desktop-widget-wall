@@ -13,6 +13,7 @@ import { usePins } from './pins';
 import { closeWatchSearch, loadSort, loadView, useWatchSearch } from './searchStore';
 import { MAX_SAVED, SAVED_KEY } from './saved';
 import { resetWatch, useWatchStore } from './store';
+import { asMixed } from './testMixed';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -61,7 +62,7 @@ beforeEach(() => {
   resetYoutubeStatus();
   useToolsStore.setState({ open: false });
   useSignalStore.setState({ call: null });
-  mocks.set('wall2_youtube_search', () => ({ items: FOUND, next: null }));
+  mocks.set('wall2_youtube_search_mixed', asMixed(() => ({ items: FOUND, next: null })));
   mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 87 }));
 });
 const labels = () => [...screen.getByRole('menu', { name: /Options for/ }).querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);

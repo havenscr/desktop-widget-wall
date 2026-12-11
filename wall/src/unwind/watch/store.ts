@@ -154,6 +154,8 @@ export interface WatchState {
    * Signed out it refuses with the line that says to sign in or paste the /channel/ link.
    */
   addHandle: (handle: string) => Promise<string | null>;
+  /** Follow a channel whose id, name and picture are known (an @handle answer, a search's channel card): saved with its picture, then named. The refusal text, or null. */
+  addChannel: (channel: { id: string; title: string; pic?: string | null }) => string | null;
   /** Give a saved channel whose label is still the default its name from YouTube, once (never over a typed name). */
   fillChannelName: (key: string, name: string) => void;
   /**
@@ -254,9 +256,13 @@ export const useWatchStore = create<WatchState>((set, get) => ({
       return handleError(e);
     }
     if (!found || !validId('channel', found.id)) return 'Could not read that channel.';
-    const refused = get().addRef({ kind: 'channel', id: found.id }, false, { pic: found.pic });
+    return get().addChannel(found);
+  },
+  addChannel: ({ id, title, pic }) => {
+    if (!validId('channel', id)) return 'Could not read that channel.';
+    const refused = get().addRef({ kind: 'channel', id }, false, { pic });
     if (refused) return refused;
-    get().fillChannelName(`channel:${found.id}`, found.title);
+    get().fillChannelName(`channel:${id}`, title);
     return null;
   },
   fillChannelName: (key, name) => {

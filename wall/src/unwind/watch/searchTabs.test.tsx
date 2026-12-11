@@ -10,6 +10,7 @@ import { resetSearches, useSearchHistory, type SearchEntry } from './searchHisto
 import { closeHistory, closeWatchSearch, resetWatchSearch, runWatchSearch, useWatchSearch } from './searchStore';
 import { resetWatch } from './store';
 import { WatchCard } from './WatchCard';
+import { asMixed } from './testMixed';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -73,7 +74,7 @@ beforeEach(() => {
   resetYoutubeStatus();
   useSignalStore.setState({ call: null });
   search.mockClear();
-  mocks.set('wall2_youtube_search', search);
+  mocks.set('wall2_youtube_search_mixed', asMixed(search));
   mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 87 }));
 });
 afterEach(() => {
@@ -150,7 +151,7 @@ describe('the Searched rows', () => {
     place();
     await openSearched();
     await click(rows()[2]!);
-    expect(search).toHaveBeenCalledWith({ query: 'jazz piano live', anyCategory: true });
+    expect(search).toHaveBeenCalledWith({ query: 'jazz piano live' });
     expect(field().value).toBe('jazz piano live');
     expect(active()).toBe(field());
     expect(useWatchSearch.getState().open).toBe(true);
@@ -164,7 +165,7 @@ describe('the Searched rows', () => {
     place();
     await openSearched();
     await click(screen.getByRole('button', { name: 'Search YouTube for night drive synthwave mix again' }));
-    expect(search).toHaveBeenLastCalledWith({ query: 'night drive synthwave mix', anyCategory: true });
+    expect(search).toHaveBeenLastCalledWith({ query: 'night drive synthwave mix' });
     resetWatchSearch();
     await flush();
     // Opened again on the tab last used.
@@ -172,7 +173,7 @@ describe('the Searched rows', () => {
     // A row is a real button: Enter presses it.
     await act(async () => rows()[3]!.focus());
     await click(rows()[3]!);
-    expect(search).toHaveBeenLastCalledWith({ query: 'lofi hip hop radio', anyCategory: true });
+    expect(search).toHaveBeenLastCalledWith({ query: 'lofi hip hop radio' });
   });
 
   it('the cross removes the row and the focus moves to the row in its place', async () => {
@@ -225,7 +226,7 @@ describe('typing on the Searched tab', () => {
     await type('lo');
     await act(async () => void fireEvent.submit(field().form!));
     await flush();
-    expect(search).toHaveBeenCalledWith({ query: 'lo', anyCategory: true });
+    expect(search).toHaveBeenCalledWith({ query: 'lo' });
     expect(useWatchSearch.getState().open).toBe(true);
     expect(useSearchHistory.getState().items[0]).toMatchObject({ words: 'lo', results: 1 });
   });
@@ -270,7 +271,7 @@ describe('typing on the Searched tab', () => {
 describe('the result count follows the current request only', () => {
   it('an older answer for the same words that comes back last does not overwrite the newer count', async () => {
     const waiting: ((page: unknown) => void)[] = [];
-    mocks.set('wall2_youtube_search', () => new Promise((resolve) => waiting.push(resolve)));
+    mocks.set('wall2_youtube_search_mixed', asMixed(() => new Promise((resolve) => waiting.push(resolve))));
     const page = (n: number) => ({ items: Array.from({ length: n }, (_, i) => ({ id: `Ab3dEfGh1j${i}`, title: `Found ${i}`, channel: 'Somewhere' })), next: null });
     let older: Promise<void> = Promise.resolve();
     let newer: Promise<void> = Promise.resolve();
@@ -289,6 +290,6 @@ describe('the result count follows the current request only', () => {
     });
     const entry = useSearchHistory.getState().items.find((e) => e.words === 'jazz piano live');
     expect(entry?.results).toBe(3);
-    expect(useWatchSearch.getState().found?.items).toHaveLength(3);
+    expect(useWatchSearch.getState().found?.videos).toHaveLength(3);
   });
 });

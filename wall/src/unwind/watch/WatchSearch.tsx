@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { IconLayoutGrid, IconList, IconBrandYoutube, IconCheck, IconPlayerPlayFilled, IconPlaylistAdd, IconPlus } from '@tabler/icons-react';
-import type { YtVideo } from '../../music/youtube';
+import { IconBell, IconLayoutGrid, IconList, IconBrandYoutube, IconCheck, IconPlayerPlayFilled, IconPlaylistAdd, IconPlus } from '@tabler/icons-react';
+import type { YtChannel, YtFoundPlaylist, YtVideo } from '../../music/youtube';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
 import { PLAY_TIP, compactCount, lengthText, rowReason, rowThumb, rowWords, sortVideos, videosLine } from '../ytmusic/model';
@@ -15,6 +15,77 @@ import { isSaved, pinSearched, toggleSaved } from './searchPin';
 import { ADD_ERRORS, MAX_SAVED } from './saved';
 import { closeWatchSearch, resetWatchSearch, pickView, pickWatchSort, runWatchSearch, useWatchSearch, type SearchView } from './searchStore';
 import { useWatchStore } from './store';
+import { ChannelFace } from './ChannelRow';
+import type { SavedItem } from './saved';
+
+/** The most found playlists shown (two tiles, one row). */
+export const SHOWN_LISTS = 2;
+/** The tips of Follow and the playlist tiles open beside the card, so they never cover the channel line or a heading. */
+const OUTSIDE = { beside: '.w-card' } as const;
+
+/** "Channel · 1.2M subscribers · 340 videos"; a hidden or missing count is left out. */
+export function channelFacts(c: Pick<YtChannel, 'subscribers' | 'videos'>): string {
+  const n = (v: number | null, one: string, many: string) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? `${compactCount(v)} ${v === 1 ? one : many}` : '');
+  return ['Channel', n(c.subscribers, 'subscriber', 'subscribers'), n(c.videos, 'video', 'videos')].filter(Boolean).join(' · ');
+}
+
+/**
+ * The channel the words found: its face, name and counts, and Follow. Follow saves the channel to the Watch list (its new
+ * uploads then show there); it reads Following with a check while saved, and a second tap stops following.
+ */
+function ChannelCard({ channel, onRefused }: { channel: YtChannel; onRefused: (text: string | null) => void }) {
+  const key = `channel:${channel.id}`;
+  const following = useWatchStore((s) => s.saved.some((i) => i.kind === 'channel' && i.id === channel.id));
+  const face = { kind: 'channel', id: channel.id, label: channel.title, ...(channel.pic ? { pic: channel.pic } : {}) } as SavedItem;
+  const toggle = () => {
+    const st = useWatchStore.getState();
+    if (following) {
+      st.remove(key);
+      onRefused(null);
+    } else onRefused(st.addChannel(channel));
+  };
+  return (
+    <div className="wsc">
+      <ChannelFace key={channel.id} item={face} />
+      <span className="wsc-text">
+        <span className="wsc-name">{channel.title}</span>
+        {/* The line breaks only between facts, never inside "1.2M subscribers". */}
+        <span className="wsc-facts">{channelFacts(channel).split(' · ').map((f) => f.replace(/ /g, '\u00a0')).join(' · ')}</span>
+      </span>
+      <button type="button" className={`wsc-follow${following ? ' on' : ''}`} aria-pressed={following} aria-label={following ? `Following ${channel.title}` : `Follow ${channel.title}`} {...tip(following ? 'Following: its uploads show in the Watch list. Tap to stop following.' : 'Follow: its new uploads show in the Watch list', OUTSIDE)} onClick={toggle}>
+        {following ? <IconCheck size={20} stroke={2} aria-hidden="true" /> : <IconBell size={20} stroke={1.8} aria-hidden="true" />}
+        <span>{following ? 'Following' : 'Follow'}</span>
+      </button>
+    </div>
+  );
+}
+
+/** A found playlist: its cover with the count over its right part, its title and its channel. A tap plays it on the wall. */
+function PlaylistTile({ list, on, wait }: { list: YtFoundPlaylist; on: boolean; wait: boolean }) {
+  return (
+    <li className={`wsp-item${on ? ' on' : ''}`}>
+      <button
+        type="button"
+        className="wsp-play"
+        aria-disabled={wait || undefined}
+        aria-current={on ? 'true' : undefined}
+        aria-label={`Play the playlist ${list.title}, ${videosLine(list.count)}`}
+        {...tip(wait ? 'Video waits until the call ends' : 'Play this playlist on the wall', OUTSIDE)}
+        onClick={() => (wait ? undefined : useWatchStore.getState().playPinned({ kind: 'playlist', id: list.id }, list.title))}
+      >
+        <span className="wsp-pic">
+          <YtThumb src={list.thumb} className="wsp-thumb" />
+          <span className="wsp-count" aria-hidden="true">
+            <b>{compactCount(list.count)}</b>
+            <span>{list.count === 1 ? 'video' : 'videos'}</span>
+          </span>
+        </span>
+        <span className="wsp-title">{list.title}</span>
+        <span className="wsp-meta">{list.channel ?? ''}</span>
+      </button>
+    </li>
+  );
+}
 
 /** "87 searches left today" (the same allowance as Listen's search); empty while the count is not known. */
 export function leftToday(left: number | null | undefined): string {
@@ -29,10 +100,11 @@ const VIEWS: { id: SearchView; label: string; icon: ReactNode }[] = [
 ];
 
 /**
- * The results of a Watch search, in place of the saved list: a header line (the count, the sort, the grid or list switch
- * and the way back), the videos in a two column grid or a list of rows, and a foot line (scroll hint, searches left).
- * A click on a result plays it on the wall; its plus saves it to a playlist, as on Listen. The card stays as it is
- * while browsing; the video that plays keeps playing.
+ * The results of a Watch search, in place of the saved list: a header line (the words and the way back), then in one
+ * scrolling column the channel the words found (with Follow), up to two playlists, and the videos under a VIDEOS heading
+ * that carries the sort and the grid or list switch; a section with nothing found is left out. A foot line follows
+ * (scroll hint, searches left). A click on a video or a playlist plays it on the wall; a video's plus saves it to a
+ * playlist, as on Listen. The card stays as it is while browsing; the video that plays keeps playing.
  */
 export function WatchResults({ host }: { host: HTMLElement | null }) {
   const found = useWatchSearch((s) => s.found);
@@ -40,9 +112,11 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
   const view = useWatchSearch((s) => s.view);
   const sort = useWatchSearch((s) => s.sort);
   const playingId = useWatchStore((s) => (s.playing?.kind === 'video' ? s.playing.id : null));
+  const playingList = useWatchStore((s) => (s.playing?.kind === 'playlist' ? s.playing.id : null));
   const inCall = useSignalStore((s) => s.call !== null);
   const left = useYoutubeStatus((s) => s.status?.searchesLeft ?? null);
-  const ordered = useMemo(() => sortVideos(found?.items ?? [], sort), [found?.items, sort]);
+  const ordered = useMemo(() => sortVideos(found?.videos ?? [], sort), [found?.videos, sort]);
+  const head = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -190,26 +264,56 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
   let body;
   if (!found || found.loading) body = <YtEmpty text="Searching YouTube" />;
   else if (found.problem) body = <YtState problem={found.problem} onRetry={() => void runWatchSearch(query)} />;
-  else if (found.items.length === 0) body = <YtEmpty text="Nothing found. Try other words." />;
-  else body = <ol className={`ws-${view}`}>{ordered.map(cell)}</ol>;
+  else if (found.videos.length === 0 && !found.channel && found.playlists.length === 0) body = <YtEmpty text="Nothing found. Try other words." />;
+  else {
+    const lists = found.playlists.slice(0, SHOWN_LISTS);
+    // The sort menu opens under the VIDEOS heading inside the scrolling results: the heading first moves to the top, so the menu has room.
+    const sortOpening = (e: { target: EventTarget }) => {
+      if (!(e.target instanceof Element) || !e.target.closest('.mu-sort')) return;
+      const el = scroller.current;
+      const h = head.current;
+      if (el && h) requestAnimationFrame(() => el.scrollTo({ top: h.offsetTop - el.offsetTop }));
+    };
+    body = (
+      <>
+        {found.channel ? <ChannelCard channel={found.channel} onRefused={setSaveError} /> : null}
+        {lists.length ? (
+          <section className="ws-sec" aria-label="Playlists">
+            <h3 className="ws-h">Playlists</h3>
+            <ol className="wsp-grid">
+              {lists.map((l) => (
+                <PlaylistTile key={l.id} list={l} on={playingList === l.id} wait={inCall && playingList !== l.id} />
+              ))}
+            </ol>
+          </section>
+        ) : null}
+        <section className="ws-sec" aria-label="Videos">
+          <div ref={head} className="ws-head" onClickCapture={sortOpening}>
+            <h3 className="ws-h">Videos</h3>
+            <YtSortButton value={sort} onPick={pickWatchSort} labelled />
+            <div className="ws-seg" role="group" aria-label="Results view">
+              {VIEWS.map((v) => (
+                <button key={v.id} type="button" className={view === v.id ? 'on' : undefined} aria-pressed={view === v.id} aria-label={v.label} {...tip(v.label)} onClick={() => pickView(v.id)}>
+                  {v.icon}
+                </button>
+              ))}
+            </div>
+          </div>
+          {found.videos.length ? <ol className={`ws-${view}`}>{ordered.map(cell)}</ol> : <YtEmpty text="No videos that play here. Try other words." />}
+        </section>
+      </>
+    );
+  }
 
   const ready = !!found && !found.loading && !found.problem;
   return (
     <div className="ws" onKeyDown={onKeyDown}>
       <div className="ws-bar">
         <span className="ws-n" aria-live="polite">
-          {ready ? videosLine(found.items.length) : found?.loading ? 'Searching' : ''}
+          {found?.loading ? 'Searching' : `Results for \u201c${query}\u201d`}
         </span>
-        <YtSortButton value={sort} onPick={pickWatchSort} labelled />
-        <div className="ws-seg" role="group" aria-label="Results view">
-          {VIEWS.map((v) => (
-            <button key={v.id} type="button" className={view === v.id ? 'on' : undefined} aria-pressed={view === v.id} aria-label={v.label} {...tip(v.label)} onClick={() => pickView(v.id)}>
-              {v.icon}
-            </button>
-          ))}
-        </div>
         <button type="button" className="ws-back" {...tip('Back to the watch list. The video keeps playing.')} onClick={resetWatchSearch}>
-          ← Watch list
+          ‹ Watch list
         </button>
       </div>
       <div ref={scroller} className={`ws-scroll${more ? ' more' : ''}`} tabIndex={0} role="region" aria-label="Search results" onScroll={check}>

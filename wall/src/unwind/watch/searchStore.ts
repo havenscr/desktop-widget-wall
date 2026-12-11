@@ -1,17 +1,18 @@
 import { create } from 'zustand';
-import { youtube, type YtVideo } from '../../music/youtube';
+import { youtube, type YtChannel, type YtFoundPlaylist, type YtMixedSearch, type YtVideo } from '../../music/youtube';
 import { DEFAULT_SORT, SORT_CHOICES, searchWords, ytProblem, type YtProblem, type YtSort } from '../ytmusic/model';
 import { readYoutubeStatus } from '../ytmusic/status';
-import { isLinkText } from './links';
+import { isLinkText, validId } from './links';
+import { goodPic } from './saved';
 import { noteSearchResults, recordSearch } from './searchHistory';
 import { noteChannels } from './channelOf';
 
 export { isLinkText };
 
 /**
- * Search for YouTube videos from the Watch card. The words go through the same Rust search as Listen's (the same day's
- * allowance, the same memory for repeated words) with no category filter, so a search finds any kind of video. Sorting only
- * reorders what was found. The view (grid or list) and the sort are kept for the next search.
+ * Search YouTube from the Watch card. One mixed search (one of the day's 20, the same words again free) finds videos of any
+ * kind, the first channel that matches and a few playlists. Sorting only reorders the videos. The view (grid or list) and
+ * the sort are kept for the next search.
  */
 export type SearchView = 'grid' | 'list';
 export const SEARCH_VIEW_KEY = 'wall2-watch-search-view';
@@ -45,9 +46,43 @@ function keep(key: string, value: string): void {
 }
 
 export interface Found {
-  items: YtVideo[];
+  videos: YtVideo[];
+  /** The first channel the words found; null when none (the card is hidden). */
+  channel: YtChannel | null;
+  /** The playlists found, in YouTube's order (the results show two). */
+  playlists: YtFoundPlaylist[];
   loading: boolean;
   problem: YtProblem | null;
+}
+
+/** The most found playlists kept (Rust reads four at most). */
+export const MAX_FOUND_LISTS = 4;
+const TEXT_MAX = 200;
+
+const text = (v: unknown, max = TEXT_MAX): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+const count = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
+
+/**
+ * The answer as the results may show it. Rust checks every id already; this checks them again with the patterns the
+ * rest of the card uses (a playlist id of 13 to 64 characters, a channel id of UC and 22 more), so nothing that could
+ * not be played, followed or opened is drawn. Every text is display text only.
+ */
+export function keepMixed(answer: Partial<YtMixedSearch> | null | undefined): Pick<Found, 'videos' | 'channel' | 'playlists'> {
+  const videos = (Array.isArray(answer?.videos) ? answer.videos : []).filter((v): v is YtVideo => !!v && validId('video', v.id) && typeof v.title === 'string');
+  const c = answer?.channel;
+  const title = c ? text(c.title, 100) : null;
+  const channel: YtChannel | null =
+    c && validId('channel', c.id) && title ? { id: c.id, title, pic: goodPic(c.pic) ?? null, subscribers: count(c.subscribers), videos: count(c.videos) } : null;
+  const seen = new Set<string>();
+  const playlists: YtFoundPlaylist[] = [];
+  for (const p of Array.isArray(answer?.playlists) ? answer.playlists : []) {
+    const n = count(p?.count);
+    if (!p || !validId('playlist', p.id) || seen.has(p.id) || !n) continue;
+    seen.add(p.id);
+    playlists.push({ id: p.id, title: text(p.title) ?? 'Untitled', count: n, thumb: typeof p.thumb === 'string' ? p.thumb : null, channel: text(p.channel, 100), channelId: validId('channel', p.channelId) ? p.channelId : null });
+    if (playlists.length === MAX_FOUND_LISTS) break;
+  }
+  return { videos, channel, playlists };
 }
 
 interface SearchState {
@@ -78,6 +113,7 @@ export function wordsProblem(text: string): string | null {
 }
 
 let seq = 0;
+const none = (): Pick<Found, 'videos' | 'channel' | 'playlists'> => ({ videos: [], channel: null, playlists: [] });
 
 /** Run a search for the words (a new search each time Search is pressed; repeated words are free in Rust). */
 export async function runWatchSearch(text: string): Promise<void> {
@@ -86,19 +122,19 @@ export async function runWatchSearch(text: string): Promise<void> {
   const mine = ++seq;
   // Kept in the search history now (a repeat moves to the top); the count of results follows the answer.
   recordSearch(words);
-  useWatchSearch.setState({ open: true, history: false, query: words, found: { items: [], loading: true, problem: null } });
+  useWatchSearch.setState({ open: true, history: false, query: words, found: { ...none(), loading: true, problem: null } });
   try {
-    const page = await youtube.search(words, true);
-    const items = Array.isArray(page?.items) ? page.items : [];
+    const kept = keepMixed(await youtube.searchMixed(words));
     // Each answer names its channel: the now-playing channel link of a video played from here needs no call.
-    noteChannels(items);
+    noteChannels(kept.videos);
     // Only the request still current sets the count, as only it sets the results shown: an older answer for the same words is dropped.
     if (mine === seq) {
-      noteSearchResults(words, items.length);
-      useWatchSearch.setState({ found: { items, loading: false, problem: null } });
+      // The count is everything found: the channel and the playlists too (a channel-only answer is not "0 results").
+      noteSearchResults(words, kept.videos.length + (kept.channel ? 1 : 0) + kept.playlists.length);
+      useWatchSearch.setState({ found: { ...kept, loading: false, problem: null } });
     }
   } catch (e) {
-    if (mine === seq) useWatchSearch.setState({ found: { items: [], loading: false, problem: ytProblem(e) } });
+    if (mine === seq) useWatchSearch.setState({ found: { ...none(), loading: false, problem: ytProblem(e) } });
   }
   // The count of searches left changed (or the answer came from memory and it did not): ask, even for an answer that was
   // replaced, so the count never stays one too high when the older call is the last to finish.

@@ -21,6 +21,12 @@ export interface YtVideo { id: string; title: string; channel: string; /** The c
 export interface YtDetail { id: string; title: string | null; channel: string | null; /** The channel's id when YouTube gave a valid one (older builds send none). */ channelId?: string | null; seconds: number | null; /** Views, when the details call says (older builds send none). */ views?: number | null; /** The upload day (YYYY-MM-DD), when Google gave one (older builds send none). */ published?: string | null; /** True when the video is streaming live right now, false when not (from the same details call; never stored). Absent when Google gave none or on older builds. */ live?: boolean | null; /** Development mocks only (a drawn motif, so no picture is fetched); Rust sends none. */ thumb?: string | null }
 /** One play the wall made: a video id and when it started (seconds since 1970). Nothing else is kept. */
 export interface YtPlayed { id: string; at: number }
+/** A channel a mixed search found. `subscribers` is null when the channel hides its count. */
+export interface YtChannel { id: string; title: string; pic: string | null; subscribers: number | null; videos: number | null }
+/** A playlist a mixed search found, with its count, its cover and the channel that made it. */
+export interface YtFoundPlaylist { id: string; title: string; count: number; thumb: string | null; channel: string | null; channelId: string | null }
+/** The answer of a mixed search (Watch): the first channel found, up to four playlists, the videos, and the day's searches left. */
+export interface YtMixedSearch { channel: YtChannel | null; playlists: YtFoundPlaylist[]; videos: YtVideo[]; searchesLeft: number }
 /** The answer of a playlist search: the playlists and what is left of the day's search budget. */
 export interface YtPlaylistSearch { playlists: YtPlaylist[]; searchesLeft: number }
 /**
@@ -73,6 +79,8 @@ export const youtube = {
   search: (query: string, anyCategory = false): Promise<YtPage<YtVideo>> => invoke<YtPage<YtVideo>>('wall2_youtube_search', anyCategory ? { query, anyCategory: true } : { query }),
   /** A playlist search, run only when asked (one search call of the day's budget; the same words again are free). */
   searchPlaylists: (query: string): Promise<YtPlaylistSearch> => invoke<YtPlaylistSearch>('wall2_youtube_search_playlists', { query }),
+  /** Watch's search: videos, the first channel and up to four playlists from one search call (one of the day's 20; the same words again are free). */
+  searchMixed: (query: string): Promise<YtMixedSearch> => invoke<YtMixedSearch>('wall2_youtube_search_mixed', { query }),
   /** One mood's music (Focus, Energize, ...): kept 7 days in Rust, at most 10 searches in any 7 days across all moods. */
   mood: (mood: string): Promise<YtMoodAnswer> => invoke<YtMoodAnswer>('wall2_youtube_mood', { mood }),
   /** Title, channel and length for 1 to 50 video ids from an own playlist. */
