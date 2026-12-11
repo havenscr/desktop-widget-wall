@@ -45,7 +45,7 @@ export function place(host: HTMLElement, anchor: HTMLElement, edge: 'host' | 'an
   const a = anchor.getBoundingClientRect();
   const scale = host.offsetWidth > 0 && h.width > 0 ? h.width / host.offsetWidth : 1;
   // A positioned child is placed from the host's padding edge, so a host with a border (the music card) starts that far in. Only a
-  // menu with a `limit` (the library's rows) allows for it, so the menus of Watch keep the places they have always had.
+  // menu with a `limit` (the library's rows, the Watch card's row menu) allows for it; the other menus of Watch keep the places they have always had.
   const [bx, by] = limit ? [host.clientLeft || 0, host.clientTop || 0] : [0, 0];
   const right = edge === 'host' ? host.offsetWidth : (a.right - h.left) / scale - bx;
   const left = Math.max(8, Math.min(right - width, host.offsetWidth - width - 8));

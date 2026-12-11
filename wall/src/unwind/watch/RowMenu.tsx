@@ -21,6 +21,8 @@ export interface RowMenuProps {
   /** Closes the menu; `restore` is true when focus should go back to the row. */
   onClose: (restore: boolean) => void;
   byKeyboard?: boolean;
+  /** A box inside `host` whose foot (plus 8 px) the menu may not pass: it opens upward instead (see `place`). */
+  limit?: HTMLElement | null;
 }
 
 /**
@@ -28,11 +30,11 @@ export interface RowMenuProps {
  * "Tag as...", nothing else. A playlist made on the wall has no link to edit or open: its menu is "Tag as..." alone. Its life is the pin menu's (`useMenuLife`): Escape, a press elsewhere, a choice
  * and a few seconds with the pointer away close it.
  */
-export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRemove, onClose, byKeyboard = false }: RowMenuProps) {
+export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRemove, onClose, byKeyboard = false, limit }: RowMenuProps) {
   const menu = useRef<HTMLDivElement | null>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const onKeyDown = useMenuLife(menu, onClose, byKeyboard, 'root');
-  useLayoutEffect(() => setAt(place(host, anchor, 'anchor', menu.current?.offsetHeight ?? 0)), [host, anchor]);
+  useLayoutEffect(() => setAt(place(host, anchor, 'anchor', menu.current?.offsetHeight ?? 0, limit)), [host, anchor, limit]);
   const site = item.kind === 'twitch' ? 'Twitch' : 'YouTube';
   const style = at ? { left: at.left, top: at.top, width: MENU_WIDTH } : { left: 0, top: 0, width: MENU_WIDTH, visibility: 'hidden' as const };
   const choose = (act: () => void, restore: boolean) => () => {
