@@ -12,6 +12,9 @@ import { framePoster, PlayerFrame } from './PlayerFrame';
 import { NO_REPORT, resetWatch, useWatchStore } from './store';
 import { UnwindView } from './testView';
 import { MAX_CHANNEL, MAX_MESSAGE, MAX_TITLE, readPlayerMessage, YOUTUBE_EMBED_ORIGIN } from './urls';
+import { noteChannel, resetChannelOf } from './channelOf';
+import { resetOwnDetails } from './ownDetails';
+import { resetYoutubeStatus } from '../ytmusic/status';
 
 // Steps fake timers through several seconds at most; the limit keeps a stuck step from hanging CI.
 vi.setConfig({ testTimeout: 20_000 });
@@ -50,6 +53,9 @@ afterEach(() => {
   mocks.clear();
   resetNowPlaying();
   resetLastPlayed();
+  resetChannelOf();
+  resetOwnDetails();
+  resetYoutubeStatus();
   localStorage.clear();
   framePoster.render = null;
 });
@@ -362,10 +368,10 @@ describe('the left block', () => {
     expect(await tipText(title())).not.toContain('Saved as');
   });
 
-  it('the channel tip names the channel and where it comes from', async () => {
+  it('the channel line has no tip', async () => {
     await show(ITEMS[0]);
     act(() => useWatchStore.getState().setReport({ title: 'Real title', channel: 'Real channel' }));
-    expect(await tipText(by()!)).toContain('Channel: Real channel. As the player reports it.');
+    expect(await tipText(by()!)).toBe('');
   });
 
   it('shows a title with no channel line when the channel is not known', async () => {
@@ -400,6 +406,126 @@ describe('the left block', () => {
     act(() => useWatchStore.getState().play(ITEMS[1]));
     expect(title().textContent).toBe('YouTube live stream');
     expect(by()).toBeNull();
+  });
+});
+
+describe('the channel link', () => {
+  const CH = 'UCharborLightStudio00001';
+  const by = () => document.querySelector('.w-now .w-by') as HTMLElement | null;
+  let videoCalls: string[][];
+  let opened: Record<string, unknown>[];
+  function bridge({ signedIn = true, videos = 'ok' }: { signedIn?: boolean; videos?: 'ok' | 'down' | 'nochannel' } = {}) {
+    videoCalls = [];
+    opened = [];
+    mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn, reason: null, searchesLeft: signedIn ? 20 : null }));
+    mocks.set('wall2_youtube_videos', (args) => {
+      const ids = (args as { ids: string[] }).ids;
+      videoCalls.push(ids);
+      if (videos === 'down') throw new Error('busy');
+      return ids.map((id) => ({ id, title: 'Real title', channel: 'Real channel', seconds: 60, ...(videos === 'ok' ? { channelId: CH } : {}) }));
+    });
+    mocks.set('wall2_watch_open', (args) => {
+      opened.push(args as Record<string, unknown>);
+    });
+  }
+  // Every label named, so the list's own name back-fill sends no details call of its own.
+  const NAMED = ITEMS.map((i) => (i.kind === 'live' ? { ...i, label: 'Lofi radio' } : i));
+  async function show(item: SavedItem = NAMED[0]) {
+    // A status read the last test left in flight lands now (on a cleared bridge, as failed); start from no answer.
+    await flush();
+    resetYoutubeStatus();
+    localStorage.setItem(SAVED_KEY, JSON.stringify(NAMED));
+    resetWatch();
+    useWatchStore.getState().setTab('watch');
+    useWatchStore.getState().play(item);
+    useWatchStore.getState().setReport({ started: true });
+    render(
+      <>
+        <UnwindView />
+        <HoverTipLayer />
+      </>,
+    );
+    await flush();
+    act(() => useWatchStore.getState().setReport({ title: 'Real title', channel: 'Real channel' }));
+    await flush();
+  }
+  const tap = async () => {
+    fireEvent.click(by()!);
+    for (let i = 0; i < 5; i++) await flush();
+  };
+
+  it('signed in, the channel is a button with the name and a chevron, and no tip', async () => {
+    bridge();
+    await show();
+    expect(by()!.tagName).toBe('BUTTON');
+    expect(by()!.getAttribute('type')).toBe('button');
+    expect(by()!.textContent).toBe('Real channel');
+    expect(by()!.querySelector('svg.w-by-chev')).toBeTruthy();
+    fireEvent.mouseEnter(by()!);
+    await flush(TIP_DELAY_MS);
+    expect(document.querySelector('.hover-tip')).toBeNull();
+    expect(videoCalls).toEqual([]);
+  });
+
+  it('a channel unknown to the session takes one details call, and a second tap takes none', async () => {
+    bridge();
+    await show();
+    await tap();
+    expect(videoCalls).toEqual([[V]]);
+    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
+    await tap();
+    expect(videoCalls).toEqual([[V]]);
+    expect(opened).toEqual([{ kind: 'channel', id: CH }, { kind: 'channel', id: CH }]);
+  });
+
+  it('a channel the session knows opens with no details call, even signed out', async () => {
+    bridge({ signedIn: false });
+    noteChannel(V, CH);
+    await show();
+    expect(by()!.tagName).toBe('BUTTON');
+    await tap();
+    expect(videoCalls).toEqual([]);
+    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
+  });
+
+  it('signed out with no known channel, the name is plain text', async () => {
+    bridge({ signedIn: false });
+    await show();
+    expect(by()!.tagName).toBe('DIV');
+    expect(by()!.textContent).toBe('Real channel');
+    expect(by()!.querySelector('button, svg')).toBeNull();
+  });
+
+  it('applies to a live stream', async () => {
+    bridge();
+    await show(NAMED[1]);
+    await tap();
+    expect(videoCalls).toEqual([['Lofi_Live01']]);
+    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
+  });
+
+  it('a failed lookup shows the open-failed line and opens nothing', async () => {
+    bridge({ videos: 'down' });
+    await show();
+    await tap();
+    expect(opened).toEqual([]);
+    expect(screen.getByRole('alert').textContent).toBe('Could not open the browser');
+  });
+
+  it('an answer with no valid channel id shows the open-failed line', async () => {
+    bridge({ videos: 'nochannel' });
+    await show();
+    await tap();
+    expect(opened).toEqual([]);
+    expect(screen.getByRole('alert').textContent).toBe('Could not open the browser');
+  });
+
+  it('a bad channel id never reaches the session pairs', async () => {
+    bridge({ signedIn: false });
+    noteChannel(V, 'UCshort');
+    noteChannel(V, 'XXharborLightStudio00001');
+    await show();
+    expect(by()!.tagName).toBe('DIV');
   });
 });
 

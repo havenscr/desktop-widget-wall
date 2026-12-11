@@ -641,6 +641,53 @@
   color: var(--dim);
   overflow-wrap: normal;
 }
+/* The channel as a link (1A): the same 32 px box and size steps, the name underlined in the cyan, a chevron after it. */
+.w-by-link {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 24px;
+  line-height: 1.3;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--cyan);
+  cursor: pointer;
+}
+.w-by-link .w-by-name {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+.w-by-link .w-by-chev {
+  margin-left: 0.3em;
+  vertical-align: -0.08em;
+}
+/* A name too long even at 16 px: the name fades over its right 24 px and the chevron stays whole after it. */
+.w-by-link[data-cut='x'] {
+  display: flex;
+  align-items: center;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.w-by-link[data-cut='x'] .w-by-name {
+  min-width: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+.w-by-link[data-cut='x'] .w-by-chev {
+  flex: none;
+}
+.w-by-link:hover {
+  color: var(--tx);
+}
+.w-by-link:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
 .w-ctl {
   display: flex;
   flex-wrap: nowrap;

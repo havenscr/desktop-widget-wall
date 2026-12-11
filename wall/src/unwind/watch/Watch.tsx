@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FocusEvent, type Keyboar
 import {
   IconBrandTwitch,
   IconBrandYoutube,
+  IconChevronRight,
   IconExternalLink,
   IconInfoCircle,
   IconMovie,
@@ -38,6 +39,8 @@ import { useWatchSearch } from './searchStore';
 import { useWorkLayerStore } from '../work/layerStore';
 import { canPlayLastOwn, playLastOwn } from '../lastOwn';
 import { useLastPlayed } from '../lastPlayed';
+import { findChannel, useKnowsChannel } from './channelOf';
+import { readYoutubeStatus, useYoutubeStatus, youtubeReady } from '../ytmusic/status';
 
 export { clock };
 
@@ -276,6 +279,51 @@ function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { labe
       <div className="w-time">{line}</div>
       {own?.next ? <NextLine own={own} /> : null}
     </>
+  );
+}
+
+/**
+ * The channel under the title. With the playing video's id known and either YouTube signed in or its channel already known this
+ * session, it is a button (the name and a chevron) that opens the channel in the browser: a known channel costs no YouTube call,
+ * else one details read on the first tap (cached for the session). Otherwise plain text. No tip either way.
+ */
+function ChannelLine({ name, videoId, setOpenFailed }: { name: string; videoId: string | null; setOpenFailed: (on: boolean) => void }) {
+  const ready = useYoutubeStatus(youtubeReady);
+  const unread = useYoutubeStatus((s) => s.status === null && !s.failed);
+  const knows = useKnowsChannel(videoId);
+  const busy = useRef(false);
+  const failTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Whether YouTube is signed in is read once if nothing has asked yet (the Listen side polls it; Watch alone may not have).
+  useEffect(() => {
+    if (videoId && unread) void readYoutubeStatus();
+  }, [videoId, unread]);
+  useEffect(() => () => clearTimeout(failTimer.current), []);
+  if (!videoId || !(ready || knows))
+    return (
+      <FitTitle top={24} boxH={32} lh={1.3} className="w-by">
+        {name}
+      </FitTitle>
+    );
+  const open = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    clearTimeout(failTimer.current);
+    setOpenFailed(false);
+    try {
+      const id = await findChannel(videoId);
+      if (!id || !(await openInBrowser({ kind: 'channel', id }))) {
+        setOpenFailed(true);
+        failTimer.current = setTimeout(() => setOpenFailed(false), OPEN_ERROR_MS);
+      }
+    } finally {
+      busy.current = false;
+    }
+  };
+  return (
+    <FitTitle as="button" type="button" top={24} boxH={32} lh={1.3} className="w-by w-by-link" onClick={() => void open()}>
+      <span className="w-by-name">{name}</span>
+      <IconChevronRight className="w-by-chev" size="0.75em" stroke={2.25} aria-hidden="true" />
+    </FitTitle>
   );
 }
 
@@ -615,11 +663,7 @@ export function WatchPanel() {
         >
           {shownTitle}
         </FitTitle>
-        {channel ? (
-          <FitTitle top={24} boxH={32} lh={1.3} className="w-by" {...tip(`Channel: ${channel}. As the player reports it.`)}>
-            {channel}
-          </FitTitle>
-        ) : null}
+        {channel ? <ChannelLine name={channel} videoId={own ? own.videoId : single ? playing.id : null} setOpenFailed={setOpenFailed} /> : null}
         <div className="w-sub" title="It plays on when you go to Listen or another place. It stops by itself when the screens or the display go off, Windows locks or a call starts.">
           {own?.note ? (
             <span className="own-skip" role="status">

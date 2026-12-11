@@ -13,7 +13,8 @@ export function fitSizes(top: number): number[] {
  * what fits and fades out (`data-cut`: "y" for several lines, a fade downward; "x" for one line or a
  * word wider than the box, a fade over the right edge; the caller puts the whole text in a hover
  * tip); never an ellipsis. Measured again only when the text or the numbers change, when its width
- * changes and when a font finishes loading.
+ * changes and when a font finishes loading. `as="button"` makes the box itself the button (the caller
+ * passes `type` and the handler).
  */
 export function FitTitle({
   top,
@@ -21,9 +22,10 @@ export function FitTitle({
   lh,
   className,
   children,
+  as: Tag = 'div',
   ...rest
-}: { top: number; boxH: number; lh: number; className: string; children: ReactNode } & Record<string, unknown>) {
-  const ref = useRef<HTMLDivElement>(null);
+}: { top: number; boxH: number; lh: number; className: string; children: ReactNode; as?: 'div' | 'button' } & Record<string, unknown>) {
+  const ref = useRef<HTMLElement>(null);
   const measure = useCallback(() => {
     const el = ref.current;
     if (!el) return;
@@ -63,8 +65,8 @@ export function FitTitle({
     return () => fonts.removeEventListener('loadingdone', measure);
   }, [measure]);
   return (
-    <div ref={ref} className={`${className} fit-fade`} {...rest}>
+    <Tag ref={ref as never} className={`${className} fit-fade`} {...rest}>
       {children}
-    </div>
+    </Tag>
   );
 }
