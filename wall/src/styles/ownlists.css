@@ -826,14 +826,16 @@ button.own-v.bad {
 .ws-n {
   flex: 1;
   min-width: 0;
-  font: 500 16px/1 var(--body);
+  font: 500 16px/1.25 var(--body);
   color: var(--tx);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mu-sortwrap.labelled {
   position: static;
 }
-.ws-bar .mu-sort {
+.ws-head .mu-sort {
   height: 36px;
   padding: 0 10px 0 12px;
   gap: 6px;
@@ -881,10 +883,13 @@ button.own-v.bad {
   white-space: nowrap;
 }
 .ws-back:hover,
-.ws-bar .mu-sort:hover {
+.ws-head .mu-sort:hover {
   background: rgba(255, 255, 255, 0.08);
 }
 .ws-bar button:focus-visible,
+.ws-head button:focus-visible,
+.wsc-follow:focus-visible,
+.wsp-play:focus-visible,
 .ws-play:focus-visible,
 .ws-add:focus-visible {
   outline: 3px solid var(--cyan);
@@ -1087,6 +1092,192 @@ button.ws-play[aria-disabled='true'] {
   font: 400 16px/1.2 var(--body);
   color: #c9c6e0;
   white-space: nowrap;
+}
+
+/* The mixed results: the channel card, the PLAYLISTS tiles and the VIDEOS heading (with the sort and the view switch), all in the scroll. */
+.ws-sec {
+  margin-top: 14px;
+}
+.ws-sec:first-child {
+  margin-top: 0;
+}
+.ws-h {
+  margin: 0 0 8px;
+  font: 600 16px/1.2 var(--body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #a39bc6;
+}
+.ws-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-bottom: 8px;
+}
+.ws-head .ws-h {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.wsc {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.wsc .w-chpic,
+.wsc .w-chinit {
+  width: 56px;
+  height: 56px;
+  font-size: 20px;
+}
+.wsc-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wsc-name {
+  font: 600 18px/1.25 var(--body);
+  color: var(--tx);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wsc-facts {
+  font: 400 16px/1.25 var(--body);
+  color: #a39bc6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wsc-follow {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px 0 12px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font: 600 16px/1 var(--body);
+  color: var(--tx);
+  white-space: nowrap;
+}
+.wsc-follow:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.wsc-follow.on {
+  border-color: rgba(53, 230, 234, 0.55);
+  background: rgba(53, 230, 234, 0.14);
+  color: var(--cyan);
+}
+.wsp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.wsp-item {
+  position: relative;
+  min-width: 0;
+}
+.wsp-play {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+  color: var(--tx);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.wsp-play[aria-disabled='true'] {
+  cursor: default;
+}
+/* A playlist's cover: a second card edge peeks above it, and the count sits over its right part. */
+.wsp-pic {
+  position: relative;
+  display: block;
+  margin-top: 4px;
+}
+.wsp-pic::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: -4px;
+  height: 4px;
+  border-radius: 4px 4px 0 0;
+  background: rgba(255, 255, 255, 0.22);
+}
+.wsp-thumb {
+  display: block;
+  width: 100%;
+  height: 100px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.wsp-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.wsp-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 42%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 0 10px 10px 0;
+  background: rgba(10, 7, 30, 0.72);
+  color: #fff;
+  font: 400 16px/1.2 var(--body);
+}
+.wsp-count b {
+  font: 700 20px/1 var(--body);
+  font-variant-numeric: tabular-nums;
+}
+.wsp-title,
+.wsp-meta {
+  display: block;
+  padding: 0 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wsp-title {
+  margin-top: 6px;
+  font: 600 16px/1.25 var(--body);
+  color: var(--tx);
+}
+.wsp-meta {
+  font: 400 16px/1.25 var(--body);
+  color: #a39bc6;
+}
+.wsp-item.on .wsp-title,
+.wsp-play:hover:not([aria-disabled='true']) .wsp-title {
+  color: var(--cyan);
+}
+.wsp-item.on .wsp-thumb {
+  box-shadow: 0 0 0 2px var(--cyan);
+}
+.ws-sec .yt-state {
+  padding: 12px 8px;
 }
 
 /* The search field: a magnifier at its left, the text 10 px clear of it. */

@@ -1,5 +1,5 @@
 import { mocks } from '../tauri';
-import type { YtDetail, YtMoodAnswer, YtPage, YtPlaylistSearch, YtPlayable, YtPlaylist, YtVideo } from '../../music/youtube';
+import type { YtDetail, YtMixedSearch, YtMoodAnswer, YtPage, YtPlaylistSearch, YtPlayable, YtPlaylist, YtVideo } from '../../music/youtube';
 import { FIVE_LINE, playFrom, setNote } from '../../unwind/ytmusic/queue';
 import { useWatchStore } from '../../unwind/watch/store';
 
@@ -23,6 +23,8 @@ import { useWatchStore } from '../../unwind/watch/store';
  * searches a week, a mood opened again is kept and spends none), `spent` (no search left: the calm "Out of mood searches" line),
  * `down` or `empty`.
  * `ytlen=long` makes the first search rows very long videos (11:55:00, 99:59:59, 10:00:00, then 59:59) to check the length column.
+ * `wmix=` picks what Watch's mixed search finds besides its twelve videos: `full` (default: the Lofi Harbor channel and four
+ * playlists, two of which show), `nochannel`, `noplaylists` or `nothing` (videos only). The words `nothing` find nothing at all.
  * `ytdetails=` picks own-playlist details: `ok` (default), `none`, `down` or `slow`.
  *
  * `ytplay=` (with `youtube=in` and the mock frame, `watch=mock`: it never loads a real player, and without it nothing
@@ -146,6 +148,12 @@ export function registerYoutubeMocks(): void {
     moodKept.set(name, items);
     return { items, cached: false, searchesLeft: 10 - moodSpent, backAt: null };
   });
+  const searchItems = (): YtVideo[] => {
+    const longLen = [42_900, 359_999, 36_000, 3_599];
+    const items = Array.from({ length: 12 }, (_, i) => video(200 + i, 'yes', SONGS[i % SONGS.length]));
+    if (new URLSearchParams(window.location.search).get('ytlen') === 'long') longLen.forEach((seconds, i) => { items[i] = { ...items[i]!, seconds }; });
+    return items;
+  };
   mocks.set('wall2_youtube_search', (args) => {
     failing();
     if (lib() === 'slow') return never();
@@ -153,10 +161,21 @@ export function registerYoutubeMocks(): void {
     searched += 1;
     const words = String(args?.query ?? '').trim().toLowerCase();
     if (words === 'nothing') return { items: [], next: null };
-    const longLen = [42_900, 359_999, 36_000, 3_599];
-    const items = Array.from({ length: 12 }, (_, i) => video(200 + i, 'yes', SONGS[i % SONGS.length]));
-    if (new URLSearchParams(window.location.search).get('ytlen') === 'long') longLen.forEach((seconds, i) => { items[i] = { ...items[i]!, seconds }; });
-    return { items, next: null };
+    return { items: searchItems(), next: null };
+  });
+  // Watch's mixed search: the same budget and slow knob as the search above, plus a channel and playlists (`wmix=`).
+  mocks.set('wall2_youtube_search_mixed', (args): YtMixedSearch | Promise<YtMixedSearch> => {
+    failing();
+    if (lib() === 'slow') return never<YtMixedSearch>();
+    if (left() <= 0) throw new Error('quota');
+    searched += 1;
+    const words = String(args?.query ?? '').trim().toLowerCase();
+    if (words === 'nothing') return { channel: null, playlists: [], videos: [], searchesLeft: left() };
+    const mix = new URLSearchParams(window.location.search).get('wmix') ?? 'full';
+    const channel = mix === 'nochannel' || mix === 'nothing' ? null : { id: mockChannelId(7), title: 'Lofi Harbor', pic: null, subscribers: 1_200_000, videos: 340 };
+    const found: [string, number, string, number][] = [['Rainy window lofi', 84, 'Lofi Harbor', 7], ['Lofi beats to code to', 52, 'Juno Park', 8], ['Night bus home', 31, 'Glass Harbor', 9], ['Tape hiss Sundays', 19, 'Mira Vale', 10]];
+    const playlists = mix === 'noplaylists' || mix === 'nothing' ? [] : found.map(([title, count, name, n], i) => ({ id: `PLmockFoundList${String(i).padStart(4, '0')}`, title, count, thumb: motif(40 + i), channel: name, channelId: mockChannelId(n) }));
+    return { channel, playlists, videos: searchItems(), searchesLeft: left() };
   });
   // A playlist search is its own call: it spends one search, and the same words again are free.
   const heardLists = new Set<string>();

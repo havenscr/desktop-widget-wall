@@ -12,6 +12,7 @@ import { SAVED_KEY } from './saved';
 import { closeHistory, closeWatchSearch, resetWatchSearch, useWatchSearch } from './searchStore';
 import { resetWatch, useWatchStore } from './store';
 import { WatchCard } from './WatchCard';
+import { asMixed } from './testMixed';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -66,7 +67,7 @@ beforeEach(() => {
   closeLibraryMenu();
   resetYoutubeStatus();
   useSignalStore.setState({ call: null });
-  mocks.set('wall2_youtube_search', () => ({ items: [], next: null }));
+  mocks.set('wall2_youtube_search_mixed', asMixed(() => ({ items: [], next: null })));
   mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 87 }));
 });
 afterEach(() => {

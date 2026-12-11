@@ -11,6 +11,7 @@ import { OWN_KEY, resetOwnLists, useOwnLists } from './ownLists';
 import { SEARCH_SORT_KEY, SEARCH_VIEW_KEY, closeWatchSearch, isLinkText, loadSort, loadView, pickView, useWatchSearch, wordsProblem } from './searchStore';
 import { SAVED_KEY } from './saved';
 import { resetWatch, useWatchStore } from './store';
+import { asMixed } from './testMixed';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -46,7 +47,7 @@ beforeEach(() => {
   useToolsStore.setState({ open: false });
   useSignalStore.setState({ call: null });
   search = makeSearch();
-  mocks.set('wall2_youtube_search', search);
+  mocks.set('wall2_youtube_search_mixed', asMixed(search));
   mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 87 }));
 });
 afterEach(() => {
@@ -93,14 +94,14 @@ describe('the Watch card search', () => {
     expect(search).not.toHaveBeenCalled();
   });
 
-  it('searches with no category, grows the card, shows the count, the sort and the foot line', async () => {
+  it('searches with the mixed search, grows the card, shows the words, the sort and the foot line', async () => {
     card();
     await type('synthwave night drive');
     await click(mainButton());
     expect(search).toHaveBeenCalledTimes(1);
-    expect(search).toHaveBeenCalledWith({ query: 'synthwave night drive', anyCategory: true });
+    expect(search).toHaveBeenCalledWith({ query: 'synthwave night drive' });
     expect(document.querySelector('.w-card')?.classList.contains('own-tall')).toBe(true);
-    expect(screen.getByText('4 videos')).toBeTruthy();
+    expect(screen.getByText('Results for \u201csynthwave night drive\u201d')).toBeTruthy();
     expect(document.querySelector('.mu-sort')?.textContent).toBe('Sort: Best match');
     expect(screen.getByText('87 searches left today')).toBeTruthy();
     expect(document.querySelector('.ws-grid')).toBeTruthy();
@@ -125,7 +126,7 @@ describe('the Watch card search', () => {
     expect(localStorage.getItem(SEARCH_VIEW_KEY)).toBe('list');
     expect(localStorage.getItem(SEARCH_SORT_KEY)).toBe('longest');
     // A new search opens in the last view and sort.
-    await click(screen.getByText('← Watch list'));
+    await click(screen.getByText('‹ Watch list'));
     expect(document.querySelector('.ws')).toBeNull();
     await type('other words');
     await click(mainButton());
@@ -140,7 +141,7 @@ describe('the Watch card search', () => {
     await click(mainButton());
     await click(document.querySelectorAll('.ws-play')[1]!);
     expect(useWatchStore.getState().playing).toMatchObject({ kind: 'video', id: vid(2).id, label: 'Clip 2' });
-    await click(screen.getByText('← Watch list'));
+    await click(screen.getByText('‹ Watch list'));
     expect(useWatchStore.getState().playing?.id).toBe(vid(2).id);
     expect(document.querySelector('.w-list')).toBeTruthy();
   });
@@ -162,9 +163,9 @@ describe('the Watch card search', () => {
   });
 
   it('says so when YouTube is not set up, and its button opens Accounts in Tools', async () => {
-    mocks.set('wall2_youtube_search', () => {
+    mocks.set('wall2_youtube_search_mixed', asMixed(() => {
       throw new Error('not set up');
-    });
+    }));
     card();
     await type('night');
     await click(mainButton());
@@ -177,7 +178,7 @@ describe('the Watch card search', () => {
   it('drops an older answer when a new search starts, and the count follows the newest call', async () => {
     const waiting: Array<(page: { items: YtVideo[]; next: null }) => void> = [];
     let done = 0;
-    mocks.set('wall2_youtube_search', () => new Promise((resolve) => waiting.push((page) => ((done += 1), resolve(page)))));
+    mocks.set('wall2_youtube_search_mixed', asMixed(() => new Promise((resolve) => waiting.push((page) => ((done += 1), resolve(page))))));
     mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn: true, reason: null, searchesLeft: 100 - done }));
     card();
     await type('first words');
@@ -187,11 +188,12 @@ describe('the Watch card search', () => {
     expect(waiting).toHaveLength(2);
     waiting[1]!({ items: [vid(7)], next: null });
     await flush();
-    expect(screen.getByText('1 video')).toBeTruthy();
+    expect(screen.getByText('Results for \u201csecond words\u201d')).toBeTruthy();
+    expect(document.querySelectorAll('.ws-item')).toHaveLength(1);
     expect(screen.getByText('99 searches left today')).toBeTruthy();
     waiting[0]!({ items: [vid(8), vid(9)], next: null });
     await flush();
-    expect(screen.getByText('1 video')).toBeTruthy();
+    expect(document.querySelectorAll('.ws-item')).toHaveLength(1);
     expect(document.querySelector('.ws-title')?.textContent).toBe('Clip 7');
     expect(screen.getByText('98 searches left today')).toBeTruthy();
   });
