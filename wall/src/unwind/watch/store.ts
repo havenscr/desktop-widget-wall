@@ -50,6 +50,7 @@ import { relinkSaved } from './rowMenuModel';
 import { addSaved, cleanLabel, cleanText, loadSaved, markSeen, MAX_LABEL, nameChannel, noteMeta, notePlay, removeSaved, renameSaved, saveSaved, tagSaved, type SavedItem, type SavedMeta } from './saved';
 import { youtube } from '../../music/youtube';
 import { stopLine, type StopReason } from './stops';
+import { noteChannel } from './channelOf';
 
 export type UnwindTab = 'listen' | 'watch';
 
@@ -272,6 +273,8 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     const seen = markSeen(get().saved, key, Date.now());
     saveSaved(seen);
     const video: SavedItem = { kind: 'video', id: upload.id, label: cleanText(upload.title, MAX_LABEL) || 'YouTube video' };
+    // The now-playing channel link then opens this channel with no YouTube call.
+    noteChannel(upload.id, item.id);
     set({ saved: seen, playing: video, restart: restartOf(get(), video, false), startAt: null, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
     return true;
   },
