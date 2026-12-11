@@ -1,11 +1,16 @@
 import {
   IconArrowRight,
   IconArrowsMove,
+  IconArrowsMaximize,
+  IconArrowsMinimize,
   IconBookmark,
+  IconCalendar,
   IconCheck,
   IconChecklist,
+  IconPlayerSkipForward,
 } from "@tabler/icons-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { DatePanel } from "./DatePanel";
 import { dueAnnouncement } from "./dueTask";
 import { MoveMenu } from "./MoveMenu";
 import { laneOf, type LaneId } from "./model";
@@ -16,16 +21,30 @@ import {
   sweepHeadline,
   untouchedFact,
 } from "./sweepQueue";
+import { dueDayOf, snoozeRows, type SnoozeSlot } from "./snooze";
 import type { TasksBoardState } from "./useTasksBoard";
 import { agesText, detailFacts, estText, type TaskItem } from "../model";
 import { TagGlyph } from "../tagIcons";
 import { tagVars } from "../tagStyle";
 
-type Kind = "kept" | "next" | "moved" | "closed" | "skipped";
+type Kind = "kept" | "next" | "moved" | "closed" | "snoozed" | "skipped";
 interface Decision {
   kind: Kind;
   lane?: LaneId;
+  slot?: SnoozeSlot;
 }
+
+/** The snooze write the sweep shares with the row menu: same command, same per-task lock. */
+export interface SweepSnooze {
+  /** Sends `wall2_task_snooze`; false, and nothing sent, while the task is busy. */
+  run: (id: string, slot: SnoozeSlot) => boolean;
+  busy: ReadonlySet<string>;
+  errors: Readonly<Record<string, string>>;
+  clear: (id: string) => void;
+}
+
+/** How many day keys the snooze row shows before Pick a day. */
+const SNOOZE_KEYS = 5;
 
 /** How many tasks "Up next" lists. */
 const UP_NEXT = 5;
@@ -35,8 +54,11 @@ function failureOf(
   d: Decision | undefined,
   id: string,
   t: TasksBoardState,
+  sn: SweepSnooze,
 ): string | null {
   if (!d) return null;
+  if (d.kind === "snoozed" && sn.errors[id] !== undefined)
+    return `Could not snooze the task: ${sn.errors[id]}`;
   if (d.kind === "next" && t.dueErrors[id] !== undefined)
     return `Could not set the due date: ${t.dueErrors[id]}`;
   if (d.kind === "moved" && t.moveErrors[id] !== undefined)
@@ -52,7 +74,9 @@ export const DECIDE_LOCK_MS = 400;
 type Phase = "open" | "pending" | "failed" | "settled";
 
 /**
- * The Friday sweep: one stale task at a time on a card with four calls. Keep writes nothing, Next week is the Due write to the coming Monday,
+ * The Friday sweep: one stale task at a time on a card with four calls, and a row of snooze keys above them (the board's Snooze days,
+ * without Next Monday, which Next week is, then Pick a day). Skip for now sends the task to the end of the pass once; a second Skip leaves
+ * it skipped, and a skip is never stored, so next Friday asks again. Keep writes nothing, Next week is the Due write to the coming Monday,
  * Move opens the Move menu, Close is the done write. The card moves on at once. `queue` fixes the order when the sweep opens; each board read
  * (`rows`) then refreshes the cards and drops tasks that left the board. A decision counts as settled only once its write has succeeded
  * (`onSettle` stores it for the week). A write that fails keeps its place: its task comes back after the pass, with the reason, Try again and Skip.
@@ -64,6 +88,9 @@ export function Sweep({
   now,
   onSettle,
   onClose,
+  snooze,
+  expanded,
+  onExpand,
 }: {
   queue: TaskItem[];
   rows: readonly TaskItem[];
@@ -71,10 +98,17 @@ export function Sweep({
   now: Date;
   onSettle: (id: string) => void;
   onClose: () => void;
+  snooze: SweepSnooze;
+  expanded: boolean;
+  onExpand: (on: boolean) => void;
 }) {
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [menu, setMenu] = useState(false);
   const [review, setReview] = useState<{ ids: string[]; done: string[] } | null>(null);
+  /** Tasks skipped once, in the order they were skipped: they come after the rest of the pass. */
+  const [later, setLater] = useState<string[]>([]);
+  const [picking, setPicking] = useState(false);
+  const pickBox = useRef<HTMLDivElement>(null);
   const moveBtn = useRef<HTMLButtonElement>(null);
   const keepBtn = useRef<HTMLButtonElement>(null);
   const backBtn = useRef<HTMLButtonElement>(null);
@@ -89,7 +123,7 @@ export function Sweep({
     const live = byId.get(q.id);
     return live ? [live] : decisions[q.id] !== undefined ? [q] : [];
   });
-  const failed = (id: string) => failureOf(decisions[id], id, board);
+  const failed = (id: string) => failureOf(decisions[id], id, board, snooze);
   const phase = (id: string): Phase => {
     const d = decisions[id];
     if (!d) return "open";
@@ -97,9 +131,15 @@ export function Sweep({
     if (d.kind === "next" && board.dueBusy.has(id)) return "pending";
     if (d.kind === "moved" && board.moving.has(id)) return "pending";
     if (d.kind === "closed" && board.closing.has(id)) return "pending";
+    if (d.kind === "snoozed" && snooze.busy.has(id)) return "pending";
     return "settled";
   };
-  const open = items.filter((t) => phase(t.id) === "open");
+  const laterAt = (id: string) => later.indexOf(id);
+  const open = items
+    .filter((t) => phase(t.id) === "open")
+    .map((t, i) => ({ t, i, l: laterAt(t.id) }))
+    .sort((a, b) => (a.l < 0 ? -1 : a.l) - (b.l < 0 ? -1 : b.l) || a.i - b.i)
+    .map((x) => x.t);
   const failedItems = items.filter((t) => phase(t.id) === "failed");
   const settled = items.filter((t) => phase(t.id) === "settled");
   const candidate = review
@@ -126,14 +166,26 @@ export function Sweep({
   useEffect(() => {
     (current ? keepBtn : backBtn).current?.focus();
   }, [current?.id, backStep]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setMenu(false), [current?.id]);
+  useEffect(() => {
+    setMenu(false);
+    setPicking(false);
+  }, [current?.id]);
+  // Finishing the pass returns the sweep to its normal size.
+  useEffect(() => {
+    if (current === null && expanded) onExpand(false);
+  }, [current === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => {
     persist();
+    onExpand(false);
     onClose();
   };
   const keys = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && picking) {
+      e.preventDefault();
+      setPicking(false);
+      requestAnimationFrame(() => pickBox.current?.querySelector<HTMLElement>(".sw-key.pick")?.focus());
+    } else if (e.key === "Escape") {
       e.preventDefault();
       close();
     } else if (e.key === "Enter" && e.repeat) e.preventDefault();
@@ -169,9 +221,14 @@ export function Sweep({
     board.complete(task.id);
     decide(task.id, { kind: "closed" });
   };
+  const snoozeTo = (task: TaskItem, slot: SnoozeSlot) => {
+    if (!snooze.run(task.id, slot)) return;
+    decide(task.id, { kind: "snoozed", slot });
+  };
   const retry = (task: TaskItem) => {
     const d = decisions[task.id];
     if (!d) return;
+    if (d.kind === "snoozed" && d.slot) return snoozeTo(task, d.slot);
     if (d.kind === "next") nextWeek(task);
     else if (d.kind === "moved" && d.lane) moveTo(task, d.lane);
     else if (d.kind === "closed") closeTask(task);
@@ -179,7 +236,29 @@ export function Sweep({
   const skip = (task: TaskItem) => {
     board.clearDueError(task.id);
     board.clearMoveError(task.id);
+    snooze.clear(task.id);
     decide(task.id, { kind: "skipped" });
+  };
+  /** Skip for now: to the end of the pass the first time, skipped for this pass the second; a failed write's card is skipped at once. */
+  const skipForNow = (task: TaskItem) => {
+    if (phase(task.id) === "failed" || later.includes(task.id)) return skip(task);
+    lockUntil.current = Date.now() + DECIDE_LOCK_MS;
+    setLater((l) => [...l, task.id]);
+  };
+  /** Keeps Tab inside Pick a day while it is open. */
+  const trap = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Tab") return;
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button, input")].filter((x) => !x.hasAttribute("disabled"));
+    if (all.length === 0) return;
+    const first = all[0]!;
+    const last = all[all.length - 1]!;
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   };
 
   const tallyRows: [string, number][] = [
@@ -187,6 +266,7 @@ export function Sweep({
     ["Next week", tally("next")],
     ["Moved", tally("moved")],
     ["Closed", tally("closed")],
+    ["Snoozed", tally("snoozed")],
   ];
   if (tally("skipped") > 0) tallyRows.push(["Skipped", tally("skipped")]);
 
@@ -196,6 +276,11 @@ export function Sweep({
   const late = current ? overdueFact(current, now) : null;
   const idle = current ? untouchedFact(current, now) : null;
   const est = current ? estText(current.est) : null;
+  const dayKeys = current
+    ? snoozeRows(dueDayOf(current), now)
+        .filter((r) => r.key !== "next_mon")
+        .slice(0, SNOOZE_KEYS)
+    : [];
   const facts = current
     ? [
         current.list,
@@ -207,22 +292,23 @@ export function Sweep({
       ].filter((x): x is string => !!x)
     : [];
   const upNext = current
-    ? items
-        .filter(
+    ? [
+        ...open,
+        ...items.filter(
           (t) =>
-            t.id !== current.id &&
-            (phase(t.id) === "open" ||
-              (review !== null &&
-                review.ids.includes(t.id) &&
-                !review.done.includes(t.id) &&
-                phase(t.id) === "failed")),
-        )
+            review !== null &&
+            review.ids.includes(t.id) &&
+            !review.done.includes(t.id) &&
+            phase(t.id) === "failed",
+        ),
+      ]
+        .filter((t) => t.id !== current.id)
         .slice(0, UP_NEXT)
     : [];
 
   return (
     <div
-      className="sw"
+      className={`sw${expanded ? " big" : ""}`}
       role="region"
       aria-label="Friday sweep"
       onKeyDown={keys}
@@ -233,6 +319,19 @@ export function Sweep({
           Weekly sweep
         </span>
         <span className="sw-sub">{sweepHeadline(total)}</span>
+        <button
+          type="button"
+          className="tb-chip sw-expand-btn"
+          aria-pressed={expanded}
+          onClick={() => onExpand(!expanded)}
+        >
+          {expanded ? (
+            <IconArrowsMinimize size={18} stroke={2} aria-hidden="true" />
+          ) : (
+            <IconArrowsMaximize size={18} stroke={2} aria-hidden="true" />
+          )}
+          {expanded ? "Shrink" : "Expand"}
+        </button>
         <button type="button" className="tb-chip sw-done-btn" onClick={close}>
           Done for now
         </button>
@@ -283,6 +382,15 @@ export function Sweep({
               <i aria-hidden="true" />
               {lane.title}
             </span>
+            <button
+              type="button"
+              className="tb-chip sw-skip"
+              data-task={current.id}
+              onClick={(e) => allowed(e, current) && skipForNow(current)}
+            >
+              <IconPlayerSkipForward size={18} stroke={2} aria-hidden="true" />
+              Skip for now
+            </button>
             <h2
               className={`sw-name${current.title.length > 70 ? " long" : ""}`}
             >
@@ -329,6 +437,68 @@ export function Sweep({
                 </button>
               </p>
             )}
+            <div className="sw-snz" ref={pickBox}>
+              {picking ? (
+                <div className="sw-date" role="dialog" aria-label="Pick a day" onKeyDown={trap}>
+                  <DatePanel
+                    now={now}
+                    busy={snooze.busy.has(current.id)}
+                    onBack={() => {
+                      setPicking(false);
+                      requestAnimationFrame(() => pickBox.current?.querySelector<HTMLElement>(".sw-key.pick")?.focus());
+                    }}
+                    onPick={(slot) => {
+                      if (Date.now() < lockUntil.current || currentId.current !== current.id) return;
+                      setPicking(false);
+                      snoozeTo(current, slot);
+                    }}
+                  />
+                </div>
+              ) : (
+                <>
+                  <span className="sw-snz-cap" id="sw-snz-cap">
+                    Or snooze to
+                  </span>
+                  <div
+                    className="sw-snz-keys"
+                    role="group"
+                    aria-labelledby="sw-snz-cap"
+                    style={{ gridTemplateColumns: `repeat(${dayKeys.length + 1}, minmax(0, 1fr))` }}
+                  >
+                    {dayKeys.map((r) => (
+                      <button
+                        key={r.key}
+                        type="button"
+                        className="sw-key snz"
+                        data-task={current.id}
+                        data-slot={r.slot}
+                        onClick={(e) => allowed(e, current) && snoozeTo(current, r.slot)}
+                      >
+                        <span className="sw-key-l">{r.label}</span>
+                        <span className="sw-key-s">{r.hint}</span>
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="sw-key snz pick"
+                      aria-haspopup="dialog"
+                      data-task={current.id}
+                      onClick={(e) => {
+                        if (!allowed(e, current)) return;
+                        setPicking(true);
+                        requestAnimationFrame(() => pickBox.current?.querySelector<HTMLElement>(".sw-date input")?.focus());
+                      }}
+                    >
+                      <span className="sw-key-l">
+                        <IconCalendar size={20} stroke={2} aria-hidden="true" />
+                        Pick a day
+                      </span>
+                      <span className="sw-key-s">Date and time</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
             <div className="sw-keys">
               <button
                 type="button"
@@ -414,7 +584,8 @@ export function Sweep({
             <p className="sw-facts">
               <span>
                 {tally("kept")} kept, {tally("next")} due next week,{" "}
-                {tally("moved")} moved, {tally("closed")} closed
+                {tally("moved")} moved, {tally("closed")} closed,{" "}
+                {tally("snoozed")} snoozed
                 {tally("skipped") > 0 ? `, ${tally("skipped")} skipped` : ""}
               </span>
             </p>
