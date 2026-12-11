@@ -38,6 +38,9 @@ def render_svg(svg_path, work_dir, out_png):
             f"--screenshot={out_png}", "file://" + html,
         ],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        # A headless full Chromium without --user-data-dir writes its temporary profile's disk cache to
+        # $XDG_CACHE_HOME and never removes it; keep that and its scratch files in the work folder.
+        env={**os.environ, "TMPDIR": work_dir, "XDG_CACHE_HOME": work_dir},
     )
 
 
