@@ -12,13 +12,16 @@ function reasonOf(e: unknown): string {
   return plain === 'Could not reach the service' ? NO_ANSWER_MOVE : plain;
 }
 
+/** A move's target: a lane, or `clear` to leave the task unrated (both flags null; the board shows it in Neither). */
+export type MoveTarget = LaneId | 'clear';
+
 /**
- * Moves a task to a lane through `wall2_task_move`. Checks the id and the lane first, so a bad value never
+ * Moves a task to a lane (or clears its quadrant) through `wall2_task_move`. Checks the id and the lane first, so a bad value never
  * reaches the command. Resolves when the task app accepted it; rejects with an Error whose message is the plain reason.
  */
-export async function moveTask(id: string, lane: LaneId): Promise<void> {
+export async function moveTask(id: string, lane: MoveTarget): Promise<void> {
   if (typeof id !== 'string' || id.trim() === '') throw new Error('Unknown task');
-  if (!LANES.some((l) => l.id === lane)) throw new Error('Invalid lane');
+  if (lane !== 'clear' && !LANES.some((l) => l.id === lane)) throw new Error('Invalid lane');
   try {
     await invoke('wall2_task_move', { id, lane });
   } catch (e) {

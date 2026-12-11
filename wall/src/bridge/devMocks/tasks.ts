@@ -314,7 +314,10 @@ export function registerTaskMocks(): void {
   }
   let board = boardTasks();
   mocks.set('wall2_tasks_board', () => board.map((b) => ({ ...toItem(b), ...b.dueSet, quadrant: b.quadrant, ...boardExtra(b), tags: b.tags.map(mockTag) })));
-  mocks.set('wall2_tasks_lists', () => BUCKETS.map((b) => b.name));
+  // `?lists=one` lists only the first list, so a task already in it has nowhere to move (the row menu hides Move to list).
+  // `?lists=many` lists 24, the most the Rust read keeps (MAX_LISTS), so the Move to list flyout is taller than the room and scrolls.
+  const many = () => BUCKETS.map((b) => b.name).concat(Array.from({ length: 24 - BUCKETS.length }, (_, i) => `Project ${String(i + 1).padStart(2, '0')}`));
+  mocks.set('wall2_tasks_lists', () => (knob('lists') === 'one' ? BUCKETS.slice(0, 1).map((b) => b.name) : knob('lists') === 'many' ? many() : BUCKETS.map((b) => b.name)));
   mocks.set('wall2_tasks_next', () => tasks.slice(0, 3).map((t) => toItem(t)));
   mocks.set('wall2_open_task', () => undefined);
   // Quick add: the new task joins the mock board (a due of 99 days stands for "none").
@@ -332,22 +335,26 @@ export function registerTaskMocks(): void {
     board = [...board, { id, title, quadrant: lane, due: args?.due === 'today' ? 0 : args?.due === 'tomorrow' ? 1 : 99, allDay: true, hour: 0, estimate: null, tags: [], bucket: 0 }];
     return id;
   });
-  // List: the task moves to a named list on the mock board (Meet's add chain writes it after the add).
-  mocks.set('wall2_task_list', (args) => {
+  // List: the task moves to a named list on the mock board (Meet's add chain writes it after the add). `?listfail=1` makes every change fail
+  // (a plain reason); `?listfail=2` is a timeout; `?listfail=wait` never answers.
+  mocks.set('wall2_task_list', async (args) => {
     const at = BUCKETS.findIndex((b) => typeof args?.list === 'string' && b.name.toLowerCase() === args.list.trim().toLowerCase());
     if (typeof args?.id !== 'string' || at < 0) throw new Error('Unknown list');
+    if (knob('listfail') === 'wait') await new Promise(() => {});
+    if (knob('listfail') === '1') throw new Error('The service answered 500');
+    if (knob('listfail') === '2') throw new Error('Could not reach the service');
     board = board.map((t) => (t.id === args.id ? { ...t, bucket: at } : t));
   });
-  // Move: the task joins the lane on the mock board. `?movefail=1` makes every move fail (a plain reason); `?movefail=2` is a timeout.
+  // Move: the task joins the lane on the mock board (`clear` leaves it unrated). `?movefail=1` makes every move fail (a plain reason); `?movefail=2` is a timeout.
   mocks.set('wall2_task_move', async (args) => {
     const lane = args?.lane;
-    if (typeof args?.id !== 'string' || (lane !== 'q1' && lane !== 'q2' && lane !== 'q3' && lane !== 'q4')) throw new Error('Invalid task');
+    if (typeof args?.id !== 'string' || (lane !== 'q1' && lane !== 'q2' && lane !== 'q3' && lane !== 'q4' && lane !== 'clear')) throw new Error('Invalid task');
     // `?movefail=wait` never answers, so the "Moving" state holds still for a still picture.
     if (knob('movefail') === 'wait') await new Promise(() => {});
     if (knob('movefail') === '1') throw new Error('The service answered 500');
     if (knob('movefail') === '2') throw new Error('Could not reach the service');
     sweepFail();
-    board = board.map((t) => (t.id === args.id ? { ...t, quadrant: lane } : t));
+    board = board.map((t) => (t.id === args.id ? { ...t, quadrant: lane === 'clear' ? null : lane } : t));
   });
   // Due: the task's date changes on the mock board. `?duefail=1` makes every change fail (a plain reason); `?duefail=2` is a timeout; `?duefail=wait` never answers.
   mocks.set('wall2_task_due', async (args) => {

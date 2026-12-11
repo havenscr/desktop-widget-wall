@@ -997,6 +997,14 @@ try {
         setTimeout(() => { globalThis.__tap = { before, after: box(el.getBoundingClientRect()), text: (el.querySelector('.hold-text') ?? el).textContent }; }, 100);
       }
     }
+    else if (click.startsWith('down:')) {
+      // down:<selector> presses the primary mouse button at the element's centre and holds it (no release): a long press.
+      const el = document.querySelector(click.slice(5));
+      if (el) {
+        const r = el.getBoundingClientRect();
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 8, pointerType: 'mouse', isPrimary: true, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+      }
+    }
     else if (click.startsWith('hover:')) {
       // Headless --dump-dom has no pointer: every top-level :hover rule is copied for a class that stands in for it.
       const extra = [];

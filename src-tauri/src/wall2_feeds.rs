@@ -1351,8 +1351,12 @@ pub async fn wall2_task_list(window: tauri::WebviewWindow, app: tauri::AppHandle
 
 // Section: moving a task to another lane
 
-/// The request body of a move: exactly the two flags of the lane, nothing else.
+/// The request body of a move: exactly the two flags of the lane, nothing else. `clear` sends both flags as null, which
+/// leaves the task unrated (the board shows it in Neither), as AE Tasks' own Quadrant > Clear does.
 fn move_body(lane: &str) -> Result<Value, String> {
+    if lane == "clear" {
+        return Ok(serde_json::json!({"urgent": null, "important": null}));
+    }
     let (urgent, important) = lane_flags(lane)?;
     Ok(serde_json::json!({"urgent": urgent, "important": important}))
 }
@@ -1378,7 +1382,7 @@ fn check_move(label: &str, id: &str, lane: &str, board: &[String]) -> Result<Val
     Ok(body)
 }
 
-/// Moves a task the board showed to another lane (q1 to q4). The body is built here from the lane alone.
+/// Moves a task the board showed to another lane (q1 to q4), or clears its quadrant (`clear`). The body is built here from the lane alone.
 /// Nothing is logged but fixed words.
 #[tauri::command]
 pub async fn wall2_task_move(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, lane: String) -> Result<(), String> {
@@ -2791,9 +2795,36 @@ mod tests {
         for (lane, u, i) in [("q1", 1, 1), ("q2", 1, 0), ("q3", 0, 1), ("q4", 0, 0)] {
             assert_eq!(move_body(lane), Ok(json!({"urgent": u, "important": i})), "{lane}");
         }
-        for lane in ["", "q0", "q5", "Q1", "urgent", "q1 ", "unset"] {
+        for lane in ["", "q0", "q5", "Q1", "urgent", "q1 ", "unset", "Clear", "clear ", " clear", "null"] {
             assert_eq!(move_body(lane), Err("Invalid lane".to_string()), "{lane}");
         }
+    }
+
+    #[test]
+    fn move_body_clear_sends_both_flags_as_null() {
+        let body = move_body("clear").unwrap();
+        assert_eq!(body, json!({"urgent": null, "important": null}));
+        assert_eq!(body.as_object().map(|o| o.len()), Some(2));
+        assert_eq!(body.to_string(), r#"{"urgent":null,"important":null}"#);
+    }
+
+    #[test]
+    fn move_clear_runs_the_same_checks() {
+        let board = vec!["t1".to_string()];
+        assert_eq!(check_move("wall2", "t1", "clear", &board), Ok(json!({"urgent": null, "important": null})));
+        assert_eq!(check_move("wall2", "t2", "clear", &board), Err("Unknown task".to_string()));
+        assert_eq!(check_move("wall2", "t1", "clear", &[]), Err("Unknown task".to_string()));
+        assert!(check_move("main", "t1", "clear", &board).is_err());
+    }
+
+    #[test]
+    fn move_clear_patches_the_one_task() {
+        let (base, rx) = add_server(200, r#"{"id":"t1"}"#);
+        let body = move_body("clear").unwrap();
+        assert_eq!(patch_task(&base, "t1", &body), Ok(()));
+        let seen = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(seen.starts_with("PATCH /api/tasks/t1 HTTP/1.1"), "{seen}");
+        assert!(seen.ends_with(r#"{"urgent":null,"important":null}"#), "{seen}");
     }
 
     #[test]

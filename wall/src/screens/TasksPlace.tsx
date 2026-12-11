@@ -11,6 +11,8 @@ import { useAddDraft } from '../tasks/board/useAddDraft';
 import { VIEWS, buildBoard, dueCounts, factCounts, listCounts, summaryText, type BoardView } from '../tasks/board/model';
 import { ListMenu } from '../tasks/board/ListMenu';
 import { BoardEditor } from '../tasks/board/BoardEditor';
+import { TaskMenu } from '../tasks/board/TaskMenu';
+import { useTaskMenu } from '../tasks/board/useTaskMenu';
 import { subtaskAnnouncement } from '../tasks/board/subtaskTask';
 import { useKnownSets } from '../meet/useKnownSets';
 import { Sweep } from '../tasks/board/Sweep';
@@ -132,6 +134,21 @@ export function TasksPlace() {
   }, [pickedList, list]);
   const board = buildBoard(rows, view, find, new Date(t.now), list);
   const onDone = (id: string) => (t.marks[id] === 'failed' ? t.complete(id) : ticks.tick(id));
+  // The row menu (right-click, the ContextMenu key, Shift+F10 or a long press on a card). Open is a tap; Complete is the card's check circle.
+  const menu = useTaskMenu(t, {
+    openEditor: (id, row) => {
+      const lane = row.closest<HTMLElement>('.tb-lane')?.dataset.lane ?? null;
+      editFrom.current = { el: row, id, lane };
+      setEditId(id);
+    },
+  });
+  const menuTask = menu.open === null ? null : (rows.find((x) => x.id === menu.open!.id) ?? null);
+  // A task done or gone elsewhere, the editor or the sweep opening: the menu closes.
+  const menuGone = menu.open !== null && (menuTask === null || editId !== null || sweeping !== null || !menu.open.row.isConnected || ticks.pending.has(menu.open.id));
+  const { close: closeMenu } = menu;
+  useEffect(() => {
+    if (menuGone) closeMenu(false);
+  }, [menuGone, closeMenu]);
   // Free today: the calendar's free time in the working day against the estimates on today's board, whatever view is showing.
   const day = useDayFeed(useVisible());
   const todayLanes = buildBoard(rows, 'today', '', new Date(t.now)).lanes;
@@ -232,6 +249,11 @@ export function TasksPlace() {
                 Friday sweep <b>{chipCount}</b>
               </button>
             )}
+            {menu.note && (
+              <button type="button" className={`tb-mnote ${menu.note.kind}`} aria-label={`${menu.note.text}. Clear`} onClick={menu.clearNote}>
+                <span role={menu.note.kind === 'err' ? 'alert' : 'status'}>{menu.note.text}</span>
+              </button>
+            )}
             <span className="tb-sum">{note ?? stale ?? summary}</span>
             <span className="u-sr-only" role="status" aria-live="polite" aria-atomic="true">
               {note ?? stale ?? settledSummary}
@@ -283,6 +305,19 @@ export function TasksPlace() {
             subBusy={subBusyOf(editTask.id)}
             subError={t.subErrors[editTask.id]}
             onSubtask={(subId, done) => t.setSubtask(editTask.id, subId, done, subtaskAnnouncement(done))}
+            held={menu.busy(editTask.id)}
+          />
+        )}
+        {menu.open && menuTask && !menuGone && (
+          <TaskMenu
+            key={`${menu.open.id}:${menu.open.at?.x ?? 'k'}:${menu.open.at?.y ?? ''}`}
+            task={menuTask}
+            lists={known.lists}
+            row={menu.open.row}
+            at={menu.open.at}
+            busy={menu.busy(menuTask.id)}
+            onPick={(action) => menu.pick(menuTask, action)}
+            onClose={menu.close}
           />
         )}
         {sweeping === null && (
@@ -302,6 +337,7 @@ export function TasksPlace() {
                 }}
                 onDone={onDone}
                 onUndo={ticks.undo}
+                onMenu={menu.show}
               />
             ))}
           </div>
