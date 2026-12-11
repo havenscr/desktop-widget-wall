@@ -144,6 +144,26 @@ describe('the Watch search row is calm', () => {
   });
 });
 
+// jsdom draws nothing, so the box's place is its place among the card's rows: the same node, second, right under the head.
+const fieldPlace = () => {
+  const field = document.querySelector('.w-card > .w-field')!;
+  return { field, index: [...card().children].indexOf(field), above: field.previousElementSibling?.className };
+};
+
+describe('the Watch search row stays under the card head', () => {
+  it('keeps its node and its place when a click on the empty field opens the history', async () => {
+    render(<WatchCard />);
+    const before = fieldPlace();
+    expect(before.index).toBe(1);
+    expect(before.above).toBe('u-card-head');
+    point(input());
+    fireEvent.click(input());
+    await flush();
+    expect(document.querySelector('.w-card .wh')).not.toBeNull();
+    expect(fieldPlace()).toEqual(before);
+  });
+});
+
 describe('the Watch search field has no tip', () => {
   it('shows no hover card and reads Search YouTube, or paste any link', async () => {
     render(

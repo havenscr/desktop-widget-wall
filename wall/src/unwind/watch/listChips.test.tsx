@@ -70,6 +70,27 @@ afterEach(() => {
 });
 
 describe('the chip row', () => {
+  it('sits under the search row, which sits right under the card head; the list follows', async () => {
+    seed();
+    render(<WatchCard />);
+    await flush();
+    expect([...document.querySelector('.w-card')!.children].map((e) => e.className.split(' ')[0])).toEqual(['u-card-head', 'w-field', 'w-chiprow', 'w-list']);
+  });
+
+  it('gives way to the results while the search row keeps its node and its place under the head', async () => {
+    seed();
+    render(<WatchCard />);
+    await flush();
+    const field = document.querySelector('.w-card > .w-field')!;
+    await type('night drive');
+    await click(document.querySelector('.w-add')!);
+    expect(document.querySelector('.w-card .ws')).not.toBeNull();
+    expect(document.querySelector('.w-chiprow')).toBeNull();
+    expect(document.querySelector('.w-card > .w-field')).toBe(field);
+    expect(field.previousElementSibling?.className).toBe('u-card-head');
+    expect([...document.querySelector('.w-card')!.children].indexOf(field)).toBe(1);
+  });
+
   it('shows All, Live, Videos, Playlists, Twitch while one is saved, then tags by use, with counts', async () => {
     seed();
     render(<WatchCard />);
