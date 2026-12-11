@@ -12,6 +12,12 @@ import { framePoster, PlayerFrame } from './PlayerFrame';
 import { NO_REPORT, resetWatch, useWatchStore } from './store';
 import { UnwindView } from './testView';
 import { MAX_CHANNEL, MAX_MESSAGE, MAX_TITLE, readPlayerMessage, YOUTUBE_EMBED_ORIGIN } from './urls';
+import { noteChannel, resetChannelOf } from './channelOf';
+import { resetOwnDetails } from './ownDetails';
+import { resetYoutubeStatus } from '../ytmusic/status';
+import { useToolsStore } from '../../tools/store';
+// @ts-ignore node's own file call; the stylesheet rules are read as text.
+import { readFileSync } from 'node:fs';
 
 // Steps fake timers through several seconds at most; the limit keeps a stuck step from hanging CI.
 vi.setConfig({ testTimeout: 20_000 });
@@ -50,6 +56,9 @@ afterEach(() => {
   mocks.clear();
   resetNowPlaying();
   resetLastPlayed();
+  resetChannelOf();
+  resetOwnDetails();
+  resetYoutubeStatus();
   localStorage.clear();
   framePoster.render = null;
 });
@@ -362,10 +371,10 @@ describe('the left block', () => {
     expect(await tipText(title())).not.toContain('Saved as');
   });
 
-  it('the channel tip names the channel and where it comes from', async () => {
+  it('the channel line has no tip', async () => {
     await show(ITEMS[0]);
     act(() => useWatchStore.getState().setReport({ title: 'Real title', channel: 'Real channel' }));
-    expect(await tipText(by()!)).toContain('Channel: Real channel. As the player reports it.');
+    expect(await tipText(by()!)).toBe('');
   });
 
   it('shows a title with no channel line when the channel is not known', async () => {
@@ -400,6 +409,227 @@ describe('the left block', () => {
     act(() => useWatchStore.getState().play(ITEMS[1]));
     expect(title().textContent).toBe('YouTube live stream');
     expect(by()).toBeNull();
+  });
+});
+
+describe('the channel link', () => {
+  const CH = 'UCharborLightStudio00001';
+  const by = () => document.querySelector('.w-now .w-by') as HTMLElement | null;
+  let videoCalls: string[][];
+  let opened: Record<string, unknown>[];
+  // `slow` holds each details answer until `release` (with a channel id, or a failure when given false).
+  let release: (ok: boolean) => void = () => {};
+  function bridge({ signedIn = true, videos = 'ok', open = 'ok' }: { signedIn?: boolean; videos?: 'ok' | 'down' | 'nochannel' | 'slow'; open?: 'ok' | 'down' } = {}) {
+    videoCalls = [];
+    opened = [];
+    mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn, reason: null, searchesLeft: signedIn ? 20 : null }));
+    const answer = (ids: string[], withId: boolean) => ids.map((id) => ({ id, title: 'Real title', channel: 'Real channel', seconds: 60, ...(withId ? { channelId: CH } : {}) }));
+    mocks.set('wall2_youtube_videos', (args) => {
+      const ids = (args as { ids: string[] }).ids;
+      videoCalls.push(ids);
+      if (videos === 'down') throw new Error('busy');
+      if (videos === 'slow')
+        return new Promise((resolve, reject) => {
+          release = (ok) => (ok ? resolve(answer(ids, true)) : reject(new Error('busy')));
+        });
+      return answer(ids, videos === 'ok');
+    });
+    mocks.set('wall2_watch_open', (args) => {
+      if (open === 'down') throw new Error('Could not open the link');
+      opened.push(args as Record<string, unknown>);
+    });
+  }
+  const failLine = () => document.querySelector('.w-open-fail')?.textContent ?? null;
+  const V2 = 'Zz9yXwVu8tS';
+  // Every label named, so the list's own name back-fill sends no details call of its own.
+  const NAMED: SavedItem[] = [...ITEMS.map((i) => (i.kind === 'live' ? { ...i, label: 'Lofi radio' } : i)), { kind: 'video', id: V2, label: 'Second video' }];
+  /** Another video starts and reports its channel in the same render, so the channel line stays on the page. */
+  const switchTo = (item: SavedItem) =>
+    act(() => {
+      useWatchStore.getState().play(item);
+      useWatchStore.getState().setReport({ started: true, time: 30, duration: 300, title: 'Next title', channel: 'Next channel' });
+    });
+  async function show(item: SavedItem = NAMED[0]) {
+    // A status read the last test left in flight lands now (on a cleared bridge, as failed); start from no answer.
+    await flush();
+    resetYoutubeStatus();
+    localStorage.setItem(SAVED_KEY, JSON.stringify(NAMED));
+    resetWatch();
+    useWatchStore.getState().setTab('watch');
+    useWatchStore.getState().play(item);
+    useWatchStore.getState().setReport({ started: true });
+    render(
+      <>
+        <UnwindView />
+        <HoverTipLayer />
+      </>,
+    );
+    await flush();
+    act(() => useWatchStore.getState().setReport({ title: 'Real title', channel: 'Real channel' }));
+    await flush();
+  }
+  const tap = async () => {
+    fireEvent.click(by()!);
+    for (let i = 0; i < 5; i++) await flush();
+  };
+
+  it('signed in, the channel is a button with the name and a chevron, and no tip', async () => {
+    bridge();
+    await show();
+    expect(by()!.tagName).toBe('BUTTON');
+    expect(by()!.getAttribute('type')).toBe('button');
+    expect(by()!.textContent).toBe('Real channel');
+    expect(by()!.querySelector('svg.w-by-chev')).toBeTruthy();
+    fireEvent.mouseEnter(by()!);
+    await flush(TIP_DELAY_MS);
+    expect(document.querySelector('.hover-tip')).toBeNull();
+    expect(videoCalls).toEqual([]);
+  });
+
+  it('a channel unknown to the session takes one details call, and a second tap takes none', async () => {
+    bridge();
+    await show();
+    await tap();
+    expect(videoCalls).toEqual([[V]]);
+    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
+    await tap();
+    expect(videoCalls).toEqual([[V]]);
+    expect(opened).toEqual([{ kind: 'channel', id: CH }, { kind: 'channel', id: CH }]);
+  });
+
+  it('a channel the session knows opens with no details call, even signed out', async () => {
+    bridge({ signedIn: false });
+    noteChannel(V, CH);
+    await show();
+    expect(by()!.tagName).toBe('BUTTON');
+    await tap();
+    expect(videoCalls).toEqual([]);
+    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
+  });
+
+  it('signed out with no known channel, the name is plain text', async () => {
+    bridge({ signedIn: false });
+    await show();
+    expect(by()!.tagName).toBe('DIV');
+    expect(by()!.textContent).toBe('Real channel');
+    expect(by()!.querySelector('button, svg')).toBeNull();
+  });
+
+  it('applies to a live stream', async () => {
+    bridge();
+    await show(NAMED[1]);
+    await tap();
+    expect(videoCalls).toEqual([['Lofi_Live01']]);
+    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
+  });
+
+  it('a failed lookup says the channel could not be found and opens nothing', async () => {
+    bridge({ videos: 'down' });
+    await show();
+    await tap();
+    expect(opened).toEqual([]);
+    expect(screen.getByRole('alert').textContent).toBe('Could not find the channel');
+  });
+
+  it('an answer with no valid channel id says the channel could not be found', async () => {
+    bridge({ videos: 'nochannel' });
+    await show();
+    await tap();
+    expect(opened).toEqual([]);
+    expect(screen.getByRole('alert').textContent).toBe('Could not find the channel');
+  });
+
+  it('a found channel the browser does not open keeps the browser wording', async () => {
+    bridge({ open: 'down' });
+    noteChannel(V, CH);
+    await show();
+    await tap();
+    expect(screen.getByRole('alert').textContent).toBe('Could not open the browser');
+  });
+
+  it('an answer that comes back after the video changed opens nothing and shows no failure', async () => {
+    bridge({ videos: 'slow' });
+    await show();
+    await tap();
+    expect(videoCalls).toEqual([[V]]);
+    switchTo(NAMED[4]);
+    expect(by()!.textContent).toBe('Next channel');
+    await act(async () => release(true));
+    for (let i = 0; i < 5; i++) await flush();
+    expect(opened).toEqual([]);
+    expect(failLine()).toBeNull();
+    // A failure for the old video is dropped the same way.
+    await tap();
+    expect(videoCalls).toEqual([[V], [V2]]);
+    switchTo(NAMED[0]);
+    await act(async () => release(false));
+    for (let i = 0; i < 5; i++) await flush();
+    expect(failLine()).toBeNull();
+    expect(opened).toEqual([]);
+  });
+
+  it('an answer that comes back after the channel line went opens nothing', async () => {
+    bridge({ videos: 'slow' });
+    await show();
+    await tap();
+    act(() => useWatchStore.getState().play(NAMED[2]));
+    expect(by()).toBeNull();
+    await act(async () => release(true));
+    for (let i = 0; i < 5; i++) await flush();
+    expect(opened).toEqual([]);
+    expect(failLine()).toBeNull();
+  });
+
+  it('a change of video takes the failure down at once, and the position line comes back', async () => {
+    bridge({ videos: 'down' });
+    await show();
+    await tap();
+    expect(failLine()).toBe('Could not find the channel');
+    switchTo(NAMED[4]);
+    expect(failLine()).toBeNull();
+    expect(document.querySelector('.w-time .w-bar')).toBeTruthy();
+    // The same when the next item has no channel line at all (a playlist).
+    switchTo(NAMED[0]);
+    await tap();
+    expect(failLine()).toBe('Could not find the channel');
+    act(() => useWatchStore.getState().play(NAMED[2]));
+    expect(by()).toBeNull();
+    expect(failLine()).toBeNull();
+  });
+
+  it('a sign-in made in the Tools drawer turns the plain name into the link when the drawer closes', async () => {
+    let signedIn = false;
+    bridge();
+    mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn, reason: null, searchesLeft: signedIn ? 20 : null }));
+    await show();
+    expect(by()!.tagName).toBe('DIV');
+    act(() => useToolsStore.setState({ open: true }));
+    signedIn = true;
+    act(() => useToolsStore.setState({ open: false }));
+    await flush();
+    expect(by()!.tagName).toBe('BUTTON');
+    await tap();
+    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
+  });
+
+  it('the cut-name rule outranks the fit fade, wherever it sits in the stylesheet', () => {
+    const css = (readFileSync('src/styles/unwind.css', 'utf8') as string).replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap((m) => m[1]!.split(',').map((x) => x.trim()));
+    // Classes and attributes only (no ids, no elements): the count of each is the specificity.
+    const weight = (sel: string) => (sel.match(/\.[\w-]+|\[[^\]]+\]/g) ?? []).length;
+    const fade = selectors.filter((sel) => sel === ".fit-fade[data-cut='x']");
+    const link = selectors.filter((sel) => sel.includes('.w-by-link') && sel.endsWith("[data-cut='x']"));
+    expect(fade).toHaveLength(1);
+    expect(link).toHaveLength(1);
+    expect(weight(link[0]!)).toBeGreaterThan(weight(fade[0]!));
+  });
+
+  it('a bad channel id never reaches the session pairs', async () => {
+    bridge({ signedIn: false });
+    noteChannel(V, 'UCshort');
+    noteChannel(V, 'XXharborLightStudio00001');
+    await show();
+    expect(by()!.tagName).toBe('DIV');
   });
 });
 

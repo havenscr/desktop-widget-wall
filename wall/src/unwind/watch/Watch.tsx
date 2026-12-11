@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type FocusEvent, type SetStateAction, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import {
   IconBrandTwitch,
   IconBrandYoutube,
+  IconChevronRight,
   IconExternalLink,
   IconInfoCircle,
   IconMovie,
@@ -38,6 +39,8 @@ import { useWatchSearch } from './searchStore';
 import { useWorkLayerStore } from '../work/layerStore';
 import { canPlayLastOwn, playLastOwn } from '../lastOwn';
 import { useLastPlayed } from '../lastPlayed';
+import { findChannel, useKnowsChannel } from './channelOf';
+import { readYoutubeStatus, useYoutubeStatus, youtubeReady } from '../ytmusic/status';
 
 export { clock };
 
@@ -46,6 +49,9 @@ export const WATCH_TAB_ID = 'u-tab-watch';
 
 /** How long "Could not open the browser" stays in the control row. */
 export const OPEN_ERROR_MS = 5000;
+/** What the open line says failed: the browser did not open, or the channel of the playing video could not be found. */
+export type OpenFail = false | 'browser' | 'channel';
+type SetOpenFail = Dispatch<SetStateAction<OpenFail>>;
 
 /** The Open button's label for this kind. */
 export function openLabel(kind: WatchKind): string {
@@ -172,7 +178,7 @@ function Position({ live }: { live: boolean }) {
  * Twitch); under them the position, or the line asking for a click when autoplay was refused.
  * Twitch offers no messages to a frame, so only Stop and Open show for it.
  */
-function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { label: string }; openFailed: boolean; setOpenFailed: (on: boolean) => void }) {
+function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { label: string }; openFailed: OpenFail; setOpenFailed: SetOpenFail }) {
   const paused = useWatchStore((s) => s.paused);
   const muted = useWatchStore((s) => s.muted);
   const count = useWatchStore((s) => s.report.count);
@@ -202,7 +208,7 @@ function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { labe
     clearTimeout(failTimer.current);
     setOpenFailed(false);
     if (!(await openInBrowser(item, useWatchStore.getState().report.time))) {
-      setOpenFailed(true);
+      setOpenFailed('browser');
       failTimer.current = setTimeout(() => setOpenFailed(false), OPEN_ERROR_MS);
     }
   };
@@ -213,7 +219,7 @@ function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { labe
   if (openFailed)
     line = (
       <span className="w-open-fail" role="alert">
-        Could not open the browser
+        {openFailed === 'channel' ? 'Could not find the channel' : 'Could not open the browser'}
       </span>
     );
   else if (youtube && needsClick)
@@ -276,6 +282,88 @@ function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { labe
       <div className="w-time">{line}</div>
       {own?.next ? <NextLine own={own} /> : null}
     </>
+  );
+}
+
+/**
+ * The channel under the title. With the playing video's id known and either YouTube signed in or its channel already known this
+ * session, it is a button (the name and a chevron) that opens the channel in the browser: a known channel costs no YouTube call,
+ * else one details read on the first tap (cached for the session). Otherwise plain text. No tip either way.
+ */
+function ChannelLine({ name, videoId, setOpenFailed }: { name: string; videoId: string | null; setOpenFailed: SetOpenFail }) {
+  const ready = useYoutubeStatus(youtubeReady);
+  const unread = useYoutubeStatus((s) => s.status === null && !s.failed);
+  const knows = useKnowsChannel(videoId);
+  const drawerOpen = useToolsStore((s) => s.open);
+  // The video a lookup is running for (a second tap on it waits for that one).
+  const busy = useRef<string | null>(null);
+  const failTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The video a lookup answers for: an answer that comes back after the video changed or the line went is dropped.
+  const current = useRef<string | null>(null);
+  useEffect(() => {
+    current.current = videoId;
+    return () => {
+      current.current = null;
+    };
+  }, [videoId]);
+  // The failure this line put up, so a change of video (or the line going) takes down that one only.
+  const shown = useRef<OpenFail>(false);
+  // Whether YouTube is signed in is read once if nothing has asked yet (the Listen side polls it; Watch alone may not have).
+  useEffect(() => {
+    if (videoId && unread) void readYoutubeStatus();
+  }, [videoId, unread]);
+  // A sign-in happens in the Tools drawer: read the status again when it closes, as the rest of the wall does.
+  const wasOpen = useRef(drawerOpen);
+  useEffect(() => {
+    if (wasOpen.current && !drawerOpen && videoId && !ready) void readYoutubeStatus();
+    wasOpen.current = drawerOpen;
+  }, [drawerOpen, videoId, ready]);
+  useEffect(
+    () => () => {
+      clearTimeout(failTimer.current);
+      const mine = shown.current;
+      shown.current = false;
+      if (mine) setOpenFailed((was) => (was === mine ? false : was));
+    },
+    [videoId, setOpenFailed],
+  );
+  if (!videoId || !(ready || knows))
+    return (
+      <FitTitle top={24} boxH={32} lh={1.3} className="w-by">
+        {name}
+      </FitTitle>
+    );
+  const fail = (why: Exclude<OpenFail, false>) => {
+    shown.current = why;
+    setOpenFailed(why);
+    failTimer.current = setTimeout(() => {
+      shown.current = false;
+      setOpenFailed((was) => (was === why ? false : was));
+    }, OPEN_ERROR_MS);
+  };
+  const open = async () => {
+    const asked = videoId;
+    if (busy.current === asked) return;
+    busy.current = asked;
+    clearTimeout(failTimer.current);
+    shown.current = false;
+    setOpenFailed(false);
+    try {
+      const id = await findChannel(asked);
+      if (current.current !== asked) return;
+      if (!id) return fail('channel');
+      const opened = await openInBrowser({ kind: 'channel', id });
+      if (current.current !== asked) return;
+      if (!opened) fail('browser');
+    } finally {
+      if (busy.current === asked) busy.current = null;
+    }
+  };
+  return (
+    <FitTitle as="button" type="button" top={24} boxH={32} lh={1.3} className="w-by w-by-link" onClick={() => void open()}>
+      <span className="w-by-name">{name}</span>
+      <IconChevronRight className="w-by-chev" size="0.75em" stroke={2.25} aria-hidden="true" />
+    </FitTitle>
   );
 }
 
@@ -476,7 +564,7 @@ export function WatchPanel() {
   // sky layers: the moon keeps clear of the left block, playing or not.
   const [nowEl, setNowEl] = useState<HTMLDivElement | null>(null);
   useSkyKeepClear('watch-now', nowEl);
-  const [openFailed, setOpenFailed] = useState(false);
+  const [openFailed, setOpenFailed] = useState<OpenFail>(false);
   // Notices never hide: the click line, the hint line and an open failure keep the block shown.
   // So does the sheet the gear opened: the row (and the lit gear) stays while it is open.
   // Rule for the three resting parts (controls, Watch list card, moods line): each rests unless IT is in use or held; what holds
@@ -615,11 +703,7 @@ export function WatchPanel() {
         >
           {shownTitle}
         </FitTitle>
-        {channel ? (
-          <FitTitle top={24} boxH={32} lh={1.3} className="w-by" {...tip(`Channel: ${channel}. As the player reports it.`)}>
-            {channel}
-          </FitTitle>
-        ) : null}
+        {channel ? <ChannelLine name={channel} videoId={own ? own.videoId : single ? playing.id : null} setOpenFailed={setOpenFailed} /> : null}
         <div className="w-sub" title="It plays on when you go to Listen or another place. It stops by itself when the screens or the display go off, Windows locks or a call starts.">
           {own?.note ? (
             <span className="own-skip" role="status">

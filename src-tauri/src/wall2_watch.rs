@@ -2,8 +2,9 @@
 //!
 //! The page sends only a kind and an id, never an address. Both are checked again here with
 //! the same rules the page uses (a YouTube video or live stream id is exactly 11 of
-//! `[A-Za-z0-9_-]`, a playlist id 13 to 64 of the same, a Twitch login 3 to 25 of
-//! `[a-z0-9_]`), and the address is built here on one of three fixed prefixes. Only the
+//! `[A-Za-z0-9_-]`, a playlist id 13 to 64 of the same, a channel id exactly 24 of the same
+//! starting `UC`, a Twitch login 3 to 25 of `[a-z0-9_]`), and the address is built here on
+//! one of four fixed prefixes. Only the
 //! `wall2` window may call it. Errors are short and never echo what was sent.
 
 use tauri_plugin_opener::OpenerExt;
@@ -22,6 +23,10 @@ fn valid_playlist_id(id: &str) -> bool {
     (13..=64).contains(&id.len()) && id_chars(id, true)
 }
 
+fn valid_channel_id(id: &str) -> bool {
+    id.len() == 24 && id.starts_with("UC") && id_chars(id, true)
+}
+
 fn valid_login(id: &str) -> bool {
     (3..=25).contains(&id.len()) && id_chars(id, false)
 }
@@ -31,6 +36,7 @@ pub(crate) fn watch_link(kind: &str, id: &str) -> Result<String, String> {
     match kind {
         "video" | "live" if valid_video_id(id) => Ok(format!("https://www.youtube.com/watch?v={id}")),
         "playlist" if valid_playlist_id(id) => Ok(format!("https://www.youtube.com/playlist?list={id}")),
+        "channel" if valid_channel_id(id) => Ok(format!("https://www.youtube.com/channel/{id}")),
         "twitch" if valid_login(id) => Ok(format!("https://www.twitch.tv/{id}")),
         _ => Err(UNKNOWN.to_string()),
     }
@@ -39,7 +45,7 @@ pub(crate) fn watch_link(kind: &str, id: &str) -> Result<String, String> {
 /// The latest start time passed on (a week of seconds); anything past it is left off.
 const MAX_AT: u32 = 7 * 24 * 3600;
 
-/// `watch_link`, starting a video (not a live stream, a playlist or Twitch) at `at` whole
+/// `watch_link`, starting a video (not a live stream, a playlist, a channel or Twitch) at `at` whole
 /// seconds when given, more than zero and at most `MAX_AT`. The number is formatted here.
 pub(crate) fn watch_link_at(kind: &str, id: &str, at: Option<u32>) -> Result<String, String> {
     let url = watch_link(kind, id)?;
@@ -55,8 +61,9 @@ fn check_open(label: &str, kind: &str, id: &str, at: Option<u32>) -> Result<Stri
     watch_link_at(kind, id, at)
 }
 
-/// Open a saved Watch item in the browser ("Open in YouTube" or "Open on Twitch"), a video at
-/// the time the player last reported when the page passes one.
+/// Open a saved Watch item in the browser ("Open in YouTube" or "Open on Twitch"), or the
+/// channel of the video playing, a video at the time the player last reported when the page
+/// passes one.
 #[tauri::command]
 pub fn wall2_watch_open(window: tauri::WebviewWindow, app: tauri::AppHandle, kind: String, id: String, at: Option<u32>) -> Result<(), String> {
     let url = check_open(window.label(), &kind, &id, at)?;
@@ -68,11 +75,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builds_the_three_addresses() {
+    fn builds_the_four_addresses() {
         assert_eq!(watch_link("video", "Ab3dEfGh1jK").unwrap(), "https://www.youtube.com/watch?v=Ab3dEfGh1jK");
         assert_eq!(watch_link("live", "Lofi_Live-1").unwrap(), "https://www.youtube.com/watch?v=Lofi_Live-1");
         assert_eq!(watch_link("playlist", "PLmockPlaylist0001").unwrap(), "https://www.youtube.com/playlist?list=PLmockPlaylist0001");
         assert_eq!(watch_link("twitch", "pixel_harbor").unwrap(), "https://www.twitch.tv/pixel_harbor");
+        assert_eq!(watch_link("channel", "UCabc_DEF-ghijklmnopqrst").unwrap(), "https://www.youtube.com/channel/UCabc_DEF-ghijklmnopqrst");
+    }
+
+    #[test]
+    fn refuses_bad_channel_ids_and_ignores_the_time() {
+        for id in ["UCabcdefghijklmnopqrstu", "UCabcdefghijklmnopqrstuvw", "XXabcdefghijklmnopqrstuv", "ucabcdefghijklmnopqrstuv", "UCabcdefghij/lmnopqrstuv", "UCabcdefghij.lmnopqrstuv", "UCabcdefghij lmnopqrstuv", ""] {
+            assert_eq!(watch_link("channel", id), Err(UNKNOWN.to_string()), "{id}");
+        }
+        assert_eq!(watch_link("video", "UCabcdefghijklmnopqrstuv"), Err(UNKNOWN.to_string()));
+        assert_eq!(watch_link_at("channel", "UCabcdefghijklmnopqrstuv", Some(60)).unwrap(), "https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv");
     }
 
     #[test]

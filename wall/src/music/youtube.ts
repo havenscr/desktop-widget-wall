@@ -3,7 +3,7 @@ import { invoke } from '../bridge/tauri';
 /**
  * What the wall may know about the YouTube sign-in: whether a Google client is set up, whether a
  * sign-in is stored, and one fixed word. The client id, the client secret and the tokens never
- * come back from Rust. `searchesLeft` is the search budget of the day (about 100, counted from midnight
+ * come back from Rust. `searchesLeft` is the search budget of the day (20 searches, counted from midnight
  * Pacific), only while signed in.
  */
 export interface YoutubeStatus { setup: boolean; signedIn: boolean; reason: string | null; searchesLeft: number | null }
@@ -16,9 +16,9 @@ export type YtPlayable = 'yes' | 'embed' | 'private' | 'removed' | 'region';
  * when YouTube gave none (a hidden like count): `views` and `likes` are counts, `published` is the upload day as
  * `YYYY-MM-DD`, `description` is one line of at most 600 characters.
  */
-export interface YtVideo { id: string; title: string; channel: string; seconds: number; thumb: string | null; playable: YtPlayable; views?: number | null; likes?: number | null; published?: string | null; description?: string | null }
+export interface YtVideo { id: string; title: string; channel: string; /** The channel's id when YouTube gave a valid one (older builds send none). */ channelId?: string | null; seconds: number; thumb: string | null; playable: YtPlayable; views?: number | null; likes?: number | null; published?: string | null; description?: string | null }
 /** What YouTube says about one video of an own playlist. `seconds` is null for a live video or when no length came back. */
-export interface YtDetail { id: string; title: string | null; channel: string | null; seconds: number | null; /** Views, when the details call says (older builds send none). */ views?: number | null; /** The upload day (YYYY-MM-DD), when Google gave one (older builds send none). */ published?: string | null; /** True when the video is streaming live right now, false when not (from the same details call; never stored). Absent when Google gave none or on older builds. */ live?: boolean | null; /** Development mocks only (a drawn motif, so no picture is fetched); Rust sends none. */ thumb?: string | null }
+export interface YtDetail { id: string; title: string | null; channel: string | null; /** The channel's id when YouTube gave a valid one (older builds send none). */ channelId?: string | null; seconds: number | null; /** Views, when the details call says (older builds send none). */ views?: number | null; /** The upload day (YYYY-MM-DD), when Google gave one (older builds send none). */ published?: string | null; /** True when the video is streaming live right now, false when not (from the same details call; never stored). Absent when Google gave none or on older builds. */ live?: boolean | null; /** Development mocks only (a drawn motif, so no picture is fetched); Rust sends none. */ thumb?: string | null }
 /** One play the wall made: a video id and when it started (seconds since 1970). Nothing else is kept. */
 export interface YtPlayed { id: string; at: number }
 /** The answer of a playlist search: the playlists and what is left of the day's search budget. */

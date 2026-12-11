@@ -2526,7 +2526,17 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   live item that still has its default label ("YouTube video", "YouTube live stream") takes the
   title as its label once, unless its name field is open; a label the owner typed is never
   changed. A playlist keeps its label and shows no channel; Twitch is unchanged. At rest the
-  channel line fades with the kind and status lines. There is no
+  channel line fades with the kind and status lines.
+  The channel line is a link (a button with the name, underlined, and a chevron, in the same 32 px
+  FitTitle box) when the playing video's id is known (a video, a live stream, or a video of an own
+  playlist) and YouTube is signed in or this session already knows its channel (`channelOf.ts`: pairs
+  from Watch search answers and channel uploads played from the list, never stored). A tap opens
+  the channel in the browser through `wall2_watch_open` with kind `channel`: a known pair costs no
+  YouTube call, else one `wall2_youtube_videos` read (1 unit, cached for the session and 24 hours in
+  Rust, counted against the hourly details cap); playing never calls. A failed lookup shows "Could not
+  find the channel" and a failed open "Could not open the browser"; an answer that lands after the
+  video changed is dropped, and a change of video takes the line down. The status is read again when
+  the Tools drawer closes. Signed out with no known pair it is plain text. It has no tip. There is no
   Look switch under it and no row of its own for the gear: the looks are chosen in the gear's
   sheet (five picture tiles, or one choice per kind) and in the Tools drawer's Video look.
 - **The control row** (`Watch.tsx`, in the left block under the title, the left wing's small
@@ -2544,7 +2554,8 @@ there, still playing, when the owner comes back (see "The stage layer" below).
 - **Open in YouTube** (or Open on Twitch): always in the control row, a round icon button (`openInBrowser.ts` holds the call, shared with the library's playlist header). It calls
   `wall2_watch_open` (`src-tauri/src/wall2_watch.rs`, `wall2` window only) with the kind and
   id; Rust checks them again with the same rules and builds
-  `https://www.youtube.com/watch?v=<id>`, `https://www.youtube.com/playlist?list=<id>` or
+  `https://www.youtube.com/watch?v=<id>`, `https://www.youtube.com/playlist?list=<id>`,
+  `https://www.youtube.com/channel/<id>` (the channel link; `UC` and 22 more) or
   `https://www.twitch.tv/<login>` itself. The page never passes an address.
 - **Looks** (`looks.ts`, `Watch.tsx`): `feather` (the video in the sky left of the list, its
   edges masked soft, the picture fully visible, in front of the mountains (the owner's choice),

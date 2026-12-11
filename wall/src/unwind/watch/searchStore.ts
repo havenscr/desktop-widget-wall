@@ -4,6 +4,7 @@ import { DEFAULT_SORT, SORT_CHOICES, searchWords, ytProblem, type YtProblem, typ
 import { readYoutubeStatus } from '../ytmusic/status';
 import { isLinkText } from './links';
 import { noteSearchResults, recordSearch } from './searchHistory';
+import { noteChannels } from './channelOf';
 
 export { isLinkText };
 
@@ -89,6 +90,8 @@ export async function runWatchSearch(text: string): Promise<void> {
   try {
     const page = await youtube.search(words, true);
     const items = Array.isArray(page?.items) ? page.items : [];
+    // Each answer names its channel: the now-playing channel link of a video played from here needs no call.
+    noteChannels(items);
     // Only the request still current sets the count, as only it sets the results shown: an older answer for the same words is dropped.
     if (mine === seq) {
       noteSearchResults(words, items.length);

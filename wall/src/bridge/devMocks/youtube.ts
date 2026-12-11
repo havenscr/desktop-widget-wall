@@ -58,6 +58,8 @@ const SONGS: [string, string][] = [['Glass Harbor', 'Mira Vale'], ['Low Tide Mot
 const LONG_STEM = 'an extremely long name for late evenings when the lights are low and the rain keeps going and going';
 const vid = (n: number) => `mock${String(n).padStart(7, '0')}`.slice(0, 11).padEnd(11, 'x');
 const listId = (n: number) => `PLmocklist${String(n).padStart(3, '0')}`;
+/** A channel id of the right shape (`UC` and 22 more) for a number: the now-playing channel link opens it. */
+const mockChannelId = (n: number) => `UCmockchannel${String(n % 100_000_000_000).padStart(11, '0')}`;
 
 export function registerYoutubeMocks(): void {
   const mode = () => new URLSearchParams(window.location.search).get('youtube') ?? 'off';
@@ -73,6 +75,7 @@ export function registerYoutubeMocks(): void {
     id: vid(n),
     title: long() ? `${stem[0]}, ${LONG_STEM}` : stem[0],
     channel: long() ? `${stem[1]} and the Lantern Choir with the Quiet Geometry Orchestra, a very long channel name` : stem[1],
+    channelId: mockChannelId(n % SONGS.length),
     seconds: playable === 'removed' || playable === 'private' ? 0 : n === 0 ? 214 : 150 + ((n * 37) % 240),
     thumb: motif(n),
     playable,
@@ -179,7 +182,7 @@ export function registerYoutubeMocks(): void {
     return ids.map((id) => {
       const hash = Array.from(id).reduce((sum, char) => (sum * 33 + char.charCodeAt(0)) >>> 0, 0);
       const song = SONGS[hash % SONGS.length];
-      return { id, title: song[0], channel: song[1], seconds: 150 + (hash % 240), views: 1000 + (hash % 900_000), published: mockDay(hash), thumb: motif(hash) } satisfies YtDetail;
+      return { id, title: song[0], channel: song[1], channelId: mockChannelId(hash % SONGS.length), seconds: 150 + (hash % 240), views: 1000 + (hash % 900_000), published: mockDay(hash), thumb: motif(hash) } satisfies YtDetail;
     });
   });
   // The play record: `ytplayed=` seeds it in a development build (`none`, or a count up to 12; default 6; the times are days back).

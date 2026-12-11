@@ -528,8 +528,8 @@ const VIDEO_PARTS: &str = "snippet,contentDetails,status,statistics";
 
 /// The fields mask of every `videos.list` call: titles, the channel's name, the upload date, the first
 /// part of the description, the length, the embed and privacy flags, any region rule, and the view and
-/// like counts. Never the tags or the comments.
-const VIDEO_FIELDS: &str = "items(id,snippet(title,channelTitle,publishedAt,description,liveBroadcastContent),contentDetails(duration,regionRestriction),status(embeddable,privacyStatus),statistics(viewCount,likeCount))";
+/// like counts, and the channel's id. Never the tags or the comments.
+const VIDEO_FIELDS: &str = "items(id,snippet(title,channelTitle,channelId,publishedAt,description,liveBroadcastContent),contentDetails(duration,regionRestriction),status(embeddable,privacyStatus),statistics(viewCount,likeCount))";
 
 /// The most characters of a description kept.
 const DESCRIPTION_MAX: usize = 600;
@@ -540,11 +540,11 @@ pub struct YtPlaylist { id: String, title: String, count: u64, thumb: Option<Str
 
 /// One video, as the page sees it. `playable` is one of `yes`, `embed`, `private`, `removed`, `region`.
 #[derive(Debug, Serialize, Clone, PartialEq)]
-pub struct YtVideo { id: String, title: String, channel: String, seconds: u64, thumb: Option<String>, playable: &'static str, views: Option<u64>, likes: Option<u64>, published: Option<String>, description: Option<String> }
+pub struct YtVideo { id: String, title: String, channel: String, #[serde(rename = "channelId")] channel_id: Option<String>, seconds: u64, thumb: Option<String>, playable: &'static str, views: Option<u64>, likes: Option<u64>, published: Option<String>, description: Option<String> }
 
 /// What `videos.list` told us about one video an own playlist holds. Each field is absent when Google gave none.
 #[derive(Debug, Serialize, Clone, PartialEq)]
-pub struct YtDetail { id: String, title: Option<String>, channel: Option<String>, seconds: Option<u64>, views: Option<u64>, published: Option<String>, live: Option<bool> }
+pub struct YtDetail { id: String, title: Option<String>, channel: Option<String>, #[serde(rename = "channelId")] channel_id: Option<String>, seconds: Option<u64>, views: Option<u64>, published: Option<String>, live: Option<bool> }
 
 /// A page of answers and the token of the next page, if any.
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -679,7 +679,7 @@ impl<V: Clone> Cache<V> {
 
 /// What `videos.list` told us about one video.
 #[derive(Clone)]
-struct Detail { title: Option<String>, channel: Option<String>, seconds: u64, playable: &'static str, views: Option<u64>, likes: Option<u64>, published: Option<String>, description: Option<String>, live: Option<bool> }
+struct Detail { title: Option<String>, channel: Option<String>, channel_id: Option<String>, seconds: u64, playable: &'static str, views: Option<u64>, likes: Option<u64>, published: Option<String>, description: Option<String>, live: Option<bool> }
 
 struct Library {
     playlists: Cache<Page<YtPlaylist>>,
@@ -828,6 +828,8 @@ fn detail_of(video: &Value) -> Option<(String, Detail)> {
     Some((id, Detail {
         title: clean_text(snippet.and_then(|s| s.get("title")), 200),
         channel: clean_text(snippet.and_then(|s| s.get("channelTitle")), 100),
+        // Kept only when it is a channel id (`UC` and 22 more of `[A-Za-z0-9_-]`): the link opens it.
+        channel_id: snippet.and_then(|s| s.get("channelId")).and_then(Value::as_str).filter(|v| channels::valid_channel_id(v)).map(str::to_string),
         seconds,
         playable: playable_of(video),
         views: count_of(video.pointer("/statistics/viewCount")),
@@ -880,6 +882,7 @@ fn video_row(id: &str, detail: Option<&Detail>, title: Option<String>, channel: 
         id: id.to_string(),
         title: detail.and_then(|d| d.title.clone()).or(title).unwrap_or_else(|| "Untitled".to_string()),
         channel: detail.and_then(|d| d.channel.clone()).or(channel).unwrap_or_default(),
+        channel_id: detail.and_then(|d| d.channel_id.clone()),
         seconds: detail.map_or(0, |d| d.seconds),
         thumb: Some(video_thumb(id)),
         playable,
@@ -965,7 +968,7 @@ fn video_details_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtDetail>, &'stat
         if detail.playable == "private" { return None }
         let seconds = (detail.seconds != 0).then_some(detail.seconds);
         if detail.title.is_none() && detail.channel.is_none() && seconds.is_none() { return None }
-        Some(YtDetail { id, title: detail.title, channel: detail.channel, seconds, views: detail.views, published: detail.published, live: detail.live })
+        Some(YtDetail { id, title: detail.title, channel: detail.channel, channel_id: detail.channel_id, seconds, views: detail.views, published: detail.published, live: detail.live })
     }).collect())
 }
 
@@ -1994,7 +1997,31 @@ mod tests {
         token_in_memory();
         let http = FakeHttp::reads(vec![ok(json!({ "items": [video(VID_A, "One", "PT1M", json!({}))] }))], vec![]);
         let got = run(&http, &FakeCreds::new(Some("stored-refresh")), &clock(T0), |c| video_details_with(c, &[VID_A.into(), VID_B.into()])).unwrap();
-        assert_eq!(got, vec![YtDetail { id: VID_A.into(), title: Some("One".into()), channel: Some("Mira Vale".into()), seconds: Some(60), views: None, published: None, live: None }]);
+        assert_eq!(got, vec![YtDetail { id: VID_A.into(), title: Some("One".into()), channel: Some("Mira Vale".into()), channel_id: None, seconds: Some(60), views: None, published: None, live: None }]);
+    }
+
+    #[test]
+    fn own_details_keep_a_channel_id_only_when_it_is_one() {
+        let _t = exclusive();
+        clear_library(false);
+        token_in_memory();
+        let good = "UCabcdefghijklmnopqrstuv";
+        let snippet = |cid: Value| json!({ "snippet": { "title": "T", "channelTitle": "C", "channelId": cid } });
+        let http = FakeHttp::reads(vec![ok(json!({ "items": [
+            video(VID_A, "T", "PT1M", snippet(json!(good))),
+            video(VID_B, "T", "PT1M", snippet(json!("UCabcdefghijklmnopqrstu"))),
+            video(VID_C, "T", "PT1M", snippet(json!("XXabcdefghijklmnopqrstuv"))),
+            video(VID_D, "T", "PT1M", snippet(json!("UCabcdefghijklmnopq/../x"))),
+            video(VID_E, "T", "PT1M", snippet(json!(42))),
+        ] }))], vec![]);
+        let ids: Vec<String> = [VID_A, VID_B, VID_C, VID_D, VID_E].iter().map(|s| s.to_string()).collect();
+        let got = run(&http, &FakeCreds::new(Some("stored-refresh")), &clock(T0), |c| video_details_with(c, &ids)).unwrap();
+        let cids: Vec<Option<&str>> = got.iter().map(|d| d.channel_id.as_deref()).collect();
+        assert_eq!(cids, vec![Some(good), None, None, None, None]);
+        let urls = http.get_urls();
+        assert_eq!(urls.len(), 1);
+        assert!(urls[0].contains("channelId"), "the fields mask asks for the channel id");
+        assert_eq!(serde_json::to_value(&got[0]).unwrap()["channelId"], json!(good));
     }
 
     #[test]
@@ -2044,10 +2071,10 @@ mod tests {
         assert_eq!(got[1].seconds, Some(3760));
         assert_eq!(got[1].views, Some(2_400_000));
         assert_eq!(got[0].views, None);
-        assert_eq!(got[2], YtDetail { id: VID_D.into(), title: Some("Calendar".into()), channel: Some("Channel".into()), seconds: None, views: None, published: None, live: None });
+        assert_eq!(got[2], YtDetail { id: VID_D.into(), title: Some("Calendar".into()), channel: Some("Channel".into()), channel_id: None, seconds: None, views: None, published: None, live: None });
         assert_eq!(got[3].seconds, None);
         assert_eq!(got[4].seconds, None);
-        assert_eq!(got[5], YtDetail { id: "GGGGGGGGGGG".into(), title: None, channel: None, seconds: Some(120), views: None, published: None, live: None });
+        assert_eq!(got[5], YtDetail { id: "GGGGGGGGGGG".into(), title: None, channel: None, channel_id: None, seconds: Some(120), views: None, published: None, live: None });
         let calls = lock(&http.get_calls).clone();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].1, "access-one");
