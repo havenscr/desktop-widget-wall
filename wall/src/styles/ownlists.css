@@ -1202,16 +1202,18 @@ button.ws-play[aria-disabled='true'] {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
-/* A found video's channel name: its own button over a hidden copy of the name, so the line keeps its place. */
+/* A found video's channel name: its own button over a hidden copy of the name, so the line keeps its place. Its 32 px
+   hit area starts at the name's line and reaches 12 px into the 14 px gap below the cell, clear of the title above. */
 .ws-chgap {
   visibility: hidden;
 }
 .ws-ch {
   position: absolute;
   left: 10px;
-  bottom: -4px;
+  bottom: -12px;
+  min-width: 32px;
   max-width: calc(100% - 20px);
-  padding: 4px 0;
+  padding: 0 0 12px;
   font: 400 16px/1.25 var(--body);
   color: #a39bc6;
   text-align: left;
@@ -1228,7 +1230,7 @@ button.ws-play[aria-disabled='true'] {
 /* In the list the name sits under the title (thumb 80 + gap 12), clear of the views, length and plus (200 px). */
 .ws-list .ws-ch {
   left: 92px;
-  top: 24px;
+  top: 22px;
   bottom: auto;
   max-width: calc(100% - 292px);
 }

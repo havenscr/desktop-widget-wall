@@ -283,8 +283,10 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   That leaves about 1,000 of the 10,000 for list pages (`playlists.list`, `playlistItems.list`, one unit
   a page, cached for 10 to 60 minutes, at most 40 pages of a list), which have no daily cap of their own.
   A Watch mixed search is one of the 20 searches plus up to three one-unit reads (`videos.list`,
-  `channels.list`, `playlists.list`), so at most 60 a day come out of that 1,000. Raise one cap
-  only by lowering another.
+  `channels.list`, `playlists.list`), so at most 60 a day come out of that 1,000. The Watch channel
+  page's two reads (`channels.list` for its name and counts, `playlists.list` for its playlists) share
+  12 an hour, at most 288 a day from it, which leaves about 650 for list pages. Raise one cap only by
+  lowering another.
 - **Posting a new message.** While the card shows a live broadcast with chat open (also with no comments yet), the comment bar (account
   chips, text box, Send) is always visible under the list; there is no Comment button to press. In new-comment mode it has no header line, and
   Send carries a hover tip ("Pick an account first", then the posts-left note near the daily cap). Reply switches the same bar to reply mode
@@ -2533,10 +2535,11 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   FitTitle box) when the playing video's id is known (a video, a live stream, or a video of an own
   playlist) and YouTube is signed in or this session already knows its channel (`channelOf.ts`: pairs
   from Watch search answers and channel uploads played from the list, never stored). A tap opens
-  the channel in the browser through `wall2_watch_open` with kind `channel`: a known pair costs no
-  YouTube call, else one `wall2_youtube_videos` read (1 unit, cached for the session and 24 hours in
-  Rust, counted against the hourly details cap); playing never calls. A failed lookup shows "Could not
-  find the channel" and a failed open "Could not open the browser"; an answer that lands after the
+  the channel's page in the Watch card (see "Channel page"; its Open in Firefox button goes on to the browser
+  through `wall2_watch_open` with kind `channel`): a known pair costs no YouTube call, else one
+  `wall2_youtube_videos` read (1 unit, cached for the session and 24 hours in Rust, counted against the
+  hourly details cap); playing never calls. A failed lookup shows "Could not find the channel" and a
+  failed open from the page "Could not open the browser"; an answer that lands after the
   video changed is dropped, and a change of video takes the line down. The status is read again when
   the Tools drawer closes. Signed out with no known pair it is plain text. It has no tip. There is no
   Look switch under it and no row of its own for the gear: the looks are chosen in the gear's
@@ -2776,6 +2779,24 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   are cached 24 hours. Every id is checked in Rust (a channel is UC plus 22 characters, a playlist 13 to 64) and again
   in `keepMixed` before it is drawn; all text from YouTube is display text only. Sign out clears every cache. Dev:
   `?wmix=full|nochannel|noplaylists|nothing` (nothing: videos only). Fit areas `watch-mixed-search` and `watch-search`.
+- **Channel page** (`ChannelPage.tsx`, `searchStore.ts` `openChannelPage`, `wall2_youtube_channel_info` and
+  `wall2_youtube_channel_playlists` in `wall2_youtube/channels.rs`): a channel's page inside the Watch card, opened
+  from the chevron on the found channel's card, from a channel name on a found video (its own button beside the
+  row's play button, never inside it; only when the video names a valid channel id) or from the now-playing channel
+  line. The bar has ‹ Results (when it opened over the results) and ‹ Watch list; then the face, name and
+  "1.2M subscribers · 340 videos", Follow (the same toggle as the card) and Open in Firefox; then two tabs. Uploads
+  is the channel's public feed (no sign-in, no search spent; a busy answer, since Rust reads one feed at a time, is
+  asked once more after 1.5 seconds), each row "2 days ago · 1:58:10" with the length from one details read when
+  signed in. Playlists N is read when the page opens (signed in; signed out the tab asks for a sign-in) and lists
+  the public playlists with at least one video. A tap on a row plays it on the wall (waiting while a call is on).
+  Escape, or ‹ Results, goes back to the results scrolled where they were with the focus on the control that
+  opened the page; opened from the now-playing line it goes back to the list with the focus on that line. Rust
+  refuses a bad id or a signed-out state before sending; `channel_info` answers from the 24 hour channel cache the
+  mixed search fills (a found channel costs nothing), `channel_playlists` reads `playlists.list` (`channelId`,
+  `maxResults=50`, kept an hour, ids 13 to 64 with a count above 0), and the two share a cap of 12 reads an hour
+  (`busy` past it). Every id and picture is checked again before it is drawn; all text is display text only. Sign
+  out clears both caches. Dev: `?wchanpage=ok|slow|busy|noplaylists` (any value draws the upload pictures). Fit
+  area `watch-channel-page`.
 - **Search history** (`searchHistory.ts`, `SearchedTab.tsx`, `HistoryPanel.tsx`): the panel the empty search box
   opens has a Played | Searched tab switch (tab roles; Left, Right, Home and End move between them) beside the Watch
   list button. It opens on Played, which is the play history as before; the last tab used is kept for the session only
