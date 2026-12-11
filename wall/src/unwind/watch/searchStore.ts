@@ -129,7 +129,8 @@ export async function runWatchSearch(text: string): Promise<void> {
     noteChannels(kept.videos);
     // Only the request still current sets the count, as only it sets the results shown: an older answer for the same words is dropped.
     if (mine === seq) {
-      noteSearchResults(words, kept.videos.length);
+      // The count is everything found: the channel and the playlists too (a channel-only answer is not "0 results").
+      noteSearchResults(words, kept.videos.length + (kept.channel ? 1 : 0) + kept.playlists.length);
       useWatchSearch.setState({ found: { ...kept, loading: false, problem: null } });
     }
   } catch (e) {

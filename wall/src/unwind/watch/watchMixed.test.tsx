@@ -10,6 +10,7 @@ import { WatchCard } from './WatchCard';
 import { channelFacts } from './WatchSearch';
 import { closeWatchSearch, keepMixed, loadSort, loadView, useWatchSearch } from './searchStore';
 import { MAX_SAVED, SAVED_KEY } from './saved';
+import { useSearchHistory } from './searchHistory';
 import { resetWatch, useWatchStore } from './store';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -171,6 +172,12 @@ describe('the mixed results', () => {
     expect(document.querySelector('.wsc')).toBeTruthy();
     expect(document.querySelectorAll('.wsp-item')).toHaveLength(2);
     expect(screen.getByText('No videos that play here. Try other words.')).toBeTruthy();
+  });
+
+  it('counts the channel and the playlists in the Searched history, so a channel-only answer is not 0 results', async () => {
+    mixed.mockImplementation(() => answer({ videos: [], playlists: [list(1)] }));
+    await search('only a channel');
+    expect(useSearchHistory.getState().items[0]).toMatchObject({ results: 2 });
   });
 
   it('says nothing was found when every section is empty', async () => {
