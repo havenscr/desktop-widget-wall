@@ -1124,7 +1124,7 @@ button.ws-play[aria-disabled='true'] {
 .wsc {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -1187,7 +1187,8 @@ button.ws-play[aria-disabled='true'] {
   place-items: center;
   width: 32px;
   height: 36px;
-  margin: 0 -6px 0 -6px;
+  /* Pulled toward Follow and into the card's padding so "Following" still leaves the counts two lines (205 px). */
+  margin: 0 -10px 0 -8px;
   border-radius: 10px;
   color: var(--tx);
 }
