@@ -46,7 +46,12 @@ function measureTasks() {
     }
     const sb = sw.getBoundingClientRect();
     const board0 = root.querySelector('.tb').getBoundingClientRect();
-    if (sb.left < board0.left - 0.5 || sb.right > board0.right + 0.5 || sb.bottom > floor0 + 0.5 || sb.top < 19.5) out.push('tasks: the sweep leaves the board (x ' + rr(sb.left) + ' to ' + rr(sb.right) + ', y ' + rr(sb.top) + ' to ' + rr(sb.bottom) + ')');
+    // Expanded, the sweep runs over the empty band and the ribbon to the wall's bottom edge (stage y 700), at least 180 px further down.
+    const big = sw.classList.contains('big');
+    if (big && (sb.bottom > 700.5 || sb.bottom < floor0 + 180 - 0.5)) out.push('tasks: the expanded sweep ends at y ' + rr(sb.bottom) + ', expected ' + rr(floor0 + 180) + ' to 700');
+    if (big && !/^Shrink$/.test(sw.querySelector('.sw-expand-btn')?.textContent.trim() ?? '')) out.push('tasks: the expanded sweep has no Shrink button');
+    if (!big && !/^Expand$/.test(sw.querySelector('.sw-expand-btn')?.textContent.trim() ?? '')) out.push('tasks: the sweep has no Expand button');
+    if (sb.left < board0.left - 0.5 || sb.right > board0.right + 0.5 || sb.bottom > (big ? 700 : floor0) + 0.5 || sb.top < 19.5) out.push('tasks: the sweep leaves the board (x ' + rr(sb.left) + ' to ' + rr(sb.right) + ', y ' + rr(sb.top) + ' to ' + rr(sb.bottom) + ')');
     const side = sw.querySelector('.sw-side');
     const card = sw.querySelector('.sw-card');
     const up = sw.querySelector('.sw-up');
@@ -63,7 +68,7 @@ function measureTasks() {
     }
     if (tiny.length) out.push('tasks: ' + tiny.length + ' sweep texts under 16 px (' + tiny.slice(0, 3).join(', ') + ')');
     // Labels whole: one line, nothing cut.
-    for (const el of sw.querySelectorAll('.sw-title, .sw-sub, .sw-done-btn, .sw-key-l, .sw-key-s, .sw-lane, .sw-tally dt, .sw-tally dd, .sw-facts span:not(.late) , .sw-facts .late')) {
+    for (const el of sw.querySelectorAll('.sw-title, .sw-sub, .sw-done-btn, .sw-expand-btn, .sw-skip, .sw-snz-cap, .sw-key-l, .sw-key-s, .sw-lane, .sw-tally dt, .sw-tally dd, .sw-facts span:not(.late) , .sw-facts .late')) {
       const b = el.getBoundingClientRect();
       if (b.width === 0) continue;
       if (el.scrollWidth > el.clientWidth + 1) { out.push('tasks: the sweep label "' + el.textContent.trim().slice(0, 30) + '" is cut off'); break; }
@@ -77,7 +82,7 @@ function measureTasks() {
     if (!prog || prog.getBoundingClientRect().width === 0 || !/^\d+ of \d+$/.test(prog.textContent.trim())) out.push('tasks: the sweep has no progress line like "3 of 8"');
     if (!card.classList.contains('sw-end')) {
       const name = card.querySelector('.sw-name');
-      const keys = [...card.querySelectorAll('.sw-key')];
+      const keys = [...card.querySelectorAll('.sw-keys .sw-key')];
       if (keys.map((k) => k.querySelector('.sw-key-l').textContent.trim()).join(',') !== 'Keep,Next week,Move,Close') out.push('tasks: the sweep keys are not Keep, Next week, Move, Close');
       const kb = keys.map((k) => k.getBoundingClientRect());
       if (kb.length === 4) {
@@ -91,8 +96,38 @@ function measureTasks() {
         const nb = name.getBoundingClientRect();
         if (nb.right > pb[1].right + 0.5 || (kb[0] && nb.bottom > kb[0].top + 0.5)) out.push('tasks: the sweep title runs into the keys or out of the card');
       }
+      // The snooze row (vote s-b): equal keys, 66 px tall, its outer edges within 2 px of the four keys', text 16 px or larger, the
+      // "Or snooze to" caption above it and the four keys 16 px under it. Pick a day takes its place while it is open.
+      const pickOpen = card.querySelector('.sw-date');
+      const snz = [...card.querySelectorAll('.sw-snz-keys .sw-key')];
+      if (pickOpen) {
+        const db = pickOpen.getBoundingClientRect();
+        if (!pickOpen.querySelector('input[type="date"]') || !pickOpen.querySelector('input[type="time"]')) out.push('tasks: Pick a day has no date and time');
+        if (kb[0] && (db.bottom > kb[0].top + 0.5 || db.left < kb[0].left - 2 || db.right > kb[kb.length - 1].right + 2)) out.push('tasks: Pick a day runs into the keys or past their edges');
+      } else if (snz.length < 2 || snz.length > 6) out.push('tasks: the sweep shows ' + snz.length + ' snooze keys, expected 2 to 6');
+      else {
+        const zb = snz.map((k) => k.getBoundingClientRect());
+        if (Math.max(...zb.map((b) => b.width)) - Math.min(...zb.map((b) => b.width)) > 0.6) out.push('tasks: the snooze keys differ in width (' + zb.map((b) => rr(b.width)).join(', ') + ')');
+        if (zb.some((b) => Math.abs(b.height - 66) > 0.6 || Math.abs(b.top - zb[0].top) > 0.5)) out.push('tasks: the snooze keys are not one row 66 px tall');
+        if (kb.length === 4 && (Math.abs(zb[0].left - kb[0].left) > 2 || Math.abs(zb[zb.length - 1].right - kb[3].right) > 2)) out.push('tasks: the snooze row is not edge to edge with the keys (' + rr(zb[0].left) + ' to ' + rr(zb[zb.length - 1].right) + ' against ' + rr(kb[0].left) + ' to ' + rr(kb[3].right) + ')');
+        if (kb[0] && Math.abs(kb[0].top - zb[0].bottom - 16) > 0.6) out.push('tasks: the snooze row is not 16 px above the keys');
+        const small = [...card.querySelectorAll('.sw-snz-keys .sw-key-l, .sw-snz-keys .sw-key-s, .sw-snz-cap')].find((el) => parseFloat(getComputedStyle(el).fontSize) < 16 - 0.01);
+        if (small) out.push('tasks: snooze row text "' + small.textContent.trim().slice(0, 20) + '" is under 16 px');
+        const cap = card.querySelector('.sw-snz-cap');
+        if (!cap || cap.textContent.trim() !== 'Or snooze to' || cap.getBoundingClientRect().bottom > zb[0].top + 0.5) out.push('tasks: the snooze row has no "Or snooze to" caption above it');
+        if (snz[snz.length - 1].querySelector('.sw-key-l').textContent.trim() !== 'Pick a day') out.push('tasks: the last snooze key is not Pick a day');
+        if (snz.some((k) => /Next Monday/.test(k.textContent))) out.push('tasks: the snooze row shows Next Monday');
+      }
+      // Skip for now: in the card's top right corner, clear of the title.
+      const skipChip = card.querySelector('.sw-skip');
+      if (!skipChip) out.push('tasks: the sweep card has no Skip for now');
+      else {
+        const kc = skipChip.getBoundingClientRect();
+        if (kc.right > pb[1].right - 8 || kc.right < pb[1].right - 40 || kc.top < pb[1].top || kc.top > pb[1].top + 30) out.push('tasks: Skip for now is not in the card\'s top right corner');
+        if (name && kc.left < name.getBoundingClientRect().right - 0.5 && kc.bottom > name.getBoundingClientRect().top + 0.5) out.push('tasks: Skip for now runs into the title');
+      }
       const err = card.querySelector('.sw-err');
-      const wantErr = sweepQ.get('sweepfail') === '1' && (sweepQ.get('click') || '').includes('.sw-key.next');
+      const wantErr = sweepQ.get('sweepfail') === '1' && /\.sw-key\.(next|snz)/.test(sweepQ.get('click') || '');
       if (wantErr && !err) out.push('tasks: a failed sweep write shows no reason');
       if (!wantErr && err) out.push('tasks: the sweep shows a failure with no failed write');
       if (err) {
@@ -739,6 +774,10 @@ export default {
       variant('Sweep, the card, a long title', 'sweep=on&board=long', { click: '.tb-sweep', checks: ['.tb'] }),
       variant('Sweep, the done screen', 'sweep=on&sweepn=2', { click: '.tb-sweep >> .sw-key.keep >> .sw-cap >> .sw-key.keep', checks: ['.tb'] }),
       variant('Sweep, a failed write', 'sweep=on&sweepn=1&sweepfail=1', { click: '.tb-sweep >> .sw-key.next >> .sw-cap >> .sw-endkeys .sw-key', checks: ['.tb'] }),
+      variant('Sweep, the card, Pick a day open', 'sweep=on', { click: '.tb-sweep >> .sw-key.pick', checks: ['.tb'] }),
+      variant('Sweep, the card after Skip for now', 'sweep=on', { click: '.tb-sweep >> .sw-skip', checks: ['.tb'] }),
+      variant('Sweep, a failed snooze', 'sweep=on&sweepn=1&sweepfail=1', { click: '.tb-sweep >> .sw-key.snz >> .sw-cap >> .sw-endkeys .sw-key', checks: ['.tb'] }),
+      variant('Sweep, expanded', 'sweep=on', { click: '.tb-sweep >> .sw-expand-btn', checks: ['.tb'] }),
       variant('Sweep, the back step after a failed write', 'sweep=on&sweepn=1&sweepfail=1', { click: '.tb-sweep >> .sw-key.next >> .sw-err button:nth-child(2)', checks: ['.tb'] }),
     ],
     measurements: { tasksTab: measureTasks },
@@ -1173,6 +1212,31 @@ export default {
         css: '.sw-tally { display: none !important; }',
         expect: /^ *FAIL tasks: the sweep tally is missing/m,
         appliesTo: (v) => v.name === 'Tasks, Sweep, the done screen',
+      },
+      'tasktab-sweep-snooze-uneven': {
+        css: '.sw-snz-keys { grid-template-columns: 2fr repeat(5, 1fr) !important; }',
+        expect: /^ *FAIL tasks: the snooze keys differ in width/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the card',
+      },
+      'tasktab-sweep-snooze-inset': {
+        css: '.sw-snz-keys { margin: 0 40px !important; }',
+        expect: /^ *FAIL tasks: the snooze row is not edge to edge with the keys/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the card',
+      },
+      'tasktab-sweep-snooze-small': {
+        css: '.sw-snz-keys .sw-key-s { font-size: 13px !important; }',
+        expect: /^ *FAIL tasks: (snooze row text|\d+ sweep texts under 16 px)/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the card',
+      },
+      'tasktab-sweep-snooze-short': {
+        css: '.sw-key.snz { height: 50px !important; }',
+        expect: /^ *FAIL tasks: the snooze keys are not one row 66 px tall/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, the card',
+      },
+      'tasktab-sweep-expand-short': {
+        css: '.tasks-place.sweep-big > .tb { margin-bottom: 0 !important; }',
+        expect: /^ *FAIL tasks: the expanded sweep ends at/m,
+        appliesTo: (v) => v.name === 'Tasks, Sweep, expanded',
       },
       'tasktab-sweep-reason-cut': {
         css: '.sw-err span { max-width: 60px !important; max-height: 16px !important; overflow: hidden !important; flex: none !important; }',
