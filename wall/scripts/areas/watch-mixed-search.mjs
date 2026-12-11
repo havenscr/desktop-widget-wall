@@ -26,6 +26,8 @@ const WANT = {
   [TIPF]: { channel: true, tiles: 2, view: 'grid', follow: 'Follow', tip: true },
   [TIPL]: { channel: true, tiles: 2, view: 'grid', follow: 'Follow', tip: true },
 };
+// The results draw a moment after the page is up (later under load) and fit-check has no wait step, so each click is
+// sent three times, 300 ms apart; a toggle's selector stops matching once it has worked, so a later send finds nothing.
 const variant = (name, extra = '', click) => ({ name, q: Q(extra), checks: ['.w-card'], ...(click ? { click } : {}) });
 
 /**
@@ -130,11 +132,11 @@ export default {
       variant(NOCHANNEL, '&wmix=nochannel'),
       variant(NOLISTS, '&wmix=noplaylists'),
       variant(ONLY, '&wmix=nothing'),
-      variant(FOLLOWING, '', '.wsc-follow'),
-      variant(LIST, '', '.ws-seg button:nth-child(2)'),
-      variant(SORT, '', '.mu-sort'),
-      variant(TIPF, '', 'tip:.wsc-follow'),
-      variant(TIPL, '', 'tip:.wsp-item:nth-child(2) .wsp-play'),
+      variant(FOLLOWING, '', '.wsc-follow:not(.on) >> .wsc-follow:not(.on) >> .wsc-follow:not(.on)'),
+      variant(LIST, '', '.ws-seg button:nth-child(2) >> .ws-seg button:nth-child(2) >> .ws-seg button:nth-child(2)'),
+      variant(SORT, '', '.mu-sort[aria-expanded="false"] >> .mu-sort[aria-expanded="false"] >> .mu-sort[aria-expanded="false"]'),
+      variant(TIPF, '', 'tip:.wsc-follow >> tip:.wsc-follow >> tip:.wsc-follow'),
+      variant(TIPL, '', 'tip:.wsp-item:nth-child(2) .wsp-play >> tip:.wsp-item:nth-child(2) .wsp-play >> tip:.wsp-item:nth-child(2) .wsp-play'),
     ],
     measurements: { watchMixed: measureMixed },
     rules: {

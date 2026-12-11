@@ -1,6 +1,7 @@
 //! Channel rows on the Watch list: each saved channel's latest uploads, read from YouTube's public
 //! upload feed for that channel (no sign-in, no quota), and the one signed-in call that turns a
-//! pasted `@handle` into a channel id.
+//! pasted `@handle` into a channel id. The channel page in the Watch card adds two signed-in reads, a channel's
+//! name and counts and its public playlists, under one cap of 12 reads an hour.
 //!
 //! The feed is XML from outside, so it is parsed strictly and bounded: a fixed address built from a
 //! validated id, no redirects, a body cap, no DOCTYPE or unknown entity, a depth cap, an entry cap.
@@ -41,6 +42,13 @@ const AHEAD: u64 = 86_400;
 const RESOLVES_PER_HOUR: usize = 20;
 const PIC_MAX: usize = 300;
 const PIC_HOSTS: [&str; 2] = ["yt3.ggpht.com", "yt3.googleusercontent.com"];
+/// Channel page reads (`channels.list` and `playlists.list`, 1 unit each) allowed in any hour, shared by both:
+/// at most 288 units a day. An answer from memory is not counted.
+const PAGE_READS_PER_HOUR: usize = 12;
+/// A channel's playlists are kept an hour.
+const LISTS_TTL: u64 = 3600;
+/// The playlists read for a channel page (one page; the tab says how many YouTube has in all).
+const LISTS_SIZE: &str = "50";
 
 pub(crate) fn valid_channel_id(s: &str) -> bool { s.len() == 24 && s.starts_with("UC") && id_chars(s, 24..=24) }
 /// A handle as the page sends it, without the `@`.
@@ -61,6 +69,7 @@ struct Cached { fetched: u64, name: String, uploads: Vec<Upload> }
 static CACHE: Mutex<Vec<(String, Cached)>> = Mutex::new(Vec::new());
 static REFRESHING: AtomicBool = AtomicBool::new(false);
 static RESOLVES: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
+static PAGE_READS: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 
 struct Refreshing;
 impl Drop for Refreshing { fn drop(&mut self) { REFRESHING.store(false, Ordering::SeqCst); } }
@@ -307,6 +316,62 @@ fn resolve_inner(ctx: &Ctx, handle: &str) -> Result<Resolved, &'static str> {
     Ok(Resolved { id: id.to_string(), title, pic })
 }
 
+// ---- the channel page -----------------------------------------------------------------------
+
+/// A channel's public playlists for its page: up to 50 that play (13 to 64 character ids, at least one video),
+/// in YouTube's order, and how many YouTube says the channel has.
+#[derive(Debug, Serialize, Clone, PartialEq)]
+pub struct ChannelLists { items: Vec<super::YtPlaylist>, total: u64 }
+
+/// Takes one of the hour's channel page reads, or answers busy when the 12 are used.
+fn take_page_read(now: u64) -> Result<(), &'static str> {
+    let mut times = lock(&PAGE_READS);
+    while times.front().is_some_and(|t| *t + 3600 <= now) { times.pop_front(); }
+    if times.len() >= PAGE_READS_PER_HOUR { return Err(BUSY) }
+    times.push_back(now);
+    Ok(())
+}
+
+/// The checks before any channel page read: a channel id, then a stored sign-in.
+fn page_checks(ctx: &Ctx, id: &str) -> Result<(), &'static str> {
+    if !valid_channel_id(id) { return Err(INVALID) }
+    if ctx.creds.load().ok().flatten().is_none() { return Err(SIGN_AGAIN) }
+    Ok(())
+}
+
+/// A channel's name, picture and counts: from the shared memory (a channel the search found costs nothing), else one
+/// `channels.list` read under the hourly cap.
+fn channel_info_with(ctx: &Ctx, id: &str) -> Result<super::YtChannel, &'static str> {
+    page_checks(ctx, id)?;
+    let now = (ctx.now)();
+    if let Some(c) = super::with_lib(|l| l.channel_info.get(id, now, super::CHANNEL_TTL)) { return Ok(c) }
+    take_page_read(now)?;
+    super::channel_info_read(ctx, super::lib_gen(), id, now)?.ok_or(NOT_FOUND)
+}
+
+/// The playlists of a `playlists.list channelId=` answer that can be played and opened, checked and cleaned.
+fn channel_list_rows(answer: &Value) -> ChannelLists {
+    let mut items: Vec<super::YtPlaylist> = super::playlist_rows(answer).into_iter().filter(|p| super::valid_found_list(&p.id) && p.count > 0 && p.count < 1_000_000).collect();
+    let mut seen = Vec::new();
+    items.retain(|p| if seen.contains(&p.id) { false } else { seen.push(p.id.clone()); true });
+    let said = answer.pointer("/pageInfo/totalResults").and_then(Value::as_u64).unwrap_or(0).min(100_000);
+    ChannelLists { total: said.max(items.len() as u64), items }
+}
+
+/// A channel's public playlists: from memory for an hour, else one `playlists.list` read under the hourly cap.
+fn channel_lists_with(ctx: &Ctx, id: &str) -> Result<ChannelLists, &'static str> {
+    page_checks(ctx, id)?;
+    let now = (ctx.now)();
+    if let Some(found) = super::with_lib(|l| l.channel_lists.get(id, now, LISTS_TTL)) { return Ok(found) }
+    take_page_read(now)?;
+    let gen = super::lib_gen();
+    let answer = super::api_get(ctx, super::EP_PLAYLISTS, &[("part", "snippet,contentDetails"), ("channelId", id), ("maxResults", LISTS_SIZE),
+        ("fields", "items(id,snippet(title,thumbnails(default/url,medium/url,high/url)),contentDetails/itemCount),pageInfo/totalResults")], false)?;
+    let found = channel_list_rows(&answer);
+    super::put_lib(gen, |l| l.channel_lists.put(id.to_string(), now, found.clone()));
+    Ok(found)
+}
+
 // ---- commands -------------------------------------------------------------------------------
 
 #[tauri::command]
@@ -321,6 +386,22 @@ pub async fn wall2_youtube_channel_resolve(window: tauri::WebviewWindow, handle:
     use tauri::Manager;
     let app = window.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || super::read_with_app(&app, |ctx| resolve_with(ctx, &handle))).await.map_err(|_| FAILED.to_string())?
+}
+
+#[tauri::command]
+pub async fn wall2_youtube_channel_info(window: tauri::WebviewWindow, id: String) -> Result<super::YtChannel, String> {
+    super::require(&window)?;
+    use tauri::Manager;
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || super::read_with_app(&app, |ctx| channel_info_with(ctx, &id))).await.map_err(|_| FAILED.to_string())?
+}
+
+#[tauri::command]
+pub async fn wall2_youtube_channel_playlists(window: tauri::WebviewWindow, id: String) -> Result<ChannelLists, String> {
+    super::require(&window)?;
+    use tauri::Manager;
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || super::read_with_app(&app, |ctx| channel_lists_with(ctx, &id))).await.map_err(|_| FAILED.to_string())?
 }
 
 #[cfg(test)]
@@ -712,5 +793,121 @@ mod tests {
         for _ in 0..RESOLVES_PER_HOUR { assert!(resolve(&http, &creds, "@mira.vale").is_ok()); }
         assert_eq!(resolve(&http, &creds, "@mira.vale"), Err(crate::wall2_youtube::QUOTA));
         assert_eq!(http.get_urls().len(), RESOLVES_PER_HOUR, "the refused call sends nothing");
+    }
+
+    // ---- the channel page ----
+
+    fn page<R>(http: &FakeHttp, creds: &FakeCreds, now: u64, f: impl FnOnce(&Ctx) -> R) -> R {
+        let c = client();
+        let clock = move || now;
+        f(&Ctx { http, creds, client: &c, now: &clock })
+    }
+    fn page_slate() { lock(&PAGE_READS).clear(); signed_in(); }
+    fn info_answer(id: &str) -> Result<crate::wall2_youtube::HttpReply, ()> {
+        reply(200, &json!({ "items": [{ "id": id, "snippet": { "title": "Lofi \u{202e}Harbor", "thumbnails": { "default": { "url": "https://evil.example/p.jpg" } } }, "statistics": { "subscriberCount": "1200000", "hiddenSubscriberCount": false, "videoCount": "340" } }] }).to_string())
+    }
+    fn lists_answer(total: u64) -> Result<crate::wall2_youtube::HttpReply, ()> {
+        let list = |id: &str, n: u64, thumb: &str| json!({ "id": id, "snippet": { "title": format!("List {id}"), "thumbnails": { "medium": { "url": thumb } } }, "contentDetails": { "itemCount": n } });
+        reply(200, &json!({ "pageInfo": { "totalResults": total }, "items": [
+            list("PLchannelpage0001", 84, "https://i.ytimg.com/vi/Ab3dEfGh1jK/mqdefault.jpg"),
+            list("PLshort", 9, ""),
+            list("PLchannelpage0002", 0, ""),
+            list("PLchannelpage0003", 12, "https://evil.example/vi/Ab3dEfGh1jK/x.jpg"),
+            list("PLchannelpage0001", 84, ""),
+        ] }).to_string())
+    }
+
+    #[test]
+    fn channel_info_reads_once_cleans_the_answer_and_answers_from_memory() {
+        let _s = solo();
+        let _t = exclusive();
+        page_slate();
+        let creds = FakeCreds::new(Some("stored-refresh"));
+        let http = FakeHttp::reads(vec![info_answer(CH_A), reply(200, "{\"items\":[]}")], vec![]);
+        let got = page(&http, &creds, T0, |c| channel_info_with(c, CH_A)).unwrap();
+        let shown = serde_json::to_value(&got).unwrap();
+        assert_eq!(shown["title"], "Lofi Harbor", "the bidi mark is gone");
+        assert_eq!((shown["pic"].is_null(), shown["subscribers"].as_u64(), shown["videos"].as_u64()), (true, Some(1_200_000), Some(340)));
+        let url = &http.get_urls()[0];
+        assert!(url.contains("/channels?") && url.contains("part=snippet%2Cstatistics") && url.contains(&format!("id={CH_A}")), "{url}");
+        // The same channel again: from memory, no read and no slot of the hour's cap.
+        assert_eq!(page(&http, &creds, T0 + 60, |c| channel_info_with(c, CH_A)).unwrap(), got);
+        assert_eq!((http.get_urls().len(), lock(&PAGE_READS).len()), (1, 1));
+        assert_eq!(page(&http, &creds, T0, |c| channel_info_with(c, CH_B)), Err(NOT_FOUND));
+    }
+
+    #[test]
+    fn a_bad_id_or_no_sign_in_sends_nothing_and_takes_no_slot() {
+        let _s = solo();
+        let _t = exclusive();
+        page_slate();
+        let http = FakeHttp::reads(vec![], vec![]);
+        let creds = FakeCreds::new(Some("stored-refresh"));
+        for bad in ["", "UCshort", "UCaaaaaaaaaaaaaaaaaaaaa/", "XXaaaaaaaaaaaaaaaaaaaaaa", "UCaaaaaaaaaaaaaaaaaaaaaaa", "UCaaaaaaaaaa.aaaaaaaaaaa"] {
+            assert_eq!(page(&http, &creds, T0, |c| channel_info_with(c, bad)), Err(INVALID), "{bad}");
+            assert_eq!(page(&http, &creds, T0, |c| channel_lists_with(c, bad)), Err(INVALID), "{bad}");
+        }
+        let out = FakeCreds::new(None);
+        assert_eq!(page(&http, &out, T0, |c| channel_info_with(c, CH_A)), Err(SIGN_AGAIN));
+        assert_eq!(page(&http, &out, T0, |c| channel_lists_with(c, CH_A)), Err(SIGN_AGAIN));
+        assert!(http.get_urls().is_empty());
+        assert!(lock(&PAGE_READS).is_empty());
+    }
+
+    #[test]
+    fn channel_playlists_keep_only_lists_that_play_say_the_total_and_last_an_hour() {
+        let _s = solo();
+        let _t = exclusive();
+        page_slate();
+        let creds = FakeCreds::new(Some("stored-refresh"));
+        let http = FakeHttp::reads(vec![lists_answer(6), lists_answer(1)], vec![]);
+        let got = page(&http, &creds, T0, |c| channel_lists_with(c, CH_A)).unwrap();
+        let shown = serde_json::to_value(&got).unwrap();
+        let ids: Vec<&str> = shown["items"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["PLchannelpage0001", "PLchannelpage0003"]);
+        assert_eq!(shown["items"][0]["thumb"], "https://i.ytimg.com/vi/Ab3dEfGh1jK/mqdefault.jpg");
+        assert!(shown["items"][1]["thumb"].is_null(), "a picture from another host is dropped");
+        assert_eq!(shown["total"], 6);
+        let url = &http.get_urls()[0];
+        assert!(url.contains("/playlists?") && url.contains(&format!("channelId={CH_A}")) && url.contains("maxResults=50") && url.contains("pageInfo%2FtotalResults"), "{url}");
+        assert_eq!(page(&http, &creds, T0 + LISTS_TTL - 1, |c| channel_lists_with(c, CH_A)).unwrap(), got);
+        assert_eq!(http.get_urls().len(), 1);
+        // After the hour it is read again; a total under the lists kept reads as the lists kept.
+        let again = page(&http, &creds, T0 + LISTS_TTL, |c| channel_lists_with(c, CH_A)).unwrap();
+        assert_eq!(serde_json::to_value(&again).unwrap()["total"], 2);
+    }
+
+    #[test]
+    fn both_reads_share_twelve_an_hour_then_answer_busy_without_sending() {
+        let _s = solo();
+        let _t = exclusive();
+        page_slate();
+        let creds = FakeCreds::new(Some("stored-refresh"));
+        let id = |n: usize| format!("UC{:0>22}", n);
+        let http = FakeHttp::reads((0..PAGE_READS_PER_HOUR).map(|n| if n % 2 == 0 { lists_answer(1) } else { info_answer(&id(n)) }).collect(), vec![]);
+        for n in 0..PAGE_READS_PER_HOUR {
+            if n % 2 == 0 { assert!(page(&http, &creds, T0, |c| channel_lists_with(c, &id(n))).is_ok(), "{n}"); }
+            else { assert!(page(&http, &creds, T0, |c| channel_info_with(c, &id(n))).is_ok(), "{n}"); }
+        }
+        assert_eq!(page(&http, &creds, T0, |c| channel_info_with(c, CH_B)), Err(BUSY));
+        assert_eq!(page(&http, &creds, T0, |c| channel_lists_with(c, CH_B)), Err(BUSY));
+        assert_eq!(http.get_urls().len(), PAGE_READS_PER_HOUR, "the refused reads send nothing");
+        // A kept answer still shows past the cap; an hour later the cap has room again.
+        assert!(page(&http, &creds, T0, |c| channel_lists_with(c, &id(0))).is_ok());
+        let later = FakeHttp::reads(vec![info_answer(CH_B)], vec![]);
+        assert!(page(&later, &creds, T0 + 3600, |c| channel_info_with(c, CH_B)).is_ok());
+    }
+
+    #[test]
+    fn signing_out_clears_the_kept_playlists() {
+        let _s = solo();
+        let _t = exclusive();
+        page_slate();
+        let creds = FakeCreds::new(Some("stored-refresh"));
+        let http = FakeHttp::reads(vec![lists_answer(1)], vec![]);
+        page(&http, &creds, T0, |c| channel_lists_with(c, CH_A)).unwrap();
+        assert_eq!(crate::wall2_youtube::with_lib(|l| l.channel_lists.len()), 1);
+        crate::wall2_youtube::clear_library(false);
+        assert_eq!(crate::wall2_youtube::with_lib(|l| l.channel_lists.len()), 0);
     }
 }

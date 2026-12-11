@@ -23,7 +23,7 @@ import { useSignalStore } from '../../signals/store';
 import { useToolsStore } from '../../tools/store';
 import { tip } from '../../ui/HoverTip';
 import { DriveInFrame } from './DriveInFrame';
-import { kindName, type WatchKind, type WatchRef } from './links';
+import { kindName, validId, type WatchKind, type WatchRef } from './links';
 import { lookFor } from './looks';
 import { playerLink } from './PlayerFrame';
 import { useWatchSky } from './StageLayer';
@@ -33,9 +33,9 @@ import { AddToPlaylistButton, useAddMenuOpen } from './AddToPlaylist';
 import { useOwnLists } from './ownLists';
 import { openInBrowser } from './openInBrowser';
 import { CTL_REST_MS, ctlTiming, keyboardFocus, restBridge, useWatchRest } from './rest';
-import { next as ownNext, NO_PLAY_LINE, playAgain as ownPlayAgain, previous as ownPrevious, useOwnFinished, useOwnView, type OwnView } from './ownPlay';
+import { next as ownNext, NO_PLAY_LINE, playAgain as ownPlayAgain, previous as ownPrevious, setFollow, useOwnFinished, useOwnView, type OwnView } from './ownPlay';
 import { clock, countText } from './ownShared';
-import { useWatchSearch } from './searchStore';
+import { openChannelPage, useWatchSearch } from './searchStore';
 import { useWorkLayerStore } from '../work/layerStore';
 import { canPlayLastOwn, playLastOwn } from '../lastOwn';
 import { useLastPlayed } from '../lastPlayed';
@@ -287,8 +287,9 @@ function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { labe
 
 /**
  * The channel under the title. With the playing video's id known and either YouTube signed in or its channel already known this
- * session, it is a button (the name and a chevron) that opens the channel in the browser: a known channel costs no YouTube call,
- * else one details read on the first tap (cached for the session). Otherwise plain text. No tip either way.
+ * session, it is a button (the name and a chevron) that opens the channel's page in the Watch card (its Open in Firefox button
+ * goes on to the browser): a known channel costs no YouTube call, else one details read on the first tap (cached for the
+ * session). Otherwise plain text. No tip either way.
  */
 function ChannelLine({ name, videoId, setOpenFailed }: { name: string; videoId: string | null; setOpenFailed: SetOpenFail }) {
   const ready = useYoutubeStatus(youtubeReady);
@@ -351,16 +352,18 @@ function ChannelLine({ name, videoId, setOpenFailed }: { name: string; videoId: 
     try {
       const id = await findChannel(asked);
       if (current.current !== asked) return;
-      if (!id) return fail('channel');
-      const opened = await openInBrowser({ kind: 'channel', id });
-      if (current.current !== asked) return;
-      if (!opened) fail('browser');
+      if (!id || !validId('channel', id)) return fail('channel');
+      // The card shows a page only over its list: a found channel leaves the playlist editor (its writes are already
+      // kept) and the follow view (the playlist plays on) first, so the tap always shows the page.
+      if (useOwnLists.getState().open !== null) useOwnLists.setState({ open: null });
+      setFollow(false);
+      openChannelPage({ id, name }, 'nowplaying');
     } finally {
       if (busy.current === asked) busy.current = null;
     }
   };
   return (
-    <FitTitle as="button" type="button" top={24} boxH={32} lh={1.3} className="w-by w-by-link" onClick={() => void open()}>
+    <FitTitle as="button" type="button" top={24} boxH={32} lh={1.3} className="w-by w-by-link" data-opener="nowplaying" onClick={() => void open()}>
       <span className="w-by-name">{name}</span>
       <IconChevronRight className="w-by-chev" size="0.75em" stroke={2.25} aria-hidden="true" />
     </FitTitle>
@@ -388,7 +391,7 @@ function typing(el: Element | null): boolean {
 
 /** True while something that takes Escape first is open: the Watch sheet, the tools drawer, a dialog, a menu or Watt's menu. */
 function somethingOpen(): boolean {
-  if (useWatchStore.getState().sheet || useToolsStore.getState().open || useOwnLists.getState().open !== null || useWatchSearch.getState().open) return true;
+  if (useWatchStore.getState().sheet || useToolsStore.getState().open || useOwnLists.getState().open !== null || useWatchSearch.getState().open || useWatchSearch.getState().page !== null) return true;
   return document.querySelector('[role="dialog"], [role="menu"], .watt-menu') !== null;
 }
 

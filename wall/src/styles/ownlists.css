@@ -1124,7 +1124,7 @@ button.ws-play[aria-disabled='true'] {
 .wsc {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -1179,6 +1179,223 @@ button.ws-play[aria-disabled='true'] {
   border-color: rgba(53, 230, 234, 0.55);
   background: rgba(53, 230, 234, 0.14);
   color: var(--cyan);
+}
+/* The found channel's chevron: opens its page in the card. */
+.wsc-open {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 36px;
+  /* Pulled toward Follow and into the card's padding so "Following" still leaves the counts two lines (205 px). */
+  margin: 0 -10px 0 -8px;
+  border-radius: 10px;
+  color: var(--tx);
+}
+.wsc-open:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--cyan);
+}
+.wsc-open:focus-visible,
+.ws-ch:focus-visible,
+.wcp-tab:focus-visible,
+.wcp-play:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+/* A found video's channel name: its own button over a hidden copy of the name, so the line keeps its place. Its 32 px
+   hit area starts at the name's line and reaches 12 px into the 14 px gap below the cell, clear of the title above. */
+.ws-chgap {
+  visibility: hidden;
+}
+.ws-ch {
+  position: absolute;
+  left: 10px;
+  bottom: -12px;
+  min-width: 32px;
+  max-width: calc(100% - 20px);
+  padding: 0 0 12px;
+  font: 400 16px/1.25 var(--body);
+  color: #a39bc6;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.ws-ch:hover {
+  color: var(--cyan);
+  text-decoration: underline;
+}
+/* In the list the name sits under the title (thumb 80 + gap 12), clear of the views, length and plus (200 px). The two
+   lines move up 4 px (title 4 to 24, name 24 to 44) so the 32 px hit area (24 to 56) stays in the 56 px row, below the
+   title; rows with no name button keep their text where it was. The hidden copy's line draws no ellipsis of its own
+   under the button's. */
+.ws-list .ws-text:has(.ws-chgap) {
+  position: relative;
+  top: -4px;
+}
+.ws-list .ws-ch {
+  left: 92px;
+  top: 24px;
+  bottom: auto;
+  max-width: calc(100% - 292px);
+}
+.ws-list .ws-meta:has(> .ws-chgap) {
+  text-overflow: clip;
+}
+/* The channel page. It takes the focus as it opens (tabIndex -1): no ring on the page itself. */
+.wcp:focus {
+  outline: none;
+}
+.wcp-bar .wcp-list-back {
+  margin-left: auto;
+}
+.wcp-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+}
+.wcp-head .w-chpic,
+.wcp-head .w-chinit {
+  width: 64px;
+  height: 64px;
+  font-size: 22px;
+}
+.wcp-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wcp-name {
+  font: 600 20px/1.25 var(--body);
+  color: var(--tx);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wcp-facts {
+  font: 400 16px/1.25 var(--body);
+  color: #a39bc6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wcp-acts {
+  flex: none;
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+.wcp-follow:not(.on) {
+  border-color: transparent;
+  background: var(--cyan);
+  color: #08131a;
+}
+.wcp-follow:not(.on):hover {
+  background: #6ff0f2;
+}
+.wcp-tabs {
+  flex: none;
+  display: flex;
+  gap: 18px;
+  margin-top: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.wcp-tab {
+  height: 36px;
+  padding: 0 2px;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  font: 600 16px/1 var(--body);
+  color: rgba(255, 255, 255, 0.62);
+  white-space: nowrap;
+}
+.wcp-tab:hover:not(.on) {
+  color: var(--tx);
+}
+.wcp-tab.on {
+  color: var(--tx);
+  border-bottom-color: var(--cyan);
+}
+.wcp-tn {
+  font-variant-numeric: tabular-nums;
+}
+.wcp-scroll {
+  margin-top: 10px;
+}
+.wcp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wcp-item {
+  min-width: 0;
+}
+.wcp-play {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px;
+  text-align: left;
+  color: var(--tx);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.wcp-play[aria-disabled='true'] {
+  cursor: default;
+}
+.wcp-play:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.wcp-thumb {
+  flex: none;
+  display: block;
+  width: 120px;
+  height: 66px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.wcp-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.wcp-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wcp-title {
+  font: 600 16px/1.25 var(--body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wcp-meta {
+  font: 400 16px/1.25 var(--body);
+  color: #a39bc6;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wcp-item.on .wcp-title {
+  color: var(--cyan);
+}
+.wcp-item.on .wcp-thumb {
+  box-shadow: 0 0 0 2px var(--cyan);
 }
 .wsp-grid {
   display: grid;

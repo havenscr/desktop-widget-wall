@@ -26,6 +26,8 @@ export interface YtChannel { id: string; title: string; pic: string | null; subs
 /** A playlist a mixed search found, with its count, its cover and the channel that made it. */
 export interface YtFoundPlaylist { id: string; title: string; count: number; thumb: string | null; channel: string | null; channelId: string | null }
 /** The answer of a mixed search (Watch): the first channel found, up to four playlists, the videos, and the day's searches left. */
+/** A channel's public playlists for its page (up to 50 that play) and how many YouTube says it has. */
+export interface YtChannelLists { items: YtPlaylist[]; total: number }
 export interface YtMixedSearch { channel: YtChannel | null; playlists: YtFoundPlaylist[]; videos: YtVideo[]; searchesLeft: number }
 /** The answer of a playlist search: the playlists and what is left of the day's search budget. */
 export interface YtPlaylistSearch { playlists: YtPlaylist[]; searchesLeft: number }
@@ -92,6 +94,10 @@ export const youtube = {
   /** A channel's id, name and picture from its @handle (without the @). Signed in only: signed out Rust answers `sign in again`. */
   resolveChannel: (handle: string): Promise<YtChannelFound> =>
     HANDLE.test(handle) ? invoke<YtChannelFound>('wall2_youtube_channel_resolve', { handle }) : refuse(),
+  /** A channel's name, picture and counts for its page. Signed in only; one read (a channel the search found is free), 12 page reads an hour. */
+  channelInfo: (id: string): Promise<YtChannel> => (CHANNEL_ID.test(id) ? invoke<YtChannel>('wall2_youtube_channel_info', { id }) : refuse()),
+  /** A channel's public playlists for its page. Signed in only; one read, kept an hour, under the same 12 an hour. */
+  channelPlaylists: (id: string): Promise<YtChannelLists> => (CHANNEL_ID.test(id) ? invoke<YtChannelLists>('wall2_youtube_channel_playlists', { id }) : refuse()),
   /** The wall started this video: Rust adds it to the play record (ids and times only). */
   notePlay: (id: string): Promise<void> => (VIDEO_ID.test(id) ? invoke<void>('wall2_youtube_note_play', { id }) : refuse()),
   /** What the wall played in the last 30 days, newest first (at most 200). */

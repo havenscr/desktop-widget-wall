@@ -1,5 +1,5 @@
 import { mocks } from '../tauri';
-import type { YtDetail, YtMixedSearch, YtMoodAnswer, YtPage, YtPlaylistSearch, YtPlayable, YtPlaylist, YtVideo } from '../../music/youtube';
+import type { YtChannel, YtChannelLists, YtDetail, YtMixedSearch, YtMoodAnswer, YtPage, YtPlaylistSearch, YtPlayable, YtPlaylist, YtVideo } from '../../music/youtube';
 import { FIVE_LINE, playFrom, setNote } from '../../unwind/ytmusic/queue';
 import { useWatchStore } from '../../unwind/watch/store';
 
@@ -25,6 +25,9 @@ import { useWatchStore } from '../../unwind/watch/store';
  * `ytlen=long` makes the first search rows very long videos (11:55:00, 99:59:59, 10:00:00, then 59:59) to check the length column.
  * `wmix=` picks what Watch's mixed search finds besides its twelve videos: `full` (default: the Lofi Harbor channel and four
  * playlists, two of which show), `nochannel`, `noplaylists` or `nothing` (videos only). The words `nothing` find nothing at all.
+ * `wchanpage=` (Watch's channel page): `slow` (the reads never answer: the loading lines), `busy` (the feed reads in the
+ * page's first second are busy, the retry answers), `noplaylists` (the Playlists tab is empty), `emptylist` (with `wplay`, the
+ * saved list is emptied while the video plays); any value draws the uploads' pictures.
  * `ytdetails=` picks own-playlist details: `ok` (default), `none`, `down` or `slow`.
  *
  * `ytplay=` (with `youtube=in` and the mock frame, `watch=mock`: it never loads a real player, and without it nothing
@@ -178,6 +181,24 @@ export function registerYoutubeMocks(): void {
     const found: [string, number, string, number][] = [['Rainy window lofi', 84, 'Lofi Harbor', 7], ['Lofi beats to code to', 52, 'Juno Park', 8], ['Night bus home', 31, 'Glass Harbor', 9], ['Tape hiss Sundays', 19, 'Mira Vale', 10]];
     const playlists = mix === 'noplaylists' || mix === 'nothing' ? [] : found.map(([title, count, name, n], i) => ({ id: `PLmockFoundList${String(i).padStart(4, '0')}`, title, count, thumb: motif(40 + i), channel: name, channelId: mockChannelId(n) }));
     return { channel, playlists, videos: searchItems(), searchesLeft: left() };
+  });
+  // The channel page's reads: any mock channel answers (Lofi Harbor by its own name, the rest by a song's channel name).
+  const chanPage = () => new URLSearchParams(window.location.search).get('wchanpage');
+  const chanNumber = (id: string) => Number(id.slice(-11)) || 0;
+  mocks.set('wall2_youtube_channel_info', (args): YtChannel | Promise<YtChannel> => {
+    if (!signedIn) throw new Error('sign in again');
+    const id = String(args?.id ?? '');
+    if (!/^UCmockchannel\d{11}$/.test(id)) throw new Error('not found');
+    if (chanPage() === 'slow') return never<YtChannel>();
+    return { id, title: id === MIXED_CHANNEL.id ? MIXED_CHANNEL.title : SONGS[chanNumber(id) % SONGS.length]![1], pic: null, subscribers: 1_200_000, videos: 340 };
+  });
+  mocks.set('wall2_youtube_channel_playlists', (args): YtChannelLists | Promise<YtChannelLists> => {
+    if (!signedIn) throw new Error('sign in again');
+    if (!/^UCmockchannel\d{11}$/.test(String(args?.id ?? ''))) throw new Error('invalid');
+    if (chanPage() === 'slow') return never<YtChannelLists>();
+    if (chanPage() === 'noplaylists') return { items: [], total: 0 };
+    const names: [string, number][] = [['Rainy window lofi', 84], ['Harbor nights', 41], ['Study with the tide', 63], ['Ferry rides', 22], ['Foggy mornings', 37], ['Best of 2026', 18]];
+    return { items: names.map(([title, count], i) => ({ id: `PLmockChanList${String(i).padStart(4, '0')}`, title, count, thumb: motif(60 + i) })), total: names.length };
   });
   // A playlist search is its own call: it spends one search, and the same words again are free.
   const heardLists = new Set<string>();

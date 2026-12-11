@@ -98,11 +98,21 @@ interface SearchState {
   historyTab: HistoryTab;
   /** Counts up each time the panel is reset, so the card can clear its box and scroll to the top. */
   resetNonce: number;
+  /** The channel page shown in the card (over the results or the list); null when none. */
+  page: ChannelPageRef | null;
+  /** Where the results were scrolled and which control opened the page, so going back puts both back; used once. */
+  back: { top: number; opener: string | null } | null;
 }
+
+/**
+ * A channel page: the channel's id, the name and picture known when it was opened (the page reads the rest), whether it
+ * opened over the results (its bar then offers "‹ Results") or over the list, and the control that opened it.
+ */
+export interface ChannelPageRef { id: string; name: string; pic: string | null; from: 'results' | 'list'; opener: string | null }
 
 export type HistoryTab = 'played' | 'searched';
 
-export const useWatchSearch = create<SearchState>(() => ({ resetNonce: 0, history: false, historyTab: 'played', open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
+export const useWatchSearch = create<SearchState>(() => ({ page: null, back: null, resetNonce: 0, history: false, historyTab: 'played', open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
 
 /** Why words cannot be searched (more than 100 characters, or a character YouTube's search refuses); null when they can. */
 export function wordsProblem(text: string): string | null {
@@ -122,7 +132,7 @@ export async function runWatchSearch(text: string): Promise<void> {
   const mine = ++seq;
   // Kept in the search history now (a repeat moves to the top); the count of results follows the answer.
   recordSearch(words);
-  useWatchSearch.setState({ open: true, history: false, query: words, found: { ...none(), loading: true, problem: null } });
+  useWatchSearch.setState({ open: true, history: false, page: null, back: null, query: words, found: { ...none(), loading: true, problem: null } });
   try {
     const kept = keepMixed(await youtube.searchMixed(words));
     // Each answer names its channel: the now-playing channel link of a video played from here needs no call.
@@ -144,7 +154,51 @@ export async function runWatchSearch(text: string): Promise<void> {
 /** Back to the list. An answer still on its way is dropped. */
 export function closeWatchSearch(): void {
   seq += 1;
-  if (useWatchSearch.getState().open) useWatchSearch.setState({ open: false, query: '', found: null });
+  if (useWatchSearch.getState().open || useWatchSearch.getState().page) useWatchSearch.setState({ open: false, query: '', found: null, page: null, back: null });
+}
+
+/**
+ * Open a channel's page in the card. Over the results (`top` is how far they were scrolled; read from the results when
+ * not given) the results stay in memory; otherwise it opens over the list. A page opened over another page keeps the
+ * first one's way back to the results. A bad id opens nothing. `opener` names the control that opened it (its `data-opener`).
+ */
+export function openChannelPage(channel: { id: unknown; name?: unknown; pic?: unknown }, opener: string | null = null, top?: number): boolean {
+  if (!validId('channel', channel.id)) return false;
+  const s = useWatchSearch.getState();
+  const from = s.open && s.found && !s.found.loading ? 'results' : 'list';
+  const scrolled = top ?? document.querySelector('.w-card .ws-scroll')?.scrollTop ?? 0;
+  const back = from !== 'results' ? null : s.page && s.back ? s.back : { top: Math.max(0, scrolled), opener };
+  useWatchSearch.setState({
+    history: false,
+    page: { id: channel.id, name: text(channel.name, 100) ?? '', pic: goodPic(channel.pic) ?? null, from, opener },
+    back,
+  });
+  return true;
+}
+
+/** Leave the channel page: back to the results it opened over (scroll and focus put back), else to the list. */
+export function closeChannelPage(): void {
+  const page = useWatchSearch.getState().page;
+  if (!page) return;
+  if (page.from === 'results' && useWatchSearch.getState().open) useWatchSearch.setState({ page: null });
+  else {
+    useWatchSearch.setState({ page: null, back: null });
+    // Opened from the now-playing line: the focus goes back to it.
+    const opener = page.opener;
+    if (opener) setTimeout(() => openerEl(opener)?.focus(), 0);
+  }
+}
+
+/** The control named by an opener key (the keys are the wall's own: letters, digits, `_`, `-` and `:`). */
+export function openerEl(opener: string, root: ParentNode = document): HTMLElement | null {
+  return /^[\w:-]{1,80}$/.test(opener) ? root.querySelector<HTMLElement>(`[data-opener="${opener}"]`) : null;
+}
+
+/** The results' way back (scroll and opener), taken once by the results as they show again. */
+export function takeBack(): { top: number; opener: string | null } | null {
+  const back = useWatchSearch.getState().back;
+  if (back) useWatchSearch.setState({ back: null });
+  return back;
 }
 
 /** Show the "Recently played" panel (the empty search box was clicked or focused); nothing while results show. */
@@ -166,7 +220,7 @@ export function pickHistoryTab(tab: HistoryTab): void {
 /** The panel back to a clean default list: results dropped, search box cleared, scrolled to the top. Sort and view stay. */
 export function resetWatchSearch(): void {
   seq += 1;
-  useWatchSearch.setState((s) => ({ open: false, history: false, query: '', found: null, resetNonce: s.resetNonce + 1 }));
+  useWatchSearch.setState((s) => ({ open: false, history: false, page: null, back: null, query: '', found: null, resetNonce: s.resetNonce + 1 }));
 }
 
 export function pickView(view: SearchView): void {
