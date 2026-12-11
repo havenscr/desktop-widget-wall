@@ -1536,7 +1536,7 @@ button.ws-play[aria-disabled='true'] {
 }
 
 /* ---- Watch list: the chip row (filter chips, then the sort chip) and the narrowed list ---- */
-/* Under the search row: top 99 of the card, 32 px tall, the list from 139. The chips scroll sideways and fade out at the
+/* Under the search row: top 100 of the card, 32 px tall, the list from 140. The chips scroll sideways and fade out at the
    right edge; the sort chip (108 px) never moves. Text is 16 px or more; colours fade, nothing cuts. */
 .w-chiprow {
   display: flex;
