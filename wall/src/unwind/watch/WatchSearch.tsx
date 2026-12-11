@@ -47,7 +47,8 @@ function ChannelCard({ channel, onRefused }: { channel: YtChannel; onRefused: (t
       <ChannelFace key={channel.id} item={face} />
       <span className="wsc-text">
         <span className="wsc-name">{channel.title}</span>
-        <span className="wsc-facts">{channelFacts(channel)}</span>
+        {/* The line breaks only between facts, never inside "1.2M subscribers". */}
+        <span className="wsc-facts">{channelFacts(channel).split(' · ').map((f) => f.replace(/ /g, '\u00a0')).join(' · ')}</span>
       </span>
       <button type="button" className={`wsc-follow${following ? ' on' : ''}`} aria-pressed={following} aria-label={following ? `Following ${channel.title}` : `Follow ${channel.title}`} {...tip(following ? 'Following: its uploads show in the Watch list. Tap to stop following.' : 'Follow: its new uploads show in the Watch list')} onClick={toggle}>
         {following ? <IconCheck size={20} stroke={2} aria-hidden="true" /> : <IconBell size={20} stroke={1.8} aria-hidden="true" />}

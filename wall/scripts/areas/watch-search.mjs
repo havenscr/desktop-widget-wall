@@ -1,9 +1,10 @@
 // Search from the Watch card (approved mockup A): a words search in the paste box grows the card tall and shows the
 // results as a two column grid or a list of rows, with a sort button and its menu. Gallery states for the grid, the list
 // and the sort menu open (each ends with an is: check), and fit variants with one browser measurement, its rule and a
-// deliberate break for each rule. Everything this area needs lives here.
+// deliberate break for each rule. The mock answers with videos only (wmix=nothing); the channel card and playlist tiles
+// of a mixed answer are checked in watch-mixed-search.mjs. Everything this area needs lives here.
 
-const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&youtube=in&wlist=three&wlook=sky';
+const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&youtube=in&wlist=three&wlook=sky&wmix=nothing';
 const WORDS = 'type:.w-paste=synthwave night drive >> .w-add';
 const GRID = '.ws-seg button:nth-child(1)';
 const LIST = '.ws-seg button:nth-child(2)';
@@ -14,7 +15,8 @@ const state = (name, expect, actions) => ({ screen: 'unwind', name: `watch searc
 
 /**
  * Runs in the page (it references nothing outside its own body). The Watch card while a search shows: the tall card
- * (630 px), the header line (count, sort, grid or list switch, back button), the results, and the foot line. Grid: two
+ * (630 px), the header line (the words and the back button), the VIDEOS line (heading, sort, grid or list switch), the
+ * results, and the foot line. Grid: two
  * columns with 100 px pictures; list: 56 px rows with an 80 by 45 picture and the views and lengths right aligned.
  * Text 16 px or more; buttons 32 px each way; the label of every button at least 10 px inside its edge; the sort menu
  * and everything else inside the card.
@@ -67,12 +69,11 @@ function measureWatchSearch() {
     if (dur) { const d = dur.getBoundingClientRect(); const gap = Math.max(d.top - add.bottom, add.left - d.right); if (gap < 7.5) { fails.push('the badge "' + dur.textContent + '" is ' + r0(gap) + ' px from the plus button frame (8 at least)'); break; } }
   }
   force.remove();
-  for (const sel of ['.ws-n', '.mu-sort', '.ws-seg', '.ws-back', '.ws-scroll', '.ws-foot']) if (!ws.querySelector(sel)) fails.push('the results hold no ' + sel);
-  const bar = ws.querySelector('.ws-bar');
-  if (bar) {
-    const a = ['.ws-n', '.mu-sort', '.ws-seg', '.ws-back'].map((s) => ws.querySelector(s)?.getBoundingClientRect()).filter(Boolean);
-    for (let i = 1; i < a.length; i += 1) if (a[i].left < a[i - 1].right - 0.5) { fails.push('the header line overlaps itself'); break; }
-    if (a.length && a[a.length - 1].right > c.right - 10) fails.push('the header line reaches within 10 px of the card edge');
+  for (const sel of ['.ws-bar .ws-n', '.ws-bar .ws-back', '.ws-head .ws-h', '.ws-head .mu-sort', '.ws-head .ws-seg', '.ws-scroll', '.ws-foot']) if (!ws.querySelector(sel)) fails.push('the results hold no ' + sel);
+  for (const [line, parts] of [['.ws-bar', ['.ws-n', '.ws-back']], ['.ws-head', ['.ws-h', '.mu-sort', '.ws-seg']]]) {
+    const a = parts.map((s) => ws.querySelector(line + ' ' + s)?.getBoundingClientRect()).filter(Boolean);
+    for (let i = 1; i < a.length; i += 1) if (a[i].left < a[i - 1].right - 0.5) { fails.push('the ' + (line === '.ws-bar' ? 'header' : 'VIDEOS') + ' line overlaps itself'); break; }
+    if (a.length && a[a.length - 1].right > c.right - 10) fails.push('the ' + (line === '.ws-bar' ? 'header' : 'VIDEOS') + ' line reaches within 10 px of the card edge');
   }
   const sortText = ws.querySelector('.mu-sort')?.textContent || '';
   if (!/^Sort: /.test(sortText)) fails.push('the sort button reads "' + sortText + '" (Sort: <name>)');
@@ -113,7 +114,7 @@ function measureWatchSearch() {
     if (opts.filter((o) => o.getAttribute('aria-selected') === 'true').length !== 1) fails.push('the sort menu does not mark the current order');
   }
   const sc = ws.querySelector('.ws-scroll')?.getBoundingClientRect();
-  for (const e of ws.querySelectorAll('.ws-bar *, .ws-foot *')) { const b = e.getBoundingClientRect(); if (b.width && (b.left < c.left - 0.5 || b.right > c.right + 0.5)) { fails.push(name(e) + ' sticks out of the card'); break; } }
+  for (const e of ws.querySelectorAll('.ws-bar *, .ws-head *, .ws-foot *')) { const b = e.getBoundingClientRect(); if (b.width && (b.left < c.left - 0.5 || b.right > c.right + 0.5)) { fails.push(name(e) + ' sticks out of the card'); break; } }
   const field = card.querySelector('.w-field')?.getBoundingClientRect();
   if (sc && field && sc.bottom > field.top + 0.5) fails.push('the results run into the search box');
   return { ws: true, grid, list, menu: !!menu, items: items.length, fails };
@@ -179,8 +180,8 @@ export default {
   name: 'watch-search',
   gallery: {
     states: [
-      state('grid', ['videos', 'Sort: Best match', 'searches left today', 'Glass Harbor'], steps(WORDS, GRID, 'is:.ws-grid')),
-      state('list', ['videos', 'Sort: Best match', 'Glass Harbor', 'Mira Vale'], steps(WORDS, LIST, 'is:.ws-list')),
+      state('grid', ['Results for', 'Sort: Best match', 'searches left today', 'Glass Harbor'], steps(WORDS, GRID, 'is:.ws-grid')),
+      state('list', ['Results for', 'Sort: Best match', 'Glass Harbor', 'Mira Vale'], steps(WORDS, LIST, 'is:.ws-list')),
       state('sort menu open', ['Best match', 'Most viewed', 'Longest first', 'Shortest first', 'Channel, A to Z', 'Title, A to Z'], steps(WORDS, LIST, SORT, 'is:.mu-sortmenu')),
       { ...state('plus menu open on a row', ['Pin to the left', 'Pin 1', 'Pin 2', 'Pin 3', 'Save to Watch list', 'New playlist'], steps(WORDS, GRID, '.ws-item:nth-child(3) .ws-add', 'is:.w-pin-tiles')), query: `${BASE}&wpins=three` },
       { ...state('right-click chooser open on a row', ['Pin 1', 'Pin 2', 'Pin 3', 'in place of'], steps(WORDS, GRID, 'ctx:.ws-item:nth-child(3) .ws-play', '.u-lib-pinrow', 'is:.u-lib-chooser')), query: `${BASE}&wpins=three` },
@@ -228,7 +229,7 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch search: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch search: the card is 630 px tall; two grid columns with 100 px pictures or 56 px list rows with 80 by 45 pictures and aligned views and lengths; the header line, labels at least 10 px inside their buttons, the sort menu inside the card, text 16 px or more');
+        emit('  ok   watch search: the card is 630 px tall; two grid columns with 100 px pictures or 56 px list rows with 80 by 45 pictures and aligned views and lengths; the header and VIDEOS lines, labels at least 10 px inside their buttons, the sort menu inside the card, text 16 px or more');
         return false;
       },
     },
@@ -243,7 +244,8 @@ export default {
       'watchsearch-tight-label': { css: '.ws-back { padding: 0 3px !important; }', expect: /^ *FAIL watch search: the label of .* is [\d.]+ px from the button edge/m, appliesTo: (v) => v.name === GRIDV },
       'watchsearch-text-edge': { css: '.ws-grid .ws-title, .ws-grid .ws-meta { padding: 0 !important; }', expect: /^ *FAIL watch search: the text of a result is [\d.-]+ px from its button edge/m, appliesTo: (v) => v.name === GRIDV },
       'watchsearch-time-gap': { css: '.ws-list .ws-play { padding-right: 42px !important; } .ws-len { width: 66px !important; font-variant-numeric: normal !important; }', expect: /^ *FAIL watch search: the length ".*" is [\d.-]+ px from the plus button frame/m, appliesTo: (v) => v.name === 'Watch search, list, long lengths' },
-      'watchsearch-menu-out': { css: '.ws-menu { right: -300px !important; }', expect: /^ *FAIL watch search: the sort menu leaves the card/m, appliesTo: (v) => v.name === MENUV },
+      'watchsearch-head-overlap': { css: '.ws-head .ws-h { min-width: 300px !important; }', expect: /^ *FAIL watch search: the VIDEOS line (overlaps itself|reaches within 10 px of the card edge)/m, appliesTo: (v) => v.name === LISTV },
+      'watchsearch-menu-out': { css: '.ws-menu { top: 560px !important; }', expect: /^ *FAIL watch search: the sort menu leaves the card/m, appliesTo: (v) => v.name === MENUV },
     },
   },
 };

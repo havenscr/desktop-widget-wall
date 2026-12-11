@@ -102,7 +102,7 @@ describe('the mixed results', () => {
     expect(mixed).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Results for “lofi beats”')).toBeTruthy();
     expect(document.querySelector('.wsc-name')?.textContent).toBe('Lofi Harbor');
-    expect(document.querySelector('.wsc-facts')?.textContent).toBe('Channel · 1.2M subscribers · 340 videos');
+    expect(document.querySelector('.wsc-facts')?.textContent?.replace(/\u00a0/g, ' ')).toBe('Channel · 1.2M subscribers · 340 videos');
     expect(document.querySelector('.wsc .w-chinit')?.textContent).toBe('LH');
     expect([...document.querySelectorAll('.wsp-title')].map((e) => e.textContent)).toEqual(['List 1', 'List 2']);
     expect(document.querySelector('.wsp-count')?.textContent).toBe('11videos');
