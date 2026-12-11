@@ -1,4 +1,5 @@
-// Home's Now Playing block (the left of the Sound card): music, the wall's own video, and both at once.
+// Home's Now Playing block (the left of the Sound card): music, the wall's own video, and both at once; and the channel link of
+// Watch's now-playing block (the left of the Unwind Watch tab).
 // Everything this area needs lives here; the two big review scripts are not edited for it.
 
 const at = encodeURIComponent('2026-11-11T10:24:00-08:00');
@@ -126,6 +127,40 @@ function measureNow() {
   return { fails, info: 'box ' + box.x + ',' + box.y + ' ' + box.w + ' by ' + box.h };
 }
 
+// Watch's now-playing block (the left of the Unwind Watch tab): the channel under the title as a link (1A), with YouTube signed
+// in (`youtube=in`). Its 32 px box (FitTitle, 24 px down to 16) holds the name and the chevron; the name is never under 16 px; a
+// name that fits is not cut, and one too long even at 16 px fades while the chevron stays whole inside the box.
+function measureWatchLink() {
+  const fails = [];
+  const mode = new URLSearchParams(location.search).get('wnowcheck');
+  if (!mode) return { fails, mode: '' };
+  const now = document.querySelector('.w-now');
+  const by = now && now.querySelector('.w-by');
+  if (!now || !by) return { fails: ['watch link: no channel line in the left block'], mode };
+  const R = (e) => e.getBoundingClientRect();
+  const n = (v) => Math.round(v * 10) / 10;
+  if (by.tagName !== 'BUTTON') return { fails: ['watch link: the channel line is a ' + by.tagName + ', not a button'], mode };
+  const name = by.querySelector('.w-by-name');
+  const chev = by.querySelector('.w-by-chev');
+  if (!name || !chev) return { fails: ['watch link: the link has ' + (name ? 'no chevron' : 'no name')], mode };
+  const b = R(by); const nb = R(now); const c = R(chev); const t = R(name);
+  if (b.height > 32.5) fails.push('watch link: the box is ' + n(b.height) + ' px tall (32 at most)');
+  if (b.right > nb.right + 0.5 || b.width > 460.5) fails.push('watch link: the box runs to x ' + n(b.right) + ' and is ' + n(b.width) + ' px wide, outside the block\'s 460 px');
+  for (const [what, r] of [['the name', t], ['the chevron', c]]) {
+    if (r.left < b.left - 0.5 || r.right > b.right + 0.5 || r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5) fails.push('watch link: ' + what + ' leaves the box (x ' + n(r.left) + ' to ' + n(r.right) + ', y ' + n(r.top) + ' to ' + n(r.bottom) + ' in x ' + n(b.left) + ' to ' + n(b.right) + ', y ' + n(b.top) + ' to ' + n(b.bottom) + ')');
+  }
+  if (c.width < 9.5 || c.height < 9.5) fails.push('watch link: the chevron is ' + n(c.width) + ' by ' + n(c.height) + ' px (10 at least)');
+  const fs = parseFloat(getComputedStyle(name).fontSize);
+  if (fs < 15.99) fails.push('watch link: the name is set at ' + fs + ' px (16 at least)');
+  const cut = by.hasAttribute('data-cut') || by.scrollWidth > by.clientWidth + 1 || name.scrollWidth > name.clientWidth + 1;
+  if (mode === 'link' && cut) fails.push('watch link: the name "' + name.textContent.slice(0, 24) + '" is cut (' + by.scrollWidth + ' px of text in ' + by.clientWidth + ')');
+  if (mode === 'long' && !cut) fails.push('watch link: the long name was not fitted or faded');
+  return { fails, mode, info: n(fs) + ' px, box ' + n(b.width) + ' by ' + n(b.height) };
+}
+const WATCH_Q = '?hz=unwind&at=2026-11-11T10:24:00-08:00&long=1&agents=3&watch=mock&youtube=in&wlist=three&wplay=0';
+const WATCH_LINK = 'Watch, now playing: the channel link';
+const WATCH_LINK_LONG = 'Watch, now playing: a long channel link';
+
 const BOTH = 'Home, Now Playing: both at once';
 const NAMES = {
   music: 'Home, Now Playing: music with a cover and a time bar',
@@ -196,8 +231,10 @@ export default {
       variant(NAMES.bothLong, 'both', `${WALL}&wplay=0&np=station,long,skip`),
       variant(NAMES.bothPlaylist, 'both', `${LIST}&wplay=3`),
       variant(NAMES.bothClick, 'both', `${WALL}&wplay=0&wstate=refused`),
+      { name: WATCH_LINK, q: `${WATCH_Q}&wlook=sky&wmeta=title&wnowcheck=link`, checks: ['.w-now'] },
+      { name: WATCH_LINK_LONG, q: `${WATCH_Q}&wlook=sky&wmeta=long&wnowcheck=long`, checks: ['.w-now'] },
     ],
-    measurements: { nowPlaying: measureNow },
+    measurements: { nowPlaying: measureNow, watchLink: measureWatchLink },
     rules: {
       nowPlaying: (variantEntry, results, emit) => {
         if (!RULE.test(variantEntry.q)) return false;
@@ -205,6 +242,14 @@ export default {
         for (const failure of fails) emit(`  FAIL ${failure}`);
         if (fails.length) return true;
         emit(`  ok   now playing: main's box, as the card's rows give it (${info}), nothing overlapping or leaving it, the control row at the foot, titles end in an ellipsis, buttons 40 px and 8 px apart, text 16 px or more${/nowcheck=both/.test(variantEntry.q) ? ', the hairline between the halves' : ''}`);
+        return false;
+      },
+      watchLink: (variantEntry, results, emit) => {
+        if (!/[?&]wnowcheck=(link|long)\b/.test(variantEntry.q)) return false;
+        const { fails, mode, info } = results.watchLink;
+        for (const failure of fails) emit(`  FAIL ${failure}`);
+        if (fails.length) return true;
+        emit(`  ok   watch link: a button in the 32 px box (${info}), the name and the chevron inside it, the name 16 px or more, ${mode === 'long' ? 'the long name faded with the chevron whole' : 'nothing cut'}`);
         return false;
       },
     },
@@ -218,6 +263,10 @@ export default {
       // Buttons too small or too close; text too small.
       'now-button-size': { css: '.np-ctl .np-rd, .np-ctl .np-rd.big { height: 30px !important; }', expect: /^ *FAIL now playing: the .* button is [\d.]+ by [\d.]+ px \(40 by 40 at least\)/m, appliesTo: MUSIC_OR_VIDEO },
       'now-button-gap': { css: '.np-ctl { gap: 2px !important; }', expect: /^ *FAIL now playing: the .* and .* buttons are -?[\d.]+ px apart \(8 at least\)/m, appliesTo: (v) => v.name === NAMES.musicLong || v.name === NAMES.video },
+      // Watch's channel link: the chevron leaves the box; the name goes under 16 px; a name that fits gets cut.
+      'watch-link-chev': { css: '.w-by-link .w-by-chev { margin-left: 600px !important; }', expect: /^ *FAIL watch link: the chevron leaves the box/m, appliesTo: (v) => v.name === WATCH_LINK || v.name === WATCH_LINK_LONG },
+      'watch-link-text': { css: '.w-by-link { font-size: 12px !important; }', expect: /^ *FAIL watch link: the name is set at [\d.]+ px \(16 at least\)/m, appliesTo: (v) => v.name === WATCH_LINK },
+      'watch-link-cut': { css: '.w-by-link { width: 90px !important; }', expect: /^ *FAIL watch link: the name ".*" is cut/m, appliesTo: (v) => v.name === WATCH_LINK },
       'now-text-size': { css: '.np-where, .np-title { font-size: 12px !important; }', expect: /^ *FAIL now playing: ".*" is set at [\d.]+ px \(16 at least\)/m, appliesTo: (v) => v.name === NAMES.music || v.name === NAMES.quiet },
     },
   },
