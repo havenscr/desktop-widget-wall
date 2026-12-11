@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { IconExternalLink } from '@tabler/icons-react';
+import { IconExternalLink, IconPlus } from '@tabler/icons-react';
 import { youtube, type YtChannel, type YtPlaylist } from '../../music/youtube';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
@@ -12,6 +12,7 @@ import { cleanFeed } from './channelFeeds';
 import { noteChannel } from './channelOf';
 import { validId } from './links';
 import { openInBrowser } from './openInBrowser';
+import { PlaylistMenu } from './PlaylistMenu';
 import { lengthText, ownThumb } from './OwnParts';
 import { askDetails } from './ownDetails';
 import { cleanText, type SavedItem } from './saved';
@@ -85,6 +86,17 @@ export function ChannelPage({ page }: { page: ChannelPageRef }) {
   const [refused, setRefused] = useState<string | null>(null);
   const [openFailed, setOpenFailed] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  // The menu of a playlist row (its plus), drawn in the card; it goes with a change of tab or a scroll of the rows.
+  const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+  useEffect(() => setMenu(null), [tab]);
+  useEffect(() => {
+    const el = scroll.current;
+    if (!menu || !el) return;
+    const close = () => setMenu(null);
+    el.addEventListener('scroll', close);
+    return () => el.removeEventListener('scroll', close);
+  }, [menu]);
   // The page takes the focus as it opens (from the card's chevron, a video's channel name or the now-playing line), so Escape and Tab start here.
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
@@ -257,10 +269,26 @@ export function ChannelPage({ page }: { page: ChannelPageRef }) {
             <span className="wcp-meta">{videosLine(p.count)}</span>
           </span>
         </button>
+        <button
+          type="button"
+          className="ws-add wcp-add"
+          aria-label={`Save or pin the playlist ${p.title}`}
+          aria-haspopup="menu"
+          aria-expanded={menu?.id === p.id}
+          {...tip('Save or pin', { beside: '.w-card' })}
+          onClick={(e) => {
+            const anchor = e.currentTarget;
+            setMenu((m) => (m?.id === p.id ? null : { id: p.id, anchor }));
+          }}
+        >
+          <IconPlus size={20} aria-hidden="true" />
+        </button>
       </li>
     );
   };
 
+  const menuList = menu && lists.state === 'ok' ? lists.value.items.find((p) => p.id === menu.id) : undefined;
+  const host = root.current?.closest<HTMLElement>('.w-card') ?? null;
   let panel;
   if (tab === 'uploads') {
     if (uploads.state === 'loading') panel = <YtEmpty text="Reading the uploads" />;
@@ -302,9 +330,10 @@ export function ChannelPage({ page }: { page: ChannelPageRef }) {
       <div className="wcp-tabs" role="tablist" aria-label="Channel">
         {TABS.map(tabButton)}
       </div>
-      <div className="ws-scroll wcp-scroll" role="tabpanel" id={`wcp-panel-${tab}`} aria-labelledby={`wcp-tab-${tab}`} tabIndex={0}>
+      <div ref={scroll} className="ws-scroll wcp-scroll" role="tabpanel" id={`wcp-panel-${tab}`} aria-labelledby={`wcp-tab-${tab}`} tabIndex={0}>
         {panel}
       </div>
+      {menu && menuList && host ? <PlaylistMenu list={menuList} anchor={menu.anchor} host={host} limit={scroll.current} onClose={() => setMenu(null)} /> : null}
       {refused || openFailed ? (
         <div className="w-err" role="alert">
           {refused ?? 'Could not open the browser'}

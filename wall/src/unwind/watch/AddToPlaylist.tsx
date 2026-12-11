@@ -37,9 +37,10 @@ interface Place {
  * Where the menu goes inside `host` (in the host's own pixels): under the anchor, with its right edge on the host's
  * (`edge: 'host'`) or the anchor's. In a card (`edge: 'anchor'`) it opens upward from the anchor when there is no room below
  * inside the host's lower edge plus 8 px, and it never leaves the 2560 by 720 stage. With `limit` (a box inside the
- * host, such as a list that ends above a player) the lower edge is that box's foot plus 8 px instead.
+ * host, such as a list that ends above a player) the lower edge is that box's foot plus 8 px instead. `width` is the menu's
+ * own width (the found playlist menu spans the card).
  */
-export function place(host: HTMLElement, anchor: HTMLElement, edge: 'host' | 'anchor', height: number, limit?: HTMLElement | null): Place {
+export function place(host: HTMLElement, anchor: HTMLElement, edge: 'host' | 'anchor', height: number, limit?: HTMLElement | null, width = MENU_WIDTH): Place {
   const h = host.getBoundingClientRect();
   const a = anchor.getBoundingClientRect();
   const scale = host.offsetWidth > 0 && h.width > 0 ? h.width / host.offsetWidth : 1;
@@ -47,7 +48,7 @@ export function place(host: HTMLElement, anchor: HTMLElement, edge: 'host' | 'an
   // menu with a `limit` (the library's rows) allows for it, so the menus of Watch keep the places they have always had.
   const [bx, by] = limit ? [host.clientLeft || 0, host.clientTop || 0] : [0, 0];
   const right = edge === 'host' ? host.offsetWidth : (a.right - h.left) / scale - bx;
-  const left = Math.max(8, Math.min(right - MENU_WIDTH, host.offsetWidth - MENU_WIDTH - 8));
+  const left = Math.max(8, Math.min(right - width, host.offsetWidth - width - 8));
   let top = (a.bottom - h.top) / scale - by + 6;
   if (edge === 'anchor' && height > 0) {
     const foot = limit ? (limit.getBoundingClientRect().bottom - h.top) / scale - by + 8 : host.offsetHeight + 8;
@@ -57,7 +58,7 @@ export function place(host: HTMLElement, anchor: HTMLElement, edge: 'host' | 'an
     const hostY = (h.top - (stage?.top ?? 0)) / scale;
     top = Math.max(0, 8 - hostY, Math.min(top, STAGE_H - 8 - hostY - height));
   }
-  return { left: edge === 'host' ? host.offsetWidth - MENU_WIDTH : left, top };
+  return { left: edge === 'host' ? host.offsetWidth - width : left, top };
 }
 
 export function AddMenu({

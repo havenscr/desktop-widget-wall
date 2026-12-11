@@ -1,6 +1,6 @@
 import { refKey } from './links';
 import type { OwnVideo } from './ownLists';
-import { makeLibraryPin, pinKey, pinnedAt, usePins } from './pins';
+import { makeLibraryPin, pinKey, pinnedAt, usePins, validPlaylistArt } from './pins';
 import { useWatchStore } from './store';
 
 /** The key a searched video has in the Watch list and in the pins. */
@@ -38,29 +38,56 @@ export function toggleSaved(video: OwnVideo): string | null {
   return saveVideo(video);
 }
 
+/** What `pinRef` can pin: a found video or a found playlist. */
+export type PinnableRef = { kind: 'video' | 'playlist'; id: string };
+
+/** The Watch list key this video or playlist is saved under, or null when it is not saved. */
+export function savedRefKey(ref: PinnableRef): string | null {
+  if (ref.kind === 'video') return savedKey(ref.id);
+  const key = refKey(ref);
+  return useWatchStore.getState().saved.some((i) => refKey(i) === key) ? key : null;
+}
+
 /**
- * Pin a searched video in place `index` and keep it in the Watch list: saved first (unless it already is), then pinned by its
- * saved key so the pin shows the list's label. A full list pins it as a library pin anyway and says so. Replacing or removing
- * the pin later leaves the saved item where it is. Returns an error line, or null.
+ * Save a found playlist in the Watch list with its title; an error line when the list refuses it, else null. The title goes
+ * on by rename: fillLabel names only videos and live streams (the player's titles are a video's, never a playlist's).
  */
-export function pinSearched(index: number, video: OwnVideo): string | null {
-  const key = videoKey(video.id);
+export function savePlaylist(id: string, title: string): string | null {
+  const st = useWatchStore.getState();
+  const refused = st.addRef({ kind: 'playlist', id }, false);
+  if (refused) return refused;
+  if (title) st.rename(refKey({ kind: 'playlist', id }), title);
+  return null;
+}
+
+/**
+ * Pin a found video or playlist in place `index` and keep it in the Watch list: saved first (unless it already is, by `save`),
+ * then pinned by its saved key so the pin shows the list's label. A full list pins it as a library pin anyway (with `art` when
+ * it is a playlist picture in the checked shape) and says so. Replacing or removing the pin later leaves the saved item where it
+ * is. Returns an error line, or null.
+ */
+export function pinRef(index: number, ref: PinnableRef, title: string, art: string | null | undefined, save: () => string | null): string | null {
   const pins = usePins.getState();
-  const had = savedKey(video.id);
+  const had = savedRefKey(ref);
   if (had) {
     pins.pin(index, had);
     return null;
   }
-  const refused = saveVideo(video);
+  const refused = save();
   if (!refused) {
-    pins.pin(index, key);
+    pins.pin(index, refKey(ref));
     return null;
   }
-  const entry = makeLibraryPin({ kind: 'video', id: video.id, name: video.title ?? '' });
+  const entry = makeLibraryPin({ kind: ref.kind, id: ref.id, name: title, ...(ref.kind === 'playlist' && validPlaylistArt(art) ? { art } : {}) });
   if (!entry) return refused;
   // A library pin of the same key elsewhere moves here (the pins hold a key once).
   const at = pinnedAt(pins.places, pinKey(entry));
   if (at >= 0 && at !== index) usePins.getState().unpin(at);
   usePins.getState().pinLibrary(index, entry);
   return `${refused} Pinned only.`;
+}
+
+/** Pin a searched video in place `index` (see `pinRef`): saved with its title, length and views. */
+export function pinSearched(index: number, video: OwnVideo): string | null {
+  return pinRef(index, { kind: 'video', id: video.id }, video.title ?? '', null, () => saveVideo(video));
 }
