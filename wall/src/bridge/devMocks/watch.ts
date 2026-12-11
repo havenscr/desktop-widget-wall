@@ -123,10 +123,22 @@ function channelSaved(): Array<Record<string, unknown>> {
   ];
 }
 /** The feed answers of the two mock channels and the mixed search's channel. */
+/** Fifteen uploads for the channel page (`Lofi Harbor`'s titles from the approved page; the other mock channels share them). */
+const PAGE_UPLOADS: [string, number][] = [['Rain on the harbor, 2 hour mix', 2], ['Paper lanterns', 5], ['Night ferry beats', 7], ['Lighthouse study session', 14], ['Tide tables', 16], ['Fog horn lullaby', 19], ['Harbor lights at dawn', 22], ['Salt and static', 26], ['The last ferry home', 31], ['Wet pavement', 38], ['Dockside radio', 45], ['Low tide reading hour', 52], ['Moorings', 60], ['Gulls over the pier', 75], ['Winter on the quay', 90]];
+const pageUploads = (now: number) => PAGE_UPLOADS.map(([title, days], i) => ({ id: `chv${String(20 + i).padStart(8, '0')}`, title, at: now - days * 86_400 - 3_600 }));
+/** `?wchanpage=busy`: the page's first feed read is answered busy (Rust reads one feed at a time), the retry is answered. */
+let pageBusyOnce = true;
 function registerChannelMocks(): void {
   mocks.set('wall2_youtube_channel_feeds', (args) => {
     const now = Math.floor(Date.now() / 1000);
     const ids = Array.isArray(args?.ids) ? args.ids.filter((id): id is string => typeof id === 'string') : [];
+    // The channel page reads one channel: `?wchanpage=slow` never answers, `busy` answers busy once.
+    const onPage = ids.length === 1 && ids[0]!.startsWith('UCmockchannel');
+    if (onPage && knob('wchanpage') === 'slow') return new Promise(() => undefined);
+    if (onPage && knob('wchanpage') === 'busy' && pageBusyOnce) {
+      pageBusyOnce = false;
+      throw new Error('busy');
+    }
     return ids.flatMap((id) => {
       // `?wchan=failed`: the first channel's check fails (no answer for it), so the row says it could not check for uploads.
       if (id === CHAN_LONG && knob('wchan') === 'failed') return [];
@@ -139,12 +151,9 @@ function registerChannelMocks(): void {
       }
       if (id === CHAN_NONE) return [{ id, name: 'Quiet Harbor', stale: false, uploads: [] }];
       // The channel the mixed search mock finds, so a channel followed from the search results reads like a real one.
-      if (id === MIXED_CHANNEL.id) {
-        return [{ id, name: MIXED_CHANNEL.title, stale: false, uploads: [
-          { id: 'chv00000011', title: 'Rainy window lofi, two hours', at: now - 1 * 86_400 },
-          { id: 'chv00000012', title: 'Late tram beats', at: now - 5 * 86_400 },
-        ] }];
-      }
+      if (id === MIXED_CHANNEL.id) return [{ id, name: MIXED_CHANNEL.title, stale: false, uploads: pageUploads(now) }];
+      // Any other mock channel (a found video's channel name opens its page): the same fifteen uploads.
+      if (id.startsWith('UCmockchannel')) return [{ id, name: '', stale: false, uploads: pageUploads(now) }];
       return [];
     });
   });
@@ -457,6 +466,8 @@ export function registerWatchMocks(): void {
   // The feeds answer on every mock wall (unknown ids get no answer), so a channel followed from the mock search reads its uploads.
   registerChannelMocks();
   if (knob('wchan')) registerChannelResolveMock();
+  // The channel page draws its uploads' pictures from the id: drawn motifs, so no request leaves the page.
+  if (knob('wchanpage')) ownThumb.url = (id) => (/^chv\d{8}$/.test(id) ? motif(Number(id.slice(3)) * 5 + 1) : drawnThumb(id));
   framePoster.render = knob('wposter') === 'bright' ? brightPoster : poster;
   const list = knob('wlist') ?? 'three';
   const ownState = knob('wown');

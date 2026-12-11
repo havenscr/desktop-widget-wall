@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { IconBell, IconLayoutGrid, IconList, IconBrandYoutube, IconCheck, IconPlayerPlayFilled, IconPlaylistAdd, IconPlus } from '@tabler/icons-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { IconBell, IconChevronRight, IconLayoutGrid, IconList, IconBrandYoutube, IconCheck, IconPlayerPlayFilled, IconPlaylistAdd, IconPlus } from '@tabler/icons-react';
 import type { YtChannel, YtFoundPlaylist, YtVideo } from '../../music/youtube';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
@@ -13,7 +13,8 @@ import { libraryHandlers } from './libraryOpen';
 import { AddMenu } from './AddToPlaylist';
 import { isSaved, pinSearched, toggleSaved } from './searchPin';
 import { ADD_ERRORS, MAX_SAVED } from './saved';
-import { closeWatchSearch, resetWatchSearch, pickView, pickWatchSort, runWatchSearch, useWatchSearch, type SearchView } from './searchStore';
+import { closeWatchSearch, openChannelPage, openerEl, resetWatchSearch, pickView, pickWatchSort, runWatchSearch, takeBack, useWatchSearch, type SearchView } from './searchStore';
+import { validId } from './links';
 import { useWatchStore } from './store';
 import { ChannelFace } from './ChannelRow';
 import type { SavedItem } from './saved';
@@ -30,20 +31,29 @@ export function channelFacts(c: Pick<YtChannel, 'subscribers' | 'videos'>): stri
 }
 
 /**
- * The channel the words found: its face, name and counts, and Follow. Follow saves the channel to the Watch list (its new
- * uploads then show there); it reads Following with a check while saved, and a second tap stops following.
+ * Follow saves the channel to the Watch list (its new uploads then show there); it reads Following with a check while saved,
+ * and a second tap stops following. On the found channel's card and on the channel page.
  */
-function ChannelCard({ channel, onRefused }: { channel: YtChannel; onRefused: (text: string | null) => void }) {
-  const key = `channel:${channel.id}`;
+export function FollowButton({ channel, onRefused, className = '' }: { channel: Pick<YtChannel, 'id' | 'title' | 'pic'>; onRefused: (text: string | null) => void; className?: string }) {
   const following = useWatchStore((s) => s.saved.some((i) => i.kind === 'channel' && i.id === channel.id));
-  const face = { kind: 'channel', id: channel.id, label: channel.title, ...(channel.pic ? { pic: channel.pic } : {}) } as SavedItem;
   const toggle = () => {
     const st = useWatchStore.getState();
     if (following) {
-      st.remove(key);
+      st.remove(`channel:${channel.id}`);
       onRefused(null);
     } else onRefused(st.addChannel(channel));
   };
+  return (
+    <button type="button" className={`wsc-follow${following ? ' on' : ''}${className ? ` ${className}` : ''}`} aria-pressed={following} aria-label={following ? `Following ${channel.title}` : `Follow ${channel.title}`} {...tip(following ? 'Following: its uploads show in the Watch list. Tap to stop following.' : 'Follow: its new uploads show in the Watch list', OUTSIDE)} onClick={toggle}>
+      {following ? <IconCheck size={20} stroke={2} aria-hidden="true" /> : <IconBell size={20} stroke={1.8} aria-hidden="true" />}
+      <span>{following ? 'Following' : 'Follow'}</span>
+    </button>
+  );
+}
+
+/** The channel the words found: its face, name and counts, Follow, and the chevron that opens its page in the card. */
+function ChannelCard({ channel, onRefused, onOpen }: { channel: YtChannel; onRefused: (text: string | null) => void; onOpen: () => void }) {
+  const face = { kind: 'channel', id: channel.id, label: channel.title, ...(channel.pic ? { pic: channel.pic } : {}) } as SavedItem;
   return (
     <div className="wsc">
       <ChannelFace key={channel.id} item={face} />
@@ -52,9 +62,9 @@ function ChannelCard({ channel, onRefused }: { channel: YtChannel; onRefused: (t
         {/* The line breaks only between facts, never inside "1.2M subscribers". */}
         <span className="wsc-facts">{channelFacts(channel).split(' · ').map((f) => f.replace(/ /g, '\u00a0')).join(' · ')}</span>
       </span>
-      <button type="button" className={`wsc-follow${following ? ' on' : ''}`} aria-pressed={following} aria-label={following ? `Following ${channel.title}` : `Follow ${channel.title}`} {...tip(following ? 'Following: its uploads show in the Watch list. Tap to stop following.' : 'Follow: its new uploads show in the Watch list', OUTSIDE)} onClick={toggle}>
-        {following ? <IconCheck size={20} stroke={2} aria-hidden="true" /> : <IconBell size={20} stroke={1.8} aria-hidden="true" />}
-        <span>{following ? 'Following' : 'Follow'}</span>
+      <FollowButton channel={channel} onRefused={onRefused} />
+      <button type="button" className="wsc-open" data-opener="card" aria-label={`Open the page of ${channel.title}`} {...tip('Open the channel page', OUTSIDE)} onClick={onOpen}>
+        <IconChevronRight size={22} stroke={2} aria-hidden="true" />
       </button>
     </div>
   );
@@ -146,6 +156,19 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
     return () => el.removeEventListener('scroll', close);
   }, [menu]);
 
+  // Back from a channel page: the results are scrolled where they were and the control that opened the page has the focus.
+  useLayoutEffect(() => {
+    const back = takeBack();
+    const el = scroller.current;
+    if (!back || !el) return;
+    el.scrollTop = back.top;
+    if (back.opener) openerEl(back.opener, el)?.focus({ preventScroll: true });
+  }, []);
+  const openPage = (channel: { id: string; name: string; pic?: string | null }, opener: string) => {
+    setMenu(null);
+    openChannelPage(channel, opener, scroller.current?.scrollTop ?? 0);
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.w-pop, .u-lib-menu')) {
       e.preventDefault();
@@ -162,7 +185,17 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
     const plays = !words && v.playable === 'yes';
     const on = playingId === v.id;
     const wait = inCall && !on;
-    const meta = [v.channel, v.views != null ? `${compactCount(v.views)} views` : ''].filter(Boolean).join(' · ');
+    // The channel name is its own button beside the play button (never inside it), over a hidden copy that keeps its place in the line.
+    const byButton = !!v.channel && validId('channel', v.channelId);
+    const name = byButton ? <span className="ws-chgap">{v.channel}</span> : v.channel;
+    const views = v.views != null ? `${compactCount(v.views)} views` : '';
+    const meta = (
+      <>
+        {name}
+        {v.channel && views ? ' · ' : ''}
+        {views}
+      </>
+    );
     const len = words ?? lengthText(v.seconds);
     const reason = bad ? 'This video cannot be played here.' : rowReason(v.playable);
     const body =
@@ -180,7 +213,7 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
           <YtThumb src={rowThumb(v)} className="ws-thumb" />
           <span className="ws-text">
             <span className="ws-title">{v.title}</span>
-            <span className="ws-meta">{v.channel}</span>
+            <span className="ws-meta">{name}</span>
           </span>
           <span className="ws-views">{words ? '' : compactCount(v.views)}</span>
           <span className="ws-len">{len}</span>
@@ -241,6 +274,11 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
             {body}
           </div>
         )}
+        {byButton ? (
+          <button type="button" className="ws-ch" data-opener={`v:${v.id}:${i}`} aria-label={`Open the channel ${v.channel}`} {...tip('Open the channel page')} onClick={() => openPage({ id: v.channelId!, name: v.channel }, `v:${v.id}:${i}`)}>
+            {v.channel}
+          </button>
+        ) : null}
         {plays ? (
           <button
             type="button"
@@ -276,7 +314,7 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
     };
     body = (
       <>
-        {found.channel ? <ChannelCard channel={found.channel} onRefused={setSaveError} /> : null}
+        {found.channel ? <ChannelCard channel={found.channel} onRefused={setSaveError} onOpen={() => found.channel && openPage({ id: found.channel.id, name: found.channel.title, pic: found.channel.pic }, 'card')} /> : null}
         {lists.length ? (
           <section className="ws-sec" aria-label="Playlists">
             <h3 className="ws-h">Playlists</h3>
