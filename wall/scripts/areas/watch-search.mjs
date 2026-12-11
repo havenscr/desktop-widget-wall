@@ -1,3 +1,4 @@
+import { measureWatchBox, watchBoxRule } from '../lib/watch-box.mjs';
 // Search from the Watch card (approved mockup A): a words search in the paste box grows the card tall and shows the
 // results as a two column grid or a list of rows, with a sort button and its menu. Gallery states for the grid, the list
 // and the sort menu open (each ends with an is: check), and fit variants with one browser measurement, its rule and a
@@ -204,8 +205,9 @@ export default {
       menuVariant('right-click actions open', 'ctx:.ws-item:nth-child(3) .ws-play'),
       menuVariant('right-click chooser open', steps('ctx:.ws-item:nth-child(3) .ws-play', '.u-lib-pinrow')),
     ],
-    measurements: { watchSearch: measureWatchSearch, searchMenu: measureSearchMenu },
+    measurements: { watchBoxResults: measureWatchBox, watchSearch: measureWatchSearch, searchMenu: measureSearchMenu },
     rules: {
+      watchBoxResults: watchBoxRule('watchBoxResults', 'results', (v) => v.name === GRIDV),
       searchMenu: (variant, results, emit) => {
         const m = results.searchMenu;
         if (!variant.name.startsWith('Watch search menu, ') || !m) return false;
@@ -238,6 +240,8 @@ export default {
       },
     },
     breaks: {
+      'watchbox-moves-results': { css: '.w-card.own-tall > .w-field { margin-top: 14px !important; }', expect: /^ *FAIL watch box \(results\): the search box top is [\d.]+ px under the card top/m, appliesTo: (v) => v.name === GRIDV },
+      'watchbox-results-gap': { css: '.ws-bar { margin-top: 2px !important; }', expect: /^ *FAIL watch box \(results\): the gap from the search box to the ws-bar is [\d.]+ px/m, appliesTo: (v) => v.name === GRIDV },
       'searchmenu-out': { css: '.w-pop { top: -500px !important; }', expect: /^ *FAIL watch search menu: the plus menu leaves the stage/m, appliesTo: (v) => v.name === PLUSV },
       'searchmenu-covered': { css: '.w-pop { z-index: -1 !important; } .ws-scroll, .ws-item { position: relative; z-index: 9; background: #000; }', expect: /^ *FAIL watch search menu: the topmost thing/m, appliesTo: (v) => v.name === PLUSV },
       'searchmenu-tile-label': { css: '.w-pin-tile span { width: 12px !important; overflow: hidden !important; display: block !important; }', expect: /^ *FAIL watch search menu: the label .* is cut/m, appliesTo: (v) => v.name === PLUSV },

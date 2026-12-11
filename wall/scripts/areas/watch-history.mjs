@@ -1,3 +1,4 @@
+import { measureWatchBox, watchBoxRule } from '../lib/watch-box.mjs';
 // The Watch card's "Recently played" panel (approved mockup B): clicking the empty search box shows the play history in
 // the card, on its Played tab (the Searched tab has its own area, `watch-search-history.mjs`). Gallery states for the panel, its empty state and the hover buttons; fit variants (list of 34, empty, long
 // titles, hover) with one browser measurement, its rule (labels and titles are never cut, text 16 px or more, the 16 px
@@ -129,8 +130,9 @@ export default {
       variant('long titles', 'long', OPEN),
       variant('hover on a row', '34', steps(OPEN, `hover:${ROW1}`)),
     ],
-    measurements: { watchHistory: measureWatchHistory },
+    measurements: { watchBoxHistory: measureWatchBox, watchHistory: measureWatchHistory },
     rules: {
+      watchBoxHistory: watchBoxRule('watchBoxHistory', 'history', (v) => v.name === LISTV),
       watchHistory: (variant, results, emit) => {
         const m = results.watchHistory;
         if (!variant.name.startsWith('Watch history, ') || !m) return false;
@@ -150,6 +152,8 @@ export default {
       },
     },
     breaks: {
+      'watchbox-moves-history': { css: '.w-card.own-tall > .w-field { margin-top: 14px !important; }', expect: /^ *FAIL watch box \(history\): the search box top is [\d.]+ px under the card top/m, appliesTo: (v) => v.name === LISTV },
+      'watchbox-history-gap': { css: '.wh-bar { margin-top: 2px !important; }', expect: /^ *FAIL watch box \(history\): the gap from the search box to the wh-bar is [\d.]+ px/m, appliesTo: (v) => v.name === LISTV },
       'watchhistory-title-cut': { css: '.wh-title { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL watch history: a wh-title is cut/m, appliesTo: (v) => v.name === LONGV },
       'watchhistory-label-cut': { css: '.wh-tab { width: 40px !important; overflow: hidden !important; }', expect: /^ *FAIL watch history: a wh-tab is cut/m, appliesTo: (v) => v.name === LISTV },
       'watchhistory-small-text': { css: '.wh-meta { font-size: 13px !important; }', expect: /^ *FAIL watch history: text under 16 px/m, appliesTo: (v) => v.name === LISTV },

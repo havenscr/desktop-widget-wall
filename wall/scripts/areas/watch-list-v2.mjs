@@ -1,3 +1,4 @@
+import { measureWatchBox, watchBoxRule } from '../lib/watch-box.mjs';
 // The Watch list card at rest, version 2 (approved mockups A-rest and A-typed): a chip row under the head (filter chips
 // that scroll sideways and fade at the right edge, then the 108 px sort chip), the count line ("62 saved", "7 of 62"
 // while narrowed) and four whole 40 px rows. Gallery states for the rest, words typed, a tag chip chosen and the sort
@@ -795,8 +796,9 @@ export default {
       { name: TAGS_LONG_ON, q: `?${LONG_BASE}&wlist=many&wplay=3`, checks: ['.w-card'] },
       { name: TAGS_LONG_OWN, q: `?${LONG_BASE}&wown=lists`, checks: ['.w-card'] },
     ],
-    measurements: { watchHead: measureWatchHead, watchListV2: measureWatchListV2, watchTags: measureWatchTags, watchGrown: measureWatchGrown, watchModes: measureWatchModes, watchGroups: measureWatchGroups, watchCovers: measureWatchCovers, watchLibrary: measureWatchLibrary },
+    measurements: { watchBoxRest: measureWatchBox, watchHead: measureWatchHead, watchListV2: measureWatchListV2, watchTags: measureWatchTags, watchGrown: measureWatchGrown, watchModes: measureWatchModes, watchGroups: measureWatchGroups, watchCovers: measureWatchCovers, watchLibrary: measureWatchLibrary },
     rules: {
+      watchBoxRest: watchBoxRule('watchBoxRest', 'rest', (v) => v.name === REST),
       watchHead: (variant, results, emit) => {
         const m = results.watchHead;
         if ((variant.name !== REST && variant.name !== GROWN) || !m) return false;
@@ -931,6 +933,12 @@ export default {
       },
     },
     breaks: {
+      'watchbox-tall': { css: '.w-card > .w-field .w-paste, .w-card > .w-field .w-add { height: 44px !important; }', expect: /^ *FAIL watch box \(rest\): the search box is [\d.]+ px tall/m, appliesTo: (v) => v.name === REST },
+      'watchbox-head-gap': { css: '.w-card > .w-field { margin-top: 4px !important; }', expect: /^ *FAIL watch box \(rest\): the gap from the head's buttons to the search box is [\d.]+ px/m, appliesTo: (v) => v.name === REST },
+      'watchbox-row-gap': { css: '.w-card > .w-chiprow { margin-top: 2px !important; }', expect: /^ *FAIL watch box \(rest\): the gap from the search box to the w-chiprow is [\d.]+ px/m, appliesTo: (v) => v.name === REST },
+      'watchbox-overlap': { css: '.w-card > .w-chiprow { margin-top: -12px !important; }', expect: /^ *FAIL watch box \(rest\): the w-chiprow overlaps the search box by [\d.]+ px/m, appliesTo: (v) => v.name === REST },
+      'watchbox-foot': { css: '.w-card:not(.empty, .grown, .own-tall) { padding-bottom: 4px !important; }', expect: /^ *FAIL watch box \(rest\): the bottom padding is [\d.]+ px from the card edge/m, appliesTo: (v) => v.name === REST },
+      'watchbox-rows': { css: '.w-card .w-chiprow + .w-list { flex-basis: 150px !important; }', expect: /^ *FAIL watch box \(rest\): the list shows [\d.]+ px, not four whole rows/m, appliesTo: (v) => v.name === REST },
       'watchhead-new-moves': { css: '.w-card.grown .w-new { margin-right: 40px !important; }', expect: /^ *FAIL watch head: the head and chip row controls differ/m, appliesTo: (v) => v.name === GROWN },
       'watchlistv2-row-height': { css: '.w-chiprow { height: 20px !important; }', expect: /^ *FAIL watch list v2: the chip row is [\d.]+ px tall/m, appliesTo: (v) => v.name === REST },
       'watchlistv2-list-top': { css: '.w-chiprow { margin-top: 30px !important; }', expect: /^ *FAIL watch list v2: the chip row is [\d.]+ px under the card top/m, appliesTo: (v) => v.name === REST },

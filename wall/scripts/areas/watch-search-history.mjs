@@ -1,3 +1,4 @@
+import { measureWatchBox, watchBoxRule } from '../lib/watch-box.mjs';
 // The Watch card's Searched tab (approved mockup B, "Played and Searched tabs"): the empty search box opens the history
 // panel, whose bar is a Played | Searched switch. Gallery states for the tab, its typing state, long searches and the empty
 // state; fit variants with one browser measurement, its rule (searches wrap in full and never spill or get cut, text 16 px
@@ -92,8 +93,9 @@ export default {
   },
   fit: {
     variants: [variant('seven', '7', steps(OPEN, TAB)), variant('long searches', 'long', steps(OPEN, TAB)), variant('typing', '7', steps(OPEN, TAB, 'type:.w-paste=lo')), variant('empty', '0', steps(OPEN, TAB))],
-    measurements: { watchSearches: measureWatchSearches },
+    measurements: { watchBoxSearched: measureWatchBox, watchSearches: measureWatchSearches },
     rules: {
+      watchBoxSearched: watchBoxRule('watchBoxSearched', 'searched', (v) => v.name === LISTV),
       watchSearches: (variant, results, emit) => {
         const m = results.watchSearches;
         if (!variant.name.startsWith('Watch searches, ') || !m) return false;
@@ -112,6 +114,7 @@ export default {
       },
     },
     breaks: {
+      'watchbox-moves-searched': { css: '.w-card.own-tall > .w-field { margin-top: 14px !important; }', expect: /^ *FAIL watch box \(searched\): the search box top is [\d.]+ px under the card top/m, appliesTo: (v) => v.name === LISTV },
       'watchsearches-cut': { css: '.whs-words { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL watch searches: a whs-words is cut/m, appliesTo: (v) => v.name === LONGV },
       'watchsearches-spill': { css: '.whs-words { white-space: nowrap !important; overflow-wrap: normal !important; }', expect: /^ *FAIL watch searches: a search runs under its buttons/m, appliesTo: (v) => v.name === LONGV },
       'watchsearches-small-text': { css: '.whs-meta { font-size: 14px !important; }', expect: /^ *FAIL watch searches: text under 16 px/m, appliesTo: (v) => v.name === LISTV },
