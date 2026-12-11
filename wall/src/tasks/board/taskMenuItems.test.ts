@@ -62,11 +62,20 @@ it('a menu opened at a point flips left at the right edge, above near the floor,
 
 it('a flyout sits beside its item, flips left past 2552 and moves up past the floor', () => {
   // Root at 1000 to 1340, item top 200: right of the root, first item level with the parent item.
-  expect(placeFlyout({ left: 1000, right: 1340, top: 200 }, 300, 243, 588)).toEqual({ left: 1346, top: 193, flipped: false });
+  expect(placeFlyout({ left: 1000, right: 1340, top: 200 }, 300, 243, 588)).toEqual({ left: 1346, top: 193, flipped: false, maxHeight: 572 });
   // Root near the right edge: to the root's left.
-  expect(placeFlyout({ left: 2100, right: 2440, top: 200 }, 300, 243, 588)).toEqual({ left: 1794, top: 193, flipped: true });
+  expect(placeFlyout({ left: 2100, right: 2440, top: 200 }, 300, 243, 588)).toEqual({ left: 1794, top: 193, flipped: true, maxHeight: 572 });
   // Exactly fits (1346 + 1200 = 2546 <= 2552): stays right.
   expect(placeFlyout({ left: 1000, right: 1340, top: 200 }, 1200, 100, 588).flipped).toBe(false);
   // An item low on the root: moved up so the foot stays on the floor.
-  expect(placeFlyout({ left: 1000, right: 1340, top: 500 }, 300, 243, 588)).toEqual({ left: 1346, top: 345, flipped: false });
+  expect(placeFlyout({ left: 1000, right: 1340, top: 500 }, 300, 243, 588)).toEqual({ left: 1346, top: 345, flipped: false, maxHeight: 572 });
+});
+
+it('a flyout taller than the room above the floor is capped there (floor less 8 px top and bottom) and placed by that height', () => {
+  // 24 lists at about 44 px each: 1062 px natural, capped to 572 (floor 588), its foot on the floor.
+  expect(placeFlyout({ left: 1000, right: 1340, top: 300 }, 300, 1062, 588)).toEqual({ left: 1346, top: 16, flipped: false, maxHeight: 572 });
+  // Under a full ribbon the floor is lower in the band: the cap follows it.
+  expect(placeFlyout({ left: 1000, right: 1340, top: 300 }, 300, 1062, 502).maxHeight).toBe(486);
+  // A short flyout keeps its own height and place.
+  expect(placeFlyout({ left: 1000, right: 1340, top: 300 }, 300, 200, 588).top).toBe(293);
 });

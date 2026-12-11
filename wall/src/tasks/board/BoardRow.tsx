@@ -67,9 +67,10 @@ export function BoardRow({
   onDone: () => void;
   onUndo: () => void;
   /** Opens the row menu at a screen point, or on the row (null) from the keyboard. Left out, no menu opens. */
-  onMenu?: (at: MenuOpenAt, row: HTMLElement) => void;
+  /** `done` ticks the card the way its check circle does (the row keeps its height for the undo window). */
+  onMenu?: (at: MenuOpenAt, row: HTMLElement, done: () => void) => void;
 }) {
-  const menu = useRowMenu((at, row) => onMenu?.(at, row), onMenu !== undefined && !pending);
+  const menu = useRowMenu((at, row) => onMenu?.(at, row, tick), onMenu !== undefined && !pending);
   const { swallowClick, ...menuHandlers } = menu;
   const info = useId();
   const listDesc = useId();
@@ -77,6 +78,11 @@ export function BoardRow({
   const rowRef = useRef<HTMLLIElement>(null);
   // The row's rendered height, taken as it is ticked: the ticked row keeps exactly it for the undo window, so rows below never jump.
   const [tickH, setTickH] = useState<number | null>(null);
+  // The check circle and the row menu's Complete both tick through here.
+  const tick = () => {
+    setTickH(rowRef.current?.getBoundingClientRect().height ?? null);
+    onDone();
+  };
   // A card's title is two lines at most; one that runs past line two fades out at its end (a mask, never dots).
   const titleRef = useRef<HTMLSpanElement>(null);
   const [clipped, setClipped] = useState(false);
@@ -141,10 +147,7 @@ export function BoardRow({
           onClick={
             pending
               ? undoClick(onUndo)
-              : () => {
-                  setTickH(rowRef.current?.getBoundingClientRect().height ?? null);
-                  onDone();
-                }
+              : tick
           }
           {...(pending ? tip(UNDO_TIP) : {})}
         >

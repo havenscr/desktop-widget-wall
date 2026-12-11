@@ -13,9 +13,9 @@ export const MENU_NOTE_MS = 4000;
 export type MenuNote = { kind: 'ok' | 'err'; text: string };
 
 export interface TaskMenuState {
-  /** The open menu: the task, where it opened, and the card's main button. */
-  open: { id: string; at: MenuOpenAt; row: HTMLElement } | null;
-  show: (id: string, at: MenuOpenAt, row: HTMLElement) => void;
+  /** The open menu: the task, where it opened, the card's main button, and the card's own tick (its check circle's path). */
+  open: { id: string; at: MenuOpenAt; row: HTMLElement; done: () => void } | null;
+  show: (id: string, at: MenuOpenAt, row: HTMLElement, done: () => void) => void;
   close: (restore: boolean) => void;
   pick: (task: TaskItem, action: MenuAction) => void;
   /** True while a write for this task runs (the menu's own lock, or the board's move, estimate or done write). */
@@ -34,7 +34,7 @@ const failed = (lead: string, why: string | null) => (why === null || why === ''
  * `wall2_task_estimate`, `wall2_task_list`, `wall2_task_done` with its five second undo), with a per-task lock here on top, so a
  * double pick cannot send two commands. A good write reads the board again; a failed one says why in the control row.
  */
-export function useTaskMenu(board: Board, actions: { openEditor: (id: string, row: HTMLElement) => void; complete: (id: string) => void }): TaskMenuState {
+export function useTaskMenu(board: Board, actions: { openEditor: (id: string, row: HTMLElement) => void }): TaskMenuState {
   const [open, setOpen] = useState<TaskMenuState['open']>(null);
   const [note, setNote] = useState<MenuNote | null>(null);
   const locks = useRef(new Set<string>());
@@ -72,7 +72,12 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
     });
   }, []);
 
-  const show = useCallback((id: string, at: MenuOpenAt, row: HTMLElement) => setOpen({ id, at, row }), []);
+  // A keyboard open (no point) for the task whose menu is already open keeps that menu where it is: a held ContextMenu key repeats
+  // its keydown and may send a late contextmenu.
+  const show = useCallback(
+    (id: string, at: MenuOpenAt, row: HTMLElement, done: () => void) => setOpen((cur) => (cur !== null && cur.id === id && at === null ? cur : { id, at, row, done })),
+    [],
+  );
 
   /** Runs one write under the task's lock; a second pick for the same task while it runs is dropped. */
   const locked1 = useCallback((id: string, run: () => Promise<string | null>, lead: string) => {
@@ -101,8 +106,9 @@ export function useTaskMenu(board: Board, actions: { openEditor: (id: string, ro
           if (row) actions.openEditor(id, row);
           return;
         case 'complete':
+          // The card's own tick: the same undo as the check circle, and the row keeps its height so the lane does not jump.
+          if (open?.id === id) open.done();
           close(true);
-          actions.complete(id);
           return;
         case 'move':
           close(true);

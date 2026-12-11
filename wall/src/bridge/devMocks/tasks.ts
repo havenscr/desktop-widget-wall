@@ -315,7 +315,9 @@ export function registerTaskMocks(): void {
   let board = boardTasks();
   mocks.set('wall2_tasks_board', () => board.map((b) => ({ ...toItem(b), ...b.dueSet, quadrant: b.quadrant, ...boardExtra(b), tags: b.tags.map(mockTag) })));
   // `?lists=one` lists only the first list, so a task already in it has nowhere to move (the row menu hides Move to list).
-  mocks.set('wall2_tasks_lists', () => (knob('lists') === 'one' ? BUCKETS.slice(0, 1) : BUCKETS).map((b) => b.name));
+  // `?lists=many` lists 24, the most the Rust read keeps (MAX_LISTS), so the Move to list flyout is taller than the room and scrolls.
+  const many = () => BUCKETS.map((b) => b.name).concat(Array.from({ length: 24 - BUCKETS.length }, (_, i) => `Project ${String(i + 1).padStart(2, '0')}`));
+  mocks.set('wall2_tasks_lists', () => (knob('lists') === 'one' ? BUCKETS.slice(0, 1).map((b) => b.name) : knob('lists') === 'many' ? many() : BUCKETS.map((b) => b.name)));
   mocks.set('wall2_tasks_next', () => tasks.slice(0, 3).map((t) => toItem(t)));
   mocks.set('wall2_open_task', () => undefined);
   // Quick add: the new task joins the mock board (a due of 99 days stands for "none").

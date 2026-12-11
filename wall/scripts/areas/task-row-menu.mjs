@@ -23,6 +23,7 @@ function measureTaskMenu() {
     fly: m.classList.contains('tm-fly'),
     sub: [...m.classList].find((c) => c.startsWith('tm-fly-'))?.slice(7) ?? null,
     flipped: m.hasAttribute('data-flipped'),
+    scrolls: m.scrollHeight > m.clientHeight + 1 && getComputedStyle(m).overflowY === 'auto',
     ...box(m),
     items: [...m.querySelectorAll('.tm-mi')].map((b) => {
       const label = b.querySelector('.tm-label');
@@ -51,6 +52,8 @@ export default {
       variant('long press low on the board', 'down:' + row('q3', 5)),
       variant('right-click on the last row of a full lane', '.tb-chips .tb-chip:nth-child(3) >> ctx:' + row('q4', 6), 'board=many'),
       variant('right-click, Move to list open', 'ctx:' + row('q2', 1) + ' >> rest:.tm-menu [data-item=list]'),
+      // 24 lists (the most the read keeps): the flyout is capped above the floor and scrolls.
+      variant('right-click with many lists, Move to list open', 'ctx:' + row('q2', 1) + ' >> rest:.tm-menu [data-item=list]', 'lists=many'),
     ],
     measurements: { taskMenu: measureTaskMenu },
     rules: {
@@ -80,6 +83,7 @@ export default {
           }
         }
         if (root.items.length !== (/Move to list/.test(variant.name) || root.items.some((i) => i.text === 'Move to list') ? 9 : 8)) fail('the menu has ' + root.items.length + ' items');
+        if (/many lists/.test(variant.name) && fly && !fly.scrolls) fail('the Move to list flyout with 24 lists does not scroll inside its cap');
         if (fly) {
           const beside = fly.flipped ? fly.right <= root.left + 0.5 : fly.left >= root.right - 0.5;
           if (!beside) fail('the flyout overlaps the menu');
@@ -104,6 +108,11 @@ export default {
         css: '.tm-fly { transform: translateX(900px) !important; }',
         expect: /^ *FAIL taskmenu: the quadrant flyout leaves the stage/m,
         appliesTo: (v) => v.name === 'Row menu, long press on a right lane row, Quadrant open',
+      },
+      'taskmenu-list-uncapped': {
+        css: '.tm-fly { max-height: none !important; }',
+        expect: /^ *FAIL taskmenu: the list flyout leaves the stage or passes the floor/m,
+        appliesTo: (v) => v.name === 'Row menu, right-click with many lists, Move to list open',
       },
       'taskmenu-past-floor': {
         css: '.tm-menu:not(.tm-fly) { transform: translateY(200px) !important; }',

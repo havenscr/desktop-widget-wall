@@ -28,7 +28,7 @@ export function BoardLane({
   onDone: (id: string) => void;
   onUndo: (id: string) => void;
   /** A card asked for its row menu. */
-  onMenu?: (id: string, at: MenuOpenAt, row: HTMLElement) => void;
+  onMenu?: (id: string, at: MenuOpenAt, row: HTMLElement, done: () => void) => void;
 }) {
   const edge = useListEdge([lane.tasks, marks, pendingIds]);
 
@@ -56,7 +56,7 @@ export function BoardLane({
                 onOpen={() => onOpen(task.id)}
                 onDone={() => onDone(task.id)}
                 onUndo={() => onUndo(task.id)}
-                onMenu={onMenu ? (at, row) => onMenu(task.id, at, row) : undefined}
+                onMenu={onMenu ? (at, row, done) => onMenu(task.id, at, row, done) : undefined}
               />
             ))}
           </ul>

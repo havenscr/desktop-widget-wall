@@ -33,6 +33,35 @@ function blocked(item: MenuItem, busy: boolean): boolean {
 }
 
 const enabledItems = (menu: HTMLElement | null) => Array.from(menu?.querySelectorAll<HTMLButtonElement>('[data-item]') ?? []);
+/** Focuses a menu item and keeps it in view inside a flyout that scrolls. */
+const focusItem = (el: HTMLElement | undefined) => {
+  el?.focus();
+  el?.scrollIntoView?.({ block: 'nearest' });
+};
+
+/** How long a press away that closed the menu may take to end in its click; past it the swallow is dropped. */
+export const AWAY_CLICK_MS = 500;
+
+/**
+ * Swallows the next click once, in the capture phase, so a press away that closed the menu does not also press what is under it.
+ * The swallow is dropped by the next pointerdown (a new press) or after `AWAY_CLICK_MS`, whichever comes first.
+ */
+function swallowNextClick() {
+  const drop = () => {
+    clearTimeout(timer);
+    document.removeEventListener('click', eat, true);
+    document.removeEventListener('pointerdown', drop, true);
+  };
+  const eat = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    drop();
+  };
+  const timer = setTimeout(drop, AWAY_CLICK_MS);
+  document.addEventListener('click', eat, true);
+  // Added while the closing pointerdown is being sent, so that pointerdown does not reach it; the next one does.
+  document.addEventListener('pointerdown', drop, true);
+}
 
 /**
  * The row menu of a Tasks board card (the approved mockup m-a): the root, and one flyout beside it at a time. Drawn on the stage,
@@ -69,7 +98,7 @@ export function TaskMenu({
   const fly = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const [sub, setSub] = useState<{ id: MenuSub; from: HTMLElement; focus: boolean } | null>(null);
-  const [flyPos, setFlyPos] = useState<{ left: number; top: number; flipped: boolean } | null>(null);
+  const [flyPos, setFlyPos] = useState<{ left: number; top: number; flipped: boolean; maxHeight: number } | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const stage = row.closest('.stage') as HTMLElement | null;
@@ -121,7 +150,7 @@ export function TaskMenu({
   // A flyout opened from the keyboard takes focus on its first item once it is placed.
   const flyShown = flyPos !== null;
   useEffect(() => {
-    if (flyShown && sub?.focus) enabledItems(fly.current)[0]?.focus();
+    if (flyShown && sub?.focus) focusItem(enabledItems(fly.current)[0]);
   }, [flyShown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The menu is placed once, so the wheel, a lane scroll that moves the row, or a press anywhere but the menu closes it.
@@ -131,7 +160,10 @@ export function TaskMenu({
       return !!t && (!!root.current?.contains(t) || !!fly.current?.contains(t));
     };
     const away = (e: Event) => {
-      if (!inside(e)) closeRef.current(false);
+      if (inside(e)) return;
+      // A press away only closes the menu: the click it ends in must not also open the card (or press anything) under it.
+      if (e.type === 'pointerdown') swallowNextClick();
+      closeRef.current(false);
     };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('wheel', away, true);
@@ -146,7 +178,7 @@ export function TaskMenu({
   const openSub = (item: MenuItem, el: HTMLElement, focus: boolean) => {
     if (!item.sub || blocked(item, busy)) return;
     if (sub?.id === item.sub) {
-      if (focus) enabledItems(fly.current)[0]?.focus();
+      if (focus) focusItem(enabledItems(fly.current)[0]);
       return;
     }
     setFlyPos(null);
@@ -209,7 +241,7 @@ export function TaskMenu({
     e.preventDefault();
     e.stopPropagation();
     if (next >= 0) {
-      list[next]?.focus();
+      focusItem(list[next]);
       // Walking the root away from an open flyout's item shuts the flyout.
       if (!inFly && sub && list[next] !== sub.from) setSub(null);
     }
@@ -277,7 +309,7 @@ export function TaskMenu({
           role="menu"
           aria-label={items.find((x) => x.sub === sub.id)?.label}
           data-flipped={flyPos?.flipped ? '' : undefined}
-          style={flyPos ? { left: flyPos.left, top: flyPos.top } : { left: 0, top: 0, ...hidden }}
+          style={flyPos ? { left: flyPos.left, top: flyPos.top, maxHeight: flyPos.maxHeight } : { left: 0, top: 0, ...hidden }}
         >
           {flyItems.map((it) => draw(it, 'fly'))}
         </div>

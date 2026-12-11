@@ -134,14 +134,13 @@ export function TasksPlace() {
   }, [pickedList, list]);
   const board = buildBoard(rows, view, find, new Date(t.now), list);
   const onDone = (id: string) => (t.marks[id] === 'failed' ? t.complete(id) : ticks.tick(id));
-  // The row menu (right-click, the ContextMenu key, Shift+F10 or a long press on a card). Open is a tap; Complete is the check circle.
+  // The row menu (right-click, the ContextMenu key, Shift+F10 or a long press on a card). Open is a tap; Complete is the card's check circle.
   const menu = useTaskMenu(t, {
     openEditor: (id, row) => {
       const lane = row.closest<HTMLElement>('.tb-lane')?.dataset.lane ?? null;
       editFrom.current = { el: row, id, lane };
       setEditId(id);
     },
-    complete: onDone,
   });
   const menuTask = menu.open === null ? null : (rows.find((x) => x.id === menu.open!.id) ?? null);
   // A task done or gone elsewhere, the editor or the sweep opening: the menu closes.
@@ -306,6 +305,7 @@ export function TasksPlace() {
             subBusy={subBusyOf(editTask.id)}
             subError={t.subErrors[editTask.id]}
             onSubtask={(subId, done) => t.setSubtask(editTask.id, subId, done, subtaskAnnouncement(done))}
+            held={menu.busy(editTask.id)}
           />
         )}
         {menu.open && menuTask && !menuGone && (

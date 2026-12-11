@@ -52,6 +52,7 @@ export function BoardEditor({
   subBusy,
   subError,
   onSubtask,
+  held = false,
 }: {
   task: TaskItem;
   known: KnownSets;
@@ -66,6 +67,9 @@ export function BoardEditor({
   subError?: string;
   /** A subtask was ticked or cleared: written at once, outside Save. */
   onSubtask?: (subId: string, done: boolean) => void;
+  /** A write from the row menu for this task is still running: Save reads "Saving" and sends nothing until it lands, so the
+   * menu's write can never land after the editor's and undo it. */
+  held?: boolean;
 }) {
   const initial = useMemo<TaskDraft>(() => draftOf(task), [task.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the task app holds: the board's read, then each write that went through. The form keeps the owner's edits.
@@ -88,6 +92,7 @@ export function BoardEditor({
   const stage = document.querySelector('.stage') as HTMLElement | null;
 
   const save = async (d: TaskDraft) => {
+    if (held) return;
     const writes = editWrites(base, d);
     if (writes.length === 0) {
       onClose();
@@ -95,12 +100,12 @@ export function BoardEditor({
     }
     setBusy(true);
     setError(null);
-    let held = base;
+    let landed = base;
     for (const w of writes) {
       try {
         await send(task.id, w);
-        held = foldWrite(held, d, w);
-        if (live.current) setBase(held);
+        landed = foldWrite(landed, d, w);
+        if (live.current) setBase(landed);
       } catch (e) {
         if (!live.current) return;
         setBusy(false);
@@ -177,7 +182,7 @@ export function BoardEditor({
             foot={foot}
             below={<EditorChecklist task={task} busy={subBusy} error={subError} onSubtask={onSubtask} />}
             error={error}
-            busy={busy}
+            busy={busy || held}
             problemOf={problemOf}
             estimateClears
             defaultList={initial.list === null}

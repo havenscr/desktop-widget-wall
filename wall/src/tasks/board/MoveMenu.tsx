@@ -42,7 +42,15 @@ export function placeAtPoint(point: { x: number; y: number }, width: number, hei
  * parent item; flipped to the parent menu's left when it would pass the stage's right edge (2552), and moved up when its foot would
  * pass `floor`. `parent` is the parent menu's box (left and right) and the parent item's top.
  */
-export function placeFlyout(parent: { left: number; right: number; top: number }, width: number, height: number, floor: number): { left: number; top: number; flipped: boolean } {
+export function placeFlyout(
+  parent: { left: number; right: number; top: number },
+  width: number,
+  natural: number,
+  floor: number,
+): { left: number; top: number; flipped: boolean; maxHeight: number } {
+  // A flyout taller than the room above the floor (Move to list with many lists) is capped there and scrolls.
+  const maxHeight = Math.max(0, floor - 2 * EDGE);
+  const height = Math.min(natural, maxHeight);
   let left = parent.right + 6;
   let flipped = false;
   if (left + width > STAGE_W - EDGE) {
@@ -53,7 +61,7 @@ export function placeFlyout(parent: { left: number; right: number; top: number }
   // The flyout's 6 px padding and 1 px border sit above its first item.
   let top = parent.top - 7;
   top = Math.min(top, floor - height);
-  return { left, top: Math.max(EDGE, Math.min(top, STAGE_H - EDGE - height)), flipped };
+  return { left, top: Math.max(EDGE, Math.min(top, STAGE_H - EDGE - height)), flipped, maxHeight };
 }
 
 /** The lowest a menu may reach where `anchor` sits: above a full ribbon (and the band's 510) when one stands, else `MENU_FLOOR`. */

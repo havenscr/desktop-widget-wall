@@ -789,6 +789,9 @@
   min-width: 220px;
   max-width: 460px;
   width: max-content;
+  /* The height cap comes from placeFlyout (the room above the menu floor); past it the flyout scrolls. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .tm-mi {
   display: flex;
