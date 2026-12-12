@@ -346,6 +346,85 @@ describe('the wall drives the player', () => {
     expect(screen.getByRole('slider', { name: 'Position' }).getAttribute('aria-valuemax')).toBe('187');
   });
 
+  // A playlist on the wall from its first item: each later item's length lands inside the second after a position.
+  async function playlistAt214() {
+    const frame = await playing('playlist');
+    send(frame.win, { event: 'initialDelivery', info: { playerState: -1, currentTime: 0, duration: 0, playlistIndex: -1, playlist: null } });
+    await flush(300);
+    send(frame.win, { event: 'infoDelivery', info: { playerState: 1, currentTime: 0.4, duration: 214, playlist: ['a', 'b', 'c', 'd', 'e', 'f'], playlistIndex: 0 } });
+    return frame;
+  }
+  const shownLength = () => screen.getByRole('slider', { name: 'Position' }).getAttribute('aria-valuemax');
+
+  it('follows several playlist items in a row, each length inside the second after a position, never with elapsed past the length shown', async () => {
+    const { win } = await playlistAt214();
+    const items: Array<[number, number]> = [[1, 464], [2, 187], [3, 258], [4, 31], [5, 600]];
+    let last = 213;
+    for (const [index, length] of items) {
+      await flush(1000);
+      send(win, { event: 'infoDelivery', info: { currentTime: last } });
+      await flush(250);
+      send(win, { event: 'infoDelivery', info: { currentTime: 0, duration: length, playlistIndex: index } });
+      expect(shownLength()).toBe(String(length));
+      const { time, duration } = useWatchStore.getState().report;
+      expect(time).toBe(0);
+      expect(duration).toBe(length);
+      for (let t = 1; t <= 3; t++) {
+        await flush(1000);
+        send(win, { event: 'infoDelivery', info: { currentTime: Math.min(length, t * 9) } });
+        const r = useWatchStore.getState().report;
+        expect(r.time!).toBeLessThanOrEqual(r.duration!);
+      }
+      last = length - 1;
+    }
+    expect(document.querySelector('.w-live')).toBeNull();
+  });
+
+  it('a 0 length between two playlist items does not show Live while the earlier length is held, then the new length shows', async () => {
+    const { win } = await playlistAt214();
+    await flush(1000);
+    send(win, { event: 'infoDelivery', info: { currentTime: 213 } });
+    await flush(200);
+    send(win, { event: 'infoDelivery', info: { currentTime: 0, duration: 0, playlistIndex: 1 } });
+    expect(document.querySelector('.w-live')).toBeNull();
+    expect(shownLength()).toBe('214');
+    await flush(200);
+    send(win, { event: 'infoDelivery', info: { duration: 187 } });
+    expect(shownLength()).toBe('187');
+    expect(screen.getByText('3:07')).toBeTruthy();
+  });
+
+  it('keeps the bar when two playlist items have the same length', async () => {
+    const { win } = await playlistAt214();
+    await flush(1000);
+    send(win, { event: 'infoDelivery', info: { currentTime: 213 } });
+    await flush(200);
+    send(win, { event: 'infoDelivery', info: { currentTime: 0, duration: 214, playlistIndex: 1 } });
+    expect(document.querySelector('.w-live')).toBeNull();
+    expect(shownLength()).toBe('214');
+    await flush(1000);
+    send(win, { event: 'infoDelivery', info: { currentTime: 5 } });
+    expect(useWatchStore.getState().report).toMatchObject({ time: 5, duration: 214, index: 1 });
+  });
+
+  it('while the page is hidden takes an item\'s first length and the next item\'s, but not a length that keeps growing', async () => {
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      const { win } = await playing('playlist');
+      send(win, { event: 'infoDelivery', info: { currentTime: 0.4, duration: 214, playlist: ['a', 'b', 'c'], playlistIndex: 0 } });
+      expect(useWatchStore.getState().report).toMatchObject({ time: 0, duration: 214 });
+      send(win, { event: 'infoDelivery', info: { currentTime: 0.2, duration: 187, playlistIndex: 1 } });
+      expect(useWatchStore.getState().report).toMatchObject({ time: 0, duration: 187, index: 1 });
+      await flush(1000);
+      send(win, { event: 'infoDelivery', info: { currentTime: 40, duration: 190 } });
+      await flush(1000);
+      send(win, { event: 'infoDelivery', info: { currentTime: 41, duration: 191 } });
+      expect(useWatchStore.getState().report).toMatchObject({ time: 0, duration: 187 });
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
   it('still shows Live for a stream, which reports no length', async () => {
     seed();
     useWatchStore.getState().setTab('watch');
