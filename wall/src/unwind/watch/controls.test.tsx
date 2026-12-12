@@ -326,6 +326,38 @@ describe('the wall drives the player', () => {
     expect(screen.getByText('1:03')).toBeTruthy();
   });
 
+  // The player sends only what changed: a playlist's first message has a length of 0 (no item yet), and each item's
+  // length then comes once, in one message, often within a second of a position report.
+  it('shows each playlist item\'s length, sent once and inside the second after a position, and seeks within it', async () => {
+    const { win, post } = await playing('playlist');
+    send(win, { event: 'initialDelivery', info: { playerState: -1, currentTime: 0, duration: 0, playlistIndex: -1, playlist: null } });
+    await flush(300);
+    send(win, { event: 'infoDelivery', info: { playerState: 1, currentTime: 0.4, duration: 214, playlist: ['a', 'b', 'c', 'd'], playlistIndex: 0 } });
+    expect(document.querySelector('.w-live')).toBeNull();
+    expect(screen.getByText('3:34')).toBeTruthy();
+    const bar = screen.getByRole('slider', { name: 'Position' });
+    fireEvent.keyDown(bar, { key: 'ArrowRight' });
+    expect(post).toHaveBeenLastCalledWith(JSON.stringify({ event: 'command', func: 'seekTo', args: [10, true] }), YOUTUBE_EMBED_ORIGIN);
+    await flush(1000);
+    send(win, { event: 'infoDelivery', info: { currentTime: 213 } });
+    await flush(400);
+    send(win, { event: 'infoDelivery', info: { currentTime: 0, duration: 187, playlistIndex: 1 } });
+    expect(screen.getByText('3:07')).toBeTruthy();
+    expect(screen.getByRole('slider', { name: 'Position' }).getAttribute('aria-valuemax')).toBe('187');
+  });
+
+  it('still shows Live for a stream, which reports no length', async () => {
+    seed();
+    useWatchStore.getState().setTab('watch');
+    useWatchStore.getState().playPinned({ kind: 'live', id: V }, 'A stream');
+    render(<UnwindView />);
+    await flush();
+    const { win } = await frameOf(true);
+    send(win, { event: 'infoDelivery', info: { currentTime: 12, duration: 0 } });
+    expect(screen.queryByRole('slider', { name: 'Position' })).toBeNull();
+    expect(document.querySelector('.w-live')?.textContent).toBe('Live');
+  });
+
   it('keeps the pointer off the frame, and after a refused autoplay asks for a click and lets it through', async () => {
     const { frame, win } = await playing('video');
     expect(frame.classList.contains('w-take')).toBe(false);

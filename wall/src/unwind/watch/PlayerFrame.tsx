@@ -188,8 +188,11 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
       if (!mine()) return;
       if (info.time === undefined && info.duration === undefined) return;
       // The player reports its position several times a second; the wall takes it once a second and not while hidden.
+      // It sends only what changed, so a length comes once per item (a playlist's next item too): a message carrying a
+      // new one is always taken, with its position, or that item would show as Live.
       const now = Date.now();
-      if (pageHidden() || now - lastReport.current < REPORT_EVERY_MS) return;
+      const newLength = info.duration !== undefined && Math.floor(info.duration) !== useWatchStore.getState().report.duration;
+      if (!newLength && (pageHidden() || now - lastReport.current < REPORT_EVERY_MS)) return;
       lastReport.current = now;
       const pos: { time?: number; duration?: number } = {};
       if (info.time !== undefined) pos.time = Math.floor(info.time);
