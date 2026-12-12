@@ -375,8 +375,16 @@ export function registerYoutubeMocks(): void {
       useWatchStore.getState().setPaused(true);
       return;
     }
-    playFrom(night, 0, songs);
-    if (new URLSearchParams(window.location.search).get('ytqueue') === 'two') {
+    const two = new URLSearchParams(window.location.search).get('ytqueue') === 'two';
+    // With a list queued, Night Drive plays near its end (four songs left), so Up next shows the "Then" divider in view.
+    let at = 0;
+    if (two) {
+      let left = 0;
+      for (at = night.length - 1; at > 0 && left < 4; at -= 1) if (night[at]!.playable === 'yes') left += 1;
+      while (at > 0 && night[at]!.playable !== 'yes') at -= 1;
+    }
+    playFrom(night, at, songs);
+    if (two) {
       const [id, title, count, , cover] = MUSIC_MOCK[1]!;
       const rows = Array.from({ length: 50 }, (_, i) => video(400 + i, 'yes', SONGS[(i + 1) % SONGS.length]));
       queueList(rows, { list: 'songs', playlistId: id }, { title, thumb: cover === null ? null : motif(cover), count, next: 'p50', pages: 1 });
@@ -385,7 +393,7 @@ export function registerYoutubeMocks(): void {
       useWatchStore.getState().setNeedsClick(true);
       return;
     }
-    report(night[0]!, 66);
+    report(night[at]!, 66);
     if (what === 'paused') useWatchStore.getState().setPaused(true);
     if (what === 'skipped') setTimeout(() => useWatchStore.getState().setReport({ error: 101 }), 60);
     if (what === 'five') {

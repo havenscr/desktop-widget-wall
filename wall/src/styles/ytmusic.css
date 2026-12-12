@@ -989,9 +989,10 @@
   color: rgba(232, 226, 255, 0.6);
   font-weight: 500;
 }
-.yt-qdivx {
+/* 32 px (over the round button's 44), and 3 px into the padding above and below, so the line keeps the drawn height. */
+.yt-qdiv .u-rd.yt-qdivx {
   flex: none;
-  margin-left: auto;
+  margin: -3px 0 -3px auto;
   width: 32px;
   height: 32px;
 }

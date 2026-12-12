@@ -121,7 +121,7 @@ export default {
   name: 'youtube-music-lists',
   gallery: {
     states: [
-      state('rest, Music', base(`ytmusic=full${PLAYING}`), ['Music', 'Replay Mix', 'Your mix', 'Electronic Euphoria', '75 songs'], steps(SWITCH, MUSIC)),
+      state('rest, Music', base(`ytmusic=full${PLAYING}`), ['Music', 'Replay Mix', 'Your mix', 'Electronic Euphoria', '75 songs'], steps(SWITCH, MUSIC, 'hover:.u-foot')),
       state('tall, Music', base(`ytmusic=full${PLAYING}`), ['Harbor Mother', 'Mira Vale', 'Album', 'Add a list', 'Paste its link'], steps(SWITCH, TALL, MUSIC)),
       state('rest, Music, none yet', base('ytmusic=none'), ['Paste a YouTube Music list’s Share link to keep it here', 'Add a list'], steps(SWITCH, MUSIC)),
       state('tall, Music, the paste field', base('ytmusic=few'), ['Paste a list’s Share link', 'Add', 'Cancel'], steps(SWITCH, TALL, MUSIC, ADD)),
