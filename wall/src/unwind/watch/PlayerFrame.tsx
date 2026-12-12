@@ -85,9 +85,13 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   const loadedRef = useRef(false);
   const heard = useRef(false);
   const lastReport = useRef(0);
-  // The item and playlist index the last length belonged to (null before the first word of this frame).
-  const lastItem = useRef<string | null>(null);
-  const lastIndex = useRef(0);
+  // The playlist index the last message named (null until the frame has named one), and whether the playlist moved to an item
+  // whose own length has not come yet (its time then stays unshown: with no length it would read as Live).
+  const lastIndex = useRef<number | null>(null);
+  const noLength = useRef(false);
+  // The playlist moved and the new item has not yet said whether it has a length: the length held may be its own (a player can
+  // send it just before the index), so it stays until the item answers with a length (taken) or a 0 (the old one is dropped).
+  const moved = useRef(false);
   // Set while the store follows the player, so the paused effect does not send it back.
   const fromPlayer = useRef(false);
   const posted = useRef<number | null>(null);
@@ -141,8 +145,9 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   useEffect(() => {
     if (!youtube || poster) return;
     heard.current = false;
-    lastItem.current = null;
-    lastIndex.current = 0;
+    lastIndex.current = null;
+    noLength.current = false;
+    moved.current = false;
     const on = (e: MessageEvent) => {
       const info = readPlayerMessage(e.origin, e.source, ref.current?.contentWindow ?? null, e.data);
       if (!info) return;
@@ -191,6 +196,12 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
       }
       // After a write that can have advanced the queue, a frame that is no longer the playing one writes nothing more.
       if (!mine()) return;
+      // A playlist moving to another item is noticed on any message that names the index, before the early return below, so a
+      // bare `playlistIndex` message counts.
+      if (info.index !== undefined) {
+        if (lastIndex.current !== null && info.index !== lastIndex.current) moved.current = true;
+        lastIndex.current = info.index;
+      }
       if (info.time === undefined && info.duration === undefined) return;
       // The player reports its position several times a second; the wall takes it once a second and not while hidden.
       // It sends only what changed, so a length comes once per item (a playlist's next item too): a message carrying a
@@ -198,19 +209,20 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
       // earlier item's length. A live stream's growing length waits for the usual once a second and the shown page. A 0
       // never replaces a length held (a stream reports 0 from the start, so it never holds one and still shows Live).
       const now = Date.now();
-      let held = useWatchStore.getState().report.duration;
+      const held = useWatchStore.getState().report.duration;
       const length = info.duration === undefined ? 0 : Math.floor(info.duration);
-      // A playlist moving to another item (or a new video) drops the length held for the one before: that length is not this
-      // item's. A 0 for the new item then shows no bar (not the old song's length) until its own length comes.
-      const at = `${item.id}:${info.index ?? lastIndex.current}`;
-      const moved = lastItem.current !== null && lastItem.current !== at;
-      lastItem.current = at;
-      if (info.index !== undefined) lastIndex.current = info.index;
-      if (moved && held) {
-        held = null;
-        st.setReport({ duration: null, ...(length > 0 ? {} : { time: null }) });
-        if (length === 0) return;
+      // The item the playlist just moved to has no length yet: nothing of its position is shown (no bar, and no Live for what
+      // is an ordinary video) until its own length comes.
+      if (moved.current && info.duration !== undefined) {
+        moved.current = false;
+        // The new item says it has no length: the one held was the item before's, and goes with its time.
+        if (length === 0) {
+          noLength.current = true;
+          st.setReport({ duration: null, time: null });
+          return;
+        }
       }
+      if (noLength.current && length === 0) return;
       const newLength = length > 0 && length !== held && item.kind !== 'live';
       if (!newLength && (pageHidden() || now - lastReport.current < REPORT_EVERY_MS)) return;
       lastReport.current = now;
@@ -218,6 +230,7 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
       if (info.time !== undefined) pos.time = Math.floor(info.time);
       else if (length > 0 && useWatchStore.getState().report.time === null) pos.time = 0;
       if (info.duration !== undefined && (length > 0 || !held)) pos.duration = length;
+      if (length > 0) noLength.current = false;
       st.setReport(pos);
     };
     window.addEventListener('message', on);

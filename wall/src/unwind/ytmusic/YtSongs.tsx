@@ -40,6 +40,7 @@ export function YtSongs({ tall }: { tall: boolean }) {
   const qEntries = useYtQueue((s) => s.entries);
   const qSeg = useYtQueue((s) => s.seg);
   const qFrom = useYtQueue((s) => s.from);
+  const qReadTo = useYtQueue((s) => s.readTo);
   const qPos = useYtQueue((s) => s.pos);
   const qActive = useQueueActive();
   const qEnded = useWatchStore((s) => s.report.ended);
@@ -57,7 +58,7 @@ export function YtSongs({ tall }: { tall: boolean }) {
   const list: QueueFrom = { list: 'songs', playlistId: opened.id };
   const music = !!opened.music;
   const backTo = music ? 'Music' : 'Playlists';
-  const qNow = { entries: qEntries, segments: segs, seg: qSeg, from: qFrom, pos: qPos, failed };
+  const qNow = { entries: qEntries, segments: segs, seg: qSeg, from: qFrom, pos: qPos, failed, readTo: qReadTo };
   const inQueue = queuedState(qNow, list, listIsOn(qNow, qActive, qEnded));
   const full = !inQueue && queuedAfter({ entries: qEntries, segments: segs, seg: qSeg }).length >= MAX_QUEUED;
   const readable = songs.items.some((v) => queueable(v, failed));

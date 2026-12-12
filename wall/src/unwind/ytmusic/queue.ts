@@ -430,23 +430,33 @@ function maybeGrow(): void {
     return;
   }
   if (!near && !ahead) return;
-  const l = listOf(q.from);
-  if (!l) {
-    // A playlist no longer open in the library reads its own next page with the last token it holds: a queued list once
-    // it plays, and the list a play started while a list waits after it (ending it early would skip into that list). A
-    // list a play started with nothing queued after it ends where its rows end, as before lists could be queued.
-    const own = pagingOf(q.seg);
-    const reads = q.seg !== 0 || queuedAfter(q).length > 0;
-    if (reads && own && own.next && own.from?.list === 'songs' && own.pages < MAX_PAGES) void ownRead(q.seg);
-    else ahead = false;
-    return;
-  }
-  if (!l.key || !l.next || l.problem) {
+  if (!canReadOn(q)) {
     ahead = false;
     return;
   }
-  // Only through the store's own `loadList`: it holds the token it was handed and refuses any other.
-  if (!l.loading && l.pages < MAX_PAGES) void loadList(l.key, true);
+  const l = listOf(q.from);
+  // A playlist no longer open in the library reads its own page (`ownRead`); an open one is read only through the store's own
+  // `loadList`: it holds the token it was handed and refuses any other.
+  if (!l) void ownRead(q.seg);
+  else if (l.key && !l.loading) void loadList(l.key, true);
+}
+
+/**
+ * Whether the list now on can still read another page by itself: the one test `maybeGrow` reads by and `listIsOn` asks, so
+ * the two cannot drift. A token held is not enough: reading stops at the ceiling, at `MAX_PAGES`, on a problem, and for a list
+ * a play started with nothing queued after it (it ends where its rows end). A hidden page only pauses `ownRead`, so it still counts.
+ */
+function canReadOn(q: Pick<QueueState, 'from' | 'seg' | 'readTo' | 'segments' | 'entries' | 'pos'>): boolean {
+  if (!q.from || q.readTo >= readCeiling) return false;
+  const l = listOf(q.from);
+  if (!l) {
+    // A queued list once it plays, and the list a play started while a list waits after it (ending it early would skip into that
+    // list). A list a play started with nothing queued after it ends where its rows end, as before lists could be queued.
+    const own = pagingOf(q.seg);
+    const reads = q.seg !== 0 || queuedAfter(q).length > 0;
+    return !!(reads && own && own.next && own.from?.list === 'songs' && own.pages < MAX_PAGES);
+  }
+  return !!(l.key && l.next && !l.problem && l.pages < MAX_PAGES);
 }
 
 useYtLibrary.subscribe((s, p) => {
@@ -529,6 +539,8 @@ function pagingOf(key: number): Paging | null {
 function savePaging(key: number, p: Partial<Pick<Paging, 'readTo' | 'next' | 'pages'>>): void {
   if (key === 0) {
     if (firstList) firstList = { ...firstList, ...p };
+    // `firstList` is not store state: a no-op set tells the Queue button (which asks `listIsOn`) to look again.
+    useYtQueue.setState({});
     return;
   }
   useYtQueue.setState((q) => ({ segments: q.segments.map((x) => (x.key === key ? { ...x, ...p } : x)) }));
@@ -591,11 +603,11 @@ async function ownRead(key: number): Promise<void> {
  * Whether the list now on still plays: the queue is the player's, and it has not ended on the last song of that list. A
  * stopped queue (a Watch play, a pin, a call) or one that ended there lets its own list be queued again.
  */
-export function listIsOn(q: Pick<QueueState, 'entries' | 'pos' | 'failed' | 'seg'>, active: boolean, ended: boolean): boolean {
+export function listIsOn(q: Pick<QueueState, 'entries' | 'pos' | 'failed' | 'seg' | 'from' | 'readTo' | 'segments'>, active: boolean, ended: boolean): boolean {
   if (!active) return false;
   if (!ended) return true;
-  // Ended on the last row read, but the library has pages of that list unread: it reads on by itself, so the list is still on.
-  if (pagingOf(q.seg)?.next) return true;
+  // Ended on the last row read, but the library has pages of that list unread: it still can read on by itself (`canReadOn`), so the list is still on.
+  if (canReadOn(q)) return true;
   for (let i = q.pos + 1; i < q.entries.length; i += 1) if (segOf(q.entries[i]) === q.seg && !q.failed.has(q.entries[i]!.id)) return true;
   return false;
 }

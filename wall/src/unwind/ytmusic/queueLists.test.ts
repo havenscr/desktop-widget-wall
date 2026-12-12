@@ -369,6 +369,29 @@ describe('round 1 review fixes', () => {
     unmount();
   });
 
+  it('a list a play started with nothing queued after it, ended on its last row with a token held, can be queued again', async () => {
+    mocks.set('wall2_youtube_items', () => new Promise(() => {}));
+    // The library holds the list with a page left; the play takes its token, then the library moves to another list.
+    useYtLibrary.setState({ opened: { id: A.playlistId, title: 'A', count: 400, thumb: null }, songs: { items: span(0, 2), next: 'CAUQAA', pages: 1, loading: false, loaded: true, problem: null, failed: null, failedFresh: false, readAt: Date.now() } });
+    playFrom(span(0, 2), 0, A);
+    await flush(0);
+    useYtLibrary.setState({ opened: null });
+    // Nothing is queued after it, so it never reads on: the token it holds is not a reason to count it as on.
+    useYtQueue.setState({ pos: 1 });
+    expect(listIsOn(q(), true, true)).toBe(false);
+    expect(queueList(span(0, 2), A, facts('A'))).not.toBe('already');
+  });
+
+  it('a queued list that reached the page limit with a token left, ended on its last row, can be queued again', async () => {
+    mocks.set('wall2_youtube_items', () => new Promise(() => {}));
+    playFrom(span(0, 1), 0, A);
+    queueList(span(100, 2), B, facts('List B', { next: 'CAUQAA', pages: 40 }));
+    jump(q().entries.findIndex((e) => e.id === id(101)));
+    await flush(LOAD_GAP_MS);
+    expect(listIsOn(q(), true, true)).toBe(false);
+    expect(queuedState(q(), B, listIsOn(q(), true, true))).toBeNull();
+  });
+
   it('the list now on can be queued again once the queue stopped or ended on its last song', async () => {
     playFrom(span(0, 2), 0, A);
     await flush(0);
