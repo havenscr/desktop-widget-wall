@@ -19,7 +19,14 @@ const PROPOSED = taskOf(RAW)!;
 afterEach(() => {
   mocks.clear();
   resetLocksForTests();
+  vi.useRealTimers();
 });
+
+/** The slot reads the real clock; pin it to NOW so the draft's due date (Dec 11) is never in the past. Timers stay real. */
+const pinClock = () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+};
 
 it('a proposal shows only when every field is in the closed sets', () => {
   // The answer's task passes `taskOf` first (closed quadrant, estimate, title, tag rules), then the wall's own sets.
@@ -104,6 +111,7 @@ it('a question sends the open tasks from the last board read, capped at 30', asy
 });
 
 it('the real slot keeps its Added line, with the missed fields, across a remount, and Set the rest repairs that task', async () => {
+  pinClock();
   useTaskEdit.setState({ editing: null, askDrafts: {}, owedDraft: null, askResults: {} });
   mocks.set('wall2_tasks_lists', () => ['AE Work']);
   mocks.set('wall2_task_tag_list', () => [{ label: 'Northwind', key: 'northwind' }]);
@@ -130,6 +138,8 @@ it('the real slot keeps its Added line, with the missed fields, across a remount
   expect(screen.queryByRole('button', { name: /Add task/ })).toBeNull();
   expect(screen.getByRole('status').textContent).toMatch(/the tags were not set/);
   await new Promise((r) => setTimeout(r, 2));
+  // The pinned clock does not move by itself: step it past the add's lock before the board read lands.
+  vi.setSystemTime(Date.now() + 2);
   boardReadDone(Date.now());
   tagsDown = false;
   await act(async () => {
@@ -141,6 +151,7 @@ it('the real slot keeps its Added line, with the missed fields, across a remount
 });
 
 it('Not now on the real slot holds across a remount', async () => {
+  pinClock();
   useTaskEdit.setState({ editing: null, askDrafts: {}, owedDraft: null, askResults: {} });
   mocks.set('wall2_tasks_lists', () => ['AE Work']);
   mocks.set('wall2_task_tag_list', () => [{ label: 'Northwind', key: 'northwind' }]);
