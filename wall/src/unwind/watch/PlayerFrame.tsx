@@ -85,6 +85,9 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   const loadedRef = useRef(false);
   const heard = useRef(false);
   const lastReport = useRef(0);
+  // The item and playlist index the last length belonged to (null before the first word of this frame).
+  const lastItem = useRef<string | null>(null);
+  const lastIndex = useRef(0);
   // Set while the store follows the player, so the paused effect does not send it back.
   const fromPlayer = useRef(false);
   const posted = useRef<number | null>(null);
@@ -138,6 +141,8 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   useEffect(() => {
     if (!youtube || poster) return;
     heard.current = false;
+    lastItem.current = null;
+    lastIndex.current = 0;
     const on = (e: MessageEvent) => {
       const info = readPlayerMessage(e.origin, e.source, ref.current?.contentWindow ?? null, e.data);
       if (!info) return;
@@ -193,13 +198,25 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
       // earlier item's length. A live stream's growing length waits for the usual once a second and the shown page. A 0
       // never replaces a length held (a stream reports 0 from the start, so it never holds one and still shows Live).
       const now = Date.now();
-      const held = useWatchStore.getState().report.duration;
+      let held = useWatchStore.getState().report.duration;
       const length = info.duration === undefined ? 0 : Math.floor(info.duration);
+      // A playlist moving to another item (or a new video) drops the length held for the one before: that length is not this
+      // item's. A 0 for the new item then shows no bar (not the old song's length) until its own length comes.
+      const at = `${item.id}:${info.index ?? lastIndex.current}`;
+      const moved = lastItem.current !== null && lastItem.current !== at;
+      lastItem.current = at;
+      if (info.index !== undefined) lastIndex.current = info.index;
+      if (moved && held) {
+        held = null;
+        st.setReport({ duration: null, ...(length > 0 ? {} : { time: null }) });
+        if (length === 0) return;
+      }
       const newLength = length > 0 && length !== held && item.kind !== 'live';
       if (!newLength && (pageHidden() || now - lastReport.current < REPORT_EVERY_MS)) return;
       lastReport.current = now;
       const pos: { time?: number; duration?: number } = {};
       if (info.time !== undefined) pos.time = Math.floor(info.time);
+      else if (length > 0 && useWatchStore.getState().report.time === null) pos.time = 0;
       if (info.duration !== undefined && (length > 0 || !held)) pos.duration = length;
       st.setReport(pos);
     };

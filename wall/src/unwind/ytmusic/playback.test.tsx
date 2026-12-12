@@ -305,6 +305,26 @@ describe('Play and Shuffle', () => {
     await flush(500);
     expect((document.querySelector('.hover-tip') as HTMLElement).textContent).toContain('None of these videos plays outside YouTube');
   });
+
+  it('a list that loaded with no rows says none on Queue, not that it waits for the songs', async () => {
+    serve([]);
+    render(
+      <>
+        <YtMusicSide tall remote={null} />
+        <HoverTipLayer />
+      </>,
+    );
+    await flush(10);
+    fireEvent.click(screen.getByText('Mix 1').closest('button')!);
+    await flush(10);
+    await flush(10);
+    const queue = document.querySelector('.yt-queue') as HTMLElement;
+    fireEvent.mouseEnter(queue);
+    await flush(500);
+    const text = (document.querySelector('.hover-tip') as HTMLElement).textContent;
+    expect(text).toContain('None of these videos plays outside YouTube');
+    expect(text).not.toContain('Waiting for the songs');
+  });
 });
 
 describe('the foot player', () => {

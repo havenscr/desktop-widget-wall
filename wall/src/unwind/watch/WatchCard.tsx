@@ -266,12 +266,23 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   // Where the open menu's row sits in the list, so that when its item vanishes the focus can go to the row that takes its place.
   const menuAt = useRef(0);
   const menuLost = useRef(false);
+  const menuFocused = useRef(false);
+  useEffect(() => {
+    if (!rowMenu) return;
+    menuFocused.current = !!document.activeElement?.closest('.w-rowmenu');
+    const seen = (e: FocusEvent) => {
+      menuFocused.current = e.target instanceof Element && e.target.closest('.w-rowmenu') !== null;
+    };
+    document.addEventListener('focusin', seen);
+    return () => document.removeEventListener('focusin', seen);
+  }, [rowMenu]);
   useEffect(() => {
     if (rowMenu && menuLive) {
       menuAt.current = Math.max(0, [...(list.ref.current?.querySelectorAll('.w-row') ?? [])].indexOf(rowMenu.anchor));
     }
     if (rowMenu && !menuLive) {
-      menuLost.current = true;
+      // Only when the focus was in the menu (`menuFocused`): it went down with it, and a menu opened by the pointer took none.
+      menuLost.current = menuFocused.current;
       setRowMenu(null);
     }
   }, [rowMenu, menuLive, saved]);

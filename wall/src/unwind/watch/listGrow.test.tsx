@@ -94,8 +94,35 @@ describe('the Watch list card grows while pointed at', () => {
     act(() => useWatchStore.setState((s) => ({ saved: s.saved.filter((i) => i.id !== 'channel_1') })));
     await flush();
     expect(document.querySelector('.w-rowmenu')).toBeNull();
+    // The menu had the focus, which now sits in the card (a row or the search box); once it leaves, the hold is gone.
+    (document.activeElement as HTMLElement).blur();
     await flush(TALL_CLOSE_MS + 50);
     expect(card().classList.contains('grown')).toBe(false);
+  });
+
+  it('the item under a menu opened from the keyboard vanishing leaves the focus on the row in its place, or the search box when none is left', async () => {
+    render(<WatchCard />);
+    fireEvent.pointerEnter(card());
+    await flush(TALL_OPEN_MS);
+    const row = document.querySelector<HTMLElement>('.w-list li:nth-child(2) .w-row')!;
+    row.querySelector<HTMLElement>('.w-play')!.focus();
+    fireEvent.keyDown(row.querySelector<HTMLElement>('.w-play')!, { key: 'F10', shiftKey: true });
+    await flush();
+    const menu = document.querySelector<HTMLElement>('.w-rowmenu')!;
+    expect(menu).not.toBeNull();
+    menu.querySelector<HTMLElement>('button')!.focus();
+    act(() => useWatchStore.setState((s) => ({ saved: s.saved.filter((i) => i.id !== 'channel_1') })));
+    await flush();
+    expect(document.querySelector('.w-rowmenu')).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(card().contains(document.activeElement)).toBe(true);
+    // The list empty: the search box.
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'F10', shiftKey: true });
+    await flush();
+    document.querySelector<HTMLElement>('.w-rowmenu button')?.focus();
+    act(() => useWatchStore.setState({ saved: [] }));
+    await flush();
+    expect(card().contains(document.activeElement) && document.activeElement !== document.body).toBe(true);
   });
 
   it('the style grows the card to the editor height with Listen\'s open and close timing, inside the 720 px strip', () => {
