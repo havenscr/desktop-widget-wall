@@ -645,7 +645,10 @@ const RM_1_REST = 'Watch row menu, row 1 at rest';
 const RM_4_REST = 'Watch row menu, row 4 at rest';
 const RM_1_GROWN = 'Watch row menu, row 1 grown';
 const RM_4_GROWN = 'Watch row menu, row 4 grown';
-const RM_ALL = [RM_1_REST, RM_4_REST, RM_1_GROWN, RM_4_GROWN];
+// Rows 2 and 3 of the resting card have room for the menu neither above nor below: the card grows for it.
+const RM_2_REST = 'Watch row menu, row 2 at rest (the card grows for it)';
+const RM_3_REST = 'Watch row menu, row 3 at rest (the card grows for it)';
+const RM_ALL = [RM_1_REST, RM_4_REST, RM_1_GROWN, RM_4_GROWN, RM_2_REST, RM_3_REST];
 const nthRow = (n) => `.w-list li:nth-child(${n}) .w-row`;
 const TAGS_FIELD = 'Watch tags, tag field open';
 const TAGS_ROWS = 'Watch tags, row with two tags';
@@ -833,6 +836,10 @@ export default {
       { name: GROWN, q: `?${BASE}`, checks: ['.w-card'], click: 'rest:.w-card >> settle:body >> settle:body >> settle:body >> settle:body' },
       variant(RM_1_REST, `ctx:${nthRow(1)}`),
       variant(RM_4_REST, `ctx:${nthRow(4)}`),
+      // Headless draws few frames, so the grow the menu starts may still be on its way when the boxes are read: it is
+      // settled (ended at once) a step after the right-click, as the grown states are.
+      variant(RM_2_REST, `ctx:${nthRow(2)} >> settle:body`),
+      variant(RM_3_REST, `ctx:${nthRow(3)} >> settle:body`),
       // Read late (5.5 s): the right-click is the sixth step (3.5 s), after the usual 3 s reading.
       { ...variant(RM_1_GROWN, `${GROW_STEPS} >> ctx:${nthRow(1)}`), q: `?${BASE}&late=1` },
       { ...variant(RM_4_GROWN, `${GROW_STEPS} >> ctx:${nthRow(4)}`), q: `?${BASE}&late=1` },
@@ -1034,6 +1041,8 @@ export default {
       'rowmenu-over-box': { css: '.w-rowmenu { margin-top: -120px !important; }', expect: /^ *FAIL watch row menu: the row menu covers the search box/m, appliesTo: (v) => v.name === RM_4_REST },
       'rowmenu-near-box': { css: '.w-rowmenu { margin-top: -28px !important; }', expect: /^ *FAIL watch row menu: the row menu is [\d.]+ px under the search box \(8\)/m, appliesTo: (v) => v.name === RM_4_REST },
       'rowmenu-over-row': { css: '.w-rowmenu { margin-top: -40px !important; }', expect: /^ *FAIL watch row menu: the row menu covers its own row/m, appliesTo: (v) => v.name === RM_1_REST || v.name === RM_1_GROWN },
+      'rowmenu-mid-no-grow': { css: '.w-card.grown { height: 312px !important; }', expect: /^ *FAIL watch row menu: the row menu at [\d.]+ to [\d.]+ leaves the card/m, appliesTo: (v) => v.name === RM_2_REST || v.name === RM_3_REST },
+      'rowmenu-mid-over-box': { css: '.w-rowmenu { margin-top: -320px !important; }', expect: /^ *FAIL watch row menu: the row menu covers the (search box|card head)/m, appliesTo: (v) => v.name === RM_2_REST || v.name === RM_3_REST },
       'rowmenu-out': { css: '.w-rowmenu { margin-top: 10px !important; }', expect: /^ *FAIL watch row menu: the row menu at [\d.]+ to [\d.]+ leaves the card/m, appliesTo: (v) => v.name === RM_1_REST },
       'watchgrown-band': { css: '.w-card.grown .w-chiprow + .w-list { flex: 0 0 250px !important; max-height: 250px !important; }', expect: /^ *FAIL watch grown: the list ends [\d.]+ px above the card foot/m, appliesTo: (v) => v.name === GROWN },
       'watchmodes-switch-narrow': { css: '.w-modecell { width: 30px !important; }', expect: /^ *FAIL watch modes: a switch cell is [\d.]+ px wide/m, appliesTo: (v) => v.name === M_SMALL },

@@ -1031,6 +1031,15 @@ describe('where the list row\'s menu opens', () => {
     expect(at.top).toBeGreaterThanOrEqual(111.5 - 20 - 1 + 8);
     expect(at.top + 132).toBeLessThanOrEqual(279.5 - 20 - 1);
   });
+  it('marks the second and third rows\' menus cramped (room neither above nor below), so the card grows for them; rows 1 and 4 fit', async () => {
+    const { place, MENU_WIDTH } = await import('./AddToPlaylist');
+    const cramped = (n: number) => !!place(restCard(), row(n), 'anchor', 132, restList(), MENU_WIDTH, restBox()).cramped;
+    expect([1, 2, 3, 4].map(cramped)).toEqual([false, true, true, false]);
+    // Under its row, never over it: the grown card then has room below.
+    expect(place(restCard(), row(2), 'anchor', 132, restList(), MENU_WIDTH, restBox()).top).toBeCloseTo(239.5 - 20 - 1, 1);
+    // Without a ceiling nothing is ever cramped (the library's rows).
+    expect(place(restCard(), row(2), 'anchor', 132, restList(), MENU_WIDTH).cramped).toBeUndefined();
+  });
   it('places a menu with a limit from the card\'s padding edge (inside its 1 px border), one without from its outer edge', async () => {
     const { place, MENU_WIDTH } = await import('./AddToPlaylist');
     const anchor = fake({ left: 2400, top: 170, width: 32, height: 32 });

@@ -243,7 +243,7 @@ function DraftRow({ onDone, onError }: { onDone: () => void; onError: (line: str
  * made shows its tile and its count, and plays from its first video; a connected YouTube playlist shows the word
  * "YouTube". Empty, it explains itself and the field fills the card; past the rows that fit, the list scrolls.
  */
-function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGrow }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; expanded: boolean; grownNow: boolean; onGrow: () => void }) {
+function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGrow, onMenuHold }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; expanded: boolean; grownNow: boolean; onGrow: () => void; onMenuHold: (on: boolean) => void }) {
   const saved = useWatchStore((s) => s.saved);
   const lists = useOwnLists((s) => s.lists);
   const playing = useWatchStore((s) => s.playing);
@@ -260,6 +260,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const [menu, setMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   // The row menu (right-click or Shift+F10), and the row whose link is being edited.
   const [rowMenu, setRowMenu] = useState<{ key: string; anchor: HTMLElement; byKeyboard: boolean } | null>(null);
+  // A row menu open keeps a grown card grown (one grown for the menu too), so the menu never hangs past a shrinking foot.
+  useEffect(() => onMenuHold(rowMenu !== null), [rowMenu, onMenuHold]);
   const [linking, setLinking] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string | null>(null);
   // The playlist a pasted video link also names, offered once (`known`: the video was in the list already); kept here, never saved.
@@ -858,9 +860,11 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           host={host}
           // The list's foot, not the card's: with the search box above the list, a menu under a lower row would otherwise
           // hang past the foot of the resting card; it opens upward instead, but never over the search box or the head
-          // (the ceiling). A row too near the top for either opens downward, past the resting card's foot.
+          // (the ceiling). A middle row of the resting card has room for neither: the card grows for its menu (as it does
+          // under the pointer), and the menu follows its row as it does.
           limit={list.ref.current}
           ceiling={fieldRef.current?.form ?? null}
+          onCramped={grownNow ? undefined : onGrow}
           byKeyboard={rowMenu.byKeyboard}
           onEdit={() => setLinking(rowMenu.key)}
           onTag={() => setTagging(rowMenu.key)}
@@ -1040,7 +1044,8 @@ export function WatchCard() {
   // or while its playlist editor or follow view is open. At rest it keeps the pointer only to notice it entering its box.
   const resting = useWatchRest((s) => s.rest && !s.cardHeld) && mode === 'list';
   const zone = restZone('card');
-  const grow = useListGrow(card, mode === 'list' && !empty && !searching && !recent && !paged);
+  const [menuHold, setMenuHold] = useState(false);
+  const grow = useListGrow(card, mode === 'list' && !empty && !searching && !recent && !paged, menuHold);
   // `closing` marks the card's shrink after it stops growing, so what fades back in beneath it (the keys row) waits for it.
   // Derived while rendering (not in an effect), so there is no frame between the card letting go and the mark.
   const [closing, setClosing] = useState(false);
@@ -1069,7 +1074,7 @@ export function WatchCard() {
       onFocusCapture={grow.handlers.onFocusCapture}
       onBlurCapture={grow.handlers.onBlurCapture}
     >
-      {mode === 'edit' ? <OwnEditor id={open!} /> : mode === 'follow' ? <OwnFollow view={own!} /> : <WatchList empty={empty} draft={draft} setDraft={setDraft} host={card} own={own} expanded={grow.grown || closing} grownNow={grow.grown} onGrow={grow.open} />}
+      {mode === 'edit' ? <OwnEditor id={open!} /> : mode === 'follow' ? <OwnFollow view={own!} /> : <WatchList empty={empty} draft={draft} setDraft={setDraft} host={card} own={own} expanded={grow.grown || closing} grownNow={grow.grown} onGrow={grow.open} onMenuHold={setMenuHold} />}
     </section>
   );
 }

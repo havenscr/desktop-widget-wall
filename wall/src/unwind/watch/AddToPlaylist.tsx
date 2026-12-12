@@ -31,6 +31,8 @@ export const useAddMenuOpen = create<{ open: boolean }>(() => ({ open: false }))
 interface Place {
   left: number;
   top: number;
+  /** With a `ceiling`: the menu fits neither above nor below inside the host, so it hangs past the host's foot (the Watch card grows for it). */
+  cramped?: boolean;
 }
 
 /**
@@ -62,10 +64,12 @@ export function place(host: HTMLElement, anchor: HTMLElement, edge: 'host' | 'an
       if (up >= roof) top = up;
       else top = Math.max((a.bottom - h.top) / scale - by, Math.min(top, (host.clientHeight || host.offsetHeight) - height));
     }
+    const cramped = !!ceiling && top + height > (host.clientHeight || host.offsetHeight) + 0.5;
     // Whatever the choice, the menu stays inside the stage.
     const stage = host.closest('.stage')?.getBoundingClientRect();
     const hostY = (h.top - (stage?.top ?? 0)) / scale;
     top = Math.max(0, 8 - hostY, Math.min(top, STAGE_H - 8 - hostY - height));
+    if (cramped) return { left, top, cramped };
   }
   return { left: edge === 'host' ? host.offsetWidth - width : left, top };
 }

@@ -25,6 +25,8 @@ export interface RowMenuProps {
   limit?: HTMLElement | null;
   /** A box above the rows (the search box) that an upward menu may not cover: it opens downward instead (see `place`). */
   ceiling?: HTMLElement | null;
+  /** The menu fits neither above nor below inside `host` (a middle row of the resting Watch card): the card grows for it, and the menu follows the host's size until it fits. */
+  onCramped?: () => void;
 }
 
 /**
@@ -32,11 +34,25 @@ export interface RowMenuProps {
  * "Tag as...", nothing else. A playlist made on the wall has no link to edit or open: its menu is "Tag as..." alone. Its life is the pin menu's (`useMenuLife`): Escape, a press elsewhere, a choice
  * and a few seconds with the pointer away close it.
  */
-export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRemove, onClose, byKeyboard = false, limit, ceiling }: RowMenuProps) {
+export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRemove, onClose, byKeyboard = false, limit, ceiling, onCramped }: RowMenuProps) {
   const menu = useRef<HTMLDivElement | null>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const onKeyDown = useMenuLife(menu, onClose, byKeyboard, 'root');
-  useLayoutEffect(() => setAt(place(host, anchor, 'anchor', menu.current?.offsetHeight ?? 0, limit, MENU_WIDTH, ceiling)), [host, anchor, limit, ceiling]);
+  const cramped = useRef(onCramped);
+  cramped.current = onCramped;
+  useLayoutEffect(() => {
+    const put = () => {
+      const p = place(host, anchor, 'anchor', menu.current?.offsetHeight ?? 0, limit, MENU_WIDTH, ceiling);
+      setAt({ left: p.left, top: p.top });
+      if (p.cramped) cramped.current?.();
+    };
+    put();
+    // The host growing (or shrinking) moves the row: the menu is placed again on every step of it.
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(put);
+    watch.observe(host);
+    return () => watch.disconnect();
+  }, [host, anchor, limit, ceiling]);
   const site = item.kind === 'twitch' ? 'Twitch' : 'YouTube';
   const style = at ? { left: at.left, top: at.top, width: MENU_WIDTH } : { left: 0, top: 0, width: MENU_WIDTH, visibility: 'hidden' as const };
   const choose = (act: () => void, restore: boolean) => () => {
