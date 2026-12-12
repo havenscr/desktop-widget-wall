@@ -301,7 +301,7 @@ export default {
       ['YouTube Music, a mood open, idle player', '&audio=demo&youtube=in&ytlib=full&ytplayed=12' + '&media=none&watch=mock&wtab=listen', '.sp-switch button:nth-child(2) >> grow >> .mu-places button:nth-child(1) >> .yt-moodhead .yt-chip:nth-child(3)', ],
       ['Spotify, search open', '&audio=demo&spotify=picture&media=none&spotifyplay=none', 'grow >> .sp-sbtn', ],
     ].map(([n, extra, click]) => ({ name: ONEBAR + n, q: fitQuery(extra), checks: ['.sp-card'], click })),
-    { name: ONEBAR + 'YouTube Music, a playlist opened at rest', q: fitQuery('&audio=demo&youtube=in&ytlib=full&ytplayed=12&media=none&watch=mock&wtab=listen'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> .mu-places button:nth-child(2) >> .yt-tile', listen: true },
+    { name: ONEBAR + 'YouTube Music, a playlist opened at rest', q: fitQuery('&audio=demo&youtube=in&ytlib=full&ytplayed=12&media=none&watch=mock&wtab=listen'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> .mu-places button:nth-child(3) >> .yt-tile', listen: true },
     { name: ONEBAR + 'Spotify, a playlist opened at rest', q: fitQuery('&audio=demo&spotify=picture&media=none'), checks: ['.sp-card'], click: '.sp-tile', listen: true },
     { name: ONEBAR + 'YouTube Music, resting card, For you', q: fitQuery('&audio=demo&youtube=in&ytlib=full&ytplayed=12'), checks: ['.sp-card'], click: '.sp-switch button:nth-child(2) >> .mu-places button:nth-child(1)', listen: true },
     { name: TALL_OPEN, q: fitQuery('&audio=demo'), checks: ['.sp-card'], click: 'grow' },
