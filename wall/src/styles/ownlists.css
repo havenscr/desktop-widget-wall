@@ -1682,8 +1682,8 @@ button.ws-play[aria-disabled='true'] {
       rgba(10, 7, 28, var(--w-foot-fill)) calc(100% - var(--w-solid-foot))
     );
 }
+/* Not `.closing`: the fill starts back to 0.72 as `.grown` goes, so it eases with the height, not after it. */
 .w-card.grown,
-.w-card.closing,
 .w-card.own-tall {
   --w-foot-fill: 1;
 }

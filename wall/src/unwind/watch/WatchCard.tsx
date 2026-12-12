@@ -261,7 +261,12 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   // The row menu (right-click or Shift+F10), and the row whose link is being edited.
   const [rowMenu, setRowMenu] = useState<{ key: string; anchor: HTMLElement; byKeyboard: boolean } | null>(null);
   // A row menu open keeps a grown card grown (one grown for the menu too), so the menu never hangs past a shrinking foot.
-  useEffect(() => onMenuHold(rowMenu !== null), [rowMenu, onMenuHold]);
+  // Only while its item is still saved: an item removed elsewhere (another card, a sync) closes its menu and lets the hold go.
+  const menuLive = rowMenu !== null && saved.some((i) => refKey(i) === rowMenu.key);
+  useEffect(() => {
+    if (rowMenu && !menuLive) setRowMenu(null);
+  }, [rowMenu, menuLive]);
+  useEffect(() => onMenuHold(menuLive), [menuLive, onMenuHold]);
   const [linking, setLinking] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string | null>(null);
   // The playlist a pasted video link also names, offered once (`known`: the video was in the list already); kept here, never saved.

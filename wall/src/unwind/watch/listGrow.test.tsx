@@ -78,6 +78,26 @@ describe('the Watch list card grows while pointed at', () => {
     expect(card().classList.contains('grown')).toBe(true);
   });
 
+  it('an open row menu holds the grown card; its item removed elsewhere closes the menu and lets the card shrink', async () => {
+    render(<WatchCard />);
+    fireEvent.pointerEnter(card());
+    await flush(TALL_OPEN_MS);
+    expect(card().classList.contains('grown')).toBe(true);
+    fireEvent.contextMenu(document.querySelector('.w-list li:nth-child(2) .w-row')!);
+    await flush();
+    expect(document.querySelector('.w-rowmenu')).not.toBeNull();
+    fireEvent.pointerLeave(card());
+    await flush(TALL_CLOSE_MS + 50);
+    // Held: the pointer is away, but the menu is open.
+    expect(card().classList.contains('grown')).toBe(true);
+    // Another card (or a sync) removes the item the menu is for.
+    act(() => useWatchStore.setState((s) => ({ saved: s.saved.filter((i) => i.id !== 'channel_1') })));
+    await flush();
+    expect(document.querySelector('.w-rowmenu')).toBeNull();
+    await flush(TALL_CLOSE_MS + 50);
+    expect(card().classList.contains('grown')).toBe(false);
+  });
+
   it('the style grows the card to the editor height with Listen\'s open and close timing, inside the 720 px strip', () => {
     const s = css('../../styles/ownlists.css');
     const rule = s.slice(s.indexOf('.w-card.grown {'));
