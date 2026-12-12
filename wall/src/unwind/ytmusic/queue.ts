@@ -594,6 +594,8 @@ async function ownRead(key: number): Promise<void> {
 export function listIsOn(q: Pick<QueueState, 'entries' | 'pos' | 'failed' | 'seg'>, active: boolean, ended: boolean): boolean {
   if (!active) return false;
   if (!ended) return true;
+  // Ended on the last row read, but the library has pages of that list unread: it reads on by itself, so the list is still on.
+  if (pagingOf(q.seg)?.next) return true;
   for (let i = q.pos + 1; i < q.entries.length; i += 1) if (segOf(q.entries[i]) === q.seg && !q.failed.has(q.entries[i]!.id)) return true;
   return false;
 }

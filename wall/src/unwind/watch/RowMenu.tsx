@@ -43,7 +43,8 @@ export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRe
   useLayoutEffect(() => {
     const put = () => {
       const p = place(host, anchor, 'anchor', menu.current?.offsetHeight ?? 0, limit, MENU_WIDTH, ceiling);
-      setAt({ left: p.left, top: p.top });
+      // Only a real move re-renders: the observer fires on every step of the card growing, most of them place it where it is.
+      setAt((was) => (was && was.left === p.left && was.top === p.top ? was : { left: p.left, top: p.top }));
       if (p.cramped) cramped.current?.();
     };
     put();

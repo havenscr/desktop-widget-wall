@@ -263,9 +263,27 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   // A row menu open keeps a grown card grown (one grown for the menu too), so the menu never hangs past a shrinking foot.
   // Only while its item is still saved: an item removed elsewhere (another card, a sync) closes its menu and lets the hold go.
   const menuLive = rowMenu !== null && saved.some((i) => refKey(i) === rowMenu.key);
+  // Where the open menu's row sits in the list, so that when its item vanishes the focus can go to the row that takes its place.
+  const menuAt = useRef(0);
+  const menuLost = useRef(false);
   useEffect(() => {
-    if (rowMenu && !menuLive) setRowMenu(null);
-  }, [rowMenu, menuLive]);
+    if (rowMenu && menuLive) {
+      menuAt.current = Math.max(0, [...(list.ref.current?.querySelectorAll('.w-row') ?? [])].indexOf(rowMenu.anchor));
+    }
+    if (rowMenu && !menuLive) {
+      menuLost.current = true;
+      setRowMenu(null);
+    }
+  }, [rowMenu, menuLive, saved]);
+  // The item under the menu vanished: the menu left with it and so did the focus. It goes to the row now in its place (the last
+  // row when it was the last), else the search box, so the card keeps the keyboard.
+  useEffect(() => {
+    if (rowMenu || !menuLost.current) return;
+    menuLost.current = false;
+    const rows = [...(list.ref.current?.querySelectorAll<HTMLElement>('.w-row') ?? [])];
+    const row = rows[Math.min(menuAt.current, rows.length - 1)];
+    quietFocus(row?.querySelector<HTMLElement>('.w-play') ?? fieldRef.current);
+  }, [rowMenu]);
   useEffect(() => onMenuHold(menuLive), [menuLive, onMenuHold]);
   const [linking, setLinking] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string | null>(null);
@@ -868,7 +886,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           // (the ceiling). A middle row of the resting card has room for neither: the card grows for its menu (as it does
           // under the pointer), and the menu follows its row as it does.
           limit={list.ref.current}
-          ceiling={fieldRef.current?.form ?? null}
+          ceiling={host.querySelector<HTMLElement>(':scope > .w-chiprow') ?? fieldRef.current?.form ?? null}
           onCramped={grownNow ? undefined : onGrow}
           byKeyboard={rowMenu.byKeyboard}
           onEdit={() => setLinking(rowMenu.key)}

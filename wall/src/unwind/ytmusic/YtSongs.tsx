@@ -65,7 +65,7 @@ export function YtSongs({ tall }: { tall: boolean }) {
   const capped = !!songs.next && songs.pages >= MAX_PAGES;
   const first = songs.items.length === 0;
   // With no rows yet (the first page still loading) the button waits, so `queueList` never answers 'none' from here.
-  const queueTip = inQueue ? 'Already in Up next' : full ? FULL_QUEUE_LINE : readable ? 'Play this list after what is in Up next' : first ? 'Waiting for the songs' : NONE;
+  const queueTip = inQueue ? 'Already in Up next' : full ? FULL_QUEUE_LINE : readable ? 'Play this list after what is in Up next' : first && songs.loading ? 'Waiting for the songs' : NONE;
   const queueOff = !!inQueue || full || !readable;
   const queueBtn = (
     <button

@@ -351,6 +351,24 @@ describe('round 1 review fixes', () => {
     expect(nowId()).toBe(id(201));
   });
 
+  it('a list ended on its last loaded row still counts as on while it has pages unread', async () => {
+    // The list's own reader is still waiting for its next page, so that page stays unread.
+    mocks.set('wall2_youtube_items', () => new Promise(() => {}));
+    const unmount = libraryMounted();
+    libraryVisible(true);
+    playFrom(span(0, 1), 0, A);
+    queueList(span(100, 2), B, facts('List B', { next: 'CAUQAA', pages: 1 }));
+    jump(q().entries.findIndex((e) => e.id === id(101)));
+    await flush(LOAD_GAP_MS);
+    expect(q().seg).not.toBe(0);
+    expect(listIsOn(q(), true, true)).toBe(true);
+    queueList(span(200, 2), C, facts('List C'));
+    jump(q().entries.findIndex((e) => e.id === id(201)));
+    await flush(LOAD_GAP_MS);
+    expect(listIsOn(q(), true, true)).toBe(false);
+    unmount();
+  });
+
   it('the list now on can be queued again once the queue stopped or ended on its last song', async () => {
     playFrom(span(0, 2), 0, A);
     await flush(0);
