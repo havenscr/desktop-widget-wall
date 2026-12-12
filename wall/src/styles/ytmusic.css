@@ -434,8 +434,8 @@
   font-size: 17px;
   min-width: 0;
 }
-.yt-songs.tall .yt-playbtns .sp-btn.yt-pin.icon {
-  /* In the tall view Pin is an icon only: its word would run past the 248 px column. */
+.yt-playbtns .sp-btn.yt-pin.icon {
+  /* Pin is an icon only: tall its word would run past the 248 px column, and at rest Queue needs its room. */
   width: 40px;
   padding: 0;
   justify-content: center;

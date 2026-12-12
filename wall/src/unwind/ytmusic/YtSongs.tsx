@@ -119,7 +119,8 @@ export function YtSongs({ tall }: { tall: boolean }) {
               entry={{ kind: 'playlist', id: opened.id, name: opened.title, art: opened.thumb ?? undefined }}
               name={opened.title}
               className="sp-btn plain big yt-pin"
-              icon={tall}
+              // An icon at rest too: with Queue beside Shuffle, a worded Pin left the name under 120 px.
+              icon
               cannotLine="This playlist cannot be pinned."
             />
           </span>
