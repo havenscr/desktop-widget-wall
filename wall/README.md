@@ -279,14 +279,16 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   | Music and playlist search (`search.list`, 100 units each) | 20 a day (was 100) | 2,000 |
   | Own playlist details (`videos.list`) | 20 an hour (was 60) | 480 |
   | **Total** | | **8,980** |
+  | Music list info (`playlists.list`, 1 unit for up to 50 ids) | 6 an hour, from the list-page reserve below | 144 |
 
   That leaves about 1,000 of the 10,000 for list pages (`playlists.list`, `playlistItems.list`, one unit
   a page, cached for 10 to 60 minutes, at most 40 pages of a list), which have no daily cap of their own.
   A Watch mixed search is one of the 20 searches plus up to three one-unit reads (`videos.list`,
   `channels.list`, `playlists.list`), so at most 60 a day come out of that 1,000. The Watch channel
   page's two reads (`channels.list` for its name and counts, `playlists.list` for its playlists) share
-  12 an hour, at most 288 a day from it, which leaves about 650 for list pages. Raise one cap only by
-  lowering another.
+  12 an hour, at most 288 a day from it, which leaves about 650 for list pages. Music list info
+  (`wall2_youtube_list_info`, at most 6 an hour) takes at most 144 a day from what is left, about 500 for
+  list pages. Raise one cap only by lowering another.
 - **Posting a new message.** While the card shows a live broadcast with chat open (also with no comments yet), the comment bar (account
   chips, text box, Send) is always visible under the list; there is no Comment button to press. In new-comment mode it has no header line, and
   Send carries a hover tip ("Pick an account first", then the posts-left note near the daily cap). Reply switches the same bar to reply mode
@@ -392,8 +394,15 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   forgotten client clear every cache and the search count; a refused grant and every new sign-in clear the
   caches too (the day's count stays: it belongs to the client's quota, not to the account), and a read that
   started before a clear writes nothing back. Paging holds natively: a first page is always allowed, a later
-  page only with the token the previous page of that list handed out, and at most 40 pages of one list;
-  anything else answers `invalid`. Rust counts `search.list` calls since the
+  page only with a token a page of that list handed out (every token the list has handed out is kept, up to
+  40, and a new first-page read keeps them, so the library and the queue can read the same list without making
+  each other's token `invalid`), and at most 40 pages of one list; anything else answers `invalid`.
+  `wall2_youtube_list_info(ids)` answers the Music tab's names, counts and covers: 1 to 50 list ids (13 to 64
+  of `A-Za-z0-9_-`), one `playlists.list` (`part=snippet,contentDetails`, a `fields` mask of the id, title,
+  channel name, thumbnails and item count, 1 unit), kept 24 hours by id, at most 6 calls an hour (`busy` past
+  that) and none after a `quota-all` until midnight Pacific. A list YouTube does not answer for is left out; a
+  count of 0 or none comes back as `null`. A cover is kept only as a checked `https://i.ytimg.com/vi/<id>/`
+  picture. Each call writes one line of counts, never an id: `list-info found= none= thumb-vi= thumb-other=`. Rust counts `search.list` calls since the
   last midnight Pacific (a pure function from Unix seconds, with the US rule: daylight time from 2:00 on
   the second Sunday of March to 2:00 on the first Sunday of November, no extra crate); the status carries
   `searchesLeft` (15 minus the count) while signed in, a 403 `quotaExceeded` on search sets the count
@@ -413,7 +422,7 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   started goes in it (the queue notes each entry it loads); a video played in the YouTube Music app or a
   browser never does. Titles come from `wall2_youtube_videos`, never from the file.
 - **In the card** (`wall/src/unwind/ytmusic/`). Set up and signed in, the YouTube side is the library:
-  one row with the tabs For you, Playlists and Liked and the search field, and under it the playlists as 16:9
+  one row with the tabs For you, Music, Playlists and Liked and the search field, and under it the playlists as 16:9
   tiles (four columns at rest, five tall) or the liked videos or a search answer as rows. A tile opens
   its videos (Back and Escape return; Refresh reads that playlist from YouTube again and the line
   under it says when it was read). **For you** (`ForYou.tsx`, `forYouStore.ts`) is the first tab, though Playlists
@@ -434,6 +443,33 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   keep today's remote with one line and one button under it. `?youtube=in&ytlib=full|few|empty|slow|down|busy|again|gone|low|spent|long`
   picks the library's state (development mock only), and `?ytsearch=<words>` runs a search on open.
   `?ytdetails=ok|none|down|slow` picks the own-playlist details answer.
+- **Music** (`MusicTab.tsx`, `musicLists.ts`, the second tab). The YouTube Music lists the owner keeps on the wall:
+  curated playlists, albums and personal mixes, at most 50, in local storage (`wall2-ytmusic-lists`: ids, names,
+  counts, the album's channel, a cover video id and times; nothing else). The tiles are square (four columns at
+  rest, five tall) with one line of name and one line under it: the song count, the album's artist (the channel
+  without " - Topic"), "Your mix", or "Opens in YouTube Music". The last tile is "Add a list": a click turns it
+  into a field for a list's Share link (a `music.youtube.com` or `youtube.com` link with a `list=`; Watch later
+  and Liked are refused) with Add and Cancel (Escape cancels); the error shows under the field ("Already in
+  Music", "Music holds 50 lists. Remove one first."). A new list shows at once under its kind word and gets its
+  name, count and cover from `wall2_youtube_list_info`; the details are asked again after a day, at most once an
+  hour for every stale list together. Covers are official only: the Data API thumbnail, else the first playable
+  song's picture once the list is read, else a drawn tile (the pin colours and two letters). The wall never
+  reads `music.youtube.com` pages. A list YouTube cannot read (a personal mix, `not found` on its first page)
+  keeps its tile, marked "Opens in YouTube Music": a click opens it in the browser (`wall2_watch_open` kind
+  `music`). A tile opens its songs with a square cover, the kicker "Music playlist", "Music album" or "Music
+  mix", the song count, Back to Music, and "Open in YouTube Music". The right-click menu has Play, Shuffle,
+  Songs, Pin and Remove from Music. Dev mock: `?ytmusic=none|few|full|long|mix` (with `youtube=in`). States,
+  fit rules and deliberate breaks: `scripts/areas/youtube-music-lists.mjs` (`npm run fit-check -- --area=youtube-music-lists`).
+- **Queue** (`queueList` in `queue.ts`). Every opened list has a Queue button (beside Refresh tall, an icon after
+  Shuffle at rest): with nothing playing it plays the list; otherwise it lines the list up after the list now
+  playing, in its order, and the button says "Queued" ("Already in Up next"). At most 10 lists wait ("Up next is
+  full"). If the last song has already ended the queued list starts at once; if the queue was stopped it only
+  lines it up. When the list now playing ends (or its last entry fails) the next queued list plays, and the
+  queue's place, count, Previous and Next are that list's. A queued list none of whose songs plays is passed
+  with "Skipped <list>: nothing in it plays here." Play on a new list keeps the queued lists after it and
+  drops a queued copy of that list. **Up next** shows each queued list under a divider: its cover, "Then
+  <list>", its song count and an X that takes it out; the rows under it are numbered from 1. Dev mock:
+  `?ytqueue=two` (with `ytplay=on`) queues a second list.
 - **Mood chips** (`pickMood` in `forYouStore.ts`, `wall2_youtube_mood` in `src-tauri/src/wall2_youtube/mood.rs`): a click on one of the eight words opens that mood's shelf (four tiles and See all, the same tile grid; a second click on the open chip closes it). The shelf is one YouTube music search for "<mood> music playlist" through the same sign-in and the same search as the field, so the same error lines show (Retry on a busy or failed read). Rust keeps each mood's results for 7 days and counts the searches made in any rolling 7 days, at most 10 across all moods, in `yt-mood.json` in the app config folder beside `yt-played.json` (written beside the file, then renamed over it; a file over 256 KB, junk or with an unknown mood reads as empty; a time in the future is dropped). A kept mood answers without a search and without the network, so it costs nothing and still opens when the budget is spent. A search is counted only when it succeeds. With the 10 spent and the mood not kept, the shelf says "Out of mood searches this week. Back on <weekday>." (the day the oldest search leaves the window). The page sends only the mood word, which Rust checks against the eight. The chip's tip says what a click does. Dev mock: `?ytmood=ok|spent|down|empty`.
 - **Add to a playlist on a row** (`YtRows` in `YtParts.tsx`, styles in `ytmusic.css`). The row's right-click menu offers it too and hands over to this same menu. Every row that plays (Liked, an opened
   playlist, search results) has a 30 by 30 control at its right end, 8 px from the row's end and 6 px from its top and foot, in the
@@ -470,9 +506,12 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   Windows locked, Screens off, a call, the sleep timer) and nothing starts it again. A pick is never saved as a list and
   never changes the tab (the wall only notes its video id and time in the play record, see above); a pick the owner starts (a row, Play, Shuffle, Play again) is heard even if a Watch video left the player muted, while an automatic advance never changes mute; on the Watch tab it shows as the single video it is, with its real title and channel.
   The queue is the list the pick came from, in memory only (never kept across a restart) and never wrapping. It
-  grows only through the library store (within 10 entries of its end, and up to 200 rows after Play, Shuffle or a
-  click, counted in rows read of the list, however few of them can play): it takes the rows the store has read and asks the store for its next page; it never reads with a page
-  token of its own, and it ends where its rows end once the list has left the store. Loads are at least a second
+  grows within 10 entries of its end, and up to 200 rows after Play, Shuffle or a click, counted in rows read
+  of the list, however few of them can play. While that list is open it takes the rows the library store has
+  read and asks the store for its next page; once the list has left the store, a playlist reads on with its own
+  reader (`youtube.items` with the last token it holds, only while the page is visible) and liked, search and
+  For you lists end where their rows end. A queued list reads nothing until it plays, and new rows go in after
+  that list's own rows. Loads are at least a second
   apart (a click inside that time waits and the last click wins), a video that ends advances once, and Previous
   restarts the video after 3 seconds. The player's `onError` code is read (a whole number from 0 to 999, nothing
   else of that message): 100 greys the row as "Removed" for the session, 101 and 150 as "Only on YouTube", and
