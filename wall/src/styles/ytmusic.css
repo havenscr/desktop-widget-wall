@@ -810,3 +810,184 @@
 .mu-sortmenu button.hot {
   background: rgba(53, 230, 234, 0.14);
 }
+
+/* The Music tab (vote 1A): square tiles in the same grid, a drawn cover where a list has no picture, and "Add a list"
+   last, a dashed square that becomes a paste field. */
+.yt-grid.square .yt-cover {
+  aspect-ratio: 1 / 1;
+}
+.yt-grid.square .yt-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.yt-drawn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 34px/1 var(--body);
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+}
+.yt-mtile .yt-count.web {
+  color: var(--cyan);
+}
+.yt-addbox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1.5px dashed rgba(255, 255, 255, 0.28);
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.yt-addtile:hover .yt-addbox,
+.yt-addtile:focus-visible .yt-addbox {
+  border-color: rgba(255, 255, 255, 0.5);
+  color: var(--tx);
+}
+.yt-addtile[data-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+.yt-addform {
+  flex: 1;
+  min-width: 0;
+  aspect-ratio: 1 / 1;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.28);
+  border-radius: 8px;
+}
+.yt-addlabel {
+  font-size: 15px;
+  line-height: 19px;
+  color: var(--dim);
+}
+.yt-addform input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--tx);
+  font: 400 15px/1 var(--body);
+}
+.yt-addform input:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 1px;
+}
+.yt-addbtns {
+  display: flex;
+  gap: 6px;
+}
+.yt-addbtns .sp-btn {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+.yt-adderr {
+  font-size: 14px;
+  line-height: 18px;
+  color: #ffb4a8;
+}
+
+/* A Music list opened: its cover is square (120 tall, 64 at rest). */
+.yt-songs .yt-songthumb.square {
+  width: 64px;
+  height: 64px;
+}
+.yt-songs.tall .yt-songthumb.square {
+  width: 120px;
+  height: 120px;
+}
+.yt-songthumb.square img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Queue (vote 2A): its own row under Play and Shuffle when tall, an icon after Shuffle at rest. */
+.yt-queuerow {
+  display: flex;
+  gap: 8px;
+}
+.yt-songs.tall .yt-queuerow .sp-btn {
+  padding: 0 11px;
+  gap: 6px;
+  font-size: 17px;
+}
+.sp-btn.yt-queue.icon {
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+}
+.yt-queue[data-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Up next: where a queued list begins, "Then <list>" with its cover and count, and a button that takes it out. */
+.yt-qdiv {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 6px;
+  font: 600 15px/1.2 var(--body);
+  color: #7fe7f0;
+  min-width: 0;
+}
+.yt-qdiv .yt-qdivthumb {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+}
+.yt-qdiv .yt-qdivthumb svg {
+  width: 16px;
+  height: 16px;
+}
+.yt-qdivthumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.yt-qdivname {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yt-qdivcount {
+  flex: none;
+  color: rgba(232, 226, 255, 0.6);
+  font-weight: 500;
+}
+.yt-qdivx {
+  flex: none;
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+}
+/* Listen's short Up next: one line where a queued list begins. */
+.yt-upthen {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  font: 600 17px/1.2 var(--body);
+  color: #7fe7f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

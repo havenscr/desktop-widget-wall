@@ -973,7 +973,7 @@ describe('the keyboard', () => {
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
     expect(screen.getAllByRole('radio').map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual(['All', 'Playlists', 'Songs']);
     fireEvent.click(screen.getByRole('button', { name: 'Library' }));
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['For you', 'Playlists', 'Liked', 'Up next']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['For you', 'Music', 'Playlists', 'Liked', 'Up next']);
   });
 });
 

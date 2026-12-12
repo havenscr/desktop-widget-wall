@@ -30,7 +30,9 @@ export interface Loaded<T> {
   readAt: number | null;
 }
 
-export type YtTab = 'foryou' | 'playlists' | 'liked' | 'upnext';
+export type YtTab = 'foryou' | 'music' | 'playlists' | 'liked' | 'upnext';
+/** A playlist opened; `music` marks one opened from the Music tab (its kicker, square cover and Back say so). */
+export type OpenedList = YtPlaylist & { music?: true };
 /** The chips of a search: All shows the songs; Playlists asks YouTube for playlists the first time it is clicked. */
 export type YtChip = 'all' | 'playlists' | 'songs';
 /** The playlists a search found, asked only when the Playlists chip was clicked. `words` is what they answer. */
@@ -43,7 +45,7 @@ interface LibraryState {
   tab: YtTab;
   playlists: Loaded<YtPlaylist>;
   liked: Loaded<YtVideo>;
-  opened: YtPlaylist | null;
+  opened: OpenedList | null;
   songs: Loaded<YtVideo>;
   /** A start asked from a tile's menu: the opened playlist plays (or shuffles) when its first page has arrived; `queue.ts` runs it. */
   pendingStart: { id: string; shuffled: boolean } | null;
@@ -105,7 +107,7 @@ export function startReads(now = Date.now()): void {
   const s = useYtLibrary.getState();
   if (s.opened && !s.songs.loaded && !s.songs.loading) void loadList('songs');
   // The For you tab keeps its own read (`forYouStore.ts`), started by the tab.
-  if (s.tab === 'foryou' || s.tab === 'upnext') return;
+  if (s.tab === 'foryou' || s.tab === 'music' || s.tab === 'upnext') return;
   const cur = s[s.tab];
   if (cur.loading) return;
   const old = cur.readAt !== null && now - cur.readAt > STALE_MS[s.tab];
@@ -182,11 +184,12 @@ export function retryList(key: Key): void {
 
 export function setTab(tab: YtTab): void {
   useYtLibrary.setState({ tab, opened: null, songs: blank(), query: '', found: null, chip: 'all', playlistHits: null });
-  if (tab !== 'foryou' && tab !== 'upnext' && !useYtLibrary.getState()[tab].loaded) void loadList(tab);
+  // For you and Music keep their own reads; Up next is the queue.
+  if (tab !== 'foryou' && tab !== 'music' && tab !== 'upnext' && !useYtLibrary.getState()[tab].loaded) void loadList(tab);
 }
 
 /** Open a playlist; `start` also asks for it to play, or shuffle, as soon as its first page has arrived (any other open or a close cancels it). */
-export function openPlaylist(p: YtPlaylist, start?: 'play' | 'shuffle'): void {
+export function openPlaylist(p: OpenedList, start?: 'play' | 'shuffle'): void {
   useYtLibrary.setState({ opened: p, songs: blank(), pendingStart: start ? { id: p.id, shuffled: start === 'shuffle' } : null });
   void loadList('songs');
 }

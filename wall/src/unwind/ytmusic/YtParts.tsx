@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { IconBrandYoutube, IconCalendar, IconClock, IconEye, IconMusic, IconPlayerPlayFilled, IconPlaylistAdd, IconThumbUp, IconUser } from '@tabler/icons-react';
 import type { YtVideo } from '../../music/youtube';
@@ -223,7 +223,7 @@ interface OpenMenu {
  * reach the row's hover card. It closes when the list scrolls, when the list or the row changes, on Escape and on a
  * click outside.
  */
-export function YtRows({ items, foot, list, onPlay, rich = false }: { items: YtVideo[]; foot?: ReactNode; list?: QueueFrom; onPlay?: (index: number) => void; rich?: boolean }) {
+export function YtRows({ items, foot, list, onPlay, rich = false, numbers, before }: { items: YtVideo[]; foot?: ReactNode; list?: QueueFrom; onPlay?: (index: number) => void; rich?: boolean; /** The number each row shows (Up next starts again at 1 for each list). */ numbers?: readonly number[]; /** A line drawn above a row (Up next's "Then <list>"), by row. */ before?: ReadonlyMap<number, ReactNode> }) {
   const failed = useYtQueue((s) => s.failed);
   const from = useYtQueue((s) => s.from);
   const entry = useYtQueue((s) => s.entries[s.pos]);
@@ -335,7 +335,7 @@ export function YtRows({ items, foot, list, onPlay, rich = false }: { items: YtV
                     <PlayingBars />
                   ) : (
                     <>
-                      <span className="yt-num">{i + 1}</span>
+                      <span className="yt-num">{numbers?.[i] ?? i + 1}</span>
                       {plays && !on ? <IconPlayerPlayFilled className="sp-hov" size={16} aria-hidden="true" /> : null}
                     </>
                   )}
@@ -390,7 +390,7 @@ export function YtRows({ items, foot, list, onPlay, rich = false }: { items: YtV
                 ],
               })
             : null;
-          return (
+          const row = (
             <li
               key={`${v.id}-${i}`}
               className={`yt-row${words ? ' off' : ''}${on ? ' on' : ''}${plays ? ' canadd' : ''}${open ? ' menu-open' : ''}`}
@@ -447,6 +447,15 @@ export function YtRows({ items, foot, list, onPlay, rich = false }: { items: YtV
                 </button>
               ) : null}
             </li>
+          );
+          const head = before?.get(i);
+          return head ? (
+            <Fragment key={`${v.id}-${i}`}>
+              {head}
+              {row}
+            </Fragment>
+          ) : (
+            row
           );
         })}
       </ol>
