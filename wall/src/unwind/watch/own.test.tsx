@@ -1007,4 +1007,38 @@ describe('where the list row\'s menu opens', () => {
     const left = fake({ left: 624, top: 30, width: 460, height: 400 });
     expect(place(left, fake({ left: 978, top: 267, width: 40, height: 40 }), 'host', 168).top).toBeCloseTo(267 - 30 + 40 + 6, 0);
   });
+  // The Watch card at rest (2000,20, 540 by 312, a 1 px border): the search box 71.5 to 111.5, the list 159.5 to 319.5,
+  // four 40 px rows, and the row menu 132 px tall with the list as its limit and the search box as its ceiling.
+  const restCard = () => fake({ left: 2000, top: 20, width: 540, height: 312 }, { clientLeft: 1, clientTop: 1, clientHeight: 310 });
+  const restList = () => fake({ left: 2022, top: 159.5, width: 496, height: 160 });
+  const restBox = () => fake({ left: 2022, top: 71.5, width: 380, height: 40 });
+  const row = (n: number) => fake({ left: 2022, top: 159.5 + (n - 1) * 40, width: 496, height: 40 });
+  it('opens the first row\'s menu downward: upward it would cover the search box and the head', async () => {
+    const { place, MENU_WIDTH } = await import('./AddToPlaylist');
+    const at = place(restCard(), row(1), 'anchor', 132, restList(), MENU_WIDTH, restBox());
+    // Under the row (its foot 199.5, less the card top 20 and its 1 px border), slid up from 6 px below it so it ends
+    // inside the card's 310 px padding box, and never over the row.
+    expect(at.top).toBeCloseTo(199.5 - 20 - 1, 1);
+    const roomy = place(restCard(), row(1), 'anchor', 128, restList(), MENU_WIDTH, restBox());
+    expect(roomy.top).toBeCloseTo(310 - 128, 1);
+    expect(roomy.top).toBeGreaterThanOrEqual(199.5 - 20 - 1);
+    expect(roomy.top).toBeLessThanOrEqual(199.5 - 20 - 1 + 6);
+  });
+  it('opens the fourth row\'s menu upward, under the search box with 8 px to spare and clear of its own row', async () => {
+    const { place, MENU_WIDTH } = await import('./AddToPlaylist');
+    const at = place(restCard(), row(4), 'anchor', 132, restList(), MENU_WIDTH, restBox());
+    expect(at.top).toBeCloseTo(279.5 - 20 - 1 - 6 - 132, 1);
+    expect(at.top).toBeGreaterThanOrEqual(111.5 - 20 - 1 + 8);
+    expect(at.top + 132).toBeLessThanOrEqual(279.5 - 20 - 1);
+  });
+  it('places a menu with a limit from the card\'s padding edge (inside its 1 px border), one without from its outer edge', async () => {
+    const { place, MENU_WIDTH } = await import('./AddToPlaylist');
+    const anchor = fake({ left: 2400, top: 170, width: 32, height: 32 });
+    const withLimit = place(restCard(), anchor, 'anchor', 60, restList());
+    const without = place(restCard(), anchor, 'anchor', 60);
+    expect(withLimit.top).toBeCloseTo(202 - 20 - 1 + 6, 1);
+    expect(withLimit.left).toBeCloseTo(2432 - 2000 - 1 - MENU_WIDTH, 1);
+    expect(without.top).toBeCloseTo(202 - 20 + 6, 1);
+    expect(without.left).toBeCloseTo(2432 - 2000 - MENU_WIDTH, 1);
+  });
 });

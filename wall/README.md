@@ -2773,8 +2773,14 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   one node, kept by its key, so it keeps its focus when the view changes, and opening the history or the results never
   moves it: the card grows only downward. The box is 40 px tall (a list row), 8 px under the head's buttons and 8 px
   over the next row; at rest the card keeps its height and shows four whole rows, its bottom padding 11.5 px.
-  An error line and the paste offer sit under the box. Fit check: `scripts/lib/watch-box.mjs`, registered by the
-  `watch-list-v2` (rest), `watch-history`, `watch-search-history` and `watch-search` areas, with deliberate breaks.
+  An error line and the paste offer sit under the box. With the box on top, the 630 px views (grown, history, results,
+  channel page) end in their list, so the card's fill turns solid over its last 60 px (`--w-solid-foot` in
+  `ownlists.css`) to hide the timeline's labels under it, and the bottom padding eases between 11.5 and 14 with the
+  height. A row's menu (`RowMenu.tsx`, `place` in `AddToPlaylist.tsx`) keeps above the list's foot and opens upward, but
+  never over the box or the head (its `ceiling`): a row too near the top for that opens downward, slid up to end inside
+  the card where it can, never over its own row. Fit check: `scripts/lib/watch-box.mjs`, registered by the
+  `watch-list-v2` (rest), `watch-history`, `watch-search-history` and `watch-search` areas, with deliberate breaks;
+  `watch-list-v2` also opens the row menu on rows 1 and 4, at rest and grown.
 - **Search results** (`WatchSearch.tsx`, `searchStore.ts`, `wall2_youtube_search_mixed` in `wall2_youtube.rs`):
   words in the paste box run one mixed search, and the tall card shows "Results for “words”" with ‹ Watch list, then
   the first channel found (face, name, "Channel · 1.2M subscribers · 340 videos" with a hidden count left out, and a

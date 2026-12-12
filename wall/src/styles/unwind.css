@@ -1117,7 +1117,7 @@
 /* The search row sits right under the card head in every view, so opening the history or the results never moves
    it; the card grows only downward. 8 px clear of the head's buttons (which hang 3.5 px under the head's box, see
    .w-card .u-card-head) and 8 px over the next row: the card's row gap on both sides. */
-.w-card .w-field {
+.w-card > .w-field {
   margin-top: 11.5px;
 }
 /* The card's search box is 40 px tall, a list row's height, so the resting card keeps four whole rows under it (the

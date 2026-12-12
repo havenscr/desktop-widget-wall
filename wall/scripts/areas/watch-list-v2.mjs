@@ -220,8 +220,8 @@ function measureWatchTags() {
 
 /**
  * Runs in the page. The card grown (630 px): it reaches down over the timeline, so nothing outside the card may paint
- * over the search box, Save or the list's foot (the element at each corner and the centre is inside the card), and no timeline label
- * under them may show through (the box and the button have a solid fill, 95% or more, when a label lies beneath).
+ * over the search box, Save or the list's foot (the element at each corner and the centre is inside the card), the box and
+ * Save keep a solid fill no opacity fades, and the timeline labels under the card's foot are hidden by its solid foot.
  */
 function measureWatchGrown() {
   const fails = [];
@@ -233,7 +233,6 @@ function measureWatchGrown() {
   // The opacity an element is drawn at: its own times every ancestor's, up to the card (a fade lets what lies beneath through).
   const opacityOf = (e) => { let o = 1; for (let n = e; n && n !== card.parentElement; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity); return o; };
   const targets = [['the search box', card.querySelector('.w-paste')], ['Save', card.querySelector('.w-add')]];
-  let under = 0;
   for (const [what, el] of targets) {
     if (!el) { fails.push('no ' + what); continue; }
     const b = el.getBoundingClientRect();
@@ -242,22 +241,33 @@ function measureWatchGrown() {
       const e = document.elementFromPoint(x, y);
       if (!e || !card.contains(e)) { fails.push('something outside the card paints over ' + what + ' at ' + r0(x) + ', ' + r0(y) + ' (' + (e ? String((e.className && e.className.baseVal) || e.className || e.tagName) : 'nothing') + ')'); break; }
     }
-    // Text outside the card whose box lies under this control.
-    const hits = [];
-    for (const t of document.querySelectorAll('body *')) {
-      if (card.contains(t) || t.contains(card) || ![...t.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
-      const q = t.getBoundingClientRect();
-      if (q.width && q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top) hits.push(t.textContent.trim());
-    }
     // The fill is the card's own colour, solid, and nothing fades it: not its alpha, not its opacity or an ancestor's.
     const bg = getComputedStyle(el).backgroundColor;
     const alpha = Math.round(opacityOf(el) * 100) / 100;
     if (bg !== 'rgb(10, 7, 28)') fails.push(what + ' has the fill ' + bg + ', not the solid card colour rgb(10, 7, 28)');
     if (alpha < 0.95) fails.push(what + ' is faded to ' + Math.round(alpha * 100) + '% (opacity of it and what holds it, 95 at least)');
-    if (hits.length) {
-      under += hits.length;
-      if (alpha < 0.95 || bg !== 'rgb(10, 7, 28)') fails.push('"' + hits[0] + '" shows through ' + what + ' (its fill is not solid)');
-    }
+  }
+  // The timeline's labels lie under the card's foot (the part it grows over, below its resting 312 px). Each one
+  // is under the card (the topmost thing at its centre is inside it) and inside the solid foot: the card's last
+  // background layer ends on the solid card colour at calc(100% - N px), and nothing fades the card.
+  const c = card.getBoundingClientRect();
+  const solid = /rgb\(10, 7, 28\) calc\(100% - ([\d.]+)px\)\)\s*$/.exec(getComputedStyle(card).backgroundImage);
+  const solidTop = solid ? c.bottom - parseFloat(solid[1]) : Infinity;
+  const cardAlpha = Math.round(opacityOf(card) * 100) / 100;
+  const shown = (t) => { for (let n = t; n; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.visibility === 'hidden' || cs.display === 'none' || parseFloat(cs.opacity) < 0.05) return false; } return true; };
+  let under = 0;
+  for (const t of document.querySelectorAll('body *')) {
+    if (card.contains(t) || t.contains(card) || ![...t.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const q = t.getBoundingClientRect();
+    if (!q.width || q.left >= c.right || q.right <= c.left || q.bottom <= c.top + 312 || q.top >= c.bottom || !shown(t)) continue;
+    under += 1;
+    const label = (t.textContent || '').trim().slice(0, 20);
+    const x = (Math.max(q.left, c.left) + Math.min(q.right, c.right)) / 2;
+    const y = (Math.max(q.top, c.top) + Math.min(q.bottom, c.bottom)) / 2;
+    const e = document.elementFromPoint(x, y);
+    if (!e || !card.contains(e)) { fails.push('something outside the card paints over the label "' + label + '" at ' + r0(x) + ', ' + r0(y)); break; }
+    if (q.top < solidTop - 0.5) { fails.push('"' + label + '" shows through the card at ' + r0(q.top - c.top) + ' px under its top (' + (solid ? 'its fill is solid only from ' + r0(solidTop - c.top) : 'its fill is never solid') + ')'); break; }
+    if (cardAlpha < 0.95) { fails.push('"' + label + '" shows through the card, faded to ' + Math.round(cardAlpha * 100) + '%'); break; }
   }
   const list = card.querySelector('.w-list');
   // The search box sits under the head, so the part over the timeline is the list's foot: nothing outside the card
@@ -285,6 +295,37 @@ function measureWatchGrown() {
  * under them not overflowing in the small and large views, tag pills clear of the title and inside the picture in the
  * large view, a glyph tile for what has no picture, and no text under 16 px.
  */
+/**
+ * Runs in the page. A row's menu (right-click on row 1 or row 4, at rest and grown): inside the card, clear of the head,
+ * at least 8 px off the search box, and never over its own row.
+ */
+function measureWatchRowMenu() {
+  const fails = [];
+  const card = document.querySelector('.w-card');
+  const menu = document.querySelector('.w-rowmenu');
+  if (!card || !menu) return { menu: false, fails };
+  const r0 = (n) => Math.round(n * 10) / 10;
+  const R = (e) => e.getBoundingClientRect();
+  const c = R(card);
+  const m = R(menu);
+  const label = (menu.getAttribute('aria-label') || '').replace(/^Options for /, '');
+  const row = [...card.querySelectorAll('.w-list .w-row')].find((r) => (r.textContent || '').includes(label));
+  const field = card.querySelector(':scope > .w-field');
+  const head = card.querySelector(':scope > .u-card-head');
+  const over = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+  const at = (n) => r0(n - c.top);
+  if (m.left < c.left - 0.5 || m.right > c.right + 0.5 || m.top < c.top - 0.5 || m.bottom > c.bottom + 0.5) fails.push('the row menu at ' + at(m.top) + ' to ' + at(m.bottom) + ' leaves the card (0 to ' + r0(c.height) + ')');
+  if (head && over(m, R(head))) fails.push('the row menu covers the card head');
+  if (field) {
+    const f = R(field);
+    if (over(m, f)) fails.push('the row menu covers the search box (' + at(f.top) + ' to ' + at(f.bottom) + ')');
+    else if (m.top < f.bottom + 7.5 && m.bottom > f.top) fails.push('the row menu is ' + r0(m.top - f.bottom) + ' px under the search box (8)');
+  }
+  if (!row) fails.push('no row for "' + label + '"');
+  else if (over(m, R(row))) fails.push('the row menu covers its own row (' + at(R(row).top) + ' to ' + at(R(row).bottom) + ')');
+  return { menu: true, top: at(m.top), bottom: at(m.bottom), row: row ? [at(R(row).top), at(R(row).bottom)] : null, fails };
+}
+
 function measureWatchModes() {
   const fails = [];
   const card = document.querySelector('.w-card');
@@ -600,6 +641,12 @@ const CHIP = 'Watch list v2, a chip chosen';
 const TYPED = 'Watch list v2, words typed';
 const MENU = 'Watch list v2, sort menu open';
 const TAGS_MENU = 'Watch tags, row menu with Tag as';
+const RM_1_REST = 'Watch row menu, row 1 at rest';
+const RM_4_REST = 'Watch row menu, row 4 at rest';
+const RM_1_GROWN = 'Watch row menu, row 1 grown';
+const RM_4_GROWN = 'Watch row menu, row 4 grown';
+const RM_ALL = [RM_1_REST, RM_4_REST, RM_1_GROWN, RM_4_GROWN];
+const nthRow = (n) => `.w-list li:nth-child(${n}) .w-row`;
 const TAGS_FIELD = 'Watch tags, tag field open';
 const TAGS_ROWS = 'Watch tags, row with two tags';
 const TAGS_LONG_LIST = 'Watch tags, two long tags on a playlist row with a count';
@@ -784,6 +831,11 @@ export default {
       libVar(L_LONG_PL, `${LONG_BASE}&wlist=many&wgroup=playlist&wmode=large`, `${OPEN_LIB} >> .lib-r[data-rail="own:sundaycook01"]`),
       { name: CLOSING, q: `?${BASE}`, late: true, checks: ['.w-card'], click: `rest:.w-card >> ${Array(8).fill('settle:body').join(' >> ')} >> leave:.w-card` },
       { name: GROWN, q: `?${BASE}`, checks: ['.w-card'], click: 'rest:.w-card >> settle:body >> settle:body >> settle:body >> settle:body' },
+      variant(RM_1_REST, `ctx:${nthRow(1)}`),
+      variant(RM_4_REST, `ctx:${nthRow(4)}`),
+      // Read late (5.5 s): the right-click is the sixth step (3.5 s), after the usual 3 s reading.
+      { ...variant(RM_1_GROWN, `${GROW_STEPS} >> ctx:${nthRow(1)}`), q: `?${BASE}&late=1` },
+      { ...variant(RM_4_GROWN, `${GROW_STEPS} >> ctx:${nthRow(4)}`), q: `?${BASE}&late=1` },
       { name: TAGS_MANY, q: `?${BASE}`, checks: ['.w-card'], click: `ctx:${ROW} >> ${TAG_ITEM} >> type:.w-tagin=t2,t3,t4,t5,t6,t7,t8,t9t9t9` },
       { name: M_LIST, q: `?${BASE}&wmode=list`, checks: ['.w-card'], click: GROW_STEPS },
       { name: M_SMALL, q: `?${BASE}&wmode=small`, checks: ['.w-card'], click: GROW_STEPS },
@@ -805,7 +857,7 @@ export default {
       { name: TAGS_LONG_ON, q: `?${LONG_BASE}&wlist=many&wplay=3`, checks: ['.w-card'] },
       { name: TAGS_LONG_OWN, q: `?${LONG_BASE}&wown=lists`, checks: ['.w-card'] },
     ],
-    measurements: { watchBoxRest: measureWatchBox, watchHead: measureWatchHead, watchListV2: measureWatchListV2, watchTags: measureWatchTags, watchGrown: measureWatchGrown, watchModes: measureWatchModes, watchGroups: measureWatchGroups, watchCovers: measureWatchCovers, watchLibrary: measureWatchLibrary },
+    measurements: { watchBoxRest: measureWatchBox, watchHead: measureWatchHead, watchListV2: measureWatchListV2, watchTags: measureWatchTags, watchGrown: measureWatchGrown, watchRowMenu: measureWatchRowMenu, watchModes: measureWatchModes, watchGroups: measureWatchGroups, watchCovers: measureWatchCovers, watchLibrary: measureWatchLibrary },
     rules: {
       watchBoxRest: watchBoxRule('watchBoxRest', 'rest', (v) => v.name === REST),
       watchHead: (variant, results, emit) => {
@@ -830,6 +882,16 @@ export default {
         emit('  ok   watch list v2: chip row 99.5 px under the card top and 32 px tall, 108 px sort chip, the chips that fit whole and a +N chip for the rest, list from 139.5 with whole 40 px rows below the field, controls 32 px or more, labels 10 px inside their buttons, text 16 px or more, the sort menu inside the card');
         return false;
       },
+      watchRowMenu: (variant, results, emit) => {
+        const m = results.watchRowMenu;
+        if (!RM_ALL.includes(variant.name) || !m) return false;
+        const fails = m.fails.slice();
+        if (!m.menu) fails.push('the row menu did not open');
+        for (const f of fails) emit(`  FAIL watch row menu: ${f}`);
+        if (fails.length) return true;
+        emit(`  ok   watch row menu: ${m.top} to ${m.bottom} beside its row ${m.row.join(' to ')}, inside the card, clear of the head, 8 px or more off the search box, never over its own row`);
+        return false;
+      },
       watchGrown: (variant, results, emit) => {
         const m = results.watchGrown;
         if ((variant.name !== GROWN && variant.name !== CLOSING) || !m) return false;
@@ -838,10 +900,10 @@ export default {
         else if (variant.name === CLOSING) {
           if (!m.closing || m.grown) fails.push('the card is not in its closing state (closing, no longer grown)');
         } else if (!m.grown) fails.push('the card did not grow to 630 px');
-        else if (!m.under) fails.push('no timeline label lies under the search box or Save, so the check proves nothing');
+        else if (!m.under) fails.push('no timeline label lies under the card\'s foot, so the check proves nothing');
         for (const f of fails) emit(`  FAIL watch grown: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch grown: the card at 630 px (and again while it closes), nothing outside it over the search box or Save at their corners and centre or over the list foot, the labels under them hidden by the solid fill rgb(10, 7, 28) that no opacity fades, no empty band under the list');
+        emit('  ok   watch grown: the card at 630 px (and again while it closes), nothing outside it over the search box or Save at their corners and centre or over the list foot, the box and Save filled solid rgb(10, 7, 28) that no opacity fades, the timeline labels under the foot hidden by its solid fill, no empty band under the list');
         return false;
       },
       watchModes: (variant, results, emit) => {
@@ -965,8 +1027,14 @@ export default {
       'watchtags-pill-cut-short': { css: '.w-tags .tag { max-width: 40px !important; } .w-tags .cnt { display: none !important; }', expect: /^ *FAIL watch tags: the tag ".*" is cut to [\d.]+ px/m, appliesTo: isLong },
       'watchtags-small-text': { css: '.tag { font-size: 12px !important; }', expect: /^ *FAIL watch tags: text under 16 px/m, appliesTo: (v) => v.name === TAGS_ROWS },
       'watchgrown-ribbon-over-field': { css: '.w-card.grown { z-index: 0 !important; } .u-work { z-index: 40 !important; pointer-events: auto !important; }', expect: /^ *FAIL watch grown: something outside the card paints over/m, appliesTo: (v) => v.name === GROWN },
-      'watchgrown-label-through-field': { css: '.w-card.grown .w-paste, .w-card.grown .w-add { background: rgba(255, 255, 255, 0.06) !important; }', expect: /^ *FAIL watch grown: ".*" shows through/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
-      'watchgrown-save-faded': { css: '.w-card.grown .w-add:disabled, .w-card.closing .w-add:disabled { opacity: 0.45 !important; }', expect: /^ *FAIL watch grown: (Save is faded to \d+%|".*" shows through Save)/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
+      'watchgrown-label-through-foot': { css: '.w-card.grown, .w-card.closing { background: rgba(10, 7, 28, 0.72) !important; }', expect: /^ *FAIL watch grown: ".*" shows through the card/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
+      'watchgrown-foot-short': { css: '.w-card.grown { --w-solid-foot: 10px !important; }', expect: /^ *FAIL watch grown: ".*" shows through the card at [\d.]+ px under its top \(its fill is solid only from/m, appliesTo: (v) => v.name === GROWN },
+      'watchgrown-field-fill': { css: '.w-card.grown .w-paste { background: rgba(255, 255, 255, 0.06) !important; }', expect: /^ *FAIL watch grown: the search box has the fill/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
+      'watchgrown-save-faded': { css: '.w-card.grown .w-add:disabled, .w-card.closing .w-add:disabled { opacity: 0.45 !important; }', expect: /^ *FAIL watch grown: Save is faded to \d+%/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
+      'rowmenu-over-box': { css: '.w-rowmenu { margin-top: -120px !important; }', expect: /^ *FAIL watch row menu: the row menu covers the search box/m, appliesTo: (v) => v.name === RM_4_REST },
+      'rowmenu-near-box': { css: '.w-rowmenu { margin-top: -28px !important; }', expect: /^ *FAIL watch row menu: the row menu is [\d.]+ px under the search box \(8\)/m, appliesTo: (v) => v.name === RM_4_REST },
+      'rowmenu-over-row': { css: '.w-rowmenu { margin-top: -40px !important; }', expect: /^ *FAIL watch row menu: the row menu covers its own row/m, appliesTo: (v) => v.name === RM_1_REST || v.name === RM_1_GROWN },
+      'rowmenu-out': { css: '.w-rowmenu { margin-top: 10px !important; }', expect: /^ *FAIL watch row menu: the row menu at [\d.]+ to [\d.]+ leaves the card/m, appliesTo: (v) => v.name === RM_1_REST },
       'watchgrown-band': { css: '.w-card.grown .w-chiprow + .w-list { flex: 0 0 250px !important; max-height: 250px !important; }', expect: /^ *FAIL watch grown: the list ends [\d.]+ px above the card foot/m, appliesTo: (v) => v.name === GROWN },
       'watchmodes-switch-narrow': { css: '.w-modecell { width: 30px !important; }', expect: /^ *FAIL watch modes: a switch cell is [\d.]+ px wide/m, appliesTo: (v) => v.name === M_SMALL },
       'watchmodes-switch-not-teal': { css: '.w-modecell.on { background: #888 !important; }', expect: /^ *FAIL watch modes: the pressed switch cell is .* not teal/m, appliesTo: (v) => v.name === M_LIST },

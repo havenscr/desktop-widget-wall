@@ -856,9 +856,11 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           item={rowMenuItem}
           anchor={rowMenu.anchor}
           host={host}
-          // The list's foot, not the card's: with the search box above the list, a menu under the first row would otherwise
-          // hang past the foot of the resting card; it opens upward instead.
+          // The list's foot, not the card's: with the search box above the list, a menu under a lower row would otherwise
+          // hang past the foot of the resting card; it opens upward instead, but never over the search box or the head
+          // (the ceiling). A row too near the top for either opens downward, past the resting card's foot.
           limit={list.ref.current}
+          ceiling={fieldRef.current?.form ?? null}
           byKeyboard={rowMenu.byKeyboard}
           onEdit={() => setLinking(rowMenu.key)}
           onTag={() => setTagging(rowMenu.key)}

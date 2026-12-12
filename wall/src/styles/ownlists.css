@@ -1519,11 +1519,13 @@ button.ws-play[aria-disabled='true'] {
    same ease and timing as Listen's card (400 ms closing, 240 ms opening). Nothing else sits in this column on the
    Watch tab, and at rest the card keeps its normal size, so no control is covered. */
 .w-card:not(.own-tall) {
-  transition: opacity 250ms ease, height var(--w-collapse, 400ms) ease-out;
+  transition: opacity 250ms ease, height var(--w-collapse, 400ms) ease-out, padding-bottom var(--w-collapse, 400ms) ease-out;
 }
+/* The resting card's bottom padding (11.5, see unwind.css) eases to the grown 14 with the height, so the list's foot
+   never jumps 2.5 px as the card starts to grow or shrink. */
 .w-card.grown {
   height: 630px;
-  transition-duration: 250ms, 240ms;
+  transition-duration: 250ms, 240ms, 240ms;
 }
 .w-card.grown .w-list {
   flex-basis: 440px;
@@ -1653,8 +1655,19 @@ button.ws-play[aria-disabled='true'] {
 .w-card.grown .w-chiprow + .w-list {
   flex-basis: 440px;
 }
-/* The grown card reaches down over the timeline's labels and needle, and its fill is 72% see-through, so they showed
-   through the search box and Save. The box and button keep their own fills over a solid layer of the card's colour. */
+/* The grown card (and the 630 px history, results and channel views) reaches down over the timeline's labels and
+   needle, and its fill is 72% see-through. The search box now sits under the head, so the card's own foot hides them:
+   its fill turns solid over its last --w-solid-foot (the labels lie 26 to 48 px above the foot), easing in over the
+   80 px above so no edge shows. */
+.w-card.grown,
+.w-card.closing,
+.w-card.own-tall {
+  --w-solid-foot: 60px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)),
+    linear-gradient(180deg, rgba(10, 7, 28, 0.72) calc(100% - var(--w-solid-foot) - 80px), #0a071c calc(100% - var(--w-solid-foot)));
+}
+/* The box and Save keep their own fills over a solid layer of the card's colour. */
 .w-card.grown .w-paste,
 .w-card.closing .w-paste {
   background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.06)), #0a071c;

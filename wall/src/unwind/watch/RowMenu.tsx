@@ -23,6 +23,8 @@ export interface RowMenuProps {
   byKeyboard?: boolean;
   /** A box inside `host` whose foot (plus 8 px) the menu may not pass: it opens upward instead (see `place`). */
   limit?: HTMLElement | null;
+  /** A box above the rows (the search box) that an upward menu may not cover: it opens downward instead (see `place`). */
+  ceiling?: HTMLElement | null;
 }
 
 /**
@@ -30,11 +32,11 @@ export interface RowMenuProps {
  * "Tag as...", nothing else. A playlist made on the wall has no link to edit or open: its menu is "Tag as..." alone. Its life is the pin menu's (`useMenuLife`): Escape, a press elsewhere, a choice
  * and a few seconds with the pointer away close it.
  */
-export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRemove, onClose, byKeyboard = false, limit }: RowMenuProps) {
+export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRemove, onClose, byKeyboard = false, limit, ceiling }: RowMenuProps) {
   const menu = useRef<HTMLDivElement | null>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const onKeyDown = useMenuLife(menu, onClose, byKeyboard, 'root');
-  useLayoutEffect(() => setAt(place(host, anchor, 'anchor', menu.current?.offsetHeight ?? 0, limit)), [host, anchor, limit]);
+  useLayoutEffect(() => setAt(place(host, anchor, 'anchor', menu.current?.offsetHeight ?? 0, limit, MENU_WIDTH, ceiling)), [host, anchor, limit, ceiling]);
   const site = item.kind === 'twitch' ? 'Twitch' : 'YouTube';
   const style = at ? { left: at.left, top: at.top, width: MENU_WIDTH } : { left: 0, top: 0, width: MENU_WIDTH, visibility: 'hidden' as const };
   const choose = (act: () => void, restore: boolean) => () => {
