@@ -225,12 +225,12 @@ export default {
   fit: {
     variants: askLayer([
       variant('tall, a playlist playing', play('on'), steps(SWITCH, TALL, TILE), { checks: ['.sp-card', '.yt-lib', '.yt-foot'] }),
-      variant('at rest, a playlist playing', play('on'), steps(SWITCH, TILE), { listen: true }),
+      variant('at rest, a playlist playing', play('on', '&layer=up'), steps(SWITCH, TILE), { listen: true }),
       variant('tall, nothing on', play(''), steps(SWITCH, TALL, TILE), { checks: ['.sp-card', '.yt-lib', '.yt-foot'] }),
       variant('tall, autoplay refused', play('refused'), steps(SWITCH, TALL, TILE), { checks: ['.sp-card', '.yt-lib', '.yt-foot'] }),
-      variant('at rest, autoplay refused', play('refused'), steps(SWITCH, TILE), { listen: true, checks: ['.sp-card', '.yt-lib', '.yt-note'] }),
+      variant('at rest, autoplay refused', play('refused', '&layer=up'), steps(SWITCH, TILE), { listen: true, checks: ['.sp-card', '.yt-lib', '.yt-note'] }),
       variant('tall, a video skipped', play('skipped'), steps(SWITCH, TALL, TILE), { checks: ['.sp-card', '.yt-lib', '.yt-foot', '.yt-note'] }),
-      variant('at rest, a video skipped', play('skipped'), steps(SWITCH, TILE), { listen: true, checks: ['.sp-card', '.yt-lib', '.yt-note'] }),
+      variant('at rest, a video skipped', play('skipped', '&layer=up'), steps(SWITCH, TILE), { listen: true, checks: ['.sp-card', '.yt-lib', '.yt-note'] }),
       variant('tall, stopped after five', play('five'), steps(SWITCH, TALL, TILE), { checks: ['.sp-card', '.yt-lib', '.yt-foot', '.yt-note'] }),
       variant('tall, a Watch video', play('watch'), steps(SWITCH, TALL, TILE), { checks: ['.sp-card', '.yt-lib', '.yt-foot'] }),
       variant('tall, Liked playing', play('liked'), steps(SWITCH, TALL, LIKED), { checks: ['.sp-card', '.yt-lib', '.yt-foot'] }),
