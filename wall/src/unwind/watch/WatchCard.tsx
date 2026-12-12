@@ -263,9 +263,40 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   // A row menu open keeps a grown card grown (one grown for the menu too), so the menu never hangs past a shrinking foot.
   // Only while its item is still saved: an item removed elsewhere (another card, a sync) closes its menu and lets the hold go.
   const menuLive = rowMenu !== null && saved.some((i) => refKey(i) === rowMenu.key);
+  // Where the open menu's row sits in the list, so that when its item vanishes the focus can go to the row that takes its place.
+  const menuAt = useRef(0);
+  const menuLost = useRef(false);
+  const menuFocused = useRef(false);
   useEffect(() => {
-    if (rowMenu && !menuLive) setRowMenu(null);
-  }, [rowMenu, menuLive]);
+    if (!rowMenu) return;
+    // The focus is the menu's, or back on the menu's own row (a click on it, a Shift+Tab): either goes down with the item. Kept from the last `focusin`, since a removed row sends none and leaves the body.
+    const mine = (t: EventTarget | null) => t instanceof Element && (t.closest('.w-rowmenu') !== null || rowMenu.anchor.contains(t));
+    menuFocused.current = mine(document.activeElement);
+    const seen = (e: FocusEvent) => {
+      menuFocused.current = mine(e.target);
+    };
+    document.addEventListener('focusin', seen);
+    return () => document.removeEventListener('focusin', seen);
+  }, [rowMenu]);
+  useEffect(() => {
+    if (rowMenu && menuLive) {
+      menuAt.current = Math.max(0, [...(list.ref.current?.querySelectorAll('.w-row') ?? [])].indexOf(rowMenu.anchor));
+    }
+    if (rowMenu && !menuLive) {
+      // Only when the focus was in the menu or on its row (`menuFocused`): it went down with it; a menu opened by the pointer with the focus elsewhere is left alone.
+      menuLost.current = menuFocused.current;
+      setRowMenu(null);
+    }
+  }, [rowMenu, menuLive, saved]);
+  // The item under the menu vanished: the menu left with it and so did the focus. It goes to the row now in its place (the last
+  // row when it was the last), else the search box, so the card keeps the keyboard.
+  useEffect(() => {
+    if (rowMenu || !menuLost.current) return;
+    menuLost.current = false;
+    const rows = [...(list.ref.current?.querySelectorAll<HTMLElement>('.w-row') ?? [])];
+    const row = rows[Math.min(menuAt.current, rows.length - 1)];
+    quietFocus(row?.querySelector<HTMLElement>('.w-play') ?? fieldRef.current);
+  }, [rowMenu]);
   useEffect(() => onMenuHold(menuLive), [menuLive, onMenuHold]);
   const [linking, setLinking] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string | null>(null);

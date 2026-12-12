@@ -380,18 +380,48 @@ describe('the wall drives the player', () => {
     expect(document.querySelector('.w-live')).toBeNull();
   });
 
-  it('a 0 length between two playlist items does not show Live while the earlier length is held, then the new length shows', async () => {
+  it('a 0 length for the next playlist item drops the earlier length (no bar, no Live), then the new length shows', async () => {
     const { win } = await playlistAt214();
     await flush(1000);
     send(win, { event: 'infoDelivery', info: { currentTime: 213 } });
     await flush(200);
     send(win, { event: 'infoDelivery', info: { currentTime: 0, duration: 0, playlistIndex: 1 } });
+    // The next item has no length yet: the old song's 214 is gone, and no bar shows (and no Live) until its own length comes.
     expect(document.querySelector('.w-live')).toBeNull();
-    expect(shownLength()).toBe('214');
+    expect(screen.queryByRole('slider', { name: 'Position' })).toBeNull();
+    expect(useWatchStore.getState().report.duration).toBeNull();
     await flush(200);
     send(win, { event: 'infoDelivery', info: { duration: 187 } });
     expect(shownLength()).toBe('187');
     expect(screen.getByText('3:07')).toBeTruthy();
+  });
+
+  it('a playlist index sent alone, then a 0 length, drops the earlier item\'s length (no old bar, no Live)', async () => {
+    const { win } = await playlistAt214();
+    await flush(1000);
+    send(win, { event: 'infoDelivery', info: { currentTime: 213 } });
+    await flush(200);
+    send(win, { event: 'infoDelivery', info: { playlistIndex: 1 } });
+    send(win, { event: 'infoDelivery', info: { currentTime: 0, duration: 0 } });
+    expect(useWatchStore.getState().report.duration).toBeNull();
+    expect(screen.queryByRole('slider', { name: 'Position' })).toBeNull();
+    expect(document.querySelector('.w-live')).toBeNull();
+  });
+
+  it('a position report after a 0 length for the next playlist item does not bring Live back', async () => {
+    const { win } = await playlistAt214();
+    await flush(1000);
+    send(win, { event: 'infoDelivery', info: { currentTime: 213 } });
+    await flush(200);
+    send(win, { event: 'infoDelivery', info: { playlistIndex: 1, currentTime: 0, duration: 0 } });
+    await flush(1100);
+    send(win, { event: 'infoDelivery', info: { currentTime: 1 } });
+    expect(document.querySelector('.w-live')).toBeNull();
+    expect(screen.queryByRole('slider', { name: 'Position' })).toBeNull();
+    // Its own length, when it comes, shows the bar with the time.
+    send(win, { event: 'infoDelivery', info: { currentTime: 2, duration: 187 } });
+    expect(shownLength()).toBe('187');
+    expect(document.querySelector('.w-live')).toBeNull();
   });
 
   it('keeps the bar when two playlist items have the same length', async () => {
