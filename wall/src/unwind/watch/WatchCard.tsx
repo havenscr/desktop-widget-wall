@@ -269,9 +269,11 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const menuFocused = useRef(false);
   useEffect(() => {
     if (!rowMenu) return;
-    menuFocused.current = !!document.activeElement?.closest('.w-rowmenu');
+    // The focus is the menu's, or back on the menu's own row (a click on it, a Shift+Tab): either goes down with the item. Kept from the last `focusin`, since a removed row sends none and leaves the body.
+    const mine = (t: EventTarget | null) => t instanceof Element && (t.closest('.w-rowmenu') !== null || rowMenu.anchor.contains(t));
+    menuFocused.current = mine(document.activeElement);
     const seen = (e: FocusEvent) => {
-      menuFocused.current = e.target instanceof Element && e.target.closest('.w-rowmenu') !== null;
+      menuFocused.current = mine(e.target);
     };
     document.addEventListener('focusin', seen);
     return () => document.removeEventListener('focusin', seen);
@@ -281,7 +283,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
       menuAt.current = Math.max(0, [...(list.ref.current?.querySelectorAll('.w-row') ?? [])].indexOf(rowMenu.anchor));
     }
     if (rowMenu && !menuLive) {
-      // Only when the focus was in the menu (`menuFocused`): it went down with it, and a menu opened by the pointer took none.
+      // Only when the focus was in the menu or on its row (`menuFocused`): it went down with it; a menu opened by the pointer with the focus elsewhere is left alone.
       menuLost.current = menuFocused.current;
       setRowMenu(null);
     }
