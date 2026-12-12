@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { IconArrowLeft, IconArrowsShuffle, IconHeart, IconListDetails, IconListNumbers, IconMusic, IconPlayerPlayFilled, IconPlaylist, IconSearch, IconSparkles } from '@tabler/icons-react';
+import { IconArrowLeft, IconArrowsShuffle, IconDisc, IconHeart, IconListDetails, IconListNumbers, IconMusic, IconPlayerPlayFilled, IconPlaylist, IconSearch, IconSparkles } from '@tabler/icons-react';
 import type { YtPlaylist, YtVideo } from '../../music/youtube';
 import { tip } from '../../ui/HoverTip';
 import { useVisible } from '../../ui/useVisible';
@@ -11,7 +11,9 @@ import { libraryHandlers } from '../watch/libraryOpen';
 import { MAX_PAGES, PAGE_SIZE, SEARCH_TIP, SPENT_LINE, devSearchKnob, nearEnd, searchSpent, searchesLine, sortVideos, videosLine } from './model';
 import { ForYou } from './ForYou';
 import { loadForYou } from './forYouStore';
-import { jump, playFrom, upcoming, useYtQueue } from './queue';
+import { MusicTab } from './MusicTab';
+import { UpNextList } from './UpNextList';
+import { playFrom } from './queue';
 import { useYoutubeStatus } from './status';
 import { YtSongs } from './YtSongs';
 import { YtSortButton } from './YtSort';
@@ -20,6 +22,7 @@ import { RowSkeletons, TileSkeletons, YtEmpty, YtRows, YtState, YtThumb, gridKey
 
 const PLACES: readonly Place<YtTab>[] = [
   { id: 'foryou', label: 'For you', icon: <IconSparkles size={18} stroke={1.8} aria-hidden="true" /> },
+  { id: 'music', label: 'Music', icon: <IconDisc size={18} stroke={1.8} aria-hidden="true" /> },
   { id: 'playlists', label: 'Playlists', icon: <IconPlaylist size={18} stroke={1.8} aria-hidden="true" /> },
   { id: 'liked', label: 'Liked', icon: <IconHeart size={18} stroke={1.8} aria-hidden="true" /> },
   { id: 'upnext', label: 'Up next', icon: <IconListNumbers size={18} stroke={1.8} aria-hidden="true" /> },
@@ -87,10 +90,7 @@ function ListFoot({ cur, name }: { cur: Loaded<unknown>; name: 'playlists' | 'li
  */
 export function YtBrowse({ tall }: { tall: boolean }) {
   const tab = useYtLibrary((s) => s.tab);
-  const lists = useYtLibrary((s) => (s.tab === 'foryou' || s.tab === 'upnext' ? s.playlists : s[s.tab]));
-  const queued = useYtQueue((s) => s.entries);
-  const queuePos = useYtQueue((s) => s.pos);
-  const queueFailed = useYtQueue((s) => s.failed);
+  const lists = useYtLibrary((s) => (s.tab === 'foryou' || s.tab === 'music' || s.tab === 'upnext' ? s.playlists : s[s.tab]));
   const opened = useYtLibrary((s) => s.opened);
   const query = useYtLibrary((s) => s.query);
   const found = useYtLibrary((s) => s.found);
@@ -208,14 +208,10 @@ export function YtBrowse({ tall }: { tall: boolean }) {
     );
   } else if (tab === 'foryou') {
     main = <ForYou tall={tall} />;
+  } else if (tab === 'music') {
+    main = <MusicTab visible={visible} />;
   } else if (tab === 'upnext') {
-    const next = upcoming({ entries: queued, pos: queuePos, failed: queueFailed }, queued.length);
-    const rows: YtVideo[] = next.map(({ entry }) => ({ id: entry.id, title: entry.title, channel: entry.channel, seconds: entry.seconds, thumb: entry.thumb, playable: 'yes' }));
-    main = (
-      <div className="yt-scroll yt-rowscroll" tabIndex={0} role="region" aria-label="Up next">
-        {rows.length === 0 ? <YtEmpty text="Nothing queued yet" /> : <YtRows items={rows} onPlay={(i) => jump(next[i]!.index)} />}
-      </div>
-    );
+    main = <UpNextList />;
   } else {
     const first = lists.items.length === 0;
     const body = lists.problem && first ? (
@@ -254,7 +250,7 @@ export function YtBrowse({ tall }: { tall: boolean }) {
     <div className="yt-lib" data-tall={tall ? 'true' : 'false'}>
       {opened && !tall ? (
         <InHeader at="tabs">
-          <button ref={backBtn} type="button" className="hd-item sp-sbtn" aria-label="Close playlist" {...tip('Back to Playlists')} onClick={closePlaylist}>
+          <button ref={backBtn} type="button" className="hd-item sp-sbtn" aria-label="Close playlist" {...tip(opened.music ? 'Back to Music' : 'Back to Playlists')} onClick={closePlaylist}>
             <IconArrowLeft size={20} stroke={1.8} aria-hidden="true" />
           </button>
         </InHeader>

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { usePlaceStore } from '../../state/places';
-import { defaultLabel, LINK_ERRORS, MAX_LINK_LENGTH, parseLink, validRef } from './links';
+import { defaultLabel, LINK_ERRORS, MAX_LINK_LENGTH, MUSIC_LIST_ERRORS, parseLink, parseMusicList, validRef } from './links';
 import { DEFAULT_LOOKS, lookFor, parseLooks } from './looks';
 import { addSaved, ADD_ERRORS, cleanLabel, MAX_SAVED, parseSaved, removeSaved, renameSaved, SAVED_KEY } from './saved';
 import { resetWatch, useWatchStore } from './store';
@@ -349,5 +349,40 @@ describe('stop rules', () => {
     expect(parseSaved(localStorage.getItem(SAVED_KEY)).length).toBe(2);
     expect(useWatchStore.getState().addLink('https://evil.example')).toBe(LINK_ERRORS.other);
     expect(useWatchStore.getState().addLink(`youtu.be/${V}`)).toBe(ADD_ERRORS.dup);
+  });
+});
+
+describe('parseMusicList', () => {
+  const CURATED = 'RDCLAK5uy_abcdefghijklmnopqrstuvwxyz012345';
+  const ALBUM = 'OLAK5uy_abcdefghijklmnopqrstuvwxyz01234';
+  const MIX = 'RDTMAK5uy_abcdefghijklmnopqrstuvwxyz01234';
+  it('takes the list from a YouTube Music or YouTube Share link', () => {
+    for (const link of [
+      `https://music.youtube.com/playlist?list=${CURATED}`,
+      `https://music.youtube.com/playlist?list=${CURATED}&si=abcDEF123`,
+      `music.youtube.com/playlist?list=${ALBUM}`,
+      `https://music.youtube.com/watch?v=Ab3dEfGh1jK&list=${MIX}`,
+      `https://www.youtube.com/playlist?list=${CURATED}`,
+      `https://m.youtube.com/watch?v=Ab3dEfGh1jK&list=${ALBUM}`,
+      `https://youtu.be/Ab3dEfGh1jK?list=${MIX}`,
+      `  https://music.youtube.com/playlist?list=PLabcdefghijklmnopqrstuvwxyz012345  `,
+    ]) {
+      const r = parseMusicList(link);
+      expect(r.ok, link).toBe(true);
+    }
+    expect(parseMusicList(`https://music.youtube.com/playlist?list=${CURATED}`)).toEqual({ ok: true, id: CURATED });
+  });
+
+  it('says what is wrong with anything else', () => {
+    expect(parseMusicList('')).toEqual({ ok: false, error: MUSIC_LIST_ERRORS.empty });
+    expect(parseMusicList(42)).toEqual({ ok: false, error: MUSIC_LIST_ERRORS.empty });
+    expect(parseMusicList('https://example.com/playlist?list=' + CURATED)).toEqual({ ok: false, error: MUSIC_LIST_ERRORS.other });
+    expect(parseMusicList('https://music.youtube.com/watch?v=Ab3dEfGh1jK')).toEqual({ ok: false, error: MUSIC_LIST_ERRORS.noList });
+    expect(parseMusicList('https://music.youtube.com/channel/UCabc?list=' + CURATED)).toEqual({ ok: false, error: MUSIC_LIST_ERRORS.noList });
+    expect(parseMusicList('https://music.youtube.com/playlist?list=short')).toEqual({ ok: false, error: MUSIC_LIST_ERRORS.noList });
+    expect(parseMusicList('https://music.youtube.com/playlist?list=bad<script>list000')).toEqual({ ok: false, error: MUSIC_LIST_ERRORS.noList });
+    expect(parseMusicList('https://music.youtube.com/playlist?list=LL')).toEqual({ ok: false, error: MUSIC_LIST_ERRORS.private });
+    expect(parseMusicList('https://www.youtube.com/playlist?list=WL')).toEqual({ ok: false, error: MUSIC_LIST_ERRORS.private });
+    expect(parseMusicList('https://music.youtube.com/playlist?list=' + 'a'.repeat(MAX_LINK_LENGTH))).toEqual({ ok: false, error: MUSIC_LIST_ERRORS.long });
   });
 });

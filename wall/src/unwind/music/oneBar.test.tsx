@@ -62,7 +62,7 @@ describe('the one header row on YouTube Music', () => {
     expect(radios.map((r) => r.getAttribute('aria-label'))).toEqual(['Spotify', 'YouTube Music']);
     expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'true']);
     expect(radios.every((r) => r.textContent === '')).toBe(true);
-    expect(within(top()).getAllByRole('tab').map((t) => t.textContent)).toEqual(['For you', 'Playlists', 'Liked', 'Up next']);
+    expect(within(top()).getAllByRole('tab').map((t) => t.textContent)).toEqual(['For you', 'Music', 'Playlists', 'Liked', 'Up next']);
     expect(top().textContent).not.toContain('Library');
     expect(within(top()).getByRole('button', { name: 'Search YouTube Music' })).toBeTruthy();
     // Nothing else of the card is a header: no second row of tabs or a search field under it.

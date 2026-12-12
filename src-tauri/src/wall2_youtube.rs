@@ -700,8 +700,16 @@ struct Library {
     /// A channel's public playlists for its page, an hour (`channels.rs`).
     channel_lists: Cache<channels::ChannelLists>,
     channel_info: Cache<YtChannel>,
-    /// Per list: pages served since its first page was last read, and the token that comes next.
-    paging: Cache<(u32, Option<String>)>,
+    /// Per list: every page token it has handed out (at most `MAX_PAGES - 1`, so at most `MAX_PAGES` pages). A first
+    /// page read keeps them, so two readers of one list (the library and the queue) never make each other's token invalid.
+    paging: Cache<Vec<String>>,
+    /// Music list details (`wall2_youtube_list_info`) by list id, a day.
+    list_info: Cache<YtListInfo>,
+    /// Music list ids YouTube did not answer for (a personal mix), an hour, so they are not asked again on every add or
+    /// refresh and spend the hourly cap.
+    list_info_none: Cache<()>,
+    list_info_hour: u64,
+    list_info_count: u32,
     category: Option<String>,
     search_day: i64,
     search_count: u32,
@@ -711,7 +719,7 @@ struct Library {
 }
 impl Library {
     fn new() -> Self {
-        Self { playlists: Cache::new(MAX_LISTS), videos: Cache::new(MAX_LISTS), details: Cache::new(MAX_DETAILS), searches: Cache::new(MAX_SEARCHES), found: Cache::new(MAX_SEARCHES), playlist_searches: Cache::new(MAX_SEARCHES), found_lists: Cache::new(MAX_SEARCHES), mixed_searches: Cache::new(MAX_SEARCHES), found_mixed: Cache::new(MAX_SEARCHES), channel_lists: Cache::new(MAX_CHANNELS), channel_info: Cache::new(MAX_CHANNELS), paging: Cache::new(MAX_LISTS), category: None, search_day: i64::MIN, search_count: 0, details_hour: u64::MAX, details_count: 0, details_spent_day: i64::MIN }
+        Self { playlists: Cache::new(MAX_LISTS), videos: Cache::new(MAX_LISTS), details: Cache::new(MAX_DETAILS), searches: Cache::new(MAX_SEARCHES), found: Cache::new(MAX_SEARCHES), playlist_searches: Cache::new(MAX_SEARCHES), found_lists: Cache::new(MAX_SEARCHES), mixed_searches: Cache::new(MAX_SEARCHES), found_mixed: Cache::new(MAX_SEARCHES), channel_lists: Cache::new(MAX_CHANNELS), channel_info: Cache::new(MAX_CHANNELS), paging: Cache::new(MAX_LISTS), list_info: Cache::new(MAX_LISTS), list_info_none: Cache::new(MAX_LISTS), list_info_hour: u64::MAX, list_info_count: 0, category: None, search_day: i64::MIN, search_count: 0, details_hour: u64::MAX, details_count: 0, details_spent_day: i64::MIN }
     }
     /// Searches made on this Pacific day so far.
     fn used(&mut self, now: u64) -> u32 {
@@ -979,20 +987,104 @@ fn video_details_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtDetail>, &'stat
     }).collect())
 }
 
+/// Calls of `wall2_youtube_list_info` an hour (1 unit each), taken from the list-page share of the day's quota.
+const LIST_INFO_HOURLY: u32 = 6;
+/// How long an id YouTube did not answer for is left out of the next asks.
+const LIST_INFO_NONE_TTL: u64 = 3600;
+const LIST_INFO_FIELDS: &str = "items(id,snippet(title,channelTitle,thumbnails(default/url,medium/url,high/url)),contentDetails/itemCount)";
+
+/// A Music list's name, channel, cover and count, from one `playlists.list id=...` read.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct YtListInfo { id: String, title: Option<String>, channel: Option<String>, thumb: Option<String>, count: Option<u64> }
+
+/// One row of a `playlists.list id=` answer, and whether a thumbnail was there that is not an `i.ytimg.com/vi/` one.
+fn list_info_row(p: &Value) -> Option<(YtListInfo, bool)> {
+    let id = p.get("id")?.as_str().filter(|id| valid_found_list(id))?.to_string();
+    let urls: Vec<&str> = ["medium", "high", "default"].iter().filter_map(|size| p.pointer(&format!("/snippet/thumbnails/{size}/url")).and_then(Value::as_str)).collect();
+    let thumb = urls.iter().find_map(|u| playlist_thumb(u));
+    let other = thumb.is_none() && !urls.is_empty();
+    // A count of 0 or none is `None`: YouTube answers 0 for lists it builds on the fly, and the list is still kept.
+    let count = p.pointer("/contentDetails/itemCount").and_then(Value::as_u64).filter(|n| *n > 0);
+    Some((YtListInfo { id, title: clean_text(p.pointer("/snippet/title"), 200), channel: clean_text(p.pointer("/snippet/channelTitle"), 100), thumb, count }, other))
+}
+
+/// Names and covers of 1 to 50 saved Music lists: a day's cache by id, then one `playlists.list` for the rest (at most
+/// `LIST_INFO_HOURLY` an hour, `busy` past it, none after a `quota-all` until midnight Pacific). Ids YouTube does not answer
+/// for are left out, and not asked again for `LIST_INFO_NONE_TTL`. One count line per call (`list-info found none thumb-vi thumb-other`), never an id.
+fn list_info_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtListInfo>, &'static str> {
+    if ids.is_empty() || ids.len() > 50 || ids.iter().any(|id| !valid_found_list(id)) { return Err(INVALID) }
+    let mut ordered: Vec<String> = Vec::new();
+    for id in ids { if !ordered.contains(id) { ordered.push(id.clone()); } }
+    let now = (ctx.now)();
+    let gen = lib_gen();
+    let mut found: std::collections::HashMap<String, YtListInfo> = std::collections::HashMap::new();
+    let mut missing = Vec::new();
+    with_lib(|l| for id in &ordered {
+        match l.list_info.get(id, now, DETAIL_TTL) {
+            Some(info) => { found.insert(id.clone(), info); }
+            None if l.list_info_none.get(id, now, LIST_INFO_NONE_TTL).is_some() => {}
+            None => missing.push(id.clone()),
+        }
+    });
+    if !missing.is_empty() {
+        let day = pacific_day(now);
+        let hour = now / 3600;
+        match put_lib(gen, |l| {
+            if l.details_spent_day == day { return Err(QUOTA_ALL) }
+            if l.list_info_hour != hour { l.list_info_hour = hour; l.list_info_count = 0; }
+            if l.list_info_count >= LIST_INFO_HOURLY { return Err(BUSY) }
+            l.list_info_count += 1;
+            Ok(())
+        }) {
+            Some(Ok(())) => {}
+            Some(Err(word)) => return Err(word),
+            None => return Err(DOWN),
+        }
+        let joined = missing.join(",");
+        let sent = std::cell::Cell::new(false);
+        let answer = match api_get_sent(ctx, EP_PLAYLISTS, &[("part", "snippet,contentDetails"), ("id", &joined), ("maxResults", PAGE_SIZE), ("fields", LIST_INFO_FIELDS)], false, &sent) {
+            Ok(answer) => answer,
+            Err(word) => {
+                put_lib(gen, |l| {
+                    if word == QUOTA_ALL { l.details_spent_day = day; }
+                    else if !sent.get() { l.list_info_count = l.list_info_count.saturating_sub(1); }
+                });
+                return Err(word)
+            }
+        };
+        let rows: Vec<(YtListInfo, bool)> = answer.get("items").and_then(Value::as_array).map(|items| items.iter().filter_map(list_info_row).filter(|(r, _)| missing.contains(&r.id)).collect()).unwrap_or_default();
+        use crate::wall2_youtube_log::{write_counts, CountEvent, Key};
+        let vi = rows.iter().filter(|(r, _)| r.thumb.is_some()).count() as u32;
+        let other = rows.iter().filter(|(_, o)| *o).count() as u32;
+        write_counts(CountEvent::ListInfo, &[(Key::Found, rows.len() as u32), (Key::Missing, missing.len().saturating_sub(rows.len()) as u32), (Key::ThumbVi, vi), (Key::ThumbOther, other)]);
+        put_lib(gen, |l| {
+            for (r, _) in &rows { l.list_info.put(r.id.clone(), now, r.clone()); }
+            for id in missing.iter().filter(|id| !rows.iter().any(|(r, _)| &r.id == *id)) { l.list_info_none.put(id.clone(), now, ()); }
+        });
+        for (r, _) in rows { found.insert(r.id.clone(), r); }
+    }
+    Ok(ordered.into_iter().filter_map(|id| found.remove(&id)).collect())
+}
+
 /// The paging rule of the three lists (the playlists, one playlist's videos, the liked videos): a first page
-/// (no token) is always allowed; a later page only with the token the previous page handed out, and at most
-/// `MAX_PAGES` pages of one list in all. Anything else is `invalid`, so no native command takes a made-up token.
+/// (no token) is always allowed; a later page only with a token that list has handed out, and at most
+/// `MAX_PAGES` pages of one list in all (so at most `MAX_PAGES - 1` tokens are kept). Anything else is `invalid`, so no
+/// native command takes a made-up token. Every token handed out stays allowed until the caches clear: a second reader of
+/// the same list (the queue reading a list the library also shows) reading page one again never voids the other's token.
 fn page_check(list: &str, token: Option<&str>, now: u64) -> Result<(), &'static str> {
     let Some(token) = token else { return Ok(()) };
-    let allowed = with_lib(|l| matches!(l.paging.get(list, now, u64::MAX), Some((n, Some(next))) if next == token && (n as usize) < MAX_PAGES));
+    let allowed = with_lib(|l| l.paging.get(list, now, u64::MAX).is_some_and(|kept| kept.iter().any(|t| t == token)));
     if allowed { Ok(()) } else { Err(INVALID) }
 }
 
-/// Remember that a page of `list` was served and which token comes next. A first page starts the count again.
-fn page_served(gen: u64, list: &str, token: Option<&str>, next: &Option<String>, now: u64) {
+/// Remember the token a page of `list` handed out, if any, up to `MAX_PAGES - 1` tokens per list.
+fn page_served(gen: u64, list: &str, _token: Option<&str>, next: &Option<String>, now: u64) {
     put_lib(gen, |l| {
-        let n = if token.is_none() { 1 } else { l.paging.get(list, now, u64::MAX).map_or(1, |(n, _)| n + 1) };
-        l.paging.put(list.to_string(), now, (n, next.clone()));
+        let mut kept = l.paging.get(list, now, u64::MAX).unwrap_or_default();
+        if let Some(next) = next {
+            if !kept.contains(next) && kept.len() + 1 < MAX_PAGES { kept.push(next.clone()); }
+        }
+        l.paging.put(list.to_string(), now, kept);
     });
 }
 
@@ -3197,6 +3289,112 @@ mod tests {
     }
 
     #[test]
+    fn two_readers_of_one_list_page_through_it_without_voiding_each_other() {
+        let _t = exclusive(); token_in_memory();
+        with_lib(|l| *l = Library::new());
+        let creds = FakeCreds::new(Some("r"));
+        let page = |next: &str| ok(json!({ "items": [], "nextPageToken": next }));
+        // Reader A (the library) reads pages 1 and 2; reader B (the queue) reads page 1 again (fresh), then A goes on with tok2.
+        let http = FakeHttp::reads(vec![page("tok1"), page("tok2"), page("tok1"), page("tok3"), page("tok2")], vec![]);
+        let at = clock(T0);
+        run(&http, &creds, &at, |c| items_with(c, "PLshared", None, false)).unwrap();
+        run(&http, &creds, &at, |c| items_with(c, "PLshared", Some("tok1"), false)).unwrap();
+        run(&http, &creds, &at, |c| items_with(c, "PLshared", None, true)).unwrap();
+        assert!(run(&http, &creds, &at, |c| items_with(c, "PLshared", Some("tok2"), true)).is_ok(), "A's token survives B's first page");
+        assert!(run(&http, &creds, &at, |c| items_with(c, "PLshared", Some("tok1"), true)).is_ok(), "B's own token works too");
+        // A token no page handed out is still refused, and so is a token of another list.
+        assert_eq!(run(&http, &creds, &at, |c| items_with(c, "PLshared", Some("tok9"), false)).err(), Some(INVALID));
+        assert_eq!(run(&http, &creds, &at, |c| items_with(c, "PLother", Some("tok1"), false)).err(), Some(INVALID));
+        assert_eq!(http.get_urls().len(), 5);
+        // The kept tokens are capped at MAX_PAGES - 1 per list.
+        let kept = with_lib(|l| l.paging.get("i:PLshared", T0, u64::MAX).unwrap().len());
+        assert_eq!(kept, 3);
+    }
+
+    #[test]
+    fn the_kept_tokens_of_a_list_never_pass_the_page_cap() {
+        let _t = exclusive();
+        with_lib(|l| *l = Library::new());
+        let gen = lib_gen();
+        for i in 0..100 { page_served(gen, "l", None, &Some(format!("t{i}")), T0); }
+        assert_eq!(with_lib(|l| l.paging.get("l", T0, u64::MAX).unwrap().len()), MAX_PAGES - 1);
+        assert!(page_check("l", Some("t0"), T0).is_ok());
+        assert_eq!(page_check("l", Some(&format!("t{}", MAX_PAGES - 1)), T0), Err(INVALID));
+    }
+
+    const MIX_ID: &str = "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs";
+    const ALBUM_ID: &str = "OLAK5uy_abcdefghijklmnopqrstuvwxyz0123456";
+    fn info_item(id: &str, title: &str, count: Option<u64>, thumb: Option<&str>) -> Value {
+        let mut v = json!({ "id": id, "snippet": { "title": title, "channelTitle": "Some Channel" }, "contentDetails": {} });
+        if let Some(n) = count { v["contentDetails"]["itemCount"] = json!(n); }
+        if let Some(u) = thumb { v["snippet"]["thumbnails"] = json!({ "medium": { "url": u } }); }
+        v
+    }
+
+    #[test]
+    fn list_info_shapes_checks_and_caches_by_id() {
+        let _t = exclusive(); token_in_memory();
+        with_lib(|l| *l = Library::new());
+        let creds = FakeCreds::new(Some("r"));
+        let answer = ok(json!({ "items": [
+            info_item(MIX_ID, "Electronic Euphoria", Some(75), Some(&format!("https://i.ytimg.com/vi/{VID_A}/hqdefault.jpg"))),
+            info_item(ALBUM_ID, "Petals\u{202e}Fall", Some(0), Some("https://i.ytimg.com/s_p/OLAK5uy_x/maxresdefault.jpg")),
+            info_item("PLnotasked12345", "Not asked", Some(3), None),
+        ] }));
+        let http = FakeHttp::reads(vec![answer, ok(json!({ "items": [] }))], vec![]);
+        let at = clock(T0);
+        let ids = vec![MIX_ID.to_string(), ALBUM_ID.to_string(), "RDTMAK5uy_gone0000000".to_string(), MIX_ID.to_string()];
+        let got = run(&http, &creds, &at, |c| list_info_with(c, &ids)).unwrap();
+        assert_eq!(got.len(), 2, "the unanswered id and the one not asked are left out, the duplicate asked once");
+        assert_eq!(got[0], YtListInfo { id: MIX_ID.into(), title: Some("Electronic Euphoria".into()), channel: Some("Some Channel".into()), thumb: Some(video_thumb(VID_A)), count: Some(75) });
+        assert_eq!(got[1].count, None, "a zero count is kept as none");
+        assert_eq!(got[1].thumb, None, "only i.ytimg.com/vi/ covers pass");
+        assert_eq!(got[1].title.as_deref(), Some("PetalsFall"));
+        let urls = http.get_urls();
+        assert_eq!(urls.len(), 1);
+        assert!(urls[0].starts_with("https://www.googleapis.com/youtube/v3/playlists?") && urls[0].contains("part=snippet%2CcontentDetails") && urls[0].contains("fields="));
+        assert!(!urls[0].contains("mine="));
+        // Asked again within the day: from memory, no request.
+        let again = run(&http, &creds, &at, |c| list_info_with(c, &[MIX_ID.to_string()])).unwrap();
+        assert_eq!(again.len(), 1);
+        assert_eq!(http.get_urls().len(), 1);
+        // The log line carries counts only.
+        let line = crate::wall2_youtube_log::test_lines().into_iter().rev().find(|l| l.starts_with("list-info")).unwrap();
+        assert_eq!(line, "list-info found=2 none=1 thumb-vi=1 thumb-other=1\n");
+        assert!(!line.contains(MIX_ID) && !line.contains("Euphoria"));
+        // The unanswered id is not asked again within the hour (no request, so no call of the cap), and is after it.
+        let gone = "RDTMAK5uy_gone0000000".to_string();
+        assert!(run(&http, &creds, &at, |c| list_info_with(c, &[gone.clone(), MIX_ID.to_string()])).unwrap().len() == 1);
+        assert_eq!(http.get_urls().len(), 1);
+        assert_eq!(with_lib(|l| l.list_info_count), 1);
+        at.store(T0 + LIST_INFO_NONE_TTL + 1, Ordering::SeqCst);
+        let _ = run(&http, &creds, &at, |c| list_info_with(c, &[gone.clone()]));
+        assert_eq!(http.get_urls().len(), 2);
+    }
+
+    #[test]
+    fn list_info_refuses_bad_ids_and_holds_an_hourly_cap() {
+        let _t = exclusive(); token_in_memory();
+        with_lib(|l| *l = Library::new());
+        let creds = FakeCreds::new(Some("r"));
+        let http = FakeHttp::reads((0..10).map(|_| ok(json!({ "items": [] }))).collect(), vec![]);
+        let at = clock(T0);
+        assert_eq!(run(&http, &creds, &at, |c| list_info_with(c, &[])).err(), Some(INVALID));
+        assert_eq!(run(&http, &creds, &at, |c| list_info_with(c, &["PLshort".to_string()])).err(), Some(INVALID));
+        assert_eq!(run(&http, &creds, &at, |c| list_info_with(c, &[format!("{MIX_ID}&x=1")])).err(), Some(INVALID));
+        assert_eq!(run(&http, &creds, &at, |c| list_info_with(c, &vec![MIX_ID.to_string(); 51])).err(), Some(INVALID));
+        assert!(http.get_urls().is_empty());
+        // A new unanswered id each call, so the hour's memory of ids with no answer never serves one.
+        let fresh = |n: u32| vec![format!("RDCLAK5uy_cap{n:024}")];
+        for n in 0..LIST_INFO_HOURLY { assert!(run(&http, &creds, &at, |c| list_info_with(c, &fresh(n))).is_ok()); }
+        assert_eq!(run(&http, &creds, &at, |c| list_info_with(c, &fresh(90))).err(), Some(BUSY));
+        assert_eq!(http.get_urls().len(), LIST_INFO_HOURLY as usize);
+        // The next hour opens again.
+        at.store(T0 + 3600, Ordering::SeqCst);
+        assert!(run(&http, &creds, &at, |c| list_info_with(c, &fresh(91))).is_ok());
+    }
+
+    #[test]
     fn a_cached_page_follows_the_same_paging_rule() {
         let _t = exclusive(); token_in_memory();
         let creds = FakeCreds::new(Some("r"));
@@ -3634,7 +3832,7 @@ mod tests {
         let function = ["pub async fn ", "wall2_youtube_"].concat();
         let attribute = ["#[tauri", "::command]"].concat();
         let commands = source.split(function.as_str()).skip(1).map(|rest| rest.split('(').next().unwrap_or("")).collect::<Vec<_>>();
-        assert_eq!(commands, ["status", "set_client", "forget_client", "sign_in", "cancel_sign_in", "sign_out", "playlists", "items", "liked", "search", "search_playlists", "search_mixed", "videos"]);
+        assert_eq!(commands, ["status", "set_client", "forget_client", "sign_in", "cancel_sign_in", "sign_out", "playlists", "items", "liked", "search", "search_playlists", "search_mixed", "list_info", "videos"]);
         for part in source.split(attribute.as_str()).skip(1) {
             let body: String = part.lines().skip(1).take(3).collect::<Vec<_>>().join("\n");
             assert!(body.contains("require(&window)?"), "{body}");
@@ -3790,6 +3988,13 @@ pub async fn wall2_youtube_search_mixed(window: WebviewWindow, query: String) ->
     require(&window)?;
     let app = window.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || read_with_app(&app, |ctx| mixed_search_answer(ctx, &query))).await.map_err(|_| FAILED.to_string())?
+}
+
+#[tauri::command]
+pub async fn wall2_youtube_list_info(window: WebviewWindow, ids: Vec<String>) -> Result<Vec<YtListInfo>, String> {
+    require(&window)?;
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || read_with_app(&app, |ctx| list_info_with(ctx, &ids))).await.map_err(|_| FAILED.to_string())?
 }
 
 #[tauri::command]

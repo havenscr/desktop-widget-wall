@@ -36,6 +36,8 @@ pub(crate) fn watch_link(kind: &str, id: &str) -> Result<String, String> {
     match kind {
         "video" | "live" if valid_video_id(id) => Ok(format!("https://www.youtube.com/watch?v={id}")),
         "playlist" if valid_playlist_id(id) => Ok(format!("https://www.youtube.com/playlist?list={id}")),
+        // A saved YouTube Music list opens in YouTube Music (same id check as a playlist).
+        "music" if valid_playlist_id(id) => Ok(format!("https://music.youtube.com/playlist?list={id}")),
         "channel" if valid_channel_id(id) => Ok(format!("https://www.youtube.com/channel/{id}")),
         "twitch" if valid_login(id) => Ok(format!("https://www.twitch.tv/{id}")),
         _ => Err(UNKNOWN.to_string()),
@@ -73,6 +75,14 @@ pub fn wall2_watch_open(window: tauri::WebviewWindow, app: tauri::AppHandle, kin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_music_list_opens_in_youtube_music_with_the_playlist_check() {
+        assert_eq!(watch_link("music", "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs").unwrap(), "https://music.youtube.com/playlist?list=RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs");
+        assert!(watch_link("music", "short").is_err());
+        assert!(watch_link("music", "PL../../evil?x=1").is_err());
+        assert!(watch_link_at("music", "OLAK5uy_abcdefghijklmnop", Some(30)).unwrap().ends_with("list=OLAK5uy_abcdefghijklmnop"));
+    }
 
     #[test]
     fn builds_the_four_addresses() {

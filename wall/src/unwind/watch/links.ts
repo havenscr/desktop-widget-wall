@@ -181,31 +181,38 @@ function parts(pathname: string): string[] {
  * are ignored. Anything else, including user names, ports, other schemes and look-alike hosts,
  * is refused with one plain line.
  */
-export function parseLink(input: unknown): ParseResult {
-  if (typeof input !== 'string') return fail(LINK_ERRORS.empty);
+/** The pasted text as a URL after the shared checks (length, no spaces, http or https only, no user or port), or the refusal word. */
+function toUrl(input: unknown): URL | 'empty' | 'long' | 'other' {
+  if (typeof input !== 'string') return 'empty';
   const text = input.trim();
-  if (!text) return fail(LINK_ERRORS.empty);
-  if (text.length > MAX_LINK_LENGTH) return fail(LINK_ERRORS.long);
+  if (!text) return 'empty';
+  if (text.length > MAX_LINK_LENGTH) return 'long';
   // Whitespace or control characters inside a link: not one link.
-  if (/[\s\u0000-\u001f\u007f]/.test(text)) return fail(LINK_ERRORS.other);
+  if (/[\s\u0000-\u001f\u007f]/.test(text)) return 'other';
   // A scheme must be http or https; without one, https is assumed.
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(text);
   let withScheme = text;
   if (scheme) {
     const s = scheme[1].toLowerCase();
-    if (s !== 'http' && s !== 'https') return fail(LINK_ERRORS.other);
-    if (!/^https?:\/\//i.test(text)) return fail(LINK_ERRORS.other);
+    if (s !== 'http' && s !== 'https') return 'other';
+    if (!/^https?:\/\//i.test(text)) return 'other';
   } else {
-    if (text.startsWith('/')) return fail(LINK_ERRORS.other);
+    if (text.startsWith('/')) return 'other';
     withScheme = `https://${text}`;
   }
   let url: URL;
   try {
     url = new URL(withScheme);
   } catch {
-    return fail(LINK_ERRORS.other);
+    return 'other';
   }
-  if (url.username || url.password || url.port) return fail(LINK_ERRORS.other);
+  if (url.username || url.password || url.port) return 'other';
+  return url;
+}
+
+export function parseLink(input: unknown): ParseResult {
+  const url = toUrl(input);
+  if (typeof url === 'string') return fail(LINK_ERRORS[url]);
   const host = url.hostname.toLowerCase();
   const path = parts(url.pathname);
   const word = (i: number) => (path[i] ?? '').toLowerCase();
@@ -233,6 +240,36 @@ export function parseLink(input: unknown): ParseResult {
     return fail(LINK_ERRORS.twitch);
   }
   return fail(LINK_ERRORS.other);
+}
+
+export const MUSIC_LIST_ERRORS = {
+  empty: 'Paste a YouTube Music list\u2019s Share link first.',
+  long: 'That link is too long to be a YouTube Music link.',
+  other: 'That is not a YouTube Music or YouTube link.',
+  noList: 'That link has no list in it. Use Share on the list itself.',
+  private: 'Watch later and Liked videos stay in YouTube; paste another list.',
+} as const;
+
+export type MusicListResult = { ok: true; id: string } | { ok: false; error: string };
+
+/**
+ * Read a pasted YouTube Music list link (the Music tab's Add a list). The same host and scheme checks as `parseLink`,
+ * but the list comes first: `playlist?list=` and `watch?...&list=` on music.youtube.com, youtube.com (www. or m.) and
+ * `youtu.be/<id>?list=` give the list, whatever video the link also names. Mix and radio lists (`RD...`) are allowed here;
+ * `WL` and `LL` are refused. A link with no valid list says so in one line.
+ */
+export function parseMusicList(input: unknown): MusicListResult {
+  const url = toUrl(input);
+  if (typeof url === 'string') return { ok: false, error: MUSIC_LIST_ERRORS[url] };
+  const host = url.hostname.toLowerCase();
+  if (!YOUTUBE_HOSTS.has(host) && !MUSIC_HOSTS.has(host) && host !== 'youtu.be') return { ok: false, error: MUSIC_LIST_ERRORS.other };
+  const path = parts(url.pathname);
+  const word = (path[0] ?? '').toLowerCase();
+  const shape = host === 'youtu.be' ? path.length === 1 && validId('video', path[0]) : path.length === 1 && (word === 'playlist' || word === 'watch');
+  const list = url.searchParams.get('list');
+  if (list === 'WL' || list === 'LL') return { ok: false, error: MUSIC_LIST_ERRORS.private };
+  if (!shape || !validId('playlist', list)) return { ok: false, error: MUSIC_LIST_ERRORS.noList };
+  return { ok: true, id: list };
 }
 
 /** The kind's name for people: in the list, the tooltips and the player. */

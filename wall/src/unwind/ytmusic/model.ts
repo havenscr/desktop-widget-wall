@@ -102,6 +102,24 @@ export function videosLine(n: number): string {
   return `${count.toLocaleString('en-US')} ${count === 1 ? 'video' : 'videos'}`;
 }
 
+/** "75 songs" (a Music list's count); "Songs" when the count is not known. */
+export function songsLine(n: number | null | undefined): string {
+  const count = typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  if (count === 0) return 'Songs';
+  return `${count.toLocaleString('en-US')} ${count === 1 ? 'song' : 'songs'}`;
+}
+
+/** The Up next divider's words before a queued list: "Then Electronic Euphoria". */
+export function divLine(title: string): string {
+  return `Then ${title || 'the next list'}`;
+}
+
+/** The kind of a saved Music list, from its id: an album (`OLAK5uy_`), a personal mix (`RDTMAK5uy_` or another radio `RD` list that is not a curated `RDCLAK5uy_` one) or a playlist. */
+export type MusicKind = 'album' | 'mix' | 'playlist';
+export const MUSIC_KIND_WORD: Record<MusicKind, string> = { album: 'Album', mix: 'Your mix', playlist: 'Playlist' };
+/** The kicker over an opened Music list. */
+export const MUSIC_KICKER: Record<MusicKind, string> = { album: 'Music album', mix: 'Music mix', playlist: 'Music playlist' };
+
 /** "12 searches left today" while under the low mark; nothing otherwise (or when the count is unknown). */
 export function searchesLine(left: number | null | undefined): string | null {
   if (typeof left !== 'number' || !Number.isFinite(left) || left >= LOW_SEARCHES || left <= 0) return null;
