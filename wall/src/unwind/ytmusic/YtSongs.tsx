@@ -3,9 +3,10 @@ import { IconArrowLeft, IconArrowsShuffle, IconBrandYoutube, IconPlayerPlayFille
 import { tip } from '../../ui/HoverTip';
 import { openInBrowser, openMusicList } from '../watch/openInBrowser';
 import { PinButton } from '../watch/PinButton';
+import { useWatchStore } from '../watch/store';
 import { MAX_PAGES, MUSIC_KICKER, PAGE_SIZE, nearEnd, readTime, songsLine, videosLine } from './model';
 import { keepFirstSongCover, kindOf, markWeb } from './musicLists';
-import { FULL_QUEUE_LINE, MAX_QUEUED, playAll, playFrom, queueList, queueable, queuedAfter, queuedState, useYtQueue, type QueueFrom } from './queue';
+import { FULL_QUEUE_LINE, MAX_QUEUED, listIsOn, playAll, playFrom, queueList, queueable, queuedAfter, queuedState, useQueueActive, useYtQueue, type QueueFrom } from './queue';
 import { closePlaylist, loadList, refreshSongs, retryList, useYtLibrary } from './store';
 import { RowSkeletons, YtEmpty, YtRows, YtState, YtThumb } from './YtParts';
 
@@ -39,6 +40,9 @@ export function YtSongs({ tall }: { tall: boolean }) {
   const qEntries = useYtQueue((s) => s.entries);
   const qSeg = useYtQueue((s) => s.seg);
   const qFrom = useYtQueue((s) => s.from);
+  const qPos = useYtQueue((s) => s.pos);
+  const qActive = useQueueActive();
+  const qEnded = useWatchStore((s) => s.report.ended);
   // A Music list keeps its first song's picture as its cover when YouTube gave the list none; one that answers
   // `not found` is one the wall cannot read (a personal mix): its tile opens it in YouTube Music from now on.
   const firstSong = songs.items.find((v) => v.playable === 'yes')?.id;
@@ -53,13 +57,15 @@ export function YtSongs({ tall }: { tall: boolean }) {
   const list: QueueFrom = { list: 'songs', playlistId: opened.id };
   const music = !!opened.music;
   const backTo = music ? 'Music' : 'Playlists';
-  const inQueue = queuedState({ entries: qEntries, segments: segs, seg: qSeg, from: qFrom }, list);
+  const qNow = { entries: qEntries, segments: segs, seg: qSeg, from: qFrom, pos: qPos, failed };
+  const inQueue = queuedState(qNow, list, listIsOn(qNow, qActive, qEnded));
   const full = !inQueue && queuedAfter({ entries: qEntries, segments: segs, seg: qSeg }).length >= MAX_QUEUED;
   const readable = songs.items.some((v) => queueable(v, failed));
   const NONE = 'None of these videos plays outside YouTube';
   const capped = !!songs.next && songs.pages >= MAX_PAGES;
   const first = songs.items.length === 0;
-  const queueTip = inQueue ? 'Already in Up next' : full ? FULL_QUEUE_LINE : readable ? 'Play this list after what is in Up next' : NONE;
+  // With no rows yet (the first page still loading) the button waits, so `queueList` never answers 'none' from here.
+  const queueTip = inQueue ? 'Already in Up next' : full ? FULL_QUEUE_LINE : readable ? 'Play this list after what is in Up next' : first ? 'Waiting for the songs' : NONE;
   const queueOff = !!inQueue || full || !readable;
   const queueBtn = (
     <button

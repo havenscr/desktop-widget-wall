@@ -400,8 +400,8 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   `wall2_youtube_list_info(ids)` answers the Music tab's names, counts and covers: 1 to 50 list ids (13 to 64
   of `A-Za-z0-9_-`), one `playlists.list` (`part=snippet,contentDetails`, a `fields` mask of the id, title,
   channel name, thumbnails and item count, 1 unit), kept 24 hours by id, at most 6 calls an hour (`busy` past
-  that) and none after a `quota-all` until midnight Pacific. A list YouTube does not answer for is left out; a
-  count of 0 or none comes back as `null`. A cover is kept only as a checked `https://i.ytimg.com/vi/<id>/`
+  that) and none after a `quota-all` until midnight Pacific. A list YouTube does not answer for is left out and not
+  asked again for an hour; a count of 0 or none comes back as `null`. A cover is kept only as a checked `https://i.ytimg.com/vi/<id>/`
   picture. Each call writes one line of counts, never an id: `list-info found= none= thumb-vi= thumb-other=`. Rust counts `search.list` calls since the
   last midnight Pacific (a pure function from Unix seconds, with the US rule: daylight time from 2:00 on
   the second Sunday of March to 2:00 on the first Sunday of November, no extra crate); the status carries
@@ -508,9 +508,10 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   The queue is the list the pick came from, in memory only (never kept across a restart) and never wrapping. It
   grows within 10 entries of its end, and up to 200 rows after Play, Shuffle or a click, counted in rows read
   of the list, however few of them can play. While that list is open it takes the rows the library store has
-  read and asks the store for its next page; once the list has left the store, a playlist reads on with its own
-  reader (`youtube.items` with the last token it holds, only while the page is visible) and liked, search and
-  For you lists end where their rows end. A queued list reads nothing until it plays, and new rows go in after
+  read and asks the store for its next page, and keeps that list's last token in step. Once the list has left the
+  store, a queued playlist that plays, and the playlist a play started while a list waits after it, read on with
+  their own reader (`youtube.items` with the last token held, only while the page is visible); a playlist with
+  nothing queued after it, and liked, search and For you lists, end where their rows end. A queued list reads nothing until it plays, and new rows go in after
   that list's own rows. Loads are at least a second
   apart (a click inside that time waits and the last click wins), a video that ends advances once, and Previous
   restarts the video after 3 seconds. The player's `onError` code is read (a whole number from 0 to 999, nothing

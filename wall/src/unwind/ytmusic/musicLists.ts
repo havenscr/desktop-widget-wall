@@ -210,14 +210,6 @@ export function keepFirstSongCover(id: string, videoId: string): void {
   update(id, (x) => ({ ...x, cover: videoId }));
 }
 
-/** The lists can be read again: a list that once answered `not found` and now reads is no longer marked. */
-export function markReadable(id: string): void {
-  if (getMusicList(id)?.web) update(id, (x) => {
-    const { web: _web, ...rest } = x;
-    return rest;
-  });
-}
-
 let lastRefreshAt = -Infinity;
 let epoch = 0;
 

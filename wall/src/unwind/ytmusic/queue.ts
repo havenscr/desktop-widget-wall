@@ -297,7 +297,13 @@ function start(entries: QueueEntry[], pos: number, from: QueueFrom, rows: number
   useWatchStore.getState().setMuted(false);
   // The new list replaces only the list now on (and what played before it): the lists queued after it stay, except a
   // queued copy of the list now starting.
-  firstList = null;
+  // The first list keeps its paging facts like a queued one, so it reads on by itself once the library shows another list.
+  const l = listOf(from);
+  const own = l && from.list === 'songs' && l.items.length === rows ? { next: l.next && PAGE_TOKEN.test(l.next) ? l.next : null, pages: l.pages } : { next: null, pages: 0 };
+  firstList = { from, shuffled, readTo: rows, ...own };
+  // An own read in flight belongs to the queue being replaced.
+  ownEpoch += 1;
+  ownReading = false;
   const kept = queuedAfter(useYtQueue.getState()).filter((sg) => !sameList(sg.from, from));
   const keys = new Set(kept.map((sg) => sg.key));
   const tail = keys.size ? useYtQueue.getState().entries.filter((x) => keys.has(segOf(x))) : [];
@@ -407,6 +413,9 @@ function absorb(): void {
   if (q.shuffled) more = shuffle(more);
   if (more.length) spliceRows(segEnd(q, q.seg), more, { readTo: l.items.length });
   else useYtQueue.setState({ readTo: l.items.length });
+  // The list's own facts follow every growth the library made, so its own reader goes on from the library's last page.
+  const token = l.next && PAGE_TOKEN.test(l.next) ? l.next : null;
+  savePaging(q.seg, q.from.list === 'songs' ? { readTo: l.items.length, next: token, pages: l.pages } : { readTo: l.items.length });
 }
 
 function maybeGrow(): void {
@@ -423,9 +432,12 @@ function maybeGrow(): void {
   if (!near && !ahead) return;
   const l = listOf(q.from);
   if (!l) {
-    // A list that was queued reads its own next page with the last token it holds (a list a play started ends here).
-    const own = q.seg ? q.segments.find((sg) => sg.key === q.seg) : undefined;
-    if (own && own.next && own.from.list === 'songs' && own.pages < MAX_PAGES) void ownRead(own.key);
+    // A playlist no longer open in the library reads its own next page with the last token it holds: a queued list once
+    // it plays, and the list a play started while a list waits after it (ending it early would skip into that list). A
+    // list a play started with nothing queued after it ends where its rows end, as before lists could be queued.
+    const own = pagingOf(q.seg);
+    const reads = q.seg !== 0 || queuedAfter(q).length > 0;
+    if (reads && own && own.next && own.from?.list === 'songs' && own.pages < MAX_PAGES) void ownRead(q.seg);
     else ahead = false;
     return;
   }
@@ -496,19 +508,38 @@ function spliceRows(after: number, more: QueueEntry[], patch: Partial<QueueState
   useYtQueue.setState({ ...patch, entries, pos });
 }
 
-/** The list a play started, kept while a queued list is on, so Back into it finds its own facts again. */
-let firstList: { from: QueueFrom | null; shuffled: boolean; readTo: number } | null = null;
+interface Paging {
+  from: QueueFrom | null;
+  shuffled: boolean;
+  readTo: number;
+  next: string | null;
+  pages: number;
+}
+
+/** The list a play started (key 0): its facts, kept like a queued list's, so Back into it and its own reader find them. */
+let firstList: Paging | null = null;
 let segCounter = 0;
+
+/** A list's facts by key: the first list's, or a queued list's. */
+function pagingOf(key: number): Paging | null {
+  if (key === 0) return firstList;
+  return useYtQueue.getState().segments.find((x) => x.key === key) ?? null;
+}
+
+function savePaging(key: number, p: Partial<Pick<Paging, 'readTo' | 'next' | 'pages'>>): void {
+  if (key === 0) {
+    if (firstList) firstList = { ...firstList, ...p };
+    return;
+  }
+  useYtQueue.setState((q) => ({ segments: q.segments.map((x) => (x.key === key ? { ...x, ...p } : x)) }));
+}
 
 /** The entry about to load belongs to another list: that list becomes the one now on. */
 function crossTo(key: number, at: number): void {
   const q = useYtQueue.getState();
-  let segments = q.segments;
-  if (q.seg === 0) firstList = { from: q.from, shuffled: q.shuffled, readTo: q.readTo };
-  else segments = segments.map((sg) => (sg.key === q.seg ? { ...sg, readTo: q.readTo } : sg));
-  const sg = segments.find((x) => x.key === key);
-  const facts = key === 0 ? { from: firstList?.from ?? q.from, shuffled: firstList?.shuffled ?? false, readTo: firstList?.readTo ?? 0 } : { from: sg?.from ?? q.from, shuffled: sg?.shuffled ?? false, readTo: sg?.readTo ?? 0 };
-  useYtQueue.setState({ ...facts, segments, seg: key });
+  savePaging(q.seg, { readTo: q.readTo });
+  const p = pagingOf(key);
+  useYtQueue.setState({ from: p?.from ?? q.from, shuffled: p?.shuffled ?? false, readTo: p?.readTo ?? 0, seg: key });
   ahead = false;
   readCeiling = at + AHEAD_ROWS;
 }
@@ -523,37 +554,53 @@ let ownEpoch = 0;
  */
 async function ownRead(key: number): Promise<void> {
   if (ownReading || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
-  const sg = useYtQueue.getState().segments.find((x) => x.key === key);
-  if (!sg || !sg.next || sg.from.list !== 'songs') return;
+  const sg = pagingOf(key);
+  if (!sg || !sg.next || sg.from?.list !== 'songs') return;
+  const token = sg.next;
   ownReading = true;
   const mine = ownEpoch;
   let page;
   try {
-    page = await youtube.items(sg.from.playlistId, sg.next);
+    page = await youtube.items(sg.from.playlistId, token);
   } catch {
     if (mine !== ownEpoch) return;
     ownReading = false;
-    useYtQueue.setState((q) => ({ segments: q.segments.map((x) => (x.key === key ? { ...x, next: null } : x)) }));
+    if (pagingOf(key)?.next === token) savePaging(key, { next: null });
     return;
   }
   if (mine !== ownEpoch) return;
   ownReading = false;
+  const cur = pagingOf(key);
+  // Removed meanwhile, or the library read past that page meanwhile (its rows are already in): the answer is dropped.
+  if (!cur || cur.next !== token) return;
   const q = useYtQueue.getState();
-  const cur = q.segments.find((x) => x.key === key);
-  if (!cur) return;
+  // The list now on counts its rows in the live `readTo`.
+  const base = q.seg === key ? q.readTo : cur.readTo;
   const items = Array.isArray(page?.items) ? page.items : [];
   const have = new Set(q.entries.flatMap((e) => (segOf(e) === key ? [e.id] : [])));
-  const more = items.flatMap((v, i) => (queueable(v, q.failed) && !have.has(v.id) ? [{ ...toEntry(v, cur.readTo + i), seg: key }] : []));
-  const readTo = cur.readTo + items.length;
+  const tag = key ? { seg: key } : {};
+  const more = items.flatMap((v, i) => (queueable(v, q.failed) && !have.has(v.id) ? [{ ...toEntry(v, base + i), ...tag }] : []));
+  const readTo = base + items.length;
   const next = typeof page?.next === 'string' && PAGE_TOKEN.test(page.next) ? page.next : null;
-  const segments = q.segments.map((x) => (x.key === key ? { ...x, readTo, next, pages: x.pages + 1 } : x));
-  spliceRows(segEnd(q, key), more, { segments, ...(q.seg === key ? { readTo } : {}) });
+  spliceRows(segEnd(q, key), more, q.seg === key ? { readTo } : {});
+  savePaging(key, { readTo, next, pages: cur.pages + 1 });
   maybeGrow();
 }
 
-/** What a list view's Queue button shows: whether that list is on now or already waits in Up next. */
-export function queuedState(q: Pick<QueueState, 'entries' | 'segments' | 'seg' | 'from'>, from: QueueFrom): 'now' | 'queued' | null {
-  if (q.entries.length && sameList(q.from, from)) return 'now';
+/**
+ * Whether the list now on still plays: the queue is the player's, and it has not ended on the last song of that list. A
+ * stopped queue (a Watch play, a pin, a call) or one that ended there lets its own list be queued again.
+ */
+export function listIsOn(q: Pick<QueueState, 'entries' | 'pos' | 'failed' | 'seg'>, active: boolean, ended: boolean): boolean {
+  if (!active) return false;
+  if (!ended) return true;
+  for (let i = q.pos + 1; i < q.entries.length; i += 1) if (segOf(q.entries[i]) === q.seg && !q.failed.has(q.entries[i]!.id)) return true;
+  return false;
+}
+
+/** What a list view's Queue button shows: whether that list is on now (`on`, from `listIsOn`) or already waits in Up next. */
+export function queuedState(q: Pick<QueueState, 'entries' | 'segments' | 'seg' | 'from'>, from: QueueFrom, on = true): 'now' | 'queued' | null {
+  if (on && q.entries.length && sameList(q.from, from)) return 'now';
   return queuedAfter(q).some((sg) => sameList(sg.from, from)) ? 'queued' : null;
 }
 
@@ -572,7 +619,7 @@ export function queueList(rows: readonly YtVideo[], from: QueueFrom, facts: { ti
     playAll(rows, false, from);
     return 'played';
   }
-  if (queuedState(q, from)) return 'already';
+  if (queuedState(q, from, listIsOn(q, isActive(), useWatchStore.getState().report.ended))) return 'already';
   if (queuedAfter(q).length >= MAX_QUEUED) return 'full';
   segCounter += 1;
   const key = segCounter;
@@ -592,8 +639,16 @@ export function removeQueued(key: number): void {
   if (key === q.seg || key === 0) return;
   const first = segStart(q, key);
   if (first < 0 || first <= q.pos) return;
-  if (pending && pending.pos >= first) cancelPending();
+  const gone = q.entries.filter((e) => segOf(e) === key).length;
+  const target = pending ? q.entries[pending.pos] : undefined;
   useYtQueue.setState({ entries: q.entries.filter((e) => segOf(e) !== key), segments: q.segments.filter((sg) => sg.key !== key) });
+  if (!pending || pending.pos < first) return;
+  // A waiting load moves with what it points at; one into the removed list goes to the next song that plays after it.
+  if (target && segOf(target) === key) {
+    const n = nextPlayable(first);
+    if (n === null) cancelPending();
+    else pending = { ...pending, pos: n };
+  } else pending = { ...pending, pos: pending.pos - gone };
 }
 
 /** Up next in groups: the list now on, then each queued list with its facts (`seg` null for the list now on). */

@@ -705,6 +705,9 @@ struct Library {
     paging: Cache<Vec<String>>,
     /// Music list details (`wall2_youtube_list_info`) by list id, a day.
     list_info: Cache<YtListInfo>,
+    /// Music list ids YouTube did not answer for (a personal mix), an hour, so they are not asked again on every add or
+    /// refresh and spend the hourly cap.
+    list_info_none: Cache<()>,
     list_info_hour: u64,
     list_info_count: u32,
     category: Option<String>,
@@ -716,7 +719,7 @@ struct Library {
 }
 impl Library {
     fn new() -> Self {
-        Self { playlists: Cache::new(MAX_LISTS), videos: Cache::new(MAX_LISTS), details: Cache::new(MAX_DETAILS), searches: Cache::new(MAX_SEARCHES), found: Cache::new(MAX_SEARCHES), playlist_searches: Cache::new(MAX_SEARCHES), found_lists: Cache::new(MAX_SEARCHES), mixed_searches: Cache::new(MAX_SEARCHES), found_mixed: Cache::new(MAX_SEARCHES), channel_lists: Cache::new(MAX_CHANNELS), channel_info: Cache::new(MAX_CHANNELS), paging: Cache::new(MAX_LISTS), list_info: Cache::new(MAX_LISTS), list_info_hour: u64::MAX, list_info_count: 0, category: None, search_day: i64::MIN, search_count: 0, details_hour: u64::MAX, details_count: 0, details_spent_day: i64::MIN }
+        Self { playlists: Cache::new(MAX_LISTS), videos: Cache::new(MAX_LISTS), details: Cache::new(MAX_DETAILS), searches: Cache::new(MAX_SEARCHES), found: Cache::new(MAX_SEARCHES), playlist_searches: Cache::new(MAX_SEARCHES), found_lists: Cache::new(MAX_SEARCHES), mixed_searches: Cache::new(MAX_SEARCHES), found_mixed: Cache::new(MAX_SEARCHES), channel_lists: Cache::new(MAX_CHANNELS), channel_info: Cache::new(MAX_CHANNELS), paging: Cache::new(MAX_LISTS), list_info: Cache::new(MAX_LISTS), list_info_none: Cache::new(MAX_LISTS), list_info_hour: u64::MAX, list_info_count: 0, category: None, search_day: i64::MIN, search_count: 0, details_hour: u64::MAX, details_count: 0, details_spent_day: i64::MIN }
     }
     /// Searches made on this Pacific day so far.
     fn used(&mut self, now: u64) -> u32 {
@@ -986,6 +989,8 @@ fn video_details_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtDetail>, &'stat
 
 /// Calls of `wall2_youtube_list_info` an hour (1 unit each), taken from the list-page share of the day's quota.
 const LIST_INFO_HOURLY: u32 = 6;
+/// How long an id YouTube did not answer for is left out of the next asks.
+const LIST_INFO_NONE_TTL: u64 = 3600;
 const LIST_INFO_FIELDS: &str = "items(id,snippet(title,channelTitle,thumbnails(default/url,medium/url,high/url)),contentDetails/itemCount)";
 
 /// A Music list's name, channel, cover and count, from one `playlists.list id=...` read.
@@ -1005,7 +1010,7 @@ fn list_info_row(p: &Value) -> Option<(YtListInfo, bool)> {
 
 /// Names and covers of 1 to 50 saved Music lists: a day's cache by id, then one `playlists.list` for the rest (at most
 /// `LIST_INFO_HOURLY` an hour, `busy` past it, none after a `quota-all` until midnight Pacific). Ids YouTube does not answer
-/// for are left out. One count line per call (`list-info found none thumb-vi thumb-other`), never an id.
+/// for are left out, and not asked again for `LIST_INFO_NONE_TTL`. One count line per call (`list-info found none thumb-vi thumb-other`), never an id.
 fn list_info_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtListInfo>, &'static str> {
     if ids.is_empty() || ids.len() > 50 || ids.iter().any(|id| !valid_found_list(id)) { return Err(INVALID) }
     let mut ordered: Vec<String> = Vec::new();
@@ -1015,7 +1020,11 @@ fn list_info_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtListInfo>, &'static
     let mut found: std::collections::HashMap<String, YtListInfo> = std::collections::HashMap::new();
     let mut missing = Vec::new();
     with_lib(|l| for id in &ordered {
-        match l.list_info.get(id, now, DETAIL_TTL) { Some(info) => { found.insert(id.clone(), info); } None => missing.push(id.clone()) }
+        match l.list_info.get(id, now, DETAIL_TTL) {
+            Some(info) => { found.insert(id.clone(), info); }
+            None if l.list_info_none.get(id, now, LIST_INFO_NONE_TTL).is_some() => {}
+            None => missing.push(id.clone()),
+        }
     });
     if !missing.is_empty() {
         let day = pacific_day(now);
@@ -1048,7 +1057,10 @@ fn list_info_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtListInfo>, &'static
         let vi = rows.iter().filter(|(r, _)| r.thumb.is_some()).count() as u32;
         let other = rows.iter().filter(|(_, o)| *o).count() as u32;
         write_counts(CountEvent::ListInfo, &[(Key::Found, rows.len() as u32), (Key::Missing, missing.len().saturating_sub(rows.len()) as u32), (Key::ThumbVi, vi), (Key::ThumbOther, other)]);
-        put_lib(gen, |l| for (r, _) in &rows { l.list_info.put(r.id.clone(), now, r.clone()); });
+        put_lib(gen, |l| {
+            for (r, _) in &rows { l.list_info.put(r.id.clone(), now, r.clone()); }
+            for id in missing.iter().filter(|id| !rows.iter().any(|(r, _)| &r.id == *id)) { l.list_info_none.put(id.clone(), now, ()); }
+        });
         for (r, _) in rows { found.insert(r.id.clone(), r); }
     }
     Ok(ordered.into_iter().filter_map(|id| found.remove(&id)).collect())
@@ -3329,7 +3341,7 @@ mod tests {
             info_item(ALBUM_ID, "Petals\u{202e}Fall", Some(0), Some("https://i.ytimg.com/s_p/OLAK5uy_x/maxresdefault.jpg")),
             info_item("PLnotasked12345", "Not asked", Some(3), None),
         ] }));
-        let http = FakeHttp::reads(vec![answer], vec![]);
+        let http = FakeHttp::reads(vec![answer, ok(json!({ "items": [] }))], vec![]);
         let at = clock(T0);
         let ids = vec![MIX_ID.to_string(), ALBUM_ID.to_string(), "RDTMAK5uy_gone0000000".to_string(), MIX_ID.to_string()];
         let got = run(&http, &creds, &at, |c| list_info_with(c, &ids)).unwrap();
@@ -3350,6 +3362,14 @@ mod tests {
         let line = crate::wall2_youtube_log::test_lines().into_iter().rev().find(|l| l.starts_with("list-info")).unwrap();
         assert_eq!(line, "list-info found=2 none=1 thumb-vi=1 thumb-other=1\n");
         assert!(!line.contains(MIX_ID) && !line.contains("Euphoria"));
+        // The unanswered id is not asked again within the hour (no request, so no call of the cap), and is after it.
+        let gone = "RDTMAK5uy_gone0000000".to_string();
+        assert!(run(&http, &creds, &at, |c| list_info_with(c, &[gone.clone(), MIX_ID.to_string()])).unwrap().len() == 1);
+        assert_eq!(http.get_urls().len(), 1);
+        assert_eq!(with_lib(|l| l.list_info_count), 1);
+        at.store(T0 + LIST_INFO_NONE_TTL + 1, Ordering::SeqCst);
+        let _ = run(&http, &creds, &at, |c| list_info_with(c, &[gone.clone()]));
+        assert_eq!(http.get_urls().len(), 2);
     }
 
     #[test]
@@ -3364,12 +3384,14 @@ mod tests {
         assert_eq!(run(&http, &creds, &at, |c| list_info_with(c, &[format!("{MIX_ID}&x=1")])).err(), Some(INVALID));
         assert_eq!(run(&http, &creds, &at, |c| list_info_with(c, &vec![MIX_ID.to_string(); 51])).err(), Some(INVALID));
         assert!(http.get_urls().is_empty());
-        for _ in 0..LIST_INFO_HOURLY { assert!(run(&http, &creds, &at, |c| list_info_with(c, &[MIX_ID.to_string()])).is_ok()); }
-        assert_eq!(run(&http, &creds, &at, |c| list_info_with(c, &[MIX_ID.to_string()])).err(), Some(BUSY));
+        // A new unanswered id each call, so the hour's memory of ids with no answer never serves one.
+        let fresh = |n: u32| vec![format!("RDCLAK5uy_cap{n:024}")];
+        for n in 0..LIST_INFO_HOURLY { assert!(run(&http, &creds, &at, |c| list_info_with(c, &fresh(n))).is_ok()); }
+        assert_eq!(run(&http, &creds, &at, |c| list_info_with(c, &fresh(90))).err(), Some(BUSY));
         assert_eq!(http.get_urls().len(), LIST_INFO_HOURLY as usize);
         // The next hour opens again.
         at.store(T0 + 3600, Ordering::SeqCst);
-        assert!(run(&http, &creds, &at, |c| list_info_with(c, &[MIX_ID.to_string()])).is_ok());
+        assert!(run(&http, &creds, &at, |c| list_info_with(c, &fresh(91))).is_ok());
     }
 
     #[test]

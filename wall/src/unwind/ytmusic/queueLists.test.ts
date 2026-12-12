@@ -4,7 +4,7 @@ import { mocks } from '../../bridge/tauri';
 import type { YtPage, YtVideo } from '../../music/youtube';
 import { playerLink } from '../watch/PlayerFrame';
 import { resetWatch, useWatchStore } from '../watch/store';
-import { FIVE_LINE, LOAD_GAP_MS, MAX_QUEUED, jump, musicView, next, playAgain, playAll, playFrom, queueList, queuedAfter, queuedState, removeQueued, resetQueue, segOf, upcomingGroups, useYtQueue, type QueueFrom } from './queue';
+import { FIVE_LINE, LOAD_GAP_MS, MAX_QUEUED, jump, listIsOn, musicView, next, playAgain, playAll, playFrom, queueList, queuedAfter, queuedState, removeQueued, resetQueue, segOf, upcomingGroups, useYtQueue, type QueueFrom } from './queue';
 import { libraryMounted, libraryVisible, resetLibrary, useYtLibrary } from './store';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -243,5 +243,127 @@ describe('a queued list grows', () => {
     expect(ids.indexOf(id(129))).toBeGreaterThan(0);
     expect(ids.indexOf(id(129))).toBeLessThan(ids.indexOf(id(300)));
     unmount();
+  });
+});
+
+describe('round 1 review fixes', () => {
+  const songsOf = (items: YtVideo[], nextToken: string | null, pages = 1, loading = false) => ({ items, next: nextToken, pages, loading, loaded: true, problem: null, failed: null, failedFresh: false, readAt: Date.now() });
+  const opened = (playlistId: string) => ({ id: playlistId, title: 'A list', count: 400, thumb: null });
+  /** Pages of 50 by token: list A holds ids 0 up, list B ids 1000 up, each `total` rows long. */
+  const serveLists = (total: number) => {
+    const asked: [unknown, unknown][] = [];
+    mocks.set('wall2_youtube_items', (a) => {
+      asked.push([a?.playlistId, a?.pageToken]);
+      const start = typeof a?.pageToken === 'string' ? Number(a.pageToken.slice(1)) : 0;
+      const end = Math.min(total, start + 50);
+      const base = a?.playlistId === B.playlistId ? 1000 : 0;
+      return { items: span(base + start, end - start), next: end < total ? `p${end}` : null } satisfies YtPage<YtVideo>;
+    });
+    return asked;
+  };
+
+  it('a queued list grown through the library reads on from the library\'s last page once it is closed, not from its first token', async () => {
+    const asked = serveLists(300);
+    const unmount = libraryMounted();
+    libraryVisible(true);
+    playFrom(span(0, 1), 0, A);
+    useYtLibrary.setState({ opened: opened(B.playlistId), songs: songsOf(span(1000, 50), 'p50') });
+    queueList(span(1000, 50), B, facts('List B', { next: 'p50' }));
+    queueList(span(300, 2), C, facts('List C'));
+    await end();
+    expect(q().from).toEqual(B);
+    // The library reads B's second page while B plays.
+    useYtLibrary.setState({ songs: songsOf(span(1000, 100), 'p100', 2) });
+    await flush(0);
+    expect(q().readTo).toBe(100);
+    // On to C, then B's view closes, then back to B's last song.
+    jump(q().entries.findIndex((e) => e.id === id(300)));
+    await flush(LOAD_GAP_MS);
+    useYtLibrary.setState({ opened: null });
+    await flush(0);
+    jump(q().entries.findIndex((e) => e.id === id(1099)));
+    await flush(LOAD_GAP_MS);
+    await flush(0);
+    expect(asked[0]).toEqual([B.playlistId, 'p100']);
+    expect(asked.some(([, t]) => t === 'p50')).toBe(false);
+    const ids = q().entries.map((e) => e.id);
+    expect(q().entries.find((e) => e.id === id(1100))!.at).toBe(100);
+    expect(ids.indexOf(id(1100))).toBe(ids.indexOf(id(1099)) + 1);
+    expect(ids.indexOf(id(1149))).toBeLessThan(ids.indexOf(id(300)));
+    // Next from B's last song stays in B.
+    jump(ids.indexOf(id(1099)));
+    await flush(LOAD_GAP_MS);
+    next();
+    await flush(LOAD_GAP_MS);
+    expect(nowId()).toBe(id(1100));
+    unmount();
+  });
+
+  it('queueing another list keeps the first list reading on its own once the library shows the other one', async () => {
+    const asked = serveLists(150);
+    const unmount = libraryMounted();
+    libraryVisible(true);
+    // A is open and read to 50; its next read is held (loading) so only the queue's own reader reads it later.
+    useYtLibrary.setState({ opened: opened(A.playlistId), songs: songsOf(span(0, 50), 'p50', 1, true) });
+    playFrom(span(0, 50), 0, A);
+    await flush(0);
+    useYtLibrary.setState({ opened: opened(B.playlistId), songs: songsOf(span(1000, 3), null) });
+    queueList(span(1000, 3), B, facts('List B'));
+    jump(45);
+    await flush(LOAD_GAP_MS);
+    await flush(0);
+    await flush(0);
+    expect(asked).toEqual([[A.playlistId, 'p50']]);
+    expect(q().entries.find((e) => e.id === id(50))!.at).toBe(50);
+    // Near the end of what it holds again, it reads the next page with the token that page handed out.
+    jump(q().entries.findIndex((e) => e.id === id(95)));
+    await flush(LOAD_GAP_MS);
+    await flush(0);
+    expect(asked).toEqual([
+      [A.playlistId, 'p50'],
+      [A.playlistId, 'p100'],
+    ]);
+    const ids = q().entries.map((e) => e.id);
+    expect(ids.indexOf(id(149))).toBeGreaterThan(0);
+    expect(ids.indexOf(id(149))).toBeLessThan(ids.indexOf(id(1000)));
+    unmount();
+  });
+
+  it('removing the queued list a waiting load points into goes on to the next list, not a stall', async () => {
+    playFrom(span(0, 1), 0, A);
+    queueList(span(100, 2), B, facts('List B'));
+    queueList(span(200, 2), C, facts('List C'));
+    // The song ends inside the load gap: the load of B's first song waits.
+    w().setReport({ started: true, time: 3 });
+    w().setReport({ ended: true });
+    removeQueued(queuedAfter(q())[0]!.key);
+    await flush(LOAD_GAP_MS);
+    expect(nowId()).toBe(id(200));
+  });
+
+  it('removing a queued list before the one a waiting load points at keeps that load on its song', async () => {
+    playFrom(span(0, 1), 0, A);
+    queueList(span(100, 2), B, facts('List B'));
+    queueList(span(200, 2), C, facts('List C'));
+    jump(q().entries.findIndex((e) => e.id === id(201)));
+    removeQueued(queuedAfter(q())[0]!.key);
+    await flush(LOAD_GAP_MS);
+    expect(nowId()).toBe(id(201));
+  });
+
+  it('the list now on can be queued again once the queue stopped or ended on its last song', async () => {
+    playFrom(span(0, 2), 0, A);
+    await flush(0);
+    expect(listIsOn(q(), true, false)).toBe(true);
+    expect(queuedState(q(), A, listIsOn(q(), true, false))).toBe('now');
+    // Ended on a song with more of the list after it: still on.
+    expect(listIsOn(q(), true, true)).toBe(true);
+    useYtQueue.setState({ pos: 1 });
+    expect(listIsOn(q(), true, true)).toBe(false);
+    expect(queuedState(q(), A, false)).toBeNull();
+    useYtQueue.setState({ pos: 0 });
+    // A Watch play stopped the queue: Queue on that same list lines it up again.
+    w().stop();
+    expect(queueList(span(0, 2), A, facts('A'))).toBe('queued');
   });
 });
