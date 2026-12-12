@@ -9,7 +9,7 @@ import { WatchCard } from './WatchCard';
 
 vi.setConfig({ testTimeout: 20_000 });
 
-// The search row sits at the foot of the card, so growing the card moves it down; resting on it must not grow the card.
+// The search row sits right under the card head; a click there opens the history in place, so resting on it must not grow the card.
 const ITEMS: SavedItem[] = Array.from({ length: 12 }, (_, i) => ({ kind: 'twitch', id: `channel_${i}`, label: `Channel ${i}` }) as SavedItem);
 const flush = async (ms = 0) => {
   await act(async () => {
@@ -141,6 +141,26 @@ describe('the Watch search row is calm', () => {
     fireEvent.click(input());
     await flush();
     expect(card().classList.contains('own-tall')).toBe(true);
+  });
+});
+
+// jsdom draws nothing, so the box's place is its place among the card's rows: the same node, second, right under the head.
+const fieldPlace = () => {
+  const field = document.querySelector('.w-card > .w-field')!;
+  return { field, index: [...card().children].indexOf(field), above: field.previousElementSibling?.className };
+};
+
+describe('the Watch search row stays under the card head', () => {
+  it('keeps its node and its place when a click on the empty field opens the history', async () => {
+    render(<WatchCard />);
+    const before = fieldPlace();
+    expect(before.index).toBe(1);
+    expect(before.above).toBe('u-card-head');
+    point(input());
+    fireEvent.click(input());
+    await flush();
+    expect(document.querySelector('.w-card .wh')).not.toBeNull();
+    expect(fieldPlace()).toEqual(before);
   });
 });
 

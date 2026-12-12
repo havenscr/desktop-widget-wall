@@ -31,32 +31,45 @@ export const useAddMenuOpen = create<{ open: boolean }>(() => ({ open: false }))
 interface Place {
   left: number;
   top: number;
+  /** With a `ceiling`: the menu fits neither above nor below inside the host, so it hangs past the host's foot (the Watch card grows for it). */
+  cramped?: boolean;
 }
 
 /**
  * Where the menu goes inside `host` (in the host's own pixels): under the anchor, with its right edge on the host's
  * (`edge: 'host'`) or the anchor's. In a card (`edge: 'anchor'`) it opens upward from the anchor when there is no room below
  * inside the host's lower edge plus 8 px, and it never leaves the 2560 by 720 stage. With `limit` (a box inside the
- * host, such as a list that ends above a player) the lower edge is that box's foot plus 8 px instead. `width` is the menu's
- * own width (the found playlist menu spans the card).
+ * host, such as a list that ends above a player) the lower edge is that box's foot plus 8 px instead. With `ceiling` (a box
+ * above the rows, such as the Watch card's search box) an upward menu may not rise past that box's foot plus 8 px: if it
+ * would, the menu opens downward after all rather than cover the box, the head above it or its own row, slid up toward
+ * the row (never over it) so it ends inside the host where it can. `width` is the menu's own width (the found playlist menu spans the card).
  */
-export function place(host: HTMLElement, anchor: HTMLElement, edge: 'host' | 'anchor', height: number, limit?: HTMLElement | null, width = MENU_WIDTH): Place {
+export function place(host: HTMLElement, anchor: HTMLElement, edge: 'host' | 'anchor', height: number, limit?: HTMLElement | null, width = MENU_WIDTH, ceiling?: HTMLElement | null): Place {
   const h = host.getBoundingClientRect();
   const a = anchor.getBoundingClientRect();
   const scale = host.offsetWidth > 0 && h.width > 0 ? h.width / host.offsetWidth : 1;
-  // A positioned child is placed from the host's padding edge, so a host with a border (the music card) starts that far in. Only a
-  // menu with a `limit` (the library's rows) allows for it, so the menus of Watch keep the places they have always had.
+  // A positioned child is placed from the host's padding edge, so a host with a border (the Watch card's 1 px) starts that far
+  // in. Only a menu with a `limit` (the library's rows, the Watch card's row menu) allows for it and sits exactly 6 px off its
+  // anchor; a menu without one sits the border's width lower and to the right of that.
   const [bx, by] = limit ? [host.clientLeft || 0, host.clientTop || 0] : [0, 0];
   const right = edge === 'host' ? host.offsetWidth : (a.right - h.left) / scale - bx;
   const left = Math.max(8, Math.min(right - width, host.offsetWidth - width - 8));
   let top = (a.bottom - h.top) / scale - by + 6;
   if (edge === 'anchor' && height > 0) {
     const foot = limit ? (limit.getBoundingClientRect().bottom - h.top) / scale - by + 8 : host.offsetHeight + 8;
-    if (top + height > foot) top = (a.top - h.top) / scale - by - 6 - height;
+    const up = (a.top - h.top) / scale - by - 6 - height;
+    const roof = ceiling ? (ceiling.getBoundingClientRect().bottom - h.top) / scale - by + 8 : -Infinity;
+    if (top + height > foot) {
+      // Upward when it clears the ceiling; otherwise downward, slid up toward its row (never over it) to end inside the host.
+      if (up >= roof) top = up;
+      else top = Math.max((a.bottom - h.top) / scale - by, Math.min(top, (host.clientHeight || host.offsetHeight) - height));
+    }
+    const cramped = !!ceiling && top + height > (host.clientHeight || host.offsetHeight) + 0.5;
     // Whatever the choice, the menu stays inside the stage.
     const stage = host.closest('.stage')?.getBoundingClientRect();
     const hostY = (h.top - (stage?.top ?? 0)) / scale;
     top = Math.max(0, 8 - hostY, Math.min(top, STAGE_H - 8 - hostY - height));
+    if (cramped) return { left, top, cramped };
   }
   return { left: edge === 'host' ? host.offsetWidth - width : left, top };
 }

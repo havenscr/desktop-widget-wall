@@ -1,3 +1,4 @@
+import { measureWatchBox, watchBoxRule } from '../lib/watch-box.mjs';
 // The Watch card's "Recently played" panel (approved mockup B): clicking the empty search box shows the play history in
 // the card, on its Played tab (the Searched tab has its own area, `watch-search-history.mjs`). Gallery states for the panel, its empty state and the hover buttons; fit variants (list of 34, empty, long
 // titles, hover) with one browser measurement, its rule (labels and titles are never cut, text 16 px or more, the 16 px
@@ -13,7 +14,7 @@ const state = (name, expect, actions, hist = '34') => ({ screen: 'unwind', name:
  * Runs in the page (it references nothing outside its own body). The Watch card while "Recently played" shows: the header line
  * (the Played | Searched switch on Played with its count, the way back), rows with an 80 by 45 picture, a title and a "channel, time" line that
  * wrap and are never cut, the time left or Live or Watched on the right, and the hover buttons (Replay, Save) clear of that text.
- * Text 16 px or more; buttons 32 px each way; a 16 px gutter at the card's edges; the list stays above the search box.
+ * Text 16 px or more; buttons 32 px each way; a 16 px gutter at the card's edges; the list stays below the search box.
  */
 function measureWatchHistory() {
   const fails = [];
@@ -99,7 +100,8 @@ function measureWatchHistory() {
   }
   const sc = wh.querySelector('.wh-scroll');
   const field = card.querySelector('.w-field')?.getBoundingClientRect();
-  if (sc && field && sc.getBoundingClientRect().bottom > field.top + 0.5) fails.push('the history runs into the search box');
+  // The box sits under the card head, above the history: the list starts below its foot.
+  if (sc && field && sc.getBoundingClientRect().top < field.bottom - 0.5) fails.push('the history runs into the search box');
   if (items.length > 6 && sc && sc.scrollHeight <= sc.clientHeight + 1) fails.push('more than 6 rows but the list does not scroll');
   for (const e of wh.querySelectorAll('.wh-bar *')) { const b = e.getBoundingClientRect(); if (b.width && (b.left < c.left - 0.5 || b.right > c.right + 0.5)) { fails.push(name(e) + ' sticks out of the card'); break; } }
   return { wh: true, three, rows: rows.length, empty: !!wh.querySelector('.wh-empty'), shown: shown.length, live: !!wh.querySelector('.wh-badge.live'), list: !!wh.querySelector('.wh-list'), fails };
@@ -128,8 +130,9 @@ export default {
       variant('long titles', 'long', OPEN),
       variant('hover on a row', '34', steps(OPEN, `hover:${ROW1}`)),
     ],
-    measurements: { watchHistory: measureWatchHistory },
+    measurements: { watchBoxHistory: measureWatchBox, watchHistory: measureWatchHistory },
     rules: {
+      watchBoxHistory: watchBoxRule('watchBoxHistory', 'history', (v) => v.name === LISTV),
       watchHistory: (variant, results, emit) => {
         const m = results.watchHistory;
         if (!variant.name.startsWith('Watch history, ') || !m) return false;
@@ -144,11 +147,13 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch history: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch history (' + m.three + ' titles on three lines): header, 80 by 45 pictures, titles and lines in full (none cut), times right aligned, a 16 px gutter, hover buttons 32 px in the time column (the time left fades), titles two lines or three at 16 px, one-line times, text 16 px or more, the list above the search box');
+        emit('  ok   watch history (' + m.three + ' titles on three lines): header, 80 by 45 pictures, titles and lines in full (none cut), times right aligned, a 16 px gutter, hover buttons 32 px in the time column (the time left fades), titles two lines or three at 16 px, one-line times, text 16 px or more, the list below the search box');
         return false;
       },
     },
     breaks: {
+      'watchbox-moves-history': { css: '.w-card.own-tall > .w-field { margin-top: 14px !important; }', expect: /^ *FAIL watch box \(history\): the search box top is [\d.]+ px under the card top/m, appliesTo: (v) => v.name === LISTV },
+      'watchbox-history-gap': { css: '.wh-bar { margin-top: 2px !important; }', expect: /^ *FAIL watch box \(history\): the gap from the search box to the wh-bar is [\d.]+ px/m, appliesTo: (v) => v.name === LISTV },
       'watchhistory-title-cut': { css: '.wh-title { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }', expect: /^ *FAIL watch history: a wh-title is cut/m, appliesTo: (v) => v.name === LONGV },
       'watchhistory-label-cut': { css: '.wh-tab { width: 40px !important; overflow: hidden !important; }', expect: /^ *FAIL watch history: a wh-tab is cut/m, appliesTo: (v) => v.name === LISTV },
       'watchhistory-small-text': { css: '.wh-meta { font-size: 13px !important; }', expect: /^ *FAIL watch history: text under 16 px/m, appliesTo: (v) => v.name === LISTV },

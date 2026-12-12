@@ -80,7 +80,10 @@ const measureWatchList = () => {
       if (o.l < c.l - 0.5 || o.r > c.r + 0.5 || o.t < c.t - 0.5 || o.b > c.b + 0.5) fails.push('the offer line is at ' + [o.l, o.t, o.r, o.b].map(Math.round).join(',') + ', outside the card ' + [c.l, c.t, c.r, c.b].map(Math.round).join(','));
       const list = card.querySelector('.w-list');
       const field = card.querySelector('.w-field');
-      if (list && R(list).b > o.t + 0.5) fails.push('the offer line overlaps the list rows');
+      // The offer sits under the search box (under the card head), above the chip row and the list.
+      const chips = card.querySelector('.w-chiprow');
+      if (list && R(list).t < o.b - 0.5) fails.push('the offer line overlaps the list rows');
+      if (chips && R(chips).t < o.b - 0.5) fails.push('the offer line overlaps the chip row');
       if (field && R(field).b > o.t + 0.5) fails.push('the offer line overlaps the paste field');
       if (b.h < 31.5 || b.h > 40.5) fails.push('the offer button is ' + Math.round(b.h * 10) / 10 + ' px tall (32 to 40)');
       if (offer.scrollWidth > offer.clientWidth + 1) fails.push('the offer line is cut sideways');

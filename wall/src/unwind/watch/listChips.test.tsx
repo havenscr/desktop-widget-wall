@@ -8,7 +8,7 @@ import { WatchCard } from './WatchCard';
 import { fitChips } from './ListChips';
 import { useToolsStore } from '../../tools/store';
 import { resetOwnLists } from './ownLists';
-import { closeWatchSearch } from './searchStore';
+import { closeWatchSearch, openChannelPage } from './searchStore';
 import { SAVED_KEY } from './saved';
 import { resetWatch } from './store';
 import { LISTVIEW_KEY, resetListView, useListView } from './listViewStore';
@@ -70,6 +70,73 @@ afterEach(() => {
 });
 
 describe('the chip row', () => {
+  it('sits under the search row, which sits right under the card head; the list follows', async () => {
+    seed();
+    render(<WatchCard />);
+    await flush();
+    expect([...document.querySelector('.w-card')!.children].map((e) => e.className.split(' ')[0])).toEqual(['u-card-head', 'w-field', 'w-chiprow', 'w-list']);
+  });
+
+  it('gives way to the results while the search row keeps its node and its place under the head', async () => {
+    seed();
+    render(<WatchCard />);
+    await flush();
+    const field = document.querySelector('.w-card > .w-field')!;
+    await type('night drive');
+    await click(document.querySelector('.w-add')!);
+    expect(document.querySelector('.w-card .ws')).not.toBeNull();
+    expect(document.querySelector('.w-chiprow')).toBeNull();
+    expect(document.querySelector('.w-card > .w-field')).toBe(field);
+    expect(field.previousElementSibling?.className).toBe('u-card-head');
+    expect([...document.querySelector('.w-card')!.children].indexOf(field)).toBe(1);
+  });
+
+  it('keeps the search box, and the focus on it, across the list, the results, the history and a channel page', async () => {
+    seed();
+    render(<WatchCard />);
+    await flush();
+    const input = screen.getByLabelText('Search or paste a link') as HTMLInputElement;
+    act(() => input.focus());
+    expect(document.activeElement).toBe(input);
+    await type('night drive');
+    await act(async () => void fireEvent.submit(input.form!));
+    await flush();
+    expect(document.querySelector('.w-card .ws')).not.toBeNull();
+    expect(document.activeElement).toBe(input);
+    act(() => void openChannelPage({ id: 'UCmockChannel00000000001', name: 'Lofi Harbor' }));
+    await flush();
+    // The channel page takes the focus as it opens, by design (Escape and Tab start there); the box keeps its node, and the
+    // focus put back on it stays there while the page loads.
+    expect(document.querySelector('.w-card > .wcp')).not.toBeNull();
+    expect(screen.getByLabelText('Search or paste a link')).toBe(input);
+    act(() => input.focus());
+    await flush(500);
+    expect(document.activeElement).toBe(input);
+    act(() => closeWatchSearch());
+    await type('');
+    await flush();
+    expect(document.querySelector('.w-card .w-list')).not.toBeNull();
+    await click(input);
+    expect(document.querySelector('.w-card .wh')).not.toBeNull();
+    expect(screen.getByLabelText('Search or paste a link')).toBe(input);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('puts the error line and the paste offer between the search box and the chip row', async () => {
+    seed();
+    render(<WatchCard />);
+    await flush();
+    const kids = () => [...document.querySelector('.w-card')!.children].map((e) => e.className.split(' ')[0]);
+    const input = screen.getByLabelText('Search or paste a link') as HTMLInputElement;
+    await type('a'.repeat(101));
+    await act(async () => void fireEvent.submit(input.form!));
+    expect(kids()).toEqual(['u-card-head', 'w-field', 'w-err', 'w-chiprow', 'w-list']);
+    await type('https://www.youtube.com/watch?v=Qq1wErTy2uI&list=PLmockPlaylist0002&index=2');
+    await act(async () => void fireEvent.submit(input.form!));
+    expect(document.querySelector('.w-offer')).not.toBeNull();
+    expect(kids()).toEqual(['u-card-head', 'w-field', 'w-offer', 'w-chiprow', 'w-list']);
+  });
+
   it('shows All, Live, Videos, Playlists, Twitch while one is saved, then tags by use, with counts', async () => {
     seed();
     render(<WatchCard />);
