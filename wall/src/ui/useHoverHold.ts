@@ -18,14 +18,18 @@ export interface HoverHoldOptions {
   enabled: boolean;
   /** True: keyboard focus arriving inside `el` turns it on too (as the pointer does), so a keyboard-only user can reach it (at once, with no wait). */
   focusOpens?: boolean;
+  /** True keeps it on while it is on, wherever the pointer and focus are (a menu open over it); it lets go the usual wait after this turns false. */
+  held?: boolean;
 }
 
 /**
  * A hold that is on while the pointer or keyboard focus is inside `el`: it turns on after `openMs`, and turns off
  * `closeMs` after the pointer and keyboard focus have both left (focus a mouse click left behind does not hold it). The Watch list card's grow and Unwind's work layer share it.
  */
-export function useHoverHold(el: HTMLElement | null, { openMs, closeMs, enabled, focusOpens = false }: HoverHoldOptions) {
+export function useHoverHold(el: HTMLElement | null, { openMs, closeMs, enabled, focusOpens = false, held = false }: HoverHoldOptions) {
   const [active, setActive] = useState(false);
+  const holding = useRef(held);
+  holding.current = held;
   const inside = useRef(false);
   const openT = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeT = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -41,7 +45,7 @@ export function useHoverHold(el: HTMLElement | null, { openMs, closeMs, enabled,
     (focusTo?: Element | null) => {
       clear(closeT);
       const f = focusTo === undefined ? document.activeElement : focusTo;
-      if (inside.current || (el && f && f !== document.body && el.contains(f) && keyboardFocus(f))) return;
+      if (holding.current || inside.current || (el && f && f !== document.body && el.contains(f) && keyboardFocus(f))) return;
       closeT.current = setTimeout(() => setActive(false), closeMs);
     },
     [el, closeMs],
@@ -57,6 +61,12 @@ export function useHoverHold(el: HTMLElement | null, { openMs, closeMs, enabled,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
+  // Held: no wait to close runs. Let go with the pointer and focus away: the usual wait, then off.
+  useEffect(() => {
+    if (held) clear(closeT);
+    else if (active) arm();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [held]);
   useEffect(
     () => () => {
       clear(openT);

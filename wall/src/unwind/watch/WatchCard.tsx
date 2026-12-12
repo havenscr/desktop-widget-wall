@@ -243,7 +243,7 @@ function DraftRow({ onDone, onError }: { onDone: () => void; onError: (line: str
  * made shows its tile and its count, and plays from its first video; a connected YouTube playlist shows the word
  * "YouTube". Empty, it explains itself and the field fills the card; past the rows that fit, the list scrolls.
  */
-function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGrow }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; expanded: boolean; grownNow: boolean; onGrow: () => void }) {
+function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGrow, onMenuHold }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; expanded: boolean; grownNow: boolean; onGrow: () => void; onMenuHold: (on: boolean) => void }) {
   const saved = useWatchStore((s) => s.saved);
   const lists = useOwnLists((s) => s.lists);
   const playing = useWatchStore((s) => s.playing);
@@ -260,6 +260,13 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const [menu, setMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   // The row menu (right-click or Shift+F10), and the row whose link is being edited.
   const [rowMenu, setRowMenu] = useState<{ key: string; anchor: HTMLElement; byKeyboard: boolean } | null>(null);
+  // A row menu open keeps a grown card grown (one grown for the menu too), so the menu never hangs past a shrinking foot.
+  // Only while its item is still saved: an item removed elsewhere (another card, a sync) closes its menu and lets the hold go.
+  const menuLive = rowMenu !== null && saved.some((i) => refKey(i) === rowMenu.key);
+  useEffect(() => {
+    if (rowMenu && !menuLive) setRowMenu(null);
+  }, [rowMenu, menuLive]);
+  useEffect(() => onMenuHold(menuLive), [menuLive, onMenuHold]);
   const [linking, setLinking] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string | null>(null);
   // The playlist a pasted video link also names, offered once (`known`: the video was in the list already); kept here, never saved.
@@ -512,6 +519,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   };
   const field = (
     // Keyed so the box keeps its identity (and its focus) when the card swaps between the list, the history panel and the results.
+    // It sits right under the card head in every view, so opening the history or the results never moves it; the card grows only downward.
     <form key="field" className="w-field" onSubmit={submit}>
       <span className="w-fieldbox">
       <IconSearch size={20} stroke={1.8} aria-hidden="true" className="w-fieldicon" />
@@ -596,9 +604,9 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
         <div className="u-card-head">
           <span className="u-k">Watch list</span>
         </div>
-        <ChannelPage key={page.id} page={page} />
         {field}
         {errLine}
+        <ChannelPage key={page.id} page={page} />
       </>
     );
   }
@@ -609,9 +617,9 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
         <div className="u-card-head">
           <span className="u-k">Watch list</span>
         </div>
-        <WatchResults host={host} />
         {field}
         {errLine}
+        <WatchResults host={host} />
       </>
     );
   }
@@ -622,9 +630,9 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
         <div className="u-card-head">
           <span className="u-k">Watch list</span>
         </div>
-        <HistoryPanel onClose={closeHistoryToField} typed={words ? text : ''} onSearch={searchAgain} />
         {field}
         {errLine}
+        <HistoryPanel onClose={closeHistoryToField} typed={words ? text : ''} onSearch={searchAgain} />
       </>
     );
   }
@@ -636,10 +644,10 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           <span className="u-k">Watch list</span>
           {newButton(true)}
         </div>
-        <p className="w-explain">Save the videos, playlists, live streams and Twitch channels you watch here. They stay on this wall; one click plays them in the sky.</p>
         {field}
         {errLine}
         {offerLine}
+        <p className="w-explain">Save the videos, playlists, live streams and Twitch channels you watch here. They stay on this wall; one click plays them in the sky.</p>
       </>
     );
   }
@@ -673,6 +681,9 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           <IconArrowsMaximize size={18} aria-hidden="true" />
         </button>
       </div>
+      {field}
+      {errLine}
+      {offerLine}
       {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} group={view.group} onGroup={chooseGroup} expanded={grownNow} onMore={onGrow} /> : null}
       <ul className={`w-list${list.more ? ' more' : ''}${mode === 'list' ? '' : ` m-${mode}`}`} ref={list.ref} onScroll={list.check}>
         {draft ? (
@@ -846,15 +857,19 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           );
         })}
       </ul>
-      {field}
-      {errLine}
-      {offerLine}
       {libOpen ? <WatchLibrary onClose={closeLibrary} /> : null}
       {rowMenu && rowMenuItem && host ? (
         <RowMenu
           item={rowMenuItem}
           anchor={rowMenu.anchor}
           host={host}
+          // The list's foot, not the card's: with the search box above the list, a menu under a lower row would otherwise
+          // hang past the foot of the resting card; it opens upward instead, but never over the search box or the head
+          // (the ceiling). A middle row of the resting card has room for neither: the card grows for its menu (as it does
+          // under the pointer), and the menu follows its row as it does.
+          limit={list.ref.current}
+          ceiling={fieldRef.current?.form ?? null}
+          onCramped={grownNow ? undefined : onGrow}
           byKeyboard={rowMenu.byKeyboard}
           onEdit={() => setLinking(rowMenu.key)}
           onTag={() => setTagging(rowMenu.key)}
@@ -1034,7 +1049,8 @@ export function WatchCard() {
   // or while its playlist editor or follow view is open. At rest it keeps the pointer only to notice it entering its box.
   const resting = useWatchRest((s) => s.rest && !s.cardHeld) && mode === 'list';
   const zone = restZone('card');
-  const grow = useListGrow(card, mode === 'list' && !empty && !searching && !recent && !paged);
+  const [menuHold, setMenuHold] = useState(false);
+  const grow = useListGrow(card, mode === 'list' && !empty && !searching && !recent && !paged, menuHold);
   // `closing` marks the card's shrink after it stops growing, so what fades back in beneath it (the keys row) waits for it.
   // Derived while rendering (not in an effect), so there is no frame between the card letting go and the mark.
   const [closing, setClosing] = useState(false);
@@ -1063,7 +1079,7 @@ export function WatchCard() {
       onFocusCapture={grow.handlers.onFocusCapture}
       onBlurCapture={grow.handlers.onBlurCapture}
     >
-      {mode === 'edit' ? <OwnEditor id={open!} /> : mode === 'follow' ? <OwnFollow view={own!} /> : <WatchList empty={empty} draft={draft} setDraft={setDraft} host={card} own={own} expanded={grow.grown || closing} grownNow={grow.grown} onGrow={grow.open} />}
+      {mode === 'edit' ? <OwnEditor id={open!} /> : mode === 'follow' ? <OwnFollow view={own!} /> : <WatchList empty={empty} draft={draft} setDraft={setDraft} host={card} own={own} expanded={grow.grown || closing} grownNow={grow.grown} onGrow={grow.open} onMenuHold={setMenuHold} />}
     </section>
   );
 }

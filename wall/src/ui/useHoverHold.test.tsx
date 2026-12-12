@@ -30,6 +30,16 @@ function Boxed() {
     </div>
   );
 }
+function Held({ held }: { held: boolean }) {
+  const h = useHoverHold(null, { openMs: 0, closeMs: 1500, enabled: true, held });
+  return (
+    <div data-testid="z" data-on={h.active ? 'y' : 'n'} {...h.handlers}>
+      <button type="button" data-testid="open" onClick={h.open}>
+        open
+      </button>
+    </div>
+  );
+}
 const on = (r: ReturnType<typeof render>) => r.getByTestId('z').getAttribute('data-on');
 const flush = async (ms: number) => {
   await act(async () => {
@@ -121,6 +131,20 @@ describe('useHoverHold', () => {
     await flush(3000);
     expect(on(r)).toBe('y');
     vi.restoreAllMocks();
+  });
+  it('held keeps it on with the pointer away (a wait already running is dropped), and lets go closeMs after the hold ends', async () => {
+    const r = render(<Held held={false} />);
+    fireEvent.click(r.getByTestId('open'));
+    expect(on(r)).toBe('y');
+    // open() with the pointer away started the wait to close; the hold arriving next drops it.
+    r.rerender(<Held held />);
+    await flush(5000);
+    expect(on(r)).toBe('y');
+    r.rerender(<Held held={false} />);
+    await flush(1400);
+    expect(on(r)).toBe('y');
+    await flush(150);
+    expect(on(r)).toBe('n');
   });
   it('open() is a no-op while disabled', async () => {
     const r = render(<Opener enabled={false} />);

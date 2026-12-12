@@ -1114,8 +1114,22 @@
   -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 30px), rgba(0, 0, 0, 0.15));
   mask-image: linear-gradient(180deg, #000 calc(100% - 30px), rgba(0, 0, 0, 0.15));
 }
-.w-card:not(.empty) .w-field {
-  margin-top: auto;
+/* The search row sits right under the card head in every view, so opening the history or the results never moves
+   it; the card grows only downward. 8 px clear of the head's buttons (which hang 3.5 px under the head's box, see
+   .w-card .u-card-head) and 8 px over the next row: the card's row gap on both sides. */
+.w-card > .w-field {
+  margin-top: 11.5px;
+}
+/* The card's search box is 40 px tall, a list row's height, so the resting card keeps four whole rows under it (the
+   playlist editor's own field keeps 44). */
+.w-card > .w-field .w-paste,
+.w-card > .w-field .w-add {
+  height: 40px;
+}
+/* At rest the list needs 2.5 px of the bottom padding for its four whole rows; the foot stays at least as far from the
+   card's edge (12.5 px with the border) as the head's buttons are from its top (11.5 px). The card's height is unchanged. */
+.w-card:not(.empty, .grown, .own-tall) {
+  padding-bottom: 11.5px;
 }
 .w-row {
   display: flex;
@@ -1279,13 +1293,10 @@
   outline-offset: 2px;
 }
 .w-card.empty .w-explain {
-  margin: 14px 0 0;
+  margin: 8px 0 0;
   font-size: 21px;
   line-height: 1.35;
   color: var(--dim);
-}
-.w-card.empty .w-field {
-  margin-top: auto;
 }
 
 /* Listen: the album art's video icon, only when the shown track has a video. */
