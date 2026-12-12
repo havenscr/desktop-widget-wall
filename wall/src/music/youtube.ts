@@ -39,6 +39,10 @@ export interface YtPlaylistSearch { playlists: YtPlaylist[]; searchesLeft: numbe
 export interface YtMoodAnswer { items: YtVideo[]; cached: boolean; searchesLeft: number; backAt: number | null }
 /** A page of answers and the token of the next page (null at the end). */
 export interface YtPage<T> { items: T[]; next: string | null }
+/** A saved Music list's details from `playlists.list id=` (null fields when YouTube gave none; a count of 0 comes as null). */
+export interface YtListInfo { id: string; title: string | null; channel: string | null; thumb: string | null; count: number | null }
+/** A list id the Music tab may ask about: 13 to 64 of the id letters (Rust checks the same). */
+export const MUSIC_LIST_ID = /^[A-Za-z0-9_-]{13,64}$/;
 
 /** One upload from a channel's feed: the video id, its title (cleaned, at most 200 characters) and when it went up (seconds since 1970). */
 export interface YtUpload { id: string; title: string; at: number }
@@ -88,6 +92,9 @@ export const youtube = {
   /** Title, channel and length for 1 to 50 video ids from an own playlist. */
   videos: (ids: readonly string[]): Promise<YtDetail[]> =>
     ids.length >= 1 && ids.length <= 50 && ids.every((id) => VIDEO_ID.test(id)) ? invoke<YtDetail[]>('wall2_youtube_videos', { ids: [...ids] }) : refuse(),
+  /** Names, counts and covers of 1 to 50 saved Music lists (a day's cache in Rust, at most 6 calls an hour). */
+  listInfo: (ids: readonly string[]): Promise<YtListInfo[]> =>
+    ids.length >= 1 && ids.length <= 50 && ids.every((id) => MUSIC_LIST_ID.test(id)) ? invoke<YtListInfo[]>('wall2_youtube_list_info', { ids: [...ids] }) : refuse(),
   /** The latest uploads of 1 to 50 channels, from YouTube's public feeds (no sign-in, no quota). A channel whose read failed and that was never read before is left out. */
   channelFeeds: (ids: readonly string[]): Promise<YtChannelFeed[]> =>
     ids.length >= 1 && ids.length <= 50 && ids.every((id) => CHANNEL_ID.test(id)) ? invoke<YtChannelFeed[]>('wall2_youtube_channel_feeds', { ids: [...ids] }) : refuse(),

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { youtube, type YtVideo } from '../../music/youtube';
+import { PAGE_TOKEN, youtube, type YtVideo } from '../../music/youtube';
 import { playerLink } from '../watch/playerLink';
 import { useWatchStore, type WatchState } from '../watch/store';
 import { usePins } from '../watch/pins';
@@ -33,6 +33,26 @@ export interface QueueEntry {
   thumb: string | null;
   /** The row's place in its list (0 based). */
   at: number;
+  /** The queued list it belongs to (`Segment.key`); absent for the list Play, Shuffle or a row click started. */
+  seg?: number;
+}
+
+/**
+ * A list in the queue. The entries stay one flat array; each entry names its list by `seg` (none for the list a play
+ * started, key 0). The list holding `pos` is the current one (`seg` of the state); lists before it are history and lists
+ * after it are queued. `next`, `pages` and `readTo` let a queued list read its own next page once it plays and is no
+ * longer open in the library.
+ */
+export interface Segment {
+  key: number;
+  from: QueueFrom;
+  title: string;
+  thumb: string | null;
+  count: number | null;
+  shuffled: boolean;
+  readTo: number;
+  next: string | null;
+  pages: number;
 }
 
 export type QueueFrom = { list: 'songs'; playlistId: string } | { list: 'liked' } | { list: 'found'; query: string } | { list: 'played' } | { list: 'mood'; mood: string };
@@ -52,9 +72,19 @@ interface QueueState {
   failed: ReadonlyMap<string, FailedWhy>;
   /** How many rows of the list the queue has taken (the next to take is this one). */
   readTo: number;
+  /** The queued lists (and the ones that played before), by key; key 0 is the list a play started and is never listed here. */
+  segments: Segment[];
+  /** The key of the list now on (0: the list a play started). */
+  seg: number;
 }
 
-const fresh = (): QueueState => ({ entries: [], pos: 0, from: null, shuffled: false, errorsInRow: 0, note: null, failed: new Map(), readTo: 0 });
+const fresh = (): QueueState => ({ entries: [], pos: 0, from: null, shuffled: false, errorsInRow: 0, note: null, failed: new Map(), readTo: 0, segments: [], seg: 0 });
+
+/** The list an entry belongs to. */
+export const segOf = (e: Pick<QueueEntry, 'seg'> | undefined): number => e?.seg ?? 0;
+/** At most this many lists wait in Up next. */
+export const MAX_QUEUED = 10;
+export const FULL_QUEUE_LINE = 'Up next is full';
 
 export const useYtQueue = create<QueueState>(() => fresh());
 
@@ -213,12 +243,15 @@ function load(pos: number, keepNote = false): void {
   lastLoadAt = Date.now();
   advancedFor = null;
   errorFor = null;
+  const crossed = segOf(e) !== useYtQueue.getState().seg ? skippedLists(pos) : null;
+  if (crossed) crossTo(segOf(e), e.at);
   const q0 = useYtQueue.getState();
-  readCeiling = Math.max(readCeiling, (q0.shuffled ? (q0.entries.length - pos <= NEAR_END ? q0.readTo : 0) : e.at) + AHEAD_ROWS);
+  readCeiling = Math.max(readCeiling, (q0.shuffled ? (segEnd(q0, q0.seg) + 1 - pos <= NEAR_END ? q0.readTo : 0) : e.at) + AHEAD_ROWS);
   // `pos` first, so the queue is already the player's when the Watch store announces the new item.
   useYtQueue.setState({ pos });
   // A skip keeps the line that says why; a play the owner asked for clears it.
   if (!keepNote) setNote(null);
+  if (crossed?.length) setNote(`Skipped ${crossed[0]!.title}: nothing in it plays here.`);
   // The id is checked again right here (`playMusic` refuses anything that is not a video id).
   if (!ID.test(e.id) || !useWatchStore.getState().playMusic(e.id, e.title)) {
     const n = nextPlayable(pos + 1);
@@ -262,7 +295,13 @@ function start(entries: QueueEntry[], pos: number, from: QueueFrom, rows: number
   readCeiling = place + AHEAD_ROWS;
   // A play the owner asked for is heard, and starts the count of videos that would not play again.
   useWatchStore.getState().setMuted(false);
-  useYtQueue.setState({ entries, pos, note: null, from, shuffled, errorsInRow: 0, readTo: rows });
+  // The new list replaces only the list now on (and what played before it): the lists queued after it stay, except a
+  // queued copy of the list now starting.
+  firstList = null;
+  const kept = queuedAfter(useYtQueue.getState()).filter((sg) => !sameList(sg.from, from));
+  const keys = new Set(kept.map((sg) => sg.key));
+  const tail = keys.size ? useYtQueue.getState().entries.filter((x) => keys.has(segOf(x))) : [];
+  useYtQueue.setState({ entries: tail.length ? [...entries, ...tail] : entries, pos, note: null, from, shuffled, errorsInRow: 0, readTo: rows, segments: kept, seg: 0 });
   request(pos);
 }
 
@@ -338,6 +377,9 @@ export function resetQueue(): void {
   errorFor = null;
   ahead = false;
   readCeiling = AHEAD_ROWS;
+  ownEpoch += 1;
+  ownReading = false;
+  firstList = null;
   useYtQueue.setState(fresh());
 }
 
@@ -358,10 +400,13 @@ function absorb(): void {
   if (!q.from) return;
   const l = listOf(q.from);
   if (!l || l.items.length <= q.readTo) return;
-  const have = new Set(q.entries.map((e) => e.id));
-  let more = l.items.flatMap((v, i) => (i >= q.readTo && queueable(v, q.failed) && !have.has(v.id) ? [toEntry(v, i)] : []));
+  // None twice within the list now on (a queued list may hold the same song).
+  const have = new Set(q.entries.flatMap((e) => (segOf(e) === q.seg ? [e.id] : [])));
+  const tag = q.seg ? { seg: q.seg } : {};
+  let more = l.items.flatMap((v, i) => (i >= q.readTo && queueable(v, q.failed) && !have.has(v.id) ? [{ ...toEntry(v, i), ...tag }] : []));
   if (q.shuffled) more = shuffle(more);
-  useYtQueue.setState({ entries: more.length ? [...q.entries, ...more] : q.entries, readTo: l.items.length });
+  if (more.length) spliceRows(segEnd(q, q.seg), more, { readTo: l.items.length });
+  else useYtQueue.setState({ readTo: l.items.length });
 }
 
 function maybeGrow(): void {
@@ -369,7 +414,7 @@ function maybeGrow(): void {
   absorb();
   const q = useYtQueue.getState();
   if (!q.from) return;
-  const near = q.entries.length - q.pos <= NEAR_END;
+  const near = segEnd(q, q.seg) + 1 - q.pos <= NEAR_END;
   // Never more than `readCeiling` rows of the list, whatever share of them could play.
   if (q.readTo >= readCeiling) {
     ahead = false;
@@ -378,7 +423,10 @@ function maybeGrow(): void {
   if (!near && !ahead) return;
   const l = listOf(q.from);
   if (!l) {
-    ahead = false;
+    // A list that was queued reads its own next page with the last token it holds (a list a play started ends here).
+    const own = q.seg ? q.segments.find((sg) => sg.key === q.seg) : undefined;
+    if (own && own.next && own.from.list === 'songs' && own.pages < MAX_PAGES) void ownRead(own.key);
+    else ahead = false;
     return;
   }
   if (!l.key || !l.next || l.problem) {
@@ -394,8 +442,184 @@ useYtLibrary.subscribe((s, p) => {
 });
 
 onLibraryReset(() => {
+  // A sign-out: an own read in flight is dropped.
+  ownEpoch += 1;
+  ownReading = false;
   useYtQueue.setState({ failed: new Map() });
 });
+
+// Section: Several lists in a row (Queue in a list view, Up next).
+
+/** The last index of a list's entries, or -1. */
+export function segEnd(q: Pick<QueueState, 'entries'>, key: number): number {
+  for (let i = q.entries.length - 1; i >= 0; i -= 1) if (segOf(q.entries[i]) === key) return i;
+  return -1;
+}
+
+function segStart(q: Pick<QueueState, 'entries'>, key: number): number {
+  return q.entries.findIndex((e) => segOf(e) === key);
+}
+
+/** Going forward to `pos` in another list: the queued lists passed on the way, whose every song failed. */
+function skippedLists(pos: number): Segment[] {
+  const q = useYtQueue.getState();
+  if (pos <= q.pos) return [];
+  const passed = new Set<number>();
+  for (let i = q.pos + 1; i < pos; i += 1) passed.add(segOf(q.entries[i]));
+  passed.delete(q.seg);
+  passed.delete(segOf(q.entries[pos]));
+  // A list the owner jumped past is history, not skipped: only a list whose every song failed says so.
+  return q.segments.filter((sg) => passed.has(sg.key) && q.entries.every((x) => segOf(x) !== sg.key || q.failed.has(x.id)));
+}
+
+/** The lists queued after the one now on, in order. */
+export function queuedAfter(q: Pick<QueueState, 'entries' | 'segments' | 'seg'>): Segment[] {
+  const end = segEnd(q, q.seg);
+  const out: Segment[] = [];
+  const seen = new Set<number>([q.seg, 0]);
+  for (let i = end + 1; i < q.entries.length; i += 1) {
+    const k = segOf(q.entries[i]);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const sg = q.segments.find((x) => x.key === k);
+    if (sg) out.push(sg);
+  }
+  return out;
+}
+
+/** Insert rows after the entry at `after`; `pos` and a waiting load move on with what they point at. */
+function spliceRows(after: number, more: QueueEntry[], patch: Partial<QueueState> = {}): void {
+  const q = useYtQueue.getState();
+  const entries = [...q.entries.slice(0, after + 1), ...more, ...q.entries.slice(after + 1)];
+  const pos = q.pos > after ? q.pos + more.length : q.pos;
+  if (pending && pending.pos > after) pending = { ...pending, pos: pending.pos + more.length };
+  useYtQueue.setState({ ...patch, entries, pos });
+}
+
+/** The list a play started, kept while a queued list is on, so Back into it finds its own facts again. */
+let firstList: { from: QueueFrom | null; shuffled: boolean; readTo: number } | null = null;
+let segCounter = 0;
+
+/** The entry about to load belongs to another list: that list becomes the one now on. */
+function crossTo(key: number, at: number): void {
+  const q = useYtQueue.getState();
+  let segments = q.segments;
+  if (q.seg === 0) firstList = { from: q.from, shuffled: q.shuffled, readTo: q.readTo };
+  else segments = segments.map((sg) => (sg.key === q.seg ? { ...sg, readTo: q.readTo } : sg));
+  const sg = segments.find((x) => x.key === key);
+  const facts = key === 0 ? { from: firstList?.from ?? q.from, shuffled: firstList?.shuffled ?? false, readTo: firstList?.readTo ?? 0 } : { from: sg?.from ?? q.from, shuffled: sg?.shuffled ?? false, readTo: sg?.readTo ?? 0 };
+  useYtQueue.setState({ ...facts, segments, seg: key });
+  ahead = false;
+  readCeiling = at + AHEAD_ROWS;
+}
+
+let ownReading = false;
+let ownEpoch = 0;
+
+/**
+ * A queued list that now plays and is not open in the library reads its next page itself, with the last token it holds
+ * (Rust allows every token that list has handed out). Only while the page is visible; one read at a time. A failed read
+ * ends the list where its rows end; an answer for a list removed meanwhile is dropped by its key.
+ */
+async function ownRead(key: number): Promise<void> {
+  if (ownReading || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+  const sg = useYtQueue.getState().segments.find((x) => x.key === key);
+  if (!sg || !sg.next || sg.from.list !== 'songs') return;
+  ownReading = true;
+  const mine = ownEpoch;
+  let page;
+  try {
+    page = await youtube.items(sg.from.playlistId, sg.next);
+  } catch {
+    if (mine !== ownEpoch) return;
+    ownReading = false;
+    useYtQueue.setState((q) => ({ segments: q.segments.map((x) => (x.key === key ? { ...x, next: null } : x)) }));
+    return;
+  }
+  if (mine !== ownEpoch) return;
+  ownReading = false;
+  const q = useYtQueue.getState();
+  const cur = q.segments.find((x) => x.key === key);
+  if (!cur) return;
+  const items = Array.isArray(page?.items) ? page.items : [];
+  const have = new Set(q.entries.flatMap((e) => (segOf(e) === key ? [e.id] : [])));
+  const more = items.flatMap((v, i) => (queueable(v, q.failed) && !have.has(v.id) ? [{ ...toEntry(v, cur.readTo + i), seg: key }] : []));
+  const readTo = cur.readTo + items.length;
+  const next = typeof page?.next === 'string' && PAGE_TOKEN.test(page.next) ? page.next : null;
+  const segments = q.segments.map((x) => (x.key === key ? { ...x, readTo, next, pages: x.pages + 1 } : x));
+  spliceRows(segEnd(q, key), more, { segments, ...(q.seg === key ? { readTo } : {}) });
+  maybeGrow();
+}
+
+/** What a list view's Queue button shows: whether that list is on now or already waits in Up next. */
+export function queuedState(q: Pick<QueueState, 'entries' | 'segments' | 'seg' | 'from'>, from: QueueFrom): 'now' | 'queued' | null {
+  if (q.entries.length && sameList(q.from, from)) return 'now';
+  return queuedAfter(q).some((sg) => sameList(sg.from, from)) ? 'queued' : null;
+}
+
+export type QueueAnswer = 'played' | 'queued' | 'full' | 'none' | 'already';
+
+/**
+ * Queue: line a list up after everything in Up next, in list order, with the rows the library has read (it reads its own
+ * next pages once it plays). With an empty queue it plays the list; when the last song has already ended it starts at
+ * once; a queue that was stopped (a Watch play, a pin, a call, Screens off) only gets it lined up.
+ */
+export function queueList(rows: readonly YtVideo[], from: QueueFrom, facts: { title: string; thumb: string | null; count: number | null; next: string | null; pages: number }): QueueAnswer {
+  const q = useYtQueue.getState();
+  const picked = rows.flatMap((v, i) => (queueable(v, q.failed) ? [toEntry(v, i)] : []));
+  if (picked.length === 0) return 'none';
+  if (q.entries.length === 0) {
+    playAll(rows, false, from);
+    return 'played';
+  }
+  if (queuedState(q, from)) return 'already';
+  if (queuedAfter(q).length >= MAX_QUEUED) return 'full';
+  segCounter += 1;
+  const key = segCounter;
+  const sg: Segment = { key, from, title: facts.title, thumb: facts.thumb, count: facts.count, shuffled: false, readTo: rows.length, next: facts.next && PAGE_TOKEN.test(facts.next) ? facts.next : null, pages: facts.pages };
+  useYtQueue.setState({ entries: [...q.entries, ...picked.map((e) => ({ ...e, seg: key }))], segments: [...q.segments, sg] });
+  const w = useWatchStore.getState();
+  if (isActive() && w.report.ended && !pending) {
+    const n = nextPlayable(q.pos + 1);
+    if (n !== null) request(n);
+  }
+  return 'queued';
+}
+
+/** Up next's remove button: a queued list and its entries go; a read for it that lands later is dropped. */
+export function removeQueued(key: number): void {
+  const q = useYtQueue.getState();
+  if (key === q.seg || key === 0) return;
+  const first = segStart(q, key);
+  if (first < 0 || first <= q.pos) return;
+  if (pending && pending.pos >= first) cancelPending();
+  useYtQueue.setState({ entries: q.entries.filter((e) => segOf(e) !== key), segments: q.segments.filter((sg) => sg.key !== key) });
+}
+
+/** Up next in groups: the list now on, then each queued list with its facts (`seg` null for the list now on). */
+export interface UpGroup {
+  key: number;
+  seg: Segment | null;
+  rows: { entry: QueueEntry; index: number }[];
+}
+
+export function upcomingGroups(q: Pick<QueueState, 'entries' | 'pos' | 'failed' | 'segments' | 'seg'>, rows = Infinity): UpGroup[] {
+  const out: UpGroup[] = [];
+  let n = 0;
+  for (let i = q.pos + 1; i < q.entries.length && n < rows; i += 1) {
+    const entry = q.entries[i]!;
+    if (q.failed.has(entry.id)) continue;
+    const k = segOf(entry);
+    let g = out[out.length - 1];
+    if (!g || g.key !== k) {
+      g = { key: k, seg: k === q.seg ? null : (q.segments.find((x) => x.key === k) ?? null), rows: [] };
+      out.push(g);
+    }
+    g.rows.push({ entry, index: i });
+    n += 1;
+  }
+  return out;
+}
 
 // Section: Following the player.
 
@@ -469,7 +693,7 @@ export interface MusicView {
 }
 
 /** A pure read of the wall's music for the given stores' states; null when there is none to show. */
-export function musicView(w: Pick<WatchState, 'source' | 'playing' | 'paused' | 'needsClick' | 'report'>, q: Pick<QueueState, 'entries' | 'pos' | 'failed'>): MusicView | null {
+export function musicView(w: Pick<WatchState, 'source' | 'playing' | 'paused' | 'needsClick' | 'report'>, q: Pick<QueueState, 'entries' | 'pos' | 'failed'> & Partial<Pick<QueueState, 'seg'>>): MusicView | null {
   const entry = q.entries[q.pos];
   if (!entry || w.source !== 'music') return null;
   const live = !!w.playing && w.playing.id === entry.id;
@@ -491,8 +715,9 @@ export function musicView(w: Pick<WatchState, 'source' | 'playing' | 'paused' | 
     needsClick: live && w.needsClick,
     time: live ? w.report.time : null,
     duration: live ? w.report.duration : null,
-    place: q.pos + 1,
-    count: q.entries.length,
+    // The place and count are within the list now on (the whole queue when only one list is in it).
+    place: q.pos - Math.max(0, segStart(q, q.seg ?? 0)) + 1,
+    count: segEnd(q, q.seg ?? 0) - Math.max(0, segStart(q, q.seg ?? 0)) + 1,
     hasPrevious,
     hasNext,
   };
@@ -508,7 +733,8 @@ export function useMusicView(): MusicView | null {
   const entries = useYtQueue((s) => s.entries);
   const pos = useYtQueue((s) => s.pos);
   const failed = useYtQueue((s) => s.failed);
-  return musicView({ source, playing, paused, needsClick, report }, { entries, pos, failed });
+  const seg = useYtQueue((s) => s.seg);
+  return musicView({ source, playing, paused, needsClick, report }, { entries, pos, failed, seg });
 }
 
 /** The entries after the one now on that can still play, each with its place in the queue (what Up next lists and `jump` takes). */
