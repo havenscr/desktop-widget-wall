@@ -1,6 +1,7 @@
 import { mocks } from '../tauri';
-import type { YtChannel, YtChannelLists, YtDetail, YtMixedSearch, YtMoodAnswer, YtPage, YtPlaylistSearch, YtPlayable, YtPlaylist, YtVideo } from '../../music/youtube';
-import { FIVE_LINE, playFrom, setNote } from '../../unwind/ytmusic/queue';
+import type { YtChannel, YtChannelLists, YtDetail, YtListInfo, YtMixedSearch, YtMoodAnswer, YtPage, YtPlaylistSearch, YtPlayable, YtPlaylist, YtVideo } from '../../music/youtube';
+import { FIVE_LINE, playFrom, queueList, setNote } from '../../unwind/ytmusic/queue';
+import { MUSIC_KEY, devCovers, useMusicLists, type MusicList } from '../../unwind/ytmusic/musicLists';
 import { useWatchStore } from '../../unwind/watch/store';
 
 /**
@@ -29,6 +30,11 @@ import { useWatchStore } from '../../unwind/watch/store';
  * page's first second are busy, the retry answers), `noplaylists` (the Playlists tab is empty), `emptylist` (with `wplay`, the
  * saved list is emptied while the video plays); any value draws the uploads' pictures.
  * `ytdetails=` picks own-playlist details: `ok` (default), `none`, `down` or `slow`.
+ * `ytmusic=` seeds the Music tab's saved lists (replacing what is stored): `none`, `few` (two), `full` (nine: a mix, curated
+ * lists with and without a count, albums with and without an artist) or `long` (50, very long names); `mix` is `full` plus a
+ * personal mix whose songs answer not found (opening it marks its tile "Opens in YouTube Music"). Without the knob the stored
+ * lists stay. Names are invented; covers are drawn motifs registered as development covers.
+ * `ytqueue=two` (with `ytplay=`) lines up a second list with Queue after the pick, so Up next shows a "Then" divider.
  *
  * `ytplay=` (with `youtube=in` and the mock frame, `watch=mock`: it never loads a real player, and without it nothing
  * is played) starts a pick on the wall about 700 ms after the page is up, as a click on a row would, and sets what the
@@ -68,7 +74,38 @@ const mockChannelId = (n: number) => `UCmockchannel${String(n % 100_000_000_000)
 /** The channel the mixed search mock finds (Watch search with `wmix=full|noplaylists`); the channel feeds mock answers it too. */
 export const MIXED_CHANNEL = { id: mockChannelId(7), title: 'Lofi Harbor' };
 
+/** The Music tab's invented lists: id, name, count, channel and the motif of its cover (null: drawn tile). */
+const MUSIC_MOCK: [string, string, number | null, string | null, number | null][] = [
+  ['RDTMAK5uy_mockReplayMix0000000000000', 'Replay Mix', 50, null, 60],
+  ['RDCLAK5uy_mockEuphoria000000000000000', 'Electronic Euphoria', 75, null, 61],
+  ['RDCLAK5uy_mockBliss000000000000000000', 'Electronic Bliss', null, null, 62],
+  ['PLmockMusicAmbientBass00000000', 'Ambient Bass', null, null, 63],
+  ['PLmockMusicDystopianSynth00000', 'Dystopian Synthwave', null, null, 64],
+  ['OLAK5uy_mockAlbumHarborMother0000000', 'Harbor Mother', 12, 'Mira Vale - Topic', 65],
+  ['OLAK5uy_mockAlbumInnerLight000000000', 'Inner Light', 10, 'Juno Park, Aurora Set and The Night Shift', 66],
+  ['OLAK5uy_mockAlbumPetalsFall000000000', 'Petals Fall', 9, null, null],
+  ['RDTMAK5uy_mockRecapYear0000000000000', 'Recap 2026', 40, null, 67],
+];
+/** The personal mix of `ytmusic=mix`: its songs answer not found. */
+const UNREADABLE_MIX = 'RDTMAK5uy_mockPersonalMix000000000000';
+const coverId = (n: number) => `mockCover${String(n).padStart(2, '0')}`;
+
+function seedMusic(knob: string | null): void {
+  for (let n = 60; n < 70; n += 1) devCovers.set(coverId(n), motif(n));
+  if (!knob) return;
+  const now = Date.now();
+  let lists: MusicList[] = MUSIC_MOCK.map(([id, title, count, channel, cover], i) => ({ id, title, addedAt: now - i * 1000, infoAt: now, ...(count ? { count } : {}), ...(channel ? { channel } : {}), ...(cover !== null ? { cover: coverId(cover) } : {}) }));
+  if (knob === 'none') lists = [];
+  if (knob === 'few') lists = lists.slice(1, 3);
+  if (knob === 'mix') lists = [{ id: UNREADABLE_MIX, title: 'My Supermix', addedAt: now + 1000, infoAt: now }, ...lists];
+  if (knob === 'long')
+    lists = Array.from({ length: 50 }, (_, i) => ({ id: `PLmockMusicLong${String(i).padStart(15, '0')}`, title: `Long list ${i + 1}, ${LONG_STEM}`, count: 100 + i, addedAt: now - i * 1000, infoAt: now, cover: coverId(60 + (i % 8)) }));
+  localStorage.setItem(MUSIC_KEY, JSON.stringify(lists));
+  useMusicLists.setState({ lists });
+}
+
 export function registerYoutubeMocks(): void {
+  seedMusic(new URLSearchParams(window.location.search).get('ytmusic'));
   const mode = () => new URLSearchParams(window.location.search).get('youtube') ?? 'off';
   let setup = !['off', 'rejectsave', 'missing'].includes(mode());
   let signedIn = ['in', 'broken', 'missing'].includes(mode());
@@ -125,10 +162,28 @@ export function registerYoutubeMocks(): void {
     if (lib() === 'slow') return never();
     if (lib() === 'gone') throw new Error('not found');
     if (lib() === 'empty') return { items: [], next: null };
+    if (args?.playlistId === UNREADABLE_MIX) throw new Error('not found');
+    const music = MUSIC_MOCK.findIndex(([id]) => id === args?.playlistId);
+    if (music >= 0) {
+      const count = MUSIC_MOCK[music]![2] ?? 30;
+      return paged(Array.from({ length: count }, (_, i) => video(300 + music * 100 + i, 'yes', SONGS[(i + music) % SONGS.length])), args?.pageToken);
+    }
     const list = playlists().find((p) => p.id === args?.playlistId);
     const n = list?.count ?? 41;
     const all = Array.from({ length: n }, (_, i) => video(i, n >= 30 && !long() ? GREY[i] ?? 'yes' : 'yes'));
     return paged(all, args?.pageToken);
+  });
+  // List details for the Music tab: the invented lists answer; any other id (a pasted link) answers as a curated list of
+  // 20 songs named after its id, and the personal mix answers nothing.
+  mocks.set('wall2_youtube_list_info', (args) => {
+    failing();
+    const ids: string[] = Array.isArray(args?.ids) ? args.ids : [];
+    return ids.flatMap((id): YtListInfo[] => {
+      if (id === UNREADABLE_MIX) return [];
+      const m = MUSIC_MOCK.find(([x]) => x === id);
+      if (m) return [{ id, title: m[1], channel: m[3], thumb: m[4] === null ? null : motif(m[4]), count: m[2] }];
+      return [{ id, title: `Pasted list ${id.slice(-4)}`, channel: null, thumb: motif(68), count: 20 }];
+    });
   });
   mocks.set('wall2_youtube_liked', (args) => {
     failing();
@@ -321,6 +376,11 @@ export function registerYoutubeMocks(): void {
       return;
     }
     playFrom(night, 0, songs);
+    if (new URLSearchParams(window.location.search).get('ytqueue') === 'two') {
+      const [id, title, count, , cover] = MUSIC_MOCK[1]!;
+      const rows = Array.from({ length: 50 }, (_, i) => video(400 + i, 'yes', SONGS[(i + 1) % SONGS.length]));
+      queueList(rows, { list: 'songs', playlistId: id }, { title, thumb: cover === null ? null : motif(cover), count, next: 'p50', pages: 1 });
+    }
     if (what === 'refused') {
       useWatchStore.getState().setNeedsClick(true);
       return;
