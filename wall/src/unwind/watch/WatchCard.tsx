@@ -897,7 +897,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           // (the ceiling). A middle row of the resting card has room for neither: the card grows for its menu (as it does
           // under the pointer), and the menu follows its row as it does.
           limit={list.ref.current}
-          ceiling={host.querySelector<HTMLElement>(':scope > .w-chiprow') ?? fieldRef.current?.form ?? null}
+          ceiling={fieldRef.current?.form ?? null}
           onCramped={grownNow ? undefined : onGrow}
           byKeyboard={rowMenu.byKeyboard}
           onEdit={() => setLinking(rowMenu.key)}
