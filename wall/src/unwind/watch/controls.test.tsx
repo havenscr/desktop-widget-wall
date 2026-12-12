@@ -407,22 +407,56 @@ describe('the wall drives the player', () => {
     expect(useWatchStore.getState().report).toMatchObject({ time: 5, duration: 214, index: 1 });
   });
 
-  it('while the page is hidden takes an item\'s first length and the next item\'s, but not a length that keeps growing', async () => {
+  it('while the page is hidden takes each item\'s length, even when its playlistIndex comes in a later message', async () => {
+    const { win } = await playing('playlist');
     const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     try {
-      const { win } = await playing('playlist');
       send(win, { event: 'infoDelivery', info: { currentTime: 0.4, duration: 214, playlist: ['a', 'b', 'c'], playlistIndex: 0 } });
       expect(useWatchStore.getState().report).toMatchObject({ time: 0, duration: 214 });
-      send(win, { event: 'infoDelivery', info: { currentTime: 0.2, duration: 187, playlistIndex: 1 } });
-      expect(useWatchStore.getState().report).toMatchObject({ time: 0, duration: 187, index: 1 });
       await flush(1000);
-      send(win, { event: 'infoDelivery', info: { currentTime: 40, duration: 190 } });
+      send(win, { event: 'infoDelivery', info: { currentTime: 0.2, duration: 464 } });
+      expect(useWatchStore.getState().report).toMatchObject({ time: 0, duration: 464, index: 0 });
+      send(win, { event: 'infoDelivery', info: { playlistIndex: 1 } });
+      expect(useWatchStore.getState().report).toMatchObject({ duration: 464, index: 1 });
       await flush(1000);
-      send(win, { event: 'infoDelivery', info: { currentTime: 41, duration: 191 } });
-      expect(useWatchStore.getState().report).toMatchObject({ time: 0, duration: 187 });
+      send(win, { event: 'infoDelivery', info: { currentTime: 30 } });
+      expect(useWatchStore.getState().report).toMatchObject({ time: 0, duration: 464 });
     } finally {
       hidden.mockRestore();
     }
+    await flush(1000);
+    send(win, { event: 'infoDelivery', info: { currentTime: 31 } });
+    expect(screen.getByRole('slider', { name: 'Position' }).getAttribute('aria-valuemax')).toBe('464');
+  });
+
+  it('a 0 length arriving after the one-second window does not replace the length held', async () => {
+    const { win } = await playlistAt214();
+    await flush(5000);
+    send(win, { event: 'infoDelivery', info: { currentTime: 100, duration: 0 } });
+    expect(document.querySelector('.w-live')).toBeNull();
+    expect(useWatchStore.getState().report).toMatchObject({ time: 100, duration: 214 });
+  });
+
+  it('a live stream\'s growing length waits for the shown page and the once-a-second limit', async () => {
+    seed();
+    useWatchStore.getState().setTab('watch');
+    useWatchStore.getState().playPinned({ kind: 'live', id: V }, 'A stream');
+    render(<UnwindView />);
+    await flush();
+    const { win } = await frameOf(true);
+    send(win, { event: 'infoDelivery', info: { currentTime: 12, duration: 3600 } });
+    send(win, { event: 'infoDelivery', info: { currentTime: 12.5, duration: 3601 } });
+    expect(useWatchStore.getState().report.duration).toBe(3600);
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      await flush(1000);
+      send(win, { event: 'infoDelivery', info: { currentTime: 14, duration: 3602 } });
+      expect(useWatchStore.getState().report.duration).toBe(3600);
+    } finally {
+      hidden.mockRestore();
+    }
+    send(win, { event: 'infoDelivery', info: { currentTime: 15, duration: 3603 } });
+    expect(useWatchStore.getState().report.duration).toBe(3603);
   });
 
   it('still shows Live for a stream, which reports no length', async () => {
