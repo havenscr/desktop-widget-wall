@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { isKind, kindName, refKey, validId, type WatchKind } from './links';
 import { cleanText, MAX_LABEL, type SavedItem } from './saved';
-import { checkedArt } from '../../music/youtube';
+import { ART_MAX_LEN, checkedArt } from '../../music/youtube';
 import { ownThumb } from './OwnParts';
 import { relinkListeners, useWatchStore } from './store';
 
@@ -62,7 +62,7 @@ export function validSpotifyImage(s: unknown): s is string {
 
 /** True for a YouTube playlist picture address in the exact `mqdefault` shape, or a list's own checked square art. */
 export function validPlaylistArt(s: unknown): s is string {
-  return typeof s === 'string' && s.length <= MAX_ART && (PLAYLIST_ART.test(s) || checkedArt(s) === s);
+  return typeof s === 'string' && ((s.length <= MAX_ART && PLAYLIST_ART.test(s)) || (s.length <= ART_MAX_LEN && checkedArt(s) === s));
 }
 
 /** True when `id` is a valid id for a pin of this kind. */

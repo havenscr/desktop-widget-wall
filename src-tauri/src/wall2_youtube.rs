@@ -600,6 +600,8 @@ fn video_thumb(id: &str) -> String { format!("https://i.ytimg.com/vi/{id}/mqdefa
 enum ThumbKind { Vi, Sp, Gu }
 
 /// The hosts whose pictures the wall's img-src allows besides `i.ytimg.com`.
+/// The longest checked art address, the one cap Rust, `checkedArt` and the pins share (`ART_MAX_LEN` in `wall/src/music/youtube.ts`).
+const ART_MAX_LEN: usize = 512;
 const GOOGLE_IMAGE_HOSTS: [&str; 4] = ["yt3.ggpht.com", "yt4.ggpht.com", "lh3.googleusercontent.com", "yt3.googleusercontent.com"];
 
 fn path_word(s: &str, max: usize) -> bool { (1..=max).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')) }
@@ -623,7 +625,7 @@ fn thumb_kind(url: &str) -> Option<(ThumbKind, String)> {
         if parts.next().is_some() || !valid_playlist_id(list) { return None }
         let (name, ext) = file.rsplit_once('.')?;
         return (path_word(name, 64) && matches!(ext, "jpg" | "jpeg" | "png" | "webp"))
-            .then(|| (ThumbKind::Sp, format!("https://i.ytimg.com/s_p/{list}/{name}.{ext}")));
+            .then(|| (ThumbKind::Sp, format!("https://i.ytimg.com/s_p/{list}/{name}.{ext}"))).filter(|(_, u)| u.len() <= ART_MAX_LEN);
     }
     if !GOOGLE_IMAGE_HOSTS.contains(&host) { return None }
     let words: Vec<&str> = path.split('/').collect();
@@ -632,16 +634,19 @@ fn thumb_kind(url: &str) -> Option<(ThumbKind, String)> {
         let (head, size) = if i + 1 == words.len() { w.split_once('=').map_or((*w, None), |(h, s)| (h, Some(s))) } else { (*w, None) };
         if !path_word(head, 200) || size.is_some_and(|s| !path_word(s, 40)) { return None }
     }
-    Some((ThumbKind::Gu, format!("https://{host}/{path}")))
+    let rebuilt = format!("https://{host}/{path}");
+    (rebuilt.len() <= ART_MAX_LEN).then_some((ThumbKind::Gu, rebuilt))
 }
 
 fn playlist_thumb(url: &str) -> Option<String> { thumb_kind(url).map(|(_, rebuilt)| rebuilt) }
 
-/// The picture of a `playlists.list` row: the largest size asked for that passes, with its shape; and whether any
-/// picture address was there at all.
+/// The picture of a `playlists.list` row, with its shape; and whether any picture address was there at all. The list's own
+/// art (`s_p` or a Google image host) of any size beats a video frame; within one kind the largest size asked for wins.
 fn pick_thumb(p: &Value) -> (Option<(ThumbKind, String)>, bool) {
     let urls: Vec<&str> = ["maxres", "standard", "high", "medium", "default"].iter().filter_map(|size| p.pointer(&format!("/snippet/thumbnails/{size}/url")).and_then(Value::as_str)).collect();
-    (urls.iter().find_map(|u| thumb_kind(u)), !urls.is_empty())
+    let kept: Vec<(ThumbKind, String)> = urls.iter().filter_map(|u| thumb_kind(u)).collect();
+    let own_art = kept.iter().find(|(k, _)| *k != ThumbKind::Vi).cloned();
+    (own_art.or_else(|| kept.into_iter().next()), !urls.is_empty())
 }
 
 /// Shape counts of some picked pictures, as the fixed key words (never an address): kept `vi`, `sp` and `gu`, and `other` for
@@ -2938,6 +2943,26 @@ mod tests {
         assert_eq!(thumb_kind(&format!("https://yt3.ggpht.com/{long}")), None, "a word past 200 characters");
         assert_eq!(thumb_kind(&format!("https://yt3.ggpht.com/a={}", "s".repeat(41))), None, "a size suffix past 40");
         assert_eq!(thumb_kind(&format!("https://i.ytimg.com/s_p/RDCLAK5uy_abc/{}.jpg", "x".repeat(2100))), None, "overlong");
+    }
+
+    #[test]
+    fn a_lists_own_art_of_any_size_beats_a_video_frame_and_the_art_cap_matches_the_front_end() {
+        let row = |t: Value| json!({ "id": "RDCLAK5uy_x", "snippet": { "thumbnails": t } });
+        let got = pick_thumb(&row(json!({
+            "maxres": { "url": format!("https://i.ytimg.com/vi/{VID_A}/maxresdefault.jpg") },
+            "medium": { "url": "https://i.ytimg.com/s_p/RDCLAK5uy_x/mq.jpg?a=b" },
+            "default": { "url": "https://yt3.ggpht.com/small=s88" },
+        }))).0;
+        assert_eq!(got, Some((ThumbKind::Sp, "https://i.ytimg.com/s_p/RDCLAK5uy_x/mq.jpg".to_string())), "art of a smaller size beats a larger frame, and the larger art wins within the kind");
+        let frame_only = pick_thumb(&row(json!({ "high": { "url": format!("https://i.ytimg.com/vi/{VID_A}/hqdefault.jpg") }, "default": { "url": "https://evil.example/x.jpg" } }))).0;
+        assert_eq!(frame_only, Some((ThumbKind::Vi, video_thumb(VID_A))));
+        // One cap for Rust and the front end: the number in `wall/src/music/youtube.ts` is this one.
+        let ts = include_str!("../../wall/src/music/youtube.ts");
+        let n: usize = ts.split("export const ART_MAX_LEN = ").nth(1).and_then(|r| r.split(';').next()).and_then(|v| v.trim().parse().ok()).expect("ART_MAX_LEN in youtube.ts");
+        assert_eq!(n, ART_MAX_LEN);
+        let fits = format!("https://yt3.ggpht.com/{}/{}/{}", "a".repeat(200), "a".repeat(200), "a".repeat(ART_MAX_LEN - "https://yt3.ggpht.com/".len() - 402));
+        assert_eq!(thumb_kind(&fits).map(|(_, u)| u.len()), Some(ART_MAX_LEN));
+        assert_eq!(thumb_kind(&format!("{fits}a")), None, "one character over");
     }
 
     #[test]

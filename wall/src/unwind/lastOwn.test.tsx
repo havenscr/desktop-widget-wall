@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import { playerName } from '../music/players';
@@ -82,6 +82,33 @@ it('own song with no cover of its own shows its video picture; the note stays on
   render(<Unwind />);
   await flush();
   expect(document.querySelector('.u-art img')).toBeNull();
+});
+
+it('a record of another title keeps the note: the own item that failed does not lend its picture', async () => {
+  // The record names one song; the own item is another that the player refused (bad), so the card shows the record's title.
+  resetLastPlayed(record('msedgewebview2'), { ...own('music'), id: 'zzzzzzzzzzz', label: 'Other song', bad: true });
+  render(<Unwind />);
+  await flush();
+  expect(screen.getByText('Night drive mix')).toBeTruthy();
+  expect(document.querySelector('.u-art img')).toBeNull();
+});
+
+it('a song picture that fails shows the note, and a new picture address is tried again', async () => {
+  resetLastPlayed(record('msedgewebview2'), own('music'));
+  render(<Unwind />);
+  await flush();
+  const first = document.querySelector('.u-art img');
+  expect(first?.getAttribute('src')).toBe('https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg');
+  await act(async () => {
+    fireEvent.error(first!);
+  });
+  expect(document.querySelector('.u-art img')).toBeNull();
+  expect(document.querySelector('.u-art svg')).not.toBeNull();
+  await act(async () => {
+    resetLastPlayed(record('msedgewebview2'), { ...own('music'), id: 'bbbbbbbbbbb' });
+  });
+  await flush();
+  expect(document.querySelector('.u-art img')?.getAttribute('src')).toBe('https://i.ytimg.com/vi/bbbbbbbbbbb/mqdefault.jpg');
 });
 
 it('a library pick is started again with the music play path', async () => {

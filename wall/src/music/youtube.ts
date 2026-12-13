@@ -60,6 +60,8 @@ const WORD = (max: number) => new RegExp(`^[A-Za-z0-9_-]{1,${max}}$`);
 const ART_NAME = WORD(64);
 const ART_WORD = WORD(200);
 const ART_SIZE = WORD(40);
+/** The longest checked art address (the rebuilt one): the one cap Rust (`ART_MAX_LEN`), `checkedArt` and the pins share. */
+export const ART_MAX_LEN = 512;
 const GOOGLE_IMAGE_HOSTS = ['yt3.ggpht.com', 'yt4.ggpht.com', 'lh3.googleusercontent.com', 'yt3.googleusercontent.com'];
 
 /**
@@ -83,7 +85,8 @@ export function checkedArt(url: unknown): string | null {
     if (dot < 0) return null;
     const name = parts[2]!.slice(0, dot);
     const ext = parts[2]!.slice(dot + 1);
-    return ART_NAME.test(name) && ['jpg', 'jpeg', 'png', 'webp'].includes(ext) ? `https://i.ytimg.com/s_p/${parts[1]}/${name}.${ext}` : null;
+    const built = `https://i.ytimg.com/s_p/${parts[1]}/${name}.${ext}`;
+    return ART_NAME.test(name) && ['jpg', 'jpeg', 'png', 'webp'].includes(ext) && built.length <= ART_MAX_LEN ? built : null;
   }
   if (!GOOGLE_IMAGE_HOSTS.includes(host)) return null;
   const words = path.split('/');
@@ -94,7 +97,8 @@ export function checkedArt(url: unknown): string | null {
     const head = eq < 0 ? w : w.slice(0, eq);
     if (!ART_WORD.test(head) || (eq >= 0 && !ART_SIZE.test(w.slice(eq + 1)))) return null;
   }
-  return `https://${host}/${path}`;
+  const built = `https://${host}/${path}`;
+  return built.length <= ART_MAX_LEN ? built : null;
 }
 export const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 export const HANDLE = /^[A-Za-z0-9._-]{3,30}$/;

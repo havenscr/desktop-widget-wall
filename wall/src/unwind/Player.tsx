@@ -113,6 +113,8 @@ export function Player() {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   // The item the wall's own player refused to start (Play falls to the unknown state for it).
   const [refused, setRefused] = useState<string | null>(null);
+  // The address of the song picture that failed to load: the note shows for that address only, so a new one tries again.
+  const [badSongArt, setBadSongArt] = useState<string | null>(null);
   useSkyKeepClear('listen-player', box);
 
   // The idle view: the session's own stopped track first, then the last one seen here.
@@ -147,7 +149,10 @@ export function Player() {
       : idleSeen;
   // The wall's own song with no cover of its own (a list's art, or the session's) shows its video's picture, which always
   // exists; the note stays only when there is neither.
-  const songArt = fromWall && own && (own.kind === 'video' || own.kind === 'live') ? ownThumb.url(own.id) : null;
+  // Only when the card shows that item: Play is offered for it, or the title shown is its label. A record of another title
+  // (a failed pick, a sound the web view made) keeps the note.
+  const showsOwn = !!idle && (ownKnown || watchTitle(idle.title) === ownLabel);
+  const songArt = fromWall && own && showsOwn && (own.kind === 'video' || own.kind === 'live') ? ownThumb.url(own.id) : null;
   // Whether the shown track is known to have a video (never a guess): the wall's own Watch item (playing, or the idle
   // card's playable own item), or a saved Watch video whose name is this track's exact title in a YouTube player.
   const idleOwnVideo = fromWall && ownKnown && !!own && own.from === 'watch';
@@ -256,8 +261,8 @@ export function Player() {
           <div className="u-art dim">
             {idle.art ? (
               <img src={idle.art} alt="" onError={() => dropIdleArt(idle.art)} />
-            ) : songArt ? (
-              <img src={songArt} alt="" onError={(e) => (e.currentTarget.hidden = true)} />
+            ) : songArt && badSongArt !== songArt ? (
+              <img src={songArt} alt="" onError={() => setBadSongArt(songArt)} />
             ) : (
               <IconMusic size={72} stroke={1.25} aria-hidden="true" />
             )}
