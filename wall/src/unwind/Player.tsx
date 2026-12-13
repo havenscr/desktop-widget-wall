@@ -20,6 +20,7 @@ import { canPlayLastOwn, playLastOwn } from './lastOwn';
 import { isWallPlayer, ON_THE_WALL, PICK_IN_WATCH, shownSource } from './ownSource';
 import { isSpotifySong, useConfirmSpotify, useSpotifySeen } from './spotifySource';
 import { useOwnView } from './watch/ownPlay';
+import { ownThumb } from './watch/OwnParts';
 import { useWatchStore } from './watch/store';
 import { AUTOPLAY_LINE, musicControls, next as queueNext, playAgain, previous as queuePrevious, useMusicView, type MusicView } from './ytmusic/queue';
 import { StartOnWatch } from './ytmusic/YtFoot';
@@ -144,6 +145,9 @@ export function Player() {
     ownKnown && own && idleSeen && watchTitle(idleSeen.title) !== ownLabel
       ? { title: own.label, artist: '', source: idleSeen.source, art: null }
       : idleSeen;
+  // The wall's own song with no cover of its own (a list's art, or the session's) shows its video's picture, which always
+  // exists; the note stays only when there is neither.
+  const songArt = fromWall && own && (own.kind === 'video' || own.kind === 'live') ? ownThumb.url(own.id) : null;
   // Whether the shown track is known to have a video (never a guess): the wall's own Watch item (playing, or the idle
   // card's playable own item), or a saved Watch video whose name is this track's exact title in a YouTube player.
   const idleOwnVideo = fromWall && ownKnown && !!own && own.from === 'watch';
@@ -250,7 +254,13 @@ export function Player() {
       <div ref={setBox} className="u-player quiet" data-state="idle">
         <div className="u-now">
           <div className="u-art dim">
-            {idle.art ? <img src={idle.art} alt="" onError={() => dropIdleArt(idle.art)} /> : <IconMusic size={72} stroke={1.25} aria-hidden="true" />}
+            {idle.art ? (
+              <img src={idle.art} alt="" onError={() => dropIdleArt(idle.art)} />
+            ) : songArt ? (
+              <img src={songArt} alt="" onError={(e) => (e.currentTarget.hidden = true)} />
+            ) : (
+              <IconMusic size={72} stroke={1.25} aria-hidden="true" />
+            )}
             <VideoCorner show={hasVideo} />
           </div>
           <div className="u-meta">

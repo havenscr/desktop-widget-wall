@@ -55,6 +55,47 @@ export interface YtChannelFound { id: string; title: string; pic: string | null 
 export const PLAYLIST_ID = /^[A-Za-z0-9_-]{2,64}$/;
 export const PAGE_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+
+const WORD = (max: number) => new RegExp(`^[A-Za-z0-9_-]{1,${max}}$`);
+const ART_NAME = WORD(64);
+const ART_WORD = WORD(200);
+const ART_SIZE = WORD(40);
+const GOOGLE_IMAGE_HOSTS = ['yt3.ggpht.com', 'yt4.ggpht.com', 'lh3.googleusercontent.com', 'yt3.googleusercontent.com'];
+
+/**
+ * A YouTube Music list's own square art, checked part by part by the rules `thumb_kind` applies in `wall2_youtube.rs`
+ * and rebuilt from the checked parts: `https://i.ytimg.com/s_p/<list id>/<file>.<jpg|jpeg|png|webp>`, or a path of one to four
+ * words on a Google image host (the last word may end `=<size words>`). https only, an exact host (no port, no user), no
+ * query or fragment, nothing else. Returns the rebuilt address, or null. The video-frame shape (`i.ytimg.com/vi/`) is not
+ * handled here: it is kept as a video id.
+ */
+export function checkedArt(url: unknown): string | null {
+  if (typeof url !== 'string' || url.length > 2048 || !url.startsWith('https://')) return null;
+  const rest = url.slice('https://'.length);
+  const slash = rest.indexOf('/');
+  if (slash < 0) return null;
+  const host = rest.slice(0, slash);
+  const path = rest.slice(slash + 1).split(/[?#]/)[0]!;
+  if (host === 'i.ytimg.com') {
+    const parts = path.split('/');
+    if (parts.length !== 3 || parts[0] !== 's_p' || !PLAYLIST_ID.test(parts[1]!)) return null;
+    const dot = parts[2]!.lastIndexOf('.');
+    if (dot < 0) return null;
+    const name = parts[2]!.slice(0, dot);
+    const ext = parts[2]!.slice(dot + 1);
+    return ART_NAME.test(name) && ['jpg', 'jpeg', 'png', 'webp'].includes(ext) ? `https://i.ytimg.com/s_p/${parts[1]}/${name}.${ext}` : null;
+  }
+  if (!GOOGLE_IMAGE_HOSTS.includes(host)) return null;
+  const words = path.split('/');
+  if (words.length > 4) return null;
+  for (let i = 0; i < words.length; i += 1) {
+    const w = words[i]!;
+    const eq = i === words.length - 1 ? w.indexOf('=') : -1;
+    const head = eq < 0 ? w : w.slice(0, eq);
+    if (!ART_WORD.test(head) || (eq >= 0 && !ART_SIZE.test(w.slice(eq + 1)))) return null;
+  }
+  return `https://${host}/${path}`;
+}
 export const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 export const HANDLE = /^[A-Za-z0-9._-]{3,30}$/;
 const refuse = <T,>(): Promise<T> => Promise.reject(new Error('invalid'));

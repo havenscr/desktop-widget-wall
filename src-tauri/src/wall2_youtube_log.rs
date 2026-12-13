@@ -88,7 +88,7 @@ pub fn line(event: Event, reason: Reason, status: u16, elapsed_ms: u128) -> Stri
 
 /// Count lines: a fixed event word and fixed key words with small numbers, nothing else.
 #[derive(Clone, Copy)]
-pub enum CountEvent { LiveFindUploads, LiveFindActive, LiveFindUpcoming, LiveDetails, LiveOwner, ListInfo }
+pub enum CountEvent { LiveFindUploads, LiveFindActive, LiveFindUpcoming, LiveDetails, LiveOwner, ListInfo, PlaylistSearch }
 impl CountEvent {
     fn word(self) -> &'static str {
         match self {
@@ -98,12 +98,13 @@ impl CountEvent {
             Self::LiveDetails => "live-details",
             Self::LiveOwner => "live-owner",
             Self::ListInfo => "list-info",
+            Self::PlaylistSearch => "playlist-search",
         }
     }
 }
 
 #[derive(Clone, Copy)]
-pub enum Key { Items, Ids, Kept, Found, Asked, Back, Live, Upcoming, Other, Foreign, Reader, Slot, Missing, ThumbVi, ThumbOther }
+pub enum Key { Items, Ids, Kept, Found, Asked, Back, Live, Upcoming, Other, Foreign, Reader, Slot, Missing, ThumbVi, ThumbSp, ThumbGu, ThumbOther }
 impl Key {
     fn word(self) -> &'static str {
         match self {
@@ -121,6 +122,8 @@ impl Key {
             Self::Slot => "slot",
             Self::Missing => "none",
             Self::ThumbVi => "thumb-vi",
+            Self::ThumbSp => "thumb-sp",
+            Self::ThumbGu => "thumb-gu",
             Self::ThumbOther => "thumb-other",
         }
     }

@@ -72,6 +72,18 @@ it('own video known: says "on the wall" and Play starts that item through the Wa
   expect((screen.getByLabelText('Next') as HTMLButtonElement).disabled).toBe(true);
 });
 
+it('own song with no cover of its own shows its video picture; the note stays only with no saved item', async () => {
+  resetLastPlayed(record('msedgewebview2'), own('music'));
+  render(<Unwind />);
+  await flush();
+  expect(document.querySelector('.u-art img')?.getAttribute('src')).toBe('https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg');
+  cleanup();
+  resetLastPlayed(record('msedgewebview2'), null);
+  render(<Unwind />);
+  await flush();
+  expect(document.querySelector('.u-art img')).toBeNull();
+});
+
 it('a library pick is started again with the music play path', async () => {
   resetLastPlayed(record('MSEDGEWEBVIEW2'), own('music'));
   const playMusic = vi.fn(() => true);

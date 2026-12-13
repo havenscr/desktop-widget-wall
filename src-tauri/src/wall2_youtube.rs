@@ -594,13 +594,67 @@ fn parse_duration(text: &str) -> Option<u64> {
 /// A video's picture, built from its checked id: no Google address crosses to the page.
 fn video_thumb(id: &str) -> String { format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg") }
 
-/// A playlist's picture is taken from its snippet only when it is `https://i.ytimg.com/vi/<id>/...`
-/// exactly (so no port, no user and no other host), then rebuilt from that id.
-fn playlist_thumb(url: &str) -> Option<String> {
+/// The shape of a playlist picture that was kept: a video frame, a YouTube Music list's own square art on
+/// `i.ytimg.com/s_p/`, or a Google image host's picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ThumbKind { Vi, Sp, Gu }
+
+/// The hosts whose pictures the wall's img-src allows besides `i.ytimg.com`.
+const GOOGLE_IMAGE_HOSTS: [&str; 4] = ["yt3.ggpht.com", "yt4.ggpht.com", "lh3.googleusercontent.com", "yt3.googleusercontent.com"];
+
+fn path_word(s: &str, max: usize) -> bool { (1..=max).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')) }
+
+/// A playlist's picture is kept only in one of three shapes, each checked part by part (https only, exact host, so no
+/// port and no user; the path from `[A-Za-z0-9_-]` words only; query and fragment dropped) and rebuilt from the
+/// checked parts: `i.ytimg.com/vi/<video id>/...` (rebuilt as that video's mqdefault), `i.ytimg.com/s_p/<list id>/<file>`,
+/// and a path on a Google image host (one to four words, the last one optionally ending `=<size words>`).
+fn thumb_kind(url: &str) -> Option<(ThumbKind, String)> {
     if url.len() > 2048 { return None }
-    let rest = url.strip_prefix("https://i.ytimg.com/vi/")?;
-    let id = rest.get(..11)?;
-    (valid_video_id(id) && rest[11..].starts_with('/')).then(|| video_thumb(id))
+    let rest = url.strip_prefix("https://")?;
+    let (host, tail) = rest.split_once('/')?;
+    let path = tail.split(['?', '#']).next().unwrap_or("");
+    if host == "i.ytimg.com" {
+        if let Some(after) = path.strip_prefix("vi/") {
+            let id = after.get(..11)?;
+            return (valid_video_id(id) && after[11..].starts_with('/')).then(|| (ThumbKind::Vi, video_thumb(id)));
+        }
+        let mut parts = path.strip_prefix("s_p/")?.split('/');
+        let (list, file) = (parts.next()?, parts.next()?);
+        if parts.next().is_some() || !valid_playlist_id(list) { return None }
+        let (name, ext) = file.rsplit_once('.')?;
+        return (path_word(name, 64) && matches!(ext, "jpg" | "jpeg" | "png" | "webp"))
+            .then(|| (ThumbKind::Sp, format!("https://i.ytimg.com/s_p/{list}/{name}.{ext}")));
+    }
+    if !GOOGLE_IMAGE_HOSTS.contains(&host) { return None }
+    let words: Vec<&str> = path.split('/').collect();
+    if words.len() > 4 { return None }
+    for (i, w) in words.iter().enumerate() {
+        let (head, size) = if i + 1 == words.len() { w.split_once('=').map_or((*w, None), |(h, s)| (h, Some(s))) } else { (*w, None) };
+        if !path_word(head, 200) || size.is_some_and(|s| !path_word(s, 40)) { return None }
+    }
+    Some((ThumbKind::Gu, format!("https://{host}/{path}")))
+}
+
+fn playlist_thumb(url: &str) -> Option<String> { thumb_kind(url).map(|(_, rebuilt)| rebuilt) }
+
+/// The picture of a `playlists.list` row: the largest size asked for that passes, with its shape; and whether any
+/// picture address was there at all.
+fn pick_thumb(p: &Value) -> (Option<(ThumbKind, String)>, bool) {
+    let urls: Vec<&str> = ["maxres", "standard", "high", "medium", "default"].iter().filter_map(|size| p.pointer(&format!("/snippet/thumbnails/{size}/url")).and_then(Value::as_str)).collect();
+    (urls.iter().find_map(|u| thumb_kind(u)), !urls.is_empty())
+}
+
+/// Shape counts of some picked pictures, as the fixed key words (never an address): kept `vi`, `sp` and `gu`, and `other` for
+/// rows that had an address that was dropped.
+fn thumb_counts(picked: &[(Option<(ThumbKind, String)>, bool)]) -> [(crate::wall2_youtube_log::Key, u32); 4] {
+    use crate::wall2_youtube_log::Key;
+    let n = |f: &dyn Fn(&(Option<(ThumbKind, String)>, bool)) -> bool| picked.iter().filter(|p| f(p)).count() as u32;
+    [
+        (Key::ThumbVi, n(&|p| matches!(p.0, Some((ThumbKind::Vi, _))))),
+        (Key::ThumbSp, n(&|p| matches!(p.0, Some((ThumbKind::Sp, _))))),
+        (Key::ThumbGu, n(&|p| matches!(p.0, Some((ThumbKind::Gu, _))))),
+        (Key::ThumbOther, n(&|p| p.0.is_none() && p.1)),
+    ]
 }
 
 /// Can this video play outside YouTube? One of the fixed words.
@@ -991,26 +1045,25 @@ fn video_details_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtDetail>, &'stat
 const LIST_INFO_HOURLY: u32 = 6;
 /// How long an id YouTube did not answer for is left out of the next asks.
 const LIST_INFO_NONE_TTL: u64 = 3600;
-const LIST_INFO_FIELDS: &str = "items(id,snippet(title,channelTitle,thumbnails(default/url,medium/url,high/url)),contentDetails/itemCount)";
+const LIST_INFO_FIELDS: &str = "items(id,snippet(title,channelTitle,thumbnails(default/url,medium/url,high/url,standard/url,maxres/url)),contentDetails/itemCount)";
 
 /// A Music list's name, channel, cover and count, from one `playlists.list id=...` read.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct YtListInfo { id: String, title: Option<String>, channel: Option<String>, thumb: Option<String>, count: Option<u64> }
 
-/// One row of a `playlists.list id=` answer, and whether a thumbnail was there that is not an `i.ytimg.com/vi/` one.
-fn list_info_row(p: &Value) -> Option<(YtListInfo, bool)> {
+/// One row of a `playlists.list id=` answer, and what its picture was (see `pick_thumb`).
+fn list_info_row(p: &Value) -> Option<(YtListInfo, (Option<(ThumbKind, String)>, bool))> {
     let id = p.get("id")?.as_str().filter(|id| valid_found_list(id))?.to_string();
-    let urls: Vec<&str> = ["medium", "high", "default"].iter().filter_map(|size| p.pointer(&format!("/snippet/thumbnails/{size}/url")).and_then(Value::as_str)).collect();
-    let thumb = urls.iter().find_map(|u| playlist_thumb(u));
-    let other = thumb.is_none() && !urls.is_empty();
+    let picked = pick_thumb(p);
+    let thumb = picked.0.as_ref().map(|(_, url)| url.clone());
     // A count of 0 or none is `None`: YouTube answers 0 for lists it builds on the fly, and the list is still kept.
     let count = p.pointer("/contentDetails/itemCount").and_then(Value::as_u64).filter(|n| *n > 0);
-    Some((YtListInfo { id, title: clean_text(p.pointer("/snippet/title"), 200), channel: clean_text(p.pointer("/snippet/channelTitle"), 100), thumb, count }, other))
+    Some((YtListInfo { id, title: clean_text(p.pointer("/snippet/title"), 200), channel: clean_text(p.pointer("/snippet/channelTitle"), 100), thumb, count }, picked))
 }
 
 /// Names and covers of 1 to 50 saved Music lists: a day's cache by id, then one `playlists.list` for the rest (at most
 /// `LIST_INFO_HOURLY` an hour, `busy` past it, none after a `quota-all` until midnight Pacific). Ids YouTube does not answer
-/// for are left out, and not asked again for `LIST_INFO_NONE_TTL`. One count line per call (`list-info found none thumb-vi thumb-other`), never an id.
+/// for are left out, and not asked again for `LIST_INFO_NONE_TTL`. One count line per call (`list-info found none thumb-vi thumb-sp thumb-gu thumb-other`), never an id.
 fn list_info_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtListInfo>, &'static str> {
     if ids.is_empty() || ids.len() > 50 || ids.iter().any(|id| !valid_found_list(id)) { return Err(INVALID) }
     let mut ordered: Vec<String> = Vec::new();
@@ -1052,11 +1105,10 @@ fn list_info_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtListInfo>, &'static
                 return Err(word)
             }
         };
-        let rows: Vec<(YtListInfo, bool)> = answer.get("items").and_then(Value::as_array).map(|items| items.iter().filter_map(list_info_row).filter(|(r, _)| missing.contains(&r.id)).collect()).unwrap_or_default();
+        let rows: Vec<(YtListInfo, (Option<(ThumbKind, String)>, bool))> = answer.get("items").and_then(Value::as_array).map(|items| items.iter().filter_map(list_info_row).filter(|(r, _)| missing.contains(&r.id)).collect()).unwrap_or_default();
         use crate::wall2_youtube_log::{write_counts, CountEvent, Key};
-        let vi = rows.iter().filter(|(r, _)| r.thumb.is_some()).count() as u32;
-        let other = rows.iter().filter(|(_, o)| *o).count() as u32;
-        write_counts(CountEvent::ListInfo, &[(Key::Found, rows.len() as u32), (Key::Missing, missing.len().saturating_sub(rows.len()) as u32), (Key::ThumbVi, vi), (Key::ThumbOther, other)]);
+        let [vi, sp, gu, other] = thumb_counts(&rows.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>());
+        write_counts(CountEvent::ListInfo, &[(Key::Found, rows.len() as u32), (Key::Missing, missing.len().saturating_sub(rows.len()) as u32), vi, sp, gu, other]);
         put_lib(gen, |l| {
             for (r, _) in &rows { l.list_info.put(r.id.clone(), now, r.clone()); }
             for id in missing.iter().filter(|id| !rows.iter().any(|(r, _)| &r.id == *id)) { l.list_info_none.put(id.clone(), now, ()); }
@@ -1088,11 +1140,19 @@ fn page_served(gen: u64, list: &str, _token: Option<&str>, next: &Option<String>
     });
 }
 
+/// One `playlist-search` count line for a `playlists.list` answer: how many rows, and the picture shapes (words only).
+fn log_search_thumbs(answer: &Value) {
+    use crate::wall2_youtube_log::{write_counts, CountEvent, Key};
+    let rows = answer.get("items").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let [vi, sp, gu, other] = thumb_counts(&rows.iter().map(pick_thumb).collect::<Vec<_>>());
+    write_counts(CountEvent::PlaylistSearch, &[(Key::Found, rows.len() as u32), vi, sp, gu, other]);
+}
+
 /// The playlists of a `playlists.list` answer, checked and cleaned, in the order given.
 fn playlist_rows(answer: &Value) -> Vec<YtPlaylist> {
     answer.get("items").and_then(Value::as_array).map(|list| list.iter().filter_map(|p| {
         let id = p.get("id")?.as_str().filter(|id| valid_playlist_id(id))?.to_string();
-        let thumb = ["medium", "high", "default"].iter().find_map(|size| p.pointer(&format!("/snippet/thumbnails/{size}/url")).and_then(Value::as_str).and_then(playlist_thumb));
+        let thumb = pick_thumb(p).0.map(|(_, url)| url);
         Some(YtPlaylist { id, title: clean_text(p.pointer("/snippet/title"), 200).unwrap_or_else(|| "Untitled".to_string()), count: p.pointer("/contentDetails/itemCount").and_then(Value::as_u64).unwrap_or(0), thumb })
     }).collect()).unwrap_or_default()
 }
@@ -1106,7 +1166,7 @@ fn playlists_with(ctx: &Ctx, page_token: Option<&str>, fresh: bool) -> Result<Pa
     page_check("p", token, now)?;
     if !fresh { if let Some(page) = with_lib(|l| l.playlists.get(&key, now, LISTS_TTL)) { page_served(gen, "p", token, &page.next, now); return Ok(page) } }
     let mut params = vec![("part", "snippet,contentDetails"), ("mine", "true"), ("maxResults", PAGE_SIZE),
-        ("fields", "nextPageToken,items(id,snippet(title,thumbnails(default/url,medium/url,high/url)),contentDetails/itemCount)")];
+        ("fields", "nextPageToken,items(id,snippet(title,thumbnails(default/url,medium/url,high/url,standard/url,maxres/url)),contentDetails/itemCount)")];
     if let Some(t) = token { params.push(("pageToken", t)); }
     let answer = api_get(ctx, EP_PLAYLISTS, &params, false)?;
     let items = playlist_rows(&answer);
@@ -1335,7 +1395,8 @@ fn search_playlists_run(ctx: &Ctx, gen: u64, query: &str, key: &str, now: u64) -
     let list = if ids.is_empty() { Vec::new() } else {
         let joined = ids.join(",");
         let answer = api_get(ctx, EP_PLAYLISTS, &[("part", "snippet,contentDetails"), ("id", &joined),
-            ("fields", "items(id,snippet(title,thumbnails(default/url,medium/url,high/url)),contentDetails/itemCount)")], false)?;
+            ("fields", "items(id,snippet(title,thumbnails(default/url,medium/url,high/url,standard/url,maxres/url)),contentDetails/itemCount)")], false)?;
+        log_search_thumbs(&answer);
         let mut rows = playlist_rows(&answer);
         rows.retain(|p| ids.contains(&p.id));
         rows.sort_by_key(|p| ids.iter().position(|id| id == &p.id));
@@ -1461,7 +1522,7 @@ fn found_playlist_rows(answer: &Value) -> Vec<YtFoundPlaylist> {
     answer.get("items").and_then(Value::as_array).map(|list| list.iter().filter_map(|p| {
         let id = p.get("id")?.as_str().filter(|id| valid_found_list(id))?.to_string();
         let count = p.pointer("/contentDetails/itemCount").and_then(Value::as_u64).filter(|&n| n > 0 && n < 1_000_000)?;
-        let thumb = ["medium", "high", "default"].iter().find_map(|size| p.pointer(&format!("/snippet/thumbnails/{size}/url")).and_then(Value::as_str).and_then(playlist_thumb));
+        let thumb = pick_thumb(p).0.map(|(_, url)| url);
         let channel_id = p.pointer("/snippet/channelId").and_then(Value::as_str).filter(|c| channels::valid_channel_id(c)).map(str::to_string);
         Some(YtFoundPlaylist { id, title: clean_text(p.pointer("/snippet/title"), 200).unwrap_or_else(|| "Untitled".to_string()), count, thumb, channel: clean_text(p.pointer("/snippet/channelTitle"), CHANNEL_NAME_MAX), channel_id })
     }).collect()).unwrap_or_default()
@@ -1516,8 +1577,9 @@ fn search_mixed_run(ctx: &Ctx, gen: u64, query: &str, key: &str, now: u64) -> Re
     let playlists = if let Some(b) = before.as_ref().filter(|b| !b.no_lists) { b.playlists.clone() } else if wanted.is_empty() { Vec::new() } else {
         let joined = wanted.join(",");
         match api_get(ctx, EP_PLAYLISTS, &[("part", "snippet,contentDetails"), ("id", &joined),
-            ("fields", "items(id,snippet(title,channelTitle,channelId,thumbnails(default/url,medium/url,high/url)),contentDetails/itemCount)")], false) {
+            ("fields", "items(id,snippet(title,channelTitle,channelId,thumbnails(default/url,medium/url,high/url,standard/url,maxres/url)),contentDetails/itemCount)")], false) {
             Ok(answer) => {
+                log_search_thumbs(&answer);
                 let mut rows = found_playlist_rows(&answer);
                 rows.retain(|p| wanted.contains(&p.id));
                 rows.sort_by_key(|p| wanted.iter().position(|id| id == &p.id));
@@ -2852,6 +2914,58 @@ mod tests {
     }
 
     #[test]
+    fn square_art_and_google_image_links_are_rebuilt_from_checked_parts_or_dropped() {
+        let sp = |t: &str| Some((ThumbKind::Sp, t.to_string()));
+        assert_eq!(thumb_kind("https://i.ytimg.com/s_p/RDCLAK5uy_abc-DEF/sddefault.jpg?sqp=-oaym&rs=AMz"), sp("https://i.ytimg.com/s_p/RDCLAK5uy_abc-DEF/sddefault.jpg"));
+        assert_eq!(thumb_kind("https://i.ytimg.com/s_p/OLAK5uy_x/maxres.webp#frag"), sp("https://i.ytimg.com/s_p/OLAK5uy_x/maxres.webp"));
+        for (url, want) in [
+            ("https://yt3.ggpht.com/ab12_-CD/x=s176-c-k?z=1", "https://yt3.ggpht.com/ab12_-CD/x=s176-c-k"),
+            ("https://lh3.googleusercontent.com/Abc123xyz=w544-h544", "https://lh3.googleusercontent.com/Abc123xyz=w544-h544"),
+            ("https://yt3.googleusercontent.com/a/b/c/d", "https://yt3.googleusercontent.com/a/b/c/d"),
+            ("https://yt4.ggpht.com/ytc/AIdro_k", "https://yt4.ggpht.com/ytc/AIdro_k"),
+        ] { assert_eq!(thumb_kind(url), Some((ThumbKind::Gu, want.to_string())), "{url}"); }
+        let long = "x".repeat(300);
+        for bad in [
+            "https://i.ytimg.com/s_p/RDCLAK5uy_abc/../etc.jpg", "https://i.ytimg.com/s_p/RDCLAK5uy_abc/a..jpg", "https://i.ytimg.com/s_p/RDCLAK5uy_abc/a.svg",
+            "https://i.ytimg.com/s_p/RDCLAK5uy_abc/a.jpg/extra", "https://i.ytimg.com/s_p/a%2Fb/x.jpg", "https://i.ytimg.com/s_p//x.jpg", "https://i.ytimg.com/s_p/x",
+            "https://i.ytimg.com:443/s_p/RDCLAK5uy_abc/a.jpg", "https://user@i.ytimg.com/s_p/RDCLAK5uy_abc/a.jpg", "https://i.ytimg.com@evil.example/s_p/RDCLAK5uy_abc/a.jpg",
+            "http://i.ytimg.com/s_p/RDCLAK5uy_abc/a.jpg", "https://evil.i.ytimg.com/s_p/RDCLAK5uy_abc/a.jpg", "https://i.ytimg.com.evil.example/s_p/RDCLAK5uy_abc/a.jpg",
+            "https://yt3.ggpht.com/", "https://yt3.ggpht.com/a/../b", "https://yt3.ggpht.com/a%2Fb", "https://yt3.ggpht.com/a/b/c/d/e", "https://yt3.ggpht.com/a=s1=s2",
+            "https://yt3.ggpht.com/a b", "https://yt3.ggpht.com:8443/a", "https://yt3.ggpht.com@evil.example/a", "https://yt3.ggpht.com.evil.example/a",
+            "https://yt5.ggpht.com/a", "https://lh4.googleusercontent.com/a", "https://googleusercontent.com/a", "https://evil.example/yt3.ggpht.com/a",
+            "javascript:alert(1)", "data:image/png;base64,AAAA", "https:/yt3.ggpht.com/a", "https://yt3.ggpht.com\\a", "https://yt3.ggpht.com/a\\b",
+        ] { assert_eq!(thumb_kind(bad), None, "{bad}"); }
+        assert_eq!(thumb_kind(&format!("https://yt3.ggpht.com/{long}")), None, "a word past 200 characters");
+        assert_eq!(thumb_kind(&format!("https://yt3.ggpht.com/a={}", "s".repeat(41))), None, "a size suffix past 40");
+        assert_eq!(thumb_kind(&format!("https://i.ytimg.com/s_p/RDCLAK5uy_abc/{}.jpg", "x".repeat(2100))), None, "overlong");
+    }
+
+    #[test]
+    fn playlist_searches_log_picture_shapes_as_counts_only() {
+        let _t = exclusive(); token_in_memory();
+        with_lib(|l| *l = Library::new());
+        let creds = FakeCreds::new(Some("r"));
+        let id = |n: u32| format!("RDCLAK5uy_search{n:02}aaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        let item = |n: u32, thumbs: Value| json!({ "id": id(n), "snippet": { "title": format!("List {n}"), "thumbnails": thumbs }, "contentDetails": { "itemCount": 10 } });
+        let found = ok(json!({ "items": (1..=4).map(|n| json!({ "id": { "playlistId": id(n) } })).collect::<Vec<_>>() }));
+        let details = ok(json!({ "items": [
+            item(1, json!({ "medium": { "url": format!("https://i.ytimg.com/vi/{VID_A}/mqdefault.jpg") } })),
+            item(2, json!({ "high": { "url": "https://i.ytimg.com/s_p/RDCLAK5uy_x/hq.jpg?a=b" }, "default": { "url": "https://evil.example/x.jpg" } })),
+            item(3, json!({ "default": { "url": "https://yt3.ggpht.com/abc=s88" } })),
+            item(4, json!({ "default": { "url": "https://evil.example/x.jpg" } })),
+        ] }));
+        let http = FakeHttp::reads(vec![found, details], vec![]);
+        let got = run(&http, &creds, &clock(T0), |c| search_playlists_with(c, "electronic")).unwrap();
+        assert_eq!(got.len(), 4);
+        assert_eq!(got[1].thumb.as_deref(), Some("https://i.ytimg.com/s_p/RDCLAK5uy_x/hq.jpg"), "the largest size that passes wins");
+        assert_eq!(got[2].thumb.as_deref(), Some("https://yt3.ggpht.com/abc=s88"));
+        assert_eq!(got[3].thumb, None);
+        let line = crate::wall2_youtube_log::test_lines().into_iter().rev().find(|l| l.starts_with("playlist-search")).unwrap();
+        assert_eq!(line, "playlist-search found=4 thumb-vi=1 thumb-sp=1 thumb-gu=1 thumb-other=1\n");
+        assert!(!line.contains("RDCLAK") && !line.contains("ytimg") && !line.contains("evil"));
+    }
+
+    #[test]
     fn titles_come_out_clean_and_capped() {
         let dirty = json!("Glass\u{0}\n Harbor\u{202e}\u{200b} \u{2066}live\u{7}");
         assert_eq!(clean_text(Some(&dirty), 200).as_deref(), Some("Glass Harbor live"));
@@ -3348,7 +3462,7 @@ mod tests {
         assert_eq!(got.len(), 2, "the unanswered id and the one not asked are left out, the duplicate asked once");
         assert_eq!(got[0], YtListInfo { id: MIX_ID.into(), title: Some("Electronic Euphoria".into()), channel: Some("Some Channel".into()), thumb: Some(video_thumb(VID_A)), count: Some(75) });
         assert_eq!(got[1].count, None, "a zero count is kept as none");
-        assert_eq!(got[1].thumb, None, "only i.ytimg.com/vi/ covers pass");
+        assert_eq!(got[1].thumb.as_deref(), Some("https://i.ytimg.com/s_p/OLAK5uy_x/maxresdefault.jpg"), "a Music list's own square art passes");
         assert_eq!(got[1].title.as_deref(), Some("PetalsFall"));
         let urls = http.get_urls();
         assert_eq!(urls.len(), 1);
@@ -3360,7 +3474,7 @@ mod tests {
         assert_eq!(http.get_urls().len(), 1);
         // The log line carries counts only.
         let line = crate::wall2_youtube_log::test_lines().into_iter().rev().find(|l| l.starts_with("list-info")).unwrap();
-        assert_eq!(line, "list-info found=2 none=1 thumb-vi=1 thumb-other=1\n");
+        assert_eq!(line, "list-info found=2 none=1 thumb-vi=1 thumb-sp=1 thumb-gu=0 thumb-other=0\n");
         assert!(!line.contains(MIX_ID) && !line.contains("Euphoria"));
         // The unanswered id is not asked again within the hour (no request, so no call of the cap), and is after it.
         let gone = "RDTMAK5uy_gone0000000".to_string();

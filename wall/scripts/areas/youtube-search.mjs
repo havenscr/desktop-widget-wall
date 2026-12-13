@@ -110,6 +110,7 @@ export default {
       state('sorted by Longest first', found(), ['Longest', 'Glass Harbor'], steps(SWITCH, SORT, LONGEST)),
       state('details card open', found(), ['views', 'Aug 2024', 'Two hours of slow synth'], steps(SWITCH, 'hover:.yt-row:nth-child(4)')),
       state('tall, results', found(), ['Glass Harbor', 'Library'], steps(SWITCH, TALL)),
+      state('playlists, a Music list with its own square cover', base('youtube=in&ytlib=full&ytsearch=electronic%20euphoria'), ['Electronic Euphoria', '76'], steps(SWITCH, '.mu-chip:nth-child(2)', 'wait:900', 'hover:.u-foot')),
     ],
   },
   fit: {

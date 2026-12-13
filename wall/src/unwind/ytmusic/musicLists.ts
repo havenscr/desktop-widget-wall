@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { MUSIC_LIST_ID, VIDEO_ID, youtube, type YtListInfo } from '../../music/youtube';
+import { MUSIC_LIST_ID, VIDEO_ID, checkedArt, youtube, type YtListInfo } from '../../music/youtube';
 import { parseMusicList } from '../watch/links';
 import { usePins } from '../watch/pins';
 import { MUSIC_KIND_WORD, songsLine, ytProblem, type MusicKind } from './model';
@@ -7,10 +7,12 @@ import { MUSIC_KIND_WORD, songsLine, ytProblem, type MusicKind } from './model';
 /**
  * The Music tab's saved YouTube Music lists, kept in local storage (`wall2-ytmusic-lists`), added by pasting a list's
  * Share link. YouTube does not let an app read the owner's YouTube Music library, so the wall keeps its own short list:
- * an id, the name and count YouTube gave, and a cover kept only as an 11 letter video id (the address is rebuilt as
- * `https://i.ytimg.com/vi/<id>/mqdefault.jpg` when drawn; no address from Google is stored).
+ * an id, the name and count YouTube gave, and a cover kept as an 11 letter video id (the address is rebuilt as
+ * `https://i.ytimg.com/vi/<id>/mqdefault.jpg` when drawn), or, for a list with its own square art, as `art`: an address
+ * Rust rebuilt from checked parts, checked again by `checkedArt` when read back (a stored value that is not exactly
+ * what `checkedArt` gives back is dropped).
  *
- * Covers, in order: the list's own thumbnail from `playlists.list` (Rust passes only `i.ytimg.com/vi/` ones), then the
+ * Covers, in order: the list's own square art, then its thumbnail from `playlists.list` as a video frame, then the
  * first song's (kept the first time the list opens), then a drawn tile. The wall never reads music.youtube.com pages.
  *
  * A list whose details YouTube does not answer and whose first page answers `not found` (a personal mix the API cannot
@@ -35,6 +37,8 @@ export interface MusicList {
   channel?: string;
   /** A video id whose picture is the cover. */
   cover?: string;
+  /** The list's own square art (a checked `i.ytimg.com/s_p/` or Google image address); wins over `cover`. */
+  art?: string;
   addedAt: number;
   /** When the details were last asked (ms). */
   infoAt?: number;
@@ -68,6 +72,7 @@ export function parseMusicItem(raw: unknown): MusicList | null {
   if (typeof r.count === 'number' && Number.isInteger(r.count) && r.count > 0 && r.count < 1e7) out.count = r.count;
   if (typeof r.channel === 'string' && clean(r.channel, MAX_CHANNEL)) out.channel = clean(r.channel, MAX_CHANNEL);
   if (typeof r.cover === 'string' && VIDEO_ID.test(r.cover)) out.cover = r.cover;
+  if (typeof r.art === 'string' && checkedArt(r.art) === r.art) out.art = r.art;
   if (isTime(r.infoAt)) out.infoAt = r.infoAt;
   if (r.web === true) out.web = true;
   return out;
@@ -114,8 +119,9 @@ function save(lists: readonly MusicList[]): void {
 /** Development builds only: drawn covers the mocks register by video id, so no picture is fetched in a browser check. */
 export const devCovers = new Map<string, string>();
 
-/** The cover's address, rebuilt from the kept video id; null for a drawn tile. */
-export function coverUrl(l: Pick<MusicList, 'cover'>): string | null {
+/** The cover's address: the checked square art, else rebuilt from the kept video id; null for a drawn tile. */
+export function coverUrl(l: Pick<MusicList, 'cover' | 'art'>): string | null {
+  if (l.art && checkedArt(l.art) === l.art) return l.art;
   if (!l.cover || !VIDEO_ID.test(l.cover)) return null;
   if (import.meta.env.DEV && devCovers.has(l.cover)) return devCovers.get(l.cover)!;
   return `https://i.ytimg.com/vi/${l.cover}/mqdefault.jpg`;
@@ -165,7 +171,11 @@ export function mergeInfo(lists: readonly MusicList[], infos: readonly YtListInf
     const channel = info.channel ? clean(info.channel, MAX_CHANNEL) : '';
     if (channel) next.channel = channel;
     const cover = coverIdOf(info.thumb);
-    if (cover) next.cover = cover;
+    const art = cover ? null : checkedArt(info.thumb);
+    if (cover) {
+      next.cover = cover;
+      delete next.art;
+    } else if (art && art === info.thumb) next.art = art;
     delete next.web;
     return next;
   });
@@ -191,7 +201,7 @@ const update = (id: string, patch: (l: MusicList) => MusicList) => setLists(useM
 
 /** Pins of a Music list take its new name and cover (one write, only when they differ). */
 function refreshPins(lists: readonly MusicList[]): void {
-  usePins.getState().refresh(lists.map((l) => ({ kind: 'playlist' as const, id: l.id, name: l.title, art: l.cover ? `https://i.ytimg.com/vi/${l.cover}/mqdefault.jpg` : null })));
+  usePins.getState().refresh(lists.map((l) => ({ kind: 'playlist' as const, id: l.id, name: l.title, art: coverUrl(l) })));
 }
 
 export function getMusicList(id: string): MusicList | null {

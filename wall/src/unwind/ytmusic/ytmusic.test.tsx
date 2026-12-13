@@ -15,6 +15,7 @@ import { useWatchStore } from '../watch/store';
 import { YT_STATUS_POLL_MS } from './status';
 import { useYtQueue } from './queue';
 import { YtMusicSide } from './YtMusicSide';
+import { YtThumb } from './YtParts';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -101,6 +102,16 @@ describe('model', () => {
     expect(searchSpent(5, true)).toBe(true);
     expect(searchSpent(5, false)).toBe(false);
     expect(searchSpent(null, false)).toBe(false);
+  });
+
+  it('draws a list’s own square art only in the exact checked shape, and a tile shows it', () => {
+    const art = 'https://i.ytimg.com/s_p/RDCLAK5uy_abc/sddefault.jpg';
+    expect(safeThumb(art)).toBe(art);
+    expect(safeThumb('https://yt3.ggpht.com/abc=s176')).toBe('https://yt3.ggpht.com/abc=s176');
+    for (const bad of [`${art}?x=1`, 'https://i.ytimg.com/s_p/RDCLAK5uy_abc/a.svg', 'https://yt3.ggpht.com/a/../b', 'https://i.ytimg.com.evil.example/s_p/a/b.jpg']) expect(safeThumb(bad)).toBeNull();
+    const { container } = render(<YtThumb src={art} className="sp-tilecover yt-cover" />);
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(art);
+    cleanup();
   });
 
   it('merges a page without repeating a video', () => {
