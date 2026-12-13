@@ -66,7 +66,7 @@ const GOOGLE_IMAGE_HOSTS = ['yt3.ggpht.com', 'yt4.ggpht.com', 'lh3.googleusercon
 
 /**
  * A YouTube Music list's own square art, checked part by part by the rules `thumb_kind` applies in `wall2_youtube.rs`
- * and rebuilt from the checked parts: `https://i.ytimg.com/s_p/<list id>/<file>.<jpg|jpeg|png|webp>`, or a path of one to four
+ * and rebuilt from the checked parts: `https://i.ytimg.com/s_p/<list id>/<file>.<jpg|jpeg|png|webp>` (or the same under `pl_c`, a list's own set square), or a path of one to four
  * words on a Google image host (the last word may end `=<size words>`). https only, an exact host (no port, no user), no
  * query or fragment, nothing else. Returns the rebuilt address, or null. The video-frame shape (`i.ytimg.com/vi/`) is not
  * handled here: it is kept as a video id.
@@ -80,12 +80,12 @@ export function checkedArt(url: unknown): string | null {
   const path = rest.slice(slash + 1).split(/[?#]/)[0]!;
   if (host === 'i.ytimg.com') {
     const parts = path.split('/');
-    if (parts.length !== 3 || parts[0] !== 's_p' || !PLAYLIST_ID.test(parts[1]!)) return null;
+    if (parts.length !== 3 || (parts[0] !== 's_p' && parts[0] !== 'pl_c') || !PLAYLIST_ID.test(parts[1]!)) return null;
     const dot = parts[2]!.lastIndexOf('.');
     if (dot < 0) return null;
     const name = parts[2]!.slice(0, dot);
     const ext = parts[2]!.slice(dot + 1);
-    const built = `https://i.ytimg.com/s_p/${parts[1]}/${name}.${ext}`;
+    const built = `https://i.ytimg.com/${parts[0]}/${parts[1]}/${name}.${ext}`;
     return ART_NAME.test(name) && ['jpg', 'jpeg', 'png', 'webp'].includes(ext) && built.length <= ART_MAX_LEN ? built : null;
   }
   if (!GOOGLE_IMAGE_HOSTS.includes(host)) return null;

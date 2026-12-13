@@ -609,7 +609,7 @@ fn path_word(s: &str, max: usize) -> bool { (1..=max).contains(&s.len()) && s.by
 /// A playlist's picture is kept only in one of three shapes, each checked part by part (https only, exact host, so no
 /// port and no user; the path from `[A-Za-z0-9_-]` words only; query and fragment dropped) and rebuilt from the
 /// checked parts: `i.ytimg.com/vi/<video id>/...` (rebuilt as that video's mqdefault), `i.ytimg.com/s_p/<list id>/<file>`,
-/// and a path on a Google image host (one to four words, the last one optionally ending `=<size words>`).
+/// `i.ytimg.com/pl_c/<list id>/<file>` (kept as list art), and a path on a Google image host (one to four words, the last one optionally ending `=<size words>`).
 fn thumb_kind(url: &str) -> Option<(ThumbKind, String)> {
     if url.len() > 2048 { return None }
     let rest = url.strip_prefix("https://")?;
@@ -620,12 +620,14 @@ fn thumb_kind(url: &str) -> Option<(ThumbKind, String)> {
             let id = after.get(..11)?;
             return (valid_video_id(id) && after[11..].starts_with('/')).then(|| (ThumbKind::Vi, video_thumb(id)));
         }
-        let mut parts = path.strip_prefix("s_p/")?.split('/');
+        // `s_p` is a Music list's own art; `pl_c` is the square a playlist's owner or the studio set. Same checks, kept as list art.
+        let (dir, after) = if let Some(a) = path.strip_prefix("s_p/") { ("s_p", a) } else { ("pl_c", path.strip_prefix("pl_c/")?) };
+        let mut parts = after.split('/');
         let (list, file) = (parts.next()?, parts.next()?);
         if parts.next().is_some() || !valid_playlist_id(list) { return None }
         let (name, ext) = file.rsplit_once('.')?;
         return (path_word(name, 64) && matches!(ext, "jpg" | "jpeg" | "png" | "webp"))
-            .then(|| (ThumbKind::Sp, format!("https://i.ytimg.com/s_p/{list}/{name}.{ext}"))).filter(|(_, u)| u.len() <= ART_MAX_LEN);
+            .then(|| (ThumbKind::Sp, format!("https://i.ytimg.com/{dir}/{list}/{name}.{ext}"))).filter(|(_, u)| u.len() <= ART_MAX_LEN);
     }
     if !GOOGLE_IMAGE_HOSTS.contains(&host) { return None }
     let words: Vec<&str> = path.split('/').collect();
@@ -643,10 +645,101 @@ fn playlist_thumb(url: &str) -> Option<String> { thumb_kind(url).map(|(_, rebuil
 /// The picture of a `playlists.list` row, with its shape; and whether any picture address was there at all. The list's own
 /// art (`s_p` or a Google image host) of any size beats a video frame; within one kind the largest size asked for wins.
 fn pick_thumb(p: &Value) -> (Option<(ThumbKind, String)>, bool) {
-    let urls: Vec<&str> = ["maxres", "standard", "high", "medium", "default"].iter().filter_map(|size| p.pointer(&format!("/snippet/thumbnails/{size}/url")).and_then(Value::as_str)).collect();
+    let urls = thumb_urls(p);
     let kept: Vec<(ThumbKind, String)> = urls.iter().filter_map(|u| thumb_kind(u)).collect();
     let own_art = kept.iter().find(|(k, _)| *k != ThumbKind::Vi).cloned();
     (own_art.or_else(|| kept.into_iter().next()), !urls.is_empty())
+}
+
+/// The picture addresses of a `playlists.list` row, largest size first.
+fn thumb_urls(p: &Value) -> Vec<&str> {
+    ["maxres", "standard", "high", "medium", "default"].iter().filter_map(|size| p.pointer(&format!("/snippet/thumbnails/{size}/url")).and_then(Value::as_str)).collect()
+}
+
+/// One `thumb-drop host=<h> seg=<s>` line per distinct shape (at most 5 a call) among rows that had a picture address and
+/// kept none. The log function keeps only fixed words, so no id, file name or address can reach the line.
+fn log_drops<'a>(rows: impl Iterator<Item = &'a Value>) {
+    let mut seen: Vec<(&'static str, String)> = Vec::new();
+    for p in rows {
+        if pick_thumb(p).0.is_some() { continue }
+        let Some(url) = thumb_urls(p).first().copied() else { continue };
+        let rest = url.strip_prefix("https://").unwrap_or("");
+        let (host, tail) = rest.split_once('/').unwrap_or((rest, ""));
+        let host = if host == "i.ytimg.com" { "ytimg" } else { GOOGLE_IMAGE_HOSTS.iter().copied().find(|h| *h == host).unwrap_or("other") };
+        let seg = crate::wall2_youtube_log::drop_seg(tail.split(['/', '?', '#']).next().unwrap_or(""));
+        if seen.iter().any(|(h, s)| *h == host && *s == seg) || seen.len() >= 5 { continue }
+        crate::wall2_youtube_log::write_thumb_drop(host, &seg);
+        seen.push((host, seg));
+    }
+}
+
+/// How long a list's first-video frame (or "no answer") is kept.
+const FRAME_TTL: u64 = 24 * 3600;
+/// Calls an hour of the first-video fallback (1 unit each), apart from `LIST_INFO_HOURLY`.
+const FRAME_HOURLY: u32 = 10;
+/// Calls of the fallback in one search or list read, and the time the whole fallback may take.
+const FRAME_PER_READ: u32 = 3;
+const FRAME_BUDGET: Duration = Duration::from_secs(8);
+/// The titles YouTube gives a video that is gone or private; such an item is no picture.
+const GONE_TITLES: [&str; 2] = ["Deleted video", "Private video"];
+
+/// What one search or list read may spend on first-video calls: a few calls, a short time, and nothing more after a
+/// failure that says Google is slow, busy or out of quota.
+struct FrameBudget { calls: u32, until: Instant, stopped: bool }
+impl FrameBudget {
+    fn new() -> Self { Self::with(FRAME_PER_READ, FRAME_BUDGET) }
+    fn with(calls: u32, time: Duration) -> Self { Self { calls, until: Instant::now() + time, stopped: false } }
+}
+
+/// A list's first playable video as a frame address, for a row that kept no picture: one `playlistItems` call with
+/// three items (the first may be a deleted or private video), cached by list id for a day (a "no answer", a list
+/// that is not found or forbidden too) and held to `FRAME_HOURLY` calls an hour and to the read's `FrameBudget`. Any
+/// other failure is a `None` that is not cached and ends the read's fallback; the row keeps the placeholder.
+fn first_frame(ctx: &Ctx, gen: u64, list: &str, budget: &mut FrameBudget) -> Option<String> {
+    if !valid_playlist_id(list) { return None }
+    let now = (ctx.now)();
+    if let Some(kept) = with_lib(|l| l.frames.get(list, now, FRAME_TTL)) { return kept }
+    if budget.stopped || budget.calls == 0 || Instant::now() >= budget.until { return None }
+    let day = pacific_day(now);
+    let hour = now / 3600;
+    let allowed = put_lib(gen, |l| {
+        if l.details_spent_day == day { return false }
+        if l.frame_hour != hour { l.frame_hour = hour; l.frame_count = 0; }
+        if l.frame_count >= FRAME_HOURLY { return false }
+        l.frame_count += 1;
+        true
+    });
+    if allowed != Some(true) { budget.stopped = true; return None }
+    budget.calls -= 1;
+    let sent = std::cell::Cell::new(false);
+    match api_get_status(ctx, EP_ITEMS, &[("part", "snippet"), ("playlistId", list), ("maxResults", "3"), ("fields", "items(snippet(title,resourceId/videoId))")], false, &sent) {
+        Ok(answer) => {
+            let frame = answer.get("items").and_then(Value::as_array).into_iter().flatten().find_map(|item| {
+                let title = item.pointer("/snippet/title").and_then(Value::as_str).unwrap_or("");
+                if GONE_TITLES.contains(&title) { return None }
+                item.pointer("/snippet/resourceId/videoId").and_then(Value::as_str).filter(|id| valid_video_id(id)).map(video_thumb)
+            });
+            put_lib(gen, |l| l.frames.put(list.to_string(), now, frame.clone()));
+            frame
+        }
+        Err((word, status)) => {
+            if word == NOT_FOUND || (word == DOWN && status == 403) {
+                put_lib(gen, |l| l.frames.put(list.to_string(), now, None));
+            } else {
+                budget.stopped = true;
+                put_lib(gen, |l| {
+                    if word == QUOTA_ALL { l.details_spent_day = day; }
+                    else if !sent.get() { l.frame_count = l.frame_count.saturating_sub(1); }
+                });
+            }
+            None
+        }
+    }
+}
+
+/// A row with no kept picture gets its first video's frame.
+fn fill_frame(ctx: &Ctx, gen: u64, id: &str, thumb: &mut Option<String>, budget: &mut FrameBudget) {
+    if thumb.is_none() { *thumb = first_frame(ctx, gen, id, budget); }
 }
 
 /// Shape counts of some picked pictures, as the fixed key words (never an address): kept `vi`, `sp` and `gu`, and `other` for
@@ -769,6 +862,10 @@ struct Library {
     list_info_none: Cache<()>,
     list_info_hour: u64,
     list_info_count: u32,
+    /// A list's first-video frame address (or none), by list id, a day, and the hour's count of the calls that read it.
+    frames: Cache<Option<String>>,
+    frame_hour: u64,
+    frame_count: u32,
     category: Option<String>,
     search_day: i64,
     search_count: u32,
@@ -778,7 +875,7 @@ struct Library {
 }
 impl Library {
     fn new() -> Self {
-        Self { playlists: Cache::new(MAX_LISTS), videos: Cache::new(MAX_LISTS), details: Cache::new(MAX_DETAILS), searches: Cache::new(MAX_SEARCHES), found: Cache::new(MAX_SEARCHES), playlist_searches: Cache::new(MAX_SEARCHES), found_lists: Cache::new(MAX_SEARCHES), mixed_searches: Cache::new(MAX_SEARCHES), found_mixed: Cache::new(MAX_SEARCHES), channel_lists: Cache::new(MAX_CHANNELS), channel_info: Cache::new(MAX_CHANNELS), paging: Cache::new(MAX_LISTS), list_info: Cache::new(MAX_LISTS), list_info_none: Cache::new(MAX_LISTS), list_info_hour: u64::MAX, list_info_count: 0, category: None, search_day: i64::MIN, search_count: 0, details_hour: u64::MAX, details_count: 0, details_spent_day: i64::MIN }
+        Self { playlists: Cache::new(MAX_LISTS), videos: Cache::new(MAX_LISTS), details: Cache::new(MAX_DETAILS), searches: Cache::new(MAX_SEARCHES), found: Cache::new(MAX_SEARCHES), playlist_searches: Cache::new(MAX_SEARCHES), found_lists: Cache::new(MAX_SEARCHES), mixed_searches: Cache::new(MAX_SEARCHES), found_mixed: Cache::new(MAX_SEARCHES), channel_lists: Cache::new(MAX_CHANNELS), channel_info: Cache::new(MAX_CHANNELS), paging: Cache::new(MAX_LISTS), list_info: Cache::new(MAX_LISTS), list_info_none: Cache::new(MAX_LISTS), list_info_hour: u64::MAX, list_info_count: 0, frames: Cache::new(MAX_LISTS), frame_hour: u64::MAX, frame_count: 0, category: None, search_day: i64::MIN, search_count: 0, details_hour: u64::MAX, details_count: 0, details_spent_day: i64::MIN }
     }
     /// Searches made on this Pacific day so far.
     fn used(&mut self, now: u64) -> u32 {
@@ -805,14 +902,18 @@ fn put_lib<R>(gen: u64, f: impl FnOnce(&mut Library) -> R) -> Option<R> {
 fn clear_library(keep_count: bool) {
     let mut guard = lock(&LIB);
     GEN.fetch_add(1, Ordering::SeqCst);
-    let kept = if keep_count { guard.as_ref().map(|l| (l.search_day, l.search_count, l.details_hour, l.details_count, l.details_spent_day)) } else { None };
-    *guard = kept.map(|(day, count, hour, details, spent_day)| {
+    let kept = if keep_count { guard.as_ref().map(|l| (l.search_day, l.search_count, l.details_hour, l.details_count, l.details_spent_day, (l.list_info_hour, l.list_info_count, l.frame_hour, l.frame_count))) } else { None };
+    *guard = kept.map(|(day, count, hour, details, spent_day, (info_hour, info_count, frame_hour, frame_count))| {
         let mut l = Library::new();
         l.search_day = day;
         l.search_count = count;
         l.details_hour = hour;
         l.details_count = details;
         l.details_spent_day = spent_day;
+        l.list_info_hour = info_hour;
+        l.list_info_count = info_count;
+        l.frame_hour = frame_hour;
+        l.frame_count = frame_count;
         l
     });
 }
@@ -865,17 +966,22 @@ fn api_get(ctx: &Ctx, endpoint: &str, params: &[(&str, &str)], search: bool) -> 
 
 /// `api_get`, telling the caller whether a request left the machine (`sent` is set just before it does).
 fn api_get_sent(ctx: &Ctx, endpoint: &str, params: &[(&str, &str)], search: bool, sent: &std::cell::Cell<bool>) -> Result<Value, &'static str> {
+    api_get_status(ctx, endpoint, params, search, sent).map_err(|(word, _)| word)
+}
+
+/// `api_get_sent` with the HTTP status of a refusal (0 when nothing came back), for callers that treat a 403 apart.
+fn api_get_status(ctx: &Ctx, endpoint: &str, params: &[(&str, &str)], search: bool, sent: &std::cell::Cell<bool>) -> Result<Value, (&'static str, u16)> {
     use crate::wall2_youtube_log::{write, Event, Reason};
     let (ok, failed) = if search { (Event::SearchOk, Event::SearchFailed) } else { (Event::ReadOk, Event::ReadFailed) };
     let url = api_url(endpoint, params);
     let started = Instant::now();
     let mut forced = false;
     loop {
-        let token = access_with(ctx.client, forced, ctx.http, ctx.creds)?;
+        let token = access_with(ctx.client, forced, ctx.http, ctx.creds).map_err(|w| (w, 0))?;
         sent.set(true);
         let reply = match ctx.http.get(&url, &token, READ_BODY, READ_TIMEOUT) {
             Ok(r) => r,
-            Err(()) => { write(failed, Reason::Down, 0, started.elapsed().as_millis()); return Err(DOWN) }
+            Err(()) => { write(failed, Reason::Down, 0, started.elapsed().as_millis()); return Err((DOWN, 0)) }
         };
         if reply.status == 401 && !forced { forced = true; continue }
         let outcome = if (200..300).contains(&reply.status) { serde_json::from_slice::<Value>(&reply.body).map_err(|_| DOWN) } else { Err(read_error(&reply, search)) };
@@ -883,7 +989,7 @@ fn api_get_sent(ctx: &Ctx, endpoint: &str, params: &[(&str, &str)], search: bool
             Ok(_) => write(ok, Reason::None, reply.status, started.elapsed().as_millis()),
             Err(word) => write(failed, reason_of(word), reply.status, started.elapsed().as_millis()),
         }
-        return outcome;
+        return outcome.map_err(|word| (word, reply.status));
     }
 }
 
@@ -1110,7 +1216,10 @@ fn list_info_with(ctx: &Ctx, ids: &[String]) -> Result<Vec<YtListInfo>, &'static
                 return Err(word)
             }
         };
-        let rows: Vec<(YtListInfo, (Option<(ThumbKind, String)>, bool))> = answer.get("items").and_then(Value::as_array).map(|items| items.iter().filter_map(list_info_row).filter(|(r, _)| missing.contains(&r.id)).collect()).unwrap_or_default();
+        let mut rows: Vec<(YtListInfo, (Option<(ThumbKind, String)>, bool))> = answer.get("items").and_then(Value::as_array).map(|items| items.iter().filter_map(list_info_row).filter(|(r, _)| missing.contains(&r.id)).collect()).unwrap_or_default();
+        log_drops(answer.get("items").and_then(Value::as_array).into_iter().flatten());
+        let mut budget = FrameBudget::new();
+        for (r, _) in rows.iter_mut() { let id = r.id.clone(); fill_frame(ctx, gen, &id, &mut r.thumb, &mut budget); }
         use crate::wall2_youtube_log::{write_counts, CountEvent, Key};
         let [vi, sp, gu, other] = thumb_counts(&rows.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>());
         write_counts(CountEvent::ListInfo, &[(Key::Found, rows.len() as u32), (Key::Missing, missing.len().saturating_sub(rows.len()) as u32), vi, sp, gu, other]);
@@ -1151,6 +1260,7 @@ fn log_search_thumbs(answer: &Value) {
     let rows = answer.get("items").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
     let [vi, sp, gu, other] = thumb_counts(&rows.iter().map(pick_thumb).collect::<Vec<_>>());
     write_counts(CountEvent::PlaylistSearch, &[(Key::Found, rows.len() as u32), vi, sp, gu, other]);
+    log_drops(rows.iter());
 }
 
 /// The playlists of a `playlists.list` answer, checked and cleaned, in the order given.
@@ -1405,6 +1515,8 @@ fn search_playlists_run(ctx: &Ctx, gen: u64, query: &str, key: &str, now: u64) -
         let mut rows = playlist_rows(&answer);
         rows.retain(|p| ids.contains(&p.id));
         rows.sort_by_key(|p| ids.iter().position(|id| id == &p.id));
+        let mut budget = FrameBudget::new();
+        for p in rows.iter_mut() { let id = p.id.clone(); fill_frame(ctx, gen, &id, &mut p.thumb, &mut budget); }
         rows
     };
     put_lib(gen, |l| { l.playlist_searches.put(key.to_string(), now, list.clone()); });
@@ -1589,6 +1701,8 @@ fn search_mixed_run(ctx: &Ctx, gen: u64, query: &str, key: &str, now: u64) -> Re
                 rows.retain(|p| wanted.contains(&p.id));
                 rows.sort_by_key(|p| wanted.iter().position(|id| id == &p.id));
                 rows.dedup_by(|a, b| a.id == b.id);
+                let mut budget = FrameBudget::new();
+        for p in rows.iter_mut() { let id = p.id.clone(); fill_frame(ctx, gen, &id, &mut p.thumb, &mut budget); }
                 rows
             }
             Err(_) => { no_lists = true; Vec::new() }
@@ -2248,7 +2362,9 @@ mod tests {
         let denied = FakeHttp::new(vec![tokens(Some(&sentinel), Some(&sentinel)), Err(())]);
         let _ = finish_sign_in(&denied, &FakeCreds::new(None), &c, "http://127.0.0.1:1/callback", &sentinel, &sentinel);
         let _ = set_client_with(&FakeCreds::new(None), &sentinel, &sentinel, false);
-        let lines = crate::wall2_youtube_log::test_lines();
+        let all = crate::wall2_youtube_log::test_lines();
+        let (drops, lines): (Vec<String>, Vec<String>) = all.into_iter().partition(|l| l.starts_with("thumb-drop "));
+        assert!(drops.iter().all(|l| drop_line_is_fixed(l)), "{drops:?}");
         assert!(!lines.is_empty());
         for text in &lines {
             assert!(!text.contains("sentinel") && !text.contains(&good_id()) && !text.contains(&good_secret()), "{text}");
@@ -2990,6 +3106,217 @@ mod tests {
         assert!(!line.contains("RDCLAK") && !line.contains("ytimg") && !line.contains("evil"));
     }
 
+    /// A `thumb-drop` line is the two fixed shapes only: a host word and a segment from the allow list or `long`.
+    fn drop_line_is_fixed(line: &str) -> bool {
+        let hosts = ["ytimg", "yt3.ggpht.com", "yt4.ggpht.com", "lh3.googleusercontent.com", "yt3.googleusercontent.com", "other"];
+        let segs = ["vi", "vi_webp", "s_p", "pl_c", "an", "an_webp", "sb", "long"];
+        let Some(rest) = line.strip_prefix("thumb-drop host=").and_then(|r| r.strip_suffix('\n')) else { return false };
+        let Some((host, seg)) = rest.split_once(" seg=") else { return false };
+        hosts.contains(&host) && segs.contains(&seg)
+    }
+
+    #[test]
+    fn pl_c_art_is_kept_rebuilt_and_wins_over_a_frame() {
+        let plc = |t: &str| Some((ThumbKind::Sp, t.to_string()));
+        assert_eq!(thumb_kind("https://i.ytimg.com/pl_c/PLabc_-123/studio_square_thumbnail.jpg?sqp=-oaym&rs=AMz#f"), plc("https://i.ytimg.com/pl_c/PLabc_-123/studio_square_thumbnail.jpg"));
+        assert_eq!(thumb_kind("https://i.ytimg.com/pl_c/PLabc/a.webp"), plc("https://i.ytimg.com/pl_c/PLabc/a.webp"));
+        for bad in [
+            "https://i.ytimg.com.evil.example/pl_c/PLabc/a.jpg", "https://evil.example/pl_c/PLabc/a.jpg", "http://i.ytimg.com/pl_c/PLabc/a.jpg",
+            "https://i.ytimg.com@evil.example/pl_c/PLabc/a.jpg", "https://i.ytimg.com:8080/pl_c/PLabc/a.jpg",
+            "https://i.ytimg.com/pl_c/PLabc/../a.jpg", "https://i.ytimg.com/pl_c/a%2Fb/a.jpg", "https://i.ytimg.com/pl_c/P/a.jpg",
+            "https://i.ytimg.com/pl_c/PLabc/a.svg", "https://i.ytimg.com/pl_c/PLabc/a.jpg/x", "https://i.ytimg.com/pl_c/PLabc", "https://i.ytimg.com/pl_c//a.jpg",
+            "https://i.ytimg.com/pl_x/PLabc/a.jpg", "https://i.ytimg.com/pl_c/PLabc/a%2e.jpg",
+        ] { assert_eq!(thumb_kind(bad), None, "{bad}"); }
+        assert_eq!(thumb_kind(&format!("https://i.ytimg.com/pl_c/PLabc/{}.jpg", "x".repeat(2100))), None, "overlong");
+        let got = pick_thumb(&json!({ "snippet": { "thumbnails": {
+            "high": { "url": format!("https://i.ytimg.com/vi/{VID_A}/hqdefault.jpg") },
+            "default": { "url": "https://i.ytimg.com/pl_c/PLabc/studio_square_thumbnail.jpg?x=1" } } } })).0;
+        assert_eq!(got, plc("https://i.ytimg.com/pl_c/PLabc/studio_square_thumbnail.jpg"), "list art beats a frame");
+    }
+
+    fn fallback_lists(n: u32) -> (Result<HttpReply, ()>, Result<HttpReply, ()>) {
+        let id = |n: u32| format!("RDCLAK5uy_search{n:02}aaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        let found = ok(json!({ "items": (1..=n).map(|n| json!({ "id": { "playlistId": id(n) } })).collect::<Vec<_>>() }));
+        let details = ok(json!({ "items": (1..=n).map(|n| json!({ "id": id(n), "snippet": { "title": format!("List {n}"), "thumbnails": if n == 1 { json!({ "default": { "url": "https://i.ytimg.com/an/abc/x.jpg" } }) } else { json!({ "medium": { "url": format!("https://i.ytimg.com/vi/{VID_A}/mqdefault.jpg") } }) } }, "contentDetails": { "itemCount": 10 } })).collect::<Vec<_>>() }));
+        (found, details)
+    }
+
+    #[test]
+    fn a_row_with_no_kept_picture_gets_its_first_video_once_a_day() {
+        let _t = exclusive(); token_in_memory();
+        with_lib(|l| *l = Library::new());
+        crate::wall2_youtube_log::test_lines();
+        let creds = FakeCreds::new(Some("r"));
+        let (found, details) = fallback_lists(3);
+        let (found2, details2) = fallback_lists(3);
+        let items = ok(json!({ "items": [{ "snippet": { "resourceId": { "videoId": VID_B } } }] }));
+        let http = FakeHttp::reads(vec![found, details, items, found2, details2], vec![]);
+        let at = clock(T0);
+        let got = run(&http, &creds, &at, |c| search_playlists_with(c, "electronic")).unwrap();
+        assert_eq!(got[0].thumb, Some(video_thumb(VID_B)), "the first video's frame");
+        assert_eq!(got[1].thumb, Some(video_thumb(VID_A)));
+        let urls = http.get_urls();
+        assert_eq!(urls.len(), 3, "search, details and exactly one playlistItems call: rows with a picture make none");
+        assert!(urls[2].starts_with("https://www.googleapis.com/youtube/v3/playlistItems?") && urls[2].contains("maxResults=3") && urls[2].contains("fields=items%28snippet%28title%2CresourceId%2FvideoId%29%29"), "{}", urls[2]);
+        // A second search a minute later reads the same list: the frame comes from memory.
+        at.store(T0 + 60, Ordering::SeqCst);
+        let again = run(&http, &creds, &at, |c| search_playlists_with(c, "electronic music")).unwrap();
+        assert_eq!(again[0].thumb, Some(video_thumb(VID_B)));
+        assert_eq!(http.get_urls().iter().filter(|u| u.contains("/playlistItems?")).count(), 1);
+        // The dropped shape is logged as fixed words only.
+        let drops: Vec<String> = crate::wall2_youtube_log::test_lines().into_iter().filter(|l| l.starts_with("thumb-drop")).collect();
+        assert!(drops.contains(&"thumb-drop host=ytimg seg=an\n".to_string()), "{drops:?}");
+        assert!(drops.iter().all(|l| !l.contains("abc") && !l.contains("x.jpg") && !l.contains("http")));
+    }
+
+    #[test]
+    fn a_no_answer_for_the_first_video_is_cached_and_the_hourly_limit_holds() {
+        let _t = exclusive(); token_in_memory();
+        with_lib(|l| *l = Library::new());
+        let creds = FakeCreds::new(Some("r"));
+        let at = clock(T0);
+        let gen = lib_gen();
+        let empty = |n: u32| format!("RDCLAK5uy_empty{n:02}aaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        let http = FakeHttp::reads((0..30).map(|_| ok(json!({ "items": [] }))).collect(), vec![]);
+        assert_eq!(run(&http, &creds, &at, |c| first_frame(c, gen, &empty(0), &mut FrameBudget::new())), None);
+        assert_eq!(run(&http, &creds, &at, |c| first_frame(c, gen, &empty(0), &mut FrameBudget::new())), None);
+        assert_eq!(http.get_urls().len(), 1, "a no-items answer is cached");
+        for n in 1..FRAME_HOURLY { assert_eq!(run(&http, &creds, &at, |c| first_frame(c, gen, &empty(n), &mut FrameBudget::new())), None); }
+        assert_eq!(http.get_urls().len(), FRAME_HOURLY as usize);
+        assert_eq!(run(&http, &creds, &at, |c| first_frame(c, gen, &empty(90), &mut FrameBudget::new())), None);
+        assert_eq!(http.get_urls().len(), FRAME_HOURLY as usize, "past the hour's limit no call is made");
+        at.store(T0 + 3600, Ordering::SeqCst);
+        run(&http, &creds, &at, |c| first_frame(c, gen, &empty(91), &mut FrameBudget::new()));
+        assert_eq!(http.get_urls().len(), FRAME_HOURLY as usize + 1, "the next hour opens again");
+        assert_eq!(run(&http, &creds, &at, |c| first_frame(c, gen, "bad id!", &mut FrameBudget::new())), None);
+        assert_eq!(http.get_urls().len(), FRAME_HOURLY as usize + 1, "an invalid id makes no call");
+    }
+
+    #[test]
+    fn the_first_video_answer_is_checked_before_it_becomes_a_picture() {
+        let _t = exclusive(); token_in_memory();
+        with_lib(|l| *l = Library::new());
+        let creds = FakeCreds::new(Some("r"));
+        let at = clock(T0);
+        let gen = lib_gen();
+        let http = FakeHttp::reads(vec![ok(json!({ "items": [{ "snippet": { "resourceId": { "videoId": "x/../evil" } } }] }))], vec![]);
+        assert_eq!(run(&http, &creds, &at, |c| first_frame(c, gen, "RDCLAK5uy_checkaaaaaaaaaaaaaaaaaaaaaaaaaaaa", &mut FrameBudget::new())), None);
+    }
+
+    fn items_answer(rows: &[(&str, &str)]) -> Result<HttpReply, ()> {
+        ok(json!({ "items": rows.iter().map(|(title, id)| json!({ "snippet": { "title": title, "resourceId": { "videoId": id } } })).collect::<Vec<_>>() }))
+    }
+
+    #[test]
+    fn a_search_makes_at_most_three_fallback_calls() {
+        let _t = exclusive(); token_in_memory();
+        with_lib(|l| *l = Library::new());
+        let creds = FakeCreds::new(Some("r"));
+        let id = |n: u32| format!("RDCLAK5uy_search{n:02}aaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        let found = ok(json!({ "items": (1..=6).map(|n| json!({ "id": { "playlistId": id(n) } })).collect::<Vec<_>>() }));
+        let details = ok(json!({ "items": (1..=6).map(|n| json!({ "id": id(n), "snippet": { "title": format!("List {n}") }, "contentDetails": { "itemCount": 10 } })).collect::<Vec<_>>() }));
+        let http = FakeHttp::reads(vec![found, details, items_answer(&[("a", VID_A)]), items_answer(&[("b", VID_B)]), items_answer(&[("c", VID_A)]), items_answer(&[("d", VID_B)])], vec![]);
+        let got = run(&http, &creds, &clock(T0), |c| search_playlists_with(c, "electronic")).unwrap();
+        assert_eq!(http.get_urls().iter().filter(|u| u.contains("/playlistItems?")).count(), 3, "three calls, then the rest keep the placeholder");
+        assert_eq!(got.iter().filter(|p| p.thumb.is_some()).count(), 3);
+        assert!(got[3..].iter().all(|p| p.thumb.is_none()));
+    }
+
+    #[test]
+    fn the_fallback_stops_after_a_failure_and_when_its_time_is_spent() {
+        let _t = exclusive(); token_in_memory();
+        let creds = FakeCreds::new(Some("r"));
+        let gen = lib_gen();
+        let list = |n: u32| format!("RDCLAK5uy_stop{n:02}aaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        // A transport failure, a 500, a busy answer and a quota answer each end the read's fallback at one call.
+        let quota = reply(403, r#"{"error":{"errors":[{"reason":"quotaExceeded"}]}}"#);
+        let failures: Vec<Result<HttpReply, ()>> = vec![Err(()), reply(500, ""), reply(429, ""), quota];
+        for (n, failure) in failures.into_iter().enumerate() {
+            with_lib(|l| *l = Library::new());
+            let http = FakeHttp::reads(vec![failure, items_answer(&[("a", VID_A)]), items_answer(&[("a", VID_A)])], vec![]);
+            let mut budget = FrameBudget::new();
+            let got: Vec<Option<String>> = (0..3).map(|i| run(&http, &creds, &clock(T0), |c| first_frame(c, gen, &list(n as u32 * 10 + i), &mut budget))).collect();
+            assert_eq!(got, vec![None, None, None], "case {n}");
+            assert_eq!(http.get_urls().len(), 1, "case {n}: no second call after a failure");
+        }
+        // A spent time budget makes no call at all.
+        with_lib(|l| *l = Library::new());
+        let http = FakeHttp::reads(vec![items_answer(&[("a", VID_A)])], vec![]);
+        let mut spent = FrameBudget::with(3, Duration::ZERO);
+        assert_eq!(run(&http, &creds, &clock(T0), |c| first_frame(c, gen, &list(90), &mut spent)), None);
+        assert!(http.get_urls().is_empty());
+    }
+
+    #[test]
+    fn a_list_that_is_not_found_or_forbidden_is_remembered_like_an_empty_one() {
+        let _t = exclusive(); token_in_memory();
+        let creds = FakeCreds::new(Some("r"));
+        let gen = lib_gen();
+        let forbidden = reply(403, r#"{"error":{"errors":[{"reason":"forbidden"}]}}"#);
+        for (n, answer) in [reply(404, ""), forbidden].into_iter().enumerate() {
+            with_lib(|l| *l = Library::new());
+            let list = format!("RDCLAK5uy_gone{n:02}aaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+            let http = FakeHttp::reads(vec![answer, items_answer(&[("a", VID_A)])], vec![]);
+            let mut first = FrameBudget::new();
+            assert_eq!(run(&http, &creds, &clock(T0), |c| first_frame(c, gen, &list, &mut first)), None);
+            assert!(!first.stopped, "case {n}: a list that is gone does not end the fallback for the others");
+            assert_eq!(run(&http, &creds, &clock(T0 + 600), |c| first_frame(c, gen, &list, &mut FrameBudget::new())), None);
+            assert_eq!(http.get_urls().len(), 1, "case {n}: the second search makes no call");
+        }
+    }
+
+    #[test]
+    fn a_deleted_or_private_first_video_is_skipped() {
+        let _t = exclusive(); token_in_memory();
+        with_lib(|l| *l = Library::new());
+        let creds = FakeCreds::new(Some("r"));
+        let gen = lib_gen();
+        let http = FakeHttp::reads(vec![items_answer(&[("Deleted video", VID_A), ("Private video", VID_A), ("Glass Harbor", "bad/../id"), ("Night Drive", VID_B)])], vec![]);
+        let got = run(&http, &creds, &clock(T0), |c| first_frame(c, gen, "RDCLAK5uy_deletedaaaaaaaaaaaaaaaaaaaaaaaaaaa", &mut FrameBudget::new()));
+        assert_eq!(got, Some(video_thumb(VID_B)));
+        let urls = http.get_urls();
+        assert!(urls[0].contains("maxResults=3") && urls[0].contains("title"), "{}", urls[0]);
+    }
+
+    #[test]
+    fn a_new_sign_in_keeps_the_fallback_and_list_info_counts() {
+        let _t = exclusive(); token_in_memory();
+        with_lib(|l| { *l = Library::new(); l.frame_hour = 7; l.frame_count = 9; l.list_info_hour = 7; l.list_info_count = 5; });
+        clear_library(true);
+        assert_eq!(with_lib(|l| (l.frame_hour, l.frame_count, l.list_info_hour, l.list_info_count)), (7, 9, 7, 5));
+        clear_library(false);
+        assert_eq!(with_lib(|l| (l.frame_count, l.list_info_count)), (0, 0));
+    }
+
+    #[test]
+    fn a_mixed_retry_with_a_picture_less_playlist_makes_one_playlist_items_call() {
+        let _t = exclusive(); token_in_memory();
+        with_lib(|l| *l = Library::new());
+        let creds = FakeCreds::new(Some("r"));
+        let at = clock(T0);
+        let http = FakeHttp::reads(vec![mixed_hits(&[("video", VID_A), ("channel", CH_ONE), ("playlist", PL_ONE)]), ok(json!({ "items": [video(VID_A, "Glass Harbor", "PT1S", json!({}))] })), reply(500, ""), reply(500, "")], vec![]);
+        let found = run(&http, &creds, &at, |c| mixed_search_answer(c, "harbor")).unwrap();
+        assert!(found.playlists.is_empty());
+        at.store(T0 + 60, Ordering::SeqCst);
+        let retry = FakeHttp::reads(vec![
+            channel_answer(CH_ONE, "Lofi Harbor", Some("5"), PIC),
+            ok(json!({ "items": [{ "id": PL_ONE, "snippet": { "title": "Rainy window", "channelTitle": "Lofi Harbor", "channelId": CH_ONE }, "contentDetails": { "itemCount": 84 } }] })),
+            items_answer(&[("First", VID_B)]),
+        ], vec![]);
+        let half = run(&retry, &creds, &at, |c| mixed_search_answer(c, "harbor")).unwrap();
+        assert_eq!(half.playlists.iter().map(|p| p.thumb.clone()).collect::<Vec<_>>(), vec![Some(video_thumb(VID_B))]);
+        assert_eq!(retry.get_urls().iter().filter(|u| u.contains("/playlistItems?")).count(), 1);
+    }
+
+    #[test]
+    fn the_drop_line_carries_fixed_words_only() {
+        for ok_seg in ["vi", "vi_webp", "s_p", "pl_c", "an", "an_webp", "sb"] { assert_eq!(crate::wall2_youtube_log::drop_seg(ok_seg), ok_seg); }
+        for bad in ["", "Abc", "abcdefghijk", "a-b", "a1", "x/y", "abc", "zz_q", "id", "studio"] { assert_eq!(crate::wall2_youtube_log::drop_seg(bad), "long", "{bad}"); }
+        crate::wall2_youtube_log::write_thumb_drop("evil.example/secret", "../id");
+        let line = crate::wall2_youtube_log::test_lines().into_iter().rev().find(|l| l.starts_with("thumb-drop")).unwrap();
+        assert_eq!(line, "thumb-drop host=other seg=long\n");
+    }
+
     #[test]
     fn titles_come_out_clean_and_capped() {
         let dirty = json!("Glass\u{0}\n Harbor\u{202e}\u{200b} \u{2066}live\u{7}");
@@ -3267,7 +3594,9 @@ mod tests {
         token_in_memory();
         let titled = FakeHttp::reads(vec![ok(json!({ "items": [item("youtube#video", VID_A, sentinel)] })), reply(403, &hostile)], vec![]);
         let _ = run(&titled, &creds, &clock(T0), |c| items_with(c, "PLsentinel_qzx", None, true));
-        let lines = crate::wall2_youtube_log::test_lines();
+        let all = crate::wall2_youtube_log::test_lines();
+        let (drops, lines): (Vec<String>, Vec<String>) = all.into_iter().partition(|l| l.starts_with("thumb-drop "));
+        assert!(drops.iter().all(|l| drop_line_is_fixed(l)), "{drops:?}");
         assert!(lines.iter().any(|l| l.starts_with("read-failed ")) && lines.iter().any(|l| l.starts_with("search-failed ")));
         for text in &lines {
             assert!(!text.contains("sentinel") && !text.contains("qzx"), "{text}");
@@ -3892,7 +4221,7 @@ mod tests {
         assert!(urls.len() == 2 && urls[0].contains("channels?") && urls[1].contains("playlists?"), "{urls:?}");
         // Long after the partial answer, the kept ids still spare the search: only the playlists are read now.
         at.store(T0 + SEARCH_TTL - 1, Ordering::SeqCst);
-        let last = FakeHttp::reads(vec![ok(json!({ "items": [{ "id": PL_ONE, "snippet": { "title": "Rainy window", "channelTitle": "Lofi Harbor", "channelId": CH_ONE }, "contentDetails": { "itemCount": 84 } }] }))], vec![]);
+        let last = FakeHttp::reads(vec![ok(json!({ "items": [{ "id": PL_ONE, "snippet": { "title": "Rainy window", "channelTitle": "Lofi Harbor", "channelId": CH_ONE, "thumbnails": { "medium": { "url": video_thumb(VID_A) } } }, "contentDetails": { "itemCount": 84 } }] }))], vec![]);
         let full = run(&last, &creds, &at, |c| mixed_search_answer(c, "harbor")).unwrap();
         assert_eq!(full.playlists.iter().map(|p| p.count).collect::<Vec<_>>(), vec![84]);
         assert_eq!(full.channel.map(|c| c.title), Some("Lofi Harbor".to_string()));

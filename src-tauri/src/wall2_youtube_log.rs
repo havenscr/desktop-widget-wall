@@ -190,6 +190,24 @@ pub fn write_counts(event: CountEvent, counts: &[(Key, u32)]) {
     if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
 }
 
+/// The first path segments of a dropped picture address the log may name; any other is `long`.
+const DROP_SEGS: [&str; 7] = ["vi", "vi_webp", "s_p", "pl_c", "an", "an_webp", "sb"];
+
+/// The first path segment of a dropped picture address as the log may show it: one of `DROP_SEGS`, else `long`.
+pub fn drop_seg(raw: &str) -> String {
+    if DROP_SEGS.contains(&raw) { raw.to_string() } else { "long".to_string() }
+}
+
+/// One `thumb-drop host=<h> seg=<s>` line: the host is one of the fixed words, the segment passes `drop_seg` again here.
+pub fn write_thumb_drop(host: &str, seg: &str) {
+    const HOSTS: [&str; 6] = ["ytimg", "yt3.ggpht.com", "yt4.ggpht.com", "lh3.googleusercontent.com", "yt3.googleusercontent.com", "other"];
+    let host = HOSTS.iter().copied().find(|h| *h == host).unwrap_or("other");
+    let text = format!("thumb-drop host={host} seg={}\n", drop_seg(seg));
+    #[cfg(test)]
+    TEST_LINES.lock().unwrap_or_else(|e| e.into_inner()).push(text.clone());
+    if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
+}
+
 pub fn start(dir: Option<std::path::PathBuf>) {
     let Some(dir) = dir else { return };
     let _ = std::fs::create_dir_all(&dir);
