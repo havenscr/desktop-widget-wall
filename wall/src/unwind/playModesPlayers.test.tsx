@@ -9,7 +9,7 @@ import { hideTip } from '../ui/HoverTip';
 import { resetLastPlayed } from './lastPlayed';
 import { Player } from './Player';
 import { resetListenSource } from './spotify/model';
-import { SPOTIFY_MODES_POLL_MS } from './spotify/playModes';
+import { SPOTIFY_MODES_POLL_MS, SPOTIFY_SETTLE_MS } from './spotify/playModes';
 import { readSpotifyStatus, resetSpotifyStatus } from './spotify/status';
 import { playerLink } from './watch/PlayerFrame';
 import { SAVED_KEY } from './watch/saved';
@@ -234,6 +234,34 @@ describe('the Spotify top player', () => {
     fireEvent.click(within(t).getByRole('button', { name: 'Shuffle' }));
     await flush(10);
     expect(within(t).getByRole('button', { name: 'Shuffle' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a read straight after a press that still says the old state does not flip it back; the read after the settle wins', async () => {
+    await show();
+    const t = document.querySelector('.u-player .u-transport') as HTMLElement;
+    // Spotify takes the press but still reports its old state for a while.
+    mocks.set('wall2_spotify_repeat', (args) => {
+      sentRepeat.push(String(args?.state));
+    });
+    fireEvent.click(repeatBtn(t));
+    await flush(10);
+    expect(repeatBtn(t).getAttribute('aria-label')).toBe('Repeat: the whole list');
+    await flush(SPOTIFY_SETTLE_MS - 100);
+    expect(repeatBtn(t).getAttribute('aria-label')).toBe('Repeat: the whole list');
+    // Past the settle, Spotify's own word stands.
+    await flush(200);
+    expect(repeatBtn(t).getAttribute('aria-label')).toBe('Repeat: off');
+  });
+
+  it('two quick presses end on the last one', async () => {
+    await show();
+    const t = document.querySelector('.u-player .u-transport') as HTMLElement;
+    fireEvent.click(repeatBtn(t));
+    fireEvent.click(repeatBtn(t));
+    expect(repeatBtn(t).getAttribute('aria-label')).toBe('Repeat: this one');
+    await flush(SPOTIFY_SETTLE_MS + 100);
+    expect(sentRepeat).toEqual(['context', 'track']);
+    expect(repeatBtn(t).getAttribute('aria-label')).toBe('Repeat: this one');
   });
 
   it('shows neither when Spotify is signed out', async () => {

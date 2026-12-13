@@ -200,6 +200,11 @@ let pending: { pos: number; keepNote: boolean } | null = null;
 let loadTimer: ReturnType<typeof setTimeout> | undefined;
 /** The entry (position and id) whose end or error has been acted on, so a second report of it does nothing. */
 let advancedFor: string | null = null;
+/**
+ * The end (position and id) of the last entry read, with repeat the whole list on, while the list still reads another page:
+ * the queue goes on when that page arrives, or wraps once the read ends with nothing that plays (`retryEnd`).
+ */
+let endWaiting: string | null = null;
 let errorFor: string | null = null;
 /** Set by Play, Shuffle and a row click until the list has been read `AHEAD_ROWS` rows past the pick, or has no more. */
 let ahead = false;
@@ -249,6 +254,7 @@ function load(pos: number, keepNote = false): void {
   pending = null;
   lastLoadAt = Date.now();
   advancedFor = null;
+  endWaiting = null;
   errorFor = null;
   const crossed = segOf(e) !== useYtQueue.getState().seg ? skippedLists(pos) : null;
   if (crossed) crossTo(segOf(e), e.at);
@@ -261,8 +267,9 @@ function load(pos: number, keepNote = false): void {
   if (crossed?.length) setNote(`Skipped ${crossed[0]!.title}: nothing in it plays here.`);
   // The id is checked again right here (`playMusic` refuses anything that is not a video id).
   if (!ID.test(e.id) || !useWatchStore.getState().playMusic(e.id, e.title)) {
-    const n = nextPlayable(pos + 1);
+    // Marked first, so repeat the whole list (`wrapTo`) never wraps back into the refused entry.
     markFailed(e.id, 'removed');
+    const n = nextPlayable(pos + 1) ?? wrapTo();
     if (n !== null) load(n, keepNote);
     return;
   }
@@ -311,6 +318,7 @@ function start(entries: QueueEntry[], pos: number, from: QueueFrom, rows: number
   // An own read in flight belongs to the queue being replaced.
   ownEpoch += 1;
   ownReading = false;
+  endWaiting = null;
   const kept = queuedAfter(useYtQueue.getState()).filter((sg) => !sameList(sg.from, from));
   const keys = new Set(kept.map((sg) => sg.key));
   const tail = keys.size ? useYtQueue.getState().entries.filter((x) => keys.has(segOf(x))) : [];
@@ -387,6 +395,7 @@ export function resetQueue(): void {
   noteTimer = undefined;
   lastLoadAt = -Infinity;
   advancedFor = null;
+  endWaiting = null;
   errorFor = null;
   ahead = false;
   readCeiling = AHEAD_ROWS;
@@ -401,7 +410,9 @@ export function resetQueue(): void {
 /**
  * With repeat the whole list on, the place the queue goes after its last entry: the first entry that plays. Null while
  * repeat is not on, or while the list now on can still read another page (the queue reads on as before, and wraps only
- * once the list is fully read).
+ * once the list is fully read). With repeat the whole list on, `canReadOn` counts a list's own unread page even when
+ * nothing is queued after it, so an unread page is never taken for the end; only the read ceiling, `MAX_PAGES`, a
+ * problem or a list with no reader of its own (a search) ends it early, as each ends the queue without repeat.
  */
 function wrapTo(): number | null {
   const q = useYtQueue.getState();
@@ -452,6 +463,12 @@ export function setQueueShuffle(on: boolean): void {
 export function setQueueRepeat(mode: RepeatMode): void {
   if (useYtQueue.getState().repeat !== mode) useYtQueue.setState({ repeat: mode });
 }
+
+// A queue of one entry cannot repeat the whole list: a stored 'all' becomes 'one', so the button and the end agree
+// (as the Watch row's play modes do for a one-video playlist).
+useYtQueue.subscribe((q) => {
+  if (q.repeat === 'all' && q.entries.length === 1) useYtQueue.setState({ repeat: 'one' });
+});
 
 /** What the queue's shuffle and repeat buttons show: shuffle only while the list now on holds more than one entry. */
 export function queueModes(q: Pick<QueueState, 'entries' | 'seg' | 'shuffled' | 'repeat'>): { shuffle: boolean | null; repeat: RepeatMode; list: boolean } {
@@ -512,6 +529,7 @@ function absorb(): void {
 function maybeGrow(): void {
   if (!isActive()) return;
   absorb();
+  retryEnd();
   const q = useYtQueue.getState();
   if (!q.from) return;
   const near = segEnd(q, q.seg) + 1 - q.pos <= NEAR_END;
@@ -537,14 +555,15 @@ function maybeGrow(): void {
  * the two cannot drift. A token held is not enough: reading stops at the ceiling, at `MAX_PAGES`, on a problem, and for a list
  * a play started with nothing queued after it (it ends where its rows end). A hidden page only pauses `ownRead`, so it still counts.
  */
-function canReadOn(q: Pick<QueueState, 'from' | 'seg' | 'readTo' | 'segments' | 'entries' | 'pos'>): boolean {
+function canReadOn(q: Pick<QueueState, 'from' | 'seg' | 'readTo' | 'segments' | 'entries' | 'pos'> & Partial<Pick<QueueState, 'repeat'>>): boolean {
   if (!q.from || q.readTo >= readCeiling) return false;
   const l = listOf(q.from);
   if (!l) {
     // A queued list once it plays, and the list a play started while a list waits after it (ending it early would skip into that
     // list). A list a play started with nothing queued after it ends where its rows end, as before lists could be queued.
     const own = pagingOf(q.seg);
-    const reads = q.seg !== 0 || queuedAfter(q).length > 0;
+    // With repeat the whole list on, the list a play started reads on too: its end wraps, so it must be its real end.
+    const reads = q.seg !== 0 || queuedAfter(q).length > 0 || q.repeat === 'all';
     return !!(reads && own && own.next && own.from?.list === 'songs' && own.pages < MAX_PAGES);
   }
   return !!(l.key && l.next && !l.problem && l.pages < MAX_PAGES);
@@ -669,6 +688,7 @@ async function ownRead(key: number): Promise<void> {
     if (mine !== ownEpoch) return;
     ownReading = false;
     if (pagingOf(key)?.next === token) savePaging(key, { next: null });
+    retryEnd();
     return;
   }
   if (mine !== ownEpoch) return;
@@ -682,7 +702,9 @@ async function ownRead(key: number): Promise<void> {
   const items = Array.isArray(page?.items) ? page.items : [];
   const have = new Set(q.entries.flatMap((e) => (segOf(e) === key ? [e.id] : [])));
   const tag = key ? { seg: key } : {};
-  const more = items.flatMap((v, i) => (queueable(v, q.failed) && !have.has(v.id) ? [{ ...toEntry(v, base + i), ...tag }] : []));
+  let more = items.flatMap((v, i) => (queueable(v, q.failed) && !have.has(v.id) ? [{ ...toEntry(v, base + i), ...tag }] : []));
+  // Shuffle on for that list: the rows read go in shuffled, after its own (as `absorb` does for the library's rows).
+  if (q.seg === key ? q.shuffled : cur.shuffled) more = shuffle(more);
   const readTo = base + items.length;
   const next = typeof page?.next === 'string' && PAGE_TOKEN.test(page.next) ? page.next : null;
   spliceRows(segEnd(q, key), more, q.seg === key ? { readTo } : {});
@@ -808,8 +830,29 @@ useWatchStore.subscribe((s, p) => {
     }
     const n = nextPlayable(q.pos + 1) ?? wrapTo();
     if (n !== null) request(n);
+    else if (q.repeat === 'all' && canReadOn(q)) {
+      // Repeat the whole list, and a page is still to be read: go on (or wrap) once it arrives or the read ends.
+      endWaiting = key;
+      maybeGrow();
+    }
   }
 });
+
+/** A deferred end (`endWaiting`): the next entry read that plays, else the wrap once the list reads no more. */
+function retryEnd(): void {
+  if (endWaiting === null) return;
+  const q = useYtQueue.getState();
+  const e = q.entries[q.pos];
+  if (!isActive() || !e || keyOf(q.pos, e.id) !== endWaiting || q.repeat !== 'all') {
+    endWaiting = null;
+    return;
+  }
+  const n = nextPlayable(q.pos + 1) ?? wrapTo();
+  if (n !== null) {
+    endWaiting = null;
+    request(n);
+  } else if (!canReadOn(q)) endWaiting = null;
+}
 
 function onError(code: number, pos: number, e: QueueEntry): void {
   const why: FailedWhy | null = code === 100 ? 'removed' : code === 101 || code === 150 ? 'embed' : null;

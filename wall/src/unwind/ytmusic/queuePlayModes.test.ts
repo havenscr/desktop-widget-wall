@@ -5,8 +5,8 @@ import type { YtVideo } from '../../music/youtube';
 import { playerLink } from '../watch/PlayerFrame';
 import { replaysAtEnd } from '../watch/playModes';
 import { resetWatch, useWatchStore } from '../watch/store';
-import { cycleQueueRepeat, jump, LOAD_GAP_MS, musicView, next, playAll, playFrom, queueModes, resetQueue, setQueueRepeat, setQueueShuffle, useYtQueue } from './queue';
-import { resetLibrary } from './store';
+import { cycleQueueRepeat, jump, LOAD_GAP_MS, musicView, next, playAll, playFrom, queueModes, queueReplaysAtEnd, resetQueue, setQueueRepeat, setQueueShuffle, useYtQueue } from './queue';
+import { resetLibrary, useYtLibrary } from './store';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -169,5 +169,96 @@ describe('queue repeat', () => {
     playAll(rows(4), false, SHELF);
     expect(q().repeat).toBe('off');
     expect(q().shuffled).toBe(false);
+  });
+});
+
+describe('queue repeat and the list read in pages', () => {
+  const LIST = { list: 'songs', playlistId: 'PLtest1' } as const;
+  const songsOf = (items: YtVideo[], next: string | null) => ({ items, next, pages: 1, loading: false, loaded: true, problem: null, failed: null, failedFresh: false, readAt: Date.now() });
+  /** The list open in the library with a next page when the play starts, then the library shows another list. */
+  async function startThenLeave(n: number, doShuffle = false) {
+    useYtLibrary.setState({ opened: { id: 'PLtest1', title: 'A list', count: 400, thumb: null } as never, songs: songsOf(rows(n), 'CAUQAA') as never });
+    playAll(rows(n), doShuffle, LIST);
+    await flush(LOAD_GAP_MS);
+    useYtLibrary.setState({ opened: null });
+  }
+  const deferred = () => {
+    let answer: (p: unknown) => void = () => undefined;
+    const asked: unknown[] = [];
+    mocks.set('wall2_youtube_items', (a) => {
+      asked.push(a?.pageToken);
+      return new Promise((r) => {
+        answer = r;
+      });
+    });
+    return { asked, answer: (p: unknown) => answer(p) };
+  };
+
+  it('the whole list reads the next page of a list no longer open, with nothing queued after it, instead of wrapping early', async () => {
+    const read = deferred();
+    await startThenLeave(3);
+    setQueueRepeat('all');
+    jump(2);
+    await flush(LOAD_GAP_MS);
+    expect(read.asked).toEqual(['CAUQAA']);
+    read.answer({ items: [vid(3), vid(4)], next: null });
+    await flush(0);
+    await end();
+    expect(nowId()).toBe(id(3));
+  });
+
+  it('an end while the last page is read wraps once that page holds nothing that plays', async () => {
+    const read = deferred();
+    await startThenLeave(3);
+    setQueueRepeat('all');
+    jump(2);
+    await flush(LOAD_GAP_MS);
+    await end();
+    // Still reading: the queue waits on the last entry.
+    expect(nowId()).toBe(id(2));
+    read.answer({ items: [{ ...vid(3), playable: 'no' }, { ...vid(4), playable: 'no' }], next: null });
+    await flush(LOAD_GAP_MS);
+    expect(nowId()).toBe(id(0));
+  });
+
+  it('rows read for a list with shuffle on go in shuffled', async () => {
+    const read = deferred();
+    await startThenLeave(3);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    // Repeat the whole list makes the list a play started read on by itself once it is no longer open.
+    setQueueRepeat('all');
+    setQueueShuffle(true);
+    jump(q().entries.findIndex((e) => e.at === 2));
+    await flush(LOAD_GAP_MS);
+    read.answer({ items: [vid(3), vid(4), vid(5), vid(6), vid(7)], next: null });
+    await flush(0);
+    const added = ats().filter((a) => a >= 3);
+    expect([...added].sort()).toEqual([3, 4, 5, 6, 7]);
+    expect(added).not.toEqual([3, 4, 5, 6, 7]);
+  });
+});
+
+describe('queue repeat edges', () => {
+  it('an entry the player refuses wraps with the whole list on, never back into the refused one', async () => {
+    const real = w().playMusic;
+    useWatchStore.setState({ playMusic: (v: string, label: string) => (v === id(2) ? false : real(v, label)) });
+    playAll(rows(3), false, SHELF);
+    setQueueRepeat('all');
+    await flush(LOAD_GAP_MS);
+    jump(1);
+    await flush(LOAD_GAP_MS);
+    await end();
+    expect(nowId()).toBe(id(0));
+    expect(q().failed.has(id(2))).toBe(true);
+    useWatchStore.setState({ playMusic: real });
+  });
+
+  it('one entry stores the whole list as this one, so the button and the end agree', async () => {
+    playFrom(rows(1), 0, SHELF);
+    await flush(LOAD_GAP_MS);
+    setQueueRepeat('all');
+    expect(q().repeat).toBe('one');
+    expect(queueModes(q()).repeat).toBe('one');
+    expect(queueReplaysAtEnd()).toBe(true);
   });
 });
