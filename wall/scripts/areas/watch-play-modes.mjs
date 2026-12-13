@@ -41,7 +41,7 @@ function measureRow() {
   if (row.scrollWidth > row.clientWidth + 0.5) fails.push('the row overflows (' + row.scrollWidth + ' in ' + row.clientWidth + ')');
   if (r.width > 460.5) fails.push('the row is ' + r0(r.width) + ' px wide (460 at most)');
   const kids = [...row.children];
-  const order = kids.map((e) => (e.classList.contains('w-ctl-line') ? '|' : e.getAttribute('aria-label') || String(e.className).split(' ')[0]));
+  const order = kids.map((e) => (e.classList.contains('w-ctl-line') ? '|' : (e.getAttribute('aria-label') || '').replace(/^Repeat: .*/, 'Repeat') || String(e.className).split(' ')[0]));
   const lit = {};
   let unlitBorder = null;
   let right = 0;
@@ -49,7 +49,8 @@ function measureRow() {
     const b = e.getBoundingClientRect();
     right = Math.max(right, b.right);
     if (e.tagName !== 'BUTTON') continue;
-    const label = e.getAttribute('aria-label') || '';
+    // Repeat is named by its state ("Repeat: off"); the order and lit checks read it as Repeat.
+    const label = (e.getAttribute('aria-label') || '').replace(/^Repeat: .*/, 'Repeat');
     if (b.left < r.left - 0.5 || b.right > r.right + 0.5) fails.push(label + ' leaves the row');
     const hit = document.elementFromPoint(Math.round((b.left + b.right) / 2), Math.round((b.top + b.bottom) / 2));
     if (!hit || !e.contains(hit)) fails.push('the topmost thing at the centre of ' + label + ' is ' + (hit ? String(hit.className).split(' ')[0] || hit.tagName : 'nothing'));

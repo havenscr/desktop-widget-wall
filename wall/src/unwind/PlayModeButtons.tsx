@@ -4,7 +4,7 @@ import { tip } from '../ui/HoverTip';
 /** Repeat's three states: off, the whole list, this one (a small "1" badge). */
 export type RepeatMode = 'off' | 'all' | 'one';
 
-/** The tip and the name each state carries. */
+/** The tip each state carries; repeat's is its accessible name too, so a screen reader hears which repeat is on. */
 export const SHUFFLE_TIP = { on: 'Shuffle: on', off: 'Shuffle: off' } as const;
 export const REPEAT_TIP: Record<RepeatMode, string> = { off: 'Repeat: off', all: 'Repeat: the whole list', one: 'Repeat: this one' };
 
@@ -34,7 +34,7 @@ export function ShuffleButton({ on, onToggle, className, size }: Common & { on: 
 /** Repeat: a round button that cycles its states, lit while on, with a "1" badge for this one. */
 export function RepeatButton({ mode, onCycle, className, size }: Common & { mode: RepeatMode; onCycle: () => void }) {
   return (
-    <button type="button" className={`${className} pm-btn${mode !== 'off' ? ' on' : ''}`} aria-label="Repeat" aria-pressed={mode !== 'off'} data-repeat={mode} {...tip(REPEAT_TIP[mode])} onClick={onCycle}>
+    <button type="button" className={`${className} pm-btn${mode !== 'off' ? ' on' : ''}`} aria-label={REPEAT_TIP[mode]} aria-pressed={mode !== 'off'} data-repeat={mode} {...tip(REPEAT_TIP[mode])} onClick={onCycle}>
       <IconRepeat size={size} aria-hidden="true" />
       {mode === 'one' ? (
         <span className="pm-one" aria-hidden="true">

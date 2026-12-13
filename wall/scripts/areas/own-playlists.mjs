@@ -144,7 +144,8 @@ const measureOwn = () => {
         const m = R(menu);
         if (m.l < 783 || m.r > 1085) fails.push('the menu spans x ' + num(m.l) + ' to ' + num(m.r) + ' (784 to 1084)');
         if (!near(m.w, 300, 2)) fails.push('the menu is ' + num(m.w) + ' px wide (300)');
-        if (!near(m.t, 313, 3)) fails.push('the menu starts at y ' + num(m.t) + ' (313, 6 px under the row)');
+        // The row's 40 px buttons end at y 302 (Play, 52 px, sets the row's height), and the menu opens 6 px under them.
+        if (!near(m.t, 308, 3)) fails.push('the menu starts at y ' + num(m.t) + ' (308, 6 px under the row)');
         if (m.b > 660) fails.push('the menu ends at y ' + num(m.b) + ", into the strip's foot");
         const items = [...menu.querySelectorAll('[role="menuitem"]')];
         if (items.length < 3) fails.push('the menu has ' + items.length + ' rows');

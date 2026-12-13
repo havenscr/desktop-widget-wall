@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import { useSkyStore } from '../../horizon/sky';
@@ -439,17 +439,46 @@ describe('review fixes: focus after a mouse click, and the keys on a button', ()
     }
   });
 
-  it('Escape on a focused button does nothing; Escape on the page stops the video and is default-prevented; Escape with nothing playing is left alone', async () => {
+  it('Escape on a focused button, link or radio outside the row does nothing; Escape on the page stops the video and is default-prevented; Escape with nothing playing is left alone', async () => {
     await playing();
-    const stopBtn = screen.getByRole('button', { name: 'Mute' });
-    act(() => stopBtn.focus());
-    expect(fireEvent.keyDown(stopBtn, { key: 'Escape' })).toBe(true);
-    expect(useWatchStore.getState().playing).not.toBeNull();
-    act(() => stopBtn.blur());
+    const host = document.createElement('div');
+    host.innerHTML = '<button type="button">Elsewhere</button><a href="#x">A link</a><div role="radio" tabindex="0">A radio</div>';
+    document.body.appendChild(host);
+    for (const el of [...host.children] as HTMLElement[]) {
+      act(() => el.focus());
+      expect(fireEvent.keyDown(el, { key: 'Escape' }), el.textContent!).toBe(true);
+      expect(useWatchStore.getState().playing, el.textContent!).not.toBeNull();
+    }
+    host.remove();
     expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(false);
     expect(useWatchStore.getState().playing).toBeNull();
     // Nothing playing: the key goes on to leave fullscreen.
     expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(true);
+  });
+});
+
+describe('Escape on the control row (the YouTube row has no Stop)', () => {
+  it('Escape on a focused row button (Mute, Pause) stops the video and is default-prevented', async () => {
+    for (const name of ['Mute', 'Pause']) {
+      await playing();
+      const b = within(document.querySelector<HTMLElement>('.w-now > .w-ctl')!).getByRole('button', { name });
+      act(() => b.focus());
+      expect(fireEvent.keyDown(b, { key: 'Escape' }), name).toBe(false);
+      expect(useWatchStore.getState().playing, name).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('Escape on a row button does nothing while a menu is open', async () => {
+    await playing();
+    const b = within(document.querySelector<HTMLElement>('.w-now > .w-ctl')!).getByRole('button', { name: 'Mute' });
+    const host = document.createElement('div');
+    host.innerHTML = '<div role="menu"></div>';
+    document.body.appendChild(host);
+    act(() => b.focus());
+    expect(fireEvent.keyDown(b, { key: 'Escape' })).toBe(true);
+    expect(useWatchStore.getState().playing).not.toBeNull();
+    host.remove();
   });
 });
 

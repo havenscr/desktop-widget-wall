@@ -85,12 +85,16 @@ function send(win: Window, info: object) {
   });
 }
 
+/** Repeat is named by its state ("Repeat: off"); the helpers below read any of them as Repeat. */
+const REPEAT_NAME = /^Repeat: /;
+const named = (name: string) => (name === 'Repeat' ? REPEAT_NAME : name);
+
 /** The row's buttons and its line, by name, in order (the line as `|`). */
 const rowOrder = () =>
-  [...document.querySelector('.w-now > .w-ctl')!.children].map((el) => (el.classList.contains('w-ctl-line') ? '|' : (el.getAttribute('aria-label') ?? el.className)));
+  [...document.querySelector('.w-now > .w-ctl')!.children].map((el) => (el.classList.contains('w-ctl-line') ? '|' : (el.getAttribute('aria-label')?.replace(/^Repeat: .*/, 'Repeat') ?? el.className)));
 
-const btn = (name: string) => within(document.querySelector<HTMLElement>('.w-now > .w-ctl')!).getByRole('button', { name });
-const queryBtn = (name: string) => within(document.querySelector<HTMLElement>('.w-now > .w-ctl')!).queryByRole('button', { name });
+const btn = (name: string) => within(document.querySelector<HTMLElement>('.w-now > .w-ctl')!).getByRole('button', { name: named(name) });
+const queryBtn = (name: string) => within(document.querySelector<HTMLElement>('.w-now > .w-ctl')!).queryByRole('button', { name: named(name) });
 
 async function tipOf(el: HTMLElement) {
   resetTip();
@@ -191,16 +195,17 @@ describe('the buttons cycle, with their tips', () => {
     const { post } = await playing('playlist');
     post!.mockClear();
     const repeat = btn('Repeat');
-    const seen: [string | null, string | null, string | null][] = [];
+    const seen: [string | null, string | null, string | null, string | null][] = [];
     for (let i = 0; i < 4; i += 1) {
-      seen.push([repeat.getAttribute('aria-pressed'), await tipOf(repeat), repeat.querySelector('.pm-one')?.textContent ?? null]);
+      seen.push([repeat.getAttribute('aria-label'), repeat.getAttribute('aria-pressed'), await tipOf(repeat), repeat.querySelector('.pm-one')?.textContent ?? null]);
       await act(async () => repeat.click());
     }
+    // The name says the state, so the whole list and this one do not sound the same.
     expect(seen).toEqual([
-      ['false', 'Repeat: off', null],
-      ['true', 'Repeat: the whole list', null],
-      ['true', 'Repeat: this one', '1'],
-      ['false', 'Repeat: off', null],
+      ['Repeat: off', 'false', 'Repeat: off', null],
+      ['Repeat: the whole list', 'true', 'Repeat: the whole list', null],
+      ['Repeat: this one', 'true', 'Repeat: this one', '1'],
+      ['Repeat: off', 'false', 'Repeat: off', null],
     ]);
     expect(sent(post!)).toEqual([cmd('setLoop', [true]), cmd('setLoop', [false]), cmd('setLoop', [false]), cmd('setLoop', [true])]);
   });
@@ -211,6 +216,7 @@ describe('the buttons cycle, with their tips', () => {
     const repeat = btn('Repeat');
     await act(async () => repeat.click());
     expect(await tipOf(repeat)).toBe('Repeat: this one');
+    expect(repeat.getAttribute('aria-label')).toBe('Repeat: this one');
     expect(repeat.querySelector('.pm-one')).not.toBeNull();
     await act(async () => repeat.click());
     expect(await tipOf(repeat)).toBe('Repeat: off');
@@ -271,6 +277,38 @@ describe('repeat this one replays at the end', () => {
     post!.mockClear();
     send(win!, { playerState: 0, playlist: ['a', 'b', 'c'], playlistIndex: 1 });
     expect(sent(post!)).toEqual([cmd('playVideoAt', [1])]);
+  });
+
+  it('a playlist item that the player moved past just before its end: sent back to the item that started, not the next', async () => {
+    const { win, post } = await playing('playlist');
+    send(win!, { playerState: 1, playlist: ['a', 'b', 'c'], playlistIndex: 1 });
+    await act(async () => btn('Repeat').click());
+    await act(async () => btn('Repeat').click());
+    expect(btn('Repeat').getAttribute('data-repeat')).toBe('one');
+    post!.mockClear();
+    send(win!, { playlistIndex: 2 });
+    send(win!, { playerState: 0 });
+    expect(sent(post!)).toEqual([cmd('playVideoAt', [1])]);
+  });
+
+  it('a playlist that turns out to hold one video after repeat the whole list was set: repeat this one, and the loop off', async () => {
+    const { win, post } = await playing('playlist');
+    send(win!, { playerState: 1, currentTime: 10, duration: 200 });
+    await act(async () => btn('Repeat').click());
+    expect(btn('Repeat').getAttribute('data-repeat')).toBe('all');
+    post!.mockClear();
+    send(win!, { playlist: ['a'], playlistIndex: 0 });
+    expect(sent(post!)).toEqual([cmd('setLoop', [false])]);
+    const repeat = btn('Repeat');
+    expect(repeat.getAttribute('data-repeat')).toBe('one');
+    expect(repeat.getAttribute('aria-label')).toBe('Repeat: this one');
+    expect(repeat.getAttribute('aria-pressed')).toBe('true');
+    expect(queryBtn('Shuffle')).toBeNull();
+    // At its end it plays again rather than reading as ended.
+    post!.mockClear();
+    send(win!, { playerState: 0 });
+    expect(sent(post!)).toEqual([cmd('playVideoAt', [0])]);
+    expect(useWatchStore.getState().report.ended).toBe(false);
   });
 
   it('a playlist with repeat the whole list: its last item ending is not an end (the player starts it again)', async () => {

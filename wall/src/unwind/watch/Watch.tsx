@@ -511,8 +511,9 @@ export function useControlsFade(canRest: boolean, peek: boolean) {
  * The Watch tab's keys while something plays: Tab wakes the controls (and moves through them as
  * usual); Space plays or pauses when the focus is on the page, the stage or the left block outside
  * a button (a focused button keeps its own Space press), never in a field; Escape stops the video
- * unless the focus is in a field or a sheet, drawer, dialog or menu is open (those take Escape
- * first). Mounted only with the Watch panel, so no key reaches the video from another place or tab.
+ * unless the focus is in a field, on a link, a radio or a button outside the control row, or a
+ * sheet, drawer, dialog or menu is open (those take Escape first). The row has no Stop for
+ * YouTube, so Escape on one of its buttons (Mute, Play and the rest) is how a keyboard stops. Mounted only with the Watch panel, so no key reaches the video from another place or tab.
  */
 function useWatchKeys(on: boolean, youtube: boolean, wake: () => void) {
   useEffect(() => {
@@ -526,8 +527,11 @@ function useWatchKeys(on: boolean, youtube: boolean, wake: () => void) {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
       const t = e.target instanceof Element ? e.target : null;
       if (typing(t) || typing(document.activeElement)) return;
-      // Neither key acts on a button, a link or a radio: they keep their own presses.
-      if (t && t.closest('button, [role="radio"], [role="button"], a')) return;
+      // Neither key acts on a button, a link or a radio: they keep their own presses. The one exception is Escape on a
+      // plain button of the control row, which stops (the row has no Stop for YouTube).
+      const control = t ? t.closest('button, [role="radio"], [role="button"], a') : null;
+      const rowButton = e.key === 'Escape' && control instanceof HTMLButtonElement && !control.hasAttribute('role') && control.closest('.w-ctl') !== null && control.closest('[role="menu"], [role="dialog"], [role="listbox"]') === null;
+      if (control && !rowButton) return;
       if (e.key === 'Escape') {
         if (somethingOpen()) return;
         // Taken here, so the same press does not also leave fullscreen (a second Escape does).

@@ -37,6 +37,13 @@ function playKey(w: Pick<WatchState, 'playing' | 'source' | 'restart'>): string 
 useWatchStore.subscribe((w) => {
   const key = playKey(w);
   if (key !== useEmbedModes.getState().key) useEmbedModes.setState({ key, ...OFF });
+  // A playlist that turns out to hold one video cannot repeat the whole list: repeat stays on as "this one", and the
+  // player's own loop is turned off with it, so the row, the player and the end all agree.
+  const e = useEmbedModes.getState();
+  if (key !== null && e.key === key && w.playing?.kind === 'playlist' && w.report.count === 1 && e.repeat === 'all') {
+    useEmbedModes.setState({ repeat: 'one' });
+    playerLink.send('setLoop', [false]);
+  }
 });
 
 export function resetPlayModes(): void {
@@ -65,9 +72,9 @@ export function playModesFor(item: WatchRef, own: Pick<OwnView, 'count' | 'shuff
   }
   if (queued) return NONE;
   if (item.kind === 'playlist') {
-    // A playlist is a list until the player says it holds one video.
+    // A playlist is a list until the player says it holds one video; then the whole list is this one.
     const list = count !== 1;
-    const repeat = !list && embed.repeat === 'all' ? 'off' : embed.repeat;
+    const repeat = !list && embed.repeat === 'all' ? 'one' : embed.repeat;
     return { shuffle: list ? embed.shuffle : null, repeat, list };
   }
   return { shuffle: null, repeat: embed.repeat === 'all' ? 'off' : embed.repeat, list: false };

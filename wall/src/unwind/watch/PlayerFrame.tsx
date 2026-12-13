@@ -90,6 +90,9 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   // whose own length has not come yet (its time then stays unshown: with no length it would read as Live).
   const lastIndex = useRef<number | null>(null);
   const noLength = useRef(false);
+  // The playlist index of the item that last started playing: repeat "this one" goes back to it (the player can name the
+  // next index just before it says the item ended).
+  const playingIndex = useRef<number | null>(null);
   // The playlist moved and the new item has not yet said whether it has a length: the length held may be its own (a player can
   // send it just before the index), so it stays until the item answers with a length (taken) or a 0 (the old one is dropped).
   const moved = useRef(false);
@@ -147,6 +150,7 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
     if (!youtube || poster) return;
     heard.current = false;
     lastIndex.current = null;
+    playingIndex.current = null;
     noLength.current = false;
     moved.current = false;
     const on = (e: MessageEvent) => {
@@ -172,6 +176,7 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
       if (Object.keys(list).length) st.setReport(list);
       takeVideoInfo(item, info);
       if (info.state === 'playing') {
+        playingIndex.current = useWatchStore.getState().report.index;
         followPlayer(false);
         if (!st.report.started) {
           st.setReport({ started: true, ended: false });
@@ -182,9 +187,9 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
         followPlayer(true);
       } else if (info.state === 'ended' && replaysAtEnd()) {
         // Repeat "this one": the item starts again and its end is never published, so nothing moves on (a playlist made
-        // on the wall, Next). A YouTube playlist has already moved on by itself, so it is sent back to the item that ended.
-        const r = useWatchStore.getState().report;
-        if (item.kind === 'playlist') post(commandMessage('playVideoAt', [r.index]));
+        // on the wall, Next). A YouTube playlist may already have named the next item, so it is sent back to the item that
+        // started playing (the index held then, not the last one heard).
+        if (item.kind === 'playlist') post(commandMessage('playVideoAt', [playingIndex.current ?? useWatchStore.getState().report.index]));
         else {
           post(commandMessage('seekTo', [0, true]));
           post(commandMessage('playVideo'));
