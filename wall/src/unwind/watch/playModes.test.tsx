@@ -10,7 +10,7 @@ import { usePlaceStore } from '../../state/places';
 import { HoverTipLayer, resetTip, TIP_DELAY_MS } from '../../ui/HoverTip';
 import { resetLastPlayed } from '../lastPlayed';
 import { nextRepeat } from '../PlayModeButtons';
-import { LOAD_GAP_MS, playAll, resetQueue } from '../ytmusic/queue';
+import { LOAD_GAP_MS, playAll, resetQueue, useYtQueue } from '../ytmusic/queue';
 import { OWN_KEY, resetOwnLists, useOwnLists } from './ownLists';
 import { playOwn, resetOwnPlay, useOwnPlay } from './ownPlay';
 import { framePoster } from './PlayerFrame';
@@ -400,27 +400,50 @@ describe('a playlist made on the wall', () => {
 });
 
 describe('the YouTube library\'s queue in Watch', () => {
-  it('shows neither button (its shuffle and repeat are not built yet)', async () => {
+  const song = (n: number): YtVideo => ({ id: `song${String(n).padStart(7, '0')}`, title: `Song ${n}`, channel: 'C', seconds: 200, thumb: '', playable: 'yes' });
+
+  it('shows the queue\'s own shuffle and repeat around the skip buttons, and they drive the queue', async () => {
     seed();
-    const song = (n: number): YtVideo => ({ id: `song${String(n).padStart(7, '0')}`, title: `Song ${n}`, channel: 'C', seconds: 200, thumb: '', playable: 'yes' });
-    playAll([song(1), song(2)], false, { list: 'liked' });
+    playAll([song(1), song(2), song(3)], false, { list: 'liked' });
     act(() => useWatchStore.getState().setTab('watch'));
     render(<UnwindView />);
     await flush(LOAD_GAP_MS + 100);
     expect(useWatchStore.getState().source).toBe('music');
-    expect(queryBtn('Shuffle')).toBeNull();
-    expect(queryBtn('Repeat')).toBeNull();
+    expect(rowOrder().slice(0, 5)).toEqual(['Shuffle', 'Previous', 'Pause', 'Next', 'Repeat']);
     expect(queryBtn('Stop')).toBeNull();
+    await act(async () => btn('Shuffle').click());
+    expect(useYtQueue.getState().shuffled).toBe(true);
+    expect(btn('Shuffle').getAttribute('aria-pressed')).toBe('true');
+    const names: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => btn('Repeat').click());
+      names.push(btn('Repeat').getAttribute('aria-label')!);
+    }
+    expect(names).toEqual(['Repeat: the whole list', 'Repeat: this one', 'Repeat: off']);
+    expect(useYtQueue.getState().repeat).toBe('off');
+  });
+
+  it('one song: no shuffle, and repeat goes between off and this one', async () => {
+    seed();
+    playAll([song(1)], false, { list: 'liked' });
+    act(() => useWatchStore.getState().setTab('watch'));
+    render(<UnwindView />);
+    await flush(LOAD_GAP_MS + 100);
+    expect(queryBtn('Shuffle')).toBeNull();
+    await act(async () => btn('Repeat').click());
+    expect(useYtQueue.getState().repeat).toBe('one');
+    await act(async () => btn('Repeat').click());
+    expect(useYtQueue.getState().repeat).toBe('off');
   });
 });
 
 describe('playModesFor (pure)', () => {
   const off = { shuffle: false, repeat: 'off' as const };
   it('hides both for live and Twitch, shuffle for one video and a one-item playlist', () => {
-    expect(playModesFor({ kind: 'live', id: LIVE }, null, false, 0, off)).toEqual({ shuffle: null, repeat: null, list: false });
-    expect(playModesFor({ kind: 'twitch', id: 'x' }, null, false, 0, off)).toEqual({ shuffle: null, repeat: null, list: false });
-    expect(playModesFor({ kind: 'video', id: V }, null, false, 0, off)).toEqual({ shuffle: null, repeat: 'off', list: false });
-    expect(playModesFor({ kind: 'playlist', id: PL }, null, false, 1, off)).toEqual({ shuffle: null, repeat: 'off', list: false });
-    expect(playModesFor({ kind: 'playlist', id: PL }, null, false, 5, off)).toEqual({ shuffle: false, repeat: 'off', list: true });
+    expect(playModesFor({ kind: 'live', id: LIVE }, null, null, 0, off)).toEqual({ shuffle: null, repeat: null, list: false });
+    expect(playModesFor({ kind: 'twitch', id: 'x' }, null, null, 0, off)).toEqual({ shuffle: null, repeat: null, list: false });
+    expect(playModesFor({ kind: 'video', id: V }, null, null, 0, off)).toEqual({ shuffle: null, repeat: 'off', list: false });
+    expect(playModesFor({ kind: 'playlist', id: PL }, null, null, 1, off)).toEqual({ shuffle: null, repeat: 'off', list: false });
+    expect(playModesFor({ kind: 'playlist', id: PL }, null, null, 5, off)).toEqual({ shuffle: false, repeat: 'off', list: true });
   });
 });

@@ -7,7 +7,8 @@ import { kindName } from '../watch/links';
 import { playerLink } from '../watch/playerLink';
 import { useWatchStore } from '../watch/store';
 import { seekPosition } from '../spotify/model';
-import { AUTOPLAY_LINE, musicControls, next, previous, useMusicView } from './queue';
+import { RepeatButton, ShuffleButton } from '../PlayModeButtons';
+import { AUTOPLAY_LINE, cycleQueueRepeat, musicControls, next, previous, setQueueShuffle, useMusicView, useQueueModes } from './queue';
 import { YtThumb } from './YtParts';
 
 /** The arrow keys move the time bar this many seconds. */
@@ -23,7 +24,7 @@ export const IDLE_RIGHT = 'Pick a tile to play it here';
 /**
  * The foot of the tall YouTube view: a player for whatever the wall's one player holds (the Watch store),
  * as the Spotify side has its own. The wall's music (a pick from this library) has the queue's previous
- * and next; a Watch video has its title and play or pause, and previous and next only for a YouTube playlist;
+ * and next, with its shuffle (a list only) left of Previous and its repeat right of Next (neither while it asks for the click that starts the sound, which needs the room); a Watch video has its title and play or pause, and previous and next only for a YouTube playlist;
  * a Twitch stream has its title only (it takes just Stop, on Watch). The time bar reads the frame's own
  * once-a-second report (no timer here) and seeks with `seekTo`, by drag or by the arrow keys (a held key sends
  * one seek every 300 ms and the last on release). When autoplay was refused for the music, the bar gives way to
@@ -36,6 +37,7 @@ export function YtFoot() {
   const paused = useWatchStore((s) => s.paused);
   const report = useWatchStore((s) => s.report);
   const needsClick = useWatchStore((s) => s.needsClick);
+  const modes = useQueueModes();
   const music = view && view.state !== 'stopped' ? view : null;
   const watchItem = !music && source === 'watch' && playing ? playing : null;
   const twitch = watchItem?.kind === 'twitch';
@@ -170,9 +172,11 @@ export function YtFoot() {
         <b>{title}</b>
         <small>{line}</small>
       </span>
+      {music && !needsClick && modes.shuffle !== null ? <ShuffleButton className="sp-pl-btn yt-fbtn" size={18} on={modes.shuffle} onToggle={() => setQueueShuffle(!modes.shuffle)} /> : null}
       {button('previous', 'Previous', false, <IconPlayerSkipBackFilled size={18} aria-hidden="true" />)}
       {button('play', showPlay ? 'Play' : 'Pause', true, showPlay ? <IconPlayerPlayFilled size={20} aria-hidden="true" /> : <IconPlayerPauseFilled size={20} aria-hidden="true" />)}
       {button('next', 'Next', false, <IconPlayerSkipForwardFilled size={18} aria-hidden="true" />)}
+      {music && !needsClick ? <RepeatButton className="sp-pl-btn yt-fbtn" size={18} mode={modes.repeat} onCycle={cycleQueueRepeat} /> : null}
       {music && needsClick ? (
         <>
           <span className="yt-fask" role="status">

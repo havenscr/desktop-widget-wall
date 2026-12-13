@@ -1,6 +1,6 @@
 import { mocks } from '../tauri';
 import type { YtChannel, YtChannelLists, YtDetail, YtListInfo, YtMixedSearch, YtMoodAnswer, YtPage, YtPlaylistSearch, YtPlayable, YtPlaylist, YtVideo } from '../../music/youtube';
-import { FIVE_LINE, playFrom, queueList, setNote } from '../../unwind/ytmusic/queue';
+import { FIVE_LINE, playFrom, queueList, setNote, setQueueRepeat, setQueueShuffle } from '../../unwind/ytmusic/queue';
 import { MUSIC_KEY, devCovers, useMusicLists, type MusicList } from '../../unwind/ytmusic/musicLists';
 import { devArts } from '../../unwind/ytmusic/model';
 import { useWatchStore } from '../../unwind/watch/store';
@@ -36,6 +36,8 @@ import { useWatchStore } from '../../unwind/watch/store';
  * personal mix whose songs answer not found (opening it marks its tile "Opens in YouTube Music"). Without the knob the stored
  * lists stay. Names are invented; covers are drawn motifs registered as development covers.
  * `ytqueue=two` (with `ytplay=`) lines up a second list with Queue after the pick, so Up next shows a "Then" divider.
+ * `ytpm=` (with `ytplay=on`) sets the queue's shuffle and repeat after the pick, as the buttons would: `shuffle`, `all` or
+ * `one`, joined by commas (`shuffle,one`).
  *
  * `ytplay=` (with `youtube=in` and the mock frame, `watch=mock`: it never loads a real player, and without it nothing
  * is played) starts a pick on the wall about 700 ms after the page is up, as a click on a row would, and sets what the
@@ -408,6 +410,10 @@ export function registerYoutubeMocks(): void {
       useWatchStore.getState().setNeedsClick(true);
       return;
     }
+    const pm = (new URLSearchParams(window.location.search).get('ytpm') ?? '').split(',');
+    if (pm.includes('shuffle')) setQueueShuffle(true);
+    if (pm.includes('all')) setQueueRepeat('all');
+    if (pm.includes('one')) setQueueRepeat('one');
     report(night[at]!, 66);
     if (what === 'paused') useWatchStore.getState().setPaused(true);
     if (what === 'skipped') setTimeout(() => useWatchStore.getState().setReport({ error: 101 }), 60);

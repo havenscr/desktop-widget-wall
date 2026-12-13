@@ -5,6 +5,7 @@ import { useOwnLists } from './ownLists';
 import { isOwnActive, setOwnRepeatOne, useOwnPlay, type OwnView } from './ownPlay';
 import { playerLink } from './playerLink';
 import { useWatchStore, type WatchState } from './store';
+import { cycleQueueRepeat, queueReplaysAtEnd, setQueueShuffle } from '../ytmusic/queue';
 
 /**
  * Shuffle and repeat on the Watch row.
@@ -15,7 +16,9 @@ import { useWatchStore, type WatchState } from './store';
  * - A playlist made on the wall: shuffle and the whole-list repeat are its saved switches (the same ones its card
  *   shows); "this one" is `ownPlay`'s session flag, and only ever on with the saved repeat on.
  * - Repeat "this one" replays the item when it ends (`replaysAtEnd`, read by the frame at the end).
- * - Nothing for a live stream, Twitch, or the YouTube library's queue playing in Watch.
+ * - The YouTube library's queue playing in Watch: the queue's own shuffle and repeat (`ytmusic/queue.ts`), the same
+ *   ones the top player and the player bar show.
+ * - Nothing for a live stream or Twitch.
  */
 
 interface EmbedModes {
@@ -61,16 +64,16 @@ export interface PlayModes {
 const NONE: PlayModes = { shuffle: null, repeat: null, list: false };
 
 /**
- * The row's buttons for what is on (pure). `queued` is the YouTube library's queue playing in Watch, whose shuffle and
- * repeat are not built yet: nothing shows for it.
+ * The row's buttons for what is on (pure). `queued` is the YouTube library's queue playing in Watch: its own modes
+ * (`queueModes`), or null when the queue is not what plays.
  */
-export function playModesFor(item: WatchRef, own: Pick<OwnView, 'count' | 'shuffle' | 'repeat' | 'repeatOne'> | null, queued: boolean, count: number, embed: Pick<EmbedModes, 'shuffle' | 'repeat'>): PlayModes {
+export function playModesFor(item: WatchRef, own: Pick<OwnView, 'count' | 'shuffle' | 'repeat' | 'repeatOne'> | null, queued: PlayModes | null, count: number, embed: Pick<EmbedModes, 'shuffle' | 'repeat'>): PlayModes {
   if (item.kind === 'twitch' || item.kind === 'live') return NONE;
   if (own) {
     const list = own.count > 1;
     return { shuffle: list ? own.shuffle : null, repeat: own.repeatOne ? 'one' : own.repeat ? (list ? 'all' : 'one') : 'off', list };
   }
-  if (queued) return NONE;
+  if (queued) return queued;
   if (item.kind === 'playlist') {
     // A playlist is a list until the player says it holds one video; then the whole list is this one.
     const list = count !== 1;
@@ -80,8 +83,12 @@ export function playModesFor(item: WatchRef, own: Pick<OwnView, 'count' | 'shuff
   return { shuffle: null, repeat: embed.repeat === 'all' ? 'off' : embed.repeat, list: false };
 }
 
-/** Shuffle pressed. */
-export function toggleShuffle(item: WatchRef, own: Pick<OwnView, 'listId' | 'shuffle'> | null, on: boolean): void {
+/** Shuffle pressed (`queued`: the library's queue plays). */
+export function toggleShuffle(item: WatchRef, own: Pick<OwnView, 'listId' | 'shuffle'> | null, on: boolean, queued = false): void {
+  if (queued) {
+    setQueueShuffle(!on);
+    return;
+  }
   if (own) {
     useOwnLists.getState().setShuffle(own.listId, !on);
     return;
@@ -90,9 +97,13 @@ export function toggleShuffle(item: WatchRef, own: Pick<OwnView, 'listId' | 'shu
   if (playerLink.send('setShuffle', [!on])) useEmbedModes.setState({ shuffle: !on });
 }
 
-/** Repeat pressed: the next state of the cycle. */
-export function cycleRepeat(item: WatchRef, own: Pick<OwnView, 'listId'> | null, modes: PlayModes): void {
+/** Repeat pressed: the next state of the cycle (`queued`: the library's queue plays). */
+export function cycleRepeat(item: WatchRef, own: Pick<OwnView, 'listId'> | null, modes: PlayModes, queued = false): void {
   if (modes.repeat === null) return;
+  if (queued) {
+    cycleQueueRepeat();
+    return;
+  }
   const to = nextRepeat(modes.repeat, modes.list);
   if (own) {
     // "This one" stands on the saved repeat; turning repeat off clears both.
@@ -108,6 +119,7 @@ export function cycleRepeat(item: WatchRef, own: Pick<OwnView, 'listId'> | null,
 export function replaysAtEnd(): boolean {
   const w = useWatchStore.getState();
   if (isOwnActive(w)) return useOwnPlay.getState().repeatOne;
+  if (w.source === 'music') return queueReplaysAtEnd();
   const e = useEmbedModes.getState();
   return e.key !== null && e.key === playKey(w) && e.repeat === 'one';
 }
