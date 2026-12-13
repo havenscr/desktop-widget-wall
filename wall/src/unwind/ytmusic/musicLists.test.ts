@@ -116,6 +116,19 @@ describe('square art', () => {
     expect(out[2]!.art).toBe(GG);
   });
 
+  it('keeps the pl_c shape exactly as Rust rebuilds it, and refuses its hostile variants', () => {
+    const PLC = 'https://i.ytimg.com/pl_c/PLabc_-123/studio_square_thumbnail.jpg';
+    const kept = parseMusicLists(JSON.stringify([{ ...list(PL), art: PLC }]));
+    expect(kept[0]!.art).toBe(PLC);
+    for (const bad of [
+      `${PLC}?x=1`, 'https://i.ytimg.com.evil.example/pl_c/PLabc/a.jpg', 'https://i.ytimg.com/pl_c/PLabc/../a.jpg', 'https://i.ytimg.com/pl_c/a%2Fb/a.jpg',
+      'https://i.ytimg.com/pl_c/PLabc/a.svg', 'https://i.ytimg.com/pl_c/PLabc/a.jpg/x', 'https://i.ytimg.com/pl_c/P/a.jpg', 'https://i.ytimg.com/pl_x/PLabc/a.jpg',
+    ]) {
+      const out = parseMusicLists(JSON.stringify([{ ...list(PL), art: bad }]));
+      expect(out[0]!.art, bad).toBeUndefined();
+    }
+  });
+
   it('is dropped when a stored value would not pass the checks (the list stays)', () => {
     for (const bad of [
       `${ART}?x=1`, `${ART}#a`, 'http://i.ytimg.com/s_p/RDCLAK5uy_abc/a.jpg', 'https://i.ytimg.com:8080/s_p/RDCLAK5uy_abc/a.jpg', 'https://u@i.ytimg.com/s_p/RDCLAK5uy_abc/a.jpg',
