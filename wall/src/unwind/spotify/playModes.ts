@@ -49,6 +49,9 @@ export function useSpotifyModes(active: boolean) {
   useEffect(() => {
     if (active) return;
     gen.current += 1;
+    // A press while it was shown does not hold back the first read once it shows again.
+    pressedAt.current = -Infinity;
+    clearTimeout(confirm.current);
     setModes(null);
   }, [active]);
 

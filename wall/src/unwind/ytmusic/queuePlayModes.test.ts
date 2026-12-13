@@ -5,7 +5,7 @@ import type { YtVideo } from '../../music/youtube';
 import { playerLink } from '../watch/PlayerFrame';
 import { replaysAtEnd } from '../watch/playModes';
 import { resetWatch, useWatchStore } from '../watch/store';
-import { cycleQueueRepeat, jump, LOAD_GAP_MS, musicView, next, playAll, playFrom, queueModes, queueReplaysAtEnd, resetQueue, setQueueRepeat, setQueueShuffle, useYtQueue } from './queue';
+import { cycleQueueRepeat, jump, LOAD_GAP_MS, musicView, next, playAll, playFrom, queueModes, END_WAIT_MS, queueReplaysAtEnd, resetQueue, setQueueRepeat, setQueueShuffle, useYtQueue } from './queue';
 import { resetLibrary, useYtLibrary } from './store';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -221,6 +221,39 @@ describe('queue repeat and the list read in pages', () => {
     expect(nowId()).toBe(id(0));
   });
 
+  it('an end waiting on a page reads it even while the wall is hidden', async () => {
+    const read = deferred();
+    await startThenLeave(3);
+    setQueueRepeat('all');
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    jump(2);
+    await flush(LOAD_GAP_MS);
+    // Hidden: the read ahead waits.
+    expect(read.asked).toEqual([]);
+    await end();
+    expect(read.asked).toEqual(['CAUQAA']);
+    read.answer({ items: [vid(3), vid(4)], next: null });
+    await flush(LOAD_GAP_MS);
+    expect(nowId()).toBe(id(3));
+    vis.mockRestore();
+  });
+
+  it('an end waiting on a page that never comes wraps to what is loaded after the wait', async () => {
+    const read = deferred();
+    await startThenLeave(3);
+    setQueueRepeat('all');
+    jump(2);
+    await flush(LOAD_GAP_MS);
+    await end();
+    expect(read.asked).toEqual(['CAUQAA']);
+    expect(nowId()).toBe(id(2));
+    // `end` already let LOAD_GAP_MS pass since the end.
+    await flush(END_WAIT_MS - LOAD_GAP_MS - 500);
+    expect(nowId()).toBe(id(2));
+    await flush(500 + LOAD_GAP_MS);
+    expect(nowId()).toBe(id(0));
+  });
+
   it('rows read for a list with shuffle on go in shuffled', async () => {
     const read = deferred();
     await startThenLeave(3);
@@ -253,12 +286,18 @@ describe('queue repeat edges', () => {
     useWatchStore.setState({ playMusic: real });
   });
 
-  it('one entry stores the whole list as this one, so the button and the end agree', async () => {
+  it('one entry acts and shows the whole list as this one, and the choice comes back once more rows arrive', async () => {
     playFrom(rows(1), 0, SHELF);
     await flush(LOAD_GAP_MS);
     setQueueRepeat('all');
-    expect(q().repeat).toBe('one');
+    // The store keeps the choice; the button and the end both read it as this one.
+    expect(q().repeat).toBe('all');
     expect(queueModes(q()).repeat).toBe('one');
     expect(queueReplaysAtEnd()).toBe(true);
+    await end();
+    expect(nowId()).toBe(id(0));
+    useYtQueue.setState({ entries: [...q().entries, { ...q().entries[0]!, id: id(1), at: 1 }] });
+    expect(queueModes(q()).repeat).toBe('all');
+    expect(queueReplaysAtEnd()).toBe(false);
   });
 });
