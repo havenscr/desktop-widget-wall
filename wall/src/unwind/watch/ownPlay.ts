@@ -56,9 +56,11 @@ interface PlayState {
   finished: OwnFinished | null;
   /** With repeat and shuffle on, the next round's order, chosen when the last video of a round starts (so the Next line can name its first). */
   nextOrder: string[] | null;
+  /** Repeat "this one": the video on plays again when it ends. For this play-through only, never saved; on only with the list's repeat on. */
+  repeatOne: boolean;
 }
 
-const fresh = (): PlayState => ({ listId: null, order: [], pos: 0, current: null, gone: false, shuffled: false, follow: false, skipped: null, note: null, finished: null, nextOrder: null });
+const fresh = (): PlayState => ({ listId: null, order: [], pos: 0, current: null, gone: false, shuffled: false, follow: false, skipped: null, note: null, finished: null, nextOrder: null, repeatOne: false });
 
 export const useOwnPlay = create<PlayState>(() => fresh());
 
@@ -297,7 +299,7 @@ export function playOwn(listId: string, fromVideo?: string): boolean {
   roundPlayed = new Set();
   // A play the owner asked for is heard, even after a Watch video was muted.
   useWatchStore.getState().setMuted(false);
-  useOwnPlay.setState({ listId, order, pos, current: null, gone: false, shuffled: list.shuffle, follow: true, skipped: null, note: null, finished: null });
+  useOwnPlay.setState({ listId, order, pos, current: null, gone: false, shuffled: list.shuffle, follow: true, skipped: null, note: null, finished: null, repeatOne: false });
   setNote(null);
   const n = playableFrom(pos);
   if (n === null) {
@@ -340,6 +342,11 @@ export function jump(videoId: string): void {
 export function playAgain(): boolean {
   const id = s().finished?.listId ?? s().listId;
   return id ? playOwn(id) : false;
+}
+
+/** Repeat "this one" on or off (the video on plays again at its end, see `replaysAtEnd` in playModes.ts). */
+export function setOwnRepeatOne(on: boolean): void {
+  if (s().repeatOne !== on) useOwnPlay.setState({ repeatOne: on });
 }
 
 export function setFollow(on: boolean): void {
@@ -449,6 +456,8 @@ function syncOrder(): void {
   if (!o.listId) return;
   const watch = useWatchStore.getState();
   const list = lists()[o.listId];
+  // "This one" stands on the list's repeat: the repeat switch turned off (on the card or the row) clears it.
+  if (o.repeatOne && !list?.repeat) useOwnPlay.setState({ repeatOne: false });
   const entry = watch.saved.some((i) => i.kind === 'own' && i.id === o.listId);
   if (!list || !entry) {
     const was = isOwnActive(watch, o);
@@ -511,6 +520,8 @@ export interface OwnView {
   next: { id: string; title: string } | null;
   last: boolean;
   repeat: boolean;
+  /** Repeat "this one" (the session flag). */
+  repeatOne: boolean;
   shuffle: boolean;
   follow: boolean;
   note: string | null;
@@ -556,6 +567,7 @@ export function ownView(w: Watching, o: PlayState, all: OwnLists): OwnView | nul
     next: nextId ? { id: nextId, title: nextItem?.title || 'YouTube video' } : null,
     last,
     repeat: list.repeat,
+    repeatOne: o.repeatOne,
     shuffle: list.shuffle,
     follow: o.follow,
     note: o.note,

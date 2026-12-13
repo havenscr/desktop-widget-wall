@@ -760,8 +760,10 @@ describe('while it plays', () => {
     expect(document.querySelector('.w-card .own-v.on')!.textContent).toContain('Video 3');
     expect(screen.getByText('3 of 12')).toBeTruthy();
     expect(screen.getByText('Stops after the last video')).toBeTruthy();
-    const shuffle = screen.getByRole('button', { name: 'Shuffle' });
-    const repeat = screen.getByRole('button', { name: 'Repeat' });
+    // The card's own switches (the Watch row carries a pair too, kept in step: see playModes.test.tsx).
+    const head = within(document.querySelector<HTMLElement>('.own-head')!);
+    const shuffle = head.getByRole('button', { name: 'Shuffle' });
+    const repeat = head.getByRole('button', { name: 'Repeat' });
     expect(shuffle.getAttribute('aria-pressed')).toBe('false');
     await click(repeat);
     expect(repeat.getAttribute('aria-pressed')).toBe('true');
@@ -810,7 +812,7 @@ describe('while it plays', () => {
     expect(document.body.textContent).not.toContain('In the shuffled order');
     act(() => void fireEvent.mouseLeave(sub()));
     resetTip();
-    await click(screen.getByRole('button', { name: 'Shuffle' }));
+    await click(within(document.querySelector<HTMLElement>('.own-head')!).getByRole('button', { name: 'Shuffle' }));
     act(() => void fireEvent.mouseEnter(sub()));
     await flush(400);
     expect(document.body.textContent).toContain('In the shuffled order');
@@ -839,9 +841,10 @@ describe('while it plays', () => {
     expect(document.querySelector('.w-card .own-v.on')).not.toBeNull();
   });
 
-  it('Stop returns the card to the Watch list', async () => {
+  it('Escape (the stop) returns the card to the Watch list', async () => {
     await playing();
-    await click(screen.getByRole('button', { name: 'Stop' }));
+    act(() => void fireEvent.keyDown(document.body, { key: 'Escape' }));
+    await flush();
     expect(document.querySelector('.w-card .own-v')).toBeNull();
     expect(screen.getByText('6 saved'.replace('6', '4'))).toBeTruthy();
   });

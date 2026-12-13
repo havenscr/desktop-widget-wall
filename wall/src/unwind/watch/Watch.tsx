@@ -35,6 +35,8 @@ import { openInBrowser } from './openInBrowser';
 import { CTL_REST_MS, ctlTiming, keyboardFocus, restBridge, useWatchRest } from './rest';
 import { next as ownNext, NO_PLAY_LINE, playAgain as ownPlayAgain, previous as ownPrevious, setFollow, useOwnFinished, useOwnView, type OwnView } from './ownPlay';
 import { clock, countText } from './ownShared';
+import { RepeatButton, ShuffleButton } from '../PlayModeButtons';
+import { cycleRepeat, playModesFor, toggleShuffle, useEmbedModes } from './playModes';
 import { openChannelPage, useWatchSearch } from './searchStore';
 import { useWorkLayerStore } from '../work/layerStore';
 import { canPlayLastOwn, playLastOwn } from '../lastOwn';
@@ -173,10 +175,11 @@ function Position({ live }: { live: boolean }) {
 }
 
 /**
- * The wall's own controls for the video on (the player's own are hidden): previous and next
- * (a playlist the player reports), play or pause, mute, stop, and Open in YouTube (or on
- * Twitch); under them the position, or the line asking for a click when autoplay was refused.
- * Twitch offers no messages to a frame, so only Stop and Open show for it.
+ * The wall's own controls for the video on (the player's own are hidden): shuffle (a list),
+ * previous and next (a playlist the player reports), play or pause, repeat, a thin line, then
+ * mute, Open in YouTube, Add to a playlist (one video) and the gear; under them the position, or
+ * the line asking for a click when autoplay was refused. YouTube has no Stop button: the Escape
+ * key stops. Twitch offers no messages to a frame and has no pause, so only Stop and Open show for it.
  */
 function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { label: string }; openFailed: OpenFail; setOpenFailed: SetOpenFail }) {
   const paused = useWatchStore((s) => s.paused);
@@ -196,6 +199,9 @@ function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { labe
   const duration = useWatchStore((s) => s.report.duration);
   const reportTitle = useWatchStore((s) => s.report.title);
   const reportChannel = useWatchStore((s) => s.report.channel);
+  const embedShuffle = useEmbedModes((s) => s.shuffle);
+  const embedRepeat = useEmbedModes((s) => s.repeat);
+  const modes = playModesFor(item, own, queued, count, { shuffle: embedShuffle, repeat: embedRepeat });
   const failTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(
     () => () => {
@@ -247,15 +253,21 @@ function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { labe
       <div className="w-ctl">
         {youtube ? (
           <>
+            {modes.shuffle !== null ? <ShuffleButton className="rd" size={20} on={modes.shuffle} onToggle={() => toggleShuffle(item, own, modes.shuffle === true)} /> : null}
             <button type="button" className="rd" aria-label="Previous" disabled={!list && !queued && !own} {...tip(own ? 'Previous in the playlist' : queued ? 'Previous in the list' : list ? `Previous. ${listTip}` : 'Previous: only for a playlist')} onClick={() => (own ? ownPrevious() : queued ? queuePrevious() : playerLink.send('previousVideo'))}>
               <IconPlayerSkipBackFilled size={20} aria-hidden="true" />
             </button>
-            <button type="button" className="rd big" aria-label={paused ? 'Play' : 'Pause'} {...tip(paused ? 'Play' : 'Pause')} onClick={() => st.setPaused(!paused)}>
-              {paused ? <IconPlayerPlayFilled size={22} aria-hidden="true" /> : <IconPlayerPauseFilled size={22} aria-hidden="true" />}
+            <button type="button" className="rd big w-ctl-play" aria-label={paused ? 'Play' : 'Pause'} {...tip(paused ? 'Play' : 'Pause')} onClick={() => st.setPaused(!paused)}>
+              {paused ? <IconPlayerPlayFilled size={28} aria-hidden="true" /> : <IconPlayerPauseFilled size={28} aria-hidden="true" />}
             </button>
             <button type="button" className="rd" aria-label="Next" disabled={own ? false : queued ? !music?.hasNext : !list} {...tip(own ? (own.last && !own.repeat ? 'This is the last video' : 'Next in the playlist') : queued ? (music?.hasNext ? 'Next in the list' : 'This is the last video in the list') : list ? `Next. ${listTip}` : 'Next: only for a playlist')} onClick={() => (own ? ownNext() : queued ? queueNext() : playerLink.send('nextVideo'))}>
               <IconPlayerSkipForwardFilled size={20} aria-hidden="true" />
             </button>
+            {modes.repeat !== null ? <RepeatButton className="rd" size={20} mode={modes.repeat} onCycle={() => cycleRepeat(item, own, modes)} /> : null}
+            {/* A thin line between the play group and the rest. */}
+            <span className="w-ctl-line" aria-hidden="true">
+              <span />
+            </span>
             <button
               type="button"
               className="rd"
@@ -268,9 +280,11 @@ function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { labe
             </button>
           </>
         ) : null}
-        <button type="button" className={`rd${youtube ? '' : ' big'}`} aria-label="Stop" {...tip('Stop and remove the video')} onClick={() => st.stop()}>
-          <IconPlayerStopFilled size={20} aria-hidden="true" />
-        </button>
+        {youtube ? null : (
+          <button type="button" className="rd big" aria-label="Stop" {...tip('Stop and remove the video')} onClick={() => st.stop()}>
+            <IconPlayerStopFilled size={20} aria-hidden="true" />
+          </button>
+        )}
         <button type="button" className="rd w-open" aria-label={openLabel(item.kind)} {...tip(openLabel(item.kind))} onClick={() => void open()}>
           {item.kind === 'twitch' ? <IconBrandTwitch size={20} aria-hidden="true" /> : <IconBrandYoutube size={20} aria-hidden="true" />}
           {/* No word on screen: the page text keeps the button's name (as the checks and a text read expect). */}

@@ -145,9 +145,10 @@ describe('the video keeps playing out of sight', () => {
     expect(useWatchStore.getState().stopped).toBe('Stopped for your call.');
   });
 
-  it('the Stop button removes it', async () => {
+  it('the Escape key removes it (the YouTube row has no Stop button)', async () => {
     await playing();
-    await act(async () => screen.getByRole('button', { name: 'Stop' }).click());
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    act(() => void fireEvent.keyDown(document.body, { key: 'Escape' }));
     expect(frame()).toBeNull();
     expect(useWatchStore.getState().playing).toBeNull();
   });
@@ -359,9 +360,9 @@ describe('the keys on the Watch tab', () => {
     fireEvent.keyDown(field, { key: ' ' });
     expect(useWatchStore.getState().paused).toBe(false);
     act(() => field.blur());
-    const stop = screen.getByRole('button', { name: 'Stop' });
-    act(() => stop.focus());
-    fireEvent.keyDown(stop, { key: ' ' });
+    const mute = screen.getByRole('button', { name: 'Mute' });
+    act(() => mute.focus());
+    fireEvent.keyDown(mute, { key: ' ' });
     expect(useWatchStore.getState().paused).toBe(false);
     expect(useWatchStore.getState().playing).not.toBeNull();
   });
@@ -440,7 +441,7 @@ describe('review fixes: focus after a mouse click, and the keys on a button', ()
 
   it('Escape on a focused button does nothing; Escape on the page stops the video and is default-prevented; Escape with nothing playing is left alone', async () => {
     await playing();
-    const stopBtn = screen.getByRole('button', { name: 'Stop' });
+    const stopBtn = screen.getByRole('button', { name: 'Mute' });
     act(() => stopBtn.focus());
     expect(fireEvent.keyDown(stopBtn, { key: 'Escape' })).toBe(true);
     expect(useWatchStore.getState().playing).not.toBeNull();

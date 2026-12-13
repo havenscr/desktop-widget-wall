@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { refKey, type WatchRef } from './links';
 import { playerLink } from './playerLink';
+import { loopsAtEnd, replaysAtEnd } from './playModes';
 import { useWatchStore } from './store';
 import {
   commandMessage,
@@ -179,11 +180,21 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
         st.setNeedsClick(false);
       } else if (info.state === 'paused') {
         followPlayer(true);
+      } else if (info.state === 'ended' && replaysAtEnd()) {
+        // Repeat "this one": the item starts again and its end is never published, so nothing moves on (a playlist made
+        // on the wall, Next). A YouTube playlist has already moved on by itself, so it is sent back to the item that ended.
+        const r = useWatchStore.getState().report;
+        if (item.kind === 'playlist') post(commandMessage('playVideoAt', [r.index]));
+        else {
+          post(commandMessage('seekTo', [0, true]));
+          post(commandMessage('playVideo'));
+        }
       } else if (info.state === 'ended') {
         // A playlist moves on by itself after each item: only the end of its last item (or of a
-        // single video or stream) shows as ended, and no command is ever sent for it.
+        // single video or stream) shows as ended, and no command is ever sent for it. With repeat
+        // the whole list on, the player starts it again itself, so its last item is not an end either.
         const r = useWatchStore.getState().report;
-        const more = item.kind === 'playlist' && r.count > 1 && r.index < r.count - 1;
+        const more = item.kind === 'playlist' && ((r.count > 1 && r.index < r.count - 1) || loopsAtEnd());
         if (!more) {
           // This item is paused first, then its end is published: publishing can make the queue load the next entry at once.
           followPlayer(true);
