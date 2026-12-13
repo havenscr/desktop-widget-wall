@@ -28,7 +28,7 @@ import { lookFor } from './looks';
 import { playerLink } from './PlayerFrame';
 import { useWatchSky } from './StageLayer';
 import { useWatchStore } from './store';
-import { next as queueNext, previous as queuePrevious, useMusicView } from '../ytmusic/queue';
+import { next as queueNext, previous as queuePrevious, useMusicView, useQueueModes } from '../ytmusic/queue';
 import { AddToPlaylistButton, useAddMenuOpen } from './AddToPlaylist';
 import { useOwnLists } from './ownLists';
 import { openInBrowser } from './openInBrowser';
@@ -201,7 +201,8 @@ function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { labe
   const reportChannel = useWatchStore((s) => s.report.channel);
   const embedShuffle = useEmbedModes((s) => s.shuffle);
   const embedRepeat = useEmbedModes((s) => s.repeat);
-  const modes = playModesFor(item, own, queued, count, { shuffle: embedShuffle, repeat: embedRepeat });
+  const queueModes = useQueueModes();
+  const modes = playModesFor(item, own, queued ? queueModes : null, count, { shuffle: embedShuffle, repeat: embedRepeat });
   const failTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(
     () => () => {
@@ -253,7 +254,7 @@ function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { labe
       <div className="w-ctl">
         {youtube ? (
           <>
-            {modes.shuffle !== null ? <ShuffleButton className="rd" size={20} on={modes.shuffle} onToggle={() => toggleShuffle(item, own, modes.shuffle === true)} /> : null}
+            {modes.shuffle !== null ? <ShuffleButton className="rd" size={20} on={modes.shuffle} onToggle={() => toggleShuffle(item, own, modes.shuffle === true, queued)} /> : null}
             <button type="button" className="rd" aria-label="Previous" disabled={!list && !queued && !own} {...tip(own ? 'Previous in the playlist' : queued ? 'Previous in the list' : list ? `Previous. ${listTip}` : 'Previous: only for a playlist')} onClick={() => (own ? ownPrevious() : queued ? queuePrevious() : playerLink.send('previousVideo'))}>
               <IconPlayerSkipBackFilled size={20} aria-hidden="true" />
             </button>
@@ -263,7 +264,7 @@ function Controls({ item, openFailed, setOpenFailed }: { item: WatchRef & { labe
             <button type="button" className="rd" aria-label="Next" disabled={own ? false : queued ? !music?.hasNext : !list} {...tip(own ? (own.last && !own.repeat ? 'This is the last video' : 'Next in the playlist') : queued ? (music?.hasNext ? 'Next in the list' : 'This is the last video in the list') : list ? `Next. ${listTip}` : 'Next: only for a playlist')} onClick={() => (own ? ownNext() : queued ? queueNext() : playerLink.send('nextVideo'))}>
               <IconPlayerSkipForwardFilled size={20} aria-hidden="true" />
             </button>
-            {modes.repeat !== null ? <RepeatButton className="rd" size={20} mode={modes.repeat} onCycle={() => cycleRepeat(item, own, modes)} /> : null}
+            {modes.repeat !== null ? <RepeatButton className="rd" size={20} mode={modes.repeat} onCycle={() => cycleRepeat(item, own, modes, queued)} /> : null}
             {/* A thin line between the play group and the rest. */}
             <span className="w-ctl-line" aria-hidden="true">
               <span />

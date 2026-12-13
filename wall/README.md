@@ -83,7 +83,7 @@ Library items include bounded subtitles, counts and cover images selected near 3
 64 pixels. Covers are accepted from any host under `scdn.co` or `spotifycdn.com` over `https`.
 Track lists use 50 items per page and stop at page 39. Queue reads return at
 most 20 upcoming tracks (Up next still shows 3). Playback reads return no value when Spotify has no active
-session. The seek command (`wall2_spotify_seek`) takes a position in milliseconds, at most 24 hours, and returns the module's fixed words on failure. The volume command (`wall2_spotify_volume`) takes a level (cut to 0 to 100) and sets it on the active device only when that device is this computer; any other device is refused with `not this computer`. The YouTube Music action opens the fixed `https://music.youtube.com/` address.
+session. The seek command (`wall2_spotify_seek`) takes a position in milliseconds, at most 24 hours, and returns the module's fixed words on failure. The volume command (`wall2_spotify_volume`) takes a level (cut to 0 to 100) and sets it on the active device only when that device is this computer; any other device is refused with `not this computer`. Playback carries `repeatState` (`off`, `context` or `track`; anything else Spotify sends reads as `off`), and the repeat command (`wall2_spotify_repeat`) takes one of those three and sends it to this computer's player, chosen the way the shuffle command chooses it. While Spotify plays and the account is connected, Listen's top player has shuffle left of Previous and repeat right of Next (`spotify/playModes.ts`, read from playback every 5 seconds while shown, hidden until a read names a song): repeat the whole list is `context` and this one is `track`; a press shows at once, a failed call flips it back, and the next read wins (dev: `spotifyshuffle=on`, `spotifyrepeat=context|track`). The YouTube Music action opens the fixed `https://music.youtube.com/` address.
 Search sends no market value, so the signed-in user's country takes priority. Other track-producing reads send `market=from_token`. When Spotify refuses a read, the wall shows a fixed explanation when the answer identifies a permission, user-list, Premium or country restriction. The service's message text is never displayed or logged. A track is unplayable only when
 `is_playable` is present and false, it is restricted or local, or the item is not a
 track; a missing `is_playable` means playable. An unplayable row reaches the web view
@@ -505,7 +505,14 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   wall's player can still play together. It stops as a Watch video does (the page hidden, the display off or
   Windows locked, Screens off, a call, the sleep timer) and nothing starts it again. A pick is never saved as a list and
   never changes the tab (the wall only notes its video id and time in the play record, see above); a pick the owner starts (a row, Play, Shuffle, Play again) is heard even if a Watch video left the player muted, while an automatic advance never changes mute; on the Watch tab it shows as the single video it is, with its real title and channel.
-  The queue is the list the pick came from, in memory only (never kept across a restart) and never wrapping. It
+  The queue is the list the pick came from, in memory only (never kept across a restart). Shuffle and repeat (session
+  only) sit around the skip buttons on Listen's top player, the foot (not while it asks for the click that starts the sound) and the Watch row while the queue plays there:
+  shuffle (only while the list now on holds more than one entry) mixes that list's entries after the one playing, and
+  off puts that list back in its order with the one playing kept; repeat cycles off, the whole list, this one (off and
+  this one for a single entry). The whole list wraps to the first entry at the end, by Next or by the end of the last,
+  once the list can read no more; this one plays the entry again at its end (the frame replays it) and Next still moves
+  on. A row click, Play and Shuffle start with repeat off, Shuffle with shuffle on. Dev: `ytpm=shuffle,all|one` (with
+  `ytplay=on`) sets them after the pick; fit area `--area=music-play-modes`. It
   grows within 10 entries of its end, and up to 200 rows after Play, Shuffle or a click, counted in rows read
   of the list, however few of them can play. While that list is open it takes the rows the library store has
   read and asks the store for its next page, and keeps that list's last token in step. Once the list has left the

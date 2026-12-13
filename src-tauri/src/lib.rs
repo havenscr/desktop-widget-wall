@@ -4247,6 +4247,7 @@ pub fn run() {
             wall2_spotify::wall2_spotify_next,
             wall2_spotify::wall2_spotify_previous,
             wall2_spotify::wall2_spotify_shuffle,
+            wall2_spotify::wall2_spotify_repeat,
             // Wall 2 helper client and machine numbers
             wall2_omni::wall2_omni_summary,
             wall2_omni::wall2_open_session,

@@ -758,6 +758,22 @@
   color: #06041a;
   background: var(--cyan);
 }
+/* The same shuffle and repeat on the top player (`.u-rd`) and the player bar (`.sp-pl-btn`): lit as on Watch. */
+.u-rd.pm-btn,
+.sp-pl-btn.pm-btn {
+  position: relative;
+}
+.u-rd.pm-btn.on,
+.sp-pl-btn.pm-btn.on,
+.sp-pl-btn.pm-btn.on:hover {
+  color: var(--cyan);
+  border-color: rgba(83, 230, 235, 0.6);
+  background: rgba(53, 230, 234, 0.14);
+}
+/* The top player's discs stay dark under the tint, so the playing ridgelines never show through. */
+.u-rd.pm-btn.on {
+  background: linear-gradient(rgba(53, 230, 234, 0.14), rgba(53, 230, 234, 0.14)), rgba(8, 6, 26, 0.9);
+}
 /* The position under the controls (elapsed, a thin bar a click seeks, the length), or the line
    asking for a click when autoplay was refused. Its height is kept when empty, so nothing moves. */
 .w-time {

@@ -654,10 +654,10 @@ fn get_queue_with(cfg: &Config, http: &dyn Http, creds: &dyn Creds) -> Result<Qu
 #[tauri::command] pub async fn wall2_spotify_queue(window: WebviewWindow) -> Result<Queue, String> { require(&window)?; tauri::async_runtime::spawn_blocking(move || { let cfg = config(window.app_handle())?; get_queue_with(&cfg, &RealHttp, &RealCreds) }).await.map_err(|_| "failed".to_string())? }
 
 #[derive(Debug, Serialize, PartialEq)] #[serde(rename_all = "camelCase")] pub struct PlaybackDevice { name: String, kind: String, volume: Option<u8>, supports_volume: Option<bool>, this_pc: bool }
-#[derive(Debug, Serialize, PartialEq)] #[serde(rename_all = "camelCase")] pub struct Playback { playing: bool, device: Option<PlaybackDevice>, track: Option<Track>, progress_ms: u32, shuffle: bool, playlist_id: Option<String> }
+#[derive(Debug, Serialize, PartialEq)] #[serde(rename_all = "camelCase")] pub struct Playback { playing: bool, device: Option<PlaybackDevice>, track: Option<Track>, progress_ms: u32, shuffle: bool, repeat_state: &'static str, playlist_id: Option<String> }
 /// True for a computer that is this PC: kind Computer, not restricted, and where this PC's name can be read, the same name. One rule for the volume and for the one-source pause.
 fn is_this_pc(kind: &str, restricted: bool, name: &str, computer: Option<&str>) -> bool { let own = computer.map(str::trim).filter(|n| !n.is_empty()); kind.eq_ignore_ascii_case("computer") && !restricted && own.map_or(true, |n| name.eq_ignore_ascii_case(n)) }
-fn shape_playback(v: &Value, computer: Option<&str>) -> Playback { Playback { playing: v.get("is_playing").and_then(Value::as_bool).unwrap_or(false), device: v.get("device").and_then(|d| { let name = clean(d.get("name"), 40)?; let kind = clean(d.get("type"), 40).unwrap_or_else(|| "unknown".into()); let this_pc = is_this_pc(&kind, d.get("is_restricted").and_then(Value::as_bool).unwrap_or(false), &name, computer); Some(PlaybackDevice { name, kind, this_pc, volume: d.get("volume_percent").and_then(Value::as_u64).filter(|n| *n <= 100).map(|n| n as u8), supports_volume: d.get("supports_volume").and_then(Value::as_bool) }) }), track: v.get("item").and_then(shape_track), progress_ms: v.get("progress_ms").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0), shuffle: v.get("shuffle_state").and_then(Value::as_bool).unwrap_or(false), playlist_id: context_playlist(v.pointer("/context/uri")) } }
+fn shape_playback(v: &Value, computer: Option<&str>) -> Playback { Playback { playing: v.get("is_playing").and_then(Value::as_bool).unwrap_or(false), device: v.get("device").and_then(|d| { let name = clean(d.get("name"), 40)?; let kind = clean(d.get("type"), 40).unwrap_or_else(|| "unknown".into()); let this_pc = is_this_pc(&kind, d.get("is_restricted").and_then(Value::as_bool).unwrap_or(false), &name, computer); Some(PlaybackDevice { name, kind, this_pc, volume: d.get("volume_percent").and_then(Value::as_u64).filter(|n| *n <= 100).map(|n| n as u8), supports_volume: d.get("supports_volume").and_then(Value::as_bool) }) }), track: v.get("item").and_then(shape_track), progress_ms: v.get("progress_ms").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0), shuffle: v.get("shuffle_state").and_then(Value::as_bool).unwrap_or(false), repeat_state: repeat_of(v.get("repeat_state")), playlist_id: context_playlist(v.pointer("/context/uri")) } }
 /// The playlist a context uri names, in the `spotify:playlist:<id>` form only; any other context, form or id gives nothing.
 fn context_playlist(uri: Option<&Value>) -> Option<String> { uri?.as_str()?.strip_prefix("spotify:playlist:").filter(|id| valid_id(id)).map(str::to_string) }
 fn get_playback_with(cfg: &Config, http: &dyn Http, creds: &dyn Creds) -> Result<Option<Playback>, String> {
@@ -910,6 +910,12 @@ fn volume_device(devices: &[Device], computer: Option<&str>) -> Result<String, S
 fn volume_with(cfg: &Config, level: u32, http: &dyn Http, creds: &dyn Creds, computer: Option<&str>) -> Result<(), String> { let devices = shape_devices(&get_json_with(cfg, "/me/player/devices", http, creds)?); let device = volume_device(&devices, computer)?; put_with(cfg, &volume_path(level, &device), None, http, creds) }
 #[tauri::command] pub async fn wall2_spotify_volume(window: WebviewWindow, level: u32) -> Result<(), String> { require(&window)?; tauri::async_runtime::spawn_blocking(move || { let cfg = config(window.app_handle())?; let computer = std::env::var("COMPUTERNAME").ok(); volume_with(&cfg, level, &RealHttp, &RealCreds, computer.as_deref()) }).await.map_err(|_| "failed".to_string())? }
 fn shuffle_with(cfg: &Config, on: bool, http: &dyn Http, creds: &dyn Creds, computer: Option<&str>) -> Result<(), String> { let devices = shape_devices(&get_json_with(cfg, "/me/player/devices", http, creds)?); let DeviceChoice::Ready(device) = choose_device(&devices, None, computer) else { return Err(NO_DEVICE.into()) }; put_with(cfg, &format!("/me/player/shuffle?state={on}&device_id={device}"), None, http, creds) }
+/// Spotify's repeat as the wall knows it: `off`, `context` (the whole list) or `track` (this one); anything else is `off`.
+fn repeat_of(v: Option<&Value>) -> &'static str { match v.and_then(Value::as_str) { Some("context") => "context", Some("track") => "track", _ => "off" } }
+/// The one check on the repeat a caller asks for: only `off`, `context` or `track`, exactly.
+fn repeat_arg(state: &str) -> Result<&'static str, String> { match state { "off" => Ok("off"), "context" => Ok("context"), "track" => Ok("track"), _ => Err("bad repeat".into()) } }
+fn repeat_with(cfg: &Config, state: &str, http: &dyn Http, creds: &dyn Creds, computer: Option<&str>) -> Result<(), String> { let state = repeat_arg(state)?; let devices = shape_devices(&get_json_with(cfg, "/me/player/devices", http, creds)?); let DeviceChoice::Ready(device) = choose_device(&devices, None, computer) else { return Err(NO_DEVICE.into()) }; put_with(cfg, &format!("/me/player/repeat?state={state}&device_id={device}"), None, http, creds) }
+#[tauri::command] pub async fn wall2_spotify_repeat(window: WebviewWindow, state: String) -> Result<(), String> { require(&window)?; repeat_arg(&state)?; tauri::async_runtime::spawn_blocking(move || { let cfg = config(window.app_handle())?; let computer = std::env::var("COMPUTERNAME").ok(); repeat_with(&cfg, &state, &RealHttp, &RealCreds, computer.as_deref()) }).await.map_err(|_| "failed".to_string())? }
 #[tauri::command] pub async fn wall2_spotify_shuffle(window: WebviewWindow, on: bool) -> Result<(), String> { require(&window)?; tauri::async_runtime::spawn_blocking(move || { let cfg = config(window.app_handle())?; let computer = std::env::var("COMPUTERNAME").ok(); shuffle_with(&cfg, on, &RealHttp, &RealCreds, computer.as_deref()) }).await.map_err(|_| "failed".to_string())? }
 
 /// Saved songs: the playing song's heart. Spotify's 2026 library calls take a track URI in the `uris` query, one at a time here.
@@ -1639,6 +1645,42 @@ mod tests {
         assert!((largest.len() as u64) < ALBUMS_BODY, "{}", largest.len());
         let http=FakeHttp::new(vec![],vec![hr(200,&largest)]);
         assert_eq!(albums_with(&cfg(),None,&http,&creds).unwrap().len(),50);
+    }
+
+    #[test]
+    fn playback_reads_repeat_as_off_context_or_track_only() {
+        let rep = |v: Value| shape_playback(&v, None).repeat_state;
+        assert_eq!(rep(json!({"is_playing":true,"repeat_state":"context"})), "context");
+        assert_eq!(rep(json!({"is_playing":true,"repeat_state":"track"})), "track");
+        assert_eq!(rep(json!({"is_playing":true,"repeat_state":"off"})), "off");
+        for odd in [json!("Track"), json!("all"), json!(""), json!(1), json!(true), Value::Null] { assert_eq!(rep(json!({"is_playing":true,"repeat_state":odd})), "off"); }
+        assert_eq!(rep(json!({"is_playing":true})), "off");
+        assert_eq!(serde_json::to_value(shape_playback(&json!({"repeat_state":"track"}), None)).unwrap()["repeatState"], json!("track"));
+    }
+
+    #[test]
+    fn repeat_takes_only_off_context_or_track_and_sends_it_to_this_pc() {
+        let _test_guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        for good in ["off", "context", "track"] { assert_eq!(repeat_arg(good), Ok(good)); }
+        for bad in ["", "Off", "TRACK", "all", "one", "context ", "track&device_id=x", "off\n"] { assert_eq!(repeat_arg(bad), Err("bad repeat".into())); }
+        for state in ["off", "context", "track"] {
+            reset_state();
+            *token().lock().unwrap()=Some(Token{access:"ok".into(),expires:Instant::now()+Duration::from_secs(3600)});
+            let devices=format!(r#"{{"devices":[{{"id":"{DEVICE}","name":"Desk","type":"Computer","is_active":true}}]}}"#);
+            let http=FakeHttp::new(vec![],vec![hr(200,&devices),hr(204,"")]);
+            assert_eq!(repeat_with(&cfg(),state,&http,&FakeCreds::new(Some("old")),None),Ok(()));
+            assert_eq!(http.paths(),vec!["/me/player/devices".to_string(),format!("/me/player/repeat?state={state}&device_id={DEVICE}")]);
+        }
+        // A bad state is refused before anything is sent.
+        reset_state();
+        let http=FakeHttp::new(vec![],vec![]);
+        assert_eq!(repeat_with(&cfg(),"all",&http,&FakeCreds::new(Some("old")),None),Err("bad repeat".into()));
+        assert_eq!(http.counts(),(0,0));
+        // No device to act on.
+        reset_state();
+        *token().lock().unwrap()=Some(Token{access:"ok".into(),expires:Instant::now()+Duration::from_secs(3600)});
+        let none=FakeHttp::new(vec![],vec![hr(200,r#"{"devices":[]}"#)]);
+        assert_eq!(repeat_with(&cfg(),"track",&none,&FakeCreds::new(Some("old")),None),Err(NO_DEVICE.into()));
     }
 
     #[test]

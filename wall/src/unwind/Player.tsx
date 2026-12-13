@@ -22,7 +22,10 @@ import { isSpotifySong, useConfirmSpotify, useSpotifySeen } from './spotifySourc
 import { useOwnView } from './watch/ownPlay';
 import { ownThumb } from './watch/OwnParts';
 import { useWatchStore } from './watch/store';
-import { AUTOPLAY_LINE, musicControls, next as queueNext, playAgain, previous as queuePrevious, useMusicView, type MusicView } from './ytmusic/queue';
+import { AUTOPLAY_LINE, cycleQueueRepeat, musicControls, next as queueNext, playAgain, previous as queuePrevious, setQueueShuffle, useMusicView, useQueueModes, type MusicView } from './ytmusic/queue';
+import { nextRepeat, RepeatButton, ShuffleButton } from './PlayModeButtons';
+import { spotifyReady, useSpotifyStatus } from './spotify/status';
+import { useSpotifyModes } from './spotify/playModes';
 import { StartOnWatch } from './ytmusic/YtFoot';
 import { SeekBar } from './SeekBar';
 import { safeThumb } from './ytmusic/model';
@@ -169,7 +172,13 @@ export function Player() {
   const music = useMusicView();
   const lastOwn = !lastPlayed.last || isWallPlayer(lastPlayed.last.source) || [music?.entry.title, music?.title].some((t) => !!t && watchTitle(lastPlayed.last?.title) === watchTitle(t));
   const ownMusic = music !== null && (music.state === 'playing' || music.state === 'paused' ? quiet || watchMatch : quiet && lastOwn);
+  // Spotify's own shuffle and repeat: only while the session shown is Spotify playing (or paused) and the wall's Spotify
+  // account is connected, so the buttons act on what is heard.
+  const spotifyConnected = useSpotifyStatus(spotifyReady);
+  const spotifyNow = !quiet && !watchMatch && !ownMusic && (isSpotify || rawSourceLabel === 'Spotify') && spotifyConnected;
+  const spotifyModes = useSpotifyModes(spotifyNow);
   if (ownMusic && music) return <MusicPlayer music={music} setBox={setBox} />;
+  const sm = spotifyNow ? spotifyModes.modes : null;
 
   // A jump: the wall's own video takes it over the player link (always possible once its length is known); an outside
   // app takes it through its media session, and only when that session says it allows one.
@@ -221,6 +230,7 @@ export function Player() {
 
   const transport = (
     <div className="u-transport">
+      {sm ? <ShuffleButton className="u-rd" size={30} on={sm.shuffle} onToggle={() => spotifyModes.setShuffle(!sm.shuffle)} /> : null}
       <button type="button" className="u-rd" aria-label="Previous" disabled={quiet || fromWall} onClick={() => command('media_previous')}>
         <IconPlayerSkipBackFilled size={30} aria-hidden="true" />
       </button>
@@ -236,6 +246,7 @@ export function Player() {
       <button type="button" className="u-rd" aria-label="Next" disabled={quiet || fromWall} onClick={() => command('media_next')}>
         <IconPlayerSkipForwardFilled size={30} aria-hidden="true" />
       </button>
+      {sm ? <RepeatButton className="u-rd" size={30} mode={sm.repeat} onCycle={() => spotifyModes.setRepeat(nextRepeat(sm.repeat, true))} /> : null}
       {progressBar}
       {again}
     </div>
@@ -308,7 +319,7 @@ export function Player() {
 /**
  * The top player for the wall's own music: kicker "YouTube, on the wall", the title and channel, the picture of the
  * pick, the time bar from the frame's once-a-second report, and previous, play or pause and next that drive the
- * queue (not Windows' media keys). Stopped or ended with the queue kept it says "Last played on the wall" with
+ * queue (not Windows' media keys), with the queue's shuffle (a list only) and repeat around them while it plays. Stopped or ended with the queue kept it says "Last played on the wall" with
  * "Play again". Autoplay refused: one line and a button to Watch. No volume here: the slider under the clock is the
  * wall's video level.
  */
@@ -320,6 +331,7 @@ function MusicPlayer({ music, setBox }: { music: MusicView; setBox: (el: HTMLDiv
   const [failed, setFailed] = useState<string | null>(null);
   const showArt = art && failed !== art;
   const toggle = () => (live ? musicControls.togglePause() : playAgain());
+  const modes = useQueueModes();
   const bar =
     live && dur > 0 ? (
       <div className="u-progress">
@@ -330,6 +342,7 @@ function MusicPlayer({ music, setBox }: { music: MusicView; setBox: (el: HTMLDiv
     ) : null;
   const transport = (
     <div className="u-transport">
+      {live && modes.shuffle !== null ? <ShuffleButton className="u-rd" size={30} on={modes.shuffle} onToggle={() => setQueueShuffle(!modes.shuffle)} /> : null}
       <button type="button" className="u-rd" aria-label="Previous" disabled={!live} onClick={queuePrevious}>
         <IconPlayerSkipBackFilled size={30} aria-hidden="true" />
       </button>
@@ -339,6 +352,7 @@ function MusicPlayer({ music, setBox }: { music: MusicView; setBox: (el: HTMLDiv
       <button type="button" className="u-rd" aria-label="Next" disabled={!live || !music.hasNext} onClick={queueNext}>
         <IconPlayerSkipForwardFilled size={30} aria-hidden="true" />
       </button>
+      {live ? <RepeatButton className="u-rd" size={30} mode={modes.repeat} onCycle={cycleQueueRepeat} /> : null}
       {bar}
       {music.needsClick ? (
         <>

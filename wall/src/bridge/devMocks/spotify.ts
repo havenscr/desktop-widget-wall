@@ -53,6 +53,9 @@ export function registerSpotifyMocks(): void {
   // Transport state, so the player row shows what a press did: paused, and how many songs were skipped.
   let paused = false;
   let shift = 0;
+  // Shuffle and repeat as Spotify reports them: `spotifyshuffle=on` and `spotifyrepeat=context|track` set them at the start; a press changes them.
+  let shuffleOn = new URLSearchParams(window.location.search).get('spotifyshuffle') === 'on';
+  let repeatOn: 'off' | 'context' | 'track' = (['context', 'track'] as const).find((r) => r === new URLSearchParams(window.location.search).get('spotifyrepeat')) ?? 'off';
   // `spotify=picture` gives the content of the chosen pictures: ten covers, and a search of six songs, three albums and three playlists.
   const count = () => mode() === 'heavy' ? 50 : mode() === 'search10' || mode() === 'picture' ? 10 : mode() === 'empty' ? 0 : 8;
   const few = <T,>(items: T[], n: number) => (mode() === 'picture' ? items.slice(0, n) : items);
@@ -71,7 +74,7 @@ export function registerSpotifyMocks(): void {
   mocks.set('wall2_spotify_tracks', (args) => { available(); if (args?.kind === 'playlist') openedPlaylist = String(args?.id ?? openedPlaylist); if (mode() === 'notyours') throw new Error('not yours'); const kind = args?.kind; const page = Number(args?.page ?? 0); const total = mode() === 'heavy' ? 2000 : mode() === 'long' ? 240 : kind === 'album' ? 12 : 58; const start = page * 50; const items = Array.from({ length: Math.max(0, Math.min(50, total - start)) }, (_, n) => track(start + n + 1, !(kind === 'playlist' && start + n === 8))); return { items, total, more: start + items.length < total }; });
   mocks.set('wall2_spotify_queue', () => { available(); return mode() === 'empty' ? { current: null, next: [] } : { current: track(1), next: Array.from({ length: query('spotifyload') === 'heavy' ? 20 : 10 }, (_, n) => track(n + 2)) }; });
   // `spotifymatch=webapp`: Spotify plays the song a browser web app session also reports (the gallery's "web app" media mode), so the source is named Spotify.
-  mocks.set('wall2_spotify_playback', () => { available(); if (playMode() === 'none' || mode() === 'empty') return null; if (query('spotifymatch') === 'webapp') return { playing: true, device: { name: 'Desk speakers', kind: 'Computer', thisPc: true }, track: { ...track(1), name: 'Harbor Radio', artists: 'Example Host' }, progressMs: 65_000, shuffle: false, playlistId: null }; const device = playMode() === 'speaker' ? { name: 'Living room', kind: 'Speaker' } : { name: 'Desk speakers', kind: 'Computer', thisPc: true }; return { playing: !paused, device, track: heartMode() === 'episode' && new URLSearchParams(window.location.search).get('spotifyheartid') !== '1' ? { ...track(1 + shift), id: null } : track(1 + shift), progressMs: seekedMs ?? 65_000, shuffle: false, playlistId: query('spotifyctx') === 'this' ? openedPlaylist : query('spotifyctx') === 'other' ? id(9999) : null }; });
+  mocks.set('wall2_spotify_playback', () => { available(); if (playMode() === 'none' || mode() === 'empty') return null; if (query('spotifymatch') === 'webapp') return { playing: true, device: { name: 'Desk speakers', kind: 'Computer', thisPc: true }, track: { ...track(1), name: 'Harbor Radio', artists: 'Example Host' }, progressMs: 65_000, shuffle: shuffleOn, repeatState: repeatOn, playlistId: null }; const device = playMode() === 'speaker' ? { name: 'Living room', kind: 'Speaker' } : { name: 'Desk speakers', kind: 'Computer', thisPc: true }; return { playing: !paused, device, track: heartMode() === 'episode' && new URLSearchParams(window.location.search).get('spotifyheartid') !== '1' ? { ...track(1 + shift), id: null } : track(1 + shift), progressMs: seekedMs ?? 65_000, shuffle: shuffleOn, repeatState: repeatOn, playlistId: query('spotifyctx') === 'this' ? openedPlaylist : query('spotifyctx') === 'other' ? id(9999) : null }; });
   const knob = () => query('spotifypage') ?? 'private';
   const pageRows = (n: number, dim: number[] = []) => Array.from({ length: n }, (_, i) => track(i + 1, !dim.includes(i)));
   mocks.set('wall2_spotify_public_page', async () => {
@@ -122,5 +125,6 @@ export function registerSpotifyMocks(): void {
   mocks.set('wall2_spotify_previous', () => { available(); shift = Math.max(0, shift - 1); seekedMs = 0; });
   mocks.set('wall2_spotify_saved', (args) => { available(); if (heartMode() === 'readfail') throw new Error('down'); return isSaved(String(args?.id ?? '')); });
   mocks.set('wall2_spotify_save', (args) => { available(); if (lacks()) { canSave = 'no'; throw new Error('needs sign in'); } if (heartMode() === 'savefail') throw new Error('server-503'); savedTracks.set(String(args?.id ?? ''), args?.on === true); });
-  mocks.set('wall2_spotify_shuffle', () => { available(); });
+  mocks.set('wall2_spotify_shuffle', (args) => { available(); shuffleOn = args?.on === true; });
+  mocks.set('wall2_spotify_repeat', (args) => { available(); const r = String(args?.state ?? ''); if (r !== 'off' && r !== 'context' && r !== 'track') throw new Error('bad repeat'); repeatOn = r; });
 }
