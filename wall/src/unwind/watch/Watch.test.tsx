@@ -197,7 +197,7 @@ it('lists 200 items, the most, in a list that scrolls inside the card', async ()
   expect(screen.getByText('200 saved')).toBeTruthy();
 });
 
-it('plays a row in one frame built from the checked id, with the fixed attributes, and stops on Stop', async () => {
+it('plays a row in one frame built from the checked id, with the fixed attributes, and stops on Escape (the row has no Stop)', async () => {
   seed();
   useWatchStore.getState().setTab('watch');
   render(<UnwindView />);
@@ -213,7 +213,8 @@ it('plays a row in one frame built from the checked id, with the fixed attribute
   expect(f.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
   expect(f.getAttribute('title')).toBe('Night drive mix');
   expect(screen.getByRole('button', { name: /^Open in YouTube$/ })).toBeTruthy();
-  await act(async () => screen.getByRole('button', { name: 'Stop' }).click());
+  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  act(() => void fireEvent.keyDown(document.body, { key: 'Escape' }));
   expect(document.querySelector('iframe')).toBeNull();
 });
 

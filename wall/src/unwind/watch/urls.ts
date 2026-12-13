@@ -59,7 +59,8 @@ export function isPlayerOrigin(origin: unknown): boolean {
   return typeof origin === 'string' && PLAYER_ORIGINS.includes(origin);
 }
 
-export type YouTubeCommand = 'playVideo' | 'pauseVideo' | 'mute' | 'unMute' | 'setVolume' | 'nextVideo' | 'previousVideo' | 'seekTo';
+/** `setShuffle` and `setLoop` act on the playlist loaded in the frame; `playVideoAt` starts its item at that place (repeat "this one"). */
+export type YouTubeCommand = 'playVideo' | 'pauseVideo' | 'mute' | 'unMute' | 'setVolume' | 'nextVideo' | 'previousVideo' | 'seekTo' | 'setShuffle' | 'setLoop' | 'playVideoAt';
 
 /** The volume inside the player: always full; the owner sets the level with the system volume. */
 export const PLAYER_VOLUME = 100;

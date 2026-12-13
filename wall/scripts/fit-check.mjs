@@ -1683,7 +1683,8 @@ try {
           const g2 = gear.getBoundingClientRect(), c2 = ctl.getBoundingClientRect();
           if (g.w !== 40 || g.h !== 40) fails.push('watch polish: the gear is ' + g.w + ' by ' + g.h + ', not 40 by 40 like the round buttons');
           if (Math.abs(g2.right - c2.right) > 0.5) fails.push('watch polish: the gear ends at ' + Math.round(g2.right) + ', not flush with the end of the row at ' + Math.round(c2.right));
-          for (const rd of ctl.querySelectorAll('.rd')) { const r = box(rd); if (r.w !== 40 || r.h !== 40) fails.push('watch polish: a round button is ' + r.w + ' by ' + r.h + ', not 40 by 40'); }
+          // Play and pause (.w-ctl-play) is the one larger round button, 52 px.
+          for (const rd of ctl.querySelectorAll('.rd')) { const r = box(rd); const s = rd.classList.contains('w-ctl-play') ? 52 : 40; if (r.w !== s || r.h !== s) fails.push('watch polish: a round button is ' + r.w + ' by ' + r.h + ', not ' + s + ' by ' + s); }
         }
         if (cb.l + cb.w > nb.l + nb.w + 0.5) fails.push('watch polish: the control row runs past the left block');
         // Slack: the row has room to spare. With 16 px more after the round Open button, nothing leaves the row,

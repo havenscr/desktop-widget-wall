@@ -7,7 +7,8 @@ import { LISTVIEW_KEY, resetListView } from '../../unwind/watch/listViewStore';
 import { framePoster, takeVideoInfo } from '../../unwind/watch/PlayerFrame';
 import { PINS_KEY, usePins } from '../../unwind/watch/pins';
 import { OWN_KEY, useOwnLists } from '../../unwind/watch/ownLists';
-import { ownTiming, playOwn, setFollow, useOwnPlay } from '../../unwind/watch/ownPlay';
+import { ownTiming, playOwn, setFollow, setOwnRepeatOne, useOwnPlay } from '../../unwind/watch/ownPlay';
+import { useEmbedModes } from '../../unwind/watch/playModes';
 import { ownThumb } from '../../unwind/watch/OwnParts';
 import { pinArt } from '../../unwind/watch/pinArtModel';
 import { cover } from './spotify';
@@ -53,6 +54,8 @@ import { registerWatchSearchMocks } from './watchSearches';
  *                             (the card says Resume) or `wtab=watch` (Resume Harbor walk at dusk from 12:34, then Play of the first saved item).
  *                             Add `wlongtitle=1` for a very long title.
  *   ?wplay=<n>                play saved item n (0 is the first)
+ *   ?wpm=shuffle|all|one|shuffle,one   the Watch row's shuffle and repeat lit (the mock frame takes no commands): on a playlist
+ *                             or a video played with `wplay`, or the playlist of `wown=playing` (`all` and `one` there also turn its repeat on)
  *   ?wsheet=one|kind|vibe     open the settings sheet (`kind`: a look per kind; `vibe`: on the Vibe page)
  *   ?wtune=sky.size=80,sky.soft=0,sun.up=-100   settings of a look (look.key=value, a switch as 0 or 1)
  *   ?wtab=listen              stay on Listen (for the art's video icon)
@@ -597,6 +600,16 @@ export function registerWatchMocks(): void {
       else useWatchStore.getState().setPeek(true);
       const away = knob('wplace');
       if (away === 'work' || away === 'home' || away === 'meet') usePlaceStore.getState().setActive(away);
+    }
+    // `?wpm`: the row's shuffle and repeat, set straight in their stores.
+    const pm = (knob('wpm') ?? '').split(',');
+    if (pm[0]) {
+      const repeat = pm.includes('one') ? 'one' : pm.includes('all') ? 'all' : 'off';
+      if (useWatchStore.getState().source === 'own') {
+        if (pm.includes('shuffle')) useOwnLists.getState().setShuffle(FRIDAY, true);
+        if (repeat !== 'off') useOwnLists.getState().setRepeat(FRIDAY, true);
+        setOwnRepeatOne(repeat === 'one');
+      } else useEmbedModes.setState({ shuffle: pm.includes('shuffle'), repeat });
     }
     const sleep = knob('wsleep');
     if (sleep === 'end') void endSleepNow();
