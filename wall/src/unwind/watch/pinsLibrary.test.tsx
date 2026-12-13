@@ -7,6 +7,7 @@ import { LibraryMenuLayer } from './LibraryMenu';
 import { PinArtSquare } from './PinArt';
 import { PinButton } from './PinButton';
 import { resetArtFailed } from './pinArtModel';
+import { ART_MAX_LEN } from '../../music/youtube';
 import { dropGone, makeLibraryPin, parsePins, pinKey, pinnable, pinnedAt, refreshLibraryPins, resetPins, usePins, validSpotifyImage, withLibraryPin, type LibraryPin } from './pins';
 import type { SavedItem } from './saved';
 import { resetWatch, useWatchStore } from './store';
@@ -50,6 +51,11 @@ describe('library pins as stored', () => {
     expect(makeLibraryPin({ kind: 'playlist', id: 'PLmocklistpin0001', name: 'x', art: good })?.art).toBe(good);
     expect(makeLibraryPin({ kind: 'playlist', id: 'PLmocklistpin0001', name: 'x', art: good.replace('mqdefault', 'hqdefault') })?.art).toBeUndefined();
     expect(makeLibraryPin({ kind: 'video', id: 'Ab3dEfGh1jK', name: 'x', art: good })?.art).toBeUndefined();
+    // A list's own art keeps up to the one shared length cap, and loses one character over it.
+    const longest = `https://yt3.ggpht.com/${['a'.repeat(200), 'a'.repeat(200), 'a'.repeat(ART_MAX_LEN - 'https://yt3.ggpht.com/'.length - 402)].join('/')}`;
+    expect(longest.length).toBe(ART_MAX_LEN);
+    expect(makeLibraryPin({ kind: 'playlist', id: 'PLmocklistpin0001', name: 'x', art: longest })?.art).toBe(longest);
+    expect(makeLibraryPin({ kind: 'playlist', id: 'PLmocklistpin0001', name: 'x', art: `${longest}a` })?.art).toBeUndefined();
   });
   it('refuses bad ids, unknown kinds, extra fields are dropped, a key twice empties the second', () => {
     expect(makeLibraryPin({ kind: 'spotify-album', id: 'short', name: 'x' })).toBeNull();

@@ -105,6 +105,53 @@ describe('the stored lists', () => {
   });
 });
 
+describe('square art', () => {
+  const ART = 'https://i.ytimg.com/s_p/RDCLAK5uy_abc/sddefault.jpg';
+  const GG = 'https://yt3.ggpht.com/abc_-123=s176-c-k';
+
+  it('is kept when stored in exactly the checked shape, and old lists without it keep working', () => {
+    const out = parseMusicLists(JSON.stringify([list(PL, { cover: 'Ab3dEfGh1jK' }), list(CURATED, { art: ART } as never), list(MIX, { art: GG } as never)]));
+    expect(out[0]).toEqual(list(PL, { cover: 'Ab3dEfGh1jK' }));
+    expect(out[1]!.art).toBe(ART);
+    expect(out[2]!.art).toBe(GG);
+  });
+
+  it('is dropped when a stored value would not pass the checks (the list stays)', () => {
+    for (const bad of [
+      `${ART}?x=1`, `${ART}#a`, 'http://i.ytimg.com/s_p/RDCLAK5uy_abc/a.jpg', 'https://i.ytimg.com:8080/s_p/RDCLAK5uy_abc/a.jpg', 'https://u@i.ytimg.com/s_p/RDCLAK5uy_abc/a.jpg',
+      'https://i.ytimg.com@evil.example/s_p/RDCLAK5uy_abc/a.jpg', 'https://evil.example/s_p/RDCLAK5uy_abc/a.jpg', 'https://i.ytimg.com.evil.example/s_p/RDCLAK5uy_abc/a.jpg',
+      'https://i.ytimg.com/s_p/RDCLAK5uy_abc/../a.jpg', 'https://i.ytimg.com/s_p/a%2Fb/a.jpg', 'https://i.ytimg.com/s_p/RDCLAK5uy_abc/a.svg', 'https://i.ytimg.com/s_p/RDCLAK5uy_abc/a.jpg/x',
+      'https://yt3.ggpht.com/a/../b', 'https://yt3.ggpht.com/a%2Fb', 'https://yt3.ggpht.com/a/b/c/d/e', 'https://yt3.ggpht.com:444/a', 'https://yt3.ggpht.com@evil.example/a', 'https://yt5.ggpht.com/a',
+      'https://yt3.ggpht.com/a=s1=s2', 'https://yt3.ggpht.com/', `https://yt3.ggpht.com/${'x'.repeat(201)}`, `${ART.replace('sddefault', 'x'.repeat(2100))}`,
+      'javascript:alert(1)', 'data:image/svg+xml,<svg/>', 'https://i.ytimg.com/vi/Ab3dEfGh1jK/mqdefault.jpg', 42, null, {},
+    ]) {
+      const out = parseMusicLists(JSON.stringify([{ ...list(PL), art: bad }]));
+      expect(out.length, String(bad)).toBe(1);
+      expect(out[0]!.art, String(bad)).toBeUndefined();
+    }
+  });
+
+  it('is the cover before the video frame, and coverUrl never builds an address from a bad one', () => {
+    expect(coverUrl({ art: ART, cover: 'Ab3dEfGh1jK' })).toBe(ART);
+    expect(coverUrl({ art: `${ART}?x=1`, cover: 'Ab3dEfGh1jK' })).toBe('https://i.ytimg.com/vi/Ab3dEfGh1jK/mqdefault.jpg');
+    expect(coverUrl({ art: 'https://evil.example/a.jpg' })).toBeNull();
+  });
+
+  it('comes from the details: art replaces a frame cover, a frame cover replaces art, nothing keeps both as they were', () => {
+    const have = [list(CURATED, { cover: 'Ab3dEfGh1jK' }), list(ALBUM, { art: ART } as never), list(PL, { art: ART, cover: 'Ab3dEfGh1jK' } as never)];
+    const out = mergeInfo(have, [
+      { id: CURATED, title: 'A', channel: null, thumb: GG, count: 5 },
+      { id: ALBUM, title: 'B', channel: null, thumb: 'https://i.ytimg.com/vi/Zz3dEfGh1jK/mqdefault.jpg', count: 5 },
+      { id: PL, title: 'C', channel: null, thumb: null, count: 5 },
+    ], [CURATED, ALBUM, PL], T0);
+    expect(out[0]!.art).toBe(GG);
+    expect(out[1]!.art).toBeUndefined();
+    expect(out[1]!.cover).toBe('Zz3dEfGh1jK');
+    expect(out[2]!.art).toBe(ART);
+    expect(mergeInfo([list(PL)], [{ id: PL, title: 'C', channel: null, thumb: 'https://evil.example/a.jpg', count: 5 }], [PL], T0)[0]!.art).toBeUndefined();
+  });
+});
+
 describe('details from YouTube', () => {
   it('merge into the asked lists only, and an empty answer only stamps the time', () => {
     const have = [list(PL, { title: 'Playlist' }), list(CURATED, { title: 'Old', count: 4 }), list(ALBUM)];

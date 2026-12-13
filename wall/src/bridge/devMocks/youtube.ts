@@ -2,6 +2,7 @@ import { mocks } from '../tauri';
 import type { YtChannel, YtChannelLists, YtDetail, YtListInfo, YtMixedSearch, YtMoodAnswer, YtPage, YtPlaylistSearch, YtPlayable, YtPlaylist, YtVideo } from '../../music/youtube';
 import { FIVE_LINE, playFrom, queueList, setNote } from '../../unwind/ytmusic/queue';
 import { MUSIC_KEY, devCovers, useMusicLists, type MusicList } from '../../unwind/ytmusic/musicLists';
+import { devArts } from '../../unwind/ytmusic/model';
 import { useWatchStore } from '../../unwind/watch/store';
 
 /**
@@ -86,6 +87,17 @@ const MUSIC_MOCK: [string, string, number | null, string | null, number | null][
   ['OLAK5uy_mockAlbumPetalsFall000000000', 'Petals Fall', 9, null, null],
   ['RDTMAK5uy_mockRecapYear0000000000000', 'Recap 2026', 40, null, 67],
 ];
+/**
+ * YouTube Music's own lists carry square art on `i.ytimg.com/s_p/`: the mock "Electronic Euphoria" answers one (in the
+ * playlist search and the list details), and `devArts` stands a drawn square in for it, so no picture is fetched.
+ */
+const EUPHORIA_ID = MUSIC_MOCK[1]![0];
+const EUPHORIA_ART = `https://i.ytimg.com/s_p/${EUPHORIA_ID}/sddefault.jpg`;
+const squareArt = (): string => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><rect width="160" height="160" fill="#241038"/><circle cx="80" cy="80" r="62" fill="#9a7bff"/><circle cx="80" cy="80" r="44" fill="#ff3d9a"/><circle cx="80" cy="80" r="26" fill="#ffd9a0"/><circle cx="80" cy="80" r="7" fill="#241038"/></svg>';
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+};
+devArts.set(EUPHORIA_ART, squareArt());
 /** The personal mix of `ytmusic=mix`: its songs answer not found. */
 const UNREADABLE_MIX = 'RDTMAK5uy_mockPersonalMix000000000000';
 const coverId = (n: number) => `mockCover${String(n).padStart(2, '0')}`;
@@ -181,7 +193,7 @@ export function registerYoutubeMocks(): void {
     return ids.flatMap((id): YtListInfo[] => {
       if (id === UNREADABLE_MIX) return [];
       const m = MUSIC_MOCK.find(([x]) => x === id);
-      if (m) return [{ id, title: m[1], channel: m[3], thumb: m[4] === null ? null : motif(m[4]), count: m[2] }];
+      if (m) return [{ id, title: m[1], channel: m[3], thumb: id === EUPHORIA_ID ? EUPHORIA_ART : m[4] === null ? null : motif(m[4]), count: m[2] }];
       return [{ id, title: `Pasted list ${id.slice(-4)}`, channel: null, thumb: motif(68), count: 20 }];
     });
   });
@@ -267,7 +279,10 @@ export function registerYoutubeMocks(): void {
       heardLists.add(words);
     }
     const n = words === 'nothing' ? 0 : 20;
-    return { playlists: Array.from({ length: n }, (_, i) => ({ id: `PLfound${i}`, title: LIST_NAMES[i % LIST_NAMES.length][0], count: 10 + i * 3, thumb: motif(30 + i) })), searchesLeft: left() };
+    const found = Array.from({ length: n }, (_, i) => ({ id: `PLfound${i}`, title: LIST_NAMES[i % LIST_NAMES.length][0], count: 10 + i * 3, thumb: motif(30 + i) }));
+    // YouTube Music's own list leads a search for it, with its square art.
+    if (n > 0 && words.includes('electronic')) found.unshift({ id: EUPHORIA_ID, title: 'Electronic Euphoria', count: 76, thumb: EUPHORIA_ART });
+    return { playlists: found, searchesLeft: left() };
   });
   mocks.set('wall2_youtube_videos', (args) => {
     if (!signedIn) throw new Error('sign in again');

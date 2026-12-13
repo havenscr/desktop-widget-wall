@@ -20,6 +20,7 @@ import { canPlayLastOwn, playLastOwn } from './lastOwn';
 import { isWallPlayer, ON_THE_WALL, PICK_IN_WATCH, shownSource } from './ownSource';
 import { isSpotifySong, useConfirmSpotify, useSpotifySeen } from './spotifySource';
 import { useOwnView } from './watch/ownPlay';
+import { ownThumb } from './watch/OwnParts';
 import { useWatchStore } from './watch/store';
 import { AUTOPLAY_LINE, musicControls, next as queueNext, playAgain, previous as queuePrevious, useMusicView, type MusicView } from './ytmusic/queue';
 import { StartOnWatch } from './ytmusic/YtFoot';
@@ -112,6 +113,8 @@ export function Player() {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   // The item the wall's own player refused to start (Play falls to the unknown state for it).
   const [refused, setRefused] = useState<string | null>(null);
+  // The address of the song picture that failed to load: the note shows for that address only, so a new one tries again.
+  const [badSongArt, setBadSongArt] = useState<string | null>(null);
   useSkyKeepClear('listen-player', box);
 
   // The idle view: the session's own stopped track first, then the last one seen here.
@@ -144,6 +147,12 @@ export function Player() {
     ownKnown && own && idleSeen && watchTitle(idleSeen.title) !== ownLabel
       ? { title: own.label, artist: '', source: idleSeen.source, art: null }
       : idleSeen;
+  // The wall's own song with no cover of its own (a list's art, or the session's) shows its video's picture, which always
+  // exists; the note stays only when there is neither.
+  // Only when the card shows that item: Play is offered for it, or the title shown is its label. A record of another title
+  // (a failed pick, a sound the web view made) keeps the note.
+  const showsOwn = !!idle && (ownKnown || watchTitle(idle.title) === ownLabel);
+  const songArt = fromWall && own && showsOwn && (own.kind === 'video' || own.kind === 'live') ? ownThumb.url(own.id) : null;
   // Whether the shown track is known to have a video (never a guess): the wall's own Watch item (playing, or the idle
   // card's playable own item), or a saved Watch video whose name is this track's exact title in a YouTube player.
   const idleOwnVideo = fromWall && ownKnown && !!own && own.from === 'watch';
@@ -250,7 +259,13 @@ export function Player() {
       <div ref={setBox} className="u-player quiet" data-state="idle">
         <div className="u-now">
           <div className="u-art dim">
-            {idle.art ? <img src={idle.art} alt="" onError={() => dropIdleArt(idle.art)} /> : <IconMusic size={72} stroke={1.25} aria-hidden="true" />}
+            {idle.art ? (
+              <img src={idle.art} alt="" onError={() => dropIdleArt(idle.art)} />
+            ) : songArt && badSongArt !== songArt ? (
+              <img src={songArt} alt="" onError={() => setBadSongArt(songArt)} />
+            ) : (
+              <IconMusic size={72} stroke={1.25} aria-hidden="true" />
+            )}
             <VideoCorner show={hasVideo} />
           </div>
           <div className="u-meta">

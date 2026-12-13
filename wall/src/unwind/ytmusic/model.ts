@@ -1,5 +1,5 @@
 import type { UIEvent } from 'react';
-import { VIDEO_ID, type YoutubeStatus, type YtPlayable, type YtVideo } from '../../music/youtube';
+import { VIDEO_ID, checkedArt, type YoutubeStatus, type YtPlayable, type YtVideo } from '../../music/youtube';
 
 /** Within this many pixels of the end of a scrolled list, the next page is read. */
 export const MORE_AT_PX = 160;
@@ -205,10 +205,18 @@ export function readTime(at: number): string {
   return new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
-/** A picture is drawn only from YouTube's picture host. A development build also draws the mocks' own motifs. */
+/** Development builds only: drawn pictures the mocks register for a checked square-art address, so nothing is fetched in a browser check. */
+export const devArts = new Map<string, string>();
+
+/**
+ * A picture is drawn only from YouTube's picture hosts: a video frame, or a list's own square art in exactly the shape
+ * Rust rebuilds (`checkedArt`, which must give the same address back). A development build also draws the mocks' own motifs.
+ */
 export function safeThumb(src: string | null | undefined): string | null {
   if (typeof src !== 'string') return null;
   if (src.startsWith('https://i.ytimg.com/vi/')) return src;
+  const art = checkedArt(src);
+  if (art !== null && art === src) return import.meta.env.DEV ? devArts.get(art) ?? art : art;
   if (import.meta.env.DEV && src.startsWith('data:image/svg+xml')) return src;
   return null;
 }
