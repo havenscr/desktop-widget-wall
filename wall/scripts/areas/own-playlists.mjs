@@ -131,8 +131,9 @@ const measureOwn = () => {
         if (!near(c.w, 460, 2)) fails.push('the play row is ' + num(c.w) + ' px wide (460)');
         if (ctl.scrollWidth > ctl.clientWidth + 1) fails.push('the play row is cut: ' + ctl.scrollWidth + ' px of content in ' + ctl.clientWidth);
         for (const [n, r] of [['open', o], ['add', a], ['gear', g]]) if (r.r > c.r + 0.5 || r.l < c.l - 0.5) fails.push('the ' + n + ' button is outside the row (' + at(r) + ')');
-        if (!near(o.l, 854, 3) || !near(o.w, 40, 1)) fails.push('the open button is at ' + at(o) + ' (854, 267 40 by 40)');
-        if (!near(a.l, 900, 3) || !near(a.w, 40, 1) || !near(a.h, 40, 1)) fails.push('the add button is at ' + at(a) + ' (900, 267 40 by 40)');
+        // Shuffle, Previous, Play (52 px), Next, repeat and the line come first, so Open and Add sit right of the line.
+        if (!near(o.l, 940, 3) || !near(o.w, 40, 1)) fails.push('the open button is at ' + at(o) + ' (940, 262 40 by 40)');
+        if (!near(a.l, 986, 3) || !near(a.w, 40, 1) || !near(a.h, 40, 1)) fails.push('the add button is at ' + at(a) + ' (986, 262 40 by 40)');
         if (a.r > g.l + 0.5) fails.push('the add button overlaps the gear');
         if (Math.abs(o.t - a.t) > 1 || Math.abs(o.t - g.t) > 1) fails.push('the buttons are not on one line');
         if (open.getAttribute('aria-label') !== 'Open in YouTube') fails.push('the open button lost its name "Open in YouTube"');

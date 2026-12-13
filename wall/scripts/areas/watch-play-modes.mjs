@@ -4,7 +4,7 @@
 // (the widest row: shuffle and Add both show), and the lit states (`wpm`: shuffle on, repeat the whole list, repeat this one with
 // its "1"). One browser measurement, its rule and a deliberate break for each check. Everything this area needs lives here.
 
-const BASE = '?hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&watch=mock&wtab=watch';
+const BASE = '?hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&audio=demo&watch=mock&wtab=watch&wlook=sky';
 const PLAYLIST = 'Watch play modes, YouTube playlist';
 const VIDEO = 'Watch play modes, one video';
 const LIVE = 'Watch play modes, live stream';
