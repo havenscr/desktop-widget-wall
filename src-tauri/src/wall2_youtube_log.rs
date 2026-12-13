@@ -190,9 +190,12 @@ pub fn write_counts(event: CountEvent, counts: &[(Key, u32)]) {
     if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
 }
 
-/// The first path segment of a dropped picture address as the log may show it: 1 to 10 characters of `[a-z_]`, else `long`.
+/// The first path segments of a dropped picture address the log may name; any other is `long`.
+const DROP_SEGS: [&str; 7] = ["vi", "vi_webp", "s_p", "pl_c", "an", "an_webp", "sb"];
+
+/// The first path segment of a dropped picture address as the log may show it: one of `DROP_SEGS`, else `long`.
 pub fn drop_seg(raw: &str) -> String {
-    if (1..=10).contains(&raw.len()) && raw.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') { raw.to_string() } else { "long".to_string() }
+    if DROP_SEGS.contains(&raw) { raw.to_string() } else { "long".to_string() }
 }
 
 /// One `thumb-drop host=<h> seg=<s>` line: the host is one of the fixed words, the segment passes `drop_seg` again here.
