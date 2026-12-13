@@ -305,6 +305,8 @@ it('a second due pick of the same task while one runs is ignored, and the read s
 });
 
 it('a read begun before a second due pick of the same task does not drop the second pick date', async () => {
+  // A Wednesday: on a Sunday "tomorrow" and "next week" are the same Monday, and the two picks could not differ.
+  vi.setSystemTime(new Date('2026-12-09T18:00:00Z'));
   let stored: string | null = null;
   const readGate = gate();
   let slow = false;
