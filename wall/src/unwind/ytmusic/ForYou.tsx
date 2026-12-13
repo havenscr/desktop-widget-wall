@@ -13,6 +13,8 @@ export const MOODS = ['Focus', 'Energize', 'Relax', 'Sleep', 'Chill', 'Workout',
 export const MOOD_TIP = 'Shows music for this mood from YouTube. It uses one of 10 mood searches a week; a mood you already opened this week costs none.';
 /** Tiles on a shelf at rest. */
 export const SHELF = 4;
+/** Tiles on a shelf when the card is grown: the grid has five columns then (see `.yt-lib[data-tall] .yt-grid`). */
+export const SHELF_TALL = 5;
 export const EMPTY_FOR_YOU = 'Nothing played here yet. A video you play on the wall shows up here for 30 days.';
 
 function PlayedTile({ v, line, onPlay }: { v: YtVideo; line: string; onPlay: () => void }) {
@@ -52,7 +54,8 @@ function MoodChips({ open }: { open: string | null }) {
  * under it). The shelf is always there, so a mood closed with a second tap still leaves the chips; they scroll away with it. A spent
  * budget or a problem is one calm line.
  */
-function MoodShelfView({ mood }: { mood: string | null }) {
+function MoodShelfView({ mood, tall }: { mood: string | null; tall: boolean }) {
+  const cap = tall ? SHELF_TALL : SHELF;
   const shelf = useMoods((m) => (mood ? m.byMood[mood] : undefined));
   const [all, setAll] = useState(false);
   useEffect(() => setAll(false), [mood]);
@@ -70,10 +73,10 @@ function MoodShelfView({ mood }: { mood: string | null }) {
   if (!shelf || shelf.loading) return (
     <section className="yt-shelf" aria-label={mood}>
       {head(false)}
-      <TileSkeletons count={SHELF} />
+      <TileSkeletons count={cap} />
     </section>
   );
-  const shown = all ? shelf.rows : shelf.rows.slice(0, SHELF);
+  const shown = all ? shelf.rows : shelf.rows.slice(0, cap);
   const body = shelf.problem ? (
     <YtState problem={shelf.problem} onRetry={() => void fetchMood(mood)} />
   ) : shelf.backAt !== null && shelf.rows.length === 0 ? (
@@ -89,7 +92,7 @@ function MoodShelfView({ mood }: { mood: string | null }) {
   );
   return (
     <section className="yt-shelf" aria-label={mood}>
-      {head(shelf.rows.length > SHELF)}
+      {head(shelf.rows.length > cap)}
       {body}
     </section>
   );
@@ -121,10 +124,11 @@ export function ForYou({ tall }: { tall: boolean }) {
   useEffect(() => {
     if (all) void loadAllForYou();
   }, [all]);
+  const cap = tall ? SHELF_TALL : SHELF;
   const first = s.rows.length === 0;
-  const more = s.rows.length > SHELF || s.rest.length > 0;
-  const shown = all ? s.rows : s.rows.slice(0, SHELF);
-  const skeleton = <TileSkeletons count={SHELF} />;
+  const more = s.rows.length > cap || s.rest.length > 0;
+  const shown = all ? s.rows : s.rows.slice(0, cap);
+  const skeleton = <TileSkeletons count={cap} />;
   const body = s.problem && first ? (
     <YtState problem={s.problem} onRetry={() => void loadForYou(true)} />
   ) : !s.loaded && first ? (
@@ -140,13 +144,13 @@ export function ForYou({ tall }: { tall: boolean }) {
           <PlayedTile key={v.id} v={v} line={whenWords(s.at.get(v.id))} onPlay={() => playFrom(shown, i, { list: 'played' })} />
         ))}
       </div>
-      {all && s.loading ? <TileSkeletons count={SHELF} /> : null}
+      {all && s.loading ? <TileSkeletons count={cap} /> : null}
     </>
   );
   return (
     <div className="yt-foryou">
       <div className="yt-scroll" data-tall={tall ? 'true' : 'false'}>
-        <MoodShelfView mood={openMood} />
+        <MoodShelfView mood={openMood} tall={tall} />
         <section className="yt-shelf" aria-label="Played on the wall">
           <div className="yt-shelfhead">
             <span className="yt-shelfname">Played on the wall</span>

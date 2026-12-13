@@ -10,7 +10,7 @@ import { resetListenSource } from '../spotify/model';
 import { resetSpotifyStatus } from '../spotify/status';
 import { playerLink } from '../watch/PlayerFrame';
 import { resetWatch, useWatchStore } from '../watch/store';
-import { MOODS, MOOD_TIP, SHELF } from './ForYou';
+import { MOODS, MOOD_TIP, SHELF, SHELF_TALL } from './ForYou';
 import { DEFAULT_MOOD, FIRST, MOOD_KEEP_MS, afterPlay, loadForYou, moodBudgetLine, pickMood, useForYou, useMoods, whenWords } from './forYouStore';
 import { resetQueue, useYtQueue } from './queue';
 import { resetYoutubeStatus } from './status';
@@ -50,10 +50,10 @@ function serve(count: number, gone: number[] = [], closedByUser = true) {
   mocks.set('wall2_youtube_note_play', (args) => void noted.push(args?.id as string));
 }
 
-async function openForYou() {
+async function openForYou(tall = false) {
   render(
     <>
-      <YtMusicSide tall={false} remote={null} />
+      <YtMusicSide tall={tall} remote={null} />
       <HoverTipLayer />
     </>,
   );
@@ -390,6 +390,27 @@ describe('the For you tab', () => {
     // One details call for the newest videos: titles come from there, nothing is stored by the page.
     expect(asked).toHaveLength(1);
     expect(asked[0]).toEqual(Array.from({ length: 6 }, (_, i) => id(i)));
+  });
+
+  it('a grown card shows five tiles on each shelf (the grid has five columns), a resting one four', async () => {
+    expect(SHELF_TALL).toBe(5);
+    serve(8, [], false);
+    mocks.set('wall2_youtube_mood', () => ({ items: Array.from({ length: 8 }, (_, i) => ({ id: id(700 + i), title: `Focus song ${i}`, channel: 'Some Channel', seconds: 180, thumb: null, playable: 'yes' as const })), cached: false, searchesLeft: 9, backAt: null }));
+    await openForYou(true);
+    expect(tiles().filter((t) => t.closest('section[aria-label="Played on the wall"]'))).toHaveLength(5);
+    expect(document.querySelectorAll('section[aria-label="Focus"] .yt-tile')).toHaveLength(5);
+    cleanup();
+    await openForYou(false);
+    await flush(10);
+    expect(document.querySelectorAll('section[aria-label="Played on the wall"] .yt-tile')).toHaveLength(4);
+    expect(document.querySelectorAll('section[aria-label="Focus"] .yt-tile')).toHaveLength(4);
+  });
+
+  it('a grown card has no See all for exactly five played, and shows what it has when fewer', async () => {
+    serve(5);
+    await openForYou(true);
+    expect(tiles()).toHaveLength(5);
+    expect(screen.queryByRole('button', { name: /See all/ })).toBeNull();
   });
 
   it('See all shows every video of the record, and Back to the shelf returns to four', async () => {
