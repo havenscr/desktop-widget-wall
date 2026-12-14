@@ -655,8 +655,9 @@ fn get_queue_with(cfg: &Config, http: &dyn Http, creds: &dyn Creds) -> Result<Qu
 
 #[derive(Debug, Serialize, PartialEq)] #[serde(rename_all = "camelCase")] pub struct PlaybackDevice { id: Option<String>, name: String, kind: String, volume: Option<u8>, supports_volume: Option<bool>, this_pc: bool }
 #[derive(Debug, Serialize, PartialEq)] #[serde(rename_all = "camelCase")] pub struct Playback { playing: bool, device: Option<PlaybackDevice>, track: Option<Track>, progress_ms: u32, shuffle: bool, repeat_state: &'static str, playlist_id: Option<String> }
-/// Device ids the wall itself started Spotify on (its own play, with no other device chosen) or paused as this PC. Spotify reports a
-/// Microsoft Edge web app as "Web Player (Microsoft Edge)", which no name check can tie to this PC, so the id is the proof. Process-wide, in memory only.
+/// Device ids proven to be this PC: the player the wall launched itself on a cold start, or a device its own play picked whose name
+/// names this PC. A pause never adds one, and a "Web Player" name alone never counts; the front end's media-session check covers the
+/// Microsoft Edge web app, which Spotify names "Web Player (Microsoft Edge)". Process-wide, in memory only.
 static HERE_IDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 const MAX_HERE_IDS: usize = 16;
 fn remember_here(id: &str) {
