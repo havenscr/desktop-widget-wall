@@ -79,7 +79,7 @@ function VideoCorner({ show }: { show: boolean }) {
  * pause need one), or, before anything has played, a calm line over dim buttons.
  */
 export function Player() {
-  const { info, art, at: readAt, anchor, command } = useNowPlaying();
+  const { info, art, sentAt, anchor, command } = useNowPlaying();
   const lastPlayed = useLastPlayed();
   const quiet = isQuiet(info);
   const progress = useProgress(quiet ? null : info, quiet ? null : anchor);
@@ -108,7 +108,7 @@ export function Player() {
     !!sessionTitle &&
     ((webView && [watchPlaying?.label, watchStopped?.label, ownPlaylist?.title].some(isTitle)) || (unknownId && [watchPlaying?.label, ownPlaylist?.title].some(isTitle)));
   // An unnamed source (a browser's web app id) is Spotify only when Spotify itself says it plays this song.
-  const spotifyConfirmed = useConfirmSpotify(source, info?.title, info?.artist, unknownId && !webView && playing);
+  const { confirmed: spotifyConfirmed, pending: spotifyChecking } = useConfirmSpotify(source, info?.title, info?.artist, unknownId && !webView && playing);
   const spotifySeen = useSpotifySeen((s) => s.seen);
   // While playing, only a fresh confirmation counts; at rest, the saved record for this source, title and artist.
   const isSpotify = unknownId && !webView && (playing ? spotifyConfirmed : isSpotifySong(spotifySeen, rawSourceLabel, info?.title, info?.artist));
@@ -179,9 +179,10 @@ export function Player() {
   const spotifyNow = !quiet && !watchMatch && !ownMusic && (isSpotify || rawSourceLabel === 'Spotify') && spotifyConnected;
   const spotifyModes = useSpotifyModes(spotifyNow);
   // Any other app on this PC: its own shuffle and repeat through its Windows media session, only the parts it reports and
-  // lets the wall change. Never the wall's own video and never Spotify, which has its own buttons above.
-  const pcNow = !quiet && !watchMatch && !webView && !ownMusic && !isSpotify && rawSourceLabel !== 'Spotify';
-  const pcModes = usePcModes(info, readAt, pcNow);
+  // lets the wall change. Never the wall's own video and never Spotify, which has its own buttons above (nor while Spotify
+  // is still being asked whether it plays this unnamed session's song).
+  const pcNow = !quiet && !watchMatch && !webView && !ownMusic && !isSpotify && !spotifyChecking && rawSourceLabel !== 'Spotify';
+  const pcModes = usePcModes(info, sentAt, pcNow);
   if (ownMusic && music) return <MusicPlayer music={music} setBox={setBox} />;
   const sm = spotifyNow ? spotifyModes.modes : null;
   const pm = !sm && pcNow ? pcModes.modes : null;

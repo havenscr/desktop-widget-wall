@@ -6,7 +6,7 @@ import { POLL_MS, resetNowPlaying } from '../music/store';
 import { usePlaceStore } from '../state/places';
 import { hideTip } from '../ui/HoverTip';
 import { resetLastPlayed } from './lastPlayed';
-import { PC_SETTLE_MS, repeatFromSession, sessionModes } from './pcPlayModes';
+import { PC_SETTLE_MS, repeatFromSession, resetPcChains, sessionModes } from './pcPlayModes';
 import { Player } from './Player';
 import { resetListenSource } from './spotify/model';
 import { readSpotifyStatus, resetSpotifyStatus } from './spotify/status';
@@ -73,6 +73,34 @@ describe('the top player for an app on this PC', () => {
   let fail = false;
   /** When false, the app takes a press but keeps reporting its old state. */
   let applies = true;
+  /** Per command, in the order they reach the app: how long it takes to answer, and whether it fails. */
+  let delays: number[];
+  let fails: boolean[];
+  /** The commands in the order the app carried them out. */
+  let applied: string[];
+  /** How long a now playing read takes; it reports the state as it was when the read was sent. */
+  let pollDelay = 0;
+
+  /** The app's answer to one command: after its delay, fail or carry it out. */
+  function answer(what: string, apply: () => void): unknown {
+    const ms = delays.shift() ?? 0;
+    const bad = (fails.shift() ?? false) || fail;
+    const done = () => {
+      if (bad) throw new Error('gone');
+      applied.push(what);
+      if (applies) apply();
+    };
+    if (!ms) return done();
+    return new Promise((resolve, reject) =>
+      setTimeout(() => {
+        try {
+          resolve(done());
+        } catch (e) {
+          reject(e);
+        }
+      }, ms),
+    );
+  }
 
   async function show(info: NowPlayingInfo = state) {
     state = info;
@@ -95,17 +123,25 @@ describe('the top player for an app on this PC', () => {
     sent = [];
     fail = false;
     applies = true;
-    mocks.set('get_now_playing', () => state);
+    delays = [];
+    fails = [];
+    applied = [];
+    pollDelay = 0;
+    mocks.set('get_now_playing', () => {
+      const snap = state;
+      return pollDelay ? new Promise((resolve) => setTimeout(() => resolve(snap), pollDelay)) : snap;
+    });
     mocks.set('media_toggle_shuffle', (args) => {
-      if (fail) throw new Error('gone');
       sent.push({ cmd: 'shuffle', ...args });
-      if (applies) state = { ...state, shuffle_active: args?.on === true };
-      return args?.on === true;
+      return answer(`shuffle ${String(args?.on)}`, () => {
+        state = { ...state, shuffle_active: args?.on === true };
+      });
     });
     mocks.set('media_set_repeat_mode', (args) => {
-      if (fail) throw new Error('gone');
       sent.push({ cmd: 'repeat', ...args });
-      if (applies) state = { ...state, repeat_mode: args?.mode as NowPlayingInfo['repeat_mode'] };
+      return answer(`repeat ${String(args?.mode)}`, () => {
+        state = { ...state, repeat_mode: args?.mode as NowPlayingInfo['repeat_mode'] };
+      });
     });
   });
   afterEach(() => {
@@ -118,6 +154,7 @@ describe('the top player for an app on this PC', () => {
     resetQueue();
     resetLibrary();
     resetSpotifyStatus();
+    resetPcChains();
     localStorage.clear();
   });
 
@@ -207,18 +244,119 @@ describe('the top player for an app on this PC', () => {
     expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: off');
   });
 
-  it('two quick presses end on the last one', async () => {
+  it('two quick presses end on the last one, and the older press\'s answer does nothing', async () => {
     await show();
+    // The first press's answer comes late and fails, after the newer presses were made.
+    delays = [300];
+    fails = [true];
     fireEvent.click(repeatBtn());
     fireEvent.click(repeatBtn());
     fireEvent.click(shuffleBtn());
     fireEvent.click(shuffleBtn());
     expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: this one');
     expect(shuffleBtn().getAttribute('aria-pressed')).toBe('false');
-    await flush(PC_SETTLE_MS + 100);
+    await flush(310);
+    expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: this one');
+    expect(shuffleBtn().getAttribute('aria-pressed')).toBe('false');
+    await flush(PC_SETTLE_MS + 400);
     expect(sent.map((s) => s.mode ?? s.on)).toEqual(['list', 'track', true, false]);
+    expect(applied).toEqual(['repeat track', 'shuffle true', 'shuffle false']);
     expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: this one');
     expect(shuffleBtn().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('sends a session its commands one at a time, so a slow first answer cannot land after a quick second one', async () => {
+    await show();
+    delays = [500, 10];
+    fireEvent.click(shuffleBtn());
+    fireEvent.click(shuffleBtn());
+    await flush(100);
+    // The second waits for the first.
+    expect(sent.map((s) => s.on)).toEqual([true]);
+    await flush(600);
+    expect(sent.map((s) => s.on)).toEqual([true, false]);
+    expect(applied).toEqual(['shuffle true', 'shuffle false']);
+    expect(state.shuffle_active).toBe(false);
+    await flush(PC_SETTLE_MS + 100);
+    expect(shuffleBtn().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a read sent before the press that arrives after the settle does not undo it; a read sent after does', async () => {
+    await show();
+    // The app takes the press but keeps reporting its old state, and reads take 1.8 s to come back.
+    applies = false;
+    pollDelay = 1800;
+    await flush(POLL_MS);
+    // A read is on its way with the state from before the press.
+    fireEvent.click(repeatBtn());
+    expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: the whole list');
+    // It arrives 1.8 s after it was sent, past the settle.
+    await flush(1830);
+    expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: the whole list');
+    // The read sent after the settle carries the app's own word.
+    await flush(1830);
+    expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: off');
+  });
+
+  it('a failed second press puts back the first press, still on its way, not the old state', async () => {
+    await show();
+    delays = [500];
+    fails = [false, true];
+    fireEvent.click(repeatBtn());
+    fireEvent.click(repeatBtn());
+    expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: this one');
+    await flush(520);
+    expect(applied).toEqual(['repeat list']);
+    expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: the whole list');
+    await flush(PC_SETTLE_MS + 100);
+    expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: the whole list');
+  });
+
+  it('a press holds only for its own session: another session shows its own state, and the press shows again on the way back', async () => {
+    await show();
+    // The command takes long, so the press still holds when the shown session changes.
+    delays = [5_000];
+    fireEvent.click(repeatBtn());
+    expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: the whole list');
+    const first = state;
+    state = { ...APP, title: 'Morning Show', source_app: 'com-example-other1b2c', source_app_id: 'com-example-other1b2c', session_key: 'com-example-other1b2c#0', repeat_mode: 'track' };
+    await flush(POLL_MS);
+    expect(screen.getByText('Morning Show')).toBeTruthy();
+    expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: this one');
+    state = first;
+    await flush(POLL_MS);
+    expect(repeatBtn().getAttribute('aria-label')).toBe('Repeat: the whole list');
+  });
+
+  it('shows no buttons while Spotify is still asked whether it plays this unnamed session', async () => {
+    mocks.set('wall2_spotify_status', () => ({ setup: true, signedIn: true, reason: null }));
+    mocks.set(
+      'wall2_spotify_playback',
+      () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () =>
+              resolve({
+                playing: true,
+                device: null,
+                track: { id: 't9', name: 'Another Song', artists: 'Someone Else', album: '', durationMs: 200000, imageUrl: null, thumbUrl: null, playable: true },
+                progressMs: 0,
+                shuffle: false,
+                repeatState: 'off',
+              }),
+            1000,
+          ),
+        ),
+    );
+    await act(async () => {
+      await readSpotifyStatus();
+    });
+    await show();
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeTruthy();
+    expect(document.querySelector('.u-player .pm-btn')).toBeNull();
+    // Spotify plays another song: the session is an app on this PC after all.
+    await flush(1000);
+    expect(order(transport())).toEqual(['Shuffle', 'Previous', 'Pause', 'Next', 'Repeat']);
   });
 
   it('shows neither while the app is stopped', async () => {
