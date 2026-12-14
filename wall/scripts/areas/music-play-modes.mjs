@@ -3,13 +3,18 @@
 // the wall, and an outside app that reports shuffle and repeat to Windows: `media=webapp` with `pcmodes=`),
 // on the YouTube Music player bar under the lists, and on the Watch row while the queue plays there. Variants for each
 // player at rest and lit (the dev knobs `spotifyshuffle`, `spotifyrepeat` and `ytpm`), and Spotify signed out, which shows
-// neither. One browser measurement, its rule and a deliberate break for each check. Everything this area needs lives here.
+// neither. Listen while Watch plays a YouTube playlist (`media=watchlist`, the web view titled with the playlist's current
+// video, which the mock player reports through `wmeta=title`): the Watch row's shuffle and repeat on the top player, at rest
+// and lit (`wpm`); a single Watch video shows neither. These three are measured late (the Watch mock starts its play
+// 600 ms in, after the first now playing read). One browser measurement, its rule and a deliberate break for each check. Everything this area needs lives here.
 
 const NIGHT = 'at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok';
 const SPOTIFY = `?hz=unwind&${NIGHT}&audio=demo&wtab=listen`;
 const QUEUE = `?hz=unwind&${NIGHT}&youtube=in&ytlib=full&ytplay=on&watch=mock&media=none`;
 const SWITCH = '.sp-switch button:nth-child(2)';
 const PC_APP = `${SPOTIFY}&media=webapp`;
+const WATCH_LIST = `?hz=unwind&${NIGHT}&audio=demo&watch=mock&wown=lists&wtab=listen&wplay=2&wmeta=title&media=watchlist`;
+const WATCH_ONE = `?hz=unwind&${NIGHT}&audio=demo&watch=mock&wown=lists&wtab=listen&wplay=3&media=watchown`;
 
 const TOP = '.u-player .u-transport';
 const FOOT = '.yt-foot';
@@ -24,6 +29,9 @@ const WATCH = 'Music play modes, Watch row, the queue';
 const PC = 'Music play modes, an app on this PC';
 const PC_LIT = 'Music play modes, an app on this PC, shuffle and repeat this one';
 const PC_NONE = 'Music play modes, an app on this PC that reports neither';
+const LW = 'Music play modes, Listen, Watch playlist';
+const LW_LIT = 'Music play modes, Listen, Watch playlist, shuffle and the whole list';
+const LW_ONE = 'Music play modes, Listen, one Watch video';
 const AROUND = ['Shuffle', 'Previous', 'Pause', 'Next', 'Repeat'];
 /** Each variant's player, the buttons it starts with (null: no shuffle or repeat anywhere), and which are lit. */
 const WANT = {
@@ -37,6 +45,9 @@ const WANT = {
   [PC]: { at: TOP, order: AROUND, lit: {} },
   [PC_LIT]: { at: TOP, order: AROUND, lit: { Shuffle: true, Repeat: 'one' } },
   [PC_NONE]: { at: '.u-player', order: null, lit: {} },
+  [LW]: { at: TOP, order: AROUND, lit: {}, kicker: 'Playing in Watch' },
+  [LW_LIT]: { at: TOP, order: AROUND, lit: { Shuffle: true, Repeat: 'all' }, kicker: 'Playing in Watch' },
+  [LW_ONE]: { at: '.u-player', order: null, lit: {}, kicker: 'Playing in Watch' },
 };
 const variant = (name, q, more = {}) => ({ name, q: `${q}&pmat=${encodeURIComponent(WANT[name].at)}`, checks: [WANT[name].at], ...more });
 
@@ -87,7 +98,8 @@ function measurePlayModes() {
       }
     }
   }
-  return { found: true, order, lit, pm, width: Math.round(r.width), fails };
+  const kicker = document.querySelector('.u-player .u-src');
+  return { found: true, order, lit, pm, width: Math.round(r.width), kicker: kicker ? kicker.textContent : null, fails };
 }
 
 export default {
@@ -104,6 +116,9 @@ export default {
       variant(PC, `${PC_APP}&pcmodes=on`),
       variant(PC_LIT, `${PC_APP}&pcmodes=shuffle,one`),
       variant(PC_NONE, PC_APP),
+      variant(LW, WATCH_LIST, { late: true }),
+      variant(LW_LIT, `${WATCH_LIST}&wpm=shuffle,all`, { late: true }),
+      variant(LW_ONE, WATCH_ONE, { late: true }),
     ],
     measurements: { musicPlayModes: measurePlayModes },
     rules: {
@@ -113,6 +128,7 @@ export default {
         if (!want || !m) return false;
         const fails = (m.fails || []).slice();
         if (!m.found) fails.push('no ' + want.at);
+        if (m.found && want.kicker && m.kicker !== want.kicker) fails.push('the player says "' + m.kicker + '", not "' + want.kicker + '"');
         else if (want.order === null) {
           if (m.pm) fails.push(m.pm + ' shuffle or repeat button(s) show, none wanted');
         } else {
@@ -132,6 +148,7 @@ export default {
       'mpm-no-badge': { css: '.pm-one { display: none !important; }', expect: /^ *FAIL music play modes: the "1" badge is not drawn/m, appliesTo: (v) => v.name === YT_LIT },
       'mpm-foot-small': { css: '.yt-foot .pm-btn { width: 28px !important; height: 28px !important; }', expect: /^ *FAIL music play modes: (Shuffle|Repeat) is 28 by 28, not the/m, appliesTo: (v) => v.name === FOOT_LIT },
       'mpm-pc-unlit': { css: '.u-rd.pm-btn.on { border-color: var(--line) !important; }', expect: /^ *FAIL music play modes: (Shuffle|Repeat) is lit but drawn as off/m, appliesTo: (v) => v.name === PC_LIT },
+      'mpm-watch-unlit': { css: '.u-rd.pm-btn.on { border-color: var(--line) !important; }', expect: /^ *FAIL music play modes: (Shuffle|Repeat) is lit but drawn as off/m, appliesTo: (v) => v.name === LW_LIT },
       'mpm-covered': { css: '.u-transport { position: relative !important; } .u-transport::after { content: ""; position: absolute; inset: 0; z-index: 5; }', expect: /^ *FAIL music play modes: the topmost thing at the centre of (Shuffle|Previous)/m, appliesTo: (v) => v.name === SP },
     },
   },

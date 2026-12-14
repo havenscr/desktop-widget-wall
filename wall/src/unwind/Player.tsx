@@ -22,6 +22,8 @@ import { isSpotifySong, useConfirmSpotify, useSpotifySeen } from './spotifySourc
 import { useOwnView } from './watch/ownPlay';
 import { ownThumb } from './watch/OwnParts';
 import { useWatchStore } from './watch/store';
+import { cycleRepeat, playModesFor, toggleShuffle, useEmbedModes } from './watch/playModes';
+import { playlistTitleFor, usePlaylistNow } from './watch/playlistNow';
 import { AUTOPLAY_LINE, cycleQueueRepeat, musicControls, next as queueNext, playAgain, previous as queuePrevious, setQueueShuffle, useMusicView, useQueueModes, type MusicView } from './ytmusic/queue';
 import { nextRepeat, RepeatButton, ShuffleButton } from './PlayModeButtons';
 import { spotifyReady, useSpotifyStatus } from './spotify/status';
@@ -91,13 +93,23 @@ export function Player() {
   const watchPlaying = useWatchStore((s) => s.playing);
   const watchStopped = useWatchStore((s) => s.lastStopped);
   const watchLength = useWatchStore((s) => s.report.duration);
+  const watchCount = useWatchStore((s) => s.report.count);
+  const watchSource = useWatchStore((s) => s.source);
+  const embedShuffle = useEmbedModes((s) => s.shuffle);
+  const embedRepeat = useEmbedModes((s) => s.repeat);
+  const embedModes = { shuffle: embedShuffle, repeat: embedRepeat };
   const webView = isWallPlayer(rawSourceLabel);
   const savedItems = useWatchStore((s) => s.saved);
   const sessionTitle = watchTitle(info?.title);
+  // A YouTube playlist's session is titled with its current video, not the playlist's name: the title the player
+  // reported for that video counts too, for the playlist on (or the one last stopped).
+  const playlistNow = usePlaylistNow();
+  const playingVideo = playlistTitleFor(watchPlaying, playlistNow);
+  const stoppedVideo = playlistTitleFor(watchStopped, playlistNow);
   // The wall's own video is the web view by name, or any session whose title is what Watch plays
   // (or last stopped) under an id that is not a known player: the web view's id changes by build.
   const ownVideo = webView || (source !== null && !isKnownPlayer(source));
-  const watchMatch = !!sessionTitle && ownVideo && [watchPlaying, watchStopped].some((item) => watchTitle(item?.label) === sessionTitle);
+  const watchMatch = !!sessionTitle && ownVideo && [watchPlaying?.label, watchStopped?.label, playingVideo, stoppedVideo].some((t) => watchTitle(t) === sessionTitle);
   // The video icon's own, stricter test: only the wall's own web view counts (never an unknown player, whose title can
   // equal a Watch item's), and a playing wall playlist is matched on its current video's title, not the playlist label.
   const ownPlaylist = useOwnView();
@@ -106,7 +118,8 @@ export function Player() {
   const isTitle = (t: string | null | undefined) => watchTitle(t) === sessionTitle;
   const iconWatch =
     !!sessionTitle &&
-    ((webView && [watchPlaying?.label, watchStopped?.label, ownPlaylist?.title].some(isTitle)) || (unknownId && [watchPlaying?.label, ownPlaylist?.title].some(isTitle)));
+    ((webView && [watchPlaying?.label, watchStopped?.label, ownPlaylist?.title, playingVideo, stoppedVideo].some(isTitle)) ||
+      (unknownId && [watchPlaying?.label, ownPlaylist?.title, playingVideo].some(isTitle)));
   // An unnamed source (a browser's web app id) is Spotify only when Spotify itself says it plays this song.
   const { confirmed: spotifyConfirmed, pending: spotifyChecking } = useConfirmSpotify(source, info?.title, info?.artist, unknownId && !webView && playing);
   const spotifySeen = useSpotifySeen((s) => s.seen);
@@ -188,6 +201,11 @@ export function Player() {
   const pm = !sm && pcNow ? pcModes.modes : null;
   const pmShuffle = pm?.shuffle ?? null;
   const pmRepeat = pm?.repeat ?? null;
+  // Watch's own YouTube playlist: the Watch row's shuffle and repeat, the same state and commands (`watch/playModes.ts`),
+  // so a press here shows on the Watch row and the other way round. A playlist in Watch's frame only, never a single video.
+  const wm = !quiet && watchMatch && watchPlaying?.kind === 'playlist' && watchSource === 'watch' ? playModesFor(watchPlaying, null, null, watchCount, embedModes) : null;
+  const wmShuffle = wm?.shuffle ?? null;
+  const wmRepeat = wm?.repeat ?? null;
 
   // A jump: the wall's own video takes it over the player link (always possible once its length is known); an outside
   // app takes it through its media session, and only when that session says it allows one.
@@ -241,6 +259,7 @@ export function Player() {
     <div className="u-transport">
       {sm ? <ShuffleButton className="u-rd" size={30} on={sm.shuffle} onToggle={() => spotifyModes.setShuffle(!sm.shuffle)} /> : null}
       {pmShuffle !== null ? <ShuffleButton className="u-rd" size={30} on={pmShuffle} onToggle={() => pcModes.setShuffle(!pmShuffle)} /> : null}
+      {wmShuffle !== null ? <ShuffleButton className="u-rd" size={30} on={wmShuffle} onToggle={() => watchPlaying && toggleShuffle(watchPlaying, null, wmShuffle)} /> : null}
       <button type="button" className="u-rd" aria-label="Previous" disabled={quiet || fromWall} onClick={() => command('media_previous')}>
         <IconPlayerSkipBackFilled size={30} aria-hidden="true" />
       </button>
@@ -258,6 +277,7 @@ export function Player() {
       </button>
       {sm ? <RepeatButton className="u-rd" size={30} mode={sm.repeat} onCycle={() => spotifyModes.setRepeat(nextRepeat(sm.repeat, true))} /> : null}
       {pmRepeat !== null ? <RepeatButton className="u-rd" size={30} mode={pmRepeat} onCycle={() => pcModes.setRepeat(nextRepeat(pmRepeat, true))} /> : null}
+      {wm && wmRepeat !== null ? <RepeatButton className="u-rd" size={30} mode={wmRepeat} onCycle={() => watchPlaying && cycleRepeat(watchPlaying, null, wm)} /> : null}
       {progressBar}
       {again}
     </div>

@@ -2962,6 +2962,8 @@
   margin: 0 0 0 10px;
   height: 52px;
   font-size: 20px;
+  /* One line always: with shuffle and repeat beside the skip buttons, the time bar gives up the room instead. */
+  white-space: nowrap;
 }
 .u-listen .u-again-off {
   margin: 0 0 0 10px;

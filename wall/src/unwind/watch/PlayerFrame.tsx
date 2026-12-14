@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { refKey, type WatchRef } from './links';
 import { playerLink } from './playerLink';
 import { loopsAtEnd, replaysAtEnd } from './playModes';
+import { takePlaylistTitle } from './playlistNow';
 import { useWatchStore } from './store';
 import {
   commandMessage,
@@ -41,9 +42,12 @@ export { playerLink };
  * The video's own title and channel from a player report, taken for a single video or a live
  * stream only, and only when the report names exactly the item this frame holds (a report for
  * another id, an advert's or a stale one, is ignored). Unchanged values set nothing. A title also
- * fills the saved label once while it is still the kind's default (see `fillLabel` in the store).
+ * fills the saved label once while it is still the kind's default (see `fillLabel` in the store). For a playlist only
+ * the current video's title is taken, into `playlistNow.ts`.
  */
 export function takeVideoInfo(item: WatchRef, info: Pick<PlayerInfo, 'videoId' | 'title' | 'channel'>): void {
+  // A playlist's current video title is kept apart (`playlistNow.ts`), never in the report.
+  if (item.kind === 'playlist') takePlaylistTitle(item, info.title);
   if (item.kind !== 'video' && item.kind !== 'live') return;
   if (info.title === undefined && info.channel === undefined) return;
   if (info.videoId !== item.id) return;

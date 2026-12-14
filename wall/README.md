@@ -512,7 +512,11 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   this one for a single entry). The whole list wraps to the first entry at the end, by Next or by the end of the last,
   once the list can read no more; this one plays the entry again at its end (the frame replays it) and Next still moves
   on. A row click, Play and Shuffle start with repeat off, Shuffle with shuffle on. Dev: `ytpm=shuffle,all|one` (with
-  `ytplay=on`) sets them after the pick; fit area `--area=music-play-modes`. It
+  `ytplay=on`) sets them after the pick; fit area `--area=music-play-modes`. While Watch plays a YouTube playlist, Listen
+  knows the wall's own session by the current video's title the player reports (`watch/playlistNow.ts`; Windows titles the
+  session with that video, never the playlist's name), says "Playing in Watch", and shows the Watch row's own shuffle and
+  repeat (`watch/playModes.ts`, the same state and commands, so a press on either shows on both); a single Watch video has
+  neither (dev: `media=watchlist` with `watch=mock&wown=lists&wplay=2&wmeta=title&wtab=listen`). The queue
   grows within 10 entries of its end, and up to 200 rows after Play, Shuffle or a click, counted in rows read
   of the list, however few of them can play. While that list is open it takes the rows the library store has
   read and asks the store for its next page, and keeps that list's last token in step. Once the list has left the
