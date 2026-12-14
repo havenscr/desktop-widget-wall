@@ -68,7 +68,7 @@ it('with the desk route absent, shows today\'s read: the ring, the count and the
   expect(container.querySelector('.shield-new b')?.textContent).toBe('New device on the guest network');
   expect(screen.getByText('12 min ago. 1 high, 1 low.')).toBeTruthy();
   // The Security door is the only address the wall has: its button shows, Firewalla's does not.
-  expect(screen.getByRole('button', { name: 'Home Security' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Security' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Firewalla' })).toBeNull();
   showAll();
   await flush();
@@ -382,13 +382,13 @@ it('alerts open: Show all (filled), Security and Firewalla in a row; the doors o
   mocks.set('wall2_open_link', (a) => void opened.push(a));
   const { container } = render(<NetworkTile />);
   await flush();
-  expect([...container.querySelectorAll('.shield-btns .shield-btn')].map((b) => b.textContent)).toEqual(['Show all 3', 'Home Security', 'Firewalla']);
+  expect([...container.querySelectorAll('.shield-btns .shield-btn')].map((b) => b.textContent)).toEqual(['Show all 3', 'Security', 'Firewalla']);
   expect(container.querySelector('.shield-btn.fill')?.textContent).toBe('Show all 3');
   expect(screen.getByText('3 alerts open, 27 devices at home')).toBeTruthy();
   // The newest alert on one line, its age and the counts by severity.
   expect(screen.getByText('10 min ago. 1 high, 2 medium.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Firewalla' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Home Security' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Security' }));
   await flush();
   expect(opened).toEqual([{ kind: 'portal' }, { kind: 'security' }]);
   // The newest alert's line opens the same drawer as Show all.
@@ -445,7 +445,7 @@ it('with alerts open a click on the card\'s face opens the drawer, and a click o
   mocks.set('wall2_open_link', (a) => void opened.push(a));
   const { container } = render(<NetworkTile />);
   await flush();
-  fireEvent.click(screen.getByRole('button', { name: 'Home Security' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Security' }));
   await flush();
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(container.querySelector('.panel.network') as HTMLElement);
@@ -467,7 +467,7 @@ it('not live with alerts open: grey arcs, dimmed text, the buttons still there, 
   expect(container.querySelector('.panel.network.busy.stale')).toBeTruthy();
   expect([...container.querySelectorAll('.shield-ring .arc')].map((a) => a.getAttribute('stroke'))).toEqual(['var(--faint)', 'var(--faint)', 'var(--faint)']);
   expect(container.querySelector('.net-head .xs')?.textContent).toMatch(/^3 open as of /);
-  expect([...container.querySelectorAll('.shield-btns .shield-btn')].map((b) => b.textContent)).toEqual(['Show all 3', 'Home Security', 'Firewalla']);
+  expect([...container.querySelectorAll('.shield-btns .shield-btn')].map((b) => b.textContent)).toEqual(['Show all 3', 'Security', 'Firewalla']);
 });
 
 it('an alert whose severity the wall was never told is neutral on the ring, never the colour of high', async () => {

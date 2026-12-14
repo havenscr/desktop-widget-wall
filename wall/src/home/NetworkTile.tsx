@@ -214,7 +214,7 @@ export function NetworkTile() {
             {avail.security && (
               <button type="button" className="shield-btn" onClick={() => openLink('security')} {...tip(SECURITY_TIP)}>
                 <IconShield size={20} stroke={1.8} aria-hidden="true" />
-                Home Security
+                Security
               </button>
             )}
             {avail.portal && (
