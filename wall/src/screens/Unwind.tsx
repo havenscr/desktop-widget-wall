@@ -49,14 +49,19 @@ function listenHeld(): boolean {
   return el instanceof HTMLElement && !!el.closest('.sp-card') && el.matches('input, textarea, select');
 }
 
-/** True while Spotify or the wall's own YouTube Music plays; a Watch video playing out of sight never counts. */
+/**
+ * True while Spotify, the wall's own YouTube Music or a Watch video plays. Listen shows a Watch video as
+ * "Playing in Watch", so it rests behind it too; the wall player's own media session is not read for that,
+ * the Watch store is (paused, waiting for a click or ended never counts).
+ */
 function useMusicPlaying(): boolean {
   const { info } = useNowPlaying();
   const music = useMusicView();
   const watchPlaying = useWatchStore((s) => s.playing);
+  const watchOn = useWatchStore((s) => s.playing !== null && !s.paused && !s.needsClick && !s.report.ended);
   const source = sourceKey(info);
   const own = isWallPlayer(playerName(source)) || (source !== null && !isKnownPlayer(source));
-  return (isPlaying(info) && !(own && watchPlaying !== null)) || music?.state === 'playing';
+  return (isPlaying(info) && !(own && watchPlaying !== null)) || music?.state === 'playing' || watchOn;
 }
 
 function ListenRest() {

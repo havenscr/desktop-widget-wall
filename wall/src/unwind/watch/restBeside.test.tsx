@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import { resetNowPlaying } from '../../music/store';
 import { useSignalStore } from '../../signals/store';
+import { useToolsStore } from '../../tools/store';
 import { usePlaceStore } from '../../state/places';
 import { resetHome, useHome } from '../../studio/homeStore';
 import { resetLastPlayed } from '../lastPlayed';
@@ -205,10 +206,15 @@ describe('the Watch list card and the Office moods line rest with the controls',
     await flush();
     act(() => useWatchStore.getState().setTab('listen'));
     await flush();
+    // Listen rests behind a playing Watch video on its own timer; the open Tools drawer holds it, so only a Watch
+    // countdown left alive could rest the shared state now.
+    act(() => useToolsStore.setState({ open: true }));
+    await flush();
     const timers = vi.getTimerCount();
     await flush(CTL_REST_MS * 3);
     expect(useWatchRest.getState().rest).toBe(false);
     expect(vi.getTimerCount()).toBeLessThanOrEqual(timers);
+    act(() => useToolsStore.setState({ open: false }));
   });
 
   it('nothing rests while nothing plays, while the video is paused, or while the player waits for a click', async () => {

@@ -1149,18 +1149,19 @@
   color: var(--amber);
 }
 
-/* The Watch list card, above Room in the right wing: its foot 20 px over the Room card. */
+/* The Watch list card, above Room in the right wing: its foot 12 px over the keys row, which sits level with the
+   Next up band (room top plus 34, see unwind-work.css), so the list shows a sixth row. */
 .w-card {
   box-sizing: border-box;
-  height: calc(var(--room-top, 332px) - 20px);
+  height: calc(var(--room-top, 332px) + 22px);
   display: flex;
   flex-direction: column;
   padding: 14px 22px 14px;
 }
-/* Five whole 40 px rows; past five it scrolls a row at a time, with a visible scrollbar and a
+/* Six whole 40 px rows; past six it scrolls a row at a time, with a visible scrollbar and a
    fade along the bottom while more rows are below. */
 .w-list {
-  flex: 0 1 200px;
+  flex: 0 1 240px;
   min-height: 0;
   overflow-y: auto;
   margin: 8px -8px 0;
@@ -2937,6 +2938,16 @@
   align-items: center;
   gap: 12px;
 }
+/* The tall card's left edge moves 33 px left (1616 to 1583, below); the time bar's right end gives way by the same 33 px
+   with the card's own timing (240 ms open, 400 ms close), so the gap between them holds while the card grows. Under
+   reduced motion the card snaps (the reduced-motion .sp-card rule further down), so the bar snaps with it there. */
+.u-listen .u-progress {
+  transition: margin-right 400ms ease-out;
+}
+.unwind:has(.sp-card.tall) .u-listen .u-progress {
+  margin-right: 33px;
+  transition-duration: 240ms;
+}
 .u-listen .u-bar {
   flex: 1;
 }
@@ -4455,7 +4466,8 @@ button.sp-qrow:hover {
 }
 @media (prefers-reduced-motion: reduce) {
   .sp-card,
-  .sp-card.tall {
+  .sp-card.tall,
+  .u-listen .u-progress {
     transition: none;
   }
   .sp-st-line::after {

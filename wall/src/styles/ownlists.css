@@ -482,7 +482,7 @@
   mask-image: linear-gradient(180deg, #000 calc(100% - 34px), rgba(0, 0, 0, 0.12));
 }
 .own-vlist.own-five {
-  flex: 0 1 200px;
+  flex: 0 1 240px;
   margin-top: 8px;
 }
 .own-none {
@@ -1656,7 +1656,7 @@ button.ws-play[aria-disabled='true'] {
   font: 600 16px/1.2 var(--body);
 }
 .w-card .w-chiprow + .w-list {
-  flex-basis: 160px;
+  flex-basis: 200px;
 }
 .w-card.grown .w-chiprow + .w-list {
   flex-basis: 440px;
