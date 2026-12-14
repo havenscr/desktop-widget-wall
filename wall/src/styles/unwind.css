@@ -6210,6 +6210,11 @@ button.sp-qrow:hover {
 .w-rowmenu {
   z-index: 60;
 }
+/* Its "Pin to the left" row carries the library menu's chevron in a third column. The chooser it opens is the library
+   menu's (`u-lib-chooser`) in the row menu's 300 px: a long name ends in an ellipsis, as it does there. */
+.w-rowmenu .u-lib-pinrow {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+}
 .w-link-row {
   display: flex;
   flex-direction: column;
