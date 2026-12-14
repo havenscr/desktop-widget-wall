@@ -26,6 +26,7 @@ import { AUTOPLAY_LINE, cycleQueueRepeat, musicControls, next as queueNext, play
 import { nextRepeat, RepeatButton, ShuffleButton } from './PlayModeButtons';
 import { spotifyReady, useSpotifyStatus } from './spotify/status';
 import { useSpotifyModes } from './spotify/playModes';
+import { usePcModes } from './pcPlayModes';
 import { StartOnWatch } from './ytmusic/YtFoot';
 import { SeekBar } from './SeekBar';
 import { safeThumb } from './ytmusic/model';
@@ -78,7 +79,7 @@ function VideoCorner({ show }: { show: boolean }) {
  * pause need one), or, before anything has played, a calm line over dim buttons.
  */
 export function Player() {
-  const { info, art, anchor, command } = useNowPlaying();
+  const { info, art, at: readAt, anchor, command } = useNowPlaying();
   const lastPlayed = useLastPlayed();
   const quiet = isQuiet(info);
   const progress = useProgress(quiet ? null : info, quiet ? null : anchor);
@@ -177,8 +178,15 @@ export function Player() {
   const spotifyConnected = useSpotifyStatus(spotifyReady);
   const spotifyNow = !quiet && !watchMatch && !ownMusic && (isSpotify || rawSourceLabel === 'Spotify') && spotifyConnected;
   const spotifyModes = useSpotifyModes(spotifyNow);
+  // Any other app on this PC: its own shuffle and repeat through its Windows media session, only the parts it reports and
+  // lets the wall change. Never the wall's own video and never Spotify, which has its own buttons above.
+  const pcNow = !quiet && !watchMatch && !webView && !ownMusic && !isSpotify && rawSourceLabel !== 'Spotify';
+  const pcModes = usePcModes(info, readAt, pcNow);
   if (ownMusic && music) return <MusicPlayer music={music} setBox={setBox} />;
   const sm = spotifyNow ? spotifyModes.modes : null;
+  const pm = !sm && pcNow ? pcModes.modes : null;
+  const pmShuffle = pm?.shuffle ?? null;
+  const pmRepeat = pm?.repeat ?? null;
 
   // A jump: the wall's own video takes it over the player link (always possible once its length is known); an outside
   // app takes it through its media session, and only when that session says it allows one.
@@ -231,6 +239,7 @@ export function Player() {
   const transport = (
     <div className="u-transport">
       {sm ? <ShuffleButton className="u-rd" size={30} on={sm.shuffle} onToggle={() => spotifyModes.setShuffle(!sm.shuffle)} /> : null}
+      {pmShuffle !== null ? <ShuffleButton className="u-rd" size={30} on={pmShuffle} onToggle={() => pcModes.setShuffle(!pmShuffle)} /> : null}
       <button type="button" className="u-rd" aria-label="Previous" disabled={quiet || fromWall} onClick={() => command('media_previous')}>
         <IconPlayerSkipBackFilled size={30} aria-hidden="true" />
       </button>
@@ -247,6 +256,7 @@ export function Player() {
         <IconPlayerSkipForwardFilled size={30} aria-hidden="true" />
       </button>
       {sm ? <RepeatButton className="u-rd" size={30} mode={sm.repeat} onCycle={() => spotifyModes.setRepeat(nextRepeat(sm.repeat, true))} /> : null}
+      {pmRepeat !== null ? <RepeatButton className="u-rd" size={30} mode={pmRepeat} onCycle={() => pcModes.setRepeat(nextRepeat(pmRepeat, true))} /> : null}
       {progressBar}
       {again}
     </div>

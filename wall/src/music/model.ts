@@ -22,6 +22,14 @@ export interface NowPlayingInfo {
   session_key?: string | null;
   /** The session accepts a position change (its own seek switch); the time bar is clickable only then. */
   can_seek?: boolean;
+  /** The session's shuffle, when it reports one to Windows (null or absent: it says nothing). */
+  shuffle_active?: boolean | null;
+  /** The session's repeat as Windows names it: `none`, `list` (the whole list) or `track` (this one); null or absent when it says nothing. */
+  repeat_mode?: 'none' | 'list' | 'track' | null;
+  /** The session takes a shuffle change (its own shuffle switch); false or absent when it cannot be read. */
+  can_shuffle?: boolean;
+  /** The session takes a repeat change (its own repeat switch); false or absent when it cannot be read. */
+  can_repeat?: boolean;
 }
 
 export const ALLOWED_ART_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;

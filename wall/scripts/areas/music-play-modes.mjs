@@ -1,5 +1,6 @@
-// Shuffle and repeat on YouTube Music and Spotify (approved pictures foot-around, spot-with and rep-off, rep-on, rep-one):
-// shuffle left of Previous and repeat right of Next on the big top player (Spotify, and YouTube Music playing on the wall),
+// Shuffle and repeat on YouTube Music, Spotify and an app on this PC (approved pictures foot-around, spot-with and rep-off,
+// rep-on, rep-one): shuffle left of Previous and repeat right of Next on the big top player (Spotify, YouTube Music playing on
+// the wall, and an outside app that reports shuffle and repeat to Windows: `media=webapp` with `pcmodes=`),
 // on the YouTube Music player bar under the lists, and on the Watch row while the queue plays there. Variants for each
 // player at rest and lit (the dev knobs `spotifyshuffle`, `spotifyrepeat` and `ytpm`), and Spotify signed out, which shows
 // neither. One browser measurement, its rule and a deliberate break for each check. Everything this area needs lives here.
@@ -8,6 +9,7 @@ const NIGHT = 'at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok';
 const SPOTIFY = `?hz=unwind&${NIGHT}&audio=demo&wtab=listen`;
 const QUEUE = `?hz=unwind&${NIGHT}&youtube=in&ytlib=full&ytplay=on&watch=mock&media=none`;
 const SWITCH = '.sp-switch button:nth-child(2)';
+const PC_APP = `${SPOTIFY}&media=webapp`;
 
 const TOP = '.u-player .u-transport';
 const FOOT = '.yt-foot';
@@ -19,6 +21,9 @@ const YT = 'Music play modes, YouTube Music top player';
 const YT_LIT = 'Music play modes, YouTube Music top player, shuffle and repeat this one';
 const FOOT_LIT = 'Music play modes, YouTube Music player bar, shuffle and the whole list';
 const WATCH = 'Music play modes, Watch row, the queue';
+const PC = 'Music play modes, an app on this PC';
+const PC_LIT = 'Music play modes, an app on this PC, shuffle and repeat this one';
+const PC_NONE = 'Music play modes, an app on this PC that reports neither';
 const AROUND = ['Shuffle', 'Previous', 'Pause', 'Next', 'Repeat'];
 /** Each variant's player, the buttons it starts with (null: no shuffle or repeat anywhere), and which are lit. */
 const WANT = {
@@ -29,6 +34,9 @@ const WANT = {
   [YT_LIT]: { at: TOP, order: AROUND, lit: { Shuffle: true, Repeat: 'one' } },
   [FOOT_LIT]: { at: FOOT, order: AROUND, lit: { Shuffle: true, Repeat: 'all' } },
   [WATCH]: { at: ROW, order: AROUND, lit: {} },
+  [PC]: { at: TOP, order: AROUND, lit: {} },
+  [PC_LIT]: { at: TOP, order: AROUND, lit: { Shuffle: true, Repeat: 'one' } },
+  [PC_NONE]: { at: '.u-player', order: null, lit: {} },
 };
 const variant = (name, q, more = {}) => ({ name, q: `${q}&pmat=${encodeURIComponent(WANT[name].at)}`, checks: [WANT[name].at], ...more });
 
@@ -93,6 +101,9 @@ export default {
       variant(YT_LIT, `${QUEUE}&wtab=listen&ytpm=shuffle,one`),
       variant(FOOT_LIT, `${QUEUE}&wtab=listen&ytpm=shuffle,all`, { click: `${SWITCH} >> grow` }),
       variant(WATCH, `${QUEUE}&wtab=watch&wlook=sky`),
+      variant(PC, `${PC_APP}&pcmodes=on`),
+      variant(PC_LIT, `${PC_APP}&pcmodes=shuffle,one`),
+      variant(PC_NONE, PC_APP),
     ],
     measurements: { musicPlayModes: measurePlayModes },
     rules: {
@@ -120,6 +131,7 @@ export default {
       'mpm-unlit': { css: '.u-rd.pm-btn.on { border-color: var(--line) !important; }', expect: /^ *FAIL music play modes: (Shuffle|Repeat) is lit but drawn as off/m, appliesTo: (v) => v.name === SP_LIT },
       'mpm-no-badge': { css: '.pm-one { display: none !important; }', expect: /^ *FAIL music play modes: the "1" badge is not drawn/m, appliesTo: (v) => v.name === YT_LIT },
       'mpm-foot-small': { css: '.yt-foot .pm-btn { width: 28px !important; height: 28px !important; }', expect: /^ *FAIL music play modes: (Shuffle|Repeat) is 28 by 28, not the/m, appliesTo: (v) => v.name === FOOT_LIT },
+      'mpm-pc-unlit': { css: '.u-rd.pm-btn.on { border-color: var(--line) !important; }', expect: /^ *FAIL music play modes: (Shuffle|Repeat) is lit but drawn as off/m, appliesTo: (v) => v.name === PC_LIT },
       'mpm-covered': { css: '.u-transport { position: relative !important; } .u-transport::after { content: ""; position: absolute; inset: 0; z-index: 5; }', expect: /^ *FAIL music play modes: the topmost thing at the centre of (Shuffle|Previous)/m, appliesTo: (v) => v.name === SP },
     },
   },
