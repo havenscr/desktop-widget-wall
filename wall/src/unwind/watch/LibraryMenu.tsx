@@ -3,50 +3,35 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { hideTip, tip } from '../../ui/HoverTip';
 import { useListenSource } from '../spotify/model';
 import { closeLibraryMenu, placeBox, useLibraryMenu, type OpenLibraryMenu } from './libraryMenuModel';
-import { PinArtSquare } from './PinArt';
-import { displayPins, makeLibraryPin, pinKey, pinnedAt, usePins } from './pins';
-import { useWatchStore } from './store';
+import { PinPlaceRows } from './PinPlaces';
+import { makeLibraryPin, pinKey, pinnedAt, usePins } from './pins';
 import { useMenuLife } from './useMenuLife';
 
 /** The place chooser: Pin 1, 2 and 3, each with its art and name or "Empty". One click writes there and closes; no question, no undo. */
 function PlaceChooser({ menu }: { menu: OpenLibraryMenu }) {
-  const places = usePins((s) => s.places);
-  const saved = useWatchStore((s) => s.saved);
-  const shown = displayPins(places, saved);
   const pin = makeLibraryPin(menu.entry);
   // Pinned elsewhere while the chooser was open: the menu says so instead of closing without a word.
   const [note, setNote] = useState<string | null>(null);
   return (
     <>
-      <div className="u-pin-menu-title" title={menu.name}>
-        Pin {menu.name} in place of
-      </div>
-      {shown.map((s, i) => (
-        <button
-          key={i}
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            const at = pin ? pinnedAt(usePins.getState().places, pinKey(pin)) : -1;
-            if (at >= 0) {
-              setNote(`Already pinned in Pin ${at + 1}`);
+      <PinPlaceRows
+        name={menu.name}
+        onPick={(i) => {
+          const at = pin ? pinnedAt(usePins.getState().places, pinKey(pin)) : -1;
+          if (at >= 0) {
+            setNote(`Already pinned in Pin ${at + 1}`);
+            return;
+          }
+          if (menu.pin) {
+            const error = menu.pin(i);
+            if (error) {
+              setNote(error);
               return;
             }
-            if (menu.pin) {
-              const error = menu.pin(i);
-              if (error) {
-                setNote(error);
-                return;
-              }
-            } else if (pin) usePins.getState().pinLibrary(i, pin);
-            closeLibraryMenu(true);
-          }}
-        >
-          <span className="u-lib-chooser-label">Pin {i + 1}</span>
-          {s ? <PinArtSquare shown={s} badge={false} /> : <i className="u-lib-empty" aria-hidden="true" />}
-          <span>{s ? s.name : 'Empty'}</span>
-        </button>
-      ))}
+          } else if (pin) usePins.getState().pinLibrary(i, pin);
+          closeLibraryMenu(true);
+        }}
+      />
       {note ? (
         <div className="u-pin-menu-note" role="status">
           {note}

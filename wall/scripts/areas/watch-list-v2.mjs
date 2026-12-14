@@ -134,7 +134,9 @@ function measureWatchTags() {
   const pills = [...card.querySelectorAll('.w-list .w-tags')];
   if (menu) {
     const items = [...menu.querySelectorAll('[role="menuitem"]')];
-    if (items.length !== 3) fails.push('the row menu has ' + items.length + ' items (3)');
+    // Edit link, Open on YouTube, Tag as... and Pin to the left (a video row).
+    if (items.length !== 4) fails.push('the row menu has ' + items.length + ' items (4)');
+    if (!items.some((i) => (i.textContent || '').trim() === 'Pin to the left')) fails.push('the row menu has no "Pin to the left" item');
     if (!items.some((i) => (i.textContent || '').trim() === 'Tag as...')) fails.push('the row menu has no "Tag as..." item');
     for (const i of items) { const b = i.getBoundingClientRect(); if (b.height < 31.5) { fails.push('a menu item is ' + r0(b.height) + ' px tall (32 at least)'); break; } }
   }
@@ -323,7 +325,21 @@ function measureWatchRowMenu() {
   }
   if (!row) fails.push('no row for "' + label + '"');
   else if (over(m, R(row))) fails.push('the row menu covers its own row (' + at(R(row).top) + ' to ' + at(R(row).bottom) + ')');
-  return { menu: true, top: at(m.top), bottom: at(m.bottom), row: row ? [at(R(row).top), at(R(row).bottom)] : null, fails };
+  // The places to pin it: fully on the stage, inside the card's column, three places with their names cut by an ellipsis only.
+  const chooser = menu.classList.contains('u-lib-chooser');
+  if (chooser) {
+    const st = R(document.querySelector('.stage') || document.body);
+    if (m.left < st.left - 0.5 || m.right > st.right + 0.5 || m.top < st.top - 0.5 || m.bottom > st.bottom + 0.5) fails.push('the places menu leaves the stage');
+    if (m.left < c.left - 0.5 || m.right > c.right + 0.5) fails.push('the places menu at ' + r0(m.left - c.left) + ' to ' + r0(m.right - c.left) + ' leaves the card column (0 to ' + r0(c.width) + ')');
+    const places = [...menu.querySelectorAll('[role="menuitem"]')];
+    if (places.length !== 3) fails.push('the places menu has ' + places.length + ' places (3)');
+    for (const b of places) {
+      const name = b.querySelector('span:last-child');
+      if (!name || R(name).right > R(b).right + 0.5) { fails.push('a place name leaves its row'); break; }
+      if (name.scrollWidth > name.clientWidth + 0.5 && getComputedStyle(name).textOverflow !== 'ellipsis') { fails.push('a place name is cut without an ellipsis'); break; }
+    }
+  }
+  return { menu: true, chooser, top: at(m.top), bottom: at(m.bottom), row: row ? [at(R(row).top), at(R(row).bottom)] : null, fails };
 }
 
 function measureWatchModes() {
@@ -648,7 +664,9 @@ const RM_4_GROWN = 'Watch row menu, row 4 grown';
 // Rows 2 and 3 of the resting card have room for the menu neither above nor below: the card grows for it.
 const RM_2_REST = 'Watch row menu, row 2 at rest (the card grows for it)';
 const RM_3_REST = 'Watch row menu, row 3 at rest (the card grows for it)';
-const RM_ALL = [RM_1_REST, RM_4_REST, RM_1_GROWN, RM_4_GROWN, RM_2_REST, RM_3_REST];
+// "Pin to the left" from the lowest row of the resting card: the three places replace the actions (a taller box), placed again.
+const RM_4_PIN = 'Watch row menu, row 4 at rest, the places to pin it open';
+const RM_ALL = [RM_1_REST, RM_4_REST, RM_1_GROWN, RM_4_GROWN, RM_2_REST, RM_3_REST, RM_4_PIN];
 const nthRow = (n) => `.w-list li:nth-child(${n}) .w-row`;
 const TAGS_FIELD = 'Watch tags, tag field open';
 const TAGS_ROWS = 'Watch tags, row with two tags';
@@ -834,12 +852,14 @@ export default {
       libVar(L_LONG_PL, `${LONG_BASE}&wlist=many&wgroup=playlist&wmode=large`, `${OPEN_LIB} >> .lib-r[data-rail="own:sundaycook01"]`),
       { name: CLOSING, q: `?${BASE}`, late: true, checks: ['.w-card'], click: `rest:.w-card >> ${Array(8).fill('settle:body').join(' >> ')} >> leave:.w-card` },
       { name: GROWN, q: `?${BASE}`, checks: ['.w-card'], click: 'rest:.w-card >> settle:body >> settle:body >> settle:body >> settle:body' },
-      variant(RM_1_REST, `ctx:${nthRow(1)}`),
-      variant(RM_4_REST, `ctx:${nthRow(4)}`),
-      // Headless draws few frames, so the grow the menu starts may still be on its way when the boxes are read: it is
-      // settled (ended at once) a step after the right-click, as the grown states are.
+      // With "Pin to the left" the menu (four rows and a line) fits beside no row of the resting card: the card grows for
+      // every row's menu. Headless draws few frames, so the grow the menu starts may still be on its way when the boxes
+      // are read: it is settled (ended at once) a step after the right-click, as the grown states are.
+      variant(RM_1_REST, `ctx:${nthRow(1)} >> settle:body`),
+      variant(RM_4_REST, `ctx:${nthRow(4)} >> settle:body`),
       variant(RM_2_REST, `ctx:${nthRow(2)} >> settle:body`),
       variant(RM_3_REST, `ctx:${nthRow(3)} >> settle:body`),
+      variant(RM_4_PIN, `ctx:${nthRow(4)} >> .w-rowmenu .u-lib-pinrow >> settle:body`),
       // Read late (5.5 s): the right-click is the sixth step (3.5 s), after the usual 3 s reading.
       { ...variant(RM_1_GROWN, `${GROW_STEPS} >> ctx:${nthRow(1)}`), q: `?${BASE}&late=1` },
       { ...variant(RM_4_GROWN, `${GROW_STEPS} >> ctx:${nthRow(4)}`), q: `?${BASE}&late=1` },
@@ -859,7 +879,7 @@ export default {
       cvar(C_LARGE, 'large'),
       cvar(C_PLAY, 'large', '&wplay=1'),
       cvar(C_SMALL, 'small'),
-      variant(REST), variant(CHIP, VIDEOS), variant(TYPED, 'type:.w-paste=lo'), variant(MENU, `${SORT} >> settle:body >> settle:body`), variant(TAGS_MENU, `ctx:${ROW}`), variant(TAGS_FIELD, `ctx:${ROW} >> ${TAG_ITEM}`), variant(TAGS_ROWS, 'type:.w-paste=focus music'),
+      variant(REST), variant(CHIP, VIDEOS), variant(TYPED, 'type:.w-paste=lo'), variant(MENU, `${SORT} >> settle:body >> settle:body`), variant(TAGS_MENU, `ctx:${ROW} >> settle:body`), variant(TAGS_FIELD, `ctx:${ROW} >> ${TAG_ITEM}`), variant(TAGS_ROWS, 'type:.w-paste=focus music'),
       { name: TAGS_LONG_LIST, q: `?${LONG_BASE}&wlist=many`, checks: ['.w-card'] },
       { name: TAGS_LONG_ON, q: `?${LONG_BASE}&wlist=many&wplay=3`, checks: ['.w-card'] },
       { name: TAGS_LONG_OWN, q: `?${LONG_BASE}&wown=lists`, checks: ['.w-card'] },
@@ -894,6 +914,7 @@ export default {
         if (!RM_ALL.includes(variant.name) || !m) return false;
         const fails = m.fails.slice();
         if (!m.menu) fails.push('the row menu did not open');
+        if (variant.name === RM_4_PIN && m.menu && !m.chooser) fails.push('the places to pin it did not open');
         for (const f of fails) emit(`  FAIL watch row menu: ${f}`);
         if (fails.length) return true;
         emit(`  ok   watch row menu: ${m.top} to ${m.bottom} beside its row ${m.row.join(' to ')}, inside the card, clear of the head, 8 px or more off the search box, never over its own row`);
@@ -1039,11 +1060,11 @@ export default {
       'watchgrown-field-fill': { css: '.w-card.grown .w-paste { background: rgba(255, 255, 255, 0.06) !important; }', expect: /^ *FAIL watch grown: the search box has the fill/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
       'watchgrown-save-faded': { css: '.w-card.grown .w-add:disabled, .w-card.closing .w-add:disabled { opacity: 0.45 !important; }', expect: /^ *FAIL watch grown: Save is faded to \d+%/m, appliesTo: (v) => v.name === GROWN || v.name === CLOSING },
       'rowmenu-over-box': { css: '.w-rowmenu { margin-top: -120px !important; }', expect: /^ *FAIL watch row menu: the row menu covers the search box/m, appliesTo: (v) => v.name === RM_4_REST },
-      'rowmenu-near-box': { css: '.w-rowmenu { margin-top: -28px !important; }', expect: /^ *FAIL watch row menu: the row menu is [\d.]+ px under the search box \(8\)/m, appliesTo: (v) => v.name === RM_4_REST },
+      'rowmenu-near-box': { css: '.w-rowmenu { margin-top: -102px !important; }', expect: /^ *FAIL watch row menu: the row menu is [\d.]+ px under the search box \(8\)/m, appliesTo: (v) => v.name === RM_4_REST },
       'rowmenu-over-row': { css: '.w-rowmenu { margin-top: -40px !important; }', expect: /^ *FAIL watch row menu: the row menu covers its own row/m, appliesTo: (v) => v.name === RM_1_REST || v.name === RM_1_GROWN },
       'rowmenu-mid-no-grow': { css: '.w-card.grown { height: 312px !important; }', expect: /^ *FAIL watch row menu: the row menu at [\d.]+ to [\d.]+ leaves the card/m, appliesTo: (v) => v.name === RM_2_REST || v.name === RM_3_REST },
       'rowmenu-mid-over-box': { css: '.w-rowmenu { margin-top: -320px !important; }', expect: /^ *FAIL watch row menu: the row menu covers the (search box|card head)/m, appliesTo: (v) => v.name === RM_2_REST || v.name === RM_3_REST },
-      'rowmenu-out': { css: '.w-rowmenu { margin-top: 10px !important; }', expect: /^ *FAIL watch row menu: the row menu at [\d.]+ to [\d.]+ leaves the card/m, appliesTo: (v) => v.name === RM_1_REST },
+      'rowmenu-out': { css: '.w-rowmenu { margin-top: 150px !important; }', expect: /^ *FAIL watch row menu: the row menu at [\d.]+ to [\d.]+ leaves the card/m, appliesTo: (v) => v.name === RM_1_REST },
       'watchgrown-band': { css: '.w-card.grown .w-chiprow + .w-list { flex: 0 0 250px !important; max-height: 250px !important; }', expect: /^ *FAIL watch grown: the list ends [\d.]+ px above the card foot/m, appliesTo: (v) => v.name === GROWN },
       'watchmodes-switch-narrow': { css: '.w-modecell { width: 30px !important; }', expect: /^ *FAIL watch modes: a switch cell is [\d.]+ px wide/m, appliesTo: (v) => v.name === M_SMALL },
       'watchmodes-switch-not-teal': { css: '.w-modecell.on { background: #888 !important; }', expect: /^ *FAIL watch modes: the pressed switch cell is .* not teal/m, appliesTo: (v) => v.name === M_LIST },

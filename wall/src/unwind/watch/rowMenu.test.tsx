@@ -77,12 +77,12 @@ describe('relinkSaved', () => {
 });
 
 describe('the row menu', () => {
-  it('right-click opens exactly three items; Escape closes it', async () => {
+  it('right-click on a video opens exactly four items, Pin to the left last; Escape closes it', async () => {
     await open();
     fireEvent.contextMenu(rows()[0]!);
     await flush();
     const items = screen.getAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['Edit link', 'Open on YouTube', 'Tag as...']);
+    expect(items.map((i) => i.textContent)).toEqual(['Edit link', 'Open on YouTube', 'Tag as...', 'Pin to the left']);
     fireEvent.keyDown(document, { key: 'Escape' });
     await flush();
     expect(screen.queryByRole('menu')).toBeNull();

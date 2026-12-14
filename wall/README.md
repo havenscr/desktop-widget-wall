@@ -2832,7 +2832,11 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   never over the box or the head (its `ceiling`): a row too near the top for that opens downward, slid up to end inside
   the card where it can, never over its own row. Fit check: `scripts/lib/watch-box.mjs`, registered by the
   `watch-list-v2` (rest), `watch-history`, `watch-search-history` and `watch-search` areas, with deliberate breaks;
-  `watch-list-v2` also opens the row menu on rows 1 and 4, at rest and grown.
+  `watch-list-v2` also opens the row menu on rows 1 and 4, at rest and grown, and the places to pin row 4 at rest.
+  The row menu ends, below a line, with "Pin to the left" for a video, live stream, playlist or Twitch channel (never
+  an own playlist or a channel): it swaps in the three places (`PinPlaceRows` in `PinPlaces.tsx`, shared with the
+  library menu), and a pick replaces that place and closes; an item already pinned shows "Pinned in Pin N", disabled.
+  With that row the menu fits beside no row of the resting card, so the card grows for any row's menu.
 - **Search results** (`WatchSearch.tsx`, `searchStore.ts`, `wall2_youtube_search_mixed` in `wall2_youtube.rs`):
   words in the paste box run one mixed search, and the tall card shows "Results for “words”" with ‹ Watch list, then
   the first channel found (face, name, "Channel · 1.2M subscribers · 340 videos" with a hidden count left out, and a
@@ -2917,7 +2921,8 @@ speaker pill.
   an item that left the list leaves an empty place. A word too long for a pin ends in an ellipsis on its line (the full label is in the hover tip). Right-click (or the menu key, or Shift+F10) opens a small menu:
   Replace and Remove on a pin, and the list ("Pin from the Watch list") on an empty place; with an empty Watch list it
   says to add a video first and has an Open Watch button. The pins are kept as three keys under `wall2-watch-pins`
-  and read strictly on every load (`watch/pins.ts`).
+  and read strictly on every load (`watch/pins.ts`). A Watch list row's own menu pins it too ("Pin to the left", then
+  a place; the same key is written, replacing what the place held).
   A place can also hold an item pinned from a library panel: a Spotify playlist or album, a YouTube playlist, video or
   live stream, stored as an object `{ kind, id, name, art? }` in the same array (old string places read unchanged; an
   older build reads the object places as empty, so the change is one way). Ids are checked by kind (Spotify: 22 letters
