@@ -456,7 +456,10 @@ function mockMeta(item: WatchRef, meta: string | null): void {
   const m = META[meta];
   // A playlist's player reports the item it is on, never the playlist's own id; `other` is a stray report.
   const videoId = meta === 'other' || item.kind === 'playlist' ? 'Zz9yXxWw8vU' : item.id;
-  takeVideoInfo(item, { videoId, title: m.title, channel: m.channel });
+  // A playlist's report carries its ids: the reported video sits at the index the mock player is on.
+  const r = useWatchStore.getState().report;
+  const playlistIds = item.kind === 'playlist' ? Array.from({ length: r.count }, (_, i) => (i === r.index ? videoId : null)) : undefined;
+  takeVideoInfo(item, { videoId, title: m.title, channel: m.channel, ...(playlistIds ? { playlistIds } : {}) });
 }
 
 /** `?wpaste`: what the owner does, step by step, in the real field: type the link, press Save. */

@@ -219,6 +219,9 @@ function media(mode: string): void {
         duration_seconds: 146,
       };
     }
+    // The web view playing a Watch playlist's current video: Windows titles the session with that video (the mock player's
+    // `wmeta=title` report), never the playlist's name.
+    if (mode === 'watchlist') return { ...base, title: 'Rooftop synth session, the full set', artist: 'Harbor Light Studio', source_app: 'msedgewebview2', source_app_id: 'msedgewebview2.exe', playback_status: 'playing' };
     if (mode === 'watchown') return { ...base, title: 'Night drive mix', artist: '', source_app: 'msedgewebview2', source_app_id: 'msedgewebview2.exe', playback_status: 'playing' };
     // A browser playing the saved video by its exact name, and Spotify playing a song that only shares a saved video's name.
     if (mode === 'ytvideo') return { ...base, title: 'Night drive mix - YouTube', artist: 'Some Channel', source_app: 'Edge', source_app_id: 'msedge.exe', playback_status: 'playing' };
