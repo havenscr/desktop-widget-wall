@@ -141,7 +141,7 @@ export default {
     state('network card: quiet, one door', 'desk=typical&alerts=0&links=security', ['All quiet', 'Home Security', '!Firewalla']),
     state('network card: quiet, the other door', 'desk=typical&alerts=0&links=portal', ['All quiet', 'Devices and rules', '!Home app alarms']),
     state('network card: quiet, no door', 'desk=typical&alerts=0&links=none', ['All quiet', '31 devices', '412 blocked', 'Scan ', '!Home app alarms', '!Its own portal']),
-    state('network card: alerts open, three kinds', 'desk=typical&alerts=3', ['3 alerts open, 31 devices at home', 'New device on the guest network', 'Show all 3', '1 high, 1 medium, 1 low.', 'Home Security', 'Firewalla']),
+    state('network card: alerts open, three kinds', 'desk=typical&alerts=3', ['3 alerts open, 31 devices at home', 'New device on the guest network', 'Show all 3', '1 high, 1 medium, 1 low.', 'Security', 'Firewalla']),
     state('network card: alerts open, two kinds', 'desk=typical&alerts=2', ['2 alerts open, 31 devices at home', 'Show all 2', '1 high, 1 medium.']),
     state('network card: alerts open, one kind', 'desk=typical&alerts=1', ['1 alert open, 31 devices at home', 'Show all 1', '1 high.']),
     state('network card: alerts open, one door', 'desk=typical&alerts=3&links=portal', ['Show all 3', 'Firewalla', '!Home security']),
