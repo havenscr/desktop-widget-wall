@@ -144,11 +144,14 @@ impl Http for RealHttp {
         let url = format!("https://api.spotify.com/v1{path}");
         let bounded = ureq::AgentBuilder::new().timeout(timeout.max(Duration::from_millis(1))).redirects(0).build();
         let request = match method { "GET" => bounded.get(&url), "PUT" => bounded.put(&url), "POST" => bounded.post(&url), "DELETE" => bounded.delete(&url), _ => return Err(()) }.set("Authorization", &format!("Bearer {bearer}"));
-        let result = match payload { Some(value) => request.set("Content-Type", "application/json").send_string(&value.to_string()), None if method == "POST" => request.send_string(""), None => request.call() };
+        let result = match payload { Some(value) => request.set("Content-Type", "application/json").send_string(&value.to_string()), None if sends_empty_body(method) => request.send_string(""), None => request.call() };
         http_reply_with_limit(result, limit)
     }
 }
 
+/// A POST or PUT with no payload still sends an empty body, so the request carries `Content-Length: 0`: without it Spotify
+/// answers 411 Length Required, and pause, resume, play and transfer never happen.
+fn sends_empty_body(method: &str) -> bool { matches!(method, "POST" | "PUT") }
 fn http_reply(result: Result<ureq::Response, ureq::Error>) -> Result<HttpReply, ()> {
     let response = match result { Ok(r) | Err(ureq::Error::Status(_, r)) => r, Err(_) => return Err(()) };
     let status = response.status();
@@ -1024,6 +1027,13 @@ mod tests {
     const ID: &str = "0123456789ABCDEFGHIJKL";
     const DEVICE: &str = "0123456789abcdef0123456789abcdef01234567";
     const COVER: &str = "https://i.scdn.co/image/cover";
+    #[test]
+    fn put_and_post_with_no_payload_send_an_empty_body() {
+        assert!(sends_empty_body("PUT"));
+        assert!(sends_empty_body("POST"));
+        assert!(!sends_empty_body("GET"));
+        assert!(!sends_empty_body("DELETE"));
+    }
 
     #[test]
     fn optional_shuffle_throttle_does_not_block_play() {
