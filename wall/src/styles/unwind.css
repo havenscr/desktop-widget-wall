@@ -2922,9 +2922,17 @@
   width: 32px;
   height: 32px;
 }
+/* The Listen time bar takes the rest of the row. It sits on a dark pill, like the buttons' discs, so the bright
+   ridgelines behind it never wash out the times. */
 .u-listen .u-progress {
-  width: 360px;
+  flex: 1 1 360px;
+  min-width: 0;
+  height: 52px;
   margin: 0 0 0 14px;
+  padding: 0 20px;
+  border-radius: 26px;
+  background: rgba(8, 6, 26, 0.78);
+  border: 1px solid var(--line);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2958,11 +2966,14 @@
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
+.u-listen .u-t {
+  color: var(--dim);
+}
 .u-listen .u-again {
   margin: 0 0 0 10px;
   height: 52px;
   font-size: 20px;
-  /* One line always: with shuffle and repeat beside the skip buttons, the time bar gives up the room instead. */
+  /* One line always: beside the skip buttons, the time bar gives up the room instead. */
   white-space: nowrap;
 }
 .u-listen .u-again-off {

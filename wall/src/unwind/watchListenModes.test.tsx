@@ -204,7 +204,7 @@ describe('Listen while Watch plays a YouTube playlist', () => {
     await toListen();
     expect(document.querySelector('.u-player .u-src')?.textContent).toBe('Playing in Watch');
     expect(document.body.textContent).not.toContain(UNNAMED_SOURCE);
-    expect(listenOrder()).toEqual(['Shuffle', 'Previous', 'Pause', 'Next', 'Repeat', 'Back to Watch']);
+    expect(listenOrder()).toEqual(['Shuffle', 'Previous', 'Pause', 'Next', 'Repeat']);
   });
 
   it('a known player with the same title is not Watch', async () => {
@@ -246,7 +246,7 @@ describe('Listen while Watch plays a YouTube playlist', () => {
   it('a playlist of one video: repeat only, no shuffle (as on the Watch row)', async () => {
     await play('playlist', 'Harbor Lights', 1);
     await toListen();
-    expect(listenOrder()).toEqual(['Previous', 'Pause', 'Next', 'Repeat', 'Back to Watch']);
+    expect(listenOrder()).toEqual(['Previous', 'Pause', 'Next', 'Repeat']);
   });
 
   it('follows the playlist to its next video', async () => {
@@ -266,7 +266,7 @@ describe('a session under an id that names no player (the web view can have one)
     await play('playlist');
     await toListen();
     expect(kicker()).toBe('Playing in Watch');
-    expect(listenOrder()).toEqual(['Shuffle', 'Previous', 'Pause', 'Next', 'Repeat', 'Back to Watch']);
+    expect(listenOrder()).toEqual(['Shuffle', 'Previous', 'Pause', 'Next', 'Repeat']);
   });
 
   it('is not Watch once Watch is paused, and Spotify confirming the song makes it Spotify', async () => {
@@ -308,6 +308,6 @@ describe('Listen while Watch plays a single video', () => {
     await play('video', 'Night drive mix');
     await toListen();
     expect(document.querySelector('.u-player .u-src')?.textContent).toBe('Playing in Watch');
-    expect(listenOrder()).toEqual(['Previous', 'Pause', 'Next', 'Back to Watch']);
+    expect(listenOrder()).toEqual(['Previous', 'Pause', 'Next']);
   });
 });
