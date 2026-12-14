@@ -235,8 +235,11 @@ export function Player() {
 
   // Play on a Spotify session that is not playing: a wall video that plays pauses first, so the two never sound together.
   const playSession = () => {
-    if (sourceLabel === 'Spotify' && !playing) beforeSpotify();
-    command('media_play_pause');
+    const undo = sourceLabel === 'Spotify' && !playing ? beforeSpotify() : undefined;
+    // A failed Spotify play brings the paused wall video back.
+    void command('media_play_pause').then((ok) => {
+      if (!ok && undo) undo();
+    });
   };
 
   // The idle row's own words beside the buttons: Play again, or why play cannot start here.

@@ -667,6 +667,13 @@ fn remember_here(id: &str) {
     ids.push(id.to_string());
 }
 fn is_remembered_here(id: &str) -> bool { HERE_IDS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|known| known == id) }
+/// Remembers `id` as this PC only when the device list shows it passing the this-PC name test (a device already remembered stays so).
+/// A player the wall merely played on, without a name match, is never trusted: it may be the owner's other computer.
+fn remember_if_this_pc(devices: &[Device], id: &str, computer: Option<&str>) {
+    let own = computer.map(str::trim).filter(|n| !n.is_empty());
+    let named = own.is_some() && devices.iter().any(|d| d.id == id && is_this_pc_with(&d.kind, d.restricted, &d.name, own, full_hostname(), false));
+    if named { remember_here(id); }
+}
 /// The full DNS host name of this PC (COMPUTERNAME is cut to 15 characters, the name Spotify shows may not be). Read once.
 #[cfg(windows)]
 fn read_full_hostname() -> Option<String> {
@@ -882,7 +889,7 @@ pub async fn wall2_spotify_play(window: WebviewWindow, request: PlayRequest) -> 
         let cfg = config(window.app_handle())?;
         let devices = shape_devices(&get_json(&cfg, "/me/player/devices")?);
         match choose_device(&devices, request.device_id.as_deref(), std::env::var("COMPUTERNAME").ok().as_deref()) {
-            DeviceChoice::Ready(device) => { play_on_device(&cfg, &request, &device)?; if request.device_id.is_none() { remember_here(&device); } Ok("played".into()) }
+            DeviceChoice::Ready(device) => { play_on_device(&cfg, &request, &device)?; if request.device_id.is_none() { remember_if_this_pc(&devices, &device, std::env::var("COMPUTERNAME").ok().as_deref()); } Ok("played".into()) }
             DeviceChoice::Choose => Err(CHOOSE.into()),
             DeviceChoice::Restricted => Err(RESTRICTED.into()),
             DeviceChoice::Gone => Err(DEVICE_GONE.into()),
@@ -926,11 +933,11 @@ fn transport_on_with(cfg: &Config, t: Transport, device: Option<&str>, http: &dy
     }
 }
 async fn transport(window: WebviewWindow, t: Transport) -> Result<(), String> { require(&window)?; tauri::async_runtime::spawn_blocking(move || { let cfg = config(window.app_handle())?; transport_with(&cfg, t, &RealHttp, &RealCreds) }).await.map_err(|_| "failed".to_string())? }
-/// Pauses the active player, or the one device the wall judged to be this PC. A device that paused is remembered as this PC.
+/// Pauses the active player, or the one device the wall judged to be this PC. A pause never adds a device to the remembered set: the id may come from the front end's weak check.
 #[tauri::command] pub async fn wall2_spotify_pause(window: WebviewWindow, device_id: Option<String>) -> Result<(), String> {
     let Some(id) = device_id else { return transport(window, Transport::Pause).await };
     require(&window)?;
-    tauri::async_runtime::spawn_blocking(move || { let cfg = config(window.app_handle())?; transport_on_with(&cfg, Transport::Pause, Some(&id), &RealHttp, &RealCreds)?; remember_here(&id); Ok(()) }).await.map_err(|_| "failed".to_string())?
+    tauri::async_runtime::spawn_blocking(move || { let cfg = config(window.app_handle())?; transport_on_with(&cfg, Transport::Pause, Some(&id), &RealHttp, &RealCreds) }).await.map_err(|_| "failed".to_string())?
 }
 #[tauri::command] pub async fn wall2_spotify_resume(window: WebviewWindow) -> Result<(), String> { transport(window, Transport::Resume).await }
 #[tauri::command] pub async fn wall2_spotify_next(window: WebviewWindow) -> Result<(), String> { transport(window, Transport::Next).await }
@@ -1359,6 +1366,23 @@ mod tests {
         let bad = known();
         assert_eq!(transport_on_with(&cfg(), Transport::Pause, Some("a&b=c"), &bad, &creds), Err("invalid device".into()));
         assert!(bad.paths().is_empty());
+        // A pause never adds its device id to the remembered set.
+        let fresh = known();
+        assert_eq!(transport_on_with(&cfg(), Transport::Pause, Some("unit-test-pause-C"), &fresh, &creds), Ok(()));
+        assert!(!is_remembered_here("unit-test-pause-C"));
+    }
+
+    #[test]
+    fn play_remembers_only_a_device_that_names_this_pc() {
+        let _test_guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dev = |id: &str, name: &str| Device { id: id.into(), name: name.into(), kind: "Computer".into(), active: true, restricted: false, volume: None };
+        let devices = vec![dev("unit-test-play-L", "Owner-Laptop-zz"), dev("unit-test-play-P", "UNIT-PC-ZZ")];
+        remember_if_this_pc(&devices, "unit-test-play-L", Some("UNIT-PC-ZZ"));
+        assert!(!is_remembered_here("unit-test-play-L"));
+        remember_if_this_pc(&devices, "unit-test-play-P", None);
+        assert!(!is_remembered_here("unit-test-play-P"));
+        remember_if_this_pc(&devices, "unit-test-play-P", Some("UNIT-PC-ZZ"));
+        assert!(is_remembered_here("unit-test-play-P"));
     }
 
     #[test]

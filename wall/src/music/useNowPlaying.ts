@@ -13,7 +13,8 @@ export interface NowPlayingState {
   sentAt: number;
   /** Local progress clock for the bar. */
   anchor: ProgressAnchor | null;
-  command: (name: MediaCommand) => void;
+  /** Resolves true when the command went through, false when it failed. */
+  command: (name: MediaCommand) => Promise<boolean>;
 }
 
 /**

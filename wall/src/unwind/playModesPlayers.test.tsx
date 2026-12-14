@@ -191,6 +191,24 @@ describe('the Spotify top player', () => {
     fail = false;
   });
 
+  it('resumes the wall video when the Spotify play press fails, and keeps it paused when it works', async () => {
+    const VID = { kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' } as const;
+    let ok = false;
+    mocks.set('media_play_pause', () => {
+      if (!ok) throw new Error('no session');
+    });
+    for (const works of [false, true]) {
+      ok = works;
+      act(() => useWatchStore.setState({ playing: { ...VID }, paused: false }));
+      await show({ ...NOW, playback_status: 'paused' });
+      fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+      expect(w().paused).toBe(true);
+      await flush(10);
+      expect(w().paused).toBe(!works ? false : true);
+      cleanup();
+    }
+  });
+
   it('shows both while Spotify plays and the account is connected, and maps the whole list to context and this one to track', async () => {
     await show();
     const t = document.querySelector('.u-player .u-transport') as HTMLElement;

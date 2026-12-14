@@ -62,6 +62,9 @@ export function resetKnownPlayback(): void {
   statusFailedAt = -Infinity;
 }
 
+/** Bumped by every beforeVideo and beforeSpotify: a pause that waited on a lookup does nothing when a newer start came first. */
+let generation = 0;
+
 function lookup(): Promise<SpotifyPlayback | null> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('timeout')), LOOKUP_TIMEOUT_MS);
@@ -84,6 +87,7 @@ function lookup(): Promise<SpotifyPlayback | null> {
  * for at most `LOOKUP_TIMEOUT_MS`, and paused if it plays here; a failed or timed-out lookup is tried once more. Fire and forget: the video never waits, and every failure is silent.
  */
 export function beforeVideo(): void {
+  const mine = ++generation;
   // A Spotify cold start still under way would open Spotify and play over the video: stop it.
   if (useSpotifyStart.getState().starting) void spotify.cancelStart().catch(() => undefined);
   if (pauseFromKnown()) return;
@@ -91,12 +95,12 @@ export function beforeVideo(): void {
   // and not again for a minute after a failure), then go on. The video never waits.
   if (useSpotifyStatus.getState().status === null) {
     void statusOnce().then(() => {
-      if (spotifyReady(useSpotifyStatus.getState())) pauseIfHere();
+      if (generation === mine && spotifyReady(useSpotifyStatus.getState())) pauseIfHere(mine);
     });
     return;
   }
   if (!spotifyReady(useSpotifyStatus.getState())) return;
-  pauseIfHere();
+  pauseIfHere(mine);
 }
 
 /** A failed status read is not repeated for this long. */
@@ -130,17 +134,19 @@ function pauseFromKnown(): boolean {
   return true;
 }
 
-function pauseIfHere(): void {
+function pauseIfHere(mine: number): void {
   if (pauseFromKnown()) return;
   const attempt = (retry: boolean): void => {
     void lookup()
       .then(async (p) => {
         noteSpotifyPlayback(p);
         if (!(await playsHereNow(p))) return undefined;
+        // A newer video start or Spotify play came while this lookup ran: its answer is stale and must not pause anything.
+        if (generation !== mine) return undefined;
         known = { at: Date.now(), playback: null };
         return spotify.pause(p?.device?.id ?? undefined);
       })
-      .catch(() => (retry ? attempt(false) : undefined));
+      .catch(() => (retry && generation === mine ? attempt(false) : undefined));
   };
   attempt(true);
 }
@@ -150,6 +156,7 @@ function pauseIfHere(): void {
  * that video, only when this call paused it and nothing has changed the video since.
  */
 export function beforeSpotify(): () => void {
+  generation++;
   const st = useWatchStore.getState();
   if (!(st.playing && !st.paused)) return () => undefined;
   const video = st.playing;

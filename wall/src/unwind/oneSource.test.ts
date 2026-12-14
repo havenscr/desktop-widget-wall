@@ -262,6 +262,26 @@ describe('a slow or hung Spotify lookup', () => {
   });
 });
 
+describe('a late lookup', () => {
+  it('does not pause Spotify that started again after the video', async () => {
+    vi.useFakeTimers();
+    try {
+      useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null }, failed: false });
+      let release: (p: SpotifyPlayback | null) => void = () => undefined;
+      mocks.set('wall2_spotify_playback', () => new Promise<SpotifyPlayback | null>((r) => (release = r)));
+      useWatchStore.setState({ playing: { ...VIDEO }, paused: false });
+      beforeVideo();
+      // The owner presses Spotify play before the lookup answers: the video pauses and Spotify starts.
+      beforeSpotify();
+      release(playback());
+      await vi.advanceTimersByTimeAsync(10);
+      expect(pauses).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('Spotify starts', () => {
   it('pauses a wall video that plays', () => {
     useWatchStore.setState({ playing: { ...VIDEO }, paused: false });

@@ -203,9 +203,12 @@ export function mediaTarget(info: NowPlayingInfo | null = useNowPlayingStore.get
  * lands on that session even when Windows names another one current), then refresh once if the
  * page is still visible and someone is watching.
  */
-export function sendMediaCommand(name: MediaCommand): void {
-  invoke(name, mediaTarget())
-    .catch(() => {})
+export function sendMediaCommand(name: MediaCommand): Promise<boolean> {
+  return invoke(name, mediaTarget())
+    .then(
+      () => true,
+      () => false,
+    )
     .finally(() => {
       if (document.hidden || !active || consumers === 0) return;
       void run();
