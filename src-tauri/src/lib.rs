@@ -233,6 +233,12 @@ pub struct NowPlayingInfo {
     /// Listen time bar is clickable only when this is true. False when it cannot be read.
     #[serde(default)]
     pub can_seek: bool,
+    /// The session takes a shuffle change (its own shuffle switch). False when it cannot be read.
+    #[serde(default)]
+    pub can_shuffle: bool,
+    /// The session takes a repeat change (its own repeat switch). False when it cannot be read.
+    #[serde(default)]
+    pub can_repeat: bool,
 }
 
 impl Default for NowPlayingInfo {
@@ -255,6 +261,8 @@ impl Default for NowPlayingInfo {
             ended: false,
             session_key: None,
             can_seek: false,
+            can_shuffle: false,
+            can_repeat: false,
         }
     }
 }
@@ -1285,11 +1293,11 @@ fn read_now_playing_sync(wall2: bool) -> NowPlayingInfo {
             if let Ok(status) = playback_info.PlaybackStatus() {
                 info.playback_status = convert_playback_status(status);
             }
-            // Whether the session accepts a position change (false when unreadable)
-            info.can_seek = playback_info
-                .Controls()
-                .and_then(|c| c.IsPlaybackPositionEnabled())
-                .unwrap_or(false);
+            // Whether the session accepts a position, shuffle or repeat change (false when unreadable)
+            let controls = playback_info.Controls().ok();
+            info.can_seek = controls.as_ref().and_then(|c| c.IsPlaybackPositionEnabled().ok()).unwrap_or(false);
+            info.can_shuffle = controls.as_ref().and_then(|c| c.IsShuffleEnabled().ok()).unwrap_or(false);
+            info.can_repeat = controls.as_ref().and_then(|c| c.IsRepeatEnabled().ok()).unwrap_or(false);
             // Get shuffle state
             if let Ok(shuffle_result) = playback_info.IsShuffleActive() {
                 if let Ok(shuffle) = shuffle_result.Value() {
@@ -1477,10 +1485,16 @@ async fn media_seek(window: tauri::WebviewWindow, position_seconds: f64, session
     .map_err(|e| e.to_string())?
 }
 
-/// Toggle shuffle mode (async to avoid blocking main thread)
+/// The shuffle `media_toggle_shuffle` asks for: `on` when the caller names one (Wall 2 sends what its button
+/// shows, so two quick presses never read a state the app has not reported yet), else the flip of `current`.
+fn shuffle_target(on: Option<bool>, current: bool) -> bool {
+    on.unwrap_or(!current)
+}
+
+/// Toggle shuffle mode, or set it to `on` when given (async to avoid blocking main thread)
 #[cfg(windows)]
 #[tauri::command]
-async fn media_toggle_shuffle(window: tauri::WebviewWindow, session_key: Option<String>, source_id: Option<String>) -> Result<bool, String> {
+async fn media_toggle_shuffle(window: tauri::WebviewWindow, on: Option<bool>, session_key: Option<String>, source_id: Option<String>) -> Result<bool, String> {
     let label = window.label().to_string();
     tauri::async_runtime::spawn_blocking(move || {
         let manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
@@ -1498,8 +1512,8 @@ async fn media_toggle_shuffle(window: tauri::WebviewWindow, session_key: Option<
             .and_then(|r| r.Value().ok())
             .unwrap_or(false);
 
-        // Toggle it
-        let new_shuffle = !current_shuffle;
+        // Toggle it (or set the asked state)
+        let new_shuffle = shuffle_target(on, current_shuffle);
         session
             .TryChangeShuffleActiveAsync(new_shuffle)
             .map_err(|e| e.to_string())?
@@ -4623,7 +4637,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_app_name, fallback_app_name, old_window_only, seek_ticks, parse_dnd_mode, widget_config_gate, widget_config_key_ok};
+    use super::{extract_app_name, fallback_app_name, old_window_only, seek_ticks, shuffle_target, parse_dnd_mode, widget_config_gate, widget_config_key_ok};
 
     #[test]
     fn seek_ticks_clamps_bad_positions() {
@@ -4632,6 +4646,30 @@ mod tests {
         assert_eq!(seek_ticks(f64::INFINITY), 0);
         assert_eq!(seek_ticks(0.0), 0);
         assert_eq!(seek_ticks(1.5), 15_000_000);
+    }
+
+    #[test]
+    fn shuffle_sets_the_asked_state_or_flips() {
+        // Wall 2 names the state it shows; the first wall sends none and gets a flip.
+        assert!(shuffle_target(Some(true), true));
+        assert!(!shuffle_target(Some(false), true));
+        assert!(shuffle_target(Some(true), false));
+        assert!(shuffle_target(None, false));
+        assert!(!shuffle_target(None, true));
+    }
+
+    #[test]
+    fn now_playing_from_an_older_reply_cannot_shuffle_or_repeat() {
+        let info: super::NowPlayingInfo = serde_json::from_value(serde_json::json!({
+            "title": null, "artist": null, "album": null, "album_art_base64": null, "album_art_mime": null,
+            "playback_status": "playing", "source_app": null, "position_seconds": null, "duration_seconds": null,
+            "shuffle_active": true, "repeat_mode": "list", "source_app_id": null, "art_key": null
+        }))
+        .unwrap();
+        assert!(!info.can_shuffle && !info.can_repeat);
+        let out = serde_json::to_value(super::NowPlayingInfo { can_shuffle: true, ..Default::default() }).unwrap();
+        assert_eq!(out["can_shuffle"], true);
+        assert_eq!(out["can_repeat"], false);
     }
 
     #[test]

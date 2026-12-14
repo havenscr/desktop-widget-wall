@@ -14,11 +14,13 @@ interface NowPlayingStoreState {
   art: string | null;
   /** `Date.now()` when `info` arrived; progress is advanced from this. */
   at: number;
+  /** `Date.now()` when the poll that gave `info` was sent: what it says was read no sooner than this. */
+  sentAt: number;
   /** Local progress clock; see `nextAnchor`. */
   anchor: ProgressAnchor | null;
 }
 
-export const useNowPlayingStore = create<NowPlayingStoreState>(() => ({ info: null, art: null, at: 0, anchor: null }));
+export const useNowPlayingStore = create<NowPlayingStoreState>(() => ({ info: null, art: null, at: 0, sentAt: 0, anchor: null }));
 
 class TimedOut extends Error {}
 
@@ -89,6 +91,7 @@ async function pollOnce(): Promise<void> {
   if (outstanding) return;
   const mine = ++seq;
   if (art === null && artKey !== null && artKey !== rejectedKey && Date.now() >= artRetryAt) artKey = null;
+  const sentAt = Date.now();
   const call = invoke<NowPlayingInfo | null>('get_now_playing', { artFor: artKey ?? '' });
   outstanding = call;
   const clear = () => {
@@ -103,7 +106,7 @@ async function pollOnce(): Promise<void> {
     if (!next) {
       art = null;
       artKey = null;
-      useNowPlayingStore.setState({ info: null, art: null, at: Date.now(), anchor: null });
+      useNowPlayingStore.setState({ info: null, art: null, at: Date.now(), sentAt, anchor: null });
       return;
     }
     art = nextArt(next, art);
@@ -116,7 +119,7 @@ async function pollOnce(): Promise<void> {
       }
     }
     const at = Date.now();
-    useNowPlayingStore.setState({ info: next, art, at, anchor: nextAnchor(useNowPlayingStore.getState().anchor, next, at) });
+    useNowPlayingStore.setState({ info: next, art, at, sentAt, anchor: nextAnchor(useNowPlayingStore.getState().anchor, next, at) });
   } catch {
     /* a failed or timed-out poll keeps what is on screen */
   } finally {
@@ -263,7 +266,7 @@ export function resetNowPlaying(): void {
   artKey = null;
   artRetryAt = 0;
   rejectedKey = null;
-  useNowPlayingStore.setState({ info: null, art: null, at: 0, anchor: null });
+  useNowPlayingStore.setState({ info: null, art: null, at: 0, sentAt: 0, anchor: null });
 }
 
 /** The Tools drawer's Retry for Music: one poll now while the loop runs. False when nothing is polling, so no read was made. */

@@ -9,6 +9,8 @@ export interface NowPlayingState {
   art: string | null;
   /** `Date.now()` when `info` arrived. */
   at: number;
+  /** `Date.now()` when the poll that gave `info` was sent. */
+  sentAt: number;
   /** Local progress clock for the bar. */
   anchor: ProgressAnchor | null;
   command: (name: MediaCommand) => void;
@@ -23,7 +25,8 @@ export function useNowPlaying(): NowPlayingState {
   const info = useNowPlayingStore((s) => s.info);
   const art = useNowPlayingStore((s) => s.art);
   const at = useNowPlayingStore((s) => s.at);
+  const sentAt = useNowPlayingStore((s) => s.sentAt);
   const anchor = useNowPlayingStore((s) => s.anchor);
   useEffect(() => acquireNowPlaying(), []);
-  return { info, art, at, anchor, command: sendMediaCommand };
+  return { info, art, at, sentAt, anchor, command: sendMediaCommand };
 }

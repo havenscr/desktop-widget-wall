@@ -32,24 +32,32 @@ export function isSpotifySong(seen: Seen | null, source: string | null | undefin
  * Spotify played in a browser's installed web app reports the browser's raw app id, which says nothing. When the session
  * is such an unnamed one and Spotify is set up and signed in, ask Spotify which song it plays; only a playing answer
  * with this session's title (and artist, when both sides have one) makes the source Spotify. The answer belongs to the
- * session it was asked for: any new session, failed, empty, paused or different answer leaves it false.
+ * session it was asked for: any new session, failed, empty, paused or different answer leaves it false. `pending` is true
+ * while that question for this session is asked and not yet answered.
  */
-export function useConfirmSpotify(source: string | null | undefined, title: string | null | undefined, artist: string | null | undefined, unnamed: boolean): boolean {
+export function useConfirmSpotify(source: string | null | undefined, title: string | null | undefined, artist: string | null | undefined, unnamed: boolean): { confirmed: boolean; pending: boolean } {
   const ready = useSpotifyStatus(spotifyReady);
   const [confirmed, setConfirmed] = useState<string | null>(null);
+  /** The session whose question was last answered (any answer, or a failure). */
+  const [answered, setAnswered] = useState<string | null>(null);
   const key = keyOf(source, title, artist);
   useEffect(() => {
     setConfirmed(null);
+    // Every new run asks afresh (after a pause, or back from another session), so an older answer never stands for it.
+    setAnswered(null);
     // A live session of another source or song makes the kept record stale; with no session the record is all the at-rest line has.
     const kept = useSpotifySeen.getState().seen;
     if (kept && title && (norm(kept.source) !== norm(playerName(source)) || norm(kept.title) !== norm(title))) useSpotifySeen.setState({ seen: null });
     if (!unnamed || !title || !ready) return;
     let live = true;
     const unconfirmed = () => {
-      if (live) setConfirmed(null);
+      if (!live) return;
+      setConfirmed(null);
+      setAnswered(key);
     };
     spotify.playback().then((p) => {
       if (!live) return;
+      setAnswered(key);
       const t = p?.track;
       if (!p || p.playing !== true || !t || norm(t.name) !== norm(title) || (norm(artist) && norm(t.artists) && norm(t.artists) !== norm(artist))) {
         unconfirmed();
@@ -65,5 +73,5 @@ export function useConfirmSpotify(source: string | null | undefined, title: stri
       live = false;
     };
   }, [key, unnamed, ready, source, title, artist]);
-  return confirmed === key;
+  return { confirmed: confirmed === key, pending: unnamed && !!title && ready && answered !== key };
 }
