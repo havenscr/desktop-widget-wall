@@ -242,11 +242,7 @@ export function Player() {
     ) : (
       <div className="u-again-off">{PICK_IN_WATCH}</div>
     )
-  ) : watchMatch ? (
-    <button type="button" className="u-again" onClick={() => useWatchStore.getState().setTab('watch')}>
-      Back to Watch
-    </button>
-  ) : idle ? (
+  ) : watchMatch ? null : idle ? (
     hasSession ? (
       <button type="button" className="u-again" onClick={() => command('media_play_pause')}>
         <IconPlayerPlayFilled size={22} aria-hidden="true" />

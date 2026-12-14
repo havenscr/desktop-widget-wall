@@ -273,8 +273,7 @@ it('matches only Watch playing or last-stopped titles, including the YouTube suf
   const r = render(<Unwind />);
   await flush();
   expect(screen.getByText('Playing in Watch')).toBeTruthy();
-  await act(async () => screen.getByRole('button', { name: 'Back to Watch' }).click());
-  expect(useWatchStore.getState().tab).toBe('watch');
+  expect(screen.queryByRole('button', { name: 'Back to Watch' })).toBeNull();
   r.unmount();
 
   useWatchStore.setState({ tab: 'listen', playing: null, lastStopped: item });
