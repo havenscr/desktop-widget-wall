@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { PAGE_TOKEN, youtube, type YtVideo } from '../../music/youtube';
 import { nextRepeat, type RepeatMode } from '../PlayModeButtons';
+import { beforeVideo } from '../oneSource';
 import { playerLink } from '../watch/playerLink';
 import { useWatchStore, type WatchState } from '../watch/store';
 import { usePins } from '../watch/pins';
@@ -335,6 +336,15 @@ function start(entries: QueueEntry[], pos: number, from: QueueFrom, rows: number
   request(pos);
 }
 
+/**
+ * A pick the owner made while a wall video already plays: Spotify is asked now, since the frame keeps its video and the
+ * store's own ask (for a start or a resume) never fires. Auto-advance never calls this.
+ */
+function askSpotifyForPick(): void {
+  const w = useWatchStore.getState();
+  if (w.playing && !w.paused) beforeVideo();
+}
+
 /** A row click: the list's playable rows in order, starting at that row (`index` is the row's place in `rows`). */
 export function playFrom(rows: readonly YtVideo[], index: number, from: QueueFrom): void {
   const failed = useYtQueue.getState().failed;
@@ -346,6 +356,7 @@ export function playFrom(rows: readonly YtVideo[], index: number, from: QueueFro
     entries.push(toEntry(v, i));
   });
   if (pos < 0) return;
+  askSpotifyForPick();
   start(entries, pos, from, rows.length, false, index);
 }
 
@@ -354,6 +365,7 @@ export function playAll(rows: readonly YtVideo[], doShuffle: boolean, from: Queu
   const failed = useYtQueue.getState().failed;
   let entries = rows.flatMap((v, i) => (queueable(v, failed) ? [toEntry(v, i)] : []));
   if (doShuffle) entries = shuffle(entries);
+  askSpotifyForPick();
   start(entries, 0, from, rows.length, doShuffle, 0);
 }
 
@@ -384,7 +396,10 @@ export function jump(index: number): void {
   owner();
   const q = useYtQueue.getState();
   const e = q.entries[index];
-  if (e && !q.failed.has(e.id)) request(index);
+  if (e && !q.failed.has(e.id)) {
+    askSpotifyForPick();
+    request(index);
+  }
 }
 
 /** "Play again": the entry at `pos`, from the start, from the owner's click. */
@@ -394,6 +409,7 @@ export function playAgain(): void {
   owner();
   // A play the owner asked for is heard, even after a Watch video was muted.
   useWatchStore.getState().setMuted(false);
+  askSpotifyForPick();
   request(q.pos);
 }
 

@@ -12,7 +12,7 @@ export interface SpotifyTrackPage { items: SpotifyTrack[]; total: number; more: 
 export interface SpotifyQueue { current: SpotifyTrack | null; next: SpotifyTrack[] }
 /** Spotify's repeat states, as `wall2_spotify_repeat` takes them. */
 export type SpotifyRepeat = 'off' | 'context' | 'track';
-export interface SpotifyPlayback { playing: boolean; device: { name: string; kind: string; /** 0 to 100 when Spotify reports it. */ volume?: number | null; supportsVolume?: boolean | null; /** True only for this PC: a computer, not restricted, and named like this PC where its name can be read. The one test for pausing and for the slider. */ thisPc?: boolean } | null; track: SpotifyTrack | null; progressMs: number; shuffle: boolean; /** Spotify's repeat: `context` the whole list, `track` this one (Rust sends `off` for anything else). Absent from an older build. */ repeatState?: SpotifyRepeat; /** The playlist the song plays from, when Spotify names one in the plain `spotify:playlist:<id>` form. */ playlistId?: string | null }
+export interface SpotifyPlayback { playing: boolean; device: { /** Spotify's id for the device, when it names one. */ id?: string | null; name: string; kind: string; /** 0 to 100 when Spotify reports it. */ volume?: number | null; supportsVolume?: boolean | null; /** True only for this PC: a computer, not restricted, and named like this PC where its name can be read. The one test for pausing and for the slider. */ thisPc?: boolean } | null; track: SpotifyTrack | null; progressMs: number; shuffle: boolean; /** Spotify's repeat: `context` the whole list, `track` this one (Rust sends `off` for anything else). Absent from an older build. */ repeatState?: SpotifyRepeat; /** The playlist the song plays from, when Spotify names one in the plain `spotify:playlist:<id>` form. */ playlistId?: string | null }
 /** A saved playlist's songs read from its public web page; `listed` is how many entries the page held (rows are cut at 200). */
 export interface SpotifyPublicPage { items: SpotifyTrack[]; listed: number }
 export interface SpotifyPlayOptions { deviceId?: string; context?: { kind: 'playlist' | 'album'; id: string }; offsetId?: string; shuffle?: boolean }
@@ -42,7 +42,8 @@ export const spotify = {
   transfer: (deviceId: string) => invoke<void>('wall2_spotify_transfer', { deviceId }),
   seek: (positionMs: number) => invoke<void>('wall2_spotify_seek', { positionMs }),
   // Transport on the player Spotify reports as active, wherever it plays (no device is named).
-  pause: () => invoke<void>('wall2_spotify_pause'),
+  /** With a device id (one the wall judged to be this PC) only that device is paused. */
+  pause: (deviceId?: string) => (deviceId ? invoke<void>('wall2_spotify_pause', { deviceId }) : invoke<void>('wall2_spotify_pause')),
   resume: () => invoke<void>('wall2_spotify_resume'),
   next: () => invoke<void>('wall2_spotify_next'),
   previous: () => invoke<void>('wall2_spotify_previous'),

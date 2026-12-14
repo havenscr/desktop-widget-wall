@@ -18,6 +18,7 @@ import { useVisible } from '../ui/useVisible';
 import { useLastPlayed } from './lastPlayed';
 import { canPlayLastOwn, playLastOwn } from './lastOwn';
 import { isWallPlayer, ON_THE_WALL, PICK_IN_WATCH, shownSource } from './ownSource';
+import { beforeSpotify } from './oneSource';
 import { isSpotifySong, useConfirmSpotify, useSpotifySeen } from './spotifySource';
 import { useOwnView } from './watch/ownPlay';
 import { ownThumb } from './watch/OwnParts';
@@ -232,6 +233,12 @@ export function Player() {
     </div>
   ) : null;
 
+  // Play on a Spotify session that is not playing: a wall video that plays pauses first, so the two never sound together.
+  const playSession = () => {
+    if (sourceLabel === 'Spotify' && !playing) beforeSpotify();
+    command('media_play_pause');
+  };
+
   // The idle row's own words beside the buttons: Play again, or why play cannot start here.
   const again = fromWall ? (
     ownKnown ? (
@@ -244,7 +251,7 @@ export function Player() {
     )
   ) : watchMatch ? null : idle ? (
     hasSession ? (
-      <button type="button" className="u-again" onClick={() => command('media_play_pause')}>
+      <button type="button" className="u-again" onClick={playSession}>
         <IconPlayerPlayFilled size={22} aria-hidden="true" />
         Play again
       </button>
@@ -268,7 +275,7 @@ export function Player() {
         className="u-rd big"
         aria-label={playing ? 'Pause' : 'Play'}
         disabled={fromWall ? !ownKnown : quiet && !(idle && hasSession)}
-        onClick={() => (fromWall ? startOwn() : command('media_play_pause'))}
+        onClick={() => (fromWall ? startOwn() : playSession())}
       >
         {playing ? <IconPlayerPauseFilled size={40} aria-hidden="true" /> : <IconPlayerPlayFilled size={40} aria-hidden="true" />}
       </button>

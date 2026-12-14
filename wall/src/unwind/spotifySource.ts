@@ -29,6 +29,16 @@ export function isSpotifySong(seen: Seen | null, source: string | null | undefin
 }
 
 /**
+ * True when Spotify's track is the song a session shows: the same title and, when both sides name an artist, the same artist.
+ * `needArtist` also refuses a match where either side has no artist (the one-source pause uses it, since a wrong pause is worse than a missed one).
+ */
+export function sameSong(track: { name: string; artists: string } | null | undefined, title: string | null | undefined, artist: string | null | undefined, needArtist = false): boolean {
+  if (!track || !norm(title) || norm(track.name) !== norm(title)) return false;
+  if (needArtist && (!norm(artist) || !norm(track.artists))) return false;
+  return !(norm(artist) && norm(track.artists) && norm(track.artists) !== norm(artist));
+}
+
+/**
  * Spotify played in a browser's installed web app reports the browser's raw app id, which says nothing. When the session
  * is such an unnamed one and Spotify is set up and signed in, ask Spotify which song it plays; only a playing answer
  * with this session's title (and artist, when both sides have one) makes the source Spotify. The answer belongs to the
@@ -59,7 +69,7 @@ export function useConfirmSpotify(source: string | null | undefined, title: stri
       if (!live) return;
       setAnswered(key);
       const t = p?.track;
-      if (!p || p.playing !== true || !t || norm(t.name) !== norm(title) || (norm(artist) && norm(t.artists) && norm(t.artists) !== norm(artist))) {
+      if (!p || p.playing !== true || !t || !sameSong(t, title, artist)) {
         unconfirmed();
         // A different song, or none, on that source: the kept record is stale.
         const kept = useSpotifySeen.getState().seen;

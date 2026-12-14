@@ -2,24 +2,38 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import type { SpotifyPlayback } from '../music/spotify';
 import { beforeSpotify, beforeVideo, KNOWN_PLAYBACK_MS, LOOKUP_TIMEOUT_MS, noteSpotifyPlayback, playsHere, resetKnownPlayback, STATUS_RETRY_MS } from './oneSource';
+import { useSpotifyStart } from './spotify/model';
 import { resetSpotifyStatus, useSpotifyStatus } from './spotify/status';
+import { playFrom, resetQueue } from './ytmusic/queue';
+import type { YtVideo } from '../music/youtube';
 import { resetWatch, useWatchStore } from './watch/store';
 
 const playback = (over: Partial<SpotifyPlayback> = {}, kind = 'Computer', thisPc = kind.toLowerCase() === 'computer'): SpotifyPlayback => ({ playing: true, device: { name: 'Desk', kind, thisPc }, track: null, progressMs: 0, shuffle: false, ...over });
 const settle = () => new Promise((r) => setTimeout(r, 0));
 let pauses = 0;
+let cancels = 0;
+let pausedDevices: (string | undefined)[] = [];
 let reply: SpotifyPlayback | null = null;
 const VIDEO = { kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' } as const;
 
 beforeEach(() => {
   pauses = 0;
+  cancels = 0;
   reply = playback();
   localStorage.clear();
   resetWatch();
   resetSpotifyStatus();
   resetKnownPlayback();
+  resetQueue();
+  useSpotifyStart.setState({ starting: false });
+  pausedDevices = [];
+  mocks.set('get_now_playing', () => null);
+  mocks.set('wall2_spotify_cancel_start', () => void cancels++);
   mocks.set('wall2_spotify_playback', () => reply);
-  mocks.set('wall2_spotify_pause', () => void pauses++);
+  mocks.set('wall2_spotify_pause', (a: unknown) => {
+    pauses++;
+    pausedDevices.push((a as { deviceId?: string } | undefined)?.deviceId);
+  });
 });
 afterEach(() => mocks.clear());
 
@@ -304,5 +318,92 @@ describe('a Spotify play that fails', () => {
     });
     await expect(playWhole({ id: 'a'.repeat(22), name: 'x', kind: 'playlist', imageUrl: null, thumbUrl: null, subtitle: null, count: null }, false, () => undefined)).rejects.toBeDefined();
     expect(useWatchStore.getState().paused).toBe(false);
+  });
+});
+
+describe('the Spotify app installed from Edge (a Web Player device)', () => {
+  const edge = (over: Partial<SpotifyPlayback> = {}): SpotifyPlayback => ({
+    ...playback({}, 'Computer', false),
+    device: { id: 'edge-device-1', name: 'Web Player (Microsoft Edge)', kind: 'Computer', thisPc: false },
+    track: { id: 'a'.repeat(22), name: 'Tokyo Burnout', artists: 'Tokyo Rose', album: 'x', durationMs: 1000, imageUrl: null, thumbUrl: null, playable: true },
+    ...over,
+  });
+  const session = (over: Record<string, unknown> = {}) => ({ title: 'Tokyo Burnout', artist: 'Tokyo Rose', source_app_id: 'msedge.exe', playback_status: 'playing', ...over });
+  beforeEach(() => useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null }, failed: false }));
+
+  it('is paused, by its device id, when the Windows media session plays the same song', async () => {
+    reply = edge();
+    mocks.set('get_now_playing', () => session());
+    beforeVideo();
+    await settle();
+    expect(pauses).toBe(1);
+    expect(pausedDevices).toEqual(['edge-device-1']);
+  });
+
+  it('is left alone when the session plays another song, another artist, is paused, or is missing', async () => {
+    reply = edge();
+    for (const s of [session({ title: 'Other' }), session({ artist: 'Someone Else' }), session({ playback_status: 'paused' }), session({ artist: null }), null]) {
+      mocks.set('get_now_playing', () => s);
+      resetKnownPlayback();
+      beforeVideo();
+      await settle();
+    }
+    expect(pauses).toBe(0);
+  });
+
+  it('is left alone on another device kind, even with the same song in the session', async () => {
+    mocks.set('get_now_playing', () => session());
+    reply = edge({ device: { id: 'phone-1', name: 'Phone', kind: 'Smartphone', thisPc: false } });
+    beforeVideo();
+    reply = edge({ device: { id: 'kitchen-1', name: 'Kitchen', kind: 'Speaker', thisPc: false } });
+    beforeVideo();
+    await settle();
+    expect(pauses).toBe(0);
+  });
+
+  it('playsHere counts the session match only when it is given', () => {
+    expect(playsHere(edge())).toBe(false);
+    expect(playsHere(edge(), session())).toBe(true);
+    expect(playsHere(edge(), session({ title: 'Other' }))).toBe(false);
+  });
+});
+
+describe('a pending Spotify cold start', () => {
+  it('is cancelled when a video starts', async () => {
+    useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null }, failed: false });
+    useSpotifyStart.setState({ starting: true });
+    beforeVideo();
+    await settle();
+    expect(cancels).toBe(1);
+  });
+
+  it('is left alone when none is under way', async () => {
+    useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null }, failed: false });
+    beforeVideo();
+    await settle();
+    expect(cancels).toBe(0);
+  });
+});
+
+describe('a pick in the YouTube Music queue while a wall song plays', () => {
+  const rows = (n: number): YtVideo[] => Array.from({ length: n }, (_, i) => ({ id: `vid${String(i).padStart(8, '0')}`, title: `Clip ${i}`, channel: 'C', seconds: 200, thumb: null, playable: 'yes' }));
+  const LIST = { list: 'songs', playlistId: 'PLtest1' } as const;
+
+  it('pauses Spotify when the owner picks a row, and not when the queue advances by itself', async () => {
+    useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null }, failed: false });
+    useWatchStore.getState().playMusic('vid00000000', 'Clip 0');
+    await settle();
+    expect(pauses).toBe(1);
+    reply = playback();
+    resetKnownPlayback();
+    // The wall song plays; the owner picks another row.
+    playFrom(rows(4), 2, LIST);
+    await settle();
+    expect(pauses).toBe(2);
+    // An auto-advance (the store's own playMusic) asks nothing more.
+    reply = playback();
+    useWatchStore.getState().playMusic('vid00000003', 'Clip 3');
+    await settle();
+    expect(pauses).toBe(2);
   });
 });

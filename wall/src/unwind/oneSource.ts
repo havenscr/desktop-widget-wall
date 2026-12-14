@@ -1,5 +1,9 @@
+import { invoke } from '../bridge/tauri';
+import type { NowPlayingInfo } from '../music/model';
 import { spotify, type SpotifyPlayback } from '../music/spotify';
+import { useSpotifyStart } from './spotify/model';
 import { readSpotifyStatus, spotifyReady, useSpotifyStatus } from './spotify/status';
+import { sameSong } from './spotifySource';
 import { useWatchStore } from './watch/store';
 
 /** A read of Spotify's playback this young is trusted to pause at once, without asking again. */
@@ -7,9 +11,41 @@ export const KNOWN_PLAYBACK_MS = 15_000;
 /** A lookup that has not answered in this long is given up on; the video never waits for it. */
 export const LOOKUP_TIMEOUT_MS = 3_000;
 
-/** Spotify plays on this computer: Spotify reports it playing and Rust marked its device as this PC (`thisPc`). A speaker, a phone, another computer or any other player is left alone. */
-export function playsHere(p: SpotifyPlayback | null | undefined): boolean {
-  return p?.playing === true && p.device?.thisPc === true;
+/**
+ * Spotify plays on this computer: Spotify reports it playing and Rust marked its device as this PC (`thisPc`), or (the backstop for
+ * the Spotify app installed from Edge, which Spotify names "Web Player (Microsoft Edge)") it plays on a Computer-type device
+ * while the Windows media session, which only ever sees this PC, plays the same title and artist (`session`).
+ * A speaker, a phone, another computer or any other player is left alone.
+ */
+export function playsHere(p: SpotifyPlayback | null | undefined, session?: NowPlayingInfo | null): boolean {
+  if (p?.playing !== true) return false;
+  if (p.device?.thisPc === true) return true;
+  return p.device?.kind?.toLowerCase() === 'computer' && session?.playback_status === 'playing' && sameSong(p.track, session.title, session.artist, true);
+}
+
+/** The Windows media session now, for the backstop; a failed or slow read is no session. */
+function readSession(): Promise<NowPlayingInfo | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), LOOKUP_TIMEOUT_MS);
+    invoke<NowPlayingInfo | null>('get_now_playing', { artFor: '' }).then(
+      (info) => {
+        clearTimeout(timer);
+        resolve(info);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(null);
+      },
+    );
+  });
+}
+
+/** Whether this read of Spotify plays here, asking the media session only when the cheap test cannot tell. */
+async function playsHereNow(p: SpotifyPlayback | null): Promise<boolean> {
+  if (p?.playing !== true) return false;
+  if (playsHere(p)) return true;
+  if (p.device?.kind?.toLowerCase() !== 'computer' || !p.track) return false;
+  return playsHere(p, await readSession());
 }
 
 let known: { at: number; playback: SpotifyPlayback | null } | null = null;
@@ -48,6 +84,8 @@ function lookup(): Promise<SpotifyPlayback | null> {
  * for at most `LOOKUP_TIMEOUT_MS`, and paused if it plays here; a failed or timed-out lookup is tried once more. Fire and forget: the video never waits, and every failure is silent.
  */
 export function beforeVideo(): void {
+  // A Spotify cold start still under way would open Spotify and play over the video: stop it.
+  if (useSpotifyStart.getState().starting) void spotify.cancelStart().catch(() => undefined);
   if (pauseFromKnown()) return;
   // The status is polled only while Listen shows, so a wall that opened on Watch has none yet: ask once (shared, with a timeout,
   // and not again for a minute after a failure), then go on. The video never waits.
@@ -86,8 +124,9 @@ function statusOnce(): Promise<void> {
 /** A fresh read that says Spotify plays here pauses it at once, with no further asking. */
 function pauseFromKnown(): boolean {
   if (!(known && Date.now() - known.at <= KNOWN_PLAYBACK_MS && playsHere(known.playback))) return false;
+  const id = known.playback?.device?.id ?? undefined;
   known = { at: known.at, playback: null };
-  void spotify.pause().catch(() => undefined);
+  void spotify.pause(id).catch(() => undefined);
   return true;
 }
 
@@ -95,11 +134,11 @@ function pauseIfHere(): void {
   if (pauseFromKnown()) return;
   const attempt = (retry: boolean): void => {
     void lookup()
-      .then((p) => {
+      .then(async (p) => {
         noteSpotifyPlayback(p);
-        if (!playsHere(p)) return undefined;
+        if (!(await playsHereNow(p))) return undefined;
         known = { at: Date.now(), playback: null };
-        return spotify.pause();
+        return spotify.pause(p?.device?.id ?? undefined);
       })
       .catch(() => (retry ? attempt(false) : undefined));
   };

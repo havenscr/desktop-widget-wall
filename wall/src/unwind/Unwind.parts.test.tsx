@@ -310,6 +310,20 @@ it('takes a title match under an unknown id as the wall\'s own video, and never 
   expect(document.querySelector('.u-src')!.textContent).toBe('Spotify');
 });
 
+it('Play on a paused Spotify session pauses a wall video that plays', async () => {
+  resetWatch();
+  const toggle = vi.fn();
+  useWatchStore.setState({ playing: { kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }, paused: false, tab: 'listen' });
+  mocks.set('get_now_playing', () => ({ title: 'Tokyo Burnout', artist: 'Tokyo Rose', source_app: 'Spotify', playback_status: 'paused' }));
+  mocks.set('media_play_pause', toggle);
+  render(<Unwind />);
+  await flush();
+  expect(useWatchStore.getState().paused).toBe(false);
+  await act(async () => screen.getByRole('button', { name: 'Play' }).click());
+  expect(toggle).toHaveBeenCalledTimes(1);
+  expect(useWatchStore.getState().paused).toBe(true);
+});
+
 it('shows an ended session as last played with the play button, never a full bar with pause', async () => {
   const toggle = vi.fn();
   mocks.set('get_now_playing', () => ({
