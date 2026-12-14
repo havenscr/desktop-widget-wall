@@ -95,7 +95,7 @@ describe('Unwind keys row', () => {
     const row = s.slice(s.indexOf('.u-keys {'), s.indexOf('}', s.indexOf('.u-keys {')));
     expect(row).toContain('left: 1px');
     expect(row).toContain('right: 1px');
-    expect(row).toContain('top: calc(var(--room-top, 332px) - 8px)');
+    expect(row).toContain('top: calc(var(--room-top, 332px) + 34px)');
     expect(s).toMatch(/\.u-key \{[^}]*height: 64px/);
     expect(s).toMatch(/\.u-keys-tiles \{[^}]*repeat\(5, minmax\(0, 1fr\)\)[^}]*gap: 8px/);
   });

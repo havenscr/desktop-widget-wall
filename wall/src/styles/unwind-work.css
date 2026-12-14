@@ -107,7 +107,7 @@
 }
 /* The keys row's menu and rename popover open upward from the row, the right edge of the row; each tile's wrapper does
    not hold the menu's place, the row does. The picker fills the right wing, stage y 20 to 650 (the row starts at the
-   room top less 8 below y 20, so the picker starts that far above it). */
+   room top plus 34 below y 20, so the picker starts that far above it). */
 .u-keys .u-key-wrap {
   position: static;
   height: 64px;
@@ -119,7 +119,7 @@
   right: 0;
 }
 .u-keys .pk {
-  top: calc(8px - var(--room-top, 332px));
+  top: calc(-34px - var(--room-top, 332px));
   bottom: auto;
   left: -1px;
   right: -1px;
@@ -185,7 +185,8 @@
 }
 
 /* The keys row (unwind/work/UnwindKeys.tsx): five places under the Watch list, the card's own width (538 inside its
-   border), 12 px under its resting foot (stage y 344: the room top less 8). It fades with the layer (250 ms in, 400 ms out, as the layer)
+   border), 12 px under its resting foot (stage y 386: the room top plus 34), its tiles centred on the Next up band's
+   line (stage y 380 to 456) so the card above keeps one more row. It fades with the layer (250 ms in, 400 ms out, as the layer)
    and under the Watch list while that grows, shrinks back (`closing`, the card's collapse time) or has its editor or search open, so it never shows through a card
    that is covering its place. Faded it is invisible, takes no pointer, and is `inert`. */
 .u-right {
@@ -195,7 +196,7 @@
   position: absolute;
   left: 1px;
   right: 1px;
-  top: calc(var(--room-top, 332px) - 8px);
+  top: calc(var(--room-top, 332px) + 34px);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;

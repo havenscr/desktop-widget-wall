@@ -116,9 +116,17 @@ it('never rests while nothing plays or while paused', async () => {
   await stays();
 });
 
-it('a Watch video playing out of sight does not rest Listen', async () => {
+it('a Watch video playing rests Listen, the music card with it', async () => {
   mocks.set('get_now_playing', () => ({ ...PLAYING, source_app: 'Msedgewebview2', source_app_id: 'msedgewebview2.exe' }));
   useWatchStore.setState({ playing: { kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }, source: 'watch' });
+  render(<Unwind />);
+  await toRest();
+  expect(card().getAttribute('data-rest')).toBe('true');
+});
+
+it('a paused Watch video does not rest Listen', async () => {
+  mocks.set('get_now_playing', () => ({ ...PLAYING, playback_status: 'paused', source_app: 'Msedgewebview2', source_app_id: 'msedgewebview2.exe' }));
+  useWatchStore.setState({ playing: { kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }, source: 'watch', paused: true });
   render(<Unwind />);
   await stays();
 });

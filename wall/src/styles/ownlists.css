@@ -1656,7 +1656,7 @@ button.ws-play[aria-disabled='true'] {
   font: 600 16px/1.2 var(--body);
 }
 .w-card .w-chiprow + .w-list {
-  flex-basis: 160px;
+  flex-basis: 200px;
 }
 .w-card.grown .w-chiprow + .w-list {
   flex-basis: 440px;
