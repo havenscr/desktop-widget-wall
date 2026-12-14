@@ -2,7 +2,7 @@ import { invoke } from '../bridge/tauri';
 import { spotify, type SpotifyPlayback } from '../music/spotify';
 import { useSpotifyStart } from './spotify/model';
 import { readSpotifyStatus, spotifyReady, useSpotifyStatus } from './spotify/status';
-import { sameSong } from './spotifySource';
+import { backstopMatch } from './spotifySource';
 import { useWatchStore } from './watch/store';
 
 /** A read of Spotify's playback this young is trusted to pause at once, without asking again. */
@@ -21,12 +21,13 @@ export interface PlayingSession {
  * the Spotify app installed from Edge, which Spotify names "Web Player (Microsoft Edge)") it plays on a Computer-type device
  * while any of the Windows media sessions that play, which only ever see this PC, has the same title and artist (`sessions`).
  * Every playing session counts, not only the current one: a wall video that just started is the current session itself.
- * A speaker, a phone, another computer or any other player is left alone.
+ * A speaker, a phone, another computer or any other player is left alone. Known gap: a laptop's Spotify playing the same song
+ * while a local app on this PC plays it too would be paused.
  */
 export function playsHere(p: SpotifyPlayback | null | undefined, sessions: readonly PlayingSession[] = []): boolean {
   if (p?.playing !== true) return false;
   if (p.device?.thisPc === true) return true;
-  return p.device?.kind?.toLowerCase() === 'computer' && sessions.some((s) => sameSong(p.track, s.title, s.artist, true));
+  return p.device?.kind?.toLowerCase() === 'computer' && sessions.some((s) => backstopMatch(p.track, s.title, s.artist));
 }
 
 /** Every Windows media session that plays now, for the backstop; a failed or slow read is none. */

@@ -409,6 +409,22 @@ describe('the Spotify app installed from Edge (a Web Player device)', () => {
     expect(pauses).toBe(0);
   });
 
+  it('matches a title longer than 80 characters, which Spotify holds cut to 80', () => {
+    const long = 'T'.repeat(100);
+    const cutTrack = { ...edge().track!, name: long.slice(0, 80) };
+    expect(playsHere(edge({ track: cutTrack }), [session({ title: long })])).toBe(true);
+    expect(playsHere(edge({ track: cutTrack }), [session({ title: 'T'.repeat(79) + 'X' })])).toBe(false);
+  });
+
+  it('matches on the first artist when the artists are joined differently', () => {
+    const two = edge({ track: { ...edge().track!, artists: 'Artist A, Artist B' } });
+    expect(playsHere(two, [session({ artist: 'Artist A & Artist B' })])).toBe(true);
+    expect(playsHere(two, [session({ artist: 'Artist A; Artist B' })])).toBe(true);
+    expect(playsHere(two, [session({ artist: 'Artist A' })])).toBe(true);
+    expect(playsHere(two, [session({ artist: 'artist a feat. Artist B' })])).toBe(true);
+    expect(playsHere(two, [session({ artist: 'Artist C & Artist B' })])).toBe(false);
+  });
+
   it('playsHere counts a session match only when sessions are given', () => {
     expect(playsHere(edge())).toBe(false);
     expect(playsHere(edge(), [session()])).toBe(true);

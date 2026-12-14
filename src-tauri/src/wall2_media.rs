@@ -388,9 +388,9 @@ pub fn choose(cands: &[Candidate]) -> (Option<Pick>, Vec<bool>) {
     (chosen, ended)
 }
 
-/// The most sessions `playing_sessions` lists.
+/// The most sessions `playing_only` keeps.
 pub const PLAYING_MAX: usize = 16;
-/// How many characters of a title or an artist `playing_sessions` keeps.
+/// How many characters of a title or an artist `finish_playing` keeps.
 pub const PLAYING_TEXT_CHARS: usize = 300;
 
 /// A session that plays, for the wall's one-source check: its title and artist only.
@@ -400,23 +400,16 @@ pub struct PlayingSession {
     pub artist: String,
 }
 
-/// Every session whose status is "playing", in list order, at most `PLAYING_MAX`, each title and
-/// artist cut to `PLAYING_TEXT_CHARS` characters. `props` is asked only for sessions that play.
-pub fn playing_sessions<S>(
-    sessions: &[S],
-    status: impl Fn(&S) -> &'static str,
-    props: impl Fn(&S) -> (String, String),
-) -> Vec<PlayingSession> {
+/// The sessions whose status is "playing", in list order, at most `PLAYING_MAX`.
+pub fn playing_only<'a, S>(sessions: &'a [S], status: impl Fn(&S) -> &'static str) -> Vec<&'a S> {
+    sessions.iter().filter(|s| status(s) == "playing").take(PLAYING_MAX).collect()
+}
+
+/// The property reads that finished, as (title, artist), in session order; `None` is a read that
+/// did not finish in time and is skipped. Each text is cut to `PLAYING_TEXT_CHARS` characters.
+pub fn finish_playing(reads: Vec<Option<(String, String)>>) -> Vec<PlayingSession> {
     let cut = |s: String| s.chars().take(PLAYING_TEXT_CHARS).collect::<String>();
-    sessions
-        .iter()
-        .filter(|s| status(s) == "playing")
-        .take(PLAYING_MAX)
-        .map(|s| {
-            let (title, artist) = props(s);
-            PlayingSession { title: cut(title), artist: cut(artist) }
-        })
-        .collect()
+    reads.into_iter().flatten().map(|(title, artist)| PlayingSession { title: cut(title), artist: cut(artist) }).collect()
 }
 
 #[cfg(test)]
@@ -783,26 +776,29 @@ mod tests {
 
     #[test]
     fn only_playing_sessions_are_listed_capped_and_cut() {
-        let s = |status: &'static str, title: &str| (status, title.to_string(), "Artist".to_string());
+        let s = |status: &'static str, title: &str| (status, title.to_string());
         let list = vec![s("playing", "Video"), s("paused", "Old"), s("playing", "Song"), s("stopped", "Gone")];
-        let asked = std::cell::Cell::new(0);
-        let got = playing_sessions(&list, |x| x.0, |x| { asked.set(asked.get() + 1); (x.1.clone(), x.2.clone()) });
+        let got: Vec<&str> = playing_only(&list, |x| x.0).iter().map(|x| x.1.as_str()).collect();
+        assert_eq!(got, vec!["Video", "Song"]);
+        assert!(playing_only(&[s("paused", "A")], |x| x.0).is_empty());
+        // At most PLAYING_MAX, the first ones kept.
+        let many: Vec<_> = (0..PLAYING_MAX + 5).map(|i| ("playing", i.to_string())).collect();
+        let got = playing_only(&many, |x| x.0);
+        assert_eq!(got.len(), PLAYING_MAX);
+        assert_eq!(got[0].1, "0");
+    }
+
+    #[test]
+    fn unfinished_reads_are_skipped_and_long_text_is_cut() {
+        let r = |t: &str, a: &str| Some((t.to_string(), a.to_string()));
+        let got = finish_playing(vec![r("Video", "Artist"), None, r("Song", "B")]);
         assert_eq!(got, vec![
             PlayingSession { title: "Video".into(), artist: "Artist".into() },
-            PlayingSession { title: "Song".into(), artist: "Artist".into() },
+            PlayingSession { title: "Song".into(), artist: "B".into() },
         ]);
-        // Properties are read only for the sessions that play.
-        assert_eq!(asked.get(), 2);
-        // Nothing plays: nothing listed.
-        assert!(playing_sessions(&[s("paused", "A")], |x| x.0, |x| (x.1.clone(), x.2.clone())).is_empty());
-        // At most PLAYING_MAX, the first ones kept.
-        let many: Vec<_> = (0..PLAYING_MAX + 5).map(|i| ("playing", i.to_string(), String::new())).collect();
-        let got = playing_sessions(&many, |x| x.0, |x| (x.1.clone(), x.2.clone()));
-        assert_eq!(got.len(), PLAYING_MAX);
-        assert_eq!(got[0].title, "0");
+        assert!(finish_playing(vec![None, None]).is_empty());
         // Long strings are cut by characters, never inside one.
-        let long = ("playing", "\u{e9}".repeat(PLAYING_TEXT_CHARS + 10), "b".repeat(PLAYING_TEXT_CHARS * 2));
-        let got = playing_sessions(&[long], |x| x.0, |x| (x.1.clone(), x.2.clone()));
+        let got = finish_playing(vec![Some(("\u{e9}".repeat(PLAYING_TEXT_CHARS + 10), "b".repeat(PLAYING_TEXT_CHARS * 2)))]);
         assert_eq!(got[0].title.chars().count(), PLAYING_TEXT_CHARS);
         assert_eq!(got[0].artist.len(), PLAYING_TEXT_CHARS);
     }

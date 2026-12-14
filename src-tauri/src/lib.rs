@@ -1398,16 +1398,31 @@ fn read_playing_sync() -> Vec<wall2_media::PlayingSession> {
     };
     let sessions: Vec<GlobalSystemMediaTransportControlsSession> = manager.GetSessions()
         .map(|list| list.into_iter().collect()).unwrap_or_default();
-    wall2_media::playing_sessions(
-        &sessions,
-        |session| session.GetPlaybackInfo().ok().and_then(|p| p.PlaybackStatus().ok()).map(status_word).unwrap_or("unknown"),
-        |session| {
-            let props = session.TryGetMediaPropertiesAsync().ok().and_then(|a| a.get().ok());
-            let title = props.as_ref().and_then(|p| p.Title().ok()).map(|t| t.to_string()).unwrap_or_default();
-            let artist = props.as_ref().and_then(|p| p.Artist().ok()).map(|a| a.to_string()).unwrap_or_default();
-            (title, artist)
-        },
-    )
+    let playing = wall2_media::playing_only(&sessions, |session| {
+        session.GetPlaybackInfo().ok().and_then(|p| p.PlaybackStatus().ok()).map(status_word).unwrap_or("unknown")
+    });
+    // Start every property read first, then wait on all of them against one shared deadline: one slow
+    // app costs only its own entry, never the whole list.
+    let ops: Vec<_> = playing.iter().map(|session| session.TryGetMediaPropertiesAsync().ok()).collect();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let reads = ops.into_iter().map(|op| {
+        let op = op?;
+        loop {
+            match op.Status() {
+                Ok(windows::Foundation::AsyncStatus::Started) => {
+                    if std::time::Instant::now() >= deadline { return None; }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                Ok(windows::Foundation::AsyncStatus::Completed) => break,
+                _ => return None,
+            }
+        }
+        let props = op.GetResults().ok()?;
+        let title = props.Title().ok().map(|t| t.to_string()).unwrap_or_default();
+        let artist = props.Artist().ok().map(|a| a.to_string()).unwrap_or_default();
+        Some((title, artist))
+    }).collect();
+    wall2_media::finish_playing(reads)
 }
 
 /// Not Windows: no media sessions.
