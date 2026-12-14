@@ -482,7 +482,7 @@
   mask-image: linear-gradient(180deg, #000 calc(100% - 34px), rgba(0, 0, 0, 0.12));
 }
 .own-vlist.own-five {
-  flex: 0 1 200px;
+  flex: 0 1 240px;
   margin-top: 8px;
 }
 .own-none {
