@@ -38,6 +38,23 @@ export function sameSong(track: { name: string; artists: string } | null | undef
   return !(norm(artist) && norm(track.artists) && norm(track.artists) !== norm(artist));
 }
 
+/** Rust cuts Spotify's track name and artists to this many characters (`clean` in wall2_spotify.rs: trim, then take 80 chars). */
+const SPOTIFY_TEXT_CHARS = 80;
+const cut80 = (s: string | null | undefined) => Array.from((s ?? '').trim()).slice(0, SPOTIFY_TEXT_CHARS).join('');
+/** The first artist of a list joined with `,` `;` `&` or "feat."/"ft."/"featuring", normalised; '' when none. */
+const firstArtist = (s: string | null | undefined) => norm((s ?? '').split(/[,;&]|\s(?:feat\.?|ft\.|featuring)\s/i)[0]);
+
+/**
+ * The one-source backstop's match of Spotify's track against a media session: Spotify's text is cut to 80 characters, so the
+ * session's is cut the same way before the title is compared, and the artists match when their first artists do (Spotify joins
+ * them with ", ", a session may use "&", ";" or give only the first). Both sides need a first artist. `sameSong` is unchanged.
+ */
+export function backstopMatch(track: { name: string; artists: string } | null | undefined, title: string | null | undefined, artist: string | null | undefined): boolean {
+  if (!track || !norm(title) || norm(track.name) !== norm(cut80(title))) return false;
+  const a = firstArtist(track.artists);
+  return a !== '' && a === firstArtist(cut80(artist));
+}
+
 /**
  * Spotify played in a browser's installed web app reports the browser's raw app id, which says nothing. When the session
  * is such an unnamed one and Spotify is set up and signed in, ask Spotify which song it plays; only a playing answer

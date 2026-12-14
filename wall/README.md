@@ -2959,8 +2959,9 @@ speaker pill.
   (`playWhole`, a Spotify pin, the player row's play) pauses a wall video that is playing. Spotify playing on another
   device is never paused, so the wall never stops someone else's music.
   "This PC" is Rust's call (`thisPc`): a Computer device named like this PC (NetBIOS or full host name) or one the wall itself
-  played on or paused as this PC. Spotify's Edge app ("Web Player (Microsoft Edge)") counts too when the Windows media session
-  (which only sees this PC) plays the same title and artist; only that device is paused (`wall2_spotify_pause` takes a device id).
+  played on or paused as this PC. Spotify's Edge app ("Web Player (Microsoft Edge)") counts too when any Windows media session
+  that plays (`wall2_media_playing` lists them all, so the wall's own video, current once it starts, does not hide Spotify)
+  has the same title and artist; only that device is paused (`wall2_spotify_pause` takes a device id).
   A video start also cancels a Spotify cold start under way, and a queue pick or Play on a paused Spotify session asks first too;
   an auto-advance does not.
 - **Snooze** (`unwind/SnoozePill.tsx`, `watch/sleep.ts`). A pill, 104 px wide: a Z and the word "Snooze" while off. A tap

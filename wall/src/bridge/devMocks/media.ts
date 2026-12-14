@@ -18,9 +18,11 @@ export function registerMediaMocks(): void {
   const changeable = reports && !pc.includes('locked');
   let shuffleOn = pc.includes('shuffle');
   let repeat: 'none' | 'list' | 'track' = pc.includes('one') ? 'track' : pc.includes('all') ? 'list' : 'none';
+  const title = () => longOr('Tokyo Burnout', 'An Extremely Long Song Title That Goes On And On Forever (Extended Remix)');
+  const artist = () => longOr('Tokyo Rose', 'A Very Long Artist Name Featuring Several Other Artists');
   mocks.set('get_now_playing', () => ({
-    title: longOr('Tokyo Burnout', 'An Extremely Long Song Title That Goes On And On Forever (Extended Remix)'),
-    artist: longOr('Tokyo Rose', 'A Very Long Artist Name Featuring Several Other Artists'),
+    title: title(),
+    artist: artist(),
     album: 'Night Drive',
     album_art_base64: ART,
     album_art_mime: 'image/png',
@@ -38,6 +40,8 @@ export function registerMediaMocks(): void {
     art_unchanged: false,
     can_seek: true,
   }));
+  // Every session that plays: the mock song while it plays.
+  mocks.set('wall2_media_playing', () => (playing ? [{ title: title(), artist: artist() }] : []));
   mocks.set('media_toggle_shuffle', (args) => {
     shuffleOn = typeof args?.on === 'boolean' ? args.on : !shuffleOn;
     return shuffleOn;
