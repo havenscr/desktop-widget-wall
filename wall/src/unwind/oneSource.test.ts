@@ -27,7 +27,7 @@ beforeEach(() => {
   resetQueue();
   useSpotifyStart.setState({ starting: false });
   pausedDevices = [];
-  mocks.set('get_now_playing', () => null);
+  mocks.set('wall2_media_playing', () => []);
   mocks.set('wall2_spotify_cancel_start', () => void cancels++);
   mocks.set('wall2_spotify_playback', () => reply);
   mocks.set('wall2_spotify_pause', (a: unknown) => {
@@ -348,22 +348,32 @@ describe('the Spotify app installed from Edge (a Web Player device)', () => {
     track: { id: 'a'.repeat(22), name: 'Tokyo Burnout', artists: 'Tokyo Rose', album: 'x', durationMs: 1000, imageUrl: null, thumbUrl: null, playable: true },
     ...over,
   });
-  const session = (over: Record<string, unknown> = {}) => ({ title: 'Tokyo Burnout', artist: 'Tokyo Rose', source_app_id: 'msedge.exe', playback_status: 'playing', ...over });
+  const session = (over: Record<string, unknown> = {}) => ({ title: 'Tokyo Burnout', artist: 'Tokyo Rose', ...over });
+  const VIDEO_SESSION = { title: 'Night drive mix', artist: 'Some Channel' };
   beforeEach(() => useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null }, failed: false }));
 
-  it('is paused, by its device id, when the Windows media session plays the same song', async () => {
+  it('is paused, by its device id, when a playing Windows media session plays the same song', async () => {
     reply = edge();
-    mocks.set('get_now_playing', () => session());
+    mocks.set('wall2_media_playing', () => [session()]);
     beforeVideo();
     await settle();
     expect(pauses).toBe(1);
     expect(pausedDevices).toEqual(['edge-device-1']);
   });
 
-  it('is left alone when the session plays another song, another artist, is paused, or is missing', async () => {
+  it('is paused when the wall video is the first playing session and the Spotify song the second', async () => {
     reply = edge();
-    for (const s of [session({ title: 'Other' }), session({ artist: 'Someone Else' }), session({ playback_status: 'paused' }), session({ artist: null }), null]) {
-      mocks.set('get_now_playing', () => s);
+    mocks.set('wall2_media_playing', () => [VIDEO_SESSION, session()]);
+    beforeVideo();
+    await settle();
+    expect(pauses).toBe(1);
+    expect(pausedDevices).toEqual(['edge-device-1']);
+  });
+
+  it('is left alone when the playing sessions have another song, another artist, no artist, or none play', async () => {
+    reply = edge();
+    for (const list of [[session({ title: 'Other' })], [session({ artist: 'Someone Else' })], [session({ artist: '' })], [VIDEO_SESSION], []]) {
+      mocks.set('wall2_media_playing', () => list);
       resetKnownPlayback();
       beforeVideo();
       await settle();
@@ -371,8 +381,26 @@ describe('the Spotify app installed from Edge (a Web Player device)', () => {
     expect(pauses).toBe(0);
   });
 
-  it('is left alone on another device kind, even with the same song in the session', async () => {
-    mocks.set('get_now_playing', () => session());
+  it('is left alone when Spotify itself is paused, even with the same song listed', async () => {
+    mocks.set('wall2_media_playing', () => [session()]);
+    reply = edge({ playing: false });
+    beforeVideo();
+    await settle();
+    expect(pauses).toBe(0);
+  });
+
+  it('is left alone when the list cannot be read', async () => {
+    reply = edge();
+    mocks.set('wall2_media_playing', () => {
+      throw new Error('no sessions');
+    });
+    beforeVideo();
+    await settle();
+    expect(pauses).toBe(0);
+  });
+
+  it('is left alone on another device kind, even with the same song listed', async () => {
+    mocks.set('wall2_media_playing', () => [session()]);
     reply = edge({ device: { id: 'phone-1', name: 'Phone', kind: 'Smartphone', thisPc: false } });
     beforeVideo();
     reply = edge({ device: { id: 'kitchen-1', name: 'Kitchen', kind: 'Speaker', thisPc: false } });
@@ -381,10 +409,11 @@ describe('the Spotify app installed from Edge (a Web Player device)', () => {
     expect(pauses).toBe(0);
   });
 
-  it('playsHere counts the session match only when it is given', () => {
+  it('playsHere counts a session match only when sessions are given', () => {
     expect(playsHere(edge())).toBe(false);
-    expect(playsHere(edge(), session())).toBe(true);
-    expect(playsHere(edge(), session({ title: 'Other' }))).toBe(false);
+    expect(playsHere(edge(), [session()])).toBe(true);
+    expect(playsHere(edge(), [VIDEO_SESSION, session()])).toBe(true);
+    expect(playsHere(edge(), [session({ title: 'Other' })])).toBe(false);
   });
 });
 

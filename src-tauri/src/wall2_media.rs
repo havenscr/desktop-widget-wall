@@ -388,6 +388,37 @@ pub fn choose(cands: &[Candidate]) -> (Option<Pick>, Vec<bool>) {
     (chosen, ended)
 }
 
+/// The most sessions `playing_sessions` lists.
+pub const PLAYING_MAX: usize = 16;
+/// How many characters of a title or an artist `playing_sessions` keeps.
+pub const PLAYING_TEXT_CHARS: usize = 300;
+
+/// A session that plays, for the wall's one-source check: its title and artist only.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct PlayingSession {
+    pub title: String,
+    pub artist: String,
+}
+
+/// Every session whose status is "playing", in list order, at most `PLAYING_MAX`, each title and
+/// artist cut to `PLAYING_TEXT_CHARS` characters. `props` is asked only for sessions that play.
+pub fn playing_sessions<S>(
+    sessions: &[S],
+    status: impl Fn(&S) -> &'static str,
+    props: impl Fn(&S) -> (String, String),
+) -> Vec<PlayingSession> {
+    let cut = |s: String| s.chars().take(PLAYING_TEXT_CHARS).collect::<String>();
+    sessions
+        .iter()
+        .filter(|s| status(s) == "playing")
+        .take(PLAYING_MAX)
+        .map(|s| {
+            let (title, artist) = props(s);
+            PlayingSession { title: cut(title), artist: cut(artist) }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -748,5 +779,31 @@ mod tests {
         // No session with the id.
         assert_eq!(match_current(&list, &fp("gone", "Two", 300.0, 120.0, "playing")), None);
         assert_eq!(match_current(&[], &fp("tab", "Two", 300.0, 120.0, "playing")), None);
+    }
+
+    #[test]
+    fn only_playing_sessions_are_listed_capped_and_cut() {
+        let s = |status: &'static str, title: &str| (status, title.to_string(), "Artist".to_string());
+        let list = vec![s("playing", "Video"), s("paused", "Old"), s("playing", "Song"), s("stopped", "Gone")];
+        let asked = std::cell::Cell::new(0);
+        let got = playing_sessions(&list, |x| x.0, |x| { asked.set(asked.get() + 1); (x.1.clone(), x.2.clone()) });
+        assert_eq!(got, vec![
+            PlayingSession { title: "Video".into(), artist: "Artist".into() },
+            PlayingSession { title: "Song".into(), artist: "Artist".into() },
+        ]);
+        // Properties are read only for the sessions that play.
+        assert_eq!(asked.get(), 2);
+        // Nothing plays: nothing listed.
+        assert!(playing_sessions(&[s("paused", "A")], |x| x.0, |x| (x.1.clone(), x.2.clone())).is_empty());
+        // At most PLAYING_MAX, the first ones kept.
+        let many: Vec<_> = (0..PLAYING_MAX + 5).map(|i| ("playing", i.to_string(), String::new())).collect();
+        let got = playing_sessions(&many, |x| x.0, |x| (x.1.clone(), x.2.clone()));
+        assert_eq!(got.len(), PLAYING_MAX);
+        assert_eq!(got[0].title, "0");
+        // Long strings are cut by characters, never inside one.
+        let long = ("playing", "\u{e9}".repeat(PLAYING_TEXT_CHARS + 10), "b".repeat(PLAYING_TEXT_CHARS * 2));
+        let got = playing_sessions(&[long], |x| x.0, |x| (x.1.clone(), x.2.clone()));
+        assert_eq!(got[0].title.chars().count(), PLAYING_TEXT_CHARS);
+        assert_eq!(got[0].artist.len(), PLAYING_TEXT_CHARS);
     }
 }

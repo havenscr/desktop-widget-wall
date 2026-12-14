@@ -1,5 +1,4 @@
 import { invoke } from '../bridge/tauri';
-import type { NowPlayingInfo } from '../music/model';
 import { spotify, type SpotifyPlayback } from '../music/spotify';
 import { useSpotifyStart } from './spotify/model';
 import { readSpotifyStatus, spotifyReady, useSpotifyStatus } from './spotify/status';
@@ -11,41 +10,48 @@ export const KNOWN_PLAYBACK_MS = 15_000;
 /** A lookup that has not answered in this long is given up on; the video never waits for it. */
 export const LOOKUP_TIMEOUT_MS = 3_000;
 
+/** A media session on this PC that plays, as `wall2_media_playing` lists it. */
+export interface PlayingSession {
+  title: string;
+  artist: string;
+}
+
 /**
  * Spotify plays on this computer: Spotify reports it playing and Rust marked its device as this PC (`thisPc`), or (the backstop for
  * the Spotify app installed from Edge, which Spotify names "Web Player (Microsoft Edge)") it plays on a Computer-type device
- * while the Windows media session, which only ever sees this PC, plays the same title and artist (`session`).
+ * while any of the Windows media sessions that play, which only ever see this PC, has the same title and artist (`sessions`).
+ * Every playing session counts, not only the current one: a wall video that just started is the current session itself.
  * A speaker, a phone, another computer or any other player is left alone.
  */
-export function playsHere(p: SpotifyPlayback | null | undefined, session?: NowPlayingInfo | null): boolean {
+export function playsHere(p: SpotifyPlayback | null | undefined, sessions: readonly PlayingSession[] = []): boolean {
   if (p?.playing !== true) return false;
   if (p.device?.thisPc === true) return true;
-  return p.device?.kind?.toLowerCase() === 'computer' && session?.playback_status === 'playing' && sameSong(p.track, session.title, session.artist, true);
+  return p.device?.kind?.toLowerCase() === 'computer' && sessions.some((s) => sameSong(p.track, s.title, s.artist, true));
 }
 
-/** The Windows media session now, for the backstop; a failed or slow read is no session. */
-function readSession(): Promise<NowPlayingInfo | null> {
+/** Every Windows media session that plays now, for the backstop; a failed or slow read is none. */
+function readPlaying(): Promise<PlayingSession[]> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), LOOKUP_TIMEOUT_MS);
-    invoke<NowPlayingInfo | null>('get_now_playing', { artFor: '' }).then(
-      (info) => {
+    const timer = setTimeout(() => resolve([]), LOOKUP_TIMEOUT_MS);
+    invoke<PlayingSession[]>('wall2_media_playing').then(
+      (list) => {
         clearTimeout(timer);
-        resolve(info);
+        resolve(Array.isArray(list) ? list : []);
       },
       () => {
         clearTimeout(timer);
-        resolve(null);
+        resolve([]);
       },
     );
   });
 }
 
-/** Whether this read of Spotify plays here, asking the media session only when the cheap test cannot tell. */
+/** Whether this read of Spotify plays here, asking the media sessions only when the cheap test cannot tell. */
 async function playsHereNow(p: SpotifyPlayback | null): Promise<boolean> {
   if (p?.playing !== true) return false;
   if (playsHere(p)) return true;
   if (p.device?.kind?.toLowerCase() !== 'computer' || !p.track) return false;
-  return playsHere(p, await readSession());
+  return playsHere(p, await readPlaying());
 }
 
 let known: { at: number; playback: SpotifyPlayback | null } | null = null;
