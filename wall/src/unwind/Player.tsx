@@ -95,36 +95,40 @@ export function Player() {
   const watchLength = useWatchStore((s) => s.report.duration);
   const watchCount = useWatchStore((s) => s.report.count);
   const watchSource = useWatchStore((s) => s.source);
+  // Watch is playing (not paused by the player or the wall, and not at its end).
+  const watchLive = useWatchStore((s) => !s.paused && !s.report.ended);
   const embedShuffle = useEmbedModes((s) => s.shuffle);
   const embedRepeat = useEmbedModes((s) => s.repeat);
   const embedModes = { shuffle: embedShuffle, repeat: embedRepeat };
   const webView = isWallPlayer(rawSourceLabel);
   const savedItems = useWatchStore((s) => s.saved);
   const sessionTitle = watchTitle(info?.title);
-  // A YouTube playlist's session is titled with its current video, not the playlist's name: the title the player
-  // reported for that video counts too, for the playlist on (or the one last stopped).
-  const playlistNow = usePlaylistNow();
-  const playingVideo = playlistTitleFor(watchPlaying, playlistNow);
-  const stoppedVideo = playlistTitleFor(watchStopped, playlistNow);
-  // The wall's own video is the web view by name, or any session whose title is what Watch plays
-  // (or last stopped) under an id that is not a known player: the web view's id changes by build.
-  const ownVideo = webView || (source !== null && !isKnownPlayer(source));
-  const watchMatch = !!sessionTitle && ownVideo && [watchPlaying?.label, watchStopped?.label, playingVideo, stoppedVideo].some((t) => watchTitle(t) === sessionTitle);
-  // The video icon's own, stricter test: only the wall's own web view counts (never an unknown player, whose title can
-  // equal a Watch item's), and a playing wall playlist is matched on its current video's title, not the playlist label.
-  const ownPlaylist = useOwnView();
   // The web view's id changes by build, so an unknown id counts too, but only for what Watch plays right now (never lastStopped).
   const unknownId = source !== null && !isKnownPlayer(source);
-  const isTitle = (t: string | null | undefined) => watchTitle(t) === sessionTitle;
-  const iconWatch =
-    !!sessionTitle &&
-    ((webView && [watchPlaying?.label, watchStopped?.label, ownPlaylist?.title, playingVideo, stoppedVideo].some(isTitle)) ||
-      (unknownId && [watchPlaying?.label, ownPlaylist?.title, playingVideo].some(isTitle)));
   // An unnamed source (a browser's web app id) is Spotify only when Spotify itself says it plays this song.
   const { confirmed: spotifyConfirmed, pending: spotifyChecking } = useConfirmSpotify(source, info?.title, info?.artist, unknownId && !webView && playing);
   const spotifySeen = useSpotifySeen((s) => s.seen);
   // While playing, only a fresh confirmation counts; at rest, the saved record for this source, title and artist.
   const isSpotify = unknownId && !webView && (playing ? spotifyConfirmed : isSpotifySong(spotifySeen, rawSourceLabel, info?.title, info?.artist));
+  const isTitle = (t: string | null | undefined) => watchTitle(t) === sessionTitle;
+  // A YouTube playlist's session is titled with its current video, not the playlist's name: the title the player
+  // reported for that video counts too (the store holds it for the play on only; a stop clears it). The named web view
+  // takes it whenever that playlist is on; an unknown id only while Watch is playing it (never paused), since a song in
+  // another app can share the title.
+  const playlistNow = usePlaylistNow();
+  const playingVideo = playlistTitleFor(watchPlaying, playlistNow);
+  const videoTitleMatch = webView ? isTitle(playingVideo) : unknownId && watchLive && isTitle(playingVideo);
+  // The wall's own video is the web view by name, or any session whose title is what Watch plays
+  // (or last stopped) under an id that is not a known player: the web view's id changes by build.
+  // A session Spotify confirms is Spotify's, never Watch's.
+  const ownVideo = webView || unknownId;
+  const watchMatch = !!sessionTitle && ownVideo && !isSpotify && ([watchPlaying?.label, watchStopped?.label].some(isTitle) || videoTitleMatch);
+  // The video icon's own, stricter test: only the wall's own web view counts (never an unknown player, whose title can
+  // equal a Watch item's), and a playing wall playlist is matched on its current video's title, not the playlist label.
+  const ownPlaylist = useOwnView();
+  const iconWatch =
+    !!sessionTitle &&
+    ((webView && [watchPlaying?.label, watchStopped?.label, ownPlaylist?.title].some(isTitle)) || (unknownId && [watchPlaying?.label, ownPlaylist?.title].some(isTitle)) || videoTitleMatch);
   const sourceLabel = watchMatch ? 'Watch' : isSpotify ? 'Spotify' : shownSource(rawSourceLabel);
   // The horizon's moon keeps 40 px clear of the player (it moves to another of its places).
   const [box, setBox] = useState<HTMLDivElement | null>(null);

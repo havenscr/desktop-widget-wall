@@ -3,6 +3,7 @@ import { usePlaceStore } from '../../state/places';
 import { beforeVideo } from '../oneSource';
 import { defaultLabel, LINK_ERRORS, parseLink, refKey, validId, type WatchRef } from './links';
 import { playerLink } from './playerLink';
+import { clearPlaylistNow } from './playlistNow';
 import { useWatchRest } from './rest';
 import { PLAYER_VOLUME } from './urls';
 import { driveInMode } from './DriveInFrame';
@@ -570,8 +571,15 @@ export const relinkListeners: Array<(from: string, to: string) => void> = [];
 export function resetWatch(): void {
   cancelTuneWrite();
   waitingTitles.clear();
+  clearPlaylistNow();
   useWatchStore.setState({ tab: 'listen', saved: loadSaved(), looks: loadLooks(), tune: loadTune(), volume: loadVolume(), playing: null, startAt: null, restart: 0, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, sheet: false, sheetTab: null, stopped: null, editing: null, peek: false });
 }
+
+// A playlist's current video title belongs to one play: a stop, another item or the same one started again clears it.
+const playOf = (s: Pick<WatchState, 'playing' | 'restart'>) => (s.playing ? `${refKey(s.playing)}#${s.restart}` : null);
+useWatchStore.subscribe((s, p) => {
+  if (playOf(s) !== playOf(p)) clearPlaylistNow();
+});
 
 // The controls' rest belongs to one tab. Any tab change (setTab, or a play that jumps to Watch) clears it before React
 // renders the incoming tab, so neither tab ever mounts rested; the outgoing tab's own cleanup comes after.

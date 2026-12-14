@@ -90,6 +90,11 @@ export interface PlayerInfo {
   count?: number;
   /** The item playing in that playlist, 0 based. */
   index?: number;
+  /**
+   * The playlist's video ids in order, each only when it has a video id's exact shape (null in its place otherwise), the
+   * first `MAX_ITEMS`; left out when none has that shape.
+   */
+  playlistIds?: (string | null)[];
   /** True for the frame's ready message (`onReady` or `initialDelivery`). */
   ready?: boolean;
   /** The video the player says it is on (`videoData.video_id`), only when it has a video id's exact shape. */
@@ -136,7 +141,7 @@ function stateOf(v: unknown): PlayState | undefined {
  * sender is exactly the YouTube embed origin AND the message came from this frame's own
  * window; the data must be a JSON string under `MAX_MESSAGE` characters with one of the
  * player's five known events (the fifth, `onError`, gives only a whole error code from 0 to 999). Only the fields above are read, each by its expected type
- * (numbers finite and clamped, the playlist only counted, the video's id by its exact shape,
+ * (numbers finite and clamped, the playlist counted and its ids kept only by their exact shape, the video's id by its exact shape,
  * its title and channel as plain strings cleaned of control, direction and zero-width
  * characters and cut short); nothing is evaluated or turned into markup. Null for anything else.
  */
@@ -169,8 +174,11 @@ export function readPlayerMessage(origin: unknown, source: unknown, frame: unkno
   if (time !== undefined) out.time = time;
   const duration = num(i.duration, MAX_SECONDS);
   if (duration !== undefined) out.duration = duration;
-  if (Array.isArray(i.playlist)) out.count = Math.min(MAX_ITEMS, i.playlist.length);
-  else if (i.playlist === null) out.count = 0;
+  if (Array.isArray(i.playlist)) {
+    out.count = Math.min(MAX_ITEMS, i.playlist.length);
+    const ids = i.playlist.slice(0, MAX_ITEMS).map((v: unknown) => (validId('video', v) ? v : null));
+    if (ids.some((v) => v !== null)) out.playlistIds = ids;
+  } else if (i.playlist === null) out.count = 0;
   const index = num(i.playlistIndex, MAX_ITEMS);
   if (index !== undefined) out.index = Math.floor(index);
   const vd = i.videoData;

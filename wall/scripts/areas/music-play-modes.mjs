@@ -128,13 +128,15 @@ export default {
         if (!want || !m) return false;
         const fails = (m.fails || []).slice();
         if (!m.found) fails.push('no ' + want.at);
-        if (m.found && want.kicker && m.kicker !== want.kicker) fails.push('the player says "' + m.kicker + '", not "' + want.kicker + '"');
-        else if (want.order === null) {
-          if (m.pm) fails.push(m.pm + ' shuffle or repeat button(s) show, none wanted');
-        } else {
-          const start = m.order.slice(0, want.order.length);
-          if (start.join(', ') !== want.order.join(', ')) fails.push('the player starts [' + start.join(', ') + '], not [' + want.order.join(', ') + ']');
-          for (const k of ['Shuffle', 'Repeat']) if ((m.lit[k] || false) !== (want.lit[k] || false)) fails.push(k + ' lit is ' + (m.lit[k] || 'off') + ' (' + (want.lit[k] || 'off') + ')');
+        else {
+          if (want.kicker && m.kicker !== want.kicker) fails.push('the player says "' + m.kicker + '", not "' + want.kicker + '"');
+          if (want.order === null) {
+            if (m.pm) fails.push(m.pm + ' shuffle or repeat button(s) show, none wanted');
+          } else {
+            const start = m.order.slice(0, want.order.length);
+            if (start.join(', ') !== want.order.join(', ')) fails.push('the player starts [' + start.join(', ') + '], not [' + want.order.join(', ') + ']');
+            for (const k of ['Shuffle', 'Repeat']) if ((m.lit[k] || false) !== (want.lit[k] || false)) fails.push(k + ' lit is ' + (m.lit[k] || 'off') + ' (' + (want.lit[k] || 'off') + ')');
+          }
         }
         for (const f of fails) emit(`  FAIL music play modes: ${f}`);
         if (fails.length) return true;
