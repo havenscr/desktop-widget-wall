@@ -359,6 +359,45 @@ describe('the top player for an app on this PC', () => {
     expect(order(transport())).toEqual(['Shuffle', 'Previous', 'Pause', 'Next', 'Repeat']);
   });
 
+  it('after a pause, a resumed unnamed session shows no buttons until Spotify answers again', async () => {
+    mocks.set('wall2_spotify_status', () => ({ setup: true, signedIn: true, reason: null }));
+    let asked = 0;
+    mocks.set('wall2_spotify_playback', () => {
+      asked += 1;
+      return new Promise((resolve) =>
+        setTimeout(
+          () =>
+            resolve({
+              playing: true,
+              device: null,
+              track: { id: 't9', name: 'Another Song', artists: 'Someone Else', album: '', durationMs: 200000, imageUrl: null, thumbUrl: null, playable: true },
+              progressMs: 0,
+              shuffle: false,
+              repeatState: 'off',
+            }),
+          1000,
+        ),
+      );
+    });
+    await act(async () => {
+      await readSpotifyStatus();
+    });
+    await show();
+    await flush(1000);
+    expect(order(transport())).toEqual(['Shuffle', 'Previous', 'Pause', 'Next', 'Repeat']);
+    state = { ...state, playback_status: 'paused' };
+    await flush(POLL_MS);
+    expect(order(transport())).toEqual(['Shuffle', 'Previous', 'Play', 'Next', 'Repeat']);
+    // Playing again: Spotify is asked afresh, and the earlier answer does not stand for it.
+    state = { ...state, playback_status: 'playing' };
+    await flush(1100);
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();
+    expect(asked).toBe(2);
+    expect(document.querySelector('.u-player .pm-btn')).toBeNull();
+    await flush(1000);
+    expect(order(transport())).toEqual(['Shuffle', 'Previous', 'Pause', 'Next', 'Repeat']);
+  });
+
   it('shows neither while the app is stopped', async () => {
     await show({ ...APP, playback_status: 'stopped' });
     expect(document.querySelector('.u-player .pm-btn')).toBeNull();

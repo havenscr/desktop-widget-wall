@@ -43,6 +43,8 @@ export function useConfirmSpotify(source: string | null | undefined, title: stri
   const key = keyOf(source, title, artist);
   useEffect(() => {
     setConfirmed(null);
+    // Every new run asks afresh (after a pause, or back from another session), so an older answer never stands for it.
+    setAnswered(null);
     // A live session of another source or song makes the kept record stale; with no session the record is all the at-rest line has.
     const kept = useSpotifySeen.getState().seen;
     if (kept && title && (norm(kept.source) !== norm(playerName(source)) || norm(kept.title) !== norm(title))) useSpotifySeen.setState({ seen: null });
