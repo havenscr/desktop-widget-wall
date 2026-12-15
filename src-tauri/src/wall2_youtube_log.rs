@@ -158,12 +158,20 @@ pub fn count_line(event: CountEvent, counts: &[(Key, u32)]) -> String {
 }
 
 #[cfg(test)]
-static TEST_LINES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+thread_local! {
+    /// Kept per thread, because the test runner gives each test its own: a test that judges "every line since" must
+    /// never meet a line of a test that runs beside it.
+    static TEST_LINES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 
-/// Tests only: every line written so far, in order.
+#[cfg(test)]
+fn keep_test_line(text: &str) { TEST_LINES.with(|lines| lines.borrow_mut().push(text.to_string())); }
+
+/// Tests only: every line this thread has written so far, in order. A line written by a thread the test starts is not
+/// in it: such a test reads `test_lines` on that thread.
 #[cfg(test)]
 pub fn test_lines() -> Vec<String> {
-    TEST_LINES.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    TEST_LINES.with(|lines| lines.borrow().clone())
 }
 
 /// A YouTube Music search line: the usual four fields with the kind word (a `CountEvent` word) after the reason.
@@ -174,14 +182,14 @@ pub fn music_line(event: Event, reason: Reason, kind: CountEvent, status: u16, e
 pub fn write_music(event: Event, reason: Reason, kind: CountEvent, status: u16, elapsed_ms: u128) {
     let text = music_line(event, reason, kind, status, elapsed_ms);
     #[cfg(test)]
-    TEST_LINES.lock().unwrap_or_else(|e| e.into_inner()).push(text.clone());
+    keep_test_line(&text);
     if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
 }
 
 pub fn write(event: Event, reason: Reason, status: u16, elapsed_ms: u128) {
     let text = line(event, reason, status, elapsed_ms);
     #[cfg(test)]
-    TEST_LINES.lock().unwrap_or_else(|e| e.into_inner()).push(text.clone());
+    keep_test_line(&text);
     if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
 }
 
@@ -212,14 +220,14 @@ pub fn line_why(event: Event, reason: Reason, status: u16, elapsed_ms: u128, why
 pub fn write_why(event: Event, reason: Reason, status: u16, elapsed_ms: u128, why: &str) {
     let text = line_why(event, reason, status, elapsed_ms, why);
     #[cfg(test)]
-    TEST_LINES.lock().unwrap_or_else(|e| e.into_inner()).push(text.clone());
+    keep_test_line(&text);
     if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
 }
 
 pub fn write_counts(event: CountEvent, counts: &[(Key, u32)]) {
     let text = count_line(event, counts);
     #[cfg(test)]
-    TEST_LINES.lock().unwrap_or_else(|e| e.into_inner()).push(text.clone());
+    keep_test_line(&text);
     if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
 }
 
@@ -237,7 +245,7 @@ pub fn write_thumb_drop(host: &str, seg: &str) {
     let host = HOSTS.iter().copied().find(|h| *h == host).unwrap_or("other");
     let text = format!("thumb-drop host={host} seg={}\n", drop_seg(seg));
     #[cfg(test)]
-    TEST_LINES.lock().unwrap_or_else(|e| e.into_inner()).push(text.clone());
+    keep_test_line(&text);
     if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
 }
 
@@ -278,6 +286,23 @@ mod tests {
                 assert_eq!(fields[3], "999999");
             }
         }
+    }
+
+    #[test]
+    fn a_line_written_by_another_thread_never_reaches_this_tests_view() {
+        let before = test_lines();
+        let others = std::thread::spawn(|| {
+            write(Event::ReadOk, Reason::None, 200, 1);
+            write_why(Event::PostFailed, Reason::Denied, 403, 1, "forbidden");
+            write_music(Event::MusicSearchOk, Reason::None, CountEvent::MusicAll, 200, 1);
+            write_counts(CountEvent::MusicAll, &[(Key::MusicRaw, 0)]);
+            write_thumb_drop("other", "an");
+            test_lines()
+        }).join().unwrap();
+        assert_eq!(others.len(), 5, "each writer is kept for the thread that wrote: {others:?}");
+        assert_eq!(test_lines(), before, "nothing of the other thread shows here");
+        write(Event::PostSent, Reason::None, 200, 2);
+        assert_eq!(test_lines()[before.len()..], ["post-sent none 200 2\n".to_string()]);
     }
 
     #[test]
