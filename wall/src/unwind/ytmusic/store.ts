@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { youtube, type YtPage, type YtPlaylist, type YtPlaylistSearch, type YtVideo } from '../../music/youtube';
 import { DEFAULT_SORT, MAX_PAGES, mergePage, searchSpent, searchWords, wordsKey, ytProblem, type YtProblem, type YtSort } from './model';
 import { readYoutubeStatus, useYoutubeStatus } from './status';
+import { useWatchStore } from '../watch/store';
 
 /**
  * The library of the YouTube side, kept apart from the components so it survives the tall view
@@ -306,6 +307,8 @@ export async function loadPlaylistHits(again = false): Promise<void> {
   const held = plMemo.get(key);
   if (held) {
     useYtLibrary.setState({ playlistHits: { words: query, key, items: held, loading: false, problem: null } });
+    // A list saved since these words were last read takes its cover from the kept answer as well.
+    useWatchStore.getState().fillCovers(held);
     return;
   }
   // Used up: no call that YouTube would refuse.
@@ -340,6 +343,7 @@ export async function loadPlaylistHits(again = false): Promise<void> {
     }
     if (!current()) return;
     useYtLibrary.setState({ playlistHits: { words: query, key, items, loading: false, problem: null } });
+    useWatchStore.getState().fillCovers(items);
   } catch (e) {
     if (!current()) return;
     const problem = ytProblem(e);

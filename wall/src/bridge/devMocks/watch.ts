@@ -12,7 +12,8 @@ import { useEmbedModes } from '../../unwind/watch/playModes';
 import { ownThumb } from '../../unwind/watch/OwnParts';
 import { pinArt } from '../../unwind/watch/pinArtModel';
 import { cover } from './spotify';
-import { MIXED_CHANNEL, motif } from './youtube';
+import { EUPHORIA_ART, EUPHORIA_ID, MIXED_CHANNEL, motif } from './youtube';
+import { devArts } from '../../unwind/ytmusic/model';
 import { markFailed } from '../../unwind/ytmusic/queue';
 import { SAVED_KEY } from '../../unwind/watch/saved';
 import { TAGS_KEY } from '../../unwind/watch/tagSet';
@@ -99,6 +100,8 @@ import { registerWatchSearchMocks } from './watchSearches';
  *   ?wchan=two|longname|narrow       (with `watch=mock`) two saved channels after the list: one with a long newest title (2 new), one with no uploads found; `longname` gives the first a 60 character name, `longlarge` a 44 character one, `shorttitle` gives it a 10 character newest title (the whole "Newest:" sentence fits a large tile), `narrow` the shortest pair the library's small view holds whole
  *   ?wplook=on|pin            (with `watch=mock`) the first saved YouTube playlist (one is added when the list has none) takes the headphones look on Synth and the first own
  *                             playlist a moon on Ocean; `pin` also pins that YouTube playlist in place 1
+ *   ?wkeep=on|look|pin|broken  (with `watch=mock`) a saved YouTube Music list, "Electronic Euphoria", with its own square cover at the top of the list;
+ *                             `look` gives it the headphones look on Synth, `pin` pins it in place 1, `broken` has its cover fail to load
  *   ?wplace=work|home|meet    watch behaviour: after it starts, go to that place, so the video
  *                             plays out of sight and the rail marks Unwind
  */
@@ -187,6 +190,8 @@ const LONG_NAME = 'Harbor lights for the long walk home after the last ferry, sl
 const seedOf = (address: string) => [...address].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
 /** The picture seam for pins: a drawn cover from the address (the covers of a Spotify address, the motifs of a YouTube one). */
 function drawnPin(address: string): string {
+  const own = devArts.get(address);
+  if (own) return own;
   return address.includes('ytimg.com') ? motif(seedOf(address)) : cover(seedOf(address));
 }
 const LONG_THREE = [
@@ -578,6 +583,20 @@ export function registerWatchMocks(): void {
       if (plook === 'pin' && yt) {
         const held = JSON.parse(localStorage.getItem(PINS_KEY) ?? '[]') as unknown[];
         localStorage.setItem(PINS_KEY, JSON.stringify([`playlist:${String(yt.id)}`, held[1] ?? null, held[2] ?? null]));
+      }
+    }
+    // `?wkeep=on|look|pin|broken`: a YouTube Music list saved with its own cover, first in the list. `broken`: that cover does not load.
+    const keep = knob('wkeep');
+    if (keep !== null) {
+      const list = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]') as unknown[];
+      list.unshift({ kind: 'playlist', id: EUPHORIA_ID, label: 'Electronic Euphoria', cover: EUPHORIA_ART, ...(keep === 'look' ? { look: { icon: 'headphones', bg: 'synth' } } : {}) });
+      localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+      if (keep === 'broken') devArts.set(EUPHORIA_ART, 'data:image/png;base64,broken');
+      pinArt.src = drawnPin;
+      ownThumb.url = drawnThumb;
+      if (keep === 'pin') {
+        const held = JSON.parse(localStorage.getItem(PINS_KEY) ?? '[]') as unknown[];
+        localStorage.setItem(PINS_KEY, JSON.stringify([`playlist:${EUPHORIA_ID}`, held[1] ?? null, held[2] ?? null]));
       }
     }
     if (wtags === 'newer') localStorage.setItem(TAGS_KEY, JSON.stringify({ v: 2, tags: [{ name: 'Synthwave', icon: 'sunset', color: 'synth' }, { name: 'Long mix', icon: 'hourglass', color: 'teal' }, { name: 'Gaming', icon: 'gamepad', color: 'mint' }] }));

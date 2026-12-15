@@ -182,6 +182,8 @@ export interface PinShown {
   from: 'watch' | 'library';
   /** The look of the saved playlist this pin is (a Watch list pin, or a library pin whose key is in the Watch list): drawn instead of any cover. */
   look?: RowLook;
+  /** The cover kept on the saved playlist this pin is (YouTube Music's own lists), tried before `art`. */
+  cover?: string;
 }
 
 /**
@@ -189,7 +191,7 @@ export interface PinShown {
  * itself, and when its YouTube key is also in the Watch list the list's label wins (a rename shows). Videos and live streams
  * (from either source) take their picture from the id through `ownThumb`; a Spotify kind or library YouTube playlist takes its stored cover.
  * A Watch list playlist has no address here (`art` null): `PinArtSquare` draws the cover its list row shows (`useYtCover`), else the glyph.
- * A saved playlist with a look carries it (`look`), from the Watch list at display time, so pin storage never holds it.
+ * A saved playlist's look and kept cover (`look`, `cover`) come from the Watch list at display time, so pin storage never holds them.
  */
 export function displayPins(places: readonly PinPlace[], saved: readonly SavedItem[]): (PinShown | null)[] {
   const byKey = new Map(saved.map((i) => [refKey(i), i] as const));
@@ -200,12 +202,12 @@ export function displayPins(places: readonly PinPlace[], saved: readonly SavedIt
       const item = byKey.get(p);
       if (!item) return null;
       const art = item.kind === 'video' || item.kind === 'live' ? ownThumb.url(item.id) : null;
-      return { key: p, kind: item.kind, id: item.id, name: item.label, art, from: 'watch', ...(item.look ? { look: item.look } : {}) };
+      return { key: p, kind: item.kind, id: item.id, name: item.label, art, from: 'watch', ...(item.look ? { look: item.look } : {}), ...(item.cover ? { cover: item.cover } : {}) };
     }
     const key = pinKey(p);
     const listed = byKey.get(key);
     const art = p.kind === 'video' || p.kind === 'live' ? ownThumb.url(p.id) : (p.art ?? null);
-    return { key, kind: p.kind, id: p.id, name: listed?.label ?? p.name, art, from: 'library', ...(listed?.look ? { look: listed.look } : {}) };
+    return { key, kind: p.kind, id: p.id, name: listed?.label ?? p.name, art, from: 'library', ...(listed?.look ? { look: listed.look } : {}), ...(listed?.cover ? { cover: listed.cover } : {}) };
   });
 }
 

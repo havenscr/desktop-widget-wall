@@ -131,14 +131,14 @@ export function PlaylistMenu({ list, anchor, host, limit, onClose }: { list: Fou
       useWatchStore.getState().unsave(had);
       return;
     }
-    const refused = savePlaylist(list.id, title);
+    const refused = savePlaylist(list.id, title, list.thumb);
     if (refused) setError(refused);
   };
   const pinAt = (index: number) => {
     setError(null);
     if (!good) return;
     setNotice(null);
-    const refused = pinRef(index, ref, title, list.thumb, () => savePlaylist(list.id, title));
+    const refused = pinRef(index, ref, title, list.thumb, () => savePlaylist(list.id, title, list.thumb));
     // A pin that went through, as a saved item or as a library pin only, keeps the menu open on its check ("In Pin N").
     setChoosing(false);
     if (refused === null) return;

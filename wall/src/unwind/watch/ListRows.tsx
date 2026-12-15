@@ -42,8 +42,8 @@ export function RowLead({ item, mode, glyph, tipProps, badge = null }: { item: S
         {glyph}
       </span>
     );
-  // Own playlists and YouTube playlists lead with their look when the owner gave them one, else a cover (a mosaic of their first videos once four are known) in both picture views.
-  const cover = item.look && (item.kind === 'own' || item.kind === 'playlist') ? <LookCover look={item.look} size={mode === 'large' ? 56 : 28} /> : item.kind === 'own' ? <OwnCoverLead id={item.id} glyph={glyph} badge={mode === 'large'} /> : item.kind === 'playlist' ? <YtCoverLead id={item.id} glyph={glyph} badge={mode === 'large'} /> : null;
+  // Own playlists and YouTube playlists lead with their look when the owner gave them one, else a cover (a YouTube Music list's own when it was kept, otherwise a mosaic of their first videos once four are known) in both picture views.
+  const cover = item.look && (item.kind === 'own' || item.kind === 'playlist') ? <LookCover look={item.look} size={mode === 'large' ? 56 : 28} /> : item.kind === 'own' ? <OwnCoverLead id={item.id} glyph={glyph} badge={mode === 'large'} /> : item.kind === 'playlist' ? <YtCoverLead id={item.id} cover={item.cover} glyph={glyph} badge={mode === 'large'} /> : null;
   return (
     <span className="w-kind w-thumb" {...tipProps}>
       {cover ?? <Picture item={item} glyph={glyph} />}

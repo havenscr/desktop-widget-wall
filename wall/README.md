@@ -2950,6 +2950,22 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   out clears both caches. Dev: `?wchanpage=ok|slow|busy|noplaylists|emptylist` (busy: the feed reads in the page's first second answer
   busy; emptylist: with `wplay`, the saved list is emptied while the video plays; any value draws the upload pictures). Fit
   area `watch-channel-page`.
+- **A YouTube Music list's own cover** (`saved.ts` `goodCover` and `noteCovers`, `YtCoverLead` in `PlaylistCover.tsx`, `PinArt.tsx`):
+  a playlist (`RDCLAK5uy_...`) or album (`OLAK5uy_...`) saved or pinned from a result keeps the square cover that result showed. The
+  row (small and large views), the library's rows and the pin draw, in this order: the owner's look, the kept cover, then what they
+  drew before (the mosaic for a row, the first video's picture for a pin, the glyph). "Reset to default" in the look popover goes back
+  to the cover. The row's picture is 16:9, so the cover shows whole and centred with the sides filled by a dark, blurred copy of it.
+  A cover that does not load falls back to the mosaic or the pin's old picture and is not tried again this session. With a cover the
+  small view and the pin do not read the list's first page; the large view still does, for its "N videos" badge. Other playlists
+  (`PL...`) keep the mosaic. A list saved without a cover takes one when a search answer (Watch or Listen) shows it: no request of its
+  own, one write for the whole answer and none when nothing changes (`fillCovers`).
+  - **Storage**: `cover` on the item in `wall2-watch-list`, an address that passes `checkedArt` unchanged and only on those two id
+    kinds, checked on every write and read; a bad one is dropped and the item stays. A video frame is not a list's cover and is never
+    kept. It stays through a rename, tags, a look and plays; "Edit link" to another list drops it. An older build ignores it. If
+    covers would take a list of 24 or fewer past the 32000 characters an older build reads (or a longer one past 256000), that save
+    leaves the covers out and keeps everything else. `wall2-watch-list-backup` and the pins' storage do not hold it.
+  - **Dev and review**: `?watch=mock&wkeep=on|look|pin|broken` (needs `youtube=in` for the mosaics). Gallery states, fit variants and
+    breaks: `scripts/areas/watch-list-cover.mjs`.
 - **Found playlist menu** (`PlaylistMenu.tsx`, `searchPin.ts` `pinRef` and `savePlaylist`): each playlist tile in the
   results has a plus over its cover's corner, and each row on a channel page's Playlists tab one at its right end (its
   own button, never inside the play button; named "Save or pin the playlist" and the title). It opens a menu across the
@@ -3035,7 +3051,7 @@ speaker pill.
   `.spotifycdn.com`, no port, no credentials, at most 200 characters, the rules `wall2_spotify.rs` applies) and
   YouTube playlists (the exact `i.ytimg.com/vi/<id>/mqdefault.jpg` shape); videos and live streams build their
   picture from the id. A bad cover drops only the cover. The art square shows the real cover with a 20 px service
-  badge (Spotify or YouTube); a Watch list playlist pin takes the first picture of the cover its list row shows (the shared
+  badge (Spotify or YouTube); a saved YouTube Music list's pin shows the cover kept with it, any other Watch list playlist pin takes the first picture of the cover its list row shows (the shared
   `useYtCovers` read, signed in and only once the pin has been seen, so a hidden pin spends no quota); with no cover
   (Twitch, a Watch list playlist not yet read or signed out, a failed load) it is the gradient and the kind's glyph, no badge. A click plays a YouTube pin on Watch (`playPinned`) and a Spotify pin on Listen with the
   card's own play path and notes; a Spotify pin is never lit. Right-click (or the menu key, or Shift+F10) on a Spotify

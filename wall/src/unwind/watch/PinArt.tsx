@@ -7,13 +7,15 @@ import { artBackground, type PinShown } from './pins';
 
 /**
  * A pin's art square: the real cover over today's gradient (a slow load shows the gradient) with a small service badge while the cover
- * shows. A saved playlist with a look (`shown.look`) draws its icon on its gradient instead, no badge and no cover read. A Watch list playlist (`from: 'watch'`, no stored art) takes the first picture of the cover its list row shows (`useYtCover`, signed in
+ * shows. A saved playlist with a look (`shown.look`) draws its icon on its gradient instead, no badge and no cover read. A saved YouTube Music list draws the cover kept with it
+ * (`shown.cover`), and only when that did not load what follows. A Watch list playlist (`from: 'watch'`, no stored art) takes the first picture of the cover its list row shows (`useYtCover`, signed in
  * and seen only). With no cover (Twitch, no address, a load that failed this session) it is the gradient and the kind's glyph, no badge.
  */
-export function PinArtSquare({ shown, badge = true, size = 18 }: { shown: Pick<PinShown, 'key' | 'kind' | 'art'> & Partial<Pick<PinShown, 'id' | 'from' | 'look'>>; badge?: boolean; size?: number }) {
+export function PinArtSquare({ shown, badge = true, size = 18 }: { shown: Pick<PinShown, 'key' | 'kind' | 'art'> & Partial<Pick<PinShown, 'id' | 'from' | 'look' | 'cover'>>; badge?: boolean; size?: number }) {
   const [, rerender] = useState(0);
   const look = shown.look;
-  const watchList = !look && shown.kind === 'playlist' && shown.from === 'watch' && !shown.art && !!shown.id;
+  const kept = shown.cover && !artFailed(shown.cover) ? shown.cover : null;
+  const watchList = !look && !kept && shown.kind === 'playlist' && shown.from === 'watch' && !shown.art && !!shown.id;
   const [read, mark] = useYtCover(shown.id ?? '', watchList);
   if (look) {
     const { Icon } = LOOK_ICONS[look.icon];
@@ -23,7 +25,7 @@ export function PinArtSquare({ shown, badge = true, size = 18 }: { shown: Pick<P
       </i>
     );
   }
-  const address = shown.kind === 'twitch' ? null : shown.art ?? (watchList ? read?.thumbs[0] ?? null : null);
+  const address = shown.kind === 'twitch' ? null : kept ?? shown.art ?? (watchList ? read?.thumbs[0] ?? null : null);
   const cover = address && !artFailed(address) ? address : null;
   return (
     <i className="u-pin-art" ref={watchList ? mark : undefined} style={{ background: artBackground(shown.key) }}>
