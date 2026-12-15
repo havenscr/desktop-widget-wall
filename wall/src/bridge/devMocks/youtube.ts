@@ -1,5 +1,5 @@
 import { mocks } from '../tauri';
-import type { YtChannel, YtChannelLists, YtDetail, YtListInfo, YtMixedSearch, YtMoodAnswer, YtPage, YtPlaylistSearch, YtPlayable, YtPlaylist, YtVideo } from '../../music/youtube';
+import type { YtChannel, YtChannelLists, YtDetail, YtListInfo, YtMixedSearch, YtmAnswer, YtmHealth, YtmRow, YtmState, YtMoodAnswer, YtPage, YtPlaylistSearch, YtPlayable, YtPlaylist, YtVideo } from '../../music/youtube';
 import { FIVE_LINE, playFrom, queueList, setNote, setQueueRepeat, setQueueShuffle } from '../../unwind/ytmusic/queue';
 import { MUSIC_KEY, devCovers, useMusicLists, type MusicList } from '../../unwind/ytmusic/musicLists';
 import { devArts } from '../../unwind/ytmusic/model';
@@ -238,6 +238,38 @@ export function registerYoutubeMocks(): void {
     return { items: searchItems(), next: null };
   });
   // Watch's mixed search: the same budget and slow knob as the search above, plus a channel and playlists (`wmix=`).
+  // `ytm=` picks the YouTube Music search state: ok (default), degraded, empty, down, shape, limited, spent or off.
+  // The switch in Tools flips the mock's own on flag, so the off round trip works without a reload.
+  const ytmKnob = () => new URLSearchParams(window.location.search).get('ytm') ?? 'ok';
+  let ytmOn = ytmKnob() !== 'off';
+  const minutesAgo = (m: number) => Math.floor(Date.now() / 1000) - m * 60;
+  const ytmHealth = (): YtmHealth => {
+    const knob = ytmKnob();
+    const state: YtmState = !ytmOn ? 'off' : knob === 'down' || knob === 'shape' ? 'down' : knob === 'limited' ? 'limited' : knob === 'degraded' ? 'degraded' : 'ok';
+    return {
+      state, on: ytmOn, since: state === 'ok' ? null : minutesAgo(47), reason: state === 'down' ? (knob === 'shape' ? 'shape' : 'canary') : null,
+      lastOk: minutesAgo(state === 'down' ? 60 * 20 : 12), canaryAt: minutesAgo(90), left: knob === 'spent' ? 0 : 57,
+      until: state === 'limited' ? minutesAgo(-31) : null, back: null,
+    };
+  };
+  const YTM_ROWS: YtmRow[] = [
+    { kind: 'playlist', id: EUPHORIA_ID, title: 'Electronic Euphoria', by: 'YouTube Music', count: 75, year: null, thumb: EUPHORIA_ART },
+    { kind: 'playlist', id: MUSIC_MOCK[2]![0], title: 'Electronic Bliss', by: 'YouTube Music', count: 100, year: null, thumb: null },
+    { kind: 'album', id: MUSIC_MOCK[5]![0], title: 'Harbor Mother', by: 'Mira Vale', count: null, year: 2023, thumb: null },
+    { kind: 'album', id: MUSIC_MOCK[6]![0], title: 'Inner Light', by: 'Juno Park', count: null, year: 2024, thumb: null },
+  ];
+  mocks.set('wall2_ytmusic_health', (): YtmHealth => ytmHealth());
+  mocks.set('wall2_ytmusic_set_on', (args): YtmHealth => { ytmOn = args?.on === true; return ytmHealth(); });
+  mocks.set('wall2_ytmusic_search', (args): YtmAnswer => {
+    const knob = ytmKnob();
+    if (!ytmOn) throw new Error('off');
+    if (knob === 'down' || knob === 'shape' || knob === 'limited' || knob === 'spent') throw new Error(knob);
+    const kind = String(args?.kind ?? 'all');
+    const words = String(args?.query ?? '').trim().toLowerCase();
+    const items = knob === 'empty' || words === 'nothing' ? [] : YTM_ROWS.filter((r) => kind === 'all' || (kind === 'featured' ? r.kind === 'playlist' : r.kind === 'album'));
+    return { items, state: ytmHealth().state, left: 57 };
+  });
+
   mocks.set('wall2_youtube_search_mixed', (args): YtMixedSearch | Promise<YtMixedSearch> => {
     failing();
     if (lib() === 'slow') return never<YtMixedSearch>();
