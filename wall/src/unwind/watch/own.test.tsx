@@ -177,7 +177,7 @@ describe('the list', () => {
     expect(w().saved).toHaveLength(4);
   });
 
-  it('plays a playlist from its first video; an empty one opens the editor; the pencil opens the editor', async () => {
+  it('plays a playlist from its first video; an empty one opens the editor; Edit videos in the pencil popover opens the editor', async () => {
     seed({ extra: [{ kind: 'own', id: 'emptylist001', label: 'Empty one' }] });
     render(<UnwindView />);
     await flush();
@@ -191,7 +191,10 @@ describe('the list', () => {
     expect(own().open).toBe('emptylist001');
     act(() => own().setOpen(null));
     act(() => setFollow(false));
+    // The pencil opens the look popover; its "Edit videos" opens the editor.
     await click(screen.getByRole('button', { name: 'Edit Slow mornings' }));
+    expect(own().open).toBe(null);
+    await click(screen.getByRole('button', { name: 'Edit videos' }));
     expect(own().open).toBe(SLOW);
   });
 

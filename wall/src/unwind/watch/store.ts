@@ -48,7 +48,8 @@ function writeTuneSoon(): void {
   if (tuneTimer === null) tuneTimer = setTimeout(flushTune, TUNE_WRITE_MS);
 }
 import { relinkSaved } from './rowMenuModel';
-import { addSaved, cleanLabel, cleanText, loadSaved, markSeen, MAX_LABEL, nameChannel, noteMeta, notePlay, removeSaved, renameSaved, saveSaved, tagSaved, type SavedItem, type SavedMeta } from './saved';
+import type { RowLook } from './rowLook';
+import { addSaved, cleanLabel, cleanText, loadSaved, lookSaved, markSeen, MAX_LABEL, nameChannel, noteMeta, notePlay, removeSaved, renameSaved, saveSaved, tagSaved, type SavedItem, type SavedMeta } from './saved';
 import { youtube } from '../../music/youtube';
 import { stopLine, type StopReason } from './stops';
 import { noteChannel } from './channelOf';
@@ -181,6 +182,8 @@ export interface WatchState {
   relink: (key: string, text: string) => string | null;
   /** Set one item's tags (cleaned, repeats dropped, at most 8); none left clears them. */
   setTags: (key: string, tags: readonly string[]) => void;
+  /** Give a playlist or own playlist a look; null takes it away (the cover shows again). */
+  setLook: (key: string, look: RowLook | null) => void;
   setEditing: (key: string | null) => void;
   play: (ref: WatchRef, startAt?: number | null, again?: boolean) => void;
   /**
@@ -368,6 +371,11 @@ export const useWatchStore = create<WatchState>((set, get) => ({
   },
   setTags: (key, tags) => {
     const items = tagSaved(get().saved, key, tags);
+    saveSaved(items);
+    set({ saved: items });
+  },
+  setLook: (key, look) => {
+    const items = lookSaved(get().saved, key, look);
     saveSaved(items);
     set({ saved: items });
   },

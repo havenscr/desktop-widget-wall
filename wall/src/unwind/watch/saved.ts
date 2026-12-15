@@ -1,4 +1,5 @@
 import { defaultLabel, isKind, refKey, validId, type WatchRef } from './links';
+import { cleanLook, takesLook, type RowLook } from './rowLook';
 
 /** A saved item: a kind and an id (checked) and the owner's label for it. */
 export interface SavedItem extends WatchRef {
@@ -23,6 +24,8 @@ export interface SavedItem extends WatchRef {
   seenAt?: number;
   /** Channels only: its picture, kept only on one of Google's two picture hosts (checked again on every read). */
   pic?: string;
+  /** Playlists and own playlists only: the owner's look (an icon id on a background id, from `rowLook.ts`), drawn instead of the cover. */
+  look?: RowLook;
 }
 
 /** What a save may know about the video: its length and view count. */
@@ -128,6 +131,10 @@ function extras(e: Record<string, unknown>, latest: number, now: number, kind?: 
   if (views !== undefined) out.views = views;
   if (uploaded) out.uploaded = uploaded;
   if (tags) out.tags = tags;
+  if (typeof kind === 'string' && takesLook(kind)) {
+    const look = cleanLook(e.look);
+    if (look) out.look = look;
+  }
   if (kind === 'channel') {
     const seenAt = wholeTime(e.seenAt, latest);
     const pic = goodPic(e.pic);
@@ -346,6 +353,17 @@ export function tagSaved(items: readonly SavedItem[], key: string, tags: readonl
     if (refKey(i) !== key) return i;
     const { tags: _old, ...rest } = i;
     return clean ? { ...rest, tags: clean } : rest;
+  });
+}
+
+/** Give a playlist or own playlist a look (checked), or with null take it away so its cover shows again. Other kinds, and a bad look, change nothing. */
+export function lookSaved(items: readonly SavedItem[], key: string, look: RowLook | null): SavedItem[] {
+  const clean = look === null ? null : cleanLook(look);
+  if (clean === undefined) return items.slice();
+  return items.map((i) => {
+    if (refKey(i) !== key || !takesLook(i.kind)) return i;
+    const { look: _old, ...rest } = i;
+    return clean ? { ...rest, look: clean } : rest;
   });
 }
 

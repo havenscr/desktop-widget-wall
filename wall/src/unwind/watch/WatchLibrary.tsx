@@ -10,6 +10,7 @@ import { ALL_PICK, libraryItems, pickedList, pickExists, playlistLine, playlistV
 import { countLine, rowDate, rowName } from './listView';
 import { useNow } from './useNow';
 import { RowLead, RowText, RowWhen } from './ListRows';
+import { LookPicker } from './LookPicker';
 import { useListView, type ListMode } from './listViewStore';
 import { useLiveNow } from './liveNow';
 import { kindName, refKey } from './links';
@@ -77,6 +78,8 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const [linking, setLinking] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
+  // The look popover of a playlist or own playlist row, opened by its pencil.
+  const [looking, setLooking] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   const [rowMenu, setRowMenu] = useState<{ key: string; anchor: HTMLElement; byKeyboard: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
@@ -172,6 +175,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
     setRowMenu({ key, anchor: e.currentTarget, byKeyboard });
   };
   const rowMenuItem = rowMenu ? saved.find((i) => refKey(i) === rowMenu.key) : undefined;
+  const lookingItem = looking ? saved.find((i) => refKey(i) === looking.key) : undefined;
   const menuItem = menu ? saved.find((i) => refKey(i) === menu.key) : undefined;
   const st = useWatchStore.getState();
 
@@ -229,7 +233,18 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
               <TagPills tags={item.tags} label={item.label} mode={mode} />
               <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />
             </button>
-            <button type="button" className="w-mini" title={`Edit ${item.label}`} aria-label={`Edit ${item.label}`} onClick={() => useOwnLists.getState().setOpen(item.id)}>
+            <button
+              type="button"
+              className="w-mini"
+              title={`Name, icon and colour of ${item.label}`}
+              aria-label={`Edit ${item.label}`}
+              aria-haspopup="dialog"
+              aria-expanded={looking?.key === key}
+              onClick={(e) => {
+                const anchor = e.currentTarget;
+                setLooking(looking?.key === key ? null : { key, anchor });
+              }}
+            >
               <IconPencil size={18} aria-hidden="true" />
             </button>
             <button type="button" className="w-mini" title={`Delete ${item.label}`} aria-label={`Delete ${item.label}`} onClick={() => setAsking(key)}>
@@ -293,7 +308,19 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
                   <IconPlaylistAdd size={18} aria-hidden="true" />
                 </button>
               ) : null}
-              <button type="button" className="w-mini" title={`Rename ${item.label}`} aria-label={`Rename ${item.label}`} onClick={() => setRenaming(key)}>
+              <button
+                type="button"
+                className="w-mini"
+                title={item.kind === 'playlist' ? `Name, icon and colour of ${item.label}` : `Rename ${item.label}`}
+                aria-label={item.kind === 'playlist' ? `Edit ${item.label}` : `Rename ${item.label}`}
+                aria-haspopup={item.kind === 'playlist' ? 'dialog' : undefined}
+                aria-expanded={item.kind === 'playlist' ? looking?.key === key : undefined}
+                onClick={(e) => {
+                  if (item.kind !== 'playlist') return setRenaming(key);
+                  const anchor = e.currentTarget;
+                  setLooking(looking?.key === key ? null : { key, anchor });
+                }}
+              >
                 <IconPencil size={18} aria-hidden="true" />
               </button>
               <button type="button" className="w-mini" title={`Remove ${item.label} from the list`} aria-label={`Remove ${item.label}`} onClick={() => removeRow(key)}>
@@ -397,6 +424,16 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
         <div className="w-err lib-err" role="alert">
           {error}
         </div>
+      ) : null}
+      {looking && lookingItem && panel ? (
+        <LookPicker
+          key={looking.key}
+          item={lookingItem}
+          anchor={looking.anchor}
+          host={panel}
+          onClose={() => setLooking(null)}
+          onEditVideos={lookingItem.kind === 'own' ? () => useOwnLists.getState().setOpen(lookingItem.id) : undefined}
+        />
       ) : null}
       {rowMenu && rowMenuItem && panel ? (
         <RowMenu

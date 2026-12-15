@@ -36,6 +36,7 @@ import { useListView, type ListMode } from './listViewStore';
 import { ModeSwitch } from './ModeSwitch';
 import { useNow } from './useNow';
 import { RowLead, RowText, RowWhen, viewFor } from './ListRows';
+import { LookPicker } from './LookPicker';
 import { WatchLibrary } from './WatchLibrary';
 import { ChannelRow } from './ChannelRow';
 import { newestAtFor, useChannelRefresh, useChannelStore } from './channelStore';
@@ -258,6 +259,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
+  // The look popover of a playlist or own playlist row, opened by its pencil.
+  const [looking, setLooking] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   // The row menu (right-click or Shift+F10), and the row whose link is being edited.
   const [rowMenu, setRowMenu] = useState<{ key: string; anchor: HTMLElement; byKeyboard: boolean } | null>(null);
   // A row menu open keeps a grown card grown (one grown for the menu too), so the menu never hangs past a shrinking foot.
@@ -337,7 +340,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
     return () => host.removeEventListener('focusout', out);
   }, [recent, host]);
   // The card is in use while its field has text, a name is being typed, the new playlist form or a question or a menu is open: it never rests then.
-  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || rowMenu !== null || linking !== null || tagging !== null || searching || recent || page !== null || libOpen;
+  const lookingItem = looking ? (saved.find((i) => refKey(i) === looking.key) ?? null) : null;
+  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || looking !== null || rowMenu !== null || linking !== null || tagging !== null || searching || recent || page !== null || libOpen;
   useEffect(() => {
     useWatchRest.setState({ cardHeld: held });
     // A field that went away with the focus in it sends no blur: the card's focus hold is let go when it was the last thing holding it.
@@ -799,7 +803,19 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                       <span className="w-count">{countText(count)}</span>
                     ) : null}
                   </button>
-                  <button type="button" className="w-mini" title={`Edit ${item.label}`} aria-label={`Edit ${item.label}`} onClick={() => (other(), useOwnLists.getState().setOpen(item.id))}>
+                  <button
+                    type="button"
+                    className="w-mini"
+                    title={`Name, icon and colour of ${item.label}`}
+                    aria-label={`Edit ${item.label}`}
+                    aria-haspopup="dialog"
+                    aria-expanded={looking?.key === key}
+                    onClick={(e) => {
+                      other();
+                      const anchor = e.currentTarget;
+                      setLooking(looking?.key === key ? null : { key, anchor });
+                    }}
+                  >
                     <IconPencil size={18} aria-hidden="true" />
                   </button>
                   <button type="button" className="w-mini" title={`Delete ${item.label}`} aria-label={`Delete ${item.label}`} onClick={() => (other(), setAsking(key))}>
@@ -877,7 +893,20 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                     <IconPlaylistAdd size={18} aria-hidden="true" />
                   </button>
                 ) : null}
-                <button type="button" className="w-mini" title={`Rename ${item.label}`} aria-label={`Rename ${item.label}`} onClick={() => (other(), st.setEditing(key))}>
+                <button
+                  type="button"
+                  className="w-mini"
+                  title={item.kind === 'playlist' ? `Name, icon and colour of ${item.label}` : `Rename ${item.label}`}
+                  aria-label={item.kind === 'playlist' ? `Edit ${item.label}` : `Rename ${item.label}`}
+                  aria-haspopup={item.kind === 'playlist' ? 'dialog' : undefined}
+                  aria-expanded={item.kind === 'playlist' ? looking?.key === key : undefined}
+                  onClick={(e) => {
+                    other();
+                    if (item.kind !== 'playlist') return st.setEditing(key);
+                    const anchor = e.currentTarget;
+                    setLooking(looking?.key === key ? null : { key, anchor });
+                  }}
+                >
                   <IconPencil size={18} aria-hidden="true" />
                 </button>
                 <button type="button" className="w-mini" title={`Remove ${item.label} from the list`} aria-label={`Remove ${item.label}`} onClick={() => (other(), st.remove(key))}>
@@ -889,6 +918,16 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
         })}
       </ul>
       {libOpen ? <WatchLibrary onClose={closeLibrary} /> : null}
+      {looking && lookingItem ? (
+        <LookPicker
+          key={looking.key}
+          item={lookingItem}
+          anchor={looking.anchor}
+          host={looking.anchor.closest<HTMLElement>('.stage') ?? document.body}
+          onClose={() => setLooking(null)}
+          onEditVideos={lookingItem.kind === 'own' ? () => useOwnLists.getState().setOpen(lookingItem.id) : undefined}
+        />
+      ) : null}
       {rowMenu && rowMenuItem && host ? (
         <RowMenu
           item={rowMenuItem}
