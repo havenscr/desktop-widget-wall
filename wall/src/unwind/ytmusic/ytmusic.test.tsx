@@ -16,6 +16,7 @@ import { YT_STATUS_POLL_MS } from './status';
 import { useYtQueue } from './queue';
 import { YtMusicSide } from './YtMusicSide';
 import { YtThumb } from './YtParts';
+import { useYtmSearch } from './ytmSearchStore';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -532,27 +533,184 @@ describe('search', () => {
     expect(screen.queryByText(/searches left today/)).toBeNull();
   });
 
-  it('disables the field at none left and says so, while Playlists and Liked keep working', async () => {
+  const ytmRows = [
+    { kind: 'playlist', id: 'RDCLAK5uy_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', title: 'Shelf List', by: 'YouTube Music', count: 76, year: null, thumb: null },
+    { kind: 'album', id: 'OLAK5uy_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', title: 'Shelf Album', by: 'Some Band', count: null, year: 2021, thumb: null },
+  ];
+  const ytmMock = () => {
+    useYtmSearch.setState({ results: {}, health: null, healthAt: 0 });
+    const asked: Array<Record<string, unknown>> = [];
+    mocks.set('wall2_ytmusic_search', (a) => {
+      asked.push(a ?? {});
+      return { items: a?.kind === 'albums' ? [ytmRows[1]] : ytmRows, state: 'ok', left: 50 };
+    });
+    mocks.set('wall2_ytmusic_health', () => ({ state: 'ok', since: null, reason: null, lastOk: 1_700_000_000, canaryAt: 1_700_000_000, on: true, left: 50, until: null, back: null }));
+    return asked;
+  };
+
+  it('at none left the field still searches YT Music and Albums, and the Data API is not asked', async () => {
+    const asked = ytmMock();
+    let plAsked = 0;
     const { calls } = await library(false, { status: signedIn(0) });
+    mocks.set('wall2_youtube_search_playlists', () => { plAsked += 1; return { items: [] }; });
     await waitFor(() => expect(useYoutubeStatus.getState().status?.searchesLeft).toBe(0));
     fireEvent.click(screen.getByRole('button', { name: 'Search YouTube Music' }));
-    const field = (await screen.findByLabelText('Searches are used up until midnight Pacific')) as HTMLInputElement;
-    expect(field.disabled).toBe(true);
-    expect(screen.getByText('Searches are used up until midnight Pacific', { selector: '.yt-spent' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Liked' }));
-    await screen.findByText('Clip 11');
+    const field = (await screen.findByLabelText('Search YT Music and Albums. Searches are used up until midnight Pacific')) as HTMLInputElement;
+    expect(field.disabled).toBe(false);
+    expect(screen.getByText('Songs used up', { selector: '.yt-spent' })).toBeTruthy();
+    fireEvent.change(field, { target: { value: 'night' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await screen.findByText('Shelf List');
+    expect(screen.getByRole('radio', { name: /YT Music/ }).getAttribute('aria-checked')).toBe('true');
+    expect(asked).toEqual([{ query: 'night', kind: 'featured' }]);
+    fireEvent.click(screen.getByRole('radio', { name: /Albums/ }));
+    await screen.findByText('Shelf Album');
+    expect(asked[1]).toEqual({ query: 'night', kind: 'albums' });
+    // Songs and Playlists say the searches are used up, without a call.
+    fireEvent.click(screen.getByRole('radio', { name: /Songs/ }));
+    await screen.findByText('Searches are used up until midnight Pacific.');
+    fireEvent.click(screen.getByRole('radio', { name: /Playlists/ }));
+    await screen.findByText('Searches are used up until midnight Pacific.');
     expect(calls.search.length).toBe(0);
+    expect(plAsked).toBe(0);
   });
 
-  it('disables the field after YouTube says the searches are used up', async () => {
-    mocks.set('wall2_youtube_search', () => { throw new Error('quota'); });
-    await library(false, { search: () => { throw new Error('quota'); } });
+  it('after YouTube says the searches are used up the next words go to YT Music without a Data API call', async () => {
+    const asked = ytmMock();
+    const { calls } = await library(false, { search: () => { throw new Error('quota'); } });
     const field = (await searchField());
     fireEvent.change(field, { target: { value: 'night' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     await screen.findByText('Searches are used up until midnight Pacific.');
-    await waitFor(() => expect((screen.getByLabelText('Searches are used up until midnight Pacific') as HTMLInputElement).disabled).toBe(true));
+    expect(calls.search.length).toBe(1);
+    const again = (await screen.findByLabelText('Search YT Music and Albums. Searches are used up until midnight Pacific')) as HTMLInputElement;
+    expect(again.disabled).toBe(false);
+    fireEvent.change(again, { target: { value: 'rain' } });
+    fireEvent.keyDown(again, { key: 'Enter' });
+    await screen.findByText('Shelf List');
+    expect(calls.search.length).toBe(1);
+    expect(asked).toEqual([{ query: 'rain', kind: 'featured' }]);
+  });
+
+  const enter = async (field: HTMLInputElement, words: string) => {
+    fireEvent.change(field, { target: { value: words } });
+    await act(async () => { fireEvent.keyDown(field, { key: 'Enter' }); });
+  };
+
+  it('the same words in other capitals keep the chip and its answer, with no second call', async () => {
+    const asked = ytmMock();
+    const { calls } = await library(false);
+    const field = await searchField();
+    await enter(field, 'night');
+    fireEvent.click(await screen.findByRole('radio', { name: /YT Music/ }));
+    await screen.findByText('Shelf List');
+    await enter(field, 'Night');
+    expect(useYtLibrary.getState().query).toBe('Night');
+    expect(screen.getByText('Shelf List')).toBeTruthy();
+    expect(screen.queryByText('Looking on YouTube Music')).toBeNull();
+    expect(asked).toEqual([{ query: 'night', kind: 'featured' }]);
+    expect(calls.search.length).toBe(1);
+  });
+
+  it('the switch: off puts the stated line in the open chip, on asks the words again', async () => {
+    const asked = ytmMock();
+    const health = (on: boolean) => ({ state: on ? 'ok' : 'off', since: null, reason: null, lastOk: null, canaryAt: null, on, left: 50, until: null, back: null });
+    mocks.set('wall2_ytmusic_set_on', (a) => health(a?.on === true));
+    await library(false);
+    await enter(await searchField(), 'night');
+    fireEvent.click(await screen.findByRole('radio', { name: /YT Music/ }));
+    await screen.findByText('Shelf List');
+    await act(async () => useYtmSearch.getState().setOn(false));
+    expect(screen.getByText('YouTube Music search is off.')).toBeTruthy();
+    expect(screen.queryByText('Looking on YouTube Music')).toBeNull();
+    await act(async () => useYtmSearch.getState().setOn(true));
+    await screen.findByText('Shelf List');
+    expect(asked.length).toBe(2);
+  });
+
+  it('an answer past its hour does not let a call through once the searches are used up', async () => {
+    const asked = ytmMock();
+    let left = 5;
+    const { calls } = await library(false, { status: () => signedIn(left) });
+    await enter(await searchField(), 'night');
+    await screen.findByText('Clip 21');
+    left = 0;
+    await act(async () => { useYoutubeStatus.setState({ status: signedIn(0) }); });
+    const field = (await screen.findByLabelText(/Search YT Music and Albums/)) as HTMLInputElement;
+    // Within the hour the answer in memory still shows, free.
+    await enter(field, 'night');
+    expect(screen.getByText('Clip 21')).toBeTruthy();
+    expect(asked.length).toBe(0);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 61 * 60_000);
+    try {
+      await enter(field, 'night');
+      await screen.findByText('Shelf List');
+    } finally {
+      clock.mockRestore();
+    }
+    expect(calls.search.length).toBe(1);
+    expect(asked).toEqual([{ query: 'night', kind: 'featured' }]);
+  });
+
+  it('with the searches used up a chip he picked stays, with its stated line', async () => {
+    ytmMock();
+    const { calls } = await library(false, { status: signedIn(0) });
+    await waitFor(() => expect(useYoutubeStatus.getState().status?.searchesLeft).toBe(0));
+    fireEvent.click(screen.getByRole('button', { name: 'Search YouTube Music' }));
+    const field = (await screen.findByLabelText(/Search YT Music and Albums/)) as HTMLInputElement;
+    await enter(field, 'night');
+    await screen.findByText('Shelf List');
+    for (const chip of [/Playlists/, /Songs/]) {
+      fireEvent.click(screen.getByRole('radio', { name: chip }));
+      await screen.findByText('Searches are used up until midnight Pacific.');
+      await enter(field, 'night');
+      expect(screen.getByRole('radio', { name: chip }).getAttribute('aria-checked')).toBe('true');
+      expect(screen.getByText('Searches are used up until midnight Pacific.')).toBeTruthy();
+    }
+    // New words start on the default again, which is YT Music today.
+    await enter(field, 'rain');
+    expect(screen.getByRole('radio', { name: /YT Music/ }).getAttribute('aria-checked')).toBe('true');
+    expect(calls.search.length).toBe(0);
+  });
+
+  it('signed out, a search on Watch leaves the words on Listen as they are', async () => {
+    ytmMock();
+    setup({ status: { setup: true, signedIn: false, reason: null, searchesLeft: null } });
+    side();
+    await screen.findByText('Sign in to YouTube in Tools to see your playlists here.');
+    fireEvent.click(screen.getByRole('button', { name: 'Search YouTube Music' }));
+    await enter((await screen.findByLabelText('Search YT Music and Albums')) as HTMLInputElement, 'night');
+    await screen.findByText('Shelf List');
+    await act(async () => useYtmSearch.getState().search('lofi beats', 'all', 'watch'));
+    expect(screen.getByText('Shelf List')).toBeTruthy();
+    expect(screen.queryByText('Looking on YouTube Music')).toBeNull();
+  });
+
+  it('signed out, the header still searches YT Music and Albums, and a tile plays on the wall', async () => {
+    const asked = ytmMock();
+    const calls = setup({ status: { setup: true, signedIn: false, reason: null, searchesLeft: null } });
+    side();
+    await screen.findByText('Sign in to YouTube in Tools to see your playlists here.');
+    expect(screen.getByTestId('remote')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Search YouTube Music' }));
+    const field = (await screen.findByLabelText('Search YT Music and Albums')) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'night' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await screen.findByText('Shelf List');
+    expect(screen.queryByTestId('remote')).toBeNull();
+    expect(asked).toEqual([{ query: 'night', kind: 'all' }]);
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['All', 'YT Music', 'Albums']);
+    fireEvent.click(screen.getByRole('radio', { name: /Albums/ }));
+    await waitFor(() => expect(asked[1]).toEqual({ query: 'night', kind: 'albums' }));
+    await waitFor(() => expect(screen.queryByText('Shelf List')).toBeNull());
+    const spy = vi.spyOn(useWatchStore.getState(), 'playPinned');
+    fireEvent.click(tile('Shelf Album'));
+    expect(spy).toHaveBeenCalledWith({ kind: 'playlist', id: ytmRows[1]!.id }, 'Shelf Album');
+    spy.mockRestore();
+    expect(calls.search.length + calls.playlists.length + calls.items.length).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+    expect(screen.getByTestId('remote')).toBeTruthy();
   });
 });
 
@@ -982,7 +1140,7 @@ describe('the keyboard', () => {
     fireEvent.keyDown(field, { key: 'Enter' });
     await screen.findByText('Clip 21');
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
-    expect(screen.getAllByRole('radio').map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual(['All', 'Playlists', 'Songs']);
+    expect(screen.getAllByRole('radio').map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual(['All', 'YT Music', 'Playlists', 'Albums', 'Songs']);
     fireEvent.click(screen.getByRole('button', { name: 'Library' }));
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['For you', 'Music', 'Playlists', 'Liked', 'Up next']);
   });

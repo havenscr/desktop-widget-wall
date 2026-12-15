@@ -29,8 +29,8 @@ const WANT = {
 const x3 = (step) => [step, step, step].join(' >> ');
 const steps = (...s) => s.join(' >> ');
 const variant = (name, extra, click) => ({ name, q: Q(extra), checks: ['.w-card'], click });
-const OPEN1 = x3('.wsp-item:nth-child(1) .wsp-add[aria-expanded="false"]');
-const OPEN2 = x3('.wsp-item:nth-child(2) .wsp-add[aria-expanded="false"]');
+const OPEN1 = x3('.wsp-item:not(.ytm-item):nth-child(1) .wsp-add[aria-expanded="false"]');
+const OPEN2 = x3('.wsp-item:not(.ytm-item):nth-child(2) .wsp-add[aria-expanded="false"]');
 const SAVE = x3('.wpm > .wpm-row:nth-child(1):not(.has)');
 const PIN = x3('.wpm > .wpm-row:nth-child(2):not(.has):not([aria-expanded])');
 // The channel page needs the results, then the page, then the playlists read: each round tries every step, each guarded so it

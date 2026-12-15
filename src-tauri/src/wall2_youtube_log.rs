@@ -9,7 +9,7 @@ const LOG_CAP: usize = 64 * 1024;
 static TX: OnceLock<SyncSender<String>> = OnceLock::new();
 
 #[derive(Clone, Copy)]
-pub enum Event { SignInStart, SignInOk, SignInFailed, SignOut, RevokeFailed, RefreshOk, RefreshRefused, RefreshFailed, ClientSaved, ClientForgotten, ReadOk, ReadFailed, SearchOk, SearchFailed, LiveOk, LiveFailed, ChatOk, ChatFailed, PostSignInStart, PostSignInOk, PostSignInFailed, PostSignOut, PostRefreshOk, PostRefreshRefused, PostRefreshFailed, PostClientSaved, PostClientForgotten, PostRollbackFailed, PostQueued, PostSent, PostFailed, PostCancelled, PostMismatch, PostBudgetFailed, FeedOk, FeedFailed, ResolveOk, ResolveFailed }
+pub enum Event { SignInStart, SignInOk, SignInFailed, SignOut, RevokeFailed, RefreshOk, RefreshRefused, RefreshFailed, ClientSaved, ClientForgotten, ReadOk, ReadFailed, SearchOk, SearchFailed, LiveOk, LiveFailed, ChatOk, ChatFailed, PostSignInStart, PostSignInOk, PostSignInFailed, PostSignOut, PostRefreshOk, PostRefreshRefused, PostRefreshFailed, PostClientSaved, PostClientForgotten, PostRollbackFailed, PostQueued, PostSent, PostFailed, PostCancelled, PostMismatch, PostBudgetFailed, FeedOk, FeedFailed, ResolveOk, ResolveFailed, MusicSearchOk, MusicSearchFailed, MusicCanaryOk, MusicCanaryFailed, MusicDown, MusicBack, MusicOff, MusicOn }
 impl Event {
     fn word(self) -> &'static str {
         match self {
@@ -51,12 +51,20 @@ impl Event {
             Self::FeedFailed => "feed-failed",
             Self::ResolveOk => "resolve-ok",
             Self::ResolveFailed => "resolve-failed",
+            Self::MusicSearchOk => "music-search-ok",
+            Self::MusicSearchFailed => "music-search-failed",
+            Self::MusicCanaryOk => "music-canary-ok",
+            Self::MusicCanaryFailed => "music-canary-failed",
+            Self::MusicDown => "music-down",
+            Self::MusicBack => "music-back",
+            Self::MusicOff => "music-off",
+            Self::MusicOn => "music-on",
         }
     }
 }
 
 #[derive(Clone, Copy)]
-pub enum Reason { None, Busy, Down, Failed, SignInAgain, SetupBroken, Denied, Cancelled, TimedOut, Quota, QuotaAll, NotFound, Invalid, Ended, Duplicate, Off, Mismatch, Unknown }
+pub enum Reason { None, Busy, Down, Failed, SignInAgain, SetupBroken, Denied, Cancelled, TimedOut, Quota, QuotaAll, NotFound, Invalid, Ended, Duplicate, Off, Mismatch, Unknown, Shape, Limited, TooBig, Refused }
 impl Reason {
     fn word(self) -> &'static str {
         match self {
@@ -78,6 +86,10 @@ impl Reason {
             Self::Off => "off",
             Self::Mismatch => "mismatch",
             Self::Unknown => "unknown",
+            Self::Shape => "shape",
+            Self::Limited => "limited",
+            Self::TooBig => "too-big",
+            Self::Refused => "refused",
         }
     }
 }
@@ -88,7 +100,7 @@ pub fn line(event: Event, reason: Reason, status: u16, elapsed_ms: u128) -> Stri
 
 /// Count lines: a fixed event word and fixed key words with small numbers, nothing else.
 #[derive(Clone, Copy)]
-pub enum CountEvent { LiveFindUploads, LiveFindActive, LiveFindUpcoming, LiveDetails, LiveOwner, ListInfo, PlaylistSearch }
+pub enum CountEvent { LiveFindUploads, LiveFindActive, LiveFindUpcoming, LiveDetails, LiveOwner, ListInfo, PlaylistSearch, MusicAll, MusicFeatured, MusicAlbums, MusicCanary }
 impl CountEvent {
     fn word(self) -> &'static str {
         match self {
@@ -99,12 +111,16 @@ impl CountEvent {
             Self::LiveOwner => "live-owner",
             Self::ListInfo => "list-info",
             Self::PlaylistSearch => "playlist-search",
+            Self::MusicAll => "music-all",
+            Self::MusicFeatured => "music-featured",
+            Self::MusicAlbums => "music-albums",
+            Self::MusicCanary => "music-canary",
         }
     }
 }
 
 #[derive(Clone, Copy)]
-pub enum Key { Items, Ids, Kept, Found, Asked, Back, Live, Upcoming, Other, Foreign, Reader, Slot, Missing, ThumbVi, ThumbSp, ThumbGu, ThumbOther }
+pub enum Key { Items, Ids, Kept, Found, Asked, Back, Live, Upcoming, Other, Foreign, Reader, Slot, Missing, ThumbVi, ThumbSp, ThumbGu, ThumbOther, MusicRaw, MusicKept, MusicDropped, MusicUnknown, MusicThumbDrop }
 impl Key {
     fn word(self) -> &'static str {
         match self {
@@ -125,6 +141,11 @@ impl Key {
             Self::ThumbSp => "thumb-sp",
             Self::ThumbGu => "thumb-gu",
             Self::ThumbOther => "thumb-other",
+            Self::MusicRaw => "raw",
+            Self::MusicKept => "kept",
+            Self::MusicDropped => "dropped",
+            Self::MusicUnknown => "unknown",
+            Self::MusicThumbDrop => "thumb-drop",
         }
     }
 }
@@ -143,6 +164,18 @@ static TEST_LINES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::ne
 #[cfg(test)]
 pub fn test_lines() -> Vec<String> {
     TEST_LINES.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// A YouTube Music search line: the usual four fields with the kind word (a `CountEvent` word) after the reason.
+pub fn music_line(event: Event, reason: Reason, kind: CountEvent, status: u16, elapsed_ms: u128) -> String {
+    format!("{} {} {} {} {}\n", event.word(), reason.word(), kind.word(), status, elapsed_ms.min(999_999))
+}
+
+pub fn write_music(event: Event, reason: Reason, kind: CountEvent, status: u16, elapsed_ms: u128) {
+    let text = music_line(event, reason, kind, status, elapsed_ms);
+    #[cfg(test)]
+    TEST_LINES.lock().unwrap_or_else(|e| e.into_inner()).push(text.clone());
+    if let Some(tx) = TX.get() { let _ = tx.try_send(text); }
 }
 
 pub fn write(event: Event, reason: Reason, status: u16, elapsed_ms: u128) {
@@ -274,5 +307,24 @@ mod tests {
             assert!(text.contains("items=999") && text.contains("slot=999") && !text.contains("5000"));
         }
         assert_eq!(count_line(CountEvent::LiveFindActive, &[(Key::Found, 1)]), "live-find-active found=1\n");
+    }
+
+    #[test]
+    fn music_lines_carry_the_kind_word_and_fixed_words_only() {
+        assert_eq!(music_line(Event::MusicSearchOk, Reason::None, CountEvent::MusicFeatured, 200, 340), "music-search-ok none music-featured 200 340\n");
+        assert_eq!(music_line(Event::MusicSearchFailed, Reason::TooBig, CountEvent::MusicAll, 598, 2_000_000), "music-search-failed too-big music-all 598 999999\n");
+        const MUSIC: [Event; 8] = [Event::MusicSearchOk, Event::MusicSearchFailed, Event::MusicCanaryOk, Event::MusicCanaryFailed, Event::MusicDown, Event::MusicBack, Event::MusicOff, Event::MusicOn];
+        const WHY: [Reason; 7] = [Reason::Shape, Reason::Limited, Reason::TooBig, Reason::Refused, Reason::Down, Reason::Off, Reason::Quota];
+        for event in MUSIC {
+            for reason in WHY {
+                for kind in [CountEvent::MusicAll, CountEvent::MusicFeatured, CountEvent::MusicAlbums, CountEvent::MusicCanary] {
+                    let text = music_line(event, reason, kind, 429, 5);
+                    assert!(text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b' ' | b'\n')), "{text}");
+                    assert_eq!(text.trim_end().split(' ').count(), 5);
+                }
+            }
+        }
+        let counts = count_line(CountEvent::MusicAlbums, &[(Key::MusicRaw, 30), (Key::MusicKept, 19), (Key::MusicDropped, 11), (Key::MusicUnknown, 0), (Key::MusicThumbDrop, 1)]);
+        assert_eq!(counts, "music-albums raw=30 kept=19 dropped=11 unknown=0 thumb-drop=1\n");
     }
 }

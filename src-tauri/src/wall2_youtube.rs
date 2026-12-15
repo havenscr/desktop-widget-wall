@@ -20,6 +20,7 @@ pub mod mood;
 pub mod post_auth;
 pub mod post;
 pub mod channels;
+pub mod music_search;
 
 const NOT_SETUP: &str = "not set up";
 const SIGN_AGAIN: &str = "sign in again";
@@ -179,6 +180,10 @@ trait Http: Send + Sync {
     /// One GET to a fixed public address: no token, no cookies, no redirects. Body limits as `get`.
     /// Fakes that never read a public address keep this default, which is a network failure.
     fn get_public(&self, _url: &str, _limit: u64, _timeout: Duration) -> Result<HttpReply, ()> { Err(()) }
+    /// One JSON POST to a fixed public address (YouTube Music search): no token, no cookies, no redirects, only
+    /// `music_search::HEADERS`. Body limits as `get`. `Err(false)` means the request never left the machine (no
+    /// name lookup or connection), `Err(true)` that it failed after it went out. Fakes keep this default.
+    fn post_public(&self, _url: &str, _body: &str, _limit: u64, _timeout: Duration) -> Result<HttpReply, bool> { Err(false) }
 }
 
 fn read_limited(reader: &mut dyn Read, limit: u64) -> Result<Vec<u8>, &'static str> {
@@ -4334,6 +4339,21 @@ impl Http for RealHttp {
     fn get_public(&self, url: &str, limit: u64, timeout: Duration) -> Result<HttpReply, ()> {
         let agent = ureq::AgentBuilder::new().timeout(timeout.max(Duration::from_millis(1))).redirects(0).build();
         let response = match agent.get(url).call() { Ok(r) | Err(ureq::Error::Status(_, r)) => r, Err(_) => return Err(()) };
+        let status = response.status();
+        Ok(bounded_reply(status, &mut response.into_reader(), limit))
+    }
+    fn post_public(&self, url: &str, body: &str, limit: u64, timeout: Duration) -> Result<HttpReply, bool> {
+        // A fresh agent: ureq keeps no cookies without its `cookies` feature, which Cargo.toml does not enable.
+        let agent = ureq::AgentBuilder::new().timeout(timeout.max(Duration::from_millis(1))).redirects(0).build();
+        let mut request = agent.post(url);
+        for (name, value) in music_search::HEADERS { request = request.set(name, value); }
+        let response = match request.send_string(body) {
+            Ok(r) | Err(ureq::Error::Status(_, r)) => r,
+            Err(ureq::Error::Transport(t)) => {
+                use ureq::ErrorKind as K;
+                return Err(!matches!(t.kind(), K::Dns | K::ConnectionFailed | K::InvalidUrl | K::UnknownScheme | K::InsecureRequestHttpsOnly))
+            }
+        };
         let status = response.status();
         Ok(bounded_reply(status, &mut response.into_reader(), limit))
     }

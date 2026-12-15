@@ -36,25 +36,15 @@
 .yt-search input::placeholder {
   color: var(--dim);
 }
-.yt-search.spent {
-  opacity: 0.75;
-}
-.yt-search.spent input {
-  cursor: not-allowed;
-}
+/* Song searches used up: the field still searches YT Music and Albums (their own budget), with a short note at its end. */
 .yt-spent {
-  flex: 1;
+  flex: none;
   min-width: 0;
   font: 400 18px/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.yt-search.spent input {
-  flex: none;
-  width: 0;
-  padding: 0;
 }
 .yt-left {
   flex: none;
@@ -787,6 +777,11 @@
   border-radius: 14px;
   background: rgba(10, 7, 30, 0.99);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(53, 230, 234, 0.55);
+}
+/* YouTube's search chip row holds five chips, so the sort button sits far right: its menu opens leftward from the button's right edge to stay inside the card. */
+.yt-lib .mu-sortmenu:not(.ws-menu) {
+  left: auto;
+  right: 0;
 }
 .mu-sortmenu button {
   width: 100%;

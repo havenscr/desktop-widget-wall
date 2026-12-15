@@ -37,6 +37,18 @@ export interface YtPlaylistSearch { playlists: YtPlaylist[]; searchesLeft: numbe
  * since 1970) the oldest search leaves the window.
  */
 export interface YtMoodAnswer { items: YtVideo[]; cached: boolean; searchesLeft: number; backAt: number | null }
+/** A YouTube Music search kind: `all` (top result and shelves, Watch), `featured` (YouTube Music's own playlists) or `albums`. */
+export type YtmKind = 'all' | 'featured' | 'albums';
+/** One row Rust kept from a YouTube Music search: a YouTube Music own playlist (`RDCLAK5uy_`) or an album (`OLAK5uy_`). */
+export interface YtmRow { kind: 'playlist' | 'album'; id: string; title: string; by: string | null; count: number | null; year: number | null; thumb: string | null }
+/** The search's state word: `off` while the switch in Tools is off. */
+export type YtmState = 'ok' | 'degraded' | 'limited' | 'down' | 'off';
+/** The reason Rust gives while down; `file` is off because the state file is there but could not be read. */
+export type YtmReason = 'canary' | 'shape' | 'refused' | 'down' | 'file';
+export interface YtmAnswer { items: YtmRow[]; state: YtmState; left: number }
+/** Times are seconds since 1970. `until` is when a rest ends; `back` is set on the Pacific day it came back. */
+export interface YtmHealth { state: YtmState; since: number | null; reason: YtmReason | null; lastOk: number | null; canaryAt: number | null; on: boolean; left: number; until: number | null; back: number | null }
+
 /** A page of answers and the token of the next page (null at the end). */
 export interface YtPage<T> { items: T[]; next: string | null }
 /** A saved Music list's details from `playlists.list id=` (null fields when YouTube gave none; a count of 0 comes as null). */
@@ -134,6 +146,12 @@ export const youtube = {
   searchMixed: (query: string): Promise<YtMixedSearch> => invoke<YtMixedSearch>('wall2_youtube_search_mixed', { query }),
   /** One mood's music (Focus, Energize, ...): kept 7 days in Rust, at most 10 searches in any 7 days across all moods. */
   mood: (mood: string): Promise<YtMoodAnswer> => invoke<YtMoodAnswer>('wall2_youtube_mood', { mood }),
+  /** YouTube Music search (anonymous, its own budget in Rust). Errors are fixed words: invalid, off, spent, limited, down, shape, busy. */
+  ytmSearch: (query: string, kind: YtmKind): Promise<YtmAnswer> => invoke<YtmAnswer>('wall2_ytmusic_search', { query, kind }),
+  /** The search's health; the first read of a Pacific day runs Rust's daily check. */
+  ytmHealth: (): Promise<YtmHealth> => invoke<YtmHealth>('wall2_ytmusic_health'),
+  /** The off switch, kept natively: off makes Rust refuse every call. */
+  ytmSetOn: (on: boolean): Promise<YtmHealth> => invoke<YtmHealth>('wall2_ytmusic_set_on', { on }),
   /** Title, channel and length for 1 to 50 video ids from an own playlist. */
   videos: (ids: readonly string[]): Promise<YtDetail[]> =>
     ids.length >= 1 && ids.length <= 50 && ids.every((id) => VIDEO_ID.test(id)) ? invoke<YtDetail[]>('wall2_youtube_videos', { ids: [...ids] }) : refuse(),

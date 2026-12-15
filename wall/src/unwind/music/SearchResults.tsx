@@ -6,7 +6,8 @@ import { Cover } from '../spotify/Cover';
 import { trackLength } from '../spotify/model';
 
 /** The chips of a search: All, then one per kind. */
-export type SearchChip = 'all' | 'playlists' | 'albums' | 'songs';
+/** `ytmusic` is YouTube Music's own playlists (YouTube side only). */
+export type SearchChip = 'all' | 'ytmusic' | 'playlists' | 'albums' | 'songs';
 
 /** Covers in a row of the All view: six at rest, five (larger) in the tall view. */
 export const ROW_COVERS = { rest: 6, tall: 5 } as const;
@@ -22,7 +23,7 @@ export function splitHits(items: readonly SpotifyItem[]) {
 
 /** The chip row of a search: square chips with counts (a radio group), and "Library" to leave the search. */
 export function SearchChips({ value, counts, kinds, icons, onPick, onLeave, extra }: { extra?: ReactNode; value: SearchChip; counts: Partial<Record<Exclude<SearchChip, 'all'>, number>> | null; kinds: readonly Exclude<SearchChip, 'all'>[]; icons: Partial<Record<Exclude<SearchChip, 'all'>, ReactNode>>; onPick: (c: SearchChip) => void; onLeave: () => void }) {
-  const words: Record<Exclude<SearchChip, 'all'>, string> = { playlists: 'Playlists', albums: 'Albums', songs: 'Songs' };
+  const words: Record<Exclude<SearchChip, 'all'>, string> = { ytmusic: 'YT Music', playlists: 'Playlists', albums: 'Albums', songs: 'Songs' };
   const key = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="radio"]')];
