@@ -10,9 +10,11 @@ import { REFRESH_MS as WEATHER_REFRESH_MS, staleText, WEATHER_SOURCE_NAMES, weat
 import { refreshWeather, useWeatherStore, type WeatherState } from '../weather/useWeather';
 import { refreshMeetingFeed, useMeetingFeed } from '../work/useNextMeeting';
 import { reviewNow } from '../ui/reviewClock';
+import type { YtmHealth } from '../music/youtube';
+import { healthLine, useYtmSearch } from '../unwind/ytmusic/ytmSearchStore';
 import { reportRead, retryFor, useReportStore, type ReportId, type Report } from './reports';
 
-export type SourceId = 'calendar' | 'tasks' | 'agents' | 'home' | 'sound' | 'music' | 'weather' | 'box';
+export type SourceId = 'calendar' | 'tasks' | 'agents' | 'home' | 'sound' | 'music' | 'ytmsearch' | 'weather' | 'box';
 /** mint fresh, amber stale or failing, red down or not set up, grey nothing read yet. */
 export type Tone = 'ok' | 'warn' | 'down' | 'none';
 
@@ -24,6 +26,8 @@ export interface SourceRow {
   at: number | null;
   /** The store's own words, for the hover. */
   reason: string;
+  /** Words shown under the row while it is not fresh (YouTube Music search says why it is down). */
+  detail?: string;
 }
 
 export const SOURCE_NAMES: readonly { id: SourceId; name: string }[] = [
@@ -33,6 +37,7 @@ export const SOURCE_NAMES: readonly { id: SourceId; name: string }[] = [
   { id: 'home', name: 'Home' },
   { id: 'sound', name: 'Sound' },
   { id: 'music', name: 'Music' },
+  { id: 'ytmsearch', name: 'YouTube Music search' },
   { id: 'weather', name: 'Weather' },
   { id: 'box', name: 'Box' },
 ];
@@ -45,6 +50,8 @@ export interface SourceSnapshot {
   security: Pick<SecurityState, 'status' | 'summary' | 'readAt'>;
   weather: Pick<WeatherState, 'reading' | 'failed' | 'failure' | 'attemptedAt' | 'nextTryAt'>;
   music: { at: number };
+  /** YouTube Music search's last health read from Rust, or null before the first. */
+  ytm: YtmHealth | null;
   reports: Partial<Record<ReportId, Report>>;
 }
 
@@ -134,6 +141,13 @@ export function buildSources(s: SourceSnapshot): SourceRow[] {
     else rows.push({ id, name, tone: 'ok', at, reason: 'Reading normally.' });
   }
 
+  // YouTube Music search: Rust's own health (state file, daily check). Off is grey, never a fault.
+  {
+    const line = healthLine(s.ytm);
+    const at = s.ytm?.lastOk ? s.ytm.lastOk * 1000 : null;
+    rows.push({ id: 'ytmsearch', name: 'YouTube Music search', tone: line.tone, at, reason: line.text, ...(line.tone === 'ok' ? {} : { detail: line.text }) });
+  }
+
   // Weather: the shared reading; stale after one refresh interval and a minute, as the card says.
   {
     const id = 'weather' as const;
@@ -185,13 +199,14 @@ export function useSources(): SourceRow[] {
   const weather = useWeatherStore();
   const music = useNowPlayingStore((m) => m.at);
   const reports = useReportStore();
+  const ytm = useYtmSearch((y) => y.health);
   const [now, setNow] = useState(clock);
   useEffect(() => {
     const id = setInterval(() => setNow(clock()), 20_000);
     return () => clearInterval(id);
   }, []);
   // A new read lands: the clock moves on with it.
-  useEffect(() => setNow(clock()), [feed.reads, agents.checkedAt, security.attempts, weather.reading, music, reports]);
+  useEffect(() => setNow(clock()), [feed.reads, agents.checkedAt, security.attempts, weather.reading, music, ytm, reports]);
   return buildSources({
     now,
     calendar: { asOf: feed.asOf, failed: feed.failed, feedStale: feed.feedStale, noCalendar: feed.noCalendar, reads: feed.reads, accounts: feed.accounts },
@@ -199,6 +214,7 @@ export function useSources(): SourceRow[] {
     security,
     weather,
     music: { at: music },
+    ytm,
     reports,
   });
 }
@@ -246,6 +262,9 @@ const run = async (id: SourceId): Promise<RetryResult> => {
       return (await refreshNowPlaying()) ? {} : { note: 'Nothing is playing to read' };
     case 'weather':
       await refreshWeather();
+      return {};
+    case 'ytmsearch':
+      await useYtmSearch.getState().readHealth();
       return {};
     case 'tasks':
     case 'sound':

@@ -19,6 +19,7 @@ import { FloatingRecordingChip } from './signals/RecordingChip';
 import { DrawerScrim } from './ribbon/DrawerScrim';
 import { useOnAirLiveReport } from './onair/useOnAirLiveReport';
 import { useAskMidnight } from './ask/AskChat';
+import { useYtmHealthPoll } from './unwind/ytmusic/ytmSearchStore';
 
 export function App() {
   const active = usePlaceStore((s) => s.active);
@@ -38,6 +39,8 @@ export function App() {
   useOnAirLiveReport();
   // The Ask thread lives in memory for the whole app and is cleared at midnight.
   useAskMidnight();
+  // YouTube Music search's health, for the Unwind chip and Tools, Health: at boot, then every 30 minutes while visible.
+  useYtmHealthPoll();
 
   return (
     <Stage>

@@ -31,6 +31,7 @@ const base = (over: Partial<SourceSnapshot> = {}): SourceSnapshot => ({
   security: { status: 'ready', summary: { reachable: true, stale: false } as never, readAt: NOW - min(2) },
   weather: { reading: { fetchedAt: NOW - min(5) } as never, failed: false },
   music: { at: NOW - 1000 },
+  ytm: { state: 'ok', since: null, reason: null, lastOk: Math.floor((NOW - min(3)) / 1000), canaryAt: null, on: true, left: 57, until: null, back: null },
   reports: {
     tasks: { okAt: NOW - min(1), last: 'ok' },
     sound: { okAt: NOW - min(1), last: 'ok' },
@@ -50,9 +51,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('lists the eight sources in order, every one fresh when every store is', () => {
+it('lists the nine sources in order, every one fresh when every store is', () => {
   const rows = buildSources(base());
-  expect(rows.map((r) => r.name)).toEqual(['Calendar', 'Tasks', 'Agents', 'Home', 'Sound', 'Music', 'Weather', 'Box']);
+  expect(rows.map((r) => r.name)).toEqual(['Calendar', 'Tasks', 'Agents', 'Home', 'Sound', 'Music', 'YouTube Music search', 'Weather', 'Box']);
   expect(rows.every((r) => r.tone === 'ok')).toBe(true);
 });
 

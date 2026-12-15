@@ -95,7 +95,7 @@ it('draws nothing until it is opened, then the rail of five groups, the build st
   await pick('Health');
   expect(screen.getByRole('list', { name: 'Sources' })).toBeTruthy();
   expect(drawer.textContent).toContain('Keys');
-  expect(screen.getAllByRole('button', { name: /^Retry / })).toHaveLength(8);
+  expect(screen.getAllByRole('button', { name: /^Retry / })).toHaveLength(9);
   await pick('Lights and home');
   expect(screen.getByRole('list', { name: 'Key lights' })).toBeTruthy();
   expect(screen.getByRole('list', { name: 'Light sync' })).toBeTruthy();
