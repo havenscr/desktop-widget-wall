@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconChevronRight, IconExternalLink, IconLink, IconPin, IconPlaylistAdd, IconTag, IconX } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
-import { MENU_WIDTH, place } from './AddToPlaylist';
+import { MENU_WIDTH, place, placeBeside } from './AddToPlaylist';
 import { kindName, refKey } from './links';
 import { PinPlaceRows } from './PinPlaces';
 import { pinnedAt, usePins } from './pins';
 import type { SavedItem } from './saved';
+import { TagTicks, TICKS_TWO_W, TICKS_W, tickCount } from './TagTicks';
 import { useMenuLife } from './useMenuLife';
 
 export interface RowMenuProps {
@@ -15,7 +16,8 @@ export interface RowMenuProps {
   anchor: HTMLElement;
   host: HTMLElement;
   onEdit: () => void;
-  onTag: () => void;
+  /** "Edit tags..." at the foot of the tick list: opens the sheet of the whole set. */
+  onEditTags: () => void;
   onOpen: () => void;
   /** The library adds these two, so touch reaches what its rows show on hover only: "Add to a playlist" (videos) and "Remove from the list". */
   onAdd?: () => void;
@@ -33,32 +35,38 @@ export interface RowMenuProps {
 
 /**
  * The menu of one Watch list row (right-click, or Shift+F10 or the Menu key on a focused row): "Edit link", "Open on YouTube" and
- * "Tag as...", then (below a line) "Pin to the left" for a video, live stream, playlist or Twitch channel. A playlist made on the
- * wall has no link to edit or open and is never pinned: its menu is "Tag as..." alone; a channel is never pinned either. "Pin to
+ * "Tags", then (below a line) "Pin to the left" for a video, live stream, playlist or Twitch channel. A playlist made on the
+ * wall has no link to edit or open and is never pinned: its menu is "Tags" alone; a channel is never pinned either. "Tags" (or
+ * ArrowRight on it) swaps the menu for the tick list (`TagTicks`), beside the card, which stays open tick after tick. "Pin to
  * the left" (or ArrowRight on it) swaps the menu for the three places (`PinPlaceRows`); a pick replaces that place and closes,
  * ArrowLeft goes back. An item already pinned shows the row disabled, naming its place. Its life is the pin menu's
  * (`useMenuLife`): Escape, a press elsewhere, a choice and a few seconds with the pointer away close it.
  */
-export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRemove, onClose, byKeyboard = false, limit, ceiling, onCramped }: RowMenuProps) {
+export function RowMenu({ item, anchor, host, onEdit, onEditTags, onOpen, onAdd, onRemove, onClose, byKeyboard = false, limit, ceiling, onCramped }: RowMenuProps) {
   const menu = useRef<HTMLDivElement | null>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
-  const [view, setView] = useState<'root' | 'chooser'>('root');
+  const [view, setView] = useState<'root' | 'chooser' | 'tags'>('root');
   const onKeyDown = useMenuLife(menu, onClose, byKeyboard, view);
   const key = refKey(item);
   const canPin = item.kind !== 'own' && item.kind !== 'channel';
   const pinnedIn = usePins((s) => pinnedAt(s.places, key));
-  // Back from the chooser, focus lands on the Pin row (this runs after `useMenuLife` put it on the first row).
-  const back = useRef(false);
+  // Back from the places or the ticks, focus lands on the row that opened them (this runs after `useMenuLife` put it on the first row).
+  const back = useRef<string | null>(null);
   useEffect(() => {
     if (view !== 'root' || !back.current) return;
-    back.current = false;
-    menu.current?.querySelector<HTMLButtonElement>('.u-lib-pinrow')?.focus();
+    menu.current?.querySelector<HTMLButtonElement>(back.current)?.focus();
+    back.current = null;
   }, [view]);
+  const width = view !== 'tags' ? MENU_WIDTH : tickCount(item) > 8 ? TICKS_TWO_W : TICKS_W;
   const cramped = useRef(onCramped);
   cramped.current = onCramped;
   useLayoutEffect(() => {
     const put = () => {
-      const p = place(host, anchor, 'anchor', menu.current?.offsetHeight ?? 0, limit, MENU_WIDTH, ceiling);
+      // A tick can take the row out from under its menu (its group, its chip): the menu stays where it is.
+      if (!anchor.isConnected) return;
+      const tall = menu.current?.offsetHeight ?? 0;
+      // In the Watch card (the host with a ceiling) the tick list goes beside the card; in the library it stays under its row.
+      const p = view === 'tags' && ceiling ? placeBeside(host, anchor, tall, width) : place(host, anchor, 'anchor', tall, limit, width, ceiling);
       // Only a real move re-renders: the observer fires on every step of the card growing, most of them place it where it is.
       setAt((was) => (was && was.left === p.left && was.top === p.top ? was : { left: p.left, top: p.top }));
       if (p.cramped) cramped.current?.();
@@ -69,20 +77,24 @@ export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRe
     const watch = new ResizeObserver(put);
     watch.observe(host);
     return () => watch.disconnect();
-    // The chooser is taller than the actions: it is placed again when the view changes.
-  }, [host, anchor, limit, ceiling, view]);
+    // The places and the ticks are taller than the actions: the menu is placed again when the view changes.
+  }, [host, anchor, limit, ceiling, view, width]);
   const site = item.kind === 'twitch' ? 'Twitch' : 'YouTube';
-  const style = at ? { left: at.left, top: at.top, width: MENU_WIDTH } : { left: 0, top: 0, width: MENU_WIDTH, visibility: 'hidden' as const };
+  const style = at ? { left: at.left, top: at.top, width } : { left: 0, top: 0, width, visibility: 'hidden' as const };
   const choose = (act: () => void, restore: boolean) => () => {
     act();
     onClose(restore);
   };
   const keyBox = (e: React.KeyboardEvent) => {
     onKeyDown(e);
-    if (e.key === 'ArrowLeft' && view === 'chooser') {
+    if (e.key === 'ArrowLeft' && view !== 'root') {
       e.preventDefault();
-      back.current = true;
+      back.current = view === 'tags' ? '.u-lib-tagrow' : '.u-lib-pinrow';
       setView('root');
+    }
+    if (e.key === 'ArrowRight' && view === 'root' && document.activeElement?.classList.contains('u-lib-tagrow')) {
+      e.preventDefault();
+      setView('tags');
     }
     if (e.key === 'ArrowRight' && view === 'root' && pinnedIn < 0 && document.activeElement?.classList.contains('u-lib-pinrow')) {
       e.preventDefault();
@@ -90,7 +102,7 @@ export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRe
     }
   };
   return createPortal(
-    <div ref={menu} className={`u-pin-menu w-rowmenu${view === 'chooser' ? ' u-lib-chooser' : ''}`} role="menu" aria-label={`Options for ${item.label}`} style={style} onKeyDown={keyBox}>
+    <div ref={menu} className={`u-pin-menu w-rowmenu${view === 'chooser' ? ' u-lib-chooser' : view === 'tags' ? ' tags' : ''}`} role="menu" aria-label={`Options for ${item.label}`} style={style} onKeyDown={keyBox}>
       {view === 'chooser' ? (
         <PinPlaceRows
           name={item.label}
@@ -99,6 +111,8 @@ export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRe
             onClose(true);
           }}
         />
+      ) : view === 'tags' ? (
+        <TagTicks item={item} onEditTags={choose(onEditTags, false)} />
       ) : (
         <>
           {item.kind === 'own' ? null : (
@@ -115,9 +129,10 @@ export function RowMenu({ item, anchor, host, onEdit, onTag, onOpen, onAdd, onRe
               )}
             </>
           )}
-          <button type="button" role="menuitem" {...tip(`Give this ${kindName(item.kind).toLowerCase()} tags, to find it under a chip`)} onClick={choose(onTag, false)}>
+          <button type="button" role="menuitem" className="u-lib-tagrow" {...tip(`Give this ${kindName(item.kind).toLowerCase()} tags, to find it under a chip`)} onClick={() => setView('tags')}>
             <IconTag size={20} aria-hidden="true" />
-            <span>Tag as...</span>
+            <span>Tags</span>
+            <IconChevronRight className="u-lib-chev" size={18} aria-hidden="true" />
           </button>
           {onAdd && item.kind === 'video' ? (
             <button type="button" role="menuitem" {...tip('Put this video in a playlist made on the wall')} onClick={choose(onAdd, false)}>

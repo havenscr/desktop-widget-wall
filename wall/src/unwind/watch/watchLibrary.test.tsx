@@ -28,7 +28,7 @@ const flush = async (ms = 0) => {
 const card = () => document.querySelector<HTMLElement>('.w-card')!;
 const lib = () => document.querySelector<HTMLElement>('.lib');
 const openBtn = () => document.querySelector<HTMLButtonElement>('.w-openlib')!;
-const rowNames = () => [...document.querySelectorAll('.lib-grid .w-play')].map((b) => b.getAttribute('aria-label'));
+const rowNames = () => [...document.querySelectorAll('.lib-grid .w-play')].map((b) => b.getAttribute('aria-label')!.replace(/, tagged .*/, ''));
 const rail = (pick: string) => document.querySelector<HTMLButtonElement>(`.lib-r[data-rail="${pick}"]`)!;
 const open = async () => {
   fireEvent.pointerEnter(card());
@@ -128,7 +128,7 @@ const withPlaylist = () => {
     },
   });
 };
-const row = (name: string) => [...document.querySelectorAll<HTMLElement>('.lib-grid .w-row')].find((r) => r.querySelector('.w-play')?.getAttribute('aria-label') === name)!;
+const row = (name: string) => [...document.querySelectorAll<HTMLElement>('.lib-grid .w-row')].find((r) => r.querySelector('.w-play')?.getAttribute('aria-label')?.replace(/, tagged .*/, '') === name)!;
 const menuItem = (text: string) => [...document.querySelectorAll<HTMLElement>('.w-rowmenu [role="menuitem"]')].find((b) => b.textContent === text)!;
 const rowMenuOn = async (name: string) => {
   fireEvent.contextMenu(row(name));
@@ -177,17 +177,17 @@ describe('the row actions', () => {
     expect(document.querySelectorAll('.w-name-in')).toHaveLength(0);
   });
 
-  it('tags and link open on the row the menu was opened on, once', async () => {
+  it('the tick list and the link field act on the row the menu was opened on, once', async () => {
     render(<WatchCard />);
     await open();
     await rowMenuOn('Lofi radio');
-    fireEvent.click(menuItem('Tag as...'));
+    fireEvent.click(menuItem('Tags'));
     await flush(0);
-    expect(lib()!.querySelectorAll('.w-tagbox')).toHaveLength(1);
-    expect(document.querySelectorAll('.w-tagbox')).toHaveLength(1);
-    expect(lib()!.querySelector('li[data-key="live:Abcdefghij2"] .w-tagbox')).not.toBeNull();
-    fireEvent.keyDown(lib()!.querySelector('.w-tagbox input')!, { key: 'Escape' });
+    fireEvent.click([...lib()!.querySelectorAll<HTMLElement>('.w-tick')].find((b) => b.textContent === 'Chill')!);
+    expect(useWatchStore.getState().saved.filter((i) => i.tags?.includes('Chill')).map((i) => i.id)).toEqual(['Abcdefghij2']);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await flush(0);
+    expect(document.querySelector('.w-tick')).toBeNull();
     await rowMenuOn('Zebra beats');
     fireEvent.click(menuItem('Edit link'));
     await flush(0);

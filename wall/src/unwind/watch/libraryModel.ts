@@ -2,6 +2,7 @@ import { chipCounts, filterItems, sortItems, type ChipCounts, type ChipId, type 
 import type { OwnLists, OwnVideo } from './ownLists';
 import { spanText } from './OwnParts';
 import type { SavedItem } from './saved';
+import type { WatchTag } from './tagSet';
 
 /** What the library's rail has chosen: everything, what played, what never did, a kind or tag chip, or one of the owner's own playlists. */
 export type RailPick = 'all' | 'recent' | 'never' | ChipId | `own:${string}`;
@@ -23,8 +24,8 @@ export interface RailCounts extends ChipCounts {
   lists: { id: string; name: string; count: number }[];
 }
 
-export function railCounts(items: readonly SavedItem[], lists: OwnLists): RailCounts {
-  const base = chipCounts(items);
+export function railCounts(items: readonly SavedItem[], lists: OwnLists, set: readonly WatchTag[] = []): RailCounts {
+  const base = chipCounts(items, set);
   const played = items.filter((i) => i.lastPlayedAt !== undefined).length;
   return {
     ...base,
@@ -43,15 +44,15 @@ export function pickExists(counts: RailCounts, pick: RailPick): boolean {
   return pick !== 'twitch' || counts.twitch > 0;
 }
 
-/** The saved items under a rail pick that match the typed words, in the order asked. A picked own playlist shows its videos instead (`playlistVideos`). */
-export function libraryItems(items: readonly SavedItem[], pick: RailPick, text: string, sort: ListSort, live?: LiveIds, newestAt?: NewestAt): SavedItem[] {
+/** The saved items under a rail pick that match the typed words, in the order asked (`keep`: the row whose menu is open stays in). A picked own playlist shows its videos instead (`playlistVideos`). */
+export function libraryItems(items: readonly SavedItem[], pick: RailPick, text: string, sort: ListSort, live?: LiveIds, newestAt?: NewestAt, keep: string | null = null): SavedItem[] {
   if (pick.startsWith('own:')) return [];
   let pool = items;
   let chip: ChipId = 'all';
   if (pick === 'recent') pool = items.filter((i) => i.lastPlayedAt !== undefined);
   else if (pick === 'never') pool = items.filter((i) => i.lastPlayedAt === undefined);
   else if (pick !== 'all') chip = pick as ChipId;
-  return sortItems(filterItems(pool, chip, text), sort, live, newestAt);
+  return sortItems(filterItems(pool, chip, text, keep), sort, live, newestAt);
 }
 
 /** The videos of an own playlist as rows (a saved video that is in the list keeps its saved name); the typed words filter them. */

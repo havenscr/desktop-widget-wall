@@ -21,9 +21,10 @@ import { useOwnLists } from './ownLists';
 import type { SavedItem } from './saved';
 import { RowMenu } from './RowMenu';
 import { SortChip } from './SortChip';
-import { TagField } from './TagField';
+import { TagDots } from './TagDots';
+import { TagEditor } from './TagEditor';
 import { ModeSwitch } from './ModeSwitch';
-import { KindIcon, LinkField, NameField, TagPills } from './WatchCard';
+import { KindIcon, LinkField, NameField } from './WatchCard';
 import { useWatchStore } from './store';
 import { ChannelRow } from './ChannelRow';
 import { newestAtFor, useChannelStore } from './channelStore';
@@ -74,7 +75,8 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const [chosen, setPick] = useState<RailPick>(ALL_PICK);
   // The library renames in its own place: the card's `editing` (behind the panel) is never set from here.
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [tagging, setTagging] = useState<string | null>(null);
+  // The Edit tags sheet, and the row its tick list was on (null: it came from the sort menu).
+  const [tagSheet, setTagSheet] = useState<{ from: string | null } | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
@@ -96,7 +98,15 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const wheelAcc = useRef({ sum: 0, at: -1e9, locked: false, dir: 0 });
   // The page behind is dimmed and inert, a press on the scrim closes the panel, and window Escape listeners step aside (see DrawerScrim).
   useBehindDrawer(panelRef, onClose, 'opener');
-  const counts = useMemo(() => railCounts(saved, lists), [saved, lists]);
+  const tagSet = useWatchStore((s) => s.tagSet);
+  // A renamed tag stays picked in the rail (`tagMove` is followed once, before the panel is drawn).
+  const tagMove = useWatchStore((s) => s.tagMove);
+  const [followed, setFollowed] = useState(tagMove);
+  if (tagMove !== followed) {
+    setFollowed(tagMove);
+    if (tagMove && chosen === tagMove.from) setPick(tagMove.to as RailPick);
+  }
+  const counts = useMemo(() => railCounts(saved, lists, tagSet), [saved, lists, tagSet]);
   const pick = pickExists(counts, chosen) ? chosen : ALL_PICK;
   const listId = pickedList(pick);
   const listTotal = listId ? (lists[listId]?.items.length ?? 0) : saved.length;
@@ -105,8 +115,8 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const channelShorts = useChannelStore((s) => s.shorts);
   const newestAt = useMemo(() => newestAtFor({ feeds: channelFeeds, shorts: channelShorts }), [channelFeeds, channelShorts]);
   const shown = useMemo(
-    () => (listId ? playlistVideos(saved, lists, listId, text) : libraryItems(saved, pick, text, view.sort, live, newestAt)),
-    [saved, lists, pick, listId, text, view.sort, live, newestAt],
+    () => (listId ? playlistVideos(saved, lists, listId, text) : libraryItems(saved, pick, text, view.sort, live, newestAt, rowMenu?.key ?? null)),
+    [saved, lists, pick, listId, text, view.sort, live, newestAt, rowMenu?.key],
   );
   const narrowed = pick !== ALL_PICK || text.trim() !== '';
   const playingKey = playing ? refKey(playing) : null;
@@ -167,10 +177,8 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
     removeFocus(key);
     st.remove(key);
   };
-  const tagDone = (next: string) => {
-    setTagging(null);
-    setTimeout(() => document.querySelector<HTMLElement>(`.lib-grid li[data-key="${next}"] .w-play`)?.focus(), 0);
-  };
+  /** A row by its key, or the filter field when its new tags took it out of this part of the library. */
+  const rowOr = (key: string) => document.querySelector<HTMLElement>(`.lib-grid li[data-key="${key}"] .w-play`) ?? field.current;
   const openRowMenu = (e: { currentTarget: HTMLElement; preventDefault: () => void }, key: string, byKeyboard: boolean) => {
     e.preventDefault();
     setMenu(null);
@@ -187,12 +195,6 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       return (
         <li key={key}>
           <NameField item={item} onDone={() => (setRenaming(null), setTimeout(() => document.querySelector<HTMLElement>(`.lib-grid li[data-key="${key}"] .w-play`)?.focus(), 0))} />
-        </li>
-      );
-    if (!inside && tagging === key)
-      return (
-        <li key={key} data-key={key}>
-          <TagField item={item} icon={<KindIcon kind={item.kind} />} onDone={tagDone} />
         </li>
       );
     if (!inside && linking === key)
@@ -229,10 +231,10 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
               }}
             >
               <RowLead item={item} mode={mode} glyph={<KindIcon kind="own" />} tipProps={tip(kindName('own'))} />
-              <RowText item={item} mode={mode} sub={countText(count)} when={rowDate(item, view.sort, now, mode === 'list', live)}>
+              <RowText item={item} mode={mode} tags={item.tags} sub={countText(count)} when={rowDate(item, view.sort, now, mode === 'list', live)}>
                 {item.label}
               </RowText>
-              <TagPills tags={item.tags} label={item.label} mode={mode} />
+              <TagDots tags={item.tags} label={item.label} mode={mode} />
               <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />
             </button>
             <button
@@ -266,7 +268,6 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
           now={now}
           inCall={inCall}
           playingId={playing?.kind === 'video' ? playing.id : null}
-          tags={<TagPills tags={item.tags} label={item.label} mode={mode} />}
           onMenu={(e, byKeyboard) => openRowMenu(e, key, byKeyboard)}
           onRename={() => setRenaming(key)}
           onRemove={() => removeRow(key)}
@@ -286,10 +287,10 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
             onClick={() => (on ? undefined : inside ? playOwn(inside, item.id) : st.play(item))}
           >
             <RowLead item={item} mode={mode} glyph={<KindIcon kind={item.kind} />} tipProps={tip(kindName(item.kind))} />
-            <RowText item={item} mode={mode} when={rowDate(item, view.sort, now, mode === 'list', live)}>
+            <RowText item={item} mode={mode} tags={inside ? undefined : item.tags} when={rowDate(item, view.sort, now, mode === 'list', live)}>
               {item.label}
             </RowText>
-            {inside ? null : <TagPills tags={item.tags} label={item.label} mode={mode} />}
+            {inside ? null : <TagDots tags={item.tags} label={item.label} mode={mode} />}
             <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />
             {on ? <span className="w-on">On</span> : null}
           </button>
@@ -359,7 +360,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
         />
       </form>
       <div className="lib-sort">
-        <SortChip value={view.sort} onPick={view.setSort} />
+        <SortChip value={view.sort} onPick={view.setSort} onEditTags={() => setTagSheet({ from: null })} />
       </div>
       <div className="lib-mode">
         <ModeSwitch mode={mode} onMode={view.setMode} />
@@ -447,16 +448,21 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
           host={panel}
           byKeyboard={rowMenu.byKeyboard}
           onEdit={() => setLinking(rowMenu.key)}
-          onTag={() => setTagging(rowMenu.key)}
+          onEditTags={() => setTagSheet({ from: rowMenu.key })}
           onAdd={() => setMenu({ key: rowMenu.key, anchor: rowMenu.anchor })}
           onRemove={() => (rowMenuItem.kind === 'own' ? setAsking(rowMenu.key) : removeRow(rowMenu.key))}
           onOpen={() => void openInBrowser(rowMenuItem).then((ok) => (ok ? undefined : showError('Could not open the browser.')))}
           onClose={(restore) => {
-            const anchor = rowMenu.anchor;
+            const { anchor, key } = rowMenu;
             setRowMenu(null);
-            if (restore) anchor.querySelector<HTMLElement>('.w-play')?.focus();
+            if (!restore) return;
+            if (anchor.isConnected && pick === ALL_PICK) anchor.querySelector<HTMLElement>('.w-play')?.focus();
+            else setTimeout(() => rowOr(key)?.focus(), 0);
           }}
         />
+      ) : null}
+      {tagSheet && panel ? (
+        <TagEditor host={panel} near={panel} back={() => (tagSheet.from ? rowOr(tagSheet.from) : panel.querySelector<HTMLElement>('.w-sortchip'))} onClose={() => setTagSheet(null)} />
       ) : null}
       {menu && menuItem && panel ? <AddMenu video={savedVideo(menuItem)} anchor={menu.anchor} host={panel} onClose={() => setMenu(null)} /> : null}
     </div>,

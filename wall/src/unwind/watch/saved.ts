@@ -219,6 +219,12 @@ function readsLossy(raw: string): boolean {
   }
 }
 
+/** True when the stored list is missing or reads back whole: nothing in it would be dropped. */
+export function savedReadsWhole(): boolean {
+  const raw = localStorage.getItem(SAVED_KEY);
+  return raw === null || raw === '' || !readsLossy(raw);
+}
+
 function rawSlot(n: number): string {
   return n === 1 ? RAW_BACKUP_KEY : `${RAW_BACKUP_KEY}-${n}`;
 }

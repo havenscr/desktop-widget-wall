@@ -4,6 +4,7 @@ import { compactCount } from '../ytmusic/model';
 import { kindName } from './links';
 import type { ListMode } from './listViewStore';
 import { ownThumb, lengthText } from './OwnParts';
+import { SubLine } from './TagDots';
 import { LookCover, OwnCoverLead, YtCoverLead } from './PlaylistCover';
 import type { SavedItem } from './saved';
 
@@ -62,19 +63,21 @@ function subLine(item: SavedItem, mode: ListMode, when?: string | null): string 
  * (what the item is, or the count of an own playlist) in 16 px text; the title takes up to two lines of 18 px (box 40),
  * so a name is never cut.
  */
-export function RowText({ item, mode, sub, subNode, when, children }: { item: SavedItem; mode: ListMode; sub?: string; /** A made sub line (a channel's), used instead of `sub`. */ subNode?: ReactNode; when?: string | null; children: string }) {
+export function RowText({ item, mode, sub, tags, when, children }: { item: SavedItem; mode: ListMode; sub?: string; /** The item's tags, as dots after the line (left out where a row shows none). */ tags?: readonly string[]; when?: string | null; children: string }) {
   if (mode === 'list')
     return (
       <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
         {children}
       </FitTitle>
     );
+  const line = sub !== undefined ? [when, sub].filter(Boolean).join(' · ') : subLine(item, mode, when);
   return (
     <span className="w-text">
       <FitTitle top={18} boxH={40} lh={1.1} className="w-label">
         {children}
       </FitTitle>
-      <span className="w-sub">{subNode !== undefined ? subNode : sub !== undefined ? [when, sub].filter(Boolean).join(' · ') : subLine(item, mode, when)}</span>
+      {/* Beside dots a narrow line keeps its first part (the date, else the length). */}
+      {tags?.length ? <SubLine text={line} short={line.split(' · ')[0]!} tags={tags} /> : <span className="w-sub">{line}</span>}
     </span>
   );
 }

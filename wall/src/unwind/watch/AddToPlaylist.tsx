@@ -74,6 +74,20 @@ export function place(host: HTMLElement, anchor: HTMLElement, edge: 'host' | 'an
   return { left: edge === 'host' ? host.offsetWidth - width : left, top };
 }
 
+/**
+ * The tick list of a Watch card row: beside the card, on its left, level with the row, so the row and its dots stay in view while tags are
+ * ticked. It ends inside the card where it fits, and never leaves the stage. `cramped` when the card is shorter than the list.
+ */
+export function placeBeside(host: HTMLElement, anchor: HTMLElement, height: number, width: number): Place {
+  const h = host.getBoundingClientRect();
+  const scale = host.offsetWidth > 0 && h.width > 0 ? h.width / host.offsetWidth : 1;
+  const tall = host.clientHeight || host.offsetHeight;
+  const hostY = (h.top - (host.closest('.stage')?.getBoundingClientRect().top ?? 0)) / scale;
+  const level = (anchor.getBoundingClientRect().top - h.top) / scale;
+  const top = Math.max(8 - hostY, Math.min(Math.max(0, Math.min(level, tall - height)), STAGE_H - 8 - hostY - height));
+  return { left: -(width + 12), top, cramped: height > tall + 0.5 };
+}
+
 export function AddMenu({
   video,
   anchor,

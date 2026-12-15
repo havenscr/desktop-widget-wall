@@ -1716,151 +1716,39 @@ button.ws-play[aria-disabled='true'] {
   }
 }
 
-/* A tag pill (Watch list v2, mockup gen.py): 16 px, teal border, radius 6. A row shows up to two before its buttons. */
-.tag {
+/* The tags of a row as round marks (curated tags, drawing D1): the icon in the tag's colour inside a thin ring of it; `--tag` is set inline. */
+.w-dot {
   flex: none;
-  display: inline-block;
-  max-width: 96px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: inline-grid;
+  place-items: center;
   box-sizing: border-box;
-  height: 24px;
-  padding: 0 6px;
-  font: 700 16px/22px var(--body);
-  color: #1fd3c8;
-  border: 1px solid rgba(31, 211, 200, 0.5);
-  border-radius: 6px;
+  border-radius: 50%;
+  color: var(--tag);
+  background: color-mix(in srgb, var(--tag) 16%, transparent);
+  border: 1.5px solid var(--tag);
 }
-/* A row's pills lie over the empty end of its label (never in the flow, so the label is as on a row with no tags); JS picks the mode that fits. */
+.w-dots {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.w-dotmore {
+  color: #e9e3ff;
+  font: 600 16px/20px var(--body);
+}
 .w-play {
   position: relative;
 }
-.w-tags {
+/* A list-view row has no second line: its dots lie over the empty end of its label (never in the flow, so the label is as on a row with no
+   tags); JS shows as many as fit. */
+.w-dots.at-end {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  display: flex;
-  gap: 4px;
-  pointer-events: auto;
-}
-/* A row's pills take their natural width: JS gives way two, one, #N, none by what fits, so no tag is ever cut. */
-.w-tags .tag {
-  max-width: none;
-}
-.w-tags[data-mode='none'] {
-  display: none;
-}
-.w-tags .cnt,
-.w-tags[data-mode='count'] .t1,
-.w-tags[data-mode='count'] .t2,
-.w-tags[data-mode='one'] .t2 {
-  display: none;
-}
-.w-tags[data-mode='count'] .cnt {
-  display: inline-block;
-}
-/* "Tag as...": the tags so far as removable pills, the field after them, scrolling sideways when they run long. */
-.w-tagbox {
-  flex: 1;
-  min-width: 0;
-  height: 36px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-.w-tagbox::-webkit-scrollbar {
-  display: none;
-}
-.w-tagbox:focus-within {
-  outline: 2px solid rgba(53, 230, 234, 0.6);
-}
-.w-tagbox .w-tagon {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  max-width: none;
-  padding-right: 2px;
-}
-/* Cut pills stay in the reading and tab order (a focus scrolls them whole into view); only the pointer skips them. */
-.w-tagbox .w-tagon.cut {
-  opacity: 0;
-  pointer-events: none;
-}
-.w-tagwrap {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  display: flex;
-}
-/* Over the place of the pills cut at the left, inside the box, which it does not push. A click scrolls the box to its start. */
-.w-tagmore {
-  position: absolute;
-  left: 7px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 1;
-  width: 40px;
-  cursor: pointer;
-  text-align: center;
-  white-space: nowrap;
-  font: 600 16px/1 var(--body);
-  color: var(--cyan);
-}
-.w-tagx {
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  border-radius: 4px;
-  color: inherit;
-}
-.w-tagx:hover {
-  background: rgba(31, 211, 200, 0.18);
-}
-.w-tagin {
-  flex: none;
-  width: 120px;
-  min-width: 80px;
-  height: 30px;
-  font: 19px/1 var(--body);
-  color: var(--tx);
-  background: none;
-  border: 0;
-  outline: 0;
-  padding: 0 4px;
-}
-.w-tagin::placeholder {
-  color: var(--faint);
-}
-.w-suggest {
-  display: flex;
-  gap: 6px;
-  height: 32px;
-  align-items: center;
-  padding-left: 42px;
-}
-.w-suggest-tag {
-  cursor: pointer;
-  background: none;
-}
-.w-suggest-tag:hover {
-  background: rgba(31, 211, 200, 0.14);
-}
-.w-suggest-tag:focus-visible,
-.w-tagx:focus-visible {
-  outline: 3px solid var(--cyan);
-  outline-offset: 2px;
 }
 /* Fit check only: the same card with every row's tags hidden, to compare its labels with the tagged ones. */
-.no-tags-probe .w-tags {
+.no-tags-probe .w-dots {
   display: none !important;
 }
 
@@ -1984,6 +1872,20 @@ button.ws-play[aria-disabled='true'] {
 .w-row.on .w-sub {
   color: var(--cyan);
 }
+/* With tags the line is its text, then the dots 8 px after it (2 px taller than the line, so nothing clips them; the text itself still clips). */
+.w-sub.has-dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  overflow: visible;
+}
+.w-subtext {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* Small: 64 px rows, a 96 x 54 picture, the title at 18 px (up to two lines) over a 16 px line, the length and views beside each other in the 16 px line; a 16 px gutter between the parts. */
 .w-list.m-small .w-row,
@@ -2006,9 +1908,6 @@ button.ws-play[aria-disabled='true'] {
 .w-list.m-small .w-thumbpic.tile .own-tile {
   width: 30px !important;
   height: 30px !important;
-}
-.w-list.m-small .w-tags {
-  top: 22px;
 }
 .w-list.m-small .w-row.on .w-on,
 .w-list.m-large .w-row.on .w-on {
@@ -2056,15 +1955,6 @@ button.ws-play[aria-disabled='true'] {
 .w-list.m-large .w-text {
   flex: none;
   padding: 0 2px;
-}
-/* The pills lie over the picture's bottom left corner (the length takes the right one), never on the title. */
-.w-list.m-large .w-tags {
-  top: 94px;
-  left: 6px;
-  transform: none;
-}
-.w-list.m-large .w-tags .tag {
-  background: rgba(10, 7, 28, 0.88);
 }
 .w-len {
   position: absolute;
@@ -3237,4 +3127,227 @@ button.ws-play[aria-disabled='true'] {
   font-size: 17px;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* Curated tags (drawing D1). A tag's chip wears its colour and icon; the chosen one fills. */
+.w-chip.tagged {
+  color: var(--tag);
+  background: color-mix(in srgb, var(--tag) 12%, transparent);
+  border: 2px solid var(--tag);
+  padding: 0 11px;
+}
+.w-chip.tagged:hover {
+  background: color-mix(in srgb, var(--tag) 22%, transparent);
+}
+.w-chip.tagged.on {
+  color: #fff;
+  background: color-mix(in srgb, var(--tag) 42%, transparent);
+}
+/* "Edit tags..." at the foot of the sort menu: under the groupings, level with the last orders. */
+.w-sortmenu .w-sortedit {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  height: 44px;
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
+}
+/* In the small view the dots are taller than their line: 2 px more air under the title. */
+.m-small .w-sub.has-dots {
+  margin-top: 2px;
+}
+/* The tick list in the row menu: one column, or two when there are more than eight, read down. */
+.u-pin-menu.w-rowmenu.tags {
+  box-sizing: border-box;
+}
+.w-ticks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.w-ticks.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+  column-gap: 6px;
+}
+.u-pin-menu.w-rowmenu.tags button.w-tick {
+  grid-template-columns: 20px 26px minmax(0, 1fr);
+  height: 44px;
+}
+.u-pin-menu.w-rowmenu.tags button.w-tick.on {
+  background: rgba(0, 229, 255, 0.1);
+}
+.u-pin-menu.w-rowmenu.tags button.w-tick.on:is(:hover, :focus-visible) {
+  background: rgba(0, 229, 255, 0.2);
+}
+.u-pin-menu.w-rowmenu.tags button.w-tickedit {
+  height: 44px;
+}
+.u-pin-menu button .w-dot {
+  display: inline-grid;
+  overflow: visible;
+}
+.u-pin-menu button .w-tickbox {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgba(220, 211, 251, 0.6);
+  border-radius: 5px;
+}
+.w-tick.on .w-tickbox {
+  color: #10062a;
+  background: #00e5ff;
+  border-color: #00e5ff;
+}
+.w-tickname {
+  flex: 1;
+  min-width: 0;
+}
+/* The Edit tags sheet: the set on the left, the chosen tag on the right, two boxes of the look popover's kind. */
+.w-tagedit {
+  position: absolute;
+  z-index: 80;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  outline: none;
+  color: #e9e3ff;
+  font: 17px/1.2 var(--body);
+}
+.w-tagpane {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  border-radius: 16px;
+  background: #1a0e33;
+  border: 2px solid #00e5ff;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+}
+.w-tagpane.list {
+  width: 540px;
+}
+.w-tagpane.one {
+  width: 440px;
+}
+.w-taghead,
+.w-tagfoot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  white-space: nowrap;
+}
+.w-taghead {
+  margin-bottom: 10px;
+}
+.w-tagfoot {
+  margin-top: 12px;
+}
+.w-tagtitle {
+  font: 700 20px/1.2 var(--body);
+  color: #fff;
+}
+.w-tagnote {
+  color: #a99bd6;
+  font-size: 16px;
+}
+.w-tagscroll {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.w-taggrid,
+.w-tagout {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.w-taggrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.w-tagrow {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: #24154a;
+}
+.w-tagrow.on {
+  border-color: #00e5ff;
+  background: #2f1d5e;
+}
+.w-tagrow.drag {
+  opacity: 0.6;
+}
+.w-taggrip,
+.w-tagpick {
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.w-taggrip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  color: #a99bd6;
+  cursor: grab;
+  touch-action: none;
+}
+.w-tagpick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 8px;
+  text-align: left;
+}
+.w-taggrip:hover,
+.w-tagpick:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.w-taggrip:focus-visible,
+.w-tagpick:focus-visible {
+  outline: 3px solid #7ff3ff;
+  outline-offset: -3px;
+}
+.w-tagoutrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  white-space: nowrap;
+}
+.w-tagerr {
+  min-height: 20px;
+  margin-top: 10px;
+  color: #ffb3c1;
+  font-size: 16px;
+}
+.w-tagpane .w-lookfoot {
+  margin-top: 6px;
+}
+.w-tagpane .w-lookreset.armed {
+  color: #10062a;
+  background: #ffb3c1;
+  font-weight: 700;
+}
+.w-tagnew[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
 }

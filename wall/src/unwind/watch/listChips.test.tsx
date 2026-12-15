@@ -141,7 +141,7 @@ describe('the chip row', () => {
     seed();
     render(<WatchCard />);
     await flush();
-    expect([...document.querySelectorAll('.w-chip')].map((b) => b.textContent)).toEqual(['All4', 'Live1', 'Videos2', 'Playlists0', 'Twitch1', '#lofi2', '#sleep1']);
+    expect([...document.querySelectorAll('.w-chip')].map((b) => b.textContent)).toEqual(['All4', 'Live1', 'Videos2', 'Playlists0', 'Twitch1', 'Lofi2', 'Sleep1']);
     expect(count()).toBe('4 saved');
     expect(chip('All').getAttribute('aria-pressed')).toBe('true');
   });
@@ -163,7 +163,7 @@ describe('the chip row', () => {
     await click(chip('Videos'));
     expect(labels()).toEqual(['Night drive mix', 'Apple orchard']);
     expect(count()).toBe('2 of 4');
-    await click(chip('#lofi'));
+    await click(chip('Lofi'));
     expect(labels()).toEqual(['Night drive mix', 'Rain radio']);
     await click(chip('All'));
     expect(count()).toBe('4 saved');
@@ -235,7 +235,7 @@ describe('the chip row at its width', () => {
     await flush();
     expect(shown()).toEqual(['All', 'Live', 'Videos']);
     expect(more()!.textContent).toBe('+4');
-    expect(more()!.getAttribute('aria-label')).toBe('4 more types: Playlists, Twitch, #lofi, #sleep');
+    expect(more()!.getAttribute('aria-label')).toBe('4 more types: Playlists, Twitch, Lofi, Sleep');
     expect(document.querySelectorAll('[data-part]')).toHaveLength(0);
     for (const b of document.querySelectorAll<HTMLElement>('.w-chips > .w-chip')) expect(b.style.opacity).toBe('');
   });
@@ -246,7 +246,7 @@ describe('the chip row at its width', () => {
     expect(document.querySelector('.w-card.grown')).toBeNull();
     await click(more()!);
     expect(document.querySelector('.w-card.grown')).not.toBeNull();
-    expect(shown()).toEqual(['All', 'Live', 'Videos', 'Playlists', 'Twitch', '#lofi', '#sleep']);
+    expect(shown()).toEqual(['All', 'Live', 'Videos', 'Playlists', 'Twitch', 'Lofi', 'Sleep']);
     expect(more()).toBeNull();
   });
   it('shows no "+N" when every chip fits', async () => {
@@ -263,9 +263,9 @@ describe('the chip row at its width', () => {
     await flush();
     act(() => useListView.getState().setChip('tag:sleep'));
     await flush();
-    expect(shown()).toEqual(['All', 'Live', '#sleep']);
-    expect(document.querySelector('.w-chips .w-chip.on .w-chip-name')!.textContent).toBe('#sleep');
-    expect(more()!.getAttribute('aria-label')).toBe('4 more types: Videos, Playlists, Twitch, #lofi');
+    expect(shown()).toEqual(['All', 'Live', 'Sleep']);
+    expect(document.querySelector('.w-chips .w-chip.on .w-chip-name')!.textContent).toBe('Sleep');
+    expect(more()!.getAttribute('aria-label')).toBe('4 more types: Videos, Playlists, Twitch, Lofi');
   });
   it('fitChips: all when they fit, a prefix and the "+N" otherwise, the chosen one last', () => {
     expect(fitChips([100, 100], 44, 300, 0)).toEqual([0, 1]);
@@ -297,7 +297,7 @@ describe('a chip that is gone', () => {
   });
 });
 
-const ORDERS = '.w-sortmenu [role="group"]:first-child [role="menuitemradio"]';
+const ORDERS = '.w-sortmenu [role="group"][aria-label="Order"] [role="menuitemradio"]';
 
 describe('the sort chip', () => {
   it('opens a menu of two radio groups, seven orders and the groupings, marks the current one and reorders the list', async () => {
@@ -377,7 +377,10 @@ describe('the sort menu by keyboard and touch', () => {
     await key('ArrowRight');
     expect(document.activeElement).toBe(groupBy()[0]);
     await key('End');
+    expect(document.activeElement!.textContent).toBe('Edit tags...');
+    await key('ArrowUp');
     expect(document.activeElement).toBe(groupBy()[3]);
+    await key('End');
     await key('ArrowDown');
     expect(document.activeElement).toBe(groupBy()[0]);
     await key('ArrowLeft');
@@ -436,7 +439,7 @@ describe('the list under a filter', () => {
     render(<WatchCard />);
     await flush();
     expect(count()).toBe('200 saved');
-    await click(chip('#four'));
+    await click(chip('four'));
     expect(labels()).toHaveLength(50);
     expect(count()).toBe('50 of 200');
     await type('clip 19');

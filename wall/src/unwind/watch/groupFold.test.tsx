@@ -100,7 +100,7 @@ describe('the grown card groups', () => {
     useListView.getState().setGroup('tag');
     render(<WatchCard />);
     await grow();
-    expect(heads().map((h) => h.getAttribute('aria-label'))).toEqual(['#lofi, 2', '#focus, 1', 'Untagged, 2']);
+    expect(heads().map((h) => h.getAttribute('aria-label'))).toEqual(['Lofi, 2', 'Focus, 1', 'Untagged, 2']);
     expect(rows().filter((k) => k === 'video:Abcdefghij1')).toHaveLength(2);
   });
 
@@ -148,9 +148,9 @@ describe('the grown card groups', () => {
       });
     };
     await act(async () => useWatchStore.getState().setEditing('video:Abcdefghij1'));
-    expect(where()).toEqual(['#lofi, 2']);
+    expect(where()).toEqual(['Lofi, 2']);
     fireEvent.click(heads()[0]!);
-    expect(where()).toEqual(['#focus, 1']);
+    expect(where()).toEqual(['Focus, 1']);
   });
 
   it('sorts the items inside each group by the chosen order', async () => {

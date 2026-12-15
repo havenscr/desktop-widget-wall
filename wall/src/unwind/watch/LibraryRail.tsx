@@ -2,12 +2,17 @@ import { FitTitle } from '../../ui/FitTitle';
 import { tip } from '../../ui/HoverTip';
 import type { RailCounts, RailPick } from './libraryModel';
 import { ownPick } from './libraryModel';
+import { useWatchStore } from './store';
+import { TagDot } from './TagDots';
+import { tagOf } from './tagSet';
 
 interface Row {
   pick: RailPick;
   name: string;
   count: number;
   hint: string;
+  /** A tag's row wears the tag's dot. */
+  tag?: string;
 }
 
 /** The rail's groups in order: the three plain ones (no label), then TYPE, TAGS and PLAYLISTS, each only while it has something in it. */
@@ -29,7 +34,7 @@ export function railGroups(counts: RailCounts): { label: string | null; rows: Ro
       ],
     },
     { label: 'TYPE', rows: type },
-    { label: 'TAGS', rows: counts.tags.map((t) => ({ pick: t.chip, name: `#${t.name}`, count: t.count, hint: `Items tagged #${t.name}` })) },
+    { label: 'TAGS', rows: counts.tags.map((t) => ({ pick: t.chip, name: t.name, count: t.count, hint: `Items tagged ${t.name}`, tag: t.name })) },
     { label: 'PLAYLISTS', rows: counts.lists.map((l) => ({ pick: ownPick(l.id), name: l.name, count: l.count, hint: `The videos in ${l.name}` })) },
   ];
   return groups.filter((g) => g.rows.length > 0);
@@ -40,6 +45,7 @@ export function railGroups(counts: RailCounts): { label: string | null; rows: Ro
  * a long name steps its text down to fit its row (never cut), and the whole rail scrolls when it is taller than the panel.
  */
 export function LibraryRail({ counts, pick, onPick }: { counts: RailCounts; pick: RailPick; onPick: (p: RailPick) => void }) {
+  const set = useWatchStore((s) => s.tagSet);
   return (
     <nav className="lib-rail" aria-label="Parts of the library">
       {railGroups(counts).map((g) => (
@@ -51,6 +57,7 @@ export function LibraryRail({ counts, pick, onPick }: { counts: RailCounts; pick
                 // A row near the rail's edge comes fully into view.
                 e.currentTarget.scrollIntoView?.({ block: 'nearest' });
               }}>
+              {r.tag ? <TagDot tag={tagOf(set, r.tag)} /> : null}
               <FitTitle top={18} boxH={40} lh={1.1} className="lib-rname">
                 {r.name}
               </FitTitle>

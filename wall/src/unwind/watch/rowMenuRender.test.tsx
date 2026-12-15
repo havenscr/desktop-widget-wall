@@ -28,7 +28,7 @@ describe('the row menu while the card grows', () => {
     let commits = 0;
     render(
       <Profiler id="m" onRender={() => (commits += 1)}>
-        <RowMenu item={item} anchor={anchor} host={host} onEdit={() => {}} onTag={() => {}} onOpen={() => {}} onClose={() => {}} />
+        <RowMenu item={item} anchor={anchor} host={host} onEdit={() => {}} onEditTags={() => {}} onOpen={() => {}} onClose={() => {}} />
       </Profiler>,
     );
     const settled = commits;
