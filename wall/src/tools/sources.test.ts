@@ -288,3 +288,15 @@ it('agents: after the helper stops answering, the row shows the time of the last
   const r = row(base({ agents: agents({ status: 'unreachable', summary: null, readFailed: true, freshAt: null, okAt: NOW - min(31) }) }), 'agents');
   expect(r).toMatchObject({ tone: 'down', at: NOW - min(31) });
 });
+
+it('YouTube Music search: named, toned by its health, with the line as detail only when not ok', () => {
+  const down = row(base({ ytm: { state: 'down', since: Math.floor(NOW / 1000) - 600, reason: 'canary', lastOk: null, canaryAt: null, on: true, left: 57, until: null, back: null } }), 'ytmsearch');
+  expect(down.name).toBe('YouTube Music search');
+  expect(down.tone).toBe('down');
+  expect(down.detail).toMatch(/: YouTube changed its answer \(daily check failed\)\.$/);
+  const ok = row(base(), 'ytmsearch');
+  expect(ok.tone).toBe('ok');
+  expect(ok.detail).toBeUndefined();
+  const off = row(base({ ytm: { state: 'off', since: null, reason: null, lastOk: null, canaryAt: null, on: false, left: 57, until: null, back: null } }), 'ytmsearch');
+  expect(off.detail).toBe('Turned off here.');
+});
