@@ -1,11 +1,16 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { IconSearch } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { useToolsStore } from '../../tools/store';
-import { HINT_TIP, hintFor, sideMode } from './model';
+import { HINT_TIP, hintFor, searchWords, sideMode } from './model';
+import { CloseSearch, InHeader, SearchIcon, escapeCloses, useHeaderSearch } from '../music/HeaderSearch';
+import { SearchChips, type SearchChip } from '../music/SearchResults';
+import { askOnce } from './ytmSearchStore';
+import type { YtmKind } from '../../music/youtube';
 import { readYoutubeStatus, useYoutubeStatus, useYoutubeStatusPoll } from './status';
 import { resetLibrary } from './store';
 import { AUTOPLAY_LINE, useMusicView, useYtQueue } from './queue';
-import { YtBrowse } from './YtBrowse';
+import { CHIP_ICONS, YtBrowse, YtmChipResults } from './YtBrowse';
 import { StartOnWatch, YtFoot } from './YtFoot';
 
 /**
@@ -37,7 +42,7 @@ export function YtMusicSide({ tall, remote }: { tall: boolean; remote: ReactNode
   const hint = hintFor(mode);
   return (
     <>
-      {remote}
+      {mode === 'checking' ? remote : <YtmOnlySearch remote={remote} />}
       {hint ? (
         <div className="yt-hint" {...tip(HINT_TIP)}>
           <span className="yt-hint-text">{hint.text}</span>
@@ -77,5 +82,71 @@ function YtNote({ tall }: { tall: boolean }) {
     <div className="yt-note" role="status">
       {note}
     </div>
+  );
+}
+
+const kindOf = (c: SearchChip): YtmKind => (c === 'ytmusic' ? 'featured' : c === 'albums' ? 'albums' : 'all');
+
+/**
+ * Signed out (or YouTube not set up) the library cannot show, but YouTube Music's own search needs no sign-in and
+ * no Data API: the header keeps a search icon, and the words show All, YT Music and Albums in place of the remote
+ * until the search closes. A tile plays its list on the wall.
+ */
+function YtmOnlySearch({ remote }: { remote: ReactNode }) {
+  const [text, setText] = useState('');
+  const [query, setQuery] = useState('');
+  const [chip, setChip] = useState<SearchChip>('all');
+  const search = useHeaderSearch(() => {
+    setText('');
+    setQuery('');
+    setChip('all');
+  });
+  const run = () => {
+    const words = searchWords(text);
+    if (!words) return;
+    setQuery(words);
+    askOnce(words, kindOf(chip), 'listen');
+  };
+  const pick = (c: SearchChip) => {
+    setChip(c);
+    if (query) askOnce(query, kindOf(c), 'listen');
+  };
+  return (
+    <>
+      <InHeader at="tabs">
+        {search.open ? (
+          <label className="hd-item sp-search yt-search">
+            <IconSearch size={20} stroke={1.8} aria-hidden="true" />
+            <input
+              ref={search.input}
+              type="search"
+              value={text}
+              maxLength={100}
+              placeholder="Search YT Music and Albums"
+              aria-label="Search YT Music and Albums"
+              onChange={(e) => (e.target.value === '' ? search.close() : setText(e.target.value))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') run();
+                else escapeCloses(search.close)(e);
+              }}
+            />
+            <CloseSearch onClose={search.close} />
+          </label>
+        ) : null}
+      </InHeader>
+      <InHeader at="end">{search.open ? null : <SearchIcon what="YouTube Music" search={search} />}</InHeader>
+      {search.open && query ? (
+        <>
+          <SearchChips value={chip} counts={null} kinds={['ytmusic', 'albums']} icons={CHIP_ICONS} onPick={pick} onLeave={search.close} />
+          <div className="yt-main">
+            <div className="yt-scroll yt-rowscroll" tabIndex={0} role="region" aria-label="Search results">
+              <YtmChipResults kind={kindOf(chip)} query={query} anon />
+            </div>
+          </div>
+        </>
+      ) : (
+        remote
+      )}
+    </>
   );
 }

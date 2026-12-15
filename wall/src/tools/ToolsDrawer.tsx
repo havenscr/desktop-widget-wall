@@ -5,6 +5,7 @@ import { formatBuild, type BuildInfo } from '../clock/format';
 import { clockText } from '../meet/model';
 import { hover } from './hover';
 import { LOOKS } from '../unwind/watch/looks';
+import { useYtmSearch } from '../unwind/ytmusic/ytmSearchStore';
 import { useWatchStore } from '../unwind/watch/store';
 import { useSceneWeather } from '../weather/sceneSetting';
 import { useBackdropSettings } from '../backdrop/settings';
@@ -71,6 +72,7 @@ function SourceLine({ row }: { row: SourceRow }) {
         <IconRefresh size={16} aria-hidden="true" />
         Retry
       </button>
+      {row.detail ? <span className="tools-srcdetail">{row.detail}</span> : null}
     </li>
   );
 }
@@ -88,10 +90,33 @@ function Sources({ rows }: { rows: SourceRow[] }) {
       <ul className="tools-list" aria-label="Sources">
         {SOURCE_NAMES.map(({ id }) => {
           const row = byId.get(id);
-          return row ? <SourceLine key={id} row={row} /> : null;
+          if (!row) return null;
+          return id === 'ytmsearch' ? [<SourceLine key={id} row={row} />, <YtmSwitch key="ytm-switch" />] : <SourceLine key={id} row={row} />;
         })}
       </ul>
     </div>
+  );
+}
+
+/** "Use YouTube Music search", under its Health row. Kept natively: off makes Rust refuse every search and skip the daily check. */
+function YtmSwitch() {
+  const on = useYtmSearch((s) => s.health?.on ?? true);
+  const known = useYtmSearch((s) => s.health !== null);
+  const setOn = useYtmSearch((s) => s.setOn);
+  return (
+    <li className="tools-row tools-ytm" aria-label="Use YouTube Music search">
+      <span className="tools-k sm" {...hover('Anonymous YouTube Music search for its own playlists and albums, on Watch and Listen. Off: the wall never calls it.')}>
+        Use YouTube Music search
+      </span>
+      <span className="tools-chips">
+        <button type="button" className={on ? 'tools-chip on' : 'tools-chip'} aria-pressed={on} disabled={!known} onClick={() => void setOn(true)}>
+          On
+        </button>
+        <button type="button" className={!on ? 'tools-chip on' : 'tools-chip'} aria-pressed={!on} disabled={!known} onClick={() => void setOn(false)}>
+          Off
+        </button>
+      </span>
+    </li>
   );
 }
 

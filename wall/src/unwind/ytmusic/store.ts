@@ -1,6 +1,7 @@
+import { askOnce } from './ytmSearchStore';
 import { create } from 'zustand';
 import { youtube, type YtPage, type YtPlaylist, type YtPlaylistSearch, type YtVideo } from '../../music/youtube';
-import { DEFAULT_SORT, MAX_PAGES, mergePage, searchWords, ytProblem, type YtProblem, type YtSort } from './model';
+import { DEFAULT_SORT, MAX_PAGES, mergePage, searchSpent, searchWords, wordsKey, ytProblem, type YtProblem, type YtSort } from './model';
 import { readYoutubeStatus, useYoutubeStatus } from './status';
 
 /**
@@ -34,7 +35,8 @@ export type YtTab = 'foryou' | 'music' | 'playlists' | 'liked' | 'upnext';
 /** A playlist opened; `music` marks one opened from the Music tab (its kicker, square cover and Back say so). */
 export type OpenedList = YtPlaylist & { music?: true };
 /** The chips of a search: All shows the songs; Playlists asks YouTube for playlists the first time it is clicked. */
-export type YtChip = 'all' | 'playlists' | 'songs';
+/** `ytmusic` and `albums` come from YouTube Music search (its own budget in Rust). */
+export type YtChip = 'all' | 'ytmusic' | 'playlists' | 'albums' | 'songs';
 /** The playlists a search found, asked only when the Playlists chip was clicked. `words` is what they answer. */
 export interface PlaylistHits { words: string; /** The words trimmed and lower-cased: what "the same words" means. */ key: string; items: YtPlaylist[]; loading: boolean; problem: YtProblem | null }
 type Key = 'playlists' | 'liked' | 'songs';
@@ -203,9 +205,6 @@ export function refreshSongs(): void {
   void loadList('songs', false, true);
 }
 
-/** What "the same words" means: trimmed and lower-cased. */
-export const wordsKey = (text: string): string => text.trim().toLowerCase();
-
 /** Each search takes the next number; an answer applies only while it still carries the latest one. */
 let searchSeq = 0;
 /** Searches in flight by lower-cased words: the same words asked again share the call. */
@@ -222,8 +221,19 @@ export async function runSearch(text: string): Promise<void> {
   useYtLibrary.setState({ sort: DEFAULT_SORT });
   // New words start on All with no playlists asked for; the same words again keep the chip and what it found.
   if (wordsKey(useYtLibrary.getState().query) !== key) useYtLibrary.setState({ chip: 'all', playlistHits: null });
-  const seen = memo.get(key);
-  if (seen && Date.now() - seen.at < MEMO_MS) {
+  // With the day's searches used up, the Data API is not asked at all: the words land on YT Music, whose
+  // anonymous search keeps its own budget (`ytmSearchStore.ts`). Songs and All say the searches are used up.
+  // An answer still fresh in memory shows either way; one past its hour is no answer, so it never lets a call through.
+  const held = memo.get(key);
+  const seen = held && Date.now() - held.at < MEMO_MS ? held : null;
+  if (!seen && searchSpent(useYoutubeStatus.getState().status?.searchesLeft, useYtLibrary.getState().searchQuota)) {
+    useYtLibrary.setState({ opened: null, songs: blank(), query: words, found: { ...blank<YtVideo>(), loaded: true, problem: 'quota', failed: 'first' } });
+    // Only All, where every search lands by itself, gives way to YT Music: a chip he picked stays, with its stated line.
+    const chip = useYtLibrary.getState().chip;
+    pickChip(chip === 'all' ? 'ytmusic' : chip);
+    return;
+  }
+  if (seen) {
     useYtLibrary.setState({ opened: null, songs: blank(), query: words, found: { items: seen.page.items, next: null, pages: 1, loading: false, loaded: true, problem: null, failed: null, failedFresh: false, readAt: seen.at } });
     return;
   }
@@ -280,6 +290,11 @@ const plFlights = new Map<string, Promise<YtPlaylistSearch>>();
 export function pickChip(chip: YtChip): void {
   useYtLibrary.setState({ chip });
   if (chip === 'playlists') void loadPlaylistHits();
+  if (chip === 'ytmusic' || chip === 'albums') {
+    const kind = chip === 'ytmusic' ? 'featured' : 'albums';
+    // Once per words, as the Playlists chip; a stated failure asks again on the next click.
+    askOnce(searchWords(useYtLibrary.getState().query), kind, 'listen');
+  }
 }
 
 /** Read the playlists for the words on show (once per words; `again` is a Retry after a problem). */
@@ -291,6 +306,11 @@ export async function loadPlaylistHits(again = false): Promise<void> {
   const held = plMemo.get(key);
   if (held) {
     useYtLibrary.setState({ playlistHits: { words: query, key, items: held, loading: false, problem: null } });
+    return;
+  }
+  // Used up: no call that YouTube would refuse.
+  if (searchSpent(useYoutubeStatus.getState().status?.searchesLeft, useYtLibrary.getState().searchQuota)) {
+    useYtLibrary.setState({ playlistHits: { words: query, key, items: [], loading: false, problem: 'quota' } });
     return;
   }
   const mine = epoch;

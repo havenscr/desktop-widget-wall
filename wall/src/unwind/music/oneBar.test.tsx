@@ -136,14 +136,14 @@ describe('the one header row on YouTube Music', () => {
     await screen.findByText('Clip 21');
   });
 
-  it('with the quota spent, opening the search puts focus on the close button, not the page', async () => {
+  it('with the quota spent, opening the search gives a live field (YT Music and Albums need no quota) with focus in it', async () => {
     useYoutubeStatus.setState({ status: { ...signedIn, searchesLeft: 0 } });
     mocks.set('wall2_youtube_status', () => ({ ...signedIn, searchesLeft: 0 }));
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Search YouTube Music' }));
     const field = (await screen.findByRole('searchbox')) as HTMLInputElement;
-    expect(field.disabled).toBe(true);
-    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close search' })));
+    expect(field.disabled).toBe(false);
+    await vi.waitFor(() => expect(document.activeElement).toBe(field));
   });
 
   it('a playlist opened in the resting card keeps the one bar: the service pair and a Back button, no stale field', async () => {

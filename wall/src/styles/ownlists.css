@@ -1496,6 +1496,69 @@ button.ws-play[aria-disabled='true'] {
 .ws-sec .yt-state {
   padding: 12px 8px;
 }
+/* The YouTube Music shelf: a red "YT Music" tag on its heading, and a stated line when it has no tiles. */
+.ytm-shelf .ws-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ytm-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 10px;
+  border-radius: 8px;
+  border: 1px solid #ff4d6d;
+  background: rgba(255, 0, 51, 0.16);
+  color: #ffb3c1;
+  font: 600 16px/1.4 var(--body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ytm-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  font: 16px/1.35 var(--body);
+  color: var(--dim);
+}
+.ytm-line.down {
+  border: 2px solid var(--amber);
+  background: rgba(255, 197, 61, 0.09);
+  color: var(--tx);
+}
+.ytm-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.ytm-text b {
+  font-weight: 600;
+}
+.ytm-warn {
+  flex: none;
+  margin-top: 1px;
+  color: var(--amber);
+}
+.ytm-link {
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--cyan);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.ytm-link:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
 
 /* The search field: a magnifier at its left, the text 10 px clear of it. */
 .w-fieldbox {

@@ -55,11 +55,11 @@ function measureMixed() {
   const inL = s.left + parseFloat(scs.paddingLeft);
   const inR = s.right - parseFloat(scs.paddingRight);
   if (Math.abs(inR - inL - 494) > 2 || Math.abs(s.height - 438) > 2) fails.push('the scroll is ' + r0(inR - inL) + ' by ' + r0(s.height) + ' (494 by 438)');
-  for (const e of ws.querySelectorAll('.wsc, .ws-sec, .ws-head, .wsp-item, .ws-item')) {
+  for (const e of ws.querySelectorAll('.wsc, .ws-sec, .ws-head, .wsp-item:not(.ytm-item), .ws-item')) {
     const b = e.getBoundingClientRect();
     if (b.width && (b.left < inL - 0.5 || b.right > inR + 0.5)) { fails.push(name(e) + ' sticks out of the scroll (' + r0(b.left - inL) + ' to ' + r0(b.right - inL) + ' in 494)'); break; }
   }
-  const tiles = [...ws.querySelectorAll('.wsp-item')];
+  const tiles = [...ws.querySelectorAll('.wsp-item:not(.ytm-item)')];
   if (tiles.length > 2) fails.push(tiles.length + ' playlist tiles show (2 at most)');
   if (tiles.length === 2) {
     const lefts = new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().left)));
@@ -136,7 +136,7 @@ export default {
       variant(LIST, '', '.ws-seg button:nth-child(2) >> .ws-seg button:nth-child(2) >> .ws-seg button:nth-child(2)'),
       variant(SORT, '', '.mu-sort[aria-expanded="false"] >> .mu-sort[aria-expanded="false"] >> .mu-sort[aria-expanded="false"]'),
       variant(TIPF, '', 'tip:.wsc-follow >> tip:.wsc-follow >> tip:.wsc-follow'),
-      variant(TIPL, '', 'tip:.wsp-item:nth-child(2) .wsp-play >> tip:.wsp-item:nth-child(2) .wsp-play >> tip:.wsp-item:nth-child(2) .wsp-play'),
+      variant(TIPL, '', 'tip:.wsp-item:not(.ytm-item):nth-child(2) .wsp-play >> tip:.wsp-item:not(.ytm-item):nth-child(2) .wsp-play >> tip:.wsp-item:not(.ytm-item):nth-child(2) .wsp-play'),
     ],
     measurements: { watchMixed: measureMixed },
     rules: {
