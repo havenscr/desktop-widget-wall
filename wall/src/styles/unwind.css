@@ -6219,3 +6219,8 @@ button.sp-qrow:hover {
   display: flex;
   flex-direction: column;
 }
+
+/* A pinned saved playlist with its own look: the icon, white, on the look's gradient (set inline). */
+.u-pin-look {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
