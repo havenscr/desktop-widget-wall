@@ -2765,6 +2765,25 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   mouse while watching), Screens off mode (`monitors-off-mode`), and a call (the signals
   store's `call`), wherever the owner is. The frame is removed, never hidden, and nothing restarts
   it; the left block says why it stopped. Play is off during a call. No wake lock is held.
+- **A playlist's own look** (`rowLook.ts`, `LookPicker.tsx`, `LookCover` in `PlaylistCover.tsx`, `PinArt.tsx`): the pencil of a saved
+  YouTube playlist or own playlist opens a popover beside its row (approved mockup C1): the name field, 16 Tabler icons in two rows of
+  8, 8 gradients, "Reset to default" and Done. An icon or a colour applies at once (a first pick takes headphones or Synth for the
+  other half); Reset to default takes the look away so the mosaic or list cover comes back. Done, Enter in the name field and a press
+  outside keep the typed name, Escape closes without it, and focus goes back to the pencil. An own playlist's popover also has "Edit
+  videos", the editor its pencil used to open. Videos, live streams, Twitch and channels keep the pencil as rename only. The look
+  (one icon on its gradient) replaces the cover on the row in the small and large views (the list view keeps the kind's glyph), on
+  the library's rows, and on the pin chip of that playlist (`displayPins` carries `look` for a Watch list pin and for a library pin
+  whose key is a saved playlist; own playlists are never pinned). Every control is 44 px with a tooltip.
+  - **Storage**: `look: { icon, bg }` on the item in `wall2-watch-list`, both ids from the fixed lists in `rowLook.ts`
+    (`LOOK_ICON_IDS`, `LOOK_BG_IDS`; gradients are mapped to CSS in code, never stored as CSS; `LOOK_ICONS` and `LOOK_BGS` are
+    exported for the planned curated tags to share). Read like the other optional fields: kept only on a `playlist` or `own`
+    item with two known ids, otherwise the look alone is dropped and the record stays. About 30 characters an item, inside the
+    list's 256000 character cap; pin storage is unchanged (the look is read from the list at display time). Rolling back: an
+    older build ignores the field, and `wall2-watch-list-backup` keeps its v1 shape (kind, id, label, named), so no look is in it.
+  - **Dev and review**: `?watch=mock&wplook=on|pin` gives the first YouTube playlist (one is added when the list has none) the
+    headphones look on Synth and the first own playlist a moon on Ocean; `pin` also pins that playlist in place 1. Gallery states,
+    fit variants (`lookcheck=pop`: the popover inside the stage, beside and not over its row, 16 icons and 8 colours, every control
+    44 px, text 16 px or more) and two deliberate breaks are in `scripts/areas/watch-row-look.mjs`.
 - **Your own playlists** (`ownLists.ts`, `ownPlay.ts`, `OwnEditor.tsx`, `OwnFollow.tsx`, `AddToPlaylist.tsx`, `OwnParts.tsx`,
   `styles/ownlists.css`). A playlist is made on this wall and lives on this PC only: the Google sign-in is read only and nothing is
   created on YouTube. It holds YouTube videos only (no Twitch, no live stream, no connected playlist), at most 50, and it counts as
@@ -2779,7 +2798,7 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   its rows still missing them; once a session per video). Until then a row reads "YouTube video". A field already stored, such as a
   name the owner gave, is never replaced. Pictures come from `ownThumb.url(id)`, only for a checked id, with no referrer.
   - **New playlist** (the button in the list's head) opens a name row holding "My playlist"; Enter makes it and opens the editor,
-    Escape or a click on another row drops it. The pencil on a playlist's row opens the editor; the cross asks once ("Delete <name> and
+    Escape or a click on another row drops it. The pencil on a playlist's row opens its look popover (below), whose "Edit videos" opens the editor; the cross asks once ("Delete <name> and
     its 12 videos?"). Rows show a tile and a count ("12 videos"), a connected YouTube playlist shows the word "YouTube", and the
     playing playlist's row shows a pill ("3 of 12").
   - **The editor** grows the card to 540 by 630 while it is open. Videos are put in order by dragging the grip (pointer events with

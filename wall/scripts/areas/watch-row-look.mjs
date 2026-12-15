@@ -7,6 +7,8 @@ const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=
 const FIT = '?hz=unwind&at=2026-11-11T22:30:00-08:00&clock=review&weather=ok&watch=mock&wown=lists&wrows=shown';
 const steps = (...s) => s.join(' >> ');
 const GROW = steps('hover:.w-card', 'wait:1800', 'is:.w-modes');
+// Fit-check steps run 300 ms apart and `hover:` there only adds a class: the card grows from a pointerover (`rest:`), as in watch-list-v2.
+const FIT_GROW = 'rest:.w-card >> settle:body >> settle:body >> settle:body >> settle:body';
 const PENCIL = '.w-list li[data-key="playlist:PLmockPlaylist0001"] button.w-mini[aria-haspopup="dialog"]';
 const OWN_PENCIL = '.w-list li[data-key^="own:"] button.w-mini[aria-haspopup="dialog"]';
 const state = (name, extra, expect, actions) => ({ screen: 'unwind', name: `row look: ${name}`, query: `${BASE}${extra}`, custom: true, expect, ...(actions ? { actions } : {}) });
@@ -78,8 +80,8 @@ export default {
   gallery: { states },
   fit: {
     variants: [
-      { name: POP, q: `${FIT}&wplook=pin&wpins=three&wmode=small&lookcheck=pop`, click: steps('hover:.w-card', 'settle:1800', PENCIL), checks: ['.w-card'] },
-      { name: POP_OWN, q: `${FIT}&wplook=on&wmode=small&lookcheck=pop`, click: steps('hover:.w-card', 'settle:1800', OWN_PENCIL), checks: ['.w-card'] },
+      { name: POP, q: `${FIT}&wplook=pin&wpins=three&wmode=small&lookcheck=pop`, click: steps(FIT_GROW, PENCIL), checks: ['.w-card'], late: true },
+      { name: POP_OWN, q: `${FIT}&wplook=on&wmode=small&lookcheck=pop`, click: steps(FIT_GROW, OWN_PENCIL), checks: ['.w-card'], late: true },
     ],
     measurements: { rowlook: measureLook },
     rules: { rowlook: rule },
