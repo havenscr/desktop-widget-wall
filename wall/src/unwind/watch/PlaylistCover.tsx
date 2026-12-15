@@ -5,6 +5,7 @@ import { rowThumb } from '../ytmusic/model';
 import { readYoutubeStatus, useYoutubeStatus, youtubeReady } from '../ytmusic/status';
 import { countText, ownThumb } from './OwnParts';
 import { useOwnLists } from './ownLists';
+import { LOOK_ICONS, lookCss, type RowLook } from './rowLook';
 
 /** What a playlist cover draws: up to four picture addresses (the first videos), and how many videos the list has when that is known. */
 export interface CoverData {
@@ -39,6 +40,19 @@ export function PlaylistCover({ data, glyph, badge }: { data: CoverData; glyph: 
       )}
       {badge && text ? <span className="w-len w-cbadge">{text}</span> : null}
     </>
+  );
+}
+
+/**
+ * A playlist's own look in place of its cover: the chosen icon, white, centred on the chosen gradient. It fills the same box as a cover
+ * (`w-thumbpic`), so the row, the pin square and the picker's preview share one drawing.
+ */
+export function LookCover({ look, size = 28, className = 'w-thumbpic' }: { look: RowLook; size?: number; className?: string }) {
+  const { Icon } = LOOK_ICONS[look.icon];
+  return (
+    <span className={`${className} w-look`} data-look={`${look.icon} ${look.bg}`} style={{ background: lookCss(look.bg) }}>
+      <Icon size={size} stroke={2} aria-hidden="true" />
+    </span>
   );
 }
 

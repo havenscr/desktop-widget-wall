@@ -95,6 +95,8 @@ import { registerWatchSearchMocks } from './watchSearches';
  *   ?wjump=playlist|video|none   (with `watch=mock`) what the wall's own player played last: a saved playlist, "Night Drive" (Work's
  *                             "Jump back in" offer), a saved video (no offer), or nothing known (no offer)
  *   ?wchan=two|longname|narrow       (with `watch=mock`) two saved channels after the list: one with a long newest title (2 new), one with no uploads found; `longname` gives the first a 60 character name, `longlarge` a 44 character one, `shorttitle` gives it a 10 character newest title (the whole "Newest:" sentence fits a large tile), `narrow` the shortest pair the library's small view holds whole
+ *   ?wplook=on|pin            (with `watch=mock`) the first saved YouTube playlist (one is added when the list has none) takes the headphones look on Synth and the first own
+ *                             playlist a moon on Ocean; `pin` also pins that YouTube playlist in place 1
  *   ?wplace=work|home|meet    watch behaviour: after it starts, go to that place, so the video
  *                             plays out of sight and the rail marks Unwind
  */
@@ -555,6 +557,23 @@ export function registerWatchMocks(): void {
         t = withPatch(t, m[1], { [m[2]!]: typeof rec[m[2]!] === 'boolean' ? m[3] === '1' : Number(m[3]) });
       }
       localStorage.setItem(TUNE_KEY, JSON.stringify(t));
+    }
+    // `?wplook=on|pin`: the first YouTube playlist of the list wears headphones on Synth and the first own playlist a moon on Ocean;
+    // `pin` also pins that YouTube playlist in place 1 (the other places keep what `wpins` gave them).
+    const plook = knob('wplook');
+    if (plook === 'on' || plook === 'pin') {
+      const list = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]') as Array<Record<string, unknown>>;
+      // A list with no YouTube playlist (`wlist=three`) gets one at the top, so the look has a row to show on.
+      if (!list.some((i) => i.kind === 'playlist')) list.unshift({ kind: 'playlist', id: 'PLmockPlaylist0001', label: 'Electronic Euphoria' });
+      const yt = list.find((i) => i.kind === 'playlist');
+      const mine = list.find((i) => i.kind === 'own');
+      if (yt) yt.look = { icon: 'headphones', bg: 'synth' };
+      if (mine) mine.look = { icon: 'moon', bg: 'ocean' };
+      localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+      if (plook === 'pin' && yt) {
+        const held = JSON.parse(localStorage.getItem(PINS_KEY) ?? '[]') as unknown[];
+        localStorage.setItem(PINS_KEY, JSON.stringify([`playlist:${String(yt.id)}`, held[1] ?? null, held[2] ?? null]));
+      }
     }
     if (look || sheet === 'kind') localStorage.setItem(LOOKS_KEY, JSON.stringify({ mode: sheet === 'kind' ? 'kind' : 'one', all: look ?? 'drivein' }));
   } catch {
