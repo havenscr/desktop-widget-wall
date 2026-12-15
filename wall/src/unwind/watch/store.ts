@@ -49,7 +49,7 @@ function writeTuneSoon(): void {
 }
 import { relinkSaved } from './rowMenuModel';
 import type { RowLook } from './rowLook';
-import { cleanSet, dropTagIn, loadTagSet, renameTagIn, sameTag, saveTagSet, tagNameError, type WatchTag } from './tagSet';
+import { cleanSet, dropTagIn, loadTagSet, renameTagIn, sameTag, saveTagChange, saveTagSet, storedSetNewer, tagNameError, type WatchTag } from './tagSet';
 import { tagChip } from './listView';
 import { useListView } from './listViewStore';
 import { addSaved, cleanLabel, cleanTag, cleanText, loadSaved, lookSaved, markSeen, MAX_LABEL, nameChannel, noteMeta, notePlay, removeSaved, renameSaved, saveSaved, tagSaved, type SavedItem, type SavedMeta } from './saved';
@@ -118,6 +118,8 @@ export interface WatchState {
   looks: LookSettings;
   /** The curated tags, in the owner's order (`tagSet.ts`). */
   tagSet: readonly WatchTag[];
+  /** The stored set came from a newer build: it is shown and used, and nothing here changes it. */
+  tagSetNewer: boolean;
   /** The last rename of a tag, so what holds its old name (a library pick, a folded group) can follow. */
   tagMove: { from: string; to: string } | null;
   /** The settings of each look (sliders in the sheet), kept per look. */
@@ -191,10 +193,10 @@ export interface WatchState {
   setTags: (key: string, tags: readonly string[]) => void;
   /** Keep a changed set: a new tag, an icon, a colour or the order. Items are never touched. */
   setTagSet: (tags: readonly WatchTag[]) => void;
-  /** Rename a tag in the set and on every item in one save; false (nothing changed) for an empty or taken name. */
+  /** Rename a tag in the set and on every item, both or neither; false (nothing changed) for a refused name or a write that failed. */
   renameTag: (from: string, to: string) => boolean;
-  /** Take a tag out of the set and off every item. */
-  deleteTag: (name: string) => void;
+  /** Take a tag out of the set and off every item, both or neither; false (nothing changed) when the write failed. */
+  deleteTag: (name: string) => boolean;
   /** Give a playlist or own playlist a look; null takes it away (the cover shows again). */
   setLook: (key: string, look: RowLook | null) => void;
   setEditing: (key: string | null) => void;
@@ -229,9 +231,9 @@ export interface WatchState {
 }
 
 /** The saved list and the tags that go with it, read together: the first set is made from the list's own tags. */
-function readList(): { saved: SavedItem[]; tagSet: WatchTag[] } {
+function readList(): { saved: SavedItem[]; tagSet: WatchTag[]; tagSetNewer: boolean } {
   const saved = loadSaved();
-  return { saved, tagSet: loadTagSet(saved) };
+  return { saved, tagSet: loadTagSet(saved), tagSetNewer: storedSetNewer() };
 }
 
 export const useWatchStore = create<WatchState>((set, get) => ({
@@ -395,6 +397,7 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     set({ saved: items });
   },
   setTagSet: (tags) => {
+    if (get().tagSetNewer) return;
     const tagSet = cleanSet(tags);
     saveTagSet(tagSet);
     set({ tagSet });
@@ -402,13 +405,13 @@ export const useWatchStore = create<WatchState>((set, get) => ({
   renameTag: (from, to) => {
     const was = get();
     const name = cleanTag(to);
-    if (tagNameError(was.tagSet, name, from) !== null) return false;
+    if (tagNameError(was.tagSet, name, from, was.saved) !== null) return false;
     const held = was.tagSet.find((t) => sameTag(t.name, from));
     if (!held || held.name === name) return held !== undefined;
     const saved = renameTagIn(was.saved, from, name);
     const tagSet = was.tagSet.map((t) => (t === held ? { ...t, name } : t));
-    saveSaved(saved);
-    saveTagSet(tagSet);
+    // Both halves or neither: on a refused write nothing changes here either.
+    if (!saveTagChange(was.saved, saved, tagSet)) return false;
     // The chip in force follows its tag, so the list stays narrowed to it.
     const view = useListView.getState();
     if (view.chip === tagChip(from)) view.setChip(tagChip(name));
@@ -416,11 +419,13 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     return true;
   },
   deleteTag: (name) => {
-    const saved = dropTagIn(get().saved, name);
-    const tagSet = get().tagSet.filter((t) => !sameTag(t.name, name));
-    saveSaved(saved);
-    saveTagSet(tagSet);
+    const was = get();
+    const saved = dropTagIn(was.saved, name);
+    const left = was.tagSet.filter((t) => !sameTag(t.name, name));
+    const tagSet = left.length < was.tagSet.length ? left : was.tagSet;
+    if (!saveTagChange(was.saved, saved, tagSet === was.tagSet ? null : tagSet)) return false;
     set({ saved, tagSet });
+    return true;
   },
   setLook: (key, look) => {
     const items = lookSaved(get().saved, key, look);

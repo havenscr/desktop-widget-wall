@@ -22,6 +22,7 @@ import type { SavedItem } from './saved';
 import { RowMenu } from './RowMenu';
 import { SortChip } from './SortChip';
 import { TagDots } from './TagDots';
+import { tabStops } from './tabStops';
 import { TagEditor } from './TagEditor';
 import { ModeSwitch } from './ModeSwitch';
 import { KindIcon, LinkField, NameField } from './WatchCard';
@@ -39,15 +40,6 @@ export const LIB_ROWS: Record<ListMode, number> = { list: 13, small: 8, large: 0
 
 /** One step of the column flow: a 296 px column and its 24 px gap. */
 export const COLUMN_STEP = 320;
-
-/** The elements Tab can reach inside the panel, in order (one that is not drawn, such as a hover-only button at rest, is left out). */
-function tabStops(panel: HTMLElement): HTMLElement[] {
-  return [...panel.querySelectorAll<HTMLElement>('button, input, a[href], select, textarea, [tabindex]')].filter((e) => {
-    if (e.hasAttribute('disabled') || e.tabIndex < 0) return false;
-    const css = getComputedStyle(e);
-    return css.display !== 'none' && css.visibility !== 'hidden';
-  });
-}
 
 /** The first and last item the body shows in the column flow (1 based), for the foot line. */
 export function visibleRange(scrollLeft: number, rows: number, total: number): { first: number; last: number } {

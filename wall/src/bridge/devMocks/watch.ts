@@ -44,7 +44,7 @@ import { registerWatchSearchMocks } from './watchSearches';
  *                             frame's own `takeVideoInfo`): an invented title and channel; a long
  *                             title and a long channel; nothing; or a report for another video id,
  *                             which must be ignored (default: nothing)
- *   ?wtags=set                the first rows carry curated tags: three, five (so "+2"), one the set does not hold, and one; `full` fills the set to 16 and leaves three tags outside it
+ *   ?wtags=set                the first rows carry curated tags: three, five (so "+2"), one the set does not hold, and one; `full` fills the set to 16 and leaves three tags outside it; `newer` is `set` with the stored set as a newer build would leave it
  *   ?wtags=long               every saved item carries two long tags (24 characters each), for the pills' fit beside a count or the playing badge
  *   ?whist=34|0|long        the play history behind the empty search box: 34 invented entries, none, or long titles (`whistopen=1` opens the panel)
  *   ?wsearch=7|0|long       the search history on the panel's Searched tab: 7 invented searches, none, or long searches
@@ -580,7 +580,8 @@ export function registerWatchMocks(): void {
         localStorage.setItem(PINS_KEY, JSON.stringify([`playlist:${String(yt.id)}`, held[1] ?? null, held[2] ?? null]));
       }
     }
-    if (wtags === 'set' || wtags === 'full') {
+    if (wtags === 'newer') localStorage.setItem(TAGS_KEY, JSON.stringify({ v: 2, tags: [{ name: 'Synthwave', icon: 'sunset', color: 'synth' }, { name: 'Long mix', icon: 'hourglass', color: 'teal' }, { name: 'Gaming', icon: 'gamepad', color: 'mint' }] }));
+    if (wtags === 'set' || wtags === 'full' || wtags === 'newer') {
       const list = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]') as Array<Record<string, unknown>>;
       const on = [['Synthwave', 'Long mix', 'Gaming'], ['Lofi', 'Focus', 'Sleep', 'Chill', 'vaporwave'], ['vaporwave'], ['Long mix']];
       if (wtags === 'full') on.push(['rainy days', 'deep work', 'cooking'], ['piano', 'road trip', 'old favourites'], ['autumn', 'morning coffee'], ['kitchen', 'weekend']);

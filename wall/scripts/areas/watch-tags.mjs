@@ -1,7 +1,7 @@
 // Curated Watch list tags (approved drawing D1): coloured icon dots after a row's line, the tick list in the row menu, the Edit tags
 // sheet (the set on the left, the chosen tag on the right), tag chips, Group by Tag headers and the library rail in the tags' colours.
 // Gallery states, fit variants with one measurement, its rule and deliberate breaks. All names are invented (`devMocks/watch.ts`:
-// `wtags=set|full`).
+// `wtags=set|full|newer`).
 
 const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&wlist=many&wlook=sky&wrows=shown';
 const steps = (...s) => s.join(' >> ');
@@ -24,6 +24,8 @@ const states = [
   state('tick list, a full set', '&wtags=full&wmode=small', ['Synthwave', 'Edit tags...'], steps(GROW, TICKS(1), 'is:.w-ticks')),
   state('Edit tags sheet', '&wtags=set&wmode=small', ['Edit tags', 'New tag', 'Delete', 'Done'], steps(GROW, TICKS(1), SHEET, 'is:.w-tagedit')),
   state('Edit tags sheet, a full set with tags outside it', '&wtags=full&wmode=small', ['Not in the set', 'Done'], steps(GROW, TICKS(1), SHEET, 'is:.w-tagoutrow')),
+  state('Edit tags sheet, a set from a newer version', '&wtags=newer&wmode=small', ['newer version', 'Done'], steps(GROW, TICKS(1), SHEET, 'is:.w-tagedit')),
+  state('Edit tags sheet, removing a tag outside the set asks once more', '&wtags=full&wmode=small', ['Not in the set', '?'], steps(GROW, TICKS(1), SHEET, '.w-tagoutrow .w-lookreset', 'is:.w-tagoutrow .w-lookreset.armed')),
   state('a tag chip chosen', '&wtags=set&wmode=small&wchip=tag:synthwave', ['of 62'], steps(GROW, 'is:.w-chip.tagged.on')),
   state('grouped by tag', '&wtags=set&wmode=small&wgroup=tag', ['Synthwave', 'Long mix', 'Untagged'], steps(GROW, 'is:.w-ghead .w-dot')),
   state('sort menu with Edit tags', '&wtags=set&wmode=small', ['Group by', 'Edit tags...'], steps(GROW, '.w-sortchip', 'is:.w-sortedit')),
@@ -133,6 +135,8 @@ const V = {
   sheet: 'Curated tags, Edit tags sheet',
   sheetFull: 'Curated tags, Edit tags sheet with a full set',
   sheetLib: 'Curated tags, Edit tags sheet in the library',
+  sheetNewer: 'Curated tags, Edit tags sheet with a set from a newer version',
+  sheetAsk: 'Curated tags, Edit tags sheet asking before a tag outside the set goes',
 };
 const variant = (name, check, extra, click) => ({ name, q: `?${BASE}${extra}&tagcheck=${check}`, click, checks: ['.w-card'], late: true });
 
@@ -148,6 +152,8 @@ export default {
       variant(V.ticksFull, 'ticks', '&wtags=full&wmode=small', steps(FIT_GROW, TICKS(1))),
       variant(V.sheet, 'sheet', '&wtags=set&wmode=small', steps(FIT_GROW, TICKS(1), SHEET)),
       variant(V.sheetFull, 'sheet', '&wtags=full&wmode=small', steps(FIT_GROW, TICKS(1), SHEET)),
+      variant(V.sheetNewer, 'sheet', '&wtags=newer&wmode=small', steps(FIT_GROW, TICKS(1), SHEET)),
+      variant(V.sheetAsk, 'sheet', '&wtags=full&wmode=small', steps(FIT_GROW, TICKS(1), SHEET, '.w-tagoutrow .w-lookreset')),
       variant(V.sheetLib, 'sheet', '&wtags=set&wmode=small', steps(FIT_GROW, '.w-openlib', 'settle:body', '.lib .w-sortchip', '.lib .w-sortedit')),
     ],
     measurements: { watchTagsD1: measureTags },

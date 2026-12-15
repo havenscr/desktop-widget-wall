@@ -2989,8 +2989,11 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   - **Edit tags** (also at the foot of the sort menu): the set on the left (drag a grip, or the arrow keys on it, to reorder;
     "New tag"), the chosen tag on the right (name, 23 icons, 8 colours, Delete, Done). Changes apply at once. A rename
     changes every item that has the tag, and the chip in use follows it. Deleting a tag that items have asks with a second
-    press on the same button, which says how many it takes the tag off. Tags on items that the set does not hold are listed
-    under "Not in the set", with Add and "Remove from all".
+    press on the same button, which says how many it takes the tag off; any other action lets go of it. Tags on items that the
+    set does not hold are listed under "Not in the set", with Add and "Remove from all" (which asks the same way). A name
+    in use there is refused for a rename or a new tag, since it would merge the two; Add brings it in.
+  - **Leaving the sheet**: every way out keeps a valid typed name, the library closing under it too; only Escape drops it.
+    Tab goes round inside the sheet while it is open.
   - **Elsewhere**: the filter chips, the Library rail and the Group by Tag headers wear the tag's colour and icon, in the set's
     order. A tag outside the set is grey with the plain tag icon and comes last.
   - **One icon list and one palette** with the playlist look: `TAG_ICONS` and `TAG_COLORS` in `rowLook.ts` start from its lists.
@@ -3000,8 +3003,12 @@ there, still playing, when the owner comes back (see "The stage layer" below).
     matches none of them (any case), the most used first, up to 16. It is written once, and only when the stored list read back
     whole. Items are not touched. A broken key reads as the eight starters and is left as it is until the set is next changed; it
     never changes a tag on an item.
+  - **Refused writes**: a rename or a delete writes the items and the set together (`saveTagChange`), both or neither. When storage
+    refuses one, nothing changes and the sheet says so.
+  - **A newer build's set** (`v` above 1) is read as far as it can be and never written over; the sheet says so and its controls
+    are off. Tags still go on and off items.
   - **Rolling back**: an older build ignores the key and shows the items' tags as words, as it did.
-  - **Dev and review**: `?watch=mock&wtags=set` tags the first four rows, `wtags=full` fills the set and leaves tags outside it,
+  - **Dev and review**: `?watch=mock&wtags=set` tags the first four rows, `wtags=full` fills the set and leaves tags outside it, `wtags=newer` stores the set as a newer build would,
     `wtags=long` gives two long tags outside the set. Gallery states, fit variants (`tagcheck=rows|ticks|sheet`) and breaks are in
     `scripts/areas/watch-tags.mjs`; `watch-list-v2` checks that dots never change a row's title.
 

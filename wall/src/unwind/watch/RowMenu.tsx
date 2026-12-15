@@ -7,7 +7,8 @@ import { kindName, refKey } from './links';
 import { PinPlaceRows } from './PinPlaces';
 import { pinnedAt, usePins } from './pins';
 import type { SavedItem } from './saved';
-import { TagTicks, TICKS_TWO_W, TICKS_W, tickCount } from './TagTicks';
+import { useWatchStore } from './store';
+import { outsideOf, TagTicks, tickRows, ticksWidth } from './TagTicks';
 import { useMenuLife } from './useMenuLife';
 
 export interface RowMenuProps {
@@ -46,6 +47,12 @@ export function RowMenu({ item, anchor, host, onEdit, onEditTags, onOpen, onAdd,
   const menu = useRef<HTMLDivElement | null>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const [view, setView] = useState<'root' | 'chooser' | 'tags'>('root');
+  // The item's tags outside the set when its tick list opened: one that is unticked keeps its row, its focus and the list's width until the list closes.
+  const [held, setHeld] = useState<readonly string[]>([]);
+  const openTicks = () => {
+    setHeld(outsideOf(item));
+    setView('tags');
+  };
   const onKeyDown = useMenuLife(menu, onClose, byKeyboard, view);
   const key = refKey(item);
   const canPin = item.kind !== 'own' && item.kind !== 'channel';
@@ -57,7 +64,8 @@ export function RowMenu({ item, anchor, host, onEdit, onEditTags, onOpen, onAdd,
     menu.current?.querySelector<HTMLButtonElement>(back.current)?.focus();
     back.current = null;
   }, [view]);
-  const width = view !== 'tags' ? MENU_WIDTH : tickCount(item) > 8 ? TICKS_TWO_W : TICKS_W;
+  const tagSet = useWatchStore((s) => s.tagSet);
+  const width = view !== 'tags' ? MENU_WIDTH : ticksWidth(tickRows(tagSet, held).length);
   const cramped = useRef(onCramped);
   cramped.current = onCramped;
   useLayoutEffect(() => {
@@ -94,7 +102,7 @@ export function RowMenu({ item, anchor, host, onEdit, onEditTags, onOpen, onAdd,
     }
     if (e.key === 'ArrowRight' && view === 'root' && document.activeElement?.classList.contains('u-lib-tagrow')) {
       e.preventDefault();
-      setView('tags');
+      openTicks();
     }
     if (e.key === 'ArrowRight' && view === 'root' && pinnedIn < 0 && document.activeElement?.classList.contains('u-lib-pinrow')) {
       e.preventDefault();
@@ -112,7 +120,7 @@ export function RowMenu({ item, anchor, host, onEdit, onEditTags, onOpen, onAdd,
           }}
         />
       ) : view === 'tags' ? (
-        <TagTicks item={item} onEditTags={choose(onEditTags, false)} />
+        <TagTicks item={item} held={held} onEditTags={choose(onEditTags, false)} />
       ) : (
         <>
           {item.kind === 'own' ? null : (
@@ -129,7 +137,7 @@ export function RowMenu({ item, anchor, host, onEdit, onEditTags, onOpen, onAdd,
               )}
             </>
           )}
-          <button type="button" role="menuitem" className="u-lib-tagrow" {...tip(`Give this ${kindName(item.kind).toLowerCase()} tags, to find it under a chip`)} onClick={() => setView('tags')}>
+          <button type="button" role="menuitem" className="u-lib-tagrow" {...tip(`Give this ${kindName(item.kind).toLowerCase()} tags, to find it under a chip`)} onClick={openTicks}>
             <IconTag size={20} aria-hidden="true" />
             <span>Tags</span>
             <IconChevronRight className="u-lib-chev" size={18} aria-hidden="true" />

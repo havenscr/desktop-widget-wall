@@ -5,7 +5,7 @@ import { refKey } from './links';
 import { MAX_TAGS, type SavedItem } from './saved';
 import { useWatchStore } from './store';
 import { TagDot } from './TagDots';
-import { sameTag, tagsOf, tagsOutside } from './tagSet';
+import { sameTag, tagOf, tagsOutside, type WatchTag } from './tagSet';
 
 /** Tags in one column of the tick list; more than this take two. */
 const TICK_ROWS = 8;
@@ -13,21 +13,26 @@ const TICK_ROWS = 8;
 export const TICKS_W = 370;
 export const TICKS_TWO_W = 500;
 
-/** How many tags the tick list of an item offers: the whole set, and the ones the item has that the set does not hold. */
-export function tickCount(item: SavedItem): number {
-  const set = useWatchStore.getState().tagSet;
-  return set.length + tagsOutside([item], set).length;
+/** The item's tags that the set does not hold, as they are when its tick list opens. */
+export const outsideOf = (item: SavedItem): string[] => tagsOutside([item], useWatchStore.getState().tagSet).map((t) => t.name);
+
+/** The tags a tick list offers: the whole set, then `held` (the tags outside it when the list opened: one just unticked keeps its row). */
+export function tickRows(set: readonly WatchTag[], held: readonly string[]): WatchTag[] {
+  return [...set, ...held.filter((n) => !set.some((t) => sameTag(t.name, n))).map((n) => tagOf([], n))];
 }
+
+/** The tick list's width for that many rows. */
+export const ticksWidth = (rows: number): number => (rows > TICK_ROWS ? TICKS_TWO_W : TICKS_W);
 
 /**
  * The tick list of the row menu: every tag of the set with its dot and name, ticked when the item has it, then the item's tags the set does not
- * hold. A tick applies at once and the list stays open for the next one. At the foot, "Edit tags..." opens the sheet. An item takes eight tags.
+ * hold (`held`). A tick applies at once and the list stays open for the next one. At the foot, "Edit tags..." opens the sheet. An item takes eight tags.
  */
-export function TagTicks({ item, onEditTags }: { item: SavedItem; onEditTags: () => void }) {
+export function TagTicks({ item, held, onEditTags }: { item: SavedItem; held: readonly string[]; onEditTags: () => void }) {
   const set = useWatchStore((s) => s.tagSet);
   const key = refKey(item);
   const on = item.tags ?? [];
-  const rows = [...set, ...tagsOf(set, on).filter((t) => !set.some((s) => sameTag(s.name, t.name)))];
+  const rows = tickRows(set, held);
   const full = on.length >= MAX_TAGS;
   const two = rows.length > TICK_ROWS;
   return (

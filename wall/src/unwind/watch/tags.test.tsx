@@ -4,7 +4,7 @@ import { mocks } from '../../bridge/tauri';
 import { LISTVIEW_KEY, resetListView, useListView } from './listViewStore';
 import { chipCounts, groupItems, rowName } from './listView';
 import { LOOK_ICON_IDS, TAG_COLOR_IDS, TAG_ICON_IDS } from './rowLook';
-import { oldShape, parseSaved, SAVED_KEY, saveSaved, type SavedItem } from './saved';
+import { oldShape, parseSaved, SAVED_KEY, RAW_BACKUP_KEY, saveSaved, type SavedItem } from './saved';
 import { resetWatch, useWatchStore } from './store';
 import { placeBeside } from './AddToPlaylist';
 import { dotsWidth, fitDots } from './TagDots';
@@ -157,6 +157,100 @@ describe('rename and delete', () => {
   });
 });
 
+/** Everything in storage, to see that a refused change left no trace. */
+const stored = () => Object.fromEntries(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).map((k) => [k, localStorage.getItem(k)]));
+/** Storage with no room for `key`: every write of it throws. */
+const noRoom = (key: string) => {
+  const real = Storage.prototype.setItem;
+  return vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+    if (k === key) throw new DOMException('full', 'QuotaExceededError');
+    real.call(this, k, v);
+  });
+};
+afterEach(() => vi.restoreAllMocks());
+
+describe('a tag change that storage refuses', () => {
+  const ITEMS = [item(1, 'One', ['Long mix', 'Lofi']), item(2, 'Two', ['vaporwave'])];
+  const refused = () => {
+    const before = { disk: stored(), saved: st().saved, set: st().tagSet, move: st().tagMove };
+    expect(st().renameTag('Long mix', 'Long mixes')).toBe(false);
+    expect(st().deleteTag('Long mix')).toBe(false);
+    expect(stored()).toEqual(before.disk);
+    expect([st().saved, st().tagSet, st().tagMove]).toEqual([before.saved, before.set, before.move]);
+    expect(useListView.getState().chip).toBe('tag:long mix');
+  };
+  beforeEach(() => {
+    seed(ITEMS);
+    useListView.getState().setChip('tag:long mix');
+  });
+
+  it('no room for the set: the items are not written either', () => {
+    noRoom(TAGS_KEY);
+    refused();
+  });
+
+  it('no room for the list: the set goes back to what it was', () => {
+    noRoom(SAVED_KEY);
+    refused();
+  });
+
+  it('a stored list that may not be replaced: the set goes back, and no raw copy is left behind', () => {
+    const lossy = JSON.stringify([...ITEMS, { kind: 'video', id: 'bad id' }]);
+    localStorage.setItem(SAVED_KEY, lossy);
+    const room = noRoom(SAVED_KEY);
+    refused();
+    room.mockRestore();
+    // Every raw slot holds another text, so this one may not be replaced at all.
+    for (let n = 1; n <= 4; n++) localStorage.setItem(n === 1 ? RAW_BACKUP_KEY : `${RAW_BACKUP_KEY}-${n}`, `[${n}`);
+    refused();
+    expect(localStorage.getItem(SAVED_KEY)).toBe(lossy);
+  });
+
+  it('a tag on no item can still be deleted: only the set is written', () => {
+    noRoom(SAVED_KEY);
+    expect(st().deleteTag('Chill')).toBe(true);
+    expect(names()).not.toContain('Chill');
+  });
+});
+
+describe('a set from a newer build', () => {
+  const NEW = JSON.stringify({ v: 2, tags: [{ name: 'Synthwave', icon: 'sunset', color: 'synth' }, { name: 'Long mix', icon: 'hourglass', color: 'teal' }, ...Array.from({ length: 20 }, (_, i) => ({ name: `T${i}`, icon: 'moon', color: 'mint' }))] });
+
+  it('is read as far as it can be and never written over', () => {
+    seed([item(1, 'One', ['Long mix', 'T19'])], NEW);
+    expect(st().tagSet).toHaveLength(MAX_SET);
+    expect(st().tagSet[1]).toEqual({ name: 'Long mix', icon: 'tag', color: 'grey' });
+    st().setTagSet(STARTER_TAGS);
+    expect(st().renameTag('Long mix', 'Long mixes')).toBe(false);
+    expect(st().deleteTag('T19')).toBe(false);
+    expect(localStorage.getItem(TAGS_KEY)).toBe(NEW);
+    expect(tagsAt(0)).toEqual(['Long mix', 'T19']);
+    expect(names()[1]).toBe('Long mix');
+    // Tags still go on and off items.
+    st().setTags(A, ['Synthwave']);
+    expect(tagsAt(0)).toEqual(['Synthwave']);
+  });
+
+  it('keeps one it cannot read at all', () => {
+    const odd = JSON.stringify({ v: 3, tags: { a: 1 } });
+    seed([item(1, 'One')], odd);
+    expect(st().tagSet).toEqual(STARTER_TAGS);
+    st().setTagSet([]);
+    expect(localStorage.getItem(TAGS_KEY)).toBe(odd);
+  });
+
+  it('the sheet says so and its controls are off', async () => {
+    await draw([item(1, 'One', ['Long mix', 'zz'])]);
+    localStorage.setItem(TAGS_KEY, NEW);
+    act(() => st().load());
+    await openEditor();
+    expect(editor()!.querySelector('.w-tagerr')!.textContent).toContain('newer version');
+    const live = [...editor()!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].map((b) => b.className.split(' ')[0]);
+    expect([...new Set(live)].sort()).toEqual(['w-lookdone', 'w-tagpick']);
+    expect(field().readOnly).toBe(true);
+  });
+});
+
 describe('order and words', () => {
   it('an item\'s tags, the chips and the groups come in set order, then the rest', () => {
     const set = STARTER_TAGS;
@@ -276,6 +370,28 @@ describe('the tick list', () => {
     expect(tagsAt(0)).toEqual(['a1', 'a2', 'a4', 'a5', 'a6', 'a7', 'a8', 'Lofi']);
   });
 
+  it('a tag outside the set that is unticked keeps its row, the focus and the width until the list closes', async () => {
+    await draw([item(1, 'One')]);
+    act(() => st().setTags(A, ['zz']));
+    await openTicks(A);
+    const menu = () => document.querySelector<HTMLElement>('.w-rowmenu')!;
+    const width = menu().style.width;
+    act(() => tick('zz').focus());
+    fireEvent.click(tick('zz'));
+    expect(tagsAt(0)).toBeUndefined();
+    expect(tick('zz').getAttribute('aria-checked')).toBe('false');
+    expect(document.activeElement).toBe(tick('zz'));
+    expect(menu().style.width).toBe(width);
+    fireEvent.click(tick('zz'));
+    expect(tagsAt(0)).toEqual(['zz']);
+    fireEvent.click(tick('zz'));
+    fireEvent.keyDown(tick('zz'), { key: 'ArrowLeft' });
+    await flush();
+    fireEvent.click(menuRow('Tags'));
+    await flush();
+    expect(ticks().map((t) => t.textContent)).not.toContain('zz');
+  });
+
   it('taking the chip\'s own tag off keeps the row and its list until the list closes', async () => {
     await draw([item(1, 'One', ['Lofi']), item(2, 'Two', ['Lofi']), item(3, 'Three')], { chip: 'tag:lofi' });
     await openTicks(A);
@@ -325,11 +441,19 @@ describe('the Edit tags sheet', () => {
     fireEvent.click(pick('Long mix'));
     fireEvent.change(field(), { target: { value: 'Long mixes' } });
     expect(names()).toContain('Long mix');
+    act(() => field().focus());
     fireEvent.keyDown(field(), { key: 'Enter' });
+    expect(document.activeElement).toBe(field());
     expect(names()[5]).toBe('Long mixes');
     expect(tagsAt(0)).toEqual(['Long mixes']);
     expect(field().value).toBe('Long mixes');
     expect(editor()).not.toBeNull();
+    // A row that the rename draws anew hands its focus on inside the sheet too.
+    fireEvent.change(field(), { target: { value: 'Longest' } });
+    act(() => pick('Lofi').focus());
+    fireEvent.click(pick('Lofi'));
+    expect(names()[5]).toBe('Longest');
+    expect(document.activeElement).toBe(pick('Lofi'));
   });
 
   it('keeps a typed name the same way for Done, a press outside, another tag and New tag; Escape leaves it', async () => {
@@ -440,9 +564,76 @@ describe('the Edit tags sheet', () => {
     expect(out().map((r) => r.getAttribute('data-tag'))).toEqual(['ambient', 'vaporwave']);
     fireEvent.click(out()[0]!.querySelector('[aria-label="Add ambient to the set"]')!);
     expect(st().tagSet[8]).toEqual({ name: 'ambient', icon: 'tag', color: 'grey' });
-    fireEvent.click(out()[0]!.querySelector('.w-lookreset')!);
+    const off = () => out()[0]!.querySelector<HTMLElement>('.w-lookreset')!;
+    fireEvent.click(off());
+    expect(tagsAt(1)).toEqual(['vaporwave', 'ambient']);
+    expect(off().textContent).toBe('Remove from all 1?');
+    // Anything else lets go of it.
+    fireEvent.click(pick('Chill'));
+    expect(off().textContent).toBe('Remove from all 1');
+    fireEvent.click(off());
+    expect(tagsAt(1)).toEqual(['vaporwave', 'ambient']);
+    fireEvent.click(off());
     expect(tagsAt(1)).toEqual(['ambient']);
     expect(out()).toHaveLength(0);
+    expect(document.activeElement).toBe(editor()!.querySelector('.w-tagnew'));
+  });
+
+  it('a name in use outside the set is refused, for a rename and for a new tag', async () => {
+    act(() => st().setTags(B, ['vaporwave', 'New tag']));
+    expect(st().renameTag('Long mix', 'Vaporwave')).toBe(false);
+    await openEditor();
+    fireEvent.click(pick('Long mix'));
+    fireEvent.change(field(), { target: { value: 'VAPORWAVE' } });
+    expect(editor()!.querySelector('.w-tagerr')!.textContent).toBe('That name is in use outside the set. Add it under "Not in the set".');
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    expect([names()[5], tagsAt(0), tagsAt(1)]).toEqual(['Long mix', ['Long mix'], ['vaporwave', 'New tag']]);
+    fireEvent.click(editor()!.querySelector('.w-tagnew')!);
+    expect(names()[8]).toBe('New tag 2');
+    fireEvent.change(field(), { target: { value: 'vaporwave' } });
+    fireEvent.click(editor()!.querySelector('.w-lookdone')!);
+    expect(names()[8]).toBe('New tag 2');
+  });
+
+  it('says when a change could not be stored: the sheet stays once, with the typed name, then closes', async () => {
+    await openEditor();
+    fireEvent.click(pick('Long mix'));
+    const says = () => editor()!.querySelector('.w-tagerr')!.textContent;
+    const room = noRoom(SAVED_KEY);
+    const del = () => editor()!.querySelector<HTMLElement>('.w-tagpane.one .w-lookreset')!;
+    fireEvent.click(del());
+    fireEvent.click(del());
+    expect(says()).toContain('not saved');
+    expect([names()[5], tagsAt(0)]).toEqual(['Long mix', ['Long mix']]);
+    fireEvent.change(field(), { target: { value: 'Long mixes' } });
+    expect(says()).toBe('');
+    fireEvent.click(editor()!.querySelector('.w-lookdone')!);
+    expect(says()).toContain('not saved');
+    expect(field().value).toBe('Long mixes');
+    fireEvent.click(editor()!.querySelector('.w-lookdone')!);
+    await flush(10);
+    expect(editor()).toBeNull();
+    room.mockRestore();
+    expect([names()[5], tagsAt(0)]).toEqual(['Long mix', ['Long mix']]);
+  });
+
+  it('a rename, an icon or a typed letter lets go of an armed Delete', async () => {
+    await openEditor();
+    fireEvent.click(pick('Long mix'));
+    const del = () => editor()!.querySelector<HTMLElement>('.w-tagpane.one .w-lookreset')!;
+    const others: [string, () => void][] = [
+      ['rename', () => fireEvent.keyDown(field(), { key: 'Enter' })],
+      ['icon', () => fireEvent.click(editor()!.querySelector('[data-icon="zzz"]')!)],
+      ['typing', () => fireEvent.change(field(), { target: { value: 'Long mixe' } })],
+    ];
+    for (const [what, other] of others) {
+      if (what === 'rename') fireEvent.change(field(), { target: { value: 'Long mixes' } });
+      fireEvent.click(del());
+      expect(del().textContent, what).toBe('Delete and untag 1?');
+      other();
+      expect(del().textContent, what).toBe('Delete');
+    }
+    expect(names()[5]).toBe('Long mixes');
   });
 
   it('gives its row the focus back, or the sort button, but never takes it from what was pressed', async () => {
@@ -465,14 +656,82 @@ describe('the Edit tags sheet', () => {
     expect(document.activeElement).toBe(other);
   });
 
-  it('only Escape is the sheet\'s own key: Tab goes on', async () => {
-    await openEditor();
-    const heard: string[] = [];
-    const listen = (e: globalThis.KeyboardEvent) => void heard.push(e.key);
-    document.addEventListener('keydown', listen);
-    fireEvent.keyDown(field(), { key: 'Tab' });
-    fireEvent.keyDown(field(), { key: 'Escape' });
-    document.removeEventListener('keydown', listen);
-    expect(heard).toEqual(['Tab']);
+  describe('in the library', () => {
+    const lib = () => document.querySelector<HTMLElement>('.lib')!;
+    const closeLib = () => lib().querySelector<HTMLElement>('[aria-label="Close the library"]')!;
+    const openLib = async () => {
+      fireEvent.click(document.querySelector('.w-openlib')!);
+      await flush();
+      fireEvent.click(lib().querySelector('.w-sortchip')!);
+      fireEvent.click(lib().querySelector('.w-sortedit')!);
+      await flush();
+      fireEvent.click(pick('Long mix'));
+    };
+    beforeEach(openLib);
+
+    it('closing the library from the keyboard keeps a typed name; Escape leaves it', async () => {
+      fireEvent.change(field(), { target: { value: 'Long mixes' } });
+      // A key press on the button is a click with no pointer press before it.
+      fireEvent.click(closeLib());
+      await flush(10);
+      expect(document.querySelector('.lib')).toBeNull();
+      expect([names()[5], tagsAt(0)]).toEqual(['Long mixes', ['Long mixes']]);
+      await openLibAgain();
+      fireEvent.change(field(), { target: { value: 'Dropped' } });
+      fireEvent.keyDown(field(), { key: 'Escape' });
+      fireEvent.click(closeLib());
+      await flush(10);
+      expect(names()[5]).toBe('Long mixes');
+    });
+    const openLibAgain = async () => {
+      fireEvent.click(document.querySelector('.w-openlib')!);
+      await flush();
+      fireEvent.click(lib().querySelector('.w-sortchip')!);
+      fireEvent.click(lib().querySelector('.w-sortedit')!);
+      await flush();
+      fireEvent.click(pick('Long mixes'));
+    };
+
+    it('writes nothing on the way out when the store has moved on', async () => {
+      fireEvent.change(field(), { target: { value: 'Long mixes' } });
+      const other = STARTER_TAGS.map((t) => ({ ...t }));
+      const text = localStorage.getItem(TAGS_KEY);
+      act(() => {
+        fireEvent.click(closeLib());
+        useWatchStore.setState({ tagSet: other });
+      });
+      cleanup();
+      expect(st().tagSet).toBe(other);
+      expect(localStorage.getItem(TAGS_KEY)).toBe(text);
+    });
+
+    it('Tab goes round inside the sheet, also when the focus was lost, and the library wraps again after it closes', async () => {
+      const stops = () => [...editor()!.querySelectorAll<HTMLElement>('button, input')];
+      const first = stops()[0]!;
+      const last = stops().at(-1)!;
+      expect(last.className).toContain('w-lookdone');
+      const tab = (shiftKey = false) => fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey });
+      act(() => last.focus());
+      tab();
+      expect(document.activeElement).toBe(first);
+      tab(true);
+      expect(document.activeElement).toBe(last);
+      act(() => field().focus());
+      // In the middle the browser moves the focus itself.
+      expect(tab()).toBe(true);
+      expect(document.activeElement).toBe(field());
+      act(() => field().blur());
+      tab();
+      expect(document.activeElement).toBe(first);
+      fireEvent.keyDown(first, { key: 'Escape' });
+      await flush(10);
+      expect(editor()).toBeNull();
+      const before = document.activeElement;
+      expect(lib().contains(before)).toBe(true);
+      const mine = [...lib().querySelectorAll<HTMLElement>('button, input, [tabindex]')].filter((e) => e.tabIndex >= 0 && !e.hasAttribute('disabled'));
+      act(() => mine.at(-1)!.focus());
+      tab();
+      expect(document.activeElement).toBe(mine[0]);
+    });
   });
 });

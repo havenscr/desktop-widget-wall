@@ -3402,6 +3402,11 @@ button.ws-play[aria-disabled='true'] {
   color: #ffb3c1;
   font-size: 16px;
 }
+/* A set from a newer build is shown, not changed. */
+.w-tagedit button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .w-tagpane .w-lookfoot {
   margin-top: 6px;
 }

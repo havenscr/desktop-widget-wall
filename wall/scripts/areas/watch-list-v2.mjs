@@ -725,7 +725,7 @@ function measureWatchGroups() {
   const folded = heads.filter((h) => h.getAttribute('aria-expanded') === 'false').length;
   const bad = heads.filter((h) => !h.hasAttribute('aria-expanded')).length;
   if (bad) fails.push(bad + ' group header(s) do not say whether they are open (aria-expanded)');
-  return { card: true, grown, pressed, pill: pillSeen, states: heads.map((h) => h.getAttribute('aria-expanded') + ':' + h.getAttribute('aria-label')).join(' | '), heads: heads.length, folded, rows: rows.length, mode: list.classList.contains('m-large') ? 'large' : list.classList.contains('m-small') ? 'small' : 'list', fails };
+  return { card: true, grown, pressed, pill: pillSeen, states: heads.map((h) => h.getAttribute('aria-expanded') + ':' + h.getAttribute('aria-label')).join(' | '), names: heads.map((h) => h.querySelector('.w-gname').textContent), dotted: heads.filter((h) => h.querySelector('.w-dot')).length, heads: heads.length, folded, rows: rows.length, mode: list.classList.contains('m-large') ? 'large' : list.classList.contains('m-small') ? 'small' : 'list', fails };
 }
 
 const G_TYPE_LIST = 'Watch groups, type, list view';
@@ -776,8 +776,8 @@ export default {
       { ...gstate('grown, large view with tags', 'large', ['62 saved']), query: `${BASE}&wmode=large&wtags=long` },
       ggstate('grown, grouped by type, list view', 'list', 'type', ['Live', 'Videos', 'Playlists', 'Twitch']),
       ggstate('grown, grouped by type, large view', 'large', 'type', ['Live', 'Videos', 'Playlists', 'Twitch']),
-      ggstate('grown, grouped by tag, one group folded', 'list', 'tag', ['Untagged'], '.w-gli:nth-child(1) .w-ghead'),
-      ggstate('grown, grouped by tag, large view', 'large', 'tag', ['Untagged']),
+      ggstate('grown, grouped by tag, one group folded', 'list', 'tag', ['Lofi', 'Untagged'], '.w-gli:nth-child(1) .w-ghead'),
+      ggstate('grown, grouped by tag, large view', 'large', 'tag', ['Lofi', 'Untagged']),
       { ...ggstate('grown, grouped by playlist, list view', 'list', 'playlist', ['Friday wind down', 'Slow mornings', 'Not in a playlist']), query: `${BASE}&wlist=many&wmode=list&wgroup=playlist` },
       { ...ggstate('grown, grouped by playlist, large view', 'large', 'playlist', ['Friday wind down', 'Slow mornings', 'Not in a playlist']), query: `${BASE}&wlist=many&wmode=large&wgroup=playlist` },
       { ...ggstate('grown, grouped by type, Live chosen at rest', 'list', 'type', ['Live']), query: `${BASE}&wmode=list&wgroup=type&wchip=live` },
@@ -922,6 +922,11 @@ export default {
           if (isChipVar(variant) && !m.pill) fails.push('no chip other than All is pressed, so the chip check proves nothing');
           if (!isChipVar(variant) && m.pill) fails.push('a chip other than All is pressed though none was chosen');
           if (m.mode !== (variant.name.includes('large') ? 'large' : 'list')) fails.push('the card draws the ' + m.mode + ' view');
+          // Tag groups are headed by the tag's own name as the set spells it (the rows say "lofi"), with its dot; only "Untagged" has none.
+          if (variant.name === G_TAG_LIST || variant.name === G_TAG_LARGE) {
+            for (const want of ['Lofi', 'Untagged']) if (!m.names.includes(want)) fails.push('no "' + want + '" group header in the Tag grouping: ' + m.names.join(', '));
+            if (m.dotted !== m.heads - 1) fails.push(m.dotted + ' of ' + m.heads + ' tag group headers have a dot (all but Untagged)');
+          }
           if (variant.name === G_TAG_LIST && m.folded !== 1) fails.push(m.folded + ' group(s) folded after pressing the first header (1): ' + m.states);
           if (variant.name !== G_TAG_LIST && m.folded) fails.push(m.folded + ' group(s) folded that nobody folded');
           if (m.rows < (isChipVar(variant) ? 1 : 4)) fails.push('only ' + m.rows + ' rows were drawn');

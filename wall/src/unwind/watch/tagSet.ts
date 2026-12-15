@@ -1,5 +1,5 @@
 import { tagColor, tagIcon, type TagColor, type TagIcon } from './rowLook';
-import { cleanTag, cleanTags, savedReadsWhole, type SavedItem } from './saved';
+import { cleanTag, cleanTags, savedReadsWhole, trySaveSaved, type SavedItem } from './saved';
 
 /**
  * The curated tags of the Watch list: a name, an icon and a colour each, in the owner's order. Only this set is stored here; an item keeps its
@@ -8,6 +8,8 @@ import { cleanTag, cleanTags, savedReadsWhole, type SavedItem } from './saved';
 export const TAGS_KEY = 'wall2-watch-tags';
 /** Tags the set can hold. A tag past it stays on its items and still filters and groups. */
 export const MAX_SET = 16;
+/** The shape this build writes. A set with a higher number came from a newer build: it is read as far as it can be, and never written over. */
+const SET_VERSION = 1;
 /** Longer stored text is not read (16 tags take about 1000 characters). */
 const MAX_TEXT = 8_000;
 
@@ -57,6 +59,26 @@ export function parseTagSet(raw: string | null): WatchTag[] | null {
   }
 }
 
+/** True when the stored text says it is of a newer shape than this build writes, whether or not its tags can be read. */
+export function isNewerSet(raw: string | null): boolean {
+  if (!raw) return false;
+  try {
+    const v = JSON.parse(raw) as { v?: unknown } | null;
+    return !!v && typeof v === 'object' && Number(v.v) > SET_VERSION;
+  } catch {
+    return false;
+  }
+}
+
+/** True when the set in storage is a newer build's: nothing here may change it. */
+export function storedSetNewer(): boolean {
+  try {
+    return isNewerSet(localStorage.getItem(TAGS_KEY));
+  } catch {
+    return false;
+  }
+}
+
 /** Tags on the items that the set does not hold, the most used first, then A to Z. */
 export function tagsOutside(items: readonly SavedItem[], set: readonly WatchTag[]): { name: string; count: number }[] {
   const seen = new Map<string, { name: string; count: number }>();
@@ -75,11 +97,32 @@ export function migrateTags(items: readonly SavedItem[]): WatchTag[] {
   return cleanSet([...STARTER_TAGS, ...tagsOutside(items, STARTER_TAGS).map((t) => ({ name: t.name, icon: 'tag', color: 'grey' }))]);
 }
 
-export function saveTagSet(tags: readonly WatchTag[]): void {
+/** Write the set; false when it is not in storage after this (no room, or a newer build's set is there and stays). */
+export function saveTagSet(tags: readonly WatchTag[]): boolean {
+  if (storedSetNewer()) return false;
   try {
-    localStorage.setItem(TAGS_KEY, JSON.stringify({ v: 1, tags }));
+    localStorage.setItem(TAGS_KEY, JSON.stringify({ v: SET_VERSION, tags }));
+    return true;
   } catch {
-    /* kept for this session */
+    return false;
+  }
+}
+
+/**
+ * A change of a tag on the items (`was` to `items`) and in the set (`tags`, null when the set does not change): both are written or neither is,
+ * and the answer says which. The set goes first, being the small one; when the list is then refused, the set's text goes back as it was.
+ */
+export function saveTagChange(was: readonly SavedItem[], items: readonly SavedItem[], tags: readonly WatchTag[] | null): boolean {
+  if (storedSetNewer()) return false;
+  try {
+    const before = localStorage.getItem(TAGS_KEY);
+    if (tags && !saveTagSet(tags)) return false;
+    if (items.every((i, n) => i === was[n]) || trySaveSaved(items)) return true;
+    if (tags && before === null) localStorage.removeItem(TAGS_KEY);
+    else if (tags && before !== null) localStorage.setItem(TAGS_KEY, before);
+    return false;
+  } catch {
+    return false;
   }
 }
 
@@ -126,10 +169,14 @@ export function dropTagIn(items: readonly SavedItem[], name: string): SavedItem[
   });
 }
 
-/** Why a name cannot be a tag of the set (`self` is the tag being renamed), or null when it can. */
-export function tagNameError(set: readonly WatchTag[], name: string, self: string | null): string | null {
+/**
+ * Why a name cannot be a tag of the set (`self` is the tag being renamed), or null when it can. A name that items use outside the set is refused
+ * too: taking it would merge the two tags for good. "Add" on that tag is the way to bring it in.
+ */
+export function tagNameError(set: readonly WatchTag[], name: string, self: string | null, items: readonly SavedItem[]): string | null {
   const clean = cleanTag(name);
   if (!clean) return 'A tag needs a name.';
   if (set.some((t) => sameTag(t.name, clean) && !(self !== null && sameTag(t.name, self)))) return 'That name is taken.';
+  if (tagsOutside(items, set).some((t) => sameTag(t.name, clean))) return 'That name is in use outside the set. Add it under "Not in the set".';
   return null;
 }
