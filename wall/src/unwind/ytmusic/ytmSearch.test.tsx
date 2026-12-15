@@ -181,30 +181,89 @@ describe('the Health row', () => {
     expect(healthLine(health({ state: 'off', on: false }))).toEqual({ text: 'Turned off here.', tone: 'none' });
   });
 
-  it('the switch round trip: off is stored natively and answers off, on brings it back', async () => {
+  it('off because the state file could not be read says so, and which press fixes it', () => {
+    expect(healthLine(health({ state: 'off', on: false, reason: 'file' }))).toEqual({ text: 'Off: its saved settings could not be read. Press On to use it again.', tone: 'warn' });
+  });
+});
+
+describe('the switch while results show', () => {
+  const switched = () => {
     let on = true;
-    const sets: boolean[] = [];
+    const asked: string[] = [];
     mocks.set('wall2_ytmusic_set_on', (a) => {
       on = a?.on === true;
-      sets.push(on);
       return health(on ? {} : { state: 'off', on: false });
     });
-    mocks.set('wall2_ytmusic_search', () => {
+    mocks.set('wall2_ytmusic_health', () => health(on ? {} : { state: 'off', on: false }));
+    mocks.set('wall2_ytmusic_search', (a) => {
       if (!on) throw new Error('off');
+      asked.push(`${String(a?.kind)} ${String(a?.query)}`);
       return { items: [LIST], state: 'ok', left: 50 };
     });
-    useYtmSearch.setState({ health: health(), results: { all: { query: 'x', status: 'ok', items: [LIST] } } });
-    await act(async () => useYtmSearch.getState().setOn(false));
-    expect(sets).toEqual([false]);
-    expect(useYtmSearch.getState().health).toMatchObject({ state: 'off', on: false });
-    // What was found before is dropped with the switch.
-    expect(useYtmSearch.getState().results).toEqual({});
-    await act(async () => useYtmSearch.getState().search('x', 'all'));
-    expect(useYtmSearch.getState().results.all?.status).toBe('off');
-    await act(async () => useYtmSearch.getState().setOn(true));
-    expect(sets).toEqual([false, true]);
-    expect(useYtmSearch.getState().health?.on).toBe(true);
-    await act(async () => useYtmSearch.getState().search('x', 'all'));
-    expect(useYtmSearch.getState().results.all?.status).toBe('ok');
+    return asked;
+  };
+  const flip = async (on: boolean) => {
+    await act(async () => useYtmSearch.getState().setOn(on));
+    await settle();
+  };
+
+  it('off puts the stated line in the open shelf, and on asks the words on show again', async () => {
+    const asked = switched();
+    await watchSearch();
+    expect(shelf()!.querySelectorAll('.ytm-item').length).toBe(1);
+    await flip(false);
+    expect(shelf()?.querySelector('.ytm-line')?.textContent).toContain('YouTube Music search is off. Turn it on in Tools, Health.');
+    expect(shelf()!.querySelectorAll('.ytm-item').length).toBe(0);
+    await flip(true);
+    expect(shelf()!.querySelectorAll('.ytm-item').length).toBe(1);
+    expect(asked).toEqual(['all lofi beats', 'all lofi beats']);
+  });
+
+  it('on asks nothing for results that no longer show', async () => {
+    const asked = switched();
+    await watchSearch();
+    await act(async () => closeWatchSearch());
+    await flip(false);
+    await flip(true);
+    expect(asked).toEqual(['all lofi beats']);
+  });
+
+  it('an answer still on its way when the switch goes off never replaces the off line', async () => {
+    switched();
+    let answer: (v: unknown) => void = () => undefined;
+    mocks.set('wall2_ytmusic_search', () => new Promise((r) => { answer = r; }));
+    await watchSearch();
+    expect(shelf()!.textContent).toContain('Searching YouTube Music');
+    await flip(false);
+    answer({ items: [LIST], state: 'ok', left: 50 });
+    await settle();
+    expect(shelf()!.dataset.state).toBe('off');
+  });
+});
+
+describe('the words an answer is for', () => {
+  it('the shelf never states a line for words that were not asked, and asks for the words on show', async () => {
+    const asked: string[] = [];
+    let answer: (v: unknown) => void = () => undefined;
+    mocks.set('wall2_ytmusic_search', () => ({ items: [LIST], state: 'ok', left: 50 }));
+    await watchSearch();
+    mocks.set('wall2_ytmusic_search', (a) => { asked.push(String(a?.query)); return new Promise((r) => { answer = r; }); });
+    await act(async () => useYtmSearch.setState({ results: { 'watch:all': { query: 'other words', status: 'empty', items: [] } } }));
+    await settle();
+    expect(shelf()!.textContent).not.toContain('No YouTube Music lists for these words.');
+    expect(shelf()!.textContent).toContain('Searching YouTube Music');
+    expect(asked).toEqual(['lofi beats']);
+    answer({ items: [LIST], state: 'ok', left: 50 });
+    await settle();
+    expect(shelf()!.querySelectorAll('.ytm-item').length).toBe(1);
+  });
+
+  it('a search on Listen leaves the Watch shelf as it is', async () => {
+    mocks.set('wall2_ytmusic_search', () => ({ items: [LIST], state: 'ok', left: 50 }));
+    await watchSearch();
+    await act(async () => useYtmSearch.getState().search('rain', 'all', 'listen'));
+    await settle();
+    expect(shelf()!.querySelectorAll('.ytm-item').length).toBe(1);
+    expect(useYtmSearch.getState().results['watch:all']?.query).toBe('lofi beats');
   });
 });

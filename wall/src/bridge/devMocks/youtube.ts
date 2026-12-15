@@ -238,16 +238,18 @@ export function registerYoutubeMocks(): void {
     return { items: searchItems(), next: null };
   });
   // Watch's mixed search: the same budget and slow knob as the search above, plus a channel and playlists (`wmix=`).
-  // `ytm=` picks the YouTube Music search state: ok (default), degraded, empty, down, shape, limited, spent or off.
+  // `ytm=` picks the YouTube Music search state: ok (default), degraded, empty, down, shape, limited, spent, off or file (off
+  // because the state file could not be read; either press of the switch writes it again).
   // The switch in Tools flips the mock's own on flag, so the off round trip works without a reload.
   const ytmKnob = () => new URLSearchParams(window.location.search).get('ytm') ?? 'ok';
-  let ytmOn = ytmKnob() !== 'off';
+  let ytmOn = ytmKnob() !== 'off' && ytmKnob() !== 'file';
+  let ytmFile = ytmKnob() === 'file';
   const minutesAgo = (m: number) => Math.floor(Date.now() / 1000) - m * 60;
   const ytmHealth = (): YtmHealth => {
     const knob = ytmKnob();
     const state: YtmState = !ytmOn ? 'off' : knob === 'down' || knob === 'shape' ? 'down' : knob === 'limited' ? 'limited' : knob === 'degraded' ? 'degraded' : 'ok';
     return {
-      state, on: ytmOn, since: state === 'ok' ? null : minutesAgo(47), reason: state === 'down' ? (knob === 'shape' ? 'shape' : 'canary') : null,
+      state, on: ytmOn, since: state === 'ok' ? null : minutesAgo(47), reason: ytmFile ? 'file' : state === 'down' ? (knob === 'shape' ? 'shape' : 'canary') : null,
       lastOk: minutesAgo(state === 'down' ? 60 * 20 : 12), canaryAt: minutesAgo(90), left: knob === 'spent' ? 0 : 57,
       until: state === 'limited' ? minutesAgo(-31) : null, back: null,
     };
@@ -259,7 +261,7 @@ export function registerYoutubeMocks(): void {
     { kind: 'album', id: MUSIC_MOCK[6]![0], title: 'Inner Light', by: 'Juno Park', count: null, year: 2024, thumb: null },
   ];
   mocks.set('wall2_ytmusic_health', (): YtmHealth => ytmHealth());
-  mocks.set('wall2_ytmusic_set_on', (args): YtmHealth => { ytmOn = args?.on === true; return ytmHealth(); });
+  mocks.set('wall2_ytmusic_set_on', (args): YtmHealth => { ytmOn = args?.on === true; ytmFile = false; return ytmHealth(); });
   mocks.set('wall2_ytmusic_search', (args): YtmAnswer => {
     const knob = ytmKnob();
     if (!ytmOn) throw new Error('off');

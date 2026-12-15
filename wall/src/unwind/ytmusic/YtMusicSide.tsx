@@ -105,11 +105,11 @@ function YtmOnlySearch({ remote }: { remote: ReactNode }) {
     const words = searchWords(text);
     if (!words) return;
     setQuery(words);
-    askOnce(words, kindOf(chip));
+    askOnce(words, kindOf(chip), 'listen');
   };
   const pick = (c: SearchChip) => {
     setChip(c);
-    if (query) askOnce(query, kindOf(c));
+    if (query) askOnce(query, kindOf(c), 'listen');
   };
   return (
     <>

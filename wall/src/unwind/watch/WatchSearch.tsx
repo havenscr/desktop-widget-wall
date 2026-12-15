@@ -20,7 +20,7 @@ import { useWatchStore } from './store';
 import { ChannelFace } from './ChannelRow';
 import type { SavedItem } from './saved';
 import { useToolsStore } from '../../tools/store';
-import { rowLine, shelfLine, shelfRows, useYtmSearch } from '../ytmusic/ytmSearchStore';
+import { rowLine, shelfLine, shelfRows, useYtmResult, useYtmSearch, type YtmResult } from '../ytmusic/ytmSearchStore';
 import type { YtmRow } from '../../music/youtube';
 
 /** The most found playlists shown (two tiles, one row). */
@@ -172,13 +172,11 @@ export function YtmLine({ status, line }: { status: string; line: string }) {
 
 /**
  * The YouTube Music shelf above Playlists: up to two tiles, or one stated line (down, resting, used up, off, nothing
- * found). Never an empty shelf. Nothing shows before a search asked it.
+ * found). Never an empty shelf: `result` is the answer for the words on show, and null is one still on its way.
  */
-function YtmShelf({ rows, menuId, playingList, inCall, onMenu }: { rows: YtmRow[]; menuId: string | null; playingList: string | null; inCall: boolean; onMenu: (row: YtmRow, anchor: HTMLElement) => void }) {
-  const result = useYtmSearch((s) => s.results.all);
+function YtmShelf({ result, rows, menuId, playingList, inCall, onMenu }: { result: YtmResult | null; rows: YtmRow[]; menuId: string | null; playingList: string | null; inCall: boolean; onMenu: (row: YtmRow, anchor: HTMLElement) => void }) {
   const health = useYtmSearch((s) => s.health);
-  if (!result || result.status === 'idle') return null;
-  const status = result.status === 'ok' && rows.length === 0 ? 'empty' : result.status;
+  const status = !result ? 'loading' : result.status === 'ok' && rows.length === 0 ? 'empty' : result.status;
   const line = shelfLine(status, health);
   return (
     <section className="ws-sec ytm-shelf" aria-label="YouTube Music" data-state={status}>
@@ -231,8 +229,8 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
   const ordered = useMemo(() => sortVideos(found?.videos ?? [], sort), [found?.videos, sort]);
   const head = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement; kind: 'video' | 'playlist' | 'ytm' } | null>(null);
-  const ytmItems = useYtmSearch((s) => (s.results.all?.query === query ? s.results.all.items : null));
-  const ytmRows = useMemo(() => shelfRows(ytmItems ?? [], SHOWN_LISTS), [ytmItems]);
+  const ytm = useYtmResult(query, 'all', 'watch');
+  const ytmRows = useMemo(() => shelfRows(ytm?.items ?? [], SHOWN_LISTS), [ytm]);
   const scroller = useRef<HTMLDivElement>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
@@ -287,6 +285,7 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
   const menuList = menu?.kind === 'playlist' ? found?.playlists.slice(0, SHOWN_LISTS).find((l) => l.id === menu.id) : menu?.kind === 'ytm' ? ytmRows.find((r) => r.id === menu.id) : undefined;
   const shelf = (
     <YtmShelf
+      result={ytm}
       rows={ytmRows}
       menuId={menu?.kind === 'ytm' ? menu.id : null}
       playingList={playingList}

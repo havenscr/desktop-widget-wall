@@ -133,9 +133,9 @@ export async function runWatchSearch(text: string): Promise<void> {
   const mine = ++seq;
   // Kept in the search history now (a repeat moves to the top); the count of results follows the answer.
   recordSearch(words);
-  // YouTube Music's shelf asks at the same time, on its own budget: a spent Data API day never blanks it.
-  void useYtmSearch.getState().search(words, 'all');
   useWatchSearch.setState({ open: true, history: false, page: null, back: null, query: words, found: { ...none(), loading: true, problem: null } });
+  // YouTube Music's shelf asks at the same time, on its own budget: a spent Data API day never blanks it.
+  void useYtmSearch.getState().search(words, 'all', 'watch');
   try {
     const kept = keepMixed(await youtube.searchMixed(words));
     // Each answer names its channel: the now-playing channel link of a video played from here needs no call.

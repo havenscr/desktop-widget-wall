@@ -37,19 +37,19 @@ export interface YtPlaylistSearch { playlists: YtPlaylist[]; searchesLeft: numbe
  * since 1970) the oldest search leaves the window.
  */
 export interface YtMoodAnswer { items: YtVideo[]; cached: boolean; searchesLeft: number; backAt: number | null }
-/** A page of answers and the token of the next page (null at the end). */
 /** A YouTube Music search kind: `all` (top result and shelves, Watch), `featured` (YouTube Music's own playlists) or `albums`. */
 export type YtmKind = 'all' | 'featured' | 'albums';
 /** One row Rust kept from a YouTube Music search: a YouTube Music own playlist (`RDCLAK5uy_`) or an album (`OLAK5uy_`). */
 export interface YtmRow { kind: 'playlist' | 'album'; id: string; title: string; by: string | null; count: number | null; year: number | null; thumb: string | null }
 /** The search's state word: `off` while the switch in Tools is off. */
 export type YtmState = 'ok' | 'degraded' | 'limited' | 'down' | 'off';
-/** The reason Rust gives while down. */
-export type YtmReason = 'canary' | 'shape' | 'refused' | 'down';
+/** The reason Rust gives while down; `file` is off because the state file is there but could not be read. */
+export type YtmReason = 'canary' | 'shape' | 'refused' | 'down' | 'file';
 export interface YtmAnswer { items: YtmRow[]; state: YtmState; left: number }
 /** Times are seconds since 1970. `until` is when a rest ends; `back` is set on the Pacific day it came back. */
 export interface YtmHealth { state: YtmState; since: number | null; reason: YtmReason | null; lastOk: number | null; canaryAt: number | null; on: boolean; left: number; until: number | null; back: number | null }
 
+/** A page of answers and the token of the next page (null at the end). */
 export interface YtPage<T> { items: T[]; next: string | null }
 /** A saved Music list's details from `playlists.list id=` (null fields when YouTube gave none; a count of 0 comes as null). */
 export interface YtListInfo { id: string; title: string | null; channel: string | null; thumb: string | null; count: number | null }

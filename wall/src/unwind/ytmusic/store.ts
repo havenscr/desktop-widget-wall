@@ -1,7 +1,7 @@
 import { askOnce } from './ytmSearchStore';
 import { create } from 'zustand';
 import { youtube, type YtPage, type YtPlaylist, type YtPlaylistSearch, type YtVideo } from '../../music/youtube';
-import { DEFAULT_SORT, MAX_PAGES, mergePage, searchSpent, searchWords, ytProblem, type YtProblem, type YtSort } from './model';
+import { DEFAULT_SORT, MAX_PAGES, mergePage, searchSpent, searchWords, wordsKey, ytProblem, type YtProblem, type YtSort } from './model';
 import { readYoutubeStatus, useYoutubeStatus } from './status';
 
 /**
@@ -205,9 +205,6 @@ export function refreshSongs(): void {
   void loadList('songs', false, true);
 }
 
-/** What "the same words" means: trimmed and lower-cased. */
-export const wordsKey = (text: string): string => text.trim().toLowerCase();
-
 /** Each search takes the next number; an answer applies only while it still carries the latest one. */
 let searchSeq = 0;
 /** Searches in flight by lower-cased words: the same words asked again share the call. */
@@ -226,14 +223,17 @@ export async function runSearch(text: string): Promise<void> {
   if (wordsKey(useYtLibrary.getState().query) !== key) useYtLibrary.setState({ chip: 'all', playlistHits: null });
   // With the day's searches used up, the Data API is not asked at all: the words land on YT Music, whose
   // anonymous search keeps its own budget (`ytmSearchStore.ts`). Songs and All say the searches are used up.
-  if (searchSpent(useYoutubeStatus.getState().status?.searchesLeft, useYtLibrary.getState().searchQuota) && !memo.has(key)) {
+  // An answer still fresh in memory shows either way; one past its hour is no answer, so it never lets a call through.
+  const held = memo.get(key);
+  const seen = held && Date.now() - held.at < MEMO_MS ? held : null;
+  if (!seen && searchSpent(useYoutubeStatus.getState().status?.searchesLeft, useYtLibrary.getState().searchQuota)) {
     useYtLibrary.setState({ opened: null, songs: blank(), query: words, found: { ...blank<YtVideo>(), loaded: true, problem: 'quota', failed: 'first' } });
+    // Only All, where every search lands by itself, gives way to YT Music: a chip he picked stays, with its stated line.
     const chip = useYtLibrary.getState().chip;
-    pickChip(chip === 'albums' ? 'albums' : 'ytmusic');
+    pickChip(chip === 'all' ? 'ytmusic' : chip);
     return;
   }
-  const seen = memo.get(key);
-  if (seen && Date.now() - seen.at < MEMO_MS) {
+  if (seen) {
     useYtLibrary.setState({ opened: null, songs: blank(), query: words, found: { items: seen.page.items, next: null, pages: 1, loading: false, loaded: true, problem: null, failed: null, failedFresh: false, readAt: seen.at } });
     return;
   }
@@ -293,7 +293,7 @@ export function pickChip(chip: YtChip): void {
   if (chip === 'ytmusic' || chip === 'albums') {
     const kind = chip === 'ytmusic' ? 'featured' : 'albums';
     // Once per words, as the Playlists chip; a stated failure asks again on the next click.
-    askOnce(searchWords(useYtLibrary.getState().query), kind);
+    askOnce(searchWords(useYtLibrary.getState().query), kind, 'listen');
   }
 }
 

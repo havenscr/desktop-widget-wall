@@ -2,13 +2,18 @@ import { useEffect } from 'react';
 import { useVisible } from '../../ui/useVisible';
 import { create } from 'zustand';
 import { youtube, type YtmHealth, type YtmKind, type YtmRow } from '../../music/youtube';
+import { wordsKey } from './model';
 
 /**
  * YouTube Music search, shared by Watch's shelf and Listen's YT Music and Albums chips. Rust owns the budget, the
- * state file, the daily check and the off switch; this store keeps the last answer per kind and the health, read at
+ * state file, the daily check and the off switch; this store keeps the last answer per place and kind and the health, read at
  * boot and every 30 minutes while the wall is visible. A broken search always shows a stated line, never an empty shelf.
  */
-export type YtmStatus = 'idle' | 'loading' | 'ok' | 'empty' | 'down' | 'limited' | 'spent' | 'off';
+export type YtmStatus = 'loading' | 'ok' | 'empty' | 'down' | 'limited' | 'spent' | 'off';
+
+/** Where an answer shows. Each place keeps its own, so a search on Watch never takes the answer out of Listen. */
+export type YtmPlace = 'watch' | 'listen';
+export type YtmSlot = `${YtmPlace}:${YtmKind}`;
 
 export interface YtmResult { query: string; status: YtmStatus; items: YtmRow[] }
 
@@ -59,6 +64,7 @@ const REASON_WORDS: Record<string, string> = {
 /** The Health row's line and tone for the search. */
 export function healthLine(h: YtmHealth | null): { text: string; tone: 'ok' | 'warn' | 'down' | 'none' } {
   if (!h) return { text: 'Not read yet.', tone: 'none' };
+  if (h.reason === 'file') return { text: 'Off: its saved settings could not be read. Press On to use it again.', tone: 'warn' };
   if (h.state === 'off' || !h.on) return { text: 'Turned off here.', tone: 'none' };
   if (h.state === 'down') {
     const since = h.since ? `Down since ${clockOf(h.since)}` : 'Down';
@@ -77,11 +83,10 @@ interface YtmState {
   health: YtmHealth | null;
   /** When the health was last read (ms), 0 for never. */
   healthAt: number;
-  results: Partial<Record<YtmKind, YtmResult>>;
+  results: Partial<Record<YtmSlot, YtmResult>>;
   readHealth: () => Promise<void>;
-  search: (query: string, kind: YtmKind) => Promise<void>;
+  search: (query: string, kind: YtmKind, place: YtmPlace) => Promise<void>;
   setOn: (on: boolean) => Promise<void>;
-  clear: () => void;
 }
 
 export const useYtmSearch = create<YtmState>((set, get) => ({
@@ -96,14 +101,16 @@ export const useYtmSearch = create<YtmState>((set, get) => ({
       // The health read failing is not the search being down: keep the last read.
     }
   },
-  search: async (query, kind) => {
+  search: async (query, kind, place) => {
     const words = query.trim();
-    if (!words) { set((s) => ({ results: { ...s.results, [kind]: undefined } })); return; }
-    set((s) => ({ results: { ...s.results, [kind]: { query: words, status: 'loading', items: [] } } }));
+    const slot: YtmSlot = `${place}:${kind}`;
+    if (!words) { set((s) => ({ results: { ...s.results, [slot]: undefined } })); return; }
+    const asked: YtmResult = { query: words, status: 'loading', items: [] };
+    set((s) => ({ results: { ...s.results, [slot]: asked } }));
     const done = (r: YtmResult) => {
-      // A newer search of this kind wins.
-      if (get().results[kind]?.query !== words) return;
-      set((s) => ({ results: { ...s.results, [kind]: r } }));
+      // Only the ask still on show is answered: a newer search of this kind here, or the switch, wins.
+      if (get().results[slot] !== asked) return;
+      set((s) => ({ results: { ...s.results, [slot]: r } }));
     };
     try {
       const answer = await youtube.ytmSearch(words, kind);
@@ -118,23 +125,43 @@ export const useYtmSearch = create<YtmState>((set, get) => ({
   setOn: async (on) => {
     try {
       const health = await youtube.ytmSetOn(on);
-      set({ health, healthAt: Date.now(), results: {} });
+      // Off: every answer on show becomes the stated off line. On: those lines go, and whatever is on screen asks its
+      // words again (`useYtmResult`), so nothing is asked for a place that no longer shows.
+      const results: YtmState['results'] = {};
+      for (const [slot, r] of Object.entries(get().results) as Array<[YtmSlot, YtmResult | undefined]>) {
+        if (!r) continue;
+        if (!health.on) results[slot] = { query: r.query, status: 'off', items: [] };
+        else if (r.status !== 'off') results[slot] = r;
+      }
+      set({ health, healthAt: Date.now(), results });
     } catch {
       void get().readHealth();
     }
   },
-  clear: () => set({ results: {} }),
 }));
 
 /**
  * Ask for these words once, the way a chip does: nothing is asked again while the same words are loading or
  * already answered (ok or empty); a stated failure asks again on the next pick.
  */
-export function askOnce(query: string | null, kind: YtmKind): void {
+export function askOnce(query: string | null, kind: YtmKind, place: YtmPlace): void {
   const words = (query ?? '').trim();
-  const had = useYtmSearch.getState().results[kind];
-  if (!words || (had && had.query === words && (had.status === 'ok' || had.status === 'empty' || had.status === 'loading'))) return;
-  void useYtmSearch.getState().search(words, kind);
+  const had = useYtmSearch.getState().results[`${place}:${kind}`];
+  if (!words || (had && wordsKey(had.query) === wordsKey(words) && (had.status === 'ok' || had.status === 'empty' || had.status === 'loading'))) return;
+  void useYtmSearch.getState().search(words, kind, place);
+}
+
+/**
+ * The answer for these words in this place, or null while there is none. What is on screen without an answer asks for
+ * it, so a waiting line always has a call behind it.
+ */
+export function useYtmResult(query: string, kind: YtmKind, place: YtmPlace): YtmResult | null {
+  const had = useYtmSearch((s) => s.results[`${place}:${kind}`]);
+  const mine = had && wordsKey(had.query) === wordsKey(query) ? had : null;
+  useEffect(() => {
+    if (!mine) askOnce(query, kind, place);
+  }, [mine, query, kind, place]);
+  return mine;
 }
 
 /** True while the search is down (and on): the Unwind chip and the Health row's red. */

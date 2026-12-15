@@ -8,10 +8,10 @@ import { LibraryRow, type Place } from '../music/LibraryRow';
 import { CloseSearch, InHeader, SearchIcon, escapeCloses, useHeaderSearch } from '../music/HeaderSearch';
 import { SearchChips, type SearchChip } from '../music/SearchResults';
 import { YtmLine, YtmTag } from '../watch/WatchSearch';
-import { rowLine, shelfLine, useYtmSearch } from './ytmSearchStore';
+import { rowLine, shelfLine, useYtmResult, useYtmSearch } from './ytmSearchStore';
 import { libraryMenuOpen } from '../watch/libraryMenuModel';
 import { libraryHandlers } from '../watch/libraryOpen';
-import { MAX_PAGES, PAGE_SIZE, SEARCH_TIP, SPENT_LINE, devSearchKnob, nearEnd, searchSpent, searchWords, searchesLine, sortVideos, videosLine } from './model';
+import { MAX_PAGES, PAGE_SIZE, SEARCH_TIP, SPENT_LINE, devSearchKnob, nearEnd, searchSpent, searchesLine, sortVideos, videosLine, wordsKey } from './model';
 import { ForYou } from './ForYou';
 import { loadForYou } from './forYouStore';
 import { MusicTab } from './MusicTab';
@@ -20,7 +20,7 @@ import { playFrom } from './queue';
 import { useYoutubeStatus } from './status';
 import { YtSongs } from './YtSongs';
 import { YtSortButton } from './YtSort';
-import { closePlaylist, libraryMounted, libraryVisible, loadList, loadPlaylistHits, openPlaylist, pickChip, pickSort, retryList, runSearch, searchesBack, setTab, startReads, wordsKey, useYtLibrary, type Loaded, type YtChip, type YtTab } from './store';
+import { closePlaylist, libraryMounted, libraryVisible, loadList, loadPlaylistHits, openPlaylist, pickChip, pickSort, retryList, runSearch, searchesBack, setTab, startReads, useYtLibrary, type Loaded, type YtChip, type YtTab } from './store';
 import { RowSkeletons, TileSkeletons, YtEmpty, YtRows, YtState, YtThumb, gridKey, LONG_TITLE } from './YtParts';
 
 const PLACES: readonly Place<YtTab>[] = [
@@ -87,10 +87,9 @@ function PlaylistTile({ p, line, play }: { p: YtPlaylist; line?: string; play?: 
 
 /** The YT Music and Albums chips: YouTube Music search's tiles (opened, played and pinned as any playlist), or its stated line. */
 export function YtmChipResults({ kind, query, anon = false }: { kind: YtmKind; query: string; anon?: boolean }) {
-  const result = useYtmSearch((s) => s.results[kind]);
+  const mine = useYtmResult(query, kind, 'listen');
   const health = useYtmSearch((s) => s.health);
-  const mine = result && result.query === searchWords(query) ? result : null;
-  if (!mine || mine.status === 'loading' || mine.status === 'idle') return <YtEmpty text="Looking on YouTube Music" />;
+  if (!mine || mine.status === 'loading') return <YtEmpty text="Looking on YouTube Music" />;
   const status = mine.status === 'ok' && mine.items.length === 0 ? 'empty' : mine.status;
   const line = shelfLine(status, health);
   if (line)

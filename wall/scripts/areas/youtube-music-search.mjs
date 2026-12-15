@@ -74,6 +74,7 @@ export default {
       state('Tools Health row, down', `hz=unwind&at=${night}&clock=review&weather=ok&ytm=down&tools=health`, ['YouTube Music search', 'YouTube changed its answer', 'Use YouTube Music search']),
       state('Tools Health row, ok', `hz=unwind&at=${night}&clock=review&weather=ok&ytm=ok&tools=health`, ['YouTube Music search', 'Use YouTube Music search', '!Turned off here.', '!YouTube changed its answer']),
       state('Tools Health row, off', `hz=unwind&at=${night}&clock=review&weather=ok&ytm=off&tools=health`, ['YouTube Music search', 'Turned off here.']),
+      state('Tools Health row, settings not readable', `hz=unwind&at=${night}&clock=review&weather=ok&ytm=file&tools=health`, ['YouTube Music search', 'Off: its saved settings could not be read.']),
     ],
   },
   fit: {
