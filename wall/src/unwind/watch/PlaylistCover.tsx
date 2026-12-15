@@ -212,22 +212,33 @@ function useSeen(): [boolean, (el: HTMLElement | null) => void] {
   return [seen, ref];
 }
 
-/** The cover of a saved YouTube playlist: the plain tile until the row has been seen and its first page is read (signed in only). */
-export function YtCoverLead({ id, glyph, badge }: { id: string; glyph: ReactNode; badge: boolean }) {
+/**
+ * The first-page cover of a YouTube playlist, read once and only after `mark`'s element has been seen (signed in only). One read
+ * is shared by every user of an id (`readYtCover`), so a list row and a pin of the same playlist spend the quota once.
+ * With `enabled` false nothing is read.
+ */
+export function useYtCover(id: string, enabled = true): [CoverData | undefined, (el: HTMLElement | null) => void] {
   const ready = useYoutubeStatus(youtubeReady);
   const data = useYtCovers((s) => s.byId[id]);
   const [seen, mark] = useSeen();
+  const on = enabled && seen;
   useEffect(() => {
-    if (!seen) return;
+    if (!on) return;
     const st = useYoutubeStatus.getState();
     // Nothing known yet, or the last read failed: ask the wall (one shared read).
     if (!st.status) void ensureStatus();
     else if (ready) readYtCover(id);
-  }, [seen, id, ready, data]);
+  }, [on, id, ready, data]);
   useEffect(() => {
-    if (!seen || ready) return;
+    if (!on || ready) return;
     return startWaiting();
-  }, [seen, ready]);
+  }, [on, ready]);
+  return [data, mark];
+}
+
+/** The cover of a saved YouTube playlist: the plain tile until the row has been seen and its first page is read (signed in only). */
+export function YtCoverLead({ id, glyph, badge }: { id: string; glyph: ReactNode; badge: boolean }) {
+  const [data, mark] = useYtCover(id);
   return (
     <>
       <PlaylistCover data={data ?? { thumbs: [], count: null }} glyph={glyph} badge={badge} />

@@ -2971,8 +2971,9 @@ speaker pill.
   `.spotifycdn.com`, no port, no credentials, at most 200 characters, the rules `wall2_spotify.rs` applies) and
   YouTube playlists (the exact `i.ytimg.com/vi/<id>/mqdefault.jpg` shape); videos and live streams build their
   picture from the id. A bad cover drops only the cover. The art square shows the real cover with a 20 px service
-  badge (Spotify or YouTube); with no cover (Twitch, a Watch list playlist, a failed load) it is the gradient and the
-  kind's glyph, no badge. A click plays a YouTube pin on Watch (`playPinned`) and a Spotify pin on Listen with the
+  badge (Spotify or YouTube); a Watch list playlist pin takes the first picture of the cover its list row shows (the shared
+  `useYtCovers` read, signed in and only once the pin has been seen, so a hidden pin spends no quota); with no cover
+  (Twitch, a Watch list playlist not yet read or signed out, a failed load) it is the gradient and the kind's glyph, no badge. A click plays a YouTube pin on Watch (`playPinned`) and a Spotify pin on Listen with the
   card's own play path and notes; a Spotify pin is never lit. Right-click (or the menu key, or Shift+F10) on a Spotify
   playlist or album tile, a YouTube playlist tile or a playing YouTube row opens the item's actions, then "Pin to the
   left", which opens a chooser of the three places (art and name, or Empty); one click writes it. An opened Spotify
