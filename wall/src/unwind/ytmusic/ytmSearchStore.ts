@@ -126,6 +126,17 @@ export const useYtmSearch = create<YtmState>((set, get) => ({
   clear: () => set({ results: {} }),
 }));
 
+/**
+ * Ask for these words once, the way a chip does: nothing is asked again while the same words are loading or
+ * already answered (ok or empty); a stated failure asks again on the next pick.
+ */
+export function askOnce(query: string | null, kind: YtmKind): void {
+  const words = (query ?? '').trim();
+  const had = useYtmSearch.getState().results[kind];
+  if (!words || (had && had.query === words && (had.status === 'ok' || had.status === 'empty' || had.status === 'loading'))) return;
+  void useYtmSearch.getState().search(words, kind);
+}
+
 /** True while the search is down (and on): the Unwind chip and the Health row's red. */
 export function useYtmDown(): boolean {
   return useYtmSearch((s) => s.health?.on === true && s.health.state === 'down');

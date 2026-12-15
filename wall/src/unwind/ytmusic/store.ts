@@ -1,7 +1,7 @@
-import { useYtmSearch } from './ytmSearchStore';
+import { askOnce } from './ytmSearchStore';
 import { create } from 'zustand';
 import { youtube, type YtPage, type YtPlaylist, type YtPlaylistSearch, type YtVideo } from '../../music/youtube';
-import { DEFAULT_SORT, MAX_PAGES, mergePage, searchWords, ytProblem, type YtProblem, type YtSort } from './model';
+import { DEFAULT_SORT, MAX_PAGES, mergePage, searchSpent, searchWords, ytProblem, type YtProblem, type YtSort } from './model';
 import { readYoutubeStatus, useYoutubeStatus } from './status';
 
 /**
@@ -224,6 +224,14 @@ export async function runSearch(text: string): Promise<void> {
   useYtLibrary.setState({ sort: DEFAULT_SORT });
   // New words start on All with no playlists asked for; the same words again keep the chip and what it found.
   if (wordsKey(useYtLibrary.getState().query) !== key) useYtLibrary.setState({ chip: 'all', playlistHits: null });
+  // With the day's searches used up, the Data API is not asked at all: the words land on YT Music, whose
+  // anonymous search keeps its own budget (`ytmSearchStore.ts`). Songs and All say the searches are used up.
+  if (searchSpent(useYoutubeStatus.getState().status?.searchesLeft, useYtLibrary.getState().searchQuota) && !memo.has(key)) {
+    useYtLibrary.setState({ opened: null, songs: blank(), query: words, found: { ...blank<YtVideo>(), loaded: true, problem: 'quota', failed: 'first' } });
+    const chip = useYtLibrary.getState().chip;
+    pickChip(chip === 'albums' ? 'albums' : 'ytmusic');
+    return;
+  }
   const seen = memo.get(key);
   if (seen && Date.now() - seen.at < MEMO_MS) {
     useYtLibrary.setState({ opened: null, songs: blank(), query: words, found: { items: seen.page.items, next: null, pages: 1, loading: false, loaded: true, problem: null, failed: null, failedFresh: false, readAt: seen.at } });
@@ -284,10 +292,8 @@ export function pickChip(chip: YtChip): void {
   if (chip === 'playlists') void loadPlaylistHits();
   if (chip === 'ytmusic' || chip === 'albums') {
     const kind = chip === 'ytmusic' ? 'featured' : 'albums';
-    const words = searchWords(useYtLibrary.getState().query);
-    const had = useYtmSearch.getState().results[kind];
     // Once per words, as the Playlists chip; a stated failure asks again on the next click.
-    if (words && !(had && had.query === words && (had.status === 'ok' || had.status === 'empty' || had.status === 'loading'))) void useYtmSearch.getState().search(words, kind);
+    askOnce(searchWords(useYtLibrary.getState().query), kind);
   }
 }
 
@@ -300,6 +306,11 @@ export async function loadPlaylistHits(again = false): Promise<void> {
   const held = plMemo.get(key);
   if (held) {
     useYtLibrary.setState({ playlistHits: { words: query, key, items: held, loading: false, problem: null } });
+    return;
+  }
+  // Used up: no call that YouTube would refuse.
+  if (searchSpent(useYoutubeStatus.getState().status?.searchesLeft, useYtLibrary.getState().searchQuota)) {
+    useYtLibrary.setState({ playlistHits: { words: query, key, items: [], loading: false, problem: 'quota' } });
     return;
   }
   const mine = epoch;

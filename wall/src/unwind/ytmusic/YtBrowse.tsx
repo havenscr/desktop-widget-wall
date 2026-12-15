@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconArrowLeft, IconBrandYoutube, IconArrowsShuffle, IconDisc, IconHeart, IconListDetails, IconListNumbers, IconMusic, IconPlayerPlayFilled, IconPlaylist, IconSearch, IconSparkles } from '@tabler/icons-react';
-import type { YtPlaylist, YtVideo } from '../../music/youtube';
+import type { YtmKind, YtPlaylist, YtVideo } from '../../music/youtube';
+import { useWatchStore } from '../watch/store';
 import { tip } from '../../ui/HoverTip';
 import { useVisible } from '../../ui/useVisible';
 import { LibraryRow, type Place } from '../music/LibraryRow';
@@ -30,7 +31,7 @@ const PLACES: readonly Place<YtTab>[] = [
   { id: 'liked', label: 'Liked', icon: <IconHeart size={18} stroke={1.8} aria-hidden="true" /> },
   { id: 'upnext', label: 'Up next', icon: <IconListNumbers size={18} stroke={1.8} aria-hidden="true" /> },
 ];
-const CHIP_ICONS = {
+export const CHIP_ICONS = {
   ytmusic: <IconBrandYoutube size={18} stroke={1.8} aria-hidden="true" />,
   albums: <IconDisc size={18} stroke={1.8} aria-hidden="true" />,
   playlists: <IconPlaylist size={18} stroke={1.8} aria-hidden="true" />,
@@ -39,23 +40,27 @@ const CHIP_ICONS = {
 const EMPTY_LINE: Record<'playlists' | 'liked', string> = { playlists: 'No playlists yet', liked: 'No liked videos yet' };
 
 /** `line` replaces the video count under a YouTube Music tile ("Playlist \u00b7 YouTube Music \u00b7 75 songs"), and its card says where it came from. */
-function PlaylistTile({ p, line }: { p: YtPlaylist; line?: string }) {
+function PlaylistTile({ p, line, play }: { p: YtPlaylist; line?: string; play?: () => void }) {
   // The right-click menu: Play and Shuffle open the playlist and start it when its first page arrives; then Pin to the left.
+  // Signed out (`play` given) nothing can be read through the Data API: a tap plays the list on the wall, the menu has Play and Pin.
   const menu = libraryHandlers({
     entry: { kind: 'playlist', id: p.id, name: p.title, art: p.thumb ?? undefined },
     name: p.title,
-    actions: () => [
-      { id: 'play', label: 'Play', icon: <IconPlayerPlayFilled size={20} aria-hidden="true" />, run: () => openPlaylist(p, 'play') },
-      { id: 'shuffle', label: 'Shuffle', icon: <IconArrowsShuffle size={20} aria-hidden="true" />, run: () => openPlaylist(p, 'shuffle') },
-      { id: 'videos', label: 'Videos', icon: <IconListDetails size={20} aria-hidden="true" />, run: () => openPlaylist(p) },
-    ],
+    actions: () =>
+      play
+        ? [{ id: 'play', label: 'Play', icon: <IconPlayerPlayFilled size={20} aria-hidden="true" />, run: play }]
+        : [
+            { id: 'play', label: 'Play', icon: <IconPlayerPlayFilled size={20} aria-hidden="true" />, run: () => openPlaylist(p, 'play') },
+            { id: 'shuffle', label: 'Shuffle', icon: <IconArrowsShuffle size={20} aria-hidden="true" />, run: () => openPlaylist(p, 'shuffle') },
+            { id: 'videos', label: 'Videos', icon: <IconListDetails size={20} aria-hidden="true" />, run: () => openPlaylist(p) },
+          ],
   });
   const card = tip(() => (
     <div className="sp-tipline">
       <b>{p.title}</b>
       <span>{line ?? videosLine(p.count)}</span>
       {line ? <span>From YouTube Music search</span> : null}
-      <span>Click to see its videos</span>
+      <span>{play ? 'Click to play it on the wall' : 'Click to see its videos'}</span>
     </div>
   ));
   return (
@@ -71,7 +76,7 @@ function PlaylistTile({ p, line }: { p: YtPlaylist; line?: string }) {
         // The card does not come back while a library menu is open.
         onMouseEnter={(e) => (libraryMenuOpen() ? undefined : card.onMouseEnter(e))}
         onFocus={(e) => (libraryMenuOpen() ? undefined : card.onFocus(e))}
-        onClick={() => openPlaylist(p)}
+        onClick={() => (play ? play() : openPlaylist(p))}
       >
         <YtThumb src={p.thumb} className="sp-tilecover yt-cover" />
         <span className={`sp-tname2${p.title.length > LONG_TITLE ? ' long' : ''}`}>{p.title}</span>
@@ -82,7 +87,7 @@ function PlaylistTile({ p, line }: { p: YtPlaylist; line?: string }) {
 }
 
 /** The YT Music and Albums chips: YouTube Music search's tiles (opened, played and pinned as any playlist), or its stated line. */
-function YtmChipResults({ kind, query }: { kind: 'featured' | 'albums'; query: string }) {
+export function YtmChipResults({ kind, query, anon = false }: { kind: YtmKind; query: string; anon?: boolean }) {
   const result = useYtmSearch((s) => s.results[kind]);
   const health = useYtmSearch((s) => s.health);
   const mine = result && result.query === searchWords(query) ? result : null;
@@ -110,7 +115,7 @@ function YtmChipResults({ kind, query }: { kind: 'featured' | 'albums'; query: s
       </div>
       <div className="yt-grid">
         {mine.items.map((r) => (
-          <PlaylistTile key={r.id} p={{ id: r.id, title: r.title, count: r.count ?? 0, thumb: r.thumb }} line={rowLine(r)} />
+          <PlaylistTile key={r.id} p={{ id: r.id, title: r.title, count: r.count ?? 0, thumb: r.thumb }} line={rowLine(r)} play={anon ? () => void useWatchStore.getState().playPinned({ kind: 'playlist', id: r.id }, r.title) : undefined} />
         ))}
       </div>
     </>
@@ -196,9 +201,8 @@ export function YtBrowse({ tall }: { tall: boolean }) {
         type="search"
         value={text}
         maxLength={100}
-        disabled={spent}
-        placeholder={spent ? '' : 'Search YouTube Music'}
-        aria-label={spent ? SPENT_LINE : 'Search YouTube Music'}
+        placeholder={spent ? 'Search YT Music and Albums' : 'Search YouTube Music'}
+        aria-label={spent ? `Search YT Music and Albums. ${SPENT_LINE}` : 'Search YouTube Music'}
         // Emptying the field is clearing it: the tabs come back.
         onChange={(e) => (e.target.value === '' ? search.close() : setText(e.target.value))}
         onKeyDown={(e) => {
@@ -206,7 +210,7 @@ export function YtBrowse({ tall }: { tall: boolean }) {
           else escapeCloses(search.close)(e);
         }}
       />
-      {spent ? <span className="yt-spent">{SPENT_LINE}</span> : null}
+      {spent ? <span className="yt-spent">Songs used up</span> : null}
       {line && !spent ? <span className="yt-left">{line}</span> : null}
       <CloseSearch onClose={search.close} />
     </label>

@@ -36,25 +36,15 @@
 .yt-search input::placeholder {
   color: var(--dim);
 }
-.yt-search.spent {
-  opacity: 0.75;
-}
-.yt-search.spent input {
-  cursor: not-allowed;
-}
+/* Song searches used up: the field still searches YT Music and Albums (their own budget), with a short note at its end. */
 .yt-spent {
-  flex: 1;
+  flex: none;
   min-width: 0;
   font: 400 18px/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.yt-search.spent input {
-  flex: none;
-  width: 0;
-  padding: 0;
 }
 .yt-left {
   flex: none;
