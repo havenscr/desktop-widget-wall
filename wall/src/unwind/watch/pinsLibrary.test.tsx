@@ -5,6 +5,8 @@ import { Tile } from '../spotify/Tile';
 import { useLibraryMenu, closeLibraryMenu, placeBox } from './libraryMenuModel';
 import { LibraryMenuLayer } from './LibraryMenu';
 import { PinArtSquare } from './PinArt';
+import { resetYtCovers, useYtCovers } from './PlaylistCover';
+import { resetYoutubeStatus } from '../ytmusic/status';
 import { PinButton } from './PinButton';
 import { resetArtFailed } from './pinArtModel';
 import { ART_MAX_LEN } from '../../music/youtube';
@@ -263,5 +265,33 @@ describe('the opened view Pin button', () => {
     expect(useLibraryMenu.getState().open).toBeNull();
     rerender(<PinButton entry={{ ...entry, id: 'bad' }} name="x" className="sp-btn" cannotLine="This playlist cannot be pinned." />);
     expect(screen.getByRole('button', { name: 'Pin' }).getAttribute('data-disabled')).toBe('');
+  });
+});
+
+describe('the pin art of a Watch list playlist', () => {
+  const COVER = 'https://i.ytimg.com/vi/mockvideo01/mqdefault.jpg';
+  const shown = { key: 'playlist:PLmock0001', kind: 'playlist' as const, id: 'PLmock0001', art: null, from: 'watch' as const };
+  beforeEach(() => {
+    resetYtCovers();
+    resetYoutubeStatus();
+  });
+  afterEach(() => {
+    resetYtCovers();
+    resetYoutubeStatus();
+  });
+  it('shows the list row cover once one is held, and the glyph before', () => {
+    const { container } = render(<PinArtSquare shown={shown} />);
+    expect(container.querySelector('img')).toBeNull();
+    act(() => useYtCovers.setState({ byId: { [shown.id]: { thumbs: [COVER, 'x2', 'x3', 'x4'], count: 4 } } }));
+    expect(container.querySelector('img')?.getAttribute('src')).toContain('mqdefault.jpg');
+    expect(container.querySelector('.u-pin-badge')).not.toBeNull();
+  });
+  it('keeps the glyph for a failed read and for a library pin', () => {
+    act(() => useYtCovers.setState({ byId: { [shown.id]: { thumbs: [], count: null, failed: true } } }));
+    const { container } = render(<PinArtSquare shown={shown} />);
+    expect(container.querySelector('img')).toBeNull();
+    cleanup();
+    const lib = render(<PinArtSquare shown={{ ...shown, from: 'library' }} />);
+    expect(lib.container.querySelector('img')).toBeNull();
   });
 });
