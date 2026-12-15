@@ -184,7 +184,8 @@ export interface PinShown {
 /**
  * The display of each place. A string place is its Watch list item (null once the item left the list); a library object is
  * itself, and when its YouTube key is also in the Watch list the list's label wins (a rename shows). Videos and live streams
- * (from either source) take their picture from the id through `ownThumb`; a Spotify kind or YouTube playlist takes its stored cover.
+ * (from either source) take their picture from the id through `ownThumb`; a Spotify kind or library YouTube playlist takes its stored cover.
+ * A Watch list playlist has no address here (`art` null): `PinArtSquare` draws the cover its list row shows (`useYtCover`), else the glyph.
  */
 export function displayPins(places: readonly PinPlace[], saved: readonly SavedItem[]): (PinShown | null)[] {
   const byKey = new Map(saved.map((i) => [refKey(i), i] as const));
