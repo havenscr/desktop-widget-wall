@@ -3,6 +3,7 @@ import { useVisible } from '../../ui/useVisible';
 import { create } from 'zustand';
 import { youtube, type YtmHealth, type YtmKind, type YtmRow } from '../../music/youtube';
 import { wordsKey } from './model';
+import { useWatchStore } from '../watch/store';
 
 /**
  * YouTube Music search, shared by Watch's shelf and Listen's YT Music and Albums chips. Rust owns the budget, the
@@ -111,6 +112,8 @@ export const useYtmSearch = create<YtmState>((set, get) => ({
       // Only the ask still on show is answered: a newer search of this kind here, or the switch, wins.
       if (get().results[slot] !== asked) return;
       set((s) => ({ results: { ...s.results, [slot]: r } }));
+      // A list saved before covers were kept takes the one this answer shows.
+      useWatchStore.getState().fillCovers(r.items);
     };
     try {
       const answer = await youtube.ytmSearch(words, kind);

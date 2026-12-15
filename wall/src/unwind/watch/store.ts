@@ -52,7 +52,7 @@ import type { RowLook } from './rowLook';
 import { cleanSet, dropTagIn, loadTagSet, renameTagIn, sameTag, saveTagChange, saveTagSet, storedSetNewer, tagNameError, type WatchTag } from './tagSet';
 import { tagChip } from './listView';
 import { useListView } from './listViewStore';
-import { addSaved, cleanLabel, cleanTag, cleanText, loadSaved, lookSaved, markSeen, MAX_LABEL, nameChannel, noteMeta, notePlay, removeSaved, renameSaved, saveSaved, tagSaved, type SavedItem, type SavedMeta } from './saved';
+import { addSaved, cleanLabel, cleanTag, cleanText, loadSaved, lookSaved, markSeen, MAX_LABEL, nameChannel, noteCovers, noteMeta, notePlay, removeSaved, renameSaved, saveSaved, tagSaved, type FoundCover, type SavedItem, type SavedMeta } from './saved';
 import { youtube } from '../../music/youtube';
 import { stopLine, type StopReason } from './stops';
 import { noteChannel } from './channelOf';
@@ -176,6 +176,8 @@ export interface WatchState {
   playChannel: (key: string, upload: { id: string; title: string }) => boolean;
   /** Fill the length and views a saved item lacks (what it has stays). */
   noteMeta: (key: string, meta: SavedMeta) => void;
+  /** Saved YouTube Music lists with no cover take the one a search result shows: one write for all, none when nothing changes. */
+  fillCovers: (found: readonly FoundCover[]) => void;
   /** Give a saved video or live stream that still has its default label the player's title for it, once; false when nothing changed. */
   fillLabel: (key: string, title: string) => boolean;
   /**
@@ -325,6 +327,12 @@ export const useWatchStore = create<WatchState>((set, get) => ({
   },
   noteMeta: (key, meta) => {
     const items = noteMeta(get().saved, key, meta, Date.now()) as SavedItem[];
+    if (items === get().saved) return;
+    saveSaved(items);
+    set({ saved: items });
+  },
+  fillCovers: (found) => {
+    const items = noteCovers(get().saved, found) as SavedItem[];
     if (items === get().saved) return;
     saveSaved(items);
     set({ saved: items });

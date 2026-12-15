@@ -7,6 +7,7 @@ import { isLinkText, validId } from './links';
 import { goodPic } from './saved';
 import { noteSearchResults, recordSearch } from './searchHistory';
 import { noteChannels } from './channelOf';
+import { useWatchStore } from './store';
 
 export { isLinkText };
 
@@ -145,6 +146,7 @@ export async function runWatchSearch(text: string): Promise<void> {
       // The count is everything found: the channel and the playlists too (a channel-only answer is not "0 results").
       noteSearchResults(words, kept.videos.length + (kept.channel ? 1 : 0) + kept.playlists.length);
       useWatchSearch.setState({ found: { ...kept, loading: false, problem: null } });
+      useWatchStore.getState().fillCovers(kept.playlists);
     }
   } catch (e) {
     if (mine === seq) useWatchSearch.setState({ found: { ...none(), loading: false, problem: ytProblem(e) } });

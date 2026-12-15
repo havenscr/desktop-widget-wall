@@ -1,5 +1,6 @@
 import { defaultLabel, isKind, refKey, validId, type WatchRef } from './links';
 import { cleanLook, takesLook, type RowLook } from './rowLook';
+import { checkedArt } from '../../music/youtube';
 
 /** A saved item: a kind and an id (checked) and the owner's label for it. */
 export interface SavedItem extends WatchRef {
@@ -26,6 +27,8 @@ export interface SavedItem extends WatchRef {
   pic?: string;
   /** Playlists and own playlists only: the owner's look (an icon id on a background id, from `rowLook.ts`), drawn instead of the cover. */
   look?: RowLook;
+  /** YouTube Music's own lists and albums only: the list's own square cover, as the search showed it (checked again on every read by `goodCover`). */
+  cover?: string;
 }
 
 /** What a save may know about the video: its length and view count. */
@@ -36,6 +39,8 @@ export interface SavedMeta {
   uploaded?: string | null;
   /** A channel's picture address (kept only when it passes `goodPic`). */
   pic?: string | null;
+  /** A YouTube Music list's cover address (kept only when it passes `goodCover`). */
+  cover?: string | null;
 }
 
 export const SAVED_KEY = 'wall2-watch-list';
@@ -67,6 +72,16 @@ export function goodPic(v: unknown): string | undefined {
   if (typeof v !== 'string' || v.length > PIC_MAX || !/^[\x21-\x7e]+$/.test(v) || /["'<>`\\]/.test(v)) return undefined;
   const m = /^https:\/\/([^/?#@:]+)\/(.+)$/.exec(v);
   return m && PIC_HOSTS.has(m[1]!) ? v : undefined;
+}
+/** The ids of YouTube Music's own playlists and albums: the only lists that have a cover of their own to keep. */
+const MUSIC_OWN = /^(RDCLAK5uy_|OLAK5uy_)/;
+
+/**
+ * The cover of one of YouTube Music's own lists: the list's own square art in exactly the shape `checkedArt` gives back, else undefined.
+ * A video frame (what a search shows for a list with no art) is not the list's cover, so it is never kept.
+ */
+export function goodCover(id: unknown, v: unknown): string | undefined {
+  return typeof id === 'string' && MUSIC_OWN.test(id) && typeof v === 'string' && checkedArt(v) === v ? v : undefined;
 }
 /** A stored value longer than this is not read at all. */
 const MAX_STORED = 256_000;
@@ -115,7 +130,7 @@ export function cleanTags(raw: unknown): string[] | undefined {
 }
 
 /** The optional fields of a stored entry, each checked on its own: a bad one is left out, never the record. */
-function extras(e: Record<string, unknown>, latest: number, now: number, kind?: unknown): Omit<SavedItem, 'kind' | 'id' | 'label' | 'named'> {
+function extras(e: Record<string, unknown>, latest: number, now: number, kind?: unknown, id?: unknown): Omit<SavedItem, 'kind' | 'id' | 'label' | 'named'> {
   const out: Omit<SavedItem, 'kind' | 'id' | 'label' | 'named'> = {};
   const addedAt = wholeTime(e.addedAt, latest);
   const lastPlayedAt = wholeTime(e.lastPlayedAt, latest);
@@ -141,13 +156,17 @@ function extras(e: Record<string, unknown>, latest: number, now: number, kind?: 
     if (seenAt !== undefined) out.seenAt = seenAt;
     if (pic) out.pic = pic;
   }
+  if (kind === 'playlist') {
+    const cover = goodCover(id, e.cover);
+    if (cover) out.cover = cover;
+  }
   return out;
 }
 
 /** An item as stored: only the fields it has, in a fixed order, so a v1 list round-trips byte for byte. */
 function stored(i: SavedItem): SavedItem {
   const { kind, id, label, named, ...more } = i;
-  return { kind, id, label, ...(named ? { named } : {}), ...extras(more as Record<string, unknown>, Date.now() + DAY_MS, Date.now(), kind) };
+  return { kind, id, label, ...(named ? { named } : {}), ...extras(more as Record<string, unknown>, Date.now() + DAY_MS, Date.now(), kind, id) };
 }
 
 /**
@@ -189,7 +208,7 @@ export function parseSaved(raw: string | null, now = Date.now()): SavedItem[] {
     if (out.length >= MAX_SAVED) break;
     if (!e || typeof e !== 'object') continue;
     const { kind, id, label, named } = e as Record<string, unknown>;
-    const more = extras(e as Record<string, unknown>, Number.MAX_SAFE_INTEGER, now, kind);
+    const more = extras(e as Record<string, unknown>, Number.MAX_SAFE_INTEGER, now, kind, id);
     if (!isKind(kind) || !validId(kind, id)) continue;
     const ref = { kind, id };
     const key = refKey(ref);
@@ -267,11 +286,22 @@ export function saveSaved(items: readonly SavedItem[]): void {
   writeSaved(items);
 }
 
+/**
+ * The list as text. Covers are the one part that can be found again, so they never cost the list: when they would take the text past what
+ * reads it back (an old build's limit while the list is short enough for one and no copy is made, else this build's own), they are left out.
+ */
+function listText(items: readonly SavedItem[]): string {
+  const rows = items.slice(0, MAX_SAVED).map(stored);
+  const text = JSON.stringify(rows);
+  if (text.length <= (items.length <= LEGACY_MAX ? OLD_BUILD_MAX : MAX_STORED)) return text;
+  return JSON.stringify(rows.map(({ cover: _cover, ...row }) => row));
+}
+
 /** The write itself; true when the list is in storage (the old-shape copy does not count). */
 function writeSaved(items: readonly SavedItem[]): boolean {
   let clean: boolean;
   try {
-    const text = JSON.stringify(items.slice(0, MAX_SAVED).map(stored));
+    const text = listText(items);
     const found = localStorage.getItem(SAVED_KEY);
     const odd = found !== null && found !== '' && found !== text && readsLossy(found);
     if (odd && !keepRaw(found)) return false;
@@ -323,6 +353,10 @@ export function addSaved(items: readonly SavedItem[], ref: WatchRef, meta?: Save
   if (views !== undefined) added.views = views;
   const uploaded = uploadDay(meta?.uploaded, now ?? Date.now());
   if (uploaded) added.uploaded = uploaded;
+  if (ref.kind === 'playlist') {
+    const cover = goodCover(ref.id, meta?.cover);
+    if (cover) added.cover = cover;
+  }
   if (ref.kind === 'channel') {
     // Nothing is new on the day it is saved: its uploads up to now count as seen.
     added.seenAt = now ?? Date.now();
@@ -416,6 +450,25 @@ export function notePic(items: readonly SavedItem[], key: string, pic: unknown):
     if (refKey(i) !== key || i.kind !== 'channel' || i.pic !== undefined) return i;
     changed = true;
     return { ...i, pic: good };
+  });
+  return changed ? next : items;
+}
+
+/** A list as a search result holds it: its id and its picture. */
+export interface FoundCover {
+  id: string;
+  thumb?: string | null;
+}
+
+/** Saved lists that have no cover yet take the one a search result shows (checked by `goodCover`). Same array when nothing changes. */
+export function noteCovers(items: readonly SavedItem[], found: readonly FoundCover[]): readonly SavedItem[] {
+  let changed = false;
+  const next = items.map((i) => {
+    if (i.kind !== 'playlist' || i.cover !== undefined) return i;
+    const cover = goodCover(i.id, found.find((f) => f.id === i.id && goodCover(i.id, f.thumb))?.thumb);
+    if (!cover) return i;
+    changed = true;
+    return { ...i, cover };
   });
   return changed ? next : items;
 }

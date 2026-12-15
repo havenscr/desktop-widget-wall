@@ -93,8 +93,8 @@ const MUSIC_MOCK: [string, string, number | null, string | null, number | null][
  * YouTube Music's own lists carry square art on `i.ytimg.com/s_p/`: the mock "Electronic Euphoria" answers one (in the
  * playlist search and the list details), and `devArts` stands a drawn square in for it, so no picture is fetched.
  */
-const EUPHORIA_ID = MUSIC_MOCK[1]![0];
-const EUPHORIA_ART = `https://i.ytimg.com/s_p/${EUPHORIA_ID}/sddefault.jpg`;
+export const EUPHORIA_ID = MUSIC_MOCK[1]![0];
+export const EUPHORIA_ART = `https://i.ytimg.com/s_p/${EUPHORIA_ID}/sddefault.jpg`;
 const squareArt = (): string => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><rect width="160" height="160" fill="#241038"/><circle cx="80" cy="80" r="62" fill="#9a7bff"/><circle cx="80" cy="80" r="44" fill="#ff3d9a"/><circle cx="80" cy="80" r="26" fill="#ffd9a0"/><circle cx="80" cy="80" r="7" fill="#241038"/></svg>';
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;

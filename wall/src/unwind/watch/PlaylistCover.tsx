@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { youtube } from '../../music/youtube';
-import { rowThumb } from '../ytmusic/model';
+import { rowThumb, safeThumb } from '../ytmusic/model';
 import { readYoutubeStatus, useYoutubeStatus, youtubeReady } from '../ytmusic/status';
 import { countText, ownThumb } from './OwnParts';
 import { useOwnLists } from './ownLists';
+import { artFailed, markArtFailed } from './pinArtModel';
 import { LOOK_ICONS, lookCss, type RowLook } from './rowLook';
 
 /** What a playlist cover draws: up to four picture addresses (the first videos), and how many videos the list has when that is known. */
@@ -24,7 +25,6 @@ export interface CoverData {
  * by object-fit; the box does not clip, so the playing row's ring still shows.
  */
 export function PlaylistCover({ data, glyph, badge }: { data: CoverData; glyph: ReactNode; badge: boolean }) {
-  const text = data.count === null || data.count === 0 ? null : data.more ? `${data.count}+ videos` : countText(data.count);
   return (
     <>
       {data.thumbs.length >= 4 ? (
@@ -38,8 +38,25 @@ export function PlaylistCover({ data, glyph, badge }: { data: CoverData; glyph: 
       ) : (
         <span className="w-thumbpic tile">{glyph}</span>
       )}
-      {badge && text ? <span className="w-len w-cbadge">{text}</span> : null}
+      {badge ? <CountBadge data={data} /> : null}
     </>
+  );
+}
+
+/** The "N videos" badge of the large view ("N+" when only the first page is counted); nothing while the count is not known. */
+function CountBadge({ data }: { data: CoverData | undefined }) {
+  if (!data?.count) return null;
+  return <span className="w-len w-cbadge">{data.more ? `${data.count}+ videos` : countText(data.count)}</span>;
+}
+
+/** A square cover in a 16:9 box: the whole picture, centred, never cropped, the sides filled by a dark, blurred copy of it. */
+function SquareCover({ src, onFail }: { src: string; onFail: () => void }) {
+  const img = { src, alt: '', referrerPolicy: 'no-referrer', loading: 'lazy', draggable: false } as const;
+  return (
+    <span className="w-thumbpic w-sqcover">
+      <img {...img} className="w-sqfill" aria-hidden="true" />
+      <img {...img} className="w-sqart" onError={onFail} />
+    </span>
   );
 }
 
@@ -250,12 +267,32 @@ export function useYtCover(id: string, enabled = true): [CoverData | undefined, 
   return [data, mark];
 }
 
-/** The cover of a saved YouTube playlist: the plain tile until the row has been seen and its first page is read (signed in only). */
-export function YtCoverLead({ id, glyph, badge }: { id: string; glyph: ReactNode; badge: boolean }) {
-  const [data, mark] = useYtCover(id);
+/**
+ * The cover of a saved YouTube playlist. One kept with the list (`cover`, YouTube Music's own lists) is drawn as it is, and its first page
+ * is then read only for the large view's count. With none, or once it failed to load (not tried again this session), the mosaic: the plain
+ * tile until the row has been seen and its first page is read (signed in only).
+ */
+export function YtCoverLead({ id, cover, glyph, badge }: { id: string; cover?: string; glyph: ReactNode; badge: boolean }) {
+  const [, rerender] = useState(0);
+  const art = cover && !artFailed(cover) ? safeThumb(cover) : null;
+  const [data, mark] = useYtCover(id, !art || badge);
   return (
     <>
-      <PlaylistCover data={data ?? { thumbs: [], count: null }} glyph={glyph} badge={badge} />
+      {art ? (
+        <>
+          <SquareCover
+            key={art}
+            src={art}
+            onFail={() => {
+              markArtFailed(cover!);
+              rerender((n) => n + 1);
+            }}
+          />
+          {badge ? <CountBadge data={data} /> : null}
+        </>
+      ) : (
+        <PlaylistCover data={data ?? { thumbs: [], count: null }} glyph={glyph} badge={badge} />
+      )}
       <span ref={mark} className="w-covermark" aria-hidden="true" />
     </>
   );

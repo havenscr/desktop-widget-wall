@@ -53,11 +53,12 @@ export const PINNED_ONLY = 'Pinned only.';
 
 /**
  * Save a found playlist in the Watch list with its title; an error line when the list refuses it, else null. The title goes
- * on as a found name (`fillPlaylistName`), never as a typed one, and no open name field is touched.
+ * on as a found name (`fillPlaylistName`), never as a typed one, and no open name field is touched. `art` is the picture the result
+ * showed: kept as the row's cover when it is a YouTube Music list's own (`goodCover`).
  */
-export function savePlaylist(id: string, title: string): string | null {
+export function savePlaylist(id: string, title: string, art?: string | null): string | null {
   const st = useWatchStore.getState();
-  const refused = st.addRef({ kind: 'playlist', id }, false);
+  const refused = st.addRef({ kind: 'playlist', id }, false, { cover: art });
   if (refused) return refused;
   if (title) st.fillPlaylistName(refKey({ kind: 'playlist', id }), title);
   return null;
@@ -73,6 +74,7 @@ export function pinRef(index: number, ref: PinnableRef, title: string, art: stri
   const pins = usePins.getState();
   const had = savedRefKey(ref);
   if (had) {
+    if (ref.kind === 'playlist') useWatchStore.getState().fillCovers([{ id: ref.id, thumb: art }]);
     pins.pin(index, had);
     return null;
   }
