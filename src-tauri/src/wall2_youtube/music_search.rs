@@ -88,6 +88,8 @@ struct Parsed {
     raw: u32,
     /// Rows with a title, a browse id or a video id: rows the parser understood, kept or not.
     known: u32,
+    /// Rows read in full whose list is simply not YouTube Music's own: only the id's prefix kept them out.
+    foreign: u32,
     unknown: u32,
     thumb_drop: u32,
     /// The answer has the fixed root path.
@@ -137,6 +139,12 @@ fn list_id(browse: Option<&str>, play_list: Option<&str>) -> Option<(&'static st
     play_list.filter(|id| id.starts_with(ALBUM_PREFIX) && valid_found_list(id)).map(|id| ("album", id.to_string()))
 }
 
+/// A row with a title and a well formed list id that has some other prefix: a list the wall does not show, not a broken row.
+fn is_foreign(title: Option<&Value>, browse: Option<&str>, play_list: Option<&str>) -> bool {
+    let list = browse.and_then(|b| b.strip_prefix("VL")).filter(|l| valid_found_list(l)).or_else(|| play_list.filter(|l| valid_found_list(l)));
+    list.is_some_and(|l| !l.starts_with(OWN_PREFIX) && !l.starts_with(ALBUM_PREFIX)) && clean_text(title, 100).is_some()
+}
+
 fn list_item(m: &Value, p: &mut Parsed) {
     p.raw += 1;
     let title = m.pointer("/flexColumns/0/musicResponsiveListItemFlexColumnRenderer/text/runs/0/text");
@@ -145,7 +153,7 @@ fn list_item(m: &Value, p: &mut Parsed) {
     let video = play.and_then(|e| e.pointer("/watchEndpoint/videoId")).and_then(Value::as_str);
     let play_list = play.and_then(|e| e.pointer("/watchPlaylistEndpoint/playlistId")).and_then(Value::as_str);
     if title.and_then(Value::as_str).is_some() || browse.is_some() || video.is_some() { p.known += 1; }
-    let Some((kind, id)) = list_id(browse, play_list) else { return };
+    let Some((kind, id)) = list_id(browse, play_list) else { p.foreign += u32::from(is_foreign(title, browse, play_list)); return };
     let Some(title) = clean_text(title, 100) else { return };
     let (by, count, year) = subtitle(m.pointer("/flexColumns/1/musicResponsiveListItemFlexColumnRenderer/text/runs"));
     let thumb = picture(m.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails"), p);
@@ -160,7 +168,7 @@ fn card(c: &Value, p: &mut Parsed) {
     let browse = run.and_then(|r| r.pointer("/navigationEndpoint/browseEndpoint/browseId")).and_then(Value::as_str);
     let play_list = c.pointer("/thumbnailOverlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchPlaylistEndpoint/playlistId").and_then(Value::as_str);
     if title.and_then(Value::as_str).is_some() || browse.is_some() { p.known += 1; }
-    let Some((kind, id)) = list_id(browse, play_list) else { return };
+    let Some((kind, id)) = list_id(browse, play_list) else { p.foreign += u32::from(is_foreign(title, browse, play_list)); return };
     let Some(title) = clean_text(title, 100) else { return };
     let (by, count, year) = subtitle(c.pointer("/subtitle/runs"));
     let thumb = picture(c.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails"), p);
@@ -225,6 +233,11 @@ fn picture(list: Option<&Value>, p: &mut Parsed) -> Option<String> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Outcome { Ok, Empty, Shape, Limited, Refused, Down }
 
+impl Parsed {
+    /// Every row was readable and only its id's prefix kept it out.
+    fn all_foreign(&self) -> bool { self.raw > 0 && self.foreign == self.raw }
+}
+
 struct Judged { outcome: Outcome, parsed: Parsed, status: u16, sent: bool, too_big: bool }
 
 fn judge(kind: Kind, reply: Result<HttpReply, bool>) -> Judged {
@@ -243,7 +256,7 @@ fn judge(kind: Kind, reply: Result<HttpReply, bool>) -> Judged {
     j.outcome = if !p.root { Outcome::Shape }
         else if p.raw == 0 { if p.item_section { Outcome::Empty } else { Outcome::Shape } }
         else if kind == Kind::All && p.known == 0 { Outcome::Shape }
-        else if kind != Kind::All && p.rows.is_empty() { Outcome::Shape }
+        else if kind != Kind::All && p.rows.is_empty() && !p.all_foreign() { Outcome::Shape }
         else if p.rows.is_empty() { Outcome::Empty }
         else { Outcome::Ok };
     j.parsed = p;
@@ -284,17 +297,23 @@ struct Saved {
     probe_at: u64,
     down_first: u64,
     down_count: u32,
+    /// The file is there but could not be read or is not valid: off until the switch writes it again. Never saved.
+    #[serde(skip)]
+    broken: bool,
 }
 impl Default for Saved {
     fn default() -> Self {
         Self { v: 1, on: true, day: 0, used: 0, hour_at: 0, hour_used: 0, canary_day: 0, canary_at: 0, state: "ok".into(), since: 0, reason: String::new(),
-            streak: 0, streak_of: String::new(), last_ok: 0, back: 0, rest_until: 0, probe_at: 0, down_first: 0, down_count: 0 }
+            streak: 0, streak_of: String::new(), last_ok: 0, back: 0, rest_until: 0, probe_at: 0, down_first: 0, down_count: 0, broken: false }
     }
+}
+impl Saved {
+    /// What a file that cannot be trusted reads as: off, so nothing is called until the switch is pressed.
+    fn unreadable() -> Self { Self { on: false, broken: true, ..Self::default() } }
 }
 
 /// The file as it may be used: unknown words reset, times in the future dropped, counts capped, an ended rest over.
 fn clean(mut s: Saved, now: u64) -> Saved {
-    if s.v != 1 { return Saved::default() }
     if !STATES.contains(&s.state.as_str()) { s.state = "ok".into(); s.reason.clear(); }
     if !REASONS.contains(&s.reason.as_str()) { s.reason.clear(); }
     if !matches!(s.streak_of.as_str(), "shape" | "refused") { s.streak_of.clear(); s.streak = 0; }
@@ -315,11 +334,21 @@ fn clean(mut s: Saved, now: u64) -> Saved {
     s
 }
 
+/// The state file. A missing file is a first run and reads as the defaults. One that is there but cannot be opened, is
+/// over the cap or is not a version 1 state fails closed (`Saved::unreadable`): a search that was turned off never
+/// turns itself back on, and no budget starts again by itself.
 fn read_saved(dir: &Path, now: u64) -> Saved {
+    let file = match std::fs::File::open(dir.join(FILE_NAME)) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Saved::default(),
+        Err(_) => return Saved::unreadable(),
+    };
     let mut bytes = Vec::new();
-    let Ok(file) = std::fs::File::open(dir.join(FILE_NAME)) else { return clean(Saved::default(), now) };
-    if file.take(FILE_MAX + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > FILE_MAX { return clean(Saved::default(), now) }
-    clean(serde_json::from_slice::<Saved>(&bytes).unwrap_or_default(), now)
+    if file.take(FILE_MAX + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > FILE_MAX { return Saved::unreadable() }
+    // The version and the switch must be there: without them the defaults would read as on.
+    let Ok(value) = serde_json::from_slice::<Value>(&bytes) else { return Saved::unreadable() };
+    if value.get("v").and_then(Value::as_u64) != Some(1) || !value.get("on").is_some_and(Value::is_boolean) { return Saved::unreadable() }
+    serde_json::from_value::<Saved>(value).map_or_else(|_| Saved::unreadable(), |s| clean(s, now))
 }
 
 /// Write beside the file, then rename over it, so a crash leaves the old file or the new one.
@@ -379,12 +408,17 @@ fn apply(s: &mut Saved, outcome: Outcome, degraded: bool, canary: bool, now: u64
             None
         }
         Outcome::Limited => {
+            // A rest in between ends a run of bad answers.
+            s.streak = 0;
+            s.streak_of.clear();
             if s.state != "limited" { s.since = now; }
             s.state = "limited".into();
             s.rest_until = now.saturating_add(REST_S);
             None
         }
         Outcome::Shape | Outcome::Refused if canary => go_down(s, "canary", now),
+        // A check that left the machine and got no answer is a failed check too; its reason stays "not answering".
+        Outcome::Down if canary => go_down(s, "down", now),
         Outcome::Shape | Outcome::Refused => {
             let word = if outcome == Outcome::Shape { "shape" } else { "refused" };
             if s.streak_of == word { s.streak += 1; } else { s.streak_of = word.into(); s.streak = 1; }
@@ -487,6 +521,13 @@ fn log_turn(turn: Option<Turn>, reason: &str) {
 #[derive(Debug, Serialize, Clone, PartialEq)]
 pub struct MusicAnswer { items: Vec<MusicRow>, state: &'static str, left: u32 }
 
+/// The answer kept for these words. The cache lock is taken and given back in here: it is never held while the file
+/// lock is taken, and the file lock is never held while this one is, so two searches cannot wait for each other.
+fn kept_answer(ctx: &Ctx, key: &str) -> Option<Vec<MusicRow>> {
+    let now = ctx.now();
+    lock(&ctx.engine.cache).get(key, now, TTL)
+}
+
 fn answer_from_file(ctx: &Ctx, items: Vec<MusicRow>) -> Result<MusicAnswer, &'static str> {
     let now = ctx.now();
     let s = { let _f = lock(&ctx.engine.file); read_saved(ctx.dir, now) };
@@ -500,44 +541,54 @@ fn search_with(ctx: &Ctx, query: &str, kind: &str) -> Result<MusicAnswer, &'stat
     let kind = Kind::parse(kind).ok_or(INVALID)?;
     let query = check_query(query).ok_or(INVALID)?;
     let key = format!("{}\u{1}{}", kind.word(), query.to_lowercase());
-    if let Some(items) = lock(&ctx.engine.cache).get(&key, ctx.now(), TTL) { return answer_from_file(ctx, items) }
+    if let Some(items) = kept_answer(ctx, &key) { return answer_from_file(ctx, items) }
     let _one = lock(&ctx.engine.send);
     // The same words may have been answered while this call waited its turn.
-    if let Some(items) = lock(&ctx.engine.cache).get(&key, ctx.now(), TTL) { return answer_from_file(ctx, items) }
+    if let Some(items) = kept_answer(ctx, &key) { return answer_from_file(ctx, items) }
     let reserved_at = ctx.now();
-    {
+    let probe_before = {
         let _f = lock(&ctx.engine.file);
         let mut s = read_saved(ctx.dir, reserved_at);
         if let Err(word) = gate(&mut s, reserved_at) {
-            let reason = match word { OFF => Reason::Off, SPENT => Reason::Quota, LIMITED => Reason::Limited, _ => Reason::Down };
+            let reason = match word { OFF if s.broken => Reason::Failed, OFF => Reason::Off, SPENT => Reason::Quota, LIMITED => Reason::Limited, _ => Reason::Down };
             ylog::write_music(Event::MusicSearchFailed, reason, kind.log(), 0, 0);
             return Err(word)
         }
         s.used += 1;
         s.hour_used += 1;
+        let probe_before = s.probe_at;
         if s.state == "down" { s.probe_at = reserved_at; }
         write_saved(ctx.dir, &s)?;
-    }
+        probe_before
+    };
     let (judged, ms) = send(ctx, kind, &query);
     log_call(kind.log(), &judged, ms, false);
     let now = ctx.now();
-    let _f = lock(&ctx.engine.file);
-    let mut s = read_saved(ctx.dir, now);
-    if !judged.sent {
-        // Nothing reached YouTube (no connection): the reserve goes back and the state does not change.
-        if s.day == pacific_day(reserved_at) { s.used = s.used.saturating_sub(1); }
-        if s.hour_at <= reserved_at { s.hour_used = s.hour_used.saturating_sub(1); }
+    let (outcome, state, left) = {
+        let _f = lock(&ctx.engine.file);
+        let mut s = read_saved(ctx.dir, now);
+        // The file went bad while the call was out: it is left as it is, for the switch to write again.
+        if s.broken { return Err(OFF) }
+        if !judged.sent {
+            // Nothing reached YouTube (no connection): the reserve and the hour's try go back and the state does not change.
+            if s.day == pacific_day(reserved_at) { s.used = s.used.saturating_sub(1); }
+            if s.hour_at <= reserved_at { s.hour_used = s.hour_used.saturating_sub(1); }
+            if s.state == "down" && s.probe_at == reserved_at { s.probe_at = probe_before; }
+            let _ = write_saved(ctx.dir, &s);
+            return Err(DOWN)
+        }
+        // While down, an answer with nothing but other people's lists is no proof that YouTube Music's own can be read again.
+        let outcome = if s.state == "down" && judged.parsed.all_foreign() { Outcome::Shape } else { judged.outcome };
+        let turn = apply(&mut s, outcome, judged.parsed.unknown > 0, false, now);
+        log_turn(turn, &s.reason);
         let _ = write_saved(ctx.dir, &s);
-        return Err(DOWN)
-    }
-    let turn = apply(&mut s, judged.outcome, judged.parsed.unknown > 0, false, now);
-    log_turn(turn, &s.reason);
-    let _ = write_saved(ctx.dir, &s);
-    match judged.outcome {
+        (outcome, shown_state(&s), left_of(&s, now))
+    };
+    match outcome {
         Outcome::Ok | Outcome::Empty => {
             let items = judged.parsed.rows;
             lock(&ctx.engine.cache).put(key, now, items.clone());
-            Ok(MusicAnswer { items, state: shown_state(&s), left: left_of(&s, now) })
+            Ok(MusicAnswer { items, state, left })
         }
         Outcome::Shape => Err(SHAPE),
         Outcome::Limited => Err(LIMITED),
@@ -566,6 +617,7 @@ fn canary(ctx: &Ctx) {
     let now = ctx.now();
     let _f = lock(&ctx.engine.file);
     let mut s = read_saved(ctx.dir, now);
+    if s.broken { return }
     if !judged.sent {
         (s.canary_day, s.canary_at) = before;
         let _ = write_saved(ctx.dir, &s);
@@ -593,7 +645,7 @@ fn health_of(s: &Saved, now: u64) -> MusicHealth {
         else if s.hour_used >= HOURLY && now.saturating_sub(s.hour_at) < 3600 { Some(s.hour_at + 3600) }
         else { None };
     let back = (matches!(state, "ok" | "degraded") && s.back > 0 && pacific_day(s.back) == pacific_day(now)).then_some(s.back);
-    MusicHealth { state, since: nonzero(s.since), reason: (state == "down").then(|| s.reason.clone()), last_ok: nonzero(s.last_ok), canary_at: nonzero(s.canary_at),
+    MusicHealth { state, since: nonzero(s.since), reason: if s.broken { Some("file".into()) } else { (state == "down").then(|| s.reason.clone()) }, last_ok: nonzero(s.last_ok), canary_at: nonzero(s.canary_at),
         on: s.on, left: left_of(s, now), until, back }
 }
 
@@ -611,13 +663,15 @@ fn health_with(ctx: &Ctx) -> MusicHealth {
     health_of(&read_saved(ctx.dir, now), now)
 }
 
-/// The off switch. Off refuses every call and the daily check.
+/// The off switch. Off refuses every call and the daily check. A state file that cannot be read is written again by
+/// either press (with the day's and the hour's counts at 0), so the choice just made is the one kept.
 fn set_on_with(ctx: &Ctx, on: bool) -> Result<MusicHealth, &'static str> {
     let now = ctx.now();
     let _f = lock(&ctx.engine.file);
     let mut s = read_saved(ctx.dir, now);
-    if s.on != on {
+    if s.on != on || s.broken {
         s.on = on;
+        s.broken = false;
         write_saved(ctx.dir, &s)?;
         ylog::write(if on { Event::MusicOn } else { Event::MusicOff }, Reason::None, 0, 0);
     }
@@ -753,10 +807,49 @@ mod tests {
             row["musicResponsiveListItemRenderer"]["overlay"]["musicItemThumbnailOverlayRenderer"]["content"]["musicPlayButtonRenderer"]["playNavigationEndpoint"]["watchPlaylistEndpoint"]["playlistId"] = json!(play);
             rows.push(row);
         }
-        let p = parse(&answer(vec![shelf(rows)]));
+        let p = parse(&answer(vec![shelf(rows.clone())]));
         assert!(p.rows.is_empty());
-        assert_eq!(p.raw, 8);
+        // Three are well formed lists with another prefix; the other five have no id that can be read.
+        assert_eq!((p.raw, p.foreign), (8, 3));
+        // Only other people's lists is an answer with nothing to show; one row that cannot be read makes it a broken shape.
+        for (kind, good) in [(Kind::Featured, vec![rows[0].clone(), rows[3].clone()]), (Kind::Albums, vec![rows[7].clone()])] {
+            assert_eq!(judge(kind, reply(200, &answer(vec![shelf(good.clone())]))).outcome, Outcome::Empty);
+            let mut mixed = good;
+            mixed.push(rows[1].clone());
+            assert_eq!(judge(kind, reply(200, &answer(vec![shelf(mixed)]))).outcome, Outcome::Shape);
+        }
+        let mut untitled = rows[0].clone();
+        untitled["musicResponsiveListItemRenderer"]["flexColumns"] = json!([]);
+        assert_eq!(judge(Kind::Featured, reply(200, &answer(vec![shelf(vec![untitled])]))).outcome, Outcome::Shape);
         assert_eq!(judge(Kind::Featured, reply(200, &answer(vec![shelf(vec![own_row(1, "x")])]))).outcome, Outcome::Ok);
+    }
+
+    /// A list YouTube Music did not make: everything reads, only the prefix is another one.
+    fn foreign_row(n: u32) -> Value {
+        let mut row = own_row(n, "Someone's List");
+        row["musicResponsiveListItemRenderer"]["navigationEndpoint"]["browseEndpoint"]["browseId"] = json!(format!("VLPL{n:04}abcdefghijklmnopqrstuvwxyz"));
+        row["musicResponsiveListItemRenderer"]["overlay"] = json!({});
+        row
+    }
+
+    #[test]
+    fn other_peoples_lists_never_take_the_search_down_but_fail_the_daily_check() {
+        let foreign = answer(vec![shelf(vec![foreign_row(1), foreign_row(2)])]);
+        let w = World::new("foreign");
+        let fake = Fake::new(vec![reply(200, &foreign), reply(200, &foreign), reply(200, &foreign), reply(200, &foreign)]);
+        for q in ["one", "two", "three"] {
+            let got = w.search(&fake, q, "featured").unwrap();
+            assert_eq!((got.items.len(), got.state), (0, "ok"));
+            w.later(5);
+        }
+        // YouTube Music's own prefix changing looks the same, and the daily check still catches it.
+        let h = w.health(&fake);
+        assert_eq!((h.state, h.reason.as_deref()), ("down", Some("canary")));
+        // Nor does the hour's try read such an answer as the search being back.
+        w.later(3600);
+        let fake = Fake::new(vec![reply(200, &foreign)]);
+        assert_eq!(w.search(&fake, "four", "featured"), Err(SHAPE));
+        assert_eq!((fake.calls(), w.saved().state.as_str(), w.saved().back), (1, "down", 0));
     }
 
     #[test]
@@ -859,6 +952,41 @@ mod tests {
     }
 
     #[test]
+    fn a_rest_or_an_outage_in_between_ends_a_run_of_bad_answers() {
+        for (name, status, wait) in [("run-limited", 429, 3600), ("run-down", 503, 5)] {
+            let w = World::new(name);
+            let bad = || reply(200, &json!({ "contents": {} }));
+            let fake = Fake::new(vec![bad(), Ok(HttpReply { status, body: vec![] }), bad(), bad()]);
+            assert_eq!(w.search(&fake, "a", "all"), Err(SHAPE));
+            w.later(5);
+            assert!(w.search(&fake, "b", "all").is_err());
+            w.later(wait);
+            assert_eq!(w.search(&fake, "c", "all"), Err(SHAPE));
+            assert_eq!((w.saved().state.as_str(), w.saved().streak), ("ok", 1), "{name}");
+            w.later(5);
+            assert_eq!(w.search(&fake, "d", "all"), Err(SHAPE));
+            assert_eq!(w.saved().state, "down", "{name}");
+        }
+    }
+
+    #[test]
+    fn a_try_that_never_left_the_machine_gives_the_hour_back() {
+        let w = World::new("probe");
+        let no = || Ok(HttpReply { status: 403, body: vec![] });
+        let fake = Fake::new(vec![no(), no(), Err(false), reply(200, &no_results())]);
+        assert!(w.search(&fake, "a", "all").is_err());
+        w.later(3);
+        assert!(w.search(&fake, "b", "all").is_err());
+        let went_down = w.saved().probe_at;
+        w.later(3600);
+        assert_eq!(w.search(&fake, "c", "all"), Err(DOWN));
+        assert_eq!((fake.calls(), w.saved().state.as_str(), w.saved().probe_at), (3, "down", went_down));
+        w.later(3);
+        assert_eq!(w.search(&fake, "c", "all").unwrap().state, "ok");
+        assert_eq!(fake.calls(), 4);
+    }
+
+    #[test]
     fn two_refusals_in_a_row_are_down() {
         let w = World::new("refused");
         let no = || Ok(HttpReply { status: 403, body: vec![] });
@@ -904,6 +1032,75 @@ mod tests {
         let h = w.health(&offline);
         assert_eq!((h.state, offline.calls()), ("ok", 2));
         assert_eq!(h.back, Some(w.ms.load(Ordering::SeqCst) / 1000));
+    }
+
+    #[test]
+    fn a_daily_check_that_got_no_answer_is_down_at_once_and_a_limited_one_rests() {
+        let cases: [(&str, Result<HttpReply, bool>, &str, Option<&str>); 4] = [
+            ("canary-503", Ok(HttpReply { status: 503, body: vec![] }), "down", Some("down")),
+            ("canary-lost", Err(true), "down", Some("down")),
+            ("canary-big", Ok(HttpReply { status: 598, body: vec![] }), "down", Some("down")),
+            ("canary-429", Ok(HttpReply { status: 429, body: vec![] }), "limited", None),
+        ];
+        for (name, answer, state, reason) in cases {
+            let w = World::new(name);
+            let h = w.health(&Fake::new(vec![answer]));
+            assert_eq!((h.state, h.reason.as_deref(), h.since), (state, reason, Some(t0())), "{name}");
+        }
+    }
+
+    /// Waits at most ten seconds for `ready`, so a broken build fails here and never hangs.
+    fn within(ready: impl Fn() -> bool) -> bool {
+        for _ in 0..1000 {
+            if ready() { return true }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    }
+
+    #[test]
+    fn an_answer_from_memory_gives_the_cache_back_before_it_takes_the_file() {
+        let w = World::new("locks-kept");
+        let fake = Fake::new(vec![reply(200, &no_results())]);
+        w.search(&fake, "a", "all").unwrap();
+        // The clock is read between the two locks, so it can see whether the cache is still held there.
+        let held = std::cell::Cell::new(false);
+        let now = || {
+            if w.engine.cache.try_lock().is_err() { held.set(true); }
+            w.ms.load(Ordering::SeqCst)
+        };
+        let ctx = Ctx { http: &fake, dir: &w.dir, now_ms: &now, sleep_ms: &|_| {}, engine: &w.engine };
+        assert!(search_with(&ctx, "a", "all").is_ok());
+        assert_eq!(fake.calls(), 1);
+        assert!(!held.get());
+    }
+
+    #[test]
+    fn a_search_gives_the_file_back_before_it_takes_the_cache() {
+        /// Holds its one answer until `go` is 2; `go` is 1 once the call is out.
+        struct Gate { go: AtomicU64 }
+        impl Http for Gate {
+            fn post_form(&self, _: &str, _: &[(&str, &str)], _: Duration) -> Result<HttpReply, ()> { Err(()) }
+            fn get(&self, _: &str, _: &str, _: u64, _: Duration) -> Result<HttpReply, ()> { Err(()) }
+            fn post_public(&self, _: &str, _: &str, _: u64, _: Duration) -> Result<HttpReply, bool> {
+                self.go.store(1, Ordering::SeqCst);
+                within(|| self.go.load(Ordering::SeqCst) == 2);
+                reply(200, &no_results())
+            }
+        }
+        let w = World::new("locks-put");
+        let gate = Gate { go: AtomicU64::new(0) };
+        std::thread::scope(|t| {
+            let search = t.spawn(|| w.search(&gate, "a", "all"));
+            assert!(within(|| gate.go.load(Ordering::SeqCst) == 1));
+            let cache = lock(&w.engine.cache);
+            gate.go.store(2, Ordering::SeqCst);
+            // With the cache held here, the search must still finish with the file: its result is saved and the lock is free.
+            let free = within(|| w.engine.file.try_lock().is_ok_and(|_file| w.saved().last_ok > 0));
+            drop(cache);
+            assert!(search.join().unwrap().is_ok());
+            assert!(free);
+        });
     }
 
     #[test]
@@ -980,8 +1177,66 @@ mod tests {
         std::fs::write(w.dir.join(FILE_NAME), json!({ "v": 1, "on": true, "state": "melting", "reason": "because", "since": now + 999_999, "lastOk": now - 10, "used": 500, "day": pacific_day(now) }).to_string()).unwrap();
         let s = w.saved();
         assert_eq!((s.state.as_str(), s.reason.as_str(), s.since, s.last_ok, s.used), ("ok", "", 0, now - 10, DAILY));
-        std::fs::write(w.dir.join(FILE_NAME), format!("{{\"v\":1,\"on\":false,\"pad\":\"{}\"}}", "x".repeat(5000))).unwrap();
-        assert!(w.saved().on);
+    }
+
+    #[test]
+    fn a_state_file_that_cannot_be_trusted_is_off_until_the_switch_writes_it() {
+        let bad: [(&str, Vec<u8>); 8] = [
+            ("oversize", format!("{{\"v\":1,\"on\":true,\"pad\":\"{}\"}}", "x".repeat(5000)).into_bytes()),
+            ("cut", b"{\"v\":1,\"on\":tr".to_vec()),
+            ("empty", Vec::new()),
+            ("bytes", vec![0xff, 0xfe, 0x00]),
+            ("array", b"[]".to_vec()),
+            ("no switch", b"{\"v\":1}".to_vec()),
+            ("version", b"{\"v\":2,\"on\":true}".to_vec()),
+            ("type", b"{\"v\":1,\"on\":true,\"used\":\"many\"}".to_vec()),
+        ];
+        let w = World::new("broken");
+        std::fs::create_dir_all(&w.dir).unwrap();
+        let path = w.dir.join(FILE_NAME);
+        for (name, bytes) in bad {
+            std::fs::write(&path, &bytes).unwrap();
+            let fake = Fake::new(vec![reply(200, &no_results())]);
+            let h = w.health(&fake);
+            assert_eq!((h.state, h.on, h.reason.as_deref()), ("off", false, Some("file")), "{name}");
+            assert_eq!(w.search(&fake, name, "all"), Err(OFF), "{name}");
+            assert_eq!(fake.calls(), 0, "{name}");
+            // Reading never writes: the file is as it was.
+            assert_eq!(std::fs::read(&path).unwrap(), bytes, "{name}");
+            // Off pressed again is kept as a plain off; On starts the search again.
+            let h = w.run(&fake, |c| set_on_with(c, false)).unwrap();
+            assert_eq!((h.state, h.reason), ("off", None), "{name}");
+            assert_eq!((w.saved().on, w.saved().broken), (false, false), "{name}");
+            std::fs::write(&path, &bytes).unwrap();
+            let h = w.run(&fake, |c| set_on_with(c, true)).unwrap();
+            assert_eq!((h.state, h.on), ("ok", true), "{name}");
+            assert!(w.search(&fake, name, "all").is_ok(), "{name}");
+        }
+        // No file at all is a first run.
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(w.saved(), Saved::default());
+    }
+
+    #[test]
+    fn a_file_that_goes_bad_while_a_call_is_out_is_left_for_the_switch() {
+        /// Breaks the state file, then answers.
+        struct Breaks { path: std::path::PathBuf }
+        impl Http for Breaks {
+            fn post_form(&self, _: &str, _: &[(&str, &str)], _: Duration) -> Result<HttpReply, ()> { Err(()) }
+            fn get(&self, _: &str, _: &str, _: u64, _: Duration) -> Result<HttpReply, ()> { Err(()) }
+            fn post_public(&self, _: &str, _: &str, _: u64, _: Duration) -> Result<HttpReply, bool> {
+                std::fs::write(&self.path, b"junk").unwrap();
+                reply(200, &no_results())
+            }
+        }
+        let w = World::new("goes-bad");
+        let http = Breaks { path: w.dir.join(FILE_NAME) };
+        assert_eq!(w.search(&http, "a", "all"), Err(OFF));
+        assert_eq!(std::fs::read(&http.path).unwrap(), b"junk");
+        assert!(w.run(&http, |c| set_on_with(c, true)).unwrap().on);
+        // The daily check leaves it alone as well.
+        assert_eq!(w.health(&http).reason.as_deref(), Some("file"));
+        assert_eq!(std::fs::read(&http.path).unwrap(), b"junk");
     }
 
     #[test]
