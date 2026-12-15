@@ -38,6 +38,17 @@ export function shelfLine(status: YtmStatus, health: YtmHealth | null): string |
   }
 }
 
+/** A tile's second line: "Playlist · YouTube Music · 75 songs" or "Album · Mira Vale · 2023". */
+export function rowLine(r: YtmRow): string {
+  const parts = r.kind === 'playlist' ? ['Playlist', r.by, r.count != null ? `${r.count} ${r.count === 1 ? 'song' : 'songs'}` : null] : ['Album', r.by, r.year != null ? String(r.year) : null];
+  return parts.filter((p): p is string => !!p).join(' \u00b7 ');
+}
+
+/** The Watch shelf's tiles: YouTube Music's own playlists first, then albums, at most `n`. */
+export function shelfRows(items: readonly YtmRow[], n: number): YtmRow[] {
+  return [...items.filter((r) => r.kind === 'playlist'), ...items.filter((r) => r.kind === 'album')].slice(0, n);
+}
+
 const REASON_WORDS: Record<string, string> = {
   canary: 'daily check failed',
   shape: 'results could not be read',

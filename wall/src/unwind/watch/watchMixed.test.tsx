@@ -51,6 +51,8 @@ const search = async (words = 'lofi beats') => {
 };
 
 beforeEach(() => {
+  // YouTube Music's shelf asks beside every search: an empty answer keeps these tests on the Data API results.
+  mocks.set('wall2_ytmusic_search', () => ({ items: [], state: 'ok', left: 57 }));
   vi.useFakeTimers();
   localStorage.clear();
   localStorage.setItem(SAVED_KEY, JSON.stringify([{ kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }]));

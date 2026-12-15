@@ -19,6 +19,9 @@ import { validId } from './links';
 import { useWatchStore } from './store';
 import { ChannelFace } from './ChannelRow';
 import type { SavedItem } from './saved';
+import { useToolsStore } from '../../tools/store';
+import { rowLine, shelfLine, shelfRows, useYtmSearch } from '../ytmusic/ytmSearchStore';
+import type { YtmRow } from '../../music/youtube';
 
 /** The most found playlists shown (two tiles, one row). */
 export const SHOWN_LISTS = 2;
@@ -104,6 +107,80 @@ function PlaylistTile({ list, on, wait, menuOpen, onMenu }: { list: YtFoundPlayl
   );
 }
 
+/** The red "YT Music" tag on the shelf heading: these tiles came from YouTube Music search, not the Data API. */
+export function YtmTag() {
+  return (
+    <span className="ytm-tag" {...tip('From YouTube Music search')}>
+      <IconBrandYoutube size={16} aria-hidden="true" />
+      YT Music
+    </span>
+  );
+}
+
+/** One YouTube Music tile: it plays, pins and adds exactly as a found playlist does (the same calls, the same menu). */
+function YtmTile({ row, on, wait, menuOpen, onMenu }: { row: YtmRow; on: boolean; wait: boolean; menuOpen: boolean; onMenu: (anchor: HTMLElement) => void }) {
+  const line = rowLine(row);
+  return (
+    <li className={`wsp-item ytm-item${on ? ' on' : ''}`}>
+      <button
+        type="button"
+        className="wsp-play"
+        aria-disabled={wait || undefined}
+        aria-current={on ? 'true' : undefined}
+        aria-label={`Play the ${row.kind} ${row.title}, ${line}`}
+        {...tip(wait ? 'Video waits until the call ends' : `Play this ${row.kind} on the wall. From YouTube Music search`, OUTSIDE)}
+        onClick={() => (wait ? undefined : useWatchStore.getState().playPinned({ kind: 'playlist', id: row.id }, row.title))}
+      >
+        <span className="wsp-pic">
+          <YtThumb src={row.thumb} className="wsp-thumb" />
+        </span>
+        <span className="wsp-title">{row.title}</span>
+        <span className="wsp-meta">{line}</span>
+      </button>
+      <button type="button" className="ws-add wsp-add" aria-label={`Save or pin the ${row.kind} ${row.title}`} aria-haspopup="menu" aria-expanded={menuOpen} {...tip('Save or pin', OUTSIDE)} onClick={(e) => onMenu(e.currentTarget)}>
+        <IconPlus size={20} aria-hidden="true" />
+      </button>
+    </li>
+  );
+}
+
+/**
+ * The YouTube Music shelf above Playlists: up to two tiles, or one stated line (down, resting, used up, off, nothing
+ * found). Never an empty shelf. Nothing shows before a search asked it.
+ */
+function YtmShelf({ rows, menuId, playingList, inCall, onMenu }: { rows: YtmRow[]; menuId: string | null; playingList: string | null; inCall: boolean; onMenu: (row: YtmRow, anchor: HTMLElement) => void }) {
+  const result = useYtmSearch((s) => s.results.all);
+  const health = useYtmSearch((s) => s.health);
+  if (!result || result.status === 'idle') return null;
+  const status = result.status === 'ok' && rows.length === 0 ? 'empty' : result.status;
+  const line = shelfLine(status, health);
+  return (
+    <section className="ws-sec ytm-shelf" aria-label="YouTube Music" data-state={status}>
+      <h3 className="ws-h">
+        YouTube Music <YtmTag />
+      </h3>
+      {status === 'loading' ? (
+        <YtEmpty text="Searching YouTube Music" />
+      ) : line ? (
+        <div className={`ytm-line${status === 'down' ? ' down' : ''}`}>
+          <span>{line}</span>
+          {status === 'down' || status === 'off' ? (
+            <button type="button" className="ytm-link" onClick={() => useToolsStore.getState().openDrawer('health')}>
+              Details in Tools
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <ol className="wsp-grid">
+          {rows.map((r) => (
+            <YtmTile key={r.id} row={r} on={playingList === r.id} wait={inCall && playingList !== r.id} menuOpen={menuId === r.id} onMenu={(anchor) => onMenu(r, anchor)} />
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
 /** "87 searches left today" (the same allowance as Listen's search); empty while the count is not known. */
 export function leftToday(left: number | null | undefined): string {
   if (typeof left !== 'number' || !Number.isFinite(left)) return '';
@@ -134,7 +211,9 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
   const left = useYoutubeStatus((s) => s.status?.searchesLeft ?? null);
   const ordered = useMemo(() => sortVideos(found?.videos ?? [], sort), [found?.videos, sort]);
   const head = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement; kind: 'video' | 'playlist' } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement; kind: 'video' | 'playlist' | 'ytm' } | null>(null);
+  const ytmItems = useYtmSearch((s) => (s.results.all?.query === query ? s.results.all.items : null));
+  const ytmRows = useMemo(() => shelfRows(ytmItems ?? [], SHOWN_LISTS), [ytmItems]);
   const scroller = useRef<HTMLDivElement>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
@@ -186,7 +265,16 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
     }
   };
   const menuVideo = menu?.kind === 'video' ? ordered.find((v) => v.id === menu.id) : undefined;
-  const menuList = menu?.kind === 'playlist' ? found?.playlists.slice(0, SHOWN_LISTS).find((l) => l.id === menu.id) : undefined;
+  const menuList = menu?.kind === 'playlist' ? found?.playlists.slice(0, SHOWN_LISTS).find((l) => l.id === menu.id) : menu?.kind === 'ytm' ? ytmRows.find((r) => r.id === menu.id) : undefined;
+  const shelf = (
+    <YtmShelf
+      rows={ytmRows}
+      menuId={menu?.kind === 'ytm' ? menu.id : null}
+      playingList={playingList}
+      inCall={inCall}
+      onMenu={(r, anchor) => setMenu((m) => (m?.kind === 'ytm' && m.id === r.id ? null : { id: r.id, anchor, kind: 'ytm' }))}
+    />
+  );
   const withViews = (v: YtVideo) => ({ ...ownVideo(v), views: v.views, published: v.published });
 
   const cell = (v: YtVideo, i: number) => {
@@ -311,8 +399,20 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
 
   let body;
   if (!found || found.loading) body = <YtEmpty text="Searching YouTube" />;
-  else if (found.problem) body = <YtState problem={found.problem} onRetry={() => void runWatchSearch(query)} />;
-  else if (found.videos.length === 0 && !found.channel && found.playlists.length === 0) body = <YtEmpty text="Nothing found. Try other words." />;
+  else if (found.problem)
+    body = (
+      <>
+        {shelf}
+        <YtState problem={found.problem} onRetry={() => void runWatchSearch(query)} />
+      </>
+    );
+  else if (found.videos.length === 0 && !found.channel && found.playlists.length === 0)
+    body = (
+      <>
+        {shelf}
+        <YtEmpty text="Nothing found. Try other words." />
+      </>
+    );
   else {
     const lists = found.playlists.slice(0, SHOWN_LISTS);
     // The sort menu opens under the VIDEOS heading inside the scrolling results: the heading first moves to the top, so the menu has room.
@@ -325,6 +425,7 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
     body = (
       <>
         {found.channel ? <ChannelCard channel={found.channel} onRefused={setSaveError} onOpen={() => found.channel && openPage({ id: found.channel.id, name: found.channel.title, pic: found.channel.pic }, 'card')} /> : null}
+        {shelf}
         {lists.length ? (
           <section className="ws-sec" aria-label="Playlists">
             <h3 className="ws-h">Playlists</h3>
