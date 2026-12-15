@@ -2827,7 +2827,7 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   whose key is a saved playlist; own playlists are never pinned). Every control is 44 px with a tooltip.
   - **Storage**: `look: { icon, bg }` on the item in `wall2-watch-list`, both ids from the fixed lists in `rowLook.ts`
     (`LOOK_ICON_IDS`, `LOOK_BG_IDS`; gradients are mapped to CSS in code, never stored as CSS; `LOOK_ICONS` and `LOOK_BGS` are
-    exported for the planned curated tags to share). Read like the other optional fields: kept only on a `playlist` or `own`
+    also the first icons and colours of the curated tags, see "Tags" below; the look picker itself keeps its 16 and 8). Read like the other optional fields: kept only on a `playlist` or `own`
     item with two known ids, otherwise the look alone is dropped and the record stays. About 30 characters an item, inside the
     list's 256000 character cap; pin storage is unchanged (the look is read from the list at display time). Rolling back: an
     older build ignores the field, and `wall2-watch-list-backup` keeps its v1 shape (kind, id, label, named), so no look is in it.
@@ -2906,7 +2906,8 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   The row menu ends, below a line, with "Pin to the left" for a video, live stream, playlist or Twitch channel (never
   an own playlist or a channel): it swaps in the three places (`PinPlaceRows` in `PinPlaces.tsx`, shared with the
   library menu), and a pick replaces that place and closes; an item already pinned shows "Pinned in Pin N", disabled.
-  With that row the menu fits beside no row of the resting card, so the card grows for any row's menu.
+  With that row the menu fits beside no row of the resting card, so the card grows for any row's menu. "Tags" swaps the
+  menu for the tick list (see "Tags").
 - **Search results** (`WatchSearch.tsx`, `searchStore.ts`, `wall2_youtube_search_mixed` in `wall2_youtube.rs`):
   words in the paste box run one mixed search, and the tall card shows "Results for “words”" with ‹ Watch list, then
   the first channel found (face, name, "Channel · 1.2M subscribers · 340 videos" with a hidden count left out, and a
@@ -2976,6 +2977,40 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   the same words (case and spaces ignored) moves to the top, and links are never kept (`isLinkText`, now in
   `links.ts`). An entry is recorded when the search runs and its result count follows the answer. Dev:
   `?wsearch=7|0|long` (invented searches). Fit area `watch-search-history`.
+
+- **Tags** (`tagSet.ts`, `TagDots.tsx`, `TagTicks.tsx`, `TagEditor.tsx`): a curated set of at most 16 tags, each with a name, a
+  colour and an icon. It starts with eight: Synthwave, Lofi, Focus, Sleep, Gaming, Long mix, Live, Chill.
+  - **On a row** the tags are 22 px dots (the icon in the tag's colour) after the line under the title, in the set's order, three
+    at most and then "+2"; fewer when the line has no room. The list view has no such line, so they end the row and give
+    way to its actions. Their hover tip names all of the row's tags.
+  - **Tick list**: right-click a row, Tags. Every tag of the set with a tick box; a tick applies at once and the list stays open.
+    It opens beside the card, level with the row (`placeBeside`), so the row's dots stay in view; in the Library it opens under
+    the row. More than eight tags take two columns. An item takes eight tags. "Edit tags..." at its foot opens the sheet.
+  - **Edit tags** (also at the foot of the sort menu): the set on the left (drag a grip, or the arrow keys on it, to reorder;
+    "New tag"), the chosen tag on the right (name, 23 icons, 8 colours, Delete, Done). Changes apply at once. A rename
+    changes every item that has the tag, and the chip in use follows it. Deleting a tag that items have asks with a second
+    press on the same button, which says how many it takes the tag off; any other action lets go of it. Tags on items that the
+    set does not hold are listed under "Not in the set", with Add and "Remove from all" (which asks the same way). A name
+    in use there is refused for a rename or a new tag, since it would merge the two; Add brings it in.
+  - **Leaving the sheet**: every way out keeps a valid typed name, the library closing under it too; only Escape drops it.
+    Tab goes round inside the sheet while it is open.
+  - **Elsewhere**: the filter chips, the Library rail and the Group by Tag headers wear the tag's colour and icon, in the set's
+    order. A tag outside the set is grey with the plain tag icon and comes last.
+  - **One icon list and one palette** with the playlist look: `TAG_ICONS` and `TAG_COLORS` in `rowLook.ts` start from its lists.
+  - **Storage**: the set is in `wall2-watch-tags` as `{ v: 1, tags: [{ name, icon, color }] }`, icon and colour as ids. Items keep
+    their tags as plain names in `wall2-watch-list`, as before.
+  - **Migration**: with no `wall2-watch-tags` yet, the set is the eight starters and then every tag already on an item that
+    matches none of them (any case), the most used first, up to 16. It is written once, and only when the stored list read back
+    whole. Items are not touched. A broken key reads as the eight starters and is left as it is until the set is next changed; it
+    never changes a tag on an item.
+  - **Refused writes**: a rename or a delete writes the items and the set together (`saveTagChange`), both or neither. When storage
+    refuses one, nothing changes and the sheet says so.
+  - **A newer build's set** (`v` above 1) is read as far as it can be and never written over; the sheet says so and its controls
+    are off. Tags still go on and off items.
+  - **Rolling back**: an older build ignores the key and shows the items' tags as words, as it did.
+  - **Dev and review**: `?watch=mock&wtags=set` tags the first four rows, `wtags=full` fills the set and leaves tags outside it, `wtags=newer` stores the set as a newer build would,
+    `wtags=long` gives two long tags outside the set. Gallery states, fit variants (`tagcheck=rows|ticks|sheet`) and breaks are in
+    `scripts/areas/watch-tags.mjs`; `watch-list-v2` checks that dots never change a row's title.
 
 - **Library** (`unwind/watch/WatchLibrary.tsx`, `LibraryRail.tsx`, `libraryModel.ts`): the grown card's expand button (in the header, after the view switch) opens a 1220 x 630 panel at wall (1319, 20) that covers the card. Header: LIBRARY, a filter field (500 x 44), the sort and the view switch the card shares (`listViewStore`), the count and a 44 x 44 close button. The 220 px rail picks All, Recently played (has a `lastPlayedAt`), Never played, a type, a tag or one of your own playlists, each with its count. The body is three 296 px columns of rows in column flow (list 13 rows of 40, small 8 rows of 64; a wheel scrolls sideways and a foot line says "Showing 39 of 62") or four 222 px tiles (large, scrolls down). A playlist picked in the rail shows its title, "14 videos, 13 h 4 min in all" and its videos (play only). Rows keep the card's actions: play, rename, tags and link (right-click menu), add to a playlist, remove. Escape and the close button hand focus back to the open button (the card grows again if it had shrunk). The rail pick is the panel's own and is not kept. Fit area `watch-list-v2` has the library variants and rules.
 
@@ -4263,6 +4298,6 @@ the system volume, Do Not Disturb or the focus timer.
 - **Way home.** Inside a playlist or album, the card's top heading (the chosen service, "Spotify" or "YouTube Music") goes back to that panel's first page, as its Back control does, with the hover tip "Back to <service> home"; the tall view's parent crumb does the same. On the first page the heading is only the choice it was. `libraryHome.ts` carries the Spotify side; YouTube Music's page is `opened` in its own store.
 - **Open in YouTube** on a playlist opened in the YouTube Music panel: a round icon button in the header actions; it passes the playlist id through the same `validRef` check and `wall2_watch_open` as Watch's button, and opens the default browser. The rows have no right-click menu, so none was added.
 - **Watch list.** The empty state has no line of link patterns (the field's hover card names the kinds that work). A video can always be saved on its own: the add menu has a "Watch list, on its own" row. An unnamed saved video or live stream takes its real title from the player or, when YouTube is signed in, from the video details (never over a name that was typed). Each row's kind icon (single video, live stream, YouTube playlist, the wall's own playlist, Twitch channel) has a hover tip naming the kind.
-- **Chips, sort and filter.** Under the search row (itself right under the card header) a row of chips (All, Live, Videos, Playlists, Twitch only while one is saved, then a `#tag` chip per tag by count) narrows the list, and a sort chip beside it picks Recent (the stored order), Last played, Most played, Name, Longest or Most viewed; an item without the value goes last, in stored order. Words typed in the paste box also filter the list by name, tags and kind as you type (a link is never a filter); Enter or Add still runs the YouTube search and a link still saves. The count reads "62 saved", or "7 of 62" while narrowed. The chip and the sort are kept in this browser under `wall2-watch-listview`; a chip whose tag is gone falls back to All. The card at rest shows four 40 px rows under the chip row. Logic is in `listView.ts` (pure), the row in `ListChips.tsx` and `SortChip.tsx`; the review area is `scripts/areas/watch-list-v2.mjs`.
+- **Chips, sort and filter.** Under the search row (itself right under the card header) a row of chips (All, Live, Videos, Playlists, Twitch only while one is saved, then a chip per tag in use, in its colour and icon and in the set's order) narrows the list, and a sort chip beside it picks Recent (the stored order), Last played, Most played, Name, Longest or Most viewed; an item without the value goes last, in stored order. Words typed in the paste box also filter the list by name, tags and kind as you type (a link is never a filter); Enter or Add still runs the YouTube search and a link still saves. The count reads "62 saved", or "7 of 62" while narrowed. The chip and the sort are kept in this browser under `wall2-watch-listview`; a chip whose tag is gone falls back to All. The card at rest shows four 40 px rows under the chip row. Logic is in `listView.ts` (pure), the row in `ListChips.tsx` and `SortChip.tsx`; the review area is `scripts/areas/watch-list-v2.mjs`.
 - **Rest.** While a video plays on Watch and the controls rest (`useControlsFade`), the Watch list card and the Office moods line (not its chips) fade with them, with the same 250 ms ease and the same triggers (`rest.ts`: pointer in the left block, the lower band, the card or the moods row; keyboard focus; a Tab press). The card never rests while its field has text, a rename or the new playlist form is open, a menu or question is open, or its editor is showing; a 5 second failure line holds the moods line. At rest the card's contents take no pointer; the card keeps it only to notice the pointer entering.
 - **Sound** (`Sound.tsx`): a routine's volume reads "Vol. 10" in the More list and the key tips (aria labels keep the long word).

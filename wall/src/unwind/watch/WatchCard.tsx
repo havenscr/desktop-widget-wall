@@ -12,7 +12,9 @@ import { AddMenu } from './AddToPlaylist';
 import { OwnEditor } from './OwnEditor';
 import { OwnFollow } from './OwnFollow';
 import { RowMenu } from './RowMenu';
-import { TagField } from './TagField';
+import { TagDots } from './TagDots';
+import { TagEditor } from './TagEditor';
+import { tagOf } from './tagSet';
 import { linkText } from './rowMenuModel';
 import { openInBrowser } from './openInBrowser';
 import { PASTE_ERROR_MS } from './ownShared';
@@ -304,7 +306,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   }, [rowMenu]);
   useEffect(() => onMenuHold(menuLive), [menuLive, onMenuHold]);
   const [linking, setLinking] = useState<string | null>(null);
-  const [tagging, setTagging] = useState<string | null>(null);
+  // The Edit tags sheet, and the row its tick list was on (null: it came from the sort menu), where the focus goes back.
+  const [tagSheet, setTagSheet] = useState<{ from: string | null } | null>(null);
   // The playlist a pasted video link also names, offered once (`known`: the video was in the list already); kept here, never saved.
   const [offer, setOffer] = useState<{ ref: WatchRef; known: boolean } | null>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
@@ -343,7 +346,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   }, [recent, host]);
   // The card is in use while its field has text, a name is being typed, the new playlist form or a question or a menu is open: it never rests then.
   const lookingItem = looking ? (saved.find((i) => refKey(i) === looking.key) ?? null) : null;
-  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || looking !== null || rowMenu !== null || linking !== null || tagging !== null || searching || recent || page !== null || libOpen;
+  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || looking !== null || rowMenu !== null || linking !== null || tagSheet !== null || searching || recent || page !== null || libOpen;
   useEffect(() => {
     useWatchRest.setState({ cardHeld: held });
     // A field that went away with the focus in it sends no blur: the card's focus hold is let go when it was the last thing holding it.
@@ -385,7 +388,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
     if (a && a !== document.body) return;
     quietFocus(document.querySelector<HTMLElement>('.w-list .w-play') ?? fieldRef.current);
   });
-  const counts = useMemo(() => chipCounts(saved), [saved]);
+  const tagSet = useWatchStore((s) => s.tagSet);
+  const counts = useMemo(() => chipCounts(saved, tagSet), [saved, tagSet]);
   const chip = chipExists(counts, view.chip) ? view.chip : ALL_CHIP;
   useEffect(() => {
     // A chip that fell back to All is forgotten, so a tag made again later does not quietly filter the list.
@@ -395,7 +399,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const channelFeeds = useChannelStore((s) => s.feeds);
   const channelShorts = useChannelStore((s) => s.shorts);
   const newestAt = useMemo(() => newestAtFor({ feeds: channelFeeds, shorts: channelShorts }), [channelFeeds, channelShorts]);
-  const shown = useMemo(() => sortItems(filterItems(saved, chip, filterText, editing ?? tagging), view.sort, live, newestAt), [saved, chip, filterText, editing, tagging, view.sort, live, newestAt]);
+  // The row whose menu is open stays in whatever its tags become: ticking the chip's own tag off must not take the row from under the list.
+  const shown = useMemo(() => sortItems(filterItems(saved, chip, filterText, editing ?? rowMenu?.key ?? null), view.sort, live, newestAt), [saved, chip, filterText, editing, rowMenu?.key, view.sort, live, newestAt]);
   const narrowed = chip !== ALL_CHIP || wordsOf(filterText).length > 0;
   // Groups fold the grown card's rows (in memory only: a folded group opens again with the page).
   const grouping = expanded ? view.group : 'none';
@@ -403,13 +408,20 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const chooseMode = (m: ListMode) => (view.setMode(m), onGrow());
   const chooseGroup = (g: GroupBy) => (view.setGroup(g), onGrow());
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  // A renamed tag's group stays folded or open as it was (`tagMove` is followed once, before the list is drawn).
+  const tagMove = useWatchStore((s) => s.tagMove);
+  const [followed, setFollowed] = useState(tagMove);
+  if (tagMove !== followed) {
+    setFollowed(tagMove);
+    if (tagMove && folded.has(`tag|${tagMove.from}`)) setFolded(new Set([...folded].map((f) => (f === `tag|${tagMove.from}` ? `tag|${tagMove.to}` : f))));
+  }
   const toggleFold = (id: string) => setFolded((was) => (was.has(id) ? new Set([...was].filter((x) => x !== id)) : new Set([...was, id])));
   const entries = useMemo(() => {
     const seen = new Set<string>();
-    const out: ({ head: true; ukey: string; id: string; name: string; count: number } | { head: false; ukey: string; item: SavedItem; dup: boolean })[] = [];
-    for (const g of groupItems(shown, grouping, lists)) {
+    const out: ({ head: true; ukey: string; id: string; name: string; count: number; tag?: string } | { head: false; ukey: string; item: SavedItem; dup: boolean })[] = [];
+    for (const g of groupItems(shown, grouping, lists, tagSet)) {
       const fold = `${grouping}|${g.id}`;
-      if (grouping !== 'none') out.push({ head: true, ukey: `head|${fold}`, id: fold, name: g.name, count: g.items.length });
+      if (grouping !== 'none') out.push({ head: true, ukey: `head|${fold}`, id: fold, name: g.name, count: g.items.length, tag: g.tag });
       if (grouping !== 'none' && folded.has(fold)) continue;
       for (const item of g.items) {
         const key = refKey(item);
@@ -418,7 +430,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
       }
     }
     return out;
-  }, [shown, grouping, lists, folded]);
+  }, [shown, grouping, lists, folded, tagSet]);
   const list = useMoreBelow(entries.length + (draft ? 1 : 0));
   useEffect(() => {
     // A new view of the list starts at its top.
@@ -695,14 +707,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
     setMenu(null);
     setRowMenu({ key, anchor: e.currentTarget, byKeyboard });
   };
-  // Tags saved or left: focus goes back to the row; a row the new tags filtered out is gone, so it goes to the active chip, else the paste field.
-  const tagDone = (next: string) => {
-    setTagging(null);
-    setTimeout(() => {
-      const row = document.querySelector<HTMLElement>(`.w-list li[data-key="${next}"] .w-play`);
-      quietFocus(row ?? document.querySelector<HTMLElement>('.w-chips .w-chip.on') ?? fieldRef.current);
-    }, 0);
-  };
+  // Where the focus goes when a row's menu or sheet closes: the row; one its new tags filtered out is gone, so the active chip, else the paste field.
+  const rowOr = (key: string) => document.querySelector<HTMLElement>(`.w-list li[data-key="${key}"] .w-play`) ?? document.querySelector<HTMLElement>('.w-chips .w-chip.on') ?? fieldRef.current;
   const rowMenuItem = rowMenu ? saved.find((i) => refKey(i) === rowMenu.key) : undefined;
   const menuItem = menu ? saved.find((i) => refKey(i) === menu.key) : undefined;
   return (
@@ -721,7 +727,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
       {field}
       {errLine}
       {offerLine}
-      {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} group={view.group} onGroup={chooseGroup} expanded={grownNow} onMore={onGrow} /> : null}
+      {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} group={view.group} onGroup={chooseGroup} expanded={grownNow} onMore={onGrow} onEditTags={() => setTagSheet({ from: null })} /> : null}
       <ul className={`w-list${list.more ? ' more' : ''}${mode === 'list' ? '' : ` m-${mode}`}`} ref={list.ref} onScroll={list.check}>
         {draft ? (
           <li key="draft">
@@ -737,24 +743,18 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           if (entry.head)
             return (
               <li key={entry.ukey} className="w-gli">
-                <GroupHeader name={entry.name} count={entry.count} open={!folded.has(entry.id)} onToggle={() => toggleFold(entry.id)} />
+                <GroupHeader name={entry.name} count={entry.count} open={!folded.has(entry.id)} onToggle={() => toggleFold(entry.id)} tag={entry.tag === undefined ? undefined : tagOf(tagSet, entry.tag)} />
               </li>
             );
           const item = entry.item;
           const key = refKey(item);
           const rowKey = entry.ukey;
-          // An item in two groups opens its name, tag or link field once, in its first place.
-          if (entry.dup && (editing === key || tagging === key || linking === key || asking === key)) return null;
+          // An item in two groups opens its name or link field once, in its first place.
+          if (entry.dup && (editing === key || linking === key || asking === key)) return null;
           if (editing === key)
             return (
               <li key={rowKey}>
                 <NameField item={item} />
-              </li>
-            );
-          if (tagging === key)
-            return (
-              <li key={rowKey} data-key={key}>
-                <TagField item={item} icon={<KindIcon kind={item.kind} />} onDone={tagDone} />
               </li>
             );
           if (item.kind === 'own') {
@@ -792,10 +792,10 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                     }}
                   >
                     <RowLead item={item} mode={mode} glyph={<KindIcon kind="own" />} tipProps={tip(kindName('own'))} />
-                    <RowText item={item} mode={mode} sub={countText(count)} when={rowDate(item, view.sort, now, mode === 'list', live)}>
+                    <RowText item={item} mode={mode} tags={item.tags} sub={countText(count)} when={rowDate(item, view.sort, now, mode === 'list', live)}>
                       {item.label}
                     </RowText>
-                    <TagPills tags={item.tags} label={item.label} mode={mode} />
+                    <TagDots tags={item.tags} label={item.label} mode={mode} />
                     <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />
                     {here ? (
                       <span className="own-pill" title={`Video ${own!.place} of ${own!.count}`}>
@@ -844,7 +844,6 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                 now={now}
                 inCall={inCall}
                 playingId={playing?.kind === 'video' ? playing.id : null}
-                tags={<TagPills tags={item.tags} label={item.label} mode={mode} />}
                 onBefore={other}
                 onMenu={(e, byKeyboard) => openRowMenu(e, key, byKeyboard)}
                 onRename={() => st.setEditing(key)}
@@ -871,10 +870,10 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                   onClick={() => (other(), on ? undefined : st.play(item))}
                 >
                   <RowLead item={item} mode={mode} glyph={<KindIcon kind={item.kind} />} tipProps={tip(kindName(item.kind))} />
-                  <RowText item={item} mode={mode} when={rowDate(item, view.sort, now, mode === 'list', live)}>
+                  <RowText item={item} mode={mode} tags={item.tags} when={rowDate(item, view.sort, now, mode === 'list', live)}>
                     {item.label}
                   </RowText>
-                  <TagPills tags={item.tags} label={item.label} mode={mode} />
+                  <TagDots tags={item.tags} label={item.label} mode={mode} />
                   <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />
                   {item.kind === 'playlist' && mode === 'list' && !rowDate(item, view.sort, now, true, live) ? <span className="w-count">YouTube</span> : null}
                   {on ? <span className="w-on">On</span> : null}
@@ -947,99 +946,27 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           onCramped={grownNow ? undefined : onGrow}
           byKeyboard={rowMenu.byKeyboard}
           onEdit={() => setLinking(rowMenu.key)}
-          onTag={() => setTagging(rowMenu.key)}
+          onEditTags={() => setTagSheet({ from: rowMenu.key })}
           onOpen={() => void openInBrowser(rowMenuItem).then((ok) => (ok ? undefined : showError('Could not open the browser.')))}
           onClose={(restore) => {
-            const anchor = rowMenu.anchor;
+            const { anchor, key } = rowMenu;
             setRowMenu(null);
-            if (restore) anchor.querySelector<HTMLElement>('.w-play')?.focus();
+            if (!restore) return;
+            // A tick may have drawn the row anew in another group, or filtered it out: then it is found again once the menu is gone.
+            if (anchor.isConnected && chip === ALL_CHIP) anchor.querySelector<HTMLElement>('.w-play')?.focus();
+            else setTimeout(() => quietFocus(rowOr(key)), 0);
           }}
         />
       ) : null}
+      {tagSheet && host ? (
+        <TagEditor
+          host={host.closest<HTMLElement>('.stage') ?? document.body}
+          near={host}
+          back={() => (tagSheet.from ? rowOr(tagSheet.from) : document.querySelector<HTMLElement>('.w-card .w-sortchip'))}
+          onClose={() => setTagSheet(null)}
+        />
+      ) : null}
       {menu && menuItem && host ? <AddMenu video={savedVideo(menuItem)} anchor={menu.anchor} host={host} onClose={() => setMenu(null)} /> : null}
-    </>
-  );
-}
-
-/** The ways a row's tags can show, from most to least; the first one that fits the room the label leaves is used. */
-const TAG_MODES = ['two', 'one', 'count'] as const;
-const TAG_GAP = 8;
-
-/**
- * The tags of a row, laid over the empty end of the label (absolute, so the label keeps exactly the width and the
- * lines it has with no tags). Two pills, else one, else a count pill ("#2"), else nothing: the first that fits
- * between the end of the label's text and the row's buttons, measured, never guessed. The whole list is in the tip
- * and, for the count pill, in its aria-label.
- */
-export function TagPills({ tags, label, mode }: { tags: readonly string[] | undefined; label: string; mode: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const list = tags ?? [];
-  const key = list.join('\u0000');
-  const measure = useCallback(() => {
-    const box = ref.current;
-    const play = box?.parentElement;
-    const text = play?.querySelector<HTMLElement>('.w-label');
-    if (!box || !play || !text || play.getClientRects().length === 0) return;
-    let used = text.getBoundingClientRect().left;
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    for (const r of Array.from(range.getClientRects())) used = Math.max(used, r.right);
-    const t = text.getBoundingClientRect();
-    // The stage is scaled to the screen: rectangles are screen pixels, offsets and widths are layout pixels.
-    const k = play.offsetWidth ? play.getBoundingClientRect().width / play.offsetWidth : 1;
-    // The large view lays the pills over the picture's bottom left corner, beside the length: its room is the picture's, not the title's.
-    const thumb = play.closest('.m-large') ? play.querySelector<HTMLElement>('.w-thumb') : null;
-    const len = thumb?.querySelector<HTMLElement>('.w-len');
-    const room = thumb ? thumb.offsetWidth - 12 - (len ? len.offsetWidth + TAG_GAP : 0) : (t.right - used) / k - TAG_GAP;
-    let pick = 'none';
-    if (text.getAttribute('data-cut') === null && room > 0) {
-      for (const mode of TAG_MODES) {
-        if (mode === 'two' && list.length < 2) continue;
-        box.setAttribute('data-mode', mode);
-        if (box.offsetWidth <= room) {
-          pick = mode;
-          break;
-        }
-      }
-    }
-    box.setAttribute('data-mode', pick);
-    box.style.right = thumb ? 'auto' : `${Math.round(((play.getBoundingClientRect().right - t.right) / k) * 10) / 10}px`;
-  }, [list.length]);
-  useLayoutEffect(measure, [measure, key, label, mode]);
-  useEffect(() => {
-    const play = ref.current?.parentElement;
-    const text = play?.querySelector<HTMLElement>('.w-label');
-    if (!play || !text) return;
-    let width = Number.NaN;
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => {
-      const w = entries[entries.length - 1]?.contentRect.width;
-      if (w === width) return;
-      width = w;
-      measure();
-    });
-    ro?.observe(text);
-    const fonts = document.fonts;
-    fonts?.addEventListener?.('loadingdone', measure);
-    void fonts?.ready?.then(measure, () => undefined);
-    return () => {
-      ro?.disconnect();
-      fonts?.removeEventListener?.('loadingdone', measure);
-    };
-  }, [measure, key, mode]);
-  if (!list.length) return null;
-  const all = list.map((t) => `#${t}`).join('  ');
-  return (
-    <>
-      {/* Screen readers get every tag whatever the pills show; the pills themselves are visual only. */}
-      <span className="w-vh">{`Tags: ${list.join(', ')}`}</span>
-      <span ref={ref} className="w-tags" data-mode="none" aria-hidden="true" {...tip(all)}>
-        {list.slice(0, 2).map((t, i) => (
-          <span key={t} className={`tag t${i + 1}`}>
-            {t}
-          </span>
-        ))}
-        <span className="tag cnt">#{list.length}</span>
-      </span>
     </>
   );
 }

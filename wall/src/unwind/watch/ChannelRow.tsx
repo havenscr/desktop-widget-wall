@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { IconPencil, IconX } from '@tabler/icons-react';
 import { FitTitle } from '../../ui/FitTitle';
 import { tip } from '../../ui/HoverTip';
 import { useRemeasure } from '../../ui/useRemeasure';
 import { channelView, useChannelData } from './channelStore';
-import { agoText } from './listView';
+import { agoText, tagWords } from './listView';
 import { kindName, refKey } from './links';
 import type { ListMode } from './listViewStore';
 import { RowLead } from './ListRows';
+import { SubLine, TagDots } from './TagDots';
 import { useWatchStore } from './store';
 import type { SavedItem } from './saved';
 
@@ -39,41 +40,15 @@ export const NO_UPLOAD_SHORT = { checking: 'Checking', failed: 'Check failed', e
  * The text of a channel row in the small and large views, built exactly like a video row's (the shared fitted title in the same box over a
  * one-line 16 px sub line in the same box). The sub line is "Newest: <title>, 2d ago" when that fits the line whole, else the short form
  * ("New upload 2d ago", "No uploads", "Checking", "Check failed"); the full sentence and the newest title are the row's hover tip and spoken name.
- * Never an ellipsis, and the row never grows to make room.
+ * `SubLine` measures it, with the dots of the channel's tags at its end. Never an ellipsis, and the row never grows to make room.
  */
-function ChannelText({ name, full, short }: { name: string; full: string; short: string }) {
-  const line = useRef<HTMLSpanElement>(null);
-  const [useShort, setShort] = useState(false);
-  const measure = useCallback(() => {
-    const el = line.current;
-    if (!el) return;
-    const box = el.getBoundingClientRect().width;
-    if (box === 0) return; // hidden for the moment (a hovered row gives its room to the actions): keep the last answer
-    // The whole sentence, measured on one line in a hidden copy that has the line's font.
-    const probe = document.createElement('span');
-    probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${getComputedStyle(el).font}`;
-    probe.textContent = full;
-    el.parentElement!.appendChild(probe);
-    const w = probe.getBoundingClientRect().width;
-    probe.remove();
-    setShort(w > box + 0.5);
-  }, [full]);
-  useLayoutEffect(measure, [measure]);
-  useRemeasure(line, measure);
-  useEffect(() => {
-    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
-    if (!fonts?.addEventListener) return;
-    fonts.addEventListener('loadingdone', measure);
-    return () => fonts.removeEventListener('loadingdone', measure);
-  }, [measure]);
+function ChannelText({ name, full, short, tags }: { name: string; full: string; short: string; tags?: readonly string[] }) {
   return (
     <span className="w-text w-chtext">
       <FitTitle top={18} boxH={40} lh={1.1} className="w-label">
         {name}
       </FitTitle>
-      <span ref={line} className="w-sub w-chsub" data-short={useShort ? 'y' : 'n'}>
-        {useShort ? short : full}
-      </span>
+      <SubLine className="w-chsub" text={full} short={short} tags={tags} />
     </span>
   );
 }
@@ -118,8 +93,6 @@ interface Props {
   inCall: boolean;
   /** The video in the frame, if any: a row is On while its newest upload plays. */
   playingId: string | null;
-  /** The row's tag pills, built by the card or the library (they share one measuring component). */
-  tags: ReactNode;
   /** Runs before a play (the card closes an open draft). */
   onBefore?: () => void;
   onMenu: (e: { currentTarget: HTMLElement; preventDefault: () => void }, byKeyboard: boolean) => void;
@@ -134,7 +107,7 @@ interface Props {
  * its name, "Newest: <title>, 2d ago" under it, and a "2 new" badge. A click plays the newest upload (never a Short that is known to be
  * one) as a video; the row is On while that video plays. A channel with no upload found is disabled and says so.
  */
-export function ChannelRow({ item, mode, now, inCall, playingId, tags, onBefore, onMenu, onRename, onRemove, rowKey }: Props) {
+export function ChannelRow({ item, mode, now, inCall, playingId, onBefore, onMenu, onRename, onRemove, rowKey }: Props) {
   const data = useChannelData();
   const key = rowKey ?? refKey(item);
   const view = channelView(item, data.feeds[item.id], data.shorts, data.loaded, data.busy);
@@ -146,7 +119,7 @@ export function ChannelRow({ item, mode, now, inCall, playingId, tags, onBefore,
   const badge = view.fresh > 0 ? newText(view.fresh) : null;
   const state = view.state === 'ok' ? 'empty' : view.state;
   const short = none ? NO_UPLOAD_SHORT[state] : null;
-  const label = `${item.label}${newest ? `, newest ${newest.title}, ${age}` : `, ${sub!.toLowerCase()}`}${badge ? `, ${badge}` : ''}`;
+  const label = `${item.label}${newest ? `, newest ${newest.title}, ${age}` : `, ${sub!.toLowerCase()}`}${badge ? `, ${badge}` : ''}${tagWords(item.tags)}`;
   const base = none ? sub! : inCall && !on ? 'Video waits until the call ends' : on ? `${newest!.title} is on` : `Play the newest upload from ${item.label} (${kindName('channel').toLowerCase()})`;
   // The row's hover tip carries the full sentence and the newest title whichever form the sub line shows.
   const title = newest ? `${base}. Newest: ${newest.title}, ${age}` : base;
@@ -173,8 +146,8 @@ export function ChannelRow({ item, mode, now, inCall, playingId, tags, onBefore,
           }}
         >
           <RowLead item={item} mode={mode} glyph={<ChannelFace item={item} />} tipProps={tip(kindName('channel'))} badge={mode === 'list' ? null : badge} />
-          {mode === 'list' ? <ListName name={item.label} /> : <ChannelText name={item.label} full={newest ? `Newest: ${newest.title}, ${age}` : sub!} short={newest ? `New upload ${age}` : short!} />}
-          {tags}
+          {mode === 'list' ? <ListName name={item.label} /> : <ChannelText name={item.label} full={newest ? `Newest: ${newest.title}, ${age}` : sub!} short={newest ? `New upload ${age}` : short!} tags={item.tags} />}
+          <TagDots tags={item.tags} label={item.label} mode={mode} />
           {mode === 'list' && short ? <span className="w-count">{short}</span> : null}
           {mode === 'list' && badge ? <span className="w-newbadge">{badge}</span> : null}
           {on ? <span className="w-on">On</span> : null}

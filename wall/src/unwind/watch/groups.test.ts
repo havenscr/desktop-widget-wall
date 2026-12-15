@@ -30,7 +30,7 @@ describe('groupItems', () => {
 
   it('tag: a group for each tag, most used first, an item in each of its tags, then Untagged', () => {
     const g = groupItems(ITEMS, 'tag');
-    expect(g.map((x) => x.name)).toEqual(['#Focus', '#lofi', 'Untagged']);
+    expect(g.map((x) => x.name)).toEqual(['Focus', 'lofi', 'Untagged']);
     expect(ids(g[1]!)).toEqual([V(1).id, 'Lofi_Live01']);
     expect(ids(g[0]!)).toEqual([V(1).id, 'abcdefghijkl']);
     expect(g[2]!.items).toHaveLength(4);
@@ -38,7 +38,7 @@ describe('groupItems', () => {
   });
 
   it('tag: no Untagged group when every item has a tag', () => {
-    expect(groupItems([V(1, { tags: ['a'] })], 'tag').map((x) => x.name)).toEqual(['#a']);
+    expect(groupItems([V(1, { tags: ['a'] })], 'tag').map((x) => x.name)).toEqual(['a']);
   });
 
   it('playlist: one group for each saved own list with its saved videos, then Not in a playlist', () => {

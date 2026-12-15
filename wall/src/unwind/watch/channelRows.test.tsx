@@ -227,7 +227,7 @@ describe('a channel row', () => {
     for (const mode of ['list', 'small', 'large'] as const) {
       const { container, unmount } = render(
         <ul>
-          <ChannelRow item={{ kind: 'channel', id: CH, label: name }} mode={mode} now={Date.now()} inCall={false} playingId={null} tags={null} onMenu={() => undefined} onRename={() => undefined} onRemove={() => undefined} />
+          <ChannelRow item={{ kind: 'channel', id: CH, label: name }} mode={mode} now={Date.now()} inCall={false} playingId={null} onMenu={() => undefined} onRename={() => undefined} onRemove={() => undefined} />
         </ul>,
       );
       const r = container.querySelector('li')!;
@@ -245,18 +245,25 @@ describe('the sub line of a picture-view row', () => {
   const draw = () =>
     render(
       <ul>
-        <ChannelRow item={{ kind: 'channel', id: CH, label: 'Mira Vale' }} mode="small" now={Date.now()} inCall={false} playingId={null} tags={null} onMenu={() => undefined} onRename={() => undefined} onRemove={() => undefined} />
+        <ChannelRow item={{ kind: 'channel', id: CH, label: 'Mira Vale' }} mode="small" now={Date.now()} inCall={false} playingId={null} onMenu={() => undefined} onRename={() => undefined} onRemove={() => undefined} />
       </ul>,
     );
   afterEach(() => vi.restoreAllMocks());
+  // jsdom has no layout: the line is `line` px wide, and the words measure `words` px on the canvas. No probe is put in the page (one per row froze a
+  // long list), so a width read from the page for the words is 0 here.
+  let wordsPx = 0; // the one canvas is kept between the tests, so its stand-in reads the width of the moment
+  const widths = (line: number, words: number) => {
+    wordsPx = words;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const w = this.classList.contains('w-chsub') ? line : 0;
+      return { width: w, height: 20, top: 0, left: 0, right: w, bottom: 20, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({ font: '', measureText: () => ({ width: wordsPx }) }) as never);
+  };
 
   it('falls back to the short form when the whole sentence is wider than its line, with the full text in the tip and spoken name', () => {
     useChannelStore.setState({ feeds: { [CH]: { name: 'Mira Vale', stale: false, pending: false, uploads: [{ id: V1, title, at: Math.floor(Date.now() / 1000) - 2 * DAY }] } }, loaded: true });
-    // jsdom has no layout: the line is 150 px wide, the hidden copy of the whole sentence 400 px.
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const w = this.classList.contains('w-chsub') ? 150 : this.tagName === 'SPAN' && (this as HTMLElement).style.position === 'absolute' ? 400 : 0;
-      return { width: w, height: 20, top: 0, left: 0, right: w, bottom: 20, x: 0, y: 0, toJSON: () => ({}) };
-    });
+    widths(150, 400);
     const { container } = draw();
     expect(container.querySelector('.w-chsub')!.textContent).toBe('New upload 2d ago');
     const play = container.querySelector<HTMLElement>('.w-play')!;
@@ -266,10 +273,7 @@ describe('the sub line of a picture-view row', () => {
 
   it('keeps the whole sentence when it fits', () => {
     useChannelStore.setState({ feeds: { [CH]: { name: 'Mira Vale', stale: false, pending: false, uploads: [{ id: V1, title: 'Short', at: Math.floor(Date.now() / 1000) - 2 * DAY }] } }, loaded: true });
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const w = this.classList.contains('w-chsub') ? 300 : this.tagName === 'SPAN' && (this as HTMLElement).style.position === 'absolute' ? 120 : 0;
-      return { width: w, height: 20, top: 0, left: 0, right: w, bottom: 20, x: 0, y: 0, toJSON: () => ({}) };
-    });
+    widths(300, 120);
     const { container } = draw();
     expect(container.querySelector('.w-chsub')!.textContent).toBe('Newest: Short, 2d ago');
   });

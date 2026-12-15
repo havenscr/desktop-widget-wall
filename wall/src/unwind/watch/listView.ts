@@ -1,5 +1,6 @@
 import { kindName, refKey } from './links';
 import { cleanTag, type SavedItem } from './saved';
+import { tagOf, type WatchTag } from './tagSet';
 
 /** One collator for every name order: case and accents ignored, digits in order. */
 const COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
@@ -70,11 +71,11 @@ export interface ChipCounts {
   playlist: number;
   twitch: number;
   channel: number;
-  /** Each tag once (as first written), the most used first, then A to Z. */
+  /** Each tag in use once: the curated set's in its order, then any other (as first written), the most used first, then A to Z. */
   tags: { chip: ChipId; name: string; count: number }[];
 }
 
-export function chipCounts(items: readonly SavedItem[]): ChipCounts {
+export function chipCounts(items: readonly SavedItem[], set: readonly WatchTag[] = []): ChipCounts {
   const out: ChipCounts = { all: items.length, live: 0, video: 0, playlist: 0, twitch: 0, channel: 0, tags: [] };
   const tags = new Map<string, { name: string; count: number }>();
   for (const i of items) {
@@ -87,7 +88,11 @@ export function chipCounts(items: readonly SavedItem[]): ChipCounts {
       else tags.set(low, { name: t, count: 1 });
     }
   }
-  out.tags = [...tags.entries()].map(([low, v]) => ({ chip: tagChip(low), name: v.name, count: v.count })).sort((a, b) => b.count - a.count || COLLATOR.compare(a.name, b.name));
+  const rank = new Map(set.map((t, i) => [t.name.toLowerCase(), i]));
+  const at = (low: string) => rank.get(low) ?? set.length;
+  out.tags = [...tags.entries()]
+    .sort(([x, a], [y, b]) => at(x) - at(y) || b.count - a.count || COLLATOR.compare(a.name, b.name))
+    .map(([low, v]) => ({ chip: tagChip(low), name: tagOf(set, v.name).name, count: v.count }));
   return out;
 }
 
@@ -187,6 +192,8 @@ export interface ItemGroup {
   id: string;
   name: string;
   items: SavedItem[];
+  /** The tag this group is, when grouping by tag: its header wears the tag's icon and colour. */
+  tag?: string;
 }
 
 /** The part of an own playlist that grouping reads: the ids of its videos. */
@@ -202,18 +209,18 @@ const TYPE_GROUPS: readonly { chip: ChipId; name: string }[] = [
 
 /**
  * The items in groups, each group keeping the order of `items`; a group with nothing in it is left out. `none` is one
- * group holding everything. Type: Live, Videos, Playlists (YouTube and own), Twitch. Tag: one group for each tag (the most
- * used first), an item in each of its tags, then Untagged. Playlist: one group for each saved own playlist that holds
+ * group holding everything. Type: Live, Videos, Playlists (YouTube and own), Twitch. Tag: one group for each tag in use
+ * (`set` order, then tags the set does not hold), an item in each of its tags, then Untagged. Playlist: one group for each saved own playlist that holds
  * saved videos, the videos in it (a video in two playlists shows in both), then Not in a playlist for everything else.
  */
-export function groupItems(items: readonly SavedItem[], by: GroupBy, lists: OwnVideoIds = {}): ItemGroup[] {
+export function groupItems(items: readonly SavedItem[], by: GroupBy, lists: OwnVideoIds = {}, set: readonly WatchTag[] = []): ItemGroup[] {
   if (by === 'none') return items.length ? [{ id: 'all', name: 'All', items: [...items] }] : [];
   let groups: ItemGroup[];
   if (by === 'type') {
     groups = TYPE_GROUPS.map((g) => ({ id: `type:${g.chip}`, name: g.name, items: items.filter((i) => kindChip(i) === g.chip) }));
   } else if (by === 'tag') {
-    const counts = chipCounts(items).tags;
-    groups = counts.map((t) => ({ id: t.chip, name: `#${t.name}`, items: items.filter((i) => hasTag(i, t.chip.slice(4))) }));
+    const counts = chipCounts(items, set).tags;
+    groups = counts.map((t) => ({ id: t.chip, name: t.name, tag: t.name, items: items.filter((i) => hasTag(i, t.chip.slice(4))) }));
     groups.push({ id: 'untagged', name: 'Untagged', items: items.filter((i) => (i.tags ?? []).length === 0) });
   } else {
     const held = new Set<string>();
@@ -334,5 +341,10 @@ export function rowDateLong(item: SavedItem, sort: ListSort, now: number, live?:
 /** The accessible name of a row's play button: the title, then the saved or uploaded date when one shows. */
 export function rowName(item: SavedItem, sort: ListSort, now: number, live?: LiveIds): string {
   const when = rowDateLong(item, sort, now, live);
-  return when ? `${item.label}, ${when}` : item.label;
+  return `${when ? `${item.label}, ${when}` : item.label}${tagWords(item.tags)}`;
+}
+
+/** The end of a row's accessible name: every tag it has (the dots show at most three), or nothing. */
+export function tagWords(tags: readonly string[] | undefined): string {
+  return tags?.length ? `, tagged ${tags.join(', ')}` : '';
 }

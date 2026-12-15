@@ -219,6 +219,12 @@ function readsLossy(raw: string): boolean {
   }
 }
 
+/** True when the stored list is missing or reads back whole: nothing in it would be dropped. */
+export function savedReadsWhole(): boolean {
+  const raw = localStorage.getItem(SAVED_KEY);
+  return raw === null || raw === '' || !readsLossy(raw);
+}
+
 function rawSlot(n: number): string {
   return n === 1 ? RAW_BACKUP_KEY : `${RAW_BACKUP_KEY}-${n}`;
 }
@@ -258,24 +264,42 @@ export function oldShape(items: readonly SavedItem[]): string {
  * app never removes it (it may hold the only good copy of a long list).
  */
 export function saveSaved(items: readonly SavedItem[]): void {
+  writeSaved(items);
+}
+
+/** The write itself; true when the list is in storage (the old-shape copy does not count). */
+function writeSaved(items: readonly SavedItem[]): boolean {
   let clean: boolean;
   try {
     const text = JSON.stringify(items.slice(0, MAX_SAVED).map(stored));
     const found = localStorage.getItem(SAVED_KEY);
     const odd = found !== null && found !== '' && found !== text && readsLossy(found);
-    if (odd && !keepRaw(found)) return;
+    if (odd && !keepRaw(found)) return false;
     clean = !odd && !(found !== null && found !== '' && readsLossy(found));
     localStorage.setItem(SAVED_KEY, text);
   } catch {
     /* the list stays for this session */
-    return;
+    return false;
   }
-  if (!clean || items.length <= LEGACY_MAX) return;
+  if (!clean || items.length <= LEGACY_MAX) return true;
   try {
     localStorage.setItem(BACKUP_KEY, oldShape(items));
   } catch {
     /* no copy this time */
   }
+  return true;
+}
+
+/**
+ * `saveSaved` for a change that goes with another key: true when the list was written. On false the stored list is the one before, and a raw
+ * copy made on the way is taken away again (it only repeats that list), so the room it took is free for the caller to put its own key back.
+ */
+export function trySaveSaved(items: readonly SavedItem[]): boolean {
+  const free: string[] = [];
+  for (let n = 1; n <= RAW_SLOTS; n++) if (localStorage.getItem(rawSlot(n)) === null) free.push(rawSlot(n));
+  if (writeSaved(items)) return true;
+  for (const slot of free) localStorage.removeItem(slot);
+  return false;
 }
 
 export type AddResult = { ok: true; items: SavedItem[]; added: SavedItem } | { ok: false; error: string };

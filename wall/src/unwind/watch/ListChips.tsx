@@ -1,6 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { tip } from '../../ui/HoverTip';
 import { type ChipCounts, type ChipId, type GroupBy, type ListSort } from './listView';
 import { SortChip } from './SortChip';
+import { useWatchStore } from './store';
+import { tagStyle } from './TagDots';
+import { tagOf } from './tagSet';
+import { TAG_ICONS } from './rowLook';
 
 interface Props {
   counts: ChipCounts;
@@ -13,13 +18,15 @@ interface Props {
   onGroup?: (group: GroupBy) => void;
   /** True while the card is grown (not while it shrinks back): every chip shows, wrapping onto more lines when they do not fit one. */
   expanded?: boolean;
+  /** "Edit tags..." in the sort menu. */
+  onEditTags?: () => void;
   /** The "+N" chip was tapped: grow the card so every chip shows. */
   onMore?: () => void;
 }
 
-/** The chips in order: All, Live, Videos, Playlists, Channels and Twitch (each only while one is saved), then the tags, most used first. */
-export function chipList(counts: ChipCounts): { id: ChipId; label: string; count: number }[] {
-  const out: { id: ChipId; label: string; count: number }[] = [
+/** The chips in order: All, Live, Videos, Playlists, Channels and Twitch (each only while one is saved), then the tags in use, in the curated set's order. */
+export function chipList(counts: ChipCounts): { id: ChipId; label: string; count: number; tag?: boolean }[] {
+  const out: { id: ChipId; label: string; count: number; tag?: boolean }[] = [
     { id: 'all', label: 'All', count: counts.all },
     { id: 'live', label: 'Live', count: counts.live },
     { id: 'video', label: 'Videos', count: counts.video },
@@ -27,7 +34,7 @@ export function chipList(counts: ChipCounts): { id: ChipId; label: string; count
   ];
   if (counts.channel > 0) out.push({ id: 'channel', label: 'Channels', count: counts.channel });
   if (counts.twitch > 0) out.push({ id: 'twitch', label: 'Twitch', count: counts.twitch });
-  for (const t of counts.tags) out.push({ id: t.chip, label: `#${t.name}`, count: t.count });
+  for (const t of counts.tags) out.push({ id: t.chip, label: t.name, count: t.count, tag: true });
   return out;
 }
 
@@ -55,7 +62,8 @@ export function fitChips(widths: readonly number[], more: number, avail: number,
 }
 
 /** The row between the card's head and its list: the filter chips that fit whole, then a "+N" chip for the rest (it grows the card), and the sort chip. */
-export function ListChips({ counts, chip, sort, onChip, onSort, group = 'none', onGroup, expanded = false, onMore }: Props) {
+export function ListChips({ counts, chip, sort, onChip, onSort, group = 'none', onGroup, expanded = false, onMore, onEditTags }: Props) {
+  const set = useWatchStore((s) => s.tagSet);
   const strip = useRef<HTMLDivElement>(null);
   const list = chipList(counts);
   const names = list.map((c) => `${c.id}:${c.label}${c.count}`).join('|');
@@ -103,8 +111,11 @@ export function ListChips({ counts, chip, sort, onChip, onSort, group = 'none', 
       <div ref={strip} className={`w-chips${expanded ? ' wrap' : ''}`} role="group" aria-label="Show part of the list">
         {shown.map((i) => {
           const c = list[i]!;
+          const tag = c.tag ? tagOf(set, c.label) : null;
+          const Icon = tag ? TAG_ICONS[tag.icon].Icon : null;
           return (
-            <button key={c.id} type="button" data-chip={c.id} className={`w-chip${c.id === chip ? ' on' : ''}`} aria-pressed={c.id === chip} aria-label={`${c.label}, ${c.count}`} onClick={() => onChip(c.id)}>
+            <button key={c.id} type="button" data-chip={c.id} className={`w-chip${tag ? ' tagged' : ''}${c.id === chip ? ' on' : ''}`} style={tag ? tagStyle(tag) : undefined} aria-pressed={c.id === chip} aria-label={`${tag ? `Tag ${c.label}` : c.label}, ${c.count}`} {...(tag ? tip(`Show only what is tagged ${c.label}`) : {})} onClick={() => onChip(c.id)}>
+              {Icon ? <Icon size={16} stroke={2.2} aria-hidden="true" /> : null}
               <span className="w-chip-name">{c.label}</span>
               <span className="w-chip-n">{c.count}</span>
             </button>
@@ -129,7 +140,7 @@ export function ListChips({ counts, chip, sort, onChip, onSort, group = 'none', 
           </button>
         ) : null}
       </div>
-      <SortChip value={sort} onPick={onSort} group={group} onGroup={(g) => onGroup?.(g)} />
+      <SortChip value={sort} onPick={onSort} group={group} onGroup={(g) => onGroup?.(g)} onEditTags={onEditTags} />
     </div>
   );
 }

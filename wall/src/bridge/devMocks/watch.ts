@@ -15,6 +15,7 @@ import { cover } from './spotify';
 import { MIXED_CHANNEL, motif } from './youtube';
 import { markFailed } from '../../unwind/ytmusic/queue';
 import { SAVED_KEY } from '../../unwind/watch/saved';
+import { TAGS_KEY } from '../../unwind/watch/tagSet';
 import { endSleepNow, startSleepAt } from '../../unwind/watch/sleep';
 import { useWatchStore, VOLUME_KEY } from '../../unwind/watch/store';
 import { resetLastPlayed } from '../../unwind/lastPlayed';
@@ -43,6 +44,7 @@ import { registerWatchSearchMocks } from './watchSearches';
  *                             frame's own `takeVideoInfo`): an invented title and channel; a long
  *                             title and a long channel; nothing; or a report for another video id,
  *                             which must be ignored (default: nothing)
+ *   ?wtags=set                the first rows carry curated tags: three, five (so "+2"), one the set does not hold, and one; `full` fills the set to 16 and leaves three tags outside it; `newer` is `set` with the stored set as a newer build would leave it
  *   ?wtags=long               every saved item carries two long tags (24 characters each), for the pills' fit beside a count or the playing badge
  *   ?whist=34|0|long        the play history behind the empty search box: 34 invented entries, none, or long titles (`whistopen=1` opens the panel)
  *   ?wsearch=7|0|long       the search history on the panel's Searched tab: 7 invented searches, none, or long searches
@@ -510,7 +512,10 @@ export function registerWatchMocks(): void {
     else if (playGroups) localStorage.setItem(OWN_KEY, groupStore());
     else if (yt) localStorage.setItem(OWN_KEY, yt.store);
     else localStorage.removeItem(OWN_KEY);
-    const longTags = knob('wtags') === 'long';
+    const wtags = new URLSearchParams(window.location.search).getAll('wtags').pop() ?? null;
+    const longTags = wtags === 'long';
+    // The set is made anew from the list below (`st.load()`), as on a first start.
+    localStorage.removeItem(TAGS_KEY);
     const tagged = (items: readonly object[]) => (longTags ? items.map((i) => ({ ...i, tags: ['weekend slow cooking show', 'evening wind down mixes'] })) : items);
     if (covers) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(COVER_SAVED)));
     else if (ownState) localStorage.setItem(SAVED_KEY, JSON.stringify(tagged(OWN_SAVED)));
@@ -574,6 +579,17 @@ export function registerWatchMocks(): void {
         const held = JSON.parse(localStorage.getItem(PINS_KEY) ?? '[]') as unknown[];
         localStorage.setItem(PINS_KEY, JSON.stringify([`playlist:${String(yt.id)}`, held[1] ?? null, held[2] ?? null]));
       }
+    }
+    if (wtags === 'newer') localStorage.setItem(TAGS_KEY, JSON.stringify({ v: 2, tags: [{ name: 'Synthwave', icon: 'sunset', color: 'synth' }, { name: 'Long mix', icon: 'hourglass', color: 'teal' }, { name: 'Gaming', icon: 'gamepad', color: 'mint' }] }));
+    if (wtags === 'set' || wtags === 'full' || wtags === 'newer') {
+      const list = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]') as Array<Record<string, unknown>>;
+      const on = [['Synthwave', 'Long mix', 'Gaming'], ['Lofi', 'Focus', 'Sleep', 'Chill', 'vaporwave'], ['vaporwave'], ['Long mix']];
+      if (wtags === 'full') on.push(['rainy days', 'deep work', 'cooking'], ['piano', 'road trip', 'old favourites'], ['autumn', 'morning coffee'], ['kitchen', 'weekend']);
+      list.forEach((i, n) => {
+        if (on[n]) i.tags = on[n];
+        else delete i.tags;
+      });
+      localStorage.setItem(SAVED_KEY, JSON.stringify(list));
     }
     if (look || sheet === 'kind') localStorage.setItem(LOOKS_KEY, JSON.stringify({ mode: sheet === 'kind' ? 'kind' : 'one', all: look ?? 'drivein' }));
   } catch {
