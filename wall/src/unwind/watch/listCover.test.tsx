@@ -192,6 +192,16 @@ describe('the Listen tab', () => {
     await loadPlaylistHits();
     gone();
     expect(stored()[0]!.cover).toBe(ART);
+
+    // The same list saved again without a cover: the kept answer, read with no call, fills it too.
+    localStorage.setItem(SAVED_KEY, JSON.stringify([item()]));
+    resetWatch();
+    expect(useWatchStore.getState().saved[0]!.cover).toBeUndefined();
+    useYtLibrary.setState({ playlistHits: null });
+    const again = libraryMounted();
+    await loadPlaylistHits();
+    again();
+    expect(stored()[0]!.cover).toBe(ART);
   });
 });
 

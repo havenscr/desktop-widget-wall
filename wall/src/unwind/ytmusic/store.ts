@@ -307,6 +307,8 @@ export async function loadPlaylistHits(again = false): Promise<void> {
   const held = plMemo.get(key);
   if (held) {
     useYtLibrary.setState({ playlistHits: { words: query, key, items: held, loading: false, problem: null } });
+    // A list saved since these words were last read takes its cover from the kept answer as well.
+    useWatchStore.getState().fillCovers(held);
     return;
   }
   // Used up: no call that YouTube would refuse.
