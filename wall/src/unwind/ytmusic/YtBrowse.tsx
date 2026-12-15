@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { IconArrowLeft, IconArrowsShuffle, IconDisc, IconHeart, IconListDetails, IconListNumbers, IconMusic, IconPlayerPlayFilled, IconPlaylist, IconSearch, IconSparkles } from '@tabler/icons-react';
+import { IconArrowLeft, IconBrandYoutube, IconArrowsShuffle, IconDisc, IconHeart, IconListDetails, IconListNumbers, IconMusic, IconPlayerPlayFilled, IconPlaylist, IconSearch, IconSparkles } from '@tabler/icons-react';
 import type { YtPlaylist, YtVideo } from '../../music/youtube';
 import { tip } from '../../ui/HoverTip';
 import { useVisible } from '../../ui/useVisible';
 import { LibraryRow, type Place } from '../music/LibraryRow';
 import { CloseSearch, InHeader, SearchIcon, escapeCloses, useHeaderSearch } from '../music/HeaderSearch';
 import { SearchChips, type SearchChip } from '../music/SearchResults';
+import { useToolsStore } from '../../tools/store';
+import { YtmTag } from '../watch/WatchSearch';
+import { rowLine, shelfLine, useYtmSearch } from './ytmSearchStore';
 import { libraryMenuOpen } from '../watch/libraryMenuModel';
 import { libraryHandlers } from '../watch/libraryOpen';
-import { MAX_PAGES, PAGE_SIZE, SEARCH_TIP, SPENT_LINE, devSearchKnob, nearEnd, searchSpent, searchesLine, sortVideos, videosLine } from './model';
+import { MAX_PAGES, PAGE_SIZE, SEARCH_TIP, SPENT_LINE, devSearchKnob, nearEnd, searchSpent, searchWords, searchesLine, sortVideos, videosLine } from './model';
 import { ForYou } from './ForYou';
 import { loadForYou } from './forYouStore';
 import { MusicTab } from './MusicTab';
@@ -28,12 +31,15 @@ const PLACES: readonly Place<YtTab>[] = [
   { id: 'upnext', label: 'Up next', icon: <IconListNumbers size={18} stroke={1.8} aria-hidden="true" /> },
 ];
 const CHIP_ICONS = {
+  ytmusic: <IconBrandYoutube size={18} stroke={1.8} aria-hidden="true" />,
+  albums: <IconDisc size={18} stroke={1.8} aria-hidden="true" />,
   playlists: <IconPlaylist size={18} stroke={1.8} aria-hidden="true" />,
   songs: <IconMusic size={18} stroke={1.8} aria-hidden="true" />,
 };
 const EMPTY_LINE: Record<'playlists' | 'liked', string> = { playlists: 'No playlists yet', liked: 'No liked videos yet' };
 
-function PlaylistTile({ p }: { p: YtPlaylist }) {
+/** `line` replaces the video count under a YouTube Music tile ("Playlist \u00b7 YouTube Music \u00b7 75 songs"), and its card says where it came from. */
+function PlaylistTile({ p, line }: { p: YtPlaylist; line?: string }) {
   // The right-click menu: Play and Shuffle open the playlist and start it when its first page arrives; then Pin to the left.
   const menu = libraryHandlers({
     entry: { kind: 'playlist', id: p.id, name: p.title, art: p.thumb ?? undefined },
@@ -47,7 +53,8 @@ function PlaylistTile({ p }: { p: YtPlaylist }) {
   const card = tip(() => (
     <div className="sp-tipline">
       <b>{p.title}</b>
-      <span>{videosLine(p.count)}</span>
+      <span>{line ?? videosLine(p.count)}</span>
+      {line ? <span>From YouTube Music search</span> : null}
       <span>Click to see its videos</span>
     </div>
   ));
@@ -68,9 +75,45 @@ function PlaylistTile({ p }: { p: YtPlaylist }) {
       >
         <YtThumb src={p.thumb} className="sp-tilecover yt-cover" />
         <span className={`sp-tname2${p.title.length > LONG_TITLE ? ' long' : ''}`}>{p.title}</span>
-        <span className="sp-tline yt-count">{videosLine(p.count)}</span>
+        <span className="sp-tline yt-count">{line ?? videosLine(p.count)}</span>
       </button>
     </div>
+  );
+}
+
+/** The YT Music and Albums chips: YouTube Music search's tiles (opened, played and pinned as any playlist), or its stated line. */
+function YtmChipResults({ kind, query }: { kind: 'featured' | 'albums'; query: string }) {
+  const result = useYtmSearch((s) => s.results[kind]);
+  const health = useYtmSearch((s) => s.health);
+  const mine = result && result.query === searchWords(query) ? result : null;
+  if (!mine || mine.status === 'loading' || mine.status === 'idle') return <YtEmpty text="Looking on YouTube Music" />;
+  const status = mine.status === 'ok' && mine.items.length === 0 ? 'empty' : mine.status;
+  const line = shelfLine(status, health);
+  if (line)
+    return (
+      <div className="ytm-chipline" data-state={status}>
+        <YtmTag />
+        <div className={`ytm-line${status === 'down' ? ' down' : ''}`}>
+          <span>{line}</span>
+          {status === 'down' || status === 'off' ? (
+            <button type="button" className="ytm-link" onClick={() => useToolsStore.getState().openDrawer('health')}>
+              Details in Tools
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  return (
+    <>
+      <div className="ytm-chiphead">
+        <YtmTag />
+      </div>
+      <div className="yt-grid">
+        {mine.items.map((r) => (
+          <PlaylistTile key={r.id} p={{ id: r.id, title: r.title, count: r.count ?? 0, thumb: r.thumb }} line={rowLine(r)} />
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -170,7 +213,7 @@ export function YtBrowse({ tall }: { tall: boolean }) {
   );
   const plWords = plHits && plHits.key === wordsKey(query) ? plHits : null;
   const row = searching ? (
-    <SearchChips value={chip} counts={{ songs: found?.loaded && !found.problem ? found.items.length : undefined, playlists: plWords && !plWords.loading && !plWords.problem ? plWords.items.length : undefined }} kinds={['playlists', 'songs']} icons={CHIP_ICONS} extra={chip === 'playlists' ? null : <YtSortButton value={sort} onPick={pickSort} />} onPick={(c: SearchChip) => pickChip(c as YtChip)} onLeave={search.close} />
+    <SearchChips value={chip} counts={{ songs: found?.loaded && !found.problem ? found.items.length : undefined, playlists: plWords && !plWords.loading && !plWords.problem ? plWords.items.length : undefined }} kinds={['ytmusic', 'playlists', 'albums', 'songs']} icons={CHIP_ICONS} extra={chip === 'playlists' || chip === 'ytmusic' || chip === 'albums' ? null : <YtSortButton value={sort} onPick={pickSort} />} onPick={(c: SearchChip) => pickChip(c as YtChip)} onLeave={search.close} />
   ) : null;
 
   // A playlist opened: tall keeps the bar above it, at rest it takes the card (Back, name, Refresh).
@@ -180,7 +223,9 @@ export function YtBrowse({ tall }: { tall: boolean }) {
     main = (
       <div className="yt-main">
         <div className="yt-scroll yt-rowscroll" tabIndex={0} role="region" aria-label="Search results">
-          {chip === 'playlists' ? (
+          {chip === 'ytmusic' || chip === 'albums' ? (
+            <YtmChipResults kind={chip === 'ytmusic' ? 'featured' : 'albums'} query={query} />
+          ) : chip === 'playlists' ? (
             !plWords || plWords.loading ? (
               <YtEmpty text="Looking for playlists" />
             ) : plWords.problem ? (

@@ -982,7 +982,7 @@ describe('the keyboard', () => {
     fireEvent.keyDown(field, { key: 'Enter' });
     await screen.findByText('Clip 21');
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
-    expect(screen.getAllByRole('radio').map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual(['All', 'Playlists', 'Songs']);
+    expect(screen.getAllByRole('radio').map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual(['All', 'YT Music', 'Playlists', 'Albums', 'Songs']);
     fireEvent.click(screen.getByRole('button', { name: 'Library' }));
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['For you', 'Music', 'Playlists', 'Liked', 'Up next']);
   });

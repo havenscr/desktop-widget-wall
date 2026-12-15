@@ -1,3 +1,4 @@
+import { useYtmSearch } from './ytmSearchStore';
 import { create } from 'zustand';
 import { youtube, type YtPage, type YtPlaylist, type YtPlaylistSearch, type YtVideo } from '../../music/youtube';
 import { DEFAULT_SORT, MAX_PAGES, mergePage, searchWords, ytProblem, type YtProblem, type YtSort } from './model';
@@ -34,7 +35,8 @@ export type YtTab = 'foryou' | 'music' | 'playlists' | 'liked' | 'upnext';
 /** A playlist opened; `music` marks one opened from the Music tab (its kicker, square cover and Back say so). */
 export type OpenedList = YtPlaylist & { music?: true };
 /** The chips of a search: All shows the songs; Playlists asks YouTube for playlists the first time it is clicked. */
-export type YtChip = 'all' | 'playlists' | 'songs';
+/** `ytmusic` and `albums` come from YouTube Music search (its own budget in Rust). */
+export type YtChip = 'all' | 'ytmusic' | 'playlists' | 'albums' | 'songs';
 /** The playlists a search found, asked only when the Playlists chip was clicked. `words` is what they answer. */
 export interface PlaylistHits { words: string; /** The words trimmed and lower-cased: what "the same words" means. */ key: string; items: YtPlaylist[]; loading: boolean; problem: YtProblem | null }
 type Key = 'playlists' | 'liked' | 'songs';
@@ -280,6 +282,13 @@ const plFlights = new Map<string, Promise<YtPlaylistSearch>>();
 export function pickChip(chip: YtChip): void {
   useYtLibrary.setState({ chip });
   if (chip === 'playlists') void loadPlaylistHits();
+  if (chip === 'ytmusic' || chip === 'albums') {
+    const kind = chip === 'ytmusic' ? 'featured' : 'albums';
+    const words = searchWords(useYtLibrary.getState().query);
+    const had = useYtmSearch.getState().results[kind];
+    // Once per words, as the Playlists chip; a stated failure asks again on the next click.
+    if (words && !(had && had.query === words && (had.status === 'ok' || had.status === 'empty' || had.status === 'loading'))) void useYtmSearch.getState().search(words, kind);
+  }
 }
 
 /** Read the playlists for the words on show (once per words; `again` is a Retry after a problem). */
