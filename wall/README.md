@@ -543,6 +543,47 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   sign-in, Google's warning page and whether its token exchange needs the secret are checked by
   hand.
 
+### YouTube Music search
+
+The official search (the Data API, above) never returns YouTube Music's own lists, so the wall also asks YouTube
+Music's search directly, for two kinds only: its curated playlists (ids starting `RDCLAK5uy_`) and albums (`OLAK5uy_`).
+Rust: `src-tauri/src/wall2_youtube/music_search.rs`; front end: `src/unwind/ytmusic/ytmSearchStore.ts`.
+
+- **Anonymous.** One POST to `https://music.youtube.com/youtubei/v1/search?alt=json&prettyPrint=false` with a fixed
+  `WEB_REMIX` client context: no cookie, no visitor id, no sign-in token and no API key, so no account is involved.
+  Only three headers go out (Content-Type, Origin, User-Agent); no redirect is followed; the answer is capped at 2 MB
+  and an oversize answer is never parsed.
+- **Strict reading.** Only an allowlisted path through the answer is read (list items, the top result card).
+  Every id must pass the existing found-list check plus its prefix; every picture must pass `thumb_kind`; every text
+  goes through `clean_text`; at most 20 rows. Anything else is dropped and counted.
+- **Its own budget.** 20 calls an hour, 60 a Pacific day, 2 seconds between calls, one in flight, answers kept 24
+  hours. A call that never left the machine gives its place back. A 429 rests the search for an hour.
+- **When it breaks.** An answer whose shape the wall does not know is `shape`; two in a row, or a failed daily check
+  (one fixed query, once a Pacific day, must return a curated playlist with a count and a picture), turn it `down`.
+  Three plain failures over at least 10 minutes do too. While down it tries once an hour; one good answer marks it
+  back. A known shape with unknown parts is `degraded` (results kept). The state lives in `yt-music-search.json` in
+  the app config folder.
+- **Where it shows.** Watch search: a "YouTube Music" shelf (tagged YT Music) above Playlists, up to two tiles,
+  playlists first; Play, Save and Pin go through the same calls as a found playlist. Listen search: the chips read
+  All, YT Music, Playlists, Albums, Songs. YT Music and Albums need neither the sign-in nor the Data API's day:
+  with the day's searches used up the field stays live, asks the Data API nothing and lands on YT Music; signed
+  out, the header keeps a search icon with All, YT Music and Albums, and a tile plays its list on the wall.
+- **Never an empty shelf.** Each state has its stated line: down ("YouTube Music search is down. Your YouTube results
+  still work.", amber with the warning sign and Details in Tools), resting, used up, off, or nothing found.
+- **Loud when down.** The Unwind status line shows an amber "YT Music search down" chip (the network alarm pattern)
+  that opens Tools on Health. Tools, Health has a "YouTube Music search" row ("Down since 9:12 PM: YouTube changed
+  its answer (daily check failed).", "Back since ...", "Reading normally. Last check ...") read straight from the
+  shared store, which reads the health at boot and every 30 minutes while the wall shows. The row reads the store
+  rather than `reportRead` because Rust owns the state and its own canary; there is no front end read to report.
+- **Switch.** "Use YouTube Music search" (On, Off) under the row is stored in the state file; while off Rust refuses
+  every call and the daily check.
+- **Logs.** `wall2-youtube.log` gets fixed words and counts only (`music-search-ok`, `music-search-failed shape`, `music-canary-failed`, `music-down`,
+  `music-back`, `music-off`, the kind word, the status and the time taken): never a query, id, title or address.
+- **Terms.** This uses YouTube Music's own web endpoint outside the Data API (YouTube API policy III.D.7 and the Terms
+  of Service); the owner accepted that. It carries no account, so no account is at risk.
+- **Development.** `?ytm=ok|degraded|empty|down|shape|limited|spent|off` picks the mock's state; the review area is
+  `scripts/areas/youtube-music-search.mjs` (gallery states and the Watch shelf fit rules).
+
 ## Run, test, build (web)
 
 All commands run from the repository root (or `cd wall` and drop `--prefix wall`).

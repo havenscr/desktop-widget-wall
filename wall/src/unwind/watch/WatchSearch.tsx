@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { IconBell, IconChevronRight, IconLayoutGrid, IconList, IconBrandYoutube, IconCheck, IconPlayerPlayFilled, IconPlaylistAdd, IconPlus } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBell, IconChevronRight, IconLayoutGrid, IconList, IconBrandYoutube, IconCheck, IconPlayerPlayFilled, IconPlaylistAdd, IconPlus } from '@tabler/icons-react';
 import type { YtChannel, YtFoundPlaylist, YtVideo } from '../../music/youtube';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
@@ -148,6 +148,32 @@ function YtmTile({ row, on, wait, menuOpen, onMenu }: { row: YtmRow; on: boolean
  * The YouTube Music shelf above Playlists: up to two tiles, or one stated line (down, resting, used up, off, nothing
  * found). Never an empty shelf. Nothing shows before a search asked it.
  */
+/**
+ * A stated YouTube Music line: its first sentence in bold, the rest under it, and Details in Tools while down or off.
+ * Down is drawn amber with the warning sign (vote B2).
+ */
+export function YtmLine({ status, line }: { status: string; line: string }) {
+  const cut = line.indexOf('. ');
+  const head = cut < 0 ? line : line.slice(0, cut + 1);
+  const rest = cut < 0 ? '' : line.slice(cut + 2);
+  const down = status === 'down';
+  return (
+    <div className={`ytm-line${down ? ' down' : ''}`}>
+      {down ? <IconAlertTriangle className="ytm-warn" size={20} stroke={2} aria-hidden="true" /> : null}
+      <span className="ytm-text">
+        <b>{head}</b>
+        {/* A space between the sentences for the text and the screen reader; a flex column draws none. */}
+        {rest ? <>{' '}<span>{rest}</span></> : null}
+        {down || status === 'off' ? (
+          <button type="button" className="ytm-link" onClick={() => useToolsStore.getState().openDrawer('health')}>
+            Details in Tools
+          </button>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
 function YtmShelf({ rows, menuId, playingList, inCall, onMenu }: { rows: YtmRow[]; menuId: string | null; playingList: string | null; inCall: boolean; onMenu: (row: YtmRow, anchor: HTMLElement) => void }) {
   const result = useYtmSearch((s) => s.results.all);
   const health = useYtmSearch((s) => s.health);
@@ -162,14 +188,7 @@ function YtmShelf({ rows, menuId, playingList, inCall, onMenu }: { rows: YtmRow[
       {status === 'loading' ? (
         <YtEmpty text="Searching YouTube Music" />
       ) : line ? (
-        <div className={`ytm-line${status === 'down' ? ' down' : ''}`}>
-          <span>{line}</span>
-          {status === 'down' || status === 'off' ? (
-            <button type="button" className="ytm-link" onClick={() => useToolsStore.getState().openDrawer('health')}>
-              Details in Tools
-            </button>
-          ) : null}
-        </div>
+        <YtmLine status={status} line={line} />
       ) : (
         <ol className="wsp-grid">
           {rows.map((r) => (

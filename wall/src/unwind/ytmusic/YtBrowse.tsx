@@ -7,8 +7,7 @@ import { useVisible } from '../../ui/useVisible';
 import { LibraryRow, type Place } from '../music/LibraryRow';
 import { CloseSearch, InHeader, SearchIcon, escapeCloses, useHeaderSearch } from '../music/HeaderSearch';
 import { SearchChips, type SearchChip } from '../music/SearchResults';
-import { useToolsStore } from '../../tools/store';
-import { YtmTag } from '../watch/WatchSearch';
+import { YtmLine, YtmTag } from '../watch/WatchSearch';
 import { rowLine, shelfLine, useYtmSearch } from './ytmSearchStore';
 import { libraryMenuOpen } from '../watch/libraryMenuModel';
 import { libraryHandlers } from '../watch/libraryOpen';
@@ -98,14 +97,7 @@ export function YtmChipResults({ kind, query, anon = false }: { kind: YtmKind; q
     return (
       <div className="ytm-chipline" data-state={status}>
         <YtmTag />
-        <div className={`ytm-line${status === 'down' ? ' down' : ''}`}>
-          <span>{line}</span>
-          {status === 'down' || status === 'off' ? (
-            <button type="button" className="ytm-link" onClick={() => useToolsStore.getState().openDrawer('health')}>
-              Details in Tools
-            </button>
-          ) : null}
-        </div>
+        <YtmLine status={status} line={line} />
       </div>
     );
   return (

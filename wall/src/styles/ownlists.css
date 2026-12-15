@@ -1511,15 +1511,14 @@ button.ws-play[aria-disabled='true'] {
   border: 1px solid #ff4d6d;
   background: rgba(255, 0, 51, 0.16);
   color: #ffb3c1;
-  font: 600 15px/1.4 var(--body);
+  font: 600 16px/1.4 var(--body);
   letter-spacing: 0;
   text-transform: none;
 }
 .ytm-line {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
+  align-items: flex-start;
+  gap: 10px;
   padding: 12px 14px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.05);
@@ -1531,7 +1530,23 @@ button.ws-play[aria-disabled='true'] {
   background: rgba(255, 197, 61, 0.09);
   color: var(--tx);
 }
+.ytm-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.ytm-text b {
+  font-weight: 600;
+}
+.ytm-warn {
+  flex: none;
+  margin-top: 1px;
+  color: var(--amber);
+}
 .ytm-link {
+  margin-top: 2px;
   padding: 0;
   border: 0;
   background: none;
