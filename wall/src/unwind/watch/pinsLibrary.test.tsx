@@ -286,12 +286,14 @@ describe('the pin art of a Watch list playlist', () => {
     expect(container.querySelector('img')?.getAttribute('src')).toContain('mqdefault.jpg');
     expect(container.querySelector('.u-pin-badge')).not.toBeNull();
   });
-  it('keeps the glyph for a failed read and for a library pin', () => {
+  it('keeps the glyph for a failed read', () => {
     act(() => useYtCovers.setState({ byId: { [shown.id]: { thumbs: [], count: null, failed: true } } }));
     const { container } = render(<PinArtSquare shown={shown} />);
     expect(container.querySelector('img')).toBeNull();
-    cleanup();
-    const lib = render(<PinArtSquare shown={{ ...shown, from: 'library' }} />);
-    expect(lib.container.querySelector('img')).toBeNull();
+  });
+  it('never takes the list row cover for a library pin, even when one is held', () => {
+    act(() => useYtCovers.setState({ byId: { [shown.id]: { thumbs: [COVER, 'x2', 'x3', 'x4'], count: 4 } } }));
+    const { container } = render(<PinArtSquare shown={{ ...shown, from: 'library' }} />);
+    expect(container.querySelector('img')).toBeNull();
   });
 });
