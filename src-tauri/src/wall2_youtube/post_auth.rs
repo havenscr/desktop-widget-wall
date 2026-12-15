@@ -1216,7 +1216,9 @@ mod tests {
         let http = FakeHttp::new(vec![tokens(Some(REFRESH_B), Some(POST_SCOPE))], vec![channel_reply(CHANNEL_A, "Fake Channel A")]);
         let _ = finish(1, &http, &creds);
         sign_out_with(0, &FakeHttp::new(vec![Err(())], vec![]), &creds);
-        for line in crate::wall2_youtube_log::test_lines() {
+        let lines = crate::wall2_youtube_log::test_lines();
+        assert!(lines.iter().any(|l| l.starts_with("post-sign-out ")), "{lines:?}");
+        for line in lines {
             for secret in [REFRESH_A, REFRESH_B, CHANNEL_A, "Fake Channel", "access-one"] { assert!(!line.contains(secret), "{line}"); }
         }
     }
