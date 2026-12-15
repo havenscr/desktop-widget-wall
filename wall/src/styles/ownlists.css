@@ -3175,6 +3175,8 @@ button.ws-play[aria-disabled='true'] {
   width: 36px;
   height: 36px;
   border-radius: 50%;
+  /* A thin light ring, so the dark navy swatch still reads on the dark popover (the chosen one adds its outline outside it). */
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
 }
 .w-lookbg.on i {
   outline: 3px solid #fff;

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { IconArrowBackUp } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
@@ -33,10 +33,27 @@ export function lookPlace(host: HTMLElement, row: HTMLElement, height: number, w
  * The look popover of a saved playlist or own playlist, opened by its row's pencil: the name field, 16 icons, 8 gradients, "Reset to
  * default" and Done. An icon or a colour applies at once (the row and its pin show it while the popover is open); a first pick takes the
  * other half from `FIRST_LOOK`. Reset to default removes the look, so the cover shows again. Done, Enter in the name field and a press
- * outside keep the typed name; Escape closes without it. Focus goes back to the pencil on every close. An own playlist's popover also
+ * outside and a second press on the pencil keep the typed name; Escape closes without it. Focus goes back to the pencil, except after
+ * a press outside that focused something else. An own playlist's popover also
  * has "Edit videos" too, the editor its pencil opened before this popover.
  */
-export function LookPicker({ item, anchor, host, onClose, onEditVideos }: { item: SavedItem; anchor: HTMLElement; host: HTMLElement; onClose: () => void; /** Own playlists: the pencil used to open the videos editor, so the popover keeps a way there. */ onEditVideos?: () => void }) {
+export function LookPicker({
+  item,
+  anchor,
+  host,
+  onClose,
+  onEditVideos,
+  closer,
+}: {
+  item: SavedItem;
+  anchor: HTMLElement;
+  host: HTMLElement;
+  onClose: () => void;
+  /** Own playlists: the pencil used to open the videos editor, so the popover keeps a way there. */
+  onEditVideos?: () => void;
+  /** Filled with the popover's own close (the typed name kept, focus back to the pencil), so a second press on the pencil closes it like Done. */
+  closer?: MutableRefObject<(() => void) | null>;
+}) {
   const key = refKey(item);
   const live = useWatchStore((s) => s.saved.find((i) => refKey(i) === key)) ?? item;
   const look = live.look;
@@ -49,13 +66,24 @@ export function LookPicker({ item, anchor, host, onClose, onEditVideos }: { item
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
-  const finish = (keepName: boolean) => {
+  /**
+   * Close, keeping the typed name or not. `focus` says where the close came from: 'pencil' (Done, Enter, Escape, the pencil again)
+   * always puts focus back on the pencil; 'press' (a press outside) does so only when nothing took focus (it is on the page body or
+   * was inside the popover), so a press on another field keeps it; 'none' leaves focus where the next view puts it.
+   */
+  const finish = (keepName: boolean, focus: 'pencil' | 'press' | 'none') => {
     const st = useWatchStore.getState();
     const now = st.saved.find((i) => refKey(i) === key);
     if (keepName && now && nameRef.current !== now.label) st.rename(key, nameRef.current);
     closeRef.current();
-    // The pencil is the way back for the keyboard.
-    setTimeout(() => anchor.isConnected && anchor.focus(), 0);
+    if (focus === 'none') return;
+    setTimeout(() => {
+      const at = document.activeElement;
+      if (focus === 'press' && at && at !== document.body && at.isConnected && !box.current?.contains(at)) return;
+      // A rename that moved the row (the Library sorted by name) drew a new pencil: find it by the item's key.
+      const pencil = anchor.isConnected ? anchor : (host.querySelector<HTMLElement>(`li[data-key="${key}"] button.w-mini[aria-haspopup="dialog"]`) ?? host.querySelector<HTMLElement>(`li[data-key="${key}"] .w-play`));
+      pencil?.focus();
+    }, 0);
   };
   const finishRef = useRef(finish);
   finishRef.current = finish;
@@ -79,21 +107,28 @@ export function LookPicker({ item, anchor, host, onClose, onEditVideos }: { item
     const away = (e: PointerEvent) => {
       const t = e.target;
       if (!(t instanceof Node) || box.current?.contains(t) || anchor.contains(t)) return;
-      finishRef.current(true);
+      finishRef.current(true, 'press');
     };
     document.addEventListener('pointerdown', away, true);
     return () => document.removeEventListener('pointerdown', away, true);
   }, [anchor]);
 
+  useEffect(() => {
+    if (!closer) return;
+    closer.current = () => finishRef.current(true, 'pencil');
+    return () => {
+      closer.current = null;
+    };
+  }, [closer]);
+
   const setIcon = (icon: LookIcon) => useWatchStore.getState().setLook(key, { icon, bg: look?.bg ?? FIRST_LOOK.bg });
   const setBg = (bg: LookBg) => useWatchStore.getState().setLook(key, { icon: look?.icon ?? FIRST_LOOK.icon, bg });
-  // Keys stay in the popover: it is portalled, so React would bubble them to the row's card or the library behind it.
+  // Escape is the popover's own and stops here; every other key goes on (Tab reaches the Library's focus wrap).
   const onKey = (e: KeyboardEvent) => {
-    e.stopPropagation();
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      finish(false);
+      finish(false, 'pencil');
     }
   };
   const what = kindName(item.kind).toLowerCase();
@@ -112,7 +147,7 @@ export function LookPicker({ item, anchor, host, onClose, onEditVideos }: { item
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            finish(true);
+            finish(true, 'pencil');
           }
         }}
       />
@@ -161,14 +196,14 @@ export function LookPicker({ item, anchor, host, onClose, onEditVideos }: { item
             className="w-lookvids"
             {...tip('Add, order and remove the videos of this playlist')}
             onClick={() => {
-              finish(true);
+              finish(true, 'none');
               onEditVideos();
             }}
           >
             Edit videos
           </button>
         ) : null}
-        <button type="button" className="w-lookdone" {...tip('Keep the name and the look, and close')} onClick={() => finish(true)}>
+        <button type="button" className="w-lookdone" {...tip('Keep the name and the look, and close')} onClick={() => finish(true, 'pencil')}>
           Done
         </button>
       </div>

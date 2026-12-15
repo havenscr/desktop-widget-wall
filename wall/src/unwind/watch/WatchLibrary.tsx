@@ -80,6 +80,8 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const [menu, setMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   // The look popover of a playlist or own playlist row, opened by its pencil.
   const [looking, setLooking] = useState<{ key: string; anchor: HTMLElement } | null>(null);
+  // The open popover's own close: a second press on its pencil closes it like Done (the typed name kept).
+  const lookCloser = useRef<(() => void) | null>(null);
   const [rowMenu, setRowMenu] = useState<{ key: string; anchor: HTMLElement; byKeyboard: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
@@ -242,7 +244,8 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
               aria-expanded={looking?.key === key}
               onClick={(e) => {
                 const anchor = e.currentTarget;
-                setLooking(looking?.key === key ? null : { key, anchor });
+                if (looking?.key === key) return lookCloser.current ? lookCloser.current() : setLooking(null);
+                setLooking({ key, anchor });
               }}
             >
               <IconPencil size={18} aria-hidden="true" />
@@ -318,7 +321,8 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
                 onClick={(e) => {
                   if (item.kind !== 'playlist') return setRenaming(key);
                   const anchor = e.currentTarget;
-                  setLooking(looking?.key === key ? null : { key, anchor });
+                  if (looking?.key === key) return lookCloser.current ? lookCloser.current() : setLooking(null);
+                  setLooking({ key, anchor });
                 }}
               >
                 <IconPencil size={18} aria-hidden="true" />
@@ -432,6 +436,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
           anchor={looking.anchor}
           host={panel}
           onClose={() => setLooking(null)}
+          closer={lookCloser}
           onEditVideos={lookingItem.kind === 'own' ? () => useOwnLists.getState().setOpen(lookingItem.id) : undefined}
         />
       ) : null}

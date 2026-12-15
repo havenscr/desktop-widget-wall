@@ -186,6 +186,85 @@ describe('the pencil popover', () => {
     expect(useWatchStore.getState().saved[1]!.label).toBe('Friday night');
   });
 
+  it('a press outside on another field closes it, keeps the typed name and leaves focus on that field', async () => {
+    render(<WatchCard />);
+    await grow();
+    fireEvent.click(pencil('Electronic Euphoria'));
+    await flush();
+    fireEvent.change(pop()!.querySelector('.w-lookname')!, { target: { value: 'Euphoria' } });
+    const search = document.querySelector<HTMLInputElement>('.w-card input:not(.w-lookname)')!;
+    fireEvent.pointerDown(search);
+    search.focus();
+    await flush(10);
+    expect(pop()).toBeNull();
+    expect(useWatchStore.getState().saved[0]!.label).toBe('Euphoria');
+    expect(document.activeElement).toBe(search);
+  });
+
+  it('a press outside on nothing that takes focus puts focus back on the pencil', async () => {
+    render(<WatchCard />);
+    await grow();
+    fireEvent.click(pencil('Electronic Euphoria'));
+    await flush();
+    fireEvent.pointerDown(document.body);
+    (document.activeElement as HTMLElement | null)?.blur();
+    await flush(10);
+    expect(pop()).toBeNull();
+    expect(document.activeElement).toBe(pencil('Electronic Euphoria'));
+  });
+
+  it('a second press on the same pencil closes it like Done: the typed name is kept and focus is on the pencil', async () => {
+    render(<WatchCard />);
+    await grow();
+    fireEvent.click(pencil('Electronic Euphoria'));
+    await flush();
+    fireEvent.change(pop()!.querySelector('.w-lookname')!, { target: { value: 'Euphoric' } });
+    const pen = pencil('Electronic Euphoria');
+    fireEvent.pointerDown(pen);
+    fireEvent.click(pen);
+    await flush(10);
+    expect(pop()).toBeNull();
+    expect(useWatchStore.getState().saved[0]!.label).toBe('Euphoric');
+    expect(document.activeElement).toBe(pencil('Euphoric'));
+  });
+
+  it('in the Library, Tab from Done stays inside the panel (its focus wrap still holds)', async () => {
+    render(<WatchCard />);
+    await grow();
+    fireEvent.click(document.querySelector<HTMLElement>('.w-openlib')!);
+    await flush(600);
+    const panel = document.querySelector<HTMLElement>('.lib')!;
+    fireEvent.click(panel.querySelector<HTMLElement>(`li[data-key="playlist:${PL}"] button.w-mini[aria-haspopup="dialog"]`)!);
+    await flush();
+    const done = pop()!.querySelector<HTMLElement>('.w-lookdone')!;
+    expect(panel.contains(done)).toBe(true);
+    done.focus();
+    const went = fireEvent.keyDown(done, { key: 'Tab' });
+    expect(went).toBe(false);
+    expect(panel.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(done);
+  });
+
+  it('in the Library sorted by name, a rename that moves the row puts focus on the new pencil of that item', async () => {
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small', sort: 'name' }));
+    resetListView();
+    render(<WatchCard />);
+    await grow();
+    fireEvent.click(document.querySelector<HTMLElement>('.w-openlib')!);
+    await flush(600);
+    const panel = document.querySelector<HTMLElement>('.lib')!;
+    const pen = panel.querySelector<HTMLElement>(`li[data-key="playlist:${PL}"] button.w-mini[aria-haspopup="dialog"]`)!;
+    fireEvent.click(pen);
+    await flush();
+    fireEvent.change(pop()!.querySelector('.w-lookname')!, { target: { value: 'Zz last of all' } });
+    fireEvent.keyDown(pop()!.querySelector('.w-lookname')!, { key: 'Enter' });
+    await flush(10);
+    expect(pop()).toBeNull();
+    const now = panel.querySelector<HTMLElement>(`li[data-key="playlist:${PL}"] button.w-mini[aria-haspopup="dialog"]`)!;
+    expect(now.getAttribute('aria-label')).toBe('Edit Zz last of all');
+    expect(document.activeElement).toBe(now);
+  });
+
   it('does not open for a video: its pencil renames in the row as before', async () => {
     render(<WatchCard />);
     await grow();

@@ -261,6 +261,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const [menu, setMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   // The look popover of a playlist or own playlist row, opened by its pencil.
   const [looking, setLooking] = useState<{ key: string; anchor: HTMLElement } | null>(null);
+  // The open popover's own close: a second press on its pencil closes it like Done (the typed name kept).
+  const lookCloser = useRef<(() => void) | null>(null);
   // The row menu (right-click or Shift+F10), and the row whose link is being edited.
   const [rowMenu, setRowMenu] = useState<{ key: string; anchor: HTMLElement; byKeyboard: boolean } | null>(null);
   // A row menu open keeps a grown card grown (one grown for the menu too), so the menu never hangs past a shrinking foot.
@@ -813,7 +815,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                     onClick={(e) => {
                       other();
                       const anchor = e.currentTarget;
-                      setLooking(looking?.key === key ? null : { key, anchor });
+                      if (looking?.key === key) return lookCloser.current ? lookCloser.current() : setLooking(null);
+                      setLooking({ key, anchor });
                     }}
                   >
                     <IconPencil size={18} aria-hidden="true" />
@@ -904,7 +907,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                     other();
                     if (item.kind !== 'playlist') return st.setEditing(key);
                     const anchor = e.currentTarget;
-                    setLooking(looking?.key === key ? null : { key, anchor });
+                    if (looking?.key === key) return lookCloser.current ? lookCloser.current() : setLooking(null);
+                    setLooking({ key, anchor });
                   }}
                 >
                   <IconPencil size={18} aria-hidden="true" />
@@ -925,6 +929,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           anchor={looking.anchor}
           host={looking.anchor.closest<HTMLElement>('.stage') ?? document.body}
           onClose={() => setLooking(null)}
+          closer={lookCloser}
           onEditVideos={lookingItem.kind === 'own' ? () => useOwnLists.getState().setOpen(lookingItem.id) : undefined}
         />
       ) : null}
