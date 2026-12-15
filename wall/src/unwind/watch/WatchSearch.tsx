@@ -145,10 +145,6 @@ function YtmTile({ row, on, wait, menuOpen, onMenu }: { row: YtmRow; on: boolean
 }
 
 /**
- * The YouTube Music shelf above Playlists: up to two tiles, or one stated line (down, resting, used up, off, nothing
- * found). Never an empty shelf. Nothing shows before a search asked it.
- */
-/**
  * A stated YouTube Music line: its first sentence in bold, the rest under it, and Details in Tools while down or off.
  * Down is drawn amber with the warning sign (vote B2).
  */
@@ -174,6 +170,10 @@ export function YtmLine({ status, line }: { status: string; line: string }) {
   );
 }
 
+/**
+ * The YouTube Music shelf above Playlists: up to two tiles, or one stated line (down, resting, used up, off, nothing
+ * found). Never an empty shelf. Nothing shows before a search asked it.
+ */
 function YtmShelf({ rows, menuId, playingList, inCall, onMenu }: { rows: YtmRow[]; menuId: string | null; playingList: string | null; inCall: boolean; onMenu: (row: YtmRow, anchor: HTMLElement) => void }) {
   const result = useYtmSearch((s) => s.results.all);
   const health = useYtmSearch((s) => s.health);
