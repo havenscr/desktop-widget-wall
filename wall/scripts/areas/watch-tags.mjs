@@ -10,6 +10,7 @@ const GROW = steps('hover:.w-card', 'wait:1800', 'is:.w-modes');
 const FIT_GROW = 'rest:.w-card >> settle:body >> settle:body >> settle:body >> settle:body';
 const row = (n) => `.w-list li:nth-child(${n}) .w-row`;
 const TICKS = (n) => steps(`ctx:${row(n)}`, '.w-rowmenu .u-lib-tagrow');
+const MENU = (n) => `ctx:${row(n)}`;
 const SHEET = '.w-rowmenu .w-tickedit';
 const state = (name, extra, expect, actions) => ({ screen: 'unwind', name: `watch tags: ${name}`, query: `${BASE}${extra}`, custom: true, ...(expect ? { expect } : {}), actions });
 
@@ -17,6 +18,7 @@ const states = [
   state('dots on rows, small view', '&wtags=set&wmode=small', ['62 saved'], steps(GROW, 'is:.w-dots')),
   state('dots on rows, large view', '&wtags=set&wmode=large', ['62 saved'], steps(GROW, 'is:.w-dots')),
   state('dots on rows, list view', '&wtags=set&wmode=list', ['62 saved'], steps(GROW, 'is:.w-dots')),
+  state('row menu', '&wtags=set&wmode=small', ['Tags', 'Pin to the left'], steps(GROW, MENU(1), 'is:.w-rowmenu .u-lib-tagrow')),
   state('tick list', '&wtags=set&wmode=small', ['Synthwave', 'Long mix', 'Edit tags...'], steps(GROW, TICKS(1), 'is:.w-ticks')),
   state('tick list on the card at rest', '&wtags=set', ['Synthwave', 'Edit tags...'], steps(TICKS(1), 'is:.w-ticks')),
   // The real pointer rests on the list, as a person's does: with no pointer on it a row menu closes after 5 s.
@@ -34,8 +36,8 @@ const states = [
 ];
 
 /**
- * In the page (self-contained), asked for by `tagcheck=rows|ticks|sheet`. Rows: dots after the line's text, inside its box, three at most,
- * 22 px round, a "+N" when a tag is left out. Ticks: the tick list inside the stage, beside the card, every row 44 px, names whole. Sheet: both
+ * In the page (self-contained), asked for by `tagcheck=rows|menu|ticks|sheet`. Rows: dots after the line's text, inside its box, three at most,
+ * 22 px round, a "+N" when a tag is left out. Menu: every part of a row menu button on one line, inside the button. Ticks: the tick list inside the stage, beside the card, every row 44 px, names whole. Sheet: both
  * boxes inside the stage, every control 44 px each way, 23 icons and 8 colours, names whole. No text under 16 px in any of them.
  */
 const measureTags = () => {
@@ -77,6 +79,20 @@ const measureTags = () => {
       const dots = [...d.querySelectorAll('.w-dot')];
       if (!dots.length || dots.length > 3) fails.push(`a row shows ${dots.length} dots (one to three)`);
       for (const x of dots) { const q = box(x); if (Math.abs(q.w - 22) > 0.6 || Math.abs(q.h - 22) > 0.6) { fails.push(`a dot is ${R(q.w)} by ${R(q.h)} px (22)`); break; } }
+    }
+  } else if (mode === 'menu') {
+    const menu = document.querySelector('.w-rowmenu');
+    if (!menu || !menu.querySelector('.u-lib-tagrow')) return { mode, count, fails: ['the row menu is not open'] };
+    inStage('the row menu', box(menu));
+    for (const btn of menu.querySelectorAll('button')) {
+      const b = box(btn);
+      const kids = [...btn.children].map(box).filter((k) => k.w && k.h);
+      if (!b.w || !kids.length) continue;
+      count++;
+      const name = btn.textContent.trim();
+      // One line: some height crosses every part.
+      if (Math.max(...kids.map((k) => k.t)) >= Math.min(...kids.map((k) => k.b))) fails.push(`the parts of the menu row "${name}" are on more than one line`);
+      if (kids.some((k) => k.l < b.l - 0.5 || k.r > b.r + 0.5 || k.t < b.t - 0.5 || k.b > b.b + 0.5)) fails.push(`a part of the menu row "${name}" leaves its button`);
     }
   } else if (mode === 'ticks') {
     const menu = document.querySelector('.w-rowmenu.tags');
@@ -120,6 +136,7 @@ const rule = (variant, results, emit) => {
   if (fails.length) return true;
   emit({
     rows: `  ok   curated tags: the dots of ${r.count} rows follow their whole line 8 px on, inside it, 22 px round, three at most`,
+    menu: `  ok   curated tags: every part of the row menu's ${r.count} rows is on one line, inside its button`,
     ticks: `  ok   curated tags: the tick list is inside the stage beside the card, its ${r.count} rows 44 px tall, every name whole, text 16 px or more`,
     sheet: `  ok   curated tags: both boxes of the sheet are inside the stage, its ${r.count} controls 44 px each way, 23 icons and 8 colours, every name whole`,
   }[r.mode]);
@@ -129,6 +146,7 @@ const rule = (variant, results, emit) => {
 const V = {
   small: 'Curated tags, dots in the small view',
   large: 'Curated tags, dots in the large view',
+  menu: 'Curated tags, row menu',
   ticks: 'Curated tags, tick list on the first row',
   ticksRest: 'Curated tags, tick list on the card at rest',
   ticksFull: 'Curated tags, tick list with a full set',
@@ -147,6 +165,7 @@ export default {
     variants: [
       variant(V.small, 'rows', '&wtags=set&wmode=small', FIT_GROW),
       variant(V.large, 'rows', '&wtags=set&wmode=large', FIT_GROW),
+      variant(V.menu, 'menu', '&wtags=set&wmode=small', steps(FIT_GROW, MENU(1))),
       variant(V.ticks, 'ticks', '&wtags=set&wmode=small', steps(FIT_GROW, TICKS(1))),
       variant(V.ticksRest, 'ticks', '&wtags=set', steps(TICKS(1), 'settle:body', 'settle:body')),
       variant(V.ticksFull, 'ticks', '&wtags=full&wmode=small', steps(FIT_GROW, TICKS(1))),
@@ -161,6 +180,7 @@ export default {
     breaks: {
       'tags-dots-past-line': { css: '.w-sub .w-dots { margin-left: 400px !important; }', expect: /^ *FAIL curated tags: the dots of ".*" run \d+ px past their line/m, appliesTo: (v) => v.name === V.small },
       'tags-dot-squashed': { css: '.w-dot { width: 14px !important; }', expect: /^ *FAIL curated tags: a dot is 14 by 22 px/m, appliesTo: (v) => v.name === V.large },
+      'tags-menu-chevron-wraps': { css: '.w-rowmenu .u-lib-tagrow { grid-template-columns: 24px minmax(0, 1fr) !important; }', expect: /^ *FAIL curated tags: the parts of the menu row "Tags" are on more than one line/m, appliesTo: (v) => v.name === V.menu },
       'tags-ticks-over-card': { css: '.w-rowmenu.tags { left: 8px !important; }', expect: /^ *FAIL curated tags: the tick list ends at x \d+, over the card/m, appliesTo: (v) => v.name === V.ticks },
       'tags-tick-short': { css: '.w-rowmenu .w-tick { height: 30px !important; }', expect: /^ *FAIL curated tags: the row ".*" is 30 px tall, under 44/m, appliesTo: (v) => v.name === V.ticks },
       'tags-sheet-offstage': { css: '.w-tagedit { top: 500px !important; }', expect: /^ *FAIL curated tags: the (set|chosen tag) box at .* is outside the stage/m, appliesTo: (v) => v.name === V.sheet },
