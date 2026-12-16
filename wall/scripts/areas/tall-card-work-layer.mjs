@@ -1,5 +1,5 @@
 // The tall music card keeps the work layer down (useWorkLayer's suppression list), so it opens straight to 624 px with the
-// timeline out of the way and ends above the bottom row. Every view inside it (Spotify and YouTube: the library, an opened playlist, For you, a playing list) must
+// timeline out of the way and ends above the bottom row. Every view inside it (Spotify and YouTube: the library, an opened playlist, Discover, a playing list) must
 // fit: the layer is not shown, and each button sits whole inside the card with 10 px or more to its foot, unless it is a row of a list that
 // scrolls inside its own scroll area. The pointer-in-card variant holds that the layer is down and the row is not lifted before the card is tall. Nothing is registered in fit-check.mjs for it.
 
@@ -8,8 +8,8 @@ const SWITCH = '.sp-switch button:nth-child(2)';
 const TALL = 'grow';
 const TILE = '.yt-tile';
 const LIKED = '.mu-places button:nth-child(4)';
-const FORYOU = '.mu-places button:nth-child(1)';
-const CLOSEFOCUS = '.yt-chip:nth-child(1)';
+const DISCOVER = '.mu-places button:nth-child(1)';
+const CHILL = '.yt-chip:nth-child(1)';
 const steps = (...s) => s.join(' >> ');
 const q = (extra) => `?hz=unwind&at=${day}&long=1&agents=3&${extra}`;
 const play = (mode) => `youtube=in&ytlib=full&media=none&watch=mock&wtab=listen&ytplay=${mode}`;
@@ -113,8 +113,8 @@ export default {
       variant('YouTube library, Liked', 'youtube=in&ytlib=full', steps(SWITCH, TALL, LIKED)),
       variant('YouTube playlist opened', 'youtube=in&ytlib=full', steps(SWITCH, TALL, TILE)),
       variant('YouTube long names, playlist opened', 'youtube=in&ytlib=long', steps(SWITCH, TALL, TILE)),
-      variant('For you', 'youtube=in&ytlib=full&ytplayed=6', steps(SWITCH, TALL, FORYOU, CLOSEFOCUS)),
-      variant('For you, Focus open', 'youtube=in&ytlib=full&ytplayed=6', steps(SWITCH, TALL, FORYOU)),
+      variant('Discover', 'youtube=in&ytlib=full&ytplayed=6', steps(SWITCH, TALL, DISCOVER)),
+      variant('Discover, a mood open', 'youtube=in&ytlib=full&ytplayed=6', steps(SWITCH, TALL, DISCOVER, CHILL)),
       variant('YouTube playback, a playlist playing', play('on'), steps(SWITCH, TALL, TILE)),
       variant('YouTube playback, autoplay refused', play('refused'), steps(SWITCH, TALL, TILE)),
       variant('YouTube playback, a video skipped', play('skipped'), steps(SWITCH, TALL, TILE)),

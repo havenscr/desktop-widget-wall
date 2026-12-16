@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { IconArrowLeft, IconBrandYoutube, IconArrowsShuffle, IconDisc, IconHeart, IconListDetails, IconListNumbers, IconMusic, IconPlayerPlayFilled, IconPlaylist, IconSearch, IconSparkles } from '@tabler/icons-react';
+import { IconArrowLeft, IconBookmark, IconBrandYoutube, IconArrowsShuffle, IconDisc, IconHeart, IconListDetails, IconListNumbers, IconMusic, IconPlayerPlayFilled, IconPlaylist, IconSearch, IconSparkles } from '@tabler/icons-react';
 import type { YtmKind, YtPlaylist, YtVideo } from '../../music/youtube';
 import { useWatchStore } from '../watch/store';
 import { tip } from '../../ui/HoverTip';
@@ -12,21 +12,23 @@ import { rowLine, shelfLine, useYtmResult, useYtmSearch } from './ytmSearchStore
 import { libraryMenuOpen } from '../watch/libraryMenuModel';
 import { libraryHandlers } from '../watch/libraryOpen';
 import { MAX_PAGES, PAGE_SIZE, SEARCH_TIP, SPENT_LINE, devSearchKnob, nearEnd, searchSpent, searchesLine, sortVideos, videosLine, wordsKey } from './model';
-import { ForYou } from './ForYou';
+import { Discover } from './Discover';
+import { ASK_EVERY_MS, loadDue, useDiscover } from './discoverStore';
 import { loadForYou } from './forYouStore';
-import { MusicTab } from './MusicTab';
+import { SavedTab } from './SavedTab';
+import { LIKED_LINE, PLAYLISTS_LINE } from './musicLists';
 import { UpNextList } from './UpNextList';
 import { playFrom } from './queue';
 import { useYoutubeStatus } from './status';
 import { YtSongs } from './YtSongs';
 import { YtSortButton } from './YtSort';
-import { closePlaylist, libraryMounted, libraryVisible, loadList, loadPlaylistHits, openPlaylist, pickChip, pickSort, retryList, runSearch, searchesBack, setTab, startReads, useYtLibrary, type Loaded, type YtChip, type YtTab } from './store';
+import { backName, closePlaylist, libraryMounted, libraryVisible, loadList, loadPlaylistHits, openPlaylist, pickChip, pickSort, retryList, runSearch, searchesBack, setTab, startReads, useYtLibrary, type Loaded, type YtChip, type YtTab } from './store';
 import { RowSkeletons, TileSkeletons, YtEmpty, YtRows, YtState, YtThumb, gridKey, LONG_TITLE } from './YtParts';
 
 const PLACES: readonly Place<YtTab>[] = [
-  { id: 'foryou', label: 'For you', icon: <IconSparkles size={18} stroke={1.8} aria-hidden="true" /> },
-  { id: 'music', label: 'Music', icon: <IconDisc size={18} stroke={1.8} aria-hidden="true" /> },
-  { id: 'playlists', label: 'Playlists', icon: <IconPlaylist size={18} stroke={1.8} aria-hidden="true" /> },
+  { id: 'discover', label: 'Discover', icon: <IconSparkles size={18} stroke={1.8} aria-hidden="true" /> },
+  { id: 'saved', label: 'Saved', icon: <IconBookmark size={18} stroke={1.8} aria-hidden="true" /> },
+  { id: 'playlists', label: 'My playlists', icon: <IconPlaylist size={18} stroke={1.8} aria-hidden="true" /> },
   { id: 'liked', label: 'Liked', icon: <IconHeart size={18} stroke={1.8} aria-hidden="true" /> },
   { id: 'upnext', label: 'Up next', icon: <IconListNumbers size={18} stroke={1.8} aria-hidden="true" /> },
 ];
@@ -121,15 +123,15 @@ function ListFoot({ cur, name }: { cur: Loaded<unknown>; name: 'playlists' | 'li
 }
 
 /**
- * The library on the YouTube side: one row with the tabs Playlists and Liked and the search field,
- * and under it the owner's playlists as tiles (four columns at rest, five tall), or his liked videos
+ * The library on the YouTube side: one row with the tabs Discover, Saved, My playlists, Liked and Up next and the search
+ * icon, and under it the tab. My playlists shows the owner's playlists as tiles (four columns at rest, five tall), or his liked videos
  * or the answer to a search as rows. A tile opens its videos. Search runs on Enter only, never on
  * typing (each search that is not repeated spends one of about 100 a day). A row of Liked or of the search
  * answer plays from that row on the wall (see `queue.ts`).
  */
 export function YtBrowse({ tall }: { tall: boolean }) {
   const tab = useYtLibrary((s) => s.tab);
-  const lists = useYtLibrary((s) => (s.tab === 'foryou' || s.tab === 'music' || s.tab === 'upnext' ? s.playlists : s[s.tab]));
+  const lists = useYtLibrary((s) => (s.tab === 'discover' || s.tab === 'saved' || s.tab === 'upnext' ? s.playlists : s[s.tab]));
   const opened = useYtLibrary((s) => s.opened);
   const query = useYtLibrary((s) => s.query);
   const found = useYtLibrary((s) => s.found);
@@ -153,10 +155,20 @@ export function YtBrowse({ tall }: { tall: boolean }) {
     knobRun.current = true;
     if (knob) void runSearch(knob);
   }, [visible]);
-  // The For you shelf is read each time its tab shows (a read under a minute old is kept).
+  // Discover's shelves are read each time its tab shows (a fresh read is kept).
   useEffect(() => {
-    if (visible && tab === 'foryou') void loadForYou();
+    if (!visible || tab !== 'discover') return;
+    const load = () => void useDiscover.getState().load();
+    load();
+    void loadForYou();
+    const timer = window.setInterval(load, ASK_EVERY_MS);
+    return () => window.clearInterval(timer);
   }, [visible, tab]);
+  // Turned on in Tools while its tab is on screen: read now, not at the next interval (one already under way is kept).
+  const due = useDiscover(loadDue);
+  useEffect(() => {
+    if (due && visible && tab === 'discover') void useDiscover.getState().load();
+  }, [due, visible, tab]);
   useEffect(() => {
     if (query === '') setText('');
   }, [query]);
@@ -246,10 +258,10 @@ export function YtBrowse({ tall }: { tall: boolean }) {
         </div>
       </div>
     );
-  } else if (tab === 'foryou') {
-    main = <ForYou tall={tall} />;
-  } else if (tab === 'music') {
-    main = <MusicTab visible={visible} />;
+  } else if (tab === 'discover') {
+    main = <Discover tall={tall} />;
+  } else if (tab === 'saved') {
+    main = <SavedTab visible={visible} />;
   } else if (tab === 'upnext') {
     main = <UpNextList />;
   } else {
@@ -282,6 +294,7 @@ export function YtBrowse({ tall }: { tall: boolean }) {
           if (lists.next && !lists.loading && !lists.problem && nearEnd(e)) void loadList(tab, true);
         }}
       >
+        <p className="yt-tabline">{tab === 'playlists' ? PLAYLISTS_LINE : LIKED_LINE}</p>
         {body}
       </div>
     );
@@ -290,7 +303,7 @@ export function YtBrowse({ tall }: { tall: boolean }) {
     <div className="yt-lib" data-tall={tall ? 'true' : 'false'}>
       {opened && !tall ? (
         <InHeader at="tabs">
-          <button ref={backBtn} type="button" className="hd-item sp-sbtn" aria-label="Close playlist" {...tip(opened.music ? 'Back to Music' : 'Back to Playlists')} onClick={closePlaylist}>
+          <button ref={backBtn} type="button" className="hd-item sp-sbtn" aria-label="Close playlist" {...tip(`Back to ${backName(!!opened.music, tab)}`)} onClick={closePlaylist}>
             <IconArrowLeft size={20} stroke={1.8} aria-hidden="true" />
           </button>
         </InHeader>

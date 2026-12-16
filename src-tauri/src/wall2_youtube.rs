@@ -21,6 +21,7 @@ pub mod post_auth;
 pub mod post;
 pub mod channels;
 pub mod music_search;
+pub mod discover;
 
 const NOT_SETUP: &str = "not set up";
 const SIGN_AGAIN: &str = "sign in again";
@@ -184,12 +185,24 @@ trait Http: Send + Sync {
     /// `music_search::HEADERS`. Body limits as `get`. `Err(false)` means the request never left the machine (no
     /// name lookup or connection), `Err(true)` that it failed after it went out. Fakes keep this default.
     fn post_public(&self, _url: &str, _body: &str, _limit: u64, _timeout: Duration) -> Result<HttpReply, bool> { Err(false) }
+    /// One GET of a fixed public page (YouTube Music Discover): no token, no cookies, no redirects, only the search's
+    /// User-Agent. Only a 2xx body is read, up to `limit` (longer is status 598 with no body). `Err` as `post_public`.
+    fn get_page(&self, _url: &str, _limit: u64, _timeout: Duration) -> Result<HttpReply, bool> { Err(false) }
 }
 
 fn read_limited(reader: &mut dyn Read, limit: u64) -> Result<Vec<u8>, &'static str> {
     let mut out = Vec::new();
     reader.take(limit + 1).read_to_end(&mut out).map_err(|_| DOWN)?;
     if out.len() as u64 > limit { Err(DOWN) } else { Ok(out) }
+}
+
+/// A page's status, with its body only for a 2xx. A body that stops part way is a failure after the request went out.
+fn page_reply(status: u16, reader: &mut dyn Read, limit: u64) -> Result<HttpReply, bool> {
+    let mut body = Vec::new();
+    if !(200..300).contains(&status) { return Ok(HttpReply { status, body }) }
+    reader.take(limit.saturating_add(1)).read_to_end(&mut body).map_err(|_| true)?;
+    if body.len() as u64 > limit { return Ok(HttpReply { status: 598, body: Vec::new() }) }
+    Ok(HttpReply { status, body })
 }
 
 /// A status and a body cut to its limit: an oversized body is never parsed in part.
@@ -4322,6 +4335,12 @@ fn require(window: &WebviewWindow) -> Result<(), String> { crate::wall2_meet::re
 
 fn file_client(app: &tauri::AppHandle) -> Option<Client> { read_client_file(&app.path().app_config_dir().ok()?.join("youtube.json")) }
 
+/// Whether a request that failed had left the machine: a failed name lookup or connection means it had not.
+fn left_machine(t: &ureq::Transport) -> bool {
+    use ureq::ErrorKind as K;
+    !matches!(t.kind(), K::Dns | K::ConnectionFailed | K::InvalidUrl | K::UnknownScheme | K::InsecureRequestHttpsOnly)
+}
+
 struct RealHttp;
 impl Http for RealHttp {
     fn post_form(&self, url: &str, form: &[(&str, &str)], timeout: Duration) -> Result<HttpReply, ()> {
@@ -4349,13 +4368,20 @@ impl Http for RealHttp {
         for (name, value) in music_search::HEADERS { request = request.set(name, value); }
         let response = match request.send_string(body) {
             Ok(r) | Err(ureq::Error::Status(_, r)) => r,
-            Err(ureq::Error::Transport(t)) => {
-                use ureq::ErrorKind as K;
-                return Err(!matches!(t.kind(), K::Dns | K::ConnectionFailed | K::InvalidUrl | K::UnknownScheme | K::InsecureRequestHttpsOnly))
-            }
+            Err(ureq::Error::Transport(t)) => return Err(left_machine(&t)),
         };
         let status = response.status();
         Ok(bounded_reply(status, &mut response.into_reader(), limit))
+    }
+    fn get_page(&self, url: &str, limit: u64, timeout: Duration) -> Result<HttpReply, bool> {
+        // A fresh agent keeps no cookies (see `post_public`).
+        let agent = ureq::AgentBuilder::new().timeout(timeout.max(Duration::from_millis(1))).redirects(0).build();
+        let response = match agent.get(url).set("User-Agent", music_search::USER_AGENT).call() {
+            Ok(r) | Err(ureq::Error::Status(_, r)) => r,
+            Err(ureq::Error::Transport(t)) => return Err(left_machine(&t)),
+        };
+        let status = response.status();
+        page_reply(status, &mut response.into_reader(), limit)
     }
     fn post_json(&self, url: &str, bearer: &str, body: &str, limit: u64, timeout: Duration) -> Result<HttpReply, ()> {
         let agent = ureq::AgentBuilder::new().timeout(timeout.max(Duration::from_millis(1))).redirects(0).build();

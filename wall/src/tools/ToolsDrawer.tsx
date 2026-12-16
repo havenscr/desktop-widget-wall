@@ -6,6 +6,8 @@ import { clockText } from '../meet/model';
 import { hover } from './hover';
 import { LOOKS } from '../unwind/watch/looks';
 import { useYtmSearch } from '../unwind/ytmusic/ytmSearchStore';
+import { useDiscover } from '../unwind/ytmusic/discoverStore';
+import type { YtmHealth } from '../music/youtube';
 import { useWatchStore } from '../unwind/watch/store';
 import { useSceneWeather } from '../weather/sceneSetting';
 import { useBackdropSettings } from '../backdrop/settings';
@@ -91,22 +93,23 @@ function Sources({ rows }: { rows: SourceRow[] }) {
         {SOURCE_NAMES.map(({ id }) => {
           const row = byId.get(id);
           if (!row) return null;
-          return id === 'ytmsearch' ? [<SourceLine key={id} row={row} />, <YtmSwitch key="ytm-switch" />] : <SourceLine key={id} row={row} />;
+          if (id === 'ytmsearch') return [<SourceLine key={id} row={row} />, <SearchSwitch key="ytm-switch" />];
+          if (id === 'ytmdiscover') return [<SourceLine key={id} row={row} />, <DiscoverSwitch key="discover-switch" />];
+          return <SourceLine key={id} row={row} />;
         })}
       </ul>
     </div>
   );
 }
 
-/** "Use YouTube Music search", under its Health row. Kept natively: off makes Rust refuse every search and skip the daily check. */
-function YtmSwitch() {
-  const on = useYtmSearch((s) => s.health?.on ?? true);
-  const known = useYtmSearch((s) => s.health !== null);
-  const setOn = useYtmSearch((s) => s.setOn);
+/** An On and Off row under a Health row. The switch is kept natively: off makes Rust refuse every call. */
+function YtmSwitch({ name, what, health, setOn }: { name: string; what: string; health: YtmHealth | null; setOn: (on: boolean) => Promise<void> }) {
+  const on = health?.on ?? true;
+  const known = health !== null;
   return (
-    <li className="tools-row tools-ytm" aria-label="Use YouTube Music search">
-      <span className="tools-k sm" {...hover('Anonymous YouTube Music search for its own playlists and albums, on Watch and Listen. Off: the wall never calls it.')}>
-        Use YouTube Music search
+    <li className="tools-row tools-ytm" aria-label={name}>
+      <span className="tools-k sm" {...hover(what)}>
+        {name}
       </span>
       <span className="tools-chips">
         <button type="button" className={on ? 'tools-chip on' : 'tools-chip'} aria-pressed={on} disabled={!known} onClick={() => void setOn(true)}>
@@ -118,6 +121,18 @@ function YtmSwitch() {
       </span>
     </li>
   );
+}
+
+function SearchSwitch() {
+  const health = useYtmSearch((s) => s.health);
+  const setOn = useYtmSearch((s) => s.setOn);
+  return <YtmSwitch name="Use YouTube Music search" what="Anonymous YouTube Music search for its own playlists and albums, on Watch and Listen. Off: the wall never calls it." health={health} setOn={setOn} />;
+}
+
+function DiscoverSwitch() {
+  const health = useDiscover((s) => s.health);
+  const setOn = useDiscover((s) => s.setOn);
+  return <YtmSwitch name="Use YouTube Music Discover" what="Reads YouTube Music's public new releases, without signing in, for the Discover tab on Listen. Off: the wall never reads it." health={health} setOn={setOn} />;
 }
 
 function VideoLook() {

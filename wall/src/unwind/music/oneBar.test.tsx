@@ -1,14 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
-import type { YoutubeStatus, YtMoodAnswer, YtPage, YtPlaylist, YtVideo } from '../../music/youtube';
+import type { YoutubeStatus, YtPage, YtPlaylist, YtVideo } from '../../music/youtube';
 import { resetTools } from '../../tools/store';
 import { hideTip } from '../../ui/HoverTip';
 import { SpotifyCard } from '../spotify/SpotifyCard';
 import { resetListenSource, useListenSource } from '../spotify/model';
 import { resetSpotifyStatus, useSpotifyStatus } from '../spotify/status';
-import { MOODS } from '../ytmusic/ForYou';
-import { useMoods } from '../ytmusic/forYouStore';
+import { MOODS } from '../ytmusic/discoverStore';
 import { resetYoutubeStatus } from '../ytmusic/status';
 import { resetLibrary, setTab } from '../ytmusic/store';
 import { useYoutubeStatus } from '../ytmusic/status';
@@ -19,8 +18,6 @@ const signedIn: YoutubeStatus = { setup: true, signedIn: true, reason: null, sea
 const page = <T,>(items: T[]): YtPage<T> => ({ items, next: null });
 const playlist = (n: number): YtPlaylist => ({ id: `PLtest${n}`, title: `Mix ${n}`, count: 5, thumb: null });
 const video = (n: number): YtVideo => ({ id: String(n).padStart(11, 'v'), title: `Clip ${n}`, channel: `Channel ${n}`, seconds: 200, thumb: null, playable: 'yes' });
-const moodVideos = (n: number): YtMoodAnswer['items'] => Array.from({ length: n }, (_, i) => ({ id: String(500 + i).padStart(11, 'm'), title: `Mood song ${i}`, channel: 'Some Channel', seconds: 180, thumb: null, playable: 'yes' }));
-const asked: string[] = [];
 
 beforeEach(() => {
   resetListenSource();
@@ -28,17 +25,11 @@ beforeEach(() => {
   resetYoutubeStatus();
   resetTools();
   resetLibrary();
-  useMoods.setState({ closedByUser: true });
-  asked.length = 0;
   mocks.set('wall2_youtube_status', () => signedIn);
   mocks.set('wall2_youtube_playlists', () => page([playlist(1), playlist(2)]));
   mocks.set('wall2_youtube_liked', () => page([video(11)]));
   mocks.set('wall2_youtube_search', () => page([video(21)]));
   mocks.set('wall2_youtube_played', () => []);
-  mocks.set('wall2_youtube_mood', (a) => {
-    asked.push(String(a?.mood));
-    return { items: moodVideos(6), cached: false, searchesLeft: 9, backAt: null };
-  });
   mocks.set('get_now_playing', () => null);
 });
 afterEach(() => {
@@ -53,7 +44,7 @@ describe('the one header row on YouTube Music', () => {
   const open = async () => {
     useListenSource.getState().setSource('youtube');
     render(<SpotifyCard />);
-    await screen.findByRole('tab', { name: 'For you' });
+    await screen.findByRole('tab', { name: 'Discover' });
   };
 
   it('holds the service icons, the tabs with no Library word and the search icon, all in .sp-top', async () => {
@@ -62,7 +53,7 @@ describe('the one header row on YouTube Music', () => {
     expect(radios.map((r) => r.getAttribute('aria-label'))).toEqual(['Spotify', 'YouTube Music']);
     expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'true']);
     expect(radios.every((r) => r.textContent === '')).toBe(true);
-    expect(within(top()).getAllByRole('tab').map((t) => t.textContent)).toEqual(['For you', 'Music', 'Playlists', 'Liked', 'Up next']);
+    expect(within(top()).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Discover', 'Saved', 'My playlists', 'Liked', 'Up next']);
     expect(top().textContent).not.toContain('Library');
     expect(within(top()).getByRole('button', { name: 'Search YouTube Music' })).toBeTruthy();
     // Nothing else of the card is a header: no second row of tabs or a search field under it.
@@ -170,25 +161,14 @@ describe('the one header row on YouTube Music', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(back));
   });
 
-  it('the mood chips are the heading of the mood shelf, one tap each, and a tap switches the mood', async () => {
+  it('the mood chips stand on one row of the Discover tab, under the header row and inside the scroller', async () => {
     await open();
-    fireEvent.click(screen.getByRole('tab', { name: 'For you' }));
-    const head = (await screen.findByRole('group', { name: 'Moods' })).closest('.yt-shelfhead') as HTMLElement;
-    expect(head).not.toBeNull();
-    // No chip row above the shelf: the chips live in the heading, beside See all once the shelf has more than a row.
+    fireEvent.click(screen.getByRole('tab', { name: 'Discover' }));
+    const row = await screen.findByRole('group', { name: 'Moods' });
     expect(document.querySelectorAll('[role="group"][aria-label="Moods"]')).toHaveLength(1);
-    expect(within(head).getAllByRole('button').map((b) => b.textContent)).toEqual([...MOODS]);
-    expect(head.closest('.yt-scroll')).not.toBeNull();
-    fireEvent.click(within(head).getByRole('button', { name: 'Relax' }));
-    await screen.findByText('Mood song 0');
-    expect(useMoods.getState().open).toBe('Relax');
-    expect(within(head).getByRole('button', { name: 'Relax' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(within(head).getByRole('button', { name: 'Party' }));
-    await screen.findByText('Mood song 0');
-    expect(useMoods.getState().open).toBe('Party');
-    expect(asked).toEqual(['Relax', 'Party']);
-    // The same heading still holds the chips, with See all at its right.
-    expect(within(head).getByRole('button', { name: /See all/ })).toBeTruthy();
+    expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual([...MOODS]);
+    expect(row.closest('.yt-scroll')).not.toBeNull();
+    expect(top().contains(row)).toBe(false);
   });
 });
 
@@ -242,7 +222,7 @@ describe('the one header row on Spotify', () => {
     await screen.findByRole('searchbox');
     mocks.set('wall2_youtube_status', () => signedIn);
     fireEvent.click(within(top()).getByRole('radio', { name: 'YouTube Music' }));
-    await screen.findByRole('tab', { name: 'For you' });
+    await screen.findByRole('tab', { name: 'Discover' });
     expect(screen.queryByRole('searchbox')).toBeNull();
     expect(screen.getByRole('button', { name: 'Search YouTube Music' })).toBeTruthy();
   });

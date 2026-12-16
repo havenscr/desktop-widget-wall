@@ -3,6 +3,7 @@ import { IconX } from '@tabler/icons-react';
 import type { YtVideo } from '../../music/youtube';
 import { tip } from '../../ui/HoverTip';
 import { divLine, songsLine } from './model';
+import { UPNEXT_LINE } from './musicLists';
 import { jump, removeQueued, upcomingGroups, useYtQueue } from './queue';
 import { YtEmpty, YtRows, YtThumb } from './YtParts';
 
@@ -45,6 +46,7 @@ export function UpNextList() {
   }
   return (
     <div className="yt-scroll yt-rowscroll" tabIndex={0} role="region" aria-label="Up next">
+      <p className="yt-tabline">{UPNEXT_LINE}</p>
       {rows.length === 0 ? <YtEmpty text="Nothing queued yet" /> : <YtRows items={rows} numbers={numbers} before={before} onPlay={(i) => jump(at[i]!)} />}
     </div>
   );

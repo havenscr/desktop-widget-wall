@@ -9,7 +9,7 @@ import { useOpenAlarms } from '../home/useSecurity';
 import { usePlaceStore } from '../state/places';
 import { tip } from '../ui/HoverTip';
 import { useVisible } from '../ui/useVisible';
-import { YtmDownChip } from './ytmusic/YtmDownChip';
+import { YtmDownChip, DiscoverDownChip } from './ytmusic/YtmDownChip';
 import { needsCard, STATUS_MAX_DOTS, statusCard, statusMarks, type FocusSeen, type StatusSummary } from './model';
 
 export const STATUS_POLL_MS = 60_000;
@@ -111,6 +111,7 @@ export function StatusLine() {
         {alarms > 0 ? <AlarmChip className="u-cap-net" mark /> : null}
       </div>
       <YtmDownChip />
+      <DiscoverDownChip />
       {needs > 0 ? (
         <button
           type="button"

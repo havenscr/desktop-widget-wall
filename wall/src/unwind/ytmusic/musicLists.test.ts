@@ -61,9 +61,9 @@ describe('the kind of a list', () => {
 
   it('gives each tile its second line', () => {
     expect(tileLine(list(MIX))).toBe('Your mix');
-    expect(tileLine(list(CURATED, { count: 75 }))).toBe('75 songs');
+    expect(tileLine(list(CURATED, { count: 75 }))).toBe('Playlist · 75 songs');
     expect(tileLine(list(CURATED))).toBe('Playlist');
-    expect(tileLine(list(ALBUM, { channel: 'Mira Vale - Topic' }))).toBe('Mira Vale');
+    expect(tileLine(list(ALBUM, { channel: 'Mira Vale - Topic' }))).toBe('Album · Mira Vale');
     expect(tileLine(list(ALBUM))).toBe('Album');
     expect(tileLine(list(MIX, { web: true }))).toBe(WEB_LINE);
   });
@@ -207,7 +207,7 @@ describe('adding a list', () => {
     expect(lists()[0]!.title).toBe('Album');
     await settle();
     expect(lists()[0]).toEqual(list(ALBUM, { title: 'Harbor Mother', channel: 'Mira Vale - Topic', count: 12, cover: 'Ab3dEfGh1jK', infoAt: T0 }));
-    expect(tileLine(lists()[0]!)).toBe('Mira Vale');
+    expect(tileLine(lists()[0]!)).toBe('Album · Mira Vale');
   });
 
   it('refuses a bad link, one already there, and a full shelf', async () => {
