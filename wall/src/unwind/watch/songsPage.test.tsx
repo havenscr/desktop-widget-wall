@@ -272,6 +272,8 @@ describe('when the read fails', () => {
     };
     await open();
     expect($('.w-songspage .yt-state')!.textContent).toContain(line);
+    // Nothing was counted, so no "0 videos".
+    expect($('.w-songspage .sp-line')!.textContent).toBe('YouTube');
     expect(($('.w-songspage .yt-openyt') as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -349,6 +351,11 @@ describe('the openers, and the way back to each', () => {
     expect($('.lib')).toBeNull();
     expect(page()).not.toBeNull();
     expect(page()!.contains(document.activeElement)).toBe(true);
+    // Back is to the list, not to the Library.
+    await escape();
+    await flush(600);
+    expect($('.lib')).toBeNull();
+    expect(document.activeElement).toBe(chevron('Weekend list'));
   });
 
   it('a channel page is still there, under the songs page, with its tab', async () => {
@@ -404,6 +411,16 @@ describe('the openers, and the way back to each', () => {
     expect(page()).not.toBeNull();
     expect(page()!.contains(document.activeElement)).toBe(true);
     await escape();
+    expect(document.activeElement).toBe($$('.u-pin')[0]);
+    // The same with results on the card: the pins are outside them.
+    act(() => useWatchSearch.setState({ open: true, query: 'rain', found: { channel: null, playlists: [], videos: [], loading: false, problem: null } }));
+    await flush();
+    act(() => void fireEvent.contextMenu($$('.u-pin')[0]!));
+    await flush();
+    await click($$('.u-pin-menu [role="menuitem"]').find((e) => e.textContent === 'Songs'));
+    await flush(50);
+    await escape();
+    expect(useWatchSearch.getState().open).toBe(true);
     expect(document.activeElement).toBe($$('.u-pin')[0]);
   });
 

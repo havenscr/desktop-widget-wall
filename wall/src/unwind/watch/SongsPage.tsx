@@ -29,9 +29,9 @@ const NONE_TIP = 'None of these videos plays outside YouTube';
 const OUTSIDE = { beside: '.w-card' } as const;
 const NO_ROWS: YtVideo[] = [];
 
-/** "41 videos", or "50+ videos" while only the first pages are counted. */
-function countLine(count: number, more: boolean, music: boolean): string {
-  if (count === 0) return music ? 'YouTube Music' : more ? 'Videos' : videosLine(0);
+/** "41 videos", or "50+ videos" while only the first pages are counted; no number before a read has answered (`known`). */
+function countLine(count: number, more: boolean, music: boolean, known: boolean): string {
+  if (count === 0) return music ? 'YouTube Music' : more || !known ? 'YouTube' : videosLine(0);
   const line = music ? `YouTube Music · ${songsLine(count)}` : videosLine(count);
   return more ? line.replace(/(\d) (songs?|videos?)$/, '$1+ $2') : line;
 }
@@ -95,7 +95,7 @@ export function SongsPage({ page }: { page: SongsPageRef }) {
   const playTip = wait ? CALL_TIP : none ? NONE_TIP : null;
   const backTo = page.from === 'results' ? 'Results' : page.from === 'channel' ? 'Channel' : 'Watch list';
   const count = own ? rows.length : (page.count ?? rows.length);
-  const line = countLine(count, !own && page.count === null && more, music);
+  const line = countLine(count, !own && page.count === null && more, music, loaded && !read.problem);
   const art = safeThumb(page.cover) ? page.cover : null;
   const thumbs = rows.flatMap((v) => safeThumb(v.thumb) ?? []);
   const pinArt = (music ? art : null) ?? undefined;
