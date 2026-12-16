@@ -5,7 +5,7 @@ import { useSignalStore } from '../../signals/store';
 import { rowThumb } from '../ytmusic/model';
 import { YtThumb } from '../ytmusic/YtParts';
 import { useRemeasure } from '../../ui/useRemeasure';
-import { dropHistory, pruneHistory, useHistory, HISTORY_DAYS, type HistoryEntry } from './history';
+import { dropHistory, placeOf, pruneHistory, useHistory, HISTORY_DAYS, RESUME_MIN_S, type HistoryEntry } from './history';
 import { libraryHandlers } from './libraryOpen';
 import { defaultLabel, refKey } from './links';
 import { clock } from './ownShared';
@@ -15,8 +15,6 @@ import { closeHistory, pickHistoryTab, useWatchSearch, type HistoryTab } from '.
 import { useWatchStore } from './store';
 
 const PLAYS_LATER = 'Video waits until the call ends';
-/** Under this many seconds in, a video is started from the top, not resumed. */
-const RESUME_MIN_S = 5;
 
 /** "9:48 PM" today, "Mon 9:48 PM" within the week, else "Nov 12, 9:48 PM". */
 export function playedLabel(ms: number, now: number = Date.now()): string {
@@ -51,14 +49,14 @@ export function historyRight(e: HistoryEntry): { text: string; live: boolean } {
   return { text: '', live: false };
 }
 
-/** Where a row starts when pressed: the seconds it would resume at, or null for the top (watched, barely started, live, playlist). */
+/** Where a row starts when pressed: the seconds it would resume at, or null for the top (watched, barely started, live). A playlist's is `placeOf`. */
 export function resumeAt(e: HistoryEntry): number | null {
   return e.kind === 'video' && !e.done && e.at && e.at > RESUME_MIN_S ? e.at : null;
 }
 
 /** What the tip of a row says it will do. */
-function rowTip(e: HistoryEntry): string {
-  if (resumeAt(e) !== null) return 'Plays from where it stopped';
+export function rowTip(e: HistoryEntry): string {
+  if (resumeAt(e) !== null || placeOf(e) !== null) return 'Plays from where it stopped';
   if (e.kind === 'live') return 'Plays the live stream';
   if (e.kind === 'playlist') return 'Plays the playlist';
   return 'Plays from the start';
@@ -71,7 +69,7 @@ function rowTip(e: HistoryEntry): string {
 export function playHistory(e: HistoryEntry, fromStart: boolean): void {
   const st = useWatchStore.getState();
   const ref = { kind: e.kind, id: e.id };
-  const startAt = fromStart ? null : resumeAt(e);
+  const startAt = fromStart ? null : e.kind === 'playlist' ? placeOf(e) : resumeAt(e);
   if (st.saved.some((i) => refKey(i) === refKey(ref))) st.play(ref, startAt, true);
   else st.playPinned(ref, e.label, startAt, true);
 }

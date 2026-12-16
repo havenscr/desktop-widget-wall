@@ -6,8 +6,9 @@ import { useSnoozed } from '../agents/snooze';
 import { agentsStale, useAgents } from '../agents/useAgents';
 import { isPlaying } from '../music/model';
 import { useNowPlayingStore } from '../music/store';
-import { canPlayLastOwn, type LastOwn } from '../unwind/lastOwn';
+import { canPlayLastOwn, lastPlace, type LastOwn } from '../unwind/lastOwn';
 import { useLastPlayed } from '../unwind/lastPlayed';
+import { useHistory } from '../unwind/watch/history';
 import type { WatchRef } from '../unwind/watch/links';
 import { useWatchStore } from '../unwind/watch/store';
 import { ageText, alertRows, type SecuritySummary } from '../home/model';
@@ -118,9 +119,9 @@ export function alarmItem(sec: SecuritySummary | null, status: string, linkOk: b
 /**
  * "Jump back in": the last playlist the wall's own player played, offered as one Play button in the Now heading while nothing plays.
  * Only a playlist that can be started again right now (a Watch playlist still in the saved list); a video,
- * a live stream, no record, or anything playing adds nothing.
+ * a live stream, no record, or anything playing adds nothing. `placed`: the history knows where it stopped, so Play takes it up there.
  */
-export function resumeItem(own: LastOwn | null, saved: readonly WatchRef[], nothingPlays: boolean): ResumeOffer | null {
+export function resumeItem(own: LastOwn | null, saved: readonly WatchRef[], nothingPlays: boolean, placed = false): ResumeOffer | null {
   if (!own || !nothingPlays || own.kind !== 'playlist' || !own.label || !saved.some((i) => i.kind === own.kind && i.id === own.id) || !canPlayLastOwn(own, saved)) return null;
   return {
     key: `resume:${own.kind}:${own.id}`,
@@ -128,14 +129,14 @@ export function resumeItem(own: LastOwn | null, saved: readonly WatchRef[], noth
     title: own.label,
     reason: 'jump back in',
     action: 'Play',
-    actionTip: 'Start this playlist again from the top, in the wall\'s own player',
+    actionTip: placed ? 'Pick this playlist up where it stopped, in the wall\'s own player' : 'Start this playlist again from the top, in the wall\'s own player',
     ref: `${own.kind}:${own.id}`,
   };
 }
 
 let resuming = false;
 
-/** Start the plate's own playlist (its `ref`), when it is still saved; a second press while it starts does nothing. */
+/** Start the plate's own playlist (its `ref`), where it stopped when that is known, when it is still saved; a second press while it starts does nothing. */
 function playResume(item: ResumeOffer): string {
   const id = item.ref?.startsWith('playlist:') ? item.ref.slice('playlist:'.length) : '';
   const st = useWatchStore.getState();
@@ -147,7 +148,9 @@ function playResume(item: ResumeOffer): string {
   setTimeout(() => {
     resuming = false;
   }, 1500);
-  st.play(ref);
+  const place = lastPlace(own);
+  if (place) st.play(ref, place);
+  else st.play(ref);
   return 'Playing the playlist';
 }
 
@@ -243,5 +246,6 @@ export function useResumeOffer(): ResumeOffer | null {
   const known = useNowPlayingStore((s) => s.at > 0);
   // Whether a media session is playing, by its state alone: a player that reports no title or artist still plays.
   const sessionPlays = useNowPlayingStore((s) => isPlaying(s.info));
-  return useMemo(() => resumeItem(own, saved, known && !sessionPlays && !watchPlays), [own, saved, known, sessionPlays, watchPlays]);
+  const placed = useHistory((s) => lastPlace(own, s.items) !== null);
+  return useMemo(() => resumeItem(own, saved, known && !sessionPlays && !watchPlays, placed), [own, saved, known, sessionPlays, watchPlays, placed]);
 }

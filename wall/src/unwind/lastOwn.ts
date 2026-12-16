@@ -1,6 +1,8 @@
+import { placeOf, useHistory, type HistoryEntry } from './watch/history';
 import { isKind, validId, type WatchRef } from './watch/links';
 import { cleanLabel, cleanText, MAX_LABEL } from './watch/saved';
-import { useWatchStore } from './watch/store';
+import type { PlaylistPlace } from './watch/playlistNow';
+import { useWatchStore, type StartFrom } from './watch/store';
 
 /**
  * The last item the wall's own player played, kept across a restart so the top player's Play can start it
@@ -92,12 +94,17 @@ export function canPlayLastOwn(item: LastOwn | null, saved: readonly WatchRef[])
   return item.kind === 'video';
 }
 
+/** Where the remembered playlist is taken up again: the play history's own record of it, or null (from the top). */
+export function lastPlace(item: LastOwn | null, items: readonly HistoryEntry[] = useHistory.getState().items): PlaylistPlace | null {
+  return item?.kind === 'playlist' && item.from === 'watch' ? placeOf(items.find((e) => e.kind === 'playlist' && e.id === item.id)) : null;
+}
+
 /** Start the remembered item again (from its saved position when `resume`) through the existing play path; false when nothing can be started. */
 export function playLastOwn(item: LastOwn | null, opts: { resume?: boolean } = {}): boolean {
   const st = useWatchStore.getState();
   if (!item || !canPlayLastOwn(item, st.saved)) return false;
   const ref = { kind: item.kind, id: item.id } as WatchRef;
-  const startAt = opts.resume && item.kind === 'video' && item.at && item.at > 0 ? item.at : null;
+  const startAt: StartFrom = !opts.resume ? null : item.kind === 'video' && item.at && item.at > 0 ? item.at : lastPlace(item);
   if (item.from === 'watch') {
     if (inSaved(item, st.saved)) {
       if (startAt) st.play(ref, startAt);
