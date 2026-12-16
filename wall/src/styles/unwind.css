@@ -5515,6 +5515,10 @@ button.sp-qrow:hover {
   left: 0;
   z-index: 60;
 }
+/* Opened from inside the Library: above its panel. */
+.u-pin-menu.u-lib-menu[data-over] {
+  z-index: 71;
+}
 .u-pin-menu.u-lib-menu button {
   /* Icon, label, and the chevron of a row that opens something: a third column, never a second grid row. */
   grid-template-columns: 24px minmax(0, 1fr) auto;

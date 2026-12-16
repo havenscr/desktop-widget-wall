@@ -526,7 +526,8 @@ function measureWatchLibrary() {
       if (cols !== 3 && rows >= 3 * (mode === 'list' ? 12 : 8)) fails.push('the ' + mode + ' view has ' + cols + ' columns in view (3)');
       const wide = document.querySelector('.lib-grid.two') ? 456 : 296; for (const e of items) { const w = e.getBoundingClientRect().width; if (Math.abs(w - wide) > 1.5) { fails.push('a column is ' + r0(w) + ' px wide (' + wide + ')'); break; } }
       if (lefts.length > 1 && Math.abs(lefts[1] - lefts[0] - wide - 24) > 1.5) fails.push('the columns are ' + (lefts[1] - lefts[0]) + ' px apart (' + (wide + 24) + ')');
-      const perCol = { list: titled ? 12 : 13, small: 8 }[mode];
+      // Fewer items than fill the columns are spread evenly over them.
+      const perCol = Math.min({ list: titled ? 12 : 13, small: 8 }[mode], Math.ceil(rows / (document.querySelector('.lib-grid.two') ? 2 : 3)));
       const col0 = seen.filter((e) => Math.round(e.getBoundingClientRect().left) === lefts[0]).length;
       if (rows > perCol && col0 !== perCol) fails.push('a column holds ' + col0 + ' rows (' + perCol + ')');
     }

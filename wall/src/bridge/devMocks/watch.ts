@@ -518,12 +518,12 @@ export function registerWatchMocks(): void {
   // The feeds answer on every mock wall (unknown ids get no answer), so a channel followed from the mock search reads its uploads.
   registerChannelMocks();
   if (knob('wchan')) registerChannelResolveMock();
-  // The channel page draws its uploads' pictures from the id: drawn motifs, so no request leaves the page.
+  // The hovered card and the Library show pictures by default, and the channel page its uploads': drawn from the id, so no request leaves the page.
+  ownThumb.url = drawnThumb;
   if (knob('wchanpage')) ownThumb.url = (id) => (/^chv\d{8}$/.test(id) ? motif(Number(id.slice(3)) * 5 + 1) : drawnThumb(id));
   framePoster.render = knob('wposter') === 'bright' ? brightPoster : poster;
   const list = knob('wlist') ?? 'three';
   const ownState = knob('wown');
-  if (ownState || knob('wmode') || knob('wgroup') || knob('wcover')) ownThumb.url = drawnThumb;
   try {
     const ytOwnKnob = knob('ytown');
     const yt = ytOwnKnob ? ytOwn(ytOwnKnob) : null;

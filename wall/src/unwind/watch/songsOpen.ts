@@ -77,11 +77,14 @@ export function openList(ref: ListRef): boolean {
   // The count of the result it was opened from, else the one Listen keeps with its own lists. Never a read of its own.
   const told = ref.count ?? (ref.kind === 'playlist' ? useMusicLists.getState().lists.find((l) => l.id === ref.id)?.count : null);
   const count = typeof told === 'number' && Number.isFinite(told) && told > 0 ? Math.floor(told) : null;
-  watch.setTab('watch');
-  usePlaceStore.getState().setActive('unwind');
-  // The playlist editor and the follow view give the card up, as they do for a channel page.
-  useOwnLists.getState().setOpen(null);
-  setFollow(false);
+  // Inside the Library the page is drawn there: the card behind stays as it is.
+  if (from !== 'library') {
+    watch.setTab('watch');
+    usePlaceStore.getState().setActive('unwind');
+    // The playlist editor and the follow view give the card up, as they do for a channel page.
+    useOwnLists.getState().setOpen(null);
+    setFollow(false);
+  }
   opening += 1;
   useSongRows.setState(blank(ref.kind === 'playlist' ? ref.id : null), true);
   useWatchSearch.setState({
@@ -123,7 +126,11 @@ export function closeSongs(): void {
       // The card behind the Library may hold the same row: the focus stays in the Library.
       const lib = from === 'library' ? document.querySelector<HTMLElement>('.lib') : null;
       const to = lib ? (openerEl(opener, lib) ?? lib.querySelector<HTMLElement>('.lib-filter')) : (openerEl(opener) ?? document.querySelector<HTMLElement>('.w-card .w-play, .w-card .w-paste'));
+      // A chevron in the Library's list and small views is only drawn while its row is hovered or holds the focus: the row's name first, then the chevron.
+      if (lib && to) to.closest('.w-row')?.querySelector<HTMLElement>('.w-play')?.focus({ preventScroll: true });
       to?.focus({ preventScroll: lib !== null });
+      // Nothing there could take it (a row that cannot play during a call): the panel does, so Escape still closes the Library.
+      if (lib && !lib.contains(document.activeElement)) lib.focus({ preventScroll: true });
     }, 0);
   }
 }
