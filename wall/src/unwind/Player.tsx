@@ -16,10 +16,11 @@ import { useSkyKeepClear } from '../horizon/sky';
 import { useNowPlaying } from '../music/useNowPlaying';
 import { useVisible } from '../ui/useVisible';
 import { useLastPlayed } from './lastPlayed';
-import { canPlayLastOwn, playLastOwn } from './lastOwn';
+import { canPlayLastOwn, lastPlace, playLastOwn } from './lastOwn';
 import { isWallPlayer, ON_THE_WALL, PICK_IN_WATCH, shownSource } from './ownSource';
 import { beforeSpotify } from './oneSource';
 import { isSpotifySong, useConfirmSpotify, useSpotifySeen } from './spotifySource';
+import { useHistory } from './watch/history';
 import { useOwnView } from './watch/ownPlay';
 import { ownThumb } from './watch/OwnParts';
 import { useWatchStore } from './watch/store';
@@ -156,6 +157,7 @@ export function Player() {
   // not a known player) carries the title of the saved item: after a restart Windows keeps that stopped session with its
   // title while the stores are empty.
   const own = lastPlayed.own;
+  const ownPlace = useHistory((s) => lastPlace(own, s.items) !== null);
   const ownLabel = own ? watchTitle(own.label) : undefined;
   const sessionIsOwn = quiet && !!info?.title && ownVideo && !!ownLabel && sessionTitle === ownLabel;
   const recordIsWall = quiet && !info?.title && !!lastPlayed.last && isWallPlayer(lastPlayed.last.source);
@@ -247,7 +249,7 @@ export function Player() {
     ownKnown ? (
       <button type="button" className="u-again" onClick={startOwn}>
         <IconPlayerPlayFilled size={22} aria-hidden="true" />
-        {own && own.from === 'watch' && own.at && own.at > 5 ? 'Resume' : 'Play again'}
+        {own && own.from === 'watch' && ((own.at && own.at > 5) || ownPlace) ? 'Resume' : 'Play again'}
       </button>
     ) : (
       <div className="u-again-off">{PICK_IN_WATCH}</div>

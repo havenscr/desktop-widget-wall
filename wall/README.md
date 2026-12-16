@@ -1651,7 +1651,7 @@ the centre card; the date line takes it through the frame's `ClockSlot` portal.
   layout on purpose and must fail; `-- --self-test` runs every such case and passes only
   if each one failed with the FAIL line for the side it broke. jsdom has no layout, so the unit tests cannot check this; CI does
   not run it either.
-- **Jump back in** (Work): when nothing plays, the Now heading carries a mint Play button, labelled with the last playlist the wall's own player played, on every page (`resumeItem` and `useResumeOffer` in `src/work/forYou.ts`, the button in `Keys.tsx`). It is not a thing waiting on you, so it is kept out of `useForYou`: it is never a plate, never counts, never makes the For you chip, dot or page, never adds to "+N more" and Auto never jumps for it. It shrinks to a 40 by 32 Play icon (name in its tooltip) when the heading is tight: while the chip shows, beside "+N more", or when the measured heading overflows (the first thing to give way). The source is the record Listen already keeps (`lastOwn.ts`, through `useLastPlayed().own`): no new read, no new record. It shows only for a Watch playlist still in the saved list, once the first media read has answered with nothing playing and the wall's own player is idle. Play starts that playlist (`item.ref`) once. Mock knob `?wjump=playlist|video|none` (with `watch=mock`); states and a deliberate break in `scripts/areas/jump-back-in.mjs`.
+- **Jump back in** (Work): when nothing plays, the Now heading carries a mint Play button, labelled with the last playlist the wall's own player played, on every page (`resumeItem` and `useResumeOffer` in `src/work/forYou.ts`, the button in `Keys.tsx`). It is not a thing waiting on you, so it is kept out of `useForYou`: it is never a plate, never counts, never makes the For you chip, dot or page, never adds to "+N more" and Auto never jumps for it. It shrinks to a 40 by 32 Play icon (name in its tooltip) when the heading is tight: while the chip shows, beside "+N more", or when the measured heading overflows (the first thing to give way). The source is the record Listen already keeps (`lastOwn.ts`, through `useLastPlayed().own`): no new read, no new record. Play takes the playlist up where it stopped when the play history knows (see "A playlist resumes where it stopped"), else from the top; the tip says which. It shows only for a Watch playlist still in the saved list, once the first media read has answered with nothing playing and the wall's own player is idle. Play starts that playlist (`item.ref`) once. Mock knob `?wjump=playlist|video|none` (with `watch=mock`); states and a deliberate break in `scripts/areas/jump-back-in.mjs`.
 - **Review script areas** (`wall/scripts/areas/`): new gallery states and fit-check
   variants, measurements, rules and deliberate breaks live in one area file. Both scripts
   discover the files in sorted order and reject duplicate state names, measurement keys,
@@ -2980,6 +2980,20 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   arrows move, Enter is the buttons' own, Escape backs out of the choice and then closes with the focus on the plus,
   Tab or a click outside closes, and scrolling, changing tabs, a new search answer or the playlists read again close it. It reads nothing from YouTube (no quota); the id is checked in the
   Watch list's shape and the title is display text only. Fit area `watch-playlist-menu`.
+- **A playlist resumes where it stopped** (`history.ts` `placeOf`, `lastOwn.ts` `lastPlace`, `PlayerFrame.tsx`): the
+  playlist's entry in the play history (`wall2-play-history`, 30 days, 200 entries) also holds the id of the video that
+  was on (`video`), the whole seconds into it (`at`) and `shuffle` when it was on; an entry without them starts from the
+  top. It is written when the song changes, on a shuffle press, a pause, a stop and as the page closes, and every 15
+  seconds between, so a power cut loses at most that. There is no setting: it is the Resume that single videos have, on a
+  press and never by itself after a restart (Resume on Watch and Listen, a row of Played, Jump back in on Work); playing
+  the playlist from the list, a pin or Replay starts from the top. The frame loads the playlist as usual, muted, finds
+  the saved video by its id in the ids the player reports (shuffle changes the rows), then sends `playVideoAt`, `seekTo`
+  and, last, `setShuffle` (the mix after it is a new one). A video the list no longer holds or the player refuses leaves
+  an ordinary start with no error, and after 8 seconds of playing without reaching it the sound comes on all the same. The first
+  song never overwrites the place while that goes on, nor does a call that stops the start. The end of the last song
+  clears it. One refused song in a playlist that has played leaves its entry, place and Resume alone; a playlist that
+  never plays is dropped from the history as before. Repeat is not kept. Not covered: playlists made on the wall and the YouTube library's queue, which play one
+  video at a time from an order held in memory only.
 - **Search history** (`searchHistory.ts`, `SearchedTab.tsx`, `HistoryPanel.tsx`): the panel the empty search box
   opens has a Played | Searched tab switch (tab roles; Left, Right, Home and End move between them) beside the Watch
   list button. It opens on Played, which is the play history as before; the last tab used is kept for the session only

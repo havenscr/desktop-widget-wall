@@ -4,6 +4,7 @@ import { playerName, sourceKey } from '../music/players';
 import { useNowPlayingStore } from '../music/store';
 import { loadLastOwn, saveLastOwn, saveLastOwnAt, type LastOwn } from './lastOwn';
 import { noteHistory, dropHistory, recordStart } from './watch/history';
+import { embedShuffle, useEmbedModes } from './watch/playModes';
 import { useWatchSearch } from './watch/searchStore';
 import { useWatchStore } from './watch/store';
 import { readLastPlayed, writeLastPlayed, type LastPlayed } from './model';
@@ -58,7 +59,7 @@ useWatchStore.subscribe((s, prev) => {
     if (p.kind !== 'twitch') {
       // A picture address only when a search result for this video is already on hand; nothing is fetched for the history.
       const thumb = p.kind === 'video' ? useWatchSearch.getState().found?.videos.find((v) => v.id === p.id)?.thumb ?? null : null;
-      recordStart({ ref: { kind: p.kind, id: p.id }, label: p.label, thumb, channel: s.report.channel, startAt: p.kind === 'video' ? s.startAt : null });
+      recordStart({ ref: { kind: p.kind, id: p.id }, label: p.label, thumb, channel: s.report.channel, startAt: p.kind === 'video' ? s.startAt : null, place: s.startPlace });
     }
   }
   if (!fresh && prev.playing && prev.playing.label === p.label && prev.source === s.source) return;
@@ -107,6 +108,13 @@ function flushHistory(s: ReturnType<typeof useWatchStore.getState>, force: boole
   const base = { channel: r.channel, title: r.title, count: r.count, index: r.index };
   const ref = { kind: p.kind, id: p.id };
   if (!force && Date.now() - lastHistWrite < AT_EVERY_MS) return;
+  if (p.kind === 'playlist') {
+    // A resumed playlist writes nothing until its own video is on: the first one, which loads before it, must not overwrite the place.
+    if (s.startPlace && !r.place && !r.ended) return;
+    noteHistory(ref, { ...base, place: r.place, shuffle: embedShuffle(s), ended: r.ended });
+    if (r.place) lastHistWrite = Date.now();
+    return;
+  }
   // Not before the picture plays (or the time reaches the asked start): an early 0 must not overwrite the resume point.
   const reached = r.started || (s.startAt !== null && r.time !== null && r.time >= s.startAt - START_SLACK_S);
   if (p.kind !== 'video' || (!reached && !r.ended) || (r.time === null && !r.ended)) {
@@ -138,7 +146,9 @@ useWatchStore.subscribe((s, prev) => {
   // Another item took the frame: the one before keeps where it got to.
   if (prev.playing && !sameItem(prev.playing, s.playing)) flushHistory(prev, true);
   const r = s.report;
-  const err = r.error !== null && r.error !== prev.report.error;
+  // One refused song of a playlist that has played (or is taken up again) is not the playlist refused: it keeps its entry and place.
+  const oneSong = s.playing.kind === 'playlist' && (r.started || s.startPlace !== null);
+  const err = r.error !== null && r.error !== prev.report.error && !oneSong;
   if (err) {
     dropHistory({ kind: s.playing.kind === 'own' ? 'video' : s.playing.kind, id: s.playing.id });
     const own = useLastPlayed.getState().own;
@@ -151,7 +161,7 @@ useWatchStore.subscribe((s, prev) => {
     }
     return;
   }
-  if (sameItem(prev.playing, s.playing) && (r.channel !== prev.report.channel || r.title !== prev.report.title || r.count !== prev.report.count || r.index !== prev.report.index)) flushHistory(s, true);
+  if (sameItem(prev.playing, s.playing) && (r.channel !== prev.report.channel || r.title !== prev.report.title || r.count !== prev.report.count || r.index !== prev.report.index || r.place?.video !== prev.report.place?.video)) flushHistory(s, true);
   // The item was started again after an error, or its picture played: not refused any more.
   if ((prev.report.error !== null && r.error === null && sameItem(prev.playing, s.playing)) || (r.started && !prev.report.started)) clearBad();
   if (s.paused && !prev.paused) (flushAt(s), flushHistory(s, true));
@@ -160,6 +170,11 @@ useWatchStore.subscribe((s, prev) => {
     if (Date.now() - lastAtWrite >= AT_EVERY_MS) flushAt(s);
     flushHistory(s, false);
   }
+});
+
+// Shuffle pressed on the playlist now on: kept at once, so a restart right after it still knows.
+useEmbedModes.subscribe((e, prev) => {
+  if (e.key !== null && e.key === prev.key && e.shuffle !== prev.shuffle) flushHistory(useWatchStore.getState(), true);
 });
 
 if (typeof window !== 'undefined') {

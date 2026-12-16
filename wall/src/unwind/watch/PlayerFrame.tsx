@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { refKey, type WatchRef } from './links';
 import { playerLink } from './playerLink';
-import { loopsAtEnd, replaysAtEnd } from './playModes';
-import { takePlaylistReport } from './playlistNow';
-import { useWatchStore } from './store';
+import { loopsAtEnd, replaysAtEnd, restoreShuffle } from './playModes';
+import { takePlaylistReport, usePlaylistNow } from './playlistNow';
+import { useWatchStore, type PlayerReport } from './store';
 import {
   commandMessage,
   embedUrl,
@@ -35,6 +35,8 @@ export const HANDSHAKE_TRIES = 10;
 export const REPORT_EVERY_MS = 1000;
 /** A change of the level under the clock reaches the player at most this often (the last value always does). */
 export const LEVEL_EVERY_MS = 100;
+/** How long a resumed playlist may play (silently) before its saved video is on; after that it plays on as an ordinary start. */
+export const RESUME_WAIT_MS = 8000;
 
 export { playerLink };
 
@@ -60,6 +62,12 @@ export function takeVideoInfo(item: WatchRef, info: Pick<PlayerInfo, 'videoId' |
   if (info.title !== undefined) st.fillLabel(refKey(item), info.title);
 }
 
+/** The place this play was asked to start at, still to be gone to; null for an ordinary start. */
+function startingPlace(): { video: string; at: number; shuffle: boolean; sent: boolean } | null {
+  const p = useWatchStore.getState().startPlace;
+  return p ? { ...p, sent: false } : null;
+}
+
 function pageHidden(): boolean {
   return typeof document !== 'undefined' && document.visibilityState === 'hidden';
 }
@@ -75,6 +83,11 @@ function pageHidden(): boolean {
  * message interface for a frame and is stopped by removing it. While the stage is out of sight
  * (`shown` false) the pointer never reaches it, whatever the player asked for; the element itself
  * is the same one either way (only its class changes), so the player never reloads.
+ *
+ * A playlist asked to start at a place (`startPlace`) loads as any playlist does; once the player has named its videos,
+ * the saved one is found by id, started by its row, sought to its seconds, and shuffle is turned on last (it keeps the
+ * video that plays). Until then it is muted and reports no place. A video the list no longer holds, or that the player
+ * refuses, leaves an ordinary start.
  */
 export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; title: string; shown?: boolean }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -106,6 +119,11 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   const posted = useRef<number | null>(null);
   const volTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const volSentAt = useRef(0);
+  // A playlist's resume still to be done (`sent`: its video was asked for), the last video the player named, and whether it plays.
+  const resume = useRef(item.kind === 'playlist' ? startingPlace() : null);
+  const resumeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const onVideo = useRef<string | null>(null);
+  const isPlaying = useRef(false);
 
   // Posts go only to the loaded frame's own window and only to the exact embed origin, never `*`.
   const post = (msg: string): boolean => {
@@ -129,11 +147,50 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   };
 
   const fullVolume = () => {
-    if (useWatchStore.getState().muted) post(commandMessage('mute'));
+    if (useWatchStore.getState().muted || resume.current) post(commandMessage('mute'));
     else {
       post(commandMessage('unMute'));
       sendLevel();
     }
+  };
+
+  // The resume is over, done or given up: the sound comes on and the place is followed from here.
+  const endResume = () => {
+    clearTimeout(resumeTimer.current);
+    resumeTimer.current = undefined;
+    resume.current = null;
+    fullVolume();
+  };
+
+  /** One report while a resume waits: ask for the saved video once its row is known, then seek and shuffle once it plays. */
+  const stepResume = () => {
+    const want = resume.current;
+    if (!want) return;
+    if (isPlaying.current && resumeTimer.current === undefined) resumeTimer.current = setTimeout(endResume, RESUME_WAIT_MS);
+    const now = usePlaylistNow.getState();
+    const ids = now.key === refKey(item) ? now.ids : null;
+    const st = useWatchStore.getState();
+    if (!want.sent) {
+      if (!ids) return;
+      const row = ids.indexOf(want.video);
+      if (row < 0) {
+        endResume();
+        return;
+      }
+      // Asking for a row starts it, so a pause the owner pressed meanwhile holds the resume back until play.
+      if (st.paused) return;
+      if (row !== st.report.index) {
+        if (!post(commandMessage('playVideoAt', [row]))) return;
+        isPlaying.current = false;
+      }
+      want.sent = true;
+    }
+    if (!isPlaying.current || (onVideo.current !== want.video && ids?.[st.report.index] !== want.video)) return;
+    if (want.at > 0) post(commandMessage('seekTo', [want.at, true]));
+    if (want.shuffle) restoreShuffle();
+    onVideo.current = want.video;
+    st.setReport({ place: { video: want.video, at: want.at } });
+    endResume();
   };
 
   const followPlayer = (paused: boolean) => {
@@ -173,13 +230,31 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
       // The pause sent at the frame's load can come before the player listens: the first word heard from it is the
       // moment to say again that it should be paused, once. Nothing here ever asks it to play.
       if (first && st.paused) post(commandMessage('pauseVideo'));
-      if (info.error !== undefined) st.setReport({ error: info.error });
+      if (info.error !== undefined) {
+        // The saved video is refused (removed, private): the playlist starts from its first one, as if nothing was saved.
+        if (resume.current?.sent) {
+          post(commandMessage('playVideoAt', [0]));
+          endResume();
+        } else st.setReport({ error: info.error });
+      }
       if (info.ready) fullVolume();
       const list: { count?: number; index?: number } = {};
       if (info.count !== undefined) list.count = info.count;
       if (info.index !== undefined) list.index = info.index;
       if (Object.keys(list).length) st.setReport(list);
       takeVideoInfo(item, info);
+      if (info.state !== undefined) isPlaying.current = info.state === 'playing';
+      // Set when this very report ends the resume: its time is from before the seek.
+      const resuming = resume.current !== null;
+      if (item.kind === 'playlist') {
+        if (info.videoId !== undefined) onVideo.current = info.videoId;
+        if (resuming) stepResume();
+        else {
+          // A video that is not one of the playlist's own (an advert) never becomes its place.
+          const v = onVideo.current;
+          if (v && useWatchStore.getState().report.place?.video !== v && usePlaylistNow.getState().ids?.includes(v)) st.setReport({ place: { video: v, at: null } });
+        }
+      }
       if (info.state === 'playing') {
         playingIndex.current = useWatchStore.getState().report.index;
         followPlayer(false);
@@ -247,11 +322,13 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
       const newLength = length > 0 && length !== held && item.kind !== 'live';
       if (!newLength && (pageHidden() || now - lastReport.current < REPORT_EVERY_MS)) return;
       lastReport.current = now;
-      const pos: { time?: number; duration?: number } = {};
+      const pos: Partial<PlayerReport> = {};
       if (info.time !== undefined) pos.time = Math.floor(info.time);
       else if (length > 0 && useWatchStore.getState().report.time === null) pos.time = 0;
       if (info.duration !== undefined && (length > 0 || !held)) pos.duration = length;
       if (length > 0) noLength.current = false;
+      const place = useWatchStore.getState().report.place;
+      if (!resuming && place && place.video === onVideo.current && info.time !== undefined) pos.place = { video: place.video, at: Math.floor(info.time) };
       st.setReport(pos);
     };
     window.addEventListener('message', on);
@@ -324,6 +401,8 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
     () => () => {
       clearTimeout(volTimer.current);
       volTimer.current = undefined;
+      clearTimeout(resumeTimer.current);
+      resumeTimer.current = undefined;
     },
     [],
   );

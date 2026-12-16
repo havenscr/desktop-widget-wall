@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import { refKey, type WatchRef } from './links';
 
+/** Where a playlist is taken up again: the video by its id (shuffle changes the rows), the seconds into it, and shuffle. */
+export interface PlaylistPlace {
+  video: string;
+  /** Whole seconds into that video; 0 is its start. */
+  at: number;
+  shuffle: boolean;
+}
+
 /**
  * The title of the video a YouTube playlist in Watch's frame is on, as the player reported it (`videoData.title`).
  * The store's `report.title` holds a single video's or live stream's title only (history, the shown title and the
