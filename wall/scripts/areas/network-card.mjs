@@ -38,6 +38,8 @@ function measureNet() {
       if (b) b.textContent = 'A new device with a very long name joined the guest network and asked for the printer, the cameras and the door locks';
     }
     if (kind === 'quietlong') {
+      const d = card.querySelector('.shield-door-txt span');
+      if (d) d.textContent = '100 alarms in 24 h';
       const t = card.querySelector('.shield-fact:last-child span');
       if (t) t.textContent = '123456 devices, 1234567 blocked, 4567 alarms';
     }
@@ -54,6 +56,18 @@ function measureNet() {
     // The title is never cut: no ellipsis in effect, nothing hidden by a line clamp; one line when it fits, two when not.
     const title = card.querySelector('.shield-title');
     if (title && (title.scrollWidth > title.clientWidth + 1 || title.scrollHeight > title.clientHeight + 1)) out.push('net card: the title "' + title.textContent + '" is cut off (' + title.scrollWidth + ' by ' + title.scrollHeight + ' in a ' + title.clientWidth + ' by ' + title.clientHeight + ' box)');
+    // A door's name and its second line, and a button's label, are never cut, and keep 6 px to spare so a renderer with slightly wider type does not cut them.
+    // The room is measured from the door (or button) itself, since a short line's own box is only as wide as its text; the text's width comes from a range.
+    for (const e of card.querySelectorAll('.shield-door-txt b, .shield-door-txt span, .shield-btn')) {
+      const g = document.createRange();
+      g.selectNodeContents(e);
+      const t = g.getBoundingClientRect();
+      const host = e.closest('.shield-door, .shield-btn');
+      const hb = r(host);
+      const hs = getComputedStyle(host);
+      const room = hb.right - parseFloat(hs.paddingRight) - parseFloat(hs.borderRightWidth) - t.left;
+      if (e.scrollWidth > e.clientWidth + 1 || t.width > room - 6) out.push('net card: the door text "' + e.textContent.trim() + '" is cut off or within 6 px of it (' + Math.round(t.width * 10) / 10 + ' px of text in ' + Math.round(room * 10) / 10 + ' px of room)');
+    }
     // The newest alert's line is a button with a hit area of 40 px or more.
     const newest = card.querySelector('.shield-new');
     if (WANT.busy && !newest) out.push('net card: the newest alert\'s line is missing');
@@ -181,7 +195,7 @@ export default {
         if (!/[?&]netcheck=/.test(variantEntry.q)) return false;
         for (const failure of results.network) emit(`  FAIL ${failure}`);
         if (results.network.length) return true;
-        emit('  ok   net card: today\'s size, 16 px clear of the edge, nothing overlapping, the right side filled, text 16 px or more, the title never cut, the newest alert 40 px high, long text ends in an ellipsis');
+        emit('  ok   net card: today\'s size, 16 px clear of the edge, nothing overlapping, the right side filled, text 16 px or more, the title and the door text never cut, the newest alert 40 px high, long text ends in an ellipsis');
         return false;
       },
     },
@@ -194,6 +208,8 @@ export default {
       'net-gap': { css: '.shield-doors, .shield-aside { margin-right: 60px !important; } .shield-btns { margin-right: 60px !important; }', expect: /^ *FAIL net card: the right side stops [\d.]+ px short/m, appliesTo: (v) => [...DOOR_NAMES, NAMES.quietnone, ...BUSY_NAMES].includes(v.name) },
       'net-text': { css: '.shield-door-txt span, .shield-fact, .shield-hint, .shield-btn { font-size: 12px !important; }', expect: /^ *FAIL net card: text under 16 px in /m, appliesTo: (v) => ALL_NAMES.includes(v.name) },
       'net-ellipsis': { css: '.shield-new b { text-overflow: clip !important; } .shield-fact span { text-overflow: clip !important; }', expect: /^ *FAIL net card: a long line does not end in an ellipsis/m, appliesTo: (v) => v.name === NAMES.busylong || v.name === NAMES.quietlong },
+      // A door's name made wider than its box (what a too-narrow door column does to "Home Security").
+      'net-door-cut': { css: '.shield-door { padding: 0 24px !important; gap: 20px !important; }', expect: /^ *FAIL net card: the door text ".*" is cut off or within 6 px/m, appliesTo: (v) => DOOR_NAMES.includes(v.name) },
       // The door or button count; the facts box; the card kind; a line running under a door; the title cut; the newest alert's line too small.
       'net-doors': { query: '&links=none', expect: /^ *FAIL net card: expected \d buttons, found \d/m, appliesTo: (v) => v.name === NAMES.busy },
       // On the card with no door and nothing sent, the desk's facts (a source of its own) bring the box in: no door is left to miscount.
