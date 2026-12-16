@@ -41,6 +41,8 @@ export const LEVEL_EVERY_MS = 100;
  * the video is on; after that it plays on as an ordinary start. Time paused or spent buffering the saved video does not count.
  */
 export const RESUME_WAIT_MS = 8000;
+/** The most a resume may take from the player's first report, paused and buffering time too: a stall never leaves it muted. */
+export const RESUME_CAP_MS = 30_000;
 /** With no video id from the player since the jump, its index alone is believed once the right one has played this long. */
 export const RESUME_INDEX_MS = 2000;
 /** A resume this close to the video's end (or past it) starts the video from its top: a seek there would end it at once. */
@@ -143,9 +145,10 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   const posted = useRef<number | null>(null);
   const volTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const volSentAt = useRef(0);
-  // A playlist's resume still to be done, its timer, what is left of its wait and since when that runs.
+  // A playlist's resume still to be done, the timers of its wait and its cap, what is left of the wait and since when that runs.
   const resume = useRef(item.kind === 'playlist' ? startingPlace() : null);
   const resumeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const resumeCap = useRef<ReturnType<typeof setTimeout>>(undefined);
   const resumeLeft = useRef(RESUME_WAIT_MS);
   const resumeSince = useRef(0);
   // The saved video is not among the ids of a long list: its place stays as it is.
@@ -196,6 +199,8 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   const endResume = () => {
     clearTimeout(resumeTimer.current);
     resumeTimer.current = undefined;
+    clearTimeout(resumeCap.current);
+    resumeCap.current = undefined;
     resume.current = null;
     fullVolume();
   };
@@ -210,17 +215,22 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
     endResume();
   };
 
+  /** The time is up. With the saved video on (by its id, or by its index when the player names none), what can be done still is. */
+  const giveUpResume = () => {
+    const want = resume.current;
+    if (!want) return;
+    const { ids, index } = listNow();
+    if (want.sent && (onVideo.current ?? ids?.[index]) === want.video) finishResume(want);
+    else endResume();
+  };
+
   /** The resume's wait runs only while it can get anywhere: never while paused, nor while the saved video buffers. */
   const runResumeTimer = () => {
     const want = resume.current;
     const run = !!want && !useWatchStore.getState().paused && (want.sent ? state.current !== 'buffering' : state.current === 'playing');
     if (run && resumeTimer.current === undefined) {
       resumeSince.current = Date.now();
-      resumeTimer.current = setTimeout(() => {
-        // The right video plays and only its length never came: shuffle is still put back.
-        if (want.sent && state.current === 'playing' && onVideo.current === want.video) finishResume(want);
-        else endResume();
-      }, resumeLeft.current);
+      resumeTimer.current = setTimeout(giveUpResume, resumeLeft.current);
     } else if (!run && resumeTimer.current !== undefined) {
       clearTimeout(resumeTimer.current);
       resumeTimer.current = undefined;
@@ -232,6 +242,7 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   const stepResume = (info: PlayerInfo) => {
     const want = resume.current;
     if (!want) return;
+    resumeCap.current ??= setTimeout(giveUpResume, RESUME_CAP_MS);
     // A length that comes with another video's id is that one's.
     if (info.duration && (info.videoId === undefined || info.videoId === want.video)) want.length = Math.floor(info.duration);
     runResumeTimer();
@@ -521,6 +532,8 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
     () => () => {
       clearTimeout(volTimer.current);
       volTimer.current = undefined;
+      clearTimeout(resumeCap.current);
+      resumeCap.current = undefined;
       clearTimeout(resumeTimer.current);
       resumeTimer.current = undefined;
     },

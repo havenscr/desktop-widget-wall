@@ -9,7 +9,7 @@ import { lastPlace, loadLastOwn } from '../lastOwn';
 import { resetLastPlayed, useLastPlayed } from '../lastPlayed';
 import { HISTORY_KEY, placeOf, readHistory, resetHistory, useHistory, type HistoryEntry } from './history';
 import { playHistory, rowTip } from './HistoryPanel';
-import { framePoster, RESUME_INDEX_MS, RESUME_WAIT_MS, SEEK_SETTLE_MS, STRAY_ID_MS } from './PlayerFrame';
+import { framePoster, RESUME_CAP_MS, RESUME_INDEX_MS, RESUME_WAIT_MS, SEEK_SETTLE_MS, STRAY_ID_MS } from './PlayerFrame';
 import { resetPlayModes, useEmbedModes } from './playModes';
 import { SAVED_KEY } from './saved';
 import { resetWatch, useWatchStore } from './store';
@@ -322,7 +322,7 @@ describe('resuming', () => {
     say({ playerState: 1 }, 'initialDelivery');
     await flush(3000);
     act(() => useWatchStore.getState().setPaused(true));
-    await flush(60_000);
+    await flush(RESUME_WAIT_MS + 2000);
     act(() => useWatchStore.getState().setPaused(false));
     // What was left of the wait, not a new one.
     await flush(RESUME_WAIT_MS - 3000 - 100);
@@ -340,7 +340,7 @@ describe('resuming', () => {
     say({ playerState: 1 }, 'initialDelivery');
     await flush(3000);
     act(() => useWatchStore.getState().setPaused(true));
-    await flush(60_000);
+    await flush(RESUME_WAIT_MS + 2000);
     act(() => useWatchStore.getState().setPaused(false));
     await flush(RESUME_WAIT_MS - 3000 + 100);
     expect(lastSound()).toBe(cmd('unMute'));
@@ -350,10 +350,10 @@ describe('resuming', () => {
     await resumed();
     say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
     act(() => useWatchStore.getState().setPaused(true));
-    await flush(60_000);
+    await flush(RESUME_WAIT_MS + 2000);
     act(() => useWatchStore.getState().setPaused(false));
     say({ playerState: 3 });
-    await flush(60_000);
+    await flush(RESUME_WAIT_MS + 2000);
     say({ ...song(IDS, 2), playerState: 1, duration: 180 });
     expect(moves()).toEqual(DONE);
   });
@@ -422,6 +422,89 @@ describe('resuming', () => {
     await flush(RESUME_WAIT_MS + 100);
     expect(moves()).toEqual([cmd('playVideoAt', [2]), cmd('setShuffle', [true])]);
     expect(lastSound()).toBe(cmd('unMute'));
+  });
+
+  it('the right index with another song named to the end of the wait: no seek and no shuffle', async () => {
+    await resumed();
+    say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
+    say({ playlistIndex: 2, videoData: { video_id: vid(1), title: 'Song 1' }, playerState: 1, duration: 100 });
+    await flush(RESUME_WAIT_MS + 100);
+    expect(moves()).toEqual([cmd('playVideoAt', [2])]);
+    expect(lastSound()).toBe(cmd('unMute'));
+  });
+
+  it('no id and no length: the index still brings shuffle back when the wait is over', async () => {
+    await resumed();
+    say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
+    say({ playlistIndex: 2, playerState: 1 });
+    await flush(RESUME_WAIT_MS - 100);
+    say({ currentTime: 7 });
+    expect(moves()).toEqual([cmd('playVideoAt', [2])]);
+    await flush(200);
+    expect(moves()).toEqual([cmd('playVideoAt', [2]), cmd('setShuffle', [true])]);
+    expect(lastSound()).toBe(cmd('unMute'));
+  });
+
+  describe('the cap on the whole resume', () => {
+    it('a song that buffers for ever: the sound is on, the seek and shuffle are sent, and the place is kept and followed', async () => {
+      await resumed();
+      say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
+      say({ ...song(IDS, 2), playerState: 3, duration: 180 });
+      await flush(RESUME_CAP_MS - 100);
+      expect(lastSound()).toBe(cmd('mute'));
+      expect(moves()).toEqual([cmd('playVideoAt', [2])]);
+      await flush(200);
+      expect(lastSound()).toBe(cmd('unMute'));
+      expect(moves()).toEqual(DONE);
+      leave();
+      expect(onDisk()).toMatchObject(KEPT);
+      say({ playerState: 1, currentTime: 43 });
+      await flush(1100);
+      say({ currentTime: 44 });
+      leave();
+      expect(onDisk()!.at).toBe(44);
+    });
+
+    it('buffering with the song never named: the sound is on, nothing more is sent, and what plays next is followed', async () => {
+      await resumed();
+      say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
+      say({ playerState: 3 });
+      await flush(RESUME_CAP_MS + 100);
+      expect(lastSound()).toBe(cmd('unMute'));
+      expect(moves()).toEqual([cmd('playVideoAt', [2])]);
+      say({ ...song(IDS, 1), playerState: 1, currentTime: 0, duration: 100 });
+      await flush(1100);
+      say({ currentTime: 5 });
+      leave();
+      expect(onDisk()).toMatchObject({ video: vid(2), at: 5, index: 2 });
+      expect(moves()).toHaveLength(1);
+    });
+
+    it('counts from the first report, through buffering before the jump', async () => {
+      await resumed();
+      say({ playerState: 3 }, 'initialDelivery');
+      await flush(RESUME_CAP_MS - 5000);
+      say({ ...song(IDS, 0) });
+      expect(moves()).toEqual([cmd('playVideoAt', [2])]);
+      say({ playerState: 3 });
+      await flush(4900);
+      expect(lastSound()).toBe(cmd('mute'));
+      await flush(200);
+      expect(lastSound()).toBe(cmd('unMute'));
+    });
+
+    it('counts through a pause too: the sound is on again and no jump comes after play', async () => {
+      await resumed();
+      say({ playerState: 1 }, 'initialDelivery');
+      act(() => useWatchStore.getState().setPaused(true));
+      await flush(RESUME_CAP_MS - 100);
+      expect(lastSound()).not.toBe(cmd('unMute'));
+      await flush(200);
+      expect(lastSound()).toBe(cmd('unMute'));
+      act(() => useWatchStore.getState().setPaused(false));
+      say({ ...song(IDS, 0), playerState: 1 });
+      expect(moves()).toEqual([]);
+    });
   });
 
   /** Song 3 sought to, and a report from before the seek right after it. */

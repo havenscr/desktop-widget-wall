@@ -2990,8 +2990,9 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   the saved video by its id in the ids the player reports (shuffle changes the rows), then sends `playVideoAt`, `seekTo`
   and, last, `setShuffle` (the mix after it is a new one). A video the list no longer holds or the player refuses leaves
   an ordinary start with no error. The wait for it is 8 seconds of playing, counted again in full from the jump and
-  standing still while paused or while the video buffers; after it the sound comes on all the same. The seek waits for the
-  player to name that video (its index alone counts only when no id comes at all, after 2 seconds of playing) and to give
+  standing still while paused or while the video buffers; after it, or 30 seconds after the player's first report
+  (pauses and stalls count there), the sound comes on all the same, and shuffle too if the saved video is on. The seek waits
+  for the player to name that video (its index alone counts only when no id comes at all, after 2 seconds of playing) and to give
   its length; within 5 seconds of the end or past it there is no seek. Times from before the seek are not kept: the
   seconds are followed again once one is near the target, or after 5 seconds. A video becomes the place only when the
   player names it at the index it is on, so a late report for the one before changes nothing. The player names only about
