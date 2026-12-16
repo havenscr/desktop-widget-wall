@@ -100,7 +100,7 @@ pub fn line(event: Event, reason: Reason, status: u16, elapsed_ms: u128) -> Stri
 
 /// Count lines: a fixed event word and fixed key words with small numbers, nothing else.
 #[derive(Clone, Copy)]
-pub enum CountEvent { LiveFindUploads, LiveFindActive, LiveFindUpcoming, LiveDetails, LiveOwner, ListInfo, PlaylistSearch, MusicAll, MusicFeatured, MusicAlbums, MusicCanary }
+pub enum CountEvent { LiveFindUploads, LiveFindActive, LiveFindUpcoming, LiveDetails, LiveOwner, ListInfo, PlaylistSearch, MusicAll, MusicFeatured, MusicAlbums, MusicCanary, MusicDiscover }
 impl CountEvent {
     fn word(self) -> &'static str {
         match self {
@@ -115,12 +115,13 @@ impl CountEvent {
             Self::MusicFeatured => "music-featured",
             Self::MusicAlbums => "music-albums",
             Self::MusicCanary => "music-canary",
+            Self::MusicDiscover => "music-discover",
         }
     }
 }
 
 #[derive(Clone, Copy)]
-pub enum Key { Items, Ids, Kept, Found, Asked, Back, Live, Upcoming, Other, Foreign, Reader, Slot, Missing, ThumbVi, ThumbSp, ThumbGu, ThumbOther, MusicRaw, MusicKept, MusicDropped, MusicUnknown, MusicThumbDrop }
+pub enum Key { Items, Ids, Kept, Found, Asked, Back, Live, Upcoming, Other, Foreign, Reader, Slot, Missing, ThumbVi, ThumbSp, ThumbGu, ThumbOther, MusicRaw, MusicKept, MusicDropped, MusicUnknown, MusicThumbDrop, Albums, Videos, Moods }
 impl Key {
     fn word(self) -> &'static str {
         match self {
@@ -146,6 +147,9 @@ impl Key {
             Self::MusicDropped => "dropped",
             Self::MusicUnknown => "unknown",
             Self::MusicThumbDrop => "thumb-drop",
+            Self::Albums => "albums",
+            Self::Videos => "videos",
+            Self::Moods => "moods",
         }
     }
 }
@@ -342,7 +346,7 @@ mod tests {
         const WHY: [Reason; 7] = [Reason::Shape, Reason::Limited, Reason::TooBig, Reason::Refused, Reason::Down, Reason::Off, Reason::Quota];
         for event in MUSIC {
             for reason in WHY {
-                for kind in [CountEvent::MusicAll, CountEvent::MusicFeatured, CountEvent::MusicAlbums, CountEvent::MusicCanary] {
+                for kind in [CountEvent::MusicAll, CountEvent::MusicFeatured, CountEvent::MusicAlbums, CountEvent::MusicCanary, CountEvent::MusicDiscover] {
                     let text = music_line(event, reason, kind, 429, 5);
                     assert!(text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b' ' | b'\n')), "{text}");
                     assert_eq!(text.trim_end().split(' ').count(), 5);
@@ -351,5 +355,7 @@ mod tests {
         }
         let counts = count_line(CountEvent::MusicAlbums, &[(Key::MusicRaw, 30), (Key::MusicKept, 19), (Key::MusicDropped, 11), (Key::MusicUnknown, 0), (Key::MusicThumbDrop, 1)]);
         assert_eq!(counts, "music-albums raw=30 kept=19 dropped=11 unknown=0 thumb-drop=1\n");
+        let found = count_line(CountEvent::MusicDiscover, &[(Key::Albums, 24), (Key::Videos, 24), (Key::Moods, 5000), (Key::MusicThumbDrop, 0)]);
+        assert_eq!(found, "music-discover albums=24 videos=24 moods=999 thumb-drop=0\n");
     }
 }

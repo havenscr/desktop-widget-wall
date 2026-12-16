@@ -1,0 +1,284 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mocks } from '../../bridge/tauri';
+import { resetNowPlaying } from '../../music/store';
+import type { YoutubeStatus, YtmDiscover, YtmDiscoverItem, YtmHealth, YtmRow } from '../../music/youtube';
+import { usePlaceStore } from '../../state/places';
+import { useToolsStore } from '../../tools/store';
+import { HoverTipLayer, hideTip } from '../../ui/HoverTip';
+import { resetLastPlayed } from '../lastPlayed';
+import { resetListenSource } from '../spotify/model';
+import { resetSpotifyStatus } from '../spotify/status';
+import { playerLink } from '../watch/PlayerFrame';
+import { resetWatch, useWatchStore } from '../watch/store';
+import { ASK_EVERY_MS, MAX_SHELF, MOODS, checkedShelf, problemLine, useDiscover } from './discoverStore';
+import { DISCOVER_LINE, EMPTY_LINE, LIKED_LINE, MAX_MUSIC, MUSIC_KEY, PLAYLISTS_LINE, UPNEXT_LINE, parseMusicLists, resetMusicForTests, saveCover, staleIds, useMusicLists, type MusicList } from './musicLists';
+import { openList } from './openList';
+import { resetQueue, useYtQueue } from './queue';
+import { resetYoutubeStatus } from './status';
+import { resetLibrary, setTab, tabOf, useYtLibrary } from './store';
+import { DiscoverDownChip } from './YtmDownChip';
+import { YtMusicSide } from './YtMusicSide';
+import { useYtmSearch } from './ytmSearchStore';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+const NOW = new Date('2026-11-14T22:30:00-08:00');
+const signedIn: YoutubeStatus = { setup: true, signedIn: true, reason: null, searchesLeft: 100 };
+const health = (over: Partial<YtmHealth> = {}): YtmHealth => ({ state: 'ok', since: null, reason: null, lastOk: null, canaryAt: null, on: true, left: 20, until: null, back: null, ...over }) as YtmHealth;
+const albumId = (n: number) => `OLAK5uy_${String(n).padStart(33, 'a')}`;
+const videoId = (n: number) => `new${String(n).padStart(8, '0')}`;
+const album = (n: number): YtmDiscoverItem => ({ kind: 'album', id: albumId(n), title: `Album ${n}`, word: n % 2 ? 'Single' : 'Album', by: `Artist ${n}`, thumb: null });
+const video = (n: number): YtmDiscoverItem => ({ kind: 'video', id: videoId(n), title: `Video ${n}`, word: null, by: `Maker ${n}`, thumb: null });
+const many = (n: number, make: (i: number) => YtmDiscoverItem) => Array.from({ length: n }, (_, i) => make(i));
+const good = (over: Partial<YtmDiscover> = {}): YtmDiscover => ({
+  albums: { title: 'New albums & singles', items: many(6, album) },
+  videos: { title: 'New music videos', items: many(6, video) },
+  moods: [...MOODS, 'Jazz', 'Pop'],
+  readAt: Math.floor(NOW.getTime() / 1000) - 3600,
+  stale: false,
+  problem: null,
+  health: health(),
+  ...over,
+});
+const none = (over: Partial<YtmDiscover>): YtmDiscover => good({ albums: null, videos: null, moods: [], readAt: null, stale: true, ...over });
+let answer: YtmDiscover | Error = good();
+let reads = 0;
+const searches: unknown[] = [];
+const flush = async (ms = 0) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+};
+async function open(tab = 'Discover') {
+  render(
+    <>
+      <YtMusicSide tall={false} remote={null} />
+      <DiscoverDownChip />
+      <HoverTipLayer />
+    </>,
+  );
+  await flush(10);
+  fireEvent.click(screen.getByRole('tab', { name: tab }));
+  await flush(10);
+  await flush(10);
+}
+const shelf = (name: string) => screen.getByRole('region', { name });
+const names = (el: HTMLElement) => [...el.querySelectorAll('.sp-tname2')].map((e) => e.textContent);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  localStorage.clear();
+  answer = good();
+  reads = 0;
+  searches.length = 0;
+  resetWatch();
+  resetQueue();
+  resetLibrary();
+  resetListenSource();
+  resetSpotifyStatus();
+  resetYoutubeStatus();
+  resetMusicForTests();
+  useDiscover.setState(useDiscover.getInitialState());
+  useYtmSearch.setState({ health: null, results: {} });
+  usePlaceStore.setState({ active: 'unwind', from: 'work' });
+  playerLink.send = () => true;
+  mocks.set('get_now_playing', () => null);
+  mocks.set('wall2_youtube_status', () => signedIn);
+  mocks.set('wall2_youtube_playlists', () => ({ items: [], next: null }));
+  mocks.set('wall2_youtube_liked', () => ({ items: [], next: null }));
+  mocks.set('wall2_youtube_items', () => ({ items: [], next: null }));
+  mocks.set('wall2_youtube_played', () => []);
+  mocks.set('wall2_youtube_list_info', () => []);
+  mocks.set('wall2_ytmusic_discover', () => {
+    reads += 1;
+    if (answer instanceof Error) throw answer;
+    return answer;
+  });
+  mocks.set('wall2_ytmusic_discover_health', () => health({ state: 'down', since: Math.floor(NOW.getTime() / 1000) }));
+  mocks.set('wall2_ytmusic_search', (a) => {
+    searches.push(a);
+    const items: YtmRow[] = [{ kind: 'playlist', id: 'RDCLAK5uy_abcdefghijklmnopqrstuvwxyz012345', title: 'Night Drive', by: 'YouTube Music', count: 80, year: null, thumb: null }];
+    return { items, state: 'ok', left: 20 };
+  });
+});
+afterEach(() => {
+  cleanup();
+  hideTip(true);
+  vi.useRealTimers();
+  mocks.clear();
+  resetNowPlaying();
+  resetLastPlayed();
+  resetQueue();
+  resetLibrary();
+  resetMusicForTests();
+  localStorage.clear();
+});
+
+it('an old tab id opens the tab that took its place, and anything else opens My playlists', () => {
+  expect(['foryou', 'music', 'playlists', 'liked', 'upnext', 'discover', 'saved'].map(tabOf)).toEqual(['discover', 'saved', 'playlists', 'liked', 'upnext', 'discover', 'saved']);
+  expect([undefined, null, 7, '', 'toString', 'charts'].map(tabOf)).toEqual(Array(6).fill('playlists'));
+  setTab('foryou' as never);
+  expect(useYtLibrary.getState().tab).toBe('discover');
+  setTab('music' as never);
+  expect(useYtLibrary.getState().tab).toBe('saved');
+});
+
+it('every tab opens with one plain line that says what it is', async () => {
+  await open();
+  const lines: (string | null)[] = [];
+  for (const name of ['Discover', 'Saved', 'My playlists', 'Liked', 'Up next']) {
+    fireEvent.click(screen.getByRole('tab', { name }));
+    await flush(10);
+    const all = document.querySelectorAll('.yt-tabline');
+    expect(all, name).toHaveLength(1);
+    lines.push(all[0]!.textContent);
+  }
+  expect(lines).toEqual([DISCOVER_LINE, EMPTY_LINE, PLAYLISTS_LINE, LIKED_LINE, UPNEXT_LINE]);
+});
+
+it('lists kept before the tabs changed still read as they were', () => {
+  const old = [{ id: 'PLabcdefghijklmnopqrstuvwxyz012345', title: 'Old mix', count: 12, addedAt: 1_700_000_000_000, infoAt: 1_700_000_000_000, icon: 'moon', tint: 'teal' }];
+  const read = parseMusicLists(JSON.stringify(old));
+  expect(read).toHaveLength(1);
+  expect(read[0]).toMatchObject({ id: old[0]!.id, title: 'Old mix', count: 12 });
+  expect(MUSIC_KEY).toBe('wall2-ytmusic-lists');
+});
+
+it('shows a row of each shelf at rest, under its own heading, and See all shows the rest', async () => {
+  await open();
+  expect(names(shelf('New albums and singles'))).toEqual(['Album 0', 'Album 1', 'Album 2', 'Album 3']);
+  expect([...shelf('New albums and singles').querySelectorAll('.sp-tline')].map((e) => e.textContent).slice(0, 2)).toEqual(['Album · Artist 0', 'Single · Artist 1']);
+  expect(names(shelf('New music videos'))).toEqual(['Video 0', 'Video 1', 'Video 2', 'Video 3']);
+  fireEvent.click(screen.getByRole('button', { name: 'See all, New albums and singles' }));
+  expect(names(shelf('New albums and singles'))).toHaveLength(6);
+});
+
+it('a shelf holds 24 covers at most, none twice and none with a bad id', () => {
+  const s = checkedShelf({ title: 'x', items: [album(1), album(1), { ...album(2), id: 'PLnotanalbum000000000' }, { ...video(1), id: 'short' }, { ...album(3), title: ' ' }, null as never, ...many(60, (i) => album(i + 10))] });
+  expect(s!.items).toHaveLength(MAX_SHELF);
+  expect(MAX_SHELF).toBe(24);
+  expect(s!.items.slice(0, 2).map((i) => i.title)).toEqual(['Album 1', 'Album 10']);
+  expect(checkedShelf({ title: 'x', items: [{ ...album(1), id: 'nope' }] })).toBeNull();
+  expect(checkedShelf({ title: 'x', items: 'no' as never })).toBeNull();
+});
+
+it('a mood chip runs the playlist search for its name and shows the answer; a second press closes it', async () => {
+  await open();
+  expect(searches).toEqual([]);
+  const chip = screen.getByRole('button', { name: 'Chill' });
+  fireEvent.click(chip);
+  await flush(10);
+  expect(searches).toEqual([{ query: 'Chill', kind: 'featured' }]);
+  expect(chip.getAttribute('aria-pressed')).toBe('true');
+  expect(names(shelf('Chill'))).toEqual(['Night Drive']);
+  fireEvent.click(chip);
+  expect(screen.queryByRole('region', { name: 'Chill' })).toBeNull();
+});
+
+it('See all lists every mood the page names, and a mood picked there stays in the short row', async () => {
+  await open();
+  const row = screen.getByRole('group', { name: 'Moods' });
+  expect(within(row).getAllByRole('button')).toHaveLength(9);
+  fireEvent.click(screen.getByRole('button', { name: 'See all moods' }));
+  expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual([...MOODS, 'Jazz', 'Pop']);
+  fireEvent.click(within(row).getByRole('button', { name: 'Jazz' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show fewer moods' }));
+  await flush(10);
+  expect(within(row).getAllByRole('button')[0]!.textContent).toBe('Jazz');
+});
+
+it('the bookmark keeps a cover in Saved, where it shows first, and a second press takes it out', async () => {
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Save Album 1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save Video 2' }));
+  expect(screen.getByRole('button', { name: 'Remove Album 1 from Saved' }).getAttribute('aria-pressed')).toBe('true');
+  expect(JSON.parse(localStorage.getItem(MUSIC_KEY)!).map((l: MusicList) => l.id)).toEqual([videoId(2), albumId(1)]);
+  fireEvent.click(screen.getByRole('tab', { name: 'Saved' }));
+  await flush(10);
+  expect(names(document.body)).toEqual(['Video 2', 'Album 1', 'Add a list']);
+  fireEvent.click(screen.getByRole('tab', { name: 'Discover' }));
+  await flush(10);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Album 1 from Saved' }));
+  expect(useMusicLists.getState().lists.map((l) => l.id)).toEqual([videoId(2)]);
+});
+
+it('Saved takes a cover once and stops at its limit', () => {
+  const ref = { kind: 'album' as const, id: albumId(1), title: 'Album 1', by: null, count: null, thumb: null };
+  expect(saveCover(ref)).toBe(true);
+  expect(saveCover(ref)).toBe(false);
+  for (let i = 2; i <= MAX_MUSIC; i += 1) expect(saveCover({ ...ref, id: albumId(i) })).toBe(true);
+  expect(saveCover({ ...ref, id: albumId(99) })).toBe(false);
+  expect(useMusicLists.getState().lists).toHaveLength(MAX_MUSIC);
+});
+
+it('a saved video plays from Saved, and a list refresh never asks YouTube about it as a list', async () => {
+  const old = NOW.getTime() - 90 * 86_400_000;
+  saveCover({ kind: 'album', id: albumId(5), title: 'Album 5', by: null, count: null, thumb: null }, old);
+  saveCover({ kind: 'video', id: videoId(5), title: 'Video 5', by: 'Maker 5', count: null, thumb: null }, old);
+  expect(staleIds(useMusicLists.getState().lists, NOW.getTime())).toEqual([albumId(5)]);
+  await open('Saved');
+  fireEvent.click(screen.getByText('Video 5').closest('button')!);
+  await flush(10);
+  expect(useWatchStore.getState().playing?.id).toBe(videoId(5));
+});
+
+it('openList opens the songs of an album, and plays a video with the ones after it', () => {
+  const ref = (i: YtmDiscoverItem) => ({ kind: i.kind, id: i.id, title: i.title, by: i.by, count: null, thumb: null });
+  openList(ref(album(1)));
+  expect(useYtLibrary.getState().opened).toMatchObject({ id: albumId(1), title: 'Album 1', music: true });
+  openList(ref(video(1)), many(4, video).map(ref));
+  expect(useYtQueue.getState().from).toEqual({ list: 'newvideos' });
+  expect(useYtQueue.getState().entries.map((e) => e.id)).toEqual(many(4, video).map((v) => v.id));
+  expect(useWatchStore.getState().playing?.id).toBe(videoId(1));
+});
+
+it('a failed read keeps the last shelves and says so', async () => {
+  await open();
+  answer = none({ problem: 'down', health: health({ state: 'down', since: 1 }) });
+  await act(async () => useDiscover.getState().load(true));
+  expect(names(shelf('New albums and singles'))).toHaveLength(4);
+  expect(document.querySelector('.yt-discover')!.textContent).toContain('Discover is down: YouTube Music did not answer. These covers are from Nov 14, 9:30 PM.');
+});
+
+it('with nothing kept it states the failure, never an empty page', async () => {
+  answer = new Error('no');
+  await open();
+  expect(document.querySelector('.yt-discover')!.textContent).toContain('Discover is down: YouTube Music did not answer. Your saved lists and the search still work.');
+});
+
+it('an answer that lacks a shelf and names no reason counts as a changed page', async () => {
+  answer = good({ videos: null });
+  await open();
+  expect(useDiscover.getState().problem).toBe('shape');
+  expect(names(shelf('New albums and singles'))).toHaveLength(4);
+});
+
+it('each problem has its own line', () => {
+  const s = { albums: null, videos: null, readAt: null, health: health() };
+  const lines = (['down', 'shape', 'limited', 'spent', 'off'] as const).map((problem) => problemLine({ ...s, problem })!);
+  expect(new Set(lines).size).toBe(5);
+  expect(lines[4]).toBe('Discover is off. Turn it on in Tools, Health.');
+  expect(problemLine({ ...s, problem: null })).toBeNull();
+});
+
+it('the Unwind chip shows only while Discover is down and on, and opens Tools on Health', async () => {
+  await open();
+  const chip = () => screen.queryByRole('button', { name: /^YT Music Discover down/ });
+  expect(chip()).toBeNull();
+  act(() => useDiscover.setState({ health: health({ state: 'down', since: 1, on: false }) }));
+  expect(chip()).toBeNull();
+  act(() => useDiscover.setState({ health: health({ state: 'down', since: 1 }) }));
+  fireEvent.click(chip()!);
+  expect(useToolsStore.getState()).toMatchObject({ open: true, focus: 'health' });
+});
+
+it('asks again only after the wait, while the tab is on screen', async () => {
+  await open();
+  expect(reads).toBe(1);
+  await flush(ASK_EVERY_MS - 120_000);
+  expect(reads).toBe(1);
+  await flush(240_000);
+  expect(reads).toBe(2);
+});

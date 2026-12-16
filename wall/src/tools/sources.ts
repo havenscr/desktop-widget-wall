@@ -12,9 +12,10 @@ import { refreshMeetingFeed, useMeetingFeed } from '../work/useNextMeeting';
 import { reviewNow } from '../ui/reviewClock';
 import type { YtmHealth } from '../music/youtube';
 import { healthLine, useYtmSearch } from '../unwind/ytmusic/ytmSearchStore';
+import { useDiscover } from '../unwind/ytmusic/discoverStore';
 import { reportRead, retryFor, useReportStore, type ReportId, type Report } from './reports';
 
-export type SourceId = 'calendar' | 'tasks' | 'agents' | 'home' | 'sound' | 'music' | 'ytmsearch' | 'weather' | 'box';
+export type SourceId = 'calendar' | 'tasks' | 'agents' | 'home' | 'sound' | 'music' | 'ytmsearch' | 'ytmdiscover' | 'weather' | 'box';
 /** mint fresh, amber stale or failing, red down or not set up, grey nothing read yet. */
 export type Tone = 'ok' | 'warn' | 'down' | 'none';
 
@@ -38,6 +39,7 @@ export const SOURCE_NAMES: readonly { id: SourceId; name: string }[] = [
   { id: 'sound', name: 'Sound' },
   { id: 'music', name: 'Music' },
   { id: 'ytmsearch', name: 'YouTube Music search' },
+  { id: 'ytmdiscover', name: 'YT Music Discover' },
   { id: 'weather', name: 'Weather' },
   { id: 'box', name: 'Box' },
 ];
@@ -52,6 +54,8 @@ export interface SourceSnapshot {
   music: { at: number };
   /** YouTube Music search's last health read from Rust, or null before the first. */
   ytm: YtmHealth | null;
+  /** The same for Discover. */
+  discover: YtmHealth | null;
   reports: Partial<Record<ReportId, Report>>;
 }
 
@@ -141,11 +145,11 @@ export function buildSources(s: SourceSnapshot): SourceRow[] {
     else rows.push({ id, name, tone: 'ok', at, reason: 'Reading normally.' });
   }
 
-  // YouTube Music search: Rust's own health (state file, daily check). Off is grey, never a fault.
-  {
-    const line = healthLine(s.ytm);
-    const at = s.ytm?.lastOk ? s.ytm.lastOk * 1000 : null;
-    rows.push({ id: 'ytmsearch', name: 'YouTube Music search', tone: line.tone, at, reason: line.text, ...(line.tone === 'ok' ? {} : { detail: line.text }) });
+  // YouTube Music search and Discover: Rust's own health for each. Off is grey, never a fault.
+  for (const [id, name, health] of [['ytmsearch', 'YouTube Music search', s.ytm], ['ytmdiscover', 'YT Music Discover', s.discover]] as const) {
+    const line = healthLine(health);
+    const at = health?.lastOk ? health.lastOk * 1000 : null;
+    rows.push({ id, name, tone: line.tone, at, reason: line.text, ...(line.tone === 'ok' ? {} : { detail: line.text }) });
   }
 
   // Weather: the shared reading; stale after one refresh interval and a minute, as the card says.
@@ -200,13 +204,14 @@ export function useSources(): SourceRow[] {
   const music = useNowPlayingStore((m) => m.at);
   const reports = useReportStore();
   const ytm = useYtmSearch((y) => y.health);
+  const discover = useDiscover((d) => d.health);
   const [now, setNow] = useState(clock);
   useEffect(() => {
     const id = setInterval(() => setNow(clock()), 20_000);
     return () => clearInterval(id);
   }, []);
   // A new read lands: the clock moves on with it.
-  useEffect(() => setNow(clock()), [feed.reads, agents.checkedAt, security.attempts, weather.reading, music, ytm, reports]);
+  useEffect(() => setNow(clock()), [feed.reads, agents.checkedAt, security.attempts, weather.reading, music, ytm, discover, reports]);
   return buildSources({
     now,
     calendar: { asOf: feed.asOf, failed: feed.failed, feedStale: feed.feedStale, noCalendar: feed.noCalendar, reads: feed.reads, accounts: feed.accounts },
@@ -215,6 +220,7 @@ export function useSources(): SourceRow[] {
     weather,
     music: { at: music },
     ytm,
+    discover,
     reports,
   });
 }
@@ -265,6 +271,9 @@ const run = async (id: SourceId): Promise<RetryResult> => {
       return {};
     case 'ytmsearch':
       await useYtmSearch.getState().readHealth();
+      return {};
+    case 'ytmdiscover':
+      await useDiscover.getState().readHealth();
       return {};
     case 'tasks':
     case 'sound':

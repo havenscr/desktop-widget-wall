@@ -49,11 +49,18 @@ export interface YtmAnswer { items: YtmRow[]; state: YtmState; left: number }
 /** Times are seconds since 1970. `until` is when a rest ends; `back` is set on the Pacific day it came back. */
 export interface YtmHealth { state: YtmState; since: number | null; reason: YtmReason | null; lastOk: number | null; canaryAt: number | null; on: boolean; left: number; until: number | null; back: number | null }
 
+/** One cover of a Discover shelf. An album's id is its list (`OLAK5uy_`), a video's its video id. `word` is Album, Single or EP. */
+export interface YtmDiscoverItem { kind: 'album' | 'video'; id: string; title: string; word: string | null; by: string | null; thumb: string | null }
+export interface YtmDiscoverShelf { title: string; items: YtmDiscoverItem[] }
+/** Why a Discover read gave nothing new; the shelves beside it are then the last good ones (`stale`). */
+export type YtmDiscoverProblem = 'down' | 'shape' | 'limited' | 'spent' | 'off';
+export interface YtmDiscover { albums: YtmDiscoverShelf | null; videos: YtmDiscoverShelf | null; moods: string[]; readAt: number | null; stale: boolean; problem: YtmDiscoverProblem | null; health: YtmHealth }
+
 /** A page of answers and the token of the next page (null at the end). */
 export interface YtPage<T> { items: T[]; next: string | null }
 /** A saved Music list's details from `playlists.list id=` (null fields when YouTube gave none; a count of 0 comes as null). */
 export interface YtListInfo { id: string; title: string | null; channel: string | null; thumb: string | null; count: number | null }
-/** A list id the Music tab may ask about: 13 to 64 of the id letters (Rust checks the same). */
+/** A list id the Saved tab may ask about: 13 to 64 of the id letters (Rust checks the same). */
 export const MUSIC_LIST_ID = /^[A-Za-z0-9_-]{13,64}$/;
 
 /** One upload from a channel's feed: the video id, its title (cleaned, at most 200 characters) and when it went up (seconds since 1970). */
@@ -152,6 +159,10 @@ export const youtube = {
   ytmHealth: (): Promise<YtmHealth> => invoke<YtmHealth>('wall2_ytmusic_health'),
   /** The off switch, kept natively: off makes Rust refuse every call. */
   ytmSetOn: (on: boolean): Promise<YtmHealth> => invoke<YtmHealth>('wall2_ytmusic_set_on', { on }),
+  /** YouTube Music's public new releases and mood names, kept for hours by Rust. A failed read still answers, with its problem. */
+  ytmDiscover: (): Promise<YtmDiscover> => invoke<YtmDiscover>('wall2_ytmusic_discover'),
+  ytmDiscoverHealth: (): Promise<YtmHealth> => invoke<YtmHealth>('wall2_ytmusic_discover_health'),
+  ytmDiscoverSetOn: (on: boolean): Promise<YtmHealth> => invoke<YtmHealth>('wall2_ytmusic_discover_set_on', { on }),
   /** Title, channel and length for 1 to 50 video ids from an own playlist. */
   videos: (ids: readonly string[]): Promise<YtDetail[]> =>
     ids.length >= 1 && ids.length <= 50 && ids.every((id) => VIDEO_ID.test(id)) ? invoke<YtDetail[]>('wall2_youtube_videos', { ids: [...ids] }) : refuse(),

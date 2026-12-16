@@ -268,7 +268,7 @@ describe('the library', () => {
     expect(screen.getAllByText('41 videos', { selector: '.yt-count' }).length).toBe(2);
     expect(screen.getByText('1 video')).toBeTruthy();
     expect(document.querySelectorAll('.yt-tile').length).toBe(3);
-    expect(screen.getByRole('tab', { name: 'Playlists' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'My playlists' }).getAttribute('aria-selected')).toBe('true');
     expect((await searchField())).toBeTruthy();
   });
 
@@ -334,7 +334,7 @@ describe('the library', () => {
     expect(calls.items).toEqual([{ playlistId: 'PLtest1', pageToken: null, fresh: false }]);
     expect(screen.getByText('Playlist', { selector: '.sp-kick' })).toBeTruthy();
     expect(useYtLibrary.getState().opened?.id).toBe('PLtest1');
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Playlists' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to My playlists' }));
     await screen.findByText('Mix 2');
     expect(useYtLibrary.getState().opened).toBeNull();
     fireEvent.click(tile('Mix 2'));
@@ -969,12 +969,12 @@ describe('reads and the page being shown', () => {
     await screen.findByText('Clip 11');
     const liked = screen.getByRole('region', { name: 'Liked videos' });
     expect(liked.getAttribute('tabindex')).toBe('0');
-    fireEvent.click(screen.getByRole('tab', { name: /Playlists/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /My playlists/ }));
     fireEvent.click(await screen.findByText('Mix 1'));
     await screen.findByText('Clip 1');
     const songs = screen.getByRole('region', { name: 'Videos in Mix 1' });
     expect(songs.getAttribute('tabindex')).toBe('0');
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Playlists' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to My playlists' }));
     await screen.findByText('Mix 2');
     const field = (await searchField()) as HTMLInputElement;
     fireEvent.change(field, { target: { value: 'night' } });
@@ -1121,11 +1121,11 @@ describe('the keyboard', () => {
     await screen.findByText('Clip 11');
     const liked = screen.getByRole('region', { name: 'Liked videos' });
     expect(liked.getAttribute('tabindex')).toBe('0');
-    fireEvent.click(screen.getByRole('tab', { name: 'Playlists' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'My playlists' }));
     fireEvent.click(tile('Mix 1'));
     await screen.findByText('Clip 1');
     expect(screen.getByRole('region', { name: 'Videos in Mix 1' }).getAttribute('tabindex')).toBe('0');
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Playlists' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to My playlists' }));
     const field = (await searchField());
     fireEvent.change(field, { target: { value: 'night' } });
     fireEvent.keyDown(field, { key: 'Enter' });
@@ -1142,7 +1142,7 @@ describe('the keyboard', () => {
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
     expect(screen.getAllByRole('radio').map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual(['All', 'YT Music', 'Playlists', 'Albums', 'Songs']);
     fireEvent.click(screen.getByRole('button', { name: 'Library' }));
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['For you', 'Music', 'Playlists', 'Liked', 'Up next']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Discover', 'Saved', 'My playlists', 'Liked', 'Up next']);
   });
 });
 
@@ -1196,7 +1196,7 @@ describe('the card heading is a way home, and Open in YouTube', () => {
     fireEvent.click(heading().closest('.sp-card')!.querySelector('.sp-top')!);
     fireEvent.click(tile('Long id mix'));
     await screen.findByText('Clip 1');
-    fireEvent.click(screen.getByRole('button', { name: 'Playlists' }));
+    fireEvent.click(screen.getByRole('button', { name: 'My playlists' }));
     await screen.findByText('Mix 2');
     expect(useYtLibrary.getState().opened).toBeNull();
   });

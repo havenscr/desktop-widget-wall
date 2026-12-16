@@ -4,7 +4,7 @@ import { safeThumb, ytProblem, type YtProblem } from './model';
 import { onLibraryReset } from './store';
 
 /**
- * The For you tab's "Played on the wall" shelf: what the wall itself played in the last 30 days (Rust's play record, ids
+ * Discover's "Played on the wall" shelf: what the wall itself played in the last 30 days (Rust's play record, ids
  * and times), shown with the title, channel and length `wall2_youtube_videos` gives. A video YouTube no longer
  * answers for is left out. Nothing here is written by the page except through the queue (`notePlay`).
  *
@@ -36,32 +36,16 @@ export const STALE_MS = 60_000;
 let epoch = 0;
 /** A forced read asked for while one was running: made once, when that one settles. */
 let again = false;
-/** Whether the For you tab is on screen (and the page visible), and whether it shows See all. Set by the tab. */
+/** Whether Discover is on screen (and the page visible), and whether it shows See all. Set by the tab. */
 const view = { showing: false, all: false };
 export function setForYouView(showing: boolean, all: boolean): void {
   view.showing = showing;
   view.all = all;
 }
-/**
- * The mood chips. A click shows that mood's shelf: Rust answers from its 7-day keep (no search) or spends one of
- * the week's ten searches. The page keeps each answer only for the session, so clicking a chip again asks nothing.
- * `backAt` is set when the budget is spent and the mood is not kept (the shelf then says which day it comes back).
- */
-export interface MoodShelf { loading: boolean; rows: YtVideo[]; problem: YtProblem | null; backAt: number | null; cached: boolean; fetchedAt: number }
-/** How long the page reuses an answer it fetched (the same 7 days Rust keeps it). */
-export const MOOD_KEEP_MS = 7 * 24 * 3600 * 1000;
-export const DEFAULT_MOOD = 'Focus';
-/** `closedByUser` is set when the open chip was closed with a second click; the default mood then stays shut for the session. */
-export const useMoods = create<{ open: string | null; byMood: Record<string, MoodShelf>; closedByUser: boolean }>(() => ({ open: null, byMood: {}, closedByUser: false }));
-let moodEpoch = 0;
-
 onLibraryReset(() => {
   epoch += 1;
   again = false;
   useForYou.setState(blank());
-  moodEpoch += 1;
-  // closedByUser is kept: a sign-out and back in is the same session, so a closed Focus stays closed.
-  useMoods.setState({ open: null, byMood: {} });
 });
 
 /** A video as the queue and the tiles take it. Only the picture host's own address is built. */
@@ -153,56 +137,4 @@ export function whenWords(at: number | undefined, now = Date.now()): string {
   if (days < 14) return 'Last week';
   if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
   return 'Last month';
-}
-
-/** Open a mood's shelf; a second click on the open chip closes it, whatever state the shelf is in. */
-export async function pickMood(mood: string): Promise<void> {
-  const cur = useMoods.getState();
-  if (cur.open === mood) {
-    useMoods.setState({ open: null, closedByUser: true });
-    return;
-  }
-  useMoods.setState({ open: mood, closedByUser: false });
-  const have = cur.byMood[mood];
-  if (have?.loading) return;
-  const now = Date.now();
-  // A fresh answer is reused; one older than 7 days, a problem, or a spent shelf whose day has come asks Rust again.
-  const fresh = have && !have.problem && now - have.fetchedAt < MOOD_KEEP_MS;
-  const spent = have && have.backAt !== null && have.rows.length === 0;
-  if (fresh && !(spent && now / 1000 >= (have.backAt ?? 0))) return;
-  await fetchMood(mood);
-}
-
-/** Ask Rust for the mood again (Retry on a shelf that failed). */
-export async function fetchMood(mood: string): Promise<void> {
-  const mine = moodEpoch;
-  const put = (shelf: MoodShelf) => useMoods.setState((s) => ({ byMood: { ...s.byMood, [mood]: shelf } }));
-  put({ loading: true, rows: [], problem: null, backAt: null, cached: false, fetchedAt: 0 });
-  try {
-    const a = await youtube.mood(mood);
-    if (mine !== moodEpoch) return;
-    const rows = (Array.isArray(a?.items) ? a.items : []).filter((v) => typeof v?.id === 'string' && typeof v?.title === 'string').map((v) => ({ ...v, thumb: safeThumb(v.thumb) ?? `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg` }));
-    put({ loading: false, rows, problem: null, backAt: typeof a?.backAt === 'number' ? a.backAt : null, cached: a?.cached === true, fetchedAt: Date.now() });
-  } catch (e) {
-    if (mine !== moodEpoch) return;
-    put({ loading: false, rows: [], problem: ytProblem(e), backAt: null, cached: false, fetchedAt: 0 });
-  }
-}
-
-/** The calm line a spent budget shows, with the weekday the oldest search frees up in the viewer's own time zone. */
-export function moodBudgetLine(backAt: number, now = Date.now()): string {
-  if (new Date(backAt * 1000).toDateString() === new Date(now).toDateString()) return 'Out of mood searches this week. Back later today.';
-  const day = new Date(backAt * 1000).toLocaleDateString('en-US', { weekday: 'long' });
-  return `Out of mood searches this week. Back on ${day}.`;
-}
-
-/**
- * The For you tab opens on the default mood when no mood is open, so the page always has music. It goes the same
- * way as a click (a mood kept this week costs no search, a spent budget shows its calm line). A chip the user closed
- * stays closed for the session.
- */
-export function openDefaultMood(): void {
-  const cur = useMoods.getState();
-  if (cur.open !== null || cur.closedByUser) return;
-  void pickMood(DEFAULT_MOOD);
 }

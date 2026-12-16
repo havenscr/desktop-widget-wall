@@ -5,8 +5,9 @@ import { usePins } from '../watch/pins';
 import { MUSIC_KIND_WORD, songsLine, ytProblem, type MusicKind } from './model';
 
 /**
- * The Music tab's saved YouTube Music lists, kept in local storage (`wall2-ytmusic-lists`), added by pasting a list's
- * Share link. YouTube does not let an app read the owner's YouTube Music library, so the wall keeps its own short list:
+ * The Saved tab's lists and albums, kept in local storage (`wall2-ytmusic-lists`, the key from when the tab was named
+ * Music), added with the bookmark on a Discover cover or by pasting a list's Share link. A saved video is kept as an item
+ * with `video` and its video id. YouTube does not let an app read the owner's YouTube Music library, so the wall keeps its own short list:
  * an id, the name and count YouTube gave, and a cover kept as an 11 letter video id (the address is rebuilt as
  * `https://i.ytimg.com/vi/<id>/mqdefault.jpg` when drawn), or, for a list with its own square art, as `art`: an address
  * Rust rebuilt from checked parts, checked again by `checkedArt` when read back (a stored value that is not exactly
@@ -26,9 +27,15 @@ export const INFO_DAY_MS = 24 * 60 * 60 * 1000;
 /** The tab asks for stale details at most once an hour. */
 export const REFRESH_GAP_MS = 60 * 60 * 1000;
 export const WEB_LINE = 'Opens in YouTube Music';
-export const DUP_LINE = 'Already in Music';
-export const FULL_LINE = 'Music holds 50 lists. Remove one first.';
-export const EMPTY_LINE = 'Paste a YouTube Music list’s Share link to keep it here';
+export const DUP_LINE = 'Already in Saved';
+export const FULL_LINE = 'Saved holds 50 lists. Remove one first.';
+/** The one plain line under the tabs that says what a tab is. Saved has its own, with another for its first day. */
+export const DISCOVER_LINE = 'New releases and mood playlists from YouTube Music.';
+export const PLAYLISTS_LINE = 'Playlists you made on YouTube, and the ones you made on the wall.';
+export const LIKED_LINE = 'Songs and videos you liked on YouTube.';
+export const UPNEXT_LINE = 'What plays after the song on now, in order.';
+export const SAVED_LINE = 'Lists and albums you keep. Press the bookmark on any cover, or paste a Share link.';
+export const EMPTY_LINE = 'Nothing saved yet. Press the bookmark on any cover, or paste a link.';
 
 export interface MusicList {
   id: string;
@@ -44,6 +51,8 @@ export interface MusicList {
   infoAt?: number;
   /** The API cannot read it: the tile opens it in YouTube Music. */
   web?: true;
+  /** One video, not a list: `id` is its video id, and a click plays it. */
+  video?: true;
 }
 
 const MAX_TITLE = 200;
@@ -64,7 +73,8 @@ const isTime = (n: unknown): n is number => typeof n === 'number' && Number.isFi
 export function parseMusicItem(raw: unknown): MusicList | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
-  if (typeof r.id !== 'string' || !MUSIC_LIST_ID.test(r.id)) return null;
+  const video = r.video === true;
+  if (typeof r.id !== 'string' || !(video ? VIDEO_ID : MUSIC_LIST_ID).test(r.id)) return null;
   if (typeof r.title !== 'string') return null;
   const title = clean(r.title, MAX_TITLE);
   if (!title || !isTime(r.addedAt)) return null;
@@ -74,7 +84,8 @@ export function parseMusicItem(raw: unknown): MusicList | null {
   if (typeof r.cover === 'string' && VIDEO_ID.test(r.cover)) out.cover = r.cover;
   if (typeof r.art === 'string' && checkedArt(r.art) === r.art) out.art = r.art;
   if (isTime(r.infoAt)) out.infoAt = r.infoAt;
-  if (r.web === true) out.web = true;
+  if (video) out.video = true;
+  else if (r.web === true) out.web = true;
   return out;
 }
 
@@ -139,13 +150,16 @@ export function coverIdOf(thumb: string | null | undefined): string | null {
 /** A channel name as the tile shows it: YouTube's " - Topic" channels lose the suffix. */
 const channelWords = (c: string) => c.replace(/\s+-\s+Topic$/i, '').trim();
 
-/** The tile's second line: the browser mark, the album's artist, "Your mix", the song count, or the kind word. */
+const withWord = (word: string, more: string | null) => (more ? `${word} · ${more}` : word);
+
+/** The tile's second line: the browser mark, "Video · Mira Vale", "Album · Mira Vale", "Your mix" or "Playlist · 75 songs". */
 export function tileLine(l: MusicList): string {
   if (l.web) return WEB_LINE;
+  if (l.video) return withWord('Video', l.channel ? channelWords(l.channel) : null);
   const kind = kindOf(l.id);
-  if (kind === 'album') return l.channel ? channelWords(l.channel) : MUSIC_KIND_WORD.album;
+  if (kind === 'album') return withWord(MUSIC_KIND_WORD.album, l.channel ? channelWords(l.channel) : null);
   if (kind === 'mix') return MUSIC_KIND_WORD.mix;
-  return l.count ? songsLine(l.count) : MUSIC_KIND_WORD.playlist;
+  return withWord(MUSIC_KIND_WORD.playlist, l.count ? songsLine(l.count) : null);
 }
 
 /** Two letters for a drawn tile. */
@@ -183,7 +197,7 @@ export function mergeInfo(lists: readonly MusicList[], infos: readonly YtListInf
 
 /** The lists whose details are over a day old (or never read), newest added first, at most 50. */
 export function staleIds(lists: readonly MusicList[], now: number): string[] {
-  return lists.filter((l) => !l.infoAt || now - l.infoAt > INFO_DAY_MS).map((l) => l.id).slice(0, 50);
+  return lists.filter((l) => !l.video && (!l.infoAt || now - l.infoAt > INFO_DAY_MS)).map((l) => l.id).slice(0, 50);
 }
 
 interface MusicState {
@@ -210,6 +224,22 @@ export function getMusicList(id: string): MusicList | null {
 
 export function removeMusicList(id: string): void {
   setLists(useMusicLists.getState().lists.filter((l) => l.id !== id));
+}
+
+/** What a cover's bookmark keeps: the id, the name, who made it and the picture as Rust gave it. */
+export interface SaveRef { kind: 'album' | 'playlist' | 'video'; id: string; title: string; by: string | null; count: number | null; thumb: string | null }
+
+/** Keep a cover in Saved. Nothing is asked of YouTube: the cover already says what the tile needs. False when it cannot be kept. */
+export function saveCover(ref: SaveRef, now = Date.now()): boolean {
+  const have = useMusicLists.getState().lists;
+  if (have.some((l) => l.id === ref.id) || have.length >= MAX_MUSIC) return false;
+  const item = parseMusicItem({
+    id: ref.id, title: ref.title, addedAt: now, infoAt: now, count: ref.count ?? undefined, channel: ref.kind === 'playlist' ? undefined : ref.by ?? undefined,
+    ...(ref.kind === 'video' ? { video: true, cover: ref.id } : { art: ref.thumb ?? undefined, cover: coverIdOf(ref.thumb) ?? undefined }),
+  });
+  if (!item) return false;
+  setLists([item, ...have]);
+  return true;
 }
 
 /** The first song's picture becomes the cover of a list that has none. */

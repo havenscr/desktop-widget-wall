@@ -111,23 +111,23 @@ function measureMusicLists() {
 
 const fitQuery = (extra, when = day) => `?hz=unwind&at=${when}&long=1&agents=3&youtube=in&ytlib=full&${extra}`;
 const variant = (name, extra, click, more = {}) => ({ name: `YouTube Music lists, ${name}`, q: fitQuery(extra), checks: ['.sp-card', '.yt-lib'], click, ...more });
-const REST = 'YouTube Music lists, at rest, Music';
-const TALL_MUSIC = 'YouTube Music lists, tall, Music';
-const TALL_OPEN = 'YouTube Music lists, tall, a Music list opened';
-const REST_OPEN = 'YouTube Music lists, at rest, a Music list opened';
+const REST = 'YouTube Music lists, at rest, Saved';
+const TALL_MUSIC = 'YouTube Music lists, tall, Saved';
+const TALL_OPEN = 'YouTube Music lists, tall, a saved list opened';
+const REST_OPEN = 'YouTube Music lists, at rest, a saved list opened';
 const UP = 'YouTube Music lists, tall, Up next with a queued list';
 
 export default {
   name: 'youtube-music-lists',
   gallery: {
     states: [
-      state('rest, Music', base(`ytmusic=full${PLAYING}`), ['Music', 'Replay Mix', 'Your mix', 'Electronic Euphoria', '75 songs'], steps(SWITCH, MUSIC, 'hover:.u-foot')),
-      state('tall, Music', base(`ytmusic=full${PLAYING}`), ['Harbor Mother', 'Mira Vale', 'Album', 'Add a list', 'Paste its link'], steps(SWITCH, TALL, MUSIC)),
-      state('rest, Music, none yet', base('ytmusic=none'), ['Paste a YouTube Music list’s Share link to keep it here', 'Add a list'], steps(SWITCH, MUSIC)),
+      state('rest, Saved', base(`ytmusic=full${PLAYING}`), ['Saved', 'Replay Mix', 'Your mix', 'Electronic Euphoria', '75 songs'], steps(SWITCH, MUSIC, 'hover:.u-foot')),
+      state('tall, Saved', base(`ytmusic=full${PLAYING}`), ['Harbor Mother', 'Mira Vale', 'Album', 'Add a list', 'Paste its link'], steps(SWITCH, TALL, MUSIC)),
+      state('rest, Saved, none yet', base('ytmusic=none'), ['Nothing saved yet. Press the bookmark on any cover, or paste a link.', 'Add a list'], steps(SWITCH, MUSIC)),
       state('tall, Music, the paste field', base('ytmusic=few'), ['Paste a list’s Share link', 'Add', 'Cancel'], steps(SWITCH, TALL, MUSIC, ADD)),
       state('tall, Music, a link that is not a list', base('ytmusic=few'), ['That is not a YouTube Music or YouTube link.'], steps(SWITCH, TALL, MUSIC, ADD, 'type:#yt-addlink=https://example.com/x', '.yt-addbtns .sp-btn.fill')),
-      state('tall, a Music list opened, Queue', base(`ytmusic=full${PLAYING}`), ['Music playlist', 'Electronic Euphoria', '75 songs', 'Queue', 'Music'], steps(SWITCH, TALL, MUSIC, MTILE)),
-      state('rest, a Music list opened', base(`ytmusic=full${PLAYING}`), ['Music playlist', 'Electronic Euphoria', '75 songs'], steps(SWITCH, MUSIC, MTILE)),
+      state('tall, a saved list opened, Queue', base(`ytmusic=full${PLAYING}`), ['Music playlist', 'Electronic Euphoria', '75 songs', 'Queue', 'Saved'], steps(SWITCH, TALL, MUSIC, MTILE)),
+      state('rest, a saved list opened', base(`ytmusic=full${PLAYING}`), ['Music playlist', 'Electronic Euphoria', '75 songs'], steps(SWITCH, MUSIC, MTILE)),
       state('tall, Up next with a queued list', base(`ytmusic=full${PLAYING}&ytqueue=two`), ['Then Electronic Euphoria', '75 songs', 'Low Tide Motel'], steps(SWITCH, TALL, UPNEXT)),
       state('tall, a mix the wall cannot read', base('ytmusic=mix'), ['Opens in YouTube Music', 'My Supermix'], steps(SWITCH, TALL, MUSIC, MIXTILE, '.sp-backlabel')),
       state('tall, Music, 50 long names', base('ytmusic=long'), ['Long list 1'], steps(SWITCH, TALL, MUSIC)),
@@ -135,13 +135,13 @@ export default {
   },
   fit: {
     variants: askLayer([
-      variant('at rest, Music', 'ytmusic=full', `${SWITCH} >> ${MUSIC}`, { listen: true }),
+      variant('at rest, Saved', 'ytmusic=full', `${SWITCH} >> ${MUSIC}`, { listen: true }),
       variant('at rest, Music, none yet', 'ytmusic=none', `${SWITCH} >> ${MUSIC}`, { listen: true }),
-      variant('at rest, a Music list opened', 'ytmusic=full', `${SWITCH} >> ${MUSIC} >> ${MTILE}`, { listen: true }),
-      variant('tall, Music', 'ytmusic=full', `${SWITCH} >> ${TALL} >> ${MUSIC}`),
+      variant('at rest, a saved list opened', 'ytmusic=full', `${SWITCH} >> ${MUSIC} >> ${MTILE}`, { listen: true }),
+      variant('tall, Saved', 'ytmusic=full', `${SWITCH} >> ${TALL} >> ${MUSIC}`),
       variant('tall, Music, the paste field', 'ytmusic=few', `${SWITCH} >> ${TALL} >> ${MUSIC} >> ${ADD}`),
       variant('tall, Music, 50 long names', 'ytmusic=long', `${SWITCH} >> ${TALL} >> ${MUSIC}`),
-      variant('tall, a Music list opened', 'ytmusic=full', `${SWITCH} >> ${TALL} >> ${MUSIC} >> ${MTILE}`),
+      variant('tall, a saved list opened', 'ytmusic=full', `${SWITCH} >> ${TALL} >> ${MUSIC} >> ${MTILE}`),
       variant('tall, Up next with a queued list', `ytmusic=full${PLAYING}&ytqueue=two`, `${SWITCH} >> ${TALL} >> ${UPNEXT}`),
     ]),
     measurements: { musicLists: measureMusicLists },
@@ -150,12 +150,12 @@ export default {
         const m = results.musicLists;
         if (!variant.name.startsWith('YouTube Music lists, ') || !m || !m.yt) return false;
         const fails = m.fails.slice();
-        if (/(Music|long names|paste field)$/.test(variant.name) && m.tiles === 0) fails.push('no Music tile was drawn');
+        if (/(Saved|long names|paste field)$/.test(variant.name) && m.tiles === 0) fails.push('no Music tile was drawn');
         if (/opened$/.test(variant.name) && !m.songs) fails.push('the Music list did not open');
         if (/queued list$/.test(variant.name) && m.dividers.length !== 1) fails.push(m.dividers.length + ' dividers in Up next (1)');
         for (const failure of fails) emit(`  FAIL youtube music lists: ${failure}`);
         if (fails.length) return true;
-        emit(`  ok   youtube music lists: ${m.tiles ? `${m.tiles} square tiles, ${m.tall ? 'five' : 'four'} columns, Add a list last` : m.songs ? `a Music list opened, square cover, Queue ${m.queue ? m.queue.width + ' by ' + m.queue.height : ''}` : `Up next: ${m.dividers.join(', ')}`}; no text under 16 px, every control 32 px or more, inside the card`);
+        emit(`  ok   youtube music lists: ${m.tiles ? `${m.tiles} square tiles, ${m.tall ? 'five' : 'four'} columns, Add a list last` : m.songs ? `a saved list opened, square cover, Queue ${m.queue ? m.queue.width + ' by ' + m.queue.height : ''}` : `Up next: ${m.dividers.join(', ')}`}; no text under 16 px, every control 32 px or more, inside the card`);
         return false;
       },
     },

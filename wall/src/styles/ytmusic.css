@@ -527,32 +527,96 @@
   border-radius: 10px;
 }
 
-/* The For you tab (vote 1A): the mood chips on top (one row, 36 px), under them the shelves in the one
-   scroller. A shelf is a heading (name, a grey line, See all at the right) and a row of four tiles. */
-.yt-foryou {
+/* The Discover tab: the mood chips on top (one row, 36 px), under them the shelves in the one scroller. A shelf is a
+   heading (name, a grey line, See all at the right) and a row of covers, four at rest and five tall. */
+.yt-discover {
   flex: 1;
   min-height: 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
-/* The mood chips are the heading of the mood shelf: all eight on one line with See all at the right, never wrapped or cut. */
-.yt-chips {
+/* The chips scroll sideways under a fade; See all stays at the right. Opened, every name shows on as many lines as it takes. */
+.yt-moodrow {
   flex: none;
   display: flex;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 12px;
   min-width: 0;
 }
-.yt-moodhead .yt-seeall {
+.yt-moodrow .yt-seeall {
+  height: 36px;
   margin-left: auto;
 }
-/* At rest the card is 760 px inside: the eight chips and See all need a tighter chip (text stays 16 px, height 36). */
-.sp-card:not(.tall) .yt-chip {
-  padding: 0 10px;
+.yt-chips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  /* Room for the focus ring, which the scroller would cut. */
+  padding: 3px;
+  margin: -3px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.sp-card:not(.tall) .yt-chips {
-  gap: 5px;
+.yt-chips::-webkit-scrollbar {
+  display: none;
+}
+.yt-moodrow[data-all='false'] .yt-chips {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+}
+.yt-moodrow[data-all='true'] .yt-chips {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+/* The stated line keeps clear of the chips above it and the first shelf below it. */
+.yt-discover .ytm-line {
+  margin: 10px 0 4px;
+}
+/* The bookmark on a cover: a dark disc at its top right, over the picture and beside the tile's own button. */
+.yt-covered {
+  position: relative;
+}
+/* A picture of another shape fills its cover from the middle. */
+.yt-covered .yt-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.yt-save {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--tx);
+  background: rgba(10, 7, 28, 0.78);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.yt-save:hover,
+.yt-save[aria-pressed='true'] {
+  color: var(--cyan);
+}
+.yt-save[aria-disabled='true'] {
+  color: var(--dim);
+  cursor: default;
+}
+.yt-save:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+/* The one line under the tabs that says what the tab is. */
+.yt-tabline {
+  margin: 0 0 10px;
+  font: 400 18px/24px var(--body);
+  color: var(--dim);
 }
 .yt-chip {
   flex: none;
@@ -806,7 +870,7 @@
   background: rgba(53, 230, 234, 0.14);
 }
 
-/* The Music tab (vote 1A): square tiles in the same grid, a drawn cover where a list has no picture, and "Add a list"
+/* The Saved tab: square tiles in the same grid, a drawn cover where a list has no picture, and "Add a list"
    last, a dashed square that becomes a paste field. */
 .yt-grid.square .yt-cover {
   aspect-ratio: 1 / 1;

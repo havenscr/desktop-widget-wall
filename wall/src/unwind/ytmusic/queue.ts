@@ -61,7 +61,7 @@ export interface Segment {
   pages: number;
 }
 
-export type QueueFrom = { list: 'songs'; playlistId: string } | { list: 'liked' } | { list: 'found'; query: string } | { list: 'played' } | { list: 'mood'; mood: string };
+export type QueueFrom = { list: 'songs'; playlistId: string } | { list: 'liked' } | { list: 'found'; query: string } | { list: 'played' } | { list: 'newvideos' };
 
 export type FailedWhy = 'embed' | 'removed';
 
@@ -152,7 +152,6 @@ export function sameList(a: QueueFrom | null, b: QueueFrom | null): boolean {
   if (!a || !b || a.list !== b.list) return false;
   if (a.list === 'songs' && b.list === 'songs') return a.playlistId === b.playlistId;
   if (a.list === 'found' && b.list === 'found') return a.query === b.query;
-  if (a.list === 'mood' && b.list === 'mood') return a.mood === b.mood;
   return true;
 }
 
@@ -284,7 +283,7 @@ function load(pos: number, keepNote = false): void {
     return;
   }
   // Only a video the wall itself started goes in the play record (ids and times; a failure is not the pick's business).
-  // This runs on every load, an automatic advance and a retried autoplay included. Once it is written, a loaded For you
+  // This runs on every load, an automatic advance and a retried autoplay included. Once it is written, a loaded Discover
   // shelf reads the record again when it is showing (else on its next show), so "Played on the wall" shows the video just played.
   void youtube
     .notePlay(e.id)
@@ -531,8 +530,8 @@ function listOf(from: QueueFrom): { items: YtVideo[]; next: string | null; loadi
   const lib = useYtLibrary.getState();
   if (from.list === 'songs') return lib.opened?.id === from.playlistId ? { ...lib.songs, key: 'songs' } : null;
   if (from.list === 'liked') return { ...lib.liked, key: 'liked' };
-  // The For you shelves are fixed lists: the queue ends where its rows end.
-  if (from.list === 'played' || from.list === 'mood') return null;
+  // Discover's shelves are fixed lists: the queue ends where its rows end.
+  if (from.list === 'played' || from.list === 'newvideos') return null;
   return lib.found && lib.query === from.query ? { ...lib.found, key: null } : null;
 }
 

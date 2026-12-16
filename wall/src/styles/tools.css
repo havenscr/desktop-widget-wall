@@ -214,14 +214,16 @@
   flex: none;
 }
 /* YouTube Music search: a longer name, and while it is not fresh its words sit on a second line (never only in a hover). */
-.tools-src[data-source='ytmsearch'] {
+.tools-src[data-source='ytmsearch'],
+.tools-src[data-source='ytmdiscover'] {
   height: auto;
   min-height: 44px;
   flex-wrap: wrap;
   row-gap: 2px;
   padding: 8px 0;
 }
-.tools-src[data-source='ytmsearch'] .tools-srcname {
+.tools-src[data-source='ytmsearch'] .tools-srcname,
+.tools-src[data-source='ytmdiscover'] .tools-srcname {
   width: auto;
 }
 .tools-srcdetail {
