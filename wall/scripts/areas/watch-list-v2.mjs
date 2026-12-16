@@ -367,8 +367,8 @@ function measureWatchModes() {
     if (q.right > row.right + 0.5) { fails.push('a label (' + name(e) + ') runs past its row'); break; }
   }
   if (mode !== 'list') {
-    // Titles whole: none cut (FitTitle's data-cut), and no line under a title wider than its box.
-    const cut = list.querySelectorAll('.w-label[data-cut]');
+    // Titles on one line: a long one fades at the end (FitTitle's data-cut="x") with 96 px or more showing, and no line under a title is wider than its box.
+    const cut = [...list.querySelectorAll('.w-label[data-cut]')].filter((e) => e.getAttribute('data-cut') !== 'x' || e.clientWidth < 96);
     if (cut.length) fails.push('the title "' + cut[0].textContent.trim() + '" is cut (' + cut.length + ' title(s) with data-cut)');
     for (const e of list.querySelectorAll('.w-sub')) if (e.scrollWidth > e.clientWidth + 1) { fails.push('the line "' + e.textContent.trim() + '" runs past its box (' + e.scrollWidth + ' > ' + e.clientWidth + ' px)'); break; }
   }
@@ -525,7 +525,7 @@ function measureWatchLibrary() {
     } else {
       if (cols !== 3 && rows >= 3 * (mode === 'list' ? 12 : 8)) fails.push('the ' + mode + ' view has ' + cols + ' columns in view (3)');
       const wide = document.querySelector('.lib-grid.two') ? 456 : 296; for (const e of items) { const w = e.getBoundingClientRect().width; if (Math.abs(w - wide) > 1.5) { fails.push('a column is ' + r0(w) + ' px wide (' + wide + ')'); break; } }
-      if (lefts.length > 1 && Math.abs(lefts[1] - lefts[0] - 320) > 1.5) fails.push('the columns are ' + (lefts[1] - lefts[0]) + ' px apart (320)');
+      if (lefts.length > 1 && Math.abs(lefts[1] - lefts[0] - wide - 24) > 1.5) fails.push('the columns are ' + (lefts[1] - lefts[0]) + ' px apart (' + (wide + 24) + ')');
       const perCol = { list: titled ? 12 : 13, small: 8 }[mode];
       const col0 = seen.filter((e) => Math.round(e.getBoundingClientRect().left) === lefts[0]).length;
       if (rows > perCol && col0 !== perCol) fails.push('a column holds ' + col0 + ' rows (' + perCol + ')');
@@ -536,7 +536,7 @@ function measureWatchLibrary() {
       if (a.left < b.left - 0.5 || a.right > b.right + 0.5 || a.top < b.top - 0.5 || a.bottom > b.bottom + 0.5) { fails.push('a picture leaves its box'); break; }
     }
     for (const t of seen.flatMap((e) => [...e.querySelectorAll('.w-label')])) {
-      if (t.hasAttribute('data-cut')) { fails.push('the title "' + t.textContent + '" is cut'); break; }
+      if (t.hasAttribute('data-cut') && (t.getAttribute('data-cut') !== 'x' || t.clientWidth < 96)) { fails.push('the title "' + t.textContent + '" is cut'); break; }
     }
     for (const t of seen.flatMap((e) => [...e.querySelectorAll('.w-sub')])) {
       if (t.scrollWidth > t.clientWidth + 1) { fails.push('the line "' + t.textContent + '" runs past its box'); break; }
@@ -547,11 +547,13 @@ function measureWatchLibrary() {
       hovered++;
       const lab = row.querySelector('.w-label');
       if (!lab) continue;
-      if (lab.scrollHeight > lab.clientHeight + 1 || lab.scrollWidth > lab.clientWidth + 1 || lab.hasAttribute('data-cut')) { fails.push('the hovered row title "' + lab.textContent + '" is cut (' + lab.scrollHeight + ' > ' + lab.clientHeight + ' px)'); break; }
+      const faded = lab.getAttribute('data-cut') === 'x' && lab.clientWidth >= 96;
+      if (lab.scrollHeight > lab.clientHeight + 1 || (!faded && (lab.scrollWidth > lab.clientWidth + 1 || lab.hasAttribute('data-cut')))) { fails.push('the hovered row title "' + lab.textContent + '" is cut (' + lab.scrollHeight + ' > ' + lab.clientHeight + ' px)'); break; }
       const text = document.createRange(); text.selectNodeContents(lab);
       const shown = [...row.querySelectorAll(':scope > .w-mini')].filter((b) => b.getBoundingClientRect().width > 0);
       const edge = Math.min(...shown.map((b) => b.getBoundingClientRect().left));
-      if (shown.length && text.getBoundingClientRect().right > edge - 4) { fails.push('the hovered row title "' + lab.textContent + '" runs under its actions (ends at ' + r0(text.getBoundingClientRect().right) + ', the actions start at ' + r0(edge) + ')'); break; }
+      const end = Math.min(text.getBoundingClientRect().right, faded ? lab.getBoundingClientRect().right : Infinity);
+      if (shown.length && end > edge - 4) { fails.push('the hovered row title "' + lab.textContent + '" runs under its actions (ends at ' + r0(end) + ', the actions start at ' + r0(edge) + ')'); break; }
     }
   }
   const foot = panel.querySelector('.lib-foot');

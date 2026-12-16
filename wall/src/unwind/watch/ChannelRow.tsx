@@ -52,7 +52,7 @@ function ChannelText({ name, full, short, tags }: { name: string; full: string; 
 interface Props {
   item: SavedItem;
   mode: ListMode;
-  /** The card is at rest: the name alone, with no state word or badge beside it. */
+  /** The card is at rest: the name on one line with no "Newest" line. The "2 new" badge and the reason a channel cannot play stay. */
   rest?: boolean;
   now: number;
   /** A call is on: video waits (the same rule as every other row). */
@@ -114,8 +114,8 @@ export function ChannelRow({ item, mode, rest = false, now, inCall, playingId, o
           <RowLead item={item} mode={mode} glyph={<ChannelFace item={item} />} tipProps={tip(kindName('channel'))} badge={mode === 'list' ? null : badge} />
           {mode === 'list' || rest ? <RowName top={20}>{item.label}</RowName> : <ChannelText name={item.label} full={newest ? `Newest: ${newest.title}, ${age}` : sub!} short={newest ? `New upload ${age}` : short!} tags={item.tags} />}
           <TagDots tags={item.tags} label={item.label} mode={mode} />
-          {mode === 'list' && !rest && short ? <span className="w-count">{short}</span> : null}
-          {mode === 'list' && !rest && badge ? <span className="w-newbadge">{badge}</span> : null}
+          {(mode === 'list' || rest) && short ? <span className="w-count">{short}</span> : null}
+          {mode === 'list' && badge ? <span className="w-newbadge">{badge}</span> : null}
           {on ? <span className="w-on">On</span> : null}
         </button>
         <button type="button" className="w-mini" title={`Rename ${item.label}`} aria-label={`Rename ${item.label}`} onClick={() => (onBefore?.(), onRename())}>

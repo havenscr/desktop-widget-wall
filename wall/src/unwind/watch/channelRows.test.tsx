@@ -24,7 +24,7 @@ import { resetLiveNow } from './liveNow';
 
 vi.setConfig({ testTimeout: 20_000 });
 
-/** The grown card in the list view: a row at rest is its name alone, the count, date and badge show while the card is hovered. */
+/** The grown card in the list view: the same row with the card hovered. */
 const growList = async () => {
   act(() => useListView.getState().setHover('list'));
   fireEvent.pointerEnter(document.querySelector('.w-card')!);
@@ -118,7 +118,7 @@ describe('a channel row', () => {
     seed([channel()]);
     feeds();
     await show();
-    expect(row()!.querySelector('.w-newbadge')).toBeNull();
+    expect(row()!.querySelector('.w-newbadge')!.textContent).toBe('2 new');
     await growList();
     const r = row()!;
     expect(r).not.toBeNull();
@@ -192,7 +192,7 @@ describe('a channel row', () => {
       throw new Error('down');
     });
     await show();
-    expect(row()!.querySelector('.w-count')).toBeNull();
+    expect(row()!.querySelector('.w-count')!.textContent).toBe('Check failed');
     await growList();
     expect(row()!.querySelector('.w-count')!.textContent).toBe('Check failed');
     const play = row()!.querySelector<HTMLButtonElement>('.w-play')!;
