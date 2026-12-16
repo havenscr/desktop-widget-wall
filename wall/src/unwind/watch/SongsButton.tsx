@@ -8,7 +8,7 @@ export const rowOpener = (id: string) => `songs:${id}`;
 
 /**
  * The chevron beside a playlist that opens its songs page (drawing 2A); the playlist's own button still plays it. `first` runs
- * before the page opens (the Library closes itself, the card puts its open menus away).
+ * before the page opens (the card and the Library put their open menus away).
  */
 export function SongsButton({ list, name, className = '', first }: { list: ListRef & { opener: string }; name: string; className?: string; first?: () => void }) {
   return (
@@ -29,6 +29,6 @@ export function SongsButton({ list, name, className = '', first }: { list: ListR
 }
 
 /** "Songs" in a saved playlist's menu. */
-export function openRowSongs(item: SavedItem): void {
-  if (item.kind === 'playlist' || item.kind === 'own') openList({ kind: item.kind, id: item.id, name: item.label, opener: rowOpener(item.id) });
+export function openRowSongs(item: SavedItem, from?: 'library'): void {
+  if (item.kind === 'playlist' || item.kind === 'own') openList({ kind: item.kind, id: item.id, name: item.label, opener: rowOpener(item.id), from });
 }

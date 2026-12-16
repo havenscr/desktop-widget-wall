@@ -1,15 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import { FitTitle } from '../../ui/FitTitle';
+import { tip } from '../../ui/HoverTip';
 import { compactCount } from '../ytmusic/model';
 import { kindName } from './links';
-import type { ListMode } from './listViewStore';
+import type { ListMode, RestMode } from './listViewStore';
 import { ownThumb, lengthText } from './OwnParts';
 import { SubLine } from './TagDots';
 import { LookCover, OwnCoverLead, YtCoverLead } from './PlaylistCover';
 import type { SavedItem } from './saved';
 
-/** The row heights of each view, in px (the CSS holds the same numbers): list 40, small 64, large a 229 x 129 picture (16:9) over a two-line title (40) and a line (20), with 8 px gaps. */
-export const ROW_H: Record<ListMode, number> = { list: 40, small: 64, large: 197 };
+/** The row heights of each view, in px (the CSS holds the same numbers): list 40, small 64, large a 229 x 129 picture (16:9) over a one-line title (24) and a line (20), with an 8 px gap. */
+export const ROW_H: Record<ListMode, number> = { list: 40, small: 64, large: 181 };
 
 /** A video's or live stream's picture; any other kind, a picture that cannot load, or an id that is not a video shows the kind's glyph tile. */
 function Picture({ item, glyph }: { item: SavedItem; glyph: ReactNode }) {
@@ -59,32 +60,37 @@ function subLine(item: SavedItem, mode: ListMode, when?: string | null): string 
 }
 
 /**
- * The name of a row. In the list it is the one fitted title; in the small and large views it sits over a second line
- * (what the item is, or the count of an own playlist) in 16 px text; the title takes up to two lines of 18 px (box 40),
- * so a name is never cut.
+ * A row's name: always one line. It steps down to 16 px, and a name that still does not fit fades at its right edge and has
+ * the whole of it in a hover tip (no tip while it shows in full).
  */
-export function RowText({ item, mode, sub, tags, when, children }: { item: SavedItem; mode: ListMode; sub?: string; /** The item's tags, as dots after the line (left out where a row shows none). */ tags?: readonly string[]; when?: string | null; children: string }) {
-  if (mode === 'list')
-    return (
-      <FitTitle top={20} boxH={40} lh={1.1} className="w-label">
-        {children}
-      </FitTitle>
-    );
+export function RowName({ top, children }: { top: number; children: string }) {
+  const whole = tip(children);
+  return (
+    <FitTitle top={top} boxH={22} lh={1.1} className="w-label one" {...whole} onMouseEnter={(e: MouseEvent) => e.currentTarget.hasAttribute('data-cut') && whole.onMouseEnter(e)}>
+      {children}
+    </FitTitle>
+  );
+}
+
+/**
+ * The text of a row. In the list, and in any view of the card at rest, it is the name alone; in the small and large views the
+ * name sits over a second line (what the item is, or the count of an own playlist) in 16 px text.
+ */
+export function RowText({ item, mode, sub, tags, when, rest = false, children }: { item: SavedItem; mode: ListMode; sub?: string; /** The item's tags, as dots after the line (left out where a row shows none). */ tags?: readonly string[]; when?: string | null; /** The card is at rest: no second line. */ rest?: boolean; children: string }) {
+  if (mode === 'list' || rest) return <RowName top={20}>{children}</RowName>;
   const line = sub !== undefined ? [when, sub].filter(Boolean).join(' · ') : subLine(item, mode, when);
   return (
     <span className="w-text">
-      <FitTitle top={18} boxH={40} lh={1.1} className="w-label">
-        {children}
-      </FitTitle>
+      <RowName top={18}>{children}</RowName>
       {/* Beside dots a narrow line keeps its first part (the date, else the length). */}
       {tags?.length ? <SubLine text={line} short={line.split(' · ')[0]!} tags={tags} /> : <span className="w-sub">{line}</span>}
     </span>
   );
 }
 
-/** The view a row is drawn in: the chosen one while the card is grown or closing (`shown`), always the list at rest. */
-export function viewFor(shown: boolean, chosen: ListMode): ListMode {
-  return shown ? chosen : 'list';
+/** The view the card draws its rows in: the hover pick while it is grown or closing (`shown`), the rest pick at rest. */
+export function viewFor(shown: boolean, hover: ListMode, rest: RestMode): ListMode {
+  return shown ? hover : rest;
 }
 
 /** The date at the end of a list-view row (the slot the YouTube tag of a playlist uses); the picture views carry it in the sub line instead. */

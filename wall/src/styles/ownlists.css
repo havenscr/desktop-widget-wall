@@ -1703,6 +1703,18 @@ button.ws-play[aria-disabled='true'] {
   grid-template-columns: 1fr 1fr;
   column-gap: 6px;
 }
+/* With When not hovering beside them (the card's menu): still inside the resting card, 16 px clear of its left edge. */
+.w-sortmenu.two.three {
+  width: 504px;
+  column-gap: 4px;
+  grid-template-columns: 176px 1fr 172px;
+}
+.w-sortmenu.three .w-sortgroup-k {
+  white-space: nowrap;
+}
+.w-sortmenu.three .w-sortedit {
+  padding-right: 4px;
+}
 .w-sortcol {
   display: flex;
   flex-direction: column;
@@ -1815,7 +1827,7 @@ button.ws-play[aria-disabled='true'] {
   display: none !important;
 }
 
-/* Grown card: the view switch and the small and large views (the card at rest is always the plain 40 px list). */
+/* The view switch and the small and large views. */
 /* Three 40 px cells in a 122 x 32 box (the 1 px edge takes the 2 px); the chosen cell is teal. */
 .w-modes {
   display: flex;
@@ -1939,9 +1951,13 @@ button.ws-play[aria-disabled='true'] {
   justify-content: center;
   gap: 0;
 }
+/* One height at every size the name steps down to, so the line under it never moves. */
 .w-text .w-label {
   flex: none;
   width: 100%;
+  height: 24px;
+  box-sizing: border-box;
+  line-height: 20px;
 }
 .w-sub {
   flex: none;
@@ -1969,7 +1985,7 @@ button.ws-play[aria-disabled='true'] {
   text-overflow: ellipsis;
 }
 
-/* Small: 64 px rows, a 96 x 54 picture, the title at 18 px (up to two lines) over a 16 px line, the length and views beside each other in the 16 px line; a 16 px gutter between the parts. */
+/* Small: 64 px rows, a 96 x 54 picture, the name at 18 px over a 16 px line, the length and views beside each other in the 16 px line; a 16 px gutter between the parts. */
 .w-list.m-small .w-row,
 .w-list.m-small .w-play {
   height: 64px;
@@ -1996,7 +2012,7 @@ button.ws-play[aria-disabled='true'] {
   display: none;
 }
 
-/* Large: tiles two across (the list's room holds two of 229 and a 16 px gutter), each a 16:9 picture over a title and a line; the length lies over the picture's corner, the row's buttons over its other corner. */
+/* Large: tiles two across (the list's room holds two of 229 and a 16 px gutter), each a 16:9 picture over a name and a line; the length lies over the picture's corner, the row's buttons over its other corner. */
 .w-list.m-large {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2010,7 +2026,7 @@ button.ws-play[aria-disabled='true'] {
 .w-list.m-large .w-row {
   position: relative;
   display: block;
-  height: 197px;
+  height: 181px;
 }
 .w-list.m-large .w-play {
   display: flex;
@@ -2018,7 +2034,7 @@ button.ws-play[aria-disabled='true'] {
   align-items: stretch;
   gap: 8px;
   width: 100%;
-  height: 197px;
+  height: 181px;
   padding: 0;
 }
 .w-list.m-large .w-thumb {
@@ -2182,6 +2198,16 @@ button.ws-play[aria-disabled='true'] {
 }
 .lib > * {
   position: absolute;
+}
+/* The songs page of a row takes the whole panel but the close button; the Library under it is hidden, not gone, so it keeps its scroll. */
+.lib.songs > :not(.w-songspage, .lib-close) {
+  visibility: hidden;
+}
+.lib > .w-songspage {
+  left: 22px;
+  top: 14px;
+  width: 1116px;
+  height: 602px;
 }
 .lib-title {
   left: 22px;
@@ -2366,7 +2392,7 @@ button.ws-play[aria-disabled='true'] {
   top: 598px;
   text-align: right;
 }
-/* The body: three 296 px columns of rows in column flow (list: 13 rows of 40; small: 8 rows of 64), or four 222 px tiles across. */
+/* The body: three 296 px columns (or two of 456) of rows in column flow (list: 13 rows of 40; small: 8 rows of 64), or four 222 px tiles across. */
 .lib .lib-grid {
   left: 262px;
   top: 74px;
@@ -2389,6 +2415,10 @@ button.ws-play[aria-disabled='true'] {
   grid-auto-columns: 296px;
   column-gap: 24px;
   overflow-x: auto;
+}
+/* Everything fits in two columns: they take the body's whole width. */
+.lib .lib-grid.two {
+  grid-auto-columns: 456px;
 }
 .lib .lib-grid.m-small {
   height: 512px;
@@ -2414,16 +2444,41 @@ button.ws-play[aria-disabled='true'] {
 .lib .lib-grid.m-large.with-title {
   height: 500px;
 }
-/* Actions show over the end of a row in the list and small views (on hover or focus), so the name keeps the whole column. */
+/* A row's actions stand over its end in the list and small views, on hover or focus, and the name ends before them (`--acts`, their width with 8 px
+   of air): two wide columns keep that room always, so nothing moves; in three narrow ones the name and what follows it give way while they show. */
 .lib .lib-grid:is(.m-list, .m-small) .w-row {
+  --acts: 80px;
   position: relative;
+}
+.lib .lib-grid:is(.m-list, .m-small) .w-row:has(> .w-mini:nth-last-child(3), > .w-songsbtn) {
+  --acts: 116px;
+}
+.lib .lib-grid.two:is(.m-list, .m-small) .w-row:has(> .w-mini) > .w-play {
+  padding-right: 116px;
+}
+/* The end text of a wide list row (the date) stands in that room and gives it to the actions while they show. */
+.lib .lib-grid.two.m-list .w-row:has(> .w-mini) > .w-play:has(> .w-count) {
+  padding-right: 10px;
+}
+.lib .lib-grid.two.m-list .w-row:has(> .w-mini) > .w-play > .w-count {
+  order: 1;
+  min-width: 106px;
+  text-align: right;
+}
+.lib .lib-grid.two.m-list .w-row:has(> .w-mini):is(:hover, :focus-within) > .w-play > .w-count {
+  visibility: hidden;
+}
+.lib .lib-grid:not(.two):is(.m-list, .m-small) .w-row:has(> .w-mini):is(:hover, :focus-within) > .w-play {
+  padding-right: var(--acts);
+}
+.lib .lib-grid.m-list:not(.two) .w-row:has(> .w-mini):is(:hover, :focus-within) > .w-play > :is(.w-count, .w-on) {
+  display: none;
 }
 .lib .lib-grid:is(.m-list, .m-small) .w-row > .w-mini {
   display: none;
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  background: #1a1535;
 }
 .lib .lib-grid:is(.m-list, .m-small) .w-row:is(:hover, :focus-within) > .w-mini {
   display: grid;
@@ -2437,17 +2492,22 @@ button.ws-play[aria-disabled='true'] {
 .lib .lib-grid:is(.m-list, .m-small) .w-row > .w-mini:nth-last-child(3) {
   right: 76px;
 }
-/* A title with no end text beside it gives the actions their room while they show (FitTitle measures the width it really has), and may take a third line at 16 px, so the name is never under a button or cut. */
-.lib .lib-grid.m-list .w-row:is(:hover, :focus-within) .w-play > .w-label:last-child {
-  padding-right: 80px;
-  --fit-box-h: 54px;
+/* The Library's row buttons, over a row or a picture: a solid lighter fill and an edge of over 3:1 against the row; teal when pointed at or focused. */
+.lib .lib-grid.w-list .w-row > .w-mini,
+.lib .lib-grid.w-list .w-row > .w-songsbtn::before {
+  box-sizing: border-box;
+  color: var(--tx);
+  background: #3a3360;
+  border: 1px solid #9a91c4;
 }
-.lib .lib-grid.m-list .w-row:has(> .w-mini:nth-last-child(3)):is(:hover, :focus-within) .w-play > .w-label:last-child {
-  padding-right: 116px;
+.lib .lib-grid.w-list .w-row > .w-mini:is(:hover, :focus-visible, [aria-expanded='true']),
+.lib .lib-grid.w-list .w-row > .w-songsbtn:is(:hover, :focus-visible)::before {
+  color: var(--cyan);
+  background: #14444f;
+  border-color: var(--cyan);
 }
-/* The actions take the place of the row's end text (the saved date, the count) while shown, the way history rows swap the time for their buttons. */
-.lib .lib-grid.m-list .w-row:is(:hover, :focus-within) .w-play > .w-count {
-  visibility: hidden;
+.lib .lib-grid .w-row > .w-songsbtn:focus-visible {
+  color: var(--cyan);
 }
 .lib .lib-grid .w-row:hover {
   background: rgba(255, 255, 255, 0.07);
@@ -2927,10 +2987,6 @@ button.ws-play[aria-disabled='true'] {
 .w-row.ch-row.none .w-chtile {
   opacity: 0.6;
 }
-/* The "N new" badge stays on show while the row's two actions do; it moves left to leave them their room. */
-.lib .lib-grid.m-list .w-row.ch-row:is(:hover, :focus-within) .w-play > .w-newbadge {
-  margin-right: 76px;
-}
 /* A 16 px gutter between a channel row's parts in the list view. The small view keeps its siblings' gap, so the text lines up with theirs. */
 .w-list:not(.m-large):not(.m-small) .w-row.ch-row .w-play {
   gap: 16px;
@@ -2958,27 +3014,11 @@ button.ws-play[aria-disabled='true'] {
   top: 6px;
   left: 6px;
 }
-/* The library's small view shows Rename and Remove over the end of a hovered row: as the list view does, the name keeps clear of them (a narrower box
-   re-fits the title, which may take a third line at 16 px) and the sub line, which has no room beside them even in its short form, gives the place up
-   while they show; its full sentence is the row's hover tip. */
-.lib .lib-grid.m-small .w-row.ch-row:is(:hover, :focus-within) .w-text > .w-label {
-  width: calc(100% - 66px);
-  --fit-box-h: 54px;
-}
-.lib .lib-grid.m-small .w-row.ch-row:is(:hover, :focus-within) .w-text > .w-chsub {
-  display: none;
-}
-
-/* The library's list column is 296 px: a channel row gives its end padding to the name, so its parts keep a 10 px gutter, so a name beside the status word takes two whole lines rather than three. */
+/* The library's list column is 296 px: a channel row gives its end padding to the name, so its parts keep a 10 px gutter. */
 .lib .lib-grid.m-list .w-row.ch-row .w-play {
   padding: 0 0 0 6px;
   gap: 10px;
 }
-/* While the actions show, the badge keeps its place just left of them and the name may take a third line at 16 px (three whole lines in the 90 px that are left of a 30 character name). */
-.lib .lib-grid.m-list .w-row.ch-row:is(:hover, :focus-within) .w-label {
-  --fit-box-h: 54px;
-}
-
 /* A found playlist's plus: over its cover's top right corner (the cover starts 4 px down, under the second card edge), shown
    faintly until the tile is hovered or focused, as the video tiles' plus. */
 .wsp-add {

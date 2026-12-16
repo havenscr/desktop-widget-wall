@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { tip } from '../../ui/HoverTip';
 import { type ChipCounts, type ChipId, type GroupBy, type ListSort } from './listView';
+import type { RestMode } from './listViewStore';
 import { SortChip } from './SortChip';
 import { useWatchStore } from './store';
 import { tagStyle } from './TagDots';
@@ -17,6 +18,9 @@ interface Props {
   group?: GroupBy;
   onGroup?: (group: GroupBy) => void;
   /** True while the card is grown (not while it shrinks back): every chip shows, wrapping onto more lines when they do not fit one. */
+  /** The card's view while it is not hovered, chosen in the sort menu. */
+  rest?: RestMode;
+  onRest?: (rest: RestMode) => void;
   expanded?: boolean;
   /** "Edit tags..." in the sort menu. */
   onEditTags?: () => void;
@@ -62,7 +66,7 @@ export function fitChips(widths: readonly number[], more: number, avail: number,
 }
 
 /** The row between the card's head and its list: the filter chips that fit whole, then a "+N" chip for the rest (it grows the card), and the sort chip. */
-export function ListChips({ counts, chip, sort, onChip, onSort, group = 'none', onGroup, expanded = false, onMore, onEditTags }: Props) {
+export function ListChips({ counts, chip, sort, onChip, onSort, group = 'none', onGroup, rest, onRest, expanded = false, onMore, onEditTags }: Props) {
   const set = useWatchStore((s) => s.tagSet);
   const strip = useRef<HTMLDivElement>(null);
   const list = chipList(counts);
@@ -140,7 +144,7 @@ export function ListChips({ counts, chip, sort, onChip, onSort, group = 'none', 
           </button>
         ) : null}
       </div>
-      <SortChip value={sort} onPick={onSort} group={group} onGroup={(g) => onGroup?.(g)} onEditTags={onEditTags} />
+      <SortChip value={sort} onPick={onSort} group={group} onGroup={(g) => onGroup?.(g)} rest={rest} onRest={onRest} onEditTags={onEditTags} />
     </div>
   );
 }

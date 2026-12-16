@@ -52,6 +52,8 @@ export interface ListRef {
   count?: number | null;
   /** The `data-opener` of the control pressed: Back gives it the focus. */
   opener?: string | null;
+  /** Opened inside the open Library: the page is drawn there and Back returns to it. */
+  from?: 'library';
 }
 
 /**
@@ -69,7 +71,7 @@ export function openList(ref: ListRef): boolean {
   arriving = document.querySelector('.w-card') === null;
   if (arriving) resetWatchSearch();
   const s = useWatchSearch.getState();
-  const from = s.page ? 'channel' : s.open && s.found && !s.found.loading ? 'results' : 'list';
+  const from = ref.from ?? (s.page ? 'channel' : s.open && s.found && !s.found.loading ? 'results' : 'list');
   const top = document.querySelector('.w-card .ws-scroll')?.scrollTop ?? 0;
   const opener = ref.opener ?? null;
   // The count of the result it was opened from, else the one Listen keeps with its own lists. Never a read of its own.
@@ -99,6 +101,14 @@ export function startWatchCard(): void {
   setTimeout(() => (arriving = false), 0);
 }
 
+/** The Library is closing: a songs page inside it ends with it, and the Library gives the focus back itself. */
+export function endLibrarySongs(): void {
+  if (useWatchSearch.getState().songs?.from !== 'library') return;
+  opening += 1;
+  useWatchSearch.setState({ songs: null });
+  useSongRows.setState(blank(null), true);
+}
+
 /** Leave the songs page for what it opened over: the results (they put their own scroll and focus back), the channel page or the list. */
 export function closeSongs(): void {
   const { songs } = useWatchSearch.getState();
@@ -107,9 +117,14 @@ export function closeSongs(): void {
   useWatchSearch.setState({ songs: null });
   useSongRows.setState(blank(null), true);
   if (songs.from !== 'results' && songs.opener) {
-    const { opener } = songs;
+    const { opener, from } = songs;
     // A row that is no longer shown (filtered out, or only in the Library) leaves the focus on the list's first row, never on the page.
-    setTimeout(() => (openerEl(opener) ?? document.querySelector<HTMLElement>('.w-card .w-play, .w-card .w-paste'))?.focus(), 0);
+    setTimeout(() => {
+      // The card behind the Library may hold the same row: the focus stays in the Library.
+      const lib = from === 'library' ? document.querySelector<HTMLElement>('.lib') : null;
+      const to = lib ? (openerEl(opener, lib) ?? lib.querySelector<HTMLElement>('.lib-filter')) : (openerEl(opener) ?? document.querySelector<HTMLElement>('.w-card .w-play, .w-card .w-paste'));
+      to?.focus({ preventScroll: lib !== null });
+    }, 0);
   }
 }
 

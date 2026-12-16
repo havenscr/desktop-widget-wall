@@ -131,21 +131,20 @@
   right: 42px;
   transform: translateY(-50%);
 }
-/* The Library's list and small views show a row's actions over its end while the row is pointed at or holds the focus: the chevron is one of them. It touches the
-   pencil's box (its own drawn box is inset), so a long name keeps the width its three lines need. */
+/* In the Library the chevron is one of a row's actions (see the row buttons in ownlists.css): its drawn box is their 32 px. In the list and small
+   views it shows with them, its box touching the pencil's. */
+.lib .lib-grid .w-row > .w-songsbtn::before {
+  inset: 4px;
+}
 .lib .lib-grid:is(.m-list, .m-small) .w-row > .w-songsbtn {
   display: none;
   position: absolute;
   top: 50%;
   right: 72px;
   transform: translateY(-50%);
-  background: #1a1535;
 }
 .lib .lib-grid:is(.m-list, .m-small) .w-row:is(:hover, :focus-within) > .w-songsbtn {
   display: grid;
-}
-.lib .lib-grid.m-list .w-row:has(> .w-songsbtn):is(:hover, :focus-within) .w-play > .w-label:last-child {
-  padding-right: 104px;
 }
 
 /* ---- the now-playing name ---- */
