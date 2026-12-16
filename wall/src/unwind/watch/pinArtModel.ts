@@ -17,6 +17,12 @@ export function markArtFailed(address: string): void {
   failed.add(address);
 }
 
+/**
+ * YouTube's grey stand-in for a picture it does not have. It loads without an error, at 120 by 90; a list's own cover is square and a
+ * video's `mqdefault` frame is 320 by 180. Not for an address that may be a real 120 by 90 picture (a video's `default` frame).
+ */
+export const isStandIn = (img: HTMLImageElement): boolean => img.naturalWidth === 120 && img.naturalHeight === 90;
+
 /** Tests only. */
 export function resetArtFailed(): void {
   failed.clear();

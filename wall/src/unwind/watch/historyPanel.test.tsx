@@ -86,7 +86,7 @@ describe('row text', () => {
     expect(playedLabel(new Date(2026, 10, 11, 21, 48).getTime(), now)).toBe('9:48\u00a0PM');
     expect(playedLabel(new Date(2026, 10, 9, 21, 48).getTime(), now)).toBe('Mon\u00a09:48\u00a0PM');
     expect(playedLabel(new Date(2026, 9, 20, 21, 48).getTime(), now)).toBe('Oct\u00a020,\u00a09:48\u00a0PM');
-    expect(historyMeta(ENTRIES[2]!)).toMatch(/^Playlist, video 4 of 24, /);
+    expect(historyMeta(ENTRIES[2]!)).toMatch(/^Stopped on song 4 of 24, /);
     expect(historyMeta(ENTRIES[0]!)).toMatch(/^Channel 1, /);
     expect(historyRight(ENTRIES[0]!).text).toBe('2:38 left');
     expect(historyRight(ENTRIES[1]!)).toEqual({ text: 'Live', live: true });
@@ -106,7 +106,7 @@ describe('the Recently played panel', () => {
     expect(screen.getByText('2:38 left')).toBeTruthy();
     expect(screen.getByText('Live')).toBeTruthy();
     expect(screen.getByText('Watched')).toBeTruthy();
-    expect(screen.getByText('4 / 24')).toBeTruthy();
+    expect(screen.getByText('Stopped on song 4 of 24')).toBeTruthy();
     // A long title is in the text in full.
     expect(screen.getByText(ENTRIES[4]!.label)).toBeTruthy();
   });
@@ -319,7 +319,7 @@ describe('focus, keys and saving', () => {
     expect(await hover(0)).toBe('Plays from where it stopped');
     expect(await hover(3)).toBe('Plays from the start');
     expect(await hover(1)).toBe('Plays the live stream');
-    expect(await hover(2)).toBe('Plays the playlist');
+    expect(await hover(2)).toMatch(/^Plays from the top\. Stopped on song 4 of 24, (today|yesterday) /);
   });
 });
 

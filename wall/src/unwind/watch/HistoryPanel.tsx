@@ -2,43 +2,74 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { IconCheck, IconHistory, IconPlus, IconRefresh, IconSearch, IconTrash } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
-import { rowThumb } from '../ytmusic/model';
-import { YtThumb } from '../ytmusic/YtParts';
 import { useRemeasure } from '../../ui/useRemeasure';
 import { dropHistory, placeOf, pruneHistory, useHistory, HISTORY_DAYS, RESUME_MIN_S, type HistoryEntry } from './history';
 import { libraryHandlers } from './libraryOpen';
 import { defaultLabel, refKey } from './links';
 import { clock } from './ownShared';
+import { PlayedPic } from './PlayedPic';
 import { SearchedTab } from './SearchedTab';
 import { useSearchHistory } from './searchHistory';
 import { closeHistory, pickHistoryTab, useWatchSearch, type HistoryTab } from './searchStore';
 import { useWatchStore } from './store';
+import { useNow } from './useNow';
 
 const PLAYS_LATER = 'Video waits until the call ends';
+
+/** One unit: the time and its day never break across lines (no orphaned "PM"). */
+const unit = (t: string) => t.replace(/[\s\u202f]+/g, '\u00a0');
+const clockTime = (d: Date) => unit(d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
+const weekday = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'short' });
+const shortDate = (d: Date) => unit(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+/** How many calendar days back `d` is: 0 today (or later), 1 yesterday. */
+function daysAgo(d: Date, now: number): number {
+  const day = (t: Date) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+  return Math.max(0, Math.round((day(new Date(now)) - day(d)) / 86_400_000));
+}
 
 /** "9:48 PM" today, "Mon 9:48 PM" within the week, else "Nov 12, 9:48 PM". */
 export function playedLabel(ms: number, now: number = Date.now()): string {
   const d = new Date(ms);
-  // One unit: the time and its day never break across lines (no orphaned "PM").
-  const unit = (t: string) => t.replace(/[\s\u202f]+/g, '\u00a0');
-  const time = unit(d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
-  const day = (t: Date) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
-  const ago = Math.round((day(new Date(now)) - day(d)) / 86_400_000);
-  if (ago <= 0) return time;
-  if (ago < 7) return `${d.toLocaleDateString('en-US', { weekday: 'short' })}\u00a0${time}`;
-  return `${unit(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))},\u00a0${time}`;
+  const ago = daysAgo(d, now);
+  if (ago === 0) return clockTime(d);
+  return ago < 7 ? `${weekday(d)}\u00a0${clockTime(d)}` : `${shortDate(d)},\u00a0${clockTime(d)}`;
 }
 
-/** The lead of the second line ("channel", or "Playlist, video 4 of 24") and the time played, kept as one unit. */
-export function historyMetaParts(e: HistoryEntry, now: number = Date.now()): { lead: string; when: string } {
-  const lead = e.kind === 'playlist' ? (e.index && e.count ? `Playlist, video ${e.index} of ${e.count}` : 'Playlist') : e.channel ?? '';
-  return { lead, when: playedLabel(e.playedAt, now) };
+/** The time column of a playlist's row: the day ("Today", "Yesterday", "Tue" within the week, else "Dec 2") over the clock time. */
+export function playedWhen(ms: number, now: number = Date.now()): { day: string; time: string } {
+  const d = new Date(ms);
+  const ago = daysAgo(d, now);
+  return { day: ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago < 7 ? weekday(d) : shortDate(d), time: clockTime(d) };
 }
 
-/** The second line of a row: "channel, time played"; a playlist says which video it was on. */
+/** The day and time in a sentence: "today 2:34 PM", "yesterday 9:10 PM", "Tue 9:10 PM", "Dec 2, 9:10 PM". */
+function playedAtWords(ms: number, now: number): string {
+  const ago = daysAgo(new Date(ms), now);
+  return ago > 1 ? playedLabel(ms, now) : `${ago === 0 ? 'today' : 'yesterday'} ${clockTime(new Date(ms))}`;
+}
+
+/** "song 67 of 102", "song 67" when the length is not known, null when the place in the list is not. */
+function songOf(e: HistoryEntry): string | null {
+  if (!e.index) return null;
+  return e.count ? `song ${e.index} of ${e.count}` : `song ${e.index}`;
+}
+
+/** A playlist played to its end: it is on its last song and the history has let its place go, so a press starts from the top. */
+const playedOut = (e: HistoryEntry): boolean => e.kind === 'playlist' && !e.video && !!e.count && e.index === e.count;
+
+/** The second line of a playlist's row: the song it stopped on, as far as the history knows it. */
+export function stoppedLine(e: HistoryEntry): string {
+  if (playedOut(e)) return 'Played to the end';
+  const song = songOf(e);
+  if (song) return `Stopped on ${song}`;
+  return placeOf(e) ? 'Resumes where it stopped' : 'No place saved, starts from the top';
+}
+
+/** A row's second line and its time in one string, for a screen reader: "channel, 9:48 PM", "Stopped on song 4 of 24, today 9:48 PM". */
 export function historyMeta(e: HistoryEntry, now: number = Date.now()): string {
-  const { lead, when } = historyMetaParts(e, now);
-  return lead ? `${lead}, ${when}` : when;
+  if (e.kind === 'playlist') return `${stoppedLine(e)}, ${playedOut(e) ? 'started ' : ''}${playedAtWords(e.playedAt, now)}`;
+  const when = playedLabel(e.playedAt, now);
+  return e.channel ? `${e.channel}, ${when}` : when;
 }
 
 /** The right of a row: "Live", "Watched", or the time left of a video that was left part way. */
@@ -54,11 +85,18 @@ export function resumeAt(e: HistoryEntry): number | null {
   return e.kind === 'video' && !e.done && e.at && e.at > RESUME_MIN_S ? e.at : null;
 }
 
-/** What the tip of a row says it will do. */
-export function rowTip(e: HistoryEntry): string {
-  if (resumeAt(e) !== null || placeOf(e) !== null) return 'Plays from where it stopped';
+/** What the tip of a row says it will do; a playlist's also says the song and the full time ("Resume at song 67 of 102, today 2:34 PM"). */
+export function rowTip(e: HistoryEntry, now: number = Date.now()): string {
+  if (e.kind === 'playlist') {
+    const song = songOf(e);
+    const when = playedAtWords(e.playedAt, now);
+    if (placeOf(e)) return `Resume ${song ? `at ${song}` : 'where it stopped'}, ${when}`;
+    // The time kept is when it began, so the end is not given that time.
+    if (playedOut(e)) return `Plays from the top. Played to the end, started ${when}`;
+    return `Plays from the top. ${song ? `Stopped on ${song},` : 'Played'} ${when}`;
+  }
+  if (resumeAt(e) !== null) return 'Plays from where it stopped';
   if (e.kind === 'live') return 'Plays the live stream';
-  if (e.kind === 'playlist') return 'Plays the playlist';
   return 'Plays from the start';
 }
 
@@ -117,7 +155,7 @@ const TABS: readonly HistoryTab[] = ['played', 'searched'];
 
 /**
  * The history panel of the Watch list card: opens when the empty search box is clicked or focused, on two tabs. Played
- * ("Recently played"): each row resumes where the video stopped; Replay (from the top) and Save (to the watch list) show on
+ * ("Recently played"): each row resumes where it stopped, and a playlist's says which song that is with the day and time on the right; Replay (from the top) and Save (to the watch list) show on
  * hover and focus; the right-click menu (or the menu key) removes a row. Titles wrap in full; nothing is cut. Searched: the
  * word searches run from the box (`SearchedTab`). The panel opens on Played; the last tab used is kept for the session.
  */
@@ -132,6 +170,8 @@ export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = ()
   const [stop, setStop] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => pruneHistory(), []);
+  // Redraws at local midnight, so "Today" turns "Yesterday" while the panel stays open.
+  useNow();
 
   const rowButtons = () => [...(listRef.current?.querySelectorAll<HTMLElement>('button.wh-play') ?? [])];
   const onKeyDown = (e: KeyboardEvent) => {
@@ -154,9 +194,9 @@ export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = ()
 
   const cell = (e: HistoryEntry, i: number) => {
     const ref = { kind: e.kind, id: e.id };
-    const isSaved = saved.some((i) => refKey(i) === refKey(ref));
+    const kept = saved.find((i) => refKey(i) === refKey(ref));
     const right = historyRight(e);
-    const meta = historyMetaParts(e);
+    const when = e.kind === 'playlist' ? playedWhen(e.playedAt) : null;
     const menu = libraryHandlers({
       entry: { kind: e.kind, id: e.id, name: e.label },
       name: e.label,
@@ -181,24 +221,34 @@ export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = ()
           onKeyDown={(ev) => (arrow(ev, i) ? undefined : void menu.onMenuKey(ev))}
         >
           <span className="wh-pic">
-            <YtThumb src={rowThumb({ id: e.id, thumb: e.thumb ?? null })} className="wh-thumb" />
+            <PlayedPic entry={e} saved={kept} />
             {e.kind === 'live' ? <span className="wh-badge live">LIVE</span> : null}
-            {e.kind === 'playlist' && e.index && e.count ? <span className="wh-badge">{`${e.index} / ${e.count}`}</span> : null}
           </span>
           <span className="wh-text">
             <RowTitle text={e.label} />
-            <span className="wh-meta">
-              {meta.lead ? `${meta.lead}, ` : ''}
-              <span className="wh-when">{meta.when}</span>
-            </span>
+            {when ? (
+              <span className="wh-meta">{stoppedLine(e)}</span>
+            ) : (
+              <span className="wh-meta">
+                {e.channel ? `${e.channel}, ` : ''}
+                <span className="wh-when">{playedLabel(e.playedAt)}</span>
+              </span>
+            )}
           </span>
-          <span className={`wh-right${right.live ? ' live' : ''}`}>{right.text}</span>
+          {when ? (
+            <span className="wh-right">
+              <span className="wh-day">{when.day}</span>
+              <span className="wh-time">{when.time}</span>
+            </span>
+          ) : (
+            <span className={`wh-right${right.live ? ' live' : ''}`}>{right.text}</span>
+          )}
         </button>
         <span className="wh-acts">
           <button type="button" className="wh-act wh-replay" aria-label={`Replay ${e.label} from the start`} {...tip(inCall ? PLAYS_LATER : 'Replay from the start')} aria-disabled={inCall || undefined} onClick={() => (inCall ? undefined : playHistory(e, true))}>
             <IconRefresh size={20} aria-hidden="true" />
           </button>
-          {isSaved ? (
+          {kept ? (
             <button type="button" className="wh-act wh-save saved" aria-label={`${e.label} is saved to the watch list`} aria-disabled="true" {...tip('Saved to the watch list')}>
               <IconCheck size={20} aria-hidden="true" />
             </button>

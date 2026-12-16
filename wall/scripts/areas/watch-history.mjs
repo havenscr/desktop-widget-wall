@@ -117,7 +117,7 @@ export default {
   name: 'watch-history',
   gallery: {
     states: [
-      state('34 played', ['Played', '34', 'Searched', '← Watch list', 'Glass Harbor', 'Mira Vale', '2:38 left', 'Live', 'Watched', '4 / 24'], steps(OPEN, 'is:.wh-list')),
+      state('34 played', ['Played', '34', 'Searched', '← Watch list', 'Glass Harbor', 'Mira Vale', '2:38 left', 'Live', 'Watched', 'Stopped on song 4 of 24'], steps(OPEN, 'is:.wh-list')),
       state('empty', ['Played', 'Nothing played yet', 'Videos you play on the wall show here for 30 days'], steps(OPEN, 'is:.wh-empty'), '0'),
       state('hover on a row', ['Glass Harbor', '2:38 left'], steps(OPEN, `hover:${ROW1}`, 'is:.wh-acts')),
       state('long titles', ['A very long title about harbour lights'], steps(OPEN, 'is:.wh-list'), 'long'),

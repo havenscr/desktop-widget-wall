@@ -5,7 +5,7 @@ import { rowThumb, safeThumb } from '../ytmusic/model';
 import { readYoutubeStatus, useYoutubeStatus, youtubeReady } from '../ytmusic/status';
 import { countText, ownThumb } from './OwnParts';
 import { useOwnLists } from './ownLists';
-import { artFailed, markArtFailed } from './pinArtModel';
+import { artFailed, isStandIn, markArtFailed } from './pinArtModel';
 import { LOOK_ICONS, lookCss, type RowLook } from './rowLook';
 
 /** What a playlist cover draws: up to four picture addresses (the first videos), and how many videos the list has when that is known. */
@@ -49,13 +49,13 @@ function CountBadge({ data }: { data: CoverData | undefined }) {
   return <span className="w-len w-cbadge">{data.more ? `${data.count}+ videos` : countText(data.count)}</span>;
 }
 
-/** A square cover in a 16:9 box: the whole picture, centred, never cropped, the sides filled by a dark, blurred copy of it. */
-function SquareCover({ src, onFail }: { src: string; onFail: () => void }) {
+/** A square cover in a 16:9 box: the whole picture, centred, never cropped, the sides filled by a dark, blurred copy of it. YouTube's grey stand-in counts as a failure. */
+export function SquareCover({ src, onFail }: { src: string; onFail: () => void }) {
   const img = { src, alt: '', referrerPolicy: 'no-referrer', loading: 'lazy', draggable: false } as const;
   return (
     <span className="w-thumbpic w-sqcover">
       <img {...img} className="w-sqfill" aria-hidden="true" />
-      <img {...img} className="w-sqart" onError={onFail} />
+      <img {...img} className="w-sqart" onError={onFail} onLoad={(e) => (isStandIn(e.currentTarget) ? onFail() : undefined)} />
     </span>
   );
 }

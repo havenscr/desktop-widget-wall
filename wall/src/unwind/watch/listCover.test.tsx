@@ -69,6 +69,13 @@ afterEach(() => {
   resetListView();
 });
 
+/** The picture loaded at this size; YouTube's grey stand-in is 120 by 90. */
+const loadedAt = (img: Element, w: number, h: number) => {
+  Object.defineProperty(img, 'naturalWidth', { configurable: true, value: w });
+  Object.defineProperty(img, 'naturalHeight', { configurable: true, value: h });
+  fireEvent.load(img);
+};
+
 describe('the stored cover', () => {
   it('is kept only for YouTube Music lists and only as their own checked art; a bad one is dropped and the item stays', () => {
     expect(goodCover(ID, ART)).toBe(ART);
@@ -254,6 +261,17 @@ describe('the row', () => {
     expect(reads).toHaveLength(1);
   });
 
+  it("falls back to the mosaic when the cover is YouTube's grey stand-in; a real cover stays", async () => {
+    await show([item({ cover: ART })], 'small');
+    loadedAt(row().querySelector('.w-sqart')!, 544, 544);
+    expect(row().querySelector('.w-sqart')).not.toBeNull();
+    loadedAt(row().querySelector('.w-sqart')!, 120, 90);
+    await flush();
+    await flush();
+    expect(row().querySelector('.w-sqcover')).toBeNull();
+    expect(row().querySelectorAll('.w-mosaic .w-cell')).toHaveLength(4);
+  });
+
   it('a look goes first and its reset brings the cover back', async () => {
     await show([item({ cover: ART, look: { icon: 'moon', bg: 'night' } })], 'small');
     expect(row().querySelector('.w-look')).not.toBeNull();
@@ -261,6 +279,23 @@ describe('the row', () => {
     act(() => useWatchStore.getState().setLook(KEY, null));
     await flush();
     expect(row().querySelector('.w-sqart')!.getAttribute('src')).toBe(ART);
+  });
+});
+
+describe("a pin whose kept cover is YouTube's grey stand-in", () => {
+  it("gives way to the pin's own art, which may itself be a real 120 by 90 picture", async () => {
+    const own = FRAMES[2]!;
+    const p = displayPins([{ kind: 'playlist', id: ID, name: 'E', art: own }, null, null], [item({ cover: ART })])[0]!;
+    const { container } = render(<PinArtSquare shown={p} />);
+    const src = () => container.querySelector('img')!.getAttribute('src');
+    loadedAt(container.querySelector('img')!, 544, 544);
+    expect(src()).toBe(ART);
+    loadedAt(container.querySelector('img')!, 120, 90);
+    await flush();
+    expect(src()).toBe(own);
+    loadedAt(container.querySelector('img')!, 120, 90);
+    await flush();
+    expect(src()).toBe(own);
   });
 });
 

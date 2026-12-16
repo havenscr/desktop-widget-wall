@@ -28,7 +28,7 @@ import { ctlTiming } from '../../unwind/watch/rest';
 import { usePlaceStore } from '../../state/places';
 import { mocks } from '../tauri';
 import { knob } from './long';
-import { registerWatchHistoryMocks } from './watchHistory';
+import { registerWatchHistoryMocks, seedPlayedLists } from './watchHistory';
 import { registerWatchSearchMocks } from './watchSearches';
 
 /**
@@ -50,7 +50,8 @@ import { registerWatchSearchMocks } from './watchSearches';
  *                             which must be ignored (default: nothing)
  *   ?wtags=set                the first rows carry curated tags: three, five (so "+2"), one the set does not hold, and one; `full` fills the set to 16 and leaves three tags outside it; `newer` is `set` with the stored set as a newer build would leave it
  *   ?wtags=long               every saved item carries two long tags (24 characters each), for the pills' fit beside a count or the playing badge
- *   ?whist=34|0|long        the play history behind the empty search box: 34 invented entries, none, or long titles (`whistopen=1` opens the panel)
+ *   ?whist=34|0|long|lists|fallback   the play history behind the empty search box: 34 invented entries, none, long titles, played playlists, or
+ *                             played playlists whose pictures or places are missing (`whistopen=1` opens the panel)
  *   ?wsearch=7|0|long       the search history on the panel's Searched tab: 7 invented searches, none, or long searches
  *   ?wlook=feather|sky|sun|drivein|holo   one look for everything
  *   ?wlastown=known|unknown|session|alert   after a restart: the last thing played was the wall's own player (its process name
@@ -626,6 +627,7 @@ export function registerWatchMocks(): void {
         localStorage.setItem(PINS_KEY, JSON.stringify([`playlist:${EUPHORIA_ID}`, held[1] ?? null, held[2] ?? null]));
       }
     }
+    seedPlayedLists();
     if (wtags === 'newer') localStorage.setItem(TAGS_KEY, JSON.stringify({ v: 2, tags: [{ name: 'Synthwave', icon: 'sunset', color: 'synth' }, { name: 'Long mix', icon: 'hourglass', color: 'teal' }, { name: 'Gaming', icon: 'gamepad', color: 'mint' }] }));
     if (wtags === 'set' || wtags === 'full' || wtags === 'newer') {
       const list = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]') as Array<Record<string, unknown>>;
