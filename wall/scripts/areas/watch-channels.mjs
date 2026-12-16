@@ -11,7 +11,7 @@ const NAME = 'Slow cooking and evening mixes';
 
 /**
  * Runs in the page (it references nothing outside its own body). Every channel row of the card or the library: one height
- * for its view (list 40, small 64, large 197) and the same as its siblings, the face (initials tile or picture) inside the row,
+ * for its view (list 40, small 64, large 181) and the same as its siblings, the face (initials tile or picture) inside the row,
  * text 16 px or more (the older "On" badge aside), the name whole (never cut sideways or down, never faded), a 16 px gutter
  * between the face, the text and the badge in the list and small views, the "Newest:" word and the age never cut (only the title
  * gives way), the "2 new" badge on the first channel and none on the one without uploads, which is disabled and says so.
@@ -23,7 +23,7 @@ function measureWatchChannels() {
   if (!list) return { rows: 0, fails };
   const r0 = (n) => Math.round(n * 10) / 10;
   const mode = list.classList.contains('m-small') ? 'small' : list.classList.contains('m-large') ? 'large' : 'list';
-  const HEIGHT = { list: 40, small: 64, large: 197 }[mode];
+  const HEIGHT = { list: 40, small: 64, large: 181 }[mode];
   const rows = [...list.querySelectorAll('.w-row.ch-row')];
   const all = [...list.querySelectorAll('.w-item .w-row')];
   const heights = new Set(all.map((e) => Math.round(e.getBoundingClientRect().height)));

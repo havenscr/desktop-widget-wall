@@ -1705,9 +1705,9 @@ button.ws-play[aria-disabled='true'] {
 }
 /* With When not hovering beside them (the card's menu): still inside the resting card, 16 px clear of its left edge. */
 .w-sortmenu.two.three {
-  width: 504px;
+  width: 500px;
   column-gap: 4px;
-  grid-template-columns: 176px 1fr 172px;
+  grid-template-columns: 174px 1fr 170px;
 }
 .w-sortmenu.three .w-sortgroup-k {
   white-space: nowrap;

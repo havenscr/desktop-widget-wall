@@ -104,7 +104,7 @@ function measureWatchListV2() {
     if (b.left < c.left - 0.5 || b.right > c.right + 0.5 || b.top < c.top - 0.5 || b.bottom > c.bottom + 0.5) fails.push('the sort menu leaves the card');
     const opts = [...menu.querySelectorAll('[role="option"], [role="menuitemradio"]')];
     const orders = [...menu.querySelectorAll('[role="option"], [role="group"][aria-label="Order"] [role="menuitemradio"]')];
-    const groups = [...menu.querySelectorAll('.w-sortgroup [role="menuitemradio"]')];
+    const groups = [...menu.querySelectorAll('.w-sortby [role="menuitemradio"]')];
     if (orders.length !== 7) fails.push('the sort menu has ' + orders.length + ' orders (7)');
     if (groups.length !== 4) fails.push('the sort menu has ' + groups.length + ' Group by choices (4: None, Type, Tag, Playlist)');
     if (menu.querySelector('[aria-selected]')) fails.push('the sort menu marks a choice aria-selected (two radio groups use aria-checked)');
@@ -255,7 +255,7 @@ function measureWatchGrown() {
 /**
  * Runs in the page. The grown card in one of its three views: the switch (122 x 32, three 40 px cells, one pressed and
  * it the view shown), the header's labels each on one line, the rows all one height in a view (list 40, small 64, large
- * 197), the pictures at their size (96 x 54 small, 229 x 129 large) and whole inside the list's sides, the two large
+ * 181), the pictures at their size (96 x 54 small, 229 x 129 large) and whole inside the list's sides, the two large
  * tiles across inside the card padding, every label inside the card padding, titles whole (no data-cut) and the lines
  * under them not overflowing in the small and large views, tag pills clear of the title and inside the picture in the
  * large view, a glyph tile for what has no picture, and no text under 16 px.
@@ -313,7 +313,7 @@ function measureWatchModes() {
   const r0 = (n) => Math.round(n * 10) / 10;
   const name = (e) => String((e.className && e.className.baseVal) || e.className || e.tagName);
   // The one place the sizes of each view are written in this check: the row's height and the picture's size.
-  const ROWS = { list: 40, small: 64, large: 197 };
+  const ROWS = { list: 40, small: 64, large: 181 };
   const PICS = { small: [96, 54], large: [229, 129] };
   const c = card.getBoundingClientRect();
   const l = list.getBoundingClientRect();
@@ -513,7 +513,7 @@ function measureWatchLibrary() {
     rows = items.length;
     const gb = grid.getBoundingClientRect();
     const seen = items.filter((e) => { const b = e.getBoundingClientRect(); return b.left >= gb.left - 1 && b.right <= gb.right + 1 && b.top >= gb.top - 1 && b.bottom <= gb.bottom + 1; });
-    const want = { list: 40, small: 64, large: 197 }[mode];
+    const want = { list: 40, small: 64, large: 181 }[mode];
     for (const e of items) { const h = e.getBoundingClientRect().height; if (Math.abs(h - want) > 1.5) { fails.push('a row is ' + r0(h) + ' px tall (' + want + ' in the ' + mode + ' view)'); break; } }
     const lefts = [...new Set(seen.map((e) => Math.round(e.getBoundingClientRect().left)))].sort((a, b) => a - b);
     cols = lefts.length;
@@ -524,7 +524,7 @@ function measureWatchLibrary() {
       if (hs.size > 1) fails.push('tiles differ in height (' + [...hs].join(', ') + ')');
     } else {
       if (cols !== 3 && rows >= 3 * (mode === 'list' ? 12 : 8)) fails.push('the ' + mode + ' view has ' + cols + ' columns in view (3)');
-      for (const e of items) { const w = e.getBoundingClientRect().width; if (Math.abs(w - 296) > 1.5) { fails.push('a column is ' + r0(w) + ' px wide (296)'); break; } }
+      const wide = document.querySelector('.lib-grid.two') ? 456 : 296; for (const e of items) { const w = e.getBoundingClientRect().width; if (Math.abs(w - wide) > 1.5) { fails.push('a column is ' + r0(w) + ' px wide (' + wide + ')'); break; } }
       if (lefts.length > 1 && Math.abs(lefts[1] - lefts[0] - 320) > 1.5) fails.push('the columns are ' + (lefts[1] - lefts[0]) + ' px apart (320)');
       const perCol = { list: titled ? 12 : 13, small: 8 }[mode];
       const col0 = seen.filter((e) => Math.round(e.getBoundingClientRect().left) === lefts[0]).length;
