@@ -59,7 +59,9 @@ function measureWatchListV2() {
     if (Math.abs(l.top - c.top - 139.5 - extra) > 2) fails.push('the list starts ' + r0(l.top - c.top) + ' px under the card top (' + (139.5 + extra) + ')');
     if (field && l.top < field.getBoundingClientRect().bottom - 0.5) fails.push('the list runs into the search box');
     const rows = [...list.querySelectorAll('.w-row')];
-    for (const li of rows) { const b = li.getBoundingClientRect(); if (Math.abs(b.height - 40) > 1.5) { fails.push('a row is ' + r0(b.height) + ' px tall (40)'); break; } }
+    // A menu open in the card grows it, and the grown card shows its own view: small pictures unless another was picked.
+    const rowH = list.classList.contains('m-small') ? 64 : 40;
+    for (const li of rows) { const b = li.getBoundingClientRect(); if (Math.abs(b.height - rowH) > 1.5) { fails.push('a row is ' + r0(b.height) + ' px tall (' + rowH + ')'); break; } }
     if (list.clientHeight < 159) fails.push('the list shows less than four whole rows (' + r0(list.clientHeight) + ' px)');
   } else fails.push('no list');
   const n = card.querySelector('.u-card-head .u-xs');

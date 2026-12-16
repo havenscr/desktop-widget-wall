@@ -117,7 +117,7 @@ function Box({ menu }: { menu: OpenLibraryMenu }) {
       style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
       role="menu"
       // Opened from inside an overlay (Pin on a songs page in the Library): it stays live above it.
-      data-over={menu.source.closest('[aria-modal="true"]') ? '' : undefined}
+      data-menu-over={menu.source.closest('[aria-modal="true"]') ? '' : undefined}
       aria-label={`Options for ${menu.name}`}
       onKeyDown={keyBox}
       onContextMenu={(e) => e.preventDefault()}

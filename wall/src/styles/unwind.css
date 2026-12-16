@@ -5516,7 +5516,7 @@ button.sp-qrow:hover {
   z-index: 60;
 }
 /* Opened from inside the Library: above its panel. */
-.u-pin-menu.u-lib-menu[data-over] {
+.u-pin-menu.u-lib-menu[data-menu-over] {
   z-index: 71;
 }
 .u-pin-menu.u-lib-menu button {
