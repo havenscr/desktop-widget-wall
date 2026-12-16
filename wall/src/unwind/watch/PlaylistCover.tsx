@@ -50,7 +50,7 @@ function CountBadge({ data }: { data: CoverData | undefined }) {
 }
 
 /** A square cover in a 16:9 box: the whole picture, centred, never cropped, the sides filled by a dark, blurred copy of it. */
-function SquareCover({ src, onFail }: { src: string; onFail: () => void }) {
+export function SquareCover({ src, onFail }: { src: string; onFail: () => void }) {
   const img = { src, alt: '', referrerPolicy: 'no-referrer', loading: 'lazy', draggable: false } as const;
   return (
     <span className="w-thumbpic w-sqcover">

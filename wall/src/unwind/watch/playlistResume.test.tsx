@@ -691,8 +691,8 @@ describe('what the buttons say', () => {
   });
 
   it('the tip of a Played row says where it plays from', () => {
-    expect(rowTip(at({}))).toBe('Plays the playlist');
-    expect(rowTip(at({ video: vid(3), at: 42 }))).toBe('Plays from where it stopped');
+    expect(rowTip(at({}))).toMatch(/^Plays from the top\. /);
+    expect(rowTip(at({ video: vid(3), at: 42 }))).toMatch(/^Resume /);
   });
 });
 

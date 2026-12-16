@@ -3069,6 +3069,12 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   clears it. One refused song in a playlist that has played leaves its entry, place and Resume alone; a playlist that
   never plays is dropped from the history as before. Repeat is not kept. Not covered: playlists made on the wall and the YouTube library's queue, which play one
   video at a time from an order held in memory only.
+- **A playlist's row in Played** (`PlayedPic.tsx`, `HistoryPanel.tsx`): the title, "Stopped on song 67 of 102" under it, and the day over
+  the clock time on the right (Today, Yesterday, the weekday for the five days before, then the date). With no place it says "No place
+  saved, starts from the top". The hover tip has the song and the full time. The history keeps no picture for a playlist, so the row
+  finds one as it is drawn: the saved list's cover, else the picture of the song it stopped on, else the saved list's look, else the
+  music note. One that does not load gives way to the next, and nothing is stored for it. Videos and live streams keep their rows.
+  Dev: `?whist=lists|fallback`. Fit area `watch-played-lists`.
 - **Search history** (`searchHistory.ts`, `SearchedTab.tsx`, `HistoryPanel.tsx`): the panel the empty search box
   opens has a Played | Searched tab switch (tab roles; Left, Right, Home and End move between them) beside the Watch
   list button. It opens on Played, which is the play history as before; the last tab used is kept for the session only

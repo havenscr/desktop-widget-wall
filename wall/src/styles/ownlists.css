@@ -2532,7 +2532,10 @@ button.ws-play[aria-disabled='true'] {
   height: 45px;
 }
 .wh-thumb {
-  display: block;
+  position: relative;
+  /* One cell the size of the box: a picture fills it, the music note sits in its middle. */
+  display: grid;
+  grid-template: 100% / 100%;
   width: 80px;
   height: 45px;
   overflow: hidden;
@@ -2544,6 +2547,10 @@ button.ws-play[aria-disabled='true'] {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+/* A playlist's cover or look lies inside the box's border, which rounds its corners. */
+.wh-thumb .w-thumbpic {
+  border-radius: 0;
 }
 .wh-badge {
   position: absolute;
@@ -2594,6 +2601,14 @@ button.ws-play[aria-disabled='true'] {
 }
 .wh-right.live {
   color: #ff6b7d;
+}
+/* A playlist's time column: the day over the clock time. */
+.wh-day,
+.wh-time {
+  display: block;
+}
+.wh-day {
+  color: #a39bc6;
 }
 .wh-acts {
   position: absolute;
