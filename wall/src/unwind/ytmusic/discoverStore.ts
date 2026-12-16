@@ -123,7 +123,7 @@ export const useDiscover = create<DiscoverState>((set, get) => ({
     try {
       const health = await youtube.ytmDiscoverSetOn(on);
       ask += 1;
-      // Off says so at once; on forgets the old answer's age, so the tab asks again when it shows.
+      // Off says so at once; on forgets the old answer's age, so the tab asks again (`loadDue`), now if it is on screen.
       set({ health, healthAt: Date.now(), loading: false, askedAt: 0, problem: health.on ? null : 'off', loaded: !health.on });
     } catch {
       void get().readHealth();
@@ -131,6 +131,9 @@ export const useDiscover = create<DiscoverState>((set, get) => ({
   },
   pickMood: (mood) => set((s) => ({ mood: s.mood === mood ? null : mood })),
 }));
+
+/** Nothing has been asked since the start or since Discover was turned on: the tab on screen loads. */
+export const loadDue = (s: Pick<DiscoverState, 'loaded' | 'loading' | 'askedAt'>): boolean => !s.loaded && !s.loading && s.askedAt === 0;
 
 /** The line over the shelves when the last read failed, or null. `YtmLine` draws its first sentence bold. */
 export function problemLine(s: Pick<DiscoverState, 'problem' | 'albums' | 'videos' | 'readAt' | 'health'>): string | null {

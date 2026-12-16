@@ -605,16 +605,21 @@ front end: `discoverStore.ts`, `Discover.tsx` and `CoverTile.tsx` in `src/unwind
   missing from it. No cookie, visitor id, sign-in or key, and no header the search does not send; no redirect is followed.
   The page is capped at 4 MiB and 12 seconds.
 - **Strict reading.** Only the shelves found by their own page ids are read: at most 24 covers each (albums starting
-  `OLAK5uy_`, videos with an 11 letter id) and 60 mood names. Ids, pictures and text pass the same checks as the search.
+  `OLAK5uy_`, videos with an 11 letter id) and 60 mood names. Ids, pictures and text pass the same checks as the search,
+  and a video keeps only its own picture. The page comes in the language of the machine's address: when its small line is
+  not in the English words the reader knows, the cover shows without the type and the artist, never with a wrong one.
 - **Its own budget.** 12 page reads a Pacific day, an answer kept 6 hours (also on disk, so a restart asks nothing),
-  30 minutes between tries after a failure, an hour's rest after a 429.
+  30 minutes between tries after a failure, an hour's rest after a 429. The switch, the rest and the budget are looked at
+  right before each page goes out, so Off also stops a second page that was waiting its turn. Turning Discover on reads
+  at once when its tab is on screen.
 - **Never an empty shelf.** When a read fails the last good shelves stay, with a stated line over them (down, the page has
   changed, resting, reads used up, off) and the day they are from. The Unwind status line shows "YT Music Discover down",
   and Tools, Health has a "YT Music Discover" row with a "Use YouTube Music Discover" switch.
 - **Moods.** A chip runs YouTube Music search for playlists with the mood's name, on that search's own budget. A mood's
   own page is not read.
 - **Covers.** Every cover on Discover and Saved opens through `openList` (`openList.ts`): an album or playlist opens its
-  songs, a video plays with the ones after it. The bookmark keeps a cover in Saved.
+  songs, a video plays with the ones after it. The bookmark on every cover, Played on the wall
+  included, keeps it in Saved.
 - **Logs.** `music-discover` lines carry fixed words and counts only.
 - **Development.** `?ytdisc=ok|down|shape|downnew|limited|spent|off|slow` picks the mock's state; the review area is
   `scripts/areas/youtube-music-discover.mjs`.

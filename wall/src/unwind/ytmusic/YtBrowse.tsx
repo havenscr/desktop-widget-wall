@@ -13,7 +13,7 @@ import { libraryMenuOpen } from '../watch/libraryMenuModel';
 import { libraryHandlers } from '../watch/libraryOpen';
 import { MAX_PAGES, PAGE_SIZE, SEARCH_TIP, SPENT_LINE, devSearchKnob, nearEnd, searchSpent, searchesLine, sortVideos, videosLine, wordsKey } from './model';
 import { Discover } from './Discover';
-import { ASK_EVERY_MS, useDiscover } from './discoverStore';
+import { ASK_EVERY_MS, loadDue, useDiscover } from './discoverStore';
 import { loadForYou } from './forYouStore';
 import { SavedTab } from './SavedTab';
 import { LIKED_LINE, PLAYLISTS_LINE } from './musicLists';
@@ -164,6 +164,11 @@ export function YtBrowse({ tall }: { tall: boolean }) {
     const timer = window.setInterval(load, ASK_EVERY_MS);
     return () => window.clearInterval(timer);
   }, [visible, tab]);
+  // Turned on in Tools while its tab is on screen: read now, not at the next interval (one already under way is kept).
+  const due = useDiscover(loadDue);
+  useEffect(() => {
+    if (due && visible && tab === 'discover') void useDiscover.getState().load();
+  }, [due, visible, tab]);
   useEffect(() => {
     if (query === '') setText('');
   }, [query]);

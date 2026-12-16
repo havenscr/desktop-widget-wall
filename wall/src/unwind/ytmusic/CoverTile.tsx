@@ -7,7 +7,7 @@ import { openList, type ListRef } from './openList';
 import { LONG_TITLE, YtThumb, gridKey } from './YtParts';
 
 /** The bookmark on a cover: keeps it in Saved, and a second press takes it out again. */
-function SaveButton({ cover }: { cover: ListRef }) {
+export function SaveButton({ cover }: { cover: ListRef }) {
   const kept = useMusicLists((s) => s.lists.some((l) => l.id === cover.id));
   const full = useMusicLists((s) => s.lists.length >= MAX_MUSIC) && !kept;
   return (

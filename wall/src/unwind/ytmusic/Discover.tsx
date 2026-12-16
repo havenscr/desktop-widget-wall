@@ -4,7 +4,7 @@ import type { YtmDiscoverItem, YtmDiscoverShelf, YtVideo } from '../../music/you
 import { tip } from '../../ui/HoverTip';
 import { useVisible } from '../../ui/useVisible';
 import { YtmLine } from '../watch/WatchSearch';
-import { CoverTile } from './CoverTile';
+import { CoverTile, SaveButton } from './CoverTile';
 import { MOODS, problemLine, shelfTitle, useDiscover } from './discoverStore';
 import { loadAllForYou, loadForYou, setForYouView, useForYou, whenWords } from './forYouStore';
 import { lengthText } from './model';
@@ -30,12 +30,13 @@ function PlayedTile({ v, line, onPlay }: { v: YtVideo; line: string; onPlay: () 
     </div>
   ));
   return (
-    <div className="sp-tilebox">
+    <div className="sp-tilebox yt-covered">
       <button type="button" className="sp-tile yt-tile" onKeyDown={gridKey} {...card} onClick={onPlay}>
         <YtThumb src={v.thumb} className="sp-tilecover yt-cover" />
         <span className={`sp-tname2${v.title.length > LONG_TITLE ? ' long' : ''}`}>{v.title}</span>
         <span className="sp-tline yt-count">{line}</span>
       </button>
+      <SaveButton cover={{ kind: 'video', id: v.id, title: v.title, by: v.channel || null, count: null, thumb: v.thumb }} />
     </div>
   );
 }

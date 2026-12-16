@@ -9,7 +9,7 @@
 //! path runs in a test with a temporary folder and no network.
 
 use super::music_search::{read_capped, read_state, write_beside, year_of, MusicHealth, ALBUM_PREFIX, FUTURE_S, LIMITED, OFF, SHAPE, SPENT, TYPE_WORDS};
-use super::{clean_text, lock, pacific_day, thumb_kind, valid_found_list, valid_video_id, Http, HttpReply, ThumbKind, DOWN, FAILED};
+use super::{clean_text, lock, pacific_day, thumb_kind, valid_found_list, valid_video_id, video_thumb, Http, HttpReply, ThumbKind, DOWN, FAILED};
 use crate::wall2_youtube_log::{self as ylog, CountEvent, Event, Key, Reason};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -192,9 +192,12 @@ impl Kind {
     fn id_ok(self, id: &str) -> bool {
         match self { Self::Album => id.starts_with(ALBUM_PREFIX) && valid_found_list(id), Self::Video => valid_video_id(id) }
     }
-    /// A picture as `thumb_kind` rebuilds it: list art for an album, a video frame for a video.
-    fn art(self, url: &str) -> Option<String> {
-        thumb_kind(url).filter(|(k, _)| (*k == ThumbKind::Vi) == (self == Self::Video)).map(|(_, rebuilt)| rebuilt)
+    /// A picture as `thumb_kind` rebuilds it: list art for an album, and for a video the frame of that very video.
+    fn art(self, id: &str, url: &str) -> Option<String> {
+        thumb_kind(url).filter(|(k, rebuilt)| match self {
+            Self::Album => *k != ThumbKind::Vi,
+            Self::Video => *k == ThumbKind::Vi && *rebuilt == video_thumb(id),
+        }).map(|(_, rebuilt)| rebuilt)
     }
 }
 
@@ -202,7 +205,7 @@ impl Kind {
 fn checked(kind: Kind, id: &str, title: Option<&Value>, word: Option<&str>, by: Option<&Value>, thumb: Option<&str>) -> Option<Item> {
     if !kind.id_ok(id) { return None }
     let word = WORDS.iter().copied().find(|w| kind == Kind::Album && Some(*w) == word);
-    Some(Item { kind: kind.word(), id: id.to_string(), title: clean_text(title, 100)?, word, by: clean_text(by, 100), thumb: thumb.and_then(|u| kind.art(u)) })
+    Some(Item { kind: kind.word(), id: id.to_string(), title: clean_text(title, 100)?, word, by: clean_text(by, 100), thumb: thumb.and_then(|u| kind.art(id, u)) })
 }
 
 /// Keeps the first `SHELF_MAX` different items; with fewer than `SHELF_MIN` there is no shelf.
@@ -227,12 +230,17 @@ fn moods_of<'a>(names: impl Iterator<Item = Option<&'a Value>>) -> Vec<String> {
 }
 
 /// What an album is (`Album`, `Single`, `EP`) and who made it, from a subtitle such as `Album • A & B` or `A, B • 45K views`.
-fn subtitle(runs: Option<&Value>) -> (String, Option<Value>) {
+/// The page's language follows the machine's address, and in another one the parts cannot be told apart: an album whose
+/// first part is not one of the three words, and a video without its count of views, get no word and no name.
+fn subtitle(kind: Kind, runs: Option<&Value>) -> (Option<&'static str>, Option<Value>) {
     let text: String = runs.and_then(Value::as_array).into_iter().flatten().take(40).filter_map(|r| r.get("text")?.as_str()).collect();
-    let mut parts = text.split('\u{2022}').map(str::trim);
-    let word = parts.clone().next().unwrap_or("").to_string();
-    let by = parts.find(|t| !t.is_empty() && !TYPE_WORDS.contains(t) && year_of(t).is_none() && !t.ends_with(" views") && !t.ends_with(" view"));
-    (word, by.map(Value::from))
+    let parts: Vec<&str> = text.split('\u{2022}').map(str::trim).collect();
+    let views = |t: &str| t.ends_with(" views") || t.ends_with(" view");
+    let word = WORDS.iter().copied().find(|w| kind == Kind::Album && parts[0] == *w);
+    let known = match kind { Kind::Album => word.is_some(), Kind::Video => parts.len() > 1 && parts.last().is_some_and(|t| views(t)) };
+    if !known { return (None, None) }
+    let by = parts.iter().find(|t| !t.is_empty() && !TYPE_WORDS.contains(*t) && year_of(t).is_none() && !views(t));
+    (word, by.map(|t| Value::from(*t)))
 }
 
 /// What one page held. `thumb_drop` counts items that had pictures and kept none.
@@ -248,9 +256,9 @@ fn cover(row: &Value, kind: Kind, thumb_drop: &mut u32) -> Option<Item> {
     let mut urls: Vec<(u64, &str)> = m.pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail/thumbnails").and_then(Value::as_array).into_iter().flatten().take(10)
         .filter_map(|t| Some((t.get("width").and_then(Value::as_u64).unwrap_or(0), t.get("url")?.as_str()?))).collect();
     urls.sort_by(|a, b| b.0.cmp(&a.0));
-    let art = urls.iter().map(|(_, u)| *u).find(|u| kind.art(u).is_some());
-    let (word, by) = subtitle(m.pointer("/subtitle/runs"));
-    let item = checked(kind, id, m.pointer("/title/runs/0/text"), Some(&word), by.as_ref(), art)?;
+    let art = urls.iter().map(|(_, u)| *u).find(|u| kind.art(id, u).is_some());
+    let (word, by) = subtitle(kind, m.pointer("/subtitle/runs"));
+    let item = checked(kind, id, m.pointer("/title/runs/0/text"), word, by.as_ref(), art)?;
     *thumb_drop += u32::from(!urls.is_empty() && item.thumb.is_none());
     Some(item)
 }
@@ -477,12 +485,16 @@ fn judge(reply: Result<HttpReply, bool>) -> (Outcome, u16, Page) {
     (outcome, status, data.as_ref().map(parse).unwrap_or_default())
 }
 
-/// One page, at least `GAP_MS` after the last one started.
-fn read_page(ctx: &Ctx, url: &str) -> (Outcome, Page) {
+/// Waits until `GAP_MS` after the last page read started.
+fn wait_turn(ctx: &Ctx) {
     let last = *lock(&ctx.engine.last_ms);
     let now = (ctx.now_ms)();
     // A clock set back never makes the wait longer than the gap.
     if last > 0 && now < last.saturating_add(GAP_MS) { (ctx.sleep_ms)((last + GAP_MS - now).min(GAP_MS)); }
+}
+
+/// One page, sent at once: the wait and the gate come before it.
+fn read_page(ctx: &Ctx, url: &str) -> (Outcome, Page) {
     let start = (ctx.now_ms)();
     *lock(&ctx.engine.last_ms) = start;
     let (outcome, status, page) = judge(ctx.http.get_page(url, PAGE_MAX, TIMEOUT));
@@ -503,7 +515,8 @@ fn read_page(ctx: &Ctx, url: &str) -> (Outcome, Page) {
     (outcome, page)
 }
 
-/// Takes one page read from the day's budget before it goes out.
+/// Takes one page read from the day's budget, right before it goes out: the switch, the rest and the budget are looked
+/// at here, after the wait, so Off pressed during the first page or during the wait stops the second.
 fn reserve(ctx: &Ctx) -> Result<u64, &'static str> {
     let _f = lock(&ctx.engine.file);
     let now = ctx.now();
@@ -528,6 +541,7 @@ fn change(ctx: &Ctx, f: impl FnOnce(&mut Saved, u64)) -> Saved {
 fn read_pages(ctx: &Ctx) -> Result<(Outcome, bool), &'static str> {
     let mut got = Page::default();
     for (i, url) in PAGES.iter().enumerate() {
+        wait_turn(ctx);
         let reserved_at = reserve(ctx)?;
         let (outcome, page) = read_page(ctx, url);
         if outcome == Outcome::Unsent {
@@ -791,6 +805,41 @@ mod tests {
     }
 
     #[test]
+    fn a_video_shows_only_its_own_picture() {
+        let frame = |id: &str| format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg");
+        let rows = (0..4).map(|i| { let id = format!("video{i:06}"); video(&id, "x", &frame(if i == 1 { "othervideo1" } else { &id })) }).collect();
+        let p = read(&data(vec![shelf(VIDEOS_ID, rows)]));
+        let items = p.videos.unwrap().items;
+        assert_eq!(items.iter().map(|i| i.thumb.is_some()).collect::<Vec<_>>(), [true, false, true, true]);
+        assert_eq!((items[0].thumb.as_deref(), p.thumb_drop), (Some("https://i.ytimg.com/vi/video000000/mqdefault.jpg"), 1));
+        // Its own frame is taken even when a larger picture of another video stands beside it.
+        let mut row = video("video000009", "x", &frame("othervideo1"));
+        row["musicTwoRowItemRenderer"]["thumbnailRenderer"]["musicThumbnailRenderer"]["thumbnail"]["thumbnails"].as_array_mut().unwrap().push(json!({ "url": frame("video000009"), "width": 100 }));
+        assert_eq!(cover(&row, Kind::Video, &mut 0).unwrap().thumb.as_deref(), Some("https://i.ytimg.com/vi/video000009/mqdefault.jpg"));
+    }
+
+    #[test]
+    fn a_line_in_another_language_gives_no_word_and_no_name() {
+        let line = |kind: Kind, text: &str| { let (word, by) = subtitle(kind, Some(&json!([{ "text": text }]))); (word, by.and_then(|b| b.as_str().map(str::to_string))) };
+        let name = |s: &str| Some(s.to_string());
+        for text in ["\u{c1}lbum \u{2022} A & B", "Sencillo \u{2022} A & B", "\u{30a2}\u{30eb}\u{30d0}\u{30e0} \u{2022} A & B", "A & B", "album \u{2022} A", "\u{2022} A", ""] {
+            assert_eq!(line(Kind::Album, text), (None, None), "{text}");
+        }
+        for text in ["Someone \u{2022} 45 mil visualizaciones", "Video musical \u{2022} Someone \u{2022} 45 mil vistas", "\u{52d5}\u{753b} \u{2022} Someone", "Someone", "45K views", ""] {
+            assert_eq!(line(Kind::Video, text), (None, None), "{text}");
+        }
+        assert_eq!(line(Kind::Album, "Single \u{2022} A & B"), (Some("Single"), name("A & B")));
+        assert_eq!(line(Kind::Album, "Album \u{2022} 2026 \u{2022} A"), (Some("Album"), name("A")));
+        assert_eq!(line(Kind::Video, "Someone \u{2022} 45K views"), (None, name("Someone")));
+        assert_eq!(line(Kind::Video, "Someone \u{2022} 1 view"), (None, name("Someone")));
+        // The cover itself stays, with its name and picture.
+        let mut row = album(&album_id(1), "T", ART);
+        row["musicTwoRowItemRenderer"]["subtitle"] = json!({ "runs": [ { "text": "\u{c1}lbum" }, { "text": " \u{2022} " }, { "text": "A" } ] });
+        let item = cover(&row, Kind::Album, &mut 0).unwrap();
+        assert_eq!((item.title.as_str(), item.word, item.by, item.thumb.is_some()), ("T", None, None, true));
+    }
+
+    #[test]
     fn deep_json_bad_escapes_and_many_pushes_end_quietly() {
         let deep = format!("{}{}", "\\x5b".repeat(50_000), "\\x5d".repeat(50_000));
         for text in [deep.as_str(), "\\x7b\\x2", "\\u12", "\\", "\\xzz", "\\u{7b}", "\\x22\\ud800\\x22 x", "\u{0}"] {
@@ -877,8 +926,10 @@ mod tests {
         v["albums"]["items"][2]["title"] = json!("a\u{202e}b");
         v["albums"]["items"][2]["word"] = json!("<b>");
         v["moods"][0] = json!({ "x": 1 });
+        v["videos"]["items"][0]["thumb"] = v["videos"]["items"][1]["thumb"].clone();
         let last = show(&v).unwrap();
         assert_eq!((last.albums.items.len(), &last.albums.items[0].thumb, last.albums.items[1].title.as_str(), last.albums.items[1].word, last.moods.len()), (4, &None, "ab", None, 11));
+        assert_eq!(last.videos.items.iter().map(|i| i.thumb.is_some()).collect::<Vec<_>>(), [false, true, true, true, true], "another video's picture is dropped");
         let set = |key: &str, to: Value| { let mut v = good.clone(); v[key] = to; v };
         for (name, v) in [("version", set("v", json!(2))), ("time", set("readAt", json!(t0() + 999_999))), ("no time", set("readAt", json!("x"))), ("shelf", set("videos", json!([]))), ("size", set("pad", json!("x".repeat(LAST_MAX as usize))))] {
             assert_eq!(show(&v), None, "{name}");
@@ -971,6 +1022,46 @@ mod tests {
         assert_eq!((a.problem, a.stale, a.albums, a.health.state), (Some(OFF), true, good.albums, "off"));
         assert!(w.run(&Fake::new(vec![]), |c| set_on_with(c, true)).unwrap().on);
         assert_eq!(w.one(ok(EXPLORE)).problem, None);
+    }
+
+    /// The first page lacks a shelf, so a second read is due; Off is pressed while the first is out, or during the wait.
+    #[test]
+    fn off_during_a_read_or_the_wait_stops_the_second_page() {
+        struct OffMeanwhile<'a> { w: &'a World, inner: Fake }
+        impl Http for OffMeanwhile<'_> {
+            fn post_form(&self, _: &str, _: &[(&str, &str)], _: Duration) -> Result<HttpReply, ()> { Err(()) }
+            fn get(&self, _: &str, _: &str, _: u64, _: Duration) -> Result<HttpReply, ()> { Err(()) }
+            fn get_page(&self, url: &str, limit: u64, timeout: Duration) -> Result<HttpReply, bool> {
+                self.w.run(&Fake::new(vec![]), |c| set_on_with(c, false)).unwrap();
+                self.inner.get_page(url, limit, timeout)
+            }
+        }
+        let first = || Fake::new(vec![ok(&html(&data(vec![albums(4)])))]);
+        let check = |w: &World, a: DiscoverAnswer, seen: &Fake| {
+            assert_eq!(*lock(&seen.seen), [PAGES[0]], "nothing goes out after Off");
+            assert_eq!((a.problem, a.stale, a.health.state, a.health.on, a.health.left), (Some(OFF), true, "off", false, DAILY - 1), "only the page that went out counts");
+            let s = w.saved();
+            assert_eq!((s.used, s.state.as_str(), s.next_at), (1, "ok", 0), "a read that was stopped is no failure");
+            // On again: it reads at once.
+            assert!(w.run(&Fake::new(vec![]), |c| set_on_with(c, true)).unwrap().on);
+            assert_eq!(w.one(ok(EXPLORE)).problem, None);
+        };
+        let w = World::new("off-in-read");
+        let http = OffMeanwhile { w: &w, inner: first() };
+        let a = w.discover(&http);
+        check(&w, a, &http.inner);
+
+        let w = World::new("off-in-wait");
+        let fake = first();
+        let now = || w.ms.load(Ordering::SeqCst);
+        let sleep = |ms: u64| {
+            assert_eq!(ms, GAP_MS);
+            w.later(1);
+            w.run(&Fake::new(vec![]), |c| set_on_with(c, false)).unwrap();
+            w.later(1);
+        };
+        let a = discover_with(&Ctx { http: &fake, dir: &w.dir, now_ms: &now, sleep_ms: &sleep, engine: &w.engine });
+        check(&w, a, &fake);
     }
 
     #[test]

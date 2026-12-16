@@ -77,9 +77,10 @@ function measureDiscover() {
       const seeAll = sec.querySelector('.yt-seeall');
       if (seeAll && Math.abs(seeAll.getBoundingClientRect().right - grid.getBoundingClientRect().right) > 12) fails.push('See all on ' + label + ' is not at the right edge');
       const boxes = [...sec.querySelectorAll('.yt-covered')];
-      if (label !== 'Played on the wall' && boxes.length !== covers.length) fails.push(label + ' has covers without a bookmark');
+      if (boxes.length !== covers.length || boxes.some((b) => !b.querySelector('.yt-save'))) fails.push(label + ' has covers without a bookmark');
       for (const b of boxes) {
-        const s = b.querySelector('.yt-save').getBoundingClientRect();
+        const s = b.querySelector('.yt-save')?.getBoundingClientRect();
+        if (!s) break;
         const c = b.querySelector('.yt-cover').getBoundingClientRect();
         if (s.width < 31.5 || s.height < 31.5) { fails.push('a bookmark is ' + r0(s.width) + ' by ' + r0(s.height) + ' (32 at least)'); break; }
         if (s.left < c.left || s.right > c.right || s.top < c.top || s.bottom > c.bottom) { fails.push('a bookmark leaves its cover'); break; }

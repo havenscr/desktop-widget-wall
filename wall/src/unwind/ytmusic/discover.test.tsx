@@ -204,6 +204,35 @@ it('the bookmark keeps a cover in Saved, where it shows first, and a second pres
   expect(useMusicLists.getState().lists.map((l) => l.id)).toEqual([videoId(2)]);
 });
 
+/** The wall's own record holds one video; its title and length come from the details read. */
+const playedOne = () => {
+  mocks.set('wall2_youtube_played', () => [{ id: 'played00001', at: Math.floor(NOW.getTime() / 1000) - 3600 }]);
+  mocks.set('wall2_youtube_videos', () => [{ id: 'played00001', title: 'Played One', channel: 'Maker', seconds: 200, plays: true }]);
+};
+
+it('a video played on the wall has a bookmark too, which saves it and leaves it alone', async () => {
+  playedOne();
+  await open();
+  const played = within(shelf('Played on the wall'));
+  fireEvent.click(played.getByRole('button', { name: 'Save Played One' }));
+  expect(useMusicLists.getState().lists).toMatchObject([{ video: true, id: 'played00001', title: 'Played One', channel: 'Maker', cover: 'played00001' }]);
+  expect(useWatchStore.getState().playing).toBeNull();
+  fireEvent.click(played.getByRole('button', { name: 'Remove Played One from Saved' }));
+  expect(useMusicLists.getState().lists).toEqual([]);
+});
+
+it('every cover on Discover has a bookmark', async () => {
+  playedOne();
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Chill' }));
+  await flush(10);
+  for (const name of ['Chill', 'New albums and singles', 'New music videos', 'Played on the wall']) {
+    const covers = shelf(name).querySelectorAll('.yt-tile').length;
+    expect(covers, name).toBeGreaterThan(0);
+    expect(shelf(name).querySelectorAll('.yt-save'), name).toHaveLength(covers);
+  }
+});
+
 it('Saved takes a cover once and stops at its limit', () => {
   const ref = { kind: 'album' as const, id: albumId(1), title: 'Album 1', by: null, count: null, thumb: null };
   expect(saveCover(ref)).toBe(true);
@@ -234,12 +263,32 @@ it('openList opens the songs of an album, and plays a video with the ones after 
   expect(useWatchStore.getState().playing?.id).toBe(videoId(1));
 });
 
+/** Half past nine in the evening on the machine's own clock, so the notice reads the same in every time zone (CI runs in UTC). */
+const READ_AT = new Date(2026, 10, 14, 21, 30).getTime() / 1000;
+const DOWN_LINE = 'Discover is down: YouTube Music did not answer. These covers are from Nov 14, 9:30 PM.';
+const pageText = () => document.querySelector('.yt-discover')!.textContent;
+
 it('a failed read keeps the last shelves and says so', async () => {
+  answer = good({ readAt: READ_AT });
   await open();
   answer = none({ problem: 'down', health: health({ state: 'down', since: 1 }) });
   await act(async () => useDiscover.getState().load(true));
+  await vi.waitFor(() => expect(pageText()).toContain(DOWN_LINE));
   expect(names(shelf('New albums and singles'))).toHaveLength(4);
-  expect(document.querySelector('.yt-discover')!.textContent).toContain('Discover is down: YouTube Music did not answer. These covers are from Nov 14, 9:30 PM.');
+});
+
+it('a failed answer that takes long still brings the notice when it comes, and the shelves stay meanwhile', async () => {
+  answer = good({ readAt: READ_AT });
+  await open();
+  let reply!: (a: YtmDiscover) => void;
+  mocks.set('wall2_ytmusic_discover', () => new Promise<YtmDiscover>((done) => { reply = done; }));
+  act(() => void useDiscover.getState().load(true));
+  await flush(90_000);
+  expect(pageText()).not.toContain('Discover is down');
+  expect(names(shelf('New albums and singles'))).toHaveLength(4);
+  await act(async () => reply(none({ problem: 'down', health: health({ state: 'down', since: 1 }) })));
+  await vi.waitFor(() => expect(pageText()).toContain(DOWN_LINE));
+  expect(names(shelf('New albums and singles'))).toHaveLength(4);
 });
 
 it('with nothing kept it states the failure, never an empty page', async () => {
@@ -272,6 +321,37 @@ it('the Unwind chip shows only while Discover is down and on, and opens Tools on
   act(() => useDiscover.setState({ health: health({ state: 'down', since: 1 }) }));
   fireEvent.click(chip()!);
   expect(useToolsStore.getState()).toMatchObject({ open: true, focus: 'health' });
+});
+
+it('turning Discover on while its tab is on screen reads at once, with no wait and no tab change', async () => {
+  answer = none({ problem: 'off', health: health({ state: 'off' as never, on: false }) });
+  mocks.set('wall2_ytmusic_discover_set_on', (a) => health({ on: (a as { on: boolean }).on, state: ((a as { on: boolean }).on ? 'ok' : 'off') as never }));
+  await open();
+  expect(reads).toBe(1);
+  expect(document.querySelector('.yt-discover')!.textContent).toContain('Discover is off.');
+  answer = good();
+  await act(async () => useDiscover.getState().setOn(true));
+  await flush(10);
+  expect(reads).toBe(2);
+  expect(names(shelf('New albums and singles'))).toHaveLength(4);
+  // Off only says so, and on again reads again.
+  await act(async () => useDiscover.getState().setOn(false));
+  await flush(10);
+  expect(reads).toBe(2);
+  await act(async () => useDiscover.getState().setOn(true));
+  await flush(10);
+  expect(reads).toBe(3);
+});
+
+it('turning Discover on with another tab open reads nothing until Discover shows', async () => {
+  mocks.set('wall2_ytmusic_discover_set_on', () => health());
+  await open('Saved');
+  await act(async () => useDiscover.getState().setOn(true));
+  await flush(10);
+  expect(reads).toBe(0);
+  fireEvent.click(screen.getByRole('tab', { name: 'Discover' }));
+  await flush(10);
+  expect(reads).toBe(1);
 });
 
 it('asks again only after the wait, while the tab is on screen', async () => {
