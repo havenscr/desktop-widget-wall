@@ -6,7 +6,7 @@ import { useWatchRest } from './rest';
 import { TALL_OPEN_MS } from '../spotify/model';
 import { LISTVIEW_KEY, resetListView, useListView } from './listViewStore';
 import { playlistLine, railCounts, libraryItems } from './libraryModel';
-import { COLUMN_STEP } from './WatchLibrary';
+import { COLUMN_STEP, columnFlow, visibleRange } from './WatchLibrary';
 import { SAVED_KEY, type SavedItem } from './saved';
 import { resetWatch, useWatchStore } from './store';
 import { useWatchSearch } from './searchStore';
@@ -84,7 +84,7 @@ describe('the watch library', () => {
     expect(lib()!.querySelector('.lib-count')!.textContent).toBe('1 of 4');
   });
 
-  it('shares the sort and the view with the card', async () => {
+  it('shares the sort with the card and keeps its own view', async () => {
     render(<WatchCard />);
     await open();
     const before = rowNames();
@@ -93,9 +93,20 @@ describe('the watch library', () => {
     fireEvent.click([...document.querySelectorAll('.lib [role="option"]')].find((o) => o.textContent?.startsWith('Name'))!);
     expect(rowNames()[0]).toBe('Lofi radio');
     expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!).sort).toBe('name');
-    fireEvent.click(lib()!.querySelector('.w-modes button[aria-label="Large pictures"]')!);
     expect(lib()!.querySelector('.lib-grid')!.className).toContain('m-large');
-    expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!).mode).toBe('large');
+    fireEvent.click(lib()!.querySelector('.w-modes button[aria-label="List"]')!);
+    expect(lib()!.querySelector('.lib-grid')!.className).toContain('m-list two');
+    expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!)).toMatchObject({ rest: 'list', hover: 'small', library: 'list' });
+  });
+
+  it('fills two wide columns evenly, then three, and counts what shows in either', () => {
+    expect(columnFlow(10, 13)).toEqual({ cols: 2, rows: 5 });
+    expect(columnFlow(1, 13)).toEqual({ cols: 2, rows: 1 });
+    expect(columnFlow(26, 13)).toEqual({ cols: 2, rows: 13 });
+    expect(columnFlow(27, 13)).toEqual({ cols: 3, rows: 9 });
+    expect(columnFlow(60, 13)).toEqual({ cols: 3, rows: 13 });
+    expect(visibleRange(0, 5, 10, 2)).toEqual({ first: 1, last: 10 });
+    expect(visibleRange(320, 13, 60)).toEqual({ first: 14, last: 52 });
   });
 
   it('closes on Escape and on the close button, and the focus returns to the open button', async () => {
@@ -326,12 +337,13 @@ describe('keys and focus', () => {
 });
 
 describe('the wheel', () => {
+  const STEP = COLUMN_STEP[3];
   const many = (n: number): SavedItem[] => Array.from({ length: n }, (_, i) => ({ kind: 'video', id: `V${String(i).padStart(10, '0')}`, label: `Video ${i}` }));
   const wheelOn = async () => {
     localStorage.setItem(SAVED_KEY, JSON.stringify(many(60)));
     resetWatch();
     useWatchStore.getState().setTab('watch');
-    useListView.getState().setMode('list');
+    useListView.getState().setLibrary('list');
     render(<WatchCard />);
     await open();
     const grid = lib()!.querySelector<HTMLUListElement>('.lib-grid')!;
@@ -347,19 +359,19 @@ describe('the wheel', () => {
     vi.spyOn(Date, 'now').mockImplementation(() => t);
     const { grid, at } = await wheelOn();
     fireEvent.wheel(grid, { deltaY: 100 });
-    expect(at()).toBe(COLUMN_STEP);
+    expect(at()).toBe(STEP);
     t += 250;
     fireEvent.wheel(grid, { deltaY: 1, deltaMode: 1 });
-    expect(at()).toBe(2 * COLUMN_STEP);
+    expect(at()).toBe(2 * STEP);
     t += 250;
     fireEvent.wheel(grid, { deltaY: 100 });
     t += 250;
     fireEvent.wheel(grid, { deltaY: 100 });
     // 60 items in columns of 13 make five columns, so the flow ends two steps in.
-    expect(at()).toBe(2 * COLUMN_STEP);
+    expect(at()).toBe(2 * STEP);
     t += 250;
     fireEvent.wheel(grid, { deltaY: -100 });
-    expect(at()).toBe(COLUMN_STEP);
+    expect(at()).toBe(STEP);
     vi.restoreAllMocks();
   });
 
@@ -371,7 +383,7 @@ describe('the wheel', () => {
       fireEvent.wheel(grid, { deltaY: 4 });
       t += 2;
     }
-    expect(at()).toBeLessThanOrEqual(COLUMN_STEP);
+    expect(at()).toBeLessThanOrEqual(STEP);
     vi.restoreAllMocks();
   });
 
@@ -383,10 +395,10 @@ describe('the wheel', () => {
       fireEvent.wheel(grid, { deltaY: 40 });
       t += 16;
     }
-    expect(at()).toBe(COLUMN_STEP);
+    expect(at()).toBe(STEP);
     t += 400;
     fireEvent.wheel(grid, { deltaY: 100 });
-    expect(at()).toBe(2 * COLUMN_STEP);
+    expect(at()).toBe(2 * STEP);
     vi.restoreAllMocks();
   });
 
@@ -415,6 +427,7 @@ describe('the saved date in the library', () => {
     resetWatch();
     useWatchStore.getState().setTab('watch');
     render(<WatchCard />);
+    act(() => useListView.getState().setLibrary('list'));
     await open();
     expect(rowNames()).toEqual(['Night drive mix, saved 2 days ago', 'Zebra beats']);
     expect(document.querySelector('.lib-grid .w-when')!.textContent).toBe('saved 2d ago');

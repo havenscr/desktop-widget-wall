@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TALL_OPEN_MS } from '../spotify/model';
 import { mocks } from '../../bridge/tauri';
 import { resetNowPlaying } from '../../music/store';
 import { useSignalStore } from '../../signals/store';
@@ -23,6 +24,12 @@ import { resetLiveNow } from './liveNow';
 
 vi.setConfig({ testTimeout: 20_000 });
 
+/** The grown card in the list view: a row at rest is its name alone, the count, date and badge show while the card is hovered. */
+const growList = async () => {
+  act(() => useListView.getState().setHover('list'));
+  fireEvent.pointerEnter(document.querySelector('.w-card')!);
+  await flush(TALL_OPEN_MS + 50);
+};
 const flush = async (ms = 0) => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -111,6 +118,8 @@ describe('a channel row', () => {
     seed([channel()]);
     feeds();
     await show();
+    expect(row()!.querySelector('.w-newbadge')).toBeNull();
+    await growList();
     const r = row()!;
     expect(r).not.toBeNull();
     expect(within(r).getByText('Mira Vale')).toBeTruthy();
@@ -183,6 +192,8 @@ describe('a channel row', () => {
       throw new Error('down');
     });
     await show();
+    expect(row()!.querySelector('.w-count')).toBeNull();
+    await growList();
     expect(row()!.querySelector('.w-count')!.textContent).toBe('Check failed');
     const play = row()!.querySelector<HTMLButtonElement>('.w-play')!;
     expect(play.title).toBe('Could not check for uploads');
@@ -455,6 +466,7 @@ describe('Shorts', () => {
     answer({ [V1]: 180, [V2]: 181 });
     await show();
     await flush();
+    await growList();
     const r = row()!;
     // The count leaves the Short out; the row still plays and sorts by the channel's newest upload, a Short or not.
     expect(r.querySelector('.w-newbadge')?.textContent).toBe('1 new');
@@ -485,6 +497,7 @@ describe('Shorts', () => {
     answer({ [V1]: 30 }, asked);
     await show();
     expect(asked).toEqual([]);
+    await growList();
     expect(row()!.querySelector('.w-newbadge')?.textContent).toBe('2 new');
   });
 
@@ -494,7 +507,7 @@ describe('Shorts', () => {
     mocks.set('wall2_youtube_status', signedIn);
     mocks.set('wall2_youtube_videos', (a) => (a as { ids: string[] }).ids.map((id) => ({ id, title: 'T', channel: 'C', seconds: null })));
     await show();
-    await flush();
+    await growList();
     expect(row()!.querySelector('.w-newbadge')?.textContent).toBe('2 new');
   });
 });

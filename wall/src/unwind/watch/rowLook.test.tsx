@@ -129,7 +129,7 @@ describe('the pencil popover', () => {
     vi.useFakeTimers();
     localStorage.clear();
     localStorage.setItem(SAVED_KEY, JSON.stringify(ITEMS));
-    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small' }));
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ hover: 'small', library: 'small' }));
     resetWatch();
     resetListView();
     useWatchStore.getState().setTab('watch');
@@ -246,7 +246,7 @@ describe('the pencil popover', () => {
   });
 
   it('in the Library sorted by name, a rename that moves the row puts focus on the new pencil of that item', async () => {
-    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small', sort: 'name' }));
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ hover: 'small', library: 'small', sort: 'name' }));
     resetListView();
     render(<WatchCard />);
     await grow();

@@ -1,12 +1,12 @@
 // @ts-ignore node's own file call; the stylesheet rules are read as text.
 import { readFileSync } from 'node:fs';
-import { act, fireEvent, getByRole, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, getByRole, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import { TALL_CLOSE_MS, TALL_OPEN_MS } from '../spotify/model';
 import { CARD_COLLAPSE_MS } from './useListGrow';
 import { ROW_H } from './ListRows';
-import { LISTVIEW_KEY, parseListView, resetListView } from './listViewStore';
+import { LISTVIEW_KEY, parseListView, resetListView, useListView } from './listViewStore';
 import { ownThumb } from './OwnParts';
 import { SAVED_KEY, type SavedItem } from './saved';
 import { resetWatch, useWatchStore } from './store';
@@ -30,6 +30,11 @@ const card = () => document.querySelector<HTMLElement>('.w-card')!;
 const grow = async () => {
   fireEvent.pointerEnter(card());
   await flush(TALL_OPEN_MS + 50);
+};
+/** Grown in the list view (a row at rest shows no date or count). */
+const growList = async () => {
+  act(() => useListView.getState().setHover('list'));
+  await grow();
 };
 const cell = (name: string) => document.querySelector<HTMLButtonElement>(`.w-modes button[aria-label="${name}"]`)!;
 const realThumb = ownThumb.url;
@@ -60,11 +65,11 @@ describe('the grown card view switch', () => {
     await grow();
     expect(card().classList.contains('grown')).toBe(true);
     expect([...document.querySelectorAll('.w-modes button')].map((b) => b.getAttribute('aria-label'))).toEqual(['List', 'Small pictures', 'Large pictures']);
-    expect(cell('List').getAttribute('aria-pressed')).toBe('true');
+    expect(cell('Small pictures').getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('draws the chosen view only while grown: at rest the card is always the plain list', async () => {
-    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'large' }));
+  it('draws the chosen view only while grown: at rest the card keeps its own view, the plain list at first', async () => {
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ hover: 'large', library: 'large' }));
     resetListView();
     render(<WatchCard />);
     expect(document.querySelector('.w-list.m-large')).toBeNull();
@@ -84,22 +89,42 @@ describe('the grown card view switch', () => {
     render(<WatchCard />);
     await grow();
     fireEvent.click(cell('Small pictures'));
-    expect(JSON.parse(localStorage.getItem('wall2-watch-listview')!).mode).toBe('small');
+    expect(JSON.parse(localStorage.getItem('wall2-watch-listview')!).hover).toBe('small');
     expect(document.querySelector('.w-list.m-small')).not.toBeNull();
   });
 
-  it('ignores a stored value that is not a view', () => {
-    expect(parseListView(JSON.stringify({ mode: 'huge' })).mode).toBe('list');
-    expect(parseListView(JSON.stringify({ mode: 7 })).mode).toBe('list');
-    expect(parseListView('not json').mode).toBe('list');
-    expect(parseListView(JSON.stringify({ mode: 'small' })).mode).toBe('small');
+  it('starts each size at its own view, and ignores a stored value that is not one, the old shared view included', () => {
+    const sizes = (v: unknown) => {
+      const { rest, hover, library } = parseListView(typeof v === 'string' ? v : JSON.stringify(v));
+      return [rest, hover, library];
+    };
+    const defaults = ['list', 'small', 'large'];
+    expect(sizes('not json')).toEqual(defaults);
+    expect(sizes({ rest: 'huge', hover: 7, library: null })).toEqual(defaults);
+    // Large tiles do not fit the card at rest.
+    expect(sizes({ rest: 'large' })).toEqual(defaults);
+    expect(sizes({ rest: 'small', hover: 'large', library: 'list' })).toEqual(['small', 'large', 'list']);
+    expect(parseListView(JSON.stringify({ mode: 'list', chip: 'live', group: 'tag' }))).toMatchObject({ rest: 'list', hover: 'small', library: 'large', chip: 'live', group: 'tag' });
+  });
+
+  it('keeps the rest view chosen in the sort menu apart from the hover view, with no date or count on the row', async () => {
+    render(<WatchCard />);
+    await grow();
+    fireEvent.click(document.querySelector('.w-sortchip')!);
+    fireEvent.click([...document.querySelectorAll<HTMLElement>('.w-sortrest [role="menuitemradio"]')].find((b) => b.textContent === 'Small pictures')!);
+    expect(useListView.getState()).toMatchObject({ rest: 'small', hover: 'small', library: 'large' });
+    expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!)).toMatchObject({ rest: 'small', hover: 'small', library: 'large' });
+    cleanup();
+    render(<WatchCard />);
+    expect(document.querySelector('.w-list.m-small')).not.toBeNull();
+    expect(document.querySelector('.w-list :is(.w-sub, .w-count)')).toBeNull();
   });
 });
 
 describe('the small and large views', () => {
   it('shows a picture for a video and a live stream, and the kind glyph tile for Twitch and a playlist', async () => {
     ownThumb.url = (id) => `data:image/svg+xml;utf8,${id}`;
-    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small' }));
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ hover: 'small', library: 'small' }));
     resetListView();
     render(<WatchCard />);
     await grow();
@@ -119,7 +144,7 @@ describe('the small and large views', () => {
   });
 
   it('asks the real picture host for the id, only for a valid video id', async () => {
-    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'large' }));
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ hover: 'large', library: 'large' }));
     resetListView();
     render(<WatchCard />);
     await grow();
@@ -128,7 +153,7 @@ describe('the small and large views', () => {
   });
 
   it.each(['small', 'large'] as const)('keeps the row actions and names working in the %s view', async (mode) => {
-    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode }));
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ hover: mode, library: mode }));
     resetListView();
     render(<WatchCard />);
     await grow();
@@ -160,7 +185,7 @@ describe('the small and large views', () => {
   });
 
   it('shows the length and views at the right of a small row and under the large picture', async () => {
-    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small' }));
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ hover: 'small', library: 'small' }));
     resetListView();
     render(<WatchCard />);
     await grow();
@@ -186,12 +211,16 @@ describe('the saved date on a row', () => {
   it('trails the list row, in the slot of the YouTube tag', async () => {
     dated(true);
     render(<WatchCard />);
+    expect(document.querySelector('.w-when')).toBeNull();
+    await growList();
     const whens = [...document.querySelectorAll('.w-row .w-when')].map((e) => e.textContent);
     expect(whens).toEqual(['saved 2d ago', 'saved 3w ago']);
   });
   it('shows no date for an item without addedAt', async () => {
     dated(false);
     render(<WatchCard />);
+    expect(document.querySelector('.w-when')).toBeNull();
+    await growList();
     expect([...document.querySelectorAll('.w-row .w-when')].map((e) => e.textContent)).toEqual(['saved 3w ago']);
   });
   it('puts the date in the row button\'s accessible name, spelled out', async () => {
@@ -208,12 +237,14 @@ describe('the saved date on a row', () => {
   it('replaces the YouTube tag of a playlist with the date, and shows the tag when no date shows', async () => {
     dated(true);
     const { unmount } = render(<WatchCard />);
+    await growList();
     expect([...document.querySelectorAll('.w-row .w-count')].map((e) => e.textContent)).toEqual(['saved 2d ago', 'saved 3w ago']);
     unmount();
     localStorage.setItem(SAVED_KEY, JSON.stringify([{ kind: 'playlist', id: 'PLmockPlaylist0001', label: 'Weekend list' }]));
     resetWatch();
     useWatchStore.getState().setTab('watch');
     render(<WatchCard />);
+    await growList();
     expect([...document.querySelectorAll('.w-row .w-count')].map((e) => e.textContent)).toEqual(['YouTube']);
   });
   it('drops the year from the small view sub line only', async () => {
@@ -221,7 +252,7 @@ describe('the saved date on a row', () => {
     localStorage.setItem(SAVED_KEY, JSON.stringify([{ kind: 'video', id: 'Abcdefghij1', label: 'Old one', addedAt: old }]));
     resetWatch();
     useWatchStore.getState().setTab('watch');
-    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small' }));
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ hover: 'small', library: 'small' }));
     resetListView();
     render(<WatchCard />);
     await grow();
@@ -230,7 +261,7 @@ describe('the saved date on a row', () => {
   });
   it('goes in the sub line of the small and large views, before the length (small) or views (large)', async () => {
     dated(true);
-    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'small' }));
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ hover: 'small', library: 'small' }));
     resetListView();
     render(<WatchCard />);
     await grow();
@@ -243,7 +274,7 @@ describe('the saved date on a row', () => {
 
 describe('the view while the card shrinks back', () => {
   it('keeps the chosen view until the collapse is over, then shows the list (the switch never leaves)', async () => {
-    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode: 'large' }));
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ hover: 'large', library: 'large' }));
     resetListView();
     render(<WatchCard />);
     await grow();

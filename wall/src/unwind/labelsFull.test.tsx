@@ -77,7 +77,8 @@ describe('labels show in full', () => {
 
   it('Watch list names are fitted inside the 40 px row, not an ellipsis', () => {
     expect(norm(watchCard)).not.toContain('w-label u-ell');
-    expect(norm(listRows)).toContain('<FitTitle top={20} boxH={40}');
+    expect(norm(listRows)).toContain('<RowName top={20}>');
+    expect(norm(listRows)).toContain('className="w-label one"');
     expect(rule(unwindCss, '.w-row')).toContain('height: 40px');
     expect(rule(unwindCss, '.w-play')).toContain('height: 40px');
   });

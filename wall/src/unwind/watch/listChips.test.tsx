@@ -181,7 +181,7 @@ describe('the chip row', () => {
     render(<WatchCard />);
     await flush();
     await click(chip('Live'));
-    expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!)).toEqual({ chip: 'live', sort: 'recent', mode: 'list', group: 'none' });
+    expect(JSON.parse(localStorage.getItem(LISTVIEW_KEY)!)).toEqual({ chip: 'live', sort: 'recent', rest: 'list', hover: 'small', library: 'large', group: 'none' });
     cleanup();
     resetListView();
     render(<WatchCard />);
@@ -300,7 +300,7 @@ describe('a chip that is gone', () => {
 const ORDERS = '.w-sortmenu [role="group"][aria-label="Order"] [role="menuitemradio"]';
 
 describe('the sort chip', () => {
-  it('opens a menu of two radio groups, seven orders and the groupings, marks the current one and reorders the list', async () => {
+  it('opens a menu of three radio groups, seven orders and the groupings, marks the current one and reorders the list', async () => {
     seed();
     render(<WatchCard />);
     await flush();
@@ -315,8 +315,8 @@ describe('the sort chip', () => {
     expect(document.querySelector('.w-sortmenu')!.getAttribute('role')).toBe('menu');
     const groups = [...document.querySelectorAll('.w-sortmenu [role="group"]')];
     // Order is named by aria-label (its seven rows keep the menu as tall as before); Group by shows its name.
-    expect(groups.map((g) => g.getAttribute('aria-label') ?? document.getElementById(g.getAttribute('aria-labelledby')!)!.textContent)).toEqual(['Order', 'Group by']);
-    const by = [...document.querySelectorAll('.w-sortmenu .w-sortgroup [role="menuitemradio"]')];
+    expect(groups.map((g) => g.getAttribute('aria-label') ?? document.getElementById(g.getAttribute('aria-labelledby')!)!.textContent)).toEqual(['Order', 'Group by', 'When not hovering']);
+    const by = [...document.querySelectorAll('.w-sortmenu .w-sortby [role="menuitemradio"]')];
     expect(by.map((o) => o.textContent)).toEqual(['None', 'Type', 'Tag', 'Playlist']);
     expect(by.filter((o) => o.getAttribute('aria-checked') === 'true').map((o) => o.textContent)).toEqual(['None']);
     await click(opts[3]!);
@@ -349,7 +349,7 @@ describe('the sort menu by keyboard and touch', () => {
     await click(button);
     const menu = document.querySelector('.w-sortmenu') as HTMLElement;
     const opts = () => [...document.querySelectorAll<HTMLElement>(ORDERS)];
-    const groupBy = () => [...document.querySelectorAll<HTMLElement>('.w-sortmenu .w-sortgroup [role="menuitemradio"]')];
+    const groupBy = () => [...document.querySelectorAll<HTMLElement>('.w-sortmenu .w-sortby [role="menuitemradio"]')];
     const key = async (k: string) => {
       await act(async () => {
         fireEvent.keyDown(document.activeElement ?? menu, { key: k });
