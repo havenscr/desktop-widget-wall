@@ -72,6 +72,8 @@ function measureDiscover() {
       const ratio = grid.classList.contains('square') ? 1 : 16 / 9;
       const off = covers.find((b) => Math.abs(b.width / b.height - ratio) > 0.04);
       if (off) fails.push('a cover on ' + label + ' is ' + r0(off.width) + ' by ' + r0(off.height));
+      const img = [...sec.querySelectorAll('.yt-covered .yt-cover img')].find((i) => { const b = i.getBoundingClientRect(), c = i.parentElement.getBoundingClientRect(); return Math.abs(b.width - c.width) > 3 || Math.abs(b.height - c.height) > 3; });
+      if (img) fails.push('a picture on ' + label + ' is ' + r0(img.getBoundingClientRect().width) + ' by ' + r0(img.getBoundingClientRect().height) + ', not the size of its cover');
       const seeAll = sec.querySelector('.yt-seeall');
       if (seeAll && Math.abs(seeAll.getBoundingClientRect().right - grid.getBoundingClientRect().right) > 12) fails.push('See all on ' + label + ' is not at the right edge');
       const boxes = [...sec.querySelectorAll('.yt-covered')];
@@ -156,6 +158,7 @@ export default {
     breaks: {
       'discover-columns': { css: '.yt-discover .yt-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }', expect: /^ *FAIL discover: New albums and singles has 3 covers in a row/m, appliesTo: only(REST) },
       'discover-square': { css: '.yt-discover .yt-grid.square .yt-cover { aspect-ratio: 16 / 9 !important; }', expect: /^ *FAIL discover: a cover on New albums/m, appliesTo: only(REST) },
+      'discover-picture': { css: '.yt-covered .yt-cover img { position: static !important; }', expect: /^ *FAIL discover: a picture on New music videos is/m, appliesTo: only(REST) },
       'discover-chip-wrap': { css: '.yt-chips { flex-wrap: wrap !important; }', expect: /^ *FAIL discover: the mood chips are on more than one row/m, appliesTo: only(REST) },
       'discover-save-small': { css: '.yt-save { width: 22px !important; height: 22px !important; }', expect: /^ *FAIL discover: a bookmark is 22 by 22/m, appliesTo: only(REST) },
       'discover-save-out': { css: '.yt-save { top: -20px !important; }', expect: /^ *FAIL discover: a bookmark leaves its cover/m, appliesTo: only(REST) },

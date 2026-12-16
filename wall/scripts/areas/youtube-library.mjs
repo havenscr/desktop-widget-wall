@@ -129,7 +129,7 @@ export default {
   name: 'youtube-library',
   gallery: {
     states: [
-      state('rest, Playlists', lib('full'), NAMES.concat(['Playlists', 'Liked', '!Open YouTube Music']), SWITCH),
+      state('rest, Playlists', lib('full'), NAMES.concat(['My playlists', 'Liked', '!Open YouTube Music']), SWITCH),
       state('rest, a few playlists', lib('few'), ['Night Drive', 'Rainy Window', '!Neon Coast'], SWITCH),
       state('rest, Liked', lib('full'), ['Cassette Rain', 'Only on YouTube', 'Aurora Set'], steps(SWITCH, LIKED)),
       state('rest, a playlist opened', lib('full'), ['!Read at', 'Glass Harbor', 'Only on YouTube', 'Private', 'Removed', 'Night Drive', '41 videos'], steps(SWITCH, TILE)),
@@ -141,7 +141,7 @@ export default {
       state('tall, Liked', lib('full'), ['Cassette Rain', 'Only on YouTube', 'Liked'], steps(SWITCH, TALL, LIKED)),
       state('tall, search results', lib('full', '&ytsearch=night'), ['Results for', 'Back to Playlists', 'Glass Harbor'], steps(SWITCH, TALL)),
       state('12 searches left', lib('low'), ['12 searches left today', 'Night Drive'], SWITCH),
-      state('no searches left', lib('spent'), ['Searches are used up until midnight Pacific', 'Night Drive', 'Playlists', 'Liked'], SWITCH),
+      state('no searches left', lib('spent'), ['Searches are used up until midnight Pacific', 'Night Drive', 'My playlists', 'Liked'], SWITCH),
       state('empty, Playlists', lib('empty'), ['No playlists yet'], SWITCH),
       state('empty, Liked', lib('empty'), ['No liked videos yet'], steps(SWITCH, LIKED)),
       state('empty, search', lib('full', '&ytsearch=nothing'), ['Nothing found. Try other words.', 'Back to Playlists'], SWITCH),

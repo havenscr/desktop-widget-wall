@@ -423,7 +423,8 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   browser never does. Titles come from `wall2_youtube_videos`, never from the file.
 - **In the card** (`wall/src/unwind/ytmusic/`). Set up and signed in, the YouTube side is the library:
   one row with the tabs Discover, Saved, My playlists, Liked and Up next and the search field, and under it the playlists as 16:9
-  tiles (four columns at rest, five tall) or the liked videos or a search answer as rows. A tile opens
+  tiles (four columns at rest, five tall) or the liked videos or a search answer as rows. Every tab opens
+  with one plain line that says what it is (`.yt-tabline`, its words in `musicLists.ts`). A tile opens
   its videos (Back and Escape return; Refresh reads that playlist from YouTube again and the line
   under it says when it was read). **Discover** (`Discover.tsx`, see Discover below) is the first tab, though My playlists
   is still the one that opens first. Its last shelf is "Played on the wall" (`forYouStore.ts`, what the wall
