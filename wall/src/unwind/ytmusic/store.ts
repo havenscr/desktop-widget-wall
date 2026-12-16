@@ -32,8 +32,21 @@ export interface Loaded<T> {
   readAt: number | null;
 }
 
-export type YtTab = 'foryou' | 'music' | 'playlists' | 'liked' | 'upnext';
-/** A playlist opened; `music` marks one opened from the Music tab (its kicker, square cover and Back say so). */
+export type YtTab = 'discover' | 'saved' | 'playlists' | 'liked' | 'upnext';
+const TABS: readonly YtTab[] = ['discover', 'saved', 'playlists', 'liked', 'upnext'];
+/** The names two tabs had before: For you is Discover now, and Music is Saved. */
+const OLD_TABS: ReadonlyMap<string, YtTab> = new Map([['foryou', 'discover'], ['music', 'saved']]);
+/** A tab id as it is today: an old one is mapped to its new name, and anything unknown is My playlists. */
+export function tabOf(id: unknown): YtTab {
+  if (typeof id !== 'string') return 'playlists';
+  return OLD_TABS.get(id) ?? TABS.find((t) => t === id) ?? 'playlists';
+}
+/** Where Back goes from an opened list, by the tab under it. */
+export function backName(music: boolean, tab: YtTab): string {
+  if (!music) return 'My playlists';
+  return tab === 'discover' ? 'Discover' : 'Saved';
+}
+/** A playlist opened; `music` marks a YouTube Music list or album, opened from Saved or Discover (its kicker, square cover and Back say so). */
 export type OpenedList = YtPlaylist & { music?: true };
 /** The chips of a search: All shows the songs; Playlists asks YouTube for playlists the first time it is clicked. */
 /** `ytmusic` and `albums` come from YouTube Music search (its own budget in Rust). */
@@ -109,8 +122,8 @@ export function startReads(now = Date.now()): void {
   if (!canRead()) return;
   const s = useYtLibrary.getState();
   if (s.opened && !s.songs.loaded && !s.songs.loading) void loadList('songs');
-  // The For you tab keeps its own read (`forYouStore.ts`), started by the tab.
-  if (s.tab === 'foryou' || s.tab === 'music' || s.tab === 'upnext') return;
+  // Discover keeps its own reads (`discoverStore.ts`, `forYouStore.ts`), started by the tab.
+  if (s.tab === 'discover' || s.tab === 'saved' || s.tab === 'upnext') return;
   const cur = s[s.tab];
   if (cur.loading) return;
   const old = cur.readAt !== null && now - cur.readAt > STALE_MS[s.tab];
@@ -185,10 +198,11 @@ export function retryList(key: Key): void {
   void loadList(key, more, !more && cur.failedFresh);
 }
 
-export function setTab(tab: YtTab): void {
+export function setTab(id: YtTab | 'foryou' | 'music'): void {
+  const tab = tabOf(id);
   useYtLibrary.setState({ tab, opened: null, songs: blank(), query: '', found: null, chip: 'all', playlistHits: null });
-  // For you and Music keep their own reads; Up next is the queue.
-  if (tab !== 'foryou' && tab !== 'music' && tab !== 'upnext' && !useYtLibrary.getState()[tab].loaded) void loadList(tab);
+  // Discover and Saved keep their own reads; Up next is the queue.
+  if (tab !== 'discover' && tab !== 'saved' && tab !== 'upnext' && !useYtLibrary.getState()[tab].loaded) void loadList(tab);
 }
 
 /** Open a playlist; `start` also asks for it to play, or shuffle, as soon as its first page has arrived (any other open or a close cancels it). */

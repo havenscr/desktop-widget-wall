@@ -357,14 +357,14 @@ describe('closing', () => {
     await screen.findByText('Clip 11');
     fireEvent.click(addOf('Clip 11')!);
     expect(menu()).not.toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Playlists' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'My playlists' }));
     await screen.findByText('Mix 1');
     expect(menu()).toBeNull();
     fireEvent.click(tile('Mix 1'));
     await screen.findByText('Clip 1');
     fireEvent.click(addOf('Clip 1')!);
     expect(menu()).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Playlists' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to My playlists' }));
     await screen.findByText('Mix 2');
     expect(menu()).toBeNull();
   });

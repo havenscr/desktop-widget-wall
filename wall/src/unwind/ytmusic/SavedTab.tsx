@@ -5,12 +5,12 @@ import { libraryMenuOpen } from '../watch/libraryMenuModel';
 import { libraryHandlers } from '../watch/libraryOpen';
 import { openMusicList } from '../watch/openInBrowser';
 import { artBackground } from '../watch/pins';
-import { EMPTY_LINE, MAX_MUSIC, WEB_LINE, addMusicList, coverUrl, initials, refreshInfo, removeMusicList, tileLine, useMusicLists, type MusicList } from './musicLists';
-import { LONG_TITLE, YtEmpty, YtThumb, gridKey } from './YtParts';
-import { openPlaylist } from './store';
+import { EMPTY_LINE, FULL_LINE, MAX_MUSIC, SAVED_LINE, WEB_LINE, addMusicList, coverUrl, initials, kindOf, refreshInfo, removeMusicList, tileLine, useMusicLists, type MusicList } from './musicLists';
+import { LONG_TITLE, YtThumb, gridKey } from './YtParts';
+import { openList, type ListRef } from './openList';
 
-/** What a Music tile opens: its songs, under the Music kicker. */
-export const openedOf = (l: MusicList) => ({ id: l.id, title: l.title, count: l.count ?? 0, thumb: coverUrl(l), music: true as const });
+/** A saved tile as a cover: a video plays, a list opens its songs. */
+export const refOf = (l: MusicList): ListRef => ({ kind: l.video ? 'video' : kindOf(l.id) === 'album' ? 'album' : 'playlist', id: l.id, title: l.title, by: l.channel ?? null, count: l.count ?? null, thumb: coverUrl(l) });
 
 /** A drawn cover for a list with no picture: the pin's colours and two letters. */
 function DrawnCover({ l }: { l: MusicList }) {
@@ -26,24 +26,26 @@ function MusicTile({ l }: { l: MusicList }) {
   const cover = coverUrl(l);
   const open = () => {
     if (!l.web) {
-      openPlaylist(openedOf(l));
+      openList(refOf(l));
       return;
     }
     // A list the wall cannot read opens in YouTube Music in the default browser.
     void openMusicList(l.id).then((ok) => setOpenFailed(!ok));
   };
   const menu = libraryHandlers({
-    entry: { kind: 'playlist', id: l.id, name: l.title, art: cover && cover.startsWith('https:') ? cover : undefined },
+    entry: { kind: l.video ? 'video' : 'playlist', id: l.id, name: l.title, art: cover && cover.startsWith('https:') ? cover : undefined },
     name: l.title,
     actions: () => [
-      ...(l.web
+      ...(l.video
+        ? [{ id: 'play', label: 'Play', icon: <IconPlayerPlayFilled size={20} aria-hidden="true" />, run: open }]
+        : l.web
         ? [{ id: 'open', label: 'Open in YouTube Music', icon: <IconBrandYoutube size={20} aria-hidden="true" />, run: open }]
         : [
-            { id: 'play', label: 'Play', icon: <IconPlayerPlayFilled size={20} aria-hidden="true" />, run: () => openPlaylist(openedOf(l), 'play') },
-            { id: 'shuffle', label: 'Shuffle', icon: <IconArrowsShuffle size={20} aria-hidden="true" />, run: () => openPlaylist(openedOf(l), 'shuffle') },
-            { id: 'songs', label: 'Songs', icon: <IconListDetails size={20} aria-hidden="true" />, run: () => openPlaylist(openedOf(l)) },
+            { id: 'play', label: 'Play', icon: <IconPlayerPlayFilled size={20} aria-hidden="true" />, run: () => openList(refOf(l), undefined, 'play') },
+            { id: 'shuffle', label: 'Shuffle', icon: <IconArrowsShuffle size={20} aria-hidden="true" />, run: () => openList(refOf(l), undefined, 'shuffle') },
+            { id: 'songs', label: 'Songs', icon: <IconListDetails size={20} aria-hidden="true" />, run: () => openList(refOf(l)) },
           ]),
-      { id: 'remove', label: 'Remove from Music', icon: <IconTrash size={20} aria-hidden="true" />, run: () => removeMusicList(l.id) },
+      { id: 'remove', label: 'Remove from Saved', icon: <IconTrash size={20} aria-hidden="true" />, run: () => removeMusicList(l.id) },
     ],
   });
   const line = tileLine(l);
@@ -51,7 +53,7 @@ function MusicTile({ l }: { l: MusicList }) {
     <div className="sp-tipline">
       <b>{l.title}</b>
       <span>{line}</span>
-      <span>{openFailed ? 'Could not open the browser' : l.web ? 'Click to open it in YouTube Music' : 'Click to see its songs'}</span>
+      <span>{openFailed ? 'Could not open the browser' : l.video ? 'Click to play it on the wall' : l.web ? 'Click to open it in YouTube Music' : 'Click to see its songs'}</span>
     </div>
   ));
   return (
@@ -111,7 +113,7 @@ function AddTile({ full }: { full: boolean }) {
           className="sp-tile yt-tile yt-addtile"
           aria-disabled={full}
           data-disabled={full ? '' : undefined}
-          {...tip(full ? `Music holds ${MAX_MUSIC} lists. Remove one first.` : 'Paste a YouTube Music list’s Share link')}
+          {...tip(full ? FULL_LINE : 'Paste a YouTube Music list’s Share link')}
           onKeyDown={gridKey}
           onClick={() => !full && setOpen(true)}
         >
@@ -177,18 +179,18 @@ function AddTile({ full }: { full: boolean }) {
 }
 
 /**
- * The Music tab: the YouTube Music lists the owner pasted in (YouTube gives an app no way to read the YouTube Music
- * library itself), as square tiles, four across at rest and five tall, with "Add a list" last. A tile opens its songs;
+ * The Saved tab: the covers kept with a bookmark on Discover and the lists pasted in (YouTube gives an app no way to read
+ * the YouTube Music library itself), as square tiles, four across at rest and five tall, with "Add a list" last. A tile opens its songs;
  * a list the wall cannot read opens in YouTube Music. The lists' names, counts and covers are read again once a day.
  */
-export function MusicTab({ visible }: { visible: boolean }) {
+export function SavedTab({ visible }: { visible: boolean }) {
   const lists = useMusicLists((s) => s.lists);
   useEffect(() => {
     if (visible) void refreshInfo();
   }, [visible]);
   return (
     <div className="yt-scroll">
-      {lists.length === 0 ? <YtEmpty text={EMPTY_LINE} /> : null}
+      <p className={`yt-tabline${lists.length === 0 ? ' empty' : ''}`}>{lists.length === 0 ? EMPTY_LINE : SAVED_LINE}</p>
       <div className="yt-grid square">
         {lists.map((l) => (
           <MusicTile key={l.id} l={l} />

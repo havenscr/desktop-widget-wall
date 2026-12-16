@@ -7,6 +7,7 @@ import { HoverTipLayer, resetTip } from '../ui/HoverTip';
 import { SCENE_WEATHER_KEY, useSceneWeather } from '../weather/sceneSetting';
 import { DEFAULT_LOOKS } from '../unwind/watch/looks';
 import { useWatchStore } from '../unwind/watch/store';
+import { useDiscover } from '../unwind/ytmusic/discoverStore';
 import { useYtmSearch } from '../unwind/ytmusic/ytmSearchStore';
 import { resetKeysFeed, useKeysFeedStore } from '../work/keysFeed';
 import type { KeysSummary } from '../work/keysModel';
@@ -96,7 +97,7 @@ it('draws nothing until it is opened, then the rail of five groups, the build st
   await pick('Health');
   expect(screen.getByRole('list', { name: 'Sources' })).toBeTruthy();
   expect(drawer.textContent).toContain('Keys');
-  expect(screen.getAllByRole('button', { name: /^Retry / })).toHaveLength(9);
+  expect(screen.getAllByRole('button', { name: /^Retry / })).toHaveLength(10);
   await pick('Lights and home');
   expect(screen.getByRole('list', { name: 'Key lights' })).toBeTruthy();
   expect(screen.getByRole('list', { name: 'Light sync' })).toBeTruthy();
@@ -491,4 +492,28 @@ it('Use YouTube Music search: Off and On go to Rust and the row follows its answ
   expect(sets).toEqual([false, true]);
   expect(within(sw).getByRole('button', { name: 'On' }).getAttribute('aria-pressed')).toBe('true');
   useYtmSearch.setState({ health: null, results: {} });
+});
+
+it('Use YouTube Music Discover: Off and On go to Rust and the row follows its answer', async () => {
+  const sets: boolean[] = [];
+  const h = (on: boolean) => ({ state: on ? 'ok' : 'off', since: null, reason: null, lastOk: null, canaryAt: null, on, left: 57, until: null, back: null });
+  mocks.set('wall2_ytmusic_discover_set_on', (a) => {
+    sets.push(a?.on === true);
+    return h(a?.on === true);
+  });
+  useDiscover.setState({ health: h(true) as never });
+  await openIt(null, 'Health');
+  const sw = screen.getByRole('listitem', { name: 'Use YouTube Music Discover' });
+  const off = within(sw).getByRole('button', { name: 'Off' });
+  expect(within(sw).getByRole('button', { name: 'On' }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(off);
+  await flush();
+  expect(sets).toEqual([false]);
+  expect(off.getAttribute('aria-pressed')).toBe('true');
+  expect(document.querySelector('[data-source="ytmdiscover"]')?.textContent).toContain('Turned off here.');
+  fireEvent.click(within(sw).getByRole('button', { name: 'On' }));
+  await flush();
+  expect(sets).toEqual([false, true]);
+  expect(within(sw).getByRole('button', { name: 'On' }).getAttribute('aria-pressed')).toBe('true');
+  useDiscover.setState({ health: null });
 });

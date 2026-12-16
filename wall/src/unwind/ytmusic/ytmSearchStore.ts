@@ -6,14 +6,14 @@ import { wordsKey } from './model';
 import { useWatchStore } from '../watch/store';
 
 /**
- * YouTube Music search, shared by Watch's shelf and Listen's YT Music and Albums chips. Rust owns the budget, the
+ * YouTube Music search, shared by Watch's shelf, Listen's YT Music and Albums chips and Discover's moods. Rust owns the budget, the
  * state file, the daily check and the off switch; this store keeps the last answer per place and kind and the health, read at
  * boot and every 30 minutes while the wall is visible. A broken search always shows a stated line, never an empty shelf.
  */
 export type YtmStatus = 'loading' | 'ok' | 'empty' | 'down' | 'limited' | 'spent' | 'off';
 
 /** Where an answer shows. Each place keeps its own, so a search on Watch never takes the answer out of Listen. */
-export type YtmPlace = 'watch' | 'listen';
+export type YtmPlace = 'watch' | 'listen' | 'discover';
 export type YtmSlot = `${YtmPlace}:${YtmKind}`;
 
 export interface YtmResult { query: string; status: YtmStatus; items: YtmRow[] }

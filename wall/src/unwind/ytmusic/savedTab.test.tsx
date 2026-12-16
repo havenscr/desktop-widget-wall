@@ -51,7 +51,7 @@ function serve() {
   mocks.set('wall2_watch_open', (a) => void opened.push(a));
 }
 
-async function openMusic(tall = true) {
+async function openSaved(tall = true) {
   render(
     <>
       <YtMusicSide tall={tall} remote={null} />
@@ -60,7 +60,7 @@ async function openMusic(tall = true) {
     </>,
   );
   await flush(10);
-  fireEvent.click(screen.getByRole('tab', { name: 'Music' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Saved' }));
   await flush(10);
 }
 const tile = (name: string) => screen.getByText(name).closest('button')!;
@@ -95,25 +95,25 @@ afterEach(() => {
   resetMusicForTests();
 });
 
-describe('the Music tab', () => {
-  it('sits between For you and Playlists and shows the lists as tiles, Add a list last', async () => {
-    await openMusic();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['For you', 'Music', 'Playlists', 'Liked', 'Up next']);
+describe('the Saved tab', () => {
+  it('sits between Discover and My playlists and shows the lists as tiles, Add a list last', async () => {
+    await openSaved();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Discover', 'Saved', 'My playlists', 'Liked', 'Up next']);
     const grid = document.querySelector('.yt-grid.square')!;
     expect([...grid.querySelectorAll('.sp-tname2')].map((e) => e.textContent)).toEqual(['Electronic Euphoria', 'Harbor Mother', 'My Supermix', 'Add a list']);
-    expect([...grid.querySelectorAll('.sp-tline')].map((e) => e.textContent)).toEqual(['75 songs', 'Mira Vale', WEB_LINE, 'Paste its link']);
+    expect([...grid.querySelectorAll('.sp-tline')].map((e) => e.textContent)).toEqual(['Playlist · 75 songs', 'Album · Mira Vale', WEB_LINE, 'Paste its link']);
     expect(grid.querySelector('.yt-drawn')?.textContent).toBe('HM');
   });
 
   it('says what to do when it holds no list', async () => {
     resetMusicForTests([]);
-    await openMusic();
+    await openSaved();
     expect(screen.getByText(EMPTY_LINE)).toBeTruthy();
     expect(screen.getByText('Add a list')).toBeTruthy();
   });
 
   it('adds a pasted list, and says what is wrong with a bad one', async () => {
-    await openMusic();
+    await openSaved();
     fireEvent.click(tile('Add a list'));
     const field = screen.getByLabelText('Paste a list’s Share link') as HTMLInputElement;
     expect(document.activeElement).toBe(field);
@@ -124,7 +124,7 @@ describe('the Music tab', () => {
     fireEvent.change(field, { target: { value: `https://music.youtube.com/playlist?list=${CURATED}` } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await flush(0);
-    expect(screen.getByRole('alert').textContent).toBe('Already in Music');
+    expect(screen.getByRole('alert').textContent).toBe('Already in Saved');
     const NEW = 'PLabcdefghijklmnopqrstuvwxyz012345';
     fireEvent.change(field, { target: { value: `https://www.youtube.com/playlist?list=${NEW}` } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
@@ -135,7 +135,7 @@ describe('the Music tab', () => {
   });
 
   it('Cancel and Escape close the field without adding', async () => {
-    await openMusic();
+    await openSaved();
     fireEvent.click(tile('Add a list'));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByLabelText('Paste a list’s Share link')).toBeNull();
@@ -146,29 +146,29 @@ describe('the Music tab', () => {
   });
 
   it('the right-click menu plays, shuffles, opens the songs or removes the list', async () => {
-    await openMusic();
+    await openSaved();
     fireEvent.contextMenu(tile('Harbor Mother'));
     await flush(0);
     const menu = document.querySelector('.u-lib-menu') as HTMLElement;
-    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(expect.arrayContaining(['Play', 'Shuffle', 'Songs', 'Remove from Music']));
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Remove from Music' }));
+    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(expect.arrayContaining(['Play', 'Shuffle', 'Songs', 'Remove from Saved']));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Remove from Saved' }));
     await flush(0);
     expect(useMusicLists.getState().lists.map((l) => l.id)).toEqual([CURATED, MIX]);
   });
 
-  it('a tile opens its songs under the Music kicker, with Back to Music', async () => {
-    await openMusic();
+  it('a tile opens its songs under the Music kicker, with Back to Saved', async () => {
+    await openSaved();
     fireEvent.click(tile('Electronic Euphoria'));
     await flush(10);
     expect(useYtLibrary.getState().opened).toMatchObject({ id: CURATED, music: true });
     expect(screen.getByText('Music playlist')).toBeTruthy();
     expect(document.querySelector('.sp-shead .sp-line')?.textContent).toBe('75 songs');
-    expect(screen.getByRole('button', { name: 'Back to Music' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Back to Saved' })).toBeTruthy();
     expect(document.querySelector('.yt-songthumb.square')).not.toBeNull();
   });
 
   it('an album opens as a Music album and keeps its first song as the cover', async () => {
-    await openMusic();
+    await openSaved();
     fireEvent.click(tile('Harbor Mother'));
     await flush(10);
     expect(screen.getByText('Music album')).toBeTruthy();
@@ -176,7 +176,7 @@ describe('the Music tab', () => {
   });
 
   it('a list the wall cannot read opens in YouTube Music', async () => {
-    await openMusic();
+    await openSaved();
     fireEvent.click(tile('My Supermix'));
     await flush(0);
     expect(opened).toEqual([{ kind: 'music', id: MIX }]);
@@ -186,7 +186,7 @@ describe('the Music tab', () => {
 
 describe('the Queue button', () => {
   it('lines the list up after what plays, then says Queued', async () => {
-    await openMusic();
+    await openSaved();
     playFrom([vid(90), vid(91)], 0, { list: 'liked' });
     await flush(10);
     fireEvent.click(tile('Electronic Euphoria'));
@@ -201,13 +201,13 @@ describe('the Queue button', () => {
   });
 
   it('Up next shows the queued list under its divider, numbered from 1, and its button takes it out', async () => {
-    await openMusic();
+    await openSaved();
     playFrom([vid(90), vid(91), vid(92)], 0, { list: 'liked' });
     await flush(10);
     fireEvent.click(tile('Electronic Euphoria'));
     await flush(10);
     fireEvent.click(screen.getByRole('button', { name: 'Queue' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Music' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Saved' }));
     await flush(0);
     fireEvent.click(screen.getByRole('tab', { name: 'Up next' }));
     await flush(0);

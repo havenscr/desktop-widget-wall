@@ -19,7 +19,7 @@ use std::time::Duration;
 
 /// The one address called. Fixed: nothing from the page or the answer ever changes it.
 const URL: &str = "https://music.youtube.com/youtubei/v1/search?alt=json&prettyPrint=false";
-const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:88.0) Gecko/20100101 Firefox/88.0";
+pub(super) const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:88.0) Gecko/20100101 Firefox/88.0";
 /// Every header the call sets. No Cookie, no Authorization, no visitor id and no key, by construction.
 pub(super) const HEADERS: [(&str, &str); 3] = [("Content-Type", "application/json"), ("Origin", "https://music.youtube.com"), ("User-Agent", USER_AGENT)];
 /// The largest answer read (a full answer is about 220 KB); a longer one is status 598 and never parsed.
@@ -45,20 +45,20 @@ const STREAK_DOWN: u32 = 2;
 const CANARY_QUERY: &str = "Electronic Euphoria";
 const FILE_NAME: &str = "yt-music-search.json";
 const FILE_MAX: u64 = 4096;
-const FUTURE_S: u64 = 3600;
+pub(super) const FUTURE_S: u64 = 3600;
 const OWN_PREFIX: &str = "RDCLAK5uy_";
-const ALBUM_PREFIX: &str = "OLAK5uy_";
+pub(super) const ALBUM_PREFIX: &str = "OLAK5uy_";
 /// The section and item shapes the parser reads; any other is counted as unknown (its name is never logged).
 const SECTIONS: [&str; 3] = ["musicShelfRenderer", "musicCardShelfRenderer", "itemSectionRenderer"];
 const MESSAGES: [&str; 3] = ["messageRenderer", "didYouMeanRenderer", "showingResultsForRenderer"];
 const LIST_ITEM: &str = "musicResponsiveListItemRenderer";
 /// Subtitle words that name what a row is, never who made it.
-const TYPE_WORDS: [&str; 10] = ["Playlist", "Album", "Single", "EP", "Song", "Video", "Artist", "Episode", "Podcast", "Profile"];
+pub(super) const TYPE_WORDS: [&str; 10] = ["Playlist", "Album", "Single", "EP", "Song", "Video", "Artist", "Episode", "Podcast", "Profile"];
 
-const OFF: &str = "off";
-const SPENT: &str = "spent";
-const LIMITED: &str = "limited";
-const SHAPE: &str = "shape";
+pub(super) const OFF: &str = "off";
+pub(super) const SPENT: &str = "spent";
+pub(super) const LIMITED: &str = "limited";
+pub(super) const SHAPE: &str = "shape";
 
 /// What is searched for: `all` (top result and shelves, Watch), `featured` (YouTube Music's own playlists) or `albums`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -188,7 +188,7 @@ fn song_count(text: &str) -> Option<u64> {
     digits.parse().ok()
 }
 
-fn year_of(text: &str) -> Option<u16> {
+pub(super) fn year_of(text: &str) -> Option<u16> {
     (text.len() == 4 && text.bytes().all(|b| b.is_ascii_digit()) && (text.starts_with("19") || text.starts_with("20"))).then(|| text.parse().ok()).flatten()
 }
 
@@ -334,31 +334,48 @@ fn clean(mut s: Saved, now: u64) -> Saved {
     s
 }
 
+/// A small file, read whole: `Ok(None)` when it is not there, `Err` when it cannot be opened or read or is over the cap.
+pub(super) fn read_capped(path: &Path, max: u64) -> Result<Option<Vec<u8>>, ()> {
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(()),
+    };
+    let mut bytes = Vec::new();
+    if file.take(max + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > max { return Err(()) }
+    Ok(Some(bytes))
+}
+
+/// A version 1 state file's JSON. The version and the switch must be there: without them the defaults would read as on.
+pub(super) fn read_state(path: &Path, max: u64) -> Result<Option<Value>, ()> {
+    let Some(bytes) = read_capped(path, max)? else { return Ok(None) };
+    let value = serde_json::from_slice::<Value>(&bytes).map_err(|_| ())?;
+    if value.get("v").and_then(Value::as_u64) != Some(1) || !value.get("on").is_some_and(Value::is_boolean) { return Err(()) }
+    Ok(Some(value))
+}
+
 /// The state file. A missing file is a first run and reads as the defaults. One that is there but cannot be opened, is
 /// over the cap or is not a version 1 state fails closed (`Saved::unreadable`): a search that was turned off never
 /// turns itself back on, and no budget starts again by itself.
 fn read_saved(dir: &Path, now: u64) -> Saved {
-    let file = match std::fs::File::open(dir.join(FILE_NAME)) {
-        Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Saved::default(),
-        Err(_) => return Saved::unreadable(),
-    };
-    let mut bytes = Vec::new();
-    if file.take(FILE_MAX + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > FILE_MAX { return Saved::unreadable() }
-    // The version and the switch must be there: without them the defaults would read as on.
-    let Ok(value) = serde_json::from_slice::<Value>(&bytes) else { return Saved::unreadable() };
-    if value.get("v").and_then(Value::as_u64) != Some(1) || !value.get("on").is_some_and(Value::is_boolean) { return Saved::unreadable() }
-    serde_json::from_value::<Saved>(value).map_or_else(|_| Saved::unreadable(), |s| clean(s, now))
+    match read_state(&dir.join(FILE_NAME), FILE_MAX) {
+        Ok(None) => Saved::default(),
+        Ok(Some(value)) => serde_json::from_value::<Saved>(value).map_or_else(|_| Saved::unreadable(), |s| clean(s, now)),
+        Err(()) => Saved::unreadable(),
+    }
 }
 
 /// Write beside the file, then rename over it, so a crash leaves the old file or the new one.
-fn write_saved(dir: &Path, s: &Saved) -> Result<(), &'static str> {
+pub(super) fn write_beside(dir: &Path, name: &str, text: &str) -> Result<(), &'static str> {
     std::fs::create_dir_all(dir).map_err(|_| FAILED)?;
-    let path = dir.join(FILE_NAME);
+    let path = dir.join(name);
     let tmp = path.with_extension("json.tmp");
-    let text = serde_json::to_string(s).map_err(|_| FAILED)?;
     std::fs::write(&tmp, text).map_err(|_| FAILED)?;
     std::fs::rename(&tmp, &path).map_err(|_| { let _ = std::fs::remove_file(&tmp); FAILED })
+}
+
+fn write_saved(dir: &Path, s: &Saved) -> Result<(), &'static str> {
+    write_beside(dir, FILE_NAME, &serde_json::to_string(s).map_err(|_| FAILED)?)
 }
 
 /// A new Pacific day starts a new day's count; an hour after the hour's first call starts a new hour.
@@ -636,7 +653,10 @@ fn canary(ctx: &Ctx) {
 /// The search's health as Tools shows it. `until` is when a rest ends; `back` is set on the day it came back.
 #[derive(Debug, Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct MusicHealth { state: &'static str, since: Option<u64>, reason: Option<String>, last_ok: Option<u64>, canary_at: Option<u64>, on: bool, left: u32, until: Option<u64>, back: Option<u64> }
+pub struct MusicHealth {
+    pub(super) state: &'static str, pub(super) since: Option<u64>, pub(super) reason: Option<String>, pub(super) last_ok: Option<u64>, pub(super) canary_at: Option<u64>,
+    pub(super) on: bool, pub(super) left: u32, pub(super) until: Option<u64>, pub(super) back: Option<u64>,
+}
 
 fn health_of(s: &Saved, now: u64) -> MusicHealth {
     let nonzero = |t: u64| (t > 0).then_some(t);
@@ -1274,7 +1294,7 @@ use tauri::WebviewWindow;
 
 static ENGINE: std::sync::OnceLock<Engine> = std::sync::OnceLock::new();
 
-fn now_ms() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }
+pub(super) fn now_ms() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }
 
 /// Runs one step with the real network, clock and folder. A clock that reads 0 is no clock: nothing runs.
 fn with_real<R>(app: &tauri::AppHandle, f: impl FnOnce(&Ctx) -> R) -> Result<R, String> {

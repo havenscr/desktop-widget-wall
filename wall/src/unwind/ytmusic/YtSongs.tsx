@@ -7,7 +7,7 @@ import { useWatchStore } from '../watch/store';
 import { MAX_PAGES, MUSIC_KICKER, PAGE_SIZE, nearEnd, readTime, songsLine, videosLine } from './model';
 import { keepFirstSongCover, kindOf, markWeb } from './musicLists';
 import { FULL_QUEUE_LINE, MAX_QUEUED, listIsOn, playAll, playFrom, queueList, queueable, queuedAfter, queuedState, useQueueActive, useYtQueue, type QueueFrom } from './queue';
-import { closePlaylist, loadList, refreshSongs, retryList, useYtLibrary } from './store';
+import { backName, closePlaylist, loadList, refreshSongs, retryList, useYtLibrary } from './store';
 import { RowSkeletons, YtEmpty, YtRows, YtState, YtThumb } from './YtParts';
 
 /**
@@ -57,7 +57,7 @@ export function YtSongs({ tall }: { tall: boolean }) {
   if (!opened) return null;
   const list: QueueFrom = { list: 'songs', playlistId: opened.id };
   const music = !!opened.music;
-  const backTo = music ? 'Music' : 'Playlists';
+  const backTo = backName(music, useYtLibrary.getState().tab);
   const qNow = { entries: qEntries, segments: segs, seg: qSeg, from: qFrom, pos: qPos, failed, readTo: qReadTo };
   const inQueue = queuedState(qNow, list, listIsOn(qNow, qActive, qEnded));
   const full = !inQueue && queuedAfter({ entries: qEntries, segments: segs, seg: qSeg }).length >= MAX_QUEUED;

@@ -397,7 +397,7 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   page only with a token a page of that list handed out (every token the list has handed out is kept, up to
   40, and a new first-page read keeps them, so the library and the queue can read the same list without making
   each other's token `invalid`), and at most 40 pages of one list; anything else answers `invalid`.
-  `wall2_youtube_list_info(ids)` answers the Music tab's names, counts and covers: 1 to 50 list ids (13 to 64
+  `wall2_youtube_list_info(ids)` answers the Saved tab's names, counts and covers: 1 to 50 list ids (13 to 64
   of `A-Za-z0-9_-`), one `playlists.list` (`part=snippet,contentDetails`, a `fields` mask of the id, title,
   channel name, thumbnails and item count, 1 unit), kept 24 hours by id, at most 6 calls an hour (`busy` past
   that) and none after a `quota-all` until midnight Pacific. A list YouTube does not answer for is left out and not
@@ -422,12 +422,12 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   started goes in it (the queue notes each entry it loads); a video played in the YouTube Music app or a
   browser never does. Titles come from `wall2_youtube_videos`, never from the file.
 - **In the card** (`wall/src/unwind/ytmusic/`). Set up and signed in, the YouTube side is the library:
-  one row with the tabs For you, Music, Playlists and Liked and the search field, and under it the playlists as 16:9
-  tiles (four columns at rest, five tall) or the liked videos or a search answer as rows. A tile opens
+  one row with the tabs Discover, Saved, My playlists, Liked and Up next and the search field, and under it the playlists as 16:9
+  tiles (four columns at rest, five tall) or the liked videos or a search answer as rows. Every tab opens
+  with one plain line that says what it is (`.yt-tabline`, its words in `musicLists.ts`). A tile opens
   its videos (Back and Escape return; Refresh reads that playlist from YouTube again and the line
-  under it says when it was read). **For you** (`ForYou.tsx`, `forYouStore.ts`) is the first tab, though Playlists
-  is still the one that opens first: a row of the eight mood words (Focus, Energize, Relax, Sleep, Chill,
-  Workout, Party, Romance); a click shows that mood's music as a shelf above "Back to" (see "Mood chips" below), and under it the shelf "Back to" (what the wall
+  under it says when it was read). **Discover** (`Discover.tsx`, see Discover below) is the first tab, though My playlists
+  is still the one that opens first. Its last shelf is "Played on the wall" (`forYouStore.ts`, what the wall
   played): four tiles with how long ago (Today, Yesterday, N days ago, Last week, ...) and See all, which
   shows the whole record in the same grid (Back to the shelf returns). A tile plays that video, and the ones
   after it in the shelf, on the wall. The shelf is read each time the tab shows (a read under a minute old
@@ -437,28 +437,29 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   is read while the page is hidden or after the side is gone; what is loaded stays across the tall view (Refresh
   re-reads). Retry repeats the read that failed (the first page or the next page). Each list of rows takes
   keyboard focus, so the arrow keys, Page Up, Page Down, Home and End scroll it. Under 20 searches left the field says how many; at none it says they are used up and stays live,
-  because YT Music and Albums still search (see YouTube Music search below); Playlists and Liked keep working. A row that will not play outside YouTube is greyed and its
+  because YT Music and Albums still search (see YouTube Music search below); My playlists and Liked keep working. A row that will not play outside YouTube is greyed and its
   length column says "Only on YouTube", "Private" or "Removed"; it is a plain row (no button, no click, no
   pointer cursor) with a hover card that says why. Not set up, signed out, a dead sign-in or a refused setup
   keep today's remote with one line and one button under it. `?youtube=in&ytlib=full|few|empty|slow|down|busy|again|gone|low|spent|long`
   picks the library's state (development mock only), and `?ytsearch=<words>` runs a search on open.
   `?ytdetails=ok|none|down|slow` picks the own-playlist details answer.
-- **Music** (`MusicTab.tsx`, `musicLists.ts`, the second tab). The YouTube Music lists the owner keeps on the wall:
+- **Saved** (`SavedTab.tsx`, `musicLists.ts`, the second tab). The YouTube Music lists the owner keeps on the wall,
+  pasted or kept with the bookmark on a Discover cover (which can also be a single video):
   curated playlists, albums and personal mixes, at most 50, in local storage (`wall2-ytmusic-lists`: ids, names,
   counts, the album's channel, a cover video id and times; nothing else). The tiles are square (four columns at
-  rest, five tall) with one line of name and one line under it: the song count, the album's artist (the channel
-  without " - Topic"), "Your mix", or "Opens in YouTube Music". The last tile is "Add a list": a click turns it
+  rest, five tall) with one line of name and one line under it, its kind first: "Playlist · 75 songs", "Album · " and
+  the artist (the channel without " - Topic"), "Video · " and the maker, "Your mix", or "Opens in YouTube Music". The last tile is "Add a list": a click turns it
   into a field for a list's Share link (a `music.youtube.com` or `youtube.com` link with a `list=`; Watch later
   and Liked are refused) with Add and Cancel (Escape cancels); the error shows under the field ("Already in
-  Music", "Music holds 50 lists. Remove one first."). A new list shows at once under its kind word and gets its
+  Saved", "Saved holds 50 lists. Remove one first."). A new list shows at once under its kind word and gets its
   name, count and cover from `wall2_youtube_list_info`; the details are asked again after a day, at most once an
   hour for every stale list together. Covers are official only: the Data API thumbnail, else the first playable
-  song's picture once the list is read, else a drawn tile (the pin colours and two letters). The wall never
-  reads `music.youtube.com` pages. A list YouTube cannot read (a personal mix, `not found` on its first page)
+  song's picture once the list is read, else a drawn tile (the pin colours and two letters). The tab never
+  reads `music.youtube.com` pages (Discover does, below). A list YouTube cannot read (a personal mix, `not found` on its first page)
   keeps its tile, marked "Opens in YouTube Music": a click opens it in the browser (`wall2_watch_open` kind
   `music`). A tile opens its songs with a square cover, the kicker "Music playlist", "Music album" or "Music
-  mix", the song count, Back to Music, and "Open in YouTube Music". The right-click menu has Play, Shuffle,
-  Songs, Pin and Remove from Music. Dev mock: `?ytmusic=none|few|full|long|mix` (with `youtube=in`). States,
+  mix", the song count, Back to Saved, and "Open in YouTube Music". The right-click menu has Play, Shuffle,
+  Songs, Pin and Remove from Saved. Dev mock: `?ytmusic=none|few|full|long|mix` (with `youtube=in`). States,
   fit rules and deliberate breaks: `scripts/areas/youtube-music-lists.mjs` (`npm run fit-check -- --area=youtube-music-lists`).
 - **Queue** (`queueList` in `queue.ts`). Every opened list has a Queue button (beside Refresh tall, an icon after
   Shuffle at rest): with nothing playing it plays the list; otherwise it lines the list up after the list now
@@ -470,7 +471,7 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   drops a queued copy of that list. **Up next** shows each queued list under a divider: its cover, "Then
   <list>", its song count and an X that takes it out; the rows under it are numbered from 1. Dev mock:
   `?ytqueue=two` (with `ytplay=on`) queues a second list.
-- **Mood chips** (`pickMood` in `forYouStore.ts`, `wall2_youtube_mood` in `src-tauri/src/wall2_youtube/mood.rs`): a click on one of the eight words opens that mood's shelf (four tiles and See all, the same tile grid; a second click on the open chip closes it). The shelf is one YouTube music search for "<mood> music playlist" through the same sign-in and the same search as the field, so the same error lines show (Retry on a busy or failed read). Rust keeps each mood's results for 7 days and counts the searches made in any rolling 7 days, at most 10 across all moods, in `yt-mood.json` in the app config folder beside `yt-played.json` (written beside the file, then renamed over it; a file over 256 KB, junk or with an unknown mood reads as empty; a time in the future is dropped). A kept mood answers without a search and without the network, so it costs nothing and still opens when the budget is spent. A search is counted only when it succeeds. With the 10 spent and the mood not kept, the shelf says "Out of mood searches this week. Back on <weekday>." (the day the oldest search leaves the window). The page sends only the mood word, which Rust checks against the eight. The chip's tip says what a click does. Dev mock: `?ytmood=ok|spent|down|empty`.
+- **The older mood search** (`wall2_youtube_mood` in `src-tauri/src/wall2_youtube/mood.rs`) ran the eight mood words through the signed-in search, at most 10 a week. No page calls it now: the mood chips on Discover use YouTube Music search (see Discover below).
 - **Add to a playlist on a row** (`YtRows` in `YtParts.tsx`, styles in `ytmusic.css`). The row's right-click menu offers it too and hands over to this same menu. Every row that plays (Liked, an opened
   playlist, search results) has a 30 by 30 control at its right end, 8 px from the row's end and 6 px from its top and foot, in the
   length's place. It is a second button inside the row, never inside the play button, so a click on it never plays and a click
@@ -522,7 +523,7 @@ The sign-in and its row in Tools came first; the library came next, and a pick f
   read and asks the store for its next page, and keeps that list's last token in step. Once the list has left the
   store, a queued playlist that plays, and the playlist a play started while a list waits after it, read on with
   their own reader (`youtube.items` with the last token held, only while the page is visible); a playlist with
-  nothing queued after it, and liked, search and For you lists, end where their rows end. A queued list reads nothing until it plays, and new rows go in after
+  nothing queued after it, and liked, search and Discover videos, end where their rows end. A queued list reads nothing until it plays, and new rows go in after
   that list's own rows. Loads are at least a second
   apart (a click inside that time waits and the last click wins), a video that ends advances once, and Previous
   restarts the video after 3 seconds. The player's `onError` code is read (a whole number from 0 to 999, nothing
@@ -593,6 +594,35 @@ Rust: `src-tauri/src/wall2_youtube/music_search.rs`; front end: `src/unwind/ytmu
   of Service); the owner accepted that. It carries no account, so no account is at risk.
 - **Development.** `?ytm=ok|degraded|empty|down|shape|limited|spent|off|file` picks the mock's state; the review area is
   `scripts/areas/youtube-music-search.mjs` (gallery states and the Watch shelf fit rules).
+
+### Discover
+
+The first tab on Listen's YouTube side: a row of nine mood chips (See all shows every mood and genre the page names),
+then New albums and singles, New music videos, and Played on the wall. Rust: `src-tauri/src/wall2_youtube/discover.rs`;
+front end: `discoverStore.ts`, `Discover.tsx` and `CoverTile.tsx` in `src/unwind/ytmusic/`.
+
+- **Anonymous.** One GET of the public `https://music.youtube.com/explore` page, and `/new_releases` only when a shelf is
+  missing from it. No cookie, visitor id, sign-in or key, and no header the search does not send; no redirect is followed.
+  The page is capped at 4 MiB and 12 seconds.
+- **Strict reading.** Only the shelves found by their own page ids are read: at most 24 covers each (albums starting
+  `OLAK5uy_`, videos with an 11 letter id) and 60 mood names. Ids, pictures and text pass the same checks as the search,
+  and a video keeps only its own picture. The page comes in the language of the machine's address: when its small line is
+  not in the English words the reader knows, the cover shows without the type and the artist, never with a wrong one.
+- **Its own budget.** 12 page reads a Pacific day, an answer kept 6 hours (also on disk, so a restart asks nothing),
+  30 minutes between tries after a failure, an hour's rest after a 429. The switch, the rest and the budget are looked at
+  right before each page goes out, so Off also stops a second page that was waiting its turn. Turning Discover on reads
+  at once when its tab is on screen.
+- **Never an empty shelf.** When a read fails the last good shelves stay, with a stated line over them (down, the page has
+  changed, resting, reads used up, off) and the day they are from. The Unwind status line shows "YT Music Discover down",
+  and Tools, Health has a "YT Music Discover" row with a "Use YouTube Music Discover" switch.
+- **Moods.** A chip runs YouTube Music search for playlists with the mood's name, on that search's own budget. A mood's
+  own page is not read.
+- **Covers.** Every cover on Discover and Saved opens through `openList` (`openList.ts`): an album or playlist opens its
+  songs, a video plays with the ones after it. The bookmark on every cover, Played on the wall
+  included, keeps it in Saved.
+- **Logs.** `music-discover` lines carry fixed words and counts only.
+- **Development.** `?ytdisc=ok|down|shape|downnew|limited|spent|off|slow` picks the mock's state; the review area is
+  `scripts/areas/youtube-music-discover.mjs`.
 
 ## Run, test, build (web)
 

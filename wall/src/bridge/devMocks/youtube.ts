@@ -1,5 +1,5 @@
 import { mocks } from '../tauri';
-import type { YtChannel, YtChannelLists, YtDetail, YtListInfo, YtMixedSearch, YtmAnswer, YtmHealth, YtmRow, YtmState, YtMoodAnswer, YtPage, YtPlaylistSearch, YtPlayable, YtPlaylist, YtVideo } from '../../music/youtube';
+import type { YtChannel, YtChannelLists, YtDetail, YtListInfo, YtMixedSearch, YtmAnswer, YtmDiscover, YtmDiscoverItem, YtmHealth, YtmRow, YtmState, YtMoodAnswer, YtPage, YtPlaylistSearch, YtPlayable, YtPlaylist, YtVideo } from '../../music/youtube';
 import { FIVE_LINE, playFrom, queueList, setNote, setQueueRepeat, setQueueShuffle } from '../../unwind/ytmusic/queue';
 import { MUSIC_KEY, devCovers, useMusicLists, type MusicList } from '../../unwind/ytmusic/musicLists';
 import { devArts } from '../../unwind/ytmusic/model';
@@ -20,8 +20,11 @@ import { useWatchStore } from '../../unwind/watch/store';
  * not found), `low` (12 searches left), `spent` (none left), `long` (very long names, a list of 2000).
  * `ytscroll=<px>` scrolls every list of rows to that many pixels once it has more rows than it shows (a still of the menu on a
  * row near the foot of the list). Names are invented; pictures are drawn motifs, never an address.
- * `ytplayed=` seeds the play record the For you tab reads (`none`, or a count up to 12, default 6) and `ytfy=down` makes that read fail.
- * `ytmood=` picks the mood chips: `ok` (default: each mood answers twelve videos; the first click spends one of ten
+ * `ytplayed=` seeds the play record Discover's Played on the wall shelf reads (`none`, or a count up to 12, default 6) and `ytfy=down` makes that read fail.
+ * `ytdisc=` picks what Discover's read answers: `ok` (default: 24 albums and 24 videos, 30 mood names), `down` or `shape`
+ * (failed, the shelves of an earlier read stay), `downnew` (failed, nothing kept yet), `limited`, `spent`, `off` or `slow` (never
+ * answers). Its switch in Tools flips the mock's own flag. Covers are plain drawn colours.
+ * `ytmood=` picks the older mood search, which no screen asks now: `ok` (default: each mood answers twelve videos; the first click spends one of ten
  * searches a week, a mood opened again is kept and spends none), `spent` (no search left: the calm "Out of mood searches" line),
  * `down` or `empty`.
  * `ytlen=long` makes the first search rows very long videos (11:55:00, 99:59:59, 10:00:00, then 59:59) to check the length column.
@@ -31,7 +34,7 @@ import { useWatchStore } from '../../unwind/watch/store';
  * page's first second are busy, the retry answers), `noplaylists` (the Playlists tab is empty), `emptylist` (with `wplay`, the
  * saved list is emptied while the video plays); any value draws the uploads' pictures.
  * `ytdetails=` picks own-playlist details: `ok` (default), `none`, `down` or `slow`.
- * `ytmusic=` seeds the Music tab's saved lists (replacing what is stored): `none`, `few` (two), `full` (nine: a mix, curated
+ * `ytmusic=` seeds the Saved tab's lists (replacing what is stored): `none`, `few` (two), `full` (nine: a mix, curated
  * lists with and without a count, albums with and without an artist) or `long` (50, very long names); `mix` is `full` plus a
  * personal mix whose songs answer not found (opening it marks its tile "Opens in YouTube Music"). Without the knob the stored
  * lists stay. Names are invented; covers are drawn motifs registered as development covers.
@@ -77,7 +80,7 @@ const mockChannelId = (n: number) => `UCmockchannel${String(n % 100_000_000_000)
 /** The channel the mixed search mock finds (Watch search with `wmix=full|noplaylists`); the channel feeds mock answers it too. */
 export const MIXED_CHANNEL = { id: mockChannelId(7), title: 'Lofi Harbor' };
 
-/** The Music tab's invented lists: id, name, count, channel and the motif of its cover (null: drawn tile). */
+/** The Saved tab's invented lists: id, name, count, channel and the motif of its cover (null: drawn tile). */
 const MUSIC_MOCK: [string, string, number | null, string | null, number | null][] = [
   ['RDTMAK5uy_mockReplayMix0000000000000', 'Replay Mix', 50, null, 60],
   ['RDCLAK5uy_mockEuphoria000000000000000', 'Electronic Euphoria', 75, null, 61],
@@ -120,7 +123,30 @@ function seedMusic(knob: string | null): void {
   useMusicLists.setState({ lists });
 }
 
+/** Discover's shelves: the titles YouTube Music showed on one day, with invented ids and plain coloured covers. */
+const NEW_ALBUMS: [string, string, string][] = [['Southern Soul', 'Album', 'Sir Charles Jones'], ['The Last Show: One More for the Road - The Finale (Live From Nashville)', 'Album', 'Alan Jackson'], ['Grand Theft Auto VI: Original Score', 'Album', 'Justice & Grand Theft Auto VI'], ['Valhalla Reckoning', 'Album', 'RAVNLORE'], ['NITROUS', 'Album', 'Don Toliver'], ['Insuperables', 'Album', "Los Player's de Tuzantla"], ['This Ain’t For Entertainment Purposes (feat. Rockdale Tony)', 'Single', 'Butter Knife Shawty'], ['Country Hits 2026, Vol. 17 (instrumental)', 'Album', 'Party Tyme'], ['Knew Better', 'Album', 'Big Yak'], ['Pop Out', 'Single', 'Fetty P Franklin'], ['Special Ed', 'Album', 'Eddie Valero'], ['En la Sierra Fiesta Privada', 'EP', 'alameños de la sierra']];
+const NEW_VIDEOS: [string, string][] = [['Moresson - Anesthesia (Original Mix 🎧) | BASS BOOSTED', 'Moresson'], ['RESENHA 062 (Medley) [Live] (feat. Mc Dricka, Bruno & Denner, MC Davi & Vitti)', 'Humberto & Ronaldo, MC Livinho & MC MARI'], ['N8KIND® – Ich hab an dich gedacht | Offizielles Musikvideo 2026', 'N8KIND'], ['James Malikey - Anemoia | Relaxing Piano (Official Video)', 'James Malikey'], ['Resenha 075', 'Thay Oliveira, Vitorinha, Wilson Castro & Petter Ferraz'], ['Behind the Rain', 'Novi'], ['LNMLDM', 'Hades66'], ['Nico Cain - Black Snow (Music Video)', 'Nico Cain'], ['Tu Kya Hai Mere Liye', 'Aarzoo Khaan'], ['Que Retumbe El Norte', 'Eirik Varen'], ['Baile y Recuerdos', 'Los Felinos'], ['por ahora', 'Alleh']];
+const MOOD_NAMES = ['Chill', 'Commute', 'Energize', 'Feel good', 'Focus', 'Gaming', 'Party', 'Romance', 'Sad', 'Sleep', 'Workout', 'African', 'Arabic', 'Blues', 'Classical', 'Country & Americana', 'Dance & electronic', 'Decades', 'Folk & acoustic', 'Hip-hop', 'Indie & alternative', 'J-Pop', 'Jazz', 'K-Pop', 'Latin', 'Metal', 'Pop', 'R&B & soul', 'Reggae & caribbean', 'Rock'];
+const plainCover = (n: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><rect width="160" height="160" fill="hsl(${(n * 47) % 360} 45% ${28 + (n % 3) * 9}%)"/></svg>`)}`;
+const discoverAlbums = (): YtmDiscoverItem[] =>
+  Array.from({ length: 24 }, (_, i) => {
+    const [title, word, by] = NEW_ALBUMS[i % NEW_ALBUMS.length]!;
+    const thumb = `https://yt3.googleusercontent.com/mockDiscover${i}=w544-h544`;
+    devArts.set(thumb, plainCover(i));
+    return { kind: 'album', id: `OLAK5uy_mockDiscover${String(i).padStart(21, '0')}`, title, word, by, thumb };
+  });
+const discoverVideos = (): YtmDiscoverItem[] =>
+  Array.from({ length: 24 }, (_, i) => {
+    const [title, by] = NEW_VIDEOS[i % NEW_VIDEOS.length]!;
+    const id = `mockDisc${String(i).padStart(3, '0')}`;
+    devCovers.set(id, plainCover(i + 5));
+    return { kind: 'video', id, title, word: null, by, thumb: plainCover(i + 5) };
+  });
+
 export function registerYoutubeMocks(): void {
+  // The saved video's cover is drawn from its id, so the pictures are registered before the Saved tab shows.
+  const albums = discoverAlbums();
+  const videos = discoverVideos();
   seedMusic(new URLSearchParams(window.location.search).get('ytmusic'));
   const mode = () => new URLSearchParams(window.location.search).get('youtube') ?? 'off';
   let setup = !['off', 'rejectsave', 'missing'].includes(mode());
@@ -191,7 +217,7 @@ export function registerYoutubeMocks(): void {
     const all = Array.from({ length: n }, (_, i) => video(i, n >= 30 && !long() ? GREY[i] ?? 'yes' : 'yes'));
     return paged(all, args?.pageToken);
   });
-  // List details for the Music tab: the invented lists answer; any other id (a pasted link) answers as a curated list of
+  // List details for the Saved tab: the invented lists answer; any other id (a pasted link) answers as a curated list of
   // 20 songs named after its id, and the personal mix answers nothing.
   mocks.set('wall2_youtube_list_info', (args) => {
     failing();
@@ -266,6 +292,29 @@ export function registerYoutubeMocks(): void {
   ];
   mocks.set('wall2_ytmusic_health', (): YtmHealth => ytmHealth());
   mocks.set('wall2_ytmusic_set_on', (args): YtmHealth => { ytmOn = args?.on === true; ytmFile = false; return ytmHealth(); });
+  const discKnob = () => new URLSearchParams(window.location.search).get('ytdisc') ?? 'ok';
+  let discOn = discKnob() !== 'off';
+  const discHealth = (): YtmHealth => {
+    const knob = discKnob();
+    const down = knob === 'down' || knob === 'downnew' || knob === 'shape';
+    const state: YtmState = !discOn ? 'off' : down ? 'down' : knob === 'limited' ? 'limited' : 'ok';
+    return { state, on: discOn, since: down ? minutesAgo(47) : null, reason: state === 'down' ? (knob === 'shape' ? 'shape' : 'down') : null, lastOk: knob === 'downnew' ? null : minutesAgo(down ? 60 * 20 : 12), canaryAt: null, left: knob === 'spent' ? 0 : 11, until: state === 'limited' ? minutesAgo(-31) : null, back: null };
+  };
+  mocks.set('wall2_ytmusic_discover_health', (): YtmHealth => discHealth());
+  mocks.set('wall2_ytmusic_discover_set_on', (args): YtmHealth => { discOn = args?.on === true; return discHealth(); });
+  mocks.set('wall2_ytmusic_discover', () => {
+    const knob = discKnob();
+    if (knob === 'slow') return never();
+    const health = discHealth();
+    const bare = knob === 'downnew' || knob === 'off';
+    const problem: YtmDiscover['problem'] = !discOn ? 'off' : knob === 'downnew' ? 'down' : knob === 'down' || knob === 'shape' || knob === 'limited' || knob === 'spent' ? knob : null;
+    const answer: YtmDiscover = {
+      albums: bare && problem ? null : { title: 'New albums & singles', items: albums },
+      videos: bare && problem ? null : { title: 'New music videos', items: videos },
+      moods: bare && problem ? [] : MOOD_NAMES, readAt: bare && problem ? null : health.lastOk, stale: problem !== null, problem, health,
+    };
+    return answer;
+  });
   mocks.set('wall2_ytmusic_search', (args): YtmAnswer => {
     const knob = ytmKnob();
     if (!ytmOn) throw new Error('off');
