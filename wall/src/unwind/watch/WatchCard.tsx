@@ -27,6 +27,9 @@ import { useOwnLists } from './ownLists';
 import { CARD_COLLAPSE_MS, useListGrow } from './useListGrow';
 import { restBridge, restZone, useWatchRest } from './rest';
 import { playOwn, setFollow, useOwnView, type OwnView } from './ownPlay';
+import { SongsButton, openRowSongs, rowOpener } from './SongsButton';
+import { SongsPage } from './SongsPage';
+import { startWatchCard } from './songsOpen';
 import { closeHistory, closeWatchSearch, isLinkText, openHistory, resetWatchSearch, runWatchSearch, useWatchSearch, wordsProblem } from './searchStore';
 import { HistoryPanel } from './HistoryPanel';
 import { WatchResults } from './WatchSearch';
@@ -254,7 +257,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const inCall = useSignalStore((s) => s.call !== null);
   const page = useWatchSearch((s) => s.page);
   const searching = useWatchSearch((s) => s.open);
-  const recent = useWatchSearch((s) => s.history) && !searching && !page;
+  const songs = useWatchSearch((s) => s.songs);
+  const recent = useWatchSearch((s) => s.history) && !searching && !page && !songs;
   const historyTab = useWatchSearch((s) => s.historyTab);
   const resetNonce = useWatchSearch((s) => s.resetNonce);
   const [text, setText] = useState('');
@@ -346,7 +350,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   }, [recent, host]);
   // The card is in use while its field has text, a name is being typed, the new playlist form or a question or a menu is open: it never rests then.
   const lookingItem = looking ? (saved.find((i) => refKey(i) === looking.key) ?? null) : null;
-  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || looking !== null || rowMenu !== null || linking !== null || tagSheet !== null || searching || recent || page !== null || libOpen;
+  const held = text.trim() !== '' || editing !== null || draft || asking !== null || menu !== null || looking !== null || rowMenu !== null || linking !== null || tagSheet !== null || searching || recent || page !== null || songs !== null || libOpen;
   useEffect(() => {
     useWatchRest.setState({ cardHeld: held });
     // A field that went away with the focus in it sends no blur: the card's focus hold is let go when it was the last thing holding it.
@@ -647,15 +651,20 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
     </button>
   );
 
-  if (page) {
+  // The songs page has the whole card. Opened from a channel page, that page stays drawn under it, hidden: its tab, its
+  // scroll and what it read are there again on Back.
+  if (page || songs) {
     return (
       <>
-        <div className="u-card-head">
-          <span className="u-k">Watch list</span>
-        </div>
-        {field}
-        {errLine}
-        <ChannelPage key={page.id} page={page} />
+        {songs ? null : (
+          <div className="u-card-head">
+            <span className="u-k">Watch list</span>
+          </div>
+        )}
+        {songs ? null : field}
+        {songs ? null : errLine}
+        {page ? <ChannelPage key={page.id} page={page} covered={songs !== null} /> : null}
+        {songs ? <SongsPage key={`${songs.kind}:${songs.id}`} page={songs} /> : null}
       </>
     );
   }
@@ -805,6 +814,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                       <span className="w-count">{countText(count)}</span>
                     ) : null}
                   </button>
+                  <SongsButton list={{ kind: 'own', id: item.id, opener: rowOpener(item.id) }} name={item.label} first={other} />
                   <button
                     type="button"
                     className="w-mini"
@@ -894,6 +904,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                   >
                     <IconPlaylistAdd size={18} aria-hidden="true" />
                   </button>
+                ) : item.kind === 'playlist' ? (
+                  <SongsButton list={{ kind: 'playlist', id: item.id, opener: rowOpener(item.id) }} name={item.label} first={other} />
                 ) : null}
                 <button
                   type="button"
@@ -945,6 +957,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           ceiling={fieldRef.current?.form ?? null}
           onCramped={grownNow ? undefined : onGrow}
           byKeyboard={rowMenu.byKeyboard}
+          onSongs={() => openRowSongs(rowMenuItem)}
           onEdit={() => setLinking(rowMenu.key)}
           onEditTags={() => setTagSheet({ from: rowMenu.key })}
           onOpen={() => void openInBrowser(rowMenuItem).then((ok) => (ok ? undefined : showError('Could not open the browser.')))}
@@ -1034,25 +1047,27 @@ export function WatchCard() {
   }, [undated, ytReady]);
   // Opening the Watch tab starts from the default list: no results kept from a visit before.
   // (before paint, so no stale results show for a frame)
-  useLayoutEffect(() => resetWatchSearch(), []);
+  useLayoutEffect(() => startWatchCard(), []);
   const mode = open ? 'edit' : own?.follow ? 'follow' : 'list';
   const searching = useWatchSearch((s) => s.open) && mode === 'list';
   // A channel page counts as its own view: also when it opened from the now-playing line over the list (no results).
   const page = useWatchSearch((s) => s.page);
   const paged = page !== null && mode === 'list';
-  const recent = useWatchSearch((s) => s.history) && mode === 'list' && !searching && !paged;
-  const empty = mode === 'list' && saved.length === 0 && !draft && !searching && !recent && !paged;
+  const songs = useWatchSearch((s) => s.songs) !== null && mode === 'list';
+  const recent = useWatchSearch((s) => s.history) && mode === 'list' && !searching && !paged && !songs;
+  const empty = mode === 'list' && saved.length === 0 && !draft && !searching && !recent && !paged && !songs;
   // The playlist editor or follow view starting closes a channel page and its way back (so leaving that view later
   // never sends the focus to where the page was opened from). A now-playing tap leaves those views first (`Watch.tsx`).
   useEffect(() => {
     if (mode !== 'list' && page) useWatchSearch.setState({ page: null, back: null });
+    if (mode !== 'list' && useWatchSearch.getState().songs) useWatchSearch.setState({ songs: null, back: null });
   }, [mode, page]);
   // While a video plays and the controls rest, the card rests with them (same timing); it never rests in use (see `cardHeld`)
   // or while its playlist editor or follow view is open. At rest it keeps the pointer only to notice it entering its box.
   const resting = useWatchRest((s) => s.rest && !s.cardHeld) && mode === 'list';
   const zone = restZone('card');
   const [menuHold, setMenuHold] = useState(false);
-  const grow = useListGrow(card, mode === 'list' && !empty && !searching && !recent && !paged, menuHold);
+  const grow = useListGrow(card, mode === 'list' && !empty && !searching && !recent && !paged && !songs, menuHold);
   // `closing` marks the card's shrink after it stops growing, so what fades back in beneath it (the keys row) waits for it.
   // Derived while rendering (not in an effect), so there is no frame between the card letting go and the mark.
   const [closing, setClosing] = useState(false);
@@ -1069,7 +1084,7 @@ export function WatchCard() {
   return (
     <section
       ref={setCard}
-      className={`u-card w-card${empty ? ' empty' : ''}${mode === 'edit' || searching || recent || paged ? ' own-tall' : ''}${grow.grown ? ' grown' : ''}${closing ? ' closing' : ''}`}
+      className={`u-card w-card${empty ? ' empty' : ''}${mode === 'edit' || searching || recent || paged || songs ? ' own-tall' : ''}${songs ? ' songs' : ''}${grow.grown ? ' grown' : ''}${closing ? ' closing' : ''}`}
       style={{ ['--w-collapse' as string]: `${CARD_COLLAPSE_MS}ms` }}
       aria-label="Watch list"
       data-rest={resting ? 'true' : 'false'}

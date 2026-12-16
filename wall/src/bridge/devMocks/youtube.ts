@@ -103,6 +103,8 @@ const squareArt = (): string => {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 };
 devArts.set(EUPHORIA_ART, squareArt());
+/** Playlists of `wsongs=one` and `wsongs=many`, by how many songs they hold. */
+const SONGS_MOCK: Record<string, number> = { PLmockSongsOne0001: 1, PLmockSongsMany001: 200 };
 /** The personal mix of `ytmusic=mix`: its songs answer not found. */
 const UNREADABLE_MIX = 'RDTMAK5uy_mockPersonalMix000000000000';
 const coverId = (n: number) => `mockCover${String(n).padStart(2, '0')}`;
@@ -199,6 +201,8 @@ export function registerYoutubeMocks(): void {
   });
   mocks.set('wall2_youtube_items', (args) => {
     failing();
+    // `wsongs=` with `youtube=out`: the songs page of a signed-out wall. The other states keep their drawn rows.
+    if (!signedIn && new URLSearchParams(window.location.search).has('wsongs')) throw new Error('sign in again');
     if (lib() === 'slow') return never();
     if (lib() === 'gone') throw new Error('not found');
     if (lib() === 'empty') return { items: [], next: null };
@@ -209,7 +213,7 @@ export function registerYoutubeMocks(): void {
       return paged(Array.from({ length: count }, (_, i) => video(300 + music * 100 + i, 'yes', SONGS[(i + music) % SONGS.length])), args?.pageToken);
     }
     const list = playlists().find((p) => p.id === args?.playlistId);
-    const n = list?.count ?? 41;
+    const n = SONGS_MOCK[String(args?.playlistId)] ?? list?.count ?? 41;
     const all = Array.from({ length: n }, (_, i) => video(i, n >= 30 && !long() ? GREY[i] ?? 'yes' : 'yes'));
     return paged(all, args?.pageToken);
   });

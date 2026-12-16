@@ -75,6 +75,8 @@ export function goodPic(v: unknown): string | undefined {
 }
 /** The ids of YouTube Music's own playlists and albums: the only lists that have a cover of their own to keep. */
 const MUSIC_OWN = /^(RDCLAK5uy_|OLAK5uy_)/;
+/** True for one of YouTube Music's own playlists or albums. */
+export const isMusicList = (id: string): boolean => MUSIC_OWN.test(id);
 
 /**
  * The cover of one of YouTube Music's own lists: the list's own square art in exactly the shape `checkedArt` gives back, else undefined.

@@ -5,6 +5,7 @@ import { tip } from '../../ui/HoverTip';
 import { useBehindDrawer } from '../../ribbon/DrawerScrim';
 import { useSignalStore } from '../../signals/store';
 import { AddMenu } from './AddToPlaylist';
+import { SongsButton, openRowSongs, rowOpener } from './SongsButton';
 import { LibraryRail } from './LibraryRail';
 import { ALL_PICK, libraryItems, pickedList, pickExists, playlistLine, playlistVideos, railCounts, type RailPick } from './libraryModel';
 import { countLine, rowDate, rowName } from './listView';
@@ -229,6 +230,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
               <TagDots tags={item.tags} label={item.label} mode={mode} />
               <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />
             </button>
+            <SongsButton list={{ kind: 'own', id: item.id, opener: rowOpener(item.id) }} name={item.label} first={onClose} />
             <button
               type="button"
               className="w-mini"
@@ -303,6 +305,8 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
                 >
                   <IconPlaylistAdd size={18} aria-hidden="true" />
                 </button>
+              ) : item.kind === 'playlist' ? (
+                <SongsButton list={{ kind: 'playlist', id: item.id, opener: rowOpener(item.id) }} name={item.label} first={onClose} />
               ) : null}
               <button
                 type="button"
@@ -439,6 +443,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
           anchor={rowMenu.anchor}
           host={panel}
           byKeyboard={rowMenu.byKeyboard}
+          onSongs={() => (onClose(), openRowSongs(rowMenuItem))}
           onEdit={() => setLinking(rowMenu.key)}
           onEditTags={() => setTagSheet({ from: rowMenu.key })}
           onAdd={() => setMenu({ key: rowMenu.key, anchor: rowMenu.anchor })}

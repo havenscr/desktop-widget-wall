@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import { resetNowPlaying } from '../../music/store';
 import type { YoutubeStatus, YtmDiscover, YtmDiscoverItem, YtmHealth, YtmRow } from '../../music/youtube';
@@ -7,10 +7,12 @@ import { usePlaceStore } from '../../state/places';
 import { useToolsStore } from '../../tools/store';
 import { HoverTipLayer, hideTip } from '../../ui/HoverTip';
 import { resetLastPlayed } from '../lastPlayed';
-import { resetListenSource } from '../spotify/model';
+import { resetListenSource, useListenSource } from '../spotify/model';
 import { resetSpotifyStatus } from '../spotify/status';
 import { playerLink } from '../watch/PlayerFrame';
+import { resetSongs } from '../watch/songsOpen';
 import { resetWatch, useWatchStore } from '../watch/store';
+import { UnwindView } from '../watch/testView';
 import { ASK_EVERY_MS, MAX_SHELF, MOODS, checkedShelf, problemLine, useDiscover } from './discoverStore';
 import { DISCOVER_LINE, EMPTY_LINE, LIKED_LINE, MAX_MUSIC, MUSIC_KEY, PLAYLISTS_LINE, UPNEXT_LINE, parseMusicLists, resetMusicForTests, saveCover, staleIds, useMusicLists, type MusicList } from './musicLists';
 import { openList } from './openList';
@@ -74,6 +76,7 @@ beforeEach(() => {
   reads = 0;
   searches.length = 0;
   resetWatch();
+  resetSongs();
   resetQueue();
   resetLibrary();
   resetListenSource();
@@ -251,6 +254,92 @@ it('a saved video plays from Saved, and a list refresh never asks YouTube about 
   fireEvent.click(screen.getByText('Video 5').closest('button')!);
   await flush(10);
   expect(useWatchStore.getState().playing?.id).toBe(videoId(5));
+});
+
+describe('a press on a cover of the Listen tab', () => {
+  const played = () => useWatchStore.getState().playing;
+  const tile = (name: string, n = 0) => shelf(name).querySelectorAll<HTMLElement>('.yt-tile')[n]!;
+  const asked: string[] = [];
+  /** The whole Unwind place, on Listen's YouTube side with Discover up: the Watch card is not drawn. */
+  async function listen() {
+    asked.length = 0;
+    mocks.set('wall2_youtube_items', (a) => {
+      const { playlistId } = a as { playlistId: string };
+      asked.push(playlistId);
+      return { items: [{ id: 'mock0000001', title: 'First song', channel: 'Someone', seconds: 61, thumb: null, playable: 'yes' }], next: null };
+    });
+    useWatchStore.getState().setTab('listen');
+    useListenSource.getState().setSource('youtube');
+    setTab('discover');
+    render(<UnwindView />);
+    await flush(10);
+    await flush(10);
+    expect(document.querySelector('.w-card')).toBeNull();
+  }
+  const songsPage = () => document.querySelector('.w-card .w-songspage');
+
+  it('opens an album on the songs page of the Watch card, and nothing plays', async () => {
+    await listen();
+    fireEvent.click(tile('New albums and singles', 1));
+    await flush(10);
+    expect(useWatchStore.getState().tab).toBe('watch');
+    expect(songsPage()!.querySelector('.sp-name')!.textContent).toBe('Album 1');
+    expect(songsPage()!.querySelector('.sp-kick')!.textContent).toBe('Album');
+    for (const c of ['.yt-playall', '.yt-shuffle', '.yt-pin']) expect(songsPage()!.querySelector(c), c).not.toBeNull();
+    expect(songsPage()!.querySelector('.yt-title')!.textContent).toBe('First song');
+    expect(asked).toEqual([albumId(1)]);
+    expect(played()).toBeNull();
+    // Listen's own opened list is left alone, and Discover is still there on the way back.
+    expect(useYtLibrary.getState().opened).toBeNull();
+    act(() => useWatchStore.getState().setTab('listen'));
+    await flush(10);
+    expect(names(shelf('New albums and singles'))[1]).toBe('Album 1');
+  });
+
+  it('opens a playlist of a mood there too, with the count its row knew', async () => {
+    await listen();
+    fireEvent.click(screen.getByRole('button', { name: 'Chill' }));
+    await flush(10);
+    fireEvent.click(tile('Chill'));
+    await flush(10);
+    expect(songsPage()!.querySelector('.sp-name')!.textContent).toBe('Night Drive');
+    expect(songsPage()!.querySelector('.sp-line')!.textContent).toContain('80');
+    expect(played()).toBeNull();
+  });
+
+  it('still plays a video at once, a new one and one the wall played before, and stays on Listen', async () => {
+    playedOne();
+    await listen();
+    fireEvent.click(tile('Played on the wall'));
+    await flush(10);
+    expect(played()?.id).toBe('played00001');
+    // A second pick waits for the queue's own pause between two starts.
+    await flush(1000);
+    fireEvent.click(tile('New music videos', 2));
+    await flush(1000);
+    expect(played()?.id).toBe(videoId(2));
+    expect(useWatchStore.getState().tab).toBe('listen');
+    expect(asked).toEqual([]);
+  });
+
+  it('is not what the bookmark does: that saves the album and opens nothing', async () => {
+    await listen();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Album 1' }));
+    await flush(10);
+    expect(useMusicLists.getState().lists.map((l) => l.id)).toEqual([albumId(1)]);
+    expect(useWatchStore.getState().tab).toBe('listen');
+  });
+
+  it('leaves Saved as it was: its tile opens the songs inside Listen', async () => {
+    saveCover({ kind: 'album', id: albumId(1), title: 'Album 1', by: null, count: null, thumb: null });
+    await listen();
+    fireEvent.click(screen.getByRole('tab', { name: 'Saved' }));
+    await flush(10);
+    fireEvent.click(screen.getByText('Album 1').closest('button')!);
+    await flush(10);
+    expect(useWatchStore.getState().tab).toBe('listen');
+    expect(useYtLibrary.getState().opened).toMatchObject({ id: albumId(1) });
+  });
 });
 
 it('openList opens the songs of an album, and plays a video with the ones after it', () => {

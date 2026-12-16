@@ -17,6 +17,7 @@ import { ADD_ERRORS, MAX_SAVED } from './saved';
 import { closeWatchSearch, openChannelPage, openerEl, resetWatchSearch, pickView, pickWatchSort, runWatchSearch, takeBack, useWatchSearch, type SearchView } from './searchStore';
 import { validId } from './links';
 import { useWatchStore } from './store';
+import { SongsButton } from './SongsButton';
 import { ChannelFace } from './ChannelRow';
 import type { SavedItem } from './saved';
 import { useToolsStore } from '../../tools/store';
@@ -100,6 +101,7 @@ function PlaylistTile({ list, on, wait, menuOpen, onMenu }: { list: YtFoundPlayl
         <span className="wsp-title">{list.title}</span>
         <span className="wsp-meta">{list.channel ?? ''}</span>
       </button>
+      <SongsButton list={{ kind: 'playlist', id: list.id, cover: list.thumb, count: list.count, opener: `found:${list.id}` }} name={list.title} className="wsp-songs" />
       <button type="button" className="ws-add wsp-add" aria-label={`Save or pin the playlist ${list.title}`} aria-haspopup="menu" aria-expanded={menuOpen} {...tip('Save or pin', OUTSIDE)} onClick={(e) => onMenu(e.currentTarget)}>
         <IconPlus size={20} aria-hidden="true" />
       </button>
@@ -137,6 +139,7 @@ function YtmTile({ row, on, wait, menuOpen, onMenu }: { row: YtmRow; on: boolean
         <span className="wsp-title">{row.title}</span>
         <span className="wsp-meta">{line}</span>
       </button>
+      <SongsButton list={{ kind: 'playlist', id: row.id, cover: row.thumb, count: row.count, opener: `ytm:${row.id}` }} name={row.title} className="wsp-songs" />
       <button type="button" className="ws-add wsp-add" aria-label={`Save or pin the ${row.kind} ${row.title}`} aria-haspopup="menu" aria-expanded={menuOpen} {...tip('Save or pin', OUTSIDE)} onClick={(e) => onMenu(e.currentTarget)}>
         <IconPlus size={20} aria-hidden="true" />
       </button>
@@ -266,8 +269,8 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
     const el = scroller.current;
     if (!back || !el) return;
     el.scrollTop = back.top;
-    // The now-playing line is outside the results, so it is looked for in the whole page.
-    if (back.opener) (openerEl(back.opener, el) ?? (back.opener === 'nowplaying' ? openerEl(back.opener) : null))?.focus({ preventScroll: true });
+    // The now-playing line and the pins are outside the results, so they are looked for in the whole page.
+    if (back.opener) (openerEl(back.opener, el) ?? (/^(nowplaying|pin)/.test(back.opener) ? openerEl(back.opener) : null))?.focus({ preventScroll: true });
   }, []);
   const openPage = (channel: { id: string; name: string; pic?: string | null }, opener: string) => {
     setMenu(null);

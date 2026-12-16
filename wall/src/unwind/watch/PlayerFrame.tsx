@@ -3,6 +3,7 @@ import { refKey, type WatchRef } from './links';
 import { playerLink } from './playerLink';
 import { loopsAtEnd, replaysAtEnd, restoreShuffle } from './playModes';
 import { takePlaylistReport, usePlaylistNow, type PlaylistPlace } from './playlistNow';
+import { indexOfSong, JUMP_HOLD_MS, songDone, songMissing, useSongJump, wantedSong, type WantedSong } from './songJump';
 import { useWatchStore, type PlayerReport } from './store';
 import {
   commandMessage,
@@ -86,6 +87,16 @@ interface Resuming extends PlaylistPlace {
   indexSince: number | null;
 }
 
+/** A jump sent to the player and not yet known to have landed: for which press, the row and the video there (null when the player did not
+ * name it), whether the list holds that video once, and since when its index has played with no id named. */
+interface Jump {
+  want: WantedSong;
+  row: number;
+  video: string | null;
+  once: boolean;
+  indexSince: number | null;
+}
+
 /** The place this play was asked to start at, still to be gone to; null for an ordinary start. */
 function startingPlace(): Resuming | null {
   const p = useWatchStore.getState().startPlace;
@@ -114,6 +125,10 @@ function pageHidden(): boolean {
  * length. A video the list no longer holds, or that the player refuses, leaves an ordinary start. In a list too long for the
  * player to name whole, the list plays from its top and the saved place is kept (`held`) until its video comes on or the
  * owner moves to another one.
+ *
+ * A song pressed on the songs page (`songJump.ts`) is the owner's own choice of place: it ends a resume and lets a held place
+ * go, then the frame starts it by the index the player has it at. A playlist that has not played yet is muted until then.
+ * The jump is over only once the player names that video (or plays at its index and names none), or after `JUMP_HOLD_MS`.
  */
 export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; title: string; shown?: boolean }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -155,6 +170,12 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   const held = useRef(false);
   // A resume's seek that has not shown yet: where it went, and until when times from before it may still come.
   const seeking = useRef<{ at: number; until: number } | null>(null);
+  // The sound held back (never the owner's own mute or level) while a starting playlist has not reached its pressed song, its
+  // timer, the pressed song the player was already sent to, and how long that one is waited for.
+  const hush = useRef(item.kind === 'playlist' && wantedSong(refKey(item)) !== null);
+  const hushTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const jump = useRef<Jump | null>(null);
+  const jumpTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The last video the player named and when, and the last state it named (both since the jump, for a resume).
   const onVideo = useRef<string | null>(null);
   const namedAt = useRef(0);
@@ -182,7 +203,7 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   };
 
   const fullVolume = () => {
-    if (useWatchStore.getState().muted || resume.current) post(commandMessage('mute'));
+    if (useWatchStore.getState().muted || resume.current || hush.current) post(commandMessage('mute'));
     else {
       post(commandMessage('unMute'));
       sendLevel();
@@ -288,6 +309,87 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
     finishResume(want);
   };
 
+  /** The sound held back for a pressed song comes on again, as the owner has it. */
+  const endHush = () => {
+    clearTimeout(hushTimer.current);
+    hushTimer.current = undefined;
+    if (!hush.current) return;
+    hush.current = false;
+    fullVolume();
+  };
+
+  /** The pressed song is on (or its time is up): shuffle, the sound, and the place is followed from here. */
+  const finishJump = (want: WantedSong) => {
+    clearTimeout(jumpTimer.current);
+    jumpTimer.current = undefined;
+    jump.current = null;
+    if (want.shuffle) restoreShuffle();
+    songDone(want);
+    endHush();
+  };
+
+  /** A jump that was sent is waited for no longer: its time is up, or the owner moved on to another video. */
+  const dropJump = () => {
+    const sent = jump.current;
+    if (sent && wantedSong(refKey(item)) === sent.want) finishJump(sent.want);
+  };
+
+  /**
+   * Whether the player is on the song it was sent to. A report can give the new index while it still names the video before, so
+   * the video it names decides (with the index too where the list holds that video more than once). With no video named, which
+   * is so for a song that was on already, the index counts once it has played there for a while, as for a resume.
+   */
+  const landed = (sent: Jump): boolean => {
+    const at = listNow().index === sent.row;
+    if (sent.video !== null && onVideo.current !== null) return onVideo.current === sent.video && (sent.once || at);
+    if (!at || state.current !== 'playing') {
+      sent.indexSince = null;
+      return false;
+    }
+    sent.indexSince ??= Date.now();
+    if (Date.now() - sent.indexSince < RESUME_INDEX_MS) return false;
+    onVideo.current ??= sent.video;
+    return true;
+  };
+
+  /** Go to the pressed song once the player has named its ids, then wait until it is on: the place, shuffle and the sound follow only then. */
+  const stepJump = () => {
+    const want = item.kind === 'playlist' ? wantedSong(refKey(item)) : null;
+    if (!want) return;
+    if (hush.current && heard.current) hushTimer.current ??= setTimeout(endHush, JUMP_HOLD_MS);
+    const { ids } = listNow();
+    if (!ids?.length) return;
+    if (jump.current?.want === want) {
+      if (landed(jump.current)) finishJump(want);
+      return;
+    }
+    // Asking for a row starts it: a pause pressed meanwhile holds the jump back until play.
+    if (useWatchStore.getState().paused) return;
+    const row = want.video === null ? Math.floor(Math.random() * ids.length) : indexOfSong(ids, want.video, want.place);
+    if (row < 0) {
+      songMissing(want);
+      endHush();
+      return;
+    }
+    if (!post(commandMessage('playVideoAt', [row]))) return;
+    const video = ids[row] ?? null;
+    jump.current = { want, row, video, once: ids.indexOf(video!) === ids.lastIndexOf(video!), indexSince: null };
+    clearTimeout(jumpTimer.current);
+    jumpTimer.current = setTimeout(dropJump, JUMP_HOLD_MS);
+    // Whatever was heard so far was about the video before.
+    state.current = null;
+    onVideo.current = null;
+  };
+
+  /** A song was pressed while this playlist is in the frame. */
+  const takeSong = () => {
+    if (resume.current || !useWatchStore.getState().report.started) hush.current = true;
+    held.current = false;
+    seeking.current = null;
+    if (resume.current) endResume();
+    stepJump();
+  };
+
   /** The playlist's video now on becomes its place: the one the player names, when it is the one at its index (never an advert or a late report). */
   const takePlace = () => {
     const v = onVideo.current;
@@ -322,6 +424,7 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
     // The owner chose another video: a place kept for one the player did not name is let go.
     playerLink.moved = () => {
       held.current = false;
+      dropJump();
     };
     playerLink.send = (func, args = []) => {
       const sent = post(commandMessage(func, args));
@@ -333,6 +436,18 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
       playerLink.moved = () => undefined;
     };
   }, [youtube, poster, target]);
+
+  useEffect(() => {
+    if (item.kind !== 'playlist' || poster) return;
+    // A song pressed before this frame was there to hear of it (a resume and a press in one go): it wins over that resume.
+    if (wantedSong(refKey(item)) && resume.current) takeSong();
+    return useSongJump.subscribe((s, p) => {
+      if (s.want === p.want) return;
+      if (s.want?.key === refKey(item)) takeSong();
+      // Dropped (a play of the playlist from its row): nothing is waited for any more.
+      else if (!s.want) endHush();
+    });
+  }, [poster]);
 
   useEffect(() => {
     if (!youtube || poster) return;
@@ -378,7 +493,11 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
           namedAt.current = Date.now();
         }
         if (resuming) stepResume(info);
-        else takePlace();
+        else {
+          stepJump();
+          // Not the song before a jump still to come: the place is the pressed song's.
+          if (!wantedSong(refKey(item))) takePlace();
+        }
       }
       if (info.state === 'playing') {
         playingIndex.current = useWatchStore.getState().report.index;
@@ -502,17 +621,16 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
     }
     if (!youtube || poster) return;
     if (!paused && useWatchStore.getState().report.ended) useWatchStore.getState().setReport({ ended: false });
+    // Play pressed with a song still to go to: straight to it, so the one before is not heard first.
+    if (!paused) stepJump();
     post(commandMessage(paused ? 'pauseVideo' : 'playVideo'));
   }, [paused, youtube, poster]);
   // A pause stops a resume's wait where it is; play lets it run on.
   useEffect(runResumeTimer, [paused]);
   useEffect(() => {
     if (!youtube || poster) return;
-    if (muted) post(commandMessage('mute'));
-    else {
-      post(commandMessage('unMute'));
-      sendLevel();
-    }
+    // Unmuted while a resume or a pressed song holds the sound back: it comes on when that is over.
+    fullVolume();
   }, [muted, youtube, poster]);
 
   // A change of the level while sound is on: sent at most every `LEVEL_EVERY_MS`, and always ending on the last value.
@@ -536,6 +654,10 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
       resumeCap.current = undefined;
       clearTimeout(resumeTimer.current);
       resumeTimer.current = undefined;
+      clearTimeout(hushTimer.current);
+      hushTimer.current = undefined;
+      clearTimeout(jumpTimer.current);
+      jumpTimer.current = undefined;
     },
     [],
   );

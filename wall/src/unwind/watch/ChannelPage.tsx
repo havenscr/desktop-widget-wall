@@ -8,6 +8,7 @@ import { readYoutubeStatus, useYoutubeStatus, youtubeReady } from '../ytmusic/st
 import { YtEmpty, YtState, YtThumb } from '../ytmusic/YtParts';
 import type { YtUpload } from '../../music/youtube';
 import { ChannelFace } from './ChannelRow';
+import { SongsButton } from './SongsButton';
 import { cleanFeed } from './channelFeeds';
 import { noteChannel } from './channelOf';
 import { validId } from './links';
@@ -69,7 +70,7 @@ export function keepLists(answer: unknown): { items: YtPlaylist[]; total: number
  * sign-in, no search spent; lengths take one details read when signed in). Playlists is one signed-in read when the page
  * opens, kept an hour; the tab counts the playlists that can be played. A tap on a row plays it on the wall. Escape goes back the way the page came.
  */
-export function ChannelPage({ page }: { page: ChannelPageRef }) {
+export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /** A songs page shows over it: it stays drawn, hidden. */ covered?: boolean }) {
   const { id } = page;
   const ready = useYoutubeStatus(youtubeReady);
   const unread = useYoutubeStatus((s) => s.status === null && !s.failed);
@@ -270,6 +271,7 @@ export function ChannelPage({ page }: { page: ChannelPageRef }) {
             <span className="wcp-meta">{videosLine(p.count)}</span>
           </span>
         </button>
+        <SongsButton list={{ kind: 'playlist', id: p.id, cover: p.thumb, count: p.count, opener: `chlist:${p.id}` }} name={p.title} className="wcp-songs" />
         <button
           type="button"
           className="ws-add wcp-add"
@@ -303,7 +305,7 @@ export function ChannelPage({ page }: { page: ChannelPageRef }) {
   else panel = <ol className="wcp-list">{lists.value.items.map(listRow)}</ol>;
 
   return (
-    <div ref={root} className="ws wcp" role="region" aria-label={`Channel ${name}`} tabIndex={-1} onKeyDown={onKeyDown}>
+    <div ref={root} hidden={covered} className="ws wcp" role="region" aria-label={`Channel ${name}`} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="ws-bar wcp-bar">
         {page.from === 'results' ? (
           <button type="button" className="ws-back wcp-results" {...tip('Back to the search results')} onClick={closeChannelPage}>

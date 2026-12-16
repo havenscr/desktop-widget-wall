@@ -3,7 +3,7 @@ import { tip } from '../../ui/HoverTip';
 import { libraryMenuOpen } from '../watch/libraryMenuModel';
 import { libraryHandlers } from '../watch/libraryOpen';
 import { FULL_LINE, MAX_MUSIC, removeMusicList, saveCover, useMusicLists } from './musicLists';
-import { openList, type ListRef } from './openList';
+import { openCover, openList, type ListRef } from './openList';
 import { LONG_TITLE, YtThumb, gridKey } from './YtParts';
 
 /** The bookmark on a cover: keeps it in Saved, and a second press takes it out again. */
@@ -25,20 +25,21 @@ export function SaveButton({ cover }: { cover: ListRef }) {
   );
 }
 
-/** One cover on Discover: a press opens it (`openList`), the bookmark keeps it, a right click offers Play, Shuffle and the pins. */
+/** One cover on Discover: a press opens it (`openCover`), the bookmark keeps it, a right click offers Play, Shuffle and the pins. */
 export function CoverTile({ cover, line, shelf }: { cover: ListRef; line: string; shelf?: readonly ListRef[] }) {
   const video = cover.kind === 'video';
-  const open = (auto?: 'play' | 'shuffle') => openList(cover, shelf, auto);
+  const open = () => openCover(cover, shelf);
+  const start = (auto: 'play' | 'shuffle') => openList(cover, shelf, auto);
   const menu = libraryHandlers({
     entry: { kind: video ? 'video' : 'playlist', id: cover.id, name: cover.title, art: cover.thumb ?? undefined },
     name: cover.title,
     actions: () => [
-      { id: 'play', label: 'Play', icon: <IconPlayerPlayFilled size={20} aria-hidden="true" />, run: () => open('play') },
+      { id: 'play', label: 'Play', icon: <IconPlayerPlayFilled size={20} aria-hidden="true" />, run: () => start('play') },
       ...(video
         ? []
         : [
-            { id: 'shuffle', label: 'Shuffle', icon: <IconArrowsShuffle size={20} aria-hidden="true" />, run: () => open('shuffle') },
-            { id: 'songs', label: 'Songs', icon: <IconListDetails size={20} aria-hidden="true" />, run: () => open() },
+            { id: 'shuffle', label: 'Shuffle', icon: <IconArrowsShuffle size={20} aria-hidden="true" />, run: () => start('shuffle') },
+            { id: 'songs', label: 'Songs', icon: <IconListDetails size={20} aria-hidden="true" />, run: open },
           ]),
     ],
   });
@@ -61,7 +62,7 @@ export function CoverTile({ cover, line, shelf }: { cover: ListRef; line: string
         {...card}
         onMouseEnter={(e) => (libraryMenuOpen() ? undefined : card.onMouseEnter(e))}
         onFocus={(e) => (libraryMenuOpen() ? undefined : card.onFocus(e))}
-        onClick={() => open()}
+        onClick={open}
       >
         <YtThumb src={cover.thumb} className="sp-tilecover yt-cover" />
         <span className={`sp-tname2${cover.title.length > LONG_TITLE ? ' long' : ''}`}>{cover.title}</span>

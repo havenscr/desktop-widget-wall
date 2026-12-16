@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { IconChevronRight, IconExternalLink, IconLink, IconPin, IconPlaylistAdd, IconTag, IconX } from '@tabler/icons-react';
+import { IconChevronRight, IconExternalLink, IconLink, IconPin, IconPlaylist, IconPlaylistAdd, IconTag, IconX } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { MENU_WIDTH, place, placeBeside } from './AddToPlaylist';
 import { kindName, refKey } from './links';
@@ -16,6 +16,8 @@ export interface RowMenuProps {
   /** The row the menu opens under. */
   anchor: HTMLElement;
   host: HTMLElement;
+  /** "Songs" (a playlist, the wall's own too): opens its songs page. */
+  onSongs?: () => void;
   onEdit: () => void;
   /** "Edit tags..." at the foot of the tick list: opens the sheet of the whole set. */
   onEditTags: () => void;
@@ -35,15 +37,15 @@ export interface RowMenuProps {
 }
 
 /**
- * The menu of one Watch list row (right-click, or Shift+F10 or the Menu key on a focused row): "Edit link", "Open on YouTube" and
+ * The menu of one Watch list row (right-click, or Shift+F10 or the Menu key on a focused row): "Songs" first for a playlist, then "Edit link", "Open on YouTube" and
  * "Tags", then (below a line) "Pin to the left" for a video, live stream, playlist or Twitch channel. A playlist made on the
- * wall has no link to edit or open and is never pinned: its menu is "Tags" alone; a channel is never pinned either. "Tags" (or
+ * wall has no link to edit or open and is never pinned: its menu is "Songs" and "Tags"; a channel is never pinned either. "Tags" (or
  * ArrowRight on it) swaps the menu for the tick list (`TagTicks`), beside the card, which stays open tick after tick. "Pin to
  * the left" (or ArrowRight on it) swaps the menu for the three places (`PinPlaceRows`); a pick replaces that place and closes,
  * ArrowLeft goes back. An item already pinned shows the row disabled, naming its place. Its life is the pin menu's
  * (`useMenuLife`): Escape, a press elsewhere, a choice and a few seconds with the pointer away close it.
  */
-export function RowMenu({ item, anchor, host, onEdit, onEditTags, onOpen, onAdd, onRemove, onClose, byKeyboard = false, limit, ceiling, onCramped }: RowMenuProps) {
+export function RowMenu({ item, anchor, host, onSongs, onEdit, onEditTags, onOpen, onAdd, onRemove, onClose, byKeyboard = false, limit, ceiling, onCramped }: RowMenuProps) {
   const menu = useRef<HTMLDivElement | null>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const [view, setView] = useState<'root' | 'chooser' | 'tags'>('root');
@@ -123,6 +125,12 @@ export function RowMenu({ item, anchor, host, onEdit, onEditTags, onOpen, onAdd,
         <TagTicks item={item} held={held} onEditTags={choose(onEditTags, false)} />
       ) : (
         <>
+          {onSongs && (item.kind === 'playlist' || item.kind === 'own') ? (
+            <button type="button" role="menuitem" {...tip('See the songs of this playlist')} onClick={choose(onSongs, false)}>
+              <IconPlaylist size={20} aria-hidden="true" />
+              <span>Songs</span>
+            </button>
+          ) : null}
           {item.kind === 'own' ? null : (
             <>
               <button type="button" role="menuitem" {...tip(`Change the link of this ${kindName(item.kind).toLowerCase()}`)} onClick={choose(onEdit, false)}>
