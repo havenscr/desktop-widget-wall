@@ -102,6 +102,8 @@ interface SearchState {
   resetNonce: number;
   /** The channel page shown in the card (over the results or the list); null when none. */
   page: ChannelPageRef | null;
+  /** The songs page of a playlist (`songsPage.ts`), over whatever the card shows, a channel page too; null when none. */
+  songs: SongsPageRef | null;
   /** Where the results were scrolled and which control opened the page, so going back puts both back; used once. */
   back: { top: number; opener: string | null } | null;
 }
@@ -112,9 +114,25 @@ interface SearchState {
  */
 export interface ChannelPageRef { id: string; name: string; pic: string | null; from: 'results' | 'list'; opener: string | null }
 
+/**
+ * A songs page: a YouTube playlist or album, or a playlist made on the wall (`own`), with what was known of it when it was
+ * opened. `from` is what its Back goes to, `opener` the control that opened it.
+ */
+export interface SongsPageRef {
+  kind: 'playlist' | 'own';
+  id: string;
+  name: string;
+  /** A cover known from a search or the Watch list (checked again where it is drawn). */
+  cover: string | null;
+  /** How many songs YouTube said it holds, when known. */
+  count: number | null;
+  from: 'results' | 'channel' | 'list';
+  opener: string | null;
+}
+
 export type HistoryTab = 'played' | 'searched';
 
-export const useWatchSearch = create<SearchState>(() => ({ page: null, back: null, resetNonce: 0, history: false, historyTab: 'played', open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
+export const useWatchSearch = create<SearchState>(() => ({ songs: null, page: null, back: null, resetNonce: 0, history: false, historyTab: 'played', open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
 
 /** Why words cannot be searched (more than 100 characters, or a character YouTube's search refuses); null when they can. */
 export function wordsProblem(text: string): string | null {
@@ -134,7 +152,7 @@ export async function runWatchSearch(text: string): Promise<void> {
   const mine = ++seq;
   // Kept in the search history now (a repeat moves to the top); the count of results follows the answer.
   recordSearch(words);
-  useWatchSearch.setState({ open: true, history: false, page: null, back: null, query: words, found: { ...none(), loading: true, problem: null } });
+  useWatchSearch.setState({ open: true, history: false, songs: null, page: null, back: null, query: words, found: { ...none(), loading: true, problem: null } });
   // YouTube Music's shelf asks at the same time, on its own budget: a spent Data API day never blanks it.
   void useYtmSearch.getState().search(words, 'all', 'watch');
   try {
@@ -159,7 +177,7 @@ export async function runWatchSearch(text: string): Promise<void> {
 /** Back to the list. An answer still on its way is dropped. */
 export function closeWatchSearch(): void {
   seq += 1;
-  if (useWatchSearch.getState().open || useWatchSearch.getState().page) useWatchSearch.setState({ open: false, query: '', found: null, page: null, back: null });
+  if (useWatchSearch.getState().open || useWatchSearch.getState().page || useWatchSearch.getState().songs) useWatchSearch.setState({ open: false, query: '', found: null, songs: null, page: null, back: null });
 }
 
 /**
@@ -175,6 +193,7 @@ export function openChannelPage(channel: { id: unknown; name?: unknown; pic?: un
   const back = from !== 'results' ? null : s.page && s.back ? s.back : { top: Math.max(0, scrolled), opener };
   useWatchSearch.setState({
     history: false,
+    songs: null,
     page: { id: channel.id, name: text(channel.name, 100) ?? '', pic: goodPic(channel.pic) ?? null, from, opener },
     back,
   });
@@ -225,7 +244,7 @@ export function pickHistoryTab(tab: HistoryTab): void {
 /** The panel back to a clean default list: results dropped, search box cleared, scrolled to the top. Sort and view stay. */
 export function resetWatchSearch(): void {
   seq += 1;
-  useWatchSearch.setState((s) => ({ open: false, history: false, page: null, back: null, query: '', found: null, resetNonce: s.resetNonce + 1 }));
+  useWatchSearch.setState((s) => ({ open: false, history: false, songs: null, page: null, back: null, query: '', found: null, resetNonce: s.resetNonce + 1 }));
 }
 
 export function pickView(view: SearchView): void {
