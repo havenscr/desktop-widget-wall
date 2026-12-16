@@ -30,6 +30,7 @@ import { useWatchSky } from './StageLayer';
 import { useWatchStore } from './store';
 import { next as queueNext, previous as queuePrevious, useMusicView, useQueueModes } from '../ytmusic/queue';
 import { AddToPlaylistButton, useAddMenuOpen } from './AddToPlaylist';
+import { useHistory } from './history';
 import { useOwnLists } from './ownLists';
 import { openInBrowser } from './openInBrowser';
 import { CTL_REST_MS, ctlTiming, keyboardFocus, restBridge, useWatchRest } from './rest';
@@ -39,7 +40,7 @@ import { RepeatButton, ShuffleButton } from '../PlayModeButtons';
 import { cycleRepeat, playModesFor, toggleShuffle, useEmbedModes } from './playModes';
 import { openChannelPage, useWatchSearch } from './searchStore';
 import { useWorkLayerStore } from '../work/layerStore';
-import { canPlayLastOwn, playLastOwn } from '../lastOwn';
+import { canPlayLastOwn, lastPlace, playLastOwn } from '../lastOwn';
 import { useLastPlayed } from '../lastPlayed';
 import { findChannel, useKnowsChannel } from './channelOf';
 import { readYoutubeStatus, useYoutubeStatus, youtubeReady } from '../ytmusic/status';
@@ -582,6 +583,8 @@ export function WatchPanel() {
   const peek = useWatchStore((s) => s.peek);
   const inCall = useSignalStore((s) => s.call !== null);
   const lastOwn = useLastPlayed((s) => s.own);
+  // A playlist that has a place in the history is resumed there; without one it plays again from the top.
+  const resumePlace = useHistory((s) => lastPlace(lastOwn, s.items) !== null);
   const st = useWatchStore.getState();
   // sky layers: the moon keeps clear of the left block, playing or not.
   const [nowEl, setNowEl] = useState<HTMLDivElement | null>(null);
@@ -642,7 +645,7 @@ export function WatchPanel() {
     const at = canResume && lastOwn.at && lastOwn.at > 5 ? lastOwn.at : 0;
     const sameAsFirst = !!first && canResume && first.kind === lastOwn.kind && first.id === lastOwn.id;
     const kind = first?.kind ?? 'video';
-    const again = canResume && (lastOwn.kind === 'playlist' || !lastOwn.at);
+    const again = canResume && (lastOwn.kind === 'playlist' ? !resumePlace : !lastOwn.at);
     const resumeText = again ? 'Play again' : at ? `Resume from ${clock(at)}` : 'Resume';
     const plain = first && !sameAsFirst ? first : null;
     return (

@@ -11,8 +11,9 @@ import { cycleQueueRepeat, queueReplaysAtEnd, setQueueShuffle } from '../ytmusic
  * Shuffle and repeat on the Watch row.
  *
  * - A YouTube playlist or a single video in the frame: the modes live here, for this play only (a new item, or the
- *   same one started again, starts with both off; nothing is saved). A playlist's shuffle and whole-list repeat are
- *   the embed's own `setShuffle` and `setLoop`; a mode changes only when the command reached a loaded frame.
+ *   same one started again, starts with both off; only a playlist's shuffle is kept, in the play history, for a
+ *   resume: `restoreShuffle`). A playlist's shuffle and whole-list repeat are the embed's own `setShuffle` and
+ *   `setLoop`; a mode changes only when the command reached a loaded frame.
  * - A playlist made on the wall: shuffle and the whole-list repeat are its saved switches (the same ones its card
  *   shows); "this one" is `ownPlay`'s session flag, and only ever on with the saved repeat on.
  * - Repeat "this one" replays the item when it ends (`replaysAtEnd`, read by the frame at the end).
@@ -95,6 +96,17 @@ export function toggleShuffle(item: WatchRef, own: Pick<OwnView, 'listId' | 'shu
   }
   if (item.kind !== 'playlist') return;
   if (playerLink.send('setShuffle', [!on])) useEmbedModes.setState({ shuffle: !on });
+}
+
+/** The frame's own shuffle for this play (a Watch play only), or null when the modes held belong to another one. */
+export function embedShuffle(w: Pick<WatchState, 'playing' | 'source' | 'restart'>): boolean | null {
+  const e = useEmbedModes.getState();
+  return e.key !== null && e.key === playKey(w) ? e.shuffle : null;
+}
+
+/** A playlist taken up again with shuffle on: the same command as a press, and the row shows it only when it reached the frame. */
+export function restoreShuffle(): void {
+  if (playerLink.send('setShuffle', [true])) useEmbedModes.setState({ shuffle: true });
 }
 
 /** Repeat pressed: the next state of the cycle (`queued`: the library's queue plays). */

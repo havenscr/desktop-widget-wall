@@ -3,7 +3,7 @@ import { usePlaceStore } from '../../state/places';
 import { beforeVideo } from '../oneSource';
 import { defaultLabel, LINK_ERRORS, parseLink, refKey, validId, type WatchRef } from './links';
 import { playerLink } from './playerLink';
-import { clearPlaylistNow } from './playlistNow';
+import { clearPlaylistNow, type PlaylistPlace } from './playlistNow';
 import { useWatchRest } from './rest';
 import { PLAYER_VOLUME } from './urls';
 import { driveInMode } from './DriveInFrame';
@@ -104,12 +104,17 @@ export interface PlayerReport {
   channel: string | null;
   /** The player's own error code for the item now on (`onError`, 0 to 999); null while it has reported none. */
   error: number | null;
+  /** A playlist's video now on, by id, and the whole seconds into it (null until its own time came); null until the player has named one. */
+  place: { video: string; at: number | null } | null;
 }
 
-export const NO_REPORT: PlayerReport = { started: false, time: null, duration: null, count: 0, index: 0, ended: false, title: null, channel: null, error: null };
+export const NO_REPORT: PlayerReport = { started: false, time: null, duration: null, count: 0, index: 0, ended: false, title: null, channel: null, error: null, place: null };
 
 /** What put the item in the frame: the Watch tab (a saved item, a pin) or a pick from the YouTube library on Listen (`playMusic`). */
 export type PlaySource = 'watch' | 'music' | 'own';
+
+/** Where a play is asked to start: seconds (a video), a place (a playlist), or null for the top. */
+export type StartFrom = number | PlaylistPlace | null;
 
 export interface WatchState {
   /** Which view Unwind shows. The one value any switch (today the tabs) sets; nothing in Watch reads where that switch is. */
@@ -140,6 +145,8 @@ export interface WatchState {
   sheetTab: 'looks' | 'lines' | 'vibe' | 'lights' | null;
   /** Where the item now on was asked to start (seconds, a resumed video only); cleared on stop. */
   startAt: number | null;
+  /** Where the playlist now on was asked to start (a resume only); cleared on stop. */
+  startPlace: PlaylistPlace | null;
   /** Counts up when the item already in the frame is asked to start again (Replay): the frame is rebuilt and the start is recorded anew. */
   restart: number;
   /** What the player has reported for the item now on. */
@@ -202,12 +209,13 @@ export interface WatchState {
   /** Give a playlist or own playlist a look; null takes it away (the cover shows again). */
   setLook: (key: string, look: RowLook | null) => void;
   setEditing: (key: string | null) => void;
-  play: (ref: WatchRef, startAt?: number | null, again?: boolean) => void;
+  /** `from`: the seconds a video is resumed at, or the place a playlist is taken up at; anything else starts from the top. */
+  play: (ref: WatchRef, from?: StartFrom, again?: boolean) => void;
   /**
    * Play a YouTube item pinned from a library panel: the same as `play` without the Watch list check, with the pin's name as label
    * (source 'watch', the Watch tab shown). Twitch, own and invalid refs do nothing; true when it started.
    */
-  playPinned: (ref: WatchRef, label: string, startAt?: number | null, again?: boolean) => boolean;
+  playPinned: (ref: WatchRef, label: string, from?: StartFrom, again?: boolean) => boolean;
   /**
    * Play a video picked in the YouTube library: needs only a valid video id (it is never saved, never changes the tab).
    * The same video already in the frame is not reloaded: it starts again from 0. False for an id that does not pass.
@@ -251,6 +259,7 @@ export const useWatchStore = create<WatchState>((set, get) => ({
   muted: false,
   volume: loadVolume(),
   startAt: null,
+  startPlace: null,
   restart: 0,
   report: NO_REPORT,
   needsClick: false,
@@ -314,7 +323,7 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     const video: SavedItem = { kind: 'video', id: upload.id, label: cleanText(upload.title, MAX_LABEL) || 'YouTube video' };
     // The now-playing channel link then opens this channel with no YouTube call.
     noteChannel(upload.id, item.id);
-    set({ saved: seen, playing: video, restart: restartOf(get(), video, false), startAt: null, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
+    set({ saved: seen, playing: video, restart: restartOf(get(), video, false), startAt: null, startPlace: null, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
     return true;
   },
   addRef: (ref, openName = true, meta) => {
@@ -441,22 +450,22 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     set({ saved: items });
   },
   setEditing: (editing) => set({ editing }),
-  play: (ref, startAt = null, again = false) => {
+  play: (ref, from = null, again = false) => {
     // A playlist made on the wall is never in the frame itself: its videos are played one at a time (`ownPlay`). A channel plays its newest upload (`playChannel`).
     if (ref.kind === 'own' || ref.kind === 'channel') return;
     const item = get().saved.find((i) => refKey(i) === refKey(ref));
     if (!item) return;
     beforeVideo();
     const recorded = recordPlay(refKey(item)) ?? item;
-    set({ playing: recorded, restart: restartOf(get(), item, again), startAt: ref.kind === 'video' ? startAt : null, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
+    set({ playing: recorded, restart: restartOf(get(), item, again), ...startOf(ref, from), source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
   },
-  playPinned: (ref, label, startAt = null, again = false) => {
+  playPinned: (ref, label, from = null, again = false) => {
     if (ref.kind !== 'video' && ref.kind !== 'live' && ref.kind !== 'playlist') return false;
     if (!validId(ref.kind, ref.id)) return false;
     const item: SavedItem = { kind: ref.kind, id: ref.id, label: cleanText(label, MAX_LABEL) || defaultLabel(ref) };
     beforeVideo();
     recordPlay(refKey(item));
-    set({ playing: item, restart: restartOf(get(), item, again), startAt: ref.kind === 'video' ? startAt : null, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
+    set({ playing: item, restart: restartOf(get(), item, again), ...startOf(ref, from), source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null, tab: 'watch' });
     return true;
   },
   playMusic: (id, label) => playQueued(id, label, 'music'),
@@ -464,7 +473,7 @@ export const useWatchStore = create<WatchState>((set, get) => ({
   stop: (why) => {
     const playing = get().playing;
     if (!playing) return;
-    set({ playing: null, startAt: null, lastStopped: playing, paused: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: why ? stopLine(why) : null });
+    set({ playing: null, startAt: null, startPlace: null, lastStopped: playing, paused: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: why ? stopLine(why) : null });
   },
   // Every resume of a paused video comes through here, so one place keeps Spotify and the video from sounding together.
   setPaused: (paused) => {
@@ -498,7 +507,7 @@ export const useWatchStore = create<WatchState>((set, get) => ({
   setReport: (r) => {
     const cur = get().report;
     const next = { ...cur, ...r };
-    if (next.started === cur.started && next.time === cur.time && next.duration === cur.duration && next.count === cur.count && next.index === cur.index && next.ended === cur.ended && next.title === cur.title && next.channel === cur.channel && next.error === cur.error) return;
+    if (next.started === cur.started && next.time === cur.time && next.duration === cur.duration && next.count === cur.count && next.index === cur.index && next.ended === cur.ended && next.title === cur.title && next.channel === cur.channel && next.error === cur.error && next.place?.video === cur.place?.video && next.place?.at === cur.place?.at) return;
     set({ report: next });
   },
   setNeedsClick: (needsClick) => {
@@ -522,6 +531,14 @@ function handleError(e: unknown): string {
   return 'Could not look that channel up. Try again in a moment.';
 }
 
+/** The start a play of this kind takes: seconds for a video, a place for a playlist, the top for anything else. */
+function startOf(ref: WatchRef, from: StartFrom): Pick<WatchState, 'startAt' | 'startPlace'> {
+  return {
+    startAt: ref.kind === 'video' && typeof from === 'number' ? from : null,
+    startPlace: ref.kind === 'playlist' && from !== null && typeof from === 'object' ? from : null,
+  };
+}
+
 /** The restart count for a play: one more when `again` asks for the item already in the frame, else unchanged. */
 function restartOf(st: Pick<WatchState, 'playing' | 'restart'>, item: WatchRef, again: boolean): number {
   return again && st.playing && refKey(st.playing) === refKey(item) ? st.restart + 1 : st.restart;
@@ -543,7 +560,7 @@ function playQueued(id: string, label: string, source: 'music' | 'own'): boolean
   }
   const item: SavedItem = { kind: 'video', id, label: cleanText(label, MAX_LABEL) || 'YouTube video' };
   // The saved list, the tab and the owner's mute are left alone; the item it replaces is remembered for the top player's match.
-  useWatchStore.setState({ playing: item, startAt: null, source, lastStopped: cur ?? st.lastStopped, paused: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null });
+  useWatchStore.setState({ playing: item, startAt: null, startPlace: null, source, lastStopped: cur ?? st.lastStopped, paused: false, report: NO_REPORT, needsClick: false, clickHint: false, stopped: null });
   return true;
 }
 
@@ -641,7 +658,7 @@ export function resetWatch(): void {
   cancelTuneWrite();
   waitingTitles.clear();
   clearPlaylistNow();
-  useWatchStore.setState({ tab: 'listen', ...readList(), tagMove: null, looks: loadLooks(), tune: loadTune(), volume: loadVolume(), playing: null, startAt: null, restart: 0, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, sheet: false, sheetTab: null, stopped: null, editing: null, peek: false });
+  useWatchStore.setState({ tab: 'listen', ...readList(), tagMove: null, looks: loadLooks(), tune: loadTune(), volume: loadVolume(), playing: null, startAt: null, startPlace: null, restart: 0, source: 'watch', lastStopped: null, paused: false, muted: false, report: NO_REPORT, needsClick: false, clickHint: false, sheet: false, sheetTab: null, stopped: null, editing: null, peek: false });
 }
 
 // A playlist's current video title belongs to one play: a stop, another item or the same one started again clears it.

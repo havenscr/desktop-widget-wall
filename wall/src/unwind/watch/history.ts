@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { defaultLabel, validId, type WatchRef } from './links';
+import type { PlaylistPlace } from './playlistNow';
 import { cleanText, MAX_LABEL } from './saved';
 
 /**
@@ -19,7 +20,7 @@ export interface HistoryEntry {
   thumb?: string;
   /** Milliseconds since 1970 when it began playing. */
   playedAt: number;
-  /** Whole seconds into a video when last seen playing; absent means from the top. */
+  /** Whole seconds into a video (for a playlist, into its `video`) when last seen playing; absent means from the top. */
   at?: number;
   /** Length in whole seconds, when the player said (never for a live stream). */
   duration?: number;
@@ -28,6 +29,9 @@ export interface HistoryEntry {
   /** A playlist: which video is on (1 based) and how many there are. */
   index?: number;
   count?: number;
+  /** A playlist: the id of the video that was on, and whether shuffle was. Entries from before these were kept have neither. */
+  video?: string;
+  shuffle?: true;
 }
 
 export const HISTORY_KEY = 'wall2-play-history';
@@ -36,6 +40,8 @@ export const HISTORY_DAYS = 30;
 export const HISTORY_MS = HISTORY_DAYS * 86_400_000;
 /** Within this many seconds of the end counts as watched. */
 export const DONE_GUARD_S = 10;
+/** Under this many seconds in, a play is started from the top, not resumed. */
+export const RESUME_MIN_S = 5;
 /** A history title keeps more than a list label does (a video title is often longer than 60 characters). */
 export const HISTORY_LABEL = 100;
 const MAX_AT = 86_400;
@@ -79,7 +85,20 @@ function readEntry(v: unknown): HistoryEntry | null {
     out.count = count;
     out.index = index;
   }
+  if (kind === 'playlist' && validId('video', o.video)) {
+    out.video = o.video as string;
+    if (at) out.at = at;
+    if (o.shuffle === true) out.shuffle = true;
+  }
   return out;
+}
+
+/** Where a playlist is taken up again, or null to start it from the top (no video known, or its first one barely begun). */
+export function placeOf(e: HistoryEntry | null | undefined): PlaylistPlace | null {
+  if (!e || e.kind !== 'playlist' || !e.video) return null;
+  const at = e.at ?? 0;
+  if (e.index === 1 && at <= RESUME_MIN_S && !e.shuffle) return null;
+  return { video: e.video, at, shuffle: !!e.shuffle };
 }
 
 /** Newest first, one entry per item, nothing older than 30 days, at most 200. */
@@ -139,6 +158,8 @@ export interface HistoryStart {
   thumb?: string | null;
   /** A resume's start position. */
   startAt?: number | null;
+  /** A playlist's resume: the place it was asked to start at. */
+  place?: PlaylistPlace | null;
 }
 
 /** An item began playing: it goes to the top (an older entry of the same item goes), from where it was asked to start. */
@@ -158,6 +179,17 @@ export function recordStart(start: HistoryStart, now: number = Date.now()): void
   const at = ref.kind === 'video' ? wholeSeconds(start.startAt, MAX_AT) : undefined;
   if (at) entry.at = at;
   if (prev?.duration && ref.kind === 'video') entry.duration = prev.duration;
+  // A resumed playlist keeps its place from the first moment, so one that is stopped before it plays (a call) loses nothing.
+  if (ref.kind === 'playlist' && start.place && validId('video', start.place.video)) {
+    entry.video = start.place.video;
+    const into = wholeSeconds(start.place.at, MAX_AT);
+    if (into) entry.at = into;
+    if (start.place.shuffle) entry.shuffle = true;
+    if (prev?.index && prev.count) {
+      entry.index = prev.index;
+      entry.count = prev.count;
+    }
+  }
   commit(tidy([entry, ...useHistory.getState().items.filter((e) => !(e.kind === ref.kind && e.id === ref.id))], now));
 }
 
@@ -170,6 +202,9 @@ export interface HistoryNote {
   /** The playlist's place, 0 based, and its length. */
   index?: number;
   count?: number;
+  /** The playlist's video now on and the seconds into it (null: just begun), and its shuffle (null: not known). */
+  place?: { video: string; at: number | null } | null;
+  shuffle?: boolean | null;
   ended?: boolean;
 }
 
@@ -191,6 +226,21 @@ export function noteHistory(ref: WatchRef, note: HistoryNote): void {
     if (count && index && index <= count) {
       next.count = count;
       next.index = index;
+    }
+  }
+  if (cur.kind === 'playlist') {
+    if (note.ended) {
+      // Played to its end: the next play is an ordinary one, from the top.
+      delete next.video;
+      delete next.at;
+      delete next.shuffle;
+    } else if (note.place && validId('video', note.place.video)) {
+      next.video = note.place.video;
+      const into = wholeSeconds(note.place.at, MAX_AT);
+      if (into) next.at = into;
+      else delete next.at;
+      if (note.shuffle === true) next.shuffle = true;
+      else if (note.shuffle === false) delete next.shuffle;
     }
   }
   if (cur.kind === 'video') {
