@@ -617,8 +617,11 @@ front end: `discoverStore.ts`, `Discover.tsx` and `CoverTile.tsx` in `src/unwind
   and Tools, Health has a "YT Music Discover" row with a "Use YouTube Music Discover" switch.
 - **Moods.** A chip runs YouTube Music search for playlists with the mood's name, on that search's own budget. A mood's
   own page is not read.
-- **Covers.** Every cover on Discover and Saved opens through `openList` (`openList.ts`): an album or playlist opens its
-  songs, a video plays with the ones after it. The bookmark on every cover, Played on the wall
+- **Covers.** An album or playlist on Discover opens through `openCover` (`openList.ts`) on the songs page of the Watch
+  card (see "Songs page"), where nothing plays until Play, Shuffle or a song is pressed. Discover is on Unwind's Listen
+  tab, so the press brings the Watch tab up; Listen keeps Discover open for the way back. A video plays at once with the
+  ones after it. Play and Shuffle in a cover's menu still start it in Listen, and a tile on Saved still opens its songs
+  inside Listen (`openList` in the same file). The bookmark on every cover, Played on the wall
   included, keeps it in Saved.
 - **Logs.** `music-discover` lines carry fixed words and counts only.
 - **Development.** `?ytdisc=ok|down|shape|downnew|limited|spent|off|slow` picks the mock's state; the review area is
@@ -3022,10 +3025,12 @@ there, still playing, when the owner comes back (see "The stage layer" below).
     cover?, count?, opener? }`; `opener` is the `data-opener` of the control that gets the focus back on Back or Escape.
     It answers false, and does nothing, for an id that is not valid. Openers: the chevron (`SongsButton`, 40 px) on
     playlist rows in the three views and in the Library, on playlist and album results and on a channel page's playlists;
-    "Songs" first in a playlist row's menu and in a pinned YouTube playlist's menu; the playlist's name at the top while it plays.
+    "Songs" first in a playlist row's menu and in a pinned YouTube playlist's menu; the playlist's name at the top while it plays;
+    and the album and playlist covers of Listen's Discover tab.
   - **Reads:** page one once when it opens (`wall2_youtube_items`), the next page near the end of the rows, and Refresh.
     Rows that do not fill the page cannot be scrolled (a list that repeats its songs shows each once), so there the next
-    page is read by itself, one at a time, until the rows can scroll, the list ends or the page limit is reached.
+    page is read by itself, one at a time, until the rows can scroll, the list ends or the page limit is reached. The same
+    goes for a first page with no rows, and it is looked at again when the size of the rows' box changes.
     Otherwise it never reads ahead or on a timer, and a playlist made on the wall is never read at all. The count is the one
     the opener knew or Listen keeps; with neither it is the rows read so far ("50+ videos" while more wait).
   - **Playing:** Play is the row's own press, Shuffle the same with Watch's shuffle turned on once the player runs. A

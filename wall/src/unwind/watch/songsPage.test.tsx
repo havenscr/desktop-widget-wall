@@ -51,13 +51,13 @@ const open = async (ref: Parameters<typeof openList>[0] = { kind: 'playlist', id
 };
 const page = () => $('.w-songspage');
 const rows = () => $$('.w-songspage .yt-row');
-/** The scroll box as a browser measures it, for every size read from here on: 600 px on view, `height` px of rows. */
-const measure = (height: () => number) => {
+/** The scroll box as a browser measures it, for every size read from here on: 600 px on view unless told, `height` px of rows. */
+const measure = (height: () => number, view: () => number = () => 600) => {
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.classList.contains('yt-rowscroll') ? 600 : 0;
+    return this.classList.contains('yt-rowscroll') ? view() : 0;
   });
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.classList.contains('yt-rowscroll') ? Math.max(600, height()) : 0;
+    return this.classList.contains('yt-rowscroll') ? Math.max(view(), height()) : 0;
   });
 };
 const hover = async (el: HTMLElement) => {
@@ -192,6 +192,48 @@ describe('opening the page', () => {
     await open();
     await flush(60_000);
     expect(reads).toHaveLength(2);
+  });
+
+  it('reads on from a first page with no rows, although the placeholder rows fill the page', async () => {
+    answer = (_id, from) => (from < 100 ? { items: [], next: `p${from + 50}` } : { items: Array.from({ length: 30 }, (_, i) => row(i + 1)), next: 'p150' });
+    // The browser measures the placeholders, taller than the page, until the songs take their place.
+    measure(() => 2100);
+    await open();
+    await flush(1000);
+    expect(reads.map((r) => r.token)).toEqual([null, 'p50', 'p100']);
+    expect(rows()).toHaveLength(30);
+  });
+
+  it('reads on when the page grows past its rows, and not for a size that still scrolls', async () => {
+    const seen = new Set<() => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private cb: () => void) {}
+        observe = () => void seen.add(this.cb);
+        unobserve = () => {};
+        disconnect = () => void seen.delete(this.cb);
+      },
+    );
+    const resize = async () => {
+      act(() => [...seen].forEach((cb) => cb()));
+      await flush(1000);
+    };
+    answer = (_id, from) => ({ items: Array.from({ length: 15 }, (_, i) => row(from + i + 1)), next: from < 100 ? `p${from + 50}` : null });
+    let height = 600;
+    measure(() => rows().length * 48, () => height);
+    await open();
+    await flush(1000);
+    expect(reads).toHaveLength(1);
+    height = 700;
+    await resize();
+    expect(reads).toHaveLength(1);
+    height = 800;
+    await resize();
+    expect(reads.map((r) => r.token)).toEqual([null, 'p50']);
+    act(() => closeSongs());
+    await flush();
+    vi.unstubAllGlobals();
   });
 
   it('stops at the page limit and says so', async () => {

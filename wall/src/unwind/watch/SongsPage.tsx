@@ -55,7 +55,7 @@ function usePlayingRow(page: SongsPageRef, rows: readonly YtVideo[]): number {
 
 /**
  * The songs of one playlist or album inside the Watch card (drawing 1B), opened by `openList` from a row's chevron, a menu, a
- * result or the now-playing line. The card widens to the left to 833 px, the width of Listen's tall card, and the video
+ * result, a Discover cover or the now-playing line. The card widens to the left to 833 px, the width of Listen's tall card, and the video
  * stays in view beside it. Left: the way back, the cover (the owner's own look first), the name and count, Play, Shuffle and Pin, then Refresh
  * and Open in YouTube. Right: the rows, 50 at a time as they scroll. A pressed row plays the playlist from that song
  * (`songJump.ts`). A playlist made on the wall has the same page from the wall's own store, with no YouTube buttons.
@@ -100,11 +100,20 @@ export function SongsPage({ page }: { page: SongsPageRef }) {
   const more = !own && !!read.next;
   const ready = more && !read.loading && !read.problem && read.pages < MAX_PAGES;
   // Rows that do not fill the page (a list that repeats its songs is shown without the repeats) cannot be scrolled, so nothing
-  // would ever ask for the next page: it is read here, one at a time, until the rows can scroll. Not before the page has a size.
+  // would ever ask for the next page: it is read here, one at a time, until the rows can scroll. Not before the page has a size,
+  // and again when that size changes. With no rows yet there is nothing to measure (the grey placeholder rows do scroll): it reads on.
   useEffect(() => {
     const el = scroller.current;
-    if (ready && el && el.clientHeight > 0 && el.scrollHeight <= el.clientHeight) void readSongs(true);
-  }, [ready, read.pages]);
+    if (!ready || !el) return;
+    const fill = () => {
+      if (first || (el.clientHeight > 0 && el.scrollHeight <= el.clientHeight)) void readSongs(true);
+    };
+    fill();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(fill);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ready, first, read.pages]);
   const none = loaded && !read.loading && !read.problem && !rows.some(playable) && !more;
   const off = none || wait;
   const playTip = wait ? CALL_TIP : none ? NONE_TIP : null;

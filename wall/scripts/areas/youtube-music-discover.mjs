@@ -111,7 +111,7 @@ export default {
       state('tall, all the moods', base('ytdisc=ok'), ['Show fewer', 'Commute', 'Hip-hop', 'Rock'], steps(SWITCH, TALL, DISCOVER, '.yt-moodrow .yt-seeall')),
       state('tall, all the albums', base('ytdisc=ok'), ['Back to the shelf', 'En la Sierra Fiesta Privada', 'EP'], steps(SWITCH, TALL, DISCOVER, `${ALBUMS} .yt-seeall`)),
       state('rest, all that was played', base('ytdisc=downnew').replace('ytplayed=6', 'ytplayed=12'), ['Back to the shelf', '4 weeks ago'], steps(SWITCH, DISCOVER, `${PLAYED} .yt-seeall`, HOVER)),
-      state('tall, an album opened', base('ytdisc=ok'), ['Music album', 'Southern Soul'], steps(SWITCH, TALL, DISCOVER, `${ALBUMS} .sp-tilebox:nth-child(1) .yt-tile`, 'wait:600')),
+      state('tall, an album opened in Watch', base('ytdisc=ok'), ['Album', 'Southern Soul', 'Watch list'], steps(SWITCH, TALL, DISCOVER, `${ALBUMS} .sp-tilebox:nth-child(1) .yt-tile`, 'wait:600')),
       state('tall, down, the last shelves stay', base('ytdisc=down'), ['Discover is down: YouTube Music did not answer.', 'These covers are from', 'Details in Tools', 'Southern Soul', 'YT Music Discover down'], steps(SWITCH, TALL, DISCOVER)),
       state('rest, down, nothing kept', base('ytdisc=downnew'), ['Discover is down: YouTube Music did not answer.', 'Your saved lists and the search still work.', 'Played on the wall', 'YT Music Discover down'], steps(SWITCH, DISCOVER, HOVER)),
       state('rest, the page has changed', base('ytdisc=shape'), ['the page has changed', 'YT Music Discover down'], steps(SWITCH, DISCOVER, HOVER)),

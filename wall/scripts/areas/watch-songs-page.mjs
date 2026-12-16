@@ -9,6 +9,11 @@ const IN = `${BASE}&youtube=in`;
 const ROWS = `${IN}&wrows=shown&wown=lists&wplay=2&wpins=three&wkeep=on`;
 const SEARCH = `${IN}&wlist=three&wpaste=${encodeURIComponent('lofi beats')}&wchanpage=ok`;
 const steps = (...s) => s.join(' >> ');
+// Listen's YouTube side with Discover up, and its first album.
+const LISTEN = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&youtube=in&ytlib=full&ytdisc=ok';
+const SWITCH = '.sp-switch button:nth-child(2)';
+const DISCOVER = '.mu-places button:nth-child(1)';
+const COVER = 'section[aria-label="New albums and singles"] .sp-tilebox:nth-child(1) .yt-tile';
 const GROW = steps('rest:.w-card', ...Array(6).fill('settle:body'));
 const name = (s) => `Watch songs page, ${s}`;
 
@@ -24,6 +29,8 @@ const PAGES = {
   [name('a playlist that is gone')]: { q: `${IN}&wlist=three&wsongs=yt&ytlib=gone`, rows: 0, yt: true, says: 'state' },
   [name('a playlist made on the wall')]: { q: `${IN}&wown=lists&wsongs=own`, rows: 12, yt: false },
   [name('a playlist made on the wall, shuffle on')]: { q: `${IN}&wown=lists&wsongs=own`, click: '.w-songspage .yt-shuffle', rows: 12, yt: false, line: '12 videos · Shuffle is on' },
+  [name('an album pressed on Discover, at rest')]: { q: LISTEN, click: steps(SWITCH, DISCOVER, COVER), rows: 41, square: true, yt: true },
+  [name('an album pressed on Discover, tall')]: { q: LISTEN, click: steps(SWITCH, 'grow', DISCOVER, COVER), rows: 41, square: true, yt: true },
 };
 /** Where the chevrons are, and how many at least. */
 const CHEVRONS = {
@@ -151,6 +158,7 @@ export default {
       state('two hundred songs', `${IN}&wlist=three&wsongs=many`, ['Two hundred songs', '50+ videos']),
       state('a pressed song the player does not have, long names', `${IN}&wlist=three&wsongs=lost&ytlib=long`, ['Not in the player']),
       state('no songs', `${IN}&wlist=three&wsongs=yt&ytlib=empty`, ['No videos in this playlist.']),
+      state('an album pressed on Discover', LISTEN, ['Southern Soul', 'Album', 'Watch list', 'Shuffle'], steps(SWITCH, DISCOVER, COVER, 'wait:900')),
       state('signed out', `${BASE}&youtube=out&wlist=three&wsongs=yt`, ['Night Drive']),
       state('chevrons, small view', `${ROWS}&wmode=small`, ['Electronic Euphoria', 'Friday wind down'], steps('hover:.w-card', 'wait:1800')),
       state('chevrons, large view', `${ROWS}&wmode=large`, ['Electronic Euphoria', 'Friday wind down'], steps('hover:.w-card', 'wait:1800')),
