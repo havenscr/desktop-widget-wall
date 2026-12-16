@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HoverTipLayer, resetTip, TIP_DELAY_MS } from '../../ui/HoverTip';
-import { HISTORY_KEY, resetHistory, useHistory, type HistoryEntry } from './history';
+import { HISTORY_KEY, noteHistory, readHistory, resetHistory, useHistory, type HistoryEntry } from './history';
 import { HistoryPanel, playedWhen, rowTip, stoppedLine } from './HistoryPanel';
 import { resetArtFailed } from './pinArtModel';
 import type { SavedItem } from './saved';
@@ -83,12 +83,18 @@ describe('the picture of a played playlist', () => {
     expect(pic()).toEqual(['look', null]);
   });
 
-  it("gives way when YouTube answers with its grey 120 by 90 stand-in, not for the song's own picture", () => {
-    show([played()], [kept({ look: LOOK })]);
+  it('gives way when YouTube answers with its grey 120 by 90 stand-in, for the cover and for the song, not for a real picture', () => {
+    show([played()], [kept({ cover: COVER, look: LOOK })]);
     const size = (w: number, h: number) => {
       Object.defineProperty(art(), 'naturalWidth', { configurable: true, value: w });
       Object.defineProperty(art(), 'naturalHeight', { configurable: true, value: h });
     };
+    size(544, 544);
+    fireEvent.load(art());
+    expect(pic()).toEqual(['cover', COVER]);
+    size(120, 90);
+    fireEvent.load(art());
+    expect(pic()).toEqual(['song', FRAME]);
     size(320, 180);
     fireEvent.load(art());
     expect(pic()).toEqual(['song', FRAME]);
@@ -137,6 +143,32 @@ describe('the text of a played playlist', () => {
     const day = (ms: number) => playedWhen(ms, NOW).day;
     expect([day(at(11, 0, 1)), day(at(10, 23, 59)), day(at(9, 12, 0)), day(at(5, 0, 1)), day(at(4, 23, 59))]).toEqual(['Today', 'Yesterday', 'Mon', 'Thu', 'Nov 4']);
     expect(playedWhen(at(4, 23, 59), NOW).time).toBe('11:59 PM');
+  });
+
+  it('turns Today into Yesterday, and a weekday into a date, at midnight while the panel stays open', async () => {
+    show([played(), played({ id: 'PLplayedRows0002', playedAt: at(5, 14, 34) })]);
+    const days = () => [...document.querySelectorAll('.wh-day')].map((d) => d.textContent);
+    expect(days()).toEqual(['Today', 'Thu']);
+    // 10:30 PM to just past midnight, with nothing else on the wall changing.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(91 * 60_000)));
+    expect(days()).toEqual(['Yesterday', 'Nov\u00a05']);
+  });
+
+  it('says a list was played to the end, as the history keeps one, also after a restart', () => {
+    resetHistory([played({ index: 102 })]);
+    expect(stoppedLine(useHistory.getState().items[0]!)).toBe('Stopped on song 102 of 102');
+    noteHistory({ kind: 'playlist', id: LIST }, { index: 101, count: 102, place: { video: SONG, at: 200 }, ended: true });
+    const [now] = useHistory.getState().items;
+    const [later] = readHistory(localStorage.getItem(HISTORY_KEY), NOW);
+    for (const e of [now!, later!]) {
+      expect(stoppedLine(e)).toBe('Played to the end');
+      expect(rowTip(e, NOW).replaceAll('\u00a0', ' ')).toBe('Plays from the top. Played to the end, started today 2:34 PM');
+    }
+    show([later!]);
+    expect(row().querySelector('.wh-meta')!.textContent).toBe('Played to the end');
+    expect(row().getAttribute('aria-label')).toMatch(/^Celestial Electronic\. Played to the end, started today 2:34\sPM\./);
+    act(() => row().click());
+    expect(playPinned).toHaveBeenCalledWith({ kind: 'playlist', id: LIST }, 'Celestial Electronic', null, true);
   });
 
   it("leaves a video's row as it was: the time on its second line, the time left on the right", () => {

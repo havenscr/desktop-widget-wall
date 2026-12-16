@@ -1,14 +1,11 @@
-import { useState, type SyntheticEvent } from 'react';
+import { useState } from 'react';
 import { rowThumb, safeThumb } from '../ytmusic/model';
 import { YtThumb } from '../ytmusic/YtParts';
 import type { HistoryEntry } from './history';
 import { ownThumb } from './OwnParts';
-import { artFailed, markArtFailed } from './pinArtModel';
+import { artFailed, isStandIn, markArtFailed } from './pinArtModel';
 import { LookCover, SquareCover } from './PlaylistCover';
 import type { SavedItem } from './saved';
-
-/** YouTube answers a missing video frame with a grey 120 by 90 picture, which loads without an error; a real one is 320 by 180. */
-const isPlaceholder = (img: HTMLImageElement) => img.naturalWidth === 120 && img.naturalHeight === 90;
 
 /**
  * The picture of a Played row. A video or live stream has its own. The history keeps no picture for a playlist, so one is found as the
@@ -45,9 +42,7 @@ export function PlayedPic({ entry, saved }: { entry: HistoryEntry; saved?: Saved
           loading="lazy"
           draggable={false}
           onError={() => failed(address!)}
-          onLoad={(e: SyntheticEvent<HTMLImageElement>) => {
-            if (isPlaceholder(e.currentTarget)) failed(address!);
-          }}
+          onLoad={(e) => (isStandIn(e.currentTarget) ? failed(address!) : undefined)}
         />
       </span>
     );

@@ -69,8 +69,8 @@ function measurePlayedLists() {
 
 const LISTS = 'Played playlists, six lists and two videos';
 const FALLBACK = 'Played playlists, missing pictures and places';
-const PICS = { [LISTS]: 'cover cover song song song look', [FALLBACK]: 'song look note note note song song' };
-const ROWS = { [LISTS]: 8, [FALLBACK]: 9 };
+const PICS = { [LISTS]: 'cover cover song song song look', [FALLBACK]: 'song song note look note note note song song' };
+const ROWS = { [LISTS]: 8, [FALLBACK]: 11 };
 const variant = (name, hist) => ({ name, q: `?${BASE}&whist=${hist}`, checks: ['.w-card'], click: steps(OPEN, 'settle:body', 'settle:body') });
 const on = (name) => (v) => v.name === name;
 
@@ -80,7 +80,7 @@ export default {
     states: [
       state('six lists and two videos', 'lists', ['Celestial Electronic', 'Stopped on song 67 of 102', 'Stopped on song 1 of 1', 'No place saved, starts from the top', 'Today', 'Yesterday', '2:34', '12:38 left'], steps(OPEN, 'is:.wh-list')),
       state('tip of a row', 'lists', ['Resume at song 67 of 102, today 2:34'], steps(OPEN, `hover:${ROW1} .wh-pic`, 'wait:1200')),
-      state('missing pictures and places', 'fallback', ['Cover does not load', 'Stopped on song 4 of 24', 'Resumes where it stopped', 'Stopped on song 4888 of 5000'], steps(OPEN, 'is:.wh-list')),
+      state('missing pictures and places', 'fallback', ['Cover does not load', 'Cover is a grey stand-in', 'Played to the end', 'Stopped on song 4 of 24', 'Resumes where it stopped', 'Stopped on song 4888 of 5000'], steps(OPEN, 'is:.wh-list')),
     ],
   },
   fit: {

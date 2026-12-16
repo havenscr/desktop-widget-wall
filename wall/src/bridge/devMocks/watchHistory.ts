@@ -13,7 +13,7 @@ import { EUPHORIA_ART, EUPHORIA_ID, motif } from './youtube';
  *   long   five entries with very long titles and channels, to check that nothing is cut
  *   lists  played playlists: two with the saved list's own cover, three with the picture of the song they stopped on (a long title, one
  *          song, stopped on song 1), one with no place and the saved list's look, and two videos beside them
- *   fallback  a cover that does not load, then also a song picture that does not, then all of them; a list that is not saved with no
+ *   fallback  a cover that does not load, one that is YouTube's grey stand-in, a list played to its end, then also a song picture that does not, then all of them; a list that is not saved with no
  *          place, one from before places were kept, one whose song has no number, a long title with long numbers, a video and a live stream
  */
 const id = (n: number): string => `hist${String(n).padStart(7, '0')}`.slice(0, 11);
@@ -27,6 +27,7 @@ function dayAt(now: number, days: number, h: number, m: number): number {
 
 const CELESTIAL_ID = 'RDCLAK5uy_mockCelestial00000000000000';
 const BROKEN_ID = 'RDCLAK5uy_mockBrokenCover0000000000000';
+const GREY_ID = 'RDCLAK5uy_mockGreyCover00000000000000';
 const artOf = (listId: string) => `https://i.ytimg.com/s_p/${listId}/sddefault.jpg`;
 /** The invented songs the playlists stopped on, and the motif of each one's picture (null: it does not load). */
 const SONG_PICS: Record<string, number | null> = { playedsong1: 1, playedsong4: 4, playedsong6: 6, playedsong8: 8, playedsong9: 9, playedsongx: null };
@@ -47,6 +48,8 @@ function playedLists(now: number): HistoryEntry[] {
 function playedFallbacks(now: number): HistoryEntry[] {
   return [
     { kind: 'playlist', id: BROKEN_ID, label: 'Cover does not load', playedAt: dayAt(now, 0, 9, 5), index: 3, count: 9, video: 'playedsong4', at: 61 },
+    { kind: 'playlist', id: GREY_ID, label: 'Cover is a grey stand-in', playedAt: dayAt(now, 0, 8, 30), index: 5, count: 9, video: 'playedsong9', at: 61 },
+    { kind: 'playlist', id: 'PLplayedToTheEnd1', label: 'Played to its end', playedAt: dayAt(now, 0, 7, 15), index: 102, count: 102 },
     { kind: 'playlist', id: 'PLplayedLookLast1', label: 'Song picture does not load', playedAt: dayAt(now, 1, 12, 59), index: 2, count: 8, video: 'playedsongx', at: 61 },
     { kind: 'playlist', id: 'PLplayedNothing01', label: 'Nothing loads', playedAt: dayAt(now, 2, 10, 10), index: 2, count: 8, video: 'playedsongx', at: 61 },
     { kind: 'playlist', id: 'PLplayedNoPlace01', label: 'Not saved, no place', playedAt: dayAt(now, 3, 22, 58) },
@@ -71,12 +74,14 @@ export function seedPlayedLists(): void {
         ]
       : [
           { kind: 'playlist', id: BROKEN_ID, label: 'Cover does not load', cover: artOf(BROKEN_ID) },
+          { kind: 'playlist', id: GREY_ID, label: 'Cover is a grey stand-in', cover: artOf(GREY_ID) },
           { kind: 'playlist', id: 'PLplayedLookLast1', label: 'Song picture does not load', look: { icon: 'headphones', bg: 'synth' } },
         ];
   const list = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]') as unknown[];
   localStorage.setItem(SAVED_KEY, JSON.stringify([...list, ...saved]));
   devArts.set(artOf(CELESTIAL_ID), motif(0));
   devArts.set(artOf(BROKEN_ID), 'data:image/png;base64,broken');
+  devArts.set(artOf(GREY_ID), `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90"><rect width="120" height="90" fill="#ccc"/></svg>')}`);
   const before = ownThumb.url;
   ownThumb.url = (v) => {
     if (!(v in SONG_PICS)) return before(v);

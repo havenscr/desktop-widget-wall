@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PinGlyph, ServiceBadge } from './PinGlyph';
-import { artFailed, markArtFailed, pinArt } from './pinArtModel';
+import { artFailed, isStandIn, markArtFailed, pinArt } from './pinArtModel';
 import { useYtCover } from './PlaylistCover';
 import { LOOK_ICONS, lookCss } from './rowLook';
 import { artBackground, type PinShown } from './pins';
@@ -27,6 +27,10 @@ export function PinArtSquare({ shown, badge = true, size = 18 }: { shown: Pick<P
   }
   const address = shown.kind === 'twitch' ? null : kept ?? shown.art ?? (watchList ? read?.thumbs[0] ?? null : null);
   const cover = address && !artFailed(address) ? address : null;
+  const failed = () => {
+    markArtFailed(cover!);
+    rerender((n) => n + 1);
+  };
   return (
     <i className="u-pin-art" ref={watchList ? mark : undefined} style={{ background: artBackground(shown.key) }}>
       {cover ? (
@@ -37,10 +41,9 @@ export function PinArtSquare({ shown, badge = true, size = 18 }: { shown: Pick<P
           loading="eager"
           referrerPolicy="no-referrer"
           draggable={false}
-          onError={() => {
-            markArtFailed(cover);
-            rerender((n) => n + 1);
-          }}
+          onError={failed}
+          // Only the list's own cover: another picture here may really be 120 by 90.
+          onLoad={(e) => (kept && isStandIn(e.currentTarget) ? failed() : undefined)}
         />
       ) : (
         <PinGlyph kind={shown.kind} size={size} />

@@ -3071,9 +3071,10 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   video at a time from an order held in memory only.
 - **A playlist's row in Played** (`PlayedPic.tsx`, `HistoryPanel.tsx`): the title, "Stopped on song 67 of 102" under it, and the day over
   the clock time on the right (Today, Yesterday, the weekday for the five days before, then the date). With no place it says "No place
-  saved, starts from the top". The hover tip has the song and the full time. The history keeps no picture for a playlist, so the row
+  saved, starts from the top"; on its last song with no place, "Played to the end". The hover tip has the song and the full time. The history keeps no picture for a playlist, so the row
   finds one as it is drawn: the saved list's cover, else the picture of the song it stopped on, else the saved list's look, else the
-  music note. One that does not load gives way to the next, and nothing is stored for it. Videos and live streams keep their rows.
+  music note. One that does not load, or is YouTube's grey stand-in (120 by 90), gives way to the next, is not tried again until the wall
+  restarts (shared with the pins), and nothing is stored for it. Videos and live streams keep their rows.
   Dev: `?whist=lists|fallback`. Fit area `watch-played-lists`.
 - **Search history** (`searchHistory.ts`, `SearchedTab.tsx`, `HistoryPanel.tsx`): the panel the empty search box
   opens has a Played | Searched tab switch (tab roles; Left, Right, Home and End move between them) beside the Watch

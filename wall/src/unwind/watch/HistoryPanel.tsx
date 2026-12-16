@@ -12,6 +12,7 @@ import { SearchedTab } from './SearchedTab';
 import { useSearchHistory } from './searchHistory';
 import { closeHistory, pickHistoryTab, useWatchSearch, type HistoryTab } from './searchStore';
 import { useWatchStore } from './store';
+import { useNow } from './useNow';
 
 const PLAYS_LATER = 'Video waits until the call ends';
 
@@ -53,8 +54,12 @@ function songOf(e: HistoryEntry): string | null {
   return e.count ? `song ${e.index} of ${e.count}` : `song ${e.index}`;
 }
 
+/** A playlist played to its end: it is on its last song and the history has let its place go, so a press starts from the top. */
+const playedOut = (e: HistoryEntry): boolean => e.kind === 'playlist' && !e.video && !!e.count && e.index === e.count;
+
 /** The second line of a playlist's row: the song it stopped on, as far as the history knows it. */
 export function stoppedLine(e: HistoryEntry): string {
+  if (playedOut(e)) return 'Played to the end';
   const song = songOf(e);
   if (song) return `Stopped on ${song}`;
   return placeOf(e) ? 'Resumes where it stopped' : 'No place saved, starts from the top';
@@ -62,7 +67,7 @@ export function stoppedLine(e: HistoryEntry): string {
 
 /** A row's second line and its time in one string, for a screen reader: "channel, 9:48 PM", "Stopped on song 4 of 24, today 9:48 PM". */
 export function historyMeta(e: HistoryEntry, now: number = Date.now()): string {
-  if (e.kind === 'playlist') return `${stoppedLine(e)}, ${playedAtWords(e.playedAt, now)}`;
+  if (e.kind === 'playlist') return `${stoppedLine(e)}, ${playedOut(e) ? 'started ' : ''}${playedAtWords(e.playedAt, now)}`;
   const when = playedLabel(e.playedAt, now);
   return e.channel ? `${e.channel}, ${when}` : when;
 }
@@ -86,6 +91,8 @@ export function rowTip(e: HistoryEntry, now: number = Date.now()): string {
     const song = songOf(e);
     const when = playedAtWords(e.playedAt, now);
     if (placeOf(e)) return `Resume ${song ? `at ${song}` : 'where it stopped'}, ${when}`;
+    // The time kept is when it began, so the end is not given that time.
+    if (playedOut(e)) return `Plays from the top. Played to the end, started ${when}`;
     return `Plays from the top. ${song ? `Stopped on ${song},` : 'Played'} ${when}`;
   }
   if (resumeAt(e) !== null) return 'Plays from where it stopped';
@@ -163,6 +170,8 @@ export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = ()
   const [stop, setStop] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => pruneHistory(), []);
+  // Redraws at local midnight, so "Today" turns "Yesterday" while the panel stays open.
+  useNow();
 
   const rowButtons = () => [...(listRef.current?.querySelectorAll<HTMLElement>('button.wh-play') ?? [])];
   const onKeyDown = (e: KeyboardEvent) => {
