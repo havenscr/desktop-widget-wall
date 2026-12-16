@@ -55,7 +55,8 @@ describe('Pin to the left in the Watch list row menu', () => {
     for (const label of ['Night drive mix', 'Lofi radio', 'Rain playlist', 'pixel_harbor']) {
       await openOn(label);
       expect(names().at(-1), label).toBe('Pin to the left');
-      expect(names()[2], label).toBe('Tags');
+      // A playlist's menu starts with Songs.
+      expect(names()[label === 'Rain playlist' ? 3 : 2], label).toBe('Tags');
       fireEvent.keyDown(document, { key: 'Escape' });
       await flush();
     }

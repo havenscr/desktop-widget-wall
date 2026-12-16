@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type FocusEvent, type SetStateAction, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type FocusEvent, type SetStateAction, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import {
   IconBrandTwitch,
   IconBrandYoutube,
@@ -23,6 +23,7 @@ import { useSignalStore } from '../../signals/store';
 import { useToolsStore } from '../../tools/store';
 import { tip } from '../../ui/HoverTip';
 import { DriveInFrame } from './DriveInFrame';
+import { openList } from './songsPage';
 import { kindName, validId, type WatchKind, type WatchRef } from './links';
 import { lookFor } from './looks';
 import { playerLink } from './PlayerFrame';
@@ -386,6 +387,45 @@ function ChannelLine({ name, videoId, setOpenFailed }: { name: string; videoId: 
   );
 }
 
+/** What plays, by name. A playlist's name is a button (a chevron after it, as on the channel line) that opens its songs page. */
+function NowTitle({ list, children, ...rest }: { list: string | null; children: string } & Record<string, unknown>) {
+  // One element for as long as the name is the same, so the title is measured only when it changes (a player reports each second).
+  const link = useMemo(
+    () => (
+      <>
+        {children.slice(0, children.lastIndexOf(' ') + 1)}
+        <span className="w-title-last">
+          {children.slice(children.lastIndexOf(' ') + 1)}
+          <IconChevronRight className="w-by-chev" size="0.75em" stroke={2.25} aria-hidden="true" />
+        </span>
+      </>
+    ),
+    [children],
+  );
+  const size = { top: 48, boxH: 106, lh: 1.1 };
+  if (!list)
+    return (
+      <FitTitle {...size} className="w-title" {...rest}>
+        {children}
+      </FitTitle>
+    );
+  return (
+    <FitTitle {...size} as="button" type="button" className="w-title w-title-link" aria-label={`Songs in ${children}`} data-opener="nowplaying-list" {...rest} onClick={() => openList({ kind: 'playlist', id: list, name: children, opener: 'nowplaying-list' })}>
+      {link}
+    </FitTitle>
+  );
+}
+
+/** "Playing <the owner's playlist>": the name opens its songs page. */
+function ListLine({ listId, name }: { listId: string; name: string }) {
+  return (
+    <button type="button" className="own-playing w-ownlink" data-opener="nowplaying-list" aria-label={`Songs in ${name}`} {...tip('See its songs')} onClick={() => openList({ kind: 'own', id: listId, name, opener: 'nowplaying-list' })}>
+      <span className="u-ell">Playing {name}</span>
+      <IconChevronRight size={20} stroke={2.25} aria-hidden="true" />
+    </button>
+  );
+}
+
 /** The Next line (a playlist of the owner's own): "Next" and the title of the video after this one. */
 function NextLine({ own }: { own: OwnView }) {
   return (
@@ -514,7 +554,7 @@ export function useControlsFade(canRest: boolean, peek: boolean) {
  * usual); Space plays or pauses when the focus is on the page, the stage or the left block outside
  * a button (a focused button keeps its own Space press), never in a field; Escape stops the video
  * unless the focus is in a field, on a link, a radio or a button outside the control row, or a
- * sheet, drawer, dialog or menu is open (those take Escape first). The row has no Stop for
+ * sheet, drawer, dialog or menu is open, or it is on the songs page (those take Escape first). The row has no Stop for
  * YouTube, so Escape on one of its buttons (Mute, Play and the rest) is how a keyboard stops. Mounted only with the Watch panel, so no key reaches the video from another place or tab.
  */
 function useWatchKeys(on: boolean, youtube: boolean, wake: () => void) {
@@ -535,7 +575,8 @@ function useWatchKeys(on: boolean, youtube: boolean, wake: () => void) {
       const rowButton = e.key === 'Escape' && control instanceof HTMLButtonElement && !control.hasAttribute('role') && control.closest('.w-ctl') !== null && control.closest('[role="menu"], [role="dialog"], [role="listbox"]') === null;
       if (control && !rowButton) return;
       if (e.key === 'Escape') {
-        if (somethingOpen()) return;
+        // On the songs page Escape is the way back: what plays beside it goes on.
+        if (somethingOpen() || t?.closest('.w-songspage')) return;
         // Taken here, so the same press does not also leave fullscreen (a second Escape does).
         e.preventDefault();
         useWatchStore.getState().stop();
@@ -709,11 +750,8 @@ export function WatchPanel() {
     <div className="w-panel" role="tabpanel" id={WATCH_PANEL_ID} aria-labelledby={WATCH_TAB_ID} data-state="playing" data-ctl={ctl}>
       <div className="w-now" ref={setNowEl} data-ctl={ctl} {...zone()}>
         <span className="u-k u-src">{own ? `Your playlist · ${own.place} of ${own.count}` : kindName(playing.kind)}</span>
-        <FitTitle
-          top={48}
-          boxH={106}
-          lh={1.1}
-          className="w-title"
+        <NowTitle
+          list={playing.kind === 'playlist' && !own ? playing.id : null}
           {...tip(
             <>
               {shownTitle}
@@ -727,7 +765,7 @@ export function WatchPanel() {
           )}
         >
           {shownTitle}
-        </FitTitle>
+        </NowTitle>
         {channel ? <ChannelLine name={channel} videoId={own ? own.videoId : single ? playing.id : null} setOpenFailed={setOpenFailed} /> : null}
         <div className="w-sub" title="It plays on when you go to Listen or another place. It stops by itself when the screens or the display go off, Windows locks or a call starts.">
           {own?.note ? (
@@ -744,7 +782,7 @@ export function WatchPanel() {
           ) : paused ? (
             'Paused'
           ) : own ? (
-            <span className="own-playing u-ell">Playing {own.name}</span>
+            <ListLine listId={own.listId} name={own.name} />
           ) : (
             'Playing on the wall'
           )}

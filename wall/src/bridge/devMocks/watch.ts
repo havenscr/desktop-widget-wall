@@ -1,3 +1,6 @@
+import { usePlaylistNow } from '../../unwind/watch/playlistNow';
+import { useSongJump } from '../../unwind/watch/songJump';
+import { openList, useSongRows } from '../../unwind/watch/songsPage';
 import type { ReactNode } from 'react';
 import { createElement as h } from 'react';
 import type { WatchRef } from '../../unwind/watch/links';
@@ -459,6 +462,30 @@ function mockPlayer(kind: string, state: string | null): void {
   if (state === 'paused') st.setPaused(true);
 }
 
+/**
+ * `?wsongs=`: the songs page of a playlist is open. `music` (a YouTube Music list, square cover), `yt` (41 videos, some greyed), `one`
+ * (one song), `many` (200 songs, four pages), `own` (the first playlist made on the wall; needs `wown=`), `on` (`music`, playing its
+ * fourth song), `lost` (`on`, with a pressed song the player does not have). With `ytlib=` (`long`, `empty`, `gone`, `spent`, `slow`)
+ * or `youtube=off` it shows that state. Only the page: nothing plays but in `on` and `lost`.
+ */
+function openMockSongs(what: string): void {
+  const own = useWatchStore.getState().saved.find((i) => i.kind === 'own');
+  if (what === 'own') return void (own && openList({ kind: 'own', id: own.id }));
+  const id = what === 'one' ? 'PLmockSongsOne0001' : what === 'many' ? 'PLmockSongsMany001' : what === 'yt' ? 'PLmockSongsList001' : EUPHORIA_ID;
+  const name = what === 'one' ? 'One good song' : what === 'many' ? 'Two hundred songs' : what === 'yt' ? 'Night Drive' : 'Electronic Euphoria';
+  const long = knob('ytlib') === 'long';
+  openList({ kind: 'playlist', id, name: long ? `${name}, the whole long evening on the harbor with the windows open and the radio low` : name, cover: id === EUPHORIA_ID ? EUPHORIA_ART : null });
+  if (what !== 'on' && what !== 'lost') return;
+  useWatchStore.getState().playPinned({ kind: 'playlist', id }, name);
+  // The rows' own ids, as the player would name them once it runs.
+  setTimeout(() => {
+    const ids = useSongRows.getState().items.map((v) => v.id);
+    usePlaylistNow.setState({ key: `playlist:${id}`, ids, title: useSongRows.getState().items[3]?.title ?? null });
+    useWatchStore.getState().setReport({ started: true, time: 66, duration: 214, count: ids.length, index: 3 });
+    if (what === 'lost') useSongJump.setState({ missing: { key: `playlist:${id}`, video: ids[6]!, place: 6 } });
+  }, 300);
+}
+
 /** `?wmeta`: the mock player's title and channel, passed through the frame's own gate (`takeVideoInfo`). */
 function mockMeta(item: WatchRef, meta: string | null): void {
   if (item.kind === 'twitch' || (meta !== 'title' && meta !== 'long' && meta !== 'other')) return;
@@ -668,6 +695,8 @@ export function registerWatchMocks(): void {
         setOwnRepeatOne(repeat === 'one');
       } else useEmbedModes.setState({ shuffle: pm.includes('shuffle'), repeat });
     }
+    const songs = knob('wsongs');
+    if (songs) openMockSongs(songs);
     const sleep = knob('wsleep');
     if (sleep === 'end') void endSleepNow();
     else if (sleep !== null && Number.isFinite(Number(sleep)) && Number(sleep) > 0) startSleepAt(Date.now() + Number(sleep) * 60_000, 30);

@@ -5,6 +5,7 @@ import { quietFocus, tip } from '../ui/HoverTip';
 import { officeSpeaker } from '../home/pcSpeaker';
 import { useSonos } from '../home/useSonos';
 import type { WatchKind } from './watch/links';
+import { openList } from './watch/songsPage';
 import { PinArtSquare } from './watch/PinArt';
 import { playPinnedSpotify } from './spotify/playItem';
 import { useListenSource } from './spotify/model';
@@ -139,6 +140,7 @@ function Pins({ onMenu }: { onMenu: (open: boolean) => void }) {
                 buttons.current[i] = el;
               }}
               type="button"
+              data-opener={`pin:${i}`}
               className={`u-pin${item ? '' : ' add'}${lit ? ' on' : ''}`}
               aria-pressed={item ? lit : undefined}
               aria-haspopup="menu"
@@ -208,6 +210,7 @@ function PlacedMenu({ index, item, places, saved, byKeyboard, onClose }: { index
       onPick={(key) => usePins.getState().pin(index, key)}
       onRemove={() => usePins.getState().unpin(index)}
       onOpenWatch={() => useWatchStore.getState().setTab('watch')}
+      onSongs={item?.kind === 'playlist' ? () => openList({ kind: 'playlist', id: item.id, name: item.name, cover: item.cover ?? item.art, opener: `pin:${index}` }) : undefined}
       onClose={onClose}
     />
   );

@@ -1,3 +1,4 @@
+import { useMusicLists } from '../ytmusic/musicLists';
 import { create } from 'zustand';
 import { youtube, type YtVideo } from '../../music/youtube';
 import { MAX_PAGES, mergePage, ytProblem, type YtProblem } from '../ytmusic/model';
@@ -5,7 +6,9 @@ import { readYoutubeStatus } from '../ytmusic/status';
 import { validId } from './links';
 import { useOwnLists } from './ownLists';
 import { cleanText, MAX_LABEL } from './saved';
-import { openerEl, useWatchSearch } from './searchStore';
+import { openerEl, resetWatchSearch, useWatchSearch } from './searchStore';
+import { usePlaceStore } from '../../state/places';
+import { setFollow } from './ownPlay';
 import { useWatchStore } from './store';
 
 /**
@@ -36,6 +39,8 @@ export const useSongRows = create<SongRows>(() => blank(null));
 
 /** Each opening has its own number: an answer for a page that was left, or opened again, is dropped. */
 let opening = 0;
+/** The page was opened while the Watch card was not on screen: the card's first drawing must not clear it. */
+let arriving = false;
 
 /** What opens a songs page. Only `kind` and `id` are needed; the rest shows at once while the page is read. */
 export interface ListRef {
@@ -60,12 +65,21 @@ export function openList(ref: ListRef): boolean {
   if (ref.kind === 'own' && !useOwnLists.getState().lists[ref.id]) return false;
   const watch = useWatchStore.getState();
   const held = watch.saved.find((i) => i.kind === ref.kind && i.id === ref.id);
+  // The card starts clean each time it is drawn: opened from another tab or place, nothing it held before counts.
+  arriving = document.querySelector('.w-card') === null;
+  if (arriving) resetWatchSearch();
   const s = useWatchSearch.getState();
   const from = s.page ? 'channel' : s.open && s.found && !s.found.loading ? 'results' : 'list';
   const top = document.querySelector('.w-card .ws-scroll')?.scrollTop ?? 0;
   const opener = ref.opener ?? null;
-  const count = typeof ref.count === 'number' && Number.isFinite(ref.count) && ref.count > 0 ? Math.floor(ref.count) : null;
+  // The count of the result it was opened from, else the one Listen keeps with its own lists. Never a read of its own.
+  const told = ref.count ?? (ref.kind === 'playlist' ? useMusicLists.getState().lists.find((l) => l.id === ref.id)?.count : null);
+  const count = typeof told === 'number' && Number.isFinite(told) && told > 0 ? Math.floor(told) : null;
   watch.setTab('watch');
+  usePlaceStore.getState().setActive('unwind');
+  // The playlist editor and the follow view give the card up, as they do for a channel page.
+  useOwnLists.getState().setOpen(null);
+  setFollow(false);
   opening += 1;
   useSongRows.setState(blank(ref.kind === 'playlist' ? ref.id : null), true);
   useWatchSearch.setState({
@@ -78,6 +92,13 @@ export function openList(ref: ListRef): boolean {
   return true;
 }
 
+/** The Watch card is drawn: it starts from the default list, unless a songs page was just opened for it. */
+export function startWatchCard(): void {
+  if (!arriving) return resetWatchSearch();
+  // Let go a moment later: a development build runs the card's first effects twice.
+  setTimeout(() => (arriving = false), 0);
+}
+
 /** Leave the songs page for what it opened over: the results (they put their own scroll and focus back), the channel page or the list. */
 export function closeSongs(): void {
   const { songs } = useWatchSearch.getState();
@@ -87,7 +108,8 @@ export function closeSongs(): void {
   useSongRows.setState(blank(null), true);
   if (songs.from !== 'results' && songs.opener) {
     const { opener } = songs;
-    setTimeout(() => openerEl(opener)?.focus(), 0);
+    // A row that is no longer shown (filtered out, or only in the Library) leaves the focus on the list's first row, never on the page.
+    setTimeout(() => (openerEl(opener) ?? document.querySelector<HTMLElement>('.w-card .w-play, .w-card .w-paste'))?.focus(), 0);
   }
 }
 
@@ -130,6 +152,7 @@ export function retrySongs(): void {
 /** Tests only. */
 export function resetSongs(): void {
   opening += 1;
+  arriving = false;
   useSongRows.setState(blank(null), true);
   useWatchSearch.setState({ songs: null });
 }

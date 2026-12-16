@@ -1,4 +1,4 @@
-import { IconArrowsExchange, IconDeviceTv, IconPinnedOff } from '@tabler/icons-react';
+import { IconArrowsExchange, IconDeviceTv, IconPinnedOff, IconPlaylist } from '@tabler/icons-react';
 import { useRef, useState } from 'react';
 import { tip } from '../../ui/HoverTip';
 import { PinGlyph } from './PinGlyph';
@@ -20,6 +20,8 @@ export interface PinMenuProps {
   onPick: (key: string) => void;
   onRemove: () => void;
   onOpenWatch: () => void;
+  /** "Songs" (a pinned YouTube playlist): opens its songs page, which takes the focus. */
+  onSongs?: () => void;
   /** Closes the menu; `restore` is true when focus should go back to the pin. */
   onClose: (restore: boolean) => void;
   byKeyboard?: boolean;
@@ -33,7 +35,7 @@ export interface PinMenuProps {
  * An empty place opens the list at once ("Pin from the Watch list"); a pin opens Replace and Remove,
  * and Replace brings the list.
  */
-export function PinMenu({ items, listHasItems, pinned, name, onPick, onRemove, onOpenWatch, onClose, byKeyboard = false }: PinMenuProps) {
+export function PinMenu({ items, listHasItems, pinned, name, onPick, onRemove, onOpenWatch, onSongs, onClose, byKeyboard = false }: PinMenuProps) {
   const menu = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -50,6 +52,19 @@ export function PinMenu({ items, listHasItems, pinned, name, onPick, onRemove, o
       {view === 'root' ? (
         <>
           <div className="u-pin-menu-title">{name}</div>
+          {onSongs ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onSongs();
+                closeRef.current(false);
+              }}
+            >
+              <IconPlaylist size={20} aria-hidden="true" />
+              <span>Songs</span>
+            </button>
+          ) : null}
           <button type="button" role="menuitem" onClick={() => setView('list')}>
             <IconArrowsExchange size={20} aria-hidden="true" />
             <span>Replace</span>

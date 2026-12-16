@@ -1,0 +1,218 @@
+/* The songs page of the Watch card (unwind/watch/SongsPage.tsx, drawing 1B) and the chevrons that open it (SongsButton.tsx, drawing
+   2A). The page wears Listen's own classes (.sp-songs, .yt-songs, .yt-row); this file holds what differs in the Watch card. */
+
+/* The card grows to the left to the width of Listen's tall card; its right edge, top and 630 px height (.own-tall) stay. It snaps, as
+   results, history and the editor do. */
+.w-card.songs {
+  width: 833px;
+  margin-left: -293px;
+}
+/* Opened from a channel page: that page waits under the songs page. */
+.ws[hidden] {
+  display: none;
+}
+
+/* ---- the page ---- */
+.w-songspage {
+  --yt-sb: 20px;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
+.w-songspage:focus {
+  outline: none;
+}
+.w-songspage .sp-back {
+  width: 40px;
+  height: 40px;
+}
+.w-songspage.yt-songs.tall .yt-songthumb.square {
+  width: 248px;
+  height: 248px;
+}
+/* A mosaic, a first picture or the owner's look fills the cover's 16:9 box. */
+.w-songcover {
+  position: relative;
+  overflow: hidden;
+}
+.w-songcover > .w-thumbpic {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.w-songspage .yt-scroll {
+  flex: 1;
+  min-width: 0;
+}
+/* A song the player does not have: its words take the room a greyed row's words take. */
+.yt-row.lost .yt-chan {
+  margin-right: 90px;
+}
+.yt-row.lost .yt-len {
+  color: #ffd27a;
+}
+.w-songspage .yt-play[aria-disabled='true'] {
+  cursor: default;
+}
+
+/* ---- the chevron ---- */
+.w-songsbtn {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--tx);
+  cursor: pointer;
+}
+/* The drawn box. In a 40 px row it is 34 px, so two rows' boxes never touch; the button stays 40. */
+.w-songsbtn::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.w-songsbtn > svg {
+  position: relative;
+}
+.w-list.m-small .w-songsbtn::before {
+  inset: 0;
+}
+.w-songsbtn:hover {
+  color: var(--cyan);
+}
+.w-songsbtn:hover::before {
+  background: rgba(53, 230, 234, 0.16);
+}
+.w-songsbtn:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -1px;
+}
+/* Over a picture: the large view, and the results. */
+.w-list.m-large .w-row > .w-songsbtn {
+  position: absolute;
+  top: 2px;
+  right: 74px;
+}
+.w-list.m-large .w-row > .w-songsbtn::before {
+  inset: 4px;
+  background: rgba(10, 7, 28, 0.88);
+}
+.w-list.m-large .w-row:has(> .w-songsbtn) .own-pill {
+  top: 46px;
+}
+.wsp-songs {
+  position: absolute;
+  top: 7px;
+  right: 44px;
+}
+.wsp-songs::before {
+  inset: 3px;
+  background: rgba(10, 7, 30, 0.82);
+}
+/* The plus and the chevron have the top of the cover; the count keeps its foot. */
+.wsp-item:has(> .wsp-songs) .wsp-count {
+  justify-content: flex-end;
+  box-sizing: border-box;
+  padding-bottom: 8px;
+}
+.wcp-item:has(> .wcp-songs) > .wcp-play {
+  padding-right: 92px;
+}
+.wcp-songs {
+  position: absolute;
+  top: 50%;
+  right: 42px;
+  transform: translateY(-50%);
+}
+/* The Library's list and small views show a row's actions over its end while the row is pointed at or holds the focus: the chevron is one of them. */
+.lib .lib-grid:is(.m-list, .m-small) .w-row > .w-songsbtn {
+  display: none;
+  position: absolute;
+  top: 50%;
+  right: 76px;
+  transform: translateY(-50%);
+  background: #1a1535;
+}
+.lib .lib-grid:is(.m-list, .m-small) .w-row:is(:hover, :focus-within) > .w-songsbtn {
+  display: grid;
+}
+.lib .lib-grid.m-list .w-row:has(> .w-songsbtn):is(:hover, :focus-within) .w-play > .w-label:last-child {
+  padding-right: 120px;
+}
+
+/* ---- the now-playing name ---- */
+/* The chevron stays with the last word, never alone on a line. */
+.w-title-last {
+  white-space: nowrap;
+}
+.w-title-link {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.w-title-link .w-by-chev {
+  vertical-align: -0.08em;
+  margin-left: 0.1em;
+  color: var(--cyan);
+}
+.w-title-link:hover {
+  color: var(--cyan);
+}
+.w-title-link:focus-visible,
+.w-ownlink:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.w-ownlink {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  color: var(--cyan);
+  cursor: pointer;
+}
+.w-ownlink > svg {
+  flex: none;
+}
+.w-ownlink:hover {
+  color: var(--tx);
+}
+
+/* ---- what the wide card covers: as under Listen's tall card, the work layer goes and the bottom row drops back ---- */
+.main:has(.w-card.songs) > .u-work {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--u-work-out, 400ms) ease,
+    visibility 0s linear var(--u-work-out, 400ms);
+}
+.main[data-place='unwind'][data-work-shown]:has(.w-card.songs) .u-foot,
+.main[data-place='unwind'][data-work-shown]:has(.w-card.songs) .u-office-slot {
+  transform: translateY(0);
+  transition: transform 200ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .main:has(.w-card.songs) > .u-work,
+  .main[data-place='unwind'][data-work-shown]:has(.w-card.songs) .u-foot,
+  .main[data-place='unwind'][data-work-shown]:has(.w-card.songs) .u-office-slot {
+    transition: none;
+  }
+}
