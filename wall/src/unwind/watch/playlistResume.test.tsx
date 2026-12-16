@@ -9,7 +9,7 @@ import { lastPlace, loadLastOwn } from '../lastOwn';
 import { resetLastPlayed, useLastPlayed } from '../lastPlayed';
 import { HISTORY_KEY, placeOf, readHistory, resetHistory, useHistory, type HistoryEntry } from './history';
 import { playHistory, rowTip } from './HistoryPanel';
-import { framePoster, RESUME_WAIT_MS } from './PlayerFrame';
+import { framePoster, RESUME_INDEX_MS, RESUME_WAIT_MS, SEEK_SETTLE_MS, STRAY_ID_MS } from './PlayerFrame';
 import { resetPlayModes, useEmbedModes } from './playModes';
 import { SAVED_KEY } from './saved';
 import { resetWatch, useWatchStore } from './store';
@@ -94,6 +94,8 @@ async function reachSongThree(shuffle = false) {
   say({ currentTime: 42.7 });
 }
 
+const leave = () => act(() => void window.dispatchEvent(new Event('pagehide')));
+
 async function pressResume() {
   await act(async () => screen.getByRole('button', { name: 'Resume' }).click());
   await flush();
@@ -155,7 +157,7 @@ describe('a playlist remembers its place', () => {
     say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
     // Row 4 of the mixed order is row 3 of the list as it loads.
     expect(moves()).toEqual([cmd('playVideoAt', [2])]);
-    say({ ...song(IDS, 2), playerState: 1 });
+    say({ ...song(IDS, 2), playerState: 1, duration: 180 });
     expect(moves()).toEqual([cmd('playVideoAt', [2]), cmd('seekTo', [42, true]), cmd('setShuffle', [true])]);
     expect(useEmbedModes.getState().shuffle).toBe(true);
     expect(entry()).toMatchObject({ video: vid(3), at: 42, shuffle: true });
@@ -229,6 +231,22 @@ describe('a playlist remembers its place', () => {
     expect(onDisk()!.at).toBe(47);
   });
 
+  it('a late report for the song before never takes the place of the one now on, and its seconds go on', async () => {
+    await reachSongThree();
+    say({ ...song(IDS, 3), currentTime: 0, duration: 200 });
+    await flush(1100);
+    say({ currentTime: 1 });
+    say({ videoData: { video_id: vid(3), title: 'Song 3' } });
+    await flush(1100);
+    say({ currentTime: 2 });
+    leave();
+    expect(onDisk()).toMatchObject({ video: vid(4), at: 1, index: 4 });
+    await flush(STRAY_ID_MS);
+    say({ currentTime: 6 });
+    leave();
+    expect(onDisk()).toMatchObject({ video: vid(4), at: 6 });
+  });
+
   it('a stop keeps the place, shuffle too', async () => {
     await reachSongThree(true);
     act(() => useWatchStore.getState().stop());
@@ -259,7 +277,7 @@ describe('resuming', () => {
     await resumed();
     say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
     expect(lastSound()).toBe(cmd('mute'));
-    say({ ...song(IDS, 2), playerState: 1 });
+    say({ ...song(IDS, 2), playerState: 1, duration: 180 });
     expect(lastSound()).toBe(cmd('unMute'));
   });
 
@@ -270,6 +288,232 @@ describe('resuming', () => {
     await flush(RESUME_WAIT_MS + 10);
     expect(lastSound()).toBe(cmd('unMute'));
     expect(moves()).toEqual([]);
+  });
+
+  const DONE = [cmd('playVideoAt', [2]), cmd('seekTo', [42, true]), cmd('setShuffle', [true])];
+  const KEPT = { video: vid(3), at: 42, index: 3, count: 5, shuffle: true };
+
+  it('a slow start: the wait begins again at the jump, so the seek and shuffle still come', async () => {
+    await resumed();
+    say({ playerState: 1 }, 'initialDelivery');
+    await flush(RESUME_WAIT_MS - 1000);
+    say(song(IDS, 0));
+    expect(moves()).toEqual([cmd('playVideoAt', [2])]);
+    await flush(RESUME_WAIT_MS - 1000);
+    expect(lastSound()).toBe(cmd('mute'));
+    say({ ...song(IDS, 2), playerState: 1, currentTime: 0, duration: 180 });
+    expect(moves()).toEqual(DONE);
+    leave();
+    expect(onDisk()).toMatchObject(KEPT);
+  });
+
+  it('a jump that gets nowhere is still given up, with sound', async () => {
+    await resumed();
+    say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
+    await flush(RESUME_WAIT_MS - 100);
+    expect(lastSound()).toBe(cmd('mute'));
+    await flush(200);
+    expect(lastSound()).toBe(cmd('unMute'));
+    expect(moves()).toEqual([cmd('playVideoAt', [2])]);
+  });
+
+  it('a pause before the videos are named stops the wait: after play the jump still comes', async () => {
+    await resumed();
+    say({ playerState: 1 }, 'initialDelivery');
+    await flush(3000);
+    act(() => useWatchStore.getState().setPaused(true));
+    await flush(60_000);
+    act(() => useWatchStore.getState().setPaused(false));
+    // What was left of the wait, not a new one.
+    await flush(RESUME_WAIT_MS - 3000 - 100);
+    expect(lastSound()).not.toBe(cmd('unMute'));
+    say({ ...song(IDS, 0), playerState: 1 });
+    expect(moves()).toEqual([cmd('playVideoAt', [2])]);
+    // And the jump has a whole wait of its own, not the little that was left.
+    await flush(RESUME_WAIT_MS - 100);
+    say({ ...song(IDS, 2), playerState: 1, duration: 180 });
+    expect(moves()).toEqual(DONE);
+  });
+
+  it('a pause does not make the silence longer: what was left of the wait runs on', async () => {
+    await resumed();
+    say({ playerState: 1 }, 'initialDelivery');
+    await flush(3000);
+    act(() => useWatchStore.getState().setPaused(true));
+    await flush(60_000);
+    act(() => useWatchStore.getState().setPaused(false));
+    await flush(RESUME_WAIT_MS - 3000 + 100);
+    expect(lastSound()).toBe(cmd('unMute'));
+  });
+
+  it('a pause and a long buffering after the jump do not use the wait up either', async () => {
+    await resumed();
+    say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
+    act(() => useWatchStore.getState().setPaused(true));
+    await flush(60_000);
+    act(() => useWatchStore.getState().setPaused(false));
+    say({ playerState: 3 });
+    await flush(60_000);
+    say({ ...song(IDS, 2), playerState: 1, duration: 180 });
+    expect(moves()).toEqual(DONE);
+  });
+
+  it('the right index with the song before still named is not the song: the seek waits for its id', async () => {
+    await resumed();
+    say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
+    say({ playlistIndex: 2, videoData: { video_id: vid(1), title: 'Song 1' }, playerState: 1, duration: 100 });
+    // The song's own length may come before its id: the id is still what counts.
+    say({ duration: 180 });
+    await flush(RESUME_INDEX_MS + 500);
+    say({ currentTime: 3 });
+    expect(moves()).toEqual([cmd('playVideoAt', [2])]);
+    expect(lastSound()).toBe(cmd('mute'));
+    leave();
+    expect(onDisk()).toMatchObject(KEPT);
+    say({ videoData: { video_id: vid(3), title: 'Song 3' } });
+    expect(moves()).toEqual(DONE);
+  });
+
+  it('a player that names no song after the jump: the index is believed once it has played a while', async () => {
+    await resumed();
+    say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
+    say({ playlistIndex: 2, duration: 180 });
+    await flush(RESUME_INDEX_MS + 500);
+    say({ currentTime: 0 });
+    // Not before it says it plays.
+    expect(moves()).toEqual([cmd('playVideoAt', [2])]);
+    say({ playerState: 1 });
+    await flush(RESUME_INDEX_MS - 100);
+    say({ currentTime: 1 });
+    expect(moves()).toHaveLength(1);
+    await flush(200);
+    say({ currentTime: 2 });
+    expect(moves()).toEqual(DONE);
+  });
+
+  it('the seek waits for the song\'s own length, never the one of the song before', async () => {
+    await resumed({ at: 150 });
+    say({ playerState: 1, duration: 100 }, 'initialDelivery');
+    say(song(IDS, 0));
+    // One more word about the song before, after the jump.
+    say({ videoData: { video_id: vid(1), title: 'Song 1' }, duration: 100 });
+    say({ ...song(IDS, 2), playerState: 1 });
+    expect(moves()).toEqual([cmd('playVideoAt', [2])]);
+    say({ duration: 180 });
+    expect(moves()).toEqual([cmd('playVideoAt', [2]), cmd('seekTo', [150, true]), cmd('setShuffle', [true])]);
+  });
+
+  it.each([[400], [177]])('%i seconds kept for a song of 180: no seek, the song from its top, shuffle still back', async (at) => {
+    await resumed({ at });
+    say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
+    say({ ...song(IDS, 2), playerState: 1, duration: 180 });
+    expect(moves()).toEqual([cmd('playVideoAt', [2]), cmd('setShuffle', [true])]);
+    expect(lastSound()).toBe(cmd('unMute'));
+    await flush(2000);
+    say({ currentTime: 2 });
+    leave();
+    expect(onDisk()).toMatchObject({ video: vid(3), at: 2, shuffle: true });
+  });
+
+  it('a length that never comes: no seek, but shuffle is back and the sound is on', async () => {
+    await resumed();
+    say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
+    say({ ...song(IDS, 2), playerState: 1 });
+    await flush(RESUME_WAIT_MS + 100);
+    expect(moves()).toEqual([cmd('playVideoAt', [2]), cmd('setShuffle', [true])]);
+    expect(lastSound()).toBe(cmd('unMute'));
+  });
+
+  /** Song 3 sought to, and a report from before the seek right after it. */
+  async function soughtThenOld() {
+    await resumed();
+    say({ ...song(IDS, 0), playerState: 1 }, 'initialDelivery');
+    say({ ...song(IDS, 2), playerState: 1, duration: 180 });
+    expect(moves()).toEqual(DONE);
+    await flush(1100);
+    say({ currentTime: 0 });
+  }
+
+  it.each([
+    ['the page closing', leave],
+    ['a pause', () => act(() => useWatchStore.getState().setPaused(true))],
+    ['a stop', () => act(() => useWatchStore.getState().stop())],
+  ])('a time from before the seek is not kept by %s right after it', async (_name, end) => {
+    await soughtThenOld();
+    end();
+    expect(onDisk()).toMatchObject(KEPT);
+  });
+
+  it('once the seek shows, or a while after it, the seconds are followed again', async () => {
+    await soughtThenOld();
+    await flush(1100);
+    say({ currentTime: 43 });
+    leave();
+    expect(onDisk()!.at).toBe(43);
+    act(() => useWatchStore.getState().stop());
+    cleanup();
+    await soughtThenOld();
+    await flush(SEEK_SETTLE_MS);
+    say({ currentTime: 6 });
+    leave();
+    expect(onDisk()!.at).toBe(6);
+  });
+
+  describe('a list too long for the player to name whole', () => {
+    const LONG = Array.from({ length: 200 }, (_, i) => `longlist${String(i + 1).padStart(3, '0')}`);
+    const FAR = 'farawayvid1';
+    const PLACE = { video: FAR, at: 42, index: 240, count: 260, shuffle: true as const };
+
+    async function longList() {
+      await resumed(PLACE);
+      say({ ...song(LONG, 0), playerState: 1, currentTime: 0, duration: 100 }, 'initialDelivery');
+      expect(moves()).toEqual([]);
+      expect(lastSound()).toBe(cmd('unMute'));
+      await flush(16_000);
+      say({ currentTime: 16 });
+      say({ ...song(LONG, 1), currentTime: 0, duration: 100 });
+      await flush(16_000);
+      say({ currentTime: 16 });
+      leave();
+    }
+
+    it('plays from its top and keeps the place, song after song and at its end', async () => {
+      await longList();
+      expect(onDisk()).toMatchObject(PLACE);
+      say({ ...song(LONG, 199), currentTime: 0, duration: 100 });
+      say({ playerState: 0 });
+      act(() => useWatchStore.getState().stop());
+      expect(onDisk()).toMatchObject(PLACE);
+    });
+
+    it('follows again from the saved song once it comes on', async () => {
+      await longList();
+      say({ playlistIndex: 239, videoData: { video_id: FAR, title: 'Far' }, currentTime: 0, duration: 100 });
+      await flush(2000);
+      say({ currentTime: 7 });
+      leave();
+      expect(onDisk()).toMatchObject({ video: FAR, at: 7, index: 240 });
+    });
+
+    it.each(['Next', 'Previous'])('%s on Watch lets the place go', async (name) => {
+      await longList();
+      act(() => screen.getAllByRole('button', { name })[0]!.click());
+      say({ ...song(LONG, 2), currentTime: 0, duration: 100 });
+      expect(onDisk()).toMatchObject({ video: LONG[2], index: 3 });
+      expect(onDisk()).not.toHaveProperty('shuffle');
+    });
+
+    it.each(['Next', 'Previous'])('%s on Listen, which goes through Windows, lets it go too', async (name) => {
+      mocks.set('get_now_playing', () => ({ title: PL.label, artist: '', playback_status: 'playing', source_app: 'msedgewebview2.exe' }));
+      mocks.set(name === 'Next' ? 'media_next' : 'media_previous', () => null);
+      await longList();
+      act(() => useWatchStore.getState().setTab('listen'));
+      await flush(6000);
+      act(() => screen.getAllByRole('button', { name })[0]!.click());
+      await flush();
+      say({ ...song(LONG, 2), currentTime: 0, duration: 100 });
+      expect(onDisk()).toMatchObject({ video: LONG[2], index: 3 });
+    });
   });
 
   it('a song the list no longer holds: an ordinary start, no command, no error', async () => {

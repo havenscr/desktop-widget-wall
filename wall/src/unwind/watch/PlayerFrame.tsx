@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { refKey, type WatchRef } from './links';
 import { playerLink } from './playerLink';
 import { loopsAtEnd, replaysAtEnd, restoreShuffle } from './playModes';
-import { takePlaylistReport, usePlaylistNow } from './playlistNow';
+import { takePlaylistReport, usePlaylistNow, type PlaylistPlace } from './playlistNow';
 import { useWatchStore, type PlayerReport } from './store';
 import {
   commandMessage,
@@ -15,6 +15,7 @@ import {
   playerOrigin,
   readPlayerMessage,
   type PlayerInfo,
+  type PlayState,
 } from './urls';
 
 /**
@@ -35,8 +36,22 @@ export const HANDSHAKE_TRIES = 10;
 export const REPORT_EVERY_MS = 1000;
 /** A change of the level under the clock reaches the player at most this often (the last value always does). */
 export const LEVEL_EVERY_MS = 100;
-/** How long a resumed playlist may play (silently) before its saved video is on; after that it plays on as an ordinary start. */
+/**
+ * How long a resumed playlist may play (silently) before it goes to its saved video, and again, in full, from that jump until
+ * the video is on; after that it plays on as an ordinary start. Time paused or spent buffering the saved video does not count.
+ */
 export const RESUME_WAIT_MS = 8000;
+/** With no video id from the player since the jump, its index alone is believed once the right one has played this long. */
+export const RESUME_INDEX_MS = 2000;
+/** A resume this close to the video's end (or past it) starts the video from its top: a seek there would end it at once. */
+export const RESUME_END_S = 5;
+/** After the seek, times are not taken as the place until one is this near to where it went, or this long has passed. */
+export const SEEK_NEAR_S = 3;
+export const SEEK_SETTLE_MS = 5000;
+/** A late report naming another of the playlist's videos stops the place's seconds this long; then the index is believed again. */
+export const STRAY_ID_MS = 3000;
+/** The player names about the first 200 videos of a playlist: with this many ids or more, a video not among them may still be in it. */
+export const LONG_LIST_IDS = 190;
 
 export { playerLink };
 
@@ -62,10 +77,17 @@ export function takeVideoInfo(item: WatchRef, info: Pick<PlayerInfo, 'videoId' |
   if (info.title !== undefined) st.fillLabel(refKey(item), info.title);
 }
 
+/** A resume under way: `sent`, its video was asked for; since then, its `length` and when its index began to play with no id named. */
+interface Resuming extends PlaylistPlace {
+  sent: boolean;
+  length: number | null;
+  indexSince: number | null;
+}
+
 /** The place this play was asked to start at, still to be gone to; null for an ordinary start. */
-function startingPlace(): { video: string; at: number; shuffle: boolean; sent: boolean } | null {
+function startingPlace(): Resuming | null {
   const p = useWatchStore.getState().startPlace;
-  return p ? { ...p, sent: false } : null;
+  return p ? { ...p, sent: false, length: null, indexSince: null } : null;
 }
 
 function pageHidden(): boolean {
@@ -86,8 +108,10 @@ function pageHidden(): boolean {
  *
  * A playlist asked to start at a place (`startPlace`) loads as any playlist does; once the player has named its videos,
  * the saved one is found by id, started by its row, sought to its seconds, and shuffle is turned on last (it keeps the
- * video that plays). Until then it is muted and reports no place. A video the list no longer holds, or that the player
- * refuses, leaves an ordinary start.
+ * video that plays). Until then it is muted and reports no place. The seek waits for the player to name that video and its
+ * length. A video the list no longer holds, or that the player refuses, leaves an ordinary start. In a list too long for the
+ * player to name whole, the list plays from its top and the saved place is kept (`held`) until its video comes on or the
+ * owner moves to another one.
  */
 export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; title: string; shown?: boolean }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -119,11 +143,19 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
   const posted = useRef<number | null>(null);
   const volTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const volSentAt = useRef(0);
-  // A playlist's resume still to be done (`sent`: its video was asked for), the last video the player named, and whether it plays.
+  // A playlist's resume still to be done, its timer, what is left of its wait and since when that runs.
   const resume = useRef(item.kind === 'playlist' ? startingPlace() : null);
   const resumeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const resumeLeft = useRef(RESUME_WAIT_MS);
+  const resumeSince = useRef(0);
+  // The saved video is not among the ids of a long list: its place stays as it is.
+  const held = useRef(false);
+  // A resume's seek that has not shown yet: where it went, and until when times from before it may still come.
+  const seeking = useRef<{ at: number; until: number } | null>(null);
+  // The last video the player named and when, and the last state it named (both since the jump, for a resume).
   const onVideo = useRef<string | null>(null);
-  const isPlaying = useRef(false);
+  const namedAt = useRef(0);
+  const state = useRef<PlayState | null>(null);
 
   // Posts go only to the loaded frame's own window and only to the exact embed origin, never `*`.
   const post = (msg: string): boolean => {
@@ -154,6 +186,12 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
     }
   };
 
+  /** The player's ids of this playlist and the index it is on. */
+  const listNow = () => {
+    const now = usePlaylistNow.getState();
+    return { ids: now.key === refKey(item) ? now.ids : null, index: useWatchStore.getState().report.index };
+  };
+
   // The resume is over, done or given up: the sound comes on and the place is followed from here.
   const endResume = () => {
     clearTimeout(resumeTimer.current);
@@ -162,35 +200,103 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
     fullVolume();
   };
 
+  /** The saved video is on: seek (not to its very end, nor with its length unknown), shuffle, and follow it from there. */
+  const finishResume = (want: Resuming) => {
+    const at = want.length !== null && want.at < want.length - RESUME_END_S ? want.at : 0;
+    if (at > 0 && post(commandMessage('seekTo', [at, true]))) seeking.current = { at, until: Date.now() + SEEK_SETTLE_MS };
+    if (want.shuffle) restoreShuffle();
+    onVideo.current = want.video;
+    useWatchStore.getState().setReport({ place: { video: want.video, at } });
+    endResume();
+  };
+
+  /** The resume's wait runs only while it can get anywhere: never while paused, nor while the saved video buffers. */
+  const runResumeTimer = () => {
+    const want = resume.current;
+    const run = !!want && !useWatchStore.getState().paused && (want.sent ? state.current !== 'buffering' : state.current === 'playing');
+    if (run && resumeTimer.current === undefined) {
+      resumeSince.current = Date.now();
+      resumeTimer.current = setTimeout(() => {
+        // The right video plays and only its length never came: shuffle is still put back.
+        if (want.sent && state.current === 'playing' && onVideo.current === want.video) finishResume(want);
+        else endResume();
+      }, resumeLeft.current);
+    } else if (!run && resumeTimer.current !== undefined) {
+      clearTimeout(resumeTimer.current);
+      resumeTimer.current = undefined;
+      resumeLeft.current = Math.max(0, resumeLeft.current - (Date.now() - resumeSince.current));
+    }
+  };
+
   /** One report while a resume waits: ask for the saved video once its row is known, then seek and shuffle once it plays. */
-  const stepResume = () => {
+  const stepResume = (info: PlayerInfo) => {
     const want = resume.current;
     if (!want) return;
-    if (isPlaying.current && resumeTimer.current === undefined) resumeTimer.current = setTimeout(endResume, RESUME_WAIT_MS);
-    const now = usePlaylistNow.getState();
-    const ids = now.key === refKey(item) ? now.ids : null;
-    const st = useWatchStore.getState();
+    // A length that comes with another video's id is that one's.
+    if (info.duration && (info.videoId === undefined || info.videoId === want.video)) want.length = Math.floor(info.duration);
+    runResumeTimer();
+    const { ids, index } = listNow();
     if (!want.sent) {
       if (!ids) return;
       const row = ids.indexOf(want.video);
       if (row < 0) {
+        held.current = ids.length >= LONG_LIST_IDS;
         endResume();
         return;
       }
       // Asking for a row starts it, so a pause the owner pressed meanwhile holds the resume back until play.
-      if (st.paused) return;
-      if (row !== st.report.index) {
+      if (useWatchStore.getState().paused) return;
+      if (row !== index) {
         if (!post(commandMessage('playVideoAt', [row]))) return;
-        isPlaying.current = false;
+        // Whatever was heard so far was about the video before.
+        state.current = null;
+        onVideo.current = null;
+        want.length = null;
       }
       want.sent = true;
+      // The jump has the whole wait to itself.
+      clearTimeout(resumeTimer.current);
+      resumeTimer.current = undefined;
+      resumeLeft.current = RESUME_WAIT_MS;
+      runResumeTimer();
     }
-    if (!isPlaying.current || (onVideo.current !== want.video && ids?.[st.report.index] !== want.video)) return;
-    if (want.at > 0) post(commandMessage('seekTo', [want.at, true]));
-    if (want.shuffle) restoreShuffle();
-    onVideo.current = want.video;
-    st.setReport({ place: { video: want.video, at: want.at } });
-    endResume();
+    if (state.current !== 'playing') {
+      want.indexSince = null;
+      return;
+    }
+    if (onVideo.current !== want.video) {
+      // The index can come ahead of the id, so it counts only when the player names no video at all.
+      if (onVideo.current !== null || ids?.[index] !== want.video) {
+        want.indexSince = null;
+        return;
+      }
+      want.indexSince ??= Date.now();
+      if (Date.now() - want.indexSince < RESUME_INDEX_MS) return;
+    }
+    if (want.at > 0 && want.length === null) return;
+    finishResume(want);
+  };
+
+  /** The playlist's video now on becomes its place: the one the player names, when it is the one at its index (never an advert or a late report). */
+  const takePlace = () => {
+    const v = onVideo.current;
+    if (!v) return;
+    const { ids, index } = listNow();
+    const st = useWatchStore.getState();
+    if (held.current ? v !== st.startPlace?.video : ids?.[index] !== v) return;
+    held.current = false;
+    if (st.report.place?.video === v) return;
+    seeking.current = null;
+    st.setReport({ place: { video: v, at: null } });
+  };
+
+  /** Whether a time from the player is the place's own: its video is at the index, and the player names no other one (a late name is forgotten after a while). */
+  const timeIsOf = (video: string): boolean => {
+    const { ids, index } = listNow();
+    const v = onVideo.current;
+    if (!ids || !v) return false;
+    if (index >= ids.length) return v === video;
+    return ids[index] === video && (v === video || (ids.includes(v) && Date.now() - namedAt.current >= STRAY_ID_MS));
   };
 
   const followPlayer = (paused: boolean) => {
@@ -202,9 +308,18 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
 
   useEffect(() => {
     if (!youtube || poster) return;
-    playerLink.send = (func, args = []) => post(commandMessage(func, args));
+    // The owner chose another video: a place kept for one the player did not name is let go.
+    playerLink.moved = () => {
+      held.current = false;
+    };
+    playerLink.send = (func, args = []) => {
+      const sent = post(commandMessage(func, args));
+      if (sent && (func === 'nextVideo' || func === 'previousVideo')) playerLink.moved();
+      return sent;
+    };
     return () => {
       playerLink.send = () => false;
+      playerLink.moved = () => undefined;
     };
   }, [youtube, poster, target]);
 
@@ -243,17 +358,16 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
       if (info.index !== undefined) list.index = info.index;
       if (Object.keys(list).length) st.setReport(list);
       takeVideoInfo(item, info);
-      if (info.state !== undefined) isPlaying.current = info.state === 'playing';
+      if (info.state !== undefined) state.current = info.state;
       // Set when this very report ends the resume: its time is from before the seek.
       const resuming = resume.current !== null;
       if (item.kind === 'playlist') {
-        if (info.videoId !== undefined) onVideo.current = info.videoId;
-        if (resuming) stepResume();
-        else {
-          // A video that is not one of the playlist's own (an advert) never becomes its place.
-          const v = onVideo.current;
-          if (v && useWatchStore.getState().report.place?.video !== v && usePlaylistNow.getState().ids?.includes(v)) st.setReport({ place: { video: v, at: null } });
+        if (info.videoId !== undefined) {
+          onVideo.current = info.videoId;
+          namedAt.current = Date.now();
         }
+        if (resuming) stepResume(info);
+        else takePlace();
       }
       if (info.state === 'playing') {
         playingIndex.current = useWatchStore.getState().report.index;
@@ -328,7 +442,11 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
       if (info.duration !== undefined && (length > 0 || !held)) pos.duration = length;
       if (length > 0) noLength.current = false;
       const place = useWatchStore.getState().report.place;
-      if (!resuming && place && place.video === onVideo.current && info.time !== undefined) pos.place = { video: place.video, at: Math.floor(info.time) };
+      if (!resuming && place && info.time !== undefined && timeIsOf(place.video)) {
+        const seek = seeking.current;
+        if (seek && (Math.abs(info.time - seek.at) <= SEEK_NEAR_S || now >= seek.until)) seeking.current = null;
+        if (!seeking.current) pos.place = { video: place.video, at: Math.floor(info.time) };
+      }
       st.setReport(pos);
     };
     window.addEventListener('message', on);
@@ -375,6 +493,8 @@ export function PlayerFrame({ item, title, shown = true }: { item: WatchRef; tit
     if (!paused && useWatchStore.getState().report.ended) useWatchStore.getState().setReport({ ended: false });
     post(commandMessage(paused ? 'pauseVideo' : 'playVideo'));
   }, [paused, youtube, poster]);
+  // A pause stops a resume's wait where it is; play lets it run on.
+  useEffect(runResumeTimer, [paused]);
   useEffect(() => {
     if (!youtube || poster) return;
     if (muted) post(commandMessage('mute'));

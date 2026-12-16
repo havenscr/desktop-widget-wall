@@ -2989,8 +2989,15 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   the playlist from the list, a pin or Replay starts from the top. The frame loads the playlist as usual, muted, finds
   the saved video by its id in the ids the player reports (shuffle changes the rows), then sends `playVideoAt`, `seekTo`
   and, last, `setShuffle` (the mix after it is a new one). A video the list no longer holds or the player refuses leaves
-  an ordinary start with no error, and after 8 seconds of playing without reaching it the sound comes on all the same. The first
-  song never overwrites the place while that goes on, nor does a call that stops the start. The end of the last song
+  an ordinary start with no error. The wait for it is 8 seconds of playing, counted again in full from the jump and
+  standing still while paused or while the video buffers; after it the sound comes on all the same. The seek waits for the
+  player to name that video (its index alone counts only when no id comes at all, after 2 seconds of playing) and to give
+  its length; within 5 seconds of the end or past it there is no seek. Times from before the seek are not kept: the
+  seconds are followed again once one is near the target, or after 5 seconds. A video becomes the place only when the
+  player names it at the index it is on, so a late report for the one before changes nothing. The player names only about
+  the first 200 videos: in a longer list a saved video beyond them starts from the top, and its place is kept until it
+  comes on or Next or Previous is pressed (on the wall; a media key on a keyboard is not seen). The first
+  song never overwrites the place while a resume goes on, nor does a call that stops the start. The end of the last song
   clears it. One refused song in a playlist that has played leaves its entry, place and Resume alone; a playlist that
   never plays is dropped from the history as before. Repeat is not kept. Not covered: playlists made on the wall and the YouTube library's queue, which play one
   video at a time from an order held in memory only.

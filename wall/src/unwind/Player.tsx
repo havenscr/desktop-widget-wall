@@ -24,6 +24,7 @@ import { useHistory } from './watch/history';
 import { useOwnView } from './watch/ownPlay';
 import { ownThumb } from './watch/OwnParts';
 import { useWatchStore } from './watch/store';
+import { playerLink } from './watch/playerLink';
 import { cycleRepeat, playModesFor, toggleShuffle, useEmbedModes } from './watch/playModes';
 import { playlistTitleFor, usePlaylistNow } from './watch/playlistNow';
 import { AUTOPLAY_LINE, cycleQueueRepeat, musicControls, next as queueNext, playAgain, previous as queuePrevious, setQueueShuffle, useMusicView, useQueueModes, type MusicView } from './ytmusic/queue';
@@ -267,12 +268,18 @@ export function Player() {
     <div className="u-again-off">Play picks up where you stopped</div>
   ) : null;
 
+  // Next and Previous go through Windows; the wall's own player is told that the owner moved on.
+  const move = (cmd: 'media_previous' | 'media_next') => {
+    if (watchMatch) playerLink.moved();
+    void command(cmd);
+  };
+
   const transport = (
     <div className="u-transport">
       {sm ? <ShuffleButton className="u-rd" size={30} on={sm.shuffle} onToggle={() => spotifyModes.setShuffle(!sm.shuffle)} /> : null}
       {pmShuffle !== null ? <ShuffleButton className="u-rd" size={30} on={pmShuffle} onToggle={() => pcModes.setShuffle(!pmShuffle)} /> : null}
       {wmShuffle !== null ? <ShuffleButton className="u-rd" size={30} on={wmShuffle} onToggle={() => watchPlaying && toggleShuffle(watchPlaying, null, wmShuffle)} /> : null}
-      <button type="button" className="u-rd" aria-label="Previous" disabled={quiet || fromWall} onClick={() => command('media_previous')}>
+      <button type="button" className="u-rd" aria-label="Previous" disabled={quiet || fromWall} onClick={() => move('media_previous')}>
         <IconPlayerSkipBackFilled size={30} aria-hidden="true" />
       </button>
       <button
@@ -284,7 +291,7 @@ export function Player() {
       >
         {playing ? <IconPlayerPauseFilled size={40} aria-hidden="true" /> : <IconPlayerPlayFilled size={40} aria-hidden="true" />}
       </button>
-      <button type="button" className="u-rd" aria-label="Next" disabled={quiet || fromWall} onClick={() => command('media_next')}>
+      <button type="button" className="u-rd" aria-label="Next" disabled={quiet || fromWall} onClick={() => move('media_next')}>
         <IconPlayerSkipForwardFilled size={30} aria-hidden="true" />
       </button>
       {sm ? <RepeatButton className="u-rd" size={30} mode={sm.repeat} onCycle={() => spotifyModes.setRepeat(nextRepeat(sm.repeat, true))} /> : null}

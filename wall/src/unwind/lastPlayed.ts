@@ -109,8 +109,9 @@ function flushHistory(s: ReturnType<typeof useWatchStore.getState>, force: boole
   const ref = { kind: p.kind, id: p.id };
   if (!force && Date.now() - lastHistWrite < AT_EVERY_MS) return;
   if (p.kind === 'playlist') {
-    // A resumed playlist writes nothing until its own video is on: the first one, which loads before it, must not overwrite the place.
-    if (s.startPlace && !r.place && !r.ended) return;
+    // A resumed playlist writes nothing until its own video is on (or the frame lets the place go): the first one, which loads
+    // before it, must not overwrite the place, nor may the end of a long list whose saved video the player did not name.
+    if (s.startPlace && !r.place) return;
     noteHistory(ref, { ...base, place: r.place, shuffle: embedShuffle(s), ended: r.ended });
     if (r.place) lastHistWrite = Date.now();
     return;
