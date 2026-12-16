@@ -5,6 +5,7 @@ import { usePlaceStore } from '../../state/places';
 import { resetHistory } from './history';
 import { OWN_KEY, resetOwnLists } from './ownLists';
 import { resetOwnPlay, useOwnPlay } from './ownPlay';
+import { playerLink, RESUME_INDEX_MS } from './PlayerFrame';
 import { resetPlayModes, useEmbedModes } from './playModes';
 import { SAVED_KEY } from './saved';
 import { indexOfSong, JUMP_HOLD_MS, MISSING_MS, playList, playOwnSong, playSong, resetSongJump, useSongJump } from './songJump';
@@ -94,10 +95,54 @@ describe('a song of the playlist in the frame', () => {
     expect(jumps()).toEqual([cmd('playVideoAt', [3])]);
     expect(document.querySelector('iframe')).toBe(frame);
     expect(sent().some((m) => m.includes('"mute"'))).toBe(false);
-    expect(useSongJump.getState().want).toBeNull();
-    // One press, one jump.
+    // One press, one jump; it is over once the player names the song.
     say({ ...song([4, 1, 5, 3, 2].map(vid), 3), ...PLAYING });
     expect(jumps()).toHaveLength(1);
+    expect(useSongJump.getState().want).toBeNull();
+    expect(w().report.place?.video).toBe(vid(3));
+  });
+
+  it('is waited for until the player names it: a late report for the song before never becomes the place', () => {
+    const MIX = [4, 1, 5, 3, 2].map(vid);
+    // The place the page would save, were it taken now.
+    act(() => w().setReport({ place: null }));
+    press(vid(3), 2);
+    say({ ...song(MIX, 0), ...PLAYING });
+    expect(w().report.place).toBeNull();
+    expect(useSongJump.getState().want?.video).toBe(vid(3));
+    say({ ...song(MIX, 3), ...PLAYING });
+    expect(w().report.place?.video).toBe(vid(3));
+    expect(useSongJump.getState().want).toBeNull();
+  });
+
+  it('is let go after four seconds when it never comes on, and the place is followed again', async () => {
+    press(vid(3), 2);
+    await flush(JUMP_HOLD_MS - 50);
+    expect(useSongJump.getState().want).not.toBeNull();
+    await flush(100);
+    expect(useSongJump.getState().want).toBeNull();
+    say({ ...song([4, 1, 5, 3, 2].map(vid), 1), ...PLAYING });
+    expect(w().report.place?.video).toBe(vid(1));
+  });
+
+  it('is let go when the owner moves on before it came', () => {
+    press(vid(3), 2);
+    act(() => void playerLink.send('nextVideo'));
+    expect(useSongJump.getState().want).toBeNull();
+  });
+
+  it('that is on already is over by its index, as the player does not name it again', async () => {
+    press(vid(4), 3);
+    expect(jumps()).toEqual([cmd('playVideoAt', [0])]);
+    say(PLAYING);
+    expect(useSongJump.getState().want).not.toBeNull();
+    await flush(RESUME_INDEX_MS);
+    say({ currentTime: 2 });
+    expect(useSongJump.getState().want).toBeNull();
+    say({ currentTime: 12, duration: 60 });
+    await flush(1100);
+    say({ currentTime: 13 });
+    expect(w().report.place).toEqual({ video: vid(4), at: 13 });
   });
 
   it('plays again from a pause', () => {
@@ -149,6 +194,63 @@ describe('a song of a playlist that is not on', () => {
     expect(w().report.place?.video).toBe(vid(4));
     say({ ...song(IDS, 3), ...PLAYING });
     expect(jumps()).toHaveLength(1);
+  });
+
+  it('is not over while the report at its index still names the song before: no sound, no shuffle', () => {
+    act(() => void playList(PL.id, PL.label, true));
+    vi.spyOn(Math, 'random').mockReturnValue(0.7);
+    press(vid(4), 3);
+    load();
+    say({ ...song(IDS, 0), ...PLAYING });
+    expect(jumps()).toEqual([cmd('playVideoAt', [3])]);
+    say({ playlist: IDS, playlistIndex: 3, videoData: { video_id: vid(1), title: 'Song before' }, ...PLAYING });
+    expect(lastSound()).toBe(cmd('mute'));
+    expect(sent().some((m) => m.includes('setShuffle'))).toBe(false);
+    expect(useSongJump.getState().want).not.toBeNull();
+    say({ videoData: { video_id: vid(4), title: 'Song 4' } });
+    expect(lastSound()).toBe(cmd('unMute'));
+    expect(sent().filter((m) => m.includes('setShuffle'))).toEqual([cmd('setShuffle', [true])]);
+    expect(useSongJump.getState().want).toBeNull();
+  });
+
+  it('counts by its index alone only when no video is named, and only after it has played there a while', async () => {
+    press(vid(4), 3);
+    load();
+    say({ playlist: IDS, playlistIndex: 0, ...PLAYING });
+    say({ playlistIndex: 3 });
+    await flush(RESUME_INDEX_MS + 100);
+    say({ playlistIndex: 3 });
+    expect(lastSound()).toBe(cmd('mute'));
+    say(PLAYING);
+    expect(lastSound()).toBe(cmd('mute'));
+    await flush(RESUME_INDEX_MS - 200);
+    expect(useSongJump.getState().want).not.toBeNull();
+  });
+
+  it('that the list holds twice is on only at the row asked for', () => {
+    const TWICE = [7, 1, 2, 7].map(vid);
+    press(vid(7), 3);
+    load();
+    say({ ...song(TWICE, 0), ...PLAYING });
+    expect(jumps()).toEqual([cmd('playVideoAt', [3])]);
+    say({ ...song(TWICE, 0), ...PLAYING });
+    expect(lastSound()).toBe(cmd('mute'));
+    say({ ...song(TWICE, 3), ...PLAYING });
+    expect(lastSound()).toBe(cmd('unMute'));
+  });
+
+  it('wins over a resume asked for in the same moment, before the player is there', () => {
+    act(() => {
+      w().play(PL, { video: vid(5), at: 30, shuffle: false });
+      playSong(PL.id, PL.label, vid(2), 1);
+    });
+    load();
+    say({ ...song(IDS, 0), ...PLAYING });
+    say({ ...song(IDS, 1), ...PLAYING, duration: 60 });
+    expect(jumps()).toEqual([cmd('playVideoAt', [1])]);
+    expect(sent().some((m) => m.includes('seekTo'))).toBe(false);
+    expect(lastSound()).toBe(cmd('unMute'));
+    expect(w().report.place?.video).toBe(vid(2));
   });
 
   it('is silent for four seconds at most, and still jumps when the ids come late', async () => {

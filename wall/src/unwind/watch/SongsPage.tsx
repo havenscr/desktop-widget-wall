@@ -8,6 +8,7 @@ import { MAX_PAGES, PAGE_SIZE, failedReason, lengthText, nearEnd, readTime, rowT
 import { kindOf } from '../ytmusic/musicLists';
 import { failedWords, useYtQueue, validVideoId } from '../ytmusic/queue';
 import { RowSkeletons, YtEmpty, YtState, YtThumb } from '../ytmusic/YtParts';
+import { useLibraryMenu } from './libraryMenuModel';
 import { openInBrowser, openMusicList } from './openInBrowser';
 import { useOwnLists } from './ownLists';
 import { useOwnView } from './ownPlay';
@@ -18,12 +19,17 @@ import { usePlaylistNow } from './playlistNow';
 import { isMusicList } from './saved';
 import type { SongsPageRef } from './searchStore';
 import { indexOfSong, listInFrame, playList, playOwnList, playOwnSong, playSong, useSongJump } from './songJump';
-import { closeSongs, readSongs, retrySongs, useSongRows } from './songsPage';
+import { closeSongs, readSongs, retrySongs, useSongRows } from './songsOpen';
 import { useWatchStore } from './store';
 
 /** What a pressed row says while the player's own list does not hold its song. */
 export const MISSING_WORDS = 'Not in the player';
 const CALL_TIP = 'Video waits until the call ends';
+/** Play's and Shuffle's cards. A playlist made on the wall keeps its shuffle switch, and Play follows it. */
+const PLAY_TIP = 'Play it on the wall from the top';
+const PLAY_MIXED_TIP = 'Play it on the wall in a random order: shuffle is on for this playlist';
+const SHUFFLE_TIP = 'Play it in a random order';
+const SHUFFLE_KEEPS_TIP = 'Play it in a random order, and keep shuffle on for this playlist';
 const NONE_TIP = 'None of these videos plays outside YouTube';
 /** The cards open beside the card, so they never cover a row. */
 const OUTSIDE = { beside: '.w-card' } as const;
@@ -69,6 +75,7 @@ export function SongsPage({ page }: { page: SongsPageRef }) {
         : (ownItems ?? []).map((v) => ({ id: v.id, title: v.title ?? 'YouTube video', channel: v.channel ?? '', seconds: v.seconds ?? 0, thumb: ownThumb.url(v.id), playable: 'yes' as const })),
     [own, id, read.id, read.items, ownItems],
   );
+  const mixed = useOwnLists((s) => own && s.lists[id]?.shuffle === true);
   const look = useWatchStore((s) => s.saved.find((i) => i.kind === page.kind && i.id === id)?.look);
   const failed = useYtQueue((s) => s.failed);
   const missing = useSongJump((s) => (s.missing?.key === `playlist:${id}` && !own ? s.missing : null));
@@ -78,6 +85,7 @@ export function SongsPage({ page }: { page: SongsPageRef }) {
   const wait = useSignalStore((s) => s.call !== null) && !(own ? ownOn : inFrame);
   const nowAt = usePlayingRow(page, rows);
   const root = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const [openFailed, setOpenFailed] = useState(false);
   const failTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(failTimer.current), []);
@@ -90,12 +98,19 @@ export function SongsPage({ page }: { page: SongsPageRef }) {
   const loaded = own || read.loaded;
   const first = rows.length === 0;
   const more = !own && !!read.next;
+  const ready = more && !read.loading && !read.problem && read.pages < MAX_PAGES;
+  // Rows that do not fill the page (a list that repeats its songs is shown without the repeats) cannot be scrolled, so nothing
+  // would ever ask for the next page: it is read here, one at a time, until the rows can scroll. Not before the page has a size.
+  useEffect(() => {
+    const el = scroller.current;
+    if (ready && el && el.clientHeight > 0 && el.scrollHeight <= el.clientHeight) void readSongs(true);
+  }, [ready, read.pages]);
   const none = loaded && !read.loading && !read.problem && !rows.some(playable) && !more;
   const off = none || wait;
   const playTip = wait ? CALL_TIP : none ? NONE_TIP : null;
   const backTo = page.from === 'results' ? 'Results' : page.from === 'channel' ? 'Channel' : 'Watch list';
   const count = own ? rows.length : (page.count ?? rows.length);
-  const line = countLine(count, !own && page.count === null && more, music, loaded && !read.problem);
+  const line = `${countLine(count, !own && page.count === null && more, music, loaded && !read.problem)}${mixed ? ' · Shuffle is on' : ''}`;
   const art = safeThumb(page.cover) ? page.cover : null;
   const thumbs = rows.flatMap((v) => safeThumb(v.thumb) ?? []);
   const pinArt = (music ? art : null) ?? undefined;
@@ -115,7 +130,11 @@ export function SongsPage({ page }: { page: SongsPageRef }) {
     else playList(id, name, shuffle);
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.w-pop, .u-lib-menu, .u-pin-menu')) return;
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    // A menu of this card closes first. One open anywhere else on the wall is not this page's to wait for.
+    const card = root.current?.closest('.w-card') ?? root.current;
+    const from = useLibraryMenu.getState().open?.source;
+    if (card?.querySelector('.w-pop, .u-pin-menu') || (from && card?.contains(from))) return;
     e.preventDefault();
     e.stopPropagation();
     closeSongs();
@@ -212,11 +231,11 @@ export function SongsPage({ page }: { page: SongsPageRef }) {
         </span>
         <span className="yt-shactions">
           <span className="yt-playbtns">
-            <button type="button" className="sp-btn fill big yt-playall" aria-disabled={off} data-disabled={off ? '' : undefined} {...tip(playTip ?? 'Play it on the wall from the top', OUTSIDE)} onClick={() => play(false)}>
+            <button type="button" className="sp-btn fill big yt-playall" aria-disabled={off} data-disabled={off ? '' : undefined} {...tip(playTip ?? (mixed ? PLAY_MIXED_TIP : PLAY_TIP), OUTSIDE)} onClick={() => play(false)}>
               <IconPlayerPlayFilled size={18} aria-hidden="true" />
               Play
             </button>
-            <button type="button" className="sp-btn plain big yt-shuffle" aria-disabled={off} data-disabled={off ? '' : undefined} {...tip(playTip ?? 'Play it in a random order', OUTSIDE)} onClick={() => play(true)}>
+            <button type="button" className="sp-btn plain big yt-shuffle" aria-disabled={off} data-disabled={off ? '' : undefined} {...tip(playTip ?? (own && !mixed ? SHUFFLE_KEEPS_TIP : SHUFFLE_TIP), OUTSIDE)} onClick={() => play(true)}>
               <IconArrowsShuffle size={18} aria-hidden="true" />
               Shuffle
             </button>
@@ -247,10 +266,10 @@ export function SongsPage({ page }: { page: SongsPageRef }) {
           )}
         </span>
       </div>
-      <div className="yt-scroll yt-rowscroll" tabIndex={0} role="region" aria-label={`Songs of ${name}`} onScroll={(e) => (more && !read.loading && !read.problem && nearEnd(e) ? void readSongs(true) : undefined)}>
+      <div ref={scroller} className="yt-scroll yt-rowscroll" tabIndex={0} role="region" aria-label={`Songs of ${name}`} onScroll={(e) => (ready && nearEnd(e) ? void readSongs(true) : undefined)}>
         {first && read.problem && !own ? (
           <YtState problem={read.problem} onRetry={retrySongs} onBack={closeSongs} />
-        ) : first && !loaded ? (
+        ) : first && (!loaded || (more && read.pages < MAX_PAGES)) ? (
           <RowSkeletons count={12} />
         ) : first ? (
           <YtEmpty text="No videos in this playlist." />

@@ -1,6 +1,6 @@
 import { usePlaylistNow } from '../../unwind/watch/playlistNow';
 import { useSongJump } from '../../unwind/watch/songJump';
-import { openList, useSongRows } from '../../unwind/watch/songsPage';
+import { openList, useSongRows } from '../../unwind/watch/songsOpen';
 import type { ReactNode } from 'react';
 import { createElement as h } from 'react';
 import type { WatchRef } from '../../unwind/watch/links';

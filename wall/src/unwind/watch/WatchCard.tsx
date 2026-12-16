@@ -29,7 +29,7 @@ import { restBridge, restZone, useWatchRest } from './rest';
 import { playOwn, setFollow, useOwnView, type OwnView } from './ownPlay';
 import { SongsButton, openRowSongs, rowOpener } from './SongsButton';
 import { SongsPage } from './SongsPage';
-import { startWatchCard } from './songsPage';
+import { startWatchCard } from './songsOpen';
 import { closeHistory, closeWatchSearch, isLinkText, openHistory, resetWatchSearch, runWatchSearch, useWatchSearch, wordsProblem } from './searchStore';
 import { HistoryPanel } from './HistoryPanel';
 import { WatchResults } from './WatchSearch';

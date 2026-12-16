@@ -1,7 +1,7 @@
 import { IconChevronRight } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import type { SavedItem } from './saved';
-import { openList, type ListRef } from './songsPage';
+import { openList, type ListRef } from './songsOpen';
 
 /** The key of a saved row's chevron: the row in the card, its menu and its place in the Library all give the focus back to it. */
 export const rowOpener = (id: string) => `songs:${id}`;

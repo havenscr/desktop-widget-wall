@@ -23,6 +23,7 @@ const PAGES = {
   [name('signed out')]: { q: `${BASE}&youtube=out&wlist=three&wsongs=yt`, rows: 0, yt: true, says: 'state' },
   [name('a playlist that is gone')]: { q: `${IN}&wlist=three&wsongs=yt&ytlib=gone`, rows: 0, yt: true, says: 'state' },
   [name('a playlist made on the wall')]: { q: `${IN}&wown=lists&wsongs=own`, rows: 12, yt: false },
+  [name('a playlist made on the wall, shuffle on')]: { q: `${IN}&wown=lists&wsongs=own`, click: '.w-songspage .yt-shuffle', rows: 12, yt: false, line: '12 videos · Shuffle is on' },
 };
 /** Where the chevrons are, and how many at least. */
 const CHEVRONS = {
@@ -60,6 +61,8 @@ function measureSongs() {
   for (const e of page.querySelectorAll('*')) {
     if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + cls(e)); break; }
   }
+  const line = page.querySelector('.sp-line');
+  if (line && line.scrollWidth > line.clientWidth + 1) fails.push('the count line is cut');
   // The cover, and its picture inside it.
   const cover = page.querySelector('.yt-songthumb');
   const k = cover ? cover.getBoundingClientRect() : null;
@@ -97,6 +100,7 @@ function measureSongs() {
     openWorks: !page.querySelector('.yt-openyt') || !page.querySelector('.yt-openyt').disabled,
     on: page.querySelectorAll('.yt-row.on .sp-bars, .yt-row.on .yt-n svg, .yt-row.on .yt-n > *').length > 0,
     lost: !!page.querySelector('.yt-row.lost'),
+    line: line ? line.textContent : '',
     text: page.querySelector('.yt-rowscroll').textContent.slice(0, 300),
   };
 }
@@ -154,7 +158,7 @@ export default {
   },
   fit: {
     variants: [
-      ...Object.entries(PAGES).map(([n, w]) => ({ name: n, q: `?${w.q}`, checks: ['.w-card'], late: true })),
+      ...Object.entries(PAGES).map(([n, w]) => ({ name: n, q: `?${w.q}`, checks: ['.w-card'], late: true, ...(w.click ? { click: w.click } : {}) })),
       ...Object.entries(CHEVRONS).map(([n, w]) => ({ name: n, q: `?${w.q}`, checks: ['.w-card'], late: true, ...(w.click ? { click: w.click } : {}) })),
     ],
     measurements: { songsPage: measureSongs, songsChevrons: measureChevrons },
@@ -170,6 +174,7 @@ export default {
           if (want.square ? !m.square : !m.wide) fails.push(`the cover is not ${want.square ? '248 by 248' : '248 by 140'}`);
           if (m.yt !== want.yt) fails.push(want.yt ? 'Refresh, Open in YouTube or Pin is missing' : 'YouTube buttons on a playlist made on the wall');
           if (!m.openWorks) fails.push('Open in YouTube is switched off');
+          if (want.line && m.line !== want.line) fails.push(`the count line reads "${m.line}"`);
           if (want.on && !m.on) fails.push('no row is marked as playing');
           if (want.lost && !m.lost) fails.push('no row says the player does not have it');
           if (want.says && (want.says === 'state' ? !m.text.trim() : !m.text.includes(want.says))) fails.push('the rows say nothing');
@@ -203,6 +208,7 @@ export default {
       'songspage-cover-spill': brk('.w-songcover { position: static !important; }', 'a picture leaves the cover', 'a YouTube playlist'),
       'songspage-row-out': brk('.w-songspage .yt-row { width: 700px !important; }', 'a row sticks out of the scroll', 'two hundred songs'),
       'songspage-title-narrow': brk('.w-songspage .yt-title { max-width: 60px !important; }', 'a title is 60 px wide', 'long names'),
+      'songspage-line-cut': brk('.w-songspage .sp-line { max-width: 90px !important; }', 'the count line is cut', 'a playlist made on the wall, shuffle on'),
       'songspage-button-gone': brk('.w-songspage .yt-openyt { display: none !important; }', 'control .*yt-openyt is 0 by 0', 'no songs'),
       'songspage-chevron-small': brk('.w-songsbtn { width: 30px !important; }', 'a chevron is 30 by 40', 'chevrons at rest', 'chevrons on the results'),
       'songspage-chevron-over-pencil': brk('.w-list.m-large .w-row > .w-songsbtn { right: 42px !important; }', 'a chevron covers the w-mini', 'chevrons in the large view'),

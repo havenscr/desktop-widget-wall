@@ -5,7 +5,7 @@ import { quietFocus, tip } from '../ui/HoverTip';
 import { officeSpeaker } from '../home/pcSpeaker';
 import { useSonos } from '../home/useSonos';
 import type { WatchKind } from './watch/links';
-import { openList } from './watch/songsPage';
+import { openList } from './watch/songsOpen';
 import { PinArtSquare } from './watch/PinArt';
 import { playPinnedSpotify } from './spotify/playItem';
 import { useListenSource } from './spotify/model';

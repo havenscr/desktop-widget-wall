@@ -3,10 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
 import type { YtmRow } from '../../music/youtube';
 import { useSignalStore } from '../../signals/store';
+import { HoverTipLayer } from '../../ui/HoverTip';
 import { usePlaceStore } from '../../state/places';
 import { MAX_PAGES } from '../ytmusic/model';
 import { resetYoutubeStatus } from '../ytmusic/status';
 import { resetHistory } from './history';
+import { closeLibraryMenu, useLibraryMenu } from './libraryMenuModel';
 import { OWN_KEY, resetOwnLists, useOwnLists } from './ownLists';
 import { resetOwnPlay, setFollow, useOwnPlay } from './ownPlay';
 import { PINS_KEY, resetPins } from './pins';
@@ -16,7 +18,7 @@ import { usePlaylistNow } from './playlistNow';
 import { SAVED_KEY } from './saved';
 import { closeWatchSearch, openChannelPage, resetWatchSearch, useWatchSearch } from './searchStore';
 import { resetSongJump, useSongJump } from './songJump';
-import { closeSongs, openList, resetSongs, useSongRows } from './songsPage';
+import { closeSongs, openList, resetSongs, useSongRows } from './songsOpen';
 import { resetWatch, useWatchStore } from './store';
 import { UnwindView } from './testView';
 
@@ -49,6 +51,22 @@ const open = async (ref: Parameters<typeof openList>[0] = { kind: 'playlist', id
 };
 const page = () => $('.w-songspage');
 const rows = () => $$('.w-songspage .yt-row');
+/** The scroll box as a browser measures it, for every size read from here on: 600 px on view, `height` px of rows. */
+const measure = (height: () => number) => {
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains('yt-rowscroll') ? 600 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains('yt-rowscroll') ? Math.max(600, height()) : 0;
+  });
+};
+const hover = async (el: HTMLElement) => {
+  act(() => void fireEvent.mouseEnter(el));
+  await flush(2000);
+  const text = $('.hover-tip')?.textContent;
+  act(() => void fireEvent.mouseLeave(el));
+  return text;
+};
 /** The scroll box as a browser would measure it: 600 px of rows on view, near the end of what is drawn. */
 const scrollToEnd = async () => {
   const box = $('.w-songspage .yt-rowscroll')!;
@@ -141,6 +159,41 @@ describe('opening the page', () => {
     expect($('.w-songspage .sp-line')!.textContent).toBe('120 videos');
   });
 
+  it('reads on while the rows do not fill the page, one page at a time, and stops once they can scroll', async () => {
+    // Every page repeats the first ten songs, so the rows grow by one a page: 11, then 12, then 13.
+    answer = (_id, from) => ({ items: [...Array.from({ length: 49 }, (_, i) => row((i % 10) + 1)), row(100 + from)], next: `p${from + 50}` });
+    measure(() => rows().length * 48);
+    await open();
+    await flush(1000);
+    // 12 rows of 48 px fit in 600 px, 13 do not.
+    expect(rows()).toHaveLength(13);
+    expect(reads.map((r) => r.token)).toEqual([null, 'p50', 'p100']);
+    await flush(60_000);
+    expect(reads).toHaveLength(3);
+  });
+
+  it('never reads on before the page has a size, after a failed read or past its limit', async () => {
+    answer = (_id, from) => ({ items: [row(1)], next: `p${from + 50}` });
+    // No size yet: nothing is measured.
+    await open();
+    expect(reads).toHaveLength(1);
+    act(() => closeSongs());
+    reads = [];
+    measure(() => 48);
+    await open();
+    await flush(1000);
+    expect(reads).toHaveLength(MAX_PAGES);
+    act(() => closeSongs());
+    reads = [];
+    answer = (_id, from) => {
+      if (from > 0) throw 'down';
+      return { items: [row(1)], next: 'p50' };
+    };
+    await open();
+    await flush(60_000);
+    expect(reads).toHaveLength(2);
+  });
+
   it('stops at the page limit and says so', async () => {
     await open();
     act(() => useSongRows.setState({ pages: MAX_PAGES }));
@@ -202,6 +255,33 @@ describe('a playlist made on the wall', () => {
     expect(w().source).toBe('own');
     expect(w().playing?.id).toBe(vid(3));
     expect(rows()[2]!.classList.contains('on')).toBe(true);
+  });
+
+  it('never holds a video twice, so the row of a video is one row', async () => {
+    const stored = [1, 2, 1, 3, 2].map((n) => ({ id: vid(n) }));
+    localStorage.setItem(OWN_KEY, JSON.stringify({ v: 1, lists: { [OWN]: { items: stored, shuffle: false, repeat: false } } }));
+    act(() => useOwnLists.getState().load());
+    expect(useOwnLists.getState().addVideo(OWN, { id: vid(2) })).toBe('That video is already in this playlist.');
+    await open({ kind: 'own', id: OWN });
+    expect(rows()).toHaveLength(3);
+    await click(rows()[1]!.querySelector('button'));
+    expect(rows().map((r) => r.classList.contains('on'))).toEqual([false, true, false]);
+  });
+
+  it('says what Play will do: in order from the top, or mixed once its shuffle is on', async () => {
+    render(<HoverTipLayer />);
+    await open({ kind: 'own', id: OWN });
+    const play = () => $('.w-songspage .yt-playall')!;
+    expect(await hover(play())).toBe('Play it on the wall from the top');
+    expect(await hover($('.w-songspage .yt-shuffle')!)).toBe('Play it in a random order, and keep shuffle on for this playlist');
+    await click($('.w-songspage .yt-shuffle'));
+    expect(useOwnLists.getState().lists[OWN]!.shuffle).toBe(true);
+    expect($('.w-songspage .sp-line')!.textContent).toBe('3 videos · Shuffle is on');
+    expect(await hover(play())).toBe('Play it on the wall in a random order: shuffle is on for this playlist');
+    expect(await hover($('.w-songspage .yt-shuffle')!)).toBe('Play it in a random order');
+    act(() => useOwnLists.getState().setShuffle(OWN, false));
+    expect($('.w-songspage .sp-line')!.textContent).toBe('3 videos');
+    expect(await hover(play())).toBe('Play it on the wall from the top');
   });
 });
 
@@ -453,6 +533,39 @@ describe('Escape while a video plays', () => {
     await escape();
     expect(page()).toBeNull();
     expect(w().playing?.id).toBe(PL.id);
+  });
+});
+
+describe('Escape with a menu open', () => {
+  const menu = (into: Element) => {
+    const el = document.createElement('div');
+    el.className = 'w-pop u-pin-menu u-lib-menu';
+    into.append(el);
+    return el;
+  };
+
+  it('goes back when the menu is elsewhere on the wall, and waits for one of its own card', async () => {
+    await open();
+    const own = menu($('.w-card')!);
+    await escape();
+    expect(page()).not.toBeNull();
+    own.remove();
+    const other = menu(document.body);
+    await escape();
+    expect(page()).toBeNull();
+    other.remove();
+  });
+
+  it('waits for the Pin chooser opened from the page, which is drawn outside the card', async () => {
+    await open();
+    await click($('.w-songspage .yt-pin'));
+    expect(useLibraryMenu.getState().open).not.toBeNull();
+    act(() => page()!.focus());
+    await escape();
+    expect(page()).not.toBeNull();
+    act(() => closeLibraryMenu());
+    await escape();
+    expect(page()).toBeNull();
   });
 });
 

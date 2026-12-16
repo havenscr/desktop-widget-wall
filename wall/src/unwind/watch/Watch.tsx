@@ -23,7 +23,7 @@ import { useSignalStore } from '../../signals/store';
 import { useToolsStore } from '../../tools/store';
 import { tip } from '../../ui/HoverTip';
 import { DriveInFrame } from './DriveInFrame';
-import { openList } from './songsPage';
+import { openList } from './songsOpen';
 import { kindName, validId, type WatchKind, type WatchRef } from './links';
 import { lookFor } from './looks';
 import { playerLink } from './PlayerFrame';

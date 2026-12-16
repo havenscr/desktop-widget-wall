@@ -2980,7 +2980,7 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   arrows move, Enter is the buttons' own, Escape backs out of the choice and then closes with the focus on the plus,
   Tab or a click outside closes, and scrolling, changing tabs, a new search answer or the playlists read again close it. It reads nothing from YouTube (no quota); the id is checked in the
   Watch list's shape and the title is display text only. Fit area `watch-playlist-menu`.
-- **Songs page** (`SongsPage.tsx`, `songsPage.ts`, `SongsButton.tsx`, `songJump.ts`, styles in `songspage.css`): the songs
+- **Songs page** (`SongsPage.tsx`, `songsOpen.ts`, `SongsButton.tsx`, `songJump.ts`, styles in `songspage.css`): the songs
   of a YouTube playlist or album, or of a playlist made on the wall, inside the Watch card. The card widens to the left
   from 540 to 833 px, the width of Listen's tall card; its right edge, top and 630 px height stay, and the video goes on
   beside it. Like Listen's tall card it hides the work layer and drops the bottom row back. Left: the way back (Watch
@@ -2988,21 +2988,28 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   picture or four for others), Playlist or Album, the name, the count, Play, Shuffle and Pin, then Refresh and Open in
   YouTube (YouTube Music for its own lists). Right: number, title, artist and length, 50 rows at a time as they scroll,
   up to Listen's page limit. A row that cannot play is greyed with Listen's words; the row that plays has the moving bars.
-  - **One way in:** `openList(ref)` in `songsPage.ts`, from any tab or place. `ref` is `{ kind: 'playlist' | 'own', id, name?,
+  - **One way in:** `openList(ref)` in `songsOpen.ts`, from any tab or place. `ref` is `{ kind: 'playlist' | 'own', id, name?,
     cover?, count?, opener? }`; `opener` is the `data-opener` of the control that gets the focus back on Back or Escape.
     It answers false, and does nothing, for an id that is not valid. Openers: the chevron (`SongsButton`, 40 px) on
     playlist rows in the three views and in the Library, on playlist and album results and on a channel page's playlists;
     "Songs" first in a playlist row's menu and in a pinned YouTube playlist's menu; the playlist's name at the top while it plays.
   - **Reads:** page one once when it opens (`wall2_youtube_items`), the next page near the end of the rows, and Refresh.
-    It never reads ahead or on a timer, and a playlist made on the wall is never read at all. The count is the one the
-    opener knew or Listen keeps; with neither it is the rows read so far ("50+ videos" while more wait).
+    Rows that do not fill the page cannot be scrolled (a list that repeats its songs shows each once), so there the next
+    page is read by itself, one at a time, until the rows can scroll, the list ends or the page limit is reached.
+    Otherwise it never reads ahead or on a timer, and a playlist made on the wall is never read at all. The count is the one
+    the opener knew or Listen keeps; with neither it is the rows read so far ("50+ videos" while more wait).
   - **Playing:** Play is the row's own press, Shuffle the same with Watch's shuffle turned on once the player runs. A
     pressed song is found by its id in the ids the player reports, the one nearest the row's place when it is there more than
     once, and `playVideoAt` goes to it: at once when the playlist is already in the frame, else once it has started
-    (silent for at most 4 s, the owner's mute and level untouched). It wins over a resume and lets go of a held saved
+    (silent for at most 4 s, the owner's mute and level untouched). The jump is over when the player names that song (and
+    is at its row, where the list holds it more than once); its index alone counts only when no id comes, after 2 seconds of
+    playing there. Until then nothing is saved as the playlist's place and shuffle waits; after 4 s, or on Next or
+    Previous, it is let go. It wins over a resume, also one asked for in the same moment, and lets go of a held saved
     place. A stop, another play, a reload or a second press drops it. A song the player does not hold says "Not in the
     player" for a few seconds and what plays goes on. During a call nothing starts ("Video waits until the call ends").
-  - Escape on the page goes back and never stops the video. Opened from a channel page, that page waits under it.
+    A playlist made on the wall keeps its shuffle switch: Shuffle turns it on, the count line then says "Shuffle is on"
+    and Play's card says that the order is mixed.
+  - Escape on the page goes back and never stops the video; only a menu of the Watch card itself closes first. Opened from a channel page, that page waits under it.
   - Dev mock: `?wsongs=music|yt|one|many|own|on|lost` (with `youtube=in`, and `wown=lists` for `own`). States, fit rules and
     deliberate breaks: `scripts/areas/watch-songs-page.mjs`.
 - **A playlist resumes where it stopped** (`history.ts` `placeOf`, `lastOwn.ts` `lastPlace`, `PlayerFrame.tsx`): the

@@ -102,7 +102,7 @@ interface SearchState {
   resetNonce: number;
   /** The channel page shown in the card (over the results or the list); null when none. */
   page: ChannelPageRef | null;
-  /** The songs page of a playlist (`songsPage.ts`), over whatever the card shows, a channel page too; null when none. */
+  /** The songs page of a playlist (`songsOpen.ts`), over whatever the card shows, a channel page too; null when none. */
   songs: SongsPageRef | null;
   /** Where the results were scrolled and which control opened the page, so going back puts both back; used once. */
   back: { top: number; opener: string | null } | null;
