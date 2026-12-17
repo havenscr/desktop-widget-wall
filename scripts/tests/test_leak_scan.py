@@ -223,6 +223,10 @@ class Assignments(Base):
     def test_short_first_part_of_a_query_string_passes(self) -> None:
         self.assertEqual(self.hits("desktoken=set&x=1"), 0)
 
+    def test_secret_in_a_later_part_is_found(self) -> None:
+        self.assertEqual(self.hits(f"?access_token=short1&client_secret={TOKEN}"), 1)
+        self.assertEqual(self.hits(f"password=Ab1&{TOKEN}"), 1)
+
 
 class WordList(Base):
     def test_hit_gives_a_count_only(self) -> None:

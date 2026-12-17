@@ -657,20 +657,24 @@ def generic_matches(
         for m in SECRET_ASSIGN.finditer(line):
             value = m.group(1)
             quoted = m.start(1) > 0 and line[m.start(1) - 1] in "\"'"
-            if not quoted:
-                # An unquoted value ends at the first "&": a URL query string such as
-                # desktoken=set&x=1 is judged by its first part only.
-                value = value.split("&", 1)[0]
-            if (
-                len(value) >= 20
-                and re.search(r"\d", value)
-                and re.search(r"[A-Za-z]", value)
-                and not CODE_REFERENCE.fullmatch(value)
-                and not SHELL_VARIABLE.fullmatch(value)  # $NAME or %NAME%, not a value
-                and not re.fullmatch(GUID, value)  # an id, which the cloud-id class judges
-                and line[m.end() : m.end() + 1] != "("
-            ):
-                found.append(("secret", "assignment", value, line_start + m.start()))
+            # An unquoted value with "&" is a query string or a value split by "&": each
+            # part is judged by itself (the value after its own "=", if it has one), so
+            # desktoken=set&x=1 passes and a long secret in any later part is still found.
+            parts = [value] if quoted else [
+                piece.split("=", 1)[1] if (i and "=" in piece) else piece
+                for i, piece in enumerate(value.split("&"))
+            ]
+            for value in parts:
+                if (
+                    len(value) >= 20
+                    and re.search(r"\d", value)
+                    and re.search(r"[A-Za-z]", value)
+                    and not CODE_REFERENCE.fullmatch(value)
+                    and not SHELL_VARIABLE.fullmatch(value)  # $NAME or %NAME%, not a value
+                    and not re.fullmatch(GUID, value)  # an id, which the cloud-id class judges
+                    and line[m.end() : m.end() + 1] != "("
+                ):
+                    found.append(("secret", "assignment", value, line_start + m.start()))
         line_start += len(line) + 1
     for m in BEARER.finditer(text):
         value = m.group(1)
