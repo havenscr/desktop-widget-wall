@@ -420,7 +420,7 @@ describe('the channel link', () => {
   let opened: Record<string, unknown>[];
   // `slow` holds each details answer until `release` (with a channel id, or a failure when given false).
   let release: (ok: boolean) => void = () => {};
-  function bridge({ signedIn = true, videos = 'ok', open = 'ok' }: { signedIn?: boolean; videos?: 'ok' | 'down' | 'nochannel' | 'slow'; open?: 'ok' | 'down' } = {}) {
+  function bridge({ signedIn = true, videos = 'ok' }: { signedIn?: boolean; videos?: 'ok' | 'down' | 'nochannel' | 'slow' } = {}) {
     videoCalls = [];
     opened = [];
     mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn, reason: null, searchesLeft: signedIn ? 20 : null }));
@@ -436,7 +436,6 @@ describe('the channel link', () => {
       return answer(ids, videos === 'ok');
     });
     mocks.set('wall2_watch_open', (args) => {
-      if (open === 'down') throw new Error('Could not open the link');
       opened.push(args as Record<string, unknown>);
     });
   }

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { mocks } from '../../bridge/tauri';
 import { youtube, type YtChannel, type YtFoundPlaylist, type YtMixedSearch, type YtVideo } from '../../music/youtube';
 import { useSignalStore } from '../../signals/store';
-import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
+import { HoverTipLayer, hideTip, resetTip, TIP_DELAY_MS } from '../../ui/HoverTip';
 import { resetYoutubeStatus } from '../ytmusic/status';
 import { useToolsStore } from '../../tools/store';
 import { WatchCard } from './WatchCard';
@@ -384,7 +384,6 @@ describe('the channel page', () => {
 
   it('a cut name shows its full text in the hover tip, over what a tap does; a name shown whole does not', async () => {
     await openFromCard();
-    render(<HoverTipLayer />);
     const tile = page()!.querySelector('.wcp-play')!;
     const shown = async (el: Element) => {
       fireEvent.mouseEnter(el);
