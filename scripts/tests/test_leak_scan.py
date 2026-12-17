@@ -116,7 +116,26 @@ def text_image(path: Path, text: str, blank: bool = False) -> bool:
         if Path(FONT_FILE).exists():
             cmd += ["-font", FONT_FILE]
         cmd += ["-pointsize", "72", "-fill", "black", "-annotate", "+20+100", text]
-    return subprocess.run([*cmd, str(path)], capture_output=True, check=False).returncode == 0
+    if subprocess.run([*cmd, str(path)], capture_output=True, check=False).returncode != 0:
+        return False
+    # ImageMagick writes date and software text chunks into every PNG, which the scanner
+    # rightly reports as metadata; drop them so the picture tests judge the pixels only.
+    strip_png_text(path)
+    return True
+
+
+def strip_png_text(path: Path) -> None:
+    """Rewrite a PNG with only its image chunks (no tEXt, iTXt, zTXt, tIME or eXIf)."""
+    data = path.read_bytes()
+    keep = {b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"}
+    out, i = [data[:8]], 8
+    while i + 8 <= len(data):
+        length = int.from_bytes(data[i : i + 4], "big")
+        end = i + 12 + length
+        if data[i + 4 : i + 8] in keep:
+            out.append(data[i:end])
+        i = end
+    path.write_bytes(b"".join(out))
 
 
 class Base(unittest.TestCase):
@@ -319,6 +338,8 @@ class Media(Base):
         need(self, text_image(pic, WORD.upper()), "Pillow or ImageMagick")
         proc, out = self.scan("--denylist-bundle", str(self.words), "media", "--ocr", "require", str(pic))
         self.assertEqual(proc.returncode, 1, out)
+        self.assertIn("withheld", out)  # blocked by the word OCR read, not by metadata
+        self.assertNotIn("media-metadata", out)
         self.assertNotIn(WORD, out.lower())
         blank = self.tmp / "blank.png"
         text_image(blank, "", blank=True)
