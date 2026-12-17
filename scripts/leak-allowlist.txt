@@ -149,3 +149,7 @@ home-path sha256:25dc46a98e12b4daab972f5abc7366785e3d13581e5e356b1c60e7eaad20106
 home-path sha256:25dc46a98e12b4daab972f5abc7366785e3d13581e5e356b1c60e7eaad201063 wall/src/zen/Zen.test.tsx # relative import path such as ../home/Name, not a home folder
 path-name *2x.png src-tauri/icons-ridgeline/128x128?2x.png # icon file name with an at-2x suffix, not an address
 path-name *2x.png src-tauri/icons/128x128?2x.png # icon file name with an at-2x suffix, not an address
+commit-identity sha256:1dc371329048a8dce3baff7ba71c00a7ae29fca00f69eab5045a2f30ed8187ef # public business address of the owner, used by squash merges on main
+commit-identity sha256:984be2ec509c2b6d5be1975f71795baebb754d73913c247a704673b3c2323ffd # public business address of the owner, used by squash merges on main
+email sha256:1dc371329048a8dce3baff7ba71c00a7ae29fca00f69eab5045a2f30ed8187ef commit* # public business address of the owner, in Co-authored-by trailers of squash merges
+email sha256:984be2ec509c2b6d5be1975f71795baebb754d73913c247a704673b3c2323ffd commit* # public business address of the owner, in Co-authored-by trailers of squash merges
