@@ -32,7 +32,7 @@ import { useWatchStore } from '../../unwind/watch/store';
  * playlists, two of which show), `nochannel`, `noplaylists` or `nothing` (videos only). The words `nothing` find nothing at all.
  * `wchanpage=` (Watch's channel page): `slow` (the reads never answer: the loading lines), `busy` (the feed reads in the
  * page's first second are busy, the retry answers), `noplaylists` (the Playlists tab is empty), `emptylist` (with `wplay`, the
- * saved list is emptied while the video plays); any value draws the uploads' pictures.
+ * saved list is emptied while the video plays), `longname` (a very long channel name and big counts); any value draws the uploads' pictures.
  * `ytdetails=` picks own-playlist details: `ok` (default), `none`, `down` or `slow`.
  * `ytmusic=` seeds the Saved tab's lists (replacing what is stored): `none`, `few` (two), `full` (nine: a mix, curated
  * lists with and without a count, albums with and without an artist) or `long` (50, very long names); `mix` is `full` plus a
@@ -346,6 +346,7 @@ export function registerYoutubeMocks(): void {
     const id = String(args?.id ?? '');
     if (!/^UCmockchannel\d{11}$/.test(id)) throw new Error('not found');
     if (chanPage() === 'slow') return never<YtChannel>();
+    if (chanPage() === 'longname') return { id, title: 'The Moebius Lofi Harbor Broadcasting Company of Late Night Synthwave and Rain', pic: null, subscribers: 123_000_000, videos: 12_340 };
     return { id, title: id === MIXED_CHANNEL.id ? MIXED_CHANNEL.title : SONGS[chanNumber(id) % SONGS.length]![1], pic: null, subscribers: 1_200_000, videos: 340 };
   });
   mocks.set('wall2_youtube_channel_playlists', (args): YtChannelLists | Promise<YtChannelLists> => {

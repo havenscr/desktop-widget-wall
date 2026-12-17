@@ -1,7 +1,7 @@
-// The found playlist menu (approved mockup p-a): the plus of a playlist tile in the mixed search results, or of a row on a
+// The found playlist menu (approved mockup p-a): the plus of a playlist tile in the mixed search results, or of a tile on a
 // channel page's Playlists tab, opens a menu in the Watch card with Save to Watch list, Pin under the clock and Open in
 // Firefox. Fit variants for each tile, Save done (its check), all three pins taken (the place chooser), a full Watch list
-// (pinned only, with its status line), and the channel page's first and last rows; one browser measurement, its rule and a
+// (pinned only, with its status line), and the channel page's first and last tiles; one browser measurement, its rule and a
 // deliberate break for each check. Everything this area needs lives here.
 
 const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&youtube=in&wlook=sky';

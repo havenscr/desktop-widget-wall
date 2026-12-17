@@ -1199,9 +1199,14 @@ button.ws-play[aria-disabled='true'] {
 .wsc-open:focus-visible,
 .ws-ch:focus-visible,
 .wcp-tab:focus-visible,
+.wcp-back:focus-visible,
 .wcp-play:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
+}
+/* The tiles start 2 px under the scroll's edge: the ring stays whole there. */
+.wcp-play:focus-visible {
+  outline-offset: -1px;
 }
 /* A found video's channel name: its own button over a hidden copy of the name, so the line keeps its place. Its 32 px
    hit area starts at the name's line and reaches 12 px into the 14 px gap below the cell, clear of the title above. */
@@ -1249,21 +1254,33 @@ button.ws-play[aria-disabled='true'] {
 .wcp:focus {
   outline: none;
 }
-.wcp-bar .wcp-list-back {
-  margin-left: auto;
-}
+/* One row: Back, the face, the name over the counts (they take what is left), Follow. */
 .wcp-head {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-top: 14px;
+  gap: 12px;
+  margin-top: 12px;
+}
+.wcp-back {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  color: var(--tx);
+}
+.wcp-back:hover {
+  background: rgba(255, 255, 255, 0.08);
 }
 .wcp-head .w-chpic,
 .wcp-head .w-chinit {
-  width: 64px;
-  height: 64px;
-  font-size: 22px;
+  width: 48px;
+  height: 48px;
+  font-size: 18px;
 }
 .wcp-who {
   flex: 1;
@@ -1286,12 +1303,6 @@ button.ws-play[aria-disabled='true'] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.wcp-acts {
-  flex: none;
-  display: flex;
-  gap: 10px;
-  margin-top: 14px;
-}
 .wcp-follow:not(.on) {
   border-color: transparent;
   background: var(--cyan);
@@ -1304,7 +1315,7 @@ button.ws-play[aria-disabled='true'] {
   flex: none;
   display: flex;
   gap: 18px;
-  margin-top: 14px;
+  margin-top: 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 .wcp-tab {
@@ -1330,20 +1341,23 @@ button.ws-play[aria-disabled='true'] {
   margin-top: 10px;
 }
 .wcp-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding: 2px;
 }
 .wcp-item {
+  position: relative;
   min-width: 0;
 }
 .wcp-play {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   width: 100%;
+  height: 100%;
   min-width: 0;
-  padding: 4px;
   text-align: left;
   color: var(--tx);
   border-radius: 10px;
@@ -1355,11 +1369,15 @@ button.ws-play[aria-disabled='true'] {
 .wcp-play:hover {
   background: rgba(255, 255, 255, 0.05);
 }
-.wcp-thumb {
+.wcp-pic {
+  position: relative;
   flex: none;
   display: block;
-  width: 120px;
-  height: 66px;
+}
+.wcp-thumb {
+  display: block;
+  width: 100%;
+  height: 128px;
   overflow: hidden;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.05);
@@ -1370,23 +1388,37 @@ button.ws-play[aria-disabled='true'] {
   object-fit: cover;
   display: block;
 }
+/* An upload's length, or a playlist's count, in the picture's lower right corner. */
+.wcp-chip {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(6, 5, 16, 0.86);
+  font: 600 16px/1 var(--body);
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
 .wcp-text {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
+/* Up to two lines. An upload's age follows at once, so a short name leaves no hole. */
 .wcp-title {
+  max-height: 40px;
   font: 600 16px/1.25 var(--body);
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .wcp-meta {
   font: 400 16px/1.25 var(--body);
   color: #a39bc6;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3028,24 +3060,10 @@ button.ws-play[aria-disabled='true'] {
 .wsp-item:has(:focus-visible) > .wsp-add {
   opacity: 1;
 }
-/* A channel page playlist row's plus: on the row's right, centred, clear of the title and count (the row keeps 48 px for it). */
-.wcp-item {
-  position: relative;
-}
-.wcp-item:has(> .wcp-add) > .wcp-play {
-  padding-right: 48px;
-}
-.wcp-add {
-  top: 50%;
-  right: 4px;
-  transform: translateY(-50%);
-  background: transparent;
-}
+/* A channel page playlist tile's plus: over its cover's top right corner, as a found playlist's, clear of the count. */
 .wcp-item:hover > .wcp-add,
-.wcp-item:has(:focus-visible) > .wcp-add,
-.wcp-add[aria-expanded='true'] {
+.wcp-item:has(:focus-visible) > .wcp-add {
   opacity: 1;
-  background: rgba(53, 230, 234, 0.2);
 }
 /* The found playlist menu (mockup p-a): three rows of an icon, a name and one line about it (two when it needs them). */
 .wpm-row {

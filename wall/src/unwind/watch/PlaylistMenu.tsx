@@ -13,7 +13,7 @@ import { PINNED_ONLY, pinRef, savePlaylist, savedRefKey } from './searchPin';
 import { useWatchStore } from './store';
 
 /**
- * The menu of a found playlist (a tile in the search results, a row of a channel page's Playlists tab), opened by its plus:
+ * The menu of a found playlist (a tile in the search results, a tile of a channel page's Playlists tab), opened by its plus:
  * Save to Watch list (a check when it is in; a tap then takes it out), Pin under the clock (the first empty pin; with all
  * three taken it asks which to replace; a check when pinned, a tap then unpins) and Open in Firefox. A `role="menu"` drawn
  * in the card, as wide as the card less 8 px each side, under the plus or above it when there is no room below `limit`.

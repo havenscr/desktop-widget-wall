@@ -420,7 +420,7 @@ describe('the channel link', () => {
   let opened: Record<string, unknown>[];
   // `slow` holds each details answer until `release` (with a channel id, or a failure when given false).
   let release: (ok: boolean) => void = () => {};
-  function bridge({ signedIn = true, videos = 'ok', open = 'ok' }: { signedIn?: boolean; videos?: 'ok' | 'down' | 'nochannel' | 'slow'; open?: 'ok' | 'down' } = {}) {
+  function bridge({ signedIn = true, videos = 'ok' }: { signedIn?: boolean; videos?: 'ok' | 'down' | 'nochannel' | 'slow' } = {}) {
     videoCalls = [];
     opened = [];
     mocks.set('wall2_youtube_status', () => ({ setup: true, signedIn, reason: null, searchesLeft: signedIn ? 20 : null }));
@@ -436,7 +436,6 @@ describe('the channel link', () => {
       return answer(ids, videos === 'ok');
     });
     mocks.set('wall2_watch_open', (args) => {
-      if (open === 'down') throw new Error('Could not open the link');
       opened.push(args as Record<string, unknown>);
     });
   }
@@ -506,19 +505,16 @@ describe('the channel link', () => {
     expect(pageId()).toBe(CH);
   });
 
-  it('the page it opens goes back to the list on Escape, the focus back on the line, and offers the browser', async () => {
+  it('the page it opens goes back to the list on Escape, the focus back on the line', async () => {
     bridge();
     noteChannel(V, CH);
     await show();
     await tap();
     const page = document.querySelector('.wcp') as HTMLElement;
     expect(page).toBeTruthy();
-    expect(page.querySelector('.wcp-results')).toBeNull();
+    expect(page.querySelector('.wcp-back')!.getAttribute('aria-label')).toBe('Back to the watch list. The video keeps playing.');
     // The page takes the focus as it opens, so Escape works at once.
     expect(document.activeElement).toBe(page);
-    fireEvent.click(page.querySelector('.wcp-open')!);
-    for (let i = 0; i < 3; i++) await flush();
-    expect(opened).toEqual([{ kind: 'channel', id: CH }]);
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await flush(10);
     expect(document.querySelector('.wcp')).toBeNull();
@@ -567,16 +563,6 @@ describe('the channel link', () => {
     expect(opened).toEqual([]);
     expect(pageId()).toBeNull();
     expect(screen.getByRole('alert').textContent).toBe('Could not find the channel');
-  });
-
-  it('a channel page whose browser button fails keeps the browser wording', async () => {
-    bridge({ open: 'down' });
-    noteChannel(V, CH);
-    await show();
-    await tap();
-    fireEvent.click(document.querySelector('.wcp-open')!);
-    for (let i = 0; i < 3; i++) await flush();
-    expect(screen.getByRole('alert').textContent).toBe('Could not open the browser');
   });
 
   it('an answer that comes back after the video changed opens nothing and shows no failure', async () => {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { mocks } from '../../bridge/tauri';
 import { youtube, type YtChannel, type YtFoundPlaylist, type YtMixedSearch, type YtVideo } from '../../music/youtube';
 import { useSignalStore } from '../../signals/store';
-import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
+import { HoverTipLayer, hideTip, resetTip, TIP_ANCHOR_CHECK_MS, TIP_DELAY_MS } from '../../ui/HoverTip';
 import { resetYoutubeStatus } from '../ytmusic/status';
 import { useToolsStore } from '../../tools/store';
 import { WatchCard } from './WatchCard';
@@ -231,22 +231,26 @@ describe('the channel page', () => {
     await settle();
   };
 
-  it('opens from the card chevron with the counts, Follow, Open in Firefox and the two tabs', async () => {
+  it('opens from the card chevron with Back, the counts, Follow and the two tabs, and no browser button', async () => {
     await openFromCard();
     expect(page()).toBeTruthy();
-    expect(page()!.querySelector('.wcp-results')!.textContent).toContain('Results');
-    expect(page()!.querySelector('.wcp-list-back')!.textContent).toContain('Watch list');
+    expect(page()!.querySelector('.wcp-back')!.getAttribute('aria-label')).toBe('Back to the search results');
+    // One head row: Back first, Follow last.
+    const head = [...page()!.querySelector('.wcp-head')!.children];
+    expect(head[0]!.className).toBe('wcp-back');
+    expect(head.at(-1)!.classList.contains('wcp-follow')).toBe(true);
     expect(page()!.querySelector('.wcp-name')!.textContent).toBe('Read name');
     expect(page()!.querySelector('.wcp-facts')!.textContent).toBe('1.2M subscribers · 340 videos');
-    expect(page()!.querySelector('.wcp-follow')).toBeTruthy();
-    expect(page()!.querySelector('.wcp-open')!.textContent).toBe('Open in Firefox');
+    expect(page()!.textContent).not.toContain('Firefox');
     // Playlists counts the rows it can show (one of the two plays), not the total YouTube says it has (6).
     expect([...page()!.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Uploads 2', 'Playlists 1']);
     expect(feeds).toHaveBeenCalledWith({ ids: [CH] });
     expect(info).toHaveBeenCalledWith({ id: CH });
     expect(lists).toHaveBeenCalledWith({ id: CH });
-    // Lengths take one details read (signed in): "2 days ago · 1:58:10".
-    expect(page()!.querySelector('.wcp-meta')!.textContent).toBe('2 days ago · 1:58:10');
+    // Lengths take one details read (signed in): a chip in the picture, the age under the name, both in the button's name.
+    expect(page()!.querySelector('.wcp-pic .wcp-chip')!.textContent).toBe('1:58:10');
+    expect(page()!.querySelector('.wcp-meta')!.textContent).toBe('2 days ago');
+    expect(page()!.querySelector('.wcp-play')!.getAttribute('aria-label')).toBe('Play Rain on the harbor, 2 days ago · 1:58:10');
   });
 
   it('switches tabs by tap and by the arrow keys; Playlists lists the ones that play', async () => {
@@ -254,7 +258,12 @@ describe('the channel page', () => {
     await click(page()!.querySelector('#wcp-tab-playlists')!);
     expect(page()!.querySelector('[role="tab"][aria-selected="true"]')!.id).toBe('wcp-tab-playlists');
     expect([...page()!.querySelectorAll('.wcp-title')].map((t) => t.textContent)).toEqual(['Harbor nights']);
-    expect(page()!.querySelector('.wcp-meta')!.textContent).toBe('41 videos');
+    // The tile: the count in the cover's corner, and the songs button and the plus beside the play button, never inside it.
+    const tile = page()!.querySelector('.wcp-item')!;
+    expect(tile.querySelector('.wcp-pic .wcp-chip')!.textContent).toBe('41 videos');
+    expect(tile.querySelector('.wcp-meta')).toBeNull();
+    expect([...tile.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Play the playlist Harbor nights, 41 videos', 'Songs in Harbor nights', 'Save or pin the playlist Harbor nights']);
+    expect(tile.querySelector('button button')).toBeNull();
     await act(async () => {
       fireEvent.keyDown(page()!.querySelector('#wcp-tab-playlists')!, { key: 'ArrowLeft' });
     });
@@ -343,20 +352,89 @@ describe('the channel page', () => {
     const { openChannelPage } = await import('./searchStore');
     act(() => void openChannelPage({ id: CH, name: 'Lofi Harbor' }, 'nowplaying'));
     await settle(6);
-    expect(page()!.querySelector('.wcp-results')).toBeNull();
+    expect(page()!.querySelector('.wcp-back')!.getAttribute('aria-label')).toBe('Back to the watch list. The video keeps playing.');
     expect(page()!.querySelector('.wcp-meta')!.textContent).toBe('2 days ago');
+    expect(page()!.querySelector('.wcp-chip')).toBeNull();
     expect(info).not.toHaveBeenCalled();
     expect(lists).not.toHaveBeenCalled();
     await click(page()!.querySelector('#wcp-tab-playlists')!);
     expect(page()!.textContent).toContain('Sign in to YouTube');
   });
 
-  it('‹ Watch list leaves the page and the results for the list', async () => {
+  it('Back leaves a page opened over the results for the results, the focus on the opener', async () => {
     await openFromCard();
-    await click(page()!.querySelector('.wcp-list-back')!);
+    await click(page()!.querySelector('.wcp-back')!);
+    await settle();
+    expect(page()).toBeNull();
+    expect(useWatchSearch.getState().open).toBe(true);
+    expect(document.querySelector('.ws-n')!.textContent).toBe('Results for \u201clofi beats\u201d');
+    expect(document.activeElement).toBe(document.querySelector('.wsc-open'));
+  });
+
+  it('Back leaves a page opened over the list for the list', async () => {
+    render(<WatchCard />);
+    await flush();
+    act(() => void openChannelPage({ id: CH, name: 'Lofi Harbor' }, 'nowplaying'));
+    await settle(6);
+    await click(page()!.querySelector('.wcp-back')!);
     expect(page()).toBeNull();
     expect(useWatchSearch.getState().open).toBe(false);
-    expect(useWatchSearch.getState().page).toBeNull();
+    expect(document.querySelector('.ws')).toBeNull();
+  });
+
+  it('a cut name shows its full text in the hover tip, over what a tap does; a name shown whole does not', async () => {
+    await openFromCard();
+    const tile = page()!.querySelector('.wcp-play')!;
+    const shown = async (el: Element) => {
+      fireEvent.mouseEnter(el);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(TIP_DELAY_MS);
+      });
+      const text = document.querySelector('.hover-tip')?.textContent ?? null;
+      fireEvent.mouseLeave(el);
+      act(() => hideTip(true));
+      return text;
+    };
+    expect(await shown(tile)).toBe('Play on the wall');
+    expect(await shown(page()!.querySelector('.wcp-name')!)).toBeNull();
+    const tall = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(90);
+    try {
+      expect(await shown(tile)).toBe('Rain on the harborPlay on the wall');
+      expect(await shown(page()!.querySelector('.wcp-name')!)).toBe('Read name');
+    } finally {
+      tall.mockRestore();
+    }
+  });
+
+  it('an open tip with the old name closes when the channel is read and its name is another', async () => {
+    let answerInfo: (c: YtChannel) => void = () => undefined;
+    mocks.set('wall2_youtube_channel_info', () => new Promise<YtChannel>((res) => (answerInfo = res)));
+    render(
+      <>
+        <WatchCard />
+        <HoverTipLayer />
+      </>,
+    );
+    await flush();
+    act(() => void openChannelPage({ id: CH, name: 'The name known before' }, 'nowplaying'));
+    await settle(6);
+    const tall = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(90);
+    try {
+      fireEvent.mouseEnter(page()!.querySelector('.wcp-name')!);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(TIP_DELAY_MS);
+      });
+      expect(document.querySelector('.hover-tip')?.textContent).toBe('The name known before');
+      answerInfo({ ...CHANNEL, title: 'The name it has now' });
+      await settle();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(TIP_ANCHOR_CHECK_MS);
+      });
+      expect(page()!.querySelector('.wcp-name')!.textContent).toBe('The name it has now');
+      expect(document.querySelector('.hover-tip')).toBeNull();
+    } finally {
+      tall.mockRestore();
+    }
   });
 
   it('takes the focus as it opens, so Escape at once goes back, from the chevron and from a channel name', async () => {
