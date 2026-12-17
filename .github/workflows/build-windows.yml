@@ -1,14 +1,23 @@
 name: Build Windows installer
 
+# Pull requests and pushes to main only validate. Installers are built by hand
+# (Run workflow), never on a push, a pull request or a tag.
 on:
   push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+  pull_request:
     paths-ignore:
       - "**.md"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: build-windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   wall-web:
@@ -81,6 +90,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            wall/package-lock.json
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -90,38 +102,30 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - name: Install frontend dependencies
+      - name: Install Tauri CLI
         run: npm ci
 
       # The frontend must exist first: the Tauri context macro reads frontendDist.
       - name: Build frontend for Rust tests
-        run: npm run build
+        run: |
+          npm --prefix wall ci
+          npm --prefix wall run build
 
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
-      - name: Build Tauri app (exe + MSI + NSIS)
-        run: npm run tauri build
-
-      - name: Upload installers
-        uses: actions/upload-artifact@v7
-        with:
-          name: widget-wall-windows
-          path: |
-            src-tauri/target/release/*.exe
-            src-tauri/target/release/bundle/msi/*.msi
-            src-tauri/target/release/bundle/nsis/*.exe
-          if-no-files-found: error
-
       - name: Build Ridgeline (exe + MSI + NSIS)
-        run: npm run build:wall2
+        if: github.event_name == 'workflow_dispatch'
+        run: npm run build
 
       - name: Upload Ridgeline installers
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
-          name: widget-wall-2-windows
+          name: ridgeline-windows
           path: |
             src-tauri/target/release/widget-wall-desktop.exe
             src-tauri/target/release/bundle/msi/Ridgeline_*.msi
             src-tauri/target/release/bundle/nsis/Ridgeline_*.exe
           if-no-files-found: error
+          retention-days: 14

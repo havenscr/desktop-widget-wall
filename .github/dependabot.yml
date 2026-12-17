@@ -1,8 +1,8 @@
 # ============================================================
 # Dependabot for desktop-widget-wall.
 #
-# Watches the npm dependencies at the repo root and the GitHub Actions
-# in .github/workflows/.
+# Watches the npm dependencies at the repo root and in wall/, the Rust crates
+# in src-tauri/, and the GitHub Actions in .github/workflows/.
 # Monthly on Fridays; security updates arrive whenever an
 # advisory lands, whatever this schedule says.
 #
@@ -17,6 +17,58 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: "/"
+    schedule:
+      interval: monthly
+      day: friday
+      time: "13:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    commit-message:
+      prefix: deps
+      include: scope
+    groups:
+      non-major:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      major:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
+
+  - package-ecosystem: npm
+    directory: "/wall"
+    schedule:
+      interval: monthly
+      day: friday
+      time: "13:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    commit-message:
+      prefix: deps
+      include: scope
+    groups:
+      non-major:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      major:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
+
+  - package-ecosystem: cargo
+    directory: "/src-tauri"
     schedule:
       interval: monthly
       day: friday
