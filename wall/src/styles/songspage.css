@@ -122,14 +122,14 @@
   box-sizing: border-box;
   padding-bottom: 8px;
 }
-.wcp-item:has(> .wcp-songs) > .wcp-play {
-  padding-right: 92px;
-}
 .wcp-songs {
   position: absolute;
-  top: 50%;
-  right: 42px;
-  transform: translateY(-50%);
+  top: 3px;
+  right: 44px;
+}
+.wcp-songs::before {
+  inset: 3px;
+  background: rgba(10, 7, 30, 0.82);
 }
 /* In the Library the chevron is one of a row's actions (see the row buttons in ownlists.css): its drawn box is their 32 px. In the list and small
    views it shows with them, its box touching the pencil's. */

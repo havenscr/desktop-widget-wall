@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { IconExternalLink, IconPlus } from '@tabler/icons-react';
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { IconChevronLeft, IconPlus } from '@tabler/icons-react';
 import { youtube, type YtChannel, type YtPlaylist } from '../../music/youtube';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
@@ -12,12 +12,11 @@ import { SongsButton } from './SongsButton';
 import { cleanFeed } from './channelFeeds';
 import { noteChannel } from './channelOf';
 import { validId } from './links';
-import { openInBrowser } from './openInBrowser';
 import { PlaylistMenu } from './PlaylistMenu';
 import { lengthText, ownThumb } from './OwnParts';
 import { askDetails } from './ownDetails';
 import { cleanText, type SavedItem } from './saved';
-import { closeChannelPage, keepMixed, resetWatchSearch, useWatchSearch, type ChannelPageRef } from './searchStore';
+import { closeChannelPage, keepMixed, useWatchSearch, type ChannelPageRef } from './searchStore';
 import { useWatchStore } from './store';
 import { FollowButton, channelFacts } from './WatchSearch';
 
@@ -63,12 +62,32 @@ export function keepLists(answer: unknown): { items: YtPlaylist[]; total: number
   return { items, total: Math.max(said, items.length) };
 }
 
+/** Whether the text of `el` is cut: by an ellipsis on its one line, or past its last line. */
+const isCut = (el: Element | null) => !!el && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+
+/**
+ * The hover tip of a control or a text whose name may be cut: the full name (read from the element matching `sel`, or the
+ * control itself) over `line`, what a tap does. A name shown whole gives the line alone, or no tip when there is none.
+ */
+function nameTip(full: string, line?: string, sel?: string) {
+  const at = (el: Element) => {
+    const cut = isCut(sel ? el.querySelector(sel) : el);
+    if (!cut && !line) return null;
+    return tip(cut ? <div className="sp-tipline"><b>{full}</b>{line ? <span>{line}</span> : null}</div> : line, { beside: '.w-card' });
+  };
+  return {
+    ...tip(line),
+    onMouseEnter: (e: MouseEvent) => at(e.currentTarget)?.onMouseEnter(e),
+    onFocus: (e: FocusEvent) => at(e.currentTarget)?.onFocus(e),
+  };
+}
+
 /**
  * A channel's page inside the Watch card, opened from a found channel's chevron, a channel name on a found video, or the
- * now-playing channel line. The bar offers "‹ Results" (when it opened over the results) and "‹ Watch list"; then the
- * channel's face, name and counts, Follow and Open in Firefox; then two tabs. Uploads is the channel's public feed (no
- * sign-in, no search spent; lengths take one details read when signed in). Playlists is one signed-in read when the page
- * opens, kept an hour; the tab counts the playlists that can be played. A tap on a row plays it on the wall. Escape goes back the way the page came.
+ * now-playing channel line. One head row holds Back, the channel's face, name and counts, and Follow; then two tabs of
+ * picture tiles, two in a row. Uploads is the channel's public feed (no sign-in, no search spent; lengths take one details
+ * read when signed in). Playlists is one signed-in read when the page opens, kept an hour; the tab counts the playlists that
+ * can be played. A tap on a tile plays it on the wall. Back and Escape go back the way the page came.
  */
 export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /** A songs page shows over it: it stays drawn, hidden. */ covered?: boolean }) {
   const { id } = page;
@@ -85,10 +104,9 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
   const [uploadsTry, setUploadsTry] = useState(0);
   const [tab, setTab] = useState<Tab>('uploads');
   const [refused, setRefused] = useState<string | null>(null);
-  const [openFailed, setOpenFailed] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  // The menu of a playlist row (its plus), drawn in the card; it goes with a change of tab or a scroll of the rows.
+  // The menu of a playlist tile (its plus), drawn in the card; it goes with a change of tab or a scroll of the tiles.
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   // The menu goes when the tab changes or the playlists are read again (the same id coming back never reopens it).
   useEffect(() => setMenu(null), [tab, lists]);
@@ -155,7 +173,7 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
     };
   }, [id, uploadsTry]);
 
-  // The uploads' lengths: one details read when signed in (cached for the session); signed out the rows show the age only.
+  // The uploads' lengths: one details read when signed in (cached for the session); signed out the tiles show the age only.
   const uploadIds = uploads.state === 'ok' ? uploads.value.list.map((u) => u.id).join(',') : '';
   useEffect(() => {
     if (!ready || !uploadIds) return;
@@ -189,6 +207,8 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
   const playingVideo = playing?.kind === 'video' ? playing.id : null;
   const playingList = playing?.kind === 'playlist' ? playing.id : null;
 
+  const backTo = page.from === 'results' ? 'Back to the search results' : 'Back to the watch list. The video keeps playing.';
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.w-pop, .u-lib-menu')) {
       e.preventDefault();
@@ -204,11 +224,6 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
     setTab(TABS[to]!);
     root.current?.querySelector<HTMLElement>(`#wcp-tab-${TABS[to]}`)?.focus();
   };
-  const openOutside = async () => {
-    setOpenFailed(false);
-    if (!(await openInBrowser({ kind: 'channel', id }))) setOpenFailed(true);
-  };
-
   const count = (t: Tab): string => {
     if (t === 'uploads') return uploads.state === 'ok' ? String(uploads.value.list.length) : '';
     return lists.state === 'ok' ? compactCount(lists.value.items.length) : '';
@@ -222,11 +237,11 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
     );
   };
 
-  const uploadRow = (u: YtUpload) => {
+  const uploadTile = (u: YtUpload) => {
     const on = playingVideo === u.id;
     const wait = inCall && !on;
     const len = secs[u.id] ? lengthText(secs[u.id]!) : '';
-    const line = [uploadAge(u.at, Date.now()), len].filter(Boolean).join(' · ');
+    const age = uploadAge(u.at, Date.now());
     return (
       <li key={u.id} className={`wcp-item${on ? ' on' : ''}`}>
         <button
@@ -234,24 +249,27 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
           className="wcp-play"
           aria-disabled={wait || undefined}
           aria-current={on ? 'true' : undefined}
-          aria-label={`Play ${u.title}, ${line}`}
-          {...tip(wait ? 'Video waits until the call ends' : 'Play on the wall', { beside: '.w-card' })}
+          aria-label={`Play ${u.title}, ${[age, len].filter(Boolean).join(' · ')}`}
+          {...nameTip(u.title, wait ? 'Video waits until the call ends' : 'Play on the wall', '.wcp-title')}
           onClick={() => {
             if (wait) return;
             noteChannel(u.id, id);
             useWatchStore.getState().playPinned({ kind: 'video', id: u.id }, u.title);
           }}
         >
-          <YtThumb src={ownThumb.url(u.id)} className="wcp-thumb" />
+          <span className="wcp-pic">
+            <YtThumb src={ownThumb.url(u.id)} className="wcp-thumb" />
+            {len ? <span className="wcp-chip">{len}</span> : null}
+          </span>
           <span className="wcp-text">
             <span className="wcp-title">{u.title}</span>
-            <span className="wcp-meta">{line}</span>
+            <span className="wcp-meta">{age}</span>
           </span>
         </button>
       </li>
     );
   };
-  const listRow = (p: YtPlaylist) => {
+  const listTile = (p: YtPlaylist) => {
     const on = playingList === p.id;
     const wait = inCall && !on;
     return (
@@ -262,13 +280,15 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
           aria-disabled={wait || undefined}
           aria-current={on ? 'true' : undefined}
           aria-label={`Play the playlist ${p.title}, ${videosLine(p.count)}`}
-          {...tip(wait ? 'Video waits until the call ends' : 'Play this playlist on the wall', { beside: '.w-card' })}
+          {...nameTip(p.title, wait ? 'Video waits until the call ends' : 'Play this playlist on the wall', '.wcp-title')}
           onClick={() => (wait ? undefined : useWatchStore.getState().playPinned({ kind: 'playlist', id: p.id }, p.title))}
         >
-          <YtThumb src={p.thumb} className="wcp-thumb" />
+          <span className="wcp-pic">
+            <YtThumb src={p.thumb} className="wcp-thumb" />
+            <span className="wcp-chip">{videosLine(p.count)}</span>
+          </span>
           <span className="wcp-text">
             <span className="wcp-title">{p.title}</span>
-            <span className="wcp-meta">{videosLine(p.count)}</span>
           </span>
         </button>
         <SongsButton list={{ kind: 'playlist', id: p.id, cover: p.thumb, count: p.count, opener: `chlist:${p.id}` }} name={p.title} className="wcp-songs" />
@@ -297,38 +317,31 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
     if (uploads.state === 'loading') panel = <YtEmpty text="Reading the uploads" />;
     else if (uploads.state === 'failed') panel = <YtState problem={uploads.problem} onRetry={() => setUploadsTry((n) => n + 1)} />;
     else if (uploads.value.list.length === 0) panel = <YtEmpty text="No uploads yet." />;
-    else panel = <ol className="wcp-list">{uploads.value.list.map(uploadRow)}</ol>;
+    else panel = <ol className="wcp-list">{uploads.value.list.map(uploadTile)}</ol>;
   } else if (!ready) panel = <YtEmpty text="Sign in to YouTube in Tools to see this channel's playlists." />;
   else if (lists.state === 'loading') panel = <YtEmpty text="Reading the playlists" />;
   else if (lists.state === 'failed') panel = <YtState problem={lists.problem} onRetry={() => setListsTry((n) => n + 1)} />;
   else if (lists.value.items.length === 0) panel = <YtEmpty text="No public playlists." />;
-  else panel = <ol className="wcp-list">{lists.value.items.map(listRow)}</ol>;
+  else panel = <ol className="wcp-list">{lists.value.items.map(listTile)}</ol>;
 
   return (
     <div ref={root} hidden={covered} className="ws wcp" role="region" aria-label={`Channel ${name}`} tabIndex={-1} onKeyDown={onKeyDown}>
-      <div className="ws-bar wcp-bar">
-        {page.from === 'results' ? (
-          <button type="button" className="ws-back wcp-results" {...tip('Back to the search results')} onClick={closeChannelPage}>
-            ‹ Results
-          </button>
-        ) : null}
-        <button type="button" className="ws-back wcp-list-back" {...tip('Back to the watch list. The video keeps playing.')} onClick={resetWatchSearch}>
-          ‹ Watch list
-        </button>
-      </div>
       <div className="wcp-head">
+        <button type="button" className="wcp-back" aria-label={backTo} {...tip(backTo)} onClick={closeChannelPage}>
+          <IconChevronLeft size={20} stroke={2.4} aria-hidden="true" />
+        </button>
         <ChannelFace key={`${id}:${pic ?? ''}`} item={face} />
         <span className="wcp-who">
-          <span className="wcp-name">{name}</span>
-          {facts ? <span className="wcp-facts">{facts}</span> : null}
+          <span className="wcp-name" {...nameTip(name)}>
+            {name}
+          </span>
+          {facts ? (
+            <span className="wcp-facts" {...nameTip(facts)}>
+              {facts}
+            </span>
+          ) : null}
         </span>
-      </div>
-      <div className="wcp-acts">
         <FollowButton channel={{ id, title: name, pic: pic ?? null }} onRefused={setRefused} className="wcp-follow" />
-        <button type="button" className="wsc-follow wcp-open" {...tip('Opens the channel on YouTube in your web browser', { beside: '.w-card' })} onClick={() => void openOutside()}>
-          <IconExternalLink size={20} stroke={1.8} aria-hidden="true" />
-          <span>Open in Firefox</span>
-        </button>
       </div>
       <div className="wcp-tabs" role="tablist" aria-label="Channel">
         {TABS.map(tabButton)}
@@ -337,9 +350,9 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
         {panel}
       </div>
       {menu && menuList && host ? <PlaylistMenu list={menuList} anchor={menu.anchor} host={host} limit={scroll.current} onClose={() => setMenu(null)} /> : null}
-      {refused || openFailed ? (
+      {refused ? (
         <div className="w-err" role="alert">
-          {refused ?? 'Could not open the browser'}
+          {refused}
         </div>
       ) : null}
     </div>
