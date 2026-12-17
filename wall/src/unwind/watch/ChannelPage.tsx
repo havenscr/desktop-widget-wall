@@ -332,11 +332,12 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
         </button>
         <ChannelFace key={`${id}:${pic ?? ''}`} item={face} />
         <span className="wcp-who">
-          <span className="wcp-name" {...nameTip(name)}>
+          {/* A name or counts read late are a new element, so an open tip with the old ones closes. */}
+          <span key={`name:${name}`} className="wcp-name" {...nameTip(name)}>
             {name}
           </span>
           {facts ? (
-            <span className="wcp-facts" {...nameTip(facts)}>
+            <span key={`facts:${facts}`} className="wcp-facts" {...nameTip(facts)}>
               {facts}
             </span>
           ) : null}

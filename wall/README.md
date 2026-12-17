@@ -2680,8 +2680,7 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   from Watch search answers and channel uploads played from the list, never stored). A tap opens
   the channel's page in the Watch card (see "Channel page"): a known pair costs no YouTube call, else one
   `wall2_youtube_videos` read (1 unit, cached for the session and 24 hours in Rust, counted against the
-  hourly details cap); playing never calls. A failed lookup shows "Could not find the channel" and a
-  failed open from the page "Could not open the browser"; an answer that lands after the
+  hourly details cap); playing never calls. A failed lookup shows "Could not find the channel"; an answer that lands after the
   video changed is dropped, and a change of video takes the line down. The status is read again when
   the Tools drawer closes. Signed out with no known pair it is plain text. It has no tip. There is no
   Look switch under it and no row of its own for the gear: the looks are chosen in the gear's

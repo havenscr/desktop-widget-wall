@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { mocks } from '../../bridge/tauri';
 import { youtube, type YtChannel, type YtFoundPlaylist, type YtMixedSearch, type YtVideo } from '../../music/youtube';
 import { useSignalStore } from '../../signals/store';
-import { HoverTipLayer, hideTip, resetTip, TIP_DELAY_MS } from '../../ui/HoverTip';
+import { HoverTipLayer, hideTip, resetTip, TIP_ANCHOR_CHECK_MS, TIP_DELAY_MS } from '../../ui/HoverTip';
 import { resetYoutubeStatus } from '../ytmusic/status';
 import { useToolsStore } from '../../tools/store';
 import { WatchCard } from './WatchCard';
@@ -401,6 +401,37 @@ describe('the channel page', () => {
     try {
       expect(await shown(tile)).toBe('Rain on the harborPlay on the wall');
       expect(await shown(page()!.querySelector('.wcp-name')!)).toBe('Read name');
+    } finally {
+      tall.mockRestore();
+    }
+  });
+
+  it('an open tip with the old name closes when the channel is read and its name is another', async () => {
+    let answerInfo: (c: YtChannel) => void = () => undefined;
+    mocks.set('wall2_youtube_channel_info', () => new Promise<YtChannel>((res) => (answerInfo = res)));
+    render(
+      <>
+        <WatchCard />
+        <HoverTipLayer />
+      </>,
+    );
+    await flush();
+    act(() => void openChannelPage({ id: CH, name: 'The name known before' }, 'nowplaying'));
+    await settle(6);
+    const tall = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(90);
+    try {
+      fireEvent.mouseEnter(page()!.querySelector('.wcp-name')!);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(TIP_DELAY_MS);
+      });
+      expect(document.querySelector('.hover-tip')?.textContent).toBe('The name known before');
+      answerInfo({ ...CHANNEL, title: 'The name it has now' });
+      await settle();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(TIP_ANCHOR_CHECK_MS);
+      });
+      expect(page()!.querySelector('.wcp-name')!.textContent).toBe('The name it has now');
+      expect(document.querySelector('.hover-tip')).toBeNull();
     } finally {
       tall.mockRestore();
     }
