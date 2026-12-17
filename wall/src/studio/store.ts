@@ -403,7 +403,6 @@ export function resetKeyLights(): void {
   pollUsers = 0;
   waiting.clear();
   running.clear();
-  running.clear();
   held = null;
   clearTimeout(baseTimer);
   baseReady = false;
