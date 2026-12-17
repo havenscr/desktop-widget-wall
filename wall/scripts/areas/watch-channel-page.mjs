@@ -107,7 +107,7 @@ function measurePage() {
       if (tiles.length >= 4 && whole < 4) fails.push(whole + ' whole tiles in view (4 at least)');
       for (let i = 0; i + 1 < tiles.length; i += 2) {
         const pair = (q) => [tiles[i], tiles[i + 1]].map((t) => t.querySelector(q)).filter(Boolean).map((e) => e.getBoundingClientRect().top);
-        if (Math.abs(boxes[i].top - boxes[i + 1].top) > 0.5 || ['.wcp-title', '.wcp-meta'].some((q) => { const [a, b] = pair(q); return b !== undefined && Math.abs(a - b) > 0.5; })) { fails.push('the tiles of a row do not line up'); break; }
+        if (Math.abs(boxes[i].top - boxes[i + 1].top) > 0.5 || (([a, b]) => b !== undefined && Math.abs(a - b) > 0.5)(pair('.wcp-title'))) { fails.push('the tiles of a row do not line up'); break; }
       }
     }
     for (const e of tiles) {
@@ -121,6 +121,14 @@ function measurePage() {
       const t = title.getBoundingClientRect();
       if (t.height > 41) { fails.push('a tile name takes more than two lines (' + r0(t.height) + ' px)'); break; }
       cutTitle = cutTitle || title.scrollHeight > title.clientHeight + 1;
+      const meta = e.querySelector('.wcp-meta');
+      if (meta) {
+        // The name's own lines, not its box: a box kept taller than a short name would leave a hole above the age.
+        const words = document.createRange();
+        words.selectNodeContents(title);
+        const gap = meta.getBoundingClientRect().top - Math.min(words.getBoundingClientRect().bottom, t.bottom);
+        if (gap > 8) { fails.push('the age floats ' + r0(gap) + ' px below its name'); break; }
+      }
       const chip = e.querySelector('.wcp-chip');
       if (chip) {
         chips += 1;
@@ -230,7 +238,8 @@ export default {
       'chanpage-row-out': { css: '.wcp-item { width: 700px !important; }', expect: /^ *FAIL watch channel page: a tile sticks out of the scroll/m, appliesTo: (v) => v.name === FROMNAME },
       'chanpage-thumb': { css: '.wcp-thumb { width: 80px !important; }', expect: /^ *FAIL watch channel page: a tile picture is/m, appliesTo: (v) => v.name === LISTS },
       'chanpage-four-whole': { css: '.wcp-scroll { margin-top: 60px !important; }', expect: /^ *FAIL watch channel page: 2 whole tiles in view/m, appliesTo: (v) => v.name === UPLOADS },
-      'chanpage-not-lined-up': { css: '.wcp-title { height: auto !important; }', expect: /^ *FAIL watch channel page: the tiles of a row do not line up/m, appliesTo: (v) => v.name === LONGNAME },
+      'chanpage-age-floats': { css: '.wcp-title { height: 40px !important; }', expect: /^ *FAIL watch channel page: the age floats [\d.]+ px below its name/m, appliesTo: (v) => v.name === UPLOADS },
+      'chanpage-not-lined-up': { css: '.wcp-list { align-items: end !important; }', expect: /^ *FAIL watch channel page: the tiles of a row do not line up/m, appliesTo: (v) => v.name === LONGNAME },
       'chanpage-head-wraps': { css: '.wcp-head { flex-wrap: wrap !important; } .wcp-who { flex: 1 0 100% !important; }', expect: /^ *FAIL watch channel page: the head is not one row/m, appliesTo: (v) => v.name === LONGNAME },
       'chanpage-name-pushes-follow': { css: '.wcp-who { flex: none !important; }', expect: /^ *FAIL watch channel page: Follow is not at the right end of the head/m, appliesTo: (v) => v.name === LONGNAME },
       'chanpage-chip-out': { css: '.wcp-chip { bottom: -26px !important; }', expect: /^ *FAIL watch channel page: a chip is not in the lower right corner of its picture/m, appliesTo: (v) => v.name === UPLOADS },

@@ -1356,6 +1356,7 @@ button.ws-play[aria-disabled='true'] {
   align-items: stretch;
   gap: 6px;
   width: 100%;
+  height: 100%;
   min-width: 0;
   text-align: left;
   color: var(--tx);
@@ -1405,9 +1406,9 @@ button.ws-play[aria-disabled='true'] {
   flex-direction: column;
   gap: 2px;
 }
-/* Two lines of room for every name, so the tiles of a row line up. */
+/* Up to two lines. An upload's age follows at once, so a short name leaves no hole. */
 .wcp-title {
-  height: 40px;
+  max-height: 40px;
   font: 600 16px/1.25 var(--body);
   display: -webkit-box;
   -webkit-box-orient: vertical;

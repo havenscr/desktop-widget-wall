@@ -2965,8 +2965,8 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   line. One head row holds Back (a 40 px chevron, named and tipped with where it goes), the face, the name over
   "1.2M subscribers · 340 videos" (cut with an ellipsis, never wrapped) and Follow (the same toggle as the card, never
   cut); then two tabs of picture tiles, two in a row, four whole ones in view. A tile is the picture (128 px high, cropped
-  to fill) with a chip in its lower right corner, then the name on up to two lines (room for two is kept, so a row lines
-  up). A name that is cut shows whole in its hover tip. Uploads
+  to fill) with a chip in its lower right corner, then the name on up to two lines (the age
+  follows it at once, so a short name leaves no hole). A name that is cut shows whole in its hover tip. Uploads
   is the channel's public feed (no sign-in, no search spent; a busy answer, since Rust reads one feed at a time, is
   asked once more after 1.5 seconds), each tile with its age ("2 days ago") and its length as the chip, from one details
   read when signed in (no chip while the length is unknown). Playlists N is read when the page opens (signed in; signed out the tab asks for a sign-in) and lists
