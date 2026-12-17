@@ -327,7 +327,7 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
   return (
     <div ref={root} hidden={covered} className="ws wcp" role="region" aria-label={`Channel ${name}`} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="wcp-head">
-        <button type="button" className="wcp-back" aria-label={backTo} {...tip(backTo)} onClick={closeChannelPage}>
+        <button type="button" className="wcp-back" aria-label={backTo} {...tip(backTo, { beside: '.w-card' })} onClick={closeChannelPage}>
           <IconChevronLeft size={20} stroke={2.4} aria-hidden="true" />
         </button>
         <ChannelFace key={`${id}:${pic ?? ''}`} item={face} />
