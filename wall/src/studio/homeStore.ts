@@ -192,48 +192,49 @@ export const useHome = create<HomeState>((set, get) => {
       }
     }, undefined);
 
-  /** What to show and do after a write the home app did not take. */
-  const afterStudioWord = async (w: HomeWord) => {
+  /** What to show and do after a write the home app did not take. `quiet`: the save bar says it, so the page's own line does not. */
+  const afterStudioWord = async (w: HomeWord, quiet = false) => {
+    const say = quiet ? () => {} : raise;
     switch (w) {
       case 'room-dark':
-        raise(TEXT.roomDark);
+        say(TEXT.roomDark);
         return;
       case 'home-not-set-up':
       case 'forbidden':
         set({ sticky: w });
         return;
       case 'busy':
-        raise(TEXT.busy);
+        say(TEXT.busy);
         break;
       case 'not-answering':
-        raise(TEXT.notAnswering);
+        say(TEXT.notAnswering);
         break;
       case 'unreachable':
-        raise(TEXT.unreachable);
+        say(TEXT.unreachable);
         break;
       case 'failed':
-        raise(TEXT.failed);
+        say(TEXT.failed);
         break;
       case 'refused':
-        raise(TEXT.refused);
+        say(TEXT.refused);
         break;
       case 'unknown':
-        raise(TEXT.unknown);
+        say(TEXT.unknown);
         break;
       case 'not-set-up':
-        raise(TEXT.writeNotSetUp);
+        say(TEXT.writeNotSetUp);
         break;
       case 'needs-private-address':
-        raise(TEXT.needsPrivate);
+        say(TEXT.needsPrivate);
         break;
       case 'nothing-to-undo':
-        raise(TEXT.nothingToUndo);
+        say(TEXT.nothingToUndo);
         break;
       case 'not-on':
-        raise(TEXT.notOn);
+        say(TEXT.notOn);
         break;
       case 'studio-changed':
-        raise(TEXT.studioChanged);
+        say(TEXT.studioChanged);
         break;
       default:
         // Absent, not configured, not set up at the home app: the read that follows shows its own line.
@@ -278,7 +279,7 @@ export const useHome = create<HomeState>((set, get) => {
           word = null;
         } catch (e) {
           word = homeWordOf(e);
-          await afterStudioWord(word);
+          await afterStudioWord(word, true);
         } finally {
           release();
         }

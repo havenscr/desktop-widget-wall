@@ -493,3 +493,18 @@ it('a key light moved back by hand to how it was set, or saved, is no change', a
   await moveKeys({ brightness: 24 });
   expect(bar()).toBeNull();
 });
+
+it.each([
+  ['unknown', 'No longer listed'],
+  ['absent', 'Not offered there'],
+  ['refused', 'Not offered now'],
+  ['busy', 'Home app is busy'],
+])('a save refused with %s is said once, by the bar: %s', async (word, short) => {
+  await show();
+  await setPanels(70);
+  writeWord = word;
+  await press('Save as Recording default');
+  expect(document.querySelector('.st-sv-l')?.textContent).toBe(short);
+  expect(status()).toContain('Not saved. ');
+  expect(useHome.getState().note).toBeNull();
+});

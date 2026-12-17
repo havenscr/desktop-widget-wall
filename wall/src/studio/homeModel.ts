@@ -134,6 +134,12 @@ export function saveFailWords(word: HomeWord): { short: string; full: string } {
       return { short: 'Token refused', full: TEXT.forbidden };
     case 'home-not-set-up':
       return { short: 'No token there', full: TEXT.homeNotSetUp };
+    case 'unknown':
+      return { short: 'No longer listed', full: TEXT.unknown };
+    case 'absent':
+      return { short: 'Not offered there', full: 'This home app cannot do that yet. Update the home app, then try again.' };
+    case 'refused':
+      return { short: 'Not offered now', full: TEXT.refused };
     default:
       return { short: 'Home app error', full: TEXT.failed };
   }
