@@ -1,11 +1,10 @@
 # Ridgeline
 
-Ridgeline is the next front end for Widget Wall. It was called "Wall 2" while it
+Ridgeline replaced Widget Wall 1, which is retired. It was called "Wall 2" while it
 was built, and some file, folder and code names (`wall/`, `wall2_*.rs`, the window
-label `wall2`, the app identifier) keep that name on purpose. It lives beside the
-existing app (`src/`, untouched) and is built with Vite, React and TypeScript
-(strict). It runs in a plain browser for development and inside Tauri as a second
-app, "Ridgeline". So far: a scaled stage, the live horizon, a left rail with
+label `wall2`, the app identifier) keep that name on purpose. It is built with Vite,
+React and TypeScript (strict), and it runs in a plain browser for development and
+inside Tauri as the app "Ridgeline". So far: a scaled stage, the live horizon, a left rail with
 Work, Home and Unwind and below them Meet, On air, Shelf, Zen, Tools, a clock, the Work tab basics (weather, music, focus timer), a task
 card, a network tile and mood buttons on Home, the Unwind tab with Watt the sheep, a sound ripple
 on the horizon, the Zen place with Dream, a small Tauri bridge and tests. Home has its moods, a Rooms row, Sonos controls and a network tile.
@@ -1033,15 +1032,15 @@ out, and the Speakers and More pop-outs open.
 
 ## Run and build inside Tauri
 
-`src-tauri/tauri.wall2.conf.json` is a second Tauri config. It overrides only
-the product name ("Ridgeline"), identifier, version, the `build` block
-(dev URL `http://localhost:1421`, build commands, `frontendDist` at
-`wall/dist`), one window (label `wall2`) and the `bundle` icons and installer
-settings described below. Everything else comes from `src-tauri/tauri.conf.json`.
+`src-tauri/tauri.conf.json` is the one Tauri config. It sets the product name
+("Ridgeline"), identifier, version, the `build` block (dev URL
+`http://localhost:1421`, build commands, `frontendDist` at `wall/dist`), one
+window (label `wall2`), the security policy and the `bundle` icons and installer
+settings described below.
 
 **Window.** The window is labelled `wall2` and gets its own narrow capability,
-`src-tauri/capabilities/wall2.json` (`core:default` only; the old `default`
-capability is not loaded). This limits core and plugin permissions only; the
+`src-tauri/capabilities/wall2.json` (`core:default` only; it is the only
+capability). This limits core and plugin permissions only; the
 app's own commands stay callable from Ridgeline until a later change adds a command
 list in `build.rs`. It is borderless, not resizable, not always on top
 and not in the taskbar; the tray icon shows it ("Show Window" or a left click)
@@ -1073,28 +1072,27 @@ into the Explorer address bar:
 
 ```bash
 npm ci                  # root install, provides the Tauri CLI
-npm --prefix wall ci    # dev:wall2 starts Vite from wall/, so install it first
-npm run dev:wall2       # tauri dev with the second config
-npm run build:wall2     # tauri build with the second config (installers)
+npm --prefix wall ci    # dev starts Vite from wall/, so install it first
+npm run dev             # tauri dev
+npm run build           # tauri build (installers)
 ```
 
-`build:wall2` runs `npm --prefix wall ci && npm --prefix wall run build` first.
-The old app is unchanged: `npm run tauri build` still builds "Widget Wall".
+`build` runs `npm --prefix wall ci && npm --prefix wall run build` first.
 
-**Installer files.** `build:wall2` writes `Ridgeline_<version>_x64-setup.exe` (NSIS)
+**Installer files.** `build` writes `Ridgeline_<version>_x64-setup.exe` (NSIS)
 and `Ridgeline_<version>_x64_en-US.msi` under `src-tauri/target/release/bundle/nsis/`
 and `.../msi/`, next to `widget-wall-desktop.exe` (the executable keeps the crate's
-name). CI uploads all three as the artifact `widget-wall-2-windows`; the artifact
-name did not change with the product name.
+name). The workflow, run by hand (Run workflow), uploads all three as the artifact
+`ridgeline-windows`, kept 14 days; pushes and pull requests build no installers.
 
 **Icon.** The icon set is in `src-tauri/icons-ridgeline/` (`icon.svg` is the
 source; `make_icons.py` redraws the PNGs and `icon.ico` from it, see its header).
-`tauri.wall2.conf.json` points `bundle.icon` at it. The window icon and the tray
+`tauri.conf.json` points `bundle.icon` at it. The window icon and the tray
 icon are the first frame of the first `.ico` in that list, taken as one bitmap
 that Windows scales for every size it needs, so `icon.ico` stores its 32 px frame
 first (then 16, 24, 48, 64 and 256); a 16 px first frame, which is what Tauri's
 own icon command writes, would be stretched and blurry. The executable's own
-icon is the same file, and Windows picks the best frame for each size there. The old app's `src-tauri/icons/` is not used by this build.
+icon is the same file, and Windows picks the best frame for each size there.
 
 **Name, identifier and your data.** Renaming changes the name only. The app
 identifier (`com.havens-consulting.widget-wall2`) is unchanged, and Tauri keys the
@@ -1133,8 +1131,8 @@ Ridgeline beside it. It never aborts, and the installer itself removes nothing i
 that case (the old uninstaller may already have partly run before it failed). Remove Widget Wall 2 afterwards in Windows Settings, Installed apps.
 
 The silent old uninstall closes every running `widget-wall-desktop.exe` of the
-current user, which includes the first app ("Widget Wall"), since both use that
-file name; start it again afterwards.
+current user, which includes a still-installed first app ("Widget Wall"), since
+both use that file name; start it again afterwards.
 
 After the first install, Installed apps should show one entry, "Ridgeline". If it
 also shows "Widget Wall 2", uninstall that entry and leave the "delete the
@@ -1714,7 +1712,7 @@ the centre card; the date line takes it through the frame's `ClockSlot` portal.
   shows as finished. The state lives in an app-level store (`store.ts`) with its
   own end timer, so the timer finishes and releases Do Not Disturb on any screen
   and while hidden (a soft glow on the ring, no modal, no chime yet). Do Not
-  Disturb follows the old app's rule (`dnd.ts`): read the state at start; if it
+  Disturb follows Widget Wall 1's rule (`dnd.ts`): read the state at start; if it
   is already on, leave it alone; otherwise turn it on and remember that focus did
   it (key `wall2-focus-dnd`); turn it off on pause, reset, finish and app start
   only if focus turned it on. Calls run one at a time through a queue.
@@ -1834,7 +1832,7 @@ the centre card; the date line takes it through the frame's `ClockSlot` portal.
   clock and date line: the last five files the user opened, newest first, each a file name (ellipsis) and a time ("9:40 AM" today,
   "Yesterday", a weekday within the week, then "Nov 3"), with a small Folder button. A row click opens the file in its default app; Folder
   shows it selected in File Explorer; a failed action says so in the card's heading line ("File moved or deleted", "Could not do that").
-  Rust reuses the old app's Windows Recent reader (`read_recent_files`); the time is when the file was last opened. `wall2_recent_files`
+  Rust reuses Widget Wall 1's Windows Recent reader (`read_recent_files`); the time is when the file was last opened. `wall2_recent_files`
   returns `{ id, name, modified, kind }` (id: an opaque hash of path, time and size; Rust keeps the last 64 ids), and `wall2_recent_open` and
   `wall2_recent_folder` take only an id. Every call is refused unless it comes from the Wall 2 window. Rust acts only on an absolute
   local path that is a regular file and is not a program or script (exe, bat, cmd, lnk, ps1, js, msi and the like are never listed or
@@ -3416,9 +3414,7 @@ blocked, unseen, available, stale) and `wall2_desk_clear_alerts`
 success needs `ok: true` and a whole `cleared` count). The token is typed once in Tools,
 Home app, and kept in Windows Credential Manager (`WidgetWall2/home/desk/0`, `src-tauri/src/wall2_desk_token.rs`);
 `homeDeskToken` in `feeds.json` is no longer read. Only Rust reads it; it never reaches the page, a log or an error. The page
-has no other way to it: the old app's `save_widget_config` and `load_widget_config`
-refuse the `wall2` window (only the old app's `main` window calls them) and any key that
-is not 1 to 64 letters, digits, `_` or `-`, so no key can name `feeds.json`. The token is
+has no other way to it: no command lets it read or write a file by key, so no key can name `feeds.json`. The token is
 sent only to a loopback address or a tailnet address (`100.64.0.0/10` or a `*.ts.net`
 name), over `https` or `http`; with any other base, `https` included, the clear is not
 tried and the drawer says "Clear all needs a tailnet or local address". Errors are fixed
@@ -3853,7 +3849,7 @@ A key is either a **chord** (keys pressed in the program in front) or a **wall a
 | `screens-off` | The wall's own Hide screen (same command as the corner control; says so if they are already off). |
 | `focus:start`, `focus:25`, `focus:50`, `focus:stop` | The focus timer at its default length, 25 or 50 minutes, and its reset. Refuses a second start. |
 | `lock` | Locks the PC with `LockWorkStation`. Win+L stays a refused chord. |
-| `displays:off` | Asks Windows to put every monitor to sleep (a `SC_MONITORPOWER` broadcast, as the old app does; the one second limit is per window that does not answer, so it runs on its own thread and never holds the send guard); they wake on input. Different from Hide screen. |
+| `displays:off` | Asks Windows to put every monitor to sleep (a `SC_MONITORPOWER` broadcast, as Widget Wall 1 did; the one second limit is per window that does not answer, so it runs on its own thread and never holds the send guard); they wake on input. Different from Hide screen. |
 | `mixer` | The existing volume mixer command. |
 | `sonos:pause-all`, `sonos:play-suggested` | The existing Sound commands. A key never bypasses a confirm: a loud routine opens Home and says so. Stale Sound data is refused. |
 | `mood:<id>` | The existing mood command, for a mood id the home app lists. |
@@ -4187,8 +4183,7 @@ The Office moods row is checked by `scripts/areas/office-moods.mjs` (gallery sta
 
 ## Content security policy
 
-Set in `src-tauri/tauri.wall2.conf.json` under `app.security.csp` (Ridgeline only;
-the old app's config is untouched). It allows own files (`'self'`), data: images,
+Set in `src-tauri/tauri.conf.json` under `app.security.csp`. It allows own files (`'self'`), data: images,
 own fonts, connections to the Tauri IPC (`ipc:`, `http://ipc.localhost`,
 `https://ipc.localhost`), pictures only from the card's own picture hosts (`img-src` lists
 `https://*.scdn.co`, `https://*.spotifycdn.com` and, for the
@@ -4296,8 +4291,9 @@ their 52 by 44 rows with no shared hit area between rows.
 ## CI
 
 `.github/workflows/build-windows.yml` has a `wall-web` job (Ubuntu: install,
-type check, test, build) and, in the Windows job, a second build uploaded as
-the `widget-wall-2-windows` artifact.
+type check, test, build) and a Windows job (front end build, `cargo test`). Pull
+requests and pushes to main only validate. Running the workflow by hand also
+builds the installers and uploads them as the `ridgeline-windows` artifact.
 
 ## Hidden call and leave signals
 

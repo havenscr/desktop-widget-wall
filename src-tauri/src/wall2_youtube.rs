@@ -3637,7 +3637,7 @@ mod tests {
 
     #[test]
     fn the_content_security_policy_gains_only_the_thumbnail_and_logo_hosts() {
-        let conf: Value = serde_json::from_str(include_str!("../tauri.wall2.conf.json")).unwrap();
+        let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let security = &conf["app"]["security"];
         let images = "'self' data: https://*.scdn.co https://*.spotifycdn.com https://i.ytimg.com https://yt3.ggpht.com https://yt4.ggpht.com https://lh3.googleusercontent.com https://yt3.googleusercontent.com";
         let rest = |script: &str, style: &str, connect: &str| json!({

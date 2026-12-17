@@ -2,9 +2,6 @@
 # Prevents whole-file phantom diffs when a file is rewritten with CRLF.
 * text=auto
 
-# Windows batch files must stay CRLF
-*.bat text eol=crlf
-
 # Binary assets
 *.png binary
 *.ico binary

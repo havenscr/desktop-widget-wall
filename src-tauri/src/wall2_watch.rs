@@ -160,7 +160,7 @@ mod tests {
     /// Both Wall 2 policies refuse to be framed and allow frames from the two players only.
     #[test]
     fn wall2_policies_refuse_framing() {
-        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.wall2.conf.json")).unwrap();
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         for key in ["csp", "devCsp"] {
             let csp = &conf["app"]["security"][key];
             assert_eq!(csp["frame-ancestors"], "'none'", "{key}");

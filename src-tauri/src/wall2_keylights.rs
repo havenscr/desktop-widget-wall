@@ -857,7 +857,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
-    const IP: &str = "192.168.50.21";
+    const IP: &str = "192.168.1.21";
     const IP2: &str = "10.1.2.3";
 
     fn ip(s: &str) -> Ipv4Addr {
@@ -952,10 +952,10 @@ mod tests {
 
     #[test]
     fn each_private_range_and_its_edges_pass() {
-        for good in ["10.0.0.0", "10.0.0.1", "10.255.255.255", "172.16.0.1", "172.31.255.254", "192.168.0.1", "192.168.255.255", "192.168.50.21", "10.1.2.3", "172.20.0.9"] {
+        for good in ["10.0.0.0", "10.0.0.1", "10.255.255.255", "172.16.0.1", "172.31.255.254", "192.168.0.1", "192.168.255.255", "192.168.1.21", "10.1.2.3", "172.20.0.9"] {
             assert!(parse_address(good).is_ok(), "{good} should pass");
         }
-        assert_eq!(parse_address("192.168.50.21").unwrap(), ip(IP));
+        assert_eq!(parse_address("192.168.1.21").unwrap(), ip(IP));
     }
 
     #[test]
@@ -977,34 +977,34 @@ mod tests {
         for bad in [
             "light.local",
             "localhost",
-            "192.168.50.21:9123",
-            "192.168.50.21/",
-            "192.168.50.21/elgato/lights",
-            "http://192.168.50.21",
-            "user@192.168.50.21",
-            "user:pass@192.168.50.21",
-            " 192.168.50.21",
-            "192.168.50.21 ",
-            "192.168. 50.21",
-            "192.168.50.21\n",
-            "192.168.50.21\t",
+            "192.168.1.21:9123",
+            "192.168.1.21/",
+            "192.168.1.21/elgato/lights",
+            "http://192.168.1.21",
+            "user@192.168.1.21",
+            "user:pass@192.168.1.21",
+            " 192.168.1.21",
+            "192.168.1.21 ",
+            "192.168. 1.21",
+            "192.168.1.21\n",
+            "192.168.1.21\t",
             "",
             "   ",
-            "192.168.50",
-            "192.168.50.21.5",
-            "192.168.50.",
-            ".192.168.50.21",
+            "192.168.1",
+            "192.168.1.21.5",
+            "192.168.1.",
+            ".192.168.1.21",
             "192.168..21",
-            "192,168,50,21",
-            "192.168.50.256",
-            "192.168.50.-1",
-            "192.168.50.+1",
-            "192.168.50.2a",
-            "0xC0.0xA8.0x32.0x15",
-            "3232248341",
-            "192.168.50.1000",
-            "192.168.050.21",
-            "192.168.50.021",
+            "192,168,1,21",
+            "192.168.1.256",
+            "192.168.1.-1",
+            "192.168.1.+1",
+            "192.168.1.2a",
+            "0xC0.0xA8.0x01.0x15",
+            "3232235797",
+            "192.168.1.1000",
+            "192.168.001.21",
+            "192.168.1.021",
             "010.1.2.3",
             "10.01.2.3",
             "10.1.2.00",
@@ -1015,7 +1015,7 @@ mod tests {
 
     #[test]
     fn ipv6_is_refused() {
-        for bad in ["::1", "fe80::1", "fd00::1", "[fd00::1]", "::ffff:192.168.50.21", "[::ffff:192.168.50.21]:9123"] {
+        for bad in ["::1", "fe80::1", "fd00::1", "[fd00::1]", "::ffff:192.168.1.21", "[::ffff:192.168.1.21]:9123"] {
             assert_eq!(parse_address(bad), Err(Word::BadAddress), "{bad:?} should be refused");
         }
     }
@@ -1032,13 +1032,13 @@ mod tests {
     fn the_side_word_is_exact() {
         assert_eq!(parse_side("left"), Ok(Side::Left));
         assert_eq!(parse_side("right"), Ok(Side::Right));
-        for bad in ["both", "Left", "LEFT", " left", "left ", "", "192.168.50.21", "middle", "left\n"] {
+        for bad in ["both", "Left", "LEFT", " left", "left ", "", "192.168.1.21", "middle", "left\n"] {
             assert_eq!(parse_side(bad), Err(Word::Refused), "{bad:?}");
         }
         assert_eq!(parse_which("both"), Ok(Which::Both));
         assert_eq!(parse_which("left"), Ok(Which::One(Side::Left)));
         assert_eq!(parse_which("Both"), Err(Word::Refused));
-        assert_eq!(parse_which("192.168.50.21"), Err(Word::Refused));
+        assert_eq!(parse_which("192.168.1.21"), Err(Word::Refused));
     }
 
     // ---- conversions ----
@@ -1434,7 +1434,7 @@ mod tests {
         let t = Tmp::new("bad");
         assert_eq!(set_address_in(&t.0, Side::Left, IP), Ok(()));
         let before = std::fs::read_to_string(t.0.join("keylights.json")).unwrap();
-        for bad in ["8.8.8.8", "light.local", "192.168.50.21:9123", "169.254.1.1", "010.0.0.1", ""] {
+        for bad in ["8.8.8.8", "light.local", "192.168.1.21:9123", "169.254.1.1", "010.0.0.1", ""] {
             assert_eq!(set_address_in(&t.0, Side::Left, bad), Err(Word::BadAddress));
         }
         assert_eq!(std::fs::read_to_string(t.0.join("keylights.json")).unwrap(), before);
@@ -1453,7 +1453,7 @@ mod tests {
         for text in [r#"{"left":"8.8.8.8","right":"http://192.168.1.2"}"#, r#"{"left":5,"right":null}"#, "{}"] {
             assert_eq!(parse_config(Some(text)), Config::default(), "{text:?}");
         }
-        let c = parse_config(Some(r#"{"left":"192.168.50.21","right":"169.254.1.1"}"#));
+        let c = parse_config(Some(r#"{"left":"192.168.1.21","right":"169.254.1.1"}"#));
         assert_eq!((c.left, c.right, c.unreadable), (Some(ip(IP)), None, false));
     }
 

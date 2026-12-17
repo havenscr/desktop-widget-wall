@@ -35,10 +35,9 @@ use windows::Media::MediaPlaybackAutoRepeatMode;
 // Windows Core Audio API imports
 #[cfg(windows)]
 use windows::Win32::Media::Audio::{
-    eCapture, eMultimedia, eRender, Endpoints::IAudioEndpointVolume, IAudioSessionControl,
+    eMultimedia, eRender, Endpoints::IAudioEndpointVolume, IAudioSessionControl,
     IAudioSessionControl2, IAudioSessionEnumerator, IAudioSessionManager2, IMMDevice,
-    IMMDeviceCollection, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
-    DEVICE_STATE_ACTIVE,
+    IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
 };
 #[cfg(windows)]
 use windows::Win32::Storage::FileSystem::WIN32_FIND_DATAW;
@@ -128,17 +127,12 @@ static AUDIO_PUSH_REQUESTED: AtomicBool = AtomicBool::new(true);
 /// For the display watcher callback, which has no other way to reach the app.
 static APP_HANDLE: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
 
-/// Window label of the old app (the config gives its window no label).
-const MAIN_LABEL: &str = "main";
-/// Window label of Wall 2 (`tauri.wall2.conf.json`).
+/// Window label of the app's one window (`tauri.conf.json`).
 const WALL2_LABEL: &str = "wall2";
 
-/// The app's one window: the old app's (`MAIN_LABEL`) or Wall 2's (`WALL2_LABEL`).
-/// Behaviour only the old app has must look up `MAIN_LABEL` directly, so it
-/// finds nothing, and skips itself, in Wall 2.
+/// The app's one window.
 fn app_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
-    app.get_webview_window(MAIN_LABEL)
-        .or_else(|| app.get_webview_window(WALL2_LABEL))
+    app.get_webview_window(WALL2_LABEL)
 }
 
 /// Levels are only worth computing when someone can see them.
@@ -160,16 +154,6 @@ struct DisplayState {
     visible: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<&'static str>,
-}
-
-// Audio device info for frontend
-#[cfg(windows)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AudioDeviceInfo {
-    pub id: String,
-    pub name: String,
-    pub is_input: bool,
-    pub is_loopback: bool,
 }
 
 // ================================================================
@@ -377,201 +361,6 @@ impl Default for SharedAudioBuffer {
             current_capture_id: AtomicU64::new(0),
         }
     }
-}
-
-/// Response from Google Maps Distance Matrix API
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct DriveTimeResponse {
-    pub duration_seconds: u64,
-    pub duration_text: String,
-    pub duration_in_traffic_seconds: Option<u64>,
-    pub duration_in_traffic_text: Option<String>,
-    pub traffic_delay_seconds: Option<i64>,
-}
-
-/// Get drive time from origin to destination using Google Maps Distance Matrix API
-#[tauri::command]
-async fn get_drive_time(
-    api_key: String,
-    origin_lat: f64,
-    origin_lng: f64,
-    destination: String,
-) -> Result<DriveTimeResponse, String> {
-    tauri::async_runtime::spawn_blocking(move || -> Result<DriveTimeResponse, String> {
-        let url = format!(
-            "https://maps.googleapis.com/maps/api/distancematrix/json?origins={},{}&destinations={}&departure_time=now&key={}",
-            origin_lat,
-            origin_lng,
-            urlencoding::encode(&destination),
-            api_key
-        );
-
-        let http_response = ureq::get(&url)
-            .timeout(std::time::Duration::from_secs(10))
-            .call()
-            .map_err(|e| format!("HTTP request failed: {}", e))?;
-
-        let body = http_response.into_string()
-            .map_err(|e| format!("Failed to read response: {}", e))?;
-
-        let response: serde_json::Value = serde_json::from_str(&body)
-            .map_err(|e| format!("JSON parse failed: {}", e))?;
-
-        // Check API status
-        let status = response["status"].as_str().unwrap_or("UNKNOWN");
-        if status != "OK" {
-            return Err(format!("API error: {}", status));
-        }
-
-        // Get the first element from the response
-        let element = &response["rows"][0]["elements"][0];
-        let element_status = element["status"].as_str().unwrap_or("UNKNOWN");
-        if element_status != "OK" {
-            return Err(format!("Route error: {}", element_status));
-        }
-
-        // Extract duration (without traffic)
-        let duration = &element["duration"];
-        let duration_seconds = duration["value"].as_u64().unwrap_or(0);
-        let duration_text = duration["text"].as_str().unwrap_or("").to_string();
-
-        // Extract duration in traffic (if available)
-        let duration_in_traffic = &element["duration_in_traffic"];
-        let (duration_in_traffic_seconds, duration_in_traffic_text): (Option<u64>, Option<String>) =
-            if duration_in_traffic.is_object() {
-                (
-                    duration_in_traffic["value"].as_u64(),
-                    duration_in_traffic["text"].as_str().map(|s: &str| s.to_string()),
-                )
-            } else {
-                (None, None)
-            };
-
-        // Calculate traffic delay
-        let traffic_delay_seconds = match (duration_in_traffic_seconds, duration_seconds) {
-            (Some(traffic), base) if base > 0 => Some(traffic as i64 - base as i64),
-            _ => None,
-        };
-
-        Ok(DriveTimeResponse {
-            duration_seconds,
-            duration_text,
-            duration_in_traffic_seconds,
-            duration_in_traffic_text,
-            traffic_delay_seconds,
-        })
-    })
-    .await
-    .map_err(|e| format!("Task failed: {}", e))?
-}
-
-/// Response from address validation via Google Maps Geocoding API
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AddressValidationResponse {
-    pub is_valid: bool,
-    pub formatted_address: Option<String>,
-    pub lat: Option<f64>,
-    pub lng: Option<f64>,
-}
-
-/// Validate an address using Google Maps Geocoding API
-#[tauri::command]
-async fn validate_address(
-    api_key: String,
-    address: String,
-) -> Result<AddressValidationResponse, String> {
-    tauri::async_runtime::spawn_blocking(move || -> Result<AddressValidationResponse, String> {
-        let url = format!(
-            "https://maps.googleapis.com/maps/api/geocode/json?address={}&key={}",
-            urlencoding::encode(&address),
-            api_key
-        );
-
-        let http_response = ureq::get(&url)
-            .timeout(std::time::Duration::from_secs(10))
-            .call()
-            .map_err(|e| format!("HTTP request failed: {}", e))?;
-
-        let body = http_response
-            .into_string()
-            .map_err(|e| format!("Failed to read response: {}", e))?;
-
-        let response: serde_json::Value =
-            serde_json::from_str(&body).map_err(|e| format!("JSON parse failed: {}", e))?;
-
-        let status = response["status"].as_str().unwrap_or("UNKNOWN");
-
-        if status == "OK" {
-            if let Some(results) = response["results"].as_array() {
-                if let Some(result) = results.first() {
-                    let formatted = result["formatted_address"].as_str().map(String::from);
-                    let location = &result["geometry"]["location"];
-                    let lat = location["lat"].as_f64();
-                    let lng = location["lng"].as_f64();
-
-                    return Ok(AddressValidationResponse {
-                        is_valid: true,
-                        formatted_address: formatted,
-                        lat,
-                        lng,
-                    });
-                }
-            }
-        }
-
-        // Address not found or API error - return invalid
-        Ok(AddressValidationResponse {
-            is_valid: false,
-            formatted_address: None,
-            lat: None,
-            lng: None,
-        })
-    })
-    .await
-    .map_err(|e| format!("Task failed: {}", e))?
-}
-
-// List all available audio devices (async to avoid blocking main thread)
-#[cfg(windows)]
-#[tauri::command]
-async fn list_audio_devices() -> Vec<AudioDeviceInfo> {
-    // Run device enumeration in a blocking thread pool
-    tauri::async_runtime::spawn_blocking(|| {
-        let mut devices = Vec::new();
-        let host = cpal::default_host();
-
-        // Get input devices (microphones)
-        if let Ok(input_devices) = host.input_devices() {
-            for device in input_devices {
-                if let Ok(name) = device.name() {
-                    devices.push(AudioDeviceInfo {
-                        id: format!("input:{}", name),
-                        name: name.clone(),
-                        is_input: true,
-                        is_loopback: false,
-                    });
-                }
-            }
-        }
-
-        // Get output devices (for loopback capture)
-        if let Ok(output_devices) = host.output_devices() {
-            for device in output_devices {
-                if let Ok(name) = device.name() {
-                    devices.push(AudioDeviceInfo {
-                        id: format!("loopback:{}", name),
-                        name: format!("{} (Loopback)", name),
-                        is_input: false,
-                        is_loopback: true,
-                    });
-                }
-            }
-        }
-
-        devices
-    })
-    .await
-    .unwrap_or_default()
 }
 
 // Start audio capture from specified device
@@ -859,18 +648,6 @@ fn run_audio_capture(
     Ok(())
 }
 
-// Stop audio capture
-#[tauri::command]
-async fn stop_audio_capture(state: State<'_, Arc<SharedAudioBuffer>>) -> Result<String, String> {
-    state.stop_signal.store(true, Ordering::SeqCst);
-
-    if let Ok(mut dev) = state.current_device.lock() {
-        *dev = None;
-    }
-
-    Ok("Audio capture stopped".to_string())
-}
-
 /// Spectrum analyzer plus the reusable buffer the ring is drained into.
 /// The analysis itself (mono mix, Hann window, FFT, bands) lives in
 /// `audio_analysis.rs`.
@@ -897,47 +674,6 @@ fn compute_audio_levels(buffer: &SharedAudioBuffer) -> AudioLevels {
     state.analyzer.process(&state.raw)
 }
 
-/// Pull-mode fallback for the visualizer.
-///
-/// `async` on purpose: Tauri v2 runs non-async commands on the main thread, so
-/// the previous sync version put this on the window's message pump. It is now
-/// only a fallback - the normal path is the `audio-levels` event pushed from
-/// the capture thread, which costs no IPC round-trips at all.
-#[tauri::command]
-async fn get_audio_levels(state: State<'_, Arc<SharedAudioBuffer>>) -> Result<AudioLevels, String> {
-    Ok(compute_audio_levels(&state))
-}
-
-// Get current capture status
-#[tauri::command]
-async fn get_audio_status(
-    state: State<'_, Arc<SharedAudioBuffer>>,
-) -> Result<(bool, Option<String>), String> {
-    let is_capturing = state.is_capturing.load(Ordering::SeqCst);
-    let device = state.current_device.lock().ok().and_then(|d| d.clone());
-    Ok((is_capturing, device))
-}
-
-// Get the current Windows default audio output device name
-// This uses the Windows Core Audio API to get the actual system default
-#[tauri::command]
-async fn get_default_output_device() -> Option<String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        // Use cpal to get the default output device name - this is the simplest approach
-        // and matches what list_audio_devices returns
-        let host = cpal::default_host();
-        if let Some(device) = host.default_output_device() {
-            if let Ok(name) = device.name() {
-                println!("Default output device: {}", name);
-                return Some(name);
-            }
-        }
-        None
-    })
-    .await
-    .unwrap_or(None)
-}
-
 // Get the loopback device ID for the current Windows default audio output
 // Returns the device ID that can be passed directly to start_audio_capture
 #[tauri::command]
@@ -946,7 +682,7 @@ async fn get_default_loopback_device() -> Option<String> {
         let host = cpal::default_host();
         if let Some(device) = host.default_output_device() {
             if let Ok(name) = device.name() {
-                // Return the loopback device ID format used by list_audio_devices
+                // Return the loopback device ID format start_audio_capture takes
                 let loopback_id = format!("loopback:{}", name);
                 println!("Default loopback device: {}", loopback_id);
                 return Some(loopback_id);
@@ -1202,7 +938,7 @@ fn read_thumbnail_sync(
     Some((BASE64.encode(&buffer), content_type.to_string()))
 }
 
-/// Last track whose artwork was delivered to the legacy window.
+/// Last track whose artwork was delivered to the page.
 /// Shared snapshots retain full artwork; suppression belongs to each caller.
 static LAST_ART_TRACK_KEY: Mutex<Option<String>> = Mutex::new(None);
 
@@ -1210,7 +946,7 @@ static LAST_ART_TRACK_KEY: Mutex<Option<String>> = Mutex::new(None);
 ///
 /// `art_for` is the `art_key` of the art the caller already holds (Wall 2 sends it). With
 /// it, the art is skipped only while it matches the current track, whatever other callers
-/// did. Without it (the first wall), the shared last-sent key decides, as before.
+/// did. Without it, the shared last-sent key decides, as before.
 #[cfg(windows)]
 #[tauri::command]
 async fn get_now_playing(window: tauri::WebviewWindow, art_for: Option<String>) -> Result<NowPlayingInfo, String> {
@@ -1370,7 +1106,7 @@ fn read_now_playing_sync(wall2: bool) -> NowPlayingInfo {
         }
 
         // A session that plays but has ended is reported as paused (Wall 2 only; `ended` is
-        // never set for the first wall).
+        // never set without `art_for`).
         if info.ended {
             info.playback_status = PlaybackStatus::Paused;
         }
@@ -1611,47 +1347,6 @@ async fn media_set_repeat_mode(window: tauri::WebviewWindow, mode: String, sessi
     .map_err(|e| e.to_string())?
 }
 
-/// Cycle through repeat modes: none -> list -> track -> none
-#[cfg(windows)]
-#[tauri::command]
-async fn media_cycle_repeat(window: tauri::WebviewWindow, session_key: Option<String>, source_id: Option<String>) -> Result<String, String> {
-    let label = window.label().to_string();
-    tauri::async_runtime::spawn_blocking(move || {
-        let manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
-            .map_err(|e| e.to_string())?
-            .get()
-            .map_err(|e| e.to_string())?;
-
-        let session = session_for(&manager, &label, session_key.as_deref(), source_id.as_deref())?;
-
-        // Get current repeat mode
-        let playback_info = session.GetPlaybackInfo().map_err(|e| e.to_string())?;
-        let current_mode = playback_info
-            .AutoRepeatMode()
-            .ok()
-            .and_then(|r| r.Value().ok())
-            .unwrap_or(MediaPlaybackAutoRepeatMode::None);
-
-        // Cycle to next mode: none -> list -> track -> none
-        let (new_mode, mode_name) = match current_mode {
-            MediaPlaybackAutoRepeatMode::None => (MediaPlaybackAutoRepeatMode::List, "list"),
-            MediaPlaybackAutoRepeatMode::List => (MediaPlaybackAutoRepeatMode::Track, "track"),
-            MediaPlaybackAutoRepeatMode::Track => (MediaPlaybackAutoRepeatMode::None, "none"),
-            _ => (MediaPlaybackAutoRepeatMode::None, "none"),
-        };
-
-        session
-            .TryChangeAutoRepeatModeAsync(new_mode)
-            .map_err(|e| e.to_string())?
-            .get()
-            .map_err(|e| e.to_string())?;
-
-        Ok(mode_name.to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
 // ================================================================
 // RECENT FILES - Windows Recent Folder Access
 // ================================================================
@@ -1758,19 +1453,8 @@ fn resolve_shortcut(lnk_path: &std::path::Path) -> Option<PathBuf> {
     }
 }
 
-/// Get recent files from Windows Recent folder
-#[cfg(windows)]
-#[tauri::command]
-async fn get_recent_files(limit: Option<usize>) -> Vec<RecentFileInfo> {
-    let limit = limit.unwrap_or(15);
-
-    tauri::async_runtime::spawn_blocking(move || read_recent_files(limit))
-        .await
-        .unwrap_or_default()
-}
-
 /// The Recent folder's shortcuts resolved to existing files, newest first, at most `limit`.
-/// Shared by the old app's `get_recent_files` and the Wall 2 Shelf's `wall2_recent_files`.
+/// Used by the Shelf's `wall2_recent_files`.
 #[cfg(windows)]
 pub(crate) fn read_recent_files(limit: usize) -> Vec<RecentFileInfo> {
     {
@@ -1898,46 +1582,8 @@ fn chrono_lite_format(unix_secs: i64) -> String {
     )
 }
 
-/// Open Windows Task Manager
-#[tauri::command]
-async fn open_task_manager() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        std::process::Command::new("taskmgr")
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Open a file using the system default application
-#[tauri::command]
-async fn open_file(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
-    old_window_only(window.label())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &path])
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Copy a file to the Windows clipboard (like right-click -> Copy in Explorer)
-#[cfg(windows)]
-#[tauri::command]
-async fn copy_file_to_clipboard(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
-    old_window_only(window.label())?;
-    tauri::async_runtime::spawn_blocking(move || copy_path_hdrop(&path))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-/// Put one file on the clipboard as a file (CF_HDROP). Shared by the old app's command above
-/// and the Wall 2 captures copy, which passes only a path it took from ShareX's history.
+/// Put one file on the clipboard as a file (CF_HDROP). Used by
+/// the captures copy, which passes only a path it took from ShareX's history.
 #[cfg(windows)]
 pub(crate) fn copy_path_hdrop(path: &str) -> Result<(), String> {
     use std::ptr;
@@ -2009,147 +1655,6 @@ pub(crate) fn copy_path_hdrop(path: &str) -> Result<(), String> {
 
         Ok(())
     }
-}
-
-/// Open File Explorer showing the folder containing a file, centered on main monitor
-#[cfg(windows)]
-#[tauri::command]
-async fn open_folder_in_explorer(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
-    old_window_only(window.label())?;
-    use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
-    use windows::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
-    };
-    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindowTextW,
-        GetWindowThreadProcessId, IsWindowVisible, SetForegroundWindow, SetWindowPos, ShowWindow,
-        HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_RESTORE, SW_SHOW,
-    };
-
-    tauri::async_runtime::spawn_blocking(move || {
-        // Get parent folder path
-        let file_path = std::path::Path::new(&path);
-        let folder_path = file_path
-            .parent()
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|| path.clone());
-
-        // Open explorer with /select to highlight the file
-        std::process::Command::new("explorer.exe")
-            .args(["/select,", &path])
-            .spawn()
-            .map_err(|e| e.to_string())?;
-
-        // Wait for window to appear
-        std::thread::sleep(std::time::Duration::from_millis(800));
-
-        // Find the new Explorer window
-        static mut FOUND_HWND: Option<HWND> = None;
-        static mut SEARCH_PATH: String = String::new();
-
-        unsafe {
-            FOUND_HWND = None;
-            SEARCH_PATH = folder_path.clone();
-        }
-
-        unsafe extern "system" fn explorer_enum_callback(hwnd: HWND, _: LPARAM) -> BOOL {
-            if !IsWindowVisible(hwnd).as_bool() {
-                return BOOL(1);
-            }
-            let mut title = [0u16; 512];
-            let len = GetWindowTextW(hwnd, &mut title);
-            if len > 0 {
-                let title_str = String::from_utf16_lossy(&title[..len as usize]);
-                // Explorer windows show folder name in title
-                let folder_name = std::path::Path::new(&SEARCH_PATH)
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_default();
-                if !folder_name.is_empty() && title_str.contains(&folder_name) {
-                    FOUND_HWND = Some(hwnd);
-                    return BOOL(0);
-                }
-            }
-            BOOL(1)
-        }
-
-        unsafe {
-            let _ = EnumWindows(Some(explorer_enum_callback), LPARAM(0));
-        }
-
-        if let Some(hwnd) = unsafe { FOUND_HWND } {
-            unsafe {
-                // Get primary monitor (at point 0,0)
-                let monitor = MonitorFromPoint(
-                    windows::Win32::Foundation::POINT { x: 0, y: 0 },
-                    MONITOR_DEFAULTTOPRIMARY,
-                );
-                let mut monitor_info = MONITORINFO {
-                    cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-                    ..Default::default()
-                };
-
-                if GetMonitorInfoW(monitor, &mut monitor_info).as_bool() {
-                    // Center on primary monitor with a reasonable size
-                    let work_width = monitor_info.rcWork.right - monitor_info.rcWork.left;
-                    let work_height = monitor_info.rcWork.bottom - monitor_info.rcWork.top;
-                    let window_width = 900;
-                    let window_height = 600;
-                    let x = monitor_info.rcWork.left + (work_width / 2) - (window_width / 2);
-                    let y = monitor_info.rcWork.top + (work_height / 2) - (window_height / 2);
-
-                    // Position the window
-                    let _ = SetWindowPos(
-                        hwnd,
-                        HWND_TOPMOST,
-                        x,
-                        y,
-                        window_width,
-                        window_height,
-                        SWP_SHOWWINDOW,
-                    );
-
-                    // Attach to foreground thread to allow focus stealing
-                    let foreground_hwnd = GetForegroundWindow();
-                    let foreground_thread = GetWindowThreadProcessId(foreground_hwnd, None);
-                    let current_thread = GetCurrentThreadId();
-
-                    if foreground_thread != current_thread {
-                        let _ = AttachThreadInput(current_thread, foreground_thread, true);
-                    }
-
-                    // Force to front
-                    let _ = ShowWindow(hwnd, SW_RESTORE);
-                    let _ = ShowWindow(hwnd, SW_SHOW);
-                    let _ = BringWindowToTop(hwnd);
-                    let _ = SetForegroundWindow(hwnd);
-
-                    // Detach thread input
-                    if foreground_thread != current_thread {
-                        let _ = AttachThreadInput(current_thread, foreground_thread, false);
-                    }
-
-                    // Remove topmost flag so it behaves normally after
-                    let _ = SetWindowPos(
-                        hwnd,
-                        HWND_NOTOPMOST,
-                        0,
-                        0,
-                        0,
-                        0,
-                        SWP_NOACTIVATE
-                            | windows::Win32::UI::WindowsAndMessaging::SWP_NOMOVE
-                            | windows::Win32::UI::WindowsAndMessaging::SWP_NOSIZE,
-                    );
-                }
-            }
-        }
-
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Open volume mixer on specified monitor with configurable size
@@ -2324,181 +1829,6 @@ async fn open_volume_mixer(
     .map_err(|e| e.to_string())?
 }
 
-/// Bring Outlook desktop app to front (no repositioning, no URL opening)
-#[cfg(windows)]
-#[tauri::command]
-async fn open_in_outlook(_url: String) -> Result<(), String> {
-    use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowTextW, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
-    };
-
-    tauri::async_runtime::spawn_blocking(move || {
-        unsafe {
-            // Find existing Outlook window
-            static mut OUTLOOK_HWND: Option<HWND> = None;
-            OUTLOOK_HWND = None;
-
-            unsafe extern "system" fn find_outlook(hwnd: HWND, _: LPARAM) -> BOOL {
-                if !IsWindowVisible(hwnd).as_bool() {
-                    return BOOL(1);
-                }
-                let mut title = [0u16; 256];
-                let len = GetWindowTextW(hwnd, &mut title);
-                if len > 0 {
-                    let title_str = String::from_utf16_lossy(&title[..len as usize]);
-                    // New Outlook window titles contain "Outlook"
-                    if title_str.contains("Outlook") && title_str.len() > 10 {
-                        OUTLOOK_HWND = Some(hwnd);
-                        return BOOL(0);
-                    }
-                }
-                BOOL(1)
-            }
-
-            let _ = EnumWindows(Some(find_outlook), LPARAM(0));
-
-            // If Outlook window exists, just bring it to front
-            if let Some(hwnd) = OUTLOOK_HWND {
-                println!("Found Outlook window, bringing to front");
-                let _ = ShowWindow(hwnd, SW_RESTORE);
-                let _ = SetForegroundWindow(hwnd);
-            } else {
-                // No Outlook window found, launch Outlook (without URL)
-                println!("No Outlook window found, launching Outlook");
-                let _ = std::process::Command::new("cmd")
-                    .args(["/C", "start", "ms-outlook:"])
-                    .spawn();
-            }
-        }
-
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Open a URL in Microsoft Edge as a popup-style window
-#[tauri::command]
-async fn open_edge_popup(url: String, width: i32, height: i32) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        // Launch Edge with --app flag for popup-style window and specific size
-        let result = std::process::Command::new("cmd")
-            .args([
-                "/C",
-                "start",
-                "msedge",
-                &format!("--app={}", url),
-                &format!("--window-size={},{}", width, height),
-                "--new-window",
-            ])
-            .spawn();
-
-        match result {
-            Ok(_) => {
-                println!("Opened Edge popup: {}", url);
-                Ok(())
-            }
-            Err(e) => {
-                eprintln!("Failed to open Edge: {}", e);
-                // Fallback: try opening with default browser
-                let _ = std::process::Command::new("cmd")
-                    .args(["/C", "start", "", &url])
-                    .spawn();
-                Ok(())
-            }
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Open Windows Focus Sessions (ms-clock: protocol)
-/// Temporarily disables always-on-top and opens centered on primary monitor
-#[tauri::command]
-async fn open_focus_sessions(window: tauri::Window) -> Result<(), String> {
-    // Wall 2 is never always on top, so it has nothing to restore.
-    let restore_on_top = window.label() != WALL2_LABEL;
-    // Temporarily disable always-on-top so Focus Sessions appears in front
-    if restore_on_top {
-        let _ = window.set_always_on_top(false);
-    }
-
-    // Open Focus Sessions and move to primary monitor center using PowerShell
-    let script = r#"
-Add-Type @'
-using System;
-using System.Runtime.InteropServices;
-public class WinAPI {
-    [DllImport("user32.dll")]
-    public static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
-    [DllImport("user32.dll")]
-    public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-    [DllImport("user32.dll")]
-    public static extern bool SetForegroundWindow(IntPtr hWnd);
-}
-'@
-
-# Open Focus Sessions
-Start-Process "ms-clock://focussessions"
-
-# Wait for window to appear
-Start-Sleep -Milliseconds 800
-
-# Get primary monitor dimensions
-Add-Type -AssemblyName System.Windows.Forms
-$primary = [System.Windows.Forms.Screen]::PrimaryScreen
-$workArea = $primary.WorkingArea
-
-# Window size for Clock app (larger to show full sidebar)
-$winWidth = 1000
-$winHeight = 750
-
-# Calculate center position on primary monitor
-$x = $workArea.X + ($workArea.Width - $winWidth) / 2
-$y = $workArea.Y + ($workArea.Height - $winHeight) / 2
-
-# Find the Clock window (Windows Clock app)
-$hwnd = [WinAPI]::FindWindow("ApplicationFrameWindow", "Clock")
-if ($hwnd -ne [IntPtr]::Zero) {
-    # Move window: SWP_NOZORDER = 0x0004, SWP_NOSIZE = 0x0001
-    [WinAPI]::SetWindowPos($hwnd, [IntPtr]::Zero, [int]$x, [int]$y, $winWidth, $winHeight, 0x0000)
-    [WinAPI]::SetForegroundWindow($hwnd)
-}
-"#;
-
-    let result = std::process::Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            script,
-        ])
-        .spawn();
-
-    match result {
-        Ok(_) => {
-            println!("Opened Windows Focus Sessions on primary monitor");
-        }
-        Err(e) => {
-            eprintln!("Failed to open Focus Sessions: {}", e);
-        }
-    }
-
-    // Re-enable always-on-top after a delay
-    if restore_on_top {
-        let window_clone = window.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_secs(3));
-            let _ = window_clone.set_always_on_top(true);
-            println!("Restored always-on-top");
-        });
-    }
-
-    Ok(())
-}
-
 /// C# helper shared by the Do Not Disturb commands. Both entry points throw
 /// on a failing NTSTATUS so the PowerShell process exits nonzero and the
 /// command can report the failure instead of returning Ok.
@@ -2632,112 +1962,6 @@ try {
             Err(e)
         }
     }
-}
-
-/// Turn off all monitors (computer stays running)
-#[cfg(windows)]
-#[tauri::command]
-async fn turn_off_monitors() -> Result<(), String> {
-    use windows::Win32::Foundation::WPARAM;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SendMessageTimeoutW, HWND_BROADCAST, SC_MONITORPOWER, SMTO_ABORTIFHUNG, SMTO_BLOCK,
-        WM_SYSCOMMAND,
-    };
-
-    tauri::async_runtime::spawn_blocking(|| {
-        unsafe {
-            // SC_MONITORPOWER with lParam = 2 turns off the monitor
-            // lParam values: -1 = on, 1 = low power, 2 = off
-            //
-            // SendMessageTimeoutW rather than SendMessageW: a broadcast reaches
-            // every top-level window in the session, and the blocking variant
-            // hangs this thread for as long as any one of them is unresponsive.
-            // SMTO_ABORTIFHUNG plus a 1s cap bounds that.
-            let mut result: usize = 0;
-            let sent = SendMessageTimeoutW(
-                HWND_BROADCAST,
-                WM_SYSCOMMAND,
-                WPARAM(SC_MONITORPOWER as usize),
-                windows::Win32::Foundation::LPARAM(2),
-                SMTO_ABORTIFHUNG | SMTO_BLOCK,
-                1000,
-                Some(&mut result as *mut usize),
-            );
-            println!("Monitor power off sent, result: {:?}", sent);
-        }
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Open a URL (Teams/Zoom meeting) and position the window on primary monitor
-#[cfg(windows)]
-#[tauri::command]
-async fn open_meeting_on_primary(url: String) -> Result<(), String> {
-    use windows::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, SetForegroundWindow, SetWindowPos, HWND_TOP, SWP_ASYNCWINDOWPOS,
-        SWP_NOSIZE, SWP_SHOWWINDOW,
-    };
-
-    let url_clone = url.clone();
-
-    tauri::async_runtime::spawn_blocking(move || {
-        // Open the URL using the default handler
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &url_clone])
-            .spawn()
-            .map_err(|e| e.to_string())?;
-
-        // Wait for window to appear and stabilize
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-
-        unsafe {
-            // Get the foreground window (should be the newly opened app)
-            let hwnd = GetForegroundWindow();
-            if hwnd.0 == std::ptr::null_mut() {
-                return Ok(());
-            }
-
-            // Get primary monitor (at point 0,0)
-            let monitor = MonitorFromPoint(
-                windows::Win32::Foundation::POINT { x: 0, y: 0 },
-                MONITOR_DEFAULTTOPRIMARY,
-            );
-            let mut monitor_info = MONITORINFO {
-                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-                ..Default::default()
-            };
-
-            if GetMonitorInfoW(monitor, &mut monitor_info).as_bool() {
-                // Center on primary monitor
-                let work_width = monitor_info.rcWork.right - monitor_info.rcWork.left;
-                let work_height = monitor_info.rcWork.bottom - monitor_info.rcWork.top;
-                let x = monitor_info.rcWork.left + (work_width / 2) - 400;
-                let y = monitor_info.rcWork.top + (work_height / 2) - 300;
-
-                let _ = SetWindowPos(
-                    hwnd,
-                    HWND_TOP,
-                    x,
-                    y,
-                    0,
-                    0,
-                    SWP_NOSIZE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS,
-                );
-
-                // Bring to front
-                let _ = SetForegroundWindow(hwnd);
-            }
-        }
-
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 // ================================================================
@@ -2993,305 +2217,6 @@ async fn set_audio_session_volume(session_name: String, level: u32) -> Result<()
     .map_err(|e| e.to_string())?
 }
 
-/// Toggle mute for a specific audio session
-#[cfg(windows)]
-#[tauri::command]
-async fn toggle_audio_session_mute(session_name: String) -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-
-            let enumerator: IMMDeviceEnumerator =
-                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
-                    .map_err(|e| e.to_string())?;
-
-            let device: IMMDevice = enumerator
-                .GetDefaultAudioEndpoint(eRender, eMultimedia)
-                .map_err(|e| e.to_string())?;
-
-            // Handle master volume specially
-            if session_name.to_lowercase() == "master" {
-                let endpoint_volume: IAudioEndpointVolume = device
-                    .Activate(CLSCTX_ALL, None)
-                    .map_err(|e: windows::core::Error| e.to_string())?;
-                let current_mute = endpoint_volume.GetMute().unwrap_or(BOOL(0)).as_bool();
-                endpoint_volume
-                    .SetMute(!current_mute, std::ptr::null())
-                    .map_err(|e| e.to_string())?;
-                return Ok(!current_mute);
-            }
-
-            let session_manager: IAudioSessionManager2 = device
-                .Activate(CLSCTX_ALL, None)
-                .map_err(|e| e.to_string())?;
-
-            let session_enumerator = session_manager
-                .GetSessionEnumerator()
-                .map_err(|e| e.to_string())?;
-
-            let session_count = session_enumerator.GetCount().unwrap_or(0);
-            let target_name = session_name.to_lowercase();
-            let mut new_mute_state = false;
-
-            for i in 0..session_count {
-                if let Ok(session_control) = session_enumerator.GetSession(i) {
-                    let session_control: IAudioSessionControl = session_control;
-                    if let Ok(session_control2) = session_control.cast::<IAudioSessionControl2>() {
-                        let pid = session_control2.GetProcessId().unwrap_or(0);
-                        if pid == 0 {
-                            continue;
-                        }
-
-                        let process_name = get_process_name(pid).unwrap_or_default().to_lowercase();
-                        if process_name.contains(&target_name)
-                            || target_name.contains(&process_name.replace(".exe", ""))
-                        {
-                            if let Ok(volume_control) = session_control.cast::<ISimpleAudioVolume>()
-                            {
-                                let current_mute =
-                                    volume_control.GetMute().unwrap_or(BOOL(0)).as_bool();
-                                new_mute_state = !current_mute;
-                                let _ = volume_control.SetMute(new_mute_state, std::ptr::null());
-                            }
-                        }
-                    }
-                }
-            }
-
-            Ok(new_mute_state)
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Toggle mute for ALL microphones/capture devices
-/// Returns true if microphones are now muted, false if unmuted
-#[cfg(windows)]
-#[tauri::command]
-async fn toggle_all_microphones_mute() -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-
-            let enumerator: IMMDeviceEnumerator =
-                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
-                    .map_err(|e| format!("Failed to create device enumerator: {}", e))?;
-
-            // Get ALL active capture (input) devices
-            let device_collection: IMMDeviceCollection = enumerator
-                .EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)
-                .map_err(|e| format!("Failed to enumerate capture devices: {}", e))?;
-
-            let device_count = device_collection.GetCount().unwrap_or(0);
-
-            if device_count == 0 {
-                return Err("No active microphones found".to_string());
-            }
-
-            println!("[MicMute] Found {} active capture device(s)", device_count);
-
-            // First, check if ANY mic is unmuted to determine toggle direction
-            let mut any_unmuted = false;
-            for i in 0..device_count {
-                if let Ok(device) = device_collection.Item(i) {
-                    if let Ok(endpoint_volume) =
-                        device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)
-                    {
-                        let is_muted = endpoint_volume.GetMute().unwrap_or(BOOL(0)).as_bool();
-                        if !is_muted {
-                            any_unmuted = true;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            // If any mic is unmuted, mute all. If all are muted, unmute all.
-            let new_mute_state = any_unmuted;
-
-            for i in 0..device_count {
-                if let Ok(device) = device_collection.Item(i) {
-                    if let Ok(endpoint_volume) =
-                        device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)
-                    {
-                        match endpoint_volume.SetMute(new_mute_state, std::ptr::null()) {
-                            Ok(_) => println!(
-                                "[MicMute] Device {}: {}",
-                                i,
-                                if new_mute_state { "MUTED" } else { "UNMUTED" }
-                            ),
-                            Err(e) => {
-                                eprintln!("[MicMute] Failed to set mute on device {}: {}", i, e)
-                            }
-                        }
-                    }
-                }
-            }
-
-            Ok(new_mute_state)
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-// ================================================================
-// CLAUDE STATS - Local Analytics Reading
-// ================================================================
-
-/// Claude usage statistics
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ClaudeStats {
-    pub lifetime_cost: f64,
-    pub today_cost: f64,
-    pub today_input_tokens: i64,
-    pub today_output_tokens: i64,
-    pub today_cache_read_tokens: i64,
-    pub today_cache_write_tokens: i64,
-    pub today_messages: i64,
-    pub daily_costs: Vec<f64>,
-    pub models: std::collections::HashMap<String, f64>,
-}
-
-/// Get Claude usage stats from local files
-#[tauri::command]
-async fn get_claude_stats() -> Result<ClaudeStats, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let home_dir = dirs::home_dir().ok_or("Could not find home directory")?;
-        let claude_dir = home_dir.join(".claude");
-
-        let mut stats = ClaudeStats {
-            lifetime_cost: 0.0,
-            today_cost: 0.0,
-            today_input_tokens: 0,
-            today_output_tokens: 0,
-            today_cache_read_tokens: 0,
-            today_cache_write_tokens: 0,
-            today_messages: 0,
-            daily_costs: Vec::new(),
-            models: std::collections::HashMap::new(),
-        };
-
-        // Try to read live-today-stats.json first (most up-to-date)
-        let live_stats_path = claude_dir.join("live-today-stats.json");
-        if live_stats_path.exists() {
-            if let Ok(content) = fs::read_to_string(&live_stats_path) {
-                if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-                    stats.today_cost = json["cost"].as_f64().unwrap_or(0.0);
-                    stats.today_input_tokens = json["inputTokens"].as_i64().unwrap_or(0);
-                    stats.today_output_tokens = json["outputTokens"].as_i64().unwrap_or(0);
-                    stats.today_cache_read_tokens = json["cacheReadTokens"].as_i64().unwrap_or(0);
-                    stats.today_cache_write_tokens = json["cacheWriteTokens"].as_i64().unwrap_or(0);
-                    stats.today_messages = json["messages"].as_i64().unwrap_or(0);
-
-                    // Extract model breakdown
-                    if let Some(models) = json["models"].as_object() {
-                        for (model_id, model_data) in models {
-                            let cost = model_data["cost"].as_f64().unwrap_or(0.0);
-                            let display_name = if model_id.contains("opus") {
-                                "Opus"
-                            } else if model_id.contains("sonnet") {
-                                "Sonnet"
-                            } else if model_id.contains("haiku") {
-                                "Haiku"
-                            } else {
-                                model_id.as_str()
-                            };
-                            *stats.models.entry(display_name.to_string()).or_insert(0.0) += cost;
-                        }
-                    }
-                }
-            }
-        }
-
-        // Try to read from analytics.db for historical data
-        let db_path = claude_dir.join("analytics.db");
-        if db_path.exists() {
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
-                // Get lifetime cost
-                if let Ok(total) = conn.query_row(
-                    "SELECT COALESCE(SUM(cost), 0) FROM daily_snapshots",
-                    [],
-                    |row| row.get::<_, f64>(0),
-                ) {
-                    stats.lifetime_cost = total;
-                }
-
-                // Get daily costs for sparkline (last 14 days)
-                if let Ok(mut stmt) = conn.prepare(
-                    "SELECT cost FROM daily_snapshots ORDER BY date DESC LIMIT 14",
-                ) {
-                    if let Ok(rows) = stmt.query_map([], |row| row.get::<_, f64>(0)) {
-                        let mut costs: Vec<f64> = rows.filter_map(|r| r.ok()).collect();
-                        costs.reverse(); // Oldest first for sparkline
-                        stats.daily_costs = costs;
-                    }
-                }
-
-                // If we didn't get today's cost from live stats, try db
-                if stats.today_cost == 0.0 {
-                    let today = chrono_lite_today();
-                    if let Ok(cost) = conn.query_row(
-                        "SELECT cost FROM daily_snapshots WHERE date = ?1",
-                        [&today],
-                        |row| row.get::<_, f64>(0),
-                    ) {
-                        stats.today_cost = cost;
-                    }
-                }
-
-                // Get model usage totals if not from live stats
-                if stats.models.is_empty() {
-                    if let Ok(mut stmt) = conn.prepare(
-                        "SELECT model, SUM(input_tokens + output_tokens) as total_tokens FROM model_usage GROUP BY model",
-                    ) {
-                        if let Ok(rows) = stmt.query_map([], |row| {
-                            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-                        }) {
-                            for row in rows.filter_map(|r| r.ok()) {
-                                let display_name = if row.0.contains("opus") {
-                                    "Opus"
-                                } else if row.0.contains("sonnet") {
-                                    "Sonnet"
-                                } else if row.0.contains("haiku") {
-                                    "Haiku"
-                                } else {
-                                    &row.0
-                                };
-                                *stats.models.entry(display_name.to_string()).or_insert(0.0) += row.1 as f64;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Add today's cost to lifetime if not already included
-        if stats.lifetime_cost > 0.0 && !stats.daily_costs.is_empty() {
-            // Lifetime is from db, add today's live cost
-            stats.lifetime_cost += stats.today_cost;
-        }
-
-        Ok(stats)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Get today's date in YYYY-MM-DD format
-fn chrono_lite_today() -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
-    chrono_lite_format(now)
-        .split('T')
-        .next()
-        .unwrap_or("")
-        .to_string()
-}
-
 // ================================================================
 // SYSTEM STATS
 //
@@ -3544,457 +2469,6 @@ pub(crate) fn read_system_stats() -> Result<SystemStatsSummary, String> {
 }
 
 #[cfg(windows)]
-#[tauri::command]
-async fn get_system_stats() -> Result<SystemStatsSummary, String> {
-    tauri::async_runtime::spawn_blocking(read_system_stats)
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-// ================================================================
-// MICROSOFT OAUTH TOKEN EXCHANGE
-// The webview cannot call the Azure token endpoint itself: WebView2 sends
-// an Origin header, which Azure interprets as a SPA call and rejects for
-// desktop-registered redirect URIs. These commands proxy the two
-// token-endpoint calls; the raw response body is returned for the frontend
-// to parse - including Azure's error JSON on 4xx, which the frontend
-// classifies as permanent vs transient. Only genuine transport failures
-// surface as Err (the frontend's "network error, retry later" path).
-// ================================================================
-
-const MS_TOKEN_ENDPOINT: &str = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
-
-fn post_token_request(form: &[(&str, &str)]) -> Result<String, String> {
-    let result = ureq::post(MS_TOKEN_ENDPOINT)
-        .timeout(std::time::Duration::from_secs(15))
-        .send_form(form);
-
-    match result {
-        Ok(response) => response
-            .into_string()
-            .map_err(|e| format!("Failed to read token response: {}", e)),
-        Err(ureq::Error::Status(_code, response)) => response
-            .into_string()
-            .map_err(|e| format!("Failed to read token error response: {}", e)),
-        Err(e) => Err(format!("Token request failed: {}", e)),
-    }
-}
-
-#[tauri::command]
-async fn exchange_oauth_code(
-    client_id: String,
-    code: String,
-    code_verifier: String,
-    redirect_uri: String,
-    scope: String,
-) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        post_token_request(&[
-            ("client_id", client_id.as_str()),
-            ("grant_type", "authorization_code"),
-            ("code", code.as_str()),
-            ("redirect_uri", redirect_uri.as_str()),
-            ("code_verifier", code_verifier.as_str()),
-            ("scope", scope.as_str()),
-        ])
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn refresh_oauth_token(
-    client_id: String,
-    refresh_token: String,
-    scope: String,
-) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        post_token_request(&[
-            ("client_id", client_id.as_str()),
-            ("grant_type", "refresh_token"),
-            ("refresh_token", refresh_token.as_str()),
-            ("scope", scope.as_str()),
-        ])
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-// ================================================================
-// OAUTH CALLBACK SERVER
-// Temporary HTTP server to catch OAuth redirects in production builds
-// ================================================================
-
-use std::sync::atomic::AtomicBool as OAuthAtomicBool;
-
-/// Global flag to control OAuth server shutdown
-static OAUTH_SERVER_RUNNING: OAuthAtomicBool = OAuthAtomicBool::new(false);
-
-/// HTML content for the OAuth callback page
-const OAUTH_CALLBACK_HTML: &str = r##"<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Widget Wall - Authentication</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
-      color: #fff;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-    .container {
-      background: rgba(255, 255, 255, 0.1);
-      backdrop-filter: blur(10px);
-      border-radius: 16px;
-      padding: 40px;
-      max-width: 500px;
-      text-align: center;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    }
-    .icon { width: 64px; height: 64px; margin-bottom: 20px; }
-    .icon.success { color: #4ade80; }
-    .icon.error { color: #f87171; }
-    h1 { font-size: 24px; margin-bottom: 16px; }
-    p { color: rgba(255, 255, 255, 0.8); line-height: 1.6; margin-bottom: 20px; }
-    .code-box {
-      background: rgba(0, 0, 0, 0.3);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      border-radius: 8px;
-      padding: 16px;
-      margin: 20px 0;
-      font-family: monospace;
-      font-size: 12px;
-      word-break: break-all;
-      color: #fbbf24;
-      max-height: 100px;
-      overflow-y: auto;
-    }
-    .btn {
-      background: #3b82f6;
-      color: white;
-      border: none;
-      padding: 12px 24px;
-      border-radius: 8px;
-      font-size: 16px;
-      cursor: pointer;
-      transition: background 0.2s;
-    }
-    .btn:hover { background: #2563eb; }
-    .btn.copied { background: #22c55e; }
-    .instructions {
-      background: rgba(59, 130, 246, 0.2);
-      border-radius: 8px;
-      padding: 16px;
-      margin-top: 20px;
-      text-align: left;
-    }
-    .instructions ol { margin-left: 20px; }
-    .instructions li { margin: 8px 0; color: rgba(255, 255, 255, 0.9); }
-  </style>
-</head>
-<body>
-  <div class="container" id="container">
-    <div id="loading">
-      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <circle cx="12" cy="12" r="10"/>
-        <path d="M12 6v6l4 2"/>
-      </svg>
-      <h1>Processing...</h1>
-      <p>Please wait while we complete authentication.</p>
-    </div>
-  </div>
-  <script>
-    (function() {
-      const container = document.getElementById('container');
-      const hash = window.location.hash.substring(1);
-      const hashParams = new URLSearchParams(hash);
-      const accessToken = hashParams.get('access_token');
-      const params = new URLSearchParams(window.location.search);
-      const code = params.get('code');
-      const error = params.get('error') || hashParams.get('error');
-      const errorDescription = params.get('error_description') || hashParams.get('error_description');
-
-      if (accessToken) {
-        localStorage.setItem('twitch-access-token', accessToken);
-        localStorage.setItem('twitch-logged-in', 'true');
-        container.innerHTML = `
-          <svg class="icon success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"/><path d="M8 12l2 2 4-4"/>
-          </svg>
-          <h1>Twitch Connected!</h1>
-          <p>Your Twitch account has been linked. This window will close automatically.</p>
-        `;
-        setTimeout(() => window.close(), 1500);
-        return;
-      }
-
-      if (error) {
-        container.innerHTML = `
-          <svg class="icon error" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"/>
-            <line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
-          </svg>
-          <h1>Authentication Failed</h1>
-          <p>${errorDescription || error}</p>
-          <p style="margin-top: 20px;">Please close this window and try again in Widget Wall Desktop.</p>
-        `;
-        return;
-      }
-
-      if (code) {
-        container.innerHTML = `
-          <svg class="icon success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"/><path d="M8 12l2 2 4-4"/>
-          </svg>
-          <h1>Authentication Successful!</h1>
-          <p>Your Microsoft account has been authenticated. Copy the code below and paste it in Widget Wall Desktop.</p>
-          <div class="code-box" id="code-box">${code}</div>
-          <button class="btn" id="copy-btn" onclick="copyCode()">Copy Code to Clipboard</button>
-          <div class="instructions">
-            <strong>Next steps:</strong>
-            <ol>
-              <li>Click "Copy Code to Clipboard" above</li>
-              <li>Return to Widget Wall Desktop</li>
-              <li>Open Settings and click "Paste Auth Code"</li>
-              <li>Close this browser tab</li>
-            </ol>
-          </div>
-        `;
-        setTimeout(() => copyCode(), 500);
-      } else {
-        container.innerHTML = `
-          <svg class="icon error" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"/>
-            <line x1="12" y1="8" x2="12" y2="12"/><circle cx="12" cy="16" r="1" fill="currentColor"/>
-          </svg>
-          <h1>Unexpected Response</h1>
-          <p>No authentication code was received. Please close this window and try signing in again.</p>
-        `;
-      }
-    })();
-
-    function copyCode() {
-      const codeBox = document.getElementById('code-box');
-      const copyBtn = document.getElementById('copy-btn');
-      if (codeBox && copyBtn) {
-        navigator.clipboard.writeText(codeBox.textContent).then(() => {
-          copyBtn.textContent = 'Copied!';
-          copyBtn.classList.add('copied');
-          setTimeout(() => {
-            copyBtn.textContent = 'Copy Code to Clipboard';
-            copyBtn.classList.remove('copied');
-          }, 2000);
-        }).catch(() => {
-          const range = document.createRange();
-          range.selectNode(codeBox);
-          window.getSelection().removeAllRanges();
-          window.getSelection().addRange(range);
-          copyBtn.textContent = 'Select All (Ctrl+C to copy)';
-        });
-      }
-    }
-  </script>
-</body>
-</html>"##;
-
-/// Start the OAuth callback server on port 8420
-/// This is used to catch OAuth redirects when running the production build
-/// Uses HTTP on port 8420 to avoid conflicts with Tauri dev server
-#[tauri::command]
-async fn start_oauth_server() -> Result<String, String> {
-    use std::time::Duration;
-
-    // Check if already running
-    if OAUTH_SERVER_RUNNING.load(Ordering::SeqCst) {
-        return Ok("OAuth server already running".to_string());
-    }
-
-    // Start the server in a background thread
-    thread::spawn(move || {
-        // Use HTTP for localhost OAuth (allowed by RFC 8252 for native apps)
-        // Port 8420 to avoid conflicts with dev server on 1420
-        let server = match tiny_http::Server::http("127.0.0.1:8420") {
-            Ok(s) => s,
-            Err(e) => {
-                println!("[OAuth Server] Failed to start: {}", e);
-                return;
-            }
-        };
-
-        OAUTH_SERVER_RUNNING.store(true, Ordering::SeqCst);
-        println!("[OAuth Server] Started on port 8420");
-
-        // Server loop with timeout
-        let timeout = Duration::from_secs(300); // 5 minute timeout
-        let start = std::time::Instant::now();
-
-        while OAUTH_SERVER_RUNNING.load(Ordering::SeqCst) && start.elapsed() < timeout {
-            // Non-blocking receive with short timeout
-            match server.recv_timeout(Duration::from_millis(500)) {
-                Ok(Some(request)) => {
-                    let url = request.url().to_string();
-                    println!("[OAuth Server] Request: {}", url);
-
-                    // Serve the callback HTML for auth-callback requests
-                    if url.starts_with("/auth-callback")
-                        || url.contains("code=")
-                        || url.contains("access_token=")
-                    {
-                        let response = tiny_http::Response::from_string(OAUTH_CALLBACK_HTML)
-                            .with_header(
-                                tiny_http::Header::from_bytes(
-                                    &b"Content-Type"[..],
-                                    &b"text/html; charset=utf-8"[..],
-                                )
-                                .unwrap(),
-                            );
-                        let _ = request.respond(response);
-
-                        // Stop server after serving callback (success case)
-                        println!("[OAuth Server] Served callback, shutting down...");
-                        OAUTH_SERVER_RUNNING.store(false, Ordering::SeqCst);
-                        break;
-                    } else {
-                        // 404 for other requests
-                        let response =
-                            tiny_http::Response::from_string("Not Found").with_status_code(404);
-                        let _ = request.respond(response);
-                    }
-                }
-                Ok(None) => {
-                    // Timeout, continue waiting
-                }
-                Err(e) => {
-                    println!("[OAuth Server] Error: {}", e);
-                    break;
-                }
-            }
-        }
-
-        OAUTH_SERVER_RUNNING.store(false, Ordering::SeqCst);
-        println!("[OAuth Server] Stopped");
-    });
-
-    // Wait a moment for the server to start
-    thread::sleep(std::time::Duration::from_millis(100));
-
-    if OAUTH_SERVER_RUNNING.load(Ordering::SeqCst) {
-        Ok("OAuth server started on port 8420".to_string())
-    } else {
-        Err("Failed to start OAuth server".to_string())
-    }
-}
-
-/// Stop the OAuth callback server
-#[tauri::command]
-async fn stop_oauth_server() -> Result<String, String> {
-    OAUTH_SERVER_RUNNING.store(false, Ordering::SeqCst);
-    Ok("OAuth server stopped".to_string())
-}
-
-/// Check if OAuth server is running
-#[tauri::command]
-async fn is_oauth_server_running() -> bool {
-    OAUTH_SERVER_RUNNING.load(Ordering::SeqCst)
-}
-
-// ================================================================
-// PERSISTENT CONFIG STORAGE
-// Saves widget config to app data directory (survives reinstalls)
-// ================================================================
-
-/// Get the config directory path, creating it if needed
-fn get_config_dir() -> Result<PathBuf, String> {
-    let app_data = std::env::var("APPDATA").map_err(|_| "Failed to get APPDATA directory")?;
-    let config_dir = PathBuf::from(app_data).join("Widget Wall").join("config");
-
-    if !config_dir.exists() {
-        fs::create_dir_all(&config_dir)
-            .map_err(|e| format!("Failed to create config directory: {}", e))?;
-    }
-
-    Ok(config_dir)
-}
-
-/// A widget config key names one file in the old app's config folder: 1 to 64 ASCII
-/// letters, digits, `_` or `-`. Anything else (`..`, a slash or backslash, a drive, a dot,
-/// a NUL, empty, too long) is refused before any path is built, so a key can never point
-/// at another file (such as Wall 2's `feeds.json`, which holds the desk token).
-fn widget_config_key_ok(key: &str) -> bool {
-    !key.is_empty() && key.len() <= 64 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') && !reserved_device_name(key)
-}
-
-/// Windows device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, any
-/// case): as a file name they open the device, not a file in the config folder.
-fn reserved_device_name(key: &str) -> bool {
-    let k = key.to_ascii_uppercase();
-    let b = k.as_bytes();
-    matches!(k.as_str(), "CON" | "PRN" | "AUX" | "NUL") || (b.len() == 4 && (k.starts_with("COM") || k.starts_with("LPT")) && (b'1'..=b'9').contains(&b[3]))
-}
-
-/// Only the old app's window calls the widget config commands (`src/public/scripts`);
-/// nothing in Wall 2's front end does, so its window (and any other) is refused.
-fn widget_config_caller_ok(label: &str) -> bool {
-    label == MAIN_LABEL
-}
-
-/// The old app's commands that take a key or a path from the page run only for its `main`
-/// window: the widget config commands, and `open_file`, `copy_file_to_clipboard` and
-/// `open_folder_in_explorer` (only `src/public/scripts/widgets/recent-files.js` calls them).
-fn old_window_only(label: &str) -> Result<(), String> {
-    if widget_config_caller_ok(label) {
-        Ok(())
-    } else {
-        Err("forbidden".to_string())
-    }
-}
-
-/// The checks both widget config commands make first, in this order: the window, then the key.
-fn widget_config_gate(label: &str, key: &str) -> Result<(), String> {
-    old_window_only(label)?;
-    if !widget_config_key_ok(key) {
-        return Err("invalid key".to_string());
-    }
-    Ok(())
-}
-
-/// Save widget configuration to persistent storage
-#[tauri::command]
-async fn save_widget_config(window: tauri::WebviewWindow, key: String, value: String) -> Result<(), String> {
-    widget_config_gate(window.label(), &key)?;
-    let config_dir = get_config_dir()?;
-    let file_path = config_dir.join(format!("{}.json", key));
-
-    fs::write(&file_path, value).map_err(|e| format!("Failed to save config '{}': {}", key, e))?;
-
-    Ok(())
-}
-
-/// Load widget configuration from persistent storage
-#[tauri::command]
-async fn load_widget_config(window: tauri::WebviewWindow, key: String) -> Result<Option<String>, String> {
-    widget_config_gate(window.label(), &key)?;
-    let config_dir = get_config_dir()?;
-    let file_path = config_dir.join(format!("{}.json", key));
-
-    if !file_path.exists() {
-        return Ok(None);
-    }
-
-    let content = fs::read_to_string(&file_path)
-        .map_err(|e| format!("Failed to load config '{}': {}", key, e))?;
-
-    Ok(Some(content))
-}
-
-#[cfg(windows)]
 fn disable_webview_tracking_prevention(webview: tauri::webview::PlatformWebview) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2Profile3, ICoreWebView2_13,
@@ -4060,7 +2534,7 @@ static DISPLAYS_TX: std::sync::OnceLock<std::sync::mpsc::Sender<()>> = std::sync
 
 /// Monitor added or removed (WM_DISPLAYCHANGE). Runs on the window procedure,
 /// so it only bumps a counter and signals the worker; nothing here can block
-/// or panic. Wall 2 only; the old app never registers it.
+/// or panic. Registered for the one window only.
 #[cfg(windows)]
 fn on_displays_changed() {
     DISPLAYS_GEN.fetch_add(1, Ordering::SeqCst);
@@ -4169,8 +2643,6 @@ pub fn run() {
     }
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         // A reload or navigation of the Wall 2 page cancels every post still in its hold.
         .on_page_load(|webview, payload| {
@@ -4359,13 +2831,8 @@ pub fn run() {
             wall2_recent::wall2_recent_preview,
             wall2_dictations::wall2_dictations,
             wall2_dictations::wall2_dictation_copy,
-            list_audio_devices,
             start_audio_capture,
-            stop_audio_capture,
-            get_audio_levels,
-            get_audio_status,
             set_audio_push,
-            get_default_output_device,
             get_default_loopback_device,
             // Now Playing commands
             get_now_playing,
@@ -4376,20 +2843,7 @@ pub fn run() {
             media_seek,
             media_toggle_shuffle,
             media_set_repeat_mode,
-            media_cycle_repeat,
-            // Recent Files commands
-            get_recent_files,
-            open_file,
-            // System Stats commands
-            open_task_manager,
-            open_folder_in_explorer,
-            copy_file_to_clipboard,
             open_volume_mixer,
-            open_meeting_on_primary,
-            open_in_outlook,
-            open_edge_popup,
-            open_focus_sessions,
-            turn_off_monitors,
             // Do Not Disturb commands
             get_do_not_disturb,
             enable_do_not_disturb,
@@ -4397,25 +2851,6 @@ pub fn run() {
             // Audio Mixer commands
             get_audio_sessions,
             set_audio_session_volume,
-            toggle_audio_session_mute,
-            toggle_all_microphones_mute,
-            // Claude Stats command
-            get_claude_stats,
-            // LibreHardwareMonitor proxy
-            get_system_stats,
-            // OAuth callback server commands
-            start_oauth_server,
-            stop_oauth_server,
-            is_oauth_server_running,
-            // Microsoft OAuth token exchange (Origin-header-free proxy)
-            exchange_oauth_code,
-            refresh_oauth_token,
-            // Google Maps commands
-            get_drive_time,
-            validate_address,
-            // Persistent config storage
-            save_widget_config,
-            load_widget_config,
             wall2_omni::wall2_omni_days,
             wall2_omni::wall2_omni_day,
             wall2_omni::wall2_focus_day_session,
@@ -4495,17 +2930,11 @@ pub fn run() {
             }
             // === SYSTEM TRAY ===
             let show_item = MenuItem::with_id(app, "show", "Show Window", true, None::<&str>)?;
-            let fullscreen_item = MenuItem::with_id(app, "fullscreen", "Toggle Fullscreen", true, None::<&str>)?;
             let separator = PredefinedMenuItem::separator(app)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
 
-            // Wall 2 is borderless on a fixed strip: no fullscreen toggle.
-            let is_wall2 = app.get_webview_window(WALL2_LABEL).is_some();
-            let items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = if is_wall2 {
-                vec![&show_item, &separator, &quit_item]
-            } else {
-                vec![&show_item, &fullscreen_item, &separator, &quit_item]
-            };
+            // The window is borderless on a fixed strip: no fullscreen toggle.
+            let items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![&show_item, &separator, &quit_item];
             let menu = Menu::with_items(app, &items)?;
 
             let _tray = TrayIconBuilder::new()
@@ -4522,16 +2951,6 @@ pub fn run() {
                                 #[cfg(windows)]
                                 apply_webview_visibility(&window);
                                 let _ = window.set_focus();
-                            }
-                        }
-                        "fullscreen" => {
-                            if let Some(window) = app.get_webview_window(MAIN_LABEL) {
-                                if let Ok(is_fullscreen) = window.is_fullscreen() {
-                                    let _ = window.set_fullscreen(!is_fullscreen);
-                                    let _ = window.set_decorations(is_fullscreen);
-                                    // Hide from taskbar when fullscreen (show only in system tray)
-                                    let _ = window.set_skip_taskbar(!is_fullscreen);
-                                }
                             }
                         }
                         "quit" => {
@@ -4563,64 +2982,6 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
-
-            // === POSITION WINDOW ON MONITOR 2 ===
-            use windows::Win32::Foundation::{BOOL, LPARAM, RECT};
-            use windows::Win32::Graphics::Gdi::{
-                EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
-            };
-
-            if let Some(window) = app.get_webview_window(MAIN_LABEL) {
-                // Enumerate monitors
-                static mut MONITOR_LIST: Vec<HMONITOR> = Vec::new();
-
-                unsafe {
-                    MONITOR_LIST.clear();
-                }
-
-                unsafe extern "system" fn startup_monitor_callback(
-                    hmonitor: HMONITOR,
-                    _hdc: HDC,
-                    _lprect: *mut RECT,
-                    _lparam: LPARAM,
-                ) -> BOOL {
-                    MONITOR_LIST.push(hmonitor);
-                    BOOL(1)
-                }
-
-                unsafe {
-                    let _ =
-                        EnumDisplayMonitors(None, None, Some(startup_monitor_callback), LPARAM(0));
-                }
-
-                unsafe {
-                    println!("[Startup] Found {} monitors", MONITOR_LIST.len());
-
-                    // Target monitor 2 (index 1)
-                    let target_index = 1;
-                    if target_index < MONITOR_LIST.len() {
-                        let mut monitor_info = MONITORINFO {
-                            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-                            ..Default::default()
-                        };
-
-                        if GetMonitorInfoW(MONITOR_LIST[target_index], &mut monitor_info).as_bool()
-                        {
-                            let x = monitor_info.rcWork.left;
-                            let y = monitor_info.rcWork.top;
-                            println!(
-                                "[Startup] Positioning window on monitor 2 at ({}, {})",
-                                x, y
-                            );
-                            let _ = window.set_position(tauri::Position::Physical(
-                                tauri::PhysicalPosition { x, y },
-                            ));
-                        }
-                    } else {
-                        println!("[Startup] Monitor 2 not found, using default position");
-                    }
-                }
-            }
 
             if let Some(window) = app.get_webview_window(WALL2_LABEL) {
                 wall2_window::start_log(app.path().app_log_dir().ok());
@@ -4695,12 +3056,12 @@ pub fn run() {
 /// Not Windows: the app is Windows only; this build exists so the unit tests run on Linux.
 #[cfg(not(windows))]
 pub fn run() {
-    eprintln!("Widget Wall runs on Windows only.");
+    eprintln!("Ridgeline runs on Windows only.");
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_app_name, fallback_app_name, old_window_only, seek_ticks, shuffle_target, parse_dnd_mode, widget_config_gate, widget_config_key_ok};
+    use super::{extract_app_name, fallback_app_name, seek_ticks, shuffle_target, parse_dnd_mode};
 
     #[test]
     fn seek_ticks_clamps_bad_positions() {
@@ -4713,7 +3074,7 @@ mod tests {
 
     #[test]
     fn shuffle_sets_the_asked_state_or_flips() {
-        // Wall 2 names the state it shows; the first wall sends none and gets a flip.
+        // The page names the state it shows; a call with none gets a flip.
         assert!(shuffle_target(Some(true), true));
         assert!(!shuffle_target(Some(false), true));
         assert!(shuffle_target(Some(true), false));
@@ -4733,44 +3094,6 @@ mod tests {
         let out = serde_json::to_value(super::NowPlayingInfo { can_shuffle: true, ..Default::default() }).unwrap();
         assert_eq!(out["can_shuffle"], true);
         assert_eq!(out["can_repeat"], false);
-    }
-
-    #[test]
-    fn widget_config_keys_never_leave_the_config_folder() {
-        for bad in ["..\\x", "../x", "C:\\x", "C:x", "a/b", "a\\b", "a.b", "feeds.json", "a\0b", "", " a", "a b", "caf\u{e9}"] {
-            assert!(!widget_config_key_ok(bad), "{bad:?} must be refused");
-        }
-        assert!(!widget_config_key_ok(&"a".repeat(65)));
-        assert!(widget_config_key_ok(&"a".repeat(64)));
-        for good in ["countdown-config", "focus-timer-config", "msal_token_hc", "A9_-z"] {
-            assert!(widget_config_key_ok(good), "{good:?} must be allowed");
-        }
-    }
-
-    #[test]
-    fn widget_config_keys_are_never_device_names() {
-        for bad in ["CON", "con", "Prn", "aux", "NUL", "nul", "COM1", "com9", "LPT1", "lpt9", "Com5"] {
-            assert!(!widget_config_key_ok(bad), "{bad:?} must be refused");
-        }
-        for good in ["CONFIG", "console", "COM", "COM0", "COM10", "LPT", "nul-x", "aux_1", "com1x"] {
-            assert!(widget_config_key_ok(good), "{good:?} must be allowed");
-        }
-    }
-
-    #[test]
-    fn file_commands_are_for_the_old_window_only() {
-        assert_eq!(old_window_only("wall2"), Err("forbidden".to_string()));
-        assert_eq!(old_window_only("other"), Err("forbidden".to_string()));
-        assert_eq!(old_window_only(""), Err("forbidden".to_string()));
-        assert_eq!(old_window_only("main"), Ok(()));
-    }
-
-    #[test]
-    fn widget_config_is_for_the_old_window_only() {
-        assert_eq!(widget_config_gate("wall2", "countdown-config"), Err("forbidden".to_string()));
-        assert_eq!(widget_config_gate("other", "countdown-config"), Err("forbidden".to_string()));
-        assert_eq!(widget_config_gate("main", "..\\feeds"), Err("invalid key".to_string()));
-        assert_eq!(widget_config_gate("main", "countdown-config"), Ok(()));
     }
 
     #[test]

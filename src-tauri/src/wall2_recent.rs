@@ -5,7 +5,7 @@
 //!   was last opened and its size; Rust keeps a bounded map of id to path across reads), the
 //!   file name, the time (epoch milliseconds) and a coarse kind. It never gets a path or a
 //!   folder, and it never sends one: `open` and `folder` take only an id.
-//! - The reader is the old app's (`read_recent_files`: the Recent folder's shortcuts, resolved).
+//! - The reader is `read_recent_files` in lib.rs (the Recent folder's shortcuts, resolved).
 //!   A target must be an absolute local `X:\...` path (see `plain_local_path`), a regular file
 //!   that still exists, and a listed kind of file: documents, images, audio and video (the
 //!   `ALLOWED` extensions; archives, programs, scripts and disk images are never listed and
