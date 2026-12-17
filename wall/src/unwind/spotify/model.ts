@@ -15,25 +15,42 @@ function readSource(): ListenSource {
 
 interface SourceState {
   source: ListenSource;
+  searchDraft: string | null;
+  searchTransfer: { source: ListenSource; text: string } | null;
+  setSearchDraft: (text: string) => void;
+  takeSearchTransfer: () => string | null;
   setSource: (s: ListenSource) => void;
 }
 
 /** The switch on top of the card, kept per display in local storage (blocked storage keeps Spotify). */
-export const useListenSource = create<SourceState>((set) => ({
+export const useListenSource = create<SourceState>((set, get) => ({
   source: readSource(),
+  // Search words last for this app session only, never in local storage.
+  searchDraft: null,
+  searchTransfer: null,
+  setSearchDraft: (searchDraft) => set({ searchDraft }),
+  takeSearchTransfer: () => {
+    const { source, searchTransfer } = get();
+    if (!searchTransfer || searchTransfer.source !== source) return null;
+    set({ searchTransfer: null });
+    return searchTransfer.text;
+  },
   setSource: (source) => {
     try {
       window.localStorage.setItem(LISTEN_SOURCE_KEY, source);
     } catch {
       /* storage can be blocked; the choice then lasts until the wall restarts */
     }
-    set({ source });
+    const current = get();
+    if (source !== current.source) {
+      set({ source, searchTransfer: current.searchDraft === null ? null : { source, text: current.searchDraft } });
+    }
   },
 }));
 
 /** Tests only: read the stored choice again. */
 export function resetListenSource(): void {
-  useListenSource.setState({ source: readSource() });
+  useListenSource.setState({ source: readSource(), searchDraft: null, searchTransfer: null });
 }
 
 /** What went wrong with a Spotify call, from the bridge's error text. */

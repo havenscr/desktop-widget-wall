@@ -3,7 +3,7 @@ import { IconSearch } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { useToolsStore } from '../../tools/store';
 import { HINT_TIP, hintFor, searchWords, sideMode } from './model';
-import { CloseSearch, InHeader, SearchIcon, escapeCloses, useHeaderSearch } from '../music/HeaderSearch';
+import { CloseSearch, InHeader, SearchIcon, escapeCloses, useHeaderSearch, useSearchDraft } from '../music/HeaderSearch';
 import { SearchChips, type SearchChip } from '../music/SearchResults';
 import { askOnce } from './ytmSearchStore';
 import type { YtmKind } from '../../music/youtube';
@@ -93,14 +93,21 @@ const kindOf = (c: SearchChip): YtmKind => (c === 'ytmusic' ? 'featured' : c ===
  * until the search closes. A tile plays its list on the wall.
  */
 function YtmOnlySearch({ remote }: { remote: ReactNode }) {
-  const [text, setText] = useState('');
+  const { text, setText, takeTransfer } = useSearchDraft('');
   const [query, setQuery] = useState('');
+  // Only an actual platform switch submits the carried words, not an account state change.
+  useEffect(() => {
+    const transferred = takeTransfer();
+    if (transferred !== null) setQuery(searchWords(transferred) ?? '');
+    // Consume each source switch once as this search arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [chip, setChip] = useState<SearchChip>('all');
   const search = useHeaderSearch(() => {
     setText('');
     setQuery('');
     setChip('all');
-  });
+  }, text !== '');
   const run = () => {
     const words = searchWords(text);
     if (!words) return;

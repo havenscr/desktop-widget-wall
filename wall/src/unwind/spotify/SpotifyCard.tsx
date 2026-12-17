@@ -28,7 +28,8 @@ import { useToolsStore } from '../../tools/store';
 import { quietFocus, tip } from '../../ui/HoverTip';
 import { goSpotifyHome, setSpotifyInside, useSpotifyHome } from '../libraryHome';
 import { beforeSpotify } from '../oneSource';
-import { closePlaylist, useYtLibrary } from '../ytmusic/store';
+import { clearSearch, closePlaylist, useYtLibrary } from '../ytmusic/store';
+import { wordsKey } from '../ytmusic/model';
 import { YtMusicSide } from '../ytmusic/YtMusicSide';
 import { Cover } from './Cover';
 import { showFullText, watchFullText } from './fullText';
@@ -38,7 +39,7 @@ import { TrackRow, usePublicList, WhilePlays } from './SavedPlaylist';
 import { Tile } from './Tile';
 import { QueueView } from './TallViews';
 import { LibraryRow, type Place } from '../music/LibraryRow';
-import { CloseSearch, HeaderSlotProvider, InHeader, SearchIcon, escapeCloses, useHeaderSearch } from '../music/HeaderSearch';
+import { CloseSearch, HeaderSlotProvider, InHeader, SearchIcon, SearchDraftProvider, escapeCloses, useHeaderSearch, useSearchDraft } from '../music/HeaderSearch';
 import { SearchChips, SearchResults, splitHits, type SearchChip } from '../music/SearchResults';
 import {
   isNowPlaying,
@@ -437,9 +438,18 @@ export function SpotifyCard() {
         </div>
         <div className="sp-hdr" ref={setEndSlot} />
       </div>
-      <HeaderSlotProvider value={slots}>{source === 'youtube' ? <YtMusicSide tall={tall} remote={<YouTubeSide />} /> : <SpotifyBrowse tall={tall} />}</HeaderSlotProvider>
+      <SearchDraftProvider onText={dropOldYtSearch}>
+        <HeaderSlotProvider value={slots}>{source === 'youtube' ? <YtMusicSide tall={tall} remote={<YouTubeSide />} /> : <SpotifyBrowse tall={tall} />}</HeaderSlotProvider>
+      </SearchDraftProvider>
     </section>
   );
+}
+
+/** Cleared words, or other words typed on Spotify, drop YouTube's kept search, so it cannot come back with a later card. */
+function dropOldYtSearch(text: string): void {
+  const { query } = useYtLibrary.getState();
+  if (!query) return;
+  if (text === '' || (useListenSource.getState().source === 'spotify' && wordsKey(text) !== wordsKey(query))) clearSearch();
 }
 
 function SourceSwitch({ source, onPick }: { source: ListenSource; onPick: (s: ListenSource) => void }) {
@@ -529,7 +539,7 @@ export { finishPlay };
 function Browser({ tall }: { tall: boolean }) {
   const [tab, setTab] = useState<BrowseTab>('playlists');
   const [lists, setLists] = useState<Record<ListKey, ListState>>(() => ({ search: EMPTY_LIST, playlists: EMPTY_LIST, albums: EMPTY_LIST, liked: EMPTY_LIST, recent: EMPTY_LIST, queue: EMPTY_LIST }));
-  const [query, setQuery] = useState('');
+  const { text: query, setText: setQuery } = useSearchDraft('');
   const [chip, setChip] = useState<SearchChip>('all');
   // What the search box last asked, for the empty-state line (state) and to skip asking the same
   // words twice (ref: `runSearch` must not change identity when a search starts or fails, or the
@@ -692,7 +702,7 @@ function Browser({ tall }: { tall: boolean }) {
     setQuery('');
     setLists((all) => ({ ...all, search: EMPTY_LIST }));
   };
-  const search = useHeaderSearch(leaveSearch);
+  const search = useHeaderSearch(leaveSearch, query !== '');
   const searchBox = (
     <label className="hd-item sp-search">
       <IconSearch size={20} stroke={1.8} aria-hidden="true" />

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type KeyboardEv
 import { createPortal } from 'react-dom';
 import { IconSearch, IconX } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
+import { useListenSource } from '../spotify/model';
 
 /**
  * The music card's one header row: the card owns the row (`.sp-top`), and the library on screen (Spotify's or YouTube Music's)
@@ -20,6 +21,43 @@ export function InHeader({ at, children }: { at: 'tabs' | 'end'; children: React
   const slots = useContext(HeaderSlot);
   const slot = slots ? slots[at] : null;
   return slot ? createPortal(children, slot) : <>{children}</>;
+}
+
+/**
+ * The words in the search field, shared by the two services while their card is up, so a switch carries the latest ones
+ * over. null until a field has held something; '' once it was cleared.
+ */
+interface SharedDraft {
+  text: string | null;
+  set: (text: string) => void;
+  takeTransfer: () => string | null;
+}
+const Draft = createContext<SharedDraft | null>(null);
+
+export function SearchDraftProvider({ onText, children }: { onText?: (text: string) => void; children: ReactNode }) {
+  const text = useListenSource((s) => s.searchDraft);
+  const setText = useListenSource((s) => s.setSearchDraft);
+  const takeTransfer = useListenSource((s) => s.takeSearchTransfer);
+  const set = (next: string) => {
+    setText(next);
+    onText?.(next);
+  };
+  return <Draft.Provider value={{ text, set, takeTransfer }}>{children}</Draft.Provider>;
+}
+
+/**
+ * The field's words: the card's shared draft, or the library's own state when it is drawn on its own. `own` is what the
+ * library already holds, shown (and shared) while the card has no draft yet. `shared` is the card's draft as it is.
+ */
+export function useSearchDraft(own: string) {
+  const card = useContext(Draft);
+  const [local, setLocal] = useState(own);
+  useEffect(() => {
+    if (card && card.text === null && own) card.set(own);
+    // Once, as the library arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return { text: card ? (card.text ?? own) : local, setText: card ? card.set : setLocal, takeTransfer: card?.takeTransfer ?? (() => null) };
 }
 
 /**

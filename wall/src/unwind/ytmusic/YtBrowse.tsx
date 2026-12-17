@@ -1,17 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { IconArrowLeft, IconBookmark, IconBrandYoutube, IconArrowsShuffle, IconDisc, IconHeart, IconListDetails, IconListNumbers, IconMusic, IconPlayerPlayFilled, IconPlaylist, IconSearch, IconSparkles } from '@tabler/icons-react';
 import type { YtmKind, YtPlaylist, YtVideo } from '../../music/youtube';
 import { useWatchStore } from '../watch/store';
 import { tip } from '../../ui/HoverTip';
 import { useVisible } from '../../ui/useVisible';
 import { LibraryRow, type Place } from '../music/LibraryRow';
-import { CloseSearch, InHeader, SearchIcon, escapeCloses, useHeaderSearch } from '../music/HeaderSearch';
+import { CloseSearch, InHeader, SearchIcon, escapeCloses, useHeaderSearch, useSearchDraft } from '../music/HeaderSearch';
 import { SearchChips, type SearchChip } from '../music/SearchResults';
 import { YtmLine, YtmTag } from '../watch/WatchSearch';
 import { rowLine, shelfLine, useYtmResult, useYtmSearch } from './ytmSearchStore';
 import { libraryMenuOpen } from '../watch/libraryMenuModel';
 import { libraryHandlers } from '../watch/libraryOpen';
-import { MAX_PAGES, PAGE_SIZE, SEARCH_TIP, SPENT_LINE, devSearchKnob, nearEnd, searchSpent, searchesLine, sortVideos, videosLine, wordsKey } from './model';
+import { MAX_PAGES, PAGE_SIZE, SEARCH_TIP, SPENT_LINE, devSearchKnob, nearEnd, searchSpent, searchWords, searchesLine, sortVideos, videosLine, wordsKey } from './model';
 import { Discover } from './Discover';
 import { ASK_EVERY_MS, loadDue, useDiscover } from './discoverStore';
 import { loadForYou } from './forYouStore';
@@ -22,7 +22,7 @@ import { playFrom } from './queue';
 import { useYoutubeStatus } from './status';
 import { YtSongs } from './YtSongs';
 import { YtSortButton } from './YtSort';
-import { backName, closePlaylist, libraryMounted, libraryVisible, loadList, loadPlaylistHits, openPlaylist, pickChip, pickSort, retryList, runSearch, searchesBack, setTab, startReads, useYtLibrary, type Loaded, type YtChip, type YtTab } from './store';
+import { backName, clearSearch, closePlaylist, libraryMounted, libraryVisible, loadList, loadPlaylistHits, openPlaylist, pickChip, pickSort, retryList, runSearch, searchesBack, setTab, startReads, useYtLibrary, type Loaded, type YtChip, type YtTab } from './store';
 import { RowSkeletons, TileSkeletons, YtEmpty, YtRows, YtState, YtThumb, gridKey, LONG_TITLE } from './YtParts';
 
 const PLACES: readonly Place<YtTab>[] = [
@@ -140,7 +140,7 @@ export function YtBrowse({ tall }: { tall: boolean }) {
   const plHits = useYtLibrary((s) => s.playlistHits);
   const quotaSaid = useYtLibrary((s) => s.searchQuota);
   const left = useYoutubeStatus((s) => s.status?.searchesLeft ?? null);
-  const [text, setText] = useState(query);
+  const { text, setText, takeTransfer } = useSearchDraft(query);
   // The library tells the store when it is on screen: nothing is read while the page is hidden or after the
   // side is gone, and what is waiting is read once it shows. What is loaded stays across the tall view
   // opening and closing (Refresh is the way to read again); only a list older than Rust keeps it is read.
@@ -155,6 +155,18 @@ export function YtBrowse({ tall }: { tall: boolean }) {
     knobRun.current = true;
     if (knob) void runSearch(knob);
   }, [visible]);
+  // Arriving from the other service: its latest words are searched here now (never while this side was away), and an
+  // answer to older words does not come back. Must stay after `libraryMounted`.
+  useEffect(() => {
+    const transferred = takeTransfer();
+    if (transferred === null) return;
+    const words = searchWords(transferred);
+    if (wordsKey(words ?? '') === wordsKey(useYtLibrary.getState().query)) return;
+    if (words) void runSearch(words);
+    else clearSearch();
+    // Only as the library arrives: typing here still waits for Enter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Discover's shelves are read each time its tab shows (a fresh read is kept).
   useEffect(() => {
     if (!visible || tab !== 'discover') return;
@@ -169,8 +181,11 @@ export function YtBrowse({ tall }: { tall: boolean }) {
   useEffect(() => {
     if (due && visible && tab === 'discover') void useDiscover.getState().load();
   }, [due, visible, tab]);
+  // A search dropped while on screen takes its words with it (words not yet searched stay).
+  const lastQuery = useRef(query);
   useEffect(() => {
-    if (query === '') setText('');
+    if (query === '' && lastQuery.current !== '') setText('');
+    lastQuery.current = query;
   }, [query]);
   useEffect(() => {
     if (typeof left === 'number' && left > 0) searchesBack();
@@ -185,13 +200,15 @@ export function YtBrowse({ tall }: { tall: boolean }) {
   const search = useHeaderSearch(() => {
     setText('');
     if (query !== '') setTab(tab);
-  }, query !== '');
+  }, query !== '' || text !== '');
   // A playlist opened in the resting card takes the whole card: an empty field closes so Back does not bring a stale one.
   // (A field holding a search stays: Back returns to its answer.)
   const closeSearch = search.close;
   const backBtn = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    if (opened && !tall && search.open && !searching) closeSearch(false);
+    // Read fresh: arriving with new words has just left the playlist.
+    const now = useYtLibrary.getState();
+    if (now.opened && !tall && search.open && !now.query) closeSearch(false);
     // The tile or field that had focus is gone: focus lands on Back, never on the page.
     if (opened && !tall && (document.activeElement === document.body || document.activeElement === null)) backBtn.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
