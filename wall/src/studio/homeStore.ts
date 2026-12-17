@@ -6,7 +6,7 @@ import { homeWordOf, type GroupId, type HomeWord, type Moods, type Studio, type 
 import { currentInfo, noteHomeKeys } from './keyLights';
 import { queueHomeWrite, resetHomeQueue, watchHomeWrites } from './homeQueue';
 import { activePreset, roomPicture, type Since } from './homeModel';
-import { keyLightsIdle, NOTE_MS, useKeyLights, type Moved } from './store';
+import { holdKeyLights, keyLightsIdle, NOTE_MS, useKeyLights, type Moved } from './store';
 
 /** Reads while a place that shows the home part is visible. */
 export const HOME_READ_EVERY_MS = 60_000;
@@ -245,21 +245,34 @@ export const useHome = create<HomeState>((set, get) => {
       }
     });
 
-  /** One write about a preset's default. Key light moves still on their way land first: the home app reads the lights itself. */
+  /**
+   * One write about a preset's default. The home app reads the lights itself, so key light moves on their way land first
+   * and later ones wait until it has answered. A move found on its way when this write's turn comes may itself be waiting
+   * in the same queue: the turn is given up and asked for again once the lights are still.
+   */
   const defaultWrite = async (key: string, call: () => Promise<Studio>, good: (s: Studio) => void): Promise<HomeWord | null> => {
-    await keyLightsIdle();
-    let word: HomeWord | null = 'busy';
-    await enqueue(key, async () => {
-      try {
-        good(await call());
-        set({ sticky: null });
-        word = null;
-      } catch (e) {
-        word = homeWordOf(e);
-        await afterStudioWord(word);
-      }
-    });
-    return word;
+    for (;;) {
+      if (!(await keyLightsIdle())) return 'not-answering';
+      let word = 'busy' as HomeWord | 'again' | null;
+      await enqueue(key, async () => {
+        if (useKeyLights.getState().busy > 0) {
+          word = 'again';
+          return;
+        }
+        const release = holdKeyLights();
+        try {
+          good(await call());
+          set({ sticky: null });
+          word = null;
+        } catch (e) {
+          word = homeWordOf(e);
+          await afterStudioWord(word);
+        } finally {
+          release();
+        }
+      });
+      if (word !== 'again') return word;
+    }
   };
 
   /** One office mood write (a mood or Off). Ignored while a write of the page is running: a click queued behind a slow write would land long after it. */

@@ -55,6 +55,8 @@ let quietTimer: ReturnType<typeof setTimeout> | undefined;
 const quietPending = new Set<Side>();
 const waiting = new Map<Target, Patch>();
 const running = new Set<Target>();
+/** Set while the home app reads the lights for a save: no key light write goes out until it is done. */
+let held: Promise<void> | null = null;
 /**
  * Which answer may land. Per side, a read answers only if no newer read, write start or write answer
  * has happened since it began (`readGen`); a write answers only if no newer write for that side has
@@ -163,6 +165,11 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
     let last: Pair = { left: null, right: null };
     try {
       for (let patch = waiting.get(target); patch; patch = waiting.get(target)) {
+        if (held) {
+          // Still waiting while it is held: a newer value for this target takes its place.
+          await held;
+          continue;
+        }
         waiting.delete(target);
         Object.assign(asked, patch);
         const token = { left: 0, right: 0 };
@@ -279,16 +286,34 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
   };
 });
 
-/** Resolves once no key light write is out: what a reader of the lights sees then is what was asked for last. */
-export function keyLightsIdle(): Promise<void> {
-  if (useKeyLights.getState().busy === 0) return Promise.resolve();
+/** Longer than any key light write takes to answer or give up. */
+export const IDLE_WAIT_MS = 10_000;
+
+/** Resolves true once no key light write is out, or false when one has still not settled after `IDLE_WAIT_MS`. */
+export function keyLightsIdle(): Promise<boolean> {
+  if (useKeyLights.getState().busy === 0) return Promise.resolve(true);
   return new Promise((resolve) => {
-    const stop = useKeyLights.subscribe((s) => {
-      if (s.busy > 0) return;
+    const done = (idle: boolean) => {
+      clearTimeout(timer);
       stop();
-      resolve();
+      resolve(idle);
+    };
+    const timer = setTimeout(() => done(false), IDLE_WAIT_MS);
+    const stop = useKeyLights.subscribe((s) => {
+      if (s.busy === 0) done(true);
     });
   });
+}
+
+/** Keeps key light writes that have not gone out yet waiting until the answer is called. */
+export function holdKeyLights(): () => void {
+  let release = () => {};
+  const mine = new Promise<void>((resolve) => (release = resolve));
+  held = mine;
+  return () => {
+    if (held === mine) held = null;
+    release();
+  };
 }
 
 // Leaving the place a drawer was opened on closes it: its host is a different one on each place.
@@ -303,6 +328,7 @@ export function resetKeyLights(): void {
   pollUsers = 0;
   waiting.clear();
   running.clear();
+  held = null;
   readGen.left = readGen.right = writeGen.left = writeGen.right = 0;
   override = null;
   resetSeam();

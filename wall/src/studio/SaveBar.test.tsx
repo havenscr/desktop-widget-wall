@@ -253,6 +253,51 @@ it('a save waits for a key light move that is still on its way', async () => {
   expect(bar()?.textContent).toContain('Saved as your Recording default');
 });
 
+it('a key light move that starts while the save waits behind a room write lands before the lights are read', async () => {
+  await show();
+  await setPanels(70);
+  let openRoom!: () => void;
+  const room = new Promise<void>((r) => (openRoom = r));
+  mocks.set('wall2_studio_group', async () => {
+    await room;
+    return answer();
+  });
+  void useHome.getState().setGroup('overhead', true, 70);
+  await press('Save as Recording default');
+  let openKeys!: () => void;
+  keyGate = new Promise((r) => (openKeys = r));
+  void useKeyLights.getState().set('both', { brightness: 24 });
+  openRoom();
+  await flush();
+  expect(sent.some((c) => c.command === 'wall2_studio_default')).toBe(false);
+  openKeys();
+  await flush();
+  expect(sent.map((c) => c.command).slice(-2)).toEqual(['wall2_keylights_set', 'wall2_studio_default']);
+  expect(bar()?.textContent).toContain('Saved as your Recording default');
+});
+
+it('a key light move made while the home app saves goes out after it, and counts as a change', async () => {
+  await show();
+  await setPanels(70);
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  mocks.set('wall2_studio_default', async (args) => {
+    await gate;
+    sent.push({ command: 'wall2_studio_default', args });
+    Object.assign(home, { saved: true, canUndo: true, linked: true, changed: false });
+    return answer();
+  });
+  await press('Save as Recording default');
+  void useKeyLights.getState().set('both', { brightness: 24 });
+  await flush();
+  expect(sent.some((c) => c.command === 'wall2_keylights_set')).toBe(false);
+  open();
+  await flush();
+  expect(sent.map((c) => c.command).slice(-2)).toEqual(['wall2_studio_default', 'wall2_keylights_set']);
+  expect(bar()?.textContent).toContain('Changed since it was set');
+  expect(bar()?.textContent).toContain('Key lights');
+});
+
 it('the saved line goes when something changes, and does not come back with a new sheet', async () => {
   await show();
   await setPanels(70);
