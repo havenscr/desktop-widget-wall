@@ -22,7 +22,7 @@ import { knob } from './long';
  *
  * The home half (the home app's studio answer, its writes, the desk token, office moods):
  *
- *   ?studio=absent|notsetup|ready|onair|recording|changed|recset|recfirst|recchanged|recsaved|recundo|onairchanged|stale|nozone|threelooks|fourlooks|eightlooks|sixlooks|down|lost|slow
+ *   ?studio=absent|notsetup|ready|onair|recording|changed|recset|recfirst|recchanged|recsaved|recundo|recagain|onairchanged|stale|nozone|threelooks|fourlooks|eightlooks|sixlooks|down|lost|slow
  *   ?studiowrite=ok|forbidden|homeunset|dark|busy|lights|unknown|unreachable|refused|private|notset|failed|notonair|moved
  *   ?desktoken=unset|set|unreadable|insecure
  *   ?office=absent|empty|two|five|six|desk|twelve|down
@@ -39,6 +39,7 @@ import { knob } from './long';
  *   recfirst      the same, already changed when the wall first reads it: Save alone, no Put back
  *   recchanged    Recording has a saved default and is changed: Put back and Save
  *   recsaved      Recording is on from its saved default (one save, so nothing to undo)
+ *   recagain      as recsaved, and after a change in the home app the dimmer starts Recording again at the next read
  *   recundo       the same, saved twice: Undo brings the older default back
  *   onairchanged  On air has a saved default and is changed
  *   stale         ready, but the home app could not read every light (Overhead not answering)
@@ -191,7 +192,7 @@ const group = (id: string, label: string, on: boolean, level: number, over: Part
 });
 
 /** The `studio` states of a home app that saves defaults. */
-const SAVE_KINDS = ['recset', 'recfirst', 'recchanged', 'recsaved', 'recundo', 'onairchanged'];
+const SAVE_KINDS = ['recset', 'recfirst', 'recchanged', 'recsaved', 'recundo', 'recagain', 'onairchanged'];
 
 /** What a saved default holds, as the home app keeps it. */
 interface MockDefault {
@@ -356,23 +357,26 @@ function registerHomeHalf(keys: LightMock): void {
   });
   /** Per preset: the default that counts, and the one the last save replaced (`undefined`: nothing to undo). */
   const defaults: Record<string, { current: MockDefault | null; previous: MockDefault | null | undefined }> = {};
-  if (home.kind === 'recsaved') defaults.recording = { current: picture(true), previous: undefined };
+  if (home.kind === 'recsaved' || home.kind === 'recagain') defaults.recording = { current: picture(true), previous: undefined };
   if (home.kind === 'recundo') defaults.recording = { current: picture(true), previous: { ...picture(true), groups: [group('panels', 'Panels', true, 20), home.groups[1], home.groups[2]] } };
   if (home.changed && (home.kind === 'recchanged' || home.kind === 'onairchanged')) {
     defaults[String(home.active)] = { current: picture(true), previous: undefined };
     home.groups[0] = group('panels', 'Panels', true, 35);
   }
+  /** When the preset that is on was last set. `recagain`: the dimmer starts it again at the first read after a change. */
+  let setAt = Date.now();
   const presetOut = (p: (typeof PRESETS)[number]) => {
     const base = { ...p, active: home.active === p.id };
     if (!canSave) return base;
     const d = defaults[p.id];
     const words = d?.current ? defaultWords(d.current, looks.find((l) => l.id === d.current?.look)?.label ?? 'Panels') : {};
-    return { ...base, ...words, saved: !!d?.current, canUndo: d !== undefined && d.previous !== undefined, linked: d?.current?.linked ?? null };
+    return { ...base, ...words, saved: !!d?.current, canUndo: d !== undefined && d.previous !== undefined, linked: d?.current?.linked ?? null, setAt: base.active ? setAt : null };
   };
   /** Puts a preset's default on the lights: the saved one, else the configured one. */
   const put = (id: string) => {
     const d = defaults[id]?.current;
     home.changed = false;
+    setAt = Math.max(Date.now(), setAt + 1);
     home.look = d?.look ?? (id === 'onAir' ? 'glow' : 'calm');
     home.groups[0] = group('panels', 'Panels', true, id === 'onAir' ? 70 : 50);
     home.groups[1] = group('behindMonitor', 'Behind monitor', true, 80);
@@ -427,7 +431,10 @@ function registerHomeHalf(keys: LightMock): void {
     if (home.active === 'onAir' || (canSave && home.active !== null)) home.changed = true;
   };
 
-  mocks.set('wall2_studio', () => read());
+  mocks.set('wall2_studio', () => {
+    if (home.kind === 'recagain' && home.active !== null && home.changed) put(home.active);
+    return read();
+  });
   mocks.set('wall2_studio_preset', async (args) => {
     read();
     gate();
