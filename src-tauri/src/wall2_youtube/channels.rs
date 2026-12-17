@@ -210,7 +210,8 @@ fn fetch_one(http: &dyn Http, id: &str, now: u64, timeout: Duration) -> Result<P
         // Only a plain 200 is a feed: a redirect is as good as down.
         if reply.status != 200 { return Err((Reason::Down, reply.status)) }
         let parsed = parse_feed(&reply.body, now).map_err(|()| (Reason::Invalid, 200))?;
-        if parsed.channel_id != id { return Err((Reason::Mismatch, 200)) }
+        // YouTube writes the feed's own channel id without the "UC" it starts with (the entries carry it whole): both are this channel.
+        if parsed.channel_id != id && id.strip_prefix("UC") != Some(parsed.channel_id.as_str()) { return Err((Reason::Mismatch, 200)) }
         Ok(parsed)
     })();
     match outcome {
@@ -430,7 +431,9 @@ mod tests {
     fn entry(video: &str, title: &str, published: &str) -> String {
         format!("<entry><id>yt:video:{video}</id><yt:videoId>{video}</yt:videoId><title>{title}</title><link rel=\"alternate\" href=\"https://example.invalid/w\"/><author><name>N</name></author><published>{published}</published><updated>{published}</updated><media:group><media:title>{title}</media:title><media:community><media:starRating count=\"1\"/></media:community></media:group></entry>")
     }
+    /// The shape YouTube sends: the feed's own id and channel id come without the "UC" every channel id starts with.
     fn feed_of(channel: &str, name: &str, entries: &[String]) -> String {
+        let channel = channel.strip_prefix("UC").unwrap_or(channel);
         format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns:yt=\"http://www.youtube.com/xml/schemas/2015\" xmlns:media=\"http://search.yahoo.com/mrss/\" xmlns=\"http://www.w3.org/2005/Atom\"><link rel=\"self\" href=\"x\"/><id>yt:channel:{channel}</id><yt:channelId>{channel}</yt:channelId><title>{name}</title><author><name>{name}</name></author><published>2015-01-01T00:00:00+00:00</published>{}</feed>", entries.concat())
     }
     fn good(channel: &str) -> String {
@@ -501,9 +504,28 @@ mod tests {
         assert_eq!(run(&http, &[CH_A], T0).unwrap(), vec![]);
         assert!(!lines("feed-failed mismatch").is_empty());
         // A feed with no channel id at all is no match either.
-        let none = good(CH_A).replace(&format!("<yt:channelId>{CH_A}</yt:channelId>"), "");
+        let bare = &CH_A[2..];
+        let none = good(CH_A).replace(&format!("<yt:channelId>{bare}</yt:channelId>"), "");
+        assert_ne!(none, good(CH_A));
         let http = FakeHttp::public(vec![reply(200, &none)]);
         assert_eq!(run(&http, &[CH_A], T0).unwrap(), vec![]);
+        // Only a missing "UC" is forgiven: part of the id is no match.
+        let part = good(CH_A).replace(&format!("<yt:channelId>{bare}<"), &format!("<yt:channelId>{}<", &bare[1..]));
+        let http = FakeHttp::public(vec![reply(200, &part)]);
+        assert_eq!(run(&http, &[CH_A], T0).unwrap(), vec![]);
+    }
+
+    #[test]
+    fn a_feed_names_its_channel_with_or_without_uc() {
+        let _s = solo();
+        let bare = good(CH_A);
+        assert!(bare.contains(&format!("<yt:channelId>{}</yt:channelId>", &CH_A[2..])));
+        let http = FakeHttp::public(vec![reply(200, &bare)]);
+        assert_eq!(run(&http, &[CH_A], T0).unwrap()[0].uploads.len(), 2);
+        lock(&CACHE).clear();
+        let whole = bare.replace(&format!("<yt:channelId>{}<", &CH_A[2..]), &format!("<yt:channelId>{CH_A}<"));
+        let http = FakeHttp::public(vec![reply(200, &whole)]);
+        assert_eq!(run(&http, &[CH_A], T0).unwrap()[0].uploads.len(), 2);
     }
 
     #[test]
