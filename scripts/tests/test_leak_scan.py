@@ -8,6 +8,7 @@ Tests that need tesseract, 7z or an image library are skipped locally and fail w
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import os
 import shutil
 import struct
@@ -33,6 +34,18 @@ FAKES = {
     "tailnet-host": "host " + "box7" + ".tailz9" + ".ts" + ".net",
     "private-address": "addr " + "192." + "168." + "77.12",
 }
+GUID = "3f2b8c1e-9d4a-" + "4e7b-a1c5-6b8d2f0e7a94"
+TOKEN = "Kq7" + "Zp2Xm9" + "Rt4Vw8Lb3Nc6"  # a made-up 21-character secret value
+
+
+def load_scanner():
+    spec = importlib.util.spec_from_file_location("leak_scan_under_test", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 RUNNER = "dir " + "C:" + "\\Us" + "ers\\" + "runner" + "admin" + "\\work"
 
 
@@ -184,6 +197,24 @@ class GeneratedClasses(Base):
         self.assertNotIn("tailz9", out)
 
 
+class Assignments(Base):
+    def hits(self, line: str) -> int:
+        proc, out = self.tree({"n.txt": line + "\n"})
+        self.assertNotIn(TOKEN, out)
+        shutil.rmtree(self.tmp / "repo", ignore_errors=True)
+        return proc.returncode
+
+    def test_secret_before_an_ampersand_is_found(self) -> None:
+        self.assertEqual(self.hits(f"client_secret={TOKEN}&grant_type=x"), 1)
+        self.assertEqual(self.hits(f"refresh_token={TOKEN}&client_id=x"), 1)
+
+    def test_quoted_value_with_ampersand_and_equals_is_found(self) -> None:
+        self.assertEqual(self.hits(f'password="{TOKEN}&x=1"'), 1)
+
+    def test_short_first_part_of_a_query_string_passes(self) -> None:
+        self.assertEqual(self.hits("desktoken=set&x=1"), 0)
+
+
 class WordList(Base):
     def test_hit_gives_a_count_only(self) -> None:
         name = "folder-" + WORD
@@ -196,6 +227,23 @@ class WordList(Base):
             self.assertNotIn(secret, out)
         self.assertNotRegex(out, r":2:")
         self.assertIn("withheld", out)
+
+    def test_word_in_a_path_is_never_printed_in_any_line(self) -> None:
+        proc, out = self.tree(
+            {"deep/" + WORD + "/file.txt": "first\nline " + FAKES["tailnet-host"] + "\n"},
+            "--denylist-bundle", str(self.words),
+        )  # fmt: skip
+        self.assertEqual(proc.returncode, 1, out)
+        for secret in (WORD, "deep", "file.txt", ":2:"):
+            self.assertNotIn(secret, out)
+        self.assertIn("<path withheld>", out)
+
+    def test_word_found_by_ocr_is_private(self) -> None:
+        mod = load_scanner()
+        scanner = mod.Scanner(mod.Config(deny=[mod.DenyEntry(1, WORD, "")]))
+        hits = scanner.scan_text("pic.png", "x\n" + WORD, is_patch=False, ocr=True)
+        self.assertEqual([h.cls for h in hits], ["media-text"])
+        self.assertTrue(mod.is_private_hit(hits[0]))
 
     def test_locations_only_locally(self) -> None:
         repo = self.repo({"file.txt": "first\nsecond " + WORD + "\n"})
@@ -304,6 +352,55 @@ class Bundle(Base):
         self.assertEqual(proc.returncode, 1, out)
         self.assertNotIn("a.js", out)
         self.assertNotIn(WORD, out)
+
+    def test_guid_in_a_dist_file_blocks(self) -> None:
+        root = self.dist({"app/a.js": ("var id='" + GUID + "';").encode()})
+        proc, out = self.scan("bundle", "--dist", str(root), "--ocr", "off")
+        self.assertEqual(proc.returncode, 1, out)
+        self.assertIn("cloud-id", out)
+        self.assertNotIn(GUID, out)
+
+    def stub_7z(self, body: str) -> dict[str, str]:
+        """A fake 7z on PATH. $OUT is the folder given by -o."""
+        bin_dir = self.tmp / "stubbin"
+        bin_dir.mkdir(exist_ok=True)
+        stub = bin_dir / "7z"
+        stub.write_text('#!/bin/sh\nfor a in "$@"; do case "$a" in -o*) OUT="${a#-o}";; esac; done\n' + body + "\n")
+        stub.chmod(0o755)
+        return clean_env(PATH=str(bin_dir))
+
+    def test_failed_or_empty_unpack_exits_2_only_when_required(self) -> None:
+        root = self.dist({"index.html": b"<p>ok</p>"})
+        exe = self.tmp / "setup.exe"
+        exe.write_bytes(b"MZ\0\0")
+        for name, body in (("nonzero", "exit 2"), ("no files", "exit 0")):
+            env = self.stub_7z(body)
+            with self.subTest(name):
+                args = ("bundle", "--dist", str(root), "--exe", str(exe), "--ocr", "off")
+                proc, out = self.scan(*args, "--require-7z", env=env)
+                self.assertEqual(proc.returncode, 2, out)
+                proc, out = self.scan(*args, env=env)
+                self.assertEqual(proc.returncode, 0, out)
+                self.assertIn("notice:", out)
+
+    def test_unpack_notice_does_not_print_a_word_list_name(self) -> None:
+        root = self.dist({"index.html": b"<p>ok</p>"})
+        exe = self.tmp / (WORD + ".exe")
+        exe.write_bytes(b"MZ\0\0")
+        proc, out = self.scan(
+            "--denylist-bundle", str(self.words), "bundle", "--dist", str(root), "--exe", str(exe),
+            "--ocr", "off", env=self.stub_7z("exit 2"),
+        )  # fmt: skip
+        self.assertEqual(proc.returncode, 0, out)
+        self.assertNotIn(WORD, out)
+
+    def test_working_unpack_is_scanned(self) -> None:
+        root = self.dist({"index.html": b"<p>ok</p>"})
+        exe = self.tmp / "setup.exe"
+        exe.write_bytes(b"MZ\0\0")
+        env = self.stub_7z('echo "' + FAKES["private-address"] + '" > "$OUT/inner.txt"')
+        proc, out = self.scan("bundle", "--dist", str(root), "--exe", str(exe), "--require-7z", "--ocr", "off", env=env)
+        self.assertEqual(proc.returncode, 1, out)
 
     def test_missing_or_empty_dist_exits_2(self) -> None:
         exe = self.tmp / "setup.exe"

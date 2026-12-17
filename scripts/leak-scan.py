@@ -43,7 +43,7 @@ import time
 import traceback
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -95,6 +95,7 @@ MEDIA_SUFFIXES = {
 SAFE_BINARY_SUFFIXES = {".woff", ".woff2", ".ttf", ".otf", ".eot", ".ico", ".wasm", ".map"}
 SCAN_SECONDS = 120
 LOCKLIKE_SEGMENTS = ("node_modules/", "/dist/", "/vendor/", "/vendored/", "/generated/")
+PATH_WITHHELD = "<path withheld>"
 ZERO_SHA = "0" * 40
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -642,7 +643,7 @@ def _cidr_follows(text: str, end: int, address: str) -> bool:
 
 
 def generic_matches(
-    text: str, path: str, *, skip_ip: bool, tick=None
+    text: str, path: str, *, skip_ip: bool, tick=None, generated: bool | None = None
 ) -> list[tuple[str, str, str, int]]:
     """Every generic-class match in *text* as (class, rule, allow-key, offset). *tick*, when
     given, is called once per line of the assignment scan so the scan's time limit holds."""
@@ -655,13 +656,18 @@ def generic_matches(
             tick()
         for m in SECRET_ASSIGN.finditer(line):
             value = m.group(1)
+            quoted = m.start(1) > 0 and line[m.start(1) - 1] in "\"'"
+            if not quoted:
+                # An unquoted value ends at the first "&": a URL query string such as
+                # desktoken=set&x=1 is judged by its first part only.
+                value = value.split("&", 1)[0]
             if (
-                re.search(r"\d", value)
+                len(value) >= 20
+                and re.search(r"\d", value)
                 and re.search(r"[A-Za-z]", value)
                 and not CODE_REFERENCE.fullmatch(value)
                 and not SHELL_VARIABLE.fullmatch(value)  # $NAME or %NAME%, not a value
                 and not re.fullmatch(GUID, value)  # an id, which the cloud-id class judges
-                and not ("&" in value and "=" in value)  # a URL query string such as desktoken=set&x=1
                 and line[m.end() : m.end() + 1] != "("
             ):
                 found.append(("secret", "assignment", value, line_start + m.start()))
@@ -715,7 +721,7 @@ def generic_matches(
     for m in AZURE_GUID_URL.finditer(text):
         if not _is_placeholder_guid(m.group(1)):
             found.append(("azure-endpoint", "guid-url", m.group(1), m.start()))
-    if not is_generated_path(path):
+    if not (is_generated_path(path) if generated is None else generated):
         for m in GUID_RE.finditer(text):
             if not _is_placeholder_guid(m.group(1)):
                 found.append(("cloud-id", "guid", m.group(1), m.start()))
@@ -830,6 +836,7 @@ class Scanner:
         self.check_identity = True
         self.check_identity_email = True  
         self.ignore_markers = False
+        self.apply_all_rules = False  # bundle: no file counts as generated, every rule runs
         self._display: dict[str, str] = {}
 
     def tick(self) -> None:
@@ -848,7 +855,11 @@ class Scanner:
         control characters by ``?``. Every output site uses this, never the raw name."""
         shown = self._display.get(path)
         if shown is None:
-            shown = redact_text(path, self.cfg)
+            low = path.lower()
+            if any(e.text in low for e in self.cfg.deny):
+                shown = PATH_WITHHELD  # a word list entry sits in the name itself
+            else:
+                shown = redact_text(path, self.cfg)
             self._display[path] = shown
         return shown
 
@@ -887,7 +898,9 @@ class Scanner:
                 start = at + max(1, len(entry.text))
         self.tick()
         skip_ip = PurePosixPath(path).name in LOCKFILES
-        for cls, rule, key, offset in generic_matches(text, path, skip_ip=skip_ip, tick=self.tick):
+        for cls, rule, key, offset in generic_matches(
+            text, path, skip_ip=skip_ip, tick=self.tick, generated=False if self.apply_all_rules else None
+        ):
             raw.append((line_of(offset), cls, rule, key))
         self.tick()
 
@@ -2076,7 +2089,7 @@ def scan_bundle_file(scanner: Scanner, label: str, data: bytes, ocr: str = "auto
         if ocr != "off" and suffix in MEDIA_SUFFIXES:
             text = ocr_text(label, data)
             if text is not None:
-                hits += scanner.scan_text(label, text, is_patch=False, ocr=True, label=label)
+                hits += scanner.scan_text(label, text, is_patch=False, ocr=True, label=scanner.disp(label))
             elif ocr == "require":
                 raise ScanError("tesseract is not installed. Install tesseract-ocr or use --ocr auto.")
         return hits
@@ -2105,6 +2118,7 @@ def walk_bundle(
 def cmd_bundle(args: argparse.Namespace, scanner: Scanner, git: Git) -> list[Hit]:  # noqa: ARG001
     """Tauri stores the web files brotli-compressed inside the exe, so the exe strings alone
     cannot show them: the built folder is required and scanned file by file."""
+    scanner.apply_all_rules = True  # dist/ and unpacked files are not "generated" here
     dist = Path(args.dist)
     hits, count = walk_bundle(scanner, dist, "dist", args.ocr) if dist.is_dir() else ([], 0)
     if count == 0:
@@ -2125,17 +2139,31 @@ def cmd_bundle(args: argparse.Namespace, scanner: Scanner, git: Git) -> list[Hit
         hits += scanner.scan_text(label, binary_strings(data), is_patch=False)
         if seven:
             with tempfile.TemporaryDirectory() as tmp:
-                done = subprocess.run(
-                    [seven, "x", "-y", f"-o{tmp}", str(exe)],
-                    capture_output=True,
-                    timeout=300,
-                    check=False,
-                )
-                if done.returncode != 0:
-                    scanner.notices.append(f"7z could not unpack {exe.name}; strings only")
-                else:
-                    more, _ = walk_bundle(scanner, Path(tmp), f"bundle-exe/{exe.name}", args.ocr)
-                    hits += more
+                problem = ""
+                try:
+                    done = subprocess.run(
+                        [seven, "x", "-y", f"-o{tmp}", str(exe)],
+                        capture_output=True,
+                        timeout=300,
+                        check=False,
+                    )
+                    if done.returncode != 0:
+                        problem = f"7z could not unpack {scanner.disp(exe.name)}"
+                except subprocess.TimeoutExpired:
+                    problem = f"7z timed out unpacking {scanner.disp(exe.name)}"
+                if not problem:
+                    more, files = walk_bundle(scanner, Path(tmp), f"bundle-exe/{exe.name}", args.ocr)
+                    if files == 0:
+                        problem = f"7z unpacked no files from {scanner.disp(exe.name)}"
+                    else:
+                        hits += more
+                if problem:
+                    if args.require_7z:
+                        raise ScanError(
+                            f"{problem}, and unpacking is required. Check the installer, or "
+                            "scan with a 7z that can read it."
+                        )
+                    scanner.notices.append(f"{problem}; strings only")
     return hits
 
 
@@ -2145,11 +2173,17 @@ def cmd_bundle(args: argparse.Namespace, scanner: Scanner, git: Git) -> list[Hit
 
 def is_private_hit(hit: Hit) -> bool:
     """A hit of the private word list (text, file name, commit identity)."""
-    return hit.cls == "denylist" or (hit.cls == "path-name" and hit.rule.startswith("entry-"))
+    return (
+        hit.cls == "denylist"
+        or (hit.cls == "path-name" and hit.rule.startswith("entry-"))
+        or (hit.cls == "media-text" and hit.rule.startswith("denylist-entry-"))
+    )
 
 
 def report(hits: list[Hit], args: argparse.Namespace, scanner: Scanner) -> int:
     hashes = bool(getattr(args, "hash_hits", False))
+    # No line number next to a withheld path: it would point into a file the name of which is private.
+    hits = [replace(h, line=0) if h.path == PATH_WITHHELD else h for h in hits]
     hits = sorted(set(hits), key=lambda h: (h.path, h.commit, h.line, h.cls, h.rule))
     # Hits of the private word list never show where they are (a reader could look the line up):
     # only a count per class, unless --show-denylist-locations on a local run.
