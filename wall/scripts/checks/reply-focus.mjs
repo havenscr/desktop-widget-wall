@@ -1,9 +1,10 @@
 // Real-Chromium check of the On Air reply composer focus: after a keyboard send, focus lands on the row's Reply button once
 // "Posted as" closes, unless the user clicked away (stays on body) or tabbed to another control (stays there).
-// Usage: node scripts/checks/reply-focus.mjs [baseUrl]   (vite on 5190 by default; PW_CORE and WALL_CHROME env override the paths)
+// Usage: node scripts/checks/reply-focus.mjs [baseUrl]   (vite on 5190 by default; PW_CORE, the path of playwright-core, is required; WALL_CHROME overrides the browser path)
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const PW = process.env.PW_CORE || '/home/reid/research-discovery/node_modules/playwright-core';
+const PW = process.env.PW_CORE;
+if (!PW) throw new Error('Set PW_CORE to the path of playwright-core.');
 const CHROME = process.env.WALL_CHROME || `${process.env.HOME}/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome`;
 const { chromium } = require(PW);
 const base = process.argv[2] || 'http://localhost:5190';

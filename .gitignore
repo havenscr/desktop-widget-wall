@@ -70,3 +70,4 @@ wall/.gallery/
 # YouTube sign-in: a downloaded Google client file must never be committed
 youtube.json
 client_secret*.json
+__pycache__/
