@@ -43,7 +43,7 @@ interface KeyLightState extends Snapshot {
   setLinked: (linked: boolean) => void;
   /**
    * The preset was set: nothing has moved since. With a `moment`, what was moved after it stays. `asSet`: the lights are
-   * as it set them now, so the next read of a light says what moving it back means.
+   * as it set them now, so a read once they have settled says what moving it back means.
    */
   clearMoved: (asSet: boolean, moment?: number) => void;
   /** The saved sides, then both lights. */
@@ -63,10 +63,12 @@ let linkAt = 0;
 let moves = noMoves();
 /** How each light was when the preset was set or saved, where a read since then has said so. */
 let base: Record<Side, Light | null> = { left: null, right: null };
-/** The lights whose next read gives `base`: nothing was sent to them since the preset was set. */
+/** The lights that can still get a `base`: nothing was sent to them since the preset was set. */
 let baseOpen: Record<Side, boolean> = { left: false, right: false };
-/** Counts the times `base` was dropped: a read from before that says nothing about it. */
-let baseGen = 0;
+/** A light can still report how it was before the preset this long after it was set: only a read that starts later gives `base`. */
+export const BASE_AFTER_MS = 2500;
+let baseReady = false;
+let baseTimer: ReturnType<typeof setTimeout> | undefined;
 let quietTimer: ReturnType<typeof setTimeout> | undefined;
 /** The sides the pending follow-up read was asked for by a quiet answer. */
 const quietPending = new Set<Side>();
@@ -151,7 +153,7 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
       return null;
     }
     const token = { left: ++readGen.left, right: ++readGen.right };
-    const gen = baseGen;
+    const settled = baseReady;
     let pair: Pair;
     try {
       pair = await backend.read();
@@ -165,7 +167,7 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
       // A word that only says "not now" never replaces what is shown; the next read corrects it.
       if (r !== null && !isQuiet(r) && readGen[side] === token[side]) {
         next[side] = r;
-        if (baseOpen[side] && gen === baseGen && isLight(r)) {
+        if (baseOpen[side] && settled && baseReady && isLight(r)) {
           base[side] = r;
           baseOpen[side] = false;
         }
@@ -252,7 +254,6 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
     for (const side of sides) {
       const r = last[side];
       if (!isLight(r) || refused.has(side)) continue;
-      const b = before[side];
       const was = base[side];
       if (was) {
         // Moved back to how it was set is not moved.
@@ -260,8 +261,9 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
         if (asked.kelvin !== undefined) moves[side].warmth = r.kelvin !== was.kelvin ? clock : 0;
         continue;
       }
-      if ((asked.on !== undefined && r.on !== b?.on) || (asked.brightness !== undefined && r.brightness !== b?.brightness)) moves[side].keys = clock;
-      if (asked.kelvin !== undefined && r.kelvin !== b?.kelvin) moves[side].warmth = clock;
+      // How it was set is not known, and what was shown may be older than the preset: any move counts.
+      if (asked.on !== undefined || asked.brightness !== undefined) moves[side].keys = clock;
+      if (asked.kelvin !== undefined) moves[side].warmth = clock;
     }
     set({ moved: movedOf() });
     if (failedSides.size > 0) {
@@ -301,13 +303,20 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
       set({ linked });
     },
     clearMoved: (asSet, moment = clock) => {
-      baseGen++;
+      clearTimeout(baseTimer);
+      baseReady = false;
       base = { left: null, right: null };
       for (const side of SIDES) {
         for (const part of PARTS) if (moves[side][part] <= moment) moves[side][part] = 0;
         baseOpen[side] = asSet && PARTS.every((part) => moves[side][part] === 0) && get().busySides[side] === 0;
       }
       set({ moved: movedOf() });
+      if (!baseOpen.left && !baseOpen.right) return;
+      baseTimer = setTimeout(() => {
+        baseReady = true;
+        // With no screen showing the lights, the next one that does reads them anyway.
+        if (pollUsers > 0 && (baseOpen.left || baseOpen.right)) void fetchRead();
+      }, BASE_AFTER_MS);
     },
     async refresh() {
       try {
@@ -343,7 +352,7 @@ export interface KeptMoves {
 export const keepMoves = (): KeptMoves => ({ moves: structuredClone(moves), base });
 /** A save was undone: what was moved before it counts again, beside what was moved since. */
 export function joinMoves(old: KeptMoves): void {
-  baseGen++;
+  clearTimeout(baseTimer);
   base = { ...old.base };
   baseOpen = { left: false, right: false };
   for (const side of SIDES) for (const part of PARTS) moves[side][part] = Math.max(moves[side][part], old.moves[side][part]);
@@ -396,6 +405,8 @@ export function resetKeyLights(): void {
   running.clear();
   running.clear();
   held = null;
+  clearTimeout(baseTimer);
+  baseReady = false;
   clock = linkAt = 0;
   moves = noMoves();
   base = { left: null, right: null };

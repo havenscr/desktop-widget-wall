@@ -5,7 +5,7 @@ import { HoverTipLayer, resetTip } from '../ui/HoverTip';
 import { group, studioWith } from './homeKit';
 import { resetHome, useHome } from './homeStore';
 import { StudioDrawer } from './StudioDrawer';
-import { IDLE_WAIT_MS, NOTE_MS, resetKeyLights, useKeyLights } from './store';
+import { BASE_AFTER_MS, IDLE_WAIT_MS, NOTE_MS, pollUserChange, resetKeyLights, useKeyLights } from './store';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -98,6 +98,8 @@ afterEach(() => {
 });
 
 const show = async () => {
+  // The place under the sheet keeps the lights read.
+  pollUserChange(1);
   render(
     <div className="stage">
       <button>opener</button>
@@ -480,6 +482,7 @@ it('a move made while Undo is on its way counts beside the ones from before the 
 
 it('a key light moved back by hand to how it was set, or saved, is no change', async () => {
   await show();
+  await flush(BASE_AFTER_MS);
   await moveKeys({ brightness: 24, kelvin: 5600 });
   expect(bar()?.textContent).toContain('Key lights, warmth');
   await moveKeys({ kelvin: 4400 });
@@ -488,6 +491,7 @@ it('a key light moved back by hand to how it was set, or saved, is no change', a
   expect(bar()).toBeNull();
   await moveKeys({ brightness: 24 });
   await press('Save as Recording default');
+  await flush(BASE_AFTER_MS);
   await moveKeys({ brightness: 30 });
   expect(bar()?.textContent).toContain('Key lights');
   await moveKeys({ brightness: 24 });
@@ -507,4 +511,26 @@ it.each([
   expect(document.querySelector('.st-sv-l')?.textContent).toBe(short);
   expect(status()).toContain('Not saved. ');
   expect(useHome.getState().note).toBeNull();
+});
+
+it.each([
+  ['right after the preset was set', 0],
+  ['once the lights have settled', BASE_AFTER_MS],
+])('a first read that still shows the lights from before the preset is not how it was set: the old level back, %s, is a change', async (_, wait) => {
+  home.active = 'onAir';
+  await show();
+  await flush(BASE_AFTER_MS);
+  // The preset takes the lights to 24%, but the read that follows it still says 60%.
+  const { studio } = useHome.getState();
+  Object.assign(home, { saved: true, linked: true });
+  await act(async () => {
+    await useHome.getState().applyPreset(studio!.presets.find((p) => p.id !== 'onAir')!.id);
+  });
+  await flush();
+  expect(useKeyLights.getState().left).toMatchObject({ brightness: 60 });
+  light.brightness = 24;
+  await flush(wait);
+  await moveKeys({ brightness: 60 });
+  expect(bar()?.textContent).toContain('Key lights');
+  expect(button('Save as Recording default')).toBeTruthy();
 });

@@ -168,15 +168,12 @@ export const useHome = create<HomeState>((set, get) => {
   };
   const applyStudio = (s: Studio, how: 'read' | 'set' | 'keep' = 'read', from?: ReadStart) => {
     studioGen++;
-    const setBefore = get().since;
     noteSet(s, how, from);
     const could = currentInfo().homeCanSet;
     noteHomeKeys(s.keys?.canSet === true);
     set({ studio: s, readWord: null, readDone: true });
     // The home app can now (or no longer) set the key lights: the key lights are read through the seam again.
-    // So are they when the preset was set elsewhere: the read says how it left them.
-    const setElsewhere = how === 'read' && get().since !== null && (get().since?.id !== setBefore?.id || get().since?.setAt !== setBefore?.setAt);
-    if (could !== (s.keys?.canSet === true) || setElsewhere) void useKeyLights.getState().read();
+    if (could !== (s.keys?.canSet === true)) void useKeyLights.getState().read();
   };
   const applyMoods = (m: Moods) => {
     moodsGen++;
@@ -373,7 +370,6 @@ export const useHome = create<HomeState>((set, get) => {
           applyStudio(s, 'keep');
           // No move went out while the home app read the lights: what moves from here on is a change again.
           useKeyLights.getState().clearMoved(!s.changed);
-          void useKeyLights.getState().read();
           const p = activePreset(s);
           if (p?.id === id) set({ since: { id, room: s.changed ? null : roomPicture(s), linked, setAt: p.setAt } });
         },
