@@ -136,7 +136,8 @@ export const useHome = create<HomeState>((set, get) => {
   };
   /**
    * Keeps how the preset that is on was when it was set. It was set now when the wall just applied it (`set`), when
-   * another one is on than before, or when the home app no longer says changed. Its saved link setting comes along.
+   * another one is on than before, when the home app gives a new time for it (the dimmer started the same one again), or when
+   * the home app no longer says changed. Its saved link setting comes along.
    * A save and its undo (`keep`) set that themselves: the lights did not move.
    */
   const noteSet = (s: Studio, how: 'read' | 'set' | 'keep') => {
@@ -148,10 +149,11 @@ export const useHome = create<HomeState>((set, get) => {
       return;
     }
     if (how === 'keep' && old?.id === p.id) return;
-    if (how === 'set' || old?.id !== p.id || (get().studio?.changed === true && !s.changed)) {
+    const again = p.setAt !== null && p.setAt !== old?.setAt;
+    if (how === 'set' || old?.id !== p.id || again || (get().studio?.changed === true && !s.changed)) {
       if (p.linked !== null && p.linked !== keys.linked) keys.setLinked(p.linked);
       keys.clearMoved();
-      set({ since: { id: p.id, room: s.changed ? null : roomPicture(s), linked: p.linked ?? keys.linked } });
+      set({ since: { id: p.id, room: s.changed ? null : roomPicture(s), linked: p.linked ?? keys.linked, setAt: p.setAt } });
     } else if (!s.changed) {
       // Still as it was set: the lights' own report may trail the write, so the newest picture counts.
       set({ since: { ...old, room: roomPicture(s) } });
@@ -360,7 +362,8 @@ export const useHome = create<HomeState>((set, get) => {
           applyStudio(s, 'keep');
           // What was moved while the save was out is not in it.
           if (useKeyLights.getState().moved === moved) useKeyLights.getState().clearMoved();
-          if (activePreset(s)?.id === id) set({ since: { id, room: s.changed ? null : roomPicture(s), linked } });
+          const p = activePreset(s);
+          if (p?.id === id) set({ since: { id, room: s.changed ? null : roomPicture(s), linked, setAt: p.setAt } });
         },
       );
     },
@@ -368,8 +371,9 @@ export const useHome = create<HomeState>((set, get) => {
       return defaultWrite(`default:${id}`, () => api.undoDefault(id), (s) => {
         applyStudio(s, 'keep');
         // The lights stayed, so they differ from the older default again as they did before the save.
-        if (beforeSave?.since?.id === id && get().since?.id === id) {
-          set({ since: beforeSave.since });
+        const now = get().since;
+        if (beforeSave?.since?.id === id && now?.id === id) {
+          set({ since: { ...beforeSave.since, setAt: now.setAt } });
           useKeyLights.setState({ moved: beforeSave.moved });
         }
         beforeSave = null;

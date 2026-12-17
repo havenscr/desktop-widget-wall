@@ -286,8 +286,8 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
   };
 });
 
-/** Longer than any key light write takes to answer or give up. */
-export const IDLE_WAIT_MS = 10_000;
+/** Longer than a key light takes to answer or give up: 10 s for its turn, then two calls of 3 s at most. */
+export const IDLE_WAIT_MS = 17_000;
 
 /** Resolves true once no key light write is out, or false when one has still not settled after `IDLE_WAIT_MS`. */
 export function keyLightsIdle(): Promise<boolean> {

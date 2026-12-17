@@ -51,6 +51,8 @@ export interface Preset {
   short: string | null;
   /** The saved link setting of the key lights; null when nothing is saved. */
   linked: boolean | null;
+  /** When the preset that is on was last set (epoch milliseconds); null when it is not on or from an older home app. */
+  setAt: number | null;
 }
 export interface Group {
   id: GroupId;
@@ -167,6 +169,7 @@ export function studioOf(raw: unknown): Studio | null {
         canUndo: bool(r.canUndo),
         short: str(r.short),
         linked: typeof r.linked === 'boolean' ? r.linked : null,
+        setAt: Number.isSafeInteger(r.setAt) && (r.setAt as number) >= 0 ? (r.setAt as number) : null,
       });
     }
   }

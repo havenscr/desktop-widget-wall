@@ -5,7 +5,7 @@ import { HoverTipLayer, resetTip } from '../ui/HoverTip';
 import { group, studioWith } from './homeKit';
 import { resetHome, useHome } from './homeStore';
 import { StudioDrawer } from './StudioDrawer';
-import { NOTE_MS, resetKeyLights, useKeyLights } from './store';
+import { IDLE_WAIT_MS, NOTE_MS, resetKeyLights, useKeyLights } from './store';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -17,7 +17,7 @@ const flush = async (ms = 0) => {
 
 type Json = Record<string, unknown>;
 /** A fake home app that saves defaults: what it says now, and what the wall sent it. */
-let home: { active: string | null; changed: boolean; panels: number; overhead: boolean; look: string; saved: boolean; canUndo: boolean; linked: boolean | null; offers: boolean; may: boolean };
+let home: { active: string | null; changed: boolean; panels: number; overhead: boolean; look: string; saved: boolean; canUndo: boolean; linked: boolean | null; offers: boolean; may: boolean; setAt: number | null };
 let sent: { command: string; args?: Json }[];
 let writeWord: string | null;
 /** Holds the key lights' own writes until it resolves. */
@@ -34,7 +34,7 @@ const answer = (): Json => {
     looks: ['glow', 'calm'].map((id) => ({ id, label: id === 'glow' ? 'Glow' : 'Calm', active: home.look === id })),
   });
   if (!home.offers) return a;
-  const presets = (a.presets as Json[]).map((p) => (p.id === home.active ? { ...p, saved: home.saved, canUndo: home.canUndo, linked: home.linked, ...(home.saved ? { line: 'The whole saved line', short: 'The short saved line' } : {}) } : { ...p, saved: false, canUndo: false, linked: null }));
+  const presets = (a.presets as Json[]).map((p) => (p.id === home.active ? { ...p, saved: home.saved, canUndo: home.canUndo, linked: home.linked, setAt: home.setAt, ...(home.saved ? { line: 'The whole saved line', short: 'The short saved line' } : {}) } : { ...p, saved: false, canUndo: false, linked: null }));
   return { ...a, presets, canSaveDefault: true };
 };
 
@@ -43,7 +43,7 @@ beforeEach(() => {
   resetKeyLights();
   resetHome();
   resetTip();
-  home = { active: 'recording', changed: false, panels: 50, overhead: true, look: 'glow', saved: false, canUndo: false, linked: null, offers: true, may: true };
+  home = { active: 'recording', changed: false, panels: 50, overhead: true, look: 'glow', saved: false, canUndo: false, linked: null, offers: true, may: true, setAt: null };
   sent = [];
   writeWord = null;
   keyGate = null;
@@ -116,6 +116,11 @@ const show = async () => {
   return view;
 };
 const bar = () => document.querySelector('.st-sv');
+const readHome = async () => {
+  await act(async () => {
+    await useHome.getState().readStudio();
+  });
+};
 const button = (name: string) => screen.getByRole('button', { name });
 const press = async (name: string) => {
   fireEvent.click(button(name));
@@ -298,6 +303,18 @@ it('a key light move made while the home app saves goes out after it, and counts
   expect(bar()?.textContent).toContain('Key lights');
 });
 
+it('a key light write that never settles ends the wait, and the bar says so', async () => {
+  await show();
+  await setPanels(70);
+  keyGate = new Promise(() => {});
+  void useKeyLights.getState().set('both', { brightness: 24 });
+  await press('Save as Recording default');
+  await flush(IDLE_WAIT_MS);
+  expect(bar()?.textContent).toContain('A light did not answer');
+  expect(button('Save as Recording default').getAttribute('aria-disabled')).toBeNull();
+  expect(sent.some((c) => c.command === 'wall2_studio_default')).toBe(false);
+});
+
 it('the saved line goes when something changes, and does not come back with a new sheet', async () => {
   await show();
   await setPanels(70);
@@ -394,4 +411,29 @@ it('Put back sets the link to the saved one', async () => {
   await press('Put back');
   expect(useKeyLights.getState().linked).toBe(false);
   expect(bar()).toBeNull();
+});
+
+it('the dimmer starting the same preset again clears what was moved and sets the saved link', async () => {
+  Object.assign(home, { saved: true, linked: true, setAt: 1_800_000_000_000 });
+  await show();
+  await moveKeys({ brightness: 24 });
+  fireEvent.click(screen.getByText('Linked'));
+  await readHome();
+  expect(bar()?.textContent).toContain('Key lights, link');
+  home.setAt = 1_800_000_060_000;
+  await readHome();
+  expect(bar()).toBeNull();
+  expect(useKeyLights.getState().linked).toBe(true);
+});
+
+it('a save after the dimmer started it again is not taken back by the next read', async () => {
+  Object.assign(home, { setAt: 1_800_000_000_000 });
+  await show();
+  await setPanels(70);
+  home.setAt = 1_800_000_060_000;
+  await press('Save as Recording default');
+  await press('Undo');
+  await moveKeys({ brightness: 24 });
+  await readHome();
+  expect(bar()?.textContent).toContain('Key lights');
 });

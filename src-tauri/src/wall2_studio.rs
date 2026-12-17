@@ -80,6 +80,8 @@ pub struct Preset {
     pub short: Option<String>,
     /// The saved link setting of the key lights; None when nothing is saved.
     pub linked: Option<bool>,
+    /// When the active preset was last set (epoch milliseconds); None when it is not on or from an older home app.
+    pub set_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -248,6 +250,7 @@ pub(crate) fn shape_studio(body: &Value, can_write: bool, write_block: Option<&s
             can_undo: flag(p, "canUndo"),
             short: clean_text(p.get("short"), MAX_LINE),
             linked: p.get("linked").and_then(Value::as_bool),
+            set_at: p.get("setAt").and_then(Value::as_u64),
         });
         if presets.len() == MAX_PRESETS {
             break;
@@ -954,7 +957,7 @@ mod tests {
         let s = shape_studio(&studio_body(), true, None).unwrap();
         assert!(!s.stale && !s.changed && s.can_write && s.write_block.is_none());
         assert_eq!(s.presets.len(), 2);
-        assert_eq!(s.presets[0], Preset { id: "onAir".into(), label: "On air".into(), line: Some("Key lights on, panels bright".into()), active: false, sets_key_lights: true, saved: false, can_undo: false, short: None, linked: None });
+        assert_eq!(s.presets[0], Preset { id: "onAir".into(), label: "On air".into(), line: Some("Key lights on, panels bright".into()), active: false, sets_key_lights: true, saved: false, can_undo: false, short: None, linked: None, set_at: None });
         // An older home app says nothing about defaults.
         assert!(!s.can_save_default);
         assert!(s.presets[1].active);
@@ -1459,6 +1462,7 @@ mod tests {
         b["presets"][1]["saved"] = json!(true);
         b["presets"][1]["canUndo"] = json!(true);
         b["presets"][1]["linked"] = json!(false);
+        b["presets"][1]["setAt"] = json!(1_800_000_000_123_u64);
         b["presets"][1]["short"] = json!("Key lights 24%, room 100%");
         b
     }
@@ -1473,6 +1477,13 @@ mod tests {
         assert_eq!(json["canSaveDefault"], json!(true));
         assert_eq!(json["presets"][1]["canUndo"], json!(true));
         assert_eq!(json["presets"][0]["linked"], json!(null));
+        assert_eq!(json["presets"][1]["setAt"], json!(1_800_000_000_123_u64));
+        assert_eq!(json["presets"][0]["setAt"], json!(null));
+        for bad in [json!("1800000000123"), json!(1.5), json!(-1), json!(true), json!(null)] {
+            let mut b = defaults_body();
+            b["presets"][1]["setAt"] = bad;
+            assert_eq!(shape_studio(&b, true, None).unwrap().presets[1].set_at, None);
+        }
         let mut b = defaults_body();
         b["canSaveDefault"] = json!("true");
         b["presets"][1]["saved"] = json!(1);

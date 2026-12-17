@@ -90,6 +90,8 @@ export interface Since {
   id: string;
   room: RoomPicture | null;
   linked: boolean;
+  /** When the home app says it was set; null from an older one. */
+  setAt: number | null;
 }
 
 /** What changed since the preset was set, in the sheet's order. Empty can also mean "something, the wall cannot tell what". */
