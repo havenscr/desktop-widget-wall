@@ -437,3 +437,25 @@ it('a save after the dimmer started it again is not taken back by the next read'
   await readHome();
   expect(bar()?.textContent).toContain('Key lights');
 });
+
+it('a read that started before the newest change leaves that change alone, and clears the older one', async () => {
+  Object.assign(home, { saved: true, linked: true, setAt: 1_800_000_000_000 });
+  await show();
+  await moveKeys({ brightness: 24 });
+  home.setAt = 1_800_000_060_000;
+  const late = answer();
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  mocks.set('wall2_studio', async () => {
+    await gate;
+    return late;
+  });
+  const read = useHome.getState().readStudio();
+  fireEvent.click(screen.getByText('Linked'));
+  await moveKeys({ kelvin: 5600 });
+  open();
+  await act(async () => read);
+  expect(useKeyLights.getState().linked).toBe(false);
+  expect(useKeyLights.getState().moved).toEqual({ keys: false, warmth: true });
+  expect(bar()?.textContent).toContain('Warmth, link');
+});

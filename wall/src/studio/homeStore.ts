@@ -6,7 +6,7 @@ import { homeWordOf, type GroupId, type HomeWord, type Moods, type Studio, type 
 import { currentInfo, noteHomeKeys } from './keyLights';
 import { queueHomeWrite, resetHomeQueue, watchHomeWrites } from './homeQueue';
 import { activePreset, roomPicture, type Since } from './homeModel';
-import { holdKeyLights, keyLightsIdle, NOTE_MS, useKeyLights, type Moved } from './store';
+import { holdKeyLights, keyLightsIdle, linkedSince, momentNow, NOTE_MS, useKeyLights, type Moved } from './store';
 
 /** Reads while a place that shows the home part is visible. */
 export const HOME_READ_EVERY_MS = 60_000;
@@ -123,6 +123,11 @@ let offReadTimer: ReturnType<typeof setTimeout> | undefined;
 let offHoldUntil = 0;
 /** What the last save replaced on the wall's side, for its Undo. */
 let beforeSave: { since: Since | null; moved: Moved } | null = null;
+/** The wall when a read started. */
+interface ReadStart {
+  moment: number;
+  linked: boolean;
+}
 let studioGen = 0;
 let moodsGen = 0;
 let moodUsers = 0;
@@ -138,9 +143,10 @@ export const useHome = create<HomeState>((set, get) => {
    * Keeps how the preset that is on was when it was set. It was set now when the wall just applied it (`set`), when
    * another one is on than before, when the home app gives a new time for it (the dimmer started the same one again), or when
    * the home app no longer says changed. Its saved link setting comes along.
+   * `from` is the wall when the read started: what the owner moved or linked after that stays, the answer cannot know it.
    * A save and its undo (`keep`) set that themselves: the lights did not move.
    */
-  const noteSet = (s: Studio, how: 'read' | 'set' | 'keep') => {
+  const noteSet = (s: Studio, how: 'read' | 'set' | 'keep', from?: ReadStart) => {
     const p = activePreset(s);
     const old = get().since;
     const keys = useKeyLights.getState();
@@ -151,17 +157,18 @@ export const useHome = create<HomeState>((set, get) => {
     if (how === 'keep' && old?.id === p.id) return;
     const again = p.setAt !== null && p.setAt !== old?.setAt;
     if (how === 'set' || old?.id !== p.id || again || (get().studio?.changed === true && !s.changed)) {
-      if (p.linked !== null && p.linked !== keys.linked) keys.setLinked(p.linked);
-      keys.clearMoved();
-      set({ since: { id: p.id, room: s.changed ? null : roomPicture(s), linked: p.linked ?? keys.linked, setAt: p.setAt } });
+      const linkedLater = from !== undefined && linkedSince(from.moment);
+      if (p.linked !== null && p.linked !== keys.linked && !linkedLater) keys.setLinked(p.linked);
+      keys.clearMoved(from?.moment);
+      set({ since: { id: p.id, room: s.changed ? null : roomPicture(s), linked: p.linked ?? from?.linked ?? keys.linked, setAt: p.setAt } });
     } else if (!s.changed) {
       // Still as it was set: the lights' own report may trail the write, so the newest picture counts.
       set({ since: { ...old, room: roomPicture(s) } });
     }
   };
-  const applyStudio = (s: Studio, how: 'read' | 'set' | 'keep' = 'read') => {
+  const applyStudio = (s: Studio, how: 'read' | 'set' | 'keep' = 'read', from?: ReadStart) => {
     studioGen++;
-    noteSet(s, how);
+    noteSet(s, how, from);
     const could = currentInfo().homeCanSet;
     noteHomeKeys(s.keys?.canSet === true);
     set({ studio: s, readWord: null, readDone: true });
@@ -324,10 +331,11 @@ export const useHome = create<HomeState>((set, get) => {
     since: null,
     async readStudio() {
       const gen = ++studioGen;
+      const from = { moment: momentNow(), linked: useKeyLights.getState().linked };
       try {
         const s = await api.readStudio();
         if (gen !== studioGen) return;
-        applyStudio(s);
+        applyStudio(s, 'read', from);
       } catch (e) {
         if (gen !== studioGen) return;
         set({ readWord: homeWordOf(e), readDone: true });
