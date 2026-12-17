@@ -22,8 +22,8 @@ import { knob } from './long';
  *
  * The home half (the home app's studio answer, its writes, the desk token, office moods):
  *
- *   ?studio=absent|notsetup|ready|onair|recording|changed|recset|recchanged|recsaved|recundo|onairchanged|stale|nozone|threelooks|fourlooks|eightlooks|sixlooks|down|lost|slow
- *   ?studiowrite=ok|forbidden|homeunset|dark|busy|lights|unknown|unreachable|refused|private|notset|failed|notonair
+ *   ?studio=absent|notsetup|ready|onair|recording|changed|recset|recfirst|recchanged|recsaved|recundo|onairchanged|stale|nozone|threelooks|fourlooks|eightlooks|sixlooks|down|lost|slow
+ *   ?studiowrite=ok|forbidden|homeunset|dark|busy|lights|unknown|unreachable|refused|private|notset|failed|notonair|moved
  *   ?desktoken=unset|set|unreadable|insecure
  *   ?office=absent|empty|two|five|six|desk|twelve|down
  *   ?officeoff=none|offered|on   ?officemood=<id>|none   ?officestale=1   ?officeslow=1
@@ -36,10 +36,11 @@ import { knob } from './long';
  *   changed       On air is on and something was changed by hand
  *                 (ready, onair, recording and changed are a home app that cannot save defaults: no save bar)
  *   recset        Recording is on as it was set, and the home app can save its default (nothing saved yet)
- *   recchanged    the same, already changed when the wall first reads it
+ *   recfirst      the same, already changed when the wall first reads it: Save alone, no Put back
+ *   recchanged    Recording has a saved default and is changed: Put back and Save
  *   recsaved      Recording is on from its saved default (one save, so nothing to undo)
  *   recundo       the same, saved twice: Undo brings the older default back
- *   onairchanged  On air is on and changed, and its default can be saved
+ *   onairchanged  On air has a saved default and is changed
  *   stale         ready, but the home app could not read every light (Overhead not answering)
  *   nozone        ready, but Overhead needs a Hue zone
  *   threelooks    ready, with three panel looks (the Effect row's list holds them)
@@ -190,7 +191,7 @@ const group = (id: string, label: string, on: boolean, level: number, over: Part
 });
 
 /** The `studio` states of a home app that saves defaults. */
-const SAVE_KINDS = ['recset', 'recchanged', 'recsaved', 'recundo', 'onairchanged'];
+const SAVE_KINDS = ['recset', 'recfirst', 'recchanged', 'recsaved', 'recundo', 'onairchanged'];
 
 /** What a saved default holds, as the home app keeps it. */
 interface MockDefault {
@@ -239,10 +240,10 @@ function homeStart(kind: string | null) {
   if (kind === 'onairchanged') {
     home.active = 'onAir';
     home.changed = true;
-    home.groups[0] = group('panels', 'Panels', true, 35);
+    home.groups[0] = group('panels', 'Panels', true, 70);
   }
   if (kind?.startsWith('rec')) {
-    home.changed = kind === 'recchanged';
+    home.changed = kind === 'recfirst' || kind === 'recchanged';
     home.active = 'recording';
     home.groups[0] = group('panels', 'Panels', true, 50);
     home.look = 'calm';
@@ -357,6 +358,10 @@ function registerHomeHalf(keys: LightMock): void {
   const defaults: Record<string, { current: MockDefault | null; previous: MockDefault | null | undefined }> = {};
   if (home.kind === 'recsaved') defaults.recording = { current: picture(true), previous: undefined };
   if (home.kind === 'recundo') defaults.recording = { current: picture(true), previous: { ...picture(true), groups: [group('panels', 'Panels', true, 20), home.groups[1], home.groups[2]] } };
+  if (home.changed && (home.kind === 'recchanged' || home.kind === 'onairchanged')) {
+    defaults[String(home.active)] = { current: picture(true), previous: undefined };
+    home.groups[0] = group('panels', 'Panels', true, 35);
+  }
   const presetOut = (p: (typeof PRESETS)[number]) => {
     const base = { ...p, active: home.active === p.id };
     if (!canSave) return base;
@@ -400,7 +405,7 @@ function registerHomeHalf(keys: LightMock): void {
     canWrite: block() === null,
     writeBlock: block(),
   });
-  const wordsFor: Record<string, string> = { forbidden: 'forbidden', homeunset: 'home-not-set-up', dark: 'room-dark', busy: 'busy', lights: 'not-answering', unknown: 'unknown', unreachable: 'unreachable', refused: 'refused', private: 'needs-private-address', notset: 'not-set-up', failed: 'failed', notonair: 'not-on', onair: 'on-air', nomood: 'no-mood', floor: 'at-floor', max: 'at-max' };
+  const wordsFor: Record<string, string> = { forbidden: 'forbidden', homeunset: 'home-not-set-up', dark: 'room-dark', busy: 'busy', lights: 'not-answering', unknown: 'unknown', unreachable: 'unreachable', refused: 'refused', private: 'needs-private-address', notset: 'not-set-up', failed: 'failed', notonair: 'not-on', moved: 'studio-changed', onair: 'on-air', nomood: 'no-mood', floor: 'at-floor', max: 'at-max' };
   /** A write: refused without a token or on an unsafe base (nothing sent), else the review knob's answer. */
   const gate = (): void => {
     const b = block();

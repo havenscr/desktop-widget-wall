@@ -31,6 +31,8 @@ export const TEXT = {
   needsPrivate: 'The desk token goes only to this PC or a tailnet address.',
   /** A save or a put back for a preset that has ended since. */
   notOn: 'That preset is no longer on. This is what the home app reports now.',
+  /** Something was pressed while the home app read the lights for a save. */
+  studioChanged: 'A light changed while the home app was reading them. Try again.',
   nothingToUndo: 'Nothing to go back from. This is what the home app reports now.',
   /** Off refused because the studio is on air (the home app's "Studio on air"). */
   onAir: 'The studio is on air. End it with As before on On Air first.',
@@ -217,6 +219,9 @@ export const useHome = create<HomeState>((set, get) => {
         break;
       case 'not-on':
         raise(TEXT.notOn);
+        break;
+      case 'studio-changed':
+        raise(TEXT.studioChanged);
         break;
       default:
         // Absent, not configured, not set up at the home app: the read that follows shows its own line.

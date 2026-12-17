@@ -56,6 +56,7 @@ pub(crate) const NOT_ANSWERING: &str = "not-answering";
 pub(crate) const ROOM_DARK: &str = "room-dark";
 pub(crate) const NOTHING_TO_UNDO: &str = "nothing-to-undo";
 pub(crate) const NOT_ON: &str = "not-on";
+pub(crate) const STUDIO_CHANGED: &str = "studio-changed";
 pub(crate) const ON_AIR: &str = "on-air";
 pub(crate) const NO_MOOD: &str = "no-mood";
 pub(crate) const AT_FLOOR: &str = "at-floor";
@@ -420,6 +421,7 @@ pub(crate) fn word_for(get: bool, code: u16, body: &[u8]) -> String {
         (409, Some("Room would be dark")) => ROOM_DARK,
         (409, Some("Nothing to go back from" | "Nothing to undo")) => NOTHING_TO_UNDO,
         (409, Some("Not on")) => NOT_ON,
+        (409, Some("Studio changed, try again")) => STUDIO_CHANGED,
         (409, Some("Studio busy")) => BUSY,
         (409, Some("Studio on air")) => ON_AIR,
         (409, Some("No mood on")) => NO_MOOD,
@@ -1145,6 +1147,8 @@ mod tests {
             (false, 409, body("Nothing to undo"), "nothing-to-undo"),
             (false, 409, body("Not on"), "not-on"),
             (false, 404, body("Not on"), "absent"),
+            (false, 409, body("Studio changed, try again"), "studio-changed"),
+            (false, 409, body("Studio changed"), "failed"),
             (false, 409, body("Studio busy"), "busy"),
             (false, 409, body("Studio on air"), "on-air"),
             (false, 404, body("Studio on air"), "absent"),

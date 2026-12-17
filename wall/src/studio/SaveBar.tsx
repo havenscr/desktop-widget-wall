@@ -29,7 +29,8 @@ const sentence = (parts: string[]): string => parts.join(', ').replace(/^./, (c)
 
 /**
  * The foot of the sheet: its foot line (`children`), or the save bar in its place while On air or Recording is on and
- * was changed, or has just been saved. The bar says what changed and offers Put back and Save as default; a save says
+ * was changed, or has just been saved. The bar says what changed and offers Save as default, and Put back once a default is
+ * saved; a save says
  * so and offers Undo until the panel closes, something changes or it is undone.
  */
 export function SaveBar({ studio, may, changed, parts, children }: { studio: Studio | null; may: boolean; changed: boolean; parts: string[]; children: ReactNode }) {
@@ -120,9 +121,12 @@ export function SaveBar({ studio, may, changed, parts, children }: { studio: Stu
           </span>
           {mode === 'changed' ? (
             <>
-              <button {...button('back', p.id)} className="st-sv-b" {...tip(`Puts the lights back to how ${name} starts. Nothing is saved.`)}>
-                Put back
-              </button>
+              {/* With nothing saved the home app only knows "key lights on", not how bright or warm: nothing to put back to. */}
+              {p.saved && (
+                <button {...button('back', p.id)} className="st-sv-b" {...tip(`Puts the lights back to how ${name} starts. Nothing is saved.`)}>
+                  Put back
+                </button>
+              )}
               <button {...button('save', p.id)} className="st-sv-b go" {...tip(`Saves every light in this panel as it is now. ${name} starts like this from now on.`)}>
                 <IconDeviceFloppy size={18} aria-hidden="true" />
                 Save as {name} default
@@ -130,7 +134,7 @@ export function SaveBar({ studio, may, changed, parts, children }: { studio: Stu
             </>
           ) : (
             p.canUndo && (
-              <button {...button('undo', p.id)} className="st-sv-b" {...tip(`Brings back the ${name} default from before this save. The lights stay as they are.`)}>
+              <button {...button('undo', p.id)} className="st-sv-b" {...tip(`Takes this save back: ${name} starts as it did before it. The lights stay as they are.`)}>
                 Undo
               </button>
             )

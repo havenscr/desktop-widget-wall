@@ -152,8 +152,18 @@ it('a key light moved straight from the wall counts, though the home app does no
   expect(document.querySelector('.st-sv-l')?.textContent).toBe('Key lights');
   expect(tile()).toContain('Recording, changed');
   expect(screen.queryByText('Esc or a click outside closes it')).toBeNull();
-  expect(button('Put back')).toBeTruthy();
   expect(button('Save as Recording default')).toBeTruthy();
+});
+
+it('Put back shows only once a default is saved', async () => {
+  home.changed = true;
+  await show();
+  expect(screen.queryByRole('button', { name: 'Put back' })).toBeNull();
+  await press('Save as Recording default');
+  await setPanels(80);
+  expect(button('Put back')).toBeTruthy();
+  await press('Put back');
+  expect(sent[sent.length - 1].command).toBe('wall2_studio_restore');
 });
 
 it('names what changed, in the order of the sheet', async () => {
@@ -269,6 +279,7 @@ it('Undo: the lights stay, so what changed shows again', async () => {
 });
 
 it('Put back: the lights are read again, nothing is changed any more, and the focus goes to the close button', async () => {
+  home.saved = true;
   await show();
   await moveKeys({ brightness: 24 });
   button('Put back').focus();
@@ -283,6 +294,9 @@ it.each([
   ['not-answering', 'A light did not answer'],
   ['room-dark', 'Both room lights off'],
   ['not-on', 'It is no longer on'],
+  ['studio-changed', 'A light just changed'],
+  ['studio-not-set-up', 'Studio not set up'],
+  ['failed', 'Home app had an error'],
   ['unreachable', 'No answer in time'],
 ])('a refused save (%s) says so for 5 seconds and keeps the buttons', async (word, short) => {
   await show();

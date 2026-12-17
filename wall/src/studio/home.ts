@@ -19,6 +19,7 @@ export const HOME_WORDS = [
   'room-dark',
   'nothing-to-undo',
   'not-on',
+  'studio-changed',
   'on-air',
   'no-mood',
   'at-floor',

@@ -122,6 +122,10 @@ export function saveFailWords(word: HomeWord): { short: string; full: string } {
       return { short: 'No answer in time', full: TEXT.unreachable };
     case 'not-on':
       return { short: 'It is no longer on', full: TEXT.notOn };
+    case 'studio-changed':
+      return { short: 'A light just changed', full: TEXT.studioChanged };
+    case 'studio-not-set-up':
+      return { short: 'Studio not set up', full: 'The studio lights are not set up in the home app.' };
     case 'nothing-to-undo':
       return { short: 'Nothing to undo', full: 'The home app has no earlier default to bring back.' };
     case 'forbidden':
@@ -129,7 +133,7 @@ export function saveFailWords(word: HomeWord): { short: string; full: string } {
     case 'home-not-set-up':
       return { short: 'No token there', full: TEXT.homeNotSetUp };
     default:
-      return { short: 'Home app refused it', full: TEXT.failed };
+      return { short: 'Home app had an error', full: TEXT.failed };
   }
 }
 
