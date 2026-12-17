@@ -16,8 +16,6 @@ One config. Window label `wall2`, borderless, fixed size, not resizable, hidden 
 
 ### Native Features (Rust backend)
 Features requiring system access are implemented in Rust:
-### Native Features (Rust backend)
-Features requiring system access are implemented in Rust:
 - **Recent files** - File system access (`wall2_recent.rs`, `read_recent_files` in `lib.rs`)
 - **Audio mixer** - System audio sessions and volume (`get_audio_sessions`, `set_audio_session_volume`)
 - **System stats** - CPU/GPU/RAM/disk. All user-mode, no kernel driver and no
@@ -62,8 +60,6 @@ Features requiring system access are implemented in Rust:
   the window to the tray or minimized it (`USER_HIDDEN`).
   The front end folds `display-state` into its visibility state and notifies
   only on a real change.
-
-These won't work in browser preview - only in Tauri app.
 
 These won't work in browser preview, only in the Tauri app.
 

@@ -5,7 +5,7 @@
   Fingerprint: AE-WWD-9F7C3E2A | analyticendeavors.com
   ========================================================================
 
-  Two jobs, Wall 2 only (the old app's `turn_off_monitors` is untouched):
+  Two jobs:
 
   1. Idle signal. `GetLastInputInfo` is polled every 2 seconds. The page gets an
      `idle-state` event when idle time crosses 4 minutes and again on the first

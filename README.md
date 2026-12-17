@@ -19,7 +19,7 @@ npm run dev             # run in development
 npm run build           # build the installers (MSI and NSIS)
 ```
 
-Checks for the front end run from `wall/` (`npm run typecheck`, `npm test`, `npm run build`). Rust tests run with `cargo test --manifest-path src-tauri/Cargo.toml`.
+Checks for the front end run from `wall/` (`npm run typecheck`, `npm test`, `npm run build`). Rust tests run with `cargo test --manifest-path src-tauri/Cargo.toml`, after `npm --prefix wall run build` (the Tauri build reads `wall/dist`).
 
 ## Archive
 

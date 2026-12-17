@@ -938,7 +938,7 @@ fn read_thumbnail_sync(
     Some((BASE64.encode(&buffer), content_type.to_string()))
 }
 
-/// Last track whose artwork was delivered to the legacy window.
+/// Last track whose artwork was delivered to the page.
 /// Shared snapshots retain full artwork; suppression belongs to each caller.
 static LAST_ART_TRACK_KEY: Mutex<Option<String>> = Mutex::new(None);
 

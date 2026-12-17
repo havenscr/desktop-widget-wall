@@ -1,11 +1,10 @@
 # Ridgeline
 
-Ridgeline is the next front end for Widget Wall. It was called "Wall 2" while it
+Ridgeline replaced Widget Wall 1, which is retired. It was called "Wall 2" while it
 was built, and some file, folder and code names (`wall/`, `wall2_*.rs`, the window
-label `wall2`, the app identifier) keep that name on purpose. It lives beside the
-existing app (`src/`, untouched) and is built with Vite, React and TypeScript
-(strict). It runs in a plain browser for development and inside Tauri as a second
-app, "Ridgeline". So far: a scaled stage, the live horizon, a left rail with
+label `wall2`, the app identifier) keep that name on purpose. It is built with Vite,
+React and TypeScript (strict), and it runs in a plain browser for development and
+inside Tauri as the app "Ridgeline". So far: a scaled stage, the live horizon, a left rail with
 Work, Home and Unwind and below them Meet, On air, Shelf, Zen, Tools, a clock, the Work tab basics (weather, music, focus timer), a task
 card, a network tile and mood buttons on Home, the Unwind tab with Watt the sheep, a sound ripple
 on the horizon, the Zen place with Dream, a small Tauri bridge and tests. Home has its moods, a Rooms row, Sonos controls and a network tile.
@@ -1713,7 +1712,7 @@ the centre card; the date line takes it through the frame's `ClockSlot` portal.
   shows as finished. The state lives in an app-level store (`store.ts`) with its
   own end timer, so the timer finishes and releases Do Not Disturb on any screen
   and while hidden (a soft glow on the ring, no modal, no chime yet). Do Not
-  Disturb follows the old app's rule (`dnd.ts`): read the state at start; if it
+  Disturb follows Widget Wall 1's rule (`dnd.ts`): read the state at start; if it
   is already on, leave it alone; otherwise turn it on and remember that focus did
   it (key `wall2-focus-dnd`); turn it off on pause, reset, finish and app start
   only if focus turned it on. Calls run one at a time through a queue.
@@ -1833,7 +1832,7 @@ the centre card; the date line takes it through the frame's `ClockSlot` portal.
   clock and date line: the last five files the user opened, newest first, each a file name (ellipsis) and a time ("9:40 AM" today,
   "Yesterday", a weekday within the week, then "Nov 3"), with a small Folder button. A row click opens the file in its default app; Folder
   shows it selected in File Explorer; a failed action says so in the card's heading line ("File moved or deleted", "Could not do that").
-  Rust reuses the old app's Windows Recent reader (`read_recent_files`); the time is when the file was last opened. `wall2_recent_files`
+  Rust reuses Widget Wall 1's Windows Recent reader (`read_recent_files`); the time is when the file was last opened. `wall2_recent_files`
   returns `{ id, name, modified, kind }` (id: an opaque hash of path, time and size; Rust keeps the last 64 ids), and `wall2_recent_open` and
   `wall2_recent_folder` take only an id. Every call is refused unless it comes from the Wall 2 window. Rust acts only on an absolute
   local path that is a regular file and is not a program or script (exe, bat, cmd, lnk, ps1, js, msi and the like are never listed or
@@ -3850,7 +3849,7 @@ A key is either a **chord** (keys pressed in the program in front) or a **wall a
 | `screens-off` | The wall's own Hide screen (same command as the corner control; says so if they are already off). |
 | `focus:start`, `focus:25`, `focus:50`, `focus:stop` | The focus timer at its default length, 25 or 50 minutes, and its reset. Refuses a second start. |
 | `lock` | Locks the PC with `LockWorkStation`. Win+L stays a refused chord. |
-| `displays:off` | Asks Windows to put every monitor to sleep (a `SC_MONITORPOWER` broadcast, as the old app does; the one second limit is per window that does not answer, so it runs on its own thread and never holds the send guard); they wake on input. Different from Hide screen. |
+| `displays:off` | Asks Windows to put every monitor to sleep (a `SC_MONITORPOWER` broadcast, as Widget Wall 1 did; the one second limit is per window that does not answer, so it runs on its own thread and never holds the send guard); they wake on input. Different from Hide screen. |
 | `mixer` | The existing volume mixer command. |
 | `sonos:pause-all`, `sonos:play-suggested` | The existing Sound commands. A key never bypasses a confirm: a loud routine opens Home and says so. Stale Sound data is refused. |
 | `mood:<id>` | The existing mood command, for a mood id the home app lists. |

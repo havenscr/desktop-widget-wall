@@ -1043,7 +1043,7 @@ pub(crate) fn show_in_folder(path: &str) -> Result<(), String> {
     }
 }
 
-/// The file on the clipboard as a file (the same CF_HDROP copy the old app's file list uses).
+/// The file on the clipboard as a file (the same CF_HDROP copy `copy_path_hdrop` in lib.rs makes).
 fn copy_file(path: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
