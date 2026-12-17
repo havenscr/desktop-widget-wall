@@ -960,7 +960,7 @@ mod tests {
 
     /// The signed-in user of both the Teams token and the calendar token in most tests.
     fn me() -> String {
-        jwt("tenant-1", "oid-1", "Reid@Example.test")
+        jwt("tenant-1", "oid-1", "Avery@Example.test")
     }
 
     fn who_me() -> Option<Identity> {
@@ -1341,7 +1341,7 @@ mod tests {
         let state = TeamsState::default();
         let store = secrets();
         let other_user = || identity_of_token(&jwt("tenant-1", "oid-2", "someone@example.test"));
-        let other_tenant = || identity_of_token(&jwt("tenant-2", "oid-1", "reid@example.test"));
+        let other_tenant = || identity_of_token(&jwt("tenant-2", "oid-1", "avery@example.test"));
         let unreadable = || None;
         let wrong: [(&dyn Fn() -> Option<Identity>, &str); 3] = [(&other_user, WRONG_ACCOUNT), (&other_tenant, WRONG_ACCOUNT), (&unreadable, FAILED)];
         for (who, word) in wrong {
@@ -1356,7 +1356,7 @@ mod tests {
         assert_eq!(store.get("work"), None);
         // Same user: the sign-in name is the fallback when a side has no object id, case-insensitive.
         let no_oid = |upn: &str| Identity { tid: "tenant-1".into(), oid: None, upn: Some(upn.into()) };
-        assert!(same_identity(&no_oid("reid@example.test"), &identity_of_token(&me()).unwrap()));
+        assert!(same_identity(&no_oid("avery@example.test"), &identity_of_token(&me()).unwrap()));
         assert!(!same_identity(&no_oid("other@example.test"), &identity_of_token(&me()).unwrap()));
     }
 
@@ -1843,7 +1843,7 @@ mod tests {
         for out in [Dnd::Off, Dnd::OnWall(123), Dnd::OnElsewhere, Dnd::SetElsewhere, Dnd::Word(FAILED, 403)] {
             let line = dnd_log_line(&out, 1000);
             assert!(line.contains(" teams dnd "), "{line}");
-            for bad in ["19:", "@", "Bearer", "token", "ACCESS", "REFRESH", "work", "123", "oid", "Reid"] {
+            for bad in ["19:", "@", "Bearer", "token", "ACCESS", "REFRESH", "work", "123", "oid", "Avery"] {
                 assert!(!line.contains(bad), "{bad} in {line}");
             }
         }

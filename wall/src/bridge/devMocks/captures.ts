@@ -163,7 +163,7 @@ function registerShareMocks(): void {
     if (how === 'slow') await new Promise<never>(() => undefined);
     const word = how ? SHARE_WORDS[how] : undefined;
     if (word) throw word;
-    return { url: 'https://go-ae.org/s/k7Qm2x', copied: how !== 'nocopy' };
+    return { url: 'https://share.example.net/s/k7Qm2x', copied: how !== 'nocopy' };
   });
   mocks.set('wall2_share_key_status', () => ({ set: key.set, unreadable: key.unreadable }));
   mocks.set('wall2_share_key_set', (args) => {

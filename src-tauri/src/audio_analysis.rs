@@ -1,8 +1,7 @@
 /*
   ========================================================================
   WIDGET WALL DESKTOP - Audio spectrum analysis for the visualizer
-  Copyright (c) 2024-2025 Havens Consulting Inc. All Rights Reserved.
-  Fingerprint: AE-WWD-9F7C3E2A | analyticendeavors.com
+  SPDX-License-Identifier: MIT
   ========================================================================
 
   Turns the interleaved samples drained from the capture ring into the

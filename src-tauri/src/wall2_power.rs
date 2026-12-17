@@ -1,8 +1,7 @@
 /*
   ========================================================================
   WIDGET WALL DESKTOP - Wall 2 idle signal and monitors-off mode
-  Copyright (c) 2024-2025 Havens Consulting Inc. All Rights Reserved.
-  Fingerprint: AE-WWD-9F7C3E2A | analyticendeavors.com
+  SPDX-License-Identifier: MIT
   ========================================================================
 
   Two jobs:
