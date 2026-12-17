@@ -4,6 +4,8 @@ import { mocks } from '../../bridge/tauri';
 import type { YoutubeStatus, YtPage, YtPlaylist, YtVideo } from '../../music/youtube';
 import { resetTools } from '../../tools/store';
 import { hideTip } from '../../ui/HoverTip';
+import { SEARCH_WAIT_MS } from '../spotify/model';
+import { searchField } from './searchTestUtil';
 import { SpotifyCard } from '../spotify/SpotifyCard';
 import { resetListenSource, useListenSource } from '../spotify/model';
 import { resetSpotifyStatus, useSpotifyStatus } from '../spotify/status';
@@ -235,5 +237,129 @@ describe('the one header row on Spotify', () => {
     expect(player.classList.contains('thin')).toBe(true);
     expect(player.getAttribute('role')).toBe('group');
     expect(within(player).getByText('Nothing playing')).toBeTruthy();
+  });
+});
+
+describe('one search for both services', () => {
+  const asked = { spotify: [] as string[], youtube: [] as string[] };
+  beforeEach(() => {
+    asked.spotify = [];
+    asked.youtube = [];
+    useSpotifyStatus.setState({ status: { setup: true, signedIn: true, reason: null } });
+    mocks.set('wall2_spotify_status', () => ({ setup: true, signedIn: true, reason: null }));
+    mocks.set('wall2_spotify_playlists', () => []);
+    mocks.set('wall2_spotify_search', (a) => {
+      asked.spotify.push(String((a as { query: string }).query));
+      return { tracks: [], playlists: [], albums: [] };
+    });
+    mocks.set('wall2_youtube_search', (a) => {
+      asked.youtube.push(String((a as { query: string }).query));
+      return page([video(21)]);
+    });
+  });
+  const start = async (source: 'spotify' | 'youtube') => {
+    useListenSource.getState().setSource(source);
+    const view = render(<SpotifyCard />);
+    await screen.findByRole('tab', { name: source === 'spotify' ? 'Playlists' : 'Discover' });
+    return view;
+  };
+  const swap = async (to: 'Spotify' | 'YouTube Music') => {
+    await act(async () => void fireEvent.click(within(top()).getByRole('radio', { name: to })));
+  };
+  const type = async (value: string) => {
+    const field = await searchField();
+    await act(async () => void fireEvent.change(field, { target: { value } }));
+    return field;
+  };
+  const enter = async (field: HTMLInputElement) => {
+    await act(async () => void fireEvent.keyDown(field, { key: 'Enter' }));
+  };
+  const words = () => (screen.getByRole('searchbox') as HTMLInputElement).value;
+  const pause = () => act(() => new Promise<void>((r) => setTimeout(r, SEARCH_WAIT_MS + 100)));
+
+  it('Spotify to YouTube before the debounce: only the side switched to searches, with the latest words', async () => {
+    await start('spotify');
+    await type('night');
+    expect(asked.youtube).toEqual([]);
+    await swap('YouTube Music');
+    await screen.findByText('Clip 21');
+    expect(words()).toBe('night');
+    await pause();
+    expect(asked).toEqual({ spotify: [], youtube: ['night'] });
+  });
+
+  it('YouTube to Spotify before Enter: nothing asks YouTube, Spotify searches the words', async () => {
+    await start('youtube');
+    await type('rain');
+    await pause();
+    expect(asked).toEqual({ spotify: [], youtube: [] });
+    await swap('Spotify');
+    expect(words()).toBe('rain');
+    await pause();
+    expect(asked).toEqual({ spotify: ['rain'], youtube: [] });
+  });
+
+  it('new words on Spotify replace the old YouTube answer', async () => {
+    await start('youtube');
+    await enter(await type('night'));
+    await screen.findByText('Clip 21');
+    await swap('Spotify');
+    await type('rain');
+    await swap('YouTube Music');
+    expect(words()).toBe('rain');
+    await vi.waitFor(() => expect(asked.youtube).toEqual(['night', 'rain']));
+  });
+
+  it.each(['Spotify', 'YouTube Music'] as const)('clearing on %s closes the search on both, and it stays gone with a new card', async (where) => {
+    const view = await start('youtube');
+    await enter(await type('night'));
+    await screen.findByText('Clip 21');
+    await swap('Spotify');
+    await swap(where);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Close search' })));
+    await swap(where === 'Spotify' ? 'YouTube Music' : 'Spotify');
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    view.unmount();
+    await start('youtube');
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.queryByText('Clip 21')).toBeNull();
+  });
+
+  it('a kept YouTube search carries to Spotify from a new card', async () => {
+    const view = await start('youtube');
+    await enter(await type('night'));
+    await screen.findByText('Clip 21');
+    view.unmount();
+    render(<SpotifyCard />);
+    await screen.findByText('Clip 21');
+    await swap('Spotify');
+    expect(words()).toBe('night');
+  });
+
+  it('new words replace a playlist left open on YouTube', async () => {
+    await start('youtube');
+    await act(async () => setTab('playlists'));
+    await act(async () => void fireEvent.click(await screen.findByText('Mix 1')));
+    await swap('Spotify');
+    await type('rain');
+    await swap('YouTube Music');
+    await screen.findByText('Clip 21');
+    expect(words()).toBe('rain');
+  });
+
+  it('signed out, YouTube Music searches the carried words on arrival', async () => {
+    const out = { setup: true, signedIn: false, reason: null, searchesLeft: null };
+    mocks.set('wall2_youtube_status', () => out);
+    const ytm: string[] = [];
+    mocks.set('wall2_ytmusic_search', (a) => {
+      ytm.push(String((a as { query: string }).query));
+      return { items: [], state: 'ok' };
+    });
+    await start('spotify');
+    await type('rain');
+    expect(ytm).toEqual([]);
+    await swap('YouTube Music');
+    await vi.waitFor(() => expect(ytm).toEqual(['rain']));
+    expect(words()).toBe('rain');
   });
 });

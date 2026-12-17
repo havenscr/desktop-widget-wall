@@ -3,7 +3,7 @@ import { IconSearch } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { useToolsStore } from '../../tools/store';
 import { HINT_TIP, hintFor, searchWords, sideMode } from './model';
-import { CloseSearch, InHeader, SearchIcon, escapeCloses, useHeaderSearch } from '../music/HeaderSearch';
+import { CloseSearch, InHeader, SearchIcon, escapeCloses, useHeaderSearch, useSearchDraft } from '../music/HeaderSearch';
 import { SearchChips, type SearchChip } from '../music/SearchResults';
 import { askOnce } from './ytmSearchStore';
 import type { YtmKind } from '../../music/youtube';
@@ -93,14 +93,15 @@ const kindOf = (c: SearchChip): YtmKind => (c === 'ytmusic' ? 'featured' : c ===
  * until the search closes. A tile plays its list on the wall.
  */
 function YtmOnlySearch({ remote }: { remote: ReactNode }) {
-  const [text, setText] = useState('');
-  const [query, setQuery] = useState('');
+  const { text, setText } = useSearchDraft('');
+  // Words carried over from the other service are searched at once (`YtmChipResults` asks for what it has no answer to).
+  const [query, setQuery] = useState(() => searchWords(text) ?? '');
   const [chip, setChip] = useState<SearchChip>('all');
   const search = useHeaderSearch(() => {
     setText('');
     setQuery('');
     setChip('all');
-  });
+  }, text !== '');
   const run = () => {
     const words = searchWords(text);
     if (!words) return;

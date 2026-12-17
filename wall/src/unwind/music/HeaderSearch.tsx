@@ -23,6 +23,40 @@ export function InHeader({ at, children }: { at: 'tabs' | 'end'; children: React
 }
 
 /**
+ * The words in the search field, shared by the two services while their card is up, so a switch carries the latest ones
+ * over. null until a field has held something; '' once it was cleared.
+ */
+interface SharedDraft {
+  text: string | null;
+  set: (text: string) => void;
+}
+const Draft = createContext<SharedDraft | null>(null);
+
+export function SearchDraftProvider({ onText, children }: { onText?: (text: string) => void; children: ReactNode }) {
+  const [text, setText] = useState<string | null>(null);
+  const set = (next: string) => {
+    setText(next);
+    onText?.(next);
+  };
+  return <Draft.Provider value={{ text, set }}>{children}</Draft.Provider>;
+}
+
+/**
+ * The field's words: the card's shared draft, or the library's own state when it is drawn on its own. `own` is what the
+ * library already holds, shown (and shared) while the card has no draft yet. `shared` is the card's draft as it is.
+ */
+export function useSearchDraft(own: string) {
+  const card = useContext(Draft);
+  const [local, setLocal] = useState(own);
+  useEffect(() => {
+    if (card && card.text === null && own) card.set(own);
+    // Once, as the library arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return { text: card ? (card.text ?? own) : local, setText: card ? card.set : setLocal, shared: card?.text ?? null };
+}
+
+/**
  * Search as one icon at the right of the header row. A tap opens the field over the library tabs; clearing it, the close
  * button or Escape brings the tabs back and puts focus on the icon. `onClose` is called whenever the field closes, so the
  * service drops its words.
