@@ -2678,8 +2678,7 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   FitTitle box) when the playing video's id is known (a video, a live stream, or a video of an own
   playlist) and YouTube is signed in or this session already knows its channel (`channelOf.ts`: pairs
   from Watch search answers and channel uploads played from the list, never stored). A tap opens
-  the channel's page in the Watch card (see "Channel page"; its Open in Firefox button goes on to the browser
-  through `wall2_watch_open` with kind `channel`): a known pair costs no YouTube call, else one
+  the channel's page in the Watch card (see "Channel page"): a known pair costs no YouTube call, else one
   `wall2_youtube_videos` read (1 unit, cached for the session and 24 hours in Rust, counted against the
   hourly details cap); playing never calls. A failed lookup shows "Could not find the channel" and a
   failed open from the page "Could not open the browser"; an answer that lands after the
@@ -2963,14 +2962,18 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   `wall2_youtube_channel_playlists` in `wall2_youtube/channels.rs`): a channel's page inside the Watch card, opened
   from the chevron on the found channel's card, from a channel name on a found video (its own button beside the
   row's play button, never inside it; only when the video names a valid channel id) or from the now-playing channel
-  line. The bar has ‹ Results (when it opened over the results) and ‹ Watch list; then the face, name and
-  "1.2M subscribers · 340 videos", Follow (the same toggle as the card) and Open in Firefox; then two tabs. Uploads
+  line. One head row holds Back (a 40 px chevron, named and tipped with where it goes), the face, the name over
+  "1.2M subscribers · 340 videos" (cut with an ellipsis, never wrapped) and Follow (the same toggle as the card, never
+  cut); then two tabs of picture tiles, two in a row, four whole ones in view. A tile is the picture (128 px high, cropped
+  to fill) with a chip in its lower right corner, then the name on up to two lines (room for two is kept, so a row lines
+  up). A name that is cut shows whole in its hover tip. Uploads
   is the channel's public feed (no sign-in, no search spent; a busy answer, since Rust reads one feed at a time, is
-  asked once more after 1.5 seconds), each row "2 days ago · 1:58:10" with the length from one details read when
-  signed in. Playlists N is read when the page opens (signed in; signed out the tab asks for a sign-in) and lists
-  the public playlists with at least one video; N counts those rows. A tap on a row plays it on the wall (waiting
+  asked once more after 1.5 seconds), each tile with its age ("2 days ago") and its length as the chip, from one details
+  read when signed in (no chip while the length is unknown). Playlists N is read when the page opens (signed in; signed out the tab asks for a sign-in) and lists
+  the public playlists with at least one video, the count ("41 videos") as the chip and the songs button and the plus over
+  the cover's top right corner; N counts those tiles. A tap on a tile plays it on the wall (waiting
   while a call is on). The page takes the focus as it opens, and the card stays tall while it shows (also over an
-  empty list), never growing on hover. Escape, or ‹ Results, goes back to the results scrolled where they were with
+  empty list), never growing on hover. Back or Escape goes back to the results scrolled where they were with
   the focus on the control that opened the page (a page opened over another page keeps the first one's way back);
   opened from the now-playing line it goes back to the list, or to the results it covered, with the focus on that
   line. The playlist editor or follow view starting closes the page and drops its way back; a tap on the
@@ -2980,7 +2983,7 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   mixed search fills (a found channel costs nothing), `channel_playlists` reads `playlists.list` (`channelId`,
   `maxResults=50`, kept an hour, ids 13 to 64 with a count above 0), and the two share a cap of 12 reads an hour
   (`busy` past it). Every id and picture is checked again before it is drawn; all text is display text only. Sign
-  out clears both caches. Dev: `?wchanpage=ok|slow|busy|noplaylists|emptylist` (busy: the feed reads in the page's first second answer
+  out clears both caches. Dev: `?wchanpage=ok|slow|busy|noplaylists|emptylist|longname` (longname: a very long channel name and upload name; busy: the feed reads in the page's first second answer
   busy; emptylist: with `wplay`, the saved list is emptied while the video plays; any value draws the upload pictures). Fit
   area `watch-channel-page`.
 - **A YouTube Music list's own cover** (`saved.ts` `goodCover` and `noteCovers`, `YtCoverLead` in `PlaylistCover.tsx`, `PinArt.tsx`):
@@ -3000,7 +3003,7 @@ there, still playing, when the owner comes back (see "The stage layer" below).
   - **Dev and review**: `?watch=mock&wkeep=on|look|pin|broken` (needs `youtube=in` for the mosaics). Gallery states, fit variants and
     breaks: `scripts/areas/watch-list-cover.mjs`.
 - **Found playlist menu** (`PlaylistMenu.tsx`, `searchPin.ts` `pinRef` and `savePlaylist`): each playlist tile in the
-  results has a plus over its cover's corner, and each row on a channel page's Playlists tab one at its right end (its
+  results and on a channel page's Playlists tab has a plus over its cover's corner (its
   own button, never inside the play button; named "Save or pin the playlist" and the title). It opens a menu across the
   card under the plus (above it when there is no room, and over the search row when neither side has room inside the
   scroll) with three rows: Save to Watch list (the whole playlist as one row, named with its title as a found name, so a

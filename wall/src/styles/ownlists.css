@@ -1390,8 +1390,8 @@ button.ws-play[aria-disabled='true'] {
 /* An upload's length, or a playlist's count, in the picture's lower right corner. */
 .wcp-chip {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
+  right: 7px;
+  bottom: 7px;
   padding: 3px 7px;
   border-radius: 6px;
   background: rgba(6, 5, 16, 0.86);
