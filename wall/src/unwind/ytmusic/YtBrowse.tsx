@@ -140,7 +140,7 @@ export function YtBrowse({ tall }: { tall: boolean }) {
   const plHits = useYtLibrary((s) => s.playlistHits);
   const quotaSaid = useYtLibrary((s) => s.searchQuota);
   const left = useYoutubeStatus((s) => s.status?.searchesLeft ?? null);
-  const { text, setText, shared } = useSearchDraft(query);
+  const { text, setText, takeTransfer } = useSearchDraft(query);
   // The library tells the store when it is on screen: nothing is read while the page is hidden or after the
   // side is gone, and what is waiting is read once it shows. What is loaded stays across the tall view
   // opening and closing (Refresh is the way to read again); only a list older than Rust keeps it is read.
@@ -158,8 +158,9 @@ export function YtBrowse({ tall }: { tall: boolean }) {
   // Arriving from the other service: its latest words are searched here now (never while this side was away), and an
   // answer to older words does not come back. Must stay after `libraryMounted`.
   useEffect(() => {
-    if (shared === null) return;
-    const words = searchWords(shared);
+    const transferred = takeTransfer();
+    if (transferred === null) return;
+    const words = searchWords(transferred);
     if (wordsKey(words ?? '') === wordsKey(useYtLibrary.getState().query)) return;
     if (words) void runSearch(words);
     else clearSearch();

@@ -362,4 +362,32 @@ describe('one search for both services', () => {
     await vi.waitFor(() => expect(ytm).toEqual(['rain']));
     expect(words()).toBe('rain');
   });
+  it('edited YouTube words survive card remount after carrying to Spotify', async () => {
+    const view = await start('youtube');
+    await enter(await type('night'));
+    await screen.findByText('Clip 21');
+    await type('rain');
+    await swap('Spotify');
+    expect(words()).toBe('rain');
+    view.unmount();
+    const next = render(<SpotifyCard />);
+    await screen.findByRole('searchbox');
+    await swap('YouTube Music');
+    expect(words()).toBe('rain');
+    next.unmount();
+  });
+
+  it('signing in on YouTube does not submit an unsubmitted draft', async () => {
+    const out = { setup: true, signedIn: false, reason: null, searchesLeft: null };
+    mocks.set('wall2_youtube_status', () => out);
+    useYoutubeStatus.setState({status:out});
+    useListenSource.getState().setSource('youtube');
+    render(<SpotifyCard />);
+    await type('rain');
+    expect(asked.youtube).toEqual([]);
+    mocks.set('wall2_youtube_status', () => signedIn);
+    await act(async () => useYoutubeStatus.setState({status:signedIn}));
+    expect(asked.youtube).toEqual([]);
+  });
+
 });

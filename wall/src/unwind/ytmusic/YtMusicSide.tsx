@@ -93,9 +93,15 @@ const kindOf = (c: SearchChip): YtmKind => (c === 'ytmusic' ? 'featured' : c ===
  * until the search closes. A tile plays its list on the wall.
  */
 function YtmOnlySearch({ remote }: { remote: ReactNode }) {
-  const { text, setText } = useSearchDraft('');
-  // Words carried over from the other service are searched at once (`YtmChipResults` asks for what it has no answer to).
-  const [query, setQuery] = useState(() => searchWords(text) ?? '');
+  const { text, setText, takeTransfer } = useSearchDraft('');
+  const [query, setQuery] = useState('');
+  // Only an actual platform switch submits the carried words, not an account state change.
+  useEffect(() => {
+    const transferred = takeTransfer();
+    if (transferred !== null) setQuery(searchWords(transferred) ?? '');
+    // Consume each source switch once as this search arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [chip, setChip] = useState<SearchChip>('all');
   const search = useHeaderSearch(() => {
     setText('');

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type KeyboardEv
 import { createPortal } from 'react-dom';
 import { IconSearch, IconX } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
+import { useListenSource } from '../spotify/model';
 
 /**
  * The music card's one header row: the card owns the row (`.sp-top`), and the library on screen (Spotify's or YouTube Music's)
@@ -29,16 +30,19 @@ export function InHeader({ at, children }: { at: 'tabs' | 'end'; children: React
 interface SharedDraft {
   text: string | null;
   set: (text: string) => void;
+  takeTransfer: () => string | null;
 }
 const Draft = createContext<SharedDraft | null>(null);
 
 export function SearchDraftProvider({ onText, children }: { onText?: (text: string) => void; children: ReactNode }) {
-  const [text, setText] = useState<string | null>(null);
+  const text = useListenSource((s) => s.searchDraft);
+  const setText = useListenSource((s) => s.setSearchDraft);
+  const takeTransfer = useListenSource((s) => s.takeSearchTransfer);
   const set = (next: string) => {
     setText(next);
     onText?.(next);
   };
-  return <Draft.Provider value={{ text, set }}>{children}</Draft.Provider>;
+  return <Draft.Provider value={{ text, set, takeTransfer }}>{children}</Draft.Provider>;
 }
 
 /**
@@ -53,7 +57,7 @@ export function useSearchDraft(own: string) {
     // Once, as the library arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return { text: card ? (card.text ?? own) : local, setText: card ? card.set : setLocal, shared: card?.text ?? null };
+  return { text: card ? (card.text ?? own) : local, setText: card ? card.set : setLocal, takeTransfer: card?.takeTransfer ?? (() => null) };
 }
 
 /**
