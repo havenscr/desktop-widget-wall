@@ -3,7 +3,7 @@
 ## Overview
 **Ridgeline** is a Tauri v2 desktop app (Windows 10/11 x64) that shows a personal dashboard on a wide strip display. The front end is Vite, React and TypeScript in `wall/`; the native side is Rust in `src-tauri/`. The Cargo package and binary are still named `widget-wall-desktop`, and the identifier is `com.havens-consulting.widget-wall2`; both carry users' settings and upgrades, so do not rename them, nor any credential, localStorage key, config file or module.
 
-**Owner:** Havens Consulting Inc.
+**Owner:** Reid Havens
 
 Widget Wall 1, the first version, is retired and archived. This repository is only about Ridgeline.
 
