@@ -549,16 +549,16 @@ mod tests {
     #[test]
     fn a_speaker_address_is_a_private_ipv4_on_port_1400_over_plain_http() {
         let ok = |raw: &str| art_url(raw);
-        assert_eq!(ok("http://192.168.4.20:1400/getaa?s=1&u=x-sonos-spotify%3atrack"), Some("http://192.168.4.20:1400/getaa?s=1&u=x-sonos-spotify%3atrack".to_string()));
+        assert_eq!(ok("http://192.168.1.20:1400/getaa?s=1&u=x-sonos-spotify%3atrack"), Some("http://192.168.1.20:1400/getaa?s=1&u=x-sonos-spotify%3atrack".to_string()));
         assert_eq!(ok("HTTP://10.1.2.3:1400/a.jpg"), Some("http://10.1.2.3:1400/a.jpg".to_string()));
         assert_eq!(ok("http://172.16.0.5:1400"), Some("http://172.16.0.5:1400/".to_string()));
         assert_eq!(ok("http://172.31.255.254:1400?x=1"), Some("http://172.31.255.254:1400/?x=1".to_string()));
         for bad in [
-            "http://192.168.4.20/getaa",             // no port
-            "http://192.168.4.20:80/getaa",          // wrong port
-            "http://192.168.4.20:14000/getaa",       // wrong port, longer
-            "http://192.168.4.20:01400/getaa",       // not exactly 1400
-            "https://192.168.4.20:1400/getaa",       // a private address only over plain http
+            "http://192.168.1.20/getaa",             // no port
+            "http://192.168.1.20:80/getaa",          // wrong port
+            "http://192.168.1.20:14000/getaa",       // wrong port, longer
+            "http://192.168.1.20:01400/getaa",       // not exactly 1400
+            "https://192.168.1.20:1400/getaa",       // a private address only over plain http
             "http://127.0.0.1:1400/a",               // loopback
             "http://169.254.1.1:1400/a",             // link local
             "http://172.32.0.1:1400/a",              // just outside 172.16/12
@@ -573,22 +573,22 @@ mod tests {
             "http://localhost:1400/a",               // a name
             "http://speaker.local:1400/a",           // a name
             "http://[::1]:1400/a",                   // IPv6
-            "http://192.168.4.20:1400@evil.example/a", // user info trick
-            "http://user@192.168.4.20:1400/a",       // user info
-            "http://192.168.4.20:1400\\@evil.example/a", // backslash
-            "http://192.168.4.20:1400#@evil.example/a", // fragment
-            "http://192.168.4.20:1400/a b",          // space
-            "http://192.168.4.20:1400/a\nb",         // control character
-            "http://192.168.4.20:1400/\u{e9}",       // not ASCII
-            "ftp://192.168.4.20:1400/a",             // other scheme
+            "http://192.168.1.20:1400@evil.example/a", // user info trick
+            "http://user@192.168.1.20:1400/a",       // user info
+            "http://192.168.1.20:1400\\@evil.example/a", // backslash
+            "http://192.168.1.20:1400#@evil.example/a", // fragment
+            "http://192.168.1.20:1400/a b",          // space
+            "http://192.168.1.20:1400/a\nb",         // control character
+            "http://192.168.1.20:1400/\u{e9}",       // not ASCII
+            "ftp://192.168.1.20:1400/a",             // other scheme
             "file:///etc/passwd",
-            "//192.168.4.20:1400/a",                 // no scheme
+            "//192.168.1.20:1400/a",                 // no scheme
             "/getaa?s=1",                            // a path only
             "",
         ] {
             assert_eq!(art_url(bad), None, "{bad}");
         }
-        assert_eq!(art_url(&format!("http://192.168.4.20:1400/{}", "a".repeat(2000))), None);
+        assert_eq!(art_url(&format!("http://192.168.1.20:1400/{}", "a".repeat(2000))), None);
     }
 
     #[test]
@@ -676,14 +676,14 @@ mod tests {
         let c = cache();
         let calls = std::cell::Cell::new(0);
         let good = |_: &str| { calls.set(calls.get() + 1); Ok(("image/png", PNG_PIC.to_vec())) };
-        let a = "http://192.168.4.20:1400/getaa?s=1&u=a";
+        let a = "http://192.168.1.20:1400/getaa?s=1&u=a";
         let first = art_cached(&c, Some(a), good).unwrap();
         assert_eq!(first.mime, "image/png");
         assert_eq!(first.base64, base64::engine::general_purpose::STANDARD.encode(PNG_PIC));
         assert_eq!(art_cached(&c, Some(a), |_| panic!("fetched twice")), Some(first));
         assert_eq!(calls.get(), 1);
         // A different address fetches again; its failure answers None and is not fetched again.
-        let b = "http://192.168.4.20:1400/getaa?s=1&u=b";
+        let b = "http://192.168.1.20:1400/getaa?s=1&u=b";
         assert_eq!(art_cached(&c, Some(b), |_| Err(Failure { kind: Kind::TimedOut, status: 0 })), None);
         assert_eq!(art_cached(&c, Some(b), |_| panic!("failed address fetched twice")), None);
         // No address answers None and leaves the memory alone.
@@ -695,7 +695,7 @@ mod tests {
     fn a_failed_cover_is_tried_once_more_after_30_seconds_then_never() {
         let c = cache();
         let t0 = Instant::now();
-        let a = "http://192.168.4.20:1400/getaa?s=1&u=a";
+        let a = "http://192.168.1.20:1400/getaa?s=1&u=a";
         let calls = std::cell::Cell::new(0);
         let fail = |_: &str| { calls.set(calls.get() + 1); Err(Failure { kind: Kind::TimedOut, status: 0 }) };
         assert_eq!(art_cached_at(&c, Some(a), t0, fail), None);
@@ -711,7 +711,7 @@ mod tests {
             assert_eq!(art_cached_at(&c, Some(a), t0 + Duration::from_secs(secs), |_| panic!("tried a third time ({secs} s)")), None);
         }
         // A new address starts again from the beginning.
-        let b = "http://192.168.4.20:1400/getaa?s=1&u=b";
+        let b = "http://192.168.1.20:1400/getaa?s=1&u=b";
         assert_eq!(art_cached_at(&c, Some(b), t0 + Duration::from_secs(100), fail), None);
         assert_eq!(calls.get(), 3);
     }
@@ -720,7 +720,7 @@ mod tests {
     fn the_one_more_try_can_succeed_and_is_then_remembered() {
         let c = cache();
         let t0 = Instant::now();
-        let a = "http://192.168.4.20:1400/getaa?s=1&u=a";
+        let a = "http://192.168.1.20:1400/getaa?s=1&u=a";
         assert_eq!(art_cached_at(&c, Some(a), t0, |_| Err(Failure { kind: Kind::NoAnswer, status: 0 })), None);
         let got = art_cached_at(&c, Some(a), t0 + Duration::from_secs(31), |_| Ok(("image/png", PNG_PIC.to_vec()))).unwrap();
         assert_eq!(got.mime, "image/png");
@@ -748,7 +748,7 @@ mod tests {
     fn the_fetch_is_handed_the_rebuilt_address_not_the_raw_text() {
         let c = cache();
         let seen = std::cell::RefCell::new(String::new());
-        let _ = art_cached(&c, Some("HTTP://192.168.4.20:1400?s=1"), |u| { *seen.borrow_mut() = u.to_string(); Err(Failure { kind: Kind::NoAnswer, status: 0 }) });
-        assert_eq!(*seen.borrow(), "http://192.168.4.20:1400/?s=1");
+        let _ = art_cached(&c, Some("HTTP://192.168.1.20:1400?s=1"), |u| { *seen.borrow_mut() = u.to_string(); Err(Failure { kind: Kind::NoAnswer, status: 0 }) });
+        assert_eq!(*seen.borrow(), "http://192.168.1.20:1400/?s=1");
     }
 }
