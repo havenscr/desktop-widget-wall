@@ -1,7 +1,7 @@
 import { IconAlertTriangle, IconCheck, IconDeviceFloppy } from '@tabler/icons-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { tip } from '../ui/HoverTip';
-import { activePreset, canKeepDefault, changedParts, saveFailWords } from './homeModel';
+import { activePreset, canKeepDefault, changedParts, saveFailWords, type SaveAct } from './homeModel';
 import { useHome } from './homeStore';
 import type { HomeWord, Studio } from './home';
 import { NOTE_MS, useKeyLights } from './store';
@@ -21,8 +21,7 @@ export function useSheetChanged(studio: Studio | null): { changed: boolean; part
   return { changed: studio.changed || parts.length > 0, parts };
 }
 
-const FAIL_HEAD = { save: 'Not saved', back: 'Not put back', undo: 'Not undone' } as const;
-type Act = keyof typeof FAIL_HEAD;
+const FAIL_HEAD: Record<SaveAct, string> = { save: 'Not saved', back: 'Not put back', undo: 'Not undone' };
 
 /** "Key lights, warmth, panels" from the parts. */
 const sentence = (parts: string[]): string => parts.join(', ').replace(/^./, (c) => c.toUpperCase());
@@ -35,8 +34,8 @@ const sentence = (parts: string[]): string => parts.join(', ').replace(/^./, (c)
  */
 export function SaveBar({ studio, may, changed, parts, children }: { studio: Studio | null; may: boolean; changed: boolean; parts: string[]; children: ReactNode }) {
   const [savedId, setSavedId] = useState<string | null>(null);
-  const [fail, setFail] = useState<{ act: Act; word: HomeWord } | null>(null);
-  const [busy, setBusy] = useState<Act | null>(null);
+  const [fail, setFail] = useState<{ act: SaveAct; word: HomeWord } | null>(null);
+  const [busy, setBusy] = useState<SaveAct | null>(null);
   const failTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   const hadFocus = useRef(false);
@@ -60,7 +59,7 @@ export function SaveBar({ studio, may, changed, parts, children }: { studio: Stu
     } else root.current?.focus();
   }, [mode]);
 
-  const run = async (act: Act, id: string) => {
+  const run = async (act: SaveAct, id: string) => {
     if (busy !== null) return;
     clearTimeout(failTimer.current);
     setFail(null);
@@ -76,7 +75,7 @@ export function SaveBar({ studio, may, changed, parts, children }: { studio: Stu
     }
     if ((word === null) !== (act === 'save')) setSavedId(null);
   };
-  const button = (act: Act, id: string) => ({
+  const button = (act: SaveAct, id: string) => ({
     type: 'button' as const,
     'aria-disabled': busy !== null ? true : undefined,
     'aria-busy': busy === act || undefined,
@@ -84,7 +83,7 @@ export function SaveBar({ studio, may, changed, parts, children }: { studio: Stu
   });
 
   const name = p?.label ?? '';
-  const why = fail ? saveFailWords(fail.word) : null;
+  const why = fail ? saveFailWords(fail.word, fail.act) : null;
   // With no list the home app saw a change that the wall cannot name (it was made before the wall looked).
   const list = sentence(parts.length > 0 ? parts : ['some lights moved']);
   const head = fail ? FAIL_HEAD[fail.act] : mode === 'changed' ? 'Changed since it was set' : `Saved as your ${name} default`;

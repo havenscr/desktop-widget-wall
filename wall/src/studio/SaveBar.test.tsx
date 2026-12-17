@@ -534,3 +534,17 @@ it.each([
   expect(bar()?.textContent).toContain('Key lights');
   expect(button('Save as Recording default')).toBeTruthy();
 });
+
+it.each([
+  ['Save as Recording default', 'Not saved. A light did not answer the home app. Nothing was saved. Try again in a moment.'],
+  ['Put back', 'Not put back. A light did not answer the home app. Not every light was put back. Try again in a moment.'],
+  ['Undo', 'Not undone. A light did not answer the home app. The save was not undone. Try again in a moment.'],
+])('%s with a light that does not answer says what did not happen', async (name, words) => {
+  Object.assign(home, { saved: true, linked: true });
+  await show();
+  await setPanels(70);
+  if (name === 'Undo') await press('Save as Recording default');
+  writeWord = 'not-answering';
+  await press(name);
+  expect(status()).toBe(words);
+});

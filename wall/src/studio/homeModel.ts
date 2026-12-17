@@ -111,13 +111,18 @@ export function changedParts(studio: Studio, since: Since | null, moved: Moved, 
   ].filter((x): x is string => x !== false);
 }
 
+/** What the save bar can do. */
+export type SaveAct = 'save' | 'back' | 'undo';
+/** What a light that did not answer means for each of them. */
+const NOT_DONE: Record<SaveAct, string> = { save: 'Nothing was saved', back: 'Not every light was put back', undo: 'The save was not undone' };
+
 /** A failed save, undo or put back, short enough for the bar; the whole sentence is its tip. */
-export function saveFailWords(word: HomeWord): { short: string; full: string } {
+export function saveFailWords(word: HomeWord, act: SaveAct): { short: string; full: string } {
   switch (word) {
     case 'room-dark':
       return { short: 'Both room lights off', full: 'The room would be dark: turn on Behind monitor or Overhead, then save.' };
     case 'not-answering':
-      return { short: 'A light did not answer', full: 'A light did not answer the home app. Nothing was saved. Try again in a moment.' };
+      return { short: 'A light did not answer', full: `A light did not answer the home app. ${NOT_DONE[act]}. Try again in a moment.` };
     case 'busy':
       return { short: 'Home app is busy', full: TEXT.busy };
     case 'unreachable':
