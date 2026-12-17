@@ -1,0 +1,13 @@
+#!/bin/sh
+# Scans the commits a push would publish. Install it from a copy OUTSIDE the checkout, so a
+# branch you check out cannot change what runs (steps in docs/PRIVACY-CHECKS.md).
+# This file, leak-scan.py and leak-allowlist.txt must sit side by side in that folder.
+# Git passes the remote name and URL as arguments and the refs on stdin.
+# The private word list, when you have it as a file, is read from AE_LEAK_DENYLIST_FILE.
+here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 2
+if [ ! -f "$here/leak-scan.py" ] || [ ! -f "$here/leak-allowlist.txt" ]; then
+  echo "pre-push: leak-scan.py or leak-allowlist.txt is missing beside this hook in $here." >&2
+  echo "Copy scripts/leak-scan.py and scripts/leak-allowlist.txt next to it again (docs/PRIVACY-CHECKS.md)." >&2
+  exit 1
+fi
+exec python3 "$here/leak-scan.py" --allowlist "$here/leak-allowlist.txt" push "$@"

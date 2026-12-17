@@ -1,0 +1,158 @@
+# Allowlist for scripts/leak-scan.py (see docs/PRIVACY-CHECKS.md).
+#
+# One entry per line: <class> <sha256:hex or literal> <path-glob> # reason. Hash entries clear one
+# value in one file; a change to this file needs the leak-allowlist-approved label on its PR.
+# Only invented fixtures and public identifiers belong here. Never add a real value, hashed or not.
+# Built into the scanner, so not listed: documentation address ranges, example.com/org/net, .example
+# and .test names, noreply addresses, placeholder user names, fill-pattern GUIDs.
+
+internal-host sha256:e52226005623e20d686114932869f6d46eb426a89257e6036f319cedc8fba58c .gitignore # invented .local or .lan name in a test fixture
+email sha256:289853425b2d588219687ef90bbf28aa7cbb3e7e251f7db079d7eaf7e90fd39d scripts/generate-icons.js # icon file name with an at-2x suffix, not an address
+email sha256:70de8b1cfdc1e34390ce5cb5567686e31d0a9c728604c4435dc42878291dfa8d scripts/leak-allowlist.txt # icon file name with an at-2x suffix, not an address
+email sha256:289853425b2d588219687ef90bbf28aa7cbb3e7e251f7db079d7eaf7e90fd39d scripts/leak-allowlist.txt # icon file name with an at-2x suffix, not an address
+email sha256:289853425b2d588219687ef90bbf28aa7cbb3e7e251f7db079d7eaf7e90fd39d src-tauri/icons-ridgeline/make_icons.py # icon file name with an at-2x suffix, not an address
+home-path sha256:7f071235805fbf58a2524f77bff76e1391d0d1cfe2f4c190d73054495e05b460 src-tauri/src/wall2_captures.rs # invented user name or path fragment in a test fixture
+home-path sha256:5ec1f7e700f37c3d0b2981d04855fc34b94aaa15457b05ca571817442d228f81 src-tauri/src/wall2_captures.rs # invented user name or path fragment in a test fixture
+home-path sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb src-tauri/src/wall2_captures.rs # invented user name or path fragment in a test fixture
+tailnet-host sha256:9b130616d472ee04236d91d45879c30fef21bd842c3e19eaba6a8a20c1571ba6 src-tauri/src/wall2_desk.rs # invented example host name, a test fixture
+tailnet-host sha256:ed9b490fe24af92a6c93cbc096d4eb79ec1c114db619a764704924e004adbd7b src-tauri/src/wall2_desk.rs # invented example host name, a test fixture
+tailnet-host sha256:ea15bb64bfce4a33a36dd3fa04cbfa9e9899c64338a576e82d7536994c4aa099 src-tauri/src/wall2_desk.rs # invented example host name, a test fixture
+tailnet-ip sha256:eca6e2430888f3f79db96560409f2eaeff2a148a4203677dbfdd467abbb7fb87 src-tauri/src/wall2_desk.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+tailnet-ip sha256:8573360900b944d629f1247e1eb5719ee47c9f54a0d02e6743eb4bbe490120ea src-tauri/src/wall2_desk.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+tailnet-ip sha256:77412bfe4a7329ac9f3a1984be6ee5d04407d1b907dd533bd5663e8915651f29 src-tauri/src/wall2_desk.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+tailnet-ip sha256:9fee1dbd126b61ad5eb62f3d8f5e212f23c9b2e198dc972306821b4b2b9df745 src-tauri/src/wall2_desk.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+tailnet-ip sha256:8160b689c8825f3b2bd3c94e601febb64f427e0fdc98d4043b6c1883d7b07ff3 src-tauri/src/wall2_desk.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+tailnet-ip sha256:4b2228c26597aecab7d5894eb1ec83d915bc2e1a75d758b3b53471ce6aa2c91c src-tauri/src/wall2_desk.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+tailnet-ip sha256:7dcda6dac4bea638ef6f2c86184f4e7edf47d16bc9c6b312d87ed93a07f4008b src-tauri/src/wall2_desk.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+lan-ip sha256:805ebf201c523f69376591c6ce5ceb3f12ebcfedad297c5f175a380426cf0b42 src-tauri/src/wall2_desk.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:0546412d61ba57f140cbc562c81ed83fb1b8aae26b57bb1ac00d5eddc798ac0f src-tauri/src/wall2_desk.rs # invented private-range address used as a test fixture or example
+internal-host sha256:82e9f8f4e1aca9a8b3a781b4f3be3df897704dbeb1c7fce476ec9e60fdb9a840 src-tauri/src/wall2_desk.rs # invented .local or .lan name in a test fixture
+lan-ip sha256:8e099943f7370d7ecd46ad56442e02670e8ed1a8b2ba5c42a69f06f1c050189b src-tauri/src/wall2_keylights.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:b0d56c1d28390f7e4ece0ae355b30ebe8c8618788c2d769736a939a7e0bb4dd4 src-tauri/src/wall2_keylights.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:f5047344122f0dee9974ba6761e61c6b8649e1f3968d13a635ebbf7be53a3a0d src-tauri/src/wall2_keylights.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:7920c51973fe52015b2a3e2072f35d6575a898ea131d10a5ca4f2c9e8722841e src-tauri/src/wall2_keylights.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:f9863b6fa829fa6e80ffce0a30779b91c9affd96c0ee47f303c2c000b84a7b24 src-tauri/src/wall2_keylights.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:ee3871fb71e8bab7d7f5368d5472a6e34e63e80ce40a3d388431dc242e3a7fef src-tauri/src/wall2_keylights.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:37d7a80604871e579850a658c7add2ae7557d0c6abcc9b31ecddc4424207eba3 src-tauri/src/wall2_keylights.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:9919d5954b06323761d25d0d52b25da0b4cd0d2a2eb6789a7450ecfaf470ae1f src-tauri/src/wall2_keylights.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:a8de5d3486838549a2fab6c9035feb86b3a560a8bcfa23e79e7b80aa6c691add src-tauri/src/wall2_keylights.rs # invented private-range address used as a test fixture or example
+tailnet-ip sha256:9fee1dbd126b61ad5eb62f3d8f5e212f23c9b2e198dc972306821b4b2b9df745 src-tauri/src/wall2_keylights.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+lan-ip sha256:4fb0798e0eb02d5310d95142b51ddadf3d03fcd929382309589f573c0f923264 src-tauri/src/wall2_keylights.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:26702f5a55cf837a9e456c664f8446e98715ff614c9c085c9014150f05ebfc9f src-tauri/src/wall2_keylights.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:3ac237a6e0d73a897679bb5f3fc5f7c9170f0ad1e3c552548b5824ad2630d18e src-tauri/src/wall2_keylights.rs # invented private-range address used as a test fixture or example
+internal-host sha256:f243b9f1a51f796304a6870fd711a04e761ae54fcb4408383437d26bc13c1e3c src-tauri/src/wall2_keylights.rs # invented .local or .lan name in a test fixture
+lan-ip sha256:bb466c99efaf56afc5efea8b5d3d024358b51c615d2d30dcf9cca5cba1109984 src-tauri/src/wall2_lightsync/bridge.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:552354592821b7e6b76f87d10c0cb4ff512ffed049dde0e40769a0bcf9f50c8d src-tauri/src/wall2_lightsync/bridge.rs # invented private-range address used as a test fixture or example
+tailnet-ip sha256:d72676dfa714edb2b89b8f62620535cb7fd76551ff25b25c48b2f8523ca7a6df src-tauri/src/wall2_lightsync/bridge.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+lan-ip sha256:26702f5a55cf837a9e456c664f8446e98715ff614c9c085c9014150f05ebfc9f src-tauri/src/wall2_lightsync/bridge.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:f5047344122f0dee9974ba6761e61c6b8649e1f3968d13a635ebbf7be53a3a0d src-tauri/src/wall2_lightsync/bridge.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:0808ba50df2f50d9da4b134b105f1a166ce99303a68a0a54fb5c36a2391f1617 src-tauri/src/wall2_lightsync/bridge.rs # invented private-range address used as a test fixture or example
+tailnet-ip sha256:9fee1dbd126b61ad5eb62f3d8f5e212f23c9b2e198dc972306821b4b2b9df745 src-tauri/src/wall2_lightsync/bridge.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+cloud-id sha256:666ff6ccaa5b3c07feaa3a95d3a4bd2c46ac9e9abdb09ca9133528d3dc1e8952 src-tauri/src/wall2_lightsync/bridge.rs # placeholder GUID in a test fixture
+lan-ip sha256:552354592821b7e6b76f87d10c0cb4ff512ffed049dde0e40769a0bcf9f50c8d src-tauri/src/wall2_lightsync/mod.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:4f4393c6b387ecd2aeb4127d432f243df37107617a8cdc8c8db24ceefc1a222c src-tauri/src/wall2_lightsync/mod.rs # invented private-range address used as a test fixture or example
+cloud-id sha256:e09ed30321be38bdaaa5f6bc4e3864b27b3765b758fe2f7dec8903790a7dbeec src-tauri/src/wall2_lightsync/mod.rs # placeholder GUID in a test fixture
+lan-ip sha256:4f4393c6b387ecd2aeb4127d432f243df37107617a8cdc8c8db24ceefc1a222c src-tauri/src/wall2_lightsync/nanoleaf.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:26702f5a55cf837a9e456c664f8446e98715ff614c9c085c9014150f05ebfc9f src-tauri/src/wall2_lightsync/stream.rs # invented private-range address used as a test fixture or example
+cloud-id sha256:e09ed30321be38bdaaa5f6bc4e3864b27b3765b758fe2f7dec8903790a7dbeec src-tauri/src/wall2_lightsync/stream.rs # placeholder GUID in a test fixture
+tailnet-host sha256:ea15bb64bfce4a33a36dd3fa04cbfa9e9899c64338a576e82d7536994c4aa099 src-tauri/src/wall2_meet/brief.rs # invented example host name, a test fixture
+tailnet-ip sha256:9fee1dbd126b61ad5eb62f3d8f5e212f23c9b2e198dc972306821b4b2b9df745 src-tauri/src/wall2_meet/brief.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+email sha256:928f99979f0fab7e209e274d5a0e2cfd4d4d6c2890f824e7ca7c0413a3af9d63 src-tauri/src/wall2_meet/brief.rs # invented address or URL userinfo used as a test fixture
+email sha256:6c96fad063f2a7d2bc344df771c0c44faee9e7b700e59d8aa03ebea4aca6bb45 src-tauri/src/wall2_meet/brief.rs # invented address or URL userinfo used as a test fixture
+email sha256:2ad1a4c3d9caab5de4b01e496fbffe2a2f38a1fc823e43966f6a8b3e75b5ae8f src-tauri/src/wall2_meet/brief.rs # invented address or URL userinfo used as a test fixture
+email sha256:24df45392c96223ee7e9b2904dfd608bbbd7b22f4d11632610a5e671778e215c src-tauri/src/wall2_meet/brief.rs # invented address or URL userinfo used as a test fixture
+email sha256:260d4cce70b6cb998b342d166ffa9112dfed42c9b5b4481b91bd92e7d5161182 src-tauri/src/wall2_meet/brief.rs # invented address or URL userinfo used as a test fixture
+email sha256:1cd81c323010e2513b4487ee967284408352f08270591a964244ef520e310460 src-tauri/src/wall2_meet/graph.rs # invented address or URL userinfo used as a test fixture
+email sha256:d51df5d5aae150bb03fa8119c06fc3ef1120cc74d4a0f33365ddaffca123ef32 src-tauri/src/wall2_meet/graph.rs # invented address or URL userinfo used as a test fixture
+email sha256:d33eeabd0dc4eb10de25fa24fead690fd61ef9d828561aaaf9afc2c0ec058866 src-tauri/src/wall2_meet/graph.rs # invented address or URL userinfo used as a test fixture
+cloud-id sha256:666ff6ccaa5b3c07feaa3a95d3a4bd2c46ac9e9abdb09ca9133528d3dc1e8952 src-tauri/src/wall2_meet/graph.rs # placeholder GUID in a test fixture
+cloud-id sha256:9af645a8fef33e6d34085cc69e0937d41d8b18c67d5f10cc9ff198b137b6e76a src-tauri/src/wall2_meet/graph.rs # placeholder GUID in a test fixture
+email sha256:80305c9bb1bb2480e03894350e0a8a366dcbdeb302e69e0817aa0743abd77054 src-tauri/src/wall2_meet/people.rs # invented address or URL userinfo used as a test fixture
+cloud-id sha256:666ff6ccaa5b3c07feaa3a95d3a4bd2c46ac9e9abdb09ca9133528d3dc1e8952 src-tauri/src/wall2_meet/service.rs # placeholder GUID in a test fixture
+cloud-id sha256:9af645a8fef33e6d34085cc69e0937d41d8b18c67d5f10cc9ff198b137b6e76a src-tauri/src/wall2_meet/service.rs # placeholder GUID in a test fixture
+email sha256:d0a5c6d598a0dd6dcb3f40bb2bd499bf1ed5a0f24884074a7b3562fb9f1a4b5b src-tauri/src/wall2_meet/teams.rs # invented address or URL userinfo used as a test fixture
+home-path sha256:efa1f375d76194fa51a3556a97e641e61685f914d446979da50a551a4333ffd7 src-tauri/src/wall2_omni.rs # invented user name or path fragment in a test fixture
+cloud-id sha256:cdbf3d40d2afeff2a68af5a6b696a88f3a09a0c85ea13eaa178757fbd1fdcd6f src-tauri/src/wall2_omni.rs # placeholder GUID in a test fixture
+home-path sha256:49915e0d7d4b402e3017d010bc1c0e83cac6c797d6c16e66340fe3268693a6a1 src-tauri/src/wall2_sharex.rs # invented user name or path fragment in a test fixture
+home-path sha256:7f3745b5501dc287583e703ba009008b39a706d63e510548ad657cb39f9330c6 src-tauri/src/wall2_sharex.rs # invented user name or path fragment in a test fixture
+cloud-id sha256:fae469073fcd1491bd5ac9f8c9fc5008395ca46475d70deb99cd554c3b70dafd src-tauri/src/wall2_sharex.rs # uninstall key of a third-party tool, public in its installer
+lan-ip sha256:725b4c8929840ff6c88be48f3ea31e88d7b44485de136c65a1b90965874d17d5 src-tauri/src/wall2_sonos.rs # invented private-range address used as a test fixture or example
+tailnet-ip sha256:6ab65ffd10199850b494580e8053a17586973372934a95c9f0dc77485eb6de78 src-tauri/src/wall2_sonos.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+lan-ip sha256:4247288eb95429c63952ad783e29ee35b52aad227ac16d87f3e24d943398d479 src-tauri/src/wall2_sonos.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:232337896e547ba449a0d201980f97f82be5d3f47ca80aad5f45e68599141270 src-tauri/src/wall2_sonos_read.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:8e099943f7370d7ecd46ad56442e02670e8ed1a8b2ba5c42a69f06f1c050189b src-tauri/src/wall2_sonos_read.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:63456bdaeb6d71032d8cc9e3b69bf5a778e7d3b38b94dba2a989fc4112f5a870 src-tauri/src/wall2_sonos_read.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:ee3871fb71e8bab7d7f5368d5472a6e34e63e80ce40a3d388431dc242e3a7fef src-tauri/src/wall2_sonos_read.rs # invented private-range address used as a test fixture or example
+lan-ip sha256:f5047344122f0dee9974ba6761e61c6b8649e1f3968d13a635ebbf7be53a3a0d src-tauri/src/wall2_sonos_read.rs # invented private-range address used as a test fixture or example
+internal-host sha256:0747d190c470d4f12cde74f9449aa19eacb1774d083e1be03b8e6849d91d42c6 src-tauri/src/wall2_sonos_read.rs # invented .local or .lan name in a test fixture
+email sha256:6dc01566f65014fc420cffe7d600402ab794789bcc3ba38b78bae702ec400a4f src-tauri/src/wall2_spotify.rs # invented address or URL userinfo used as a test fixture
+internal-host sha256:7a074695f1c7881d5ce1d8d042949fbb9408fb0b98bec4c5f4031fd50b1f0670 src-tauri/src/wall2_spotify.rs # invented .local or .lan name in a test fixture
+internal-host sha256:942e845d17fa4e2099ca72375d307b3c4fdaf0412dee2273434d2b02fbd1d1aa src-tauri/src/wall2_spotify.rs # invented .local or .lan name in a test fixture
+cloud-id sha256:3eb1bd439947eb762998e566ccc2e099c791118b2f40579cc4f7da2b5061b7f9 src-tauri/src/wall2_spotify.rs # placeholder GUID in a test fixture
+lan-ip sha256:bb466c99efaf56afc5efea8b5d3d024358b51c615d2d30dcf9cca5cba1109984 src-tauri/src/wall2_stagepop.rs # invented private-range address used as a test fixture or example
+cloud-id sha256:ebbda7cb94c4898ecf5f4e7cea8f962c01ca2e7308c7b073218429c49d13f7de src-tauri/src/wall2_stagepop.rs # placeholder GUID in a test fixture
+cloud-id sha256:de5ab626b552e99902bd2021c07fb9f08d4ae27ce82564eb0f86c363d3ad369f src-tauri/src/wall2_stagepop.rs # placeholder GUID in a test fixture
+tailnet-ip sha256:77412bfe4a7329ac9f3a1984be6ee5d04407d1b907dd533bd5663e8915651f29 src-tauri/src/wall2_studio.rs # invented address in the 100.64.0.0/10 or fd7a range, a test fixture
+email sha256:8cd0fbf78d360d6ca828eb655f90e79c3de14d0e7173327c5a8d83b5dbfba06f src-tauri/src/wall2_youtube.rs # invented address or URL userinfo used as a test fixture
+email sha256:289853425b2d588219687ef90bbf28aa7cbb3e7e251f7db079d7eaf7e90fd39d src-tauri/tauri.conf.json # icon file name with an at-2x suffix, not an address
+email sha256:289853425b2d588219687ef90bbf28aa7cbb3e7e251f7db079d7eaf7e90fd39d src-tauri/tauri.wall2.conf.json # icon file name with an at-2x suffix, not an address
+cloud-id sha256:bae760751ea88719b40a7b318100d5c961da80204400262107c37d8510146a20 src-tauri/tauri.wall2.conf.json # WiX upgradeCode, shipped inside every MSI, not a tenant or account id
+cloud-id sha256:bae760751ea88719b40a7b318100d5c961da80204400262107c37d8510146a20 wall/README.md # WiX upgradeCode, shipped inside every MSI, not a tenant or account id
+cloud-id sha256:3eb1bd439947eb762998e566ccc2e099c791118b2f40579cc4f7da2b5061b7f9 wall/README.md # placeholder GUID in a test fixture
+lan-ip sha256:e74209fc63031400684a5fd963a80e2ff44727eb56d206c4c81d940ddcf52a99 wall/scripts/areas/studio-lights.mjs # invented private-range address used as a test fixture or example
+home-path sha256:69bf8b246e27fd9a1da99f3f9fcf903250b9704bfc1711ac576c40726c39658d wall/src/agents/Lanes.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:f7d6a790d1662ac50eda0aa78f1f0403dbc2eb047c89288c53c155c38bd2f77c wall/src/agents/Lanes.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:f7d6a790d1662ac50eda0aa78f1f0403dbc2eb047c89288c53c155c38bd2f77c wall/src/rail/Rail.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:e89311307a80dea205e9e1eb50359ef11d02841b456694af20c638be5859ebec wall/src/screens/Home.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:7d1320cea954977675716c6e75bbea9b6021b1e8cb0b9d053f3fe51cd4d77f9b wall/src/screens/Home.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:c1a8a1105b2b79003bf2ff6de8b19dfa4682ea96f0b89fe5060d9ee055ce5777 wall/src/screens/Home.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:23ec8d10499d7467a6624018703a7de8271eaf812b6e0308c4c48b41dc1ea8c3 wall/src/screens/Home.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:25dc46a98e12b4daab972f5abc7366785e3d13581e5e356b1c60e7eaad201063 wall/src/screens/Home.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:3319fc0c6eaac458f46d7306eb0bc9f648f689531b06c9f807b54ee4ced60c40 wall/src/screens/Home.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:5d88c569d2370098e73150849dfd00558e22d05eb827ee0e2cfa3e4dc01e2227 wall/src/screens/Home.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:dd29442deca69f52c50006b831cb216edf78a7da33748f0a80ff19f2ebe57ecd wall/src/screens/Home.tsx # relative import path such as ../home/Name, not a home folder
+lan-ip sha256:d04c29ec8961cf6d52b8c71967fac9a3069d77183202c5fce93511705b12e3c5 wall/src/tools/keyLights.test.tsx # invented private-range address used as a test fixture or example
+lan-ip sha256:552354592821b7e6b76f87d10c0cb4ff512ffed049dde0e40769a0bcf9f50c8d wall/src/tools/lightSync.test.tsx # invented private-range address used as a test fixture or example
+home-path sha256:1fd4ca5b140c1f0fe6e716f7901fe7c6a5b6bede2f8556d826094b97c9e6b616 wall/src/tools/refresh.test.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:f7d6a790d1662ac50eda0aa78f1f0403dbc2eb047c89288c53c155c38bd2f77c wall/src/tools/refresh.test.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:f7d6a790d1662ac50eda0aa78f1f0403dbc2eb047c89288c53c155c38bd2f77c wall/src/tools/sources.test.ts # relative import path such as ../home/Name, not a home folder
+home-path sha256:f7d6a790d1662ac50eda0aa78f1f0403dbc2eb047c89288c53c155c38bd2f77c wall/src/tools/sources.ts # relative import path such as ../home/Name, not a home folder
+home-path sha256:3428d4df9e11225c17aa8abc965a074ad3104bff7ed83994350362181802a474 wall/src/tools/sources.ts # relative import path such as ../home/Name, not a home folder
+home-path sha256:8230a5e1680e0006f449aff98f47cc1d09e191730df00e3c9490faf11e3243de wall/src/unwind/OfficeSpeaker.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:01b0460f8a4d1da4544de4c8868eae1eb344867264067e13f328ce5ec9db0159 wall/src/unwind/OfficeSpeaker.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:3428d4df9e11225c17aa8abc965a074ad3104bff7ed83994350362181802a474 wall/src/unwind/OfficeSpeaker.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:1fd4ca5b140c1f0fe6e716f7901fe7c6a5b6bede2f8556d826094b97c9e6b616 wall/src/unwind/OfficeSpeaker.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:25dc46a98e12b4daab972f5abc7366785e3d13581e5e356b1c60e7eaad201063 wall/src/unwind/RoomCard.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:69bf8b246e27fd9a1da99f3f9fcf903250b9704bfc1711ac576c40726c39658d wall/src/unwind/StatusLine.test.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:f7d6a790d1662ac50eda0aa78f1f0403dbc2eb047c89288c53c155c38bd2f77c wall/src/unwind/StatusLine.test.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:69bf8b246e27fd9a1da99f3f9fcf903250b9704bfc1711ac576c40726c39658d wall/src/unwind/StatusLine.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:f7d6a790d1662ac50eda0aa78f1f0403dbc2eb047c89288c53c155c38bd2f77c wall/src/unwind/StatusLine.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:8230a5e1680e0006f449aff98f47cc1d09e191730df00e3c9490faf11e3243de wall/src/unwind/UnderClock.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:1fd4ca5b140c1f0fe6e716f7901fe7c6a5b6bede2f8556d826094b97c9e6b616 wall/src/unwind/UnderClock.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:25dc46a98e12b4daab972f5abc7366785e3d13581e5e356b1c60e7eaad201063 wall/src/unwind/Unwind.parts.test.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:3428d4df9e11225c17aa8abc965a074ad3104bff7ed83994350362181802a474 wall/src/unwind/officeSpeaker.test.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:8230a5e1680e0006f449aff98f47cc1d09e191730df00e3c9490faf11e3243de wall/src/unwind/soundRule.test.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:3428d4df9e11225c17aa8abc965a074ad3104bff7ed83994350362181802a474 wall/src/unwind/soundRule.test.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:8230a5e1680e0006f449aff98f47cc1d09e191730df00e3c9490faf11e3243de wall/src/unwind/useSpeakerVolume.ts # relative import path such as ../home/Name, not a home folder
+home-path sha256:3428d4df9e11225c17aa8abc965a074ad3104bff7ed83994350362181802a474 wall/src/unwind/useSpeakerVolume.ts # relative import path such as ../home/Name, not a home folder
+home-path sha256:1fd4ca5b140c1f0fe6e716f7901fe7c6a5b6bede2f8556d826094b97c9e6b616 wall/src/unwind/useSpeakerVolume.ts # relative import path such as ../home/Name, not a home folder
+email sha256:8ad63d0f0bbfe95f506740848ad315158bafc041f82244f78b1f24c16ada3fb1 wall/src/unwind/watch/model.test.ts # invented address or URL userinfo used as a test fixture
+home-path sha256:5edab621254c2efb5c6e37704216f6a598b2460473e2d69d7c24d2d3c1ddee51 wall/src/unwind/watch/own.test.tsx # relative import path such as ../home/Name, not a home folder
+email sha256:6dc01566f65014fc420cffe7d600402ab794789bcc3ba38b78bae702ec400a4f wall/src/unwind/watch/pinsLibrary.test.tsx # invented address or URL userinfo used as a test fixture
+email sha256:f88a8a1b247b5e9ce4298758e30260b9c2a0a08c67b1a4c2e14fc22e425c4bb9 wall/src/unwind/ytmusic/musicLists.test.ts # invented address or URL userinfo used as a test fixture
+home-path sha256:5edab621254c2efb5c6e37704216f6a598b2460473e2d69d7c24d2d3c1ddee51 wall/src/unwind/ytmusic/playback.test.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:9372c470eeadd5ecd9c3c74c2b3cb633f8e2f2fad799250a0f70d652b6b825e4 wall/src/work/forYou.ts # relative import path such as ../home/Name, not a home folder
+home-path sha256:f7d6a790d1662ac50eda0aa78f1f0403dbc2eb047c89288c53c155c38bd2f77c wall/src/work/forYou.ts # relative import path such as ../home/Name, not a home folder
+home-path sha256:3428d4df9e11225c17aa8abc965a074ad3104bff7ed83994350362181802a474 wall/src/work/wallActions.test.ts # relative import path such as ../home/Name, not a home folder
+home-path sha256:3428d4df9e11225c17aa8abc965a074ad3104bff7ed83994350362181802a474 wall/src/work/wallActions.ts # relative import path such as ../home/Name, not a home folder
+home-path sha256:25dc46a98e12b4daab972f5abc7366785e3d13581e5e356b1c60e7eaad201063 wall/src/zen/Dream.tsx # relative import path such as ../home/Name, not a home folder
+home-path sha256:25dc46a98e12b4daab972f5abc7366785e3d13581e5e356b1c60e7eaad201063 wall/src/zen/Zen.test.tsx # relative import path such as ../home/Name, not a home folder
+path-name *2x.png src-tauri/icons-ridgeline/128x128?2x.png # icon file name with an at-2x suffix, not an address
+path-name *2x.png src-tauri/icons/128x128?2x.png # icon file name with an at-2x suffix, not an address
+commit-identity sha256:1dc371329048a8dce3baff7ba71c00a7ae29fca00f69eab5045a2f30ed8187ef # public business address of the owner, used by squash merges on main
+commit-identity sha256:984be2ec509c2b6d5be1975f71795baebb754d73913c247a704673b3c2323ffd # public business address of the owner, used by squash merges on main
+email sha256:1dc371329048a8dce3baff7ba71c00a7ae29fca00f69eab5045a2f30ed8187ef commit* # public business address of the owner, in Co-authored-by trailers of squash merges
+email sha256:984be2ec509c2b6d5be1975f71795baebb754d73913c247a704673b3c2323ffd commit* # public business address of the owner, in Co-authored-by trailers of squash merges
+lan-ip sha256:edb785f1afeec4e108230b124f33c21952078486afe599f6dd6d460eef26c848 src-tauri/src/wall2_keylights.rs # invented private-range address (192.168.1.x) used in key light tests
+lan-ip sha256:552354592821b7e6b76f87d10c0cb4ff512ffed049dde0e40769a0bcf9f50c8d src-tauri/src/wall2_sonos_read.rs # invented private-range address (192.168.1.x) used in Sonos tests
+cloud-id sha256:bae760751ea88719b40a7b318100d5c961da80204400262107c37d8510146a20 src-tauri/tauri.conf.json # WiX upgradeCode: public, it ships in every MSI
