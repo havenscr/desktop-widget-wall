@@ -1233,11 +1233,16 @@
 .w-row.on .w-kind {
   color: var(--cyan);
 }
-/* A list name fits the 40 px row (FitTitle: one line, or two smaller ones) and fades if it still does not. */
+/* A row's name is one line (FitTitle steps it down to 16 px) and fades at its right edge if it still does not fit. The 2 px above and below keep a
+   faded name's descenders. */
 .w-label {
   min-width: 0;
   flex: 1;
   line-height: 1.1;
+}
+.w-label.one {
+  padding-block: 2px;
+  white-space: nowrap;
 }
 .w-on {
   flex: none;
@@ -5509,6 +5514,10 @@ button.sp-qrow:hover {
   top: 0;
   left: 0;
   z-index: 60;
+}
+/* Opened from inside the Library: above its panel. */
+.u-pin-menu.u-lib-menu[data-menu-over] {
+  z-index: 71;
 }
 .u-pin-menu.u-lib-menu button {
   /* Icon, label, and the chevron of a row that opens something: a third column, never a second grid row. */

@@ -22,6 +22,12 @@ import { UnwindView } from './testView';
 
 vi.setConfig({ testTimeout: 20_000 });
 
+/** The grown card in the list view: a row at rest is its name alone, the count, date and badge show while the card is hovered. */
+const growList = async () => {
+  act(() => useListView.getState().setHover('list'));
+  fireEvent.pointerEnter(document.querySelector('.w-card')!);
+  await flush(TALL_OPEN_MS + 50);
+};
 const flush = async (ms = 0) => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -214,7 +220,7 @@ describe('a saved item shows its real name as soon as the wall knows it', () => 
       try {
         render(<UnwindView />);
         await flush();
-        await flush();
+        await growList();
         const rows = [...document.querySelectorAll('.w-list li')].map((li) => li.textContent ?? '');
         const at = (label: string) => rows.findIndex((r) => r.includes(label));
         expect(at('Streaming now')).toBeLessThan(at('Plain upload'));
@@ -231,7 +237,7 @@ describe('a saved item shows its real name as soon as the wall knows it', () => 
       useListView.getState().setSort('uploaded');
       try {
         for (const mode of ['small', 'large'] as const) {
-          useListView.getState().setMode(mode);
+          useListView.getState().setHover(mode);
           const { unmount } = render(<UnwindView />);
           await flush();
           fireEvent.pointerEnter(document.querySelector('.w-card')!);
@@ -241,7 +247,7 @@ describe('a saved item shows its real name as soon as the wall knows it', () => 
           unmount();
         }
       } finally {
-        useListView.getState().setMode('list');
+        useListView.getState().setHover('small');
         useListView.getState().setSort('recent');
       }
     });

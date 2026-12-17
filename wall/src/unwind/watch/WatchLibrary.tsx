@@ -22,6 +22,9 @@ import { useOwnLists } from './ownLists';
 import type { SavedItem } from './saved';
 import { RowMenu } from './RowMenu';
 import { SortChip } from './SortChip';
+import { closeSongs, endLibrarySongs } from './songsOpen';
+import { SongsPage } from './SongsPage';
+import { useWatchSearch } from './searchStore';
 import { TagDots } from './TagDots';
 import { tabStops } from './tabStops';
 import { TagEditor } from './TagEditor';
@@ -31,7 +34,7 @@ import { useWatchStore } from './store';
 import { ChannelRow } from './ChannelRow';
 import { newestAtFor, useChannelStore } from './channelStore';
 
-/** The panel's size and place on the 2560 x 720 wall: 1220 x 630 at (1319, 20); its body holds three 296 px columns, or four 222 px tiles. */
+/** The panel's size and place on the 2560 x 720 wall: 1220 x 630 at (1319, 20); its body holds two 456 px or three 296 px columns, or four 222 px tiles. */
 const WHEEL_STEP_PX = 80;
 const WHEEL_QUIET_MS = 200;
 
@@ -39,18 +42,24 @@ export const LIB_BOX = { left: 1319, top: 20, width: 1220, height: 630 } as cons
 /** Rows in a column of the list and the small views (13 of 40 px, 8 of 64 px); one fewer 40 px row while a playlist's title stands above the body. */
 export const LIB_ROWS: Record<ListMode, number> = { list: 13, small: 8, large: 0 };
 
-/** One step of the column flow: a 296 px column and its 24 px gap. */
-export const COLUMN_STEP = 320;
+/** One step of the column flow: a column and its 24 px gap, by how many columns show (three of 296 px, or two of 456 px). */
+export const COLUMN_STEP = { 2: 480, 3: 320 } as const;
+
+/** The column flow of `total` items with room for `rows` in a column: two wide columns when they hold everything, else three; fewer items than fill them are spread evenly. */
+export function columnFlow(total: number, rows: number): { cols: 2 | 3; rows: number } {
+  const cols = total <= rows * 2 ? 2 : 3;
+  return { cols, rows: Math.max(1, Math.min(rows, Math.ceil(total / cols))) };
+}
 
 /** The first and last item the body shows in the column flow (1 based), for the foot line. */
-export function visibleRange(scrollLeft: number, rows: number, total: number): { first: number; last: number } {
-  const col = Math.round(scrollLeft / 320);
-  return { first: col * rows + 1, last: Math.min(total, (col + 3) * rows) };
+export function visibleRange(scrollLeft: number, rows: number, total: number, cols: 2 | 3 = 3): { first: number; last: number } {
+  const col = Math.round(scrollLeft / COLUMN_STEP[cols]);
+  return { first: col * rows + 1, last: Math.min(total, (col + cols) * rows) };
 }
 
 /**
  * The Library, the wide view of the Watch list: a panel over the right of the wall with a rail (what to look at), a filter
- * field, the sort and view switch the card shares, and the saved items in three columns (list, small) or four tiles across
+ * field, the sort the card shares, a view switch of its own, and the saved items in two or three columns (list, small) or four tiles across
  * (large). A playlist picked in the rail shows its title, its count and total length, and its videos. Every row keeps the card's
  * actions: play, rename, tags and link (the right-click menu), add to a playlist and remove.
  */
@@ -63,7 +72,10 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const view = useListView();
   const live = useLiveNow((s) => s.ids);
   const now = useNow();
-  const mode = view.mode;
+  const mode = view.library;
+  // The songs page opened from a row here: it takes the whole panel, and the Library waits under it, hidden, with its rail pick, words and scroll.
+  const songs = useWatchSearch((s) => (s.songs?.from === 'library' ? s.songs : null));
+  useEffect(() => endLibrarySongs, []);
   const [text, setText] = useState('');
   const [chosen, setPick] = useState<RailPick>(ALL_PICK);
   // The library renames in its own place: the card's `editing` (behind the panel) is never set from here.
@@ -126,9 +138,9 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
     setFrom(0);
   }, [pick, text, view.sort, mode]);
 
-  const rows = listId && mode === 'list' ? LIB_ROWS.list - 1 : LIB_ROWS[mode];
-  const paged = mode !== 'large' && shown.length > rows * 3;
-  const range = visibleRange(from, rows, shown.length);
+  const { cols, rows } = columnFlow(shown.length, listId && mode === 'list' ? LIB_ROWS.list - 1 : LIB_ROWS[mode]);
+  const paged = mode !== 'large' && shown.length > rows * cols;
+  const range = visibleRange(from, rows, shown.length, cols);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -136,7 +148,8 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       e.stopPropagation();
       if (e.defaultPrevented) return;
       e.preventDefault();
-      onClose();
+      if (songs) closeSongs();
+      else onClose();
       return;
     }
     if (e.key === 'Tab' && panelRef.current) {
@@ -151,6 +164,13 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
         (e.shiftKey ? last : first).focus();
       }
     }
+  };
+  /** The songs page covers the panel: nothing stays open over it. */
+  const putAway = () => {
+    setMenu(null);
+    setLooking(null);
+    setRowMenu(null);
+    setTagSheet(null);
   };
   const showError = (line: string) => {
     setError(line);
@@ -230,7 +250,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
               <TagDots tags={item.tags} label={item.label} mode={mode} />
               <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />
             </button>
-            <SongsButton list={{ kind: 'own', id: item.id, opener: rowOpener(item.id) }} name={item.label} first={onClose} />
+            <SongsButton list={{ kind: 'own', id: item.id, opener: rowOpener(item.id), from: 'library' }} name={item.label} first={putAway} />
             <button
               type="button"
               className="w-mini"
@@ -306,7 +326,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
                   <IconPlaylistAdd size={18} aria-hidden="true" />
                 </button>
               ) : item.kind === 'playlist' ? (
-                <SongsButton list={{ kind: 'playlist', id: item.id, opener: rowOpener(item.id) }} name={item.label} first={onClose} />
+                <SongsButton list={{ kind: 'playlist', id: item.id, opener: rowOpener(item.id), from: 'library' }} name={item.label} first={putAway} />
               ) : null}
               <button
                 type="button"
@@ -334,11 +354,11 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
     );
   };
 
-  const cls = `w-list lib-grid m-${mode}${listId ? ' with-title' : ''}`;
+  const cls = `w-list lib-grid m-${mode}${mode !== 'large' && cols === 2 ? ' two' : ''}${listId ? ' with-title' : ''}`;
   const style = mode === 'large' ? undefined : { gridTemplateRows: `repeat(${rows}, ${mode === 'list' ? 40 : 64}px)` };
   const root = (typeof document !== 'undefined' && document.querySelector('.stage')) || document.body;
   return createPortal(
-    <div ref={setPanelEl} className="lib" role="dialog" aria-modal="true" aria-label="Library" tabIndex={-1} onKeyDown={onKeyDown}>
+    <div ref={setPanelEl} className={`lib${songs ? ' songs' : ''}`} role="dialog" aria-modal="true" aria-label="Library" tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="lib-title">LIBRARY</div>
       <form className="lib-field" role="search" onSubmit={(e) => e.preventDefault()}>
         <IconSearch size={20} stroke={1.8} aria-hidden="true" className="lib-fieldicon" />
@@ -359,7 +379,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
         <SortChip value={view.sort} onPick={view.setSort} onEditTags={() => setTagSheet({ from: null })} />
       </div>
       <div className="lib-mode">
-        <ModeSwitch mode={mode} onMode={view.setMode} />
+        <ModeSwitch mode={mode} onMode={view.setLibrary} />
       </div>
       <span className="lib-count">{countLine(shown.length, listTotal, narrowed)}</span>
       <button type="button" className="lib-close" aria-label="Close the library" {...tip('Close the library (Escape)')} onClick={onClose}>
@@ -405,10 +425,11 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
             w.sum = 0;
             w.locked = true;
             w.dir = dir;
-            const last = Math.max(0, Math.ceil(shown.length / rows) - 3);
-            const col = Math.min(last, Math.max(0, Math.round(el.scrollLeft / COLUMN_STEP) + dir));
-            if (typeof el.scrollTo === 'function') el.scrollTo({ left: col * COLUMN_STEP });
-            else el.scrollLeft = col * COLUMN_STEP;
+            const step = COLUMN_STEP[cols];
+            const last = Math.max(0, Math.ceil(shown.length / rows) - cols);
+            const col = Math.min(last, Math.max(0, Math.round(el.scrollLeft / step) + dir));
+            if (typeof el.scrollTo === 'function') el.scrollTo({ left: col * step });
+            else el.scrollLeft = col * step;
           }}
         >
           {shown.map((item, i) => (
@@ -443,7 +464,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
           anchor={rowMenu.anchor}
           host={panel}
           byKeyboard={rowMenu.byKeyboard}
-          onSongs={() => (onClose(), openRowSongs(rowMenuItem))}
+          onSongs={() => openRowSongs(rowMenuItem, 'library')}
           onEdit={() => setLinking(rowMenu.key)}
           onEditTags={() => setTagSheet({ from: rowMenu.key })}
           onAdd={() => setMenu({ key: rowMenu.key, anchor: rowMenu.anchor })}
@@ -461,6 +482,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       {tagSheet && panel ? (
         <TagEditor host={panel} near={panel} back={() => (tagSheet.from ? rowOr(tagSheet.from) : panel.querySelector<HTMLElement>('.w-sortchip'))} onClose={() => setTagSheet(null)} />
       ) : null}
+      {songs ? <SongsPage key={`${songs.kind}:${songs.id}`} page={songs} /> : null}
       {menu && menuItem && panel ? <AddMenu video={savedVideo(menuItem)} anchor={menu.anchor} host={panel} onClose={() => setMenu(null)} /> : null}
     </div>,
     root,

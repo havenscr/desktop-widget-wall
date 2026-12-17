@@ -14,8 +14,8 @@ import { LATCH_MS } from '../work/useGuard';
 type ScrimState = { close: (() => void) | null; guard: boolean };
 const useScrimStore = create<ScrimState>(() => ({ close: null, guard: false }));
 
-/** What stays live above the scrim: the hover card the overlay's own controls use. */
-const STAYS_LIVE = '.hover-tip, .drawer-scrim';
+/** What stays live above the scrim: the hover card the overlay's own controls use, and a menu opened from inside the overlay. */
+const STAYS_LIVE = '.hover-tip, .drawer-scrim, [data-menu-over]';
 
 /** The root attribute the CSS and the window listeners read: set while the shield is up. */
 const OPEN_ATTR = 'data-drawer-open';

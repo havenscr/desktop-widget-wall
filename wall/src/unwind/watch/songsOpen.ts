@@ -52,6 +52,8 @@ export interface ListRef {
   count?: number | null;
   /** The `data-opener` of the control pressed: Back gives it the focus. */
   opener?: string | null;
+  /** Opened inside the open Library: the page is drawn there and Back returns to it. */
+  from?: 'library';
 }
 
 /**
@@ -69,17 +71,20 @@ export function openList(ref: ListRef): boolean {
   arriving = document.querySelector('.w-card') === null;
   if (arriving) resetWatchSearch();
   const s = useWatchSearch.getState();
-  const from = s.page ? 'channel' : s.open && s.found && !s.found.loading ? 'results' : 'list';
+  const from = ref.from ?? (s.page ? 'channel' : s.open && s.found && !s.found.loading ? 'results' : 'list');
   const top = document.querySelector('.w-card .ws-scroll')?.scrollTop ?? 0;
   const opener = ref.opener ?? null;
   // The count of the result it was opened from, else the one Listen keeps with its own lists. Never a read of its own.
   const told = ref.count ?? (ref.kind === 'playlist' ? useMusicLists.getState().lists.find((l) => l.id === ref.id)?.count : null);
   const count = typeof told === 'number' && Number.isFinite(told) && told > 0 ? Math.floor(told) : null;
-  watch.setTab('watch');
-  usePlaceStore.getState().setActive('unwind');
-  // The playlist editor and the follow view give the card up, as they do for a channel page.
-  useOwnLists.getState().setOpen(null);
-  setFollow(false);
+  // Inside the Library the page is drawn there: the card behind stays as it is.
+  if (from !== 'library') {
+    watch.setTab('watch');
+    usePlaceStore.getState().setActive('unwind');
+    // The playlist editor and the follow view give the card up, as they do for a channel page.
+    useOwnLists.getState().setOpen(null);
+    setFollow(false);
+  }
   opening += 1;
   useSongRows.setState(blank(ref.kind === 'playlist' ? ref.id : null), true);
   useWatchSearch.setState({
@@ -99,6 +104,14 @@ export function startWatchCard(): void {
   setTimeout(() => (arriving = false), 0);
 }
 
+/** The Library is closing: a songs page inside it ends with it, and the Library gives the focus back itself. */
+export function endLibrarySongs(): void {
+  if (useWatchSearch.getState().songs?.from !== 'library') return;
+  opening += 1;
+  useWatchSearch.setState({ songs: null });
+  useSongRows.setState(blank(null), true);
+}
+
 /** Leave the songs page for what it opened over: the results (they put their own scroll and focus back), the channel page or the list. */
 export function closeSongs(): void {
   const { songs } = useWatchSearch.getState();
@@ -107,9 +120,18 @@ export function closeSongs(): void {
   useWatchSearch.setState({ songs: null });
   useSongRows.setState(blank(null), true);
   if (songs.from !== 'results' && songs.opener) {
-    const { opener } = songs;
+    const { opener, from } = songs;
     // A row that is no longer shown (filtered out, or only in the Library) leaves the focus on the list's first row, never on the page.
-    setTimeout(() => (openerEl(opener) ?? document.querySelector<HTMLElement>('.w-card .w-play, .w-card .w-paste'))?.focus(), 0);
+    setTimeout(() => {
+      // The card behind the Library may hold the same row: the focus stays in the Library.
+      const lib = from === 'library' ? document.querySelector<HTMLElement>('.lib') : null;
+      const to = lib ? (openerEl(opener, lib) ?? lib.querySelector<HTMLElement>('.lib-filter')) : (openerEl(opener) ?? document.querySelector<HTMLElement>('.w-card .w-play, .w-card .w-paste'));
+      // A chevron in the Library's list and small views is only drawn while its row is hovered or holds the focus: the row's name first, then the chevron.
+      if (lib && to) to.closest('.w-row')?.querySelector<HTMLElement>('.w-play')?.focus({ preventScroll: true });
+      to?.focus({ preventScroll: lib !== null });
+      // Nothing there could take it (a row that cannot play during a call): the panel does, so Escape still closes the Library.
+      if (lib && !lib.contains(document.activeElement)) lib.focus({ preventScroll: true });
+    }, 0);
   }
 }
 

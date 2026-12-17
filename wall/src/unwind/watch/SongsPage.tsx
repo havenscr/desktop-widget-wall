@@ -11,7 +11,7 @@ import { RowSkeletons, YtEmpty, YtState, YtThumb } from '../ytmusic/YtParts';
 import { useLibraryMenu } from './libraryMenuModel';
 import { openInBrowser, openMusicList } from './openInBrowser';
 import { useOwnLists } from './ownLists';
-import { useOwnView } from './ownPlay';
+import { setFollow, useOwnView } from './ownPlay';
 import { PinButton } from './PinButton';
 import { LookCover, PlaylistCover } from './PlaylistCover';
 import { ownThumb } from './OwnParts';
@@ -31,8 +31,8 @@ const PLAY_MIXED_TIP = 'Play it on the wall in a random order: shuffle is on for
 const SHUFFLE_TIP = 'Play it in a random order';
 const SHUFFLE_KEEPS_TIP = 'Play it in a random order, and keep shuffle on for this playlist';
 const NONE_TIP = 'None of these videos plays outside YouTube';
-/** The cards open beside the card, so they never cover a row. */
-const OUTSIDE = { beside: '.w-card' } as const;
+/** The cards open beside the card (or the Library, when the page is in it), so they never cover a row. */
+const OUTSIDE = { beside: '.w-card, .lib' } as const;
 const NO_ROWS: YtVideo[] = [];
 
 /** "41 videos", or "50+ videos" while only the first pages are counted; no number before a read has answered (`known`). */
@@ -117,7 +117,7 @@ export function SongsPage({ page }: { page: SongsPageRef }) {
   const none = loaded && !read.loading && !read.problem && !rows.some(playable) && !more;
   const off = none || wait;
   const playTip = wait ? CALL_TIP : none ? NONE_TIP : null;
-  const backTo = page.from === 'results' ? 'Results' : page.from === 'channel' ? 'Channel' : 'Watch list';
+  const backTo = page.from === 'results' ? 'Results' : page.from === 'channel' ? 'Channel' : page.from === 'library' ? 'Library' : 'Watch list';
   const count = own ? rows.length : (page.count ?? rows.length);
   const line = `${countLine(count, !own && page.count === null && more, music, loaded && !read.problem)}${mixed ? ' · Shuffle is on' : ''}`;
   const art = safeThumb(page.cover) ? page.cover : null;
@@ -133,15 +133,19 @@ export function SongsPage({ page }: { page: SongsPageRef }) {
     setOpenFailed(true);
     failTimer.current = setTimeout(() => setOpenFailed(false), 5000);
   };
+  // A wall-made playlist that starts turns the card to its follow view, which would take the Library down with the list.
+  const stay = () => page.from === 'library' && setFollow(false);
   const play = (shuffle: boolean) => {
     if (off) return;
-    if (own) playOwnList(id, shuffle);
-    else playList(id, name, shuffle);
+    if (own) {
+      playOwnList(id, shuffle);
+      stay();
+    } else playList(id, name, shuffle);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     // A menu of this card closes first. One open anywhere else on the wall is not this page's to wait for.
-    const card = root.current?.closest('.w-card') ?? root.current;
+    const card = root.current?.closest('.w-card, .lib') ?? root.current;
     const from = useLibraryMenu.getState().open?.source;
     if (card?.querySelector('.w-pop, .u-pin-menu') || (from && card?.contains(from))) return;
     e.preventDefault();
@@ -199,8 +203,10 @@ export function SongsPage({ page }: { page: SongsPageRef }) {
             {...card}
             onClick={() => {
               if (wait) return;
-              if (own) playOwnSong(id, v.id);
-              else playSong(id, name, v.id, i);
+              if (own) {
+                playOwnSong(id, v.id);
+                stay();
+              } else playSong(id, name, v.id, i);
             }}
           >
             {cells}

@@ -116,7 +116,7 @@ export interface ChannelPageRef { id: string; name: string; pic: string | null; 
 
 /**
  * A songs page: a YouTube playlist or album, or a playlist made on the wall (`own`), with what was known of it when it was
- * opened. `from` is what its Back goes to, `opener` the control that opened it.
+ * opened. `from` is what its Back goes to (`library`: the page is drawn inside the open Library, and the card behind it stays as it is), `opener` the control that opened it.
  */
 export interface SongsPageRef {
   kind: 'playlist' | 'own';
@@ -126,7 +126,7 @@ export interface SongsPageRef {
   cover: string | null;
   /** How many songs YouTube said it holds, when known. */
   count: number | null;
-  from: 'results' | 'channel' | 'list';
+  from: 'results' | 'channel' | 'list' | 'library';
   opener: string | null;
 }
 

@@ -59,7 +59,9 @@ function measureWatchListV2() {
     if (Math.abs(l.top - c.top - 139.5 - extra) > 2) fails.push('the list starts ' + r0(l.top - c.top) + ' px under the card top (' + (139.5 + extra) + ')');
     if (field && l.top < field.getBoundingClientRect().bottom - 0.5) fails.push('the list runs into the search box');
     const rows = [...list.querySelectorAll('.w-row')];
-    for (const li of rows) { const b = li.getBoundingClientRect(); if (Math.abs(b.height - 40) > 1.5) { fails.push('a row is ' + r0(b.height) + ' px tall (40)'); break; } }
+    // A menu open in the card grows it, and the grown card shows its own view: small pictures unless another was picked.
+    const rowH = list.classList.contains('m-small') ? 64 : 40;
+    for (const li of rows) { const b = li.getBoundingClientRect(); if (Math.abs(b.height - rowH) > 1.5) { fails.push('a row is ' + r0(b.height) + ' px tall (' + rowH + ')'); break; } }
     if (list.clientHeight < 159) fails.push('the list shows less than four whole rows (' + r0(list.clientHeight) + ' px)');
   } else fails.push('no list');
   const n = card.querySelector('.u-card-head .u-xs');
@@ -104,7 +106,7 @@ function measureWatchListV2() {
     if (b.left < c.left - 0.5 || b.right > c.right + 0.5 || b.top < c.top - 0.5 || b.bottom > c.bottom + 0.5) fails.push('the sort menu leaves the card');
     const opts = [...menu.querySelectorAll('[role="option"], [role="menuitemradio"]')];
     const orders = [...menu.querySelectorAll('[role="option"], [role="group"][aria-label="Order"] [role="menuitemradio"]')];
-    const groups = [...menu.querySelectorAll('.w-sortgroup [role="menuitemradio"]')];
+    const groups = [...menu.querySelectorAll('.w-sortby [role="menuitemradio"]')];
     if (orders.length !== 7) fails.push('the sort menu has ' + orders.length + ' orders (7)');
     if (groups.length !== 4) fails.push('the sort menu has ' + groups.length + ' Group by choices (4: None, Type, Tag, Playlist)');
     if (menu.querySelector('[aria-selected]')) fails.push('the sort menu marks a choice aria-selected (two radio groups use aria-checked)');
@@ -255,7 +257,7 @@ function measureWatchGrown() {
 /**
  * Runs in the page. The grown card in one of its three views: the switch (122 x 32, three 40 px cells, one pressed and
  * it the view shown), the header's labels each on one line, the rows all one height in a view (list 40, small 64, large
- * 197), the pictures at their size (96 x 54 small, 229 x 129 large) and whole inside the list's sides, the two large
+ * 181), the pictures at their size (96 x 54 small, 229 x 129 large) and whole inside the list's sides, the two large
  * tiles across inside the card padding, every label inside the card padding, titles whole (no data-cut) and the lines
  * under them not overflowing in the small and large views, tag pills clear of the title and inside the picture in the
  * large view, a glyph tile for what has no picture, and no text under 16 px.
@@ -313,7 +315,7 @@ function measureWatchModes() {
   const r0 = (n) => Math.round(n * 10) / 10;
   const name = (e) => String((e.className && e.className.baseVal) || e.className || e.tagName);
   // The one place the sizes of each view are written in this check: the row's height and the picture's size.
-  const ROWS = { list: 40, small: 64, large: 197 };
+  const ROWS = { list: 40, small: 64, large: 181 };
   const PICS = { small: [96, 54], large: [229, 129] };
   const c = card.getBoundingClientRect();
   const l = list.getBoundingClientRect();
@@ -367,8 +369,8 @@ function measureWatchModes() {
     if (q.right > row.right + 0.5) { fails.push('a label (' + name(e) + ') runs past its row'); break; }
   }
   if (mode !== 'list') {
-    // Titles whole: none cut (FitTitle's data-cut), and no line under a title wider than its box.
-    const cut = list.querySelectorAll('.w-label[data-cut]');
+    // Titles on one line: a long one fades at the end (FitTitle's data-cut="x") with 96 px or more showing, and no line under a title is wider than its box.
+    const cut = [...list.querySelectorAll('.w-label[data-cut]')].filter((e) => e.getAttribute('data-cut') !== 'x' || e.clientWidth < 96);
     if (cut.length) fails.push('the title "' + cut[0].textContent.trim() + '" is cut (' + cut.length + ' title(s) with data-cut)');
     for (const e of list.querySelectorAll('.w-sub')) if (e.scrollWidth > e.clientWidth + 1) { fails.push('the line "' + e.textContent.trim() + '" runs past its box (' + e.scrollWidth + ' > ' + e.clientWidth + ' px)'); break; }
   }
@@ -513,7 +515,7 @@ function measureWatchLibrary() {
     rows = items.length;
     const gb = grid.getBoundingClientRect();
     const seen = items.filter((e) => { const b = e.getBoundingClientRect(); return b.left >= gb.left - 1 && b.right <= gb.right + 1 && b.top >= gb.top - 1 && b.bottom <= gb.bottom + 1; });
-    const want = { list: 40, small: 64, large: 197 }[mode];
+    const want = { list: 40, small: 64, large: 181 }[mode];
     for (const e of items) { const h = e.getBoundingClientRect().height; if (Math.abs(h - want) > 1.5) { fails.push('a row is ' + r0(h) + ' px tall (' + want + ' in the ' + mode + ' view)'); break; } }
     const lefts = [...new Set(seen.map((e) => Math.round(e.getBoundingClientRect().left)))].sort((a, b) => a - b);
     cols = lefts.length;
@@ -524,9 +526,10 @@ function measureWatchLibrary() {
       if (hs.size > 1) fails.push('tiles differ in height (' + [...hs].join(', ') + ')');
     } else {
       if (cols !== 3 && rows >= 3 * (mode === 'list' ? 12 : 8)) fails.push('the ' + mode + ' view has ' + cols + ' columns in view (3)');
-      for (const e of items) { const w = e.getBoundingClientRect().width; if (Math.abs(w - 296) > 1.5) { fails.push('a column is ' + r0(w) + ' px wide (296)'); break; } }
-      if (lefts.length > 1 && Math.abs(lefts[1] - lefts[0] - 320) > 1.5) fails.push('the columns are ' + (lefts[1] - lefts[0]) + ' px apart (320)');
-      const perCol = { list: titled ? 12 : 13, small: 8 }[mode];
+      const wide = document.querySelector('.lib-grid.two') ? 456 : 296; for (const e of items) { const w = e.getBoundingClientRect().width; if (Math.abs(w - wide) > 1.5) { fails.push('a column is ' + r0(w) + ' px wide (' + wide + ')'); break; } }
+      if (lefts.length > 1 && Math.abs(lefts[1] - lefts[0] - wide - 24) > 1.5) fails.push('the columns are ' + (lefts[1] - lefts[0]) + ' px apart (' + (wide + 24) + ')');
+      // Fewer items than fill the columns are spread evenly over them.
+      const perCol = Math.min({ list: titled ? 12 : 13, small: 8 }[mode], Math.ceil(rows / (document.querySelector('.lib-grid.two') ? 2 : 3)));
       const col0 = seen.filter((e) => Math.round(e.getBoundingClientRect().left) === lefts[0]).length;
       if (rows > perCol && col0 !== perCol) fails.push('a column holds ' + col0 + ' rows (' + perCol + ')');
     }
@@ -536,7 +539,7 @@ function measureWatchLibrary() {
       if (a.left < b.left - 0.5 || a.right > b.right + 0.5 || a.top < b.top - 0.5 || a.bottom > b.bottom + 0.5) { fails.push('a picture leaves its box'); break; }
     }
     for (const t of seen.flatMap((e) => [...e.querySelectorAll('.w-label')])) {
-      if (t.hasAttribute('data-cut')) { fails.push('the title "' + t.textContent + '" is cut'); break; }
+      if (t.hasAttribute('data-cut') && (t.getAttribute('data-cut') !== 'x' || t.clientWidth < 96)) { fails.push('the title "' + t.textContent + '" is cut'); break; }
     }
     for (const t of seen.flatMap((e) => [...e.querySelectorAll('.w-sub')])) {
       if (t.scrollWidth > t.clientWidth + 1) { fails.push('the line "' + t.textContent + '" runs past its box'); break; }
@@ -547,11 +550,13 @@ function measureWatchLibrary() {
       hovered++;
       const lab = row.querySelector('.w-label');
       if (!lab) continue;
-      if (lab.scrollHeight > lab.clientHeight + 1 || lab.scrollWidth > lab.clientWidth + 1 || lab.hasAttribute('data-cut')) { fails.push('the hovered row title "' + lab.textContent + '" is cut (' + lab.scrollHeight + ' > ' + lab.clientHeight + ' px)'); break; }
+      const faded = lab.getAttribute('data-cut') === 'x' && lab.clientWidth >= 96;
+      if (lab.scrollHeight > lab.clientHeight + 1 || (!faded && (lab.scrollWidth > lab.clientWidth + 1 || lab.hasAttribute('data-cut')))) { fails.push('the hovered row title "' + lab.textContent + '" is cut (' + lab.scrollHeight + ' > ' + lab.clientHeight + ' px)'); break; }
       const text = document.createRange(); text.selectNodeContents(lab);
       const shown = [...row.querySelectorAll(':scope > .w-mini')].filter((b) => b.getBoundingClientRect().width > 0);
       const edge = Math.min(...shown.map((b) => b.getBoundingClientRect().left));
-      if (shown.length && text.getBoundingClientRect().right > edge - 4) { fails.push('the hovered row title "' + lab.textContent + '" runs under its actions (ends at ' + r0(text.getBoundingClientRect().right) + ', the actions start at ' + r0(edge) + ')'); break; }
+      const end = Math.min(text.getBoundingClientRect().right, faded ? lab.getBoundingClientRect().right : Infinity);
+      if (shown.length && end > edge - 4) { fails.push('the hovered row title "' + lab.textContent + '" runs under its actions (ends at ' + r0(end) + ', the actions start at ' + r0(edge) + ')'); break; }
     }
   }
   const foot = panel.querySelector('.lib-foot');

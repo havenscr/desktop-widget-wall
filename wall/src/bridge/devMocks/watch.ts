@@ -39,7 +39,8 @@ import { registerWatchSearchMocks } from './watchSearches';
  *   ?watch=mock               the poster in place of the frame; opens Watch
  *   ?wlist=none|three|many|full|default   nothing saved, three items, 62 mixed items with tags, views and lengths, the full 200 (default three), or
  *                             a video and a live stream that still carry their kind's default label
- *   ?wmode=list|small|large  the grown card's saved view (default list)
+ *   ?wmode=list|small|large  the saved view of the grown card and of the Library (default small and large)
+ *   ?wrest=list|small  the saved view of the card at rest (default list)
  *   ?wchip=all|live|video|playlist|twitch  the filter chip the list was left on (default all); the grown card shows it as a pill with an x
  *   ?wcover=1                the list holds own playlists of 12, 5, 4, 3, 1 and 0 videos and two YouTube playlists (add `youtube=in` so the
  *                             YouTube ones read their first page and show a mosaic); drawn pictures, no request leaves the page
@@ -517,12 +518,12 @@ export function registerWatchMocks(): void {
   // The feeds answer on every mock wall (unknown ids get no answer), so a channel followed from the mock search reads its uploads.
   registerChannelMocks();
   if (knob('wchan')) registerChannelResolveMock();
-  // The channel page draws its uploads' pictures from the id: drawn motifs, so no request leaves the page.
+  // The hovered card and the Library show pictures by default, and the channel page its uploads': drawn from the id, so no request leaves the page.
+  ownThumb.url = drawnThumb;
   if (knob('wchanpage')) ownThumb.url = (id) => (/^chv\d{8}$/.test(id) ? motif(Number(id.slice(3)) * 5 + 1) : drawnThumb(id));
   framePoster.render = knob('wposter') === 'bright' ? brightPoster : poster;
   const list = knob('wlist') ?? 'three';
   const ownState = knob('wown');
-  if (ownState || knob('wmode') || knob('wgroup') || knob('wcover')) ownThumb.url = drawnThumb;
   try {
     const ytOwnKnob = knob('ytown');
     const yt = ytOwnKnob ? ytOwn(ytOwnKnob) : null;
@@ -571,14 +572,15 @@ export function registerWatchMocks(): void {
       ownThumb.url = drawnThumb;
       pinArt.src = pins === 'mixedbroken' ? (a) => (a.includes('scdn.co') ? 'data:image/png;base64,broken' : drawnPin(a)) : drawnPin;
     }
-    // `?wmode=list|small|large`: the view the grown card was left in (the card at rest is always the list).
+    // `?wmode=list|small|large`: the view the grown card and the Library were left in (`wrest`: the card at rest).
     // The last `wmode` wins, so a fit break can append one that overrides the variant's.
     const wmode = new URLSearchParams(window.location.search).getAll('wmode').pop() ?? null;
     // `?wgroup=none|type|tag|playlist`: the grouping the grown card was left in (default none).
     const wgroup = new URLSearchParams(window.location.search).getAll('wgroup').pop() ?? null;
     // `?wchip=live|video|...`: the filter chip the list was left on.
     const wchip = new URLSearchParams(window.location.search).getAll('wchip').pop() ?? null;
-    if (wmode || wgroup || wchip) localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ ...(wmode ? { mode: wmode } : {}), ...(wgroup ? { group: wgroup } : {}), ...(wchip ? { chip: wchip } : {}) }));
+    const wrest = knob('wrest');
+    if (wmode || wgroup || wchip || wrest) localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ ...(wmode ? { hover: wmode, library: wmode } : {}), ...(wgroup ? { group: wgroup } : {}), ...(wchip ? { chip: wchip } : {}), ...(wrest ? { rest: wrest } : {}) }));
     else localStorage.removeItem(LISTVIEW_KEY);
     const vol = Number(knob('wvol'));
     if (knob('wvol') !== null && Number.isFinite(vol)) localStorage.setItem(VOLUME_KEY, String(Math.min(100, Math.max(0, Math.round(vol)))));

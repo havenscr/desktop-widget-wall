@@ -462,22 +462,31 @@ describe('the openers, and the way back to each', () => {
     expect($$('[role="menu"] [role="menuitem"]').map((e) => e.textContent)).not.toContain('Songs');
   });
 
-  it('the Library closes and the page opens in the card, with the focus', async () => {
+  it('the Library holds the page itself: Back returns to it as it was, and closing it ends the page', async () => {
     act(() => void fireEvent.pointerEnter($('.w-card')!));
     await flush(2000);
     await click($('.w-openlib'));
     await flush(600);
-    expect($('.lib')).not.toBeNull();
+    fireEvent.change($('.lib-filter')!, { target: { value: 'week' } });
+    const grid = $('.lib-grid');
     await click(chevron('Weekend list', '.lib'));
     await flush(600);
-    expect($('.lib')).toBeNull();
-    expect(page()).not.toBeNull();
-    expect(page()!.contains(document.activeElement)).toBe(true);
-    // Back is to the list, not to the Library.
+    expect($('.lib .w-songspage')!.contains(document.activeElement)).toBe(true);
+    expect($('.w-card .w-songspage')).toBeNull();
+    expect($('.w-card .w-list')).not.toBeNull();
+    expect($('.lib .sp-back')!.getAttribute('aria-label')).toBe('Back to Library');
     await escape();
     await flush(600);
+    expect($('.lib .w-songspage')).toBeNull();
+    expect($('.lib-grid')).toBe(grid);
+    expect(($('.lib-filter') as HTMLInputElement).value).toBe('week');
+    expect(document.activeElement).toBe(chevron('Weekend list', '.lib'));
+    await click(chevron('Weekend list', '.lib'));
+    await flush(600);
+    await click($('.lib-close'));
+    await flush(600);
     expect($('.lib')).toBeNull();
-    expect(document.activeElement).toBe(chevron('Weekend list'));
+    expect(useWatchSearch.getState().songs).toBeNull();
   });
 
   it('a channel page is still there, under the songs page, with its tab', async () => {

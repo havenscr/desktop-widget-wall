@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TALL_OPEN_MS } from '../spotify/model';
+import { useListView } from './listViewStore';
 import { mocks } from '../../bridge/tauri';
 import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
 import { resetNowPlaying } from '../../music/store';
@@ -27,6 +29,12 @@ const SINGLE = 'Ab3dEfGh1jK';
 const V = (n: number) => `mockvideo${String(n).padStart(2, '0')}`;
 const items = (n: number, known = true) => Array.from({ length: n }, (_, i) => (known ? { id: V(i + 1), title: `Video ${i + 1}`, channel: `Channel ${i + 1}`, seconds: 600 + i } : { id: V(i + 1) }));
 
+/** The grown card in the list view: a row at rest is its name alone, the count, date and badge show while the card is hovered. */
+const growList = async () => {
+  act(() => useListView.getState().setHover('list'));
+  fireEvent.pointerEnter(document.querySelector('.w-card')!);
+  await flush(TALL_OPEN_MS + 50);
+};
 const flush = async (ms = 0) => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -114,6 +122,8 @@ describe('the list', () => {
     own().load();
     render(<UnwindView />);
     await flush();
+    expect(document.querySelector('.w-list .w-count')).toBeNull();
+    await growList();
     expect(within(row('Friday wind down')).getByText('12 videos')).toBeTruthy();
     expect(row('Friday wind down').querySelector('.own-tile')).not.toBeNull();
     expect(within(row('Slow mornings')).getByText('5 videos')).toBeTruthy();
@@ -128,6 +138,7 @@ describe('the list', () => {
     seed({ friday: 1 });
     render(<UnwindView />);
     await flush();
+    await growList();
     expect(within(row('Friday wind down')).getByText('1 video')).toBeTruthy();
   });
 

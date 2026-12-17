@@ -257,7 +257,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const inCall = useSignalStore((s) => s.call !== null);
   const page = useWatchSearch((s) => s.page);
   const searching = useWatchSearch((s) => s.open);
-  const songs = useWatchSearch((s) => s.songs);
+  // A songs page opened in the Library is drawn there: the card behind stays the list it was.
+  const songs = useWatchSearch((s) => (s.songs?.from === 'library' ? null : s.songs));
   const recent = useWatchSearch((s) => s.history) && !searching && !page && !songs;
   const historyTab = useWatchSearch((s) => s.historyTab);
   const resetNonce = useWatchSearch((s) => s.resetNonce);
@@ -381,8 +382,9 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const view = useListView();
   const live = useLiveNow((s) => s.ids);
   const now = useNow();
-  // The chosen view shows while the card is grown and while it shrinks back (`expanded`); at rest the card is always the plain list.
-  const mode = viewFor(expanded, view.mode);
+  // The hover view shows while the card is grown and while it shrinks back (`expanded`), the rest view at rest.
+  const mode = viewFor(expanded, view.hover, view.rest);
+  const rest = !expanded;
   // Focus that was on the view switch when it went away (the card shrank, or search took its place) lands on the first row or the field, never on the page.
   const switchHeld = useRef(false);
   useLayoutEffect(() => {
@@ -409,7 +411,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   // Groups fold the grown card's rows (in memory only: a folded group opens again with the page).
   const grouping = expanded ? view.group : 'none';
   // A view or grouping chosen at rest only shows while the card is grown, so choosing one grows the card now.
-  const chooseMode = (m: ListMode) => (view.setMode(m), onGrow());
+  const chooseMode = (m: ListMode) => (view.setHover(m), onGrow());
   const chooseGroup = (g: GroupBy) => (view.setGroup(g), onGrow());
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   // A renamed tag's group stays folded or open as it was (`tagMove` is followed once, before the list is drawn).
@@ -728,7 +730,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           {countLine(shown.length, saved.length, narrowed)}
         </span>
         {newButton(false)}
-        <ModeSwitch mode={view.mode} onMode={chooseMode} onHold={(held) => (switchHeld.current = held)} />
+        <ModeSwitch mode={view.hover} onMode={chooseMode} onHold={(held) => (switchHeld.current = held)} />
         <button ref={openLib} type="button" className="w-openlib" aria-label="Open the library" aria-haspopup="dialog" aria-expanded={libOpen} {...tip('Open the library: the whole list on a wide panel')} onClick={() => setLibOpen(true)}>
           <IconArrowsMaximize size={18} aria-hidden="true" />
         </button>
@@ -736,7 +738,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
       {field}
       {errLine}
       {offerLine}
-      {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} group={view.group} onGroup={chooseGroup} expanded={grownNow} onMore={onGrow} onEditTags={() => setTagSheet({ from: null })} /> : null}
+      {saved.length > 0 ? <ListChips counts={counts} chip={chip} sort={view.sort} onChip={view.setChip} onSort={view.setSort} group={view.group} onGroup={chooseGroup} rest={view.rest} onRest={view.setRest} expanded={grownNow} onMore={onGrow} onEditTags={() => setTagSheet({ from: null })} /> : null}
       <ul className={`w-list${list.more ? ' more' : ''}${mode === 'list' ? '' : ` m-${mode}`}`} ref={list.ref} onScroll={list.check}>
         {draft ? (
           <li key="draft">
@@ -792,7 +794,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                     disabled={inCall && !here}
                     title={inCall && !here ? 'Video waits until the call ends' : here ? `${item.label} is playing. Show it.` : count === 0 ? 'Empty: click to add videos' : `Play ${item.label} (your playlist)`}
                     aria-pressed={here}
-                    aria-label={rowName(item, view.sort, now, live)}
+                    aria-label={`${rowName(item, view.sort, now, live)}${here && rest && mode === 'small' ? ', playing' : ''}`}
                     onClick={() => {
                       other();
                       if (here) setFollow(true);
@@ -801,16 +803,17 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                     }}
                   >
                     <RowLead item={item} mode={mode} glyph={<KindIcon kind="own" />} tipProps={tip(kindName('own'))} />
-                    <RowText item={item} mode={mode} tags={item.tags} sub={countText(count)} when={rowDate(item, view.sort, now, mode === 'list', live)}>
+                    <RowText item={item} mode={mode} rest={rest} tags={item.tags} sub={countText(count)} when={rowDate(item, view.sort, now, mode === 'list', live)}>
                       {item.label}
                     </RowText>
                     <TagDots tags={item.tags} label={item.label} mode={mode} />
-                    <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />
-                    {here ? (
+                    {rest ? null : <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />}
+                    {/* At rest beside a small picture the place pill would take the name's room: the teal row says it, and its spoken name. */}
+                    {here && !(rest && mode === 'small') ? (
                       <span className="own-pill" title={`Video ${own!.place} of ${own!.count}`}>
                         {own!.place} of {own!.count}
                       </span>
-                    ) : mode === 'list' ? (
+                    ) : mode === 'list' && !rest ? (
                       <span className="w-count">{countText(count)}</span>
                     ) : null}
                   </button>
@@ -851,6 +854,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                 rowKey={key}
                 item={item}
                 mode={mode}
+                rest={rest}
                 now={now}
                 inCall={inCall}
                 playingId={playing?.kind === 'video' ? playing.id : null}
@@ -880,12 +884,12 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
                   onClick={() => (other(), on ? undefined : st.play(item))}
                 >
                   <RowLead item={item} mode={mode} glyph={<KindIcon kind={item.kind} />} tipProps={tip(kindName(item.kind))} />
-                  <RowText item={item} mode={mode} tags={item.tags} when={rowDate(item, view.sort, now, mode === 'list', live)}>
+                  <RowText item={item} mode={mode} rest={rest} tags={item.tags} when={rowDate(item, view.sort, now, mode === 'list', live)}>
                     {item.label}
                   </RowText>
                   <TagDots tags={item.tags} label={item.label} mode={mode} />
-                  <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />
-                  {item.kind === 'playlist' && mode === 'list' && !rowDate(item, view.sort, now, true, live) ? <span className="w-count">YouTube</span> : null}
+                  {rest ? null : <RowWhen when={rowDate(item, view.sort, now, true, live)} mode={mode} />}
+                  {item.kind === 'playlist' && mode === 'list' && !rest && !rowDate(item, view.sort, now, true, live) ? <span className="w-count">YouTube</span> : null}
                   {on ? <span className="w-on">On</span> : null}
                 </button>
                 {item.kind === 'video' ? (
@@ -1053,7 +1057,7 @@ export function WatchCard() {
   // A channel page counts as its own view: also when it opened from the now-playing line over the list (no results).
   const page = useWatchSearch((s) => s.page);
   const paged = page !== null && mode === 'list';
-  const songs = useWatchSearch((s) => s.songs) !== null && mode === 'list';
+  const songs = useWatchSearch((s) => s.songs !== null && s.songs.from !== 'library') && mode === 'list';
   const recent = useWatchSearch((s) => s.history) && mode === 'list' && !searching && !paged && !songs;
   const empty = mode === 'list' && saved.length === 0 && !draft && !searching && !recent && !paged && !songs;
   // The playlist editor or follow view starting closes a channel page and its way back (so leaving that view later

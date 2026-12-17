@@ -112,10 +112,10 @@ describe('the count line and the kept choice', () => {
   });
   it('reads a kept choice field by field and falls back to All and Recent', () => {
     expect(LISTVIEW_KEY).toBe('wall2-watch-listview');
-    expect(parseListView(JSON.stringify({ chip: 'tag:lofi', sort: 'views' }))).toEqual({ chip: 'tag:lofi', sort: 'views', mode: 'list', group: 'none' });
-    expect(parseListView(JSON.stringify({ chip: 'bad', sort: 'views' }))).toEqual({ chip: 'all', sort: 'views', mode: 'list', group: 'none' });
-    expect(parseListView(JSON.stringify({ chip: 'live', sort: 7 }))).toEqual({ chip: 'live', sort: 'recent', mode: 'list', group: 'none' });
-    for (const raw of [null, '', 'not json', '5', 'null']) expect(parseListView(raw)).toEqual({ chip: 'all', sort: 'recent', mode: 'list', group: 'none' });
+    expect(parseListView(JSON.stringify({ chip: 'tag:lofi', sort: 'views' }))).toEqual({ chip: 'tag:lofi', sort: 'views', rest: 'list', hover: 'small', library: 'large', group: 'none' });
+    expect(parseListView(JSON.stringify({ chip: 'bad', sort: 'views' }))).toEqual({ chip: 'all', sort: 'views', rest: 'list', hover: 'small', library: 'large', group: 'none' });
+    expect(parseListView(JSON.stringify({ chip: 'live', sort: 7 }))).toEqual({ chip: 'live', sort: 'recent', rest: 'list', hover: 'small', library: 'large', group: 'none' });
+    for (const raw of [null, '', 'not json', '5', 'null']) expect(parseListView(raw)).toEqual({ chip: 'all', sort: 'recent', rest: 'list', hover: 'small', library: 'large', group: 'none' });
   });
 });
 

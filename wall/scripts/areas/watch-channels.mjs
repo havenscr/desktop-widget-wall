@@ -11,8 +11,8 @@ const NAME = 'Slow cooking and evening mixes';
 
 /**
  * Runs in the page (it references nothing outside its own body). Every channel row of the card or the library: one height
- * for its view (list 40, small 64, large 197) and the same as its siblings, the face (initials tile or picture) inside the row,
- * text 16 px or more (the older "On" badge aside), the name whole (never cut sideways or down, never faded), a 16 px gutter
+ * for its view (list 40, small 64, large 181) and the same as its siblings, the face (initials tile or picture) inside the row,
+ * text 16 px or more (the older "On" badge aside), the name on one line (a long one fades at the end, and never to less than 96 px), a 16 px gutter
  * between the face, the text and the badge in the list and small views, the "Newest:" word and the age never cut (only the title
  * gives way), the "2 new" badge on the first channel and none on the one without uploads, which is disabled and says so.
  */
@@ -23,7 +23,7 @@ function measureWatchChannels() {
   if (!list) return { rows: 0, fails };
   const r0 = (n) => Math.round(n * 10) / 10;
   const mode = list.classList.contains('m-small') ? 'small' : list.classList.contains('m-large') ? 'large' : 'list';
-  const HEIGHT = { list: 40, small: 64, large: 197 }[mode];
+  const HEIGHT = { list: 40, small: 64, large: 181 }[mode];
   const rows = [...list.querySelectorAll('.w-row.ch-row')];
   const all = [...list.querySelectorAll('.w-item .w-row')];
   const heights = new Set(all.map((e) => Math.round(e.getBoundingClientRect().height)));
@@ -50,11 +50,12 @@ function measureWatchChannels() {
       if (e.classList.contains('w-on')) continue;
       if ([...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + String(e.className) + ' of ' + who); break; }
     }
-    // The name: whole. FitTitle steps it down and marks a cut with data-cut; neither a cut nor a sideways run is allowed here.
+    // The name: one line. FitTitle steps it down, then fades its end (data-cut="x"), which is fine while 96 px or more of it shows.
     if (label) {
-      if (label.hasAttribute('data-cut')) fails.push('the name ' + who + ' is cut (faded)');
+      const faded = label.getAttribute('data-cut') === 'x' && label.clientWidth >= 96;
+      if (label.hasAttribute('data-cut') && !faded) fails.push('the name ' + who + ' is cut (faded)');
       if (label.scrollHeight > label.clientHeight + 1.5) fails.push('the name ' + who + ' runs ' + r0(label.scrollHeight - label.clientHeight) + ' px past its box');
-      if (label.scrollWidth > label.clientWidth + 1.5) fails.push('the name ' + who + ' is cut sideways');
+      if (!faded && label.scrollWidth > label.clientWidth + 1.5) fails.push('the name ' + who + ' is cut sideways');
       const lb = label.getBoundingClientRect();
       if (lb.left < rb.left - 0.5 || lb.right > rb.right + 0.5) fails.push('the name ' + who + ' leaves its row');
     }

@@ -37,7 +37,7 @@ const press = (el: HTMLElement, key: 'Enter' | ' ') => {
 /** The Group by choices live in the sort chip's menu: open it (if closed) and return the choice. */
 const choice = (name: string) => {
   if (!document.querySelector('.w-sortmenu')) fireEvent.click(document.querySelector<HTMLButtonElement>('.w-sortchip')!);
-  return [...document.querySelectorAll<HTMLButtonElement>('.w-sortmenu .w-sortgroup [role="menuitemradio"]')].find((b) => b.textContent === name)!;
+  return [...document.querySelectorAll<HTMLButtonElement>('.w-sortmenu .w-sortby [role="menuitemradio"]')].find((b) => b.textContent === name)!;
 };
 
 beforeEach(() => {
@@ -66,7 +66,7 @@ describe('the grown card groups', () => {
     expect(document.querySelector('.w-chips')).not.toBeNull();
     expect(document.querySelector('.w-gseg')).toBeNull();
     fireEvent.click(document.querySelector<HTMLButtonElement>('.w-sortchip')!);
-    expect([...document.querySelectorAll('.w-sortmenu .w-sortgroup [role="menuitemradio"]')].map((b) => b.textContent)).toEqual(['None', 'Type', 'Tag', 'Playlist']);
+    expect([...document.querySelectorAll('.w-sortmenu .w-sortby [role="menuitemradio"]')].map((b) => b.textContent)).toEqual(['None', 'Type', 'Tag', 'Playlist']);
     expect(heads()).toHaveLength(0);
   });
 
@@ -210,7 +210,7 @@ describe('the grown card groups', () => {
   it('works in the small and large views', async () => {
     useListView.getState().setGroup('type');
     for (const mode of ['small', 'large'] as const) {
-      useListView.getState().setMode(mode);
+      useListView.getState().setHover(mode);
       const { unmount } = render(<WatchCard />);
       await grow();
       expect(document.querySelector(`.w-list.m-${mode}`)).not.toBeNull();

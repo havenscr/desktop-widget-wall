@@ -2,13 +2,20 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { IconArrowsSort, IconCheck, IconPencil } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { GROUP_CHOICES, SORTS, type GroupBy, type ListSort } from './listView';
+import type { RestMode } from './listViewStore';
+
+/** The views the card can keep while it is not hovered. */
+const REST_CHOICES: { id: RestMode; label: string; tip: string }[] = [
+  { id: 'list', label: 'List', tip: 'Show one line for each while you are not hovering' },
+  { id: 'small', label: 'Small pictures', tip: 'Show a thumbnail beside each name while you are not hovering' },
+];
 
 /**
- * The sort chip of the Watch list's chip row: an icon and the short name of the order. It opens a menu under it of two radio groups, Order and Group by (a listbox of orders where the list cannot group)
+ * The sort chip of the Watch list's chip row: an icon and the short name of the order. It opens a menu under it of three radio groups, Order, Group by and When not hovering (a listbox of orders where the list cannot group)
  * (Enter or Space opens it, Up and Down move in a column, Left and Right change column, Home and End jump, Enter or Space picks, Escape and a press anywhere else close it, Escape
  * hands the focus back). Sorting only reorders the saved list; nothing is asked of YouTube. "Edit tags..." is the last row of the menu (Down from the last choice reaches it).
  */
-export function SortChip({ value, onPick, group, onGroup, onEditTags }: { value: ListSort; onPick: (sort: ListSort) => void; group?: GroupBy; onGroup?: (group: GroupBy) => void; onEditTags?: () => void }) {
+export function SortChip({ value, onPick, group, onGroup, rest, onRest, onEditTags }: { value: ListSort; onPick: (sort: ListSort) => void; group?: GroupBy; onGroup?: (group: GroupBy) => void; rest?: RestMode; onRest?: (rest: RestMode) => void; onEditTags?: () => void }) {
   const grouping = onGroup !== undefined;
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -17,7 +24,7 @@ export function SortChip({ value, onPick, group, onGroup, onEditTags }: { value:
   const menu = useRef<HTMLDivElement | null>(null);
   const current = SORTS.find((s) => s.id === value) ?? SORTS[0]!;
 
-  // Two labelled groups of radio items (menu) when the card can group; one listbox of orders when it cannot.
+  // Labelled groups of radio items (menu) when the card can group; one listbox of orders when it cannot.
   const ITEM = grouping ? '[role="menuitemradio"]' : '[role="option"]';
   /** Every row the arrows reach: the choices and "Edit tags...". */
   const ROWS = `${ITEM}, .w-sortedit`;
@@ -61,7 +68,7 @@ export function SortChip({ value, onPick, group, onGroup, onEditTags }: { value:
     } else if (grouping && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();
       const groups = [...(menu.current?.querySelectorAll<HTMLElement>('.w-sortcol') ?? [])];
-      const to = groups[event.key === 'ArrowRight' ? 1 : 0];
+      const to = groups[groups.indexOf(column!) + (event.key === 'ArrowRight' ? 1 : -1)];
       if (to && to !== column) (to.querySelector<HTMLElement>(`${ITEM}${CHECKED}`) ?? to.querySelector<HTMLElement>(ITEM))?.focus();
     }
   };
@@ -103,7 +110,7 @@ export function SortChip({ value, onPick, group, onGroup, onEditTags }: { value:
         <span>{current.short}</span>
       </button>
       {open && grouping ? (
-        <div ref={menu} className="mu-sortmenu w-sortmenu two" role="menu" aria-label="Sort the list" onKeyDown={onKeyDown}>
+        <div ref={menu} className={`mu-sortmenu w-sortmenu two${onRest ? ' three' : ''}`} role="menu" aria-label="Sort the list" onKeyDown={onKeyDown}>
           <div role="group" aria-label="Order" className="w-sortcol">
             {SORTS.map((s) => (
               <button key={s.id} type="button" role="menuitemradio" aria-checked={s.id === value} tabIndex={-1} className={s.id === value ? 'hot' : undefined} onClick={() => pick(s.id)}>
@@ -135,6 +142,19 @@ export function SortChip({ value, onPick, group, onGroup, onEditTags }: { value:
             </div>
             {edit}
           </div>
+          {onRest ? (
+            <div role="group" aria-labelledby={`${id}-r`} className="w-sortcol w-sortgroup w-sortrest">
+              <span id={`${id}-r`} className="w-sortgroup-k">
+                When not hovering
+              </span>
+              {REST_CHOICES.map((r) => (
+                <button key={r.id} type="button" role="menuitemradio" aria-checked={r.id === rest} tabIndex={-1} className={r.id === rest ? 'hot' : undefined} {...tip(r.tip)} onClick={() => (close(true), r.id !== rest && onRest(r.id))}>
+                  <span>{r.label}</span>
+                  {r.id === rest ? <IconCheck size={18} stroke={2} aria-hidden="true" /> : null}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
       {open && !grouping ? (

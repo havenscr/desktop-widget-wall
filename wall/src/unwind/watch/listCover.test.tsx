@@ -215,7 +215,7 @@ describe('the Listen tab', () => {
 describe('the row', () => {
   const show = async (items: SavedItem[], mode: 'small' | 'large') => {
     localStorage.setItem(SAVED_KEY, JSON.stringify(items));
-    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode }));
+    localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ hover: mode, library: mode }));
     resetListView();
     resetWatch();
     useWatchStore.getState().setTab('watch');

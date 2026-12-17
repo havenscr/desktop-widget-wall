@@ -33,7 +33,7 @@ const lead = (label: string) => document.querySelector<HTMLElement>(`.w-list .w-
 function seed(saved: unknown[], lists: Record<string, unknown>, mode: 'large' | 'small' = 'large') {
   localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
   localStorage.setItem(OWN_KEY, JSON.stringify({ v: 1, lists }));
-  localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ mode }));
+  localStorage.setItem(LISTVIEW_KEY, JSON.stringify({ hover: mode, library: mode }));
   resetOwnLists();
   resetListView();
   resetWatch();
