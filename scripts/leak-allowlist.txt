@@ -153,3 +153,6 @@ commit-identity sha256:1dc371329048a8dce3baff7ba71c00a7ae29fca00f69eab5045a2f30e
 commit-identity sha256:984be2ec509c2b6d5be1975f71795baebb754d73913c247a704673b3c2323ffd # public business address of the owner, used by squash merges on main
 email sha256:1dc371329048a8dce3baff7ba71c00a7ae29fca00f69eab5045a2f30ed8187ef commit* # public business address of the owner, in Co-authored-by trailers of squash merges
 email sha256:984be2ec509c2b6d5be1975f71795baebb754d73913c247a704673b3c2323ffd commit* # public business address of the owner, in Co-authored-by trailers of squash merges
+lan-ip sha256:edb785f1afeec4e108230b124f33c21952078486afe599f6dd6d460eef26c848 src-tauri/src/wall2_keylights.rs # invented private-range address (192.168.1.x) used in key light tests
+lan-ip sha256:552354592821b7e6b76f87d10c0cb4ff512ffed049dde0e40769a0bcf9f50c8d src-tauri/src/wall2_sonos_read.rs # invented private-range address (192.168.1.x) used in Sonos tests
+cloud-id sha256:bae760751ea88719b40a7b318100d5c961da80204400262107c37d8510146a20 src-tauri/tauri.conf.json # WiX upgradeCode: public, it ships in every MSI
