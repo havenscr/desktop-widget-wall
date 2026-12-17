@@ -23,19 +23,40 @@ Public (non-private) IP addresses only print a warning.
 ## When it runs
 
 - **Every pull request** (no path filter) and every push to `main`: `.github/workflows/privacy.yml`.
-  It runs the self-tests, the diff scan (every commit of the PR one by one, with commit
+  The self-tests run in their own job, which has no secret and no token. The scan job runs the diff scan (every commit of the PR one by one, with commit
   messages, the PR title and body), the tree scan (every tracked file) and an OCR read of every
   tracked picture.
-- **Before a push, on your machine**, once you turn the hook on:
-  `git config core.hooksPath .githooks`. The hook runs `scripts/leak-scan.py push`.
-  If you have the word list as a file, `export LEAK_DENYLIST_FILE=/path/to/list` first.
+- **Before a push, on your machine**, once you install the hook. Do not point `core.hooksPath` at
+  `.githooks` inside the checkout: git would then run the hook of whichever branch is checked
+  out, including a stranger's PR. Copy the reviewed hook, scanner and allowlist to a folder
+  outside the checkout and point git there (Git Bash or Linux, from the repository root on a
+  reviewed branch such as `main`):
+
+  ```
+  mkdir -p "$HOME/.config/ridgeline-hooks"
+  cp .githooks/pre-push scripts/leak-scan.py scripts/leak-allowlist.txt "$HOME/.config/ridgeline-hooks/"
+  chmod +x "$HOME/.config/ridgeline-hooks/pre-push"
+  git config core.hooksPath "$HOME/.config/ridgeline-hooks"
+  ```
+
+  The hook runs the scanner copy beside itself and stops the push with a message when that copy
+  or the allowlist is missing. Repeat the `cp` after a reviewed change to those files.
+  If you have the word list as a file, `export AE_LEAK_DENYLIST_FILE=/path/to/list` first.
 - **Before a release**, by the release job (commands below).
 
 On a PR, the scanner and allowlist used for the verdict are the ones on the base commit, so a PR
-cannot weaken its own check. A PR that changes the scanner, the allowlist, the tests or the
-workflow fails unless the label `leak-allowlist-approved` was put on by a login listed in the
-repository variable `PRIVACY_APPROVERS`, after the latest push. Pushing again voids an earlier
-approval.
+cannot swap in a weaker scanner or a longer allowlist unseen. That is not the whole story: a
+one-off inline marker (`leak-scan: allow=<class> reason="..."`) in a changed file clears soft
+hits (never secrets, private keys or word list hits) without any approval. The scan prints each
+new marker so a reviewer sees it.
+
+A PR that changes the scanner, the allowlist, the tests or the workflow stays red unless the
+label `leak-allowlist-approved` was put on by an approver: a login listed in the repository
+variable `PRIVACY_APPROVERS`, or the repository owner when that variable is empty. Once the label
+is valid for the current head commit, the scan uses the head's scanner and allowlist, so an
+approved exception can turn the PR green. Pushing again voids the label: put it on again after
+each push. The very first PR, when the base has no scanner yet, needs no approval (the run says
+so) and uses its own scanner.
 
 ## Clear a false positive
 
@@ -57,10 +78,14 @@ repository. The list is one entry per line (3 characters or more, matched case-i
 
 - It is stored as the repository secret `AE_LEAK_DENYLIST_B64` (the file, base64 on one line)
   and the repository variable `AE_LEAK_DENYLIST_SHA256` (SHA-256 of the file). Both change
-  together; a secret without a matching hash fails the scan.
+  together; a secret without a matching hash fails the scan. A variable without its secret, on
+  a push or a same-repository PR, also fails (the secret was lost).
 - Build both: `base64 -w0 list.txt` and `sha256sum list.txt`.
-- A fork PR or a repository without the secret runs the built-in rules only; the log says so.
-- Hits print as a count per class, never the path or line. For local use only,
+- A fork PR, a Dependabot PR or a repository with neither the secret nor the variable runs the
+  built-in rules only; the log says so.
+- Hits print as a count per class, never the path or line. Word list hits found in a picture
+  by OCR count the same way. A file whose name holds a word list entry shows as
+  `<path withheld>` in every line about it, without a line number. For local use only,
   `--show-denylist-locations` prints them; it refuses to run when `CI` is set.
 
 ## Release job
@@ -78,9 +103,11 @@ python3 scripts/leak-scan.py $args media --ocr require --max-run-frames 4000 -- 
 ```
 
 `bundle` needs `--dist`. Tauri stores the web files brotli-compressed inside the exe, so a string
-scan of the exe alone cannot see them; the built folder is scanned file by file and the exe is
-scanned for its ASCII and UTF-16 strings and, with 7z, unpacked. Without a readable `wall/dist`
-the command exits 2. The build runner's own user and build folders are allowed
+scan of the exe alone cannot see them; the built folder is scanned file by file with every
+rule (no file in it counts as generated), and the exe is scanned for its ASCII and UTF-16
+strings and, with 7z, unpacked. Without a readable `wall/dist` the command exits 2. With
+`--require-7z`, a 7z that fails, times out or unpacks no files also exits 2; without it that is
+a notice. The build runner's own user and build folders are allowed
 inside the installer only.
 
 Exit codes: 0 clean, 1 hits, 2 the scan itself failed (treat as not clean).
@@ -91,10 +118,13 @@ Exit codes: 0 clean, 1 hits, 2 the scan itself failed (treat as not clean).
 - Prose about a person, a place described in words, or a screenshot of one is not found.
 - A secret that is split, encoded, compressed or typed into a picture in an unreadable font
   slips through. OCR misreads text.
-- Compressed content inside an installer is not read (see `bundle` above); only the build
-  output folder is.
+- Installer content is read only when 7z can unpack it (`--require-7z` makes a failure exit 2).
+  Files stored brotli-compressed inside the app binary itself are not read; the build output
+  folder is scanned in their place.
 - A hash entry in the allowlist of a short or guessable value can be reversed by trying
   candidates.
+- Pictures in heic, heif and avif are checked for metadata only; OCR cannot read them and the
+  run warns with a count.
 - A workflow file in a PR runs from the PR itself; protect `.github/workflows/privacy.yml` and the
   scanner with a ruleset or code owner review.
 - Anything pushed before the check runs (a direct push to `main`, a forgotten hook) is already
