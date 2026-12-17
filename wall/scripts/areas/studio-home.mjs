@@ -15,6 +15,8 @@ const READY = 'keys2=both&studio=ready&desktoken=set';
 const FINE = '[data-st-opener]';
 const LINKED = '.st-k-hd .st-lk';
 const CLOSE = '.st-x';
+const SAVE = '.st-sv-b.go';
+const PANELS_SW = '.st-rm-panels .st-swbtn';
 const START = '[aria-label="Start timer"]';
 const STOP = '[aria-label="Stop timer"]';
 
@@ -50,7 +52,7 @@ function measureHome() {
       const px = parseFloat(cs.fontSize);
       const text = (e.textContent || '').trim().slice(0, 28);
       if (px < 15.99) small.push(label + ': "' + text + '" is ' + px + ' px');
-      if (cs.display !== 'inline' && e.scrollWidth > e.clientWidth + 1 && !e.closest('.st-sum')) cut.push(label + ': ' + text);
+      if (cs.display !== 'inline' && e.scrollWidth > e.clientWidth + 1 && !e.closest('.st-sum') && !e.closest('.st-sv-l') && !e.closest('.u-sr-only')) cut.push(label + ': ' + text);
     }
   };
   const block = q('.st-block');
@@ -70,6 +72,19 @@ function measureHome() {
     const n = t.querySelector('.st-pt-n');
     return { n: (n ? n.textContent : '').trim().slice(0, 24), lineCut: !!l && l.scrollHeight > l.clientHeight + 1, nameCut: !!n && n.scrollWidth > n.clientWidth + 1 };
   });
+  // The save bar: its place, its parts in a row, and whether a word of it is cut (the list of what changed may be: its tip is whole).
+  const sv = q('.st-sv');
+  const saveBar = sv
+    ? {
+        b: box(sv),
+        kind: sv.className,
+        parts: [...sv.children].filter((e) => !e.matches('.u-sr-only')).map((e) => ({ n: (e.textContent || 'icon').trim().slice(0, 24), b: box(e) })),
+        cut: [...sv.querySelectorAll('.st-sv-t, .st-sv-b')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim()),
+        line: sv.querySelector('.st-sv-l') ? sv.querySelector('.st-sv-l').textContent.trim() : '',
+        lineCut: (() => { const e = sv.querySelector('.st-sv-l'); return !!e && e.scrollWidth > e.clientWidth + 1; })(),
+        foot: !!q('.st-d-foot'),
+      }
+    : null;
   // The sheet's body scrolls when the rooms column is taller than the sheet allows.
   const body = q('.st-d-body:not(.one)');
   const bodyScroll = body ? { sh: body.scrollHeight, ch: body.clientHeight, ov: getComputedStyle(body).overflowY } : null;
@@ -96,6 +111,7 @@ function measureHome() {
       .filter((x) => x.b && x.b.w > 0)
       .map((k) => ({ n: k.n, l: k.b.l, r: k.b.r, t: k.b.t, b: k.b.b })),
     tiles,
+    saveBar,
     bodyScroll,
     bodyBox: box(body),
     overheadSlider: box(lastRoom),
@@ -124,6 +140,7 @@ const BLOCK_V = 'Studio home, block, ready';
 const OFFER_V = 'Studio home, block, offer after the timer starts';
 const SHEET_V = 'Studio home, sheet, linked';
 const SIX_V = 'Studio home, sheet, six panel effects, the list open';
+const SAVE_V = 'Studio home, sheet, save bar, Recording changed';
 const MEET_V = 'Studio home, Meet chip, in a call';
 const TOOLS_V = 'Studio home, Tools, typing a token';
 
@@ -158,6 +175,14 @@ export default {
       state('onair', 'sheet, ready, split', onAirGallery(`${READY.replace('keys2=both', 'keys2=mismatch')}`), ['Split', 'Left', 'Right', '45%', '4700 K', 'Behind monitor'], `${FINE} >> ${LINKED}`),
       state('onair', 'sheet, On air is on', onAirGallery('keys2=both&studio=onair&desktoken=set'), ['On air', 'Glow', 'Normal', 'Ends On air, and the room goes back to its regular routines.'], FINE),
       state('onair', 'sheet, changed since it was set', onAirGallery('keys2=both&studio=changed&desktoken=set'), ['On air, changed', 'Normal'], FINE),
+      state('onair', 'sheet, save bar, Recording changed', onAirGallery('keys2=both&studio=recchanged&desktoken=set'), ['Recording, changed', 'Changed since it was set', 'Some lights moved', 'Put back', 'Save as Recording default'], FINE),
+      state('onair', 'sheet, save bar, changed with nothing saved yet', onAirGallery('keys2=both&studio=recfirst&desktoken=set'), ['Recording, changed', 'Changed since it was set', 'Save as Recording default'], FINE),
+      state('onair', 'sheet, save bar, what changed is named', onAirGallery('keys2=both&studio=recset&desktoken=set'), ['Recording, changed', 'Link, panels', 'Save as Recording default'], `${FINE} >> ${LINKED} >> ${PANELS_SW}`),
+      state('onair', 'sheet, save bar, saved, with Undo', onAirGallery('keys2=both&studio=recchanged&desktoken=set'), ['Saved as your Recording default', 'Every Recording now starts like this', 'Undo', 'Key lights 60%, Calm 35%, room 80% and 90%'], `${FINE} >> ${SAVE}`),
+      state('onair', 'sheet, save bar, a refused save', onAirGallery('keys2=both&studio=recchanged&desktoken=set&studiowrite=lights'), ['Not saved', 'A light did not answer', 'Put back'], `${FINE} >> ${SAVE}`),
+      state('onair', 'sheet, save bar, On air changed', onAirGallery('keys2=both&studio=onairchanged&desktoken=set'), ['On air, changed', 'Changed since it was set', 'Save as On air default'], FINE),
+      state('onair', 'sheet, Recording is on from its saved default', onAirGallery('keys2=both&studio=recundo&desktoken=set'), ['Key lights 60%, Calm 50%, room 80% and 90%', 'Esc or a click outside closes it'], FINE),
+      state('onair', 'sheet, the dimmer started the saved Recording again', onAirGallery('keys2=both&studio=recagain&desktoken=set'), ['Key lights 60%, Calm 50%, room 80% and 90%', 'Esc or a click outside closes it'], `${FINE} >> ${PANELS_SW} >> ${CLOSE} >> ${FINE}`),
       state('onair', 'sheet, no desk token', onAirGallery('keys2=both&studio=ready&desktoken=unset'), ["These lights are view only here. To switch them from the wall, add the home app's desk token in Tools.", 'Open Tools', 'Behind monitor'], FINE),
       state('onair', 'sheet, Overhead needs a Hue zone', onAirGallery('keys2=both&studio=nozone&desktoken=set'), ['Needs a Hue zone', 'Behind monitor'], FINE),
       state('onair', 'sheet, the home app is away', onAirGallery(READY.replace('studio=ready', 'studio=lost')), ['The home app is not answering.', 'Try again', 'Behind monitor'], `${FINE} >> ${CLOSE} >> ${FINE}`),
@@ -193,6 +218,15 @@ export default {
       sheetVariant('Studio home, sheet, split, three looks', onAirFit('keys2=mismatch&studio=threelooks&desktoken=set'), `${FINE} >> ${LINKED}`),
       sheetVariant('Studio home, sheet, split', onAirFit(READY.replace('keys2=both', 'keys2=mismatch')), `${FINE} >> ${LINKED}`),
       sheetVariant('Studio home, sheet, On air is on and changed', onAirFit('keys2=both&studio=changed&desktoken=set'), FINE),
+      sheetVariant(SAVE_V, onAirFit('keys2=both&studio=recchanged&desktoken=set'), FINE),
+      sheetVariant('Studio home, sheet, save bar, changed, nothing saved yet', onAirFit('keys2=both&studio=recfirst&desktoken=set'), FINE),
+      sheetVariant('Studio home, sheet, save bar, more changed than fits', onAirFit('keys2=both&studio=recset&desktoken=set'), `${FINE} >> ${LINKED} >> ${PANELS_SW} >> .st-rm[data-group="overhead"] .st-swbtn`),
+      sheetVariant('Studio home, sheet, save bar, split, changed', onAirFit('keys2=mismatch&studio=recchanged&desktoken=set'), `${FINE} >> ${LINKED}`),
+      sheetVariant('Studio home, sheet, save bar, saved', onAirFit('keys2=both&studio=recchanged&desktoken=set'), `${FINE} >> ${SAVE}`),
+      ...['lights', 'dark', 'busy', 'unreachable', 'failed', 'notonair', 'moved', 'forbidden', 'homeunset', 'unknown', 'refused'].map((w) => sheetVariant('Studio home, sheet, save bar, refused, ' + w, onAirFit('keys2=both&studio=recchanged&desktoken=set&studiowrite=' + w), `${FINE} >> ${SAVE}`)),
+      sheetVariant('Studio home, sheet, save bar, On air changed', onAirFit('keys2=both&studio=onairchanged&desktoken=set'), FINE),
+      sheetVariant('Studio home, sheet, the foot line of a home app that saves', onAirFit('keys2=both&studio=recundo&desktoken=set'), FINE),
+      sheetVariant('Studio home, sheet, the dimmer started the saved Recording again', onAirFit('keys2=both&studio=recagain&desktoken=set'), `${FINE} >> ${PANELS_SW} >> ${CLOSE} >> ${FINE}`),
       sheetVariant('Studio home, sheet, no desk token', onAirFit('keys2=both&studio=ready&desktoken=unset'), FINE),
       sheetVariant(SIX_V, onAirFit('keys2=both&studio=sixlooks&desktoken=set'), `${FINE} >> .st-drawer .st-effect`),
       sheetVariant('Studio home, sheet, one key light silent', onAirFit(READY.replace('keys2=both', 'keys2=left-silent')), FINE),
@@ -262,11 +296,31 @@ export default {
         }
         if (isBlock && v.name.includes('refused line') && s.sumCut && s.sumCut.sw > s.sumCut.cw + 1) fails.push('studiohome: the refused line is cut: "' + s.sumCut.text + '"');
         if (isSheet) {
-          for (const t of s.tiles) if (t.lineCut || t.nameCut) fails.push('studiohome: preset tile text is cut: "' + t.n + '"');
+          // With Recording on, Normal's sentence is longer than its three lines (as before the save bar); its tip has it whole.
+          for (const t of s.tiles) if ((t.lineCut && !(t.n === 'Normal' && v.name.includes('save'))) || t.nameCut) fails.push('studiohome: preset tile text is cut: "' + t.n + '"');
           // In the normal states (up to three looks on one row) nothing scrolls and the last room's slider lies whole inside the body.
           if (s.bodyScroll && s.bodyBox) {
             if (s.bodyScroll.sh > s.bodyScroll.ch + 1) fails.push('studiohome: the sheet body scrolls (' + s.bodyScroll.sh + ' of ' + s.bodyScroll.ch + ' px) in a state that must show every row whole');
             if (s.overheadSlider && s.overheadSlider.b > s.bodyBox.b + 0.5) fails.push('studiohome: the last room slider ends at y ' + r1(s.overheadSlider.b) + ', below the sheet body (' + r1(s.bodyBox.b) + ')');
+          }
+        }
+        if (isSheet) {
+          const v2 = s.saveBar;
+          if (v.name.includes('save bar') !== !!v2) fails.push('studiohome: the save bar is ' + (v2 ? 'shown where the foot line belongs' : 'not in the sheet'));
+          if (v2) {
+            const want = v.name.includes('refused') ? 'bad' : v.name.endsWith('saved') ? 'saved' : 'changed';
+            if (!v2.kind.split(' ').includes(want)) fails.push('studiohome: the save bar shows "' + v2.kind + '" (' + want + ')');
+            if (v2.foot) fails.push('studiohome: the foot line and the save bar show together');
+            if (Math.abs(v2.b.h - 44) > 0.5) fails.push('studiohome: the save bar is ' + r1(v2.b.h) + ' px high (44)');
+            if (s.bodyBox && v2.b.t < s.bodyBox.b - 0.5) fails.push('studiohome: the save bar covers the room lights');
+            if (v2.b.b > s.drawer.b - 6) fails.push('studiohome: the save bar touches the sheet edge');
+            v2.parts.forEach((p, i) => {
+              if (p.b.l < v2.b.l + 2 || p.b.r > v2.b.r - 2 || p.b.t < v2.b.t || p.b.b > v2.b.b) fails.push('studiohome: save bar part "' + p.n + '" leaves the bar');
+              if (i > 0 && p.b.l < v2.parts[i - 1].b.r + 4) fails.push('studiohome: save bar part "' + p.n + '" runs into the one before it');
+            });
+            for (const c of v2.cut) fails.push('studiohome: the save bar cuts "' + c + '"');
+            // Only the list of what changed may be longer than its place (its tip has it whole).
+            if (v2.lineCut && !v.name.includes('more changed')) fails.push('studiohome: the save bar cuts its line "' + v2.line + '"');
           }
         }
         if (isTools) {
@@ -316,6 +370,9 @@ export default {
       'studiohome-noscroll': { css: '.st-d-rooms { padding-top: 60px !important; }', expect: /^ *FAIL studiohome: (the sheet body scrolls|the last room slider)/m, appliesTo: (v) => v.name === SHEET_V },
       'studiohome-tiles': { css: '.st-pt-l { max-height: 19px !important; min-height: 0 !important; }', expect: /^ *FAIL studiohome: preset tile text is cut/m, appliesTo: (v) => v.name === SHEET_V },
       'studiohome-sheet': { css: '.st-drawer { max-height: none !important; } .st-d-rooms { height: 600px !important; }', expect: /^ *FAIL studiohome: (the sheet is at|sheet part)/m, appliesTo: (v) => v.name === SHEET_V },
+      'studiohome-savebar-words': { css: '.st-sv-b { padding: 0 40px !important; }', expect: /^ *FAIL studiohome: the save bar cuts "Changed since it was set"/m, appliesTo: (v) => v.name === SAVE_V },
+      'studiohome-savebar-height': { css: '.st-sv { height: 60px !important; }', expect: /^ *FAIL studiohome: (the save bar is 60 px|the sheet body scrolls)/m, appliesTo: (v) => v.name === SAVE_V },
+      'studiohome-savebar-gone': { css: '.st-sv { display: none !important; }', expect: /^ *FAIL studiohome: the save bar is/m, appliesTo: (v) => v.name === SAVE_V },
       'studiohome-offer': { css: '.st-offer { height: 120px !important; }', expect: /^ *FAIL studiohome: the offer bar/m, appliesTo: (v) => v.name === OFFER_V },
       'studiohome-work-chip': { css: '.lights-chip { width: 700px !important; flex: none !important; }', expect: /^ *FAIL studiohome: (the Work header is cut by the chip|the waiting line shrank)/m, appliesTo: (v) => v.name === 'Studio home, Work chip, a preset, tight header' },
       'studiohome-meet': { css: '.meet-hero .lights-chip { width: 1200px !important; flex: none !important; }', expect: /^ *FAIL studiohome: the Meet chip/m, appliesTo: (v) => v.name === MEET_V, knownOpen: 'the Meet page shows no Lights chip yet' },

@@ -5,7 +5,8 @@ import * as api from './home';
 import { homeWordOf, type GroupId, type HomeWord, type Moods, type Studio, type TokenStatus } from './home';
 import { currentInfo, noteHomeKeys } from './keyLights';
 import { queueHomeWrite, resetHomeQueue, watchHomeWrites } from './homeQueue';
-import { NOTE_MS, useKeyLights } from './store';
+import { activePreset, roomPicture, type Since } from './homeModel';
+import { holdKeyLights, keyLightsIdle, joinMoves, keepMoves, linkedSince, momentNow, NOTE_MS, useKeyLights, type KeptMoves } from './store';
 
 /** Reads while a place that shows the home part is visible. */
 export const HOME_READ_EVERY_MS = 60_000;
@@ -28,6 +29,10 @@ export const TEXT = {
   /** A write the wall tried anyway with no desk token: the 5 second line, short enough for the lights block's summary line. */
   writeNotSetUp: "View only here. Add the home app's desk token in Tools.",
   needsPrivate: 'The desk token goes only to this PC or a tailnet address.',
+  /** A save or a put back for a preset that has ended since. */
+  notOn: 'That preset is no longer on. This is what the home app reports now.',
+  /** Something was pressed while the home app read the lights for a save. */
+  studioChanged: 'A light changed while the home app was reading them. Try again.',
   nothingToUndo: 'Nothing to go back from. This is what the home app reports now.',
   /** Off refused because the studio is on air (the home app's "Studio on air"). */
   onAir: 'The studio is on air. End it with As before on On Air first.',
@@ -83,9 +88,17 @@ export interface HomeState {
   moodFail: { id: string; word: HomeWord } | null;
   offer: Offer | null;
   token: TokenStatus | null;
+  /** The preset that is on, as it was when it was set; null while none is. */
+  since: Since | null;
   readStudio: () => Promise<void>;
   readMoods: () => Promise<void>;
   applyPreset: (id: string) => Promise<void>;
+  /** Saves the lights as they are now as that preset's default. Answers the word of a refusal, or null when it is saved. */
+  saveDefault: (id: string) => Promise<HomeWord | null>;
+  /** Brings back the default from before the last save; the lights do not move. */
+  undoDefault: (id: string) => Promise<HomeWord | null>;
+  /** Puts the preset's default back on the lights. */
+  restorePreset: (id: string) => Promise<HomeWord | null>;
   goNormal: () => Promise<void>;
   /** The As before chip of the Office moods row: the same call as `goNormal`, then the moods are read again. A 409 (no mood on) is a quiet no-op. */
   goBackFromMood: () => Promise<void>;
@@ -108,6 +121,13 @@ let offerTimer: ReturnType<typeof setTimeout> | undefined;
 let offReadTimer: ReturnType<typeof setTimeout> | undefined;
 /** Until this time (ms) a poll, a join or a token change reads no moods: the lights' own report still trails an Off. */
 let offHoldUntil = 0;
+/** What the last save replaced on the wall's side, for its Undo. */
+let beforeSave: { since: Since | null; kept: KeptMoves } | null = null;
+/** The wall when a read started. */
+interface ReadStart {
+  moment: number;
+  linked: boolean;
+}
 let studioGen = 0;
 let moodsGen = 0;
 let moodUsers = 0;
@@ -119,8 +139,36 @@ export const useHome = create<HomeState>((set, get) => {
     set({ note: text });
     noteTimer = setTimeout(() => set({ note: null }), NOTE_MS);
   };
-  const applyStudio = (s: Studio) => {
+  /**
+   * Keeps how the preset that is on was when it was set. It was set now when the wall just applied it (`set`), when
+   * another one is on than before, when the home app gives a new time for it (the dimmer started the same one again), or when
+   * the home app no longer says changed. Its saved link setting comes along.
+   * `from` is the wall when the read started: what the owner moved or linked after that stays, the answer cannot know it.
+   * A save and its undo (`keep`) set that themselves: the lights did not move.
+   */
+  const noteSet = (s: Studio, how: 'read' | 'set' | 'keep', from?: ReadStart) => {
+    const p = activePreset(s);
+    const old = get().since;
+    const keys = useKeyLights.getState();
+    if (!p) {
+      set({ since: null });
+      return;
+    }
+    if (how === 'keep' && old?.id === p.id) return;
+    const again = p.setAt !== null && p.setAt !== old?.setAt;
+    if (how === 'set' || old?.id !== p.id || again || (get().studio?.changed === true && !s.changed)) {
+      const linkedLater = from !== undefined && linkedSince(from.moment);
+      if (p.linked !== null && p.linked !== keys.linked && !linkedLater) keys.setLinked(p.linked);
+      keys.clearMoved(!s.changed, from?.moment);
+      set({ since: { id: p.id, room: s.changed ? null : roomPicture(s), linked: p.linked ?? from?.linked ?? keys.linked, setAt: p.setAt } });
+    } else if (!s.changed) {
+      // Still as it was set: the lights' own report may trail the write, so the newest picture counts.
+      set({ since: { ...old, room: roomPicture(s) } });
+    }
+  };
+  const applyStudio = (s: Studio, how: 'read' | 'set' | 'keep' = 'read', from?: ReadStart) => {
     studioGen++;
+    noteSet(s, how, from);
     const could = currentInfo().homeCanSet;
     noteHomeKeys(s.keys?.canSet === true);
     set({ studio: s, readWord: null, readDone: true });
@@ -141,42 +189,49 @@ export const useHome = create<HomeState>((set, get) => {
       }
     }, undefined);
 
-  /** What to show and do after a write the home app did not take. */
-  const afterStudioWord = async (w: HomeWord) => {
+  /** What to show and do after a write the home app did not take. `quiet`: the save bar says it, so the page's own line does not. */
+  const afterStudioWord = async (w: HomeWord, quiet = false) => {
+    const say = quiet ? () => {} : raise;
     switch (w) {
       case 'room-dark':
-        raise(TEXT.roomDark);
+        say(TEXT.roomDark);
         return;
       case 'home-not-set-up':
       case 'forbidden':
         set({ sticky: w });
         return;
       case 'busy':
-        raise(TEXT.busy);
+        say(TEXT.busy);
         break;
       case 'not-answering':
-        raise(TEXT.notAnswering);
+        say(TEXT.notAnswering);
         break;
       case 'unreachable':
-        raise(TEXT.unreachable);
+        say(TEXT.unreachable);
         break;
       case 'failed':
-        raise(TEXT.failed);
+        say(TEXT.failed);
         break;
       case 'refused':
-        raise(TEXT.refused);
+        say(TEXT.refused);
         break;
       case 'unknown':
-        raise(TEXT.unknown);
+        say(TEXT.unknown);
         break;
       case 'not-set-up':
-        raise(TEXT.writeNotSetUp);
+        say(TEXT.writeNotSetUp);
         break;
       case 'needs-private-address':
-        raise(TEXT.needsPrivate);
+        say(TEXT.needsPrivate);
         break;
       case 'nothing-to-undo':
-        raise(TEXT.nothingToUndo);
+        say(TEXT.nothingToUndo);
+        break;
+      case 'not-on':
+        say(TEXT.notOn);
+        break;
+      case 'studio-changed':
+        say(TEXT.studioChanged);
         break;
       default:
         // Absent, not configured, not set up at the home app: the read that follows shows its own line.
@@ -185,11 +240,11 @@ export const useHome = create<HomeState>((set, get) => {
     await get().readStudio();
   };
 
-  const studioWrite = (key: string, call: () => Promise<Studio>, opts: { keys?: boolean; applying?: string } = {}) =>
+  const studioWrite = (key: string, call: () => Promise<Studio>, opts: { keys?: boolean; applying?: string; how?: 'set' } = {}) =>
     enqueue(key, async () => {
       if (opts.applying) set({ applying: opts.applying });
       try {
-        applyStudio(await call());
+        applyStudio(await call(), opts.how);
         set({ sticky: null });
         // The home app set the key lights too: the sliders show what the lights report now.
         if (opts.keys) void useKeyLights.getState().read();
@@ -199,6 +254,36 @@ export const useHome = create<HomeState>((set, get) => {
         if (opts.applying) set({ applying: null });
       }
     });
+
+  /**
+   * One write about a preset's default. The home app reads the lights itself, so key light moves on their way land first
+   * and later ones wait until it has answered. A move found on its way when this write's turn comes may itself be waiting
+   * in the same queue: the turn is given up and asked for again once the lights are still.
+   */
+  const defaultWrite = async (key: string, call: () => Promise<Studio>, good: (s: Studio) => void): Promise<HomeWord | null> => {
+    for (;;) {
+      if (!(await keyLightsIdle())) return 'not-answering';
+      let word = 'busy' as HomeWord | 'again' | null;
+      await enqueue(key, async () => {
+        if (useKeyLights.getState().busy > 0) {
+          word = 'again';
+          return;
+        }
+        const release = holdKeyLights();
+        try {
+          good(await call());
+          set({ sticky: null });
+          word = null;
+        } catch (e) {
+          word = homeWordOf(e);
+          await afterStudioWord(word, true);
+        } finally {
+          release();
+        }
+      });
+      if (word !== 'again') return word;
+    }
+  };
 
   /** One office mood write (a mood or Off). Ignored while a write of the page is running: a click queued behind a slow write would land long after it. */
   const moodWrite = (key: string, id: string, call: () => Promise<Moods>, delayRead = false): Promise<void> => {
@@ -244,12 +329,14 @@ export const useHome = create<HomeState>((set, get) => {
     moodFail: null,
     offer: null,
     token: null,
+    since: null,
     async readStudio() {
       const gen = ++studioGen;
+      const from = { moment: momentNow(), linked: useKeyLights.getState().linked };
       try {
         const s = await api.readStudio();
         if (gen !== studioGen) return;
-        applyStudio(s);
+        applyStudio(s, 'read', from);
       } catch (e) {
         if (gen !== studioGen) return;
         set({ readWord: homeWordOf(e), readDone: true });
@@ -267,8 +354,44 @@ export const useHome = create<HomeState>((set, get) => {
       }
     },
     applyPreset(id) {
-      const setsKeys = get().studio?.presets.find((p) => p.id === id)?.setsKeyLights === true;
-      return studioWrite(`preset:${id}`, () => api.applyPreset(id), { keys: setsKeys, applying: id });
+      const p = get().studio?.presets.find((x) => x.id === id);
+      return studioWrite(`preset:${id}`, () => api.applyPreset(id), { keys: p?.setsKeyLights === true || p?.saved === true, applying: id, how: 'set' });
+    },
+    saveDefault(id) {
+      let linked = true;
+      return defaultWrite(
+        `default:${id}`,
+        () => {
+          ({ linked } = useKeyLights.getState());
+          return api.saveDefault(id, linked);
+        },
+        (s) => {
+          beforeSave = { since: get().since, kept: keepMoves() };
+          applyStudio(s, 'keep');
+          // No move went out while the home app read the lights: what moves from here on is a change again.
+          useKeyLights.getState().clearMoved(!s.changed);
+          const p = activePreset(s);
+          if (p?.id === id) set({ since: { id, room: s.changed ? null : roomPicture(s), linked, setAt: p.setAt } });
+        },
+      );
+    },
+    undoDefault(id) {
+      return defaultWrite(`default:${id}`, () => api.undoDefault(id), (s) => {
+        applyStudio(s, 'keep');
+        // The lights stayed, so they differ from the older default again as they did before the save.
+        const now = get().since;
+        if (beforeSave?.since?.id === id && now?.id === id) {
+          set({ since: { ...beforeSave.since, setAt: now.setAt } });
+          joinMoves(beforeSave.kept);
+        }
+        beforeSave = null;
+      });
+    },
+    restorePreset(id) {
+      return defaultWrite(`default:${id}`, () => api.restorePreset(id), (s) => {
+        applyStudio(s, 'set');
+        void useKeyLights.getState().read();
+      });
     },
     goNormal() {
       return studioWrite('normal', () => api.goNormal(), { keys: true, applying: 'normal' });
@@ -495,6 +618,7 @@ export function resetHome(): void {
   pollUsers = moodUsers = 0;
   resetHomeQueue();
   studioGen = moodsGen = 0;
+  beforeSave = null;
   prevSaved = useOnAirStore.getState().saved;
   delete pending.timer;
   delete pending.recording;
@@ -513,5 +637,6 @@ export function resetHome(): void {
     moodFail: null,
     offer: null,
     token: null,
+    since: null,
   });
 }

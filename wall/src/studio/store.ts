@@ -10,6 +10,18 @@ export const READ_EVERY_MS = 30_000;
 /** After an answer that only said "not now" for a side, the lights are read once more this long after. */
 export const QUIET_READ_MS = 1000;
 
+/** What the wall moved on the key lights since the preset was set (the wall may reach them directly, so the home app may not know). */
+export interface Moved {
+  /** On, off or brightness. */
+  keys: boolean;
+  warmth: boolean;
+}
+const NOT_MOVED: Moved = { keys: false, warmth: false };
+type Part = keyof Moved;
+/** Per light and part: when it was moved, as a place in `clock`; 0 while it was not. `Moved` is what is left of it for the pages. */
+type Moves = Record<Side, Record<Part, number>>;
+const noMoves = (): Moves => ({ left: { keys: 0, warmth: 0 }, right: { keys: 0, warmth: 0 } });
+
 interface KeyLightState extends Snapshot {
   /** Which sides have an address saved on this PC (what Tools shows); `status` is what the pages show, which also counts a side the home app can set. */
   saved: Snapshot['status'];
@@ -19,6 +31,8 @@ interface KeyLightState extends Snapshot {
   linked: boolean;
   /** One amber line for a write a light did not take. */
   note: string | null;
+  /** A new object after every move, so a reader can tell that something moved since it looked. */
+  moved: Moved;
   /** Writes in flight or waiting. */
   busy: number;
   /** The same count per light: a write to both lights counts for each. A slider waits only on its own lights. */
@@ -27,6 +41,11 @@ interface KeyLightState extends Snapshot {
   settled: number;
   setDrawer: (open: boolean) => void;
   setLinked: (linked: boolean) => void;
+  /**
+   * The preset was set: nothing has moved since. With a `moment`, what was moved after it stays. `asSet`: the lights are
+   * as it set them now, so a read once they have settled says what moving it back means.
+   */
+  clearMoved: (asSet: boolean, moment?: number) => void;
   /** The saved sides, then both lights. */
   refresh: () => Promise<void>;
   /** Both lights, read now. */
@@ -38,11 +57,25 @@ interface KeyLightState extends Snapshot {
 /** Tests only: a fixed back end. Otherwise the seam chooses on every read and write. */
 let override: KeyLightBackend | null = null;
 let noteTimer: ReturnType<typeof setTimeout> | undefined;
+/** Counts the owner's moves and link choices, so a read can tell which of them came after it started. */
+let clock = 0;
+let linkAt = 0;
+let moves = noMoves();
+/** How each light was when the preset was set or saved, where a read since then has said so. */
+let base: Record<Side, Light | null> = { left: null, right: null };
+/** The lights that can still get a `base`: nothing was sent to them since the preset was set. */
+let baseOpen: Record<Side, boolean> = { left: false, right: false };
+/** A light can still report how it was before the preset this long after it was set: only a read that starts later gives `base`. */
+export const BASE_AFTER_MS = 2500;
+let baseReady = false;
+let baseTimer: ReturnType<typeof setTimeout> | undefined;
 let quietTimer: ReturnType<typeof setTimeout> | undefined;
 /** The sides the pending follow-up read was asked for by a quiet answer. */
 const quietPending = new Set<Side>();
 const waiting = new Map<Target, Patch>();
 const running = new Set<Target>();
+/** Set while the home app reads the lights for a save: no key light write goes out until it is done. */
+let held: Promise<void> | null = null;
 /**
  * Which answer may land. Per side, a read answers only if no newer read, write start or write answer
  * has happened since it began (`readGen`); a write answers only if no newer write for that side has
@@ -55,6 +88,9 @@ const writeGen: Record<Side, number> = { left: 0, right: 0 };
 export function setBackend(b: KeyLightBackend): void {
   override = b;
 }
+
+const PARTS: readonly Part[] = ['keys', 'warmth'];
+const movedOf = (): Moved => ({ keys: SIDES.some((x) => moves[x].keys > 0), warmth: SIDES.some((x) => moves[x].warmth > 0) });
 
 /** Drops the follow-up read a quiet answer asked for: a newer write brings its own read back, and with nothing showing the lights there is no one to read for. */
 export function cancelQuietRead(): void {
@@ -117,6 +153,7 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
       return null;
     }
     const token = { left: ++readGen.left, right: ++readGen.right };
+    const settled = baseReady;
     let pair: Pair;
     try {
       pair = await backend.read();
@@ -128,7 +165,13 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
     for (const side of SIDES) {
       const r: Reading | null = pair[side];
       // A word that only says "not now" never replaces what is shown; the next read corrects it.
-      if (r !== null && !isQuiet(r) && readGen[side] === token[side]) next[side] = r;
+      if (r !== null && !isQuiet(r) && readGen[side] === token[side]) {
+        next[side] = r;
+        if (baseOpen[side] && settled && baseReady && isLight(r)) {
+          base[side] = r;
+          baseOpen[side] = false;
+        }
+      }
     }
     set(next);
     return pair;
@@ -151,6 +194,11 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
     let last: Pair = { left: null, right: null };
     try {
       for (let patch = waiting.get(target); patch; patch = waiting.get(target)) {
+        if (held) {
+          // Still waiting while it is held: a newer value for this target takes its place.
+          await held;
+          continue;
+        }
         waiting.delete(target);
         Object.assign(asked, patch);
         const token = { left: 0, right: 0 };
@@ -159,6 +207,7 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
         if (sides.some((side) => quietPending.has(side))) cancelQuietRead();
         for (const side of sides) {
           token[side] = ++writeGen[side];
+          baseOpen[side] = false;
           // Reads that began before this write cannot know its result.
           readGen[side]++;
         }
@@ -201,6 +250,22 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
       const b = before[side];
       if (isLight(r) && b && !failedSides.has(side) && notTaken(b, asked, r)) refused.add(side);
     }
+    clock++;
+    for (const side of sides) {
+      const r = last[side];
+      if (!isLight(r) || refused.has(side)) continue;
+      const was = base[side];
+      if (was) {
+        // Moved back to how it was set is not moved.
+        if (asked.on !== undefined || asked.brightness !== undefined) moves[side].keys = r.on !== was.on || r.brightness !== was.brightness ? clock : 0;
+        if (asked.kelvin !== undefined) moves[side].warmth = r.kelvin !== was.kelvin ? clock : 0;
+        continue;
+      }
+      // How it was set is not known, and what was shown may be older than the preset: any move counts.
+      if (asked.on !== undefined || asked.brightness !== undefined) moves[side].keys = clock;
+      if (asked.kelvin !== undefined) moves[side].warmth = clock;
+    }
+    set({ moved: movedOf() });
     if (failedSides.size > 0) {
       // The follow-up read still runs when another target is busy, and what it read decides the line.
       const pair = await fetchRead();
@@ -228,11 +293,31 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
     drawer: false,
     linked: true,
     note: null,
+    moved: NOT_MOVED,
     busy: 0,
     busySides: { left: 0, right: 0 },
     settled: 0,
     setDrawer: (open) => set({ drawer: open }),
-    setLinked: (linked) => set({ linked }),
+    setLinked: (linked) => {
+      linkAt = ++clock;
+      set({ linked });
+    },
+    clearMoved: (asSet, moment = clock) => {
+      clearTimeout(baseTimer);
+      baseReady = false;
+      base = { left: null, right: null };
+      for (const side of SIDES) {
+        for (const part of PARTS) if (moves[side][part] <= moment) moves[side][part] = 0;
+        baseOpen[side] = asSet && PARTS.every((part) => moves[side][part] === 0) && get().busySides[side] === 0;
+      }
+      set({ moved: movedOf() });
+      if (!baseOpen.left && !baseOpen.right) return;
+      baseTimer = setTimeout(() => {
+        baseReady = true;
+        // With no screen showing the lights, the next one that does reads them anyway.
+        if (pollUsers > 0 && (baseOpen.left || baseOpen.right)) void fetchRead();
+      }, BASE_AFTER_MS);
+    },
     async refresh() {
       try {
         const raw = await readStatus();
@@ -256,6 +341,56 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
   };
 });
 
+/** Longer than a key light takes to answer or give up: 10 s for its turn, then two calls of 3 s at most. */
+export const IDLE_WAIT_MS = 17_000;
+
+/** What was moved, and from what, for a save that may be undone. */
+export interface KeptMoves {
+  moves: Moves;
+  base: Record<Side, Light | null>;
+}
+export const keepMoves = (): KeptMoves => ({ moves: structuredClone(moves), base });
+/** A save was undone: what was moved before it counts again, beside what was moved since. */
+export function joinMoves(old: KeptMoves): void {
+  clearTimeout(baseTimer);
+  base = { ...old.base };
+  baseOpen = { left: false, right: false };
+  for (const side of SIDES) for (const part of PARTS) moves[side][part] = Math.max(moves[side][part], old.moves[side][part]);
+  useKeyLights.setState({ moved: movedOf() });
+}
+
+/** This moment, for `clearMoved` and `linkedSince`. */
+export const momentNow = (): number => clock;
+/** The link was chosen after that moment. */
+export const linkedSince = (moment: number): boolean => linkAt > moment;
+
+/** Resolves true once no key light write is out, or false when one has still not settled after `IDLE_WAIT_MS`. */
+export function keyLightsIdle(): Promise<boolean> {
+  if (useKeyLights.getState().busy === 0) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const done = (idle: boolean) => {
+      clearTimeout(timer);
+      stop();
+      resolve(idle);
+    };
+    const timer = setTimeout(() => done(false), IDLE_WAIT_MS);
+    const stop = useKeyLights.subscribe((s) => {
+      if (s.busy === 0) done(true);
+    });
+  });
+}
+
+/** Keeps key light writes that have not gone out yet waiting until the answer is called. */
+export function holdKeyLights(): () => void {
+  let release = () => {};
+  const mine = new Promise<void>((resolve) => (release = resolve));
+  held = mine;
+  return () => {
+    if (held === mine) held = null;
+    release();
+  };
+}
+
 // Leaving the place a drawer was opened on closes it: its host is a different one on each place.
 usePlaceStore.subscribe((s, prev) => {
   if (s.active !== prev.active && useKeyLights.getState().drawer) useKeyLights.getState().setDrawer(false);
@@ -268,8 +403,15 @@ export function resetKeyLights(): void {
   pollUsers = 0;
   waiting.clear();
   running.clear();
+  held = null;
+  clearTimeout(baseTimer);
+  baseReady = false;
+  clock = linkAt = 0;
+  moves = noMoves();
+  base = { left: null, right: null };
+  baseOpen = { left: false, right: false };
   readGen.left = readGen.right = writeGen.left = writeGen.right = 0;
   override = null;
   resetSeam();
-  useKeyLights.setState({ ...fresh(), drawer: false, linked: true, note: null, busy: 0, busySides: { left: 0, right: 0 }, settled: 0 });
+  useKeyLights.setState({ ...fresh(), drawer: false, linked: true, note: null, moved: NOT_MOVED, busy: 0, busySides: { left: 0, right: 0 }, settled: 0 });
 }

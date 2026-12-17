@@ -48,7 +48,7 @@ export function SheetWhy({ studio, away }: { studio: Studio; away: boolean }) {
 }
 
 /** The preset tiles at the top of the sheet: Normal first, then each preset's name and its line. */
-export function SheetPresets({ studio, may }: { studio: Studio; may: boolean }) {
+export function SheetPresets({ studio, may, changed }: { studio: Studio; may: boolean; changed: boolean }) {
   const applying = useHome((s) => s.applying);
   const readWord = useHome((s) => s.readWord);
   const readDone = useHome((s) => s.readDone);
@@ -76,20 +76,20 @@ export function SheetPresets({ studio, may }: { studio: Studio; may: boolean }) 
           <button
             key={p.id}
             type="button"
-            className={`st-pt${p.active ? ' on' : ''}${dis ? ' dis' : ''}`}
+            className={`st-pt${p.active ? ' on' : ''}${p.active && changed && studio.canSaveDefault ? ' chg' : ''}${dis ? ' dis' : ''}`}
             data-preset={p.id}
             aria-pressed={p.active}
             aria-disabled={dis ? true : undefined}
             aria-busy={applying === p.id || undefined}
             onClick={dis ? undefined : () => void useHome.getState().applyPreset(p.id)}
-            {...tip(p.line ? `${p.label}: ${p.line}${p.active && studio.changed ? '. Something changed since it was set.' : ''}` : p.label)}
+            {...tip(p.line ? `${p.label}: ${p.line}${p.active && changed ? '. Something changed since it was set.' : ''}` : p.label)}
           >
             <span className="st-pt-n">
-              {p.active && !studio.changed && <IconCheck size={18} aria-hidden="true" />}
-              {p.active && studio.changed && <i className="st-dot" aria-hidden="true" />}
-              {presetChipLabel(p, studio.changed)}
+              {p.active && !changed && <IconCheck size={18} aria-hidden="true" />}
+              {p.active && changed && <i className="st-dot" aria-hidden="true" />}
+              {presetChipLabel(p, changed)}
             </span>
-            <span className="st-pt-l">{p.line ?? ''}</span>
+            <span className="st-pt-l">{(p.saved ? p.short : null) ?? p.line ?? ''}</span>
           </button>
         ))}
       </div>

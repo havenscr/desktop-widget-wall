@@ -18,6 +18,8 @@ export const HOME_WORDS = [
   'not-answering',
   'room-dark',
   'nothing-to-undo',
+  'not-on',
+  'studio-changed',
   'on-air',
   'no-mood',
   'at-floor',
@@ -41,6 +43,16 @@ export interface Preset {
   line: string | null;
   active: boolean;
   setsKeyLights: boolean;
+  /** A default is saved for it: `line` and `short` describe that default. */
+  saved: boolean;
+  /** The default from before the last save can come back. */
+  canUndo: boolean;
+  /** The shorter line for its tile; null from an older home app. */
+  short: string | null;
+  /** The saved link setting of the key lights; null when nothing is saved. */
+  linked: boolean | null;
+  /** When the preset that is on was last set (epoch milliseconds); null when it is not on or from an older home app. */
+  setAt: number | null;
 }
 export interface Group {
   id: GroupId;
@@ -91,6 +103,8 @@ export interface Studio {
   stale: boolean;
   presets: Preset[];
   changed: boolean;
+  /** The home app can save the lights as a preset's default; false from an older one. */
+  canSaveDefault: boolean;
   groups: Group[];
   keys: HomeKeys | null;
   looks: Look[];
@@ -144,7 +158,20 @@ export function studioOf(raw: unknown): Studio | null {
     const r = obj(p);
     const id = str(r?.id);
     const label = str(r?.label);
-    if (r && id && label) presets.push({ id, label, line: str(r.line), active: bool(r.active), setsKeyLights: bool(r.setsKeyLights) });
+    if (r && id && label) {
+      presets.push({
+        id,
+        label,
+        line: str(r.line),
+        active: bool(r.active),
+        setsKeyLights: bool(r.setsKeyLights),
+        saved: bool(r.saved),
+        canUndo: bool(r.canUndo),
+        short: str(r.short),
+        linked: typeof r.linked === 'boolean' ? r.linked : null,
+        setAt: Number.isSafeInteger(r.setAt) && (r.setAt as number) >= 0 ? (r.setAt as number) : null,
+      });
+    }
   }
   const groups: Group[] = [];
   for (const g of o.groups) {
@@ -180,6 +207,7 @@ export function studioOf(raw: unknown): Studio | null {
     stale: o.stale !== false,
     presets,
     changed: bool(o.changed),
+    canSaveDefault: bool(o.canSaveDefault),
     groups,
     keys: k ? { canSet: bool(k.canSet), left: keySide(k.left), right: keySide(k.right) } : null,
     looks,
@@ -224,6 +252,12 @@ async function moods(command: string, args?: Record<string, unknown>): Promise<M
 
 export const readStudio = () => studio('wall2_studio');
 export const applyPreset = (id: string) => studio('wall2_studio_preset', { id });
+/** Saves the lights as they are now (the home app reads them itself) as this preset's default. */
+export const saveDefault = (id: string, linked: boolean) => studio('wall2_studio_default', { id, linked });
+/** Brings back the default from before the last save; the lights do not move. */
+export const undoDefault = (id: string) => studio('wall2_studio_default_undo', { id });
+/** Puts the active preset's default back on the lights. */
+export const restorePreset = (id: string) => studio('wall2_studio_restore', { id });
 export const goNormal = () => studio('wall2_studio_normal');
 export const setGroup = (id: GroupId, on: boolean, level?: number) => studio('wall2_studio_group', level === undefined ? { id, on } : { id, on, level: Math.round(level) });
 export const applyLook = (id: string) => studio('wall2_studio_look', { id });
