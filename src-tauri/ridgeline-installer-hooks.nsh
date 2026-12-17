@@ -1,4 +1,4 @@
-; NSIS installer hooks for Ridgeline (the new app, config tauri.wall2.conf.json).
+; NSIS installer hooks for Ridgeline (config tauri.conf.json).
 ;
 ; Ridgeline was called "Widget Wall 2" while it was built. The installer keys its install
 ; folder, uninstall entry, shortcuts and sign-in Run value by the product name, so the new
