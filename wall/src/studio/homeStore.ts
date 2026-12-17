@@ -6,7 +6,7 @@ import { homeWordOf, type GroupId, type HomeWord, type Moods, type Studio, type 
 import { currentInfo, noteHomeKeys } from './keyLights';
 import { queueHomeWrite, resetHomeQueue, watchHomeWrites } from './homeQueue';
 import { activePreset, roomPicture, type Since } from './homeModel';
-import { holdKeyLights, keyLightsIdle, linkedSince, momentNow, NOTE_MS, useKeyLights, type Moved } from './store';
+import { holdKeyLights, keyLightsIdle, joinMoves, keepMoves, linkedSince, momentNow, NOTE_MS, useKeyLights, type KeptMoves } from './store';
 
 /** Reads while a place that shows the home part is visible. */
 export const HOME_READ_EVERY_MS = 60_000;
@@ -122,7 +122,7 @@ let offReadTimer: ReturnType<typeof setTimeout> | undefined;
 /** Until this time (ms) a poll, a join or a token change reads no moods: the lights' own report still trails an Off. */
 let offHoldUntil = 0;
 /** What the last save replaced on the wall's side, for its Undo. */
-let beforeSave: { since: Since | null; moved: Moved } | null = null;
+let beforeSave: { since: Since | null; kept: KeptMoves } | null = null;
 /** The wall when a read started. */
 interface ReadStart {
   moment: number;
@@ -159,7 +159,7 @@ export const useHome = create<HomeState>((set, get) => {
     if (how === 'set' || old?.id !== p.id || again || (get().studio?.changed === true && !s.changed)) {
       const linkedLater = from !== undefined && linkedSince(from.moment);
       if (p.linked !== null && p.linked !== keys.linked && !linkedLater) keys.setLinked(p.linked);
-      keys.clearMoved(from?.moment);
+      keys.clearMoved(!s.changed, from?.moment);
       set({ since: { id: p.id, room: s.changed ? null : roomPicture(s), linked: p.linked ?? from?.linked ?? keys.linked, setAt: p.setAt } });
     } else if (!s.changed) {
       // Still as it was set: the lights' own report may trail the write, so the newest picture counts.
@@ -168,12 +168,15 @@ export const useHome = create<HomeState>((set, get) => {
   };
   const applyStudio = (s: Studio, how: 'read' | 'set' | 'keep' = 'read', from?: ReadStart) => {
     studioGen++;
+    const setBefore = get().since;
     noteSet(s, how, from);
     const could = currentInfo().homeCanSet;
     noteHomeKeys(s.keys?.canSet === true);
     set({ studio: s, readWord: null, readDone: true });
     // The home app can now (or no longer) set the key lights: the key lights are read through the seam again.
-    if (could !== (s.keys?.canSet === true)) void useKeyLights.getState().read();
+    // So are they when the preset was set elsewhere: the read says how it left them.
+    const setElsewhere = how === 'read' && get().since !== null && (get().since?.id !== setBefore?.id || get().since?.setAt !== setBefore?.setAt);
+    if (could !== (s.keys?.canSet === true) || setElsewhere) void useKeyLights.getState().read();
   };
   const applyMoods = (m: Moods) => {
     moodsGen++;
@@ -358,18 +361,18 @@ export const useHome = create<HomeState>((set, get) => {
     },
     saveDefault(id) {
       let linked = true;
-      let moved: Moved;
       return defaultWrite(
         `default:${id}`,
         () => {
-          ({ linked, moved } = useKeyLights.getState());
+          ({ linked } = useKeyLights.getState());
           return api.saveDefault(id, linked);
         },
         (s) => {
-          beforeSave = { since: get().since, moved };
+          beforeSave = { since: get().since, kept: keepMoves() };
           applyStudio(s, 'keep');
-          // What was moved while the save was out is not in it.
-          if (useKeyLights.getState().moved === moved) useKeyLights.getState().clearMoved();
+          // No move went out while the home app read the lights: what moves from here on is a change again.
+          useKeyLights.getState().clearMoved(!s.changed);
+          void useKeyLights.getState().read();
           const p = activePreset(s);
           if (p?.id === id) set({ since: { id, room: s.changed ? null : roomPicture(s), linked, setAt: p.setAt } });
         },
@@ -382,7 +385,7 @@ export const useHome = create<HomeState>((set, get) => {
         const now = get().since;
         if (beforeSave?.since?.id === id && now?.id === id) {
           set({ since: { ...beforeSave.since, setAt: now.setAt } });
-          useKeyLights.setState({ moved: beforeSave.moved });
+          joinMoves(beforeSave.kept);
         }
         beforeSave = null;
       });

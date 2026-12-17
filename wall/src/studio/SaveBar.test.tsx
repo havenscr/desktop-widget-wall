@@ -459,3 +459,37 @@ it('a read that started before the newest change leaves that change alone, and c
   expect(useKeyLights.getState().moved).toEqual({ keys: false, warmth: true });
   expect(bar()?.textContent).toContain('Warmth, link');
 });
+
+it('a move made while Undo is on its way counts beside the ones from before the save', async () => {
+  await show();
+  await moveKeys({ brightness: 24 });
+  await press('Save as Recording default');
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  mocks.set('wall2_studio_default_undo', async () => {
+    await gate;
+    Object.assign(home, { saved: false, canUndo: false, linked: null, changed: true });
+    return answer();
+  });
+  await press('Undo');
+  void useKeyLights.getState().set('both', { kelvin: 5600 });
+  open();
+  await flush();
+  expect(bar()?.textContent).toContain('Key lights, warmth');
+});
+
+it('a key light moved back by hand to how it was set, or saved, is no change', async () => {
+  await show();
+  await moveKeys({ brightness: 24, kelvin: 5600 });
+  expect(bar()?.textContent).toContain('Key lights, warmth');
+  await moveKeys({ kelvin: 4400 });
+  expect(bar()?.textContent).not.toContain('warmth');
+  await moveKeys({ brightness: 60 });
+  expect(bar()).toBeNull();
+  await moveKeys({ brightness: 24 });
+  await press('Save as Recording default');
+  await moveKeys({ brightness: 30 });
+  expect(bar()?.textContent).toContain('Key lights');
+  await moveKeys({ brightness: 24 });
+  expect(bar()).toBeNull();
+});
