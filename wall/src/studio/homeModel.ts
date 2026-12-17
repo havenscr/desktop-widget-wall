@@ -133,7 +133,7 @@ export function saveFailWords(word: HomeWord): { short: string; full: string } {
     case 'home-not-set-up':
       return { short: 'No token there', full: TEXT.homeNotSetUp };
     default:
-      return { short: 'Home app had an error', full: TEXT.failed };
+      return { short: 'Home app error', full: TEXT.failed };
   }
 }
 

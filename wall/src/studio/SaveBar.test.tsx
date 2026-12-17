@@ -296,7 +296,7 @@ it.each([
   ['not-on', 'It is no longer on'],
   ['studio-changed', 'A light just changed'],
   ['studio-not-set-up', 'Studio not set up'],
-  ['failed', 'Home app had an error'],
+  ['failed', 'Home app error'],
   ['unreachable', 'No answer in time'],
 ])('a refused save (%s) says so for 5 seconds and keeps the buttons', async (word, short) => {
   await show();
