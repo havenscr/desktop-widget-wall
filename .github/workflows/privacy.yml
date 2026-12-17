@@ -3,11 +3,15 @@
 #
 # Trust boundary:
 #   - runs on pull_request, never pull_request_target, so a fork PR gets no secrets;
-#   - on a PR the verdict comes from the scanner and allowlist of the BASE commit when they
-#     exist there, so a PR cannot weaken its own check;
-#   - a PR that changes the scanner, the allowlist, the tests or this workflow fails unless the
-#     label leak-allowlist-approved was put on by a login listed in the repository variable
-#     PRIVACY_APPROVERS, after the head commit was pushed (so a push voids an earlier approval);
+#   - the self-tests run in their own job, with no secret and no token in its environment;
+#   - the scan job runs no PR code except the scanner the label approved (or, for the very
+#     first PR, when the base has no scanner yet, the PR's own);
+#   - on a PR the verdict comes from the scanner and allowlist of the BASE commit unless the
+#     label leak-allowlist-approved is valid for the current head: put on by an approver (a login
+#     in the repository variable PRIVACY_APPROVERS, or the repository owner when it is empty)
+#     after the head commit was pushed. Then the head's scanner and allowlist are used, so an
+#     approved exception can turn the PR green. A push voids the label: put it on again;
+#   - a PR that changes the checks without a valid label stays red;
 #   - this file itself still runs from the PR's own head: protect it with a ruleset or code owner.
 name: Privacy checks
 
@@ -25,6 +29,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  selftest:
+    name: self-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install tesseract, webp, 7z, ImageMagick and a font (the tests draw pictures)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends tesseract-ocr webp p7zip-full imagemagick fonts-dejavu-core
+      - name: Self-tests
+        run: python3 -m unittest discover -s scripts/tests -v
+
   privacy:
     name: privacy
     runs-on: ubuntu-latest
@@ -34,14 +56,6 @@ jobs:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BEFORE_SHA: ${{ github.event.before }}
-      PR_TITLE: ${{ github.event.pull_request.title }}
-      PR_BODY: ${{ github.event.pull_request.body }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      REPO: ${{ github.repository }}
-      GH_TOKEN: ${{ github.token }}
-      DENYLIST_B64: ${{ secrets.AE_LEAK_DENYLIST_B64 }}
-      DENYLIST_SHA256: ${{ vars.AE_LEAK_DENYLIST_SHA256 }}
-      APPROVERS: ${{ vars.PRIVACY_APPROVERS }}
       CI: "true"
     steps:
       - name: Check out the head
@@ -57,42 +71,34 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
           persist-credentials: false
-      - name: Install tesseract, webp, 7z and ImageMagick (the tests draw pictures)
+      - name: Install tesseract and webp (to read the pictures)
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends tesseract-ocr webp p7zip-full imagemagick
-      - name: Self-tests
-        run: python3 -m unittest discover -s scripts/tests -v
-      - name: Choose scanner, allowlist and word list
-        id: setup
-        run: |
-          set -euo pipefail
-          scanner=scripts/leak-scan.py
-          allow=scripts/leak-allowlist.txt
-          if [ "$EVENT" = "pull_request" ] && [ -f base/scripts/leak-scan.py ]; then
-            scanner=base/scripts/leak-scan.py
-            if [ -f base/scripts/leak-allowlist.txt ]; then allow=base/scripts/leak-allowlist.txt; fi
-          fi
-          echo "scanner=$scanner" >> "$GITHUB_OUTPUT"
-          echo "allow=$allow" >> "$GITHUB_OUTPUT"
-          if [ -n "$DENYLIST_B64" ]; then
-            echo "words=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "words=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::The private word list is not available here (fork PR or not configured): built-in rules only."
-          fi
+          sudo apt-get install -y --no-install-recommends tesseract-ocr webp
       - name: Decide whether a change to the checks is approved
         id: approval
         if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          APPROVERS: ${{ vars.PRIVACY_APPROVERS }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --quiet origin "$BASE_SHA"
+          bootstrap=false
           changed=false
-          if ! git diff --quiet "$BASE_SHA...$HEAD_SHA" -- scripts/leak-scan.py scripts/leak-allowlist.txt scripts/tests .github/workflows/privacy.yml; then
-            changed=true
-          fi
           approved=false
+          if [ ! -f base/scripts/leak-scan.py ]; then
+            bootstrap=true
+            echo "::notice::The base commit has no scanner yet (the first PR): no approval is required and this PR's own scanner is used."
+          else
+            git fetch --no-tags --quiet origin "$BASE_SHA"
+            if ! git diff --quiet "$BASE_SHA...$HEAD_SHA" -- scripts/leak-scan.py scripts/leak-allowlist.txt scripts/tests .github/workflows/privacy.yml; then
+              changed=true
+            fi
+          fi
           if [ "$changed" = "true" ]; then
             label=leak-allowlist-approved
             if gh api --paginate "repos/$REPO/issues/$PR_NUMBER/labels" --jq '.[].name' | grep -qxF "$label"; then
@@ -104,24 +110,66 @@ jobs:
               # given before that does not cover it.
               pushed="$(gh api "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" \
                 --jq '[.workflow_runs[].created_at] | min // empty')"
-              list=",$(printf '%s' "$APPROVERS" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]'),"
+              names="$(printf '%s' "$APPROVERS" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+              if [ -z "$names" ]; then names="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"; fi
+              list=",$names,"
               who="$(printf '%s' "$actor" | tr '[:upper:]' '[:lower:]')"
-              if [ -n "$actor" ] && [ -n "$pushed" ] && [ "$list" != ",," ] \
-                  && [[ "$list" == *",$who,"* ]] && [[ "$at" > "$pushed" ]]; then
+              if [ -n "$actor" ] && [ -n "$pushed" ] && [[ "$list" == *",$who,"* ]] && [[ "$at" > "$pushed" ]]; then
                 approved=true
+                echo "::notice::The change to the checks is approved for this head commit: its scanner and allowlist are used."
               else
-                echo "::notice::The label is on the PR but not from a listed approver after the latest push."
+                echo "::notice::The label is on the PR but not from an approver after the latest push. Put it on again."
               fi
             fi
           fi
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
-          echo "approved=$approved" >> "$GITHUB_OUTPUT"
+          {
+            echo "bootstrap=$bootstrap"
+            echo "changed=$changed"
+            echo "approved=$approved"
+          } >> "$GITHUB_OUTPUT"
+      - name: Choose scanner, allowlist and word list
+        id: setup
+        env:
+          BOOTSTRAP: ${{ steps.approval.outputs.bootstrap }}
+          APPROVED: ${{ steps.approval.outputs.approved }}
+          REPO: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          ACTOR: ${{ github.actor }}
+          HAVE_SECRET: ${{ secrets.AE_LEAK_DENYLIST_B64 != '' }}
+          HASH_VAR: ${{ vars.AE_LEAK_DENYLIST_SHA256 }}
+        run: |
+          set -euo pipefail
+          scanner=scripts/leak-scan.py
+          allow=scripts/leak-allowlist.txt
+          # On a PR the base's files decide, unless the base has none or the label approved the head's.
+          if [ "$EVENT" = "pull_request" ] && [ "$BOOTSTRAP" != "true" ] && [ "$APPROVED" != "true" ]; then
+            scanner=base/scripts/leak-scan.py
+            if [ -f base/scripts/leak-allowlist.txt ]; then allow=base/scripts/leak-allowlist.txt; fi
+          fi
+          echo "scanner=$scanner" >> "$GITHUB_OUTPUT"
+          echo "allow=$allow" >> "$GITHUB_OUTPUT"
+          if [ "$HAVE_SECRET" = "true" ]; then
+            echo "words=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "words=false" >> "$GITHUB_OUTPUT"
+            # A same-repo run that should have the word list but does not means it was lost.
+            # A fork PR and Dependabot never get repository secrets: notice only.
+            if [ -n "$HASH_VAR" ] && [ "$ACTOR" != "dependabot[bot]" ] \
+                && { [ "$EVENT" = "push" ] || [ "$HEAD_REPO" = "$REPO" ]; }; then
+              echo "::error::AE_LEAK_DENYLIST_SHA256 is set but the secret AE_LEAK_DENYLIST_B64 is empty, so the private word list was lost. Restore the secret (docs/PRIVACY-CHECKS.md)."
+              exit 1
+            fi
+            echo "::notice::The private word list is not available here (fork PR or not configured): built-in rules only."
+          fi
       - name: Scan the commits, messages, title and body
         env:
           SCANNER: ${{ steps.setup.outputs.scanner }}
           ALLOW: ${{ steps.setup.outputs.allow }}
           WORDS: ${{ steps.setup.outputs.words }}
-          APPROVED: ${{ steps.approval.outputs.approved }}
+          DENYLIST_B64: ${{ secrets.AE_LEAK_DENYLIST_B64 }}
+          DENYLIST_SHA256: ${{ vars.AE_LEAK_DENYLIST_SHA256 }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           set -euo pipefail
           args=(--allowlist "$ALLOW")
@@ -141,6 +189,8 @@ jobs:
           SCANNER: ${{ steps.setup.outputs.scanner }}
           ALLOW: ${{ steps.setup.outputs.allow }}
           WORDS: ${{ steps.setup.outputs.words }}
+          DENYLIST_B64: ${{ secrets.AE_LEAK_DENYLIST_B64 }}
+          DENYLIST_SHA256: ${{ vars.AE_LEAK_DENYLIST_SHA256 }}
         run: |
           set -euo pipefail
           args=(--allowlist "$ALLOW")
@@ -153,6 +203,8 @@ jobs:
           SCANNER: ${{ steps.setup.outputs.scanner }}
           ALLOW: ${{ steps.setup.outputs.allow }}
           WORDS: ${{ steps.setup.outputs.words }}
+          DENYLIST_B64: ${{ secrets.AE_LEAK_DENYLIST_B64 }}
+          DENYLIST_SHA256: ${{ vars.AE_LEAK_DENYLIST_SHA256 }}
           AE_LEAK_SCAN_SECONDS: "1440"
         run: |
           set -euo pipefail
@@ -160,11 +212,30 @@ jobs:
           if [ "$WORDS" = "true" ]; then
             args+=(--denylist-b64-env DENYLIST_B64 --denylist-sha256-env DENYLIST_SHA256 --denylist-missing fail)
           fi
-          mapfile -d '' files < <(git ls-files -z -- '*.png' '*.jpg' '*.jpeg' '*.webp' '*.gif' '*.tif' '*.tiff')
-          if [ "${#files[@]}" -eq 0 ]; then echo "No pictures."; exit 0; fi
-          python3 "$SCANNER" "${args[@]}" media --ocr require --max-run-frames 4000 -- "${files[@]}"
+          # Every suffix in the scanner's MEDIA_SUFFIXES, any case. Tesseract reads the first
+          # group; the second group gets the metadata check only and is reported as not readable.
+          list="$RUNNER_TEMP/tracked.z"
+          git ls-files -z > "$list"
+          readable=()
+          unreadable=()
+          while IFS= read -r -d '' f; do
+            case "${f,,}" in
+              *.png|*.jpg|*.jpeg|*.webp|*.gif|*.tif|*.tiff) readable+=("$f") ;;
+              *.heic|*.heif|*.avif) unreadable+=("$f") ;;
+            esac
+          done < "$list"
+          rc=0
+          if [ "${#readable[@]}" -gt 0 ]; then
+            python3 "$SCANNER" "${args[@]}" media --ocr require --max-run-frames 4000 -- "${readable[@]}" || rc=$?
+          fi
+          if [ "${#unreadable[@]}" -gt 0 ]; then
+            echo "::warning::${#unreadable[@]} picture(s) in a format OCR cannot read (heic, heif, avif): metadata checked, text not read."
+            python3 "$SCANNER" "${args[@]}" media --ocr off -- "${unreadable[@]}" || rc=$?
+          fi
+          if [ "${#readable[@]}" -eq 0 ] && [ "${#unreadable[@]}" -eq 0 ]; then echo "No pictures."; fi
+          exit "$rc"
       - name: Fail a change to the checks that nobody approved
         if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.approval.outputs.changed == 'true' && steps.approval.outputs.approved != 'true' }}
         run: |
-          echo "::error::This PR changes the scanner, its allowlist, its tests or this workflow. It needs the leak-allowlist-approved label from a listed approver (variable PRIVACY_APPROVERS), put on after the latest push."
+          echo "::error::This PR changes the scanner, its allowlist, its tests or this workflow. It needs the leak-allowlist-approved label from an approver (variable PRIVACY_APPROVERS, or the repository owner), put on after the latest push. Put it on again after every push."
           exit 1

@@ -85,6 +85,10 @@ def jpeg(with_exif: bool) -> bytes:
     return out + b"\xff\xd9"
 
 
+# Installed in CI by the fonts-dejavu-core package; named explicitly so no default font is needed.
+FONT_FILE = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+
+
 def text_image(path: Path, text: str, blank: bool = False) -> bool:
     """A picture of *text*, black on white. False when no drawing tool is installed."""
     try:
@@ -93,9 +97,12 @@ def text_image(path: Path, text: str, blank: bool = False) -> bool:
         img = Image.new("RGB", (900, 160), "white")
         if not blank:
             try:
-                font = ImageFont.load_default(size=72)
-            except TypeError:
-                font = ImageFont.load_default()
+                font = ImageFont.truetype(FONT_FILE, 72)
+            except OSError:
+                try:
+                    font = ImageFont.load_default(size=72)
+                except TypeError:
+                    font = ImageFont.load_default()
             ImageDraw.Draw(img).text((20, 30), text, fill="black", font=font)
         img.save(path)
         return True
@@ -106,6 +113,8 @@ def text_image(path: Path, text: str, blank: bool = False) -> bool:
         return False
     cmd = [tool, "-size", "900x160", "xc:white"]
     if not blank:
+        if Path(FONT_FILE).exists():
+            cmd += ["-font", FONT_FILE]
         cmd += ["-pointsize", "72", "-fill", "black", "-annotate", "+20+100", text]
     return subprocess.run([*cmd, str(path)], capture_output=True, check=False).returncode == 0
 
