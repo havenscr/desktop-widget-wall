@@ -732,6 +732,119 @@ span.st-tg-sw {
 .st-drawer[data-home] .st-d-foot {
   padding-top: 6px;
 }
+/* With a home app that saves defaults the foot is one 44 px place, for the foot line or the save bar: the bar comes and
+   goes and nothing above it moves. The room for it comes from the gaps, so the sheet still ends above y 510. */
+.st-drawer[data-home][data-save] {
+  gap: 6px;
+  padding-top: 16px;
+  padding-bottom: 8px;
+}
+.st-drawer[data-home][data-save] .st-d-body {
+  padding-top: 4px;
+}
+/* "Recording, changed" whole in a third of the 620 px sheet. */
+.st-pt.chg .st-pt-n {
+  gap: 5px;
+  margin-right: -6px;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.st-pt.chg .st-dot {
+  width: 8px;
+  height: 8px;
+}
+.st-drawer[data-save] .st-d-foot {
+  flex: none;
+  height: 44px;
+  align-items: center;
+  align-content: center;
+  padding-top: 0;
+}
+.st-sv {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 4px 0 12px;
+  border-radius: 12px;
+  background: rgba(53, 230, 234, 0.08);
+  border: 1px solid rgba(53, 230, 234, 0.35);
+}
+.st-sv.saved {
+  background: rgba(93, 242, 182, 0.06);
+  border-color: rgba(93, 242, 182, 0.3);
+}
+.st-sv.bad {
+  border-color: rgba(255, 194, 77, 0.6);
+}
+.st-sv:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+.st-sv-i {
+  flex: none;
+  color: var(--mint);
+}
+.st-sv.bad .st-sv-i,
+.st-sv.bad .st-sv-t {
+  color: var(--amber);
+}
+.st-sv-tx {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.st-sv-t,
+.st-sv-l {
+  font: 500 16px/19px var(--body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.st-sv-l {
+  font-weight: 400;
+  color: var(--dim);
+}
+.st-sv-l .st-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 6px 1px 1px;
+}
+.st-sv-b {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: var(--tx);
+  font: 600 16px/1 var(--body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.st-sv-b:hover {
+  border-color: rgba(53, 230, 234, 0.8);
+}
+.st-sv-b.go {
+  background: var(--cyan);
+  border-color: var(--cyan);
+  color: #06121c;
+}
+.st-sv-b.go:hover {
+  border-color: #fff;
+}
+.st-sv-b[aria-disabled] {
+  cursor: default;
+}
+.st-sv-b[aria-busy] {
+  opacity: 0.7;
+}
 /* Split, two lights in one 280 px column: the warmth ends are written once, under the last pair. */
 .st-d-body:not(.one) .st-sides .st-side:first-child .st-scale {
   display: none;

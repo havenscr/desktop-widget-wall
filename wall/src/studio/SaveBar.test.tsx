@@ -1,0 +1,338 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mocks } from '../bridge/tauri';
+import { HoverTipLayer, resetTip } from '../ui/HoverTip';
+import { group, studioWith } from './homeKit';
+import { resetHome, useHome } from './homeStore';
+import { StudioDrawer } from './StudioDrawer';
+import { NOTE_MS, resetKeyLights, useKeyLights } from './store';
+
+vi.setConfig({ testTimeout: 20_000 });
+
+const flush = async (ms = 0) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+};
+
+type Json = Record<string, unknown>;
+/** A fake home app that saves defaults: what it says now, and what the wall sent it. */
+let home: { active: string | null; changed: boolean; panels: number; overhead: boolean; look: string; saved: boolean; canUndo: boolean; linked: boolean | null; offers: boolean; may: boolean };
+let sent: { command: string; args?: Json }[];
+let writeWord: string | null;
+/** Holds the key lights' own writes until it resolves. */
+let keyGate: Promise<void> | null;
+let light: { on: boolean; brightness: number; kelvin: number };
+
+const answer = (): Json => {
+  const a = studioWith(home.active ?? 'none', {
+    changed: home.changed,
+    canNormal: home.active !== null,
+    canWrite: home.may,
+    writeBlock: home.may ? null : 'not-set-up',
+    groups: [group('panels', 'Panels', true, home.panels), group('behindMonitor', 'Behind monitor', true, 80), group('overhead', 'Overhead', home.overhead, 90)],
+    looks: ['glow', 'calm'].map((id) => ({ id, label: id === 'glow' ? 'Glow' : 'Calm', active: home.look === id })),
+  });
+  if (!home.offers) return a;
+  const presets = (a.presets as Json[]).map((p) => (p.id === home.active ? { ...p, saved: home.saved, canUndo: home.canUndo, linked: home.linked, ...(home.saved ? { line: 'The whole saved line', short: 'The short saved line' } : {}) } : { ...p, saved: false, canUndo: false, linked: null }));
+  return { ...a, presets, canSaveDefault: true };
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  resetKeyLights();
+  resetHome();
+  resetTip();
+  home = { active: 'recording', changed: false, panels: 50, overhead: true, look: 'glow', saved: false, canUndo: false, linked: null, offers: true, may: true };
+  sent = [];
+  writeWord = null;
+  keyGate = null;
+  light = { on: true, brightness: 60, kelvin: 4400 };
+  mocks.set('wall2_keylights_status', () => ({ left: { set: true }, right: { set: true } }));
+  mocks.set('wall2_keylights_read', () => ({ left: { ...light }, right: { ...light } }));
+  mocks.set('wall2_keylights_set', async (args) => {
+    if (keyGate) await keyGate;
+    if (typeof args?.on === 'boolean') light.on = args.on;
+    if (typeof args?.brightness === 'number') light.brightness = args.brightness;
+    if (typeof args?.kelvin === 'number') light.kelvin = args.kelvin;
+    sent.push({ command: 'wall2_keylights_set', args });
+    return { left: { ...light }, right: { ...light } };
+  });
+  mocks.set('wall2_studio', () => answer());
+  const write = (command: string, f: (args: Json) => void) =>
+    mocks.set(command, (args) => {
+      sent.push({ command, args });
+      if (writeWord) throw writeWord;
+      f(args ?? {});
+      return answer();
+    });
+  write('wall2_studio_group', (a) => {
+    if (a.id === 'panels') home.panels = (a.level as number) ?? home.panels;
+    if (a.id === 'overhead') home.overhead = a.on === true;
+    home.changed = true;
+  });
+  write('wall2_studio_look', (a) => {
+    home.look = String(a.id);
+    home.changed = true;
+  });
+  write('wall2_studio_preset', (a) => {
+    home.active = String(a.id);
+    home.changed = false;
+  });
+  write('wall2_studio_default', (a) => {
+    Object.assign(home, { saved: true, canUndo: true, linked: a.linked, changed: false });
+  });
+  write('wall2_studio_default_undo', () => {
+    Object.assign(home, { saved: false, canUndo: false, linked: null, changed: true });
+  });
+  write('wall2_studio_restore', () => {
+    home.changed = false;
+    home.panels = 50;
+    light = { on: true, brightness: 60, kelvin: 4400 };
+  });
+});
+afterEach(() => {
+  resetHome();
+  vi.useRealTimers();
+  mocks.clear();
+});
+
+const show = async () => {
+  render(
+    <div className="stage">
+      <button>opener</button>
+    </div>,
+  );
+  const view = render(
+    <>
+      <StudioDrawer />
+      <HoverTipLayer />
+    </>,
+  );
+  await act(async () => {
+    await useKeyLights.getState().refresh();
+  });
+  await flush();
+  return view;
+};
+const bar = () => document.querySelector('.st-sv');
+const button = (name: string) => screen.getByRole('button', { name });
+const press = async (name: string) => {
+  fireEvent.click(button(name));
+  await flush();
+};
+const tile = () => document.querySelector('.st-drawer .st-pt.on')?.textContent ?? '';
+const status = () => document.querySelector('.st-drawer .u-sr-only')?.textContent;
+const moveKeys = async (patch: { on?: boolean; brightness?: number; kelvin?: number }) => {
+  await act(async () => {
+    await useKeyLights.getState().set('both', patch);
+  });
+};
+const setPanels = async (level: number) => {
+  await act(async () => {
+    await useHome.getState().setGroup('panels', true, level);
+  });
+};
+
+// Section: when the bar shows
+
+it('nothing changed: the foot line, no bar', async () => {
+  await show();
+  expect(bar()).toBeNull();
+  expect(screen.getByText('Esc or a click outside closes it')).toBeTruthy();
+  expect(tile()).toMatch(/^Recording/);
+  expect(tile()).not.toContain('changed');
+});
+
+it('a key light moved straight from the wall counts, though the home app does not know', async () => {
+  await show();
+  await moveKeys({ brightness: 24 });
+  expect(home.changed).toBe(false);
+  expect(bar()?.textContent).toContain('Changed since it was set');
+  expect(document.querySelector('.st-sv-l')?.textContent).toBe('Key lights');
+  expect(tile()).toContain('Recording, changed');
+  expect(screen.queryByText('Esc or a click outside closes it')).toBeNull();
+  expect(button('Put back')).toBeTruthy();
+  expect(button('Save as Recording default')).toBeTruthy();
+});
+
+it('names what changed, in the order of the sheet', async () => {
+  await show();
+  await setPanels(70);
+  await act(async () => {
+    await useHome.getState().applyLook('calm');
+    await useHome.getState().setGroup('overhead', false);
+  });
+  await moveKeys({ brightness: 24, kelvin: 5600 });
+  fireEvent.click(screen.getByText('Linked'));
+  await flush();
+  expect(document.querySelector('.st-sv-l')?.textContent).toBe('Key lights, warmth, link, panels, effect, overhead');
+  expect(status()).toBe('Changed since it was set: Key lights, warmth, link, panels, effect, overhead');
+  // The link put back by hand is no change any more.
+  fireEvent.click(screen.getByText('Split'));
+  await flush();
+  expect(document.querySelector('.st-sv-l')?.textContent).not.toContain('link');
+});
+
+it('changed before the wall looked: it says so without a guess', async () => {
+  home.changed = true;
+  await show();
+  expect(document.querySelector('.st-sv-l')?.textContent).toBe('Some lights moved');
+});
+
+it('a move the light did not take is no change', async () => {
+  await show();
+  mocks.set('wall2_keylights_set', () => ({ left: 'failed', right: 'failed' }));
+  await moveKeys({ brightness: 24 });
+  expect(bar()).toBeNull();
+});
+
+it.each([
+  ['an older home app', { offers: false }],
+  ['a PC that may not write', { may: false }],
+  ['no preset on', { active: null }],
+])('no bar with %s', async (_, over) => {
+  Object.assign(home, over, { changed: true });
+  await show();
+  await moveKeys({ brightness: 24 });
+  expect(bar()).toBeNull();
+  expect(screen.getByText('Esc or a click outside closes it')).toBeTruthy();
+});
+
+it('On air has its own words', async () => {
+  home.active = 'onAir';
+  home.changed = true;
+  await show();
+  expect(tile()).toContain('On air, changed');
+  expect(button('Save as On air default')).toBeTruthy();
+});
+
+// Section: saving
+
+it('a save sends the link setting only, says so, and the tile shows the saved default', async () => {
+  await show();
+  await setPanels(70);
+  fireEvent.click(screen.getByText('Linked'));
+  await flush();
+  button('Save as Recording default').focus();
+  await press('Save as Recording default');
+  expect(sent[sent.length - 1]).toEqual({ command: 'wall2_studio_default', args: { id: 'recording', linked: false } });
+  expect(bar()?.textContent).toContain('Saved as your Recording default');
+  expect(bar()?.textContent).toContain('Every Recording now starts like this');
+  expect(status()).toContain('Saved as your Recording default');
+  expect(tile()).toContain('The short saved line');
+  expect(tile()).not.toContain('changed');
+  expect(useKeyLights.getState().linked).toBe(false);
+  // The Save button went away: the focus stays at the bar, not lost and not on Undo.
+  expect(document.activeElement).toBe(bar());
+});
+
+it('a save waits for a key light move that is still on its way', async () => {
+  await show();
+  await setPanels(70);
+  let open!: () => void;
+  keyGate = new Promise((r) => (open = r));
+  void useKeyLights.getState().set('both', { brightness: 24 });
+  await press('Save as Recording default');
+  expect(sent.some((c) => c.command === 'wall2_studio_default')).toBe(false);
+  // A second click while it waits sends nothing more.
+  await press('Save as Recording default');
+  open();
+  await flush();
+  expect(sent.map((c) => c.command).slice(-2)).toEqual(['wall2_keylights_set', 'wall2_studio_default']);
+  expect(bar()?.textContent).toContain('Saved as your Recording default');
+});
+
+it('the saved line goes when something changes, and does not come back with a new sheet', async () => {
+  await show();
+  await setPanels(70);
+  await press('Save as Recording default');
+  await setPanels(80);
+  expect(bar()?.textContent).toContain('Changed since it was set');
+  expect(document.querySelector('.st-sv-l')?.textContent).toBe('Panels');
+  await press('Save as Recording default');
+  document.body.innerHTML = '';
+  await show();
+  expect(bar()).toBeNull();
+});
+
+it('Undo: the lights stay, so what changed shows again', async () => {
+  await show();
+  await setPanels(70);
+  await moveKeys({ brightness: 24 });
+  await press('Save as Recording default');
+  const before = sent.filter((c) => c.command === 'wall2_keylights_set').length;
+  await press('Undo');
+  expect(sent[sent.length - 1]).toEqual({ command: 'wall2_studio_default_undo', args: { id: 'recording' } });
+  expect(document.querySelector('.st-sv-l')?.textContent).toBe('Key lights, panels');
+  expect(sent.filter((c) => c.command === 'wall2_keylights_set').length).toBe(before);
+});
+
+it('Put back: the lights are read again, nothing is changed any more, and the focus goes to the close button', async () => {
+  await show();
+  await moveKeys({ brightness: 24 });
+  button('Put back').focus();
+  await press('Put back');
+  expect(sent[sent.length - 1]).toEqual({ command: 'wall2_studio_restore', args: { id: 'recording' } });
+  expect(bar()).toBeNull();
+  expect(useKeyLights.getState().left).toMatchObject({ brightness: 60 });
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Close Studio lights');
+});
+
+it.each([
+  ['not-answering', 'A light did not answer'],
+  ['room-dark', 'Both room lights off'],
+  ['not-on', 'It is no longer on'],
+  ['unreachable', 'No answer in time'],
+])('a refused save (%s) says so for 5 seconds and keeps the buttons', async (word, short) => {
+  await show();
+  await setPanels(70);
+  writeWord = word;
+  button('Save as Recording default').focus();
+  await press('Save as Recording default');
+  expect(bar()?.textContent).toContain('Not saved');
+  expect(bar()?.textContent).toContain(short);
+  expect(document.activeElement).toBe(button('Save as Recording default'));
+  await flush(NOTE_MS);
+  expect(document.querySelector('.st-sv-t')?.textContent).toBe('Changed since it was set');
+  // The next try is not held back by the last one.
+  writeWord = null;
+  await press('Save as Recording default');
+  expect(bar()?.textContent).toContain('Saved as your Recording default');
+});
+
+// Section: the saved link setting
+
+it.each([true, false])('applying a preset whose default was saved with linked %s sets the link to it', async (linked) => {
+  Object.assign(home, { active: null });
+  await show();
+  useKeyLights.setState({ linked: !linked });
+  Object.assign(home, { saved: true, linked });
+  await act(async () => {
+    await useHome.getState().applyPreset('recording');
+  });
+  expect(useKeyLights.getState().linked).toBe(linked);
+  expect(bar()).toBeNull();
+});
+
+it('a preset with nothing saved leaves the link alone', async () => {
+  home.active = null;
+  await show();
+  useKeyLights.setState({ linked: false });
+  await act(async () => {
+    await useHome.getState().applyPreset('recording');
+  });
+  expect(useKeyLights.getState().linked).toBe(false);
+});
+
+it('Put back sets the link to the saved one', async () => {
+  Object.assign(home, { saved: true, linked: false });
+  await show();
+  expect(useKeyLights.getState().linked).toBe(false);
+  fireEvent.click(screen.getByText('Split'));
+  await flush();
+  expect(document.querySelector('.st-sv-l')?.textContent).toBe('Link');
+  await press('Put back');
+  expect(useKeyLights.getState().linked).toBe(false);
+  expect(bar()).toBeNull();
+});

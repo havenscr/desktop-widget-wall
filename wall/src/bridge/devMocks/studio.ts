@@ -22,8 +22,8 @@ import { knob } from './long';
  *
  * The home half (the home app's studio answer, its writes, the desk token, office moods):
  *
- *   ?studio=absent|notsetup|ready|onair|recording|changed|stale|nozone|threelooks|fourlooks|eightlooks|sixlooks|down|lost|slow
- *   ?studiowrite=ok|forbidden|homeunset|dark|busy|lights|unknown|unreachable|refused|private|notset|failed
+ *   ?studio=absent|notsetup|ready|onair|recording|changed|recset|recchanged|recsaved|recundo|onairchanged|stale|nozone|threelooks|fourlooks|eightlooks|sixlooks|down|lost|slow
+ *   ?studiowrite=ok|forbidden|homeunset|dark|busy|lights|unknown|unreachable|refused|private|notset|failed|notonair
  *   ?desktoken=unset|set|unreadable|insecure
  *   ?office=absent|empty|two|five|six|desk|twelve|down
  *   ?officeoff=none|offered|on   ?officemood=<id>|none   ?officestale=1   ?officeslow=1
@@ -34,6 +34,12 @@ import { knob } from './long';
  *   onair         ready with the On air preset on, its look and key lights set
  *   recording     ready with the Recording preset on
  *   changed       On air is on and something was changed by hand
+ *                 (ready, onair, recording and changed are a home app that cannot save defaults: no save bar)
+ *   recset        Recording is on as it was set, and the home app can save its default (nothing saved yet)
+ *   recchanged    the same, already changed when the wall first reads it
+ *   recsaved      Recording is on from its saved default (one save, so nothing to undo)
+ *   recundo       the same, saved twice: Undo brings the older default back
+ *   onairchanged  On air is on and changed, and its default can be saved
  *   stale         ready, but the home app could not read every light (Overhead not answering)
  *   nozone        ready, but Overhead needs a Hue zone
  *   threelooks    ready, with three panel looks (the Effect row's list holds them)
@@ -183,6 +189,36 @@ const group = (id: string, label: string, on: boolean, level: number, over: Part
   ...over,
 });
 
+/** The `studio` states of a home app that saves defaults. */
+const SAVE_KINDS = ['recset', 'recchanged', 'recsaved', 'recundo', 'onairchanged'];
+
+/** What a saved default holds, as the home app keeps it. */
+interface MockDefault {
+  left: Light | null;
+  right: Light | null;
+  linked: boolean;
+  groups: MockGroup[];
+  look: string;
+}
+
+/** The words for a saved default: the whole line, and the short one for the tile. */
+function defaultWords(d: MockDefault, lookLabel: string): { line: string; short: string } {
+  const pair = (f: (l: Light) => string): string => {
+    const [a, b] = [d.left, d.right].map((l) => (l ? f(l) : null));
+    return a !== null && b !== null && a !== b ? `${a} and ${b}` : (a ?? b ?? '');
+  };
+  const lit = d.left?.on || d.right?.on;
+  const at = (g: MockGroup): string => (g.on ? `${g.level}%` : 'off');
+  const [panels, monitor, overhead] = d.groups;
+  const keys = lit ? `Key lights ${pair((l) => (l.on ? `${l.brightness}%` : 'off'))}` : 'Key lights off';
+  const look = panels.on ? `${lookLabel} ${panels.level}%` : 'off';
+  const room = at(monitor) === at(overhead) ? `room ${at(monitor)}` : `room ${at(monitor)} and ${at(overhead)}`;
+  return {
+    line: `${keys}${lit ? `, ${pair((l) => `${l.kelvin} K`)}` : ''}, panels ${look}, behind monitor ${at(monitor)}, overhead ${at(overhead)}`,
+    short: `${keys}, ${panels.on ? look : 'panels off'}, ${room}`,
+  };
+}
+
 function homeStart(kind: string | null) {
   const home = {
     kind: kind ?? 'absent',
@@ -200,7 +236,13 @@ function homeStart(kind: string | null) {
       home.look = 'calm';
     }
   }
-  if (kind === 'recording') {
+  if (kind === 'onairchanged') {
+    home.active = 'onAir';
+    home.changed = true;
+    home.groups[0] = group('panels', 'Panels', true, 35);
+  }
+  if (kind?.startsWith('rec')) {
+    home.changed = kind === 'recchanged';
     home.active = 'recording';
     home.groups[0] = group('panels', 'Panels', true, 50);
     home.look = 'calm';
@@ -303,12 +345,44 @@ function registerHomeHalf(keys: LightMock): void {
             ? TWELVE.map(([id, label, line]) => ({ id, label, line }))
             : MOODS;
 
+  const canSave = SAVE_KINDS.includes(home.kind);
+  const picture = (linked: boolean): MockDefault => ({
+    left: keys.left.light && { ...keys.left.light },
+    right: keys.right.light && { ...keys.right.light },
+    linked,
+    groups: home.groups.map((g) => ({ ...g })),
+    look: home.look,
+  });
+  /** Per preset: the default that counts, and the one the last save replaced (`undefined`: nothing to undo). */
+  const defaults: Record<string, { current: MockDefault | null; previous: MockDefault | null | undefined }> = {};
+  if (home.kind === 'recsaved') defaults.recording = { current: picture(true), previous: undefined };
+  if (home.kind === 'recundo') defaults.recording = { current: picture(true), previous: { ...picture(true), groups: [group('panels', 'Panels', true, 20), home.groups[1], home.groups[2]] } };
+  const presetOut = (p: (typeof PRESETS)[number]) => {
+    const base = { ...p, active: home.active === p.id };
+    if (!canSave) return base;
+    const d = defaults[p.id];
+    const words = d?.current ? defaultWords(d.current, looks.find((l) => l.id === d.current?.look)?.label ?? 'Panels') : {};
+    return { ...base, ...words, saved: !!d?.current, canUndo: d !== undefined && d.previous !== undefined, linked: d?.current?.linked ?? null };
+  };
+  /** Puts a preset's default on the lights: the saved one, else the configured one. */
+  const put = (id: string) => {
+    const d = defaults[id]?.current;
+    home.changed = false;
+    home.look = d?.look ?? (id === 'onAir' ? 'glow' : 'calm');
+    home.groups[0] = group('panels', 'Panels', true, id === 'onAir' ? 70 : 50);
+    home.groups[1] = group('behindMonitor', 'Behind monitor', true, 80);
+    if (!d) return touchKeys(true);
+    home.groups = d.groups.map((g) => ({ ...g }));
+    for (const side of SIDES) if (d[side] && keys[side].set && !keys[side].word) keys[side].light = { ...(d[side] as Light) };
+  };
+
   const block = (): 'not-set-up' | 'needs-private-address' | null => (!token.set ? 'not-set-up' : token.insecure ? 'needs-private-address' : null);
   const studio = () => ({
     ok: true,
     stale: home.stale,
-    presets: PRESETS.map((p) => ({ ...p, active: home.active === p.id })),
+    presets: PRESETS.map(presetOut),
     changed: home.changed,
+    ...(canSave ? { canSaveDefault: true } : {}),
     groups: home.groups.map((g) => ({ ...g })),
     keys: { canSet: false, left: null, right: null },
     looks: looks.map((l) => ({ ...l, active: home.active !== null && home.look === l.id })),
@@ -326,7 +400,7 @@ function registerHomeHalf(keys: LightMock): void {
     canWrite: block() === null,
     writeBlock: block(),
   });
-  const wordsFor: Record<string, string> = { forbidden: 'forbidden', homeunset: 'home-not-set-up', dark: 'room-dark', busy: 'busy', lights: 'not-answering', unknown: 'unknown', unreachable: 'unreachable', refused: 'refused', private: 'needs-private-address', notset: 'not-set-up', failed: 'failed', onair: 'on-air', nomood: 'no-mood', floor: 'at-floor', max: 'at-max' };
+  const wordsFor: Record<string, string> = { forbidden: 'forbidden', homeunset: 'home-not-set-up', dark: 'room-dark', busy: 'busy', lights: 'not-answering', unknown: 'unknown', unreachable: 'unreachable', refused: 'refused', private: 'needs-private-address', notset: 'not-set-up', failed: 'failed', notonair: 'not-on', onair: 'on-air', nomood: 'no-mood', floor: 'at-floor', max: 'at-max' };
   /** A write: refused without a token or on an unsafe base (nothing sent), else the review knob's answer. */
   const gate = (): void => {
     const b = block();
@@ -345,7 +419,7 @@ function registerHomeHalf(keys: LightMock): void {
     return studio();
   };
   const markChanged = () => {
-    if (home.active === 'onAir') home.changed = true;
+    if (home.active === 'onAir' || (canSave && home.active !== null)) home.changed = true;
   };
 
   mocks.set('wall2_studio', () => read());
@@ -356,11 +430,37 @@ function registerHomeHalf(keys: LightMock): void {
     const id = String(args?.id);
     if (!PRESETS.some((p) => p.id === id)) throw 'refused';
     home.active = id;
+    put(id);
+    return studio();
+  });
+  /** A default write: only for a listed preset of a home app that saves defaults, as the native side checks. */
+  const defaultWrite = (id: unknown): string => {
+    read();
+    gate();
+    if (!canSave || !PRESETS.some((p) => p.id === id)) throw 'refused';
+    return String(id);
+  };
+  mocks.set('wall2_studio_default', (args) => {
+    const id = defaultWrite(args?.id);
+    if (typeof args?.linked !== 'boolean') throw 'refused';
+    if (home.active !== id) throw 'not-on';
+    if (!home.groups[1].on && !home.groups[2].on) throw 'room-dark';
+    defaults[id] = { current: picture(args.linked), previous: defaults[id]?.current ?? null };
     home.changed = false;
-    home.look = id === 'onAir' ? 'glow' : 'calm';
-    home.groups[0] = group('panels', 'Panels', true, id === 'onAir' ? 70 : 50);
-    home.groups[1] = group('behindMonitor', 'Behind monitor', true, id === 'onAir' ? 80 : 80);
-    touchKeys(true);
+    return studio();
+  });
+  mocks.set('wall2_studio_default_undo', (args) => {
+    const id = defaultWrite(args?.id);
+    const d = defaults[id];
+    if (d?.previous === undefined) throw 'nothing-to-undo';
+    defaults[id] = { current: d.previous, previous: undefined };
+    home.changed = true;
+    return studio();
+  });
+  mocks.set('wall2_studio_restore', (args) => {
+    const id = defaultWrite(args?.id);
+    if (home.active !== id) throw 'not-on';
+    put(id);
     return studio();
   });
   mocks.set('wall2_studio_normal', () => {

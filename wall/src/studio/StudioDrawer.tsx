@@ -6,6 +6,7 @@ import { KELVIN_MAX, KELVIN_MIN } from './keyLights';
 import { drawerBox, openerColumn } from './drawerBox';
 import { KeyPanel } from './KeyControls';
 import { ABSENT_LINE, DOWN_LINE } from './homeModel';
+import { SaveBar, useSheetChanged } from './SaveBar';
 import { SheetPresets, SheetRooms, SheetWhy, useSheetHome } from './SheetHome';
 import { useHomePolling } from './useHomePolling';
 import { useKeyLights } from './store';
@@ -18,6 +19,7 @@ export function StudioDrawer() {
   const note = useKeyLights((s) => s.note);
   useHomePolling();
   const home = useSheetHome();
+  const { changed, parts } = useSheetChanged(home.studio);
   const ref = useRef<HTMLElement>(null);
   const idle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const close = () => useKeyLights.getState().setDrawer(false);
@@ -98,7 +100,7 @@ export function StudioDrawer() {
 
   const host = document.querySelector('.stage') ?? document.body;
   return createPortal(
-    <section ref={ref} className="st-drawer" data-home={home.studio ? '' : undefined} style={{ left: box.left, width: box.width }} aria-label="Studio lights" onKeyDown={trap} onPointerEnter={() => clearTimeout(idle.current)} onPointerLeave={startIdle}>
+    <section ref={ref} className="st-drawer" data-home={home.studio ? '' : undefined} data-save={home.studio?.canSaveDefault ? '' : undefined} style={{ left: box.left, width: box.width }} aria-label="Studio lights" onKeyDown={trap} onPointerEnter={() => clearTimeout(idle.current)} onPointerLeave={startIdle}>
       <div className="st-d-top">
         <IconBulb size={22} className="st-bulb" aria-hidden="true" />
         <span className="k st-title">Studio lights</span>
@@ -108,7 +110,7 @@ export function StudioDrawer() {
           <IconX size={18} aria-hidden="true" />
         </button>
       </div>
-      {home.studio && <SheetPresets studio={home.studio} may={home.may} />}
+      {home.studio && <SheetPresets studio={home.studio} may={home.may} changed={changed} />}
       <div className={home.studio ? 'st-d-body' : 'st-d-body one'}>
       <KeyPanel withSwitch />
       {home.studio && <SheetRooms studio={home.studio} may={home.may} />}
@@ -119,10 +121,10 @@ export function StudioDrawer() {
         </div>
       )}
       {!home.studio && home.view !== 'checking' && <div className="st-line st-quiet">{home.view === 'down' ? `${DOWN_LINE}.` : ABSENT_LINE}</div>}
-      <div className="st-d-foot st-line">
+      <SaveBar studio={home.studio} may={home.may} changed={changed} parts={parts}>
         <span>{home.studio ? `Range ${KELVIN_MIN} K to ${KELVIN_MAX} K, maker's figure` : `Range ${KELVIN_MIN} K to ${KELVIN_MAX} K, the maker's figure`}</span>
         <span>Esc or a click outside closes it</span>
-      </div>
+      </SaveBar>
     </section>,
     host,
   );

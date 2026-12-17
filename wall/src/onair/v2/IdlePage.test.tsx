@@ -11,7 +11,7 @@ import { useRecorder } from './recorderStore';
 import { useOnAirStore } from '../store';
 import { findPreset, IdlePage } from './IdlePage';
 
-const p = (id: string, label: string): Preset => ({ id, label, line: null, active: false, setsKeyLights: false });
+const p = (id: string, label: string): Preset => ({ id, label, line: null, active: false, setsKeyLights: false, saved: false, canUndo: false, short: null, linked: null });
 
 beforeEach(() => {
   localStorage.clear();

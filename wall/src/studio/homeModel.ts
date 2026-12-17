@@ -1,5 +1,6 @@
 import { TEXT, type HomeState } from './homeStore';
 import type { Group, GroupId, HomeWord, Preset, Studio } from './home';
+import type { Moved } from './store';
 
 /** What a Needs-a-zone group says in its `setTo` (the home app's words). */
 export const NEEDS_ZONE = 'Needs a Hue zone';
@@ -67,6 +68,69 @@ export function summaryParts(studio: Studio, keyWords: string): SummaryParts {
   if (!p) return { lead: 'Normal:', rest: ` regular routines.${keyWords ? ` ${keyWords}` : ''}`, full: `Normal: regular routines.${keyWords ? ` ${keyWords}` : ''}` };
   if (studio.changed) return { lead: `${p.label}, changed`, rest: ' since it was set', full: `${p.label}, changed since it was set` };
   return { lead: `${p.label}:`, rest: p.line ? ` ${p.line}` : '', full: `${p.label}${p.line ? `: ${p.line}` : ''}` };
+}
+
+// Section: a preset's default
+
+/** The presets whose default can be saved: On air and Recording. */
+export const canKeepDefault = (p: Preset): boolean => p.id === 'onAir' || p.id.toLowerCase() === 'recording' || p.label.toLowerCase() === 'recording';
+
+/** How the room lights were when the preset was set, to name what changed. */
+export interface RoomPicture {
+  groups: Partial<Record<GroupId, string>>;
+  look: string | null;
+}
+export const roomPicture = (s: Studio): RoomPicture => ({
+  groups: Object.fromEntries(s.groups.map((g) => [g.id, g.on ? `on ${g.level}` : 'off'])),
+  look: s.looks.find((l) => l.active)?.id ?? null,
+});
+
+/** The preset that is on as the wall saw it set. `room` is null when the wall first saw it already changed: then nobody can name what did. */
+export interface Since {
+  id: string;
+  room: RoomPicture | null;
+  linked: boolean;
+}
+
+/** What changed since the preset was set, in the sheet's order. Empty can also mean "something, the wall cannot tell what". */
+export function changedParts(studio: Studio, since: Since | null, moved: Moved, linked: boolean): string[] {
+  if (!since) return [];
+  const now = roomPicture(studio);
+  const was = since.room;
+  const group = (id: GroupId) => studio.changed && was !== null && was.groups[id] !== now.groups[id];
+  return [
+    moved.keys && 'key lights',
+    moved.warmth && 'warmth',
+    linked !== since.linked && 'link',
+    group('panels') && 'panels',
+    studio.changed && was !== null && was.look !== now.look && 'effect',
+    group('behindMonitor') && 'behind monitor',
+    group('overhead') && 'overhead',
+  ].filter((x): x is string => x !== false);
+}
+
+/** A failed save, undo or put back, short enough for the bar; the whole sentence is its tip. */
+export function saveFailWords(word: HomeWord): { short: string; full: string } {
+  switch (word) {
+    case 'room-dark':
+      return { short: 'Both room lights off', full: 'The room would be dark: turn on Behind monitor or Overhead, then save.' };
+    case 'not-answering':
+      return { short: 'A light did not answer', full: 'A light did not answer the home app. Nothing was saved. Try again in a moment.' };
+    case 'busy':
+      return { short: 'Home app is busy', full: TEXT.busy };
+    case 'unreachable':
+      return { short: 'No answer in time', full: TEXT.unreachable };
+    case 'not-on':
+      return { short: 'It is no longer on', full: TEXT.notOn };
+    case 'nothing-to-undo':
+      return { short: 'Nothing to undo', full: 'The home app has no earlier default to bring back.' };
+    case 'forbidden':
+      return { short: 'Token refused', full: TEXT.forbidden };
+    case 'home-not-set-up':
+      return { short: 'No token there', full: TEXT.homeNotSetUp };
+    default:
+      return { short: 'Home app refused it', full: TEXT.failed };
+  }
 }
 
 /** The other room light group: Behind monitor and Overhead keep one on. */

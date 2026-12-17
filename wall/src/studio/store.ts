@@ -10,6 +10,14 @@ export const READ_EVERY_MS = 30_000;
 /** After an answer that only said "not now" for a side, the lights are read once more this long after. */
 export const QUIET_READ_MS = 1000;
 
+/** What the wall moved on the key lights since the preset was set (the wall may reach them directly, so the home app may not know). */
+export interface Moved {
+  /** On, off or brightness. */
+  keys: boolean;
+  warmth: boolean;
+}
+const NOT_MOVED: Moved = { keys: false, warmth: false };
+
 interface KeyLightState extends Snapshot {
   /** Which sides have an address saved on this PC (what Tools shows); `status` is what the pages show, which also counts a side the home app can set. */
   saved: Snapshot['status'];
@@ -19,6 +27,8 @@ interface KeyLightState extends Snapshot {
   linked: boolean;
   /** One amber line for a write a light did not take. */
   note: string | null;
+  /** A new object after every move, so a reader can tell that something moved since it looked. */
+  moved: Moved;
   /** Writes in flight or waiting. */
   busy: number;
   /** The same count per light: a write to both lights counts for each. A slider waits only on its own lights. */
@@ -27,6 +37,8 @@ interface KeyLightState extends Snapshot {
   settled: number;
   setDrawer: (open: boolean) => void;
   setLinked: (linked: boolean) => void;
+  /** The preset was set: nothing has moved since. */
+  clearMoved: () => void;
   /** The saved sides, then both lights. */
   refresh: () => Promise<void>;
   /** Both lights, read now. */
@@ -201,6 +213,15 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
       const b = before[side];
       if (isLight(r) && b && !failedSides.has(side) && notTaken(b, asked, r)) refused.add(side);
     }
+    const moved = { ...get().moved };
+    for (const side of sides) {
+      const r = last[side];
+      if (!isLight(r) || refused.has(side)) continue;
+      const b = before[side];
+      if ((asked.on !== undefined && r.on !== b?.on) || (asked.brightness !== undefined && r.brightness !== b?.brightness)) moved.keys = true;
+      if (asked.kelvin !== undefined && r.kelvin !== b?.kelvin) moved.warmth = true;
+    }
+    set({ moved });
     if (failedSides.size > 0) {
       // The follow-up read still runs when another target is busy, and what it read decides the line.
       const pair = await fetchRead();
@@ -228,11 +249,13 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
     drawer: false,
     linked: true,
     note: null,
+    moved: NOT_MOVED,
     busy: 0,
     busySides: { left: 0, right: 0 },
     settled: 0,
     setDrawer: (open) => set({ drawer: open }),
     setLinked: (linked) => set({ linked }),
+    clearMoved: () => set({ moved: NOT_MOVED }),
     async refresh() {
       try {
         const raw = await readStatus();
@@ -256,6 +279,18 @@ export const useKeyLights = create<KeyLightState>((set, get) => {
   };
 });
 
+/** Resolves once no key light write is out: what a reader of the lights sees then is what was asked for last. */
+export function keyLightsIdle(): Promise<void> {
+  if (useKeyLights.getState().busy === 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = useKeyLights.subscribe((s) => {
+      if (s.busy > 0) return;
+      stop();
+      resolve();
+    });
+  });
+}
+
 // Leaving the place a drawer was opened on closes it: its host is a different one on each place.
 usePlaceStore.subscribe((s, prev) => {
   if (s.active !== prev.active && useKeyLights.getState().drawer) useKeyLights.getState().setDrawer(false);
@@ -271,5 +306,5 @@ export function resetKeyLights(): void {
   readGen.left = readGen.right = writeGen.left = writeGen.right = 0;
   override = null;
   resetSeam();
-  useKeyLights.setState({ ...fresh(), drawer: false, linked: true, note: null, busy: 0, busySides: { left: 0, right: 0 }, settled: 0 });
+  useKeyLights.setState({ ...fresh(), drawer: false, linked: true, note: null, moved: NOT_MOVED, busy: 0, busySides: { left: 0, right: 0 }, settled: 0 });
 }

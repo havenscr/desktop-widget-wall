@@ -55,6 +55,7 @@ pub(crate) const HOME_NOT_SET_UP: &str = "home-not-set-up";
 pub(crate) const NOT_ANSWERING: &str = "not-answering";
 pub(crate) const ROOM_DARK: &str = "room-dark";
 pub(crate) const NOTHING_TO_UNDO: &str = "nothing-to-undo";
+pub(crate) const NOT_ON: &str = "not-on";
 pub(crate) const ON_AIR: &str = "on-air";
 pub(crate) const NO_MOOD: &str = "no-mood";
 pub(crate) const AT_FLOOR: &str = "at-floor";
@@ -70,6 +71,14 @@ pub struct Preset {
     pub line: Option<String>,
     pub active: bool,
     pub sets_key_lights: bool,
+    /// A default is saved for it: `line` and `short` describe that default.
+    pub saved: bool,
+    /// The default from before the last save can come back.
+    pub can_undo: bool,
+    /// The shorter line for a preset tile; None from an older home app.
+    pub short: Option<String>,
+    /// The saved link setting of the key lights; None when nothing is saved.
+    pub linked: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -115,6 +124,8 @@ pub struct Studio {
     pub stale: bool,
     pub presets: Vec<Preset>,
     pub changed: bool,
+    /// The home app can save the lights as a preset's default (false from an older one).
+    pub can_save_default: bool,
     pub groups: Vec<Group>,
     pub keys: Option<Keys>,
     pub looks: Vec<Look>,
@@ -226,7 +237,17 @@ pub(crate) fn shape_studio(body: &Value, can_write: bool, write_block: Option<&s
         if presets.iter().any(|x| x.id == id) {
             continue;
         }
-        presets.push(Preset { id, label, line: clean_text(p.get("line"), MAX_LINE), active: flag(p, "active"), sets_key_lights: flag(p, "setsKeyLights") });
+        presets.push(Preset {
+            id,
+            label,
+            line: clean_text(p.get("line"), MAX_LINE),
+            active: flag(p, "active"),
+            sets_key_lights: flag(p, "setsKeyLights"),
+            saved: flag(p, "saved"),
+            can_undo: flag(p, "canUndo"),
+            short: clean_text(p.get("short"), MAX_LINE),
+            linked: p.get("linked").and_then(Value::as_bool),
+        });
         if presets.len() == MAX_PRESETS {
             break;
         }
@@ -269,6 +290,7 @@ pub(crate) fn shape_studio(body: &Value, can_write: bool, write_block: Option<&s
         stale: is_stale(body),
         presets,
         changed: flag(body, "changed"),
+        can_save_default: flag(body, "canSaveDefault"),
         groups,
         keys: shape_keys(body.get("keys")),
         looks,
@@ -396,7 +418,8 @@ pub(crate) fn word_for(get: bool, code: u16, body: &[u8]) -> String {
         (404, _) => ABSENT,
         (409, Some("Studio not set up")) => STUDIO_NOT_SET_UP,
         (409, Some("Room would be dark")) => ROOM_DARK,
-        (409, Some("Nothing to go back from")) => NOTHING_TO_UNDO,
+        (409, Some("Nothing to go back from" | "Nothing to undo")) => NOTHING_TO_UNDO,
+        (409, Some("Not on")) => NOT_ON,
         (409, Some("Studio busy")) => BUSY,
         (409, Some("Studio on air")) => ON_AIR,
         (409, Some("No mood on")) => NO_MOOD,
@@ -436,6 +459,7 @@ struct StudioIds {
     groups: Vec<GroupRule>,
     looks: Vec<String>,
     keys_can_set: bool,
+    can_save_default: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -452,6 +476,7 @@ fn ids_of(s: &Studio) -> StudioIds {
         groups: s.groups.iter().map(|g| GroupRule { id: g.id.clone(), can_switch: g.can_switch, can_dim: g.can_dim, floor: g.floor }).collect(),
         looks: s.looks.iter().map(|l| l.id.clone()).collect(),
         keys_can_set: s.keys.as_ref().is_some_and(|k| k.can_set),
+        can_save_default: s.can_save_default,
     }
 }
 
@@ -572,6 +597,35 @@ pub(crate) fn studio_preset(env: &Env, id: &str) -> Result<Studio, String> {
     }
     let body = post(env, token, &format!("/api/desk/studio/presets/{id}/apply"), EMPTY_BODY)?;
     finish_studio(env, &body)
+}
+
+/// One POST about a preset's saved default, only for a listed preset of a home app that offers it.
+fn preset_default_post(env: &Env, id: &str, tail: &str, body: &str) -> Result<Studio, String> {
+    let token = env.gate()?;
+    if !valid_id(id) {
+        return Err(REFUSED.to_string());
+    }
+    let ids = studio_ids(env)?;
+    if !ids.can_save_default || !ids.presets.iter().any(|p| p == id) {
+        return Err(REFUSED.to_string());
+    }
+    let body = post(env, token, &format!("/api/desk/studio/presets/{id}/{tail}"), body)?;
+    finish_studio(env, &body)
+}
+
+/// Saves the lights as they are now as the preset's default. The home app reads the lights itself: only the link setting goes along.
+pub(crate) fn studio_default(env: &Env, id: &str, linked: bool) -> Result<Studio, String> {
+    preset_default_post(env, id, "default", &json!({ "linked": linked }).to_string())
+}
+
+/// Brings back the default from before the last save. The lights do not move.
+pub(crate) fn studio_default_undo(env: &Env, id: &str) -> Result<Studio, String> {
+    preset_default_post(env, id, "default/undo", EMPTY_BODY)
+}
+
+/// Puts the active preset's default back on the lights.
+pub(crate) fn studio_restore(env: &Env, id: &str) -> Result<Studio, String> {
+    preset_default_post(env, id, "restore", EMPTY_BODY)
 }
 
 pub(crate) fn studio_normal(env: &Env) -> Result<Studio, String> {
@@ -740,6 +794,24 @@ pub async fn wall2_studio_preset(window: tauri::WebviewWindow, app: tauri::AppHa
 }
 
 #[tauri::command]
+pub async fn wall2_studio_default(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String, linked: bool) -> Result<Studio, String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    run_write(app, move |env| studio_default(env, &id, linked)).await
+}
+
+#[tauri::command]
+pub async fn wall2_studio_default_undo(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String) -> Result<Studio, String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    run_write(app, move |env| studio_default_undo(env, &id)).await
+}
+
+#[tauri::command]
+pub async fn wall2_studio_restore(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String) -> Result<Studio, String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    run_write(app, move |env| studio_restore(env, &id)).await
+}
+
+#[tauri::command]
 pub async fn wall2_studio_normal(window: tauri::WebviewWindow, app: tauri::AppHandle) -> Result<Studio, String> {
     crate::wall2_meet::require_wall2(window.label())?;
     run_write(app, |env| studio_normal(env)).await
@@ -880,7 +952,9 @@ mod tests {
         let s = shape_studio(&studio_body(), true, None).unwrap();
         assert!(!s.stale && !s.changed && s.can_write && s.write_block.is_none());
         assert_eq!(s.presets.len(), 2);
-        assert_eq!(s.presets[0], Preset { id: "onAir".into(), label: "On air".into(), line: Some("Key lights on, panels bright".into()), active: false, sets_key_lights: true });
+        assert_eq!(s.presets[0], Preset { id: "onAir".into(), label: "On air".into(), line: Some("Key lights on, panels bright".into()), active: false, sets_key_lights: true, saved: false, can_undo: false, short: None, linked: None });
+        // An older home app says nothing about defaults.
+        assert!(!s.can_save_default);
         assert!(s.presets[1].active);
         assert_eq!(s.groups.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), vec!["panels", "behindMonitor", "overhead"]);
         assert_eq!(s.groups[0].colour, None);
@@ -1068,6 +1142,9 @@ mod tests {
             (false, 409, body("Studio not set up"), "studio-not-set-up"),
             (false, 409, body("Room would be dark"), "room-dark"),
             (false, 409, body("Nothing to go back from"), "nothing-to-undo"),
+            (false, 409, body("Nothing to undo"), "nothing-to-undo"),
+            (false, 409, body("Not on"), "not-on"),
+            (false, 404, body("Not on"), "absent"),
             (false, 409, body("Studio busy"), "busy"),
             (false, 409, body("Studio on air"), "on-air"),
             (false, 404, body("Studio on air"), "absent"),
@@ -1176,6 +1253,9 @@ mod tests {
         let no_token = env(&f, HTTPS, None, &seen, t0);
         assert_eq!(studio_preset(&no_token, "onAir").unwrap_err(), "not-set-up");
         assert_eq!(studio_normal(&no_token).unwrap_err(), "not-set-up");
+        assert_eq!(studio_default(&no_token, "onAir", true).unwrap_err(), "not-set-up");
+        assert_eq!(studio_default_undo(&no_token, "onAir").unwrap_err(), "not-set-up");
+        assert_eq!(studio_restore(&no_token, "onAir").unwrap_err(), "not-set-up");
         assert_eq!(studio_group(&no_token, "panels", true, None).unwrap_err(), "not-set-up");
         assert_eq!(studio_look(&no_token, "glow").unwrap_err(), "not-set-up");
         assert_eq!(studio_keys(&no_token, "both", Some(true), None, None).unwrap_err(), "not-set-up");
@@ -1184,6 +1264,9 @@ mod tests {
         let lan = env(&f, "http://203.0.113.50:5599", Some(TOKEN), &seen, t0);
         assert_eq!(studio_preset(&lan, "onAir").unwrap_err(), "needs-private-address");
         assert_eq!(studio_normal(&lan).unwrap_err(), "needs-private-address");
+        assert_eq!(studio_default(&lan, "onAir", true).unwrap_err(), "needs-private-address");
+        assert_eq!(studio_default_undo(&lan, "onAir").unwrap_err(), "needs-private-address");
+        assert_eq!(studio_restore(&lan, "onAir").unwrap_err(), "needs-private-address");
         assert_eq!(studio_group(&lan, "panels", true, None).unwrap_err(), "needs-private-address");
         assert_eq!(studio_look(&lan, "glow").unwrap_err(), "needs-private-address");
         assert_eq!(studio_keys(&lan, "both", Some(true), None, None).unwrap_err(), "needs-private-address");
@@ -1364,6 +1447,90 @@ mod tests {
         assert_eq!(m.moods.len(), 2);
         let c = f.calls()[n].clone();
         assert_eq!((c.method, c.url.as_str(), c.body.as_str()), ("POST", "https://box.tail1234.ts.net/api/desk/office/moods/gaming/apply", "{}"));
+    }
+
+    fn defaults_body() -> Value {
+        let mut b = studio_body();
+        b["canSaveDefault"] = json!(true);
+        b["presets"][1]["saved"] = json!(true);
+        b["presets"][1]["canUndo"] = json!(true);
+        b["presets"][1]["linked"] = json!(false);
+        b["presets"][1]["short"] = json!("Key lights 24%, room 100%");
+        b
+    }
+
+    #[test]
+    fn the_default_fields_are_kept_only_in_their_own_types() {
+        let s = shape_studio(&defaults_body(), true, None).unwrap();
+        assert!(s.can_save_default);
+        let p = &s.presets[1];
+        assert_eq!((p.saved, p.can_undo, p.linked, p.short.as_deref()), (true, true, Some(false), Some("Key lights 24%, room 100%")));
+        let json = serde_json::to_value(&s).unwrap();
+        assert_eq!(json["canSaveDefault"], json!(true));
+        assert_eq!(json["presets"][1]["canUndo"], json!(true));
+        assert_eq!(json["presets"][0]["linked"], json!(null));
+        let mut b = defaults_body();
+        b["canSaveDefault"] = json!("true");
+        b["presets"][1]["saved"] = json!(1);
+        b["presets"][1]["canUndo"] = json!("yes");
+        b["presets"][1]["linked"] = json!("false");
+        b["presets"][1]["short"] = json!(7);
+        let s = shape_studio(&b, true, None).unwrap();
+        let p = &s.presets[1];
+        assert!(!s.can_save_default);
+        assert_eq!((p.saved, p.can_undo, p.linked, p.short.as_deref()), (false, false, None, None));
+    }
+
+    #[test]
+    fn a_default_is_saved_undone_and_put_back_with_exact_posts() {
+        let seen = Mutex::new(Seen::default());
+        let f = Fake::default();
+        let e = env(&f, HTTPS, Some(TOKEN), &seen, Instant::now());
+        f.push(200, &defaults_body().to_string());
+        read_studio(&e).unwrap();
+        let cases: Vec<(Box<dyn Fn() -> Result<Studio, String>>, &str, &str)> = vec![
+            (Box::new(|| studio_default(&e, "recording", true)), "recording/default", r#"{"linked":true}"#),
+            (Box::new(|| studio_default(&e, "onAir", false)), "onAir/default", r#"{"linked":false}"#),
+            (Box::new(|| studio_default_undo(&e, "recording")), "recording/default/undo", "{}"),
+            (Box::new(|| studio_restore(&e, "recording")), "recording/restore", "{}"),
+        ];
+        for (call, path, want) in &cases {
+            f.push(200, &defaults_body().to_string());
+            let n = f.calls().len();
+            assert!(call().unwrap().can_save_default);
+            assert_eq!(f.calls().len(), n + 1);
+            let c = f.calls()[n].clone();
+            assert_eq!((c.method, c.url, c.body.as_str()), ("POST", format!("{HTTPS}/api/desk/studio/presets/{path}"), *want));
+            assert!(c.headers.contains(&("X-Desk-Token".to_string(), TOKEN.to_string())));
+        }
+        // What the home app refuses comes back as its fixed word.
+        for (code, words, want) in [(409, "Not on", "not-on"), (409, "Nothing to undo", "nothing-to-undo"), (409, "Room would be dark", "room-dark"), (503, "Light not answering", "not-answering")] {
+            f.push(code, &json!({"ok": false, "error": words}).to_string());
+            assert_eq!(studio_default(&e, "recording", true).unwrap_err(), want);
+        }
+    }
+
+    #[test]
+    fn defaults_are_refused_with_nothing_sent_for_an_unlisted_id_or_an_older_home_app() {
+        let seen = Mutex::new(Seen::default());
+        let f = Fake::default();
+        let e = env(&f, HTTPS, Some(TOKEN), &seen, Instant::now());
+        let all = |id: &str| [studio_default(&e, id, true), studio_default_undo(&e, id), studio_restore(&e, id)];
+        f.push(200, &defaults_body().to_string());
+        read_studio(&e).unwrap();
+        let n = f.calls().len();
+        for id in ["gaming", "..", "onAir/apply", "onair", ""] {
+            for r in all(id) {
+                assert_eq!(r.unwrap_err(), "refused", "{id}");
+            }
+        }
+        assert_eq!(f.calls().len(), n);
+        f.push(200, &studio_body().to_string());
+        read_studio(&e).unwrap();
+        for r in all("recording") {
+            assert_eq!(r.unwrap_err(), "refused");
+        }
+        assert_eq!(f.calls().len(), n + 1);
     }
 
     #[test]

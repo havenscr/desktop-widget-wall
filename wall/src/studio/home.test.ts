@@ -26,7 +26,7 @@ it('a studio answer is checked: lists, types and ranges', () => {
       writeBlock: 'nope',
     }),
   )!;
-  expect(s.presets).toEqual([{ id: 'a', label: 'A', line: null, active: false, setsKeyLights: false }]);
+  expect(s.presets).toEqual([{ id: 'a', label: 'A', line: null, active: false, setsKeyLights: false, saved: false, canUndo: false, short: null, linked: null }]);
   expect(s.keys).toEqual({ canSet: true, left: null, right: 'other-model' });
   expect(s.looks).toEqual([{ id: 'g', label: 'G', active: true }]);
   expect(s.writeBlock).toBeNull();
