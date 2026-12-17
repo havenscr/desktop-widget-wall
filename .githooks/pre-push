@@ -1,0 +1,12 @@
+#!/bin/sh
+# Scans the commits a push would publish. Turn it on once per clone:
+#   git config core.hooksPath .githooks
+# Git passes the remote name and URL as arguments and the refs on stdin.
+# The private word list, when you have it as a file, is read from LEAK_DENYLIST_FILE (see docs/PRIVACY-CHECKS.md).
+root="$(git rev-parse --show-toplevel)" || exit 2
+extra=""
+if [ -n "${LEAK_DENYLIST_FILE:-}" ]; then
+  extra="--denylist-bundle $LEAK_DENYLIST_FILE"
+fi
+# shellcheck disable=SC2086
+exec python3 "$root/scripts/leak-scan.py" $extra push "$@"
