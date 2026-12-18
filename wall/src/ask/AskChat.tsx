@@ -1,3 +1,4 @@
+import { useConnected } from '../settings/connections';
 import { IconAddressBook, IconAlertTriangle, IconBrandTeams, IconCalendar, IconChevronLeft, IconMail, IconMessage, IconMicrophone, IconX, type Icon } from '@tabler/icons-react';
 import { AskTaskSlot } from './AskTaskCard';
 import { followUpsTabLabel } from '../meet/FollowUps';
@@ -229,6 +230,8 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
 /** The Meet panel's header switch: `Today · N` and `Ask`, the one showing pressed. */
 export function PanelSwitch({ view, today, onToday, onAsk }: { view: MeetView; today: string; onToday: () => void; onAsk: () => void }) {
   const pending = usePendingCount();
+  const briefSet = useConnected('brief');
+  const tasksSet = useConnected('tasks');
   // A toggle swaps the header this switch sits in, so the new one takes focus back onto its pressed side.
   const pressed = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -239,12 +242,12 @@ export function PanelSwitch({ view, today, onToday, onAsk }: { view: MeetView; t
       <button type="button" ref={view === 'today' ? pressed : undefined} aria-pressed={view === 'today'} onClick={onToday}>
         {today}
       </button>
-      <button type="button" ref={view === 'ask' ? pressed : undefined} aria-pressed={view === 'ask'} onClick={onAsk} {...tip('Ask anything about your mail, chats, calls, calendar and CRM')}>
+      {briefSet && <button type="button" ref={view === 'ask' ? pressed : undefined} aria-pressed={view === 'ask'} onClick={onAsk} {...tip('Ask anything about your mail, chats, calls, calendar and CRM')}>
         Ask
-      </button>
-      <button type="button" ref={view === 'followups' ? pressed : undefined} aria-pressed={view === 'followups'} onClick={() => useAskStore.getState().setMeetView('followups', 'switch')} {...tip('Suggested tasks from your calls, waiting for Add or Drop')}>
+      </button>}
+      {tasksSet && <button type="button" ref={view === 'followups' ? pressed : undefined} aria-pressed={view === 'followups'} onClick={() => useAskStore.getState().setMeetView('followups', 'switch')} {...tip('Suggested tasks from your calls, waiting for Add or Drop')}>
         {followUpsTabLabel(pending)}
-      </button>
+      </button>}
     </span>
   );
 }

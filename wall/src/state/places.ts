@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isPlaceHidden, useConnectionsStore } from '../settings/connections';
 
 export type PlaceId = 'work' | 'home' | 'unwind' | 'meet' | 'onair' | 'shelf' | 'tasks' | 'zen';
 /** The places with a camera of their own (Zen borrows Unwind's). */
@@ -32,7 +33,12 @@ export const usePlaceStore = create<PlaceState>((set, get) => ({
   active: 'work',
   from: 'work',
   zenDream: false,
-  setActive: (id) => set((s) => ({ active: id, from: id === 'zen' && s.active !== 'zen' ? (s.active as CameraPlace) : s.from })),
+  // A place whose rail key is hidden (nothing it shows is set up) is never opened: the request goes to Work.
+  setActive: (rawId) =>
+    set((s) => {
+      const id = isPlaceHidden(rawId) ? 'work' : rawId;
+      return { active: id, from: id === 'zen' && s.active !== 'zen' ? (s.active as CameraPlace) : s.from };
+    }),
   openDream: () => {
     set({ zenDream: true });
     get().setActive('zen');
@@ -43,3 +49,10 @@ export const usePlaceStore = create<PlaceState>((set, get) => ({
     return was;
   },
 }));
+
+// An open place whose key hides at a later read falls back to Work; Zen's Leave target too.
+useConnectionsStore.subscribe(() => {
+  const { active, from } = usePlaceStore.getState();
+  if (isPlaceHidden(active)) usePlaceStore.setState({ active: 'work' });
+  if (isPlaceHidden(from)) usePlaceStore.setState({ from: 'work' });
+});

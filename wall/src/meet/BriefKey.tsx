@@ -1,3 +1,4 @@
+import { useConnected } from '../settings/connections';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { briefTokenStatus, setBriefToken } from '../bridge/meetBrief';
 import { briefKeyChanged, useBriefKeySignal } from './briefKeySignal';
@@ -102,6 +103,7 @@ export function BriefConnect({ onChanged }: { onChanged?: () => void }) {
  * is read, and nothing once a key is saved (the key is forgotten from Tools).
  */
 export function BriefSetup() {
+  const briefSet = useConnected('brief');
   const [set, setSet] = useState<boolean | null>(null);
   const alive = useRef(true);
   const changes = useBriefKeySignal((x) => x.n);
@@ -118,7 +120,7 @@ export function BriefSetup() {
       alive.current = false;
     };
   }, [read, changes]);
-  if (set === null || set) return null;
+  if (set === null || set || !briefSet) return null;
   return (
     <div className="meet-brief-setup">
       <BriefConnect />

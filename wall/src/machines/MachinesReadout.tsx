@@ -1,3 +1,4 @@
+import { useConnected } from '../settings/connections';
 import { BOX_LABEL, isHot, pct, type MetricKey } from './model';
 import { useMachines } from './useMachines';
 
@@ -50,6 +51,7 @@ function Temp({ value, hot, label }: { value: number | null; hot: boolean; label
  */
 export function MachinesReadout() {
   const { data, over, now } = useMachines();
+  const agentsSet = useConnected('agents');
   if (!data) return null;
   const hot = (key: MetricKey) => isHot(over, key, now);
   const b = data.box;
@@ -69,7 +71,7 @@ export function MachinesReadout() {
         <Cell label="PC RAM" value={data.pc.ramPct} hot={hot('pc.ram')} />
         <Temp label="PC graphics card" value={data.pc.tempC ?? null} hot={hot('pc.temp')} />
       </div>
-      {!b && (
+      {!b && agentsSet && (
         <div className="mc-row none" data-machine="box" aria-label={`${BOX_LABEL} no reading`}>
           <span className="mc-name">{BOX_LABEL}</span>
           <span className="mc-none">no reading</span>

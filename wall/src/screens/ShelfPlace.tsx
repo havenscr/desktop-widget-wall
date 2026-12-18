@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { TaskCard } from '../tasks/TaskCard';
 import type { TasksQuery } from '../tasks/useTasks';
 import { useTaskLists } from '../tasks/useTaskLists';
+import { useConnected } from '../settings/connections';
 import { loadSettings } from '../settings/settings';
 import { CapturesCard } from '../shelf/CapturesCard';
 import { RecentCard } from '../shelf/RecentCard';
@@ -56,6 +57,7 @@ const NO_TIDY = (): void => undefined;
  * List names come from the task app (`wall2_tasks_lists`); a non-empty `shelfLists` setting overrides them.
  */
 export function ShelfPlace() {
+  const tasksSet = useConnected('tasks');
   const override = loadSettings().shelfLists;
   const lists = useTaskLists(override.length === 0);
   const names = override.length > 0 ? override : lists.status === 'ready' ? lists.names : [];
@@ -130,7 +132,7 @@ export function ShelfPlace() {
         </section>
       </div>
       <div className="wing wr right-wing">
-        {query && picked ? <TaskCard key={picked} query={query} title={picked} lists={{ names, onPick: setPicked }} /> : <section className="tasks" aria-label="Tasks"><div className="row sb tasks-hd"><span className="k">Tasks</span></div><div className="tasks-body"><div className="s">{override.length > 0 || lists.status === 'ready' ? 'No lists in the task app' : lists.status === 'error' ? 'Lists unavailable' : 'Loading lists'}</div></div></section>}
+        {tasksSet && (query && picked ? <TaskCard key={picked} query={query} title={picked} lists={{ names, onPick: setPicked }} /> : <section className="tasks" aria-label="Tasks"><div className="row sb tasks-hd"><span className="k">Tasks</span></div><div className="tasks-body"><div className="s">{override.length > 0 || lists.status === 'ready' ? 'No lists in the task app' : lists.status === 'error' ? 'Lists unavailable' : 'Loading lists'}</div></div></section>)}
         <div className="deck">
           <PinnedRow />
           <Keys />
