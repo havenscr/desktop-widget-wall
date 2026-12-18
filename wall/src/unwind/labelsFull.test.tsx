@@ -168,6 +168,12 @@ describe('chip titles that do not fit', () => {
     const b = chip('b', 560, 100, 'Next');
     expect(spillTitles([a, b], [560], []).get('a')?.mode).toBe('row');
   });
+  it('stay faded on a ribbon whose second row is another lane (Home)', () => {
+    const a = chip('a', 400, 100, 'CAA AE session with a long name');
+    const b = chip('b', 560, 100, 'Next');
+    expect(spillTitles([a, b], [560], [], [], undefined, false).has('a')).toBe(false);
+    expect(spillTitles([a, b], [560], [], [], undefined, false).has('b')).toBe(false);
+  });
   it('stay faded when the second row is taken', () => {
     const a = chip('a', 400, 100, 'CAA AE session with a long name');
     const b = chip('b', 560, 100, 'Next');

@@ -677,6 +677,8 @@ const STACK_PX = 16;
  * row is clear, else leave it faded (the hover has it whole). `blockers` are the x of everything
  * else on the chip row. `keepOff` are boxes no title may touch (the needle); `avoid` the boxes the
  * second row also keeps off (the agent bar and line). Nothing runs past `limit` (the corner button's edge).
+ * `secondRow` false keeps titles off the second row (Home, where that row is the home lane), so a
+ * calendar title never reads as a home item.
  */
 export function spillTitles(
   shown: readonly Chip[],
@@ -684,6 +686,7 @@ export function spillTitles(
   avoid: readonly { x: number; width: number }[],
   keepOff: readonly { x: number; width: number }[] = [],
   limit = CORNER_LEFT - SPILL_GAP,
+  secondRow = true,
 ): Map<string, Spill> {
   const out = new Map<string, Spill>();
   let rowEnd = -Infinity;
@@ -706,8 +709,8 @@ export function spillTitles(
       out.set(c.key, { mode: 'side', ...side });
       continue;
     }
-    // A stacked lane has no second row.
-    if (stacked) continue;
+    // A stacked lane has no second row, and neither has a ribbon whose second row is another lane.
+    if (stacked || !secondRow) continue;
     const row = { x, width: Math.ceil(textWidth(c.title, ROW_PX)) };
     if (x >= rowEnd + SPILL_GAP && row.x + row.width <= limit && !overlapsAny(row, avoid) && !overlapsAny(row, keepOff)) {
       out.set(c.key, { mode: 'row', ...row });

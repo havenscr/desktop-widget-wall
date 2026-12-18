@@ -610,3 +610,23 @@ it('a narrow chip whose title fits neither beside it nor on the row shows nothin
   await flush(TIP_DELAY_MS);
   expect(document.querySelector('.hover-tip')!.textContent).toContain(title);
 });
+
+it('a long title next to a close chip drops to the second row on Work but never on Home, where that row is the home lane', async () => {
+  const title = '15 min team farewell with a long name';
+  mocks.set('wall2_meet_day', () => ({
+    accounts: [{ id: 'work', label: 'Work', state: 'ok' }],
+    events: [
+      { key: 'd-f0', accountId: 'work', title, start: iso('12:00'), end: iso('12:15'), canJoin: false, canOpen: false, isLive: false },
+      { key: 'd-f1', accountId: 'work', title: 'Next one', start: iso('12:30'), end: iso('13:30'), canJoin: false, canOpen: false, isLive: false },
+    ],
+  }));
+  const work = render(<Ribbon kind="work" />);
+  await flush();
+  expect(work.container.querySelector('.ev-row')?.textContent).toBe(title);
+  work.unmount();
+  const home = render(<Ribbon kind="home" />);
+  await flush();
+  expect(home.container.querySelector('.ev-row')).toBeNull();
+  const chip = [...home.container.querySelectorAll('.ev')].find((e) => (e.getAttribute('aria-label') ?? '').startsWith(title)) as HTMLElement;
+  expect(chip.getAttribute('aria-label')).toMatch(new RegExp(`^${title}, `));
+});
