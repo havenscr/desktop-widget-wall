@@ -77,6 +77,7 @@ it('each link target opens its own group, and a ring target rings its block', as
     ['desktoken', 'lights', 'desktoken'],
     ['sharekey', 'lights', 'sharekey'],
     ['stagepop', 'lights', 'stagepop'],
+    ['connections', 'connections', null],
     ['health', 'health', null],
     ['lights', 'lights', null],
     ['display', 'display', null],
@@ -154,8 +155,8 @@ it('the arrow keys move between rail groups', async () => {
   await openAt();
   const tab = (g: string) => document.querySelector(`.tools-tab[data-group="${g}"]`) as HTMLElement;
   fireEvent.keyDown(tab('accounts'), { key: 'ArrowDown' });
-  expect(open()).toEqual(['health']);
-  fireEvent.keyDown(tab('health'), { key: 'ArrowUp' });
+  expect(open()).toEqual(['connections']);
+  fireEvent.keyDown(tab('connections'), { key: 'ArrowUp' });
   fireEvent.keyDown(tab('accounts'), { key: 'ArrowUp' });
   expect(open()).toEqual(['extras']);
 });
@@ -250,7 +251,7 @@ it('a status read that never answers times out to Could not check after 15 s, ne
 it('Vibe is the sixth group, after Location, and its list line reads back the Mountain dance level', async () => {
   localStorage.clear();
   resetVibeStore();
-  expect(GROUPS.map((g) => g.id)).toEqual(['accounts', 'health', 'lights', 'display', 'location', 'vibe', 'extras']);
+  expect(GROUPS.map((g) => g.id)).toEqual(['accounts', 'connections', 'health', 'lights', 'display', 'location', 'vibe', 'extras']);
   expect(groupOf('vibe')).toBe('vibe');
   await openAt('vibe');
   expect(open()).toEqual(['vibe']);
