@@ -841,7 +841,7 @@ const EXPECT = [
   ['work', 'tools: ringed accounts', ['Accounts', 'Health', 'Display']],
   ['work', 'tools: account signed out', ['Work calendar', 'Second calendar', 'Signed out', 'Sign in']],
   ['work', 'tools: sources failing', ['Sources', 'never']],
-  ['work', 'tools: location default', ['Until you pick a place', 'Seattle, the starting place', '58°, partly cloudy, Seattle']],
+  ['work', 'tools: location default', ['Until you pick a place', 'Seattle, the starting place', '58° in Seattle']],
   ['work', 'tools: location search results', ['Bellevue', 'Nebraska, United States', 'Search sends only the words you type']],
   ['work', 'tools: location no results', 'No town found'],
   ['work', 'tools: location search failed', ['could not be read', 'Retry']],

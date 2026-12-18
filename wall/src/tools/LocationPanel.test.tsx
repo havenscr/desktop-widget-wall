@@ -100,7 +100,7 @@ const state = { reading, failed: false, now: 1000 } as WeatherState;
 
 it('the clock weather line names the place only while it is the starting one', () => {
   const { container, rerender } = render(<WeatherLine state={state} />);
-  expect(container.textContent).toBe('58°, partly cloudy, Seattle');
+  expect(container.textContent).toBe('58° in Seattle');
   act(() => usePlace.setState({ ...START, label: 'Testville', starting: false }));
   rerender(<WeatherLine state={state} />);
   expect(container.textContent).toBe('58°, partly cloudy');

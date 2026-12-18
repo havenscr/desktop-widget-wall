@@ -82,7 +82,7 @@ it('lays Work out on the three zones: left wing, the centre fill, the next three
 it('puts the weather after the date, with the starting place until one is saved, and reads the weather once', async () => {
   const r = render(<Screens />);
   await flush();
-  expect(r.container.querySelector('.clk-date')!.textContent).toBe('Wednesday, November 1158°, overcast, Seattle');
+  expect(r.container.querySelector('.clk-date')!.textContent).toBe('Wednesday, November 1158° in Seattle');
   expect(weatherRead).toHaveBeenCalledTimes(1);
 });
 
