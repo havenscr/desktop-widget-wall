@@ -41,7 +41,7 @@ CI runs these on every pull request and every push to main
 
 ```bash
 npm --prefix wall run typecheck                      # tsc --noEmit
-cd wall && npx vitest run --maxWorkers=8 --testTimeout=90000   # unit tests (jsdom); CI runs `npm test`
+npm --prefix wall test -- --maxWorkers=8 --testTimeout=90000    # unit tests (jsdom)
 npm --prefix wall run build                          # type check, then vite build into wall/dist
 npm --prefix wall run prod-check                     # fails if mock code is in the production bundle
 cargo test --manifest-path src-tauri/Cargo.toml      # Rust tests
@@ -134,23 +134,66 @@ but `wall2`. The window gets a narrow capability, `src-tauri/capabilities/wall2.
 - `display_watch.rs` hides the web view on lock, display off or disconnect and emits
   `display-state`; the front end folds that into its visibility.
 
-**Config files.** All optional, all in the app config directory for the identifier
-(`%APPDATA%\com.havens-consulting.widget-wall2\` on Windows), re-read on use:
+**Config and state files.** All optional. Ridgeline reads and writes these in the app config
+directory for the identifier (`%APPDATA%\com.havens-consulting.widget-wall2\` on Windows),
+re-read on use:
 
 | File | Purpose |
 |---|---|
 | `feeds.json` | Service addresses: `tasksBaseUrl` (https), `homeBaseUrl`, `sonosBaseUrl`, `omniHelperUrl` (https), `briefHelperUrl`, `homeSecurityUrl` (https). Each is scheme, host and optional port only (the last may have a path). |
-| `meet.json` | Calendar accounts for the Meet place. |
-| `keys.json`, `custom-layouts.json`, `applied-layouts.json` | The key deck and its layouts. |
+| `meet.json` | Calendar accounts for the Meet place (see below). |
+| `keys.json` | The key deck. |
 | `keylights.json` | Key light and light sync settings. |
-| `youtube.json`, `onair-channel.json` | YouTube and On Air channel settings. |
-| `settings.json` | App settings. |
+| `youtube.json`, `youtube-post.json` | YouTube client settings, and the client file for posting. |
+| `onair-channel.json`, `onair-stagepop.json`, `onair-post-budget.json` | On Air channel choice, stage pop-out settings, and the daily post budget. |
+| `spotify.json` | Spotify client settings. |
+| `meet-dnd.json` | Meeting Do Not Disturb state. |
+| `yt-mood.json`, `yt-played.json` | Saved YouTube mood and played history. |
+| `yt-music-search.json`, `yt-music-discover.json`, `yt-music-discover-last.json` | YouTube Music search and Discover budgets, state and last shelves. |
 
-Logs are written next to them as `wall2-*.log` (for example `wall2-placement.log`,
-`wall2-meet.log`). A missing file or key means that card shows "Not set up", quietly; a
-malformed address shows the card as unavailable. Features that need an outside service stay
-hidden or inert until their config exists, so a fresh install runs with nothing configured.
-Add new connectors the same way: no default address, no secret in the repository.
+Not in that folder: `custom-layouts.json` and `applied-layouts.json` are PowerToys FancyZones
+files that Ridgeline only reads, from `%LOCALAPPDATA%\Microsoft\PowerToys\FancyZones`
+(`wall2_zones.rs`). Settings are not a file: they live in web view localStorage
+(`wall/src/settings/settings.ts`, key `wall2-settings`).
+
+**Logs** are written to Tauri's log folder (`app_log_dir()`, `%LOCALAPPDATA%\com.havens-consulting.widget-wall2\logs`),
+not beside the config: `wall2-placement.log`, `wall2-meet.log`, `wall2-outlook.log`,
+`wall2-spotify.log`, `wall2-youtube.log`, `wall2-signals.log`, `wall2-sonos.log`,
+`wall2-media.log`, `wall2-weather.log`, `wall2-keylights.log`.
+
+A missing file or key means that card shows "Not set up", quietly; a malformed address shows
+the card as unavailable. Features that need an outside service stay hidden or inert until their
+config exists, so a fresh install runs with nothing configured. Add new connectors the same
+way: no default address, no secret in the repository.
+
+## Calendar (meet.json)
+
+`meet.json` sits next to `feeds.json`. It holds no secrets (tokens stay in Credential
+Manager). The reader is `parse_config` in `src-tauri/src/wall2_meet/mod.rs`.
+
+```json
+{
+  "openIn": "desktop",
+  "accounts": [
+    { "id": "work", "label": "Work", "clientId": "00000000-0000-0000-0000-000000000000" },
+    { "id": "second", "label": "Second", "clientId": "00000000-0000-0000-0000-000000000000", "tenant": "common" }
+  ]
+}
+```
+
+- `accounts`: one or two entries (none means "Not set up"; more than two is invalid).
+- `id`: 1 to 16 characters of `a-z` and `0-9`, unique. `label`: 1 to 16 printable characters,
+  no leading or trailing space. `clientId`: the application (client) ID, a GUID, of your own
+  app registration.
+- `tenant` (optional): `common` (default), `organizations`, `consumers` or a tenant GUID.
+- `teamsClientId` and `teamsTenant` (optional, per account): a second app registration used
+  only for Teams actions. `teamsClientId` is a GUID different from `clientId`;
+  `teamsTenant` takes the same values as `tenant` and follows the account's tenant when left out. Without `teamsClientId` there are
+  no Teams actions.
+- `openIn` (optional): `desktop` (default, classic Outlook when usable) or `browser`. An
+  unknown value keeps the default and is reported in Tools.
+- A missing file shows "Not set up". An invalid one shows "Not set up" with a note; the native
+  side reports `invalid-config` and never echoes the file.
 
 ## Frozen names: never rename
 
@@ -161,10 +204,15 @@ where they look out of date ("Wall 2" is the old code name; the product is Ridge
   package and binary `widget-wall-desktop`.
 - Window label `wall2` (and capability `wall2.json`).
 - Credential Manager targets starting `WidgetWall2/`.
-- Storage keys starting `wall2-`, `wall.` or `wall2.` (localStorage and similar), and every
-  config and log file name listed above.
+- Storage keys starting `wall2-`, `wall2.`, `wall.` or `wall-` (localStorage and similar).
+- Every file name the native code reads or writes in the config, data and log folders (the
+  tables above). The FancyZones files are PowerToys' own names.
 - Rust command and module names (`wall2_*`) and the front end folder `wall/`.
 - Posting slot ids `ae`, `hc` and `personal` (their display names may change; the ids may not).
+- `bundle.windows.wix.upgradeCode` and `bundle.windows.nsis.installerHooks`
+  (`src-tauri/ridgeline-installer-hooks.nsh`) in `tauri.conf.json`. They make a new installer
+  upgrade an existing install (and replace one made under the older app name) instead of adding
+  a second app beside it. Changing either installs a duplicate.
 - Loopback pairing for the stage pop-out add-on (`127.0.0.1:47231`, origin pinned).
 
 ## Conventions

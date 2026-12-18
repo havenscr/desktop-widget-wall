@@ -6,7 +6,7 @@
 **Owner:** Reid Havens (personal project, MIT)
 
 ## Frozen names: never rename
-The Cargo package and binary `widget-wall-desktop`, the identifier `com.havens-consulting.widget-wall2`, product name `Ridgeline`, window label `wall2`, Credential Manager targets under `WidgetWall2/`, storage keys starting `wall2-`, `wall.` or `wall2.`, config and log file names, `wall2_*` Rust commands and modules, the `wall/` folder, and the posting slot ids `ae`, `hc` and `personal` carry users' settings and sign-ins. "Wall 2" is the old code name; the product is Ridgeline.
+The Cargo package and binary `widget-wall-desktop`, the identifier `com.havens-consulting.widget-wall2`, product name `Ridgeline`, window label `wall2`, Credential Manager targets under `WidgetWall2/`, storage keys starting `wall2-`, `wall2.`, `wall.` or `wall-`, every config, state and log file name the native code reads or writes (`docs/DEVELOPING.md` lists them), `bundle.windows.wix.upgradeCode`, `nsis.installerHooks`, `wall2_*` Rust commands and modules, the `wall/` folder, and the posting slot ids `ae`, `hc` and `personal` carry users' settings and sign-ins. "Wall 2" is the old code name; the product is Ridgeline.
 
 ## Privacy
 This repository is public. Never commit a real address, token, tenant id, host name, device name, personal path or account. Use `example.com`, `192.0.2.x` and invented names in tests, mocks and docs. `scripts/leak-scan.py` gates every pull request (`docs/PRIVACY-CHECKS.md`). Do not edit the scanner, its allowlist, `scripts/tests/` or `.github/` unless asked. Connectors to outside services are optional: no default address, nothing hard-coded, hidden or "Not set up" until their config file exists.
@@ -18,7 +18,7 @@ npm --prefix wall ci                                # front end dependencies
 npm --prefix wall run dev                           # browser dev server, port 1421
 npm run dev                                         # tauri dev (full app)
 npm --prefix wall run typecheck
-cd wall && npx vitest run --maxWorkers=8 --testTimeout=90000
+npm --prefix wall test -- --maxWorkers=8 --testTimeout=90000
 npm --prefix wall run build && npm --prefix wall run prod-check
 cargo test --manifest-path src-tauri/Cargo.toml     # needs wall/dist to exist
 npm run build                                       # tauri build (installers, Windows)
@@ -50,11 +50,11 @@ Features requiring system access are implemented in Rust:
   poll on `localhost:8085`; LHM's ring-0 driver polls SMBus/EC sensors the
   widget never read, and that is a known cause of system-wide DPC latency
   spikes. Do not reintroduce it.
-- **Focus Do Not Disturb** - the focus timer calls `enable_do_not_disturb` when
+- **Focus Do Not Disturb** - the front end (`wall/src/focus/dnd.ts`) calls `enable_do_not_disturb` when
   the focus timer starts and `disable_do_not_disturb` on pause, reset, alarm and
   startup cleanup. At start it first calls `get_do_not_disturb` (reads the same
   WNF state; `null` when unreadable): if Do Not Disturb is already on, focus
-  leaves it alone. A `focus-dnd-active` flag marks a Do Not Disturb
+  leaves it alone. A `wall2-focus-dnd` storage flag (`wall/src/focus/dnd.ts`) marks a Do Not Disturb
   that focus turned on, so a Do Not Disturb the user set is never undone. The
   commands run in order through one queue, and enable and disable return an
   error when the WNF write fails. The backend uses an undocumented WNF state

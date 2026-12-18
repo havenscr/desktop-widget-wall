@@ -11,7 +11,7 @@ import { DRIVE_IN_GROUND, DRIVE_IN_SCREEN, HOLO_PANE, LOOK_BOXES, skySoftEdge, t
  * stage's own place, the sky claim (the moon keeps clear of it), the edge band, the drive-in
  * audience for the buddy and fit-check all read it. Each range is limited so the look can never
  * reach the clock column (wall x 594), the left block (x 1084), the cards (x 2000) or the top of
- * the strip; the limits and their reasons are on each control below above.
+ * the strip; the limits and their reasons are on each control below.
  */
 
 export const TUNE_KEY = 'wall2-watch-look-tune';
