@@ -318,26 +318,33 @@ it('sets the windy flag from the reading before it: on at a gust of 30, held at 
   expect(useWeatherStore.getState().reading?.windy).toBe(false);
 });
 
-it('a place change while a request is pending: the old 429 does not block the new place', async () => {
-  const calls: Array<[string, number]> = [];
+it('a place change while a request is pending: the old 429 does not lengthen the new place wait', async () => {
+  vi.useFakeTimers();
   let refuse: (e: unknown) => void = () => {};
   let n = 0;
-  const read: WeatherReader = (source, lat) => {
-    calls.push([source, lat]);
-    return ++n === 1 ? new Promise<string>((_, rej) => (refuse = rej)) : ok();
+  let ranAt = 0;
+  const read: WeatherReader = (source) => {
+    n += 1;
+    if (n === 1) return new Promise<string>((_, rej) => (refuse = rej));
+    if (n === 2) return ok(); // the new place, read at once
+    if (source === 'open-meteo') {
+      ranAt = Date.now();
+      return Promise.reject('http 429');
+    }
+    return Promise.reject('http 404');
   };
   renderHook(() => useWeather(read));
   await act(async () => {});
   placeChanged({ latitude: 11, longitude: 22 });
   await act(async () => {});
+  // the old place's request now answers 429: it must change no shared state
   await act(async () => refuse('http 429'));
+  // the next scheduled (not forced) try for the new place meets a 429 and waits the first step, not the second
   await act(async () => {
-    await refreshWeather();
+    await vi.advanceTimersByTimeAsync(16 * 60_000);
   });
-  const open = calls.filter(([src]) => src === 'open-meteo');
-  expect(open.length).toBeGreaterThanOrEqual(3);
-  expect(open.slice(1).every(([, lat]) => lat === 11)).toBe(true);
-  expect(useWeatherStore.getState().reading).not.toBeNull();
+  expect(ranAt).toBeGreaterThan(0);
+  expect(useWeatherStore.getState().nextTryAt).toBe(ranAt + BACKOFF_MS[0]);
 });
 
 it('a picked place that could not be saved is still the one the weather asks for', async () => {
