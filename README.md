@@ -6,7 +6,7 @@ A full README is coming. Until then:
 
 - **Platform:** Windows 10 or 11, x64 (WebView2 is bundled by the installer).
 - **Privacy:** see [PRIVACY.md](PRIVACY.md).
-- **Front end docs:** [wall/README.md](wall/README.md).
+- **Front end docs:** [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Build from source
 
