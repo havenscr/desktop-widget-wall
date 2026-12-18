@@ -252,14 +252,18 @@ pub(crate) fn save_key_with(store: &dyn TokenStore, feeds: &FileRead, dir: Optio
             return Err(FAILED.to_string());
         }
     }
+    // A marker left behind when the store below fails is deliberate: it fails safe (legacy stays refused).
     set_with(store, raw)
 }
 
 /// Forget the key, then its marker. Always allowed.
 pub(crate) fn forget_key_with(store: &dyn TokenStore, dir: Option<&std::path::Path>) -> Result<(), String> {
     let r = forget_with(store);
-    if let Some(d) = dir {
-        let _ = std::fs::remove_file(d.join(MARKER));
+    // Only once the key is really gone; after a failed delete the marker stays (a stale marker is the safe state).
+    if r.is_ok() {
+        if let Some(d) = dir {
+            let _ = std::fs::remove_file(d.join(MARKER));
+        }
     }
     r
 }
@@ -559,6 +563,51 @@ mod tests {
         assert!(forget_key_with(&store, Some(&dir)).is_ok());
         assert!(!marker_present(&dir));
         assert!(store.value.borrow().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_forget_keeps_the_marker_and_legacy_stays_refused() {
+        struct Stuck(Fake);
+        impl TokenStore for Stuck {
+            fn load(&self) -> Fetch<String> {
+                self.0.load()
+            }
+            fn save(&self, v: &str) -> bool {
+                self.0.save(v)
+            }
+            fn delete(&self) {}
+        }
+        let dir = tmp("stuck");
+        let store = Stuck(Fake::default());
+        assert!(save_key_with(&store, &text(OWN), Some(&dir), KEY).is_ok());
+        assert_eq!(forget_key_with(&store, Some(&dir)), Err(FAILED.to_string()));
+        assert!(marker_present(&dir));
+        assert_eq!(share_base(&FileRead::Absent, true, marker_present(&dir)), Err(NOT_CONFIGURED.to_string()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_marker_write_refuses_the_save_and_stores_no_key() {
+        let dir = tmp("nowrite");
+        // The config dir path is a regular file, so the marker cannot be written.
+        let blocked = dir.join("f");
+        std::fs::write(&blocked, "x").unwrap();
+        let store = Fake::default();
+        assert_eq!(save_key_with(&store, &text(OWN), Some(&blocked), KEY), Err(FAILED.to_string()));
+        assert!(store.value.borrow().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_marker_for_another_base_still_blocks_legacy_once_the_base_is_removed() {
+        let dir = tmp("otherbase");
+        std::fs::write(dir.join("share-key.json"), r#"{"base":"https://old.example.invalid"}"#).unwrap();
+        assert!(marker_present(&dir));
+        let http = Http::new(201, GOOD);
+        let (r, _) = run_marked(Some("{}"), marker_present(&dir), src(10), &keyed(), &http);
+        assert_eq!(r, Err(NOT_CONFIGURED.to_string()));
+        assert!(http.seen.borrow().is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
