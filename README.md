@@ -24,3 +24,7 @@ Checks for the front end run from `wall/` (`npm run typecheck`, `npm test`, `npm
 ## Archive
 
 Widget Wall 1, the first version, is retired and gets no updates. Its last source is at https://github.com/havenscr/desktop-widget-wall/tree/widget-wall-1-final . This repository is now only about Ridgeline.
+
+## Licence
+
+MIT, see LICENSE. Third-party notices: THIRD-PARTY-NOTICES.md.
