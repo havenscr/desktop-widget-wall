@@ -345,7 +345,10 @@ export function registerTaskMocks(): void {
     tasks = [{ id: 'tt1', title: 'Pick up the dry cleaning', due: 0, allDay: false, hour: 16, minute: 30, estimate: '15', tags: ['home', 'errands'], bucket: 2 }, ...tasks];
   }
   let board = boardTasks();
-  mocks.set('wall2_tasks_board', () => board.map((b) => ({ ...toItem(b), ...b.dueSet, quadrant: b.quadrant, ...boardExtra(b), tags: b.tags.map(mockTag) })));
+  mocks.set('wall2_tasks_board', () => {
+    if (knob('tasks') === 'off') throw new Error('not-configured');
+    return board.map((b) => ({ ...toItem(b), ...b.dueSet, quadrant: b.quadrant, ...boardExtra(b), tags: b.tags.map(mockTag) }));
+  });
   // `?lists=one` lists only the first list, so a task already in it has nowhere to move (the row menu hides Move to list).
   // `?lists=many` lists 24, the most the Rust read keeps (MAX_LISTS), so the Move to list flyout is taller than the room and scrolls.
   const many = () => BUCKETS.map((b) => b.name).concat(Array.from({ length: 24 - BUCKETS.length }, (_, i) => `Project ${String(i + 1).padStart(2, '0')}`));

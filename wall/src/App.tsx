@@ -20,6 +20,7 @@ import { DrawerScrim } from './ribbon/DrawerScrim';
 import { useOnAirLiveReport } from './onair/useOnAirLiveReport';
 import { useAskMidnight } from './ask/AskChat';
 import { applyFreshExtras } from './settings/extras';
+import { startConnections } from './settings/connections';
 import { useYtmHealthPoll, useYtmSearch } from './unwind/ytmusic/ytmSearchStore';
 import { useDiscover, useDiscoverHealthPoll } from './unwind/ytmusic/discoverStore';
 
@@ -35,6 +36,8 @@ export function App() {
   useEffect(() => startAudio(), []);
   useEffect(() => acquireNowPlaying(), []);
   useEffect(() => useSignalStore.getState().init(), []);
+  // Which connectors are set up: read at boot, when Tools closes and when the window regains focus. Nothing reads it to hide anything yet.
+  useEffect(() => startConnections(), []);
   // Meet opens by itself when a Teams or Zoom call starts.
   useEffect(() => startAutoSwitch(), []);
   // Tell Rust (and the person card) whether On Air is live, so no address is shown while it is.

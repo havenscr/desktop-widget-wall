@@ -168,6 +168,9 @@ way: no default address, no secret in the repository.
 
 ## Calendar (meet.json)
 
+`wall2_connections` (Rust, `wall2_feeds.rs`) reports nine booleans (tasks, home, agents, brief, calendar, sonos, keylights, share, stagepop) of what is set up, from the files above and the share key and pairing token credentials; never an address or a secret. Present means set up, not valid, and unknown (before the first read, a failed read, a failed credential read) means set up. The store is `wall/src/settings/connections.ts`; nothing hides on it yet.
+
+
 `meet.json` sits next to `feeds.json`. It holds no secrets (tokens stay in Credential
 Manager). The reader is `parse_config` in `src-tauri/src/wall2_meet/mod.rs`.
 

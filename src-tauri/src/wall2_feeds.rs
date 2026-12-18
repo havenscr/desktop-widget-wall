@@ -2939,6 +2939,78 @@ pub async fn wall2_home_security(window: tauri::WebviewWindow, app: tauri::AppHa
     Ok(summary)
 }
 
+// Section: connections
+
+/// Which connectors are set up. Booleans only: never an address, a key or a token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Connections {
+    pub tasks: bool,
+    pub home: bool,
+    pub agents: bool,
+    pub brief: bool,
+    pub calendar: bool,
+    pub sonos: bool,
+    pub keylights: bool,
+    pub share: bool,
+    pub stagepop: bool,
+}
+
+/// What `connections_from` is built from, all already read.
+struct ConnectionInputs<'a> {
+    feeds_text: Option<&'a str>,
+    meet_json_exists: bool,
+    keylights_has_address: bool,
+    share_key: crate::wall2_meet::store::Fetch<String>,
+    stagepop_token: crate::wall2_meet::store::Fetch<String>,
+}
+
+/// A credential counts as set up unless it is plainly missing: a failed read must never hide a feature.
+fn credential_configured<T>(f: &crate::wall2_meet::store::Fetch<T>) -> bool {
+    !matches!(f, crate::wall2_meet::store::Fetch::Missing)
+}
+
+/// Pure answer. "Configured" means present, not valid. A `feeds.json` that is not JSON gives no feed keys,
+/// as the per-feed reads do today.
+fn connections_from(i: &ConnectionInputs) -> Connections {
+    let feeds: Option<Value> = i.feeds_text.and_then(|t| serde_json::from_str(t).ok());
+    let has = |key: &str| {
+        feeds.as_ref().and_then(|v| v.get(key)).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty())
+    };
+    let home = has("homeBaseUrl");
+    Connections {
+        tasks: has("tasksBaseUrl"),
+        home,
+        agents: has("omniHelperUrl"),
+        brief: has("briefHelperUrl"),
+        calendar: i.meet_json_exists,
+        sonos: has("sonosBaseUrl") || home,
+        keylights: i.keylights_has_address || home,
+        // G2 adds `shareBaseUrl` to feeds.json; until then the credential alone decides.
+        share: has("shareBaseUrl") || credential_configured(&i.share_key),
+        stagepop: credential_configured(&i.stagepop_token),
+    }
+}
+
+/// Which connectors are set up, from files and credentials that already exist. Wall 2 window only.
+#[tauri::command]
+pub async fn wall2_connections(window: tauri::WebviewWindow, app: tauri::AppHandle) -> Result<Connections, String> {
+    crate::wall2_meet::require_wall2(window.label())?;
+    let dir = app.path().app_config_dir().ok();
+    crate::wall2_desk::off_thread(move || {
+        let read = |name: &str| dir.as_ref().and_then(|d| std::fs::read_to_string(d.join(name)).ok());
+        let keylights = dir.as_ref().map(|d| crate::wall2_keylights::read_config(d)).unwrap_or_default();
+        let feeds_text = read("feeds.json");
+        Ok(connections_from(&ConnectionInputs {
+            feeds_text: feeds_text.as_deref(),
+            meet_json_exists: dir.as_ref().is_some_and(|d| d.join("meet.json").exists()),
+            keylights_has_address: keylights.left.is_some() || keylights.right.is_some(),
+            share_key: crate::wall2_share::key_fetch(),
+            stagepop_token: crate::wall2_stagepop::token_fetch(),
+        }))
+    })
+    .await
+}
+
 // Section: links
 
 /// The portal link from the most recent successful security read. Only ever set from
@@ -3050,6 +3122,39 @@ fn fixed_link(kind: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn connections_answers() {
+        use crate::wall2_meet::store::Fetch;
+        let all = r#"{"tasksBaseUrl":"http://a","homeBaseUrl":"http://b","omniHelperUrl":"http://c","briefHelperUrl":"http://d","sonosBaseUrl":"http://e"}"#;
+        let mk = |text: Option<&'static str>, meet, kl, share: Fetch<String>, sp: Fetch<String>| {
+            connections_from(&ConnectionInputs { feeds_text: text, meet_json_exists: meet, keylights_has_address: kl, share_key: share, stagepop_token: sp })
+        };
+        let found = || Fetch::Found("x".to_string());
+        let t = mk(Some(all), true, true, found(), found());
+        assert_eq!(t, Connections { tasks: true, home: true, agents: true, brief: true, calendar: true, sonos: true, keylights: true, share: true, stagepop: true });
+        let f = mk(None, false, false, Fetch::Missing, Fetch::Missing);
+        assert_eq!(f, Connections { tasks: false, home: false, agents: false, brief: false, calendar: false, sonos: false, keylights: false, share: false, stagepop: false });
+        // Empty strings are absent.
+        let empty = r#"{"tasksBaseUrl":"","homeBaseUrl":"  ","omniHelperUrl":"","briefHelperUrl":"","sonosBaseUrl":""}"#;
+        assert_eq!(mk(Some(empty), false, false, Fetch::Missing, Fetch::Missing), f);
+        // Malformed feeds.json reads as no feeds.
+        assert_eq!(mk(Some("{ nope"), false, false, Fetch::Missing, Fetch::Missing), f);
+        // Failed credential reads count as set up.
+        let failed = mk(None, false, false, Fetch::Failed, Fetch::Failed);
+        assert!(failed.share && failed.stagepop && !failed.tasks);
+        // The home app alone carries sonos and key lights.
+        let home = mk(Some(r#"{"homeBaseUrl":"http://b"}"#), false, false, Fetch::Missing, Fetch::Missing);
+        assert!(home.home && home.sonos && home.keylights && !home.tasks);
+    }
+
+    #[test]
+    fn connections_command_checks_the_window_first() {
+        let src = include_str!("wall2_feeds.rs");
+        let body = &src[src.find("pub async fn wall2_connections(").expect("command")..];
+        let first = body[body.find('{').expect("body") + 1..].trim_start();
+        assert!(first.starts_with("crate::wall2_meet::require_wall2(window.label())?;"));
+    }
 
     #[test]
     fn link_commands_check_the_window_first() {

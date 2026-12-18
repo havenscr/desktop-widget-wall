@@ -384,6 +384,11 @@ fn token_target() -> String {
     crate::wall2_oauth::credential_target("stagepop", "token", 0)
 }
 
+/// The pairing token's state for `wall2_connections`: only whether it exists is used.
+pub(crate) fn token_fetch() -> Fetch<String> {
+    Vault::load(&CredVault)
+}
+
 impl Vault for CredVault {
     fn load(&self) -> Fetch<String> {
         match CredBlobs.read(&token_target()) {
