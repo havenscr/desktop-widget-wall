@@ -8,6 +8,13 @@ export default {
   gallery: {
     states: [
       {
+        screen: 'home',
+        name: 'labels in full: Home ribbon keeps calendar titles off the home row',
+        query: 'hz=home&at=2026-11-11T08%3A00%3A00-08%3A00&clock=review&weather=ok&meet=fit',
+        custom: true,
+        expect: ['Workshop day'],
+      },
+      {
         screen: 'unwind',
         name: 'labels in full: Watch, the long title and the long list names',
         query: `${WATCH}&wlist=three&wpins=long&wplay=0`,
@@ -52,6 +59,7 @@ export default {
       { name: 'Labels full, Watch with long names', q: `?${WATCH}&wlist=three&wpins=long&wplay=0&wmeta=long&long=1`, checks: ['.w-now', '.w-card'] },
       { name: 'Labels full, Ribbon with titles beside their chips', q: '?hz=work&at=2026-11-11T08%3A00%3A00-08%3A00&clock=review&weather=ok&meet=fit', checks: ['.rib .ev'], strip: true, viewportOnly: true },
       { name: 'Labels full, Home ribbon with stacked chips and titles beside them', q: '?hz=home&at=2026-11-11T10%3A00%3A00-08%3A00&clock=review&weather=ok&meet=stacked', checks: ['.rib .ev'], strip: true, viewportOnly: true },
+      { name: 'Labels full, Home ribbon keeps calendar titles off the home row', q: '?hz=home&at=2026-11-11T08%3A00%3A00-08%3A00&clock=review&weather=ok&meet=fit', checks: ['.rib .ev'], strip: true, viewportOnly: true },
       { name: 'Labels full, Ribbon with category-toned titles beside their chips', q: '?hz=work&at=2026-11-11T08%3A00%3A00-08%3A00&clock=review&weather=ok&meet=catsshort', checks: ['.rib .ev'], strip: true, viewportOnly: true },
       { name: 'Labels full, Ribbon with livestream titles beside their chips', q: '?hz=work&at=2026-11-11T09%3A10%3A00-08%3A00&clock=review&weather=ok&meet=livesides', checks: ['.rib .ev'], strip: true, viewportOnly: true },
       { name: 'Labels full, Work with long chip names', q: '?hz=work&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&weather=ok&long=1&meet=heavy', checks: ['.left-wing'] },

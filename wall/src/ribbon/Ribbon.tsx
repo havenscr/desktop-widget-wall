@@ -244,12 +244,15 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
   // shared store: the agent row owns the poll.
   const agents = useAgentsStore();
   const boxes = calm ? agentBoxes(agents, t) : [];
-  // A title too long for its chip is written beside its chip over empty track, or drops to a second row when the next chip is close.
+  // A title too long for its chip is written beside its chip over empty track, or (on Work) drops to a second row when the next chip is close.
+  // Home's second row is the home lane, so there a title that does not fit stays faded in its chip and whole in the hover.
   const spills = spillTitles(
     shown,
     [...shown.map((c) => c.x), ...fold.folds.map((f) => f.x), ...lay.more.map((m) => m.x), ...(lay.allDay ? [lay.allDay.x] : [])],
     [...boxes, ...marks.map((d) => ({ x: d.x - 8, width: 16 }))],
     [{ x: n.x - 6, width: 12 }],
+    undefined,
+    kind !== 'home',
   );
   const rowBoxes = [...spills.values()].filter((p) => p.mode === 'row');
   const dueAvoid = [...boxes, ...rowBoxes];
