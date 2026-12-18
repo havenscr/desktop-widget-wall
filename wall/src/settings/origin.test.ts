@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import bootSource from '../boot.tsx?raw';
 import { describe, expect, it } from 'vitest';
 import { LEGACY_LATITUDE, LEGACY_LONGITUDE, MIGRATED_PREFIX, ORIGIN_KEY, runOrigin, type MigrationStep, type OriginStorage } from './origin';
 import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY } from './settings';
@@ -86,6 +86,6 @@ describe('install origin', () => {
 });
 
 it('boot.tsx imports the origin before any other module', () => {
-  const imports = readFileSync(new URL('../boot.tsx', import.meta.url), 'utf8').match(/^import .*$/gm) ?? [];
+  const imports = bootSource.match(/^import .*$/gm) ?? [];
   expect(imports[0]).toBe("import './settings/origin';");
 });
