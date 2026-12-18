@@ -313,3 +313,26 @@ it('the share key section is hidden without a share service and shown with one',
   await flush();
   expect(document.querySelector('[data-section="sharekey"]')).toBeTruthy();
 });
+
+it('the share key section hides after Forget when no base is set, and shows again once the store reads share as set', async () => {
+  let keyed = true;
+  let share = true;
+  mocks.set('wall2_share_key_status', () => ({ set: keyed, unreadable: false }));
+  mocks.set('wall2_share_key_forget', () => {
+    keyed = false;
+    share = false;
+  });
+  mocks.set('wall2_connections', () => Object.fromEntries(CONNECTION_IDS.map((id) => [id, id === 'share' ? share : true])));
+  withShare(true);
+  await openAt('lights');
+  const section = () => document.querySelector('[data-section="sharekey"]');
+  expect(section()).toBeTruthy();
+  fireEvent.click(within(section() as HTMLElement).getByText('Forget'));
+  await flush();
+  expect(section()).toBeNull();
+  share = true;
+  await act(async () => {
+    await useConnectionsStore.getState().read();
+  });
+  expect(section()).toBeTruthy();
+});
