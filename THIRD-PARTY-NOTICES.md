@@ -15,7 +15,7 @@ Ridgeline is MIT licensed (see `LICENSE`). It ships with the components below, e
 
 ## Rust crates (shipped in the Windows build)
 
-387 crates from `cargo metadata` for the Windows target (x86_64-pc-windows-gnu), grouped by the licence expression each crate declares. An OR expression lets the user choose; an AND expression means every named licence applies, so those are listed by name.
+387 crate versions (a crate that appears in two versions counts twice) from `cargo metadata` for the Windows target (x86_64-pc-windows-gnu), grouped by the licence expression each crate declares. An OR expression lets the user choose; an AND expression means every named licence applies, so those are listed by name.
 
 | Licence field (spelling normalised) | Crates | Names |
 | --- | --- | --- |
@@ -23,8 +23,8 @@ Ridgeline is MIT licensed (see `LICENSE`). It ships with the components below, e
 | Apache-2.0 AND ISC | 1 | ring |
 | Apache-2.0 AND MIT | 1 | dpi |
 | BSD-3-Clause AND MIT | 1 | brotli |
-| Apache-2.0 OR MIT | 246 | too many to list (includes fnv) |
-| MIT | 50 | too many to list |
+| Apache-2.0 OR MIT | 276 | too many to list |
+| MIT | 56 | too many to list |
 | Unicode-3.0 | 18 | too many to list |
 | MIT OR Unlicense | 6 | aho-corasick, byteorder, memchr, same-file, walkdir, winapi-util |
 | BSD-3-Clause | 5 | alloc-no-stdlib, alloc-stdlib, curve25519-dalek, subtle, x25519-dalek |
@@ -32,12 +32,12 @@ Ridgeline is MIT licensed (see `LICENSE`). It ships with the components below, e
 | Apache-2.0 OR MIT OR Zlib | 4 | miniz_oxide, raw-window-handle, tinyvec, tinyvec_macros |
 | ISC | 3 | libloading, rustls-webpki, untrusted |
 | Apache-2.0 | 2 | cpal, tao |
+| CDLA-Permissive-2.0 | 2 | webpki-roots |
 | 0BSD OR Apache-2.0 OR MIT | 1 | adler2 |
 | Apache-2.0 OR BSD-2-Clause OR MIT | 1 | zerocopy |
 | Apache-2.0 OR CC0-1.0 OR MIT-0 | 1 | dunce |
 | Apache-2.0 OR ISC OR MIT | 1 | rustls |
 | BSD-3-Clause OR MIT | 1 | brotli-decompressor |
-| CDLA-Permissive-2.0 | 1 | webpki-roots |
 | Zlib | 1 | foldhash |
 
 The MPL-2.0 crates are used unmodified and linked as libraries. webpki-roots (CDLA-Permissive-2.0) is a permissive data licence for Mozilla's CA list. Regenerate with `cargo metadata --format-version 1 --manifest-path src-tauri/Cargo.toml --filter-platform x86_64-pc-windows-gnu`.
@@ -53,7 +53,7 @@ Both fonts are under the SIL Open Font License 1.1. The licence text is in `wall
 
 The horizon profiles in `wall/src/horizon/terrain/` (`west.json`, `south.json`, `pano.json`) were computed from the Terrain Tiles elevation dataset (Terrarium PNG tiles, zoom 11), hosted in the AWS Open Data Registry (https://registry.opendata.aws/terrain-tiles/) and originally produced by Mapzen. Attribution guidance: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 
-Elevation for Washington State in that dataset comes from USGS 3DEP/NED, which is public domain:
+Terrain Tiles lists USGS 3DEP as its source for the United States (the USGS data is public domain):
 
 - 3DEP data courtesy of the U.S. Geological Survey
 

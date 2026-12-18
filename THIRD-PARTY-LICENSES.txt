@@ -13,7 +13,7 @@ Copyright holders of the packages used under this licence:
 
   Copyright (c) Meta Platforms, Inc. and affiliates (react, react-dom, scheduler)
   Copyright (c) 2019 Paul Henschel (zustand)
-  Copyright (c) 2020-2026 Pawel Kuna (@tabler/icons-react)
+  Copyright (c) 2020-2026 Paweł Kuna (@tabler/icons-react)
   Copyright (c) 2017 - Present Tauri Apps Contributors (@tauri-apps/api)
   Copyright (c) 2026 Reid Havens (Ridgeline)
   Copyright (c) the authors of each Rust crate listed as MIT, as stated in that crate's own repository
@@ -120,8 +120,7 @@ BSD 3-Clause License (BSD-3-Clause)
 
 Copyright holders: Dropbox, Inc. 2016 (alloc-no-stdlib, alloc-stdlib, brotli,
 brotli-decompressor); Isis Agora Lovecruft, Henry de Valence and others
-(curve25519-dalek, x25519-dalek, subtle); Mozilla Foundation and WHATWG
-(encoding_rs).
+(curve25519-dalek, x25519-dalek, subtle).
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
 
