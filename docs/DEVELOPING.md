@@ -139,7 +139,7 @@ but `wall2`. The window gets a narrow capability, `src-tauri/capabilities/wall2.
 
 | File | Purpose |
 |---|---|
-| `feeds.json` | Service addresses: `tasksBaseUrl` (https), `homeBaseUrl`, `sonosBaseUrl`, `omniHelperUrl` (https), `homeSecurityUrl` (https). Each is scheme, host and optional port only (the last may have a path). |
+| `feeds.json` | Service addresses: `tasksBaseUrl` (https), `homeBaseUrl`, `sonosBaseUrl`, `omniHelperUrl` (https), `briefHelperUrl`, `homeSecurityUrl` (https). Each is scheme, host and optional port only (the last may have a path). |
 | `meet.json` | Calendar accounts for the Meet place. |
 | `keys.json`, `custom-layouts.json`, `applied-layouts.json` | The key deck and its layouts. |
 | `keylights.json` | Key light and light sync settings. |

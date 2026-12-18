@@ -247,10 +247,10 @@ export function Meet() {
   let hint: string | null = null;
   if (m.status === 'unconfigured') {
     message = 'Calendar is not connected yet.';
-    hint = 'Add meet.json to Ridgeline's config folder to connect a calendar.';
+    hint = 'Add a calendar config file to the app config folder.';
   } else if (m.status === 'invalid') {
     message = 'Not set up';
-    hint = 'meet.json is not valid. Fix or remove it in Ridgeline's config folder.';
+    hint = 'meet.json is not valid. Fix or remove it in the app config folder.';
   } else if (m.status === 'loading') {
     message = 'Loading meetings';
   } else if (m.status === 'error' && !m.data) {
