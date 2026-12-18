@@ -621,7 +621,7 @@ it('signing out the picked account drops the pick and disables Send; a new sign-
   act(() => useYtPost.getState().pick('ae'));
   act(() => useYtPost.getState().setText('@Rowan hi'));
   expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled')).toBe('false');
-  accounts = { ...ACCOUNTS, accounts: [{ ...ACCOUNTS.accounts[0]!, signedIn: false }, { slot: 'hc', signedIn: true, channelTitle: 'Havens Consulting', reason: null }, ACCOUNTS.accounts[2]!] };
+  accounts = { ...ACCOUNTS, accounts: [{ ...ACCOUNTS.accounts[0]!, signedIn: false }, { slot: 'hc', signedIn: true, channelTitle: 'Sample Advisory', reason: null }, ACCOUNTS.accounts[2]!] };
   await act(async () => {
     window.dispatchEvent(new Event('focus'));
   });

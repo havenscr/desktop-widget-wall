@@ -1267,7 +1267,7 @@ mod tests {
         assert!(body.contains("Some(expected)"), "{body}");
         assert!(!body.contains("None"), "{body}");
         let calls = production.matches("access_slot(").count();
-        assert_eq!(calls, 2, "access_slot is defined once and called only from real_access");
+        assert_eq!(calls, 3, "access_slot is defined once and called only from real_access and the one handle backfill");
     }
 
     #[test]

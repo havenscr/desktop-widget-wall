@@ -12,6 +12,8 @@ export interface PostAccount {
   slot: PostSlot;
   signedIn: boolean;
   channelTitle: string | null;
+  /** The channel's `@handle` from the sign-in, or null (an older sign-in until the native side backfills it). */
+  channelHandle?: string | null;
   reason: string | null;
   /** True when the slot signed in with the read client: sign out removes it from the wall but does not ask Google to forget it. */
   shared?: boolean;
@@ -23,6 +25,9 @@ export interface PostAccounts {
   reason: string | null;
   accounts: PostAccount[];
 }
+
+/** What an unnamed slot is called until its sign-in names it. */
+export const SLOT_NAMES: Record<PostSlot, string> = { ae: 'Channel 1', hc: 'Channel 2', personal: 'Channel 3' };
 
 export interface PostWhy {
   reason: string;

@@ -20,11 +20,13 @@ use super::*;
 /// The three slots, in the order the page lists them.
 pub const SLOTS: [&str; 3] = ["ae", "hc", "personal"];
 /// Full manage of the channel: the only scope that allows posting. Only the endpoints the code
-/// names are ever called. The one read a slot token serves is `liveBroadcasts.list` (GET), for the
-/// slot signed in as the named channel (see `live.rs`); no other read takes a posting token.
+/// names are ever called. Two reads take a slot token: `liveBroadcasts.list` (GET), for the
+/// slot signed in as the named channel (see `live.rs`), and the channel lookup (`channels.list`,
+/// `mine=true`) at sign-in and once per run to backfill a missing handle (`backfill_handles`, here).
+/// No other read takes a posting token.
 pub(super) const POST_SCOPE: &str = "https://www.googleapis.com/auth/youtube.force-ssl";
-/// The one lookup after a sign-in: the channel the grant belongs to (1 quota unit).
-const CHANNEL_URL: &str = "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true&fields=items(id,snippet(title))";
+/// The one lookup after a sign-in, and the once-per-run backfill: the channel the grant belongs to (1 quota unit).
+const CHANNEL_URL: &str = "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true&fields=items(id,snippet(title,customUrl))";
 const DUPLICATE: &str = "duplicate";
 const NO_CHANNEL: &str = "no channel";
 const TITLE_MAX: usize = 100;
@@ -37,7 +39,7 @@ fn log(event: crate::wall2_youtube_log::Event, reason: crate::wall2_youtube_log:
 // ---- the stored blob ------------------------------------------------------------------------
 
 /// What one slot keeps in Credential Manager. No `Debug` output of the refresh token, no `Serialize`.
-struct Stored { refresh: String, channel_id: String, title: String, shared: bool }
+struct Stored { refresh: String, channel_id: String, title: String, shared: bool, handle: Option<String> }
 impl fmt::Debug for Stored { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str("Stored(<hidden>)") } }
 
 /// Built by `serde_json`, never by string formatting.
@@ -45,10 +47,23 @@ fn slot_blob(refresh: &str, channel_id: &str, title: &str) -> String { slot_blob
 
 /// `shared` records that the grant came from the read client, so Google may count it as the reader's own grant.
 /// A flag only: no client value goes in the blob.
-fn slot_blob_with(refresh: &str, channel_id: &str, title: &str, shared: bool) -> String {
+fn slot_blob_with(refresh: &str, channel_id: &str, title: &str, shared: bool) -> String { slot_blob_full(refresh, channel_id, title, shared, None) }
+
+/// `handle` is the channel's `@handle`, optional so a blob written before it existed still parses.
+fn slot_blob_full(refresh: &str, channel_id: &str, title: &str, shared: bool, handle: Option<&str>) -> String {
     let mut v = json!({ "refresh": refresh, "channelId": channel_id, "title": title });
     if shared { v["viaRead"] = json!(true); }
+    if let Some(h) = handle { v["handle"] = json!(h); }
     v.to_string()
+}
+
+/// A channel handle from outside text: `@` (added when YouTube leaves it off) then 3 to 31 of
+/// letters, digits, dot, dash or underscore. Anything else is dropped.
+pub(super) fn clean_handle(value: Option<&Value>) -> Option<String> {
+    let raw = value?.as_str()?.trim();
+    let body = raw.strip_prefix('@').unwrap_or(raw);
+    let ok = (3..=31).contains(&body.len()) && body.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+    ok.then(|| format!("@{body}"))
 }
 
 fn parse_blob(text: &str) -> Option<Stored> {
@@ -57,7 +72,8 @@ fn parse_blob(text: &str) -> Option<Stored> {
     let channel_id = v.get("channelId")?.as_str().filter(|s| id_chars(s, 1..=64))?.to_string();
     let title = clean_text(v.get("title"), TITLE_MAX)?;
     let shared = v.get("viaRead").and_then(Value::as_bool).unwrap_or(false);
-    Some(Stored { refresh, channel_id, title, shared })
+    let handle = clean_handle(v.get("handle"));
+    Some(Stored { refresh, channel_id, title, shared, handle })
 }
 
 // ---- seams ----------------------------------------------------------------------------------
@@ -240,10 +256,10 @@ fn forget_client_with(creds: &dyn PostCreds) -> Result<(), &'static str> {
 // ---- status ---------------------------------------------------------------------------------
 
 /// One slot as the page sees it: the slot word, whether a sign-in is stored, the channel title
-/// and one fixed word. Never a token, a channel id or a client value; there is no field for them.
+/// the channel handle and one fixed word. Never a token, a channel id or a client value; there is no field for them.
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Account { slot: &'static str, signed_in: bool, channel_title: Option<String>, reason: Option<String>, shared: bool }
+pub struct Account { slot: &'static str, signed_in: bool, channel_title: Option<String>, channel_handle: Option<String>, reason: Option<String>, shared: bool }
 
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -256,9 +272,10 @@ fn accounts_with(creds: &dyn PostCreds, file: impl FnOnce() -> Chosen) -> Accoun
         let signed_in = matches!(stored, Ok(Some(_)));
         let parsed = stored.as_ref().ok().and_then(|s| s.as_deref()).and_then(parse_blob);
         let shared = parsed.as_ref().map_or(false, |s| s.shared);
+        let handle = parsed.as_ref().and_then(|s| s.handle.clone());
         let title = parsed.map(|s| s.title);
         let reason = if stored.is_err() { Some(FAILED) } else if signing == Some(slot) { Some(SIGNING) } else { lock(&STATE[slot]).note };
-        Account { slot: SLOTS[slot], signed_in, channel_title: title, reason: reason.map(str::to_string), shared }
+        Account { slot: SLOTS[slot], signed_in, channel_title: title, channel_handle: handle, reason: reason.map(str::to_string), shared }
     }).collect();
     let (setup, reason) = match resolve_client(creds, file) {
         Ok(_) => (true, None),
@@ -295,7 +312,7 @@ fn access_slot(slot: usize, client: &Client, force: bool, expected: Option<&str>
     let started = Instant::now();
     match refresh(http, client, &stored.refresh) {
         TokenReply::Ok { access, seconds, refresh: replacement, .. } => {
-            if let Some(v) = replacement { if !creds.save(slot, &slot_blob_with(&v, &stored.channel_id, &stored.title, stored.shared)) { return Err(FAILED) } }
+            if let Some(v) = replacement { if !creds.save(slot, &slot_blob_full(&v, &stored.channel_id, &stored.title, stored.shared, stored.handle.as_deref())) { return Err(FAILED) } }
             {
                 let mut s = lock(&STATE[slot]);
                 s.token = Some(Token { access: access.clone(), expires: Instant::now() + Duration::from_secs(seconds) });
@@ -325,15 +342,15 @@ fn access_slot(slot: usize, client: &Client, force: bool, expected: Option<&str>
 
 // ---- sign-in --------------------------------------------------------------------------------
 
-/// The channel a fresh grant belongs to: its id and title, or a fixed word.
-fn lookup_channel(http: &dyn Http, access: &str) -> Result<(String, String), &'static str> {
+/// The channel a fresh grant belongs to: its id, title and handle (when valid), or a fixed word.
+fn lookup_channel(http: &dyn Http, access: &str) -> Result<(String, String, Option<String>), &'static str> {
     let reply = http.get(CHANNEL_URL, access, READ_BODY, READ_TIMEOUT).map_err(|_| DOWN)?;
     if !(200..300).contains(&reply.status) { return Err(DOWN) }
     let v: Value = serde_json::from_slice(&reply.body).map_err(|_| DOWN)?;
     let Some(first) = v.get("items").and_then(Value::as_array).and_then(|a| a.first()) else { return Err(NO_CHANNEL) };
     let id = first.get("id").and_then(Value::as_str).filter(|s| id_chars(s, 1..=64)).ok_or(DOWN)?;
     let title = clean_text(first.pointer("/snippet/title"), TITLE_MAX).ok_or(DOWN)?;
-    Ok((id.to_string(), title))
+    Ok((id.to_string(), title, clean_handle(first.pointer("/snippet/customUrl"))))
 }
 
 /// Does another slot already hold this channel? Unreadable counts as yes: it cannot be proven apart.
@@ -348,7 +365,7 @@ fn held_elsewhere(creds: &dyn PostCreds, slot: usize, channel_id: &str) -> bool 
 fn finish_sign_in(slot: usize, http: &dyn Http, creds: &dyn PostCreds, client: &Client, shared: bool, redirect: &str, code: &str, verifier: &str) -> Result<(), &'static str> {
     match exchange(http, client, redirect, code, verifier) {
         TokenReply::Ok { access, seconds, refresh: Some(refresh_value), scope: Some(scope) } if scope.split_whitespace().any(|s| s == POST_SCOPE) => {
-            let (channel_id, title) = match lookup_channel(http, &access) {
+            let (channel_id, title, handle) = match lookup_channel(http, &access) {
                 Ok(found) => found,
                 Err(word) => return Err(word), // discarded locally: Google revokes per grant, so a revoke could end another slot's grant
             };
@@ -360,7 +377,7 @@ fn finish_sign_in(slot: usize, http: &dyn Http, creds: &dyn PostCreds, client: &
             }
             let _guard = lock(&REFRESH_LOCKS[slot]);
             if CANCEL.load(Ordering::SeqCst) { return Err(CANCELLED) }
-            if !creds.save(slot, &slot_blob_with(&refresh_value, &channel_id, &title, shared)) { return Err(FAILED) }
+            if !creds.save(slot, &slot_blob_full(&refresh_value, &channel_id, &title, shared, handle.as_deref())) { return Err(FAILED) }
             // A cancel that landed during the save: take back what was stored (begin_sign_in only starts on an
             // empty slot, so there is no earlier grant to restore). Never revoked: another slot may share the grant.
             if CANCEL.load(Ordering::SeqCst) { creds.delete(slot); return Err(CANCELLED) }
@@ -444,6 +461,72 @@ fn channel_of(creds: &dyn PostCreds, slot: usize) -> Option<String> {
 /// The slot's signed-in channel id, from the real store.
 pub(super) fn real_channel_id(slot: usize) -> Option<String> { channel_of(&RealPostCreds, slot) }
 
+/// Handles of the signed-in show slots (`ae` and `hc`, the On Air chips), in slot order, from the real store (for the logo read).
+pub(super) fn real_handles() -> Vec<String> {
+    (0..2).filter_map(|n| RealPostCreds.load(n).ok().flatten().as_deref().and_then(parse_blob).and_then(|s| s.handle)).collect()
+}
+
+/// Where one slot's handle backfill stands this run. `done`: a definitive 2xx lookup was read (with or
+/// without a handle). Otherwise a failure counts a try and the next one waits `BACKFILL_WAIT`.
+#[derive(Clone, Copy)]
+struct Backfill { done: bool, tries: u8, next: Option<Instant> }
+const BACKFILL_FRESH: Backfill = Backfill { done: false, tries: 0, next: None };
+static BACKFILL: Mutex<[Backfill; 3]> = Mutex::new([BACKFILL_FRESH; 3]);
+/// One backfill pass at a time.
+static BACKFILL_RUNNING: AtomicBool = AtomicBool::new(false);
+/// Clears the running flag when dropped, so a pass that panics does not stop every later one.
+struct RunGuard;
+impl Drop for RunGuard { fn drop(&mut self) { BACKFILL_RUNNING.store(false, Ordering::SeqCst); } }
+/// Runs `pass` unless another is running. False when it did not run.
+fn run_backfill_pass(pass: impl FnOnce()) -> bool {
+    if BACKFILL_RUNNING.swap(true, Ordering::SeqCst) { return false }
+    let _guard = RunGuard;
+    pass();
+    true
+}
+const BACKFILL_WAIT: Duration = Duration::from_secs(300);
+const BACKFILL_TRIES: u8 = 3;
+
+fn backfill_due(slot: usize, now: Instant) -> bool {
+    let b = lock(&BACKFILL)[slot];
+    !b.done && b.tries < BACKFILL_TRIES && b.next.map_or(true, |t| now >= t)
+}
+
+/// Is any signed-in slot without a handle due a lookup? Cheap, so the accounts command can ask on every read.
+fn backfill_needed(creds: &dyn PostCreds, now: Instant) -> bool {
+    (0..SLOTS.len()).any(|slot| matches!(creds.load(slot), Ok(Some(raw)) if parse_blob(&raw).map_or(false, |s| s.handle.is_none()) && backfill_due(slot, now)))
+}
+
+/// A slot signed in before handles were kept has none. Read its channel with its own token and
+/// store the handle only if the slot still holds the same channel (a sign-out, a different sign-in
+/// or a refresh in between wins: the stored blob is read again under the slot's lock and only the
+/// handle is added to it). Only a definitive 2xx lookup ends the tries; a failure (offline, busy,
+/// no client) retries no sooner than five minutes later, at most three times a run.
+/// A channel with no `customUrl`, or one `clean_handle` rejects, stays signed in but gets no handle,
+/// so no On Air chip.
+fn backfill_handles(client_for: &dyn Fn(usize) -> Result<Client, &'static str>, http: &dyn Http, creds: &dyn PostCreds, now: Instant) {
+    for slot in 0..SLOTS.len() {
+        let Ok(Some(raw)) = creds.load(slot) else { continue };
+        let Some(stored) = parse_blob(&raw) else { continue };
+        if stored.handle.is_some() || !backfill_due(slot, now) { continue }
+        let failed = || { let mut b = lock(&BACKFILL); b[slot].tries += 1; b[slot].next = Some(now + BACKFILL_WAIT); };
+        let Ok(client) = client_for(slot) else { failed(); continue };
+        let Ok(access) = access_slot(slot, &client, false, None, http, creds) else { failed(); continue };
+        let found = match lookup_channel(http, &access) {
+            Ok((id, _, handle)) => Some((id, handle)),
+            Err(NO_CHANNEL) => None,
+            Err(_) => { failed(); continue }
+        };
+        let done = || lock(&BACKFILL)[slot].done = true;
+        let Some((id, Some(handle))) = found else { done(); continue };
+        let _guard = lock(&REFRESH_LOCKS[slot]);
+        let current = match creds.load(slot) { Ok(Some(raw)) => parse_blob(&raw), _ => None };
+        let Some(current) = current.filter(|c| c.channel_id == id && c.handle.is_none()) else { done(); continue };
+        // Done only once the handle is stored; a failed save is a failed try.
+        if creds.save(slot, &slot_blob_full(&current.refresh, &current.channel_id, &current.title, current.shared, Some(&handle))) { done() } else { failed() }
+    }
+}
+
 /// A fresh access token for the slot through the one refresh path above (never a second one).
 pub(super) fn real_access(app: &tauri::AppHandle, slot: usize, force: bool, expected: &str) -> Result<String, &'static str> {
     let client = client_for_slot(&RealPostCreds, slot, || standin_client(app), || read_client(app))?;
@@ -463,6 +546,13 @@ fn slot_of(slot: &str) -> Result<usize, String> { slot_index(slot).ok_or_else(||
 pub async fn wall2_ytpost_accounts(window: WebviewWindow) -> Result<Accounts, String> {
     require(&window)?;
     let app = window.app_handle().clone();
+    // The status comes from stored data at once. A missing handle is read in the background; the page asks again.
+    if backfill_needed(&RealPostCreds, Instant::now()) {
+        let bg = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            run_backfill_pass(|| backfill_handles(&|slot| client_for_slot(&RealPostCreds, slot, || standin_client(&bg), || read_client(&bg)), &RealHttp, &RealPostCreds, Instant::now()));
+        });
+    }
     tauri::async_runtime::spawn_blocking(move || accounts_with(&RealPostCreds, || standin_client(&app))).await.map_err(|_| FAILED.to_string())
 }
 
@@ -523,7 +613,7 @@ mod tests {
     const CHANNEL_A: &str = "UCfakechannelaaaaaaaaaaaa";
     const CHANNEL_B: &str = "UCfakechannelbbbbbbbbbbbb";
 
-    fn reset() { for slot in 0..3 { clear_slot(slot); } *lock(&SIGNING_SLOT) = None; CANCEL.store(false, Ordering::SeqCst); }
+    fn reset() { for slot in 0..3 { clear_slot(slot); }  *lock(&BACKFILL) = [BACKFILL_FRESH; 3]; *lock(&SIGNING_SLOT) = None; CANCEL.store(false, Ordering::SeqCst); }
     fn guarded() -> MutexGuard<'static, ()> { let g = exclusive(); reset(); g }
 
     struct FakePostCreds { slots: Mutex<[Option<String>; 3]>, client: Mutex<Option<String>>, saves_fail: AtomicBool }
@@ -606,8 +696,8 @@ mod tests {
         assert!(!text.contains("refresh") && !text.contains("access") && !text.contains("channelId") && !text.contains("clientSecret"), "{text}");
         let v: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(v["setup"], json!(true));
-        assert_eq!(v["accounts"][0], json!({ "slot": "ae", "signedIn": true, "channelTitle": "Fake Channel A", "reason": null, "shared": false }));
-        assert_eq!(v["accounts"][1], json!({ "slot": "hc", "signedIn": false, "channelTitle": null, "reason": null, "shared": false }));
+        assert_eq!(v["accounts"][0], json!({ "slot": "ae", "signedIn": true, "channelTitle": "Fake Channel A", "channelHandle": null, "reason": null, "shared": false }));
+        assert_eq!(v["accounts"][1], json!({ "slot": "hc", "signedIn": false, "channelTitle": null, "channelHandle": null, "reason": null, "shared": false }));
         assert_eq!(v["accounts"][2]["channelTitle"], json!("Fake Channel B"));
     }
 
@@ -782,6 +872,131 @@ mod tests {
         assert_eq!(access_slot(0, &client(), true, Some(CHANNEL_A), &http, &creds), Err(SIGN_AGAIN), "forced refresh does not run");
         assert_eq!(lock(&http.post_log).len(), 1, "no refresh went out for the wrong channel");
         assert_eq!(access_slot(0, &client(), true, Some(CHANNEL_B), &http, &creds).as_deref(), Ok("access-again"));
+    }
+
+    fn channel_reply_with(id: &str, title: &str, handle: &str) -> Result<HttpReply, ()> { reply(200, &json!({ "items": [{ "id": id, "snippet": { "title": title, "customUrl": handle } }] }).to_string()) }
+
+    #[test]
+    fn a_handle_is_validated_and_the_blob_round_trips_with_and_without_it() {
+        let h = |v: &str| clean_handle(Some(&json!(v)));
+        assert_eq!(h("@SampleStudio").as_deref(), Some("@SampleStudio"));
+        assert_eq!(h("SampleStudio").as_deref(), Some("@SampleStudio"), "the @ is added");
+        assert_eq!(h("@a.b-c_9").as_deref(), Some("@a.b-c_9"));
+        for bad in ["", "@", "@ab", "@has space", "@bad/slash", "@semi;colon", &format!("@{}", "a".repeat(32)), "https://x.example/@abc"] { assert!(h(bad).is_none(), "{bad}"); }
+        assert!(h(&format!("@{}", "a".repeat(31))).is_some());
+        assert!(clean_handle(None).is_none() && clean_handle(Some(&json!(7))).is_none());
+        let with = slot_blob_full(REFRESH_A, CHANNEL_A, "Fake", false, Some("@SampleStudio"));
+        assert_eq!(parse_blob(&with).unwrap().handle.as_deref(), Some("@SampleStudio"));
+        assert!(parse_blob(&slot_blob(REFRESH_A, CHANNEL_A, "Fake")).unwrap().handle.is_none(), "an older blob parses");
+        let hostile = with.replace("@SampleStudio", "@bad handle");
+        assert!(parse_blob(&hostile).unwrap().handle.is_none(), "a bad stored handle is dropped, the blob still parses");
+    }
+
+    #[test]
+    fn a_sign_in_stores_the_handle_and_a_refresh_keeps_it() {
+        let _t = guarded();
+        let creds = FakePostCreds::new();
+        let http = FakeHttp::new(vec![tokens(Some(REFRESH_A), Some(&format!("openid {POST_SCOPE}")))], vec![channel_reply_with(CHANNEL_A, "Fake Channel A", "SampleStudio")]);
+        assert_eq!(finish(0, &http, &creds), Ok(()));
+        assert_eq!(parse_blob(&creds.value(0).unwrap()).unwrap().handle.as_deref(), Some("@SampleStudio"));
+        assert!(CHANNEL_URL.contains("customUrl"));
+        let http = FakeHttp::new(vec![tokens_named("access-new", Some("fake-replacement"))], vec![]);
+        assert!(access_slot(0, &client(), true, None, &http, &creds).is_ok());
+        let s = parse_blob(&creds.value(0).unwrap()).unwrap();
+        assert_eq!((s.refresh.as_str(), s.handle.as_deref()), ("fake-replacement", Some("@SampleStudio")));
+        let v: Value = serde_json::to_value(accounts_with(&creds, || Err(NOT_SETUP))).unwrap();
+        assert_eq!(v["accounts"][0]["channelHandle"], json!("@SampleStudio"));
+    }
+
+    /// Runs a closure on the first channel lookup, standing in for something that lands while the lookup is out.
+    struct Hook<'a>(FakeHttp, Mutex<Option<Box<dyn FnOnce() + Send + 'a>>>);
+    impl Http for Hook<'_> {
+        fn post_form(&self, u: &str, f: &[(&str, &str)], t: Duration) -> Result<HttpReply, ()> { self.0.post_form(u, f, t) }
+        fn get(&self, u: &str, b: &str, l: u64, t: Duration) -> Result<HttpReply, ()> {
+            if let Some(f) = lock(&self.1).take() { f() }
+            self.0.get(u, b, l, t)
+        }
+    }
+
+    #[test]
+    fn a_missing_handle_is_backfilled_with_the_slots_own_token_and_retried_only_after_a_failure_and_a_wait() {
+        let _t = guarded();
+        let creds = FakePostCreds::with(0, REFRESH_A, CHANNEL_A, "Fake Channel A");
+        creds.put(1, REFRESH_B, CHANNEL_B, "Fake Channel B");
+        let ok_client = |_: usize| Ok(client());
+        let t0 = Instant::now();
+        assert!(backfill_needed(&creds, t0));
+        // Slot 0 answers with a handle; slot 1's lookup fails (a failure, not an answer).
+        let http = FakeHttp::new(vec![tokens_named("tok-a", None), tokens_named("tok-b", None)], vec![channel_reply_with(CHANNEL_A, "Fake Channel A", "@SampleStudio"), Err(())]);
+        backfill_handles(&ok_client, &http, &creds, t0);
+        assert_eq!(parse_blob(&creds.value(0).unwrap()).unwrap().handle.as_deref(), Some("@SampleStudio"));
+        assert!(parse_blob(&creds.value(1).unwrap()).unwrap().handle.is_none());
+        assert_eq!(lock(&http.get_log).iter().map(|c| c.1.clone()).collect::<Vec<_>>(), ["tok-a", "tok-b"]);
+        // Inside the five minutes nobody is asked again, and nothing is due.
+        assert!(!backfill_needed(&creds, t0 + Duration::from_secs(60)));
+        backfill_handles(&ok_client, &http, &creds, t0 + Duration::from_secs(60));
+        assert_eq!(lock(&http.get_log).len(), 2);
+        // After the wait the failed slot is tried again; a 2xx answer without a handle ends it for the run.
+        let later = t0 + BACKFILL_WAIT + Duration::from_secs(1);
+        assert!(backfill_needed(&creds, later));
+        let http = FakeHttp::new(vec![tokens_named("tok-b2", None)], vec![reply(200, &json!({ "items": [{ "id": CHANNEL_B, "snippet": { "title": "Fake Channel B" } }] }).to_string())]);
+        backfill_handles(&ok_client, &http, &creds, later);
+        assert!(parse_blob(&creds.value(1).unwrap()).unwrap().handle.is_none());
+        assert!(!backfill_needed(&creds, later + BACKFILL_WAIT * 4));
+        // A client that cannot be found is a failure that waits, not a lost slot.
+        *lock(&BACKFILL) = [BACKFILL_FRESH; 3];
+        creds.put(2, REFRESH_A, CHANNEL_A, "Fake Channel C");
+        let none = FakeHttp::new(vec![], vec![]);
+        backfill_handles(&|_| Err(NOT_SETUP), &none, &creds, t0);
+        assert!(!backfill_due(2, t0) && backfill_due(2, t0 + BACKFILL_WAIT));
+        // Three failures end the tries for the run.
+        for n in 1..=3u32 { backfill_handles(&|_| Err(NOT_SETUP), &none, &creds, t0 + BACKFILL_WAIT * n); }
+        assert!(!backfill_due(2, t0 + BACKFILL_WAIT * 10));
+    }
+
+    #[test]
+    fn a_panicking_pass_does_not_stop_the_next_one_and_a_failed_save_is_a_failed_try() {
+        let _t = guarded();
+        let t0 = Instant::now();
+        let creds = FakePostCreds::with(0, REFRESH_A, CHANNEL_A, "Fake Channel A");
+        let http = Hook(FakeHttp::new(vec![tokens_named("t", None)], vec![]), Mutex::new(Some(Box::new(|| panic!("lookup panicked")))));
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_backfill_pass(|| backfill_handles(&|_| Ok(client()), &http, &creds, t0))));
+        assert!(ran.is_err());
+        assert!(run_backfill_pass(|| {}), "the flag was cleared by the guard");
+        // A save that fails leaves the slot due after the wait, not done.
+        *lock(&BACKFILL) = [BACKFILL_FRESH; 3];
+        let http = FakeHttp::new(vec![tokens_named("t", None)], vec![channel_reply_with(CHANNEL_A, "Fake Channel A", "@SampleStudio")]);
+        creds.saves_fail.store(true, Ordering::SeqCst);
+        backfill_handles(&|_| Ok(client()), &http, &creds, t0);
+        assert!(parse_blob(&creds.value(0).unwrap()).unwrap().handle.is_none());
+        assert!(!backfill_due(0, t0) && backfill_due(0, t0 + BACKFILL_WAIT));
+    }
+
+    #[test]
+    fn a_backfill_never_resurrects_or_overwrites_a_slot_that_changed_during_the_lookup() {
+        let _t = guarded();
+        let ok_client = |_: usize| Ok(client());
+        let t0 = Instant::now();
+        let answer = || vec![channel_reply_with(CHANNEL_A, "Fake Channel A", "@SampleStudio")];
+        // Signed out during the lookup: nothing comes back.
+        let creds = FakePostCreds::with(0, REFRESH_A, CHANNEL_A, "Fake Channel A");
+        let http = Hook(FakeHttp::new(vec![tokens_named("t", None)], answer()), Mutex::new(Some(Box::new(|| creds.delete(0)))));
+        backfill_handles(&ok_client, &http, &creds, t0);
+        assert!(creds.value(0).is_none());
+        // Signed in again as another channel during the lookup: that sign-in is untouched.
+        *lock(&BACKFILL) = [BACKFILL_FRESH; 3];
+        let creds = FakePostCreds::with(0, REFRESH_A, CHANNEL_A, "Fake Channel A");
+        let http = Hook(FakeHttp::new(vec![tokens_named("t", None)], answer()), Mutex::new(Some(Box::new(|| creds.put(0, "fake-new-refresh", CHANNEL_B, "Fake Channel B")))));
+        backfill_handles(&ok_client, &http, &creds, t0);
+        let s = parse_blob(&creds.value(0).unwrap()).unwrap();
+        assert_eq!((s.refresh.as_str(), s.channel_id.as_str(), s.handle), ("fake-new-refresh", CHANNEL_B, None));
+        // A refresh landing in between: the handle is added to the newer blob, which keeps its new refresh token.
+        *lock(&BACKFILL) = [BACKFILL_FRESH; 3];
+        let creds = FakePostCreds::with(0, REFRESH_A, CHANNEL_A, "Fake Channel A");
+        let http = Hook(FakeHttp::new(vec![tokens_named("t", None)], answer()), Mutex::new(Some(Box::new(|| creds.put(0, "fake-refreshed", CHANNEL_A, "Fake Channel A")))));
+        backfill_handles(&ok_client, &http, &creds, t0);
+        let s = parse_blob(&creds.value(0).unwrap()).unwrap();
+        assert_eq!((s.refresh.as_str(), s.handle.as_deref()), ("fake-refreshed", Some("@SampleStudio")));
     }
 
     #[test]

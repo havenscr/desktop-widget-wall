@@ -2,15 +2,41 @@ import { IconCheck } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { tip } from '../../ui/HoverTip';
 import { useYtLive } from '../ytliveStore';
+import type { PostAccounts, PostSlot } from '../ytpost';
+import { useYtPost } from './ytpostStore';
 
-/** The two channels the shows go out on. Public YouTube handles; the lead confirms them. */
-export const AE_CHANNEL = '@AnalyticEndeavors';
-export const HC_CHANNEL = '@HavensConsulting';
+/** One channel the shows can go out on: a signed-in posting slot that has a handle. */
+export interface Chip {
+  slot: PostSlot;
+  name: string;
+  handle: string;
+}
 
-export const CHANNEL_CHIPS = [
-  { name: 'Analytic Endeavors', handle: AE_CHANNEL },
-  { name: 'Havens Consulting', handle: HC_CHANNEL },
-] as const;
+/** Only the first two slots were ever show channels; the personal slot is not one. */
+const SHOW_SLOTS: PostSlot[] = ['ae', 'hc'];
+
+/**
+ * The chips, in slot order: the signed-in show slots' channel titles and handles from their own sign-ins. A channel with no
+ * handle (YouTube gave none, or the native side rejected it) stays signed in but gets no chip.
+ */
+export function chipsFrom(accounts: PostAccounts | null): Chip[] {
+  return (accounts?.accounts ?? []).filter((a) => SHOW_SLOTS.includes(a.slot) && a.signedIn && a.channelHandle && a.channelTitle).map((a) => ({ slot: a.slot, name: a.channelTitle as string, handle: a.channelHandle as string }));
+}
+
+/** Show slots that are signed in but whose handle the native side has not read yet. */
+export function unnamedSlots(accounts: PostAccounts | null): number {
+  return (accounts?.accounts ?? []).filter((a) => SHOW_SLOTS.includes(a.slot) && a.signedIn && !a.channelHandle).length;
+}
+
+/** How often, and how many times, the open menu asks again while a handle is being read. */
+const REREAD_MS = 3000;
+const REREAD_MAX = 40;
+
+/** At most two letters, from the first letters of the title's first words. */
+export function initials(name: string): string {
+  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return words.slice(0, 2).map((w) => Array.from(w)[0]).join('').toUpperCase() || '?';
+}
 
 const FIELD_TIP =
   'The YouTube channel your StreamYard shows go out on. Tap one to read its live state and chat with your YouTube sign-in; nothing is posted.';
@@ -36,21 +62,19 @@ function writeHandle(handle: string | null): void {
 }
 
 /** The index of the chip to light: the stored handle when it is one of ours, else the chip name found in the saved title. */
-export function litChip(title: string | null | undefined, stored: string | null): number {
-  const byHandle = CHANNEL_CHIPS.findIndex((c) => stored !== null && c.handle.toLowerCase() === stored.toLowerCase());
+export function litChip(title: string | null | undefined, stored: string | null, chips: Chip[]): number {
+  const byHandle = chips.findIndex((c) => stored !== null && c.handle.toLowerCase() === stored.toLowerCase());
   if (byHandle >= 0) return byHandle;
   const t = (title ?? '').toLowerCase();
-  return t === '' ? -1 : CHANNEL_CHIPS.findIndex((c) => t.includes(c.name.toLowerCase()));
+  return t === '' ? -1 : chips.findIndex((c) => t.includes(c.name.toLowerCase()));
 }
 
-const INITIALS: Record<string, string> = { [AE_CHANNEL]: 'AE', [HC_CHANNEL]: 'HC' };
-
 /** The channel's logo from the native side, with the initials tile under it while it loads and when it fails. */
-function Logo({ handle, src }: { handle: string; src: string | null | undefined }) {
+function Logo({ name, tone, src }: { name: string; tone: 'ae' | 'hc'; src: string | null | undefined }) {
   const [state, setState] = useState<'wait' | 'ok' | 'bad'>('wait');
   return (
-    <span className="oa2-chm-av" data-tone={handle === HC_CHANNEL ? 'hc' : 'ae'} aria-hidden="true">
-      <span className="oa2-chm-ini">{INITIALS[handle] ?? '?'}</span>
+    <span className="oa2-chm-av" data-tone={tone} aria-hidden="true">
+      <span className="oa2-chm-ini">{initials(name)}</span>
       {src && state !== 'bad' && (
         <img key={src} src={src} alt="" width={36} height={36} decoding="async" referrerPolicy="no-referrer" data-loaded={state === 'ok' ? 'true' : 'false'} onLoad={() => setState('ok')} onError={() => setState('bad')} />
       )}
@@ -72,7 +96,10 @@ function ChannelMenu({ onClose, onOutside, below }: { onClose: () => void; onOut
   const setChannel = useYtLive((s) => s.setChannel);
   const clear = useYtLive((s) => s.clearChannelError);
   const loadLogos = useYtLive((s) => s.loadLogos);
-  const lit = saved?.set === true ? litChip(saved.title, readHandle()) : -1;
+  const accounts = useYtPost((s) => s.accounts);
+  const loadAccounts = useYtPost((s) => s.loadAccounts);
+  const chips = chipsFrom(accounts);
+  const lit = saved?.set === true ? litChip(saved.title, readHandle(), chips) : -1;
   const [tapped, setTapped] = useState(-1);
   const root = useRef<HTMLDivElement | null>(null);
   const rows = useRef<(HTMLButtonElement | null)[]>([]);
@@ -84,12 +111,38 @@ function ChannelMenu({ onClose, onOutside, below }: { onClose: () => void; onOut
     };
   }, []);
   useEffect(() => {
-    rows.current[lit >= 0 ? lit : 0]?.focus();
-    void loadLogos();
+    void loadAccounts();
     return () => clear();
-    // Focus once, when the menu opens.
+  }, [clear, loadAccounts]);
+  // The menu takes focus once, when its first chip appears (accounts may arrive after it opens).
+  const focused = useRef(false);
+  useEffect(() => {
+    if (focused.current || chips.length === 0) return;
+    focused.current = true;
+    rows.current[lit >= 0 ? lit : 0]?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clear, loadLogos]);
+  }, [chips.length]);
+  // Logos follow the chips' handles: read again when the set changes.
+  const handleKey = chips.map((c) => c.handle).join('|');
+  useEffect(() => {
+    void loadLogos(handleKey === '' ? [] : handleKey.split('|'));
+  }, [handleKey, loadLogos]);
+  // A show slot signed in without a handle yet is being read natively: ask again until it lands.
+  const waitingNames = unnamedSlots(accounts) > 0;
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => {
+    if (!waitingNames) return undefined;
+    let n = 0;
+    const id = setInterval(() => {
+      if (++n > REREAD_MAX) {
+        clearInterval(id);
+        setGaveUp(true);
+        return;
+      }
+      void loadAccounts();
+    }, REREAD_MS);
+    return () => clearInterval(id);
+  }, [waitingNames, loadAccounts]);
   useEffect(() => {
     const down = (e: Event) => {
       const t = e.target as Node | null;
@@ -115,7 +168,8 @@ function ChannelMenu({ onClose, onOutside, below }: { onClose: () => void; onOut
   }, [onOutside, onClose]);
   const pick = async (i: number) => {
     if (checking) return;
-    const handle = CHANNEL_CHIPS[i].handle;
+    const handle = chips[i]?.handle;
+    if (!handle) return;
     setTapped(i);
     // Set before the check: Change mounts the moment the store holds the channel, before this await resumes.
     focusChangeAt = Date.now();
@@ -139,7 +193,8 @@ function ChannelMenu({ onClose, onOutside, below }: { onClose: () => void; onOut
       return;
     }
     const at = rows.current.findIndex((r) => r === document.activeElement);
-    const n = CHANNEL_CHIPS.length;
+    const n = chips.length;
+    if (n === 0) return;
     const to = e.key === 'ArrowDown' ? (at + 1) % n : e.key === 'ArrowUp' ? (at - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
     if (to >= 0) {
       e.preventDefault();
@@ -148,7 +203,7 @@ function ChannelMenu({ onClose, onOutside, below }: { onClose: () => void; onOut
   };
   return (
     <div ref={root} className="oa2-chm" role="menu" aria-label="YouTube channel" data-checking={checking ? 'true' : 'false'} data-below={below ? 'true' : 'false'} onKeyDown={onKey}>
-      {CHANNEL_CHIPS.map((c, i) => (
+      {chips.map((c, i) => (
         <button
           key={c.handle}
           ref={(el) => {
@@ -164,7 +219,7 @@ function ChannelMenu({ onClose, onOutside, below }: { onClose: () => void; onOut
           onClick={() => void pick(i)}
           {...tip(FIELD_TIP)}
         >
-          <Logo key={`${c.handle}|${logos[c.handle] ?? ''}`} handle={c.handle} src={logos[c.handle]} />
+          <Logo key={`${c.handle}|${logos[c.handle] ?? ''}`} name={c.name} tone={c.slot === 'hc' ? 'hc' : 'ae'} src={logos[c.handle]} />
           <span className="oa2-chm-tx">
             <span className="oa2-chm-n">{c.name}</span>
             <span className="oa2-chm-h">{c.handle}</span>
@@ -174,6 +229,11 @@ function ChannelMenu({ onClose, onOutside, below }: { onClose: () => void; onOut
           </span>
         </button>
       ))}
+      {accounts !== null && chips.length === 0 && (
+        <div className="oa2-chm-foot" role="status">
+          {waitingNames ? (gaveUp ? 'Your channel names are not available yet. Close this menu and try again later.' : 'Reading your channel names...') : 'Sign in a YouTube channel in Tools first.'}
+        </div>
+      )}
       {checking && (
         <div className="oa2-chm-foot" role="status">
           Checking the channel

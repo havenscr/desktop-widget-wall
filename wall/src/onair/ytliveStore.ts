@@ -18,7 +18,8 @@ export interface YtLiveState {
   /** One line after a refused channel text; null when there is none. */
   channelError: string | null;
   loadChannel: () => Promise<void>;
-  loadLogos: () => Promise<void>;
+  /** Reads logos for the current chip handles; skipped only when every one already has a logo. */
+  loadLogos: (handles: string[]) => Promise<void>;
   setChannel: (text: string) => Promise<boolean>;
   forgetChannel: () => Promise<void>;
   readStatus: (fresh?: boolean) => Promise<void>;
@@ -31,10 +32,10 @@ const EMPTY = { logos: {} as Record<string, string | null>, channel: null, statu
 
 /** The logo read in flight, so a menu closed and reopened mid-read shares it. */
 let logosInFlight: Promise<void> | null = null;
+/** The handles the read in flight was asked for. */
+let inFlightHandles: string[] = [];
 /** Bumped by reset, so a read started before a sign-out never writes its logos afterwards. */
 let logoGen = 0;
-/** The two fixed channels' handles; the menu needs a logo for each. */
-const LOGO_COUNT = 2;
 
 export const useYtLive = create<YtLiveState>((set, get) => ({
   ...EMPTY,
@@ -45,11 +46,14 @@ export const useYtLive = create<YtLiveState>((set, get) => ({
       // The channel line says nothing until a read works.
     }
   },
-  loadLogos: () => {
-    if (logosInFlight) return logosInFlight;
-    const have = Object.values(get().logos);
-    if (have.length >= LOGO_COUNT && have.every((v) => v !== null)) return Promise.resolve();
+  loadLogos: (handles) => {
+    if (handles.length === 0) return Promise.resolve();
+    // A read in flight that was asked for these handles is shared; a handle it did not cover gets one more read after it.
+    if (logosInFlight) return handles.every((h) => inFlightHandles.includes(h)) ? logosInFlight : logosInFlight.then(() => get().loadLogos(handles));
+    const logos = get().logos;
+    if (handles.every((h) => logos[h])) return Promise.resolve();
     const gen = logoGen;
+    inFlightHandles = handles;
     let read: Promise<void> | null = null;
     read = (async () => {
       try {

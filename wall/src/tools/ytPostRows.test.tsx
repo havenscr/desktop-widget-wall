@@ -13,7 +13,7 @@ const flush = async (ms = 0) => {
   });
 };
 
-const acct = (slot: 'ae' | 'hc' | 'personal', over: Partial<PostAccounts['accounts'][number]> = {}) => ({ slot, signedIn: false, channelTitle: null, reason: null, ...over });
+const acct = (slot: 'ae' | 'hc' | 'personal', over: Partial<PostAccounts['accounts'][number]> = {}) => ({ slot, signedIn: false, channelTitle: null, channelHandle: null, reason: null, ...over });
 const status = (accounts: PostAccounts['accounts'], over: Partial<PostAccounts> = {}): PostAccounts => ({ setup: true, reason: null, accounts, ...over });
 const outs = () => status([acct('ae'), acct('hc'), acct('personal')]);
 
@@ -42,17 +42,20 @@ const row = (slot: string) => document.querySelector(`[data-account="ytpost-${sl
 it('lists the three slots, signed out, with the group helper text', async () => {
   await show(outs());
   expect(screen.getByText(POSTING_HINT)).toBeTruthy();
-  expect(row('ae').textContent).toContain('Analytic Endeavors');
-  expect(row('hc').textContent).toContain('Havens Consulting');
-  expect(row('personal').textContent).toContain('Personal');
+  expect(row('ae').textContent).toContain('Channel 1');
+  expect(row('hc').textContent).toContain('Channel 2');
+  expect(row('personal').textContent).toContain('Channel 3');
   expect(document.querySelectorAll('.tools-list li')).toHaveLength(3);
   expect(screen.getAllByRole('button', { name: 'Sign in' })).toHaveLength(3);
-  expect(row('ae').textContent).toContain('Signed out');
+  expect(row('ae').textContent).toContain('Sign in to name it');
 });
 
-it('shows the channel title and Sign out for a signed-in slot', async () => {
-  await show(status([acct('ae', { signedIn: true, channelTitle: 'Sample Studio' }), acct('hc'), acct('personal')]));
-  expect(row('ae').textContent).toContain('Sample Studio');
+it('shows the channel title as the name and the handle under it for a signed-in slot', async () => {
+  await show(status([acct('ae', { signedIn: true, channelTitle: 'Sample Studio', channelHandle: '@SampleStudio' }), acct('hc'), acct('personal')]));
+  expect(row('ae').querySelector('.tools-name')?.textContent).toBe('Sample Studio');
+  expect(row('ae').querySelector('.tools-title')?.textContent).toBe('@SampleStudio, from your sign-in');
+  expect(row('hc').querySelector('.tools-name')?.textContent).toBe('Channel 2');
+  expect(row('hc').querySelector('.tools-title')?.textContent).toBe('Sign in to name it');
   expect(row('ae').querySelector('button')?.textContent).toBe('Sign out');
   expect(row('hc').querySelector('button')?.textContent).toBe('Sign in');
 });
@@ -132,7 +135,7 @@ it('the accounts JSON the page reads carries no token, secret or id field', asyn
     dev.registerYtPostMocks();
     const json = JSON.stringify(await (mocks.get('wall2_ytpost_accounts') as () => unknown)());
     expect(json).not.toMatch(/token|secret|refresh|clientId|channelId|"id"/i);
-    expect(Object.keys(JSON.parse(json).accounts[0]).sort()).toEqual(['channelTitle', 'reason', 'signedIn', 'slot']);
+    expect(Object.keys(JSON.parse(json).accounts[0]).sort()).toEqual(['channelHandle', 'channelTitle', 'reason', 'signedIn', 'slot']);
   }
   window.history.replaceState(null, '', '/');
 });
@@ -254,7 +257,7 @@ it('a finished sign-in shows the fresh row at once, never the stale one in betwe
 it('a long channel title is shown whole, in the wrapping line', async () => {
   const long = 'Sample Community Data Workshop Hub';
   await show(status([acct('ae'), acct('hc'), acct('personal', { signedIn: true, channelTitle: long })]));
-  expect(row('personal').querySelector('.tools-title')?.textContent).toBe(long);
+  expect(row('personal').querySelector('.tools-name')?.textContent).toBe(long);
 });
 
 it('the sign-in wait keeps the drawer open: waiting.ytpost, close() cancels, anySignInWaiting', async () => {

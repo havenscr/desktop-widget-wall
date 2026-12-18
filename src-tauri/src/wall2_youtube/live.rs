@@ -977,13 +977,12 @@ fn clean_avatar(value: Option<&Value>) -> Option<String> {
     Some(url)
 }
 
-/// The two channels the wall's shows go out on. The logo command reads only these, never a handle the web view names.
-const LOGO_HANDLES: [&str; 2] = ["AnalyticEndeavors", "HavensConsulting"];
+/// The logo command reads only the handles of the signed-in posting slots (`post_auth::real_handles`), never a handle the web view names.
 /// A found logo is kept for a day, a failed read for ten minutes, so the picker costs at most one read per handle per day.
 const LOGO_KEEP: u64 = 24 * 60 * 60;
 const LOGO_RETRY: u64 = 10 * 60;
 /// (handle, logo or none, expires at Unix seconds). Memory only; a logo is a public picture, not a secret.
-static LOGOS: Mutex<Vec<(&'static str, Option<String>, u64)>> = Mutex::new(Vec::new());
+static LOGOS: Mutex<Vec<(String, Option<String>, u64)>> = Mutex::new(Vec::new());
 
 /// A channel logo for the web view: https, a known Google image host, asked for at 80 px; anything else is dropped.
 fn clean_logo(answer: &Value) -> Option<String> {
@@ -994,7 +993,7 @@ fn clean_logo(answer: &Value) -> Option<String> {
 /// Held across the cache check and the read, so calls for the same handle that overlap share one read.
 static LOGO_FLIGHT: Mutex<()> = Mutex::new(());
 
-fn logo_with(ctx: &Ctx, handle: &'static str, now: u64) -> Option<String> {
+fn logo_with(ctx: &Ctx, handle: &str, now: u64) -> Option<String> {
     let _flight = lock(&LOGO_FLIGHT);
     if let Some((_, logo, expires)) = lock(&LOGOS).iter().find(|e| e.0 == handle) {
         if now < *expires { return logo.clone() }
@@ -1008,19 +1007,19 @@ fn logo_with(ctx: &Ctx, handle: &'static str, now: u64) -> Option<String> {
     let expires = now + if read.is_some() { LOGO_KEEP } else { LOGO_RETRY };
     let mut cache = lock(&LOGOS);
     cache.retain(|e| e.0 != handle);
-    cache.push((handle, read.clone(), expires));
+    cache.push((handle.to_string(), read.clone(), expires));
     read
 }
 
-fn logos_with(ctx: &Ctx, now: u64) -> std::collections::BTreeMap<String, Option<String>> {
-    LOGO_HANDLES.iter().map(|h| (format!("@{h}"), logo_with(ctx, h, now))).collect()
+fn logos_with(ctx: &Ctx, handles: &[String], now: u64) -> std::collections::BTreeMap<String, Option<String>> {
+    handles.iter().filter_map(|h| h.strip_prefix('@')).map(|h| (format!("@{h}"), logo_with(ctx, h, now))).collect()
 }
 
 #[tauri::command]
 pub async fn wall2_ytlive_logos(window: tauri::WebviewWindow) -> Result<std::collections::BTreeMap<String, Option<String>>, String> {
     super::require(&window)?; let app = window.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        super::read_with_app(&app, |ctx| Ok(logos_with(ctx, (ctx.now)())))
+        super::read_with_app(&app, |ctx| Ok(logos_with(ctx, &super::post_auth::real_handles(), (ctx.now)())))
     }).await.map_err(|_| FAILED.to_string())?
 }
 
@@ -1891,6 +1890,8 @@ mod tests {
     }
 
 
+    fn sample_handles() -> Vec<String> { vec!["@SampleStudio".to_string(), "@SampleAdvisory".to_string()] }
+
     #[test]
     fn logo_url_allow_list_and_one_read_per_handle_per_day() {
         let _guard = exclusive();
@@ -1908,13 +1909,13 @@ mod tests {
         let http = FakeHttp::reads(vec![one(), one()], vec![]);
         let creds = FakeCreds::new(Some("refresh"));
         let now = AtomicU64::new(T0);
-        let (first, again) = run(&http, &creds, &now, |ctx| (logos_with(ctx, T0), logos_with(ctx, T0 + 3_600)));
+        let (first, again) = run(&http, &creds, &now, |ctx| (logos_with(ctx, &sample_handles(), T0), logos_with(ctx, &sample_handles(), T0 + 3_600)));
         assert_eq!(first.len(), 2);
-        assert!(first["@AnalyticEndeavors"].as_deref().unwrap().starts_with("https://yt3.ggpht.com/"));
+        assert!(first["@SampleStudio"].as_deref().unwrap().starts_with("https://yt3.ggpht.com/"));
         assert_eq!(first, again);
         let urls = http.get_urls();
         assert_eq!(urls.len(), 2);
-        assert!(urls[0].contains("forHandle=AnalyticEndeavors") && urls[1].contains("forHandle=HavensConsulting"));
+        assert!(urls[0].contains("forHandle=SampleStudio") && urls[1].contains("forHandle=SampleAdvisory"));
         assert!(urls[0].contains("part=snippet"));
         lock(&LOGOS).clear();
     }
@@ -1929,20 +1930,20 @@ mod tests {
         let creds = FakeCreds::new(Some("refresh"));
         let now = AtomicU64::new(T0);
         let results: Vec<_> = std::thread::scope(|s| {
-            let hs: Vec<_> = (0..4).map(|_| s.spawn(|| run(&http, &creds, &now, |ctx| logos_with(ctx, T0)))).collect();
+            let hs: Vec<_> = (0..4).map(|_| s.spawn(|| run(&http, &creds, &now, |ctx| logos_with(ctx, &sample_handles(), T0)))).collect();
             hs.into_iter().map(|h| h.join().unwrap()).collect()
         });
         assert_eq!(http.get_urls().len(), 2);
-        assert!(results.iter().all(|r| r == &results[0] && r["@AnalyticEndeavors"].is_some()));
+        assert!(results.iter().all(|r| r == &results[0] && r["@SampleStudio"].is_some()));
         // No sign-in: nothing is cached, so a later call with credentials reads.
         lock(&LOGOS).clear();
         let signed_out = FakeCreds::new(None);
-        let none = run(&http, &signed_out, &now, |ctx| logos_with(ctx, T0));
+        let none = run(&http, &signed_out, &now, |ctx| logos_with(ctx, &sample_handles(), T0));
         assert!(none.values().all(|v| v.is_none()));
         assert!(lock(&LOGOS).is_empty());
         // A busy reply on a logo read does not close the gate for status and chat.
         let busy = FakeHttp::reads(vec![reply(403, r#"{"error":{"errors":[{"reason":"rateLimitExceeded"}],"status":"RESOURCE_EXHAUSTED"}}"#)], vec![]);
-        run(&busy, &creds, &now, |ctx| logos_with(ctx, T0));
+        run(&busy, &creds, &now, |ctx| logos_with(ctx, &sample_handles(), T0));
         assert!(gate_word(T0).is_none());
         lock(&LOGOS).clear();
     }
