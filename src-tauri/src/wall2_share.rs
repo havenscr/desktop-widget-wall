@@ -56,6 +56,11 @@ fn target() -> String {
     crate::wall2_oauth::credential_target("share", "upload", 0)
 }
 
+/// The share key's state for `wall2_connections`: only whether it exists is used, the value is dropped at once.
+pub(crate) fn key_fetch() -> Fetch<String> {
+    TokenStore::load(&RealStore)
+}
+
 struct RealStore;
 
 impl TokenStore for RealStore {

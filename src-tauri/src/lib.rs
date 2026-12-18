@@ -2681,6 +2681,7 @@ pub fn run() {
             wall2_feeds::wall2_tasks_summary,
             wall2_feeds::wall2_home_security,
             wall2_feeds::wall2_links,
+            wall2_feeds::wall2_connections,
             wall2_feeds::wall2_open_link,
             wall2_feeds::wall2_open_camera,
             wall2_feeds::wall2_open_task,
