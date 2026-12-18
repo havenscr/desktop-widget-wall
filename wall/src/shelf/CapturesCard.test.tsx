@@ -723,7 +723,7 @@ const goButton = () => document.querySelector('.cap-step-go') as HTMLButtonEleme
 
 function armShare() {
   shared = [];
-  shareAnswer = async () => ({ url: 'https://go-ae.org/s/k7Qm2x', copied: true });
+  shareAnswer = async () => ({ url: 'https://share.example.net/s/k7Qm2x', copied: true });
   mocks.set('wall2_captures_share', (args) => {
     shared.push(args);
     return shareAnswer();
@@ -787,7 +787,7 @@ it('Enter confirms: one call with the capture id and nothing else, then Link cop
   await screen.findByText('Link copied');
   expect(shared).toEqual([{ id: 'cap2' }]);
   expect(screen.queryByRole('menu')).toBeNull();
-  expect(document.body.innerHTML).not.toContain('go-ae.org/s/');
+  expect(document.body.innerHTML).not.toContain('share.example.net/s/');
 });
 
 it('the Share link button confirms by click too, and Enter on Back goes back instead', async () => {
@@ -822,7 +822,7 @@ it('while uploading it says so, the row is off, and a second send is blocked', a
   fireEvent.contextMenu(screen.getByRole('button', { name: /App 3/ }));
   expect((screen.getByRole('menuitem', { name: 'Share link' }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.keyDown(document, { key: 'Escape' });
-  await act(async () => finish({ url: 'https://go-ae.org/s/k7Qm2x', copied: true }));
+  await act(async () => finish({ url: 'https://share.example.net/s/k7Qm2x', copied: true }));
   await screen.findByText('Link copied');
   expect(screen.queryByText('Sharing...')).toBeNull();
   expect(shared).toHaveLength(1);
@@ -830,12 +830,12 @@ it('while uploading it says so, the row is off, and a second send is blocked', a
 
 it('a link the clipboard missed stays in the chip, selectable, and a retry starts clean', async () => {
   armShare();
-  shareAnswer = async () => ({ url: 'https://go-ae.org/s/k7Qm2x', copied: false });
+  shareAnswer = async () => ({ url: 'https://share.example.net/s/k7Qm2x', copied: false });
   render(<CapturesCard />);
   await screen.findByText('Title 0');
   await openShare();
   fireEvent.click(goButton());
-  const chip = await screen.findByText('Link ready, copy failed: https://go-ae.org/s/k7Qm2x');
+  const chip = await screen.findByText('Link ready, copy failed: https://share.example.net/s/k7Qm2x');
   expect(chip.className).toContain('cap-chip-link');
   expect(screen.queryByText('Link copied')).toBeNull();
   vi.useFakeTimers();
@@ -844,7 +844,7 @@ it('a link the clipboard missed stays in the chip, selectable, and a retry start
   });
   expect(screen.getByText(/Link ready, copy failed/)).toBeTruthy();
   vi.useRealTimers();
-  shareAnswer = async () => ({ url: 'https://go-ae.org/s/k7Qm2x', copied: true });
+  shareAnswer = async () => ({ url: 'https://share.example.net/s/k7Qm2x', copied: true });
   await openShare();
   fireEvent.click(goButton());
   await screen.findByText('Link copied');
@@ -864,7 +864,7 @@ it('only share messages use the wrapping chip look; other results keep the plain
 
 it('a share answer with no link is failed', async () => {
   armShare();
-  shareAnswer = async () => 'https://go-ae.org/s/k7Qm2x';
+  shareAnswer = async () => 'https://share.example.net/s/k7Qm2x';
   render(<CapturesCard />);
   await screen.findByText('Title 0');
   await openShare();

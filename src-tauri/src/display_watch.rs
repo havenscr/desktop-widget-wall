@@ -1,8 +1,7 @@
 /*
   ========================================================================
   WIDGET WALL DESKTOP - Session lock and display power watcher
-  Copyright (c) 2024-2025 Havens Consulting Inc. All Rights Reserved.
-  Fingerprint: AE-WWD-9F7C3E2A | analyticendeavors.com
+  SPDX-License-Identifier: MIT
   ========================================================================
 
   An always-on-top wall is almost never minimized, so tray-hide and minimize

@@ -1,8 +1,7 @@
 /*
   ========================================================================
   WIDGET WALL DESKTOP - Tauri Backend Entry Point
-  Copyright (c) 2024-2025 Havens Consulting Inc. All Rights Reserved.
-  Fingerprint: AE-WWD-9F7C3E2A | analyticendeavors.com
+  SPDX-License-Identifier: MIT
   ========================================================================
 */
 

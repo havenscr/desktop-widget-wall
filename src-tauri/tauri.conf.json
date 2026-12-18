@@ -63,6 +63,11 @@
   },
   "bundle": {
     "active": true,
+    "resources": [
+      "../LICENSE",
+      "../THIRD-PARTY-NOTICES.md",
+      "../THIRD-PARTY-LICENSES.txt"
+    ],
     "targets": [
       "msi",
       "nsis"
