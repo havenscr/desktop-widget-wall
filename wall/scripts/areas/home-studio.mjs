@@ -107,9 +107,9 @@ function rule(v, results, emit) {
     }
   }
   if (v.name === V_CONDO || v.name === V_OFFICE) {
-    if (m.pick.map((p) => p.name).join('|') !== 'Condo|Office') fails.push('home studio: the Moods heading holds "' + m.pick.map((p) => p.name).join('", "') + '" (Condo, Office)');
+    if (m.pick.map((p) => p.name).join('|') !== 'Home|Office') fails.push('home studio: the Moods heading holds "' + m.pick.map((p) => p.name).join('", "') + '" (Home, Office)');
     const lit = m.pick.find((p) => p.on);
-    if (!lit || lit.name !== (v.name === V_CONDO ? 'Condo' : 'Office')) fails.push('home studio: the lit word is ' + (lit ? lit.name : 'none') + ', wanted ' + (v.name === V_CONDO ? 'Condo' : 'Office'));
+    if (!lit || lit.name !== (v.name === V_CONDO ? 'Home' : 'Office')) fails.push('home studio: the lit word is ' + (lit ? lit.name : 'none') + ', wanted ' + (v.name === V_CONDO ? 'Home' : 'Office'));
     for (const p of m.pick) if (p.h < 23 || (m.heading && (p.t < m.heading.t - 3 || p.b > m.heading.b + 3))) fails.push('home studio: the "' + p.name + '" pick is ' + r1(p.h) + ' px tall or sits outside the Moods heading');
     const want = v.name === V_CONDO ? ['Day', 'Evening', 'Late Night'] : ['Relax', 'Gaming', 'Recording'];
     if (want.some((w) => !m.cardNames.includes(w))) fails.push('home studio: the ' + (v.name === V_CONDO ? 'condo' : 'office') + ' cards are "' + m.cardNames.join('", "') + '" (wanted ' + want.join(', ') + ')');
@@ -134,8 +134,8 @@ export default {
       state('home studio: a hovered As before', `${READY}&officemood=gaming`, ['Puts the office back the way it was before the mood'], 'hover:[data-mood="back"]'),
       state('home studio: Gaming on', `${READY}&officemood=gaming`, ['Gaming', 'As before']),
       state('home studio: the home app not answering', ABSENT, ['Studio lights', 'Panels', 'Gaming', 'Office Recording', 'As before']),
-      state('home studio: Moods on Condo', READY, ['Condo', 'Office', 'Day', 'Evening']),
-      state('home studio: Moods on Office', READY, ['Condo', 'Office', 'Relax', 'Gaming', 'Recording'], '[data-moods-which="office"]'),
+      state('home studio: Moods on Condo', READY, ['Home', 'Office', 'Day', 'Evening']),
+      state('home studio: Moods on Office', READY, ['Home', 'Office', 'Relax', 'Gaming', 'Recording'], '[data-moods-which="office"]'),
     ],
   },
   fit: {
@@ -156,7 +156,7 @@ export default {
       'homestudio-buttons': { css: '.hs-moods .u-mood { height: 28px !important; }', expect: /^ *FAIL home studio: button ".*" is [\d.]+ px tall/m, appliesTo: on(V_READY) },
       'homestudio-wide': { css: '.hs-moods .u-mood-name { padding: 0 60px !important; }', expect: /^ *FAIL home studio: (button ".*" ends at x|buttons ".*" and ".*" overlap|the moods row leaves the block)/m, appliesTo: on(V_READY) },
       'homestudio-text': { css: '.hs-title, .hs-moods .u-mood { font-size: 13px !important; }', expect: /^ *FAIL home studio: text under 16 px/m, appliesTo: on(V_READY) },
-      'homestudio-pick': { css: '.moods-pick { display: none !important; }', expect: /^ *FAIL home studio: the "(Condo|Office)" pick is 0 px tall/m, appliesTo: on(V_CONDO) },
+      'homestudio-pick': { css: '.moods-pick { display: none !important; }', expect: /^ *FAIL home studio: the "(Home|Office)" pick is 0 px tall/m, appliesTo: on(V_CONDO) },
       'homestudio-office': { css: '.mood-btn { display: none !important; }', expect: /^ *FAIL home studio: the office cards are/m, appliesTo: on(V_OFFICE) },
       'homestudio-dead': { css: '.hs-moods .u-mood { pointer-events: auto !important; } .hs-moods .u-mood.blocked { display: none !important; }', expect: /^ *FAIL home studio: the three buttons read/m, appliesTo: on(V_ABSENT) },
     },

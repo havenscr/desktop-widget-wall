@@ -64,8 +64,36 @@ export const locationV1: MigrationStep = {
   },
 };
 
+/** The name the first place's moods heading showed before it became a setting; kept so an install that already existed keeps reading it. */
+export const LEGACY_HOME_NAME = 'Condo';
+
+/** The same rule as `cleanPlaceName` in settings.ts (not imported: this file must load before anything that reads storage). */
+function validName(v: unknown): boolean {
+  if (typeof v !== 'string') return false;
+  const t = v.trim();
+  return t.length > 0 && [...t].length <= 24 && !/\p{Cc}/u.test(t);
+}
+
+/** Legacy install: with no valid saved home name, save "Condo" (the office name stays its default); a saved name is never overwritten. */
+export const placesV1: MigrationStep = {
+  id: 'places-v1',
+  run(origin, storage) {
+    if (origin !== 'legacy') return;
+    let saved: Record<string, unknown> = {};
+    try {
+      const parsed = JSON.parse(storage.getItem(SETTINGS_KEY) ?? '{}') as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) saved = parsed as Record<string, unknown>;
+    } catch {
+      /* unreadable settings load as defaults, so the name goes in beside nothing */
+    }
+    const names = saved.placeNames && typeof saved.placeNames === 'object' && !Array.isArray(saved.placeNames) ? (saved.placeNames as Record<string, unknown>) : {};
+    if (validName(names.home)) return;
+    storage.setItem(SETTINGS_KEY, JSON.stringify({ ...saved, placeNames: { ...names, home: LEGACY_HOME_NAME } }));
+  },
+};
+
 /** Every step, in order. Later changes add theirs here. */
-export const STEPS: readonly MigrationStep[] = [locationV1];
+export const STEPS: readonly MigrationStep[] = [locationV1, placesV1];
 
 function ownsKey(k: string | null): boolean {
   return k !== null && (k.startsWith('wall2-') || k.startsWith('wall.'));

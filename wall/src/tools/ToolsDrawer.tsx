@@ -22,6 +22,7 @@ import { useLightSync } from './lightSync';
 import { BriefKeyRow } from './BriefKeyRow';
 import { DeskToken } from './DeskToken';
 import { TasksAppId } from './TasksAppId';
+import { PlaceNames } from './PlaceNames';
 import { LocationPanel } from './LocationPanel';
 import { ShareKey } from './ShareKey';
 import { StagePopTools } from './StagePop';
@@ -293,6 +294,7 @@ function LightsPanel({ ringed }: PanelProps) {
       <DeskToken ringed={ringed('desktoken')} />
       <ShareKey ringed={ringed('sharekey')} />
       <StagePopTools ringed={ringed('stagepop')} />
+      <PlaceNames />
     </>
   );
 }
@@ -331,7 +333,7 @@ export interface ToolsGroup {
 export const GROUPS: readonly ToolsGroup[] = [
   { id: 'accounts', name: 'Accounts', icon: IconUserCircle, tip: 'Calendar, Spotify and YouTube sign-ins', sections: ['accounts'], Panel: AccountsPanel },
   { id: 'health', name: 'Health', icon: IconHeartbeat, tip: 'When each source was last read, and the keys file', sections: [], Panel: HealthPanel },
-  { id: 'lights', name: 'Lights and home', icon: IconBulb, tip: 'Key lights, Light sync, the home app token, the share key and the stage pop-out', sections: ['keylights', 'desktoken', 'sharekey', 'stagepop'], Panel: LightsPanel },
+  { id: 'lights', name: 'Lights and home', icon: IconBulb, tip: 'Key lights, Light sync, the home app token, the share key, the stage pop-out and the place names', sections: ['keylights', 'desktoken', 'sharekey', 'stagepop'], Panel: LightsPanel },
   { id: 'display', name: 'Display', icon: IconPalette, tip: 'Weather in the scene, the animated sky and the video look', sections: [], Panel: DisplayPanel },
   { id: 'location', name: 'Location', icon: IconMapPin, tip: 'The place weather, sunrise and sunset and the sky follow', sections: [], Panel: LocationPanel },
   { id: 'vibe', name: 'Vibe', icon: IconMusic, tip: 'How the picture and the mountain lines react to the music: Auto vibe, Drop Glitch, Calm cap, Mountain dance, Tape Grain and Aurora', sections: [], Panel: VibeToolsPanel },

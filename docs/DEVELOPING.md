@@ -140,7 +140,7 @@ re-read on use:
 
 | File | Purpose |
 |---|---|
-| `feeds.json` | Service addresses: `tasksBaseUrl` (https), `homeBaseUrl`, `sonosBaseUrl`, `omniHelperUrl` (https), `briefHelperUrl`, `homeSecurityUrl` (https). Each is scheme, host and optional port only (the last may have a path). |
+| `feeds.json` | Service addresses: `tasksBaseUrl` (https), `homeBaseUrl`, `sonosBaseUrl`, `omniHelperUrl` (https), `briefHelperUrl`, `homeSecurityUrl` (https). Each is scheme, host and optional port only (the last may have a path). Optional `homeScenes`: up to three `{"id": "movie_mode", "label": "Movie Mode"}` routine cards after the home moods (ids `a-z0-9_` with an underscore, so they never shadow a mood id; missing key: the three built-in scenes; not an array: none). |
 | `meet.json` | Calendar accounts for the Meet place (see below). |
 | `keys.json` | The key deck. |
 | `keylights.json` | Key light and light sync settings. |

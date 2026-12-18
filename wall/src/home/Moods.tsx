@@ -1,4 +1,5 @@
 import { IconBulbOff, IconCheck, IconChevronLeft, IconChevronRight, IconLoader2, IconSun, IconSunLow } from '@tabler/icons-react';
+import { usePlaceNames } from '../settings/placeNames';
 import { tip } from '../ui/HoverTip';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '../bridge/tauri';
@@ -158,8 +159,9 @@ function writeWhich(w: MoodsWhich): void {
   }
 }
 
-/** The heading: two words to pick from, Condo and Office; the one showing is lit. */
+/** The heading: two words to pick from (the saved place names, Home and Office unless changed); the one showing is lit. */
 function MoodsSwitch({ which, pick }: { which: MoodsWhich; pick: (w: MoodsWhich) => void }) {
+  const names = usePlaceNames();
   return (
     <span className="k moods-switch" role="group" aria-label="Moods for">
       {(['condo', 'office'] as const).map((w) => (
@@ -170,9 +172,9 @@ function MoodsSwitch({ which, pick }: { which: MoodsWhich; pick: (w: MoodsWhich)
           data-moods-which={w}
           aria-pressed={which === w}
           onClick={() => pick(w)}
-          {...tip(w === 'condo' ? "Shows the condo's moods" : "Shows the office moods, the ones on Unwind's Office moods row")}
+          {...tip(w === 'condo' ? `Shows the ${names.home} moods` : `Shows the ${names.office} moods, the ones on Unwind's Office moods row`)}
         >
-          {w === 'condo' ? 'Condo' : 'Office'}
+          {w === 'condo' ? names.home : names.office}
         </button>
       ))}
     </span>

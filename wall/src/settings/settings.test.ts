@@ -78,3 +78,11 @@ it('saves a place next to the other settings', () => {
   saveSettings({ latitude: 12.34, longitude: 56.78, placeLabel: 'Testville' }, { getItem: (k) => mem[k] ?? null, setItem: (k, v) => void (mem[k] = v) });
   expect(JSON.parse(mem[SETTINGS_KEY])).toEqual({ zenMode: 'sundown', latitude: 12.34, longitude: 56.78, placeLabel: 'Testville' });
 });
+
+it('place names: trimmed, 1 to 24 characters, no control characters, else the default', () => {
+  const load = (placeNames: unknown) => loadSettings({ getItem: () => JSON.stringify({ placeNames }) }).placeNames;
+  expect(load({ home: '  Flat ', office: 'Shed' })).toEqual({ home: 'Flat', office: 'Shed' });
+  expect(load({ home: '', office: 'x'.repeat(25) })).toEqual({ home: 'Home', office: 'Office' });
+  expect(load({ home: 'a\nb', office: 5 })).toEqual({ home: 'Home', office: 'Office' });
+  expect(load('nope')).toEqual({ home: 'Home', office: 'Office' });
+});

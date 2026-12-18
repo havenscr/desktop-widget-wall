@@ -1,6 +1,6 @@
 import bootSource from '../boot.tsx?raw';
 import { describe, expect, it } from 'vitest';
-import { LEGACY_LATITUDE, LEGACY_LONGITUDE, MIGRATED_PREFIX, ORIGIN_KEY, runOrigin, type MigrationStep, type OriginStorage } from './origin';
+import { LEGACY_HOME_NAME, LEGACY_LATITUDE, LEGACY_LONGITUDE, MIGRATED_PREFIX, ORIGIN_KEY, runOrigin, type MigrationStep, type OriginStorage } from './origin';
 import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY } from './settings';
 
 function mem(initial: Record<string, string> = {}): OriginStorage & { data: Record<string, string> } {
@@ -106,6 +106,37 @@ describe('install origin', () => {
     const readOnly = mem({ 'wall2-x': '1' });
     readOnly.setItem = boom;
     expect(() => runOrigin(readOnly)).not.toThrow();
+  });
+});
+
+describe('places-v1', () => {
+  it('a legacy install keeps Condo as its home name, the office name stays default, and other settings stay', () => {
+    const s = mem({ 'wall2-x': '1', [SETTINGS_KEY]: '{"zenMode":"sundown"}' });
+    runOrigin(s);
+    expect(LEGACY_HOME_NAME).toBe('Condo');
+    expect(JSON.parse(s.data[SETTINGS_KEY]).placeNames).toEqual({ home: 'Condo' });
+    expect(read(s).placeNames).toEqual({ home: 'Condo', office: 'Office' });
+    expect(read(s).zenMode).toBe('sundown');
+    expect(s.data[MIGRATED_PREFIX + 'places-v1']).toBe('1');
+  });
+
+  it('a fresh install writes no name and reads Home', () => {
+    const s = mem();
+    runOrigin(s);
+    expect(SETTINGS_KEY in s.data).toBe(false);
+    expect(read(s).placeNames).toEqual({ home: 'Home', office: 'Office' });
+  });
+
+  it('a saved name is kept, an invalid one is replaced, and the step runs once', () => {
+    const kept = mem({ 'wall2-x': '1', [SETTINGS_KEY]: '{"placeNames":{"home":"Flat","office":"Shed"}}' });
+    runOrigin(kept);
+    expect(read(kept).placeNames).toEqual({ home: 'Flat', office: 'Shed' });
+    const bad = mem({ 'wall2-x': '1', [SETTINGS_KEY]: '{"placeNames":{"home":"  ","office":"Shed"}}' });
+    runOrigin(bad);
+    expect(read(bad).placeNames).toEqual({ home: 'Condo', office: 'Shed' });
+    bad.data[SETTINGS_KEY] = '{"placeNames":{"home":"Mine"}}';
+    runOrigin(bad);
+    expect(read(bad).placeNames.home).toBe('Mine');
   });
 });
 

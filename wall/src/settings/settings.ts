@@ -22,18 +22,27 @@ export interface Settings {
   shelfLists: string[];
   /** The AE Tasks app's id as Edge shows it (edge://web-app-internals, the app_id listed for AE Tasks): 32 letters a to p, or empty. Open in AE Tasks starts that installed app. */
   tasksEdgeAppId: string;
+  /** The two words over the Home tab's moods (labels only; the ids stay condo and office). */
+  placeNames: { home: string; office: string };
 }
 
 /** The shape of an Edge app id: exactly 32 letters a to p (Rust checks the same). */
 export const EDGE_APP_ID_RE = /^[a-p]{32}$/;
 
-export const DEFAULT_SETTINGS: Settings = { latitude: 47.61, longitude: -122.33, placeLabel: 'Seattle', zenDimHour: 22, zenDimWaitMin: 10, zenMode: DEFAULT_ZEN_MODE, zenSundownLights: false, shelfLists: [], tasksEdgeAppId: '' };
+export const DEFAULT_SETTINGS: Settings = { latitude: 47.61, longitude: -122.33, placeLabel: 'Seattle', zenDimHour: 22, zenDimWaitMin: 10, zenMode: DEFAULT_ZEN_MODE, zenSundownLights: false, shelfLists: [], tasksEdgeAppId: '', placeNames: { home: 'Home', office: 'Office' } };
 
 /** A place name: trimmed, 1 to 80 characters, no control characters; else null. */
 export function cleanPlaceLabel(v: unknown): string | null {
   if (typeof v !== 'string') return null;
   const t = v.trim();
   return t.length > 0 && [...t].length <= 80 && !/\p{Cc}/u.test(t) ? t : null;
+}
+
+/** A home place name: trimmed, 1 to 24 characters, no control characters; else null. */
+export function cleanPlaceName(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  return t.length > 0 && [...t].length <= 24 && !/\p{Cc}/u.test(t) ? t : null;
 }
 
 function validInt(v: unknown, min: number, max: number): v is number {
@@ -63,6 +72,10 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null = safeStor
       if (isZenMode(saved.zenMode)) out.zenMode = saved.zenMode;
       if (typeof saved.zenSundownLights === 'boolean') out.zenSundownLights = saved.zenSundownLights;
       if (typeof saved.tasksEdgeAppId === 'string' && EDGE_APP_ID_RE.test(saved.tasksEdgeAppId)) out.tasksEdgeAppId = saved.tasksEdgeAppId;
+      const names = saved.placeNames as Record<string, unknown> | null | undefined;
+      if (names && typeof names === 'object') {
+        out.placeNames = { home: cleanPlaceName(names.home) ?? out.placeNames.home, office: cleanPlaceName(names.office) ?? out.placeNames.office };
+      }
       if (Array.isArray(saved.shelfLists)) {
         // The same rule as the native list-name check (`valid_list_name` in wall2_feeds.rs): 1 to 60 characters
         // after trimming, no control characters. Duplicates are dropped after trimming.
@@ -80,7 +93,7 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null = safeStor
 }
 
 /** Saves one or more settings next to the others already stored (unknown keys are kept). A blocked store keeps the choice until the page closes. */
-export function saveSettings(patch: Partial<Pick<Settings, 'zenMode' | 'zenSundownLights' | 'tasksEdgeAppId' | 'latitude' | 'longitude' | 'placeLabel'>>, storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()): void {
+export function saveSettings(patch: Partial<Pick<Settings, 'zenMode' | 'zenSundownLights' | 'tasksEdgeAppId' | 'latitude' | 'longitude' | 'placeLabel' | 'placeNames'>>, storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()): void {
   try {
     if (!storage) return;
     let saved: Record<string, unknown> = {};
