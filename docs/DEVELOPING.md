@@ -59,9 +59,9 @@ cargo test --manifest-path src-tauri/Cargo.toml      # Rust tests
 
 ## Build an installer
 
-- In CI: run the workflow "Build Windows installer" by hand (Actions, Run workflow). Pull
-  requests and pushes only validate. A manual run builds the exe, MSI and NSIS installer and
-  uploads them as the `ridgeline-windows` artifact (kept 14 days).
+- In CI: every push to main (and a hand run of "Build Windows installer", Actions, Run
+  workflow) builds the exe, MSI and NSIS installer and uploads them as the `ridgeline-windows`
+  artifact (kept 14 days). Pull requests only validate.
 - Locally on Windows: `npm run build` (that is `tauri build`). Outputs:
   - `src-tauri/target/release/widget-wall-desktop.exe`
   - `src-tauri/target/release/bundle/msi/Ridgeline_<version>_x64_en-US.msi`
