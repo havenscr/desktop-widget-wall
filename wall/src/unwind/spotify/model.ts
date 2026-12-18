@@ -1,13 +1,27 @@
 import { create } from 'zustand';
 import { spotify, type SpotifyDevice, type SpotifyItem } from '../../music/spotify';
+import { PUBLIC_PAGE_KEY } from '../../settings/extrasKeys';
+import { EXTRAS_WHERE, useSoundOnly } from '../../settings/extras';
+
+export { PUBLIC_PAGE_KEY };
 
 /** Which player Unwind's card follows: Spotify (browse and play) or YouTube Music (through Windows). */
 export type ListenSource = 'spotify' | 'youtube';
 export const LISTEN_SOURCE_KEY = 'wall2-unwind-source';
 
-function readSource(): ListenSource {
+/** The stored choice itself, whether or not YouTube is offered now. */
+export function readStoredSource(): ListenSource {
   try {
     return window.localStorage.getItem(LISTEN_SOURCE_KEY) === 'youtube' ? 'youtube' : 'spotify';
+  } catch {
+    return 'spotify';
+  }
+}
+
+function readSource(): ListenSource {
+  try {
+    // YouTube as a source is offered only while "YouTube as sound only" is on (Tools, Unofficial extras); the stored choice is kept for when it is.
+    return window.localStorage.getItem(LISTEN_SOURCE_KEY) === 'youtube' && useSoundOnly.getState().on ? 'youtube' : 'spotify';
   } catch {
     return 'spotify';
   }
@@ -36,6 +50,7 @@ export const useListenSource = create<SourceState>((set, get) => ({
     return searchTransfer.text;
   },
   setSource: (source) => {
+    if (source === 'youtube' && !useSoundOnly.getState().on) return;
     try {
       window.localStorage.setItem(LISTEN_SOURCE_KEY, source);
     } catch {
@@ -49,6 +64,14 @@ export const useListenSource = create<SourceState>((set, get) => ({
 }));
 
 /** Tests only: read the stored choice again. */
+/** Turning "YouTube as sound only" off moves Listen to Spotify at once (the stored choice stays for when it is turned on). */
+useSoundOnly.subscribe((s) => {
+  if (!s.on && useListenSource.getState().source === 'youtube') useListenSource.setState({ source: 'spotify', searchTransfer: null });
+});
+
+/** The one line Listen shows when YouTube is not offered because "YouTube as sound only" is off. */
+export const SOUND_ONLY_OFF_LINE = `YouTube as a source is off. Turn it on in ${EXTRAS_WHERE}.`;
+
 export function resetListenSource(): void {
   useListenSource.setState({ source: readSource(), searchDraft: null, searchTransfer: null });
 }
@@ -92,8 +115,7 @@ export function spotifyProblem(e: unknown): SpotifyProblem {
 
 /** Spotify shows a playlist's songs only to the person who made or co-edits it: what to do instead (Retry never helps here). */
 export const NOT_YOURS_LINE = 'Spotify shows the songs only for playlists you made. To see these, copy it into a playlist of your own in Spotify. Play and Shuffle still work.';
-/** May the wall read a saved playlist's public web page? On by default (the owner's choice); only a stored 'off' turns it off. The switch in Tools, Accounts, Spotify changes it. */
-export const PUBLIC_PAGE_KEY = 'wall2-spotify-public-page';
+/** May the wall read a saved playlist's public web page? On by default (the owner's choice); only a stored 'off' turns it off. The switch in Tools, Unofficial extras changes it. */
 
 function readPublicPage(): boolean {
   try {
@@ -139,17 +161,16 @@ export const PAGE_NOTE = 'public page';
 export function pageNoteMore(listed: number, total: number | null): string {
   return total !== null && total > 0 && listed < total ? ` Only the first ${listed} of ${total} songs are listed.` : '';
 }
-export const PAGE_NOTE_TIP = "Read from Spotify's public playlist page, not through the sign-in. Spotify's app rules hide the songs of playlists you did not make. Reading the page is against Spotify's developer terms and may stop working. Turn it off in Tools, Accounts, Spotify.";
+export const PAGE_NOTE_TIP = "Read from Spotify's public playlist page, not through the sign-in. Spotify's app rules hide the songs of playlists you did not make. Reading the page is against Spotify's developer terms and may stop working. Turn it off in Tools, Unofficial extras.";
 export const PAGE_READING = "Reading Spotify's public page.";
 export const WHILE_PLAYS = 'Press Play or Shuffle: while it plays, this page shows the song playing, what comes next and what you have heard.';
 /** The line when the public page is turned off (no page is read). */
 export const PAGE_OFF_LINE = 'Spotify lists the songs only for playlists you made.';
 
-/** The switch in Tools, Accounts, Spotify: its button words and helper text (the choice is stored with `PUBLIC_PAGE_KEY`). */
-export const PAGE_SWITCH_NAME = 'Public page reads';
+/** The switch in Tools, Unofficial extras: its button words and helper text (the choice is stored with `PUBLIC_PAGE_KEY`). */
 export const PAGE_SWITCH_TIP = "Lists the songs of playlists you saved but did not make, from their public web page. Off: those playlists show their songs only while they play. Reading the page is against Spotify's developer terms and may stop working.";
 /** The off line points at the switch, since the playlist page no longer holds it. */
-export const PAGE_OFF_HINT = 'Turn on public page reads in Tools, Accounts, Spotify, to list them.';
+export const PAGE_OFF_HINT = 'Turn on public page reads in Tools, Unofficial extras, to list them.';
 
 /** The line for no list: the switch is off (`null`) or the page failed. */
 export function pageLine(p: PageProblem | 'empty' | null): string {

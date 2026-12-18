@@ -141,7 +141,7 @@ export function problemLine(s: Pick<DiscoverState, 'problem' | 'albums' | 'video
   const kept = s.albums || s.videos;
   const after = !kept ? 'Your saved lists and the search still work.' : s.readAt ? `These covers are from ${dayClock(s.readAt)}.` : 'These covers are from an earlier read.';
   switch (s.problem) {
-    case 'off': return 'Discover is off. Turn it on in Tools, Health.';
+    case 'off': return 'Discover is off. Turn it on in Tools, Unofficial extras.';
     case 'limited': return s.health?.until ? `Discover is resting until ${clockOf(s.health.until)}. ${after}` : `Discover is resting for a while. ${after}`;
     case 'spent': return `Discover has used its reads for today. ${after}`;
     case 'shape': return `Discover could not read YouTube Music: the page has changed. ${after}`;

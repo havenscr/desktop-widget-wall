@@ -9,6 +9,7 @@ import { DEFAULT_TUNE, lookBox, tuneVars, type LookTune } from './lookSettings';
 import { PlayerFrame } from './PlayerFrame';
 import { driveInAudience, stageShown, useWatchStore } from './store';
 import { useStopRules } from './useStopRules';
+import { useSoundOnly } from '../../settings/extras';
 
 /** Unwind's offset inside the stage (design pixels): the Watch rules in `unwind.css` place the looks at wall numbers less this. */
 export const UNWIND_OFFSET = Object.freeze({ x: 124, y: 20 });
@@ -147,6 +148,13 @@ export function WatchStageLayer() {
   const shown = useStageShown();
   const look = playing ? lookFor(looks, playing.kind) : null;
   const layerRef = useRef<HTMLDivElement>(null);
+  // "YouTube as sound only" off (Tools, Unofficial extras): a video that is out of sight is paused, not played on as sound. Twitch and own files are not YouTube.
+  const soundOnly = useSoundOnly((s) => s.on);
+  const paused = useWatchStore((s) => s.paused);
+  const pausable = playing !== null && playing.kind !== 'twitch' && playing.kind !== 'own';
+  useEffect(() => {
+    if (!shown && !soundOnly && pausable && !paused) useWatchStore.getState().setPaused(true);
+  }, [shown, soundOnly, pausable, paused]);
   // Parked: focus must not stay inside the invisible player (Space or the arrow keys would still reach it).
   useEffect(() => {
     const inside = () => {

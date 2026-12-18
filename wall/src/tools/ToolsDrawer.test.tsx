@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import { Rail } from '../rail/Rail';
@@ -7,8 +7,6 @@ import { HoverTipLayer, resetTip } from '../ui/HoverTip';
 import { SCENE_WEATHER_KEY, useSceneWeather } from '../weather/sceneSetting';
 import { DEFAULT_LOOKS } from '../unwind/watch/looks';
 import { useWatchStore } from '../unwind/watch/store';
-import { useDiscover } from '../unwind/ytmusic/discoverStore';
-import { useYtmSearch } from '../unwind/ytmusic/ytmSearchStore';
 import { resetKeysFeed, useKeysFeedStore } from '../work/keysFeed';
 import type { KeysSummary } from '../work/keysModel';
 import { resetReports } from './reports';
@@ -82,13 +80,13 @@ const pick = async (group: string) => {
   await flush();
 };
 
-it('draws nothing until it is opened, then the rail of six groups, the build stamp and no footer', async () => {
+it('draws nothing until it is opened, then the rail of seven groups, the build stamp and no footer', async () => {
   render(<ToolsDrawer />);
   expect(screen.queryByLabelText('Tools')).toBeNull();
   act(() => useToolsStore.getState().openDrawer());
   await flush();
   const drawer = screen.getByLabelText('Tools');
-  expect(screen.getAllByRole('tab').map((t) => t.getAttribute('data-group'))).toEqual(['accounts', 'health', 'lights', 'display', 'location', 'vibe']);
+  expect(screen.getAllByRole('tab').map((t) => t.getAttribute('data-group'))).toEqual(['accounts', 'health', 'lights', 'display', 'location', 'vibe', 'extras']);
   expect(drawer.querySelector('.tools-top')?.textContent).toContain('Build 7c9f442');
   expect(drawer.textContent).not.toContain('Accounts and sources moved here from the screens');
   // One panel is open (Accounts); every current function is one click away in its group.
@@ -470,50 +468,3 @@ it('Weather in the scene: two chips in the Display group, on by default, each st
   expect(on.getAttribute('aria-pressed')).toBe('true');
 });
 
-it('Use YouTube Music search: Off and On go to Rust and the row follows its answer', async () => {
-  const sets: boolean[] = [];
-  const h = (on: boolean) => ({ state: on ? 'ok' : 'off', since: null, reason: null, lastOk: null, canaryAt: null, on, left: 57, until: null, back: null });
-  mocks.set('wall2_ytmusic_set_on', (a) => {
-    sets.push(a?.on === true);
-    return h(a?.on === true);
-  });
-  useYtmSearch.setState({ health: h(true) as never, results: {} });
-  await openIt(null, 'Health');
-  const sw = screen.getByRole('listitem', { name: 'Use YouTube Music search' });
-  const off = within(sw).getByRole('button', { name: 'Off' });
-  expect(within(sw).getByRole('button', { name: 'On' }).getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(off);
-  await flush();
-  expect(sets).toEqual([false]);
-  expect(off.getAttribute('aria-pressed')).toBe('true');
-  expect(document.querySelector('[data-source="ytmsearch"]')?.textContent).toContain('Turned off here.');
-  fireEvent.click(within(sw).getByRole('button', { name: 'On' }));
-  await flush();
-  expect(sets).toEqual([false, true]);
-  expect(within(sw).getByRole('button', { name: 'On' }).getAttribute('aria-pressed')).toBe('true');
-  useYtmSearch.setState({ health: null, results: {} });
-});
-
-it('Use YouTube Music Discover: Off and On go to Rust and the row follows its answer', async () => {
-  const sets: boolean[] = [];
-  const h = (on: boolean) => ({ state: on ? 'ok' : 'off', since: null, reason: null, lastOk: null, canaryAt: null, on, left: 57, until: null, back: null });
-  mocks.set('wall2_ytmusic_discover_set_on', (a) => {
-    sets.push(a?.on === true);
-    return h(a?.on === true);
-  });
-  useDiscover.setState({ health: h(true) as never });
-  await openIt(null, 'Health');
-  const sw = screen.getByRole('listitem', { name: 'Use YouTube Music Discover' });
-  const off = within(sw).getByRole('button', { name: 'Off' });
-  expect(within(sw).getByRole('button', { name: 'On' }).getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(off);
-  await flush();
-  expect(sets).toEqual([false]);
-  expect(off.getAttribute('aria-pressed')).toBe('true');
-  expect(document.querySelector('[data-source="ytmdiscover"]')?.textContent).toContain('Turned off here.');
-  fireEvent.click(within(sw).getByRole('button', { name: 'On' }));
-  await flush();
-  expect(sets).toEqual([false, true]);
-  expect(within(sw).getByRole('button', { name: 'On' }).getAttribute('aria-pressed')).toBe('true');
-  useDiscover.setState({ health: null });
-});

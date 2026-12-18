@@ -21,6 +21,7 @@ import { invoke } from '../../bridge/tauri';
 import { useSkyKeepClear } from '../../horizon/sky';
 import { isPlaying, isQuiet } from '../../music/model';
 import { playerName, sourceKey } from '../../music/players';
+import { useSoundOnly } from '../../settings/extras';
 import { spotify, type SpotifyItem, type SpotifyTrack } from '../../music/spotify';
 import { useNowPlayingStore } from '../../music/store';
 import { useNowPlaying } from '../../music/useNowPlaying';
@@ -64,6 +65,8 @@ import {
   TALL_CLOSE_MS,
   TALL_OPEN_MS,
   useListenSource,
+  SOUND_ONLY_OFF_LINE,
+  readStoredSource,
   usePublicPage,
   useSpotifyNow,
   useSpotifyStart,
@@ -167,6 +170,9 @@ const nearEnd = (e: UIEvent<HTMLElement>) => {
 export function SpotifyCard() {
   const source = useListenSource((s) => s.source);
   const setSource = useListenSource((s) => s.setSource);
+  // With "YouTube as sound only" off (Tools, Unofficial extras) Listen follows Spotify only, and says why if YouTube was its choice.
+  const soundOnly = useSoundOnly((s) => s.on);
+  const storedYoutube = readStoredSource() === 'youtube';
   const ready = useSpotifyStatus(spotifyReady);
   // The horizon's moon keeps 40 px clear of this card (it moves to another of its places). The claim
   // follows the card's size, so it follows open and closed.
@@ -430,9 +436,9 @@ export function SpotifyCard() {
           }
         }}
       >
-        <SourceSwitch source={source} onPick={setSource} />
+        <SourceSwitch source={source} onPick={setSource} youtube={soundOnly} />
         <div className="sp-hdr" ref={setTabsSlot} />
-        {source === 'spotify' && ready ? null : <span className="sp-hint">Which player the wall follows</span>}
+        {!soundOnly && storedYoutube ? <span className="sp-hint">{SOUND_ONLY_OFF_LINE}</span> : source === 'spotify' && ready ? null : <span className="sp-hint">Which player the wall follows</span>}
         <div className="sp-hx">
           {source === 'spotify' && ready ? <PlayOn open={chooser} onOpen={setChooser} chipRef={chip} /> : null}
         </div>
@@ -452,7 +458,7 @@ function dropOldYtSearch(text: string): void {
   if (text === '' || (useListenSource.getState().source === 'spotify' && wordsKey(text) !== wordsKey(query))) clearSearch();
 }
 
-function SourceSwitch({ source, onPick }: { source: ListenSource; onPick: (s: ListenSource) => void }) {
+function SourceSwitch({ source, onPick, youtube }: { source: ListenSource; onPick: (s: ListenSource) => void; youtube: boolean }) {
   const status = useSpotifyStatus((s) => s.status);
   const off = !!status && !status.setup;
   // On an inner page (a playlist or album) the chosen service's name goes back to that panel's first page,
@@ -474,9 +480,9 @@ function SourceSwitch({ source, onPick }: { source: ListenSource; onPick: (s: Li
       <button type="button" role="radio" aria-checked={source === 'spotify'} aria-label={spotifyName} className={`${source === 'spotify' ? 'on' : ''}${off ? ' off' : ''}`} {...tip(home('spotify') ? 'Back to Spotify home' : off ? 'Spotify is not set up on this wall' : 'Spotify: browse and play it here')} onClick={() => pick('spotify')}>
         <IconBrandSpotify size={22} stroke={1.8} aria-hidden="true" />
       </button>
-      <button type="button" role="radio" aria-checked={source === 'youtube'} aria-label="YouTube Music" className={source === 'youtube' ? 'on' : ''} {...tip(home('youtube') ? 'Back to YouTube Music home' : 'YouTube Music: follow it through Windows')} onClick={() => pick('youtube')}>
+      {youtube ? <button type="button" role="radio" aria-checked={source === 'youtube'} aria-label="YouTube Music" className={source === 'youtube' ? 'on' : ''} {...tip(home('youtube') ? 'Back to YouTube Music home' : 'YouTube Music: follow it through Windows')} onClick={() => pick('youtube')}>
         <IconBrandYoutube size={22} stroke={1.8} aria-hidden="true" />
-      </button>
+      </button> : null}
     </div>
   );
 }
@@ -931,7 +937,7 @@ function SongsView({ item, tall, backLabel, onBack, onNote, onUpNext }: { item: 
   const isNow = useIsNow();
   const mounted = useRef(true);
   const loading = useRef(false);
-  // The public page switch lives in Tools, Accounts, Spotify; a change there takes effect on this page at once.
+  // The public page switch lives in Tools, Unofficial extras; a change there takes effect on this page at once.
   const pageOn = usePublicPage((s) => s.on);
   useEffect(() => {
     mounted.current = true;

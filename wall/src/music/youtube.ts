@@ -1,4 +1,5 @@
 import { invoke } from '../bridge/tauri';
+import { beforeYtmCall } from '../settings/extras';
 
 /**
  * What the wall may know about the YouTube sign-in: whether a Google client is set up, whether a
@@ -154,13 +155,13 @@ export const youtube = {
   /** One mood's music (Focus, Energize, ...): kept 7 days in Rust, at most 10 searches in any 7 days across all moods. */
   mood: (mood: string): Promise<YtMoodAnswer> => invoke<YtMoodAnswer>('wall2_youtube_mood', { mood }),
   /** YouTube Music search (anonymous, its own budget in Rust). Errors are fixed words: invalid, off, spent, limited, down, shape, busy. */
-  ytmSearch: (query: string, kind: YtmKind): Promise<YtmAnswer> => invoke<YtmAnswer>('wall2_ytmusic_search', { query, kind }),
+  ytmSearch: (query: string, kind: YtmKind): Promise<YtmAnswer> => beforeYtmCall().then(() => invoke<YtmAnswer>('wall2_ytmusic_search', { query, kind })),
   /** The search's health; the first read of a Pacific day runs Rust's daily check. */
   ytmHealth: (): Promise<YtmHealth> => invoke<YtmHealth>('wall2_ytmusic_health'),
   /** The off switch, kept natively: off makes Rust refuse every call. */
   ytmSetOn: (on: boolean): Promise<YtmHealth> => invoke<YtmHealth>('wall2_ytmusic_set_on', { on }),
   /** YouTube Music's public new releases and mood names, kept for hours by Rust. A failed read still answers, with its problem. */
-  ytmDiscover: (): Promise<YtmDiscover> => invoke<YtmDiscover>('wall2_ytmusic_discover'),
+  ytmDiscover: (): Promise<YtmDiscover> => beforeYtmCall().then(() => invoke<YtmDiscover>('wall2_ytmusic_discover')),
   ytmDiscoverHealth: (): Promise<YtmHealth> => invoke<YtmHealth>('wall2_ytmusic_discover_health'),
   ytmDiscoverSetOn: (on: boolean): Promise<YtmHealth> => invoke<YtmHealth>('wall2_ytmusic_discover_set_on', { on }),
   /** Title, channel and length for 1 to 50 video ids from an own playlist. */

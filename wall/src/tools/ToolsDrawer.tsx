@@ -1,13 +1,10 @@
-import { IconBulb, IconHeartbeat, IconMapPin, IconMusic, IconPalette, IconRefresh, IconUserCircle, IconX, type Icon } from '@tabler/icons-react';
+import { IconBulb, IconHeartbeat, IconMapPin, IconMusic, IconPalette, IconRefresh, IconShieldHalf, IconUserCircle, IconX, type Icon } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { invoke } from '../bridge/tauri';
 import { formatBuild, type BuildInfo } from '../clock/format';
 import { clockText } from '../meet/model';
 import { hover } from './hover';
 import { LOOKS } from '../unwind/watch/looks';
-import { useYtmSearch } from '../unwind/ytmusic/ytmSearchStore';
-import { useDiscover } from '../unwind/ytmusic/discoverStore';
-import type { YtmHealth } from '../music/youtube';
 import { useWatchStore } from '../unwind/watch/store';
 import { useSceneWeather } from '../weather/sceneSetting';
 import { useBackdropSettings } from '../backdrop/settings';
@@ -24,6 +21,7 @@ import { DeskToken } from './DeskToken';
 import { TasksAppId } from './TasksAppId';
 import { PlaceNames } from './PlaceNames';
 import { LocationPanel } from './LocationPanel';
+import { ExtrasPanel } from './ExtrasPanel';
 import { ShareKey } from './ShareKey';
 import { StagePopTools } from './StagePop';
 import { KeyLights } from './KeyLights';
@@ -95,46 +93,11 @@ function Sources({ rows }: { rows: SourceRow[] }) {
         {SOURCE_NAMES.map(({ id }) => {
           const row = byId.get(id);
           if (!row) return null;
-          if (id === 'ytmsearch') return [<SourceLine key={id} row={row} />, <SearchSwitch key="ytm-switch" />];
-          if (id === 'ytmdiscover') return [<SourceLine key={id} row={row} />, <DiscoverSwitch key="discover-switch" />];
           return <SourceLine key={id} row={row} />;
         })}
       </ul>
     </div>
   );
-}
-
-/** An On and Off row under a Health row. The switch is kept natively: off makes Rust refuse every call. */
-function YtmSwitch({ name, what, health, setOn }: { name: string; what: string; health: YtmHealth | null; setOn: (on: boolean) => Promise<void> }) {
-  const on = health?.on ?? true;
-  const known = health !== null;
-  return (
-    <li className="tools-row tools-ytm" aria-label={name}>
-      <span className="tools-k sm" {...hover(what)}>
-        {name}
-      </span>
-      <span className="tools-chips">
-        <button type="button" className={on ? 'tools-chip on' : 'tools-chip'} aria-pressed={on} disabled={!known} onClick={() => void setOn(true)}>
-          On
-        </button>
-        <button type="button" className={!on ? 'tools-chip on' : 'tools-chip'} aria-pressed={!on} disabled={!known} onClick={() => void setOn(false)}>
-          Off
-        </button>
-      </span>
-    </li>
-  );
-}
-
-function SearchSwitch() {
-  const health = useYtmSearch((s) => s.health);
-  const setOn = useYtmSearch((s) => s.setOn);
-  return <YtmSwitch name="Use YouTube Music search" what="Anonymous YouTube Music search for its own playlists and albums, on Watch and Listen. Off: the wall never calls it." health={health} setOn={setOn} />;
-}
-
-function DiscoverSwitch() {
-  const health = useDiscover((s) => s.health);
-  const setOn = useDiscover((s) => s.setOn);
-  return <YtmSwitch name="Use YouTube Music Discover" what="Reads YouTube Music's public new releases, without signing in, for the Discover tab on Listen. Off: the wall never reads it." health={health} setOn={setOn} />;
 }
 
 function VideoLook() {
@@ -337,6 +300,7 @@ export const GROUPS: readonly ToolsGroup[] = [
   { id: 'display', name: 'Display', icon: IconPalette, tip: 'Weather in the scene, the animated sky and the video look', sections: [], Panel: DisplayPanel },
   { id: 'location', name: 'Location', icon: IconMapPin, tip: 'The place weather, sunrise and sunset and the sky follow', sections: [], Panel: LocationPanel },
   { id: 'vibe', name: 'Vibe', icon: IconMusic, tip: 'How the picture and the mountain lines react to the music: Auto vibe, Drop Glitch, Calm cap, Mountain dance, Tape Grain and Aurora', sections: [], Panel: VibeToolsPanel },
+  { id: 'extras', name: 'Unofficial extras', icon: IconShieldHalf, tip: 'Four extras that use a service in a way its terms do not allow: Spotify public page reads, YouTube as sound only, YouTube Music search and YouTube Music Discover', sections: [], Panel: ExtrasPanel },
 ];
 
 /** The group a focus names: a group id, or a section inside a group. */

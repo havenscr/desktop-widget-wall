@@ -38,7 +38,7 @@ export function shelfLine(status: YtmStatus, health: YtmHealth | null): string |
     case 'down': return 'YouTube Music search is down. Your YouTube results still work.';
     case 'limited': return health?.until ? `YouTube Music search is resting until ${clockOf(health.until)}.` : 'YouTube Music search is resting for a while.';
     case 'spent': return 'YouTube Music searches for today are used up. They come back at midnight Pacific.';
-    case 'off': return 'YouTube Music search is off. Turn it on in Tools, Health.';
+    case 'off': return 'YouTube Music search is off. Turn it on in Tools, Unofficial extras.';
     case 'empty': return 'No YouTube Music lists for these words.';
     default: return null;
   }
@@ -65,7 +65,7 @@ const REASON_WORDS: Record<string, string> = {
 /** The Health row's line and tone for the search. */
 export function healthLine(h: YtmHealth | null): { text: string; tone: 'ok' | 'warn' | 'down' | 'none' } {
   if (!h) return { text: 'Not read yet.', tone: 'none' };
-  if (h.reason === 'file') return { text: 'Off: its saved settings could not be read. Press On to use it again.', tone: 'warn' };
+  if (h.reason === 'file') return { text: 'Off: its saved settings could not be read. Press On in Tools, Unofficial extras to use it again.', tone: 'warn' };
   if (h.state === 'off' || !h.on) return { text: 'Turned off here.', tone: 'none' };
   if (h.state === 'down') {
     const since = h.since ? `Down since ${clockOf(h.since)}` : 'Down';
