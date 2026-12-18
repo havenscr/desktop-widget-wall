@@ -35,7 +35,7 @@ describe('install origin', () => {
     for (const key of ['wall2-spotify-public-page', 'wall.tools.group']) {
       const s = mem({ [key]: 'x', [SETTINGS_KEY]: '{"zenMode":"sundown"}' });
       expect(runOrigin(s)).toBe('legacy');
-      expect(JSON.parse(s.data[SETTINGS_KEY])).toEqual({ zenMode: 'sundown', latitude: LEGACY_LATITUDE, longitude: LEGACY_LONGITUDE });
+      expect(JSON.parse(s.data[SETTINGS_KEY])).toEqual({ zenMode: 'sundown', latitude: LEGACY_LATITUDE, longitude: LEGACY_LONGITUDE, placeNames: { home: LEGACY_HOME_NAME } });
       expect(read(s)).toMatchObject({ latitude: LEGACY_LATITUDE, zenMode: 'sundown', placeLabel: '' });
     }
   });
@@ -52,7 +52,7 @@ describe('install origin', () => {
   it('a saved latitude is never overwritten', () => {
     const s = mem({ 'wall2-x': '1', [SETTINGS_KEY]: '{"latitude":12.34,"longitude":56.78,"placeLabel":"Testville"}' });
     runOrigin(s);
-    expect(JSON.parse(s.data[SETTINGS_KEY])).toEqual({ latitude: 12.34, longitude: 56.78, placeLabel: 'Testville' });
+    expect(JSON.parse(s.data[SETTINGS_KEY])).toEqual({ latitude: 12.34, longitude: 56.78, placeLabel: 'Testville', placeNames: { home: LEGACY_HOME_NAME } });
   });
 
   it('migrates each coordinate on its own, never overwriting a valid one', () => {
@@ -61,10 +61,10 @@ describe('install origin', () => {
       runOrigin(s);
       return JSON.parse(s.data[SETTINGS_KEY]);
     };
-    expect(run('{"longitude":10}')).toEqual({ longitude: 10, latitude: LEGACY_LATITUDE });
-    expect(run('{"latitude":40.7}')).toEqual({ latitude: 40.7, longitude: LEGACY_LONGITUDE });
-    expect(run('{"latitude":40.7,"longitude":10}')).toEqual({ latitude: 40.7, longitude: 10 });
-    expect(run('{}')).toEqual({ latitude: LEGACY_LATITUDE, longitude: LEGACY_LONGITUDE });
+    expect(run('{"longitude":10}')).toEqual({ longitude: 10, latitude: LEGACY_LATITUDE, placeNames: { home: LEGACY_HOME_NAME } });
+    expect(run('{"latitude":40.7}')).toEqual({ latitude: 40.7, longitude: LEGACY_LONGITUDE, placeNames: { home: LEGACY_HOME_NAME } });
+    expect(run('{"latitude":40.7,"longitude":10}')).toEqual({ latitude: 40.7, longitude: 10, placeNames: { home: LEGACY_HOME_NAME } });
+    expect(run('{}')).toEqual({ latitude: LEGACY_LATITUDE, longitude: LEGACY_LONGITUDE, placeNames: { home: LEGACY_HOME_NAME } });
   });
 
   it('runs no step when the origin marker cannot be written', () => {
