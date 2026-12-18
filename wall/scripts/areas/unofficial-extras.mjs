@@ -1,5 +1,5 @@
 // The Unofficial extras group in Tools: a new install (all four off) and an old one (all four on). The web view's two
-// come from `?extras=fresh|legacy`, the native two from the existing `ytm=` and `ytdisc=` knobs.
+// come from `?extras=fresh`, the native two from the existing `ytm=` and `ytdisc=` knobs.
 
 const Q = (knobs) => `hz=work&at=${encodeURIComponent('2026-11-11T10:24:00-08:00')}&clock=review&weather=ok&tools=extras&${knobs}`;
 const state = (name, query, expect) => ({ screen: 'work', name: `unofficial extras: ${name}`, query, custom: true, expect });
@@ -11,7 +11,7 @@ export default {
   gallery: {
     states: [
       state('a new install, all four off', Q('extras=fresh&ytm=off&ytdisc=off'), ['Unofficial extras', '0 of 4 on', NOTE, ...NAMES, "against YouTube's terms", "Spotify's developer terms"]),
-      state('an old install, all four on', Q('extras=legacy&ytm=ok&ytdisc=ok'), ['Unofficial extras', '4 of 4 on', NOTE, ...NAMES, '!0 of 4 on']),
+      state('an old install, all four on', Q('ytm=ok&ytdisc=ok'), ['Unofficial extras', '4 of 4 on', NOTE, ...NAMES, '!0 of 4 on']),
     ],
   },
 };
