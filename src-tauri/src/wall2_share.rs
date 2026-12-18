@@ -1,4 +1,4 @@
-//! Wall 2 Shelf "Share link": one capture uploaded to go-ae.org, the short link on the clipboard.
+//! Wall 2 Shelf "Share link": one capture uploaded to the user's own share service, the short link on the clipboard.
 //!
 //! What the page can and cannot do:
 //! - `wall2_captures_share` takes only a capture id. Rust resolves it to the file with the same
@@ -12,10 +12,14 @@
 //!   `crate::wall2_oauth::credential_target("share", "upload", 0)` (`WidgetWall2/share/upload/0`),
 //!   with the desk token's store trait and value rule. Only Rust reads it. The page learns whether
 //!   one is set (`set`, `unreadable`) and nothing else. The key can only upload.
-//! - The upload is one POST of the file's bytes to `https://go-ae.org/api/share` with the key as a
+//! - The share service address is `shareBaseUrl` in `feeds.json` (https only, `validate_base_url`).
+//!   Without it, a key saved before the setting existed keeps using the old compiled address
+//!   (`LEGACY_BASE`), so that install needs no setup; saving a new key without it is refused
+//!   (`not-configured`), so a new install can never reach the old address.
+//! - The upload is one POST of the file's bytes to `<base>/api/share` with the key as a
 //!   bearer token, the file's name only (no folder, safe characters, capped) in `X-Filename`, and
 //!   `X-Share-Source: wall`. The answer must be a 201 carrying a `code` of 1 to 32 URL-safe characters
-//!   and a `url` that is exactly `https://go-ae.org/s/` followed by that code; anything else is `failed`.
+//!   and a `url` that is exactly `<base>/s/` followed by that code; anything else is `failed`.
 //! - The link goes on the clipboard as text. The page gets the link and whether the copy worked
 //!   (`copied`); a clipboard that fails after the upload still answers the link, so a retry never
 //!   uploads a second public copy.
@@ -23,17 +27,20 @@
 //!
 //! Errors are fixed words: `no-key` (none saved, or the saved one cannot be read), `bad-key` (the
 //! server answered 401 or 403), `too-big` (over 100 MB, or a 413), `missing` (the id or the file is
-//! gone, or the path does not pass the capture rules), `failed`, `forbidden` (the wrong window).
-//! The key commands answer `invalid` (a value that breaks the rule) or `failed`.
+//! gone, or the path does not pass the capture rules), `not-configured` (no usable `shareBaseUrl` and
+//! no earlier key), `failed`, `forbidden` (the wrong window).
+//! The key commands answer `invalid` (a value that breaks the rule), `not-configured` or `failed`.
 
 use crate::wall2_desk_token::{forget_with, read_with, set_with, status_with, TokenStatus, TokenStore};
 use crate::wall2_meet::store::{BlobStore, CredBlobs, Fetch};
 use serde::Serialize;
 use std::io::Read;
 use std::time::Duration;
+use tauri::Manager;
 
-const ENDPOINT: &str = "https://go-ae.org/api/share";
-const URL_PREFIX: &str = "https://go-ae.org/s/";
+/// The compiled share address of installs that saved a key before `shareBaseUrl` existed. Used only
+/// while `feeds.json` has no `shareBaseUrl` and a key is saved; never for a new key.
+const LEGACY_BASE: &str = "https://go-ae.org";
 /// The most the server takes: 100 MB.
 pub(crate) const MAX_BYTES: u64 = 100 * 1024 * 1024;
 const NAME_CHARS: usize = 100;
@@ -49,6 +56,7 @@ pub(crate) const BAD_KEY: &str = "bad-key";
 pub(crate) const TOO_BIG: &str = "too-big";
 pub(crate) const MISSING: &str = "missing";
 pub(crate) const FAILED: &str = "failed";
+pub(crate) use crate::wall2_feeds::NOT_CONFIGURED;
 
 // Section: the key
 
@@ -84,6 +92,8 @@ impl TokenStore for RealStore {
 /// What one upload needs. The key is borrowed and never copied into a message.
 pub(crate) struct Upload<'a> {
     pub key: &'a str,
+    /// The share service address, no trailing slash.
+    pub base: &'a str,
     pub name: &'a str,
     pub size: u64,
 }
@@ -126,7 +136,7 @@ impl Uploader for RealUploader {
             .redirects(0)
             .build();
         let sent = agent
-            .post(ENDPOINT)
+            .post(&format!("{}/api/share", up.base))
             .set("Authorization", &format!("Bearer {}", up.key))
             .set("Content-Length", &up.size.to_string())
             .set("Content-Type", "application/octet-stream")
@@ -171,14 +181,32 @@ pub(crate) fn safe_name(path: &str) -> String {
     format!("{short}{ext}")
 }
 
+/// The share service address: `shareBaseUrl` from `feeds.json` text when set and valid; the legacy
+/// address only when it is absent and a key is already saved; otherwise `not-configured`. A set
+/// but invalid value never falls back.
+pub(crate) fn share_base(feeds: Option<&str>, key_exists: bool) -> Result<String, String> {
+    match crate::wall2_feeds::base_from_config(feeds, "shareBaseUrl", true) {
+        Ok(base) => Ok(base),
+        Err(e) if e == NOT_CONFIGURED && key_exists => Ok(LEGACY_BASE.to_string()),
+        Err(_) => Err(NOT_CONFIGURED.to_string()),
+    }
+}
+
+/// Save a key: refused (`not-configured`) while there is no `shareBaseUrl` and no key saved yet.
+pub(crate) fn save_key_with(store: &dyn TokenStore, feeds: Option<&str>, raw: &str) -> Result<(), String> {
+    share_base(feeds, read_with(store).is_some())?;
+    set_with(store, raw)
+}
+
 /// The link in an answer, only when `code` is 1 to 32 URL-safe characters and `url` is exactly
-/// `https://go-ae.org/s/` followed by that code.
-pub(crate) fn link_in(body: &str) -> Option<String> {
+/// `<base>/s/` followed by that code.
+pub(crate) fn link_in(body: &str, base: &str) -> Option<String> {
+    let prefix = format!("{base}/s/");
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     let url = v.get("url")?.as_str()?;
     let code = v.get("code")?.as_str()?;
     let ok = !code.is_empty() && code.len() <= CODE_CHARS && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    (ok && url.strip_prefix(URL_PREFIX) == Some(code)).then(|| url.to_string())
+    (ok && url.strip_prefix(prefix.as_str()) == Some(code)).then(|| url.to_string())
 }
 
 /// The whole job against injected parts: the held capture (`source` is the opened file, or why
@@ -186,6 +214,7 @@ pub(crate) fn link_in(body: &str) -> Option<String> {
 /// copied, or one fixed word. A clipboard that fails is not an error: the file is already public.
 pub(crate) fn share_with(
     source: Result<Source, String>,
+    feeds: Option<&str>,
     store: &dyn TokenStore,
     http: &dyn Uploader,
     clip: &dyn Fn(&str) -> Result<(), String>,
@@ -195,10 +224,11 @@ pub(crate) fn share_with(
         return Err(TOO_BIG.to_string());
     }
     let key = read_with(store).ok_or_else(|| NO_KEY.to_string())?;
+    let base = share_base(feeds, true)?;
     let name = safe_name(&path);
-    let reply = http.post(&Upload { key: &key, name: &name, size }, &mut *body);
+    let reply = http.post(&Upload { key: &key, base: &base, name: &name, size }, &mut *body);
     let url = match reply.status {
-        201 => link_in(&reply.body).ok_or_else(|| FAILED.to_string())?,
+        201 => link_in(&reply.body, &base).ok_or_else(|| FAILED.to_string())?,
         401 | 403 => return Err(BAD_KEY.to_string()),
         413 => return Err(TOO_BIG.to_string()),
         _ => return Err(FAILED.to_string()),
@@ -207,18 +237,24 @@ pub(crate) fn share_with(
     Ok(Shared { url, copied })
 }
 
-fn share_now(id: &str) -> Result<Shared, String> {
+fn feeds_text(app: &tauri::AppHandle) -> Option<String> {
+    let dir = app.path().app_config_dir().ok()?;
+    std::fs::read_to_string(dir.join("feeds.json")).ok()
+}
+
+fn share_now(app: &tauri::AppHandle, id: &str) -> Result<Shared, String> {
+    let feeds = feeds_text(app);
     let source = crate::wall2_captures::open_for(id).map(|(path, file, size)| Source { path, size, body: Box::new(file) });
-    share_with(source, &RealStore, &RealUploader, &|t| crate::wall2_captures::copy_text(t))
+    share_with(source, feeds.as_deref(), &RealStore, &RealUploader, &|t| crate::wall2_captures::copy_text(t))
 }
 
 // Section: commands (wall2 window only; blocking work off the async thread)
 
 /// Upload one capture by id and put its short link on the clipboard. Answers the link and whether the copy worked.
 #[tauri::command]
-pub async fn wall2_captures_share(window: tauri::WebviewWindow, id: String) -> Result<Shared, String> {
+pub async fn wall2_captures_share(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String) -> Result<Shared, String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    crate::wall2_desk::off_thread(move || share_now(&id)).await
+    crate::wall2_desk::off_thread(move || share_now(&app, &id)).await
 }
 
 #[tauri::command]
@@ -228,9 +264,9 @@ pub async fn wall2_share_key_status(window: tauri::WebviewWindow) -> Result<Toke
 }
 
 #[tauri::command]
-pub async fn wall2_share_key_set(window: tauri::WebviewWindow, key: String) -> Result<(), String> {
+pub async fn wall2_share_key_set(window: tauri::WebviewWindow, app: tauri::AppHandle, key: String) -> Result<(), String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    crate::wall2_desk::off_thread(move || set_with(&RealStore, &key)).await
+    crate::wall2_desk::off_thread(move || save_key_with(&RealStore, feeds_text(&app).as_deref(), &key)).await
 }
 
 #[tauri::command]
@@ -284,11 +320,12 @@ mod tests {
         body: String,
         seen: RefCell<Vec<(String, String, u64)>>,
         read: RefCell<Vec<usize>>,
+        bases: RefCell<Vec<String>>,
     }
 
     impl Http {
         fn new(status: u16, body: &str) -> Http {
-            Http { status, body: body.to_string(), seen: RefCell::new(Vec::new()), read: RefCell::new(Vec::new()) }
+            Http { status, body: body.to_string(), seen: RefCell::new(Vec::new()), read: RefCell::new(Vec::new()), bases: RefCell::new(Vec::new()) }
         }
     }
 
@@ -297,6 +334,7 @@ mod tests {
             let mut bytes = Vec::new();
             body.read_to_end(&mut bytes).unwrap();
             self.read.borrow_mut().push(bytes.len());
+            self.bases.borrow_mut().push(up.base.to_string());
             self.seen.borrow_mut().push((up.key.to_string(), up.name.to_string(), up.size));
             Reply { status: self.status, body: self.body.clone() }
         }
@@ -313,8 +351,12 @@ mod tests {
     }
 
     fn run(source: Result<Source, String>, store: &Fake, http: &Http) -> (Result<Shared, String>, Vec<String>) {
+        run_with(None, source, store, http)
+    }
+
+    fn run_with(feeds: Option<&str>, source: Result<Source, String>, store: &Fake, http: &Http) -> (Result<Shared, String>, Vec<String>) {
         let copied = RefCell::new(Vec::new());
-        let r = share_with(source, store, http, &|t| {
+        let r = share_with(source, feeds, store, http, &|t| {
             copied.borrow_mut().push(t.to_string());
             Ok(())
         });
@@ -332,6 +374,57 @@ mod tests {
         assert_eq!(seen[0], (KEY.to_string(), "Sales_overview.png".to_string(), 1234));
         // The uploader is handed the held body itself.
         assert_eq!(*http.read.borrow(), vec![1234]);
+    }
+
+    const OWN: &str = r#"{"shareBaseUrl":"https://share.example.invalid"}"#;
+    const OWN_GOOD: &str = r#"{"url":"https://share.example.invalid/s/k7Qm2x","code":"k7Qm2x"}"#;
+
+    #[test]
+    fn a_set_base_is_used_for_the_upload_and_the_link_check() {
+        let http = Http::new(201, OWN_GOOD);
+        let (r, copied) = run_with(Some(OWN), src(10), &keyed(), &http);
+        assert_eq!(r, link("https://share.example.invalid/s/k7Qm2x"));
+        assert_eq!(copied.len(), 1);
+        assert_eq!(*http.bases.borrow(), vec!["https://share.example.invalid".to_string()]);
+        // A link on the legacy host is refused when the base is set.
+        let http = Http::new(201, GOOD);
+        let (r, copied) = run_with(Some(OWN), src(10), &keyed(), &http);
+        assert_eq!(r, Err(FAILED.to_string()));
+        assert!(copied.is_empty());
+    }
+
+    #[test]
+    fn no_base_with_a_key_keeps_the_legacy_address() {
+        let http = Http::new(201, GOOD);
+        let (r, _) = run_with(Some("{}"), src(10), &keyed(), &http);
+        assert!(r.is_ok());
+        assert_eq!(*http.bases.borrow(), vec![LEGACY_BASE.to_string()]);
+        let http = Http::new(201, GOOD);
+        assert!(run_with(None, src(10), &keyed(), &http).0.is_ok());
+    }
+
+    #[test]
+    fn a_non_https_or_invalid_base_is_refused_and_never_falls_back() {
+        for feeds in [r#"{"shareBaseUrl":"http://share.example.invalid"}"#, r#"{"shareBaseUrl":"https://share.example.invalid/api"}"#, "not json"] {
+            let http = Http::new(201, OWN_GOOD);
+            let (r, _) = run_with(Some(feeds), src(10), &keyed(), &http);
+            assert_eq!(r, Err(NOT_CONFIGURED.to_string()), "{feeds}");
+            assert!(http.seen.borrow().is_empty(), "{feeds}");
+        }
+    }
+
+    #[test]
+    fn saving_a_new_key_needs_a_base_but_a_replacement_or_a_set_base_is_fine() {
+        let none = Fake::default();
+        assert_eq!(save_key_with(&none, None, KEY), Err(NOT_CONFIGURED.to_string()));
+        assert_eq!(save_key_with(&none, Some("{}"), KEY), Err(NOT_CONFIGURED.to_string()));
+        assert_eq!(save_key_with(&none, Some(r#"{"shareBaseUrl":"http://share.example.invalid"}"#), KEY), Err(NOT_CONFIGURED.to_string()));
+        assert!(none.value.borrow().is_none());
+        assert!(save_key_with(&none, Some(OWN), KEY).is_ok());
+        // An install that already has a key can replace it without a base.
+        assert!(save_key_with(&keyed(), None, "another-upload-key-0123456789").is_ok());
+        // Deleting stays allowed whatever the config says.
+        assert!(forget_with(&keyed()).is_ok());
     }
 
     #[test]
@@ -437,7 +530,7 @@ mod tests {
             assert_eq!(r, Err(FAILED.to_string()), "{body}");
             assert!(copied.is_empty(), "{body}");
         }
-        assert_eq!(link_in(GOOD), Some("https://go-ae.org/s/k7Qm2x".to_string()));
+        assert_eq!(link_in(GOOD, LEGACY_BASE), Some("https://go-ae.org/s/k7Qm2x".to_string()));
     }
 
     #[test]
@@ -489,7 +582,7 @@ mod tests {
         assert!(answers.len() >= 7);
         for a in answers {
             assert!(!a.contains(KEY), "{a}");
-            assert!(["no-key", "bad-key", "too-big", "missing", "failed"].contains(&a.as_str()), "{a}");
+            assert!(["no-key", "bad-key", "too-big", "missing", "failed", "not-configured"].contains(&a.as_str()), "{a}");
         }
         let shown = format!("{:?}", status_with(&keyed()));
         assert!(!shown.contains(KEY));

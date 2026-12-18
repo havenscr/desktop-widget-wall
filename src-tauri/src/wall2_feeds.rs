@@ -197,7 +197,7 @@ fn validate_base_url(raw: &str, https_only: bool) -> Result<String, String> {
 }
 
 /// Read one key of `feeds.json` text. Missing file content or key is "not configured".
-fn base_from_config(json_text: Option<&str>, key: &str, https_only: bool) -> Result<String, String> {
+pub(crate) fn base_from_config(json_text: Option<&str>, key: &str, https_only: bool) -> Result<String, String> {
     let text = json_text.ok_or_else(|| NOT_CONFIGURED.to_string())?;
     let value: Value = serde_json::from_str(text).map_err(|_| "feeds.json is not valid JSON".to_string())?;
     match value.get(key).and_then(Value::as_str) {
@@ -3050,7 +3050,6 @@ fn from_feeds(i: &ConnectionInputs, has: impl Fn(&str) -> bool) -> Connections {
         calendar: i.meet_json_present,
         sonos: has("sonosBaseUrl") || home,
         keylights: keylights_present(&i.keylights) || home,
-        // G2 adds `shareBaseUrl` to feeds.json; until then the credential alone decides.
         share: has("shareBaseUrl") || credential_configured(&i.share_key),
         stagepop: credential_configured(&i.stagepop_token),
     }

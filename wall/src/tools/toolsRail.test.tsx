@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
+import { CONNECTION_IDS, useConnectionsStore, type Connections } from '../settings/connections';
 import { usePlaceStore } from '../state/places';
 import { resetTip } from '../ui/HoverTip';
 import { useSceneWeather } from '../weather/sceneSetting';
@@ -299,4 +300,16 @@ it('the drawer builds its Vibe group from the shared panel, not from a copy of t
   const src = tools.replace(/\r\n/g, '\n');
   expect(src).toContain('return <Vibe' + 'Panel tuneOpen={false} />');
   expect(src).not.toContain('role="radi' + 'ogroup"');
+});
+
+const withShare = (share: boolean) =>
+  act(() => useConnectionsStore.setState({ connections: Object.fromEntries(CONNECTION_IDS.map((id) => [id, id === 'share' ? share : true])) as Connections }));
+
+it('the share key section is hidden without a share service and shown with one', async () => {
+  withShare(false);
+  await openAt('lights');
+  expect(document.querySelector('[data-section="sharekey"]')).toBeNull();
+  withShare(true);
+  await flush();
+  expect(document.querySelector('[data-section="sharekey"]')).toBeTruthy();
 });

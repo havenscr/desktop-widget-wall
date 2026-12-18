@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { arrange, copyBitmap } from './captures';
 import { mocks } from '../bridge/tauri';
+import { CONNECTION_IDS, useConnectionsStore, type Connections } from '../settings/connections';
 import { CapturesCard } from './CapturesCard';
 import { clearThumbs, formatSize, formatWhen, loadThumb, POLL_MS, THUMB_BYTES_MAX, THUMB_EXTRA, thumbBytes, trimThumbs, type Capture } from './captures';
 
@@ -737,7 +738,7 @@ it('the capture menu has Share link with its help text, and a gone capture canno
   fireEvent.contextMenu(screen.getByRole('button', { name: /App 2/ }));
   const item = screen.getByRole('menuitem', { name: 'Share link' }) as HTMLButtonElement;
   expect(item.disabled).toBe(false);
-  expect(item.title).toContain('go-ae.org');
+  expect(item.title).toContain('your share service');
   expect(item.title).toContain('asks once more');
   fireEvent.keyDown(document, { key: 'Escape' });
   cleanup();
@@ -754,9 +755,9 @@ it('choosing Share link turns the menu into the second step and sends nothing ye
   await screen.findByText('Title 0');
   await openShare();
   expect(screen.getByText('Anyone with the link can see this.')).toBeTruthy();
-  expect(screen.getByText('Uploads to go-ae.org and copies the link.')).toBeTruthy();
+  expect(screen.getByText('Uploads to your share service and copies the link.')).toBeTruthy();
   expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Share link', 'Back']);
-  expect(goButton().title).toContain('go-ae.org');
+  expect(goButton().title).toContain('your share service');
   expect(document.activeElement).toBe(goButton());
   expect(shared).toEqual([]);
 });
@@ -891,7 +892,7 @@ it('Link copied goes away after a few seconds', async () => {
 
 it.each([
   ['no-key', 'Add the share key in Tools first.'],
-  ['bad-key', 'go-ae.org refused the share key. Check it in Tools.'],
+  ['bad-key', 'Your share service refused the share key. Check it in Tools.'],
   ['too-big', 'This file is over 100 MB.'],
   ['missing', 'This capture is gone.'],
   ['failed', 'Could not share. Try again.'],
@@ -1004,4 +1005,19 @@ it('the arrows follow the visible order after a filter change', async () => {
   press(rowButtons()[0], 'ArrowDown');
   press(rowButtons()[0], 'End');
   expect(selectedIndex()).toBe(0);
+});
+
+it('the capture menu has no Share link without a share service, and the other rows stay', async () => {
+  armShare();
+  const all = (share: boolean) => Object.fromEntries(CONNECTION_IDS.map((id) => [id, id === 'share' ? share : true])) as Connections;
+  useConnectionsStore.setState({ connections: all(false) });
+  try {
+    render(<CapturesCard />);
+    await screen.findByText('Title 0');
+    fireEvent.contextMenu(screen.getByRole('button', { name: /App 2/ }));
+    expect(screen.queryByRole('menuitem', { name: 'Share link' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Copy path' })).toBeTruthy();
+  } finally {
+    useConnectionsStore.setState({ connections: all(true) });
+  }
 });
