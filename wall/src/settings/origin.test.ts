@@ -1,6 +1,6 @@
 import bootSource from '../boot.tsx?raw';
 import { describe, expect, it } from 'vitest';
-import { LEGACY_HOME_NAME, LEGACY_LATITUDE, LEGACY_LONGITUDE, MIGRATED_PREFIX, ORIGIN_KEY, runOrigin, type MigrationStep, type OriginStorage } from './origin';
+import { LEGACY_HOME_NAME, LEGACY_LATITUDE, LEGACY_LONGITUDE, MIGRATED_PREFIX, ORIGIN_KEY, placesV1, runOrigin, type MigrationStep, type OriginStorage } from './origin';
 import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY } from './settings';
 
 function mem(initial: Record<string, string> = {}): OriginStorage & { data: Record<string, string> } {
@@ -127,16 +127,22 @@ describe('places-v1', () => {
     expect(read(s).placeNames).toEqual({ home: 'Home', office: 'Office' });
   });
 
-  it('a saved name is kept, an invalid one is replaced, and the step runs once', () => {
+  it('a saved name survives on its own (no done marker), and an invalid one is replaced', () => {
     const kept = mem({ 'wall2-x': '1', [SETTINGS_KEY]: '{"placeNames":{"home":"Flat","office":"Shed"}}' });
-    runOrigin(kept);
+    placesV1.run('legacy', kept);
     expect(read(kept).placeNames).toEqual({ home: 'Flat', office: 'Shed' });
     const bad = mem({ 'wall2-x': '1', [SETTINGS_KEY]: '{"placeNames":{"home":"  ","office":"Shed"}}' });
-    runOrigin(bad);
+    placesV1.run('legacy', bad);
     expect(read(bad).placeNames).toEqual({ home: 'Condo', office: 'Shed' });
-    bad.data[SETTINGS_KEY] = '{"placeNames":{"home":"Mine"}}';
-    runOrigin(bad);
-    expect(read(bad).placeNames.home).toBe('Mine');
+  });
+
+  it('runs once: after the first run an invalid name is not turned into Condo again', () => {
+    const s = mem({ 'wall2-x': '1' });
+    runOrigin(s);
+    expect(read(s).placeNames.home).toBe('Condo');
+    s.data[SETTINGS_KEY] = '{"placeNames":{"home":""}}';
+    runOrigin(s);
+    expect(read(s).placeNames.home).toBe('Home');
   });
 });
 

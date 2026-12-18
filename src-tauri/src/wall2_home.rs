@@ -53,15 +53,20 @@ fn valid_scene_id(id: &str) -> bool {
 }
 
 /// The scenes from `feeds.json` text. No file, bad JSON, or no `homeScenes` array: the compiled three.
-/// An array is used as it is: entries of {id, label}, bad or repeated ones dropped, at most 3 (so `[]` shows no scenes).
+/// A present key is used as it is (a non-array counts as empty): entries of {id, label}, bad or repeated ones, and any id a mood id could also be (the mood wins), dropped, at most 3 (so `[]` shows no scenes).
 fn scenes_from_config(json_text: Option<&str>) -> Scenes {
-    let Some(list) = json_text.and_then(|t| serde_json::from_str::<Value>(t).ok()).and_then(|v| v.get("homeScenes").and_then(Value::as_array).cloned()) else {
+    let Some(root) = json_text.and_then(|t| serde_json::from_str::<Value>(t).ok()) else {
         return default_scenes();
     };
+    // Only a MISSING key falls back; a present key that is not an array is an empty list.
+    let Some(key) = root.get("homeScenes") else {
+        return default_scenes();
+    };
+    let list = key.as_array().cloned().unwrap_or_default();
     let mut out: Scenes = Vec::new();
     for e in &list {
         let (Some(id), Some(label)) = (e.get("id").and_then(Value::as_str), scene_text(e, "label")) else { continue };
-        if valid_scene_id(id) && !label.chars().any(char::is_control) && !out.iter().any(|(i, _)| i == id) {
+        if valid_scene_id(id) && !valid_mood_id(id) && !label.chars().any(char::is_control) && !out.iter().any(|(i, _)| i == id) {
             out.push((id.to_string(), label));
         }
         if out.len() == MAX_SCENES {
@@ -397,23 +402,25 @@ mod tests {
         assert_eq!(scenes_from_config(None), want);
         assert_eq!(scenes_from_config(Some("not json")), want);
         assert_eq!(scenes_from_config(Some(r#"{"homeBaseUrl":"http://h"}"#)), want);
-        assert_eq!(scenes_from_config(Some(r#"{"homeScenes":"x"}"#)), want);
+        assert!(scenes_from_config(Some(r#"{"homeScenes":"x"}"#)).is_empty());
+        assert!(scenes_from_config(Some(r#"{"homeScenes":null}"#)).is_empty());
+        assert!(scenes_from_config(Some(r#"{"homeScenes":{"id":"movie_mode","label":"M"}}"#)).is_empty());
     }
 
     #[test]
     fn scenes_from_the_key_replace_the_default() {
-        let got = scenes_from_config(Some(r#"{"homeScenes":[{"id":"morning_glow","label":" Morning Glow "},{"id":"tv2","label":"TV"}]}"#));
-        assert_eq!(got, vec![("morning_glow".to_string(), "Morning Glow".to_string()), ("tv2".to_string(), "TV".to_string())]);
+        let got = scenes_from_config(Some(r#"{"homeScenes":[{"id":"morning_glow","label":" Morning Glow "},{"id":"tv_2","label":"TV"}]}"#));
+        assert_eq!(got, vec![("morning_glow".to_string(), "Morning Glow".to_string()), ("tv_2".to_string(), "TV".to_string())]);
         assert!(scenes_from_config(Some(r#"{"homeScenes":[]}"#)).is_empty());
     }
 
     #[test]
     fn bad_scene_entries_are_dropped_and_the_list_is_capped() {
         let cfg = r#"{"homeScenes":[
-            {"id":"Bad","label":"x"},{"id":"a/b","label":"x"},{"id":"ok1"},{"id":"ok1","label":"  "},{"label":"x"},"str",
-            {"id":"ok1","label":"One"},{"id":"ok1","label":"Dup"},{"id":"ok2","label":"Two"},{"id":"ok3","label":"Three"},{"id":"ok4","label":"Four"}]}"#;
+            {"id":"Bad","label":"x"},{"id":"a/b","label":"x"},{"id":"ok_1"},{"id":"ok_1","label":"  "},{"label":"x"},"str",
+            {"id":"ok_1","label":"One"},{"id":"ok_1","label":"Dup"},{"id":"ok_2","label":"Two"},{"id":"ok_3","label":"Three"},{"id":"ok_4","label":"Four"}]}"#;
         let ids: Vec<String> = scenes_from_config(Some(cfg)).into_iter().map(|(i, _)| i).collect();
-        assert_eq!(ids, vec!["ok1", "ok2", "ok3"]);
+        assert_eq!(ids, vec!["ok_1", "ok_2", "ok_3"]);
     }
 
     #[test]
@@ -423,5 +430,12 @@ mod tests {
         // A default scene is not startable once the list replaces it; it is not a mood id either (underscore).
         assert_eq!(apply_url("http://h", "movie_mode", &custom), None);
         assert!(!is_scene("movie_mode", &custom));
+    }
+
+    #[test]
+    fn a_scene_id_that_is_also_a_mood_id_is_dropped_so_the_mood_wins() {
+        let got = scenes_from_config(Some(r#"{"homeScenes":[{"id":"day","label":"Day routine"},{"id":"movie_mode","label":"Movie"}]}"#));
+        assert_eq!(got, vec![("movie_mode".to_string(), "Movie".to_string())]);
+        assert_eq!(apply_url("http://h", "day", &got).as_deref(), Some("http://h/api/moods/day/apply"));
     }
 }

@@ -1,5 +1,5 @@
 import { IconHome } from '@tabler/icons-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cleanPlaceName, DEFAULT_SETTINGS } from '../settings/settings';
 import { choosePlaceNames, usePlaceNames } from '../settings/placeNames';
 import { hover } from './hover';
@@ -12,6 +12,11 @@ export function PlaceNames() {
   const saved = usePlaceNames();
   const [home, setHome] = useState(saved.home);
   const [office, setOffice] = useState(saved.office);
+  // Follow the store when the saved names change (this block or another writer), so Save never compares against stale fields.
+  useEffect(() => {
+    setHome(saved.home);
+    setOffice(saved.office);
+  }, [saved.home, saved.office]);
   // An empty field means the default; a filled one must be valid.
   const resolve = (v: string, def: string) => (v.trim() === '' ? def : cleanPlaceName(v));
   const h = resolve(home, DEFAULT_SETTINGS.placeNames.home);
