@@ -122,7 +122,7 @@ export function Chip({ chip, row, cap, iconOnly, onClick }: { chip: ChipModel; r
  * The Office moods row at the foot of Unwind: a label, one chip per mood the home app lists, an Off chip only
  * when the home app offers it, and, only for a refusal or a failure, the amber line above the row's left part (the plain status stays a screen reader live region). It is the
  * `office-lights` slot itself: hidden states leave the empty 420 by 34 box the older rules know. Chips show
- * the home app's last read back, never the clicked value. See "Office moods" in `wall/README.md`.
+ * the home app's last read back, never the clicked value.
  */
 export function OfficeMoods() {
   const moods = useHome((s) => s.moods);

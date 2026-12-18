@@ -6,7 +6,7 @@ import { invoke } from '../bridge/tauri';
  * token; every answer is checked again here, and every failure is one fixed word.
  */
 
-/** The fixed words the native side answers with (see the table in `wall/README.md`). */
+/** The fixed words the native side answers with. */
 export const HOME_WORDS = [
   'not-configured',
   'absent',

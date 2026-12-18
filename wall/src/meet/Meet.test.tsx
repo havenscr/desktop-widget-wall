@@ -50,7 +50,7 @@ it('shows Not set up when meet.json is missing', async () => {
   render(<Meet />);
   await flush();
   expect(screen.getByText('Calendar is not connected yet.')).toBeTruthy();
-  expect(screen.getByText('Setup steps are in the Ridgeline README, section Meet.')).toBeTruthy();
+  expect(screen.getByText('Add meet.json to Ridgeline's config folder to connect a calendar.')).toBeTruthy();
   expect(screen.queryByText(/meet\.json/)).toBeNull();
 });
 

@@ -570,9 +570,9 @@ export function Accounts() {
   if (accounts.length > 0) {
     calendars = accounts.map((a) => <CalendarRow key={a.id} a={a} m={m} />);
   } else if (m.status === 'unconfigured') {
-    calendars = <Row icon={<IconCalendar size={22} aria-hidden="true" />} name="Calendar" line="Not set up" hover="Setup steps are in the Ridgeline README, section Meet." />;
+    calendars = <Row icon={<IconCalendar size={22} aria-hidden="true" />} name="Calendar" line="Not set up" hover="Add meet.json to Ridgeline's config folder to connect a calendar." />;
   } else if (m.status === 'invalid') {
-    calendars = <Row icon={<IconCalendar size={22} aria-hidden="true" />} name="Calendar" line="meet.json is not valid" tone="bad" hover="See the Meet section of the Ridgeline README." />;
+    calendars = <Row icon={<IconCalendar size={22} aria-hidden="true" />} name="Calendar" line="meet.json is not valid" tone="bad" hover="Fix or remove it in Ridgeline's config folder." />;
   } else if (m.status === 'error') {
     calendars = (
       <Row icon={<IconCalendar size={22} aria-hidden="true" />} name="Calendar" line="Could not be read" tone="bad">

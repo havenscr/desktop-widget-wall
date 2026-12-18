@@ -9,7 +9,7 @@ export type KeyKind = 'layout' | 'capture' | 'focus' | 'app' | 'agent' | 'system
 
 export const KEY_KINDS: readonly KeyKind[] = ['layout', 'capture', 'focus', 'app', 'agent', 'system'];
 
-/** Each kind's colour variable, for the README and tests; the CSS carries the same numbers. */
+/** Each kind's colour variable, for tests; the CSS carries the same numbers. */
 export const KIND_TOKEN: Record<KeyKind, string> = {
   layout: '--cyan',
   capture: '--mag',

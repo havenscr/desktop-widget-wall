@@ -4,7 +4,7 @@
 //
 // The measurement runs in the page with `?hidecheck=<mode>`: `rest` (the box, the one button in the tab order, the
 // control winning the pointer inside its own box, the declared rest colour and Hiding opacity (the declared tokens, not a
-// rendered contrast: the contrast over each place's real background is measured from stills, see wall/README.md),
+// rendered contrast: the contrast over each place's real background is measured from stills),
 // reduced motion, nothing under it),
 // `grown` (pointer on it: it grows to the left only, inside the stage, the icon and the 36 px box stay put, and it covers
 // no control and no words outside the day strip), `failed` (the same, with the failure words inside the pill) and
