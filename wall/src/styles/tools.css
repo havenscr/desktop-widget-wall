@@ -292,6 +292,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.2;
+  text-align: left;
 }
 .tools-postcol .tools-line.tools-title {
   flex: none;
@@ -299,6 +300,7 @@
   overflow: visible;
   overflow-wrap: anywhere;
   line-height: 1.2;
+  text-align: left;
 }
 .tools-postrow .tools-btn {
   flex: none;
@@ -624,8 +626,17 @@
   flex: none;
   white-space: nowrap;
 }
+.tools-conn .tools-src {
+  height: auto;
+  min-height: 36px;
+  padding: 3px 0;
+}
+/* The longest file and key texts wrap to a second line rather than run past the drawer. */
 .tools-conn-where {
-  white-space: nowrap;
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.2;
+  text-align: left;
 }
 .tools-conn-link {
   background: none;
