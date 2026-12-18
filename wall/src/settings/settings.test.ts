@@ -1,15 +1,15 @@
 import { expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, SETTINGS_KEY } from './settings';
+import { cleanPlaceLabel, DEFAULT_SETTINGS, loadSettings, placeIsStarting, saveSettings, SETTINGS_KEY } from './settings';
 
 const store = (value: string | null) => ({ getItem: (k: string) => (k === SETTINGS_KEY ? value : null) });
 
 it('defaults when nothing is saved', () => {
-  expect(loadSettings(store(null))).toEqual({ latitude: 47.68, longitude: -122.21, zenDimHour: 22, zenDimWaitMin: 10, zenMode: 'breath', zenSundownLights: false, shelfLists: [], tasksEdgeAppId: '' });
+  expect(loadSettings(store(null))).toEqual({ latitude: 47.61, longitude: -122.33, placeLabel: 'Seattle', zenDimHour: 22, zenDimWaitMin: 10, zenMode: 'breath', zenSundownLights: false, shelfLists: [], tasksEdgeAppId: '' });
   expect(loadSettings(null)).toEqual(DEFAULT_SETTINGS);
 });
 
 it('overrides field by field and ignores bad values', () => {
-  expect(loadSettings(store('{"latitude":40.7}'))).toEqual({ ...DEFAULT_SETTINGS, latitude: 40.7 });
+  expect(loadSettings(store('{"latitude":12.34}'))).toEqual({ ...DEFAULT_SETTINGS, latitude: 12.34, placeLabel: '' });
   expect(loadSettings(store('{"latitude":"x","longitude":999}'))).toEqual(DEFAULT_SETTINGS);
   expect(loadSettings(store('not json'))).toEqual(DEFAULT_SETTINGS);
 });
@@ -51,4 +51,30 @@ it('saveSettings keeps what else is stored', () => {
   mem[SETTINGS_KEY] = 'not json';
   saveSettings({ zenSundownLights: true }, st);
   expect(JSON.parse(mem[SETTINGS_KEY])).toEqual({ zenSundownLights: true });
+});
+
+it('a saved place keeps its own name, or none; the starting name belongs to the starting place only', () => {
+  const saved = loadSettings(store('{"latitude":12.34,"longitude":56.78,"placeLabel":"  Testville, Northshire "}'));
+  expect(saved).toMatchObject({ latitude: 12.34, longitude: 56.78, placeLabel: 'Testville, Northshire' });
+  expect(loadSettings(store('{"latitude":12.34,"longitude":56.78}')).placeLabel).toBe('');
+  expect(loadSettings(store('{"placeLabel":"Testville"}')).placeLabel).toBe('Seattle');
+});
+
+it('a place name is trimmed, 1 to 80 characters, with no control characters', () => {
+  expect(cleanPlaceLabel(' A ')).toBe('A');
+  expect(cleanPlaceLabel('x'.repeat(80))).toBe('x'.repeat(80));
+  for (const bad of ['', '   ', 'x'.repeat(81), 'a\nb', 'a\u0000b', 5, null]) expect(cleanPlaceLabel(bad)).toBeNull();
+});
+
+it('the place is the starting one until a latitude is saved', () => {
+  expect(placeIsStarting(store(null))).toBe(true);
+  expect(placeIsStarting(store('not json'))).toBe(true);
+  expect(placeIsStarting(store('{"latitude":"x"}'))).toBe(true);
+  expect(placeIsStarting(store('{"latitude":12.34}'))).toBe(false);
+});
+
+it('saves a place next to the other settings', () => {
+  const mem: Record<string, string> = { [SETTINGS_KEY]: '{"zenMode":"sundown"}' };
+  saveSettings({ latitude: 12.34, longitude: 56.78, placeLabel: 'Testville' }, { getItem: (k) => mem[k] ?? null, setItem: (k, v) => void (mem[k] = v) });
+  expect(JSON.parse(mem[SETTINGS_KEY])).toEqual({ zenMode: 'sundown', latitude: 12.34, longitude: 56.78, placeLabel: 'Testville' });
 });

@@ -600,3 +600,14 @@
 .tools-panel .tools-sky-label {
   opacity: 1;
 }
+
+/* The Location group: a long town name or region gives way with an ellipsis (the full name is in its hover card). */
+.tools-place .tools-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tools-place .tools-btn {
+  flex: none;
+}

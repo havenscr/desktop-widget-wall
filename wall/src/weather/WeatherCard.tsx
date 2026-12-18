@@ -1,4 +1,5 @@
 import { staleText, weatherFailureText } from './model';
+import { usePlace } from '../settings/place';
 import { useWeather, type WeatherState } from './useWeather';
 import { WeatherIcon } from './WeatherIcon';
 
@@ -55,15 +56,20 @@ export function WeatherCardView({ state }: { state: WeatherState }) {
 /**
  * The weather after the date on Work: icon, temperature and a short condition ("58°,
  * clearing"). Empty until a reading, and hidden while the reading is stale, since the
- * line has no room to show its age (the centre card does).
+ * line has no room to show its age (the centre card does). While the place is the starting one
+ * (nothing picked in Tools yet) it names the place instead of the condition ("58° in Seattle").
  */
 export function WeatherLine({ state }: { state: WeatherState }) {
   const r = state.reading;
+  const place = usePlace((p) => (p.starting ? p.label : ''));
   if (!r || staleText(r.fetchedAt, state.now)) return null;
+  // The starting place replaces the condition words (the icon still shows it), so the line is no
+  // longer than today's and never runs under the Agents card.
+  const text = place ? `${r.temp}° in ${place}` : `${r.temp}°, ${r.look.label.toLowerCase()}`;
   return (
-    <span className="wx-line" aria-label={`Weather ${r.temp} degrees, ${r.look.label}`}>
+    <span className="wx-line" aria-label={`Weather ${r.temp} degrees, ${r.look.label}${place ? `, ${place}` : ''}`}>
       <WeatherIcon name={r.look.icon} size={24} />
-      {`${r.temp}°, ${r.look.label.toLowerCase()}`}
+      {text}
     </span>
   );
 }

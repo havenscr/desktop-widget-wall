@@ -425,6 +425,11 @@ state('work', 'tools: open', 'tools=1');
 state('work', 'tools: ringed accounts', 'tools=accounts');
 state('work', 'tools: account signed out', 'meet=signedout&tools=1');
 state('work', 'tools: sources failing', 'agents=down&weather=stale&tools=1');
+// The Location group: the starting place, then a search with answers, with none, and failed.
+state('work', 'tools: location default', 'tools=location');
+state('work', 'tools: location search results', 'tools=location&placesearch=results');
+state('work', 'tools: location no results', 'tools=location&placesearch=none');
+state('work', 'tools: location search failed', 'tools=location&placesearch=failed');
 state('work', 'tools: keys refused', 'keys=refused&tools=health');
 state('work', 'tools: no keys file', 'source=default&tools=health');
 state('work', 'tools: Spotify not set up', 'spotify=off&tools=1');
@@ -836,6 +841,10 @@ const EXPECT = [
   ['work', 'tools: ringed accounts', ['Accounts', 'Health', 'Display']],
   ['work', 'tools: account signed out', ['Work calendar', 'Second calendar', 'Signed out', 'Sign in']],
   ['work', 'tools: sources failing', ['Sources', 'never']],
+  ['work', 'tools: location default', ['Until you pick a place', 'Seattle, the starting place', '58° in Seattle']],
+  ['work', 'tools: location search results', ['Bellevue', 'Nebraska, United States', 'Search sends only the words you type']],
+  ['work', 'tools: location no results', 'No town found'],
+  ['work', 'tools: location search failed', ['could not be read', 'Retry']],
   ['work', 'tools: keys refused', 'Your keys were refused: app 3, key 7'],
   ['work', 'tools: no keys file', 'Using the default keys'],
   ['work', 'tools: Spotify not set up', ['Spotify', 'Not set up']],

@@ -37,6 +37,11 @@ function crossing(a: number, b: number): number {
 
 const cache = new Map<number, SunTimes>();
 
+/** The place changed: the cached days belong to the old one. */
+export function forgetSunTimes(): void {
+  cache.clear();
+}
+
 /**
  * Sunrise and sunset on the local day holding `ms`, at the horizon's own place (the
  * renderer's `sun()`). Scans the day in 20 minute steps for the sign changes, then

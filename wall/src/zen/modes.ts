@@ -36,7 +36,7 @@ export const SUNDOWN_AFTER_MS = 60 * 60_000;
 /** The sun's altitude and bearing at a wall time, as the renderer's `sun` gives it. */
 export type SunFn = (ms: number) => { alt: number; az: number };
 
-/** The wall's horizon is drawn for Seattle (`LAT` and `LON` in the renderer), so a "day" is a Pacific day, whatever zone this PC is set to. */
+/** The wall's "day" is a Pacific day (the horizon's place is a setting, `setSunPlace`, and starts on Seattle), whatever zone this PC is set to. */
 export const HOME_TZ = 'America/Los_Angeles';
 
 const homeParts = new Intl.DateTimeFormat('en-US', { timeZone: HOME_TZ, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });

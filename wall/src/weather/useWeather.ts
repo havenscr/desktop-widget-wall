@@ -56,6 +56,8 @@ let reader: WeatherReader = nativeReader;
 let blockedUntil = 0;
 /** Which of the 15, 30 and 60 minute waits comes next after a 429. */
 let backoffStep = 0;
+/** The place picked this run, kept in memory so a store that could not save it still gets its weather. */
+let pickedPlace: { latitude: number; longitude: number } | null = null;
 /** The highest temperature seen today (with its local date), for the second source's evening high. In memory only. */
 let seenToday: { date: string; high: number } | null = null;
 
@@ -122,13 +124,15 @@ async function run(force = false): Promise<void> {
   lastAttempt = started;
   useWeatherStore.setState({ attemptedAt: started });
   try {
-    const s = loadSettings();
+    const s = pickedPlace ?? loadSettings();
     let reading: WeatherReading | null = null;
     let failure: WeatherFailure;
     if (!force && started < blockedUntil) {
       failure = 'http 429';
     } else {
       const first = await attempt('open-meteo', s.latitude, s.longitude);
+      // A place change while this waited: its answer (and any 429) belongs to the old place.
+      if (mine !== epoch) return;
       if (typeof first !== 'string') {
         blockedUntil = 0;
         backoffStep = 0;
@@ -151,6 +155,7 @@ async function run(force = false): Promise<void> {
     }
     if (!reading && asksSecondSource(failure)) {
       const second = await attempt('nws', s.latitude, s.longitude);
+      if (mine !== epoch) return;
       if (typeof second !== 'string') reading = second;
     }
     if (mine !== epoch) return;
@@ -200,6 +205,23 @@ function leave(): void {
   inFlight = false;
 }
 
+/**
+ * The place changed (Tools, Location): drop the reading and any fetch on its way (they belong to the
+ * old place) and read for the new one now. The picked place is kept in memory (a store that cannot save it still gets its weather); an unpicked one is read from settings on every try.
+ */
+export function placeChanged(place?: { latitude: number; longitude: number }): void {
+  if (place) pickedPlace = { latitude: place.latitude, longitude: place.longitude };
+  epoch += 1;
+  inFlight = false;
+  lastAttempt = null;
+  blockedUntil = 0;
+  backoffStep = 0;
+  seenToday = null;
+  useWeatherStore.setState({ reading: null, failed: false, failure: null, attemptedAt: null, nextTryAt: null });
+  // Only while something is showing the weather; a mount after this fetches anyway.
+  if (users > 0) void run(true);
+}
+
 /** Forget everything. For tests only. */
 export function resetWeatherStore(): void {
   if (timer !== null) clearInterval(timer);
@@ -212,6 +234,7 @@ export function resetWeatherStore(): void {
   backoffStep = 0;
   seenToday = null;
   reader = nativeReader;
+  pickedPlace = null;
   useWeatherStore.setState(initial(), true);
 }
 

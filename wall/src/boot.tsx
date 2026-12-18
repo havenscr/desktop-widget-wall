@@ -1,3 +1,6 @@
+// First, before any module that reads localStorage when it loads (the stores): the install origin and its one-time steps.
+import './settings/origin';
+import './settings/place';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';

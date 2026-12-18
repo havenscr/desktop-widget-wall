@@ -1,12 +1,15 @@
 import { DEFAULT_ZEN_MODE, isZenMode, type ZenMode } from '../zen/modes';
 import { CUSTOM_MIN, DEFAULT_INTENSITY, DEFAULT_LIGHT_SYNC, INTENSITIES, INTENSITY_IDS, DEFAULT_PALETTE, clampCustom, clampSettings, clampUi, isPaletteId, sameAsPreset, type IntensityId, type PresetValues, type LightSyncSettings, type LightsUi, type PaletteId } from '../studio/lightsync/model';
 
-/** Wall 2 settings, read from localStorage. No settings screen yet. */
+/** Wall 2 settings, read from localStorage. Tools writes the ones it has a control for (`saveSettings`); the rest are saved by hand. */
 export const SETTINGS_KEY = 'wall2-settings';
 
 export interface Settings {
+  /** The place weather, sunrise and sunset and the sky follow. A fresh install starts on Seattle until one is picked in Tools. */
   latitude: number;
   longitude: number;
+  /** The name of that place ("Seattle", "Bellevue, Washington"); empty for a place saved before names existed. */
+  placeLabel: string;
   /** Zen dims by itself from this local hour (18 to 23) until 6 AM, once the wall has been quiet. */
   zenDimHour: number;
   /** Quiet minutes on the wall (1 to 60) before Zen dims by itself. */
@@ -24,7 +27,14 @@ export interface Settings {
 /** The shape of an Edge app id: exactly 32 letters a to p (Rust checks the same). */
 export const EDGE_APP_ID_RE = /^[a-p]{32}$/;
 
-export const DEFAULT_SETTINGS: Settings = { latitude: 47.68, longitude: -122.21, zenDimHour: 22, zenDimWaitMin: 10, zenMode: DEFAULT_ZEN_MODE, zenSundownLights: false, shelfLists: [], tasksEdgeAppId: '' };
+export const DEFAULT_SETTINGS: Settings = { latitude: 47.61, longitude: -122.33, placeLabel: 'Seattle', zenDimHour: 22, zenDimWaitMin: 10, zenMode: DEFAULT_ZEN_MODE, zenSundownLights: false, shelfLists: [], tasksEdgeAppId: '' };
+
+/** A place name: trimmed, 1 to 80 characters, no control characters; else null. */
+export function cleanPlaceLabel(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  return t.length > 0 && [...t].length <= 80 && !/\p{Cc}/u.test(t) ? t : null;
+}
 
 function validInt(v: unknown, min: number, max: number): v is number {
   return validNumber(v, min, max) && Number.isInteger(v);
@@ -42,7 +52,11 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null = safeStor
     if (!raw) return out;
     const saved = JSON.parse(raw) as Record<string, unknown> | null;
     if (saved && typeof saved === 'object') {
-      if (validNumber(saved.latitude, -90, 90)) out.latitude = saved.latitude;
+      if (validNumber(saved.latitude, -90, 90)) {
+        out.latitude = saved.latitude;
+        // A saved place keeps its own name; one saved before names existed has none (the starting name is not its).
+        out.placeLabel = cleanPlaceLabel(saved.placeLabel) ?? '';
+      }
       if (validNumber(saved.longitude, -180, 180)) out.longitude = saved.longitude;
       if (validInt(saved.zenDimHour, 18, 23)) out.zenDimHour = saved.zenDimHour;
       if (validInt(saved.zenDimWaitMin, 1, 60)) out.zenDimWaitMin = saved.zenDimWaitMin;
@@ -66,7 +80,7 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null = safeStor
 }
 
 /** Saves one or more settings next to the others already stored (unknown keys are kept). A blocked store keeps the choice until the page closes. */
-export function saveSettings(patch: Partial<Pick<Settings, 'zenMode' | 'zenSundownLights' | 'tasksEdgeAppId'>>, storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()): void {
+export function saveSettings(patch: Partial<Pick<Settings, 'zenMode' | 'zenSundownLights' | 'tasksEdgeAppId' | 'latitude' | 'longitude' | 'placeLabel'>>, storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()): void {
   try {
     if (!storage) return;
     let saved: Record<string, unknown> = {};
@@ -79,6 +93,17 @@ export function saveSettings(patch: Partial<Pick<Settings, 'zenMode' | 'zenSundo
     storage.setItem(SETTINGS_KEY, JSON.stringify({ ...saved, ...patch }));
   } catch {
     /* a full or blocked store */
+  }
+}
+
+/** True while no place has been saved: the wall is on the starting place (Seattle on a fresh install). */
+export function placeIsStarting(storage: Pick<Storage, 'getItem'> | null = safeStorage()): boolean {
+  try {
+    const raw = storage?.getItem(SETTINGS_KEY);
+    const saved = raw ? (JSON.parse(raw) as Record<string, unknown> | null) : null;
+    return !(saved && typeof saved === 'object' && validNumber(saved.latitude, -90, 90));
+  } catch {
+    return true;
   }
 }
 

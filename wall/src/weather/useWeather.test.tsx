@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import { BACKOFF_MS } from './model';
 import { WeatherCard } from './WeatherCard';
-import { FETCH_TIMEOUT_MS, KEEP_READING_MS, refreshWeather, resetWeatherStore, useWeather, useWeatherStore, type WeatherReader } from './useWeather';
+import { FETCH_TIMEOUT_MS, KEEP_READING_MS, placeChanged, refreshWeather, resetWeatherStore, useWeather, useWeatherStore, type WeatherReader } from './useWeather';
 
 const body = {
   current: { time: '2026-11-11T10:15', temperature_2m: 57.6, weather_code: 3, is_day: 1 },
@@ -316,4 +316,56 @@ it('sets the windy flag from the reading before it: on at a gust of 30, held at 
     await refreshWeather();
   });
   expect(useWeatherStore.getState().reading?.windy).toBe(false);
+});
+
+it('a place change while a request is pending: the old 429 does not lengthen the new place wait', async () => {
+  vi.useFakeTimers();
+  let refuse: (e: unknown) => void = () => {};
+  let n = 0;
+  let ranAt = 0;
+  const read: WeatherReader = (source) => {
+    n += 1;
+    if (n === 1) return new Promise<string>((_, rej) => (refuse = rej));
+    if (n === 2) return ok(); // the new place, read at once
+    if (source === 'open-meteo') {
+      ranAt = Date.now();
+      return Promise.reject('http 429');
+    }
+    return Promise.reject('http 404');
+  };
+  renderHook(() => useWeather(read));
+  await act(async () => {});
+  placeChanged({ latitude: 11, longitude: 22 });
+  await act(async () => {});
+  // the old place's request now answers 429: it must change no shared state
+  await act(async () => refuse('http 429'));
+  // the next scheduled (not forced) try for the new place meets a 429 and waits the first step, not the second
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(16 * 60_000);
+  });
+  expect(ranAt).toBeGreaterThan(0);
+  expect(useWeatherStore.getState().nextTryAt).toBe(ranAt + BACKOFF_MS[0]);
+});
+
+it('a picked place that could not be saved is still the one the weather asks for', async () => {
+  const { choosePlace, usePlace } = await import('../settings/place');
+  const real = Storage.prototype.setItem;
+  Storage.prototype.setItem = () => {
+    throw new Error('quota');
+  };
+  const seen: number[] = [];
+  const read: WeatherReader = async (_s, lat) => {
+    seen.push(lat);
+    return ok();
+  };
+  try {
+    renderHook(() => useWeather(read));
+    await act(async () => {});
+    choosePlace({ latitude: 47.6, longitude: -122.2, label: 'Bellevue' });
+    await act(async () => {});
+    expect(usePlace.getState()).toMatchObject({ latitude: 47.6, label: 'Bellevue', starting: false });
+    expect(seen[seen.length - 1]).toBe(47.6);
+  } finally {
+    Storage.prototype.setItem = real;
+  }
 });

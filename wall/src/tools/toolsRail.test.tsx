@@ -247,10 +247,10 @@ it('a status read that never answers times out to Could not check after 15 s, ne
   expect(document.querySelector('[data-rail-status="accounts"]')?.className).toContain('bad');
 });
 
-it('Vibe is the fifth group, after Display, and its list line reads back the Mountain dance level', async () => {
+it('Vibe is the sixth group, after Location, and its list line reads back the Mountain dance level', async () => {
   localStorage.clear();
   resetVibeStore();
-  expect(GROUPS.map((g) => g.id)).toEqual(['accounts', 'health', 'lights', 'display', 'vibe']);
+  expect(GROUPS.map((g) => g.id)).toEqual(['accounts', 'health', 'lights', 'display', 'location', 'vibe']);
   expect(groupOf('vibe')).toBe('vibe');
   await openAt('vibe');
   expect(open()).toEqual(['vibe']);

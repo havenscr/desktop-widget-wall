@@ -107,6 +107,7 @@ mod wall2_stagepop_cmd;
 mod wall2_keylights;
 mod wall2_keylights_cmd;
 mod wall2_weather;
+mod wall2_place;
 use audio_analysis::{AudioAnalyzer, AudioLevels};
 
 // ================================================================
@@ -2660,6 +2661,7 @@ pub fn run() {
             wall2_feeds::wall2_tasks_board,
             wall2_feeds::wall2_tasks_lists,
             wall2_weather::wall2_weather,
+            wall2_place::wall2_place_search,
             wall2_feeds::wall2_task_done,
             wall2_feeds::wall2_task_add,
             wall2_feeds::wall2_task_list,

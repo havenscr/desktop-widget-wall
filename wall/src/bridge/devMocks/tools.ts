@@ -1,15 +1,23 @@
 import { GROUP_KEY, useToolsStore, type ToolsFocus } from '../../tools/store';
 
-const FOCUS: readonly string[] = ['accounts', 'keylights', 'desktoken', 'sharekey', 'stagepop', 'health', 'lights', 'display', 'vibe'];
+const FOCUS: readonly string[] = ['accounts', 'keylights', 'desktoken', 'sharekey', 'stagepop', 'health', 'lights', 'display', 'location', 'vibe'];
 import { mocks } from '../tauri';
+import { usePlace } from '../../settings/place';
+import { usePlaceSearch, type FoundPlace } from '../../tools/placeSearch';
 import { knob } from './long';
+
+const PLACES_FOUND: FoundPlace[] = [
+  { name: 'Bellevue', region: 'Washington', country: 'United States', latitude: 12.34, longitude: 56.78 },
+  { name: 'Bellevue', region: 'Nebraska', country: 'United States', latitude: 23.45, longitude: 67.89 },
+];
 
 /**
  * Dev only: the Tools drawer's knobs for review stills.
  *
  *   ?tools=1          open the drawer on load (on the group this browser had open last)
  *   ?tools=accounts   open at Accounts and ring it; `keylights`, `desktoken`, `sharekey` and `stagepop` ring their block;
- *                     `health`, `lights` and `display` open that group
+ *                     `health`, `lights`, `display` and `location` open that group
+ *   ?tools=location&placesearch=results|none|failed   the Location group with a search already answered
  *   ?keys=refused     `wall2_keys_summary` refuses the file with a long reason
  *   (`?source=default` is the existing knob for "no keys.json")
  *
@@ -17,6 +25,19 @@ import { knob } from './long';
  * Registered after every other mock, so a knob wins. A no-op without knobs.
  */
 export function registerToolsMocks(): void {
+  // The town search: two invented answers for any words, none for "none", a failure for "fail".
+  mocks.set('wall2_place_search', (args) => {
+    const q = String(args?.query ?? '').toLowerCase();
+    if (q === 'fail') throw 'unavailable';
+    return q === 'none' ? [] : PLACES_FOUND;
+  });
+  const found = knob('placesearch');
+  if (found) {
+    // A picked place (the page only; nothing is saved), so the note reads as it does once a place is set.
+    usePlace.setState({ latitude: 12.34, longitude: 56.78, label: 'Seattle, Washington', starting: false });
+    const status = found === 'failed' ? 'failed' : 'done';
+    usePlaceSearch.setState({ query: found === 'results' ? 'Bellev' : 'Zzyzx', status, results: found === 'results' ? PLACES_FOUND : [] });
+  }
   if (knob('keys') === 'refused') {
     mocks.set('wall2_keys_summary', () => {
       throw 'app 3, key 7: chord is not in the allowed key list, so the whole file was refused and the built-in keys stay in use until it is fixed';
