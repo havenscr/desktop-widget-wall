@@ -21,7 +21,9 @@ it('lists the nine connectors in order with their file and key', () => {
   expect(rows).toEqual(['Tasks', 'Home', 'Agents', 'Brief and Ask', 'Calendar', 'Sonos', 'Studio lights', 'Share', 'Stage pop-out']);
   expect(screen.getByText('feeds.json · tasksBaseUrl')).toBeTruthy();
   expect(screen.getByText('meet.json · accounts')).toBeTruthy();
-  expect(screen.getByText('Tools · share key')).toBeTruthy();
+  expect(screen.getByText('feeds.json · sonosBaseUrl or homeBaseUrl')).toBeTruthy();
+  expect(screen.getByText('Tools · key light addresses or homeBaseUrl')).toBeTruthy();
+  expect(screen.getByText('Tools · share key or shareBaseUrl')).toBeTruthy();
 });
 
 it('all true reads 9 of 9, all Set up', () => {

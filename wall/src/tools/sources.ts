@@ -330,7 +330,9 @@ export function resetRetries(): void {
 
 /** Read the hook-held sources whose screen is not open (nothing else reads them then), once each. Box is not one: the agents poll carries it. */
 export function readUnmountedSources(): void {
-  for (const id of ['tasks', 'sound'] as const) if (!retryFor(id)) void retrySource(id);
+  const c = useConnectionsStore.getState().connections;
+  // A connector never set up has nothing to read (and no Health row), so its probe is skipped.
+  for (const id of ['tasks', 'sound'] as const) if ((id === 'tasks' ? c.tasks : c.sonos) && !retryFor(id)) void retrySource(id);
 }
 
 /** "10:22 AM", or "never". */

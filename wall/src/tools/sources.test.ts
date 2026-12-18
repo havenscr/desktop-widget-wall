@@ -5,6 +5,7 @@ import { ALARM_MAX_AGE_MS } from '../home/useSecurity';
 import { REFRESH_MS as WEATHER_REFRESH_MS } from '../weather/model';
 import { registerRetry, reportRead, resetReports, useReportStore } from './reports';
 import { RETRY_CEILING_MS, buildSources, dropUnset, readText, readUnmountedSources, resetRetries, retrySource, type SourceSnapshot } from './sources';
+import { useConnectionsStore } from '../settings/connections';
 import type { AgentsState } from '../agents/useAgents';
 
 const NOW = Date.parse('2026-11-12T17:00:00Z');
@@ -203,6 +204,22 @@ it('opening the drawer reads only the hook-held sources nobody has mounted', asy
   expect(machines).not.toHaveBeenCalled();
   expect(sonos).not.toHaveBeenCalled();
   off();
+});
+
+it('opening the drawer skips the tasks read without tasks and the sound read without sonos', async () => {
+  const tasks = vi.fn(() => []);
+  const sonos = vi.fn(() => ({}));
+  mocks.set('wall2_tasks_next', tasks);
+  mocks.set('wall2_sonos_summary', sonos);
+  const all = useConnectionsStore.getState().connections;
+  useConnectionsStore.setState({ connections: { ...all, tasks: false, sonos: false } });
+  await act(async () => {
+    readUnmountedSources();
+    await Promise.resolve();
+  });
+  expect(tasks).not.toHaveBeenCalled();
+  expect(sonos).not.toHaveBeenCalled();
+  useConnectionsStore.setState({ connections: all });
 });
 
 it('one Retry at a time per source: calls while one runs share it and make one native read', async () => {

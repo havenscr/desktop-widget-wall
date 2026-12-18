@@ -6,6 +6,7 @@ import { resetTip } from '../ui/HoverTip';
 import { useSceneWeather } from '../weather/sceneSetting';
 import { DEFAULT_LOOKS } from '../unwind/watch/looks';
 import { useWatchStore } from '../unwind/watch/store';
+import { useConnectionsStore } from '../settings/connections';
 import { resetKeysFeed } from '../work/keysFeed';
 import { resetReports } from './reports';
 import { resetRetries } from './sources';
@@ -207,6 +208,23 @@ it('a refused keys file counts toward Health', async () => {
   await flush(500);
   expect(lines().health).toMatch(/need a look$/);
   expect(document.querySelector('[data-rail-status="health"]')?.className).toContain('bad');
+});
+
+it('Health drops a failing Tasks row when tasks is not set up, and still counts it when it is', async () => {
+  mocks.set('wall2_tasks_next', () => {
+    throw 'not-configured';
+  });
+  const none = { tasks: false, home: false, agents: false, brief: false, calendar: false, sonos: false, keylights: false, share: false, stagepop: false };
+  useConnectionsStore.setState({ connections: { ...none, tasks: true } });
+  await openAt('health');
+  await flush(500);
+  expect(document.querySelector('[data-source="tasks"]')).not.toBeNull();
+  expect(lines().health).toBe('1 need a look');
+  act(() => useConnectionsStore.setState({ connections: none }));
+  await flush(500);
+  expect(document.querySelector('[data-source="tasks"]')).toBeNull();
+  expect(lines().health).toBe('All fresh');
+  useConnectionsStore.setState({ connections: Object.fromEntries(Object.keys(none).map((k) => [k, true])) as typeof none });
 });
 
 it('every rail tab carries a hover tip and the panel title matches the group', async () => {

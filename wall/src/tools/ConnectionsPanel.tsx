@@ -9,9 +9,9 @@ export const CONNECTORS: readonly { id: ConnectionId; name: string; file: string
   { id: 'agents', name: 'Agents', file: 'feeds.json', key: 'omniHelperUrl' },
   { id: 'brief', name: 'Brief and Ask', file: 'feeds.json', key: 'briefHelperUrl' },
   { id: 'calendar', name: 'Calendar', file: 'meet.json', key: 'accounts' },
-  { id: 'sonos', name: 'Sonos', file: 'feeds.json', key: 'sonosBaseUrl' },
-  { id: 'keylights', name: 'Studio lights', file: 'Tools', key: 'key light addresses', link: 'keylights' },
-  { id: 'share', name: 'Share', file: 'Tools', key: 'share key', link: 'sharekey' },
+  { id: 'sonos', name: 'Sonos', file: 'feeds.json', key: 'sonosBaseUrl or homeBaseUrl' },
+  { id: 'keylights', name: 'Studio lights', file: 'Tools', key: 'key light addresses or homeBaseUrl', link: 'keylights' },
+  { id: 'share', name: 'Share', file: 'Tools', key: 'share key or shareBaseUrl', link: 'sharekey' },
   { id: 'stagepop', name: 'Stage pop-out', file: 'Tools', key: 'pairing code', link: 'stagepop' },
 ];
 
@@ -40,7 +40,7 @@ export function ConnectionsPanel() {
               <span className="tools-srcname">{x.name}</span>
               <span className="tools-line">{on ? 'Set up' : 'Not set up'}</span>
               {x.link ? (
-                <button type="button" className="tools-faint tools-conn-where tools-conn-link" {...hover(x.id === 'share' ? 'Open the share key in Tools. The share service address is feeds.json · shareBaseUrl.' : `Open ${x.key} in Tools`)} onClick={() => open(x.link)}>
+                <button type="button" className="tools-faint tools-conn-where tools-conn-link" {...hover(x.id === 'share' ? 'Open the share key in Tools. The share service address is feeds.json · shareBaseUrl.' : 'Open the key light addresses in Tools')} onClick={() => open(x.link)}>
                   {where}
                 </button>
               ) : (
