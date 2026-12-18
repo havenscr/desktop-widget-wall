@@ -24,7 +24,7 @@ cargo test --manifest-path src-tauri/Cargo.toml     # needs wall/dist to exist
 npm run build                                       # tauri build (installers, Windows)
 ```
 
-CI: `.github/workflows/build-windows.yml` validates every pull request and push to main (the `wall/` checks and `cargo test`). Installers are built only by running the workflow by hand; they upload as the `ridgeline-windows` artifact, kept 14 days. Fit checks and the gallery (`WALL_CHROME`, `wall/.gallery/`) are not in CI; see the guide.
+CI: `.github/workflows/build-windows.yml` validates every pull request and push to main (the `wall/` checks and `cargo test`). Installers are built on every push to main and on a hand run; they upload as the `ridgeline-windows` artifact, kept 14 days. Fit checks and the gallery (`WALL_CHROME`, `wall/.gallery/`) are not in CI; see the guide.
 
 Tests that read `lib.rs` as text (in `wall2_media.rs`, `wall2_lightsync/mod.rs`, and `wall/src`) expect code to stay where it is: do not move code out of `lib.rs` without checking them.
 
