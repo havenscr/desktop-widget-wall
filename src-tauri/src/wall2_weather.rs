@@ -443,13 +443,13 @@ mod tests {
         }
         // Whole numbers with and without a space, mixed with decimals, signs, brackets and key=value forms.
         let cases = [
-            (r#"{"reason":"No data for 47, -122 today"}"#, "No data for today"),
-            (r#"{"reason":"No data for 47,-122 today"}"#, "No data for today"),
-            (r#"{"reason":"No data for 47.6, -122 today"}"#, "No data for today"),
-            (r#"{"reason":"No data for 47 -122.33 today"}"#, "No data for today"),
-            (r#"{"reason":"Bad point (47,-122) or +47 or -122"}"#, "Bad point or or"),
-            (r#"{"reason":"Out of range lat=47 lon=-122"}"#, "Out of range lat lon"),
-            (r#"{"reason":"latitude=47.5&longitude=-122.5 rejected"}"#, "latitude longitude rejected"),
+            (r#"{"reason":"No data for 12, -56 today"}"#, "No data for today"),
+            (r#"{"reason":"No data for 12,-56 today"}"#, "No data for today"),
+            (r#"{"reason":"No data for 12.3, -56 today"}"#, "No data for today"),
+            (r#"{"reason":"No data for 12 -56.78 today"}"#, "No data for today"),
+            (r#"{"reason":"Bad point (12,-56) or +12 or -56"}"#, "Bad point or or"),
+            (r#"{"reason":"Out of range lat=12 lon=-56"}"#, "Out of range lat lon"),
+            (r#"{"reason":"latitude=12.5&longitude=-56.5 rejected"}"#, "latitude longitude rejected"),
             (r#"{"reason":"Limit 10000 per day"}"#, "Limit per day"),
         ];
         for (body, kept) in cases {

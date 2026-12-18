@@ -200,6 +200,22 @@ function leave(): void {
   inFlight = false;
 }
 
+/**
+ * The place changed (Tools, Location): drop the reading and any fetch on its way (they belong to the
+ * old place) and read for the new one now. Settings are read fresh on every try, so nothing else carries over.
+ */
+export function placeChanged(): void {
+  epoch += 1;
+  inFlight = false;
+  lastAttempt = null;
+  blockedUntil = 0;
+  backoffStep = 0;
+  seenToday = null;
+  useWeatherStore.setState({ reading: null, failed: false, failure: null, attemptedAt: null, nextTryAt: null });
+  // Only while something is showing the weather; a mount after this fetches anyway.
+  if (users > 0) void run(true);
+}
+
 /** Forget everything. For tests only. */
 export function resetWeatherStore(): void {
   if (timer !== null) clearInterval(timer);

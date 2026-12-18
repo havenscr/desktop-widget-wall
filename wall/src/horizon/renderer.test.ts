@@ -1,20 +1,30 @@
-import { describe, expect, it } from 'vitest';
-import { css, draw, hash, pal, peaks, peaksOf, spec, sun, when, type HorizonDrawOptions, type HorizonGrid } from './renderer';
+import { afterEach, describe, expect, it } from 'vitest';
+import { css, draw, hash, pal, peaks, peaksOf, setSunPlace, spec, sun, when, type HorizonDrawOptions, type HorizonGrid } from './renderer';
 import { CAMERAS, type CameraPreset } from './cameras';
 import { echoPaths, pathContext, recordingContext } from './canvasStub';
 
 describe('sun', () => {
-  // Expected values come from the original horizon.js with LAT 47.68 and LON -122.21, run in Node (see the pull request body).
-  it('matches the reference at noon on 2026-11-11 (Pacific)', () => {
+  // The maths did not change when the place became a setting: these values pin it at an invented place (the saved place is passed in with `setSunPlace`).
+  afterEach(() => setSunPlace(47.61, -122.33));
+
+  it('pins the sun at noon on 2026-11-11 (UTC-8) for a given place', () => {
+    setSunPlace(12.34, 56.78);
     const s = sun(when(2026, 11, 11, 12));
-    expect(s.az).toBeCloseTo(181.86662909037594, 9);
-    expect(s.alt).toBeCloseTo(24.714265598607472, 9);
+    expect(s.az).toBeCloseTo(172.03880793656094, 9);
+    expect(s.alt).toBeCloseTo(-84.70150788231687, 9);
   });
 
-  it('matches the reference late on a June night, sun below the horizon', () => {
+  it('pins the sun late on a June night for a given place', () => {
+    setSunPlace(12.34, 56.78);
     const s = sun(when(2026, 6, 21, 21.5));
-    expect(s.az).toBeCloseTo(322.9963129158583, 9);
-    expect(s.alt).toBeCloseTo(-10.239272238097705, 9);
+    expect(s.az).toBeCloseTo(68.26689082129661, 9);
+    expect(s.alt).toBeCloseTo(49.39798119766239, 9);
+  });
+
+  it('the sun follows the place it is given', () => {
+    const a = sun(when(2026, 11, 11, 12));
+    setSunPlace(12.34, 56.78);
+    expect(sun(when(2026, 11, 11, 12)).alt).not.toBeCloseTo(a.alt, 1);
   });
 });
 

@@ -1,0 +1,113 @@
+/**
+ * Where this install came from, and the one-time moves that keep an existing install showing what
+ * it showed before a setting got a new default.
+ *
+ * Imported FIRST in `boot.tsx`: several stores read localStorage when their module loads, so every
+ * step here runs synchronously at import, before any of them. On the first start of a build that has
+ * this file it writes `wall2-install-origin` once: `legacy` when a `wall2-` or `wall.` key already
+ * exists (the owner's wall, from before the marker), else `fresh`. It never rewrites the marker.
+ *
+ * A later step decides only from the marker, never from "are there keys now": a fresh install has
+ * keys by its second start and must not be mistaken for an old one. Each step has its own done
+ * marker (`wall2-migrated-<id>`) and runs at most once, so a step added by a later change still runs
+ * on an install that already ran the earlier ones. Add a step to `STEPS` below.
+ *
+ * Storage that is blocked or unreadable counts as fresh: nothing is read, written or thrown.
+ */
+
+export const ORIGIN_KEY = 'wall2-install-origin';
+export const MIGRATED_PREFIX = 'wall2-migrated-';
+export type Origin = 'fresh' | 'legacy';
+
+/** The slice of Storage the steps need (a test passes a plain object). */
+export type OriginStorage = Pick<Storage, 'getItem' | 'setItem' | 'key' | 'length'>;
+
+export interface MigrationStep {
+  /** The done marker is `wall2-migrated-<id>`; never rename an id once shipped. */
+  id: string;
+  /** Runs once, synchronously, and gets the origin. A step on a fresh install normally does nothing. */
+  run: (origin: Origin, storage: OriginStorage) => void;
+}
+
+/**
+ * The place the wall showed before the place became a setting: a point near the owner's home, kept
+ * only so an install that already existed keeps its weather and sky. A fresh install never gets it.
+ */
+export const LEGACY_LATITUDE = 47.68;
+export const LEGACY_LONGITUDE = -122.21;
+
+const SETTINGS_KEY = 'wall2-settings';
+
+function hasSavedLatitude(saved: Record<string, unknown>): boolean {
+  const v = saved.latitude;
+  return typeof v === 'number' && Number.isFinite(v) && v >= -90 && v <= 90;
+}
+
+/** Legacy install, no saved latitude: keep today's built-in place, and every other saved setting. */
+export const locationV1: MigrationStep = {
+  id: 'location-v1',
+  run(origin, storage) {
+    if (origin !== 'legacy') return;
+    let saved: Record<string, unknown> = {};
+    try {
+      const parsed = JSON.parse(storage.getItem(SETTINGS_KEY) ?? '{}') as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) saved = parsed as Record<string, unknown>;
+    } catch {
+      /* unreadable settings load as defaults, so the place goes in beside nothing */
+    }
+    if (hasSavedLatitude(saved)) return;
+    storage.setItem(SETTINGS_KEY, JSON.stringify({ ...saved, latitude: LEGACY_LATITUDE, longitude: LEGACY_LONGITUDE }));
+  },
+};
+
+/** Every step, in order. Later changes add theirs here. */
+export const STEPS: readonly MigrationStep[] = [locationV1];
+
+function ownsKey(k: string | null): boolean {
+  return k !== null && (k.startsWith('wall2-') || k.startsWith('wall.'));
+}
+
+/** Writes the origin marker if missing, runs the steps not yet done, and returns the origin. Never throws. */
+export function runOrigin(storage: OriginStorage | null, steps: readonly MigrationStep[] = STEPS): Origin {
+  if (!storage) return 'fresh';
+  try {
+    let origin: Origin;
+    const saved = storage.getItem(ORIGIN_KEY);
+    if (saved === 'fresh' || saved === 'legacy') {
+      origin = saved;
+    } else {
+      origin = 'fresh';
+      for (let i = 0; i < storage.length; i++) {
+        if (ownsKey(storage.key(i))) {
+          origin = 'legacy';
+          break;
+        }
+      }
+      storage.setItem(ORIGIN_KEY, origin);
+    }
+    for (const step of steps) {
+      const done = MIGRATED_PREFIX + step.id;
+      if (storage.getItem(done) !== null) continue;
+      try {
+        step.run(origin, storage);
+        storage.setItem(done, '1');
+      } catch {
+        /* a failed step leaves no marker and tries again next start */
+      }
+    }
+    return origin;
+  } catch {
+    return 'fresh';
+  }
+}
+
+function pageStorage(): OriginStorage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** This install's origin; the steps ran when this module loaded. */
+export const INSTALL_ORIGIN: Origin = runOrigin(pageStorage());

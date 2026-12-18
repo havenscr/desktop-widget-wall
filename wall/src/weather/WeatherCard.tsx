@@ -1,4 +1,5 @@
 import { staleText, weatherFailureText } from './model';
+import { usePlace } from '../settings/place';
 import { useWeather, type WeatherState } from './useWeather';
 import { WeatherIcon } from './WeatherIcon';
 
@@ -55,15 +56,18 @@ export function WeatherCardView({ state }: { state: WeatherState }) {
 /**
  * The weather after the date on Work: icon, temperature and a short condition ("58°,
  * clearing"). Empty until a reading, and hidden while the reading is stale, since the
- * line has no room to show its age (the centre card does).
+ * line has no room to show its age (the centre card does). While the place is the starting one
+ * (nothing picked in Tools yet) it ends with the place's name ("58°, partly cloudy, Seattle").
  */
 export function WeatherLine({ state }: { state: WeatherState }) {
   const r = state.reading;
+  const place = usePlace((p) => (p.starting ? p.label : ''));
   if (!r || staleText(r.fetchedAt, state.now)) return null;
+  const tail = place ? `, ${place}` : '';
   return (
-    <span className="wx-line" aria-label={`Weather ${r.temp} degrees, ${r.look.label}`}>
+    <span className="wx-line" aria-label={`Weather ${r.temp} degrees, ${r.look.label}${tail}`}>
       <WeatherIcon name={r.look.icon} size={24} />
-      {`${r.temp}°, ${r.look.label.toLowerCase()}`}
+      {`${r.temp}°, ${r.look.label.toLowerCase()}${tail}`}
     </span>
   );
 }
