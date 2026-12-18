@@ -8,6 +8,8 @@ import type { SpotifyDevice, SpotifyItem, SpotifyTrack } from '../../music/spoti
 import { resetNowPlaying } from '../../music/store';
 import { resetTools } from '../../tools/store';
 import { hideTip, resetTip } from '../../ui/HoverTip';
+import { useSpotifyHome } from '../libraryHome';
+import { useYtLibrary } from '../ytmusic/store';
 import { closeLibraryMenu, useLibraryMenu } from '../watch/libraryMenuModel';
 import { LibraryMenuLayer } from '../watch/LibraryMenu';
 import { resetPins, usePins } from '../watch/pins';
@@ -290,6 +292,50 @@ describe('opening and closing the tall view', () => {
     await flush(1);
     await act(async () => fireEvent.click(target));
     expect(behind).toHaveBeenCalledTimes(1);
+  });
+
+  it('a bare press closes the tall view and takes an opened playlist back to home, and playback is not touched', async () => {
+    await setup();
+    await open();
+    await act(async () => (document.querySelector('.sp-tile') as HTMLButtonElement).click());
+    await flush();
+    expect(document.querySelector('.sp-songs')).not.toBeNull();
+    const bare = document.body.appendChild(document.createElement('div'));
+    const before = sent.length;
+    await act(async () => void fireEvent.pointerDown(bare));
+    await flush();
+    bare.remove();
+    expect(isTall()).toBe(false);
+    expect(document.querySelector('.sp-songs')).toBeNull();
+    expect(sent.slice(before).filter(([n]) => /pause|play|next|previous/.test(n))).toHaveLength(0);
+  });
+
+  it('at rest a bare click returns an opened Spotify or YouTube Music playlist to home', async () => {
+    await setup();
+    const bare = document.body.appendChild(document.createElement('div'));
+    const click = async () => {
+      await act(async () => {
+        for (const t of ['pointerdown', 'pointerup'] as const) {
+          const e = new MouseEvent(t, { bubbles: true, cancelable: true, button: 0, clientX: 5, clientY: 5 });
+          Object.assign(e, { pointerId: 1, isPrimary: true });
+          fireEvent(bare, e);
+        }
+      });
+    };
+    const rev = useSpotifyHome.getState().rev;
+    act(() => useSpotifyHome.setState({ inside: true }));
+    await click();
+    expect(useSpotifyHome.getState().rev).toBe(rev + 1);
+    act(() => useSpotifyHome.setState({ inside: false }));
+    await click();
+    expect(useSpotifyHome.getState().rev).toBe(rev + 1);
+    act(() => {
+      useListenSource.setState({ source: 'youtube' });
+      useYtLibrary.setState({ opened: { id: 'PLabcdefghijklmnop', name: 'Mix', cover: null, count: null } as never });
+    });
+    await click();
+    expect(useYtLibrary.getState().opened).toBeNull();
+    bare.remove();
   });
 
   it('a press held for a long time still has its click swallowed, and only that one', async () => {

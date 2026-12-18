@@ -1299,6 +1299,14 @@ async function render(cdp, base, s, file, ctl) {
         // The music card grows when the pointer rests on it: here the pointer is put on it (it stays there) and the empty part of the top row, the instant way in, is pressed.
         const grown = await to('Runtime.evaluate', { expression: `(() => { const c = document.querySelector('.sp-card'); const t = c && c.querySelector('.sp-top'); if (!t) return false; c.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); t.click(); return true; })()`, returnByValue: true });
         if (!grown.result.value) throw new Error('grow: .sp-card or .sp-top is missing');
+      } else if (step === 'bare') {
+        // bare: is a real press and release on empty page: the first spot of the main area that holds no control (the one hover: lands on first).
+        const spot = await to('Runtime.evaluate', { expression: `(() => { const m = document.querySelector('.main'); if (!m) return null; for (let y = 40; y < innerHeight - 40; y += 40) for (let x = 40; x < innerWidth - 40; x += 40) { const a = document.elementFromPoint(x, y); if (a && (a === m || a.classList.contains('top'))) return [x, y]; } return null; })()`, returnByValue: true });
+        if (!spot.result.value) throw new Error('bare: no empty spot on the page');
+        const [bx, by] = spot.result.value;
+        await to('Input.dispatchMouseEvent', { type: 'mouseMoved', x: bx, y: by });
+        await to('Input.dispatchMouseEvent', { type: 'mousePressed', x: bx, y: by, button: 'left', buttons: 1, clickCount: 1 });
+        await to('Input.dispatchMouseEvent', { type: 'mouseReleased', x: bx, y: by, button: 'left', buttons: 0, clickCount: 1 });
       } else if (step.startsWith('is:')) {
         // is:<selector> fails the state unless that element is on the page (a state that page text cannot tell apart, such as the tall music card).
         const found = await to('Runtime.evaluate', { expression: `!!document.querySelector(${JSON.stringify(step.slice(3))})`, returnByValue: true });
