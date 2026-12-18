@@ -14,6 +14,7 @@ import { resetTakes } from '../takes';
 import { CHAT_POLL_MS, STATUS_POLL_MS, type LiveChat, type LiveStatus } from '../ytlive';
 import { useYtLive } from '../ytliveStore';
 import { OnAir2 } from './OnAir2';
+import { useYtPost } from './ytpostStore';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -228,7 +229,7 @@ it('focus starts on the current row, else the first, and the arrow keys move bet
   status = live({ state: 'none', chat: false });
   await open();
   fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
-  expect(document.activeElement).toBe(row('Sample Advisory'));
+  await waitFor(() => expect(document.activeElement).toBe(row('Sample Advisory')));
   fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' });
   expect(document.activeElement).toBe(row('Sample Studio'));
   fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowUp' });
@@ -267,7 +268,7 @@ it('a refused row shows the fixed words at the menu foot, and a failure shows th
 
 it('the lit row follows the stored handle, then falls back to the name inside a longer title', async () => {
   const { litChip, HANDLE_KEY, chipsFrom, initials } = await import('./ChannelField');
-  const chips = [{ name: 'Sample Studio', handle: '@SampleStudio' }, { name: 'Sample Advisory', handle: '@SampleAdvisory' }];
+  const chips = [{ slot: 'ae' as const, name: 'Sample Studio', handle: '@SampleStudio' }, { slot: 'hc' as const, name: 'Sample Advisory', handle: '@SampleAdvisory' }];
   expect(litChip('Sample Studio LLC', null, chips)).toBe(0);
   expect(litChip('SAMPLE ADVISORY | Power BI', null, chips)).toBe(1);
   expect(litChip('Sample Workshop', null, chips)).toBe(-1);
@@ -276,7 +277,7 @@ it('the lit row follows the stored handle, then falls back to the name inside a 
   expect(litChip(null, '@other', chips)).toBe(-1);
   // Chips come from the signed-in slots that have a handle, in slot order; initials are at most two letters.
   const slot = (s: 'ae' | 'hc' | 'personal', signedIn: boolean, channelTitle: string | null, channelHandle: string | null) => ({ slot: s, signedIn, channelTitle, channelHandle, reason: null });
-  expect(chipsFrom({ setup: true, reason: null, accounts: [slot('ae', true, 'Sample Studio', '@SampleStudio'), slot('hc', true, 'No Handle Yet', null), slot('personal', false, null, null)] })).toEqual([chips[0]]);
+  expect(chipsFrom({ setup: true, reason: null, accounts: [slot('ae', true, 'Sample Studio', '@SampleStudio'), slot('hc', true, 'No Handle Yet', null), slot('personal', true, 'Sample Workshop', '@SampleWorkshop')] })).toEqual([chips[0]]);
   expect(chipsFrom(null)).toEqual([]);
   expect(initials('Sample Studio')).toBe('SS');
   expect(initials('sample advisory group')).toBe('SA');
@@ -421,7 +422,7 @@ it('closing and reopening the menu during a logo read shares that read; a missin
 it('a logo read that started before a reset never writes its logos afterwards', async () => {
   let release: (v: Record<string, string | null>) => void = () => {};
   mocks.set('wall2_ytlive_logos', () => new Promise((r) => (release = r)));
-  const first = useYtLive.getState().loadLogos();
+  const first = useYtLive.getState().loadLogos(['@SampleStudio', '@SampleAdvisory']);
   useYtLive.getState().reset();
   release({ '@SampleStudio': 'https://yt3.ggpht.com/old=s80-c', '@SampleAdvisory': null });
   await first;
@@ -906,4 +907,40 @@ it('a stale scheduled status with a failed read says why; a fresh one keeps the 
   status = live({ state: 'scheduled', chat: false, startedAt: null, scheduledAt: Date.now() + 36 * MIN, word: null });
   await open();
   await waitFor(() => expect(document.querySelector('.oa2-comments')?.textContent).toContain('Chat opens with the broadcast.'));
+});
+
+it('the menu takes focus when accounts arrive late, then the arrow keys work', async () => {
+  let release: (v: unknown) => void = () => {};
+  useYtPost.setState({ accounts: null });
+  mocks.set('wall2_ytpost_accounts', () => new Promise((r) => (release = r)));
+  status = live({ state: 'none', chat: false });
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+  expect(screen.queryByRole('menuitemradio')).toBeNull();
+  await act(async () =>
+    release({ setup: true, reason: null, accounts: [
+      { slot: 'ae', signedIn: true, channelTitle: 'Sample Studio', channelHandle: '@SampleStudio', reason: null },
+      { slot: 'hc', signedIn: true, channelTitle: 'Sample Advisory', channelHandle: '@SampleAdvisory', reason: null },
+      { slot: 'personal', signedIn: true, channelTitle: 'Sample Workshop', channelHandle: '@SampleWorkshop', reason: null },
+    ] }),
+  );
+  await waitFor(() => expect(document.activeElement).toBe(row('Sample Studio')));
+  expect(screen.getAllByRole('menuitemradio')).toHaveLength(2);
+  fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(row('Sample Advisory'));
+});
+
+it('says the names are being read while a signed-in slot has no handle, and the chip and its logo arrive with the handle', async () => {
+  let handle: string | null = null;
+  useYtPost.setState({ accounts: null });
+  mocks.set('wall2_ytpost_accounts', () => ({ setup: true, reason: null, accounts: [{ slot: 'ae', signedIn: true, channelTitle: 'Sample Studio', channelHandle: handle, reason: null }] }));
+  logoAnswer = () => (handle ? { [handle]: 'https://yt3.ggpht.com/ae=s80-c' } : {});
+  status = live({ state: 'none', chat: false });
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+  await waitFor(() => expect(screen.getByText('Reading your channel names...')).toBeTruthy());
+  expect(screen.queryByText(/Sign in a YouTube channel/)).toBeNull();
+  handle = '@SampleStudio';
+  await act(async () => { await useYtPost.getState().loadAccounts(); });
+  await waitFor(() => expect(row('Sample Studio').querySelector('img')).not.toBeNull());
 });

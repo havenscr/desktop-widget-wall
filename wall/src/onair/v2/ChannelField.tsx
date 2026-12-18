@@ -2,19 +2,35 @@ import { IconCheck } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { tip } from '../../ui/HoverTip';
 import { useYtLive } from '../ytliveStore';
-import type { PostAccounts } from '../ytpost';
+import type { PostAccounts, PostSlot } from '../ytpost';
 import { useYtPost } from './ytpostStore';
 
 /** One channel the shows can go out on: a signed-in posting slot that has a handle. */
 export interface Chip {
+  slot: PostSlot;
   name: string;
   handle: string;
 }
 
-/** The chips, in slot order: the signed-in slots' channel titles and handles from their own sign-ins. */
+/** Only the first two slots were ever show channels; the personal slot is not one. */
+const SHOW_SLOTS: PostSlot[] = ['ae', 'hc'];
+
+/**
+ * The chips, in slot order: the signed-in show slots' channel titles and handles from their own sign-ins. A channel with no
+ * handle (YouTube gave none, or the native side rejected it) stays signed in but gets no chip.
+ */
 export function chipsFrom(accounts: PostAccounts | null): Chip[] {
-  return (accounts?.accounts ?? []).filter((a) => a.signedIn && a.channelHandle && a.channelTitle).map((a) => ({ name: a.channelTitle as string, handle: a.channelHandle as string }));
+  return (accounts?.accounts ?? []).filter((a) => SHOW_SLOTS.includes(a.slot) && a.signedIn && a.channelHandle && a.channelTitle).map((a) => ({ slot: a.slot, name: a.channelTitle as string, handle: a.channelHandle as string }));
 }
+
+/** Show slots that are signed in but whose handle the native side has not read yet. */
+export function unnamedSlots(accounts: PostAccounts | null): number {
+  return (accounts?.accounts ?? []).filter((a) => SHOW_SLOTS.includes(a.slot) && a.signedIn && !a.channelHandle).length;
+}
+
+/** How often, and how many times, the open menu asks again while a handle is being read. */
+const REREAD_MS = 3000;
+const REREAD_MAX = 40;
 
 /** At most two letters, from the first letters of the title's first words. */
 export function initials(name: string): string {
@@ -95,13 +111,38 @@ function ChannelMenu({ onClose, onOutside, below }: { onClose: () => void; onOut
     };
   }, []);
   useEffect(() => {
-    rows.current[lit >= 0 ? lit : 0]?.focus();
-    void loadLogos();
     void loadAccounts();
     return () => clear();
-    // Focus once, when the menu opens.
+  }, [clear, loadAccounts]);
+  // The menu takes focus once, when its first chip appears (accounts may arrive after it opens).
+  const focused = useRef(false);
+  useEffect(() => {
+    if (focused.current || chips.length === 0) return;
+    focused.current = true;
+    rows.current[lit >= 0 ? lit : 0]?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clear, loadLogos, loadAccounts]);
+  }, [chips.length]);
+  // Logos follow the chips' handles: read again when the set changes.
+  const handleKey = chips.map((c) => c.handle).join('|');
+  useEffect(() => {
+    void loadLogos(handleKey === '' ? [] : handleKey.split('|'));
+  }, [handleKey, loadLogos]);
+  // A show slot signed in without a handle yet is being read natively: ask again until it lands.
+  const waitingNames = unnamedSlots(accounts) > 0;
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => {
+    if (!waitingNames) return undefined;
+    let n = 0;
+    const id = setInterval(() => {
+      if (++n > REREAD_MAX) {
+        clearInterval(id);
+        setGaveUp(true);
+        return;
+      }
+      void loadAccounts();
+    }, REREAD_MS);
+    return () => clearInterval(id);
+  }, [waitingNames, loadAccounts]);
   useEffect(() => {
     const down = (e: Event) => {
       const t = e.target as Node | null;
@@ -178,7 +219,7 @@ function ChannelMenu({ onClose, onOutside, below }: { onClose: () => void; onOut
           onClick={() => void pick(i)}
           {...tip(FIELD_TIP)}
         >
-          <Logo key={`${c.handle}|${logos[c.handle] ?? ''}`} name={c.name} tone={i === 1 ? 'hc' : 'ae'} src={logos[c.handle]} />
+          <Logo key={`${c.handle}|${logos[c.handle] ?? ''}`} name={c.name} tone={c.slot === 'hc' ? 'hc' : 'ae'} src={logos[c.handle]} />
           <span className="oa2-chm-tx">
             <span className="oa2-chm-n">{c.name}</span>
             <span className="oa2-chm-h">{c.handle}</span>
@@ -190,7 +231,7 @@ function ChannelMenu({ onClose, onOutside, below }: { onClose: () => void; onOut
       ))}
       {accounts !== null && chips.length === 0 && (
         <div className="oa2-chm-foot" role="status">
-          Sign in a YouTube channel in Tools first.
+          {waitingNames ? (gaveUp ? 'Your channel names are not available yet. Close this menu and try again later.' : 'Reading your channel names...') : 'Sign in a YouTube channel in Tools first.'}
         </div>
       )}
       {checking && (
