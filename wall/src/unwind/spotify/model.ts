@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { spotify, type SpotifyDevice, type SpotifyItem } from '../../music/spotify';
 import { PUBLIC_PAGE_KEY } from '../../settings/extrasKeys';
-import { EXTRAS_WHERE, useSoundOnly } from '../../settings/extras';
+import { EXTRAS_WHERE, storedOn, useSoundOnly } from '../../settings/extras';
 
 export { PUBLIC_PAGE_KEY };
 
@@ -63,7 +63,6 @@ export const useListenSource = create<SourceState>((set, get) => ({
   },
 }));
 
-/** Tests only: read the stored choice again. */
 /** Turning "YouTube as sound only" off moves Listen to Spotify at once (the stored choice stays for when it is turned on). */
 useSoundOnly.subscribe((s) => {
   if (!s.on && useListenSource.getState().source === 'youtube') useListenSource.setState({ source: 'spotify', searchTransfer: null });
@@ -72,6 +71,7 @@ useSoundOnly.subscribe((s) => {
 /** The one line Listen shows when YouTube is not offered because "YouTube as sound only" is off. */
 export const SOUND_ONLY_OFF_LINE = `YouTube as a source is off. Turn it on in ${EXTRAS_WHERE}.`;
 
+/** Tests only: read the stored choice again. */
 export function resetListenSource(): void {
   useListenSource.setState({ source: readSource(), searchDraft: null, searchTransfer: null });
 }
@@ -118,11 +118,7 @@ export const NOT_YOURS_LINE = 'Spotify shows the songs only for playlists you ma
 /** May the wall read a saved playlist's public web page? On by default (the owner's choice); only a stored 'off' turns it off. The switch in Tools, Unofficial extras changes it. */
 
 function readPublicPage(): boolean {
-  try {
-    return window.localStorage.getItem(PUBLIC_PAGE_KEY) !== 'off';
-  } catch {
-    return true;
-  }
+  return storedOn(PUBLIC_PAGE_KEY);
 }
 
 export const usePublicPage = create<{ on: boolean; setOn: (on: boolean) => void }>((set) => ({

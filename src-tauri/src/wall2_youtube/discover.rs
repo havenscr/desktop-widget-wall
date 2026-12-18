@@ -714,10 +714,10 @@ mod tests {
         let (al, vi) = (a.albums.unwrap(), a.videos.unwrap());
         assert_eq!((al.title.as_str(), al.items.len(), vi.title.as_str(), vi.items.len(), a.moods.len()), ("New albums & singles", 5, "New music videos", 5, 12));
         let first = &al.items[0];
-        assert_eq!((first.kind, first.id.as_str(), first.title.as_str(), first.word, first.by.as_deref()), ("album", "OLAK5uy_nyFudDJ9hdo1iLU7xLyRBIkwg2VHpAkgg", "Southern Soul", Some("Album"), Some("Sir Charles Jones")));
+        assert_eq!((first.kind, first.id.as_str(), first.title.as_str(), first.word, first.by.as_deref()), ("album", "OLAK5uy_0001QRSTUVWXYZabcdefghijklmnop", "Quiet Orchard", Some("Album"), Some("Maple Harbor")));
         assert!(first.thumb.as_deref().unwrap().ends_with("=w544-h544-l90-rj"));
-        assert_eq!((vi.items[0].kind, vi.items[0].word, vi.items[0].by.as_deref()), ("video", None, Some("Moresson")));
-        assert_eq!(vi.items[1].by.as_deref(), Some("Humberto & Ronaldo, MC Livinho & MC MARI"));
+        assert_eq!((vi.items[0].kind, vi.items[0].word, vi.items[0].by.as_deref()), ("video", None, Some("Maple Harbor")));
+        assert_eq!(vi.items[1].by.as_deref(), Some("Paper Foxes & Juno Vale, Orla Finch"));
         assert_eq!(vi.items[0].thumb, Some(format!("https://i.ytimg.com/vi/{}/mqdefault.jpg", vi.items[0].id)));
         assert_eq!((a.stale, a.problem, a.read_at, a.health.state, a.health.left), (false, None, Some(t0()), "ok", DAILY - 1));
     }

@@ -41,9 +41,6 @@ export function App() {
   useOnAirLiveReport();
   // The Ask thread lives in memory for the whole app and is cleared at midnight.
   useAskMidnight();
-  // YouTube Music search's and Discover's health, for the Unwind chip and Tools, Health: at boot, then every 30 minutes while visible.
-  useYtmHealthPoll();
-  useDiscoverHealthPoll();
   // A new install starts with YouTube Music search and Discover off: set once at start, then the health is read again to show it.
   useEffect(() => {
     void applyFreshExtras().then((done) => {
@@ -52,6 +49,9 @@ export function App() {
       void useDiscover.getState().readHealth();
     });
   }, []);
+  // YouTube Music search's and Discover's health, for the Unwind chip and Tools, Health: at boot, then every 30 minutes while visible.
+  useYtmHealthPoll();
+  useDiscoverHealthPoll();
 
   return (
     <Stage>

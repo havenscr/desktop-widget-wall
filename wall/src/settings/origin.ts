@@ -15,7 +15,7 @@
  * Storage that is blocked or unreadable counts as fresh: nothing is read, written or thrown.
  */
 
-import { EXTRAS_FRESH_KEY, PUBLIC_PAGE_KEY, SOUND_ONLY_KEY } from './extrasKeys';
+import { EXTRAS_FRESH_KEY, installOrigin, PUBLIC_PAGE_KEY, SOUND_ONLY_KEY } from './extrasKeys';
 
 export const ORIGIN_KEY = 'wall2-install-origin';
 export const MIGRATED_PREFIX = 'wall2-migrated-';
@@ -164,3 +164,4 @@ function pageStorage(): OriginStorage | null {
 
 /** This install's origin; the steps ran when this module loaded. */
 export const INSTALL_ORIGIN: Origin = runOrigin(pageStorage());
+installOrigin.value = INSTALL_ORIGIN;

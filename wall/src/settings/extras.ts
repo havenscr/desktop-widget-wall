@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { invoke } from '../bridge/tauri';
-import { EXTRAS_APPLIED_KEY, EXTRAS_FRESH_KEY, PUBLIC_PAGE_KEY, SOUND_ONLY_KEY } from './extrasKeys';
+import { EXTRAS_APPLIED_KEY, installOrigin, EXTRAS_FRESH_KEY, PUBLIC_PAGE_KEY, SOUND_ONLY_KEY } from './extrasKeys';
 
 /**
  * The "Unofficial extras": four things that use a service in a way its terms do not allow (Spotify public page reads,
@@ -11,11 +11,12 @@ import { EXTRAS_APPLIED_KEY, EXTRAS_FRESH_KEY, PUBLIC_PAGE_KEY, SOUND_ONLY_KEY }
 
 export { EXTRAS_APPLIED_KEY, EXTRAS_FRESH_KEY, PUBLIC_PAGE_KEY, SOUND_ONLY_KEY };
 
-function read(key: string): string | null {
+/** The stored value, or `undefined` when storage cannot be read at all (blocked): then the install's origin decides, never "missing means on". */
+function read(key: string): string | null | undefined {
   try {
     return window.localStorage.getItem(key);
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -27,7 +28,16 @@ function write(key: string, value: string): void {
   }
 }
 
-export const soundOnlyStored = (): boolean => read(SOUND_ONLY_KEY) !== 'off';
+/**
+ * A web-view extra's stored state: only a stored 'off' is off, a missing key is on (an install from before this setting). When storage
+ * cannot be read, a new install reads off and an old one on, from the origin `runOrigin` returned.
+ */
+export function storedOn(key: string): boolean {
+  const v = read(key);
+  return v === undefined ? installOrigin.value === 'legacy' : v !== 'off';
+}
+
+export const soundOnlyStored = (): boolean => storedOn(SOUND_ONLY_KEY);
 
 export const useSoundOnly = create<{ on: boolean; setOn: (on: boolean) => void }>((set) => ({
   on: soundOnlyStored(),
@@ -45,34 +55,66 @@ export function resetSoundOnly(): void {
 /** The one line a place shows where an extra is off. */
 export const EXTRAS_WHERE = 'Tools, Unofficial extras';
 
-let pending: Promise<boolean> | null = null;
+export type NativeExtra = 'search' | 'discover';
+const NATIVE_SET_ON: Record<NativeExtra, string> = { search: 'wall2_ytmusic_set_on', discover: 'wall2_ytmusic_discover_set_on' };
+const RETRY_MS = 60_000;
+
+let done = false;
+let inflight: Promise<boolean> | null = null;
+let failedAt = 0;
+/** Switches the user has set themselves in Tools: the new-install move never overrides those. */
+const chosen = new Set<NativeExtra>();
+
+/** Does this install still owe the native off-apply? A marker says so; unreadable storage on a new install does too. */
+function owed(): boolean {
+  const applied = read(EXTRAS_APPLIED_KEY);
+  if (applied === undefined) return installOrigin.value === 'fresh';
+  return read(EXTRAS_FRESH_KEY) !== null && applied === null;
+}
 
 /**
- * A new install: set YouTube Music search and Discover off in the native state, once. Done only when both succeed and
- * only then is it recorded, so a failure tries again on the next start. Resolves true when nothing is left to do.
+ * A new install: set YouTube Music search and Discover off in the native state. Recorded only when both succeed. Only a success is
+ * remembered; a failure is tried again on a later call, at most once a minute. Resolves true when nothing is left to do.
  */
-export function applyFreshExtras(): Promise<boolean> {
-  if (pending) return pending;
-  if (read(EXTRAS_FRESH_KEY) === null || read(EXTRAS_APPLIED_KEY) !== null) return (pending = Promise.resolve(true));
-  pending = Promise.all([invoke('wall2_ytmusic_set_on', { on: false }), invoke('wall2_ytmusic_discover_set_on', { on: false })]).then(
+export function applyFreshExtras(now = Date.now()): Promise<boolean> {
+  if (done) return Promise.resolve(true);
+  if (!owed()) return Promise.resolve((done = true));
+  if (inflight) return inflight;
+  if (failedAt && now - failedAt < RETRY_MS) return Promise.resolve(false);
+  const todo = (Object.keys(NATIVE_SET_ON) as NativeExtra[]).filter((k) => !chosen.has(k));
+  inflight = Promise.all(todo.map((k) => invoke(NATIVE_SET_ON[k], { on: false }))).then(
     () => {
+      done = true;
       write(EXTRAS_APPLIED_KEY, '1');
       return true;
     },
-    () => false,
-  );
-  return pending;
+    () => {
+      failedAt = now;
+      return false;
+    },
+  ).finally(() => {
+    inflight = null;
+  });
+  return inflight;
+}
+
+/** The user set this switch themselves: it is theirs from now on (a new install's off-apply leaves it alone), and its calls need no apply. */
+export function markExtraChosen(which: NativeExtra): void {
+  chosen.add(which);
 }
 
 /**
- * Awaited before the first YouTube Music search or Discover read, so a new install never calls either before they are off.
- * When the move failed, the call is refused with Rust's own "off" word until the next start.
+ * Awaited before the first YouTube Music search or Discover read (and the search health, which can run a real search), so a new install
+ * never calls them before they are off. When the move failed the call is refused with Rust's own "off" word, unless the user set that switch.
  */
-export async function beforeYtmCall(): Promise<void> {
-  if (!(await applyFreshExtras())) throw new Error('off');
+export async function beforeYtmCall(which: NativeExtra = 'search'): Promise<void> {
+  if (!(await applyFreshExtras()) && !chosen.has(which)) throw new Error('off');
 }
 
-/** Tests only: forget the memo. */
+/** Tests only: forget what this run knows. */
 export function resetExtrasApply(): void {
-  pending = null;
+  done = false;
+  inflight = null;
+  failedAt = 0;
+  chosen.clear();
 }

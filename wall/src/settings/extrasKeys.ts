@@ -8,3 +8,6 @@ export const SOUND_ONLY_KEY = 'wall2-yt-sound-only';
 export const EXTRAS_FRESH_KEY = 'wall2-extras-fresh-off';
 /** Written once both native switches are off. */
 export const EXTRAS_APPLIED_KEY = 'wall2-extras-applied';
+
+/** This install's origin as `origin.ts` decided it at start (that file sets it); `legacy` until it has run, so a page that never loads it keeps "missing means on". */
+export const installOrigin: { value: 'fresh' | 'legacy' } = { value: 'legacy' };

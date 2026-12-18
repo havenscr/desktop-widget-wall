@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
-import { applyFreshExtras, beforeYtmCall, EXTRAS_APPLIED_KEY, EXTRAS_FRESH_KEY, resetExtrasApply } from './extras';
+import { applyFreshExtras, beforeYtmCall, markExtraChosen, EXTRAS_APPLIED_KEY, EXTRAS_FRESH_KEY, resetExtrasApply } from './extras';
 import { runOrigin, type OriginStorage } from './origin';
 import { PUBLIC_PAGE_KEY, SOUND_ONLY_KEY } from './extrasKeys';
 
@@ -75,4 +75,60 @@ it('a failure records nothing, refuses the first calls with the off word, and th
   mocks.set('wall2_ytmusic_discover_set_on', () => undefined);
   await expect(beforeYtmCall()).resolves.toBeUndefined();
   expect(localStorage.getItem(EXTRAS_APPLIED_KEY)).toBe('1');
+});
+
+it('retries a failed apply on a later call after a minute, never sooner, and remembers only a success', async () => {
+  localStorage.setItem(EXTRAS_FRESH_KEY, '1');
+  let fail = true;
+  const calls: number[] = [];
+  mocks.set('wall2_ytmusic_set_on', () => void calls.push(1));
+  mocks.set('wall2_ytmusic_discover_set_on', () => {
+    if (fail) throw new Error('down');
+  });
+  const t = 1_000_000;
+  expect(await applyFreshExtras(t)).toBe(false);
+  fail = false;
+  expect(await applyFreshExtras(t + 30_000)).toBe(false);
+  expect(calls).toHaveLength(1);
+  expect(await applyFreshExtras(t + 61_000)).toBe(true);
+  expect(localStorage.getItem(EXTRAS_APPLIED_KEY)).toBe('1');
+});
+
+it('a switch the user set is theirs: the apply leaves it alone and its calls pass while the apply fails', async () => {
+  localStorage.setItem(EXTRAS_FRESH_KEY, '1');
+  const calls: string[] = [];
+  mocks.set('wall2_ytmusic_set_on', () => void calls.push('search'));
+  mocks.set('wall2_ytmusic_discover_set_on', () => {
+    throw new Error('down');
+  });
+  markExtraChosen('search');
+  await expect(beforeYtmCall('search')).resolves.toBeUndefined();
+  await expect(beforeYtmCall('discover')).rejects.toThrow('off');
+  expect(calls).toEqual([]);
+});
+
+it('the search health waits for the apply: no health call first, and none at all while the apply keeps failing', async () => {
+  const { youtube } = await import('../music/youtube');
+  localStorage.setItem(EXTRAS_FRESH_KEY, '1');
+  const order: string[] = [];
+  let release!: () => void;
+  mocks.set('wall2_ytmusic_set_on', () => new Promise<void>((r) => (release = () => (order.push('set-off'), r()))));
+  mocks.set('wall2_ytmusic_discover_set_on', () => undefined);
+  mocks.set('wall2_ytmusic_health', () => (order.push('health'), { state: 'ok', on: true }));
+  const read = youtube.ytmHealth();
+  await Promise.resolve();
+  expect(order).toEqual([]);
+  release();
+  await read;
+  expect(order).toEqual(['set-off', 'health']);
+  // A new run whose apply fails: health is never invoked and reads off.
+  localStorage.removeItem(EXTRAS_APPLIED_KEY);
+  resetExtrasApply();
+  mocks.set('wall2_ytmusic_set_on', () => {
+    throw new Error('down');
+  });
+  order.length = 0;
+  const h = await youtube.ytmHealth();
+  expect(h.on).toBe(false);
+  expect(order).toEqual([]);
 });
