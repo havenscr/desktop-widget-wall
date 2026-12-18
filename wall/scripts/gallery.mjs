@@ -430,6 +430,7 @@ state('work', 'tools: location default', 'tools=location');
 state('work', 'tools: location search results', 'tools=location&placesearch=results');
 state('work', 'tools: location no results', 'tools=location&placesearch=none');
 state('work', 'tools: location search failed', 'tools=location&placesearch=failed');
+state('work', 'tools: place names', 'tools=lights');
 state('work', 'tools: keys refused', 'keys=refused&tools=health');
 state('work', 'tools: no keys file', 'source=default&tools=health');
 state('work', 'tools: Spotify not set up', 'spotify=off&tools=1');
@@ -844,6 +845,7 @@ const EXPECT = [
   ['work', 'tools: location default', ['Until you pick a place', 'Seattle, the starting place', '58° in Seattle']],
   ['work', 'tools: location search results', ['Bellevue', 'Nebraska, United States', 'Search sends only the words you type']],
   ['work', 'tools: location no results', 'No town found'],
+  ['work', 'tools: place names', ['Place names', "The two words over the Home tab's moods. Empty: Home and Office."]],
   ['work', 'tools: location search failed', ['could not be read', 'Retry']],
   ['work', 'tools: keys refused', 'Your keys were refused: app 3, key 7'],
   ['work', 'tools: no keys file', 'Using the default keys'],
@@ -908,7 +910,7 @@ const EXPECT = [
   ['work', 'leave: heavy data', ['Leave in 4 min.', 'Dismiss', 'Architecture working']],
   ['work', 'leave: Day drawer open', ['Leave in 12 min.', 'Agents today', 'Recording00:']],
   ['work', 'leave: feed stale', ['may be out of date', '!Leave in']],
-  ['home', 'leave: on home', ['Leave in 12 min.', 'Condo']],
+  ['home', 'leave: on home', ['Leave in 12 min.', 'Home']],
   ['unwind', 'leave: on unwind', ['Leave in 4 min.', 'Dismiss', 'Hide screen']],
   ['meet', 'leave: on meet', ['Leave in 12 min.', 'Design review with the platform team']],
   ['zen', 'leave: none on zen', ['Start', '!Leave in']],
@@ -917,7 +919,7 @@ const EXPECT = [
   ['work', 'recording: agents header', ['Now \u00b7 Recording', '00:0', '!Recording00:', 'Architecture working']],
   ['work', 'recording: helper down', ['not reachable', 'Recording00:', 'Now \u00b7 Recording']],
   ['work', 'recording: Hold', ['Recording00:', 'Command palette', '!Now \u00b7 Recording']],
-  ['home', 'recording: home', ['Recording00:', 'Condo']],
+  ['home', 'recording: home', ['Recording00:', 'Home']],
   ['unwind', 'recording: unwind', ['Recording00:', 'Hide screen']],
   ['meet', 'recording: meet', ['Recording00:', 'Design review with the platform team']],
   ['zen', 'recording: none on zen', ['Start', '!Recording00']],

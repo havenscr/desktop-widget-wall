@@ -8,6 +8,7 @@ import { resetKeyLights } from '../studio/store';
 import { HoverTipLayer, resetTip } from '../ui/HoverTip';
 import { MOODS_WHICH_KEY, Moods } from './Moods';
 import { HomeStudio } from './HomeStudio';
+import { choosePlaceNames } from '../settings/placeNames';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -185,7 +186,7 @@ it('a PC that may not write: the buttons send nothing', async () => {
   expect(writes.some((w) => w.command === 'wall2_office_mood')).toBe(false);
 });
 
-// The Moods heading: Condo or Office.
+// The Moods heading: the two saved place names (Home and Office unless changed).
 const showMoods = async () => {
   const view = render(<Moods />);
   await flush(11 * 60_000);
@@ -193,10 +194,10 @@ const showMoods = async () => {
 };
 const names = () => [...document.querySelectorAll('.mood-row .mood-name')].map((e) => e.textContent);
 
-it('Condo shows today\'s moods; Office shows the office moods; the pick is remembered', async () => {
+it('Home shows today\'s moods; Office shows the office moods; the pick is remembered', async () => {
   const first = await showMoods();
   expect(names()).toEqual(['Day', 'Evening', 'Late Night']);
-  expect(screen.getByText('Condo').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText('Home').getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(screen.getByText('Office'));
   await flush(50);
   expect(names()).toEqual(['Relax', 'Gaming', 'Recording', 'Normal']);
@@ -205,10 +206,20 @@ it('Condo shows today\'s moods; Office shows the office moods; the pick is remem
   first.unmount();
   await showMoods();
   expect(names()).toEqual(['Relax', 'Gaming', 'Recording', 'Normal']);
-  fireEvent.click(screen.getByText('Condo'));
+  fireEvent.click(screen.getByText('Home'));
   await flush(50);
   expect(names()).toEqual(['Day', 'Evening', 'Late Night']);
   expect(localStorage.getItem(MOODS_WHICH_KEY)).toBe('condo');
+});
+
+it('the heading reads the saved place names, and saving new ones changes it at once', async () => {
+  await showMoods();
+  expect(screen.getByText('Home')).toBeTruthy();
+  act(() => void choosePlaceNames({ home: 'Condo', office: 'Studio' }));
+  expect(screen.getByText('Condo').getAttribute('data-moods-which')).toBe('condo');
+  expect(screen.getByText('Studio').getAttribute('data-moods-which')).toBe('office');
+  act(() => void choosePlaceNames({ home: '', office: '' }));
+  expect(screen.getByText('Home')).toBeTruthy();
 });
 
 it('an office card sends the office mood call and shows it on', async () => {

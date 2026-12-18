@@ -1,6 +1,6 @@
 import bootSource from '../boot.tsx?raw';
 import { describe, expect, it } from 'vitest';
-import { LEGACY_LATITUDE, LEGACY_LONGITUDE, MIGRATED_PREFIX, ORIGIN_KEY, runOrigin, type MigrationStep, type OriginStorage } from './origin';
+import { LEGACY_HOME_NAME, LEGACY_LATITUDE, LEGACY_LONGITUDE, MIGRATED_PREFIX, ORIGIN_KEY, placesV1, runOrigin, type MigrationStep, type OriginStorage } from './origin';
 import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY } from './settings';
 
 function mem(initial: Record<string, string> = {}): OriginStorage & { data: Record<string, string> } {
@@ -35,7 +35,7 @@ describe('install origin', () => {
     for (const key of ['wall2-spotify-public-page', 'wall.tools.group']) {
       const s = mem({ [key]: 'x', [SETTINGS_KEY]: '{"zenMode":"sundown"}' });
       expect(runOrigin(s)).toBe('legacy');
-      expect(JSON.parse(s.data[SETTINGS_KEY])).toEqual({ zenMode: 'sundown', latitude: LEGACY_LATITUDE, longitude: LEGACY_LONGITUDE });
+      expect(JSON.parse(s.data[SETTINGS_KEY])).toEqual({ zenMode: 'sundown', latitude: LEGACY_LATITUDE, longitude: LEGACY_LONGITUDE, placeNames: { home: LEGACY_HOME_NAME } });
       expect(read(s)).toMatchObject({ latitude: LEGACY_LATITUDE, zenMode: 'sundown', placeLabel: '' });
     }
   });
@@ -52,7 +52,7 @@ describe('install origin', () => {
   it('a saved latitude is never overwritten', () => {
     const s = mem({ 'wall2-x': '1', [SETTINGS_KEY]: '{"latitude":12.34,"longitude":56.78,"placeLabel":"Testville"}' });
     runOrigin(s);
-    expect(JSON.parse(s.data[SETTINGS_KEY])).toEqual({ latitude: 12.34, longitude: 56.78, placeLabel: 'Testville' });
+    expect(JSON.parse(s.data[SETTINGS_KEY])).toEqual({ latitude: 12.34, longitude: 56.78, placeLabel: 'Testville', placeNames: { home: LEGACY_HOME_NAME } });
   });
 
   it('migrates each coordinate on its own, never overwriting a valid one', () => {
@@ -61,10 +61,10 @@ describe('install origin', () => {
       runOrigin(s);
       return JSON.parse(s.data[SETTINGS_KEY]);
     };
-    expect(run('{"longitude":10}')).toEqual({ longitude: 10, latitude: LEGACY_LATITUDE });
-    expect(run('{"latitude":40.7}')).toEqual({ latitude: 40.7, longitude: LEGACY_LONGITUDE });
-    expect(run('{"latitude":40.7,"longitude":10}')).toEqual({ latitude: 40.7, longitude: 10 });
-    expect(run('{}')).toEqual({ latitude: LEGACY_LATITUDE, longitude: LEGACY_LONGITUDE });
+    expect(run('{"longitude":10}')).toEqual({ longitude: 10, latitude: LEGACY_LATITUDE, placeNames: { home: LEGACY_HOME_NAME } });
+    expect(run('{"latitude":40.7}')).toEqual({ latitude: 40.7, longitude: LEGACY_LONGITUDE, placeNames: { home: LEGACY_HOME_NAME } });
+    expect(run('{"latitude":40.7,"longitude":10}')).toEqual({ latitude: 40.7, longitude: 10, placeNames: { home: LEGACY_HOME_NAME } });
+    expect(run('{}')).toEqual({ latitude: LEGACY_LATITUDE, longitude: LEGACY_LONGITUDE, placeNames: { home: LEGACY_HOME_NAME } });
   });
 
   it('runs no step when the origin marker cannot be written', () => {
@@ -106,6 +106,43 @@ describe('install origin', () => {
     const readOnly = mem({ 'wall2-x': '1' });
     readOnly.setItem = boom;
     expect(() => runOrigin(readOnly)).not.toThrow();
+  });
+});
+
+describe('places-v1', () => {
+  it('a legacy install keeps Condo as its home name, the office name stays default, and other settings stay', () => {
+    const s = mem({ 'wall2-x': '1', [SETTINGS_KEY]: '{"zenMode":"sundown"}' });
+    runOrigin(s);
+    expect(LEGACY_HOME_NAME).toBe('Condo');
+    expect(JSON.parse(s.data[SETTINGS_KEY]).placeNames).toEqual({ home: 'Condo' });
+    expect(read(s).placeNames).toEqual({ home: 'Condo', office: 'Office' });
+    expect(read(s).zenMode).toBe('sundown');
+    expect(s.data[MIGRATED_PREFIX + 'places-v1']).toBe('1');
+  });
+
+  it('a fresh install writes no name and reads Home', () => {
+    const s = mem();
+    runOrigin(s);
+    expect(SETTINGS_KEY in s.data).toBe(false);
+    expect(read(s).placeNames).toEqual({ home: 'Home', office: 'Office' });
+  });
+
+  it('a saved name survives on its own (no done marker), and an invalid one is replaced', () => {
+    const kept = mem({ 'wall2-x': '1', [SETTINGS_KEY]: '{"placeNames":{"home":"Flat","office":"Shed"}}' });
+    placesV1.run('legacy', kept);
+    expect(read(kept).placeNames).toEqual({ home: 'Flat', office: 'Shed' });
+    const bad = mem({ 'wall2-x': '1', [SETTINGS_KEY]: '{"placeNames":{"home":"  ","office":"Shed"}}' });
+    placesV1.run('legacy', bad);
+    expect(read(bad).placeNames).toEqual({ home: 'Condo', office: 'Shed' });
+  });
+
+  it('runs once: after the first run an invalid name is not turned into Condo again', () => {
+    const s = mem({ 'wall2-x': '1' });
+    runOrigin(s);
+    expect(read(s).placeNames.home).toBe('Condo');
+    s.data[SETTINGS_KEY] = '{"placeNames":{"home":""}}';
+    runOrigin(s);
+    expect(read(s).placeNames.home).toBe('Home');
   });
 });
 
