@@ -461,9 +461,9 @@ fn channel_of(creds: &dyn PostCreds, slot: usize) -> Option<String> {
 /// The slot's signed-in channel id, from the real store.
 pub(super) fn real_channel_id(slot: usize) -> Option<String> { channel_of(&RealPostCreds, slot) }
 
-/// Handles of the signed-in slots, in slot order, from the real store (for the logo read).
+/// Handles of the signed-in show slots (`ae` and `hc`, the On Air chips), in slot order, from the real store (for the logo read).
 pub(super) fn real_handles() -> Vec<String> {
-    (0..SLOTS.len()).filter_map(|n| RealPostCreds.load(n).ok().flatten().as_deref().and_then(parse_blob).and_then(|s| s.handle)).collect()
+    (0..2).filter_map(|n| RealPostCreds.load(n).ok().flatten().as_deref().and_then(parse_blob).and_then(|s| s.handle)).collect()
 }
 
 /// Where one slot's handle backfill stands this run. `done`: a definitive 2xx lookup was read (with or
@@ -474,6 +474,16 @@ const BACKFILL_FRESH: Backfill = Backfill { done: false, tries: 0, next: None };
 static BACKFILL: Mutex<[Backfill; 3]> = Mutex::new([BACKFILL_FRESH; 3]);
 /// One backfill pass at a time.
 static BACKFILL_RUNNING: AtomicBool = AtomicBool::new(false);
+/// Clears the running flag when dropped, so a pass that panics does not stop every later one.
+struct RunGuard;
+impl Drop for RunGuard { fn drop(&mut self) { BACKFILL_RUNNING.store(false, Ordering::SeqCst); } }
+/// Runs `pass` unless another is running. False when it did not run.
+fn run_backfill_pass(pass: impl FnOnce()) -> bool {
+    if BACKFILL_RUNNING.swap(true, Ordering::SeqCst) { return false }
+    let _guard = RunGuard;
+    pass();
+    true
+}
 const BACKFILL_WAIT: Duration = Duration::from_secs(300);
 const BACKFILL_TRIES: u8 = 3;
 
@@ -507,13 +517,13 @@ fn backfill_handles(client_for: &dyn Fn(usize) -> Result<Client, &'static str>, 
             Err(NO_CHANNEL) => None,
             Err(_) => { failed(); continue }
         };
-        lock(&BACKFILL)[slot].done = true;
-        let Some((id, Some(handle))) = found else { continue };
+        let done = || lock(&BACKFILL)[slot].done = true;
+        let Some((id, Some(handle))) = found else { done(); continue };
         let _guard = lock(&REFRESH_LOCKS[slot]);
-        let Ok(Some(now_raw)) = creds.load(slot) else { continue };
-        let Some(current) = parse_blob(&now_raw) else { continue };
-        if current.channel_id != id || current.handle.is_some() { continue }
-        creds.save(slot, &slot_blob_full(&current.refresh, &current.channel_id, &current.title, current.shared, Some(&handle)));
+        let current = match creds.load(slot) { Ok(Some(raw)) => parse_blob(&raw), _ => None };
+        let Some(current) = current.filter(|c| c.channel_id == id && c.handle.is_none()) else { done(); continue };
+        // Done only once the handle is stored; a failed save is a failed try.
+        if creds.save(slot, &slot_blob_full(&current.refresh, &current.channel_id, &current.title, current.shared, Some(&handle))) { done() } else { failed() }
     }
 }
 
@@ -537,11 +547,10 @@ pub async fn wall2_ytpost_accounts(window: WebviewWindow) -> Result<Accounts, St
     require(&window)?;
     let app = window.app_handle().clone();
     // The status comes from stored data at once. A missing handle is read in the background; the page asks again.
-    if backfill_needed(&RealPostCreds, Instant::now()) && !BACKFILL_RUNNING.swap(true, Ordering::SeqCst) {
+    if backfill_needed(&RealPostCreds, Instant::now()) {
         let bg = app.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            backfill_handles(&|slot| client_for_slot(&RealPostCreds, slot, || standin_client(&bg), || read_client(&bg)), &RealHttp, &RealPostCreds, Instant::now());
-            BACKFILL_RUNNING.store(false, Ordering::SeqCst);
+            run_backfill_pass(|| backfill_handles(&|slot| client_for_slot(&RealPostCreds, slot, || standin_client(&bg), || read_client(&bg)), &RealHttp, &RealPostCreds, Instant::now()));
         });
     }
     tauri::async_runtime::spawn_blocking(move || accounts_with(&RealPostCreds, || standin_client(&app))).await.map_err(|_| FAILED.to_string())
@@ -943,6 +952,24 @@ mod tests {
         // Three failures end the tries for the run.
         for n in 1..=3u32 { backfill_handles(&|_| Err(NOT_SETUP), &none, &creds, t0 + BACKFILL_WAIT * n); }
         assert!(!backfill_due(2, t0 + BACKFILL_WAIT * 10));
+    }
+
+    #[test]
+    fn a_panicking_pass_does_not_stop_the_next_one_and_a_failed_save_is_a_failed_try() {
+        let _t = guarded();
+        let t0 = Instant::now();
+        let creds = FakePostCreds::with(0, REFRESH_A, CHANNEL_A, "Fake Channel A");
+        let http = Hook(FakeHttp::new(vec![tokens_named("t", None)], vec![]), Mutex::new(Some(Box::new(|| panic!("lookup panicked")))));
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_backfill_pass(|| backfill_handles(&|_| Ok(client()), &http, &creds, t0))));
+        assert!(ran.is_err());
+        assert!(run_backfill_pass(|| {}), "the flag was cleared by the guard");
+        // A save that fails leaves the slot due after the wait, not done.
+        *lock(&BACKFILL) = [BACKFILL_FRESH; 3];
+        let http = FakeHttp::new(vec![tokens_named("t", None)], vec![channel_reply_with(CHANNEL_A, "Fake Channel A", "@SampleStudio")]);
+        creds.saves_fail.store(true, Ordering::SeqCst);
+        backfill_handles(&|_| Ok(client()), &http, &creds, t0);
+        assert!(parse_blob(&creds.value(0).unwrap()).unwrap().handle.is_none());
+        assert!(!backfill_due(0, t0) && backfill_due(0, t0 + BACKFILL_WAIT));
     }
 
     #[test]

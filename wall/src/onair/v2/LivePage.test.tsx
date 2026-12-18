@@ -944,3 +944,19 @@ it('says the names are being read while a signed-in slot has no handle, and the 
   await act(async () => { await useYtPost.getState().loadAccounts(); });
   await waitFor(() => expect(row('Sample Studio').querySelector('img')).not.toBeNull());
 });
+
+it('a handle that arrives while a logo read is out gets its own read right after it', async () => {
+  const asked: number[] = [];
+  const release: Array<(v: Record<string, string | null>) => void> = [];
+  mocks.set('wall2_ytlive_logos', () => new Promise((r) => (asked.push(1), release.push(r))));
+  const store = useYtLive.getState();
+  const a = store.loadLogos(['@SampleStudio']);
+  const same = store.loadLogos(['@SampleStudio']);
+  const b = store.loadLogos(['@SampleStudio', '@SampleAdvisory']);
+  expect(asked.length).toBe(1);
+  await act(async () => release[0]({ '@SampleStudio': 'https://yt3.ggpht.com/ae=s80-c' }));
+  await waitFor(() => expect(asked.length).toBe(2));
+  await act(async () => release[1]({ '@SampleStudio': 'https://yt3.ggpht.com/ae=s80-c', '@SampleAdvisory': 'https://yt3.ggpht.com/hc=s80-c' }));
+  await Promise.all([a, same, b]);
+  expect(Object.keys(useYtLive.getState().logos).sort()).toEqual(['@SampleAdvisory', '@SampleStudio']);
+});
