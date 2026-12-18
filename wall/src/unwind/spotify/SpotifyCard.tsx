@@ -27,6 +27,7 @@ import { useNowPlayingStore } from '../../music/store';
 import { useNowPlaying } from '../../music/useNowPlaying';
 import { useToolsStore } from '../../tools/store';
 import { quietFocus, tip } from '../../ui/HoverTip';
+import { useBareClick } from '../bareClick';
 import { goSpotifyHome, setSpotifyInside, useSpotifyHome } from '../libraryHome';
 import { beforeSpotify } from '../oneSource';
 import { clearSearch, closePlaylist, useYtLibrary } from '../ytmusic/store';
@@ -203,6 +204,15 @@ export function SpotifyCard() {
   // hold the controls shown the way the Watch list card's do. A tall (open) card never rests.
   const resting = useWatchRest((s) => s.rest) && !tall;
   const rz = restZone('lib');
+  // At rest, an opened playlist (Spotify's in the Browser, YouTube Music's in YtBrowse) goes back to home on a click on bare page.
+  const spotifyInside = useSpotifyHome((s) => s.inside);
+  const ytOpened = useYtLibrary((s) => s.opened !== null);
+  // Tall or at rest: only a qualifying bare click (not a drag, long press, right-click or one that closes a menu) goes home. In the tall view the
+  // press has already collapsed the card (below); this resets the playlist, and playback is untouched.
+  useBareClick(source === 'spotify' ? spotifyInside : ytOpened, card, () => {
+    if (source === 'spotify') goSpotifyHome();
+    else closePlaylist();
+  });
   // An open card or chooser is in use: the music controls and the moods row never rest behind it (Listen reads this).
   useEffect(() => {
     useWatchRest.setState({ cardHeld: tall || chooser });

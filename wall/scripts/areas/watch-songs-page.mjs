@@ -158,6 +158,7 @@ export default {
       state('two hundred songs', `${IN}&wlist=three&wsongs=many`, ['Two hundred songs', '50+ videos']),
       state('a pressed song the player does not have, long names', `${IN}&wlist=three&wsongs=lost&ytlib=long`, ['Not in the player']),
       state('no songs', `${IN}&wlist=three&wsongs=yt&ytlib=empty`, ['No videos in this playlist.']),
+      state('a click on bare page closes the page', `${IN}&wlist=three&wsongs=on&ytmusic=full`, ['Watch list', '!Afterglow Avenue'], steps('wait:600', 'bare', 'wait:600')),
       state('an album pressed on Discover', LISTEN, ['Southern Soul', 'Album', 'Watch list', 'Shuffle'], steps(SWITCH, DISCOVER, COVER, 'wait:900')),
       state('signed out', `${BASE}&youtube=out&wlist=three&wsongs=yt`, ['Night Drive']),
       state('chevrons, small view', `${ROWS}&wmode=small`, ['Electronic Euphoria', 'Friday wind down'], steps('hover:.w-card', 'wait:1800')),

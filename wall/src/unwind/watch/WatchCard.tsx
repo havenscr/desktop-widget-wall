@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { IconBrandTwitch, IconBrandYoutube, IconBroadcast, IconCheck, IconArrowsMaximize, IconPencil, IconPlaylist, IconPlaylistAdd, IconPlus, IconSearch, IconX } from '@tabler/icons-react';
 import { useSkyKeepClear } from '../../horizon/sky';
-import { CLICKABLE } from '../../ribbon/DayLip';
-import { overlayOwnsPointer } from '../../ribbon/DrawerScrim';
+import { useBareClick } from '../bareClick';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
 import { defaultLabel, kindName, parseLink, refKey, type WatchKind, type WatchRef } from './links';
@@ -49,12 +48,6 @@ import { newestAtFor, useChannelRefresh, useChannelStore } from './channelStore'
 export { PASTE_ERROR_MS };
 /** How long the offer of a second choice (the playlist a pasted video link also names) stays under the field. */
 export const OFFER_MS = 20_000;
-
-/** What a bare-page click never means: fields, menus, dialogs, hover detail cards, controls with a role, and the overlay scrim. */
-const NOT_BARE =
-  'input, textarea, select, label, [contenteditable="true"], [role="menu"], [role="menuitem"], [role="dialog"], [role="tooltip"], [role="slider"], [role="switch"], [role="tab"], [role="option"], [role="listbox"], .w-pop, .watt-menu, .yt-dcard, .hover-tip, .drawer-scrim';
-/** A press and release further apart than this is a drag, not a click. */
-const DRAG_PX = 8;
 
 export function KindIcon({ kind, size = 22 }: { kind: WatchKind; size?: number }) {
   switch (kind) {
@@ -455,40 +448,8 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
     if (list.ref.current) list.ref.current.scrollTop = 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetNonce]);
-  // While results show, a click (press and release, the same pointer, both on bare page outside the card) ends the search.
-  // Hover alone never does; anything that acts on a click, hover detail cards, other overlays and their scrims keep their own clicks.
-  useEffect(() => {
-    if (!(searching || recent) || !host) return;
-    let armed: { id: number; x: number; y: number } | null = null;
-    const bare = (t: EventTarget | null) =>
-      t instanceof Element &&
-      !overlayOwnsPointer() &&
-      !host.contains(t) &&
-      !t.closest(`${CLICKABLE}, ${NOT_BARE}`);
-    const down = (e: PointerEvent) => {
-      if (armed) return; // a second touch while one is held never arms or moves the first
-      if (e.button === 0 && e.isPrimary !== false && bare(e.target)) armed = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    };
-    const up = (e: PointerEvent) => {
-      if (!armed || e.pointerId !== armed.id) return;
-      const a = armed;
-      armed = null;
-      if (e.button !== 0 || !bare(e.target)) return;
-      if (Math.hypot(e.clientX - a.x, e.clientY - a.y) > DRAG_PX) return;
-      resetWatchSearch();
-    };
-    const cancel = (e: PointerEvent) => {
-      if (armed && e.pointerId === armed.id) armed = null;
-    };
-    document.addEventListener('pointerdown', down, true);
-    document.addEventListener('pointerup', up, true);
-    document.addEventListener('pointercancel', cancel, true);
-    return () => {
-      document.removeEventListener('pointerdown', down, true);
-      document.removeEventListener('pointerup', up, true);
-      document.removeEventListener('pointercancel', cancel, true);
-    };
-  }, [searching, recent, host]);
+  // While results, history, a songs page or a channel page show, a click on bare page outside the card returns to the resting list (see `useBareClick`).
+  useBareClick(searching || recent || page !== null || songs !== null, host, resetWatchSearch);
   const st = useWatchStore.getState();
   // Another row's click drops a draft that was never made.
   const other = () => {
