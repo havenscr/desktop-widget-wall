@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ytpost, type PostAccounts, type PostSlot, type PostWhy } from '../ytpost';
+import { SLOT_NAMES, ytpost, type PostAccounts, type PostSlot, type PostWhy } from '../ytpost';
 
 /**
  * The reply composer's state, in memory only: the comment being answered, the picked account, the text, the undo countdown and the
@@ -14,12 +14,7 @@ export const POLL_MS = 400;
 export const POST_CAP = 30;
 export const CAP_WARN = 5;
 
-/** The slot names, as the Tools rows show them. */
-export const SLOT_NAMES: Record<PostSlot, string> = {
-  ae: 'Analytic Endeavors',
-  hc: 'Havens Consulting',
-  personal: 'Personal',
-};
+export { SLOT_NAMES };
 
 /** One line for each fixed word the native side can answer with. */
 export const ERROR_LINES: Record<string, string> = {

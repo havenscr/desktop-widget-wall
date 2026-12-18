@@ -9,7 +9,7 @@ import { capLeft, errorLine, isNew, NEW_TARGET, left, mention, NOT_ALLOWED_HINT,
 /** How often the bar reads the accounts again while it is up. */
 export const ACCOUNTS_REFRESH_MS = 60_000;
 
-/** Each account's badge colour: Analytic Endeavors teal, Havens Consulting blue, and a warm copper for the personal channel. */
+/** Each slot's badge colour: teal, blue and a warm copper, in slot order. */
 export const SLOT_FILL: Record<PostSlot, string> = {
   ae: '#007777',
   hc: '#204a95',

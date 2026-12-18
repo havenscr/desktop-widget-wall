@@ -1,12 +1,14 @@
 import { IconBrandYoutube } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { POST_SLOTS, ytpost, type PostAccount, type PostAccounts, type PostSlot } from '../onair/ytpost';
+import { POST_SLOTS, SLOT_NAMES, ytpost, type PostAccount, type PostAccounts, type PostSlot } from '../onair/ytpost';
 import { Btn, Row, type Tone } from './accounts';
 import { hover as hoverCard } from './hover';
 import { useToolsStore } from './store';
 
-/** The three posting slots, in the order the group lists them. */
-export const SLOT_NAMES: Record<PostSlot, string> = { ae: 'Analytic Endeavors', hc: 'Havens Consulting', personal: 'Personal' };
+export { SLOT_NAMES };
+
+/** A slot's row name: its channel title once signed in, else Channel 1 to 3 in slot order. */
+export const slotName = (a: PostAccount): string => (a.signedIn && a.channelTitle) || SLOT_NAMES[a.slot];
 
 /** A slot made with the read client is not revoked: that could end the read sign in too. */
 export const SHARED_SIGN_OUT = 'Removes this sign-in from the wall. Google keeps the grant; remove it on your Google account page (Security, third-party access).';
@@ -32,14 +34,14 @@ export function postNotice(word: string): string | null {
   return 'The sign-in did not finish';
 }
 
-/** One slot's line and tone: its note first, then the channel title, then Signed out. */
+/** One slot's line and tone: its note first, then the handle from the sign-in, then Sign in to name it. */
 export function slotLine(a: PostAccount): { line: string; tone: Tone; hover: string | undefined } {
   if (a.reason === 'signing in') return { line: 'In your browser', tone: 'plain', hover: 'Finish signing in in the browser window that opened.' };
   if (a.reason === 'sign in again') return { line: 'Sign in again', tone: 'bad', hover: 'Google ended this sign-in. Sign in again to post.' };
   if (a.reason === 'setup broken') return { line: 'Setup broken', tone: 'bad', hover: 'Google refused the posting setup.' };
   if (a.reason === 'failed') return { line: 'Could not check', tone: 'bad', hover: 'Windows did not hand back what the wall stored.' };
-  if (a.signedIn) return { line: a.channelTitle ?? 'Signed in', tone: 'plain', hover: undefined };
-  return { line: 'Signed out', tone: 'plain', hover: undefined };
+  if (a.signedIn) return { line: a.channelHandle ? `${a.channelHandle}, from your sign-in` : 'Signed in', tone: 'plain', hover: undefined };
+  return { line: 'Sign in to name it', tone: 'plain', hover: undefined };
 }
 
 export function useYtPost(opened: number) {
@@ -119,7 +121,7 @@ export function useYtPost(opened: number) {
 }
 
 function SlotRow({ a, yt, setup }: { a: PostAccount; yt: ReturnType<typeof useYtPost>; setup: boolean }) {
-  const name = SLOT_NAMES[a.slot];
+  const name = slotName(a);
   const icon = <IconBrandYoutube size={22} aria-hidden="true" />;
   const { line, tone, hover } = slotLine(yt.waiting === a.slot ? { ...a, reason: 'signing in' } : a);
   const busy = yt.waiting !== null;

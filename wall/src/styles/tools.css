@@ -288,6 +288,11 @@
   min-width: 0;
   gap: 2px;
 }
+.tools-postcol .tools-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
 .tools-postcol .tools-line.tools-title {
   flex: none;
   white-space: normal;

@@ -38,7 +38,7 @@ export default {
   name: 'ytpost-rows',
   gallery: {
     states: [
-      gs('all signed out', 'out', 'Analytic Endeavors'),
+      gs('all signed out', 'out', 'Channel 1'),
       gs('one signed in', 'one', 'Sample Studio'),
       gs('all three signed in', 'all', 'Sample Workshop'),
       gs('a sign-in running', 'signing', 'In your browser'),

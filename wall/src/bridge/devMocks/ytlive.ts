@@ -105,7 +105,7 @@ export function registerYtLiveMocks(): void {
   });
   mocks.set('wall2_ytlive_forget_channel', () => null);
   // Dev only: the first channel gets an inline picture, the second none, so both the logo and the initials tile show.
-  mocks.set('wall2_ytlive_logos', () => ({ '@AnalyticEndeavors': face(0), '@HavensConsulting': null }));
+  mocks.set('wall2_ytlive_logos', () => ({ '@SampleStudio': face(0), '@SampleAdvisory': null }));
   mocks.set('wall2_ytlive_status', (): LiveStatus => {
     const k = knob('yt') ?? 'none';
     const t = now();

@@ -6,10 +6,10 @@ import { knob } from './long';
  * Dev only: the YouTube posting commands (`wall2_ytpost_*`). Every channel name here is invented.
  *
  *   ?ytpost=out (default)  all three slots signed out
- *   ?ytpost=one            Analytic Endeavors signed in
+ *   ?ytpost=one            Sample Studio signed in
  *   ?ytpost=all            all three signed in
- *   ?ytpost=signing        a sign-in is running for Havens Consulting (until Cancel)
- *   ?ytpost=again          Havens Consulting is signed out and needs a new sign-in
+ *   ?ytpost=signing        a sign-in is running for Sample Advisory (until Cancel)
+ *   ?ytpost=again          Sample Advisory is signed out and needs a new sign-in
  *   ?ytpost=long           all three signed in, Personal with a long channel name
  *   ?ytpost=long100        the same with a 100-character name (gallery only)
  *   ?ytpost=nosetup        neither the YouTube sign in client nor a posting client is set
@@ -21,6 +21,7 @@ import { knob } from './long';
  *   ytwhy=<token>         the reason token `wall2_ytpost_why` answers with after an error (default `forbidden`)
  *   ytreply=err-<word>     the first poll answers that fixed word (for example `err-too-fast`); `qerr-<word>` refuses the queue call itself
  */
+const HANDLES: Record<PostSlot, string> = { ae: '@SampleStudio', hc: '@SampleAdvisory', personal: '@SampleWorkshop' };
 const TITLES: Record<PostSlot, string> = { ae: 'Sample Studio', hc: 'Sample Advisory', personal: 'Sample Workshop' };
 export const LONG_TITLE = 'Sample Community Data Workshop Hub';
 /** The YouTube maximum (100 characters) in wide capitals: it wraps to three lines and the drawer body scrolls, so only the gallery shows it. */
@@ -40,6 +41,7 @@ export function registerYtPostMocks(): void {
       slot,
       signedIn: signedIn.has(slot),
       channelTitle: signedIn.has(slot) ? (mode === 'long' && slot === 'personal' ? LONG_TITLE : mode === 'long100' && slot === 'personal' ? LONG_TITLE_100 : TITLES[slot]) : null,
+      channelHandle: signedIn.has(slot) ? HANDLES[slot] : null,
       reason: signing === slot ? 'signing in' : again.has(slot) ? 'sign in again' : null,
     })),
   });
