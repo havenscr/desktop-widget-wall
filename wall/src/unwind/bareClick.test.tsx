@@ -70,6 +70,29 @@ describe('useBareClick', () => {
     expect(hit).not.toHaveBeenCalled();
   });
 
+  it('moving past the drag distance and back does not', () => {
+    render(<Probe on={hit} />);
+    press(page, 'pointerdown');
+    const m = new MouseEvent('pointermove', { bubbles: true, clientX: 60, clientY: 10 });
+    Object.assign(m, { pointerId: 1 });
+    act(() => void fireEvent(page, m));
+    press(page, 'pointerup');
+    expect(hit).not.toHaveBeenCalled();
+  });
+
+  it('a menu that closes itself on its own document press handler still keeps the page', () => {
+    render(<Probe on={hit} />);
+    const menu = document.body.appendChild(document.createElement('div'));
+    menu.className = 'mu-sortmenu ws-menu';
+    menu.setAttribute('role', 'listbox');
+    const closeSelf = () => menu.remove();
+    document.addEventListener('pointerdown', closeSelf, true);
+    click(page);
+    document.removeEventListener('pointerdown', closeSelf, true);
+    expect(menu.isConnected).toBe(false);
+    expect(hit).not.toHaveBeenCalled();
+  });
+
   it('a long press does not', async () => {
     render(<Probe on={hit} />);
     press(page, 'pointerdown');

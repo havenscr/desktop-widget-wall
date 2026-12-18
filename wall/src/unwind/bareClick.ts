@@ -10,7 +10,7 @@ export const DRAG_PX = 8;
 /** A press held longer than this is a long press (it opens a row menu), not a click. */
 export const LONG_PRESS_MS = 500;
 /** A menu, sheet or picker drawn over the page: while one is open, the first click only closes it. */
-const POPUP_OPEN = '.u-lib-menu, .u-pin-menu, .w-pop, .w-lookpop, .w-tagedit, .w-sortmenu, [role="menu"], [role="dialog"]';
+const POPUP_OPEN = '.mu-sortmenu, .u-pop, .w-sheet, .own-ask, .u-lib-menu, .u-pin-menu, .w-pop, .w-lookpop, .w-tagedit, .w-sortmenu, [role="menu"], [role="dialog"]';
 
 /** True when the target is bare page: not in the host, not a control, and no overlay owns the pointer. */
 export function isBare(t: EventTarget | null, host: HTMLElement | null): boolean {
@@ -47,12 +47,19 @@ export function useBareClick(active: boolean, host: RefObject<HTMLElement | null
     const cancel = (e?: Event) => {
       if (!e || !('pointerId' in e) || armed?.id === (e as PointerEvent).pointerId) armed = null;
     };
-    document.addEventListener('pointerdown', down, true);
+    // Past the drag distance at any moment, even if the pointer comes back, it is a drag.
+    const move = (e: PointerEvent) => {
+      if (armed && e.pointerId === armed.id && Math.hypot(e.clientX - armed.x, e.clientY - armed.y) > DRAG_PX) armed = null;
+    };
+    // On window, in capture: it runs before any menu's own document-level press handler closes the menu, so the popup is still there to be seen.
+    window.addEventListener('pointerdown', down, true);
+    document.addEventListener('pointermove', move, true);
     document.addEventListener('pointerup', up, true);
     document.addEventListener('pointercancel', cancel, true);
     document.addEventListener('contextmenu', cancel, true);
     return () => {
-      document.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('pointermove', move, true);
       document.removeEventListener('pointerup', up, true);
       document.removeEventListener('pointercancel', cancel, true);
       document.removeEventListener('contextmenu', cancel, true);

@@ -302,7 +302,33 @@ describe('opening and closing the tall view', () => {
     expect(document.querySelector('.sp-songs')).not.toBeNull();
     const bare = document.body.appendChild(document.createElement('div'));
     const before = sent.length;
-    await act(async () => void fireEvent.pointerDown(bare));
+    const ptr = (t: 'pointerdown' | 'pointerup' | 'pointermove', x = 5, y = 5) =>
+      act(async () => {
+        const e = new MouseEvent(t, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
+        Object.assign(e, { pointerId: 1, isPrimary: true });
+        fireEvent(bare, e);
+      });
+    // A drag, a long press and a press with a menu open collapse the card but keep the playlist.
+    await ptr('pointerdown');
+    await ptr('pointermove', 60, 5);
+    await ptr('pointerup', 5, 5);
+    expect(isTall()).toBe(false);
+    expect(document.querySelector('.sp-songs')).not.toBeNull();
+    await open();
+    await ptr('pointerdown');
+    await flush(700);
+    await ptr('pointerup');
+    expect(document.querySelector('.sp-songs')).not.toBeNull();
+    await open();
+    const menu = document.body.appendChild(document.createElement('div'));
+    menu.className = 'u-lib-menu';
+    await ptr('pointerdown');
+    await ptr('pointerup');
+    menu.remove();
+    expect(document.querySelector('.sp-songs')).not.toBeNull();
+    await open();
+    await ptr('pointerdown');
+    await ptr('pointerup');
     await flush();
     bare.remove();
     expect(isTall()).toBe(false);
