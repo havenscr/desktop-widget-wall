@@ -346,7 +346,7 @@ export function registerTaskMocks(): void {
   }
   let board = boardTasks();
   mocks.set('wall2_tasks_board', () => {
-    if (knob('tasks') === 'off') throw new Error('not-configured');
+    if (knob('fresh') === '1' && knob('tasks') === 'off') throw new Error('not-configured');
     return board.map((b) => ({ ...toItem(b), ...b.dueSet, quadrant: b.quadrant, ...boardExtra(b), tags: b.tags.map(mockTag) }));
   });
   // `?lists=one` lists only the first list, so a task already in it has nowhere to move (the row menu hides Move to list).

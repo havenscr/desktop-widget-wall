@@ -2955,36 +2955,101 @@ pub struct Connections {
     pub stagepop: bool,
 }
 
+/// How a config file read went. Only a file that is plainly not there is `Absent`; any other failure is `Unknown`.
+enum FileRead {
+    Absent,
+    Unknown,
+    Text(String),
+}
+
+fn read_file(path: &std::path::Path) -> FileRead {
+    match std::fs::read_to_string(path) {
+        Ok(t) => FileRead::Text(t),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => FileRead::Absent,
+        Err(_) => FileRead::Unknown,
+    }
+}
+
+/// `meet.json` counts as set up when it exists, valid or not (Meet then shows its own message, as for `{"accounts":[]}`),
+/// and also when the check fails for any reason other than "not found".
+fn meet_present(meta: &std::io::Result<std::fs::Metadata>) -> bool {
+    match meta {
+        Ok(_) => true,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
 /// What `connections_from` is built from, all already read.
-struct ConnectionInputs<'a> {
-    feeds_text: Option<&'a str>,
-    meet_json_exists: bool,
-    keylights_has_address: bool,
+struct ConnectionInputs {
+    feeds: FileRead,
+    meet_json_present: bool,
+    keylights: FileRead,
     share_key: crate::wall2_meet::store::Fetch<String>,
     stagepop_token: crate::wall2_meet::store::Fetch<String>,
 }
 
-/// A credential counts as set up unless it is plainly missing: a failed read must never hide a feature.
-fn credential_configured<T>(f: &crate::wall2_meet::store::Fetch<T>) -> bool {
-    !matches!(f, crate::wall2_meet::store::Fetch::Missing)
+/// A credential counts as set up unless it is plainly missing or blank: a failed read must never hide a feature.
+fn credential_configured(f: &crate::wall2_meet::store::Fetch<String>) -> bool {
+    use crate::wall2_meet::store::Fetch;
+    match f {
+        Fetch::Missing => false,
+        Fetch::Found(v) => !v.trim().is_empty(),
+        Fetch::Failed => true,
+    }
 }
 
-/// Pure answer. "Configured" means present, not valid. A `feeds.json` that is not JSON gives no feed keys,
-/// as the per-feed reads do today.
+/// `keylights.json` has an address entry: presence, not validity. A file that exists but cannot be read or is not an
+/// object counts as set up.
+fn keylights_present(f: &FileRead) -> bool {
+    match f {
+        FileRead::Absent => false,
+        FileRead::Unknown => true,
+        FileRead::Text(t) => match serde_json::from_str::<Value>(t) {
+            Ok(Value::Object(m)) => ["left", "right"].iter().any(|k| match m.get(*k) {
+                None | Some(Value::Null) => false,
+                Some(Value::String(s)) => !s.trim().is_empty(),
+                Some(_) => true,
+            }),
+            _ => true,
+        },
+    }
+}
+
+/// Pure answer. "Configured" means present, not valid, and unknown means configured: a `feeds.json` that cannot be read,
+/// is not JSON or is not an object makes every feed key true. Only a missing file or an absent key reads false.
+/// A feed key that is not a string is absent for the readers that use `read_base`; the brief reader counts it as present.
 fn connections_from(i: &ConnectionInputs) -> Connections {
-    let feeds: Option<Value> = i.feeds_text.and_then(|t| serde_json::from_str(t).ok());
+    let feeds: Option<Value> = match &i.feeds {
+        FileRead::Absent => None,
+        FileRead::Unknown => return from_feeds(i, |_| true),
+        FileRead::Text(t) => match serde_json::from_str::<Value>(t) {
+            Ok(v) if v.is_object() => Some(v),
+            _ => return from_feeds(i, |_| true),
+        },
+    };
     let has = |key: &str| {
         feeds.as_ref().and_then(|v| v.get(key)).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty())
     };
+    let brief = feeds.as_ref().and_then(|v| v.get("briefHelperUrl")).is_some_and(|v| match v {
+        Value::Null => false,
+        Value::String(s) => !s.trim().is_empty(),
+        _ => true,
+    });
+    let mut c = from_feeds(i, has);
+    c.brief = brief;
+    c
+}
+
+fn from_feeds(i: &ConnectionInputs, has: impl Fn(&str) -> bool) -> Connections {
     let home = has("homeBaseUrl");
     Connections {
         tasks: has("tasksBaseUrl"),
         home,
         agents: has("omniHelperUrl"),
         brief: has("briefHelperUrl"),
-        calendar: i.meet_json_exists,
+        calendar: i.meet_json_present,
         sonos: has("sonosBaseUrl") || home,
-        keylights: i.keylights_has_address || home,
+        keylights: keylights_present(&i.keylights) || home,
         // G2 adds `shareBaseUrl` to feeds.json; until then the credential alone decides.
         share: has("shareBaseUrl") || credential_configured(&i.share_key),
         stagepop: credential_configured(&i.stagepop_token),
@@ -2997,13 +3062,15 @@ pub async fn wall2_connections(window: tauri::WebviewWindow, app: tauri::AppHand
     crate::wall2_meet::require_wall2(window.label())?;
     let dir = app.path().app_config_dir().ok();
     crate::wall2_desk::off_thread(move || {
-        let read = |name: &str| dir.as_ref().and_then(|d| std::fs::read_to_string(d.join(name)).ok());
-        let keylights = dir.as_ref().map(|d| crate::wall2_keylights::read_config(d)).unwrap_or_default();
-        let feeds_text = read("feeds.json");
+        // No config folder at all reads as unknown, so everything counts as set up.
+        let (feeds, keylights, meet) = match &dir {
+            Some(d) => (read_file(&d.join("feeds.json")), read_file(&d.join("keylights.json")), meet_present(&std::fs::metadata(d.join("meet.json")))),
+            None => (FileRead::Unknown, FileRead::Unknown, true),
+        };
         Ok(connections_from(&ConnectionInputs {
-            feeds_text: feeds_text.as_deref(),
-            meet_json_exists: dir.as_ref().is_some_and(|d| d.join("meet.json").exists()),
-            keylights_has_address: keylights.left.is_some() || keylights.right.is_some(),
+            feeds,
+            meet_json_present: meet,
+            keylights,
             share_key: crate::wall2_share::key_fetch(),
             stagepop_token: crate::wall2_stagepop::token_fetch(),
         }))
@@ -3123,29 +3190,96 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn inputs(feeds: FileRead, meet: bool, kl: FileRead, share: crate::wall2_meet::store::Fetch<String>, sp: crate::wall2_meet::store::Fetch<String>) -> Connections {
+        connections_from(&ConnectionInputs { feeds, meet_json_present: meet, keylights: kl, share_key: share, stagepop_token: sp })
+    }
+
+    fn text(t: &str) -> FileRead {
+        FileRead::Text(t.to_string())
+    }
+
+    const NONE: Connections = Connections { tasks: false, home: false, agents: false, brief: false, calendar: false, sonos: false, keylights: false, share: false, stagepop: false };
+
     #[test]
     fn connections_answers() {
-        use crate::wall2_meet::store::Fetch;
+        use crate::wall2_meet::store::Fetch::{Failed, Found, Missing};
         let all = r#"{"tasksBaseUrl":"http://a","homeBaseUrl":"http://b","omniHelperUrl":"http://c","briefHelperUrl":"http://d","sonosBaseUrl":"http://e"}"#;
-        let mk = |text: Option<&'static str>, meet, kl, share: Fetch<String>, sp: Fetch<String>| {
-            connections_from(&ConnectionInputs { feeds_text: text, meet_json_exists: meet, keylights_has_address: kl, share_key: share, stagepop_token: sp })
-        };
-        let found = || Fetch::Found("x".to_string());
-        let t = mk(Some(all), true, true, found(), found());
+        let found = || Found("x".to_string());
+        let t = inputs(text(all), true, text(r#"{"left":"203.0.113.5"}"#), found(), found());
         assert_eq!(t, Connections { tasks: true, home: true, agents: true, brief: true, calendar: true, sonos: true, keylights: true, share: true, stagepop: true });
-        let f = mk(None, false, false, Fetch::Missing, Fetch::Missing);
-        assert_eq!(f, Connections { tasks: false, home: false, agents: false, brief: false, calendar: false, sonos: false, keylights: false, share: false, stagepop: false });
+        // Nothing present: a missing feeds.json and keylights.json, no meet.json, no credentials.
+        assert_eq!(inputs(FileRead::Absent, false, FileRead::Absent, Missing, Missing), NONE);
         // Empty strings are absent.
         let empty = r#"{"tasksBaseUrl":"","homeBaseUrl":"  ","omniHelperUrl":"","briefHelperUrl":"","sonosBaseUrl":""}"#;
-        assert_eq!(mk(Some(empty), false, false, Fetch::Missing, Fetch::Missing), f);
-        // Malformed feeds.json reads as no feeds.
-        assert_eq!(mk(Some("{ nope"), false, false, Fetch::Missing, Fetch::Missing), f);
-        // Failed credential reads count as set up.
-        let failed = mk(None, false, false, Fetch::Failed, Fetch::Failed);
+        assert_eq!(inputs(text(empty), false, text(r#"{"left":"","right":" "}"#), Missing, Missing), NONE);
+        // Failed credential reads count as set up; blank values do not.
+        let failed = inputs(FileRead::Absent, false, FileRead::Absent, Failed, Failed);
         assert!(failed.share && failed.stagepop && !failed.tasks);
+        assert_eq!(inputs(FileRead::Absent, false, FileRead::Absent, Found(" ".into()), Found(String::new())), NONE);
         // The home app alone carries sonos and key lights.
-        let home = mk(Some(r#"{"homeBaseUrl":"http://b"}"#), false, false, Fetch::Missing, Fetch::Missing);
+        let home = inputs(text(r#"{"homeBaseUrl":"http://b"}"#), false, FileRead::Absent, Missing, Missing);
         assert!(home.home && home.sonos && home.keylights && !home.tasks);
+    }
+
+    #[test]
+    fn unreadable_feeds_count_as_set_up() {
+        use crate::wall2_meet::store::Fetch::Missing;
+        // Not found is absent; anything else that is not a readable object is unknown, so every feed key is true.
+        assert_eq!(inputs(FileRead::Absent, false, FileRead::Absent, Missing, Missing), NONE);
+        for f in [FileRead::Unknown, text("{ nope"), text("[]"), text("")] {
+            let c = inputs(f, false, FileRead::Absent, Missing, Missing);
+            assert!(c.tasks && c.home && c.agents && c.brief && c.sonos && c.keylights, "unknown feeds");
+            assert!(!c.calendar && !c.stagepop);
+        }
+    }
+
+    #[test]
+    fn brief_counts_a_non_string_as_present() {
+        use crate::wall2_meet::store::Fetch::Missing;
+        let c = |j: &str| inputs(text(j), false, FileRead::Absent, Missing, Missing);
+        assert!(c(r#"{"briefHelperUrl":5}"#).brief);
+        assert!(c(r#"{"briefHelperUrl":"http://d"}"#).brief);
+        assert!(!c(r#"{"briefHelperUrl":null}"#).brief);
+        assert!(!c(r#"{"briefHelperUrl":" "}"#).brief);
+        // The read_base readers treat a non-string as absent.
+        assert!(!c(r#"{"tasksBaseUrl":5}"#).tasks);
+    }
+
+    #[test]
+    fn keylights_is_presence_not_validity() {
+        assert!(!keylights_present(&FileRead::Absent));
+        assert!(keylights_present(&FileRead::Unknown));
+        assert!(keylights_present(&text("{ broken")));
+        assert!(keylights_present(&text("[]")));
+        assert!(keylights_present(&text(r#"{"left":"not an address"}"#)));
+        assert!(keylights_present(&text(r#"{"right":"203.0.113.9"}"#)));
+        assert!(!keylights_present(&text("{}")));
+        assert!(!keylights_present(&text(r#"{"left":"","right":null}"#)));
+    }
+
+    #[test]
+    fn meet_json_presence() {
+        let dir = std::env::temp_dir().join(format!("wall-conn-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!meet_present(&std::fs::metadata(dir.join("meet.json"))));
+        std::fs::write(dir.join("meet.json"), r#"{"accounts":[]}"#).unwrap();
+        assert!(meet_present(&std::fs::metadata(dir.join("meet.json"))));
+        assert!(meet_present(&Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))));
+        assert!(!meet_present(&Err(std::io::Error::from(std::io::ErrorKind::NotFound))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_file_tells_absent_from_unknown() {
+        let dir = std::env::temp_dir().join(format!("wall-conn-rf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(matches!(read_file(&dir.join("nope.json")), FileRead::Absent));
+        // A directory where the file should be is a read failure that is not NotFound.
+        std::fs::create_dir_all(dir.join("feeds.json")).unwrap();
+        assert!(matches!(read_file(&dir.join("feeds.json")), FileRead::Unknown));
+        std::fs::write(dir.join("ok.json"), "{}").unwrap();
+        assert!(matches!(read_file(&dir.join("ok.json")), FileRead::Text(_)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

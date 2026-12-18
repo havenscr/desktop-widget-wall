@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { invoke } from '../bridge/tauri';
+import { invoke, isTauri } from '../bridge/tauri';
 import { useToolsStore } from '../tools/store';
 
 /**
@@ -29,6 +29,8 @@ function parse(raw: unknown): Connections | null {
 }
 
 function cached(): Connections {
+  // Only the real app seeds from the cache: a dev or gallery run (`?fresh=1`) must never leak into a later normal load.
+  if (!isTauri()) return ALL_SET();
   try {
     const text = window.localStorage.getItem(CONNECTIONS_KEY);
     return (text && parse(JSON.parse(text))) || ALL_SET();
@@ -51,12 +53,19 @@ interface ConnectionsState {
   read: () => Promise<void>;
 }
 
+// Reads are numbered when they start; an answer older than one already applied is dropped (state and cache), so a slow
+// boot read can never overwrite what a later read found.
+let started = 0;
+let applied = 0;
+
 export const useConnectionsStore = create<ConnectionsState>((set) => ({
   connections: cached(),
   read: async () => {
+    const id = ++started;
     try {
       const next = parse(await invoke<unknown>('wall2_connections'));
-      if (!next) return;
+      if (!next || id < applied) return;
+      applied = id;
       remember(next);
       set({ connections: next });
     } catch {

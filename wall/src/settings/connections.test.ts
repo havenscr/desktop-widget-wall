@@ -37,14 +37,36 @@ it('a failed or malformed read keeps the last answer', async () => {
   expect(isConnected('home')).toBe(false);
 });
 
-it('the cache seeds the store at load', async () => {
+it('the cache seeds the store at load, in the real app only', async () => {
   localStorage.setItem(CONNECTIONS_KEY, JSON.stringify(none));
   vi.resetModules();
-  const fresh = await import('./connections');
-  expect(fresh.isConnected('home')).toBe(false);
-  localStorage.setItem(CONNECTIONS_KEY, '{ not json');
-  vi.resetModules();
   expect((await import('./connections')).isConnected('home')).toBe(true);
+  (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+  try {
+    vi.resetModules();
+    const fresh = await import('./connections');
+    expect(fresh.isConnected('home')).toBe(false);
+    localStorage.setItem(CONNECTIONS_KEY, '{ not json');
+    vi.resetModules();
+    expect((await import('./connections')).isConnected('home')).toBe(true);
+  } finally {
+    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+  }
+});
+
+it('an older read that finishes late is dropped', async () => {
+  let release: (v: unknown) => void = () => undefined;
+  mocks.set('wall2_connections', () => new Promise((r) => (release = r)));
+  const slow = useConnectionsStore.getState().read();
+  mocks.set('wall2_connections', () => ({ ...none, tasks: true }));
+  await useConnectionsStore.getState().read();
+  expect(isConnected('tasks')).toBe(true);
+  expect(isConnected('home')).toBe(false);
+  release({ ...none, tasks: false, home: true });
+  await slow;
+  expect(isConnected('tasks')).toBe(true);
+  expect(isConnected('home')).toBe(false);
+  expect(JSON.parse(localStorage.getItem(CONNECTIONS_KEY) ?? '')).toEqual({ ...none, tasks: true });
 });
 
 it('reads again when the window regains focus and when Tools closes', async () => {
@@ -65,6 +87,8 @@ it('reads again when the window regains focus and when Tools closes', async () =
   expect(calls).toBe(3);
   stop();
   window.dispatchEvent(new Event('focus'));
+  useToolsStore.setState({ open: true });
+  useToolsStore.setState({ open: false });
   await flush();
   expect(calls).toBe(3);
 });
