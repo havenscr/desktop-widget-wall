@@ -536,7 +536,7 @@ mod tests {
     #[test]
     fn a_clipboard_that_fails_still_answers_the_link() {
         let http = Http::new(201, GOOD);
-        let r = share_with(src(10), &keyed(), &http, &|_| Err("failed".to_string()));
+        let r = share_with(src(10), None, &keyed(), &http, &|_| Err("failed".to_string()));
         assert_eq!(r, Ok(Shared { url: "https://go-ae.org/s/k7Qm2x".to_string(), copied: false }));
         // The file went up once.
         assert_eq!(http.seen.borrow().len(), 1);
