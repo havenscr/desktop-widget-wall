@@ -83,7 +83,7 @@ describe('the Watch shelf', () => {
       ['shape', () => { throw new Error('shape'); }, health({ state: 'down', since: AT, reason: 'shape' }), 'YouTube Music search is down. Your YouTube results still work.'],
       ['limited', () => { throw new Error('limited'); }, health({ state: 'limited', until: AT + 3600 }), 'YouTube Music search is resting until'],
       ['spent', () => { throw new Error('spent'); }, health({ left: 0 }), 'YouTube Music searches for today are used up. They come back at midnight Pacific.'],
-      ['off', () => { throw new Error('off'); }, health({ state: 'off', on: false }), 'YouTube Music search is off. Turn it on in Tools, Health.'],
+      ['off', () => { throw new Error('off'); }, health({ state: 'off', on: false }), 'YouTube Music search is off. Turn it on in Tools, Unofficial extras.'],
     ];
     for (const [name, answer, h, line] of cases) {
       mocks.set('wall2_ytmusic_search', answer);
@@ -182,7 +182,7 @@ describe('the Health row', () => {
   });
 
   it('off because the state file could not be read says so, and which press fixes it', () => {
-    expect(healthLine(health({ state: 'off', on: false, reason: 'file' }))).toEqual({ text: 'Off: its saved settings could not be read. Press On to use it again.', tone: 'warn' });
+    expect(healthLine(health({ state: 'off', on: false, reason: 'file' }))).toEqual({ text: 'Off: its saved settings could not be read. Press On in Tools, Unofficial extras to use it again.', tone: 'warn' });
   });
 });
 
@@ -212,7 +212,7 @@ describe('the switch while results show', () => {
     await watchSearch();
     expect(shelf()!.querySelectorAll('.ytm-item').length).toBe(1);
     await flip(false);
-    expect(shelf()?.querySelector('.ytm-line')?.textContent).toContain('YouTube Music search is off. Turn it on in Tools, Health.');
+    expect(shelf()?.querySelector('.ytm-line')?.textContent).toContain('YouTube Music search is off. Turn it on in Tools, Unofficial extras.');
     expect(shelf()!.querySelectorAll('.ytm-item').length).toBe(0);
     await flip(true);
     expect(shelf()!.querySelectorAll('.ytm-item').length).toBe(1);

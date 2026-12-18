@@ -15,6 +15,8 @@
  * Storage that is blocked or unreadable counts as fresh: nothing is read, written or thrown.
  */
 
+import { EXTRAS_FRESH_KEY, installOrigin, PUBLIC_PAGE_KEY, SOUND_ONLY_KEY } from './extrasKeys';
+
 export const ORIGIN_KEY = 'wall2-install-origin';
 export const MIGRATED_PREFIX = 'wall2-migrated-';
 export type Origin = 'fresh' | 'legacy';
@@ -92,8 +94,22 @@ export const placesV1: MigrationStep = {
   },
 };
 
+/**
+ * A new install starts with the four unofficial extras off (`settings/extras.ts`); an install that existed keeps them on, since a missing
+ * key means on. The two native switches are set off by the web view later, which reads the fresh marker written here.
+ */
+export const extrasV1: MigrationStep = {
+  id: 'extras-v1',
+  run(origin, storage) {
+    if (origin !== 'fresh') return;
+    storage.setItem(PUBLIC_PAGE_KEY, 'off');
+    storage.setItem(SOUND_ONLY_KEY, 'off');
+    storage.setItem(EXTRAS_FRESH_KEY, '1');
+  },
+};
+
 /** Every step, in order. Later changes add theirs here. */
-export const STEPS: readonly MigrationStep[] = [locationV1, placesV1];
+export const STEPS: readonly MigrationStep[] = [locationV1, placesV1, extrasV1];
 
 function ownsKey(k: string | null): boolean {
   return k !== null && (k.startsWith('wall2-') || k.startsWith('wall.'));
@@ -148,3 +164,4 @@ function pageStorage(): OriginStorage | null {
 
 /** This install's origin; the steps ran when this module loaded. */
 export const INSTALL_ORIGIN: Origin = runOrigin(pageStorage());
+installOrigin.value = INSTALL_ORIGIN;

@@ -63,7 +63,7 @@ export default {
     states: [
       state('Watch shelf, tiles above Playlists', watchQ('ok'), ['YouTube Music', 'YT Music', 'Electronic Euphoria', 'Playlist']),
       state('Watch shelf, down', watchQ('down'), ['YouTube Music search is down. Your YouTube results still work.', 'Details in Tools', 'YT Music search down']),
-      state('Watch shelf, off', watchQ('off'), ['YouTube Music search is off. Turn it on in Tools, Health.', 'Details in Tools', '!YT Music search down']),
+      state('Watch shelf, off', watchQ('off'), ['YouTube Music search is off. Turn it on in Tools, Unofficial extras.', 'Details in Tools', '!YT Music search down']),
       state('Watch shelf, resting', watchQ('limited'), ['YouTube Music search is resting']),
       state('Listen, YT Music chip', listen('youtube=in&ytlib=full&ytsearch=night&ytm=ok'), ['YT Music', 'Albums', 'Electronic Euphoria'], steps(SWITCH, '.mu-chip:nth-child(2)', 'wait:900')),
       state('Listen, Albums chip', listen('youtube=in&ytlib=full&ytsearch=night&ytm=ok'), ['Album'], steps(SWITCH, '.mu-chip:nth-child(4)', 'wait:900')),
@@ -71,10 +71,10 @@ export default {
       state('Listen, song searches used up', listen('youtube=in&ytlib=spent&ytm=ok'), ['Songs used up', 'Electronic Euphoria'], steps(SWITCH, '.sp-sbtn', 'type:.yt-search input=night', 'enter:.yt-search input', 'wait:900')),
       state('Listen, signed out', listen('youtube=out&ytm=ok'), ['Electronic Euphoria', 'All', 'YT Music', 'Albums'], steps(SWITCH, '.sp-sbtn', 'type:.yt-search input=night', 'enter:.yt-search input', 'wait:900')),
       state('Unwind chip, down', `hz=unwind&at=${night}&clock=review&weather=ok&ytm=down`, ['YT Music search down']),
-      state('Tools Health row, down', `hz=unwind&at=${night}&clock=review&weather=ok&ytm=down&tools=health`, ['YouTube Music search', 'YouTube changed its answer', 'Use YouTube Music search']),
-      state('Tools Health row, ok', `hz=unwind&at=${night}&clock=review&weather=ok&ytm=ok&tools=health`, ['YouTube Music search', 'Use YouTube Music search', '!Turned off here.', '!YouTube changed its answer']),
+      state('Tools Health row, down', `hz=unwind&at=${night}&clock=review&weather=ok&ytm=down&tools=health`, ['YouTube Music search', 'YouTube changed its answer']),
+      state('Tools Health row, ok', `hz=unwind&at=${night}&clock=review&weather=ok&ytm=ok&tools=health`, ['YouTube Music search', '!Turned off here.', '!YouTube changed its answer']),
       state('Tools Health row, off', `hz=unwind&at=${night}&clock=review&weather=ok&ytm=off&tools=health`, ['YouTube Music search', 'Turned off here.']),
-      state('Tools Health row, settings not readable', `hz=unwind&at=${night}&clock=review&weather=ok&ytm=file&tools=health`, ['YouTube Music search', 'Off: its saved settings could not be read.']),
+      state('Tools Health row, settings not readable', `hz=unwind&at=${night}&clock=review&weather=ok&ytm=file&tools=health`, ['YouTube Music search', 'Off: its saved settings could not be read. Press On in Tools, Unofficial extras to use it again.']),
     ],
   },
   fit: {

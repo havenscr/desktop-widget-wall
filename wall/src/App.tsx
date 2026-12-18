@@ -19,8 +19,9 @@ import { FloatingRecordingChip } from './signals/RecordingChip';
 import { DrawerScrim } from './ribbon/DrawerScrim';
 import { useOnAirLiveReport } from './onair/useOnAirLiveReport';
 import { useAskMidnight } from './ask/AskChat';
-import { useYtmHealthPoll } from './unwind/ytmusic/ytmSearchStore';
-import { useDiscoverHealthPoll } from './unwind/ytmusic/discoverStore';
+import { applyFreshExtras } from './settings/extras';
+import { useYtmHealthPoll, useYtmSearch } from './unwind/ytmusic/ytmSearchStore';
+import { useDiscover, useDiscoverHealthPoll } from './unwind/ytmusic/discoverStore';
 
 export function App() {
   const active = usePlaceStore((s) => s.active);
@@ -40,6 +41,14 @@ export function App() {
   useOnAirLiveReport();
   // The Ask thread lives in memory for the whole app and is cleared at midnight.
   useAskMidnight();
+  // A new install starts with YouTube Music search and Discover off: set once at start, then the health is read again to show it.
+  useEffect(() => {
+    void applyFreshExtras().then((done) => {
+      if (!done) return;
+      void useYtmSearch.getState().readHealth();
+      void useDiscover.getState().readHealth();
+    });
+  }, []);
   // YouTube Music search's and Discover's health, for the Unwind chip and Tools, Health: at boot, then every 30 minutes while visible.
   useYtmHealthPoll();
   useDiscoverHealthPoll();

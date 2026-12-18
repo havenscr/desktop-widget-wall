@@ -397,7 +397,7 @@ it('each problem has its own line', () => {
   const s = { albums: null, videos: null, readAt: null, health: health() };
   const lines = (['down', 'shape', 'limited', 'spent', 'off'] as const).map((problem) => problemLine({ ...s, problem })!);
   expect(new Set(lines).size).toBe(5);
-  expect(lines[4]).toBe('Discover is off. Turn it on in Tools, Health.');
+  expect(lines[4]).toBe('Discover is off. Turn it on in Tools, Unofficial extras.');
   expect(problemLine({ ...s, problem: null })).toBeNull();
 });
 

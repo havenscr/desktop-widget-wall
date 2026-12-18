@@ -8,13 +8,14 @@ import { PLAY_TINT } from '../../horizon/echo';
 import type { SpotifyItem, SpotifyTrack } from '../../music/spotify';
 import { resetNowPlaying } from '../../music/store';
 import { resetTools, useToolsStore } from '../../tools/store';
-import { NOT_YOURS_LINE, PAGE_OFF_LINE, resetPublicPage, usePublicPage, WHILE_PLAYS, isNowPlaying, kindLine, LISTEN_SOURCE_KEY, problemLine, resetListenSource, spotifyProblem, spotifyRetryable, tileLine, SEARCH_WAIT_MS, trackLength, UP_NEXT_NONE_LINE, upNextPlan, useListenSource, useSpotifyNow } from './model';
+import { NOT_YOURS_LINE, PAGE_OFF_LINE, resetPublicPage, usePublicPage, WHILE_PLAYS, isNowPlaying, kindLine, LISTEN_SOURCE_KEY, problemLine, resetListenSource, spotifyProblem, spotifyRetryable, tileLine, SEARCH_WAIT_MS, trackLength, UP_NEXT_NONE_LINE, upNextPlan, useListenSource, useSpotifyNow, SOUND_ONLY_OFF_LINE } from './model';
 import { useNowPlayingStore } from '../../music/store';
 import { hideTip } from '../../ui/HoverTip';
 import { HoverTipLayer } from '../../ui/HoverTip';
 import { useSpotifyStatusPoll } from './status';
 import { Unwind } from '../../screens/Unwind';
 import { useWatchStore } from '../watch/store';
+import { resetSoundOnly, useSoundOnly } from '../../settings/extras';
 import { finishPlay, SpotifyCard } from './SpotifyCard';
 import { resetSpotifyStatus, useSpotifyStatus } from './status';
 import { PLAYER_GONE_LINE, UpNext } from './UpNext';
@@ -29,6 +30,7 @@ const track = (n: number, playable = true): SpotifyTrack => ({ id: playable ? id
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  resetSoundOnly();
   resetListenSource();
   resetSpotifyStatus();
   resetTools();
@@ -143,6 +145,30 @@ it('keeps the player switch per display, with a hint, and shows YouTube Music wi
   await act(async () => screen.getByRole('button', { name: 'Open YouTube Music' }).click());
   expect(open).toHaveBeenCalledWith({ kind: 'youtube-music' });
   expect(screen.queryByRole('searchbox')).toBeNull();
+});
+
+it('with YouTube as sound only off, Listen offers no YouTube source, falls back to Spotify and points to Tools', async () => {
+  signedIn();
+  mocks.set('wall2_spotify_playlists', () => []);
+  localStorage.setItem(LISTEN_SOURCE_KEY, 'youtube');
+  resetListenSource();
+  render(<SpotifyCard />);
+  await flush();
+  expect(useListenSource.getState().source).toBe('youtube');
+  expect(screen.getByRole('radio', { name: 'YouTube Music' })).toBeTruthy();
+  await act(async () => useSoundOnly.getState().setOn(false));
+  await flush();
+  expect(useListenSource.getState().source).toBe('spotify');
+  expect(screen.queryByRole('radio', { name: 'YouTube Music' })).toBeNull();
+  expect(screen.getByText(SOUND_ONLY_OFF_LINE)).toBeTruthy();
+  expect(SOUND_ONLY_OFF_LINE).toContain('Tools, Unofficial extras');
+  // The stored choice is kept for when the switch is on again; a pick of YouTube while off changes nothing.
+  useListenSource.getState().setSource('youtube');
+  expect(useListenSource.getState().source).toBe('spotify');
+  expect(localStorage.getItem(LISTEN_SOURCE_KEY)).toBe('youtube');
+  await act(async () => useSoundOnly.getState().setOn(true));
+  await flush();
+  expect(screen.getByRole('radio', { name: 'YouTube Music' })).toBeTruthy();
 });
 
 it('pages a long playlist as it scrolls, inside the card', async () => {

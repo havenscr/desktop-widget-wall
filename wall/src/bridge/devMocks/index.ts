@@ -23,7 +23,7 @@ import { registerStagePopMocks } from './stagepop';
 import { registerStudioMocks } from './studio';
 import { registerStudioKeysMocks } from './studioKeys';
 import { registerTaskMocks } from './tasks';
-import { registerToolsMocks } from './tools';
+import { registerExtrasKnob, registerToolsMocks } from './tools';
 import { registerWatchMocks } from './watch';
 import { registerWeatherMocks } from './weather';
 import { registerYoutubeMocks } from './youtube';
@@ -37,6 +37,7 @@ import { registerYtPostMocks } from './ytpost';
  */
 export function registerDevMocks(): void {
   if (isTauri()) return;
+  registerExtrasKnob();
   registerMediaMocks();
   registerAskMocks();
   registerWeatherMocks();

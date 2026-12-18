@@ -157,7 +157,7 @@ it('the arrow keys move between rail groups', async () => {
   expect(open()).toEqual(['health']);
   fireEvent.keyDown(tab('health'), { key: 'ArrowUp' });
   fireEvent.keyDown(tab('accounts'), { key: 'ArrowUp' });
-  expect(open()).toEqual(['vibe']);
+  expect(open()).toEqual(['extras']);
 });
 
 const lines = () => Object.fromEntries([...document.querySelectorAll('[data-rail-status]')].map((e) => [e.getAttribute('data-rail-status'), e.textContent]));
@@ -250,7 +250,7 @@ it('a status read that never answers times out to Could not check after 15 s, ne
 it('Vibe is the sixth group, after Location, and its list line reads back the Mountain dance level', async () => {
   localStorage.clear();
   resetVibeStore();
-  expect(GROUPS.map((g) => g.id)).toEqual(['accounts', 'health', 'lights', 'display', 'location', 'vibe']);
+  expect(GROUPS.map((g) => g.id)).toEqual(['accounts', 'health', 'lights', 'display', 'location', 'vibe', 'extras']);
   expect(groupOf('vibe')).toBe('vibe');
   await openAt('vibe');
   expect(open()).toEqual(['vibe']);
