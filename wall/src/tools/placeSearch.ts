@@ -16,7 +16,7 @@ export const queryOk = (q: string): boolean => {
   return n >= 2 && n <= 60;
 };
 
-export type SearchStatus = 'idle' | 'busy' | 'done' | 'failed';
+export type SearchStatus = 'idle' | 'busy' | 'done' | 'failed' | 'short';
 
 interface PlaceSearchState {
   query: string;
@@ -38,7 +38,11 @@ export const usePlaceSearch = create<PlaceSearchState>((set, get) => ({
   setQuery: (query) => set({ query }),
   async find() {
     const query = get().query.trim();
-    if (!queryOk(query)) return;
+    if (!queryOk(query)) {
+      latest += 1;
+      set({ status: 'short', results: [] });
+      return;
+    }
     const mine = ++latest;
     set({ status: 'busy' });
     try {

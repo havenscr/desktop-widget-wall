@@ -55,6 +55,30 @@ describe('install origin', () => {
     expect(JSON.parse(s.data[SETTINGS_KEY])).toEqual({ latitude: 12.34, longitude: 56.78, placeLabel: 'Testville' });
   });
 
+  it('migrates each coordinate on its own, never overwriting a valid one', () => {
+    const run = (saved: string) => {
+      const s = mem({ 'wall2-x': '1', [SETTINGS_KEY]: saved });
+      runOrigin(s);
+      return JSON.parse(s.data[SETTINGS_KEY]);
+    };
+    expect(run('{"longitude":10}')).toEqual({ longitude: 10, latitude: LEGACY_LATITUDE });
+    expect(run('{"latitude":40.7}')).toEqual({ latitude: 40.7, longitude: LEGACY_LONGITUDE });
+    expect(run('{"latitude":40.7,"longitude":10}')).toEqual({ latitude: 40.7, longitude: 10 });
+    expect(run('{}')).toEqual({ latitude: LEGACY_LATITUDE, longitude: LEGACY_LONGITUDE });
+  });
+
+  it('runs no step when the origin marker cannot be written', () => {
+    const s = mem({ 'wall2-x': '1' });
+    const set = s.setItem;
+    s.setItem = (k, v) => {
+      if (k === ORIGIN_KEY) throw new Error('quota');
+      set(k, v);
+    };
+    expect(runOrigin(s)).toBe('legacy');
+    expect(SETTINGS_KEY in s.data).toBe(false);
+    expect(MIGRATED_PREFIX + 'location-v1' in s.data).toBe(false);
+  });
+
   it('a later step runs once on an install that already ran the first, and reads only the marker', () => {
     const s = mem({ 'wall2-x': '1' });
     runOrigin(s);

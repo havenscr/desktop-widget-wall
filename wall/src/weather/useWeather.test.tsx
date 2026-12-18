@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import { BACKOFF_MS } from './model';
 import { WeatherCard } from './WeatherCard';
-import { FETCH_TIMEOUT_MS, KEEP_READING_MS, refreshWeather, resetWeatherStore, useWeather, useWeatherStore, type WeatherReader } from './useWeather';
+import { FETCH_TIMEOUT_MS, KEEP_READING_MS, placeChanged, refreshWeather, resetWeatherStore, useWeather, useWeatherStore, type WeatherReader } from './useWeather';
 
 const body = {
   current: { time: '2026-11-11T10:15', temperature_2m: 57.6, weather_code: 3, is_day: 1 },
@@ -316,4 +316,49 @@ it('sets the windy flag from the reading before it: on at a gust of 30, held at 
     await refreshWeather();
   });
   expect(useWeatherStore.getState().reading?.windy).toBe(false);
+});
+
+it('a place change while a request is pending: the old 429 does not block the new place', async () => {
+  const calls: Array<[string, number]> = [];
+  let refuse: (e: unknown) => void = () => {};
+  let n = 0;
+  const read: WeatherReader = (source, lat) => {
+    calls.push([source, lat]);
+    return ++n === 1 ? new Promise<string>((_, rej) => (refuse = rej)) : ok();
+  };
+  renderHook(() => useWeather(read));
+  await act(async () => {});
+  placeChanged({ latitude: 11, longitude: 22 });
+  await act(async () => {});
+  await act(async () => refuse('http 429'));
+  await act(async () => {
+    await refreshWeather();
+  });
+  const open = calls.filter(([src]) => src === 'open-meteo');
+  expect(open.length).toBeGreaterThanOrEqual(3);
+  expect(open.slice(1).every(([, lat]) => lat === 11)).toBe(true);
+  expect(useWeatherStore.getState().reading).not.toBeNull();
+});
+
+it('a picked place that could not be saved is still the one the weather asks for', async () => {
+  const { choosePlace, usePlace } = await import('../settings/place');
+  const real = Storage.prototype.setItem;
+  Storage.prototype.setItem = () => {
+    throw new Error('quota');
+  };
+  const seen: number[] = [];
+  const read: WeatherReader = async (_s, lat) => {
+    seen.push(lat);
+    return ok();
+  };
+  try {
+    renderHook(() => useWeather(read));
+    await act(async () => {});
+    choosePlace({ latitude: 47.6, longitude: -122.2, label: 'Bellevue' });
+    await act(async () => {});
+    expect(usePlace.getState()).toMatchObject({ latitude: 47.6, label: 'Bellevue', starting: false });
+    expect(seen[seen.length - 1]).toBe(47.6);
+  } finally {
+    Storage.prototype.setItem = real;
+  }
 });

@@ -73,6 +73,11 @@ export function LocationPanel() {
           No town found for those words. Try a bigger town nearby or another spelling.
         </div>
       )}
+      {status === 'short' && (
+        <div className="tools-note kl-note dt-note" role="status">
+          Type at least two letters.
+        </div>
+      )}
       {status === 'failed' && (
         <div className="tools-note bad kl-note dt-note" role="alert">
           The search could not be read.{' '}

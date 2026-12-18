@@ -5,7 +5,7 @@
  * Imported FIRST in `boot.tsx`: several stores read localStorage when their module loads, so every
  * step here runs synchronously at import, before any of them. On the first start of a build that has
  * this file it writes `wall2-install-origin` once: `legacy` when a `wall2-` or `wall.` key already
- * exists (the owner's wall, from before the marker), else `fresh`. It never rewrites the marker.
+ * exists (a wall from before the marker), else `fresh`. It never rewrites the marker.
  *
  * A later step decides only from the marker, never from "are there keys now": a fresh install has
  * keys by its second start and must not be mistaken for an old one. Each step has its own done
@@ -30,20 +30,19 @@ export interface MigrationStep {
 }
 
 /**
- * The place the wall showed before the place became a setting: a point near the owner's home, kept
- * only so an install that already existed keeps its weather and sky. A fresh install never gets it.
+ * The place the wall showed before the place became a setting, kept only so an install that already
+ * existed keeps its weather and sky. A fresh install never gets it.
  */
 export const LEGACY_LATITUDE = 47.68;
 export const LEGACY_LONGITUDE = -122.21;
 
 const SETTINGS_KEY = 'wall2-settings';
 
-function hasSavedLatitude(saved: Record<string, unknown>): boolean {
-  const v = saved.latitude;
-  return typeof v === 'number' && Number.isFinite(v) && v >= -90 && v <= 90;
+function validCoord(v: unknown, limit: number): boolean {
+  return typeof v === 'number' && Number.isFinite(v) && v >= -limit && v <= limit;
 }
 
-/** Legacy install, no saved latitude: keep today's built-in place, and every other saved setting. */
+/** Legacy install: fill in whichever of latitude and longitude is missing or invalid with the built-in place; a valid saved one and every other setting stay. */
 export const locationV1: MigrationStep = {
   id: 'location-v1',
   run(origin, storage) {
@@ -55,8 +54,13 @@ export const locationV1: MigrationStep = {
     } catch {
       /* unreadable settings load as defaults, so the place goes in beside nothing */
     }
-    if (hasSavedLatitude(saved)) return;
-    storage.setItem(SETTINGS_KEY, JSON.stringify({ ...saved, latitude: LEGACY_LATITUDE, longitude: LEGACY_LONGITUDE }));
+    const needLat = !validCoord(saved.latitude, 90);
+    const needLon = !validCoord(saved.longitude, 180);
+    if (!needLat && !needLon) return;
+    storage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ ...saved, ...(needLat ? { latitude: LEGACY_LATITUDE } : {}), ...(needLon ? { longitude: LEGACY_LONGITUDE } : {}) }),
+    );
   },
 };
 
@@ -83,7 +87,12 @@ export function runOrigin(storage: OriginStorage | null, steps: readonly Migrati
           break;
         }
       }
-      storage.setItem(ORIGIN_KEY, origin);
+      try {
+        storage.setItem(ORIGIN_KEY, origin);
+      } catch {
+        // No marker, so a later start could not tell this install from an old one: run no steps now.
+        return origin;
+      }
     }
     for (const step of steps) {
       const done = MIGRATED_PREFIX + step.id;

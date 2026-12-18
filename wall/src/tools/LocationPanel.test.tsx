@@ -78,9 +78,12 @@ it('one letter is not searched, and an old answer never replaces a newer one', a
   let n = 0;
   mocks.set('wall2_place_search', () => (++n === 1 ? new Promise((r) => (release = r)) : [FOUND[1]]));
   render(<LocationPanel />);
+  usePlaceSearch.setState({ status: 'done', results: FOUND });
   type('a');
   fireEvent.click(screen.getByRole('button', { name: /Find/ }));
   expect(n).toBe(0);
+  expect((await screen.findByRole('status')).textContent).toBe('Type at least two letters.');
+  expect(usePlaceSearch.getState().results).toEqual([]);
   type('Old');
   void usePlaceSearch.getState().find();
   type('New');

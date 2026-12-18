@@ -27,11 +27,16 @@ function apply(p: PlaceState): void {
 }
 apply(usePlace.getState());
 
-/** Saves a picked place, points the sky at it and reads the weather for it at once (no restart). */
+/**
+ * Saves a picked place, points the sky at it and reads the weather for it at once (no restart).
+ * Cards that already worked out a sunrise (Watt, the sun line, the day curve) show the new place on
+ * their next tick, not instantly.
+ */
 export function choosePlace(p: { latitude: number; longitude: number; label: string }): void {
   saveSettings({ latitude: p.latitude, longitude: p.longitude, placeLabel: p.label });
-  const next = read();
+  // Built from the picked values, not re-read from storage: a blocked or full store keeps the pick for this run.
+  const next: PlaceState = { latitude: p.latitude, longitude: p.longitude, label: p.label, starting: false };
   usePlace.setState(next);
   apply(next);
-  placeChanged();
+  placeChanged(next);
 }
