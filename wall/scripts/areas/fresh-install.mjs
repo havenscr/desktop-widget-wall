@@ -11,6 +11,8 @@ export default {
   gallery: {
     states: [
       state('work', 'Work', base('work'), ['Work']),
+      state('home', 'Home with tasks on (Moods, Sound and the ring hidden, Chores shown)', base('home', 'screen=home&on=tasks'), ['Around the house']),
+      state('meet', 'Meet with calendar on', base('meet', 'screen=meet&on=calendar'), ['Meet']),
       state('home', 'Home (its key is hidden, so Work shows)', base('home', 'screen=home'), ['Work']),
       state('meet', 'Meet (its key is hidden, so Work shows)', base('meet', 'screen=meet'), ['Work']),
       state('tasks', 'Tasks (its key is hidden, so Work shows)', base('work', 'screen=tasks'), ['Work']),

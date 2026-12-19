@@ -237,6 +237,8 @@ export function PanelSwitch({ view, today, onToday, onAsk }: { view: MeetView; t
   useEffect(() => {
     if (useAskStore.getState().takeFocus('switch')) pressed.current?.focus();
   }, []);
+  // With neither Ask nor Follow-ups there is nothing to switch to, so no lone pressed Today button shows.
+  if (!briefSet && !tasksSet) return null;
   return (
     <span className="ask-tabs" role="group" aria-label="Right panel">
       <button type="button" ref={view === 'today' ? pressed : undefined} aria-pressed={view === 'today'} onClick={onToday}>
