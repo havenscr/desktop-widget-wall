@@ -134,6 +134,8 @@ but `wall2`. The window gets a narrow capability, `src-tauri/capabilities/wall2.
 - `display_watch.rs` hides the web view on lock, display off or disconnect and emits
   `display-state`; the front end folds that into its visibility.
 
+**Feature notes.** `wall/README.md` describes features whose behaviour spans several files (music lights on Home).
+
 **Config and state files.** All optional. Ridgeline reads and writes these in the app config
 directory for the identifier (`%APPDATA%\com.havens-consulting.widget-wall2\` on Windows),
 re-read on use:
