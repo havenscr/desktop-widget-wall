@@ -396,7 +396,7 @@ fn write_agent() -> &'static ureq::Agent {
     AGENT.get_or_init(|| ureq::AgentBuilder::new().timeout(WRITE_TIMEOUT).redirects(0).build())
 }
 
-struct RealHttp;
+pub(crate) struct RealHttp;
 
 impl StudioHttp for RealHttp {
     fn get(&self, url: &str) -> Result<Reply, NetErr> {

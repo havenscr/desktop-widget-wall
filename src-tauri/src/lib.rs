@@ -74,6 +74,7 @@ mod wall2_home;
 mod wall2_desk;
 mod wall2_desk_token;
 mod wall2_studio;
+mod wall2_musiclights;
 mod wall2_lightsync;
 mod wall2_meet;
 mod wall2_oauth;
@@ -2892,6 +2893,9 @@ pub fn run() {
             wall2_lightsync::wall2_huesync_open,
             wall2_studio::wall2_office_off,
             wall2_studio::wall2_office_mood_nudge,
+            wall2_musiclights::wall2_music_lights,
+            wall2_musiclights::wall2_music_lights_set,
+            wall2_musiclights::wall2_music_lights_open_settings,
             wall2_onair::wall2_onair_show,
             wall2_stagepop_cmd::wall2_stagepop_status,
             wall2_recorder::wall2_recorder_status,
