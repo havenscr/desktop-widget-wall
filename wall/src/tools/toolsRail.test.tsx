@@ -323,16 +323,20 @@ it('the drawer builds its Vibe group from the shared panel, not from a copy of t
 const withShare = (share: boolean) =>
   act(() => useConnectionsStore.setState({ connections: Object.fromEntries(CONNECTION_IDS.map((id) => [id, id === 'share' ? share : true])) as Connections }));
 
-it('the share key section is hidden without a share service and shown with one', async () => {
+it('the share key section shows in both states: the setup line without a share service, the key row with one', async () => {
   withShare(false);
   await openAt('lights');
-  expect(document.querySelector('[data-section="sharekey"]')).toBeNull();
+  const section = () => document.querySelector('[data-section="sharekey"]') as HTMLElement;
+  expect(section()).toBeTruthy();
+  expect(within(section() as HTMLElement).getByText(/Needs a share service/)).toBeTruthy();
+  expect(within(section() as HTMLElement).queryByRole('button')).toBeNull();
   withShare(true);
   await flush();
-  expect(document.querySelector('[data-section="sharekey"]')).toBeTruthy();
+  expect(within(section() as HTMLElement).queryByText(/Needs a share service/)).toBeNull();
+  expect(within(section() as HTMLElement).getByText('Share key')).toBeTruthy();
 });
 
-it('the share key section hides after Forget when no base is set, and shows again once the store reads share as set', async () => {
+it('after Forget with no base set the section swaps the key row for the setup line, and the key row returns once the store reads share as set', async () => {
   let keyed = true;
   let share = true;
   mocks.set('wall2_share_key_status', () => ({ set: keyed, unreadable: false }));
@@ -347,10 +351,11 @@ it('the share key section hides after Forget when no base is set, and shows agai
   expect(section()).toBeTruthy();
   fireEvent.click(within(section() as HTMLElement).getByText('Forget'));
   await flush();
-  expect(section()).toBeNull();
+  expect(within(section() as HTMLElement).getByText(/Needs a share service/)).toBeTruthy();
   share = true;
   await act(async () => {
     await useConnectionsStore.getState().read();
   });
-  expect(section()).toBeTruthy();
+  expect(within(section() as HTMLElement).queryByText(/Needs a share service/)).toBeNull();
+  expect(within(section() as HTMLElement).getByText('Set up')).toBeTruthy();
 });

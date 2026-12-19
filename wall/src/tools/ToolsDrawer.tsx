@@ -27,7 +27,6 @@ import { StagePopTools } from './StagePop';
 import { KeyLights } from './KeyLights';
 import { ConnectionsPanel } from './ConnectionsPanel';
 import { readText, readUnmountedSources, retrySource, SOURCE_NAMES, useSources, type SourceId, type SourceRow } from './sources';
-import { useConnected } from '../settings/connections';
 import { useKeyLights } from '../studio/store';
 import { anySignInWaiting, GROUP_KEY, useRailStatus, useToolsStore, type ToolsFocus } from './store';
 import { overlayOwnsPointer } from '../ribbon/DrawerScrim';
@@ -245,8 +244,6 @@ function LightsPanel({ ringed }: PanelProps) {
   const opened = useToolsStore((s) => s.opened);
   const ls = useLightSync(opened);
   const keyStatus = useKeyLights((s) => s.saved ?? s.status);
-  // The share key section shows only with a share service set up (shareBaseUrl in feeds.json) or a key already saved.
-  const shareShown = useConnected('share');
   const set = keyStatus === null || keyStatus === 'failed' ? 0 : Number(keyStatus.left) + Number(keyStatus.right);
   let line: { text: string; tone: 'ok' | 'warn' | 'none' };
   if (ls.pairing) line = { text: 'Hue pairing', tone: 'none' };
@@ -259,7 +256,7 @@ function LightsPanel({ ringed }: PanelProps) {
       <KeyLights ringed={ringed('keylights')} />
       <LightSyncBlock ls={ls} />
       <DeskToken ringed={ringed('desktoken')} />
-      {shareShown && <ShareKey ringed={ringed('sharekey')} />}
+      <ShareKey ringed={ringed('sharekey')} />
       <StagePopTools ringed={ringed('stagepop')} />
       <PlaceNames />
     </>

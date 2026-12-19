@@ -56,3 +56,11 @@ it('rows set up in Tools link to their section; file rows are plain text', () =>
   expect(useToolsStore.getState().open).toBe(true);
   expect(useToolsStore.getState().focus).toBe('stagepop');
 });
+
+it('the Share link opens Lights and home and rings the share section while share is off', () => {
+  set(false);
+  render(<ConnectionsPanel />);
+  fireEvent.click(screen.getByText('Tools · share key or shareBaseUrl'));
+  expect(useToolsStore.getState().open).toBe(true);
+  expect(useToolsStore.getState().focus).toBe('sharekey');
+});

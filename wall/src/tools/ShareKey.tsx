@@ -1,6 +1,6 @@
 import { IconShare } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { useConnectionsStore } from '../settings/connections';
+import { useConnected, useConnectionsStore } from '../settings/connections';
 import { forgetShareKey, readShareKeyStatus, saveShareKey, type ShareKeyStatus } from '../bridge/share';
 import { hover } from './hover';
 
@@ -18,6 +18,28 @@ export const SHARE_KEY_ERRORS = {
  * answers, and nothing here ever shows the saved key, its length or any part of it.
  */
 export function ShareKey({ ringed = false }: { ringed?: boolean }) {
+  const connected = useConnected('share');
+  return (
+    <div className={ringed ? 'tools-block tools-ringed' : 'tools-block'} data-section="sharekey">
+      <div className="tools-head kl-top">
+        <span className="tools-k sm">
+          <IconShare size={16} aria-hidden="true" /> Share link
+        </span>
+        <span className="tools-faint">on this PC only</span>
+      </div>
+      {/* The body is its own component, so each flip of the flag unmounts it: a half-typed key and an error go, and the status is read again. */}
+      {connected ? (
+        <ShareKeyBody />
+      ) : (
+        <div className="tools-note kl-note dt-note" role="status">
+          Needs a share service: add shareBaseUrl (https) to feeds.json, then set the key here.
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ShareKeyBody() {
   const [status, setStatus] = useState<ShareKeyStatus | null>(null);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
@@ -109,13 +131,7 @@ export function ShareKey({ ringed = false }: { ringed?: boolean }) {
   };
 
   return (
-    <div className={ringed ? 'tools-block tools-ringed' : 'tools-block'} data-section="sharekey">
-      <div className="tools-head kl-top">
-        <span className="tools-k sm">
-          <IconShare size={16} aria-hidden="true" /> Share link
-        </span>
-        <span className="tools-faint">on this PC only</span>
-      </div>
+    <>
       <div className="dt-row" onKeyDown={editing ? escape : undefined}>
         {!editing && (
           <>
@@ -170,6 +186,6 @@ export function ShareKey({ ringed = false }: { ringed?: boolean }) {
           {error}
         </div>
       )}
-    </div>
+    </>
   );
 }
