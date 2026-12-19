@@ -1,5 +1,6 @@
 import { IconAdjustmentsHorizontal, IconAlertTriangle, IconBulb, IconRefresh, IconSettings } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
+import { useConnected } from '../settings/connections';
 import { tip } from '../ui/HoverTip';
 import { useToolsStore } from '../tools/store';
 import { StudioDrawer } from './StudioDrawer';
@@ -34,6 +35,8 @@ export function StudioBlock() {
   const note = useKeyLights((s) => s.note);
   const drawer = useKeyLights((s) => s.drawer);
   const snap: Snapshot = { status, left, right };
+  const keylightsSet = useConnected('keylights');
+  const homeSet = useConnected('home');
   useKeyLightPolling();
   useHomePolling();
   const studio = useHome((h) => h.studio);
@@ -169,27 +172,29 @@ export function StudioBlock() {
         <div className={`st-line st-sum${sum.tone === 'amber' ? ' amber' : ''}`} role="status">
           {sum.text}
         </div>
-        <div className="st-homeline">
-          {hv === 'down' ? (
-            <>
-              <span className="st-line amber st-hl-t">{DOWN_LINE}.</span>
-              <button type="button" className="st-chip" onClick={refreshHome} {...tip('Reads the home app again now')}>
-                <IconRefresh size={20} aria-hidden="true" />
-                Try again
-              </button>
-            </>
-          ) : absent ? (
-            <>
-              <span className="st-line st-hl-t">{ABSENT_LINE}</span>
-              <button type="button" className="st-chip" onClick={refreshHome} {...tip('Asks the home app again whether it offers presets and room lights')}>
-                <IconRefresh size={20} aria-hidden="true" />
-                Check again
-              </button>
-            </>
-          ) : (
-            checking && <span className="st-line st-hl-t">Asking the home app</span>
-          )}
-        </div>
+        {(keylightsSet || homeSet) && (
+          <div className="st-homeline">
+            {hv === 'down' ? (
+              <>
+                <span className="st-line amber st-hl-t">{DOWN_LINE}.</span>
+                <button type="button" className="st-chip" onClick={refreshHome} {...tip('Reads the home app again now')}>
+                  <IconRefresh size={20} aria-hidden="true" />
+                  Try again
+                </button>
+              </>
+            ) : absent ? (
+              <>
+                <span className="st-line st-hl-t">{ABSENT_LINE}</span>
+                <button type="button" className="st-chip" onClick={refreshHome} {...tip('Asks the home app again whether it offers presets and room lights')}>
+                  <IconRefresh size={20} aria-hidden="true" />
+                  Check again
+                </button>
+              </>
+            ) : (
+              checking && <span className="st-line st-hl-t">Asking the home app</span>
+            )}
+          </div>
+        )}
         {drawer && <StudioDrawer />}
         <GroupCard />
       </div>

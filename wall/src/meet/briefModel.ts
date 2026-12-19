@@ -94,13 +94,14 @@ const NONE: Omit<BriefViewModel, 'mode' | 'line' | 'retry' | 'stale'> = { strip:
  * What the island does with the brief read: `out` is the last good answer for the meeting (or null), `err` the fixed word the
  * last read was refused with (or null). With neither, the island is exactly as it is without a brief.
  */
-export function briefView(out: BriefOut | null, err: BriefError | null, _now: number = Date.now(), flags: { gaveUp?: boolean; onAir?: boolean } = {}): BriefViewModel {
+export function briefView(out: BriefOut | null, err: BriefError | null, _now: number = Date.now(), flags: { gaveUp?: boolean; onAir?: boolean; noBrief?: boolean } = {}): BriefViewModel {
   const stale = err === 'failed' && !!out && out.state !== 'building';
   if (err && !stale) {
     if (err === 'forbidden') return { ...NONE, mode: 'error', line: FORBIDDEN_LINE, retry: false, stale: false };
     if (err === 'failed') return { ...NONE, mode: 'error', line: FAILED_LINE, retry: true, stale: false };
     if (err === 'gone') return { ...NONE, mode: 'off', line: null, retry: false, stale: false };
-    return { ...NONE, mode: 'off', line: OFF_LINE, retry: false, stale: false };
+    // `noBrief`: briefHelperUrl is missing, so there is nothing to connect and the line is dropped.
+    return { ...NONE, mode: 'off', line: flags.noBrief ? null : OFF_LINE, retry: false, stale: false };
   }
   if (!out) return { ...NONE, mode: 'off', line: null, retry: false, stale: false };
   if (out.state === 'building') {

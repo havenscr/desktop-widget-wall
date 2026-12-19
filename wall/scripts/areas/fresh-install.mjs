@@ -1,5 +1,6 @@
 // A fresh install (`?fresh=1`): the dev mock reports every connector as not set up and turns on the per-feed off modes.
-// Today's states only (the shipped look before anything hides); the hiding PRs change these pictures on purpose.
+// What a new install shows: cards without a connector are gone, and the Home, Meet and Tasks keys leave the rail, so a
+// request for one of those places lands on Work.
 
 const at = encodeURIComponent('2026-11-11T10:24:00-08:00');
 const base = (hz, extra = '') => `hz=${hz}&at=${at}&clock=review&weather=ok&fresh=1${extra ? '&' + extra : ''}`;
@@ -10,8 +11,11 @@ export default {
   gallery: {
     states: [
       state('work', 'Work', base('work'), ['Work']),
-      state('meet', 'Meet', base('meet', 'screen=meet'), ['Meet']),
-      state('tasks', 'Tasks', base('work', 'screen=tasks'), ['Tasks']),
+      state('home', 'Home with tasks on (Moods, Sound and the ring hidden, Chores shown)', base('home', 'screen=home&on=tasks'), ['Around the house']),
+      state('meet', 'Meet with calendar on', base('meet', 'screen=meet&on=calendar'), ['Meet']),
+      state('home', 'Home (its key is hidden, so Work shows)', base('home', 'screen=home'), ['Work']),
+      state('meet', 'Meet (its key is hidden, so Work shows)', base('meet', 'screen=meet'), ['Work']),
+      state('tasks', 'Tasks (its key is hidden, so Work shows)', base('work', 'screen=tasks'), ['Work']),
       state('work', 'Tools, Health', base('work', 'tools=health'), ['All fresh']),
       state('work', 'Tools, Connections', base('work', 'tools=connections'), ['0 of 9 set up', 'Not set up']),
       state('onair', 'On Air live', base('onair', 'screen=onair&oamode=live&yt=live'), ['Show timer', 'Studio lights']),

@@ -7,6 +7,7 @@ import { Moods } from '../home/Moods';
 import { NetworkTile } from '../home/NetworkTile';
 import { Rooms } from '../home/Rooms';
 import { Sound } from '../home/Sound';
+import { useConnected } from '../settings/connections';
 import { reviewNow } from '../ui/reviewClock';
 
 /**
@@ -20,6 +21,9 @@ import { reviewNow } from '../ui/reviewClock';
 export const SOUND_WAIT_MS = 2500;
 
 export function Home() {
+  const homeSet = useConnected('home');
+  const tasksSet = useConnected('tasks');
+  const sonosSet = useConnected('sonos');
   const moods = useCentreStatus((s) => s.moods.state);
   const sonos = useCentreStatus((s) => s.sonos.state);
   const out = bothOut(moods, sonos);
@@ -39,13 +43,14 @@ export function Home() {
       <LeftWing />
       <div className={cls}>
         {out && <CentreStatus now={(reviewNow ?? Date.now)()} />}
-        <Moods />
+        {/* Unconfigured cards stay mounted but out of sight, so the centre status keeps reading them. */}
+        {homeSet ? <Moods /> : <div hidden><Moods /></div>}
         <Rooms />
-        <Sound fallback={fallback} />
+        {sonosSet ? <Sound fallback={fallback} /> : <div hidden><Sound fallback={fallback} /></div>}
       </div>
       <div className="home-right">
-        <Chores />
-        <NetworkTile />
+        {tasksSet && <Chores />}
+        {homeSet && <NetworkTile />}
       </div>
     </section>
   );

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useConnected } from '../settings/connections';
 import { FocusTimer } from '../focus/FocusTimer';
 import type { WeatherState } from '../weather/useWeather';
 import { weatherFailureText } from '../weather/model';
@@ -78,6 +79,7 @@ function AgentsNote({ unreachable }: { unreachable: boolean }) {
  */
 export function CentreSlot({ weather }: { weather: WeatherState }) {
   const a = useAgents();
+  const agentsSet = useConnected('agents');
   if (a.status === 'ready' && a.summary) {
     return (
       <Lanes
@@ -89,7 +91,8 @@ export function CentreSlot({ weather }: { weather: WeatherState }) {
       />
     );
   }
-  if (a.status === 'unconfigured') return <Fill weather={weather} note={<AgentsNote unreachable={false} />} />;
+  // Without omniHelperUrl the header row is dropped altogether (a fresh install); the note stays as the fallback.
+  if (a.status === 'unconfigured') return <Fill weather={weather} note={agentsSet ? <AgentsNote unreachable={false} /> : undefined} />;
   if (a.status === 'unreachable') return <Fill weather={weather} note={<AgentsNote unreachable />} />;
   return <Fill weather={weather} />;
 }
