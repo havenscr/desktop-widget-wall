@@ -2493,6 +2493,253 @@
   height: 40px;
   justify-content: center;
 }
+/*
+ * Music lights: the Lights pill at the end of the play row (a fixed 172 px; the play buttons share the rest), and its popup,
+ * which opens to the right of the pill over the quick plays. Every text is 16 px or more.
+ */
+.ml-anchor {
+  position: relative;
+  flex: 0 0 172px;
+  min-width: 0;
+  display: flex;
+}
+.ml-pill {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px 0 4px;
+  border-radius: 14px;
+  border: 1px solid rgba(53, 230, 234, 0.4);
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+}
+.ml-pill:hover,
+.ml-pill.open {
+  background: rgba(255, 255, 255, 0.1);
+}
+.ml-pill[data-state='off'] {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.ml-pill.stale {
+  opacity: 0.6;
+}
+.ml-main {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 0 0 8px;
+  border: 0;
+  background: none;
+  color: var(--tx);
+  font: 500 18px/22px var(--body);
+  cursor: pointer;
+}
+.ml-main:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+.ml-word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-ico {
+  flex: none;
+  color: var(--dim);
+}
+.ml-pill[data-state='running'] .ml-ico {
+  color: var(--cyan);
+}
+.ml-ico.warn {
+  color: var(--amber);
+}
+.ml-switch {
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+.ml-knob {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--dim);
+  transition: left 160ms ease, background 160ms ease;
+}
+.ml-switch[aria-checked='true'] {
+  background: var(--cyan);
+}
+.ml-switch[aria-checked='true'] .ml-knob {
+  left: 21px;
+  background: #06041a;
+}
+.ml-switch[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+.ml-switch[aria-busy='true'] {
+  cursor: progress;
+}
+.ml-switch:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+.ml-pop {
+  position: absolute;
+  z-index: 30;
+  left: calc(100% + 18px);
+  bottom: -126px;
+  box-sizing: border-box;
+  width: 470px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), #0c0924;
+  border: 1px solid rgba(53, 230, 234, 0.35);
+  border-radius: 22px;
+  box-shadow: 0 18px 50px -10px rgba(0, 0, 0, 0.7);
+  cursor: default;
+}
+.ml-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ml-k {
+  font: 600 16px/20px var(--disp);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.ml-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font: 400 18px/24px var(--body);
+  color: var(--tx);
+}
+.ml-status > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-status b {
+  font-weight: 600;
+}
+.ml-status > svg {
+  flex: none;
+  color: var(--cyan);
+}
+.ml-status.wait > svg,
+.ml-status.off > svg {
+  color: var(--dim);
+}
+.ml-status.down > svg {
+  color: var(--amber);
+}
+.ml-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+}
+.ml-seg-btn {
+  height: 38px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--tx);
+  font: 500 17px/22px var(--body);
+  cursor: pointer;
+}
+.ml-seg-btn:hover:not(.on) {
+  background: rgba(255, 255, 255, 0.07);
+}
+.ml-seg-btn.on {
+  background: rgba(53, 230, 234, 0.16);
+  color: var(--cyan);
+  font-weight: 600;
+}
+.ml-seg-btn[aria-disabled='true'] {
+  cursor: default;
+}
+.ml-seg-btn:focus-visible,
+.ml-more:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 1px;
+}
+.ml-line,
+.ml-note,
+.ml-fail {
+  margin: 0;
+  font: 400 16px/21px var(--body);
+  color: var(--dim);
+}
+.ml-fail {
+  color: var(--amber);
+}
+.ml-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.ml-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ml-row-name {
+  font: 500 18px/22px var(--body);
+  color: var(--tx);
+}
+.ml-hint {
+  font: 400 16px/20px var(--body);
+  color: var(--dim);
+}
+.ml-more {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--cyan);
+  font: 500 18px/22px var(--body);
+  cursor: pointer;
+}
+.ml-more:hover {
+  text-decoration: underline;
+}
 /* The studio lights block under the line: a title, a switches row (40) and the mood buttons (34). */
 .hs-block {
   flex: none;

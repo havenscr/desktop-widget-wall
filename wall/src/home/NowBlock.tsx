@@ -57,6 +57,8 @@ export interface NowBlockProps {
   /** The Home tab's short form: one 64 px line (cover, title and where it plays, the controls) with `below` under it. */
   compact?: boolean;
   below?: ReactNode;
+  /** The Lights pill for music lights (`MusicLights.tsx`), beside the play controls; it draws nothing while it is not set up. */
+  lights?: ReactNode;
 }
 
 const reducedMotion = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -251,6 +253,7 @@ function MusicFull({ m, p }: { m: MusicView; p: NowBlockProps }) {
             <IconPlayerSkipForwardFilled size={20} aria-hidden="true" />
           </Rd>
         )}
+        {p.lights}
         {m.clock && <Where text={m.where} tipText={m.whereTip} />}
       </div>
     </>
@@ -469,6 +472,7 @@ function CompactControls({ m, p, video }: { m: MusicView | null; p: NowBlockProp
           <IconPlayerStopFilled size={20} aria-hidden="true" />
         </Rd>
       )}
+      {p.lights}
     </div>
   );
 }
