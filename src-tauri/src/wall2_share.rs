@@ -626,12 +626,10 @@ mod tests {
 
     #[test]
     fn a_marker_that_cannot_be_checked_counts_as_present() {
-        // A path under a regular file is not "not found", so the check refuses legacy.
-        let dir = tmp("badmarker");
-        let file = dir.join("f");
-        std::fs::write(&file, "x").unwrap();
-        assert!(marker_present(&file));
-        std::fs::remove_dir_all(&dir).unwrap();
+        // A path the system cannot even look up (an interior NUL is refused as invalid input on every platform)
+        // is not "not found", so the check refuses legacy.
+        let dir = std::env::temp_dir().join("a\0b");
+        assert!(marker_present(&dir));
     }
 
     #[test]
