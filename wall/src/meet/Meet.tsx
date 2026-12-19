@@ -151,6 +151,10 @@ function RightPanel({ next, askKey }: { next: NextCardProps; askKey: string | nu
   const briefSet = useConnected('brief');
   const tasksSet = useConnected('tasks');
   const view = (stored === 'ask' && !briefSet) || (stored === 'followups' && !tasksSet) ? 'today' : stored;
+  // The stored view follows what is available, so Ask never reopens by itself when the brief returns.
+  useEffect(() => {
+    if (view !== stored) setView('today');
+  }, [view, stored, setView]);
   if (onAir) return <NextCard {...next} />;
   if (view === 'ask') {
     const today = next.kind === 'after' ? `Today · ${next.total ?? next.rows.length}` : next.kind === 'note' ? 'Next' : 'Today';

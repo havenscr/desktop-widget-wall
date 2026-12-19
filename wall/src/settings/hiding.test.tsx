@@ -13,6 +13,8 @@ import { Rail } from '../rail/Rail';
 import { mocks } from '../bridge/tauri';
 import { briefView } from '../meet/briefModel';
 
+vi.mock('../meet/followupsStore', async (orig) => ({ ...(await orig<object>()), usePendingCount: () => 3 }));
+
 // invoke reads the registered mocks and refuses everything else, so connections.ts fails closed to its defaults.
 vi.mock('../bridge/tauri', async (orig) => {
   const m = await orig<typeof import('../bridge/tauri')>();
@@ -115,10 +117,10 @@ it('Shelf: the list card follows tasks', async () => {
 it('Meet tabs: both with everything set up, one each, and no switch at all with neither', () => {
   const tabs = () => [...document.querySelectorAll('.ask-tabs button')].map((b) => b.textContent);
   const r = render(<PanelSwitch view="today" today="Today" onToday={() => {}} onAsk={() => {}} />);
-  expect(tabs()).toEqual(['Today', 'Ask', 'Follow-ups']);
+  expect(tabs()).toEqual(['Today', 'Ask', 'Follow-ups · 3']);
   set(['brief']);
   r.rerender(<PanelSwitch view="today" today="Today" onToday={() => {}} onAsk={() => {}} />);
-  expect(tabs()).toEqual(['Today', 'Follow-ups']);
+  expect(tabs()).toEqual(['Today', 'Follow-ups · 3']);
   set(['tasks']);
   r.rerender(<PanelSwitch view="today" today="Today" onToday={() => {}} onAsk={() => {}} />);
   expect(tabs()).toEqual(['Today', 'Ask']);
@@ -164,4 +166,46 @@ it('the prompter follows stagepop', () => {
   set(['stagepop']);
   render(<StagePop />);
   expect(screen.queryByRole('group', { name: 'Prompter' })).toBeNull();
+});
+
+it('the Follow-ups badge on the Meet key needs tasks', () => {
+  const r = render(<Rail />);
+  expect(document.querySelector('.mtk-rail-count')?.textContent).toBe('3');
+  set(['tasks']);
+  r.rerender(<Rail />);
+  expect(document.querySelector('.mtk-rail-count')).toBeNull();
+});
+
+it('the LLM row follows agents, readings or not', async () => {
+  const { MachinesReadout } = await import('../machines/MachinesReadout');
+  mocks.set('wall2_machines', () => ({ pc: { cpuPct: 34, gpuPct: 71, ramPct: 58 }, box: { cpuPct: 61, gpuPct: 48, ramPct: 48, tempC: 52 }, boxStale: false }));
+  const on = render(<MachinesReadout />);
+  await flush();
+  expect(on.container.querySelector('[data-machine="box"]')).not.toBeNull();
+  on.unmount();
+  set(['agents']);
+  const off = render(<MachinesReadout />);
+  await flush();
+  expect(off.container.querySelector('[data-machine="pc"]')).not.toBeNull();
+  expect(off.container.querySelector('[data-machine="box"]')).toBeNull();
+  mocks.clear();
+});
+
+it('a stored Ask view resets to Today when the brief goes, and does not reopen when it returns', async () => {
+  const { useAskStore } = await import('../ask/store');
+  const { Meet } = await import('../meet/Meet');
+  act(() => useAskStore.getState().setMeetView('ask'));
+  set(['brief']);
+  render(<Meet />);
+  await flush();
+  expect(useAskStore.getState().meetView).toBe('today');
+  set([]);
+  await flush();
+  expect(useAskStore.getState().meetView).toBe('today');
+});
+
+it('a hidden-place fallback goes through setActive', () => {
+  usePlaceStore.getState().setActive('tasks');
+  set(['tasks']);
+  expect(usePlaceStore.getState().active).toBe('work');
 });

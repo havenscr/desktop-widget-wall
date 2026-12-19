@@ -80,7 +80,7 @@ export function MachinesReadout() {
           </b>
         </div>
       )}
-      {b && (
+      {b && agentsSet && (
         <div className={`mc-row${data.boxStale ? ' stale' : ''}`} data-machine="box">
           <span className="mc-name">{BOX_LABEL}</span>
           <Cell label={`${BOX_LABEL} CPU`} value={b.cpuPct} hot={hot('box.cpu')} />

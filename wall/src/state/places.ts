@@ -53,6 +53,6 @@ export const usePlaceStore = create<PlaceState>((set, get) => ({
 // An open place whose key hides at a later read falls back to Work; Zen's Leave target too.
 useConnectionsStore.subscribe(() => {
   const { active, from } = usePlaceStore.getState();
-  if (isPlaceHidden(active)) usePlaceStore.setState({ active: 'work' });
+  if (isPlaceHidden(active)) usePlaceStore.getState().setActive('work');
   if (isPlaceHidden(from)) usePlaceStore.setState({ from: 'work' });
 });

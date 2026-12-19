@@ -18,7 +18,7 @@ import { useToolsStore } from '../tools/store';
 import { useWatchStore } from '../unwind/watch/store';
 import { FollowUpsBadge } from '../meet/FollowUps';
 import { usePendingCount } from '../meet/followupsStore';
-import { usePlaceHidden } from '../settings/connections';
+import { useConnected, usePlaceHidden } from '../settings/connections';
 
 const PLACE_ICONS: Record<'work' | 'home' | 'unwind', Icon> = {
   work: IconBriefcase,
@@ -29,6 +29,7 @@ const PLACE_ICONS: Record<'work' | 'home' | 'unwind', Icon> = {
 export function Rail() {
   const active = usePlaceStore((s) => s.active);
   const pendingFollowUps = usePendingCount();
+  const tasksSet = useConnected('tasks');
   const hideHome = usePlaceHidden('home');
   const hideMeet = usePlaceHidden('meet');
   const hideTasks = usePlaceHidden('tasks');
@@ -101,7 +102,7 @@ export function Rail() {
         >
           <IconUsers size={30} stroke={1.8} aria-hidden="true" />
           Meet
-          <FollowUpsBadge count={pendingFollowUps} />
+          <FollowUpsBadge count={tasksSet ? pendingFollowUps : 0} />
         </button>
       )}
       <button
