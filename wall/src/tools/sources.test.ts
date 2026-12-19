@@ -4,7 +4,8 @@ import { mocks } from '../bridge/tauri';
 import { ALARM_MAX_AGE_MS } from '../home/useSecurity';
 import { REFRESH_MS as WEATHER_REFRESH_MS } from '../weather/model';
 import { registerRetry, reportRead, resetReports, useReportStore } from './reports';
-import { RETRY_CEILING_MS, buildSources, readText, readUnmountedSources, resetRetries, retrySource, type SourceSnapshot } from './sources';
+import { RETRY_CEILING_MS, buildSources, dropUnset, readText, readUnmountedSources, resetRetries, retrySource, type SourceSnapshot } from './sources';
+import { useConnectionsStore } from '../settings/connections';
 import type { AgentsState } from '../agents/useAgents';
 
 const NOW = Date.parse('2026-11-12T17:00:00Z');
@@ -205,6 +206,22 @@ it('opening the drawer reads only the hook-held sources nobody has mounted', asy
   off();
 });
 
+it('opening the drawer skips the tasks read without tasks and the sound read without sonos', async () => {
+  const tasks = vi.fn(() => []);
+  const sonos = vi.fn(() => ({}));
+  mocks.set('wall2_tasks_next', tasks);
+  mocks.set('wall2_sonos_summary', sonos);
+  const all = useConnectionsStore.getState().connections;
+  useConnectionsStore.setState({ connections: { ...all, tasks: false, sonos: false } });
+  await act(async () => {
+    readUnmountedSources();
+    await Promise.resolve();
+  });
+  expect(tasks).not.toHaveBeenCalled();
+  expect(sonos).not.toHaveBeenCalled();
+  useConnectionsStore.setState({ connections: all });
+});
+
 it('one Retry at a time per source: calls while one runs share it and make one native read', async () => {
   vi.useFakeTimers();
   let release: (v: unknown) => void = () => undefined;
@@ -300,4 +317,28 @@ it('YouTube Music search: named, toned by its health, with the line as detail on
   expect(ok.detail).toBeUndefined();
   const off = row(base({ ytm: { state: 'off', since: null, reason: null, lastOk: null, canaryAt: null, on: false, left: 57, until: null, back: null } }), 'ytmsearch');
   expect(off.detail).toBe('Turned off here.');
+});
+
+const allSet = { tasks: true, home: true, agents: true, brief: true, calendar: true, sonos: true, keylights: true, share: true, stagepop: true };
+
+it('Health keeps every row when every connector is set up', () => {
+  const rows = buildSources(base());
+  expect(dropUnset(rows, allSet)).toEqual(rows);
+});
+
+it('Health drops a row only for the connector that is not set up, and Box goes with Agents', () => {
+  const names = (c: Partial<typeof allSet>) => dropUnset(buildSources(base()), { ...allSet, ...c }).map((r) => r.name);
+  expect(names({ calendar: false })).not.toContain('Calendar');
+  expect(names({ tasks: false })).not.toContain('Tasks');
+  expect(names({ home: false })).not.toContain('Home');
+  expect(names({ sonos: false })).not.toContain('Sound');
+  const noAgents = names({ agents: false });
+  expect(noAgents).not.toContain('Agents');
+  expect(noAgents).not.toContain('Box');
+  expect(names({ brief: false, keylights: false, share: false, stagepop: false })).toHaveLength(10);
+});
+
+it('a new install reads only Music, YouTube Music and Weather', () => {
+  const none = Object.fromEntries(Object.keys(allSet).map((k) => [k, false])) as typeof allSet;
+  expect(dropUnset(buildSources(base()), none).map((r) => r.name)).toEqual(['Music', 'YouTube Music search', 'YT Music Discover', 'Weather']);
 });

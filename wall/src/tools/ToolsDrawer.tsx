@@ -1,4 +1,4 @@
-import { IconBulb, IconHeartbeat, IconMapPin, IconMusic, IconPalette, IconRefresh, IconShieldHalf, IconUserCircle, IconX, type Icon } from '@tabler/icons-react';
+import { IconBulb, IconHeartbeat, IconPlugConnected, IconMapPin, IconMusic, IconPalette, IconRefresh, IconShieldHalf, IconUserCircle, IconX, type Icon } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { invoke } from '../bridge/tauri';
 import { formatBuild, type BuildInfo } from '../clock/format';
@@ -25,6 +25,7 @@ import { ExtrasPanel } from './ExtrasPanel';
 import { ShareKey } from './ShareKey';
 import { StagePopTools } from './StagePop';
 import { KeyLights } from './KeyLights';
+import { ConnectionsPanel } from './ConnectionsPanel';
 import { readText, readUnmountedSources, retrySource, SOURCE_NAMES, useSources, type SourceId, type SourceRow } from './sources';
 import { useKeyLights } from '../studio/store';
 import { anySignInWaiting, GROUP_KEY, useRailStatus, useToolsStore, type ToolsFocus } from './store';
@@ -295,6 +296,7 @@ export interface ToolsGroup {
 
 export const GROUPS: readonly ToolsGroup[] = [
   { id: 'accounts', name: 'Accounts', icon: IconUserCircle, tip: 'Calendar, Spotify and YouTube sign-ins', sections: ['accounts'], Panel: AccountsPanel },
+  { id: 'connections', name: 'Connections', icon: IconPlugConnected, tip: 'Which connectors this install has set up, and the file and key that sets each one', sections: [], Panel: ConnectionsPanel },
   { id: 'health', name: 'Health', icon: IconHeartbeat, tip: 'When each source was last read, and the keys file', sections: [], Panel: HealthPanel },
   { id: 'lights', name: 'Lights and home', icon: IconBulb, tip: 'Key lights, Light sync, the home app token, the share key, the stage pop-out and the place names', sections: ['keylights', 'desktoken', 'sharekey', 'stagepop'], Panel: LightsPanel },
   { id: 'display', name: 'Display', icon: IconPalette, tip: 'Weather in the scene, the animated sky and the video look', sections: [], Panel: DisplayPanel },

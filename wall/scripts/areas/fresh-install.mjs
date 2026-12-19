@@ -12,9 +12,11 @@ export default {
       state('work', 'Work', base('work'), ['Work']),
       state('meet', 'Meet', base('meet', 'screen=meet'), ['Meet']),
       state('tasks', 'Tasks', base('work', 'screen=tasks'), ['Tasks']),
-      state('work', 'Tools, Health', base('work', 'tools=health'), ['Health']),
+      state('work', 'Tools, Health', base('work', 'tools=health'), ['All fresh']),
+      state('work', 'Tools, Connections', base('work', 'tools=connections'), ['0 of 9 set up', 'Not set up']),
       state('onair', 'On Air live', base('onair', 'screen=onair&oamode=live&yt=live'), ['Show timer', 'Studio lights']),
       state('onair', 'On Air idle', base('onair', 'screen=onair&oamode=idle'), ['Next show notes', 'Studio lights']),
+      { screen: 'work', name: 'Tools, Connections (all set up)', query: `hz=work&at=${at}&clock=review&weather=ok&tools=connections`, custom: true, expect: ['9 of 9 set up', 'Set up'] },
     ],
   },
 };

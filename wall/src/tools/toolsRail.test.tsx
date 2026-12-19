@@ -6,6 +6,7 @@ import { resetTip } from '../ui/HoverTip';
 import { useSceneWeather } from '../weather/sceneSetting';
 import { DEFAULT_LOOKS } from '../unwind/watch/looks';
 import { useWatchStore } from '../unwind/watch/store';
+import { useConnectionsStore } from '../settings/connections';
 import { resetKeysFeed } from '../work/keysFeed';
 import { resetReports } from './reports';
 import { resetRetries } from './sources';
@@ -77,6 +78,7 @@ it('each link target opens its own group, and a ring target rings its block', as
     ['desktoken', 'lights', 'desktoken'],
     ['sharekey', 'lights', 'sharekey'],
     ['stagepop', 'lights', 'stagepop'],
+    ['connections', 'connections', null],
     ['health', 'health', null],
     ['lights', 'lights', null],
     ['display', 'display', null],
@@ -154,8 +156,8 @@ it('the arrow keys move between rail groups', async () => {
   await openAt();
   const tab = (g: string) => document.querySelector(`.tools-tab[data-group="${g}"]`) as HTMLElement;
   fireEvent.keyDown(tab('accounts'), { key: 'ArrowDown' });
-  expect(open()).toEqual(['health']);
-  fireEvent.keyDown(tab('health'), { key: 'ArrowUp' });
+  expect(open()).toEqual(['connections']);
+  fireEvent.keyDown(tab('connections'), { key: 'ArrowUp' });
   fireEvent.keyDown(tab('accounts'), { key: 'ArrowUp' });
   expect(open()).toEqual(['extras']);
 });
@@ -208,6 +210,23 @@ it('a refused keys file counts toward Health', async () => {
   expect(document.querySelector('[data-rail-status="health"]')?.className).toContain('bad');
 });
 
+it('Health drops a failing Tasks row when tasks is not set up, and still counts it when it is', async () => {
+  mocks.set('wall2_tasks_next', () => {
+    throw 'not-configured';
+  });
+  const none = { tasks: false, home: false, agents: false, brief: false, calendar: false, sonos: false, keylights: false, share: false, stagepop: false };
+  useConnectionsStore.setState({ connections: { ...none, tasks: true } });
+  await openAt('health');
+  await flush(500);
+  expect(document.querySelector('[data-source="tasks"]')).not.toBeNull();
+  expect(lines().health).toBe('1 need a look');
+  act(() => useConnectionsStore.setState({ connections: none }));
+  await flush(500);
+  expect(document.querySelector('[data-source="tasks"]')).toBeNull();
+  expect(lines().health).toBe('All fresh');
+  useConnectionsStore.setState({ connections: Object.fromEntries(Object.keys(none).map((k) => [k, true])) as typeof none });
+});
+
 it('every rail tab carries a hover tip and the panel title matches the group', async () => {
   await openAt();
   for (const g of GROUPS) {
@@ -250,7 +269,7 @@ it('a status read that never answers times out to Could not check after 15 s, ne
 it('Vibe is the sixth group, after Location, and its list line reads back the Mountain dance level', async () => {
   localStorage.clear();
   resetVibeStore();
-  expect(GROUPS.map((g) => g.id)).toEqual(['accounts', 'health', 'lights', 'display', 'location', 'vibe', 'extras']);
+  expect(GROUPS.map((g) => g.id)).toEqual(['accounts', 'connections', 'health', 'lights', 'display', 'location', 'vibe', 'extras']);
   expect(groupOf('vibe')).toBe('vibe');
   await openAt('vibe');
   expect(open()).toEqual(['vibe']);

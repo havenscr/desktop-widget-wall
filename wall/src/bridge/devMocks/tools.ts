@@ -1,6 +1,6 @@
 import { GROUP_KEY, useToolsStore, type ToolsFocus } from '../../tools/store';
 
-const FOCUS: readonly string[] = ['accounts', 'keylights', 'desktoken', 'sharekey', 'stagepop', 'health', 'lights', 'display', 'location', 'vibe', 'extras'];
+const FOCUS: readonly string[] = ['accounts', 'connections', 'keylights', 'desktoken', 'sharekey', 'stagepop', 'health', 'lights', 'display', 'location', 'vibe', 'extras'];
 import { mocks } from '../tauri';
 import { usePlace } from '../../settings/place';
 import { usePlaceSearch, type FoundPlace } from '../../tools/placeSearch';
@@ -18,6 +18,7 @@ const PLACES_FOUND: FoundPlace[] = [
  * Dev only: the Tools drawer's knobs for review stills.
  *
  *   ?tools=1          open the drawer on load (on the group this browser had open last)
+ *   ?tools=connections   open at the Connections group (no ring)
  *   ?tools=accounts   open at Accounts and ring it; `keylights`, `desktoken`, `sharekey` and `stagepop` ring their block;
  *                     `health`, `lights`, `display` and `location` open that group
  *   ?tools=location&placesearch=results|none|failed   the Location group with a search already answered

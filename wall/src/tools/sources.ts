@@ -13,6 +13,7 @@ import { reviewNow } from '../ui/reviewClock';
 import type { YtmHealth } from '../music/youtube';
 import { healthLine, useYtmSearch } from '../unwind/ytmusic/ytmSearchStore';
 import { useDiscover } from '../unwind/ytmusic/discoverStore';
+import { useConnectionsStore, type Connections } from '../settings/connections';
 import { reportRead, retryFor, useReportStore, type ReportId, type Report } from './reports';
 
 export type SourceId = 'calendar' | 'tasks' | 'agents' | 'home' | 'sound' | 'music' | 'ytmsearch' | 'ytmdiscover' | 'weather' | 'box';
@@ -192,6 +193,17 @@ export function buildSources(s: SourceSnapshot): SourceRow[] {
   return rows;
 }
 
+/** Which connector each row belongs to. A row whose connector was never set up is dropped from Health. */
+const ROW_CONNECTION: Partial<Record<SourceId, keyof Connections>> = { calendar: 'calendar', tasks: 'tasks', agents: 'agents', box: 'agents', home: 'home', sound: 'sonos' };
+
+/** Rows for connectors that are set up (every row when all are). Music, YouTube Music and Weather need no connector. */
+export function dropUnset(rows: SourceRow[], c: Connections): SourceRow[] {
+  return rows.filter((r) => {
+    const k = ROW_CONNECTION[r.id];
+    return !k || c[k];
+  });
+}
+
 /** The wall clock, or the frozen review time in a dev review still, as Home's reads use. */
 const clock = reviewNow ?? (() => Date.now());
 
@@ -212,7 +224,8 @@ export function useSources(): SourceRow[] {
   }, []);
   // A new read lands: the clock moves on with it.
   useEffect(() => setNow(clock()), [feed.reads, agents.checkedAt, security.attempts, weather.reading, music, ytm, discover, reports]);
-  return buildSources({
+  const connections = useConnectionsStore((s) => s.connections);
+  const rows = buildSources({
     now,
     calendar: { asOf: feed.asOf, failed: feed.failed, feedStale: feed.feedStale, noCalendar: feed.noCalendar, reads: feed.reads, accounts: feed.accounts },
     agents,
@@ -223,6 +236,7 @@ export function useSources(): SourceRow[] {
     discover,
     reports,
   });
+  return dropUnset(rows, connections);
 }
 
 /** Where a hook-held source is read from when no screen has its hook mounted: the same command, read once. */
@@ -316,7 +330,9 @@ export function resetRetries(): void {
 
 /** Read the hook-held sources whose screen is not open (nothing else reads them then), once each. Box is not one: the agents poll carries it. */
 export function readUnmountedSources(): void {
-  for (const id of ['tasks', 'sound'] as const) if (!retryFor(id)) void retrySource(id);
+  const c = useConnectionsStore.getState().connections;
+  // A connector never set up has nothing to read (and no Health row), so its probe is skipped.
+  for (const id of ['tasks', 'sound'] as const) if ((id === 'tasks' ? c.tasks : c.sonos) && !retryFor(id)) void retrySource(id);
 }
 
 /** "10:22 AM", or "never". */
