@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
+import { CONNECTION_IDS, useConnectionsStore, type Connections } from '../settings/connections';
 import { HoverTipLayer, resetTip } from '../ui/HoverTip';
 import { SHARE_KEY_ERRORS, ShareKey } from './ShareKey';
 
@@ -178,4 +179,56 @@ it('a save refused for a missing shareBaseUrl says to add it to feeds.json and c
   expect(screen.getByText(SHARE_KEY_ERRORS.notConfigured)).toBeTruthy();
   expect(SHARE_KEY_ERRORS.notConfigured).toContain('shareBaseUrl');
   expect(field().value).toBe('');
+});
+
+it('without a share service it shows one setup line and no input or button; with one, the normal row', async () => {
+  const flags = (share: boolean) => Object.fromEntries(CONNECTION_IDS.map((id) => [id, id === 'share' ? share : true])) as Connections;
+  act(() => useConnectionsStore.setState({ connections: flags(false) }));
+  await show();
+  expect(screen.getByText('Needs a share service: add shareBaseUrl (https) to feeds.json, then set the key here.')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByLabelText('Share key')).toBeNull();
+  act(() => useConnectionsStore.setState({ connections: flags(true) }));
+  await flush();
+  expect(screen.queryByText(/Needs a share service/)).toBeNull();
+  expect(screen.getByText('Set up')).toBeTruthy();
+});
+
+const flag = (share: boolean) =>
+  act(() => useConnectionsStore.setState({ connections: Object.fromEntries(CONNECTION_IDS.map((id) => [id, id === 'share' ? share : true])) as Connections }));
+
+it('a half-typed key does not survive the flag going false and true', async () => {
+  await show();
+  fireEvent.click(screen.getByText('Set up'));
+  type('half');
+  flag(false);
+  await flush();
+  flag(true);
+  await flush();
+  expect(screen.queryByLabelText('Share key')).toBeNull();
+  fireEvent.click(screen.getByText('Set up'));
+  expect(field().value).toBe('');
+});
+
+it('a failed Forget leaves no error under the setup line, and true again re-reads the status', async () => {
+  status = { set: true, unreadable: false };
+  mocks.set('wall2_share_key_forget', () => {
+    throw 'failed';
+  });
+  let reads = 0;
+  mocks.set('wall2_share_key_status', () => {
+    reads += 1;
+    return status;
+  });
+  await show();
+  fireEvent.click(screen.getByText('Forget'));
+  await flush();
+  expect(screen.getByText(SHARE_KEY_ERRORS.forget)).toBeTruthy();
+  flag(false);
+  await flush();
+  expect(screen.queryByText(SHARE_KEY_ERRORS.forget)).toBeNull();
+  const before = reads;
+  flag(true);
+  await flush();
+  expect(reads).toBeGreaterThan(before);
 });

@@ -18,6 +18,7 @@ export default {
       state('tasks', 'Tasks (its key is hidden, so Work shows)', base('work', 'screen=tasks'), ['Work']),
       state('work', 'Tools, Health', base('work', 'tools=health'), ['All fresh']),
       state('work', 'Tools, Connections', base('work', 'tools=connections'), ['0 of 9 set up', 'Not set up']),
+      state('work', 'Tools, Lights and home (share needs a service)', base('work', 'tools=lights'), ['Needs a share service']),
       state('onair', 'On Air live', base('onair', 'screen=onair&oamode=live&yt=live'), ['Show timer', 'Studio lights']),
       state('onair', 'On Air idle', base('onair', 'screen=onair&oamode=idle'), ['Next show notes', 'Studio lights']),
       { screen: 'work', name: 'Tools, Connections (all set up)', query: `hz=work&at=${at}&clock=review&weather=ok&tools=connections`, custom: true, expect: ['9 of 9 set up', 'Set up'] },
