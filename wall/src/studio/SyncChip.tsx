@@ -51,16 +51,20 @@ export function SyncChip({ blocked }: { blocked: boolean }) {
   useEffect(() => {
     const detach = attachPoll();
     void useLightSync.getState().poll();
-    return detach;
+    return () => {
+      detach();
+      // An open ask goes with the chip: it is asked again on the next click, from a fresh read.
+      useLightSync.getState().cancelTake();
+    };
   }, []);
   const m = syncChipModel(input);
   const paused = syncPaused(input);
   const entry = PALETTES.find((p) => p.id === palette) ?? PALETTES[0];
   // The failure is also said in words: the switch's description carries it for a screen reader.
   const failNote = m.failed && input.failure !== null ? `Music sync failed: ${failText(input.failure)} Press the switch to try again.` : paused ? `${PAUSED_FOR_HOUSE}.` : null;
+  // A click anywhere on the chip opens the menu (the label button's Enter reaches here as a click); the switch alone turns sync on or off.
   return (
     <>
-    // A click anywhere on the chip opens the menu (the label button's Enter reaches here as a click); the switch alone turns sync on or off.
     <div
       className={`u-mood u-sync${m.lit ? ' lit' : ''}${m.failed ? ' failed' : ''}${open ? ' open' : ''}`}
       data-mood="sync"
