@@ -23,6 +23,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { SHARE_LINES, shareCapture, shareWordOf } from '../bridge/share';
 import { invoke } from '../bridge/tauri';
+import { useConnected } from '../settings/connections';
 import { hover } from '../tools/hover';
 import { useDisplayDark } from '../ui/useDisplayDark';
 import { useListEdge } from '../ui/useListEdge';
@@ -266,7 +267,7 @@ const MENU_W = 400;
 const FILTER_W = 190;
 
 /** The card's list of what a right-click offers. Everything but Copy path and the folder needs the file to exist; the ShareX rows and Copy image need a picture. */
-function captureItems(c: Capture, sharing: boolean): CapMenuItem[] {
+function captureItems(c: Capture, sharing: boolean, canShare: boolean): CapMenuItem[] {
   const ok = c.exists;
   const pic = ok && c.kind === 'image';
   return [
@@ -278,8 +279,8 @@ function captureItems(c: Capture, sharing: boolean): CapMenuItem[] {
       label: 'Share link',
       Icon: IconShare,
       disabled: !ok || sharing,
-      help: sharing ? 'A capture is uploading now. Wait for it to finish.' : 'Upload this capture to go-ae.org and copy a short link anyone can open. It asks once more first.',
-      step: { warn: 'Anyone with the link can see this.', note: 'Uploads to go-ae.org and copies the link.', help: 'Upload this capture to go-ae.org now and copy the link' },
+      help: sharing ? 'A capture is uploading now. Wait for it to finish.' : 'Upload this capture to your share service and copy a short link anyone can open. It asks once more first.',
+      step: { warn: 'Anyone with the link can see this.', note: 'Uploads to your share service and copies the link.', help: 'Upload this capture to your share service now and copy the link' },
     },
     { id: 'open', label: 'Open', Icon: IconExternalLink, rule: true, disabled: !ok, help: 'Open in its default app, on the main monitor in the lower right quarter' },
     { id: 'edit', label: 'Edit in ShareX', Icon: IconPencil, disabled: !pic, help: 'Open the ShareX image editor on this picture' },
@@ -287,12 +288,14 @@ function captureItems(c: Capture, sharing: boolean): CapMenuItem[] {
     { id: 'ocr', label: 'Copy text (OCR)', Icon: IconTextScan2, disabled: !pic, help: 'Read the text in this picture with ShareX; its window has the copy button' },
     { id: 'folder', label: 'Show in folder', Icon: IconFolder, rule: true, disabled: !ok, help: 'Show this capture in File Explorer' },
     { id: 'trash', label: 'Move to Recycle Bin', Icon: IconTrash, disabled: !ok, confirm: 'Click again to move to Recycle Bin', help: 'Move this file to the Windows Recycle Bin. It asks once more here before it moves.' },
-  ];
+  ].filter((i) => i.id !== 'share' || canShare);
 }
 
 /** The Shelf's Captures card: the picked capture large on the left, every capture as a row that never moves on the right. */
 export function CapturesCard() {
   const { status, items, reload } = useCaptures();
+  // Share link is offered only when a share service is set up (shareBaseUrl in feeds.json, or a key saved earlier).
+  const canShare = useConnected('share');
   const [picked, setPicked] = useState<string | null>(null);
   const [sort, setSort] = usePref('wall.captures.sort', SORTS, 'newest');
   const [filter, setFilter] = usePref<KindFilter>('wall.captures.filter', FILTERS, 'all');
@@ -555,7 +558,7 @@ export function CapturesCard() {
         />
       ) : null}
       {menu?.kind === 'capture' && menuCapture ? (
-        <CapMenu key={menu.id} label="Capture options" items={captureItems(menuCapture, sharing)} x={menu.x} y={menu.y} onChoose={(id) => choose(menuCapture, id)} onClose={() => setMenu(null)} />
+        <CapMenu key={menu.id} label="Capture options" items={captureItems(menuCapture, sharing, canShare)} x={menu.x} y={menu.y} onChoose={(id) => choose(menuCapture, id)} onClose={() => setMenu(null)} />
       ) : null}
     </section>
   );

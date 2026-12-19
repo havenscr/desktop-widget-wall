@@ -144,7 +144,7 @@ pub struct AlertRow {
 
 /// A base URL: `http` or `https` (`https` only when `https_only`), a host and an optional
 /// port, and nothing else. Returns the normalized base without a trailing slash.
-fn validate_base_url(raw: &str, https_only: bool) -> Result<String, String> {
+pub(crate) fn validate_base_url(raw: &str, https_only: bool) -> Result<String, String> {
     let bad = || "feeds.json holds an invalid address".to_string();
     let text = raw.trim();
     let rest = if let Some(r) = text.strip_prefix("https://") {
@@ -197,7 +197,7 @@ fn validate_base_url(raw: &str, https_only: bool) -> Result<String, String> {
 }
 
 /// Read one key of `feeds.json` text. Missing file content or key is "not configured".
-fn base_from_config(json_text: Option<&str>, key: &str, https_only: bool) -> Result<String, String> {
+pub(crate) fn base_from_config(json_text: Option<&str>, key: &str, https_only: bool) -> Result<String, String> {
     let text = json_text.ok_or_else(|| NOT_CONFIGURED.to_string())?;
     let value: Value = serde_json::from_str(text).map_err(|_| "feeds.json is not valid JSON".to_string())?;
     match value.get(key).and_then(Value::as_str) {
@@ -2956,13 +2956,13 @@ pub struct Connections {
 }
 
 /// How a config file read went. Only a file that is plainly not there is `Absent`; any other failure is `Unknown`.
-enum FileRead {
+pub(crate) enum FileRead {
     Absent,
     Unknown,
     Text(String),
 }
 
-fn read_file(path: &std::path::Path) -> FileRead {
+pub(crate) fn read_file(path: &std::path::Path) -> FileRead {
     match std::fs::read_to_string(path) {
         Ok(t) => FileRead::Text(t),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => FileRead::Absent,
@@ -2985,6 +2985,8 @@ struct ConnectionInputs {
     meet_json_present: bool,
     keylights: FileRead,
     share_key: crate::wall2_meet::store::Fetch<String>,
+    /// A `share-key.json` marker exists beside the key (or could not be checked): the key belongs to a configured base.
+    share_marked: bool,
     stagepop_token: crate::wall2_meet::store::Fetch<String>,
 }
 
@@ -3021,10 +3023,10 @@ fn keylights_present(f: &FileRead) -> bool {
 fn connections_from(i: &ConnectionInputs) -> Connections {
     let feeds: Option<Value> = match &i.feeds {
         FileRead::Absent => None,
-        FileRead::Unknown => return from_feeds(i, |_| true),
+        FileRead::Unknown => return from_feeds(i, |_| true, true),
         FileRead::Text(t) => match serde_json::from_str::<Value>(t) {
             Ok(v) if v.is_object() => Some(v),
-            _ => return from_feeds(i, |_| true),
+            _ => return from_feeds(i, |_| true, true),
         },
     };
     let has = |key: &str| {
@@ -3035,12 +3037,19 @@ fn connections_from(i: &ConnectionInputs) -> Connections {
         Value::String(s) => !s.trim().is_empty(),
         _ => true,
     });
-    let mut c = from_feeds(i, has);
+    // Share: a valid shareBaseUrl, or the owner's earlier key (no marker) while the property is absent. A set but unusable
+    // value, or a key bound to a base that is gone, shows no Share link instead of one that would go elsewhere.
+    let prop = feeds.as_ref().and_then(|v| v.get("shareBaseUrl"));
+    let share = match prop {
+        Some(v) => v.as_str().is_some_and(|s| validate_base_url(s, true).is_ok()),
+        None => credential_configured(&i.share_key) && !i.share_marked,
+    };
+    let mut c = from_feeds(i, has, share);
     c.brief = brief;
     c
 }
 
-fn from_feeds(i: &ConnectionInputs, has: impl Fn(&str) -> bool) -> Connections {
+fn from_feeds(i: &ConnectionInputs, has: impl Fn(&str) -> bool, share: bool) -> Connections {
     let home = has("homeBaseUrl");
     Connections {
         tasks: has("tasksBaseUrl"),
@@ -3050,8 +3059,7 @@ fn from_feeds(i: &ConnectionInputs, has: impl Fn(&str) -> bool) -> Connections {
         calendar: i.meet_json_present,
         sonos: has("sonosBaseUrl") || home,
         keylights: keylights_present(&i.keylights) || home,
-        // G2 adds `shareBaseUrl` to feeds.json; until then the credential alone decides.
-        share: has("shareBaseUrl") || credential_configured(&i.share_key),
+        share,
         stagepop: credential_configured(&i.stagepop_token),
     }
 }
@@ -3072,6 +3080,7 @@ pub async fn wall2_connections(window: tauri::WebviewWindow, app: tauri::AppHand
             meet_json_present: meet,
             keylights,
             share_key: crate::wall2_share::key_fetch(),
+            share_marked: dir.as_deref().is_none_or(crate::wall2_share::marker_present),
             stagepop_token: crate::wall2_stagepop::token_fetch(),
         }))
     })
@@ -3191,7 +3200,7 @@ mod tests {
     use serde_json::json;
 
     fn inputs(feeds: FileRead, meet: bool, kl: FileRead, share: crate::wall2_meet::store::Fetch<String>, sp: crate::wall2_meet::store::Fetch<String>) -> Connections {
-        connections_from(&ConnectionInputs { feeds, meet_json_present: meet, keylights: kl, share_key: share, stagepop_token: sp })
+        connections_from(&ConnectionInputs { feeds, meet_json_present: meet, keylights: kl, share_key: share, share_marked: false, stagepop_token: sp })
     }
 
     fn text(t: &str) -> FileRead {
@@ -3199,6 +3208,30 @@ mod tests {
     }
 
     const NONE: Connections = Connections { tasks: false, home: false, agents: false, brief: false, calendar: false, sonos: false, keylights: false, share: false, stagepop: false };
+
+    #[test]
+    fn share_flag_follows_the_base_the_key_and_its_marker() {
+        use crate::wall2_meet::store::Fetch;
+        let key = || Fetch::Found("k".to_string());
+        let flag = |feeds: &str, key: Fetch<String>, marked: bool| {
+            connections_from(&ConnectionInputs {
+                feeds: FileRead::Text(feeds.to_string()),
+                meet_json_present: false,
+                keylights: FileRead::Absent,
+                share_key: key,
+                share_marked: marked,
+                stagepop_token: Fetch::Missing,
+            })
+            .share
+        };
+        assert!(flag(r#"{"shareBaseUrl":"https://s.example.invalid"}"#, Fetch::Missing, false));
+        assert!(!flag(r#"{"shareBaseUrl":"http://s.example.invalid"}"#, key(), false));
+        assert!(!flag(r#"{"shareBaseUrl":null}"#, key(), false));
+        assert!(flag("{}", key(), false));
+        assert!(flag("{}", Fetch::Failed, false));
+        assert!(!flag("{}", key(), true));
+        assert!(!flag("{}", Fetch::Missing, false));
+    }
 
     #[test]
     fn connections_answers() {

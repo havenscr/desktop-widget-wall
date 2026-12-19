@@ -1,18 +1,20 @@
 import { IconShare } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useConnectionsStore } from '../settings/connections';
 import { forgetShareKey, readShareKeyStatus, saveShareKey, type ShareKeyStatus } from '../bridge/share';
 import { hover } from './hover';
 
 /** The fixed lines for a key that could not be saved or forgotten. */
 export const SHARE_KEY_ERRORS = {
-  invalid: 'That key has characters go-ae.org cannot take',
+  invalid: 'That key has characters your share service cannot take',
+  notConfigured: 'Add shareBaseUrl to feeds.json first',
   failed: 'Could not save the key',
   forget: 'Could not forget the key',
 } as const;
 
 /**
  * Share link: the upload key, typed once and kept in Windows Credential Manager on this PC. It lets this PC
- * upload a capture to go-ae.org and nothing else. The field is emptied from React state as soon as the command
+ * upload a capture to your share service and nothing else. The field is emptied from React state as soon as the command
  * answers, and nothing here ever shows the saved key, its length or any part of it.
  */
 export function ShareKey({ ringed = false }: { ringed?: boolean }) {
@@ -65,12 +67,14 @@ export function ShareKey({ ringed = false }: { ringed?: boolean }) {
         setBusy(false);
         close();
         refresh();
+        void useConnectionsStore.getState().read();
       },
       (e: unknown) => {
         if (!mounted.current) return;
         setValue('');
         setBusy(false);
-        setError((e instanceof Error ? e.message : String(e)) === 'invalid' ? SHARE_KEY_ERRORS.invalid : SHARE_KEY_ERRORS.failed);
+        const word = e instanceof Error ? e.message : String(e);
+        setError(word === 'invalid' ? SHARE_KEY_ERRORS.invalid : word === 'not-configured' ? SHARE_KEY_ERRORS.notConfigured : SHARE_KEY_ERRORS.failed);
       },
     );
   };
@@ -84,6 +88,7 @@ export function ShareKey({ ringed = false }: { ringed?: boolean }) {
         setBusy(false);
         close();
         refresh();
+        void useConnectionsStore.getState().read();
       },
       () => {
         if (!mounted.current) return;
@@ -118,7 +123,7 @@ export function ShareKey({ ringed = false }: { ringed?: boolean }) {
             <span className="tools-line kl-state dt-state" role="status" {...(set ? hover('The share key is saved on this PC. It is never shown again.') : {})}>
               {set ? 'Set' : 'Not set'}
             </span>
-            <button type="button" className={set ? 'tools-btn kl-btn' : 'tools-btn kl-btn cy'} disabled={busy} onClick={() => setEditing(true)} {...hover(set ? 'Type a new share key' : 'Type the share key once. It lets this PC upload a capture to go-ae.org.')}>
+            <button type="button" className={set ? 'tools-btn kl-btn' : 'tools-btn kl-btn cy'} disabled={busy} onClick={() => setEditing(true)} {...hover(set ? 'Type a new share key' : 'Type the share key once. It lets this PC upload a capture to your share service.')}>
               {set || unreadable ? 'Change' : 'Set up'}
             </button>
             {(set || unreadable) && (
@@ -144,7 +149,7 @@ export function ShareKey({ ringed = false }: { ringed?: boolean }) {
               value={value}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={enter}
-              {...hover('The upload key for go-ae.org. Saved in Windows Credential Manager on this PC; never shown again.')}
+              {...hover('The upload key for your share service. Saved in Windows Credential Manager on this PC; never shown again.')}
             />
             <button type="button" className="tools-btn kl-btn cy" disabled={!ready || busy} onClick={save} {...hover('Saves the key on this PC')}>
               Save
