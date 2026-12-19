@@ -7,6 +7,7 @@ import { WeatherLine } from '../weather/WeatherCard';
 import { Keys } from '../work/Keys';
 import { LeftWing } from '../work/LeftWing';
 import { PinnedRow } from '../work/PinnedRow';
+import { useConnected } from '../settings/connections';
 import { ClockSlot } from './Frame';
 
 /**
@@ -17,13 +18,14 @@ import { ClockSlot } from './Frame';
 export function Work() {
   const weather = useWeather();
   const slot = useContext(ClockSlot);
+  const tasks = useConnected('tasks');
   return (
     <section className="work zones" data-place="work" aria-label="Work">
       {slot && createPortal(<WeatherLine state={weather} />, slot)}
       <LeftWing />
       <CentreSlot weather={weather} />
       <div className="wing wr right-wing">
-        <TaskCard />
+        {tasks && <TaskCard />}
         <div className="deck">
           <PinnedRow />
           <Keys />

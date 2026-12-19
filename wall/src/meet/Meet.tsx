@@ -15,6 +15,7 @@ import { FollowUps } from './FollowUps';
 import { selectPending, useFollowups } from './followupsStore';
 import { useKnownSets } from './useKnownSets';
 import { useAskStore } from '../ask/store';
+import { useConnected } from '../settings/connections';
 import { Island } from './Island';
 import { pickUpNext } from './islandModel';
 import { NextCard, type NextCardProps } from './NextCard';
@@ -144,8 +145,16 @@ function Layout({ hero, next, island, askKey }: { hero: React.ReactNode; next: N
  */
 function RightPanel({ next, askKey }: { next: NextCardProps; askKey: string | null }) {
   const onAir = useOnAirLive();
-  const view = useAskStore((s) => s.meetView);
+  const stored = useAskStore((s) => s.meetView);
   const setView = useAskStore((s) => s.setMeetView);
+  // Ask needs the brief and Follow-ups need tasks; a tab that is hidden falls back to Today.
+  const briefSet = useConnected('brief');
+  const tasksSet = useConnected('tasks');
+  const view = (stored === 'ask' && !briefSet) || (stored === 'followups' && !tasksSet) ? 'today' : stored;
+  // The stored view follows what is available, so Ask never reopens by itself when the brief returns.
+  useEffect(() => {
+    if (view !== stored) setView('today');
+  }, [view, stored, setView]);
   if (onAir) return <NextCard {...next} />;
   if (view === 'ask') {
     const today = next.kind === 'after' ? `Today · ${next.total ?? next.rows.length}` : next.kind === 'note' ? 'Next' : 'Today';

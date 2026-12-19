@@ -1,5 +1,6 @@
 import { usePlaceStore, type PlaceId } from '../state/places';
 import { useSignalStore } from '../signals/store';
+import { isPlaceHidden } from '../settings/connections';
 
 /** The places a call start may leave: never On Air (a show is running) or Zen (calm). */
 const FROM: ReadonlySet<PlaceId> = new Set<PlaceId>(['work', 'home', 'unwind', 'shelf', 'meet']);
@@ -16,7 +17,7 @@ export function startAutoSwitch(visible: () => boolean = () => !document.hidden,
   const open = () => {
     const { active, setActive } = usePlaceStore.getState();
     waiting = false;
-    if (!FROM.has(active)) return;
+    if (!FROM.has(active) || isPlaceHidden('meet')) return;
     if (active !== 'meet') setActive('meet');
   };
   const unsubscribe = useSignalStore.subscribe((s, prev) => {

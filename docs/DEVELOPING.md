@@ -142,7 +142,7 @@ re-read on use:
 
 | File | Purpose |
 |---|---|
-| `feeds.json` | Service addresses: `tasksBaseUrl` (https), `homeBaseUrl`, `sonosBaseUrl`, `omniHelperUrl` (https), `briefHelperUrl`, `homeSecurityUrl` (https). Each is scheme, host and optional port only (the last may have a path). Optional `homeScenes`: up to three `{"id": "movie_mode", "label": "Movie Mode"}` routine cards after the home moods (ids `a-z0-9_` with an underscore, so they never shadow a mood id; missing key: the three built-in scenes; not an array: none). |
+| `feeds.json` | Service addresses: `tasksBaseUrl` (https), `homeBaseUrl`, `sonosBaseUrl`, `omniHelperUrl` (https), `briefHelperUrl`, `homeSecurityUrl` (https), `shareBaseUrl` (https; the share service for Shelf Share link, files go to `<base>/api/share` and a link is accepted only under `<base>/s/`; only a key saved before this setting, with `feeds.json` readable and no `shareBaseUrl` property at all, keeps the old address; a key saved while the setting is set gets a `share-key.json` marker beside `feeds.json` and never uses it, a new key cannot be saved without the setting, and any unreadable or invalid `feeds.json` refuses the upload). Each is scheme, host and optional port only (the last may have a path). Optional `homeScenes`: up to three `{"id": "movie_mode", "label": "Movie Mode"}` routine cards after the home moods (ids `a-z0-9_` with an underscore, so they never shadow a mood id; missing key: the three built-in scenes; not an array: none). |
 | `meet.json` | Calendar accounts for the Meet place (see below). |
 | `keys.json` | The key deck. |
 | `keylights.json` | Key light and light sync settings. |

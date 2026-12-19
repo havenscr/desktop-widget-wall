@@ -18,6 +18,7 @@ import { useToolsStore } from '../tools/store';
 import { useWatchStore } from '../unwind/watch/store';
 import { FollowUpsBadge } from '../meet/FollowUps';
 import { usePendingCount } from '../meet/followupsStore';
+import { useConnected, usePlaceHidden } from '../settings/connections';
 
 const PLACE_ICONS: Record<'work' | 'home' | 'unwind', Icon> = {
   work: IconBriefcase,
@@ -28,6 +29,10 @@ const PLACE_ICONS: Record<'work' | 'home' | 'unwind', Icon> = {
 export function Rail() {
   const active = usePlaceStore((s) => s.active);
   const pendingFollowUps = usePendingCount();
+  const tasksSet = useConnected('tasks');
+  const hideHome = usePlaceHidden('home');
+  const hideMeet = usePlaceHidden('meet');
+  const hideTasks = usePlaceHidden('tasks');
   const setActive = usePlaceStore((s) => s.setActive);
   const alarms = useOpenAlarms();
   const toolsOpen = useToolsStore((s) => s.open);
@@ -57,7 +62,7 @@ export function Rail() {
 
   return (
     <nav className="rail" aria-label="Places" onKeyDown={onKeyDown}>
-      {PLACES.map(({ id, label }) => {
+      {PLACES.filter(({ id }) => !(id === 'home' && hideHome)).map(({ id, label }) => {
         const Glyph = PLACE_ICONS[id as keyof typeof PLACE_ICONS];
         // An open network alarm puts a small amber dot on Home's icon, on every place.
         const alarm = id === 'home' && alarms > 0;
@@ -87,17 +92,19 @@ export function Rail() {
         );
       })}
       <div className="rsep" role="separator" />
-      <button
-        type="button"
-        className="rb"
-        aria-label="Meet"
-        aria-current={active === 'meet' ? 'page' : undefined}
-        onClick={() => setActive('meet')}
-      >
-        <IconUsers size={30} stroke={1.8} aria-hidden="true" />
-        Meet
-        <FollowUpsBadge count={pendingFollowUps} />
-      </button>
+      {!hideMeet && (
+        <button
+          type="button"
+          className="rb"
+          aria-label="Meet"
+          aria-current={active === 'meet' ? 'page' : undefined}
+          onClick={() => setActive('meet')}
+        >
+          <IconUsers size={30} stroke={1.8} aria-hidden="true" />
+          Meet
+          <FollowUpsBadge count={tasksSet ? pendingFollowUps : 0} />
+        </button>
+      )}
       <button
         type="button"
         className="rb"
@@ -120,17 +127,19 @@ export function Rail() {
         <IconStack2 size={30} stroke={1.8} aria-hidden="true" />
         Shelf
       </button>
-      <button
-        type="button"
-        className="rb"
-        aria-label="Tasks"
-        aria-current={active === 'tasks' ? 'page' : undefined}
-        onClick={() => setActive('tasks')}
-        {...tip('Every open task in four quadrant lanes')}
-      >
-        <IconChecklist size={30} stroke={1.8} aria-hidden="true" />
-        Tasks
-      </button>
+      {!hideTasks && (
+        <button
+          type="button"
+          className="rb"
+          aria-label="Tasks"
+          aria-current={active === 'tasks' ? 'page' : undefined}
+          onClick={() => setActive('tasks')}
+          {...tip('Every open task in four quadrant lanes')}
+        >
+          <IconChecklist size={30} stroke={1.8} aria-hidden="true" />
+          Tasks
+        </button>
+      )}
       <div className="rail-spacer" />
       <button
         type="button"

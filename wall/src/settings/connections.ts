@@ -97,3 +97,24 @@ export function startConnections(): () => void {
     window.removeEventListener('focus', read);
   };
 }
+
+/** The places that can hide, and the connectors each one shows; a place hides when every one of them is not set up. */
+export const PLACE_NEEDS = {
+  home: ['home', 'tasks', 'sonos'],
+  meet: ['calendar', 'brief', 'tasks'],
+  tasks: ['tasks'],
+} as const satisfies Record<string, readonly ConnectionId[]>;
+
+/** True when `place` is one that can hide and none of its connectors is set up. */
+export function placeHidden(place: string, c: Connections): boolean {
+  const needs = (PLACE_NEEDS as Record<string, readonly ConnectionId[] | undefined>)[place];
+  return !!needs && needs.every((id) => !c[id]);
+}
+
+export function usePlaceHidden(place: string): boolean {
+  return useConnectionsStore((s) => placeHidden(place, s.connections));
+}
+
+export function isPlaceHidden(place: string): boolean {
+  return placeHidden(place, useConnectionsStore.getState().connections);
+}

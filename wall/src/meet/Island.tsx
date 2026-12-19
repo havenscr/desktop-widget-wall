@@ -34,6 +34,7 @@ import { isV2, upNextLines, type ThreadRow } from './briefV2Model';
 import { useOverlapStore } from './overlapStore';
 import { ThreadReader } from './ThreadReader';
 import { useAskStore } from '../ask/store';
+import { useConnected } from '../settings/connections';
 
 const REPLY_WORDS: Record<Reply, string> = { yes: 'Said yes', maybe: 'Maybe', no: 'Declined', none: 'No reply yet', organizer: 'Organizer' };
 const MINI_ICONS = { mail: IconMail, chat: IconMessage, file: IconFile, folder: IconFolder } as const;
@@ -426,6 +427,7 @@ const quietIcon = (title: string) => (/blocked|busy|hold|focus/i.test(title) ? I
 /** The selected meeting has nothing on file: Up next shows the next meeting that does, or the quiet card when none does. */
 function UpNext({ meeting, label, next, now, view, retry, onPick }: { meeting: Meeting; label: string | null; next: Meeting | undefined; now: number; view: BriefViewModel; retry: () => void; onPick?: (id: string) => void }) {
   const onAir = useOnAirLive();
+  const noHelper = !useConnected('brief');
   const nb = useBrief(next?.key ?? null, next ? occurrenceKey(next) : null);
   if (!next) {
     return (
@@ -443,7 +445,7 @@ function UpNext({ meeting, label, next, now, view, retry, onPick }: { meeting: M
   }
   const ns = sectionsOf(nb.out, next.details, now, onAir, true);
   const nl = layoutOf(ns);
-  const nview = briefView(nb.out, nb.err, now, { gaveUp: nb.gaveUp, onAir });
+  const nview = briefView(nb.out, nb.err, now, { gaveUp: nb.gaveUp, onAir, noBrief: noHelper });
   const lines = onAir ? [] : upNextLines(nb.out);
   // The current meeting's Connect prompt wins while the brief is not connected; otherwise the next meeting's own state shows.
   const connect = view.mode === 'off' && view.line === OFF_LINE;
@@ -504,8 +506,9 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
   const at = meeting && briefKey ? occurrenceKey(meeting) : briefKey;
   const brief = useBrief(briefKey, at);
   const onAir = useOnAirLive();
+  const noHelper = !useConnected('brief');
   const now = Date.now();
-  const view = briefView(brief.out, brief.err, now, { gaveUp: brief.gaveUp, onAir });
+  const view = briefView(brief.out, brief.err, now, { gaveUp: brief.gaveUp, onAir, noBrief: noHelper });
   const [detail, setDetail] = useState<string | null>(null);
   // The reader is keyed by the stable thread id and the meeting it was opened on, never by the item's position: a re-read that
   // reorders the items, or a switch to another meeting, must never show (or open in Outlook) a different thread.

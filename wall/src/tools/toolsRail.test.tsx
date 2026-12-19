@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
+import { CONNECTION_IDS, useConnectionsStore, type Connections } from '../settings/connections';
 import { usePlaceStore } from '../state/places';
 import { resetTip } from '../ui/HoverTip';
 import { useSceneWeather } from '../weather/sceneSetting';
 import { DEFAULT_LOOKS } from '../unwind/watch/looks';
 import { useWatchStore } from '../unwind/watch/store';
-import { useConnectionsStore } from '../settings/connections';
 import { resetKeysFeed } from '../work/keysFeed';
 import { resetReports } from './reports';
 import { resetRetries } from './sources';
@@ -318,4 +318,39 @@ it('the drawer builds its Vibe group from the shared panel, not from a copy of t
   const src = tools.replace(/\r\n/g, '\n');
   expect(src).toContain('return <Vibe' + 'Panel tuneOpen={false} />');
   expect(src).not.toContain('role="radi' + 'ogroup"');
+});
+
+const withShare = (share: boolean) =>
+  act(() => useConnectionsStore.setState({ connections: Object.fromEntries(CONNECTION_IDS.map((id) => [id, id === 'share' ? share : true])) as Connections }));
+
+it('the share key section is hidden without a share service and shown with one', async () => {
+  withShare(false);
+  await openAt('lights');
+  expect(document.querySelector('[data-section="sharekey"]')).toBeNull();
+  withShare(true);
+  await flush();
+  expect(document.querySelector('[data-section="sharekey"]')).toBeTruthy();
+});
+
+it('the share key section hides after Forget when no base is set, and shows again once the store reads share as set', async () => {
+  let keyed = true;
+  let share = true;
+  mocks.set('wall2_share_key_status', () => ({ set: keyed, unreadable: false }));
+  mocks.set('wall2_share_key_forget', () => {
+    keyed = false;
+    share = false;
+  });
+  mocks.set('wall2_connections', () => Object.fromEntries(CONNECTION_IDS.map((id) => [id, id === 'share' ? share : true])));
+  withShare(true);
+  await openAt('lights');
+  const section = () => document.querySelector('[data-section="sharekey"]');
+  expect(section()).toBeTruthy();
+  fireEvent.click(within(section() as HTMLElement).getByText('Forget'));
+  await flush();
+  expect(section()).toBeNull();
+  share = true;
+  await act(async () => {
+    await useConnectionsStore.getState().read();
+  });
+  expect(section()).toBeTruthy();
 });

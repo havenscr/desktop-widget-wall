@@ -148,7 +148,7 @@ it('every control has a hover tip, and the field tip says where the key is kept'
     await flush(50);
     return t;
   };
-  expect(await tipOf(screen.getByText('Set up'))).toContain('go-ae.org');
+  expect(await tipOf(screen.getByText('Set up'))).toContain('share service');
   fireEvent.click(screen.getByText('Set up'));
   expect(await tipOf(field())).toContain('Windows Credential Manager');
   type(KEY);
@@ -166,4 +166,16 @@ it('rings its block when asked to', async () => {
   render(<ShareKey ringed />);
   await flush();
   expect(document.querySelector('[data-section="sharekey"]')?.className).toContain('tools-ringed');
+});
+
+it('a save refused for a missing shareBaseUrl says to add it to feeds.json and clears the field', async () => {
+  await show();
+  fireEvent.click(screen.getByText('Set up'));
+  type(KEY);
+  setWord = 'not-configured';
+  fireEvent.click(screen.getByText('Save'));
+  await flush();
+  expect(screen.getByText(SHARE_KEY_ERRORS.notConfigured)).toBeTruthy();
+  expect(SHARE_KEY_ERRORS.notConfigured).toContain('shareBaseUrl');
+  expect(field().value).toBe('');
 });

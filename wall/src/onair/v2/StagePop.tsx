@@ -1,3 +1,4 @@
+import { useConnected } from '../../settings/connections';
 import { IconArrowsMaximize, IconArrowsMinimize, IconDeviceDesktopCog, IconDeviceTv, IconExternalLink, IconLayoutGrid, IconPlugConnectedX, IconScreenShare, IconUser, IconX } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { useToolsStore } from '../../tools/store';
@@ -17,6 +18,7 @@ function ViewIcon({ f }: { f: SpFeed }) {
  * view the add-on lists (Stage, Share, each camera). The wall shows what the add-on reports, never what it asked for.
  */
 export function StagePop() {
+  const paired = useConnected('stagepop');
   const s = useStagePop((st) => st.status);
   const failed = useStagePop((st) => st.failed);
   const send = useStagePop((st) => st.send);
@@ -25,6 +27,7 @@ export function StagePop() {
   const banner = spBanner(s);
   const word = spWord(s);
   const free = s.placement.source === 'none';
+  if (!paired) return null;
   return (
     <div className="oa2-b oa2-stagepop" role="group" aria-label="Prompter">
       <div className="oa2-hd">

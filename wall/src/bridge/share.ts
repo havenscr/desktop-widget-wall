@@ -1,16 +1,17 @@
 import { invoke } from './tauri';
 
 /** The words Rust answers with when a share fails (`wall2_share.rs`). Anything else is `failed`. */
-export type ShareWord = 'no-key' | 'bad-key' | 'too-big' | 'missing' | 'failed';
-const WORDS: readonly ShareWord[] = ['no-key', 'bad-key', 'too-big', 'missing', 'failed'];
+export type ShareWord = 'no-key' | 'bad-key' | 'too-big' | 'missing' | 'failed' | 'not-configured';
+const WORDS: readonly ShareWord[] = ['no-key', 'bad-key', 'too-big', 'missing', 'failed', 'not-configured'];
 
 /** The plain line for each failure. */
 export const SHARE_LINES: Record<ShareWord, string> = {
   'no-key': 'Add the share key in Tools first.',
-  'bad-key': 'go-ae.org refused the share key. Check it in Tools.',
+  'bad-key': 'Your share service refused the share key. Check it in Tools.',
   'too-big': 'This file is over 100 MB.',
   missing: 'This capture is gone.',
   failed: 'Could not share. Try again.',
+  'not-configured': 'Add shareBaseUrl to feeds.json first.',
 };
 
 /** What the page may learn about the saved key: that one is set, or that the saved one cannot be read. Never the key. */

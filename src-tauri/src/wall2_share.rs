@@ -1,4 +1,4 @@
-//! Wall 2 Shelf "Share link": one capture uploaded to go-ae.org, the short link on the clipboard.
+//! Wall 2 Shelf "Share link": one capture uploaded to the user's own share service, the short link on the clipboard.
 //!
 //! What the page can and cannot do:
 //! - `wall2_captures_share` takes only a capture id. Rust resolves it to the file with the same
@@ -12,10 +12,14 @@
 //!   `crate::wall2_oauth::credential_target("share", "upload", 0)` (`WidgetWall2/share/upload/0`),
 //!   with the desk token's store trait and value rule. Only Rust reads it. The page learns whether
 //!   one is set (`set`, `unreadable`) and nothing else. The key can only upload.
-//! - The upload is one POST of the file's bytes to `https://go-ae.org/api/share` with the key as a
+//! - The share service address is `shareBaseUrl` in `feeds.json` (https only, `validate_base_url`).
+//!   Without it, a key saved before the setting existed keeps using the old compiled address
+//!   (`LEGACY_BASE`), so that install needs no setup; saving a new key without it is refused
+//!   (`not-configured`), so a new install can never reach the old address.
+//! - The upload is one POST of the file's bytes to `<base>/api/share` with the key as a
 //!   bearer token, the file's name only (no folder, safe characters, capped) in `X-Filename`, and
 //!   `X-Share-Source: wall`. The answer must be a 201 carrying a `code` of 1 to 32 URL-safe characters
-//!   and a `url` that is exactly `https://go-ae.org/s/` followed by that code; anything else is `failed`.
+//!   and a `url` that is exactly `<base>/s/` followed by that code; anything else is `failed`.
 //! - The link goes on the clipboard as text. The page gets the link and whether the copy worked
 //!   (`copied`); a clipboard that fails after the upload still answers the link, so a retry never
 //!   uploads a second public copy.
@@ -23,17 +27,21 @@
 //!
 //! Errors are fixed words: `no-key` (none saved, or the saved one cannot be read), `bad-key` (the
 //! server answered 401 or 403), `too-big` (over 100 MB, or a 413), `missing` (the id or the file is
-//! gone, or the path does not pass the capture rules), `failed`, `forbidden` (the wrong window).
-//! The key commands answer `invalid` (a value that breaks the rule) or `failed`.
+//! gone, or the path does not pass the capture rules), `not-configured` (no usable `shareBaseUrl` and
+//! no earlier key), `failed`, `forbidden` (the wrong window).
+//! The key commands answer `invalid` (a value that breaks the rule), `not-configured` or `failed`.
 
-use crate::wall2_desk_token::{forget_with, read_with, set_with, status_with, TokenStatus, TokenStore};
+use crate::wall2_desk_token::{forget_with, read_with, set_with, status_with, valid_token, TokenStatus, TokenStore};
+use crate::wall2_feeds::{validate_base_url, FileRead};
 use crate::wall2_meet::store::{BlobStore, CredBlobs, Fetch};
 use serde::Serialize;
 use std::io::Read;
 use std::time::Duration;
+use tauri::Manager;
 
-const ENDPOINT: &str = "https://go-ae.org/api/share";
-const URL_PREFIX: &str = "https://go-ae.org/s/";
+/// The compiled share address of installs that saved a key before `shareBaseUrl` existed. Used only
+/// while `feeds.json` has no `shareBaseUrl` and a key is saved; never for a new key.
+const LEGACY_BASE: &str = "https://go-ae.org";
 /// The most the server takes: 100 MB.
 pub(crate) const MAX_BYTES: u64 = 100 * 1024 * 1024;
 const NAME_CHARS: usize = 100;
@@ -49,6 +57,7 @@ pub(crate) const BAD_KEY: &str = "bad-key";
 pub(crate) const TOO_BIG: &str = "too-big";
 pub(crate) const MISSING: &str = "missing";
 pub(crate) const FAILED: &str = "failed";
+pub(crate) use crate::wall2_feeds::NOT_CONFIGURED;
 
 // Section: the key
 
@@ -84,6 +93,8 @@ impl TokenStore for RealStore {
 /// What one upload needs. The key is borrowed and never copied into a message.
 pub(crate) struct Upload<'a> {
     pub key: &'a str,
+    /// The share service address, no trailing slash.
+    pub base: &'a str,
     pub name: &'a str,
     pub size: u64,
 }
@@ -126,7 +137,7 @@ impl Uploader for RealUploader {
             .redirects(0)
             .build();
         let sent = agent
-            .post(ENDPOINT)
+            .post(&format!("{}/api/share", up.base))
             .set("Authorization", &format!("Bearer {}", up.key))
             .set("Content-Length", &up.size.to_string())
             .set("Content-Type", "application/octet-stream")
@@ -171,14 +182,101 @@ pub(crate) fn safe_name(path: &str) -> String {
     format!("{short}{ext}")
 }
 
+/// Which address a share or a key save would use.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Base {
+    /// `shareBaseUrl` from `feeds.json`, valid.
+    Own(String),
+    /// The compiled address, for the owner's key saved before `shareBaseUrl` existed.
+    Legacy,
+}
+
+impl Base {
+    fn url(&self) -> &str {
+        match self {
+            Base::Own(b) => b,
+            Base::Legacy => LEGACY_BASE,
+        }
+    }
+}
+
+/// The share service address. A valid `shareBaseUrl` wins. The legacy address only when `feeds.json` is cleanly
+/// absent or readable with no `shareBaseUrl` property at all, a key exists, and no marker says that key was saved for a
+/// configured base. Every other doubt (unreadable or invalid file, a present but unusable value, a marker) is `not-configured`.
+pub(crate) fn share_base(feeds: &FileRead, key_exists: bool, marked: bool) -> Result<Base, String> {
+    let refuse = || NOT_CONFIGURED.to_string();
+    let legacy = |ok: bool| if ok { Ok(Base::Legacy) } else { Err(refuse()) };
+    let allowed = key_exists && !marked;
+    match feeds {
+        FileRead::Unknown => Err(refuse()),
+        FileRead::Absent => legacy(allowed),
+        FileRead::Text(t) => {
+            let v: serde_json::Value = serde_json::from_str(t).map_err(|_| refuse())?;
+            let obj = v.as_object().ok_or_else(refuse)?;
+            match obj.get("shareBaseUrl") {
+                None => legacy(allowed),
+                Some(p) => p.as_str().and_then(|s| validate_base_url(s, true).ok()).map(Base::Own).ok_or_else(refuse),
+            }
+        }
+    }
+}
+
+// Section: the marker
+
+/// `share-key.json` beside `feeds.json`: written when a key is saved while `shareBaseUrl` is set, so that key can never
+/// use the legacy address. Only its existence is read.
+const MARKER: &str = "share-key.json";
+
+/// A marker exists, or the check failed for any reason but "not found" (then legacy is refused).
+pub(crate) fn marker_present(dir: &std::path::Path) -> bool {
+    match std::fs::metadata(dir.join(MARKER)) {
+        Ok(_) => true,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
+fn write_marker(dir: &std::path::Path, base: &str) -> bool {
+    std::fs::create_dir_all(dir).is_ok() && std::fs::write(dir.join(MARKER), serde_json::json!({ "base": base }).to_string()).is_ok()
+}
+
+/// Save a key. Refused (`not-configured`) unless the address resolves; a key saved for a configured base gets the marker
+/// first, so a failed marker write leaves no unmarked new key. A replacement under the legacy address writes none.
+/// A key counts as existing when its read failed or its value is unusable, so an unreadable key can be replaced.
+pub(crate) fn save_key_with(store: &dyn TokenStore, feeds: &FileRead, dir: Option<&std::path::Path>, raw: &str) -> Result<(), String> {
+    let exists = !matches!(store.load(), Fetch::Missing);
+    let marked = dir.is_none_or(marker_present);
+    let base = share_base(feeds, exists, marked)?;
+    if let Base::Own(b) = &base {
+        let dir = dir.ok_or_else(|| FAILED.to_string())?;
+        if valid_token(raw).is_some() && !write_marker(dir, b) {
+            return Err(FAILED.to_string());
+        }
+    }
+    // A marker left behind when the store below fails is deliberate: it fails safe (legacy stays refused).
+    set_with(store, raw)
+}
+
+/// Forget the key, then its marker. Always allowed.
+pub(crate) fn forget_key_with(store: &dyn TokenStore, dir: Option<&std::path::Path>) -> Result<(), String> {
+    let r = forget_with(store);
+    // Only once the key is really gone; after a failed delete the marker stays (a stale marker is the safe state).
+    if r.is_ok() {
+        if let Some(d) = dir {
+            let _ = std::fs::remove_file(d.join(MARKER));
+        }
+    }
+    r
+}
+
 /// The link in an answer, only when `code` is 1 to 32 URL-safe characters and `url` is exactly
-/// `https://go-ae.org/s/` followed by that code.
-pub(crate) fn link_in(body: &str) -> Option<String> {
+/// `<base>/s/` followed by that code.
+pub(crate) fn link_in(body: &str, base: &str) -> Option<String> {
+    let prefix = format!("{base}/s/");
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     let url = v.get("url")?.as_str()?;
     let code = v.get("code")?.as_str()?;
     let ok = !code.is_empty() && code.len() <= CODE_CHARS && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    (ok && url.strip_prefix(URL_PREFIX) == Some(code)).then(|| url.to_string())
+    (ok && url.strip_prefix(prefix.as_str()) == Some(code)).then(|| url.to_string())
 }
 
 /// The whole job against injected parts: the held capture (`source` is the opened file, or why
@@ -186,6 +284,8 @@ pub(crate) fn link_in(body: &str) -> Option<String> {
 /// copied, or one fixed word. A clipboard that fails is not an error: the file is already public.
 pub(crate) fn share_with(
     source: Result<Source, String>,
+    feeds: &FileRead,
+    marked: bool,
     store: &dyn TokenStore,
     http: &dyn Uploader,
     clip: &dyn Fn(&str) -> Result<(), String>,
@@ -195,10 +295,12 @@ pub(crate) fn share_with(
         return Err(TOO_BIG.to_string());
     }
     let key = read_with(store).ok_or_else(|| NO_KEY.to_string())?;
+    let base = share_base(feeds, true, marked)?;
+    let base = base.url();
     let name = safe_name(&path);
-    let reply = http.post(&Upload { key: &key, name: &name, size }, &mut *body);
+    let reply = http.post(&Upload { key: &key, base, name: &name, size }, &mut *body);
     let url = match reply.status {
-        201 => link_in(&reply.body).ok_or_else(|| FAILED.to_string())?,
+        201 => link_in(&reply.body, base).ok_or_else(|| FAILED.to_string())?,
         401 | 403 => return Err(BAD_KEY.to_string()),
         413 => return Err(TOO_BIG.to_string()),
         _ => return Err(FAILED.to_string()),
@@ -207,18 +309,29 @@ pub(crate) fn share_with(
     Ok(Shared { url, copied })
 }
 
-fn share_now(id: &str) -> Result<Shared, String> {
+fn config_dir(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_config_dir().ok()
+}
+
+fn feeds_read(dir: Option<&std::path::Path>) -> FileRead {
+    dir.map_or(FileRead::Unknown, |d| crate::wall2_feeds::read_file(&d.join("feeds.json")))
+}
+
+fn share_now(app: &tauri::AppHandle, id: &str) -> Result<Shared, String> {
+    let dir = config_dir(app);
+    let feeds = feeds_read(dir.as_deref());
+    let marked = dir.as_deref().is_none_or(marker_present);
     let source = crate::wall2_captures::open_for(id).map(|(path, file, size)| Source { path, size, body: Box::new(file) });
-    share_with(source, &RealStore, &RealUploader, &|t| crate::wall2_captures::copy_text(t))
+    share_with(source, &feeds, marked, &RealStore, &RealUploader, &|t| crate::wall2_captures::copy_text(t))
 }
 
 // Section: commands (wall2 window only; blocking work off the async thread)
 
 /// Upload one capture by id and put its short link on the clipboard. Answers the link and whether the copy worked.
 #[tauri::command]
-pub async fn wall2_captures_share(window: tauri::WebviewWindow, id: String) -> Result<Shared, String> {
+pub async fn wall2_captures_share(window: tauri::WebviewWindow, app: tauri::AppHandle, id: String) -> Result<Shared, String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    crate::wall2_desk::off_thread(move || share_now(&id)).await
+    crate::wall2_desk::off_thread(move || share_now(&app, &id)).await
 }
 
 #[tauri::command]
@@ -228,15 +341,18 @@ pub async fn wall2_share_key_status(window: tauri::WebviewWindow) -> Result<Toke
 }
 
 #[tauri::command]
-pub async fn wall2_share_key_set(window: tauri::WebviewWindow, key: String) -> Result<(), String> {
+pub async fn wall2_share_key_set(window: tauri::WebviewWindow, app: tauri::AppHandle, key: String) -> Result<(), String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    crate::wall2_desk::off_thread(move || set_with(&RealStore, &key)).await
+    crate::wall2_desk::off_thread(move || {
+        let dir = config_dir(&app);
+        save_key_with(&RealStore, &feeds_read(dir.as_deref()), dir.as_deref(), &key)
+    }).await
 }
 
 #[tauri::command]
-pub async fn wall2_share_key_forget(window: tauri::WebviewWindow) -> Result<(), String> {
+pub async fn wall2_share_key_forget(window: tauri::WebviewWindow, app: tauri::AppHandle) -> Result<(), String> {
     crate::wall2_meet::require_wall2(window.label())?;
-    crate::wall2_desk::off_thread(|| forget_with(&RealStore)).await
+    crate::wall2_desk::off_thread(move || forget_key_with(&RealStore, config_dir(&app).as_deref())).await
 }
 
 #[cfg(test)]
@@ -284,11 +400,12 @@ mod tests {
         body: String,
         seen: RefCell<Vec<(String, String, u64)>>,
         read: RefCell<Vec<usize>>,
+        bases: RefCell<Vec<String>>,
     }
 
     impl Http {
         fn new(status: u16, body: &str) -> Http {
-            Http { status, body: body.to_string(), seen: RefCell::new(Vec::new()), read: RefCell::new(Vec::new()) }
+            Http { status, body: body.to_string(), seen: RefCell::new(Vec::new()), read: RefCell::new(Vec::new()), bases: RefCell::new(Vec::new()) }
         }
     }
 
@@ -297,6 +414,7 @@ mod tests {
             let mut bytes = Vec::new();
             body.read_to_end(&mut bytes).unwrap();
             self.read.borrow_mut().push(bytes.len());
+            self.bases.borrow_mut().push(up.base.to_string());
             self.seen.borrow_mut().push((up.key.to_string(), up.name.to_string(), up.size));
             Reply { status: self.status, body: self.body.clone() }
         }
@@ -313,8 +431,17 @@ mod tests {
     }
 
     fn run(source: Result<Source, String>, store: &Fake, http: &Http) -> (Result<Shared, String>, Vec<String>) {
+        run_with(None, source, store, http)
+    }
+
+    fn run_with(feeds: Option<&str>, source: Result<Source, String>, store: &Fake, http: &Http) -> (Result<Shared, String>, Vec<String>) {
+        run_marked(feeds, false, source, store, http)
+    }
+
+    fn run_marked(feeds: Option<&str>, marked: bool, source: Result<Source, String>, store: &Fake, http: &Http) -> (Result<Shared, String>, Vec<String>) {
         let copied = RefCell::new(Vec::new());
-        let r = share_with(source, store, http, &|t| {
+        let fr = feeds.map_or(FileRead::Absent, |t| FileRead::Text(t.to_string()));
+        let r = share_with(source, &fr, marked, store, http, &|t| {
             copied.borrow_mut().push(t.to_string());
             Ok(())
         });
@@ -332,6 +459,177 @@ mod tests {
         assert_eq!(seen[0], (KEY.to_string(), "Sales_overview.png".to_string(), 1234));
         // The uploader is handed the held body itself.
         assert_eq!(*http.read.borrow(), vec![1234]);
+    }
+
+    const OWN: &str = r#"{"shareBaseUrl":"https://share.example.invalid"}"#;
+    const OWN_GOOD: &str = r#"{"url":"https://share.example.invalid/s/k7Qm2x","code":"k7Qm2x"}"#;
+
+    #[test]
+    fn a_set_base_is_used_for_the_upload_and_the_link_check() {
+        let http = Http::new(201, OWN_GOOD);
+        let (r, copied) = run_with(Some(OWN), src(10), &keyed(), &http);
+        assert_eq!(r, link("https://share.example.invalid/s/k7Qm2x"));
+        assert_eq!(copied.len(), 1);
+        assert_eq!(*http.bases.borrow(), vec!["https://share.example.invalid".to_string()]);
+        // A link on the legacy host is refused when the base is set.
+        let http = Http::new(201, GOOD);
+        let (r, copied) = run_with(Some(OWN), src(10), &keyed(), &http);
+        assert_eq!(r, Err(FAILED.to_string()));
+        assert!(copied.is_empty());
+    }
+
+    #[test]
+    fn no_base_with_a_key_keeps_the_legacy_address() {
+        let http = Http::new(201, GOOD);
+        let (r, _) = run_with(Some("{}"), src(10), &keyed(), &http);
+        assert!(r.is_ok());
+        assert_eq!(*http.bases.borrow(), vec![LEGACY_BASE.to_string()]);
+        let http = Http::new(201, GOOD);
+        assert!(run_with(None, src(10), &keyed(), &http).0.is_ok());
+    }
+
+    #[test]
+    fn a_non_https_or_invalid_base_is_refused_and_never_falls_back() {
+        for feeds in [r#"{"shareBaseUrl":"http://share.example.invalid"}"#, r#"{"shareBaseUrl":"https://share.example.invalid/api"}"#, "not json"] {
+            let http = Http::new(201, OWN_GOOD);
+            let (r, _) = run_with(Some(feeds), src(10), &keyed(), &http);
+            assert_eq!(r, Err(NOT_CONFIGURED.to_string()), "{feeds}");
+            assert!(http.seen.borrow().is_empty(), "{feeds}");
+        }
+    }
+
+    fn tmp(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("ww-share-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn text(t: &str) -> FileRead {
+        FileRead::Text(t.to_string())
+    }
+
+    #[test]
+    fn the_owner_path_uses_legacy_only_with_a_key_no_marker_and_no_property() {
+        assert_eq!(share_base(&FileRead::Absent, true, false), Ok(Base::Legacy));
+        assert_eq!(share_base(&text("{}"), true, false), Ok(Base::Legacy));
+        assert_eq!(share_base(&FileRead::Absent, false, false), Err(NOT_CONFIGURED.to_string()));
+        assert_eq!(share_base(&text("{}"), true, true), Err(NOT_CONFIGURED.to_string()));
+        assert_eq!(share_base(&text(OWN), true, true), Ok(Base::Own("https://share.example.invalid".to_string())));
+    }
+
+    #[test]
+    fn a_present_but_unusable_base_never_falls_back() {
+        for v in ["null", "\"\"", "123", "{}", "[]", "\"http://share.example.invalid\"", "\"  \""] {
+            let feeds = text(&format!(r#"{{"shareBaseUrl":{v}}}"#));
+            assert_eq!(share_base(&feeds, true, false), Err(NOT_CONFIGURED.to_string()), "{v}");
+        }
+    }
+
+    #[test]
+    fn an_unreadable_or_invalid_feeds_file_never_falls_back_even_for_an_unmarked_key() {
+        for f in [FileRead::Unknown, text("not json"), text("[]"), text("")] {
+            assert_eq!(share_base(&f, true, false), Err(NOT_CONFIGURED.to_string()));
+        }
+        let http = Http::new(201, GOOD);
+        let fr = FileRead::Unknown;
+        let r = share_with(src(10), &fr, false, &keyed(), &http, &|_| Ok(()));
+        assert_eq!(r, Err(NOT_CONFIGURED.to_string()));
+        assert!(http.seen.borrow().is_empty());
+        let none = Fake::default();
+        assert_eq!(save_key_with(&keyed(), &fr, None, KEY), Err(NOT_CONFIGURED.to_string()));
+        assert!(none.value.borrow().is_none());
+    }
+
+    #[test]
+    fn a_marked_key_with_its_base_removed_is_refused() {
+        let http = Http::new(201, GOOD);
+        let (r, _) = run_marked(Some("{}"), true, src(10), &keyed(), &http);
+        assert_eq!(r, Err(NOT_CONFIGURED.to_string()));
+        assert!(http.seen.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_new_key_with_a_base_writes_the_marker_and_forget_removes_it() {
+        let dir = tmp("marker");
+        let store = Fake::default();
+        assert_eq!(save_key_with(&store, &FileRead::Absent, Some(&dir), KEY), Err(NOT_CONFIGURED.to_string()));
+        assert!(!marker_present(&dir) && store.value.borrow().is_none());
+        assert!(save_key_with(&store, &text(OWN), Some(&dir), KEY).is_ok());
+        assert!(marker_present(&dir));
+        assert!(std::fs::read_to_string(dir.join("share-key.json")).unwrap().contains("share.example.invalid"));
+        // The marked key cannot be replaced or used without the base.
+        assert_eq!(save_key_with(&store, &FileRead::Absent, Some(&dir), KEY), Err(NOT_CONFIGURED.to_string()));
+        assert!(forget_key_with(&store, Some(&dir)).is_ok());
+        assert!(!marker_present(&dir));
+        assert!(store.value.borrow().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_forget_keeps_the_marker_and_legacy_stays_refused() {
+        struct Stuck(Fake);
+        impl TokenStore for Stuck {
+            fn load(&self) -> Fetch<String> {
+                self.0.load()
+            }
+            fn save(&self, v: &str) -> bool {
+                self.0.save(v)
+            }
+            fn delete(&self) {}
+        }
+        let dir = tmp("stuck");
+        let store = Stuck(Fake::default());
+        assert!(save_key_with(&store, &text(OWN), Some(&dir), KEY).is_ok());
+        assert_eq!(forget_key_with(&store, Some(&dir)), Err(FAILED.to_string()));
+        assert!(marker_present(&dir));
+        assert_eq!(share_base(&FileRead::Absent, true, marker_present(&dir)), Err(NOT_CONFIGURED.to_string()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_marker_write_refuses_the_save_and_stores_no_key() {
+        let dir = tmp("nowrite");
+        // The config dir path is a regular file, so the marker cannot be written.
+        let blocked = dir.join("f");
+        std::fs::write(&blocked, "x").unwrap();
+        let store = Fake::default();
+        assert_eq!(save_key_with(&store, &text(OWN), Some(&blocked), KEY), Err(FAILED.to_string()));
+        assert!(store.value.borrow().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_marker_for_another_base_still_blocks_legacy_once_the_base_is_removed() {
+        let dir = tmp("otherbase");
+        std::fs::write(dir.join("share-key.json"), r#"{"base":"https://old.example.invalid"}"#).unwrap();
+        assert!(marker_present(&dir));
+        let http = Http::new(201, GOOD);
+        let (r, _) = run_marked(Some("{}"), marker_present(&dir), src(10), &keyed(), &http);
+        assert_eq!(r, Err(NOT_CONFIGURED.to_string()));
+        assert!(http.seen.borrow().is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_owner_can_rotate_without_a_base_and_no_marker_is_written() {
+        let dir = tmp("rotate");
+        assert!(save_key_with(&keyed(), &FileRead::Absent, Some(&dir), "another-upload-key-0123456789").is_ok());
+        assert!(!marker_present(&dir));
+        // A key whose read failed counts as existing, so it can be replaced.
+        let broken = Fake::default();
+        broken.read_fails.set(true);
+        assert!(save_key_with(&broken, &text("{}"), Some(&dir), KEY).is_ok());
+        assert!(!marker_present(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_marker_that_cannot_be_checked_counts_as_present() {
+        // A path the system cannot even look up (an interior NUL is refused as invalid input on every platform)
+        // is not "not found", so the check refuses legacy.
+        let dir = std::env::temp_dir().join("a\0b");
+        assert!(marker_present(&dir));
     }
 
     #[test]
@@ -437,13 +735,13 @@ mod tests {
             assert_eq!(r, Err(FAILED.to_string()), "{body}");
             assert!(copied.is_empty(), "{body}");
         }
-        assert_eq!(link_in(GOOD), Some("https://go-ae.org/s/k7Qm2x".to_string()));
+        assert_eq!(link_in(GOOD, LEGACY_BASE), Some("https://go-ae.org/s/k7Qm2x".to_string()));
     }
 
     #[test]
     fn a_clipboard_that_fails_still_answers_the_link() {
         let http = Http::new(201, GOOD);
-        let r = share_with(src(10), &keyed(), &http, &|_| Err("failed".to_string()));
+        let r = share_with(src(10), &FileRead::Absent, false, &keyed(), &http, &|_| Err("failed".to_string()));
         assert_eq!(r, Ok(Shared { url: "https://go-ae.org/s/k7Qm2x".to_string(), copied: false }));
         // The file went up once.
         assert_eq!(http.seen.borrow().len(), 1);
@@ -489,7 +787,7 @@ mod tests {
         assert!(answers.len() >= 7);
         for a in answers {
             assert!(!a.contains(KEY), "{a}");
-            assert!(["no-key", "bad-key", "too-big", "missing", "failed"].contains(&a.as_str()), "{a}");
+            assert!(["no-key", "bad-key", "too-big", "missing", "failed", "not-configured"].contains(&a.as_str()), "{a}");
         }
         let shown = format!("{:?}", status_with(&keyed()));
         assert!(!shown.contains(KEY));
