@@ -7,7 +7,6 @@ import { resetTip } from '../ui/HoverTip';
 import { useSceneWeather } from '../weather/sceneSetting';
 import { DEFAULT_LOOKS } from '../unwind/watch/looks';
 import { useWatchStore } from '../unwind/watch/store';
-import { useConnectionsStore } from '../settings/connections';
 import { resetKeysFeed } from '../work/keysFeed';
 import { resetReports } from './reports';
 import { resetRetries } from './sources';
