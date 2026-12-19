@@ -128,8 +128,8 @@ it('Meet tabs: both with everything set up, one each, and no switch at all with 
 });
 
 it('the brief Connect line: the island line drops with noBrief, and the hero Connect follows brief', async () => {
-  expect(briefView(null, 'off').line).not.toBeNull();
-  expect(briefView(null, 'off', Date.now(), { noBrief: true }).line).toBeNull();
+  expect(briefView(null, 'not-configured').line).not.toBeNull();
+  expect(briefView(null, 'not-configured', Date.now(), { noBrief: true }).line).toBeNull();
   mocks.set('wall2_meet_brief_token_status', () => ({ set: false, unreadable: false }));
   const on = render(<BriefSetup />);
   await flush();
