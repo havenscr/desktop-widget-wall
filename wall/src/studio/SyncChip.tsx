@@ -1,4 +1,4 @@
-import { IconAdjustmentsHorizontal, IconAlertTriangle, IconLoader2, IconPalette, IconWaveform } from '@tabler/icons-react';
+import { IconAdjustmentsHorizontal, IconAlertTriangle, IconLoader2, IconPalette, IconPlayerPause, IconWaveform } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { readCoverStrips } from '../music/coverTint';
 import { useNowPlayingStore } from '../music/store';
@@ -6,8 +6,9 @@ import { useWatchStore } from '../unwind/watch/store';
 import { tip } from '../ui/HoverTip';
 import { CUSTOM_MAX, CUSTOM_MIN, PALETTES, SWATCHES, type PaletteEntry } from './lightsync/model';
 import { attachPoll, isOn, useLightSync } from './lightsync/store';
-import { SYNC_WORD, syncChipModel, syncTip, type SyncChipInput } from './moodRow';
+import { SYNC_WORD, syncChipModel, syncPaused, syncTip, type SyncChipInput } from './moodRow';
 import { failText } from './lightsync/model';
+import { PAUSED_FOR_HOUSE } from '../home';
 
 const gradient = (c: readonly string[]): string => (c.length === 0 ? 'transparent' : c.length === 1 ? c[0] : `linear-gradient(135deg, ${c.join(', ')})`);
 
@@ -18,8 +19,9 @@ export function useSyncInput(): SyncChipInput & { on: boolean } {
   const failure = useLightSync((s) => s.failure);
   const palette = useLightSync((s) => s.palette);
   const on = useLightSync((s) => isOn(s));
+  const paused = useLightSync((s) => s.paused);
   const name = PALETTES.find((p) => p.id === palette)?.name ?? 'Synthwave';
-  return { starting, running, failure, paletteName: name, hueNote: false, on };
+  return { starting, running, failure, paletteName: name, hueNote: false, paused, on };
 }
 
 export function SyncTip() {
@@ -30,7 +32,7 @@ export function SyncTip() {
   }, []);
   const s = useLightSync.getState();
   const name = PALETTES.find((p) => p.id === s.palette)?.name ?? 'Synthwave';
-  const t = syncTip({ starting: s.starting, running: s.status?.running === true, failure: s.failure, paletteName: name, hueNote: hue });
+  const t = syncTip({ starting: s.starting, running: s.status?.running === true, failure: s.failure, paletteName: name, hueNote: hue, paused: s.paused });
   return (
     <span className="u-mood-tip">
       <span>{t.first}</span>
@@ -44,6 +46,7 @@ export function SyncChip({ blocked }: { blocked: boolean }) {
   const input = useSyncInput();
   const open = useLightSync((s) => s.stripOpen);
   const palette = useLightSync((s) => s.palette);
+  const ask = useLightSync((s) => s.askTake);
   // The first read: sync may already be running (the page was reopened, or a key started it).
   useEffect(() => {
     const detach = attachPoll();
@@ -51,15 +54,17 @@ export function SyncChip({ blocked }: { blocked: boolean }) {
     return detach;
   }, []);
   const m = syncChipModel(input);
+  const paused = syncPaused(input);
   const entry = PALETTES.find((p) => p.id === palette) ?? PALETTES[0];
   // The failure is also said in words: the switch's description carries it for a screen reader.
-  const failNote = m.failed && input.failure !== null ? `Music sync failed: ${failText(input.failure)} Press the switch to try again.` : null;
+  const failNote = m.failed && input.failure !== null ? `Music sync failed: ${failText(input.failure)} Press the switch to try again.` : paused ? `${PAUSED_FOR_HOUSE}.` : null;
   return (
+    <>
     // A click anywhere on the chip opens the menu (the label button's Enter reaches here as a click); the switch alone turns sync on or off.
     <div
       className={`u-mood u-sync${m.lit ? ' lit' : ''}${m.failed ? ' failed' : ''}${open ? ' open' : ''}`}
       data-mood="sync"
-      data-state={m.busy ? 'starting' : m.failed ? 'failed' : m.lit ? 'on' : 'off'}
+      data-state={m.busy ? 'starting' : m.failed ? 'failed' : m.lit ? 'on' : paused ? 'paused' : 'off'}
       onClick={() => useLightSync.getState().openStrip(!open)}
     >
       <button
@@ -70,7 +75,7 @@ export function SyncChip({ blocked }: { blocked: boolean }) {
         aria-label={`${SYNC_WORD}: colours and settings (${entry.name})`}
         {...tip('Opens Music sync: colours and settings')}
       >
-        {m.failed ? <IconAlertTriangle className="u-mood-ico warn" size={18} stroke={2} aria-hidden="true" /> : m.busy ? <IconLoader2 className="u-mood-ico u-spin" size={18} stroke={2} aria-hidden="true" /> : <IconWaveform size={18} stroke={2} aria-hidden="true" />}
+        {m.failed ? <IconAlertTriangle className="u-mood-ico warn" size={18} stroke={2} aria-hidden="true" /> : m.busy ? <IconLoader2 className="u-mood-ico u-spin" size={18} stroke={2} aria-hidden="true" /> : paused ? <IconPlayerPause className="u-mood-ico" size={18} stroke={2} aria-hidden="true" data-part="sync-paused" /> : <IconWaveform size={18} stroke={2} aria-hidden="true" />}
         <span className="u-mood-name">{SYNC_WORD}</span>
       </button>
       <button
@@ -101,6 +106,32 @@ export function SyncChip({ blocked }: { blocked: boolean }) {
           {failNote}
         </span>
       )}
+    </div>
+    {ask && <TakeBackAsk />}
+    </>
+  );
+}
+
+/** Music lights on Home hold the one Hue stream: the switch asks before it takes the stream back for the desk. */
+function TakeBackAsk() {
+  const yes = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    yes.current?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') useLightSync.getState().cancelTake();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+  return (
+    <div className="u-sync-ask" role="alertdialog" aria-label="Take the Hue stream back" data-part="sync-ask">
+      <span className="u-sync-ask-text">Music lights on Home are using the Hue stream. Turn them off (Auto too) and start Music sync here?</span>
+      <button type="button" className="u-sync-ask-yes" ref={yes} data-part="sync-ask-yes" onClick={() => void useLightSync.getState().takeBack()}>
+        Take it back
+      </button>
+      <button type="button" className="u-sync-ask-no" data-part="sync-ask-no" onClick={() => useLightSync.getState().cancelTake()}>
+        Cancel
+      </button>
     </div>
   );
 }

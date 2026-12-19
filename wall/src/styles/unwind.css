@@ -4699,6 +4699,51 @@ button.sp-qrow:hover {
   opacity: 0.6;
   cursor: default;
 }
+/* Paused for house music lights: the pause icon in the dim text colour, the chip not lit. */
+.u-sync[data-state='paused'] .u-sync-main svg {
+  color: var(--dim);
+}
+/* The ask before Music sync takes the Hue stream back from music lights on Home: above the row, like the palette strip. */
+.u-sync-ask {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  box-sizing: border-box;
+  width: 620px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 194, 77, 0.55);
+  background: #0c0924;
+  color: var(--tx);
+  font: 400 17px/22px var(--body);
+  pointer-events: auto;
+}
+.u-sync-ask-text {
+  flex: 1;
+  min-width: 0;
+}
+.u-sync-ask button {
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--tx);
+  font: 500 17px/1 var(--body);
+  cursor: pointer;
+}
+.u-sync-ask .u-sync-ask-yes {
+  border-color: rgba(255, 194, 77, 0.6);
+  color: var(--amber);
+}
+.u-sync-ask button:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
 .u-sync-main:focus-visible {
   /* Inside the chip (it clips): a ring drawn outward would be cut top and bottom. */
   outline: 3px solid var(--cyan);

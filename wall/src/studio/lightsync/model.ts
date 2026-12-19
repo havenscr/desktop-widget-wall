@@ -382,6 +382,8 @@ export function failText(word: string): string {
       return 'Another light step is running. Try again in a moment.';
     case 'dtls':
       return 'The link to the lights was lost.';
+    case 'house-lights':
+      return 'Music lights on Home would not turn off, so they keep the Hue stream.';
     default:
       return 'Music sync could not start.';
   }

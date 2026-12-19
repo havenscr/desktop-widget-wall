@@ -4,6 +4,8 @@ import { loadLightSync, saveLightSync } from '../../settings/settings';
 import { readCoverStrips, targetTint } from '../../music/coverTint';
 import { useNowPlayingStore } from '../../music/store';
 import { useHome } from '../homeStore';
+import { holdsStream, useMusicLights } from '../../home';
+import { isConnected } from '../../settings/connections';
 import { swatchFor } from '../moodRow';
 import { CUSTOM_MAX, CUSTOM_MIN, DEFAULT_LIGHT_SYNC, FOLLOWS, INTENSITIES, type IntensityId, type PresetValues, presetOf, clampCustom, clampSettings, clampUi, engineSettings, padToMinimum, resolvePalette, type LightSyncSettings, type LightSyncStatus, type LightsUi, type PaletteContext, type PaletteId } from './model';
 
@@ -19,6 +21,17 @@ export function coverNow(): string[] | null {
 /** How often the status is read while sync is on. */
 export const SYNC_POLL_MS = 2000;
 
+/** How long a switch click waits for the music lights read before it starts sync anyway. */
+export const HOUSE_READ_MS = 2000;
+
+/** Music lights on Home (the house show on every Hue light) hold the bridge's one stream now. A read that fails or is slow says no. */
+async function houseHolds(): Promise<boolean> {
+  if (!isConnected('home')) return false;
+  const read = useMusicLights.getState().read().then(holdsStream, () => false);
+  const late = new Promise<boolean>((done) => setTimeout(() => done(false), HOUSE_READ_MS));
+  return Promise.race([read, late]);
+}
+
 export interface LightSyncState {
   palette: PaletteId;
   settings: LightSyncSettings;
@@ -31,6 +44,10 @@ export interface LightSyncState {
   failure: string | null;
   /** The start stopped Hue Sync: the chip's tip says so once. */
   hueNote: boolean;
+  /** Sync ended because music lights on Home took the Hue stream; cleared by the next start or when they stop. */
+  paused: boolean;
+  /** A switch click found music lights holding the stream: the chip asks before taking it back. */
+  askTake: boolean;
   /** The office mood that was on when sync started (read from the home store), for Lights back. */
   remembered: string | null;
   /** The palette strip is open. */
@@ -68,8 +85,12 @@ export interface LightSyncState {
   lightsBack: () => Promise<void>;
   /** A mood chip (id) or Off (null) was clicked: stops sync if it is on or coming on (no Lights back), then applies it. A click during a start or stop is queued; the last one wins. */
   choose: (id: string | null) => Promise<void>;
-  /** The chip's own click. */
+  /** The chip's own click. Turning on while music lights hold the stream asks first (`askTake`). */
   toggle: () => Promise<void>;
+  /** The ask's yes: music lights off (Auto too, or it would start them again), then sync starts. */
+  takeBack: () => Promise<void>;
+  /** The ask's no. */
+  cancelTake: () => void;
   setPalette: (id: PaletteId) => void;
   openStrip: (open: boolean) => void;
   /** The tip asks once: true the first time after a start that stopped Hue Sync. */
@@ -149,6 +170,8 @@ export const useLightSync = create<LightSyncState>((set, get) => ({
   stopping: false,
   failure: null,
   hueNote: false,
+  paused: false,
+  askTake: false,
   remembered: null,
   stripOpen: false,
   context: {},
@@ -156,7 +179,7 @@ export const useLightSync = create<LightSyncState>((set, get) => ({
     const s = get();
     if (s.starting || s.stopping || isOn(s)) return;
     const lit = useHome.getState().moods?.moods.find((m) => m.active) ?? null;
-    set({ starting: true, failure: null, hueNote: false, stripOpen: false, remembered: lit ? lit.id : null });
+    set({ starting: true, failure: null, hueNote: false, paused: false, askTake: false, stripOpen: false, remembered: lit ? lit.id : null });
     try {
       const ctx: PaletteContext = { ...get().context, custom: get().custom, cover: coverNow(), mood: lit ? swatchFor(lit.id) : null };
       await lightSyncStart(resolvePalette(get().palette, ctx), engineSettings(get().settings, get().ui));
@@ -226,9 +249,29 @@ export const useLightSync = create<LightSyncState>((set, get) => ({
   },
   async toggle() {
     const s = get();
-    if (s.starting || s.stopping) return;
-    if (isOn(s)) await s.lightsBack();
-    else await s.start();
+    if (s.starting || s.stopping || s.askTake) return;
+    if (isOn(s)) {
+      await s.lightsBack();
+      return;
+    }
+    if (await houseHolds()) {
+      set({ askTake: true, stripOpen: false });
+      return;
+    }
+    await get().start();
+  },
+  async takeBack() {
+    if (!get().askTake) return;
+    set({ askTake: false });
+    const ok = await useMusicLights.getState().change({ on: false, auto: false });
+    if (!ok) {
+      set({ failure: 'house-lights' });
+      return;
+    }
+    await get().start();
+  },
+  cancelTake() {
+    set({ askTake: false });
   },
   setPalette(id) {
     if (id === 'custom') {
@@ -319,6 +362,10 @@ export const useLightSync = create<LightSyncState>((set, get) => ({
       if (wasOn && !status.running && !status.starting) {
         set({ status: null, failure: status.lastError, remembered: null });
         pollWhile(false);
+        // Music lights on Home took the one Hue stream: that is a pause, not a failure.
+        if (await houseHolds()) {
+          if (!isOn(get())) set({ paused: true, failure: null });
+        }
         return;
       }
       set({ status });
@@ -336,8 +383,13 @@ export const useLightSync = create<LightSyncState>((set, get) => ({
 export function resetLightSync(): void {
   pollWhile(false);
   pendingChoice = undefined;
-  useLightSync.setState({ ...fresh(), status: null, starting: false, stopping: false, failure: null, hueNote: false, remembered: null, stripOpen: false, context: {} });
+  useLightSync.setState({ ...fresh(), status: null, starting: false, stopping: false, failure: null, hueNote: false, paused: false, askTake: false, remembered: null, stripOpen: false, context: {} });
 }
+
+// Music lights stopped (read on Home or by a click here): the pause is over.
+useMusicLights.subscribe((m) => {
+  if (m.view !== null && !holdsStream(m.view) && useLightSync.getState().paused) useLightSync.setState({ paused: false });
+});
 
 // Album art: a new cover is read by the lines' own follower; a moment later the lights follow it.
 let lastArt: string | null | undefined;
