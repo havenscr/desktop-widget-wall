@@ -2,7 +2,7 @@
 //!
 //! The read is `GET {homeBaseUrl}/api/desk/music-lights`; the one write is `POST` to the same
 //! path with a body of `on`, `auto` and `presetId` (any of them), answering the fresh read. The
-//! wall never edits presets: `wall2_music_lights_open_settings` opens the Havens Home page
+//! wall never edits presets: `wall2_music_lights_open_settings` opens the home app's page
 //! `{homeBaseUrl}/app/#/musiclights` in the browser. The base is `feeds.json` key `homeBaseUrl`;
 //! the desk token is the one typed in Tools (`wall2_desk_token`) and goes only to that base, only
 //! as the `X-Desk-Token` header, only on the POST, and only where `wall2_desk::token_may_go_to`
@@ -23,9 +23,9 @@ use std::sync::atomic::AtomicBool;
 use tauri_plugin_opener::OpenerExt;
 
 const PATH: &str = "/api/desk/music-lights";
-/// The Havens Home page with the presets, after the base.
+/// The home app's page with the presets, after the base.
 const SETTINGS_PATH: &str = "/app/#/musiclights";
-/// The levels the wall may pick; a custom preset is chosen in Havens Home only.
+/// The levels the wall may pick; a custom preset is chosen in the home app only.
 pub(crate) const LEVELS: [&str; 3] = ["ambient", "balanced", "spotlight"];
 /// What `waiting.reason` may be; any other reason reads as none.
 const WAIT_REASONS: [&str; 3] = ["no-music", "desk-sync", "engine-down"];
@@ -209,7 +209,7 @@ pub(crate) fn set(env: &Env, on: Option<bool>, auto: Option<bool>, preset: Optio
     env.finish(&data)
 }
 
-/// The Havens Home page for the presets, built from the checked base and a constant path.
+/// The home app's page for the presets, built from the checked base and a constant path.
 pub(crate) fn settings_url(base: &str) -> String {
     format!("{base}{SETTINGS_PATH}")
 }
