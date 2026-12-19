@@ -12,6 +12,7 @@ import { registerHomeMocks } from './home';
 import { registerLightSyncMocks } from './lightsync';
 import { registerLinesMocks } from './lines';
 import { registerMeetMocks } from './meet';
+import { registerMusicLightsMocks } from './musicLights';
 import { registerMeetBriefMocks } from './meetBrief';
 import { registerMediaMocks } from './media';
 import { registerOmniMocks } from './omni';
@@ -46,6 +47,7 @@ export function registerDevMocks(): void {
   registerTaskMocks();
   registerHomeMocks();
   registerSonosMocks();
+  registerMusicLightsMocks();
   registerMeetMocks();
   registerMeetBriefMocks();
   registerOmniMocks();
