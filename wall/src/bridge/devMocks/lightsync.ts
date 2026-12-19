@@ -18,15 +18,26 @@ import { knob } from './long';
  *   ?lsync=unpaired    start answers "not-paired"
  *   ?lsync=fail        start answers a failure word
  *   ?lsync=slow        start never answers (the spinner)
+ *   ?lsync=house       sync is running, and a second after the first status read it ends with a lost link (with
+ *                      `?mlights=took`, music lights on Home took the stream: the chip says Paused for house music lights)
  */
 export function registerLightSyncMocks(): void {
   const lsync = knob('lsync');
   const mode = knob('lightsync') ?? (lsync && lsync !== 'unpaired' ? 'paired' : 'unpaired');
   let paired = mode === 'paired' || mode === 'changed';
-  let running = lsync === 'on';
+  let running = lsync === 'on' || lsync === 'house';
+  let lost = false;
   let starting = false;
   let hue = false;
-  const status = () => ({ paired, bridgeChanged: mode === 'changed', running, starting, lastError: null, stoppedHueSync: running && hue });
+  let ends: ReturnType<typeof setTimeout> | undefined;
+  const status = () => {
+    if (lsync === 'house' && running && ends === undefined)
+      ends = setTimeout(() => {
+        running = false;
+        lost = true;
+      }, 1000);
+    return { paired, bridgeChanged: mode === 'changed', running, starting, lastError: lost && !running ? 'dtls' : null, stoppedHueSync: running && hue };
+  };
   mocks.set('wall2_lightsync_status', () => (mode === 'down' ? Promise.reject('failed') : status()));
   mocks.set('wall2_lightsync_pair', () =>
     new Promise<string>((done, fail) => {

@@ -37,6 +37,8 @@ function measureMusicLights() {
     row: box(row),
     items: row ? [...row.children].map((e) => ({ name: e.getAttribute('aria-label') || e.textContent.trim().slice(0, 16), ...box(e) })) : [],
     pill: box(q('.home .ml-pill')),
+    anchor: box(q('.home .ml-anchor')),
+    panel: box(q('.home .sound-panel')),
     word: box(q('.home .ml-word')),
     wordCut: (() => {
       const w = q('.home .ml-word');
@@ -52,6 +54,9 @@ const V_ON = 'Music lights, on';
 const V_WAIT = 'Music lights, waiting, nothing playing';
 const V_SKIP = 'Music lights, with back and next';
 const V_POP = 'Music lights, popup';
+const V_POP_WAIT = 'Music lights, popup, nothing playing';
+const V_POP_SKIP = 'Music lights, popup, with back and next';
+const POPS = [V_POP, V_POP_WAIT, V_POP_SKIP];
 
 function rule(v, results, emit) {
   if (!v.name.startsWith('Music lights')) return false;
@@ -67,14 +72,22 @@ function rule(v, results, emit) {
     if (m.items[i].l < m.items[i - 1].r - 0.5) fails.push(`"${m.items[i - 1].name}" and "${m.items[i].name}" overlap`);
   }
   for (const it of m.items) if (it.w < 40) fails.push(`"${it.name}" is ${it.w} px wide`);
-  if (v.name === V_POP) {
+  if (POPS.includes(v.name)) {
     if (!m.pop) fails.push('the popup did not open');
-    else if (m.pop.l < m.stage.l || m.pop.r > m.stage.r || m.pop.t < m.stage.t || m.pop.b > m.stage.b) fails.push('the popup leaves the stage');
+    else {
+      if (m.pop.l < m.stage.l || m.pop.r > m.stage.r || m.pop.t < m.stage.t || m.pop.b > m.stage.b) fails.push('the popup leaves the stage');
+      // Beside the pill (18 px to its right), 470 px wide, its top over the Moods cards and its foot inside the Sound card.
+      if (Math.abs(m.pop.w - 470) > 1) fails.push(`the popup is ${m.pop.w} px wide (470 expected)`);
+      if (m.anchor && Math.abs(m.pop.l - m.anchor.r - 18) > 1) fails.push(`the popup starts ${Math.round(m.pop.l - m.anchor.r)} px right of the pill (18 expected)`);
+      if (m.panel && m.pop.b > m.panel.b) fails.push(`the popup ends at y ${Math.round(m.pop.b)}, below the Sound card (${Math.round(m.panel.b)})`);
+      if (m.pill && (m.pop.t > m.pill.t || m.pop.b < m.pill.b)) fails.push('the popup does not span the pill');
+    }
     if (m.small.length) fails.push(`text under 16 px: ${m.small.join('; ')}`);
     if (m.cut.length) fails.push(`text cut: ${m.cut.join('; ')}`);
   }
   if (fails.length === 0) {
-    emit(`  ok   music lights: pill ${Math.round(m.pill.w)} px in the play row, buttons apart${v.name === V_POP ? ', popup inside the stage, text 16 px or more' : ''}`);
+    const pop = m.pop ? `, popup ${Math.round(m.pop.w)} px at x ${Math.round(m.pop.l)} to ${Math.round(m.pop.r)}, y ${Math.round(m.pop.t)} to ${Math.round(m.pop.b)}, inside the stage and the card's foot, text 16 px or more` : '';
+    emit(`  ok   music lights: pill ${Math.round(m.pill.w)} px in the play row, buttons apart${POPS.includes(v.name) ? pop : ''}`);
     return false;
   }
   for (const f of fails) emit(`  FAIL music lights: ${f}`);
@@ -84,6 +97,15 @@ function rule(v, results, emit) {
 const on = (name) => (v) => v.name === name;
 const variant = (name, knobs, extra = {}) => ({ name, q: fitQuery(knobs), checks: CHECKS, ...extra });
 const state = (name, knobs, expect, actions) => ({ screen: 'home', name, query: galleryQuery(knobs), custom: true, expect, actions });
+/** The office Music sync chip at the foot of Unwind. */
+const office = (name, knobs, expect, actions) => ({
+  screen: 'unwind',
+  name,
+  query: `hz=unwind&at=${encodeURIComponent('2026-11-11T22:30:00-08:00')}&clock=review&weather=ok&desktoken=set&office=five&${knobs}`,
+  custom: true,
+  expect,
+  actions,
+});
 
 export default {
   name: 'music-lights',
@@ -99,6 +121,8 @@ export default {
       state('music lights: popup, custom preset', 'mlights=custom', ['A custom preset from the home app is in use'], OPEN),
       state('music lights: popup, no desk token', 'mlights=notoken', ['Add the desk token in Tools'], OPEN),
       state('music lights: with back and next', 'mlights=on&np=skip', ['Lights']),
+      office('music lights: Office Music sync paused for them', 'lsync=house&mlights=took', ['Music sync', 'Paused for house music lights'], 'wait:3500 >> is:[data-mood="sync"][data-state="paused"] >> hover:[data-part="sync-switch"] >> wait:600'),
+      office('music lights: Office Music sync asks to take the stream back', 'lightsync=paired&mlights=on', ['Music lights on Home are using the Hue stream', 'Take it back', 'Cancel'], '[data-part="sync-switch"] >> wait:800'),
     ],
   },
   fit: {
@@ -108,12 +132,15 @@ export default {
       variant(V_SKIP, 'mlights=on&np=skip'),
       // The popup sits over the cards on purpose, so the play row and its column are not size checked here (the rule checks the popup).
     variant(V_POP, 'mlights=on', { click: OPEN, checks: ['.home .sound-panel', '.home .ml-pill'] }),
+    variant(V_POP_WAIT, 'mlights=waiting&sonos=quiet', { click: OPEN, checks: ['.home .sound-panel', '.home .ml-pill'] }),
+    variant(V_POP_SKIP, 'mlights=on&np=skip', { click: OPEN, checks: ['.home .sound-panel', '.home .ml-pill'] }),
     ],
     measurements: { musiclights: measureMusicLights },
     rules: { musiclights: rule },
     breaks: {
       'musiclights-narrow': { css: '.ml-anchor { flex-basis: 90px !important; }', expect: /^ *FAIL music lights: (the pill is \d+(\.\d+)? px wide|the pill word is cut)/m, appliesTo: on(V_ON) },
       'musiclights-text': { css: '.ml-hint, .ml-line { font-size: 13px !important; }', expect: /^ *FAIL music lights: text under 16 px/m, appliesTo: on(V_POP) },
+      'musiclights-pop-wide': { css: '.ml-pop { width: 520px !important; }', expect: /^ *FAIL music lights: the popup is \d+(\.\d+)? px wide/m, appliesTo: on(V_POP_WAIT) },
       'musiclights-pop': { css: '.ml-pop { bottom: -600px !important; }', expect: /^ *FAIL music lights: the popup leaves the stage/m, appliesTo: on(V_POP) },
     },
   },
