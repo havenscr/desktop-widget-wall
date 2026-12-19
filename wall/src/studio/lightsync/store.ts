@@ -4,7 +4,7 @@ import { loadLightSync, saveLightSync } from '../../settings/settings';
 import { readCoverStrips, targetTint } from '../../music/coverTint';
 import { useNowPlayingStore } from '../../music/store';
 import { useHome } from '../homeStore';
-import { holdsStream, useMusicLights } from '../../home';
+import { hidesPill, holdsStream, useMusicLights, type FreshRead } from '../../home';
 import { isConnected } from '../../settings/connections';
 import { swatchFor } from '../moodRow';
 import { CUSTOM_MAX, CUSTOM_MIN, DEFAULT_LIGHT_SYNC, FOLLOWS, INTENSITIES, type IntensityId, type PresetValues, presetOf, clampCustom, clampSettings, clampUi, engineSettings, padToMinimum, resolvePalette, type LightSyncSettings, type LightSyncStatus, type LightsUi, type PaletteContext, type PaletteId } from './model';
@@ -21,15 +21,35 @@ export function coverNow(): string[] | null {
 /** How often the status is read while sync is on. */
 export const SYNC_POLL_MS = 2000;
 
-/** How long a switch click waits for the music lights read before it starts sync anyway. */
+/** How long a music lights read may take before it counts as not answered. */
 export const HOUSE_READ_MS = 2000;
+/** How often music lights are read while the chip says Paused for house music lights. */
+export const HOUSE_PAUSE_POLL_MS = 5000;
 
-/** Music lights on Home (the house show on every Hue light) hold the bridge's one stream now. A read that fails or is slow says no. */
-async function houseHolds(): Promise<boolean> {
-  if (!isConnected('home')) return false;
-  const read = useMusicLights.getState().read().then(holdsStream, () => false);
-  const late = new Promise<boolean>((done) => setTimeout(() => done(false), HOUSE_READ_MS));
-  return Promise.race([read, late]);
+/**
+ * Whether music lights on Home (the house show on every Hue light) hold the bridge's one stream now, from a read made now:
+ * `yes` or `no` from a good read; `maybe` when the read failed or was slow but the last good read had them running; `no`
+ * when the home connector is not set up or nothing says they run.
+ */
+type Holds = 'yes' | 'no' | 'maybe';
+async function houseHolds(): Promise<Holds> {
+  if (!isConnected('home')) return 'no';
+  const read = useMusicLights
+    .getState()
+    .readFresh()
+    .catch((): FreshRead => ({ fail: 'failed' }));
+  const late = new Promise<null>((done) => setTimeout(() => done(null), HOUSE_READ_MS));
+  const r = await Promise.race([read, late]);
+  if (r !== null && 'view' in r) return holdsStream(r.view) ? 'yes' : 'no';
+  if (r !== null && hidesPill(r.fail)) return 'no';
+  return holdsStream(useMusicLights.getState().view) ? 'maybe' : 'no';
+}
+
+/** A failed take back, as the chip's failure word. */
+function takeBackWord(w: string | null): string {
+  if (w === 'busy') return 'house-busy';
+  if (w === 'unreachable' || w === 'failed') return 'house-unreachable';
+  return 'house-lights';
 }
 
 export interface LightSyncState {
@@ -119,11 +139,13 @@ export function attachPoll(): () => void {
   pollOwners += 1;
   let released = false;
   if (isOn(useLightSync.getState())) pollWhile(true);
+  watchPause();
   return () => {
     if (released) return;
     released = true;
     pollOwners = Math.max(0, pollOwners - 1);
     if (pollOwners === 0) pollWhile(false);
+    watchPause();
   };
 }
 
@@ -254,8 +276,10 @@ export const useLightSync = create<LightSyncState>((set, get) => ({
       await s.lightsBack();
       return;
     }
-    if (await houseHolds()) {
-      set({ askTake: true, stripOpen: false });
+    // Asked when a read made now says music lights run, and when it cannot say but the last one did: never start blind into them.
+    const holds = await houseHolds();
+    if (holds !== 'no') {
+      if (!isOn(get()) && !get().starting && !get().stopping) set({ askTake: true, stripOpen: false });
       return;
     }
     await get().start();
@@ -263,10 +287,14 @@ export const useLightSync = create<LightSyncState>((set, get) => ({
   async takeBack() {
     if (!get().askTake) return;
     set({ askTake: false });
-    const ok = await useMusicLights.getState().change({ on: false, auto: false });
-    if (!ok) {
-      set({ failure: 'house-lights' });
-      return;
+    // Checked again: music lights that stopped since the ask are left alone (Auto too).
+    const holds = await houseHolds();
+    if (holds !== 'no') {
+      const ok = await useMusicLights.getState().change({ on: false, auto: false });
+      if (!ok) {
+        set({ failure: takeBackWord(useMusicLights.getState().writeFail) });
+        return;
+      }
     }
     await get().start();
   },
@@ -360,12 +388,13 @@ export const useLightSync = create<LightSyncState>((set, get) => ({
       const wasOn = get().status?.running === true;
       // Sync ended by itself (a lock, silence, a lost link): the chip goes dark, a lost link says why.
       if (wasOn && !status.running && !status.starting) {
-        set({ status: null, failure: status.lastError, remembered: null });
         pollWhile(false);
-        // Music lights on Home took the one Hue stream: that is a pause, not a failure.
-        if (await houseHolds()) {
-          if (!isOn(get())) set({ paused: true, failure: null });
-        }
+        // Music lights on Home took the one Hue stream: that is a pause, not a failure. Decided before the chip changes, so it
+        // never shows a failure first.
+        const before = get().status;
+        const paused = (await houseHolds()) === 'yes';
+        if (get().status !== before || get().starting || get().stopping) return;
+        set({ status: null, failure: paused ? null : status.lastError, paused, remembered: null });
         return;
       }
       set({ status });
@@ -386,9 +415,35 @@ export function resetLightSync(): void {
   useLightSync.setState({ ...fresh(), status: null, starting: false, stopping: false, failure: null, hueNote: false, paused: false, askTake: false, remembered: null, stripOpen: false, context: {} });
 }
 
+// While paused, music lights are read every few seconds (Home may not be showing); the pause ends when they stop, or when the
+// home app no longer has them.
+let pauseTimer: ReturnType<typeof setInterval> | undefined;
+function watchPause(): void {
+  const want = useLightSync.getState().paused && pollOwners > 0;
+  if (want && pauseTimer === undefined) {
+    pauseTimer = setInterval(() => {
+      void useMusicLights
+        .getState()
+        .readFresh()
+        .then((r) => {
+          if ('view' in r ? !holdsStream(r.view) : hidesPill(r.fail)) useLightSync.setState({ paused: false });
+        })
+        .catch(() => undefined);
+    }, HOUSE_PAUSE_POLL_MS);
+  }
+  if (!want && pauseTimer !== undefined) {
+    clearInterval(pauseTimer);
+    pauseTimer = undefined;
+  }
+}
+useLightSync.subscribe((s, prev) => {
+  if (s.paused !== prev.paused) watchPause();
+});
+
 // Music lights stopped (read on Home or by a click here): the pause is over.
 useMusicLights.subscribe((m) => {
-  if (m.view !== null && !holdsStream(m.view) && useLightSync.getState().paused) useLightSync.setState({ paused: false });
+  if (!useLightSync.getState().paused) return;
+  if (m.view !== null ? !holdsStream(m.view) : m.readFail !== null && hidesPill(m.readFail)) useLightSync.setState({ paused: false });
 });
 
 // Album art: a new cover is read by the lines' own follower; a moment later the lights follow it.

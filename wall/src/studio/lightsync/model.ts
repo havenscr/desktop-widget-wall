@@ -384,6 +384,10 @@ export function failText(word: string): string {
       return 'The link to the lights was lost.';
     case 'house-lights':
       return 'Music lights on Home would not turn off, so they keep the Hue stream.';
+    case 'house-unreachable':
+      return 'The home app did not answer, so music lights may still have the Hue stream. Try again.';
+    case 'house-busy':
+      return 'Music lights on Home are still changing. Try again in a moment.';
     default:
       return 'Music sync could not start.';
   }

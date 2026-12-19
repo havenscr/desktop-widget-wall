@@ -7,6 +7,9 @@ import { hidesPill, type MusicLightsChange, type MusicLightsView } from './music
 /** How often the state is read while Home shows. */
 export const MUSIC_LIGHTS_POLL_MS = 5000;
 
+/** What `readFresh` found: a view read now, or the fixed word of the failure. */
+export type FreshRead = { view: MusicLightsView } | { fail: string };
+
 const word = (e: unknown): string => (typeof e === 'string' ? e : e instanceof Error ? e.message : 'failed');
 
 export interface MusicLightsState {
@@ -21,6 +24,8 @@ export interface MusicLightsState {
   /** The popup is open. */
   open: boolean;
   read: () => Promise<MusicLightsView | null>;
+  /** One read that answers only for itself: the view it got now, or the word it failed with (never the last good view). */
+  readFresh: () => Promise<FreshRead>;
   change: (c: MusicLightsChange) => Promise<boolean>;
   openSettings: () => Promise<void>;
   setOpen: (open: boolean) => void;
@@ -48,6 +53,23 @@ export const useMusicLights = create<MusicLightsState>((set, get) => ({
       const w = word(e);
       set(hidesPill(w) ? { view: null, readFail: w, open: false } : { readFail: w });
       return hidesPill(w) ? null : get().view;
+    }
+  },
+  async readFresh() {
+    const id = ++seq;
+    try {
+      const v = await invoke<MusicLightsView>('wall2_music_lights');
+      // A change that ended meanwhile answered with a newer view than this read.
+      if (id < lastWriteAt) {
+        const now = get().view;
+        return now ? { view: now } : { fail: 'failed' };
+      }
+      set({ view: v, readFail: null });
+      return { view: v };
+    } catch (e) {
+      const w = word(e);
+      if (id >= lastWriteAt) set(hidesPill(w) ? { view: null, readFail: w, open: false } : { readFail: w });
+      return { fail: w };
     }
   },
   async change(c) {

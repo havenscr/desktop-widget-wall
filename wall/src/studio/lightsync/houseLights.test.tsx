@@ -1,11 +1,11 @@
 import { act, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../../bridge/tauri';
-import { resetMusicLights, type MusicLightsView } from '../../home';
+import { resetMusicLights, useMusicLights, type MusicLightsView } from '../../home';
 import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
 import { resetHome } from '../homeStore';
 import { OfficeMoods } from '../OfficeMoods';
-import { SYNC_POLL_MS, resetLightSync, useLightSync } from './store';
+import { HOUSE_PAUSE_POLL_MS, HOUSE_READ_MS, SYNC_POLL_MS, resetLightSync, useLightSync } from './store';
 
 // Music lights on Home and the office Music sync share the Hue bridge's one stream: the chip says when the house took it, and asks
 // before taking it back.
@@ -29,6 +29,8 @@ let running: boolean;
 let lights: MusicLightsView | null;
 let setWord: string | null;
 let sets: Record<string, unknown>[];
+let readWord: string | null;
+let readGate: Promise<void> | null;
 
 const flush = async (ms = 0) => {
   await act(async () => {
@@ -48,6 +50,8 @@ beforeEach(() => {
   lights = null;
   setWord = null;
   sets = [];
+  readWord = null;
+  readGate = null;
   const answer = () => ({ stale: false, moods: [{ id: 'gaming', label: 'Gaming', line: null, active: false }], off: { active: true }, canWrite: true, writeBlock: null });
   mocks.set('wall2_office_moods', () => answer());
   mocks.set('wall2_lightsync_status', () => ({ paired: true, bridgeChanged: false, running, starting: false, lastError: running ? null : 'dtls', stoppedHueSync: false }));
@@ -61,7 +65,9 @@ beforeEach(() => {
     running = false;
   });
   mocks.set('wall2_lightsync_tune', () => undefined);
-  mocks.set('wall2_music_lights', () => {
+  mocks.set('wall2_music_lights', async () => {
+    if (readGate) await readGate;
+    if (readWord) throw readWord;
     if (!lights) throw 'absent';
     return { ...lights };
   });
@@ -178,4 +184,154 @@ it('sync ended for another reason: the failure stays a failure', async () => {
   running = false;
   await flush(SYNC_POLL_MS);
   expect(chip().dataset.state).toBe('failed');
+});
+
+it('the chip shows no stray text', async () => {
+  await show();
+  expect(chip().textContent).toBe('Music sync');
+  // The text beside the chip in the row, which a stray comment in the markup would show.
+  const row = document.querySelector('[data-slot="office-lights"]') as HTMLElement;
+  expect([...row.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())).toEqual([]);
+  expect(row.textContent).not.toContain('A click anywhere');
+});
+
+it('a stale running view is not trusted when a read made now says music lights stopped', async () => {
+  useMusicLights.setState({ view: { ...house } });
+  lights = { ...house, on: false, auto: false, running: false, song: null };
+  await show();
+  flip();
+  await flush();
+  expect(ask()).toBeNull();
+  expect(calls).toEqual(['start']);
+});
+
+it('a read that fails while the last one had music lights running still asks; an unreachable home app says so', async () => {
+  useMusicLights.setState({ view: { ...house } });
+  lights = { ...house };
+  readWord = 'unreachable';
+  setWord = 'unreachable';
+  await show();
+  flip();
+  await flush();
+  expect(ask()).not.toBeNull();
+  fireEvent.click(document.querySelector('[data-part="sync-ask-yes"]') as HTMLElement);
+  await flush();
+  expect(calls).toEqual(['house-set']);
+  expect(chip().dataset.state).toBe('failed');
+  const said = document.querySelector('[data-part="sync-fail"]')?.textContent ?? '';
+  expect(said).toContain('The home app did not answer');
+  expect(said).not.toContain('would not turn off');
+});
+
+it('a slow read while the last one had music lights running asks once the wait is over', async () => {
+  useMusicLights.setState({ view: { ...house } });
+  lights = { ...house };
+  readGate = new Promise<void>(() => undefined);
+  await show();
+  flip();
+  await flush(HOUSE_READ_MS - 100);
+  expect(ask()).toBeNull();
+  expect(calls).toEqual([]);
+  await flush(200);
+  expect(ask()).not.toBeNull();
+  expect(calls).toEqual([]);
+});
+
+it('a slow read with nothing known about music lights starts sync after the wait', async () => {
+  readGate = new Promise<void>(() => undefined);
+  await show();
+  flip();
+  await flush(HOUSE_READ_MS + 100);
+  expect(ask()).toBeNull();
+  expect(calls).toEqual(['start']);
+});
+
+it('music lights stopped between the ask and Take it back: they are left alone and sync starts', async () => {
+  lights = { ...house };
+  await show();
+  flip();
+  await flush();
+  lights = { ...house, on: false, auto: true, running: false, song: null, waiting: 'no-music' };
+  fireEvent.click(document.querySelector('[data-part="sync-ask-yes"]') as HTMLElement);
+  await flush();
+  expect(sets).toEqual([]);
+  expect(calls).toEqual(['start']);
+});
+
+it('another music lights change still going: Take it back says to try again, not that they would not turn off', async () => {
+  lights = { ...house };
+  await show();
+  flip();
+  await flush();
+  useMusicLights.setState({ pending: { on: true } });
+  fireEvent.click(document.querySelector('[data-part="sync-ask-yes"]') as HTMLElement);
+  await flush();
+  expect(calls).toEqual([]);
+  expect(document.querySelector('[data-part="sync-fail"]')?.textContent).toContain('still changing');
+});
+
+it('the ask goes away with the chip', async () => {
+  lights = { ...house };
+  const view = await show();
+  flip();
+  await flush();
+  expect(useLightSync.getState().askTake).toBe(true);
+  view.unmount();
+  expect(useLightSync.getState().askTake).toBe(false);
+});
+
+it('while the house read is slow after sync ended, the chip never shows a failure first', async () => {
+  await show();
+  flip();
+  await flush();
+  lights = { ...house, on: true, auto: false, stoppedOther: 'Gaming Desk' };
+  let release: () => void = () => undefined;
+  readGate = new Promise<void>((r) => (release = r));
+  running = false;
+  await flush(SYNC_POLL_MS);
+  expect(chip().dataset.state).toBe('on');
+  expect(useLightSync.getState().failure).toBeNull();
+  readGate = null;
+  release();
+  await flush();
+  expect(chip().dataset.state).toBe('paused');
+  expect(useLightSync.getState().failure).toBeNull();
+});
+
+it('the pause ends when music lights stop, with Home not showing', async () => {
+  await show();
+  flip();
+  await flush();
+  lights = { ...house, on: true, auto: false, stoppedOther: 'Gaming Desk' };
+  running = false;
+  await flush(SYNC_POLL_MS);
+  expect(chip().dataset.state).toBe('paused');
+  lights = { ...house, on: false, auto: false, running: false, song: null };
+  await flush(HOUSE_PAUSE_POLL_MS);
+  expect(chip().dataset.state).toBe('off');
+});
+
+it('the pause ends when the home app no longer has music lights', async () => {
+  await show();
+  flip();
+  await flush();
+  lights = { ...house, on: true, auto: false, stoppedOther: 'Gaming Desk' };
+  running = false;
+  await flush(SYNC_POLL_MS);
+  expect(chip().dataset.state).toBe('paused');
+  lights = null;
+  await flush(HOUSE_PAUSE_POLL_MS);
+  expect(chip().dataset.state).toBe('off');
+});
+
+it('a failed read keeps the pause', async () => {
+  await show();
+  flip();
+  await flush();
+  lights = { ...house, on: true, auto: false, stoppedOther: 'Gaming Desk' };
+  running = false;
+  await flush(SYNC_POLL_MS);
+  readWord = 'unreachable';
+  await flush(HOUSE_PAUSE_POLL_MS * 2);
+  expect(chip().dataset.state).toBe('paused');
 });
