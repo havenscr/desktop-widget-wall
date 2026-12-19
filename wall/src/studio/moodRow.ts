@@ -1,6 +1,7 @@
 import type { HomeWord, Mood, Moods } from './home';
 import { OFFICE_OFF, TEXT, type HomeState } from './homeStore';
 import { failText } from './lightsync/model';
+import { PAUSED_FOR_HOUSE } from '../home';
 
 /**
  * The Office moods row at the foot of Unwind: pure rules (swatches, the fit rule, the one line, the
@@ -281,12 +282,19 @@ export interface SyncChipInput {
   paletteName: string;
   /** The tip says "Stopped Hue Sync" (true only the one time). */
   hueNote: boolean;
+  /** Music lights on Home took the Hue stream and still hold it. */
+  paused?: boolean;
 }
 
 export interface SyncChipModel {
   lit: boolean;
   busy: boolean;
   failed: boolean;
+}
+
+/** Off because music lights on Home took the Hue stream (a failure or a start says more). */
+export function syncPaused(i: SyncChipInput): boolean {
+  return i.paused === true && !i.running && !i.starting && i.failure === null;
 }
 
 export function syncChipModel(i: SyncChipInput): SyncChipModel {
@@ -297,6 +305,7 @@ export function syncChipModel(i: SyncChipInput): SyncChipModel {
 export function syncTip(i: SyncChipInput): { first: string; second: string | null; warn: boolean } {
   if (i.starting) return { first: 'Starting music sync', second: null, warn: false };
   if (i.failure !== null) return { first: 'Music sync: click to try again', second: failText(i.failure), warn: true };
+  if (syncPaused(i)) return { first: PAUSED_FOR_HOUSE, second: 'Music lights on Home took the Hue stream. Click to ask for it back.', warn: false };
   if (i.running) return { first: `Music sync is on in ${i.paletteName}. Click to stop it and put the lights back.`, second: i.hueNote ? 'Stopped Hue Sync' : null, warn: false };
   return { first: `Starts the lights dancing to the music in ${i.paletteName}.`, second: null, warn: false };
 }

@@ -79,6 +79,7 @@ import {
 import { loudAsk } from './pcSpeaker';
 import { Favorites, KEY_SETTLE_MS, VolumeSlider, once } from './soundParts';
 import { clock, useSonos } from './useSonos';
+import { MusicLightsPill } from './MusicLights';
 import { NowBlock } from './NowBlock';
 import { HomeStudio } from './HomeStudio';
 
@@ -500,6 +501,7 @@ function Live({
         <NowBlock
           compact
           below={<HomeStudio />}
+          lights={<MusicLightsPill />}
           s={s}
           now={now}
           live={!stale}
