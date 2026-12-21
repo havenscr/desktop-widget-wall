@@ -330,7 +330,7 @@ export function OfficePopover({ sonos, office, anchor, onClose }: { sonos: Sonos
           </div>
         ) : null}
         <div ref={setFavsEl} className="u-op-favs">
-          {inCurrent ? <Favorites disabled={locked} onPlay={favorite} /> : <span className="u-op-note">{`Favorites play on the current group, and ${office.name} is not in it.`}</span>}
+          {inCurrent ? <Favorites disabled={locked} onPlay={favorite} /> : <span className="u-op-note">Not in the current group.</span>}
         </div>
       </>
     );

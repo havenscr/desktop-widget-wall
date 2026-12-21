@@ -164,7 +164,7 @@ describe('the Office card when Office is not in the current group', () => {
     expect(screen.queryByRole('button', { name: 'Previous track' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Next track' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Choose a favorite/ })).toBeNull();
-    expect(screen.getByText(/Favorites play on the current group, and Office Desk is not in it/)).toBeTruthy();
+    expect(screen.getByText(/^Not in the current group\.$/)).toBeTruthy();
     expect(slider().value).toBe('32');
     expect(btn(/Pause all/)).toBeTruthy();
     expect(writes()).toEqual([]);
