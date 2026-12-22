@@ -90,17 +90,30 @@ repository. The list is one entry per line (3 characters or more, matched case-i
 
 ## Release job
 
-Build the app, then run these from the repository root. The word list is mandatory here:
-`--require` exits 2 when it is missing.
+The `scan` job of `.github/workflows/release.yml` runs these on the files the build made, before
+anything is signed or drafted. On a tag the word list is mandatory: `--require` exits 2 when it is
+missing. A dry run without the secret uses the built-in rules and warns.
 
 ```
 export DENYLIST_B64="$WORDLIST_SECRET" DENYLIST_SHA256="$WORDLIST_HASH"
 args="--require --denylist-b64-env DENYLIST_B64 --denylist-sha256-env DENYLIST_SHA256 --denylist-missing fail"
 python3 scripts/leak-scan.py $args tree --ref HEAD
-python3 scripts/leak-scan.py $args text RELEASE_NOTES.md
-python3 scripts/leak-scan.py $args bundle --dist wall/dist --exe path/to/Setup.exe --ocr require --require-7z
-python3 scripts/leak-scan.py $args media --ocr require --max-run-frames 4000 -- docs/*.webp
+python3 scripts/leak-scan.py $args text notes.md
+python3 scripts/leak-scan.py $args bundle --dist wall/dist --ocr require
+python3 scripts/leak-scan.py $args bundle --dist wall/dist --exe path/to/Setup.exe --ocr off --require-7z --report report.txt
 ```
+
+The first three must be clean. The last one always exits 1: library code inside the program and
+Microsoft's WebView2 setup match four generic rules. The job lets these pass, inside the installer
+only: `email address` and `cloud-id guid` are only counted; `secret bearer` and `secret assignment`
+have a reviewed ceiling each, `MAX_SECRET_BEARER` and `MAX_SECRET_ASSIGNMENT` in `release.yml`. A word
+list hit, a hit of any other rule, or a count over a ceiling stops the release. So an address or an id
+that is only in the program, and in neither the source nor the web files, does not stop it. A word
+list entry of three letters can match by chance in compressed data.
+
+The job's log is public and shows rule names and counts only. To see where a hit is, run the same
+command locally and read `report.txt`; never paste it into an issue. Raise a ceiling only when every
+match in that report is library text. When the scan does not pass, the run's files are deleted.
 
 `bundle` needs `--dist`. Tauri stores the web files brotli-compressed inside the exe, so a string
 scan of the exe alone cannot see them; the built folder is scanned file by file with every

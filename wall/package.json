@@ -2,7 +2,7 @@
   "name": "widget-wall-2",
   "private": true,
   "license": "MIT",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 1421 --strictPort",

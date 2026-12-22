@@ -67,6 +67,45 @@ cargo test --manifest-path src-tauri/Cargo.toml      # Rust tests
   - `src-tauri/target/release/bundle/msi/Ridgeline_<version>_x64_en-US.msi`
   - `src-tauri/target/release/bundle/nsis/Ridgeline_<version>_x64-setup.exe`
 
+## Make a release
+
+`.github/workflows/release.yml` builds a version tag once on Windows and publishes it after an
+approval. A release has two files, the setup file and `SHA256SUMS.txt`; there is no MSI.
+
+1. Set the new version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `package.json` and
+   `wall/package.json`, and in the three lock files, and add a `## <version>` section to `CHANGELOG.md`.
+   `node scripts/release-check.mjs` names what differs (a unit test runs it on every pull request).
+2. After the merge, try it: Actions, Release, Run workflow. A run by hand is a dry run (check, build and
+   scan). Its setup file is in the `release-files` artifact; nothing is signed, drafted or published.
+   The repository is public, so anyone signed in to GitHub can download the files of a dry run, and
+   of a tag run before the approval. The `discard` job deletes them when the scan does not pass; run
+   all jobs again after that, not the scan alone.
+3. Push the tag, `v<version>`, on that commit of `main`. The run checks, builds, scans, signs a build
+   record and makes a draft release, then waits.
+4. Look at the draft, then approve the `release` environment in the run. The last job downloads the
+   draft's files, compares them with the build's checksums, checks that the tag still points at the
+   same commit on `main`, and publishes with the notes from `CHANGELOG.md`: an edit of the draft's
+   text is not kept. To make the draft again, delete it and run the `draft` job again.
+
+To check a downloaded setup file: `gh attestation verify <file> --repo <owner>/<repository>`.
+
+The repository needs these settings:
+
+- An environment named `release`: the owner as the only required reviewer, "Allow administrators to
+  bypass configured protection rules" off, "Prevent self-review" off (the owner also pushes the tag),
+  deployment limited to tags `v*.*.*`. Without the reviewer, or with the bypass on, a tag run stops
+  before the build; the last job also needs an approval by the owner's own account.
+- A tag rule for `v*` that lets only the owner create a tag and lets nobody move or delete one.
+- The secret `AE_LEAK_DENYLIST_B64` and the variable `AE_LEAK_DENYLIST_SHA256`
+  ([PRIVACY-CHECKS.md](PRIVACY-CHECKS.md)). A tag run fails without them; a dry run only warns.
+- Immutable releases on, so nobody can change the files or the tag of a published release.
+
+**Upgrades.** `src-tauri/ridgeline-installer-hooks.nsh` makes an upgrade skip Tauri's "Already
+Installed" page, whose default choice runs the old uninstaller; that would delete the start at
+sign-in entry and offer to delete the app data. An upgrade into another folder installs there first
+and removes the old copy only after that. It relies on the installer template of the Tauri
+CLI in `package-lock.json`, so read the note at the top of the file when you update the CLI.
+
 ## Mock gallery, review knobs and fit checks
 
 The dev server (and only the dev server; `prod-check` enforces it) registers mock data for

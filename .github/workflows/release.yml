@@ -1,0 +1,522 @@
+# Release: one Windows build of a version tag, checked, drafted, and published after an approval.
+#
+#   check    the tag, the version files, the changelog, main, and that the approval gate exists
+#   build    the setup file and its checksum, once, on Windows
+#   scan     the privacy scan of the web files that were bundled and of the finished program
+#   attest   the signed build record for the setup file (GitHub build provenance)
+#   draft    a draft release with the files and the changelog section
+#   publish  waits for the owner's approval, checks the draft and the tag again, then publishes
+#   discard  only when the scan did not pass: deletes the run's downloadable files
+#
+# Run by hand it is a dry run: check, build and scan only, whatever branch or tag it runs on. The
+# setup file is then in the run's artifacts, and nothing is signed, drafted or published.
+#
+# Trust boundary:
+#   - the build runs npm and cargo code, so it gets no secret, no write access and no signing
+#     right; the word list and the signing are in jobs of their own for that reason;
+#   - the SHA-256 values leave the build as job outputs, which no later job can change, and
+#     every later job compares the files with them;
+#   - the jobs that can write to releases check out no code and run nothing from the repository;
+#   - no build cache is used, so another run cannot put anything into a release.
+# The settings this needs in the repository: docs/DEVELOPING.md, "Make a release".
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # to read the protection of the release environment
+    env:
+      RELEASING: ${{ github.event_name == 'push' }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      notes_sha256: ${{ steps.version.outputs.notes_sha256 }}
+      commit: ${{ steps.commit.outputs.commit }}
+      words: ${{ steps.words.outputs.words }}
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The version files, the tag and the changelog agree
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          args=(--notes "$RUNNER_TEMP/notes.md")
+          if [ "$RELEASING" = "true" ]; then args+=(--tag "$TAG"); fi
+          version="$(node scripts/release-check.mjs "${args[@]}")"
+          notes="$(sha256sum < "$RUNNER_TEMP/notes.md" | cut -d ' ' -f 1)"
+          printf '%s\n' "version=$version" "notes_sha256=$notes" >> "$GITHUB_OUTPUT"
+          echo "Version $version"
+      - name: The commit is on main and the tag points at it
+        id: commit
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse --verify 'HEAD^{commit}')"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          if [ "$RELEASING" = "true" ] && [ "$(git rev-parse --verify "refs/tags/$TAG^{commit}")" != "$commit" ]; then
+            echo "::error::The tag no longer points at the commit that started this run."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
+            if [ "$RELEASING" = "true" ]; then
+              echo "::error::The tagged commit is not on main."
+              exit 1
+            fi
+            echo "::warning::This commit is not on main. Fine for a dry run; a tag here would fail."
+          fi
+      - name: The private word list is there
+        id: words
+        env:
+          HAVE_SECRET: ${{ secrets.AE_LEAK_DENYLIST_B64 != '' }}
+        run: |
+          set -euo pipefail
+          echo "words=$HAVE_SECRET" >> "$GITHUB_OUTPUT"
+          if [ "$HAVE_SECRET" != "true" ]; then
+            if [ "$RELEASING" = "true" ]; then
+              echo "::error::The secret AE_LEAK_DENYLIST_B64 is missing, and a release needs the private word list (docs/PRIVACY-CHECKS.md)."
+              exit 1
+            fi
+            echo "::warning::The secret AE_LEAK_DENYLIST_B64 is missing: this dry run uses the built-in rules only. A tag would fail."
+          fi
+      # GitHub makes a missing environment by itself, without protection, so a release would go
+      # out with no approval. Asked here to fail before the build, and again before publishing.
+      - name: The release environment needs an approval
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          safe="$(gh api "repos/$REPO/environments/release" \
+            --jq '.can_admins_bypass == false and any(.protection_rules[]?; .type == "required_reviewers")')" || safe=false
+          if [ "$safe" != "true" ]; then
+            echo "::error::The environment \"release\" is missing, has no required reviewer, or lets administrators bypass it (docs/DEVELOPING.md, Make a release)."
+            exit 1
+          fi
+      - name: Keep the release notes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes.md
+          if-no-files-found: error
+          retention-days: 35 # publish reads it, and an approval can wait 30 days
+
+  build:
+    name: build
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      setup_name: ${{ steps.files.outputs.setup_name }}
+      setup_sha256: ${{ steps.files.outputs.setup_sha256 }}
+      sums_sha256: ${{ steps.files.outputs.sums_sha256 }}
+      dist_sha256: ${{ steps.files.outputs.dist_sha256 }}
+    steps:
+      - name: Check out the checked commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - name: Install Tauri CLI
+        run: npm ci
+      # The frontend must exist first: the Tauri context macro reads frontendDist.
+      - name: Build frontend for Rust tests
+        run: |
+          npm --prefix wall ci
+          npm --prefix wall run build
+      - name: Rust tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      # The setup file only: an MSI and a setup install do not replace each other.
+      - name: Build Ridgeline (setup file)
+        run: npm run build -- --bundles nsis
+      - name: Collect the files and their checksums
+        id: files
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          name="Ridgeline_${VERSION}_x64-setup.exe"
+          found=(src-tauri/target/release/bundle/nsis/*)
+          if [ "${#found[@]}" -ne 1 ] || [ "${found[0]##*/}" != "$name" ]; then
+            echo "::error::The build must make exactly one setup file, $name."
+            exit 1
+          fi
+          hash() { sha256sum < "$1" | cut -d ' ' -f 1; }
+          mkdir -p out/files out/web
+          cp "${found[0]}" "out/files/$name"
+          setup="$(hash "out/files/$name")"
+          printf '%s  %s\n' "$setup" "$name" > out/files/SHA256SUMS.txt
+          # wall/dist as the bundler left it: the files that are inside the program.
+          tar -cf out/web/dist.tar -C wall dist
+          {
+            echo "setup_name=$name"
+            echo "setup_sha256=$setup"
+            echo "sums_sha256=$(hash out/files/SHA256SUMS.txt)"
+            echo "dist_sha256=$(hash out/web/dist.tar)"
+          } >> "$GITHUB_OUTPUT"
+          cat out/files/SHA256SUMS.txt
+      - name: Keep the setup file and its checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: out/files/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Keep the bundled web files for the scan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-web
+          path: out/web/
+          if-no-files-found: error
+          retention-days: 1
+
+  scan:
+    name: scan
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      CI: "true"
+      RELEASING: ${{ github.event_name == 'push' }}
+      WORDS: ${{ needs.check.outputs.words }}
+      SETUP_NAME: ${{ needs.build.outputs.setup_name }}
+      SETUP_SHA256: ${{ needs.build.outputs.setup_sha256 }}
+      DIST_SHA256: ${{ needs.build.outputs.dist_sha256 }}
+      NOTES_SHA256: ${{ needs.check.outputs.notes_sha256 }}
+      # How many matches of these two rules the program may have. Library code makes them (literals
+      # such as "Bearer "). Measured on four main builds of December 2026: never more than this.
+      # Raise one only after reading the report of a local run and finding library text only.
+      MAX_SECRET_BEARER: "4"
+      MAX_SECRET_ASSIGNMENT: "1"
+    steps:
+      - name: Check out the checked commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          persist-credentials: false
+      - name: Get the files of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/in
+      - name: Install tesseract, webp and 7z (to read pictures and the setup file)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends tesseract-ocr webp p7zip-full
+      - name: The files are the ones the earlier jobs made
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/in"
+          printf '%s  %s\n' "$SETUP_SHA256" "release-files/$SETUP_NAME" "$DIST_SHA256" release-web/dist.tar \
+            "$NOTES_SHA256" release-notes/notes.md | sha256sum --check --strict
+          # Into a new folder of its own, so nothing in the archive can replace a checked file.
+          mkdir "$RUNNER_TEMP/web"
+          tar -xf release-web/dist.tar -C "$RUNNER_TEMP/web" dist
+      # This log is public, so it shows rule names and counts only, never a path or a line. To see
+      # where a hit is, run the same command locally (docs/PRIVACY-CHECKS.md, Release job).
+      - name: Scan the source, the notes, the web files and the finished program
+        env:
+          DENYLIST_B64: ${{ secrets.AE_LEAK_DENYLIST_B64 }}
+          DENYLIST_SHA256: ${{ vars.AE_LEAK_DENYLIST_SHA256 }}
+        run: |
+          set -euo pipefail
+          args=(--allowlist scripts/leak-allowlist.txt)
+          if [ "$WORDS" = "true" ] || [ "$RELEASING" = "true" ]; then
+            args+=(--require --denylist-b64-env DENYLIST_B64 --denylist-sha256-env DENYLIST_SHA256 --denylist-missing fail)
+          fi
+          report="$RUNNER_TEMP/report.txt"
+          log="$RUNNER_TEMP/scan.txt"
+          # Runs one scan; sets rc, and private to the number of word list hits.
+          scan() {
+            local label="$1"
+            shift
+            rm -f "$report"
+            rc=0
+            env -u GITHUB_STEP_SUMMARY python3 scripts/leak-scan.py "${args[@]}" "$@" --report "$report" > "$log" 2>&1 || rc=$?
+            if [ "$rc" -gt 1 ] || [ ! -f "$report" ]; then
+              echo "::error::The scan of the $label did not finish (exit $rc). Run it locally to see why."
+              if [ "$rc" -eq 0 ]; then rc=2; fi
+              exit "$rc"
+            fi
+            private="$(sed -n 's/^private word list: \([0-9][0-9]*\) hit.*/\1/p' "$log")"
+            private="${private:-0}"
+            echo "The $label: exit $rc, private word list: $private hit(s), other rules:"
+            { grep -vE '^(marker|notice): ' "$report" || true; } | sed 's/.*: //' | sort | uniq -c
+          }
+          failed=0
+          must_be_clean() {
+            scan "$@"
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::The privacy scan found something in the $1."
+              failed=1
+            fi
+          }
+          must_be_clean "source" tree --ref HEAD
+          must_be_clean "release notes" text "$RUNNER_TEMP/in/release-notes/notes.md"
+          must_be_clean "web files" bundle --dist "$RUNNER_TEMP/web/dist" --ocr require
+
+          # The scanner reads the setup file and everything 7z unpacks from it, the program
+          # included. Library code in there always matches four generic rules. Email addresses and
+          # class ids are only counted; the two secret rules have a ceiling. A word list hit, or a
+          # hit of any other rule, blocks.
+          setup="$RUNNER_TEMP/in/release-files/$SETUP_NAME"
+          printf '%s  %s\n' "$SETUP_SHA256" "$setup" | sha256sum --check --strict --status
+          scan program bundle --dist "$RUNNER_TEMP/web/dist" --exe "$setup" --ocr off --require-7z
+          count() { grep -cE "$1" "$report" || true; }
+          bearer="$(count '^bundle-exe/.*: secret bearer$')"
+          assignment="$(count '^bundle-exe/.*: secret assignment$')"
+          counted="$(count '^bundle-exe/.*: (email address|cloud-id guid)$')"
+          notes="$(count '^(marker|notice): ')"
+          other=$(($(wc -l < "$report") - bearer - assignment - counted - notes))
+          if [ "$private" -ne 0 ] || [ "$other" -ne 0 ]; then
+            echo "::error::The program holds something the privacy scan blocks."
+            failed=1
+          fi
+          if [ "$bearer" -gt "$MAX_SECRET_BEARER" ] || [ "$assignment" -gt "$MAX_SECRET_ASSIGNMENT" ]; then
+            echo "::error::More secret-like matches in the program than reviewed: bearer $bearer of $MAX_SECRET_BEARER, assignment $assignment of $MAX_SECRET_ASSIGNMENT. Look at the report privately (a local run), and raise the number in release.yml only if all of them are library text."
+            failed=1
+          fi
+          if [ "$rc" -ne 0 ] && [ "$((private + bearer + assignment + counted + other))" -eq 0 ]; then
+            echo "::error::The scan of the program failed without saying why."
+            failed=1
+          fi
+          exit "$failed"
+
+  # Run artifacts of a public repository can be downloaded, so files that did not pass must go.
+  discard:
+    name: discard
+    if: always() && needs.build.result != 'skipped' && needs.scan.result != 'success'
+    needs: [build, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # to delete artifacts of this run
+    steps:
+      - name: Delete the files that did not pass the scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ids="$(gh api --paginate "repos/$REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name == "release-files" or .name == "release-web") | .id')"
+          failed=0
+          for id in $ids; do
+            gh api -X DELETE "repos/$REPO/actions/artifacts/$id" || failed=1
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::Not every file was deleted. Delete the artifacts of this run by hand."
+            exit 1
+          fi
+
+  attest:
+    name: attest
+    if: github.event_name == 'push'
+    needs: [build, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write # to sign the build record
+      attestations: write # to store it
+    steps:
+      - name: Sign the build record of the setup file
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.build.outputs.setup_name }}
+          subject-digest: sha256:${{ needs.build.outputs.setup_sha256 }}
+
+  draft:
+    name: draft
+    if: github.event_name == 'push'
+    needs: [check, build, scan, attest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # to make the draft release
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - name: Get the setup file and its checksum
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: files
+      - name: Get the release notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: notes
+      - name: Make the draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.check.outputs.version }}
+          SETUP_NAME: ${{ needs.build.outputs.setup_name }}
+          SETUP_SHA256: ${{ needs.build.outputs.setup_sha256 }}
+          SUMS_SHA256: ${{ needs.build.outputs.sums_sha256 }}
+          NOTES_SHA256: ${{ needs.check.outputs.notes_sha256 }}
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' "$SETUP_SHA256" "files/$SETUP_NAME" "$SUMS_SHA256" files/SHA256SUMS.txt \
+            "$NOTES_SHA256" notes/notes.md | sha256sum --check --strict
+          of_tag() { gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name == env.TAG) | .id'; }
+          existing="$(of_tag)"
+          if [ -n "$existing" ]; then
+            echo "::error::A release or a draft for this tag exists already. Delete the draft, then run this job again."
+            exit 1
+          fi
+          gh release create "$TAG" --draft --verify-tag --title "Ridgeline $VERSION" --notes-file notes/notes.md \
+            "files/$SETUP_NAME" files/SHA256SUMS.txt
+          # The list can lag a moment behind a new draft.
+          for _ in 1 2 3 4 5; do
+            id="$(of_tag)"
+            if [ -n "$id" ]; then break; fi
+            sleep 3
+          done
+          if ! [[ "$id" =~ ^[0-9]+$ ]]; then
+            echo "::error::Expected one draft for this tag."
+            exit 1
+          fi
+          echo "release_id=$id" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: publish
+    if: github.event_name == 'push'
+    needs: [check, build, draft]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release # waits here for the approval
+    permissions:
+      contents: write # to publish the draft
+      actions: read # to read the protection of the release environment
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      COMMIT: ${{ needs.check.outputs.commit }}
+      RELEASE_ID: ${{ needs.draft.outputs.release_id }}
+      SETUP_NAME: ${{ needs.build.outputs.setup_name }}
+      SETUP_SHA256: ${{ needs.build.outputs.setup_sha256 }}
+      SUMS_SHA256: ${{ needs.build.outputs.sums_sha256 }}
+      NOTES_SHA256: ${{ needs.check.outputs.notes_sha256 }}
+    steps:
+      - name: The owner approved this run
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          safe="$(gh api "repos/$REPO/environments/release" \
+            --jq '.can_admins_bypass == false and any(.protection_rules[]?; .type == "required_reviewers")')" || safe=false
+          if [ "$safe" != "true" ]; then
+            echo "::error::The environment \"release\" has no required reviewer, or lets administrators bypass it."
+            exit 1
+          fi
+          approved="$(gh api "repos/$REPO/actions/runs/$GITHUB_RUN_ID/approvals" \
+            --jq 'any(.[]; .state == "approved" and .user.login == env.OWNER and any(.environments[]; .name == "release"))')" || approved=false
+          if [ "$approved" != "true" ]; then
+            echo "::error::The owner of the repository has not approved this run."
+            exit 1
+          fi
+      - name: Get the release notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: notes
+      - name: The draft still holds exactly the files the build made
+        id: files
+        run: |
+          set -euo pipefail
+          state="$(gh api "repos/$REPO/releases/$RELEASE_ID" --jq '[.draft, .tag_name] | @tsv')"
+          if [ "$state" != "true"$'\t'"$TAG" ]; then
+            echo "::error::The draft is gone, already published, or for another tag."
+            exit 1
+          fi
+          mkdir -p draft
+          names=()
+          while IFS=$'\t' read -r id name; do
+            names+=("$name")
+            case "$name" in
+              "$SETUP_NAME") echo "setup_id=$id" >> "$GITHUB_OUTPUT" ;;
+              SHA256SUMS.txt) echo "sums_id=$id" >> "$GITHUB_OUTPUT" ;;
+            esac
+            case "$name" in
+              "$SETUP_NAME" | SHA256SUMS.txt)
+                gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$id" > "draft/$name" ;;
+            esac
+          done < <(gh api "repos/$REPO/releases/$RELEASE_ID" --jq '.assets[] | [.id, .name] | @tsv')
+          if [ "${#names[@]}" -ne 2 ]; then
+            echo "::error::The draft must hold the setup file and SHA256SUMS.txt, and nothing else."
+            exit 1
+          fi
+          cd draft
+          printf '%s  %s\n' "$SETUP_SHA256" "$SETUP_NAME" "$SUMS_SHA256" SHA256SUMS.txt | sha256sum --check --strict
+      - name: The tag, main and the draft are unchanged, then publish
+        env:
+          SETUP_ID: ${{ steps.files.outputs.setup_id }}
+          SUMS_ID: ${{ steps.files.outputs.sums_id }}
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' "$NOTES_SHA256" notes/notes.md | sha256sum --check --strict
+          read -r type sha < <(gh api "repos/$REPO/git/ref/tags/$TAG" --jq '.object | "\(.type) \(.sha)"') || true
+          # A tag with a message is an object of its own that points at the commit.
+          if [ "${type:-}" = "tag" ]; then
+            read -r type sha < <(gh api "repos/$REPO/git/tags/$sha" --jq '.object | "\(.type) \(.sha)"') || true
+          fi
+          if [ "${type:-}" != "commit" ] || [ "${sha:-}" != "$COMMIT" ]; then
+            echo "::error::The tag is gone or no longer points at the commit that was built."
+            exit 1
+          fi
+          status="$(gh api "repos/$REPO/compare/$COMMIT...main" --jq .status)"
+          if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then
+            echo "::error::The commit that was built is no longer on main."
+            exit 1
+          fi
+          # Read last, right before publishing: the same two files that were downloaded above.
+          want="$(printf '%s\n' "true $TAG" "$SETUP_ID $SETUP_NAME sha256:$SETUP_SHA256" "$SUMS_ID SHA256SUMS.txt sha256:$SUMS_SHA256" | sort)"
+          now="$(gh api "repos/$REPO/releases/$RELEASE_ID" \
+            --jq '"\(.draft) \(.tag_name)", (.assets[] | "\(.id) \(.name) \(.digest)")' | sort)"
+          if [ "$now" != "$want" ]; then
+            echo "::error::The draft changed after its files were checked."
+            exit 1
+          fi
+          # The body is sent again from the checked notes, so an edit of the draft's text is not published.
+          gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" -F draft=false -f make_latest=true -F body=@notes/notes.md --jq .html_url

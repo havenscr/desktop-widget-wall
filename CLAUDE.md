@@ -24,7 +24,7 @@ cargo test --manifest-path src-tauri/Cargo.toml     # needs wall/dist to exist
 npm run build                                       # tauri build (installers, Windows)
 ```
 
-CI: `.github/workflows/build-windows.yml` validates every pull request and push to main (the `wall/` checks and `cargo test`). Installers are built on every push to main and on a hand run; they upload as the `ridgeline-windows` artifact, kept 14 days. Fit checks and the gallery (`WALL_CHROME`, `wall/.gallery/`) are not in CI; see the guide.
+CI: `.github/workflows/build-windows.yml` validates every pull request and push to main (the `wall/` checks and `cargo test`). Installers are built on every push to main and on a hand run; they upload as the `ridgeline-windows` artifact, kept 14 days. `.github/workflows/release.yml` builds a `v*.*.*` tag into a draft release (setup file only) and publishes it after an approval; run by hand it is a dry run ("Make a release" in the guide). The version is in seven files that must agree (`node scripts/release-check.mjs`), with a `CHANGELOG.md` section. An upgrade must never run the old uninstaller: `src-tauri/ridgeline-installer-hooks.nsh` sees to it. Fit checks and the gallery (`WALL_CHROME`, `wall/.gallery/`) are not in CI; see the guide.
 
 Tests that read `lib.rs` as text (in `wall2_media.rs`, `wall2_lightsync/mod.rs`, and `wall/src`) expect code to stay where it is: do not move code out of `lib.rs` without checking them.
 
