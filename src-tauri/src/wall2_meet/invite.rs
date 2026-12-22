@@ -162,7 +162,7 @@ pub async fn wall2_meet_new_meeting(window: tauri::WebviewWindow) -> Result<(), 
     }
 }
 
-/// Copy join info, Open chat or Open in Teams for the meeting behind `key` (a next-meetings key).
+/// Copy join info, Open chat or Open in Teams for the meeting behind `key` (a next-meetings or next-day key).
 /// `action` is `copy`, `chat` or `teams`. Open in Teams opens the meeting's chat in the Teams app
 /// (Microsoft documents no deep link to a meeting's details); with no chat to open it brings the Teams
 /// window forward.
@@ -170,7 +170,8 @@ pub async fn wall2_meet_new_meeting(window: tauri::WebviewWindow) -> Result<(), 
 pub async fn wall2_meet_invite_action(window: tauri::WebviewWindow, key: String, action: String) -> Result<(), String> {
     super::require_wall2(window.label())?;
     let action = action_of(&action).ok_or_else(|| FAILED.to_string())?;
-    if !valid_meeting_key(&key) {
+    // A meeting picked from the next day card carries that read's own key.
+    if !valid_meeting_key(&key) && !super::valid_ahead_key(&key) {
         return Err(GONE.to_string());
     }
     let (url, dial) = super::service::lookup_invite(super::links(), &key).ok_or_else(|| GONE.to_string())?;

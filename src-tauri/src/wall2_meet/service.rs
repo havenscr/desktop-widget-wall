@@ -338,11 +338,14 @@ pub fn lookup_link(links: &Mutex<Links>, key: &str) -> Option<String> {
 }
 
 /// The join link and dial-in details behind a next-meetings key (Copy join info, Open chat, Open in Teams).
-/// None for a key from an older read or a meeting with no join link. A day key has no dial-in details.
+/// None for a key from an older read or a meeting with no join link. Day and next-day keys have no dial-in details.
 pub fn lookup_invite(links: &Mutex<Links>, key: &str) -> Option<(String, Option<super::invite::Dial>)> {
     let guard = links.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, url)) = guard.map.get(key) {
         return Some((url.clone(), guard.dial_map.get(key).map(|(_, d)| d.clone())));
+    }
+    if let Some((_, url)) = guard.ahead.join.get(key) {
+        return Some((url.clone(), None));
     }
     // The meeting dropped out of the calendar window during a call: the held invite answers for its own key only.
     guard.held_invite.as_ref().filter(|h| h.key == key).map(|h| (h.url.clone(), h.dial.clone()))
@@ -3879,6 +3882,10 @@ mod tests {
         assert!(keys[2].starts_with('a'));
         let live = || keys.iter().all(|k| lookup_link(&links, k).is_some() && lookup_ical(&links, k).is_some());
         assert!(live(), "the next day read keeps the next-meetings and the day keys");
+        // Copy join info works for a meeting of the next day, with no dial-in; a key that is not live has no invite.
+        let (url, dial) = lookup_invite(&links, &keys[2]).expect("the next day's invite");
+        assert!(url.starts_with("https://teams.microsoft.com/") && dial.is_none());
+        assert!(lookup_invite(&links, "a99-0").is_none());
         let bad = read_ahead_parallel(&accounts, &store, &no_tokens(), &ahead_graph(rows(vec![]), None), &core, &links, NOW, &utc_days());
         assert!(!bad.complete && live());
         // The held states and lists are the next-meetings read's: a peek still says ok, with its meetings.
