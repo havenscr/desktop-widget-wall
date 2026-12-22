@@ -2708,6 +2708,7 @@ pub fn run() {
             wall2_meet::wall2_meet_join,
             wall2_meet::invite::wall2_meet_invite_action,
             wall2_meet::invite::wall2_meet_hold_invite,
+            wall2_meet::invite::wall2_meet_new_meeting,
             wall2_meet::wall2_open_event,
             wall2_meet::wall2_meet_open_status,
             wall2_meet::wall2_meet_sign_out,
