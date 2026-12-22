@@ -77,13 +77,13 @@ All settings files are listed in [Developing Ridgeline](docs/DEVELOPING.md#archi
 ## Install
 
 1. Download the setup file from [Releases](../../releases) and run it. It installs for you only and needs no administrator rights. If the Releases page is still empty, the first release is on its way; until then, [build from source](#build-from-source).
-2. Windows may show a warning the first time, because the setup file has no paid signing certificate. If you got the file from the Releases page of `github.com/havenscr/desktop-widget-wall`, choose **More info**, then **Run anyway**.
+2. Windows may show a warning the first time, because the setup file has no paid signing certificate. If you got the file from the Releases page of `github.com/havenscr/ridgeline`, choose **More info**, then **Run anyway**.
 3. Press **Tools** on the wall, open **Location** and pick your town, so the sun and the weather match your sky.
 
 To check first that the file is the one this project built, install the [GitHub CLI](https://cli.github.com), sign in with `gh auth login`, then run this. Run the file only if the command says that the verification succeeded.
 
 ```bash
-gh attestation verify <setup file> --repo havenscr/desktop-widget-wall
+gh attestation verify <setup file> --repo havenscr/ridgeline
 ```
 
 To close Ridgeline, right-click its icon beside the Windows clock and choose **Quit**.

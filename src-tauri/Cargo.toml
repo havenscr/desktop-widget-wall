@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "Ridgeline: a desktop dashboard for a wide strip display, built with Tauri"
 authors = ["Reid Havens"]
 license = "MIT"
-repository = "https://github.com/havenscr/desktop-widget-wall"
+repository = "https://github.com/havenscr/ridgeline"
 edition = "2021"
 
 [build-dependencies]

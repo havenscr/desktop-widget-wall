@@ -6,7 +6,7 @@
 //! here logs or returns the words typed.
 
 const HOST_URL: &str = "https://geocoding-api.open-meteo.com/v1/search";
-const USER_AGENT: &str = "Ridgeline/0.1 (https://github.com/havenscr/desktop-widget-wall)";
+const USER_AGENT: &str = "Ridgeline/1.0 (https://github.com/havenscr/ridgeline)";
 const MAX_RESULTS: usize = 5;
 const TEXT_CHARS: usize = 80;
 
