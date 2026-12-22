@@ -26,7 +26,7 @@ const NAMED = [
 /** Everything else that carries a picked or on state with colours of its own, by its class, and why it is not in the shared rule. */
 const NOT_PICKED: Record<string, string[]> = {
   'one of many, but the colour is what the choice says': ['tb-addchip', 'mtk-quad', 'tagged', 'st-sw', 'ln-sw', 'w-lookicon', 'w-lookbg'],
-  'a menu row that marks its pick with a tick or cyan text': ['tb-mi', 'st-ef', 'hot', 'w-pin-tile'],
+  'a menu row that marks its pick with a tick or cyan text': ['tb-mi', 'st-ef', 'mu-sortmenu', 'w-pin-tile'],
   'page dots, and the rail with its own keys': ['deck-dot', 'rb'],
   'an office mood on a PC that may not change it: a ring only, as voted': ['u-mood'],
   "Watt's menu, in the sheep's own pixel look": ['wm-it', 'wm-sb'],
@@ -41,6 +41,40 @@ const NOT_PICKED: Record<string, string[]> = {
   'a row or tile marked for the next key or action': ['cap-row', 'key-tile', 'bs-tile'],
   'a reading, not a control': ['pips', 'mood-dots', 'house-room', 'mc-cell', 'mc-temp', 'own-grip'],
 };
+
+const STATE_CLASS = 'on|sel|picked|lit|here|hot|in|active|selected|current';
+const STATE = new RegExp(`\\.(${STATE_CLASS})(?![\\w-])|\\[aria-(checked|pressed|selected|current)(='(true|page)')?\\]|\\[data-on(='(true|1)')?\\]`);
+const COLOURED = /(^|[;\s])(color|background(-color|-image)?|border(-(top|right|bottom|left|block|inline)(-(start|end))?)?(-color)?|box-shadow|outline(-color)?)\s*:/;
+const classes = (s: string) => [...s.matchAll(/\.([\w-]+)/g)].map((m) => m[1]).filter((c) => !new RegExp(`^(${STATE_CLASS})$`).test(c));
+
+/** The class a state belongs to: the item's own, or for a bare button.on the nearest one round it. */
+const itemClasses = (parts: string[], i: number): string[] => {
+  for (let j = i; j >= 0; j--) if (classes(parts[j]).length) return classes(parts[j]);
+  return [];
+};
+
+/** The rules of a sheet that colour a picked or on state and are neither shared nor named; `used` collects the names met. */
+function strays(css: string, used = new Set<string>()): string[] {
+  const named = new Set(Object.values(NOT_PICKED).flat());
+  const shared = new Set(picked[0].sels.flatMap((s) => { const parts = s.replace(/:(not|where)\(.*\)/g, '').split(/\s+/); return itemClasses(parts, parts.length - 1); }));
+  const out: string[] = [];
+  for (const r of rules(css)) {
+    if (!COLOURED.test(r.body)) continue;
+    for (const raw of r.sels.flatMap((x) => x.split(/,(?![^(]*\))/)).map((x) => x.trim())) {
+      const parts = raw.replace(/:not\([^)]*\)/g, '').split(/\s*[>+~]\s*|\s+|(?=::)/);
+      parts.forEach((part, i) => {
+        if (!STATE.test(part)) return;
+        const mine = itemClasses(parts, i);
+        const why = mine.filter((c) => named.has(c));
+        why.forEach((c) => used.add(c));
+        // A part inside a shared item (its count, its dot) may take a colour; the item itself may not.
+        const inside = i < parts.length - 1 && mine.some((c) => shared.has(c));
+        if (why.length === 0 && !inside) out.push(raw);
+      });
+    }
+  }
+  return out;
+}
 
 describe('the picked look', () => {
   it('is one rule drawn from the tokens, with a ring of 1.5 px in all', () => {
@@ -78,31 +112,31 @@ describe('the picked look', () => {
   });
 
   it('every other picked or on state with its own colours is named, with its reason', () => {
-    const STATE = /\.(on|sel|picked|lit|here|hot|in|active|selected|current)(?![\w-])|\[aria-(checked|pressed|selected|current)(='(true|page)')?\]/;
-    const COLOURED = /(^|[;\s])(color|background(-color|-image)?|border(-color)?|box-shadow|outline)\s*:/;
-    const classes = (s: string) => [...s.matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
-    const shared = new Set(picked[0].sels.map((s) => classes(s).find((c) => !/^(on|sel|picked|lit)$/.test(c))));
-    const named = new Set(Object.values(NOT_PICKED).flat());
     const used = new Set<string>();
-    const stray: string[] = [];
-    for (const p of [...sheets.slice(0, -1), 'src/buddy/watt.css']) {
-      for (const r of rules(read(p))) {
-        if (!COLOURED.test(r.body)) continue;
-        for (const raw of r.sels.flatMap((x) => x.split(/,(?![^(]*\))/)).map((x) => x.trim())) {
-          const s = raw.replace(/:not\([^)]*\)/g, '');
-          if (!STATE.test(s)) continue;
-          const why = classes(s).filter((c) => named.has(c));
-          why.forEach((c) => used.add(c));
-          // A part inside a shared item (its count, its dot) may take a colour; the item itself may not.
-          const parts = s.split(/\s*>\s*|\s+|(?=::)/);
-          const inside = !STATE.test(parts[parts.length - 1]) && classes(s).some((c) => shared.has(c));
-          if (why.length === 0 && !inside) stray.push(`${p}: ${raw}`);
-        }
-      }
-    }
+    const stray = [...sheets.slice(0, -1), 'src/buddy/watt.css'].flatMap((p) => strays(read(p), used).map((s) => `${p}: ${s}`));
     expect(stray).toEqual([]);
     // A name whose rule is gone must leave the list, or it would hide the next one.
-    expect([...named].filter((c) => !used.has(c))).toEqual([]);
+    expect(Object.values(NOT_PICKED).flat().filter((c) => !used.has(c))).toEqual([]);
+  });
+
+  it('that check catches a new switch, however its picked look is written', () => {
+    for (const css of [
+      '.made-up.on { background: red; }',
+      '.made-up button.on { color: red; }',
+      '.made-up-tab.on { border-bottom: 2px solid red; }',
+      ".made-up-tab[aria-selected='true'] { border-bottom-color: red; }",
+      '.made-up-tab.on { border-left: 3px solid red; }',
+      '.made-up-tab.on { border-inline-start-color: red; }',
+      '.x.hot { color: red; }',
+      '.made-up[data-on] { background: red; }',
+      ".made-up[data-on='true'] { box-shadow: none; }",
+      // A named or shared item round it excuses nothing: the made up one is an item with a class of its own.
+      '.tb-mi .made-up.on { color: red; }',
+      '.u-tab .made-up.on { color: red; }',
+    ]) expect(strays(css), css).toHaveLength(1);
+    for (const css of ['.made-up { border-bottom: 2px solid red; }', '.made-up.on { border-radius: 4px; }', '.own-grip.hot { color: red; }', '.u-tab.on .count { color: red; }']) {
+      expect(strays(css), css).toEqual([]);
+    }
   });
 
   it('a picked item that is locked takes the quiet look, never the usable one', () => {
@@ -132,10 +166,11 @@ describe('the picked look', () => {
       ['src/styles/studio.css', '.st-lk:hover:not(:disabled):not(.on)'],
       ['src/styles/studio.css', '.st-pt:hover:not(.dis):not(.on)'],
       ['src/styles/studio.css', '.st-look:hover:not(.dis):not(.on)'],
+      ['src/styles/meet.css', '.meet-trow[data-pick]:hover:not([data-on])'],
     ]) {
       const all = rules(read(file)).flatMap((r) => r.sels);
       expect(all, sel).toContain(sel);
-      expect(all, sel).not.toContain(sel.replace(':not(.on)', ''));
+      expect(all, sel).not.toContain(sel.replace(/:not\((\.on|\[data-on\])\)$/, ''));
     }
   });
 
