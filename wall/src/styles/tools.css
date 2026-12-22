@@ -88,9 +88,9 @@
   overflow-y: auto;
   overflow-x: hidden;
   scroll-padding-bottom: 48px;
-  /* Room for a focus ring at the right and the foot, where the body cuts. */
-  margin: 0 -6px -6px 0;
-  padding: 0 6px 6px 0;
+  /* Room at the right and the foot, where the body cuts, for a focus ring and the 11 px ring round a linked group. */
+  margin: 0 -12px -6px 0;
+  padding: 0 12px 6px 0;
 }
 /* The body scrolls only when a group is taller than the drawer; the bottom edge fades while the Vibe group's Tune is open. */
 .tools-body:has(.dg-tune:not([hidden])) {
