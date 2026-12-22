@@ -671,10 +671,18 @@ export const CHIP_ALLDAY_PX = 16;
 const STACK_IN_PX = 13;
 const STACK_PX = 16;
 
-/** The width a chip's borders and padding take from its title (`.rib .ev` in ribbon.css); a category's bar takes some more. */
+/** A livestream's category dot and the gap after it. */
+const DOT_PX = 18;
+
+/** The category a livestream shows as a small dot before its name (it keeps its own pink), or null; a narrow chip has no room for one. */
+export function dotCategory(c: Chip): Chip['category'] {
+  return c.live && !c.narrow && c.category?.name ? c.category : null;
+}
+
+/** The width a chip's borders and padding take from its title (`.rib .ev` in ribbon.css); a category's bar or a livestream's dot takes some more. */
 function chipEdges(c: Chip): number {
   const bar = c.category !== null && !c.live;
-  return c.lanes > 1 ? (bar ? 22 : 16) : bar ? 27 : 22;
+  return (c.lanes > 1 ? (bar ? 22 : 16) : bar ? 27 : 22) + (dotCategory(c) ? DOT_PX : 0);
 }
 
 /**

@@ -11,7 +11,7 @@ import { AgentRow, agentBoxes } from './AgentRow';
 import { useAgentsStore } from '../agents/useAgents';
 import { useRemeasure } from '../ui/useRemeasure';
 import { useVisible } from '../ui/useVisible';
-import { allDayBarText, allDayChips, HANDLE_W, handleX, labelBox, allDayText, allDayWidth, calmLayout, chipLayout, chips, spillTitles, CHIP_ALLDAY_PX, HIDDEN_NAMED, hiddenNames, dueLabelSpan, isLate, dueMarks, focusBars, hourLabels, msToNextMinute, needle, needleTip, overlapsAny, skyGradient, spanText, sunLabels, ticks, type Chip, type FoldChip, type MoreChip } from './model';
+import { allDayBarText, allDayChips, HANDLE_W, handleX, labelBox, allDayText, allDayWidth, calmLayout, chipLayout, chips, spillTitles, dotCategory, CHIP_ALLDAY_PX, HIDDEN_NAMED, hiddenNames, dueLabelSpan, isLate, dueMarks, focusBars, hourLabels, msToNextMinute, needle, needleTip, overlapsAny, skyGradient, spanText, sunLabels, ticks, type Chip, type FoldChip, type MoreChip } from './model';
 import { AgentsToday } from './AgentsToday';
 import { DayDrawer } from './DayDrawer';
 import { DayLip } from './DayLip';
@@ -402,7 +402,7 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
           // A livestream keeps its pink; every other event with a known category takes its colour.
           const toned = c.category && !c.live ? c.category : null;
           // ...and a livestream that has a category keeps its pink and gains a small dot in that colour (room permitting).
-          const dot = c.category?.name && c.live && !c.narrow ? c.category : null;
+          const dot = dotCategory(c);
           const spill = spills.get(c.key);
           // A title written beside its chip takes the chip's own text colour (the tone variables, or the state's class).
           const sideTone = toned ? toneVars(toned.tone, c.state, 'ribbon') : {};

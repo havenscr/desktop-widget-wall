@@ -265,14 +265,24 @@
 .rib .ev.s3[data-tone] {
   padding-left: 0;
 }
+/* The dot and the name share one line: the name is a block (it fades when cut), so beside an inline dot it would drop under it.
+   No gap (the Work card's `.next` sets one): the dot and its margin are the 18 px the name rule counts (model.ts DOT_PX). */
+.rib .ev.live[data-dot] {
+  display: flex;
+  gap: 0;
+  align-items: center;
+}
+.rib .ev.live[data-dot] .ev-t {
+  flex: 1;
+  min-width: 0;
+}
 .rib .ev.live[data-dot]::before {
   content: '';
-  display: inline-block;
+  flex: none;
   width: 10px;
   height: 10px;
   margin-right: 8px;
   border-radius: 50%;
-  vertical-align: middle;
   background: var(--tone-dot);
   box-shadow: 0 0 0 2px rgba(8, 6, 24, 0.9);
 }

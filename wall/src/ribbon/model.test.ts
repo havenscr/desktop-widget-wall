@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { HIDDEN_NAMED, MIN_CHIP_PX, MORE_GAP, MORE_MIN_PX, hiddenNames, allDayChips, allDayText, allDayWidth, chipLayout, chips, focusBars, isAllDay, isLate, needleTip, hourLabels, hourText, labelBox, handleX, HANDLE_W, needle, RIBBON_WIDTH, RX, shortTime, skyGradient, sunLabels, sunMarkerBox, RIBBON_LABEL_TOP, spillTitles, SIDE_GAP, CORNER_LEFT, textWidth, type Chip, SUN_MARKER_W, ticks, wallHour } from './model';
+import { HIDDEN_NAMED, MIN_CHIP_PX, MORE_GAP, MORE_MIN_PX, hiddenNames, allDayChips, allDayText, allDayWidth, chipLayout, chips, focusBars, isAllDay, isLate, needleTip, hourLabels, hourText, labelBox, handleX, HANDLE_W, needle, RIBBON_WIDTH, RX, shortTime, skyGradient, sunLabels, sunMarkerBox, RIBBON_LABEL_TOP, spillTitles, dotCategory, SIDE_GAP, CORNER_LEFT, textWidth, type Chip, SUN_MARKER_W, ticks, wallHour } from './model';
 import { sunTimes } from './sun';
 import { useFixedClock, usePacificTime } from './testZone';
 
@@ -644,6 +644,20 @@ it('a wide chip in a two lane stack follows the same rule: inside when the name 
   expect(spillTitles([mk(name, inside + 16, { category: { name: 'Client', tone: 'blue' } as unknown as Chip['category'] })], [], [], 2000).has('a')).toBe(true);
   // No clear track after it: the name stays in its chip and shortens.
   expect(spillTitles([cut], [400 + cut.width + 40], [], 2000).size).toBe(0);
+});
+
+it('a livestream with a category dot counts the dot before its name when it asks whether the name fits inside', () => {
+  const title = 'Livestream: weekly build';
+  const mk = (over: Partial<Chip>) => ({ key: 'a', title, x: 400, width: Math.ceil(textWidth(title, 17)) + 22, state: 'next', live: true, lane: 0, lanes: 1, narrow: false, start: 0, end: 1, accountId: null, canOpen: false, category: null, ...over }) as Chip;
+  const category = { name: 'Studio', tone: 'preset4' } as Chip['category'];
+  const plain = mk({});
+  // Just wide enough without a dot; the dot takes 18 px, so the name goes beside until the chip is that much wider.
+  expect(spillTitles([plain], []).has('a')).toBe(false);
+  expect(spillTitles([mk({ category })], []).get('a')?.x).toBe(400 + plain.width + SIDE_GAP);
+  expect(spillTitles([mk({ category, width: plain.width + 18 })], []).has('a')).toBe(false);
+  expect(dotCategory(mk({ category }))).toBe(category);
+  expect(dotCategory(mk({ category, narrow: true }))).toBeNull();
+  expect(dotCategory(mk({ category, live: false }))).toBeNull();
 });
 
 it('under the all-day bar a chip is measured at the 16 px it is drawn in', () => {
