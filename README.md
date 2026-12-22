@@ -80,7 +80,7 @@ All settings files are listed in [Developing Ridgeline](docs/DEVELOPING.md#archi
 2. Windows may show a warning the first time, because the setup file has no paid signing certificate. If you got the file from the Releases page of `github.com/havenscr/desktop-widget-wall`, choose **More info**, then **Run anyway**.
 3. Press **Tools** on the wall, open **Location** and pick your town, so the sun and the weather match your sky.
 
-To check first that the file is the one this project built, install the [GitHub CLI](https://cli.github.com), sign in with `gh auth login`, then run this. If it says the file does not verify, do not run the file.
+To check first that the file is the one this project built, install the [GitHub CLI](https://cli.github.com), sign in with `gh auth login`, then run this. Run the file only if the command says that the verification succeeded.
 
 ```bash
 gh attestation verify <setup file> --repo havenscr/desktop-widget-wall
