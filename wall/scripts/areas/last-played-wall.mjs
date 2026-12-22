@@ -79,8 +79,13 @@ function measureRowLine() {
     const d = mid(el) - mid(big);
     if (Math.abs(d) > 1) off.push(`${(el.getAttribute('aria-label') || el.textContent || el.className).trim().slice(0, 40)} by ${d.toFixed(1)} px`);
   }
-  return { present: true, off };
+  // The labelled button itself, wherever it is: shown, in that row, and beside Play.
+  const again = document.querySelector('.u-listen .u-again');
+  const inRow = !!again && again.parentElement === big.parentElement && again.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  return { present: true, off, again: inRow };
 }
+/** The Listen states whose words include Resume or Play again: that button must be there. */
+const AGAIN_STATES = new Set(STATES.filter(([, k, words]) => !/wtab=watch/.test(k) && words.some((w) => w === 'Resume' || w === 'Play again')).map(([n]) => V(n)));
 
 export default {
   name: 'last-played-wall',
@@ -92,6 +97,7 @@ export default {
       rowLine: (variant, results, emit) => {
         if (!/wtab=listen/.test(variant.q)) return false;
         if (!results.rowLine.present) { emit(`  FAIL last played: the Play button is missing in Listen`); return true; }
+        if (AGAIN_STATES.has(variant.name) && !results.rowLine.again) { emit(`  FAIL last played: the Resume or Play again button is not in the row of Play`); return true; }
         if (!results.rowLine.off.length) { emit(`  ok   last played: the buttons beside Play are on its middle line`); return false; }
         for (const o of results.rowLine.off) emit(`  FAIL last played: off the middle line of Play (${o})`);
         return true;
@@ -115,6 +121,11 @@ export default {
       'resume-high': {
         css: '.u-listen .u-again { align-self: flex-start !important; }',
         expect: /^ *FAIL last played: off the middle line of Play \(Resume/m,
+        appliesTo: (variant) => variant.name === V('restart, search item'),
+      },
+      'resume-gone': {
+        css: '.u-listen .u-again { display: none !important; }',
+        expect: /^ *FAIL last played: the Resume or Play again button is not in the row of Play/m,
         appliesTo: (variant) => variant.name === V('restart, search item'),
       },
       'resume-cut': {
