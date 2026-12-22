@@ -116,6 +116,7 @@ export function TasksPlace() {
   const [checkOpen, setCheckOpen] = useState<{ id: string; pill: HTMLElement } | null>(null);
   // The one lane grown over the horizon (tasks/board/useLaneGrow.ts).
   const [grownLane, setGrownLane] = useState<string | null>(null);
+  const [pointedLane, setPointedLane] = useState<string | null>(null);
   const [checkSeen, setCheckSeen] = useState<{ at: number | null; counts: Record<string, { done: number; total: number }> }>({ at: null, counts: {} });
   const seen = checkSeen.at === t.lastOk ? checkSeen.counts : {};
   const lastOk = useRef(t.lastOk);
@@ -408,7 +409,7 @@ export function TasksPlace() {
                 }}
                 checklistId={checkOpen?.id ?? null}
                 saving={menu.saving}
-                grow={{ grown: grownLane, setGrown: setGrownLane, held: heldLane, covered: editId !== null }}
+                grow={{ grown: grownLane, setGrown: setGrownLane, pointed: pointedLane, setPointed: setPointedLane, held: heldLane, covered: editId !== null }}
               />
             ))}
           </div>

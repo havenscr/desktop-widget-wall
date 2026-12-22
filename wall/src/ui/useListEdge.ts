@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 
-/** Whether a list is cut off below, and whether it is scrolled to its end (within 4 px). Blank room a list was given under its last row (tasks/board/useLaneGrow.ts) is not content. */
+/** Whether a list is cut off below, and whether it is scrolled to its end (within 4 px). */
 export function edgeOf(el: HTMLElement): { over: boolean; end: boolean } {
-  const rows = el.scrollHeight - (parseFloat(el.style.paddingBottom) || 0);
-  const over = rows - el.clientHeight > 1;
-  return { over, end: !over || rows - el.scrollTop - el.clientHeight < 4 };
+  const over = el.scrollHeight - el.clientHeight > 1;
+  return { over, end: !over || el.scrollHeight - el.scrollTop - el.clientHeight < 4 };
 }
 
 /**

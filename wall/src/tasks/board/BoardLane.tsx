@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type CSSProperties } from 'react';
 import type { RowMark } from '../model';
 import { useListEdge } from '../../ui/useListEdge';
 import { BoardRow } from './BoardRow';
@@ -7,7 +7,7 @@ import { minutesText, type Lane } from './model';
 import { useLaneGrow, type LaneGrow } from './useLaneGrow';
 
 /** A lane on its own (no board around it) never grows. */
-const STILL: LaneGrow = { grown: null, setGrown: () => {}, held: null, covered: true };
+const STILL: LaneGrow = { grown: null, setGrown: () => {}, pointed: null, setPointed: () => {}, held: null, covered: true };
 
 /**
  * One quadrant lane: a header with the count and the time total, then the rows. A lane that holds more
@@ -51,13 +51,13 @@ export function BoardLane({
   const edge = useListEdge([lane.tasks, marks, pendingIds]);
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [list, setList] = useState<HTMLElement | null>(null);
-  const { grown, handlers, onScroll } = useLaneGrow(lane.id, el, list, [lane.tasks, marks, pendingIds], grow);
+  const { growPx, handlers, onScroll } = useLaneGrow(lane.id, el, list, [lane.tasks, marks, pendingIds], grow);
   const { ref: edgeRef } = edge;
   const listRef = useCallback((ul: HTMLElement | null) => (setList(ul), edgeRef(ul)), [edgeRef]);
 
   return (
     // tabIndex -1: focus lands on the lane after a save when the saved task left the board.
-    <section className={`tb-lane${grown ? ' grown' : ''}`} data-lane={lane.id} aria-label={lane.title} tabIndex={-1} ref={setEl} {...handlers}>
+    <section className={`tb-lane${growPx > 0 ? ' grown' : ''}`} style={growPx > 0 ? ({ '--grow': `${growPx}px` } as CSSProperties) : undefined} data-lane={lane.id} aria-label={lane.title} tabIndex={-1} ref={setEl} {...handlers}>
       <header className="tb-hd">
         <span className="tb-name">{lane.title}</span>
         <span className="tb-tot">

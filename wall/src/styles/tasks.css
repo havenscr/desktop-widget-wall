@@ -246,11 +246,11 @@
   /* The Watch list card's ease (ownlists.css): 400 ms closing, 240 ms opening. The lane stays in front until it has closed. */
   transition: height 400ms ease-out, background-color 400ms ease-out, z-index 0s linear 400ms;
 }
-/* Pointed at, a lane with more rows than fit reaches down over the horizon: in front of the scene and Watt, behind the short calendar
+/* Pointed at, a lane with rows hidden below grows by that much (--grow, 158 px at most: useLaneGrow.ts) and reaches down over the horizon: in front of the scene and Watt, behind the short calendar
    (z-index 3), and nearly solid, so the skyline never shows through the text. */
 .tb-lane.grown {
   z-index: 2;
-  height: 588px;
+  height: calc(100% + var(--grow));
   background-color: rgba(10, 7, 28, 0.96);
   transition: height 240ms ease-out, background-color 240ms ease-out, z-index 0s;
 }

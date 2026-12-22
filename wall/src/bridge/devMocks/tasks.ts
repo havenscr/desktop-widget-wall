@@ -180,6 +180,8 @@ function boardTasks(): BoardTask[] {
     // 128 overdue and 128 due today, to prove the count cards hold three digit numbers.
     return Array.from({ length: 256 }, (_, i) => t(`bb${i + 1}`, `Bulk task number ${i + 1}`, i % 2 === 0 ? 'q3' : 'q4', i < 128 ? -1 : 0, null, []));
   }
+  // `?board=onemore`: one lane holds just one row more than fits, so pointed at it grows by that row alone.
+  if (mode === 'onemore') return Array.from({ length: 6 }, (_, i) => t(`o${i + 1}`, `Plain task number ${i + 1}`, 'q3', 2, '15', []));
   if (mode === 'many') {
     return [...base, ...Array.from({ length: 14 }, (_, i) => t(`bm${i + 1}`, `Extra important task number ${i + 1}`, 'q3', i % 3 === 0 ? 0 : i, i % 2 === 0 ? '15' : null, i % 4 === 0 ? ['work'] : []))];
   }

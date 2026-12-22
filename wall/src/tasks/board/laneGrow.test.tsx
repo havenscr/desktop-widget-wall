@@ -7,7 +7,7 @@ import type { TaskItem } from '../model';
 import { TALL_CLOSE_MS, TALL_OPEN_MS } from '../../unwind/spotify/model';
 import { BoardLane } from './BoardLane';
 import type { Lane } from './model';
-import { LANE_GROWN_PX } from './useLaneGrow';
+import { LANE_GROW_PX } from './useLaneGrow';
 
 const ROW = 67;
 const REST = 430;
@@ -21,12 +21,13 @@ const NONE = new Set<string>();
 const MARKS = {};
 
 /** The board: three lanes, one grown at a time, with what is open over it. */
-function Board({ held = null, covered = false, long = LONG }: { held?: string | null; covered?: boolean; long?: Lane }) {
+function Board({ held = null, covered = false, long = LONG, first = FITS }: { held?: string | null; covered?: boolean; long?: Lane; first?: Lane }) {
   const [grown, setGrown] = useState<string | null>(null);
+  const [pointed, setPointed] = useState<string | null>(null);
   return (
     <div className="tb-lanes">
-      {[FITS, long, ALSO].map((l) => (
-        <BoardLane key={l.id} lane={l} now={0} marks={MARKS} pendingIds={NONE} onOpen={() => {}} onDone={() => {}} onUndo={() => {}} grow={{ grown, setGrown, held, covered }} />
+      {[first, long, ALSO].map((l) => (
+        <BoardLane key={l.id} lane={l} now={0} marks={MARKS} pendingIds={NONE} onOpen={() => {}} onDone={() => {}} onUndo={() => {}} grow={{ grown, setGrown, pointed, setPointed, held, covered }} />
       ))}
     </div>
   );
@@ -35,8 +36,11 @@ function Board({ held = null, covered = false, long = LONG }: { held?: string | 
 const el = (id: string) => document.querySelector<HTMLElement>(`.tb-lane[data-lane="${id}"]`)!;
 const grownNow = () => [...document.querySelectorAll<HTMLElement>('.tb-lane.grown')].map((l) => l.dataset.lane);
 const listOf = (id: string) => el(id).querySelector<HTMLElement>('.tb-list')!;
-/** Where the last row's foot is drawn in the lane's list, from the list's top. */
-const lastFoot = (id: string) => listOf(id).children.length * ROW - listOf(id).scrollTop;
+const tallOf = (id: string) => el(id).offsetHeight;
+/** Blank room drawn under the lane's last row. */
+const blank = (id: string) => Math.max(0, listOf(id).clientHeight - (listOf(id).children.length * ROW - listOf(id).scrollTop));
+/** The scroll offset of a list at the end of its rows, `n` of them, in a lane at rest. */
+const endOf = (n: number) => n * ROW - (REST - HEAD);
 const scrollTo = (id: string, y: number) => {
   listOf(id).scrollTop = y;
   fireEvent.scroll(listOf(id));
@@ -45,8 +49,8 @@ const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
 beforeEach(() => {
   vi.useFakeTimers();
-  // jsdom lays nothing out: a lane is 430 px at rest and 588 grown, its rows 67 px each under a 60 px head.
-  const tall = (e: HTMLElement) => (e.classList.contains('grown') ? LANE_GROWN_PX : REST);
+  // jsdom lays nothing out: a lane is 430 px at rest and as much taller as it was told, its rows 67 px each under a 60 px head.
+  const tall = (e: HTMLElement) => REST + (parseFloat(e.style.getPropertyValue('--grow')) || 0);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
     if (this.classList.contains('tb-lanes')) return REST;
     if (this.classList.contains('tb-list')) return tall(this.closest<HTMLElement>('.tb-lane')!) - HEAD;
@@ -56,9 +60,9 @@ beforeEach(() => {
     if (this.classList.contains('tb-lane')) return tall(this);
     return this.classList.contains('tb-row') ? ROW : 0;
   });
-  // As the browser does it: the scroll offset never passes the rows (and any blank room under them) less the list's height.
+  // As the browser does it: the scroll offset never passes the rows less the list's height.
   const at = new WeakMap<Element, number>();
-  const full = (e: Element) => Math.max(e.children.length * ROW + (parseFloat((e as HTMLElement).style.paddingBottom) || 0), e.clientHeight);
+  const full = (e: Element) => Math.max(e.children.length * ROW, e.clientHeight);
   vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
     return this.classList.contains('tb-list') ? full(this) : 0;
   });
@@ -129,50 +133,106 @@ it('keyboard focus inside grows a lane at once and holds it; only one lane is gr
   expect(grownNow()).toEqual([]);
 });
 
-it('a lane scrolled to its end keeps its rows where they are as it grows and as it shrinks, with no fade over the blank room', () => {
-  render(<Board />);
-  scrollTo('q3', 99999);
-  expect(listOf('q3').scrollTop).toBe(26 * ROW - (REST - HEAD));
-  const foot = lastFoot('q3');
-  fireEvent.pointerEnter(el('q3'));
+it('the pointer moving on from a grown lane to a third one grows that one, and the lane with keyboard focus waits', () => {
+  render(<Board first={lane('q1', 9)} />);
+  act(() => el('q3').querySelector<HTMLElement>('.tb-main')!.focus());
+  fireEvent.pointerEnter(el('q4'));
   wait(TALL_OPEN_MS);
+  expect(grownNow()).toEqual(['q4']);
+  fireEvent.pointerLeave(el('q4'));
+  fireEvent.pointerEnter(el('q1'));
+  const seen = new Set<string>();
+  for (let t = 0; t < TALL_OPEN_MS; t += 10) {
+    wait(10);
+    grownNow().forEach((l) => seen.add(l!));
+  }
+  expect(grownNow()).toEqual(['q1']);
+  expect([...seen]).toEqual(['q4', 'q1']);
+  // The pointer lets go of the third lane, so keyboard focus grows its own again.
+  fireEvent.pointerLeave(el('q1'));
+  wait(TALL_CLOSE_MS);
   expect(grownNow()).toEqual(['q3']);
-  expect(lastFoot('q3')).toBe(foot);
-  fireEvent.scroll(listOf('q3'));
-  expect(listOf('q3').className).toMatch(/ over end/);
-  // Scrolled up by 100 px, the room goes by as much, so nothing blank can be scrolled back into view.
-  scrollTo('q3', listOf('q3').scrollTop - 100);
-  expect(lastFoot('q3')).toBe(foot + 100);
-  scrollTo('q3', 99999);
-  expect(lastFoot('q3')).toBe(foot + 100);
-  fireEvent.pointerLeave(el('q3'));
-  wait(TALL_CLOSE_MS);
+});
+
+it('the lane with keyboard focus grows again when the pointer leaves the third lane before that one grew', () => {
+  render(<Board first={lane('q1', 9)} />);
+  act(() => el('q3').querySelector<HTMLElement>('.tb-main')!.focus());
+  fireEvent.pointerEnter(el('q4'));
+  wait(TALL_OPEN_MS);
+  fireEvent.pointerLeave(el('q4'));
+  fireEvent.pointerEnter(el('q1'));
+  wait(TALL_CLOSE_MS + 50);
   expect(grownNow()).toEqual([]);
-  expect(lastFoot('q3')).toBe(foot + 100);
-  expect(listOf('q3').style.paddingBottom).toBe('');
+  fireEvent.pointerLeave(el('q1'));
+  expect(grownNow()).toEqual(['q3']);
 });
 
-it('one row too many: scrolled to its end, the rows stay still though a grown lane holds them all', () => {
-  render(<Board long={lane('q3', 6)} />);
+it('keyboard focus growing one lane does not cancel the wait of the lane the pointer has just come to rest on', () => {
+  render(<Board />);
+  fireEvent.pointerEnter(el('q4'));
+  wait(TALL_OPEN_MS - 300);
+  act(() => el('q3').querySelector<HTMLElement>('.tb-main')!.focus());
+  expect(grownNow()).toEqual(['q3']);
+  wait(300);
+  expect(grownNow()).toEqual(['q4']);
+});
+
+it('grows by what is hidden below: 158 px in the middle of its rows, less near their end, nothing at the end', () => {
+  for (const [up, grow] of [[1000, 158], [158, 158], [100, 100], [ROW, ROW], [0, 0]] as const) {
+    render(<Board />);
+    scrollTo('q3', endOf(26) - up);
+    fireEvent.pointerEnter(el('q3'));
+    wait(TALL_OPEN_MS);
+    expect(tallOf('q3')).toBe(REST + grow);
+    expect(grownNow()).toEqual(grow > 0 ? ['q3'] : []);
+    expect(listOf('q3').scrollTop).toBe(endOf(26) - up);
+    expect(blank('q3')).toBe(0);
+    fireEvent.pointerLeave(el('q3'));
+    wait(TALL_CLOSE_MS);
+    expect(tallOf('q3')).toBe(REST);
+    expect(listOf('q3').scrollTop).toBe(endOf(26) - up);
+    cleanup();
+  }
+});
+
+it('while it is held, a lane grows further as its rows are scrolled up and never gets shorter as they are scrolled down', () => {
+  render(<Board />);
   scrollTo('q3', 99999);
-  const top = listOf('q3').scrollTop;
-  expect(top).toBe(6 * ROW - (REST - HEAD));
   fireEvent.pointerEnter(el('q3'));
   wait(TALL_OPEN_MS);
-  expect(listOf('q3').scrollTop).toBe(top);
-  fireEvent.scroll(listOf('q3'));
-  expect(listOf('q3').className).not.toMatch(/ over/);
+  expect(tallOf('q3')).toBe(REST);
+  scrollTo('q3', endOf(26) - 60);
+  expect(tallOf('q3')).toBe(REST + 60);
+  scrollTo('q3', 99999);
+  expect(tallOf('q3')).toBe(REST + 60);
+  expect(blank('q3')).toBe(0);
+  scrollTo('q3', 0);
+  expect(tallOf('q3')).toBe(REST + LANE_GROW_PX);
   fireEvent.pointerLeave(el('q3'));
   wait(TALL_CLOSE_MS);
-  expect(listOf('q3').scrollTop).toBe(top);
-  expect(listOf('q3').style.paddingBottom).toBe('');
-});
-
-it('a lane at the top of its rows gets no blank room', () => {
-  render(<Board />);
+  // The next hold starts from what is hidden then, not from the last height.
+  scrollTo('q3', 99999);
   fireEvent.pointerEnter(el('q3'));
   wait(TALL_OPEN_MS);
-  expect(listOf('q3').style.paddingBottom).toBe('');
+  expect(tallOf('q3')).toBe(REST);
+});
+
+it('one row too many grows a lane by that row, with no blank under it', () => {
+  render(<Board long={lane('q3', 6)} />);
+  fireEvent.pointerEnter(el('q3'));
+  wait(TALL_OPEN_MS);
+  expect(tallOf('q3')).toBe(REST + endOf(6));
+  expect(blank('q3')).toBe(0);
+});
+
+it('rows that go away while a lane is held leave its height; rows that arrive may raise it', () => {
+  const r = render(<Board long={lane('q3', 6)} />);
+  fireEvent.pointerEnter(el('q3'));
+  wait(TALL_OPEN_MS);
+  r.rerender(<Board long={lane('q3', 7)} />);
+  expect(tallOf('q3')).toBe(REST + endOf(7));
+  r.rerender(<Board long={lane('q3', 6)} />);
+  expect(tallOf('q3')).toBe(REST + endOf(7));
 });
 
 it('a refresh that leaves rows that fit keeps a grown lane under its open menu, and lets it go when the menu closes', () => {
@@ -237,9 +297,10 @@ it('a menu opened before the lane grew leaves it at rest, so the row stays under
   expect(grownNow()).toEqual([]);
 });
 
-it('grows to 588 px with the Watch card’s ease, and with none under reduced motion', () => {
+it('grows to 588 px at most with the Watch card’s ease, and with none under reduced motion', () => {
+  expect(REST + LANE_GROW_PX).toBe(588);
   const css = readFileSync('src/styles/tasks.css', 'utf8');
-  expect(/\.tb-lane\.grown \{([^}]*)\}/.exec(css)?.[1] ?? '').toMatch(new RegExp(`height: ${LANE_GROWN_PX}px;[\\s\\S]*height 240ms ease-out`));
+  expect(/\.tb-lane\.grown \{([^}]*)\}/.exec(css)?.[1] ?? '').toMatch(/height: calc\(100% \+ var\(--grow\)\);[\s\S]*height 240ms ease-out/);
   expect(css).toMatch(/transition: height 400ms ease-out/);
   expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.tb-lane,\s*\.tb-lane\.grown \{\s*transition: none;/);
 });

@@ -81,9 +81,8 @@ export function useHoverHold(el: HTMLElement | null, { openMs, closeMs, enabled,
     setActive(true);
     arm();
   };
-  /** Turns it off now, wherever the pointer and focus are; the next time either arrives it starts again. */
+  /** Turns it off now, wherever the pointer and focus are; the next time either arrives it starts again. A pointer that has just arrived keeps its wait to open. */
   const close = () => {
-    clear(openT);
     clear(closeT);
     setActive(false);
   };
