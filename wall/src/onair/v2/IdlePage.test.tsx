@@ -11,6 +11,8 @@ import { resetLibIndex } from '../../work/keyLibrary';
 import { IDLE } from '../model';
 import { useRecorder } from './recorderStore';
 import { useOnAirStore } from '../store';
+import { useYtLive } from '../ytliveStore';
+import type { LiveStatus } from '../ytlive';
 import { findPreset, IdlePage } from './IdlePage';
 
 const p = (id: string, label: string): Preset => ({ id, label, line: null, active: false, setsKeyLights: false, saved: false, canUndo: false, short: null, linked: null, setAt: null });
@@ -57,6 +59,45 @@ it('draws a Get ready button only on the cards whose preset the home app lists',
   expect(screen.getByText('Not started. It starts with a broadcast, a recording or a call.')).toBeTruthy();
   expect(screen.getByText('Nothing yet. It fills in when a show ends.')).toBeTruthy();
   useHome.setState({ studio: null } as never);
+});
+
+it('says the lights are not known until the home app has answered, never that a preset is missing', async () => {
+  const now = Date.parse('2026-11-12T10:00:00-08:00');
+  const lights = () => [...document.querySelectorAll('.oa2-ready-does')];
+  useHome.setState({ studio: null, readWord: null, readDone: false } as never);
+  render(<><IdlePage now={now} last={null} onHold={() => undefined} /><HoverTipLayer /></>);
+  await act(async () => undefined);
+  expect(lights().map((e) => e.textContent)).toEqual(['Lights: not known', 'Lights: not known', 'Lights: not known']);
+  fireEvent.mouseEnter(lights()[0]);
+  expect(await screen.findByText('The home app has not answered, so its lights presets are not known.')).toBeTruthy();
+  const read = { stale: false, presets: [], changed: false, groups: [], keys: null, looks: [], canNormal: false, normalLine: null, canWrite: true, writeBlock: null };
+  await act(async () => useHome.setState({ studio: read, readWord: null, readDone: true } as never));
+  expect(lights()[0].textContent).toBe('Lights: not set up');
+  useHome.setState({ studio: null, readWord: null, readDone: false } as never);
+});
+
+it('shows a scheduled broadcast as next until an hour after its time, and says in the hover when it is late', async () => {
+  const now = Date.parse('2026-11-12T10:00:00-08:00');
+  const show = async (min: number) => {
+    useYtLive.setState({ status: { state: 'scheduled', scheduledAt: now + min * 60_000 } as LiveStatus });
+    const r = render(<><IdlePage now={now} last={null} onHold={() => undefined} /><HoverTipLayer /></>);
+    await act(async () => undefined);
+    const line = document.querySelector('.oa2-ready-next')!;
+    fireEvent.mouseEnter(line);
+    return { text: line.textContent, r };
+  };
+  const soon = await show(30);
+  expect(soon.text).toBe('Next: 10:30 AM on YouTube');
+  soon.r.unmount();
+  resetTip();
+  const late = await show(-20);
+  expect(late.text).toBe('Next: 9:40 AM on YouTube');
+  expect(await screen.findByText('Starting late on YouTube (scheduled 9:40 AM)')).toBeTruthy();
+  late.r.unmount();
+  resetTip();
+  const gone = await show(-61);
+  expect(gone.text).toBe('No broadcast scheduled');
+  useYtLive.setState({ status: null });
 });
 
 it('says what is next on one line: a short name that may shorten, and a time in its own box that never does', async () => {

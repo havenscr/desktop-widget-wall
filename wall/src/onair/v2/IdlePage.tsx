@@ -2,7 +2,7 @@ import { IconBookmark, IconCheck, IconCircleDashed, IconClockPause, IconNotes, I
 import type { ReactNode } from 'react';
 import { StudioBlock } from '../../studio/StudioBlock';
 import { anyOn, summaryLine, viewOf, type Snapshot } from '../../studio/model';
-import { canChange, useHome } from '../../studio/homeStore';
+import { canChange, homeView, useHome } from '../../studio/homeStore';
 import type { Preset } from '../../studio/home';
 import { useKeyLights } from '../../studio/store';
 import { tip } from '../../ui/HoverTip';
@@ -12,6 +12,7 @@ import { lengthLine, marksLine, whenLine, type LastOnAir } from '../lastOnAir';
 import { clockText, elapsedMs, formatShowTime, startedLine } from '../model';
 import { MODE_LABEL, type PageMode } from '../modes';
 import { useOnAirStore } from '../store';
+import { scheduleView, type LiveStatus } from '../ytlive';
 import { useYtLive } from '../ytliveStore';
 import { useRecorder, useRecorderSync } from './recorderStore';
 import { Head } from './Tiles';
@@ -90,6 +91,15 @@ interface Next {
 
 const nextOnly = (text: string): Next => ({ text, full: text });
 
+/** The Live card's line. A broadcast an hour past its time is no longer next; a late one keeps its time and the hover says it is late. */
+function nextBroadcast(status: LiveStatus | null, now: number): Next {
+  const at = status?.state === 'scheduled' ? status.scheduledAt : null;
+  const view = at === null ? 'gone' : scheduleView(at, now);
+  if (at === null || view === 'gone') return { text: 'No broadcast scheduled', full: 'No broadcast scheduled on YouTube' };
+  const text = `Next: ${clockText(at)} on YouTube`;
+  return { text, full: view === 'late' ? `Starting late on YouTube (scheduled ${clockText(at)})` : text };
+}
+
 /** One Get ready card: the page's name, what is next for it, then the lights its button sets, with the button when the home app has the preset. */
 function ReadyCard({ mode, icon, next, onHold, className }: { mode: PageMode; icon: ReactNode; next: Next; onHold: (m: PageMode) => void; className: string }) {
   const studio = useHome((s) => s.studio);
@@ -100,6 +110,15 @@ function ReadyCard({ mode, icon, next, onHold, className }: { mode: PageMode; ic
   const may = canChange({ studio, readWord, readDone });
   const name = PRESET_NAME[mode];
   const label = MODE_LABEL[mode];
+  // "Not set up" is only said once the home app has listed its presets without this one.
+  const lights = preset ? preset.label : studio ? 'not set up' : 'not known';
+  const why = preset
+    ? `Sets the lights to ${preset.label}.`
+    : studio
+      ? `Needs a home app preset named ${name}.`
+      : homeView({ studio, readWord, readDone }) === 'absent'
+        ? 'No home app gives the wall its lights presets.'
+        : 'The home app has not answered, so its lights presets are not known.';
   return (
     <section className={`panel oa2-b oa2-ready ${className}`} aria-label={`Get ready for ${label}`}>
       <Head label={label === 'Live' ? 'Live on StreamYard' : label} icon={icon} />
@@ -109,8 +128,8 @@ function ReadyCard({ mode, icon, next, onHold, className }: { mode: PageMode; ic
         {next.time !== undefined && <span className="oa2-ready-time"> {next.time}</span>}
       </div>
       <div className="oa2-ready-foot">
-        <span className="oa2-ready-does" {...tip(preset ? `Sets the lights to ${preset.label}.` : `Needs a home app preset named ${name}.`)}>
-          Lights: {preset ? preset.label : 'not set up'}
+        <span className="oa2-ready-does" {...tip(why)}>
+          Lights: {lights}
         </span>
         {preset && (
           <button
@@ -209,7 +228,7 @@ export function IdlePage({ now, last, onHold }: { now: number; last: LastOnAir |
   const recorderOpen = useRecorder((s) => s.open);
   const recorder = recorderOpen === null ? 'Recorder not known' : recorderOpen ? 'Recorder open' : 'Recorder not open';
   const recNext = nextOnly(recorder);
-  const liveNext: Next = status?.state === 'scheduled' && status.scheduledAt !== null ? nextOnly(`Next: ${clockText(status.scheduledAt)} on YouTube`) : { text: 'No broadcast scheduled', full: 'No broadcast scheduled on YouTube' };
+  const liveNext = nextBroadcast(status, now);
   const meetAt = meeting ? clockText(Date.parse(meeting.start)) : '';
   const meetNext: Next = meeting ? { text: meeting.title, time: meetAt, full: `Next: ${meeting.title}, ${meetAt}` } : nextOnly('No meeting with a join link');
   return (
