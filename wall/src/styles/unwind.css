@@ -1265,6 +1265,11 @@
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
+/* Inside the row: the list cuts what stands above its first row. */
+.w-list .w-play:focus-visible,
+.w-list .w-mini:focus-visible {
+  outline-offset: -3px;
+}
 .w-row.editing {
   gap: 10px;
   padding-left: 10px;
@@ -5613,6 +5618,9 @@ button.sp-qrow:hover {
   /* If the five tabs ever outgrow the card they scroll inside the row, never the page sideways. */
   overflow-x: auto;
   scrollbar-width: none;
+  /* The tabs hang 1 px under the row: room for it, or the picked tab's ring loses its foot. */
+  margin-bottom: -1px;
+  padding-bottom: 1px;
 }
 .mu-places::-webkit-scrollbar {
   display: none;
