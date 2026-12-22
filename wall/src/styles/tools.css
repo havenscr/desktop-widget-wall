@@ -122,7 +122,8 @@
 }
 .tools-tab:focus-visible {
   outline: 3px solid var(--cyan);
-  outline-offset: 2px;
+  /* Inside the tab: the rail scrolls, so an outer ring is cut at the left and the top. */
+  outline-offset: -3px;
 }
 .tools-tabtext {
   flex: 1;

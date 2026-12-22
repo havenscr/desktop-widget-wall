@@ -999,6 +999,8 @@
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
+/* The lane chips draw their resting outline, and clear it when picked; the ring must win over both. */
+.tb-addlanes .tb-addchip:focus-visible,
 .tb-addchip:focus-visible,
 .tb-addgo:focus-visible {
   outline: 3px solid var(--cyan);

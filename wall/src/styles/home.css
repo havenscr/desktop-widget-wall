@@ -635,10 +635,14 @@
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01)), rgba(10, 7, 28, 0.96);
   border: 1px solid var(--line);
   border-radius: 26px;
-  transition: opacity 600ms ease;
 }
-/* Not live: the card dims and its writes are off; the heading's amber line says why. */
-.sound.stale .sound-panel {
+@media (prefers-reduced-motion: no-preference) {
+  .sound-panel > * {
+    transition: opacity 600ms ease;
+  }
+}
+/* Not live: what the card holds dims and its writes are off; the heading's amber line says why. The card itself stays solid, or the mountain shows through. */
+.sound.stale .sound-panel > * {
   opacity: 0.55;
 }
 .sound-plays {
