@@ -104,11 +104,16 @@ python3 scripts/leak-scan.py $args bundle --dist wall/dist --exe path/to/Setup.e
 ```
 
 The first three must be clean. The last one always exits 1: library code inside the program and
-Microsoft's WebView2 setup match four generic rules (`email address`, `cloud-id guid`, `secret
-bearer`, `secret assignment`). The job counts those matches and lets them pass, inside the installer
-only. A word list hit or a hit of any other rule stops the release. So an address, an id or a token
-that is only in the program, and in neither the source nor the web files, shows as a higher count and
-does not stop it. A word list entry of three letters can match by chance in compressed data.
+Microsoft's WebView2 setup match four generic rules. The job lets these pass, inside the installer
+only: `email address` and `cloud-id guid` are only counted; `secret bearer` and `secret assignment`
+have a reviewed ceiling each, `MAX_SECRET_BEARER` and `MAX_SECRET_ASSIGNMENT` in `release.yml`. A word
+list hit, a hit of any other rule, or a count over a ceiling stops the release. So an address or an id
+that is only in the program, and in neither the source nor the web files, does not stop it. A word
+list entry of three letters can match by chance in compressed data.
+
+The job's log is public and shows rule names and counts only. To see where a hit is, run the same
+command locally and read `report.txt`; never paste it into an issue. Raise a ceiling only when every
+match in that report is library text. When the scan does not pass, the run's files are deleted.
 
 `bundle` needs `--dist`. Tauri stores the web files brotli-compressed inside the exe, so a string
 scan of the exe alone cannot see them; the built folder is scanned file by file with every
