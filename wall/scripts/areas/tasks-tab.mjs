@@ -844,7 +844,8 @@ export default {
       variant('Editor, open on a card', '', { click: ALL + ' >> ' + Q2_FIRST }),
       variant('Editor, a 10-item checklist', 'subs=10', { click: ALL + ' >> ' + Q2_FIRST }),
       variant('Editor, open on a long title', 'board=long', { click: ALL + ' >> .tb-lane[data-lane=q3] .tb-row:nth-child(1) .tb-main' }),
-      variant('Editor, Save moves the card', '', { click: ALL + ' >> ' + Q2_FIRST + ' >> .tb-ed-card .mtk-quad[data-q=q4] >> .tb-ed-card .mtk-btn-go' }),
+      // The saved card takes focus in its new lane, which has more rows than fit and so grows: read once it has grown, not on the way.
+      variant('Editor, Save moves the card', '', { checks: GROWN, viewportOnly: true, late: true, click: ALL + ' >> settle:.main >> ' + Q2_FIRST + ' >> .tb-ed-card .mtk-quad[data-q=q4] >> .tb-ed-card .mtk-btn-go' }),
       variant('Editor, Cancel writes nothing', '', { click: ALL + ' >> ' + Q2_FIRST + ' >> .tb-ed-card .mtk-quad[data-q=q4] >> .tb-ed-card .mtk-btn:not(.mtk-btn-go)' }),
       variant('Editor, a failed save stays open with its reason', 'editfail=1', { click: ALL + ' >> ' + Q2_FIRST + ' >> type:.tb-ed-card .mtk-ed-name=' + LONG_TEXT.slice(0, 120) + ' >> .tb-ed-card .mtk-btn-go' }),
       variant('Sweep, the Friday chip beside Find', 'sweep=on'),
