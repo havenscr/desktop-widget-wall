@@ -215,6 +215,23 @@ function measureTasks() {
           const hit = document.elementFromPoint(x, y);
           if (!hit || hit.closest('.tb-lane') !== lanes[i]) { fails.push('tasks: something lies over the grown lane, or cuts it, at x ' + r1(x) + ', y ' + r1(y)); break; }
         }
+      // A row menu asked for in this lane is open, is that row's own, and (the pointer has left by now) is what keeps the lane grown.
+      const asked = (/ctx:([^>]+)/.exec(new URLSearchParams(location.search).get('click') || '') || [])[1];
+      if (asked) {
+        const menu = document.querySelector('.tm-menu:not(.tm-fly)');
+        const mb = menu && menu.getBoundingClientRect();
+        const main = document.querySelector(asked.trim());
+        if (!mb || mb.width < 1 || mb.height < 1 || getComputedStyle(menu).visibility !== 'visible') fails.push('tasks: the row menu is not open over the grown lane');
+        else if (!main || !lanes[i].contains(main) || menu.getAttribute('aria-label') !== (main.getAttribute('aria-label') || '').replace(/^Edit /, 'Actions for ')) fails.push('tasks: the open row menu is not the one of the row that asked for it');
+      }
+      // Scrolled to its end before it grew: the last row is still where the resting lane's foot had it, with no fade over the blank room under it.
+      if (/scroll:[^>]*=99999/.test(new URLSearchParams(location.search).get('click') || '')) {
+        const foot = list.getBoundingClientRect().bottom - (b.height - boxes[(i + 1) % 4].height);
+        const end = last.getBoundingClientRect().bottom;
+        if (Math.abs(end - foot) > 1.5) fails.push('tasks: the rows moved ' + r1(end - foot) + ' px when the lane scrolled to its end grew');
+        const mask = getComputedStyle(list).maskImage || getComputedStyle(list).webkitMaskImage;
+        if (mask && mask !== 'none') fails.push('tasks: a grown lane at the end of its rows still fades along its foot');
+      }
       for (let p = lanes[i].parentElement; p && !p.classList.contains('stage'); p = p.parentElement)
         if (getComputedStyle(p).overflowY !== 'visible' && p.getBoundingClientRect().bottom < b.bottom - 0.5) { fails.push('tasks: ' + (String(p.className).split(' ')[0] || p.tagName) + ' cuts the foot of the grown lane'); break; }
     } else if (grownAt >= 0 || Math.abs(b.height - heights[0]) > 1) fails.push('tasks: a lane whose rows all fit grew');
@@ -412,7 +429,8 @@ function measureTasks() {
   // with the reason whole.
   {
     const dlg = document.querySelector('.tb-ed-card[role="dialog"]');
-    const opened = /\.tb-main(\s*>>|\s*$)/.test(clickQ) && !/ctx:[^>]*$/.test(clickQ);
+    // A right-click on a card opens its row menu, not the editor.
+    const opened = /\.tb-main(\s*>>|\s*$)/.test(clickQ.replace(/ctx:[^>]*/g, ''));
     const saveRun = /mtk-btn-go\s*$/.test(clickQ);
     const cancelRun = /mtk-btn:not\(\.mtk-btn-go\)\s*$/.test(clickQ);
     const failRun = /editfail=1/.test(location.search);
@@ -806,7 +824,8 @@ export default {
       variant('All, pointer on Neither, grown', 'board=many', { click: ALL + ' >> rest:.tb-lane[data-lane=q4] >> settle:.main', checks: GROWN, viewportOnly: true, late: true }),
       variant('All, pointer on Important, grown, Watt behind it', 'board=many&wattspot=1700', { click: ALL + ' >> rest:.tb-lane[data-lane=q3] >> settle:.main', checks: GROWN, viewportOnly: true, late: true }),
       variant('All, pointer on a grown lane scrolled part way', 'board=many', { click: ALL + ' >> scroll:.tb-lane[data-lane=q3] .tb-list=200 >> rest:.tb-lane[data-lane=q3] >> settle:.main', checks: GROWN, viewportOnly: true, late: true }),
-      variant('All, a grown lane with its row menu open', 'board=many', { click: ALL + ' >> rest:.tb-lane[data-lane=q3] >> settle:.main >> settle:.main >> settle:.main >> ctx:.tb-lane[data-lane=q3] .tb-row:nth-child(4) .tb-main', checks: GROWN, viewportOnly: true, late: true }),
+      variant('All, pointer on a grown lane scrolled to its end', 'board=many', { click: ALL + ' >> scroll:.tb-lane[data-lane=q3] .tb-list=99999 >> rest:.tb-lane[data-lane=q3] >> settle:.main', checks: GROWN, viewportOnly: true, late: true }),
+      variant('All, a grown lane held by its row menu after the pointer left', 'board=many', { click: ALL + ' >> rest:.tb-lane[data-lane=q3] >> settle:.main >> settle:.main >> settle:.main >> ctx:.tb-lane[data-lane=q3] .tb-row:nth-child(4) .tb-main >> leave:.tb-lane[data-lane=q3]', checks: GROWN, viewportOnly: true, late: true }),
       variant('All, pointer on a lane whose rows fit', 'board=many', { click: ALL + ' >> rest:.tb-lane[data-lane=q1] >> settle:.main', late: true }),
       variant('All, a lane overflows, scrolled part way', 'board=many', { click: ALL + ' >> scroll:.tb-lane[data-lane=q3] .tb-list=200' }),
       variant('All, a lane overflows, scrolled to its end', 'board=many', { click: ALL + ' >> scroll:.tb-lane[data-lane=q3] .tb-list=99999' }),
@@ -856,6 +875,8 @@ export default {
       'tasktab-grow-see-through': { css: '.tb-lane.grown { background-color: rgba(10, 7, 28, 0.5) !important; }', expect: /^ *FAIL tasks: the grown lane is see-through/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on Important, grown' },
       'tasktab-grow-cut': { css: '.tb-lanes { overflow: hidden !important; }', expect: /^ *FAIL tasks: (something lies over the grown lane, or cuts it|tb-lanes cuts)/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on Important, grown' },
       'tasktab-grow-corners': { css: '.tb-lane.grown { border-radius: 0 !important; }', expect: /^ *FAIL tasks: the grown lane lost its round corners/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on Neither, grown' },
+      'tasktab-grow-no-menu': { css: '.tm-menu { display: none !important; }', expect: /^ *FAIL tasks: the row menu is not open over the grown lane/m, appliesTo: (v) => v.name === 'Tasks, All, a grown lane held by its row menu after the pointer left' },
+      'tasktab-grow-rows-jump': { css: '.tb-list { padding-bottom: 0 !important; }', expect: /^ *FAIL tasks: the rows moved [\d.]+ px when the lane scrolled to its end grew/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on a grown lane scrolled to its end' },
       'tasktab-grow-moves-others': { css: '.tb-lanes { grid-template-rows: auto !important; } .tb-lane { height: auto !important; min-height: 588px !important; }', expect: /^ *FAIL tasks: lane \d at x .* is outside the band/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on Important, grown' },
       'tasktab-card-heights-differ': {
         css: '.tb-row[data-task=b5] .tb-main { height: 90px !important; }',
