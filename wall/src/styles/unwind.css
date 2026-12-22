@@ -5361,9 +5361,9 @@ button.sp-qrow:hover {
   padding: 0 6px;
   cursor: pointer;
 }
-/* Inside the button: the scrolling body cuts an outer ring at its edges. */
-.u-op-btn:focus-visible,
-.u-op-wseg:focus-visible {
+/* Inside the button: the scrolling body cuts an outer ring at its edges. Named under .u-pop to win over the popover's own focus rule. */
+.u-pop .u-op-btn:focus-visible,
+.u-pop .u-op-wseg:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
 }
