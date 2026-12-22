@@ -41,7 +41,7 @@ const MINI_ICONS = { mail: IconMail, chat: IconMessage, file: IconFile, folder: 
 const MARK_ICONS = { y: IconCheck, n: IconX, q: IconQuestionMark } as const;
 
 /** The brief's quiet line (and Retry or Connect) in the card's foot; nothing when the brief has nothing to say there. */
-function BriefNote({ view, retry }: { view: BriefViewModel; retry: () => void }) {
+export function BriefNote({ view, retry }: { view: BriefViewModel; retry: () => void }) {
   const line = view.stale ? REFRESH_LINE : view.mode === 'empty' ? null : view.line;
   if (!line) return null;
   if (view.mode === 'off' && line === OFF_LINE) return <BriefConnect onChanged={retry} />;
@@ -500,7 +500,7 @@ function readerItem(out: BriefOut, r: { at: string | null; thread: string | null
 /** The question Ask about this thread puts in the Ask field. Fixed words only: no subject or sender text. */
 export const THREAD_QUESTION = 'What is the latest in this thread, and what do I need to do about it?';
 
-export function Island({ details, briefKey = null, meeting, label = null, upNext, onPick }: { details: MeetingDetails | null | undefined; briefKey?: string | null; meeting?: Meeting; label?: string | null; upNext?: Meeting; onPick?: (id: string) => void }) {
+export function Island({ details, briefKey = null, meeting, label = null, upNext, onPick, idle, clearDay }: { idle?: ReactNode; clearDay?: boolean; details: MeetingDetails | null | undefined; briefKey?: string | null; meeting?: Meeting; label?: string | null; upNext?: Meeting; onPick?: (id: string) => void }) {
   // "The same meeting" is its occurrence (account, start, end and a title hash). `briefKey` is the action key the native side renews on every
   // read: it goes to native calls only, so a renewed key never closes the reader or empties the brief.
   const at = meeting && briefKey ? occurrenceKey(meeting) : briefKey;
@@ -534,7 +534,7 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
   const setAskView = useAskStore((x) => x.setMeetView);
   // Editor A, the owed item's Add, the wrap-up after a call and Catch up take the card's place; the Tasks button swaps the brief's right column.
   const readerOpen = !!reader && isV2(brief.out) && !!readerItem(brief.out, reader, at);
-  const tasks = useIslandTasks({ briefKey, meeting, upNext, out: isV2(brief.out) ? brief.out : null, onAir, readerOpen });
+  const tasks = useIslandTasks({ briefKey, meeting, upNext, out: isV2(brief.out) ? brief.out : null, onAir, readerOpen, clearDay });
   // A task card (the owed item's editor or Add, the wrap-up, Catch up) shows whatever state the brief is in: no meeting
   // picked, a brief still building, or none on file. An editor or an owed item's Add also stays while On Air is live.
   if (tasks.card && (!onAir || tasks.cardKind === 'owed' || tasks.cardKind === 'ask')) {
@@ -544,6 +544,8 @@ export function Island({ details, briefKey = null, meeting, label = null, upNext
       </section>
     );
   }
+  // With no meeting, a quiet day draws its own card here (or none); the task cards above still come first.
+  if (!meeting && idle !== undefined) return idle;
   if (meeting && !onAir && brief.out?.state === 'building' && !brief.gaveUp && !brief.err) {
     return (
       <section className="panel meet-island mb-card" aria-label="Meeting notes">

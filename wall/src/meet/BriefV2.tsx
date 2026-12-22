@@ -248,7 +248,7 @@ function NotePop({ initial, onSave, onClose }: { initial: string; onSave: (t: st
   );
 }
 
-function Popover({ pop, m, s, set, onClose, all }: { pop: Exclude<Pop, null>; m: CardModel; s: Sharpen; set: (c: Partial<Sharpen>) => void; onClose: () => void; all: ThreadRow[] }) {
+export function Popover({ pop, m, s, set, onClose, all }: { pop: Exclude<Pop, null>; m: Pick<CardModel, 'recurring'>; s: Sharpen; set: (c: Partial<Sharpen>) => void; onClose: () => void; all: ThreadRow[] }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -259,7 +259,7 @@ function Popover({ pop, m, s, set, onClose, all }: { pop: Exclude<Pop, null>; m:
     };
     const down = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (ref.current && !ref.current.contains(t) && !(t instanceof Element && t.closest('.mb-sharp'))) onClose();
+      if (ref.current && !ref.current.contains(t) && !(t instanceof Element && t.closest('.mb-sharp, .meet-nd-foot'))) onClose();
     };
     document.addEventListener('keydown', key);
     document.addEventListener('pointerdown', down);

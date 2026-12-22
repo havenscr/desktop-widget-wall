@@ -11,7 +11,9 @@ import {
   REFRESH_MS,
   TICK_MS,
   TIMED_OUT,
+  allRead,
   needsSignIn,
+  nextMeeting,
   signInMessage,
   type MeetAccount,
   type MeetData,
@@ -39,6 +41,8 @@ export interface MeetState {
   retryAt: number | null;
   /** When the next normal poll runs, or null while Meet is not polling. */
   pollAt: number | null;
+  /** How many reads at the normal pace found every account answering and no meeting; the next day read follows each. */
+  quietReads: number;
   now: number;
   /** Account id while a sign-in is waiting for the browser. */
   signingIn: string | null;
@@ -96,7 +100,10 @@ export function useMeet(always = false): MeetState {
   const [signingIn, setSigningIn] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const mounted = useRef(false);
+  const [quietReads, setQuietReads] = useState(0);
   const inFlight = useRef(false);
+  /** A read other than a fast retry was asked for, so the read that serves it may count as a quiet one. */
+  const normalAsked = useRef(false);
   const queued = useRef(false);
   const signingRef = useRef<string | null>(null);
   const onRef = useRef(false);
@@ -105,7 +112,7 @@ export function useMeet(always = false): MeetState {
   const seqRef = useRef(0);
   /** Accounts that did not answer in time or failed outright, shown instead of "checking". */
   const overrides = useRef<Record<string, MeetAccount>>({});
-  const refreshRef = useRef<() => Promise<void>>(async () => undefined);
+  const refreshRef = useRef<(fast?: boolean) => Promise<void>>(async () => undefined);
 
   useEffect(() => {
     mounted.current = true;
@@ -131,7 +138,7 @@ export function useMeet(always = false): MeetState {
     fastTimer.current = setTimeout(() => {
       fastStep.current += 1;
       setRetryAt(null);
-      void refreshRef.current();
+      void refreshRef.current(true);
     }, delay);
   }, []);
 
@@ -142,6 +149,8 @@ export function useMeet(always = false): MeetState {
   // once. The stale flag and the last good time come only from answers that were applied.
   const readOnce = useCallback(async () => {
     const cur: { shown: MeetData | null; stale: boolean } = { shown: null, stale: false };
+    const normal = normalAsked.current;
+    normalAsked.current = false;
     /** Apply an answer unless a newer one is already shown. `answered` is the account it answers for. */
     const show = (next: MeetData, answered?: string): boolean => {
       if (typeof next.seq === 'number') {
@@ -212,6 +221,7 @@ export function useMeet(always = false): MeetState {
       const done = cur.shown;
       planFastRetry((done?.accounts ?? []).some((x) => x.state === 'unavailable'));
       if (!cur.stale && done?.accounts.some((x) => x.state === 'ok')) setLastOk(Date.now());
+      if (normal && !cur.stale && done && allRead(done.accounts) && !nextMeeting(done.meetings, Date.now())) setQuietReads((n) => n + 1);
     } catch (e) {
       if (!mounted.current) return;
       const t = text(e);
@@ -223,7 +233,8 @@ export function useMeet(always = false): MeetState {
 
   // One read at a time. A read requested while one runs queues a single re-run, so a
   // request made right after sign-in is never dropped.
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (fast = false) => {
+    if (!fast) normalAsked.current = true;
     if (inFlight.current) {
       queued.current = true;
       return;
@@ -354,5 +365,5 @@ export function useMeet(always = false): MeetState {
     };
   }, [data, known]);
 
-  return { status, data, lastOk, lastKnown, stale, tried, retryAt, pollAt, now, signingIn, notice, signIn, cancelSignIn, signOut, refresh: () => void refresh(), join };
+  return { status, data, lastOk, lastKnown, stale, tried, retryAt, pollAt, quietReads, now, signingIn, notice, signIn, cancelSignIn, signOut, refresh: () => void refresh(), join };
 }

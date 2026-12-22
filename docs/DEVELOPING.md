@@ -176,6 +176,14 @@ way: no default address, no secret in the repository.
 `meet.json` sits next to `feeds.json`. It holds no secrets (tokens stay in Credential
 Manager). The reader is `parse_config` in `src-tauri/src/wall2_meet/mod.rs`.
 
+When every calendar answered and nothing is in the next 24 hours, Meet asks `wall2_meet_ahead`
+for the next day with meetings, up to 7 days ahead (`wall/src/meet/useNextDay.ts`). It follows
+reads at the normal pace only, never the fast retry. An answer that is not complete, or a failed
+read, leaves the plain empty page: never say a day is free for an account that did not answer.
+Its keys start with `a`, apart from the next-meetings and day keys. `wall2_meet_new_meeting`
+opens Teams on a new meeting and takes no arguments. Mocks: `?meet=ahead`, `ahead1`, `ahead9`,
+`aheadnone`, `aheadfail`, `mixednone`, with `?brief=ahead` and `?followups=5`.
+
 ```json
 {
   "openIn": "desktop",

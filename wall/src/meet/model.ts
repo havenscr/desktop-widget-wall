@@ -188,6 +188,11 @@ export function accountWords(state: AccountState, reason: string | undefined | n
   return state === 'unavailable' ? unavailableWords(reason) : statusWord(state);
 }
 
+/** Every account answered its last read, so an empty list really means no meetings. */
+export function allRead(accounts: readonly MeetAccount[]): boolean {
+  return accounts.length > 0 && accounts.every((a) => a.state === 'ok');
+}
+
 /** True when no account could be read: at least one account, none connected, none still being asked. */
 export function calendarNotAvailable(accounts: readonly { state: AccountState }[]): boolean {
   return accounts.length > 0 && accounts.every((a) => a.state !== 'ok' && a.state !== 'checking');
