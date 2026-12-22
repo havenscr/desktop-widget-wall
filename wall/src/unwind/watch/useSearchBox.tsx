@@ -76,6 +76,8 @@ export function useSearchBox({ setText, toField, onSaved }: { setText: (text: st
     dropOffer();
     // A pasted @name is looked up first (signed in only); the refusal line says so when signed out.
     if (!parsed.ok && parsed.handle) {
+      // An older line goes now: its timer has just been stopped, and an answer that comes too late touches nothing.
+      setError(null);
       const mine = turn.current;
       const search = searchTurn();
       void st.addHandle(parsed.handle).then((refused) => {

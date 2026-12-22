@@ -128,6 +128,16 @@ describe('A: a name still being looked up', () => {
       expect(box().value).toBe('night');
       expect(useWatchSearch.getState()).toMatchObject({ open: true, query: 'night' });
     });
+    it(`takes an older refusal away when the name is tried again, in ${where}`, async () => {
+      const box = await start();
+      await act(async () => refuse('not-found'));
+      await flush();
+      expect(document.querySelectorAll('.w-err').length).toBeGreaterThan(0);
+      await send(box());
+      await type(box(), 'nig');
+      await answer();
+      expect(document.querySelectorAll('.w-err')).toHaveLength(0);
+    });
     it(`leaves words typed since alone, and a refusal then says nothing, in ${where}`, async () => {
       const box = await start();
       await type(box(), 'nig');
