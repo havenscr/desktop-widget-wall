@@ -209,8 +209,15 @@ function measureClear() {
     for (let k = 1; k < parts.length; k++) if (parts[k].left < parts[k - 1].right - 0.5) hits.push(`row ${i + 1}: part ${k + 1} overlaps the one before it`);
     if (lb && parts.at(-1).right > lb.right + 0.5) hits.push(`row ${i + 1} runs past the list`);
   }
+  // Text under 16 px in what this page adds: the hero and the next day card. The right card is the Follow-ups card, as on any day.
+  const small = [];
+  for (const root of document.querySelectorAll('.meet .meet-hero, .meet .meet-nd')) for (const e of root.querySelectorAll('*')) {
+    if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const size = parseFloat(getComputedStyle(e).fontSize);
+    if (size < 15.95) small.push(`text under 16 px: ${size}px "${e.textContent.trim().slice(0, 24)}"`);
+  }
   return {
-    present: true, words: bx('.meet .meet-clear-words'), keys: bx('.meet .meet-keys'), lights: bx('.meet .meet-lights'), island: bx('.meet .meet-nd'), later: bx('.meet .meet-later'),
+    present: true, small, words: bx('.meet .meet-clear-words'), keys: bx('.meet .meet-keys'), lights: bx('.meet .meet-lights'), island: bx('.meet .meet-nd'), later: bx('.meet .meet-later'),
     head: bx('.meet .meet-nd-hd'), list: bx('.meet .meet-nd-rows'), first: bx('.meet .meet-nd-first'), foot: bx('.meet .meet-nd-foot'), pop: bx('.meet .meet-nd .mb-pop'),
     rows: rows.length, heights: rows.map((e) => r1(e.getBoundingClientRect().height)), scrolls: !!list && list.scrollHeight > list.clientHeight + 1 && getComputedStyle(list).overflowY === 'auto', cut: !!list && list.scrollHeight > list.clientHeight + 1,
     buttons: [...document.querySelectorAll('.meet .meet-nd-foot .meet-btn, .meet .meet-nd-note .meet-btn')].map((e) => r1(e.getBoundingClientRect().height)), hits,
@@ -317,7 +324,7 @@ export default {
           else if ([got.l - l, got.t - t, got.r - r, got.b - b].some((d) => Math.abs(d) > 2)) fail(`${name} is at x ${got.l} to ${got.r}, y ${got.t} to ${got.b}, planned x ${l} to ${r}, y ${t} to ${b}`);
         };
         at('the hero', m.boxes.hero, [124, 24, 944, 510]);
-        for (const x of [...m.overlaps, ...m.out, ...m.heroParts, ...m.small.slice(0, 4), ...m.controls.slice(0, 4), ...m.narrow, ...c.hits.slice(0, 4)]) fail(x);
+        for (const x of [...m.overlaps, ...m.out, ...m.heroParts, ...c.small.slice(0, 4), ...m.controls.slice(0, 4), ...m.narrow, ...c.hits.slice(0, 4)]) fail(x);
         if (m.clockShown) fail('the frame clock is drawn on Meet (the hero draws the time)');
         if (c.keys && c.words.r > c.keys.l + 0.5) fail(`the words reach x ${c.words.r}, into the keys at x ${c.keys.l}`);
         if (c.words.b > m.boxes.hero.b + 0.5) fail(`the words end at y ${c.words.b}, past the hero`);
@@ -397,6 +404,7 @@ export default {
     },
     breaks: {
       'meet-clear-rows-push': { css: '.meet .meet-nd-rows { flex: none !important; }', expect: /^ *FAIL meet clear day: (First up starts at|the keys start at|the keys end at)/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[2][0] },
+      'meet-clear-text-size': { css: '.meet .meet-nd-p { font-size: 13px !important; }', expect: /^ *FAIL meet clear day: text under 16 px: /m, appliesTo: (v) => v.name === CLEAR_VARIANTS[0][0] },
       'meet-clear-words-wide': { css: '.meet .meet-clear-words { width: 420px !important; }', expect: /^ *FAIL meet clear day: the words reach x /m, appliesTo: (v) => v.name === CLEAR_VARIANTS[0][0] },
       'tilebar-meet': { css: '.st-name, .st-tg-sw { padding-bottom: 0 !important; } .st-track, .st-bar { bottom: 8px !important; }', expect: /^ *FAIL meet tiles: tile ".*" text \(with descenders\) ends/m, appliesTo: (v) => v.name.includes('studio lights on') },
       'meet-key-narrow': { css: '.meet .meet-hero .meet-key { width: 80px !important; }', expect: /^ *FAIL meet layout: key size: /m, appliesTo: (v) => v.name === VARIANTS[1][0] },
