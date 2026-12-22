@@ -85,6 +85,8 @@ const STANDS = [
   { line: /^the first card \.w-card starts at y 20,/, why: 'four whole list rows and 12 px over the keys row leave the Watch card no 4 px to give' },
   { line: /^the heading of \.meet-later starts 25 px into its card and that of \.meet-island 31 px$/, why: 'the narrow right card keeps a 24 px edge: its rows and forms are fitted to that width' },
   { line: /^the heading of \.oa2-livenotes starts 31 px into its card and that of \.oa2-comments 25 px$/, why: 'the notes are read from afar and keep the wide edge; the comment rows are fitted to the narrow one' },
+  { line: /^\.u-centre lies 230 px over \.sp-card$/, why: 'the library card floats over the frame of the middle column; what stands in that column ends 30 px before the card' },
+  { line: /^\.sp-card lies 540 px over \.u-right$/, why: 'the same card is wider than the right column and lies on its frame, which is empty there' },
 ];
 
 // Runs in the page, so all it needs stands inside it.
@@ -153,8 +155,9 @@ function measurePageLayout() {
   const heads = [];
   for (const c of cards) {
     if (!c.e.matches('.meet-island, .meet-later, .shelf-captures, .shelf-side, .oa2-comments, .oa2-livenotes, .tools-drawer')) continue;
-    const first = [c.e, ...c.e.querySelectorAll('*')].find((e) => shown(e) && words(e).length && e.getBoundingClientRect().top - c.t < 60);
-    if (!first) continue;
+    // The first words wherever they stand: a heading that slid down is a fault, not a card without one.
+    const first = [c.e, ...c.e.querySelectorAll('*')].find((e) => shown(e) && words(e).length);
+    if (!first) { heads.push({ card: c.name, none: true }); continue; }
     const mark = document.createElement('i');
     mark.style.cssText = 'display:inline-block;width:0;height:0;margin:0;padding:0;border:0;position:static';
     // The mark and the words share one inline box: straight in a flex heading the mark would be an item of its own and add a gap.
@@ -395,17 +398,23 @@ const ASKS = {
   gaps: {
     ok: `gaps between cards are among ${GAPS.join(', ')} px`,
     faults: (m) => {
-      // A column that holds a card gives way to it.
-      const columns = m.columns.filter((o) => !m.cards.some((c) => o.l <= c.l + 0.5 && o.r >= c.r - 0.5));
-      const row = [...columns.map((c) => ({ ...c, column: true })), ...m.cards].sort((a, b) => a.l - b.l);
       const out = [];
+      // No two may touch or overlap, frames of columns too, unless one stands under the other or holds it.
+      const holds = (o, c) => o.l <= c.l + 0.5 && o.r >= c.r - 0.5 && o.t <= c.t + 0.5 && o.b >= c.b - 0.5;
+      const every = [...m.columns, ...m.cards].sort((a, b) => a.l - b.l);
+      every.forEach((a, i) => {
+        for (const b of every.slice(i + 1)) {
+          const lap = Math.round((a.r - b.l) * 10) / 10;
+          if (lap < 0 || a.t >= b.b || b.t >= a.b || holds(a, b) || holds(b, a)) continue;
+          out.push(lap > 0 ? `${a.name} lies ${lap} px over ${b.name}` : `${a.name} touches ${b.name}`);
+        }
+      });
+      // For the distance to the next one, a column that holds a card gives way to it.
+      const row = every.filter((o) => !m.columns.includes(o) || !m.cards.some((c) => o.l <= c.l + 0.5 && o.r >= c.r - 0.5));
       for (let i = 1; i < row.length; i++) {
         const [a, b] = [row[i - 1], row[i]];
         const gap = Math.round((b.l - a.r) * 10) / 10;
-        // A column is only a frame and may lie under a card; two cards side by side may neither touch nor overlap.
-        if (gap <= 0 && (a.column || b.column || a.t >= b.b || b.t >= a.b)) continue;
-        if (gap <= 0) out.push(gap < 0 ? `${a.name} lies ${-gap} px over ${b.name}` : `${a.name} touches ${b.name}`);
-        else if (!GAPS.some((g) => near(g, gap))) out.push(`${a.name} and ${b.name} stand ${gap} px apart`);
+        if (gap > 0 && !GAPS.some((g) => near(g, gap))) out.push(`${a.name} and ${b.name} stand ${gap} px apart`);
       }
       return out;
     },
@@ -413,9 +422,9 @@ const ASKS = {
   heads: {
     ok: 'card headings share one line and one distance from their card',
     faults: (m) => {
-      const out = [];
-      for (const h of m.heads.slice(1)) {
-        const f = m.heads[0];
+      const out = m.heads.filter((h) => h.none).map((h) => `${h.card} shows no heading`);
+      const [f, ...rest] = m.heads.filter((h) => !h.none);
+      for (const h of rest) {
         if (!near(h.base, f.base, 1.5)) out.push(`the heading of ${h.card} stands on y ${h.base} and that of ${f.card} on y ${f.base}`);
         if (!near(h.left, f.left, 1.5)) out.push(`the heading of ${h.card} starts ${h.left} px into its card and that of ${f.card} ${f.left} px`);
       }
@@ -459,6 +468,8 @@ export default {
       'page-card-foot': { css: '.shelf-side { height: 470px !important; align-self: start !important; }', expect: /^ *FAIL page layout, row: the card \.shelf-side ends at y [\d.]+ and \.shelf-captures beside it/m, appliesTo: on('Shelf, typical') },
       'page-gap': { css: '.shelf-centre { gap: 27px !important; }', expect: /^ *FAIL page layout, gaps: \.shelf-captures and \.shelf-side stand 27 px apart/m, appliesTo: on('Shelf, typical') },
       'page-heading-line': { css: '.shelf-side { padding-top: 26px !important; }', expect: /^ *FAIL page layout, heads: the heading of \.shelf-side stands on y /m, appliesTo: on('Shelf, typical') },
+      'page-heading-low': { css: '.shelf-side { padding-top: 60px !important; }', expect: /^ *FAIL page layout, heads: the heading of \.shelf-side stands on y /m, appliesTo: on('Shelf, typical') },
+      'page-heading-none': { css: '.shelf-side * { visibility: hidden !important; }', expect: /^ *FAIL page layout, heads: \.shelf-side shows no heading/m, appliesTo: on('Shelf, typical') },
       'page-heading-side': { css: '.shelf-side { padding-left: 34px !important; }', expect: /^ *FAIL page layout, heads: the heading of \.shelf-side starts /m, appliesTo: on('Shelf, typical') },
       'page-word-cut': { css: '.tasks .task-title { text-overflow: clip !important; }', expect: /^ *FAIL page layout, words: "[^"]*" is cut by /m, appliesTo: on('Work, busy with long words') },
       'page-word-run': { css: '.tb-hd .tb-tot { margin: 0 auto 0 -40px !important; }', expect: /^ *FAIL page layout, words: "[^"]*" runs into "/m, appliesTo: on('Tasks, typical') },
@@ -467,9 +478,11 @@ export default {
       'page-card-dropped': { css: '.shelf-side { margin-top: 50px !important; }', expect: /^ *FAIL page layout, row: the first card \.shelf-side starts at y 74, not 24/m, appliesTo: on('Shelf, typical') },
       'page-card-missing': { css: '.shelf-side { display: none !important; }', expect: /^ *FAIL page layout, row: \.shelf-side is missing from the first row/m, appliesTo: on('Shelf, typical') },
       'page-card-over': { css: '.shelf-side { margin-left: -50px !important; }', expect: /^ *FAIL page layout, gaps: \.shelf-captures lies [\d.]+ px over \.shelf-side/m, appliesTo: on('Shelf, typical') },
+      'page-card-over-column': { css: '.right-wing > .tasks { margin-left: -40px !important; }', expect: /^ *FAIL page layout, gaps: \.lanes lies [\d.]+ px over \.tasks/m, appliesTo: on('Work, typical') },
       'page-line-hidden': { css: '.oa2-livenotes li { height: 26px !important; min-height: 0 !important; overflow: hidden !important; }', expect: /^ *FAIL page layout, words: "[^"]*" is cut by [^\n]* at its foot/m, appliesTo: on('On Air, live') },
       'page-word-icon': { css: '.fy-li > svg { margin-right: -40px !important; }', expect: /^ *FAIL page layout, words: "[^"]*" runs into the icon of /m, appliesTo: on('Shelf, typical') },
       'page-ring-side': { css: '.tools-body { margin: 0 !important; padding: 0 !important; }', expect: /^ *FAIL page layout, cuts: the focus ring of [^\n]* px by \.tools-body/m, appliesTo: on('Tools, Display') },
+      'page-ring-side-faded': { css: '.tools-body { margin: 0 !important; padding: 0 !important; mask-image: linear-gradient(#000 80%, transparent) !important; }', expect: /^ *FAIL page layout, cuts: the focus ring of [^\n]* px by \.tools-body/m, appliesTo: on('Tools, Display') },
       'page-state-off': { query: '&captures=empty', expect: /^ *FAIL page layout, state: nothing on the page says it is "Shelf, typical"[^]*the page shows "Shelf, empty captures"/m, appliesTo: on('Shelf, typical') },
       'page-ring-cut': { css: '.shelf-keys { overflow: hidden !important; }', expect: /^ *FAIL page layout, cuts: the focus ring of /m, appliesTo: on('Shelf, typical') },
     },
