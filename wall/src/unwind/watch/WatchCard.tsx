@@ -31,7 +31,7 @@ import { SongsPage } from './SongsPage';
 import { startWatchCard } from './songsOpen';
 import { closeHistory, closeWatchSearch, isLinkText, openHistory, resetWatchSearch, runWatchSearch, useWatchSearch, wordsProblem } from './searchStore';
 import { HistoryPanel } from './HistoryPanel';
-import { WatchResults } from './WatchSearch';
+import { SearchTools, WatchResults } from './WatchSearch';
 import { ChannelPage } from './ChannelPage';
 import { GroupHeader } from './GroupHeader';
 import { ListChips } from './ListChips';
@@ -637,6 +637,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
       <>
         <div className="u-card-head">
           <span className="u-k">Watch list</span>
+          <SearchTools />
         </div>
         {field}
         {errLine}
@@ -1019,6 +1020,8 @@ export function WatchCard() {
   const page = useWatchSearch((s) => s.page);
   const paged = page !== null && mode === 'list';
   const songs = useWatchSearch((s) => s.songs !== null && s.songs.from !== 'library') && mode === 'list';
+  // The results' own wide panel; a channel page over them has its usual width and the songs page its own.
+  const wide = useWatchSearch((s) => s.wide) && searching && !paged && !songs;
   const recent = useWatchSearch((s) => s.history) && mode === 'list' && !searching && !paged && !songs;
   const empty = mode === 'list' && saved.length === 0 && !draft && !searching && !recent && !paged && !songs;
   // The playlist editor or follow view starting closes a channel page and its way back (so leaving that view later
@@ -1049,7 +1052,7 @@ export function WatchCard() {
   return (
     <section
       ref={setCard}
-      className={`u-card w-card${empty ? ' empty' : ''}${mode === 'edit' || searching || recent || paged || songs ? ' own-tall' : ''}${songs ? ' songs' : ''}${grow.grown ? ' grown' : ''}${closing ? ' closing' : ''}`}
+      className={`u-card w-card${empty ? ' empty' : ''}${mode === 'edit' || searching || recent || paged || songs ? ' own-tall' : ''}${songs ? ' songs' : ''}${wide ? ' wide' : ''}${grow.grown ? ' grown' : ''}${closing ? ' closing' : ''}`}
       style={{ ['--w-collapse' as string]: `${CARD_COLLAPSE_MS}ms` }}
       aria-label="Watch list"
       data-rest={resting ? 'true' : 'false'}

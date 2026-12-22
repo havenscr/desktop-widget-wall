@@ -110,13 +110,13 @@ describe('resetting the Watch search', () => {
   });
 
   it('a click inside the card (sort, view, a result, the box) does not reset', async () => {
-    await clickOn(document.querySelector('.ws-seg button[aria-label="Show the results as a list"]')!);
+    await clickOn(document.querySelector('.ws-seg button[aria-label="Small pictures"]')!);
     await clickOn(document.querySelector('.ws-play')!);
     await clickOn(box());
     await clickOn(document.querySelector('.ws-bar')!);
     expect(document.querySelector('.ws')).not.toBeNull();
     expect(box().value).toBe('night');
-    expect(useWatchSearch.getState().view).toBe('list');
+    expect(useWatchSearch.getState().view).toBe('small');
   });
 
   it('a press inside the card released outside does not reset', async () => {
@@ -126,11 +126,11 @@ describe('resetting the Watch search', () => {
   });
 
   it('the Watch list button resets: box empty, results gone, view kept', async () => {
-    pickView('list');
+    pickView('small');
     await click(document.querySelector('.ws-back')!);
     expect(document.querySelector('.ws')).toBeNull();
     expect(box().value).toBe('');
-    expect(useWatchSearch.getState().view).toBe('list');
+    expect(useWatchSearch.getState().view).toBe('small');
     expect(search).toHaveBeenCalledTimes(1);
   });
 

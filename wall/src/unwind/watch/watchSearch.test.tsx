@@ -8,7 +8,7 @@ import { resetYoutubeStatus } from '../ytmusic/status';
 import { WatchCard } from './WatchCard';
 import { useToolsStore } from '../../tools/store';
 import { OWN_KEY, resetOwnLists, useOwnLists } from './ownLists';
-import { SEARCH_SORT_KEY, SEARCH_VIEW_KEY, closeWatchSearch, isLinkText, loadSort, loadView, pickView, useWatchSearch, wordsProblem } from './searchStore';
+import { SEARCH_SORT_KEY, SEARCH_VIEW_KEY, SEARCH_WIDE_KEY, closeWatchSearch, isLinkText, loadSort, loadView, loadWide, pickView, useWatchSearch, wordsProblem } from './searchStore';
 import { SAVED_KEY } from './saved';
 import { resetWatch, useWatchStore } from './store';
 import { asMixed } from './testMixed';
@@ -42,7 +42,7 @@ beforeEach(() => {
   localStorage.setItem(SAVED_KEY, JSON.stringify([{ kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }]));
   resetWatch();
   closeWatchSearch();
-  useWatchSearch.setState({ view: loadView(), sort: loadSort() });
+  useWatchSearch.setState({ view: loadView(), wide: loadWide(), sort: loadSort() });
   resetYoutubeStatus();
   useToolsStore.setState({ open: false });
   useSignalStore.setState({ call: null });
@@ -104,7 +104,7 @@ describe('the Watch card search', () => {
     expect(screen.getByText('Results for \u201csynthwave night drive\u201d')).toBeTruthy();
     expect(document.querySelector('.mu-sort')?.textContent).toBe('Sort: Best match');
     expect(screen.getByText('87 searches left today')).toBeTruthy();
-    expect(document.querySelector('.ws-grid')).toBeTruthy();
+    expect(document.querySelector('.ws-grid.large')).toBeTruthy();
     expect(document.querySelectorAll('.ws-item')).toHaveLength(4);
   });
 
@@ -121,9 +121,9 @@ describe('the Watch card search', () => {
     await click(document.querySelector('.mu-sort')!);
     await click([...document.querySelectorAll('[role="option"]')][2]!);
     expect([...document.querySelectorAll('.ws-title')].map((e) => e.textContent)).toEqual(['Clip 4', 'Clip 3', 'Clip 2', 'Clip 1']);
-    await click(screen.getByLabelText('Show the results as a list'));
-    expect(document.querySelector('.ws-list')).toBeTruthy();
-    expect(localStorage.getItem(SEARCH_VIEW_KEY)).toBe('list');
+    await click(screen.getByLabelText('Small pictures'));
+    expect(document.querySelector('.ws-grid.small')).toBeTruthy();
+    expect(localStorage.getItem(SEARCH_VIEW_KEY)).toBe('small');
     expect(localStorage.getItem(SEARCH_SORT_KEY)).toBe('longest');
     // A new search opens in the last view and sort.
     await click(screen.getByText('‹ Watch list'));
@@ -131,8 +131,81 @@ describe('the Watch card search', () => {
     await type('other words');
     await click(mainButton());
     expect(search).toHaveBeenCalledTimes(2);
-    expect(document.querySelector('.ws-list')).toBeTruthy();
+    expect(document.querySelector('.ws-grid.small')).toBeTruthy();
     expect(document.querySelector('.mu-sort')?.textContent).toBe('Sort: Longest');
+  });
+
+  it('opens and closes the wide panel, remembers it, and keeps it to the results', async () => {
+    card();
+    await type('night');
+    await click(mainButton());
+    const wide = () => screen.getByLabelText('Wide panel');
+    const onCard = () => document.querySelector('.w-card')!.classList.contains('wide');
+    expect(onCard()).toBe(false);
+    expect(wide().getAttribute('aria-pressed')).toBe('false');
+    await click(wide());
+    expect(onCard()).toBe(true);
+    expect(wide().getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem(SEARCH_WIDE_KEY)).toBe('1');
+    expect(search).toHaveBeenCalledTimes(1);
+    // The saved list has its usual width; the next search opens wide again.
+    await click(screen.getByText('‹ Watch list'));
+    expect(onCard()).toBe(false);
+    await type('other words');
+    await click(mainButton());
+    expect(onCard()).toBe(true);
+    await click(wide());
+    expect(onCard()).toBe(false);
+    expect(localStorage.getItem(SEARCH_WIDE_KEY)).toBe('0');
+  });
+
+  it('keeps the first video in view when the picture size changes, back and forth, until the viewer scrolls', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => vid(i + 1));
+    search.mockImplementation(() => ({ items: many, next: null }));
+    card();
+    await type('night');
+    await click(mainButton());
+    const el = document.querySelector<HTMLElement>('.ws-scroll')!;
+    // jsdom has no layout: rows of 100 px, two or three videos in each, 300 px under the start of the results.
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const cols = document.querySelector('.ws-grid.small') ? 3 : 2;
+      const top = this === el ? 0 : this.dataset.i !== undefined ? 300 + Math.floor(Number(this.dataset.i) / cols) * 100 - el.scrollTop : 0;
+      return { top, bottom: top + 100, left: 0, right: 0, width: 0, height: 100, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    });
+    const scroll = async (top: number) => {
+      el.scrollTop = top;
+      await act(async () => void fireEvent.scroll(el));
+    };
+    try {
+      // The third row of two starts with the fifth video, which sits in the second row of three.
+      await scroll(500);
+      await click(screen.getByLabelText('Small pictures'));
+      expect(el.scrollTop).toBe(400);
+      await act(async () => void fireEvent.scroll(el));
+      await click(screen.getByLabelText('Large pictures'));
+      expect(el.scrollTop).toBe(500);
+      // With the first video still in view nothing moves.
+      await scroll(120);
+      await click(screen.getByLabelText('Small pictures'));
+      expect(el.scrollTop).toBe(120);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('reads the grid and the list kept before as large and small pictures', () => {
+    for (const [kept, view] of [['grid', 'large'], ['list', 'small'], ['large', 'large'], ['small', 'small'], ['other', 'large']] as const) {
+      localStorage.setItem(SEARCH_VIEW_KEY, kept);
+      expect(loadView(), kept).toBe(view);
+    }
+  });
+
+  it('goes back to the list on Escape from the controls in the card head', async () => {
+    card();
+    await type('night');
+    await click(mainButton());
+    await act(async () => void fireEvent.keyDown(screen.getByLabelText('Wide panel'), { key: 'Escape' }));
+    expect(document.querySelector('.ws')).toBeNull();
   });
 
   it('plays a result on the wall and leaves it playing when the list comes back', async () => {
@@ -249,7 +322,8 @@ describe('the kept view and sort when storage fails', () => {
     const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked');
     });
-    expect(loadView()).toBe('grid');
+    expect(loadView()).toBe('large');
+    expect(loadWide()).toBe(false);
     expect(loadSort()).toBe('best');
     spy.mockRestore();
   });
@@ -257,8 +331,8 @@ describe('the kept view and sort when storage fails', () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('full');
     });
-    expect(() => pickView('list')).not.toThrow();
-    expect(useWatchSearch.getState().view).toBe('list');
+    expect(() => pickView('small')).not.toThrow();
+    expect(useWatchSearch.getState().view).toBe('small');
     spy.mockRestore();
   });
 });

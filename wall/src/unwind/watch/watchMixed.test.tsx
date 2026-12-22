@@ -105,7 +105,7 @@ describe('the mixed answer as the results keep it', () => {
 });
 
 describe('the mixed results', () => {
-  it('shows the words, the channel card, two playlists and the videos, with the sort on the VIDEOS row', async () => {
+  it('shows the words, the channel card, two playlists and the videos, with the sort, picture size and width in the card head', async () => {
     await search();
     expect(mixed).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Results for “lofi beats”')).toBeTruthy();
@@ -117,8 +117,9 @@ describe('the mixed results', () => {
     expect(document.querySelectorAll('.ws-item')).toHaveLength(3);
     const head = document.querySelector('.ws-head')!;
     expect(head.querySelector('.ws-h')?.textContent).toBe('Videos');
-    expect(head.querySelector('.mu-sort')).toBeTruthy();
-    expect(head.querySelector('.ws-seg')).toBeTruthy();
+    // The controls stay in view: in the card head, never in the scrolling results.
+    expect(document.querySelectorAll('.w-card > .u-card-head .ws-tools :is(.mu-sort, .ws-seg button, .ws-wide)')).toHaveLength(4);
+    expect(document.querySelector('.ws-scroll :is(.mu-sort, .ws-seg, .ws-wide)')).toBeNull();
     expect(document.querySelector('.ws-bar .mu-sort')).toBeNull();
     expect(document.querySelectorAll('button button')).toHaveLength(0);
   });
@@ -194,10 +195,10 @@ describe('the mixed results', () => {
     expect(document.querySelector('.ws-head')).toBeNull();
   });
 
-  it('goes through the controls in order: Follow, the channel page, each playlist, its songs and its plus, the sort and view, then each video, its channel and its plus', async () => {
+  it('goes through the controls in order: Follow, the channel page, each playlist, its songs and its plus, then each video, its channel and its plus', async () => {
     await search();
-    const order = [...document.querySelectorAll<HTMLElement>('.ws-scroll button')].map((b) => (b.closest('.ws-seg') ? 'view' : b.className.split(' ')[0]));
-    expect(order.slice(0, 14)).toEqual(['wsc-follow', 'wsc-open', 'wsp-play', 'w-songsbtn', 'ws-add', 'wsp-play', 'w-songsbtn', 'ws-add', 'mu-sort', 'view', 'view', 'ws-play', 'ws-ch', 'ws-add']);
+    const order = [...document.querySelectorAll<HTMLElement>('.ws-scroll button')].map((b) => b.className.split(' ')[0]);
+    expect(order.slice(0, 11)).toEqual(['wsc-follow', 'wsc-open', 'wsp-play', 'w-songsbtn', 'ws-add', 'wsp-play', 'w-songsbtn', 'ws-add', 'ws-play', 'ws-ch', 'ws-add']);
   });
 });
 
