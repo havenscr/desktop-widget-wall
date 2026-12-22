@@ -46,7 +46,7 @@ export function useHoverHold(el: HTMLElement | null, { openMs, closeMs, enabled,
       clear(closeT);
       const f = focusTo === undefined ? document.activeElement : focusTo;
       if (holding.current || inside.current || (el && f && f !== document.body && el.contains(f) && keyboardFocus(f))) return;
-      closeT.current = setTimeout(() => setActive(false), closeMs);
+      closeT.current = setTimeout(() => ((closeT.current = null), setActive(false)), closeMs);
     },
     [el, closeMs],
   );
@@ -87,10 +87,21 @@ export function useHoverHold(el: HTMLElement | null, { openMs, closeMs, enabled,
     clear(closeT);
     setActive(false);
   };
+  /** After something inside `el` changed: a focused element that was removed sends no blur, so with nothing left holding it the wait to close starts here. */
+  const recheck = () => {
+    if (active && !closeT.current) arm();
+  };
+  /** True while keyboard focus is inside `el`. */
+  const focused = () => {
+    const f = document.activeElement;
+    return !!el && !!f && el.contains(f) && keyboardFocus(f);
+  };
   return {
     active: active && enabled,
     open,
     close,
+    recheck,
+    focused,
     handlers: {
       onPointerEnter: () => {
         inside.current = true;

@@ -51,7 +51,7 @@ export function BoardLane({
   const edge = useListEdge([lane.tasks, marks, pendingIds]);
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [list, setList] = useState<HTMLElement | null>(null);
-  const { grown, handlers } = useLaneGrow(lane.id, el, list, [lane.tasks, marks, pendingIds], grow);
+  const { grown, handlers, onScroll } = useLaneGrow(lane.id, el, list, [lane.tasks, marks, pendingIds], grow);
   const { ref: edgeRef } = edge;
   const listRef = useCallback((ul: HTMLElement | null) => (setList(ul), edgeRef(ul)), [edgeRef]);
 
@@ -68,7 +68,7 @@ export function BoardLane({
         {lane.tasks.length === 0 ? (
           <p className="tb-empty">Nothing here</p>
         ) : (
-          <ul className={`tb-list ${edge.className}`} ref={listRef} onScroll={edge.onScroll}>
+          <ul className={`tb-list ${edge.className}`} ref={listRef} onScroll={() => (onScroll(), edge.onScroll())}>
             {lane.tasks.map((task) => (
               <BoardRow
                 key={task.id}
