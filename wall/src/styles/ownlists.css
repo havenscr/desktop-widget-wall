@@ -2596,6 +2596,13 @@ button.ws-play[aria-disabled='true'] {
 .lib-found .w-row.off > .w-play {
   opacity: 0.6;
 }
+/* During a call: as a saved row's button, which is off (this one stays in reach, to say why). */
+.lib-found .w-play[aria-disabled='true'],
+.lib-found .w-play[aria-disabled='true']:hover {
+  background: none;
+  color: var(--faint);
+  cursor: default;
+}
 .lib-by {
   position: absolute;
   height: 32px;

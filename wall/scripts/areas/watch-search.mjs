@@ -249,7 +249,7 @@ export default {
       'watchsearch-hidden-tools': { css: '.ws-tools { visibility: hidden !important; }', expect: /^ *FAIL watch search: the control ".*" is hidden or covered/m, appliesTo: (v) => v.name === LARGEV },
       'watchsearch-no-library-button': { css: '.w-openlib { width: 20px !important; min-width: 0 !important; }', expect: /^ *FAIL watch search: control w-openlib is [\d.]+ by [\d.]+/m, appliesTo: (v) => v.name === LARGEV },
       'watchsearch-too-wide': { css: '.w-card { width: 700px !important; }', expect: /^ *FAIL watch search: the card is [\d.]+ px wide \(540\)/m, appliesTo: (v) => v.name === LARGEV },
-      'watchsearch-shift': { css: '.w-card { margin-left: -200px !important; }', expect: /^ *FAIL watch search: the card ends at [\d.]+ \(2540\)/m, appliesTo: (v) => v.name === LARGEV },
+      'watchsearch-shift': { css: '.w-card { transform: translateX(-200px) !important; }', expect: /^ *FAIL watch search: the card ends at [\d.]+ \(2540\)/m, appliesTo: (v) => v.name === LARGEV },
       'watchsearch-tight-label': { css: '.ws-back { padding: 0 3px !important; }', expect: /^ *FAIL watch search: the label of .* is [\d.]+ px from the button edge/m, appliesTo: (v) => v.name === LARGEV },
       'watchsearch-text-edge': { css: '.ws-grid .ws-title, .ws-grid .ws-meta { padding: 0 !important; }', expect: /^ *FAIL watch search: the text of a result is [\d.-]+ px from its button edge/m, appliesTo: (v) => v.name === LARGEV },
       'watchsearch-time-gap': { css: '.ws-dur { bottom: auto !important; top: 30px !important; }', expect: /^ *FAIL watch search: the badge ".*" is [\d.-]+ px from the plus button frame/m, appliesTo: (v) => v.name === 'Watch search, small, long lengths' },
