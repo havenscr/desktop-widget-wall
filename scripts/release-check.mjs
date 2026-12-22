@@ -14,7 +14,7 @@ const opts = { root: join(dirname(fileURLToPath(import.meta.url)), '..'), tag: n
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i += 2) {
   const key = argv[i].replace(/^--/, '');
-  if (!argv[i].startsWith('--') || !(key in opts) || argv[i + 1] === undefined) {
+  if (!argv[i].startsWith('--') || !Object.hasOwn(opts, key) || argv[i + 1] === undefined) {
     console.error('Usage: release-check.mjs [--tag v1.2.3] [--notes FILE] [--root DIR]');
     process.exit(2);
   }

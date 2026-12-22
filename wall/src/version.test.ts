@@ -22,7 +22,8 @@ const copyWith = (file: string, change: (text: string) => string): string => {
   mkdirSync(`${dir}/src-tauri`);
   mkdirSync(`${dir}/wall`);
   for (const f of FILES) cpSync(`../${f}`, `${dir}/${f}`);
-  const before: string = readFileSync(`${dir}/${file}`, 'utf8');
+  // A Windows checkout may have CRLF line ends; the changes below are written with LF.
+  const before = (readFileSync(`${dir}/${file}`, 'utf8') as string).replace(/\r\n/g, '\n');
   const after = change(before);
   expect(after).not.toBe(before);
   writeFileSync(`${dir}/${file}`, after);
@@ -52,6 +53,16 @@ it.each(FILES.filter((f) => f !== 'CHANGELOG.md' && f !== 'src-tauri/tauri.conf.
   const r = check('--root', copyWith(file, (t) => t.replace(own, own.replace(version, '9.9.9'))));
   expect(r.code).toBe(1);
   expect(r.err).toContain(file);
+});
+
+it('reads files with CRLF line ends', () => {
+  const dir = copyWith('CHANGELOG.md', (t) => `${t}\n`);
+  for (const f of FILES) writeFileSync(`${dir}/${f}`, (readFileSync(`${dir}/${f}`, 'utf8') as string).replace(/\r?\n/g, '\r\n'));
+  expect(check('--root', dir)).toEqual({ code: 0, out: check().out, err: '' });
+});
+
+it('refuses an option it does not know', () => {
+  for (const key of ['--nope', '--toString']) expect(check(key, 'x').code).toBe(2);
 });
 
 it('refuses a version with no changelog text, and writes the section as notes', () => {
