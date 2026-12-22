@@ -2,7 +2,7 @@
 
 use super::auth::{TokenClient, TokenReply, SCOPE};
 use super::colours::{self, Palette, Pick};
-use super::graph::{merge, merge_capped, shape_events, Details, Clock, Ctx, Diag, Kind, RealClock, BUDGET, MAX_DAY_EVENTS, READ_TIMEOUT, utc_iso, Candidate, GraphClient, GraphReply};
+use super::graph::{self, merge, merge_capped, shape_events, Details, Clock, Ctx, Diag, Kind, RealClock, BUDGET, MAX_DAY_EVENTS, READ_TIMEOUT, utc_iso, Candidate, GraphClient, GraphReply};
 use super::meetlog::{format_line, format_line_detail};
 use super::reason::{is_valid_reason, GRAPH_TIMEOUT, STORE_READ, STORE_WRITE};
 use super::store::{Fetch, SecretStore};
@@ -229,6 +229,17 @@ pub struct Links {
     pub thread_map: HashMap<(String, String), String>,
     /// Do Not Disturb: meeting key to (account id, the meeting's scheduled end in epoch seconds). Swapped on each next read.
     pub dnd_map: HashMap<String, (String, u64)>,
+    /// The next day read's links, under its own keys (they start with `a`). Swapped only by a whole next day read, so it never
+    /// breaks a key of the next-meetings read or the day read, and neither of those breaks one of these.
+    pub ahead: AheadLinks,
+}
+
+/// What stands behind the next day read's keys. Each value starts with the account id, so sign-out can drop that account's.
+#[derive(Default)]
+pub struct AheadLinks {
+    pub join: HashMap<String, (String, String)>,
+    pub ical: HashMap<String, (String, String)>,
+    pub web: HashMap<String, OpenTarget>,
 }
 
 /// What a Running late post needs for one meeting. Stays in Rust; the join link is never logged.
@@ -323,7 +334,7 @@ impl std::fmt::Debug for OpenTarget {
 
 pub fn lookup_link(links: &Mutex<Links>, key: &str) -> Option<String> {
     let guard = links.lock().unwrap_or_else(|e| e.into_inner());
-    guard.map.get(key).or_else(|| guard.day_map.get(key)).map(|(_, url)| url.clone())
+    guard.map.get(key).or_else(|| guard.day_map.get(key)).or_else(|| guard.ahead.join.get(key)).map(|(_, url)| url.clone())
 }
 
 /// The join link and dial-in details behind a next-meetings key (Copy join info, Open chat, Open in Teams).
@@ -358,7 +369,7 @@ pub fn hold_invite(links: &Mutex<Links>, key: Option<&str>) -> bool {
 /// older read or a meeting with no iCalUId.
 pub fn lookup_ical(links: &Mutex<Links>, key: &str) -> Option<String> {
     let guard = links.lock().unwrap_or_else(|e| e.into_inner());
-    guard.ical_map.get(key).or_else(|| guard.day_ical_map.get(key)).map(|(_, ical)| ical.clone())
+    guard.ical_map.get(key).or_else(|| guard.day_ical_map.get(key)).or_else(|| guard.ahead.ical.get(key)).map(|(_, ical)| ical.clone())
 }
 
 /// The address behind a person key. None for a key from an older read.
@@ -399,7 +410,7 @@ pub fn lookup_web_link(links: &Mutex<Links>, key: &str) -> Option<String> {
 
 pub fn lookup_open_target(links: &Mutex<Links>, key: &str) -> Option<OpenTarget> {
     let guard = links.lock().unwrap_or_else(|e| e.into_inner());
-    guard.web_map.get(key).cloned()
+    guard.web_map.get(key).or_else(|| guard.ahead.web.get(key)).cloned()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -499,6 +510,8 @@ struct Read {
     diag: Option<Diag>,
     /// The read was not asked to go to the network for this account.
     skipped: bool,
+    /// Graph cut a long list: how far it reached (see `graph::cut_at`). Only the next day read looks at it.
+    cut: Option<String>,
 }
 
 pub(super) fn lock(core: &Mutex<Core>) -> MutexGuard<'_, Core> {
@@ -713,10 +726,10 @@ fn read_window(
     let (start, end) = (utc_iso(from), utc_iso(to));
     let ctx = Ctx::new(kind, clock_of(core), BUDGET);
     let generation = generation_of(&lock(core), &acct.id);
-    let done = |state, meetings, reason| Read { state, meetings, reason, generation, discarded: false, diag: None, skipped: false };
+    let done = |state, meetings, reason| Read { state, meetings, reason, generation, discarded: false, diag: None, skipped: false, cut: None };
     let stopped = |stop: Stop| match stop {
         Stop::Fail((state, reason)) => done(state, None, reason),
-        Stop::Stale => Read { state: AccountState::Unavailable, meetings: None, reason: None, generation, discarded: true, diag: None, skipped: false },
+        Stop::Stale => Read { state: AccountState::Unavailable, meetings: None, reason: None, generation, discarded: true, diag: None, skipped: false, cut: None },
     };
     let slot = lock(core).flights.entry(acct.id.clone()).or_default().clone();
     let Some(_turn) = Slot::acquire(slot, &ctx) else {
@@ -775,8 +788,10 @@ fn read_window(
     if refusal_pending && matches!(&reply, GraphReply::Ok(_)) {
         remember_expand_refusal(&mut lock(core), acct, now);
     }
+    let mut cut = None;
     let mut read = match reply {
         GraphReply::Ok(body) => {
+            cut = graph::cut_at(&body);
             let mut events = shape_events(&body, &acct.id);
             if let Some(palette) = category_palette(acct, store, graph, core, &ctx, &access, now, generation) {
                 for event in &mut events {
@@ -789,6 +804,7 @@ fn read_window(
         GraphReply::Transient(why) | GraphReply::Failed(why) => done(AccountState::Unavailable, None, Some(why)),
     };
     read.diag = diag;
+    read.cut = cut;
     read
 }
 
@@ -867,7 +883,7 @@ fn category_palette(
 /// A read that made no network call for the account.
 fn skipped_read(core: &Mutex<Core>, id: &str) -> Read {
     let generation = generation_of(&lock(core), id);
-    Read { state: AccountState::Checking, meetings: None, reason: None, generation, discarded: false, diag: None, skipped: true }
+    Read { state: AccountState::Checking, meetings: None, reason: None, generation, discarded: false, diag: None, skipped: true, cut: None }
 }
 
 /// The final step of a read, with the core lock held by the caller: re-check every account's
@@ -1237,6 +1253,118 @@ pub fn read_day_only(
     DayPayload { accounts: statuses, events, seq }
 }
 
+/// One meeting of the next day that has any: a day event, and how many people it holds when Graph said.
+#[derive(Debug, Serialize)]
+pub struct AheadEventOut {
+    #[serde(flatten)]
+    pub event: DayEventOut,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people: Option<u32>,
+}
+
+/// The next day that has meetings. `complete` is true only when every account answered and nothing was cut off before the
+/// day's end; then no events means no meetings in the days asked for. When it is false `events` is empty and says nothing.
+#[derive(Debug, Serialize)]
+pub struct AheadPayload {
+    pub complete: bool,
+    pub events: Vec<AheadEventOut>,
+    pub seq: u64,
+}
+
+/// The first of `days` (local days, start and end in epoch seconds) that holds a meeting, with that day's meetings in order.
+/// None when an account's list was cut before that day's end, so a missing meeting is never read as a free day.
+fn first_day(merged: Vec<Candidate>, days: &[(u64, u64)], cuts: &[String]) -> Option<Vec<Candidate>> {
+    let start_of = |c: &Candidate| graph::parse_utc_iso(&c.start);
+    let found = days.iter().find(|(from, to)| merged.iter().any(|c| start_of(c).is_some_and(|s| s >= *from && s < *to)));
+    let Some(&(from, to)) = found else {
+        return cuts.is_empty().then(Vec::new);
+    };
+    if cuts.iter().any(|c| c.as_str() < utc_iso(to).as_str()) {
+        return None;
+    }
+    Some(merged.into_iter().filter(|c| start_of(c).is_some_and(|s| s >= from && s < to)).collect())
+}
+
+/// The next day that has meetings, read from the end of the next-meetings window to the end of the last of `days`. The page
+/// asks for it only when that window is empty. It keeps its own links and records no account state, so a failure here
+/// changes nothing the other reads show: the answer is just not complete.
+#[allow(clippy::too_many_arguments)]
+pub fn read_ahead_parallel(
+    accounts: &[Account],
+    store: &(dyn SecretStore + Sync),
+    tokens: &(dyn TokenClient + Sync),
+    graph: &(dyn GraphClient + Sync),
+    core: &Mutex<Core>,
+    links: &Mutex<Links>,
+    now: u64,
+    days: &[(u64, u64)],
+) -> AheadPayload {
+    let to = days.last().map_or(now + WINDOW_SECS, |d| d.1);
+    let reads: Vec<Option<Read>> = std::thread::scope(|sc| {
+        let handles: Vec<_> = accounts.iter().map(|a| sc.spawn(move || read_window(a, store, tokens, graph, core, now, now + WINDOW_SECS, to, Kind::Ahead))).collect();
+        handles.into_iter().map(|h| h.join().ok()).collect()
+    });
+    publish_ahead(accounts, reads, core, links, now, days)
+}
+
+/// The final step of the next day read: re-check every account's generation, choose the day, swap the links.
+fn publish_ahead(accounts: &[Account], reads: Vec<Option<Read>>, core: &Mutex<Core>, links: &Mutex<Links>, now: u64, days: &[(u64, u64)]) -> AheadPayload {
+    // Lock order: core, then links.
+    let mut c = lock(core);
+    let seq = SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+    let nothing_known = AheadPayload { complete: false, events: Vec::new(), seq };
+    let mut lists = Vec::new();
+    let mut cuts = Vec::new();
+    for (acct, read) in accounts.iter().zip(reads) {
+        let Some(read) = read else { continue };
+        if let Some(d) = read.diag.as_ref().filter(|_| read.meetings.is_none() && c.log_lines.len() < 64) {
+            // Logged, but the account's held state stays what the next-meetings read said.
+            let state = read.state.as_str();
+            let line = format_line_detail(&utc_iso(now), &log_account_key(&acct.id, acct.position), state, state, read.reason.as_deref().filter(|r| is_valid_reason(r)), &d.log_fields());
+            c.log_lines.push(line);
+        }
+        if read.discarded || read.skipped || generation_of(&c, &acct.id) != read.generation {
+            continue;
+        }
+        cuts.extend(read.cut);
+        lists.extend(read.meetings);
+    }
+    if accounts.is_empty() || lists.len() != accounts.len() {
+        return nothing_known;
+    }
+    let Some(day) = first_day(merge_capped(lists, usize::MAX), days, &cuts) else {
+        return nothing_known;
+    };
+    let mut guard = links.lock().unwrap_or_else(|e| e.into_inner());
+    guard.generation += 1;
+    let generation = guard.generation;
+    let mut ahead = AheadLinks::default();
+    let events = day
+        .into_iter()
+        .enumerate()
+        .map(|(n, cand)| {
+            let key = format!("a{generation}-{n}");
+            let can_join = cand.join.is_some();
+            if let Some(ical) = cand.ical {
+                ahead.ical.insert(key.clone(), (cand.account_id.clone(), ical));
+            }
+            if let Some(url) = cand.join {
+                ahead.join.insert(key.clone(), (cand.account_id.clone(), url));
+            }
+            let can_open = cand.web.is_some() || (guard.desktop_usable && cand.entry.is_some());
+            if can_open {
+                ahead.web.insert(key.clone(), OpenTarget { account_id: cand.account_id.clone(), web: cand.web, entry: cand.entry });
+            }
+            let people = cand.details.as_ref().map(|d| d.people.len() as u32 + d.people_more);
+            let is_live = is_live(&cand.title);
+            let event = DayEventOut { key, account_id: cand.account_id, title: cand.title, start: cand.start, end: cand.end, can_join, can_open, is_live, category: cand.category.map(CategoryOut::from), series: cand.series };
+            AheadEventOut { event, people }
+        })
+        .collect();
+    guard.ahead = ahead;
+    AheadPayload { complete: true, events, seq }
+}
+
 /// A calendar access token for one account, for reading who it belongs to. None when none can be had right now.
 pub fn calendar_access(acct: &Account, store: &dyn SecretStore, tokens: &dyn TokenClient, core: &Mutex<Core>, now: u64) -> Option<String> {
     let ctx = Ctx::new(Kind::Next, clock_of(core), BUDGET);
@@ -1370,6 +1498,9 @@ pub fn sign_out(id: &str, store: &dyn SecretStore, core: &Mutex<Core>, links: &M
     l.thread_map.retain(|(account, _), _| account != id);
     l.dnd_map.retain(|_, (account, _)| account != id);
     l.web_map.retain(|_, target| target.account_id != id);
+    l.ahead.join.retain(|_, (account, _)| account != id);
+    l.ahead.ical.retain(|_, (account, _)| account != id);
+    l.ahead.web.retain(|_, target| target.account_id != id);
 }
 
 #[cfg(test)]
@@ -3661,5 +3792,148 @@ mod tests {
             assert_eq!(p.accounts[0].reason.as_deref(), Some("store-read"));
             assert!(p.meetings.iter().all(|m| m.account_id != "fast"));
         });
+    }
+
+    // Section: the next day that has meetings
+
+    /// UTC days from 2026-11-12 to 2026-11-19: today and the seven after it.
+    fn utc_days() -> Vec<(u64, u64)> {
+        (0..8).map(|n| (1_794_441_600 + n * 86_400, 1_794_441_600 + (n + 1) * 86_400)).collect()
+    }
+
+    fn on(subject: &str, start: &str, end: &str) -> Value {
+        event_at(subject, subject, &format!("2026-11-{start}:00.0000000"), &format!("2026-11-{end}:00.0000000"))
+    }
+
+    /// Records every window asked for, and answers each account from its own body.
+    struct AheadGraph {
+        windows: StdMutex<Vec<(String, String)>>,
+        inner: ByAccess<'static>,
+    }
+    impl GraphClient for AheadGraph {
+        fn calendar_view(&self, access: &str, s: &str, e: &str) -> GraphReply {
+            self.windows.lock().unwrap().push((s.to_string(), e.to_string()));
+            self.inner.calendar_view(access, s, e)
+        }
+    }
+    fn ahead_graph(a: Option<Value>, b: Option<Value>) -> AheadGraph {
+        let bodies = [("ca", a), ("cb", b)].into_iter().filter_map(|(k, v)| v.map(|v| (k.to_string(), v))).collect();
+        AheadGraph { windows: StdMutex::new(vec![]), inner: ByAccess { gate: None, bodies } }
+    }
+    fn rows(list: Vec<Value>) -> Option<Value> {
+        Some(json!({ "value": list }))
+    }
+    fn titles(p: &AheadPayload) -> Vec<&str> {
+        p.events.iter().map(|e| e.event.title.as_str()).collect()
+    }
+
+    #[test]
+    fn the_next_day_read_starts_where_the_24_hours_end_and_keeps_only_the_first_day_with_meetings() {
+        let (store, core, links, _) = two_accounts_with_links();
+        let mut all_day = on("Holiday", "13T00:00", "14T00:00");
+        all_day["isAllDay"] = json!(true);
+        let mut cancelled = on("Off", "13T10:00", "13T11:00");
+        cancelled["isCancelled"] = json!(true);
+        let mut declined = on("No", "13T12:00", "13T13:00");
+        declined["responseStatus"] = json!({ "response": "declined" });
+        let mut counted = on("Early", "16T09:00", "16T09:30");
+        counted["organizer"] = json!({ "emailAddress": { "name": "Sam Example", "address": "sam@example.com" } });
+        counted["attendees"] = json!([{ "emailAddress": { "name": "Ana Example", "address": "ana@example.com" } }, { "emailAddress": { "name": "Lee Example", "address": "lee@example.com" } }]);
+        let g = ahead_graph(rows(vec![all_day, cancelled, declined, on("Late", "16T23:30", "17T00:30"), on("Next week", "17T09:00", "17T10:00")]), rows(vec![counted]));
+        let p = read_ahead_parallel(&[acct("work"), acct("second")], &store, &no_tokens(), &g, &core, &links, NOW, &utc_days());
+        assert_eq!(WINDOW_SECS, 24 * 3600, "the next-meetings window stays 24 hours");
+        let window = (utc_iso(NOW + WINDOW_SECS), "2026-11-20T00:00:00Z".to_string());
+        assert_eq!(*g.windows.lock().unwrap(), [window.clone(), window]);
+        assert!(p.complete);
+        // All-day, cancelled and declined events do not make Friday a meeting day; Monday comes from both accounts, in order.
+        assert_eq!(titles(&p), ["Early", "Late"]);
+        assert_eq!((p.events[0].people, p.events[1].people), (Some(3), None));
+        let text = serde_json::to_string(&p).unwrap();
+        for bad in ["joinUrl", "teams.microsoft.com", "secret-part", "token", "attendees", "example.com", "Ana", "Sam", "ical"] {
+            assert!(!text.contains(bad), "payload leaks {bad}: {text}");
+        }
+    }
+
+    #[test]
+    fn no_meetings_in_the_days_ahead_is_a_whole_answer_only_when_every_account_answered() {
+        let (store, core, links, _) = two_accounts_with_links();
+        let accounts = [acct("work"), acct("second")];
+        let read = |g: &AheadGraph| read_ahead_parallel(&accounts, &store, &no_tokens(), g, &core, &links, NOW, &utc_days());
+        let empty = read(&ahead_graph(rows(vec![]), rows(vec![])));
+        assert!(empty.complete && empty.events.is_empty());
+        for g in [ahead_graph(rows(vec![]), None), ahead_graph(rows(vec![on("Known", "16T09:00", "16T10:00")]), None), ahead_graph(None, None)] {
+            let p = read(&g);
+            assert!(!p.complete && p.events.is_empty(), "a failed account is never read as a free one");
+        }
+        let none = read_ahead_parallel(&[], &store, &no_tokens(), &ahead_graph(None, None), &core, &links, NOW, &utc_days());
+        assert!(!none.complete);
+    }
+
+    #[test]
+    fn a_failed_next_day_read_leaves_the_other_reads_and_its_own_links_alone() {
+        let (store, core, links, first) = two_accounts_with_links();
+        let accounts = [acct("work"), acct("second")];
+        let day = read_day(&accounts, &store, &no_tokens(), &ahead_graph(rows(vec![on("Day", "12T09:00", "12T10:00")]), rows(vec![])), &core, &links, NOW, NOW, NOW + 3600);
+        let good = read_ahead_parallel(&accounts, &store, &no_tokens(), &ahead_graph(rows(vec![on("Ahead", "16T09:00", "16T10:00")]), rows(vec![])), &core, &links, NOW, &utc_days());
+        let keys = [first.meetings[0].key.clone(), day.events[0].key.clone(), good.events[0].event.key.clone()];
+        assert!(keys[2].starts_with('a'));
+        let live = || keys.iter().all(|k| lookup_link(&links, k).is_some() && lookup_ical(&links, k).is_some());
+        assert!(live(), "the next day read keeps the next-meetings and the day keys");
+        let bad = read_ahead_parallel(&accounts, &store, &no_tokens(), &ahead_graph(rows(vec![]), None), &core, &links, NOW, &utc_days());
+        assert!(!bad.complete && live());
+        // The held states and lists are the next-meetings read's: a peek still says ok, with its meetings.
+        let peek = read_next_only(&accounts, &store, &no_tokens(), &ahead_graph(None, None), &core, &links, NOW, Only::Nobody);
+        assert!(peek.accounts.iter().all(|a| a.state == "ok"));
+        assert_eq!(peek.meetings.len(), 2);
+        // The other reads renew only their own keys.
+        read_day(&accounts, &store, &no_tokens(), &ahead_graph(rows(vec![]), rows(vec![])), &core, &links, NOW, NOW, NOW + 3600);
+        assert!(lookup_link(&links, &keys[2]).is_some() && lookup_ical(&links, &keys[2]).is_some());
+        assert!(lookup_link(&links, &keys[1]).is_none());
+        // Signing out drops that account's keys here too.
+        sign_out("work", &store, &core, &links);
+        assert!(lookup_link(&links, &keys[2]).is_none() && lookup_ical(&links, &keys[2]).is_none());
+    }
+
+    #[test]
+    fn an_account_that_signs_out_under_the_next_day_read_adds_nothing() {
+        let (store, core, links, _) = two_accounts_with_links();
+        let accounts = [acct("work"), acct("second")];
+        let days = utc_days();
+        let g = ahead_graph(rows(vec![on("Gone", "16T09:00", "16T10:00")]), rows(vec![]));
+        let reads = accounts.iter().map(|a| Some(read_window(a, &store, &no_tokens(), &g, &core, NOW, NOW + WINDOW_SECS, days[7].1, Kind::Ahead))).collect();
+        sign_out("work", &store, &core, &links);
+        let p = publish_ahead(&accounts, reads, &core, &links, NOW, &days);
+        assert!(!p.complete && p.events.is_empty());
+        assert!(links.lock().unwrap().ahead.join.is_empty());
+    }
+
+    #[test]
+    fn a_list_graph_cut_short_counts_only_when_it_covers_the_chosen_day() {
+        let (store, core, links, _) = two_accounts_with_links();
+        let accounts = [acct("work"), acct("second")];
+        let read = |a: Vec<Value>, b: Vec<Value>| {
+            let cut = Some(json!({ "value": a, "@odata.nextLink": "https://graph.microsoft.com/v1.0/next" }));
+            read_ahead_parallel(&accounts, &store, &no_tokens(), &ahead_graph(cut, rows(b)), &core, &links, NOW, &utc_days())
+        };
+        // Cut on a later day: Friday is whole.
+        assert_eq!(titles(&read(vec![on("Fri", "13T09:00", "13T10:00"), on("Mon", "16T09:00", "16T10:00")], vec![])), ["Fri"]);
+        // Cut inside the chosen day, or before the other account's day: not a whole answer.
+        assert!(!read(vec![on("Fri", "13T09:00", "13T10:00")], vec![]).complete);
+        let mut all_day = on("Holiday", "13T00:00", "14T00:00");
+        all_day["isAllDay"] = json!(true);
+        assert!(!read(vec![all_day.clone()], vec![on("Mon", "16T09:00", "16T10:00")]).complete);
+        assert!(!read(vec![all_day], vec![]).complete);
+    }
+
+    #[test]
+    fn the_chosen_day_is_a_local_day_on_both_sides_of_a_clock_change() {
+        // US east, 2026-11-01: that Sunday runs from 04:00 UTC to 05:00 UTC the next day, 25 hours.
+        let sunday = (1_793_505_600, 1_793_505_600 + 25 * 3600);
+        let monday = (sunday.1, sunday.1 + 86_400);
+        let cand = |title: &str, at: u64| graph::shape_events(&json!({ "value": [event_at(title, title, &utc_iso(at), &utc_iso(at + 1800))] }), "work").remove(0);
+        let day = |list: Vec<Candidate>| first_day(list, &[sunday, monday], &[]).unwrap().into_iter().map(|c| c.title).collect::<Vec<_>>();
+        // 23:30 local on Sunday is still Sunday, though 24 hours after midnight have passed.
+        assert_eq!(day(vec![cand("Sunday night", sunday.1 - 1800), cand("Monday", sunday.1)]), ["Sunday night"]);
+        assert_eq!(day(vec![cand("Monday", sunday.1), cand("Monday later", monday.1 - 1800)]), ["Monday", "Monday later"]);
     }
 }

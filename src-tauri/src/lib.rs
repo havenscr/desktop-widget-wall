@@ -2702,6 +2702,7 @@ pub fn run() {
             wall2_sonos::wall2_sonos_favorite_play,
             wall2_meet::wall2_meet_next,
             wall2_meet::wall2_meet_day,
+            wall2_meet::wall2_meet_ahead,
             wall2_meet::wall2_meet_sign_in,
             wall2_meet::wall2_meet_cancel_sign_in,
             wall2_meet::wall2_meet_join,

@@ -192,12 +192,12 @@ impl graph::GraphClient for HttpGraph {
     }
 
     fn calendar_view_diag(&self, access: &str, start: &str, end: &str, ctx: &graph::Ctx) -> (graph::GraphReply, Option<graph::Diag>) {
-        let url = if ctx.wide() { graph::calendar_view_url(start, end) } else { graph::calendar_view_url_day(start, end) };
+        let url = graph::calendar_view_url_for(start, end, ctx, true);
         self.calendar_request(access, url, ctx)
     }
 
     fn calendar_view_without_expand_diag(&self, access: &str, start: &str, end: &str, ctx: &graph::Ctx) -> (graph::GraphReply, Option<graph::Diag>) {
-        let url = if ctx.wide() { graph::calendar_view_url_without_expand(start, end) } else { graph::calendar_view_url_day_without_expand(start, end) };
+        let url = graph::calendar_view_url_for(start, end, ctx, false);
         self.calendar_request(access, url, ctx)
     }
 }
@@ -418,6 +418,34 @@ pub async fn wall2_meet_day(window: tauri::WebviewWindow) -> Result<service::Day
     .map_err(|_| "failed".to_string())
 }
 
+/// How many local days after today the next day read looks at.
+const AHEAD_DAYS: i64 = 7;
+
+/// Today and the next seven local days, each as its start and end. Every midnight is worked out from the middle of its day,
+/// so a day of 23 or 25 hours keeps its own length.
+fn ahead_days(now: i64, offset: &dyn Fn(i64) -> i64) -> Vec<(u64, u64)> {
+    let today = crate::wall2_feeds::local_midnight(now, offset);
+    let midnight = |n: i64| crate::wall2_feeds::local_midnight(today + n * 86_400 + 43_200, offset).max(0) as u64;
+    (0..=AHEAD_DAYS).map(|n| (midnight(n), midnight(n + 1))).collect()
+}
+
+/// The next day that has meetings, up to seven days ahead. The page asks only when the next 24 hours are empty.
+#[tauri::command]
+pub async fn wall2_meet_ahead(window: tauri::WebviewWindow) -> Result<service::AheadPayload, String> {
+    require_wall2(window.label())?;
+    let accounts = load_config(&window).map_err(str::to_string)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let now = now_secs();
+        let days = ahead_days(now as i64, &crate::wall2_feeds::local_offset_secs);
+        let payload = service::read_ahead_parallel(&accounts, &secrets(), &auth::HttpTokens, &HttpGraph, core(), links(), now, &days);
+        let lines = std::mem::take(&mut lock_core().log_lines);
+        meetlog::write_all(lines);
+        payload
+    })
+    .await
+    .map_err(|_| "failed".to_string())
+}
+
 #[tauri::command]
 pub async fn wall2_meet_sign_in(window: tauri::WebviewWindow, id: String) -> Result<(), String> {
     require_wall2(window.label())?;
@@ -468,10 +496,19 @@ pub async fn wall2_meet_join(window: tauri::WebviewWindow, key: String) -> Resul
 /// `d`, the generation (1 to 19 digits), `-`, the event's index (1 to 3 digits). ASCII only
 /// and at most 24 characters, so nothing long or odd ever reaches the map.
 fn valid_day_key(key: &str) -> bool {
+    valid_prefixed_key(key, 'd')
+}
+
+/// The same shape for a key of the next day read, which starts with `a`.
+fn valid_ahead_key(key: &str) -> bool {
+    valid_prefixed_key(key, 'a')
+}
+
+fn valid_prefixed_key(key: &str, prefix: char) -> bool {
     if key.len() > 24 || !key.is_ascii() {
         return false;
     }
-    let Some(rest) = key.strip_prefix('d') else {
+    let Some(rest) = key.strip_prefix(prefix) else {
         return false;
     };
     let Some((generation, index)) = rest.split_once('-') else {
@@ -481,11 +518,11 @@ fn valid_day_key(key: &str) -> bool {
     digits(generation, 19) && digits(index, 3)
 }
 
-/// Open a day view event: the new Outlook's Calendar when it is in use, else classic Outlook when usable, else the web.
+/// Open an event of the day view or the next day: the new Outlook's Calendar when it is in use, else classic Outlook when usable, else the web.
 #[tauri::command]
 pub async fn wall2_open_event(window: tauri::WebviewWindow, key: String) -> Result<(), String> {
     require_wall2(window.label())?;
-    if !valid_day_key(&key) {
+    if !valid_day_key(&key) && !valid_ahead_key(&key) {
         return Err("gone".to_string());
     }
     let target = service::lookup_open_target(links(), &key).ok_or_else(|| "gone".to_string())?;
@@ -976,5 +1013,34 @@ mod tests {
         let (from, to) = day_window(1_793_491_200, &fall);
         assert_eq!(from, 1_793_419_200);
         assert_eq!(to, 1_793_419_200 + 49 * 3600);
+    }
+
+    #[test]
+    fn ahead_days_are_whole_local_days_across_a_clock_change() {
+        // 2026-11-12 17:00 UTC at UTC+1: today and seven days of 24 hours, with no gap between them.
+        let days = ahead_days(1_794_502_800, &|_| 3600);
+        assert_eq!(days.len(), 8);
+        assert_eq!(days[0], (1_794_438_000, 1_794_438_000 + 86_400));
+        assert!(days.windows(2).all(|d| d[0].1 == d[1].0));
+        assert_eq!(days[7].1, 1_794_438_000 + 8 * 86_400);
+        let hours = |days: &[(u64, u64)]| days.iter().map(|(a, b)| (b - a) / 3600).collect::<Vec<_>>();
+        // From 2026-03-07 20:00 at UTC-5: tomorrow, the spring-forward day, has 23 hours.
+        assert_eq!(hours(&ahead_days(1_772_931_600, &spring)), [24, 23, 24, 24, 24, 24, 24, 24]);
+        // From 2026-10-31 20:00 at UTC-4: tomorrow, the fall-back day, has 25 hours.
+        assert_eq!(hours(&ahead_days(1_793_491_200, &fall)), [24, 25, 24, 24, 24, 24, 24, 24]);
+    }
+
+    #[test]
+    fn ahead_days_turn_over_at_local_midnight() {
+        let midnight = 1_794_441_600;
+        assert_eq!(ahead_days(midnight - 1, &|_| 0)[1].0, midnight as u64);
+        assert_eq!(ahead_days(midnight, &|_| 0)[0].0, midnight as u64);
+    }
+
+    #[test]
+    fn ahead_keys_have_their_own_prefix() {
+        assert!(valid_ahead_key("a12-3") && !valid_ahead_key("d12-3") && !valid_ahead_key("12-3") && !valid_ahead_key("a12-3/x"));
+        assert!(!valid_day_key("a12-3") && !valid_meeting_key("a12-3"));
+        assert!(brief::valid_brief_key("a12-3"));
     }
 }

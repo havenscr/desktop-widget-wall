@@ -761,10 +761,10 @@ fn valid_meeting_key(key: &str) -> bool {
     key.len() <= 24 && digits(read, 19) && digits(n, 3)
 }
 
-/// True for a key the brief and Ask answer for: a next-meetings key, or a day key from today's
-/// list (`d<generation>-<n>`, checked by the day view's own `valid_day_key`).
+/// True for a key the brief and Ask answer for: a next-meetings key, a day key from today's
+/// list (`d<generation>-<n>`, checked by the day view's own `valid_day_key`), or a next day key (`a<generation>-<n>`).
 pub(crate) fn valid_brief_key(key: &str) -> bool {
-    valid_meeting_key(key) || super::valid_day_key(key)
+    valid_meeting_key(key) || super::valid_day_key(key) || super::valid_ahead_key(key)
 }
 
 // Section: fetch
