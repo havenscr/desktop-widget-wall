@@ -386,3 +386,26 @@ describe('the kept view and sort when storage fails', () => {
     spy.mockRestore();
   });
 });
+
+describe('Escape out of the results', () => {
+  const from: [string, () => HTMLElement][] = [
+    ['the sort', () => document.querySelector<HTMLElement>('.ws-tools .mu-sort')!],
+    ['the picture size', () => screen.getByLabelText('Small pictures')],
+    ['the wide panel button', () => screen.getByLabelText('Wide panel')],
+    ['the results', () => screen.getByLabelText('Search results')],
+  ];
+  for (const [name, find] of from) {
+    it(`from ${name} goes back to the list with the focus in the search box, and opens no history`, async () => {
+      card();
+      await type('synthwave');
+      await click(mainButton());
+      const el = find();
+      el.focus();
+      expect(document.activeElement).toBe(el);
+      await act(async () => void fireEvent.keyDown(el, { key: 'Escape' }));
+      await flush();
+      expect(useWatchSearch.getState()).toMatchObject({ open: false, history: false });
+      expect(document.activeElement).toBe(screen.getByLabelText('Search or paste a link'));
+    });
+  }
+});

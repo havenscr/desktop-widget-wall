@@ -524,6 +524,11 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
     quietFocus(fieldRef.current);
     closeHistory();
   };
+  // The same for Escape inside the results or on their controls in the card head.
+  const closeSearchToField = () => {
+    quietFocus(fieldRef.current);
+    closeWatchSearch();
+  };
   // A past search run again from the Searched tab: its words fill the box and the search runs (the entry moves to the top).
   const searchAgain = (again: string) => {
     dropOffer();
@@ -637,11 +642,11 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
       <>
         <div className="u-card-head">
           <span className="u-k">Watch list</span>
-          <SearchTools />
+          <SearchTools onClose={closeSearchToField} />
         </div>
         {field}
         {errLine}
-        <WatchResults host={host} />
+        <WatchResults host={host} onClose={closeSearchToField} />
       </>
     );
   }

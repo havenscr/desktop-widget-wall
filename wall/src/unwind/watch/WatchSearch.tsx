@@ -14,7 +14,7 @@ import { AddMenu } from './AddToPlaylist';
 import { PlaylistMenu } from './PlaylistMenu';
 import { isSaved, pinSearched, toggleSaved } from './searchPin';
 import { ADD_ERRORS, MAX_SAVED } from './saved';
-import { closeWatchSearch, openChannelPage, openerEl, resetWatchSearch, pickView, pickWatchSort, pickWide, runWatchSearch, takeBack, useWatchSearch, type SearchView } from './searchStore';
+import { openChannelPage, openerEl, resetWatchSearch, pickView, pickWatchSort, pickWide, runWatchSearch, takeBack, useWatchSearch, type SearchView } from './searchStore';
 import { validId } from './links';
 import { useWatchStore } from './store';
 import { SongsButton } from './SongsButton';
@@ -222,12 +222,12 @@ function under(el: HTMLElement, e: Element): number {
   return (e.getBoundingClientRect().top - box.top) / (scale || 1);
 }
 
-/** Escape goes back to the list, unless a menu is open (it closes first). */
-function escapeSearch(e: KeyboardEvent) {
+/** Escape goes back to the list, unless a menu is open (it closes first). What had the focus goes with the results, so `onClose` puts it elsewhere first. */
+function escapeSearch(e: KeyboardEvent, onClose: () => void) {
   if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.w-pop, .u-lib-menu')) {
     e.preventDefault();
     e.stopPropagation();
-    closeWatchSearch();
+    onClose();
   }
 }
 
@@ -235,12 +235,12 @@ function escapeSearch(e: KeyboardEvent) {
  * The results' controls, in the card head where the saved list has its own: the sort, the picture size (large or small) and
  * the wide panel's button. They stay in view however far the results are scrolled, and keep their place while a search runs.
  */
-export function SearchTools() {
+export function SearchTools({ onClose }: { onClose: () => void }) {
   const view = useWatchSearch((s) => s.view);
   const sort = useWatchSearch((s) => s.sort);
   const wide = useWatchSearch((s) => s.wide);
   return (
-    <div className="ws-tools" onKeyDown={escapeSearch}>
+    <div className="ws-tools" onKeyDown={(e) => escapeSearch(e, onClose)}>
       <YtSortButton value={sort} onPick={pickWatchSort} labelled />
       <div className="ws-seg" role="group" aria-label="Picture size">
         {VIEWS.map((v) => (
@@ -264,7 +264,7 @@ export function SearchTools() {
  * (`SearchTools`). A click on a video or a playlist plays it on the wall; a video's plus saves it to a playlist, as on
  * Listen. The card stays as it is while browsing; the video that plays keeps playing.
  */
-export function WatchResults({ host }: { host: HTMLElement | null }) {
+export function WatchResults({ host, onClose }: { host: HTMLElement | null; onClose: () => void }) {
   const found = useWatchSearch((s) => s.found);
   const query = useWatchSearch((s) => s.query);
   const view = useWatchSearch((s) => s.view);
@@ -542,7 +542,7 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
 
   const ready = !!found && !found.loading && !found.problem;
   return (
-    <div className="ws" onKeyDown={escapeSearch}>
+    <div className="ws" onKeyDown={(e) => escapeSearch(e, onClose)}>
       <div className="ws-bar">
         <span className="ws-n" aria-live="polite">
           {found?.loading ? 'Searching' : `Results for \u201c${query}\u201d`}

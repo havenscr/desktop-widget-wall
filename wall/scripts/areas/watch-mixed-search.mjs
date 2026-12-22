@@ -49,6 +49,8 @@ function measureMixed() {
   const card = document.querySelector('.w-card');
   const ws = card && card.querySelector('.ws');
   if (!card || !ws) return { ws: false, fails };
+  // The card's bottom padding eases to its place as the results open (240 ms); on a slow computer the ease can still run here.
+  for (const a of card.getAnimations()) a.finish();
   const r0 = (n) => Math.round(n * 10) / 10;
   const name = (e) => String((e.className && e.className.baseVal) || e.className || e.tagName).split(' ')[0];
   const content = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
