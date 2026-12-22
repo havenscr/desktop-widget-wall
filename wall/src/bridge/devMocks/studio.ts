@@ -44,6 +44,7 @@ import { knob } from './long';
  *   onairchanged  On air has a saved default and is changed
  *   stale         ready, but the home app could not read every light (Overhead not answering)
  *   nozone        ready, but Overhead needs a Hue zone
+ *   threepresets  ready, with a third preset named Presenting
  *   threelooks    ready, with three panel looks (the Effect row's list holds them)
  *   fourlooks     On air on, with four effects (Studio Blue is on)
  *   eightlooks    On air on, with eight effects (the most one list is drawn for)
@@ -221,6 +222,9 @@ function defaultWords(d: MockDefault, lookLabel: string): { line: string; short:
   };
 }
 
+/** The presets this home app lists: two, or three with `?studio=threepresets`. */
+const presetList = () => (knob('studio') === 'threepresets' ? [...PRESETS, { id: 'presenting', label: 'Presenting', line: 'Key lights on, panels off', setsKeyLights: true }] : PRESETS);
+
 function homeStart(kind: string | null) {
   const home = {
     kind: kind ?? 'absent',
@@ -389,7 +393,7 @@ function registerHomeHalf(keys: LightMock): void {
   const studio = () => ({
     ok: true,
     stale: home.stale,
-    presets: PRESETS.map(presetOut),
+    presets: presetList().map(presetOut),
     changed: home.changed,
     ...(canSave ? { canSaveDefault: true } : {}),
     groups: home.groups.map((g) => ({ ...g })),
@@ -440,7 +444,7 @@ function registerHomeHalf(keys: LightMock): void {
     gate();
     if (home.kind === 'slow') await new Promise((r) => setTimeout(r, 3000));
     const id = String(args?.id);
-    if (!PRESETS.some((p) => p.id === id)) throw 'refused';
+    if (!presetList().some((p) => p.id === id)) throw 'refused';
     home.active = id;
     put(id);
     return studio();
@@ -449,7 +453,7 @@ function registerHomeHalf(keys: LightMock): void {
   const defaultWrite = (id: unknown): string => {
     read();
     gate();
-    if (!canSave || !PRESETS.some((p) => p.id === id)) throw 'refused';
+    if (!canSave || !presetList().some((p) => p.id === id)) throw 'refused';
     return String(id);
   };
   mocks.set('wall2_studio_default', (args) => {

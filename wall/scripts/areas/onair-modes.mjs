@@ -50,7 +50,7 @@ function measureOnAir2() {
   };
   const boxes = {
     '.oa2-modes': [124, 24, 640, 40],
-    ...(mode === 'none' ? { '.oa2-idletimer': [124, 76, 640, 166], '.oa2-lastair': [124, 262, 640, 150], '.oa2-ready-1': [800, 24, 344, 268], '.oa2-ready-2': [1168, 24, 344, 268], '.oa2-ready-3': [1536, 24, 344, 268], '.oa2-idlenotes': [800, 308, 1080, 202], '.oa2-checklist': [1920, 24, 620, 190], '.oa2-lights-idle': [1920, 308, 620, 202] } : {}),
+    ...(mode === 'none' ? { '.oa2-idletimer': [124, 76, 640, 166], '.oa2-lastair': [124, 262, 640, 150], '.oa2-ready-1': [800, 24, 344, 172], '.oa2-ready-2': [1168, 24, 344, 172], '.oa2-ready-3': [1536, 24, 344, 172], '.oa2-idlenotes': [800, 212, 1080, 298], '.oa2-checklist': [1920, 24, 620, 190], '.oa2-lights-idle': [1920, 308, 620, 202] } : {}),
     ...(mode === 'rec' ? { '.oa2-marks': [124, 84, 640, 230], '.oa2-recorder': [124, 336, 640, 104], '.oa2-outline': [800, 24, 890, 486], '.oa2-take': [1720, 24, 820, 166], '.oa2-reckeys': [1720, 202, 820, 110], '.oa2-lights-rec': [1720, 328, 820, 154] } : {}),
     ...(mode === 'meet' ? { '.oa2-talk': [124, 76, 640, 166], '.oa2-callchips': [124, 250, 640, 36], '.oa2-meeting': [124, 298, 640, 212], '.oa2-speaker': [800, 24, 1080, 486], '.oa2-callkeys': [1920, 24, 620, 192], '.oa2-lights-meet': [1920, 348, 620, 154] } : {}),
   };
@@ -153,6 +153,49 @@ function measureOnAir2() {
     }
     if (sk && sk.getBoundingClientRect().bottom > 230.5) fails.push('on air v2: the studio keys box ends at y ' + r1(sk.getBoundingClientRect().bottom) + ', under y 230');
   }
+  // The small clock: its right edge is the left column's, and it touches nothing else in the column. Recording has its marks heading there, so no clock.
+  const clock = root.querySelector('.oa2-clock .meet-time');
+  if (mode === 'rec') {
+    if (clock) fails.push('on air v2: the clock is drawn over the marks heading');
+  } else if (!clock) fails.push('on air v2: the clock is missing');
+  else {
+    const b = clock.getBoundingClientRect();
+    if (Math.abs(b.right - 764) > 1) fails.push('on air v2: the clock ends at x ' + r1(b.right) + ' and should end at the left column edge, x 764');
+    for (const c of root.querySelectorAll('.oa2-why, .oa2-seg, .oa2-auto, .oa2-timer .k, .oa2-timer .oa-time, .oa2-timer button, .oa2-timer .oa2-sub')) {
+      if (!visible(c)) continue;
+      const cb = c.getBoundingClientRect();
+      if (b.left < cb.right && cb.left < b.right && b.top < cb.bottom && cb.top < b.bottom) fails.push('on air v2: the clock overlaps ' + (String(c.className).split(' ')[0] || c.tagName));
+    }
+  }
+  // The Get ready cards: what is next on one line with its time whole, and one foot line with the lights left and the button right.
+  for (const card of root.querySelectorAll('.oa2-ready')) {
+    const cb = card.getBoundingClientRect();
+    const next = card.querySelector('.oa2-ready-next');
+    const time = card.querySelector('.oa2-ready-time');
+    const foot = card.querySelector('.oa2-ready-foot');
+    const does = card.querySelector('.oa2-ready-does');
+    const go = card.querySelector('.oa2-ready-go');
+    if (!next || !foot || !does) {
+      fails.push('on air v2: a Get ready card has lost its next line or its foot');
+      continue;
+    }
+    if (next.getBoundingClientRect().height > 27) fails.push('on air v2: what is next takes more than one line (' + r1(next.getBoundingClientRect().height) + ' px)');
+    if (time && (time.scrollWidth > time.clientWidth + 1 || time.getBoundingClientRect().right > cb.right - 20)) fails.push('on air v2: the time of the next meeting is cut');
+    if (does.scrollWidth > does.clientWidth + 1) fails.push('on air v2: the lights line is cut: ' + does.textContent);
+    if (go) {
+      const gb = go.getBoundingClientRect();
+      const db = does.getBoundingClientRect();
+      if (Math.abs((gb.top + gb.bottom) / 2 - (db.top + db.bottom) / 2) > 2 || gb.left < db.right + 8 || Math.abs(cb.right - gb.right - 24) > 4) fails.push('on air v2: Get ready is not at the right of the lights line');
+    }
+  }
+  // The idle notes show five one line notes whole.
+  const five = root.querySelector('.oa2-idlenotes:not(.oa2-notes-editing) .oa-notes');
+  if (five) {
+    const lb = five.getBoundingClientRect();
+    const rows = [...five.querySelectorAll(':scope > .oa-note')];
+    const whole = rows.filter((n) => n.getBoundingClientRect().bottom <= lb.bottom + 0.5).length;
+    if (rows.length >= 5 && rows.slice(0, 5).every((n) => n.getBoundingClientRect().height < 34) && whole < 5) fails.push('on air v2: only ' + whole + ' notes show on the idle page (five should)');
+  }
   // Every key tile at least 76 by 76.
   for (const tile of root.querySelectorAll('.key-tile')) {
     const b = tile.getBoundingClientRect();
@@ -231,8 +274,10 @@ export default {
       state('Auto picks Recording over a call', `${REC}&call=teams&meetnow=1`, ['a recorder is running', 'Take timer', '!Held by hand']),
       state('held on Presenting while recording', `${REC}&call=teams&meetnow=1&oamode=meet`, ['Held by hand', 'Talk timer', 'Community talk: November']),
       state('Live picked from the browser camera and mic', 'callbrowserav=1&meet=none&yt=notsetup', ['mic or camera in use', '!Take timer', '!Talk timer']),
-      state('nothing on air', 'oalast=1', ['nothing is on air', '!Take timer', '!Talk timer', 'Show timer', 'Not started. It starts with a broadcast, a recording or a call.', 'Last time on air', 'Live for 58:12', '4 marks saved', 'Open marks.txt', 'Live on StreamYard', 'No broadcast scheduled on YouTube', 'Recording', 'Recorder open', 'Presenting', 'Needs a home app preset named On air.', 'Next show notes', 'Checklist', 'Lights preset:', 'Studio lights']),
-      state('nothing on air, no record yet', '', ['Nothing yet. It fills in when a show ends.', 'Needs a home app preset named Recording.']),
+      state('nothing on air', 'oalast=1', ['nothing is on air', '!Take timer', '!Talk timer', 'Show timer', 'Not started. It starts with a broadcast, a recording or a call.', 'Last time on air', 'Live for 58:12', '4 marks saved', 'Open marks.txt', 'Live on StreamYard', 'No broadcast scheduled', 'Recording', 'Recorder open', 'Presenting', 'Lights: not set up', 'Next show notes', 'Checklist', 'Lights preset:', 'Studio lights']),
+      state('nothing on air, no record yet', '', ['Nothing yet. It fills in when a show ends.', 'Lights: not set up']),
+      state('nothing on air, every preset', 'oalast=1&studio=threepresets', ['Lights: On air', 'Lights: Recording', 'Lights: Presenting', 'Get ready', '!Lights: not set up']),
+      state('nothing on air, one preset missing', 'oalast=1&studio=ready', ['Lights: On air', 'Lights: Recording', 'Lights: not set up', 'Get ready']),
     ],
   },
   fit: {
@@ -241,6 +286,8 @@ export default {
       variant('Recording paused', `${REC}&oapaused=1`),
       variant('Recording held with nothing on', 'oamode=rec'),
       variant('nothing on air (the idle page)', 'oalast=1'),
+      variant('nothing on air, every preset, a 120 character meeting title', 'oalast=1&studio=threepresets&meetnow=1&meetlong=1'),
+      variant('nothing on air, one preset missing', 'oalast=1&studio=ready'),
       variant('nothing on air, no record yet, no run of show file', 'show=missing'),
       variant('nothing on air, Watt standing at x 1000', 'oalast=1&wattspot=1000'),
       variant('Live, forty parts', 'oamode=live&yt=live&show=forty'),
@@ -280,7 +327,14 @@ export default {
       'onair2-empty': { css: '.oa2-empty-prompter::after { content: "x"; }', expect: /^ *FAIL on air v2: the empty prompter box draws/m, appliesTo: isNamed('Presenting matched') },
       'onair2-notes-noscroll': { css: '.oa2-outline .oa-notes { overflow-y: hidden !important; }', expect: /^ *FAIL on air v2: the notes are cut \(\d+ px in \d+\) and do not scroll/m, appliesTo: isNamed('Recording, long formatted notes') },
       'onair2-idle-box': { css: '.oa2-idlenotes { width: 1300px !important; }', expect: /^ *FAIL on air v2: \.oa2-idlenotes is at/m, appliesTo: isNamed('nothing on air (the idle page)') },
-      'onair2-idle-edit-short': { css: '.oa2 .oa-card.oa2-idlenotes.oa2-notes-editing { top: 288px !important; height: 202px !important; }', expect: /^ *FAIL on air v2: (\.oa2-idlenotes is at|the edit box is only)/m, appliesTo: isNamed('nothing on air, edit notes') },
+      'onair2-idle-card-tall': { css: '.oa2-ready { height: 268px !important; }', expect: /^ *FAIL on air v2: \.oa2-ready-1 is at/m, appliesTo: isNamed('nothing on air (the idle page)') },
+      'onair2-idle-next-wrap': { css: '.oa2-ready-next { display: block !important; white-space: normal !important; } .oa2-ready-text { white-space: normal !important; }', expect: /^ *FAIL on air v2: what is next takes more than one line/m, appliesTo: isNamed('nothing on air, every preset, a 120 character meeting title') },
+      'onair2-idle-time-cut': { css: '.oa2-ready-text { flex: none !important; }', expect: /^ *FAIL on air v2: (the time of the next meeting is cut|\.oa2-ready-3 holds)/m, appliesTo: isNamed('nothing on air, every preset, a 120 character meeting title') },
+      'onair2-idle-foot': { css: '.oa2 .oa2-ready-go { margin-left: 0 !important; }', expect: /^ *FAIL on air v2: Get ready is not at the right of the lights line/m, appliesTo: isNamed('nothing on air, one preset missing') },
+      'onair2-idle-five-notes': { css: '.oa2-idlenotes .oa-notes { flex: none !important; height: 160px !important; }', expect: /^ *FAIL on air v2: only \d notes show on the idle page/m, appliesTo: isNamed('nothing on air (the idle page)') },
+      'onair2-clock-edge': { css: '.oa2-clock { left: 440px !important; }', expect: /^ *FAIL on air v2: the clock ends at x/m, appliesTo: isNamed('Presenting matched') },
+      'onair2-clock-over-why': { css: '.oa2-clock { top: 10px !important; }', expect: /^ *FAIL on air v2: the clock overlaps oa2-why/m, appliesTo: isNamed('nothing on air (the idle page)') },
+      'onair2-idle-edit-short': { css: '.oa2 .oa-card.oa2-idlenotes.oa2-notes-editing { top: 192px !important; height: 298px !important; }', expect: /^ *FAIL on air v2: (\.oa2-idlenotes is at|the edit box is only)/m, appliesTo: isNamed('nothing on air, edit notes') },
       'onair2-edit-box': { css: '.oa2-notes-ta { min-height: 0 !important; height: 60px !important; flex: none !important; }', expect: /^ *FAIL on air v2: the edit box is only/m, appliesTo: isNamed('Recording, edit notes') },
       'onair2-watt': { css: '.watt-sheep, .watt-hit { margin-top: -300px !important; }', expect: /^ *FAIL on air v2: Watt .* overlaps /m, appliesTo: isNamed('Recording, Watt standing at x 1000') },
     },

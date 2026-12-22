@@ -183,6 +183,7 @@
 .meet-st[data-tone='clear'] i {
   background: var(--mint);
 }
+/* The small clock (clock/SmallClock.tsx): Meet's hero and the top of On Air. */
 .meet-time {
   font: 300 40px/1 var(--disp);
   white-space: nowrap;

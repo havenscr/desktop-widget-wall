@@ -81,8 +81,17 @@ function LastTime({ last, now }: { last: LastOnAir | null; now: number }) {
   );
 }
 
-/** One Get ready card: the page's name, what is next for it, what the button does, and the button when the home app has the preset. */
-function ReadyCard({ mode, icon, next, onHold, className }: { mode: PageMode; icon: ReactNode; next: string; onHold: (m: PageMode) => void; className: string }) {
+/** What is next for a page on one line: `text` shortens when it is long, `time` after it never does, and `full` is the hover. */
+interface Next {
+  text: string;
+  time?: string;
+  full: string;
+}
+
+const nextOnly = (text: string): Next => ({ text, full: text });
+
+/** One Get ready card: the page's name, what is next for it, then the lights its button sets, with the button when the home app has the preset. */
+function ReadyCard({ mode, icon, next, onHold, className }: { mode: PageMode; icon: ReactNode; next: Next; onHold: (m: PageMode) => void; className: string }) {
   const studio = useHome((s) => s.studio);
   const readWord = useHome((s) => s.readWord);
   const readDone = useHome((s) => s.readDone);
@@ -94,29 +103,35 @@ function ReadyCard({ mode, icon, next, onHold, className }: { mode: PageMode; ic
   return (
     <section className={`panel oa2-b oa2-ready ${className}`} aria-label={`Get ready for ${label}`}>
       <Head label={label === 'Live' ? 'Live on StreamYard' : label} icon={icon} />
-      <div className="oa2-ready-next" {...tip(next)}>
-        {next}
+      <div className="oa2-ready-next" {...tip(next.full)}>
+        {/* The comma belongs to the text, so a shortened title reads "Title… 10:14 AM". */}
+        <span className="oa2-ready-text">{next.time === undefined ? next.text : `${next.text},`}</span>
+        {next.time !== undefined && <span className="oa2-ready-time"> {next.time}</span>}
       </div>
-      <div className="oa2-ready-does">{preset ? `Sets the lights to ${preset.label}.` : `Needs a home app preset named ${name}.`}</div>
-      {preset && (
-        <button
-          type="button"
-          className="oa-btn cy oa2-ready-go"
-          aria-disabled={!may}
-          aria-busy={applying === preset.id || undefined}
-          onClick={
-            may
-              ? () => {
-                  onHold(mode);
-                  void useHome.getState().applyPreset(preset.id);
-                }
-              : undefined
-          }
-          {...tip(may ? `Set the lights to ${preset.label} and hold the ${label} page until you click Auto` : 'The home app is not answering, so the lights cannot be set from here')}
-        >
-          Get ready
-        </button>
-      )}
+      <div className="oa2-ready-foot">
+        <span className="oa2-ready-does" {...tip(preset ? `Sets the lights to ${preset.label}.` : `Needs a home app preset named ${name}.`)}>
+          Lights: {preset ? preset.label : 'not set up'}
+        </span>
+        {preset && (
+          <button
+            type="button"
+            className="oa-btn cy oa2-ready-go"
+            aria-disabled={!may}
+            aria-busy={applying === preset.id || undefined}
+            onClick={
+              may
+                ? () => {
+                    onHold(mode);
+                    void useHome.getState().applyPreset(preset.id);
+                  }
+                : undefined
+            }
+            {...tip(may ? `Set the lights to ${preset.label} and hold the ${label} page until you click Auto` : 'The home app is not answering, so the lights cannot be set from here')}
+          >
+            Get ready
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -185,16 +200,18 @@ function Checklist({ onHold }: { onHold: (m: PageMode) => void }) {
 
 /**
  * The page for nothing on air: the show timer idle, the last time on air, three Get ready cards,
- * the notes, the checklist and the studio lights. Boxes are the ones the planned picture draws.
+ * the notes, the checklist and the studio lights. The cards are short so the notes under them show five lines.
  */
 export function IdlePage({ now, last, onHold }: { now: number; last: LastOnAir | null; onHold: (m: PageMode) => void }) {
   const status = useYtLive((s) => s.status);
   const meeting = useNextMeeting().joinable;
   useRecorderSync();
   const recorderOpen = useRecorder((s) => s.open);
-  const recNext = recorderOpen === null ? 'Recorder not known' : recorderOpen ? 'Recorder open' : 'Recorder not open';
-  const liveNext = status?.state === 'scheduled' && status.scheduledAt !== null ? `Next: ${clockText(status.scheduledAt)} on YouTube` : 'No broadcast scheduled on YouTube';
-  const meetNext = meeting ? `Next: ${meeting.title}, ${clockText(Date.parse(meeting.start))}` : 'No meeting with a join link';
+  const recorder = recorderOpen === null ? 'Recorder not known' : recorderOpen ? 'Recorder open' : 'Recorder not open';
+  const recNext = nextOnly(recorder);
+  const liveNext: Next = status?.state === 'scheduled' && status.scheduledAt !== null ? nextOnly(`Next: ${clockText(status.scheduledAt)} on YouTube`) : { text: 'No broadcast scheduled', full: 'No broadcast scheduled on YouTube' };
+  const meetAt = meeting ? clockText(Date.parse(meeting.start)) : '';
+  const meetNext: Next = meeting ? { text: meeting.title, time: meetAt, full: `Next: ${meeting.title}, ${meetAt}` } : nextOnly('No meeting with a join link');
   return (
     <>
       <IdleTimer now={now} />

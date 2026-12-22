@@ -4,7 +4,9 @@ import { LIBRARY_DATA } from '../../bridge/devMocks/libraryData';
 import { mocks } from '../../bridge/tauri';
 import type { Preset } from '../../studio/home';
 import { useHome } from '../../studio/homeStore';
-import { resetTip } from '../../ui/HoverTip';
+import type { Meeting } from '../../meet/model';
+import { resetMeetingFeed } from '../../work/useNextMeeting';
+import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
 import { resetLibIndex } from '../../work/keyLibrary';
 import { IDLE } from '../model';
 import { useRecorder } from './recorderStore';
@@ -45,14 +47,36 @@ it('draws a Get ready button only on the cards whose preset the home app lists',
   const studio = { stale: false, presets: [p('onAir', 'On air'), p('r', 'Recording')], changed: false, groups: [], keys: null, looks: [], canNormal: false, normalLine: null, canWrite: true, writeBlock: null };
   vi.spyOn(useHome, 'getState');
   useHome.setState({ studio, readWord: null, readDone: true } as never);
-  render(<IdlePage now={Date.parse('2026-11-12T10:00:00-08:00')} last={null} onHold={() => undefined} />);
+  render(<><IdlePage now={Date.parse('2026-11-12T10:00:00-08:00')} last={null} onHold={() => undefined} /><HoverTipLayer /></>);
   await act(async () => undefined);
   expect(screen.getAllByRole('button', { name: 'Get ready' }).length).toBe(2);
-  expect(screen.getByText('Needs a home app preset named Presenting.')).toBeTruthy();
-  expect(screen.getByText('Sets the lights to On air.')).toBeTruthy();
+  const lights = [...document.querySelectorAll('.oa2-ready-does')];
+  expect(lights.map((e) => e.textContent)).toEqual(['Lights: On air', 'Lights: Recording', 'Lights: not set up']);
+  fireEvent.mouseEnter(lights[2]);
+  expect(await screen.findByText('Needs a home app preset named Presenting.')).toBeTruthy();
   expect(screen.getByText('Not started. It starts with a broadcast, a recording or a call.')).toBeTruthy();
   expect(screen.getByText('Nothing yet. It fills in when a show ends.')).toBeTruthy();
   useHome.setState({ studio: null } as never);
+});
+
+it('says what is next on one line: a short name that may shorten, and a time in its own box that never does', async () => {
+  resetMeetingFeed();
+  const now = Date.now();
+  const long = 'Community talk: November, the monthly session for everyone who builds reports';
+  const start = new Date(now + 14 * 60_000).toISOString();
+  const talk = { key: 'm', accountId: 'a', title: long, start, end: new Date(now + 3_600_000).toISOString(), canJoin: true } as Meeting;
+  mocks.set('wall2_meet_next', () => ({ accounts: [{ id: 'a', label: 'Work', state: 'ok' }], meetings: [talk] }));
+  render(<><IdlePage now={now} last={null} onHold={() => undefined} /><HoverTipLayer /></>);
+  await act(async () => undefined);
+  const at = new Date(start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const lines = [...document.querySelectorAll('.oa2-ready-next')];
+  expect(lines[0].textContent).toBe('No broadcast scheduled');
+  expect(lines[2].textContent).toBe(`${long}, ${at}`);
+  expect(lines[2].querySelector('.oa2-ready-text')?.textContent).toBe(`${long},`);
+  expect(lines[2].querySelector('.oa2-ready-time')?.textContent).toBe(` ${at}`);
+  fireEvent.mouseEnter(lines[2]);
+  expect(await screen.findByText(`Next: ${long}, ${at}`)).toBeTruthy();
+  resetMeetingFeed();
 });
 
 it('shows the last time on air', async () => {
