@@ -6,8 +6,15 @@ when you sign in to YouTube in Tools.
 
 ## What the app asks for
 
-One permission: `https://www.googleapis.com/auth/youtube.readonly` (view your YouTube
+To read: `https://www.googleapis.com/auth/youtube.readonly` (view your YouTube
 account). With it the app can read. It cannot change, post or delete anything on the account.
+
+To reply in a live chat, and only if you want that: a second, separate sign-in for each channel
+(up to three, under YouTube posting in Tools). It asks for
+`https://www.googleapis.com/auth/youtube.force-ssl`, the permission that allows posting. Google
+describes it as managing your YouTube account, which is more than the app does with it. The app
+sends the reply you typed, after you press send and a wait of 5 seconds in which you can cancel.
+It also looks up that channel's name and its live broadcasts. It never edits or deletes anything.
 
 You sign in with an OAuth client that you make in your own Google Cloud project. The project
 ships no client of its own and receives nothing from yours.
@@ -22,7 +29,11 @@ ships no client of its own and receives nothing from yours.
 
 For each video the app reads the title, the channel's name, the length, the view and like counts, the upload date,
 the first part of the description (shown only in the hover card of a search result; held in memory, never written to disk), and the flags that say
-whether the video can play in an embedded player. It does not read comments.
+whether the video can play in an embedded player. It does not read the comments under videos.
+
+On Air also reads, for the one channel you name there: whether it is live or has a broadcast
+scheduled, the number of viewers, and the live chat (each message, with its author's name and
+picture).
 
 ## What it does with it
 
@@ -32,6 +43,9 @@ nothing else.
 ## Where it is kept
 
 - **The lists** stay in the app's memory. They are gone when you sign out or close the app.
+- **The live chat** stays in the app's memory and is never written to disk. The id and name of the
+  channel you named on On Air are kept in `onair-channel.json` in the app's config folder.
+- **A posting sign-in** is kept in Windows Credential Manager, with the channel's id, name and handle.
 - **An item you add to the wall's own watch list** is kept in the app's local storage on this
   PC until you remove it: its kind, its id and the name shown for it (the video's title unless
   you rename it). That list is built from links you paste. Nothing is copied into it from your
@@ -59,6 +73,9 @@ YouTube's own picture host and player for the small pictures and for playback.
 - In the app: Tools, YouTube, Sign out. The app tells Google to end the grant and deletes the
   stored sign-in. If you are offline, the stored sign-in is still deleted, and you can end the
   grant at Google as below.
+- Posting: each channel's row under YouTube posting in Tools has its own Sign out. It deletes that
+  stored sign-in. When posting and reading share one client id, Google may count them as one grant, so
+  signing out of either can leave the grant open at Google. To end it for certain, remove the app at Google.
 - At Google: remove the app at <https://myaccount.google.com/permissions>.
 - Uninstalling the app does not sign out for you. Sign out first, or remove the app at Google.
 
