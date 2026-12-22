@@ -167,6 +167,19 @@ it('the lane with keyboard focus grows again when the pointer leaves the third l
   expect(grownNow()).toEqual(['q3']);
 });
 
+it('the lane with keyboard focus grows again when the third lane loses the rows it would have grown for', () => {
+  const { rerender } = render(<Board first={lane('q1', 9)} />);
+  act(() => el('q3').querySelector<HTMLElement>('.tb-main')!.focus());
+  fireEvent.pointerEnter(el('q4'));
+  wait(TALL_OPEN_MS);
+  fireEvent.pointerLeave(el('q4'));
+  fireEvent.pointerEnter(el('q1'));
+  wait(TALL_CLOSE_MS + 50);
+  expect(grownNow()).toEqual([]);
+  rerender(<Board first={FITS} />);
+  expect(grownNow()).toEqual(['q3']);
+});
+
 it('keyboard focus growing one lane does not cancel the wait of the lane the pointer has just come to rest on', () => {
   render(<Board />);
   fireEvent.pointerEnter(el('q4'));

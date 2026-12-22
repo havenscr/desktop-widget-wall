@@ -78,6 +78,10 @@ export function useLaneGrow(id: string, lane: HTMLElement | null, list: HTMLElem
     else if (grown === null && !waits && focused()) open();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [other, waits, grown === null]);
+  // Rows went away and this lane can no longer grow: the lane with keyboard focus need not wait for it.
+  useEffect(() => {
+    if (!over) setPointed((p) => (p === id ? null : p));
+  }, [over, id, setPointed]);
   return {
     /** The px the lane is taller by now; 0 at rest. */
     growPx: active && grown === id ? px : 0,
