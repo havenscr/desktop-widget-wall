@@ -723,8 +723,12 @@
   display: grid;
   grid-template-columns: 640px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: 20px;
+  gap: 30px;
   min-height: 0;
+}
+/* With no header row above them the cards start where every other tab's cards do, 4 px under the columns. */
+.centre-fill:not(.noted, .compact) {
+  padding-top: 4px;
 }
 .centre-fill.noted {
   grid-template-rows: 36px minmax(0, 1fr);
@@ -1848,7 +1852,7 @@
 }
 .fy-tx em {
   font-style: normal;
-  font-size: var(--fs-14);
+  font-size: var(--fs-16);
   line-height: 1.15;
   color: var(--dim);
   white-space: nowrap;
@@ -1963,7 +1967,7 @@
   padding: 6px 4px 2px;
   background: var(--sheet);
   color: var(--dim);
-  font: 500 var(--fs-14)/1.2 var(--disp);
+  font: 500 var(--fs-16)/1.2 var(--disp);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
