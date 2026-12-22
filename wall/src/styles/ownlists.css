@@ -875,23 +875,11 @@ button.own-v.bad {
   place-items: center;
   color: var(--tx);
 }
-.ws-wide {
-  flex: none;
-  width: 38px;
-  height: 32px;
-  box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: var(--r-10);
-  color: var(--tx);
-}
 /* The switch clips what is outside it: the ring is drawn inside each button. */
 .ws-seg button:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -6px;
 }
-.ws-wide:hover:not(.on),
 .ws-seg button:hover:not(.on) {
   background-color: var(--white-08);
 }
@@ -950,12 +938,6 @@ button.own-v.bad {
 }
 .ws-grid.small {
   --ws-cols: 3;
-}
-.w-card.wide .ws-grid.large {
-  --ws-cols: 3;
-}
-.w-card.wide .ws-grid.small {
-  --ws-cols: 5;
 }
 .ws-item {
   position: relative;
@@ -1084,30 +1066,12 @@ button.ws-play[aria-disabled='true'] {
 .ws-sec:first-child {
   margin-top: 0;
 }
-/* The YouTube Music tiles over the playlists; side by side on the wide panel, where the tiles alone take the whole row. */
+/* The YouTube Music tiles over the playlists. */
 .ws-shelves {
   margin-top: 14px;
 }
 .ws-shelves:first-child {
   margin-top: 0;
-}
-.w-card.wide .ws-shelves:not(.solo) {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-.w-card.wide .ws-shelves .ws-sec {
-  margin-top: 0;
-}
-/* Both headings are as tall as the YT Music tag, so the two rows of tiles start level. */
-.w-card.wide .ws-shelves .ws-h {
-  min-height: 26px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.w-card.wide .ws-shelves.solo .wsp-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .ws-h {
   margin: 0 0 8px;
@@ -2109,8 +2073,14 @@ button.ws-play[aria-disabled='true'] {
   background: none;
   box-shadow: none;
 }
-.w-list.m-large .w-row.on .w-thumbpic {
-  box-shadow: 0 0 0 3px var(--cyan);
+/* The playing tile's ring is drawn inside its picture: an outside one is cut where the tile meets the edge of the list. */
+.w-list.m-large .w-row.on .w-thumb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-10);
+  box-shadow: inset 0 0 0 3px var(--cyan);
+  pointer-events: none;
 }
 .w-list.m-large .w-play:hover:not(:disabled) {
   background: none;
@@ -2213,8 +2183,11 @@ button.ws-play[aria-disabled='true'] {
 .lib > * {
   position: absolute;
 }
+.lib > .ws[hidden] {
+  display: none;
+}
 /* The songs page of a row takes the whole panel but the close button; the Library under it is hidden, not gone, so it keeps its scroll. */
-.lib.songs > :not(.w-songspage, .lib-close) {
+.lib.songs > :not(.w-songspage, .ws, .lib-close, .w-pop, .hover-tip) {
   visibility: hidden;
 }
 .lib > .w-songspage {
@@ -2307,6 +2280,19 @@ button.ws-play[aria-disabled='true'] {
 .lib-close:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
+}
+/* Every box in the panel rests with a row on its top edge (useSettle.ts, which gives the box the space under its last row); while more is below, its foot fades. */
+.lib :is(.lib-rail, .lib-grid, .wh-scroll, .ws-scroll, .yt-rowscroll) {
+  box-sizing: border-box;
+}
+.lib :is(.lib-rail, .lib-grid, .wh-scroll, .ws-scroll, .yt-rowscroll)[data-more] {
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 40px), transparent);
+}
+/* The rail's last whole row stays readable. */
+.lib .lib-rail[data-more] {
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent);
 }
 .lib-rail {
   left: 22px;
@@ -2447,12 +2433,309 @@ button.ws-play[aria-disabled='true'] {
   align-content: start;
   height: 540px;
   overflow-y: auto;
-  scroll-snap-type: y proximity;
-  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 40px), transparent);
-  mask-image: linear-gradient(180deg, #000 calc(100% - 40px), transparent);
+  scroll-snap-type: none;
+  scroll-padding-bottom: 40px;
 }
 .lib .lib-grid.m-large.with-title {
   height: 500px;
+}
+/* Words typed, or a search's results: one list that scrolls down, the list and small views two wide columns across. */
+.lib .lib-grid.stack:is(.m-list, .m-small) {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, 456px);
+  align-content: start;
+  height: 540px;
+  overflow: hidden auto;
+  scroll-snap-type: none;
+  scroll-padding-bottom: 40px;
+}
+.lib .lib-grid.stack.with-title:is(.m-list, .m-small) {
+  height: 500px;
+}
+.lib .lib-grid .w-play:focus-visible {
+  outline-offset: -3px;
+}
+.lib .lib-grid > .lib-wide {
+  grid-column: 1 / -1;
+}
+/* A section's heading: its name, then what belongs to it. In the two row views the gap over and under it is its own. */
+.lib-sec {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+}
+.lib-grid:is(.m-list, .m-small) > .lib-sec {
+  margin-bottom: 8px;
+}
+.lib-grid:is(.m-list, .m-small) > .lib-sec:not(:first-child),
+.lib-grid:is(.m-list, .m-small) > .lib-askli {
+  margin-top: 14px;
+}
+.lib-h {
+  margin: 0;
+  font: 600 var(--fs-16)/1 var(--disp);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.lib-hn,
+.lib-left {
+  font: var(--fs-16)/1 var(--body);
+  color: var(--pale);
+  white-space: nowrap;
+}
+.lib-all,
+.lib-pill,
+.lib-yt .mu-sort {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-10);
+  font: 600 var(--fs-16)/1 var(--body);
+  color: var(--tx);
+  white-space: nowrap;
+}
+.lib-all {
+  margin-left: auto;
+}
+.lib-pill {
+  border-radius: var(--r-pill);
+}
+:is(.lib-all, .lib-pill, .lib-yt .mu-sort):hover {
+  background: var(--white-08);
+}
+:is(.lib-all, .lib-pill, .lib-yt .mu-sort, .lib-ask, .lib-by):focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+}
+/* Over the tiles after it: the sort menu hangs from this row, or stands over it when there is more room there (`up`). */
+.lib-yt {
+  z-index: 4;
+}
+.lib-yticon {
+  flex: none;
+  color: #ff5470;
+}
+.lib-left {
+  margin-left: auto;
+}
+.lib-yt .mu-sort {
+  width: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lib-yt.up .ws-menu {
+  top: auto;
+  bottom: 38px;
+}
+.lib-ask {
+  width: 100%;
+  height: 52px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  border: 1px solid var(--cyan-65);
+  border-radius: var(--r-12);
+  background: var(--cyan-10);
+  font: var(--fs-18)/1.2 var(--body);
+  color: var(--tx);
+  text-align: left;
+}
+.lib-ask:hover {
+  background: var(--cyan-18);
+}
+.lib-ask > svg {
+  flex: none;
+}
+.lib-askwords {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-askwords b {
+  font-weight: 600;
+  color: var(--cyan);
+}
+.lib-ask kbd {
+  flex: none;
+  padding: 6px 10px;
+  border: 1px solid var(--white-18);
+  border-radius: var(--r-8);
+  font: 600 var(--fs-16)/1 var(--disp);
+  letter-spacing: 0.14em;
+  color: var(--pale);
+}
+.lib-nomatch {
+  padding: 16px 0;
+  font: var(--fs-18)/1.3 var(--body);
+  color: var(--soft);
+}
+.lib-say .yt-state {
+  padding: 24px 8px;
+}
+/* A found row: a saved row's shape, its channel a button of its own in the line under the name (at the row's end in the list view). */
+.lib-foundpic {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.lib-foundpic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lib-found .w-row.off > .w-play {
+  opacity: 0.6;
+}
+/* During a call: as a saved row's button, which is off (this one stays in reach, to say why). */
+.lib-found .w-play[aria-disabled='true'],
+.lib-found .w-play[aria-disabled='true']:hover {
+  background: none;
+  color: var(--faint);
+  cursor: default;
+}
+.lib-by {
+  position: absolute;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  font: 400 var(--fs-16)/1.25 var(--body);
+  color: var(--soft);
+  white-space: nowrap;
+  border-radius: var(--r-6);
+}
+/* The hidden copy that keeps the channel's place in the line. */
+.lib-bygap {
+  visibility: hidden;
+  display: inline-block;
+  max-width: 120px;
+  vertical-align: bottom;
+}
+.m-small .lib-bygap {
+  max-width: 150px;
+}
+.lib-bygap,
+.lib-by > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lib-by:hover {
+  color: var(--cyan);
+  text-decoration: underline;
+}
+.m-large .lib-by {
+  left: 2px;
+  top: 151px;
+  max-width: 120px;
+}
+.m-small .lib-by {
+  left: 113px;
+  top: 28px;
+  max-width: 150px;
+}
+.m-list .lib-by {
+  right: 46px;
+  top: 4px;
+  max-width: 140px;
+}
+/* A found row's actions always show: there are only one or two, and its end text stands before them. */
+.lib .lib-grid:is(.m-list, .m-small) .w-item.lib-found .w-row > :is(.w-mini, .w-songsbtn) {
+  display: grid;
+}
+.lib .lib-grid.two:is(.m-list, .m-small) .w-item.lib-found .w-row > .w-songsbtn {
+  right: 38px;
+}
+.lib .lib-grid.two:is(.m-list, .m-small) .w-item.lib-found .w-row:has(> .w-mini) > .w-play:is(*, :has(> .w-count)) {
+  padding-right: 48px;
+}
+.lib .lib-grid.two:is(.m-list, .m-small) .w-item.lib-found .w-row:has(> .w-songsbtn) > .w-play:is(*, :has(> .w-count)) {
+  padding-right: 88px;
+}
+.lib .lib-grid.two.m-list .w-item.lib-found.by .w-row:has(> .w-mini) > .w-play {
+  padding-right: 194px;
+}
+.lib .lib-grid.two.m-list .w-item.lib-found .w-row:is(:hover, :focus-within) > .w-play > .w-count {
+  visibility: visible;
+}
+.lib .lib-grid.m-large .lib-found .w-row > .w-songsbtn {
+  right: 38px;
+}
+.lib-grid > .lib-chan {
+  grid-column: 1 / -1;
+}
+/* Under the box: what it has to say, then the history in the room that leaves. */
+.lib-drop {
+  left: 262px;
+  top: 66px;
+  width: 500px;
+  height: 470px;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.lib-hist,
+.lib-slip {
+  position: relative;
+  box-sizing: border-box;
+  pointer-events: auto;
+  border-radius: var(--r-14);
+  border: 1px solid var(--cyan-65);
+  background: #16122e;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+}
+.lib-hist {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+}
+.lib-hist .wh-bar {
+  margin-top: 0;
+}
+.lib.hist .lib-filter {
+  border-color: var(--cyan);
+}
+.lib-slip {
+  flex: none;
+  padding: 10px 14px;
+}
+.lib-slip > * {
+  margin: 0;
+}
+/* A channel's page in the panel, as the songs page. */
+.lib > .ws {
+  left: 22px;
+  top: 14px;
+  width: 1116px;
+  height: 602px;
+}
+.lib .wcp-list {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.lib .wcp-thumb {
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+/* Rings drawn inside, so none is cut where a tile rests on the edge of its list. */
+.lib .wcp-item.on .wcp-thumb {
+  box-shadow: none;
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+.lib :is(.wcp-play, .wh-play, .whs-play):focus-visible {
+  outline-offset: -3px;
 }
 /* A row's actions stand over its end in the list and small views, on hover or focus, and the name ends before them (`--acts`, their width with 8 px
    of air): two wide columns keep that room always, so nothing moves; in three narrow ones the name and what follows it give way while they show. */

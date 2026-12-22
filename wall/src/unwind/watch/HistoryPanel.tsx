@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { IconCheck, IconHistory, IconPlus, IconRefresh, IconSearch, IconTrash } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
@@ -159,17 +159,29 @@ const TABS: readonly HistoryTab[] = ['played', 'searched'];
  * hover and focus; the right-click menu (or the menu key) removes a row. Titles wrap in full; nothing is cut. Searched: the
  * word searches run from the box (`SearchedTab`). The panel opens on Played; the last tab used is kept for the session.
  */
-export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = () => {} }: { onClose?: () => void; typed?: string; onSearch?: (words: string) => void }) {
+export function HistoryPanel({ field, onClose = closeHistory, typed = '', onSearch = () => {}, local }: { /** The search box it opens under: Up from the first row and a tap on a tab give it the focus. */ field: RefObject<HTMLInputElement | null>; onClose?: () => void; typed?: string; onSearch?: (words: string) => void; /** As the Library's dropdown: a tab of its own (the card's stays as it was), and no way back to a list. */ local?: { tab: HistoryTab; onTab: (tab: HistoryTab) => void } }) {
   const items = useHistory((s) => s.items);
   const searches = useSearchHistory((s) => s.items.length);
-  const tab = useWatchSearch((s) => s.historyTab);
+  const shared = useWatchSearch((s) => s.historyTab);
+  const tab = local?.tab ?? shared;
+  const pickTab = local?.onTab ?? pickHistoryTab;
   const saved = useWatchStore((s) => s.saved);
   const inCall = useSignalStore((s) => s.call !== null);
   const [error, setError] = useState<string | null>(null);
   // The row that is the list's one tab stop (arrow keys move it).
   const [stop, setStop] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // After a row is taken out, the focus goes to the row now in its place, else the one above, else the tab.
+  const refocus = useRef<number | null>(null);
   useEffect(() => pruneHistory(), []);
+  useEffect(() => {
+    const at = refocus.current;
+    if (at === null) return;
+    refocus.current = null;
+    const rows = rowButtons();
+    (rows[Math.min(at, rows.length - 1)] ?? root.current?.querySelector<HTMLElement>('#wh-tab-played'))?.focus();
+  });
   // Redraws at local midnight, so "Today" turns "Yesterday" while the panel stays open.
   useNow();
 
@@ -187,7 +199,7 @@ export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = ()
     const rows = rowButtons();
     const to = i + (ev.key === 'ArrowDown' ? 1 : -1);
     ev.preventDefault();
-    if (to < 0) document.querySelector<HTMLElement>('.w-paste')?.focus();
+    if (to < 0) field.current?.focus();
     else if (to < rows.length) rows[to]!.focus();
     return true;
   };
@@ -200,7 +212,7 @@ export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = ()
     const menu = libraryHandlers({
       entry: { kind: e.kind, id: e.id, name: e.label },
       name: e.label,
-      actions: () => [{ id: 'remove', label: 'Remove from history', icon: <IconTrash size={20} aria-hidden="true" />, run: () => dropHistory(ref) }],
+      actions: () => [{ id: 'remove', label: 'Remove from history', icon: <IconTrash size={20} aria-hidden="true" />, run: () => ((refocus.current = i), dropHistory(ref)) }],
     });
     const rowTipProps = tip(inCall ? PLAYS_LATER : rowTip(e));
     return (
@@ -274,7 +286,7 @@ export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = ()
     const to = ev.key === 'ArrowRight' ? (i + 1) % TABS.length : ev.key === 'ArrowLeft' ? (i + TABS.length - 1) % TABS.length : ev.key === 'Home' ? 0 : ev.key === 'End' ? TABS.length - 1 : -1;
     if (to < 0) return;
     ev.preventDefault();
-    pickHistoryTab(TABS[to]!);
+    pickTab(TABS[to]!);
     document.getElementById(`wh-tab-${TABS[to]}`)?.focus();
   };
   const tabButton = (t: HistoryTab) => {
@@ -291,9 +303,9 @@ export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = ()
         aria-controls={on ? `wh-panel-${t}` : undefined}
         tabIndex={on ? 0 : -1}
         onClick={(ev) => {
-          pickHistoryTab(t);
+          pickTab(t);
           // A tap (not Enter or Space) hands the focus back to the search box, so typing narrows the list at once.
-          if (ev.detail > 0) document.querySelector<HTMLElement>('.w-paste')?.focus();
+          if (ev.detail > 0) field.current?.focus();
         }}
         onKeyDown={tabKey}
       >
@@ -305,17 +317,19 @@ export function HistoryPanel({ onClose = closeHistory, typed = '', onSearch = ()
   };
 
   return (
-    <div className="ws wh" role="region" aria-label="Watch history" onKeyDown={onKeyDown}>
+    <div ref={root} className="ws wh" role="region" aria-label="Watch history" onKeyDown={onKeyDown}>
       <div className="wh-bar">
         <div className="wh-tabs" role="tablist" aria-label="Watch history">
           {TABS.map(tabButton)}
         </div>
-        <button type="button" className="ws-back" {...tip('Back to the watch list. The video keeps playing.')} onClick={onClose}>
-          ← Watch list
-        </button>
+        {local ? null : (
+          <button type="button" className="ws-back" {...tip('Back to the watch list. The video keeps playing.')} onClick={onClose}>
+            ← Watch list
+          </button>
+        )}
       </div>
       {tab === 'searched' ? (
-        <SearchedTab typed={typed} onSearch={onSearch} id="wh-panel-searched" labelledBy="wh-tab-searched" />
+        <SearchedTab field={field} typed={typed} onSearch={onSearch} id="wh-panel-searched" labelledBy="wh-tab-searched" />
       ) : (
         <div className="wh-tabpanel" role="tabpanel" id="wh-panel-played" aria-labelledby="wh-tab-played">
           {items.length === 0 ? (

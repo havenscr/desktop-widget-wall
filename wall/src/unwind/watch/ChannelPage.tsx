@@ -73,7 +73,7 @@ function nameTip(full: string, line?: string, sel?: string) {
   const at = (el: Element) => {
     const cut = isCut(sel ? el.querySelector(sel) : el);
     if (!cut && !line) return null;
-    return tip(cut ? <div className="sp-tipline"><b>{full}</b>{line ? <span>{line}</span> : null}</div> : line, { beside: '.w-card' });
+    return tip(cut ? <div className="sp-tipline"><b>{full}</b>{line ? <span>{line}</span> : null}</div> : line, { beside: '.w-card, .lib' });
   };
   return {
     ...tip(line),
@@ -207,7 +207,9 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
   const playingVideo = playing?.kind === 'video' ? playing.id : null;
   const playingList = playing?.kind === 'playlist' ? playing.id : null;
 
-  const backTo = page.from === 'results' ? 'Back to the search results' : 'Back to the watch list. The video keeps playing.';
+  const inLibrary = page.from === 'library';
+  const overResults = useWatchSearch((s) => s.open);
+  const backTo = page.from === 'results' || (inLibrary && overResults) ? 'Back to the search results' : inLibrary ? 'Back to the library' : 'Back to the watch list. The video keeps playing.';
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.w-pop, .u-lib-menu')) {
@@ -291,14 +293,14 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
             <span className="wcp-title">{p.title}</span>
           </span>
         </button>
-        <SongsButton list={{ kind: 'playlist', id: p.id, cover: p.thumb, count: p.count, opener: `chlist:${p.id}` }} name={p.title} className="wcp-songs" />
+        <SongsButton list={{ kind: 'playlist', id: p.id, cover: p.thumb, count: p.count, opener: `chlist:${p.id}`, ...(inLibrary ? { from: 'library' as const } : {}) }} name={p.title} className="wcp-songs" />
         <button
           type="button"
           className="ws-add wcp-add"
           aria-label={`Save or pin the playlist ${p.title}`}
           aria-haspopup="menu"
           aria-expanded={menu?.id === p.id}
-          {...tip('Save or pin', { beside: '.w-card' })}
+          {...tip('Save or pin', { beside: '.w-card, .lib' })}
           onClick={(e) => {
             const anchor = e.currentTarget;
             setMenu((m) => (m?.id === p.id ? null : { id: p.id, anchor }));
@@ -311,7 +313,7 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
   };
 
   const menuList = menu && lists.state === 'ok' ? lists.value.items.find((p) => p.id === menu.id) : undefined;
-  const host = root.current?.closest<HTMLElement>('.w-card') ?? null;
+  const host = root.current?.closest<HTMLElement>('.w-card, .lib') ?? null;
   let panel;
   if (tab === 'uploads') {
     if (uploads.state === 'loading') panel = <YtEmpty text="Reading the uploads" />;
@@ -327,7 +329,7 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
   return (
     <div ref={root} hidden={covered} className="ws wcp" role="region" aria-label={`Channel ${name}`} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="wcp-head">
-        <button type="button" className="wcp-back" aria-label={backTo} {...tip(backTo, { beside: '.w-card' })} onClick={closeChannelPage}>
+        <button type="button" className="wcp-back" aria-label={backTo} {...tip(backTo, { beside: '.w-card, .lib' })} onClick={closeChannelPage}>
           <IconChevronLeft size={20} stroke={2.4} aria-hidden="true" />
         </button>
         <ChannelFace key={`${id}:${pic ?? ''}`} item={face} />

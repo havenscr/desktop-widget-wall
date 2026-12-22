@@ -17,7 +17,7 @@ import { useWatchStore } from '../../unwind/watch/store';
  * `ytlib=` (with `youtube=in`) picks what the library shows: `full` (default: twelve playlists, 30 liked
  * videos, a playlist of 41 with one row of each greyed kind), `few` (two playlists, three liked), `empty`,
  * `slow` (never answers), `down`, `busy`, `again` (sign in again), `gone` (the playlist read answers
- * not found), `low` (12 searches left), `spent` (none left), `long` (very long names, a list of 2000).
+ * not found), `unset` (YouTube is not set up), `low` (12 searches left), `spent` (none left), `long` (very long names, a list of 2000).
  * `ytscroll=<px>` scrolls every list of rows to that many pixels once it has more rows than it shows (a still of the menu on a
  * row near the foot of the list). Names are invented; pictures are drawn motifs, never an address.
  * `ytplayed=` seeds the play record Discover's Played on the wall shelf reads (`none`, or a count up to 12, default 6) and `ytfy=down` makes that read fail.
@@ -179,6 +179,7 @@ export function registerYoutubeMocks(): void {
   });
   const failing = () => {
     const m = lib();
+    if (m === 'unset') throw new Error('not set up');
     if (m === 'down' || m === 'busy' || m === 'again') throw new Error(m === 'again' ? 'sign in again' : m);
   };
   const never = <T,>() => new Promise<T>(() => undefined);

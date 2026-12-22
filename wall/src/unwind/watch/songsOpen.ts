@@ -71,7 +71,7 @@ export function openList(ref: ListRef): boolean {
   arriving = document.querySelector('.w-card') === null;
   if (arriving) resetWatchSearch();
   const s = useWatchSearch.getState();
-  const from = ref.from ?? (s.page ? 'channel' : s.open && s.found && !s.found.loading ? 'results' : 'list');
+  const from = ref.from ?? (s.page?.from === 'library' ? 'library' : s.page ? 'channel' : s.open && s.found && !s.found.loading ? 'results' : 'list');
   const top = document.querySelector('.w-card .ws-scroll')?.scrollTop ?? 0;
   const opener = ref.opener ?? null;
   // The count of the result it was opened from, else the one Listen keeps with its own lists. Never a read of its own.
@@ -104,8 +104,9 @@ export function startWatchCard(): void {
   setTimeout(() => (arriving = false), 0);
 }
 
-/** The Library is closing: a songs page inside it ends with it, and the Library gives the focus back itself. */
-export function endLibrarySongs(): void {
+/** The Library is closing: a channel or songs page inside it ends with it, and the Library gives the focus back itself. */
+export function endLibraryPages(): void {
+  if (useWatchSearch.getState().page?.from === 'library') useWatchSearch.setState({ page: null });
   if (useWatchSearch.getState().songs?.from !== 'library') return;
   opening += 1;
   useWatchSearch.setState({ songs: null });

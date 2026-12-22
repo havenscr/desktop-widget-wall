@@ -17,7 +17,7 @@ export function SongsButton({ list, name, className = '', first }: { list: ListR
       className={`w-songsbtn${className ? ` ${className}` : ''}`}
       data-opener={list.opener}
       aria-label={`Songs in ${name}`}
-      {...tip('See its songs', { beside: '.w-card' })}
+      {...tip('See its songs', { beside: '.w-card, .lib' })}
       onClick={() => {
         first?.();
         openList({ ...list, name });

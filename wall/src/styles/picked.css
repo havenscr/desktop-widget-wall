@@ -16,6 +16,7 @@
 .dg-seg button.on,
 .dg-tiles button.on,
 .hs-pop-row.on,
+.lib-pill.on,
 .lib-r.on,
 .ln-chips button.on,
 .mb-opt[data-on],
@@ -57,7 +58,6 @@
 .wcp-tab.on,
 .wh-tab.on,
 .ws-seg button.on,
-.ws-wide.on,
 .yt-chip[aria-pressed='true'],
 .zbtn[aria-checked='true'] {
   color: var(--pick-tx);
@@ -71,6 +71,7 @@
 .dg-seg button.on,
 .dg-tiles button.on,
 .hs-pop-row.on,
+.lib-pill.on,
 .ln-chips button.on,
 .mb-opt[data-on],
 .mb-rl[data-on],
@@ -93,7 +94,6 @@
 .w-own-switch.on,
 .w-sortchip.on,
 .w-tile.on,
-.ws-wide.on,
 .yt-chip[aria-pressed='true'],
 .zbtn[aria-checked='true'] {
   border-color: var(--pick-line);

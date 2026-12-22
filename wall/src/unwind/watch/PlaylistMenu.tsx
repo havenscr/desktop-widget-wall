@@ -29,6 +29,8 @@ export interface FoundList {
 
 /** The space the menu leaves on each side inside the card. */
 const SIDE = 8;
+/** The width of the Watch card: in the wider Library the menu keeps the size it has there. */
+const CARD_W = 540;
 
 export function PlaylistMenu({ list, anchor, host, limit, onClose }: { list: FoundList; anchor: HTMLElement; host: HTMLElement; limit?: HTMLElement | null; onClose: () => void }) {
   const ref = { kind: 'playlist' as const, id: list.id };
@@ -47,7 +49,7 @@ export function PlaylistMenu({ list, anchor, host, limit, onClose }: { list: Fou
   const [notice, setNotice] = useState<string | null>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const width = Math.max(0, host.offsetWidth - 2 * SIDE);
+  const width = Math.max(0, Math.min(CARD_W, host.offsetWidth) - 2 * SIDE);
 
   useLayoutEffect(() => {
     const height = menu.current?.offsetHeight ?? 0;

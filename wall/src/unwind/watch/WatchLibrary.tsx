@@ -22,9 +22,17 @@ import { useOwnLists } from './ownLists';
 import type { SavedItem } from './saved';
 import { RowMenu } from './RowMenu';
 import { SortChip } from './SortChip';
-import { closeSongs, endLibrarySongs } from './songsOpen';
+import { ChannelPage } from './ChannelPage';
+import { HistoryPanel } from './HistoryPanel';
+import { AskRow, LibraryResults } from './LibraryResults';
+import { useSearchBox } from './useSearchBox';
+import { useFocusInside } from './useFocusInside';
+import { useSettle } from './useSettle';
+import { searchWords } from '../ytmusic/model';
+import { useToolsStore } from '../../tools/store';
+import { closeSongs, endLibraryPages } from './songsOpen';
 import { SongsPage } from './SongsPage';
-import { useWatchSearch } from './searchStore';
+import { closeChannelPage, closeWatchSearch, isLinkText, useWatchSearch, type HistoryTab } from './searchStore';
 import { TagDots } from './TagDots';
 import { tabStops } from './tabStops';
 import { TagEditor } from './TagEditor';
@@ -58,8 +66,8 @@ export function visibleRange(scrollLeft: number, rows: number, total: number, co
 }
 
 /**
- * The Library, the wide view of the Watch list: a panel over the right of the wall with a rail (what to look at), a filter
- * field, the sort the card shares, a view switch of its own, and the saved items in two or three columns (list, small) or four tiles across
+ * The Library, the wide view of the Watch list: a panel over the right of the wall with a rail (what to look at), a search box
+ * (words narrow the saved items, Enter adds what YouTube finds: `LibraryResults`; the empty box offers the history), the sort the card shares, a view switch of its own, and the saved items in two or three columns (list, small) or four tiles across
  * (large). A playlist picked in the rail shows its title, its count and total length, and its videos. Every row keeps the card's
  * actions: play, rename, tags and link (the right-click menu), add to a playlist and remove.
  */
@@ -75,8 +83,13 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const mode = view.library;
   // The songs page opened from a row here: it takes the whole panel, and the Library waits under it, hidden, with its rail pick, words and scroll.
   const songs = useWatchSearch((s) => (s.songs?.from === 'library' ? s.songs : null));
-  useEffect(() => endLibrarySongs, []);
-  const [text, setText] = useState('');
+  useEffect(() => endLibraryPages, []);
+  // The channel page, opened from a result here: it takes the panel the same way.
+  const page = useWatchSearch((s) => (s.page?.from === 'library' ? s.page : null));
+  const searching = useWatchSearch((s) => s.open);
+  const query = useWatchSearch((s) => s.query);
+  // One box: words narrow the saved items as they are typed, and Enter asks YouTube for them. It opens with the words of the search the card shows.
+  const [text, setText] = useState(query);
   const [chosen, setPick] = useState<RailPick>(ALL_PICK);
   // The library renames in its own place: the card's `editing` (behind the panel) is never set from here.
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -90,6 +103,9 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   // The open popover's own close: a second press on its pencil closes it like Done (the typed name kept).
   const lookCloser = useRef<(() => void) | null>(null);
   const [rowMenu, setRowMenu] = useState<{ key: string; anchor: HTMLElement; byKeyboard: boolean } | null>(null);
+  // The history under the box (its open state and its tab are this panel's own: the card behind never changes).
+  const [history, setHistory] = useState(false);
+  const [historyTab, setHistoryTab] = useState<HistoryTab>('searched');
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -103,6 +119,14 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const wheelAcc = useRef({ sum: 0, at: -1e9, locked: false, dir: 0 });
   // The page behind is dimmed and inert, a press on the scrim closes the panel, and window Escape listeners step aside (see DrawerScrim).
   useBehindDrawer(panelRef, onClose, 'opener');
+  useSettle(panel);
+  useFocusInside(panel);
+  // A link saved here opens this panel's own name field, once its row is drawn.
+  const [naming, setNaming] = useState<string | null>(null);
+  const box = useSearchBox({ setText, toField: () => field.current?.focus(), onSaved: (ref) => setNaming(ref.kind === 'channel' ? null : refKey(ref)) });
+  const words = isLinkText(text) ? '' : text.trim();
+  // The results of a search show for as long as the box holds its words.
+  const results = searching && words !== '' && searchWords(text) === query;
   const tagSet = useWatchStore((s) => s.tagSet);
   // A renamed tag stays picked in the rail (`tagMove` is followed once, before the panel is drawn).
   const tagMove = useWatchStore((s) => s.tagMove);
@@ -120,10 +144,14 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const channelShorts = useChannelStore((s) => s.shorts);
   const newestAt = useMemo(() => newestAtFor({ feeds: channelFeeds, shorts: channelShorts }), [channelFeeds, channelShorts]);
   const shown = useMemo(
-    () => (listId ? playlistVideos(saved, lists, listId, text) : libraryItems(saved, pick, text, view.sort, live, newestAt, rowMenu?.key ?? null)),
-    [saved, lists, pick, listId, text, view.sort, live, newestAt, rowMenu?.key],
+    () => (listId ? playlistVideos(saved, lists, listId, words) : libraryItems(saved, pick, words, view.sort, live, newestAt, rowMenu?.key ?? null)),
+    [saved, lists, pick, listId, words, view.sort, live, newestAt, rowMenu?.key],
   );
-  const narrowed = pick !== ALL_PICK || text.trim() !== '';
+  if (naming !== null) {
+    setNaming(null);
+    if (!listId && shown.some((i) => refKey(i) === naming)) setRenaming(naming);
+  }
+  const narrowed = pick !== ALL_PICK || words !== '';
   const playingKey = playing ? refKey(playing) : null;
 
   useEffect(() => {
@@ -136,10 +164,52 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       body.current.scrollTop = 0;
     }
     setFrom(0);
-  }, [pick, text, view.sort, mode]);
+  }, [pick, words, view.sort, mode]);
+  // A search that ended elsewhere (a link saved, the way back to the list) empties the box, as in the card.
+  const wasSearching = useRef(searching);
+  const typing = useRef(false);
+  useEffect(() => {
+    if (wasSearching.current && !searching && !typing.current) setText('');
+    wasSearching.current = searching;
+    typing.current = false;
+  }, [searching]);
+  // Tools opens from a results line (sign in, turn on): it comes from under this panel, so the panel goes.
+  const toolsOpen = useToolsStore((s) => s.open);
+  useEffect(() => {
+    if (toolsOpen) onClose();
+  }, [toolsOpen, onClose]);
+  // The history closes as soon as a press or the focus lands outside it and the box.
+  useEffect(() => {
+    if (!history) return;
+    const away = (e: Event) => {
+      const t = e.target;
+      if (t instanceof Element && !t.closest('.lib-hist, .lib-field, .u-lib-menu, .w-pop, .hover-tip')) setHistory(false);
+    };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('focusin', away, true);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('focusin', away, true);
+    };
+  }, [history]);
+  /** The history opens on Searched each time; a tab picked while it stands is kept until it shuts. */
+  const openHistory = () => {
+    if (!history) setHistoryTab('searched');
+    setHistory(true);
+  };
+  const toField = () => {
+    setHistory(false);
+    field.current?.focus();
+  };
+  const submit = (value: string) => {
+    toField();
+    box.submit(value);
+  };
 
   const { cols, rows } = columnFlow(shown.length, listId && mode === 'list' ? LIB_ROWS.list - 1 : LIB_ROWS[mode]);
-  const paged = mode !== 'large' && shown.length > rows * cols;
+  // Words typed or searched: one list that scrolls down, two columns wide in the list and small views.
+  const stacked = words !== '';
+  const paged = !stacked && mode !== 'large' && shown.length > rows * cols;
   const range = visibleRange(from, rows, shown.length, cols);
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -148,7 +218,9 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       e.stopPropagation();
       if (e.defaultPrevented) return;
       e.preventDefault();
-      if (songs) closeSongs();
+      if (history) toField();
+      else if (songs) closeSongs();
+      else if (page) closeChannelPage();
       else onClose();
       return;
     }
@@ -354,25 +426,46 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
     );
   };
 
-  const cls = `w-list lib-grid m-${mode}${mode !== 'large' && cols === 2 ? ' two' : ''}${listId ? ' with-title' : ''}`;
-  const style = mode === 'large' ? undefined : { gridTemplateRows: `repeat(${rows}, ${mode === 'list' ? 40 : 64}px)` };
+  const rowsOf = () => shown.map((item, i) => <Fragment key={`${i}:${refKey(item)}`}>{renderRow(item, listId)}</Fragment>);
+
+  const cls = `w-list lib-grid m-${mode}${mode !== 'large' && (stacked || cols === 2) ? ' two' : ''}${stacked ? ' stack' : ''}${listId ? ' with-title' : ''}`;
+  const style = stacked || mode === 'large' ? undefined : { gridTemplateRows: `repeat(${rows}, ${mode === 'list' ? 40 : 64}px)` };
   const root = (typeof document !== 'undefined' && document.querySelector('.stage')) || document.body;
   return createPortal(
-    <div ref={setPanelEl} className={`lib${songs ? ' songs' : ''}`} role="dialog" aria-modal="true" aria-label="Library" tabIndex={-1} onKeyDown={onKeyDown}>
+    <div ref={setPanelEl} className={`lib${songs || page ? ' songs' : ''}${history ? ' hist' : ''}`} role="dialog" aria-modal="true" aria-label="Library" tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="lib-title">LIBRARY</div>
-      <form className="lib-field" role="search" onSubmit={(e) => e.preventDefault()}>
+      <form className="lib-field" role="search" onSubmit={(e) => (e.preventDefault(), submit(text))}>
         <IconSearch size={20} stroke={1.8} aria-hidden="true" className="lib-fieldicon" />
         <input
           ref={field}
           className="lib-filter"
           value={text}
-          placeholder="Filter your saved videos"
-          aria-label="Filter your saved videos"
-          {...tip('Type words to narrow the list by name, tag or kind')}
+          placeholder="Search your list and YouTube"
+          aria-label="Search your list and YouTube"
+          aria-expanded={history}
+          {...tip('Words narrow your list as you type; Enter searches YouTube. A link is saved.')}
           spellCheck={false}
           autoComplete="off"
-          maxLength={200}
-          onChange={(e) => setText(e.target.value)}
+          maxLength={4096}
+          // The empty box offers the history on a click or Down, never on a focus the wall sets itself.
+          onClick={() => text === '' && openHistory()}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowDown' || !(text === '' || history)) return;
+            e.preventDefault();
+            if (history) panelRef.current?.querySelector<HTMLElement>('.wh button.wh-play, .wh button.whs-play')?.focus();
+            else openHistory();
+          }}
+          onChange={(e) => {
+            const next = e.target.value;
+            setText(next);
+            box.dropOffer();
+            // Other words than those searched: the old YouTube results go, here and in the card.
+            if (searching && searchWords(next) !== query) {
+              typing.current = true;
+              closeWatchSearch();
+            }
+            if (!(historyTab === 'searched' && !isLinkText(next))) setHistory(false);
+          }}
         />
       </form>
       <div className="lib-sort">
@@ -385,6 +478,30 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       <button type="button" className="lib-close" aria-label="Close the library" {...tip('Close the library (Escape)')} onClick={onClose}>
         <IconX size={22} aria-hidden="true" />
       </button>
+      {history || box.errLine || box.offerLine ? (
+        <div className="lib-drop">
+          {box.errLine || box.offerLine ? (
+            <div className="lib-slip">
+              {box.errLine}
+              {box.offerLine}
+            </div>
+          ) : null}
+          {history ? (
+            <div className="lib-hist">
+              <HistoryPanel
+                field={field}
+                local={{ tab: historyTab, onTab: setHistoryTab }}
+                typed={words ? text : ''}
+                onClose={toField}
+                onSearch={(again) => {
+                  setText(again);
+                  submit(again);
+                }}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <LibraryRail counts={counts} pick={pick} onPick={setPick} />
       {listId ? (
         <div className="lib-phead">
@@ -392,21 +509,21 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
           <div className="lib-psub">{playlistLine(lists[listId]?.items ?? [])}</div>
         </div>
       ) : null}
-      {shown.length === 0 ? (
+      {shown.length === 0 && !stacked ? (
         <p className="lib-none" role="status">
-          {text.trim() ? 'Nothing in the library matches those words.' : listId ? 'No videos in this playlist yet.' : 'Nothing saved under this part.'}
+          {listId ? 'No videos in this playlist yet.' : 'Nothing saved under this part.'}
         </p>
       ) : (
         <ul
           ref={body}
           className={cls}
           style={style}
-          onScroll={(e) => mode !== 'large' && setFrom(e.currentTarget.scrollLeft)}
+          onScroll={(e) => !stacked && mode !== 'large' && setFrom(e.currentTarget.scrollLeft)}
           onWheel={(e) => {
             // A wheel only turns up and down; the column flow steps one whole column per event (a notch smaller than a column would snap back).
             // A field inside a row that took the wheel itself already moved, so it is left alone.
             const el = body.current;
-            if (e.defaultPrevented || !el || mode === 'large' || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+            if (e.defaultPrevented || !el || stacked || mode === 'large' || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
             // A trackpad or inertial swipe sends dozens of small events: they add up, and one step needs about 80 px; a line or page event is a full step.
             // After a step the rest of that gesture is ignored: the next step needs 200 ms of quiet or a turn the other way, so a long fling moves one column.
             const w = wheelAcc.current;
@@ -432,9 +549,19 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
             else el.scrollLeft = col * step;
           }}
         >
-          {shown.map((item, i) => (
-            <Fragment key={`${i}:${refKey(item)}`}>{renderRow(item, listId)}</Fragment>
-          ))}
+          {results ? (
+            <LibraryResults key={`${pick}|${query}`} mode={mode} saved={rowsOf()} grid={body} host={panel} onError={showError} putAway={putAway} toField={toField} order={`${view.sort}|${words}`} />
+          ) : (
+            <>
+              {rowsOf()}
+              {stacked && shown.length === 0 ? (
+                <li className="lib-wide lib-nomatch" role="status">
+                  Nothing in the library matches those words.
+                </li>
+              ) : null}
+              {stacked ? <AskRow words={words} onSearch={() => submit(text)} /> : null}
+            </>
+          )}
         </ul>
       )}
       {paged ? (
@@ -482,6 +609,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       {tagSheet && panel ? (
         <TagEditor host={panel} near={panel} back={() => (tagSheet.from ? rowOr(tagSheet.from) : panel.querySelector<HTMLElement>('.w-sortchip'))} onClose={() => setTagSheet(null)} />
       ) : null}
+      {page ? <ChannelPage key={page.id} page={page} covered={songs !== null} /> : null}
       {songs ? <SongsPage key={`${songs.kind}:${songs.id}`} page={songs} /> : null}
       {menu && menuItem && panel ? <AddMenu video={savedVideo(menuItem)} anchor={menu.anchor} host={panel} onClose={() => setMenu(null)} /> : null}
     </div>,

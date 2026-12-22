@@ -40,3 +40,33 @@ stream, so no question is asked then.
 **Dev mocks.** `?mlights=absent|off|on|waiting|desk|down|outside|took|custom|notoken` and `?mlwrite=` (see
 `wall/src/bridge/devMocks/musicLights.ts`); the default is `absent`, so other gallery states are unchanged. Gallery states and fit
 checks are in `wall/scripts/areas/music-lights.mjs`.
+
+## The Library on Watch: one search box
+
+The Watch card searches in its own width. The button beside its picture size switch opens the Library, the big panel, on the same
+words and the same results; nothing is searched again. Closing the Library with results on show leaves the card on them.
+
+**The box.** "Search your list and YouTube". Typed words narrow the saved items at once. Enter, or the "Search YouTube for" row
+under them, runs the search the card runs (`runWatchSearch` in `searchStore.ts`; both show one shared result). A pasted link is saved,
+never searched; its name field opens in the panel when its row is on show, never in the card behind. Other words take the old results away, and the emptied box shows the whole list again.
+
+**The results.** One list that scrolls down (`LibraryResults.tsx`): SAVED with its first row and "Show all", then ON YOUTUBE with
+videos, playlists, YouTube Music and the channel. A pill jumps to a section and shows only when that section is there. The sort at the
+top is for the saved items, the one beside ON YOUTUBE for the videos. A pick in the rail narrows the saved items only. Large pictures
+stand four across; the small and list views are two columns.
+
+**The history.** A press on the empty box, or the Down key in it, opens Played and Searched under it (`HistoryPanel.tsx`). Focus
+alone does not. It opens on Searched each time. Typing narrows Searched and closes Played. An offer or an error under the box
+stays, and the history stands below it.
+
+**The focus.** A control that leaves the page with the focus never drops it out of the panel (`useFocusInside.ts`), so Escape and
+Tab keep working.
+
+**Pages.** A channel and a playlist's songs open inside the panel; Back returns to the same place. Escape closes only what is on
+top: a menu, the history, a page, then the panel.
+
+**Scrolling.** Every list in the panel comes to rest with a whole row at its top, and its foot fades while more is below
+(`useSettle.ts`).
+
+**Dev mocks.** `?watch=mock&wlist=many&wsearch=7&whist=34`, with `wmix=`, `ytm=` and `ytlib=` for what the search answers. Gallery
+states and fit checks are in `wall/scripts/areas/watch-library-search.mjs`.
