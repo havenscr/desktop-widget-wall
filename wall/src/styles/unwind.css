@@ -5187,6 +5187,10 @@ button.sp-qrow:hover {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
+/* Inside the button: the scrolling body cuts an outer ring at its edges. */
+.u-pop-body button:focus-visible {
+  outline-offset: -3px;
+}
 /* The Office card. */
 .u-op-head {
   display: flex;
@@ -5360,12 +5364,6 @@ button.sp-qrow:hover {
   font: 500 16px/1 var(--body);
   padding: 0 6px;
   cursor: pointer;
-}
-/* Inside the button: the scrolling body cuts an outer ring at its edges. Named under .u-pop to win over the popover's own focus rule. */
-.u-pop .u-op-btn:focus-visible,
-.u-pop .u-op-wseg:focus-visible {
-  outline: 3px solid var(--cyan);
-  outline-offset: -3px;
 }
 .u-op-confirm {
   display: flex;
