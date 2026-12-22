@@ -5361,6 +5361,12 @@ button.sp-qrow:hover {
   padding: 0 6px;
   cursor: pointer;
 }
+/* Inside the button: the scrolling body cuts an outer ring at its edges. */
+.u-op-btn:focus-visible,
+.u-op-wseg:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+}
 .u-op-confirm {
   display: flex;
   align-items: center;
