@@ -133,6 +133,13 @@ every native command, so any screen can be put in any state from the URL.
 - **Areas:** new gallery states, fit variants and rules go in one file under
   `wall/scripts/areas/`; both scripts discover files there. See
   `wall/scripts/areas/README.md` for the interface.
+- **Page layout area:** `-- --area=page-layout` opens all eight tabs in their main states and
+  holds them to one grid: outer edges at x 124 and 2540, columns from y 20 and cards from y 24,
+  gaps from one list, card headings on one line, no words cut or run together, no corner, border
+  or focus ring cut. A fault that stands on purpose is a line with its reason in `STANDS`.
+- **Shared sheet:** corners (`--r-*`), text sizes (`--fs-*`) and the white, cyan and ink shades
+  come from `wall/src/styles/tokens.css`. `wall/src/styles/sheet.test.ts` fails on a plain number;
+  an exception is a line with its reason in that file.
 - **Browser time limit:** the one-shot browser runs stop after 45 s (90 s for `fit:home`,
   240 s for `echo-calm`) and retry; `WALL_CHROME_LIMIT_MS` replaces the limit.
 
