@@ -168,7 +168,7 @@
   font: 600 var(--fs-22)/1 var(--disp);
   letter-spacing: 0.06em;
   color: var(--dim);
-  background: rgba(10, 7, 28, 0.55);
+  background: var(--ink-55);
   border: 1px solid var(--line);
   transition: transform 90ms ease-out, background-color 90ms ease-out;
 }
@@ -226,7 +226,7 @@
 .dream-clock small {
   font: 500 var(--fs-33)/1 var(--disp);
   letter-spacing: 0.08em;
-  color: rgba(53, 230, 234, 0.55);
+  color: var(--cyan-55);
   margin-left: 14px;
 }
 .dream-date {

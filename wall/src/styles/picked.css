@@ -103,7 +103,7 @@
 /* These two sit on the open sky, so the tint lies over their own dark ground or the text loses its contrast. */
 .u-mood.lit:where(:not(.u-sync, .blocked)),
 .zbtn[aria-checked='true'] {
-  background-color: rgba(10, 7, 28, 0.72);
+  background-color: var(--ink-72);
   background-image: linear-gradient(var(--pick-fill), var(--pick-fill));
 }
 
@@ -114,7 +114,7 @@
 .st-pt.on.dis,
 .u-pal.picked.dis {
   color: var(--dim);
-  background-color: rgba(53, 230, 234, 0.06);
+  background-color: var(--cyan-05);
   border-color: rgba(183, 175, 214, 0.5);
   box-shadow: none;
 }

@@ -16,7 +16,7 @@
   min-width: 0;
   min-height: 0;
   padding: 20px 26px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
+  background: linear-gradient(180deg, var(--white-05), var(--white-02)), var(--ink-72);
   border: 1px solid var(--line);
   border-radius: var(--r-26);
 }
@@ -50,14 +50,14 @@
   height: 84px;
   border-radius: var(--r-18);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: inherit;
   font: 600 var(--fs-20)/1 var(--body);
   /* The label never touches the key's edge: at least 10 px each side at the longest label. */
   padding: 0 10px;
 }
 .shelf-key:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
 }
 .shelf-key:active {
   transform: scale(0.96);
@@ -83,7 +83,7 @@
   font-size: var(--fs-18);
 }
 .shelf-key-sm:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
 }
 /* The neutral key fades its hover wash too. */
 .shelf-key {
@@ -97,7 +97,7 @@
   isolation: isolate;
   background: linear-gradient(180deg, rgba(var(--g), 0.24), rgba(var(--g), 0.1)), rgba(11, 8, 32, 0.86);
   border-color: rgba(var(--g), 0.92);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(3, 2, 14, 0.65);
+  box-shadow: inset 0 1px 0 var(--white-18), 0 2px 0 rgba(3, 2, 14, 0.65);
   color: var(--tx);
 }
 .shelf-key[data-kind]::before,
@@ -122,7 +122,7 @@
 }
 .shelf-key[data-kind]:hover:not(:disabled) {
   border-color: rgb(var(--g));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 0 rgba(3, 2, 14, 0.65), 0 0 18px -3px rgba(var(--g), 0.75);
+  box-shadow: inset 0 1px 0 var(--white-24), 0 2px 0 rgba(3, 2, 14, 0.65), 0 0 18px -3px rgba(var(--g), 0.75);
 }
 .shelf-key[data-kind]:hover:not(:disabled)::before {
   opacity: 1;
@@ -180,7 +180,7 @@
   border-radius: var(--r-12);
   overflow: hidden;
   background: rgba(7, 5, 26, 0.7);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px var(--white-10);
   color: inherit;
 }
 button.cap-pic:hover {
@@ -219,7 +219,7 @@ button.cap-pic:focus-visible {
   color: #fff;
 }
 .cap-vbtn:hover {
-  background: rgba(53, 230, 234, 0.3);
+  background: var(--cyan-28);
 }
 .cap-vbtn:active {
   transform: scale(0.94);
@@ -348,12 +348,12 @@ button.cap-pic:focus-visible {
   padding: 0 16px;
   border-radius: var(--r-12);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: inherit;
   font: 600 var(--fs-18)/1 var(--body);
 }
 .cap-act:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
 }
 .cap-act:active {
   transform: scale(0.96);
@@ -383,16 +383,16 @@ button.cap-pic:focus-visible {
   padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--r-10);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: var(--dim);
 }
 .cap-tool:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
   color: var(--tx);
 }
 .cap-tool.on {
-  background: rgba(53, 230, 234, 0.2);
-  border-color: rgba(53, 230, 234, 0.6);
+  background: var(--cyan-18);
+  border-color: var(--cyan-60);
   color: var(--tx);
 }
 .cap-tool:focus-visible {
@@ -423,10 +423,10 @@ button.cap-pic:focus-visible {
   text-align: left;
 }
 .cap-row:hover {
-  background: rgba(53, 230, 234, 0.08);
+  background: var(--cyan-10);
 }
 .cap-row.sel {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
   box-shadow: inset 0 0 0 2px var(--cyan);
 }
 .cap-row:focus-visible {
@@ -470,7 +470,7 @@ button.cap-pic:focus-visible {
 .cap-menu-rule {
   height: 1px;
   margin: 4px 6px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--white-10);
 }
 .cap-menu .cap-menu-item > button {
   width: 100%;
@@ -490,7 +490,7 @@ button.cap-pic:focus-visible {
 }
 .cap-menu .cap-menu-item > button:hover:not(:disabled),
 .cap-menu .cap-menu-item > button:focus-visible {
-  background: rgba(53, 230, 234, 0.14);
+  background: var(--cyan-13);
   outline: none;
 }
 .cap-menu .cap-menu-item > button:disabled {
@@ -530,7 +530,7 @@ button.cap-pic:focus-visible {
   padding: 0 20px;
   border-radius: var(--r-12);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: var(--tx);
   font: 600 var(--fs-18)/1 var(--body);
   white-space: nowrap;
@@ -538,10 +538,10 @@ button.cap-pic:focus-visible {
 }
 .cap-step-btns .cap-step-go {
   border-color: var(--cyan);
-  background: rgba(53, 230, 234, 0.16);
+  background: var(--cyan-18);
 }
 .cap-step-btns button:hover {
-  background: rgba(53, 230, 234, 0.22);
+  background: var(--cyan-24);
 }
 .cap-step-btns button:focus-visible {
   outline: 3px solid var(--cyan);
@@ -601,7 +601,7 @@ button.cap-pic:focus-visible {
   text-align: left;
 }
 .rf-open:hover {
-  background: rgba(53, 230, 234, 0.1);
+  background: var(--cyan-10);
 }
 .rf-open:active {
   transform: scale(0.98);
@@ -643,11 +643,11 @@ button.cap-pic:focus-visible {
   height: 40px;
   border: 1px solid var(--line);
   border-radius: var(--r-12);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: var(--dim);
 }
 .rf-folder:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
   color: inherit;
 }
 .rf-folder:active {
@@ -676,7 +676,7 @@ button.cap-pic:focus-visible {
   max-height: 240px;
   object-fit: contain;
   border-radius: var(--r-8);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--white-05);
 }
 .rf-preview-name {
   margin-top: 6px;
@@ -737,7 +737,7 @@ button.cap-pic:focus-visible {
   inset: -3px -1.5px;
 }
 .rf-opt:hover:not([aria-checked='true']) {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--white-05);
   color: inherit;
 }
 .rf-opt:focus-visible {
@@ -770,7 +770,7 @@ button.cap-pic:focus-visible {
   border-top: 0;
 }
 .dc-row:hover {
-  background: rgba(53, 230, 234, 0.06);
+  background: var(--cyan-05);
   border-radius: var(--r-10);
 }
 .dc-text {
@@ -804,13 +804,13 @@ button.cap-pic:focus-visible {
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: var(--r-12);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: inherit;
   font: 600 var(--fs-18)/1 var(--body);
   white-space: nowrap;
 }
 .dc-btn:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
 }
 .dc-btn:active {
   transform: scale(0.96);

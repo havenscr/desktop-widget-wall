@@ -164,19 +164,19 @@
    place shows only while the pointer is on the play part (below), so each target says what it does. */
 .yt-row:hover > .yt-play,
 .yt-row.menu-open > .yt-play {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .yt-play:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .yt-row.on {
-  background: rgba(53, 230, 234, 0.1);
+  background: var(--cyan-10);
 }
 .yt-row.on:hover > .yt-play,
 .yt-row.on.menu-open > .yt-play {
-  background: rgba(53, 230, 234, 0.16);
+  background: var(--cyan-18);
 }
 .yt-row.off {
   opacity: 0.45;
@@ -249,7 +249,7 @@
   display: grid;
   place-items: center;
   border-radius: var(--r-10);
-  color: #a39bc6;
+  color: var(--soft);
   opacity: 0;
   pointer-events: none;
   transition: opacity 200ms ease, background 200ms ease, color 200ms ease;
@@ -266,12 +266,12 @@
   opacity: 0;
 }
 .yt-add:hover {
-  color: #f1ecff;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--tx);
+  background: var(--white-08);
 }
 .yt-add[aria-expanded='true'] {
   color: var(--cyan);
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
 }
 .yt-add:focus-visible {
   outline: 3px solid var(--cyan);
@@ -326,7 +326,7 @@
 .yt-skel {
   display: block;
   border-radius: var(--r-8);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--white-08);
 }
 .yt-skel-tile {
   display: flex;
@@ -505,12 +505,12 @@
   border-radius: var(--r-12);
   font: 400 var(--fs-18)/24px var(--body);
   color: var(--amber);
-  background: rgba(10, 7, 28, 0.94);
+  background: var(--ink-94);
   border: 1px solid rgba(255, 194, 77, 0.3);
 }
 .yt-note.ask {
   color: var(--tx);
-  border-color: rgba(53, 230, 234, 0.35);
+  border-color: var(--cyan-34);
 }
 .yt-note.ask span {
   flex: 1;
@@ -605,7 +605,7 @@
   place-items: center;
   border-radius: 50%;
   color: var(--tx);
-  background: rgba(10, 7, 28, 0.78);
+  background: var(--ink-78);
   border: 1px solid var(--line);
   cursor: pointer;
 }
@@ -634,7 +634,7 @@
   border-radius: var(--r-pill);
   font: 500 var(--fs-16)/1 var(--body);
   color: var(--dim);
-  background: rgba(10, 7, 28, 0.66);
+  background: var(--ink-66);
   border: 1px solid var(--line);
   white-space: nowrap;
   cursor: pointer;
@@ -754,7 +754,7 @@
   padding: 12px;
   border-radius: var(--r-14);
   background: rgba(10, 7, 30, 0.99);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(53, 230, 234, 0.55);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), inset 0 0 0 1px var(--cyan-55);
   pointer-events: none;
   color: var(--tx);
 }
@@ -823,13 +823,13 @@
   white-space: nowrap;
 }
 .mu-sort:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: var(--tx);
 }
 .mu-sort.on {
   color: #fff;
-  background: rgba(53, 230, 234, 0.18);
-  border-color: rgba(53, 230, 234, 0.6);
+  background: var(--cyan-18);
+  border-color: var(--cyan-60);
 }
 .mu-sort:focus-visible,
 .mu-sortmenu button:focus-visible {
@@ -846,7 +846,7 @@
   padding: 6px;
   border-radius: var(--r-14);
   background: rgba(10, 7, 30, 0.99);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(53, 230, 234, 0.55);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), inset 0 0 0 1px var(--cyan-55);
 }
 /* YouTube's search chip row holds five chips, so the sort button sits far right: its menu opens leftward from the button's right edge to stay inside the card. */
 .yt-lib .mu-sortmenu:not(.ws-menu) {
@@ -873,7 +873,7 @@
 }
 .mu-sortmenu button:hover,
 .mu-sortmenu button.hot {
-  background: rgba(53, 230, 234, 0.14);
+  background: var(--cyan-13);
 }
 
 /* The Saved tab: square tiles in the same grid, a drawn cover where a list has no picture, and "Add a list"
@@ -906,7 +906,7 @@
   justify-content: center;
   font: 600 var(--fs-33)/1 var(--body);
   letter-spacing: 0.04em;
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--white-92);
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
 }
 .yt-mtile .yt-count.web {
@@ -919,13 +919,13 @@
   aspect-ratio: 1 / 1;
   width: 100%;
   box-sizing: border-box;
-  border: 1.5px dashed rgba(255, 255, 255, 0.28);
+  border: 1.5px dashed var(--white-28);
   border-radius: var(--r-8);
-  color: rgba(255, 255, 255, 0.75);
+  color: var(--white-74);
 }
 .yt-addtile:hover .yt-addbox,
 .yt-addtile:focus-visible .yt-addbox {
-  border-color: rgba(255, 255, 255, 0.5);
+  border-color: var(--white-50);
   color: var(--tx);
 }
 .yt-addtile[data-disabled] {
@@ -942,7 +942,7 @@
   justify-content: center;
   gap: 8px;
   padding: 10px;
-  border: 1.5px dashed rgba(255, 255, 255, 0.28);
+  border: 1.5px dashed var(--white-28);
   border-radius: var(--r-8);
 }
 .yt-addlabel {

@@ -75,9 +75,9 @@
   content: '';
   position: absolute;
   inset: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--white-14);
   border-radius: var(--r-10);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--white-05);
 }
 .w-songsbtn > svg {
   position: relative;
@@ -89,7 +89,7 @@
   color: var(--cyan);
 }
 .w-songsbtn:hover::before {
-  background: rgba(53, 230, 234, 0.16);
+  background: var(--cyan-18);
 }
 .w-songsbtn:focus-visible {
   outline: 3px solid var(--cyan);
@@ -103,7 +103,7 @@
 }
 .w-list.m-large .w-row > .w-songsbtn::before {
   inset: 4px;
-  background: rgba(10, 7, 28, 0.88);
+  background: var(--ink-90);
 }
 .w-list.m-large .w-row:has(> .w-songsbtn) .own-pill {
   top: 46px;

@@ -65,7 +65,7 @@
 }
 .meet-btn.cy {
   background: var(--cyan);
-  color: #06041a;
+  color: var(--on-bright);
   border-color: transparent;
 }
 .meet-btn.cy:hover {
@@ -355,8 +355,8 @@
   transform: translateY(2px);
 }
 .meet-key.cy {
-  background: rgba(53, 230, 234, 0.1);
-  border-color: rgba(53, 230, 234, 0.45);
+  background: var(--cyan-10);
+  border-color: var(--cyan-45);
   color: var(--cyan);
 }
 .meet-key.red {
@@ -372,7 +372,7 @@
   width: 308px;
   background: var(--cyan);
   border-color: transparent;
-  color: #06041a;
+  color: var(--on-bright);
   font-size: var(--fs-22);
 }
 .meet-key.join:hover:not(.off) {
@@ -507,7 +507,7 @@
   box-sizing: border-box;
   display: inline-grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--white-10);
   font: 600 var(--fs-16)/1 var(--disp);
   color: var(--tx);
 }
@@ -519,7 +519,7 @@
   padding: 0 12px;
   border-radius: var(--r-pill);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
   font: 500 var(--fs-16)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
@@ -602,7 +602,7 @@
   overflow-wrap: anywhere;
 }
 .meet-sec-agenda[data-size='m'] {
-  font-size: var(--fs-24);
+  font-size: var(--fs-agenda);
   -webkit-line-clamp: 6;
 }
 .meet-sec-agenda[data-size='l'] {
@@ -780,7 +780,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   border-radius: var(--r-pill);
   display: grid;
   place-items: center;
-  color: #07051a;
+  color: var(--page);
   background: #4a4370;
 }
 .meet-sec-mark[data-mark='y'] {
@@ -805,7 +805,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   height: 40px;
 }
 .meet-isl-namebtn:hover {
-  text-decoration: underline dotted rgba(255, 255, 255, 0.6);
+  text-decoration: underline dotted var(--white-60);
   text-underline-offset: 5px;
 }
 /* Email and Teams sit over the row's right end and show on hover or focus only, so the grid reads like the mockup. */
@@ -989,7 +989,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   opacity: 0.6;
 }
 .meet-trow[data-pick]:hover:not([data-on]) {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--white-08);
 }
 .meet-trow-main:focus-visible {
   outline: 3px solid var(--cyan);
@@ -1203,7 +1203,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   width: 48px;
   height: 48px;
   font-size: var(--fs-18);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 0 1px var(--white-14);
   cursor: pointer;
   padding: 0;
 }
@@ -1223,7 +1223,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   display: grid;
   place-items: center;
   font: 700 var(--fs-16)/1 var(--body);
-  color: #06041a;
+  color: var(--on-bright);
   border: 2px solid #0b0822;
   background: #8b84ad;
 }
@@ -1259,7 +1259,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   z-index: 5;
   padding: 16px 18px;
   background: #17113d;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid var(--white-24);
   border-radius: var(--r-22);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
 }
@@ -1269,8 +1269,8 @@ button.meet-sec-last:hover .meet-sec-bul {
   width: 16px;
   height: 16px;
   background: #17113d;
-  border-right: 1px solid rgba(255, 255, 255, 0.22);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  border-right: 1px solid var(--white-24);
+  border-bottom: 1px solid var(--white-24);
   transform: rotate(45deg);
 }
 .meet-pcard-hd {
@@ -1419,7 +1419,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   padding: 10px;
   border-radius: var(--r-14);
   background: rgba(11, 8, 34, 0.97);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--white-14);
 }
 
 /* Colour on the small keys by what each touches: the invite (violet), people (mint), you (amber), the Teams app (cyan). */
@@ -1672,7 +1672,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   gap: 8px;
   padding: 10px;
   background: #17113d;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid var(--white-24);
   border-radius: var(--r-14);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
 }
@@ -1706,7 +1706,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   width: 1790px;
   z-index: 4;
   /* Solid over the hero it covers: nothing of the meeting shows through the reader. */
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgb(12, 9, 30);
+  background: linear-gradient(180deg, var(--white-05), var(--white-02)), rgb(12, 9, 30);
 }
 .mb-hd-r {
   margin-left: auto;
@@ -1836,7 +1836,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   color: #cdbfff;
 }
 .mb-chip.cy {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
   color: var(--cyan);
 }
 .mb-steps {
@@ -1897,7 +1897,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   cursor: default;
 }
 .mb-th:not([data-static]):hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
   border-color: var(--line);
 }
 .mb-th:focus-visible {
@@ -2052,14 +2052,14 @@ button.meet-sec-last:hover .meet-sec-bul {
   height: 40px;
   padding: 0 14px;
   border-radius: var(--r-pill);
-  border: 1px solid rgba(53, 230, 234, 0.4);
+  border: 1px solid var(--cyan-40);
   background: transparent;
   color: var(--cyan);
   font: 600 var(--fs-16)/1 var(--body);
   cursor: pointer;
 }
 .mb-opt:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .mb-pop-list {
   display: flex;
@@ -2133,7 +2133,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   width: 22px;
   height: 22px;
   border-radius: var(--r-pill);
-  border: 3px solid rgba(53, 230, 234, 0.25);
+  border: 3px solid var(--cyan-24);
   border-top-color: var(--cyan);
   animation: mb-spin 1s linear infinite;
   flex: none;
@@ -2149,7 +2149,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   display: block;
   height: 18px;
   border-radius: var(--r-pill);
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
+  background: linear-gradient(90deg, var(--white-05), var(--white-14), var(--white-05));
   background-size: 200% 100%;
   animation: mb-sk 1.2s linear infinite;
 }
@@ -2221,7 +2221,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   cursor: pointer;
 }
 .mb-rl:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
 }
 /* Inside the message: the scrolling list cuts an outer ring at its left and top. */
 .mb-rl:focus-visible {
@@ -2406,14 +2406,14 @@ button.meet-sec-last:hover .meet-sec-bul {
   box-sizing: border-box;
   padding: 0;
   border: 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--white-10);
   background: transparent;
   color: var(--tx);
   text-align: left;
   cursor: pointer;
 }
 .meet-nd-row:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
 }
 .meet-nd-row:focus-visible {
   outline: 3px solid var(--cyan);
@@ -2483,12 +2483,12 @@ button.meet-sec-last:hover .meet-sec-bul {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   padding-left: 16px;
-  border-left: 3px solid #9a7bff;
-  font: 400 var(--fs-20)/30px var(--body);
+  border-left: 3px solid var(--violet);
+  font: 400 var(--fs-read)/30px var(--body);
   color: var(--tx);
 }
 .meet-nd-brief[data-quiet='true'] {
-  border-left-color: rgba(255, 255, 255, 0.2);
+  border-left-color: var(--white-18);
   color: var(--dim);
 }
 .meet-nd-note {

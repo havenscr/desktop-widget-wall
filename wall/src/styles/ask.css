@@ -80,7 +80,7 @@
   padding: 8px 14px;
   border-radius: var(--r-14) var(--r-14) var(--r-6) var(--r-14);
   background: rgba(154, 123, 255, 0.22);
-  font: 500 var(--fs-20)/1.35 var(--body);
+  font: 500 var(--fs-read)/1.35 var(--body);
   color: var(--tx);
   overflow-wrap: anywhere;
 }
@@ -126,7 +126,7 @@
   box-sizing: border-box;
 }
 .ask-src:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
 }
 .ask-src-t {
   min-width: 0;
@@ -242,7 +242,7 @@
   color: var(--dim);
 }
 .ask-sh {
-  font: 600 var(--fs-20)/1.35 var(--body);
+  font: 600 var(--fs-read)/1.35 var(--body);
 }
 .ask-st {
   font: 600 var(--fs-16)/1 var(--disp);

@@ -48,7 +48,7 @@
   cursor: pointer;
 }
 .lb-main:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .lb-main:focus-visible,
 .lb-dismiss:focus-visible {
@@ -81,7 +81,7 @@
   padding: 0 16px;
   border-radius: var(--r-12);
   border: 1px solid rgba(255, 194, 77, 0.5);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--white-05);
   color: var(--tx);
   font: 500 var(--fs-18)/1 var(--body);
   cursor: pointer;

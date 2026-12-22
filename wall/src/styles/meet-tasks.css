@@ -67,7 +67,7 @@
 }
 .mtk-badge[data-k='none'] {
   color: var(--dim);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 
 .mtk-sub {
@@ -168,9 +168,9 @@
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border: 1px solid rgba(53, 230, 234, 0.35);
+  border: 1px solid var(--cyan-34);
   border-radius: var(--r-8);
-  background: rgba(53, 230, 234, 0.06);
+  background: var(--cyan-05);
   color: var(--cyan);
   font: 600 var(--fs-14) var(--body);
   cursor: pointer;
@@ -260,7 +260,7 @@
   padding: 0;
   border: 1px solid var(--edge);
   border-radius: var(--r-8);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--white-05);
   color: var(--dim);
   cursor: pointer;
 }
@@ -325,7 +325,7 @@
   padding: 0 12px;
   border: 1px solid var(--edge);
   border-radius: var(--r-8);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--white-05);
   color: var(--tx);
   font: 600 var(--fs-16) var(--body);
   white-space: nowrap;
@@ -336,8 +336,8 @@
   cursor: default;
 }
 .mtk-btn-add {
-  border-color: rgba(53, 230, 234, 0.45);
-  background: rgba(53, 230, 234, 0.1);
+  border-color: var(--cyan-45);
+  background: var(--cyan-10);
   color: var(--cyan);
 }
 .mtk-btn-go {
@@ -348,7 +348,7 @@
 .mtk-btn-task {
   height: 28px;
   border-radius: var(--r-pill);
-  border-color: rgba(53, 230, 234, 0.45);
+  border-color: var(--cyan-45);
   color: var(--cyan);
   font-size: var(--fs-14);
 }
@@ -490,7 +490,7 @@
   padding: 0 10px;
   border: 1px solid var(--edge);
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--white-05);
   color: var(--dim);
   font: 600 var(--fs-14) var(--body);
   cursor: pointer;
@@ -522,7 +522,7 @@
   padding: 6px 14px;
   border: 1px solid var(--edge);
   border-radius: var(--r-8);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--white-02);
   color: var(--dim);
   font-family: var(--body);
   text-align: left;
@@ -654,7 +654,7 @@
   gap: 4px;
   height: 24px;
   padding: 0 10px;
-  border: 1px solid rgba(53, 230, 234, 0.45);
+  border: 1px solid var(--cyan-45);
   border-radius: var(--r-pill);
   background: none;
   color: var(--cyan);
@@ -811,9 +811,9 @@
   gap: 6px 10px;
   margin: 0;
   padding: 12px 14px;
-  border: 1px solid rgba(53, 230, 234, 0.35);
+  border: 1px solid var(--cyan-34);
   border-radius: var(--r-10);
-  background: rgba(53, 230, 234, 0.04);
+  background: var(--cyan-05);
 }
 .mtk-ask-card dt {
   font-size: var(--fs-14);
@@ -874,7 +874,7 @@ body[data-perf='off'] .mtk-spin {
   padding: 0 12px;
   border: 1px solid var(--edge);
   border-radius: var(--r-8);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--white-05);
   color: var(--tx);
   font: 700 var(--fs-16) var(--body);
   cursor: pointer;

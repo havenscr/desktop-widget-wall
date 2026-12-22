@@ -29,9 +29,9 @@
   align-items: center;
   gap: 10px;
   padding: 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--white-10);
   border-radius: var(--r-14);
-  background: rgba(10, 7, 28, 0.6);
+  background: var(--ink-60);
   white-space: nowrap;
 }
 .tp-tile-n {
@@ -80,9 +80,9 @@
   justify-content: center;
   gap: 8px;
   padding: 10px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--white-10);
   border-radius: var(--r-14);
-  background: rgba(10, 7, 28, 0.6);
+  background: var(--ink-60);
 }
 .tp-free > * {
   flex: none;
@@ -106,7 +106,7 @@
   display: flex;
   height: 10px;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--white-10);
   overflow: hidden;
 }
 /* Each segment is its true share of the bar; the 2 px gap is padding inside it (the colour stops at the content box), so segments and gaps never add up to more. */
@@ -175,7 +175,7 @@
   padding: 0 20px;
   border-radius: var(--r-pill);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
   color: var(--dim);
   font: 600 var(--fs-18)/1 var(--disp);
   white-space: nowrap;
@@ -190,7 +190,7 @@
   padding: 0 8px 0 16px;
   border-radius: var(--r-pill);
   border: 1px solid var(--cyan);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
   color: var(--dim);
 }
 .tb-find input {
@@ -239,7 +239,7 @@
   padding: 10px 14px 6px;
   height: 100%;
   z-index: 0;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)) rgba(10, 7, 28, 0.72);
+  background: linear-gradient(180deg, var(--white-05), var(--white-02)) var(--ink-72);
   border: 1px solid var(--line);
   border-top: 3px solid var(--lane);
   border-radius: var(--r-22);
@@ -251,7 +251,7 @@
 .tb-lane.grown {
   z-index: 2;
   height: calc(100% + var(--grow));
-  background-color: rgba(10, 7, 28, 0.96);
+  background-color: var(--ink-97);
   transition: height 240ms ease-out, background-color 240ms ease-out, z-index 0s;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -328,7 +328,7 @@
   color: var(--faint);
 }
 .tb-row.open {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
   border-radius: var(--r-12);
   border-bottom-color: transparent;
 }
@@ -360,7 +360,7 @@
 .tb-check.on .ck {
   background: var(--mint);
   border-color: var(--mint);
-  color: #06041a;
+  color: var(--on-bright);
 }
 .tb-check:focus-visible,
 .tb-main:focus-visible,
@@ -472,7 +472,7 @@
   gap: 4px;
   font: 600 var(--fs-16)/1 var(--disp);
   color: var(--dim);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--white-08);
   border-radius: var(--r-10);
   padding: 6px 8px;
   white-space: nowrap;
@@ -535,7 +535,7 @@
   width: 28px;
   height: 4px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--white-14);
   overflow: hidden;
 }
 .tb-bar i {
@@ -646,11 +646,11 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--white-18);
   border-radius: var(--r-18);
   background: #17142c;
   box-shadow: 0 22px 50px rgba(0, 0, 0, 0.6);
-  color: #f1ecff;
+  color: var(--tx);
   outline: none;
 }
 .cl-hd {
@@ -659,7 +659,7 @@
   align-items: center;
   gap: 12px;
   padding: 10px 10px 10px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--white-10);
 }
 .cl-title {
   flex: 1 1 auto;
@@ -673,7 +673,7 @@
   flex: none;
   display: inline-flex;
   padding: 2px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--white-18);
   border-radius: var(--r-10);
 }
 .cl-sw button {
@@ -689,7 +689,7 @@
   width: 80px;
   height: 6px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--white-14);
   overflow: hidden;
 }
 .cl-bar i {
@@ -713,7 +713,7 @@
 .cl-x:hover,
 .cl-sw button:hover,
 .cl-gh:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--white-08);
 }
 .cl-body {
   flex: 1 1 auto;
@@ -767,7 +767,7 @@
 .cl-it.done .cl-ck {
   border-color: var(--cyan);
   background: var(--cyan);
-  color: #06041a;
+  color: var(--on-bright);
 }
 .cl-it.done .cl-tx {
   text-decoration: line-through;
@@ -806,7 +806,7 @@
   gap: 8px;
   margin: 6px 0;
   padding: 2px 4px 2px 12px;
-  border: 1px dashed rgba(255, 255, 255, 0.24);
+  border: 1px dashed var(--white-24);
   border-radius: var(--r-10);
   color: rgba(241, 236, 255, 0.82);
   font: 500 var(--fs-18)/1 var(--body);
@@ -824,7 +824,7 @@
   color: rgba(241, 236, 255, 0.85);
 }
 .cl-link:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--white-08);
 }
 .cl-sw button:focus-visible {
   /* An outline, not a shadow: the picked button's ring is a shadow and would replace it. */
@@ -857,7 +857,7 @@
   align-items: center;
   gap: 10px;
   padding: 4px 10px 4px 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid var(--white-10);
   color: #ffb3c0;
   font: 500 var(--fs-17)/22px var(--body);
 }
@@ -871,7 +871,7 @@
   align-items: center;
   gap: 12px;
   padding: 4px 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid var(--white-10);
 }
 .cl-saving {
   color: rgba(241, 236, 255, 0.72);
@@ -893,7 +893,7 @@
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: var(--r-22);
-  background: rgba(10, 7, 28, 0.72);
+  background: var(--ink-72);
 }
 .tb-addtext {
   box-sizing: border-box;
@@ -902,7 +902,7 @@
   padding: 0 14px;
   border-radius: var(--r-pill);
   border: 1px solid var(--cyan);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
   color: var(--tx);
   font: 400 var(--fs-18)/1.2 var(--body);
   outline: 0;
@@ -964,7 +964,7 @@
 }
 .tb-addlanes .tb-addchip[aria-pressed='true'] {
   color: var(--dim);
-  background: color-mix(in srgb, var(--lane) 14%, rgba(255, 255, 255, 0.05));
+  background: color-mix(in srgb, var(--lane) 14%, var(--white-05));
   border-color: var(--lane);
   outline: none;
 }
@@ -1002,7 +1002,7 @@
   padding: 0 12px;
   border: 1px solid var(--amber);
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--amber) 14%, rgba(10, 7, 28, 0.98));
+  background: color-mix(in srgb, var(--amber) 14%, var(--ink-97));
   color: var(--amber);
   font: 500 var(--fs-16)/1 var(--body);
   text-align: left;
@@ -1038,7 +1038,7 @@
   padding: 6px;
   border: 2px solid rgba(220, 211, 251, 0.58);
   border-radius: var(--r-14);
-  background: rgb(14, 12, 34);
+  background: var(--sheet);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
 }
 .tb-mi {
@@ -1056,7 +1056,7 @@
 }
 .tb-mi:hover,
 .tb-mi:focus-visible {
-  background: rgba(53, 230, 234, 0.14);
+  background: var(--cyan-13);
   outline: none;
 }
 .tb-mi:focus-visible {
@@ -1085,11 +1085,11 @@
   z-index: 80;
   box-sizing: border-box;
   padding: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--white-18);
   border-radius: var(--r-18);
   background: #17142c;
   box-shadow: 0 22px 50px rgba(0, 0, 0, 0.6);
-  color: #f1ecff;
+  color: var(--tx);
   outline: none;
 }
 .tm-fly {
@@ -1130,7 +1130,7 @@
   cursor: default;
 }
 .tm-mi[aria-disabled='true']:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
 }
 .tm-mi[aria-disabled='true'] .tm-ic,
 .tm-mi[aria-disabled='true'] .tm-label {
@@ -1165,7 +1165,7 @@
 .tm-rule {
   height: 1px;
   margin: 4px 10px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--white-10);
 }
 /* Snooze: the repeat question in Clear due's place (Stop repeating and Keep it follow). */
 .tm-ask {
@@ -1215,10 +1215,10 @@
   box-sizing: border-box;
   height: 44px;
   padding: 0 10px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid var(--white-24);
   border-radius: var(--r-10);
-  background: rgba(255, 255, 255, 0.06);
-  color: #f1ecff;
+  background: var(--white-05);
+  color: var(--tx);
   font: 500 var(--fs-19)/1 var(--body);
   color-scheme: dark;
 }
@@ -1265,14 +1265,14 @@
   padding: 0 14px;
   border: 1px solid var(--amber);
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--amber) 14%, rgba(10, 7, 28, 0.98));
+  background: color-mix(in srgb, var(--amber) 14%, var(--ink-97));
   color: var(--amber);
   font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
 }
 .tb-mnote.ok {
   border-color: var(--mint);
-  background: color-mix(in srgb, var(--mint) 14%, rgba(10, 7, 28, 0.98));
+  background: color-mix(in srgb, var(--mint) 14%, var(--ink-97));
   color: var(--mint);
 }
 .tb-mnote:focus-visible {
@@ -1403,7 +1403,7 @@
   border: 1px solid var(--line);
   border-top: 3px solid var(--amber);
   border-radius: var(--r-22);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
+  background: linear-gradient(180deg, var(--white-05), var(--white-02)), var(--ink-72);
 }
 .sw-side {
   display: flex;
@@ -1429,7 +1429,7 @@
   display: block;
   height: 8px;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--white-10);
   overflow: hidden;
 }
 .sw-prog i {
@@ -1803,7 +1803,7 @@
   line-height: 1.2;
 }
 .tb-mi.tb-mi-list.on {
-  background: rgba(53, 230, 234, 0.14);
+  background: var(--cyan-13);
 }
 .tb-mi-list .tb-ldot {
   margin: 0;
@@ -1864,7 +1864,7 @@ body[data-perf='off'] .tb-ed-veil {
   max-height: calc(100% - 6px);
   border-radius: var(--r-26);
   border: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgb(16, 12, 40);
+  background: linear-gradient(180deg, var(--white-05), var(--white-02)), rgb(16, 12, 40);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
 }
 .tb-ed-card.tb-ed-wide {
@@ -2106,7 +2106,7 @@ body[data-perf='off'] .tb-ed-veil {
   color: #ff7d93;
 }
 .tb-ed-keep {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--white-08);
   color: var(--tx);
 }
 .tb-ed-stop:focus-visible,
@@ -2198,7 +2198,7 @@ body[data-perf='off'] .tb-ed-veil {
 .tb-ed-subs .tb-subrow.on .ck {
   background: var(--mint);
   border-color: var(--mint);
-  color: #06041a;
+  color: var(--on-bright);
 }
 .tb-ed-subs .tb-subtitle {
   flex: 1 1 0;

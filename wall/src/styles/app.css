@@ -72,7 +72,7 @@ button,
   gap: 4px;
   padding: 10px 0;
   border-radius: var(--r-26);
-  background: rgba(10, 7, 28, 0.66);
+  background: var(--ink-66);
   border: 1px solid var(--line);
 }
 .rb {
@@ -93,8 +93,8 @@ button,
 }
 .rb[aria-current='page'] {
   color: var(--cyan);
-  background: rgba(53, 230, 234, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(53, 230, 234, 0.45), 0 0 26px -6px rgba(53, 230, 234, 0.6);
+  background: var(--cyan-10);
+  box-shadow: inset 0 0 0 1px var(--cyan-45), 0 0 26px -6px var(--cyan-60);
 }
 .rb:enabled:not([aria-current='page']):hover {
   color: var(--tx);
@@ -118,7 +118,7 @@ button,
 .rb:enabled:active {
   transform: scale(0.93);
   color: var(--cyan);
-  background: rgba(53, 230, 234, 0.18);
+  background: var(--cyan-18);
 }
 .rb:focus-visible {
   outline: 3px solid var(--cyan);
@@ -141,7 +141,7 @@ button,
 .clk {
   font: 300 var(--fs-big-132)/0.88 var(--disp);
   letter-spacing: -0.02em;
-  text-shadow: 0 0 34px rgba(53, 230, 234, 0.28);
+  text-shadow: 0 0 34px var(--cyan-28);
   white-space: nowrap;
 }
 .clk small {
@@ -191,7 +191,7 @@ button,
     0 0 0 2px rgba(220, 211, 251, 0.85),
     0 10px 30px -8px rgba(0, 0, 0, 0.8);
   font: 600 var(--fs-18)/1.35 var(--disp);
-  color: #f1ecff;
+  color: var(--tx);
   overflow-wrap: anywhere;
   pointer-events: none;
   animation: tip-in 160ms ease-out;
@@ -230,7 +230,7 @@ button,
 }
 .hover-tip .tip-t {
   font: 600 var(--fs-18)/1.35 var(--disp);
-  color: #f1ecff;
+  color: var(--tx);
   display: block;
 }
 .hover-tip .tip-s {
@@ -298,7 +298,7 @@ button,
 }
 .hover-tip .tip-pick:hover,
 .hover-tip .tip-pick:focus-visible {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--white-08);
 }
 .hover-tip .tip-pick:disabled {
   color: var(--dim);
