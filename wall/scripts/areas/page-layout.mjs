@@ -154,6 +154,8 @@ function measurePageLayout() {
           v.l = Math.max(v.l, k.x ? k.l : v.l); v.r = Math.min(v.r, k.x ? k.r : v.r); v.t = Math.max(v.t, k.y ? k.t : v.t); v.b = Math.min(v.b, k.y ? k.b : v.b);
         }
         if (!gone && own.overflowX !== 'visible' && own.textOverflow !== 'ellipsis' && !soft && !/auto|scroll/.test(own.overflowX) && q.right > e.getBoundingClientRect().right + 1.5) cutWords.push(say(e) + ' is cut by its own box');
+        // Its own box hides the rest of a line that ends in an ellipsis.
+        if (own.overflowX !== 'visible') { const o = e.getBoundingClientRect(); v.l = Math.max(v.l, o.left); v.r = Math.min(v.r, o.right); v.t = Math.max(v.t, o.top); v.b = Math.min(v.b, o.bottom); }
         if (!gone && v.r - v.l > 2 && v.b - v.t > 2) { const pad = (v.b - v.t) * 0.2; lines.push({ e, l: v.l, r: v.r, t: v.t + pad, b: v.b - pad }); }
       }
     }
@@ -165,7 +167,11 @@ function measurePageLayout() {
     // Something open over the page covers words on purpose.
     const top = document.elementFromPoint((Math.max(a.l, b.l) + Math.min(a.r, b.r)) / 2, (Math.max(a.t, b.t) + Math.min(a.b, b.b)) / 2);
     const has = (n) => top && (n.contains(top) || top.contains(n));
-    if (top && !(has(a.e) && has(b.e))) continue;
+    if (top && !has(a.e) && !has(b.e)) continue;
+    const up = top && !has(a.e) ? b.e : a.e, down = up === a.e ? b.e : a.e;
+    let covered = false;
+    for (let n = up; n && !n.contains(down); n = n.parentElement) { const c = getComputedStyle(n).backgroundColor.match(/[\d.]+/g) || []; if (c.length === 3 || Number(c[3]) > 0.8) { covered = true; break; } }
+    if (covered) continue;
     run.push(say(a.e) + ' runs into ' + say(b.e));
   }
 
@@ -238,7 +244,10 @@ const ASKS = {
   gaps: {
     ok: `gaps between cards are among ${GAPS.join(', ')} px`,
     faults: (m) => {
-      const row = [...m.columns, ...m.cards].filter((c, i, a) => !a.some((o, j) => j !== i && o.l <= c.l + 0.5 && o.r >= c.r - 0.5 && (o.r - o.l > c.r - c.l + 1 || j < i))).sort((a, b) => a.l - b.l);
+// A column that holds cards of its own gives way to them.
+      const boxes = [...m.columns, ...m.cards];
+      const holds = (o, c) => o !== c && o.l <= c.l + 0.5 && o.r >= c.r - 0.5 && o.r - o.l > c.r - c.l + 1;
+      const row = boxes.filter((o) => !boxes.some((c) => holds(o, c))).sort((a, b) => a.l - b.l);
       const out = [];
       for (let i = 1; i < row.length; i++) {
         const gap = Math.round((row[i].l - row[i - 1].r) * 10) / 10;
@@ -291,7 +300,7 @@ export default {
       'page-heading-line': { css: '.shelf-side { padding-top: 26px !important; }', expect: /^ *FAIL page layout, heads: the heading of \.shelf-card stands on y /m, appliesTo: on('Shelf, typical') },
       'page-heading-side': { css: '.shelf-side { padding-left: 34px !important; }', expect: /^ *FAIL page layout, heads: the heading of \.shelf-card starts /m, appliesTo: on('Shelf, typical') },
       'page-word-cut': { css: '.tasks .task-title { text-overflow: clip !important; }', expect: /^ *FAIL page layout, words: "[^"]*" is cut by /m, appliesTo: on('Work, busy with long words') },
-      'page-word-run': { css: '.tb-lane-title, .tb-hd * { margin-right: -60px !important; }', expect: /^ *FAIL page layout, words: "[^"]*" runs into "/m, appliesTo: on('Tasks, typical') },
+      'page-word-run': { css: '.tb-hd .tb-tot { margin: 0 auto 0 -40px !important; }', expect: /^ *FAIL page layout, words: "[^"]*" runs into "/m, appliesTo: on('Tasks, typical') },
       'page-corner-cut': { css: '.tasks { overflow: hidden !important; } .tasks .task-row { margin-left: -6px !important; border: 1px solid #fff !important; }', expect: /^ *FAIL page layout, cuts: \.tk3 "[^"]*" runs [\d.]+ px past \.tasks[\w-]*, which cuts it/m, appliesTo: on('Work, typical') },
       'page-ring-cut': { css: '.shelf-keys { overflow: hidden !important; }', expect: /^ *FAIL page layout, cuts: the focus ring of /m, appliesTo: on('Shelf, typical') },
     },
