@@ -2282,10 +2282,10 @@ button.ws-play[aria-disabled='true'] {
   outline-offset: 2px;
 }
 /* Every box in the panel rests with a row on its top edge (useSettle.ts, which gives the box the space under its last row); while more is below, its foot fades. */
-.lib :is(.lib-rail, .lib-grid, .wh-scroll, .ws-scroll) {
+.lib :is(.lib-rail, .lib-grid, .wh-scroll, .ws-scroll, .yt-rowscroll) {
   box-sizing: border-box;
 }
-.lib :is(.lib-rail, .lib-grid, .wh-scroll, .ws-scroll)[data-more] {
+.lib :is(.lib-rail, .lib-grid, .wh-scroll, .ws-scroll, .yt-rowscroll)[data-more] {
   -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 40px), transparent);
   mask-image: linear-gradient(180deg, #000 calc(100% - 40px), transparent);
 }

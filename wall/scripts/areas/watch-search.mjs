@@ -1,7 +1,7 @@
 import { measureWatchBox, watchBoxRule } from '../lib/watch-box.mjs';
 // Search from the Watch card (approved mockup A): a words search in the paste box grows the card tall and shows the
-// results in large or small pictures, on the narrow or the wide panel, with the sort, the size switch and the wide button in
-// the card head. Gallery states for each and the sort menu open (each ends with an is: check), and fit variants with one browser measurement, its rule and a
+// results in large or small pictures, with the sort, the size switch and the button that opens the Library in the card head
+// (the results on the Library's panel are checked in watch-library-search.mjs). Gallery states for each and the sort menu open (each ends with an is: check), and fit variants with one browser measurement, its rule and a
 // deliberate break for each rule. The mock answers with videos only (wmix=nothing); the channel card and playlist tiles
 // of a mixed answer are checked in watch-mixed-search.mjs. Everything this area needs lives here.
 
@@ -9,21 +9,19 @@ const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=
 const WORDS = 'type:.w-paste=synthwave night drive >> .w-add';
 const LARGE = '.ws-seg button:nth-child(1)';
 const SMALL = '.ws-seg button:nth-child(2)';
-const WIDE = '.ws-wide:not(.on)';
 const SORT = '.mu-sort';
 const MOST = '.mu-sortmenu button:nth-child(2)';
 const steps = (...s) => s.join(' >> ');
 // Fit variants click a switch up to three times, 300 ms apart, and the selector stops matching once it is on, so a click
 // that fires before the results draw (a busy machine) is tried again and a later one does nothing.
 const SMALLX = steps(...Array(3).fill(`${SMALL}:not(.on)`));
-const WIDEX = steps(...Array(3).fill(WIDE));
 const state = (name, expect, actions) => ({ screen: 'unwind', name: `watch search: ${name}`, query: BASE, custom: true, expect, actions });
 
 /**
  * Runs in the page (it references nothing outside its own body). The Watch card while a search shows: the tall card
- * (630 px tall, 540 wide or 833 on the wide panel), its head (title, sort, picture size, wide button), the header line (the
- * words and the back button), the results, and the foot line. Whole 16:9 pictures: large two across (three wide), small three
- * across (five wide). The controls stay outside the scroll, so they are in view however far it goes.
+ * (630 px tall, 540 wide), its head (title, sort, picture size, Library button), the header line (the
+ * words and the back button), the results, and the foot line. Whole 16:9 pictures: large two across, small three
+ * across. The controls stay outside the scroll, so they are in view however far it goes.
  * Text 16 px or more; buttons 32 px each way; the label of every button at least 10 px inside its edge; the sort menu
  * and everything else inside the card.
  */
@@ -40,12 +38,10 @@ function measureWatchSearch() {
   const items = [...ws.querySelectorAll('.ws-item')];
   const small = !!ws.querySelector('.ws-grid.small');
   const large = !!ws.querySelector('.ws-grid.large');
-  const wide = card.classList.contains('wide');
-  const width = wide ? 833 : 540;
-  if (Math.abs(c.width - width) > 1.5) fails.push('the card is ' + r0(c.width) + ' px wide (' + width + ')');
+  if (Math.abs(c.width - 540) > 1.5) fails.push('the card is ' + r0(c.width) + ' px wide (540)');
   if (Math.abs(c.right - 2540) > 1.5) fails.push('the card ends at ' + r0(c.right) + ' (2540)');
   if (large || small) {
-    const cols = wide ? (small ? 5 : 3) : small ? 3 : 2;
+    const cols = small ? 3 : 2;
     const lefts = new Set(items.map((e) => Math.round(e.getBoundingClientRect().left)));
     if (lefts.size !== cols) fails.push('the ' + (small ? 'small' : 'large') + ' pictures have ' + lefts.size + ' columns (' + cols + ')');
     for (const t of ws.querySelectorAll('.ws-grid .ws-thumb')) { const b = t.getBoundingClientRect(); if (Math.abs(b.height - (b.width * 9) / 16) > 1) { fails.push('a picture is ' + r0(b.width) + ' by ' + r0(b.height) + ' (16:9)'); break; } }
@@ -67,14 +63,14 @@ function measureWatchSearch() {
   }
   force.remove();
   for (const sel of ['.ws-bar .ws-n', '.ws-bar .ws-back', '.ws-head .ws-h', '.ws-scroll', '.ws-foot']) if (!ws.querySelector(sel)) fails.push('the results hold no ' + sel);
-  for (const sel of ['.mu-sort', '.ws-seg', '.ws-wide']) if (!card.querySelector(':scope > .u-card-head ' + sel)) fails.push('the card head holds no ' + sel);
+  for (const sel of ['.mu-sort', '.ws-seg', '.w-openlib']) if (!card.querySelector(':scope > .u-card-head ' + sel)) fails.push('the card head holds no ' + sel);
   // Each control shows and is the topmost thing at its own centre.
   for (const e of card.querySelectorAll('.ws-tools button:not(.mu-sortmenu *)')) {
     const b = e.getBoundingClientRect(); const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
     if (getComputedStyle(e).visibility !== 'visible' || !hit || !e.contains(hit)) { fails.push('the control "' + (e.getAttribute('aria-label') || '') + '" is hidden or covered'); break; }
   }
-  if (ws.querySelector('.ws-scroll :is(.mu-sort, .ws-seg, .ws-wide)')) fails.push('a control scrolls away with the results');
-  for (const [line, parts] of [['.ws-bar', ['.ws-n', '.ws-back']], ['.u-card-head', ['.u-k', '.mu-sort', '.ws-seg', '.ws-wide']]]) {
+  if (ws.querySelector('.ws-scroll :is(.mu-sort, .ws-seg, .w-openlib)')) fails.push('a control scrolls away with the results');
+  for (const [line, parts] of [['.ws-bar', ['.ws-n', '.ws-back']], ['.u-card-head', ['.u-k', '.mu-sort', '.ws-seg', '.w-openlib']]]) {
     const a = parts.map((s) => card.querySelector(line + ' ' + s)?.getBoundingClientRect()).filter(Boolean);
     for (let i = 1; i < a.length; i += 1) if (a[i].left < a[i - 1].right - 0.5) { fails.push('the ' + (line === '.ws-bar' ? 'results' : 'head') + ' line overlaps itself'); break; }
     if (a.length && a[a.length - 1].right > c.right - 10) fails.push('the ' + (line === '.ws-bar' ? 'results' : 'head') + ' line reaches within 10 px of the card edge');
@@ -122,7 +118,7 @@ function measureWatchSearch() {
   const field = card.querySelector('.w-field')?.getBoundingClientRect();
   // The box sits under the card head, above the results: they start below its foot.
   if (sc && field && sc.top < field.bottom - 0.5) fails.push('the results run into the search box');
-  return { ws: true, large, small, wide, menu: !!menu, items: items.length, fails };
+  return { ws: true, large, small, menu: !!menu, items: items.length, fails };
 }
 
 
@@ -179,8 +175,6 @@ const CHOOSEV = 'Watch search menu, right-click chooser open';
 const RIGHTV = 'Watch search menu, right-click actions open';
 const LARGEV = 'Watch search, large';
 const SMALLV = 'Watch search, small';
-const WIDEV = 'Watch search, wide large';
-const WIDESMALLV = 'Watch search, wide small';
 const MENUV = 'Watch search, sort menu open';
 
 export default {
@@ -189,9 +183,6 @@ export default {
     states: [
       state('large pictures', ['Results for', 'Sort: Best match', 'searches left today', 'Glass Harbor'], steps(WORDS, LARGE, 'is:.ws-grid.large')),
       state('small pictures', ['Results for', 'Sort: Best match', 'Glass Harbor', 'Mira Vale'], steps(WORDS, SMALL, 'is:.ws-grid.small')),
-      { ...state('wide, large pictures', ['Results for', 'Playlists', 'Glass Harbor'], steps(WORDS, WIDE, 'is:.w-card.wide')), query: BASE.replace('&wmix=nothing', '&wmix=nochannel') },
-      { ...state('wide, small pictures', ['Results for', 'Playlists', 'Glass Harbor'], steps(WORDS, WIDE, SMALL, 'is:.w-card.wide .ws-grid.small')), query: BASE.replace('&wmix=nothing', '&wmix=nochannel') },
-      state('wide, no playlists', ['Results for', 'Glass Harbor'], steps(WORDS, WIDE, 'is:.w-card.wide .ws-shelves.solo')),
       state('sort menu open', ['Best match', 'Most viewed', 'Longest first', 'Shortest first', 'Channel, A to Z', 'Title, A to Z'], steps(WORDS, SMALL, SORT, 'is:.mu-sortmenu')),
       { ...state('plus menu open on a row', ['Pin to the left', 'Pin 1', 'Pin 2', 'Pin 3', 'Save to Watch list', 'New playlist'], steps(WORDS, LARGE, '.ws-item:nth-child(3) .ws-add', 'is:.w-pin-tiles')), query: `${BASE}&wpins=three` },
       { ...state('right-click chooser open on a row', ['Pin 1', 'Pin 2', 'Pin 3', 'in place of'], steps(WORDS, LARGE, 'ctx:.ws-item:nth-child(3) .ws-play', '.u-lib-pinrow', 'is:.u-lib-chooser')), query: `${BASE}&wpins=three` },
@@ -202,11 +193,8 @@ export default {
     variants: [
       variant('large', LARGE),
       variant('small', SMALLX),
-      variant('wide large', WIDEX),
-      variant('wide small', steps(WIDEX, SMALLX)),
       variant('sort menu open', steps(SMALLX, SORT)),
       variant('small, long lengths', SMALLX, '&ytlen=long'),
-      variant('wide small, long lengths', steps(WIDEX, SMALLX), '&ytlen=long'),
       menuVariant('plus open on a large picture', LARGE + ' >> .ws-item:nth-child(3) .ws-add'),
       menuVariant('plus open on a small picture', steps(SMALLX, '.ws-item:nth-child(3) .ws-add')),
       menuVariant('right-click actions open', 'ctx:.ws-item:nth-child(3) .ws-play'),
@@ -239,12 +227,11 @@ export default {
         else {
           const small = variant.name === MENUV || variant.name.includes('small');
           if (small ? !m.small : !m.large) fails.push('the ' + (small ? 'small' : 'large') + ' pictures did not open');
-          if (variant.name.includes('wide') !== m.wide) fails.push(m.wide ? 'the wide panel opened by itself' : 'the wide panel did not open');
           if (variant.name === MENUV && !m.menu) fails.push('the sort menu did not open');
         }
         for (const f of fails) emit(`  FAIL watch search: ${f}`);
         if (fails.length) return true;
-        emit(`  ok   watch search: the card is 630 px tall and ${m.wide ? 833 : 540} wide; whole 16:9 ${m.small ? 'small' : 'large'} pictures in their columns; the sort, size switch and wide button in the card head, labels at least 10 px inside their buttons, the sort menu inside the card, text 16 px or more`);
+        emit(`  ok   watch search: the card is 630 px tall and 540 wide; whole 16:9 ${m.small ? 'small' : 'large'} pictures in their columns; the sort, size switch and Library button in the card head, labels at least 10 px inside their buttons, the sort menu inside the card, text 16 px or more`);
         return false;
       },
     },
@@ -256,12 +243,13 @@ export default {
       'searchmenu-tile-label': { css: '.w-pin-tile span { width: 12px !important; overflow: hidden !important; display: block !important; }', expect: /^ *FAIL watch search menu: the label .* is cut/m, appliesTo: (v) => v.name === PLUSV },
       'watchsearch-card-height': { css: '.w-card.own-tall { height: 480px !important; }', expect: /^ *FAIL watch search: the card is [\d.]+ px tall/m, appliesTo: (v) => v.name === LARGEV },
       'watchsearch-one-column': { css: '.ws-grid { grid-template-columns: 1fr !important; }', expect: /^ *FAIL watch search: the large pictures have 1 columns/m, appliesTo: (v) => v.name === LARGEV },
-      'watchsearch-small-columns': { css: '.ws-grid.small { --ws-cols: 2 !important; }', expect: /^ *FAIL watch search: the small pictures have 2 columns/m, appliesTo: (v) => v.name === SMALLV || v.name === WIDESMALLV },
+      'watchsearch-small-columns': { css: '.ws-grid.small { --ws-cols: 2 !important; }', expect: /^ *FAIL watch search: the small pictures have 2 columns/m, appliesTo: (v) => v.name === SMALLV },
       'watchsearch-cropped': { css: '.ws-grid .ws-thumb { aspect-ratio: auto !important; height: 100px !important; }', expect: /^ *FAIL watch search: a picture is [\d.]+ by [\d.]+ \(16:9\)/m, appliesTo: (v) => v.name === LARGEV },
       'watchsearch-no-pictures': { css: '.ws-grid .ws-thumb { display: none !important; }', expect: /^ *FAIL watch search: \d+ of \d+ videos have no picture/m, appliesTo: (v) => v.name === SMALLV },
       'watchsearch-hidden-tools': { css: '.ws-tools { visibility: hidden !important; }', expect: /^ *FAIL watch search: the control ".*" is hidden or covered/m, appliesTo: (v) => v.name === LARGEV },
-      'watchsearch-not-wide': { css: '.w-card.wide { width: 700px !important; }', expect: /^ *FAIL watch search: the card is [\d.]+ px wide \(833\)/m, appliesTo: (v) => v.name === WIDEV },
-      'watchsearch-wide-shift': { css: '.w-card.wide { margin-left: -200px !important; }', expect: /^ *FAIL watch search: the card ends at [\d.]+ \(2540\)/m, appliesTo: (v) => v.name === WIDEV },
+      'watchsearch-no-library-button': { css: '.w-openlib { width: 20px !important; min-width: 0 !important; }', expect: /^ *FAIL watch search: control w-openlib is [\d.]+ by [\d.]+/m, appliesTo: (v) => v.name === LARGEV },
+      'watchsearch-too-wide': { css: '.w-card { width: 700px !important; }', expect: /^ *FAIL watch search: the card is [\d.]+ px wide \(540\)/m, appliesTo: (v) => v.name === LARGEV },
+      'watchsearch-shift': { css: '.w-card { margin-left: -200px !important; }', expect: /^ *FAIL watch search: the card ends at [\d.]+ \(2540\)/m, appliesTo: (v) => v.name === LARGEV },
       'watchsearch-tight-label': { css: '.ws-back { padding: 0 3px !important; }', expect: /^ *FAIL watch search: the label of .* is [\d.]+ px from the button edge/m, appliesTo: (v) => v.name === LARGEV },
       'watchsearch-text-edge': { css: '.ws-grid .ws-title, .ws-grid .ws-meta { padding: 0 !important; }', expect: /^ *FAIL watch search: the text of a result is [\d.-]+ px from its button edge/m, appliesTo: (v) => v.name === LARGEV },
       'watchsearch-time-gap': { css: '.ws-dur { bottom: auto !important; top: 30px !important; }', expect: /^ *FAIL watch search: the badge ".*" is [\d.-]+ px from the plus button frame/m, appliesTo: (v) => v.name === 'Watch search, small, long lengths' },

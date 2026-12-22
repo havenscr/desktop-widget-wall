@@ -1,11 +1,14 @@
 import { useEffect } from 'react';
 
+/** A channel page's list; the history has a box of the same class. */
+const CHANNEL_BOX = '.ws-scroll';
 /** What a scroll box in the Library rests on: the rows of each kind of list. */
 const BOXES: readonly [box: string, rows: string][] = [
   ['.lib-grid', ':scope > li'],
   ['.lib-rail', ':scope > *'],
+  ['.yt-rowscroll', '.yt-list > li'],
   ['.lib-hist .wh-scroll, .lib-hist .ws-scroll', '.wh-item, .whs-item'],
-  ['.ws-scroll', '.wcp-item'],
+  [CHANNEL_BOX, '.wcp-item'],
 ];
 /** A gap a row may have to the top edge and still count as resting on it. */
 const NEAR_PX = 1.5;
@@ -37,13 +40,13 @@ export function endSpace(tops: readonly number[], height: number, room: number):
 /**
  * No tile, row or border in the Library is left cut by the edge of the box it scrolls in: every scroll comes to rest with the
  * top of a row on the top edge, and while more is below the foot fades (`data-more`). One listener on the panel serves the
- * saved list and the results, the rail, the history and a channel's page.
+ * saved list and the results, the rail, the history, and the pages of a channel and of a playlist's songs.
  */
 export function useSettle(panel: HTMLElement | null): void {
   useEffect(() => {
     if (!panel) return;
     const last = new WeakMap<Element, { at: number; down: boolean }>();
-    const boxes = () => BOXES.flatMap(([box, rows], n) => [...panel.querySelectorAll<HTMLElement>(box)].filter((el) => n < 3 || !el.closest('.lib-hist')).map((el) => [el, rows] as const));
+    const boxes = () => BOXES.flatMap(([box, rows]) => [...panel.querySelectorAll<HTMLElement>(box)].filter((el) => box !== CHANNEL_BOX || !el.closest('.lib-hist')).map((el) => [el, rows] as const));
     const upright = (el: HTMLElement) => el.scrollHeight - el.clientHeight > NEAR_PX && getComputedStyle(el).overflowY !== 'hidden';
     const mark = (el: HTMLElement) => el.toggleAttribute('data-more', upright(el) && el.scrollHeight - el.scrollTop - el.clientHeight > 2);
     let frame = 0;
