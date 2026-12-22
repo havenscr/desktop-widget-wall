@@ -209,14 +209,19 @@ describe('the row menu', () => {
     fireEvent.contextMenu(playBtn('Clip 1'), { clientX: 40, clientY: 40 });
     fireEvent.click(item('Open in YouTube'));
     await waitFor(() => expect(seen).toEqual([{ kind: 'video', id: video(1).id }]));
-    mocks.set('wall2_watch_open', () => {
-      throw new Error('no browser');
-    });
+    // The wall answers after the menu has closed, as the real one does.
+    mocks.set('wall2_watch_open', () => new Promise((_, no) => setTimeout(() => no(new Error('no browser')), 30)));
     fireEvent.contextMenu(playBtn('Clip 3'), { clientX: 40, clientY: 40 });
     fireEvent.click(item('Open in YouTube'));
     await waitFor(() => expect(libMenu()).toBeNull());
-    fireEvent.mouseEnter(row('Clip 3'));
-    await waitFor(() => expect(screen.queryByText('Could not open the browser')).not.toBeNull(), { timeout: 3000 });
+    // A tip shows what its row said when it was pointed at, so point again until the answer is in (each wait is longer than the tip's delay).
+    await waitFor(
+      () => {
+        if (!screen.queryByText('Could not open the browser')) fireEvent.mouseEnter(row('Clip 3'));
+        expect(screen.queryByText('Could not open the browser')).not.toBeNull();
+      },
+      { timeout: 4000, interval: 400 },
+    );
   });
 
   it('a row with no length pins as a video, never a live stream, so one key per video', async () => {
