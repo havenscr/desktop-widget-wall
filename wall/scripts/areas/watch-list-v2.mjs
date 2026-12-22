@@ -442,18 +442,13 @@ function measureWatchCovers() {
     if (parseFloat(getComputedStyle(b).fontSize) < 15.99) { fails.push('text under 16 px in the badge "' + t + '"'); break; }
   }
   if (mode === 'small' && badges.length) fails.push('the small view draws ' + badges.length + ' badge(s) (none: its line says the count)');
-  // The playing row's ring is the picture's own shadow, outside its box: nothing between the picture and its row may clip it.
+  // The playing row's ring is drawn over the picture, inside its box, so no list edge or corner can cut it.
   let ring = 0;
-  for (const pic of list.querySelectorAll('.w-row.on .w-thumbpic')) {
+  for (const thumb of list.querySelectorAll('.w-row.on .w-thumb')) {
     ring++;
-    const sh = getComputedStyle(pic).boxShadow;
+    const sh = getComputedStyle(thumb, '::after').boxShadow;
     if (!/\b3px\b/.test(sh)) { fails.push('the playing cover has no 3 px ring (box-shadow is "' + sh + '")'); break; }
-    let clip = null;
-    for (let e = pic.parentElement; e && e !== list && !clip; e = e.parentElement) {
-      const cs = getComputedStyle(e);
-      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible' || cs.clipPath !== 'none' || /paint|strict|content/.test(cs.contain)) clip = e;
-    }
-    if (clip) { fails.push('the playing ring is clipped by ' + String((clip.className && clip.className.baseVal) || clip.className || clip.tagName)); break; }
+    if (!/inset/.test(sh)) { fails.push('the playing ring is drawn outside its picture'); break; }
   }
   const boxes = [...list.querySelectorAll('.w-thumb')].map((e) => e.getBoundingClientRect());
   if (boxes.length) {
@@ -957,7 +952,7 @@ export default {
         }
         for (const f of fails) emit(`  FAIL watch covers: ${f}`);
         if (fails.length) return true;
-        emit('  ok   watch covers: every mosaic four equal cells with a 2 px gap, inside its picture and cropped to fit, one picture or the glyph tile under four videos, the "N videos" badge whole on one line at 16 px or more inside the picture (large view only), every cover box of one size, the playing ring on a cover not clipped by anything around the picture');
+        emit('  ok   watch covers: every mosaic four equal cells with a 2 px gap, inside its picture and cropped to fit, one picture or the glyph tile under four videos, the "N videos" badge whole on one line at 16 px or more inside the picture (large view only), every cover box of one size, the playing ring inside its cover');
         return false;
       },
       watchLibrary: (variant, results, emit) => {
@@ -1062,7 +1057,7 @@ export default {
       'watchcovers-badge-wraps': { css: '.w-cbadge { white-space: normal !important; width: 50px !important; }', expect: /^ *FAIL watch covers: the badge ".*" is on \d+ lines/m, appliesTo: (v) => v.name === C_LARGE },
       'watchcovers-badge-cut': { css: '.w-cbadge { max-width: 40px !important; overflow: hidden !important; white-space: nowrap !important; text-overflow: clip !important; }', expect: /^ *FAIL watch covers: the badge ".*" is cut/m, appliesTo: (v) => v.name === C_LARGE },
       'watchcovers-badge-small-text': { css: '.w-cbadge { font-size: 13px !important; }', expect: /^ *FAIL watch covers: text under 16 px in the badge/m, appliesTo: (v) => v.name === C_LARGE },
-      'watchcovers-ring-clipped': { css: '.w-thumb { overflow: hidden !important; }', expect: /^ *FAIL watch covers: the playing ring is clipped by/m, appliesTo: (v) => v.name === C_PLAY },
+      'watchcovers-ring-outside': { css: '.w-row.on .w-thumb::after { box-shadow: 0 0 0 3px cyan !important; }', expect: /^ *FAIL watch covers: the playing ring is drawn outside its picture/m, appliesTo: (v) => v.name === C_PLAY },
       'watchcovers-badge-flat': { css: '.w-cbadge { line-height: 10px !important; padding: 0 6px !important; }', expect: /^ *FAIL watch covers: the badge ".*" is [\d.]+ px tall/m, appliesTo: (v) => v.name === C_LARGE },
       'watchcovers-tiles-uneven': { css: '.w-list.m-large > li:nth-child(3) .w-thumb { aspect-ratio: auto !important; height: 90px !important; }', expect: /^ *FAIL watch covers: cover tiles differ in size/m, appliesTo: (v) => v.name === C_LARGE },
       'watchcovers-tiles-uneven-small': { css: '.w-list.m-small > li:nth-child(2) .w-thumb { height: 40px !important; }', expect: /^ *FAIL watch covers: cover tiles differ in size/m, appliesTo: (v) => v.name === C_SMALL },

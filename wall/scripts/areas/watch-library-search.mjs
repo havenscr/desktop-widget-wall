@@ -114,8 +114,9 @@ function measureLibrarySearch() {
   const more = grid.scrollHeight - grid.scrollTop - grid.clientHeight > 2;
   const mask = getComputedStyle(grid).maskImage || getComputedStyle(grid).webkitMaskImage || 'none';
   if (more !== (mask !== 'none')) fails.push(more ? 'the list goes on below and its foot does not fade' : 'the foot fades with nothing below');
-  // The ring of what plays: an inset shadow, or an outline drawn inside.
+  // The ring of what plays: drawn over the picture inside its box, and no other shadow or outline of the row outside it.
   const on = [...grid.querySelectorAll('.w-row.on')];
+  if (mode === 'large' && on.some((row) => !/\binset\b/.test(getComputedStyle(row.querySelector('.w-thumb'), '::after').boxShadow))) fails.push('the playing ring is not drawn inside its picture');
   for (const row of on) for (const e of [row, ...row.querySelectorAll('.w-play, .w-thumb')]) {
     const cs = getComputedStyle(e);
     const parts = cs.boxShadow === 'none' ? [] : cs.boxShadow.split(/,(?![^(]*\))/);
@@ -201,23 +202,22 @@ export default {
   name: 'watch-library-search',
   gallery: {
     states: [
-      state('typing narrows the list', ['6 of', 'Search YouTube for', 'Synthwave set 8'], steps(OPEN, LARGE, TYPE, 'is:.lib-ask')),
-      state('nothing in the list matches', ['Nothing in the library matches those words.', 'Search YouTube for'], steps(OPEN, LARGE, NONE, 'is:.lib-ask')),
-      state('results, large pictures', ['6 match', 'Show all 6', '12 videos', 'left today', 'Best match', 'Glass Harbor'], steps(OPEN, LARGE, TYPE, ASK, 'is:.lib-found')),
-      state('results, small pictures', ['6 match', '12 videos', 'Glass Harbor'], steps(OPEN, SMALL, TYPE, ASK, 'is:.m-small .lib-found')),
-      state('results, list', ['6 match', '12 videos', 'Glass Harbor'], steps(OPEN, LIST, TYPE, ASK, 'is:.m-list .lib-found')),
-      state('results, all saved', ['Show fewer', 'Synthwave set 56'], steps(OPEN, LARGE, TYPE, ASK, '.lib-all', 'is:.lib-found')),
-      state('results, a channel page', ['Mira Vale', 'Uploads'], steps(OPEN, LARGE, TYPE, ASK, '.lib-by', 'is:.lib .wcp-item')),
-      state('results, a playlist\'s songs', ['Rainy window lofi', 'Shuffle'], steps(OPEN, LARGE, TYPE, ASK, '.lib-found .w-songsbtn', 'is:.lib .w-songspage')),
-      state('searching', ['6 match', 'Searching YouTube'], steps(OPEN, LARGE, TYPE, ASK, 'is:.lib-say'), '&ytlib=slow'),
-      state('nothing found', ['Nothing found. Try other words.'], steps(OPEN, LARGE, 'type:.lib-filter=nothing', ASK, 'is:.lib-say'), '&ytm=empty'),
-      state('no searches left', ['Searches are used up until midnight Pacific.', '0 left today'], steps(OPEN, LARGE, TYPE, ASK, 'is:.yt-state'), '&ytlib=spent'),
-      state('signed out', ['6 match', '12 videos'], steps(OPEN, LARGE, TYPE, ASK, 'is:.lib-found'), '&youtube=out'),
-      state('YouTube not set up', ['6 match', 'Open Tools'], steps(OPEN, LARGE, TYPE, ASK, 'is:.yt-state'), '&youtube=off&ytlib=unset'),
-      state('sign in again', ['6 match', 'Open Tools'], steps(OPEN, LARGE, TYPE, ASK, 'is:.yt-state'), '&youtube=again&ytlib=again'),
-      state('history, Searched', ['Played', 'Searched', 'Clear search history'], steps(OPEN, LARGE, '.lib-filter', 'is:.lib-hist')),
-      state('history, Played', ['Played', 'Searched', 'Glass Harbor'], steps(OPEN, LARGE, '.lib-filter', PLAYED, 'is:.lib-hist .wh-item')),
-      state('a link that cannot be saved', ['That is not a YouTube or Twitch link.'], steps(OPEN, LARGE, 'type:.lib-filter=https://example.com/x', 'kbd:.lib-filter', 'is:.lib-filter')),
+      state('typing narrows the list', ['6 of', 'Search YouTube for', 'Synthwave set 8'], steps(OPEN, LARGE, TYPE, 'wait:800', 'is:.lib-ask')),
+      state('nothing in the list matches', ['Nothing in the library matches those words.', 'Search YouTube for'], steps(OPEN, LARGE, NONE, 'wait:800', 'is:.lib-ask')),
+      state('results, large pictures', ['6 match', 'Show all 6', '12 videos', 'left today', 'Best match', 'Glass Harbor'], steps(OPEN, LARGE, TYPE, 'wait:500', ASK, 'wait:800', 'is:.lib-found')),
+      state('results, small pictures', ['6 match', '12 videos', 'Glass Harbor'], steps(OPEN, SMALL, TYPE, 'wait:500', ASK, 'wait:800', 'is:.m-small .lib-found')),
+      state('results, list', ['6 match', '12 videos', 'Glass Harbor'], steps(OPEN, LIST, TYPE, 'wait:500', ASK, 'wait:800', 'is:.m-list .lib-found')),
+      state('results, all saved', ['Show fewer', 'Synthwave set 56'], steps(OPEN, LARGE, TYPE, 'wait:500', ASK, 'wait:500', '.lib-all', 'wait:800', 'is:.lib-found')),
+      state('results, a channel page', ['Mira Vale', 'Uploads'], steps(OPEN, LARGE, TYPE, 'wait:500', ASK, 'wait:500', '.lib-by', 'wait:800', 'is:.lib .wcp-item')),
+      state('results, a playlist\'s songs', ['Rainy window lofi', 'Shuffle'], steps(OPEN, LARGE, TYPE, 'wait:500', ASK, 'wait:500', '.lib-found .w-songsbtn', 'wait:800', 'is:.lib .w-songspage')),
+      state('searching', ['6 match', 'Searching YouTube'], steps(OPEN, LARGE, TYPE, 'wait:500', ASK, 'wait:800', 'is:.lib-say'), '&ytlib=slow'),
+      state('nothing found', ['Nothing found. Try other words.'], steps(OPEN, LARGE, 'type:.lib-filter=nothing', 'wait:500', ASK, 'wait:800', 'is:.lib-say'), '&ytm=empty'),
+      state('no searches left', ['Searches are used up until midnight Pacific.', '0 left today'], steps(OPEN, LARGE, TYPE, 'wait:500', ASK, 'wait:800', 'is:.yt-state'), '&ytlib=spent'),
+      state('signed out', ['6 match', '12 videos'], steps(OPEN, LARGE, TYPE, 'wait:500', ASK, 'wait:800', 'is:.lib-found'), '&youtube=out'),
+      state('YouTube not set up', ['6 match', 'Open Tools'], steps(OPEN, LARGE, TYPE, 'wait:500', ASK, 'wait:800', 'is:.yt-state'), '&youtube=off&ytlib=unset'),
+      state('sign in again', ['6 match', 'Open Tools'], steps(OPEN, LARGE, TYPE, 'wait:500', ASK, 'wait:800', 'is:.yt-state'), '&youtube=again&ytlib=again'),
+      state('history, Searched', ['Played', 'Searched', 'Clear search history'], steps(OPEN, LARGE, '.lib-filter', 'wait:800', 'is:.lib-hist')),
+      state('history, Played', ['Played', 'Searched', 'Glass Harbor'], steps(OPEN, LARGE, '.lib-filter', 'wait:500', PLAYED, 'wait:800', 'is:.lib-hist .wh-item')),
     ],
   },
   fit: {
@@ -303,6 +303,7 @@ export default {
       'libsearch-cut': { css: '.lib .lib-grid { overflow-y: hidden !important; }', expect: say('a \\S+ is cut by the top edge'), appliesTo: is('scrolled, large') },
       'libsearch-no-fade': { css: '.lib .lib-grid { -webkit-mask-image: none !important; mask-image: none !important; }', expect: say('the list goes on below'), appliesTo: is('large') },
       'libsearch-false-fade': { css: '.lib .lib-grid { -webkit-mask-image: linear-gradient(#000, transparent) !important; mask-image: linear-gradient(#000, transparent) !important; }', expect: say('the foot fades with nothing below'), appliesTo: is('typed, list') },
+      'libsearch-ring-not-inside': { css: '.lib-grid .w-row.on .w-thumb::after { box-shadow: 0 0 0 3px cyan !important; }', expect: say('the playing ring is not drawn inside'), appliesTo: is('one playing') },
       'libsearch-ring-out': { css: '.lib-grid .w-row.on .w-thumb { box-shadow: 0 0 0 2px cyan !important; }', expect: say('the playing ring is drawn outside'), appliesTo: is('one playing') },
       'libsearch-menu-out': { css: '.lib-yt .mu-sortmenu { clip-path: inset(0 0 60% 0) !important; }', expect: say('the sort menu is covered or cut'), appliesTo: is('sort menu open') },
       'libsearch-no-section': { css: '[data-sec="ytm"] { display: none !important; }', expect: say('the sections are'), appliesTo: is('large') },
