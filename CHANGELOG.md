@@ -2,10 +2,6 @@
 
 ## 1.0.1
 
-- Listen: the Resume and Play again buttons line up with the Play button.
-
-## 1.0.0
-
 The first public release of Ridgeline, a Windows dashboard for a wide strip display.
 
 - Windows 10 and 11 (x64), as one setup file. It installs for your user only and needs no administrator rights.
