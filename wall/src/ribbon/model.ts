@@ -664,40 +664,46 @@ export const SPILL_GAP = 10;
 export const SIDE_GAP = 6;
 /** The collapsed corner button ("Hide screen") takes the last 36 px of the ribbon's width. */
 export const CORNER_LEFT = RIBBON_WIDTH - 36;
-/** The chip's own type. */
+/** The chip's own type, and what it is under Work's all-day bar (a 24 px chip). */
 const CHIP_PX = 17;
-/** The title beside a stacked (two lane) chip: 16 px, the smallest type on the ribbon, in a lane 16 px high. */
+export const CHIP_ALLDAY_PX = 16;
+/** A stacked (two lane) chip's title inside it, and the larger one beside it in a lane 16 px high. */
+const STACK_IN_PX = 13;
 const STACK_PX = 16;
+
+/** The width a chip's borders and padding take from its title (`.rib .ev` in ribbon.css); a category's bar takes some more. */
+function chipEdges(c: Chip): number {
+  const bar = c.category !== null && !c.live;
+  return c.lanes > 1 ? (bar ? 22 : 16) : bar ? 27 : 22;
+}
 
 /**
  * One rule for a meeting's name on every page: inside its chip when the whole name fits; else beside the chip when the track after
  * it is empty; else shortened inside the chip (it fades, and the hover has it whole), where a narrow chip shows nothing. This gives
- * the names that go beside: each single-lane chip whose title does not fit inside it, and each narrow chip, also in a two lane stack.
- * `blockers` are the x of everything else on the chip row. `keepOff` are boxes no title may touch (the needle).
- * Nothing runs past `limit` (the corner button's edge).
+ * the names that go beside, on one lane and in a two lane stack; each is measured in the type it is drawn in.
+ * The chips in `shown` stop a name themselves; `others` are the x of everything else on the chip row. `keepOff` are boxes no title
+ * may touch (the needle). Nothing runs past `limit` (the corner button's edge). `chipPx` is the type of a chip on its own lane.
  */
 export function spillTitles(
   shown: readonly Chip[],
-  blockers: readonly number[],
+  others: readonly number[],
   keepOff: readonly { x: number; width: number }[] = [],
   limit = CORNER_LEFT - SPILL_GAP,
+  chipPx = CHIP_PX,
 ): Map<string, Spill> {
   const out = new Map<string, Spill>();
   for (const c of shown) {
     // Three stacked lanes are too thin for a title: the hover has it.
     if (c.lanes >= 3) continue;
     const stacked = c.lanes > 1;
-    // A stacked chip that is not narrow keeps its own title inside it.
-    if (stacked && !c.narrow) continue;
-    const width = Math.ceil(textWidth(c.title, stacked ? STACK_PX : CHIP_PX));
     // A narrow chip never shows its title inside, so it is written beside it or (with no room) left to the hover.
-    if (!c.narrow && width <= c.width - 22) continue;
-    // Another lane of the same stack is a different row of pixels: it does not stop this lane's label.
-    const otherLane = new Set(stacked ? shown.filter((o) => o !== c && o.lanes === c.lanes && o.lane !== c.lane).map((o) => o.x) : []);
-    const next = Math.min(...blockers.filter((b) => b >= c.x + c.width - 1 && !otherLane.has(b)));
+    if (!c.narrow && Math.ceil(textWidth(c.title, stacked ? STACK_IN_PX : chipPx)) <= c.width - chipEdges(c)) continue;
+    // Another lane of a two lane stack is a different row of pixels: its chips do not stop this lane's label.
+    const row = shown.filter((o) => o !== c && !(stacked && o.lanes === c.lanes && o.lane !== c.lane));
+    const next = Math.min(...[...row.map((o) => o.x), ...others].filter((x) => x >= c.x + c.width - 1));
     // The label starts after the chip's right edge plus the gap, so no text crosses the chip.
-    const side = { x: c.x + c.width + SIDE_GAP, width };
-    if (side.x + width + SPILL_GAP <= next && side.x + width <= limit && !overlapsAny(side, keepOff)) out.set(c.key, side);
+    const side = { x: c.x + c.width + SIDE_GAP, width: Math.ceil(textWidth(c.title, stacked ? STACK_PX : chipPx)) };
+    if (side.x + side.width + SPILL_GAP <= next && side.x + side.width <= limit && !overlapsAny(side, keepOff)) out.set(c.key, side);
   }
   return out;
 }

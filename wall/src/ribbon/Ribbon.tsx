@@ -11,7 +11,7 @@ import { AgentRow, agentBoxes } from './AgentRow';
 import { useAgentsStore } from '../agents/useAgents';
 import { useRemeasure } from '../ui/useRemeasure';
 import { useVisible } from '../ui/useVisible';
-import { allDayBarText, allDayChips, HANDLE_W, handleX, labelBox, allDayText, allDayWidth, calmLayout, chipLayout, chips, spillTitles, HIDDEN_NAMED, hiddenNames, dueLabelSpan, isLate, dueMarks, focusBars, hourLabels, msToNextMinute, needle, needleTip, overlapsAny, skyGradient, spanText, sunLabels, ticks, type Chip, type FoldChip, type MoreChip } from './model';
+import { allDayBarText, allDayChips, HANDLE_W, handleX, labelBox, allDayText, allDayWidth, calmLayout, chipLayout, chips, spillTitles, CHIP_ALLDAY_PX, HIDDEN_NAMED, hiddenNames, dueLabelSpan, isLate, dueMarks, focusBars, hourLabels, msToNextMinute, needle, needleTip, overlapsAny, skyGradient, spanText, sunLabels, ticks, type Chip, type FoldChip, type MoreChip } from './model';
 import { AgentsToday } from './AgentsToday';
 import { DayDrawer } from './DayDrawer';
 import { DayLip } from './DayLip';
@@ -247,8 +247,10 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
   // One rule on every page: a name sits whole inside its chip, else whole beside it over empty track, else it fades in its chip and the hover has it whole.
   const spills = spillTitles(
     shown,
-    [...shown.map((c) => c.x), ...fold.folds.map((f) => f.x), ...lay.more.map((m) => m.x), ...(lay.allDay ? [lay.allDay.x] : [])],
+    [...fold.folds.map((f) => f.x), ...lay.more.map((m) => m.x), ...(lay.allDay ? [lay.allDay.x] : [])],
     [{ x: n.x - 6, width: 12 }],
+    undefined,
+    calm && allDay.length > 0 ? CHIP_ALLDAY_PX : undefined,
   );
   // The spill measures real text, so it is worked out again once the fonts have loaded.
   const [, setFontTick] = useState(0);

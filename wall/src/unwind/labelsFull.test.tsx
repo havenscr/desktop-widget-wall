@@ -164,7 +164,7 @@ describe('chip titles that do not fit', () => {
   it('stay faded in the chip when the next chip is close', () => {
     const a = chip('a', 400, 100, 'CAA AE session with a long name');
     const b = chip('b', 560, 100, 'Next');
-    expect(spillTitles([a, b], [400, 560]).size).toBe(0);
+    expect(spillTitles([a, b], []).size).toBe(0);
   });
   it('a title that cannot fit before the corner button stays faded', () => {
     const c = chip('a', CORNER_LEFT - 300, 100, 'A long name for a chip near the end of the day');
