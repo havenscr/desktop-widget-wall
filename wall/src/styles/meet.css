@@ -2512,6 +2512,25 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-nd-note .meet-retry {
   margin-top: 0;
 }
+/* Nothing for 7 days: the right card is as tall as what it holds, up to the full card. Ask at rest is its tabs and its
+   field, and grows to the full height once a question is asked. The full height is .meet-later's. */
+.meet-body[data-bare] > .panel.meet-later {
+  interpolate-size: allow-keywords;
+  height: auto;
+  max-height: 486px;
+  transition: height 400ms ease-out;
+}
+.meet-body[data-bare] > .panel.meet-later[aria-label='Ask'] {
+  height: 130px;
+}
+.meet-body[data-bare] > .panel.meet-later[data-talk] {
+  height: 486px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .meet-body[data-bare] > .panel.meet-later {
+    transition: none;
+  }
+}
 /* Follow-ups under the panel's tabs start where the Today list does. */
 /* The list gives way and scrolls, so the keys under it are never cut. */
 .ask-panel > .mtk-fu {

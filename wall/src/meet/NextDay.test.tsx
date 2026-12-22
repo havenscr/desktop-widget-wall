@@ -126,6 +126,74 @@ it('a clear day left on Ask opens on Follow-ups when some wait, and Ask chosen o
   expect(right(c).getAttribute('aria-label')).toBe('Ask');
 });
 
+const askField = () => screen.getByLabelText('Ask anything') as HTMLInputElement;
+const typeAsk = (words: string) => fireEvent.change(askField(), { target: { value: words } });
+const waiting = () => useFollowups.setState({ state: { queue: [item('a1', 'Fix the header spacing')], handled: {} } });
+
+it.each([
+  ['a failed read', async () => {
+    const good = next;
+    next = { ...next, accounts: [ok('work'), down], whole: false };
+    await flush(REFRESH_MS);
+    return async () => {
+      next = good;
+      await flush(REFRESH_MS);
+    };
+  }],
+  ['On Air', async () => {
+    act(() => useSignalStore.setState({ recording: true }));
+    return async () => act(() => useSignalStore.setState({ recording: false }));
+  }],
+  ['a call', async () => {
+    act(() => useSignalStore.setState({ call: { kind: 'teams', since: NOW, camera: false } }));
+    return async () => act(() => useSignalStore.setState({ call: null }));
+  }],
+])('Ask pressed on this visit keeps its place and its words over %s', async (_, leave) => {
+  waiting();
+  const c = await page();
+  expect(right(c).getAttribute('aria-label')).toBe('Follow-ups');
+  fireEvent.click(within(right(c)).getByRole('button', { name: 'Ask' }));
+  typeAsk('When did the second del');
+  const back = await leave();
+  expect(c.querySelector('.meet-clear')).toBeNull();
+  await back();
+  expect(c.querySelector('.meet-clear')).toBeTruthy();
+  expect(right(c).getAttribute('aria-label')).toBe('Ask');
+  expect(askField().value).toBe('When did the second del');
+});
+
+it('words typed in an Ask card that opened by itself keep it open, and leaving Meet drops them', async () => {
+  ahead = () => ({ complete: true, events: [] });
+  const r = render(<Meet />);
+  await flush(10);
+  typeAsk('When did');
+  act(waiting);
+  expect(right(r.container).getAttribute('aria-label')).toBe('Ask');
+  expect(askField().value).toBe('When did');
+  r.unmount();
+  expect(useAskStore.getState().typed).toBe('');
+  // A new visit starts over.
+  const c = await page();
+  expect(right(c).getAttribute('aria-label')).toBe('Follow-ups');
+});
+
+it('with nothing for 7 days Ask is at rest until a question is asked, and only there', async () => {
+  mocks.set('wall2_ask', () => new Promise(() => {}));
+  ahead = () => ({ complete: true, events: [] });
+  const c = await page();
+  expect(c.querySelector('.meet-body')?.hasAttribute('data-bare')).toBe(true);
+  typeAsk('When did the second delivery move');
+  expect(right(c).hasAttribute('data-talk')).toBe(false);
+  fireEvent.keyDown(askField(), { key: 'Enter' });
+  expect(right(c).hasAttribute('data-talk')).toBe(true);
+  fireEvent.click(screen.getByText('Clear', { selector: '.ask-clear' }));
+  expect(right(c).hasAttribute('data-talk')).toBe(false);
+  ahead = () => ({ complete: true, events: tomorrow });
+  await flush(REFRESH_MS);
+  expect(c.querySelector('.meet-nd')).toBeTruthy();
+  expect(c.querySelector('.meet-body')?.hasAttribute('data-bare')).toBe(false);
+});
+
 it('a list cut short is not read as a free day', async () => {
   next = { ...next, whole: false };
   const c = await page();
@@ -242,6 +310,31 @@ it.each([
   close();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(document.activeElement).toBe(noteBtn(c));
+});
+
+it('Escape in another field, or one already taken, leaves the note and its words alone', async () => {
+  const c = await page();
+  fireEvent.click(noteBtn(c));
+  typeNote('Bring the plan');
+  const box = () => screen.queryByLabelText('Your note', { selector: 'textarea' }) as HTMLTextAreaElement | null;
+  fireEvent.click(within(right(c)).getByRole('button', { name: 'Ask' }));
+  askField().focus();
+  // Empty, the field takes no Escape itself.
+  fireEvent.keyDown(askField(), { key: 'Escape' });
+  expect(box()?.value).toBe('Bring the plan');
+  // Taken by something else first, wherever the focus is.
+  const take = (e: Event) => e.preventDefault();
+  document.addEventListener('keydown', take, true);
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  document.removeEventListener('keydown', take, true);
+  expect(box()?.value).toBe('Bring the plan');
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(box()).toBeNull();
+  fireEvent.click(noteBtn(c));
+  typeNote('Bring the plan');
+  fireEvent.keyDown(box()!, { key: 'Escape' });
+  expect(box()).toBeNull();
+  expect(useNoteDrafts.getState().all).toEqual({});
 });
 
 it('rows read previews, a brief given up on is not on its way, and a failed refresh says so beside the words', async () => {

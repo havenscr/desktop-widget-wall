@@ -251,7 +251,8 @@ function NotePop({ initial, draftKey, title, onSave, onClose }: { initial: strin
 
 /**
  * `noteKey` is the sharpen key of the meeting `s` and `set` belong to: a note's typed words are held under it. A press
- * outside closes the card (`onClose(true)`), but never one with words typed and not saved.
+ * outside closes the card (`onClose(true)`), but never one with words typed and not saved. Escape drops a note's words, so
+ * a note hears it only from inside the card, or from the page itself when no field has the focus.
  */
 export function Popover({ pop, m, s, set, onClose: closed, all, noteKey, title }: { pop: Exclude<Pop, null>; m: Pick<CardModel, 'recurring'>; s: Sharpen; set: (c: Partial<Sharpen>) => void; onClose: (outside?: boolean) => void; all: ThreadRow[]; noteKey: string; title?: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -263,10 +264,12 @@ export function Popover({ pop, m, s, set, onClose: closed, all, noteKey, title }
   latest.current = { onClose, closed };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        latest.current.onClose();
-      }
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const t = e.target;
+      const elsewhere = t instanceof Element && t !== document.body && t !== document.documentElement && !ref.current?.contains(t);
+      if (pop === 'note' && elsewhere) return;
+      e.preventDefault();
+      latest.current.onClose();
     };
     const down = (e: PointerEvent) => {
       const t = e.target as Node;

@@ -134,7 +134,7 @@ function StaleHero({ m, meeting, label, at }: { m: MeetState; meeting: Meeting; 
 function Layout({ hero, next, island, askKey, clear, bare }: { hero: React.ReactNode; next: NextCardProps; island: React.ReactNode; askKey: string | null; clear: boolean; bare: boolean }) {
   return (
     <section className="work meet" data-place="meet" aria-label="Meet">
-      <div className="meet-body">
+      <div className="meet-body" data-bare={bare ? 'true' : undefined}>
         {hero}
         {island}
         <RightPanel next={next} askKey={askKey} clear={clear} bare={bare} />
@@ -147,8 +147,9 @@ function Layout({ hero, next, island, askKey, clear, bare }: { hero: React.React
  * The right panel: the Today card or the Ask chat, switched in its heading. The chat sends the
  * meeting on screen. While On Air is live (or unknown) only the Today card shows, and it hides its titles itself.
  * On a clear day (`clear`) it opens on Follow-ups when some wait, whichever tab was left, until a tab is chosen on this
- * visit; the stored tab is not changed. `bare`: nothing in the next 7 days, so there is no Today to open on: it opens on
- * Ask, and only with no Ask and no follow-ups waiting is the card left out.
+ * visit to Meet; the stored tab is not changed. `bare`: nothing in the next 7 days, so there is no Today to open on: it
+ * opens on Ask, and only with no Ask and no follow-ups waiting is the card left out. There the card is as tall as what it
+ * holds (meet.css), and Ask takes the full height once its thread has an entry (`data-talk`).
  */
 function RightPanel({ next, askKey, clear, bare }: { next: NextCardProps; askKey: string | null; clear: boolean; bare: boolean }) {
   const onAir = useOnAirLive();
@@ -157,15 +158,15 @@ function RightPanel({ next, askKey, clear, bare }: { next: NextCardProps; askKey
   const waiting = useFollowups((s) => selectPending(s).length > 0);
   // Kept once it opened by itself, so adding the last follow-up does not turn the card over under the pointer.
   const [opened, setOpened] = useState(false);
+  // Counted from the start of the visit (this mounts with Meet), so a moment that is not clear (On Air, a call, a failed read) forgets no press.
   const choices = useAskStore((s) => s.viewChoices);
-  const [before, setBefore] = useState(choices);
+  const [before] = useState(choices);
   const pressed = choices !== before;
   useEffect(() => {
-    if (!clear) {
-      setOpened(false);
-      setBefore(choices);
-    } else if (waiting) setOpened(true);
-  }, [clear, waiting, choices]);
+    if (!clear) setOpened(false);
+    else if (waiting) setOpened(true);
+  }, [clear, waiting]);
+  const talk = useAskStore((s) => s.thread.length > 0);
   const setView = (v: MeetView, focus?: 'switch') => storeView(v, focus);
   // Ask needs the brief and Follow-ups need tasks; a tab that is hidden falls back to Today.
   const briefSet = useConnected('brief');
@@ -182,7 +183,7 @@ function RightPanel({ next, askKey, clear, bare }: { next: NextCardProps; askKey
   if (view === 'ask') {
     const today = next.kind === 'after' ? `Today · ${next.total ?? next.rows.length}` : next.kind === 'note' ? 'Next' : 'Today';
     return (
-      <section className="panel meet-later ask-panel" aria-label="Ask">
+      <section className="panel meet-later ask-panel" aria-label="Ask" data-talk={talk ? 'true' : undefined}>
         <AskChat meetingKey={askKey} head={<PanelSwitch view="ask" today={today} onToday={() => setView('today', 'switch')} onAsk={() => {}} />} />
       </section>
     );
@@ -245,8 +246,14 @@ export function Meet() {
   const visible = useVisible();
   const onMeet = usePlaceStore((s) => s.active === 'meet');
   // A prefilled Ask question (Ask about this thread) belongs to this visit to Meet: if the Ask panel never took it, it must
-  // not turn up in the field later, so leaving Meet drops it.
-  useEffect(() => () => useAskStore.getState().setDraft(null), []);
+  // not turn up in the field later, so leaving Meet drops it, and so do words typed there and not sent.
+  useEffect(
+    () => () => {
+      useAskStore.getState().setDraft(null);
+      useAskStore.getState().setTyped('');
+    },
+    [],
+  );
   const day = useDayFeed(visible && onMeet);
 
   const accounts = m.data?.accounts ?? [];

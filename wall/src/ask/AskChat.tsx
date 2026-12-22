@@ -119,7 +119,8 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
   const clear = useAskStore((s) => s.clear);
   const openPreview = useAskStore((s) => s.openPreview);
   const closePreview = useAskStore((s) => s.closePreview);
-  const [text, setText] = useState('');
+  const text = useAskStore((s) => s.typed);
+  const setText = useAskStore((s) => s.setTyped);
   const [now, setNow] = useState(() => Date.now());
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -131,7 +132,7 @@ export function AskChat({ head, meetingKey }: { head: ReactNode; meetingKey: str
     setText(draft);
     setDraft(null);
     field.current?.focus();
-  }, [draft, setDraft]);
+  }, [draft, setDraft, setText]);
   const backTo = useRef<number | null>(null);
   const asking = thread.some((e) => e.phase === 'asking');
 
