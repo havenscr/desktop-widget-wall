@@ -2216,9 +2216,10 @@ button.meet-sec-last:hover .meet-sec-bul {
 .mb-rl:hover {
   background: rgba(255, 255, 255, 0.05);
 }
+/* Inside the message: the scrolling list cuts an outer ring at its left and top. */
 .mb-rl:focus-visible {
   outline: 3px solid var(--cyan);
-  outline-offset: 1px;
+  outline-offset: -3px;
 }
 .mb-rl-a {
   display: flex;
