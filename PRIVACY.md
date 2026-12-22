@@ -118,10 +118,12 @@ separate sign-ins, and the calendar one can never write.
 - **Kept:** the sign-ins, in Windows Credential Manager. `wall2-meet.log` holds the account's short name from
   `meet.json`, states, codes and times, never a subject, a person, an address or a link.
   When the wall sets Teams to Do Not Disturb, `meet-dnd.json` keeps that short name, the end time and a code
-  made from your account, until the wall next finds that the time has passed, or you turn it off or sign out.
+  made from your account. The app deletes this when you turn it off on the wall, sign out or remove the Teams
+  actions, or when it next finds that the time has passed, that Teams is no longer on Do Not Disturb or that a
+  different account is signed in.
   If you connect a meeting brief service, the app keeps its follow-up suggestions, with the meeting's title
-  and times, in its local storage. After a week they are no longer shown, and they are removed the next time
-  a new suggestion is saved. Signing out does not delete them.
+  and times, in its local storage. It drops those older than a week from view when it next starts or a new
+  suggestion arrives, and from storage when it next saves the list. Signing out does not delete them.
 - **Taking it away:** Sign out in Tools deletes the stored sign-in and its Teams actions from this PC. It does
   not end the grant at Microsoft; remove the app in your Microsoft account or Entra directory for that.
 
