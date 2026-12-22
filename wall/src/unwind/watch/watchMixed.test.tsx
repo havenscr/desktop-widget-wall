@@ -105,7 +105,7 @@ describe('the mixed answer as the results keep it', () => {
 });
 
 describe('the mixed results', () => {
-  it('shows the words, the channel card, two playlists and the videos, with the sort, picture size and width in the card head', async () => {
+  it('shows the words, the channel card, two playlists and the videos, with the sort, picture size and Library button in the card head', async () => {
     await search();
     expect(mixed).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Results for “lofi beats”')).toBeTruthy();
@@ -118,8 +118,8 @@ describe('the mixed results', () => {
     const head = document.querySelector('.ws-head')!;
     expect(head.querySelector('.ws-h')?.textContent).toBe('Videos');
     // The controls stay in view: in the card head, never in the scrolling results.
-    expect(document.querySelectorAll('.w-card > .u-card-head .ws-tools :is(.mu-sort, .ws-seg button, .ws-wide)')).toHaveLength(4);
-    expect(document.querySelector('.ws-scroll :is(.mu-sort, .ws-seg, .ws-wide)')).toBeNull();
+    expect(document.querySelectorAll('.w-card > .u-card-head .ws-tools :is(.mu-sort, .ws-seg button, .w-openlib)')).toHaveLength(4);
+    expect(document.querySelector('.ws-scroll :is(.mu-sort, .ws-seg, .w-openlib)')).toBeNull();
     expect(document.querySelector('.ws-bar .mu-sort')).toBeNull();
     expect(document.querySelectorAll('button button')).toHaveLength(0);
   });

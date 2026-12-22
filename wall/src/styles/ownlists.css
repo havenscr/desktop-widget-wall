@@ -2505,10 +2505,6 @@ button.ws-play[aria-disabled='true'] {
 .lib-pill {
   border-radius: var(--r-pill);
 }
-.lib-pill.on {
-  color: var(--cyan);
-  border-color: var(--cyan);
-}
 :is(.lib-all, .lib-pill, .lib-yt .mu-sort):hover {
   background: var(--white-08);
 }
@@ -2547,7 +2543,7 @@ button.ws-play[aria-disabled='true'] {
   padding: 0 16px;
   border: 1px solid var(--cyan-65);
   border-radius: var(--r-12);
-  background: rgba(53, 230, 234, 0.08);
+  background: var(--cyan-10);
   font: var(--fs-18)/1.2 var(--body);
   color: var(--tx);
   text-align: left;

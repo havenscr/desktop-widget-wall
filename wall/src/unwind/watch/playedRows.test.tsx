@@ -25,7 +25,7 @@ const show = (entries: HistoryEntry[], saved: SavedItem[] = []) => {
   useWatchStore.setState({ saved, play, playPinned });
   return render(
     <>
-      <HistoryPanel />
+      <HistoryPanel field={{ current: null }} />
       <HoverTipLayer />
     </>,
   );

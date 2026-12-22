@@ -323,7 +323,7 @@ function OnYouTube({ mode, grid, host, onError, putAway }: { mode: ListMode; gri
           {ytmStatus === 'loading' || ytmLine ? (
             <li className="lib-wide lib-say">{ytmLine ? <YtmLine status={ytmStatus} line={ytmLine} /> : <YtEmpty text="Searching YouTube Music" />}</li>
           ) : (
-            songs.map((r) => listRow({ id: r.id, title: r.title, thumb: r.thumb, count: r.count }, r.kind === 'playlist' ? ['Playlist', r.by].filter(Boolean).join(' · ') : rowLine(r), r.kind === 'playlist' && r.count != null ? `${r.count} ${r.count === 1 ? 'song' : 'songs'}` : '', `ytm:${r.id}`, r.kind))
+            songs.map((r) => listRow({ id: r.id, title: r.title, thumb: r.thumb, count: r.count }, r.kind === 'playlist' ? [mode === 'small' && r.by && r.count != null ? '' : 'Playlist', r.by].filter(Boolean).join(' · ') : rowLine(r), r.kind === 'playlist' && r.count != null ? `${r.count} ${r.count === 1 ? 'song' : 'songs'}` : '', `ytm:${r.id}`, r.kind))
           )}
         </>
       )}
