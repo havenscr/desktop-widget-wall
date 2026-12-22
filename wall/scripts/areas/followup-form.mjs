@@ -2,12 +2,12 @@
 // the footer. Fit: the fields end above the footer and the footer stays inside the card, every field can be scrolled to, no words are
 // cut by their own box, every text is 16 px or more, and the form starts 14 px under the tabs, where the list does.
 const AT = encodeURIComponent('2026-11-11T08:24:00-08:00');
-const PENCIL = 'settle:html >> .mtk-pencil';
+const PENCIL = '.mtk-pencil';
 const LONG = 'Send the revised agenda with the updated budget and the venue shortlist to everyone who joined';
 const END = 'scroll:.mtk-ed-grid=9999';
 const tag = (n) => `.mtk-tag-add >> .mtk-tag-menu button:nth-child(${n})`;
-// A long title, a date that has passed (the error line) and five tags, the longest names first, so their row wraps.
-const FULL = [PENCIL, `type:.mtk-ed-name=${LONG}`, 'type:.mtk-ed-grid input[type="date"]=2026-01-05', tag(14), tag(13), tag(8), tag(5), tag(1)].join(' >> ');
+// A long title, a date that has passed (the error line) and the three longest tags, one of them two lines on its own (more steps would run past the reading).
+const FULL = [PENCIL, `type:.mtk-ed-name=${LONG}`, 'type:.mtk-ed-grid .mtk-input input=2026-01-05', tag(14), tag(13), tag(8)].join(' >> ');
 const variant = (name, click) => ({ name: `Follow-up form, ${name}`, q: `?hz=work&at=${AT}&clock=review&weather=ok&screen=meet&meet=aheadnone&followups=1`, checks: ['.meet .meet-later'], click, late: true });
 const REST = 'Follow-up form, at rest';
 const REST_END = 'Follow-up form, scrolled to its last field';
@@ -56,7 +56,7 @@ function measureForm() {
   return {
     present: true, small, cut, covered, foot: box(foot), form: box(form), card: box(document.querySelector('.meet-later')), tabs: box(document.querySelector('.meet-later .ask-hd')),
     fields: r1(clips ? Math.min(low, g.bottom) : low), low: r1(low), view: r1(g.bottom), viewTall: r1(g.height), wide: grid.scrollWidth - grid.clientWidth, more: grid.scrollHeight - grid.clientHeight, at: Math.round(grid.scrollTop),
-    tags: grid.querySelectorAll('.mtk-tag').length, problem: !!foot.querySelector('.mtk-ed-problem'), chipRows: new Set([...grid.querySelectorAll('[aria-label="Due quick picks"] .mtk-chip')].map((e) => Math.round(e.getBoundingClientRect().top))).size,
+    tags: grid.querySelectorAll('.mtk-tag').length, tagRows: new Set([...grid.querySelectorAll('.mtk-tag')].map((e) => Math.round(e.getBoundingClientRect().top))).size, problem: !!foot.querySelector('.mtk-ed-problem'), chipRows: new Set([...grid.querySelectorAll('[aria-label="Due quick picks"] .mtk-chip')].map((e) => Math.round(e.getBoundingClientRect().top))).size,
   };
 }
 
@@ -89,7 +89,7 @@ export default {
         if (v.name === REST_END || v.name === FULLEST_END) {
           if (m.low > m.view + 0.5) fail(`the last field ends at y ${m.low}, below what can be scrolled to (y ${m.view})`);
         }
-        if ((v.name === FULLEST || v.name === FULLEST_END) && (m.tags !== 5 || !m.problem || m.chipRows < 2)) fail(`the fullest form shows ${m.tags} tags, ${m.chipRows} rows of day chips and ${m.problem ? 'an' : 'no'} error line (5, 2 and one)`);
+        if ((v.name === FULLEST || v.name === FULLEST_END) && (m.tags !== 3 || m.tagRows < 2 || !m.problem || m.chipRows < 2)) fail(`the fullest form shows ${m.tags} tags on ${m.tagRows} rows, ${m.chipRows} rows of day chips and ${m.problem ? 'an' : 'no'} error line (3 on 2 or more, 2 and one)`);
         if (!bad) emit('  ok   follow-up form: fields above the footer, footer clear and inside the card, no words cut, text 16 px or more, 14 px under the tabs');
         return bad;
       },
