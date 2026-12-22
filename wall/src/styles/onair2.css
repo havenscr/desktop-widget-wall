@@ -375,7 +375,9 @@
 .oa2-stagepop .oa2-hd .oa-btn.sm { flex: none; }
 .oa2-stagepop .oa2-hd-r { flex: 1 1 auto; text-align: right; padding-right: 4px; }
 .oa2-stagepop .oa-btn.sm.oa2-sp-cog { padding: 0 8px; }
-.oa2-sp-seg { display: flex; width: 100%; height: 38px; flex: none; }
+/* This box is 38 px tall, so 2 px of padding keeps its buttons at the 32 px a finger needs. */
+.oa2-sp-seg { display: flex; width: 100%; height: 38px; flex: none; padding: 2px; }
+.oa2-sp-view::after { inset: -2px -1.5px; }
 .oa2-sp-view { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 8px; font-size: 17px; }
 .oa2-sp-view > svg { flex: none; }
 .oa2-sp-view > span { min-width: 0; }
