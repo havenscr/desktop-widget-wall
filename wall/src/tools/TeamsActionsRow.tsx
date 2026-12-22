@@ -13,7 +13,7 @@ interface TeamsAccount {
 /** What a refused Allow says, by the word Rust answered with. */
 const FAIL_LINE: Record<string, string> = { denied: 'Not allowed', 'wrong-account': 'Signed in as a different account' };
 const LINE: Record<TeamsState, string> = { 'not-allowed': 'Not allowed yet', refused: 'Allow again', allowed: 'Allowed' };
-const HOVER = 'Lets the wall post "Running about N minutes late." in a meeting chat as you, and set your Teams to Do Not Disturb until a meeting ends. A separate Microsoft app holds this permission; the calendar never gets it.';
+const HOVER = 'Lets the wall post "Running about N minutes late." in a meeting chat as you, and set your Teams to Do Not Disturb for a meeting and clear it again. A separate Microsoft app holds this permission; the calendar never gets it.';
 
 /**
  * One row per account that has a Teams app in meet.json (the Work account): "Allow Teams actions" opens one Microsoft
