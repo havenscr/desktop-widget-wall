@@ -5642,9 +5642,14 @@ button.sp-qrow:hover {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
+/* Inside the button: this row is the first in .sp-body, which would cut an outer ring at the top. */
+.mu-chip:focus-visible,
+.mu-leave:focus-visible {
+  outline-offset: -3px;
+}
 .mu-chips {
   flex: none;
-  /* 5 px at both sides for the focus ring (3 px outline, 2 px offset) of the first chip and the Library button; .sp-body clips. */
+  /* 5 px at both sides keep the first chip and the Library button off the edges, where .sp-body clips. */
   padding: 0 5px;
   display: flex;
   align-items: center;
