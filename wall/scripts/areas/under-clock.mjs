@@ -327,7 +327,7 @@ export default {
   name: 'under-clock',
   gallery: { states },
   fit: {
-    variants,
+    variants: variants.map((v) => ({ ...v, still: true })), // no rule here reads a canvas
     measurements: { underclock: measureUnderClock },
     rules: { underclock: rule },
     breaks: {

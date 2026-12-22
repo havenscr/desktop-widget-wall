@@ -1373,13 +1373,18 @@ try {
       const rail = document.querySelector('.rail');
       if (dr.left < 1700 - 0.5 || dr.right > 2560 + 0.5 || dr.top < -0.5 || dr.bottom > 720 + 0.5) toolsOut.push('tools drawer: x ' + Math.round(dr.left) + ' to ' + Math.round(dr.right) + ', y ' + Math.round(dr.top) + ' to ' + Math.round(dr.bottom) + ' is outside x 1700 to 2560, y 0 to 720');
       if (rail && hit(dr, rail.getBoundingClientRect())) toolsOut.push('tools drawer: covers the rail');
-      // The drawer ends at or above y 697 in every state, and nothing inside it scrolls (the open panel, the rail, the drawer itself).
+      // The drawer ends at or above y 697 in every state, and only its body scrolls.
       if (dr.bottom > 697 + 0.5) toolsOut.push('tools drawer: bottom edge y ' + (Math.round(dr.bottom * 10) / 10) + ', past y 697');
-      // The one exception: the body scrolls inside the drawer while the Vibe group's Tune is open (vibe-tools.mjs checks that state).
-      const bodyMayScroll = !!drawer.querySelector('.dg-tune:not([hidden])');
+      // A group taller than the drawer scrolls in the body, down only, and its last line can be reached. Nothing else in the drawer scrolls.
       for (const box of [drawer, ...drawer.querySelectorAll('.tools-body, .tools-rail, .tools-panel:not([hidden])')]) {
-        if (bodyMayScroll && box !== drawer) continue;
-        if (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1) toolsOut.push('tools drawer: ' + (box.className || 'drawer') + ' scrolls (' + box.scrollHeight + ' of ' + box.clientHeight + ' px)');
+        const isBody = box.classList.contains('tools-body');
+        const mayScroll = isBody && getComputedStyle(box).overflowY === 'auto';
+        if ((!mayScroll && box.scrollHeight > box.clientHeight + 1) || box.scrollWidth > box.clientWidth + 1) toolsOut.push('tools drawer: ' + (box.className || 'drawer') + ' scrolls (' + box.scrollHeight + ' of ' + box.clientHeight + ' px)');
+        const last = isBody ? box.querySelector('.tools-panel:not([hidden])') : null;
+        if (last) {
+          const past = last.getBoundingClientRect().bottom - (box.getBoundingClientRect().bottom + box.scrollHeight - box.clientHeight - box.scrollTop);
+          if (past > 1) toolsOut.push('tools drawer: the open group ends ' + Math.round(past) + ' px past what the body can scroll to');
+        }
       }
       // The rail: every group, its one-line status 16 px or more, controls 32 px or more.
       for (const tab of drawer.querySelectorAll('.tools-tab')) {
@@ -2065,7 +2070,10 @@ try {
   const areaMeasurementScript = `<script>globalThis.__areaMeasurements = {${Object.entries(areaMeasurements).map(([key, fn]) => `${JSON.stringify(key)}: ${fn.toString()}`).join(',')}};</script>`;
   const broken = overflow && OVERFLOWS[overflow] ? `<style>${OVERFLOWS[overflow]}</style>` : '';
   const page = join(out, 'work.html');
-  writeFileSync(page, html.replace('</body>', `${broken}${areaMeasurementScript}${measure}</body>`));
+  // A variant with `still` leaves the canvases in place but unpainted. The browser picks its frame pace at each start; at the fast one
+  // the full-width canvases are painted for every step of the 8 s of page time and the software renderer does not finish in the limit.
+  const stillStyle = "<script>if (new URLSearchParams(location.search).has('nopaint')) document.write('<style>canvas { visibility: hidden !important; }</style>');</script>";
+  writeFileSync(page, html.replace('</body>', `${broken}${stillStyle}${areaMeasurementScript}${measure}</body>`));
 
   if (overflow) console.log(`deliberate overflow: ${overflow} (${OVERFLOWS[overflow] || BREAK_QUERIES[overflow]})`);
   // A deliberate break runs on the first state, or for the picker on the state that opens it.
@@ -2184,7 +2192,7 @@ try {
   for (const v of overflow ? breakOn : VARIANTS) {
     console.log(`${v.name} (${v.q}):`);
     const breakQuery = overflow && BREAK_QUERIES[overflow] ? (typeof BREAK_QUERIES[overflow] === 'function' ? BREAK_QUERIES[overflow](v) : BREAK_QUERIES[overflow]) : '';
-    const url = `${pathToFileURL(page).href}${v.q}${v.sky ? `&skycheck=${v.sky}` : ''}${breakQuery}&checks=${encodeURIComponent(v.checks.join('|'))}${v.click ? `&click=${encodeURIComponent(v.click)}` : ''}${v.card ? '&card=1' : ''}${v.late ? '&late=1' : ''}${v.hits ? `&hits=${encodeURIComponent(v.hits.join('|'))}` : ''}${v.noHit ? `&nohit=${encodeURIComponent(v.noHit)}` : ''}${v.listen ? '&listen=1' : ''}${v.linesSheet ? '&linescheck=1' : ''}${v.th ? `&th=${v.th}` : ''}${v.wb ? `&wbcheck=${v.wb}` : ''}`;
+    const url = `${pathToFileURL(page).href}${v.q}${v.sky ? `&skycheck=${v.sky}` : ''}${breakQuery}&checks=${encodeURIComponent(v.checks.join('|'))}${v.click ? `&click=${encodeURIComponent(v.click)}` : ''}${v.card ? '&card=1' : ''}${v.late ? '&late=1' : ''}${v.still ? '&nopaint=1' : ''}${v.hits ? `&hits=${encodeURIComponent(v.hits.join('|'))}` : ''}${v.noHit ? `&nohit=${encodeURIComponent(v.noHit)}` : ''}${v.listen ? '&listen=1' : ''}${v.linesSheet ? '&linescheck=1' : ''}${v.th ? `&th=${v.th}` : ''}${v.wb ? `&wbcheck=${v.wb}` : ''}`;
     const dom = await runChrome(
       chrome,
       // Headless Chromium keeps 87 px of the window for itself, so 807 gives a 2560 by 720 viewport.
