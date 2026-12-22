@@ -197,7 +197,7 @@ re-read on use:
 | `keylights.json` | Key light and light sync settings. |
 | `youtube.json`, `youtube-post.json` | YouTube client settings, and the client file for posting. |
 | `onair-channel.json`, `onair-stagepop.json`, `onair-post-budget.json` | On Air channel choice, stage pop-out settings, and the daily post budget. |
-| `spotify.json` | Spotify client settings. |
+| `spotify.json` | Spotify client settings (see below). |
 | `meet-dnd.json` | Meeting Do Not Disturb state. |
 | `yt-mood.json`, `yt-played.json` | Saved YouTube mood and played history. |
 | `yt-music-search.json`, `yt-music-discover.json`, `yt-music-discover-last.json` | YouTube Music search and Discover budgets, state and last shelves. |
@@ -268,6 +268,19 @@ opens Teams on a new meeting and takes no arguments. Mocks: `?meet=ahead`, `ahea
   unknown value keeps the default and is reported in Tools.
 - A missing file shows "Not set up". An invalid one shows "Not set up" with a note; the native
   side reports `invalid-config` and never echoes the file.
+
+## Spotify (spotify.json)
+
+`spotify.json` sits next to `feeds.json`. Make an app in the Spotify developer dashboard and add the redirect
+address `http://127.0.0.1:8898/callback` to it. There is no client secret.
+
+```json
+{ "clientId": "<your client ID>" }
+```
+
+- `clientId`: the app's client ID, 32 hex characters.
+- `redirectPort` (optional): 1024 to 65535, default 8898. The redirect address must use the same port.
+- A missing or invalid file shows "Not set up". Sign in under Tools, Accounts.
 
 ## Frozen names: never rename
 

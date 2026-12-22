@@ -1,19 +1,22 @@
 # Privacy
 
 Ridgeline is a desktop app that runs on your own Windows PC. The project runs no server and
-has no accounts of its own. This page says what the app does with data from a Google account
-when you sign in to YouTube in Tools.
+has no accounts of its own. This page says what each sign-in allows and what the app reads, keeps
+and sends: Google first, then Microsoft, Spotify, the weather, dictations and share links.
+Every sign-in is optional.
+
+# Google (YouTube)
 
 ## What the app asks for
 
 To read: `https://www.googleapis.com/auth/youtube.readonly` (view your YouTube
 account). With it the app can read. It cannot change, post or delete anything on the account.
 
-To reply in a live chat, and only if you want that: a second, separate sign-in for each channel
+To write in a live chat, and only if you want that: a second, separate sign-in for each channel
 (up to three, under YouTube posting in Tools). It asks for
 `https://www.googleapis.com/auth/youtube.force-ssl`, the permission that allows posting. Google
 describes it as managing your YouTube account, which is more than the app does with it. The app
-sends the reply you typed, after you press send and a wait of 5 seconds in which you can cancel.
+sends the message or reply you typed, after you press send and a wait of 5 seconds in which you can cancel.
 It also looks up that channel's name and its live broadcasts. It never edits or deletes anything.
 
 You sign in with an OAuth client that you make in your own Google Cloud project. The project
@@ -25,30 +28,44 @@ ships no client of its own and receives nothing from yours.
 - Your liked videos.
 - The results of a music search that you type.
 - The title, the channel's name and the length of a video you add to a playlist you made on the wall, and of the videos in such a playlist that still lack them when you open it to edit. Only the video's id is sent with your YouTube sign-in.
-- The title, the channel's name and the length of videos the wall itself played in the last 30 days (the For you tab's "Back to" shelf). The wall keeps only each video's id and the time it started, at most 200, in one small file on this PC; signing out of YouTube deletes it (or empties it if Windows will not let it be deleted). A video played in the YouTube Music app or a browser is never recorded.
+- The title, the channel's name and the length of videos the wall itself played in the last 30 days (the For you tab's "Back to" shelf). For that shelf the wall keeps only each video's id and the time it started, at most 200, in one small file on this PC; signing out of YouTube deletes it (or empties it if Windows will not let it be deleted). A video played in the YouTube Music app or a browser is never recorded.
 
 For each video the app reads the title, the channel's name, the length, the view and like counts, the upload date,
 the first part of the description (shown only in the hover card of a search result; held in memory, never written to disk), and the flags that say
 whether the video can play in an embedded player. It does not read the comments under videos.
 
+For a channel you saved on Watch, the app also reads its name, its counts, its public playlists and
+its newest uploads, and turns an @handle you paste into the channel's id.
+
 On Air also reads, for the one channel you name there: whether it is live or has a broadcast
-scheduled, the number of viewers, and the live chat (each message, with its author's name and
-picture).
+scheduled, the number of viewers, and the newest messages of the live chat (text and Super Chats
+with their amounts, and each author's name and picture).
 
 ## What it does with it
 
-The app shows these lists on the wall and plays the video you pick. It uses the data for
-nothing else.
+The app shows these lists on the wall, plays the video you pick and, with a posting sign-in, sends
+the messages you write. It uses the data for nothing else.
 
 ## Where it is kept
 
 - **The lists** stay in the app's memory. They are gone when you sign out or close the app.
 - **The live chat** stays in the app's memory and is never written to disk. The id and name of the
   channel you named on On Air are kept in `onair-channel.json` in the app's config folder.
+- **Recently played** on Watch is a list of its own, in the app's local storage on this PC: for each
+  video, live stream or playlist its id, title, channel and picture address when known, when you
+  played it and how far you got. It keeps at most 200 entries for 30 days. Signing out does not
+  delete it.
+- **Searches on Watch:** the words, the time and the number of results, at most 50 for 30 days, in the
+  same storage.
+- **Channels, lists, albums and pins you save** are kept there too, with their ids, names and picture
+  addresses, until you remove them. A saved channel's newest uploads come from YouTube's public feed,
+  read without your sign-in, and the last answer is kept.
 - **A posting sign-in** is kept in Windows Credential Manager, with the channel's id, name and handle.
+  A separate client id and secret for posting, if you use one, is kept there too, or stays in the
+  `youtube-post.json` file that you made.
 - **An item you add to the wall's own watch list** is kept in the app's local storage on this
   PC until you remove it: its kind, its id and the name shown for it (the video's title unless
-  you rename it). That list is built from links you paste. Nothing is copied into it from your
+  you rename it). That list is built from links you paste and from what you save out of a search. Nothing is copied into it from your
   YouTube library on its own. A playlist you make on the wall is one more item in that list (its
   kind, a code made on the wall and its name). Its videos are kept in a second local storage
   key: for each video its id and, once the player has reported them or YouTube has answered
@@ -59,7 +76,7 @@ nothing else.
   id and client secret are kept there too when you enter them in the app. If you supply them
   as a `youtube.json` file in the app's config folder instead, they stay in that file, which
   you made and the app only reads. The short-lived access token stays in memory only.
-- **The log** `wall2-youtube.log` holds fixed words, an HTTP status and a duration. It never
+- **The log** `wall2-youtube.log` holds fixed words, an HTTP status, counts and a duration. It never
   holds an id, a token, a title, a channel or the words of a search.
 
 ## Who it is shared with
@@ -70,12 +87,12 @@ YouTube's own picture host and player for the small pictures and for playback.
 
 ## Taking the access away
 
-- In the app: Tools, YouTube, Sign out. The app tells Google to end the grant and deletes the
-  stored sign-in. If you are offline, the stored sign-in is still deleted, and you can end the
+- In the app: Tools, YouTube, Sign out. The app deletes the stored sign-in and tells Google to end
+  the grant, except while a posting sign-in uses the same client id (see Posting below). If you are offline, the stored sign-in is still deleted, and you can end the
   grant at Google as below.
 - Posting: each channel's row under YouTube posting in Tools has its own Sign out. It deletes that
-  stored sign-in. When posting and reading share one client id, Google may count them as one grant, so
-  signing out of either can leave the grant open at Google. To end it for certain, remove the app at Google.
+  stored sign-in. When posting and reading share one client id, the app does not ask Google to end the
+  grant, because that could end both. To end it, remove the app at Google.
 - At Google: remove the app at <https://myaccount.google.com/permissions>.
 - Uninstalling the app does not sign out for you. Sign out first, or remove the app at Google.
 
@@ -84,6 +101,44 @@ YouTube's own picture host and player for the small pictures and for playback.
 The app uses YouTube API Services. By using the YouTube part of the app you agree to the
 [YouTube Terms of Service](https://www.youtube.com/t/terms). Google's own handling of your
 data is described in the [Google Privacy Policy](https://policies.google.com/privacy).
+
+# Microsoft (calendar and Teams)
+
+You sign in with an app registration that you make in your own Microsoft Entra directory. There are two
+separate sign-ins, and the calendar one can never write.
+
+- **Calendar sign-in.** `Calendars.Read`: your meetings (title, times, people and the start of the invitation's
+  text), for Meet and the day line. `Contacts.Read`: whether a person in a meeting is one of your saved contacts, for the contact card. `MailboxSettings.Read`: the
+  colours of your Outlook categories. The app does not read mail.
+- **Teams actions,** only after you press Allow in Tools, with a second app registration. `ChatMessage.Send`:
+  posts one fixed sentence, "Running about N minutes late.", in the meeting's own chat when you press that
+  key. Microsoft's permission covers every chat you are in; the app uses it for nothing else.
+  `OnlineMeetings.Read`: finds that meeting's chat. `Presence.ReadWrite`: sets Teams to Do Not Disturb until
+  the meeting ends, and clears it.
+- **Kept:** the sign-ins, in Windows Credential Manager. `wall2-meet.log` holds the account's short name from
+  `meet.json`, states, codes and times, never a subject, a person, an address or a link.
+- **Taking it away:** Sign out in Tools deletes the stored sign-in and its Teams actions from this PC. It does
+  not end the grant at Microsoft; remove the app in your Microsoft account or Entra directory for that.
+
+# Spotify
+
+You sign in with a client id that you make in your own Spotify developer account.
+
+- **Read:** your playlists, saved albums and songs, what you played recently, and what is playing.
+- **Changed:** playback (play, pause, skip, volume, shuffle, repeat, the device) and, only when you press
+  for it, a song added to your library or removed from it.
+- **Kept:** the sign-in, in Windows Credential Manager. `wall2-spotify.log` holds fixed words, a status and a
+  duration.
+- **Taking it away:** Sign out in Tools deletes the stored sign-in from this PC. To end the grant at Spotify,
+  remove the app at <https://www.spotify.com/account/apps/>.
+
+# Weather and place
+
+The weather needs no sign-in. The app sends the coordinates of the place set in Tools, Location (Seattle until you
+pick one) to Open-Meteo, and to the United States National Weather Service when Open-Meteo does not answer.
+A town search sends the words you type to Open-Meteo. The log holds no coordinates.
+
+# On this PC, and your share service
 
 ## Wispr Flow dictations (Shelf)
 
