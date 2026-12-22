@@ -90,17 +90,25 @@ repository. The list is one entry per line (3 characters or more, matched case-i
 
 ## Release job
 
-Build the app, then run these from the repository root. The word list is mandatory here:
-`--require` exits 2 when it is missing.
+The `scan` job of `.github/workflows/release.yml` runs these on the files the build made, before
+anything is signed or drafted. On a tag the word list is mandatory: `--require` exits 2 when it is
+missing. A dry run without the secret uses the built-in rules and warns.
 
 ```
 export DENYLIST_B64="$WORDLIST_SECRET" DENYLIST_SHA256="$WORDLIST_HASH"
 args="--require --denylist-b64-env DENYLIST_B64 --denylist-sha256-env DENYLIST_SHA256 --denylist-missing fail"
 python3 scripts/leak-scan.py $args tree --ref HEAD
-python3 scripts/leak-scan.py $args text RELEASE_NOTES.md
-python3 scripts/leak-scan.py $args bundle --dist wall/dist --exe path/to/Setup.exe --ocr require --require-7z
-python3 scripts/leak-scan.py $args media --ocr require --max-run-frames 4000 -- docs/*.webp
+python3 scripts/leak-scan.py $args text notes.md
+python3 scripts/leak-scan.py $args bundle --dist wall/dist --ocr require
+python3 scripts/leak-scan.py $args bundle --dist wall/dist --exe path/to/Setup.exe --ocr off --require-7z --report report.txt
 ```
+
+The first three must be clean. The last one always exits 1: library code inside the program and
+Microsoft's WebView2 setup match four generic rules (`email address`, `cloud-id guid`, `secret
+bearer`, `secret assignment`). The job counts those matches and lets them pass, inside the installer
+only. A word list hit or a hit of any other rule stops the release. So an address, an id or a token
+that is only in the program, and in neither the source nor the web files, shows as a higher count and
+does not stop it. A word list entry of three letters can match by chance in compressed data.
 
 `bundle` needs `--dist`. Tauri stores the web files brotli-compressed inside the exe, so a string
 scan of the exe alone cannot see them; the built folder is scanned file by file with every

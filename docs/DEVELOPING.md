@@ -67,6 +67,37 @@ cargo test --manifest-path src-tauri/Cargo.toml      # Rust tests
   - `src-tauri/target/release/bundle/msi/Ridgeline_<version>_x64_en-US.msi`
   - `src-tauri/target/release/bundle/nsis/Ridgeline_<version>_x64-setup.exe`
 
+## Make a release
+
+`.github/workflows/release.yml` builds a version tag once on Windows and publishes it after an
+approval. A release has two files, the setup file and `SHA256SUMS.txt`; there is no MSI.
+
+1. Set the new version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `package.json` and
+   `wall/package.json`, and in the three lock files, and add a `## <version>` section to `CHANGELOG.md`.
+   `node scripts/release-check.mjs` names what differs (a unit test runs it on every pull request).
+2. After the merge, try it: Actions, Release, Run workflow. A run by hand is a dry run (check, build and
+   scan). Its setup file is in the `release-files` artifact; nothing is signed, drafted or published.
+3. Push the tag, `v<version>`, on that commit of `main`. The run checks, builds, scans, signs a build
+   record and makes a draft release, then waits.
+4. Look at the draft, then approve the `release` environment in the run. The last job downloads the
+   draft's files, compares them with the build's checksums, checks that the tag still points at the
+   same commit on `main`, and publishes. To make the draft again, delete it and run the `draft` job again.
+
+To check a downloaded setup file: `gh attestation verify <file> --repo <owner>/<repository>`.
+
+The repository needs these settings:
+
+- An environment named `release` with a required reviewer, and with deployment limited to tags `v*.*.*`.
+  Without the reviewer the run stops before the build.
+- A tag rule for `v*` that lets only the owner create a tag and lets nobody move or delete one.
+- The secret `AE_LEAK_DENYLIST_B64` and the variable `AE_LEAK_DENYLIST_SHA256`
+  ([PRIVACY-CHECKS.md](PRIVACY-CHECKS.md)). A tag run fails without them; a dry run only warns.
+
+**Upgrades.** `src-tauri/ridgeline-installer-hooks.nsh` makes an upgrade skip Tauri's "Already
+Installed" page, whose default choice runs the old uninstaller; that would delete the start at
+sign-in entry and offer to delete the app data. It relies on the installer template of the Tauri
+CLI in `package-lock.json`, so read the note at the top of the file when you update the CLI.
+
 ## Mock gallery, review knobs and fit checks
 
 The dev server (and only the dev server; `prod-check` enforces it) registers mock data for
