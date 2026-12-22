@@ -120,7 +120,7 @@ jobs:
           name: release-notes
           path: ${{ runner.temp }}/notes.md
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 35 # publish reads it, and an approval can wait 30 days
 
   build:
     name: build
