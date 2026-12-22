@@ -41,7 +41,7 @@ const VARIANTS = [
   ['Meet overlap flag, worst case with studio lights on', at, 'meet=before&brief=v2partner&calledby=long&trouble=1&keys2=both&studio=ready&desktoken=set'],
   ['Meet layout, studio lights on: Key lights and Panels tiles with their level bars', at, 'meet=known&call=teams&keys2=both&studio=ready&desktoken=set'],
 ];
-// A clear day (nothing in the next 24 hours), its own rule: [name, knobs, click, how many rows, the right card ('card' unless named)]. 8:24, so a 9:30 tomorrow is past the 24 hours.
+// A clear day (nothing in the next 24 hours), its own rule: [name, knobs, click, how many rows, the right card ('card' unless named; with nothing ahead it is as tall as what it holds, and Ask is full once asked)]. 8:24, so a 9:30 tomorrow is past the 24 hours.
 const atEarly = encodeURIComponent('2026-11-11T08:24:00-08:00');
 const STUDIO = 'keys2=both&studio=ready&desktoken=set';
 const NO_BRIEF = 'fresh=1&on=tasks,home,agents,calendar,sonos,keylights,share,stagepop';
@@ -56,6 +56,9 @@ const CLEAR_VARIANTS = [
   ['Meet clear day, nothing for 7 days', `meet=aheadnone&${STUDIO}`, null, 0, 'Ask'],
   ['Meet clear day, nothing for 7 days, follow-ups waiting', `meet=aheadnone&followups=5&${STUDIO}`, null, 0, 'Follow-ups'],
   ['Meet clear day, nothing for 7 days, no brief set up', `meet=aheadnone&${NO_BRIEF}&${STUDIO}`, null, 0, 'none'],
+  ['Meet clear day, nothing for 7 days, a question answered', `meet=aheadnone&askall=structured&${STUDIO}`, 'type:.ask-in input=What moved >> key:.ask-in input=Enter >> settle:html', 0, 'Ask'],
+  ['Meet clear day, nothing for 7 days, one follow-up waiting', `meet=aheadnone&followups=1&${STUDIO}`, null, 0, 'Follow-ups'],
+  ['Meet clear day, nothing for 7 days, Today picked', `meet=aheadnone&${STUDIO}`, '.ask-tabs button:first-child', 0, "Today's meetings"],
 ];
 const ASK_VARIANT = 'Meet layout, the right panel switched to Ask';
 const OVERLAP_VARIANT = 'Meet overlap flag, with studio lights on';
@@ -221,7 +224,9 @@ function measureClear() {
     if (size < 15.95) small.push(`text under 16 px: ${size}px "${e.textContent.trim().slice(0, 24)}"`);
   }
   return {
-    present: true, small, words: bx('.meet .meet-clear-words'), keys: bx('.meet .meet-keys'), lights: bx('.meet .meet-lights'), island: bx('.meet .meet-nd'), later: bx('.meet .meet-later'), laterName: q('.meet .meet-later')?.getAttribute('aria-label') ?? null, status: bx('.meet .meet-hero-st'),
+    present: true, small, words: bx('.meet .meet-clear-words'), keys: bx('.meet .meet-keys'), lights: bx('.meet .meet-lights'), island: bx('.meet .meet-nd'), later: bx('.meet .meet-later'), laterName: q('.meet .meet-later')?.getAttribute('aria-label') ?? null, talk: !!q('.meet .ask-thread > *'),
+    // Where the right card's own content ends, and whether its list is cut.
+    laterEnd: Math.max(0, ...[...document.querySelectorAll('.meet .meet-later :is(.ask-in, .mtk-foot, .mtk-empty, .meet-next-none, .meet-trow-end)')].map((e) => r1(e.getBoundingClientRect().bottom))), laterCut: [...document.querySelectorAll('.meet .meet-later :is(.mtk-fu-list, .meet-trows)')].some((e) => e.scrollHeight > e.clientHeight + 1), status: bx('.meet .meet-hero-st'),
     keyNames: [...document.querySelectorAll('.meet .meet-keys button')].filter((e) => e.getBoundingClientRect().height > 0).map((e) => (e.getAttribute('aria-label') ?? e.textContent).trim()),
     head: bx('.meet .meet-nd-hd'), list: bx('.meet .meet-nd-rows'), first: bx('.meet .meet-nd-first'), foot: bx('.meet .meet-nd-foot'), pop: bx('.meet .meet-nd .mb-pop'),
     rows: rows.length, heights: rows.map((e) => r1(e.getBoundingClientRect().height)), scrolls: !!list && list.scrollHeight > list.clientHeight + 1 && getComputedStyle(list).overflowY === 'auto', cut: !!list && list.scrollHeight > list.clientHeight + 1,
@@ -292,6 +297,8 @@ export default {
       state('clear day: nine meetings, the rows scroll', `meet=ahead9&brief=ahead&followups=5&${STUDIO}`, ['9 meetings, 5 h 45 m', 'First up: Planning check-in', 'Open the brief'], undefined, atEarly),
       state('clear day: a row opens its meeting', 'meet=ahead&brief=ahead', ['Tomorrow at 9:30 AM', 'Back to now', 'Why this call:', '!Next day'], '.meet-nd-row', atEarly),
       state('clear day: nothing for 7 days, one calm line and the right card on Ask', `meet=aheadnone&${STUDIO}`, ['Nothing in the next 7 days', 'Ask', 'Follow-ups', '!Next day', '!Meeting brief', '!Nothing else today'], undefined, atEarly),
+      state('clear day: nothing for 7 days, a question answered, the right card at full height', `meet=aheadnone&askall=structured&${STUDIO}`, ['Nothing in the next 7 days', 'What changed', 'Still open', '!Next day'], 'type:.ask-in input=What moved >> enter:.ask-in input', atEarly),
+      state('clear day: nothing for 7 days, one follow-up waiting', `meet=aheadnone&followups=1&${STUDIO}`, ['Nothing in the next 7 days', 'Drop ticked', '!Next day'], undefined, atEarly),
       state('clear day: nothing for 7 days with no brief set up, no empty card', `meet=aheadnone&${NO_BRIEF}&${STUDIO}`, ['Nothing in the next 7 days', '!Next day', '!Meeting brief', '!Nothing else today'], undefined, atEarly),
       state('one account not answering: the plain empty page with its notice', 'meet=mixednone', ['Nothing scheduled in the next 24 hours', 'Second calendar not answering.', '!Nothing until', '!Clear'], undefined, atEarly),
       state('the next day read fails: the plain empty page', 'meet=aheadfail', ['Nothing scheduled in the next 24 hours', '!Nothing until', '!Nothing in the next 7 days'], undefined, atEarly),
@@ -341,9 +348,18 @@ export default {
         if (rows === 0) {
           if (c.island) fail('an empty card is drawn');
           if (right === 'none') { if (c.later) fail('a right card is drawn with nothing to show in it'); }
+          else if (!c.later) fail('the right card is missing');
           else {
-            at('the right card', c.later, [1944, 24, 2540, 510]);
-            if (c.later && c.laterName !== right) fail(`the right card opened on ${c.laterName}, not ${right}`);
+            const asked = knobs.includes('askall=');
+            if (asked !== c.talk) fail(asked ? 'the question is not in the Ask card' : 'the Ask card is not at rest');
+            // Full once there is a conversation, or when a list is longer than the card; else it ends one padding under what it holds.
+            if (asked || c.laterCut) at('the right card', c.later, [1944, 24, 2540, 510]);
+            else {
+              at('the right card', c.later, [1944, 24, 2540, Math.min(510, c.laterEnd + 15)]);
+              if (right === 'Ask' && c.later.b - c.later.t > 140) fail(`the Ask card is ${r1(c.later.b - c.later.t)} px tall at rest (140 at most)`);
+            }
+            if (c.laterEnd > c.later.b - 10) fail(`the right card cuts what it holds: it ends at y ${c.laterEnd}, the card at y ${c.later.b}`);
+            if (c.laterName !== right) fail(`the right card opened on ${c.laterName}, not ${right}`);
           }
         } else {
           at('the next day card', c.island, [984, 24, 1914, 510]);
@@ -424,6 +440,9 @@ export default {
       'meet-clear-lights-gone': { css: '.meet .meet-clear .meet-lights { display: none !important; }', expect: /^ *FAIL meet clear day: the lights are missing/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[0][0] },
       'meet-clear-words-high': { css: '.meet .meet-clear-words { top: 6px !important; }', expect: /^ *FAIL meet clear day: the words start at y /m, appliesTo: (v) => v.name === CLEAR_VARIANTS[0][0] },
       'meet-clear-right-gone': { css: '.meet .meet-later { display: none !important; }', expect: /^ *FAIL meet clear day: the right card is missing/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[7][0] },
+      'meet-clear-ask-tall': { css: '.meet .meet-body > .meet-later { height: 486px !important; }', expect: /^ *FAIL meet clear day: the Ask card is 486 px tall at rest/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[6][0] },
+      'meet-clear-ask-short': { css: '.meet .meet-body > .meet-later { height: 130px !important; }', expect: /^ *FAIL meet clear day: the right card is at x 1944 to 2540, y 24 to 154,/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[9][0] },
+      'meet-clear-followups-loose': { css: '.meet .meet-body > .meet-later { height: 486px !important; }', expect: /^ *FAIL meet clear day: the right card is at x 1944 to 2540, y 24 to 510,/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[10][0] },
       'tilebar-meet': { css: '.st-name, .st-tg-sw { padding-bottom: 0 !important; } .st-track, .st-bar { bottom: 8px !important; }', expect: /^ *FAIL meet tiles: tile ".*" text \(with descenders\) ends/m, appliesTo: (v) => v.name.includes('studio lights on') },
       'meet-key-narrow': { css: '.meet .meet-hero .meet-key { width: 80px !important; }', expect: /^ *FAIL meet layout: key size: /m, appliesTo: (v) => v.name === VARIANTS[1][0] },
       'meet-ring-size': { css: '.meet .meet-hero .meet-ring-dial { width: 164px !important; height: 164px !important; }', expect: /^ *FAIL meet layout: the ring is /m, appliesTo: (v) => v.name === VARIANTS[1][0] },
