@@ -123,7 +123,7 @@ separate sign-ins, and the calendar one can never write.
   different account is signed in.
   If you connect a meeting brief service, the app keeps its follow-up suggestions, with the meeting's title
   and times, in its local storage. It drops those older than a week from view when it next starts or a new
-  suggestion arrives, and from storage when it next saves the list. Signing out does not delete them.
+  suggestion arrives, and from storage at the next save after that. Signing out does not delete them.
 - **Taking it away:** Sign out in Tools deletes the stored sign-in and its Teams actions from this PC. It does
   not end the grant at Microsoft; remove the app in your Microsoft account or Entra directory for that.
 
