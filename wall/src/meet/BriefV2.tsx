@@ -5,7 +5,7 @@ import { tip } from '../ui/HoverTip';
 import { BUILDING_LINE, NOT_CHECKED, shortDate } from './briefModel';
 import { capsOf, cardOf, headerOf, progressLine, type CardModel, type SectionKey, type ThreadRow } from './briefV2Model';
 import type { Meeting, Person } from './model';
-import { CALL_TYPES, MAX_NOTE, sharpenKey, togglePin, toggleHide, useSharpen, type Sharpen } from './sharpen';
+import { CALL_TYPES, MAX_NOTE, sharpenKey, togglePin, toggleHide, useNoteDrafts, useSharpen, type Sharpen } from './sharpen';
 
 const STEP_WORD = { done: 'done', wait: 'waiting', next: 'next' } as const;
 
@@ -221,13 +221,14 @@ function SharpenRow({ m, s, set, pop, setPop, titleOf, canPin }: { m: CardModel;
   );
 }
 
-function NotePop({ initial, onSave, onClose }: { initial: string; onSave: (t: string) => void; onClose: () => void }) {
-  const [text, setText] = useState(initial);
+function NotePop({ initial, draftKey, title, onSave, onClose }: { initial: string; draftKey: string; title?: string; onSave: (t: string) => void; onClose: () => void }) {
+  const text = useNoteDrafts((d) => d.all[draftKey]) ?? initial;
+  const setText = (t: string) => useNoteDrafts.getState().put(draftKey, t === initial ? null : t);
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => ref.current?.focus(), []);
   return (
     <>
-      <div className="mb-pop-q">A note for this brief (only you see it)</div>
+      <div className="mb-pop-q">{title ? `A note for ${title} (only you see it)` : 'A note for this brief (only you see it)'}</div>
       <textarea ref={ref} className="mb-pop-ta" value={text} maxLength={MAX_NOTE} placeholder="For example: the goal is a signed plan by Friday" onChange={(e) => setText(e.target.value)} aria-label="Your note" />
       <div className="mb-pop-row">
         <button type="button" className="meet-btn" onClick={onClose}>
@@ -248,18 +249,32 @@ function NotePop({ initial, onSave, onClose }: { initial: string; onSave: (t: st
   );
 }
 
-function Popover({ pop, m, s, set, onClose, all }: { pop: Exclude<Pop, null>; m: CardModel; s: Sharpen; set: (c: Partial<Sharpen>) => void; onClose: () => void; all: ThreadRow[] }) {
+/**
+ * `noteKey` is the sharpen key of the meeting `s` and `set` belong to: a note's typed words are held under it. A press
+ * outside closes the card (`onClose(true)`), but never one with words typed and not saved. Escape drops a note's words, so
+ * a note hears it only from inside the card, or from the page itself when no field has the focus.
+ */
+export function Popover({ pop, m, s, set, onClose: closed, all, noteKey, title }: { pop: Exclude<Pop, null>; m: Pick<CardModel, 'recurring'>; s: Sharpen; set: (c: Partial<Sharpen>) => void; onClose: (outside?: boolean) => void; all: ThreadRow[]; noteKey: string; title?: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const onClose = () => {
+    if (pop === 'note') useNoteDrafts.getState().put(noteKey, null);
+    closed();
+  };
+  const latest = useRef({ onClose, closed });
+  latest.current = { onClose, closed };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const t = e.target;
+      const elsewhere = t instanceof Element && t !== document.body && t !== document.documentElement && !ref.current?.contains(t);
+      if (pop === 'note' && elsewhere) return;
+      e.preventDefault();
+      latest.current.onClose();
     };
     const down = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (ref.current && !ref.current.contains(t) && !(t instanceof Element && t.closest('.mb-sharp'))) onClose();
+      if (pop === 'note' && useNoteDrafts.getState().all[noteKey] !== undefined) return;
+      if (ref.current && !ref.current.contains(t) && !(t instanceof Element && t.closest('.mb-sharp, .meet-nd-foot'))) latest.current.closed(true);
     };
     document.addEventListener('keydown', key);
     document.addEventListener('pointerdown', down);
@@ -267,7 +282,7 @@ function Popover({ pop, m, s, set, onClose, all }: { pop: Exclude<Pop, null>; m:
       document.removeEventListener('keydown', key);
       document.removeEventListener('pointerdown', down);
     };
-  }, [onClose]);
+  }, [pop, noteKey]);
   let inner: ReactNode = null;
   if (pop === 'type') {
     inner = (
@@ -316,7 +331,7 @@ function Popover({ pop, m, s, set, onClose, all }: { pop: Exclude<Pop, null>; m:
       </>
     );
   } else {
-    inner = <NotePop initial={s.note} onSave={(note) => set({ note })} onClose={onClose} />;
+    inner = <NotePop initial={s.note} draftKey={noteKey} title={title} onSave={(note) => set({ note })} onClose={onClose} />;
   }
   return (
     <div ref={ref} className="mb-pop" role="dialog" aria-label={pop === 'type' ? 'Call type' : pop === 'pin' ? 'Pin a thread' : 'Your note'} data-pop={pop}>
@@ -392,7 +407,7 @@ export function BriefV2({ out, meeting, people, onOpen, tasks }: { out: BriefOut
         <div className="mb-col">{tasks?.open ? tasks.body : m.right.map(part)}</div>
       </div>
       <SharpenRow m={m} s={s} set={set} pop={pop} setPop={setPop} titleOf={titleOf} canPin={all.some((r) => r.thread)} />
-      {pop && <Popover pop={pop} m={m} s={s} set={set} onClose={() => setPop(null)} all={all} />}
+      {pop && <Popover pop={pop} m={m} s={s} set={set} onClose={() => setPop(null)} all={all} noteKey={key} />}
     </>
   );
 }

@@ -20,6 +20,8 @@ interface AskStore {
   day: string;
   /** The Meet tab's right panel: the Today list, the chat, or the Follow-ups queue. */
   meetView: MeetView;
+  /** How many times a tab was chosen, by a press or by Ask about this thread, so a page can tell a choice made on this visit. */
+  viewChoices: number;
   /** A source row opened inside the panel (entry id and row), or null. */
   preview: { id: number; index: number } | null;
   /** Where focus goes when the switch next mounts (it was toggled, and toggling swaps the header it sits in). Taken once. */
@@ -27,6 +29,10 @@ interface AskStore {
   /** Text to put in the Ask field once (Ask about this thread); taken by the chat when it mounts or the value changes. Never sent by itself. */
   draft: string | null;
   setDraft: (text: string | null) => void;
+  /** The words in the Ask field, not sent yet. Held here so a panel that is swapped out for a moment gives them back; dropped on leaving Meet. */
+  typed: string;
+  /** The first words typed choose the Ask tab, as a press does, so a panel that opened on Ask by itself stays while they are written. */
+  setTyped: (text: string) => void;
   /** Send a question; false when it is empty or one is already on its way. `key` is the meeting on screen, or null. */
   send: (raw: string, key: string | null) => boolean;
   /** Drop the question on its way; a late answer is ignored. */
@@ -55,10 +61,13 @@ export const useAskStore = create<AskStore>((set, get) => ({
   thread: [],
   day: dayOf(Date.now()),
   meetView: 'today',
+  viewChoices: 0,
   preview: null,
   focusTo: null,
   draft: null,
   setDraft: (text) => set({ draft: text }),
+  typed: '',
+  setTyped: (text) => set((s) => (text && !s.typed ? { typed: text, meetView: 'ask', viewChoices: s.viewChoices + 1 } : { typed: text })),
   send: (raw, key) => {
     get().checkDay();
     const q = cleanQuestion(raw);
@@ -100,7 +109,7 @@ export const useAskStore = create<AskStore>((set, get) => ({
       set({ thread: [], preview: null, day: dayOf(now) });
     }
   },
-  setMeetView: (v, focus = null) => set({ meetView: v, focusTo: focus }),
+  setMeetView: (v, focus = null) => set((s) => ({ meetView: v, focusTo: focus, viewChoices: s.viewChoices + 1 })),
   takeFocus: (want) => {
     if (get().focusTo !== want) return false;
     set({ focusTo: null });
@@ -113,5 +122,5 @@ export const useAskStore = create<AskStore>((set, get) => ({
 /** Tests: back to a fresh app (no thread, Today on Meet). */
 export function resetAsk(): void {
   run++;
-  useAskStore.setState({ thread: [], day: dayOf(Date.now()), meetView: 'today', preview: null, focusTo: null, draft: null });
+  useAskStore.setState({ thread: [], day: dayOf(Date.now()), meetView: 'today', viewChoices: 0, preview: null, focusTo: null, draft: null, typed: '' });
 }

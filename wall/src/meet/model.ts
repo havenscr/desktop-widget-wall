@@ -70,6 +70,8 @@ export interface MeetData {
   meetings: Meeting[];
   /** True when part of the list is from an earlier read because an account was unavailable. */
   stale?: boolean;
+  /** True when every calendar answered for the whole 24 hours, so no meetings here means there are none. */
+  whole?: boolean;
   /** Settle order on the native side: an answer with a lower number is older. */
   seq?: number;
 }
@@ -186,6 +188,11 @@ export function unavailableWords(reason: string | undefined | null): string {
 /** The account row's one line of state. */
 export function accountWords(state: AccountState, reason: string | undefined | null): string {
   return state === 'unavailable' ? unavailableWords(reason) : statusWord(state);
+}
+
+/** Every account answered its last read, so an empty list really means no meetings. */
+export function allRead(accounts: readonly MeetAccount[]): boolean {
+  return accounts.length > 0 && accounts.every((a) => a.state === 'ok');
 }
 
 /** True when no account could be read: at least one account, none connected, none still being asked. */

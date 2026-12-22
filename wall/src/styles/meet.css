@@ -177,6 +177,12 @@
   border: 2px solid var(--dim);
   box-sizing: border-box;
 }
+.meet-st[data-tone='clear'] {
+  color: var(--mint);
+}
+.meet-st[data-tone='clear'] i {
+  background: var(--mint);
+}
 .meet-time {
   font: 300 40px/1 var(--disp);
   white-space: nowrap;
@@ -2345,4 +2351,208 @@ button.meet-sec-last:hover .meet-sec-bul {
   max-height: calc(6 * 44px);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* ---------- A clear day: nothing in the next 24 hours. The hero says when the next meeting is; the island's place holds the next day. ---------- */
+.meet-clear-words {
+  position: absolute;
+  left: 0;
+  top: 58px;
+  width: 300px;
+}
+.meet-clear-title {
+  font: 600 36px/46px var(--body);
+  color: var(--tx);
+}
+.meet-clear-sub {
+  display: flex;
+  flex-direction: column;
+  margin-top: 14px;
+  font: 400 21px/28px var(--body);
+  color: var(--dim);
+}
+/* A long title takes four lines and ends in an ellipsis, so the words under it stay. */
+.meet-clear-first {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.panel.meet-island.meet-nd {
+  padding: 22px 30px 20px;
+}
+.meet-nd-hd {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 28px;
+  color: var(--dim);
+}
+.meet-nd-date {
+  font: 600 21px/28px var(--body);
+  color: var(--tx);
+  white-space: nowrap;
+}
+.meet-nd-total {
+  margin-left: auto;
+  font: 400 17px/28px var(--body);
+  white-space: nowrap;
+}
+/* The first meeting's words and the keys keep their place; a long day scrolls here. */
+.meet-nd-rows {
+  flex: 0 1 auto;
+  min-height: 56px;
+  margin-top: 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.meet-nd-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 56px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: transparent;
+  color: var(--tx);
+  text-align: left;
+  cursor: pointer;
+}
+.meet-nd-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.meet-nd-row:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+}
+.meet-nd-t {
+  flex: none;
+  width: 122px;
+  font: 400 18px/1 var(--body);
+  color: var(--dim);
+}
+.meet-nd-n {
+  min-width: 0;
+  font: 600 21px/28px var(--body);
+}
+.meet-nd-p {
+  flex: none;
+  margin-left: 10px;
+  font: 400 17px/28px var(--body);
+  color: var(--dim);
+}
+.meet-nd-sp {
+  flex: 1 0 16px;
+}
+.meet-nd-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--chip), 0.5);
+  background: rgba(var(--chip), 0.12);
+  color: rgb(var(--chip));
+  font: 600 16px/1 var(--body);
+  --chip: 93, 242, 182;
+}
+.meet-nd-chip[data-tone='settle'] {
+  --chip: 255, 194, 77;
+}
+.meet-nd-chip[data-tone='building'] {
+  --chip: 184, 178, 214;
+}
+.meet-nd-go {
+  flex: none;
+  margin: 0 2px 0 18px;
+  color: var(--dim);
+}
+.meet-nd-first {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 22px;
+}
+.meet-nd-k {
+  font: 500 16px/20px var(--disp);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+.meet-nd-brief {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  padding-left: 16px;
+  border-left: 3px solid #9a7bff;
+  font: 400 21px/30px var(--body);
+  color: var(--tx);
+}
+.meet-nd-brief[data-quiet='true'] {
+  border-left-color: rgba(255, 255, 255, 0.2);
+  color: var(--dim);
+}
+.meet-nd-note {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.meet-nd-note:empty {
+  display: none;
+}
+.meet-nd-note .meet-retry {
+  margin-top: 0;
+}
+/* Nothing for 7 days: the right card is as tall as what it holds, up to the full card. Ask at rest is its tabs and its
+   field, and grows to the full height once a question is asked. The full height is .meet-later's. */
+.meet-body[data-bare] > .panel.meet-later {
+  interpolate-size: allow-keywords;
+  height: auto;
+  max-height: 486px;
+  transition: height 400ms ease-out;
+}
+.meet-body[data-bare] > .panel.meet-later[aria-label='Ask'] {
+  height: 130px;
+}
+.meet-body[data-bare] > .panel.meet-later[data-talk] {
+  height: 486px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .meet-body[data-bare] > .panel.meet-later {
+    transition: none;
+  }
+}
+/* Follow-ups under the panel's tabs start where the Today list does. */
+/* The list gives way and scrolls, so the keys under it are never cut. */
+.ask-panel > .mtk-fu {
+  margin-top: 14px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ask-panel .mtk-fu-list {
+  flex: 0 1 auto;
+}
+.ask-panel .mtk-fu .mtk-foot {
+  flex: none;
+}
+.mtk-fu .mtk-row-due {
+  font-size: 16px;
+}
+.meet-nd-foot {
+  flex: none;
+  display: flex;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 16px;
 }

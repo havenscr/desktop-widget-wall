@@ -41,6 +41,25 @@ const VARIANTS = [
   ['Meet overlap flag, worst case with studio lights on', at, 'meet=before&brief=v2partner&calledby=long&trouble=1&keys2=both&studio=ready&desktoken=set'],
   ['Meet layout, studio lights on: Key lights and Panels tiles with their level bars', at, 'meet=known&call=teams&keys2=both&studio=ready&desktoken=set'],
 ];
+// A clear day (nothing in the next 24 hours), its own rule: [name, knobs, click, how many rows, the right card ('card' unless named; with nothing ahead it is as tall as what it holds, and Ask is full once asked)]. 8:24, so a 9:30 tomorrow is past the 24 hours.
+const atEarly = encodeURIComponent('2026-11-11T08:24:00-08:00');
+const STUDIO = 'keys2=both&studio=ready&desktoken=set';
+const NO_BRIEF = 'fresh=1&on=tasks,home,agents,calendar,sonos,keylights,share,stagepop';
+const CLEAR_KEYS = ['Focus', 'New meeting', 'Do Not Disturb', 'Camera check'];
+const CLEAR_VARIANTS = [
+  ['Meet clear day, three meetings tomorrow', `meet=ahead&brief=ahead&followups=5&${STUDIO}`, null, 3],
+  ['Meet clear day, one meeting', `meet=ahead1&brief=ahead&followups=5&${STUDIO}`, null, 1],
+  ['Meet clear day, nine meetings', `meet=ahead9&brief=ahead&followups=5&${STUDIO}`, null, 9],
+  ['Meet clear day, a long first title', `meet=ahead&long=1&brief=ahead&${STUDIO}`, null, 3],
+  ['Meet clear day, no brief key', 'meet=ahead&token=off', null, 3],
+  ['Meet clear day, the note open', 'meet=ahead&brief=ahead', '.meet-nd-foot .meet-btn:last-child', 3],
+  ['Meet clear day, nothing for 7 days', `meet=aheadnone&${STUDIO}`, null, 0, 'Ask'],
+  ['Meet clear day, nothing for 7 days, follow-ups waiting', `meet=aheadnone&followups=5&${STUDIO}`, null, 0, 'Follow-ups'],
+  ['Meet clear day, nothing for 7 days, no brief set up', `meet=aheadnone&${NO_BRIEF}&${STUDIO}`, null, 0, 'none'],
+  ['Meet clear day, nothing for 7 days, a question answered', `meet=aheadnone&askall=structured&${STUDIO}`, 'type:.ask-in input=What moved >> key:.ask-in input=Enter >> settle:html', 0, 'Ask'],
+  ['Meet clear day, nothing for 7 days, one follow-up waiting', `meet=aheadnone&followups=1&${STUDIO}`, null, 0, 'Follow-ups'],
+  ['Meet clear day, nothing for 7 days, Today picked', `meet=aheadnone&${STUDIO}`, '.ask-tabs button:first-child', 0, "Today's meetings"],
+];
 const ASK_VARIANT = 'Meet layout, the right panel switched to Ask';
 const OVERLAP_VARIANT = 'Meet overlap flag, with studio lights on';
 const isOverlapVariant = (name) => name.startsWith('Meet overlap flag');
@@ -180,6 +199,41 @@ function measureConflict() {
   return { present: true, heroBottom: r1(hb.bottom), stack, hits, inside: fb.left >= hb.left - 0.5 && fb.right <= hb.right + 0.5 && fb.bottom <= hb.bottom + 0.5, box: { l: r1(fb.left), t: r1(fb.top), r: r1(fb.right), b: r1(fb.bottom) }, lines, size: parseFloat(getComputedStyle(flag.querySelector('span')).fontSize) };
 }
 
+/** Runs in the page: the clear day's words and the next day card. */
+function measureClear() {
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const q = (sel) => document.querySelector(sel);
+  const bx = (sel) => { const b = q(sel)?.getBoundingClientRect(); return b && b.height > 0 ? { l: r1(b.left), t: r1(b.top), r: r1(b.right), b: r1(b.bottom) } : null; };
+  const words = q('.meet .meet-clear-words');
+  if (!words) return { present: false };
+  const list = q('.meet .meet-nd-rows');
+  const rows = [...document.querySelectorAll('.meet .meet-nd-row')];
+  const lb = list?.getBoundingClientRect();
+  // Each part of a row clear of the one after it, and inside the list's sides.
+  const hits = [];
+  for (const [i, row] of rows.entries()) {
+    const parts = [...row.children].filter((e) => !e.classList.contains('meet-nd-sp')).map((e) => e.getBoundingClientRect());
+    for (let k = 1; k < parts.length; k++) if (parts[k].left < parts[k - 1].right - 0.5) hits.push(`row ${i + 1}: part ${k + 1} overlaps the one before it`);
+    if (lb && parts.at(-1).right > lb.right + 0.5) hits.push(`row ${i + 1} runs past the list`);
+  }
+  // Text under 16 px in what this page adds: the hero and the next day card. The right card is the Follow-ups card, as on any day.
+  const small = [];
+  for (const root of document.querySelectorAll('.meet .meet-hero, .meet .meet-nd')) for (const e of root.querySelectorAll('*')) {
+    if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const size = parseFloat(getComputedStyle(e).fontSize);
+    if (size < 15.95) small.push(`text under 16 px: ${size}px "${e.textContent.trim().slice(0, 24)}"`);
+  }
+  return {
+    present: true, small, words: bx('.meet .meet-clear-words'), keys: bx('.meet .meet-keys'), lights: bx('.meet .meet-lights'), island: bx('.meet .meet-nd'), later: bx('.meet .meet-later'), laterName: q('.meet .meet-later')?.getAttribute('aria-label') ?? null, talk: !!q('.meet .ask-thread > *'),
+    // Where the right card's own content ends, and whether its list is cut.
+    laterEnd: Math.max(0, ...[...document.querySelectorAll('.meet .meet-later :is(.ask-in, .mtk-foot, .mtk-empty, .meet-next-none, .meet-trow-end)')].map((e) => r1(e.getBoundingClientRect().bottom))), laterCut: [...document.querySelectorAll('.meet .meet-later :is(.mtk-fu-list, .meet-trows)')].some((e) => e.scrollHeight > e.clientHeight + 1), status: bx('.meet .meet-hero-st'),
+    keyNames: [...document.querySelectorAll('.meet .meet-keys button')].filter((e) => e.getBoundingClientRect().height > 0).map((e) => (e.getAttribute('aria-label') ?? e.textContent).trim()),
+    head: bx('.meet .meet-nd-hd'), list: bx('.meet .meet-nd-rows'), first: bx('.meet .meet-nd-first'), foot: bx('.meet .meet-nd-foot'), pop: bx('.meet .meet-nd .mb-pop'),
+    rows: rows.length, heights: rows.map((e) => r1(e.getBoundingClientRect().height)), scrolls: !!list && list.scrollHeight > list.clientHeight + 1 && getComputedStyle(list).overflowY === 'auto', cut: !!list && list.scrollHeight > list.clientHeight + 1,
+    buttons: [...document.querySelectorAll('.meet .meet-nd-foot .meet-btn, .meet .meet-nd-note .meet-btn')].map((e) => r1(e.getBoundingClientRect().height)), hits,
+  };
+}
+
 export default {
   name: 'meet-layout',
   gallery: {
@@ -238,11 +292,23 @@ export default {
       state('brief not connected: one faint line', 'meet=known&call=teams', ['Meeting brief not connected', 'Agenda']),
       state('brief failed: a Retry key', 'meet=known&call=teams&brief=failed', ['Meeting brief could not be read', 'Retry']),
       state('brief refused by the box', 'meet=known&call=teams&brief=forbidden', ['The box refused the brief key']),
+      state('clear day: three meetings tomorrow, Follow-ups open', `meet=ahead&brief=ahead&followups=5&${STUDIO}`, ['Clear', 'Nothing until tomorrow', 'Planning check-in at 9:30 AM.', 'The rest of today is yours.', 'Focus 50 min', 'New meeting', 'Do Not Disturb', 'Camera check', 'Thursday, November 12', '3 meetings, 2 h 45 m', '4 people', 'Brief ready', '2 to settle', 'First up: Planning check-in', 'Open the brief', 'Add a note', 'Send the draft agenda', '!Catch up', '!Nothing scheduled'], undefined, atEarly),
+      state('clear day: one meeting', `meet=ahead1&brief=ahead&followups=5&${STUDIO}`, ['Nothing until tomorrow', '1 meeting, 30 m', 'First up: Planning check-in'], undefined, atEarly),
+      state('clear day: nine meetings, the rows scroll', `meet=ahead9&brief=ahead&followups=5&${STUDIO}`, ['9 meetings, 5 h 45 m', 'First up: Planning check-in', 'Open the brief'], undefined, atEarly),
+      state('clear day: a row opens its meeting', 'meet=ahead&brief=ahead', ['Tomorrow at 9:30 AM', 'Back to now', 'Why this call:', '!Next day'], '.meet-nd-row', atEarly),
+      state('clear day: nothing for 7 days, one calm line and the right card on Ask', `meet=aheadnone&${STUDIO}`, ['Nothing in the next 7 days', 'Ask', 'Follow-ups', '!Next day', '!Meeting brief', '!Nothing else today'], undefined, atEarly),
+      state('clear day: nothing for 7 days, a question answered, the right card at full height', `meet=aheadnone&askall=structured&${STUDIO}`, ['Nothing in the next 7 days', 'What changed', 'Still open', '!Next day'], 'type:.ask-in input=What moved >> enter:.ask-in input', atEarly),
+      state('clear day: nothing for 7 days, one follow-up waiting', `meet=aheadnone&followups=1&${STUDIO}`, ['Nothing in the next 7 days', 'Drop ticked', '!Next day'], undefined, atEarly),
+      state('clear day: nothing for 7 days with no brief set up, no empty card', `meet=aheadnone&${NO_BRIEF}&${STUDIO}`, ['Nothing in the next 7 days', '!Next day', '!Meeting brief', '!Nothing else today'], undefined, atEarly),
+      state('one account not answering: the plain empty page with its notice', 'meet=mixednone', ['Nothing scheduled in the next 24 hours', 'Second calendar not answering.', '!Nothing until', '!Clear'], undefined, atEarly),
+      state('the next day read fails: the plain empty page', 'meet=aheadfail', ['Nothing scheduled in the next 24 hours', '!Nothing until', '!Nothing in the next 7 days'], undefined, atEarly),
     ],
   },
   fit: {
-    variants: VARIANTS.map(([name, when, knobs, click]) => ({ name, q: fitBase(when, knobs), checks: ['.meet .meet-hero', '.meet .meet-island', '.meet .meet-later', ...(click?.includes('meet-brief-setup') ? ['.meet .meet-brief-setup', '.meet .meet-keyfield'] : []), ...(click?.includes('ask-tabs') ? ['.meet .meet-later.ask-panel'] : [])], ...(click ? { click } : {}) })),
-    measurements: { meetLayout: measureMeet, meetConflict: measureConflict, tileBarMeet: measureTileBar },
+    variants: VARIANTS.map(([name, when, knobs, click]) => ({ name, q: fitBase(when, knobs), checks: ['.meet .meet-hero', '.meet .meet-island', '.meet .meet-later', ...(click?.includes('meet-brief-setup') ? ['.meet .meet-brief-setup', '.meet .meet-keyfield'] : []), ...(click?.includes('ask-tabs') ? ['.meet .meet-later.ask-panel'] : [])], ...(click ? { click } : {}) })).concat(
+      CLEAR_VARIANTS.map(([name, knobs, click, rows]) => ({ name, q: fitBase(atEarly, knobs), checks: ['.meet .meet-hero', ...(rows > 0 ? ['.meet .meet-nd', '.meet .meet-later'] : [])], ...(click ? { click } : {}) })),
+    ),
+    measurements: { meetClear: measureClear, meetLayout: measureMeet, meetConflict: measureConflict, tileBarMeet: measureTileBar },
     rules: {
       tileBarMeet: tileBarRule('tileBarMeet', 'meet tiles', (v) => v.name.startsWith('Meet layout')),
       meetConflict: (variant, results, emit) => {
@@ -255,6 +321,61 @@ export default {
         if (!m.inside) fail(`the flag (x ${m.box.l} to ${m.box.r}, y ${m.box.t} to ${m.box.b}) leaves the hero (hero ends at y ${m.heroBottom}; ${m.stack})`);
         if (m.size < 15.95) fail(`the flag text is ${m.size} px (16 or more)`);
         if (!bad) emit('  ok   meet overlap flag: clear of the keys, people, lights and notice line, inside the hero, text 16 px or more');
+        return bad;
+      },
+      meetClear: (variant, results, emit) => {
+        const spec = CLEAR_VARIANTS.find(([name]) => name === variant.name);
+        if (!spec) return false;
+        const [, knobs, click, rows, right = 'card'] = spec;
+        const c = results.meetClear;
+        const m = results.meetLayout;
+        let bad = false;
+        const fail = (text) => { emit(`  FAIL meet clear day: ${text}`); bad = true; };
+        if (!c?.present || !m?.present) { fail('the clear page is not drawn'); return true; }
+        const at = (name, got, [l, t, r, b]) => {
+          if (!got) fail(`${name} is missing`);
+          else if ([got.l - l, got.t - t, got.r - r, got.b - b].some((d) => Math.abs(d) > 2)) fail(`${name} is at x ${got.l} to ${got.r}, y ${got.t} to ${got.b}, planned x ${l} to ${r}, y ${t} to ${b}`);
+        };
+        at('the hero', m.boxes.hero, [124, 24, 944, 510]);
+        for (const x of [...m.overlaps, ...m.out, ...m.heroParts, ...c.small.slice(0, 4), ...m.controls.slice(0, 4), ...m.narrow, ...c.hits.slice(0, 4)]) fail(x);
+        if (m.clockShown) fail('the frame clock is drawn on Meet (the hero draws the time)');
+        if (c.keys && c.words.r > c.keys.l + 0.5) fail(`the words reach x ${c.words.r}, into the keys at x ${c.keys.l}`);
+        if (c.words.b > m.boxes.hero.b + 0.5) fail(`the words end at y ${c.words.b}, past the hero`);
+        if (c.status && c.words.t < c.status.b - 0.5) fail(`the words start at y ${c.words.t}, over the status row (to y ${c.status.b})`);
+        for (const k of CLEAR_KEYS) if (!c.keyNames.some((n) => n.startsWith(k))) fail(`the ${k} key is missing (${c.keyNames.join(', ') || 'none'} shown)`);
+        if (knobs.includes(STUDIO) && !c.lights) fail('the lights are missing, and they are set up');
+        if (c.rows !== rows) fail(`${c.rows} rows (${rows})`);
+        if (rows === 0) {
+          if (c.island) fail('an empty card is drawn');
+          if (right === 'none') { if (c.later) fail('a right card is drawn with nothing to show in it'); }
+          else if (!c.later) fail('the right card is missing');
+          else {
+            const asked = knobs.includes('askall=');
+            if (asked !== c.talk) fail(asked ? 'the question is not in the Ask card' : 'the Ask card is not at rest');
+            // Full once there is a conversation, or when a list is longer than the card; else it ends one padding under what it holds.
+            if (asked || c.laterCut) at('the right card', c.later, [1944, 24, 2540, 510]);
+            else {
+              at('the right card', c.later, [1944, 24, 2540, Math.min(510, c.laterEnd + 15)]);
+              if (right === 'Ask' && c.later.b - c.later.t > 140) fail(`the Ask card is ${Math.round(c.later.b - c.later.t)} px tall at rest (140 at most)`);
+            }
+            if (c.laterEnd > c.later.b - 10) fail(`the right card cuts what it holds: it ends at y ${c.laterEnd}, the card at y ${c.later.b}`);
+            if (c.laterName !== right) fail(`the right card opened on ${c.laterName}, not ${right}`);
+          }
+        } else {
+          at('the next day card', c.island, [984, 24, 1914, 510]);
+          at('the right card', c.later, [1944, 24, 2540, 510]);
+          for (const h of c.heights) if (Math.abs(h - 56) > 1) { fail(`a row is ${h} px tall (56)`); break; }
+          if (c.cut && !c.scrolls) fail('rows are cut and the list does not scroll');
+          if (rows <= 3 && c.cut) fail('three rows do not fit');
+          // Head, rows, first up and keys, in that order, none over the next, the keys inside the card.
+          const stack = [['the heading', c.head], ['the rows', c.list], ['First up', c.first], ['the keys', c.foot]];
+          for (const [name, b] of stack) if (!b) fail(`${name} is missing`);
+          for (let i = 1; i < stack.length; i++) if (stack[i][1] && stack[i - 1][1] && stack[i][1].t < stack[i - 1][1].b - 0.5) fail(`${stack[i][0]} starts at y ${stack[i][1].t}, over ${stack[i - 1][0]} (to y ${stack[i - 1][1].b})`);
+          if (c.foot && c.island && c.foot.b > c.island.b - 16) fail(`the keys end at y ${c.foot.b}, past the card's padding`);
+          for (const h of c.buttons) if (h < 39.5 || h > 48.5) fail(`a key is ${h} px tall (40 to 48)`);
+          if (click && (!c.pop || !c.island || c.pop.t < c.island.t || c.pop.b > c.island.b + 0.5)) fail('the note does not open inside the card');
+        }
+        if (!bad) emit('  ok   meet clear day: words clear of the keys, the status row, the four keys and the lights drawn, the next day card (none when nothing is ahead) and the right card at their places, rows 56 px, the heading, rows, First up and keys clear of each other');
         return bad;
       },
       meetLayout: (variant, results, emit) => {
@@ -312,6 +433,16 @@ export default {
       },
     },
     breaks: {
+      'meet-clear-rows-push': { css: '.meet .meet-nd-rows { flex: none !important; }', expect: /^ *FAIL meet clear day: (First up starts at|the keys start at|the keys end at)/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[2][0] },
+      'meet-clear-text-size': { css: '.meet .meet-nd-p { font-size: 13px !important; }', expect: /^ *FAIL meet clear day: text under 16 px: /m, appliesTo: (v) => v.name === CLEAR_VARIANTS[0][0] },
+      'meet-clear-words-wide': { css: '.meet .meet-clear-words { width: 420px !important; }', expect: /^ *FAIL meet clear day: the words reach x /m, appliesTo: (v) => v.name === CLEAR_VARIANTS[0][0] },
+      'meet-clear-key-gone': { css: '.meet .meet-clear .meet-key[data-role="camera-check"] { display: none !important; }', expect: /^ *FAIL meet clear day: the Camera check key is missing/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[0][0] },
+      'meet-clear-lights-gone': { css: '.meet .meet-clear .meet-lights { display: none !important; }', expect: /^ *FAIL meet clear day: the lights are missing/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[0][0] },
+      'meet-clear-words-high': { css: '.meet .meet-clear-words { top: 6px !important; }', expect: /^ *FAIL meet clear day: the words start at y /m, appliesTo: (v) => v.name === CLEAR_VARIANTS[0][0] },
+      'meet-clear-right-gone': { css: '.meet .meet-later { display: none !important; }', expect: /^ *FAIL meet clear day: the right card is missing/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[7][0] },
+      'meet-clear-ask-tall': { css: '.meet .meet-body > .meet-later { height: 486px !important; }', expect: /^ *FAIL meet clear day: the Ask card is 486 px tall at rest/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[6][0] },
+      'meet-clear-ask-short': { css: '.meet .meet-body > .meet-later { height: 130px !important; }', expect: /^ *FAIL meet clear day: the right card is at x 1944 to 2540, y 24 to 154,/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[9][0] },
+      'meet-clear-followups-loose': { css: '.meet .meet-body > .meet-later { height: 486px !important; }', expect: /^ *FAIL meet clear day: the right card is at x 1944 to 2540, y 24 to 510,/m, appliesTo: (v) => v.name === CLEAR_VARIANTS[10][0] },
       'tilebar-meet': { css: '.st-name, .st-tg-sw { padding-bottom: 0 !important; } .st-track, .st-bar { bottom: 8px !important; }', expect: /^ *FAIL meet tiles: tile ".*" text \(with descenders\) ends/m, appliesTo: (v) => v.name.includes('studio lights on') },
       'meet-key-narrow': { css: '.meet .meet-hero .meet-key { width: 80px !important; }', expect: /^ *FAIL meet layout: key size: /m, appliesTo: (v) => v.name === VARIANTS[1][0] },
       'meet-ring-size': { css: '.meet .meet-hero .meet-ring-dial { width: 164px !important; height: 164px !important; }', expect: /^ *FAIL meet layout: the ring is /m, appliesTo: (v) => v.name === VARIANTS[1][0] },

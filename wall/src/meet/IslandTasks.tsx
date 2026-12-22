@@ -40,12 +40,15 @@ export function useIslandTasks({
   out,
   onAir,
   readerOpen = false,
+  clearDay = false,
 }: {
   briefKey: string | null;
   meeting?: Meeting;
   upNext?: Meeting;
   out: BriefOut | null;
   onAir: boolean;
+  /** A clear day: Follow-ups are open beside this card, so Catch up would show the same list twice. It stays due. */
+  clearDay?: boolean;
   /** The thread reader is open: Catch up waits (the wrap-up may still show). */
   readerOpen?: boolean;
 }): {
@@ -140,7 +143,7 @@ export function useIslandTasks({
       );
     }
   }
-  if (!card && catchUp.due && !onAir && !readerOpen && pending.length > 0) {
+  if (!card && catchUp.due && !clearDay && !onAir && !readerOpen && pending.length > 0) {
     const lines: Record<string, string> = {};
     if (occ && followups?.summary[0]) lines[occ] = followups.summary[0];
     cardKind = 'catchup';

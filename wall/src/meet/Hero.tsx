@@ -1,7 +1,7 @@
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { overlapLine } from './briefV2Model';
 import { useOverlap } from './overlapStore';
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { IconArrowBackUp, IconCalendarEvent, IconLinkOff, IconMoodSmile, IconVideo } from '@tabler/icons-react';
 import { invoke } from '../bridge/tauri';
 import type { DayEvent } from '../ribbon/model';
@@ -59,7 +59,8 @@ import {
 import { People } from './PersonCard';
 import { DndKey } from './DndKey';
 import { RunningLateKey } from './RunningLateKey';
-import { clockText, joinIsUrgent, mayBeOutOfDate, occurrenceKey, type Meeting } from './model';
+import { joinIsUrgent, mayBeOutOfDate, occurrenceKey, type Meeting } from './model';
+import { pickedWhen } from './todayModel';
 import type { MeetState } from './useMeet';
 
 /** The ring: 120 px (drawn on a 164 grid, stroke 6), the number inside and its unit under it. */
@@ -151,8 +152,10 @@ const wordOf = (e: unknown): string => (e instanceof Error ? e.message : String(
  * A key that runs `run` on a click and then says `ok` (or the failure word `fail` returns) in place of its label for a few
  * seconds. Nothing from the page reaches the address, link or number it works on: Rust holds them.
  */
-function ActionKey({ k, role, tipText, ok, fail, noteMs, run }: {
+export function ActionKey({ k, icon, role, tipText, ok, fail, noteMs, run }: {
   k: LaterKeySpec;
+  /** Drawn in place of the key's named icon. */
+  icon?: ReactNode;
   role: string;
   tipText: string;
   ok?: string;
@@ -176,14 +179,14 @@ function ActionKey({ k, role, tipText, ok, fail, noteMs, run }: {
   };
   return (
     <button type="button" className={note ? (note.bad ? 'meet-key failed' : 'meet-key noted') : 'meet-key'} aria-label={k.label} data-tint={k.tint} data-role={role} onClick={press} {...tip(note ? note.text : tipText)}>
-      {!note && <KeyIcon name={k.icon} size={26} />}
+      {!note && (icon ?? <KeyIcon name={k.icon} size={26} />)}
       <span>{note ? note.text : k.label}</span>
     </button>
   );
 }
 
 /** A dashed, dim tile with its own tooltip: a key that cannot run now. */
-function DashedKey({ k, tipText }: { k: LaterKeySpec; tipText: string }) {
+export function DashedKey({ k, tipText }: { k: LaterKeySpec; tipText: string }) {
   return (
     <button type="button" className="meet-key later" aria-label={k.label} data-later="true" data-tint={k.tint} {...inertKey} {...tip(tipText)}>
       {k.icon === 'smile' ? <IconMoodSmile size={26} stroke={1.8} aria-hidden="true" /> : <KeyIcon name={k.icon} size={26} />}
@@ -361,7 +364,7 @@ export function Hero({ m, meeting, label, events, picked }: { m: MeetState; meet
   const call = useSignalStore((s) => s.call);
   const [brief, showBrief] = useBrief();
   const openKey = meeting ? matchDayEvent(meeting, events)?.key : undefined;
-  const status = meeting && picked ? { text: `${Date.parse(meeting.end) <= m.now ? 'Earlier today' : 'Today'} at ${clockText(Date.parse(meeting.start))}`, tone: 'next' as const } : meeting ? statusLine(meeting, m.now, call) : { text: call ? `In call, ${callWord(call.kind)}` : 'Call', tone: 'call' as const };
+  const status = meeting && picked ? { text: pickedWhen(meeting, m.now), tone: 'next' as const } : meeting ? statusLine(meeting, m.now, call) : { text: call ? `In call, ${callWord(call.kind)}` : 'Call', tone: 'call' as const };
   const ring = meeting ? ringOf(meeting, m.now, call !== null) : null;
   const clock = formatClock(new Date(m.now));
   const title = meeting?.title ?? 'Call in progress';

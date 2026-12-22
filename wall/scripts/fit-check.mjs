@@ -1445,7 +1445,8 @@ try {
       const rights = [...meetBody.querySelectorAll(':scope > .panel')].map((e) => e.getBoundingClientRect().right);
       const farthest = rights.length ? Math.max(...rights) : 0;
       // In every state (a meeting, nothing scheduled, not set up, a failed read, no calendar readable) the Later card takes the freed upper right.
-      if (farthest < 2500) meetOut.push('meet: nothing fills the upper right (the last card ends at x ' + Math.round(farthest) + ', the stage is 2560 wide)');
+      // The one state without it: nothing for 7 days, Ask not set up and no follow-ups waiting. The page marks that state itself (.meet-no-right).
+      if (farthest < 2500 && !meetBody.querySelector(':scope > .meet-no-right')) meetOut.push('meet: nothing fills the upper right (the last card ends at x ' + Math.round(farthest) + ', the stage is 2560 wide)');
     }
     // keys style: the Now row's height and each key's box.
     const nowEl = document.querySelector('.work .right-wing .keys');

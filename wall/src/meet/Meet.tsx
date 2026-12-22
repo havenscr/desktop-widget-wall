@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { formatClock } from '../clock/format';
 import { useDayFeed } from '../ribbon/useDayEvents';
 import { usePlaceStore } from '../state/places';
@@ -14,13 +14,14 @@ import { useShallow } from 'zustand/react/shallow';
 import { FollowUps } from './FollowUps';
 import { selectPending, useFollowups } from './followupsStore';
 import { useKnownSets } from './useKnownSets';
-import { useAskStore } from '../ask/store';
+import { useAskStore, type MeetView } from '../ask/store';
 import { useConnected } from '../settings/connections';
 import { Island } from './Island';
 import { pickUpNext } from './islandModel';
 import { NextCard, type NextCardProps } from './NextCard';
 import { pickCallMeeting, refreshCallMeeting } from './callMeeting';
 import {
+  allRead,
   calendarNotAvailable,
   clockText,
   nextMeeting,
@@ -33,6 +34,9 @@ import { HeroChip, TroubleLine } from './parts';
 import { useMeetStore } from './meetStore';
 import { meetingsAfter, resolvePick, todayMeetings, todayRows } from './todayModel';
 import { useMeet, type MeetState } from './useMeet';
+import { ClearHero } from './ClearHero';
+import { NextDayCard } from './NextDayCard';
+import { useNextDay } from './useNextDay';
 
 /** A hero that only says one thing (not set up, loading, nothing scheduled): a label, a headline and a line or two. */
 function HeroNote({ label, headline, lines, children }: { label?: string; headline: string; lines?: (string | null)[]; children?: React.ReactNode }) {
@@ -127,13 +131,13 @@ function StaleHero({ m, meeting, label, at }: { m: MeetState; meeting: Meeting; 
   );
 }
 
-function Layout({ hero, next, island, askKey }: { hero: React.ReactNode; next: NextCardProps; island: React.ReactNode; askKey: string | null }) {
+function Layout({ hero, next, island, askKey, clear, bare }: { hero: React.ReactNode; next: NextCardProps; island: React.ReactNode; askKey: string | null; clear: boolean; bare: boolean }) {
   return (
     <section className="work meet" data-place="meet" aria-label="Meet">
-      <div className="meet-body">
+      <div className="meet-body" data-bare={bare ? 'true' : undefined}>
         {hero}
         {island}
-        <RightPanel next={next} askKey={askKey} />
+        <RightPanel next={next} askKey={askKey} clear={clear} bare={bare} />
       </div>
     </section>
   );
@@ -142,24 +146,44 @@ function Layout({ hero, next, island, askKey }: { hero: React.ReactNode; next: N
 /**
  * The right panel: the Today card or the Ask chat, switched in its heading. The chat sends the
  * meeting on screen. While On Air is live (or unknown) only the Today card shows, and it hides its titles itself.
+ * On a clear day (`clear`) it opens on Follow-ups when some wait, whichever tab was left, until a tab is chosen on this
+ * visit to Meet; the stored tab is not changed. `bare`: nothing in the next 7 days, so there is no Today to open on: it
+ * opens on Ask, and only with no Ask and no follow-ups waiting is the card left out. There the card is as tall as what it
+ * holds (meet.css), and Ask takes the full height once its thread has an entry (`data-talk`).
  */
-function RightPanel({ next, askKey }: { next: NextCardProps; askKey: string | null }) {
+function RightPanel({ next, askKey, clear, bare }: { next: NextCardProps; askKey: string | null; clear: boolean; bare: boolean }) {
   const onAir = useOnAirLive();
   const stored = useAskStore((s) => s.meetView);
-  const setView = useAskStore((s) => s.setMeetView);
+  const storeView = useAskStore((s) => s.setMeetView);
+  const waiting = useFollowups((s) => selectPending(s).length > 0);
+  // Kept once it opened by itself, so adding the last follow-up does not turn the card over under the pointer.
+  const [opened, setOpened] = useState(false);
+  // Counted from the start of the visit (this mounts with Meet), so a moment that is not clear (On Air, a call, a failed read) forgets no press.
+  const choices = useAskStore((s) => s.viewChoices);
+  const [before] = useState(choices);
+  const pressed = choices !== before;
+  useEffect(() => {
+    if (!clear) setOpened(false);
+    else if (waiting) setOpened(true);
+  }, [clear, waiting]);
+  const talk = useAskStore((s) => s.thread.length > 0);
+  const setView = (v: MeetView, focus?: 'switch') => storeView(v, focus);
   // Ask needs the brief and Follow-ups need tasks; a tab that is hidden falls back to Today.
   const briefSet = useConnected('brief');
   const tasksSet = useConnected('tasks');
-  const view = (stored === 'ask' && !briefSet) || (stored === 'followups' && !tasksSet) ? 'today' : stored;
+  const kept = (stored === 'ask' && !briefSet) || (stored === 'followups' && !tasksSet) ? 'today' : stored;
   // The stored view follows what is available, so Ask never reopens by itself when the brief returns.
   useEffect(() => {
-    if (view !== stored) setView('today');
-  }, [view, stored, setView]);
+    if (kept !== stored) useAskStore.setState({ meetView: 'today', focusTo: null });
+  }, [kept, stored]);
+  const auto = clear && !pressed;
+  const nothing = auto && bare && next.kind === 'nothing';
+  const view: MeetView = auto && tasksSet && (opened || waiting) ? 'followups' : nothing && briefSet ? 'ask' : kept;
   if (onAir) return <NextCard {...next} />;
   if (view === 'ask') {
     const today = next.kind === 'after' ? `Today · ${next.total ?? next.rows.length}` : next.kind === 'note' ? 'Next' : 'Today';
     return (
-      <section className="panel meet-later ask-panel" aria-label="Ask">
+      <section className="panel meet-later ask-panel" aria-label="Ask" data-talk={talk ? 'true' : undefined}>
         <AskChat meetingKey={askKey} head={<PanelSwitch view="ask" today={today} onToday={() => setView('today', 'switch')} onAsk={() => {}} />} />
       </section>
     );
@@ -175,6 +199,8 @@ function RightPanel({ next, askKey }: { next: NextCardProps; askKey: string | nu
       </section>
     );
   }
+  // Marked, so the fit check can tell this one state from a card that is missing by mistake.
+  if (nothing) return <div className="meet-no-right" hidden />;
   return <NextCard {...next} onAsk={() => setView('ask', 'switch')} />;
 }
 
@@ -220,8 +246,14 @@ export function Meet() {
   const visible = useVisible();
   const onMeet = usePlaceStore((s) => s.active === 'meet');
   // A prefilled Ask question (Ask about this thread) belongs to this visit to Meet: if the Ask panel never took it, it must
-  // not turn up in the field later, so leaving Meet drops it.
-  useEffect(() => () => useAskStore.getState().setDraft(null), []);
+  // not turn up in the field later, so leaving Meet drops it, and so do words typed there and not sent.
+  useEffect(
+    () => () => {
+      useAskStore.getState().setDraft(null);
+      useAskStore.getState().setTyped('');
+    },
+    [],
+  );
   const day = useDayFeed(visible && onMeet);
 
   const accounts = m.data?.accounts ?? [];
@@ -239,7 +271,10 @@ export function Meet() {
   // Today's meetings (earlier ones too) and what a pick from the list means now. A call, a meeting gone from today's list or a new day ends it.
   const dayEvents = day.at !== null ? day.events : [];
   const today = todayMeetings(list, dayEvents, m.now);
-  const picked = resolvePick(pick, today, call !== null || onAir);
+  // Nothing in the next 24 hours, by a read every calendar answered: the next day that has meetings. Titles stay off while On Air is live.
+  const nextDay = useNextDay(m.quiet, visible && onMeet, m.now);
+  const ahead = m.status === 'ready' && !m.stale && allRead(accounts) && !nextMeeting(list, m.now) && !call && !onAir ? nextDay : null;
+  const picked = resolvePick(pick, ahead ? [...today, ...ahead.meetings] : today, call !== null || onAir);
   useEffect(() => {
     if (pick !== null && picked.clear && (m.data || call)) setPick(null);
   }, [pick, picked.clear, m.data, call, setPick]);
@@ -293,6 +328,8 @@ export function Meet() {
       meeting: lastNext,
       next: after(lastNext, lastNext, false, null, false, m.lastKnown.meetings),
     };
+  } else if (ahead && !picked.meeting) {
+    parts = { hero: <ClearHero m={m} ahead={ahead} />, next: today.length > 0 ? after(undefined, undefined, false, null, true) : { kind: 'nothing', accounts, lastOk: m.lastOk } };
   } else if (empty && !picked.meeting) {
     // Nothing is left to come, but today's earlier meetings still list (and can be picked).
     parts = { hero: <EmptyHero m={m} />, next: today.length > 0 ? after(undefined, undefined, false, null, true) : { kind: 'nothing', accounts, lastOk: m.lastOk } };
@@ -300,8 +337,10 @@ export function Meet() {
     const natural = nextMeeting(list, m.now);
     // A meeting picked from the Today list takes the hero; what the wall picks by itself does not change.
     const hero = (picked.meeting ?? natural) as Meeting;
+    // Open invite finds its event in the feed the meeting came from; tomorrow's meetings are in both.
+    const fromAhead = ahead?.meetings.some((x) => x.key === picked.meeting?.key) ?? false;
     parts = {
-      hero: <Hero m={m} meeting={hero} label={labels.get(hero.accountId) ?? ''} events={day.events} picked={picked.meeting ? { onBack: () => setPick(null) } : undefined} />,
+      hero: <Hero m={m} meeting={hero} label={labels.get(hero.accountId) ?? ''} events={ahead && fromAhead ? ahead.meetings : day.events} picked={picked.meeting ? { onBack: () => setPick(null) } : undefined} />,
       meeting: hero,
       details: hero.details,
       briefKey: hero.key,
@@ -331,12 +370,16 @@ export function Meet() {
           briefKey={parts.briefKey ?? null}
           meeting={parts.briefKey !== undefined ? parts.meeting : undefined}
           label={parts.meeting ? (labels.get(parts.meeting.accountId) ?? null) : null}
-          upNext={parts.meeting && !onAir ? pickUpNext(meetingsAfter(list, parts.meeting, m.now), m.now) : undefined}
+          upNext={parts.meeting && !onAir ? pickUpNext(meetingsAfter(ahead ? ahead.meetings : list, parts.meeting, m.now), m.now) : undefined}
           onPick={!onAir && !call ? setPick : undefined}
+          clearDay={ahead !== null}
+          idle={ahead ? ahead.meetings.length > 0 ? <NextDayCard ahead={ahead} labels={labels} onPick={setPick} /> : null : undefined}
         />
       }
       next={parts.next}
       askKey={parts.briefKey ?? null}
+      clear={ahead !== null}
+      bare={ahead !== null && ahead.meetings.length === 0 && !picked.meeting}
     />
   );
 }

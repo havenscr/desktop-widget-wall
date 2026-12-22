@@ -72,6 +72,8 @@ pub enum GraphReply {
 pub enum Kind {
     Next,
     Day,
+    /// The next day that has meetings, asked for only when the next 24 hours are empty.
+    Ahead,
 }
 
 impl Kind {
@@ -79,6 +81,7 @@ impl Kind {
         match self {
             Kind::Next => "next",
             Kind::Day => "day",
+            Kind::Ahead => "ahead",
         }
     }
 }
@@ -124,9 +127,9 @@ impl Ctx {
         let began_ms = clock.now_ms();
         Ctx { kind, clock, began_ms, deadline_ms: began_ms + budget.as_millis() as u64, plain: Arc::new(std::sync::atomic::AtomicBool::new(false)) }
     }
-    /// True when this read asks for people and invite text: the next read, until Graph refuses it.
+    /// True when this read asks for more than the plain fields (people, and invite text for the next read), until Graph refuses it.
     pub fn wide(&self) -> bool {
-        self.kind == Kind::Next && !self.plain.load(std::sync::atomic::Ordering::SeqCst)
+        self.kind != Kind::Day && !self.plain.load(std::sync::atomic::Ordering::SeqCst)
     }
     /// Graph refused the wider fields: ask for the plain ones from now on.
     pub fn fall_back_to_plain(&self) {
@@ -377,6 +380,8 @@ pub const SELECT: &str = "id,subject,start,end,isAllDay,isCancelled,responseStat
 /// The next-meetings read also asks for who is in the meeting and the first words of the invite
 /// (`shape_details` keeps names and cleaned text only). The day read keeps the plain `SELECT`.
 pub const SELECT_DETAILS: &str = "id,subject,start,end,isAllDay,isCancelled,responseStatus,onlineMeeting,onlineMeetingUrl,iCalUId,seriesMasterId,webLink,categories,organizer,attendees,bodyPreview";
+/// The next day read counts who is invited, so it asks for the people but never the invite text.
+pub const SELECT_PEOPLE: &str = "id,subject,start,end,isAllDay,isCancelled,responseStatus,onlineMeeting,onlineMeetingUrl,iCalUId,seriesMasterId,webLink,categories,organizer,attendees";
 pub const TOP: u32 = 50;
 pub const CALENDAR_VIEW_PATH: &str = "https://graph.microsoft.com/v1.0/me/calendarView";
 pub const PREFER: &str = "outlook.timezone=\"UTC\"";
@@ -399,6 +404,29 @@ pub fn calendar_view_url_day(start: &str, end: &str) -> String {
 
 pub fn calendar_view_url_day_without_expand(start: &str, end: &str) -> String {
     calendar_view_url_inner(start, end, false, SELECT)
+}
+
+/// The request for a read: the fields its kind asks for, or the plain ones once Graph refused the wider ones.
+pub fn calendar_view_url_for(start: &str, end: &str, ctx: &Ctx, expand: bool) -> String {
+    match (ctx.wide(), expand) {
+        (true, _) if ctx.kind == Kind::Ahead => calendar_view_url_inner(start, end, expand, SELECT_PEOPLE),
+        (true, true) => calendar_view_url(start, end),
+        (true, false) => calendar_view_url_without_expand(start, end),
+        (false, true) => calendar_view_url_day(start, end),
+        (false, false) => calendar_view_url_day_without_expand(start, end),
+    }
+}
+
+/// When Graph cut the list at `TOP`: the start of the last row it sent, so a day past it is not taken as complete. None for a
+/// whole answer. A cut list whose last row has no readable start covers nothing, and so does an answer with no list at all.
+pub fn cut_at(body: &Value) -> Option<String> {
+    let Some(rows) = body.get("value").and_then(Value::as_array) else {
+        return Some(String::new());
+    };
+    if body.get("@odata.nextLink").is_none() && rows.len() < TOP as usize {
+        return None;
+    }
+    Some(rows.last().and_then(|e| normalize_graph_time(str_at(e, &["start", "dateTime"])?)).unwrap_or_default())
 }
 
 fn calendar_view_url_inner(start: &str, end: &str, expand: bool, select: &str) -> String {
@@ -1598,6 +1626,29 @@ mod tests {
         assert!(!day.contains("attendees") && !day.contains("bodyPreview") && !day.contains("organizer"));
         assert_eq!(calendar_view_url_day_without_expand("2026-11-12T17:00:00Z", "2026-11-13T17:00:00Z"), day.split("&$expand=").next().unwrap());
         assert_eq!(PREFER, "outlook.timezone=\"UTC\"");
+    }
+
+    #[test]
+    fn the_next_day_request_asks_for_people_but_never_the_invite_text() {
+        let ctx = Ctx::new(Kind::Ahead, Arc::new(RealClock), Duration::from_secs(5));
+        let (from, to) = ("2026-11-13T17:00:00Z", "2026-11-20T00:00:00Z");
+        let url = calendar_view_url_for(from, to, &ctx, true);
+        assert_eq!(url, calendar_view_url(from, to).replace(",bodyPreview", ""));
+        assert!(url.contains("attendees") && !url.contains("bodyPreview"));
+        ctx.fall_back_to_plain();
+        assert_eq!(calendar_view_url_for(from, to, &ctx, false), calendar_view_url_day_without_expand(from, to));
+    }
+
+    #[test]
+    fn a_cut_list_says_how_far_it_reached() {
+        let rows = |n: usize| (0..n).map(|i| json!({ "start": { "dateTime": format!("2026-11-13T{:02}:00:00.0000000", i % 24) } })).collect::<Vec<_>>();
+        assert_eq!(cut_at(&json!({ "value": rows(3) })), None);
+        assert_eq!(cut_at(&json!({ "value": rows(3), "@odata.nextLink": "https://graph.microsoft.com/v1.0/next" })).as_deref(), Some("2026-11-13T02:00:00Z"));
+        assert_eq!(cut_at(&json!({ "value": rows(TOP as usize) })).as_deref(), Some("2026-11-13T01:00:00Z"));
+        assert_eq!(cut_at(&json!({ "value": [{}], "@odata.nextLink": "x" })).as_deref(), Some(""), "an unreadable last row covers nothing");
+        for body in [json!({}), json!({ "value": null }), json!({ "value": {} }), json!([])] {
+            assert_eq!(cut_at(&body).as_deref(), Some(""), "{body}: no list is not an empty calendar");
+        }
     }
 
     #[test]

@@ -85,6 +85,10 @@ pub fn chat_links(thread: &str) -> (String, String) {
     (format!("msteams://{tail}"), format!("https://{tail}"))
 }
 
+/// The two addresses of Teams' own new meeting form, from the documented deep link with nothing filled in:
+/// the `msteams://` form for the desktop app, then the `https://` form as the fallback.
+const NEW_MEETING: [&str; 2] = ["msteams://teams.microsoft.com/l/meeting/new", "https://teams.microsoft.com/l/meeting/new"];
+
 /// What Copy join info puts on the clipboard: the join link, then the dial-in number and
 /// conference ID when the invite carries them, as plain text.
 pub fn join_info_text(join_url: &str, dial: Option<&Dial>) -> String {
@@ -146,7 +150,19 @@ pub fn wall2_meet_hold_invite(window: tauri::WebviewWindow, key: Option<String>)
     Ok(())
 }
 
-/// Copy join info, Open chat or Open in Teams for the meeting behind `key` (a next-meetings key).
+/// Open Teams on a new, empty meeting. It takes no words from the page: both addresses are fixed.
+#[tauri::command]
+pub async fn wall2_meet_new_meeting(window: tauri::WebviewWindow) -> Result<(), String> {
+    super::require_wall2(window.label())?;
+    let opener = window.opener();
+    if NEW_MEETING.iter().any(|url| opener.open_url(*url, None::<&str>).is_ok()) {
+        Ok(())
+    } else {
+        Err(FAILED.to_string())
+    }
+}
+
+/// Copy join info, Open chat or Open in Teams for the meeting behind `key` (a next-meetings or next-day key).
 /// `action` is `copy`, `chat` or `teams`. Open in Teams opens the meeting's chat in the Teams app
 /// (Microsoft documents no deep link to a meeting's details); with no chat to open it brings the Teams
 /// window forward.
@@ -154,7 +170,8 @@ pub fn wall2_meet_hold_invite(window: tauri::WebviewWindow, key: Option<String>)
 pub async fn wall2_meet_invite_action(window: tauri::WebviewWindow, key: String, action: String) -> Result<(), String> {
     super::require_wall2(window.label())?;
     let action = action_of(&action).ok_or_else(|| FAILED.to_string())?;
-    if !valid_meeting_key(&key) {
+    // A meeting picked from the next day card carries that read's own key.
+    if !valid_meeting_key(&key) && !super::valid_ahead_key(&key) {
         return Err(GONE.to_string());
     }
     let (url, dial) = super::service::lookup_invite(super::links(), &key).ok_or_else(|| GONE.to_string())?;
@@ -224,6 +241,15 @@ mod tests {
         let (app, web) = chat_links("19:meeting_abc@thread.v2");
         assert_eq!(web, "https://teams.microsoft.com/l/chat/19:meeting_abc@thread.v2/conversations");
         assert_eq!(app, "msteams://teams.microsoft.com/l/chat/19:meeting_abc@thread.v2/conversations");
+    }
+
+    #[test]
+    fn new_meeting_tries_the_app_then_the_web_and_fills_nothing_in() {
+        assert!(NEW_MEETING[0].starts_with("msteams://"));
+        assert!(NEW_MEETING[1].starts_with("https://"));
+        for url in NEW_MEETING {
+            assert_eq!(url.split_once("://").map(|x| x.1), Some("teams.microsoft.com/l/meeting/new"));
+        }
     }
 
     #[test]

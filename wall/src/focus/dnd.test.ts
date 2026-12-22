@@ -121,3 +121,34 @@ it('a resume right after a pause ends with Do Not Disturb on', async () => {
   expect(t.calls.slice(2)).toEqual(['disable_do_not_disturb', 'get_do_not_disturb', 'enable_do_not_disturb']);
   expect(t.store.get(DND_KEY)).toBe('1');
 });
+
+it('a press by hand is never undone when focus ends', async () => {
+  // Off by hand while focus runs, then on by hand, then focus stops: on stays.
+  const t = setup(false);
+  await t.dnd.enable();
+  await t.dnd.byHand(false);
+  expect(t.store.has(DND_KEY)).toBe(false);
+  await t.dnd.byHand(true);
+  await t.dnd.release();
+  expect(t.calls).toEqual(['get_do_not_disturb', 'enable_do_not_disturb', 'disable_do_not_disturb', 'enable_do_not_disturb']);
+});
+
+it('a press by hand waits for a focus start still under way, and takes it over', async () => {
+  const t = setup(false);
+  const started = t.dnd.enable();
+  const pressed = t.dnd.byHand(true);
+  const stopped = t.dnd.release();
+  await Promise.all([started, pressed, stopped]);
+  expect(t.overlapped()).toBe(false);
+  expect(t.calls[t.calls.length - 1]).toBe('enable_do_not_disturb');
+  expect(t.store.has(DND_KEY)).toBe(false);
+});
+
+it('a press Windows refused is told to the caller and leaves the queue and the ownership as they were', async () => {
+  const t = setup(false, { failDisable: true });
+  await t.dnd.enable();
+  await expect(t.dnd.byHand(false)).rejects.toThrow('wnf');
+  expect(t.store.has(DND_KEY)).toBe(true);
+  await t.dnd.byHand(true);
+  expect(t.store.has(DND_KEY)).toBe(false);
+});

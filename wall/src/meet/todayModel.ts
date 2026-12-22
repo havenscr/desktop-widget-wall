@@ -36,6 +36,15 @@ export function whenText(startMs: number, now: number): string {
   return w ? `${w} ${clockText(startMs)}` : clockText(startMs);
 }
 
+/** The hero's words for a picked meeting: "Earlier today at 9 AM", "Today at 2 PM", "Tomorrow at 9:30 AM", "Monday at 9 AM", "Next Monday at 9 AM" a week on. */
+export function pickedWhen(m: Pick<Meeting, 'start' | 'end'>, now: number): string {
+  const start = Date.parse(m.start);
+  const n = daysAhead(start, now);
+  const weekday = new Date(start).toLocaleDateString('en-US', { weekday: 'long' });
+  const day = Date.parse(m.end) <= now ? 'Earlier today' : n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : n >= 7 ? `Next ${weekday}` : weekday;
+  return `${day} at ${clockText(start)}`;
+}
+
 const same = (a: DayLike, b: DayLike) => occurrenceId({ accountId: a.accountId ?? '', ...a }) === occurrenceId({ accountId: b.accountId ?? '', ...b });
 
 /**

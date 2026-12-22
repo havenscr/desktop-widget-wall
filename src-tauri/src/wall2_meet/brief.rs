@@ -711,13 +711,16 @@ pub(crate) fn shape_answer(body: &Value, expected_k: &str, cfg: &BriefConfig, re
     Ok((out, links))
 }
 
-// Section: the link map (replaced by each successful read, never on disk)
+// Section: the link maps (one per meeting, each replaced by that meeting's next successful read, never on disk)
+
+/// How many meetings' links are held: the ones a page can have open at once, with room for one just left.
+const MAX_LINK_SETS: usize = 6;
 
 #[derive(Default)]
 pub(crate) struct BriefLinks {
-    /// The read that owns `map`.
-    read: u64,
-    map: HashMap<String, String>,
+    /// By the meeting's brief key `k`: the read that owns the links, and the links. A read of one meeting never
+    /// touches the links of another.
+    sets: HashMap<String, (u64, HashMap<String, String>)>,
 }
 
 fn links() -> &'static Mutex<BriefLinks> {
@@ -732,18 +735,23 @@ fn begin_read(counter: &AtomicU64) -> u64 {
     counter.fetch_add(1, Ordering::SeqCst) + 1
 }
 
-/// A read ends with a shaped answer: its links replace the stored ones, unless a newer read has
-/// already stored its own. A read that fails never gets here, so the old links keep working.
-fn finish_read(l: &Mutex<BriefLinks>, read: u64, map: HashMap<String, String>) {
+/// A read ends with a shaped answer: its links replace the ones stored for that meeting (`k`), unless a newer read has
+/// already stored its own. A read that fails never gets here, so the old links keep working. Past `MAX_LINK_SETS`
+/// meetings the one read longest ago goes.
+fn finish_read(l: &Mutex<BriefLinks>, k: &str, read: u64, map: HashMap<String, String>) {
     let mut g = l.lock().unwrap_or_else(|e| e.into_inner());
-    if read > g.read {
-        g.read = read;
-        g.map = map;
+    if g.sets.get(k).is_some_and(|(held, _)| *held >= read) {
+        return;
+    }
+    g.sets.insert(k.to_string(), (read, map));
+    while g.sets.len() > MAX_LINK_SETS {
+        let Some(oldest) = g.sets.iter().min_by_key(|(_, (read, _))| *read).map(|(k, _)| k.clone()) else { return };
+        g.sets.remove(&oldest);
     }
 }
 
 fn lookup_open(l: &Mutex<BriefLinks>, key: &str) -> Option<String> {
-    l.lock().unwrap_or_else(|e| e.into_inner()).map.get(key).cloned()
+    l.lock().unwrap_or_else(|e| e.into_inner()).sets.values().find_map(|(_, map)| map.get(key).cloned())
 }
 
 /// True for exactly the shape `b<read>-<n>`: ASCII, 1 to 19 digits, `-`, 1 to 4 digits.
@@ -761,10 +769,10 @@ fn valid_meeting_key(key: &str) -> bool {
     key.len() <= 24 && digits(read, 19) && digits(n, 3)
 }
 
-/// True for a key the brief and Ask answer for: a next-meetings key, or a day key from today's
-/// list (`d<generation>-<n>`, checked by the day view's own `valid_day_key`).
+/// True for a key the brief and Ask answer for: a next-meetings key, a day key from today's
+/// list (`d<generation>-<n>`, checked by the day view's own `valid_day_key`), or a next day key (`a<generation>-<n>`).
 pub(crate) fn valid_brief_key(key: &str) -> bool {
-    valid_meeting_key(key) || super::valid_day_key(key)
+    valid_meeting_key(key) || super::valid_day_key(key) || super::valid_ahead_key(key)
 }
 
 // Section: fetch
@@ -903,13 +911,14 @@ fn read_up_to<R: Read>(reader: R, max: usize) -> Result<Vec<u8>, &'static str> {
 }
 
 /// The whole read with its inputs given: config, token, iCalUId, helper and link map. Order of
-/// refusals: no token (`not-set-up`), no iCalUId for the key (`gone`), then the helper.
+/// refusals: no token (`not-set-up`), no iCalUId for the key (`gone`), then the helper. With no
+/// link map the read is a preview: it answers the same and stores no links.
 pub(crate) fn brief_with(
     cfg: &BriefConfig,
     token: Option<&str>,
     ical: Option<&str>,
     helper: &dyn Helper,
-    link_map: &Mutex<BriefLinks>,
+    link_map: Option<&Mutex<BriefLinks>>,
     counter: &AtomicU64,
 ) -> Result<BriefOut, &'static str> {
     let token = token.ok_or(NOT_SET_UP)?;
@@ -921,8 +930,8 @@ pub(crate) fn brief_with(
     let (out, links) = shape_answer(&value, &k, cfg, read)?;
     // Only an answer for this key replaces the stored links. An answer for another key (or with
     // none) reads as "none" for the page but keeps the last good keys, the same as a failed read.
-    if k_matches(&value, &k) {
-        finish_read(link_map, read, links);
+    if let Some(link_map) = link_map.filter(|_| k_matches(&value, &k)) {
+        finish_read(link_map, &k, read, links);
     }
     Ok(out)
 }
@@ -930,8 +939,9 @@ pub(crate) fn brief_with(
 // Section: commands (wall2 window only; blocking work off the async thread)
 
 /// The brief for a meeting from the last next-meetings read or today's list. `key` is that read's meeting key or a day key.
+/// `preview` is for a row that only shows a line of it: such a read never stores links, so its open keys open nothing.
 #[tauri::command]
-pub async fn wall2_meet_brief(window: tauri::WebviewWindow, key: String) -> Result<BriefOut, String> {
+pub async fn wall2_meet_brief(window: tauri::WebviewWindow, key: String, preview: Option<bool>) -> Result<BriefOut, String> {
     super::require_wall2(window.label())?;
     if !valid_brief_key(&key) {
         return Err(GONE.to_string());
@@ -940,7 +950,7 @@ pub async fn wall2_meet_brief(window: tauri::WebviewWindow, key: String) -> Resu
         let cfg = load_config(&window).map_err(str::to_string)?;
         let token = super::brief_token::read_token();
         let ical = super::service::lookup_ical(super::links(), &key);
-        brief_with(&cfg, token.as_deref(), ical.as_deref(), &HttpHelper, links(), &READS).map_err(str::to_string)
+        brief_with(&cfg, token.as_deref(), ical.as_deref(), &HttpHelper, (preview != Some(true)).then(links), &READS).map_err(str::to_string)
     })
     .await
     .map_err(|_| FAILED.to_string())?
@@ -1600,7 +1610,7 @@ mod tests {
         let counter = AtomicU64::new(0);
         let good = |k: &str| HashMap::from([(k.to_string(), "https://outlook.office.com/mail/deeplink/read/a".to_string())]);
         let r1 = begin_read(&counter);
-        finish_read(&l, r1, good("b1-0"));
+        finish_read(&l, "k1", r1, good("b1-0"));
         assert!(lookup_open(&l, "b1-0").is_some());
         // A read that starts and fails never calls finish_read: the old key still works.
         let _failed = begin_read(&counter);
@@ -1608,11 +1618,11 @@ mod tests {
         // A successful read replaces the old links.
         let r3 = begin_read(&counter);
         let r4 = begin_read(&counter);
-        finish_read(&l, r4, good("b4-0"));
+        finish_read(&l, "k1", r4, good("b4-0"));
         assert!(lookup_open(&l, "b1-0").is_none());
         assert!(lookup_open(&l, "b4-0").is_some());
         // An older read finishing after a newer one is ignored.
-        finish_read(&l, r3, good("b3-0"));
+        finish_read(&l, "k1", r3, good("b3-0"));
         assert!(lookup_open(&l, "b3-0").is_none());
         assert!(lookup_open(&l, "b4-0").is_some());
     }
@@ -1642,7 +1652,7 @@ mod tests {
     }
 
     fn run(token: Option<&str>, ical: Option<&str>, helper: &FakeHelper) -> Result<BriefOut, &'static str> {
-        brief_with(&cfg(), token, ical, helper, &Mutex::new(BriefLinks::default()), &AtomicU64::new(0))
+        brief_with(&cfg(), token, ical, helper, Some(&Mutex::new(BriefLinks::default())), &AtomicU64::new(0))
     }
 
     #[test]
@@ -1682,7 +1692,7 @@ mod tests {
         let mut good = full_answer();
         good["k"] = json!(k);
         let good = serde_json::to_vec(&good).unwrap();
-        let read = |answer: Result<Vec<u8>, &'static str>| brief_with(&cfg(), Some(TOKEN), Some(ICAL), &FakeHelper::new(answer), &l, &counter);
+        let read = |answer: Result<Vec<u8>, &'static str>| brief_with(&cfg(), Some(TOKEN), Some(ICAL), &FakeHelper::new(answer), Some(&l), &counter);
 
         // Read 1 is good: its link key works.
         assert_eq!(read(Ok(good.clone())).unwrap().items[0].open_key.as_deref(), Some("b1-0"));
@@ -1700,6 +1710,39 @@ mod tests {
         assert_eq!(read(Ok(good)).unwrap().items[0].open_key.as_deref(), Some("b5-0"));
         assert!(lookup_open(&l, "b1-0").is_none());
         assert!(lookup_open(&l, "b5-0").is_some());
+    }
+
+    #[test]
+    fn a_row_preview_and_another_meeting_leave_an_open_briefs_links_alone() {
+        let l = Mutex::new(BriefLinks::default());
+        let counter = AtomicU64::new(0);
+        let read = |ical: &str, links: Option<&Mutex<BriefLinks>>| {
+            let mut body = full_answer();
+            body["k"] = json!(brief_key(TOKEN, ical));
+            let out = brief_with(&cfg(), Some(TOKEN), Some(ical), &FakeHelper::new(Ok(serde_json::to_vec(&body).unwrap())), links, &counter).unwrap();
+            out.items[0].open_key.clone().unwrap()
+        };
+        let open = read("meeting-a", Some(&l));
+        // Nine rows read their previews: the open brief keeps its links and the rows store none.
+        for n in 0..9 {
+            let key = read(&format!("row-{n}"), None);
+            assert!(lookup_open(&l, &key).is_none());
+        }
+        assert!(lookup_open(&l, &open).is_some());
+        // A preview of the same meeting takes nothing away either.
+        read("meeting-a", None);
+        assert!(lookup_open(&l, &open).is_some());
+        // A second full brief (the island and the Next card) keeps the first one's links.
+        let other = read("meeting-b", Some(&l));
+        assert!(lookup_open(&l, &open).is_some() && lookup_open(&l, &other).is_some());
+        // The meeting's own newer read replaces its links; the held meetings stay few.
+        let newer = read("meeting-a", Some(&l));
+        assert!(lookup_open(&l, &open).is_none() && lookup_open(&l, &newer).is_some());
+        for n in 0..MAX_LINK_SETS {
+            read(&format!("later-{n}"), Some(&l));
+        }
+        assert_eq!(l.lock().unwrap().sets.len(), MAX_LINK_SETS);
+        assert!(lookup_open(&l, &newer).is_none());
     }
 
     #[test]

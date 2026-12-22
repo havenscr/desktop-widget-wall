@@ -39,6 +39,19 @@ export function sharpenKey(m: Pick<Meeting, 'accountId' | 'start' | 'end' | 'ser
   return m.series ? `s:${m.accountId}|${m.series}` : `o:${m.accountId}|${m.start}|${m.end}`;
 }
 
+/**
+ * A note being typed and not saved yet, by its meeting's sharpen key. Memory only. It outlives the editor, so a refresh that
+ * takes the card away never takes the words with it; Save, Cancel, Escape and the close key end it.
+ */
+export const useNoteDrafts = create<{ all: Record<string, string>; put: (key: string, text: string | null) => void }>((set) => ({
+  all: {},
+  put: (key, text) =>
+    set(({ all }) => {
+      const { [key]: _old, ...rest } = all;
+      return { all: text === null ? rest : { ...rest, [key]: text } };
+    }),
+}));
+
 /** Thread ids, valid ones only, at most 12. `newest` says which end holds the newest: pins lead with it, hidden ends with it. */
 const ids = (v: unknown, newest: 'first' | 'last'): string[] => {
   if (!Array.isArray(v)) return [];

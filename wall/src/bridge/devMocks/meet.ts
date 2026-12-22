@@ -1,6 +1,7 @@
 import { knob, longOr } from './long';
 import { reviewNow } from '../../ui/reviewClock';
 import type { Meeting, MeetingDetails, Person, Reply } from '../../meet/model';
+import { useFollowups } from '../../meet/followupsStore';
 import { mocks } from '../tauri';
 
 /** An invented series tag (as Rust's `series_tag` makes it): the next read and the day feed give a recurring meeting the same one. */
@@ -172,7 +173,7 @@ export function registerMeetMocks(): void {
     return new Date(Math.round((now + mins * 60_000) / 60_000) * 60_000).toISOString().replace('.000Z', 'Z');
   };
   // `?meet=down`: neither account can be read. `?meet=mixed`: Work reads, Second does not answer.
-  // `?meet=none`: both read, nothing scheduled. `?meet=busy`: five meetings at once at 1 PM.
+  // `?meet=mixednone`: the same with nothing in Work. `?meet=none`: both read, nothing scheduled. `?meet=busy`: five meetings at once at 1 PM.
   // `?meet=cats`: a day with five invented Outlook categories and one uncategorised event. `?meet=tones`: 25 events, one per preset colour, 40 minutes apart from 6:20 AM.
   // `?meet=catsplain`: plain and coloured events side by side, past and joinable, and a livestream with a category.
   // `?meet=fit`: 15, 30, 60 and 180 minute events with Join, a 15 then a 30 minute event back to back, and two in the calendar's own colour.
@@ -185,7 +186,12 @@ export function registerMeetMocks(): void {
   // under way (40 minutes left) with details, `bare` a live meeting with no details, `stale` the `known` meeting read once and then no account answers (the hero is dimmed with "as of"), `over` a meeting that ended 12 minutes ago (use `call=teams&callsince=-70`: the call outlasts it), `clash` the `known` meeting with the next one starting 10 minutes before it ends, `?mtitle=long` gives the hero meeting a 206 character title. `heavy` is in gallery.ts, with details from here.
   const layout = () => ['before', 'known', 'new', 'bare', 'stale', 'over', 'clash', 'blocked', 'evening', 'group'].includes(mode());
   const accounts = () =>
-    layout()
+    ['ahead', 'ahead1', 'ahead9', 'aheadnone', 'aheadfail'].includes(mode())
+      ? [
+          { id: 'work', label: 'Work', state: 'ok' },
+          { id: 'second', label: 'Second', state: 'ok' },
+        ]
+      : layout()
       ? [
           { id: 'work', label: knob('calledby') === 'long' ? 'Work calendar (shared)' : 'Work', state: 'ok' },
           // `?trouble=1` on a layout state: the second calendar is signed out, so the amber line sits under "Called by". `?trouble=checking`: it is being checked, so "may be out of date" sits there instead.
@@ -206,7 +212,7 @@ export function registerMeetMocks(): void {
           { id: 'work', label: 'Work', state: 'unavailable', reason: 'graph-503-UnknownError' },
           { id: 'second', label: 'Second', state: 'signed-out' },
         ]
-      : mode() === 'mixed'
+      : mode() === 'mixed' || mode() === 'mixednone'
         ? [
             { id: 'work', label: 'Work', state: 'ok' },
             { id: 'second', label: 'Second', state: 'unavailable', reason: 'graph-network' },
@@ -268,7 +274,8 @@ export function registerMeetMocks(): void {
   });
   const answer = (args: Record<string, unknown> | undefined) => mode() === 'stale' && args?.only ? { accounts: STALE_ACCOUNTS, meetings: [] } : {
     accounts: accounts(),
-    meetings: knob('meetnow') === '1' ? [nowMeeting()] : layout() ? layoutMeetings() : mode() === 'down' || mode() === 'none' ? [] : [
+    whole: true,
+    meetings: knob('meetnow') === '1' ? [nowMeeting()] : layout() ? layoutMeetings() : mode() === 'down' || mode() === 'none' || mode() === 'mixednone' || mode().startsWith('ahead') ? [] : [
       { key: '1-0', accountId: 'work', title: longOr('Design review with the platform team', 'Quarterly planning and roadmap review with the whole platform team'), start: at(-10), end: at(20), canJoin: true, details: MOCK_DETAILS.known },
       { key: '1-1', accountId: 'work', title: 'Weekly planning', start: at(48), end: at(78), canJoin: true, series: WEEKLY_SERIES },
       { key: '1-2', accountId: 'work', title: 'Lunch with Sam', start: at(150), end: at(210), canJoin: false },
@@ -318,7 +325,44 @@ export function registerMeetMocks(): void {
   mocks.set('wall2_meet_teams_remove', () => {
     teamsOn = false;
   });
-  // The day feed: local midnight to the end of tomorrow, past events included.
+  mocks.set('wall2_meet_new_meeting', () => undefined);
+  // The next day that has meetings, for a wall with nothing in the next 24 hours: `?meet=ahead` three tomorrow, `ahead1` one,
+  // `ahead9` nine, `aheadnone` nothing for 7 days, `aheadfail` a read that fails (Meet stays on its plain empty page).
+  const aheadEvents = (prefix: string) => {
+    const midnight = new Date(reviewNow ? reviewNow() : Date.now());
+    midnight.setHours(24, 0, 0, 0);
+    const e = (n: number, title: string, from: number, mins: number, people?: number) => {
+      const start = midnight.getTime() + from * 60_000;
+      return { key: `${prefix}-${n}`, accountId: n % 2 ? 'second' : 'work', title, start: iso(start), end: iso(start + mins * 60_000), canJoin: true, canOpen: true, isLive: false, ...(people ? { people } : {}) };
+    };
+    const three = [e(0, longOr('Planning check-in', 'Quarterly planning and roadmap review with the whole platform team'), 570, 30, 4), e(1, 'Client onboarding', 660, 60, 6), e(2, 'Quarterly roadmap', 840, 75, 11)];
+    const more = ['Design review', 'Support handover', 'Budget review', 'Hiring sync', 'Vendor call', 'Weekly wrap up'].map((t, i) => e(3 + i, t, 930 + i * 30, 30, 2 + i));
+    return mode() === 'ahead' ? three : mode() === 'ahead1' ? three.slice(0, 1) : mode() === 'ahead9' ? [...three, ...more] : [];
+  };
+  mocks.set('wall2_meet_ahead', () => {
+    reads += 1;
+    switch (mode()) {
+      case 'ahead':
+      case 'ahead1':
+      case 'ahead9':
+        return { complete: true, events: aheadEvents(`a${reads}`), seq: reads };
+      case 'aheadnone':
+        return { complete: true, events: [], seq: reads };
+      default:
+        return Promise.reject(new Error('failed'));
+    }
+  });
+  // `?followups=5`: that many invented follow-ups wait in Meet's right card.
+  const waiting = Math.min(5, Number(knob('followups') ?? 0));
+  if (waiting > 0) {
+    const now = reviewNow ? reviewNow() : Date.now();
+    const titles = ['Send the draft agenda', 'Share the venue shortlist', 'Reply on early pricing', 'Book the lab room', 'Confirm guest list'];
+    const queue = titles.slice(0, waiting).map((title, i) => ({
+      id: `mock-${i}`, title, dueWords: null, due: null, mine: true, source: 'brief' as const, quote: null, meetingKey: `mock-m${i % 3}`, meetingTitle: ['Design review', 'Workshop call', 'Planning check-in'][i % 3], meetingStart: iso(now - 26 * 3_600_000), meetingEnd: iso(now - 25 * 3_600_000), seenAt: now,
+    }));
+    useFollowups.setState({ state: { queue, handled: {} } });
+  }
+  // The day feed: local midnight to the end of tomorrow, past events included. Tomorrow's meetings are in it as well as in the next day read.
   mocks.set('wall2_meet_day', () => {
     // A review still (`?hz=&at=`) gets its day on the review's date.
     const midnight = new Date(reviewNow ? reviewNow() : Date.now());
@@ -326,7 +370,7 @@ export function registerMeetMocks(): void {
     const day = (hour: number, mins: number) => new Date(midnight.getTime() + (hour * 60 + mins) * 60_000).toISOString().replace('.000Z', 'Z');
     return {
       accounts: accounts(),
-      events: mode() === 'down' || mode() === 'none' ? [] : mode() === 'cats' ? catsDay(day) : mode() === 'catsplain' ? catsPlainDay(day) : mode() === 'catsshort' ? catsShortDay(day) : mode() === 'livesides' ? liveSidesDay(day) : mode() === 'stacked' ? stackedDay(day) : mode() === 'agenda' ? agendaDay(day) : mode() === 'fit' ? fitDay(day) : mode() === 'tones' ? TONE_COLOURS.map((name, i) => {
+      events: mode() === 'down' || mode() === 'none' || mode() === 'mixednone' ? [] : mode().startsWith('ahead') ? aheadEvents('d1').map(({ people: _, ...e }) => e) : mode() === 'cats' ? catsDay(day) : mode() === 'catsplain' ? catsPlainDay(day) : mode() === 'catsshort' ? catsShortDay(day) : mode() === 'livesides' ? liveSidesDay(day) : mode() === 'stacked' ? stackedDay(day) : mode() === 'agenda' ? agendaDay(day) : mode() === 'fit' ? fitDay(day) : mode() === 'tones' ? TONE_COLOURS.map((name, i) => {
         const from = 6 * 60 + 20 + i * 40;
         return { key: `d1-t${i}`, accountId: 'work', title: `${i} ${name}`, start: day(Math.floor(from / 60), from % 60), end: day(Math.floor((from + 36) / 60), (from + 36) % 60), canJoin: false, canOpen: true, isLive: false, category: { name: `Sample ${name}`, tone: `preset${i}` } };
       }) : layout() ? layoutMeetings().map((e, i) => ({ key: `d1-L${i}`, accountId: e.accountId, title: e.title, start: e.start, end: e.end, canJoin: e.canJoin, canOpen: i < 2 || undefined, isLive: false })).concat(mode() === 'before' ? [{ key: 'd1-x0', accountId: 'work', title: 'Vendor check-in', start: day(22, 30), end: day(23, 0), canJoin: true, canOpen: true, isLive: false }] : []) : [

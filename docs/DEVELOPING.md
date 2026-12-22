@@ -215,6 +215,26 @@ way: no default address, no secret in the repository.
 `meet.json` sits next to `feeds.json`. It holds no secrets (tokens stay in Credential
 Manager). The reader is `parse_config` in `src-tauri/src/wall2_meet/mod.rs`.
 
+When every calendar answered and nothing is in the next 24 hours, Meet asks `wall2_meet_ahead`
+for the next day with meetings, up to 7 days ahead (`wall/src/meet/useNextDay.ts`). It follows
+reads at the normal pace only, never the fast retry. An answer that is not complete, or a failed
+read, leaves the plain empty page: never say a day is free for an account that did not answer.
+The next-meetings answer carries `whole`, true only when every account gave its full list; the
+ahead read is asked for only then, and a later read that is not whole, a sign-in or a sign-out
+ends the held answer. "Nothing in the next 7 days" also ends when the local date changes. An
+event of 24 hours or more never makes a meeting day, all-day flag or not.
+The rows ask `wall2_meet_brief` with `preview: true`: a preview publishes no links, and the
+native side keeps links per meeting, so one read never breaks another open brief.
+On a clear day the right card opens on Follow-ups when some wait, else on Ask when nothing is
+ahead. It goes away only with nothing ahead, no brief connector and no follow-up waiting; the
+page marks that state with `.meet-no-right`, the one exception in the fit check's right edge rule.
+With nothing for 7 days the card is as tall as what it holds (`data-bare` on `.meet-body`): Ask is
+its tabs and its field until its thread has an entry (`data-talk`), then the full height. A tab
+pressed, or words typed in Ask, count for the whole visit to Meet; leaving Meet drops the words.
+Its keys start with `a`, apart from the next-meetings and day keys. `wall2_meet_new_meeting`
+opens Teams on a new meeting and takes no arguments. Mocks: `?meet=ahead`, `ahead1`, `ahead9`,
+`aheadnone`, `aheadfail`, `mixednone`, with `?brief=ahead` and `?followups=5`.
+
 ```json
 {
   "openIn": "desktop",

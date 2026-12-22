@@ -219,6 +219,9 @@ const ASK_HEALTH: Record<string, BriefHealth['ask']> = {
   failing: { state: 'failing', name: 'Claude' },
 };
 
+/** The next day card's first meeting: a reason, and nothing left to settle. */
+const AHEAD_FIRST: BriefOut = { ...V2_CLIENT, digest: { ...V2_CLIENT.digest!, why: 'to pick the spring dates and who runs the lab, and to read the draft agenda from the last thread', openItems: [] } };
+
 export function registerMeetBriefMocks(): void {
   mocks.set('wall2_meet_brief_health', () => ({ ask: ASK_HEALTH[askMode()] ?? { state: 'off', name: 'Claude' } }));
   mocks.set('wall2_meet_brief_ask', async (args) => {
@@ -267,6 +270,11 @@ export function registerMeetBriefMocks(): void {
         return V2_SERIES;
       case 'v2internal':
         return V2_INTERNAL;
+      case 'ahead':
+        // The next day card: the first two meetings have a ready brief, the third two open items, the rest nothing on file.
+        if (args.key.endsWith('-0')) return AHEAD_FIRST;
+        if (args.key.endsWith('-1')) return { ...AHEAD_FIRST, digest: { ...AHEAD_FIRST.digest!, why: 'to walk the new team through the first week' } };
+        return args.key.endsWith('-2') ? { ...V2_CLIENT, digest: { ...V2_CLIENT.digest!, openItems: V2_CLIENT.digest!.openItems.slice(0, 2) } } : BRIEF_EMPTY;
       case 'v2building':
         return V2_BUILDING;
       case 'v2personal':
