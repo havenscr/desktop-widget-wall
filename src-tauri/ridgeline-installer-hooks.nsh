@@ -16,8 +16,48 @@
 ; replaced by the new MSI through the pinned upgrade code instead; the two kinds do not
 ; replace each other.
 
+;
+; Upgrading Ridgeline itself. Cause of the old loss: on an upgrade the installer's "Already
+; Installed" page picks "Uninstall before installing" by default and then runs the installed
+; uninstall.exe without /UPDATE, which deletes the sign-in Run value and offers the box that
+; deletes the app data. Read from Tauri CLI 2.13.1, nsis/includes/pages/reinstall.nsh
+; (PageLeaveReinstall) and nsis/installer.nsi (Section Uninstall): check both again when the
+; CLI is updated. The fix is that an upgrade never shows that page, so the new files go over
+; the old ones, as a silent upgrade always did. Installing the same version again, going back
+; to an older one, replacing an MSI and a real uninstall all keep Tauri's own behaviour.
+
 Var RidgelineOldDir
 Var RidgelineOldRun
+; The folder of the installed Ridgeline, only when this upgrade goes to another folder.
+Var RidgelineMovedDir
+
+; Runs once before the first page, never in a silent install (which has no pages to skip).
+!define MUI_CUSTOMFUNCTION_GUIINIT RidgelineSkipReinstallPage
+
+; Tauri inserts this macro after its own defines and variables, which the function needs.
+!macro NSIS_HOOK_PREFINISHPAGE
+  !if "${INSTALLMODE}" != "currentUser"
+    !error "RidgelineSkipReinstallPage only works for a per-user install"
+  !endif
+
+  Function RidgelineSkipReinstallPage
+    Push $0
+    ReadRegStr $0 SHCTX "${UNINSTKEY}" "UninstallString"
+    ${If} $0 != ""
+      ; The same comparison the page makes: 1 means this installer is newer.
+      ReadRegStr $0 SHCTX "${UNINSTKEY}" "DisplayVersion"
+      nsis_tauri_utils::SemverCompare "${VERSION}" "$0"
+      Pop $0
+      ${If} $0 = 1
+        ; The page skips itself when it finds no install through SHCTX. An upgrade points SHCTX
+        ; at the machine-wide keys, where a per-user install never is, until the files are
+        ; copied (NSIS_HOOK_PREINSTALL sets it back). Nothing reads SHCTX in between.
+        SetShellVarContext all
+      ${EndIf}
+    ${EndIf}
+    Pop $0
+  FunctionEnd
+!macroend
 
 ; Deletes one shortcut of the old product, only if it exists and points at the old exe.
 ; In update mode the old uninstaller skips its own shortcut removal, so this does it.
@@ -32,6 +72,9 @@ Var RidgelineOldRun
 !macroend
 
 !macro NSIS_HOOK_PREINSTALL
+  ; Back to the current user before anything is written (see RidgelineSkipReinstallPage).
+  !insertmacro SetContext
+
   Push $0
   Push $1
   Push $2
@@ -86,6 +129,27 @@ Var RidgelineOldRun
     ${EndIf}
   ${EndIf}
 
+  ; An upgrade into another folder: take the program out of the old folder, or the old copy
+  ; stays there. Silent and in update mode, so data, sign-ins and the Run value are kept.
+  StrCpy $RidgelineMovedDir ""
+  ReadRegStr $0 SHCTX "${UNINSTKEY}" "UninstallString"
+  ReadRegStr $1 SHCTX "${MANUPRODUCTKEY}" ""
+  ${If} $1 != ""
+  ${AndIf} $1 != $INSTDIR
+  ${AndIf} $0 == "$\"$1\uninstall.exe$\""
+  ${AndIf} ${FileExists} "$1\uninstall.exe"
+    StrCpy $RidgelineMovedDir "$1"
+    ClearErrors
+    ExecWait '$0 /S /UPDATE _?=$1' $2
+    ${If} ${Errors}
+    ${OrIf} $2 <> 0
+      DetailPrint "The previous copy of ${PRODUCTNAME} could not be removed from $1"
+    ${Else}
+      Delete "$1\uninstall.exe"
+      RMDir "$1"
+    ${EndIf}
+  ${EndIf}
+
   Pop $3
   Pop $2
   Pop $1
@@ -93,6 +157,45 @@ Var RidgelineOldRun
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+
+  ; The sign-in Run value stays as it is, unless it is only the path of this program at a place
+  ; the upgrade left (another folder, or an MSI install that was removed): then it follows.
+  ; A value with extra arguments, or for another program that still exists, is left alone.
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+  StrCpy $1 $0
+  StrCpy $2 $0 1
+  StrCpy $3 $0 1 -1
+  ${If} $2 == "$\""
+  ${AndIf} $3 == "$\""
+    StrCpy $1 $0 -1 1
+  ${EndIf}
+  ${GetFileName} "$1" $2
+  ${If} $2 == "${MAINBINARYNAME}.exe"
+    ${If} $1 == "$RidgelineMovedDir\${MAINBINARYNAME}.exe"
+    ${OrIfNot} ${FileExists} "$1"
+      WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
+    ${EndIf}
+  ${EndIf}
+
+  ; The Start menu shortcut is written again by the installer; the desktop one is not.
+  ${If} $RidgelineMovedDir != ""
+  ${AndIf} ${FileExists} "$DESKTOP\${PRODUCTNAME}.lnk"
+    !insertmacro IsShortcutTarget "$DESKTOP\${PRODUCTNAME}.lnk" "$RidgelineMovedDir\${MAINBINARYNAME}.exe"
+    Pop $3
+    ${If} $3 = 1
+      !insertmacro SetShortcutTarget "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${EndIf}
+  ${EndIf}
+
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+
   ; A sign-in Run entry that pointed exactly at the old exe moves to the new name and folder.
   ; Anything else in that value (extra arguments, another program) is left alone. This app
   ; creates no Run entry itself.
