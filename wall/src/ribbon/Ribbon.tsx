@@ -244,18 +244,12 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
   // shared store: the agent row owns the poll.
   const agents = useAgentsStore();
   const boxes = calm ? agentBoxes(agents, t) : [];
-  // A title too long for its chip is written beside its chip over empty track, or (on Work) drops to a second row when the next chip is close.
-  // Home's second row is the home lane, so there a title that does not fit stays faded in its chip and whole in the hover.
+  // One rule on every page: a name sits whole inside its chip, else whole beside it over empty track, else it fades in its chip and the hover has it whole.
   const spills = spillTitles(
     shown,
     [...shown.map((c) => c.x), ...fold.folds.map((f) => f.x), ...lay.more.map((m) => m.x), ...(lay.allDay ? [lay.allDay.x] : [])],
-    [...boxes, ...marks.map((d) => ({ x: d.x - 8, width: 16 }))],
     [{ x: n.x - 6, width: 12 }],
-    undefined,
-    kind !== 'home',
   );
-  const rowBoxes = [...spills.values()].filter((p) => p.mode === 'row');
-  const dueAvoid = [...boxes, ...rowBoxes];
   // The spill measures real text, so it is worked out again once the fonts have loaded.
   const [, setFontTick] = useState(0);
   useEffect(() => {
@@ -412,13 +406,8 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
           const sideTone = toned ? toneVars(toned.tone, c.state, 'ribbon') : {};
           return (
             <Fragment key={c.key}>
-              {spill?.mode === 'side' && (
+              {spill && (
                 <span className={`ev-side spill ${cls}`} data-tone={toned?.tone} style={{ left: spill.x, ...(box ?? {}), ...sideTone } as CSSProperties} aria-hidden="true">
-                  {c.title}
-                </span>
-              )}
-              {spill?.mode === 'row' && (
-                <span className={`ev-row ${cls}`} style={{ left: spill.x, width: spill.width }} aria-hidden="true">
                   {c.title}
                 </span>
               )}
@@ -454,7 +443,7 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
             <i key={b.x} className="fo" style={{ left: b.x, width: b.width }} aria-hidden="true" />
           ))}
         {marks.map((d) => {
-          const bare = overlapsAny(dueLabelSpan(d), dueAvoid);
+          const bare = overlapsAny(dueLabelSpan(d), boxes);
           return (
             <div
               key={d.key}

@@ -585,7 +585,7 @@ it('writes a narrow chip\'s title beside it in full: no fixed width, no ellipsis
   expect(chip.getAttribute('aria-label')).toMatch(new RegExp(`^${title}, `));
 });
 
-it('a narrow chip whose title fits neither beside it nor on the row shows nothing written, and keeps the title in its name and its hover', async () => {
+it('a narrow chip whose title does not fit beside it shows nothing written, and keeps the title in its name and its hover', async () => {
   const title = 'A planning session with a title far too long for the gap before the next chip';
   mocks.set('wall2_meet_day', () => ({
     accounts: [{ id: 'work', label: 'Work', state: 'ok' }],
@@ -603,7 +603,6 @@ it('a narrow chip whose title fits neither beside it nor on the row shows nothin
   );
   await flush();
   expect(r.container.querySelector('.ev-side')).toBeNull();
-  expect(r.container.querySelector('.ev-row')).toBeNull();
   const chip = [...r.container.querySelectorAll('.ev')].find((e) => (e.getAttribute('aria-label') ?? '').startsWith(title)) as HTMLElement;
   expect(chip.textContent).toBe('');
   fireEvent.mouseEnter(chip);
@@ -611,22 +610,26 @@ it('a narrow chip whose title fits neither beside it nor on the row shows nothin
   expect(document.querySelector('.hover-tip')!.textContent).toContain(title);
 });
 
-it('a long title next to a close chip drops to the second row on Work but never on Home, where that row is the home lane', async () => {
-  const title = '15 min team farewell with a long name';
+it('names every meeting the same way on Work and Home: inside when it fits, beside over empty track, else faded in the chip', async () => {
+  const long = 'Farewell for the platform team with a long name';
   mocks.set('wall2_meet_day', () => ({
     accounts: [{ id: 'work', label: 'Work', state: 'ok' }],
     events: [
-      { key: 'd-f0', accountId: 'work', title, start: iso('12:00'), end: iso('12:15'), canJoin: false, canOpen: false, isLive: false },
-      { key: 'd-f1', accountId: 'work', title: 'Next one', start: iso('12:30'), end: iso('13:30'), canJoin: false, canOpen: false, isLive: false },
+      { key: 'd-f0', accountId: 'work', title: long, start: iso('12:00'), end: iso('12:30'), canJoin: false, canOpen: false, isLive: false },
+      { key: 'd-f1', accountId: 'work', title: 'Sync', start: iso('12:40'), end: iso('13:40'), canJoin: false, canOpen: false, isLive: false },
+      { key: 'd-f2', accountId: 'work', title: `${long} again`, start: iso('14:00'), end: iso('14:30'), canJoin: false, canOpen: false, isLive: false },
     ],
   }));
-  const work = render(<Ribbon kind="work" />);
-  await flush();
-  expect(work.container.querySelector('.ev-row')?.textContent).toBe(title);
-  work.unmount();
-  const home = render(<Ribbon kind="home" />);
-  await flush();
-  expect(home.container.querySelector('.ev-row')).toBeNull();
-  const chip = [...home.container.querySelectorAll('.ev')].find((e) => (e.getAttribute('aria-label') ?? '').startsWith(title)) as HTMLElement;
-  expect(chip.getAttribute('aria-label')).toMatch(new RegExp(`^${title}, `));
+  for (const kind of ['work', 'home'] as const) {
+    const r = render(<Ribbon kind={kind} />);
+    await flush();
+    const chipOf = (title: string) => [...r.container.querySelectorAll<HTMLElement>('.ev')].find((e) => (e.getAttribute('aria-label') ?? '').startsWith(`${title}, `))!;
+    expect([...r.container.querySelectorAll('.ev-side')].map((e) => e.textContent)).toEqual([`${long} again`]);
+    expect(chipOf(long).textContent).toBe(long);
+    expect(chipOf('Sync').textContent).toBe('Sync');
+    expect(chipOf(`${long} again`).textContent).toBe('');
+    // Nothing is written off the chip row.
+    expect(r.container.querySelector('.ev-row')).toBeNull();
+    r.unmount();
+  }
 });
