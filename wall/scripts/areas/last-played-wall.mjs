@@ -68,13 +68,34 @@ function measureResume() {
   return { present: true, cut };
 }
 
+// Runs in the page: in Listen everything in the player's button row sits on the middle line of the Play button.
+function measureRowLine() {
+  const big = document.querySelector('.u-listen .u-transport .u-rd.big');
+  if (!big) return { present: false, off: [] };
+  const mid = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+  const off = [];
+  for (const el of big.parentElement.children) {
+    if (!el.getClientRects().length) continue;
+    const d = mid(el) - mid(big);
+    if (Math.abs(d) > 1) off.push(`${(el.getAttribute('aria-label') || el.textContent || el.className).trim().slice(0, 40)} by ${d.toFixed(1)} px`);
+  }
+  return { present: true, off };
+}
+
 export default {
   name: 'last-played-wall',
   gallery: { states: STATES.filter((st) => /restart|web app/.test(st[0])).map(([n, k, expect]) => ({ screen: 'unwind', name: `listen: last played on the wall, ${n}`, query: base(k), custom: true, expect })) },
   fit: {
     variants: STATES.map(([n, k]) => ({ name: V(n), q: `?${base(k)}&wvcheck=1`, checks: [/wtab=watch/.test(k) ? '.w-panel' : '.u-player'] })),
-    measurements: { webviewName: measureWebview, resume: measureResume },
+    measurements: { webviewName: measureWebview, resume: measureResume, rowLine: measureRowLine },
     rules: {
+      rowLine: (variant, results, emit) => {
+        if (!/wtab=listen/.test(variant.q)) return false;
+        if (!results.rowLine.present) { emit(`  FAIL last played: the Play button is missing in Listen`); return true; }
+        if (!results.rowLine.off.length) { emit(`  ok   last played: the buttons beside Play are on its middle line`); return false; }
+        for (const o of results.rowLine.off) emit(`  FAIL last played: off the middle line of Play (${o})`);
+        return true;
+      },
       resume: (variant, results, emit) => {
         if (!/wtab=watch/.test(variant.q) || !/wlastown=search/.test(variant.q)) return false;
         if (!results.resume.present) { emit(`  FAIL last played: the Resume button is missing on the Watch tab`); return true; }
@@ -91,6 +112,11 @@ export default {
       },
     },
     breaks: {
+      'resume-high': {
+        css: '.u-listen .u-again { align-self: flex-start !important; }',
+        expect: /^ *FAIL last played: off the middle line of Play \(Resume/m,
+        appliesTo: (variant) => variant.name === V('restart, search item'),
+      },
       'resume-cut': {
         css: '.w-resume { max-width: 60px !important; overflow: hidden !important; text-overflow: ellipsis !important; }',
         expect: /^ *FAIL last played: the Resume label is cut/m,

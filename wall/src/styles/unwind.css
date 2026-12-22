@@ -2963,6 +2963,8 @@
   color: var(--dim);
 }
 .u-listen .u-again {
+  /* Beside Play here, not under the title: on the row's middle line. */
+  align-self: center;
   margin: 0 0 0 10px;
   height: 52px;
   font-size: var(--fs-20);

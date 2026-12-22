@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Listen: the Resume and Play again buttons line up with the Play button.
+
 ## 1.0.0
 
 The first public release of Ridgeline, a Windows dashboard for a wide strip display.
