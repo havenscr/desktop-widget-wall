@@ -62,13 +62,17 @@ export function useLaneGrow(id: string, lane: HTMLElement | null, list: HTMLElem
     recheck();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measure, ...deps]);
-  // A layout effect, so the lane is never drawn held at a height from an earlier hold.
+  // Layout effects, so the lane is never drawn held at a height from an earlier hold.
   useLayoutEffect(() => {
     if (active) follow();
     else setPx(0);
-    setGrown((g) => (active ? id : g === id ? null : g));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, id, setGrown]);
+  }, [active, id]);
+  // A lane scrolled to the end of its rows has nothing to grow by, so it leaves the one grown place to the lane that has it.
+  const grows = active && px > 0;
+  useLayoutEffect(() => {
+    setGrown((g) => (grows ? id : g === id ? null : g));
+  }, [grows, id, setGrown]);
   // Another lane took over (the pointer rested on it while keyboard focus held this one): let go, and grow again once it is back at rest,
   // unless the pointer has moved on to a lane that is about to grow.
   const other = grown !== null && grown !== id;
@@ -90,7 +94,7 @@ export function useLaneGrow(id: string, lane: HTMLElement | null, list: HTMLElem
       ...handlers,
       onPointerEnter: () => {
         measure();
-        if (restOverflow(lane, list, 0) > 1) setPointed(() => id);
+        if (growthOf(lane, list) > 0) setPointed(() => id);
         handlers.onPointerEnter();
       },
       onPointerLeave: () => {

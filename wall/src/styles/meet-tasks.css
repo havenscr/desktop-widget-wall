@@ -727,6 +727,10 @@
   flex: 0 1 auto;
   align-content: start;
   overflow: hidden auto;
+  /* The box that scrolls also cuts: room at the sides for a field's focus ring, and a field reached by keyboard stops clear of the foot fade. */
+  margin-inline: -4px;
+  padding-inline: 4px;
+  scroll-padding-block: 4px 32px;
 }
 .mtk-editor.scrolls .mtk-label {
   font-size: var(--fs-16);
