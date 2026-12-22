@@ -117,6 +117,10 @@ separate sign-ins, and the calendar one can never write.
   the meeting ends, and clears it.
 - **Kept:** the sign-ins, in Windows Credential Manager. `wall2-meet.log` holds the account's short name from
   `meet.json`, states, codes and times, never a subject, a person, an address or a link.
+  While the wall holds Teams on Do Not Disturb, `meet-dnd.json` holds that short name, the end time and a
+  code made from your account. If you connect a meeting brief service, its follow-up suggestions stay in
+  the app's local storage for up to a week, with the meeting's title and times; signing out does not
+  delete them.
 - **Taking it away:** Sign out in Tools deletes the stored sign-in and its Teams actions from this PC. It does
   not end the grant at Microsoft; remove the app in your Microsoft account or Entra directory for that.
 
@@ -124,11 +128,16 @@ separate sign-ins, and the calendar one can never write.
 
 You sign in with a client id that you make in your own Spotify developer account.
 
-- **Read:** your playlists, saved albums and songs, what you played recently, and what is playing.
+- **Read:** your profile, your playlists, saved albums and songs, what you played recently, what is playing
+  and queued, and your devices. A search sends the words you type to Spotify.
 - **Changed:** playback (play, pause, skip, volume, shuffle, repeat, the device) and, only when you press
   for it, a song added to your library or removed from it.
-- **Kept:** the sign-in, in Windows Credential Manager. `wall2-spotify.log` holds fixed words, a status and a
-  duration.
+- **Kept:** the sign-in, in Windows Credential Manager. `wall2-spotify.log` holds fixed words, a status, counts
+  and a duration. Playlists and albums you pin keep their name and picture address on this PC after you
+  sign out, until you remove the pin.
+- **Public page** (a switch in Tools, Unofficial extras, off on a new install): for a playlist that you saved
+  but did not make, the app can read the songs from Spotify's public web page, without your sign-in. This is
+  against Spotify's developer terms.
 - **Taking it away:** Sign out in Tools deletes the stored sign-in from this PC. To end the grant at Spotify,
   remove the app at <https://www.spotify.com/account/apps/>.
 
@@ -139,6 +148,11 @@ pick one) to Open-Meteo, and to the United States National Weather Service when 
 A town search sends the words you type to Open-Meteo. The log holds no coordinates.
 
 # On this PC, and your share service
+
+## What is playing
+
+Work and Unwind show what plays on this PC, from any player that tells Windows. The app keeps the title, artist
+and player of the last thing it saw in its local storage.
 
 ## Wispr Flow dictations (Shelf)
 
