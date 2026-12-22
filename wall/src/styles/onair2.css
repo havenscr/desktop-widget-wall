@@ -35,13 +35,17 @@
 .oa2-seg {
   display: flex;
   flex: none;
+  gap: 3px;
+  box-sizing: border-box;
   height: 40px;
+  padding: 3px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 12px;
   background: rgba(14, 10, 36, 0.78);
 }
-/* The clear 3 px border is the gap round the button's own corners: the whole height stays a target and no ring is cut. */
+/* The box holds the 3 px gap, so each button keeps its own corners and no ring is cut. */
 .oa2-segb {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -49,13 +53,14 @@
   padding: 0 10px;
   font: 600 18px/1 var(--body);
   color: var(--dim);
-  border: 3px solid transparent;
-  border-radius: 11px;
-  background-clip: padding-box;
+  border-radius: 8px;
   transition: background 160ms ease, color 160ms ease;
 }
-.oa2-segb + .oa2-segb {
-  margin-left: -3px;
+/* The gap takes clicks too, half to each neighbour, so the whole box height is a target and no two targets overlap. */
+.oa2-segb::after {
+  content: '';
+  position: absolute;
+  inset: -3px -1.5px;
 }
 .oa2-segb:hover:not([aria-checked='true']) {
   background-color: rgba(255, 255, 255, 0.06);
@@ -66,9 +71,6 @@
 .oa2 .deck-tile:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
-}
-.oa2-segb:focus-visible {
-  outline-offset: -6px;
 }
 .oa2-dot {
   width: 10px;

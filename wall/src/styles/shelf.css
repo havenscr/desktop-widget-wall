@@ -706,21 +706,22 @@ button.cap-pic:focus-visible {
 .rf-switch {
   display: flex;
   flex: none;
+  gap: 3px;
   height: 40px;
+  padding: 3px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: rgba(14, 10, 36, 0.78);
 }
-/* The clear 3 px border is the gap round the button's own corners: the whole 40 px stays a target and no ring is cut. */
+/* The box holds the 3 px gap, so each button keeps its own corners and no ring is cut. */
 .rf-opt {
+  position: relative;
   display: flex;
   align-items: center;
   height: 100%;
   padding: 0 12px;
-  border: 3px solid transparent;
-  border-radius: 11px;
+  border-radius: 8px;
   background: none;
-  background-clip: padding-box;
   color: var(--dim);
   font: 600 18px/1 var(--body);
   letter-spacing: 0;
@@ -728,8 +729,11 @@ button.cap-pic:focus-visible {
   white-space: nowrap;
   transition: background 160ms ease, color 160ms ease;
 }
-.rf-opt + .rf-opt {
-  margin-left: -3px;
+/* The gap takes clicks too, half to each neighbour, so the whole box height is a target and no two targets overlap. */
+.rf-opt::after {
+  content: '';
+  position: absolute;
+  inset: -3px -1.5px;
 }
 .rf-opt:hover:not([aria-checked='true']) {
   background-color: rgba(255, 255, 255, 0.06);
@@ -737,7 +741,7 @@ button.cap-pic:focus-visible {
 }
 .rf-opt:focus-visible {
   outline: 3px solid var(--cyan);
-  outline-offset: -6px;
+  outline-offset: -3px;
 }
 
 /* Dictations (shelf/Dictations.tsx): the newest Wispr Flow dictations, each with Copy and Raw, in the same card. */
