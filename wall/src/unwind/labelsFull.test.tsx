@@ -95,10 +95,9 @@ describe('labels show in full', () => {
     expect(norm(readFileSync('src/unwind/work/NextUp.tsx', 'utf8') as string)).toContain('<FitTitle');
   });
 
-  it('a chip never lets its title out past its edge, and the beside label and second row are 16 px or more', () => {
+  it('a chip never lets its title out past its edge, and the beside label is 16 px or more', () => {
     expect(ribbonCss).not.toContain('.ev.spill');
     expect(Number(/font: 400 (\d+)px/.exec(rule(ribbonCss, '.rib .ev-side'))![1])).toBeGreaterThanOrEqual(16);
-    expect(Number(/font: 400 (\d+)px/.exec(rule(ribbonCss, '.rib .ev-row'))![1])).toBeGreaterThanOrEqual(16);
   });
 });
 
@@ -152,51 +151,38 @@ describe('fades instead of hard cuts', () => {
 describe('chip titles that do not fit', () => {
   it('are written beside the chip over empty track', () => {
     const c = chip('a', 400, 100, 'CAA AE session with a long name');
-    const got = spillTitles([c], [], []).get('a')!;
-    expect(got.mode).toBe('side');
+    const got = spillTitles([c], []).get('a')!;
     expect(got.x).toBe(400 + 100 + SIDE_GAP);
   });
   it('a beside label keeps its gap to the next chip', () => {
     const c = chip('a', 400, 100, 'CAA AE session');
     const w = Math.ceil(textWidth('CAA AE session', 17));
     const edge = 400 + 100 + SIDE_GAP + w;
-    expect(spillTitles([c], [edge + SPILL_GAP], []).get('a')?.mode).toBe('side');
-    expect(spillTitles([c], [edge + SPILL_GAP - 1], []).get('a')?.mode).not.toBe('side');
+    expect(spillTitles([c], [edge + SPILL_GAP]).get('a')).toBeDefined();
+    expect(spillTitles([c], [edge + SPILL_GAP - 1]).get('a')).toBeUndefined();
   });
-  it('drop to a second row when the next chip is close', () => {
+  it('stay faded in the chip when the next chip is close', () => {
     const a = chip('a', 400, 100, 'CAA AE session with a long name');
     const b = chip('b', 560, 100, 'Next');
-    expect(spillTitles([a, b], [560], []).get('a')?.mode).toBe('row');
-  });
-  it('stay faded on a ribbon whose second row is another lane (Home)', () => {
-    const a = chip('a', 400, 100, 'CAA AE session with a long name');
-    const b = chip('b', 560, 100, 'Next');
-    expect(spillTitles([a, b], [560], [], [], undefined, false).has('a')).toBe(false);
-    expect(spillTitles([a, b], [560], [], [], undefined, false).has('b')).toBe(false);
-  });
-  it('stay faded when the second row is taken', () => {
-    const a = chip('a', 400, 100, 'CAA AE session with a long name');
-    const b = chip('b', 560, 100, 'Next');
-    expect(spillTitles([a, b], [560], [{ x: 380, width: 400 }]).has('a')).toBe(false);
+    expect(spillTitles([a, b], []).size).toBe(0);
   });
   it('a title that cannot fit before the corner button stays faded', () => {
     const c = chip('a', CORNER_LEFT - 300, 100, 'A long name for a chip near the end of the day');
-    expect(spillTitles([c], [], []).get('a')).toBeUndefined();
+    expect(spillTitles([c], []).get('a')).toBeUndefined();
   });
   it('a title with room before the corner button carries on and ends short of it', () => {
     const c = chip('a', CORNER_LEFT - 700, 100, 'A long name for a chip near the end of the day');
-    const got = spillTitles([c], [], []).get('a')!;
-    expect(got.mode).toBe('side');
+    const got = spillTitles([c], []).get('a')!;
     expect(got.x + got.width).toBeLessThanOrEqual(CORNER_LEFT - SPILL_GAP);
   });
   it('a title never runs across the needle', () => {
     const c = chip('a', 400, 100, 'CAA AE session with a long name');
-    const got = spillTitles([c], [], [], [{ x: 560, width: 12 }]).get('a');
+    const got = spillTitles([c], [], [{ x: 560, width: 12 }]).get('a');
     expect(got).toBeUndefined();
-    expect(spillTitles([c], [], [], [{ x: 1500, width: 12 }]).get('a')?.mode).toBe('side');
+    expect(spillTitles([c], [], [{ x: 1500, width: 12 }]).get('a')).toBeDefined();
   });
   it('a title that fits is left alone', () => {
-    expect(spillTitles([chip('a', 400, 300, 'Standup')], [], []).size).toBe(0);
+    expect(spillTitles([chip('a', 400, 300, 'Standup')], []).size).toBe(0);
   });
 });
 

@@ -1,7 +1,7 @@
 import { IconCalendarPlus, IconPlayerPlay } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '../bridge/tauri';
-import { formatClock } from '../clock/format';
+import { SmallClock } from '../clock/SmallClock';
 import { minutesLeft } from '../focus/model';
 import { useFocusStore } from '../focus/store';
 import { tip } from '../ui/HoverTip';
@@ -123,7 +123,6 @@ function WindowsDndKey({ now }: { now: number }) {
 
 /** The left third on a day with nothing in the next 24 hours: what is next and when, four keys and the lights. */
 export function ClearHero({ m, ahead }: { m: MeetState; ahead: Ahead }) {
-  const clock = formatClock(new Date(m.now));
   const first = ahead.meetings[0];
   const lightsNote = useLightsNotice();
   const headline = first ? `Nothing until ${untilWord(Date.parse(first.start), m.now)}` : NOTHING_AHEAD;
@@ -137,10 +136,7 @@ export function ClearHero({ m, ahead }: { m: MeetState; ahead: Ahead }) {
           </span>
         </span>
         <HeroChip />
-        <span className="meet-time" {...tip('The time now')}>
-          {clock.time}
-          <small>{clock.meridiem}</small>
-        </span>
+        <SmallClock now={m.now} />
       </div>
       <div className="meet-clear-words">
         <div className="meet-clear-title">{headline}</div>

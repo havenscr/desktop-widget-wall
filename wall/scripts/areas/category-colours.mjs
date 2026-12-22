@@ -50,7 +50,7 @@ function measureTones() {
 
 // Runs in the page. The look of the votes: each coloured chip or tile's bar, each livestream's dot, and the plain past chips' opacity.
 function measureLook() {
-  const out = { noBar: [], noDot: [], faded: [] };
+  const out = { noBar: [], noDot: [], dotLine: [], faded: [] };
   for (const el of document.querySelectorAll('.rib .ev[data-tone], .dd-ev[data-tone]')) {
     const sh = getComputedStyle(el).boxShadow;
     if (!/inset/.test(sh) || !/\b6px\b/.test(sh) || /, 0\)/.test(sh)) out.noBar.push(el.getAttribute('data-tone') + ' ' + sh.slice(0, 60));
@@ -59,6 +59,15 @@ function measureLook() {
     const host = el.classList.contains('dd-ev') ? el.querySelector('b') : el;
     const cs = getComputedStyle(host, '::before');
     if (cs.display === 'none' || cs.content === 'none' || parseFloat(cs.width) !== 10 || parseFloat(cs.height) !== 10 || /rgba\([^)]*,\s*0\)|transparent/.test(cs.backgroundColor)) out.noDot.push((el.textContent || '').trim().slice(0, 30));
+  }
+  // On the timeline the dot and the name share one line, the name 18 px after the dot's left edge and inside the chip.
+  for (const el of document.querySelectorAll('.rib .ev.live[data-dot]')) {
+    const name = el.querySelector('.ev-t');
+    if (!name) continue;
+    const c = el.getBoundingClientRect();
+    const n = name.getBoundingClientRect();
+    const from = c.left + el.clientLeft + parseFloat(getComputedStyle(el).paddingLeft);
+    if (n.top < c.top - 0.5 || n.bottom > c.bottom + 0.5 || Math.abs(n.left - from - 18) > 0.5) out.dotLine.push((el.textContent || '').trim().slice(0, 30));
   }
   for (const el of document.querySelectorAll('.rib .ev.past:not([data-tone]), .dd-ev.past:not([data-tone])')) {
     if (parseFloat(getComputedStyle(el).opacity) < 1) out.faded.push((el.textContent || '').trim().slice(0, 30));
@@ -211,6 +220,10 @@ export default {
           emit(`  FAIL category colours: ${m.noBar.length} coloured chip(s) or tile(s) without the 6 px bar (${m.noBar[0]})`);
           bad = true;
         }
+        if (m.dotLine.length > 0) {
+          emit(`  FAIL category colours: a livestream's dot and its name are not on one line (${m.dotLine.join(', ')})`);
+          bad = true;
+        }
         if (m.noDot.length > 0) {
           emit(`  FAIL category colours: a livestream with a category has no 10 px dot (${m.noDot.join(', ')})`);
           bad = true;
@@ -283,6 +296,11 @@ export default {
         css: '.rib .ev[data-tone], .dd-ev[data-tone] { box-shadow: none !important; }',
         expect: /^ *FAIL category colours: \d+ coloured chip\(s\) or tile\(s\) without the 6 px bar/m,
         appliesTo: (variant) => variant.name === 'Category colours, five categories',
+      },
+      'tone-dot-line': {
+        css: '.rib .ev.live[data-dot] { display: block !important; } .rib .ev.live[data-dot]::before { display: inline-block !important; }',
+        expect: /^ *FAIL category colours: a livestream's dot and its name are not on one line/m,
+        appliesTo: (variant) => variant.name === 'Category colours, plain beside coloured',
       },
       'tone-nodot': {
         css: '.rib .ev.live[data-dot]::before, .dd-ev.live[data-dot] b::before { display: none !important; }',

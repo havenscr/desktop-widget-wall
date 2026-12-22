@@ -11,7 +11,7 @@ import { AgentRow, agentBoxes } from './AgentRow';
 import { useAgentsStore } from '../agents/useAgents';
 import { useRemeasure } from '../ui/useRemeasure';
 import { useVisible } from '../ui/useVisible';
-import { allDayBarText, allDayChips, HANDLE_W, handleX, labelBox, allDayText, allDayWidth, calmLayout, chipLayout, chips, spillTitles, HIDDEN_NAMED, hiddenNames, dueLabelSpan, isLate, dueMarks, focusBars, hourLabels, msToNextMinute, needle, needleTip, overlapsAny, skyGradient, spanText, sunLabels, ticks, type Chip, type FoldChip, type MoreChip } from './model';
+import { allDayBarText, allDayChips, HANDLE_W, handleX, labelBox, allDayText, allDayWidth, calmLayout, chipLayout, chips, spillTitles, dotCategory, CHIP_ALLDAY_PX, HIDDEN_NAMED, hiddenNames, dueLabelSpan, isLate, dueMarks, focusBars, hourLabels, msToNextMinute, needle, needleTip, overlapsAny, skyGradient, spanText, sunLabels, ticks, type Chip, type FoldChip, type MoreChip } from './model';
 import { AgentsToday } from './AgentsToday';
 import { DayDrawer } from './DayDrawer';
 import { DayLip } from './DayLip';
@@ -244,18 +244,14 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
   // shared store: the agent row owns the poll.
   const agents = useAgentsStore();
   const boxes = calm ? agentBoxes(agents, t) : [];
-  // A title too long for its chip is written beside its chip over empty track, or (on Work) drops to a second row when the next chip is close.
-  // Home's second row is the home lane, so there a title that does not fit stays faded in its chip and whole in the hover.
+  // One rule on every page: a name sits whole inside its chip, else whole beside it over empty track, else it fades in its chip and the hover has it whole.
   const spills = spillTitles(
     shown,
-    [...shown.map((c) => c.x), ...fold.folds.map((f) => f.x), ...lay.more.map((m) => m.x), ...(lay.allDay ? [lay.allDay.x] : [])],
-    [...boxes, ...marks.map((d) => ({ x: d.x - 8, width: 16 }))],
+    [...fold.folds.map((f) => f.x), ...lay.more.map((m) => m.x), ...(lay.allDay ? [lay.allDay.x] : [])],
     [{ x: n.x - 6, width: 12 }],
     undefined,
-    kind !== 'home',
+    calm && allDay.length > 0 ? CHIP_ALLDAY_PX : undefined,
   );
-  const rowBoxes = [...spills.values()].filter((p) => p.mode === 'row');
-  const dueAvoid = [...boxes, ...rowBoxes];
   // The spill measures real text, so it is worked out again once the fonts have loaded.
   const [, setFontTick] = useState(0);
   useEffect(() => {
@@ -406,19 +402,14 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
           // A livestream keeps its pink; every other event with a known category takes its colour.
           const toned = c.category && !c.live ? c.category : null;
           // ...and a livestream that has a category keeps its pink and gains a small dot in that colour (room permitting).
-          const dot = c.category?.name && c.live && !c.narrow ? c.category : null;
+          const dot = dotCategory(c);
           const spill = spills.get(c.key);
           // A title written beside its chip takes the chip's own text colour (the tone variables, or the state's class).
           const sideTone = toned ? toneVars(toned.tone, c.state, 'ribbon') : {};
           return (
             <Fragment key={c.key}>
-              {spill?.mode === 'side' && (
+              {spill && (
                 <span className={`ev-side spill ${cls}`} data-tone={toned?.tone} style={{ left: spill.x, ...(box ?? {}), ...sideTone } as CSSProperties} aria-hidden="true">
-                  {c.title}
-                </span>
-              )}
-              {spill?.mode === 'row' && (
-                <span className={`ev-row ${cls}`} style={{ left: spill.x, width: spill.width }} aria-hidden="true">
                   {c.title}
                 </span>
               )}
@@ -454,7 +445,7 @@ export function Ribbon({ kind, now = Date.now, compact = false, feed, onOverlay 
             <i key={b.x} className="fo" style={{ left: b.x, width: b.width }} aria-hidden="true" />
           ))}
         {marks.map((d) => {
-          const bare = overlapsAny(dueLabelSpan(d), dueAvoid);
+          const bare = overlapsAny(dueLabelSpan(d), boxes);
           return (
             <div
               key={d.key}

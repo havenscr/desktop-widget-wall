@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { SmallClock } from '../../clock/SmallClock';
 import { reviewNow } from '../../ui/reviewClock';
 import { useSignalStore } from '../../signals/store';
 import { MODE_STORAGE_KEY, parseHeld, pickMode, type PageMode } from '../modes';
@@ -80,6 +81,12 @@ export function OnAir2() {
   return (
     <section className="oa2" data-place="onair" data-mode={pick.mode} data-held={held ? 'true' : 'false'} aria-label="On air">
       <ModesRow pick={pick} held={held} why={why} onHold={hold} onAuto={() => hold(null)} />
+      {/* Under the reason, level with the timer's heading. Recording has its marks heading there, so it has no clock. */}
+      {pick.mode !== 'rec' && (
+        <div className="oa2-b oa2-clock">
+          <SmallClock now={now} />
+        </div>
+      )}
       {pick.mode === 'none' && <IdlePage now={now} last={last} onHold={hold} />}
       {pick.mode === 'live' && <LivePage now={now} />}
       {pick.mode === 'rec' && <RecordingPage now={now} />}

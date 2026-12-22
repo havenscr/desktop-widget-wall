@@ -114,6 +114,9 @@ export function TasksPlace() {
   // The checklist pop-out (the card's count pill): the task and the pill. Counts its reads and ticks saw stand in for the board's
   // until the next board read lands.
   const [checkOpen, setCheckOpen] = useState<{ id: string; pill: HTMLElement } | null>(null);
+  // The one lane grown over the horizon (tasks/board/useLaneGrow.ts).
+  const [grownLane, setGrownLane] = useState<string | null>(null);
+  const [pointedLane, setPointedLane] = useState<string | null>(null);
   const [checkSeen, setCheckSeen] = useState<{ at: number | null; counts: Record<string, { done: number; total: number }> }>({ at: null, counts: {} });
   const seen = checkSeen.at === t.lastOk ? checkSeen.counts : {};
   const lastOk = useRef(t.lastOk);
@@ -173,6 +176,8 @@ export function TasksPlace() {
   useEffect(() => {
     if (checkGone) setCheckOpen(null);
   }, [checkGone]);
+  // The lane whose row menu or checklist pop-out is open.
+  const heldLane = (menu.open?.row ?? checkOpen?.pill)?.closest<HTMLElement>('.tb-lane')?.dataset.lane ?? null;
   const closeCheck = useCallback((restore: boolean) => {
     setCheckOpen((cur) => {
       if (cur && restore) requestAnimationFrame(() => cur.pill.isConnected && cur.pill.focus());
@@ -404,6 +409,7 @@ export function TasksPlace() {
                 }}
                 checklistId={checkOpen?.id ?? null}
                 saving={menu.saving}
+                grow={{ grown: grownLane, setGrown: setGrownLane, pointed: pointedLane, setPointed: setPointedLane, held: heldLane, covered: editId !== null }}
               />
             ))}
           </div>

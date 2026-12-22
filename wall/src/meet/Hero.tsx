@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type 
 import { IconArrowBackUp, IconCalendarEvent, IconLinkOff, IconMoodSmile, IconVideo } from '@tabler/icons-react';
 import { invoke } from '../bridge/tauri';
 import type { DayEvent } from '../ribbon/model';
-import { formatClock } from '../clock/format';
+import { SmallClock } from '../clock/SmallClock';
 import type { CallKind } from '../signals/model';
 import { useSignalStore } from '../signals/store';
 import { tip } from '../ui/HoverTip';
@@ -366,7 +366,6 @@ export function Hero({ m, meeting, label, events, picked }: { m: MeetState; meet
   const openKey = meeting ? matchDayEvent(meeting, events)?.key : undefined;
   const status = meeting && picked ? { text: pickedWhen(meeting, m.now), tone: 'next' as const } : meeting ? statusLine(meeting, m.now, call) : { text: call ? `In call, ${callWord(call.kind)}` : 'Call', tone: 'call' as const };
   const ring = meeting ? ringOf(meeting, m.now, call !== null) : null;
-  const clock = formatClock(new Date(m.now));
   const title = meeting?.title ?? 'Call in progress';
   const long = title.length > LONG_TITLE;
   const by = meeting ? calledByLine(meeting.details, label) : null;
@@ -393,10 +392,7 @@ export function Hero({ m, meeting, label, events, picked }: { m: MeetState; meet
         </span>
         {/* The recording chip sits between the status and the time, clear of the lights section. */}
         <HeroChip />
-        <span className="meet-time" {...tip('The time now')}>
-          {clock.time}
-          <small>{clock.meridiem}</small>
-        </span>
+        <SmallClock now={m.now} />
       </div>
       <div className="meet-hero-title" data-long={long ? 'true' : undefined} {...tip(title)}>
         {title}

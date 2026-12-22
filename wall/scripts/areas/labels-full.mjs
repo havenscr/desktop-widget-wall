@@ -93,8 +93,8 @@ export default {
             if (parseFloat(cs.fontSize) < 16) out.small.push(`${sel} ${cs.fontSize}`);
           }
         }
-        // Chip names written beside their chip, and second row names, stay off the needle, the corner button and every other chip.
-        const names = [...document.querySelectorAll('.rib .ev-side, .rib .ev-row')].filter((e) => R(e).width > 0);
+        // Chip names written beside their chip stay off the needle, the corner button and every other chip.
+        const names = [...document.querySelectorAll('.rib .ev-side')].filter((e) => R(e).width > 0);
         const others = [['the needle', '.rib .ndl b'], ['the needle line', '.rib .ndl'], ['the corner button', '.screens-off']].flatMap(([n, sel]) => [...document.querySelectorAll(sel)].map((e) => [n, R(e)]));
         const chips = [...document.querySelectorAll('.rib .ev')].map((e) => ['a chip', R(e)]);
         for (const e of names) {

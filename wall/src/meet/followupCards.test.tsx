@@ -161,3 +161,9 @@ it('the wrap-up head keeps the time outside the cut, so a long title or company 
   expect(when?.closest('.ellipsis')).toBeNull();
   expect(container.querySelector('.mtk-head .ellipsis')?.textContent).toContain('Northwind Traders');
 });
+
+it('the Follow-ups tab opens the form that scrolls above its footer', () => {
+  const { container } = render(<FollowUps items={ITEMS} known={KNOWN} now={NOW} />);
+  fireEvent.click(container.querySelector('.mtk-pencil')!);
+  expect(container.querySelector('.mtk-editor')!.className).toBe('mtk-editor scrolls');
+});

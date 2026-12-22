@@ -221,6 +221,8 @@
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* One definite row, so a lane's 100% is the resting height and a grown lane hangs out below it without moving the others. */
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
 }
 .tb-lane:focus-visible {
@@ -235,10 +237,28 @@
   min-width: 0;
   min-height: 0;
   padding: 10px 14px 6px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
+  height: 100%;
+  z-index: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)) rgba(10, 7, 28, 0.72);
   border: 1px solid var(--line);
   border-top: 3px solid var(--lane);
   border-radius: 20px;
+  /* The Watch list card's ease (ownlists.css): 400 ms closing, 240 ms opening. The lane stays in front until it has closed. */
+  transition: height 400ms ease-out, background-color 400ms ease-out, z-index 0s linear 400ms;
+}
+/* Pointed at, a lane with rows hidden below grows by that much (--grow, 158 px at most: useLaneGrow.ts) and reaches down over the horizon: in front of the scene and Watt, behind the short calendar
+   (z-index 3), and nearly solid, so the skyline never shows through the text. */
+.tb-lane.grown {
+  z-index: 2;
+  height: calc(100% + var(--grow));
+  background-color: rgba(10, 7, 28, 0.96);
+  transition: height 240ms ease-out, background-color 240ms ease-out, z-index 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tb-lane,
+  .tb-lane.grown {
+    transition: none;
+  }
 }
 .tb-lane[data-lane='q1'] {
   --lane: var(--mag);

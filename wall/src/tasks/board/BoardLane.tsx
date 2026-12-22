@@ -1,13 +1,19 @@
+import { useCallback, useState, type CSSProperties } from 'react';
 import type { RowMark } from '../model';
 import { useListEdge } from '../../ui/useListEdge';
 import { BoardRow } from './BoardRow';
 import type { MenuOpenAt } from './useRowMenu';
 import { minutesText, type Lane } from './model';
+import { useLaneGrow, type LaneGrow } from './useLaneGrow';
+
+/** A lane on its own (no board around it) never grows. */
+const STILL: LaneGrow = { grown: null, setGrown: () => {}, pointed: null, setPointed: () => {}, held: null, covered: true };
 
 /**
  * One quadrant lane: a header with the count and the time total, then the rows. A lane that holds more
  * than fits scrolls (the wall's shared bar) and fades along its foot, as the wall's other lists do, while
- * more rows wait below; a lane that fits, or is scrolled to its end, has no fade.
+ * more rows wait below; a lane that fits, or is scrolled to its end, has no fade. Pointed at, a lane that
+ * holds more than fits grows down over the horizon (useLaneGrow).
  */
 export function BoardLane({
   lane,
@@ -21,6 +27,7 @@ export function BoardLane({
   onChecklist,
   checklistId = null,
   saving,
+  grow = STILL,
 }: {
   lane: Lane;
   now: number;
@@ -38,12 +45,19 @@ export function BoardLane({
   checklistId?: string | null;
   /** True for a task with a menu write running (its row shows a saving cue). */
   saving?: (id: string) => boolean;
+  /** Which lane is grown, and what holds it. */
+  grow?: LaneGrow;
 }) {
   const edge = useListEdge([lane.tasks, marks, pendingIds]);
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [list, setList] = useState<HTMLElement | null>(null);
+  const { growPx, handlers, onScroll } = useLaneGrow(lane.id, el, list, [lane.tasks, marks, pendingIds], grow);
+  const { ref: edgeRef } = edge;
+  const listRef = useCallback((ul: HTMLElement | null) => (setList(ul), edgeRef(ul)), [edgeRef]);
 
   return (
     // tabIndex -1: focus lands on the lane after a save when the saved task left the board.
-    <section className="tb-lane" data-lane={lane.id} aria-label={lane.title} tabIndex={-1}>
+    <section className={`tb-lane${growPx > 0 ? ' grown' : ''}`} style={growPx > 0 ? ({ '--grow': `${growPx}px` } as CSSProperties) : undefined} data-lane={lane.id} aria-label={lane.title} tabIndex={-1} ref={setEl} {...handlers}>
       <header className="tb-hd">
         <span className="tb-name">{lane.title}</span>
         <span className="tb-tot">
@@ -54,7 +68,7 @@ export function BoardLane({
         {lane.tasks.length === 0 ? (
           <p className="tb-empty">Nothing here</p>
         ) : (
-          <ul className={`tb-list ${edge.className}`} ref={edge.ref} onScroll={edge.onScroll}>
+          <ul className={`tb-list ${edge.className}`} ref={listRef} onScroll={() => (onScroll(), edge.onScroll())}>
             {lane.tasks.map((task) => (
               <BoardRow
                 key={task.id}

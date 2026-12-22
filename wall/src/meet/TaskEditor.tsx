@@ -1,5 +1,6 @@
 import { IconCalendar, IconCheck, IconClock, IconExternalLink, IconMicrophone, IconPlus, IconX } from '@tabler/icons-react';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useListEdge } from '../ui/useListEdge';
 import type { TaskTag } from '../tasks/model';
 import { TagGlyph } from '../tasks/tagIcons';
 import { tagVars } from '../tasks/tagStyle';
@@ -40,6 +41,8 @@ export interface TaskEditorProps {
   patch?: { key: number; fields: Partial<TaskDraft> } | null;
   /** Told the current draft on every change, so a caller that saves from outside the form (a question in the foot) saves what is shown. */
   onDraft?: (draft: TaskDraft) => void;
+  /** In a card too short for every field (Meet's right card): the fields scroll between the title and the footer, which stay put. */
+  scrolls?: boolean;
 }
 
 /**
@@ -66,6 +69,7 @@ export function TaskEditor({
   below,
   patch = null,
   onDraft,
+  scrolls = false,
 }: TaskEditorProps) {
   const [d, setD] = useState<TaskDraft>(initial);
   const patchKey = patch?.key;
@@ -76,6 +80,7 @@ export function TaskEditor({
     onDraft?.(d);
   }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tagMenu, setTagMenu] = useState(false);
+  const edge = useListEdge([d, tagMenu]);
   const id = useId();
   const picks = useMemo(() => duePicks(now), [now]);
   const problem = problemOf ? problemOf(d) : draftProblem(d, { lists, tags }, now);
@@ -85,7 +90,7 @@ export function TaskEditor({
   const addable = tags.filter((t) => !d.tags.some((k) => k.toLowerCase() === (t.key ?? t.label).toLowerCase()));
 
   return (
-    <section className="mtk-editor" aria-label={heading}>
+    <section className={`mtk-editor${scrolls ? ' scrolls' : ''}`} aria-label={heading}>
       <header className="mtk-ed-head">
         <h3 className="mtk-ed-title">{heading}</h3>
         {source && (
@@ -99,7 +104,7 @@ export function TaskEditor({
         </button>
       </header>
       <input className="mtk-ed-name" aria-label="Title" value={d.title} maxLength={200} onChange={(e) => put({ title: e.target.value })} />
-      <div className="mtk-ed-grid">
+      <div className={`mtk-ed-grid${scrolls ? ` ${edge.className} sb-fade-top` : ''}`} ref={scrolls ? edge.ref : undefined} onScroll={scrolls ? edge.onScroll : undefined}>
         <div className="mtk-ed-col">
           <Field label="Due" htmlFor={`${id}-due`}>
             <div className="mtk-input">

@@ -707,6 +707,88 @@
   color: var(--dim);
 }
 
+/* The form in Meet's right card, which is shorter than its fields (TaskEditor `scrolls`): the fields scroll between the title
+   and the footer, so nothing runs under the keys; every text is 16 px or more, and a box grows with its words. It starts where
+   the Follow-ups list does. */
+.mtk-editor.scrolls {
+  flex: 1;
+  height: auto;
+  margin-top: 14px;
+}
+.mtk-editor.scrolls > :not(.mtk-ed-grid) {
+  flex: none;
+}
+.mtk-editor.scrolls .mtk-ed-name,
+.mtk-editor.scrolls .mtk-select {
+  text-overflow: ellipsis;
+}
+.mtk-editor.scrolls .mtk-ed-grid {
+  --sb-fade: 28px;
+  flex: 0 1 auto;
+  align-content: start;
+  overflow: hidden auto;
+}
+.mtk-editor.scrolls .mtk-label {
+  font-size: 16px;
+  line-height: 20px;
+  letter-spacing: 0.06em;
+}
+.mtk-editor.scrolls .mtk-chip {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 16px;
+}
+.mtk-editor.scrolls :is(.mtk-allday, .mtk-ed-note, .mtk-ed-problem) {
+  font-size: 16px;
+  line-height: 20px;
+}
+.mtk-editor.scrolls .mtk-quads {
+  grid-auto-rows: 1fr;
+}
+.mtk-editor.scrolls .mtk-quad {
+  height: auto;
+  min-height: 60px;
+  padding: 6px 10px;
+}
+.mtk-editor.scrolls .mtk-quad-label {
+  align-self: start;
+  font-size: 16px;
+  line-height: 19px;
+}
+.mtk-editor.scrolls .mtk-select {
+  width: 100%;
+}
+.mtk-editor.scrolls :is(.mtk-tag, .mtk-tag-add, .mtk-tag-menu button) {
+  height: auto;
+  min-height: 28px;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 14px;
+  font-size: 16px;
+  line-height: 20px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.mtk-editor.scrolls :is(.mtk-tag, .mtk-tag-menu button) > :is(i, .mtk-tag-ic, button) {
+  flex: none;
+}
+/* Opens over the fields above it, inside the part that scrolls. */
+.mtk-editor.scrolls .mtk-tag-menu {
+  right: 0;
+  max-height: 170px;
+}
+.mtk-editor.scrolls .mtk-tag-menu button {
+  flex: none;
+}
+/* What stops a save has its own line over the keys. */
+.mtk-editor.scrolls .mtk-ed-foot {
+  flex-wrap: wrap;
+}
+.mtk-editor.scrolls .mtk-ed-problem {
+  flex: 1 0 100%;
+  order: -1;
+}
+
 /* Ask's task card */
 .mtk-ask {
   display: flex;

@@ -24,7 +24,7 @@ export interface HoverHoldOptions {
 
 /**
  * A hold that is on while the pointer or keyboard focus is inside `el`: it turns on after `openMs`, and turns off
- * `closeMs` after the pointer and keyboard focus have both left (focus a mouse click left behind does not hold it). The Watch list card's grow and Unwind's work layer share it.
+ * `closeMs` after the pointer and keyboard focus have both left (focus a mouse click left behind does not hold it). The Watch list card's grow, a Tasks lane's grow and Unwind's work layer share it.
  */
 export function useHoverHold(el: HTMLElement | null, { openMs, closeMs, enabled, focusOpens = false, held = false }: HoverHoldOptions) {
   const [active, setActive] = useState(false);
@@ -46,7 +46,7 @@ export function useHoverHold(el: HTMLElement | null, { openMs, closeMs, enabled,
       clear(closeT);
       const f = focusTo === undefined ? document.activeElement : focusTo;
       if (holding.current || inside.current || (el && f && f !== document.body && el.contains(f) && keyboardFocus(f))) return;
-      closeT.current = setTimeout(() => setActive(false), closeMs);
+      closeT.current = setTimeout(() => ((closeT.current = null), setActive(false)), closeMs);
     },
     [el, closeMs],
   );
@@ -81,9 +81,26 @@ export function useHoverHold(el: HTMLElement | null, { openMs, closeMs, enabled,
     setActive(true);
     arm();
   };
+  /** Turns it off now, wherever the pointer and focus are; the next time either arrives it starts again. A pointer that has just arrived keeps its wait to open. */
+  const close = () => {
+    clear(closeT);
+    setActive(false);
+  };
+  /** After something inside `el` changed: a focused element that was removed sends no blur, so with nothing left holding it the wait to close starts here. */
+  const recheck = () => {
+    if (active && !closeT.current) arm();
+  };
+  /** True while keyboard focus is inside `el`. */
+  const focused = () => {
+    const f = document.activeElement;
+    return !!el && !!f && el.contains(f) && keyboardFocus(f);
+  };
   return {
     active: active && enabled,
     open,
+    close,
+    recheck,
+    focused,
     handlers: {
       onPointerEnter: () => {
         inside.current = true;

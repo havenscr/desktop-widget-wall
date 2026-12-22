@@ -95,6 +95,17 @@ function measureOnAirLive() {
       }
     }
   }
+  // The small clock at the top of the page: its right edge is the left column's, clear of the reason above it and of the timer's heading and time.
+  const clock = root.querySelector('.oa2-clock .meet-time');
+  if (!clock) fails.push('on air live: the clock is missing');
+  else {
+    const b = clock.getBoundingClientRect();
+    if (Math.abs(b.right - 764) > 1) fails.push('on air live: the clock ends at x ' + r1(b.right) + ' and should end at the left column edge, x 764');
+    for (const c of root.querySelectorAll('.oa2-why, .oa2-showtimer .k, .oa2-showtimer .oa-time, .oa2-showtimer button, .oa2-showtimer .oa2-sub')) {
+      const cb = c.getBoundingClientRect();
+      if (b.left < cb.right && cb.left < b.right && b.top < cb.bottom && cb.top < b.bottom) fails.push('on air live: the clock overlaps ' + (String(c.className).split(' ')[0] || c.tagName));
+    }
+  }
   // The run line is not drawn without parts.
   if (run && !hasParts && runShown) fails.push('on air live: the run line is shown with no parts');
   // The handle sits in the gap between the two panels, and only when both show.
@@ -500,6 +511,7 @@ export default {
       },
     },
     breaks: {
+      'onair-clock-low': { css: '.oa2-clock { left: 300px !important; top: 90px !important; }', expect: /^ *FAIL on air live: the clock ends at x/m, appliesTo: isNamed('live with comments') },
       'onair-chm-clipped': { css: '.oa2-chm { right: auto !important; left: 200px !important; }', expect: /^ *FAIL on air live: the channel menu is clipped by its card/m, appliesTo: isNamed('channel menu open, first time') },
       'onair-cm-cut': { css: '.oa2-cm-t { overflow: hidden !important; height: 20px !important; }', expect: /^ *FAIL on air live: a comment row text is cut/m, appliesTo: isNamed('busy chat') },
       'onair-cm-nofade': { css: ".oa2-cms[data-above] { mask-image: none !important; -webkit-mask-image: none !important; }", expect: /^ *FAIL on air live: a comment row is cut at the top of the list without a fade/m, appliesTo: isNamed('newest comment taller than the list') },

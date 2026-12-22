@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { HIDDEN_NAMED, MIN_CHIP_PX, MORE_GAP, MORE_MIN_PX, hiddenNames, allDayChips, allDayText, allDayWidth, chipLayout, chips, focusBars, isAllDay, isLate, needleTip, hourLabels, hourText, labelBox, handleX, HANDLE_W, needle, RIBBON_WIDTH, RX, shortTime, skyGradient, sunLabels, sunMarkerBox, RIBBON_LABEL_TOP, spillTitles, SIDE_GAP, CORNER_LEFT, textWidth, type Chip, SUN_MARKER_W, ticks, wallHour } from './model';
+import { HIDDEN_NAMED, MIN_CHIP_PX, MORE_GAP, MORE_MIN_PX, hiddenNames, allDayChips, allDayText, allDayWidth, chipLayout, chips, focusBars, isAllDay, isLate, needleTip, hourLabels, hourText, labelBox, handleX, HANDLE_W, needle, RIBBON_WIDTH, RX, shortTime, skyGradient, sunLabels, sunMarkerBox, RIBBON_LABEL_TOP, spillTitles, dotCategory, SIDE_GAP, CORNER_LEFT, textWidth, type Chip, SUN_MARKER_W, ticks, wallHour } from './model';
 import { sunTimes } from './sun';
 import { useFixedClock, usePacificTime } from './testZone';
 
@@ -547,8 +547,7 @@ it('writes a narrow chip title beside it when there is room, else leaves it to t
   const now = t('08:00');
   const laid = (rows: { key: string; title: string; start: string; end: string }[]) => {
     const { shown, more, allDay } = chipLayout(chips(rows.map((r) => ({ ...r, start: iso(r.start), end: iso(r.end) })), now));
-    const blockers = [...shown.map((c) => c.x), ...more.map((m) => m.x), ...(allDay ? [allDay.x] : [])];
-    return { shown, spills: spillTitles(shown, blockers, []) };
+    return { shown, spills: spillTitles(shown, [...more.map((m) => m.x), ...(allDay ? [allDay.x] : [])]) };
   };
   const roomy = laid([
     { key: 's', title: 'Standup', start: '09:00', end: '09:15' },
@@ -557,7 +556,6 @@ it('writes a narrow chip title beside it when there is room, else leaves it to t
   const s = roomy.shown.find((c) => c.key === 's')!;
   expect(s.narrow).toBe(true);
   const side = roomy.spills.get('s')!;
-  expect(side.mode).toBe('side');
   expect(side.x).toBe(s.x + s.width + SIDE_GAP);
   expect(side.x + side.width).toBeLessThanOrEqual(RX(10));
   // A title too long for the gap is not cut to fit: it is not written beside (the hover has it).
@@ -565,12 +563,12 @@ it('writes a narrow chip title beside it when there is room, else leaves it to t
     { key: 's', title: 'Standup with a title far longer than the gap before the next chip', start: '09:00', end: '09:15' },
     { key: 'r', title: 'Design review', start: '10:00', end: '11:00' },
   ]);
-  expect(longer.spills.get('s')?.mode).not.toBe('side');
+  expect(longer.spills.get('s')).toBeUndefined();
   const tight = laid([
     { key: 's', title: 'Standup', start: '09:00', end: '09:15' },
     { key: 'r', title: 'Design review', start: '09:20', end: '11:00' },
   ]);
-  expect(tight.spills.get('s')?.mode).not.toBe('side');
+  expect(tight.spills.get('s')).toBeUndefined();
 });
 
 it('draws the agent bars and focus line dimmed only after 9 PM', () => {
@@ -611,37 +609,78 @@ it('marks a chip narrower than 44 px as narrow', () => {
 
 it('a long title beside its chip is refused by the needle and by a fold or "+N" chip that comes too soon', () => {
   const chip = { key: 'a', title: 'A very long meeting title that needs room', x: 400, width: 60, state: 'next', live: false, lane: 0, lanes: 1, narrow: false, start: 0, end: 1, accountId: null, canOpen: false, category: null } as Chip;
-  const free = spillTitles([chip], [chip.x], [], [], 2000).get('a')!;
-  expect(free.mode).toBe('side');
+  const free = spillTitles([chip], [], [], 2000).get('a')!;
   expect(free.x).toBe(chip.x + chip.width + SIDE_GAP);
-  // The needle stands where the label would run: no side label (it drops to the second row or stays faded).
-  expect(spillTitles([chip], [chip.x], [], [{ x: free.x + 20, width: 12 }], 2000).get('a')?.mode).not.toBe('side');
+  // The needle stands where the label would run: no side label (it stays faded in the chip).
+  expect(spillTitles([chip], [], [{ x: free.x + 20, width: 12 }], 2000).get('a')).toBeUndefined();
   // A fold chip or a "+N" chip starts before the label would end: same.
-  expect(spillTitles([chip], [chip.x, free.x + 30], [], [], 2000).get('a')?.mode).not.toBe('side');
+  expect(spillTitles([chip], [free.x + 30], [], 2000).get('a')).toBeUndefined();
 });
 
 it('a chip just under 44 px wide with a short title still gets its title written out (it never shows inside)', () => {
   const chip = { key: 'n', title: 'Sync', x: 400, width: 42, state: 'next', live: false, lane: 0, lanes: 1, narrow: true, start: 0, end: 1, accountId: null, canOpen: false, category: null } as Chip;
-  const out = spillTitles([chip], [chip.x], [], [], 2000).get('n')!;
-  expect(out.mode).toBe('side');
+  const out = spillTitles([chip], [], [], 2000).get('n')!;
   expect(out.x).toBe(chip.x + chip.width + SIDE_GAP);
+});
+
+it('two chips that start together in different lanes: the one in the same lane still stops the name', () => {
+  const mk = (key: string, x: number, width: number, lane: number) => ({ key, title: key === 'a' ? 'Standup with the platform team' : 'Sync', x, width, state: 'next', live: false, lane, lanes: 2, narrow: width < 44, start: 0, end: 1, accountId: null, canOpen: false, category: null }) as Chip;
+  const a = mk('a', 400, 30, 0);
+  const upper = mk('b', 480, 200, 0);
+  const lower = mk('c', 480, 200, 1);
+  expect(spillTitles([a, upper, lower], [], [], 2000).has('a')).toBe(false);
+  expect(spillTitles([a, lower], [], [], 2000).has('a')).toBe(true);
+});
+
+it('a wide chip in a two lane stack follows the same rule: inside when the name fits at 13 px, else beside it at 16 px, else shortened', () => {
+  const mk = (title: string, width: number, over: Partial<Chip> = {}) => ({ key: 'a', title, x: 400, width, state: 'next', live: false, lane: 0, lanes: 2, narrow: false, start: 0, end: 1, accountId: null, canOpen: false, category: null, ...over }) as Chip;
+  const name = 'Design review with the platform team';
+  const inside = Math.ceil(textWidth(name, 13));
+  const beside = Math.ceil(textWidth(name, 16));
+  expect(spillTitles([mk(name, inside + 16)], [], [], 2000).size).toBe(0);
+  const cut = mk(name, inside + 15);
+  expect(spillTitles([cut], [], [], 2000).get('a')).toEqual({ x: 400 + cut.width + SIDE_GAP, width: beside });
+  // The bar of a category takes 6 px more of the chip.
+  expect(spillTitles([mk(name, inside + 16, { category: { name: 'Client', tone: 'blue' } as unknown as Chip['category'] })], [], [], 2000).has('a')).toBe(true);
+  // No clear track after it: the name stays in its chip and shortens.
+  expect(spillTitles([cut], [400 + cut.width + 40], [], 2000).size).toBe(0);
+});
+
+it('a livestream with a category dot counts the dot before its name when it asks whether the name fits inside', () => {
+  const title = 'Livestream: weekly build';
+  const mk = (over: Partial<Chip>) => ({ key: 'a', title, x: 400, width: Math.ceil(textWidth(title, 17)) + 22, state: 'next', live: true, lane: 0, lanes: 1, narrow: false, start: 0, end: 1, accountId: null, canOpen: false, category: null, ...over }) as Chip;
+  const category = { name: 'Studio', tone: 'preset4' } as Chip['category'];
+  const plain = mk({});
+  // Just wide enough without a dot; the dot takes 18 px, so the name goes beside until the chip is that much wider.
+  expect(spillTitles([plain], []).has('a')).toBe(false);
+  expect(spillTitles([mk({ category })], []).get('a')?.x).toBe(400 + plain.width + SIDE_GAP);
+  expect(spillTitles([mk({ category, width: plain.width + 18 })], []).has('a')).toBe(false);
+  expect(dotCategory(mk({ category }))).toBe(category);
+  expect(dotCategory(mk({ category, narrow: true }))).toBeNull();
+  expect(dotCategory(mk({ category, live: false }))).toBeNull();
+});
+
+it('under the all-day bar a chip is measured at the 16 px it is drawn in', () => {
+  const title = 'Design review with the platform team';
+  const c = { key: 'a', title, x: 400, width: Math.ceil(textWidth(title, 16)) + 22, state: 'next', live: false, lane: 0, lanes: 1, narrow: false, start: 0, end: 1, accountId: null, canOpen: false, category: null } as Chip;
+  expect(spillTitles([c], [], [], 2000).has('a')).toBe(true);
+  expect(spillTitles([c], [], [], 2000, 16).has('a')).toBe(false);
 });
 
 it('a stacked narrow chip measures its title at 16 px, and the next thing in its own lane, the needle and the corner stop it', () => {
   const mk = (over: Partial<Chip>) => ({ key: 'a', title: 'Standup with the platform team', x: 400, width: 30, state: 'next', live: false, lane: 1, lanes: 2, narrow: true, start: 0, end: 1, accountId: null, canOpen: false, category: null, ...over }) as Chip;
   const a = mk({});
-  const free = spillTitles([a], [a.x], [], [], 2000).get('a')!;
-  expect(free.mode).toBe('side');
+  const free = spillTitles([a], [], [], 2000).get('a')!;
   expect(free.width).toBe(Math.ceil(textWidth(a.title, 16)));
   // The other lane's chip starts inside the label: it is a different row, so the label stays.
   const other = mk({ key: 'b', x: free.x + 20, width: 200, lane: 0, narrow: false });
-  expect(spillTitles([a, other], [a.x, other.x], [], [], 2000).get('a')?.mode).toBe('side');
-  // The same lane's chip does stop it, and a stacked lane has no second row.
+  expect(spillTitles([a, other], [], [], 2000).get('a')).toBeDefined();
+  // The same lane's chip does stop it.
   const same = mk({ key: 'b', x: free.x + 20, width: 200, lane: 1, narrow: false });
-  expect(spillTitles([a, same], [a.x, same.x], [], [], 2000).has('a')).toBe(false);
+  expect(spillTitles([a, same], [], [], 2000).has('a')).toBe(false);
   // The needle line.
-  expect(spillTitles([a], [a.x], [], [{ x: free.x + 20, width: 12 }], 2000).has('a')).toBe(false);
+  expect(spillTitles([a], [], [{ x: free.x + 20, width: 12 }], 2000).has('a')).toBe(false);
   // The corner button's edge.
   const edge = mk({ x: CORNER_LEFT - 100 });
-  expect(spillTitles([edge], [edge.x], []).has('a')).toBe(false);
+  expect(spillTitles([edge], []).has('a')).toBe(false);
 });

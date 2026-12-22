@@ -1,5 +1,5 @@
 // The Tasks place (screens/TasksPlace.tsx, tasks/board/): four quadrant lanes beside the left column (the Overdue and Due today count cards, Free today, Create a Task). The lanes must sit inside the top band
-// (above the thin day line), be one height, 16 px apart and fill the width; every text 16 px or larger; labels whole (never wrapped, never an ellipsis);
+// (above the thin day line), be one height, 16 px apart and fill the width (the one lane the pointer rests on grows over the scene by the rows still hidden below it: to 588 px, less when less is hidden, not at all at the end of its rows); every text 16 px or larger; labels whole (never wrapped, never an ellipsis);
 // every card one height (two lines, 66 px and its rule) with a list dot; a card's title is two lines at most and a longer one fades at the end of line two (a mask,
 // never dots); a lane that holds more than fits scrolls under the wall's shared bar and fades at its foot only while more is below. The list menu narrows the
 // lanes; a tap on a card opens the editor over the board, which saves, cancels and keeps a failed save open with its reason. The left column keeps its order and
@@ -9,6 +9,8 @@ const fitQuery = (knobs) => `?hz=work&at=${at}&clock=review&weather=ok&screen=ta
 const ALL = '.tb-chips .tb-chip:nth-child(3)';
 const Q2_FIRST = '.tb-lane[data-lane=q2] .tb-row[data-task=b5] .tb-main';
 const checks = ['.tb', '.tb-lane'];
+// A grown lane leaves the band on purpose; the area's own rule holds its box, so here only its texts and the resting lanes are asked for.
+const GROWN = ['.tb-lane.grown', '.tb-lane:not(.grown)'];
 const TYPE = (text) => 'type:.tb-addtext=' + text;
 const LONG_TEXT = 'Draft the renewal letter for the long lease with every clause from the old contract kept, then send it to the landlord and the two co-signers for review before the end of the month';
 const variant = (name, knobs, extra = {}) => ({ name: 'Tasks, ' + name, q: fitQuery(knobs), checks, ...extra });
@@ -170,10 +172,70 @@ function measureTasks() {
   const boxes = lanes.map((l) => l.getBoundingClientRect());
   const bb = board.getBoundingClientRect();
   // Inside the band, one height, 16 px gutters, the board filling the width.
+  // The lane the pointer rests on, when rows are hidden below it, is the one grown lane; it has its own rules below.
+  const restOn = (/rest:\.tb-lane\[data-lane=(q\d)\]/.exec(new URLSearchParams(location.search).get('click') || '') || [])[1];
+  const grownAt = lanes.findIndex((l) => l.classList.contains('grown'));
   for (const [i, b] of boxes.entries()) {
+    if (i === grownAt) continue;
     if (b.left < 124 - 0.5 || b.right > 2540 + 0.5 || b.top < 19.5 || b.bottom > floor + 0.5) fails.push('tasks: lane ' + (i + 1) + ' at x ' + r1(b.left) + ' to ' + r1(b.right) + ', y ' + r1(b.top) + ' to ' + r1(b.bottom) + ' is outside the band (y 20 to ' + r1(floor) + ')');
   }
-  const heights = boxes.map((b) => b.height);
+  const heights = boxes.filter((_, i) => i !== grownAt).map((b) => b.height);
+  if (lanes.filter((l) => l.classList.contains('grown')).length > 1) fails.push('tasks: more than one lane is grown');
+  if (!restOn && grownAt >= 0 && !lanes[grownAt].contains(document.activeElement)) fails.push('tasks: a lane is grown with no pointer or keyboard focus on it');
+  if (restOn) {
+    const i = lanes.findIndex((l) => l.getAttribute('data-lane') === restOn);
+    const list = lanes[i].querySelector('.tb-list');
+    const last = list && list.lastElementChild;
+    const rest = boxes[(i + 1) % 4].height;
+    // What the lane at rest hides below its foot, at the scroll offset the list has.
+    const hidden = last ? last.offsetTop + last.offsetHeight - list.scrollTop - (rest - lanes[i].offsetHeight + list.clientHeight) : 0;
+    const b = boxes[i];
+    // The rows stand where the asked scroll offset put them: growing moved none of them.
+    const asked = Number((/scroll:[^>]*=(\d+)/.exec(new URLSearchParams(location.search).get('click') || '') || [])[1] || 0);
+    const want = last ? Math.min(asked, Math.max(0, last.offsetTop + last.offsetHeight - (rest - lanes[i].offsetHeight + list.clientHeight))) : 0;
+    if (list && Math.abs(list.scrollTop - want) > 1.5) fails.push('tasks: the rows moved ' + r1(list.scrollTop - want) + ' px when the lane grew');
+    if (hidden > 1.5) {
+      const tall = rest + Math.min(158, hidden);
+      if (grownAt !== i) fails.push('tasks: the lane under the pointer hides rows below and did not grow');
+      if (Math.abs(b.height - tall) > 1.5) fails.push('tasks: the grown lane is ' + r1(b.height) + ' px tall, expected ' + r1(tall));
+      if (list.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom > 1.5) fails.push('tasks: the grown lane shows blank under its last row');
+      if (Math.abs(b.top - boxes[(i + 1) % 4].top) > 0.5) fails.push('tasks: the grown lane moved its top edge');
+      const thin = document.querySelector('.rib-line');
+      if (thin && b.bottom > thin.getBoundingClientRect().top + 0.5) fails.push('tasks: the grown lane covers the thin day line');
+      // The Hide screen button lies in front of the lane's last 4 px: its sign stays clear of the lane and its whole box still takes the click.
+      const hide = document.querySelector('.screens-off');
+      const sign = hide && hide.querySelector('svg');
+      if (!sign) fails.push('tasks: the Hide screen button is missing');
+      else {
+        const hb = hide.getBoundingClientRect();
+        const sb = sign.getBoundingClientRect();
+        if (b.left < sb.right && sb.left < b.right && b.bottom > sb.top) fails.push('tasks: the grown lane covers the Hide screen button');
+        const top = document.elementFromPoint((hb.left + hb.right) / 2, hb.top + 2);
+        if (!top || !hide.contains(top)) fails.push('tasks: a click on the top of the Hide screen button lands on something else');
+      }
+      const cs = getComputedStyle(lanes[i]);
+      const alpha = Number((/rgba\([^)]*, ([\d.]+)\)/.exec(cs.backgroundColor) || [])[1] ?? 1);
+      if (alpha < 0.9) fails.push('tasks: the grown lane is see-through (' + alpha + '), so the skyline shows behind its text');
+      if (parseFloat(cs.borderTopLeftRadius) !== 20 || parseFloat(cs.borderBottomRightRadius) !== 20 || parseFloat(cs.borderTopWidth) !== 3) fails.push('tasks: the grown lane lost its round corners or its coloured top edge');
+      // In front of the scene and Watt all the way to its foot, unless a menu lies over it.
+      if (!/ctx:/.test(new URLSearchParams(location.search).get('click') || ''))
+        for (const [x, y] of [[b.left + 24, b.bottom - 6], [(b.left + b.right) / 2, Math.min(560, b.bottom - 6)], [b.right - 24, b.bottom - 6]]) {
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || hit.closest('.tb-lane') !== lanes[i]) { fails.push('tasks: something lies over the grown lane, or cuts it, at x ' + r1(x) + ', y ' + r1(y)); break; }
+        }
+      // A row menu asked for in this lane is open, is that row's own, and (the pointer has left by now) is what keeps the lane grown.
+      const askedRow = (/ctx:([^>]+)/.exec(new URLSearchParams(location.search).get('click') || '') || [])[1];
+      if (askedRow) {
+        const menu = document.querySelector('.tm-menu:not(.tm-fly)');
+        const mb = menu && menu.getBoundingClientRect();
+        const main = document.querySelector(askedRow.trim());
+        if (!mb || mb.width < 1 || mb.height < 1 || getComputedStyle(menu).visibility !== 'visible') fails.push('tasks: the row menu is not open over the grown lane');
+        else if (!main || !lanes[i].contains(main) || menu.getAttribute('aria-label') !== (main.getAttribute('aria-label') || '').replace(/^Edit /, 'Actions for ')) fails.push('tasks: the open row menu is not the one of the row that asked for it');
+      }
+      for (let p = lanes[i].parentElement; p && !p.classList.contains('stage'); p = p.parentElement)
+        if (getComputedStyle(p).overflowY !== 'visible' && p.getBoundingClientRect().bottom < b.bottom - 0.5) { fails.push('tasks: ' + (String(p.className).split(' ')[0] || p.tagName) + ' cuts the foot of the grown lane'); break; }
+    } else if (grownAt >= 0 || Math.abs(b.height - rest) > 1) fails.push('tasks: a lane with no row hidden below grew');
+  }
   if (Math.max(...heights) - Math.min(...heights) > 1) fails.push('tasks: the lanes are ' + heights.map(r1).join(', ') + ' px tall, not one height');
   for (let i = 1; i < boxes.length; i++) {
     const gap = boxes[i].left - boxes[i - 1].right;
@@ -367,7 +429,8 @@ function measureTasks() {
   // with the reason whole.
   {
     const dlg = document.querySelector('.tb-ed-card[role="dialog"]');
-    const opened = /\.tb-main(\s*>>|\s*$)/.test(clickQ);
+    // A right-click on a card opens its row menu, not the editor.
+    const opened = /\.tb-main(\s*>>|\s*$)/.test(clickQ.replace(/ctx:[^>]*/g, ''));
     const saveRun = /mtk-btn-go\s*$/.test(clickQ);
     const cancelRun = /mtk-btn:not\(\.mtk-btn-go\)\s*$/.test(clickQ);
     const failRun = /editfail=1/.test(location.search);
@@ -757,6 +820,14 @@ export default {
       variant('All, big counts (128 and 128)', 'board=big', { click: ALL }),
       variant('Today, the short calendar up', '', { click: 'rest:.t-day >> settle:.main' }),
       variant('All, the short calendar up', 'board=many', { click: ALL + ' >> rest:.t-day >> settle:.main' }),
+      variant('All, pointer on Important, grown', 'board=many', { click: ALL + ' >> rest:.tb-lane[data-lane=q3] >> settle:.main', checks: GROWN, viewportOnly: true, late: true }),
+      variant('All, pointer on Neither, grown', 'board=many', { click: ALL + ' >> rest:.tb-lane[data-lane=q4] >> settle:.main', checks: GROWN, viewportOnly: true, late: true }),
+      variant('All, pointer on Important, grown, Watt behind it', 'board=many&wattspot=1700', { click: ALL + ' >> rest:.tb-lane[data-lane=q3] >> settle:.main', checks: GROWN, viewportOnly: true, late: true }),
+      variant('All, pointer on a grown lane scrolled part way', 'board=many', { click: ALL + ' >> scroll:.tb-lane[data-lane=q3] .tb-list=200 >> rest:.tb-lane[data-lane=q3] >> settle:.main', checks: GROWN, viewportOnly: true, late: true }),
+      variant('All, pointer on a lane scrolled to its end', 'board=many', { click: ALL + ' >> scroll:.tb-lane[data-lane=q3] .tb-list=99999 >> rest:.tb-lane[data-lane=q3] >> settle:.main', viewportOnly: true, late: true }),
+      variant('All, one row too many, pointer on it', 'board=onemore', { click: ALL + ' >> rest:.tb-lane[data-lane=q3] >> settle:.main', checks: GROWN, viewportOnly: true, late: true }),
+      variant('All, a grown lane held by its row menu after the pointer left', 'board=many', { click: ALL + ' >> rest:.tb-lane[data-lane=q3] >> settle:.main >> settle:.main >> settle:.main >> ctx:.tb-lane[data-lane=q3] .tb-row:nth-child(4) .tb-main >> leave:.tb-lane[data-lane=q3]', checks: GROWN, viewportOnly: true, late: true }),
+      variant('All, pointer on a lane whose rows fit', 'board=many', { click: ALL + ' >> rest:.tb-lane[data-lane=q1] >> settle:.main', late: true }),
       variant('All, a lane overflows, scrolled part way', 'board=many', { click: ALL + ' >> scroll:.tb-lane[data-lane=q3] .tb-list=200' }),
       variant('All, a lane overflows, scrolled to its end', 'board=many', { click: ALL + ' >> scroll:.tb-lane[data-lane=q3] .tb-list=99999' }),
       variant('Add box, a long typed title', '', { click: TYPE(LONG_TEXT) }),
@@ -798,6 +869,17 @@ export default {
       },
     },
     breaks: {
+      'tasktab-grow-short': { css: '.tb-lane.grown { height: 520px !important; }', expect: /^ *FAIL tasks: the grown lane is 520 px tall, expected 588/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on Important, grown' },
+      'tasktab-grow-over-line': { css: '.tb-lane.grown { height: 640px !important; }', expect: /^ *FAIL tasks: the grown lane covers the thin day line/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on Important, grown' },
+      'tasktab-grow-under-hide': { css: '.so-layer { z-index: -1 !important; }', expect: /^ *FAIL tasks: a click on the top of the Hide screen button lands on something else/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on Neither, grown' },
+      'tasktab-grow-over-hide': { css: '.tb-lane.grown { height: 610px !important; }', expect: /^ *FAIL tasks: the grown lane covers the Hide screen button/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on Neither, grown' },
+      'tasktab-grow-see-through': { css: '.tb-lane.grown { background-color: rgba(10, 7, 28, 0.5) !important; }', expect: /^ *FAIL tasks: the grown lane is see-through/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on Important, grown' },
+      'tasktab-grow-cut': { css: '.tb-lanes { overflow: hidden !important; }', expect: /^ *FAIL tasks: (something lies over the grown lane, or cuts it|tb-lanes cuts)/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on Important, grown' },
+      'tasktab-grow-corners': { css: '.tb-lane.grown { border-radius: 0 !important; }', expect: /^ *FAIL tasks: the grown lane lost its round corners/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on Neither, grown' },
+      'tasktab-grow-no-menu': { css: '.tm-menu { display: none !important; }', expect: /^ *FAIL tasks: the row menu is not open over the grown lane/m, appliesTo: (v) => v.name === 'Tasks, All, a grown lane held by its row menu after the pointer left' },
+'tasktab-grow-at-end': { css: '.tb-lane[data-lane=q3] { height: 588px !important; }', expect: /^ *FAIL tasks: (a lane with no row hidden below grew|the rows moved)/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on a lane scrolled to its end' },
+      'tasktab-grow-blank': { css: '.tb-lane.grown { height: 588px !important; }', expect: /^ *FAIL tasks: the grown lane shows blank under its last row/m, appliesTo: (v) => v.name === 'Tasks, All, one row too many, pointer on it' },
+      'tasktab-grow-moves-others': { css: '.tb-lanes { grid-template-rows: auto !important; } .tb-lane { height: auto !important; min-height: 588px !important; }', expect: /^ *FAIL tasks: lane \d at x .* is outside the band/m, appliesTo: (v) => v.name === 'Tasks, All, pointer on Important, grown' },
       'tasktab-card-heights-differ': {
         css: '.tb-row[data-task=b5] .tb-main { height: 90px !important; }',
         expect: /^ *FAIL tasks: the closed cards are not one height/m,

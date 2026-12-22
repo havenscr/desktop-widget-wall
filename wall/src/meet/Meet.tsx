@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { formatClock } from '../clock/format';
+import { SmallClock } from '../clock/SmallClock';
 import { useDayFeed } from '../ribbon/useDayEvents';
 import { usePlaceStore } from '../state/places';
 import { useSignalStore } from '../signals/store';
@@ -100,7 +100,6 @@ function EmptyHero({ m }: { m: MeetState }) {
 /** The last known meeting when no account can be read: dimmed, marked "as of", no countdown, no keys. */
 function StaleHero({ m, meeting, label, at }: { m: MeetState; meeting: Meeting; label: string; at: number }) {
   const trouble = troubleLine(m.data?.accounts ?? []);
-  const clock = formatClock(new Date(m.now));
   return (
     <div className="meet-hero dimmed" aria-label="Next meeting" data-tone="stale">
       <div className="meet-hero-st">
@@ -108,10 +107,7 @@ function StaleHero({ m, meeting, label, at }: { m: MeetState; meeting: Meeting; 
           <i aria-hidden="true" />
           Last known meeting
         </span>
-        <span className="meet-time">
-          {clock.time}
-          <small>{clock.meridiem}</small>
-        </span>
+        <SmallClock now={m.now} />
       </div>
       <div className="meet-hero-title" data-long={meeting.title.length > 50 ? 'true' : undefined} {...tip(meeting.title)}>
         {meeting.title}
