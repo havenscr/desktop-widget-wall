@@ -2065,7 +2065,7 @@ body[data-perf='off'] .tb-ed-veil {
 }
 .tb-ed-card .mtk-ed-hint {
   /* 16 x 1.36 is 21.76; 22 wraps "To put it back in the default list, use AE Tasks" onto a second line. */
-  font-size: var(--fs-22);
+  font-size: var(--fs-list-hint);
 }
 .tb-ed-foot {
   display: flex;

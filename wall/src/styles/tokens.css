@@ -132,10 +132,12 @@
   --fs-help: 23px;
   --fs-agenda: 25px;
   --fs-list: 26px;
-  /* Two sizes kept as designed. The names under the rail icons were drawn at 12.5 and the rail check holds them there: at 12
-     all of them get smaller. A long meeting title is fitted at 32 to its three or four lines. */
+  /* Three sizes kept as designed. The names under the rail icons were drawn at 12.5 and the rail check holds them there: at 12
+     all of them get smaller. A long meeting title is fitted at 32 to its three or four lines.
+     The list hint in the task editor wraps at 22, and the editor then scrolls. */
   --fs-rail: 12.5px;
   --fs-long-title: 32px;
+  --fs-list-hint: 21.5px;
   /* Large display sizes (clocks, countdowns, the longest headings): each keeps its own size. */
   --fs-big-34: 34px;
   --fs-big-36: 36px;
