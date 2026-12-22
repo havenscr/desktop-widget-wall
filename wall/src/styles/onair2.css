@@ -504,7 +504,7 @@
 .oa2-rb-err { font: 400 var(--fs-16)/21px var(--body); color: var(--amber); white-space: nowrap; }
 .oa2-rb-sub { font: 400 var(--fs-16)/21px var(--body); color: var(--dim); white-space: nowrap; }
 .oa2-rb-done { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: var(--r-12); border: 1px solid rgba(93, 242, 182, 0.5); background: rgba(93, 242, 182, 0.08); font: 400 var(--fs-18)/1 var(--body); white-space: nowrap; }
-.oa2-rb-done svg { color: var(--mint, var(--mint)); flex: none; }
+.oa2-rb-done svg { color: var(--mint); flex: none; }
 @media (prefers-reduced-motion: reduce) { .oa2-rb-undo::before { transition: none; } }
 .oa2-cq { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; color: var(--dim); }
 .oa2-cq > svg { color: var(--dim); }
