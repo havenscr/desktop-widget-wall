@@ -2513,8 +2513,19 @@ button.meet-sec-last:hover .meet-sec-bul {
   margin-top: 0;
 }
 /* Follow-ups under the panel's tabs start where the Today list does. */
+/* The list gives way and scrolls, so the keys under it are never cut. */
 .ask-panel > .mtk-fu {
   margin-top: 14px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ask-panel .mtk-fu-list {
+  flex: 0 1 auto;
+}
+.ask-panel .mtk-fu .mtk-foot {
+  flex: none;
 }
 .mtk-fu .mtk-row-due {
   font-size: 16px;
