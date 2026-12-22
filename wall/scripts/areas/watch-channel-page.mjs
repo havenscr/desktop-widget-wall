@@ -28,7 +28,7 @@ const WANT = {
   [NAMES]: { page: false, names: true },
   [BUSY]: { page: true, tab: 'uploads', rows: true, back: true, busy: true },
   [NOWPLAYING]: { page: true, tab: 'uploads', rows: true, back: false },
-  [NAMESSMALL]: { page: false, names: true },
+  [NAMESSMALL]: { page: false, names: true, small: true },
 };
 // The mixed search draws a few hundred milliseconds after the page is up, and fit-check has no wait step: a click step is
 // repeated (steps run 300 ms apart), so the first one that finds its button opens the page and the rest find none.
@@ -181,7 +181,7 @@ function measurePage() {
   for (const e of root.querySelectorAll('*')) {
     if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
   }
-  return { card: true, page: !!page, tab, rows, back, whole, chips, cutName, cutTitle, names, busy: window.__wchanpageBusy || 0, fails };
+  return { card: true, page: !!page, tab, rows, back, whole, chips, cutName, cutTitle, names, small: !!document.querySelector('.ws-grid.small'), busy: window.__wchanpageBusy || 0, fails };
 }
 
 export default {
@@ -223,6 +223,7 @@ export default {
         } else {
           if (m.page) fails.push('the page opened on the results');
           if (want.names && m.names === 0) fails.push('no channel name buttons on the results');
+          if (want.names && m.small !== !!want.small) fails.push('the ' + (want.small ? 'small' : 'large') + ' pictures did not open');
         }
         for (const f of fails) emit(`  FAIL watch channel page: ${f}`);
         if (fails.length) return true;

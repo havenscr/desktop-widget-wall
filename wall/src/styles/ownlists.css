@@ -890,6 +890,14 @@ button.own-v.bad {
 .ws-wide.on {
   border-color: #1fd3c8;
 }
+/* The switch clips what is outside it: the ring is drawn inside each button. */
+.ws-seg button:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+}
+.ws-seg button.on:focus-visible {
+  outline-color: #0b0a18;
+}
 .ws-wide.on,
 .ws-seg button.on {
   background: #1fd3c8;

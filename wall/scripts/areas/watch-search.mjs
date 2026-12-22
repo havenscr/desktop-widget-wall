@@ -50,6 +50,8 @@ function measureWatchSearch() {
     if (lefts.size !== cols) fails.push('the ' + (small ? 'small' : 'large') + ' pictures have ' + lefts.size + ' columns (' + cols + ')');
     for (const t of ws.querySelectorAll('.ws-grid .ws-thumb')) { const b = t.getBoundingClientRect(); if (Math.abs(b.height - (b.width * 9) / 16) > 1) { fails.push('a picture is ' + r0(b.width) + ' by ' + r0(b.height) + ' (16:9)'); break; } }
     for (const t of ws.querySelectorAll('.ws-title')) { const b = t.getBoundingClientRect(); if (b.height > 21) { fails.push('a title is more than one line'); break; } }
+    const bare = items.filter((e) => { const b = e.querySelector('.ws-thumb')?.getBoundingClientRect(); return !b || b.width < 1 || b.height < 1; }).length;
+    if (!items.length || bare) fails.push(bare + ' of ' + items.length + ' videos have no picture');
     if (!ws.querySelector('.ws-dur')) fails.push('no duration badge on the pictures');
   }
   // The plus button's frame (shown on hover, focus and while its menu is open: forced here, its place never moves) keeps
@@ -66,6 +68,11 @@ function measureWatchSearch() {
   force.remove();
   for (const sel of ['.ws-bar .ws-n', '.ws-bar .ws-back', '.ws-head .ws-h', '.ws-scroll', '.ws-foot']) if (!ws.querySelector(sel)) fails.push('the results hold no ' + sel);
   for (const sel of ['.mu-sort', '.ws-seg', '.ws-wide']) if (!card.querySelector(':scope > .u-card-head ' + sel)) fails.push('the card head holds no ' + sel);
+  // Each control shows and is the topmost thing at its own centre.
+  for (const e of card.querySelectorAll('.ws-tools button:not(.mu-sortmenu *)')) {
+    const b = e.getBoundingClientRect(); const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    if (getComputedStyle(e).visibility !== 'visible' || !hit || !e.contains(hit)) { fails.push('the control "' + (e.getAttribute('aria-label') || '') + '" is hidden or covered'); break; }
+  }
   if (ws.querySelector('.ws-scroll :is(.mu-sort, .ws-seg, .ws-wide)')) fails.push('a control scrolls away with the results');
   for (const [line, parts] of [['.ws-bar', ['.ws-n', '.ws-back']], ['.u-card-head', ['.u-k', '.mu-sort', '.ws-seg', '.ws-wide']]]) {
     const a = parts.map((s) => card.querySelector(line + ' ' + s)?.getBoundingClientRect()).filter(Boolean);
@@ -160,7 +167,7 @@ function measureSearchMenu() {
     const hit = document.elementFromPoint(x, y);
     if (!hit || !menu.contains(hit)) { fails.push('the topmost thing at the centre of "' + (e.textContent || '').trim().slice(0, 20) + '" is ' + (hit ? String(hit.className || hit.tagName) : 'nothing') + ', not the menu'); break; }
   }
-  return { menu: true, kind, probed, tiles: tiles.length, fails };
+  return { menu: true, kind, probed, tiles: tiles.length, small: !!document.querySelector('.ws-grid.small'), fails };
 }
 
 const Q = (extra = '') => `?${BASE}&wpaste=${encodeURIComponent('synthwave night drive')}${extra}`;
@@ -216,6 +223,7 @@ export default {
         else {
           if (variant.name === PLUSV || variant.name === PLUSLV) { if (m.kind !== 'plus') fails.push('the plus did not open its menu'); }
           else if (m.kind !== 'right-click') fails.push('the right-click did not open its menu');
+          if (m.small !== (variant.name === PLUSLV)) fails.push('the menu opened over ' + (m.small ? 'small' : 'large') + ' pictures');
           if (!m.probed) fails.push('no tile or row could be probed');
         }
         for (const f of fails) emit(`  FAIL watch search menu: ${f}`);
@@ -250,6 +258,8 @@ export default {
       'watchsearch-one-column': { css: '.ws-grid { grid-template-columns: 1fr !important; }', expect: /^ *FAIL watch search: the large pictures have 1 columns/m, appliesTo: (v) => v.name === LARGEV },
       'watchsearch-small-columns': { css: '.ws-grid.small { --ws-cols: 2 !important; }', expect: /^ *FAIL watch search: the small pictures have 2 columns/m, appliesTo: (v) => v.name === SMALLV || v.name === WIDESMALLV },
       'watchsearch-cropped': { css: '.ws-grid .ws-thumb { aspect-ratio: auto !important; height: 100px !important; }', expect: /^ *FAIL watch search: a picture is [\d.]+ by [\d.]+ \(16:9\)/m, appliesTo: (v) => v.name === LARGEV },
+      'watchsearch-no-pictures': { css: '.ws-grid .ws-thumb { display: none !important; }', expect: /^ *FAIL watch search: \d+ of \d+ videos have no picture/m, appliesTo: (v) => v.name === SMALLV },
+      'watchsearch-hidden-tools': { css: '.ws-tools { visibility: hidden !important; }', expect: /^ *FAIL watch search: the control ".*" is hidden or covered/m, appliesTo: (v) => v.name === LARGEV },
       'watchsearch-not-wide': { css: '.w-card.wide { width: 700px !important; }', expect: /^ *FAIL watch search: the card is [\d.]+ px wide \(833\)/m, appliesTo: (v) => v.name === WIDEV },
       'watchsearch-wide-shift': { css: '.w-card.wide { margin-left: -200px !important; }', expect: /^ *FAIL watch search: the card ends at [\d.]+ \(2540\)/m, appliesTo: (v) => v.name === WIDEV },
       'watchsearch-tight-label': { css: '.ws-back { padding: 0 3px !important; }', expect: /^ *FAIL watch search: the label of .* is [\d.]+ px from the button edge/m, appliesTo: (v) => v.name === LARGEV },

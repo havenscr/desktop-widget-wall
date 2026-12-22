@@ -193,6 +193,56 @@ describe('the Watch card search', () => {
     }
   });
 
+  it('keeps the VIDEOS heading in place when the panel widens and narrows', async () => {
+    card();
+    await type('night');
+    await click(mainButton());
+    const el = document.querySelector<HTMLElement>('.ws-scroll')!;
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 430 });
+    let half = 1;
+    // The heading is 380 px down, and 200 px down on the wide panel, whose two shelves share a row; the videos follow it.
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const start = document.querySelector('.w-card.wide') ? 200 : 380;
+      const top = this === el ? 0 : (start + (this.dataset.i !== undefined ? 44 : 0) - el.scrollTop) * half;
+      return { top, bottom: top + 100 * half, left: 0, right: 0, width: this === el ? 494 * half : 0, height: 100, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    });
+    const wide = async () => {
+      await click(screen.getByLabelText('Wide panel'));
+      await act(async () => void fireEvent.scroll(el));
+    };
+    const scroll = async (top: number) => {
+      el.scrollTop = top;
+      await act(async () => void fireEvent.scroll(el));
+    };
+    try {
+      await scroll(380);
+      await wide();
+      expect(el.scrollTop).toBe(200);
+      await wide();
+      expect(el.scrollTop).toBe(380);
+      // At the start of the results nothing moves.
+      await scroll(0);
+      await wide();
+      expect(el.scrollTop).toBe(0);
+      await wide();
+      // A wall drawn at half its size measures half the px; the scroll still moves by the whole of them.
+      half = 0.5;
+      Object.defineProperty(el, 'offsetWidth', { configurable: true, value: 494 });
+      await scroll(380);
+      await wide();
+      expect(el.scrollTop).toBe(200);
+      // A new search keeps nothing of the one before: its results start at the top and stay there.
+      await wide();
+      el.scrollTop = 0;
+      await type('other words');
+      await click(mainButton());
+      await wide();
+      expect(el.scrollTop).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('reads the grid and the list kept before as large and small pictures', () => {
     for (const [kept, view] of [['grid', 'large'], ['list', 'small'], ['large', 'large'], ['small', 'small'], ['other', 'large']] as const) {
       localStorage.setItem(SEARCH_VIEW_KEY, kept);

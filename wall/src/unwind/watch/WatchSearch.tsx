@@ -215,6 +215,13 @@ const VIEWS: { id: SearchView; label: string; tip: string; icon: ReactNode }[] =
   { id: 'small', label: 'Small pictures', tip: 'Small pictures: more videos at once', icon: <IconGridDots size={20} stroke={1.8} aria-hidden="true" /> },
 ];
 
+/** How far `e` starts under the top of the results, in the scroll's own px: the stage is drawn scaled, `scrollTop` is not. */
+function under(el: HTMLElement, e: Element): number {
+  const box = el.getBoundingClientRect();
+  const scale = el.offsetWidth > 0 ? box.width / el.offsetWidth : 1;
+  return (e.getBoundingClientRect().top - box.top) / (scale || 1);
+}
+
 /** Escape goes back to the list, unless a menu is open (it closes first). */
 function escapeSearch(e: KeyboardEvent) {
   if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.w-pop, .u-lib-menu')) {
@@ -278,10 +285,17 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
-  // The first video in view, by its place in the order; null while the first video's top is still in view. A new picture size
-  // or width keeps it (`settled` is where that left the scroll) until the viewer scrolls, so switching back and forth never drifts.
-  const lead = useRef<number | null>(null);
+  // What a new picture size or width keeps in place: once the first video starts to leave, the first video in view, by its place
+  // in the order (moved whole to the top); before that the VIDEOS heading, where it is (`dy` under the results' top); nothing
+  // while the results are at their start or the heading is still below. It stays (`settled` is where the change left the scroll)
+  // until the viewer scrolls, so switching back and forth never drifts.
+  const lead = useRef<{ i: number } | { dy: number } | null>(null);
   const settled = useRef<number | null>(null);
+  // A new search has nothing to keep.
+  useLayoutEffect(() => {
+    lead.current = null;
+    settled.current = null;
+  }, [found]);
   const check = useCallback(() => {
     const el = scroller.current;
     setMore(!!el && el.scrollHeight - el.scrollTop - el.clientHeight > 2);
@@ -289,25 +303,30 @@ export function WatchResults({ host }: { host: HTMLElement | null }) {
     settled.current = null;
     const top = el.getBoundingClientRect().top;
     const items = [...el.querySelectorAll<HTMLElement>('.ws-item')];
-    const i = items.length && items[0]!.getBoundingClientRect().top < top ? items.findIndex((e) => e.getBoundingClientRect().bottom > top) : -1;
-    lead.current = i < 0 ? null : i;
+    if (items.length && under(el, items[0]!) < 0) {
+      const i = items.findIndex((e) => e.getBoundingClientRect().bottom > top);
+      lead.current = i < 0 ? null : { i };
+      return;
+    }
+    const dy = head.current ? under(el, head.current) : Infinity;
+    lead.current = el.scrollTop > 0 && dy < el.clientHeight ? { dy } : null;
   }, []);
-  // A new picture size or width lays the videos out again: the one that led the view leads it still.
+  // A new picture size or width lays the results out again: what led the view leads it still.
   const laid = useRef({ view, wide, sort });
   useLayoutEffect(() => {
     const was = laid.current;
     laid.current = { view, wide, sort };
     const el = scroller.current;
     if (!el || (was.view === view && was.wide === wide && was.sort === sort)) return;
-    const top = el.getBoundingClientRect().top;
     // A new order starts at the first video: the VIDEOS heading moves to the top, as the results it names are new.
     if (was.sort !== sort) {
       settled.current = null;
-      if (head.current) el.scrollTop += head.current.getBoundingClientRect().top - top;
+      if (head.current) el.scrollTop += under(el, head.current);
     } else if (lead.current !== null) {
-      const item = el.querySelector<HTMLElement>(`[data-i="${lead.current}"]`);
+      const kept = lead.current;
+      const item = 'i' in kept ? el.querySelector<HTMLElement>(`[data-i="${kept.i}"]`) : head.current;
       if (item) {
-        el.scrollTop += item.getBoundingClientRect().top - top;
+        el.scrollTop += under(el, item) - ('dy' in kept ? kept.dy : 0);
         settled.current = el.scrollTop;
       }
     }
