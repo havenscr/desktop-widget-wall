@@ -12,8 +12,9 @@ export const KEY_FAILED = 'Could not save the key';
 /**
  * The island's off line with its Connect button. Connect turns into a password field with Save and Cancel; the typed key lives in
  * this field only and is dropped the moment Save succeeds or the field closes. Escape closes the field and nothing else.
+ * `lead`: Connect follows straight after the line, so a dot joins them; in the Meet foot it sits at the far end instead.
  */
-export function BriefConnect({ onChanged }: { onChanged?: () => void }) {
+export function BriefConnect({ onChanged, lead = false }: { onChanged?: () => void; lead?: boolean }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
@@ -59,7 +60,7 @@ export function BriefConnect({ onChanged }: { onChanged?: () => void }) {
   if (!open) {
     return (
       <>
-        <span className="meet-brief-note meet-xs meet-dimline ellipsis">{OFF_LINE} ·</span>
+        <span className="meet-brief-note meet-xs meet-dimline ellipsis">{lead ? `${OFF_LINE} ·` : OFF_LINE}</span>
         <button type="button" className="meet-btn cy meet-retry" onClick={() => setOpen(true)} {...tip(KEY_TIP)}>
           Connect
         </button>
@@ -123,7 +124,7 @@ export function BriefSetup() {
   if (set === null || set || !briefSet) return null;
   return (
     <div className="meet-brief-setup">
-      <BriefConnect />
+      <BriefConnect lead />
     </div>
   );
 }
