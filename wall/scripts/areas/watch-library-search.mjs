@@ -117,7 +117,7 @@ function measureLibrarySearch() {
   // The ring of what plays: drawn over the picture inside its box, and no other shadow or outline of the row outside it.
   const on = [...grid.querySelectorAll('.w-row.on')];
   if (mode === 'large' && on.some((row) => !/\binset\b/.test(getComputedStyle(row.querySelector('.w-thumb'), '::after').boxShadow))) fails.push('the playing ring is not drawn inside its picture');
-  for (const row of on) for (const e of [row, ...row.querySelectorAll('.w-play, .w-thumb')]) {
+  for (const row of on) for (const e of [row, ...row.querySelectorAll('.w-play, .w-thumb, .w-thumbpic')]) {
     const cs = getComputedStyle(e);
     const parts = cs.boxShadow === 'none' ? [] : cs.boxShadow.split(/,(?![^(]*\))/);
     if (parts.some((s) => !/inset/.test(s)) || (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 && parseFloat(cs.outlineOffset) > -parseFloat(cs.outlineWidth) + 0.1)) fails.push('the playing ring is drawn outside its ' + name(e));
@@ -163,7 +163,11 @@ function measureLibraryHistory() {
   Element.prototype.scrollTo = slide;
   const b = box(h); const p = box(lib); const f = box(lib.querySelector('.lib-field'));
   if (Math.abs(b.left - f.left) > 1.5 || Math.abs(b.width - f.width) > 1.5) fails.push('the history is ' + r0(b.width) + ' px wide from ' + r0(b.left - f.left) + ' (the box is ' + r0(f.width) + ')');
-  if (b.top < f.bottom - 0.5 || b.top > f.bottom + 12) fails.push('the history starts ' + r0(b.top - f.bottom) + ' px under the box (0 to 12)');
+  // While the box has something to say (an offer, an error), that line stands between the two.
+  const line = lib.querySelector('.lib-slip');
+  const over = line ? box(line) : f;
+  if (line && (over.top < f.bottom - 0.5 || over.top > f.bottom + 12)) fails.push('the line under the box starts ' + r0(over.top - f.bottom) + ' px under it (0 to 12)');
+  if (b.top < over.bottom - 0.5 || b.top > over.bottom + 12) fails.push('the history starts ' + r0(b.top - over.bottom) + ' px under the ' + (line ? 'line' : 'box') + ' (0 to 12)');
   if (b.bottom > p.bottom - 10) fails.push('the history leaves the panel');
   for (const [x, y] of [[0.1, 0.1], [0.9, 0.5], [0.5, 0.95]]) {
     const hit = document.elementFromPoint(b.left + b.width * x, b.top + b.height * y);
@@ -189,10 +193,10 @@ function measureLibraryHistory() {
     if ([...sc.querySelectorAll('.wh-item, .whs-item')].some((e) => box(e).top < s.top - 1.5 && box(e).bottom > s.top + 1.5)) fails.push('a row is cut by the top edge of the history');
   }
   const on = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
-  return { lib: true, open: true, tab: on ? on.textContent.replace(/\d+/g, '').trim() : '', rows: h.querySelectorAll('.wh-item, .whs-item').length, fails };
+  return { lib: true, open: true, line: line ? line.textContent.trim() : '', tab: on ? on.textContent.replace(/\d+/g, '').trim() : '', rows: h.querySelectorAll('.wh-item, .whs-item').length, fails };
 }
 
-const HWANT = { 'opened': { tab: 'Searched', rows: 7 }, 'played': { tab: 'Played', rows: 10 }, 'played, scrolled': { tab: 'Played', rows: 10 }, 'typing': { tab: 'Searched', rows: 1 }, 'shut at first': null };
+const HWANT = { 'opened': { tab: 'Searched', rows: 7 }, 'played': { tab: 'Played', rows: 10 }, 'played, scrolled': { tab: 'Played', rows: 10 }, 'typing': { tab: 'Searched', rows: 1 }, 'under an offer': { tab: 'Searched', rows: 7, line: 'Save the playlist too' }, 'shut at first': null };
 const is = (...names) => (v) => names.some((n) => v.name === `Library search, ${n}`);
 const his = (...names) => (v) => names.some((n) => v.name === `Library history, ${n}`);
 const say = (text) => new RegExp(`^ *FAIL library search: ${text}`, 'm');
@@ -241,6 +245,7 @@ export default {
       hist('opened', steps(OPEN, LARGE, '.lib-filter')),
       hist('played', steps(OPEN, LARGE, '.lib-filter', PLAYED)),
       hist('played, scrolled', steps(OPEN, LARGE, '.lib-filter', PLAYED, 'scroll:.lib-hist .wh-scroll=77')),
+      hist('under an offer', steps(OPEN, LARGE, 'type:.lib-filter=https://www.youtube.com/watch?v=Fitcheck001&list=PLfitcheckplaylist01', 'submit:.lib-field', '.lib-filter')),
       hist('typing', steps(OPEN, LARGE, '.lib-filter', 'type:.lib-filter=sy')),
     ],
     measurements: { librarySearch: measureLibrarySearch, libraryHistory: measureLibraryHistory },
@@ -278,8 +283,9 @@ export default {
         else if (!want) { if (m.open) fails.push('the history opened by itself'); }
         else if (!m.open) fails.push('the history did not open');
         else {
+          if (want.line ? !m.line.includes(want.line) : m.line) fails.push('the line under the box says ' + (m.line || 'nothing'));
           if (m.tab !== want.tab) fails.push('the history shows ' + m.tab + ' (' + want.tab + ')');
-          if (key === 'typing' || key === 'opened' ? m.rows !== want.rows : m.rows < want.rows) fails.push(m.rows + ' rows (' + want.rows + ')');
+          if (key === 'typing' || key === 'opened' || want.line ? m.rows !== want.rows : m.rows < want.rows) fails.push(m.rows + ' rows (' + want.rows + ')');
         }
         for (const f of fails) emit(`  FAIL library history: ${f}`);
         if (fails.length) return true;
@@ -305,12 +311,14 @@ export default {
       'libsearch-false-fade': { css: '.lib .lib-grid { -webkit-mask-image: linear-gradient(#000, transparent) !important; mask-image: linear-gradient(#000, transparent) !important; }', expect: say('the foot fades with nothing below'), appliesTo: is('typed, list') },
       'libsearch-ring-not-inside': { css: '.lib-grid .w-row.on .w-thumb::after { box-shadow: 0 0 0 3px cyan !important; }', expect: say('the playing ring is not drawn inside'), appliesTo: is('one playing') },
       'libsearch-ring-out': { css: '.lib-grid .w-row.on .w-thumb { box-shadow: 0 0 0 2px cyan !important; }', expect: say('the playing ring is drawn outside'), appliesTo: is('one playing') },
+      'libsearch-ring-old': { css: '.lib-grid .w-row.on .w-thumbpic { box-shadow: 0 0 0 3px cyan !important; }', expect: say('the playing ring is drawn outside its w-thumbpic'), appliesTo: is('one playing') },
       'libsearch-menu-out': { css: '.lib-yt .mu-sortmenu { clip-path: inset(0 0 60% 0) !important; }', expect: say('the sort menu is covered or cut'), appliesTo: is('sort menu open') },
       'libsearch-no-section': { css: '[data-sec="ytm"] { display: none !important; }', expect: say('the sections are'), appliesTo: is('large') },
       'libhist-width': { css: '.lib-hist { width: 420px !important; }', expect: hsay('the history is'), appliesTo: his('opened') },
-      'libhist-gap': { css: '.lib-hist { top: 110px !important; height: 420px !important; }', expect: hsay('the history starts'), appliesTo: his('opened') },
-      'libhist-long': { css: '.lib-hist { height: 600px !important; }', expect: hsay('the history leaves the panel'), appliesTo: his('opened') },
-      'libhist-covered': { css: '.lib-hist { z-index: 0 !important; } .lib-grid { z-index: 9 !important; }', expect: hsay('something lies over the history'), appliesTo: his('opened') },
+      'libhist-gap': { css: '.lib-hist { top: 44px !important; }', expect: hsay('the history starts'), appliesTo: his('opened') },
+      'libhist-long': { css: '.lib-drop { height: 600px !important; }', expect: hsay('the history leaves the panel'), appliesTo: his('opened') },
+      'libhist-covered': { css: '.lib-drop { z-index: 0 !important; } .lib-grid { z-index: 9 !important; }', expect: hsay('something lies over the history'), appliesTo: his('opened') },
+      'libhist-over-line': { css: '.lib-slip { position: absolute !important; top: 0; left: 0; right: 0; }', expect: hsay('the history starts \\S+ px under the line'), appliesTo: his('under an offer') },
       'libhist-small-text': { css: '.whs-meta { font-size: 14px !important; }', expect: hsay('text under 16 px'), appliesTo: his('opened') },
       'libhist-small-control': { css: '.whs-act { width: 24px !important; height: 24px !important; }', expect: hsay('control whs-act'), appliesTo: his('opened') },
       'libhist-out': { css: '.whs-item { width: 520px !important; }', expect: hsay('a \\S+ sticks out of the history'), appliesTo: his('opened') },

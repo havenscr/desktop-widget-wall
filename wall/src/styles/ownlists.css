@@ -2672,21 +2672,31 @@ button.ws-play[aria-disabled='true'] {
 .lib-grid > .lib-chan {
   grid-column: 1 / -1;
 }
-/* The history under the box, and what the box has to say. */
-.lib-hist,
-.lib-slip {
+/* Under the box: what it has to say, then the history in the room that leaves. */
+.lib-drop {
   left: 262px;
   top: 66px;
   width: 500px;
+  height: 470px;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.lib-hist,
+.lib-slip {
+  position: relative;
   box-sizing: border-box;
-  z-index: 6;
+  pointer-events: auto;
   border-radius: var(--r-14);
   border: 1px solid var(--cyan-65);
   background: #16122e;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
 }
 .lib-hist {
-  height: 470px;
+  flex: 1;
+  min-height: 0;
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
@@ -2698,7 +2708,7 @@ button.ws-play[aria-disabled='true'] {
   border-color: var(--cyan);
 }
 .lib-slip {
-  z-index: 7;
+  flex: none;
   padding: 10px 14px;
 }
 .lib-slip > * {

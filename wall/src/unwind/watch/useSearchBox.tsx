@@ -3,7 +3,7 @@ import { tip } from '../../ui/HoverTip';
 import { refKey, parseLink, type WatchRef } from './links';
 import { PASTE_ERROR_MS } from './ownShared';
 import { ADD_ERRORS } from './saved';
-import { closeWatchSearch, isLinkText, runWatchSearch, wordsProblem } from './searchStore';
+import { closeWatchSearch, isLinkText, runWatchSearch, searchTurn, wordsProblem } from './searchStore';
 import { useWatchStore } from './store';
 
 /** How long the offer of a second choice (the playlist a pasted video link also names) stays under the field. */
@@ -13,12 +13,14 @@ export const OFFER_MS = 20_000;
  * What Enter in a Watch search box does, for the small card and the Library alike: words search YouTube through
  * `runWatchSearch`, a link or an @name is saved to the list (never searched), and what goes wrong or is offered next shows
  * as `lines`. `setText` empties the box after a save; `toField` puts the focus back in the box without opening anything.
+ * `onSaved` is for a host with name fields of its own (the Library): it is told what a link saved, and the card's field stays shut.
  */
-export function useSearchBox({ setText, toField }: { setText: (text: string) => void; toField: () => void }): {
+export function useSearchBox({ setText, toField, onSaved }: { setText: (text: string) => void; toField: () => void; onSaved?: (ref: WatchRef) => void }): {
   /** Run or save what the box holds; true when a search was started. */
   submit: (text: string) => boolean;
   setError: (line: string | null) => void;
   showError: (line: string) => void;
+  /** The box moved on (an edit, another search): the offer goes, and a name still being looked up no longer touches the box. */
   dropOffer: () => void;
   errLine: ReactNode;
   offerLine: ReactNode;
@@ -28,14 +30,18 @@ export function useSearchBox({ setText, toField }: { setText: (text: string) => 
   const [offer, setOffer] = useState<{ ref: WatchRef; known: boolean } | null>(null);
   const errTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const offerTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Counts edits and submissions: an @name looked up under an older number answers to nobody.
+  const turn = useRef(0);
   useEffect(
     () => () => {
+      turn.current += 1;
       clearTimeout(errTimer.current);
       clearTimeout(offerTimer.current);
     },
     [],
   );
   const dropOffer = () => {
+    turn.current += 1;
     clearTimeout(offerTimer.current);
     setOffer(null);
   };
@@ -70,7 +76,11 @@ export function useSearchBox({ setText, toField }: { setText: (text: string) => 
     dropOffer();
     // A pasted @name is looked up first (signed in only); the refusal line says so when signed out.
     if (!parsed.ok && parsed.handle) {
+      const mine = turn.current;
+      const search = searchTurn();
       void st.addHandle(parsed.handle).then((refused) => {
+        // The box was edited, used again or closed meanwhile (or a search ran in the other box): the channel is saved, and that is all.
+        if (mine !== turn.current || search !== searchTurn()) return;
         if (refused) return showError(refused);
         setError(null);
         setText('');
@@ -78,7 +88,7 @@ export function useSearchBox({ setText, toField }: { setText: (text: string) => 
       });
       return false;
     }
-    const refused = st.addLink(text);
+    const refused = st.addLink(text, !onSaved);
     if (refused) {
       showError(refused);
       // A video already in the list can still bring a playlist that is not: the refusal stays as it is, the offer follows it.
@@ -87,6 +97,7 @@ export function useSearchBox({ setText, toField }: { setText: (text: string) => 
       setError(null);
       setText('');
       closeWatchSearch();
+      if (parsed.ok) onSaved?.(parsed.ref);
       if (parsed.ok && parsed.alsoList && !alreadySaved(parsed.alsoList)) showOffer(parsed.alsoList, false);
     }
     return false;

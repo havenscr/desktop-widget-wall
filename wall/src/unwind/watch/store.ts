@@ -164,7 +164,7 @@ export interface WatchState {
   load: () => void;
   setTab: (t: UnwindTab) => void;
   /** Read and save a pasted link; returns the refusal line, or null when it was added. */
-  addLink: (text: string) => string | null;
+  addLink: (text: string, openName?: boolean) => string | null;
   /** Save one checked item at the top of the list (the same path as a pasted link); the refusal line, or null. `openName` false leaves the name field alone. */
   addRef: (ref: WatchRef, openName?: boolean, meta?: SavedMeta) => string | null;
   /**
@@ -278,11 +278,11 @@ export const useWatchStore = create<WatchState>((set, get) => ({
     // Leaving Watch never stops the video: it plays on out of sight (`StageLayer.tsx`).
     set({ tab, sheet: false, editing: null, peek: false });
   },
-  addLink: (text) => {
+  addLink: (text, openName = true) => {
     const parsed = parseLink(text);
     if (!parsed.ok) return parsed.error;
     // A channel is named from its feed, so its name field stays shut.
-    return get().addRef(parsed.ref, parsed.ref.kind !== 'channel');
+    return get().addRef(parsed.ref, openName && parsed.ref.kind !== 'channel');
   },
   addHandle: async (handle) => {
     try {

@@ -30,6 +30,7 @@ import { SongsButton, openRowSongs, rowOpener } from './SongsButton';
 import { SongsPage } from './SongsPage';
 import { startWatchCard } from './songsOpen';
 import { closeHistory, closeWatchSearch, isLinkText, openHistory, resetWatchSearch, runWatchSearch, useWatchSearch } from './searchStore';
+import { searchWords } from '../ytmusic/model';
 import { HistoryPanel } from './HistoryPanel';
 import { SearchTools, WatchResults } from './WatchSearch';
 import { ChannelPage } from './ChannelPage';
@@ -73,8 +74,10 @@ export function NameField({ item, onDone }: { item: SavedItem; onDone?: () => vo
   }, []);
   const key = refKey(item);
   // `onDone` is for a host that keeps its own rename state (the library); the card's own field is driven by the store's `editing`.
+  // There a title found while the field was open is on the row already: words left as they were do not undo it.
+  const first = useRef(item.label);
   const done = () => {
-    useWatchStore.getState().rename(key, text);
+    if (!onDone || text !== first.current || item.label === first.current) useWatchStore.getState().rename(key, text);
     onDone?.();
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -271,6 +274,7 @@ function WatchListBody({ empty, draft, setDraft, host, own, expanded, grownNow, 
   const page = useWatchSearch((s) => (s.page?.from === 'library' ? null : s.page));
   const searching = useWatchSearch((s) => s.open);
   const query = useWatchSearch((s) => s.query);
+  const runs = useWatchSearch((s) => s.runs);
   // A page opened in the Library is drawn there: the card behind stays the list (or the results) it was.
   const songs = useWatchSearch((s) => (s.songs?.from === 'library' ? null : s.songs));
   const recent = useWatchSearch((s) => s.history) && !searching && !page && !songs;
@@ -433,13 +437,19 @@ function WatchListBody({ empty, draft, setDraft, host, own, expanded, grownNow, 
   // Back on the watch list (a reset, Escape, the way back): the search box is empty. A reset also scrolls the list to its top.
   const wasSearching = useRef(searching);
   useEffect(() => {
-    if (wasSearching.current && !searching) setText('');
+    // Results ended from the Library take their own words with them; words typed here and not sent stay.
+    if (wasSearching.current && !searching) setText((t) => (libOpen && searchWords(t) !== lastQuery.current ? t : ''));
     wasSearching.current = searching;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searching]);
-  // A search run in the Library shows here too once it closes: the box holds its words.
+  // A search run in the Library shows here too once it closes: the box holds its words. One this card already showed changes nothing.
+  const lastRun = useRef(runs);
+  const lastQuery = useRef(query);
   useEffect(() => {
-    if (libOpen && query) setText(query);
-  }, [libOpen, query]);
+    if (libOpen && query && runs !== lastRun.current) setText(query);
+    lastRun.current = runs;
+    if (query) lastQuery.current = query;
+  }, [libOpen, query, runs]);
   useEffect(() => {
     setText('');
     setError(null);

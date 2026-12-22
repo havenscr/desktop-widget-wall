@@ -26,6 +26,7 @@ import { ChannelPage } from './ChannelPage';
 import { HistoryPanel } from './HistoryPanel';
 import { AskRow, LibraryResults } from './LibraryResults';
 import { useSearchBox } from './useSearchBox';
+import { useFocusInside } from './useFocusInside';
 import { useSettle } from './useSettle';
 import { searchWords } from '../ytmusic/model';
 import { useToolsStore } from '../../tools/store';
@@ -119,7 +120,10 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   // The page behind is dimmed and inert, a press on the scrim closes the panel, and window Escape listeners step aside (see DrawerScrim).
   useBehindDrawer(panelRef, onClose, 'opener');
   useSettle(panel);
-  const box = useSearchBox({ setText, toField: () => field.current?.focus() });
+  useFocusInside(panel);
+  // A link saved here opens this panel's own name field, once its row is drawn.
+  const [naming, setNaming] = useState<string | null>(null);
+  const box = useSearchBox({ setText, toField: () => field.current?.focus(), onSaved: (ref) => setNaming(ref.kind === 'channel' ? null : refKey(ref)) });
   const words = isLinkText(text) ? '' : text.trim();
   // The results of a search show for as long as the box holds its words.
   const results = searching && words !== '' && searchWords(text) === query;
@@ -143,6 +147,10 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
     () => (listId ? playlistVideos(saved, lists, listId, words) : libraryItems(saved, pick, words, view.sort, live, newestAt, rowMenu?.key ?? null)),
     [saved, lists, pick, listId, words, view.sort, live, newestAt, rowMenu?.key],
   );
+  if (naming !== null) {
+    setNaming(null);
+    if (!listId && shown.some((i) => refKey(i) === naming)) setRenaming(naming);
+  }
   const narrowed = pick !== ALL_PICK || words !== '';
   const playingKey = playing ? refKey(playing) : null;
 
@@ -184,6 +192,11 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       document.removeEventListener('focusin', away, true);
     };
   }, [history]);
+  /** The history opens on Searched each time; a tab picked while it stands is kept until it shuts. */
+  const openHistory = () => {
+    if (!history) setHistoryTab('searched');
+    setHistory(true);
+  };
   const toField = () => {
     setHistory(false);
     field.current?.focus();
@@ -435,12 +448,12 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
           autoComplete="off"
           maxLength={4096}
           // The empty box offers the history on a click or Down, never on a focus the wall sets itself.
-          onClick={() => text === '' && setHistory(true)}
+          onClick={() => text === '' && openHistory()}
           onKeyDown={(e) => {
             if (e.key !== 'ArrowDown' || !(text === '' || history)) return;
             e.preventDefault();
             if (history) panelRef.current?.querySelector<HTMLElement>('.wh button.wh-play, .wh button.whs-play')?.focus();
-            else setHistory(true);
+            else openHistory();
           }}
           onChange={(e) => {
             const next = e.target.value;
@@ -465,24 +478,28 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       <button type="button" className="lib-close" aria-label="Close the library" {...tip('Close the library (Escape)')} onClick={onClose}>
         <IconX size={22} aria-hidden="true" />
       </button>
-      {history ? (
-        <div className="lib-hist">
-          <HistoryPanel
-            field={field}
-            local={{ tab: historyTab, onTab: setHistoryTab }}
-            typed={words ? text : ''}
-            onClose={toField}
-            onSearch={(again) => {
-              setText(again);
-              submit(again);
-            }}
-          />
-        </div>
-      ) : null}
-      {box.errLine || box.offerLine ? (
-        <div className="lib-slip">
-          {box.errLine}
-          {box.offerLine}
+      {history || box.errLine || box.offerLine ? (
+        <div className="lib-drop">
+          {box.errLine || box.offerLine ? (
+            <div className="lib-slip">
+              {box.errLine}
+              {box.offerLine}
+            </div>
+          ) : null}
+          {history ? (
+            <div className="lib-hist">
+              <HistoryPanel
+                field={field}
+                local={{ tab: historyTab, onTab: setHistoryTab }}
+                typed={words ? text : ''}
+                onClose={toField}
+                onSearch={(again) => {
+                  setText(again);
+                  submit(again);
+                }}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
       <LibraryRail counts={counts} pick={pick} onPick={setPick} />
@@ -533,7 +550,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
           }}
         >
           {results ? (
-            <LibraryResults key={`${pick}|${query}`} mode={mode} saved={rowsOf()} grid={body} host={panel} onError={showError} putAway={putAway} />
+            <LibraryResults key={`${pick}|${query}`} mode={mode} saved={rowsOf()} grid={body} host={panel} onError={showError} putAway={putAway} toField={toField} order={`${view.sort}|${words}`} />
           ) : (
             <>
               {rowsOf()}

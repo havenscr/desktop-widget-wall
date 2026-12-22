@@ -150,7 +150,8 @@ describe('the tall music card and the layer', () => {
     expect(css(SHEET)).toMatch(/\.watt-menu,\s*\.sp-card\.tall,\s*\.sp-card\.ptr,\s*\.sp-card\.settle\s*\) > \.u-work/);
     expect(SUPPRESS_SELECTOR).toContain('.sp-card.ptr');
     expect(SUPPRESS_SELECTOR).toContain('.sp-card.settle');
-    expect(SUPPRESS_SELECTOR).toContain('.w-card.wide');
+    expect(SUPPRESS_SELECTOR).toContain('.w-card.songs');
+    expect(SUPPRESS_SELECTOR).not.toContain('.wide');
     expect(css(SHEET)).not.toContain('height: 506px');
     expect(css('../../styles/unwind.css')).toMatch(/\.sp-card \{[^}]*transition: left 400ms ease-out, width 400ms ease-out, height 400ms ease-out/);
   });

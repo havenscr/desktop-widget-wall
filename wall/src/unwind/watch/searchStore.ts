@@ -99,6 +99,8 @@ interface SearchState {
   history: boolean;
   /** The panel's tab: Played (the default) or Searched. The last one used is kept for this session only. */
   historyTab: HistoryTab;
+  /** Counts the searches run, from either box: how the card tells a search made in the Library from one it already showed. */
+  runs: number;
   /** Counts up each time the panel is reset, so the card can clear its box and scroll to the top. */
   resetNonce: number;
   /** The channel page shown in the card (over the results or the list); null when none. */
@@ -134,7 +136,7 @@ export interface SongsPageRef {
 
 export type HistoryTab = 'played' | 'searched';
 
-export const useWatchSearch = create<SearchState>(() => ({ songs: null, page: null, back: null, resetNonce: 0, history: false, historyTab: 'played', open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
+export const useWatchSearch = create<SearchState>(() => ({ songs: null, page: null, back: null, resetNonce: 0, runs: 0, history: false, historyTab: 'played', open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
 
 /** Why words cannot be searched (more than 100 characters, or a character YouTube's search refuses); null when they can. */
 export function wordsProblem(text: string): string | null {
@@ -145,6 +147,8 @@ export function wordsProblem(text: string): string | null {
 }
 
 let seq = 0;
+/** A number that changes whenever a search runs or ends. */
+export const searchTurn = (): number => seq;
 const none = (): Pick<Found, 'videos' | 'channel' | 'playlists'> => ({ videos: [], channel: null, playlists: [] });
 
 /** Run a search for the words (a new search each time Search is pressed; repeated words are free in Rust). */
@@ -154,7 +158,7 @@ export async function runWatchSearch(text: string): Promise<void> {
   const mine = ++seq;
   // Kept in the search history now (a repeat moves to the top); the count of results follows the answer.
   recordSearch(words);
-  useWatchSearch.setState({ open: true, history: false, songs: null, page: null, back: null, query: words, found: { ...none(), loading: true, problem: null } });
+  useWatchSearch.setState((s) => ({ runs: s.runs + 1, open: true, history: false, songs: null, page: null, back: null, query: words, found: { ...none(), loading: true, problem: null } }));
   // YouTube Music's shelf asks at the same time, on its own budget: a spent Data API day never blanks it.
   void useYtmSearch.getState().search(words, 'all', 'watch');
   try {

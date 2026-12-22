@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { createPortal } from 'react-dom';
 import { IconBrandYoutube, IconPlaylist, IconPlus } from '@tabler/icons-react';
 import type { YtVideo } from '../../music/youtube';
-import { tip } from '../../ui/HoverTip';
+import { quietFocus, tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
 import { PLAY_TIP, compactCount, rowThumb, sortVideos } from '../ytmusic/model';
 import { useYoutubeStatus } from '../ytmusic/status';
@@ -44,7 +44,7 @@ export function AskRow({ words, onSearch }: { words: string; onSearch: () => voi
 }
 
 /** What the Library shows for a search, as the items of its one scrolling list: SAVED (`saved`, already narrowed by the rail and the words), then ON YOUTUBE. */
-export function LibraryResults({ mode, saved, grid, host, onError, putAway }: { mode: ListMode; saved: ReactNode[]; grid: RefObject<HTMLElement | null>; host: HTMLElement | null; onError: (line: string) => void; /** The Library's own open menus close before a page covers it. */ putAway: () => void }) {
+export function LibraryResults({ mode, saved, grid, host, onError, putAway, toField, order }: { mode: ListMode; saved: ReactNode[]; grid: RefObject<HTMLElement | null>; host: HTMLElement | null; onError: (line: string) => void; /** The Library's own open menus close before a page covers it. */ putAway: () => void; /** The focus back in the search box, the history shut. */ toField: () => void; /** The head's sort and the words: the list goes back to its top when they change. */ order: string }) {
   const [all, setAll] = useState(false);
   return (
     <>
@@ -62,7 +62,7 @@ export function LibraryResults({ mode, saved, grid, host, onError, putAway }: { 
           {all ? saved : saved.slice(0, SAVED_FIRST)}
         </>
       ) : null}
-      <OnYouTube mode={mode} grid={grid} host={host} onError={onError} putAway={putAway} />
+      <OnYouTube mode={mode} grid={grid} host={host} onError={onError} putAway={putAway} toField={toField} order={order} />
     </>
   );
 }
@@ -73,7 +73,7 @@ function under(el: HTMLElement, e: Element): number {
   return ((e.getBoundingClientRect().top - box.top) * (el.offsetHeight || 1)) / (box.height || 1);
 }
 
-function OnYouTube({ mode, grid, host, onError, putAway }: { mode: ListMode; grid: RefObject<HTMLElement | null>; host: HTMLElement | null; onError: (line: string) => void; putAway: () => void }) {
+function OnYouTube({ mode, grid, host, onError, putAway, toField, order }: { mode: ListMode; grid: RefObject<HTMLElement | null>; host: HTMLElement | null; onError: (line: string) => void; putAway: () => void; /** The focus back in the search box, the history shut. */ toField: () => void; /** The head's sort and the words: the list goes back to its top when they change. */ order: string }) {
   const found = useWatchSearch((s) => s.found);
   const query = useWatchSearch((s) => s.query);
   const sort = useWatchSearch((s) => s.sort);
@@ -95,7 +95,14 @@ function OnYouTube({ mode, grid, host, onError, putAway }: { mode: ListMode; gri
   useEffect(() => {
     const el = grid.current;
     if (!menu || !el) return;
-    const close = () => setMenu(null);
+    const close = () => {
+      // The menu takes the focused row with it: the focus goes back to its plus, where that is.
+      const held = document.activeElement?.closest('.w-pop');
+      setMenu(null);
+      if (!held) return;
+      quietFocus();
+      menu.anchor.focus({ preventScroll: true });
+    };
     el.addEventListener('scroll', close);
     return () => el.removeEventListener('scroll', close);
   }, [menu, grid]);
@@ -106,7 +113,7 @@ function OnYouTube({ mode, grid, host, onError, putAway }: { mode: ListMode; gri
   const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   if (videos.length) pills.push({ id: 'videos', words: n(videos.length, 'video', 'videos') });
   if (lists.length) pills.push({ id: 'playlists', words: n(lists.length, 'playlist', 'playlists') });
-  if (songs.length) pills.push({ id: 'ytm', words: `${songs.length} YouTube Music` });
+  if (songs.length && !loading) pills.push({ id: 'ytm', words: `${songs.length} YouTube Music` });
   if (channel) pills.push({ id: 'channel', words: '1 channel' });
 
   // The lit pill is the section being looked at; a pressed one stays lit until the viewer scrolls on.
@@ -138,6 +145,11 @@ function OnYouTube({ mode, grid, host, onError, putAway }: { mode: ListMode; gri
     },
     [grid],
   );
+  // Another view or another order of the list starts at its top: the first section is lit again.
+  useEffect(() => {
+    jumped.current = false;
+    setAt('videos');
+  }, [mode, order]);
   const lit = pills.some((p) => p.id === at) ? at : pills[0]?.id;
   // A new order starts at the first video.
   const laid = useRef(sort);
@@ -297,7 +309,7 @@ function OnYouTube({ mode, grid, host, onError, putAway }: { mode: ListMode; gri
         </li>
       ) : problem ? (
         <li className="lib-wide lib-say">
-          <YtState problem={problem} onRetry={() => void runWatchSearch(query)} />
+          <YtState problem={problem} onRetry={() => (toField(), void runWatchSearch(query))} />
         </li>
       ) : videos.length ? (
         videos.map(videoRow)

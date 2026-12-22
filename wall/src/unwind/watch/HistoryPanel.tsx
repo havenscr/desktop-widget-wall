@@ -171,7 +171,17 @@ export function HistoryPanel({ field, onClose = closeHistory, typed = '', onSear
   // The row that is the list's one tab stop (arrow keys move it).
   const [stop, setStop] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // After a row is taken out, the focus goes to the row now in its place, else the one above, else the tab.
+  const refocus = useRef<number | null>(null);
   useEffect(() => pruneHistory(), []);
+  useEffect(() => {
+    const at = refocus.current;
+    if (at === null) return;
+    refocus.current = null;
+    const rows = rowButtons();
+    (rows[Math.min(at, rows.length - 1)] ?? root.current?.querySelector<HTMLElement>('#wh-tab-played'))?.focus();
+  });
   // Redraws at local midnight, so "Today" turns "Yesterday" while the panel stays open.
   useNow();
 
@@ -202,7 +212,7 @@ export function HistoryPanel({ field, onClose = closeHistory, typed = '', onSear
     const menu = libraryHandlers({
       entry: { kind: e.kind, id: e.id, name: e.label },
       name: e.label,
-      actions: () => [{ id: 'remove', label: 'Remove from history', icon: <IconTrash size={20} aria-hidden="true" />, run: () => dropHistory(ref) }],
+      actions: () => [{ id: 'remove', label: 'Remove from history', icon: <IconTrash size={20} aria-hidden="true" />, run: () => ((refocus.current = i), dropHistory(ref)) }],
     });
     const rowTipProps = tip(inCall ? PLAYS_LATER : rowTip(e));
     return (
@@ -307,7 +317,7 @@ export function HistoryPanel({ field, onClose = closeHistory, typed = '', onSear
   };
 
   return (
-    <div className="ws wh" role="region" aria-label="Watch history" onKeyDown={onKeyDown}>
+    <div ref={root} className="ws wh" role="region" aria-label="Watch history" onKeyDown={onKeyDown}>
       <div className="wh-bar">
         <div className="wh-tabs" role="tablist" aria-label="Watch history">
           {TABS.map(tabButton)}
