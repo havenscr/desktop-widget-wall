@@ -135,8 +135,11 @@ every native command, so any screen can be put in any state from the URL.
   `wall/scripts/areas/README.md` for the interface.
 - **Page layout area:** `-- --area=page-layout` opens all eight tabs in their main states and
   holds them to one grid: outer edges at x 124 and 2540, columns from y 20 and cards from y 24,
-  gaps from one list, card headings on one line, no words cut or run together, no corner, border
-  or focus ring cut. A fault that stands on purpose is a line with its reason in `STANDS`.
+  gaps from one list, card headings on one line, no words cut or run into words or icons, no
+  corner, border or focus ring cut. `FIRST` names the first-row cards each state must have, and
+  `signs` what only that state shows, so a card that is gone or a state that did not switch on
+  fails. A new state needs a line in both. A fault that stands on purpose is a line with its
+  reason in `STANDS`.
 - **Shared sheet:** corners (`--r-*`), text sizes (`--fs-*`) and the white, cyan and ink shades
   come from `wall/src/styles/tokens.css`. `wall/src/styles/sheet.test.ts` fails on a plain number;
   an exception is a line with its reason in that file.
