@@ -169,7 +169,7 @@ function OnYouTube({ mode, grid, host, onError, putAway }: { mode: ListMode; gri
     </button>
   );
   /** A found item's row, built as a saved one: what leads it, its name, and the line (or, in the list, the words at the end). */
-  const face = (thumb: string | null, glyph: ReactNode, badge: string, name: string, line: string, end: string) => (
+  const face = (thumb: string | null, glyph: ReactNode, badge: string, name: string, line: ReactNode, end: string) => (
     <>
       {mode === 'list' ? (
         <span className="w-kind">{glyph}</span>
@@ -197,8 +197,17 @@ function OnYouTube({ mode, grid, host, onError, putAway }: { mode: ListMode; gri
     const wait = inCall && !on;
     const byButton = !!v.channel && validId('channel', v.channelId);
     const opener = `v:${v.id}:${i}`;
-    const line = [mode === 'small' ? len : '', v.channel, views].filter(Boolean).join(' · ');
-    const shown = face(rowThumb(v), <IconBrandYoutube size={22} aria-hidden="true" />, len, v.title, byButton ? [mode === 'small' ? len : '', views].filter(Boolean).join(' · ') : line, byButton ? '' : plays ? v.channel ?? '' : len);
+    const rest = [mode === 'small' ? len : '', views].filter(Boolean).join(' · ');
+    // The channel is a button of its own over the line (at the end of a list row), never inside the play button; a hidden copy keeps its place.
+    const line = v.channel ? (
+      <>
+        {byButton ? <span className="lib-bygap">{v.channel}</span> : v.channel}
+        {rest ? ` · ${rest}` : ''}
+      </>
+    ) : (
+      rest
+    );
+    const shown = face(rowThumb(v), <IconBrandYoutube size={22} aria-hidden="true" />, len, v.title, line, byButton ? '' : plays ? (v.channel ?? '') : len);
     const rowMenu = plays
       ? foundVideoMenu(v, {
           onRefused: onError,
@@ -314,7 +323,7 @@ function OnYouTube({ mode, grid, host, onError, putAway }: { mode: ListMode; gri
           {ytmStatus === 'loading' || ytmLine ? (
             <li className="lib-wide lib-say">{ytmLine ? <YtmLine status={ytmStatus} line={ytmLine} /> : <YtEmpty text="Searching YouTube Music" />}</li>
           ) : (
-            songs.map((r) => listRow({ id: r.id, title: r.title, thumb: r.thumb, count: r.count }, rowLine(r), '', `ytm:${r.id}`, r.kind))
+            songs.map((r) => listRow({ id: r.id, title: r.title, thumb: r.thumb, count: r.count }, r.kind === 'playlist' ? ['Playlist', r.by].filter(Boolean).join(' · ') : rowLine(r), r.kind === 'playlist' && r.count != null ? `${r.count} ${r.count === 1 ? 'song' : 'songs'}` : '', `ytm:${r.id}`, r.kind))
           )}
         </>
       )}
