@@ -48,7 +48,7 @@ words and the same results; nothing is searched again. Closing the Library with 
 
 **The box.** "Search your list and YouTube". Typed words narrow the saved items at once. Enter, or the "Search YouTube for" row
 under them, runs the search the card runs (`runWatchSearch` in `searchStore.ts`; both show one shared result). A pasted link is saved,
-never searched. Other words take the old results away, and the emptied box shows the whole list again.
+never searched; its name field opens in the panel when its row is on show, never in the card behind. Other words take the old results away, and the emptied box shows the whole list again.
 
 **The results.** One list that scrolls down (`LibraryResults.tsx`): SAVED with its first row and "Show all", then ON YOUTUBE with
 videos, playlists, YouTube Music and the channel. A pill jumps to a section and shows only when that section is there. The sort at the
@@ -56,7 +56,11 @@ top is for the saved items, the one beside ON YOUTUBE for the videos. A pick in 
 stand four across; the small and list views are two columns.
 
 **The history.** A press on the empty box, or the Down key in it, opens Played and Searched under it (`HistoryPanel.tsx`). Focus
-alone does not. Typing narrows Searched and closes Played.
+alone does not. It opens on Searched each time. Typing narrows Searched and closes Played. An offer or an error under the box
+stays, and the history stands below it.
+
+**The focus.** A control that leaves the page with the focus never drops it out of the panel (`useFocusInside.ts`), so Escape and
+Tab keep working.
 
 **Pages.** A channel and a playlist's songs open inside the panel; Back returns to the same place. Escape closes only what is on
 top: a menu, the history, a page, then the panel.

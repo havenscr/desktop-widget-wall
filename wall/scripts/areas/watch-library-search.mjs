@@ -120,7 +120,7 @@ function measureLibrarySearch() {
   for (const row of on) for (const e of [row, ...row.querySelectorAll('.w-play, .w-thumb, .w-thumbpic')]) {
     const cs = getComputedStyle(e);
     const parts = cs.boxShadow === 'none' ? [] : cs.boxShadow.split(/,(?![^(]*\))/);
-    if (parts.some((s) => !/inset/.test(s)) || (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 && parseFloat(cs.outlineOffset) > -parseFloat(cs.outlineWidth) + 0.1)) fails.push('the playing ring is drawn outside its ' + name(e));
+    if (parts.some((s) => !/inset/.test(s)) || (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 && parseFloat(cs.outlineOffset) > -parseFloat(cs.outlineWidth) + 0.1)) fails.push('the playing ring is drawn outside its ' + (e.matches('.w-thumbpic') ? 'w-thumbpic' : name(e)));
   }
   const menu = lib.querySelector('.mu-sortmenu');
   if (menu) {
