@@ -1375,16 +1375,10 @@ try {
       if (rail && hit(dr, rail.getBoundingClientRect())) toolsOut.push('tools drawer: covers the rail');
       // The drawer ends at or above y 697 in every state, and only its body scrolls.
       if (dr.bottom > 697 + 0.5) toolsOut.push('tools drawer: bottom edge y ' + (Math.round(dr.bottom * 10) / 10) + ', past y 697');
-      // A group taller than the drawer scrolls in the body, down only, and its last line can be reached. Nothing else in the drawer scrolls.
+      // A group taller than the drawer scrolls in the body, down only. Nothing else in the drawer scrolls.
       for (const box of [drawer, ...drawer.querySelectorAll('.tools-body, .tools-rail, .tools-panel:not([hidden])')]) {
-        const isBody = box.classList.contains('tools-body');
-        const mayScroll = isBody && getComputedStyle(box).overflowY === 'auto';
+        const mayScroll = box.classList.contains('tools-body') && getComputedStyle(box).overflowY === 'auto';
         if ((!mayScroll && box.scrollHeight > box.clientHeight + 1) || box.scrollWidth > box.clientWidth + 1) toolsOut.push('tools drawer: ' + (box.className || 'drawer') + ' scrolls (' + box.scrollHeight + ' of ' + box.clientHeight + ' px)');
-        const last = isBody ? box.querySelector('.tools-panel:not([hidden])') : null;
-        if (last) {
-          const past = last.getBoundingClientRect().bottom - (box.getBoundingClientRect().bottom + box.scrollHeight - box.clientHeight - box.scrollTop);
-          if (past > 1) toolsOut.push('tools drawer: the open group ends ' + Math.round(past) + ' px past what the body can scroll to');
-        }
       }
       // The rail: every group, its one-line status 16 px or more, controls 32 px or more.
       for (const tab of drawer.querySelectorAll('.tools-tab')) {

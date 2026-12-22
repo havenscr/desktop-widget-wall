@@ -189,6 +189,16 @@ export default {
         expect: /^ *FAIL tools drawer: tools-body scrolls/m,
         appliesTo: (variant) => variant.name === 'Tools rail, Lights and home',
       },
+      'tools-panel-scrolls': {
+        css: '.tools-panel:not([hidden]) { max-height: 200px !important; overflow-y: auto !important; }',
+        expect: /^ *FAIL tools drawer: tools-panel scrolls/m,
+        appliesTo: (variant) => variant.name === 'Tools rail, Lights and home',
+      },
+      'tools-body-wide': {
+        css: '.tools-panel:not([hidden]) { width: 900px !important; }',
+        expect: /^ *FAIL tools drawer: tools-body scrolls/m,
+        appliesTo: (variant) => variant.name === 'Tools rail, Lights and home',
+      },
       'tools-rail-small': {
         css: '.tools-tabline { font-size: 12px !important; }',
         expect: /^ *FAIL tools rail: status line under 16 px/m,
