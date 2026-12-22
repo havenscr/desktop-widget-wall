@@ -636,14 +636,24 @@
   border: 1px solid var(--line);
   border-radius: 26px;
 }
+/* Not live: a veil dims what the card holds and its writes are off; the heading's amber line says why. The card itself
+   stays solid, or the mountain shows through. A veil and not opacity, which would trap an open popup under the next row. */
+.sound-panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(10, 7, 28, 0.45);
+  opacity: 0;
+  pointer-events: none;
+}
+.sound.stale .sound-panel::after {
+  opacity: 1;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .sound-panel > * {
+  .sound-panel::after {
     transition: opacity 600ms ease;
   }
-}
-/* Not live: what the card holds dims and its writes are off; the heading's amber line says why. The card itself stays solid, or the mountain shows through. */
-.sound.stale .sound-panel > * {
-  opacity: 0.55;
 }
 .sound-plays {
   flex: none;

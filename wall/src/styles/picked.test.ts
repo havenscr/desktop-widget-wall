@@ -159,7 +159,10 @@ describe('small faults found in review', () => {
 
   it('a stale Sound card stays solid and dims only what it holds', () => {
     expect(body('src/styles/home.css', '.sound.stale .sound-panel')).toBe('');
-    expect(body('src/styles/home.css', '.sound.stale .sound-panel > *')).toContain('opacity: 0.55');
+    expect(body('src/styles/home.css', '.sound.stale .sound-panel > *')).toBe('');
+    expect(body('src/styles/home.css', '.sound.stale .sound-panel::after')).toContain('opacity: 1');
+    // The veil must let a click through to a popup that is still allowed, such as the favorites.
+    expect(body('src/styles/home.css', '.sound-panel::after')).toContain('pointer-events: none');
   });
 
   it('the Tools tab focus ring lies inside the tab, where the scrolling rail cannot cut it', () => {
