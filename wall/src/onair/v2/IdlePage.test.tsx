@@ -77,7 +77,8 @@ it('says the lights are not known until the home app has answered, never that a 
 });
 
 it('shows a scheduled broadcast as next until an hour after its time, and says in the hover when it is late', async () => {
-  const now = Date.parse('2026-11-12T10:00:00-08:00');
+  // Local time, so the words below hold in every time zone.
+  const now = new Date(2026, 10, 12, 10, 0).getTime();
   const show = async (min: number) => {
     useYtLive.setState({ status: { state: 'scheduled', scheduledAt: now + min * 60_000 } as LiveStatus });
     const r = render(<><IdlePage now={now} last={null} onHold={() => undefined} /><HoverTipLayer /></>);
