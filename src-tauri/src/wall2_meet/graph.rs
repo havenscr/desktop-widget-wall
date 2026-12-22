@@ -418,9 +418,11 @@ pub fn calendar_view_url_for(start: &str, end: &str, ctx: &Ctx, expand: bool) ->
 }
 
 /// When Graph cut the list at `TOP`: the start of the last row it sent, so a day past it is not taken as complete. None for a
-/// whole answer. A cut list whose last row has no readable start covers nothing.
+/// whole answer. A cut list whose last row has no readable start covers nothing, and so does an answer with no list at all.
 pub fn cut_at(body: &Value) -> Option<String> {
-    let rows = body.get("value").and_then(Value::as_array)?;
+    let Some(rows) = body.get("value").and_then(Value::as_array) else {
+        return Some(String::new());
+    };
     if body.get("@odata.nextLink").is_none() && rows.len() < TOP as usize {
         return None;
     }
@@ -1644,6 +1646,9 @@ mod tests {
         assert_eq!(cut_at(&json!({ "value": rows(3), "@odata.nextLink": "https://graph.microsoft.com/v1.0/next" })).as_deref(), Some("2026-11-13T02:00:00Z"));
         assert_eq!(cut_at(&json!({ "value": rows(TOP as usize) })).as_deref(), Some("2026-11-13T01:00:00Z"));
         assert_eq!(cut_at(&json!({ "value": [{}], "@odata.nextLink": "x" })).as_deref(), Some(""), "an unreadable last row covers nothing");
+        for body in [json!({}), json!({ "value": null }), json!({ "value": {} }), json!([])] {
+            assert_eq!(cut_at(&body).as_deref(), Some(""), "{body}: no list is not an empty calendar");
+        }
     }
 
     #[test]
