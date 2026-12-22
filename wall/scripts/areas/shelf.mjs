@@ -84,7 +84,11 @@ function measureShelf() {
   for (const k of root.querySelectorAll('.dc-btn, .rf-opt, .cap-step-btns button')) {
     const b = k.getBoundingClientRect();
     if (b.width === 0) continue;
-    if (b.height < 39.5) fails.push('shelf: the button "' + k.textContent.trim() + '" is ' + r1(b.height) + ' px tall (at least 40)');
+    // A switch button takes clicks through its ::after too, which covers the box's padding: the target is the two together.
+    const af = getComputedStyle(k, '::after');
+    const reach = k.matches('.rf-opt') && af.content !== 'none' && af.position === 'absolute' && af.pointerEvents !== 'none' ? Math.max(0, -parseFloat(af.top)) + Math.max(0, -parseFloat(af.bottom)) : 0;
+    const tall = b.height + (reach || 0);
+    if (tall < 39.5) fails.push('shelf: the button "' + k.textContent.trim() + '" takes clicks over ' + r1(tall) + ' px (at least 40)');
     // The label never touches its button's edge: at least 10 px of room on each side of its text.
     const range = document.createRange();
     const walker = document.createTreeWalker(k, NodeFilter.SHOW_TEXT);

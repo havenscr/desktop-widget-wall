@@ -707,7 +707,8 @@ button.cap-pic:focus-visible {
   display: flex;
   flex: none;
   gap: 3px;
-  height: 40px;
+  box-sizing: border-box;
+  height: 42px;
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: 12px;
