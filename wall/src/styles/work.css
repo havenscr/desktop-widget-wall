@@ -1852,7 +1852,8 @@
 }
 .fy-tx em {
   font-style: normal;
-  font-size: var(--fs-16);
+  /* Read words at 14 on purpose: at 16 "PR 561 ready to merge" is 10 px wider than the plate leaves and loses its end. */
+  font-size: var(--fs-14);
   line-height: 1.15;
   color: var(--dim);
   white-space: nowrap;

@@ -1730,7 +1730,7 @@
   min-width: 0;
   /* 12 px at the sides, not 16: "Home Security" (136 px at 19 px) and "Devices and rules" need the 10 px this frees. */
   padding: 0 12px;
-  border-radius: var(--r-18);
+  border-radius: var(--r-14);
   border: 1px solid var(--cyan-28);
   background: var(--cyan-05);
   color: var(--cyan);
@@ -1784,7 +1784,7 @@
   gap: 7px;
   min-width: 0;
   padding: 0 18px;
-  border-radius: var(--r-18);
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
   background: var(--white-02);
 }

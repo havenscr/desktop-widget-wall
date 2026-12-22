@@ -1465,7 +1465,7 @@
   display: block;
   position: relative;
   height: 128px;
-  border-radius: var(--r-10);
+  border-radius: var(--r-14);
   overflow: hidden;
   background: linear-gradient(#120a2e, #2a1552 70%, #3a2378 70%);
 }
