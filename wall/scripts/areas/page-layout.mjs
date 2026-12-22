@@ -399,8 +399,8 @@ const ASKS = {
     ok: `gaps between cards are among ${GAPS.join(', ')} px`,
     faults: (m) => {
       const out = [];
-      // No two may touch or overlap, frames of columns too, unless one stands under the other or holds it.
-      const holds = (o, c) => o.l <= c.l + 0.5 && o.r >= c.r - 0.5 && o.t <= c.t + 0.5 && o.b >= c.b - 0.5;
+      // No two may touch or overlap, frames of columns too, unless one stands under the other or is a column that holds it. A card that covers another card is a fault.
+      const holds = (o, c) => m.columns.includes(o) && o.l <= c.l + 0.5 && o.r >= c.r - 0.5 && o.t <= c.t + 0.5 && o.b >= c.b - 0.5;
       const every = [...m.columns, ...m.cards].sort((a, b) => a.l - b.l);
       every.forEach((a, i) => {
         for (const b of every.slice(i + 1)) {
@@ -478,6 +478,7 @@ export default {
       'page-card-dropped': { css: '.shelf-side { margin-top: 50px !important; }', expect: /^ *FAIL page layout, row: the first card \.shelf-side starts at y 74, not 24/m, appliesTo: on('Shelf, typical') },
       'page-card-missing': { css: '.shelf-side { display: none !important; }', expect: /^ *FAIL page layout, row: \.shelf-side is missing from the first row/m, appliesTo: on('Shelf, typical') },
       'page-card-over': { css: '.shelf-side { margin-left: -50px !important; }', expect: /^ *FAIL page layout, gaps: \.shelf-captures lies [\d.]+ px over \.shelf-side/m, appliesTo: on('Shelf, typical') },
+      'page-card-covers': { css: '.shelf-side { position: relative !important; left: -900px !important; width: 1300px !important; }', expect: /^ *FAIL page layout, gaps: \.shelf-side lies [\d.]+ px over \.shelf-captures/m, appliesTo: on('Shelf, typical') },
       'page-card-over-column': { css: '.right-wing > .tasks { margin-left: -40px !important; }', expect: /^ *FAIL page layout, gaps: \.lanes lies [\d.]+ px over \.tasks/m, appliesTo: on('Work, typical') },
       'page-line-hidden': { css: '.oa2-livenotes li { height: 26px !important; min-height: 0 !important; overflow: hidden !important; }', expect: /^ *FAIL page layout, words: "[^"]*" is cut by [^\n]* at its foot/m, appliesTo: on('On Air, live') },
       'page-word-icon': { css: '.fy-li > svg { margin-right: -40px !important; }', expect: /^ *FAIL page layout, words: "[^"]*" runs into the icon of /m, appliesTo: on('Shelf, typical') },
