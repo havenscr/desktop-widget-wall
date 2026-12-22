@@ -36,11 +36,11 @@
 }
 .tp-tile-n {
   display: block;
-  font: 600 38px/1 var(--disp);
+  font: 600 var(--fs-big-38)/1 var(--disp);
   font-variant-numeric: tabular-nums;
 }
 .tp-tile-l {
-  font: 500 16px/1.2 var(--disp);
+  font: 500 var(--fs-16)/1.2 var(--disp);
   color: var(--dim);
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -50,7 +50,7 @@
   gap: 8px;
 }
 .tp-tile[data-digits='3'] .tp-tile-n {
-  font-size: 30px;
+  font-size: var(--fs-30);
 }
 .tp-tile[data-digits='3'] .tp-tile-l {
   letter-spacing: 0;
@@ -59,7 +59,7 @@
   gap: 6px;
 }
 .tp-tile[data-digits='4'] .tp-tile-n {
-  font-size: 24px;
+  font-size: var(--fs-24);
 }
 .tp-tile[data-digits='4'] .tp-tile-l {
   letter-spacing: 0;
@@ -88,7 +88,7 @@
   flex: none;
 }
 .tp-free-txt {
-  font: 500 18px/1.2 var(--disp);
+  font: 500 var(--fs-18)/1.2 var(--disp);
   color: var(--dim);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -137,7 +137,7 @@
 .tp-free-facts {
   display: flex;
   gap: 18px;
-  font: 400 16px/20px var(--body);
+  font: 400 var(--fs-16)/20px var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -177,7 +177,7 @@
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.05);
   color: var(--dim);
-  font: 600 18px/1 var(--disp);
+  font: 600 var(--fs-18)/1 var(--disp);
   white-space: nowrap;
 }
 .tb-find.on {
@@ -200,7 +200,7 @@
   border: 0;
   outline: 0;
   color: var(--tx);
-  font: 400 18px/1.2 var(--body);
+  font: 400 var(--fs-18)/1.2 var(--body);
 }
 .tb-find-x {
   display: grid;
@@ -211,7 +211,7 @@
 }
 .tb-sum {
   margin-left: auto;
-  font: 500 18px/1 var(--disp);
+  font: 500 var(--fs-18)/1 var(--disp);
   color: var(--dim);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -279,12 +279,12 @@
   padding-bottom: 4px;
 }
 .tb-name {
-  font: 700 20px/1.2 var(--disp);
+  font: 700 var(--fs-20)/1.2 var(--disp);
   color: var(--tx);
   white-space: nowrap;
 }
 .tb-tot {
-  font: 500 18px/1.2 var(--disp);
+  font: 500 var(--fs-18)/1.2 var(--disp);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -315,7 +315,7 @@
 .tb-empty {
   margin: 0;
   padding: 10px 0;
-  font: 400 18px/1.3 var(--body);
+  font: 400 var(--fs-18)/1.3 var(--body);
   color: var(--dim);
 }
 .tb-row {
@@ -381,7 +381,7 @@
   gap: 4px 8px;
   padding: 7px 0;
   text-align: left;
-  font: 400 17px/26px var(--body);
+  font: 400 var(--fs-17)/26px var(--body);
   color: var(--tx);
 }
 .tb-main:hover .tb-title {
@@ -392,7 +392,7 @@
   flex: 1 1 auto;
   /* The title keeps at least 55% of the row's content width; the marks give way first (data-squeeze on .tb-main). */
   min-width: 55%;
-  font: 400 17px/26px var(--body);
+  font: 400 var(--fs-17)/26px var(--body);
   white-space: normal;
   overflow-wrap: break-word;
 }
@@ -436,7 +436,7 @@
   min-height: 40px;
   padding: 0;
   align-items: center;
-  font: 400 17px/26px var(--body);
+  font: 400 var(--fs-17)/26px var(--body);
 }
 /* The text's own 7 px above and below stand in for the closed row's padding, so the ticked row is exactly the height of the row it
    replaced (40 px for one line, 66 px for two) and Undo is centred inside it. */
@@ -447,7 +447,7 @@
   max-height: 52px;
   overflow: hidden;
   overflow-wrap: break-word;
-  font: 400 17px/26px var(--body);
+  font: 400 var(--fs-17)/26px var(--body);
 }
 .tb-row .tick-text.clip {
   -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 96px), transparent);
@@ -462,7 +462,7 @@
 .tb-row .tick-act {
   height: 36px;
   padding: 0 12px;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
 }
 .tb-due {
   flex: none;
@@ -470,7 +470,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   color: var(--dim);
   background: rgba(255, 255, 255, 0.07);
   border-radius: var(--r-10);
@@ -484,13 +484,13 @@
 .tb-est {
   flex: none;
   margin-top: 1px;
-  font-size: 16px;
+  font-size: var(--fs-16);
   padding: 6px 8px;
 }
 .tb-err {
   flex: none;
   color: var(--amber);
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   white-space: nowrap;
 }
 .tb-more {
@@ -503,7 +503,7 @@
   gap: 6px;
   padding: 0 10px;
   border-radius: var(--r-14);
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   white-space: nowrap;
 }
 .tb-words {
@@ -528,7 +528,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
 }
 .tb-bar {
   display: block;
@@ -583,7 +583,7 @@
 }
 .tb-mk-n {
   display: none;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
 }
 /* Squeeze 1: the subtask bar goes. Squeeze 2: notes, links and files become one count. */
 .tb-main[data-squeeze='1'] .tb-bar,
@@ -615,7 +615,7 @@
   border-radius: var(--r-pill);
   background: rgba(31, 211, 200, 0.12);
   color: var(--tx);
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
 }
 .tb-clp.all {
   border-color: var(--mint);
@@ -667,7 +667,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 600 20px/26px var(--body);
+  font: 600 var(--fs-20)/26px var(--body);
 }
 .cl-sw {
   flex: none;
@@ -681,7 +681,7 @@
   padding: 0 10px;
   border-radius: var(--r-8);
   color: rgba(241, 236, 255, 0.8);
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
 }
 .cl-bar {
   flex: none;
@@ -699,7 +699,7 @@
 }
 .cl-n {
   flex: none;
-  font: 500 19px/1 var(--disp);
+  font: 500 var(--fs-19)/1 var(--disp);
 }
 .cl-x {
   flex: none;
@@ -738,7 +738,7 @@
   border-radius: var(--r-10);
   color: inherit;
   text-align: left;
-  font: 400 20px/26px var(--body);
+  font: 400 var(--fs-20)/26px var(--body);
 }
 .cl-box:hover {
   background: rgba(31, 211, 200, 0.12);
@@ -783,7 +783,7 @@
   padding: 0 6px;
   border-radius: var(--r-10);
   color: rgba(241, 236, 255, 0.78);
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -797,7 +797,7 @@
 }
 .cl-gc {
   flex: none;
-  font: 500 17px/1 var(--disp);
+  font: 500 var(--fs-17)/1 var(--disp);
   letter-spacing: 0;
 }
 .cl-hid {
@@ -809,7 +809,7 @@
   border: 1px dashed rgba(255, 255, 255, 0.24);
   border-radius: var(--r-10);
   color: rgba(241, 236, 255, 0.82);
-  font: 500 18px/1 var(--body);
+  font: 500 var(--fs-18)/1 var(--body);
 }
 .cl-hid .cl-link {
   margin-left: auto;
@@ -818,7 +818,7 @@
   padding: 10px 8px;
   border-radius: var(--r-8);
   color: var(--cyan);
-  font: 500 19px/1 var(--body);
+  font: 500 var(--fs-19)/1 var(--body);
 }
 .cl-link.quiet {
   color: rgba(241, 236, 255, 0.85);
@@ -844,12 +844,12 @@
   gap: 12px;
   padding: 12px 6px;
   color: rgba(241, 236, 255, 0.82);
-  font: 400 19px/26px var(--body);
+  font: 400 var(--fs-19)/26px var(--body);
 }
 .cl-more {
   padding: 8px 6px;
   color: rgba(241, 236, 255, 0.7);
-  font: 400 16px/22px var(--body);
+  font: 400 var(--fs-16)/22px var(--body);
 }
 .cl-note {
   flex: none;
@@ -859,7 +859,7 @@
   padding: 4px 10px 4px 16px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   color: #ffb3c0;
-  font: 500 17px/22px var(--body);
+  font: 500 var(--fs-17)/22px var(--body);
 }
 .cl-note .cl-link {
   margin-left: auto;
@@ -875,7 +875,7 @@
 }
 .cl-saving {
   color: rgba(241, 236, 255, 0.72);
-  font: 400 17px/1 var(--body);
+  font: 400 var(--fs-17)/1 var(--body);
 }
 .cl-open {
   margin-left: auto;
@@ -904,7 +904,7 @@
   border: 1px solid var(--cyan);
   background: rgba(255, 255, 255, 0.05);
   color: var(--tx);
-  font: 400 18px/1.2 var(--body);
+  font: 400 var(--fs-18)/1.2 var(--body);
   outline: 0;
 }
 .tb-addtext:focus-visible {
@@ -929,7 +929,7 @@
   height: 34px;
   padding: 0 12px;
   border-radius: var(--r-pill);
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
 }
 .tb-addlanes .tb-addchip {
   flex: 1 1 auto;
@@ -1004,7 +1004,7 @@
   border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--amber) 14%, rgba(10, 7, 28, 0.98));
   color: var(--amber);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
@@ -1050,7 +1050,7 @@
   padding: 0 12px;
   border-radius: var(--r-10);
   color: var(--tx);
-  font: 600 18px/1 var(--disp);
+  font: 600 var(--fs-18)/1 var(--disp);
   text-align: left;
   white-space: nowrap;
 }
@@ -1110,7 +1110,7 @@
   padding: 0 14px;
   border-radius: var(--r-10);
   color: inherit;
-  font: 500 20px/1 var(--body);
+  font: 500 var(--fs-20)/1 var(--body);
   text-align: left;
   white-space: nowrap;
 }
@@ -1160,7 +1160,7 @@
 .tm-hint {
   flex: none;
   color: rgba(241, 236, 255, 0.72);
-  font: 400 18px/1 var(--body);
+  font: 400 var(--fs-18)/1 var(--body);
 }
 .tm-rule {
   height: 1px;
@@ -1171,7 +1171,7 @@
 .tm-ask {
   padding: 8px 14px 4px;
   color: rgba(241, 236, 255, 0.86);
-  font: 500 18px/1.3 var(--body);
+  font: 500 var(--fs-18)/1.3 var(--body);
   white-space: normal;
   max-width: 300px;
 }
@@ -1200,15 +1200,15 @@
   padding: 0 10px 0 6px;
   border-radius: var(--r-10);
   color: var(--cyan);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
 }
 .tm-date-title {
-  font: 600 19px/1 var(--body);
+  font: 600 var(--fs-19)/1 var(--body);
 }
 .tm-date-f {
   display: grid;
   gap: 4px;
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
   color: rgba(241, 236, 255, 0.72);
 }
 .tm-date-f input {
@@ -1219,7 +1219,7 @@
   border-radius: var(--r-10);
   background: rgba(255, 255, 255, 0.06);
   color: #f1ecff;
-  font: 500 19px/1 var(--body);
+  font: 500 var(--fs-19)/1 var(--body);
   color-scheme: dark;
 }
 .tm-back:focus-visible,
@@ -1230,14 +1230,14 @@
 }
 .tm-date-tip {
   color: rgba(241, 236, 255, 0.72);
-  font: 400 16px/1.2 var(--body);
+  font: 400 var(--fs-16)/1.2 var(--body);
 }
 .tm-date-go {
   height: 44px;
   border-radius: var(--r-10);
   background: var(--cyan);
   color: #0d0b1c;
-  font: 700 19px/1 var(--body);
+  font: 700 var(--fs-19)/1 var(--body);
 }
 .tm-date-go:disabled {
   opacity: 0.5;
@@ -1267,7 +1267,7 @@
   border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--amber) 14%, rgba(10, 7, 28, 0.98));
   color: var(--amber);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
 }
 .tb-mnote.ok {
@@ -1370,12 +1370,12 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font: 700 24px/1 var(--disp);
+  font: 700 var(--fs-24)/1 var(--disp);
   color: var(--amber);
   white-space: nowrap;
 }
 .sw-sub {
-  font: 500 18px/1 var(--disp);
+  font: 500 var(--fs-18)/1 var(--disp);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -1411,17 +1411,17 @@
   gap: 8px;
 }
 .sw-cap {
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.12em;
   color: var(--dim);
 }
 .sw-count {
-  font: 500 28px/1 var(--disp);
+  font: 500 var(--fs-27)/1 var(--disp);
   color: var(--dim);
   white-space: nowrap;
 }
 .sw-count b {
-  font-size: 48px;
+  font-size: var(--fs-big-48);
   font-weight: 700;
   color: var(--tx);
 }
@@ -1439,7 +1439,7 @@
   border-radius: var(--r-6);
 }
 .sw-note {
-  font: 500 16px/1.25 var(--disp);
+  font: 500 var(--fs-16)/1.25 var(--disp);
   color: var(--amber);
 }
 .sw-tally {
@@ -1451,7 +1451,7 @@
 .sw-tally div {
   display: flex;
   justify-content: space-between;
-  font: 500 18px/1.2 var(--disp);
+  font: 500 var(--fs-18)/1.2 var(--disp);
   color: var(--dim);
 }
 .sw-tally dt,
@@ -1483,7 +1483,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font: 600 18px/1 var(--disp);
+  font: 600 var(--fs-18)/1 var(--disp);
   color: var(--lane);
   white-space: nowrap;
 }
@@ -1497,12 +1497,12 @@
 }
 .sw-name {
   margin: 0;
-  font: 700 36px/1.15 var(--disp);
+  font: 700 var(--fs-big-36)/1.15 var(--disp);
   color: var(--tx);
   overflow-wrap: anywhere;
 }
 .sw-name.long {
-  font-size: 28px;
+  font-size: var(--fs-27);
   line-height: 1.15;
 }
 .sw-facts {
@@ -1511,7 +1511,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 20px;
-  font: 500 18px/1.2 var(--body);
+  font: 500 var(--fs-18)/1.2 var(--body);
   color: var(--dim);
 }
 .sw-facts .late {
@@ -1526,7 +1526,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  font: 600 18px/1.25 var(--body);
+  font: 600 var(--fs-18)/1.25 var(--body);
   color: var(--amber);
 }
 .sw-err span {
@@ -1570,11 +1570,11 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font: 700 24px/1 var(--disp);
+  font: 700 var(--fs-24)/1 var(--disp);
   white-space: nowrap;
 }
 .sw-key-s {
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -1603,7 +1603,7 @@
 }
 .sw-snz-cap {
   padding: 0 0 0 4px;
-  font: 700 16px/1 var(--body);
+  font: 700 var(--fs-16)/1 var(--body);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--dim);
@@ -1620,7 +1620,7 @@
   border-color: color-mix(in srgb, var(--cyan) 55%, transparent);
 }
 .sw-key.snz .sw-key-l {
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 .sw-key.snz.pick {
   --k: var(--dim);
@@ -1669,7 +1669,7 @@
 /* After Skip for now on the last open task: it comes straight back, and this says so. */
 .sw-last {
   margin: 0;
-  font: 600 18px/1.25 var(--body);
+  font: 600 var(--fs-18)/1.25 var(--body);
   color: var(--amber);
 }
 /* Skip for now, in the card's top right corner (vote k-b). */
@@ -1684,7 +1684,7 @@
   padding-right: 200px;
 }
 .sw-skip small {
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   color: var(--dim);
 }
 .sw-skip:focus-visible,
@@ -1728,7 +1728,7 @@
   gap: 12px;
   min-height: 40px;
   border-bottom: 1px solid var(--line);
-  font: 500 18px/1.2 var(--body);
+  font: 500 var(--fs-18)/1.2 var(--body);
   color: var(--dim);
 }
 .sw-up li[data-lane='q1'] {
@@ -1894,7 +1894,7 @@ body[data-perf='off'] .tb-ed-veil {
   gap: 16px;
 }
 .tb-ed-card .mtk-ed-title {
-  font-size: 30px;
+  font-size: var(--fs-30);
 }
 .tb-ed-card .mtk-close {
   width: 44px;
@@ -1910,7 +1910,7 @@ body[data-perf='off'] .tb-ed-veil {
   padding: 0 19px;
   border-width: 3px;
   border-radius: var(--r-14);
-  font-size: 29px;
+  font-size: var(--fs-30);
 }
 .tb-ed-card .mtk-ed-grid {
   gap: 14px 19px;
@@ -1922,7 +1922,7 @@ body[data-perf='off'] .tb-ed-veil {
   gap: 6px;
 }
 .tb-ed-card .mtk-label {
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .tb-ed-card .mtk-input {
   height: 49px;
@@ -1935,7 +1935,7 @@ body[data-perf='off'] .tb-ed-veil {
 }
 .tb-ed-card .mtk-input input,
 .tb-ed-card .mtk-input-ph {
-  font-size: 23px;
+  font-size: var(--fs-22);
 }
 .tb-ed-card .mtk-input-ph {
   left: 16px;
@@ -1947,11 +1947,11 @@ body[data-perf='off'] .tb-ed-veil {
   height: 35px;
   padding: 0 14px;
   border-radius: var(--r-pill);
-  font-size: 19px;
+  font-size: var(--fs-19);
 }
 .tb-ed-card .mtk-allday {
   gap: 8px;
-  font-size: 19px;
+  font-size: var(--fs-19);
 }
 .tb-ed-card .mtk-allday input {
   width: 18px;
@@ -1976,10 +1976,10 @@ body[data-perf='off'] .tb-ed-veil {
   height: 7px;
 }
 .tb-ed-card .mtk-quad-code {
-  font-size: 24px;
+  font-size: var(--fs-24);
 }
 .tb-ed-card .mtk-quad-label {
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 .tb-ed-card .mtk-quad-tick {
   top: 8px;
@@ -1995,7 +1995,7 @@ body[data-perf='off'] .tb-ed-veil {
 .tb-ed-card .mtk-seg-b {
   height: 38px;
   border-radius: var(--r-8);
-  font-size: 22px;
+  font-size: var(--fs-22);
 }
 .tb-ed-card .mtk-select {
   height: 49px;
@@ -2003,7 +2003,7 @@ body[data-perf='off'] .tb-ed-veil {
   background-position: right 16px center;
   background-size: 19px 19px;
   border-radius: var(--r-12);
-  font-size: 23px;
+  font-size: var(--fs-22);
 }
 .tb-ed-card .mtk-tags {
   gap: 8px;
@@ -2018,7 +2018,7 @@ body[data-perf='off'] .tb-ed-veil {
   height: 33px;
   padding: 0 11px;
   border-radius: var(--r-18);
-  font-size: 18px;
+  font-size: var(--fs-18);
 }
 .tb-ed-card .mtk-tag-add {
   gap: 5px;
@@ -2054,25 +2054,25 @@ body[data-perf='off'] .tb-ed-veil {
   height: 46px;
   padding: 0 16px;
   border-radius: var(--r-12);
-  font-size: 22px;
+  font-size: var(--fs-22);
 }
 .tb-ed-card .mtk-btn svg {
   width: 22px;
   height: 22px;
 }
 .tb-ed-card .mtk-ed-problem {
-  font-size: 19px;
+  font-size: var(--fs-19);
 }
 .tb-ed-card .mtk-ed-hint {
   /* 16 x 1.36 is 21.76; 22 wraps "To put it back in the default list, use AE Tasks" onto a second line. */
-  font-size: 21.5px;
+  font-size: var(--fs-22);
 }
 .tb-ed-foot {
   display: flex;
   align-items: center;
   gap: 11px;
   margin-right: auto;
-  font: 500 20px/1.2 var(--body);
+  font: 500 var(--fs-20)/1.2 var(--body);
   color: var(--dim);
 }
 .tb-ed-foot b {
@@ -2084,7 +2084,7 @@ body[data-perf='off'] .tb-ed-veil {
   align-items: center;
   gap: 8px;
   color: var(--cyan);
-  font: 600 20px/1.2 var(--body);
+  font: 600 var(--fs-20)/1.2 var(--body);
 }
 .tb-ed-open svg {
   width: 20px;
@@ -2099,7 +2099,7 @@ body[data-perf='off'] .tb-ed-veil {
   height: 40px;
   padding: 0 14px;
   border-radius: var(--r-10);
-  font: 600 19px/1 var(--body);
+  font: 600 var(--fs-19)/1 var(--body);
 }
 .tb-ed-stop {
   background: rgba(255, 125, 147, 0.18);
@@ -2178,7 +2178,7 @@ body[data-perf='off'] .tb-ed-veil {
   padding: 10px 5px 10px 0;
   text-align: left;
   color: var(--tx);
-  font: 400 23px/35px var(--body);
+  font: 400 var(--fs-22)/35px var(--body);
 }
 .tb-ed-subs .ck {
   flex: none;

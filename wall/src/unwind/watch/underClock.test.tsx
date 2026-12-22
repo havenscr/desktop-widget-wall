@@ -18,6 +18,7 @@ import { resetWatch, useWatchStore, VOLUME_KEY } from './store';
 import { UnwindView } from './testView';
 import { YOUTUBE_EMBED_ORIGIN } from './urls';
 import { ctlTiming, CTL_REST_MS } from './Watch';
+import { withSteps } from '../../styles/sheetText';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -329,7 +330,7 @@ describe('rest and shown', () => {
   });
 
   it('keeps the lit pin cyan at rest in the stylesheet, and has no transition under reduced motion', () => {
-    const css = readFileSync('src/styles/unwind.css', 'utf8') as string;
+    const css = withSteps(readFileSync('src/styles/unwind.css', 'utf8') as string);
     expect(css).toMatch(/\.u-quick\[data-rest\] :is\(\.u-pin:not\(\.on\), \.u-sleep:not\(\.on\), \.u-office:not\(\.open\), \.u-snd\)/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.u-pin,[\s\S]*?transition: none;/);
   });
@@ -565,7 +566,7 @@ describe('the keyboard order and sizes', () => {
   });
 
   it('draws the rows from the stylesheet at the sizes the picture has', () => {
-    const css = readFileSync('src/styles/unwind.css', 'utf8') as string;
+    const css = withSteps(readFileSync('src/styles/unwind.css', 'utf8') as string);
     const rule = (sel: string) => css.slice(css.lastIndexOf(`\n${sel} {`)).split('}')[0]!;
     expect(rule('.u-quick')).toContain('top: 252px');
     expect(rule('.u-pin')).toContain('height: 48px');

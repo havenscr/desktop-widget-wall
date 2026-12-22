@@ -1,4 +1,5 @@
-import css from '../../styles/onair2.css?raw';
+import rawCss from '../../styles/onair2.css?raw';
+import { withSteps } from '../../styles/sheetText';
 import workCss from '../../styles/work.css?raw';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -15,6 +16,8 @@ import { CHAT_POLL_MS, STATUS_POLL_MS, type LiveChat, type LiveStatus } from '..
 import { useYtLive } from '../ytliveStore';
 import { OnAir2 } from './OnAir2';
 import { useYtPost } from './ytpostStore';
+
+const css = withSteps(rawCss);
 
 vi.setConfig({ testTimeout: 20_000 });
 

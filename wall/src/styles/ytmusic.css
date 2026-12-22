@@ -40,7 +40,7 @@
 .yt-spent {
   flex: none;
   min-width: 0;
-  font: 400 18px/1 var(--body);
+  font: 400 var(--fs-18)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -48,7 +48,7 @@
 }
 .yt-left {
   flex: none;
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -109,7 +109,7 @@
 }
 .yt-tile .sp-tname2 {
   margin-top: 6px;
-  font-size: 18px;
+  font-size: var(--fs-18);
   line-height: 22px;
   /* A title never ends in dots: it wraps. The box is at least two lines tall; a title that needs more takes the room
      it needs, and the count line below sits at the tile's foot, so every count in a row stays level. */
@@ -121,11 +121,11 @@
 }
 /* A longer title steps down to 16 px on the same 22 px lines, so it usually still fits two lines. */
 .yt-tile .sp-tname2.long {
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .yt-tile .yt-count {
   margin-top: auto;
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 20px;
   color: var(--dim);
 }
@@ -185,7 +185,7 @@
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
@@ -206,14 +206,14 @@
   color: var(--cyan);
 }
 .yt-title {
-  font: 600 18px/22px var(--body);
+  font: 600 var(--fs-18)/22px var(--body);
   color: var(--tx);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .yt-chan {
-  font: 400 18px/22px var(--body);
+  font: 400 var(--fs-18)/22px var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -228,7 +228,7 @@
   display: flex;
   justify-content: flex-end;
   text-align: right;
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -291,14 +291,14 @@
   flex-wrap: wrap;
   gap: 14px;
   padding: 12px 4px;
-  font-size: 20px;
+  font-size: var(--fs-20);
   line-height: 1.35;
   color: var(--dim);
 }
 .yt-cap {
   padding: 12px 8px;
   text-align: center;
-  font: 400 16px/20px var(--body);
+  font: 400 var(--fs-16)/20px var(--body);
   color: var(--dim);
 }
 .yt-resultsbar {
@@ -311,7 +311,7 @@
 .yt-resultsfor {
   flex: 1;
   min-width: 0;
-  font: 400 18px/22px var(--body);
+  font: 400 var(--fs-18)/22px var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -385,10 +385,10 @@
   border-radius: var(--r-14);
 }
 .yt-songs .sp-kick {
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .yt-songs .sp-line {
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 20px;
   color: var(--dim);
 }
@@ -421,7 +421,7 @@
   /* Play and Shuffle together stay inside the 248 px column. */
   padding: 0 11px;
   gap: 6px;
-  font-size: 17px;
+  font-size: var(--fs-17);
   min-width: 0;
 }
 .yt-playbtns .sp-btn.yt-pin.icon {
@@ -448,7 +448,7 @@
   align-items: center;
   gap: 14px;
   min-height: 40px;
-  font: 400 16px/22px var(--body);
+  font: 400 var(--fs-16)/22px var(--body);
   color: var(--dim);
 }
 .yt-hint-text {
@@ -463,7 +463,7 @@
   border-radius: var(--r-8);
 }
 .yt-foot .sp-pl-title b {
-  font-size: 17px;
+  font-size: var(--fs-17);
 }
 .yt-foot .yt-ftime {
   min-width: 36px;
@@ -479,7 +479,7 @@
 .yt-fask {
   flex: 0 0 auto;
   min-width: 0;
-  font: 400 16px/20px var(--body);
+  font: 400 var(--fs-16)/20px var(--body);
   color: var(--amber);
   white-space: nowrap;
   overflow: hidden;
@@ -503,7 +503,7 @@
   gap: 14px;
   padding: 8px 12px;
   border-radius: var(--r-12);
-  font: 400 18px/24px var(--body);
+  font: 400 var(--fs-18)/24px var(--body);
   color: var(--amber);
   background: rgba(10, 7, 28, 0.94);
   border: 1px solid rgba(255, 194, 77, 0.3);
@@ -624,7 +624,7 @@
 /* The one line under the tabs that says what the tab is. */
 .yt-tabline {
   margin: 0 0 10px;
-  font: 400 18px/24px var(--body);
+  font: 400 var(--fs-18)/24px var(--body);
   color: var(--dim);
 }
 .yt-chip {
@@ -632,7 +632,7 @@
   height: 36px;
   padding: 0 14px;
   border-radius: var(--r-pill);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   color: var(--dim);
   background: rgba(10, 7, 28, 0.66);
   border: 1px solid var(--line);
@@ -659,7 +659,7 @@
 }
 .yt-shelfname {
   flex: none;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--tx);
@@ -667,7 +667,7 @@
 .yt-shelfsub {
   flex: 1;
   min-width: 0;
-  font: 400 18px/1 var(--body);
+  font: 400 var(--fs-18)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -681,7 +681,7 @@
   align-items: center;
   gap: 2px;
   border-radius: var(--r-8);
-  font: 500 18px/1 var(--body);
+  font: 500 var(--fs-18)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -740,7 +740,7 @@
 }
 .yt-views {
   text-align: right;
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -770,14 +770,14 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin-top: 10px;
-  font: 600 18px/24px var(--body);
+  font: 600 var(--fs-18)/24px var(--body);
 }
 .yt-dcard-facts {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
   margin-top: 8px;
-  font: 400 16px/20px var(--body);
+  font: 400 var(--fs-16)/20px var(--body);
   color: var(--tx);
 }
 .yt-dcard-facts span {
@@ -792,7 +792,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin: 8px 0 0;
-  font: 400 16px/22px var(--body);
+  font: 400 var(--fs-16)/22px var(--body);
   color: var(--dim);
 }
 
@@ -819,7 +819,7 @@
   border-radius: var(--r-10);
   border: 1px solid var(--line);
   color: var(--dim);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   white-space: nowrap;
 }
 .mu-sort:hover {
@@ -863,7 +863,7 @@
   gap: 10px;
   border-radius: var(--r-8);
   text-align: left;
-  font: 500 18px/1 var(--body);
+  font: 500 var(--fs-18)/1 var(--body);
   color: var(--tx);
 }
 .mu-sortmenu button span {
@@ -886,7 +886,7 @@
 .yt-grid.square .sp-tname2.long {
   margin-top: 8px;
   min-height: 0;
-  font-size: 17px;
+  font-size: var(--fs-17);
   line-height: 21px;
   white-space: nowrap;
   overflow: hidden;
@@ -904,7 +904,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font: 600 34px/1 var(--body);
+  font: 600 var(--fs-33)/1 var(--body);
   letter-spacing: 0.04em;
   color: rgba(255, 255, 255, 0.92);
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
@@ -946,7 +946,7 @@
   border-radius: var(--r-8);
 }
 .yt-addlabel {
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 19px;
   color: var(--dim);
 }
@@ -960,7 +960,7 @@
   border: 1px solid var(--line);
   background: rgba(0, 0, 0, 0.25);
   color: var(--tx);
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
 }
 .yt-addform input:focus-visible {
   outline: 3px solid var(--cyan);
@@ -973,10 +973,10 @@
 .yt-addbtns .sp-btn {
   height: 34px;
   padding: 0 12px;
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .yt-adderr {
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 19px;
   color: #ffb4a8;
 }
@@ -1004,7 +1004,7 @@
 .yt-songs.tall .yt-queuerow .sp-btn {
   padding: 0 11px;
   gap: 6px;
-  font-size: 17px;
+  font-size: var(--fs-17);
 }
 .sp-btn.yt-queue.icon {
   width: 40px;
@@ -1024,7 +1024,7 @@
   gap: 10px;
   padding: 10px 12px 6px;
   /* 15 px as drawn, set at 16 to keep the library's smallest text size. */
-  font: 600 16px/1.2 var(--body);
+  font: 600 var(--fs-16)/1.2 var(--body);
   color: #7fe7f0;
   min-width: 0;
 }
@@ -1066,7 +1066,7 @@
   height: 30px;
   display: flex;
   align-items: center;
-  font: 600 17px/1.2 var(--body);
+  font: 600 var(--fs-17)/1.2 var(--body);
   color: #7fe7f0;
   white-space: nowrap;
   overflow: hidden;

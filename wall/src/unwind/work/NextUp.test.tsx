@@ -11,13 +11,14 @@ import { resetMeetingFeed } from '../../work/useNextMeeting';
 import { useWorkLayerStore } from './layerStore';
 import { LAYER_FADE_OUT_MS } from './UnwindTimeline';
 import { NextUp } from './NextUp';
+import { withSteps } from '../../styles/sheetText';
 
 const flush = async (ms = 0) => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
 };
-const css = (f: string) => (readFileSync(new URL(f, import.meta.url), 'utf8') as string).replace(/\r\n/g, '\n');
+const css = (f: string) => withSteps(readFileSync(new URL(f, import.meta.url), 'utf8') as string).replace(/\r\n/g, '\n');
 let joined: unknown[];
 
 function feed(canJoin: boolean): MeetData {

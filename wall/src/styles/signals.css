@@ -57,7 +57,7 @@
 }
 .lb-main b {
   flex: none;
-  font: 600 24px/1 var(--body);
+  font: 600 var(--fs-24)/1 var(--body);
   white-space: nowrap;
 }
 .lb-rest {
@@ -65,13 +65,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 400 22px/1.2 var(--body);
+  font: 400 var(--fs-22)/1.2 var(--body);
   color: var(--tx);
 }
 .lb-hint {
   flex: none;
   margin-right: 10px;
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -83,7 +83,7 @@
   border: 1px solid rgba(255, 194, 77, 0.5);
   background: rgba(255, 255, 255, 0.04);
   color: var(--tx);
-  font: 500 18px/1 var(--body);
+  font: 500 var(--fs-18)/1 var(--body);
   cursor: pointer;
 }
 .lb-dismiss:hover {
@@ -109,7 +109,7 @@
   background: rgba(255, 77, 109, 0.14);
   border: 1px solid rgba(255, 77, 109, 0.5);
   color: #ffb3c0;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.06em;
   white-space: nowrap;
 }

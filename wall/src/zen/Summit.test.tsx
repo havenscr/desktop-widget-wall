@@ -10,8 +10,9 @@ import { SummitCaption, SummitScene, climbProgress } from './Summit';
 import { LANTERN_LIFT_PX, MAX_SUMMIT_LIGHTS, SUMMIT_MINUTES, SUMMIT_RUN_PX, climbPoint, finishedLights, peakX, summitLabel } from './modes';
 // @ts-ignore node's own file call; this test reads the stylesheet as text.
 import { readFileSync } from 'node:fs';
+import { withSteps } from '../styles/sheetText';
 
-const css = readFileSync('src/styles/zen.css', 'utf8').replace(/\r\n/g, '\n');
+const css = withSteps(readFileSync('src/styles/zen.css', 'utf8')).replace(/\r\n/g, '\n');
 const CAM = CAMERAS.unwind;
 const T0 = new Date(2026, 10, 11, 10, 0, 0).getTime();
 const MIN = 60_000;

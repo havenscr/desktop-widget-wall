@@ -8,8 +8,9 @@ import watchSrc from './watch/Watch.tsx?raw';
 import playerSrc from './Player.tsx?raw';
 import { FitTitle, fitSizes } from '../ui/FitTitle';
 import { spillTitles, agentsLineWidth, textWidth, CORNER_LEFT, SPILL_GAP, SIDE_GAP, type Chip } from '../ribbon/model';
+import { withSteps } from '../styles/sheetText';
 
-const read = (f: string): string => readFileSync(`src/styles/${f}`, 'utf8') as string;
+const read = (f: string): string => withSteps(readFileSync(`src/styles/${f}`, 'utf8') as string);
 const unwindCss = read('unwind.css');
 const workCss = read('unwind-work.css');
 const ribbonCss = read('ribbon.css');

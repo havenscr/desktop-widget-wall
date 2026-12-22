@@ -18,21 +18,21 @@
   border-radius: var(--r-26);
 }
 .k {
-  font: 600 18px/1 var(--disp);
+  font: 600 var(--fs-18)/1 var(--disp);
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--dim);
 }
 .t2 {
-  font: 600 29px/1.15 var(--body);
+  font: 600 var(--fs-30)/1.15 var(--body);
   letter-spacing: -0.01em;
 }
 .t1 {
-  font: 600 34px/1.12 var(--body);
+  font: 600 var(--fs-33)/1.12 var(--body);
   letter-spacing: -0.01em;
 }
 .b6 {
-  font: 600 25px/1.2 var(--body);
+  font: 600 var(--fs-24)/1.2 var(--body);
 }
 .blk {
   display: flex;
@@ -41,11 +41,11 @@
   min-width: 0;
 }
 .s {
-  font-size: 22px;
+  font-size: var(--fs-22);
   color: var(--dim);
 }
 .xs {
-  font-size: 19px;
+  font-size: var(--fs-19);
   color: var(--faint);
 }
 /* Small text with no card behind it: --faint is 4.4 to 1 on the open sky, under the 4.5 floor, so it takes --dim. */
@@ -81,7 +81,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  font: 600 24px/1 var(--body);
+  font: 600 var(--fs-24)/1 var(--body);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   white-space: nowrap;
@@ -133,7 +133,7 @@
   align-items: center;
   justify-content: center;
   background: rgba(255, 255, 255, 0.08);
-  font: 600 24px/1 var(--body);
+  font: 600 var(--fs-24)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -213,7 +213,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  font: 400 64px/1 var(--disp);
+  font: 400 var(--fs-big-64)/1 var(--disp);
 }
 .ring.glow {
   animation: ring-glow 3.2s ease-in-out infinite;
@@ -244,7 +244,7 @@
   place-items: center;
 }
 .wx-temp {
-  font: 300 76px/1 var(--disp);
+  font: 300 var(--fs-big-76)/1 var(--disp);
 }
 .wx-range {
   margin-left: auto;
@@ -417,7 +417,7 @@
   gap: 5px;
 }
 .focus-mini .t2 {
-  font-size: 27px;
+  font-size: var(--fs-27);
 }
 .focus-sheet {
   position: absolute;
@@ -457,11 +457,11 @@
 .focus-left-val {
   min-width: 150px;
   text-align: center;
-  font-size: 30px;
+  font-size: var(--fs-30);
   white-space: nowrap;
 }
 .focus-left-hint {
-  font-size: 20px;
+  font-size: var(--fs-20);
   white-space: nowrap;
   color: var(--dim, rgba(255, 255, 255, 0.6));
 }
@@ -604,7 +604,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font: 500 17px/1 var(--disp);
+  font: 500 var(--fs-17)/1 var(--disp);
   color: var(--dim);
 }
 .mc-row {
@@ -625,7 +625,7 @@
 }
 .work .wl:not(:has(> .next)) .mc {
   gap: 12px;
-  font-size: 22px;
+  font-size: var(--fs-22);
 }
 .work .wl:not(:has(> .next)) .mc-row {
   grid-template-columns: 58px repeat(3, 106px) 60px;
@@ -633,7 +633,7 @@
 }
 .work .wl:not(:has(> .next)) .mc-hd {
   height: 16px;
-  font-size: 15px;
+  font-size: var(--fs-16);
 }
 .work .wl:not(:has(> .next)) .mc-bar {
   height: 7px;
@@ -652,7 +652,7 @@
 }
 .mc-hd {
   height: 13px;
-  font-size: 13px;
+  font-size: var(--fs-14);
   letter-spacing: 0.16em;
   color: var(--dim);
 }
@@ -745,7 +745,7 @@
   height: 36px;
   padding: 0 12px;
   border-radius: var(--r-10);
-  font: 500 19px/1 var(--body);
+  font: 500 var(--fs-19)/1 var(--body);
   color: var(--cyan);
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -773,7 +773,7 @@
   padding: 0 18px;
   border-radius: var(--r-12);
   gap: 8px;
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 .centre-fill .chip {
   border-radius: var(--r-pill);
@@ -788,7 +788,7 @@
 }
 .centre-fill .stepper-val {
   min-width: 76px;
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 .centre-fill .focus-body {
   flex: 1 1 0;
@@ -811,14 +811,14 @@
   font-size: 36cqh;
 }
 .centre-fill .focus-side .t2 {
-  font-size: 30px;
+  font-size: var(--fs-30);
 }
 .centre-fill .focus-label {
-  font-size: 26px;
+  font-size: var(--fs-27);
   line-height: 1.22;
 }
 .centre-fill .focus-side .s {
-  font-size: 22px;
+  font-size: var(--fs-22);
 }
 /* One focus card across the centre while the weather has no reading. */
 .focus-note {
@@ -838,7 +838,7 @@
 /* Why the weather is unavailable, in plain sight (16 px floor); wraps inside its card. */
 .wx-why {
   display: block;
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 1.25;
   color: var(--faint);
   overflow-wrap: anywhere;
@@ -851,13 +851,13 @@
   height: 96px;
 }
 .centre-fill .wx-temp {
-  font-size: 112px;
+  font-size: var(--fs-big-112);
 }
 .centre-fill .wx-now .s {
-  font-size: 24px;
+  font-size: var(--fs-24);
 }
 .centre-fill .wx-range {
-  font-size: 24px;
+  font-size: var(--fs-24);
   gap: 10px;
 }
 .centre-fill .wx-hours {
@@ -874,7 +874,7 @@
   border: 1px solid var(--line);
 }
 .centre-fill .wx-hours .xs {
-  font-size: 20px;
+  font-size: var(--fs-20);
   color: var(--dim);
 }
 .centre-fill .wx-hours svg {
@@ -882,7 +882,7 @@
   height: 38px;
 }
 .centre-fill .wx-hours .b6 {
-  font-size: 27px;
+  font-size: var(--fs-27);
 }
 
 /* Right wing: Due today, as .tk3 rows on Home's 40 px pitch (rule inside), five in view. */
@@ -960,7 +960,7 @@
   padding: 0 10px;
   border-radius: var(--r-8);
   color: var(--tx);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   text-align: left;
   cursor: pointer;
 }
@@ -992,7 +992,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: 17px;
+  font-size: var(--fs-17);
   color: var(--dim);
   cursor: pointer;
 }
@@ -1121,7 +1121,7 @@
   gap: 8px;
   height: 26px;
   color: rgb(var(--c));
-  font: 600 18px/1 var(--disp);
+  font: 600 var(--fs-18)/1 var(--disp);
   white-space: nowrap;
 }
 .t-tip-row svg {
@@ -1180,7 +1180,7 @@
   align-items: center;
   gap: 12px;
   text-align: left;
-  font: 400 22px/1.2 var(--body);
+  font: 400 var(--fs-22)/1.2 var(--body);
   -webkit-touch-callout: none;
   overflow: hidden;
 }
@@ -1192,7 +1192,7 @@
   text-overflow: ellipsis;
 }
 .est {
-  font: 500 18px/1 var(--disp);
+  font: 500 var(--fs-18)/1 var(--disp);
   color: var(--dim);
   background: rgba(255, 255, 255, 0.07);
   border-radius: var(--r-10);
@@ -1284,7 +1284,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--cyan);
-  font: 500 18px/1.2 var(--body);
+  font: 500 var(--fs-18)/1.2 var(--body);
 }
 .deck-tiles {
   display: grid;
@@ -1310,7 +1310,7 @@
   border: 1px solid var(--edge);
   background: rgba(255, 255, 255, 0.04);
   color: var(--tx);
-  font: 500 18px/1 var(--disp);
+  font: 500 var(--fs-18)/1 var(--disp);
   cursor: pointer;
   transition: background 200ms ease, border-color 200ms ease, opacity 200ms ease;
 }
@@ -1353,7 +1353,7 @@
   justify-items: center;
   align-content: start;
   padding: 6px 8px;
-  font-size: 15px;
+  font-size: var(--fs-key);
   line-height: 16px;
 }
 .deck-tile.key-tile svg {
@@ -1446,7 +1446,7 @@
   align-items: center;
   column-gap: 12px;
   padding: 6px 42px 6px 14px;
-  font-size: 21px;
+  font-size: var(--fs-20);
   line-height: 1;
 }
 .deck-tiles.wide .key-tile svg {
@@ -1463,7 +1463,7 @@
   grid-template-rows: 24px 25px;
   row-gap: 3px;
   padding-top: 7px;
-  font-size: 18px;
+  font-size: var(--fs-18);
   line-height: 18px;
 }
 .deck-tiles.up1 .key-tile svg {
@@ -1515,7 +1515,7 @@
 }
 .key-rename-title {
   color: var(--dim);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
   white-space: nowrap;
 }
 .key-rename-field {
@@ -1528,7 +1528,7 @@
 }
 .key-rename-fit {
   color: var(--dim);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
   white-space: nowrap;
 }
 .key-rename-fit.bad {
@@ -1545,7 +1545,7 @@
 .key-menu-title {
   padding: 8px 10px;
   color: var(--dim);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1560,7 +1560,7 @@
   padding: 0 10px;
   border-radius: var(--r-8);
   color: var(--tx);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   text-align: left;
   cursor: pointer;
 }
@@ -1575,13 +1575,13 @@
 }
 .key-menu > button em {
   color: var(--dim);
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   font-style: normal;
 }
 .key-menu > .key-menu-sub {
   padding: 6px 10px 2px;
   color: var(--dim);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
 }
 .key-menu > button > span {
   min-width: 0;
@@ -1603,7 +1603,7 @@
   height: 56px;
   flex-direction: column;
   gap: 6px;
-  font-size: 17px;
+  font-size: var(--fs-17);
 }
 .bs-frame {
   fill: none;
@@ -1623,7 +1623,7 @@
   border: 1px solid var(--edge);
   background: rgba(255, 255, 255, 0.06);
   color: var(--tx);
-  font: 500 16px/1 var(--disp);
+  font: 500 var(--fs-16)/1 var(--disp);
   cursor: pointer;
 }
 .deck-mini:hover:not(:disabled) {
@@ -1651,7 +1651,7 @@
   border-radius: var(--r-pill);
   border: 1px solid var(--edge);
   color: var(--dim);
-  font: 500 15px/1 var(--disp);
+  font: 500 var(--fs-16)/1 var(--disp);
   cursor: pointer;
 }
 .deck-auto i {
@@ -1691,7 +1691,7 @@
   color: var(--faint);
 }
 .pin-tile {
-  font-size: 15px;
+  font-size: var(--fs-key);
 }
 .deck-dots {
   display: flex;
@@ -1740,7 +1740,7 @@
   border: 1px solid rgba(245, 184, 74, 0.55);
   background: rgba(245, 184, 74, 0.1);
   color: var(--amber, #f5b84a);
-  font: 500 15px/1 var(--disp);
+  font: 500 var(--fs-16)/1 var(--disp);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1839,7 +1839,7 @@
 }
 .fy-tx b {
   font-weight: 500;
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
@@ -1848,7 +1848,7 @@
 }
 .fy-tx em {
   font-style: normal;
-  font-size: 14px;
+  font-size: var(--fs-14);
   line-height: 1.15;
   color: var(--dim);
   white-space: nowrap;
@@ -1916,14 +1916,14 @@
   gap: 10px;
   padding: 0 4px 4px;
   color: var(--tx);
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 .pk-purpose em {
   margin-left: auto;
   color: var(--dim);
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   font-style: normal;
   letter-spacing: 0;
   text-transform: none;
@@ -1937,7 +1937,7 @@
   border: 1px solid var(--edge);
   background: rgba(255, 255, 255, 0.06);
   color: var(--tx);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
 }
 .pk-list {
   flex: 1 1 auto;
@@ -1963,7 +1963,7 @@
   padding: 6px 4px 2px;
   background: rgb(14, 12, 34);
   color: var(--dim);
-  font: 500 13px/1.2 var(--disp);
+  font: 500 var(--fs-14)/1.2 var(--disp);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -1976,7 +1976,7 @@
   padding: 0 10px;
   border-radius: var(--r-10);
   color: var(--tx);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   text-align: left;
   cursor: pointer;
 }
@@ -2004,7 +2004,7 @@
   border-radius: var(--r-8);
   border: 1px solid var(--edge);
   color: var(--dim);
-  font: 500 12px/1.2 var(--disp);
+  font: 500 var(--fs-12)/1.2 var(--disp);
 }
 .pk-badge.check {
   color: var(--amber, #f5b84a);
@@ -2024,7 +2024,7 @@
   border-radius: var(--r-10);
   border: 1px solid var(--edge);
   color: var(--dim);
-  font: 500 15px/1 var(--disp);
+  font: 500 var(--fs-16)/1 var(--disp);
   cursor: pointer;
 }
 .pk-reset:hover {
@@ -2055,7 +2055,7 @@
   gap: 16px;
 }
 .tasks .tick-wait {
-  font: 400 22px/1.2 var(--body);
+  font: 400 var(--fs-22)/1.2 var(--body);
 }
 .tk3.pending .n {
   text-decoration: none;
@@ -2069,7 +2069,7 @@
   height: 36px;
   padding: 0 10px;
   border-radius: var(--r-10);
-  font: 600 20px/1 var(--body);
+  font: 600 var(--fs-20)/1 var(--body);
   color: var(--cyan);
   cursor: pointer;
 }
@@ -2117,11 +2117,11 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font: 400 16px/1.4 var(--body);
+  font: 400 var(--fs-16)/1.4 var(--body);
   color: var(--dim);
 }
 .zp-k {
-  font: 600 16px/1.2 var(--disp);
+  font: 600 var(--fs-16)/1.2 var(--disp);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--dim);
@@ -2130,7 +2130,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 600 18px/1.3 var(--disp);
+  font: 600 var(--fs-18)/1.3 var(--disp);
   color: var(--tx);
 }
 .zp-t b {
@@ -2171,7 +2171,7 @@
   position: absolute;
   left: 5px;
   top: 2px;
-  font: 600 16px/1.2 var(--disp);
+  font: 600 var(--fs-16)/1.2 var(--disp);
   color: var(--faint);
 }
 .zp-c {
@@ -2189,7 +2189,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 600 16px/1.15 var(--disp);
+  font: 600 var(--fs-16)/1.15 var(--disp);
   color: var(--tx);
 }
 .zp-why {
@@ -2197,7 +2197,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 400 16px/1.15 var(--body);
+  font: 400 var(--fs-16)/1.15 var(--body);
   color: var(--faint);
 }
 .zp-zone.rule .zp-why {

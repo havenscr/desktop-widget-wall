@@ -28,7 +28,7 @@
   color: var(--dim);
 }
 .mtk-kicker {
-  font-size: 15px;
+  font-size: var(--fs-16);
   font-weight: 700;
   letter-spacing: 0.24em;
   text-transform: uppercase;
@@ -37,7 +37,7 @@
 .mtk-head-name {
   flex: 1;
   min-width: 0;
-  font-size: 22px;
+  font-size: var(--fs-22);
   font-weight: 600;
   color: var(--tx);
 }
@@ -48,14 +48,14 @@
 /* The wrap-up's "ended 12m ago": never cut, never wrapped. */
 .mtk-head-when {
   flex: none;
-  font-size: 16px;
+  font-size: var(--fs-16);
   white-space: nowrap;
 }
 .mtk-badge {
   flex: none;
   padding: 3px 10px;
   border-radius: var(--r-8);
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 600;
   color: var(--mint);
   background: rgba(93, 242, 182, 0.14);
@@ -81,14 +81,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--fs-14);
   font-weight: 700;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--cyan);
 }
 .mtk-sub-r {
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--dim);
 }
 
@@ -117,7 +117,7 @@
 .mtk-bullets {
   margin: 0;
   padding-left: 18px;
-  font-size: 18px;
+  font-size: var(--fs-18);
   line-height: 1.4;
 }
 .mtk-bullets li::marker {
@@ -129,17 +129,17 @@
   align-items: flex-start;
 }
 .mtk-wait-t {
-  font-size: 20px;
+  font-size: var(--fs-20);
   font-weight: 600;
   color: var(--cyan);
 }
 .mtk-wait-s {
   margin: 2px 0 0;
-  font-size: 17px;
+  font-size: var(--fs-17);
   color: var(--dim);
 }
 .mtk-faint {
-  font-size: 16px;
+  font-size: var(--fs-16);
   color: var(--faint);
 }
 .mtk-spin {
@@ -172,7 +172,7 @@
   border-radius: var(--r-8);
   background: rgba(53, 230, 234, 0.06);
   color: var(--cyan);
-  font: 600 14px var(--body);
+  font: 600 var(--fs-14) var(--body);
   cursor: pointer;
 }
 
@@ -220,7 +220,7 @@
   flex-direction: column;
 }
 .mtk-row-title {
-  font-size: 18px;
+  font-size: var(--fs-18);
   font-weight: 600;
   line-height: 1.25;
   color: var(--tx);
@@ -234,20 +234,20 @@
   cursor: pointer;
 }
 .mtk-row-sub {
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--dim);
 }
 .mtk-row-from[data-from='krisp'] {
   color: var(--violet);
 }
 .mtk-row-q {
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
   color: var(--mtk-q1);
 }
 .mtk-row-due {
   flex: none;
-  font-size: 15px;
+  font-size: var(--fs-16);
   font-weight: 600;
   color: var(--tx);
 }
@@ -280,21 +280,21 @@
 }
 .mtk-group-at {
   flex: none;
-  font-size: 15px;
+  font-size: var(--fs-16);
   font-weight: 700;
   color: var(--cyan);
 }
 .mtk-group-t {
   flex: none;
   max-width: 50%;
-  font-size: 18px;
+  font-size: var(--fs-18);
   font-weight: 600;
 }
 .mtk-group-line {
   flex: 1;
   min-width: 0;
   text-align: right;
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--dim);
 }
 
@@ -308,12 +308,12 @@
 }
 .mtk-hint {
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--fs-16);
   color: var(--dim);
 }
 .mtk-empty {
   margin: 12px 0;
-  font-size: 18px;
+  font-size: var(--fs-18);
   color: var(--dim);
 }
 
@@ -327,7 +327,7 @@
   border-radius: var(--r-8);
   background: rgba(255, 255, 255, 0.04);
   color: var(--tx);
-  font: 600 16px var(--body);
+  font: 600 var(--fs-16) var(--body);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -350,7 +350,7 @@
   border-radius: var(--r-pill);
   border-color: rgba(53, 230, 234, 0.45);
   color: var(--cyan);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 /* Editor A */
@@ -372,7 +372,7 @@
 .mtk-ed-title {
   margin: 0;
   flex: none;
-  font-size: 22px;
+  font-size: var(--fs-22);
   font-weight: 700;
 }
 .mtk-ed-source {
@@ -381,7 +381,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--dim);
 }
 .mtk-ed-source svg {
@@ -411,7 +411,7 @@
   border-radius: var(--r-10);
   background: rgba(0, 0, 0, 0.25);
   color: var(--tx);
-  font: 600 21px var(--body);
+  font: 600 var(--fs-20) var(--body);
 }
 .mtk-ed-grid {
   display: grid;
@@ -431,7 +431,7 @@
   gap: 5px;
 }
 .mtk-label {
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
   letter-spacing: 0.2em;
   text-transform: uppercase;
@@ -454,7 +454,7 @@
   border: 0;
   background: none;
   color: var(--tx);
-  font: 600 17px var(--body);
+  font: 600 var(--fs-17) var(--body);
   color-scheme: dark;
 }
 .mtk-input input::-webkit-calendar-picker-indicator {
@@ -463,7 +463,7 @@
 .mtk-input-ph {
   position: absolute;
   left: 12px;
-  font: 600 17px var(--body);
+  font: 600 var(--fs-17) var(--body);
   color: var(--tx);
   pointer-events: none;
 }
@@ -492,7 +492,7 @@
   border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.04);
   color: var(--dim);
-  font: 600 14px var(--body);
+  font: 600 var(--fs-14) var(--body);
   cursor: pointer;
 }
 .mtk-chip:disabled {
@@ -502,7 +502,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--dim);
 }
 .mtk-quads {
@@ -551,13 +551,13 @@
   opacity: 0.55;
 }
 .mtk-quad-code {
-  font-size: 18px;
+  font-size: var(--fs-18);
   font-weight: 700;
   color: var(--q);
 }
 .mtk-quad-label {
   grid-column: 1 / -1;
-  font-size: 15px;
+  font-size: var(--fs-16);
 }
 .mtk-quad-tick {
   position: absolute;
@@ -584,7 +584,7 @@
   border-radius: var(--r-6);
   background: none;
   color: var(--dim);
-  font: 600 16px var(--body);
+  font: 600 var(--fs-16) var(--body);
   cursor: pointer;
 }
 .mtk-select {
@@ -598,7 +598,7 @@
   border-radius: var(--r-8);
   background-color: rgba(0, 0, 0, 0.22);
   color: var(--tx);
-  font: 600 17px var(--body);
+  font: 600 var(--fs-17) var(--body);
   color-scheme: dark;
 }
 .mtk-tags {
@@ -624,7 +624,7 @@
   border: 1px dashed rgba(var(--c), 0.5);
   background: rgba(var(--c), 0.1);
   color: var(--tx);
-  font: 600 13px var(--body);
+  font: 600 var(--fs-14) var(--body);
 }
 .mtk-tag i,
 .mtk-tag-menu i {
@@ -658,7 +658,7 @@
   border-radius: var(--r-pill);
   background: none;
   color: var(--cyan);
-  font: 600 13px var(--body);
+  font: 600 var(--fs-14) var(--body);
   cursor: pointer;
 }
 .mtk-tag-menu {
@@ -694,16 +694,16 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--dim);
 }
 .mtk-ed-problem {
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--amber);
 }
 /* A note under a field (the Tasks board: why Default list is not offered). */
 .mtk-ed-hint {
-  font: 500 16px/1.25 var(--body);
+  font: 500 var(--fs-16)/1.25 var(--body);
   color: var(--dim);
 }
 
@@ -729,17 +729,17 @@
   overflow: hidden auto;
 }
 .mtk-editor.scrolls .mtk-label {
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 20px;
   letter-spacing: 0.06em;
 }
 .mtk-editor.scrolls .mtk-chip {
   height: 28px;
   padding: 0 8px;
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .mtk-editor.scrolls :is(.mtk-allday, .mtk-ed-note, .mtk-ed-problem) {
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 20px;
 }
 .mtk-editor.scrolls .mtk-quads {
@@ -752,7 +752,7 @@
 }
 .mtk-editor.scrolls .mtk-quad-label {
   align-self: start;
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 19px;
 }
 .mtk-editor.scrolls .mtk-select {
@@ -764,7 +764,7 @@
   max-width: 100%;
   box-sizing: border-box;
   border-radius: var(--r-14);
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 20px;
   text-align: left;
   overflow-wrap: anywhere;
@@ -797,7 +797,7 @@
   font-family: var(--body);
 }
 .mtk-ask-head {
-  font-size: 19px;
+  font-size: var(--fs-19);
   font-weight: 700;
   color: var(--tx);
 }
@@ -812,13 +812,13 @@
   background: rgba(53, 230, 234, 0.04);
 }
 .mtk-ask-card dt {
-  font-size: 13px;
+  font-size: var(--fs-14);
   color: var(--faint);
   line-height: 22px;
 }
 .mtk-ask-card dd {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--fs-17);
   color: var(--dim);
 }
 .mtk-ask-card dd.mtk-ask-title {
@@ -856,7 +856,7 @@
   border-radius: var(--r-pill);
   background: var(--cyan);
   color: var(--page);
-  font: 700 12px/20px var(--body);
+  font: 700 var(--fs-12)/20px var(--body);
   text-align: center;
 }
 
@@ -872,7 +872,7 @@ body[data-perf='off'] .mtk-spin {
   border-radius: var(--r-8);
   background: rgba(255, 255, 255, 0.04);
   color: var(--tx);
-  font: 700 15px var(--body);
+  font: 700 var(--fs-16) var(--body);
   cursor: pointer;
 }
 .mtk-brief-btn[aria-pressed='true'] {

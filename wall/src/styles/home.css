@@ -201,14 +201,14 @@
   background: linear-gradient(180deg, transparent, rgba(4, 3, 15, 0.86));
 }
 .mood-name {
-  font: 600 28px/1.1 var(--body);
+  font: 600 var(--fs-27)/1.1 var(--body);
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .mood-sub {
-  font-size: 18px;
+  font-size: var(--fs-18);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -222,7 +222,7 @@
   border-radius: var(--r-8);
   background: var(--cyan);
   color: #06041a;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   text-decoration: none;
@@ -293,7 +293,7 @@
   gap: 12px;
   height: 44px;
   border-bottom: 1px solid var(--line);
-  font-size: 22px;
+  font-size: var(--fs-22);
 }
 .home .tk3 .n {
   flex: 1;
@@ -371,7 +371,7 @@
   color: var(--mint);
 }
 .home .est {
-  font: 500 18px/1 var(--disp);
+  font: 500 var(--fs-18)/1 var(--disp);
   color: var(--dim);
   background: rgba(255, 255, 255, 0.07);
   border-radius: var(--r-10);
@@ -423,7 +423,7 @@
   min-width: 0;
 }
 .net-line {
-  font-size: 27px;
+  font-size: var(--fs-27);
   flex: 1;
   min-width: 0;
   white-space: nowrap;
@@ -454,12 +454,12 @@
 }
 .home .st3 b {
   display: block;
-  font: 500 28px/1 var(--disp);
+  font: 500 var(--fs-27)/1 var(--disp);
 }
 .home .st3 span {
   display: block;
   margin-top: 6px;
-  font: 600 14px/1 var(--disp);
+  font: 600 var(--fs-14)/1 var(--disp);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--dim);
@@ -483,7 +483,7 @@
   align-items: center;
   gap: 12px;
   height: 28px;
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 .net-alert-text {
   flex: 1;
@@ -716,7 +716,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-  font: 600 22px/1.15 var(--body);
+  font: 600 var(--fs-22)/1.15 var(--body);
   overflow: hidden;
   overflow-wrap: anywhere;
 }
@@ -727,7 +727,7 @@
   text-overflow: ellipsis;
 }
 .sound-chip-sub {
-  font-size: 17px;
+  font-size: var(--fs-17);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -741,7 +741,7 @@
   box-sizing: border-box;
   padding: 4px 8px;
   border-radius: var(--r-8);
-  font: 600 12px/1 var(--disp);
+  font: 600 var(--fs-12)/1 var(--disp);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   text-decoration: none;
@@ -776,7 +776,7 @@
 .sound-lbl {
   flex: none;
   padding: 0 10px 0 8px;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--faint);
@@ -789,7 +789,7 @@
   height: 38px;
   padding: 0 16px;
   border-radius: var(--r-12);
-  font: 500 19px/1 var(--body);
+  font: 500 var(--fs-19)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -804,7 +804,7 @@
 .sound-now {
   flex: 1;
   min-width: 0;
-  font-size: 20px;
+  font-size: var(--fs-20);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -820,7 +820,7 @@
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: var(--tx);
-  font: 600 19px/1 var(--body);
+  font: 600 var(--fs-19)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -842,7 +842,7 @@
 .sound-btn.small {
   height: 36px;
   padding: 0 12px;
-  font-size: 17px;
+  font-size: var(--fs-17);
 }
 .sound button:disabled {
   opacity: 0.5;
@@ -871,7 +871,7 @@
   flex: 0 1 auto;
   max-width: 320px;
   min-width: 0;
-  font-size: 19px;
+  font-size: var(--fs-19);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -923,7 +923,7 @@
   flex: none;
   width: 40px;
   text-align: right;
-  font: 500 22px/1 var(--disp);
+  font: 500 var(--fs-22)/1 var(--disp);
 }
 .sound-slider-v.loud {
   color: var(--amber);
@@ -994,7 +994,7 @@
   text-overflow: ellipsis;
 }
 .sound-row-btn b {
-  font: 600 20px/1.1 var(--body);
+  font: 600 var(--fs-20)/1.1 var(--body);
 }
 .sound-spk-list {
   display: grid;
@@ -1031,7 +1031,7 @@
   max-width: 34ch;
 }
 .sound-spk-name {
-  font: 600 20px/1.1 var(--body);
+  font: 600 var(--fs-20)/1.1 var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1040,7 +1040,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 16px;
+  font-size: var(--fs-16);
   white-space: nowrap;
   color: var(--dim);
 }
@@ -1169,7 +1169,7 @@
   align-items: center;
   gap: 6px;
   height: 24px;
-  font: 400 18px/1 var(--body);
+  font: 400 var(--fs-18)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
   pointer-events: none;
@@ -1198,7 +1198,7 @@
   color: var(--dim);
 }
 .lw-text {
-  font: 400 20px/1 var(--body);
+  font: 400 var(--fs-20)/1 var(--body);
   color: var(--tx);
   white-space: nowrap;
   flex: none;
@@ -1208,12 +1208,12 @@
 }
 .lw-side {
   margin-left: auto;
-  font: 400 17px/1 var(--body);
+  font: 400 var(--fs-17)/1 var(--body);
   color: var(--lw-soft);
   white-space: nowrap;
 }
 .lw-dim {
-  font: 400 20px/1 var(--body);
+  font: 400 var(--fs-20)/1 var(--body);
   color: var(--lw-soft);
   white-space: nowrap;
 }
@@ -1270,7 +1270,7 @@
   flex: none;
   gap: 8px;
   height: 26px;
-  font: 400 18px/1 var(--body);
+  font: 400 var(--fs-18)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
   cursor: default;
@@ -1308,7 +1308,7 @@
 }
 .house-next .lw-text {
   color: var(--lw-soft);
-  font-size: 19px;
+  font-size: var(--fs-19);
 }
 .house-next .lw-text b {
   color: var(--tx);
@@ -1362,7 +1362,7 @@
   padding: 0 12px 0 8px;
 }
 .mood-more b {
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
 }
 /* A greyed Office card (Normal with neither Gaming nor Recording on): dim, never lifts on press. */
 .mood-btn.off {
@@ -1475,7 +1475,7 @@
 .nudge-lv {
   flex: none;
   width: 50px;
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   color: var(--tx);
   text-align: center;
   white-space: nowrap;
@@ -1647,14 +1647,14 @@
   margin-left: -2px;
 }
 .shield-title {
-  font: 600 27px/31px var(--body);
+  font: 600 var(--fs-27)/31px var(--body);
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .shield-title.long {
-  font-size: 22px;
+  font-size: var(--fs-22);
   line-height: 24px;
   white-space: normal;
   display: -webkit-box;
@@ -1670,7 +1670,7 @@
   display: flex;
   flex-direction: column;
   margin-top: 2px;
-  font: 400 20px/26px var(--body);
+  font: 400 var(--fs-20)/26px var(--body);
   color: var(--dim);
 }
 .panel.network.shield.busy .shield-sub {
@@ -1701,7 +1701,7 @@
   align-items: center;
   gap: 9px;
   height: 25px;
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -1761,14 +1761,14 @@
   min-width: 0;
 }
 .shield-door-txt b {
-  font: 600 19px/1 var(--body);
+  font: 600 var(--fs-19)/1 var(--body);
   color: var(--cyan);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .shield-door-txt span {
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -1811,7 +1811,7 @@
 .shield-new b {
   flex: 1;
   min-width: 0;
-  font: 600 19px/24px var(--body);
+  font: 600 var(--fs-19)/24px var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1821,7 +1821,7 @@
 }
 .shield-hint {
   margin: 0 0 0 27px;
-  font: 400 16px/18px var(--body);
+  font: 400 var(--fs-16)/18px var(--body);
   color: #a39bc6;
   white-space: nowrap;
   overflow: hidden;
@@ -1848,7 +1848,7 @@
   border: 1px solid rgba(53, 230, 234, 0.28);
   background: rgba(53, 230, 234, 0.08);
   color: var(--cyan);
-  font: 600 19px/1 var(--body);
+  font: 600 var(--fs-19)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1919,7 +1919,7 @@
 .sd-head b {
   flex: 1;
   min-width: 0;
-  font: 600 22px/26px var(--body);
+  font: 600 var(--fs-22)/26px var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1943,7 +1943,7 @@
   min-height: 34px;
   padding: 0 8px;
   border-radius: var(--r-10);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   color: var(--cyan);
   white-space: nowrap;
   cursor: pointer;
@@ -1989,7 +1989,7 @@
 .sd-row b {
   flex: 1;
   min-width: 0;
-  font: 500 18px/24px var(--body);
+  font: 500 var(--fs-18)/24px var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1998,7 +1998,7 @@
   flex: none;
   width: 40px;
   text-align: right;
-  font: 400 17px/22px var(--body);
+  font: 400 var(--fs-17)/22px var(--body);
   color: var(--faint);
 }
 .sd-more {
@@ -2135,7 +2135,7 @@
 }
 .np-k {
   margin-bottom: 4px;
-  font: 600 16px/16px var(--disp);
+  font: 600 var(--fs-16)/16px var(--disp);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--mag);
@@ -2148,7 +2148,7 @@
   color: #a39bc6;
 }
 .np-title {
-  font: 600 27px/32px var(--body);
+  font: 600 var(--fs-27)/32px var(--body);
   letter-spacing: -0.01em;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -2158,14 +2158,14 @@
   overflow-wrap: anywhere;
 }
 .np-artist {
-  font: 400 20px/26px var(--body);
+  font: 400 var(--fs-20)/26px var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .np-artist.long {
-  font-size: 18px;
+  font-size: var(--fs-18);
   line-height: 24px;
 }
 .np-where {
@@ -2173,7 +2173,7 @@
   align-items: center;
   gap: 7px;
   min-width: 0;
-  font: 400 18px/24px var(--body);
+  font: 400 var(--fs-18)/24px var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -2196,7 +2196,7 @@
   min-width: 0;
 }
 .np-mid.note {
-  font: 400 18px/20px var(--body);
+  font: 400 var(--fs-18)/20px var(--body);
   color: var(--dim);
 }
 .np-mid .np-where {
@@ -2278,7 +2278,7 @@
   border: 0;
   border-radius: var(--r-12);
   background: none;
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   color: var(--cyan);
   white-space: nowrap;
   cursor: pointer;
@@ -2293,7 +2293,7 @@
   gap: 10px;
   margin: auto 0 10px;
   height: 18px;
-  font: 400 17px/1 var(--body);
+  font: 400 var(--fs-17)/1 var(--body);
   color: #a39bc6;
   white-space: nowrap;
 }
@@ -2343,7 +2343,7 @@
   left: 108px;
   top: 28px;
   width: 260px;
-  font-size: 22px;
+  font-size: var(--fs-22);
   line-height: 26px;
   -webkit-line-clamp: 1;
   line-clamp: 1;
@@ -2358,12 +2358,12 @@
 }
 .np-l1 {
   top: 58px;
-  font: 400 17px/20px var(--body);
+  font: 400 var(--fs-17)/20px var(--body);
   color: var(--dim);
 }
 .np-l2 {
   top: 79px;
-  font: 400 16px/20px var(--body);
+  font: 400 var(--fs-16)/20px var(--body);
   color: #a39bc6;
 }
 .np-btns {
@@ -2427,7 +2427,7 @@
 }
 /* Title, artist and where it plays: 24 + 20 + 20 = the 64 px of the cover. */
 .np-line .np-artist {
-  font: 400 17px/20px var(--body);
+  font: 400 var(--fs-17)/20px var(--body);
 }
 .np-line .np-meta .np-where {
   margin-top: 0;
@@ -2436,13 +2436,13 @@
   display: block;
   -webkit-line-clamp: none;
   line-clamp: none;
-  font: 600 21px/24px var(--body);
+  font: 600 var(--fs-20)/24px var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .np-line .np-where {
-  font: 400 16px/20px var(--body);
+  font: 400 var(--fs-16)/20px var(--body);
 }
 /* The cover with its small round source badge in the corner (the speaker); a cover that has not come shows the source icon alone. */
 .np-tile-b {
@@ -2543,7 +2543,7 @@
   border: 0;
   background: none;
   color: var(--tx);
-  font: 500 18px/22px var(--body);
+  font: 500 var(--fs-18)/22px var(--body);
   cursor: pointer;
 }
 .ml-main:focus-visible {
@@ -2630,7 +2630,7 @@
   justify-content: space-between;
 }
 .ml-k {
-  font: 600 16px/20px var(--disp);
+  font: 600 var(--fs-16)/20px var(--disp);
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--dim);
@@ -2640,7 +2640,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  font: 400 18px/24px var(--body);
+  font: 400 var(--fs-18)/24px var(--body);
   color: var(--tx);
 }
 .ml-status > span {
@@ -2678,7 +2678,7 @@
   border-radius: var(--r-10);
   background: none;
   color: var(--tx);
-  font: 500 17px/22px var(--body);
+  font: 500 var(--fs-17)/22px var(--body);
   cursor: pointer;
 }
 .ml-seg-btn:hover:not(.on) {
@@ -2699,7 +2699,7 @@
 .ml-note,
 .ml-fail {
   margin: 0;
-  font: 400 16px/21px var(--body);
+  font: 400 var(--fs-16)/21px var(--body);
   color: var(--dim);
 }
 .ml-fail {
@@ -2721,11 +2721,11 @@
   min-width: 0;
 }
 .ml-row-name {
-  font: 500 18px/22px var(--body);
+  font: 500 var(--fs-18)/22px var(--body);
   color: var(--tx);
 }
 .ml-hint {
-  font: 400 16px/20px var(--body);
+  font: 400 var(--fs-16)/20px var(--body);
   color: var(--dim);
 }
 .ml-more {
@@ -2737,7 +2737,7 @@
   border: 0;
   background: none;
   color: var(--cyan);
-  font: 500 18px/22px var(--body);
+  font: 500 var(--fs-18)/22px var(--body);
   cursor: pointer;
 }
 .ml-more:hover {
@@ -2757,7 +2757,7 @@
   box-sizing: border-box;
 }
 .hs-title {
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 18px;
   white-space: nowrap;
 }
@@ -2780,7 +2780,7 @@
   height: 34px;
   padding: 0 14px;
   border-radius: var(--r-pill);
-  font-size: 17px;
+  font-size: var(--fs-17);
 }
 .hs-moods {
   gap: 4px;
@@ -2831,7 +2831,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.05);
   color: var(--tx);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   text-align: left;
   cursor: pointer;
 }
@@ -2884,7 +2884,7 @@
 }
 .sound-mood b {
   min-width: 0;
-  font: 600 20px/23px var(--body);
+  font: 600 var(--fs-20)/23px var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2904,7 +2904,7 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.06);
   color: #d9d2f5;
-  font: 500 18px/1 var(--body);
+  font: 500 var(--fs-18)/1 var(--body);
   cursor: pointer;
 }
 .sound-fav-btn.open {
@@ -2946,7 +2946,7 @@
   border-radius: var(--r-12);
   background: none;
   color: #e4ddff;
-  font: 500 18px/1 var(--body);
+  font: 500 var(--fs-18)/1 var(--body);
   text-align: left;
   cursor: pointer;
 }
@@ -2971,7 +2971,7 @@
   min-width: 0;
   gap: 6px;
   padding: 0 9px 0 8px;
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .hs-moods .u-mood-back {
   padding: 0 10px 0 8px;
@@ -3017,7 +3017,7 @@
   height: 36px;
 }
 .sound-panel.l2 .sound-chip-name {
-  font-size: 20px;
+  font-size: var(--fs-20);
   line-height: 23px;
   -webkit-line-clamp: 1;
   line-clamp: 1;
@@ -3067,7 +3067,7 @@
 }
 .rl-count {
   flex: none;
-  font: 600 16px/1.35 var(--disp);
+  font: 600 var(--fs-16)/1.35 var(--disp);
   color: #b7afd6;
 }
 .rl-row {
@@ -3075,7 +3075,7 @@
   align-items: center;
   gap: 10px;
   height: 26px;
-  font: 400 17px/1 var(--body);
+  font: 400 var(--fs-17)/1 var(--body);
 }
 .rl-row i {
   flex: none;
@@ -3091,18 +3091,18 @@
 .rl-val {
   min-width: 44px;
   text-align: right;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   color: #b7afd6;
 }
 .rl-more,
 .rl-asof {
   margin-top: 2px;
-  font: 400 16px/1.4 var(--body);
+  font: 400 var(--fs-16)/1.4 var(--body);
   color: #a39bc6;
 }
 .rl-more {
   padding-left: 19px;
 }
 .rl-asof {
-  font-size: 14px;
+  font-size: var(--fs-14);
 }

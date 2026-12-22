@@ -39,7 +39,7 @@
 }
 .st-office {
   margin-left: auto;
-  font: 16px/1.2 var(--body);
+  font: var(--fs-16)/1.2 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -78,11 +78,11 @@
   line-height: 19px;
 }
 .st-line {
-  font: 16px/1.3 var(--body);
+  font: var(--fs-16)/1.3 var(--body);
   color: var(--dim);
 }
 .st-sum {
-  font: 500 17px/22px var(--body);
+  font: 500 var(--fs-17)/22px var(--body);
   height: 22px;
   margin-top: 6px;
   white-space: nowrap;
@@ -110,7 +110,7 @@
   background: rgba(14, 10, 36, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--dim);
-  font: 500 18px/1 var(--body);
+  font: 500 var(--fs-18)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
   transition: border-color 160ms ease, color 160ms ease;
@@ -192,13 +192,13 @@
   gap: 2px;
 }
 .st-offer-t {
-  font: 600 18px/22px var(--body);
+  font: 600 var(--fs-18)/22px var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .st-offer-s {
-  font: 16px/20px var(--body);
+  font: var(--fs-16)/20px var(--body);
   color: #dcd7f2;
   white-space: nowrap;
   overflow: hidden;
@@ -230,7 +230,7 @@
   background: rgba(14, 10, 36, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--dim);
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   white-space: nowrap;
   text-align: left;
   transition: border-color 160ms ease, color 160ms ease;
@@ -384,7 +384,7 @@ span.st-tg-sw {
   background: rgba(14, 10, 36, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--tx);
-  font: 600 17px/1 var(--body);
+  font: 600 var(--fs-17)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
   transition: border-color 160ms ease;
@@ -457,7 +457,7 @@ span.st-tg-sw {
   height: 36px;
 }
 .st-h {
-  font: 600 20px/1 var(--body);
+  font: 600 var(--fs-20)/1 var(--body);
   white-space: nowrap;
 }
 .st-spacer {
@@ -485,7 +485,7 @@ span.st-tg-sw {
   background: rgba(14, 10, 36, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--dim);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -512,7 +512,7 @@ span.st-tg-sw {
   height: 34px;
 }
 .st-side-name {
-  font: 600 17px/1 var(--body);
+  font: 600 var(--fs-17)/1 var(--body);
 }
 .st-srow {
   display: grid;
@@ -585,7 +585,7 @@ span.st-tg-sw {
 }
 .st-val {
   text-align: right;
-  font: 600 18px/1 var(--disp);
+  font: 600 var(--fs-18)/1 var(--disp);
   white-space: nowrap;
 }
 .st-scale {
@@ -662,13 +662,13 @@ span.st-tg-sw {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 600 18px/22px var(--body);
+  font: 600 var(--fs-18)/22px var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .st-pt-l {
-  font: 16px/19px var(--body);
+  font: var(--fs-16)/19px var(--body);
   color: var(--dim);
   min-height: 57px;
   display: -webkit-box;
@@ -731,7 +731,7 @@ span.st-tg-sw {
 .st-pt.chg .st-pt-n {
   gap: 5px;
   margin-right: -6px;
-  font-size: 16px;
+  font-size: var(--fs-16);
   letter-spacing: -0.01em;
 }
 .st-pt.chg .st-dot {
@@ -783,7 +783,7 @@ span.st-tg-sw {
 }
 .st-sv-t,
 .st-sv-l {
-  font: 500 16px/19px var(--body);
+  font: 500 var(--fs-16)/19px var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -809,7 +809,7 @@ span.st-tg-sw {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: var(--tx);
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -882,7 +882,7 @@ span.st-tg-sw {
   padding: 0 2px;
 }
 .st-rm-n {
-  font-size: 18px;
+  font-size: var(--fs-18);
 }
 .st-rm-r {
   margin-left: auto;
@@ -918,7 +918,7 @@ span.st-tg-sw {
   background: rgba(14, 10, 36, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--dim);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -968,7 +968,7 @@ span.st-tg-sw {
   background: linear-gradient(rgba(53, 230, 234, 0.12), rgba(53, 230, 234, 0.12)), rgba(10, 7, 28, 0.9);
   border: 1px solid rgba(53, 230, 234, 0.55);
   color: var(--cyan);
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.04em;
   white-space: nowrap;
   cursor: pointer;
@@ -983,10 +983,10 @@ span.st-tg-sw {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .kl-top .tools-faint {
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .kl-row {
   display: flex;
@@ -1006,7 +1006,7 @@ span.st-tg-sw {
 }
 .kl-name {
   flex: none;
-  font: 600 18px/1.2 var(--body);
+  font: 600 var(--fs-18)/1.2 var(--body);
 }
 .kl-state {
   white-space: nowrap;
@@ -1067,7 +1067,7 @@ span.st-tg-sw {
 .tools-input.oa2-spt-num {
   flex: 0 0 96px;
   width: 96px;
-  font-size: 16px;
+  font-size: var(--fs-16);
   font-variant-numeric: tabular-nums;
 }
 /* The code row: padded by more than the 5 px focus ring (3 px outline, 2 px offset) so the field and its ring stay inside it. */
@@ -1075,7 +1075,7 @@ span.st-tg-sw {
   padding: 8px 0;
 }
 .tools-input.oa2-spt-code {
-  font-size: 16px;
+  font-size: var(--fs-16);
   font-family: var(--mono, ui-monospace, monospace);
   letter-spacing: 0.02em;
 }
@@ -1124,7 +1124,7 @@ span.st-tg-sw {
   height: 34px;
 }
 .st-gcard .st-h {
-  font-size: 18px;
+  font-size: var(--fs-18);
 }
 .st-gcard .st-d-keys {
   border-top: 0;
@@ -1139,7 +1139,7 @@ span.st-tg-sw {
   align-items: flex-start;
   gap: 8px;
   padding-top: 4px;
-  font: 600 16px/22px var(--body);
+  font: 600 var(--fs-16)/22px var(--body);
   color: var(--tx);
 }
 .st-gcard-why.amber {
@@ -1168,7 +1168,7 @@ span.st-tg-sw {
   background: rgba(14, 10, 36, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: var(--tx);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   cursor: pointer;
 }
 .st-effect:hover:not(.dis),
@@ -1218,7 +1218,7 @@ span.st-tg-sw {
   background: none;
   border: 0;
   color: var(--tx);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   text-align: left;
   cursor: pointer;
 }

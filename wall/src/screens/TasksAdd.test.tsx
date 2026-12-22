@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mocks } from '../bridge/tauri';
 import { TasksPlace } from './TasksPlace';
+import { withSteps } from '../styles/sheetText';
 
 const flush = async (ms = 0) => {
   await act(async () => {
@@ -62,7 +63,7 @@ it('the field is 16 px or more, the lane starts on Neither and the due on Today 
   await flush();
   await open();
   // Read from disk: vitest hands a stylesheet import back empty.
-  const css = (readFileSync('src/styles/tasks.css', 'utf8') as string);
+  const css = withSteps(readFileSync('src/styles/tasks.css', 'utf8') as string);
   const size = /\.tb-addtext \{[^}]*font: \d+ (\d+)px/.exec(css);
   expect(Number(size?.[1])).toBeGreaterThanOrEqual(16);
   expect(pressed('Neither')).toBe('true');
