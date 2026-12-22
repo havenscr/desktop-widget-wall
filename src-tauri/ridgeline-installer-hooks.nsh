@@ -27,15 +27,18 @@
 ; to an older one, replacing an MSI and a real uninstall all keep Tauri's own behaviour.
 ;
 ; An upgrade into another folder installs there first and takes the old copy away only after
-; that, so a new folder that cannot be written never costs the working copy. It deletes the old
-; program itself and does not run the old uninstaller, which would delete the uninstall entry
-; the new copy has just written.
+; that. A new folder that cannot be written stops the install before anything changes: a silent
+; run would otherwise skip the files and still register a program that is not there. It deletes
+; the old program itself and does not run the old uninstaller, which would delete the uninstall
+; entry the new copy has just written.
 
 Var RidgelineOldDir
 Var RidgelineOldRun
 ; The folder of the installed Ridgeline, only when an upgrade goes to another folder; emptied
 ; again when the old program turns out to be still there afterwards.
 Var RidgelineMovedDir
+; 1 when the install folder did not exist before this run.
+Var RidgelineNewDir
 
 ; Runs once before the first page, never in a silent install (which has no pages to skip).
 !define MUI_CUSTOMFUNCTION_GUIINIT RidgelineSkipReinstallPage
@@ -63,6 +66,13 @@ Var RidgelineMovedDir
     ${EndIf}
     Pop $0
   FunctionEnd
+
+  ; Runs before the template's sections, whose first step makes the install folder.
+  Section
+    ${IfNot} ${FileExists} "$INSTDIR\*.*"
+      StrCpy $RidgelineNewDir 1
+    ${EndIf}
+  SectionEnd
 !macroend
 
 ; Deletes one shortcut of the old product, only if it exists and points at the old exe.
@@ -77,6 +87,17 @@ Var RidgelineMovedDir
   ${EndIf}
 !macroend
 
+; Points one shortcut at the new folder, only if it exists and points at the program left behind.
+!macro RidgelineMoveShortcut shortcut
+  ${If} ${FileExists} "${shortcut}"
+    !insertmacro IsShortcutTarget "${shortcut}" "$RidgelineMovedDir\${MAINBINARYNAME}.exe"
+    Pop $3
+    ${If} $3 = 1
+      !insertmacro SetShortcutTarget "${shortcut}" "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   ; Back to the current user before anything is written (see RidgelineSkipReinstallPage).
   !insertmacro SetContext
@@ -85,6 +106,48 @@ Var RidgelineMovedDir
   Push $1
   Push $2
   Push $3
+
+  ; An upgrade into another folder: remember the old one. Read here, before the new entry
+  ; replaces it; NSIS_HOOK_POSTINSTALL does the rest. First of all, because it can stop the run.
+  StrCpy $RidgelineMovedDir ""
+  ReadRegStr $0 SHCTX "${UNINSTKEY}" "UninstallString"
+  ReadRegStr $1 SHCTX "${MANUPRODUCTKEY}" ""
+  ReadRegStr $2 SHCTX "${UNINSTKEY}" "DisplayVersion"
+  nsis_tauri_utils::SemverCompare "${VERSION}" "$2"
+  Pop $2
+  ${If} $2 = 1
+  ${AndIf} $1 != ""
+  ${AndIf} $1 != $INSTDIR
+  ${AndIf} $0 == "$\"$1\uninstall.exe$\""
+  ${AndIf} ${FileExists} "$1\uninstall.exe"
+    StrCpy $RidgelineMovedDir "$1"
+    ; Prove that the new folder takes files, while nothing is changed yet.
+    ClearErrors
+    GetTempFileName $2 "$INSTDIR"
+    FileOpen $3 "$2" w
+    FileWrite $3 "probe"
+    FileClose $3
+    StrCpy $0 "writable"
+    ${If} ${Errors}
+      StrCpy $0 "failed"
+    ${EndIf}
+    Delete "$2"
+    ; Step out of the folder, and take it away if it is new, so a stop here leaves nothing.
+    SetOutPath "$TEMP"
+    ${If} $RidgelineNewDir = 1
+      RMDir "$INSTDIR"
+    ${EndIf}
+    ${If} $0 == "failed"
+      DetailPrint "Cannot write to $INSTDIR. ${PRODUCTNAME} was not changed and is still in $RidgelineMovedDir"
+      SetErrorLevel 2
+      Abort
+    ${EndIf}
+    ; Tauri's own check for the running app looks in the new folder only. This one asks first,
+    ; and closes the app without asking in a silent or passive run. It overwrites $0 to $3.
+    !insertmacro CheckIfAppIsRunning "$RidgelineMovedDir\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+    SetOutPath "$INSTDIR"
+  ${EndIf}
+
   StrCpy $RidgelineOldDir ""
   StrCpy $RidgelineOldRun ""
 
@@ -133,25 +196,6 @@ Var RidgelineMovedDir
       StrCpy $RidgelineOldRun ""
       MessageBox MB_OK|MB_ICONEXCLAMATION "The earlier install, Widget Wall 2, could not be removed. Ridgeline will be installed beside it. Afterwards, remove Widget Wall 2 in Windows Settings, Installed apps." /SD IDOK
     ${EndIf}
-  ${EndIf}
-
-  ; An upgrade into another folder: remember the old one. Read here, before the new entry
-  ; replaces it; NSIS_HOOK_POSTINSTALL does the rest.
-  StrCpy $RidgelineMovedDir ""
-  ReadRegStr $0 SHCTX "${UNINSTKEY}" "UninstallString"
-  ReadRegStr $1 SHCTX "${MANUPRODUCTKEY}" ""
-  ReadRegStr $2 SHCTX "${UNINSTKEY}" "DisplayVersion"
-  nsis_tauri_utils::SemverCompare "${VERSION}" "$2"
-  Pop $2
-  ${If} $2 = 1
-  ${AndIf} $1 != ""
-  ${AndIf} $1 != $INSTDIR
-  ${AndIf} $0 == "$\"$1\uninstall.exe$\""
-  ${AndIf} ${FileExists} "$1\uninstall.exe"
-    StrCpy $RidgelineMovedDir "$1"
-    ; Tauri's own check for the running app looks in the new folder only. This one asks first,
-    ; and closes the app without asking in a silent or passive run. It overwrites $0 to $3.
-    !insertmacro CheckIfAppIsRunning "$RidgelineMovedDir\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
   ${EndIf}
 
   Pop $3
@@ -217,14 +261,11 @@ Var RidgelineMovedDir
     ${EndIf}
   ${EndIf}
 
-  ; The Start menu shortcut is written again by the installer; the desktop one is not.
+  ; The installer makes the Start menu shortcut again, but not with /NS or /UPDATE, and the
+  ; desktop one only in a silent or passive run. One that still points at the old program follows.
   ${If} $RidgelineMovedDir != ""
-  ${AndIf} ${FileExists} "$DESKTOP\${PRODUCTNAME}.lnk"
-    !insertmacro IsShortcutTarget "$DESKTOP\${PRODUCTNAME}.lnk" "$RidgelineMovedDir\${MAINBINARYNAME}.exe"
-    Pop $3
-    ${If} $3 = 1
-      !insertmacro SetShortcutTarget "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
-    ${EndIf}
+    !insertmacro RidgelineMoveShortcut "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+    !insertmacro RidgelineMoveShortcut "$DESKTOP\${PRODUCTNAME}.lnk"
   ${EndIf}
 
   Pop $3
