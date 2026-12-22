@@ -209,7 +209,7 @@
 }
 /* Over 50 characters: 32 px on three lines, then an ellipsis. */
 .meet-hero-title[data-long='true'] {
-  font-size: var(--fs-33);
+  font-size: var(--fs-long-title);
   -webkit-line-clamp: 3;
 }
 .meet-hero-below {
@@ -1071,7 +1071,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   -webkit-line-clamp: 3;
 }
 .meet-hero.deck .meet-hero-title[data-long='true'] {
-  font-size: var(--fs-33);
+  font-size: var(--fs-long-title);
   -webkit-line-clamp: 4;
 }
 .meet-hero-left {

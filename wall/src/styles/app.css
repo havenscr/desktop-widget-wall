@@ -86,7 +86,7 @@ button,
   justify-content: center;
   gap: 7px;
   color: var(--dim);
-  font: 600 var(--fs-12)/1 var(--disp);
+  font: 600 var(--fs-rail)/1 var(--disp);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   transition: transform 90ms ease-out, background-color 90ms ease-out;
