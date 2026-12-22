@@ -1,5 +1,5 @@
 // The Tasks place (screens/TasksPlace.tsx, tasks/board/): four quadrant lanes beside the left column (the Overdue and Due today count cards, Free today, Create a Task). The lanes must sit inside the top band
-// (above the thin day line), be one height, 16 px apart and fill the width; every text 16 px or larger; labels whole (never wrapped, never an ellipsis);
+// (above the thin day line), be one height, 16 px apart and fill the width (the one lane the pointer rests on grows to 588 px when it holds more than fits, over the scene); every text 16 px or larger; labels whole (never wrapped, never an ellipsis);
 // every card one height (two lines, 66 px and its rule) with a list dot; a card's title is two lines at most and a longer one fades at the end of line two (a mask,
 // never dots); a lane that holds more than fits scrolls under the wall's shared bar and fades at its foot only while more is below. The list menu narrows the
 // lanes; a tap on a card opens the editor over the board, which saves, cancels and keeps a failed save open with its reason. The left column keeps its order and
