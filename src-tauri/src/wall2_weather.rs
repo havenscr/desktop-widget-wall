@@ -16,7 +16,7 @@ const OLDER: &str = "wall2-weather.log.1";
 static TX: OnceLock<SyncSender<String>> = OnceLock::new();
 
 const WALL2_LABEL: &str = "wall2";
-const USER_AGENT: &str = "Ridgeline/0.1 (https://github.com/havenscr/desktop-widget-wall)";
+const USER_AGENT: &str = "Ridgeline/1.0 (https://github.com/havenscr/ridgeline)";
 const OPEN_METEO: &str = "open-meteo";
 const NWS: &str = "nws";
 const NWS_HOST_PREFIX: &str = "https://api.weather.gov/";
