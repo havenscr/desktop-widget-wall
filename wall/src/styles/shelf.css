@@ -16,9 +16,9 @@
   min-width: 0;
   min-height: 0;
   padding: 20px 26px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
+  background: linear-gradient(180deg, var(--white-05), var(--white-02)), var(--ink-72);
   border: 1px solid var(--line);
-  border-radius: 26px;
+  border-radius: var(--r-26);
 }
 .shelf-card .k {
   display: flex;
@@ -26,14 +26,14 @@
   gap: 10px;
 }
 .shelf-sub {
-  font: 400 18px/1 var(--body);
+  font: 400 var(--fs-18)/1 var(--body);
   letter-spacing: 0;
   text-transform: none;
   color: var(--faint);
 }
 .shelf-note {
   margin: 0;
-  font: 400 20px/1.35 var(--body);
+  font: 400 var(--fs-20)/1.35 var(--body);
   color: var(--dim);
 }
 .shelf-keys {
@@ -48,16 +48,16 @@
   justify-content: center;
   gap: 6px;
   height: 84px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: inherit;
-  font: 600 20px/1 var(--body);
+  font: 600 var(--fs-20)/1 var(--body);
   /* The label never touches the key's edge: at least 10 px each side at the longest label. */
   padding: 0 10px;
 }
 .shelf-key:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
 }
 .shelf-key:active {
   transform: scale(0.96);
@@ -69,7 +69,7 @@
 .shelf-brief {
   margin: 0;
   min-height: 22px;
-  font: 400 18px/1.2 var(--body);
+  font: 400 var(--fs-18)/1.2 var(--body);
   color: var(--dim);
 }
 .shelf-more {
@@ -79,11 +79,11 @@
 .shelf-key-sm {
   height: 64px;
   gap: 4px;
-  border-radius: 14px;
-  font-size: 18px;
+  border-radius: var(--r-14);
+  font-size: var(--fs-18);
 }
 .shelf-key-sm:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
 }
 /* The neutral key fades its hover wash too. */
 .shelf-key {
@@ -97,7 +97,7 @@
   isolation: isolate;
   background: linear-gradient(180deg, rgba(var(--g), 0.24), rgba(var(--g), 0.1)), rgba(11, 8, 32, 0.86);
   border-color: rgba(var(--g), 0.92);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(3, 2, 14, 0.65);
+  box-shadow: inset 0 1px 0 var(--white-18), 0 2px 0 rgba(3, 2, 14, 0.65);
   color: var(--tx);
 }
 .shelf-key[data-kind]::before,
@@ -122,7 +122,7 @@
 }
 .shelf-key[data-kind]:hover:not(:disabled) {
   border-color: rgb(var(--g));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 0 rgba(3, 2, 14, 0.65), 0 0 18px -3px rgba(var(--g), 0.75);
+  box-shadow: inset 0 1px 0 var(--white-24), 0 2px 0 rgba(3, 2, 14, 0.65), 0 0 18px -3px rgba(var(--g), 0.75);
 }
 .shelf-key[data-kind]:hover:not(:disabled)::before {
   opacity: 1;
@@ -177,10 +177,10 @@
   height: 100%;
   padding: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   overflow: hidden;
   background: rgba(7, 5, 26, 0.7);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px var(--white-10);
   color: inherit;
 }
 button.cap-pic:hover {
@@ -219,7 +219,7 @@ button.cap-pic:focus-visible {
   color: #fff;
 }
 .cap-vbtn:hover {
-  background: rgba(53, 230, 234, 0.3);
+  background: var(--cyan-28);
 }
 .cap-vbtn:active {
   transform: scale(0.94);
@@ -259,7 +259,7 @@ button.cap-pic:focus-visible {
   background: linear-gradient(135deg, rgba(255, 74, 106, 0.26), rgba(7, 5, 26, 0.9));
 }
 .cap-tile-note {
-  font: 400 18px/1.2 var(--body);
+  font: 400 var(--fs-18)/1.2 var(--body);
   color: var(--dim);
 }
 .cap-badge {
@@ -267,8 +267,8 @@ button.cap-pic:focus-visible {
   left: 8px;
   top: 8px;
   padding: 3px 8px;
-  border-radius: 6px;
-  font: 600 16px/1.2 var(--body);
+  border-radius: var(--r-6);
+  font: 600 var(--fs-16)/1.2 var(--body);
   pointer-events: none;
 }
 .cap-badge.gif {
@@ -288,10 +288,10 @@ button.cap-pic:focus-visible {
   max-width: calc(100% - 24px);
   margin: 0;
   padding: 9px 16px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--cyan);
   color: var(--page);
-  font: 700 17px/1.2 var(--body);
+  font: 700 var(--fs-17)/1.2 var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -302,7 +302,7 @@ button.cap-pic:focus-visible {
 }
 /* A share message: a long line (an error, a link) wraps inside the picture instead of being cut. */
 .cap-chip.cap-chip-share {
-  border-radius: 20px;
+  border-radius: var(--r-22);
   line-height: 1.25;
   white-space: normal;
   overflow: visible;
@@ -322,13 +322,13 @@ button.cap-pic:focus-visible {
   margin-top: 10px;
 }
 .cap-bt b {
-  font: 600 19px/1.25 var(--body);
+  font: 600 var(--fs-19)/1.25 var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .cap-bt span {
-  font: 400 16px/1.3 var(--body);
+  font: 400 var(--fs-16)/1.3 var(--body);
   color: var(--faint);
   white-space: nowrap;
   overflow: hidden;
@@ -346,14 +346,14 @@ button.cap-pic:focus-visible {
   gap: 8px;
   height: 44px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: inherit;
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
 }
 .cap-act:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
 }
 .cap-act:active {
   transform: scale(0.96);
@@ -382,17 +382,17 @@ button.cap-pic:focus-visible {
   height: 36px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--r-10);
+  background: var(--white-05);
   color: var(--dim);
 }
 .cap-tool:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
   color: var(--tx);
 }
 .cap-tool.on {
-  background: rgba(53, 230, 234, 0.2);
-  border-color: rgba(53, 230, 234, 0.6);
+  background: var(--cyan-18);
+  border-color: var(--cyan-60);
   color: var(--tx);
 }
 .cap-tool:focus-visible {
@@ -417,16 +417,16 @@ button.cap-pic:focus-visible {
   height: 64px;
   padding: 5px 6px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: none;
   color: inherit;
   text-align: left;
 }
 .cap-row:hover {
-  background: rgba(53, 230, 234, 0.08);
+  background: var(--cyan-10);
 }
 .cap-row.sel {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
   box-shadow: inset 0 0 0 2px var(--cyan);
 }
 .cap-row:focus-visible {
@@ -439,7 +439,7 @@ button.cap-pic:focus-visible {
 .cap-row > .cap-img,
 .cap-row > .cap-tile {
   flex: none;
-  border-radius: 8px;
+  border-radius: var(--r-8);
 }
 .cap-rt {
   display: flex;
@@ -448,13 +448,13 @@ button.cap-pic:focus-visible {
   min-width: 0;
 }
 .cap-rt b {
-  font: 600 17px/1.2 var(--body);
+  font: 600 var(--fs-17)/1.2 var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .cap-rt span {
-  font: 400 16px/1.2 var(--body);
+  font: 400 var(--fs-16)/1.2 var(--body);
   color: var(--faint);
   white-space: nowrap;
   overflow: hidden;
@@ -470,7 +470,7 @@ button.cap-pic:focus-visible {
 .cap-menu-rule {
   height: 1px;
   margin: 4px 6px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--white-10);
 }
 .cap-menu .cap-menu-item > button {
   width: 100%;
@@ -481,16 +481,16 @@ button.cap-pic:focus-visible {
   gap: 10px;
   padding: 0 10px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--r-8);
   background: none;
   color: var(--tx);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   text-align: left;
   cursor: pointer;
 }
 .cap-menu .cap-menu-item > button:hover:not(:disabled),
 .cap-menu .cap-menu-item > button:focus-visible {
-  background: rgba(53, 230, 234, 0.14);
+  background: var(--cyan-13);
   outline: none;
 }
 .cap-menu .cap-menu-item > button:disabled {
@@ -513,12 +513,12 @@ button.cap-pic:focus-visible {
 }
 .cap-step-warn {
   margin: 0 0 4px;
-  font: 700 18px/1.25 var(--body);
+  font: 700 var(--fs-18)/1.25 var(--body);
   color: var(--tx);
 }
 .cap-step-note {
   margin: 0 0 12px;
-  font: 400 16px/1.3 var(--body);
+  font: 400 var(--fs-16)/1.3 var(--body);
   color: var(--faint);
 }
 .cap-step-btns {
@@ -528,20 +528,20 @@ button.cap-pic:focus-visible {
 .cap-step-btns button {
   height: 44px;
   padding: 0 20px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: var(--tx);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
 }
 .cap-step-btns .cap-step-go {
   border-color: var(--cyan);
-  background: rgba(53, 230, 234, 0.16);
+  background: var(--cyan-18);
 }
 .cap-step-btns button:hover {
-  background: rgba(53, 230, 234, 0.22);
+  background: var(--cyan-24);
 }
 .cap-step-btns button:focus-visible {
   outline: 3px solid var(--cyan);
@@ -595,13 +595,13 @@ button.cap-pic:focus-visible {
   height: 100%;
   padding: 0 6px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: none;
   color: inherit;
   text-align: left;
 }
 .rf-open:hover {
-  background: rgba(53, 230, 234, 0.1);
+  background: var(--cyan-10);
 }
 .rf-open:active {
   transform: scale(0.98);
@@ -627,11 +627,11 @@ button.cap-pic:focus-visible {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 600 20px/1.2 var(--body);
+  font: 600 var(--fs-20)/1.2 var(--body);
 }
 .rf-when {
   flex: 0 0 auto;
-  font: 400 18px/1 var(--body);
+  font: 400 var(--fs-18)/1 var(--body);
   color: var(--dim);
 }
 .rf-folder {
@@ -642,12 +642,12 @@ button.cap-pic:focus-visible {
   width: 40px;
   height: 40px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--r-12);
+  background: var(--white-05);
   color: var(--dim);
 }
 .rf-folder:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
   color: inherit;
 }
 .rf-folder:active {
@@ -665,7 +665,7 @@ button.cap-pic:focus-visible {
   gap: 4px;
   padding: 12px;
   border: 1px solid var(--cyan);
-  border-radius: 16px;
+  border-radius: var(--r-18);
   background: rgba(15, 11, 42, 0.92);
   backdrop-filter: blur(14px);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
@@ -675,18 +675,18 @@ button.cap-pic:focus-visible {
   width: 100%;
   max-height: 240px;
   object-fit: contain;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
+  border-radius: var(--r-8);
+  background: var(--white-05);
 }
 .rf-preview-name {
   margin-top: 6px;
-  font: 600 17px/1.2 var(--body);
+  font: 600 var(--fs-17)/1.2 var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .rf-preview-when {
-  font: 400 16px/1.2 var(--body);
+  font: 400 var(--fs-16)/1.2 var(--body);
   color: var(--faint);
 }
 
@@ -711,7 +711,7 @@ button.cap-pic:focus-visible {
   height: 42px;
   padding: 3px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgba(14, 10, 36, 0.78);
 }
 /* The box holds the 3 px gap, so each button keeps its own corners and no ring is cut. */
@@ -721,10 +721,10 @@ button.cap-pic:focus-visible {
   align-items: center;
   height: 100%;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   background: none;
   color: var(--dim);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   letter-spacing: 0;
   text-transform: none;
   white-space: nowrap;
@@ -737,7 +737,7 @@ button.cap-pic:focus-visible {
   inset: -3px -1.5px;
 }
 .rf-opt:hover:not([aria-checked='true']) {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--white-05);
   color: inherit;
 }
 .rf-opt:focus-visible {
@@ -770,8 +770,8 @@ button.cap-pic:focus-visible {
   border-top: 0;
 }
 .dc-row:hover {
-  background: rgba(53, 230, 234, 0.06);
-  border-radius: 10px;
+  background: var(--cyan-05);
+  border-radius: var(--r-10);
 }
 .dc-text {
   display: flex;
@@ -785,13 +785,13 @@ button.cap-pic:focus-visible {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 600 20px/1.2 var(--body);
+  font: 600 var(--fs-20)/1.2 var(--body);
 }
 .dc-meta {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 400 16px/1.2 var(--body);
+  font: 400 var(--fs-16)/1.2 var(--body);
   color: var(--dim);
 }
 .dc-btn {
@@ -803,14 +803,14 @@ button.cap-pic:focus-visible {
   height: 40px;
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--r-12);
+  background: var(--white-05);
   color: inherit;
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   white-space: nowrap;
 }
 .dc-btn:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
 }
 .dc-btn:active {
   transform: scale(0.96);
@@ -860,19 +860,19 @@ button.cap-pic:focus-visible {
   gap: 6px;
   padding: 16px 18px;
   border: 1px solid var(--cyan);
-  border-radius: 16px;
+  border-radius: var(--r-18);
   background: rgba(15, 11, 42, 0.96);
   backdrop-filter: blur(14px);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
   overflow: hidden;
 }
 .dc-card-meta {
-  font: 400 16px/1.2 var(--body);
+  font: 400 var(--fs-16)/1.2 var(--body);
   color: var(--faint);
 }
 .dc-card-key {
   margin-top: 6px;
-  font: 600 16px/1.2 var(--body);
+  font: 600 var(--fs-16)/1.2 var(--body);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--cyan);
@@ -884,7 +884,7 @@ button.cap-pic:focus-visible {
   overscroll-behavior: contain;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 400 18px/1.4 var(--body);
+  font: 400 var(--fs-18)/1.4 var(--body);
 }
 .dc-card-raw {
   color: var(--dim);

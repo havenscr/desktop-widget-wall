@@ -28,11 +28,11 @@
   color: var(--cyan);
 }
 .watt-z {
-  font: 600 22px/1 var(--disp);
+  font: 600 var(--fs-22)/1 var(--disp);
   color: #dcd3fb;
 }
 .watt-z.sm {
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 
 /* Her props sit over the sheep in sprite pixels (Pixels.tsx) and flip with her. */
@@ -75,7 +75,7 @@
 .watt-hit:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 4px;
-  border-radius: 6px;
+  border-radius: var(--r-6);
 }
 
 .watt-heart,
@@ -145,7 +145,7 @@
   position: absolute;
   box-sizing: border-box;
   padding: 6px 10px;
-  font: 600 14px/17px var(--disp);
+  font: 600 var(--fs-14)/17px var(--disp);
   letter-spacing: 0.01em;
   white-space: pre;
   /* Her own tones: the lavender of her wool, a little see through, with her dark face colour. */
@@ -207,7 +207,7 @@
   box-shadow:
     0 0 0 2px rgba(26, 18, 56, 0.95),
     0 0 18px rgba(53, 230, 234, 0.2);
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   transform-origin: var(--tail, 30px) 100%;
   animation: wm-pop 160ms steps(4) both;
 }
@@ -243,10 +243,10 @@
   white-space: nowrap;
 }
 .wm-name {
-  font: 700 22px/1 var(--disp);
+  font: 700 var(--fs-22)/1 var(--disp);
 }
 .wm-mood {
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   color: #4a3fa0;
 }
 .wm-mood.m-happy {
@@ -257,13 +257,13 @@
 }
 .wm-days {
   margin-left: auto;
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   color: #4a4270;
 }
 .wm-today,
 .wm-why {
   margin: 0 0 6px;
-  font: 500 16px/1.35 var(--body);
+  font: 500 var(--fs-16)/1.35 var(--body);
   color: #2a2050;
 }
 .wm-why {
@@ -271,7 +271,7 @@
 }
 .wm-gp {
   margin: 8px 0 5px;
-  font: 700 16px/1 var(--disp);
+  font: 700 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #5a5090;
@@ -293,7 +293,7 @@
   color: #1a1238;
   background: rgba(255, 255, 255, 0.55);
   box-shadow: 0 0 0 2px rgba(26, 18, 56, 0.25) inset;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -323,7 +323,7 @@
   align-items: center;
   gap: 10px;
   margin-top: 8px;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   color: #4a4270;
 }
 .wm-fl {
@@ -337,7 +337,7 @@
 .wm-seg .wm-sb {
   min-height: 34px;
   padding: 0 10px;
-  font-size: 16px;
+  font-size: var(--fs-16);
   background: transparent;
   box-shadow: none;
 }

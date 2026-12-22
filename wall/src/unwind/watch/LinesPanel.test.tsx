@@ -8,9 +8,10 @@ import { LINES_KEY } from '../../horizon/linesSettings';
 import { LinesPanel, VIBE_HINTS, VibePanel, sliderWords } from './LinesPanel';
 import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
 import { useAudioStore, resetAudio } from '../../audio/store';
+import { withSteps } from '../../styles/sheetText';
 
 /** A stylesheet's text (the path is a variable on purpose: a literal `new URL` is rewritten by the bundler). */
-const sheet = (f: string): string => (readFileSync(new URL(f, import.meta.url), 'utf8') as string).replace(/\r\n/g, '\n');
+const sheet = (f: string): string => withSteps(readFileSync(new URL(f, import.meta.url), 'utf8') as string).replace(/\r\n/g, '\n');
 
 beforeEach(() => {
   localStorage.clear();

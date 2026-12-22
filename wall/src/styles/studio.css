@@ -39,7 +39,7 @@
 }
 .st-office {
   margin-left: auto;
-  font: 16px/1.2 var(--body);
+  font: var(--fs-16)/1.2 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -78,11 +78,11 @@
   line-height: 19px;
 }
 .st-line {
-  font: 16px/1.3 var(--body);
+  font: var(--fs-16)/1.3 var(--body);
   color: var(--dim);
 }
 .st-sum {
-  font: 500 17px/22px var(--body);
+  font: 500 var(--fs-17)/22px var(--body);
   height: 22px;
   margin-top: 6px;
   white-space: nowrap;
@@ -106,11 +106,11 @@
   gap: 8px;
   height: 40px;
   padding: 0 14px;
-  border-radius: 20px;
+  border-radius: var(--r-pill);
   background: rgba(14, 10, 36, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--white-14);
   color: var(--dim);
-  font: 500 18px/1 var(--body);
+  font: 500 var(--fs-18)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
   transition: border-color 160ms ease, color 160ms ease;
@@ -126,7 +126,7 @@
   flex: none;
 }
 .st-preset:hover:not(.dis):not(.on) {
-  border-color: rgba(53, 230, 234, 0.8);
+  border-color: var(--cyan-80);
   color: var(--tx);
 }
 .st-preset.dis {
@@ -136,7 +136,7 @@
   cursor: default;
 }
 .st-preset[aria-busy='true'] {
-  border-color: rgba(53, 230, 234, 0.55);
+  border-color: var(--cyan-55);
 }
 .st-dot {
   flex: none;
@@ -179,9 +179,9 @@
   align-items: center;
   gap: 8px;
   padding: 0 14px 0 18px;
-  border-radius: 14px;
-  background: rgba(53, 230, 234, 0.09);
-  border: 1px solid rgba(53, 230, 234, 0.6);
+  border-radius: var(--r-14);
+  background: var(--cyan-10);
+  border: 1px solid var(--cyan-60);
   min-width: 0;
 }
 .st-offer-tx {
@@ -192,13 +192,13 @@
   gap: 2px;
 }
 .st-offer-t {
-  font: 600 18px/22px var(--body);
+  font: 600 var(--fs-18)/22px var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .st-offer-s {
-  font: 16px/20px var(--body);
+  font: var(--fs-16)/20px var(--body);
   color: #dcd7f2;
   white-space: nowrap;
   overflow: hidden;
@@ -226,19 +226,19 @@
   --tg-foot: 6px;
   height: 40px;
   padding: 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgba(14, 10, 36, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--white-14);
   color: var(--dim);
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   white-space: nowrap;
   text-align: left;
   transition: border-color 160ms ease, color 160ms ease;
 }
 .st-tg:hover,
 .st-tg:has(.st-name.open) {
-  border-color: rgba(53, 230, 234, 0.8);
-  box-shadow: 0 0 0 2px rgba(53, 230, 234, 0.28);
+  border-color: var(--cyan-80);
+  box-shadow: 0 0 0 2px var(--cyan-28);
   color: var(--tx);
 }
 /* The two targets of a tile: the switch (from the tile's left edge to the name) and the name. */
@@ -254,7 +254,7 @@
   box-sizing: border-box;
   padding: 0 var(--tg-px) var(--tg-foot) 0;
   margin-left: auto;
-  border-radius: 0 11px 11px 0;
+  border-radius: 0 calc(var(--r-12) - 1px) calc(var(--r-12) - 1px) 0;
   background: none;
   border: 0;
   color: inherit;
@@ -264,7 +264,7 @@ button.st-tg-sw {
   cursor: pointer;
 }
 button.st-tg-sw:hover .st-sw {
-  box-shadow: 0 0 0 3px rgba(53, 230, 234, 0.4);
+  box-shadow: 0 0 0 3px var(--cyan-40);
 }
 span.st-tg-sw {
   cursor: default;
@@ -278,7 +278,7 @@ span.st-tg-sw {
   padding: 0 10px var(--tg-foot) var(--tg-px);
   background: none;
   border: 0;
-  border-radius: 11px 0 0 11px;
+  border-radius: calc(var(--r-12) - 1px) 0 0 calc(var(--r-12) - 1px);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -300,7 +300,7 @@ span.st-tg-sw {
 }
 .st-track {
   right: 12px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--white-10);
 }
 .st-tg.warn .st-name {
   color: var(--amber);
@@ -345,9 +345,9 @@ span.st-tg-sw {
   flex: none;
   width: 36px;
   height: 20px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+  border-radius: var(--r-pill);
+  background: var(--white-10);
+  box-shadow: inset 0 0 0 1px var(--white-28);
 }
 .st-sw > i {
   position: absolute;
@@ -359,13 +359,13 @@ span.st-tg-sw {
   background: #8f88b3;
 }
 .st-sw.on {
-  background: rgba(53, 230, 234, 0.28);
-  box-shadow: inset 0 0 0 1px rgba(53, 230, 234, 0.85);
+  background: var(--cyan-28);
+  box-shadow: inset 0 0 0 1px var(--cyan-85);
 }
 .st-sw.on > i {
   left: 19px;
   background: var(--c, #fff);
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 8px var(--white-55);
 }
 .st-sw.dis > i {
   background: #6f6894;
@@ -380,20 +380,20 @@ span.st-tg-sw {
   gap: 8px;
   height: 40px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgba(14, 10, 36, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--white-14);
   color: var(--tx);
-  font: 600 17px/1 var(--body);
+  font: 600 var(--fs-17)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
   transition: border-color 160ms ease;
 }
 .st-chip:hover {
-  border-color: rgba(53, 230, 234, 0.8);
+  border-color: var(--cyan-80);
 }
 .st-chip[aria-expanded='true'] {
-  border-color: rgba(53, 230, 234, 0.55);
+  border-color: var(--cyan-55);
   color: var(--cyan);
 }
 .st-block button:focus-visible,
@@ -415,9 +415,9 @@ span.st-tg-sw {
   flex-direction: column;
   gap: 12px;
   padding: 18px 26px 14px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.016)), rgb(11, 8, 30);
+  background: linear-gradient(180deg, var(--white-05), var(--white-02)), rgb(11, 8, 30);
   border: 1px solid var(--line);
-  border-radius: 26px;
+  border-radius: var(--r-26);
   box-shadow: 0 18px 60px -10px rgba(2, 1, 10, 0.8);
   color: var(--tx);
 }
@@ -435,7 +435,7 @@ span.st-tg-sw {
   place-items: center;
   border-radius: 50%;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--white-05);
   color: var(--dim);
   cursor: pointer;
 }
@@ -457,7 +457,7 @@ span.st-tg-sw {
   height: 36px;
 }
 .st-h {
-  font: 600 20px/1 var(--body);
+  font: 600 var(--fs-20)/1 var(--body);
   white-space: nowrap;
 }
 .st-spacer {
@@ -468,11 +468,11 @@ span.st-tg-sw {
   align-items: center;
   height: 34px;
   padding: 0 4px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   cursor: pointer;
 }
 .st-swbtn:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .st-lk {
   display: inline-flex;
@@ -480,17 +480,17 @@ span.st-tg-sw {
   gap: 7px;
   height: 34px;
   padding: 0 12px;
-  border-radius: 17px;
+  border-radius: var(--r-pill);
   flex: none;
   background: rgba(14, 10, 36, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--white-14);
   color: var(--dim);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
 }
 .st-lk:hover:not(:disabled):not(.on) {
-  border-color: rgba(53, 230, 234, 0.8);
+  border-color: var(--cyan-80);
   color: var(--tx);
 }
 .st-lk:disabled {
@@ -512,7 +512,7 @@ span.st-tg-sw {
   height: 34px;
 }
 .st-side-name {
-  font: 600 17px/1 var(--body);
+  font: 600 var(--fs-17)/1 var(--body);
 }
 .st-srow {
   display: grid;
@@ -547,13 +547,13 @@ span.st-tg-sw {
   top: 10px;
   height: 6px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--white-14);
 }
 .st-sl.warm .st-tr {
   background: linear-gradient(90deg, #ffae5e, #fff1dd 52%, #cfe2ff);
 }
 .st-sl.down .st-tr {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--white-10);
 }
 .st-fi {
   left: 0;
@@ -574,7 +574,7 @@ span.st-tg-sw {
 }
 .st-sl:hover .st-th,
 .st-sl:focus-visible .st-th {
-  box-shadow: 0 0 0 2px rgba(11, 8, 34, 0.95), 0 0 0 6px rgba(53, 230, 234, 0.4);
+  box-shadow: 0 0 0 2px rgba(11, 8, 34, 0.95), 0 0 0 6px var(--cyan-40);
 }
 .st-sl.down {
   cursor: default;
@@ -585,7 +585,7 @@ span.st-tg-sw {
 }
 .st-val {
   text-align: right;
-  font: 600 18px/1 var(--disp);
+  font: 600 var(--fs-18)/1 var(--disp);
   white-space: nowrap;
 }
 .st-scale {
@@ -638,16 +638,16 @@ span.st-tg-sw {
   flex-direction: column;
   gap: 2px;
   padding: 8px 10px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: rgba(14, 10, 36, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--white-14);
   color: var(--tx);
   text-align: left;
   cursor: pointer;
   transition: border-color 160ms ease;
 }
 .st-pt:hover:not(.dis):not(.on) {
-  border-color: rgba(53, 230, 234, 0.8);
+  border-color: var(--cyan-80);
 }
 .st-pt.dis {
   border-style: dashed;
@@ -656,19 +656,19 @@ span.st-tg-sw {
   cursor: default;
 }
 .st-pt[aria-busy='true'] {
-  border-color: rgba(53, 230, 234, 0.55);
+  border-color: var(--cyan-55);
 }
 .st-pt-n {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 600 18px/22px var(--body);
+  font: 600 var(--fs-18)/22px var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .st-pt-l {
-  font: 16px/19px var(--body);
+  font: var(--fs-16)/19px var(--body);
   color: var(--dim);
   min-height: 57px;
   display: -webkit-box;
@@ -731,7 +731,7 @@ span.st-tg-sw {
 .st-pt.chg .st-pt-n {
   gap: 5px;
   margin-right: -6px;
-  font-size: 16px;
+  font-size: var(--fs-16);
   letter-spacing: -0.01em;
 }
 .st-pt.chg .st-dot {
@@ -752,9 +752,9 @@ span.st-tg-sw {
   gap: 8px;
   height: 44px;
   padding: 0 4px 0 12px;
-  border-radius: 12px;
-  background: rgba(53, 230, 234, 0.08);
-  border: 1px solid rgba(53, 230, 234, 0.35);
+  border-radius: var(--r-12);
+  background: var(--cyan-10);
+  border: 1px solid var(--cyan-34);
 }
 .st-sv.saved {
   background: rgba(93, 242, 182, 0.06);
@@ -783,7 +783,7 @@ span.st-tg-sw {
 }
 .st-sv-t,
 .st-sv-l {
-  font: 500 16px/19px var(--body);
+  font: 500 var(--fs-16)/19px var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -805,16 +805,16 @@ span.st-tg-sw {
   gap: 6px;
   height: 34px;
   padding: 0 10px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: var(--r-8);
+  background: var(--white-05);
+  border: 1px solid var(--white-24);
   color: var(--tx);
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
 }
 .st-sv-b:hover {
-  border-color: rgba(53, 230, 234, 0.8);
+  border-color: var(--cyan-80);
 }
 .st-sv-b.go {
   background: var(--cyan);
@@ -882,7 +882,7 @@ span.st-tg-sw {
   padding: 0 2px;
 }
 .st-rm-n {
-  font-size: 18px;
+  font-size: var(--fs-18);
 }
 .st-rm-r {
   margin-left: auto;
@@ -914,16 +914,16 @@ span.st-tg-sw {
   gap: 6px;
   height: 34px;
   padding: 0 12px;
-  border-radius: 17px;
+  border-radius: var(--r-pill);
   background: rgba(14, 10, 36, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--white-14);
   color: var(--dim);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
 }
 .st-look:hover:not(.dis):not(.on) {
-  border-color: rgba(53, 230, 234, 0.8);
+  border-color: var(--cyan-80);
   color: var(--tx);
 }
 .st-look.dis {
@@ -936,7 +936,7 @@ span.st-tg-sw {
   top: 10px;
   height: 6px;
   border-radius: 3px 0 0 3px;
-  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.5) 0 2px, rgba(255, 255, 255, 0.1) 2px 5px);
+  background: repeating-linear-gradient(135deg, var(--white-50) 0 2px, var(--white-10) 2px 5px);
 }
 .st-floor {
   top: 2px;
@@ -964,17 +964,17 @@ span.st-tg-sw {
   height: 32px;
   box-sizing: border-box;
   padding: 0 14px;
-  border-radius: 16px;
-  background: linear-gradient(rgba(53, 230, 234, 0.12), rgba(53, 230, 234, 0.12)), rgba(10, 7, 28, 0.9);
-  border: 1px solid rgba(53, 230, 234, 0.55);
+  border-radius: var(--r-pill);
+  background: linear-gradient(var(--cyan-13), var(--cyan-13)), var(--ink-90);
+  border: 1px solid var(--cyan-55);
   color: var(--cyan);
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.04em;
   white-space: nowrap;
   cursor: pointer;
 }
 .lanes-hd button.lights-chip:hover {
-  border-color: rgba(53, 230, 234, 0.9);
+  border-color: var(--cyan-90);
   color: var(--tx);
 }
 
@@ -983,10 +983,10 @@ span.st-tg-sw {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .kl-top .tools-faint {
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .kl-row {
   display: flex;
@@ -1006,7 +1006,7 @@ span.st-tg-sw {
 }
 .kl-name {
   flex: none;
-  font: 600 18px/1.2 var(--body);
+  font: 600 var(--fs-18)/1.2 var(--body);
 }
 .kl-state {
   white-space: nowrap;
@@ -1067,7 +1067,7 @@ span.st-tg-sw {
 .tools-input.oa2-spt-num {
   flex: 0 0 96px;
   width: 96px;
-  font-size: 16px;
+  font-size: var(--fs-16);
   font-variant-numeric: tabular-nums;
 }
 /* The code row: padded by more than the 5 px focus ring (3 px outline, 2 px offset) so the field and its ring stay inside it. */
@@ -1075,7 +1075,7 @@ span.st-tg-sw {
   padding: 8px 0;
 }
 .tools-input.oa2-spt-code {
-  font-size: 16px;
+  font-size: var(--fs-16);
   font-family: var(--mono, ui-monospace, monospace);
   letter-spacing: 0.02em;
 }
@@ -1094,9 +1094,9 @@ span.st-tg-sw {
   flex-direction: column;
   gap: 0;
   padding: 10px 14px 12px;
-  background: rgb(14, 12, 34);
+  background: var(--sheet);
   border: 2px solid rgba(220, 211, 251, 0.58);
-  border-radius: 14px;
+  border-radius: var(--r-14);
   box-shadow: 0 18px 50px -8px rgba(2, 1, 10, 0.85);
   color: var(--tx);
 }
@@ -1111,7 +1111,7 @@ span.st-tg-sw {
   bottom: -9px;
   width: 14px;
   height: 14px;
-  background: rgb(14, 12, 34);
+  background: var(--sheet);
   border-right: 2px solid rgba(220, 211, 251, 0.58);
   border-bottom: 2px solid rgba(220, 211, 251, 0.58);
   transform: rotate(45deg);
@@ -1124,7 +1124,7 @@ span.st-tg-sw {
   height: 34px;
 }
 .st-gcard .st-h {
-  font-size: 18px;
+  font-size: var(--fs-18);
 }
 .st-gcard .st-d-keys {
   border-top: 0;
@@ -1139,7 +1139,7 @@ span.st-tg-sw {
   align-items: flex-start;
   gap: 8px;
   padding-top: 4px;
-  font: 600 16px/22px var(--body);
+  font: 600 var(--fs-16)/22px var(--body);
   color: var(--tx);
 }
 .st-gcard-why.amber {
@@ -1164,16 +1164,16 @@ span.st-tg-sw {
   height: 36px;
   margin-top: 2px;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: rgba(14, 10, 36, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid var(--white-24);
   color: var(--tx);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   cursor: pointer;
 }
 .st-effect:hover:not(.dis),
 .st-effect.open {
-  border-color: rgba(53, 230, 234, 0.8);
+  border-color: var(--cyan-80);
 }
 .st-effect.dis {
   border-style: dashed;
@@ -1203,9 +1203,9 @@ span.st-tg-sw {
   display: flex;
   flex-direction: column;
   padding: 6px;
-  background: rgb(14, 12, 34);
+  background: var(--sheet);
   border: 2px solid rgba(220, 211, 251, 0.58);
-  border-radius: 12px;
+  border-radius: var(--r-12);
   box-shadow: 0 18px 50px -8px rgba(2, 1, 10, 0.85);
 }
 .st-ef {
@@ -1214,17 +1214,17 @@ span.st-tg-sw {
   gap: 8px;
   height: 34px;
   padding: 0 10px 0 6px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   background: none;
   border: 0;
   color: var(--tx);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   text-align: left;
   cursor: pointer;
 }
 .st-ef:hover,
 .st-ef:focus-visible {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--white-10);
 }
 .st-ef.on {
   color: var(--cyan);

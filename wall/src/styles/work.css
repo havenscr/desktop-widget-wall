@@ -13,26 +13,26 @@
   flex-direction: column;
   gap: 14px;
   padding: 20px 26px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
+  background: linear-gradient(180deg, var(--white-05), var(--white-02)), var(--ink-72);
   border: 1px solid var(--line);
-  border-radius: 26px;
+  border-radius: var(--r-26);
 }
 .k {
-  font: 600 18px/1 var(--disp);
+  font: 600 var(--fs-18)/1 var(--disp);
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--dim);
 }
 .t2 {
-  font: 600 29px/1.15 var(--body);
+  font: 600 var(--fs-30)/1.15 var(--body);
   letter-spacing: -0.01em;
 }
 .t1 {
-  font: 600 34px/1.12 var(--body);
+  font: 600 var(--fs-33)/1.12 var(--body);
   letter-spacing: -0.01em;
 }
 .b6 {
-  font: 600 25px/1.2 var(--body);
+  font: 600 var(--fs-24)/1.2 var(--body);
 }
 .blk {
   display: flex;
@@ -41,11 +41,11 @@
   min-width: 0;
 }
 .s {
-  font-size: 22px;
+  font-size: var(--fs-22);
   color: var(--dim);
 }
 .xs {
-  font-size: 19px;
+  font-size: var(--fs-19);
   color: var(--faint);
 }
 /* Small text with no card behind it: --faint is 4.4 to 1 on the open sky, under the 4.5 floor, so it takes --dim. */
@@ -76,19 +76,19 @@
   min-width: 72px;
   height: 72px;
   padding: 0 28px;
-  border-radius: 20px;
+  border-radius: var(--r-22);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  font: 600 24px/1 var(--body);
+  font: 600 var(--fs-24)/1 var(--body);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   white-space: nowrap;
   transition: transform 90ms ease-out;
 }
 .btn.cy {
-  color: #06041a;
+  color: var(--on-bright);
   background: var(--cyan);
   border-color: transparent;
 }
@@ -98,14 +98,14 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--white-08);
   border: 1px solid var(--line);
   flex: none;
   transition: transform 90ms ease-out;
 }
 .rd.big {
   background: var(--cyan);
-  color: #06041a;
+  color: var(--on-bright);
   border: 0;
   box-shadow: 0 0 34px -6px var(--cyan);
 }
@@ -128,12 +128,12 @@
   min-width: 72px;
   height: 72px;
   padding: 0 24px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
-  font: 600 24px/1 var(--body);
+  background: var(--white-08);
+  font: 600 var(--fs-24)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -189,7 +189,7 @@
 }
 .ring-track {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.13);
+  stroke: var(--white-14);
   stroke-width: 10;
 }
 .ring-arc {
@@ -203,7 +203,7 @@
 .ring svg {
   overflow: visible;
   border-radius: 50%;
-  filter: drop-shadow(0 0 8px rgba(53, 230, 234, 0.55));
+  filter: drop-shadow(0 0 8px var(--cyan-55));
 }
 .ring.glow svg {
   filter: drop-shadow(0 0 8px rgba(93, 242, 182, 0.55));
@@ -213,7 +213,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  font: 400 64px/1 var(--disp);
+  font: 400 var(--fs-big-64)/1 var(--disp);
 }
 .ring.glow {
   animation: ring-glow 3.2s ease-in-out infinite;
@@ -244,7 +244,7 @@
   place-items: center;
 }
 .wx-temp {
-  font: 300 76px/1 var(--disp);
+  font: 300 var(--fs-big-76)/1 var(--disp);
 }
 .wx-range {
   margin-left: auto;
@@ -283,12 +283,12 @@
 .music .art {
   width: 72px;
   height: 72px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   flex: none;
   overflow: hidden;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--white-08);
   color: var(--faint);
 }
 .music .art img {
@@ -347,7 +347,7 @@
   border-radius: 50%;
 }
 .work .wl .rd:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--white-14);
 }
 .work .wl .rd:focus-visible {
   border-radius: 50%;
@@ -401,8 +401,8 @@
 }
 .focus-mini-ring:hover,
 .focus-mini-ring[aria-expanded='true'] {
-  background-color: rgba(53, 230, 234, 0.08);
-  box-shadow: 0 0 26px -2px rgba(53, 230, 234, 0.55);
+  background-color: var(--cyan-10);
+  box-shadow: 0 0 26px -2px var(--cyan-55);
 }
 .focus-mini-ring:focus-visible {
   outline: 3px solid var(--cyan);
@@ -417,7 +417,7 @@
   gap: 5px;
 }
 .focus-mini .t2 {
-  font-size: 27px;
+  font-size: var(--fs-27);
 }
 .focus-sheet {
   position: absolute;
@@ -431,8 +431,8 @@
   gap: 16px;
   padding: 18px 22px 22px;
   background: linear-gradient(180deg, rgb(27, 24, 48), rgb(15, 12, 35));
-  border: 1px solid rgba(53, 230, 234, 0.35);
-  border-radius: 26px;
+  border: 1px solid var(--cyan-34);
+  border-radius: var(--r-26);
   box-shadow: 0 18px 50px -10px rgba(0, 0, 0, 0.7);
 }
 .focus-sheet {
@@ -457,13 +457,13 @@
 .focus-left-val {
   min-width: 150px;
   text-align: center;
-  font-size: 30px;
+  font-size: var(--fs-30);
   white-space: nowrap;
 }
 .focus-left-hint {
-  font-size: 20px;
+  font-size: var(--fs-20);
   white-space: nowrap;
-  color: var(--dim, rgba(255, 255, 255, 0.6));
+  color: var(--dim, var(--white-60));
 }
 .focus-acts {
   display: flex;
@@ -575,12 +575,12 @@
 .music-mini .art {
   width: 60px;
   height: 60px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   flex: none;
   overflow: hidden;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--white-08);
   color: var(--faint);
 }
 .music-mini .art img {
@@ -604,7 +604,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font: 500 17px/1 var(--disp);
+  font: 500 var(--fs-17)/1 var(--disp);
   color: var(--dim);
 }
 .mc-row {
@@ -625,7 +625,7 @@
 }
 .work .wl:not(:has(> .next)) .mc {
   gap: 12px;
-  font-size: 22px;
+  font-size: var(--fs-22);
 }
 .work .wl:not(:has(> .next)) .mc-row {
   grid-template-columns: 58px repeat(3, 106px) 60px;
@@ -633,7 +633,7 @@
 }
 .work .wl:not(:has(> .next)) .mc-hd {
   height: 16px;
-  font-size: 15px;
+  font-size: var(--fs-16);
 }
 .work .wl:not(:has(> .next)) .mc-bar {
   height: 7px;
@@ -652,7 +652,7 @@
 }
 .mc-hd {
   height: 13px;
-  font-size: 13px;
+  font-size: var(--fs-14);
   letter-spacing: 0.16em;
   color: var(--dim);
 }
@@ -673,14 +673,14 @@
   display: block;
   flex: 1;
   height: 5px;
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.1);
+  border-radius: var(--r-pill);
+  background: var(--white-10);
   overflow: hidden;
 }
 .mc-bar > i {
   display: block;
   height: 100%;
-  border-radius: 5px;
+  border-radius: var(--r-pill);
   background: rgba(183, 175, 214, 0.55);
   transition: width 900ms ease;
 }
@@ -723,8 +723,12 @@
   display: grid;
   grid-template-columns: 640px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: 20px;
+  gap: 30px;
   min-height: 0;
+}
+/* With no header row above them the cards start where every other tab's cards do, 4 px under the columns. */
+.centre-fill:not(.noted, .compact) {
+  padding-top: 4px;
 }
 .centre-fill.noted {
   grid-template-rows: 36px minmax(0, 1fr);
@@ -744,15 +748,15 @@
 .note-link {
   height: 36px;
   padding: 0 12px;
-  border-radius: 10px;
-  font: 500 19px/1 var(--body);
+  border-radius: var(--r-10);
+  font: 500 var(--fs-19)/1 var(--body);
   color: var(--cyan);
   text-decoration: underline;
   text-underline-offset: 4px;
   cursor: pointer;
 }
 .note-link:hover {
-  background: rgba(53, 230, 234, 0.08);
+  background: var(--cyan-10);
 }
 .note-link:focus-visible {
   outline: 3px solid var(--cyan);
@@ -771,12 +775,12 @@
   min-width: 56px;
   height: 40px;
   padding: 0 18px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   gap: 8px;
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 .centre-fill .chip {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 .centre-fill .rd {
   width: 40px;
@@ -788,7 +792,7 @@
 }
 .centre-fill .stepper-val {
   min-width: 76px;
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 .centre-fill .focus-body {
   flex: 1 1 0;
@@ -811,14 +815,14 @@
   font-size: 36cqh;
 }
 .centre-fill .focus-side .t2 {
-  font-size: 30px;
+  font-size: var(--fs-30);
 }
 .centre-fill .focus-label {
-  font-size: 26px;
+  font-size: var(--fs-27);
   line-height: 1.22;
 }
 .centre-fill .focus-side .s {
-  font-size: 22px;
+  font-size: var(--fs-22);
 }
 /* One focus card across the centre while the weather has no reading. */
 .focus-note {
@@ -838,7 +842,7 @@
 /* Why the weather is unavailable, in plain sight (16 px floor); wraps inside its card. */
 .wx-why {
   display: block;
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 1.25;
   color: var(--faint);
   overflow-wrap: anywhere;
@@ -851,13 +855,13 @@
   height: 96px;
 }
 .centre-fill .wx-temp {
-  font-size: 112px;
+  font-size: var(--fs-big-112);
 }
 .centre-fill .wx-now .s {
-  font-size: 24px;
+  font-size: var(--fs-24);
 }
 .centre-fill .wx-range {
-  font-size: 24px;
+  font-size: var(--fs-24);
   gap: 10px;
 }
 .centre-fill .wx-hours {
@@ -869,12 +873,12 @@
   justify-content: center;
   gap: 10px;
   min-height: 0;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.04);
+  border-radius: var(--r-18);
+  background: var(--white-05);
   border: 1px solid var(--line);
 }
 .centre-fill .wx-hours .xs {
-  font-size: 20px;
+  font-size: var(--fs-20);
   color: var(--dim);
 }
 .centre-fill .wx-hours svg {
@@ -882,7 +886,7 @@
   height: 38px;
 }
 .centre-fill .wx-hours .b6 {
-  font-size: 27px;
+  font-size: var(--fs-27);
 }
 
 /* Right wing: Due today, as .tk3 rows on Home's 40 px pitch (rule inside), five in view. */
@@ -923,7 +927,7 @@
 .lp-btn:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: var(--r-6);
 }
 .lp-name {
   min-width: 0;
@@ -945,7 +949,7 @@
   box-sizing: border-box;
   padding: 6px;
   border: 1px solid var(--cyan);
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: rgba(14, 12, 34, 0.96);
   backdrop-filter: blur(14px);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
@@ -958,9 +962,9 @@
   align-items: center;
   gap: 10px;
   padding: 0 10px;
-  border-radius: 9px;
+  border-radius: var(--r-8);
   color: var(--tx);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   text-align: left;
   cursor: pointer;
 }
@@ -975,7 +979,7 @@
 }
 .lp-menu > button:hover,
 .lp-menu > button:focus-visible {
-  background: rgba(53, 230, 234, 0.14);
+  background: var(--cyan-13);
   outline: none;
 }
 .tasks-hd-r {
@@ -992,7 +996,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: 17px;
+  font-size: var(--fs-17);
   color: var(--dim);
   cursor: pointer;
 }
@@ -1000,9 +1004,9 @@
   position: relative;
   width: 40px;
   height: 22px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #2a2550;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+  box-shadow: inset 0 0 0 1px var(--white-14);
 }
 .od-sw-t i {
   position: absolute;
@@ -1121,7 +1125,7 @@
   gap: 8px;
   height: 26px;
   color: rgb(var(--c));
-  font: 600 18px/1 var(--disp);
+  font: 600 var(--fs-18)/1 var(--disp);
   white-space: nowrap;
 }
 .t-tip-row svg {
@@ -1151,7 +1155,7 @@
 .tk-main:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
 }
 .tk3 .ck {
   width: 28px;
@@ -1165,7 +1169,7 @@
 .task-check.on .ck {
   background: var(--mint);
   border-color: var(--mint);
-  color: #06041a;
+  color: var(--on-bright);
 }
 .tk-main:hover .n {
   color: var(--cyan);
@@ -1180,7 +1184,7 @@
   align-items: center;
   gap: 12px;
   text-align: left;
-  font: 400 22px/1.2 var(--body);
+  font: 400 var(--fs-22)/1.2 var(--body);
   -webkit-touch-callout: none;
   overflow: hidden;
 }
@@ -1192,10 +1196,10 @@
   text-overflow: ellipsis;
 }
 .est {
-  font: 500 18px/1 var(--disp);
+  font: 500 var(--fs-18)/1 var(--disp);
   color: var(--dim);
-  background: rgba(255, 255, 255, 0.07);
-  border-radius: 10px;
+  background: var(--white-08);
+  border-radius: var(--r-10);
   padding: 6px 10px;
   white-space: nowrap;
 }
@@ -1217,8 +1221,8 @@
   position: absolute;
   inset: 8px auto 8px 0;
   width: 0;
-  border-radius: 12px;
-  background: rgba(53, 230, 234, 0.12);
+  border-radius: var(--r-12);
+  background: var(--cyan-13);
   pointer-events: none;
 }
 .tk3.holding .tk-main::after {
@@ -1284,7 +1288,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--cyan);
-  font: 500 18px/1.2 var(--body);
+  font: 500 var(--fs-18)/1.2 var(--body);
 }
 .deck-tiles {
   display: grid;
@@ -1306,17 +1310,17 @@
   justify-content: center;
   gap: 6px;
   padding: 0 6px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--edge);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--white-05);
   color: var(--tx);
-  font: 500 18px/1 var(--disp);
+  font: 500 var(--fs-18)/1 var(--disp);
   cursor: pointer;
   transition: background 200ms ease, border-color 200ms ease, opacity 200ms ease;
 }
 .deck-tile:hover:not(:disabled) {
-  background: rgba(53, 230, 234, 0.1);
-  border-color: rgba(53, 230, 234, 0.5);
+  background: var(--cyan-10);
+  border-color: var(--cyan-50);
 }
 .deck-tile:focus-visible,
 .deck-mini:focus-visible,
@@ -1333,7 +1337,7 @@
    contrast (the second text colour), and its tooltip says why. */
 .deck-tile.off {
   color: var(--dim);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--white-02);
   cursor: not-allowed;
 }
 .deck-tile.off svg {
@@ -1353,7 +1357,7 @@
   justify-items: center;
   align-content: start;
   padding: 6px 8px;
-  font-size: 15px;
+  font-size: var(--fs-key);
   line-height: 16px;
 }
 .deck-tile.key-tile svg {
@@ -1391,7 +1395,7 @@
 .deck-tile.key-tile {
   background: linear-gradient(180deg, rgba(var(--g), 0.24), rgba(var(--g), 0.1)), rgba(11, 8, 32, 0.86);
   border: 1px solid rgba(var(--g), 0.92);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(3, 2, 14, 0.65);
+  box-shadow: inset 0 1px 0 var(--white-18), 0 2px 0 rgba(3, 2, 14, 0.65);
   color: var(--tx);
   transition: background 200ms ease, border-color 200ms ease, box-shadow 200ms ease, opacity 200ms ease;
 }
@@ -1401,7 +1405,7 @@
 .deck-tile.key-tile:hover:not(:disabled):not(.off) {
   background: linear-gradient(180deg, rgba(var(--g), 0.38), rgba(var(--g), 0.2)), rgba(11, 8, 32, 0.86);
   border-color: rgb(var(--g));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 0 rgba(3, 2, 14, 0.65), 0 0 18px -3px rgba(var(--g), 0.75);
+  box-shadow: inset 0 1px 0 var(--white-24), 0 2px 0 rgba(3, 2, 14, 0.65), 0 0 18px -3px rgba(var(--g), 0.75);
 }
 .deck-tile.key-tile:active:not(:disabled):not(.off) {
   transform: translateY(2px);
@@ -1413,7 +1417,7 @@
 .deck-tile.key-tile.sel {
   background: linear-gradient(180deg, rgba(var(--g), 0.36), rgba(var(--g), 0.22)), rgba(11, 8, 32, 0.86);
   border-color: rgb(var(--g));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 0 2px rgba(var(--g), 0.38), 0 0 16px -2px rgba(var(--g), 0.6);
+  box-shadow: inset 0 1px 0 var(--white-18), 0 0 0 2px rgba(var(--g), 0.38), 0 0 16px -2px rgba(var(--g), 0.6);
 }
 /* A key that cannot be sent now: same size and label, no colour, flat, a dashed edge. */
 .deck-tile.key-tile.off {
@@ -1446,7 +1450,7 @@
   align-items: center;
   column-gap: 12px;
   padding: 6px 42px 6px 14px;
-  font-size: 21px;
+  font-size: var(--fs-20);
   line-height: 1;
 }
 .deck-tiles.wide .key-tile svg {
@@ -1463,7 +1467,7 @@
   grid-template-rows: 24px 25px;
   row-gap: 3px;
   padding-top: 7px;
-  font-size: 18px;
+  font-size: var(--fs-18);
   line-height: 18px;
 }
 .deck-tiles.up1 .key-tile svg {
@@ -1472,7 +1476,7 @@
 }
 .deck-tile.add-key {
   border: 1px dashed rgba(183, 175, 214, 0.8);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--white-02);
   box-shadow: none;
   color: var(--dim);
 }
@@ -1487,8 +1491,8 @@
   width: 350px;
   padding: 6px;
   border: 2px solid rgba(220, 211, 251, 0.58);
-  border-radius: 14px;
-  background: rgb(14, 12, 34);
+  border-radius: var(--r-14);
+  background: var(--sheet);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
 }
 /* A Now key's or an Always here key's menu opens upward: below it the menu would run over the bottom strip's handle. */
@@ -1509,13 +1513,13 @@
   gap: 10px;
   padding: 14px;
   border: 2px solid rgba(220, 211, 251, 0.58);
-  border-radius: 14px;
-  background: rgb(14, 12, 34);
+  border-radius: var(--r-14);
+  background: var(--sheet);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
 }
 .key-rename-title {
   color: var(--dim);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
   white-space: nowrap;
 }
 .key-rename-field {
@@ -1528,7 +1532,7 @@
 }
 .key-rename-fit {
   color: var(--dim);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
   white-space: nowrap;
 }
 .key-rename-fit.bad {
@@ -1545,7 +1549,7 @@
 .key-menu-title {
   padding: 8px 10px;
   color: var(--dim);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1558,15 +1562,15 @@
   align-items: center;
   gap: 10px;
   padding: 0 10px;
-  border-radius: 9px;
+  border-radius: var(--r-8);
   color: var(--tx);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   text-align: left;
   cursor: pointer;
 }
 .key-menu > button:hover:not(:disabled),
 .key-menu > button:focus-visible {
-  background: rgba(53, 230, 234, 0.14);
+  background: var(--cyan-13);
   outline: none;
 }
 .key-menu > button:disabled {
@@ -1575,13 +1579,13 @@
 }
 .key-menu > button em {
   color: var(--dim);
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   font-style: normal;
 }
 .key-menu > .key-menu-sub {
   padding: 6px 10px 2px;
   color: var(--dim);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
 }
 .key-menu > button > span {
   min-width: 0;
@@ -1591,7 +1595,7 @@
 }
 .bs-tile.sel {
   border-color: var(--cyan);
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
 }
 .deck-lbl {
   min-width: 0;
@@ -1603,7 +1607,7 @@
   height: 56px;
   flex-direction: column;
   gap: 6px;
-  font-size: 17px;
+  font-size: var(--fs-17);
 }
 .bs-frame {
   fill: none;
@@ -1611,7 +1615,7 @@
   stroke-width: 1.5;
 }
 .bs-fill {
-  fill: rgba(53, 230, 234, 0.35);
+  fill: var(--cyan-34);
 }
 .bs-rec {
   fill: var(--red);
@@ -1619,28 +1623,28 @@
 .deck-mini {
   height: 32px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--edge);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: var(--tx);
-  font: 500 16px/1 var(--disp);
+  font: 500 var(--fs-16)/1 var(--disp);
   cursor: pointer;
 }
 .deck-mini:hover:not(:disabled) {
-  border-color: rgba(53, 230, 234, 0.5);
+  border-color: var(--cyan-50);
 }
 .deck-arrow {
   width: 32px;
   height: 32px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   color: var(--dim);
   cursor: pointer;
 }
 .deck-arrow:hover {
   color: var(--cyan);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .deck-auto {
   height: 32px;
@@ -1648,10 +1652,10 @@
   align-items: center;
   gap: 8px;
   padding: 0 12px;
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--edge);
   color: var(--dim);
-  font: 500 15px/1 var(--disp);
+  font: 500 var(--fs-16)/1 var(--disp);
   cursor: pointer;
 }
 .deck-auto i {
@@ -1673,7 +1677,7 @@
   align-items: center;
   color: var(--dim);
   border: 1px dashed var(--edge);
-  border-radius: 14px;
+  border-radius: var(--r-14);
   padding: 0 14px;
 }
 
@@ -1691,7 +1695,7 @@
   color: var(--faint);
 }
 .pin-tile {
-  font-size: 15px;
+  font-size: var(--fs-key);
 }
 .deck-dots {
   display: flex;
@@ -1736,11 +1740,11 @@
 .deck-chip {
   height: 28px;
   padding: 0 12px;
-  border-radius: 14px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(245, 184, 74, 0.55);
   background: rgba(245, 184, 74, 0.1);
   color: var(--amber, #f5b84a);
-  font: 500 15px/1 var(--disp);
+  font: 500 var(--fs-16)/1 var(--disp);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1788,7 +1792,7 @@
   --g: 93, 242, 182;
   background: linear-gradient(180deg, rgba(var(--g), 0.3), rgba(var(--g), 0.16)), rgba(11, 8, 32, 0.86);
   border: 1px solid rgba(var(--g), 0.85);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(3, 2, 14, 0.65);
+  box-shadow: inset 0 1px 0 var(--white-18), 0 2px 0 rgba(3, 2, 14, 0.65);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1802,7 +1806,7 @@
 }
 .keys .deck-mini.deck-resume svg {
   flex: none;
-  color: rgb(93, 242, 182);
+  color: var(--mint);
 }
 .keys .deck-mini.deck-resume span {
   overflow: hidden;
@@ -1821,7 +1825,7 @@
   height: 70px;
   box-sizing: border-box;
   padding: 0 9px 0 12px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: linear-gradient(180deg, rgba(var(--g), 0.16), rgba(var(--g), 0.07)), rgba(11, 8, 32, 0.86);
   border: 1px solid rgba(var(--g), 0.72);
 }
@@ -1839,7 +1843,7 @@
 }
 .fy-tx b {
   font-weight: 500;
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
@@ -1848,7 +1852,8 @@
 }
 .fy-tx em {
   font-style: normal;
-  font-size: 14px;
+  /* Read words at 14 on purpose: at 16 "PR 561 ready to merge" is 10 px wider than the plate leaves and loses its end. */
+  font-size: var(--fs-14);
   line-height: 1.15;
   color: var(--dim);
   white-space: nowrap;
@@ -1862,7 +1867,7 @@
   --g: 53, 230, 234;
   background: linear-gradient(180deg, rgba(var(--g), 0.3), rgba(var(--g), 0.16)), rgba(11, 8, 32, 0.86);
   border: 1px solid rgba(var(--g), 0.85);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(3, 2, 14, 0.65);
+  box-shadow: inset 0 1px 0 var(--white-18), 0 2px 0 rgba(3, 2, 14, 0.65);
 }
 .deck .fy-plate .deck-mini {
   --g: inherit;
@@ -1880,7 +1885,7 @@
     box-shadow: 0 0 0 0 rgba(53, 230, 234, 0);
   }
   45% {
-    box-shadow: 0 0 0 4px rgba(53, 230, 234, 0.55);
+    box-shadow: 0 0 0 4px var(--cyan-55);
   }
 }
 
@@ -1899,9 +1904,9 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  border-radius: 16px;
-  border: 1px solid rgba(53, 230, 234, 0.45);
-  background: rgb(14, 12, 34);
+  border-radius: var(--r-18);
+  border: 1px solid var(--cyan-45);
+  background: var(--sheet);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
 }
 .pk-top {
@@ -1916,14 +1921,14 @@
   gap: 10px;
   padding: 0 4px 4px;
   color: var(--tx);
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 .pk-purpose em {
   margin-left: auto;
   color: var(--dim);
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   font-style: normal;
   letter-spacing: 0;
   text-transform: none;
@@ -1933,11 +1938,11 @@
   min-width: 0;
   height: 36px;
   padding: 0 12px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--edge);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: var(--tx);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
 }
 .pk-list {
   flex: 1 1 auto;
@@ -1961,9 +1966,9 @@
   position: sticky;
   top: 0;
   padding: 6px 4px 2px;
-  background: rgb(14, 12, 34);
+  background: var(--sheet);
   color: var(--dim);
-  font: 500 13px/1.2 var(--disp);
+  font: 500 var(--fs-16)/1.2 var(--disp);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -1974,14 +1979,14 @@
   align-items: center;
   gap: 10px;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   color: var(--tx);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   text-align: left;
   cursor: pointer;
 }
 .pk-row:hover:not(.off) {
-  background: rgba(53, 230, 234, 0.1);
+  background: var(--cyan-10);
 }
 .pk-row.off {
   opacity: 0.45;
@@ -2001,10 +2006,10 @@
 .pk-mark {
   flex: none;
   padding: 2px 8px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   border: 1px solid var(--edge);
   color: var(--dim);
-  font: 500 12px/1.2 var(--disp);
+  font: 500 var(--fs-12)/1.2 var(--disp);
 }
 .pk-badge.check {
   color: var(--amber, #f5b84a);
@@ -2012,7 +2017,7 @@
 }
 .pk-mark {
   color: var(--cyan);
-  border-color: rgba(53, 230, 234, 0.45);
+  border-color: var(--cyan-45);
 }
 .pk-none {
   padding: 16px 8px;
@@ -2021,15 +2026,15 @@
 .pk-reset {
   flex: none;
   height: 32px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--edge);
   color: var(--dim);
-  font: 500 15px/1 var(--disp);
+  font: 500 var(--fs-16)/1 var(--disp);
   cursor: pointer;
 }
 .pk-reset:hover {
   color: var(--tx);
-  border-color: rgba(53, 230, 234, 0.5);
+  border-color: var(--cyan-50);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2039,7 +2044,7 @@
   }
   .lane.deck-flash {
     animation: none;
-    box-shadow: 0 0 0 4px rgba(53, 230, 234, 0.55);
+    box-shadow: 0 0 0 4px var(--cyan-55);
   }
 }
 
@@ -2055,7 +2060,7 @@
   gap: 16px;
 }
 .tasks .tick-wait {
-  font: 400 22px/1.2 var(--body);
+  font: 400 var(--fs-22)/1.2 var(--body);
 }
 .tk3.pending .n {
   text-decoration: none;
@@ -2068,13 +2073,13 @@
   flex: none;
   height: 36px;
   padding: 0 10px;
-  border-radius: 10px;
-  font: 600 20px/1 var(--body);
+  border-radius: var(--r-10);
+  font: 600 var(--fs-20)/1 var(--body);
   color: var(--cyan);
   cursor: pointer;
 }
 .tick-act:hover {
-  background: rgba(53, 230, 234, 0.1);
+  background: var(--cyan-10);
 }
 .tick-act:focus-visible {
   outline: 3px solid var(--cyan);
@@ -2117,11 +2122,11 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font: 400 16px/1.4 var(--body);
+  font: 400 var(--fs-16)/1.4 var(--body);
   color: var(--dim);
 }
 .zp-k {
-  font: 600 16px/1.2 var(--disp);
+  font: 600 var(--fs-16)/1.2 var(--disp);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--dim);
@@ -2130,7 +2135,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 600 18px/1.3 var(--disp);
+  font: 600 var(--fs-18)/1.3 var(--disp);
   color: var(--tx);
 }
 .zp-t b {
@@ -2157,7 +2162,7 @@
 .zp-zone {
   position: absolute;
   box-sizing: border-box;
-  border: 1px solid rgba(53, 230, 234, 0.55);
+  border: 1px solid var(--cyan-55);
   overflow: hidden;
 }
 .zp-zone.rule {
@@ -2171,7 +2176,7 @@
   position: absolute;
   left: 5px;
   top: 2px;
-  font: 600 16px/1.2 var(--disp);
+  font: 600 var(--fs-16)/1.2 var(--disp);
   color: var(--faint);
 }
 .zp-c {
@@ -2189,7 +2194,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 600 16px/1.15 var(--disp);
+  font: 600 var(--fs-16)/1.15 var(--disp);
   color: var(--tx);
 }
 .zp-why {
@@ -2197,7 +2202,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 400 16px/1.15 var(--body);
+  font: 400 var(--fs-16)/1.15 var(--body);
   color: var(--faint);
 }
 .zp-zone.rule .zp-why {

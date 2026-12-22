@@ -29,12 +29,12 @@
   height: 36px;
   /* 5 + 22 + 7 + the 1 px border each side: 36 px, with the icon where the grown pill keeps it. */
   padding: 0 7px 0 5px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   color: var(--dim);
   opacity: 0.8;
   background: transparent;
   border: 1px solid transparent;
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
   transition: opacity 200ms ease, background 200ms ease, border-color 200ms ease, padding 200ms ease, color 200ms ease;
@@ -53,7 +53,7 @@
   opacity: 1;
   color: var(--tx);
   background: rgba(20, 15, 48, 0.92);
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: var(--white-14);
 }
 .screens-off:hover .screens-off-lbl,
 .screens-off:focus-visible .screens-off-lbl,

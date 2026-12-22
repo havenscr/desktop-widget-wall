@@ -122,7 +122,8 @@ function measureMeet() {
   const grid = keysGrid ? { display: getComputedStyle(keysGrid).display, cells: keysGrid.children.length, box: box('.meet .meet-hero .meet-keys') } : null;
   const clock = document.querySelector('.main[data-place="meet"] > .top > div:has(> .clk)');
   const clockShown = !!clock && getComputedStyle(clock).display !== 'none';
-  const body = document.querySelector('.meet .meet-isl-body');
+  // The card's body: the summary's, or the plain card's while a brief is being made.
+  const body = document.querySelector('.meet .meet-isl-body') ?? document.querySelector('.meet .meet-island .mb-body');
   const bodyBox = body ? body.getBoundingClientRect() : null;
   const bodyShown = !!body && getComputedStyle(body).display !== 'none';
   const bodyText = body && bodyShown ? (body.innerText || '').trim().length : 0;

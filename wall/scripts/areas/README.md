@@ -23,6 +23,8 @@ This gallery example uses the existing Work typical state and passes unchanged. 
 
 A fit-check variant's `click` takes the steps `fit-check.mjs` runs in the page (`ctx:`, `tap:`, `down:` for a press held at the element's centre, `key:`, `rest:`, `hover:`, `settle:` and others; see its click handler).
 
+`still: true` on a variant leaves the canvases in place but unpainted. Use it on Unwind states whose rules read no canvas: the browser picks its frame pace at each start, and at the fast one the software renderer paints the full-width canvases for every step and does not finish in the time limit.
+
 `actions` accepts a plain `<selector>` click, `hover:<selector>`, `press:<selector>`, `focus:<selector>`, `kbd:<selector>`, `ctx:<selector>`, `type:<selector>=<value>`, and `drag:<selector>@<x>,<y>`. Put steps in an array or join them with ` >> `. Use `expectNote` instead of `expect` only when a state changes pixels but cannot change text.
 
 A fit-check contribution can add a variant, a browser measurement, a host rule, and a deliberate break:

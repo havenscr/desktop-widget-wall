@@ -208,6 +208,22 @@ it('grows by what is hidden below: 158 px in the middle of its rows, less near t
   }
 });
 
+it('a lane at the end of its rows takes no grown place: the other lane stays grown, until there is something to grow by', () => {
+  render(<Board />);
+  scrollTo('q4', endOf(9));
+  const button = el('q3').querySelector<HTMLElement>('.tb-main')!;
+  act(() => button.focus());
+  expect(grownNow()).toEqual(['q3']);
+  fireEvent.pointerEnter(el('q4'));
+  wait(TALL_OPEN_MS + TALL_CLOSE_MS);
+  expect(grownNow()).toEqual(['q3']);
+  expect(tallOf('q3')).toBe(REST + LANE_GROW_PX);
+  // Its rows scrolled up under the pointer: now it has rows hidden below, and takes the place.
+  scrollTo('q4', endOf(9) - ROW);
+  expect(grownNow()).toEqual(['q4']);
+  expect(tallOf('q4')).toBe(REST + ROW);
+});
+
 it('while it is held, a lane grows further as its rows are scrolled up and never gets shorter as they are scrolled down', () => {
   render(<Board />);
   scrollTo('q3', 99999);

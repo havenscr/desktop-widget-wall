@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import ribbonCss from '../styles/ribbon.css?raw';
+import ribbonRaw from '../styles/ribbon.css?raw';
+import { withSteps } from '../styles/sheetText';
 import { composite, FLOOR, PAST, toneVars, HOVER_BRIGHTNESS, GROUNDS, isToneToken, ratio, readCategory, TONE_NAMES, TONE_TOKENS, toneStyle, type Rgb, type ToneState } from './tones';
+
+const ribbonCss = withSteps(ribbonRaw);
 
 /** The numbers inside a `rgba(r, g, b, a)` string, as the browser will read them. */
 const parse = (c: string): { rgb: Rgb; a: number } => {

@@ -24,8 +24,8 @@
   margin-left: auto;
   height: 32px;
   padding: 0 10px;
-  border-radius: 10px;
-  font: 500 18px/1 var(--body);
+  border-radius: var(--r-10);
+  font: 500 var(--fs-18)/1 var(--body);
   color: var(--dim);
 }
 .ask-clear:hover {
@@ -43,9 +43,9 @@
 .ask-tabs button {
   height: 34px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid rgba(183, 175, 214, 0.25);
-  font: 600 19px/1 var(--body);
+  font: 600 var(--fs-19)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -78,15 +78,15 @@
   max-width: 85%;
   flex: none;
   padding: 8px 14px;
-  border-radius: 14px 14px 4px 14px;
+  border-radius: var(--r-14) var(--r-14) var(--r-6) var(--r-14);
   background: rgba(154, 123, 255, 0.22);
-  font: 500 21px/1.35 var(--body);
+  font: 500 var(--fs-read)/1.35 var(--body);
   color: var(--tx);
   overflow-wrap: anywhere;
 }
 .ask-a {
   flex: none;
-  font: 400 21px/1.45 var(--body);
+  font: 400 var(--fs-20)/1.45 var(--body);
   color: var(--tx);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -99,11 +99,11 @@
   align-items: center;
   gap: 14px;
   flex: none;
-  font: 20px/1.2 var(--body);
+  font: var(--fs-20)/1.2 var(--body);
 }
 .ask-err {
   flex: none;
-  font: 20px/1.3 var(--body);
+  font: var(--fs-20)/1.3 var(--body);
 }
 
 /* Source rows (2A): icon, title, kind line; a tap opens the preview. */
@@ -126,13 +126,13 @@
   box-sizing: border-box;
 }
 .ask-src:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
 }
 .ask-src-t {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font: 600 19px/1.2 var(--body);
+  font: 600 var(--fs-19)/1.2 var(--body);
   color: var(--tx);
   white-space: nowrap;
 }
@@ -143,7 +143,7 @@
   min-width: 0;
   /* Wide enough for an external domain beside the Unverified mark: the title gives way first. */
   max-width: 400px;
-  font: 18px/1.2 var(--body);
+  font: var(--fs-18)/1.2 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -176,7 +176,7 @@
   align-items: center;
   gap: 4px;
   flex: none;
-  font: 600 18px/1.2 var(--body);
+  font: 600 var(--fs-18)/1.2 var(--body);
   color: var(--amber);
 }
 
@@ -194,7 +194,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font: 600 22px/1.3 var(--body);
+  font: 600 var(--fs-22)/1.3 var(--body);
   color: var(--tx);
   overflow-wrap: anywhere;
 }
@@ -206,7 +206,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font: 18px/1.3 var(--body);
+  font: var(--fs-18)/1.3 var(--body);
   color: var(--dim);
 }
 .ask-prev-b {
@@ -216,7 +216,7 @@
   overflow-y: auto;
   border-left: 3px solid var(--violet);
   padding-left: 14px;
-  font: 20px/1.45 var(--body);
+  font: var(--fs-20)/1.45 var(--body);
   color: var(--tx);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -226,7 +226,7 @@
   flex: none;
 }
 .meet-ask.ask-in .meet-ask-in {
-  font-size: 21px;
+  font-size: var(--fs-20);
 }
 
 /* Meet v2: the structured answer (headline, small cyan section titles, bullet items), plain text only. */
@@ -242,10 +242,10 @@
   color: var(--dim);
 }
 .ask-sh {
-  font: 600 21px/1.35 var(--body);
+  font: 600 var(--fs-read)/1.35 var(--body);
 }
 .ask-st {
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.16em;
   color: var(--cyan);
   text-transform: uppercase;
@@ -254,7 +254,7 @@
 .ask-ssec ul {
   margin: 0 0 0 22px;
   padding: 0;
-  font: 19px/1.4 var(--body);
+  font: var(--fs-19)/1.4 var(--body);
 }
 .ask-ssec li {
   margin: 2px 0;
@@ -264,7 +264,7 @@
   width: 32px;
   height: 32px;
   flex: none;
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   border: 1px solid rgba(183, 175, 214, 0.3);

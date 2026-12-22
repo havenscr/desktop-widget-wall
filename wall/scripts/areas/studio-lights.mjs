@@ -95,7 +95,9 @@ const inside = (b, l, r, t, bt) => b.l >= l - 2 && b.r <= r + 2 && b.t >= t - 2 
 
 const variant = (name, q, extra = {}) => ({ name, q, checks: BLOCK_CHECKS, ...extra });
 const workVariant = (name, q, extra = {}) => ({ name, q, checks: ['.lanes-hd', '.lanes-hd-l'], ...extra });
-const TOOLS_CHECKS = ['.tools-drawer', '.tools-drawer .tools-rail', '.tools-drawer .tools-panel:not([hidden])', '.tools-drawer .tools-list'];
+// Lights and home has more rows than the drawer holds, so its body scrolls and the rail and the panel are as long as the rows: only the
+// drawer and the first list must fit here, and the shared Tools checks in fit-check.mjs hold the body.
+const TOOLS_CHECKS = ['.tools-drawer', '.tools-drawer .tools-list'];
 const toolsVariant = (name, q, extra = {}) => ({ name, q, checks: TOOLS_CHECKS, viewportOnly: true, ...extra });
 
 const BLOCK_V = 'Studio lights, On Air, key lights live';
@@ -236,6 +238,7 @@ export default {
       'studio-text': { css: '.st-line { font-size: 13px !important; }', expect: /^ *FAIL studio: text under 16 px/m, appliesTo: (v) => v.name === BLOCK_V },
       'studio-drawer-wide': { css: '.st-drawer { left: 1680px !important; width: 860px !important; }', expect: /^ *FAIL studio: the drawer at x .* reaches outside the lights box/m, appliesTo: (v) => v.name === DRAWER_V },
       'studio-drawer': { css: '.st-drawer { top: 300px !important; }', expect: /^ *FAIL studio: the drawer is at/m, appliesTo: (v) => v.name === DRAWER_V },
+      'studio-tools-stuck': { css: '.tools-body { overflow-y: hidden !important; }', expect: /^ *FAIL tools drawer: tools-body scrolls/m, appliesTo: (v) => v.name === TOOLS_V },
       'studio-tools': { css: '.kl-field { width: 900px !important; flex: none !important; }', expect: /^ *FAIL studio: .*(Tools|Key lights)/m, appliesTo: (v) => v.name === 'Studio lights, Tools, typing an address' },
       'studio-chip': { css: '.lights-chip { width: 900px !important; }', expect: /^ *FAIL studio: (the header is cut|the waiting line shrank|the chip)/m, appliesTo: (v) => v.name === CHIP_V },
     },

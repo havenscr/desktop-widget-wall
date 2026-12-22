@@ -9,6 +9,7 @@ import { resetTip } from '../ui/HoverTip';
 import { AgentsToday } from './AgentsToday';
 import { resetDays } from './days';
 import { useFixedClock, usePacificTime } from './testZone';
+import { withSteps } from '../styles/sheetText';
 
 usePacificTime();
 
@@ -49,7 +50,7 @@ afterEach(() => {
   mocks.clear();
 });
 
-const css: string = readFileSync('src/styles/ribbon.css', 'utf8');
+const css: string = withSteps(readFileSync('src/styles/ribbon.css', 'utf8'));
 /** The declarations of the first rule whose selector is exactly `sel`. */
 const rule = (sel: string): string => {
   const m = css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`));

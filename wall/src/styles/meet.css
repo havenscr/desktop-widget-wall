@@ -24,17 +24,17 @@
   white-space: nowrap;
 }
 .meet-k.sm {
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .meet-k[data-amber='true'] {
   color: var(--amber);
 }
 .meet-xxs {
-  font: 16px/1.3 var(--body);
+  font: var(--fs-16)/1.3 var(--body);
   color: var(--dim);
 }
 .meet-xs {
-  font: 19px/1.3 var(--body);
+  font: var(--fs-19)/1.3 var(--body);
   color: var(--dim);
 }
 .meet-dimline,
@@ -50,9 +50,9 @@
   gap: 10px;
   height: 40px;
   padding: 0 22px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
-  font: 600 19px/1 var(--body);
+  font: 600 var(--fs-19)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
   flex: none;
@@ -65,7 +65,7 @@
 }
 .meet-btn.cy {
   background: var(--cyan);
-  color: #06041a;
+  color: var(--on-bright);
   border-color: transparent;
 }
 .meet-btn.cy:hover {
@@ -119,11 +119,11 @@
   gap: 6px;
   height: 32px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(255, 196, 92, 0.7);
   color: #ffd27a;
   background: rgba(255, 196, 92, 0.1);
-  font: 600 17px/1 var(--body);
+  font: 600 var(--fs-17)/1 var(--body);
   white-space: nowrap;
   flex: none;
 }
@@ -138,7 +138,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font: 600 18px/1 var(--disp);
+  font: 600 var(--fs-18)/1 var(--disp);
   letter-spacing: 0.2em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -185,11 +185,11 @@
 }
 /* The small clock (clock/SmallClock.tsx): Meet's hero and the top of On Air. */
 .meet-time {
-  font: 300 40px/1 var(--disp);
+  font: 300 var(--fs-big-40)/1 var(--disp);
   white-space: nowrap;
 }
 .meet-time small {
-  font: 500 18px/1 var(--disp);
+  font: 500 var(--fs-18)/1 var(--disp);
   letter-spacing: 0.08em;
   color: var(--cyan);
   margin-left: 8px;
@@ -199,7 +199,7 @@
   left: 0;
   top: 58px;
   width: 590px;
-  font: 600 54px/1.12 var(--body);
+  font: 600 var(--fs-big-54)/1.12 var(--body);
   letter-spacing: -0.015em;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -209,7 +209,7 @@
 }
 /* Over 50 characters: 32 px on three lines, then an ellipsis. */
 .meet-hero-title[data-long='true'] {
-  font-size: 32px;
+  font-size: var(--fs-long-title);
   -webkit-line-clamp: 3;
 }
 .meet-hero-below {
@@ -222,7 +222,7 @@
   gap: 8px;
 }
 .meet-by {
-  font: 22px/1.3 var(--body);
+  font: var(--fs-22)/1.3 var(--body);
   color: var(--dim);
 }
 .meet-agenda {
@@ -235,7 +235,7 @@
   margin-top: 2px;
 }
 .meet-agenda span {
-  font: 21px/1.32 var(--body);
+  font: var(--fs-20)/1.32 var(--body);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -247,12 +247,12 @@
   -webkit-line-clamp: 1;
 }
 .meet-trouble {
-  font: 19px/1.3 var(--body);
+  font: var(--fs-19)/1.3 var(--body);
   color: var(--amber);
 }
 .meet-trouble-link {
   color: var(--amber);
-  font: 600 19px/1.3 var(--body);
+  font: 600 var(--fs-19)/1.3 var(--body);
   text-decoration: underline;
   text-underline-offset: 3px;
   display: inline-flex;
@@ -304,11 +304,11 @@
   gap: 4px;
 }
 .meet-ring-n {
-  font: 300 66px/0.9 var(--disp);
+  font: 300 var(--fs-big-66)/0.9 var(--disp);
 }
 /* The unit sits inside the ring with room to spare: padded, never wider than the inner circle at its height (prototype .dial). */
 .meet-ring-u {
-  font: 600 12px/1 var(--disp);
+  font: 600 var(--fs-12)/1 var(--disp);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--tx);
@@ -316,7 +316,7 @@
   max-width: 100%;
 }
 .meet-ring-under {
-  font: 19px/1.3 var(--body);
+  font: var(--fs-19)/1.3 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -333,13 +333,13 @@
   box-sizing: border-box;
   width: 148px;
   height: 100px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   background: rgba(8, 6, 26, 0.8);
   border: 1px solid var(--line);
   color: var(--tx);
@@ -355,8 +355,8 @@
   transform: translateY(2px);
 }
 .meet-key.cy {
-  background: rgba(53, 230, 234, 0.1);
-  border-color: rgba(53, 230, 234, 0.45);
+  background: var(--cyan-10);
+  border-color: var(--cyan-45);
   color: var(--cyan);
 }
 .meet-key.red {
@@ -372,8 +372,8 @@
   width: 308px;
   background: var(--cyan);
   border-color: transparent;
-  color: #06041a;
-  font-size: 22px;
+  color: var(--on-bright);
+  font-size: var(--fs-22);
 }
 .meet-key.join:hover:not(.off) {
   background: #6af0f3;
@@ -391,7 +391,7 @@
 }
 .meet-key.wide {
   width: 308px;
-  font-size: 19px;
+  font-size: var(--fs-19);
 }
 
 /* The people block, right of the keys: stage x 776, y 340, 168 wide. */
@@ -416,7 +416,7 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.02em;
   color: var(--tx);
   background: #1b1546;
@@ -427,11 +427,11 @@
   background: #2a2260;
 }
 .meet-ppl-n {
-  font: 600 20px/1.15 var(--body);
+  font: 600 var(--fs-20)/1.15 var(--body);
   white-space: nowrap;
 }
 .meet-ppl-r {
-  font: 16px/1.3 var(--body);
+  font: var(--fs-16)/1.3 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -450,14 +450,14 @@
 /* The key press line sits beside the recording chip and gives way to it. */
 .meet-brief {
   min-width: 0;
-  font: 600 19px/1.3 var(--body);
+  font: 600 var(--fs-19)/1.3 var(--body);
   color: var(--amber);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .meet-count {
-  font: 300 44px/1.1 var(--disp);
+  font: 300 var(--fs-big-44)/1.1 var(--disp);
   color: var(--tx);
 }
 .meet-retry {
@@ -474,7 +474,7 @@
   padding: 8px 0 4px;
 }
 .meet-headline {
-  font: 300 32px/1.1 var(--disp);
+  font: 300 var(--fs-33)/1.1 var(--disp);
   color: var(--tx);
 }
 
@@ -503,12 +503,12 @@
   min-width: 22px;
   height: 22px;
   padding: 0 6px;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   box-sizing: border-box;
   display: inline-grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.1);
-  font: 600 16px/1 var(--disp);
+  background: var(--white-10);
+  font: 600 var(--fs-16)/1 var(--disp);
   color: var(--tx);
 }
 .meet-src {
@@ -517,10 +517,10 @@
   align-items: center;
   height: 30px;
   padding: 0 12px;
-  border-radius: 15px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.05);
-  font: 500 16px/1 var(--body);
+  background: var(--white-05);
+  font: 500 var(--fs-16)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
   flex: none;
@@ -542,7 +542,7 @@
 .meet-isl-quiet {
   min-width: 0;
   margin-left: 6px;
-  font: 16px/1.3 var(--body);
+  font: var(--fs-16)/1.3 var(--body);
   color: var(--dim);
 }
 
@@ -578,20 +578,20 @@
   align-items: center;
   gap: 9px;
   color: var(--cyan);
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 .meet-sec-when {
   margin-left: auto;
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   letter-spacing: 0;
   text-transform: none;
   color: var(--dim);
 }
 .meet-sec-agenda {
-  font: 22px/1.38 var(--body);
+  font: var(--fs-22)/1.38 var(--body);
   color: var(--tx);
   border-left: 3px solid var(--violet);
   padding-left: 14px;
@@ -602,11 +602,11 @@
   overflow-wrap: anywhere;
 }
 .meet-sec-agenda[data-size='m'] {
-  font-size: 25px;
+  font-size: var(--fs-agenda);
   -webkit-line-clamp: 6;
 }
 .meet-sec-agenda[data-size='l'] {
-  font-size: 30px;
+  font-size: var(--fs-30);
   line-height: 1.36;
   -webkit-line-clamp: 5;
 }
@@ -630,7 +630,7 @@ div.meet-sec-mini[data-static='true'] {
   min-width: 0;
   text-align: left;
   color: inherit;
-  border-radius: 10px;
+  border-radius: var(--r-10);
 }
 button.meet-sec-last:hover .meet-sec-bul {
   color: #fff;
@@ -644,7 +644,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-sec-bul > span {
   position: relative;
   padding-left: 18px;
-  font: 21px/1.34 var(--body);
+  font: var(--fs-20)/1.34 var(--body);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -665,7 +665,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font: 600 16px/1.3 var(--body);
+  font: 600 var(--fs-16)/1.3 var(--body);
   color: var(--amber);
 }
 .meet-sec-act[data-done='true'] {
@@ -695,30 +695,30 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-sec-mt {
   grid-column: 2;
   grid-row: 1;
-  font: 600 18px/1.2 var(--body);
+  font: 600 var(--fs-18)/1.2 var(--body);
   color: var(--tx);
 }
 .meet-sec-mw {
   grid-column: 3;
   grid-row: 1;
-  font: 16px/1 var(--body);
+  font: var(--fs-16)/1 var(--body);
   text-align: right;
 }
 .meet-sec-ms {
   grid-column: 2 / 4;
   grid-row: 2;
-  font: 16px/1.25 var(--body);
+  font: var(--fs-16)/1.25 var(--body);
 }
 .meet-sec-warn {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 6px 8px 6px 12px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgba(255, 194, 77, 0.08);
   border: 1px solid rgba(255, 194, 77, 0.35);
   color: var(--amber);
-  font: 600 16px/1.2 var(--body);
+  font: 600 var(--fs-16)/1.2 var(--body);
 }
 .meet-sec-warn-t {
   flex: 1;
@@ -728,10 +728,10 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex: none;
   height: 40px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   border: 1px solid rgba(255, 194, 77, 0.5);
   color: var(--amber);
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
 }
 .meet-sec-retry:hover {
   background: rgba(255, 194, 77, 0.14);
@@ -741,10 +741,10 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   gap: 10px;
   color: var(--faint);
-  font: 16px/1.3 var(--body);
+  font: var(--fs-16)/1.3 var(--body);
 }
 .meet-sec-none[data-big='true'] {
-  font-size: 19px;
+  font-size: var(--fs-19);
 }
 .meet-sec-ppl {
   display: grid;
@@ -764,10 +764,10 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex: none;
   width: 36px;
   height: 36px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   background: rgba(154, 123, 255, 0.25);
   color: var(--tx);
 }
@@ -777,10 +777,10 @@ button.meet-sec-last:hover .meet-sec-bul {
   bottom: -3px;
   width: 14px;
   height: 14px;
-  border-radius: 7px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
-  color: #07051a;
+  color: var(--page);
   background: #4a4370;
 }
 .meet-sec-mark[data-mark='y'] {
@@ -790,12 +790,12 @@ button.meet-sec-last:hover .meet-sec-bul {
   background: var(--red);
 }
 .meet-isl-name {
-  font: 17px/1.25 var(--body);
+  font: var(--fs-17)/1.25 var(--body);
   color: var(--tx);
   min-width: 0;
 }
 .meet-isl-reply {
-  font: 16px/1 var(--body);
+  font: var(--fs-16)/1 var(--body);
   color: var(--mint);
   white-space: nowrap;
 }
@@ -805,7 +805,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   height: 40px;
 }
 .meet-isl-namebtn:hover {
-  text-decoration: underline dotted rgba(255, 255, 255, 0.6);
+  text-decoration: underline dotted var(--white-60);
   text-underline-offset: 5px;
 }
 /* Email and Teams sit over the row's right end and show on hover or focus only, so the grid reads like the mockup. */
@@ -827,7 +827,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-isl-ib {
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   display: grid;
   place-items: center;
   border: 1px solid;
@@ -862,21 +862,21 @@ button.meet-sec-last:hover .meet-sec-bul {
   gap: 12px;
 }
 .meet-up-title {
-  font: 600 28px/1.15 var(--body);
+  font: 600 var(--fs-27)/1.15 var(--body);
   color: var(--tx);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .meet-up-title[data-big='true'] {
-  font-size: 34px;
+  font-size: var(--fs-33);
 }
 .meet-up-meta {
   display: flex;
   gap: 20px;
   align-items: center;
   color: var(--dim);
-  font: 19px/1.2 var(--body);
+  font: var(--fs-19)/1.2 var(--body);
   white-space: nowrap;
 }
 .meet-up-meta > span {
@@ -917,7 +917,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex: none;
 }
 .meet-next-title {
-  font: 600 27px/1.18 var(--body);
+  font: 600 var(--fs-27)/1.18 var(--body);
   letter-spacing: -0.01em;
   margin-top: 12px;
   display: -webkit-box;
@@ -927,10 +927,10 @@ button.meet-sec-last:hover .meet-sec-bul {
   overflow-wrap: anywhere;
 }
 .meet-next-title[data-long='true'] {
-  font-size: 23px;
+  font-size: var(--fs-22);
 }
 .meet-next-when {
-  font: 19px/1.3 var(--body);
+  font: var(--fs-19)/1.3 var(--body);
   color: var(--dim);
   margin-top: 4px;
 }
@@ -942,7 +942,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   min-height: 40px;
 }
 .meet-next-note {
-  font: 600 19px/1.2 var(--body);
+  font: 600 var(--fs-19)/1.2 var(--body);
 }
 .meet-next-note.amber {
   color: var(--amber);
@@ -968,7 +968,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   gap: 8px;
   flex: none;
   min-height: 52px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   transition: background 160ms ease;
 }
 .meet-trow-main {
@@ -979,9 +979,9 @@ button.meet-sec-last:hover .meet-sec-bul {
   gap: 14px;
   min-height: 52px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   text-align: left;
-  font: 600 21px/1.2 var(--body);
+  font: 600 var(--fs-20)/1.2 var(--body);
   color: var(--tx);
   box-sizing: border-box;
 }
@@ -989,14 +989,14 @@ button.meet-sec-last:hover .meet-sec-bul {
   opacity: 0.6;
 }
 .meet-trow[data-pick]:hover:not([data-on]) {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--white-08);
 }
 .meet-trow-main:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
 }
 .meet-trow-t {
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   color: var(--dim);
   width: 86px;
   flex: none;
@@ -1014,16 +1014,16 @@ button.meet-sec-last:hover .meet-sec-bul {
   display: block;
 }
 .meet-trow-sub {
-  font-size: 17px;
+  font-size: var(--fs-17);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .meet-trow-tag {
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
   color: var(--cyan);
   border: 1px solid rgba(95, 240, 255, 0.5);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 4px 10px;
   flex: none;
   white-space: nowrap;
@@ -1052,7 +1052,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   margin-top: 14px;
 }
 .meet-next-nothing {
-  font: 500 24px/1.3 var(--body);
+  font: 500 var(--fs-24)/1.3 var(--body);
 }
 
 /* A hero that only says one thing keeps the recording chip at its foot while a recorder runs. */
@@ -1066,12 +1066,12 @@ button.meet-sec-last:hover .meet-sec-bul {
    The same eight key positions before and in a call. */
 .meet-hero.deck .meet-hero-title {
   width: 300px;
-  font-size: 40px;
+  font-size: var(--fs-big-40);
   line-height: 1.14;
   -webkit-line-clamp: 3;
 }
 .meet-hero.deck .meet-hero-title[data-long='true'] {
-  font-size: 32px;
+  font-size: var(--fs-long-title);
   -webkit-line-clamp: 4;
 }
 .meet-hero-left {
@@ -1104,7 +1104,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   min-height: 40px;
 }
 .meet-hero.deck .meet-by {
-  font-size: 22px;
+  font-size: var(--fs-22);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1127,14 +1127,14 @@ button.meet-sec-last:hover .meet-sec-bul {
   gap: 3px;
 }
 .meet-hero.deck .meet-ring-n {
-  font-size: 44px;
+  font-size: var(--fs-big-44);
 }
 .meet-hero.deck .meet-ring-u {
   letter-spacing: 0.1em;
 }
 .meet-hero.deck .meet-ring-under {
   width: 150px;
-  font-size: 19px;
+  font-size: var(--fs-19);
   line-height: 1.25;
   white-space: normal;
 }
@@ -1155,19 +1155,19 @@ button.meet-sec-last:hover .meet-sec-bul {
   height: 112px;
   gap: 8px;
   padding: 0 6px;
-  font: 600 17px/1.12 var(--body);
+  font: 600 var(--fs-17)/1.12 var(--body);
   text-align: center;
   white-space: normal;
   text-wrap: balance;
 }
 .meet-hero.deck .meet-key.join {
   width: 116px;
-  font-size: 17px;
+  font-size: var(--fs-17);
 }
 .meet-hero.deck .meet-key.wide {
   width: auto;
   grid-column: span 2;
-  font-size: 17px;
+  font-size: var(--fs-17);
 }
 .meet-hero.deck .meet-key.red {
   background: rgba(255, 77, 109, 0.18);
@@ -1202,8 +1202,8 @@ button.meet-sec-last:hover .meet-sec-bul {
   position: relative;
   width: 48px;
   height: 48px;
-  font-size: 18px;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
+  font-size: var(--fs-18);
+  box-shadow: 0 0 0 1px var(--white-14);
   cursor: pointer;
   padding: 0;
 }
@@ -1222,8 +1222,8 @@ button.meet-sec-last:hover .meet-sec-bul {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font: 700 16px/1 var(--body);
-  color: #06041a;
+  font: 700 var(--fs-16)/1 var(--body);
+  color: var(--on-bright);
   border: 2px solid #0b0822;
   background: #8b84ad;
 }
@@ -1259,8 +1259,8 @@ button.meet-sec-last:hover .meet-sec-bul {
   z-index: 5;
   padding: 16px 18px;
   background: #17113d;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 20px;
+  border: 1px solid var(--white-24);
+  border-radius: var(--r-22);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
 }
 .meet-pcard-notch {
@@ -1269,8 +1269,8 @@ button.meet-sec-last:hover .meet-sec-bul {
   width: 16px;
   height: 16px;
   background: #17113d;
-  border-right: 1px solid rgba(255, 255, 255, 0.22);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  border-right: 1px solid var(--white-24);
+  border-bottom: 1px solid var(--white-24);
   transform: rotate(45deg);
 }
 .meet-pcard-hd {
@@ -1284,7 +1284,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font: 600 19px/1 var(--disp);
+  font: 600 var(--fs-19)/1 var(--disp);
   background: #1b1546;
   border: 2px solid #0b0822;
   flex: none;
@@ -1294,7 +1294,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   min-width: 0;
 }
 .meet-pcard-name {
-  font: 600 24px/1.15 var(--body);
+  font: 600 var(--fs-24)/1.15 var(--body);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1304,9 +1304,9 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   height: 28px;
   padding: 0 12px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -1331,7 +1331,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex: 1;
   height: 76px;
   box-sizing: border-box;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: rgba(8, 6, 26, 0.85);
   border: 1px solid var(--line);
   color: var(--tx);
@@ -1341,7 +1341,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   justify-content: center;
   gap: 6px;
   padding: 0 6px;
-  font: 600 16px/1.1 var(--body);
+  font: 600 var(--fs-16)/1.1 var(--body);
   text-align: center;
 }
 .meet-pcard-act:hover {
@@ -1349,7 +1349,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 }
 .meet-pcard-line {
   margin-top: 10px;
-  font: 17px/1.3 var(--body);
+  font: var(--fs-17)/1.3 var(--body);
   color: var(--dim);
 }
 .meet-pcard-act:focus-visible,
@@ -1361,7 +1361,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 /* Person card details: the address line (selectable) under the name. */
 .meet-pdet-addr {
   margin-top: 10px;
-  font: 17px/1.3 var(--body);
+  font: var(--fs-17)/1.3 var(--body);
   color: var(--dim);
   user-select: text;
   overflow-wrap: anywhere;
@@ -1417,9 +1417,9 @@ button.meet-sec-last:hover .meet-sec-bul {
   max-height: 200px;
   overflow-y: auto;
   padding: 10px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: rgba(11, 8, 34, 0.97);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--white-14);
 }
 
 /* Colour on the small keys by what each touches: the invite (violet), people (mint), you (amber), the Teams app (cyan). */
@@ -1450,7 +1450,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-hero.deck .meet-keys .meet-key.noted {
   white-space: normal;
   text-align: center;
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 18px;
   padding: 0 6px;
 }
@@ -1458,7 +1458,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 /* The key press line and the notice take the 16 px under the lights section. */
 .meet-hero.deck .meet-hero-line .meet-brief,
 .meet-hero.deck .meet-hero-line .meet-notice {
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 16px;
   min-width: 0;
   white-space: nowrap;
@@ -1477,7 +1477,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-brief-strip {
   flex: 1;
   min-width: 0;
-  font: 600 22px/1.2 var(--body);
+  font: 600 var(--fs-22)/1.2 var(--body);
   color: var(--tx);
 }
 .meet-brief-note {
@@ -1499,7 +1499,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   gap: 10px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
   box-sizing: border-box;
   color: var(--dim);
@@ -1520,7 +1520,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   border: 0;
   outline: 0;
   background: transparent;
-  font: 19px/1 var(--body);
+  font: var(--fs-19)/1 var(--body);
   color: var(--tx);
 }
 .meet-ask-in::placeholder {
@@ -1533,7 +1533,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-ask-status {
   flex: none;
   white-space: nowrap;
-  font: 16px/1 var(--body);
+  font: var(--fs-16)/1 var(--body);
 }
 .meet-ask-q {
   -webkit-line-clamp: 2;
@@ -1542,7 +1542,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   display: flex;
   align-items: center;
   gap: 14px;
-  font: 19px/1.2 var(--body);
+  font: var(--fs-19)/1.2 var(--body);
 }
 .meet-ask-a {
   -webkit-line-clamp: unset;
@@ -1556,10 +1556,10 @@ button.meet-sec-last:hover .meet-sec-bul {
 }
 .meet-ask-src {
   flex: none;
-  font: 16px/1.3 var(--body);
+  font: var(--fs-16)/1.3 var(--body);
 }
 .meet-ask-err {
-  font: 19px/1.3 var(--body);
+  font: var(--fs-19)/1.3 var(--body);
 }
 .meet-brief-detail {
   display: flex;
@@ -1576,7 +1576,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   gap: 14px;
 }
 .meet-brief-dtitle {
-  font: 600 24px/1.25 var(--body);
+  font: 600 var(--fs-24)/1.25 var(--body);
   color: var(--tx);
   max-width: 100%;
   display: -webkit-box;
@@ -1589,13 +1589,13 @@ button.meet-sec-last:hover .meet-sec-bul {
 }
 .meet-brief-tag {
   padding: 2px 12px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
-  font: 16px/1.4 var(--body);
+  font: var(--fs-16)/1.4 var(--body);
   color: var(--dim);
 }
 .meet-brief-preview {
-  font: 19px/1.35 var(--body);
+  font: var(--fs-19)/1.35 var(--body);
   border-left: 3px solid var(--violet);
   padding-left: 14px;
   display: -webkit-box;
@@ -1606,7 +1606,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-brief-acts {
   margin: 0;
   padding-left: 24px;
-  font: 19px/1.35 var(--body);
+  font: var(--fs-19)/1.35 var(--body);
   color: var(--tx);
   overflow: hidden;
 }
@@ -1672,8 +1672,8 @@ button.meet-sec-last:hover .meet-sec-bul {
   gap: 8px;
   padding: 10px;
   background: #17113d;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 14px;
+  border: 1px solid var(--white-24);
+  border-radius: var(--r-14);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
 }
 .meet-late-min {
@@ -1682,11 +1682,11 @@ button.meet-sec-last:hover .meet-sec-bul {
   height: 48px;
   min-width: 78px;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid rgba(118, 240, 196, 0.45);
   background: rgba(118, 240, 196, 0.08);
   color: #9ff5d6;
-  font: 600 18px var(--body);
+  font: 600 var(--fs-18) var(--body);
   white-space: nowrap;
 }
 .meet-late-min:hover {
@@ -1706,7 +1706,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   width: 1790px;
   z-index: 4;
   /* Solid over the hero it covers: nothing of the meeting shows through the reader. */
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgb(12, 9, 30);
+  background: linear-gradient(180deg, var(--white-05), var(--white-02)), rgb(12, 9, 30);
 }
 .mb-hd-r {
   margin-left: auto;
@@ -1730,10 +1730,10 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex: none;
   min-width: 0;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: rgba(154, 123, 255, 0.1);
   border-left: 3px solid var(--violet);
-  font: 18px/1.3 var(--body);
+  font: var(--fs-18)/1.3 var(--body);
   color: var(--tx);
   white-space: nowrap;
   overflow: hidden;
@@ -1758,7 +1758,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   margin-left: auto;
   padding-left: 12px;
   color: var(--faint);
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .mb-body {
   flex: 1;
@@ -1803,15 +1803,15 @@ button.meet-sec-last:hover .meet-sec-bul {
   padding-top: 0;
 }
 .mb-oi-n {
-  font: 600 16px/24px var(--disp);
+  font: 600 var(--fs-16)/24px var(--disp);
   color: var(--faint);
 }
 .mb-oi-t {
-  font: 600 18px/1.3 var(--body);
+  font: 600 var(--fs-18)/1.3 var(--body);
 }
 .mb-oi-d {
   grid-column: 2 / 4;
-  font: 16px/1.35 var(--body);
+  font: var(--fs-16)/1.35 var(--body);
   color: var(--dim);
 }
 .mb-chip {
@@ -1819,8 +1819,8 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   height: 26px;
   padding: 0 10px;
-  border-radius: 13px;
-  font: 600 16px/1 var(--body);
+  border-radius: var(--r-pill);
+  font: 600 var(--fs-16)/1 var(--body);
   white-space: nowrap;
 }
 .mb-chip.am {
@@ -1836,7 +1836,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   color: #cdbfff;
 }
 .mb-chip.cy {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
   color: var(--cyan);
 }
 .mb-steps {
@@ -1849,7 +1849,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   gap: 10px;
   min-width: 0;
-  font: 17px/1.25 var(--body);
+  font: var(--fs-17)/1.25 var(--body);
   color: var(--dim);
 }
 .mb-st b {
@@ -1864,7 +1864,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 .mb-dot {
   width: 14px;
   height: 14px;
-  border-radius: 7px;
+  border-radius: var(--r-pill);
   border: 2px solid var(--mint);
   flex: none;
   box-sizing: border-box;
@@ -1885,7 +1885,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   padding: 4px 8px;
   margin: 0 -8px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid transparent;
   background: transparent;
   color: var(--dim);
@@ -1897,7 +1897,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   cursor: default;
 }
 .mb-th:not([data-static]):hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
   border-color: var(--line);
 }
 .mb-th:focus-visible {
@@ -1908,21 +1908,21 @@ button.meet-sec-last:hover .meet-sec-bul {
   color: var(--violet);
 }
 .mb-th-t {
-  font: 600 18px/1.25 var(--body);
+  font: 600 var(--fs-18)/1.25 var(--body);
   color: var(--tx);
 }
 .mb-th-n {
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
   color: var(--cyan);
   white-space: nowrap;
 }
 .mb-th-s {
   grid-column: 2 / 4;
-  font: 16px/1.3 var(--body);
+  font: var(--fs-16)/1.3 var(--body);
 }
 .mb-more,
 .mb-quiet {
-  font: 16px/1.3 var(--body);
+  font: var(--fs-16)/1.3 var(--body);
   color: var(--faint);
 }
 .mb-bul {
@@ -1933,7 +1933,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 .mb-bul-i {
   position: relative;
   padding-left: 17px;
-  font: 18px/1.35 var(--body);
+  font: var(--fs-18)/1.35 var(--body);
   color: var(--tx);
 }
 .mb-bul-i::before {
@@ -1950,13 +1950,13 @@ button.meet-sec-last:hover .meet-sec-bul {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 14px;
-  font: 17px/1.25 var(--body);
+  font: var(--fs-17)/1.25 var(--body);
 }
 .mb-note {
   flex: none;
-  font: 17px/1.35 var(--body);
+  font: var(--fs-17)/1.35 var(--body);
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: rgba(154, 123, 255, 0.1);
   border: 1px solid rgba(154, 123, 255, 0.3);
 }
@@ -1982,7 +1982,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   overflow: hidden;
 }
 .mb-sharp-lab {
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.16em;
   color: var(--faint);
   text-transform: uppercase;
@@ -1994,7 +1994,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   min-width: 0;
   gap: 7px;
   padding: 0 12px;
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .mb-sbtn > .ellipsis {
   max-width: 260px;
@@ -2016,7 +2016,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex-direction: column;
   gap: 10px;
   padding: 14px 44px 14px 14px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: #1a1340;
   border: 1px solid rgba(154, 123, 255, 0.55);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
@@ -2027,7 +2027,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   right: 8px;
   width: 32px;
   height: 32px;
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   border: 0;
@@ -2036,7 +2036,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   cursor: pointer;
 }
 .mb-pop-q {
-  font: 600 17px/1.3 var(--body);
+  font: 600 var(--fs-17)/1.3 var(--body);
   color: var(--tx);
 }
 .mb-pop-opts {
@@ -2051,15 +2051,15 @@ button.meet-sec-last:hover .meet-sec-bul {
   min-width: 0;
   height: 40px;
   padding: 0 14px;
-  border-radius: 20px;
-  border: 1px solid rgba(53, 230, 234, 0.4);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--cyan-40);
   background: transparent;
   color: var(--cyan);
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
   cursor: pointer;
 }
 .mb-opt:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .mb-pop-list {
   display: flex;
@@ -2083,7 +2083,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   width: 40px;
   height: 40px;
   flex: none;
-  border-radius: 20px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   border: 1px solid rgba(183, 175, 214, 0.3);
@@ -2095,11 +2095,11 @@ button.meet-sec-last:hover .meet-sec-bul {
   width: 100%;
   height: 96px;
   box-sizing: border-box;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid rgba(183, 175, 214, 0.35);
   background: rgba(8, 6, 26, 0.7);
   color: var(--tx);
-  font: 17px/1.35 var(--body);
+  font: var(--fs-17)/1.35 var(--body);
   padding: 8px 10px;
   resize: none;
 }
@@ -2109,7 +2109,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   justify-content: flex-end;
 }
 .mb-pop-foot {
-  font: 16px/1.3 var(--body);
+  font: var(--fs-16)/1.3 var(--body);
   color: var(--faint);
 }
 .mb-pop :is(button, textarea):focus-visible {
@@ -2120,20 +2120,20 @@ button.meet-sec-last:hover .meet-sec-bul {
   display: flex;
   align-items: center;
   gap: 12px;
-  font: 600 20px/1.3 var(--body);
+  font: 600 var(--fs-20)/1.3 var(--body);
   color: var(--cyan);
 }
 .mb-bld small {
   display: block;
   color: var(--dim);
   font-weight: 400;
-  font-size: 17px;
+  font-size: var(--fs-17);
 }
 .mb-spin {
   width: 22px;
   height: 22px;
-  border-radius: 11px;
-  border: 3px solid rgba(53, 230, 234, 0.25);
+  border-radius: var(--r-pill);
+  border: 3px solid var(--cyan-24);
   border-top-color: var(--cyan);
   animation: mb-spin 1s linear infinite;
   flex: none;
@@ -2148,8 +2148,8 @@ button.meet-sec-last:hover .meet-sec-bul {
 .mb-skel i {
   display: block;
   height: 18px;
-  border-radius: 9px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--white-05), var(--white-14), var(--white-05));
   background-size: 200% 100%;
   animation: mb-sk 1.2s linear infinite;
 }
@@ -2213,7 +2213,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex-direction: column;
   gap: 3px;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid transparent;
   background: transparent;
   color: var(--tx);
@@ -2221,7 +2221,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   cursor: pointer;
 }
 .mb-rl:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
 }
 /* Inside the message: the scrolling list cuts an outer ring at its left and top. */
 .mb-rl:focus-visible {
@@ -2233,7 +2233,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   gap: 8px;
   align-items: center;
   min-width: 0;
-  font: 600 16px/1.2 var(--body);
+  font: 600 var(--fs-16)/1.2 var(--body);
 }
 .mb-rl-a [data-me] {
   color: var(--violet);
@@ -2245,7 +2245,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   white-space: nowrap;
 }
 .mb-rl-p {
-  font: 16px/1.3 var(--body);
+  font: var(--fs-16)/1.3 var(--body);
   color: var(--dim);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -2273,14 +2273,14 @@ button.meet-sec-last:hover .meet-sec-bul {
   background: #120d2c;
 }
 .mb-mh b {
-  font: 600 20px/1.2 var(--body);
+  font: 600 var(--fs-20)/1.2 var(--body);
 }
 .mb-mh span {
   color: var(--faint);
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .mb-txt {
-  font: 20px/1.5 var(--body);
+  font: var(--fs-20)/1.5 var(--body);
   max-width: 1050px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2290,7 +2290,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   padding-top: 10px;
   border-top: 1px dashed var(--line);
   color: var(--faint);
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 
 /* The hero's overlap flag (amber), from the brief. It sits in the left column under the ring, in the switch note's place. */
@@ -2301,11 +2301,11 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid rgba(255, 194, 77, 0.45);
   background: rgba(255, 194, 77, 0.08);
   color: var(--amber);
-  font: 600 16px/1.25 var(--body);
+  font: 600 var(--fs-16)/1.25 var(--body);
 }
 .meet-conflict svg {
   flex: none;
@@ -2351,14 +2351,14 @@ button.meet-sec-last:hover .meet-sec-bul {
   width: 300px;
 }
 .meet-clear-title {
-  font: 600 36px/46px var(--body);
+  font: 600 var(--fs-big-36)/46px var(--body);
   color: var(--tx);
 }
 .meet-clear-sub {
   display: flex;
   flex-direction: column;
   margin-top: 14px;
-  font: 400 21px/28px var(--body);
+  font: 400 var(--fs-20)/28px var(--body);
   color: var(--dim);
 }
 /* A long title takes four lines and ends in an ellipsis, so the words under it stay. */
@@ -2380,13 +2380,13 @@ button.meet-sec-last:hover .meet-sec-bul {
   color: var(--dim);
 }
 .meet-nd-date {
-  font: 600 21px/28px var(--body);
+  font: 600 var(--fs-20)/28px var(--body);
   color: var(--tx);
   white-space: nowrap;
 }
 .meet-nd-total {
   margin-left: auto;
-  font: 400 17px/28px var(--body);
+  font: 400 var(--fs-17)/28px var(--body);
   white-space: nowrap;
 }
 /* The first meeting's words and the keys keep their place; a long day scrolls here. */
@@ -2406,14 +2406,14 @@ button.meet-sec-last:hover .meet-sec-bul {
   box-sizing: border-box;
   padding: 0;
   border: 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--white-10);
   background: transparent;
   color: var(--tx);
   text-align: left;
   cursor: pointer;
 }
 .meet-nd-row:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--white-05);
 }
 .meet-nd-row:focus-visible {
   outline: 3px solid var(--cyan);
@@ -2422,17 +2422,17 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-nd-t {
   flex: none;
   width: 122px;
-  font: 400 18px/1 var(--body);
+  font: 400 var(--fs-18)/1 var(--body);
   color: var(--dim);
 }
 .meet-nd-n {
   min-width: 0;
-  font: 600 21px/28px var(--body);
+  font: 600 var(--fs-20)/28px var(--body);
 }
 .meet-nd-p {
   flex: none;
   margin-left: 10px;
-  font: 400 17px/28px var(--body);
+  font: 400 var(--fs-17)/28px var(--body);
   color: var(--dim);
 }
 .meet-nd-sp {
@@ -2446,11 +2446,11 @@ button.meet-sec-last:hover .meet-sec-bul {
   height: 30px;
   box-sizing: border-box;
   padding: 0 14px 0 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(var(--chip), 0.5);
   background: rgba(var(--chip), 0.12);
   color: rgb(var(--chip));
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
   --chip: 93, 242, 182;
 }
 .meet-nd-chip[data-tone='settle'] {
@@ -2472,7 +2472,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   padding-top: 22px;
 }
 .meet-nd-k {
-  font: 500 16px/20px var(--disp);
+  font: 500 var(--fs-16)/20px var(--disp);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--cyan);
@@ -2483,12 +2483,12 @@ button.meet-sec-last:hover .meet-sec-bul {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   padding-left: 16px;
-  border-left: 3px solid #9a7bff;
-  font: 400 21px/30px var(--body);
+  border-left: 3px solid var(--violet);
+  font: 400 var(--fs-read)/30px var(--body);
   color: var(--tx);
 }
 .meet-nd-brief[data-quiet='true'] {
-  border-left-color: rgba(255, 255, 255, 0.2);
+  border-left-color: var(--white-18);
   color: var(--dim);
 }
 .meet-nd-note {
@@ -2537,7 +2537,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex: none;
 }
 .mtk-fu .mtk-row-due {
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .meet-nd-foot {
   flex: none;

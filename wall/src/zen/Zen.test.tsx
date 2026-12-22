@@ -28,6 +28,7 @@ import {
   sessionLabel,
   waitingLines,
 } from './model';
+import { withSteps } from '../styles/sheetText';
 
 usePacificTime();
 
@@ -697,7 +698,7 @@ it('Dream status: counts helper work outside the three glance lanes', async () =
 const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
 const start = () => fireEvent.click(screen.getByRole('button', { name: /Start/ }));
 const ticks = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
-const zenCss: string = readFileSync('src/styles/zen.css', 'utf8');
+const zenCss: string = withSteps(readFileSync('src/styles/zen.css', 'utf8'));
 
 it('the start screen offers only Breath: pattern chips over the lengths, and no activity row', () => {
   render(<Zen nowMs={clockAt(DAY)} />);

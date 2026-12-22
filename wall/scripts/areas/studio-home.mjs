@@ -27,7 +27,9 @@ const BLOCK_CHECKS = [LIGHTS, '.st-block', '.st-block .st-presets', '.st-block .
 const OFFER_CHECKS = [LIGHTS, '.st-block', '.st-block .st-offer', '.st-block .st-switches'];
 const COMPAT_CHECKS = [LIGHTS, '.st-block', '.st-block .st-homeline'];
 const SHEET_CHECKS = ['.st-drawer', '.st-d-keys', '.st-d-rooms'];
-const TOOLS_CHECKS = ['.tools-drawer', '.tools-drawer .tools-rail', '.tools-drawer .tools-panel:not([hidden])', '.tools-drawer .tools-list'];
+// Lights and home has more rows than the drawer holds, so its body scrolls and the rail and the panel are as long as the rows: only the
+// drawer and the first list must fit here, and the shared Tools checks in fit-check.mjs hold the body.
+const TOOLS_CHECKS = ['.tools-drawer', '.tools-drawer .tools-list'];
 
 // What the block, the offer, the sheet, the chips and the Tools section must hold. The page measures; the rule judges.
 function measureHome() {
@@ -376,6 +378,7 @@ export default {
       'studiohome-offer': { css: '.st-offer { height: 120px !important; }', expect: /^ *FAIL studiohome: the offer bar/m, appliesTo: (v) => v.name === OFFER_V },
       'studiohome-work-chip': { css: '.lights-chip { width: 700px !important; flex: none !important; }', expect: /^ *FAIL studiohome: (the Work header is cut by the chip|the waiting line shrank)/m, appliesTo: (v) => v.name === 'Studio home, Work chip, a preset, tight header' },
       'studiohome-meet': { css: '.meet-hero .lights-chip { width: 1200px !important; flex: none !important; }', expect: /^ *FAIL studiohome: the Meet chip/m, appliesTo: (v) => v.name === MEET_V, knownOpen: 'the Meet page shows no Lights chip yet' },
+      'studiohome-tools-stuck': { css: '.tools-body { overflow-y: hidden !important; }', expect: /^ *FAIL tools drawer: tools-body scrolls/m, appliesTo: (v) => v.name === TOOLS_V },
       'studiohome-tools': { css: '.dt-field { width: 900px !important; flex: none !important; }', expect: /^ *FAIL studiohome: .*(Tools|Home app)/m, appliesTo: (v) => v.name === TOOLS_V },
     },
   },

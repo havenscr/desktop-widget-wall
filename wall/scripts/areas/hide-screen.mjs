@@ -316,7 +316,7 @@ export default {
   name: 'hide-screen',
   gallery: { states },
   fit: {
-    variants,
+    variants: variants.map((v) => ({ ...v, still: true })), // no rule here reads a canvas
     measurements: { hideScreen: measureHide },
     rules: { hideScreen: rule },
     breaks: {

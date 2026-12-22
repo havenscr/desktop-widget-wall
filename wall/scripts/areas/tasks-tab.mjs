@@ -216,7 +216,9 @@ function measureTasks() {
       const cs = getComputedStyle(lanes[i]);
       const alpha = Number((/rgba\([^)]*, ([\d.]+)\)/.exec(cs.backgroundColor) || [])[1] ?? 1);
       if (alpha < 0.9) fails.push('tasks: the grown lane is see-through (' + alpha + '), so the skyline shows behind its text');
-      if (parseFloat(cs.borderTopLeftRadius) !== 20 || parseFloat(cs.borderBottomRightRadius) !== 20 || parseFloat(cs.borderTopWidth) !== 3) fails.push('tasks: the grown lane lost its round corners or its coloured top edge');
+      // Its corners are the ones the lanes beside it have at rest, whatever step of the shared scale that is.
+      const round = parseFloat(getComputedStyle(lanes[i === 0 ? 1 : 0]).borderTopLeftRadius);
+      if (!(round > 0) || parseFloat(cs.borderTopLeftRadius) !== round || parseFloat(cs.borderBottomRightRadius) !== round || parseFloat(cs.borderTopWidth) !== 3) fails.push('tasks: the grown lane lost its round corners or its coloured top edge');
       // In front of the scene and Watt all the way to its foot, unless a menu lies over it.
       if (!/ctx:/.test(new URLSearchParams(location.search).get('click') || ''))
         for (const [x, y] of [[b.left + 24, b.bottom - 6], [(b.left + b.right) / 2, Math.min(560, b.bottom - 6)], [b.right - 24, b.bottom - 6]]) {

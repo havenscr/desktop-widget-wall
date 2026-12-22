@@ -9,13 +9,14 @@ import { StudioKeys } from './StudioKeys';
 import { StudioStatus } from './StudioStatus';
 import { refusalText, STUDIO_CONFIRM_MS, STUDIO_FULL_MAX, studioAnswerText } from './studioModel';
 import onair2Raw from '../../styles/onair2.css?raw';
+import { withSteps } from '../../styles/sheetText';
 import workRaw from '../../styles/work.css?raw';
 import { DEFAULT_SLOTS, LABEL_MAX_PX, SLOT_COUNT, labelMaxPx, PICKER_ORDER, SLOT_INFO, SLOTS_KEY, loadSlots, measureLabel, parseSlots, saveSlots, toggleLabel, wrapLabel } from './studioSlots';
 import { useStudio } from './studioStore';
 
 /** The stylesheets as text, with line endings the same on every checkout. */
-const onair2Css = onair2Raw.replace(/\r\n/g, '\n');
-const workCss = workRaw.replace(/\r\n/g, '\n');
+const onair2Css = withSteps(onair2Raw).replace(/\r\n/g, '\n');
+const workCss = withSteps(workRaw).replace(/\r\n/g, '\n');
 const NOW = 1_700_000_000_000;
 let sends: { key: string; confirm: boolean }[];
 let state: string;

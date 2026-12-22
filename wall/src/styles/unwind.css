@@ -8,13 +8,13 @@
 
 /* Shared type for this place, as the concept's .k, .s and .xs. */
 .u-k {
-  font: 600 17px/1 var(--disp);
+  font: 600 var(--fs-17)/1 var(--disp);
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--dim);
 }
 .u-s {
-  font-size: 22px;
+  font-size: var(--fs-22);
   line-height: 1.3;
   color: var(--dim);
 }
@@ -32,7 +32,7 @@
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
 .u-xs {
-  font-size: 19px;
+  font-size: var(--fs-19);
   color: var(--faint);
 }
 .u-ell {
@@ -59,7 +59,7 @@
   position: absolute;
   left: 0;
   top: 128px;
-  font-size: 22px;
+  font-size: var(--fs-22);
   line-height: 1.3;
   color: var(--dim);
   white-space: nowrap;
@@ -85,9 +85,9 @@
   gap: 10px;
   width: max-content;
   height: 36px;
-  font-size: 19px;
+  font-size: var(--fs-19);
   line-height: 36px;
-  color: #a39bc6;
+  color: var(--soft);
   white-space: nowrap;
 }
 .u-line svg {
@@ -99,8 +99,8 @@
   display: flex;
   align-items: center;
   height: 36px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.045);
+  border-radius: var(--r-pill);
+  background: var(--white-05);
 }
 /* The ring is drawn over the buttons so a hovered button never covers it. */
 .u-cap::after {
@@ -125,15 +125,15 @@
 }
 .u-cap button:hover {
   color: var(--tx);
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--white-10);
 }
 .u-cap-work {
   gap: 12px;
   padding: 0 12px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
 }
 .u-cap.has-net .u-cap-work {
-  border-radius: 18px 0 0 18px;
+  border-radius: var(--r-18) 0 0 var(--r-18);
 }
 .u-mark.focus {
   color: var(--cyan);
@@ -153,7 +153,7 @@
   border-radius: 50%;
   background: var(--cyan);
   opacity: 0.8;
-  box-shadow: 0 0 10px -1px rgba(53, 230, 234, 0.65);
+  box-shadow: 0 0 10px -1px var(--cyan-65);
   animation: u-mark-in 400ms ease-out;
 }
 .u-dot.amber {
@@ -172,14 +172,14 @@
   animation: u-mark-in 400ms ease-out;
 }
 .u-more {
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   color: var(--dim);
 }
 .u-cap .u-cap-net {
   gap: 6px;
   padding: 0 15px 0 13px;
-  border-radius: 0 18px 18px 0;
-  font: 600 17px/36px var(--disp);
+  border-radius: 0 var(--r-18) var(--r-18) 0;
+  font: 600 var(--fs-17)/36px var(--disp);
   color: var(--amber);
 }
 .u-cap-net::before {
@@ -201,7 +201,7 @@
   height: 36px;
   padding: 0 15px 0 13px;
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   font: inherit;
   line-height: 36px;
   color: var(--amber);
@@ -245,18 +245,18 @@
   display: inline-flex;
   align-self: flex-start;
   padding: 6px;
-  border-radius: 999px;
-  background: rgba(10, 7, 28, 0.66);
+  border-radius: var(--r-pill);
+  background: var(--ink-66);
   border: 1px solid var(--line);
 }
 .u-tab {
   height: 52px;
   padding: 0 28px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   display: flex;
   align-items: center;
   gap: 10px;
-  font: 600 20px/1 var(--disp);
+  font: 600 var(--fs-20)/1 var(--disp);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--dim);
@@ -266,7 +266,7 @@
   cursor: default;
 }
 .u-tab:not(.on):not(.off):active {
-  background: rgba(53, 230, 234, 0.1);
+  background: var(--cyan-10);
 }
 .u-tab:focus-visible {
   outline: 3px solid var(--cyan);
@@ -296,12 +296,12 @@
   width: 224px;
   height: 224px;
   flex: none;
-  border-radius: 26px;
+  border-radius: var(--r-26);
   overflow: hidden;
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, #ff3d9a, #2a0c52 58%, #35e6ea);
-  color: rgba(255, 255, 255, 0.75);
+  background: linear-gradient(135deg, var(--mag), #2a0c52 58%, var(--cyan));
+  color: var(--white-74);
   box-shadow: 0 0 80px -10px rgba(255, 61, 154, 0.6);
 }
 .u-art img {
@@ -312,7 +312,7 @@
 }
 .u-art.dim {
   /* Dimmed without opacity on the art itself, so the video icon chip keeps full strength. */
-  background: linear-gradient(135deg, rgba(255, 61, 154, 0.7), rgba(42, 12, 82, 0.7) 58%, rgba(53, 230, 234, 0.7));
+  background: linear-gradient(135deg, rgba(255, 61, 154, 0.7), rgba(42, 12, 82, 0.7) 58%, var(--cyan-70));
   box-shadow: 0 0 60px -14px rgba(154, 123, 255, 0.45);
 }
 .u-art.dim > :not(.u-video) {
@@ -329,7 +329,7 @@
   color: var(--mag);
 }
 .u-np {
-  font: 500 64px/1 var(--disp);
+  font: 500 var(--fs-big-64)/1 var(--disp);
   letter-spacing: -0.01em;
   text-shadow: 0 0 40px rgba(255, 61, 154, 0.35);
   padding-bottom: 4px;
@@ -341,7 +341,7 @@
   text-shadow: none;
 }
 .u-artist {
-  font-size: 32px;
+  font-size: var(--fs-33);
   line-height: 1.2;
   color: var(--dim);
 }
@@ -351,21 +351,21 @@
 }
 .u-bar {
   height: 8px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.13);
+  border-radius: var(--r-pill);
+  background: var(--white-14);
   overflow: hidden;
 }
 .u-bar > i {
   display: block;
   height: 100%;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   background: linear-gradient(90deg, var(--mag), var(--cyan));
 }
 .u-times {
   display: flex;
   justify-content: space-between;
   margin-top: 8px;
-  font-size: 19px;
+  font-size: var(--fs-19);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
@@ -374,14 +374,14 @@
   margin-top: 14px;
   height: 58px;
   padding: 0 24px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  font: 600 22px/1 var(--body);
+  font: 600 var(--fs-22)/1 var(--body);
   color: var(--cyan);
-  background: rgba(53, 230, 234, 0.1);
-  border: 1px solid rgba(53, 230, 234, 0.4);
+  background: var(--cyan-10);
+  border: 1px solid var(--cyan-40);
 }
 .u-again:active {
   transform: scale(0.97);
@@ -416,7 +416,7 @@
   place-items: center;
   flex: none;
   /* A dark disc, as in the concept, so the bright playing ridgelines never show through the icon. */
-  background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), rgba(8, 6, 26, 0.9);
+  background: linear-gradient(var(--white-08), var(--white-08)), rgba(8, 6, 26, 0.9);
   border: 1px solid var(--line);
   transition: transform 90ms ease-out;
 }
@@ -424,7 +424,7 @@
   width: 88px;
   height: 88px;
   background: var(--cyan);
-  color: #06041a;
+  color: var(--on-bright);
   border: 0;
   box-shadow: 0 0 34px -6px var(--cyan);
 }
@@ -460,9 +460,9 @@
 }
 .u-card {
   padding: 22px 26px;
-  border-radius: 26px;
+  border-radius: var(--r-26);
   border: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
+  background: linear-gradient(180deg, var(--white-05), var(--white-02)), var(--ink-72);
 }
 .u-card-head {
   display: flex;
@@ -488,9 +488,9 @@
   gap: 8px;
   height: 40px;
   padding: 0 18px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  font-size: 20px;
+  border-radius: var(--r-pill);
+  background: var(--white-08);
+  font-size: var(--fs-20);
   color: var(--dim);
   white-space: nowrap;
   min-width: 0;
@@ -535,7 +535,7 @@
 }
 .u-again-off {
   margin-top: 14px;
-  font-size: 22px;
+  font-size: var(--fs-22);
   color: var(--dim);
 }
 
@@ -573,13 +573,13 @@
   display: grid;
   place-items: center;
   color: var(--dim);
-  background: rgba(10, 7, 28, 0.66);
+  background: var(--ink-66);
   border: 1px solid var(--line);
 }
 .w-gear:hover,
 .w-gear.on {
   color: var(--cyan);
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
 }
 .w-gear:focus-visible {
   outline: 3px solid var(--cyan);
@@ -609,7 +609,7 @@
 }
 .w-title {
   max-width: 100%;
-  font: 500 48px/1.1 var(--disp);
+  font: 500 var(--fs-big-48)/1.1 var(--disp);
   letter-spacing: -0.01em;
   text-shadow: 0 0 40px rgba(255, 61, 154, 0.35);
   /* Shows in full: FitTitle steps the size down (never under 16 px) inside the old box, wrapping between words only. */
@@ -617,18 +617,18 @@
 }
 .w-title.w-none {
   font-weight: 300;
-  font-size: 56px;
+  font-size: var(--fs-big-56);
   color: var(--dim);
   text-shadow: none;
 }
 .w-sub {
-  font-size: 24px;
+  font-size: var(--fs-24);
   line-height: 1.3;
   color: var(--dim);
 }
 .w-by {
   max-width: 100%;
-  font-size: 24px;
+  font-size: var(--fs-24);
   line-height: 1.3;
   color: var(--dim);
   overflow-wrap: normal;
@@ -640,7 +640,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: 24px;
+  font-size: var(--fs-24);
   line-height: 1.3;
   text-align: left;
   white-space: nowrap;
@@ -679,7 +679,7 @@
 .w-by-link:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--r-6);
 }
 .w-ctl {
   display: flex;
@@ -731,8 +731,8 @@
 .w-ctl .rd.pm-btn.on,
 .w-ctl .rd.pm-btn.on:hover {
   color: var(--cyan);
-  border-color: rgba(83, 230, 235, 0.6);
-  background: rgba(53, 230, 234, 0.14);
+  border-color: var(--cyan-60);
+  background: var(--cyan-13);
 }
 .pm-one {
   position: absolute;
@@ -741,13 +741,13 @@
   min-width: 16px;
   height: 16px;
   padding: 0 3px;
-  border-radius: 8px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-weight: 700;
   line-height: 1;
-  color: #06041a;
+  color: var(--on-bright);
   background: var(--cyan);
 }
 /* The same shuffle and repeat on the top player (`.u-rd`) and the player bar (`.sp-pl-btn`): lit as on Watch. */
@@ -759,12 +759,12 @@
 .sp-pl-btn.pm-btn.on,
 .sp-pl-btn.pm-btn.on:hover {
   color: var(--cyan);
-  border-color: rgba(83, 230, 235, 0.6);
-  background: rgba(53, 230, 234, 0.14);
+  border-color: var(--cyan-60);
+  background: var(--cyan-13);
 }
 /* The top player's discs stay dark under the tint, so the playing ridgelines never show through. */
 .u-rd.pm-btn.on {
-  background: linear-gradient(rgba(53, 230, 234, 0.14), rgba(53, 230, 234, 0.14)), rgba(8, 6, 26, 0.9);
+  background: linear-gradient(var(--cyan-13), var(--cyan-13)), rgba(8, 6, 26, 0.9);
 }
 /* The position under the controls (elapsed, a thin bar a click seeks, the length), or the line
    asking for a click when autoplay was refused. Its height is kept when empty, so nothing moves. */
@@ -778,7 +778,7 @@
      holds the overhang. */
   height: 32px;
   margin: -2px 0;
-  font-size: 17px;
+  font-size: var(--fs-17);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
@@ -835,10 +835,10 @@
 .w-bar:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--r-6);
 }
 .w-live {
-  font: 600 14px/1 var(--disp);
+  font: 600 var(--fs-14)/1 var(--disp);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--mag);
@@ -853,8 +853,8 @@
 .w-hintbtn {
   height: 32px;
   padding: 0 14px;
-  border-radius: 16px;
-  font-size: 16px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-16);
   color: var(--faint);
   border: 1px solid var(--line);
   background: rgba(8, 6, 26, 0.6);
@@ -868,7 +868,7 @@
 }
 .w-note {
   margin-top: 12px;
-  font-size: 18px;
+  font-size: var(--fs-18);
   line-height: 1.35;
   color: var(--faint);
 }
@@ -883,15 +883,15 @@
   margin-top: 0;
   height: 40px;
   padding: 0 18px;
-  border-radius: 20px;
+  border-radius: var(--r-pill);
   gap: 8px;
-  font-size: 19px;
+  font-size: var(--fs-19);
 }
 /* Resume: the remembered title is the heading (shown in full); the buttons say only what they do, on one line each, and
    the first saved title sits beside them in its own line. The plain Play beside it is the quieter one. */
 .w-first {
   max-width: 100%;
-  font-size: 20px;
+  font-size: var(--fs-20);
   line-height: 1.3;
   color: var(--dim);
   overflow-wrap: anywhere;
@@ -919,7 +919,7 @@
   flex: 0 1 auto;
   color: var(--dim);
   background: transparent;
-  border-color: var(--line, rgba(255, 255, 255, 0.18));
+  border-color: var(--line, var(--white-18));
 }
 .w-start:disabled {
   opacity: 0.45;
@@ -962,7 +962,7 @@
   place-items: center;
   padding: 40px;
   text-align: center;
-  font-size: 22px;
+  font-size: var(--fs-22);
   color: var(--dim);
 }
 .w-feather {
@@ -1065,7 +1065,7 @@
 }
 .w-light-tail {
   --o: 0;
-  stroke: #35e6ea;
+  stroke: var(--cyan);
   stroke-width: 3;
   stroke-opacity: 0.3;
   stroke-dasharray: 10 90;
@@ -1137,7 +1137,7 @@
   outline-offset: 2px;
 }
 .w-open-fail {
-  font-size: 18px;
+  font-size: var(--fs-18);
   color: var(--amber);
 }
 
@@ -1199,20 +1199,20 @@
   align-items: center;
   gap: 12px;
   padding: 0 10px;
-  border-radius: 12px;
-  font-size: 20px;
+  border-radius: var(--r-12);
+  font-size: var(--fs-20);
   color: var(--tx);
   text-align: left;
 }
 .w-play:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--white-08);
 }
 .w-play:disabled {
   color: var(--faint);
   cursor: default;
 }
 .w-row.on .w-play {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
   color: var(--cyan);
   cursor: default;
 }
@@ -1238,25 +1238,25 @@
 }
 .w-on {
   flex: none;
-  font: 600 13px/1 var(--disp);
+  font: 600 var(--fs-14)/1 var(--disp);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   padding: 5px 8px;
-  border-radius: 8px;
-  background: rgba(53, 230, 234, 0.16);
+  border-radius: var(--r-8);
+  background: var(--cyan-18);
 }
 .w-mini {
   width: 32px;
   height: 32px;
   flex: none;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   display: grid;
   place-items: center;
   color: var(--faint);
 }
 .w-mini:hover {
   color: var(--tx);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--white-08);
 }
 .w-play:focus-visible,
 .w-mini:focus-visible,
@@ -1264,6 +1264,11 @@
 .u-video:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
+}
+/* Inside the row: the list cuts what stands above its first row. */
+.w-list .w-play:focus-visible,
+.w-list .w-mini:focus-visible {
+  outline-offset: -3px;
 }
 .w-row.editing {
   gap: 10px;
@@ -1274,11 +1279,11 @@
   flex: 1;
   min-width: 0;
   box-sizing: border-box;
-  font: 19px/1 var(--body);
+  font: var(--fs-19)/1 var(--body);
   color: var(--tx);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-12);
   padding: 0 12px;
 }
 .w-name-in {
@@ -1286,7 +1291,7 @@
 }
 .w-name-in:focus,
 .w-paste:focus {
-  outline: 2px solid rgba(53, 230, 234, 0.6);
+  outline: 2px solid var(--cyan-60);
   outline-offset: 0;
 }
 .w-paste::placeholder {
@@ -1299,19 +1304,19 @@
 }
 .w-paste {
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   padding: 0 14px;
 }
 .w-add {
   height: 44px;
   padding: 0 20px;
-  border-radius: 14px;
-  font: 600 18px/1 var(--disp);
+  border-radius: var(--r-14);
+  font: 600 var(--fs-18)/1 var(--disp);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--cyan);
-  background: rgba(53, 230, 234, 0.1);
-  border: 1px solid rgba(53, 230, 234, 0.4);
+  background: var(--cyan-10);
+  border: 1px solid var(--cyan-40);
 }
 .w-add:disabled {
   opacity: 0.45;
@@ -1320,7 +1325,7 @@
 .w-err {
   flex: none;
   margin-top: 8px;
-  font-size: 17px;
+  font-size: var(--fs-17);
   line-height: 1.3;
   color: var(--amber);
 }
@@ -1331,21 +1336,21 @@
   align-items: center;
   gap: 4px 12px;
   margin-top: 8px;
-  font-size: 17px;
+  font-size: var(--fs-17);
   line-height: 1.3;
   color: var(--dim);
 }
 .w-offer button {
   height: 36px;
   padding: 0 16px;
-  border-radius: 12px;
-  font: 600 16px/1 var(--disp);
+  border-radius: var(--r-12);
+  font: 600 var(--fs-16)/1 var(--disp);
   color: var(--cyan);
-  background: rgba(53, 230, 234, 0.1);
-  border: 1px solid rgba(53, 230, 234, 0.4);
+  background: var(--cyan-10);
+  border: 1px solid var(--cyan-40);
 }
 .w-offer button:hover {
-  background: rgba(53, 230, 234, 0.2);
+  background: var(--cyan-18);
 }
 .w-offer button:focus-visible {
   outline: 3px solid var(--cyan);
@@ -1353,7 +1358,7 @@
 }
 .w-card.empty .w-explain {
   margin: 8px 0 0;
-  font-size: 21px;
+  font-size: var(--fs-read);
   line-height: 1.35;
   color: var(--dim);
 }
@@ -1374,7 +1379,7 @@
   border-radius: 50%;
   color: #fff;
   background: rgba(8, 6, 26, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--white-18);
 }
 .u-video:hover {
   color: var(--cyan);
@@ -1393,7 +1398,7 @@
   flex-direction: column;
   gap: 16px;
   padding: 24px 26px 22px;
-  border-radius: 26px;
+  border-radius: var(--r-26);
   background: rgba(14, 9, 32, 0.985);
   border: 1px solid rgba(150, 130, 255, 0.3);
   box-shadow: -24px 0 70px rgba(4, 2, 12, 0.6);
@@ -1420,8 +1425,8 @@
   display: flex;
   gap: 4px;
   padding: 4px;
-  border-radius: 999px;
-  background: rgba(10, 7, 28, 0.66);
+  border-radius: var(--r-pill);
+  background: var(--ink-66);
   border: 1px solid var(--line);
 }
 .w-seg button {
@@ -1429,8 +1434,8 @@
   min-width: 0;
   height: 36px;
   padding: 0 12px;
-  border-radius: 999px;
-  font-size: 18px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-18);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -1447,8 +1452,8 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border-radius: 16px;
-  font-size: 19px;
+  border-radius: var(--r-18);
+  font-size: var(--fs-19);
   color: var(--dim);
   background: rgba(30, 20, 62, 0.7);
   border: 1px solid rgba(160, 140, 255, 0.25);
@@ -1460,7 +1465,7 @@
   display: block;
   position: relative;
   height: 128px;
-  border-radius: 10px;
+  border-radius: var(--r-14);
   overflow: hidden;
   background: linear-gradient(#120a2e, #2a1552 70%, #3a2378 70%);
 }
@@ -1494,7 +1499,7 @@
   gap: 14px;
   padding: 10px 0;
   border-top: 1px solid rgba(150, 130, 255, 0.14);
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 .w-srow .w-seg {
   flex: none;
@@ -1505,7 +1510,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 17px;
+  font-size: var(--fs-17);
   line-height: 1.35;
   color: var(--faint);
 }
@@ -1523,13 +1528,13 @@
   align-items: center;
   justify-content: center;
   gap: 14px;
-  font-size: 22px;
+  font-size: var(--fs-22);
   color: var(--faint);
   background: #07050f;
 }
 .w-hint {
   margin: 12px 0 0;
-  font-size: 19px;
+  font-size: var(--fs-19);
   line-height: 1.35;
   color: var(--dim);
 }
@@ -1706,11 +1711,11 @@
 }
 /* Over a picture the cards and the tabs need a solid ground. */
 .top:has(.w-sky) .unwind .u-card {
-  background: rgba(10, 7, 28, 0.97);
+  background: var(--ink-97);
 }
 .top:has(.w-sky) .unwind .u-tabs,
 .top:has(.w-sky) .unwind .w-gear {
-  background: rgba(10, 7, 28, 0.9);
+  background: var(--ink-90);
 }
 
 /* The sun (approved page, C). A 461 px disc at the approved page's place: centred at stage x
@@ -1884,7 +1889,7 @@
 }
 .w-tile {
   padding: 4px 3px;
-  font-size: 16px;
+  font-size: var(--fs-16);
   white-space: nowrap;
 }
 .w-pic {
@@ -1910,7 +1915,7 @@
   align-items: stretch;
   gap: 8px;
   padding: 8px 0 10px;
-  font-size: 19px;
+  font-size: var(--fs-19);
 }
 .w-srow .w-seg {
   width: auto;
@@ -1918,7 +1923,7 @@
 .w-srow .w-seg button {
   flex: 1 1 auto;
   padding: 0 3px;
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .w-sheet {
   gap: 14px;
@@ -1961,7 +1966,7 @@
 .w-seg.ln-pages button {
   height: 32px;
   padding: 0 10px;
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .w-sheet.ln-sheet {
   height: auto;
@@ -1988,7 +1993,7 @@
   flex-direction: column;
   gap: 6px;
   min-height: 0;
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .ln-row {
   display: flex;
@@ -2000,7 +2005,7 @@
   flex: none;
   width: 104px;
   color: var(--tx);
-  font: 500 17px/1.2 var(--body);
+  font: 500 var(--fs-17)/1.2 var(--body);
   white-space: nowrap;
 }
 .ln-label.ln-wide {
@@ -2016,7 +2021,7 @@
   margin-left: auto;
   text-align: right;
   color: var(--dim);
-  font-size: 16px;
+  font-size: var(--fs-16);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2031,7 +2036,7 @@
 .ln-foot {
   margin: 0;
   color: var(--faint);
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 22px;
   white-space: nowrap;
   overflow: hidden;
@@ -2058,11 +2063,11 @@
 .ln-reset {
   height: 36px;
   padding: 0 14px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
-  background: rgba(10, 7, 28, 0.5);
+  background: var(--ink-50);
   color: var(--dim);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
 }
 .ln-types button {
@@ -2073,7 +2078,7 @@
 .ln-reset:hover,
 .ln-sw:hover i {
   color: var(--tx);
-  border-color: rgba(83, 230, 235, 0.45);
+  border-color: var(--cyan-45);
 }
 .ln-reset {
   display: inline-flex;
@@ -2149,14 +2154,14 @@
   height: 32px;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.12);
+  border: 2px solid var(--white-10);
 }
 .ln-sw.on i {
   border-color: #fff;
   box-shadow: 0 0 0 2px var(--cyan);
 }
 .ln-sw.look i {
-  background: linear-gradient(90deg, #5cc4ff, #38ecf0, #ff3d9a);
+  background: linear-gradient(90deg, #5cc4ff, #38ecf0, var(--mag));
 }
 .ln-sw.floor i {
   background: linear-gradient(90deg, #ffb054, #ff5c96, #54d6ff);
@@ -2176,9 +2181,9 @@
   position: relative;
   width: 52px;
   height: 32px;
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
-  background: rgba(10, 7, 28, 0.6);
+  background: var(--ink-60);
 }
 .ln-switch i {
   position: absolute;
@@ -2191,8 +2196,8 @@
   transition: left 0.15s;
 }
 .ln-switch.on {
-  border-color: rgba(83, 230, 235, 0.65);
-  background: rgba(53, 230, 234, 0.3);
+  border-color: var(--cyan-65);
+  background: var(--cyan-28);
 }
 .ln-switch.on i {
   left: 24px;
@@ -2209,7 +2214,7 @@
   justify-content: space-between;
 }
 .ln-gh {
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--dim);
@@ -2237,7 +2242,7 @@
   min-width: 0;
   margin-left: 6px;
   color: var(--dim);
-  font-size: 16px;
+  font-size: var(--fs-16);
   white-space: nowrap;
 }
 .ln-short.ln-short-end {
@@ -2258,8 +2263,8 @@
   gap: 8px;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: rgba(10, 7, 28, 0.35);
+  border-radius: var(--r-12);
+  background: var(--ink-35);
 }
 .dg-head {
   display: flex;
@@ -2268,7 +2273,7 @@
   color: var(--tx);
 }
 .dg-title {
-  font: 600 18px/1.2 var(--body);
+  font: 600 var(--fs-18)/1.2 var(--body);
   white-space: nowrap;
 }
 .dg-tiles {
@@ -2285,22 +2290,22 @@
   gap: 6px;
   height: 64px;
   padding: 0 4px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
-  background: rgba(10, 7, 28, 0.5);
+  background: var(--ink-50);
   color: var(--dim);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
 }
 .dg-tiles button:hover,
 .dg-seg button:hover {
   color: var(--tx);
-  border-color: rgba(83, 230, 235, 0.45);
+  border-color: var(--cyan-45);
 }
 /* Mix: each look tile carries a check box at its top right corner; a checked look reads like a hovered tile. */
 .dg-tiles button.dg-mixtile.in {
-  color: #f1ecff;
-  border-color: rgba(83, 230, 235, 0.45);
+  color: var(--tx);
+  border-color: var(--cyan-45);
 }
 .dg-ck {
   position: absolute;
@@ -2312,12 +2317,12 @@
   display: grid;
   place-items: center;
   border: 2px solid var(--faint);
-  border-radius: 6px;
+  border-radius: var(--r-6);
   background: #120c2a;
 }
 .dg-ck.on {
-  border-color: #35e6ea;
-  background: #35e6ea;
+  border-color: var(--cyan);
+  background: var(--cyan);
   color: #0b0920;
 }
 /* The four Mix check boxes sit in their own labelled group, but lay out as tiles of the one row. */
@@ -2326,8 +2331,8 @@
 }
 .dg-mixhelp {
   margin: 0;
-  color: #b7afd6;
-  font-size: 16px;
+  color: var(--dim);
+  font-size: var(--fs-16);
   line-height: 1.3;
 }
 .dg-fold {
@@ -2340,7 +2345,7 @@
   border: 0;
   background: none;
   color: var(--tx);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
 }
 .dg-fold svg {
@@ -2374,7 +2379,7 @@
   flex: none;
   width: 120px;
   color: var(--tx);
-  font: 500 17px/1.2 var(--body);
+  font: 500 var(--fs-17)/1.2 var(--body);
   white-space: nowrap;
 }
 .dg-bl {
@@ -2392,8 +2397,8 @@
   top: 11px;
   height: 10px;
   max-width: 100%;
-  border-radius: 5px;
-  background: rgba(83, 230, 235, 0.3);
+  border-radius: var(--r-pill);
+  background: var(--cyan-28);
   pointer-events: none;
 }
 .dg-num {
@@ -2401,7 +2406,7 @@
   width: 28px;
   text-align: right;
   color: var(--cyan);
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
 }
 .dg-scale {
   min-height: 22px;
@@ -2409,14 +2414,14 @@
   padding: 0 40px 0 132px;
   justify-content: space-between;
   color: var(--dim);
-  font-size: 16px;
+  font-size: var(--fs-16);
   white-space: nowrap;
 }
 .dg-help {
   flex: 1;
   min-width: 0;
   color: var(--dim);
-  font-size: 16px;
+  font-size: var(--fs-16);
   white-space: nowrap;
 }
 .dg-seg {
@@ -2427,16 +2432,16 @@
   gap: 4px;
   padding: 3px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(10, 7, 28, 0.5);
+  border-radius: var(--r-10);
+  background: var(--ink-50);
 }
 .dg-seg button {
   height: 34px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   border: 1px solid transparent;
   background: transparent;
   color: var(--dim);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
 }
 .dg-set:disabled button {
@@ -2453,11 +2458,11 @@
   height: 36px;
   margin-left: auto;
   padding: 0 14px;
-  border-radius: 18px;
-  border: 1px solid rgba(83, 230, 235, 0.65);
-  background: rgba(53, 230, 234, 0.12);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--cyan-65);
+  background: var(--cyan-13);
   color: var(--cyan);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
 }
 .ln-try:disabled {
@@ -2493,7 +2498,7 @@
 .w-sheet.w-tune .w-srow {
   gap: 2px;
   padding: 2px 0 4px;
-  font-size: 17px;
+  font-size: var(--fs-17);
 }
 .w-sheet.w-tune .w-seg {
   padding: 2px;
@@ -2562,14 +2567,14 @@
   gap: 2px;
   flex: 0 1 auto;
   min-height: 0;
-  font-size: 16px;
+  font-size: var(--fs-16);
   padding-top: 8px;
   border-top: 1px solid rgba(150, 130, 255, 0.14);
 }
 .wk-name {
   flex: none;
   color: var(--tx);
-  font: 600 17px/1.2 var(--body);
+  font: 600 var(--fs-17)/1.2 var(--body);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -2760,11 +2765,11 @@
   height: 44px;
   padding: 0 22px;
   gap: 9px;
-  font-size: 19px;
+  font-size: var(--fs-19);
 }
 .u-wing .u-tab:not(.on):hover {
   color: var(--tx);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 
 /* Up next (stage 124, 266): three rows of 48 px covers, the title and the artist. The rows end by
@@ -2794,12 +2799,12 @@
   align-items: center;
   gap: 14px;
   padding: 0 8px 0 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   text-align: left;
   min-width: 0;
 }
 .u-next-row:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .u-next-row:disabled {
   opacity: 0.5;
@@ -2813,7 +2818,7 @@
 .u-next-t {
   flex: none;
   max-width: 62%;
-  font: 500 21px/26px var(--body);
+  font: 500 var(--fs-20)/26px var(--body);
   color: var(--tx);
   white-space: nowrap;
   overflow: hidden;
@@ -2821,7 +2826,7 @@
 }
 .u-next-a {
   min-width: 0;
-  font-size: 19px;
+  font-size: var(--fs-19);
   line-height: 26px;
   color: var(--dim);
   white-space: nowrap;
@@ -2832,7 +2837,7 @@
   align-self: flex-start;
   height: 36px;
   padding: 0;
-  font-size: 20px;
+  font-size: var(--fs-20);
   color: var(--dim);
   text-decoration: underline;
   text-decoration-color: var(--line);
@@ -2842,7 +2847,7 @@
   color: var(--tx);
 }
 .u-next-note {
-  font-size: 18px;
+  font-size: var(--fs-18);
   color: var(--amber);
 }
 
@@ -2894,7 +2899,7 @@
 .u-listen .u-rd.big {
   width: 68px;
   height: 68px;
-  box-shadow: 0 0 26px rgba(53, 230, 234, 0.5);
+  box-shadow: 0 0 26px var(--cyan-50);
 }
 .u-listen .u-rd.big svg {
   width: 32px;
@@ -2908,7 +2913,7 @@
   height: 52px;
   margin: 0 0 0 14px;
   padding: 0 20px;
-  border-radius: 26px;
+  border-radius: var(--r-26);
   background: rgba(8, 6, 26, 0.78);
   border: 1px solid var(--line);
   display: flex;
@@ -2936,21 +2941,21 @@
 .u-seek::before {
   top: 12px;
   height: 8px;
-  border-radius: 8px;
+  border-radius: var(--r-pill);
 }
 .u-seek b {
   height: 8px;
-  border-radius: 8px;
+  border-radius: var(--r-pill);
 }
 .u-seek.off {
   cursor: default;
 }
 .u-seek.off::before,
 .u-seek.off:hover::before {
-  background: rgba(255, 255, 255, 0.13);
+  background: var(--white-14);
 }
 .u-t {
-  font-size: 19px;
+  font-size: var(--fs-19);
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
@@ -2960,13 +2965,13 @@
 .u-listen .u-again {
   margin: 0 0 0 10px;
   height: 52px;
-  font-size: 20px;
+  font-size: var(--fs-20);
   /* One line always: beside the skip buttons, the time bar gives up the room instead. */
   white-space: nowrap;
 }
 .u-listen .u-again-off {
   margin: 0 0 0 10px;
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 /* Nothing has played yet: the quiet words at the top, dim buttons under them. */
 .u-listen .u-player[data-state='empty'] {
@@ -2984,7 +2989,7 @@
    and the foot of the screen stays clear. Rows scroll inside it; it never grows. */
 .sp-card {
   /* Nearly solid, so the lines behind never run through the names. */
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01)), rgba(10, 7, 28, 0.93);
+  background: linear-gradient(180deg, var(--white-05), var(--white-02)), var(--ink-94);
   position: absolute;
   left: 1616px;
   top: 4px;
@@ -3020,8 +3025,8 @@
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  border-radius: 999px;
-  background: rgba(10, 7, 28, 0.66);
+  border-radius: var(--r-pill);
+  background: var(--ink-66);
   border: 1px solid var(--line);
 }
 .sp-switch button {
@@ -3065,7 +3070,7 @@
 .sp-top .sp-search.hd-item {
   flex: 1 1 auto;
   height: 38px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
 }
 .sp-sbtn {
   flex: none;
@@ -3076,13 +3081,13 @@
   place-items: center;
   border-radius: 50%;
   color: var(--dim);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--white-05);
   border: 1px solid var(--line);
 }
 .sp-sbtn:hover,
 .sp-sbtn:focus-visible {
   color: var(--cyan);
-  border-color: rgba(53, 230, 234, 0.55);
+  border-color: var(--cyan-55);
 }
 .sp-sclose {
   flex: none;
@@ -3111,7 +3116,7 @@
 }
 .sp-player.thin .sp-pl-idle {
   flex: none;
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -3122,13 +3127,13 @@
 .sp-player.thin .sp-pl-where {
   margin-left: auto;
   min-width: 0;
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--faint);
   white-space: nowrap;
 }
 .sp-hint {
   min-width: 0;
-  font-size: 17px;
+  font-size: var(--fs-17);
   color: var(--faint);
   white-space: nowrap;
   overflow: hidden;
@@ -3154,13 +3159,13 @@
   align-items: center;
   gap: 10px;
   padding: 0 14px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--r-14);
+  background: var(--white-05);
   border: 1px solid var(--line);
   color: var(--faint);
 }
 .sp-search:focus-within {
-  border-color: rgba(53, 230, 234, 0.5);
+  border-color: var(--cyan-50);
 }
 .sp-search input {
   flex: 1;
@@ -3169,7 +3174,7 @@
   border: 0;
   outline: 0;
   background: transparent;
-  font: 400 19px/1 var(--body);
+  font: 400 var(--fs-19)/1 var(--body);
   color: var(--tx);
 }
 .sp-search input::placeholder {
@@ -3181,22 +3186,22 @@
   display: flex;
   gap: 2px;
   padding: 4px;
-  border-radius: 999px;
-  background: rgba(10, 7, 28, 0.66);
+  border-radius: var(--r-pill);
+  background: var(--ink-66);
   border: 1px solid var(--line);
 }
 .sp-tabs button {
   height: 36px;
   padding: 0 16px;
-  border-radius: 999px;
-  font: 600 16px/1 var(--disp);
+  border-radius: var(--r-pill);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--dim);
 }
 .sp-tabs button:not(.on):hover {
   color: var(--tx);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .sp-scroll,
 .sp-tracks {
@@ -3242,7 +3247,7 @@
   flex-direction: column;
   align-items: stretch;
   padding: 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   text-align: left;
   min-width: 0;
 }
@@ -3250,27 +3255,27 @@
   width: 100%;
   height: auto;
   aspect-ratio: 1;
-  border-radius: 12px;
+  border-radius: var(--r-12);
 }
 .sp-tile:hover .sp-tilecover,
 .sp-tile:focus-visible .sp-tilecover {
   outline: 2px solid var(--cyan);
   outline-offset: 3px;
-  box-shadow: 0 0 26px -4px rgba(53, 230, 234, 0.7);
+  box-shadow: 0 0 26px -4px var(--cyan-70);
 }
 .sp-tile:focus-visible {
   outline: none;
 }
 .sp-tname2 {
   margin-top: 8px;
-  font: 600 17px/21px var(--body);
+  font: 600 var(--fs-17)/21px var(--body);
   color: var(--tx);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .sp-tline {
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 20px;
   color: var(--dim);
   white-space: nowrap;
@@ -3285,12 +3290,12 @@
   width: 320px;
 }
 .sp-dname {
-  font: 600 21px/1.2 var(--body);
+  font: 600 var(--fs-20)/1.2 var(--body);
   white-space: normal;
   overflow-wrap: anywhere;
 }
 .sp-dline {
-  font-size: 16px;
+  font-size: var(--fs-16);
   opacity: 0.8;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -3300,7 +3305,7 @@
   grid-template-columns: auto 1fr;
   column-gap: 14px;
   margin: 2px 0 0;
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .sp-dfacts dt {
   opacity: 0.75;
@@ -3316,21 +3321,21 @@
 .sp-dbtns .sp-btn {
   height: 36px;
   padding: 0 12px;
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .sp-row {
   position: relative;
   display: flex;
   align-items: center;
   min-width: 0;
-  border-radius: 14px;
+  border-radius: var(--r-14);
 }
 .sp-row:hover,
 .sp-row:focus-within {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .sp-row.on {
-  background: rgba(53, 230, 234, 0.1);
+  background: var(--cyan-10);
 }
 .sp-open {
   flex: 1;
@@ -3340,7 +3345,7 @@
   align-items: center;
   gap: 12px;
   padding: 0 10px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   text-align: left;
 }
 .sp-open:focus-visible,
@@ -3360,7 +3365,7 @@
   flex: 1;
 }
 .sp-name {
-  font: 600 20px/1.25 var(--body);
+  font: 600 var(--fs-20)/1.25 var(--body);
   color: var(--tx);
   white-space: nowrap;
   overflow: hidden;
@@ -3370,7 +3375,7 @@
   color: var(--cyan);
 }
 .sp-line {
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 1.3;
   color: var(--faint);
   white-space: nowrap;
@@ -3385,7 +3390,7 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: #06041a;
+  color: var(--on-bright);
   background: var(--cyan);
   opacity: 0;
   transition: opacity 150ms ease;
@@ -3396,12 +3401,12 @@
 }
 .sp-cover {
   flex: none;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   overflow: hidden;
   display: grid;
   place-items: center;
   color: var(--faint);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--white-08);
   border: 1px solid var(--line);
   box-sizing: border-box;
 }
@@ -3417,7 +3422,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 14px;
-  font-size: 20px;
+  font-size: var(--fs-20);
   line-height: 1.35;
   color: var(--dim);
 }
@@ -3431,28 +3436,28 @@
 }
 .sp-stale {
   padding: 0 4px 12px;
-  font-size: 18px;
+  font-size: var(--fs-18);
   color: var(--amber);
 }
 .sp-btn {
   height: 40px;
   padding: 0 16px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   color: var(--cyan);
-  background: rgba(53, 230, 234, 0.08);
-  border: 1px solid rgba(53, 230, 234, 0.28);
+  background: var(--cyan-10);
+  border: 1px solid var(--cyan-28);
   white-space: nowrap;
 }
 .sp-btn:hover {
-  background: rgba(53, 230, 234, 0.16);
+  background: var(--cyan-18);
 }
 .sp-btn.plain {
   color: var(--tx);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   border-color: var(--line);
 }
 .sp-btn.big {
@@ -3460,7 +3465,7 @@
   padding: 0 18px;
 }
 .sp-btn.fill {
-  color: #06041a;
+  color: var(--on-bright);
   background: var(--cyan);
   border-color: transparent;
 }
@@ -3470,10 +3475,10 @@
   right: 0;
   bottom: 0;
   padding: 8px 12px;
-  border-radius: 12px;
-  font-size: 18px;
+  border-radius: var(--r-12);
+  font-size: var(--fs-18);
   color: var(--amber);
-  background: rgba(10, 7, 28, 0.94);
+  background: var(--ink-94);
   border: 1px solid rgba(255, 194, 77, 0.3);
 }
 /* A playlist's songs, slid in over the list. */
@@ -3498,7 +3503,7 @@
   min-width: 0;
 }
 .sp-kick {
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--dim);
@@ -3514,9 +3519,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 500 18px/1 var(--body);
+  font: 500 var(--fs-18)/1 var(--body);
   color: var(--dim);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   border: 1px solid var(--line);
 }
 .sp-back:hover {
@@ -3533,15 +3538,15 @@
   align-items: center;
   gap: 12px;
   padding: 0 8px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   text-align: left;
-  font-size: 18px;
+  font-size: var(--fs-18);
 }
 .sp-track:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .sp-track.on {
-  background: rgba(53, 230, 234, 0.1);
+  background: var(--cyan-10);
 }
 .sp-track.on .sp-tname,
 .sp-track.on .sp-n {
@@ -3667,10 +3672,10 @@
   min-width: 0;
 }
 .sp-yt-now .sp-name {
-  font-size: 24px;
+  font-size: var(--fs-24);
 }
 .sp-yt-now .sp-line {
-  font-size: 19px;
+  font-size: var(--fs-19);
 }
 .sp-yt-row {
   display: flex;
@@ -3688,7 +3693,7 @@
   margin-left: auto;
 }
 .sp-ytnote {
-  font-size: 18px;
+  font-size: var(--fs-18);
   line-height: 24px;
   color: var(--faint);
 }
@@ -3718,7 +3723,7 @@
   place-items: center;
   border-radius: 50%;
   color: var(--dim);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   border: 1px solid var(--line);
 }
 /* A chosen target draws its icon in the accent colour; with none the icon stays muted. */
@@ -3732,8 +3737,8 @@
 .sp-dev:focus-visible,
 .sp-dev.on {
   color: var(--cyan);
-  border-color: rgba(53, 230, 234, 0.55);
-  background: rgba(53, 230, 234, 0.12);
+  border-color: var(--cyan-55);
+  background: var(--cyan-13);
 }
 /* The chooser hangs under the chip, inside the card (right 70 px, top 70 px of the card). */
 .sp-devices {
@@ -3749,7 +3754,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border-radius: 20px;
+  border-radius: var(--r-22);
   background: rgba(14, 9, 32, 0.985);
   border: 1px solid rgba(150, 130, 255, 0.3);
   box-shadow: 0 18px 60px rgba(4, 2, 12, 0.7);
@@ -3765,7 +3770,7 @@
 }
 .sp-devk,
 .sp-gk {
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--dim);
@@ -3785,13 +3790,13 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   min-width: 0;
   text-align: left;
   color: var(--dim);
 }
 .sp-device:hover:not(:disabled):not(.on) {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .sp-device svg {
   flex: none;
@@ -3803,14 +3808,14 @@
   flex-direction: column;
 }
 .sp-device b {
-  font: 600 18px/22px var(--body);
+  font: 600 var(--fs-18)/22px var(--body);
   color: var(--tx);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .sp-device small {
-  font: 400 16px/20px var(--body);
+  font: 400 var(--fs-16)/20px var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -3826,7 +3831,7 @@
 .sp-device-empty,
 .sp-device-note {
   margin: 4px 12px;
-  font: 400 16px/22px var(--body);
+  font: 400 var(--fs-16)/22px var(--body);
   color: var(--dim);
 }
 .sp-device-note {
@@ -3836,7 +3841,7 @@
   margin: 6px 0 0;
   padding: 8px 12px 2px;
   border-top: 1px solid var(--line);
-  font: 400 16px/22px var(--body);
+  font: 400 var(--fs-16)/22px var(--body);
   color: var(--dim);
 }
 .sp-li,
@@ -3889,7 +3894,7 @@
 .sp-card.tall .sp-tline,
 .sp-card.tall .sp-li-a,
 .sp-card.tall .sp-line {
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 20px;
   color: var(--dim);
 }
@@ -3934,7 +3939,7 @@
   background: none;
   cursor: pointer;
   min-width: 0;
-  font: 400 17px/1 var(--body);
+  font: 400 var(--fs-17)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -3948,19 +3953,19 @@
   outline-offset: 2px;
 }
 .sp-songs.tall .sp-shead .sp-cover {
-  border-radius: 14px;
+  border-radius: var(--r-14);
 }
 .sp-songs.tall .sp-text {
   flex: none;
 }
 .sp-songs.tall .sp-kick {
   margin: 14px 0 0;
-  font-size: 16px;
+  font-size: var(--fs-16);
   letter-spacing: 0.18em;
 }
 .sp-songs.tall .sp-name {
   margin-top: 6px;
-  font: 600 26px/31px var(--body);
+  font: 600 var(--fs-list)/31px var(--body);
   letter-spacing: -0.01em;
 }
 .sp-songs.tall .sp-line {
@@ -3975,7 +3980,7 @@
   /* Play and Shuffle together stay inside the 200 px column. */
   padding: 0 11px;
   gap: 6px;
-  font-size: 17px;
+  font-size: var(--fs-17);
   flex: 0 1 auto;
   min-width: 0;
 }
@@ -4000,7 +4005,7 @@
   color: var(--dim);
 }
 .sp-songs.tall .sp-tlen {
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 /* Search in groups: songs on the left, albums and playlists (three tiles each) on the right. */
 .sp-groups {
@@ -4046,7 +4051,7 @@
 }
 .sp-gnone {
   padding: 8px 4px;
-  font: 400 16px/22px var(--body);
+  font: 400 var(--fs-16)/22px var(--body);
   color: var(--dim);
 }
 .sp-li {
@@ -4056,18 +4061,18 @@
   align-items: center;
   gap: 12px;
   padding: 0 8px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   min-width: 0;
   text-align: left;
 }
 .sp-li:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .sp-li.on {
-  background: rgba(53, 230, 234, 0.1);
+  background: var(--cyan-10);
 }
 .sp-li-n {
-  font: 600 18px/22px var(--body);
+  font: 600 var(--fs-18)/22px var(--body);
   color: var(--tx);
   white-space: nowrap;
   overflow: hidden;
@@ -4075,7 +4080,7 @@
 }
 .sp-hintline {
   flex-basis: 100%;
-  font: 400 16px/22px var(--body);
+  font: 400 var(--fs-16)/22px var(--body);
   color: var(--dim);
 }
 .sp-linkbtn {
@@ -4083,22 +4088,22 @@
   padding: 0 4px;
   display: inline-flex;
   align-items: center;
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
   color: var(--cyan);
   text-decoration: underline;
   text-underline-offset: 3px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
 }
 .sp-linkbtn:hover,
 .sp-linkbtn:focus-visible {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
   outline: none;
 }
 .sp-li-len {
   flex: none;
   margin-left: auto;
   padding-right: 4px;
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
@@ -4126,7 +4131,7 @@
 .sp-qnote {
   margin-left: auto;
   min-width: 0;
-  font: 400 16px/20px var(--body);
+  font: 400 var(--fs-16)/20px var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -4148,15 +4153,15 @@
   align-items: center;
   gap: 12px;
   padding: 0 8px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   min-width: 0;
   text-align: left;
 }
 button.sp-qrow:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .sp-qrow.on {
-  background: rgba(53, 230, 234, 0.1);
+  background: var(--cyan-10);
 }
 .sp-qrow[aria-disabled='true'] {
   opacity: 0.55;
@@ -4167,14 +4172,14 @@ button.sp-qrow:hover {
   width: 21px;
   display: flex;
   justify-content: flex-end;
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 .sp-qname {
   flex: 1.3 1 0;
   min-width: 0;
-  font: 600 18px/22px var(--body);
+  font: 600 var(--fs-18)/22px var(--body);
   color: var(--tx);
   white-space: nowrap;
   overflow: hidden;
@@ -4186,7 +4191,7 @@ button.sp-qrow:hover {
 .sp-qart {
   flex: 1 1 0;
   min-width: 0;
-  font: 400 16px/20px var(--body);
+  font: 400 var(--fs-16)/20px var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -4194,7 +4199,7 @@ button.sp-qrow:hover {
 }
 .sp-qlen {
   flex: none;
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
@@ -4210,7 +4215,7 @@ button.sp-qrow:hover {
   gap: 12px;
 }
 .sp-pl-cover {
-  border-radius: 8px;
+  border-radius: var(--r-8);
 }
 .sp-pl-title {
   flex: 1 1 180px;
@@ -4220,14 +4225,14 @@ button.sp-qrow:hover {
   flex-direction: column;
 }
 .sp-pl-title b {
-  font: 600 18px/22px var(--body);
+  font: 600 var(--fs-18)/22px var(--body);
   color: var(--tx);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .sp-pl-title small {
-  font: 400 16px/20px var(--body);
+  font: 400 var(--fs-16)/20px var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -4244,16 +4249,16 @@ button.sp-qrow:hover {
   display: grid;
   place-items: center;
   color: var(--tx);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--white-08);
   border: 1px solid var(--line);
 }
 .sp-pl-btn:hover {
-  background: rgba(255, 255, 255, 0.13);
+  background: var(--white-14);
 }
 .sp-pl-btn.big {
   width: 44px;
   height: 44px;
-  color: #06041a;
+  color: var(--on-bright);
   background: var(--cyan);
   border: 0;
   box-shadow: 0 0 20px -6px var(--cyan);
@@ -4295,7 +4300,7 @@ button.sp-qrow:hover {
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-  border-radius: 16px;
+  border-radius: var(--r-18);
   background: rgba(14, 9, 32, 0.985);
   border: 1px solid rgba(150, 130, 255, 0.3);
   box-shadow: 0 18px 60px rgba(4, 2, 12, 0.7);
@@ -4308,12 +4313,12 @@ button.sp-qrow:hover {
 }
 .sp-heart-ask p {
   margin: 0;
-  font: 400 16px/22px var(--body);
+  font: 400 var(--fs-16)/22px var(--body);
   color: var(--tx);
 }
 .sp-pl-time {
   flex: none;
-  font: 400 16px/1 var(--body);
+  font: 400 var(--fs-16)/1 var(--body);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
@@ -4326,7 +4331,7 @@ button.sp-qrow:hover {
   min-width: 110px;
   height: 6px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--white-14);
   cursor: pointer;
   touch-action: none;
 }
@@ -4351,7 +4356,7 @@ button.sp-qrow:hover {
   height: 16px;
   margin-left: -8px;
   border-radius: 50%;
-  background: #f1ecff;
+  background: var(--tx);
   box-shadow: 0 0 0 1px rgba(6, 4, 26, 0.6), 0 2px 8px rgba(2, 1, 10, 0.7);
 }
 .sp-seek.off {
@@ -4373,9 +4378,9 @@ button.sp-qrow:hover {
   gap: 12px;
   padding: 10px 14px;
   overflow: hidden;
-  font: 500 18px/24px var(--body);
+  font: 500 var(--fs-18)/24px var(--body);
   color: var(--tx);
-  border-color: rgba(53, 230, 234, 0.35);
+  border-color: var(--cyan-34);
 }
 .sp-note.starting svg {
   flex: none;
@@ -4387,7 +4392,7 @@ button.sp-qrow:hover {
 .sp-st-b {
   margin-left: auto;
   min-width: 0;
-  font: 400 16px/20px var(--body);
+  font: 400 var(--fs-16)/20px var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -4397,7 +4402,7 @@ button.sp-qrow:hover {
   flex: none;
   min-width: 3ch;
   text-align: right;
-  font: 500 16px/20px var(--body);
+  font: 500 var(--fs-16)/20px var(--body);
   font-variant-numeric: tabular-nums;
   color: var(--tx);
 }
@@ -4411,7 +4416,7 @@ button.sp-qrow:hover {
   bottom: 0;
   height: 3px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--white-10);
   overflow: hidden;
 }
 .sp-st-line::after {
@@ -4465,10 +4470,10 @@ button.sp-qrow:hover {
   height: 26px;
   padding: 0 9px;
   margin-right: 2px;
-  border-radius: 11px;
-  background: rgba(10, 7, 28, 0.72);
+  border-radius: var(--r-12);
+  background: var(--ink-72);
   color: var(--dim);
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 3px;
   text-transform: uppercase;
   white-space: nowrap;
@@ -4483,11 +4488,11 @@ button.sp-qrow:hover {
   height: 34px;
   min-width: 76px;
   padding: 0 14px 0 12px;
-  border-radius: 17px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
-  background: rgba(10, 7, 28, 0.72);
+  background: var(--ink-72);
   color: var(--dim);
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   white-space: nowrap;
   flex: none;
   cursor: pointer;
@@ -4515,11 +4520,11 @@ button.sp-qrow:hover {
   height: 12px;
   border-radius: 50%;
   opacity: 0.7;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
+  box-shadow: 0 0 0 1px var(--white-18);
 }
 .u-mood.lit .u-mood-dot {
   opacity: 1;
-  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55), 0 0 10px 3px var(--glow);
+  box-shadow: 0 0 0 1.5px var(--white-55), 0 0 10px 3px var(--glow);
 }
 /* As before: the last chip, beside Off. Dashed and dim while no mood is on, as the Studio sheet's. */
 .u-mood.icon-only {
@@ -4578,7 +4583,7 @@ button.sp-qrow:hover {
 }
 .u-mood:hover,
 .u-mood:focus-visible {
-  border-color: rgba(83, 230, 235, 0.45);
+  border-color: var(--cyan-45);
   color: var(--tx);
 }
 .u-mood:focus-visible {
@@ -4604,7 +4609,7 @@ button.sp-qrow:hover {
   align-items: center;
   height: 100%;
   cursor: pointer;
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   color: inherit;
 }
 .u-sync .u-sync-main {
@@ -4625,8 +4630,8 @@ button.sp-qrow:hover {
   position: relative;
   width: 40px;
   height: 22px;
-  border-radius: 11px;
-  background: rgba(255, 255, 255, 0.14);
+  border-radius: var(--r-pill);
+  background: var(--white-14);
   transition: background 160ms ease;
 }
 .u-sync-knob {
@@ -4665,11 +4670,11 @@ button.sp-qrow:hover {
   align-items: center;
   gap: 10px;
   padding: 8px 8px 8px 16px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   border: 1px solid rgba(255, 194, 77, 0.55);
-  background: #0c0924;
+  background: var(--ink-warm);
   color: var(--tx);
-  font: 400 17px/22px var(--body);
+  font: 400 var(--fs-17)/22px var(--body);
   pointer-events: auto;
 }
 .u-sync-ask-text {
@@ -4680,11 +4685,11 @@ button.sp-qrow:hover {
   flex: none;
   height: 36px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: var(--tx);
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   cursor: pointer;
 }
 .u-sync-ask .u-sync-ask-yes {
@@ -4699,12 +4704,12 @@ button.sp-qrow:hover {
   /* Inside the chip (it clips): a ring drawn outward would be cut top and bottom. */
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
-  border-radius: 17px;
+  border-radius: var(--r-pill);
 }
 .u-sync .u-sync-switch:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
 }
 .u-sr-only {
   position: absolute;
@@ -4715,7 +4720,7 @@ button.sp-qrow:hover {
   white-space: nowrap;
 }
 .u-mood.u-sync.lit {
-  background: linear-gradient(rgba(255, 61, 154, 0.14), rgba(255, 61, 154, 0.14)), rgba(10, 7, 28, 0.9);
+  background: linear-gradient(rgba(255, 61, 154, 0.14), rgba(255, 61, 154, 0.14)), var(--ink-90);
   border-color: var(--mag);
   color: var(--tx);
 }
@@ -4735,9 +4740,9 @@ button.sp-qrow:hover {
   display: flex;
   gap: 3px;
   padding: 6px;
-  border-radius: 25px;
+  border-radius: var(--r-26);
   border: 1px solid var(--line);
-  background: rgba(10, 7, 28, 0.92);
+  background: var(--ink-94);
   pointer-events: auto;
   width: max-content;
 }
@@ -4750,17 +4755,17 @@ button.sp-qrow:hover {
   gap: 3px;
   height: 34px;
   padding: 0 9px 0 6px;
-  border-radius: 17px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
-  background: rgba(10, 7, 28, 0.9);
+  background: var(--ink-90);
   color: var(--dim);
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
 }
 .u-pal:hover,
 .u-pal:focus-visible {
-  border-color: rgba(83, 230, 235, 0.45);
+  border-color: var(--cyan-45);
   color: var(--tx);
 }
 .u-pal:focus-visible {
@@ -4776,7 +4781,7 @@ button.sp-qrow:hover {
   flex: none;
   width: 26px;
   height: 17px;
-  border-radius: 8.5px;
+  border-radius: var(--r-pill);
   border: 1px dashed rgba(183, 175, 214, 0.4);
 }
 .u-pal:not(.dis) .u-pal-sw {
@@ -4787,7 +4792,7 @@ button.sp-qrow:hover {
   opacity: 0.6;
 }
 .u-office-slot[data-stale='true'] .u-mood.lit {
-  background: rgba(10, 7, 28, 0.72);
+  background: var(--ink-72);
 }
 /* This PC may not change the home app: dashed, swatches faint, a click sends nothing. */
 .u-mood.blocked {
@@ -4801,9 +4806,9 @@ button.sp-qrow:hover {
 .u-mood.blocked.lit {
   /* The mood that is on keeps a solid ring, as the voted picture draws it; the other chips stay dashed. */
   color: var(--cyan);
-  background: rgba(10, 7, 28, 0.72);
+  background: var(--ink-72);
   border-style: solid;
-  border-color: rgba(83, 230, 235, 0.6);
+  border-color: var(--cyan-60);
 }
 .u-mood[data-busy='true'] {
   cursor: progress;
@@ -4815,10 +4820,10 @@ button.sp-qrow:hover {
   box-sizing: border-box;
   max-width: 760px;
   padding: 2px 10px;
-  border-radius: 11px;
-  background: rgba(10, 7, 28, 0.72);
+  border-radius: var(--r-12);
+  background: var(--ink-72);
   color: var(--dim);
-  font: 500 17px/22px var(--body);
+  font: 500 var(--fs-17)/22px var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4902,21 +4907,21 @@ button.sp-qrow:hover {
   align-items: center;
   gap: 8px;
   padding: 0 8px 0 6px;
-  border-radius: 14px;
-  background: rgba(10, 7, 28, 0.72);
+  border-radius: var(--r-14);
+  background: var(--ink-72);
   border: 1px solid var(--line);
   color: var(--tx);
-  font: 500 16px/18px var(--body);
+  font: 500 var(--fs-16)/18px var(--body);
   text-align: left;
   min-width: 0;
   transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 .u-pin:hover {
-  border-color: rgba(83, 230, 235, 0.45);
+  border-color: var(--cyan-45);
 }
 .u-pin.on {
-  border-color: rgba(83, 230, 235, 0.65);
-  background: rgba(53, 230, 234, 0.12);
+  border-color: var(--cyan-65);
+  background: var(--cyan-13);
   color: var(--cyan);
 }
 .u-pin.add {
@@ -4929,7 +4934,7 @@ button.sp-qrow:hover {
   flex: none;
   width: 36px;
   height: 36px;
-  border-radius: 9px;
+  border-radius: var(--r-10);
   display: grid;
   place-items: center;
   color: #fff;
@@ -4953,7 +4958,7 @@ button.sp-qrow:hover {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: rgb(14, 12, 34);
+  background: var(--sheet);
   border: 1px solid rgba(220, 211, 251, 0.5);
   color: #fff;
   box-sizing: border-box;
@@ -4988,7 +4993,7 @@ button.sp-qrow:hover {
   transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 .u-snd:hover:not([data-disabled]) {
-  border-color: rgba(83, 230, 235, 0.45);
+  border-color: var(--cyan-45);
 }
 .u-snd[data-disabled],
 .u-qvol[data-disabled] {
@@ -5018,7 +5023,7 @@ button.sp-qrow:hover {
   flex: none;
   width: 36px;
   text-align: right;
-  font: 17px/1 var(--body);
+  font: var(--fs-17)/1 var(--body);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
@@ -5032,11 +5037,11 @@ button.sp-qrow:hover {
   justify-content: center;
   gap: 7px;
   padding: 0 8px;
-  border-radius: 20px;
-  background: rgba(10, 7, 28, 0.72);
+  border-radius: var(--r-pill);
+  background: var(--ink-72);
   border: 1px solid var(--line);
   color: var(--tx);
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   white-space: nowrap;
   overflow: hidden;
   transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
@@ -5049,19 +5054,19 @@ button.sp-qrow:hover {
 }
 .u-office svg {
   flex: none;
-  color: #ffc24d;
+  color: var(--amber);
 }
 .u-sleep:hover,
 .u-office:hover {
-  border-color: rgba(83, 230, 235, 0.45);
+  border-color: var(--cyan-45);
 }
 .u-sleep.on {
-  border-color: rgba(83, 230, 235, 0.65);
-  background: rgba(53, 230, 234, 0.12);
+  border-color: var(--cyan-65);
+  background: var(--cyan-13);
   color: var(--cyan);
 }
 .u-sleep.open {
-  border-color: rgba(83, 230, 235, 0.65);
+  border-color: var(--cyan-65);
 }
 .u-office.open {
   border-color: rgba(255, 194, 77, 0.6);
@@ -5084,7 +5089,7 @@ button.sp-qrow:hover {
    a lit item stays cyan. */
 .u-quick[data-rest] :is(.u-pin:not(.on), .u-sleep:not(.on), .u-office:not(.open), .u-snd) {
   color: var(--dim);
-  background: rgba(10, 7, 28, 0.42);
+  background: var(--ink-40);
   border-color: rgba(150, 130, 255, 0.16);
 }
 .u-quick[data-rest] .u-pin-art {
@@ -5112,11 +5117,11 @@ button.sp-qrow:hover {
   max-height: 326px;
   box-sizing: border-box;
   padding: 12px;
-  background: #0c0924;
+  background: var(--ink-warm);
   border: 1px solid rgba(150, 130, 255, 0.28);
-  border-radius: 18px;
+  border-radius: var(--r-18);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   color: var(--tx);
   outline: none;
 }
@@ -5136,7 +5141,7 @@ button.sp-qrow:hover {
   top: -7px;
   width: 14px;
   height: 14px;
-  background: #0c0924;
+  background: var(--ink-warm);
   border-left: 1px solid rgba(150, 130, 255, 0.28);
   border-top: 1px solid rgba(150, 130, 255, 0.28);
   transform: rotate(45deg);
@@ -5155,7 +5160,7 @@ button.sp-qrow:hover {
   scroll-padding-bottom: 50px;
 }
 .u-pop-head {
-  font-size: 16px;
+  font-size: var(--fs-16);
   color: var(--dim);
 }
 .u-pop-opts {
@@ -5169,18 +5174,18 @@ button.sp-qrow:hover {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: var(--tx);
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   cursor: pointer;
 }
 .u-pop-opt:hover {
-  border-color: rgba(83, 230, 235, 0.45);
+  border-color: var(--cyan-45);
 }
 .u-pop-opt.warn {
-  color: #ffc24d;
+  color: var(--amber);
   border-color: rgba(255, 194, 77, 0.4);
 }
 .u-pop :is(button, input):focus-visible {
@@ -5201,12 +5206,12 @@ button.sp-qrow:hover {
 }
 .u-op-head > svg {
   flex: none;
-  color: #ffc24d;
+  color: var(--amber);
 }
 .u-op-title {
   min-width: 0;
   font-weight: 600;
-  font-size: 18px;
+  font-size: var(--fs-18);
   line-height: 20px;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -5219,25 +5224,25 @@ button.sp-qrow:hover {
   background: var(--faint);
 }
 .u-op-dot.mint {
-  background: #5df2b6;
+  background: var(--mint);
 }
 .u-op-dot.red {
-  background: #ff4d6d;
+  background: var(--red);
 }
 .u-op-stat {
   flex: none;
   white-space: nowrap;
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 1.2;
   color: var(--dim);
 }
 .u-op-note {
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 1.3;
   color: var(--dim);
 }
 .u-op-stat .warn {
-  color: #ffc24d;
+  color: var(--amber);
 }
 .u-op-now {
   display: flex;
@@ -5249,15 +5254,15 @@ button.sp-qrow:hover {
   flex: none;
   width: 56px;
   height: 56px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: linear-gradient(135deg, #ff7a59, #7a3cff 60%, #1d2b6b);
   display: grid;
   place-items: center;
   color: #fff;
 }
 .u-op-art.pc {
-  background: rgba(53, 230, 234, 0.1);
-  border: 1px solid rgba(53, 230, 234, 0.35);
+  background: var(--cyan-10);
+  border: 1px solid var(--cyan-34);
   color: var(--cyan);
 }
 .u-op-nowtx {
@@ -5271,17 +5276,17 @@ button.sp-qrow:hover {
   overflow-wrap: anywhere;
 }
 .u-op-k {
-  font-size: 16px;
+  font-size: var(--fs-16);
   color: var(--faint);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
 .u-op-t {
-  font-size: 18px;
+  font-size: var(--fs-18);
   font-weight: 600;
 }
 .u-op-a {
-  font-size: 16px;
+  font-size: var(--fs-16);
   color: var(--dim);
 }
 .u-op-line {
@@ -5292,7 +5297,7 @@ button.sp-qrow:hover {
 }
 .u-op-vicon {
   flex: none;
-  color: #ffc24d;
+  color: var(--amber);
 }
 /* The shared volume slider, drawn as the picture has it: a pink to amber track 8 px tall and a 24 px thumb, the level at the right. */
 .u-op .sound-slider {
@@ -5305,12 +5310,12 @@ button.sp-qrow:hover {
 }
 .u-op .sound-slider-v {
   width: 36px;
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 .u-op .sound-slider-v.loud {
-  color: #ffc24d;
+  color: var(--amber);
 }
 .u-op-btn {
   height: 44px;
@@ -5319,11 +5324,11 @@ button.sp-qrow:hover {
   justify-content: center;
   gap: 8px;
   padding: 0 14px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: var(--tx);
-  font: 500 17px/1 var(--body);
+  font: 500 var(--fs-17)/1 var(--body);
   cursor: pointer;
 }
 .u-op-btn.sq {
@@ -5336,15 +5341,15 @@ button.sp-qrow:hover {
 }
 .u-op-btn.cy {
   color: var(--cyan);
-  border-color: rgba(53, 230, 234, 0.45);
-  background: rgba(53, 230, 234, 0.1);
+  border-color: var(--cyan-45);
+  background: var(--cyan-10);
 }
 .u-op button:disabled {
   opacity: 0.5;
   cursor: default;
 }
 .u-op-btn:hover:enabled {
-  border-color: rgba(83, 230, 235, 0.45);
+  border-color: var(--cyan-45);
 }
 .u-op-where {
   display: grid;
@@ -5357,11 +5362,11 @@ button.sp-qrow:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--white-05);
   color: var(--tx);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   padding: 0 6px;
   cursor: pointer;
 }
@@ -5370,10 +5375,10 @@ button.sp-qrow:hover {
   align-items: center;
   gap: 10px;
   padding: 8px 8px 8px 14px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   border: 1px solid rgba(255, 194, 77, 0.55);
-  background: #0c0924;
-  font-size: 17px;
+  background: var(--ink-warm);
+  font-size: var(--fs-17);
   flex: none;
 }
 .u-pop .u-op-prose {
@@ -5386,29 +5391,29 @@ button.sp-qrow:hover {
   flex: none;
   height: 36px;
   padding: 0 14px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
   color: var(--tx);
   display: inline-flex;
   align-items: center;
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
   cursor: pointer;
 }
 .u-op-cbtn.yes {
-  background: rgba(53, 230, 234, 0.1);
-  border-color: rgba(53, 230, 234, 0.35);
+  background: var(--cyan-10);
+  border-color: var(--cyan-34);
   color: var(--cyan);
 }
 /* The favorites picker is the Home one; here its list opens below its button, in the card, as the picture has it. */
 .u-op .sound-fav-btn {
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border-color: var(--line);
-  font-size: 17px;
+  font-size: var(--fs-17);
 }
 .u-op .sound-fav-btn.open {
-  border-color: rgba(83, 230, 235, 0.65);
+  border-color: var(--cyan-65);
 }
 .u-op-favs {
   flex: none;
@@ -5418,8 +5423,8 @@ button.sp-qrow:hover {
   position: sticky;
   bottom: 0;
   z-index: 1;
-  background: #0c0924;
-  box-shadow: 0 -6px 0 #0c0924;
+  background: var(--ink-warm);
+  box-shadow: 0 -6px 0 var(--ink-warm);
 }
 .u-op .sound-fav {
   display: flex;
@@ -5435,26 +5440,26 @@ button.sp-qrow:hover {
   gap: 0;
   padding: 4px;
   border: 1px solid rgba(150, 130, 255, 0.28);
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: #100c2e;
   box-shadow: none;
 }
 .u-op .sound-fav-row {
   height: 40px;
-  font-size: 17px;
+  font-size: var(--fs-17);
   padding: 0 10px;
   white-space: nowrap;
 }
 .u-op .sound-fav-note {
   white-space: normal;
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 1.3;
 }
 .u-op-off {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #ffc24d;
+  color: var(--amber);
   padding: 4px 0;
 }
 .u-op-off span {
@@ -5469,8 +5474,8 @@ button.sp-qrow:hover {
 }
 .u-op-skel span {
   display: block;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.07);
+  border-radius: var(--r-10);
+  background: var(--white-08);
 }
 .u-op-skel .a {
   height: 56px;
@@ -5491,8 +5496,8 @@ button.sp-qrow:hover {
   width: 350px;
   padding: 6px;
   border: 2px solid rgba(220, 211, 251, 0.58);
-  border-radius: 14px;
-  background: rgb(14, 12, 34);
+  border-radius: var(--r-14);
+  background: var(--sheet);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
 }
 /* The library menu: the same box, fixed on the strip so no card clips it. Its place is set in the page. */
@@ -5535,19 +5540,19 @@ button.sp-qrow:hover {
 }
 .u-lib-chooser-label {
   color: var(--dim);
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
 }
 .u-lib-empty {
   width: 36px;
   height: 36px;
   box-sizing: border-box;
   border: 2px dashed rgba(220, 211, 251, 0.5);
-  border-radius: 9px;
+  border-radius: var(--r-10);
 }
 .u-pin-menu-title {
   padding: 8px 10px;
   color: var(--dim);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5556,7 +5561,7 @@ button.sp-qrow:hover {
   margin: 0;
   padding: 4px 10px 8px;
   color: var(--tx);
-  font: 500 18px/1.3 var(--body);
+  font: 500 var(--fs-18)/1.3 var(--body);
 }
 .u-pin-menu-list {
   max-height: 304px;
@@ -5570,9 +5575,9 @@ button.sp-qrow:hover {
   align-items: center;
   gap: 10px;
   padding: 0 10px;
-  border-radius: 9px;
+  border-radius: var(--r-8);
   color: var(--tx);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   text-align: left;
   cursor: pointer;
 }
@@ -5583,7 +5588,7 @@ button.sp-qrow:hover {
 }
 .u-pin-menu button:hover,
 .u-pin-menu button:focus-visible {
-  background: rgba(53, 230, 234, 0.14);
+  background: var(--cyan-13);
   outline: none;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -5613,6 +5618,9 @@ button.sp-qrow:hover {
   /* If the five tabs ever outgrow the card they scroll inside the row, never the page sideways. */
   overflow-x: auto;
   scrollbar-width: none;
+  /* The tabs hang 1 px under the row: room for it, or the picked tab's ring loses its foot. */
+  margin-bottom: -1px;
+  padding-bottom: 1px;
 }
 .mu-places::-webkit-scrollbar {
   display: none;
@@ -5626,9 +5634,9 @@ button.sp-qrow:hover {
   margin-bottom: -1px;
   /* Clear edges keep the picked tab's ring off the row's line. */
   border: 2px solid transparent;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background-clip: padding-box;
-  font: 500 18px/1 var(--body);
+  font: 500 var(--fs-18)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -5672,14 +5680,14 @@ button.sp-qrow:hover {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
-  font: 600 18px/1 var(--body);
+  font: 600 var(--fs-18)/1 var(--body);
   color: var(--tx);
   white-space: nowrap;
 }
 .mu-chip:not(.on):hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--white-05);
 }
 .mu-chip-n {
   font-weight: 400;
@@ -5694,7 +5702,7 @@ button.sp-qrow:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 500 18px/1 var(--body);
+  font: 500 var(--fs-18)/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -5713,7 +5721,7 @@ button.sp-qrow:hover {
   min-height: 32px;
 }
 .mu-head-w {
-  font: 600 16px/1 var(--disp);
+  font: 600 var(--fs-16)/1 var(--disp);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--dim);
@@ -5721,12 +5729,12 @@ button.sp-qrow:hover {
 .mu-see {
   min-height: 32px;
   padding: 0 4px;
-  font: 600 17px/1 var(--body);
+  font: 600 var(--fs-17)/1 var(--body);
   color: var(--cyan);
-  border-radius: 8px;
+  border-radius: var(--r-8);
 }
 .mu-see:hover {
-  background: rgba(53, 230, 234, 0.12);
+  background: var(--cyan-13);
 }
 .sp-grid.mu-row {
   column-gap: 16px;
@@ -5771,14 +5779,14 @@ button.sp-qrow:hover {
   gap: 9px;
   --bass: var(--cyan);
   --highs: #ff5fae;
-  --both: #9a7bff;
+  --both: var(--violet);
 }
 .ls-room {
   min-width: 0;
   padding: 8px 12px 10px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
-  background: rgba(10, 7, 28, 0.55);
+  background: var(--ink-55);
 }
 .ls-roomhead {
   display: flex;
@@ -5789,7 +5797,7 @@ button.sp-qrow:hover {
 }
 .ls-roomtitle {
   color: var(--dim);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
   white-space: nowrap;
 }
 .ls-legend {
@@ -5801,7 +5809,7 @@ button.sp-qrow:hover {
   align-items: center;
   gap: 6px;
   color: var(--tx);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
   white-space: nowrap;
 }
 .ls-key i {
@@ -5835,17 +5843,17 @@ button.sp-qrow:hover {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
-  background: rgba(10, 7, 28, 0.5);
+  background: var(--ink-50);
   color: var(--dim);
-  font: 500 16px/1.1 var(--body);
+  font: 500 var(--fs-16)/1.1 var(--body);
   white-space: nowrap;
   --glow: 0.5;
 }
 .ls-tile:hover {
   color: var(--tx);
-  border-color: rgba(83, 230, 235, 0.45);
+  border-color: var(--cyan-45);
 }
 .ls-tile:focus-visible,
 .u-pal-set:focus-visible,
@@ -5865,7 +5873,7 @@ button.sp-qrow:hover {
 .ls-bulb {
   width: 14px;
   height: 24px;
-  border-radius: 7px;
+  border-radius: var(--r-8);
   background: var(--role);
   opacity: calc(0.55 + 0.45 * var(--glow));
   box-shadow: 0 0 calc(4px + 14px * var(--glow)) var(--role);
@@ -5901,7 +5909,7 @@ button.sp-qrow:hover {
   gap: 6px;
   height: 30px;
   padding: 0 12px;
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .ls-dot {
   position: absolute;
@@ -5910,7 +5918,7 @@ button.sp-qrow:hover {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #ffc24d;
+  background: var(--amber);
 }
 .ls-save,
 .ls-undo {
@@ -5919,11 +5927,11 @@ button.sp-qrow:hover {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: 19px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(255, 194, 77, 0.6);
   background: rgba(255, 194, 77, 0.1);
   color: #ffd27a;
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
 }
 .ls-save {
@@ -5935,13 +5943,13 @@ button.sp-qrow:hover {
   flex: none;
   width: 38px;
   border-color: var(--line);
-  background: rgba(10, 7, 28, 0.5);
+  background: var(--ink-50);
   color: var(--tx);
 }
 .ls-save:disabled,
 .ls-undo:disabled {
   border-color: var(--line);
-  background: rgba(10, 7, 28, 0.4);
+  background: var(--ink-40);
   color: var(--faint);
 }
 .ls-card {
@@ -5950,9 +5958,9 @@ button.sp-qrow:hover {
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   padding: 6px 12px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
-  background: rgba(10, 7, 28, 0.4);
+  background: var(--ink-40);
 }
 .ls-cardhead {
   display: flex;
@@ -5966,7 +5974,7 @@ button.sp-qrow:hover {
   align-items: center;
   gap: 8px;
   color: var(--tx);
-  font: 600 17px/1.2 var(--body);
+  font: 600 var(--fs-17)/1.2 var(--body);
   white-space: nowrap;
 }
 .ls-sw {
@@ -5974,7 +5982,7 @@ button.sp-qrow:hover {
   align-items: center;
   gap: 10px;
   color: var(--dim);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
   white-space: nowrap;
 }
 .ls-row {
@@ -5986,12 +5994,12 @@ button.sp-qrow:hover {
 }
 .ls-label {
   color: var(--tx);
-  font: 500 16px/1.2 var(--body);
+  font: 500 var(--fs-16)/1.2 var(--body);
   white-space: nowrap;
 }
 .ls-value {
   color: var(--dim);
-  font-size: 16px;
+  font-size: var(--fs-16);
   text-align: right;
   white-space: nowrap;
 }
@@ -6025,8 +6033,8 @@ button.sp-qrow:hover {
   top: 10px;
   height: 12px;
   width: calc((100% - 20px) * var(--lvl, 0));
-  border-radius: 6px;
-  background: rgba(53, 230, 234, 0.28);
+  border-radius: var(--r-pill);
+  background: var(--cyan-28);
   pointer-events: none;
 }
 .ls-dual {
@@ -6060,15 +6068,15 @@ button.sp-qrow:hover {
   height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 17px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
-  background: rgba(10, 7, 28, 0.9);
+  background: var(--ink-90);
   color: var(--dim);
   cursor: pointer;
 }
 .u-pal-set:hover {
   color: var(--tx);
-  border-color: rgba(83, 230, 235, 0.45);
+  border-color: var(--cyan-45);
 }
 /* Custom colours: opens where the strip does, above the row. */
 .u-custom {
@@ -6082,7 +6090,7 @@ button.sp-qrow:hover {
   flex-direction: column;
   gap: 12px;
   padding: 18px 22px 16px;
-  border-radius: 22px;
+  border-radius: var(--r-22);
   border: 1px solid rgba(150, 130, 255, 0.3);
   background: rgba(14, 9, 32, 0.985);
   pointer-events: auto;
@@ -6095,7 +6103,7 @@ button.sp-qrow:hover {
 }
 .uc-label {
   color: var(--tx);
-  font: 500 17px/1.2 var(--body);
+  font: 500 var(--fs-17)/1.2 var(--body);
 }
 .uc-mine,
 .uc-from {
@@ -6110,7 +6118,7 @@ button.sp-qrow:hover {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.12);
+  border: 2px solid var(--white-10);
   cursor: pointer;
 }
 .uc-dot.empty {
@@ -6126,15 +6134,15 @@ button.sp-qrow:hover {
   height: 32px;
 }
 .uc-dot:hover {
-  border-color: rgba(83, 230, 235, 0.8);
+  border-color: var(--cyan-80);
 }
 .uc-art {
   flex: none;
   width: 84px;
   height: 84px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   overflow: hidden;
-  background: rgba(10, 7, 28, 0.6);
+  background: var(--ink-60);
   border: 1px solid var(--line);
 }
 .uc-art img {
@@ -6162,16 +6170,16 @@ button.sp-qrow:hover {
   gap: 8px;
   height: 36px;
   padding: 0 14px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
-  background: rgba(10, 7, 28, 0.5);
+  background: var(--ink-50);
   color: var(--tx);
-  font: 500 16px/1 var(--body);
+  font: 500 var(--fs-16)/1 var(--body);
   white-space: nowrap;
   cursor: pointer;
 }
 .uc-keep:hover {
-  border-color: rgba(83, 230, 235, 0.45);
+  border-color: var(--cyan-45);
 }
 .uc-keep[aria-disabled='true'] {
   color: var(--faint);
@@ -6187,7 +6195,7 @@ button.sp-qrow:hover {
 .uc-note {
   margin: 0;
   color: var(--faint);
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 22px;
 }
 
@@ -6215,5 +6223,5 @@ button.sp-qrow:hover {
 
 /* A pinned saved playlist with its own look: the icon, white, on the look's gradient (set inline). */
 .u-pin-look {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 0 0 1px var(--white-18);
 }

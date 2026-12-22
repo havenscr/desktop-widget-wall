@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
 import css0 from '../../styles/onair2.css?raw';
 import tiles0 from './Tiles.tsx?raw';
+import { withSteps } from '../../styles/sheetText';
 
-const read = (p: string) => (p.endsWith('.css') ? css0 : tiles0).replace(/\r\n/g, '\n');
+const read = (p: string) => (p.endsWith('.css') ? withSteps(css0) : tiles0).replace(/\r\n/g, '\n');
 const rule = (css: string, sel: string) => {
   const i = css.indexOf(`\n${sel} {`);
   expect(i).toBeGreaterThan(-1);

@@ -54,9 +54,9 @@ export default {
   },
   fit: {
     variants: [
-      { name: 'Labels full, Listen with long names keeps the player above the lines', q: '?hz=unwind&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&long=1&agents=ask&spotify=long&media=long&audio=demo', checks: ['.u-listen', '.sp-card', '.u-next', '.u-line'] },
-      { name: 'Labels full, Listen with a heavy library keeps the player above the lines', q: '?hz=unwind&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&long=1&agents=ask&spotify=heavy&media=long&audio=demo', checks: ['.u-listen', '.sp-card', '.u-next', '.u-line'] },
-      { name: 'Labels full, Watch with long names', q: `?${WATCH}&wlist=three&wpins=long&wplay=0&wmeta=long&long=1`, checks: ['.w-now', '.w-card'] },
+      { name: 'Labels full, Listen with long names keeps the player above the lines', q: '?hz=unwind&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&long=1&agents=ask&spotify=long&media=long&audio=demo', checks: ['.u-listen', '.sp-card', '.u-next', '.u-line'], still: true },
+      { name: 'Labels full, Listen with a heavy library keeps the player above the lines', q: '?hz=unwind&at=2026-11-11T10%3A24%3A00-08%3A00&clock=review&long=1&agents=ask&spotify=heavy&media=long&audio=demo', checks: ['.u-listen', '.sp-card', '.u-next', '.u-line'], still: true },
+      { name: 'Labels full, Watch with long names', q: `?${WATCH}&wlist=three&wpins=long&wplay=0&wmeta=long&long=1`, checks: ['.w-now', '.w-card'], still: true },
       { name: 'Labels full, Ribbon with titles beside their chips', q: '?hz=work&at=2026-11-11T08%3A00%3A00-08%3A00&clock=review&weather=ok&meet=fit', checks: ['.rib .ev'], strip: true, viewportOnly: true },
       { name: 'Labels full, Home ribbon with stacked chips and titles beside them', q: '?hz=home&at=2026-11-11T10%3A00%3A00-08%3A00&clock=review&weather=ok&meet=stacked', checks: ['.rib .ev'], strip: true, viewportOnly: true },
       { name: 'Labels full, Home ribbon keeps calendar titles off the home row', q: '?hz=home&at=2026-11-11T08%3A00%3A00-08%3A00&clock=review&weather=ok&meet=fit', checks: ['.rib .ev'], strip: true, viewportOnly: true },

@@ -41,6 +41,119 @@
   --st-review: #b06cff;
   --st-pr: #f060c8;
   --st-live: #dcf56a;
+  /* Shades: white over the dark page (fills, hairlines), cyan (washes, rings, glows) and ink (grounds under words). The number is
+     the strength in percent. A new shade takes the nearest step. */
+  --white-02: rgba(255, 255, 255, 0.02);
+  --white-05: rgba(255, 255, 255, 0.05);
+  --white-08: rgba(255, 255, 255, 0.08);
+  --white-10: rgba(255, 255, 255, 0.1);
+  --white-14: rgba(255, 255, 255, 0.14);
+  --white-18: rgba(255, 255, 255, 0.18);
+  --white-24: rgba(255, 255, 255, 0.24);
+  --white-28: rgba(255, 255, 255, 0.28);
+  --white-35: rgba(255, 255, 255, 0.35);
+  --white-40: rgba(255, 255, 255, 0.4);
+  --white-50: rgba(255, 255, 255, 0.5);
+  --white-55: rgba(255, 255, 255, 0.55);
+  --white-60: rgba(255, 255, 255, 0.6);
+  --white-74: rgba(255, 255, 255, 0.74);
+  --white-80: rgba(255, 255, 255, 0.8);
+  --white-92: rgba(255, 255, 255, 0.92);
+  --cyan-05: rgba(53, 230, 234, 0.05);
+  --cyan-10: rgba(53, 230, 234, 0.1);
+  --cyan-13: rgba(53, 230, 234, 0.13);
+  --cyan-18: rgba(53, 230, 234, 0.18);
+  --cyan-24: rgba(53, 230, 234, 0.24);
+  --cyan-28: rgba(53, 230, 234, 0.28);
+  --cyan-34: rgba(53, 230, 234, 0.34);
+  --cyan-40: rgba(53, 230, 234, 0.4);
+  --cyan-45: rgba(53, 230, 234, 0.45);
+  --cyan-50: rgba(53, 230, 234, 0.5);
+  --cyan-55: rgba(53, 230, 234, 0.55);
+  --cyan-60: rgba(53, 230, 234, 0.6);
+  --cyan-65: rgba(53, 230, 234, 0.65);
+  --cyan-70: rgba(53, 230, 234, 0.7);
+  --cyan-80: rgba(53, 230, 234, 0.8);
+  --cyan-85: rgba(53, 230, 234, 0.85);
+  --cyan-90: rgba(53, 230, 234, 0.9);
+  --ink-35: rgba(10, 7, 28, 0.35);
+  --ink-40: rgba(10, 7, 28, 0.4);
+  --ink-45: rgba(10, 7, 28, 0.45);
+  --ink-50: rgba(10, 7, 28, 0.5);
+  --ink-55: rgba(10, 7, 28, 0.55);
+  --ink-60: rgba(10, 7, 28, 0.6);
+  --ink-66: rgba(10, 7, 28, 0.66);
+  --ink-72: rgba(10, 7, 28, 0.72);
+  --ink-78: rgba(10, 7, 28, 0.78);
+  --ink-90: rgba(10, 7, 28, 0.9);
+  --ink-94: rgba(10, 7, 28, 0.94);
+  --ink-97: rgba(10, 7, 28, 0.97);
+  --ink: #0a071c;
+  /* Fixed colours used in many places. */
+  --ink-warm: #0c0924;
+  --sheet: #0e0c22;
+  /* Words on a bright fill. */
+  --on-bright: #06041a;
+  /* Quieter words: `--soft` between `--dim` and `--faint`, `--pale` a little under `--tx`. */
+  --soft: #a39bc6;
+  --pale: #c9c6e0;
+  /* Corners: every rounded corner takes one of these eight steps, the pill or a circle (50%).
+     An inner corner is the outer one less the gap between them, and the steps sit 4 px apart
+     for the usual gap of 4 (14 holds 10, 18 holds 14, 22 holds 18, 26 holds 22). A border of
+     1 px between the two is taken off with calc(). `sheet.test.ts` holds the sheet. */
+  --r-6: 6px;
+  --r-8: 8px;
+  --r-10: 10px;
+  --r-12: 12px;
+  --r-14: 14px;
+  --r-18: 18px;
+  --r-22: 22px;
+  --r-26: 26px;
+  /* Half the height of whatever it is on, so the ends are round at any height. */
+  --r-pill: 999px;
+  /* Text: every size for words, headings and numbers takes one of these twelve steps. Words that
+     are read are 16 px or more; 12 and 14 are for small marks and counts. */
+  --fs-12: 12px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-17: 17px;
+  --fs-18: 18px;
+  --fs-19: 19px;
+  --fs-20: 20px;
+  --fs-22: 22px;
+  --fs-24: 24px;
+  --fs-27: 27px;
+  --fs-30: 30px;
+  --fs-33: 33px;
+  /* Off the steps on purpose. Key labels: at 16 the longest names take a third line or lose letters. The other four: on the
+     nearest step their lines break at another word, or a long name loses letters. */
+  --fs-key: 15px;
+  --fs-read: 21px;
+  --fs-help: 23px;
+  --fs-agenda: 25px;
+  --fs-list: 26px;
+  /* Three sizes kept as designed. The names under the rail icons were drawn at 12.5 and the rail check holds them there: at 12
+     all of them get smaller. A long meeting title is fitted at 32 to its three or four lines.
+     The list hint in the task editor wraps at 22, and the editor then scrolls. */
+  --fs-rail: 12.5px;
+  --fs-long-title: 32px;
+  --fs-list-hint: 21.5px;
+  /* Large display sizes (clocks, countdowns, the longest headings): each keeps its own size. */
+  --fs-big-34: 34px;
+  --fs-big-36: 36px;
+  --fs-big-38: 38px;
+  --fs-big-40: 40px;
+  --fs-big-44: 44px;
+  --fs-big-48: 48px;
+  --fs-big-54: 54px;
+  --fs-big-56: 56px;
+  --fs-big-64: 64px;
+  --fs-big-66: 66px;
+  --fs-big-76: 76px;
+  --fs-big-104: 104px;
+  --fs-big-112: 112px;
+  --fs-big-132: 132px;
+  --fs-big-225: 225px;
   --disp: 'Oxanium', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   --body: 'InterV', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
 }

@@ -7,7 +7,7 @@
   bottom: -6px;
   height: 4px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--white-14);
   pointer-events: none;
   /* Fades out while the timeline is open (its rounded corners would show the line through them) and back in 400 ms after. */
   opacity: 1;
@@ -133,7 +133,7 @@
 .u-keys .pk-gh,
 .u-keys .pk-badge,
 .u-keys .pk-mark {
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .u-key.empty svg {
   color: var(--dim);
@@ -231,7 +231,7 @@
   min-width: 0;
   height: 64px;
   box-sizing: border-box;
-  border-radius: 14px;
+  border-radius: var(--r-14);
 }
 .u-key.deck-tile.key-tile {
   height: 64px;
@@ -241,10 +241,10 @@
   justify-content: center;
   gap: 4px;
   padding: 0 6px;
-  font: 500 16px/1 var(--disp);
+  font: 500 var(--fs-16)/1 var(--disp);
 }
 .u-key.empty {
-  border: 1px dashed rgba(255, 255, 255, 0.22);
+  border: 1px dashed var(--white-24);
 }
 .u-key-l {
   max-width: 100%;
@@ -255,7 +255,7 @@
 .u-keys-line {
   min-height: 24px;
   margin-top: 6px;
-  font: 400 16px/24px var(--body);
+  font: 400 var(--fs-16)/24px var(--body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -296,7 +296,7 @@
   align-items: center;
   gap: 10px;
   padding: 0 14px 0 20px;
-  border-radius: 20px;
+  border-radius: var(--r-22);
   background: rgba(14, 9, 36, 0.84);
   border: 1px solid rgba(150, 130, 255, 0.26);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.4);
@@ -332,12 +332,12 @@
   justify-content: center;
 }
 .u-nu-cap {
-  font: 600 16px/18px var(--disp);
+  font: 600 var(--fs-16)/18px var(--disp);
   letter-spacing: 0.22em;
   color: #b9b3dc;
 }
 .u-nu-big {
-  font: 600 34px/42px var(--disp);
+  font: 600 var(--fs-big-34)/42px var(--disp);
   color: #bff7f2;
   text-shadow: 0 0 18px rgba(31, 211, 200, 0.45);
   white-space: nowrap;
@@ -346,7 +346,7 @@
 }
 /* No meeting to count down to ("No meetings ahead", "Calendar not available"): a smaller line, so the info column keeps its room. */
 .u-nu-big.quiet {
-  font: 600 22px/42px var(--disp);
+  font: 600 var(--fs-22)/42px var(--disp);
 }
 .u-nu-tipwrap {
   flex: none;
@@ -371,7 +371,7 @@
 }
 .u-nu-title {
   min-width: 0;
-  font: 700 20px/1.1 var(--disp);
+  font: 700 var(--fs-20)/1.1 var(--disp);
   color: var(--tx);
   overflow-wrap: normal;
 }
@@ -387,7 +387,7 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font: 600 16px/1 var(--body);
+  font: 600 var(--fs-16)/1 var(--body);
   color: var(--tx);
   background: rgba(120, 100, 220, 0.55);
   border: 1px solid rgba(14, 9, 36, 0.9);
@@ -396,7 +396,7 @@
   margin-left: 0;
 }
 .u-nu-l2 {
-  font: 400 16px/22px var(--body);
+  font: 400 var(--fs-16)/22px var(--body);
   color: #b9b3dc;
   white-space: nowrap;
   overflow: hidden;
@@ -406,11 +406,11 @@
   flex: none;
   height: 48px;
   padding: 0 20px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font: 600 18px/1 var(--disp);
+  font: 600 var(--fs-18)/1 var(--disp);
   white-space: nowrap;
   cursor: pointer;
   border: 1px solid;

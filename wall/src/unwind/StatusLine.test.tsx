@@ -15,6 +15,7 @@ import { HoverTipLayer, resetTip, TIP_DELAY_MS, TIP_REFRESH_MS } from '../ui/Hov
 import { StatusLine, STATUS_POLL_MS } from './StatusLine';
 import { needsCard, statusCard, statusMarks, STATUS_MAX_DOTS, type FocusSeen, type StatusSummary } from './model';
 import { drawnLine, statusLine, statusParts } from './statusTestUtil';
+import { withSteps } from '../styles/sheetText';
 
 usePacificTime();
 
@@ -424,7 +425,7 @@ it('draws no timers of its own: exactly the helper poll on top of the shared sec
   }
 });
 
-const ALL_CSS = readFileSync('src/styles/unwind.css', 'utf8');
+const ALL_CSS = withSteps(readFileSync('src/styles/unwind.css', 'utf8'));
 /** Only the status line's rules (the rest of the file animates other things). */
 const CSS = ALL_CSS.slice(ALL_CSS.indexOf('/* The status line along the bottom'), ALL_CSS.indexOf('/* Centre: tabs, then now playing. */'));
 const rule = (selector: string) => CSS.match(new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`))?.[2] ?? '';
