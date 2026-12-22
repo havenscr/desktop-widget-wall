@@ -25,10 +25,16 @@
 ; CLI is updated. The fix is that an upgrade never shows that page, so the new files go over
 ; the old ones, as a silent upgrade always did. Installing the same version again, going back
 ; to an older one, replacing an MSI and a real uninstall all keep Tauri's own behaviour.
+;
+; An upgrade into another folder installs there first and takes the old copy away only after
+; that, so a new folder that cannot be written never costs the working copy. It deletes the old
+; program itself and does not run the old uninstaller, which would delete the uninstall entry
+; the new copy has just written.
 
 Var RidgelineOldDir
 Var RidgelineOldRun
-; The folder of the installed Ridgeline, only when this upgrade goes to another folder.
+; The folder of the installed Ridgeline, only when an upgrade goes to another folder; emptied
+; again when the old program turns out to be still there afterwards.
 Var RidgelineMovedDir
 
 ; Runs once before the first page, never in a silent install (which has no pages to skip).
@@ -129,25 +135,23 @@ Var RidgelineMovedDir
     ${EndIf}
   ${EndIf}
 
-  ; An upgrade into another folder: take the program out of the old folder, or the old copy
-  ; stays there. Silent and in update mode, so data, sign-ins and the Run value are kept.
+  ; An upgrade into another folder: remember the old one. Read here, before the new entry
+  ; replaces it; NSIS_HOOK_POSTINSTALL does the rest.
   StrCpy $RidgelineMovedDir ""
   ReadRegStr $0 SHCTX "${UNINSTKEY}" "UninstallString"
   ReadRegStr $1 SHCTX "${MANUPRODUCTKEY}" ""
-  ${If} $1 != ""
+  ReadRegStr $2 SHCTX "${UNINSTKEY}" "DisplayVersion"
+  nsis_tauri_utils::SemverCompare "${VERSION}" "$2"
+  Pop $2
+  ${If} $2 = 1
+  ${AndIf} $1 != ""
   ${AndIf} $1 != $INSTDIR
   ${AndIf} $0 == "$\"$1\uninstall.exe$\""
   ${AndIf} ${FileExists} "$1\uninstall.exe"
     StrCpy $RidgelineMovedDir "$1"
-    ClearErrors
-    ExecWait '$0 /S /UPDATE _?=$1' $2
-    ${If} ${Errors}
-    ${OrIf} $2 <> 0
-      DetailPrint "The previous copy of ${PRODUCTNAME} could not be removed from $1"
-    ${Else}
-      Delete "$1\uninstall.exe"
-      RMDir "$1"
-    ${EndIf}
+    ; Tauri's own check for the running app looks in the new folder only. This one asks first,
+    ; and closes the app without asking in a silent or passive run. It overwrites $0 to $3.
+    !insertmacro CheckIfAppIsRunning "$RidgelineMovedDir\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
   ${EndIf}
 
   Pop $3
@@ -162,21 +166,53 @@ Var RidgelineMovedDir
   Push $2
   Push $3
 
-  ; The sign-in Run value stays as it is, unless it is only the path of this program at a place
-  ; the upgrade left (another folder, or an MSI install that was removed): then it follows.
-  ; A value with extra arguments, or for another program that still exists, is left alone.
-  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
-  StrCpy $1 $0
-  StrCpy $2 $0 1
-  StrCpy $3 $0 1 -1
-  ${If} $2 == "$\""
-  ${AndIf} $3 == "$\""
-    StrCpy $1 $0 -1 1
+  ${If} $RidgelineMovedDir != ""
+    ; Move the old program aside first: if the new one goes with it, both paths are the same
+    ; folder (a junction, a short name), and it goes back. It also goes back when it cannot be
+    ; deleted, or when the new program was never written.
+    StrCpy $0 "$RidgelineMovedDir\${MAINBINARYNAME}.exe"
+    Rename "$0" "$0.old"
+    ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+      Delete "$0.old"
+    ${EndIf}
+    ${If} ${FileExists} "$0.old"
+      Rename "$0.old" "$0"
+    ${EndIf}
+    ${If} ${FileExists} "$0"
+    ${OrIf} ${FileExists} "$0.old"
+      DetailPrint "The previous copy of ${PRODUCTNAME} was left in $RidgelineMovedDir"
+      StrCpy $RidgelineMovedDir ""
+    ${Else}
+      ; Tauri puts the licence files, this app's only resources, in _up_.
+      RMDir /r "$RidgelineMovedDir\_up_"
+      Delete "$RidgelineMovedDir\uninstall.exe"
+      RMDir "$RidgelineMovedDir"
+    ${EndIf}
   ${EndIf}
-  ${GetFileName} "$1" $2
-  ${If} $2 == "${MAINBINARYNAME}.exe"
-    ${If} $1 == "$RidgelineMovedDir\${MAINBINARYNAME}.exe"
-    ${OrIfNot} ${FileExists} "$1"
+
+  ; The sign-in Run value stays as it is, unless the program it starts is gone: then it follows.
+  ; After a proven move, a value that starts with the quoted old path keeps its arguments.
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+  StrCpy $1 "$\"$RidgelineMovedDir\${MAINBINARYNAME}.exe$\" "
+  StrLen $2 $1
+  StrCpy $3 $0 $2
+  ${If} $RidgelineMovedDir != ""
+  ${AndIf} $3 == $1
+    StrCpy $3 $0 "" $2
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $3"
+  ${Else}
+    ; Only the path of this program, quoted or not, at a place where it no longer is (the folder
+    ; left above, or an MSI install that was removed). Anything else is left alone.
+    StrCpy $1 $0
+    StrCpy $2 $0 1
+    StrCpy $3 $0 1 -1
+    ${If} $2 == "$\""
+    ${AndIf} $3 == "$\""
+      StrCpy $1 $0 -1 1
+    ${EndIf}
+    ${GetFileName} "$1" $2
+    ${If} $2 == "${MAINBINARYNAME}.exe"
+    ${AndIfNot} ${FileExists} "$1"
       WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
     ${EndIf}
   ${EndIf}
