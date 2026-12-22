@@ -15,7 +15,7 @@
 }
 .rib {
   position: relative;
-  border-radius: 24px;
+  border-radius: var(--r-26);
   overflow: hidden;
   background: rgba(8, 6, 24, 0.66);
   border: 1px solid var(--line);
@@ -67,7 +67,7 @@
   gap: 4px;
   height: 22px;
   padding: 0 7px;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   background: rgba(8, 6, 24, 0.66);
   border: 1px solid var(--line);
   color: var(--amber);
@@ -126,7 +126,7 @@
   top: 33px;
   height: 30px;
   box-sizing: border-box;
-  border-radius: 9px;
+  border-radius: var(--r-10);
   padding: 0 10px;
   font: 400 17px/28px var(--body);
   white-space: nowrap;
@@ -156,13 +156,13 @@
    lanes keep a smaller title, three are thin bars with the title in the hover. */
 .rib .ev.s2 {
   padding: 0 7px;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   font-size: 13px;
   line-height: 14px;
 }
 .rib .ev.s3 {
   padding: 0;
-  border-radius: 4px;
+  border-radius: var(--r-6);
   font-size: 0;
 }
 /* A name too long for its chip, or a narrow chip's, written beside it in the chip's type when the track is empty. */
@@ -342,7 +342,7 @@
   letter-spacing: 0.06em;
   background: #fff;
   color: #0b0822;
-  border-radius: 7px;
+  border-radius: var(--r-8);
   padding: 4px 8px;
   white-space: nowrap;
 }
@@ -403,7 +403,7 @@
   height: 13px;
   box-sizing: border-box;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   background: rgba(154, 123, 255, 0.13);
   border: 1px solid rgba(154, 123, 255, 0.34);
   color: #cfc4f5;
@@ -526,7 +526,7 @@
   height: 22px;
   padding: 0 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   background: none;
   font: 500 16px/22px var(--body);
   color: var(--tx);
@@ -546,7 +546,7 @@
   margin-right: 8px;
   padding: 0 9px;
   border: 1px solid #ff6b81;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   background: rgba(255, 77, 109, 0.2);
   font: 600 16px/20px var(--disp);
   color: #ffd0d8;
@@ -631,7 +631,7 @@
   top: -17px;
   height: 36px;
   box-sizing: border-box;
-  border-radius: 24px 24px 0 0;
+  border-radius: var(--r-26) var(--r-26) 0 0;
   background: linear-gradient(180deg, rgba(53, 230, 234, 0.08), rgba(53, 230, 234, 0.34));
   border-bottom: 2px solid var(--cyan);
   box-shadow: 0 -8px 26px -8px rgba(53, 230, 234, 0.55);
@@ -661,7 +661,7 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   background: rgb(17, 13, 40);
   border: 1px solid rgba(220, 211, 251, 0.42);
   color: var(--tx);
@@ -681,7 +681,7 @@
 .day-lip.open .lip-pill {
   top: 1px;
   height: 28px;
-  border-radius: 14px;
+  border-radius: var(--r-pill);
   padding: 0 16px;
 }
 .day-lip.open .lip-t,
@@ -699,7 +699,7 @@
 .day-lip:focus-visible .lip-pill {
   top: -13px;
   height: 28px;
-  border-radius: 14px;
+  border-radius: var(--r-pill);
   padding: 0 16px;
   border-color: transparent;
   color: #fff;
@@ -778,7 +778,7 @@
   display: flex;
   flex-direction: column;
   padding: 14px 28px 16px;
-  border-radius: 24px;
+  border-radius: var(--r-26);
   background: rgb(14, 11, 34);
   border: 1px solid var(--line);
   box-shadow: 0 -18px 50px -20px rgba(2, 1, 10, 0.9);
@@ -803,7 +803,7 @@ button.dd-k.link {
   padding: 0 10px;
   height: 32px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: rgba(255, 255, 255, 0.04);
   cursor: pointer;
 }
@@ -818,7 +818,7 @@ button.dd-k.link:hover {
 .dd-allday {
   height: 24px;
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   background: rgba(154, 123, 255, 0.13);
   border: 1px solid rgba(154, 123, 255, 0.34);
   color: #cfc4f5;
@@ -837,7 +837,7 @@ button.dd-k.link:hover {
   gap: 6px;
   height: 34px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.05);
   color: var(--dim);
@@ -909,7 +909,7 @@ button.dd-k.link:hover {
   align-items: baseline;
   gap: 2px 10px;
   padding: 5px 10px;
-  border-radius: 9px;
+  border-radius: var(--r-10);
   background: rgba(154, 123, 255, 0.22);
   border: 1px solid rgba(154, 123, 255, 0.55);
   color: #e4dcff;
@@ -990,7 +990,7 @@ button.dd-k.link:hover {
   flex: none;
   height: 24px;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: var(--r-8);
   border: 1px solid rgba(53, 230, 234, 0.5);
   background: rgba(53, 230, 234, 0.14);
   color: var(--cyan);
@@ -1126,7 +1126,7 @@ button.dd-k.link:hover {
   width: 160px;
   box-sizing: border-box;
   height: 24px;
-  border-radius: 12px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: var(--dim);
@@ -1216,7 +1216,7 @@ button.dd-k.link:hover {
   display: flex;
   flex-direction: column;
   padding: 16px 26px 12px;
-  border-radius: 22px;
+  border-radius: var(--r-22);
   background: rgb(14, 11, 34);
   border: 1px solid var(--line);
   box-shadow: 0 18px 50px -12px rgba(2, 1, 10, 0.9);
@@ -1279,7 +1279,7 @@ button.dd-k.link:hover {
 .at-seg {
   display: flex;
   padding: 3px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: rgba(10, 7, 28, 0.6);
 }
@@ -1289,7 +1289,7 @@ button.dd-k.link:hover {
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-pill);
   background: none;
   color: var(--dim);
   font: 600 16px/1 var(--disp);
@@ -1317,7 +1317,7 @@ button.dd-k.link:hover {
   padding: 0 8px;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: none;
   font: 400 16px/1 var(--body);
   color: var(--dim);
@@ -1347,7 +1347,7 @@ button.dd-k.link:hover {
   width: 308px;
   box-sizing: border-box;
   padding: 10px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: rgb(22, 18, 48);
   border: 1px solid var(--line);
   box-shadow: 0 14px 36px -10px rgba(2, 1, 10, 0.9);
@@ -1379,7 +1379,7 @@ button.dd-k.link:hover {
   position: relative;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   background: none;
   font: 400 16px/1 var(--body);
   color: var(--faint);
@@ -1601,7 +1601,7 @@ button.dd-k.link:hover {
 .at-row.skel .at-track {
   height: 12px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.06);
 }
 .at-row.skel .at-name {

@@ -29,7 +29,7 @@
   height: 32px;
   padding: 0 12px;
   margin: 0;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   font: 600 16px/1 var(--body);
@@ -73,7 +73,7 @@
   height: 26px;
   padding: 0 8px;
   box-sizing: border-box;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   background: rgba(53, 230, 234, 0.16);
   font: 600 16px/1 var(--disp);
   letter-spacing: 0.06em;
@@ -124,7 +124,7 @@
   flex-direction: column;
   box-sizing: border-box;
   padding: 10px;
-  border-radius: 16px;
+  border-radius: var(--r-18);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.016)), rgb(13, 10, 34);
   border: 1px solid var(--line);
   box-shadow: 0 18px 50px -10px rgba(2, 1, 10, 0.9);
@@ -160,7 +160,7 @@
   width: 100%;
   height: 40px;
   padding: 0 8px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   font: 19px/1 var(--body);
   color: var(--tx);
   min-width: 0;
@@ -217,7 +217,7 @@
   flex: none;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   display: grid;
   place-items: center;
   border: 1px dashed rgba(170, 150, 255, 0.5);
@@ -249,7 +249,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
   font: 600 16px/1 var(--body);
   color: var(--tx);
@@ -268,7 +268,7 @@
   display: grid;
   place-items: center;
   border: 2px dashed rgba(220, 211, 251, 0.5);
-  border-radius: 9px;
+  border-radius: var(--r-10);
   color: var(--dim);
 }
 .w-pin-tile.here {
@@ -325,7 +325,7 @@
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   display: grid;
   place-items: center;
   color: var(--dim);
@@ -369,7 +369,7 @@
   gap: 6px;
   height: 32px;
   padding: 0 12px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   font: 600 16px/1 var(--body);
@@ -498,7 +498,7 @@
   max-width: 506px;
   height: 40px;
   padding: 0 6px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   min-width: 0;
   flex: none;
   color: var(--tx);
@@ -591,7 +591,7 @@ button.own-v.bad {
 .own-thumb {
   display: block;
   flex: none;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   object-fit: cover;
   background: rgba(255, 255, 255, 0.08);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
@@ -626,7 +626,7 @@ button.own-v.bad {
   width: 474px;
   height: 56px;
   padding: 0 8px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgb(30, 24, 66);
   border: 1px solid rgba(83, 230, 235, 0.55);
   box-shadow: 0 14px 34px -6px rgba(2, 1, 10, 0.9);
@@ -663,7 +663,7 @@ button.own-v.bad {
   justify-content: center;
   gap: 6px;
   height: 36px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px dashed rgba(170, 150, 255, 0.42);
   background: rgba(255, 255, 255, 0.03);
   font: 500 16px/1 var(--body);
@@ -708,7 +708,7 @@ button.own-v.bad {
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   display: grid;
   place-items: center;
   color: #a39bc6;
@@ -777,7 +777,7 @@ button.own-v.bad {
   gap: 8px;
   height: 42px;
   padding: 0 16px;
-  border-radius: 21px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(170, 150, 255, 0.3);
   background: rgba(8, 6, 26, 0.7);
   font: 500 17px/1 var(--body);
@@ -861,13 +861,13 @@ button.own-v.bad {
   height: 32px;
   /* Drawn inside, so each button keeps the full 32 px. */
   box-shadow: inset 0 0 0 1px var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-10);
 }
 /* The clear 3 px border (the box's line and a 2 px gap) leaves each button its own corners, so no ring is cut. */
 .ws-seg button {
   box-sizing: border-box;
   border: 3px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background-clip: padding-box;
   width: 36px;
   height: 32px;
@@ -883,7 +883,7 @@ button.own-v.bad {
   display: grid;
   place-items: center;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-10);
   color: var(--tx);
 }
 /* The switch clips what is outside it: the ring is drawn inside each button. */
@@ -900,7 +900,7 @@ button.own-v.bad {
   padding: 0 12px;
   flex: none;
   box-sizing: border-box;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
   font: 600 16px/1 var(--body);
   color: var(--tx);
@@ -931,7 +931,7 @@ button.own-v.bad {
 .ws-scroll:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: -2px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
 }
 .ws-scroll.more {
   -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 34px), rgba(0, 0, 0, 0.25));
@@ -968,7 +968,7 @@ button.own-v.bad {
   padding: 0;
   text-align: left;
   color: var(--tx);
-  border-radius: 10px;
+  border-radius: var(--r-10);
 }
 button.ws-play {
   cursor: pointer;
@@ -991,7 +991,7 @@ button.ws-play[aria-disabled='true'] {
 .ws-grid .ws-thumb {
   width: 100%;
   aspect-ratio: 16 / 9;
-  border-radius: 10px;
+  border-radius: var(--r-10);
 }
 .ws-thumb img {
   width: 100%;
@@ -1004,7 +1004,7 @@ button.ws-play[aria-disabled='true'] {
   right: 6px;
   bottom: 6px;
   padding: 1px 7px;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   background: rgba(0, 0, 0, 0.75);
   font: 600 16px/1.25 var(--body);
   font-variant-numeric: tabular-nums;
@@ -1052,7 +1052,7 @@ button.ws-play[aria-disabled='true'] {
   height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   color: #fff;
   background: rgba(10, 7, 30, 0.82);
   opacity: 0.5;
@@ -1135,7 +1135,7 @@ button.ws-play[aria-disabled='true'] {
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgba(255, 255, 255, 0.04);
 }
 .wsc .w-chpic,
@@ -1174,7 +1174,7 @@ button.ws-play[aria-disabled='true'] {
   height: 36px;
   padding: 0 14px 0 12px;
   box-sizing: border-box;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
   font: 600 16px/1 var(--body);
   color: var(--tx);
@@ -1197,7 +1197,7 @@ button.ws-play[aria-disabled='true'] {
   height: 36px;
   /* Pulled toward Follow and into the card's padding so "Following" still leaves the counts two lines (205 px). */
   margin: 0 -10px 0 -8px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   color: var(--tx);
 }
 .wsc-open:hover {
@@ -1234,7 +1234,7 @@ button.ws-play[aria-disabled='true'] {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   cursor: pointer;
 }
 .ws-ch:hover {
@@ -1260,7 +1260,7 @@ button.ws-play[aria-disabled='true'] {
   width: 40px;
   height: 40px;
   box-sizing: border-box;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
   color: var(--tx);
 }
@@ -1314,7 +1314,7 @@ button.ws-play[aria-disabled='true'] {
 .wcp-tab {
   height: 32px;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   font: 600 16px/1 var(--body);
   color: rgba(255, 255, 255, 0.62);
   white-space: nowrap;
@@ -1348,7 +1348,7 @@ button.ws-play[aria-disabled='true'] {
   min-width: 0;
   text-align: left;
   color: var(--tx);
-  border-radius: 10px;
+  border-radius: var(--r-10);
   cursor: pointer;
 }
 .wcp-play[aria-disabled='true'] {
@@ -1367,7 +1367,7 @@ button.ws-play[aria-disabled='true'] {
   width: 100%;
   height: 128px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   background: rgba(255, 255, 255, 0.05);
 }
 .wcp-thumb img {
@@ -1382,7 +1382,7 @@ button.ws-play[aria-disabled='true'] {
   right: 7px;
   bottom: 7px;
   padding: 3px 7px;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   background: rgba(6, 5, 16, 0.86);
   font: 600 16px/1 var(--body);
   color: #fff;
@@ -1433,7 +1433,7 @@ button.ws-play[aria-disabled='true'] {
   padding: 0;
   text-align: left;
   color: var(--tx);
-  border-radius: 10px;
+  border-radius: var(--r-10);
   cursor: pointer;
 }
 .wsp-play[aria-disabled='true'] {
@@ -1452,7 +1452,7 @@ button.ws-play[aria-disabled='true'] {
   right: 10px;
   top: -4px;
   height: 4px;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--r-6) var(--r-6) 0 0;
   background: rgba(255, 255, 255, 0.22);
 }
 .wsp-thumb {
@@ -1460,7 +1460,7 @@ button.ws-play[aria-disabled='true'] {
   width: 100%;
   height: 100px;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: rgba(255, 255, 255, 0.05);
 }
 .wsp-thumb img {
@@ -1480,7 +1480,7 @@ button.ws-play[aria-disabled='true'] {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  border-radius: 0 10px 10px 0;
+  border-radius: 0 var(--r-10) var(--r-10) 0;
   background: rgba(10, 7, 30, 0.72);
   color: #fff;
   font: 400 16px/1.2 var(--body);
@@ -1527,7 +1527,7 @@ button.ws-play[aria-disabled='true'] {
   align-items: center;
   gap: 6px;
   padding: 1px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   border: 1px solid #ff4d6d;
   background: rgba(255, 0, 51, 0.16);
   color: #ffb3c1;
@@ -1540,7 +1540,7 @@ button.ws-play[aria-disabled='true'] {
   align-items: flex-start;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgba(255, 255, 255, 0.05);
   font: 16px/1.35 var(--body);
   color: var(--dim);
@@ -1666,7 +1666,7 @@ button.ws-play[aria-disabled='true'] {
   gap: 6px;
   flex: none;
   padding: 0 12px;
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.04);
   color: var(--tx);
@@ -1850,14 +1850,14 @@ button.ws-play[aria-disabled='true'] {
   height: 32px;
   box-sizing: border-box;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: rgba(255, 255, 255, 0.06);
 }
 /* The clear 2 px border is the gap round the cell's own corners: the cell keeps its 40 px and no ring is cut. */
 .w-modecell {
   box-sizing: border-box;
   border: 2px solid transparent;
-  border-radius: 9px;
+  border-radius: calc(var(--r-10) - 1px);
   background-clip: padding-box;
   display: grid;
   place-items: center;
@@ -1898,7 +1898,7 @@ button.ws-play[aria-disabled='true'] {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: var(--r-8);
 }
 .w-thumbpic.w-mosaic {
   display: grid;
@@ -2073,7 +2073,7 @@ button.ws-play[aria-disabled='true'] {
   right: 6px;
   bottom: 6px;
   padding: 1px 6px;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   font: 600 16px/22px var(--body);
   color: var(--tx);
   background: rgba(10, 7, 28, 0.88);
@@ -2103,7 +2103,7 @@ button.ws-play[aria-disabled='true'] {
   top: 6px;
   background: rgba(10, 7, 28, 0.88);
   padding: 1px 6px;
-  border-radius: 6px;
+  border-radius: var(--r-6);
 }
 .w-list.m-large .w-row.on .w-play {
   background: none;
@@ -2139,7 +2139,7 @@ button.ws-play[aria-disabled='true'] {
 .w-ghead:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 0;
-  border-radius: 8px;
+  border-radius: var(--r-8);
 }
 .w-gchev {
   flex: none;
@@ -2179,7 +2179,7 @@ button.ws-play[aria-disabled='true'] {
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: var(--tx);
@@ -2204,7 +2204,7 @@ button.ws-play[aria-disabled='true'] {
   height: 630px;
   box-sizing: border-box;
   z-index: 70;
-  border-radius: 22px;
+  border-radius: var(--r-22);
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: #0e0b22;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
@@ -2247,7 +2247,7 @@ button.ws-play[aria-disabled='true'] {
   color: var(--tx);
   background: #120e28;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 12px;
+  border-radius: var(--r-12);
 }
 .lib-filter:focus-visible {
   outline: 3px solid var(--cyan);
@@ -2270,7 +2270,7 @@ button.ws-play[aria-disabled='true'] {
 }
 .lib-sort .w-sortchip {
   height: 44px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: #16122e;
   border-color: rgba(255, 255, 255, 0.18);
 }
@@ -2295,7 +2295,7 @@ button.ws-play[aria-disabled='true'] {
   height: 44px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: #16122e;
   color: var(--tx);
@@ -2334,7 +2334,7 @@ button.ws-play[aria-disabled='true'] {
   align-items: center;
   gap: 10px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   color: var(--tx);
   text-align: left;
 }
@@ -2521,7 +2521,7 @@ button.ws-play[aria-disabled='true'] {
 }
 .lib .lib-grid .w-row:hover {
   background: rgba(255, 255, 255, 0.07);
-  border-radius: 10px;
+  border-radius: var(--r-10);
 }
 .lib .lib-grid.m-large .w-row:hover {
   background: none;
@@ -2579,7 +2579,7 @@ button.ws-play[aria-disabled='true'] {
   padding: 5px 0;
   text-align: left;
   color: var(--tx);
-  border-radius: 10px;
+  border-radius: var(--r-10);
   cursor: pointer;
 }
 .wh-play[aria-disabled='true'] {
@@ -2609,7 +2609,7 @@ button.ws-play[aria-disabled='true'] {
   width: 80px;
   height: 45px;
   overflow: hidden;
-  border-radius: 7px;
+  border-radius: var(--r-8);
   background: rgba(255, 255, 255, 0.05);
 }
 .wh-thumb img {
@@ -2627,7 +2627,7 @@ button.ws-play[aria-disabled='true'] {
   left: 4px;
   top: 4px;
   padding: 0 6px;
-  border-radius: 5px;
+  border-radius: var(--r-6);
   background: rgba(0, 0, 0, 0.78);
   color: #fff;
   font: 700 16px/1.2 var(--body);
@@ -2703,7 +2703,7 @@ button.ws-play[aria-disabled='true'] {
   height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   color: #fff;
   background: rgba(53, 230, 234, 0.2);
   border: 1px solid rgba(53, 230, 234, 0.45);
@@ -2744,7 +2744,7 @@ button.ws-play[aria-disabled='true'] {
   display: inline-flex;
   gap: 4px;
   padding: 3px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
@@ -2754,7 +2754,7 @@ button.ws-play[aria-disabled='true'] {
   gap: 7px;
   height: 34px;
   padding: 0 14px;
-  border-radius: 9px;
+  border-radius: var(--r-8);
   font: 400 16px/1 var(--body);
   color: rgba(255, 255, 255, 0.72);
   white-space: nowrap;
@@ -2792,7 +2792,7 @@ button.ws-play[aria-disabled='true'] {
   gap: 14px;
   min-height: 54px;
   padding: 0 6px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
 }
 .whs-item:hover,
 .whs-item:focus-within {
@@ -2810,7 +2810,7 @@ button.ws-play[aria-disabled='true'] {
   box-sizing: border-box;
   text-align: left;
   color: var(--tx);
-  border-radius: 10px;
+  border-radius: var(--r-10);
   cursor: pointer;
 }
 .whs-ico {
@@ -2818,7 +2818,7 @@ button.ws-play[aria-disabled='true'] {
   height: 44px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: rgba(255, 255, 255, 0.06);
   color: #5eead4;
 }
@@ -2849,7 +2849,7 @@ button.ws-play[aria-disabled='true'] {
   height: 36px;
   display: grid;
   place-items: center;
-  border-radius: 9px;
+  border-radius: var(--r-10);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: rgba(255, 255, 255, 0.75);
 }
@@ -2887,7 +2887,7 @@ button.ws-play[aria-disabled='true'] {
   flex: none;
   height: 34px;
   padding: 0 12px;
-  border-radius: 9px;
+  border-radius: var(--r-10);
   border: 1px solid rgba(255, 255, 255, 0.14);
   font: 400 16px/1 var(--body);
   color: rgba(255, 255, 255, 0.8);
@@ -2918,7 +2918,7 @@ button.ws-play[aria-disabled='true'] {
   font: inherit;
   padding: 0 6px;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 5px;
+  border-radius: var(--r-6);
   color: #e6fffb;
 }
 
@@ -2972,7 +2972,7 @@ button.ws-play[aria-disabled='true'] {
   box-sizing: border-box;
   height: 24px;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   font: 600 16px/1 var(--disp);
   letter-spacing: 0.04em;
   white-space: nowrap;
@@ -3046,7 +3046,7 @@ button.ws-play[aria-disabled='true'] {
   width: 100%;
   min-height: 56px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   text-align: left;
   color: var(--tx);
 }
@@ -3117,7 +3117,7 @@ button.ws-play[aria-disabled='true'] {
   z-index: 80;
   box-sizing: border-box;
   padding: 14px;
-  border-radius: 16px;
+  border-radius: var(--r-18);
   background: #1a0e33;
   border: 2px solid #00e5ff;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
@@ -3130,7 +3130,7 @@ button.ws-play[aria-disabled='true'] {
   width: 100%;
   height: 44px;
   padding: 0 12px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: #0f0722;
   border: 2px solid #3b2a63;
   color: #fff;
@@ -3159,7 +3159,7 @@ button.ws-play[aria-disabled='true'] {
   height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--r-10);
   background: #24154a;
   color: #e9e3ff;
   cursor: pointer;
@@ -3223,7 +3223,7 @@ button.ws-play[aria-disabled='true'] {
   height: 44px;
   padding: 0 10px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--r-10);
   background: none;
   color: #ffb3c1;
   font: inherit;
@@ -3248,7 +3248,7 @@ button.ws-play[aria-disabled='true'] {
   height: 44px;
   padding: 0 20px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--r-10);
   background: #00e5ff;
   color: #10062a;
   font: inherit;
@@ -3280,7 +3280,7 @@ button.ws-play[aria-disabled='true'] {
   height: 44px;
   margin-top: auto;
   border-top: 1px solid var(--line);
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 var(--r-8) var(--r-8);
 }
 /* In the small view the dots are taller than their line: 2 px more air under the title. */
 .m-small .w-sub.has-dots {
@@ -3323,7 +3323,7 @@ button.ws-play[aria-disabled='true'] {
   width: 20px;
   height: 20px;
   border: 2px solid rgba(220, 211, 251, 0.6);
-  border-radius: 5px;
+  border-radius: var(--r-6);
 }
 .w-tick.on .w-tickbox {
   color: #10062a;
@@ -3350,7 +3350,7 @@ button.ws-play[aria-disabled='true'] {
   display: flex;
   flex-direction: column;
   padding: 14px;
-  border-radius: 16px;
+  border-radius: var(--r-18);
   background: #1a0e33;
   border: 2px solid #00e5ff;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
@@ -3406,7 +3406,7 @@ button.ws-play[aria-disabled='true'] {
   height: 48px;
   box-sizing: border-box;
   border: 2px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: #24154a;
 }
 .w-tagrow.on {
@@ -3421,7 +3421,7 @@ button.ws-play[aria-disabled='true'] {
   height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   background: none;
   color: inherit;
   font: inherit;

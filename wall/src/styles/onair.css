@@ -23,7 +23,7 @@
   gap: 10px;
   height: 40px;
   padding: 0 18px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
   font: 600 18px/1 var(--body);
   color: var(--dim);
@@ -45,7 +45,7 @@
   height: 32px;
   padding: 0 14px;
   font-size: 16px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
 }
 .oa-btn:hover:not([aria-disabled='true']) {
   border-color: rgba(53, 230, 234, 0.55);
@@ -159,7 +159,7 @@
   align-items: center;
   gap: 14px;
   padding: 0 12px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   text-align: left;
   transition: background 160ms ease;
 }
@@ -233,7 +233,7 @@
   align-items: flex-start;
   gap: 8px;
   padding: 14px 12px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: rgba(10, 7, 28, 0.45);
   border: 1px dashed rgba(183, 175, 214, 0.35);
 }
@@ -323,7 +323,7 @@
   align-items: center;
   justify-content: center;
   margin-top: calc(var(--oa-note) * 0.65 - 11px);
-  border-radius: 6px;
+  border-radius: var(--r-6);
   border: 2px solid var(--cyan);
   color: #06041a;
 }
@@ -366,7 +366,7 @@
 .oa-md-code {
   font: 600 0.9em/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
   padding: 2px 7px;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   background: rgba(255, 255, 255, 0.1);
   letter-spacing: 0;
 }
@@ -380,7 +380,7 @@
 .oa-md-link:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--r-6);
 }
 .oa-nonotes,
 .oa-help {
@@ -406,7 +406,7 @@
   font: 500 22px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
   color: var(--tx);
   background: rgba(255, 255, 255, 0.07);
-  border-radius: 8px;
+  border-radius: var(--r-8);
   padding: 3px 8px;
   margin-right: 6px;
 }

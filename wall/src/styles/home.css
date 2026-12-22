@@ -59,7 +59,7 @@
   height: 24px;
   padding: 0 12px;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: var(--r-pill);
   background: none;
   color: var(--dim);
   font: inherit;
@@ -86,7 +86,7 @@
   box-sizing: border-box;
   max-width: 560px;
   padding: 18px 24px;
-  border-radius: 22px;
+  border-radius: var(--r-22);
   border: 1px solid var(--line);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
   display: flex;
@@ -122,7 +122,7 @@
 .mood-skel {
   flex: none;
   height: 150px;
-  border-radius: 22px;
+  border-radius: var(--r-22);
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--line);
 }
@@ -146,7 +146,7 @@
   min-width: 0;
   min-height: 0;
   padding: 0;
-  border-radius: 20px;
+  border-radius: var(--r-22);
   border: 1px solid var(--line);
   background: #07051a;
   color: var(--tx);
@@ -219,7 +219,7 @@
   left: 14px;
   top: 12px;
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   background: var(--cyan);
   color: #06041a;
   font: 600 16px/1 var(--disp);
@@ -317,7 +317,7 @@
 .home .chore-open:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
 }
 /* The tick's tap area is the button itself: 52 wide and the row's full 44, so rows
    never share a hit area. The 28 px ring sits at its left. */
@@ -374,7 +374,7 @@
   font: 500 18px/1 var(--disp);
   color: var(--dim);
   background: rgba(255, 255, 255, 0.07);
-  border-radius: 10px;
+  border-radius: var(--r-10);
   padding: 6px 10px;
   white-space: nowrap;
 }
@@ -411,7 +411,7 @@
      work.css, and overrides the parts of its .tk3 rules it does not want. */
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
   border: 1px solid var(--line);
-  border-radius: 26px;
+  border-radius: var(--r-26);
   flex: none;
   gap: 8px;
   padding: 16px 22px;
@@ -527,7 +527,7 @@
   grid-template-columns: 1fr 160px;
 }
 .sound-skel-row span {
-  border-radius: 16px;
+  border-radius: var(--r-18);
   background: rgba(255, 255, 255, 0.04);
 }
 .sound-skel-line span:first-child {
@@ -609,7 +609,7 @@
   box-sizing: border-box;
   max-width: 100%;
   padding: 18px 24px;
-  border-radius: 22px;
+  border-radius: var(--r-22);
   border: 1px solid var(--line);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
   display: flex;
@@ -634,7 +634,7 @@
   /* Nearly solid, as Listen's card: the mountain behind never shows through the rows. */
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01)), rgba(10, 7, 28, 0.96);
   border: 1px solid var(--line);
-  border-radius: 26px;
+  border-radius: var(--r-26);
 }
 /* Not live: a veil dims what the card holds and its writes are off; the heading's amber line says why. The card itself
    stays solid, or the mountain shows through. A veil and not opacity, which would trap an open popup under the next row. */
@@ -685,7 +685,7 @@
   gap: 4px;
   overflow: hidden;
   padding: 10px 12px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.05);
   color: var(--tx);
@@ -740,7 +740,7 @@
   max-width: calc(100% - 24px);
   box-sizing: border-box;
   padding: 4px 8px;
-  border-radius: 7px;
+  border-radius: var(--r-8);
   font: 600 12px/1 var(--disp);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -769,7 +769,7 @@
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-radius: 16px;
+  border-radius: var(--r-18);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.04);
 }
@@ -788,7 +788,7 @@
   text-align: center;
   height: 38px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font: 500 19px/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
@@ -816,7 +816,7 @@
   gap: 8px;
   height: 44px;
   padding: 0 16px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: var(--tx);
@@ -892,7 +892,7 @@
 }
 .sound-slider input[type='range']::-webkit-slider-runnable-track {
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--r-6);
   background: linear-gradient(90deg, var(--mag), var(--amber) var(--fill), rgba(255, 255, 255, 0.12) var(--fill));
 }
 .sound-slider input[type='range']::-webkit-slider-thumb {
@@ -906,7 +906,7 @@
 }
 .sound-slider input[type='range']::-moz-range-track {
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--r-pill);
   background: linear-gradient(90deg, var(--mag), var(--amber) var(--fill), rgba(255, 255, 255, 0.12) var(--fill));
 }
 .sound-slider input[type='range']::-moz-range-thumb {
@@ -945,7 +945,7 @@
   padding: 16px 18px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), #0c0924;
   border: 1px solid rgba(53, 230, 234, 0.35);
-  border-radius: 22px;
+  border-radius: var(--r-22);
   box-shadow: 0 18px 50px -10px rgba(0, 0, 0, 0.7);
 }
 .sound-pop.right {
@@ -977,7 +977,7 @@
   justify-content: center;
   gap: 4px;
   padding: 8px 14px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.05);
   color: var(--tx);
@@ -1073,7 +1073,7 @@
   height: 40px;
   padding: 0;
   justify-content: center;
-  border-radius: 12px;
+  border-radius: var(--r-12);
 }
 .sound-sleep-opts {
   display: flex;
@@ -1089,7 +1089,7 @@
   align-items: center;
   gap: 12px;
   padding: 10px 14px 10px 18px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   border: 1px solid rgba(255, 194, 77, 0.55);
   background: #0c0924;
 }
@@ -1112,7 +1112,7 @@
   align-items: center;
   gap: 24px;
   padding: 24px 28px;
-  border-radius: 26px;
+  border-radius: var(--r-26);
   border: 1px solid var(--line);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
 }
@@ -1349,7 +1349,7 @@
 .mood-more {
   height: 24px;
   padding: 0 8px 0 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(53, 230, 234, 0.45);
   background: rgba(53, 230, 234, 0.08);
   color: var(--cyan);
@@ -1437,7 +1437,7 @@
   flex: 1;
   min-width: 0;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.16);
 }
 .nudge-fz {
@@ -1445,14 +1445,14 @@
   left: 0;
   top: 0;
   bottom: 0;
-  border-radius: 4px 0 0 4px;
+  border-radius: var(--r-6) 0 0 var(--r-6);
   background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0 3px, rgba(255, 255, 255, 0.06) 3px 6px);
 }
 .nudge-fill {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 var(--r-6) var(--r-6) 0;
   background: linear-gradient(90deg, rgba(53, 230, 234, 0.55), var(--cyan));
 }
 .nudge-tick {
@@ -1730,7 +1730,7 @@
   min-width: 0;
   /* 12 px at the sides, not 16: "Home Security" (136 px at 19 px) and "Devices and rules" need the 10 px this frees. */
   padding: 0 12px;
-  border-radius: 16px;
+  border-radius: var(--r-18);
   border: 1px solid rgba(53, 230, 234, 0.28);
   background: rgba(53, 230, 234, 0.07);
   color: var(--cyan);
@@ -1784,7 +1784,7 @@
   gap: 7px;
   min-width: 0;
   padding: 0 18px;
-  border-radius: 16px;
+  border-radius: var(--r-18);
   border: 1px solid rgba(255, 255, 255, 0.09);
   background: rgba(255, 255, 255, 0.03);
 }
@@ -1802,7 +1802,7 @@
   box-sizing: border-box;
   background: none;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   color: var(--tx);
   text-align: left;
   font: inherit;
@@ -1844,7 +1844,7 @@
   justify-content: center;
   gap: 8px;
   min-width: 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid rgba(53, 230, 234, 0.28);
   background: rgba(53, 230, 234, 0.08);
   color: var(--cyan);
@@ -1886,7 +1886,7 @@
   display: flex;
   flex-direction: column;
   padding: 12px 20px 10px;
-  border-radius: 26px;
+  border-radius: var(--r-26);
   background: #100c2c;
   border: 1px solid rgba(53, 230, 234, 0.3);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
@@ -1942,7 +1942,7 @@
   flex: none;
   min-height: 34px;
   padding: 0 8px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   font: 600 18px/1 var(--body);
   color: var(--cyan);
   white-space: nowrap;
@@ -2083,7 +2083,7 @@
   flex: none;
   width: 136px;
   height: 136px;
-  border-radius: 22px;
+  border-radius: var(--r-22);
   object-fit: cover;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
 }
@@ -2099,7 +2099,7 @@
 .np-slot {
   width: 136px;
   height: 136px;
-  border-radius: 22px;
+  border-radius: var(--r-22);
 }
 .np-slot {
   flex: none;
@@ -2114,7 +2114,7 @@
   width: 136px;
   height: 136px;
   padding: 0;
-  border-radius: 22px;
+  border-radius: var(--r-22);
   display: inline-grid;
   place-items: center;
   color: var(--cyan);
@@ -2276,7 +2276,7 @@
   height: 40px;
   padding: 0 0 0 12px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: none;
   font: 600 18px/1 var(--body);
   color: var(--cyan);
@@ -2300,7 +2300,7 @@
 .np-prog div {
   flex: 1;
   height: 6px;
-  border-radius: 6px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.13);
   position: relative;
   overflow: hidden;
@@ -2310,7 +2310,7 @@
   left: 0;
   top: 0;
   bottom: 0;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   background: linear-gradient(90deg, var(--mag), var(--cyan));
 }
 /* Both at once: two halves of 104 with a hairline between (video above, music under). */
@@ -2331,7 +2331,7 @@
   top: 6px;
   width: 92px;
   height: 92px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
 }
 .np-half .np-k {
   position: absolute;
@@ -2414,7 +2414,7 @@
 .sound-np.compact .sound-art {
   width: 64px;
   height: 64px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   box-shadow: none;
 }
 .sound-np.compact.both .np-line {
@@ -2487,7 +2487,7 @@
   width: auto;
   height: 40px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 14px;
+  border-radius: var(--r-14);
 }
 .np-ctl .np-rd.big {
   border-color: var(--cyan);
@@ -2517,7 +2517,7 @@
   align-items: center;
   gap: 8px;
   padding: 0 9px 0 4px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid rgba(53, 230, 234, 0.4);
   background: rgba(255, 255, 255, 0.05);
   cursor: pointer;
@@ -2549,7 +2549,7 @@
 .ml-main:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
 }
 .ml-word {
   min-width: 0;
@@ -2574,7 +2574,7 @@
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.14);
   cursor: pointer;
   transition: background 160ms ease;
@@ -2620,7 +2620,7 @@
   padding: 18px 20px 16px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), #0c0924;
   border: 1px solid rgba(53, 230, 234, 0.35);
-  border-radius: 22px;
+  border-radius: var(--r-22);
   box-shadow: 0 18px 50px -10px rgba(0, 0, 0, 0.7);
   cursor: default;
 }
@@ -2668,14 +2668,14 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.04);
 }
 .ml-seg-btn {
   height: 38px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: none;
   color: var(--tx);
   font: 500 17px/22px var(--body);
@@ -2779,7 +2779,7 @@
 .hs-row .st-preset {
   height: 34px;
   padding: 0 14px;
-  border-radius: 17px;
+  border-radius: var(--r-pill);
   font-size: 17px;
 }
 .hs-moods {
@@ -2817,7 +2817,7 @@
   padding: 14px 16px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), #0c0924;
   border: 1px solid rgba(53, 230, 234, 0.35);
-  border-radius: 22px;
+  border-radius: var(--r-22);
   box-shadow: 0 18px 50px -10px rgba(0, 0, 0, 0.7);
 }
 .hs-pop-row {
@@ -2827,7 +2827,7 @@
   display: flex;
   align-items: center;
   padding: 0 14px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.05);
   color: var(--tx);
@@ -2872,7 +2872,7 @@
   align-items: center;
   gap: 12px;
   padding: 0 14px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   border: 1px solid var(--line);
   background: linear-gradient(115deg, rgba(var(--c), 0.17), rgba(var(--c), 0.04) 55%, rgba(255, 255, 255, 0.04));
   color: var(--tx);
@@ -2900,7 +2900,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 14px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.06);
   color: #d9d2f5;
@@ -2925,7 +2925,7 @@
   padding: 8px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), #0c0924;
   border: 1px solid rgba(53, 230, 234, 0.45);
-  border-radius: 18px;
+  border-radius: var(--r-18);
   box-shadow: 0 18px 50px -10px rgba(0, 0, 0, 0.8);
 }
 .sound-fav-rows {
@@ -2943,7 +2943,7 @@
   gap: 10px;
   padding: 0 14px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: none;
   color: #e4ddff;
   font: 500 18px/1 var(--body);
@@ -2987,7 +2987,7 @@
   box-sizing: border-box;
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -24,7 +24,7 @@
   margin-left: auto;
   height: 32px;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   font: 500 18px/1 var(--body);
   color: var(--dim);
 }
@@ -43,7 +43,7 @@
 .ask-tabs button {
   height: 34px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid rgba(183, 175, 214, 0.25);
   font: 600 19px/1 var(--body);
   color: var(--dim);
@@ -78,7 +78,7 @@
   max-width: 85%;
   flex: none;
   padding: 8px 14px;
-  border-radius: 14px 14px 4px 14px;
+  border-radius: var(--r-14) var(--r-14) var(--r-6) var(--r-14);
   background: rgba(154, 123, 255, 0.22);
   font: 500 21px/1.35 var(--body);
   color: var(--tx);
@@ -264,7 +264,7 @@
   width: 32px;
   height: 32px;
   flex: none;
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   border: 1px solid rgba(183, 175, 214, 0.3);

@@ -99,7 +99,7 @@
   display: flex;
   align-items: center;
   height: 36px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.045);
 }
 /* The ring is drawn over the buttons so a hovered button never covers it. */
@@ -130,10 +130,10 @@
 .u-cap-work {
   gap: 12px;
   padding: 0 12px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
 }
 .u-cap.has-net .u-cap-work {
-  border-radius: 18px 0 0 18px;
+  border-radius: var(--r-18) 0 0 var(--r-18);
 }
 .u-mark.focus {
   color: var(--cyan);
@@ -178,7 +178,7 @@
 .u-cap .u-cap-net {
   gap: 6px;
   padding: 0 15px 0 13px;
-  border-radius: 0 18px 18px 0;
+  border-radius: 0 var(--r-18) var(--r-18) 0;
   font: 600 17px/36px var(--disp);
   color: var(--amber);
 }
@@ -201,7 +201,7 @@
   height: 36px;
   padding: 0 15px 0 13px;
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   font: inherit;
   line-height: 36px;
   color: var(--amber);
@@ -245,14 +245,14 @@
   display: inline-flex;
   align-self: flex-start;
   padding: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(10, 7, 28, 0.66);
   border: 1px solid var(--line);
 }
 .u-tab {
   height: 52px;
   padding: 0 28px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -296,7 +296,7 @@
   width: 224px;
   height: 224px;
   flex: none;
-  border-radius: 26px;
+  border-radius: var(--r-26);
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -351,14 +351,14 @@
 }
 .u-bar {
   height: 8px;
-  border-radius: 8px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.13);
   overflow: hidden;
 }
 .u-bar > i {
   display: block;
   height: 100%;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   background: linear-gradient(90deg, var(--mag), var(--cyan));
 }
 .u-times {
@@ -374,7 +374,7 @@
   margin-top: 14px;
   height: 58px;
   padding: 0 24px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   display: inline-flex;
   align-items: center;
   gap: 12px;
@@ -460,7 +460,7 @@
 }
 .u-card {
   padding: 22px 26px;
-  border-radius: 26px;
+  border-radius: var(--r-26);
   border: 1px solid var(--line);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
 }
@@ -488,7 +488,7 @@
   gap: 8px;
   height: 40px;
   padding: 0 18px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.08);
   font-size: 20px;
   color: var(--dim);
@@ -679,7 +679,7 @@
 .w-by-link:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--r-6);
 }
 .w-ctl {
   display: flex;
@@ -741,7 +741,7 @@
   min-width: 16px;
   height: 16px;
   padding: 0 3px;
-  border-radius: 8px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   font-size: 11px;
@@ -835,7 +835,7 @@
 .w-bar:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--r-6);
 }
 .w-live {
   font: 600 14px/1 var(--disp);
@@ -853,7 +853,7 @@
 .w-hintbtn {
   height: 32px;
   padding: 0 14px;
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   font-size: 16px;
   color: var(--faint);
   border: 1px solid var(--line);
@@ -883,7 +883,7 @@
   margin-top: 0;
   height: 40px;
   padding: 0 18px;
-  border-radius: 20px;
+  border-radius: var(--r-pill);
   gap: 8px;
   font-size: 19px;
 }
@@ -1199,7 +1199,7 @@
   align-items: center;
   gap: 12px;
   padding: 0 10px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font-size: 20px;
   color: var(--tx);
   text-align: left;
@@ -1242,14 +1242,14 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   padding: 5px 8px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   background: rgba(53, 230, 234, 0.16);
 }
 .w-mini {
   width: 32px;
   height: 32px;
   flex: none;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   display: grid;
   place-items: center;
   color: var(--faint);
@@ -1278,7 +1278,7 @@
   color: var(--tx);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-12);
   padding: 0 12px;
 }
 .w-name-in {
@@ -1299,13 +1299,13 @@
 }
 .w-paste {
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   padding: 0 14px;
 }
 .w-add {
   height: 44px;
   padding: 0 20px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   font: 600 18px/1 var(--disp);
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1338,7 +1338,7 @@
 .w-offer button {
   height: 36px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font: 600 16px/1 var(--disp);
   color: var(--cyan);
   background: rgba(53, 230, 234, 0.1);
@@ -1393,7 +1393,7 @@
   flex-direction: column;
   gap: 16px;
   padding: 24px 26px 22px;
-  border-radius: 26px;
+  border-radius: var(--r-26);
   background: rgba(14, 9, 32, 0.985);
   border: 1px solid rgba(150, 130, 255, 0.3);
   box-shadow: -24px 0 70px rgba(4, 2, 12, 0.6);
@@ -1420,7 +1420,7 @@
   display: flex;
   gap: 4px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(10, 7, 28, 0.66);
   border: 1px solid var(--line);
 }
@@ -1429,7 +1429,7 @@
   min-width: 0;
   height: 36px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: 18px;
   color: var(--dim);
   white-space: nowrap;
@@ -1447,7 +1447,7 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border-radius: 16px;
+  border-radius: var(--r-18);
   font-size: 19px;
   color: var(--dim);
   background: rgba(30, 20, 62, 0.7);
@@ -1460,7 +1460,7 @@
   display: block;
   position: relative;
   height: 128px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   overflow: hidden;
   background: linear-gradient(#120a2e, #2a1552 70%, #3a2378 70%);
 }
@@ -2058,7 +2058,7 @@
 .ln-reset {
   height: 36px;
   padding: 0 14px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: rgba(10, 7, 28, 0.5);
   color: var(--dim);
@@ -2176,7 +2176,7 @@
   position: relative;
   width: 52px;
   height: 32px;
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: rgba(10, 7, 28, 0.6);
 }
@@ -2258,7 +2258,7 @@
   gap: 8px;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgba(10, 7, 28, 0.35);
 }
 .dg-head {
@@ -2285,7 +2285,7 @@
   gap: 6px;
   height: 64px;
   padding: 0 4px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
   background: rgba(10, 7, 28, 0.5);
   color: var(--dim);
@@ -2312,7 +2312,7 @@
   display: grid;
   place-items: center;
   border: 2px solid var(--faint);
-  border-radius: 6px;
+  border-radius: var(--r-6);
   background: #120c2a;
 }
 .dg-ck.on {
@@ -2392,7 +2392,7 @@
   top: 11px;
   height: 10px;
   max-width: 100%;
-  border-radius: 5px;
+  border-radius: var(--r-pill);
   background: rgba(83, 230, 235, 0.3);
   pointer-events: none;
 }
@@ -2427,12 +2427,12 @@
   gap: 4px;
   padding: 3px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: rgba(10, 7, 28, 0.5);
 }
 .dg-seg button {
   height: 34px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   border: 1px solid transparent;
   background: transparent;
   color: var(--dim);
@@ -2453,7 +2453,7 @@
   height: 36px;
   margin-left: auto;
   padding: 0 14px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(83, 230, 235, 0.65);
   background: rgba(53, 230, 234, 0.12);
   color: var(--cyan);
@@ -2794,7 +2794,7 @@
   align-items: center;
   gap: 14px;
   padding: 0 8px 0 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   text-align: left;
   min-width: 0;
 }
@@ -2908,7 +2908,7 @@
   height: 52px;
   margin: 0 0 0 14px;
   padding: 0 20px;
-  border-radius: 26px;
+  border-radius: var(--r-26);
   background: rgba(8, 6, 26, 0.78);
   border: 1px solid var(--line);
   display: flex;
@@ -2936,11 +2936,11 @@
 .u-seek::before {
   top: 12px;
   height: 8px;
-  border-radius: 8px;
+  border-radius: var(--r-pill);
 }
 .u-seek b {
   height: 8px;
-  border-radius: 8px;
+  border-radius: var(--r-pill);
 }
 .u-seek.off {
   cursor: default;
@@ -3020,7 +3020,7 @@
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(10, 7, 28, 0.66);
   border: 1px solid var(--line);
 }
@@ -3065,7 +3065,7 @@
 .sp-top .sp-search.hd-item {
   flex: 1 1 auto;
   height: 38px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
 }
 .sp-sbtn {
   flex: none;
@@ -3154,7 +3154,7 @@
   align-items: center;
   gap: 10px;
   padding: 0 14px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--line);
   color: var(--faint);
@@ -3181,14 +3181,14 @@
   display: flex;
   gap: 2px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(10, 7, 28, 0.66);
   border: 1px solid var(--line);
 }
 .sp-tabs button {
   height: 36px;
   padding: 0 16px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font: 600 16px/1 var(--disp);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -3242,7 +3242,7 @@
   flex-direction: column;
   align-items: stretch;
   padding: 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   text-align: left;
   min-width: 0;
 }
@@ -3250,7 +3250,7 @@
   width: 100%;
   height: auto;
   aspect-ratio: 1;
-  border-radius: 12px;
+  border-radius: var(--r-12);
 }
 .sp-tile:hover .sp-tilecover,
 .sp-tile:focus-visible .sp-tilecover {
@@ -3323,7 +3323,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  border-radius: 14px;
+  border-radius: var(--r-14);
 }
 .sp-row:hover,
 .sp-row:focus-within {
@@ -3340,7 +3340,7 @@
   align-items: center;
   gap: 12px;
   padding: 0 10px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   text-align: left;
 }
 .sp-open:focus-visible,
@@ -3396,7 +3396,7 @@
 }
 .sp-cover {
   flex: none;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -3437,7 +3437,7 @@
 .sp-btn {
   height: 40px;
   padding: 0 16px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3470,7 +3470,7 @@
   right: 0;
   bottom: 0;
   padding: 8px 12px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font-size: 18px;
   color: var(--amber);
   background: rgba(10, 7, 28, 0.94);
@@ -3533,7 +3533,7 @@
   align-items: center;
   gap: 12px;
   padding: 0 8px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   text-align: left;
   font-size: 18px;
 }
@@ -3749,7 +3749,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border-radius: 20px;
+  border-radius: var(--r-22);
   background: rgba(14, 9, 32, 0.985);
   border: 1px solid rgba(150, 130, 255, 0.3);
   box-shadow: 0 18px 60px rgba(4, 2, 12, 0.7);
@@ -3785,7 +3785,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   min-width: 0;
   text-align: left;
   color: var(--dim);
@@ -3948,7 +3948,7 @@
   outline-offset: 2px;
 }
 .sp-songs.tall .sp-shead .sp-cover {
-  border-radius: 14px;
+  border-radius: var(--r-14);
 }
 .sp-songs.tall .sp-text {
   flex: none;
@@ -4056,7 +4056,7 @@
   align-items: center;
   gap: 12px;
   padding: 0 8px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   min-width: 0;
   text-align: left;
 }
@@ -4087,7 +4087,7 @@
   color: var(--cyan);
   text-decoration: underline;
   text-underline-offset: 3px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
 }
 .sp-linkbtn:hover,
 .sp-linkbtn:focus-visible {
@@ -4148,7 +4148,7 @@
   align-items: center;
   gap: 12px;
   padding: 0 8px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   min-width: 0;
   text-align: left;
 }
@@ -4210,7 +4210,7 @@ button.sp-qrow:hover {
   gap: 12px;
 }
 .sp-pl-cover {
-  border-radius: 8px;
+  border-radius: var(--r-8);
 }
 .sp-pl-title {
   flex: 1 1 180px;
@@ -4295,7 +4295,7 @@ button.sp-qrow:hover {
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-  border-radius: 16px;
+  border-radius: var(--r-18);
   background: rgba(14, 9, 32, 0.985);
   border: 1px solid rgba(150, 130, 255, 0.3);
   box-shadow: 0 18px 60px rgba(4, 2, 12, 0.7);
@@ -4465,7 +4465,7 @@ button.sp-qrow:hover {
   height: 26px;
   padding: 0 9px;
   margin-right: 2px;
-  border-radius: 11px;
+  border-radius: var(--r-12);
   background: rgba(10, 7, 28, 0.72);
   color: var(--dim);
   font: 600 16px/1 var(--disp);
@@ -4483,7 +4483,7 @@ button.sp-qrow:hover {
   height: 34px;
   min-width: 76px;
   padding: 0 14px 0 12px;
-  border-radius: 17px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: rgba(10, 7, 28, 0.72);
   color: var(--dim);
@@ -4625,7 +4625,7 @@ button.sp-qrow:hover {
   position: relative;
   width: 40px;
   height: 22px;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.14);
   transition: background 160ms ease;
 }
@@ -4665,7 +4665,7 @@ button.sp-qrow:hover {
   align-items: center;
   gap: 10px;
   padding: 8px 8px 8px 16px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   border: 1px solid rgba(255, 194, 77, 0.55);
   background: #0c0924;
   color: var(--tx);
@@ -4680,7 +4680,7 @@ button.sp-qrow:hover {
   flex: none;
   height: 36px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: var(--tx);
@@ -4699,12 +4699,12 @@ button.sp-qrow:hover {
   /* Inside the chip (it clips): a ring drawn outward would be cut top and bottom. */
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
-  border-radius: 17px;
+  border-radius: var(--r-pill);
 }
 .u-sync .u-sync-switch:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
 }
 .u-sr-only {
   position: absolute;
@@ -4735,7 +4735,7 @@ button.sp-qrow:hover {
   display: flex;
   gap: 3px;
   padding: 6px;
-  border-radius: 25px;
+  border-radius: var(--r-26);
   border: 1px solid var(--line);
   background: rgba(10, 7, 28, 0.92);
   pointer-events: auto;
@@ -4750,7 +4750,7 @@ button.sp-qrow:hover {
   gap: 3px;
   height: 34px;
   padding: 0 9px 0 6px;
-  border-radius: 17px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: rgba(10, 7, 28, 0.9);
   color: var(--dim);
@@ -4776,7 +4776,7 @@ button.sp-qrow:hover {
   flex: none;
   width: 26px;
   height: 17px;
-  border-radius: 8.5px;
+  border-radius: var(--r-pill);
   border: 1px dashed rgba(183, 175, 214, 0.4);
 }
 .u-pal:not(.dis) .u-pal-sw {
@@ -4815,7 +4815,7 @@ button.sp-qrow:hover {
   box-sizing: border-box;
   max-width: 760px;
   padding: 2px 10px;
-  border-radius: 11px;
+  border-radius: var(--r-12);
   background: rgba(10, 7, 28, 0.72);
   color: var(--dim);
   font: 500 17px/22px var(--body);
@@ -4902,7 +4902,7 @@ button.sp-qrow:hover {
   align-items: center;
   gap: 8px;
   padding: 0 8px 0 6px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: rgba(10, 7, 28, 0.72);
   border: 1px solid var(--line);
   color: var(--tx);
@@ -4929,7 +4929,7 @@ button.sp-qrow:hover {
   flex: none;
   width: 36px;
   height: 36px;
-  border-radius: 9px;
+  border-radius: var(--r-10);
   display: grid;
   place-items: center;
   color: #fff;
@@ -5032,7 +5032,7 @@ button.sp-qrow:hover {
   justify-content: center;
   gap: 7px;
   padding: 0 8px;
-  border-radius: 20px;
+  border-radius: var(--r-pill);
   background: rgba(10, 7, 28, 0.72);
   border: 1px solid var(--line);
   color: var(--tx);
@@ -5114,7 +5114,7 @@ button.sp-qrow:hover {
   padding: 12px;
   background: #0c0924;
   border: 1px solid rgba(150, 130, 255, 0.28);
-  border-radius: 18px;
+  border-radius: var(--r-18);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
   font: 500 17px/1 var(--body);
   color: var(--tx);
@@ -5169,7 +5169,7 @@ button.sp-qrow:hover {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: var(--tx);
@@ -5249,7 +5249,7 @@ button.sp-qrow:hover {
   flex: none;
   width: 56px;
   height: 56px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: linear-gradient(135deg, #ff7a59, #7a3cff 60%, #1d2b6b);
   display: grid;
   place-items: center;
@@ -5319,7 +5319,7 @@ button.sp-qrow:hover {
   justify-content: center;
   gap: 8px;
   padding: 0 14px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: var(--tx);
@@ -5357,7 +5357,7 @@ button.sp-qrow:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.04);
   color: var(--tx);
@@ -5370,7 +5370,7 @@ button.sp-qrow:hover {
   align-items: center;
   gap: 10px;
   padding: 8px 8px 8px 14px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   border: 1px solid rgba(255, 194, 77, 0.55);
   background: #0c0924;
   font-size: 17px;
@@ -5386,7 +5386,7 @@ button.sp-qrow:hover {
   flex: none;
   height: 36px;
   padding: 0 14px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: var(--tx);
@@ -5403,7 +5403,7 @@ button.sp-qrow:hover {
 /* The favorites picker is the Home one; here its list opens below its button, in the card, as the picture has it. */
 .u-op .sound-fav-btn {
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border-color: var(--line);
   font-size: 17px;
 }
@@ -5435,7 +5435,7 @@ button.sp-qrow:hover {
   gap: 0;
   padding: 4px;
   border: 1px solid rgba(150, 130, 255, 0.28);
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: #100c2e;
   box-shadow: none;
 }
@@ -5469,7 +5469,7 @@ button.sp-qrow:hover {
 }
 .u-op-skel span {
   display: block;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: rgba(255, 255, 255, 0.07);
 }
 .u-op-skel .a {
@@ -5491,7 +5491,7 @@ button.sp-qrow:hover {
   width: 350px;
   padding: 6px;
   border: 2px solid rgba(220, 211, 251, 0.58);
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: rgb(14, 12, 34);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
 }
@@ -5542,7 +5542,7 @@ button.sp-qrow:hover {
   height: 36px;
   box-sizing: border-box;
   border: 2px dashed rgba(220, 211, 251, 0.5);
-  border-radius: 9px;
+  border-radius: var(--r-10);
 }
 .u-pin-menu-title {
   padding: 8px 10px;
@@ -5570,7 +5570,7 @@ button.sp-qrow:hover {
   align-items: center;
   gap: 10px;
   padding: 0 10px;
-  border-radius: 9px;
+  border-radius: var(--r-8);
   color: var(--tx);
   font: 600 18px/1 var(--body);
   text-align: left;
@@ -5626,7 +5626,7 @@ button.sp-qrow:hover {
   margin-bottom: -1px;
   /* Clear edges keep the picked tab's ring off the row's line. */
   border: 2px solid transparent;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background-clip: padding-box;
   font: 500 18px/1 var(--body);
   color: var(--dim);
@@ -5672,7 +5672,7 @@ button.sp-qrow:hover {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
   font: 600 18px/1 var(--body);
   color: var(--tx);
@@ -5723,7 +5723,7 @@ button.sp-qrow:hover {
   padding: 0 4px;
   font: 600 17px/1 var(--body);
   color: var(--cyan);
-  border-radius: 8px;
+  border-radius: var(--r-8);
 }
 .mu-see:hover {
   background: rgba(53, 230, 234, 0.12);
@@ -5776,7 +5776,7 @@ button.sp-qrow:hover {
 .ls-room {
   min-width: 0;
   padding: 8px 12px 10px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
   background: rgba(10, 7, 28, 0.55);
 }
@@ -5835,7 +5835,7 @@ button.sp-qrow:hover {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid var(--line);
   background: rgba(10, 7, 28, 0.5);
   color: var(--dim);
@@ -5865,7 +5865,7 @@ button.sp-qrow:hover {
 .ls-bulb {
   width: 14px;
   height: 24px;
-  border-radius: 7px;
+  border-radius: var(--r-8);
   background: var(--role);
   opacity: calc(0.55 + 0.45 * var(--glow));
   box-shadow: 0 0 calc(4px + 14px * var(--glow)) var(--role);
@@ -5919,7 +5919,7 @@ button.sp-qrow:hover {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: 19px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(255, 194, 77, 0.6);
   background: rgba(255, 194, 77, 0.1);
   color: #ffd27a;
@@ -5950,7 +5950,7 @@ button.sp-qrow:hover {
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   padding: 6px 12px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
   background: rgba(10, 7, 28, 0.4);
 }
@@ -6025,7 +6025,7 @@ button.sp-qrow:hover {
   top: 10px;
   height: 12px;
   width: calc((100% - 20px) * var(--lvl, 0));
-  border-radius: 6px;
+  border-radius: var(--r-pill);
   background: rgba(53, 230, 234, 0.28);
   pointer-events: none;
 }
@@ -6060,7 +6060,7 @@ button.sp-qrow:hover {
   height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 17px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: rgba(10, 7, 28, 0.9);
   color: var(--dim);
@@ -6082,7 +6082,7 @@ button.sp-qrow:hover {
   flex-direction: column;
   gap: 12px;
   padding: 18px 22px 16px;
-  border-radius: 22px;
+  border-radius: var(--r-22);
   border: 1px solid rgba(150, 130, 255, 0.3);
   background: rgba(14, 9, 32, 0.985);
   pointer-events: auto;
@@ -6132,7 +6132,7 @@ button.sp-qrow:hover {
   flex: none;
   width: 84px;
   height: 84px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   overflow: hidden;
   background: rgba(10, 7, 28, 0.6);
   border: 1px solid var(--line);
@@ -6162,7 +6162,7 @@ button.sp-qrow:hover {
   gap: 8px;
   height: 36px;
   padding: 0 14px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: rgba(10, 7, 28, 0.5);
   color: var(--tx);

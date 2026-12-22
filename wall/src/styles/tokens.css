@@ -41,6 +41,20 @@
   --st-review: #b06cff;
   --st-pr: #f060c8;
   --st-live: #dcf56a;
+  /* Corners: every rounded corner takes one of these eight steps, the pill or a circle (50%).
+     An inner corner is the outer one less the gap between them, and the steps sit 4 px apart
+     for the usual gap of 4 (14 holds 10, 18 holds 14, 22 holds 18, 26 holds 22). A border of
+     1 px between the two is taken off with calc(). `sheet.test.ts` holds the sheet. */
+  --r-6: 6px;
+  --r-8: 8px;
+  --r-10: 10px;
+  --r-12: 12px;
+  --r-14: 14px;
+  --r-18: 18px;
+  --r-22: 22px;
+  --r-26: 26px;
+  /* Half the height of whatever it is on, so the ends are round at any height. */
+  --r-pill: 999px;
   --disp: 'Oxanium', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   --body: 'InterV', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
 }

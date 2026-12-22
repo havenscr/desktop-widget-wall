@@ -18,7 +18,7 @@
   padding: 20px 26px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
   border: 1px solid var(--line);
-  border-radius: 26px;
+  border-radius: var(--r-26);
 }
 .shelf-card .k {
   display: flex;
@@ -48,7 +48,7 @@
   justify-content: center;
   gap: 6px;
   height: 84px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: inherit;
@@ -79,7 +79,7 @@
 .shelf-key-sm {
   height: 64px;
   gap: 4px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   font-size: 18px;
 }
 .shelf-key-sm:hover {
@@ -177,7 +177,7 @@
   height: 100%;
   padding: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   overflow: hidden;
   background: rgba(7, 5, 26, 0.7);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
@@ -267,7 +267,7 @@ button.cap-pic:focus-visible {
   left: 8px;
   top: 8px;
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-6);
   font: 600 16px/1.2 var(--body);
   pointer-events: none;
 }
@@ -288,7 +288,7 @@ button.cap-pic:focus-visible {
   max-width: calc(100% - 24px);
   margin: 0;
   padding: 9px 16px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--cyan);
   color: var(--page);
   font: 700 17px/1.2 var(--body);
@@ -302,7 +302,7 @@ button.cap-pic:focus-visible {
 }
 /* A share message: a long line (an error, a link) wraps inside the picture instead of being cut. */
 .cap-chip.cap-chip-share {
-  border-radius: 20px;
+  border-radius: var(--r-22);
   line-height: 1.25;
   white-space: normal;
   overflow: visible;
@@ -346,7 +346,7 @@ button.cap-pic:focus-visible {
   gap: 8px;
   height: 44px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: inherit;
@@ -382,7 +382,7 @@ button.cap-pic:focus-visible {
   height: 36px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: rgba(255, 255, 255, 0.06);
   color: var(--dim);
 }
@@ -417,7 +417,7 @@ button.cap-pic:focus-visible {
   height: 64px;
   padding: 5px 6px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: none;
   color: inherit;
   text-align: left;
@@ -439,7 +439,7 @@ button.cap-pic:focus-visible {
 .cap-row > .cap-img,
 .cap-row > .cap-tile {
   flex: none;
-  border-radius: 8px;
+  border-radius: var(--r-8);
 }
 .cap-rt {
   display: flex;
@@ -481,7 +481,7 @@ button.cap-pic:focus-visible {
   gap: 10px;
   padding: 0 10px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--r-8);
   background: none;
   color: var(--tx);
   font: 600 18px/1 var(--body);
@@ -528,7 +528,7 @@ button.cap-pic:focus-visible {
 .cap-step-btns button {
   height: 44px;
   padding: 0 20px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: var(--tx);
@@ -595,7 +595,7 @@ button.cap-pic:focus-visible {
   height: 100%;
   padding: 0 6px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: none;
   color: inherit;
   text-align: left;
@@ -642,7 +642,7 @@ button.cap-pic:focus-visible {
   width: 40px;
   height: 40px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgba(255, 255, 255, 0.06);
   color: var(--dim);
 }
@@ -665,7 +665,7 @@ button.cap-pic:focus-visible {
   gap: 4px;
   padding: 12px;
   border: 1px solid var(--cyan);
-  border-radius: 16px;
+  border-radius: var(--r-18);
   background: rgba(15, 11, 42, 0.92);
   backdrop-filter: blur(14px);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
@@ -675,7 +675,7 @@ button.cap-pic:focus-visible {
   width: 100%;
   max-height: 240px;
   object-fit: contain;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   background: rgba(255, 255, 255, 0.04);
 }
 .rf-preview-name {
@@ -711,7 +711,7 @@ button.cap-pic:focus-visible {
   height: 42px;
   padding: 3px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgba(14, 10, 36, 0.78);
 }
 /* The box holds the 3 px gap, so each button keeps its own corners and no ring is cut. */
@@ -721,7 +721,7 @@ button.cap-pic:focus-visible {
   align-items: center;
   height: 100%;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   background: none;
   color: var(--dim);
   font: 600 18px/1 var(--body);
@@ -771,7 +771,7 @@ button.cap-pic:focus-visible {
 }
 .dc-row:hover {
   background: rgba(53, 230, 234, 0.06);
-  border-radius: 10px;
+  border-radius: var(--r-10);
 }
 .dc-text {
   display: flex;
@@ -803,7 +803,7 @@ button.cap-pic:focus-visible {
   height: 40px;
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgba(255, 255, 255, 0.06);
   color: inherit;
   font: 600 18px/1 var(--body);
@@ -860,7 +860,7 @@ button.cap-pic:focus-visible {
   gap: 6px;
   padding: 16px 18px;
   border: 1px solid var(--cyan);
-  border-radius: 16px;
+  border-radius: var(--r-18);
   background: rgba(15, 11, 42, 0.96);
   backdrop-filter: blur(14px);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);

@@ -50,7 +50,7 @@
   gap: 10px;
   height: 40px;
   padding: 0 22px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
   font: 600 19px/1 var(--body);
   color: var(--dim);
@@ -119,7 +119,7 @@
   gap: 6px;
   height: 32px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(255, 196, 92, 0.7);
   color: #ffd27a;
   background: rgba(255, 196, 92, 0.1);
@@ -333,7 +333,7 @@
   box-sizing: border-box;
   width: 148px;
   height: 100px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -503,7 +503,7 @@
   min-width: 22px;
   height: 22px;
   padding: 0 6px;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   box-sizing: border-box;
   display: inline-grid;
   place-items: center;
@@ -517,7 +517,7 @@
   align-items: center;
   height: 30px;
   padding: 0 12px;
-  border-radius: 15px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.05);
   font: 500 16px/1 var(--body);
@@ -630,7 +630,7 @@ div.meet-sec-mini[data-static='true'] {
   min-width: 0;
   text-align: left;
   color: inherit;
-  border-radius: 10px;
+  border-radius: var(--r-10);
 }
 button.meet-sec-last:hover .meet-sec-bul {
   color: #fff;
@@ -714,7 +714,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   gap: 10px;
   padding: 6px 8px 6px 12px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: rgba(255, 194, 77, 0.08);
   border: 1px solid rgba(255, 194, 77, 0.35);
   color: var(--amber);
@@ -728,7 +728,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex: none;
   height: 40px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: var(--r-8);
   border: 1px solid rgba(255, 194, 77, 0.5);
   color: var(--amber);
   font: 600 16px/1 var(--body);
@@ -764,7 +764,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex: none;
   width: 36px;
   height: 36px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   font: 600 16px/1 var(--disp);
@@ -777,7 +777,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   bottom: -3px;
   width: 14px;
   height: 14px;
-  border-radius: 7px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   color: #07051a;
@@ -827,7 +827,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-isl-ib {
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   display: grid;
   place-items: center;
   border: 1px solid;
@@ -968,7 +968,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   gap: 8px;
   flex: none;
   min-height: 52px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   transition: background 160ms ease;
 }
 .meet-trow-main {
@@ -979,7 +979,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   gap: 14px;
   min-height: 52px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   text-align: left;
   font: 600 21px/1.2 var(--body);
   color: var(--tx);
@@ -1023,7 +1023,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   font: 600 16px/1 var(--body);
   color: var(--cyan);
   border: 1px solid rgba(95, 240, 255, 0.5);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 4px 10px;
   flex: none;
   white-space: nowrap;
@@ -1260,7 +1260,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   padding: 16px 18px;
   background: #17113d;
   border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 20px;
+  border-radius: var(--r-22);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
 }
 .meet-pcard-notch {
@@ -1304,7 +1304,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   height: 28px;
   padding: 0 12px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
   font: 600 16px/1 var(--body);
   color: var(--dim);
@@ -1331,7 +1331,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex: 1;
   height: 76px;
   box-sizing: border-box;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: rgba(8, 6, 26, 0.85);
   border: 1px solid var(--line);
   color: var(--tx);
@@ -1417,7 +1417,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   max-height: 200px;
   overflow-y: auto;
   padding: 10px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: rgba(11, 8, 34, 0.97);
   border: 1px solid rgba(255, 255, 255, 0.16);
 }
@@ -1499,7 +1499,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   gap: 10px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line);
   box-sizing: border-box;
   color: var(--dim);
@@ -1589,7 +1589,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 }
 .meet-brief-tag {
   padding: 2px 12px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   border: 1px solid var(--line);
   font: 16px/1.4 var(--body);
   color: var(--dim);
@@ -1673,7 +1673,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   padding: 10px;
   background: #17113d;
   border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 14px;
+  border-radius: var(--r-14);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
 }
 .meet-late-min {
@@ -1682,7 +1682,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   height: 48px;
   min-width: 78px;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid rgba(118, 240, 196, 0.45);
   background: rgba(118, 240, 196, 0.08);
   color: #9ff5d6;
@@ -1730,7 +1730,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex: none;
   min-width: 0;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: rgba(154, 123, 255, 0.1);
   border-left: 3px solid var(--violet);
   font: 18px/1.3 var(--body);
@@ -1819,7 +1819,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   height: 26px;
   padding: 0 10px;
-  border-radius: 13px;
+  border-radius: var(--r-pill);
   font: 600 16px/1 var(--body);
   white-space: nowrap;
 }
@@ -1864,7 +1864,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 .mb-dot {
   width: 14px;
   height: 14px;
-  border-radius: 7px;
+  border-radius: var(--r-pill);
   border: 2px solid var(--mint);
   flex: none;
   box-sizing: border-box;
@@ -1885,7 +1885,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   padding: 4px 8px;
   margin: 0 -8px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid transparent;
   background: transparent;
   color: var(--dim);
@@ -1956,7 +1956,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex: none;
   font: 17px/1.35 var(--body);
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   background: rgba(154, 123, 255, 0.1);
   border: 1px solid rgba(154, 123, 255, 0.3);
 }
@@ -2016,7 +2016,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex-direction: column;
   gap: 10px;
   padding: 14px 44px 14px 14px;
-  border-radius: 14px;
+  border-radius: var(--r-14);
   background: #1a1340;
   border: 1px solid rgba(154, 123, 255, 0.55);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
@@ -2027,7 +2027,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   right: 8px;
   width: 32px;
   height: 32px;
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   border: 0;
@@ -2051,7 +2051,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   min-width: 0;
   height: 40px;
   padding: 0 14px;
-  border-radius: 20px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(53, 230, 234, 0.4);
   background: transparent;
   color: var(--cyan);
@@ -2083,7 +2083,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   width: 40px;
   height: 40px;
   flex: none;
-  border-radius: 20px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   border: 1px solid rgba(183, 175, 214, 0.3);
@@ -2095,7 +2095,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   width: 100%;
   height: 96px;
   box-sizing: border-box;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid rgba(183, 175, 214, 0.35);
   background: rgba(8, 6, 26, 0.7);
   color: var(--tx);
@@ -2132,7 +2132,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 .mb-spin {
   width: 22px;
   height: 22px;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   border: 3px solid rgba(53, 230, 234, 0.25);
   border-top-color: var(--cyan);
   animation: mb-spin 1s linear infinite;
@@ -2148,7 +2148,7 @@ button.meet-sec-last:hover .meet-sec-bul {
 .mb-skel i {
   display: block;
   height: 18px;
-  border-radius: 9px;
+  border-radius: var(--r-pill);
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
   background-size: 200% 100%;
   animation: mb-sk 1.2s linear infinite;
@@ -2213,7 +2213,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   flex-direction: column;
   gap: 3px;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: var(--r-10);
   border: 1px solid transparent;
   background: transparent;
   color: var(--tx);
@@ -2301,7 +2301,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid rgba(255, 194, 77, 0.45);
   background: rgba(255, 194, 77, 0.08);
   color: var(--amber);
@@ -2446,7 +2446,7 @@ button.meet-sec-last:hover .meet-sec-bul {
   height: 30px;
   box-sizing: border-box;
   padding: 0 14px 0 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(var(--chip), 0.5);
   background: rgba(var(--chip), 0.12);
   color: rgb(var(--chip));

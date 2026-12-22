@@ -29,7 +29,7 @@
   height: 36px;
   /* 5 + 22 + 7 + the 1 px border each side: 36 px, with the icon where the grown pill keeps it. */
   padding: 0 7px 0 5px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   color: var(--dim);
   opacity: 0.8;
   background: transparent;
