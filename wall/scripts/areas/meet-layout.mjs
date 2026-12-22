@@ -356,7 +356,7 @@ export default {
             if (asked || c.laterCut) at('the right card', c.later, [1944, 24, 2540, 510]);
             else {
               at('the right card', c.later, [1944, 24, 2540, Math.min(510, c.laterEnd + 15)]);
-              if (right === 'Ask' && c.later.b - c.later.t > 140) fail(`the Ask card is ${r1(c.later.b - c.later.t)} px tall at rest (140 at most)`);
+              if (right === 'Ask' && c.later.b - c.later.t > 140) fail(`the Ask card is ${Math.round(c.later.b - c.later.t)} px tall at rest (140 at most)`);
             }
             if (c.laterEnd > c.later.b - 10) fail(`the right card cuts what it holds: it ends at y ${c.laterEnd}, the card at y ${c.later.b}`);
             if (c.laterName !== right) fail(`the right card opened on ${c.laterName}, not ${right}`);
