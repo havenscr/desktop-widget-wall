@@ -189,7 +189,8 @@ export interface BriefTokenStatus {
 export type PersonAction = 'copy' | 'email' | 'teams' | 'contact';
 
 /** The brief for a meeting. `key` is the meeting key from the last `wall2_meet_next` read. */
-export const readBrief = (key: string): Promise<BriefOut> => invoke<BriefOut>('wall2_meet_brief', { key });
+/** `preview`: for a row that only shows a line of it; the native side then keeps no links for it. */
+export const readBrief = (key: string, preview = false): Promise<BriefOut> => invoke<BriefOut>('wall2_meet_brief', preview ? { key, preview } : { key });
 
 /** One whole thread of the meeting's brief. Rejects with a brief word, or `none` when the helper does not know it (an older helper). */
 export const readThread = (key: string, thread: string): Promise<ThreadOut> => invoke<ThreadOut>('wall2_meet_brief_thread', { key, thread });

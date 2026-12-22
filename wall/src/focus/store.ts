@@ -54,6 +54,8 @@ export interface FocusStore {
   reconcile: () => void;
   /** Refresh `now` for the display and reconcile. */
   touch: () => void;
+  /** Do Not Disturb pressed by hand, in the same queue as focus's own switching. Rejects when Windows refused. */
+  setDndByHand: (on: boolean) => Promise<void>;
   /** Test helper: drop timers and state. */
   dispose: () => void;
 }
@@ -222,6 +224,7 @@ export function createFocusStore(deps: FocusDeps) {
         set({ now: deps.now() });
         get().reconcile();
       },
+      setDndByHand: (on) => dnd.byHand(on),
       dispose: () => {
         disarm();
         clearUndoTimer();

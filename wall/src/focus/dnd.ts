@@ -4,7 +4,8 @@
  * Rule: at start read the state; if Do Not Disturb is already on, leave it
  * alone and remember nothing. Otherwise turn it on and remember that focus did
  * it. On pause, reset, finish and app start, turn it off only if focus turned
- * it on. Every call runs one at a time through a queue, so a quick start then
+ * it on. A press by hand on the wall ends that ownership, whichever way it
+ * goes, so the end of focus never undoes it. Every call runs one at a time through a queue, so a quick start then
  * pause can never land the disable before the enable.
  */
 export const DND_KEY = 'wall2-focus-dnd';
@@ -19,6 +20,8 @@ export interface FocusDnd {
   enable: () => Promise<void>;
   /** Call on pause, reset, finish and app start. */
   release: () => Promise<void>;
+  /** A press by hand: waits its turn, then sets the state and takes it out of focus's hands. Rejects when Windows refused. */
+  byHand: (on: boolean) => Promise<void>;
 }
 
 export function createFocusDnd({ invoke, storage }: DndDeps): FocusDnd {
@@ -96,5 +99,12 @@ export function createFocusDnd({ invoke, storage }: DndDeps): FocusDnd {
     });
   }
 
-  return { enable, release };
+  function byHand(on: boolean) {
+    return op(async () => {
+      await invoke(on ? 'enable_do_not_disturb' : 'disable_do_not_disturb');
+      clearFlag();
+    });
+  }
+
+  return { enable, release, byHand };
 }

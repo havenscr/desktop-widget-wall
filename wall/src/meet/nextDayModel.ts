@@ -58,9 +58,10 @@ export function aheadOf(raw: unknown, now: number): Ahead | null {
   return { meetings, at: now };
 }
 
-/** The answer while it can still be trusted: recent, and its first meeting has not started. */
+/** The answer while it can still be trusted: recent, its first meeting has not started, and "nothing for 7 days" only on the day it was read. */
 export function currentAhead(a: Ahead | null, now: number): Ahead | null {
   if (!a || now - a.at > AHEAD_MAX_AGE_MS) return null;
+  if (a.meetings.length === 0 && daysAhead(now, a.at) !== 0) return null;
   return a.meetings.some((m) => Date.parse(m.start) <= now) ? null : a;
 }
 
@@ -105,10 +106,10 @@ export interface BriefChip {
   tone: 'ready' | 'settle' | 'building';
 }
 
-/** The row's brief state, only when the box said it: nothing for a brief not read, not connected, failed or with nothing on file. */
-export function briefChip(out: BriefOut | null): BriefChip | null {
+/** The row's brief state, only when the box said it: nothing for a brief not read, not connected, failed, given up on or with nothing on file. */
+export function briefChip(out: BriefOut | null, gaveUp = false): BriefChip | null {
   if (!out) return null;
-  if (out.state === 'building') return { text: 'Brief on its way', tone: 'building' };
+  if (out.state === 'building') return gaveUp ? null : { text: 'Brief on its way', tone: 'building' };
   if (out.state !== 'ready' || !hasBrief(out)) return null;
   const open = openCount(out);
   return open > 0 ? { text: `${open} to settle`, tone: 'settle' } : { text: 'Brief ready', tone: 'ready' };

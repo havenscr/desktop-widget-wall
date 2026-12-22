@@ -41,8 +41,8 @@ export interface MeetState {
   retryAt: number | null;
   /** When the next normal poll runs, or null while Meet is not polling. */
   pollAt: number | null;
-  /** How many reads at the normal pace found every account answering and no meeting; the next day read follows each. */
-  quietReads: number;
+  /** The newest read at the normal pace, when it found every calendar answering in full and no meeting; null after any other. */
+  quiet: QuietRead | null;
   now: number;
   /** Account id while a sign-in is waiting for the browser. */
   signingIn: string | null;
@@ -73,6 +73,12 @@ function within<T>(p: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+/** One quiet read: its number, and the accounts it answered for. */
+export interface QuietRead {
+  n: number;
+  accounts: string;
+}
+
 /** Fired after a sign-in or sign-out, so every other reader of the accounts reads again. */
 const CHANGED = 'wall2-meet-changed';
 
@@ -100,7 +106,10 @@ export function useMeet(always = false): MeetState {
   const [signingIn, setSigningIn] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const mounted = useRef(false);
-  const [quietReads, setQuietReads] = useState(0);
+  const [quiet, setQuiet] = useState<QuietRead | null>(null);
+  const quietN = useRef(0);
+  /** Moves on when an account signs in or out, so a read that began before it can not say the calendars are empty. */
+  const accountsEpoch = useRef(0);
   const inFlight = useRef(false);
   /** A read other than a fast retry was asked for, so the read that serves it may count as a quiet one. */
   const normalAsked = useRef(false);
@@ -148,7 +157,8 @@ export function useMeet(always = false): MeetState {
   // answering, with the time of the try; if its answer arrives later it corrects the row at
   // once. The stale flag and the last good time come only from answers that were applied.
   const readOnce = useCallback(async () => {
-    const cur: { shown: MeetData | null; stale: boolean } = { shown: null, stale: false };
+    const cur: { shown: MeetData | null; stale: boolean; whole: boolean } = { shown: null, stale: false, whole: false };
+    const epoch = accountsEpoch.current;
     const normal = normalAsked.current;
     normalAsked.current = false;
     /** Apply an answer unless a newer one is already shown. `answered` is the account it answers for. */
@@ -161,6 +171,7 @@ export function useMeet(always = false): MeetState {
       const accounts = (next.accounts ?? []).map((a) => overrides.current[a.id] ?? a);
       cur.shown = { accounts, meetings: next.meetings ?? [] };
       cur.stale = next.stale === true;
+      cur.whole = next.whole === true;
       setData(cur.shown);
       setStatus('ready');
       setStale(cur.stale);
@@ -221,9 +232,14 @@ export function useMeet(always = false): MeetState {
       const done = cur.shown;
       planFastRetry((done?.accounts ?? []).some((x) => x.state === 'unavailable'));
       if (!cur.stale && done?.accounts.some((x) => x.state === 'ok')) setLastOk(Date.now());
-      if (normal && !cur.stale && done && allRead(done.accounts) && !nextMeeting(done.meetings, Date.now())) setQuietReads((n) => n + 1);
+      const empty = !!done && !cur.stale && cur.whole && epoch === accountsEpoch.current && allRead(done.accounts) && !nextMeeting(done.meetings, Date.now());
+      // Anything else ends what an earlier quiet read said. A fast retry never starts one, and neither does a read that
+      // ended behind a hidden page: the read made on return does.
+      if (!empty) setQuiet(null);
+      else if (normal && onRef.current) setQuiet({ n: ++quietN.current, accounts: done.accounts.map((a) => a.id).join('|') });
     } catch (e) {
       if (!mounted.current) return;
+      setQuiet(null);
       const t = text(e);
       if (t === NOT_CONFIGURED) setStatus('unconfigured');
       else if (t === INVALID_CONFIG) setStatus('invalid');
@@ -289,6 +305,8 @@ export function useMeet(always = false): MeetState {
   // Another reader signed an account in or out: read again.
   useEffect(() => {
     const again = (e: Event) => {
+      accountsEpoch.current += 1;
+      setQuiet(null);
       if ((e as CustomEvent).detail !== self.current && onRef.current) void refresh();
     };
     window.addEventListener(CHANGED, again);
@@ -365,5 +383,5 @@ export function useMeet(always = false): MeetState {
     };
   }, [data, known]);
 
-  return { status, data, lastOk, lastKnown, stale, tried, retryAt, pollAt, quietReads, now, signingIn, notice, signIn, cancelSignIn, signOut, refresh: () => void refresh(), join };
+  return { status, data, lastOk, lastKnown, stale, tried, retryAt, pollAt, quiet, now, signingIn, notice, signIn, cancelSignIn, signOut, refresh: () => void refresh(), join };
 }

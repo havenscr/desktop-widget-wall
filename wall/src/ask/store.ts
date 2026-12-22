@@ -20,6 +20,8 @@ interface AskStore {
   day: string;
   /** The Meet tab's right panel: the Today list, the chat, or the Follow-ups queue. */
   meetView: MeetView;
+  /** How many times a tab was chosen, by a press or by Ask about this thread, so a page can tell a choice made on this visit. */
+  viewChoices: number;
   /** A source row opened inside the panel (entry id and row), or null. */
   preview: { id: number; index: number } | null;
   /** Where focus goes when the switch next mounts (it was toggled, and toggling swaps the header it sits in). Taken once. */
@@ -55,6 +57,7 @@ export const useAskStore = create<AskStore>((set, get) => ({
   thread: [],
   day: dayOf(Date.now()),
   meetView: 'today',
+  viewChoices: 0,
   preview: null,
   focusTo: null,
   draft: null,
@@ -100,7 +103,7 @@ export const useAskStore = create<AskStore>((set, get) => ({
       set({ thread: [], preview: null, day: dayOf(now) });
     }
   },
-  setMeetView: (v, focus = null) => set({ meetView: v, focusTo: focus }),
+  setMeetView: (v, focus = null) => set((s) => ({ meetView: v, focusTo: focus, viewChoices: s.viewChoices + 1 })),
   takeFocus: (want) => {
     if (get().focusTo !== want) return false;
     set({ focusTo: null });

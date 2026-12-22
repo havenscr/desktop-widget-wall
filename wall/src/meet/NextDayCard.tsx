@@ -1,5 +1,5 @@
 import { IconAlertTriangle, IconCalendarEvent, IconCheck, IconChevronRight, IconClock, IconEdit, IconFileText } from '@tabler/icons-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { BriefOut } from '../bridge/meetBrief';
 import { useConnected } from '../settings/connections';
 import { tip } from '../ui/HoverTip';
@@ -9,14 +9,14 @@ import { BriefNote } from './Island';
 import { NOTHING_ON_FILE } from './islandModel';
 import { clockText, occurrenceId, occurrenceKey, timeRange } from './model';
 import { briefChip, busyMinutes, dateText, firstUpText, hasBrief, lengthText, type Ahead, type AheadMeeting } from './nextDayModel';
-import { sharpenKey, useSharpen } from './sharpen';
+import { sharpenKey, useNoteDrafts, useSharpen } from './sharpen';
 import { countWords } from './todayModel';
 import { useBrief, type BriefRead } from './useBrief';
 
 const CHIP_ICONS = { ready: IconCheck, settle: IconAlertTriangle, building: IconClock } as const;
 
-function Row({ m, out, label, onPick }: { m: AheadMeeting; out: BriefOut | null; label: string; onPick: (id: string) => void }) {
-  const chip = briefChip(out);
+function Row({ m, out, gaveUp, label, onPick }: { m: AheadMeeting; out: BriefOut | null; gaveUp: boolean; label: string; onPick: (id: string) => void }) {
+  const chip = briefChip(out, gaveUp);
   const I = chip && CHIP_ICONS[chip.tone];
   const people = m.people === undefined ? null : m.people === 1 ? '1 person' : `${m.people} people`;
   return (
@@ -38,20 +38,28 @@ function Row({ m, out, label, onPick }: { m: AheadMeeting; out: BriefOut | null;
 
 /** A row that reads its own meeting's brief, for its state. */
 function ReadRow(p: { m: AheadMeeting; label: string; onPick: (id: string) => void }) {
-  const brief = useBrief(p.m.key, occurrenceKey(p.m));
-  return <Row {...p} out={brief.out} />;
+  const brief = useBrief(p.m.key, occurrenceKey(p.m), true);
+  return <Row {...p} out={brief.out} gaveUp={brief.gaveUp} />;
 }
 
-/** The first meeting's brief: its words, or the line and key the brief card shows when there is none to read. */
+/** The first meeting's brief: its words, or the line and key the brief card shows when there is none to read. Words kept from an earlier read, after one that failed, say so. */
 function FirstUp({ brief, helper }: { brief: BriefRead; helper: boolean }) {
   const text = brief.gaveUp ? null : firstUpText(brief.out);
   const view = briefView(brief.out, brief.err, Date.now(), { gaveUp: brief.gaveUp, noBrief: !helper });
-  if (text) return <div className="meet-nd-brief">{text}</div>;
-  if (view.mode === 'empty') return <div className="meet-nd-brief" data-quiet="true">{NOTHING_ON_FILE}</div>;
+  const words = text ?? (view.mode === 'empty' ? NOTHING_ON_FILE : null);
   return (
-    <div className="meet-nd-note">
-      <BriefNote view={view} retry={brief.retry} />
-    </div>
+    <>
+      {words && (
+        <div className="meet-nd-brief" data-quiet={text ? undefined : 'true'}>
+          {words}
+        </div>
+      )}
+      {(!words || view.stale) && (
+        <div className="meet-nd-note">
+          <BriefNote view={view} retry={brief.retry} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -59,10 +67,24 @@ function FirstUp({ brief, helper }: { brief: BriefRead; helper: boolean }) {
 export function NextDayCard({ ahead, labels, onPick }: { ahead: Ahead; labels: Map<string, string>; onPick: (id: string) => void }) {
   const helper = useConnected('brief');
   const first = ahead.meetings[0];
-  const brief = useBrief(first.key, occurrenceKey(first));
-  const [note, setNote] = useSharpen(sharpenKey(first));
-  const [writing, setWriting] = useState(false);
+  const brief = useBrief(first.key, occurrenceKey(first), true);
+  const [note] = useSharpen(sharpenKey(first));
   const list = ahead.meetings;
+  // The editor belongs to the meeting it was opened for, whatever a refresh makes the first one. Words typed and not saved
+  // when the card went away bring it back.
+  const [writing, setWriting] = useState<AheadMeeting | null>(() => list.find((m) => useNoteDrafts.getState().all[sharpenKey(m)] !== undefined) ?? null);
+  const writingKey = writing && sharpenKey(writing);
+  const [written, setWritten] = useSharpen(writingKey);
+  const noteBtn = useRef<HTMLButtonElement>(null);
+  const closeNote = (outside?: boolean) => {
+    setWriting(null);
+    // A press elsewhere keeps the focus it took.
+    if (!outside) noteBtn.current?.focus();
+  };
+  const toggleNote = () => {
+    if (!writingKey) setWriting(first);
+    else if (useNoteDrafts.getState().all[writingKey] === undefined) closeNote();
+  };
   return (
     <section className="panel meet-island meet-nd" aria-label="Next day">
       <div className="meet-nd-hd">
@@ -75,7 +97,7 @@ export function NextDayCard({ ahead, labels, onPick }: { ahead: Ahead; labels: M
         {list.map((m, i) => {
           const label = labels.get(m.accountId) ?? '';
           // The first meeting's brief is read once, for its row and for First up.
-          return i === 0 ? <Row key={occurrenceId(m)} m={m} label={label} onPick={onPick} out={brief.out} /> : <ReadRow key={occurrenceId(m)} m={m} label={label} onPick={onPick} />;
+          return i === 0 ? <Row key={occurrenceId(m)} m={m} label={label} onPick={onPick} out={brief.out} gaveUp={brief.gaveUp} /> : <ReadRow key={occurrenceId(m)} m={m} label={label} onPick={onPick} />;
         })}
       </div>
       <div className="meet-nd-first">
@@ -94,12 +116,12 @@ export function NextDayCard({ ahead, labels, onPick }: { ahead: Ahead; labels: M
             Open the brief
           </button>
         )}
-        <button type="button" className="meet-btn" aria-expanded={writing} onClick={() => setWriting(!writing)} {...tip('A note only you see, kept on this wall')}>
+        <button type="button" className="meet-btn" ref={noteBtn} aria-expanded={writing !== null} onClick={toggleNote} {...tip('A note only you see, kept on this wall')}>
           <IconEdit size={18} stroke={1.8} aria-hidden="true" />
           {note.note ? 'Edit note' : 'Add a note'}
         </button>
       </div>
-      {writing && <Popover pop="note" m={{ recurring: first.series !== undefined }} s={note} set={setNote} onClose={() => setWriting(false)} all={[]} />}
+      {writing && writingKey && <Popover key={writingKey} pop="note" m={{ recurring: writing.series !== undefined }} s={written} set={setWritten} onClose={closeNote} all={[]} noteKey={writingKey} title={writing.title} />}
     </section>
   );
 }

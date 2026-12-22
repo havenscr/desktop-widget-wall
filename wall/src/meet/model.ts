@@ -70,6 +70,8 @@ export interface MeetData {
   meetings: Meeting[];
   /** True when part of the list is from an earlier read because an account was unavailable. */
   stale?: boolean;
+  /** True when every calendar answered for the whole 24 hours, so no meetings here means there are none. */
+  whole?: boolean;
   /** Settle order on the native side: an answer with a lower number is older. */
   seq?: number;
 }

@@ -2512,6 +2512,13 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-nd-note .meet-retry {
   margin-top: 0;
 }
+/* Follow-ups under the panel's tabs start where the Today list does. */
+.ask-panel > .mtk-fu {
+  margin-top: 14px;
+}
+.mtk-fu .mtk-row-due {
+  font-size: 16px;
+}
 .meet-nd-foot {
   flex: none;
   display: flex;

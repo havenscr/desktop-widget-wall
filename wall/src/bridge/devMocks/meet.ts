@@ -274,6 +274,7 @@ export function registerMeetMocks(): void {
   });
   const answer = (args: Record<string, unknown> | undefined) => mode() === 'stale' && args?.only ? { accounts: STALE_ACCOUNTS, meetings: [] } : {
     accounts: accounts(),
+    whole: true,
     meetings: knob('meetnow') === '1' ? [nowMeeting()] : layout() ? layoutMeetings() : mode() === 'down' || mode() === 'none' || mode() === 'mixednone' || mode().startsWith('ahead') ? [] : [
       { key: '1-0', accountId: 'work', title: longOr('Design review with the platform team', 'Quarterly planning and roadmap review with the whole platform team'), start: at(-10), end: at(20), canJoin: true, details: MOCK_DETAILS.known },
       { key: '1-1', accountId: 'work', title: 'Weekly planning', start: at(48), end: at(78), canJoin: true, series: WEEKLY_SERIES },
@@ -327,23 +328,24 @@ export function registerMeetMocks(): void {
   mocks.set('wall2_meet_new_meeting', () => undefined);
   // The next day that has meetings, for a wall with nothing in the next 24 hours: `?meet=ahead` three tomorrow, `ahead1` one,
   // `ahead9` nine, `aheadnone` nothing for 7 days, `aheadfail` a read that fails (Meet stays on its plain empty page).
-  mocks.set('wall2_meet_ahead', () => {
-    reads += 1;
+  const aheadEvents = (prefix: string) => {
     const midnight = new Date(reviewNow ? reviewNow() : Date.now());
     midnight.setHours(24, 0, 0, 0);
     const e = (n: number, title: string, from: number, mins: number, people?: number) => {
       const start = midnight.getTime() + from * 60_000;
-      return { key: `a${reads}-${n}`, accountId: n % 2 ? 'second' : 'work', title, start: iso(start), end: iso(start + mins * 60_000), canJoin: true, canOpen: true, isLive: false, ...(people ? { people } : {}) };
+      return { key: `${prefix}-${n}`, accountId: n % 2 ? 'second' : 'work', title, start: iso(start), end: iso(start + mins * 60_000), canJoin: true, canOpen: true, isLive: false, ...(people ? { people } : {}) };
     };
     const three = [e(0, longOr('Planning check-in', 'Quarterly planning and roadmap review with the whole platform team'), 570, 30, 4), e(1, 'Client onboarding', 660, 60, 6), e(2, 'Quarterly roadmap', 840, 75, 11)];
     const more = ['Design review', 'Support handover', 'Budget review', 'Hiring sync', 'Vendor call', 'Weekly wrap up'].map((t, i) => e(3 + i, t, 930 + i * 30, 30, 2 + i));
+    return mode() === 'ahead' ? three : mode() === 'ahead1' ? three.slice(0, 1) : mode() === 'ahead9' ? [...three, ...more] : [];
+  };
+  mocks.set('wall2_meet_ahead', () => {
+    reads += 1;
     switch (mode()) {
       case 'ahead':
-        return { complete: true, events: three, seq: reads };
       case 'ahead1':
-        return { complete: true, events: three.slice(0, 1), seq: reads };
       case 'ahead9':
-        return { complete: true, events: [...three, ...more], seq: reads };
+        return { complete: true, events: aheadEvents(`a${reads}`), seq: reads };
       case 'aheadnone':
         return { complete: true, events: [], seq: reads };
       default:
@@ -360,7 +362,7 @@ export function registerMeetMocks(): void {
     }));
     useFollowups.setState({ state: { queue, handled: {} } });
   }
-  // The day feed: local midnight to the end of tomorrow, past events included.
+  // The day feed: local midnight to the end of tomorrow, past events included. Tomorrow's meetings are in it as well as in the next day read.
   mocks.set('wall2_meet_day', () => {
     // A review still (`?hz=&at=`) gets its day on the review's date.
     const midnight = new Date(reviewNow ? reviewNow() : Date.now());
@@ -368,7 +370,7 @@ export function registerMeetMocks(): void {
     const day = (hour: number, mins: number) => new Date(midnight.getTime() + (hour * 60 + mins) * 60_000).toISOString().replace('.000Z', 'Z');
     return {
       accounts: accounts(),
-      events: mode() === 'down' || mode() === 'none' || mode() === 'mixednone' || mode().startsWith('ahead') ? [] : mode() === 'cats' ? catsDay(day) : mode() === 'catsplain' ? catsPlainDay(day) : mode() === 'catsshort' ? catsShortDay(day) : mode() === 'livesides' ? liveSidesDay(day) : mode() === 'stacked' ? stackedDay(day) : mode() === 'agenda' ? agendaDay(day) : mode() === 'fit' ? fitDay(day) : mode() === 'tones' ? TONE_COLOURS.map((name, i) => {
+      events: mode() === 'down' || mode() === 'none' || mode() === 'mixednone' ? [] : mode().startsWith('ahead') ? aheadEvents('d1').map(({ people: _, ...e }) => e) : mode() === 'cats' ? catsDay(day) : mode() === 'catsplain' ? catsPlainDay(day) : mode() === 'catsshort' ? catsShortDay(day) : mode() === 'livesides' ? liveSidesDay(day) : mode() === 'stacked' ? stackedDay(day) : mode() === 'agenda' ? agendaDay(day) : mode() === 'fit' ? fitDay(day) : mode() === 'tones' ? TONE_COLOURS.map((name, i) => {
         const from = 6 * 60 + 20 + i * 40;
         return { key: `d1-t${i}`, accountId: 'work', title: `${i} ${name}`, start: day(Math.floor(from / 60), from % 60), end: day(Math.floor((from + 36) / 60), (from + 36) % 60), canJoin: false, canOpen: true, isLive: false, category: { name: `Sample ${name}`, tone: `preset${i}` } };
       }) : layout() ? layoutMeetings().map((e, i) => ({ key: `d1-L${i}`, accountId: e.accountId, title: e.title, start: e.start, end: e.end, canJoin: e.canJoin, canOpen: i < 2 || undefined, isLive: false })).concat(mode() === 'before' ? [{ key: 'd1-x0', accountId: 'work', title: 'Vendor check-in', start: day(22, 30), end: day(23, 0), canJoin: true, canOpen: true, isLive: false }] : []) : [

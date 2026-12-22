@@ -29,8 +29,9 @@ export interface BriefRead {
  * page is hidden, the display is off or Meet is not the place on screen. The answer lives in component memory only: no storage, no log.
  * `same` names the meeting (its `occurrenceKey`); `key` is the action key the native side renews on every read, so a renewed
  * key for the same meeting keeps the brief and its timers, and only the next read uses the new key. `same` defaults to `key`.
+ * `preview` is for a row that shows a line of the brief and opens nothing in it.
  */
-export function useBrief(key: string | null, same: string | null = key): BriefRead {
+export function useBrief(key: string | null, same: string | null = key, preview = false): BriefRead {
   const awake = useAwake();
   const onMeet = usePlaceStore((s) => s.active === 'meet');
   const [state, setState] = useState<{ same: string | null; out: BriefOut | null; err: BriefError | null; gaveUp: boolean }>({ same, out: null, err: null, gaveUp: false });
@@ -53,7 +54,7 @@ export function useBrief(key: string | null, same: string | null = key): BriefRe
     const run = () => {
       const now = keyRef.current;
       if (!now) return;
-      readBrief(now).then(
+      readBrief(now, preview).then(
         (out) => {
           if (dead) return;
           let gaveUp = false;
@@ -78,7 +79,7 @@ export function useBrief(key: string | null, same: string | null = key): BriefRe
       dead = true;
       if (timer) clearTimeout(timer);
     };
-  }, [same, hasKey, live, again, keyChanges]);
+  }, [same, hasKey, live, again, keyChanges, preview]);
 
   // An answer belongs to its meeting; another meeting starts empty.
   if (state.same !== same) return { out: null, err: null, gaveUp: false, loading: key !== null, retry };

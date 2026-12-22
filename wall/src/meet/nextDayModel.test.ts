@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { BriefOut } from '../bridge/meetBrief';
 import { AHEAD_MAX_AGE_MS, aheadOf, briefChip, busyMinutes, currentAhead, firstUpText, lengthText, untilWord } from './nextDayModel';
+import { pickedWhen } from './todayModel';
 
 // Local times, so the days are right in any time zone. A Wednesday.
 const NOW = new Date(2026, 10, 11, 8, 24).getTime();
@@ -45,4 +46,24 @@ it('shows a brief state only when the box said one', () => {
   expect(briefChip(out({ items: [{}] }))).toEqual({ text: 'Brief ready', tone: 'ready' });
   expect(firstUpText(null)).toBeNull();
   expect(firstUpText(out({}))).toBeNull();
+});
+
+it('drops "nothing for 7 days" when the date changes, but not a day with meetings', () => {
+  const late = new Date(2026, 10, 11, 23, 58).getTime();
+  const none = aheadOf({ complete: true, events: [] }, late);
+  expect(currentAhead(none, late + 60_000)).toBe(none);
+  expect(currentAhead(none, late + 3 * 60_000)).toBeNull();
+  const some = aheadOf({ complete: true, events: [ev('a1-0', on(13, 9), on(13, 10))] }, late);
+  expect(currentAhead(some, late + 3 * 60_000)).toBe(some);
+});
+
+it('says nothing on a row once the box gave the brief up', () => {
+  const building = { state: 'building', items: [] } as unknown as BriefOut;
+  expect(briefChip(building)?.text).toBe('Brief on its way');
+  expect(briefChip(building, true)).toBeNull();
+});
+
+it('a picked meeting a week on is next week', () => {
+  const at = (day: number) => ({ start: iso(on(day, 9)), end: iso(on(day, 10)) });
+  expect([12, 13, 17, 18].map((d) => pickedWhen(at(d), NOW))).toEqual(['Tomorrow at 9 AM', 'Friday at 9 AM', 'Tuesday at 9 AM', 'Next Wednesday at 9 AM']);
 });

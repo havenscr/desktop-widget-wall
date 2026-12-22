@@ -12,6 +12,7 @@ import { MeetLights, useLightsNotice } from './MeetLights';
 import { clockText } from './model';
 import { NOTHING_AHEAD, untilWord, type Ahead } from './nextDayModel';
 import { HeroChip } from './parts';
+import { daysAhead } from './todayModel';
 import type { MeetState } from './useMeet';
 
 export const FOCUS_MINUTES = 50;
@@ -22,30 +23,32 @@ const CAMERA_KEY: LaterKeySpec = { label: CAMERA_CHECK_LABEL, icon: 'camera', ti
 /** Focus switches Do Not Disturb a moment after it starts or stops, so the key reads the state again this much later. */
 const DND_SETTLE_MS = 1000;
 
-/** Starts a 50 minute focus session; while one runs it shows the minutes left and a press ends it (the focus card offers the undo). */
+/** Starts a 50 minute focus session; while one runs it shows the minutes left and a press ends it (the focus card offers the undo). A paused one says so, and a press goes on with it. */
 function FocusKey({ now }: { now: number }) {
   const state = useFocusStore((s) => s.state);
-  const busy = state.status === 'running' || state.status === 'paused';
-  const left = busy ? `${minutesLeft(state, Math.max(now, Date.now()))} min left` : null;
+  const running = state.status === 'running';
+  const paused = state.status === 'paused';
+  const left = `${minutesLeft(state, Math.max(now, Date.now()))} min left`;
   const press = () => {
     const f = useFocusStore.getState();
-    if (busy) return f.stop();
+    if (running) return f.stop();
+    if (paused) return f.resume();
     f.setMinutes(FOCUS_MINUTES);
     f.start();
   };
   return (
     <button
       type="button"
-      className={busy ? 'meet-key lit' : 'meet-key'}
-      aria-label={busy ? `Focus, ${left}` : FOCUS_KEY.label}
-      aria-pressed={busy}
+      className={running ? 'meet-key lit' : 'meet-key'}
+      aria-label={running ? `Focus, ${left}` : paused ? `Focus paused, ${left}` : FOCUS_KEY.label}
+      aria-pressed={running}
       data-tint={FOCUS_KEY.tint}
       data-role="focus"
       onClick={press}
-      {...tip(busy ? 'Focus is on. Press to end it.' : `Starts a ${FOCUS_MINUTES} minute focus session`)}
+      {...tip(running ? 'Focus is on. Press to end it.' : paused ? 'Focus is paused. Press to go on.' : `Starts a ${FOCUS_MINUTES} minute focus session`)}
     >
       <IconPlayerPlay size={26} stroke={1.8} aria-hidden="true" />
-      <span>{left ? `Focus, ${left}` : FOCUS_KEY.label}</span>
+      <span>{running ? `Focus, ${left}` : paused ? `Paused, ${left}` : FOCUS_KEY.label}</span>
     </button>
   );
 }
@@ -85,7 +88,8 @@ function WindowsDndKey({ now }: { now: number }) {
     if (busy.current) return;
     busy.current = true;
     const want = !on;
-    invoke(want ? 'enable_do_not_disturb' : 'disable_do_not_disturb').then(
+    // Through focus's queue: a press by hand is never undone when focus ends.
+    useFocusStore.getState().setDndByHand(want).then(
       () => {
         busy.current = false;
         if (mounted.current) setOn(want);
@@ -145,7 +149,7 @@ export function ClearHero({ m, ahead }: { m: MeetState; ahead: Ahead }) {
             <span className="meet-clear-first" {...tip(first.title)}>
               {`${first.title} at ${clockText(Date.parse(first.start))}.`}
             </span>
-            <span>The rest of today is yours.</span>
+            {daysAhead(Date.parse(first.start), m.now) > 0 && <span>The rest of today is yours.</span>}
           </div>
         )}
       </div>

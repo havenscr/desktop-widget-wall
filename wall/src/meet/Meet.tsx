@@ -146,8 +146,9 @@ function Layout({ hero, next, island, askKey, clear, bare }: { hero: React.React
 /**
  * The right panel: the Today card or the Ask chat, switched in its heading. The chat sends the
  * meeting on screen. While On Air is live (or unknown) only the Today card shows, and it hides its titles itself.
- * On a clear day (`clear`) it opens on Follow-ups when some wait, until a tab is pressed; the stored tab is not changed.
- * `bare`: nothing in the next 7 days, so a Today card with nothing in it is left out.
+ * On a clear day (`clear`) it opens on Follow-ups when some wait, whichever tab was left, until a tab is chosen on this
+ * visit; the stored tab is not changed. `bare`: nothing in the next 7 days, so there is no Today to open on: it opens on
+ * Ask, and only with no Ask and no follow-ups waiting is the card left out.
  */
 function RightPanel({ next, askKey, clear, bare }: { next: NextCardProps; askKey: string | null; clear: boolean; bare: boolean }) {
   const onAir = useOnAirLive();
@@ -156,26 +157,27 @@ function RightPanel({ next, askKey, clear, bare }: { next: NextCardProps; askKey
   const waiting = useFollowups((s) => selectPending(s).length > 0);
   // Kept once it opened by itself, so adding the last follow-up does not turn the card over under the pointer.
   const [opened, setOpened] = useState(false);
-  const [pressed, setPressed] = useState(false);
+  const choices = useAskStore((s) => s.viewChoices);
+  const [before, setBefore] = useState(choices);
+  const pressed = choices !== before;
   useEffect(() => {
     if (!clear) {
       setOpened(false);
-      setPressed(false);
+      setBefore(choices);
     } else if (waiting) setOpened(true);
-  }, [clear, waiting]);
-  const setView = (v: MeetView, focus?: 'switch') => {
-    if (focus) setPressed(true);
-    storeView(v, focus);
-  };
+  }, [clear, waiting, choices]);
+  const setView = (v: MeetView, focus?: 'switch') => storeView(v, focus);
   // Ask needs the brief and Follow-ups need tasks; a tab that is hidden falls back to Today.
   const briefSet = useConnected('brief');
   const tasksSet = useConnected('tasks');
   const kept = (stored === 'ask' && !briefSet) || (stored === 'followups' && !tasksSet) ? 'today' : stored;
   // The stored view follows what is available, so Ask never reopens by itself when the brief returns.
   useEffect(() => {
-    if (kept !== stored) storeView('today');
-  }, [kept, stored, storeView]);
-  const view: MeetView = clear && !pressed && tasksSet && kept === 'today' && (opened || waiting) ? 'followups' : kept;
+    if (kept !== stored) useAskStore.setState({ meetView: 'today', focusTo: null });
+  }, [kept, stored]);
+  const auto = clear && !pressed;
+  const nothing = auto && bare && next.kind === 'nothing';
+  const view: MeetView = auto && tasksSet && (opened || waiting) ? 'followups' : nothing && briefSet ? 'ask' : kept;
   if (onAir) return <NextCard {...next} />;
   if (view === 'ask') {
     const today = next.kind === 'after' ? `Today · ${next.total ?? next.rows.length}` : next.kind === 'note' ? 'Next' : 'Today';
@@ -196,7 +198,8 @@ function RightPanel({ next, askKey, clear, bare }: { next: NextCardProps; askKey
       </section>
     );
   }
-  if (bare && !pressed && next.kind === 'nothing') return null;
+  // Marked, so the fit check can tell this one state from a card that is missing by mistake.
+  if (nothing) return <div className="meet-no-right" hidden />;
   return <NextCard {...next} onAsk={() => setView('ask', 'switch')} />;
 }
 
@@ -262,7 +265,7 @@ export function Meet() {
   const dayEvents = day.at !== null ? day.events : [];
   const today = todayMeetings(list, dayEvents, m.now);
   // Nothing in the next 24 hours, by a read every calendar answered: the next day that has meetings. Titles stay off while On Air is live.
-  const nextDay = useNextDay(m.quietReads, m.now);
+  const nextDay = useNextDay(m.quiet, visible && onMeet, m.now);
   const ahead = m.status === 'ready' && !m.stale && allRead(accounts) && !nextMeeting(list, m.now) && !call && !onAir ? nextDay : null;
   const picked = resolvePick(pick, ahead ? [...today, ...ahead.meetings] : today, call !== null || onAir);
   useEffect(() => {
@@ -327,8 +330,10 @@ export function Meet() {
     const natural = nextMeeting(list, m.now);
     // A meeting picked from the Today list takes the hero; what the wall picks by itself does not change.
     const hero = (picked.meeting ?? natural) as Meeting;
+    // Open invite finds its event in the feed the meeting came from; tomorrow's meetings are in both.
+    const fromAhead = ahead?.meetings.some((x) => x.key === picked.meeting?.key) ?? false;
     parts = {
-      hero: <Hero m={m} meeting={hero} label={labels.get(hero.accountId) ?? ''} events={ahead ? [...day.events, ...ahead.meetings] : day.events} picked={picked.meeting ? { onBack: () => setPick(null) } : undefined} />,
+      hero: <Hero m={m} meeting={hero} label={labels.get(hero.accountId) ?? ''} events={ahead && fromAhead ? ahead.meetings : day.events} picked={picked.meeting ? { onBack: () => setPick(null) } : undefined} />,
       meeting: hero,
       details: hero.details,
       briefKey: hero.key,
