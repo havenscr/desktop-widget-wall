@@ -636,10 +636,6 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.yt-chip[aria-pressed='true'] {
-  color: var(--tx);
-  border-color: var(--cyan);
-}
 .yt-chip:focus-visible,
 .yt-seeall:focus-visible {
   outline: 2px solid var(--cyan);

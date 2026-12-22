@@ -172,12 +172,6 @@
   border: 1px solid var(--line);
   transition: transform 90ms ease-out, background-color 90ms ease-out;
 }
-/* Exactly one selected look: the chosen length is filled. Keyboard focus is a separate ring, offset from the chip. */
-.zbtn[aria-checked='true'] {
-  color: var(--cyan);
-  background: rgba(53, 230, 234, 0.4);
-  border-color: rgba(53, 230, 234, 0.6);
-}
 .zbtn.go {
   color: var(--tx);
   background: rgba(154, 123, 255, 0.28);

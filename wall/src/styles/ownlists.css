@@ -2341,10 +2341,6 @@ button.ws-play[aria-disabled='true'] {
 .lib-r:hover {
   background: rgba(255, 255, 255, 0.07);
 }
-.lib-r.on {
-  background: rgba(31, 211, 200, 0.14);
-  color: var(--cyan);
-}
 .lib-r:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;

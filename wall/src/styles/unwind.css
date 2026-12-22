@@ -501,10 +501,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.u-chip.on {
-  background: rgba(53, 230, 234, 0.14);
-  color: var(--cyan);
-}
 .u-chip:active {
   transform: scale(0.96);
 }
@@ -1459,11 +1455,6 @@
 }
 .w-tile:hover {
   color: var(--tx);
-}
-.w-tile.on {
-  color: var(--tx);
-  border-color: var(--cyan);
-  box-shadow: 0 0 28px rgba(53, 230, 234, 0.3);
 }
 .w-pic {
   display: block;
@@ -3068,7 +3059,7 @@
 }
 .sp-top .mu-places button {
   height: 44px;
-  padding: 0 8px;
+  padding: 0 6px;
   gap: 6px;
 }
 .sp-top .sp-search.hd-item {
@@ -3799,7 +3790,7 @@
   text-align: left;
   color: var(--dim);
 }
-.sp-device:hover:not(:disabled) {
+.sp-device:hover:not(:disabled):not(.on) {
   background: rgba(255, 255, 255, 0.06);
 }
 .sp-device svg {
@@ -3824,11 +3815,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.sp-device.on {
-  color: var(--cyan);
-  background: rgba(53, 230, 234, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(53, 230, 234, 0.35);
 }
 .sp-device.on b {
   color: var(--cyan);
@@ -4595,16 +4581,6 @@ button.sp-qrow:hover {
   border-color: rgba(83, 230, 235, 0.45);
   color: var(--tx);
 }
-.u-mood.lit {
-  background: rgba(9, 32, 50, 0.88);
-  border-color: rgba(83, 230, 235, 0.65);
-  color: var(--cyan);
-}
-.u-mood.lit:hover,
-.u-mood.lit:focus-visible {
-  border-color: rgba(83, 230, 235, 0.85);
-  color: var(--cyan);
-}
 .u-mood:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
@@ -4791,10 +4767,6 @@ button.sp-qrow:hover {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
-.u-pal.picked {
-  border-color: rgba(83, 230, 235, 0.65);
-  color: var(--cyan);
-}
 .u-pal.dis {
   border-style: dashed;
   color: var(--faint);
@@ -4828,6 +4800,7 @@ button.sp-qrow:hover {
 }
 .u-mood.blocked.lit {
   /* The mood that is on keeps a solid ring, as the voted picture draws it; the other chips stay dashed. */
+  color: var(--cyan);
   background: rgba(10, 7, 28, 0.72);
   border-style: solid;
   border-color: rgba(83, 230, 235, 0.6);
@@ -5388,11 +5361,6 @@ button.sp-qrow:hover {
   padding: 0 6px;
   cursor: pointer;
 }
-.u-op-wseg.on {
-  border-color: rgba(83, 230, 235, 0.65);
-  background: rgba(53, 230, 234, 0.12);
-  color: var(--cyan);
-}
 .u-op-confirm {
   display: flex;
   align-items: center;
@@ -5647,14 +5615,13 @@ button.sp-qrow:hover {
 }
 .mu-places button {
   height: 40px;
-  padding: 0 12px;
+  padding: 0 10px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   margin-bottom: -1px;
   /* Clear edges keep the picked tab's ring off the row's line. */
-  border: 0 solid transparent;
-  border-width: 2px 0;
+  border: 2px solid transparent;
   border-radius: 12px;
   background-clip: padding-box;
   font: 500 18px/1 var(--body);
@@ -5701,11 +5668,6 @@ button.sp-qrow:hover {
   font: 600 18px/1 var(--body);
   color: var(--tx);
   white-space: nowrap;
-}
-.mu-chip.on {
-  background: var(--cyan);
-  border-color: var(--cyan);
-  color: #06121a;
 }
 .mu-chip:not(.on):hover {
   background: rgba(255, 255, 255, 0.06);
