@@ -835,8 +835,18 @@ button.own-v.bad {
 .mu-sortwrap.labelled {
   position: static;
 }
-.ws-head .mu-sort {
-  height: 36px;
+/* The results' controls in the card head: 32 px tall, as the saved list's own switch and button there. */
+.ws-tools {
+  position: relative;
+  /* The sort menu hangs over the search box and the results. */
+  z-index: 6;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ws-tools .mu-sort {
+  height: 32px;
   padding: 0 10px 0 12px;
   gap: 6px;
   font-size: 16px;
@@ -845,7 +855,7 @@ button.own-v.bad {
 .ws-menu {
   right: 0;
   left: auto;
-  top: 42px;
+  top: 38px;
 }
 .ws-menu svg {
   display: none;
@@ -853,21 +863,47 @@ button.own-v.bad {
 .ws-seg {
   display: flex;
   flex: none;
-  border: 1px solid var(--line);
+  height: 32px;
+  /* Drawn inside, so each button keeps the full 32 px. */
+  box-shadow: inset 0 0 0 1px var(--line);
   border-radius: 10px;
   overflow: hidden;
 }
 .ws-seg button {
   width: 36px;
-  height: 34px;
+  height: 32px;
   display: grid;
   place-items: center;
   color: var(--tx);
 }
+.ws-wide {
+  flex: none;
+  width: 38px;
+  height: 32px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--tx);
+}
+.ws-wide.on {
+  border-color: #1fd3c8;
+}
+/* The switch clips what is outside it: the ring is drawn inside each button. */
+.ws-seg button:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+}
+.ws-seg button.on:focus-visible {
+  outline-color: #0b0a18;
+}
+.ws-wide.on,
 .ws-seg button.on {
   background: #1fd3c8;
   color: #0b0a18;
 }
+.ws-wide:hover:not(.on),
 .ws-seg button:hover:not(.on) {
   background: rgba(255, 255, 255, 0.08);
 }
@@ -883,11 +919,12 @@ button.own-v.bad {
   white-space: nowrap;
 }
 .ws-back:hover,
-.ws-head .mu-sort:hover {
+.ws-tools .mu-sort:hover {
   background: rgba(255, 255, 255, 0.08);
 }
 .ws-bar button:focus-visible,
-.ws-head button:focus-visible,
+.ws-tools > button:focus-visible,
+.ws-tools .mu-sort:focus-visible,
 .wsc-follow:focus-visible,
 .wsp-play:focus-visible,
 .ws-play:focus-visible,
@@ -917,10 +954,20 @@ button.own-v.bad {
   margin: 0;
   padding: 0;
 }
+/* Large pictures: two across, three on the wide panel. Small: three across, five on the wide panel. */
 .ws-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--ws-cols, 2), minmax(0, 1fr));
   gap: 14px;
+}
+.ws-grid.small {
+  --ws-cols: 3;
+}
+.w-card.wide .ws-grid.large {
+  --ws-cols: 3;
+}
+.w-card.wide .ws-grid.small {
+  --ws-cols: 5;
 }
 .ws-item {
   position: relative;
@@ -955,7 +1002,7 @@ button.ws-play[aria-disabled='true'] {
 }
 .ws-grid .ws-thumb {
   width: 100%;
-  height: 100px;
+  aspect-ratio: 16 / 9;
   border-radius: 10px;
 }
 .ws-thumb img {
@@ -1008,7 +1055,7 @@ button.ws-play[aria-disabled='true'] {
 .ws-play:hover:not(.off) .ws-title {
   color: var(--cyan);
 }
-/* The plus: over the picture's top right corner in the grid, in the length's place in the list; shown on hover, on keyboard focus and while its menu is open. */
+/* The plus: over the picture's top right corner; shown on hover, on keyboard focus and while its menu is open. */
 .ws-add {
   position: absolute;
   top: 6px;
@@ -1028,58 +1075,6 @@ button.ws-play[aria-disabled='true'] {
 .ws-add[aria-expanded='true'] {
   opacity: 1;
 }
-.ws-list .ws-item {
-  height: 56px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-.ws-list .ws-play {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 56px;
-  border-radius: 0;
-}
-.ws-list .ws-thumb {
-  flex: none;
-  width: 80px;
-  height: 45px;
-  border-radius: 7px;
-}
-.ws-text {
-  flex: 1;
-  min-width: 0;
-}
-.ws-views,
-.ws-len {
-  flex: none;
-  text-align: right;
-  font: 400 16px/1 var(--body);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.ws-views {
-  width: 52px;
-  color: #c9c6e0;
-}
-.ws-len {
-  width: 76px;
-  color: var(--tx);
-  transition: opacity 200ms ease;
-}
-.ws-list .ws-add {
-  top: 11px;
-  right: 4px;
-  background: transparent;
-}
-/* The plus frame starts 38 px from the row's right edge; the length text ends 48 px from it, so 10 px stay clear. */
-.ws-list .ws-play {
-  padding-right: 48px;
-}
-.ws-list .ws-item:hover > .ws-add,
-.ws-list .ws-item:has(:focus-visible) > .ws-add,
-.ws-list .ws-add[aria-expanded='true'] {
-  background: rgba(53, 230, 234, 0.2);
-}
 .ws .yt-state {
   padding: 24px 8px;
 }
@@ -1094,12 +1089,37 @@ button.ws-play[aria-disabled='true'] {
   white-space: nowrap;
 }
 
-/* The mixed results: the channel card, the PLAYLISTS tiles and the VIDEOS heading (with the sort and the view switch), all in the scroll. */
+/* The mixed results: the channel card, the PLAYLISTS tiles and the VIDEOS heading, all in the scroll. */
 .ws-sec {
   margin-top: 14px;
 }
 .ws-sec:first-child {
   margin-top: 0;
+}
+/* The YouTube Music tiles over the playlists; side by side on the wide panel, where the tiles alone take the whole row. */
+.ws-shelves {
+  margin-top: 14px;
+}
+.ws-shelves:first-child {
+  margin-top: 0;
+}
+.w-card.wide .ws-shelves:not(.solo) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.w-card.wide .ws-shelves .ws-sec {
+  margin-top: 0;
+}
+/* Both headings are as tall as the YT Music tag, so the two rows of tiles start level. */
+.w-card.wide .ws-shelves .ws-h {
+  min-height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.w-card.wide .ws-shelves.solo .wsp-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .ws-h {
   margin: 0 0 8px;
@@ -1232,23 +1252,6 @@ button.ws-play[aria-disabled='true'] {
 .ws-ch:hover {
   color: var(--cyan);
   text-decoration: underline;
-}
-/* In the list the name sits under the title (thumb 80 + gap 12), clear of the views, length and plus (200 px). The two
-   lines move up 4 px (title 4 to 24, name 24 to 44) so the 32 px hit area (24 to 56) stays in the 56 px row, below the
-   title; rows with no name button keep their text where it was. The hidden copy's line draws no ellipsis of its own
-   under the button's. */
-.ws-list .ws-text:has(.ws-chgap) {
-  position: relative;
-  top: -4px;
-}
-.ws-list .ws-ch {
-  left: 92px;
-  top: 24px;
-  bottom: auto;
-  max-width: calc(100% - 292px);
-}
-.ws-list .ws-meta:has(> .ws-chgap) {
-  text-overflow: clip;
 }
 /* The channel page. It takes the focus as it opens (tabIndex -1): no ring on the page itself. */
 .wcp:focus {

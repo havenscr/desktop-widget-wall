@@ -13,20 +13,30 @@ export { isLinkText };
 
 /**
  * Search YouTube from the Watch card. One mixed search (one of the day's 20, the same words again free) finds videos of any
- * kind, the first channel that matches and a few playlists. Sorting only reorders the videos. The view (grid or list) and
- * the sort are kept for the next search.
+ * kind, the first channel that matches and a few playlists. Sorting only reorders the videos. The picture size, the panel's
+ * width and the sort are kept for the next search.
  */
-export type SearchView = 'grid' | 'list';
+export type SearchView = 'large' | 'small';
 export const SEARCH_VIEW_KEY = 'wall2-watch-search-view';
+export const SEARCH_WIDE_KEY = 'wall2-watch-search-wide';
 export const SEARCH_SORT_KEY = 'wall2-watch-search-sort';
-export const DEFAULT_VIEW: SearchView = 'grid';
+export const DEFAULT_VIEW: SearchView = 'large';
 
+/** The kept picture size. The grid and the list of before read as large and small. */
 export function loadView(): SearchView {
   try {
     const raw = localStorage.getItem(SEARCH_VIEW_KEY);
-    return raw === 'grid' || raw === 'list' ? raw : DEFAULT_VIEW;
+    return raw === 'small' || raw === 'list' ? 'small' : DEFAULT_VIEW;
   } catch {
     return DEFAULT_VIEW;
+  }
+}
+
+export function loadWide(): boolean {
+  try {
+    return localStorage.getItem(SEARCH_WIDE_KEY) === '1';
+  } catch {
+    return false;
   }
 }
 
@@ -93,6 +103,8 @@ interface SearchState {
   query: string;
   found: Found | null;
   view: SearchView;
+  /** True while the results open on the wide panel (833 px, as Listen's tall card). */
+  wide: boolean;
   sort: YtSort;
   /** True while the "Recently played" panel shows in place of the list (the empty search box was clicked). */
   history: boolean;
@@ -132,7 +144,7 @@ export interface SongsPageRef {
 
 export type HistoryTab = 'played' | 'searched';
 
-export const useWatchSearch = create<SearchState>(() => ({ songs: null, page: null, back: null, resetNonce: 0, history: false, historyTab: 'played', open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
+export const useWatchSearch = create<SearchState>(() => ({ songs: null, page: null, back: null, resetNonce: 0, history: false, historyTab: 'played', open: false, query: '', found: null, view: loadView(), wide: loadWide(), sort: loadSort() }));
 
 /** Why words cannot be searched (more than 100 characters, or a character YouTube's search refuses); null when they can. */
 export function wordsProblem(text: string): string | null {
@@ -241,7 +253,7 @@ export function pickHistoryTab(tab: HistoryTab): void {
   if (useWatchSearch.getState().historyTab !== tab) useWatchSearch.setState({ historyTab: tab });
 }
 
-/** The panel back to a clean default list: results dropped, search box cleared, scrolled to the top. Sort and view stay. */
+/** The panel back to a clean default list: results dropped, search box cleared, scrolled to the top. Sort, picture size and width stay. */
 export function resetWatchSearch(): void {
   seq += 1;
   useWatchSearch.setState((s) => ({ open: false, history: false, songs: null, page: null, back: null, query: '', found: null, resetNonce: s.resetNonce + 1 }));
@@ -250,6 +262,11 @@ export function resetWatchSearch(): void {
 export function pickView(view: SearchView): void {
   keep(SEARCH_VIEW_KEY, view);
   useWatchSearch.setState({ view });
+}
+
+export function pickWide(wide: boolean): void {
+  keep(SEARCH_WIDE_KEY, wide ? '1' : '0');
+  useWatchSearch.setState({ wide });
 }
 
 /** Order the answer on show; nothing is asked of YouTube. */

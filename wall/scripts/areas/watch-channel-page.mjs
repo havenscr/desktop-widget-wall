@@ -14,7 +14,7 @@ const NOLISTS = 'Watch channel page, no playlists';
 const FROMNAME = 'Watch channel page, from a video name';
 const BUSY = 'Watch channel page, a busy first feed read';
 const NOWPLAYING = 'Watch channel page, from the now-playing line over an empty list';
-const NAMESLIST = 'Watch channel page, the results in the list view with channel names';
+const NAMESSMALL = 'Watch channel page, the results in small pictures with channel names';
 const LONGNAME = 'Watch channel page, a very long channel name';
 const NAMES = 'Watch channel page, the results with channel names';
 /** What each variant must show: the page or the results, the open tab, tiles or a state line, where Back goes, names that must be cut. */
@@ -28,7 +28,7 @@ const WANT = {
   [NAMES]: { page: false, names: true },
   [BUSY]: { page: true, tab: 'uploads', rows: true, back: true, busy: true },
   [NOWPLAYING]: { page: true, tab: 'uploads', rows: true, back: false },
-  [NAMESLIST]: { page: false, names: true },
+  [NAMESSMALL]: { page: false, names: true, small: true },
 };
 // The mixed search draws a few hundred milliseconds after the page is up, and fit-check has no wait step: a click step is
 // repeated (steps run 300 ms apart), so the first one that finds its button opens the page and the rest find none.
@@ -181,7 +181,7 @@ function measurePage() {
   for (const e of root.querySelectorAll('*')) {
     if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
   }
-  return { card: true, page: !!page, tab, rows, back, whole, chips, cutName, cutTitle, names, busy: window.__wchanpageBusy || 0, fails };
+  return { card: true, page: !!page, tab, rows, back, whole, chips, cutName, cutTitle, names, small: !!document.querySelector('.ws-grid.small'), busy: window.__wchanpageBusy || 0, fails };
 }
 
 export default {
@@ -198,7 +198,7 @@ export default {
       // Measured at 5.5 s (`late`): the retry goes 1.5 s after the page's first read.
       variant(BUSY, '&wchanpage=busy&late=1', x3('.wsc-open')),
       nowPlayingVariant,
-      variant(NAMESLIST, '', x3('.ws-seg button:nth-child(2)')),
+      variant(NAMESSMALL, '', x3('.ws-seg button:nth-child(2)')),
     ],
     measurements: { channelPage: measurePage },
     rules: {
@@ -223,6 +223,7 @@ export default {
         } else {
           if (m.page) fails.push('the page opened on the results');
           if (want.names && m.names === 0) fails.push('no channel name buttons on the results');
+          if (want.names && m.small !== !!want.small) fails.push('the ' + (want.small ? 'small' : 'large') + ' pictures did not open');
         }
         for (const f of fails) emit(`  FAIL watch channel page: ${f}`);
         if (fails.length) return true;
@@ -250,7 +251,7 @@ export default {
       'chanpage-name-out': { css: '.ws-ch { bottom: -40px !important; }', expect: /^ *FAIL watch channel page: a channel name button leaves its cell/m, appliesTo: (v) => v.name === NAMES },
       'chanpage-name-over-title': { css: '.ws-ch { bottom: auto !important; top: 100px !important; }', expect: /^ *FAIL watch channel page: a channel name (button covers the video title|button leaves its cell|is [\d.-]+ px off its line)/m, appliesTo: (v) => v.name === NAMES },
       'chanpage-nowplaying-short': { css: '.w-card { height: 312px !important; }', expect: /^ *FAIL watch channel page: the card is [\d.]+ px tall/m, appliesTo: (v) => v.name === NOWPLAYING },
-      'chanpage-list-name-off': { css: '.ws-list .ws-ch { top: 30px !important; }', expect: /^ *FAIL watch channel page: a channel name (is [\d.-]+ px off its line|button leaves its cell)/m, appliesTo: (v) => v.name === NAMESLIST },
+      'chanpage-smallpics-name-off': { css: '.ws-grid.small .ws-ch { bottom: 2px !important; }', expect: /^ *FAIL watch channel page: a channel name (is [\d.-]+ px off its line|button leaves its cell)/m, appliesTo: (v) => v.name === NAMESSMALL },
       'chanpage-small-name': { css: '.ws-ch { padding: 0 !important; min-height: 0 !important; height: 20px !important; }', expect: /^ *FAIL watch channel page: control ws-ch is [\d.]+ by [\d.]+/m, appliesTo: (v) => v.name === NAMES },
     },
   },
