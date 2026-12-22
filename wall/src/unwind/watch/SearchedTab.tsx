@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { IconChevronRight, IconSearch, IconX } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { clearSearches, matchParts, matchSearches, pruneSearches, removeSearch, searchMeta, useSearchHistory, SEARCH_HISTORY_DAYS, type SearchEntry } from './searchHistory';
@@ -27,7 +27,7 @@ function Words({ words, typed }: { words: string; typed: string }) {
  * them, the match lit, and a hint says Enter searches YouTube for the typed words. The foot clears the history after one
  * inline question.
  */
-export function SearchedTab({ typed, onSearch, id, labelledBy }: { typed: string; onSearch: (words: string) => void; id: string; labelledBy: string }) {
+export function SearchedTab({ field, typed, onSearch, id, labelledBy }: { field: RefObject<HTMLInputElement | null>; typed: string; onSearch: (words: string) => void; id: string; labelledBy: string }) {
   const items = useSearchHistory((s) => s.items);
   const shown = typed.trim() ? matchSearches(items, typed) : items;
   // The row that is the list's one tab stop (arrow keys move it).
@@ -62,7 +62,7 @@ export function SearchedTab({ typed, onSearch, id, labelledBy }: { typed: string
     const rows = rowButtons();
     const to = i + (ev.key === 'ArrowDown' ? 1 : -1);
     ev.preventDefault();
-    if (to < 0) document.querySelector<HTMLElement>('.w-paste')?.focus();
+    if (to < 0) field.current?.focus();
     else if (to < rows.length) rows[to]!.focus();
   };
   const remove = (e: SearchEntry, i: number) => {

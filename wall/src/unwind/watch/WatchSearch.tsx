@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { IconAlertTriangle, IconBell, IconChevronRight, IconGridDots, IconLayoutGrid, IconLayoutSidebarRightCollapse, IconLayoutSidebarRightExpand, IconBrandYoutube, IconCheck, IconPlayerPlayFilled, IconPlaylistAdd, IconPlus } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBell, IconChevronRight, IconGridDots, IconLayoutGrid, IconBrandYoutube, IconCheck, IconPlayerPlayFilled, IconPlaylistAdd, IconPlus } from '@tabler/icons-react';
 import type { YtChannel, YtFoundPlaylist, YtVideo } from '../../music/youtube';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
@@ -14,7 +14,7 @@ import { AddMenu } from './AddToPlaylist';
 import { PlaylistMenu } from './PlaylistMenu';
 import { isSaved, pinSearched, toggleSaved } from './searchPin';
 import { ADD_ERRORS, MAX_SAVED } from './saved';
-import { openChannelPage, openerEl, resetWatchSearch, pickView, pickWatchSort, pickWide, runWatchSearch, takeBack, useWatchSearch, type SearchView } from './searchStore';
+import { openChannelPage, openerEl, resetWatchSearch, pickView, pickWatchSort, runWatchSearch, takeBack, useWatchSearch, type SearchView } from './searchStore';
 import { validId } from './links';
 import { useWatchStore } from './store';
 import { SongsButton } from './SongsButton';
@@ -26,10 +26,8 @@ import type { YtmRow } from '../../music/youtube';
 
 /** The most found playlists shown (two tiles, one row). */
 export const SHOWN_LISTS = 2;
-/** The YouTube Music tiles on the wide panel when no playlists were found to sit beside them (four tiles, one row). */
-export const SHOWN_WIDE = 4;
 /** The tips of Follow and the playlist tiles open beside the card, so they never cover the channel line or a heading. */
-const OUTSIDE = { beside: '.w-card' } as const;
+const OUTSIDE = { beside: '.w-card, .lib' } as const;
 
 /** "Channel · 1.2M subscribers · 340 videos"; a hidden or missing count is left out. */
 export function channelFacts(c: Pick<YtChannel, 'subscribers' | 'videos'>): string {
@@ -59,7 +57,7 @@ export function FollowButton({ channel, onRefused, className = '' }: { channel: 
 }
 
 /** The channel the words found: its face, name and counts, Follow, and the chevron that opens its page in the card. */
-function ChannelCard({ channel, onRefused, onOpen }: { channel: YtChannel; onRefused: (text: string | null) => void; onOpen: () => void }) {
+export function ChannelCard({ channel, onRefused, onOpen }: { channel: YtChannel; onRefused: (text: string | null) => void; onOpen: () => void }) {
   const face = { kind: 'channel', id: channel.id, label: channel.title, ...(channel.pic ? { pic: channel.pic } : {}) } as SavedItem;
   return (
     <div className="wsc">
@@ -203,6 +201,46 @@ function YtmShelf({ result, rows, menuId, playingList, inCall, onMenu }: { resul
   );
 }
 
+/** A found video as the saved list and the playlists keep it. */
+export const asSaved = (v: YtVideo) => ({ ...ownVideo(v), views: v.views, published: v.published });
+
+/** What a found video's row says: whether it can play here, its length (or why it cannot play), the reason in full, and its views. */
+export function foundVideoFacts(v: YtVideo): { plays: boolean; len: string; reason: string | null; views: string } {
+  const bad = v.playable === 'yes' && !validVideoId(v.id);
+  const words = bad ? 'Not available' : rowWords(v.playable);
+  return {
+    plays: !words && v.playable === 'yes',
+    len: words ?? lengthText(v.seconds),
+    reason: bad ? 'This video cannot be played here.' : rowReason(v.playable) || null,
+    views: v.views != null ? `${compactCount(v.views)} views` : '',
+  };
+}
+
+/** A found video's right-click menu (also the ContextMenu key and Shift+F10): its actions, then Pin to the left, which saves the video too. */
+export function foundVideoMenu(v: YtVideo, { onRefused, onAdd }: { onRefused: (line: string) => void; onAdd: () => void }) {
+  return libraryHandlers({
+    entry: { kind: 'video', id: v.id, name: v.title },
+    name: v.title,
+    pin: (at) => pinSearched(at, asSaved(v)),
+    actions: () => [
+      { id: 'play', label: 'Play', icon: <IconPlayerPlayFilled size={20} aria-hidden="true" />, run: () => useWatchStore.getState().playPinned({ kind: 'video', id: v.id }, v.title) },
+      {
+        id: 'save',
+        label: 'Save to Watch list',
+        icon: isSaved(v.id) ? <IconCheck size={20} aria-hidden="true" /> : <IconBrandYoutube size={20} aria-hidden="true" />,
+        // A full list and a video not in it: the row is dimmed with the reason, as in the plus menu.
+        ...(!isSaved(v.id) && useWatchStore.getState().saved.length >= MAX_SAVED ? { disabled: true, tipText: ADD_ERRORS.full } : {}),
+        run: () => {
+          const refused = toggleSaved(asSaved(v));
+          if (refused) onRefused(refused);
+        },
+      },
+      { id: 'add', label: 'Add to a playlist', icon: <IconPlaylistAdd size={20} aria-hidden="true" />, chevron: true, restore: false, run: onAdd },
+      { id: 'open', label: 'Open on YouTube', icon: <IconBrandYoutube size={20} aria-hidden="true" />, run: () => void openInBrowser({ kind: 'video', id: v.id }) },
+    ],
+  });
+}
+
 /** "87 searches left today" (the same allowance as Listen's search); empty while the count is not known. */
 export function leftToday(left: number | null | undefined): string {
   if (typeof left !== 'number' || !Number.isFinite(left)) return '';
@@ -233,12 +271,11 @@ function escapeSearch(e: KeyboardEvent, onClose: () => void) {
 
 /**
  * The results' controls, in the card head where the saved list has its own: the sort, the picture size (large or small) and
- * the wide panel's button. They stay in view however far the results are scrolled, and keep their place while a search runs.
+ * the button that opens them in the Library (`children`). They stay in view however far the results are scrolled, and keep their place while a search runs.
  */
-export function SearchTools({ onClose }: { onClose: () => void }) {
+export function SearchTools({ onClose, children }: { onClose: () => void; children?: ReactNode }) {
   const view = useWatchSearch((s) => s.view);
   const sort = useWatchSearch((s) => s.sort);
-  const wide = useWatchSearch((s) => s.wide);
   return (
     <div className="ws-tools" onKeyDown={(e) => escapeSearch(e, onClose)}>
       <YtSortButton value={sort} onPick={pickWatchSort} labelled />
@@ -249,9 +286,7 @@ export function SearchTools({ onClose }: { onClose: () => void }) {
           </button>
         ))}
       </div>
-      <button type="button" className={`ws-wide${wide ? ' on' : ''}`} aria-pressed={wide} aria-label="Wide panel" {...tip(wide ? 'Back to the narrow panel' : 'Wide panel: more videos beside each other')} onClick={() => pickWide(!wide)}>
-        {wide ? <IconLayoutSidebarRightCollapse size={20} stroke={1.8} aria-hidden="true" /> : <IconLayoutSidebarRightExpand size={20} stroke={1.8} aria-hidden="true" />}
-      </button>
+      {children}
     </div>
   );
 }
@@ -259,8 +294,8 @@ export function SearchTools({ onClose }: { onClose: () => void }) {
 /**
  * The results of a Watch search, in place of the saved list: a header line (the words and the way back), then in one
  * scrolling column the channel the words found (with Follow), up to two playlists, and the videos under a VIDEOS heading;
- * a section with nothing found is left out. On the wide panel the YouTube Music tiles and the playlists share one row. A
- * foot line follows (scroll hint, searches left). The sort, picture size and width are in the card head
+ * a section with nothing found is left out. A
+ * foot line follows (scroll hint, searches left). The sort and picture size are in the card head
  * (`SearchTools`). A click on a video or a playlist plays it on the wall; a video's plus saves it to a playlist, as on
  * Listen. The card stays as it is while browsing; the video that plays keeps playing.
  */
@@ -269,7 +304,6 @@ export function WatchResults({ host, onClose }: { host: HTMLElement | null; onCl
   const query = useWatchSearch((s) => s.query);
   const view = useWatchSearch((s) => s.view);
   const sort = useWatchSearch((s) => s.sort);
-  const wide = useWatchSearch((s) => s.wide);
   const playingId = useWatchStore((s) => (s.playing?.kind === 'video' ? s.playing.id : null));
   const playingList = useWatchStore((s) => (s.playing?.kind === 'playlist' ? s.playing.id : null));
   const inCall = useSignalStore((s) => s.call !== null);
@@ -279,13 +313,11 @@ export function WatchResults({ host, onClose }: { host: HTMLElement | null; onCl
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement; kind: 'video' | 'playlist' | 'ytm' } | null>(null);
   const ytm = useYtmResult(query, 'all', 'watch');
   const lists = useMemo(() => found?.playlists.slice(0, SHOWN_LISTS) ?? [], [found?.playlists]);
-  // With no playlists beside them on the wide panel, the YouTube Music tiles have the row to themselves.
-  const ytmMost = wide && lists.length === 0 ? SHOWN_WIDE : SHOWN_LISTS;
-  const ytmRows = useMemo(() => shelfRows(ytm?.items ?? [], ytmMost), [ytm, ytmMost]);
+  const ytmRows = useMemo(() => shelfRows(ytm?.items ?? [], SHOWN_LISTS), [ytm]);
   const scroller = useRef<HTMLDivElement>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
-  // What a new picture size or width keeps in place: once the first video starts to leave, the first video in view, by its place
+  // What a new picture size keeps in place: once the first video starts to leave, the first video in view, by its place
   // in the order (moved whole to the top); before that the VIDEOS heading, where it is (`dy` under the results' top); nothing
   // while the results are at their start or the heading is still below. It stays (`settled` is where the change left the scroll)
   // until the viewer scrolls, so switching back and forth never drifts.
@@ -311,13 +343,13 @@ export function WatchResults({ host, onClose }: { host: HTMLElement | null; onCl
     const dy = head.current ? under(el, head.current) : Infinity;
     lead.current = el.scrollTop > 0 && dy < el.clientHeight ? { dy } : null;
   }, []);
-  // A new picture size or width lays the results out again: what led the view leads it still.
-  const laid = useRef({ view, wide, sort });
+  // A new picture size lays the results out again: what led the view leads it still.
+  const laid = useRef({ view, sort });
   useLayoutEffect(() => {
     const was = laid.current;
-    laid.current = { view, wide, sort };
+    laid.current = { view, sort };
     const el = scroller.current;
-    if (!el || (was.view === view && was.wide === wide && was.sort === sort)) return;
+    if (!el || (was.view === view && was.sort === sort)) return;
     // A new order starts at the first video: the VIDEOS heading moves to the top, as the results it names are new.
     if (was.sort !== sort) {
       settled.current = null;
@@ -331,7 +363,7 @@ export function WatchResults({ host, onClose }: { host: HTMLElement | null; onCl
       }
     }
     check();
-  }, [view, wide, sort, check]);
+  }, [view, sort, check]);
   useEffect(() => {
     check();
     const el = scroller.current;
@@ -339,13 +371,13 @@ export function WatchResults({ host, onClose }: { host: HTMLElement | null; onCl
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [check, ordered, view, wide]);
+  }, [check, ordered, view]);
   // The add menu goes when the results change order, a new search answers (the same id coming back never reopens it) or the
   // list scrolls.
   useEffect(() => {
     setMenu(null);
     setSaveError(null);
-  }, [found, ordered, view, wide]);
+  }, [found, ordered, view]);
   useEffect(() => {
     const el = scroller.current;
     if (!menu || !el) return;
@@ -371,7 +403,7 @@ export function WatchResults({ host, onClose }: { host: HTMLElement | null; onCl
   const menuVideo = menu?.kind === 'video' ? ordered.find((v) => v.id === menu.id) : undefined;
   const menuList = menu?.kind === 'playlist' ? lists.find((l) => l.id === menu.id) : menu?.kind === 'ytm' ? ytmRows.find((r) => r.id === menu.id) : undefined;
   const shelves = (
-    <div className={`ws-shelves${lists.length ? '' : ' solo'}`}>
+    <div className="ws-shelves">
       <YtmShelf
         result={ytm}
         rows={ytmRows}
@@ -399,18 +431,13 @@ export function WatchResults({ host, onClose }: { host: HTMLElement | null; onCl
       ) : null}
     </div>
   );
-  const withViews = (v: YtVideo) => ({ ...ownVideo(v), views: v.views, published: v.published });
-
   const cell = (v: YtVideo, i: number) => {
-    const bad = v.playable === 'yes' && !validVideoId(v.id);
-    const words = bad ? 'Not available' : rowWords(v.playable);
-    const plays = !words && v.playable === 'yes';
+    const { plays, len, reason, views } = foundVideoFacts(v);
     const on = playingId === v.id;
     const wait = inCall && !on;
     // The channel name is its own button beside the play button (never inside it), over a hidden copy that keeps its place in the line.
     const byButton = !!v.channel && validId('channel', v.channelId);
     const name = byButton ? <span className="ws-chgap">{v.channel}</span> : v.channel;
-    const views = v.views != null ? `${compactCount(v.views)} views` : '';
     const meta = (
       <>
         {name}
@@ -418,8 +445,6 @@ export function WatchResults({ host, onClose }: { host: HTMLElement | null; onCl
         {views}
       </>
     );
-    const len = words ?? lengthText(v.seconds);
-    const reason = bad ? 'This video cannot be played here.' : rowReason(v.playable);
     const body = (
       <>
         <span className="ws-pic">
@@ -430,38 +455,13 @@ export function WatchResults({ host, onClose }: { host: HTMLElement | null; onCl
         <span className="ws-meta">{meta}</span>
       </>
     );
-    // The row's right-click menu (also the ContextMenu key and Shift+F10): its actions, then Pin to the left, which saves the video too.
     const rowMenu = plays
-      ? libraryHandlers({
-          entry: { kind: 'video', id: v.id, name: v.title },
-          name: v.title,
-          pin: (at) => pinSearched(at, withViews(v)),
-          actions: () => [
-            { id: 'play', label: 'Play', icon: <IconPlayerPlayFilled size={20} aria-hidden="true" />, run: () => useWatchStore.getState().playPinned({ kind: 'video', id: v.id }, v.title) },
-            {
-              id: 'save',
-              label: 'Save to Watch list',
-              icon: isSaved(v.id) ? <IconCheck size={20} aria-hidden="true" /> : <IconBrandYoutube size={20} aria-hidden="true" />,
-              // A full list and a video not in it: the row is dimmed with the reason, as in the plus menu.
-              ...(!isSaved(v.id) && useWatchStore.getState().saved.length >= MAX_SAVED ? { disabled: true, tipText: ADD_ERRORS.full } : {}),
-              run: () => {
-                const refused = toggleSaved(withViews(v));
-                if (refused) setSaveError(refused);
-              },
-            },
-            {
-              id: 'add',
-              label: 'Add to a playlist',
-              icon: <IconPlaylistAdd size={20} aria-hidden="true" />,
-              chevron: true,
-              restore: false,
-              run: () => {
-                const anchor = scroller.current?.querySelector<HTMLElement>(`[data-i="${i}"] .ws-add`);
-                if (anchor) setMenu({ id: v.id, anchor, kind: 'video' });
-              },
-            },
-            { id: 'open', label: 'Open on YouTube', icon: <IconBrandYoutube size={20} aria-hidden="true" />, run: () => void openInBrowser({ kind: 'video', id: v.id }) },
-          ],
+      ? foundVideoMenu(v, {
+          onRefused: setSaveError,
+          onAdd: () => {
+            const anchor = scroller.current?.querySelector<HTMLElement>(`[data-i="${i}"] .ws-add`);
+            if (anchor) setMenu({ id: v.id, anchor, kind: 'video' });
+          },
         })
       : null;
     return (
@@ -554,7 +554,7 @@ export function WatchResults({ host, onClose }: { host: HTMLElement | null; onCl
       <div ref={scroller} className={`ws-scroll${more ? ' more' : ''}`} tabIndex={0} role="region" aria-label="Search results" onScroll={check}>
         {body}
       </div>
-      {menu && menuVideo && host ? <AddMenu video={withViews(menuVideo)} anchor={menu.anchor} host={host} limit={scroller.current} maxRows={4} pinTiles onClose={() => setMenu(null)} /> : null}
+      {menu && menuVideo && host ? <AddMenu video={asSaved(menuVideo)} anchor={menu.anchor} host={host} limit={scroller.current} maxRows={4} pinTiles onClose={() => setMenu(null)} /> : null}
       {menu && menuList && host ? <PlaylistMenu list={menuList} anchor={menu.anchor} host={host} limit={scroller.current} onClose={() => setMenu(null)} /> : null}
       {saveError ? (
         <div className="w-err" role="alert">

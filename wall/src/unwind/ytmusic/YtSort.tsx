@@ -19,7 +19,7 @@ const ICONS: Record<YtSort, ReactNode> = {
  * move, Enter or Space picks, Escape and a press anywhere else close it (Escape hands the focus back to the button).
  * Sorting reorders the results already loaded; nothing here asks YouTube for anything.
  */
-export function YtSortButton({ value, onPick, labelled = false }: { value: YtSort; onPick: (sort: YtSort) => void; /** Watch's results: the button always reads "Sort: <short name>" with a chevron, and its menu opens under the whole header row. */ labelled?: boolean }) {
+export function YtSortButton({ value, onPick, labelled = false }: { value: YtSort; onPick: (sort: YtSort) => void; /** Watch's results: the button always reads "Sort: <short name>" (`plain`: the name alone) with a chevron, and its menu opens under the whole header row. */ labelled?: boolean | 'plain' }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement | null>(null);
   const button = useRef<HTMLButtonElement | null>(null);
@@ -77,7 +77,7 @@ export function YtSortButton({ value, onPick, labelled = false }: { value: YtSor
         {...tip(SORT_TIP)}
       >
         {labelled ? null : <IconArrowsSort size={18} stroke={1.8} aria-hidden="true" />}
-        {labelled ? <span className="mu-sort-name">Sort: {current.short}</span> : picked ? <span className="mu-sort-name">{current.short}</span> : null}
+        {labelled ? <span className="mu-sort-name">{labelled === 'plain' ? current.label : `Sort: ${current.short}`}</span> : picked ? <span className="mu-sort-name">{current.short}</span> : null}
         {labelled ? <IconChevronDown size={18} stroke={2} aria-hidden="true" /> : null}
       </button>
       {open && (

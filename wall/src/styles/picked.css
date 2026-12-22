@@ -57,7 +57,6 @@
 .wcp-tab.on,
 .wh-tab.on,
 .ws-seg button.on,
-.ws-wide.on,
 .yt-chip[aria-pressed='true'],
 .zbtn[aria-checked='true'] {
   color: var(--pick-tx);
@@ -93,7 +92,6 @@
 .w-own-switch.on,
 .w-sortchip.on,
 .w-tile.on,
-.ws-wide.on,
 .yt-chip[aria-pressed='true'],
 .zbtn[aria-checked='true'] {
   border-color: var(--pick-line);

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { IconBrandTwitch, IconBrandYoutube, IconBroadcast, IconCheck, IconArrowsMaximize, IconPencil, IconPlaylist, IconPlaylistAdd, IconPlus, IconSearch, IconX } from '@tabler/icons-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { IconBrandTwitch, IconBrandYoutube, IconBroadcast, IconCheck, IconPencil, IconPlaylist, IconPlaylistAdd, IconPlus, IconSearch, IconX } from '@tabler/icons-react';
 import { useSkyKeepClear } from '../../horizon/sky';
 import { useBareClick } from '../bareClick';
 import { tip } from '../../ui/HoverTip';
 import { useSignalStore } from '../../signals/store';
-import { defaultLabel, kindName, parseLink, refKey, type WatchKind, type WatchRef } from './links';
+import { defaultLabel, kindName, refKey, type WatchKind } from './links';
 import { ADD_ERRORS, MAX_LABEL, MAX_SAVED, type SavedItem } from './saved';
 import { useWatchStore } from './store';
 import { AddMenu } from './AddToPlaylist';
@@ -29,7 +29,7 @@ import { playOwn, setFollow, useOwnView, type OwnView } from './ownPlay';
 import { SongsButton, openRowSongs, rowOpener } from './SongsButton';
 import { SongsPage } from './SongsPage';
 import { startWatchCard } from './songsOpen';
-import { closeHistory, closeWatchSearch, isLinkText, openHistory, resetWatchSearch, runWatchSearch, useWatchSearch, wordsProblem } from './searchStore';
+import { closeHistory, closeWatchSearch, isLinkText, openHistory, resetWatchSearch, runWatchSearch, useWatchSearch } from './searchStore';
 import { HistoryPanel } from './HistoryPanel';
 import { SearchTools, WatchResults } from './WatchSearch';
 import { ChannelPage } from './ChannelPage';
@@ -42,12 +42,12 @@ import { useNow } from './useNow';
 import { RowLead, RowText, RowWhen, viewFor } from './ListRows';
 import { LookPicker } from './LookPicker';
 import { WatchLibrary } from './WatchLibrary';
+import { OpenLibraryButton } from './OpenLibraryButton';
+import { OFFER_MS, useSearchBox } from './useSearchBox';
 import { ChannelRow } from './ChannelRow';
 import { newestAtFor, useChannelRefresh, useChannelStore } from './channelStore';
 
-export { PASTE_ERROR_MS };
-/** How long the offer of a second choice (the playlist a pasted video link also names) stays under the field. */
-export const OFFER_MS = 20_000;
+export { OFFER_MS, PASTE_ERROR_MS };
 
 export function KindIcon({ kind, size = 22 }: { kind: WatchKind; size?: number }) {
   switch (kind) {
@@ -242,21 +242,41 @@ function DraftRow({ onDone, onError }: { onDone: () => void; onError: (line: str
  * made shows its tile and its count, and plays from its first video; a connected YouTube playlist shows the word
  * "YouTube". Empty, it explains itself and the field fills the card; past the rows that fit, the list scrolls.
  */
-function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGrow, onMenuHold }: { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; expanded: boolean; grownNow: boolean; onGrow: () => void; onMenuHold: (on: boolean) => void }) {
+function WatchList(props: ListProps) {
+  // The Library (the wide view) stands beside the card's own views, so it stays open while the card behind it turns from the list to the results.
+  const [libOpen, setLibOpen] = useState(false);
+  const backToOpen = useRef(false);
+  const closeLibrary = useCallback(() => {
+    // The focus goes back in the card's own effect, once the library (and the inert it put on the card) is gone.
+    backToOpen.current = true;
+    setLibOpen(false);
+  }, []);
+  const openLibrary = useCallback(() => setLibOpen(true), []);
+  return (
+    <>
+      <WatchListBody {...props} libOpen={libOpen} openLibrary={openLibrary} backToOpen={backToOpen} />
+      {libOpen ? <WatchLibrary onClose={closeLibrary} /> : null}
+    </>
+  );
+}
+
+interface ListProps { empty: boolean; draft: boolean; setDraft: (on: boolean) => void; host: HTMLElement | null; own: OwnView | null; expanded: boolean; grownNow: boolean; onGrow: () => void; onMenuHold: (on: boolean) => void }
+
+function WatchListBody({ empty, draft, setDraft, host, own, expanded, grownNow, onGrow, onMenuHold, libOpen, openLibrary, backToOpen }: ListProps & { libOpen: boolean; openLibrary: () => void; backToOpen: RefObject<boolean> }) {
   const saved = useWatchStore((s) => s.saved);
   const lists = useOwnLists((s) => s.lists);
   const playing = useWatchStore((s) => s.playing);
   const editing = useWatchStore((s) => s.editing);
   const inCall = useSignalStore((s) => s.call !== null);
-  const page = useWatchSearch((s) => s.page);
+  const page = useWatchSearch((s) => (s.page?.from === 'library' ? null : s.page));
   const searching = useWatchSearch((s) => s.open);
-  // A songs page opened in the Library is drawn there: the card behind stays the list it was.
+  const query = useWatchSearch((s) => s.query);
+  // A page opened in the Library is drawn there: the card behind stays the list (or the results) it was.
   const songs = useWatchSearch((s) => (s.songs?.from === 'library' ? null : s.songs));
   const recent = useWatchSearch((s) => s.history) && !searching && !page && !songs;
   const historyTab = useWatchSearch((s) => s.historyTab);
   const resetNonce = useWatchSearch((s) => s.resetNonce);
   const [text, setText] = useState('');
-  const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   // The look popover of a playlist or own playlist row, opened by its pencil.
@@ -306,8 +326,6 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const [linking, setLinking] = useState<string | null>(null);
   // The Edit tags sheet, and the row its tick list was on (null: it came from the sort menu), where the focus goes back.
   const [tagSheet, setTagSheet] = useState<{ from: string | null } | null>(null);
-  // The playlist a pasted video link also names, offered once (`known`: the video was in the list already); kept here, never saved.
-  const [offer, setOffer] = useState<{ ref: WatchRef; known: boolean } | null>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   // Focus the wall moves to the box itself (after a save) does not open the play history; a person's focus or click does.
   const quiet = useRef(false);
@@ -316,15 +334,9 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
     el?.focus();
     quiet.current = false;
   };
-  // The Library (the wide view) and the button that opened it: Escape and its close button give the focus back there.
-  const [libOpen, setLibOpen] = useState(false);
+  const { submit, setError, showError, dropOffer, errLine, offerLine } = useSearchBox({ setText, toField: () => quietFocus(fieldRef.current) });
+  // The button that opened the Library: Escape and its close button give the focus back there.
   const openLib = useRef<HTMLButtonElement>(null);
-  const backToOpen = useRef(false);
-  const closeLibrary = () => {
-    // The focus goes back in the effect below, once the library (and the inert it put on the card) is gone.
-    backToOpen.current = true;
-    setLibOpen(false);
-  };
   useEffect(() => {
     if (!backToOpen.current || libOpen) return;
     // The card may have shrunk meanwhile: focus in the field grows it again, and the button takes the focus when it is back.
@@ -352,24 +364,6 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
     return () => useWatchRest.setState({ cardHeld: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [held]);
-  const errTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const offerTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(
-    () => () => {
-      clearTimeout(errTimer.current);
-      clearTimeout(offerTimer.current);
-    },
-    [],
-  );
-  const dropOffer = () => {
-    clearTimeout(offerTimer.current);
-    setOffer(null);
-  };
-  const showError = (line: string) => {
-    setError(line);
-    clearTimeout(errTimer.current);
-    errTimer.current = setTimeout(() => setError(null), PASTE_ERROR_MS);
-  };
   const playingKey = playing ? refKey(playing) : null;
   // The chip and sort in force, and the words typed in the field (a link is never a filter). A chip whose items are all gone means All.
   const view = useListView();
@@ -442,6 +436,10 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
     if (wasSearching.current && !searching) setText('');
     wasSearching.current = searching;
   }, [searching]);
+  // A search run in the Library shows here too once it closes: the box holds its words.
+  useEffect(() => {
+    if (libOpen && query) setText(query);
+  }, [libOpen, query]);
   useEffect(() => {
     setText('');
     setError(null);
@@ -455,67 +453,6 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const other = () => {
     if (draft) setDraft(false);
     if (asking) setAsking(null);
-  };
-
-  const alreadySaved = (ref: WatchRef) => useWatchStore.getState().saved.some((i) => refKey(i) === refKey(ref));
-  const showOffer = (ref: WatchRef, known: boolean) => {
-    setOffer({ ref, known });
-    offerTimer.current = setTimeout(() => setOffer(null), OFFER_MS);
-  };
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    // Words search YouTube; a link is saved to the list.
-    if (!isLinkText(text)) {
-      if (text.trim()) {
-        dropOffer();
-        const problem = wordsProblem(text);
-        if (problem) {
-          showError(problem);
-          return;
-        }
-        setError(null);
-        void runWatchSearch(text);
-      }
-      return;
-    }
-    const parsed = parseLink(text);
-    // A pasted @name is looked up first (signed in only); the refusal line says so when signed out.
-    if (!parsed.ok && parsed.handle) {
-      clearTimeout(errTimer.current);
-      dropOffer();
-      const handle = parsed.handle;
-      void st.addHandle(handle).then((refused) => {
-        if (refused) return showError(refused);
-        setError(null);
-        setText('');
-        closeWatchSearch();
-      });
-      return;
-    }
-    const refused = st.addLink(text);
-    clearTimeout(errTimer.current);
-    dropOffer();
-    if (refused) {
-      showError(refused);
-      // A video already in the list can still bring a playlist that is not: the refusal stays as it is, the offer follows it.
-      if (refused === ADD_ERRORS.dup && parsed.ok && parsed.alsoList && !alreadySaved(parsed.alsoList)) showOffer(parsed.alsoList, true);
-    } else {
-      setError(null);
-      setText('');
-      closeWatchSearch();
-      if (parsed.ok && parsed.alsoList && !alreadySaved(parsed.alsoList)) showOffer(parsed.alsoList, false);
-    }
-  };
-
-  const savePlaylist = () => {
-    if (!offer) return;
-    // The video's name field, if still open, stays open: only the list changes.
-    const refused = st.addRef(offer.ref, false);
-    dropOffer();
-    if (refused) showError(refused);
-    // The button goes with the offer: the focus moves on to the paste field rather than falling to the page.
-    quietFocus(fieldRef.current);
   };
 
   const words = text.trim() !== '' && !isLinkText(text);
@@ -541,7 +478,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
   const field = (
     // Keyed so the box keeps its identity (and its focus) when the card swaps between the list, the history panel and the results.
     // It sits right under the card head in every view, so opening the history or the results never moves it; the card grows only downward.
-    <form key="field" className="w-field" onSubmit={submit}>
+    <form key="field" className="w-field" onSubmit={(e) => (e.preventDefault(), void submit(text))}>
       <span className="w-fieldbox">
       <IconSearch size={20} stroke={1.8} aria-hidden="true" className="w-fieldicon" />
       <input
@@ -585,21 +522,6 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
       </button>
     </form>
   );
-  const errLine = error ? (
-    <div className="w-err" role="alert">
-      {error}
-    </div>
-  ) : null;
-
-  const offerLine = offer ? (
-    <div className="w-offer" role="status">
-      <span>{offer.known ? 'The link also names a playlist.' : 'Saved the video. The link also names a playlist.'}</span>
-      <button type="button" {...tip('Adds that YouTube playlist to the list as its own entry')} onClick={savePlaylist}>
-        Save the playlist too
-      </button>
-    </div>
-  ) : null;
-
   const full = saved.length >= MAX_SAVED;
   const newButton = (labelled: boolean) => (
     // The head is the same at rest and grown: the button is the plus alone, named for screen readers and the tip (the empty card, which never grows, spells it out).
@@ -642,7 +564,9 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
       <>
         <div className="u-card-head">
           <span className="u-k">Watch list</span>
-          <SearchTools onClose={closeSearchToField} />
+          <SearchTools onClose={closeSearchToField}>
+            <OpenLibraryButton ref={openLib} open={libOpen} onOpen={openLibrary} onResults />
+          </SearchTools>
         </div>
         {field}
         {errLine}
@@ -659,7 +583,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
         </div>
         {field}
         {errLine}
-        <HistoryPanel onClose={closeHistoryToField} typed={words ? text : ''} onSearch={searchAgain} />
+        <HistoryPanel field={fieldRef} onClose={closeHistoryToField} typed={words ? text : ''} onSearch={searchAgain} />
       </>
     );
   }
@@ -698,9 +622,7 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
         </span>
         {newButton(false)}
         <ModeSwitch mode={view.hover} onMode={chooseMode} onHold={(held) => (switchHeld.current = held)} />
-        <button ref={openLib} type="button" className="w-openlib" aria-label="Open the library" aria-haspopup="dialog" aria-expanded={libOpen} {...tip('Open the library: the whole list on a wide panel')} onClick={() => setLibOpen(true)}>
-          <IconArrowsMaximize size={18} aria-hidden="true" />
-        </button>
+        <OpenLibraryButton ref={openLib} open={libOpen} onOpen={openLibrary} />
       </div>
       {field}
       {errLine}
@@ -903,7 +825,6 @@ function WatchList({ empty, draft, setDraft, host, own, expanded, grownNow, onGr
           );
         })}
       </ul>
-      {libOpen ? <WatchLibrary onClose={closeLibrary} /> : null}
       {looking && lookingItem ? (
         <LookPicker
           key={looking.key}
@@ -1022,11 +943,9 @@ export function WatchCard() {
   const mode = open ? 'edit' : own?.follow ? 'follow' : 'list';
   const searching = useWatchSearch((s) => s.open) && mode === 'list';
   // A channel page counts as its own view: also when it opened from the now-playing line over the list (no results).
-  const page = useWatchSearch((s) => s.page);
+  const page = useWatchSearch((s) => (s.page?.from === 'library' ? null : s.page));
   const paged = page !== null && mode === 'list';
   const songs = useWatchSearch((s) => s.songs !== null && s.songs.from !== 'library') && mode === 'list';
-  // The results' own wide panel; a channel page over them has its usual width and the songs page its own.
-  const wide = useWatchSearch((s) => s.wide) && searching && !paged && !songs;
   const recent = useWatchSearch((s) => s.history) && mode === 'list' && !searching && !paged && !songs;
   const empty = mode === 'list' && saved.length === 0 && !draft && !searching && !recent && !paged && !songs;
   // The playlist editor or follow view starting closes a channel page and its way back (so leaving that view later
@@ -1057,7 +976,7 @@ export function WatchCard() {
   return (
     <section
       ref={setCard}
-      className={`u-card w-card${empty ? ' empty' : ''}${mode === 'edit' || searching || recent || paged || songs ? ' own-tall' : ''}${songs ? ' songs' : ''}${wide ? ' wide' : ''}${grow.grown ? ' grown' : ''}${closing ? ' closing' : ''}`}
+      className={`u-card w-card${empty ? ' empty' : ''}${mode === 'edit' || searching || recent || paged || songs ? ' own-tall' : ''}${songs ? ' songs' : ''}${grow.grown ? ' grown' : ''}${closing ? ' closing' : ''}`}
       style={{ ['--w-collapse' as string]: `${CARD_COLLAPSE_MS}ms` }}
       aria-label="Watch list"
       data-rest={resting ? 'true' : 'false'}

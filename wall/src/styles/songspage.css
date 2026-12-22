@@ -1,10 +1,9 @@
 /* The songs page of the Watch card (unwind/watch/SongsPage.tsx, drawing 1B) and the chevrons that open it (SongsButton.tsx, drawing
    2A). The page wears Listen's own classes (.sp-songs, .yt-songs, .yt-row); this file holds what differs in the Watch card. */
 
-/* The card, for the songs page and for the search results on the wide panel, grows to the left to the width of Listen's tall card; its right edge, top and 630 px height (.own-tall) stay. It snaps, as
+/* The card, for the songs page, grows to the left to the width of Listen's tall card; its right edge, top and 630 px height (.own-tall) stay. It snaps, as
    results, history and the editor do. */
-.w-card.songs,
-.w-card.wide {
+.w-card.songs {
   width: 833px;
   margin-left: -293px;
 }
@@ -197,7 +196,7 @@
 }
 
 /* ---- what the wide card covers: as under Listen's tall card, the work layer goes and the bottom row drops back ---- */
-.main:has(.w-card.songs, .w-card.wide) > .u-work {
+.main:has(.w-card.songs) > .u-work {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -205,15 +204,15 @@
     opacity var(--u-work-out, 400ms) ease,
     visibility 0s linear var(--u-work-out, 400ms);
 }
-.main[data-place='unwind'][data-work-shown]:has(.w-card.songs, .w-card.wide) .u-foot,
-.main[data-place='unwind'][data-work-shown]:has(.w-card.songs, .w-card.wide) .u-office-slot {
+.main[data-place='unwind'][data-work-shown]:has(.w-card.songs) .u-foot,
+.main[data-place='unwind'][data-work-shown]:has(.w-card.songs) .u-office-slot {
   transform: translateY(0);
   transition: transform 200ms ease;
 }
 @media (prefers-reduced-motion: reduce) {
-  .main:has(.w-card.songs, .w-card.wide) > .u-work,
-  .main[data-place='unwind'][data-work-shown]:has(.w-card.songs, .w-card.wide) .u-foot,
-  .main[data-place='unwind'][data-work-shown]:has(.w-card.songs, .w-card.wide) .u-office-slot {
+  .main:has(.w-card.songs) > .u-work,
+  .main[data-place='unwind'][data-work-shown]:has(.w-card.songs) .u-foot,
+  .main[data-place='unwind'][data-work-shown]:has(.w-card.songs) .u-office-slot {
     transition: none;
   }
 }
