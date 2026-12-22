@@ -141,3 +141,20 @@ it('in Meet, tapping the chosen estimate keeps it, and Default list is offered w
   expect(Array.from(list.options).map((o) => o.text)).toEqual(['Default list', 'AE Work', 'Home chores']);
   expect(list.getAttribute('aria-describedby')).toBeNull();
 });
+
+it('in a short card (scrolls) the fields scroll between the title and the footer; elsewhere the form is as it was', () => {
+  const form = (scrolls: boolean) => render(<TaskEditor heading="Edit task" scrolls={scrolls} initial={DRAFT} lists={LISTS} tags={TAGS} now={NOW} onSave={vi.fn()} onCancel={vi.fn()} />).container.querySelector('.mtk-editor')!;
+  const short = form(true);
+  expect(short.className).toBe('mtk-editor scrolls');
+  const grid = short.querySelector('.mtk-ed-grid')!;
+  expect(grid.className).toContain('sb-fade-bottom');
+  // The title and the keys are not in the part that scrolls.
+  expect(grid.querySelector('.mtk-ed-name, .mtk-ed-foot')).toBeNull();
+  const plain = form(false);
+  expect(plain.className).toBe('mtk-editor');
+  expect(plain.querySelector('.mtk-ed-grid')!.className).toBe('mtk-ed-grid');
+  // Every rule for the short card names it, so no other card's form changes.
+  expect(css).toMatch(/\.mtk-editor\.scrolls \.mtk-ed-grid \{[^}]*overflow: hidden auto/);
+  expect(css).toMatch(/\.mtk-editor\.scrolls \.mtk-quad \{[^}]*height: auto/);
+  expect(css).toMatch(/\n\.mtk-quad \{[^}]*height: 60px/);
+});

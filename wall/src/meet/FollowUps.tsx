@@ -21,7 +21,7 @@ export function FollowUps({ items, known, now = new Date() }: { items: readonly 
   const editing = items.find((s) => s.id === picks.editing);
   if (editing) {
     const d = picks.draftOf(editing);
-    if (d) return <TaskEditor heading="Edit task" initial={d} lists={known.lists} tags={known.tags} now={now} onSave={(nd) => picks.saveDraft(editing.id, nd)} onCancel={() => picks.edit(null)} />;
+    if (d) return <TaskEditor heading="Edit task" scrolls initial={d} lists={known.lists} tags={known.tags} now={now} onSave={(nd) => picks.saveDraft(editing.id, nd)} onCancel={() => picks.edit(null)} />;
   }
   if (items.length === 0) return <p className="mtk-empty">No follow-ups waiting.</p>;
   return (
