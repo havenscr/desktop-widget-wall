@@ -20,13 +20,6 @@
   height: 36px;
   flex: none;
 }
-.ask-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  font: 600 23px/1 var(--body);
-  color: var(--tx);
-}
 .ask-clear {
   margin-left: auto;
   height: 32px;
@@ -58,11 +51,6 @@
 }
 .ask-tabs button:hover {
   color: var(--tx);
-}
-.ask-tabs button[aria-pressed='true'] {
-  background: rgba(53, 230, 234, 0.14);
-  border-color: rgba(53, 230, 234, 0.45);
-  color: var(--cyan);
 }
 .ask-tabs button:focus-visible,
 .ask-clear:focus-visible,

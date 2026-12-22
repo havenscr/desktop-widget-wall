@@ -13,10 +13,16 @@ afterEach(() => {
 describe('BriefConnect', () => {
   it('shows the off line with Connect and the helper text on hover', () => {
     render(<BriefConnect />);
-    expect(screen.getByText('Meeting brief not connected ·')).toBeTruthy();
+    // The dot only leads into something that follows on the line; in the Meet foot nothing does.
+    expect(screen.getByText('Meeting brief not connected')).toBeTruthy();
     const b = screen.getByRole('button', { name: 'Connect' });
     expect(b).toBeTruthy();
     expect(KEY_TIP).toContain('Windows Credential Manager');
+  });
+
+  it('shows the dot when Connect follows on the same line', () => {
+    render(<BriefConnect lead />);
+    expect(screen.getByText('Meeting brief not connected ·')).toBeTruthy();
   });
 
   it('saves the key, closes the field and leaves the value nowhere in the DOM', async () => {

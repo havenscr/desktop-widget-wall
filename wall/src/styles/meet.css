@@ -987,15 +987,8 @@ button.meet-sec-last:hover .meet-sec-bul {
 .meet-trow[data-past] .meet-trow-main {
   opacity: 0.6;
 }
-.meet-trow[data-pick]:hover {
+.meet-trow[data-pick]:hover:not([data-on]) {
   background: rgba(255, 255, 255, 0.08);
-}
-.meet-trow[data-on] {
-  background: rgba(95, 240, 255, 0.1);
-  box-shadow: inset 3px 0 0 var(--cyan);
-}
-.meet-trow[data-on]:hover {
-  background: rgba(95, 240, 255, 0.14);
 }
 .meet-trow-main:focus-visible {
   outline: 3px solid var(--cyan);
@@ -2064,9 +2057,8 @@ button.meet-sec-last:hover .meet-sec-bul {
   font: 600 16px/1 var(--body);
   cursor: pointer;
 }
-.mb-opt:hover,
-.mb-opt[data-on] {
-  background: rgba(53, 230, 234, 0.12);
+.mb-opt:hover {
+  background: rgba(255, 255, 255, 0.06);
 }
 .mb-pop-list {
   display: flex;
@@ -2230,13 +2222,10 @@ button.meet-sec-last:hover .meet-sec-bul {
 .mb-rl:hover {
   background: rgba(255, 255, 255, 0.05);
 }
-.mb-rl[data-on] {
-  background: rgba(53, 230, 234, 0.1);
-  border-color: rgba(53, 230, 234, 0.4);
-}
+/* Inside the message: the scrolling list cuts an outer ring at its left and top. */
 .mb-rl:focus-visible {
   outline: 3px solid var(--cyan);
-  outline-offset: 1px;
+  outline-offset: -3px;
 }
 .mb-rl-a {
   display: flex;

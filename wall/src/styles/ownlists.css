@@ -718,11 +718,6 @@ button.own-v.bad {
 .w-own-switch:hover {
   color: var(--tx);
 }
-.w-own-switch.on {
-  color: var(--cyan);
-  border-color: rgba(83, 230, 235, 0.6);
-  background: rgba(53, 230, 234, 0.14);
-}
 
 /* ---- the left block: Next line, skip note, the playlist's name, the end block ---- */
 .w-next {
@@ -867,9 +862,13 @@ button.own-v.bad {
   /* Drawn inside, so each button keeps the full 32 px. */
   box-shadow: inset 0 0 0 1px var(--line);
   border-radius: 10px;
-  overflow: hidden;
 }
+/* The clear 3 px border (the box's line and a 2 px gap) leaves each button its own corners, so no ring is cut. */
 .ws-seg button {
+  box-sizing: border-box;
+  border: 3px solid transparent;
+  border-radius: 10px;
+  background-clip: padding-box;
   width: 36px;
   height: 32px;
   display: grid;
@@ -887,25 +886,14 @@ button.own-v.bad {
   border-radius: 10px;
   color: var(--tx);
 }
-.ws-wide.on {
-  border-color: #1fd3c8;
-}
 /* The switch clips what is outside it: the ring is drawn inside each button. */
 .ws-seg button:focus-visible {
   outline: 3px solid var(--cyan);
-  outline-offset: -3px;
-}
-.ws-seg button.on:focus-visible {
-  outline-color: #0b0a18;
-}
-.ws-wide.on,
-.ws-seg button.on {
-  background: #1fd3c8;
-  color: #0b0a18;
+  outline-offset: -6px;
 }
 .ws-wide:hover:not(.on),
 .ws-seg button:hover:not(.on) {
-  background: rgba(255, 255, 255, 0.08);
+  background-color: rgba(255, 255, 255, 0.08);
 }
 .ws-back {
   height: 36px;
@@ -1317,25 +1305,22 @@ button.ws-play[aria-disabled='true'] {
 .wcp-tabs {
   flex: none;
   display: flex;
-  gap: 18px;
+  gap: 4px;
   margin-top: 10px;
+  /* Room for the picked tab's lower edge over the line. */
+  padding-bottom: 3px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 .wcp-tab {
-  height: 36px;
-  padding: 0 2px;
-  border-bottom: 3px solid transparent;
-  margin-bottom: -1px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
   font: 600 16px/1 var(--body);
   color: rgba(255, 255, 255, 0.62);
   white-space: nowrap;
 }
 .wcp-tab:hover:not(.on) {
   color: var(--tx);
-}
-.wcp-tab.on {
-  color: var(--tx);
-  border-bottom-color: var(--cyan);
 }
 .wcp-tn {
   font-variant-numeric: tabular-nums;
@@ -1693,12 +1678,6 @@ button.ws-play[aria-disabled='true'] {
 .w-sortchip:hover {
   background: rgba(255, 255, 255, 0.09);
 }
-.w-chip.on,
-.w-sortchip.on {
-  color: #fff;
-  background: rgba(53, 230, 234, 0.18);
-  border-color: rgba(53, 230, 234, 0.6);
-}
 .w-chip:focus-visible,
 .w-sortchip:focus-visible {
   outline: 3px solid var(--cyan);
@@ -1709,7 +1688,7 @@ button.ws-play[aria-disabled='true'] {
   font-weight: 500;
 }
 .w-chip.on .w-chip-n {
-  color: #fff;
+  color: inherit;
 }
 .w-sortwrap {
   position: relative;
@@ -1872,28 +1851,28 @@ button.ws-play[aria-disabled='true'] {
   box-sizing: border-box;
   border: 1px solid var(--line);
   border-radius: 10px;
-  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
 }
+/* The clear 2 px border is the gap round the cell's own corners: the cell keeps its 40 px and no ring is cut. */
 .w-modecell {
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-radius: 9px;
+  background-clip: padding-box;
   display: grid;
   place-items: center;
   flex: none;
   width: 40px;
   height: 30px;
   color: #a39bc6;
-  background: rgba(255, 255, 255, 0.06);
 }
 .w-modecell:hover:not(.on) {
   color: var(--tx);
-  background: rgba(255, 255, 255, 0.12);
-}
-.w-modecell.on {
-  color: #0a071c;
-  background: #1fd3c8;
+  background-color: rgba(255, 255, 255, 0.08);
 }
 .w-modecell:focus-visible {
   outline: 3px solid var(--cyan);
-  outline-offset: -3px;
+  outline-offset: -5px;
 }
 .w-card .u-card-head .w-modes {
   margin-left: 0;
@@ -2362,10 +2341,6 @@ button.ws-play[aria-disabled='true'] {
 .lib-r:hover {
   background: rgba(255, 255, 255, 0.07);
 }
-.lib-r.on {
-  background: rgba(31, 211, 200, 0.14);
-  color: var(--cyan);
-}
 .lib-r:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
@@ -2786,11 +2761,6 @@ button.ws-play[aria-disabled='true'] {
 }
 .wh-tab:hover:not(.on) {
   background: rgba(255, 255, 255, 0.06);
-}
-.wh-tab.on {
-  background: rgba(94, 234, 212, 0.14);
-  color: #e6fffb;
-  outline: 1px solid rgba(94, 234, 212, 0.45);
 }
 .wh-tab:focus-visible {
   outline: 3px solid var(--cyan);

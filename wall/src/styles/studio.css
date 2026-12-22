@@ -117,20 +117,17 @@
 }
 .st-preset > span {
   min-width: 0;
+  /* An 18 px line box cuts the tail of the g in Recording under the hidden overflow. */
+  line-height: 22px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .st-preset svg {
   flex: none;
 }
-.st-preset:hover:not(.dis) {
+.st-preset:hover:not(.dis):not(.on) {
   border-color: rgba(53, 230, 234, 0.8);
   color: var(--tx);
-}
-.st-preset.on {
-  background: rgba(53, 230, 234, 0.14);
-  border-color: rgba(53, 230, 234, 0.55);
-  color: var(--cyan);
 }
 .st-preset.dis {
   border-style: dashed;
@@ -492,14 +489,9 @@ span.st-tg-sw {
   white-space: nowrap;
   cursor: pointer;
 }
-.st-lk:hover:not(:disabled) {
+.st-lk:hover:not(:disabled):not(.on) {
   border-color: rgba(53, 230, 234, 0.8);
   color: var(--tx);
-}
-.st-lk.on {
-  background: rgba(53, 230, 234, 0.14);
-  border-color: rgba(53, 230, 234, 0.55);
-  color: var(--cyan);
 }
 .st-lk:disabled {
   opacity: 0.6;
@@ -654,15 +646,8 @@ span.st-tg-sw {
   cursor: pointer;
   transition: border-color 160ms ease;
 }
-.st-pt:hover:not(.dis) {
+.st-pt:hover:not(.dis):not(.on) {
   border-color: rgba(53, 230, 234, 0.8);
-}
-.st-pt.on {
-  background: rgba(53, 230, 234, 0.14);
-  border-color: rgba(53, 230, 234, 0.55);
-}
-.st-pt.on .st-pt-n {
-  color: var(--cyan);
 }
 .st-pt.dis {
   border-style: dashed;
@@ -937,14 +922,9 @@ span.st-tg-sw {
   white-space: nowrap;
   cursor: pointer;
 }
-.st-look:hover:not(.dis) {
+.st-look:hover:not(.dis):not(.on) {
   border-color: rgba(53, 230, 234, 0.8);
   color: var(--tx);
-}
-.st-look.on {
-  background: rgba(53, 230, 234, 0.14);
-  border-color: rgba(53, 230, 234, 0.55);
-  color: var(--cyan);
 }
 .st-look.dis {
   border-style: dashed;

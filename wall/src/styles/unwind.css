@@ -78,7 +78,7 @@
    per running agent, the network alerts as a shield and a count) and, when something needs the owner, a
    separate amber pill 10 px to its right. It may run past the wing. Nothing blinks: a dot or the pill fades
    in once over 400 ms and holds (opacity only; under reduced motion it just appears). Resting words are
-   #a39bc6 (7.5 to 1 on the night floor; --faint measures about 4.7). */
+   #a39bc6 (7.5 to 1 on the night floor; --faint measures about 6). */
 .u-line {
   display: flex;
   align-items: center;
@@ -168,7 +168,7 @@
   height: 10px;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 1.5px solid #7f779f;
+  border: 1.5px solid var(--faint);
   animation: u-mark-in 400ms ease-out;
 }
 .u-more {
@@ -260,10 +260,6 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--dim);
-}
-.u-tab.on {
-  background: rgba(53, 230, 234, 0.14);
-  color: var(--cyan);
 }
 .u-tab.off {
   color: var(--faint);
@@ -370,7 +366,7 @@
   justify-content: space-between;
   margin-top: 8px;
   font-size: 19px;
-  color: var(--faint);
+  color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 .u-again {
@@ -505,10 +501,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.u-chip.on {
-  background: rgba(53, 230, 234, 0.14);
-  color: var(--cyan);
-}
 .u-chip:active {
   transform: scale(0.96);
 }
@@ -539,12 +531,12 @@
 
 /* Notes inside the left wing and the idle player. */
 .u-asof {
-  color: var(--faint);
+  color: var(--dim);
 }
 .u-again-off {
   margin-top: 14px;
   font-size: 22px;
-  color: var(--faint);
+  color: var(--dim);
 }
 
 /* Room's "More" chip is quiet. */
@@ -856,7 +848,7 @@
 }
 /* Twitch: one quiet line while the pointer may reach the frame, then a small button to ask again. */
 .w-hintline {
-  color: var(--faint);
+  color: var(--dim);
 }
 .w-hintbtn {
   height: 32px;
@@ -1445,10 +1437,6 @@
 .w-seg button:hover {
   color: var(--tx);
 }
-.w-seg button.on {
-  background: rgba(53, 230, 234, 0.14);
-  color: var(--cyan);
-}
 .w-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
@@ -1467,11 +1455,6 @@
 }
 .w-tile:hover {
   color: var(--tx);
-}
-.w-tile.on {
-  color: var(--tx);
-  border-color: var(--cyan);
-  box-shadow: 0 0 28px rgba(53, 230, 234, 0.3);
 }
 .w-pic {
   display: block;
@@ -2092,11 +2075,6 @@
   color: var(--tx);
   border-color: rgba(83, 230, 235, 0.45);
 }
-.ln-chips button.on {
-  color: var(--cyan);
-  border-color: rgba(83, 230, 235, 0.65);
-  background: rgba(53, 230, 234, 0.12);
-}
 .ln-reset {
   display: inline-flex;
   align-items: center;
@@ -2319,12 +2297,6 @@
   color: var(--tx);
   border-color: rgba(83, 230, 235, 0.45);
 }
-.dg-tiles button.on,
-.dg-seg button.on {
-  color: var(--cyan);
-  border-color: rgba(83, 230, 235, 0.65);
-  background: rgba(53, 230, 234, 0.14);
-}
 /* Mix: each look tile carries a check box at its top right corner; a checked look reads like a hovered tile. */
 .dg-tiles button.dg-mixtile.in {
   color: #f1ecff;
@@ -2339,7 +2311,7 @@
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  border: 2px solid #7f779f;
+  border: 2px solid var(--faint);
   border-radius: 6px;
   background: #120c2a;
 }
@@ -2851,7 +2823,7 @@
   min-width: 0;
   font-size: 19px;
   line-height: 26px;
-  color: var(--faint);
+  color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3061,10 +3033,6 @@
   place-items: center;
   color: var(--faint);
 }
-.sp-switch button.on {
-  color: var(--cyan);
-  background: rgba(53, 230, 234, 0.18);
-}
 .sp-switch button.off {
   opacity: 0.6;
 }
@@ -3091,7 +3059,7 @@
 }
 .sp-top .mu-places button {
   height: 44px;
-  padding: 0 8px;
+  padding: 0 6px;
   gap: 6px;
 }
 .sp-top .sp-search.hd-item {
@@ -3225,10 +3193,6 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--dim);
-}
-.sp-tabs button.on {
-  color: var(--cyan);
-  background: rgba(53, 230, 234, 0.16);
 }
 .sp-tabs button:not(.on):hover {
   color: var(--tx);
@@ -3826,7 +3790,7 @@
   text-align: left;
   color: var(--dim);
 }
-.sp-device:hover:not(:disabled) {
+.sp-device:hover:not(:disabled):not(.on) {
   background: rgba(255, 255, 255, 0.06);
 }
 .sp-device svg {
@@ -3851,11 +3815,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.sp-device.on {
-  color: var(--cyan);
-  background: rgba(53, 230, 234, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(53, 230, 234, 0.35);
 }
 .sp-device.on b {
   color: var(--cyan);
@@ -4545,6 +4504,8 @@ button.sp-qrow:hover {
 }
 .u-mood-name {
   min-width: 0;
+  /* A 17 px line box would cut the tails of g and y under the hidden overflow. */
+  line-height: 22px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -4619,16 +4580,6 @@ button.sp-qrow:hover {
 .u-mood:focus-visible {
   border-color: rgba(83, 230, 235, 0.45);
   color: var(--tx);
-}
-.u-mood.lit {
-  background: rgba(9, 32, 50, 0.88);
-  border-color: rgba(83, 230, 235, 0.65);
-  color: var(--cyan);
-}
-.u-mood.lit:hover,
-.u-mood.lit:focus-visible {
-  border-color: rgba(83, 230, 235, 0.85);
-  color: var(--cyan);
 }
 .u-mood:focus-visible {
   outline: 3px solid var(--cyan);
@@ -4816,10 +4767,6 @@ button.sp-qrow:hover {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
-.u-pal.picked {
-  border-color: rgba(83, 230, 235, 0.65);
-  color: var(--cyan);
-}
 .u-pal.dis {
   border-style: dashed;
   color: var(--faint);
@@ -4853,6 +4800,7 @@ button.sp-qrow:hover {
 }
 .u-mood.blocked.lit {
   /* The mood that is on keeps a solid ring, as the voted picture draws it; the other chips stay dashed. */
+  color: var(--cyan);
   background: rgba(10, 7, 28, 0.72);
   border-style: solid;
   border-color: rgba(83, 230, 235, 0.6);
@@ -5231,11 +5179,6 @@ button.sp-qrow:hover {
 .u-pop-opt:hover {
   border-color: rgba(83, 230, 235, 0.45);
 }
-.u-pop-opt.sel {
-  border-color: rgba(83, 230, 235, 0.65);
-  background: rgba(53, 230, 234, 0.12);
-  color: var(--cyan);
-}
 .u-pop-opt.warn {
   color: #ffc24d;
   border-color: rgba(255, 194, 77, 0.4);
@@ -5243,6 +5186,10 @@ button.sp-qrow:hover {
 .u-pop :is(button, input):focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
+}
+/* Inside the button: the scrolling body cuts an outer ring at its edges. */
+.u-pop-body button:focus-visible {
+  outline-offset: -3px;
 }
 /* The Office card. */
 .u-op-head {
@@ -5269,7 +5216,7 @@ button.sp-qrow:hover {
   height: 10px;
   border-radius: 50%;
   flex: none;
-  background: #7f779f;
+  background: var(--faint);
 }
 .u-op-dot.mint {
   background: #5df2b6;
@@ -5325,7 +5272,7 @@ button.sp-qrow:hover {
 }
 .u-op-k {
   font-size: 16px;
-  color: #7f779f;
+  color: var(--faint);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -5417,11 +5364,6 @@ button.sp-qrow:hover {
   font: 500 16px/1 var(--body);
   padding: 0 6px;
   cursor: pointer;
-}
-.u-op-wseg.on {
-  border-color: rgba(83, 230, 235, 0.65);
-  background: rgba(53, 230, 234, 0.12);
-  color: var(--cyan);
 }
 .u-op-confirm {
   display: flex;
@@ -5677,22 +5619,18 @@ button.sp-qrow:hover {
 }
 .mu-places button {
   height: 40px;
-  padding: 0 12px;
+  padding: 0 10px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
+  /* Clear edges keep the picked tab's ring off the row's line. */
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background-clip: padding-box;
   font: 500 18px/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
-}
-.mu-places button.on {
-  color: var(--tx);
-  border-bottom-color: var(--cyan);
-}
-.mu-places button.on svg {
-  color: var(--cyan);
 }
 .mu-places button:not(.on):hover {
   color: var(--tx);
@@ -5700,7 +5638,7 @@ button.sp-qrow:hover {
 .mu-places button:focus-visible {
   /* Inside the tab: the row scrolls, so an outer ring would be cut. */
   outline: 3px solid var(--cyan);
-  outline-offset: -3px;
+  outline-offset: -5px;
 }
 .mu-chip:focus-visible,
 .mu-leave:focus-visible,
@@ -5708,9 +5646,14 @@ button.sp-qrow:hover {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
 }
+/* Inside the button: this row is the first in .sp-body, which would cut an outer ring at the top. */
+.mu-chip:focus-visible,
+.mu-leave:focus-visible {
+  outline-offset: -3px;
+}
 .mu-chips {
   flex: none;
-  /* 5 px at both sides for the focus ring (3 px outline, 2 px offset) of the first chip and the Library button; .sp-body clips. */
+  /* 5 px at both sides keep the first chip and the Library button off the edges, where .sp-body clips. */
   padding: 0 5px;
   display: flex;
   align-items: center;
@@ -5734,11 +5677,6 @@ button.sp-qrow:hover {
   font: 600 18px/1 var(--body);
   color: var(--tx);
   white-space: nowrap;
-}
-.mu-chip.on {
-  background: var(--cyan);
-  border-color: var(--cyan);
-  color: #06121a;
 }
 .mu-chip:not(.on):hover {
   background: rgba(255, 255, 255, 0.06);

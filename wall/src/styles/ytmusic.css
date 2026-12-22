@@ -564,6 +564,9 @@
   display: none;
 }
 .yt-moodrow[data-all='false'] .yt-chips {
+  /* The last chip scrolls clear of the fade, by hand and when the keyboard lands on it. */
+  padding-right: 28px;
+  scroll-padding-right: 32px;
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
 }
@@ -636,14 +639,11 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.yt-chip[aria-pressed='true'] {
-  color: var(--tx);
-  border-color: var(--cyan);
-}
 .yt-chip:focus-visible,
 .yt-seeall:focus-visible {
   outline: 2px solid var(--cyan);
-  outline-offset: 2px;
+  /* 3 px in all, the room the chip row leaves before it cuts. */
+  outline-offset: 1px;
 }
 .yt-shelf {
   display: flex;

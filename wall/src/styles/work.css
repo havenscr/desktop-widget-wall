@@ -48,6 +48,17 @@
   font-size: 19px;
   color: var(--faint);
 }
+/* Small text with no card behind it: --faint is 4.4 to 1 on the open sky, under the 4.5 floor, so it takes --dim. */
+.lanes-hd span.xs:not(.t-amber),
+.centre-note .xs:not(.t-amber),
+.next .next-asof:not(.t-amber),
+.shelf-week .xs,
+.music-mini-text .xs,
+.net-head .xs:not(.net-failed):not(.net-cleared),
+.slot-meter .xs,
+.tasks-hd-r .xs {
+  color: var(--dim);
+}
 .row {
   display: flex;
   align-items: center;
@@ -125,11 +136,6 @@
   font: 600 24px/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
-}
-.chip.on {
-  background: rgba(53, 230, 234, 0.14);
-  color: var(--cyan);
-  box-shadow: inset 0 0 0 1px rgba(53, 230, 234, 0.45);
 }
 
 /* Focus (full card) */
@@ -599,7 +605,7 @@
   flex-direction: column;
   gap: 5px;
   font: 500 17px/1 var(--disp);
-  color: var(--faint);
+  color: var(--dim);
 }
 .mc-row {
   display: grid;
@@ -822,7 +828,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: var(--faint);
+  color: var(--dim);
 }
 .wx-status-text {
   display: flex;
@@ -1132,7 +1138,7 @@
 }
 .tk3.done .n {
   text-decoration: line-through;
-  color: var(--faint);
+  color: var(--dim);
 }
 .task-check {
   width: 52px;
@@ -2056,7 +2062,7 @@
   color: var(--dim);
 }
 .tick-text s {
-  color: var(--faint);
+  color: var(--dim);
 }
 .tick-act {
   flex: none;

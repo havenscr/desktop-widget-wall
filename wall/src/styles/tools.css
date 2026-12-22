@@ -1,4 +1,4 @@
-/* The Tools drawer: 806 px wide at x 1734, top 20, over the right third of any place.
+/* The Tools drawer: 806 px wide at x 1734, top 24, over the right third of any place.
    A rail of groups (221 px) on the left and the open group's panel on the right; rows 46 and 44 px, buttons 32 px (mouse sizes). */
 .rb.rb-tools[aria-pressed='true'] {
   color: var(--cyan);
@@ -9,7 +9,7 @@
   position: absolute;
   z-index: 45;
   left: 1734px;
-  top: 20px;
+  top: 24px;
   width: 806px;
   box-sizing: border-box;
   display: flex;
@@ -17,7 +17,7 @@
   gap: 14px;
   padding: 20px 26px 16px;
   /* Stays within the 720 px wall (ends by y 697): a tall group, such as Vibe with Tune open, scrolls in its body. */
-  max-height: 677px;
+  max-height: 673px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.016)), rgb(11, 8, 30);
   border: 1px solid var(--line);
   border-radius: 26px;
@@ -120,14 +120,10 @@
   color: var(--tx);
   background: rgba(255, 255, 255, 0.05);
 }
-.tools-tab.on {
-  color: var(--cyan);
-  background: rgba(53, 230, 234, 0.1);
-  border-color: rgba(53, 230, 234, 0.4);
-}
 .tools-tab:focus-visible {
   outline: 3px solid var(--cyan);
-  outline-offset: 2px;
+  /* Inside the tab: the rail scrolls, so an outer ring is cut at the left and the top. */
+  outline-offset: -3px;
 }
 .tools-tabtext {
   flex: 1;
@@ -140,6 +136,9 @@
   font: 600 18px/1.1 var(--body);
   color: var(--tx);
   white-space: nowrap;
+}
+.tools-tab.on .tools-tabname {
+  color: inherit;
 }
 .tools-tabline {
   font: 16px/1.15 var(--body);
@@ -400,10 +399,6 @@
 }
 .tools-chip:hover {
   color: var(--tx);
-}
-.tools-chip.on {
-  background: rgba(53, 230, 234, 0.14);
-  color: var(--cyan);
 }
 .tools-hint {
   margin-top: 8px;

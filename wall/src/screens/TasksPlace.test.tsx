@@ -32,6 +32,7 @@ const tasksFrom = (from?: Date) => [
 const TASKS = tasksFrom();
 
 const css = readFileSync('src/styles/tasks.css', 'utf8') as string;
+const pickedCss = readFileSync('src/styles/picked.css', 'utf8') as string;
 const flush = async (ms = 0) => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -409,7 +410,7 @@ it('the count cards read 0 when nothing is open', async () => {
   expect(tile('Due today')).toBe('0');
 });
 
-it('the picked lane chip is an outline in the lane colour, not a teal fill; day chips keep the teal fill', () => {
+it('the picked lane chip is an outline in the lane colour, not a teal fill', () => {
   const body = (sel: string) => {
     const at = css.indexOf(sel + ' {');
     return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
@@ -419,7 +420,33 @@ it('the picked lane chip is an outline in the lane colour, not a teal fill; day 
   expect(picked).not.toContain('background: var(--cyan)');
   expect(body('.tb-addlanes .tb-addchip')).toContain('border: 2px solid transparent');
   expect(body(".tb-addlanes .tb-addchip[data-lane='q2']")).toContain('--lane: var(--amber)');
-  expect(body(".tb-chip[aria-pressed='true']")).toContain('background: var(--cyan)');
+});
+
+it('in the create row the pressed day takes the shared picked look and the pressed lane does not', async () => {
+  render(<TasksPlace />);
+  await flush();
+  const shared = pickedCss.replace(/\/\*[\s\S]*?\*\//g, '').split('{')[0].trim();
+  const due = within(screen.getByRole('group', { name: 'Due' }));
+  const lane = within(screen.getByRole('group', { name: 'Lane' }));
+  for (const name of ['None', 'Today', 'Tomorrow']) {
+    const day = due.getByRole('button', { name });
+    fireEvent.click(day);
+    expect(day.getAttribute('aria-pressed')).toBe('true');
+    expect(day.matches(shared), name).toBe(true);
+    expect(due.getAllByRole('button').filter((b) => b.matches(shared))).toEqual([day]);
+  }
+  for (const b of lane.getAllByRole('button')) {
+    fireEvent.click(b);
+    expect(b.getAttribute('aria-pressed')).toBe('true');
+    expect(b.matches(shared), b.textContent ?? '').toBe(false);
+  }
+});
+
+it('a focused lane chip shows the focus ring, picked or not', () => {
+  // Both lane rules set an outline with two classes or more, so the focus rule must be as strong and come later.
+  const focus = css.indexOf('.tb-addlanes .tb-addchip:focus-visible,');
+  expect(focus).toBeGreaterThan(css.indexOf(".tb-addlanes .tb-addchip[aria-pressed='true'] {"));
+  expect(css.slice(focus, css.indexOf('}', focus))).toContain('outline: 3px solid var(--cyan)');
 });
 
 it('a ticked row shows Done., the struck title and Undo inside the board row', async () => {

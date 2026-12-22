@@ -15,7 +15,7 @@
 .home-wing {
   grid-column: 1;
   min-width: 0;
-  padding: 180px 0 0 12px;
+  padding: 180px 0 0;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -70,11 +70,6 @@
 }
 .moods-pick:hover {
   color: var(--tx);
-}
-.moods-pick.on {
-  background: rgba(9, 32, 50, 0.88);
-  border-color: rgba(83, 230, 235, 0.65);
-  color: var(--cyan);
 }
 .moods-pick:focus-visible {
   outline: 3px solid var(--cyan);
@@ -359,7 +354,7 @@
 }
 .home .tk3.done .n {
   text-decoration: line-through;
-  color: var(--faint);
+  color: var(--dim);
 }
 /* A chore inside its undo window: only the title is struck through, never "Done.". */
 .home .tk3.pending .n {
@@ -636,14 +631,29 @@
   justify-content: space-between;
   gap: 10px;
   padding: 14px 20px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), rgba(10, 7, 28, 0.72);
+  /* Nearly solid, as Listen's card: the mountain behind never shows through the rows. */
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01)), rgba(10, 7, 28, 0.96);
   border: 1px solid var(--line);
   border-radius: 26px;
-  transition: opacity 600ms ease;
 }
-/* Not live: the card dims and its writes are off; the heading's amber line says why. */
-.sound.stale .sound-panel {
-  opacity: 0.55;
+/* Not live: a veil dims what the card holds and its writes are off; the heading's amber line says why. The card itself
+   stays solid, or the mountain shows through. A veil and not opacity, which would trap an open popup under the next row. */
+.sound-panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(10, 7, 28, 0.45);
+  opacity: 0;
+  pointer-events: none;
+}
+.sound.stale .sound-panel::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sound-panel::after {
+    transition: opacity 600ms ease;
+  }
 }
 .sound-plays {
   flex: none;
@@ -786,16 +796,11 @@
   text-overflow: ellipsis;
   cursor: pointer;
 }
-.sound-where .seg:hover:enabled {
+.sound-where .seg:hover:enabled:not(.on) {
   color: var(--tx);
   background: rgba(255, 255, 255, 0.06);
 }
 /* The place in use keeps its look and its share of the row. */
-.sound-where .seg.on {
-  color: var(--cyan);
-  background: rgba(53, 230, 234, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(53, 230, 234, 0.45);
-}
 .sound-now {
   flex: 1;
   min-width: 0;
@@ -1461,7 +1466,7 @@
   box-shadow: 0 0 6px rgba(241, 236, 255, 0.7);
 }
 .nudge-track.offt .nudge-fill {
-  background: rgba(127, 119, 159, 0.6);
+  background: rgba(143, 135, 176, 0.6);
 }
 .nudge-track.offt .nudge-tick {
   background: var(--faint);
@@ -1567,7 +1572,7 @@
 }
 .chores-foot {
   padding: 6px 0 0 64px;
-  color: var(--faint);
+  color: var(--dim);
 }
 
 /* Network and security: the shield in its ring.
@@ -2680,8 +2685,6 @@
   background: rgba(255, 255, 255, 0.07);
 }
 .ml-seg-btn.on {
-  background: rgba(53, 230, 234, 0.16);
-  color: var(--cyan);
   font-weight: 600;
 }
 .ml-seg-btn[aria-disabled='true'] {
@@ -2840,11 +2843,6 @@
 }
 .hs-pop-row:hover:not(.on) {
   background: rgba(53, 230, 234, 0.08);
-}
-.hs-pop-row.on {
-  background: rgba(53, 230, 234, 0.14);
-  border-color: rgba(53, 230, 234, 0.55);
-  color: var(--cyan);
 }
 .hs-pop-row.dis {
   opacity: 0.55;

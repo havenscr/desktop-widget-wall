@@ -18,9 +18,13 @@
   --edge: #241c4d;
   --tx: #f1ecff;
   --dim: #b7afd6;
-  --faint: #7f779f;
+  --faint: #8f87b0;
   --line: rgba(255, 255, 255, 0.09);
   --cyan: #35e6ea;
+  /* The picked item of a switch or tab row (picked.css): words, tint and ring. */
+  --pick-tx: var(--cyan);
+  --pick-fill: rgba(53, 230, 234, 0.14);
+  --pick-line: rgba(53, 230, 234, 0.6);
   --mag: #ff3d9a;
   --violet: #9a7bff;
   --amber: #ffc24d;

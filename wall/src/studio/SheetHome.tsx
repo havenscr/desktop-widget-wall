@@ -59,7 +59,7 @@ export function SheetPresets({ studio, may, changed }: { studio: Studio; may: bo
       <div className="st-d-presets" role="group" aria-label="Presets">
         <button
           type="button"
-          className={`st-pt st-pt-normal${ns.lit ? ' on' : ''}${!ns.lit && dis ? ' dis' : ''}`}
+          className={`st-pt st-pt-normal${ns.lit ? ' on' : ''}${dis ? ' dis' : ''}`}
           aria-pressed={ns.lit}
           aria-disabled={ns.lit || dis ? true : undefined}
           aria-busy={applying === 'normal' || undefined}

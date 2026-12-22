@@ -47,7 +47,7 @@ export function PresetRow({ trailing, action }: { trailing: ReactNode; action: '
     front = (
       <button
         type="button"
-        className={`st-preset st-normal${ns.lit ? ' on' : ''}${!ns.lit && !may ? ' dis' : ''}`}
+        className={`st-preset st-normal${ns.lit ? ' on' : ''}${!may ? ' dis' : ''}`}
         aria-pressed={ns.lit}
         aria-disabled={ns.lit || !may ? true : undefined}
         aria-busy={applying === 'normal' || undefined}

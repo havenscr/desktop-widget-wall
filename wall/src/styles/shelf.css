@@ -147,6 +147,10 @@
 .shelf-captures {
   position: relative;
 }
+/* The tool buttons are 36 px beside an 18 px heading; the margins take the rest back, so it sits level with Capture's. */
+.shelf-captures > .k {
+  margin: -9px 0;
+}
 .cap-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 292px;
@@ -702,19 +706,22 @@ button.cap-pic:focus-visible {
 .rf-switch {
   display: flex;
   flex: none;
-  height: 40px;
+  gap: 3px;
+  box-sizing: border-box;
+  height: 42px;
+  padding: 3px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: rgba(14, 10, 36, 0.78);
-  overflow: hidden;
 }
+/* The box holds the 3 px gap, so each button keeps its own corners and no ring is cut. */
 .rf-opt {
+  position: relative;
   display: flex;
   align-items: center;
   height: 100%;
   padding: 0 12px;
-  border: 0;
-  border-right: 1px solid var(--line);
+  border-radius: 8px;
   background: none;
   color: var(--dim);
   font: 600 18px/1 var(--body);
@@ -723,16 +730,15 @@ button.cap-pic:focus-visible {
   white-space: nowrap;
   transition: background 160ms ease, color 160ms ease;
 }
-.rf-opt:last-child {
-  border-right: 0;
+/* The gap takes clicks too, half to each neighbour, so the whole box height is a target and no two targets overlap. */
+.rf-opt::after {
+  content: '';
+  position: absolute;
+  inset: -3px -1.5px;
 }
 .rf-opt:hover:not([aria-checked='true']) {
-  background: rgba(255, 255, 255, 0.06);
+  background-color: rgba(255, 255, 255, 0.06);
   color: inherit;
-}
-.rf-opt[aria-checked='true'] {
-  background: rgba(53, 230, 234, 0.14);
-  color: var(--cyan);
 }
 .rf-opt:focus-visible {
   outline: 3px solid var(--cyan);
