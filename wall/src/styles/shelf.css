@@ -147,6 +147,10 @@
 .shelf-captures {
   position: relative;
 }
+/* The tool buttons are 36 px beside an 18 px heading; the margins take the rest back, so it sits level with Capture's. */
+.shelf-captures > .k {
+  margin: -9px 0;
+}
 .cap-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 292px;
@@ -706,16 +710,17 @@ button.cap-pic:focus-visible {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: rgba(14, 10, 36, 0.78);
-  overflow: hidden;
 }
+/* The clear 3 px border is the gap round the button's own corners: the whole 40 px stays a target and no ring is cut. */
 .rf-opt {
   display: flex;
   align-items: center;
   height: 100%;
   padding: 0 12px;
-  border: 0;
-  border-right: 1px solid var(--line);
+  border: 3px solid transparent;
+  border-radius: 11px;
   background: none;
+  background-clip: padding-box;
   color: var(--dim);
   font: 600 18px/1 var(--body);
   letter-spacing: 0;
@@ -723,20 +728,16 @@ button.cap-pic:focus-visible {
   white-space: nowrap;
   transition: background 160ms ease, color 160ms ease;
 }
-.rf-opt:last-child {
-  border-right: 0;
+.rf-opt + .rf-opt {
+  margin-left: -3px;
 }
 .rf-opt:hover:not([aria-checked='true']) {
-  background: rgba(255, 255, 255, 0.06);
+  background-color: rgba(255, 255, 255, 0.06);
   color: inherit;
-}
-.rf-opt[aria-checked='true'] {
-  background: rgba(53, 230, 234, 0.14);
-  color: var(--cyan);
 }
 .rf-opt:focus-visible {
   outline: 3px solid var(--cyan);
-  outline-offset: -3px;
+  outline-offset: -6px;
 }
 
 /* Dictations (shelf/Dictations.tsx): the newest Wispr Flow dictations, each with Copy and Raw, in the same card. */

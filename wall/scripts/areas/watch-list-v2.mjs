@@ -334,7 +334,7 @@ function measureWatchModes() {
     for (const e of cells) if (!e.getAttribute('aria-label')) { fails.push('a switch cell has no name'); break; }
     if (b.left < c.left + 22 - 1 || b.right > c.right - 22 + 1) fails.push('the view switch leaves the card padding');
     const t = on[0] ? getComputedStyle(on[0]).backgroundColor : '';
-    if (t !== 'rgb(31, 211, 200)') fails.push('the pressed switch cell is ' + t + ', not teal rgb(31, 211, 200)');
+    if (t !== 'rgba(53, 230, 234, 0.14)') fails.push('the pressed switch cell is ' + t + ', not teal rgba(53, 230, 234, 0.14)');
   }
   // The header's labels each stay on one line (the lines a text fills are the distinct tops of its client rects).
   for (const e of card.querySelectorAll('.u-card-head .u-k, .u-card-head .u-xs')) {
@@ -1029,7 +1029,7 @@ export default {
       'rowmenu-out': { css: '.w-rowmenu { margin-top: 150px !important; }', expect: /^ *FAIL watch row menu: the row menu at [\d.]+ to [\d.]+ leaves the card/m, appliesTo: (v) => v.name === RM_1_REST },
       'watchgrown-band': { css: '.w-card.grown .w-chiprow + .w-list { flex: 0 0 250px !important; max-height: 250px !important; }', expect: /^ *FAIL watch grown: the list ends [\d.]+ px above the card foot/m, appliesTo: (v) => v.name === GROWN },
       'watchmodes-switch-narrow': { css: '.w-modecell { width: 30px !important; }', expect: /^ *FAIL watch modes: a switch cell is [\d.]+ px wide/m, appliesTo: (v) => v.name === M_SMALL },
-      'watchmodes-switch-not-teal': { css: '.w-modecell.on { background: #888 !important; }', expect: /^ *FAIL watch modes: the pressed switch cell is .* not teal/m, appliesTo: (v) => v.name === M_LIST },
+      'watchmodes-switch-not-teal': { css: '.w-modecell.on { background-color: #888 !important; }', expect: /^ *FAIL watch modes: the pressed switch cell is .* not teal/m, appliesTo: (v) => v.name === M_LIST },
       'watchmodes-row-height': { css: '.w-list.m-small .w-row, .w-list.m-small .w-play { height: 76px !important; }', expect: /^ *FAIL watch modes: a row is [\d.]+ px tall \(64 in the small view\)/m, appliesTo: (v) => v.name === M_SMALL },
       'watchmodes-rows-uneven': { css: '.w-list.m-large > li:nth-child(5) .w-row { height: 150px !important; }', expect: /^ *FAIL watch modes: (rows of one view differ in height|a row is [\d.]+ px tall)/m, appliesTo: (v) => v.name === M_LARGE },
       'watchmodes-small-picture': { css: '.w-list.m-small .w-thumb { width: 80px !important; }', expect: /^ *FAIL watch modes: a picture is [\d.]+ x [\d.]+ px/m, appliesTo: (v) => v.name === M_SMALL },

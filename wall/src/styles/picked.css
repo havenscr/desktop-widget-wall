@@ -1,0 +1,72 @@
+/* The picked item of every switch and tab row: one look, teal tint with a ring, set here only (tokens --pick-* in
+   tokens.css). Loaded last, so it wins over each item's resting look; a new switch adds its selector to these lists.
+   Solid cyan stays for buttons that ask to be pressed, such as Join and Get ready. Left out on purpose: a picked lane, quadrant
+   or tag keeps its own colour, because the colour is what it says. */
+
+.ask-tabs button[aria-pressed='true'],
+.at-seg button.on,
+.cl-sw button[aria-pressed='true'],
+.dg-seg button.on,
+.dg-tiles button.on,
+.hs-pop-row.on,
+.ln-chips button.on,
+.ml-seg-btn.on,
+.moods-pick.on,
+.mtk-chip[aria-pressed='true'],
+.mtk-seg-b[aria-checked='true'],
+.mu-places button.on,
+.oa-tb-swb.on,
+.oa2-rb-chip[aria-checked='true'],
+.oa2-segb[aria-checked='true'],
+.rf-opt[aria-checked='true'],
+.sound-where .seg.on,
+.sp-switch button.on,
+.sp-tabs button.on,
+.st-lk.on,
+.st-look.on,
+.st-preset.on,
+.st-pt.on,
+.tb-chip[aria-pressed='true']:not(.tb-addchip),
+.tools-chip.on,
+.tools-tab.on,
+.u-pop-opt.sel,
+.u-tab.on,
+.w-chip.on:not(.tagged),
+.w-modecell.on,
+.w-own-switch.on,
+.w-seg button.on,
+.w-sortchip.on,
+.wcp-tab.on,
+.wh-tab.on,
+.ws-seg button.on,
+.ws-wide.on {
+  color: var(--pick-tx);
+  /* Not the shorthand: it would undo the padding-box clip that keeps the tint inside the ring. */
+  background-color: var(--pick-fill);
+  box-shadow: inset 0 0 0 1.5px var(--pick-line);
+}
+
+/* Items with a 1 px border of their own: the border is the ring's outer pixel, so there is one ring and no second line. */
+.ask-tabs button[aria-pressed='true'],
+.dg-seg button.on,
+.dg-tiles button.on,
+.hs-pop-row.on,
+.ln-chips button.on,
+.moods-pick.on,
+.mtk-chip[aria-pressed='true'],
+.mtk-seg-b[aria-checked='true'],
+.oa2-rb-chip[aria-checked='true'],
+.st-lk.on,
+.st-look.on,
+.st-preset.on,
+.st-pt.on,
+.tb-chip[aria-pressed='true']:not(.tb-addchip),
+.tools-tab.on,
+.u-pop-opt.sel,
+.w-chip.on:not(.tagged),
+.w-own-switch.on,
+.w-sortchip.on,
+.ws-wide.on {
+  border-color: var(--pick-line);
+  box-shadow: inset 0 0 0 0.5px var(--pick-line);
+}

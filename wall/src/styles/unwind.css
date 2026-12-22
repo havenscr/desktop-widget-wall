@@ -78,7 +78,7 @@
    per running agent, the network alerts as a shield and a count) and, when something needs the owner, a
    separate amber pill 10 px to its right. It may run past the wing. Nothing blinks: a dot or the pill fades
    in once over 400 ms and holds (opacity only; under reduced motion it just appears). Resting words are
-   #a39bc6 (7.5 to 1 on the night floor; --faint measures about 4.7). */
+   #a39bc6 (7.5 to 1 on the night floor; --faint measures about 6). */
 .u-line {
   display: flex;
   align-items: center;
@@ -168,7 +168,7 @@
   height: 10px;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 1.5px solid #7f779f;
+  border: 1.5px solid var(--faint);
   animation: u-mark-in 400ms ease-out;
 }
 .u-more {
@@ -260,10 +260,6 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--dim);
-}
-.u-tab.on {
-  background: rgba(53, 230, 234, 0.14);
-  color: var(--cyan);
 }
 .u-tab.off {
   color: var(--faint);
@@ -370,7 +366,7 @@
   justify-content: space-between;
   margin-top: 8px;
   font-size: 19px;
-  color: var(--faint);
+  color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 .u-again {
@@ -539,12 +535,12 @@
 
 /* Notes inside the left wing and the idle player. */
 .u-asof {
-  color: var(--faint);
+  color: var(--dim);
 }
 .u-again-off {
   margin-top: 14px;
   font-size: 22px;
-  color: var(--faint);
+  color: var(--dim);
 }
 
 /* Room's "More" chip is quiet. */
@@ -856,7 +852,7 @@
 }
 /* Twitch: one quiet line while the pointer may reach the frame, then a small button to ask again. */
 .w-hintline {
-  color: var(--faint);
+  color: var(--dim);
 }
 .w-hintbtn {
   height: 32px;
@@ -1444,10 +1440,6 @@
 }
 .w-seg button:hover {
   color: var(--tx);
-}
-.w-seg button.on {
-  background: rgba(53, 230, 234, 0.14);
-  color: var(--cyan);
 }
 .w-tiles {
   display: grid;
@@ -2092,11 +2084,6 @@
   color: var(--tx);
   border-color: rgba(83, 230, 235, 0.45);
 }
-.ln-chips button.on {
-  color: var(--cyan);
-  border-color: rgba(83, 230, 235, 0.65);
-  background: rgba(53, 230, 234, 0.12);
-}
 .ln-reset {
   display: inline-flex;
   align-items: center;
@@ -2319,12 +2306,6 @@
   color: var(--tx);
   border-color: rgba(83, 230, 235, 0.45);
 }
-.dg-tiles button.on,
-.dg-seg button.on {
-  color: var(--cyan);
-  border-color: rgba(83, 230, 235, 0.65);
-  background: rgba(53, 230, 234, 0.14);
-}
 /* Mix: each look tile carries a check box at its top right corner; a checked look reads like a hovered tile. */
 .dg-tiles button.dg-mixtile.in {
   color: #f1ecff;
@@ -2339,7 +2320,7 @@
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  border: 2px solid #7f779f;
+  border: 2px solid var(--faint);
   border-radius: 6px;
   background: #120c2a;
 }
@@ -2851,7 +2832,7 @@
   min-width: 0;
   font-size: 19px;
   line-height: 26px;
-  color: var(--faint);
+  color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3061,10 +3042,6 @@
   place-items: center;
   color: var(--faint);
 }
-.sp-switch button.on {
-  color: var(--cyan);
-  background: rgba(53, 230, 234, 0.18);
-}
 .sp-switch button.off {
   opacity: 0.6;
 }
@@ -3225,10 +3202,6 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--dim);
-}
-.sp-tabs button.on {
-  color: var(--cyan);
-  background: rgba(53, 230, 234, 0.16);
 }
 .sp-tabs button:not(.on):hover {
   color: var(--tx);
@@ -4545,6 +4518,8 @@ button.sp-qrow:hover {
 }
 .u-mood-name {
   min-width: 0;
+  /* A 17 px line box would cut the tails of g and y under the hidden overflow. */
+  line-height: 22px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -5231,11 +5206,6 @@ button.sp-qrow:hover {
 .u-pop-opt:hover {
   border-color: rgba(83, 230, 235, 0.45);
 }
-.u-pop-opt.sel {
-  border-color: rgba(83, 230, 235, 0.65);
-  background: rgba(53, 230, 234, 0.12);
-  color: var(--cyan);
-}
 .u-pop-opt.warn {
   color: #ffc24d;
   border-color: rgba(255, 194, 77, 0.4);
@@ -5269,7 +5239,7 @@ button.sp-qrow:hover {
   height: 10px;
   border-radius: 50%;
   flex: none;
-  background: #7f779f;
+  background: var(--faint);
 }
 .u-op-dot.mint {
   background: #5df2b6;
@@ -5325,7 +5295,7 @@ button.sp-qrow:hover {
 }
 .u-op-k {
   font-size: 16px;
-  color: #7f779f;
+  color: var(--faint);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -5682,17 +5652,14 @@ button.sp-qrow:hover {
   align-items: center;
   gap: 8px;
   margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
+  /* Clear edges keep the picked tab's ring off the row's line. */
+  border: 0 solid transparent;
+  border-width: 2px 0;
+  border-radius: 12px;
+  background-clip: padding-box;
   font: 500 18px/1 var(--body);
   color: var(--dim);
   white-space: nowrap;
-}
-.mu-places button.on {
-  color: var(--tx);
-  border-bottom-color: var(--cyan);
-}
-.mu-places button.on svg {
-  color: var(--cyan);
 }
 .mu-places button:not(.on):hover {
   color: var(--tx);
@@ -5700,7 +5667,7 @@ button.sp-qrow:hover {
 .mu-places button:focus-visible {
   /* Inside the tab: the row scrolls, so an outer ring would be cut. */
   outline: 3px solid var(--cyan);
-  outline-offset: -3px;
+  outline-offset: -5px;
 }
 .mu-chip:focus-visible,
 .mu-leave:focus-visible,

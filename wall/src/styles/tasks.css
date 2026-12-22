@@ -180,11 +180,6 @@
   font: 600 18px/1 var(--disp);
   white-space: nowrap;
 }
-.tb-chip[aria-pressed='true'] {
-  color: #06041a;
-  background: var(--cyan);
-  border-color: var(--cyan);
-}
 .tb-find.on {
   box-sizing: border-box;
   display: inline-flex;
@@ -301,7 +296,7 @@
   margin: 0;
   padding: 10px 0;
   font: 400 18px/1.3 var(--body);
-  color: var(--faint);
+  color: var(--dim);
 }
 .tb-row {
   box-sizing: border-box;
@@ -352,6 +347,9 @@
 .tb-chip:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
+}
+.tb-check:focus-visible,
+.tb-main:focus-visible {
   border-radius: 14px;
 }
 .tb-main {
@@ -665,10 +663,6 @@
   color: rgba(241, 236, 255, 0.8);
   font: 500 17px/1 var(--body);
 }
-.cl-sw button[aria-pressed='true'] {
-  background: rgba(31, 211, 200, 0.22);
-  color: var(--cyan);
-}
 .cl-bar {
   flex: none;
   display: block;
@@ -812,9 +806,13 @@
 .cl-link:hover {
   background: rgba(255, 255, 255, 0.08);
 }
+.cl-sw button:focus-visible {
+  /* An outline, not a shadow: the picked button's ring is a shadow and would replace it. */
+  outline: 3px solid var(--cyan);
+  outline-offset: -3px;
+}
 .cl-link:focus-visible,
 .cl-x:focus-visible,
-.cl-sw button:focus-visible,
 .cl-gh:focus-visible,
 .cl-box:focus-visible {
   outline: none;

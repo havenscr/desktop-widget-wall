@@ -229,7 +229,7 @@ export function Lanes({ summary, stale, freshAt, now, idle }: { summary: OmniSum
             >
               <i className="dot" aria-hidden="true" />
               <span>{ask.title ? `${ask.text}:` : ask.text}</span>
-              {ask.title && <span className="ask-title ellipsis">{ask.title}</span>}
+              {ask.title && <span className="lanes-ask-title ellipsis">{ask.title}</span>}
             </button>
             {ask.more &&
               (ask.canStep && !stale ? (
@@ -266,7 +266,7 @@ export function Lanes({ summary, stale, freshAt, now, idle }: { summary: OmniSum
             >
               <i className="dot" aria-hidden="true" />
               <span>{ask.text}:</span>
-              <span className="ask-title ellipsis">{ask.title}</span>
+              <span className="lanes-ask-title ellipsis">{ask.title}</span>
             </button>
           </div>
         ) : (

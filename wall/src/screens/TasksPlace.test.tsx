@@ -32,6 +32,7 @@ const tasksFrom = (from?: Date) => [
 const TASKS = tasksFrom();
 
 const css = readFileSync('src/styles/tasks.css', 'utf8') as string;
+const pickedCss = readFileSync('src/styles/picked.css', 'utf8') as string;
 const flush = async (ms = 0) => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -409,7 +410,7 @@ it('the count cards read 0 when nothing is open', async () => {
   expect(tile('Due today')).toBe('0');
 });
 
-it('the picked lane chip is an outline in the lane colour, not a teal fill; day chips keep the teal fill', () => {
+it('the picked lane chip is an outline in the lane colour, not a teal fill; day chips take the shared picked look', () => {
   const body = (sel: string) => {
     const at = css.indexOf(sel + ' {');
     return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
@@ -417,9 +418,10 @@ it('the picked lane chip is an outline in the lane colour, not a teal fill; day 
   const picked = body(".tb-addlanes .tb-addchip[aria-pressed='true']");
   expect(picked).toContain('border-color: var(--lane)');
   expect(picked).not.toContain('background: var(--cyan)');
+  // The shared rule must pass the lane chips by, or its ring would replace the lane's colour.
+  expect(pickedCss).toContain(".tb-chip[aria-pressed='true']:not(.tb-addchip),");
   expect(body('.tb-addlanes .tb-addchip')).toContain('border: 2px solid transparent');
   expect(body(".tb-addlanes .tb-addchip[data-lane='q2']")).toContain('--lane: var(--amber)');
-  expect(body(".tb-chip[aria-pressed='true']")).toContain('background: var(--cyan)');
 });
 
 it('a ticked row shows Done., the struck title and Undo inside the board row', async () => {

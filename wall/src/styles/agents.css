@@ -168,7 +168,7 @@
   height: 36px;
   padding: 0 10px !important;
   border-radius: 12px;
-  color: var(--faint) !important;
+  color: var(--dim) !important;
 }
 .lanes-ask {
   min-width: 0;
@@ -186,7 +186,7 @@
 .ask-btn:hover {
   background: rgba(255, 194, 77, 0.1) !important;
 }
-.ask-title {
+.lanes-ask-title {
   max-width: 400px;
   min-width: 0;
   color: var(--tx);

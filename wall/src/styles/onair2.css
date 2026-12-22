@@ -39,8 +39,8 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 12px;
   background: rgba(14, 10, 36, 0.78);
-  overflow: hidden;
 }
+/* The clear 3 px border is the gap round the button's own corners: the whole height stays a target and no ring is cut. */
 .oa2-segb {
   display: flex;
   align-items: center;
@@ -49,25 +49,26 @@
   padding: 0 10px;
   font: 600 18px/1 var(--body);
   color: var(--dim);
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  border: 3px solid transparent;
+  border-radius: 11px;
+  background-clip: padding-box;
   transition: background 160ms ease, color 160ms ease;
 }
-.oa2-segb:last-child {
-  border-right: 0;
+.oa2-segb + .oa2-segb {
+  margin-left: -3px;
 }
 .oa2-segb:hover:not([aria-checked='true']) {
-  background: rgba(255, 255, 255, 0.06);
+  background-color: rgba(255, 255, 255, 0.06);
   color: var(--tx);
-}
-.oa2-segb[aria-checked='true'] {
-  background: rgba(53, 230, 234, 0.14);
-  color: var(--cyan);
 }
 .oa2-segb:focus-visible,
 .oa2-auto:focus-visible,
 .oa2 .deck-tile:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: -3px;
+}
+.oa2-segb:focus-visible {
+  outline-offset: -6px;
 }
 .oa2-dot {
   width: 10px;
@@ -353,7 +354,7 @@
 .oa2-studiostatus { left: 0; top: 278px; width: 640px; height: 152px; }
 .oa2-runline { left: 0; top: 438px; width: 640px; height: 46px; flex-direction: row; align-items: center; gap: 8px; }
 .oa2 .oa2-comments { left: 676px; top: 4px; width: 620px; height: 486px; }
-.oa2 .oa-card.oa2-livenotes { left: 1320px; top: 4px; width: 436px; height: 486px; }
+.oa2 .oa-card.oa2-livenotes { left: 1320px; top: 4px; width: 436px; height: 486px; padding-top: 20px; }
 .oa2-hd .oa2-exp { margin: -2px 0 -2px auto; width: 30px; height: 30px; min-width: 0; padding: 0; display: grid; place-items: center; flex: none; }
 .oa2-hd-r + .oa2-exp { margin-left: 0; }
 .oa2-split-h { position: absolute; top: 4px; width: 24px; height: 486px; cursor: col-resize; touch-action: none; display: grid; place-items: center; z-index: 2; }
@@ -473,7 +474,6 @@
 .oa2-rb-x:hover { color: var(--tx); background: rgba(255, 255, 255, 0.08); }
 .oa2-rb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .oa2-rb-chip { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 5px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.14); background: transparent; font: 600 16px/1 var(--body); color: var(--dim); white-space: nowrap; flex: none; }
-.oa2-rb-chip[aria-checked='true'] { border-color: var(--cyan); color: var(--tx); background: rgba(53, 230, 234, 0.12); }
 .oa2-rb-chip[data-off='true'] { opacity: 0.55; cursor: default; }
 .oa2-rb-chip:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
 .oa2-rb-av { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 16px/1 var(--body); color: #fff; flex: none; }
@@ -587,15 +587,14 @@
 .oa-tb-mi:hover:not([aria-disabled='true']) { background: rgba(53, 230, 234, 0.14); }
 .oa-tb-mi-sw { grid-column: 1 / -1; padding: 8px 4px 2px; border-top: 1px solid var(--line); margin-top: 4px; }
 .oa-tb-end { margin-left: auto; flex: none; }
-.oa-tb-sw { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.oa-tb-swb { height: 38px; padding: 0 14px; border: 0; background: transparent; color: var(--dim); font: 600 16px/1 var(--body); white-space: nowrap; }
-.oa-tb-swb.on { background: var(--cyan); color: #06041a; }
+.oa-tb-sw { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; }
+.oa-tb-swb { height: 38px; padding: 0 12px; border: 2px solid transparent; border-radius: 9px; background: transparent; background-clip: padding-box; color: var(--dim); font: 600 16px/1 var(--body); white-space: nowrap; }
 .oa2-notes-hint { font: 500 16px/1 var(--body); color: var(--dim); margin-left: auto; white-space: nowrap; }
 /* A narrow card (the 316 px notes beside a wide chat): the hint leaves room for Save and Cancel, and the More menu is a grid of icons. */
 @container (max-width: 330px) { .oa2-notes-hint { display: none; } }
 .oa-tb.narrow .oa-tb-menu { grid-template-columns: repeat(5, 40px); justify-content: center; gap: 4px; }
 .oa-tb.narrow .oa-tb-mi { width: 40px; height: 40px; padding: 0; justify-content: center; }
 .oa-tb.narrow .oa-tb-mi > span { display: none; }
-.oa-tb.narrow .oa-tb-swb { padding: 0 10px; }
+.oa-tb.narrow .oa-tb-swb { padding: 0 8px; }
 /* Editing the idle page's notes opens the card over the three ready cards above it, full height like every other page's notes. */
 .oa2 .oa-card.oa2-idlenotes.oa2-notes-editing { top: 4px; height: 486px; z-index: 3; background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), #0a071c; }
