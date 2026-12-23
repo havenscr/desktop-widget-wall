@@ -1,11 +1,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { IconPencil, IconPlaylistAdd, IconSearch, IconX } from '@tabler/icons-react';
+import { IconPencil, IconPlaylistAdd, IconX } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { useBehindDrawer } from '../../ribbon/DrawerScrim';
 import { useSignalStore } from '../../signals/store';
 import { AddMenu } from './AddToPlaylist';
 import { SongsButton, openRowSongs, rowOpener } from './SongsButton';
+import { LibraryField } from './LibraryField';
 import { LibraryRail } from './LibraryRail';
 import { ALL_PICK, libraryItems, pickedList, pickExists, playlistLine, playlistVideos, railCounts, type RailPick } from './libraryModel';
 import { countLine, rowDate, rowName } from './listView';
@@ -22,7 +23,7 @@ import { useOwnLists } from './ownLists';
 import type { SavedItem } from './saved';
 import { RowMenu } from './RowMenu';
 import { SortChip } from './SortChip';
-import { ChannelPage } from './ChannelPage';
+import { ChannelPanel } from './ChannelPanel';
 import { HistoryPanel } from './HistoryPanel';
 import { AskRow, LibraryResults } from './LibraryResults';
 import { useSearchBox } from './useSearchBox';
@@ -84,7 +85,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   // The songs page opened from a row here: it takes the whole panel, and the Library waits under it, hidden, with its rail pick, words and scroll.
   const songs = useWatchSearch((s) => (s.songs?.from === 'library' ? s.songs : null));
   useEffect(() => endLibraryPages, []);
-  // The channel page, opened from a result here: it takes the panel the same way.
+  // The channel shown in the panel, from a result here or the card's channel page: its bar, left side and videos stand over the Library's.
   const page = useWatchSearch((s) => s.libPage);
   const searching = useWatchSearch((s) => s.open);
   const query = useWatchSearch((s) => s.query);
@@ -434,40 +435,33 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   return createPortal(
     <div ref={setPanelEl} className={`lib${songs || page ? ' songs' : ''}${history ? ' hist' : ''}`} role="dialog" aria-modal="true" aria-label="Library" tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="lib-title">LIBRARY</div>
-      <form className="lib-field" role="search" onSubmit={(e) => (e.preventDefault(), submit(text))}>
-        <IconSearch size={20} stroke={1.8} aria-hidden="true" className="lib-fieldicon" />
-        <input
-          ref={field}
-          className="lib-filter"
-          value={text}
-          placeholder="Search your list and YouTube"
-          aria-label="Search your list and YouTube"
-          aria-expanded={history}
-          {...tip('Words narrow your list as you type; Enter searches YouTube. A link is saved.')}
-          spellCheck={false}
-          autoComplete="off"
-          maxLength={4096}
-          // The empty box offers the history on a click or Down, never on a focus the wall sets itself.
-          onClick={() => text === '' && openHistory()}
-          onKeyDown={(e) => {
-            if (e.key !== 'ArrowDown' || !(text === '' || history)) return;
-            e.preventDefault();
-            if (history) panelRef.current?.querySelector<HTMLElement>('.wh button.wh-play, .wh button.whs-play')?.focus();
-            else openHistory();
-          }}
-          onChange={(e) => {
-            const next = e.target.value;
-            setText(next);
-            box.dropOffer();
-            // Other words than those searched: the old YouTube results go, here and in the card.
-            if (searching && searchWords(next) !== query) {
-              typing.current = true;
-              closeWatchSearch();
-            }
-            if (!(historyTab === 'searched' && !isLinkText(next))) setHistory(false);
-          }}
-        />
-      </form>
+      <LibraryField
+        field={field}
+        label="Search your list and YouTube"
+        onSubmit={() => submit(text)}
+        value={text}
+        aria-expanded={history}
+        {...tip('Words narrow your list as you type; Enter searches YouTube. A link is saved.')}
+        // The empty box offers the history on a click or Down, never on a focus the wall sets itself.
+        onClick={() => text === '' && openHistory()}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowDown' || !(text === '' || history)) return;
+          e.preventDefault();
+          if (history) panelRef.current?.querySelector<HTMLElement>('.wh button.wh-play, .wh button.whs-play')?.focus();
+          else openHistory();
+        }}
+        onChange={(e) => {
+          const next = e.target.value;
+          setText(next);
+          box.dropOffer();
+          // Other words than those searched: the old YouTube results go, here and in the card.
+          if (searching && searchWords(next) !== query) {
+            typing.current = true;
+            closeWatchSearch();
+          }
+          if (!(historyTab === 'searched' && !isLinkText(next))) setHistory(false);
+        }}
+      />
       <div className="lib-sort">
         <SortChip value={view.sort} onPick={view.setSort} onEditTags={() => setTagSheet({ from: null })} />
       </div>
@@ -609,7 +603,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       {tagSheet && panel ? (
         <TagEditor host={panel} near={panel} back={() => (tagSheet.from ? rowOr(tagSheet.from) : panel.querySelector<HTMLElement>('.w-sortchip'))} onClose={() => setTagSheet(null)} />
       ) : null}
-      {page ? <ChannelPage key={page.id} page={page} covered={songs !== null} /> : null}
+      {page ? <ChannelPanel key={page.id} page={page} covered={songs !== null} under={results ? 'Results' : 'Library'} host={panel} box={box} /> : null}
       {songs ? <SongsPage key={`${songs.kind}:${songs.id}`} page={songs} /> : null}
       {menu && menuItem && panel ? <AddMenu video={savedVideo(menuItem)} anchor={menu.anchor} host={panel} onClose={() => setMenu(null)} /> : null}
     </div>,

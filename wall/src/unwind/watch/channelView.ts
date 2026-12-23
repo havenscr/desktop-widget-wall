@@ -12,6 +12,8 @@ export const CHANNEL_SORTS: readonly { id: ChannelSort; label: string; short: st
   { id: 'views', label: 'Most watched', short: 'Watched' },
   { id: 'longest', label: 'Longest', short: 'Longest' },
 ];
+/** A playlist's videos stand in its own order until another is picked, so the first choice says so there. */
+export const LIST_SORTS: typeof CHANNEL_SORTS = [{ id: 'newest', label: 'Playlist order', short: 'Playlist' }, ...CHANNEL_SORTS.slice(1)];
 
 interface Saved { sort: ChannelSort; mode: ListMode }
 
@@ -53,10 +55,13 @@ export const pickChannelMode = (mode: ListMode): void => keep({ mode });
 /** Tests only: read the kept choice again. */
 export const resetChannelView = (): void => useChannelView.setState(load());
 
-/** The videos in an order. `list` comes newest first; what an order needs and a video lacks sorts last, and equals keep their place. */
+/** The videos in an order. `list` comes newest first (a playlist: in its own order); what an order needs and a video lacks sorts last, and equals keep their place. */
 export function sortVideos(list: readonly ChanVideo[], sort: ChannelSort): ChanVideo[] {
   if (sort === 'newest') return [...list];
-  if (sort === 'oldest') return [...list].reverse();
+  if (sort === 'oldest') {
+    const day = (v: ChanVideo) => v.at ?? Number.MAX_VALUE;
+    return [...list].reverse().sort((a, b) => day(a) - day(b));
+  }
   const of = (v: ChanVideo) => (sort === 'views' ? v.views : v.seconds) ?? -1;
   return [...list].sort((a, b) => of(b) - of(a));
 }

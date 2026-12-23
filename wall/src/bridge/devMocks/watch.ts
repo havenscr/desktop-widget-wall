@@ -15,6 +15,7 @@ import { useEmbedModes } from '../../unwind/watch/playModes';
 import { ownThumb } from '../../unwind/watch/OwnParts';
 import { pinArt } from '../../unwind/watch/pinArtModel';
 import { cover } from './spotify';
+import { pageUploads } from './channelPage';
 import { EUPHORIA_ART, EUPHORIA_ID, MIXED_CHANNEL, motif } from './youtube';
 import { devArts } from '../../unwind/ytmusic/model';
 import { markFailed } from '../../unwind/ytmusic/queue';
@@ -138,11 +139,6 @@ function channelSaved(): Array<Record<string, unknown>> {
   ];
 }
 /** The feed answers of the two mock channels and the mixed search's channel. */
-/** Fifteen uploads for the channel page (`Lofi Harbor`'s titles from the approved page; the other mock channels share them). */
-const PAGE_UPLOADS: [string, number][] = [['Rain on the harbor, 2 hour mix', 2], ['Paper lanterns', 5], ['Night ferry beats', 7], ['Lighthouse study session', 14], ['Tide tables', 16], ['Fog horn lullaby', 19], ['Harbor lights at dawn', 22], ['Salt and static', 26], ['The last ferry home', 31], ['Wet pavement', 38], ['Dockside radio', 45], ['Low tide reading hour', 52], ['Moorings', 60], ['Gulls over the pier', 75], ['Winter on the quay', 90]];
-/** `?wchanpage=longname`: the first upload's name runs past two lines of a tile. */
-const LONG_UPLOAD = 'Rain on the harbor, 2 hour mix for the long walk home after the last ferry, slow and warm and low';
-const pageUploads = (now: number) => PAGE_UPLOADS.map(([title, days], i) => ({ id: `chv${String(20 + i).padStart(8, '0')}`, title: i === 0 && knob('wchanpage') === 'longname' ? LONG_UPLOAD : title, at: now - days * 86_400 - 3_600 }));
 /**
  * `?wchanpage=busy`: the page's feed reads in its first second are answered busy (Rust reads one feed at a time), the retry
  * 1.5 s later is answered. A window, not one answer: React's dev StrictMode runs the page's read twice and drops the first.

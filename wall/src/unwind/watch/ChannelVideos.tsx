@@ -98,7 +98,8 @@ export function useReadOn(box: RefObject<HTMLElement | null>, id: string, listId
 export function coverLine(pages: VideoPages | undefined, wanted: boolean, total: number | null, first = false): string | null {
   if (!wanted || !pages?.loaded) return null;
   if (isCapped(pages)) return `Of the ${first ? 'first' : 'newest'} ${MAX_VIDEOS}`;
-  if (pages.next === null) return null;
+  // Once a longer list is whole the line stays, so the videos under it do not jump.
+  if (pages.next === null) return pages.pages > 1 ? `All ${pages.items.length} videos` : null;
   const to = total === null ? '' : ` of ${Math.min(MAX_VIDEOS, total).toLocaleString('en-US')}`;
   return pages.problem ? `Only ${pages.items.length}${to} read` : `Reading ${pages.items.length}${to}`;
 }
