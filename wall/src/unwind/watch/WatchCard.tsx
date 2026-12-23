@@ -29,11 +29,12 @@ import { playOwn, setFollow, useOwnView, type OwnView } from './ownPlay';
 import { SongsButton, openRowSongs, rowOpener } from './SongsButton';
 import { SongsPage } from './SongsPage';
 import { startWatchCard } from './songsOpen';
-import { closeHistory, closeWatchSearch, isLinkText, openHistory, resetWatchSearch, runWatchSearch, useWatchSearch } from './searchStore';
+import { widenChannelPage, closeHistory, closeWatchSearch, isLinkText, openHistory, resetWatchSearch, runWatchSearch, useWatchSearch } from './searchStore';
 import { searchWords } from '../ytmusic/model';
 import { HistoryPanel } from './HistoryPanel';
 import { SearchTools, WatchResults } from './WatchSearch';
 import { ChannelPage } from './ChannelPage';
+import { pickChannelMode, useChannelView } from './channelView';
 import { GroupHeader } from './GroupHeader';
 import { ListChips } from './ListChips';
 import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, groupItems, rowDate, rowName, sortItems, wordsOf, type GroupBy } from './listView';
@@ -272,6 +273,7 @@ function WatchListBody({ empty, draft, setDraft, host, own, expanded, grownNow, 
   const editing = useWatchStore((s) => s.editing);
   const inCall = useSignalStore((s) => s.call !== null);
   const page = useWatchSearch((s) => s.page);
+  const channelMode = useChannelView((s) => s.mode);
   const searching = useWatchSearch((s) => s.open);
   const query = useWatchSearch((s) => s.query);
   const runs = useWatchSearch((s) => s.runs);
@@ -559,6 +561,8 @@ function WatchListBody({ empty, draft, setDraft, host, own, expanded, grownNow, 
         {songs ? null : (
           <div className="u-card-head">
             <span className="u-k">Watch list</span>
+            <ModeSwitch mode={channelMode} onMode={pickChannelMode} />
+            <OpenLibraryButton ref={openLib} open={libOpen} onOpen={() => (widenChannelPage(), openLibrary())} />
           </div>
         )}
         {songs ? null : field}
