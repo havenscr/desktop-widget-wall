@@ -5,7 +5,8 @@ import { useSignalStore } from '../../signals/store';
 import { useToolsStore } from '../../tools/store';
 import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
 import { resetYoutubeStatus } from '../ytmusic/status';
-import { MAX_VIDEOS, resetChannelBrowse, uploadsList, useChannelBrowse, type ChanVideo } from './channelBrowse';
+import { MAX_VIDEOS, resetChannelBrowse, uploadsList, useChannelBrowse, type ChanVideo, type VideoPages } from './channelBrowse';
+import { matchLine } from './ChannelVideos';
 import { resetChannelOf } from './channelOf';
 import { CHANNEL_VIEW_KEY, channelVideos, matchVideos, parseChannelView, resetChannelView, sortVideos } from './channelView';
 import { resetListView, useListView } from './listViewStore';
@@ -386,6 +387,100 @@ describe('9, 10 and 13: the panel\u2019s bar, its search, and Escape', () => {
     expect(mixed).not.toHaveBeenCalled();
     await type('zebra');
     expect($('.chp-body')!.textContent).toBe('No video here has those words in its name.');
+  });
+
+  describe('the line over the videos while words narrow them', () => {
+    const pages = (n: number, more: Partial<VideoPages> = {}) => ({ items: Array.from({ length: n }, (_, i) => ({ id: vid(i) })), next: null, pages: 1, loaded: true, loading: false, problem: null, ...more }) as unknown as VideoPages;
+    const more = { next: 'p' };
+    const capped = { next: 'p', pages: 10 };
+    const failed = { next: 'p', problem: 'offline' } as unknown as Partial<VideoPages>;
+
+    it.each([
+      ['all of it', 26, 338, pages(338), 340, '26 of all 338 videos'],
+      ['all of it, one match', 1, 338, pages(338), 340, '1 of all 338 videos'],
+      ['all of it, no match', 0, 338, pages(338), 340, 'No match in all 338 videos'],
+      ['a channel of one video', 1, 1, pages(1), 1, '1 of 1 video'],
+      ['a channel of one video, no match', 0, 1, pages(1), 1, 'No match in 1 video'],
+      ['still reading', 4, 150, pages(150, more), 340, '4 found, reading 150 of 340'],
+      ['still reading, one match', 1, 150, pages(150, more), 340, '1 found, reading 150 of 340'],
+      ['still reading, no match', 0, 150, pages(150, more), 340, 'No match yet, reading 150 of 340'],
+      ['still reading, no total', 4, 150, pages(150, more), null, '4 found, reading 150'],
+      ['a page that failed', 4, 150, pages(150, failed), 340, '4 found, only 150 of 340 read'],
+      ['a page that failed, no match', 0, 150, pages(150, failed), 340, 'No match, only 150 of 340 read'],
+      ['past 500', 26, 500, pages(500, capped), 640, '26 of the newest 500'],
+      ['past 500, no match', 0, 500, pages(500, capped), 640, 'No match in the newest 500'],
+      ['the uploads on their way', 2, 15, undefined, 340, '2 found, reading the rest'],
+      ['nothing known yet', 0, 0, undefined, null, null],
+    ] as const)('%s', (_, found, known, read, all, says) => {
+      expect(matchLine(found, known, read, all)).toBe(says);
+    });
+
+    it('says first, not newest, over a playlist, and the newest 15 where only the feed can be read', () => {
+      expect(matchLine(26, 500, pages(500, capped), 640, { first: true })).toBe('26 of the first 500');
+      expect(matchLine(4, 15, undefined, null, { reading: false })).toBe('4 of the newest 15');
+      expect(matchLine(0, 15, pages(0, { loaded: false, problem: 'offline' } as unknown as Partial<VideoPages>), 340)).toBe('No match in the newest 15');
+    });
+
+    it('leads with the matches over the channel\u2019s videos, and goes back to its own words when the box is emptied', async () => {
+      await openPanel();
+      await pickSort('.chp', 'Oldest');
+      await flush(20);
+      expect($('.chp > .wcp-line')!.textContent).toBe('All 120 videos');
+      await type('video 11');
+      expect($('.chp > .wcp-line')!.textContent).toBe('11 of all 120 videos');
+      await type('video 119');
+      expect($('.chp > .wcp-line')!.textContent).toBe('1 of all 120 videos');
+      await type('zebra');
+      expect($('.chp > .wcp-line')!.textContent).toBe('No match in all 120 videos');
+      expect($('.chp-body')!.className).toContain('lined');
+      await type('');
+      expect($('.chp > .wcp-line')!.textContent).toBe('All 120 videos');
+    });
+
+    it('counts while the rest is read, and says how far it got when a page fails', async () => {
+      await openPanel();
+      let answer!: (v: unknown) => void;
+      onItems = (_, start) => (start === 50 ? new Promise((r) => (answer = r)) : start === 100 ? Promise.reject(new Error('offline')) : null);
+      await type('video 4');
+      expect($('.chp > .wcp-line')!.textContent).toBe('14 found, reading 50 of 120');
+      await act(async () => answer(pageOf(uploadsList(CH), 50)));
+      await flush(20);
+      expect($('.chp > .wcp-line')!.textContent).toBe('19 found, only 100 of 120 read');
+      expect($('.chp-body')!.className).toContain('lined');
+    });
+
+    it('a channel read in one page and a wall that is signed out say it too', async () => {
+      total = 22;
+      await openPanel();
+      expect($('.chp > .wcp-line')).toBeNull();
+      await type('video 2');
+      expect($('.chp > .wcp-line')!.textContent).toBe('4 of all 22 videos');
+      cleanup();
+      closeWatchSearch();
+      resetChannelBrowse();
+      resetYoutubeStatus();
+      signedIn = false;
+      await openPanel();
+      await type('video 1');
+      expect($('.chp > .wcp-line')!.textContent).toBe('6 of the newest 15');
+    });
+
+    it('over a picked playlist the words count that playlist, in the line that holds its name', async () => {
+      await openPanel();
+      await click(rail('Harbor nights'));
+      expect($('.chp-lsub')!.textContent).toBe('60 videos');
+      await type('video 105');
+      await flush(20);
+      expect($('.chp-lsub')!.textContent).toBe('10 of all 60 videos');
+      await type('zebra');
+      expect($('.chp-lsub')!.textContent).toBe('No match in all 60 videos');
+      await click(rail('Ferry rides'));
+      expect($('.chp-lsub')!.textContent).toBe('No match in all 3 videos');
+      await type('2001');
+      expect($('.chp-lsub')!.textContent).toBe('1 of all 3 videos');
+      await type('');
+      expect($('.chp-lsub')!.textContent).toBe('3 videos');
+    });
   });
 
   it('Escape clears the words, then leaves the channel, then closes the panel; the card stays on the channel', async () => {

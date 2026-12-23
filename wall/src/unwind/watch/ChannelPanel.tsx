@@ -7,7 +7,7 @@ import { YtEmpty, YtState } from '../ytmusic/YtParts';
 import { playUpload } from './ChannelPage';
 import { ChannelFace } from './ChannelRow';
 import { canRead, readFeed, readLists, readVideos, useChannelBrowse } from './channelBrowse';
-import { ChannelVideos, MoreFailed, coverLine, useReadOn } from './ChannelVideos';
+import { ChannelVideos, MoreFailed, coverLine, matchLine, useReadOn } from './ChannelVideos';
 import { LIST_SORTS, matchVideos, pickChannelMode, pickChannelSort, sortVideos, useChannelView } from './channelView';
 import { LibraryField } from './LibraryField';
 import { RailRow } from './LibraryRail';
@@ -74,7 +74,8 @@ export function ChannelPanel({ page, covered, under, host, box }: { page: Channe
   const face = { kind: 'channel', id, label: name, ...(pic ? { pic } : {}) } as SavedItem;
   // The count of videos is on its own row under this.
   const facts = info ? channelFacts({ subscribers: info.subscribers, videos: null }).replace(/^Channel( · )?/, '') : '';
-  const line = coverLine(pages, wantsAll, list ? list.count : (info?.videos ?? null), list !== null);
+  const total = list ? list.count : (info?.videos ?? null);
+  const line = words ? matchLine(shown.length, all.length, pages, total, { first: list !== null, reading: ready }) : coverLine(pages, wantsAll, total, list !== null);
 
   const onKeyDown = (e: KeyboardEvent) => {
     // A menu that used Escape already marked it. With an empty box the Library's own handler leaves the channel.

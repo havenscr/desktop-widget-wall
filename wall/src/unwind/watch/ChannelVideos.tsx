@@ -104,6 +104,26 @@ export function coverLine(pages: VideoPages | undefined, wanted: boolean, total:
   return pages.problem ? `Only ${pages.items.length}${to} read` : `Reading ${pages.items.length}${to}`;
 }
 
+/**
+ * The line over the videos while words narrow them: how many match, and in how much of the list. `known` is how many videos the
+ * words went through; `reading` says more of the list can still come. From the first letter to the last there is always a line,
+ * so the videos under it stay where they are while it changes. Null only while there is nothing to look through.
+ */
+export function matchLine(found: number, known: number, pages: VideoPages | undefined, total: number | null, { first = false, reading = true } = {}): string | null {
+  if (known === 0) return null;
+  const whole = (all: string) => (found === 0 ? `No match in ${all}` : `${found} of ${all}`);
+  if (pages && isCapped(pages)) return whole(`the ${first ? 'first' : 'newest'} ${MAX_VIDEOS}`);
+  if (pages?.loaded && pages.next === null) return known === 1 ? (found === 0 ? 'No match in 1 video' : '1 of 1 video') : whole(`all ${known} videos`);
+  const got = found === 0 ? 'No match' : `${found} found`;
+  if (pages?.loaded) {
+    const read = `${pages.items.length}${total === null ? '' : ` of ${Math.min(MAX_VIDEOS, total).toLocaleString('en-US')}`}`;
+    return pages.problem ? `${got}, only ${read} read` : `${got}${found === 0 ? ' yet' : ''}, reading ${read}`;
+  }
+  // Only the feed's newest are known: the uploads are on their way, or cannot be read.
+  if (reading && !pages?.problem) return `${got}${found === 0 ? ' yet' : ''}, reading the rest`;
+  return whole(known === 1 ? 'the newest video' : `the newest ${known}`);
+}
+
 /** The end of the list after a page that failed: what is shown stays, and Retry asks for that page again. */
 export function MoreFailed({ id, listId, pages }: { id: string; listId: string; pages: VideoPages | undefined }) {
   if (!pages?.problem || pages.items.length === 0) return null;

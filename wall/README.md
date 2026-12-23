@@ -92,7 +92,8 @@ opens the panel on the same channel, tab, order and view, and closing the panel 
 keep their pages apart (`page` and `libPage` in `searchStore.ts`).
 
 **The panel.** Back names where it goes ("Library" or "Results"). The box searches this channel's videos only, by name: typing
-narrows them and starts reading the rest, Enter sends nothing to YouTube, and a pasted link is saved as in the Library. The left side
+narrows them and starts reading the rest, Enter sends nothing to YouTube, and a pasted link is saved as in the Library. While there
+are words, the line above the videos leads with the matches ("26 of all 338 videos", "4 found, reading 150 of 340"). The left side
 has the channel, its video count and its playlists. A picked playlist shows its videos in the same views, with Play all and the menu
 to save or pin it above them.
 

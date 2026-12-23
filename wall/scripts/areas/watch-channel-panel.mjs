@@ -1,7 +1,7 @@
 // A channel in the big panel (approved mockup 2c): opened from the channel page in the Watch card, it has its own bar (Back, a
 // search of the channel, the order, the view), the channel and its playlists on the left, and its videos in the Library's place.
 // Fit variants for the three views, a picked playlist, the longest names, fifty playlists, no playlists, a hidden subscriber count,
-// one and no videos, more than 500, the rest still being read, uploads that cannot be read, and no lengths; one browser measurement
+// one and no videos, words over the videos and over a playlist, more than 500, the rest still being read, uploads that cannot be read, and no lengths; one browser measurement
 // and a deliberate break for each rule. Everything this area needs lives here.
 
 const BASE = 'hz=unwind&at=2026-11-11T22%3A30%3A00-08%3A00&clock=review&weather=ok&watch=mock&youtube=in&wlist=three&wlook=sky';
@@ -9,6 +9,7 @@ const NAME = (n) => `Watch channel panel, ${n}`;
 const OPEN = '.wsc-open >> .wsc-open >> .wsc-open >> .w-card .w-openlib';
 const pick = (n) => `.chp .lib-r:nth-of-type(${n})`;
 const order = (n) => `.chp .w-sortchip >> .w-sortcol [role="option"]:nth-child(${n})`;
+const words = (w) => `type:.chp .lib-filter=${w}`;
 /** State of the mock channel, steps after opening, and what must show (the picked playlist holds 24, two of them private or removed). */
 const STATES = {
   large: { want: { view: 'large', lists: 6, count: '340' } },
@@ -28,6 +29,9 @@ const STATES = {
   'uploads that cannot be read': { page: 'nouploads', want: { view: 'large', lists: 6, count: '15', videos: 15 } },
   'another order while the rest is read': { page: 'reading', then: order(3), want: { view: 'large', lists: 6, count: '340', line: 'Reading 48 of 340' } },
   'more than 500': { page: 'huge', then: order(3), want: { view: 'large', lists: 6, count: '640', line: 'Of the newest 500' } },
+  'words over the videos': { then: words('harbor'), want: { view: 'large', lists: 6, count: '338', line: /^\d+ of all 338 videos$/ } },
+  'words that match nothing': { then: words('zebra'), want: { view: '', lists: 6, count: '338', videos: 0, line: 'No match in all 338 videos' } },
+  'words over a playlist with the longest name': { page: 'longname', then: `${pick(2)} >> ${words('zebra')}`, want: { view: '', lists: 6, head: true, videos: 0, cut: true, sub: 'No match in all 22 videos' } },
 };
 const WANT = Object.fromEntries(Object.entries(STATES).map(([n, s]) => [NAME(n), s.want]));
 const is = (n) => (v) => v.name === NAME(n);
@@ -124,7 +128,7 @@ function measurePanel() {
     if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + e.className); break; }
   }
   const text = (s) => chp.querySelector(s)?.textContent || '';
-  return { open: true, view, head, cut, line: line ? line.textContent : '', facts: text('.chp-card .wcp-facts'), back: text('.chp-back'), count: text('.lib-r .lib-rn'), lists: rail.querySelectorAll('.lib-r').length - 1, label: !!rail.querySelector('.lib-rlab'), videos: tiles.length, chips: chp.querySelectorAll('.wcp-chip').length, fails };
+  return { open: true, view, head, cut, line: line ? line.textContent : '', sub: text('.chp-lsub'), facts: text('.chp-card .wcp-facts'), back: text('.chp-back'), count: text('.lib-r .lib-rn'), lists: rail.querySelectorAll('.lib-r').length - 1, label: !!rail.querySelector('.lib-rlab'), videos: tiles.length, chips: chp.querySelectorAll('.wcp-chip').length, fails };
 }
 
 const HEAD = 'FAIL watch channel panel: ';
@@ -150,7 +154,7 @@ export default {
         if (!m.open) fails.push('the channel did not open in the panel');
         else {
           for (const [k, v] of Object.entries({ back: 'Results', line: '', head: false, ...want })) {
-            if (k === 'cut' ? !m.cut : m[k] !== v) fails.push(`the ${k} is "${m[k]}" ("${v}")`);
+            if (k === 'cut' ? !m.cut : v instanceof RegExp ? !v.test(m[k]) : m[k] !== v) fails.push(`the ${k} is "${m[k]}" ("${v}")`);
           }
           if (m.label !== want.lists > 0) fails.push('the PLAYLISTS heading does not go with the playlists');
         }
