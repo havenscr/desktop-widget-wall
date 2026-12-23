@@ -117,7 +117,7 @@ export function SongsPage({ page }: { page: SongsPageRef }) {
   const none = loaded && !read.loading && !read.problem && !rows.some(playable) && !more;
   const off = none || wait;
   const playTip = wait ? CALL_TIP : none ? NONE_TIP : null;
-  const inLibrary = useWatchSearch((s) => (s.page?.from === 'library' ? 'Channel' : s.open ? 'Results' : 'Library'));
+  const inLibrary = useWatchSearch((s) => (s.libPage ? 'Channel' : s.open ? 'Results' : 'Library'));
   const backTo = page.from === 'results' ? 'Results' : page.from === 'channel' ? 'Channel' : page.from === 'library' ? inLibrary : 'Watch list';
   const count = own ? rows.length : (page.count ?? rows.length);
   const line = `${countLine(count, !own && page.count === null && more, music, loaded && !read.problem)}${mixed ? ' · Shuffle is on' : ''}`;

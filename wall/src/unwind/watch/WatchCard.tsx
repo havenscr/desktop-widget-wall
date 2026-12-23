@@ -271,7 +271,7 @@ function WatchListBody({ empty, draft, setDraft, host, own, expanded, grownNow, 
   const playing = useWatchStore((s) => s.playing);
   const editing = useWatchStore((s) => s.editing);
   const inCall = useSignalStore((s) => s.call !== null);
-  const page = useWatchSearch((s) => (s.page?.from === 'library' ? null : s.page));
+  const page = useWatchSearch((s) => s.page);
   const searching = useWatchSearch((s) => s.open);
   const query = useWatchSearch((s) => s.query);
   const runs = useWatchSearch((s) => s.runs);
@@ -953,7 +953,7 @@ export function WatchCard() {
   const mode = open ? 'edit' : own?.follow ? 'follow' : 'list';
   const searching = useWatchSearch((s) => s.open) && mode === 'list';
   // A channel page counts as its own view: also when it opened from the now-playing line over the list (no results).
-  const page = useWatchSearch((s) => (s.page?.from === 'library' ? null : s.page));
+  const page = useWatchSearch((s) => s.page);
   const paged = page !== null && mode === 'list';
   const songs = useWatchSearch((s) => s.songs !== null && s.songs.from !== 'library') && mode === 'list';
   const recent = useWatchSearch((s) => s.history) && mode === 'list' && !searching && !paged && !songs;

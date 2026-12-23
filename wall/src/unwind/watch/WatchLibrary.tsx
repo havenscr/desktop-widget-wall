@@ -85,7 +85,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const songs = useWatchSearch((s) => (s.songs?.from === 'library' ? s.songs : null));
   useEffect(() => endLibraryPages, []);
   // The channel page, opened from a result here: it takes the panel the same way.
-  const page = useWatchSearch((s) => (s.page?.from === 'library' ? s.page : null));
+  const page = useWatchSearch((s) => s.libPage);
   const searching = useWatchSearch((s) => s.open);
   const query = useWatchSearch((s) => s.query);
   // One box: words narrow the saved items as they are typed, and Enter asks YouTube for them. It opens with the words of the search the card shows.
