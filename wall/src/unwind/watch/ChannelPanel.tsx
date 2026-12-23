@@ -149,7 +149,7 @@ export function ChannelPanel({ page, covered, under, host, box }: { page: Channe
         <RailRow name="Videos" count={own.count} on={list === null} hint={`Everything ${name} put up`} icon={<IconBrandYoutube size={20} stroke={1.8} aria-hidden="true" />} onPick={() => setChosen(null)} />
         {playlists.length > 0 ? <div className="lib-rlab">PLAYLISTS</div> : null}
         {playlists.map((p) => (
-          <RailRow key={p.id} rail={p.id} name={p.title} count={p.count} on={p === list} hint={`${p.title}, ${videosLine(p.count)}`} onPick={() => setChosen(p.id)} />
+          <RailRow key={p.id} rail={p.id} name={p.title} count={p.count} on={p === list} line hint={`${p.title}, ${videosLine(p.count)}`} onPick={() => setChosen(p.id)} />
         ))}
         {!ready ? <p className="chp-say">Sign in to YouTube in Tools to see this channel&apos;s playlists.</p> : null}
         {ready && lists.state === 'failed' ? (

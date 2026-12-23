@@ -23,6 +23,14 @@
   color: var(--soft);
   font-variant-numeric: tabular-nums;
 }
+/* No count and no New button on a channel's page: the switch still stands beside the expand button, where the list has it. */
+.w-card .u-card-head:not(:has(.u-xs)) .w-modes {
+  margin-left: auto;
+}
+.wcp-list {
+  margin: 0;
+  list-style: none;
+}
 .wcp-list.m-list,
 .wcp-list.m-small {
   grid-template-columns: minmax(0, 1fr);
@@ -70,6 +78,19 @@
 }
 .wcp-list.m-list .wcp-meta {
   flex: none;
+}
+/* A playlist's two buttons stand at the end of its row, in the middle of its height, and its words end before them. */
+.wcp-list.lists:is(.m-list, .m-small) .wcp-play {
+  padding-right: 92px;
+}
+.wcp-list.lists.m-small .wcp-item > :is(.wcp-songs, .wcp-add) {
+  top: 16px;
+}
+.wcp-list.lists.m-list .wcp-item > :is(.wcp-songs, .wcp-add) {
+  top: 3px;
+}
+.wcp-list.lists .wcp-item > .wcp-songs {
+  margin: 0;
 }
 .wcp-len {
   flex: none;
@@ -226,4 +247,15 @@
   border: 1px solid var(--line);
   border-radius: var(--r-10);
   color: var(--tx);
+}
+/* A playlist's name can be far longer than a tag's: one line, cut with dots, and the row's tip has the whole of it. */
+.lib-rname.one {
+  font-size: var(--fs-18);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lib-filter:placeholder-shown {
+  text-overflow: ellipsis;
 }

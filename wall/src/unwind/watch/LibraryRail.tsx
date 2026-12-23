@@ -42,7 +42,7 @@ export function railGroups(counts: RailCounts): { label: string | null; rows: Ro
 }
 
 /** One row of a rail in the big panel: its name, how much is in it, and whether it is the part on show. */
-export function RailRow({ rail, name, count, on, hint, icon, onPick }: { rail?: string; name: string; count: number | string; on: boolean; hint: string; icon?: ReactNode; onPick: () => void }) {
+export function RailRow({ rail, name, count, on, hint, icon, line, onPick }: { rail?: string; name: string; count: number | string; on: boolean; hint: string; icon?: ReactNode; line?: boolean; onPick: () => void }) {
   return (
     <button
       type="button"
@@ -58,9 +58,13 @@ export function RailRow({ rail, name, count, on, hint, icon, onPick }: { rail?: 
       }}
     >
       {icon}
-      <FitTitle top={18} boxH={40} lh={1.1} className="lib-rname">
-        {name}
-      </FitTitle>
+      {line ? (
+        <span className="lib-rname one">{name}</span>
+      ) : (
+        <FitTitle top={18} boxH={40} lh={1.1} className="lib-rname">
+          {name}
+        </FitTitle>
+      )}
       <span className="lib-rn">{count}</span>
     </button>
   );

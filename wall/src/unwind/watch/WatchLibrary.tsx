@@ -84,9 +84,14 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const mode = view.library;
   // The songs page opened from a row here: it takes the whole panel, and the Library waits under it, hidden, with its rail pick, words and scroll.
   const songs = useWatchSearch((s) => (s.songs?.from === 'library' ? s.songs : null));
-  useEffect(() => endLibraryPages, []);
   // The channel shown in the panel, from a result here or the card's channel page: its bar, left side and videos stand over the Library's.
   const page = useWatchSearch((s) => s.libPage);
+  // The pages end with the panel. The channel it opened on stands again after a development build's first, trial run of the effects.
+  const openedOn = useRef(page);
+  useEffect(() => {
+    if (openedOn.current && !useWatchSearch.getState().libPage) useWatchSearch.setState({ libPage: openedOn.current });
+    return endLibraryPages;
+  }, []);
   const searching = useWatchSearch((s) => s.open);
   const query = useWatchSearch((s) => s.query);
   // One box: words narrow the saved items as they are typed, and Enter asks YouTube for them. It opens with the words of the search the card shows.
