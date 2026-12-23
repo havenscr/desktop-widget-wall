@@ -1,0 +1,82 @@
+/* A channel's page: the tabs row with the order at its end, the line over the videos, and the list and small views.
+   The page itself, its head and its large tiles are in ownlists.css. */
+.wcp-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--white-10);
+}
+.wcp-bar .wcp-tabs {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.wcp-line {
+  flex: none;
+  margin-top: 8px;
+  font: 400 var(--fs-16)/1.25 var(--body);
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.wcp-list.m-list,
+.wcp-list.m-small {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.wcp-list.m-list .wcp-play,
+.wcp-list.m-small .wcp-play {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 0 10px 0 4px;
+}
+.wcp-list.m-small .wcp-play {
+  height: 66px;
+}
+.wcp-list.m-list .wcp-play {
+  height: 40px;
+  padding-left: 10px;
+}
+.wcp-list.m-small .wcp-pic {
+  width: 104px;
+}
+.wcp-list.m-small .wcp-thumb {
+  height: 58px;
+}
+.wcp-list.m-list .wcp-text,
+.wcp-list.m-small .wcp-text {
+  flex: 1;
+}
+.wcp-list.m-list .wcp-text {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.wcp-list.m-list .wcp-title,
+.wcp-list.m-small .wcp-title {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wcp-list.m-list .wcp-title {
+  flex: 1;
+  min-width: 0;
+}
+.wcp-list.m-list .wcp-meta {
+  flex: none;
+}
+.wcp-len {
+  flex: none;
+  font: 600 var(--fs-16)/1 var(--body);
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.wcp-end {
+  padding: 12px 2px;
+}

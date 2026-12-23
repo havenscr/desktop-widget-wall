@@ -17,6 +17,7 @@ import './styles/screens-off.css';
 import './styles/ytmusic.css';
 import './styles/ownlists.css';
 import './styles/songspage.css';
+import './styles/channelpage.css';
 import './styles/zen.css';
 import './styles/signals.css';
 import './styles/tools.css';
